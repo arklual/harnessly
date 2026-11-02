@@ -23,10 +23,12 @@ import {
   browserOf,
   DEVICES,
   deviceOf,
+  keptSize,
   overviewBox,
   overviewOf,
   SCROLL_START,
   trackScroll,
+  VIEWPORT_SIZE,
   viewportOf,
   viewportVars,
   VP_KIND,
@@ -848,17 +850,18 @@ const SiteView = ({
     const root = anchorsRef.current;
     const w = Number.parseInt(root?.querySelector<HTMLInputElement>('[data-size="w"]')?.value ?? '', 10);
     const h = Number.parseInt(root?.querySelector<HTMLInputElement>('[data-size="h"]')?.value ?? '', 10);
-    if (!(w >= 200 && h >= 200)) return;
+    const next = keptSize({ w, h });
+    if (!next) return;
     setDeviceId('fill');
     setRot(false);
-    setSize({ w: Math.min(3840, w), h: Math.min(3840, h) });
+    setSize(next);
   };
   const onSizeKey = (event: KeyboardEvent<HTMLInputElement>) => {
     const el = event.currentTarget;
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
       const step = (event.shiftKey ? 10 : 1) * (event.key === 'ArrowUp' ? 1 : -1);
-      el.value = String(Math.max(200, (Number.parseInt(el.value, 10) || 0) + step));
+      el.value = String(Math.max(VIEWPORT_SIZE.min, (Number.parseInt(el.value, 10) || 0) + step));
       applySize();
     }
     if (event.key === 'Enter') {
@@ -1378,8 +1381,8 @@ const SiteView = ({
                       aria-label={t('next.site.rotate')}
                       onClick={() => {
                         if (fillOn) {
-                          if (size) setSize({ w: size.h, h: size.w });
-                          else if (vp) setSize({ w: vp.vh, h: vp.vw });
+                          const turned = keptSize(size ?? (vp ? { w: vp.vh, h: vp.vw } : null));
+                          if (turned) setSize(size ? { w: size.h, h: size.w } : turned);
                         } else setRot((r) => !r);
                       }}
                     >
