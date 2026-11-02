@@ -103,7 +103,7 @@ One dependency-free file the runtime serves to every view at `/__hl/app-sdk.js` 
 <script src="/__hl/app-sdk.js"></script>           <!-- a classic script: window.harnessly -->
 <script>
   harnessly.connect().then(async (hl) => {         // rejects with host_unavailable outside Harnessly
-  hl.context                                        // app, target, view, theme, locale, chat, user, data (a card)
+  hl.context                                        // app, target, view, theme, locale, chat, user, readOnly, data (a card)
   await hl.chat.send('Make a draft')
   await hl.storage.install.set('last', { id: 7 })
   })
@@ -349,10 +349,15 @@ permission `sinopia.kind`, a target `sinopia.<type>`, and a view that edits the 
   workspace within its masks. `GET <platform>/apps/kinds` lists the types of the apps that are on; Designly's start shows a
   tile for each next to Site, Presentation and Video, and a click makes the document (named by the brief typed so far, else
   by the type's title) and opens it at once. The library lists such documents with the others (`GET <platform>/apps/kinds/docs`:
-  title, type and date, no pin or delete), and a click opens `/designly/doc/<id>`: the page calls `kinds/open` and shows the
-  app's editor view in a frame with the target `sinopia.<type>` and the document. A document the app cannot edit shows why in
-  plain words (`code` of `kinds/open`: `newer`, `failed`, `no-room`, `unreadable`, `no-package`) with the detail small and no
-  editor; an app that is not installed shows «Нужно приложение» with the way to the apps.
+  title, type and date, no pin or delete) — in the full library and in the Designly tab of a chat's right pane alike — and a
+  click opens `/designly/doc/<id>` (in the pane, in the pane): the page calls `kinds/open` and shows the app's editor view in a
+  frame with the target `sinopia.<type>` and the document. A document that may only be read still shows the editor, in
+  **read-only mode**: `kinds/open` answers `readOnly: true` with a `code` (`newer`, `failed`, `no-room`, `unreadable`,
+  `no-package`, or `view-only` when the person's role in the project is below edit; such a document is not migrated), the
+  frame carries `hl.context.readOnly === true`, and a line above it says why. A view reads `hl.context.readOnly` (also in the
+  `context` event) and offers no way to change the document; as a safeguard the host refuses, with `permission_denied`,
+  `hl.storage.doc.set/delete` and `hl.sinopia.patch/setFields/boards.add` while the document is open for reading. An app that
+  is not installed shows «Нужно приложение» with the way to the apps.
 - **An old document is migrated when it is opened.** `dataKey` names the key of `hl.storage.doc` that holds the document. The
   host records the format version beside it (the key `@schema`, written when the document is made) and, in `kinds/open`, runs
   the steps from that version to the app's. The old value is kept under `<dataKey>@v<N>` in the same write as the new one,
@@ -557,18 +562,50 @@ loaded (Ubuntu 26.04's apparmor package carries it); elsewhere `user.max_user_na
 The runtime's unit must not set `RestrictNamespaces=`, `NoNewPrivileges=` is fine, and `ProtectHome=`/`ReadOnlyPaths=` of the
 unit already apply inside.
 
-What the wall is not: it stops the agent's own processes from writing, not the agent from asking a process outside it to. Left
-open: an outside process's `/proc/<pid>/root` where no security module refuses it (AppArmor's bwrap profile does on Ubuntu;
-the test says which a machine is; a pid namespace would close it but breaks Claude's session files, named by the pid it
-sees), and `ssh` to the same account. Closed: the tmux server (its socket folder is an empty tmpfs inside and TMUX is
-unset; the launch names the tab's session in HARNESSLY_SESSION before the wall, for the hooks and the CLI), the person's
-session bus and user systemd (above), and the person's cli-token: inside the wall `<data>/cli-token`, the agent tokens'
-key and the runtime's `preview-mcp.json` read as nothing, and the agent, its hooks (HARNESSLY_CLI_TOKEN_FILE) and both
-MCP configs carry the token of the launch, which the routes that change the apps refuse. Typing into the
-terminal (TIOCSTI) is off in the kernel (`dev.tty.legacy_tiocsti=0`, the
-default of Ubuntu's kernels since 24.04); a machine where it is on is open to that too. Inside the wall `sudo` and other setuid programs do not raise rights (bwrap sets
-no_new_privs), which is also why the agent cannot remount the binds. A dev install whose source folder is missing when the
-chat starts has no bind (bwrap cannot bind what is not there); the hook still refuses its being made.
+The wall also takes from the agent what would let it pass for the person, or have its code run outside later:
+
+- **The runtime's API.** A launch's token is refused on every route except a named list (`confineAgentToken` in
+  `cmd/runtime/apps_agent.go`): what the agent's CLI, hooks and MCP servers call. A terminal, a new tab or agent, input into a
+  pane, a peer's mailbox, the browser tab and the delegation tools run outside the wall, so they answer `403
+  agent_outside_the_wall`, and a route added later is shut until it is named.
+- **The data folder.** Inside it is a tmpfs with only what a launch reads (`internal/apps/seal.go`): the session key and
+  password (`config.json`), the safe, the machine's token, the runtime's state and the scripts other chats and the tmux
+  server run do not exist there. The folder is a mount point, so it cannot be renamed; the runtime resolves a link on the way to
+  it once, at its start, because a link in the home folder cannot be pinned.
+- **Start-up files, read-only:** shell profiles, `~/.ssh` (except `known_hosts`), `~/.config/systemd`, `.gitconfig`, tmux's and
+  vim's, the settings, hooks, plugins, skills and instructions of Claude Code and Codex, and every folder under the home folder on the
+  PATH. Those not there yet are made empty first (a file the agent could create is as good as one it could change);
+  `.bash_profile`, when made, reads what a login bash read before it. So in a chat with apps `npm i -g` into the home folder and
+  changing these files fail with «Read-only file system».
+- **Servers that run things:** the tmux server, the session bus and user systemd, the Docker and Podman sockets.
+- **Other processes.** `sandbox-exec` puts the agent in a Landlock domain before it becomes the CLI
+  (`internal/apps/harden_linux.go`): ptrace-level access out of the domain is refused (`/proc/<pid>/root`, `mem`,
+  `process_vm_writev`) on any kernel since 5.13, and signals out of it and connections to outside abstract sockets since 6.12. A
+  seccomp filter refuses TIOCSTI and TIOCLINUX, whatever the kernel's `dev.tty.legacy_tiocsti` says.
+- **`sudo` and setuid programs do not raise rights** (bwrap sets no_new_privs), which also keeps the agent from remounting the
+  binds. This is the wall, not an omission: root would take it down. What needs root runs in a chat without apps or in the
+  person's terminal.
+
+A login to the same account over ssh would be outside the wall. The agent cannot add a key (`~/.ssh` is read-only), but a key
+already authorised works: «Проверка машины» shows `apps_boundary` failing where ssh from the machine to itself logs in, with the
+command that refuses such logins in sshd. The check also reports a kernel without Landlock or its scopes.
+
+What stays open, and cannot be closed by this wall:
+
+- **Code the agent writes in the workspace is run by whoever runs it next.** A chat works by changing the project: `Makefile`,
+  `package.json` scripts, `.git/hooks`, a project's `.claude/settings.json`. Another chat or the person running them runs them
+  outside the wall. Review what a chat with apps changed, as any change.
+- **Other programs that read a file of the person's and act on it** when the person opens them. The list above covers what acts
+  without the person doing anything else; it is not every program.
+- **What the agent is allowed by design:** it runs as the person, so it reads the person's files and tokens outside the data
+  folder (`~/.config`, `~/.claude`), uses the safe by name and has the network. The wall does not stop a leak; an app's `network` is
+  a rule for its views, not for the agent.
+- **A chat without apps and a Codex chat have no wall.** Apps are on in Claude Code chats only, so no app's instructions reach those
+  agents, and they can change the registry as the person can. The wall keeps an app's chat from reaching out, not the rest of the
+  machine from reaching in.
+
+A dev install whose source folder is missing when the chat starts has no bind (bwrap cannot bind what is not there); the hook
+still refuses its being made.
 
 ## Examples
 

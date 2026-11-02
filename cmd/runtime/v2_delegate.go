@@ -80,6 +80,10 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 			hand.Cwd = rec.Cwd
 			pics.Cwd, pics.Codex = rec.Cwd, rec.Provider == wire.ProviderCodex
 		}
+		// The agent of a chat with apps stays in its wall: a chat it started or wrote to would run outside.
+		if _, walled := v.d.CLI.AgentOf(r); walled {
+			return toolsets{hand, pics}
+		}
 		// Only a chat that works in a video project carries the video's tools (HRN-580).
 		video := design.VideoTools{L: designAPI(v.d).L}
 		if rec, ok := v.rt.Record(id); ok {

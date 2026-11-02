@@ -25,11 +25,12 @@ vi.mock('@/next/features/app-views/api', async (orig) => ({
 }));
 // The frame is the stage-3 one; here only what it is asked to show matters.
 vi.mock('@/next/features/app-views/app-frame', () => ({
-  default: (props: { target: string; document?: string; view: { id: string } }) => (
+  default: (props: { target: string; document?: string; readOnly?: boolean; view: { id: string } }) => (
     <div
       data-testid="frame"
       data-target={props.target}
       data-document={props.document}
+      data-readonly={String(props.readOnly === true)}
       data-view={props.view.id}
     />
   ),
@@ -98,6 +99,8 @@ describe('a document of an app type, opened', () => {
     expect(frame.dataset.target).toBe('sinopia.acme.moodboard');
     expect(frame.dataset.document).toBe('idei-1');
     expect(frame.dataset.view).toBe('editor');
+    expect(frame.dataset.readonly).toBe('false');
+    expect(screen.queryByText(t('next.appdoc.readOnly'))).toBeNull();
     expect(screen.getByText('Идеи для лендинга')).toBeTruthy();
     // It asked the runtime to open that very document.
     expect(
@@ -116,7 +119,7 @@ describe('a document of an app type, opened', () => {
     expect(goTo).toHaveBeenCalledWith({ kind: ROUTE.apps });
   });
 
-  it('says in plain words why it is read-only, with the detail small, and mounts no editor', async () => {
+  it('shows the editor in read-only mode, with a line saying why and the detail small', async () => {
     runtime({
       kind: 'acme.moodboard',
       needsApp: false,
@@ -131,7 +134,24 @@ describe('a document of an app type, opened', () => {
     expect(await screen.findByText(t('next.appdoc.readOnly'))).toBeTruthy();
     expect(screen.getByText(t('next.appdoc.code.newer'))).toBeTruthy();
     expect(screen.getByText(/version 3/)).toBeTruthy();
-    expect(screen.queryByTestId('frame')).toBeNull();
+    const frame = await screen.findByTestId('frame');
+    expect(frame.dataset.readonly).toBe('true');
+    expect(frame.dataset.document).toBe('idei-1');
+  });
+
+  it('opens a document the person may only view in the editor, read-only', async () => {
+    runtime({
+      kind: 'acme.moodboard',
+      needsApp: false,
+      app: 'acme.moodboard',
+      editor: 'editor',
+      target: 'sinopia.acme.moodboard',
+      readOnly: true,
+      code: 'view-only',
+    });
+    page();
+    expect(await screen.findByText(t('next.appdoc.code.view-only'))).toBeTruthy();
+    expect((await screen.findByTestId('frame')).dataset.readonly).toBe('true');
   });
 
   it('says so when the runtime refuses', async () => {

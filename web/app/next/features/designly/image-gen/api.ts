@@ -157,7 +157,9 @@ export const thumbUrl = (m: MachineId, artifact: string, src: string) =>
 /** Any picture of the project by its path in it, for the editor: the route confines the path to the project. */
 export const projectPictureUrl = (m: MachineId, artifact: string, path: string) =>
   runtimePath(
-    platformPath(`/design/image/file?artifact=${encodeURIComponent(artifact)}&path=${encodeURIComponent(path)}`),
+    platformPath(
+      `/design/image/file?artifact=${encodeURIComponent(artifact)}&path=${encodeURIComponent(path)}`,
+    ),
     m,
   );
 
@@ -176,9 +178,15 @@ export const readDesignSource = async (
   was: string,
   signal?: AbortSignal,
 ): Promise<string> => {
-  const board = typeof address === 'string' ? `page=${encodeURIComponent(address)}` : `file=${encodeURIComponent(address.file)}`;
+  const board =
+    typeof address === 'string'
+      ? `page=${encodeURIComponent(address)}`
+      : `file=${encodeURIComponent(address.file)}`;
   const q = `artifact=${encodeURIComponent(artifact)}&${board}&tpl=${tpl}&was=${encodeURIComponent(was)}`;
-  const body = await runtimeJson<unknown>(m, platformPath(`/design/image?${q}`), { signal, cache: 'no-store' });
+  const body = await runtimeJson<unknown>(m, platformPath(`/design/image?${q}`), {
+    signal,
+    cache: 'no-store',
+  });
   const src = isRecord(body) ? body.src : null;
   if (typeof src !== 'string' || src === '') throw new RuntimeError(t('next.failure.http'));
   return src;

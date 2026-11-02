@@ -23,3 +23,15 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+.hx-appdoc__strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hx-space-1) var(--hx-space-3);
+  margin: 0;
+  padding: var(--hx-space-2) var(--hx-space-4);
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-sm);
+}
+.hx-appdoc__why {
+  color: var(--hx-fg-3);
+}

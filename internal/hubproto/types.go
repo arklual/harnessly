@@ -72,6 +72,9 @@ const (
 	OpGitkeyEnsure  = "gitkey.ensure"
 	OpRuntimeSess   = "runtime.session"
 	OpTunnelOpen    = "tunnel.open"
+	// OpRuntimeRestart restarts the agent's runtime: {jobId, when}, answered at once, the outcome a job event. An agent
+	// that does not know it answers `unsupported`.
+	OpRuntimeRestart = "runtime.restart"
 )
 
 // Events the agent sends (the `event` of a frame).

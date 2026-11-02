@@ -215,7 +215,8 @@ func (l *Launcher) wall(ids []string, protected []string, hideCredentials bool) 
 	if l.MCPConfigPath != "" {
 		hidden = append(hidden, l.MCPConfigPath)
 	}
-	return l.Boundary.Words(protected, hidden...)
+	home, _ := os.UserHomeDir()
+	return l.Boundary.SealedWords(protected, &Seal{Data: data, Home: home}, hidden...)
 }
 
 // hostMCP writes the config of the harnessly-app server: the runtime's own MCP endpoint and token (read from its config

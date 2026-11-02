@@ -215,7 +215,8 @@ interface IDesignlyLibraryProps {
 
 /** The library alone, for the right pane: its chat is the field that starts a design, so there is none here. */
 export const DesignlyLibrary = ({ machine, onOpen }: IDesignlyLibraryProps) => {
-  const { cards, error, now, onPin, onDelete, onRetry } = useDesignLibrary(machine);
+  // The documents of the types apps add are listed here as in the whole library; opening one is the pane's to tell.
+  const { cards, error, now, onPin, onDelete, onRetry } = useDesignLibrary(machine, true);
   const notice = noticeOf(useDesignEngine(machine));
   return (
     <DesignlyHome

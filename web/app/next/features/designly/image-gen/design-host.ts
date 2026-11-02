@@ -135,27 +135,35 @@ export const designImageHost = (p: IDesignPicture): IImageEditHost => {
     },
 
     chosen: (version) => {
-      queue = queue.then(async () => {
-        const was = latestGenWas(p.key) ?? p.was;
-        const job = GEN_FILE.exec(version.id)?.[1]?.toLowerCase();
-        const by = made.get(version.id);
-        const change: IImageChange =
-          job === undefined
-            ? { op: 'image', tpl: p.tpl, was, src: version.id }
-            : {
-                op: 'image',
-                tpl: p.tpl,
-                was,
-                src: version.id,
-                job,
-                prompt: by?.prompt ?? p.gen?.prompt ?? (p.label || t('next.imagehover.picture')),
-                ...(by ? { from: trailWith(by.from).join(' ') } : p.from.length > 0 ? { from: p.from.join(' ') } : {}),
-              };
-        const applied = await p.write(change);
-        if (applied !== null && change.job !== undefined && change.prompt !== undefined) {
-          recordGenDone(p.key, { prompt: change.prompt, job: change.job }, applied.was);
-        }
-      }).catch((failure: Error) => toast(t('next.deck.edit.failed'), { tone: 'error', description: failure.message }));
+      queue = queue
+        .then(async () => {
+          const was = latestGenWas(p.key) ?? p.was;
+          const job = GEN_FILE.exec(version.id)?.[1]?.toLowerCase();
+          const by = made.get(version.id);
+          const change: IImageChange =
+            job === undefined
+              ? { op: 'image', tpl: p.tpl, was, src: version.id }
+              : {
+                  op: 'image',
+                  tpl: p.tpl,
+                  was,
+                  src: version.id,
+                  job,
+                  prompt: by?.prompt ?? p.gen?.prompt ?? (p.label || t('next.imagehover.picture')),
+                  ...(by
+                    ? { from: trailWith(by.from).join(' ') }
+                    : p.from.length > 0
+                      ? { from: p.from.join(' ') }
+                      : {}),
+                };
+          const applied = await p.write(change);
+          if (applied !== null && change.job !== undefined && change.prompt !== undefined) {
+            recordGenDone(p.key, { prompt: change.prompt, job: change.job }, applied.was);
+          }
+        })
+        .catch((failure: Error) =>
+          toast(t('next.deck.edit.failed'), { tone: 'error', description: failure.message }),
+        );
     },
   };
 };

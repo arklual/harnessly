@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
 	"github.com/ly-solutions/harnessly/internal/hub/config"
@@ -112,6 +111,8 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("DELETE /api/machines/{machineId}", s.auth.Require(s.remove))
 	mux.Handle("GET /api/machines/{machineId}/open", s.auth.Require(s.open))
 	mux.Handle("POST /api/machines/{machineId}/preflight", s.auth.Require(s.rerunPreflight))
+
+	s.mountOrg(mux)
 
 	mux.Handle("POST /agent/register", httpx.Handler(s.register))
 }
@@ -330,18 +331,21 @@ func (s *Service) get(w http.ResponseWriter, r *http.Request, p *auth.Principal)
 }
 
 func (s *Service) rename(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	var req struct{ Name string }
+	var req patchRequest
 	if err := httpx.Decode(r, &req); err != nil {
 		return err
 	}
-	name := strings.Join(strings.Fields(req.Name), " ")
-	if n := len([]rune(name)); n == 0 || n > 60 {
-		return httpx.Invalid("name", "Название — от 1 до 60 символов")
+	// The team and the access list are the organization's (patchOrg); a name alone is what it always was.
+	if req.TeamID != nil || req.Access != nil {
+		return s.patchOrg(w, r, p, req)
 	}
-	for _, c := range name {
-		if unicode.IsControl(c) {
-			return httpx.Invalid("name", "В названии есть недопустимые символы")
-		}
+	var raw string
+	if req.Name != nil {
+		raw = *req.Name
+	}
+	name, err := cleanMachineName(raw)
+	if err != nil {
+		return err
 	}
 	ctx := r.Context()
 	m, err := s.Authorize(ctx, p.User.ID, r.PathValue("machineId"), true)
@@ -423,6 +427,9 @@ func (s *Service) open(w http.ResponseWriter, r *http.Request, p *auth.Principal
 	}
 	if ok, retry := s.lim.Allow("open:"+p.User.ID, 120, time.Minute); !ok {
 		return httpx.RateLimited(ratelimit.RetrySeconds(retry))
+	}
+	if m.DisabledAt != nil {
+		return errDisabledMachine
 	}
 	// Without HUB_RUNTIME_DOMAIN the page would run on the hub's origin: only a machine an administrator connected may.
 	if err := s.auth.RequireTrustedMachine(ctx, m.CreatedBy); err != nil {

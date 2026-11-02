@@ -84,6 +84,13 @@ type TSend = (message: unknown, transfer?: Transferable[]) => void;
 const isSinopiaMethod = (m: string): m is TSinopiaMethod =>
   (SINOPIA_METHODS as readonly string[]).includes(m);
 
+/** Whether a call writes to the document the view is shown in: its storage area, or its boards. */
+const changesDocument = (method: TBridgeMethod, params: Record<string, unknown>): boolean =>
+  ((method === 'harnessly/storage.set' || method === 'harnessly/storage.delete') && params.scope === 'doc') ||
+  method === 'harnessly/sinopia.patch' ||
+  method === 'harnessly/sinopia.setFields' ||
+  method === 'harnessly/sinopia.boards.add';
+
 const isMethod = (m: string): m is TBridgeMethod => Object.hasOwn(METHOD_PERMISSION, m);
 
 /** Where a view is shown: a chat, a pane tab, an app tab, or a Sinopia document of a kind (`sinopia.slides`). */
@@ -125,6 +132,8 @@ export interface IViewContext {
   locale: string;
   chat: { id: string } | null;
   user: { name: string; role: string } | null;
+  /** Set when the document the view is shown in may only be read: the view offers no edit, the host refuses one. */
+  readOnly?: boolean;
   /** For a card: the data its tool returned. */
   data?: unknown;
 }
@@ -403,6 +412,12 @@ export class AppBridge {
     );
     if (need !== '' && !holds)
       throw new BridgeError('permission_denied', `${method} needs the permission ${need}`);
+    // A document open for reading is not changed through the bridge, whatever the view does: its own storage, the boards.
+    if (this.context.readOnly === true && changesDocument(method, params))
+      throw new BridgeError(
+        'permission_denied',
+        `${method} changes the document, which is open for reading only`,
+      );
     const writes = method === 'harnessly/storage.set' || method === 'harnessly/storage.delete';
     if (writes && params.scope === 'space' && !app.permissions.includes('storage.space.write'))
       throw new BridgeError(

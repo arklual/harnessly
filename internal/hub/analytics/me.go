@@ -13,6 +13,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
+	"github.com/ly-solutions/harnessly/internal/hub/machines"
 	"github.com/ly-solutions/harnessly/internal/hub/orgs"
 	"github.com/ly-solutions/harnessly/internal/hub/rates"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
@@ -48,6 +49,8 @@ type Service struct {
 	log   *slog.Logger
 	now   func() time.Time
 	rates *rates.Book
+	// machines build the rows of the organization's machine list (UseMachines).
+	machines *machines.Service
 }
 
 // New makes the service.

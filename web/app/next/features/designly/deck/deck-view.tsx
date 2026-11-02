@@ -179,7 +179,20 @@ const focusComposer = (scope: ParentNode | null) =>
   );
 
 const DeckView = (props: IDeckViewProps) => {
-  const { machine, id, title, boards, path, onGo, src, stage, pane, access, mayEdit = false, deckError = null } = props;
+  const {
+    machine,
+    id,
+    title,
+    boards,
+    path,
+    onGo,
+    src,
+    stage,
+    pane,
+    access,
+    mayEdit = false,
+    deckError = null,
+  } = props;
   const deck = useDeck(id) ?? null;
   const phone = useMedia(DECK_PHONE_QUERY);
   const embed = pane !== undefined;

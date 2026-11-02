@@ -87,10 +87,10 @@ func TestOverviewOfTheOrganization(t *testing.T) {
 		t.Error("subscriptions is null")
 	}
 
-	// A closed month: no forecast, September's $500.
+	// A closed month: no forecast, September's $500. Signals are about now, not about the period shown: the same four.
 	var sep analytics.OverviewResponse
 	v.anna.Do("GET", v.url("/overview?from=2026-09-01&to=2026-10-01"), nil).JSON(&sep)
-	if sep.Spend.Paid.USD != 500 || sep.Spend.Forecast != nil || len(sep.Attention) != 3 {
+	if sep.Spend.Paid.USD != 500 || sep.Spend.Forecast != nil || len(sep.Attention) != 4 {
 		t.Errorf("september = %+v attention %d", sep.Spend, len(sep.Attention))
 	}
 }
