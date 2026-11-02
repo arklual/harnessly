@@ -18,6 +18,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/config"
 	"github.com/ly-solutions/harnessly/internal/hub/dist"
 	"github.com/ly-solutions/harnessly/internal/hub/events"
+	"github.com/ly-solutions/harnessly/internal/hub/features"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/ingest"
 	"github.com/ly-solutions/harnessly/internal/hub/limits"
@@ -70,7 +71,9 @@ type Hub struct {
 	Spaces    *spaces.Service
 	Orgs      *orgs.Service
 	Analytics *analytics.Service
-	Machines  *machines.Service
+	// Features are the organizations' flags.
+	Features *features.Store
+	Machines *machines.Service
 	// Ingest pulls the machines' spend facts; nil unless HUB_USAGE_INGEST=on.
 	Ingest *ingest.Service
 	// Limits sends the machines their limit lists; nil while HUB_LIMITS_ENFORCE=off.
@@ -104,7 +107,7 @@ func New(o Options) (*Hub, error) {
 			o.Limiter = o.Limiter.WithClock(o.Now)
 		}
 	}
-	host, err := hubproto.DialHost(cfg.PublicURL)
+	host, err := hubproto.DialHost(cfg.AgentURL)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +129,8 @@ func New(o Options) (*Hub, error) {
 		budgetSink, limitsChanged = h.Limits, h.Limits.Kick
 	}
 	rb := &rates.Book{DB: db, URL: cfg.RatesURL, Client: o.HTTPClient, Log: log, Now: o.Now}
-	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb})
+	h.Features = features.New(db, cfg.Features, o.Now)
+	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb, Features: h.Features})
 	h.Analytics = analytics.New(analytics.Deps{DB: db, Gate: h.Orgs.Gate, Log: log, Now: o.Now, Rates: rb})
 	var usageSink machines.UsageSink
 	if cfg.UsageIngest {
@@ -162,7 +166,7 @@ func New(o Options) (*Hub, error) {
 	h.Relay = relay.New(relay.Deps{Auth: h.Auth, DB: db, Machines: h.Machines, Reg: h.Registry, Log: log, Now: o.Now, Timeout: o.AgentTimeout})
 	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now})
 	h.Proxy = px
-	h.Dist = dist.New(cfg.DistDir, cfg.PublicURL, buildinfo.Version, cfg.ContainerImage)
+	h.Dist = dist.New(cfg.DistDir, cfg.AgentURL, buildinfo.Version, cfg.ContainerImage)
 	if cfg.SSH {
 		// The way is optional: a hub whose data folder cannot hold the key runs without it, and the page hides it.
 		h.SSH, err = sshinstall.New(sshinstall.Deps{

@@ -333,3 +333,72 @@ func TestSitesConfig(t *testing.T) {
 		t.Error("abuse url scheme")
 	}
 }
+
+func TestAgentURLDefaultsToThePublicOne(t *testing.T) {
+	c, err := Load(env(map[string]string{"HUB_PUBLIC_URL": "https://ai.example.com", "HUB_SMTP_URL": "smtp://mail.example.com"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.AgentURL != "https://ai.example.com" || c.AgentHost != "ai.example.com" || !c.AgentSecure {
+		t.Errorf("default agent url: %q %q %v", c.AgentURL, c.AgentHost, c.AgentSecure)
+	}
+	c, err = Load(env(map[string]string{"HUB_PUBLIC_URL": "https://ai.example.com", "HUB_SMTP_URL": "smtp://mail.example.com",
+		"HUB_AGENT_URL": "http://Hub.Example.com:8040/", "HUB_RUNTIME_DOMAIN": "m.example.net"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.AgentURL != "http://Hub.Example.com:8040" || c.AgentHost != "hub.example.com:8040" || c.AgentSecure || c.PublicURL != "https://ai.example.com" {
+		t.Errorf("agent url: %q %q %v", c.AgentURL, c.AgentHost, c.AgentSecure)
+	}
+	// A machine's own origin carries the machines' port, and neither of the hub's hosts is one.
+	if got := c.RuntimeHost("abc"); got != "abc.m.example.net:8040" {
+		t.Errorf("RuntimeHost = %q", got)
+	}
+	if c.MachineIDFromHost("hub.example.com:8040") != "" || c.MachineIDFromHost("ai.example.com") != "" {
+		t.Error("a hub host is no machine")
+	}
+}
+
+func TestFeatureListsAndProxyJWT(t *testing.T) {
+	base := map[string]string{"HUB_PUBLIC_URL": "https://h.example.com", "HUB_SMTP_URL": "smtp://mail.example.com"}
+	with := func(kv ...string) map[string]string {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
+	}
+	c, err := Load(env(with("HUB_FEATURES_FORCE", " Env, -org.events ", "HUB_FEATURES_DEFAULT", "ui.hx",
+		"HUB_PROXY_JWT_JWKS_URL", "https://gw.example.com/.well-known/jwks.json", "HUB_PROXY_JWT_AUDIENCE", "hub")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Features.Force) != 2 || !c.Features.Force["env"] || c.Features.Force["org.events"] || !c.Features.Default["ui.hx"] {
+		t.Errorf("features: %+v", c.Features)
+	}
+	want := ProxyJWT{JWKSURL: "https://gw.example.com/.well-known/jwks.json", Audience: "hub", Header: "x-forwarded-access-token", EmailClaim: "email"}
+	if c.ProxyJWT != want || !c.ProxyJWT.On() {
+		t.Errorf("proxy jwt: %+v", c.ProxyJWT)
+	}
+	if c, _ := Load(env(base)); c.ProxyJWT.On() {
+		t.Error("proxy sign-in is off by itself")
+	}
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"feature name":    {with("HUB_FEATURES_FORCE", "Bad Name"), "not a feature name"},
+		"agent url path":  {with("HUB_AGENT_URL", "https://a.example.com/x"), "HUB_AGENT_URL"},
+		"agent url bogus": {with("HUB_AGENT_URL", "nope"), "HUB_AGENT_URL"},
+		"no audience":     {with("HUB_PROXY_JWT_JWKS_URL", "https://gw.example.com/jwks"), "HUB_PROXY_JWT_AUDIENCE is required"},
+		"jwks scheme":     {with("HUB_PROXY_JWT_JWKS_URL", "ftp://x", "HUB_PROXY_JWT_AUDIENCE", "hub"), "HUB_PROXY_JWT_JWKS_URL"},
+		"orphan audience": {with("HUB_PROXY_JWT_AUDIENCE", "hub"), "without HUB_PROXY_JWT_JWKS_URL"},
+	} {
+		if _, err := Load(env(tc.env)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", name, err, tc.want)
+		}
+	}
+}

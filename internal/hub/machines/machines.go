@@ -449,7 +449,7 @@ func (s *Service) open(w http.ResponseWriter, r *http.Request, p *auth.Principal
 		if err != nil {
 			return httpx.Invalid("path", "Некорректный адрес")
 		}
-		pub, _ := url.Parse(s.cfg.PublicURL)
+		pub, _ := url.Parse(s.cfg.AgentURL)
 		u.Scheme, u.Host = pub.Scheme, s.cfg.RuntimeHost(m.ID)
 		q := u.Query()
 		q.Set("hl_ticket", s.tickets.Issue(p.User.ID, m.ID))
