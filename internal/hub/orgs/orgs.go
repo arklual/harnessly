@@ -36,6 +36,8 @@ type Deps struct {
 	Log     *slog.Logger
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
+	// LimitsChanged runs after a limit rule was set or removed (the machines' lists are recomputed); nil: nothing.
+	LimitsChanged func()
 }
 
 // Service is the organizations side of the hub.
@@ -46,11 +48,13 @@ type Service struct {
 	lim  *ratelimit.Limiter
 	log  *slog.Logger
 	now  func() time.Time
+
+	onLimits func()
 }
 
 // New makes the service.
 func New(d Deps) *Service {
-	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, lim: d.Limiter, log: d.Log, now: d.Now}
+	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, lim: d.Limiter, log: d.Log, now: d.Now, onLimits: d.LimitsChanged}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -90,6 +94,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("PATCH /api/orgs/{org}", s.Gate(s.patch))
 	mux.Handle("POST /api/orgs/{org}/tenants/move", s.Gate(s.move))
 	s.mountTeams(mux)
+	s.mountLimits(mux)
 }
 
 // Principal is the person as the rights module sees them.
@@ -418,6 +423,9 @@ func (s *Service) move(w http.ResponseWriter, r *http.Request, p *auth.Principal
 	now := s.now().UTC()
 	err = s.db.Tx(ctx, func(st store.Store) error {
 		if err := st.SetSpaceOrg(ctx, sp.ID, o.ID); err != nil {
+			return err
+		}
+		if err := st.DeleteLimitRulesOfTenant(ctx, sp.ID); err != nil {
 			return err
 		}
 		var was any
