@@ -10,7 +10,7 @@ GlobalWorkerOptions.workerSrc = workerUrl;
 const assets = (folder: string): string =>
   import.meta.env.DEV
     ? `/node_modules/pdfjs-dist/${folder}/`
-    : new URL(`./pdfjs/${folder}/`, import.meta.url).href;
+    : `${import.meta.url.slice(0, import.meta.url.lastIndexOf('/') + 1)}pdfjs/${folder}/`;
 
 export const openPdf = (src: string): PDFDocumentLoadingTask =>
   getDocument({
