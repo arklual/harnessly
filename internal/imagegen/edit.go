@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // Editing a picture: a job can start from a picture instead of a blank page. Codex's image tool takes no mask, so what
@@ -144,15 +145,11 @@ func editBrief(r Request) string {
 
 // prepareSource puts the picture Codex is to see into the run folder: the source itself, or a copy with the marks on it.
 func prepareSource(r Request, work string) (string, error) {
-	in, err := os.Open(r.Source)
+	in, st, err := openChecked(r.Source, r.SourceOK)
 	if err != nil {
 		return "", errors.New("the picture could not be read")
 	}
 	defer in.Close()
-	st, err := in.Stat()
-	if err != nil || !st.Mode().IsRegular() {
-		return "", errors.New("the picture could not be read")
-	}
 	if st.Size() > maxSource {
 		return "", errors.New("the picture is too big")
 	}
@@ -170,6 +167,42 @@ func prepareSource(r Request, work string) (string, error) {
 	}
 	dst := filepath.Join(work, "source.png")
 	return dst, os.WriteFile(dst, marked, 0o600)
+}
+
+// openChecked opens a picture that may be read now: the check runs right before the read, on the path with its links
+// followed, and what was opened must be the very file the check saw, so a link swapped in after the job started leads
+// nowhere. O_NONBLOCK: a FIFO in its place must not hang the job.
+func openChecked(path string, ok func(string) bool) (*os.File, os.FileInfo, error) {
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if ok == nil || !ok(real) {
+		return nil, nil, errors.New("refused")
+	}
+	in, err := os.OpenFile(real, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	st, err := in.Stat()
+	if err != nil {
+		in.Close()
+		return nil, nil, err
+	}
+	again, err := filepath.EvalSymlinks(path)
+	if err == nil && again != real {
+		err = errors.New("the path changed")
+	}
+	if err != nil {
+		in.Close()
+		return nil, nil, err
+	}
+	at, err := os.Stat(real)
+	if err != nil || !os.SameFile(st, at) || !st.Mode().IsRegular() {
+		in.Close()
+		return nil, nil, errors.New("not the file that was checked")
+	}
+	return in, st, nil
 }
 
 func decodeBounded(raw []byte, what string) (image.Image, error) {

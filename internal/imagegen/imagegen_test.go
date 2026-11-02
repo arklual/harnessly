@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -210,5 +211,31 @@ func writePNG(t *testing.T, path string, w, h int, c color.RGBA) {
 	defer f.Close()
 	if err := png.Encode(f, img); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSourceIsCheckedAgainWithItsLinksFollowedWhenRead(t *testing.T) {
+	dir := t.TempDir()
+	allowed := filepath.Join(dir, "ok")
+	secret := filepath.Join(dir, "secret")
+	for _, d := range []string{allowed, secret} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writePNG(t, filepath.Join(secret, "s.png"), 2, 2, color.RGBA{9, 9, 9, 255})
+	link := filepath.Join(allowed, "a.png")
+	if err := os.Symlink(filepath.Join(secret, "s.png"), link); err != nil {
+		t.Fatal(err)
+	}
+	inAllowed := func(p string) bool { return strings.HasPrefix(p, allowed+string(filepath.Separator)) }
+	if _, err := prepareSource(Request{Source: link, SourceOK: inAllowed}, t.TempDir()); err == nil {
+		t.Fatal("a link out of the allowed folder was read")
+	}
+	if err := syscall.Mkfifo(filepath.Join(allowed, "f.png"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := prepareSource(Request{Source: filepath.Join(allowed, "f.png"), SourceOK: func(string) bool { return true }}, t.TempDir()); err == nil {
+		t.Fatal("a FIFO was read")
 	}
 }
