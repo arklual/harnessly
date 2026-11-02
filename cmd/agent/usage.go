@@ -37,8 +37,12 @@ func usageFeed(d agent.UsageDeps) (agent.UsageFeed, error) {
 		codexDir = filepath.Join(d.Home, ".codex")
 	}
 	statsDir := filepath.Join(d.DataDir, "stats")
+	runtimeDir := d.RuntimeDir
+	if runtimeDir == "" {
+		runtimeDir = d.DataDir
+	}
 	src := &usageSource{
-		statsDir: statsDir,
+		statsDir: filepath.Join(runtimeDir, "stats"),
 		named:    os.Getenv("AGENT_USAGE_FACTS_FILE"),
 		stored:   map[string]*usagereport.Stored{},
 		own: func() *usagereport.Collector {
@@ -70,6 +74,7 @@ func usageFeed(d agent.UsageDeps) (agent.UsageFeed, error) {
 // usageSource is the runtime's facts file while a runtime keeps it current, the agent's own reading otherwise. Only
 // one of the two is held at a time. The feed calls it from one pass at a time.
 type usageSource struct {
+	// statsDir is the runtime's stats folder, where its facts file is.
 	statsDir string
 	// named is the runtime's facts file the deployment names (AGENT_USAGE_FACTS_FILE); empty: found in statsDir.
 	named  string
