@@ -227,10 +227,7 @@ func (s *Service) changeEffect(w http.ResponseWriter, r *http.Request, p *auth.P
 	if !touches {
 		return httpx.ErrNotFound
 	}
-	d := c.At.In(x.loc)
-	d = time.Date(d.Year(), d.Month(), d.Day(), 0, 0, 0, 0, x.loc)
-	before := newSpan(d.AddDate(0, 0, -effectDays), d, x.loc)
-	after := newSpan(d, d.AddDate(0, 0, effectDays), x.loc)
+	before, after := effectSpans(c.At, x.loc)
 	from, to := kpiRange(after, before)
 	ss, err := st.ScopeSessions(ctx, x.filter(from, to))
 	if err != nil {

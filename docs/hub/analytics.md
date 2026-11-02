@@ -157,7 +157,11 @@ As built (HRN-613): the organization's `…/overview`, `…/spend`, `…/kpis`, 
 - **`…/kpis`** (view) are the twelve KPI of `/api/me/kpis` over the scope's live top-level sessions (any funding), with
   `scope` the `{kind, id}` object; `money_per_mr` counts only the organization's sessions, their `paid` ÷ their
   `mrsMerged`, as `moneyPerMr` does. `series=team` adds them per team of the scope, sorted by name; without it `series`
-  is `null`. `…/kpis/{kpi}/series` is not built yet.
+  is `null`.
+- `GET …/kpis/{kpi}/series` — one KPI by `day` (default) or `week` (7-day buckets from `from`, the last cut at `to`);
+  a bucket below 5 sessions is `null`. `split=team` adds a line per team. `markers` are the changes of the scope's
+  chain in the period; a marker's `verdict` is that change's effect on this KPI (`mixed` when another change falls in
+  its windows). Unknown KPI — 404.
 - **Changes** are kept in `org_changes` (migration 0008, additive). `GET …/changes` (view) lists the scope's changes and
   its ancestors', oldest first, `from`/`to` bounding `at`. `POST …/changes` (manage of the body's `scope`, the
   organization when it is left out) takes `at` as a day (its midnight in the organization's zone) or RFC 3339, not later
