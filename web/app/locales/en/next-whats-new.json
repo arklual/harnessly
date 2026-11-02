@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-02e.longCommand.title": "Long commands get buttons in the chat",
+  "next.whatsNew.2026-11-02e.longCommand.text": "A request to run a long command no longer sends you to the terminal: you can allow it right on the card. It goes to the terminal only when a small terminal is open and the command does not fit.",
   "next.whatsNew.2026-11-02d.longVoice.title": "Long recordings get recognized",
   "next.whatsNew.2026-11-02d.longVoice.text": "A recording of several minutes is no longer cut off halfway. Press «Recognize» over the field and the text appears in it.",
   "next.whatsNew.2026-11-02d.sinopiaSize.title": "Sinopia no longer shrinks to a strip",
