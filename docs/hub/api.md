@@ -15,7 +15,8 @@ Conventions:
 The new hub (organizations, money, limits, analytics) has its parts in files of their own, each with TS types and mock
 fixtures in `web/app/hub-api/`: [orgs.md](orgs.md) — organizations, tenants, teams, roles, the journal;
 [usage.md](usage.md) — what a machine reports to the hub about spend; [analytics.md](analytics.md) — overview, spend,
-KPI, signals, changes, `/api/me/*`; [limits.md](limits.md) — limits and how a machine applies them.
+KPI, signals, changes, `/api/me/*`; [limits.md](limits.md) — limits and how a machine applies them;
+[environment.md](environment.md) — the skills, MCP servers, repositories and documents a team's machines get, and the catalog they come from.
 
 ## Hub HTTP API
 
@@ -370,6 +371,7 @@ Protocol 2 error strings start with a code and a colon. Codes and the hub's HTTP
 | `usage.read` | `{ epoch, after, max }` | `{ epoch, records, last, more }` — facts of spend, [usage.md](usage.md); only when `hello.features` has `usage` |
 | `usage.ack` | `{ epoch, seq }` | `{}` — [usage.md](usage.md) |
 | `budget.set` | `{ version, mode, issuedAt, entries }` | `{ version }` — the limits the machine applies, [limits.md](limits.md#on-the-machine); only when `hello.features` has `budget` |
+| `env.set` | `{ rev, hash, items: EnvItem[] }` | `EnvState` `{ rev, hash, applied: { itemId, status: 'ok' \| 'error' \| 'pending', message? }[] }` — the machine's whole environment list, [environment.md](environment.md#machines); only when `hello.features` has `environment`. A wrong `hash` is refused |
 | `tunnel.open` | v1, unchanged; target `runtime` only for the hub (passes the policy's route filter) | v1 |
 
 The v1 operations (`transcripts.*`, `state.*`, `conversations.start`, `docs.*`, `design.*`, `eval.*`, `status.send`)
@@ -385,6 +387,7 @@ stay for the closed cluster. The hub does not call them; on a hub link they answ
 | `preflight` | `{ report: PreflightReport }` | after connect and every 30 min |
 | `usage.available` | `{ epoch, seq }` | new spend facts in the outbox ([usage.md](usage.md)), at most every 10 s, and after connect |
 | `policy` | `{ policy: Policy }` | the policy file or the kill switch changed (the kill switch then closes the link) |
+| `env.state` | `{ state: EnvState }` | the outcome of applying the environment list changed without a new `env.set` ([environment.md](environment.md#machines)) |
 
 ### Types
 
@@ -720,6 +723,7 @@ requests already carry the base path and pass the route filter unchanged, `X-For
 | `HUB_SSH_ALLOW_PRIVATE` | `off` | `on` lets the SSH way reach private, loopback and link-local addresses (self-hosted only; the cloud edition ignores it) |
 | `HUB_SECRET_KEY` | | at least 32 characters: seals the spaces' SSH keys; empty: a `secret_key` file in `HUB_DATA_DIR` |
 | `HUB_ORGS` | `off` | organizations, tenants and teams ([orgs.md](orgs.md)): `off` — the schema is there, the hub behaves as before; `shadow` — the new endpoints answer instance administrators only (checking, `hub seed`); `on` — everyone |
+| `HUB_ENV_FEATURES` | | environment and catalog ([environment.md](environment.md)): `env`, `catalog` (comma separated) or `all`; empty — off, the endpoints answer 404 `not_enabled` and no machine gets a list. Needs `HUB_ORGS` other than `off`; tool numbers need `HUB_USAGE_INGEST=on` |
 | `HUB_USAGE_INGEST` | `off` | `on`: the hub pulls the machines' spend facts ([usage.md](usage.md)) and keeps the price list; `off`: it never asks |
 | `HUB_LIMITS_ENFORCE` | `off` | limits on machines ([limits.md](limits.md#enforcement)): `off` — computed and shown only; `warn` — machines notify; `stop` — machines do not start chats past a limit |
 | `HUB_RATES_URL` | `https://www.cbr.ru/scripts/XML_daily.asp` | the Central Bank's daily rates the organizations' money is shown in ([analytics.md](analytics.md#money-and-periods)); `off` never fetches: dollars unless an admin put a rate in `currency_rates` |
