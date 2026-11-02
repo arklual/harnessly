@@ -81,7 +81,7 @@ describe('ToolsLauncher', () => {
       <ToolsLauncher tools={tools} groups={GROUPS} onOpen={onOpen} onAddress={vi.fn()} />,
     );
     expect(container.querySelectorAll('.hx-tl__grid [data-quiet]')).toHaveLength(1);
-    expect(container.querySelectorAll('.hx-tl__tile[data-used]')).toHaveLength(0);
+    expect(container.querySelectorAll('.hx-tl__tile[data-used]')).toHaveLength(2);
     const input = screen.getByRole('combobox');
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'ArrowDown' });
