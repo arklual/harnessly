@@ -17,11 +17,8 @@ export const RELEASES = [
     items: [
       { key: 'longVoice', icon: 'mic' },
       { key: 'sinopiaSize', icon: 'presentation' },
+      { key: 'pictureList', icon: 'image' },
     ],
-  },
-  {
-    id: '2026-11-02',
-    items: [{ key: 'pictureList', icon: 'image' }],
   },
   {
     id: '2026-10-31k',
