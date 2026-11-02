@@ -165,4 +165,5 @@ in effect at its time and keeps that row's `effective_from` as `price_ver`. The 
 (`opus-4-6`) for Anthropic, the table's model for OpenAI, the model name for the rest (`internal/hub/usage.PriceKey`).
 The hub seeds the rows of `internal/pricing` (the runtime's numbers, so the two agree) and never overwrites a row that is
 there. Prices of other providers are added as rows with their own `effective_from` once confirmed; until then their calls
-have no price.
+have no price. On start the hub also prices the stored calls that came without a price by the list as it is now
+(`usage.PriceUnpriced`) and sums their hours anew, so a model added to the table later gets its past calls too.

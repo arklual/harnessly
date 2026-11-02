@@ -708,3 +708,36 @@ func (s Store) SetSessionsAccount(ctx context.Context, orgKey, provider string, 
 	}
 	return nil
 }
+
+// UnpricedCalls are up to limit calls without a price, after the key (org, provider, msg) given, in key order; the
+// token columns and what prices them are filled.
+func (s Store) UnpricedCalls(ctx context.Context, after [3]string, limit int) ([]UsageCall, error) {
+	rows, err := s.q.Query(ctx, `SELECT org_key, provider, msg_key, ts, model, price_provider, input, output, cache_read, cache_write_5m, cache_write_1h
+		FROM usage_calls WHERE list_cost_micros IS NULL AND (org_key, provider, msg_key) > (?, ?, ?)
+		ORDER BY org_key, provider, msg_key LIMIT ?`, after[0], after[1], after[2], limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []UsageCall
+	for rows.Next() {
+		var c UsageCall
+		if err := rows.Scan(&c.OrgKey, &c.Provider, &c.MsgKey, &c.Ts, &c.Model, &c.PriceProvider, &c.Input, &c.Output, &c.CacheRead,
+			&c.CacheWrite5m, &c.CacheWrite1h); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// PriceCall gives a call without a price its price; false when it had one already.
+func (s Store) PriceCall(ctx context.Context, orgKey, provider, msgKey string, micros, ver int64) (bool, error) {
+	res, err := s.q.Exec(ctx, `UPDATE usage_calls SET list_cost_micros = ?, price_ver = ?
+		WHERE org_key = ? AND provider = ? AND msg_key = ? AND list_cost_micros IS NULL`, micros, ver, orgKey, provider, msgKey)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
