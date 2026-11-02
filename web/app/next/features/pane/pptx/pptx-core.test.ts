@@ -64,7 +64,7 @@ const file = () =>
     'ppt/slides/slide1.xml': strToU8(SLIDE1),
     'ppt/slides/_rels/slide1.xml.rels': rels(
       rel('rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml') +
-        rel('rId5', 'hyperlink', 'https://ticksly.ru', true) +
+        rel('rId5', 'hyperlink', 'https://example.com', true) +
         rel('rId6', 'image', '../media/image1.png'),
     ),
     'ppt/slides/slide2.xml': strToU8(SLIDE2),
@@ -123,7 +123,7 @@ describe('reading a PowerPoint file', () => {
     expect(run.bold).toBe(true);
     expect(run.color).toBe('#204060');
     const link = body.text.paragraphs[1].runs[0];
-    expect(link).toMatchObject({ href: 'https://ticksly.ru' });
+    expect(link).toMatchObject({ href: 'https://example.com' });
   });
 
   it('reads a shape, a picture, a group and a table', () => {

@@ -40,7 +40,7 @@ const NUMBERING = `<w:numbering ${NS}>
 <w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val=""/></w:lvl></w:abstractNum>
 <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>`;
 
-const RELS = `<Relationships><Relationship Id="rId5" Target="https://ticksly.ru" TargetMode="External"/><Relationship Id="rId6" Target="javascript:alert(1)" TargetMode="External"/></Relationships>`;
+const RELS = `<Relationships><Relationship Id="rId5" Target="https://example.com" TargetMode="External"/><Relationship Id="rId6" Target="javascript:alert(1)" TargetMode="External"/></Relationships>`;
 
 const file = () =>
   zipSync({
@@ -80,7 +80,7 @@ describe('reading a Word file', () => {
 
   it('lets only a real address out as a link', () => {
     const runs = paragraph(readDocx(file()).blocks, 6).runs;
-    expect(runs[0]).toMatchObject({ href: 'https://ticksly.ru' });
+    expect(runs[0]).toMatchObject({ href: 'https://example.com' });
     expect(runs[1]).toMatchObject({ href: null });
   });
 
