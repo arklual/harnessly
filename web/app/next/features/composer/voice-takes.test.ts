@@ -1,12 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { putCloudTake } from '@/next/features/composer/voice-cloud';
-import {
-  failTake,
-  recordTake,
-  startTake,
-  syncTakes,
-  takesStore,
-} from '@/next/features/composer/voice-takes';
+import { failTake, recordTake, startTake, syncTakes, takesStore } from '@/next/features/composer/voice-takes';
 import { meStore } from '@/next/stores/me';
 import type { MachineId } from '@/next/protocol/v2';
 
