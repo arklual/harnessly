@@ -8,6 +8,7 @@ package imagegen
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -73,6 +74,14 @@ type Request struct {
 	// request with CopyTo and no SaveOK copies nothing.
 	SaveOK func(real string) bool `json:"-"`
 	Name   string                 `json:"name,omitempty"`
+	// Source is a picture to change instead of drawing a new one ("" for a new one): see edit.go. Mode says how, Format
+	// is the frame of ModeSize, Overlay a PNG with what the person drew on it. SourceOK says, when the job starts,
+	// whether this source may be read; a request with a Source and no SourceOK is refused.
+	Source   string            `json:"source,omitempty"`
+	Mode     Mode              `json:"mode,omitempty"`
+	Format   string            `json:"format,omitempty"`
+	Overlay  []byte            `json:"overlay,omitempty"`
+	SourceOK func(string) bool `json:"-"`
 }
 
 // Image is one picture drawn.
@@ -85,12 +94,15 @@ type Image struct {
 
 // Snapshot is a job as it is now.
 type Snapshot struct {
-	ID        string  `json:"id"`
-	Prompt    string  `json:"prompt"`
-	Count     int     `json:"count"`
-	Shape     Shape   `json:"shape,omitempty"`
-	Conv      string  `json:"conv,omitempty"`
-	Owner     string  `json:"owner,omitempty"`
+	ID     string `json:"id"`
+	Prompt string `json:"prompt"`
+	Count  int    `json:"count"`
+	Shape  Shape  `json:"shape,omitempty"`
+	Conv   string `json:"conv,omitempty"`
+	Owner  string `json:"owner,omitempty"`
+	// Source and Mode: the picture this job changes, and how; absent for a new picture.
+	Source    string  `json:"source,omitempty"`
+	Mode      Mode    `json:"mode,omitempty"`
 	State     State   `json:"state"`
 	Images    []Image `json:"images"`
 	Error     string  `json:"error,omitempty"`
@@ -114,6 +126,8 @@ type Service struct {
 	mu    sync.Mutex
 	jobs  map[string]*job
 	order []string
+	// loaded: the jobs of earlier runs were read back (edit.go).
+	loaded bool
 }
 
 type job struct {
@@ -130,8 +144,9 @@ var (
 // Normalize checks and fills a request.
 func Normalize(r Request) (Request, error) {
 	r.Prompt = strings.TrimSpace(r.Prompt)
-	if r.Prompt == "" {
-		return r, fmt.Errorf("%w: prompt is required", ErrBadRequest)
+	r, err := normalizeEdit(r)
+	if err != nil {
+		return r, err
 	}
 	if len(r.Prompt) > maxPrompt {
 		return r, fmt.Errorf("%w: the prompt is longer than %d characters", ErrBadRequest, maxPrompt)
@@ -159,10 +174,11 @@ func (s *Service) Start(r Request) (Snapshot, error) {
 	}
 	id := newID()
 	j := &job{done: make(chan struct{}), snap: Snapshot{
-		ID: id, Prompt: r.Prompt, Count: r.Count, Shape: r.Shape, Conv: r.Conv, Owner: r.Owner, State: Running,
+		ID: id, Prompt: r.Prompt, Count: r.Count, Shape: r.Shape, Conv: r.Conv, Owner: r.Owner, Source: r.Source, Mode: r.Mode, State: Running,
 		Images: []Image{}, StartedAt: time.Now().UnixMilli(),
 	}}
 	s.mu.Lock()
+	s.loadJobsLocked()
 	running := 0
 	for _, other := range s.jobs {
 		if other.snap.State == Running {
@@ -172,9 +188,6 @@ func (s *Service) Start(r Request) (Snapshot, error) {
 	if running >= MaxRunning {
 		s.mu.Unlock()
 		return Snapshot{}, fmt.Errorf("%w: %d jobs are drawing already, wait for one to end", ErrBusy, running)
-	}
-	if s.jobs == nil {
-		s.jobs = map[string]*job{}
 	}
 	s.jobs[id] = j
 	s.order = append(s.order, id)
@@ -190,6 +203,7 @@ func (s *Service) Start(r Request) (Snapshot, error) {
 func (s *Service) Get(id string) (Snapshot, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.loadJobsLocked()
 	j, ok := s.jobs[id]
 	if !ok {
 		return Snapshot{}, false
@@ -201,6 +215,7 @@ func (s *Service) Get(id string) (Snapshot, bool) {
 func (s *Service) List(conv, owner string) []Snapshot {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.loadJobsLocked()
 	out := []Snapshot{}
 	for _, id := range s.order {
 		j := s.jobs[id]
@@ -215,6 +230,7 @@ func (s *Service) List(conv, owner string) []Snapshot {
 // Wait waits for a job to end, or for ctx; it gives the job as it is then.
 func (s *Service) Wait(ctx context.Context, id string) (Snapshot, bool) {
 	s.mu.Lock()
+	s.loadJobsLocked()
 	j, ok := s.jobs[id]
 	s.mu.Unlock()
 	if !ok {
@@ -266,6 +282,10 @@ func (s *Service) tell(snap Snapshot) {
 	}
 }
 
+func sortByStart(jobs []Snapshot) {
+	slices.SortStableFunc(jobs, func(a, b Snapshot) int { return cmp.Compare(a.StartedAt, b.StartedAt) })
+}
+
 func cloneSnap(s Snapshot) Snapshot {
 	s.Images = slices.Clone(s.Images)
 	if s.Images == nil {
@@ -301,6 +321,12 @@ func Brief(r Request) string {
 
 func (s *Service) run(j *job, r Request) {
 	defer close(j.done)
+	defer func() {
+		snap, ok := s.Get(j.snap.ID)
+		if ok {
+			s.saveJob(snap)
+		}
+	}()
 	ctx, cancel := context.WithTimeout(context.Background(), RunTimeout)
 	defer cancel()
 	out := filepath.Join(s.Dir, j.snap.ID)
@@ -331,8 +357,19 @@ func (s *Service) run(j *job, r Request) {
 	if bin == "" {
 		bin = "codex"
 	}
-	cmd := exec.CommandContext(ctx, bin, "exec", "--json", "--skip-git-repo-check", "--sandbox", "read-only",
-		"-c", `approval_policy="never"`, "-c", "mcp_servers={}", Brief(r))
+	args := []string{"exec", "--json", "--skip-git-repo-check", "--sandbox", "read-only",
+		"-c", `approval_policy="never"`, "-c", "mcp_servers={}"}
+	brief := Brief(r)
+	if r.Source != "" {
+		attached, err := prepareSource(r, work)
+		if err != nil {
+			fail(err.Error())
+			return
+		}
+		args = append(args, "-i", attached, "--")
+		brief = editBrief(r)
+	}
+	cmd := exec.CommandContext(ctx, bin, append(args, brief)...)
 	cmd.Dir = work
 	if s.Env != nil {
 		cmd.Env = s.Env()
@@ -365,6 +402,12 @@ func (s *Service) run(j *job, r Request) {
 			if err := copyFile(f, dst); err != nil {
 				continue
 			}
+			if wrong := finishEdit(r, dst); wrong != "" {
+				os.Remove(dst)
+				s.update(j, func(sn *Snapshot) { sn.Error = wrong })
+				continue
+			}
+			f = dst
 			im := Image{N: n, Path: dst}
 			if r.CopyTo != "" {
 				name := r.Name
@@ -402,6 +445,8 @@ func (s *Service) run(j *job, r Request) {
 			switch {
 			case ctx.Err() == context.DeadlineExceeded:
 				fail("the pictures took longer than " + RunTimeout.String())
+			case len(snap.Images) == 0 && snap.Error != "":
+				fail(snap.Error)
 			case len(snap.Images) == 0:
 				msg := strings.TrimSpace(said.get())
 				if msg == "" {
