@@ -326,6 +326,12 @@ func (s Store) GrantsOn(ctx context.Context, scopeKind, scopeID string) ([]RoleG
 	return s.queryGrants(ctx, `SELECT `+grantCols+` FROM role_grants WHERE scope_kind = ? AND scope_id = ? ORDER BY granted_at, user_id`, scopeKind, scopeID)
 }
 
+// DeleteGrantsOn takes every role on a scope away (a deleted team's leads).
+func (s Store) DeleteGrantsOn(ctx context.Context, scopeKind, scopeID string) error {
+	_, err := s.q.Exec(ctx, `DELETE FROM role_grants WHERE scope_kind = ? AND scope_id = ?`, scopeKind, scopeID)
+	return err
+}
+
 // CountGrants counts the holders of a role on a scope (for the last administrator).
 func (s Store) CountGrants(ctx context.Context, scopeKind, scopeID, role string) (int, error) {
 	var n int
@@ -372,7 +378,12 @@ func (s Store) AddAudit(ctx context.Context, e *AuditEvent) error {
 type AuditFilter struct {
 	OrgID, SpaceID, TeamID string
 	Before                 time.Time // only events older than this; zero: from the newest
-	Limit                  int
+	// BeforeID with Before is a page's cursor: the events of the same instant with a smaller id come too, so a page
+	// boundary never falls between events of one transaction.
+	BeforeID string
+	Limit    int
+	// TargetUserID keeps only the events about this person (what a plain member of the scope may read).
+	TargetUserID string
 }
 
 func (s Store) Audit(ctx context.Context, f AuditFilter) ([]AuditEvent, error) {
@@ -394,7 +405,15 @@ func (s Store) Audit(ctx context.Context, f AuditFilter) ([]AuditEvent, error) {
 	if !f.Before.IsZero() {
 		before = Ms(f.Before)
 	}
-	rows, err := s.q.Query(ctx, `SELECT `+auditCols+` FROM audit_events WHERE `+col+` = ? AND at < ? ORDER BY at DESC, id DESC LIMIT ?`, val, before, f.Limit)
+	where, args := col+` = ? AND at < ?`, []any{val, before}
+	if f.BeforeID != "" {
+		where, args = col+` = ? AND (at < ? OR (at = ? AND id < ?))`, []any{val, before, before, f.BeforeID}
+	}
+	if f.TargetUserID != "" {
+		where += ` AND target_kind = 'user' AND target_id = ?`
+		args = append(args, f.TargetUserID)
+	}
+	rows, err := s.q.Query(ctx, `SELECT `+auditCols+` FROM audit_events WHERE `+where+` ORDER BY at DESC, id DESC LIMIT ?`, append(args, f.Limit)...)
 	if err != nil {
 		return nil, err
 	}

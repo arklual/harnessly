@@ -89,6 +89,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("GET /api/orgs/{org}", s.Gate(s.get))
 	mux.Handle("PATCH /api/orgs/{org}", s.Gate(s.patch))
 	mux.Handle("POST /api/orgs/{org}/tenants/move", s.Gate(s.move))
+	s.mountTeams(mux)
 }
 
 // Principal is the person as the rights module sees them.
