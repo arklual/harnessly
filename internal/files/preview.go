@@ -54,8 +54,10 @@ func PreviewType(ext string) (contentType string, video bool) {
 
 // Access says which files may be opened: under the roots, and not secret-looking.
 type Access struct {
-	Roots  []string
-	secret *regexp.Regexp
+	// VersionsDir keeps the earlier states of the files the viewer edits; "" keeps none.
+	VersionsDir string
+	Roots       []string
+	secret      *regexp.Regexp
 }
 
 // NewAccess builds the rules. roots are the folders files may be in (made absolute and clean); configDirs are more

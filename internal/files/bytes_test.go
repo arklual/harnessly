@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFileBytesSavesOverItsRevisionOnly(t *testing.T) {
@@ -106,5 +107,104 @@ func TestFileBytesRefusesWhatItMustNotWrite(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(outside, "b.csv")); string(got) != "x" {
 		t.Errorf("a file outside was written: %q", got)
+	}
+}
+
+func TestFileBytesKeepsAHistoryThatCanBeRestored(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "a.csv")
+	if err := os.WriteFile(file, []byte("one"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := NewAccess([]string{dir}, nil)
+	a.VersionsDir = t.TempDir()
+	call := func(method, query, body string) *httptest.ResponseRecorder {
+		q := url.Values{"path": {file}}.Encode()
+		if query != "" {
+			q += "&" + query
+		}
+		w := httptest.NewRecorder()
+		a.ServeFileBytes(w, httptest.NewRequest(method, "/api/v2/file-bytes?"+q, strings.NewReader(body)))
+		return w
+	}
+	type version struct {
+		ID string `json:"id"`
+	}
+	versions := func() []version {
+		var doc struct {
+			Versions []version `json:"versions"`
+		}
+		if err := json.Unmarshal(call(http.MethodGet, "versions=1", "").Body.Bytes(), &doc); err != nil {
+			t.Fatal(err)
+		}
+		return doc.Versions
+	}
+
+	// Being looked at keeps what is there, once.
+	call(http.MethodGet, "", "")
+	call(http.MethodGet, "", "")
+	if got := versions(); len(got) != 1 {
+		t.Fatalf("after two looks: %v", got)
+	}
+	first := versions()[0].ID
+
+	// What the agent wrote while the file stood open has a way back too.
+	future := time.Now().Add(time.Hour)
+	if err := os.WriteFile(file, []byte("agent's"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(file, future, future); err != nil {
+		t.Fatal(err)
+	}
+	call(http.MethodGet, "", "")
+	if got := versions(); len(got) != 2 {
+		t.Fatalf("after the agent's write: %v", got)
+	}
+
+	if w := call(http.MethodPost, "restore="+first, ""); w.Code != http.StatusOK {
+		t.Fatalf("restore: %d %s", w.Code, w.Body.String())
+	}
+	if got, _ := os.ReadFile(file); string(got) != "one" {
+		t.Fatalf("restored %q", got)
+	}
+	// The restore can itself be undone: the state it replaced stays in the list.
+	if got := versions(); len(got) < 2 {
+		t.Fatalf("after the restore: %v", got)
+	}
+	if w := call(http.MethodPost, "restore=../../etc", ""); w.Code != http.StatusBadRequest {
+		t.Fatalf("a path for a version: %d", w.Code)
+	}
+	if w := call(http.MethodPost, "restore=1-1", ""); w.Code != http.StatusNotFound {
+		t.Fatalf("a version that is not there: %d", w.Code)
+	}
+}
+
+func TestARevisionIsToldOfAnyFileThePaneOpens(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "a.pdf")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := NewAccess([]string{dir}, nil)
+	a.VersionsDir = t.TempDir()
+	q := url.Values{"path": {file}}.Encode()
+	w := httptest.NewRecorder()
+	a.ServeFileBytes(w, httptest.NewRequest(http.MethodGet, "/api/v2/file-bytes?"+q, nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if entries, _ := os.ReadDir(a.VersionsDir); len(entries) != 0 {
+		t.Fatalf("a file it does not edit got a history: %v", entries)
+	}
+	put := httptest.NewRecorder()
+	a.ServeFileBytes(put, httptest.NewRequest(http.MethodPut, "/api/v2/file-bytes?"+q, strings.NewReader("y")))
+	if put.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("a PUT of it: %d", put.Code)
 	}
 }

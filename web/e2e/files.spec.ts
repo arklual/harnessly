@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -128,23 +127,43 @@ test('a spreadsheet opens in the pane, counts its formulas, and an edit reaches 
   expect(sheet).toMatch(/<c r="B2"[^>]*><f>A2\*2<\/f>/);
 });
 
-test('a file changed on disk is not written over: the person chooses', async () => {
-  const before = readFileSync(join(project(), 'sales.xlsx'));
-  writeFileSync(join(project(), 'sales.xlsx'), before);
-  // A later modification time: the disk moved on since the page read it.
-  execFileSync('touch', ['-d', '+5 seconds', join(project(), 'sales.xlsx')]);
+test('the agent writes the file while it stands open: it shows, and the person’s edit goes on top of it', async () => {
+  const written = () =>
+    strFromU8(unzipSync(readFileSync(join(project(), 'sales.xlsx')))['xl/worksheets/sheet1.xml']);
+  const agentWrites = (a2: number) => {
+    const zip = unzipSync(readFileSync(join(project(), 'sales.xlsx')));
+    const sheet = strFromU8(zip['xl/worksheets/sheet1.xml']).replace(
+      /(<c r="A2"[^>]*>)<v>[^<]*<\/v>/,
+      `$1<v>${a2}</v>`,
+    );
+    writeFileSync(
+      join(project(), 'sales.xlsx'),
+      zipSync({ ...zip, 'xl/worksheets/sheet1.xml': strToU8(sheet) }),
+    );
+  };
+  agentWrites(222);
+  await expect(cell(1, 0)).toHaveText('222', { timeout: 15_000 });
+
+  // Written in the moment before the look: the save finds out, and takes the edit onto what is there now.
+  agentWrites(333);
   await cell(2, 0).click();
-  await page.keyboard.type('33');
+  await page.keyboard.type('44');
   await page.keyboard.press('Enter');
-  const conflict = pane().locator('.hx-cells__conflict');
-  await expect(conflict).toBeVisible({ timeout: 15_000 });
-  expect(readFileSync(join(project(), 'sales.xlsx')).equals(before)).toBe(true);
-  await conflict.getByRole('button', { name: 'Write mine' }).click();
-  await expect(conflict).toHaveCount(0);
   await expect(pane().locator('.hx-cells__state')).toHaveText('Saved', { timeout: 15_000 });
-  expect(
-    strFromU8(unzipSync(readFileSync(join(project(), 'sales.xlsx')))['xl/worksheets/sheet1.xml']),
-  ).toMatch(/<c r="A3"[^>]*><v>33<\/v>/);
+  await expect(pane().locator('.hx-cells__conflict')).toHaveCount(0);
+  await expect.poll(written).toMatch(/<c r="A2"[^>]*><v>333<\/v>/);
+  expect(written()).toMatch(/<c r="A3"[^>]*><v>44<\/v>/);
+  await expect(cell(1, 0)).toHaveText('333');
+});
+
+test('an earlier state of the file comes back from its history', async () => {
+  await pane().locator('.hx-history__open').click();
+  const rows = page.locator('.hx-history__row');
+  await expect(rows.first()).toBeVisible();
+  // The oldest is the file as it first opened.
+  await rows.last().click();
+  await expect(cell(0, 0)).toHaveText('10', { timeout: 15_000 });
+  await expect(cell(2, 1)).toHaveText('60');
 });
 
 test('a CSV keeps how it was written', async () => {

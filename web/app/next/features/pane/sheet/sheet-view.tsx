@@ -17,6 +17,7 @@ import type { MachineId } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
 import { cellsSelection, MAX_ROWS, type IFileSelection } from '@/next/features/pane/file-selection';
+import FileHistory from '@/next/features/pane/file-history';
 import { addressOf, columnName } from '@/next/features/pane/sheet/sheet-names';
 import type { TSheetFile } from '@/next/features/pane/sheet/sheet-api';
 import { plainNumber } from '@/next/features/pane/sheet/sheet-format';
@@ -565,6 +566,7 @@ const SheetView = ({
           }}
           onBlur={() => void commit()}
         />
+        <FileHistory machine={machine} path={path} current={file.revision} onRestored={file.reload} />
         {saving && (
           <span
             className="hx-cells__state"

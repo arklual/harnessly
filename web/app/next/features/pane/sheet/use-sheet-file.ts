@@ -10,6 +10,7 @@ import {
   type TSheetFile,
 } from '@/next/features/pane/sheet/sheet-api';
 import { FileConflict, fileRevision, saveFileBytes } from '@/next/features/pane/sheet/file-bytes';
+import { useFileLook } from '@/next/features/pane/use-file-changes';
 import { CHUNK_ROWS, type IRange, type IRangeStats } from '@/next/features/pane/sheet/sheet-model';
 
 export const SAVE = {
@@ -23,6 +24,8 @@ export const SAVE = {
 export type TSave = (typeof SAVE)[keyof typeof SAVE];
 
 const SAVE_PAUSE_MS = 700;
+/** A file written again and again under the save: past this the person hears of it. */
+const MAX_MERGES = 3;
 
 export interface ISheetShape {
   rows: number;
@@ -57,12 +60,15 @@ export const useSheetFile = ({ machine, path, src, name, kind }: IUseSheetFile) 
   const [save, setSave] = useState<TSave>(SAVE.clean);
   const [version, setVersion] = useState(0);
   const [attempt, setAttempt] = useState(0);
+  const [shownRevision, setShownRevision] = useState<string | null>(null);
+  const sheetRef = useRef(0);
 
   const openSheet = useCallback(async (at: number) => {
     const answer = await client.current?.ask({ op: 'sheet', sheet: at });
     if (!answer) return;
     chunks.current.clear();
     asked.current.clear();
+    sheetRef.current = at;
     setSheet(at);
     setShape({
       rows: answer.rows,
@@ -79,7 +85,8 @@ export const useSheetFile = ({ machine, path, src, name, kind }: IUseSheetFile) 
     client.current = started;
     void (async () => {
       revision.current = await fileRevision(machine, path, abort.signal);
-      const res = await fetch(src, { credentials: 'same-origin', signal: abort.signal });
+      setShownRevision(revision.current);
+      const res = await fetch(src, { credentials: 'same-origin', signal: abort.signal, cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const bytes = new Uint8Array(await res.arrayBuffer());
       const opened = await started.ask({ op: 'open', kind, bytes, name });
@@ -128,7 +135,26 @@ export const useSheetFile = ({ machine, path, src, name, kind }: IUseSheetFile) 
     return null;
   };
 
+  // The rows on screen are read again, the sheet and what is selected stay.
+  const showAgain = useCallback(
+    async (names: readonly string[], cellStyles: readonly ICellStyle[]) => {
+      setSheets(names);
+      setStyles(cellStyles);
+      await openSheet(Math.min(sheetRef.current, Math.max(0, names.length - 1)));
+      setVersion((n) => n + 1);
+    },
+    [openSheet],
+  );
+
+  const readDisk = useCallback(async () => {
+    const res = await fetch(src, { credentials: 'same-origin', cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return new Uint8Array(await res.arrayBuffer());
+  }, [src]);
+
   // One save at a time: a second one, sent over the revision the first is about to replace, would refuse itself as a conflict.
+  // A file that changed under the edits takes them on top, cell by cell, and goes again: the person chooses only when an edit
+  // has nowhere left to go.
   const writeOut = useCallback(
     async (force: boolean) => {
       const worker = client.current;
@@ -141,12 +167,28 @@ export const useSheetFile = ({ machine, path, src, name, kind }: IUseSheetFile) 
       setSave(SAVE.saving);
       try {
         let over = force ? null : revision.current;
+        let merges = 0;
         do {
           again.current = false;
           const { bytes } = await worker.ask({ op: 'save' });
-          revision.current = await saveFileBytes(machine, path, bytes, over);
+          try {
+            revision.current = await saveFileBytes(machine, path, bytes, over);
+          } catch (failure) {
+            if (!(failure instanceof FileConflict) || merges >= MAX_MERGES) throw failure;
+            merges += 1;
+            const rev = await fileRevision(machine, path);
+            const merged = await worker.ask({ op: 'merge', kind, bytes: await readDisk(), name });
+            if (!merged.merged) throw failure;
+            revision.current = rev;
+            over = rev;
+            again.current = true;
+            await showAgain(merged.sheets, merged.styles);
+            continue;
+          }
+          await worker.ask({ op: 'saved' });
           over = revision.current;
         } while (again.current);
+        setShownRevision(revision.current);
         setSave(SAVE.saved);
       } catch (failure) {
         setSave(failure instanceof FileConflict ? SAVE.conflict : SAVE.failed);
@@ -154,8 +196,25 @@ export const useSheetFile = ({ machine, path, src, name, kind }: IUseSheetFile) 
         saving.current = false;
       }
     },
-    [machine, path],
+    [machine, path, kind, name, readDisk, showAgain],
   );
+
+  // The file on the disk moved on (the agent wrote it): with no edit waiting it is read again in place.
+  const lookAtDisk = async () => {
+    const worker = client.current;
+    if (!worker || shape === null || saving.current || saveTimer.current !== null || save === SAVE.conflict)
+      return;
+    const rev = await fileRevision(machine, path).catch(() => null);
+    if (rev === null || rev === revision.current || saving.current || saveTimer.current !== null) return;
+    const opened = await worker.ask({ op: 'open', kind, bytes: await readDisk(), name });
+    revision.current = rev;
+    setShownRevision(rev);
+    chunks.current.clear();
+    asked.current.clear();
+    await showAgain(opened.sheets, opened.styles);
+  };
+  useFileLook(() => void lookAtDisk().catch(() => undefined), shape !== null);
+
   useEffect(() => {
     writeOutRef.current = writeOut;
   }, [writeOut]);
@@ -203,6 +262,7 @@ export const useSheetFile = ({ machine, path, src, name, kind }: IUseSheetFile) 
   );
 
   return {
+    revision: shownRevision,
     statsOf,
     sheets,
     styles,

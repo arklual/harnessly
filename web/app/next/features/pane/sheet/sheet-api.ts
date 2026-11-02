@@ -26,6 +26,8 @@ export type ISheetAsk =
   | { op: 'rows'; sheet: number; from: number; to: number }
   | { op: 'edit'; sheet: number; edits: { row: number; column: number; input: string }[] }
   | { op: 'stats'; sheet: number; top: number; left: number; bottom: number; right: number }
+  | { op: 'merge'; kind: TSheetFile; bytes: Uint8Array; name: string }
+  | { op: 'saved' }
   | { op: 'save' };
 
 export type ISheetAnswer =
@@ -41,6 +43,8 @@ export type ISheetAnswer =
   | { op: 'rows'; from: number; rows: (IShownCell | null)[][] }
   | { op: 'edit'; changed: IChangedShown[]; rows: number; columns: number }
   | { op: 'stats'; stats: IRangeStats | null }
+  | { op: 'merge'; merged: boolean; sheets: string[]; styles: ICellStyle[] }
+  | { op: 'saved' }
   | { op: 'save'; bytes: Uint8Array };
 
 export interface ISheetClient {
@@ -71,7 +75,9 @@ export const startSheetWorker = (): ISheetClient => {
         next += 1;
         waiting.set(next, { done: done as never, fail });
         const transfer =
-          ask.op === 'open' ? [(ask as { bytes: Uint8Array }).bytes.buffer as ArrayBuffer] : [];
+          ask.op === 'open' || ask.op === 'merge'
+            ? [(ask as { bytes: Uint8Array }).bytes.buffer as ArrayBuffer]
+            : [];
         worker.postMessage({ id: next, ask }, { transfer });
       }),
     stop: () => worker.terminate(),

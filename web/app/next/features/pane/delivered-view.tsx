@@ -9,6 +9,7 @@ import { bytes } from '@/next/features/pane/machine/charts';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import type { IFileSelection } from '@/next/features/pane/file-selection';
 import { settleFilePlace, useFilePlace } from '@/next/features/pane/file-place';
+import { useFileChanges } from '@/next/features/pane/use-file-changes';
 import { reportFileSelection } from '@/next/features/pane/report-selection';
 import { DELIVERED_VIEW, type DeliveredView } from '@/next/features/pane/delivered-kind';
 import ImageStage from '@/next/features/pane/image-stage';
@@ -112,6 +113,14 @@ const DeliveredView = ({ conv, machine, path, view }: IDeliveredViewProps) => {
   // Closed, the file holds no selection any more.
   useEffect(() => () => reportFileSelection(machine, conv, path, null), [machine, conv, path]);
   const toFile = { onSelection, place, onPlaced };
+  // A spreadsheet looks after its own file; the rest are read again from an address that says the file changed.
+  const reads =
+    view === DELIVERED_VIEW.pdf ||
+    view === DELIVERED_VIEW.image ||
+    view === DELIVERED_VIEW.video ||
+    view === DELIVERED_VIEW.audio;
+  const changes = useFileChanges(machine, path, reads);
+  const src = changes === 0 ? previewUrl(machine, path) : `${previewUrl(machine, path)}&v=${changes}`;
   return (
     <div className="hx-tv hx-deliv" data-tool="disk" data-view={view}>
       <div className="hx-tv__sum">
@@ -120,12 +129,12 @@ const DeliveredView = ({ conv, machine, path, view }: IDeliveredViewProps) => {
       </div>
       {view === DELIVERED_VIEW.zip && <ZipContents machine={machine} path={path} />}
       {view === DELIVERED_VIEW.image && (
-        <ImageStage key={path} src={previewUrl(machine, path)} name={name} onSelection={onSelection} />
+        <ImageStage key={path} src={src} name={name} onSelection={onSelection} />
       )}
       {view === DELIVERED_VIEW.pdf && (
         <LazyView
           load={loadPdfView}
-          props={{ src: previewUrl(machine, path), name, saveHref: downloadUrl(machine, path), ...toFile }}
+          props={{ src, name, saveHref: downloadUrl(machine, path), ...toFile }}
           fallback={<span className="hx-sk hx-pdf__wait-sheet" />}
           title={t('next.pdf.broken')}
         />
@@ -133,7 +142,7 @@ const DeliveredView = ({ conv, machine, path, view }: IDeliveredViewProps) => {
       {view === DELIVERED_VIEW.video && (
         <MediaPlayer
           key={path}
-          src={previewUrl(machine, path)}
+          src={src}
           kind={MEDIA_KIND.video}
           name={name}
           path={path}
@@ -144,7 +153,7 @@ const DeliveredView = ({ conv, machine, path, view }: IDeliveredViewProps) => {
       {view === DELIVERED_VIEW.audio && (
         <MediaPlayer
           key={path}
-          src={previewUrl(machine, path)}
+          src={src}
           kind={MEDIA_KIND.audio}
           name={name}
           path={path}

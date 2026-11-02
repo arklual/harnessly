@@ -19,10 +19,25 @@ import {
   SHEET_FILE,
   type ISheetAnswer,
   type ISheetAsk,
+  type TSheetFile,
   type IShownCell,
 } from '@/next/features/pane/sheet/sheet-api';
 
 let book: IBook | null = null;
+
+interface IUnsaved {
+  sheet: string;
+  row: number;
+  column: number;
+  input: string;
+}
+
+// The person's edits the disk does not hold yet: what goes on top when the file turned out to have changed under them.
+let unsaved: IUnsaved[] = [];
+let inTheSave = 0;
+
+const readBook = (kind: TSheetFile, bytes: Uint8Array, name: string): IBook =>
+  kind === SHEET_FILE.csv ? readDelimited(bytes, name) : readXlsx(bytes);
 
 const shown = (cell: ICell | undefined): IShownCell | null =>
   book && cell
@@ -37,7 +52,9 @@ const shown = (cell: ICell | undefined): IShownCell | null =>
 
 const answer = (ask: ISheetAsk): ISheetAnswer => {
   if (ask.op === 'open') {
-    book = ask.kind === SHEET_FILE.csv ? readDelimited(ask.bytes, ask.name) : readXlsx(ask.bytes);
+    book = readBook(ask.kind, ask.bytes, ask.name);
+    unsaved = [];
+    inTheSave = 0;
     return {
       op: 'open',
       sheets: book.sheets.map((sheet) => sheet.name),
@@ -45,6 +62,32 @@ const answer = (ask: ISheetAsk): ISheetAnswer => {
     };
   }
   if (!book) throw new Error('no file');
+  if (ask.op === 'merge') {
+    // Each edit goes onto the disk's file by the sheet's name: an edit to a sheet that is gone is what cannot be merged, and
+    // the book stays as it was for the person to choose.
+    const next = readBook(ask.kind, ask.bytes, ask.name);
+    const names = next.sheets.map((sheet) => sheet.name);
+    if (!unsaved.every((edit) => names.includes(edit.sheet)))
+      return { op: 'merge', merged: false, sheets: names, styles: next.styles };
+    for (const { sheet, row, column, input } of unsaved) {
+      const at = names.indexOf(sheet);
+      const before = loadSheet(next, at).rows[row]?.[column];
+      setCell(next, at, row, column, cellOfInput(input, before?.style ?? 0));
+    }
+    for (const [at, name] of names.entries()) {
+      const edited = unsaved.filter((edit) => edit.sheet === name);
+      if (edited.length > 0) recount(next, at, edited);
+    }
+    book = next;
+    inTheSave = 0;
+    if (hasUncounted(loadSheet(book, 0))) countUncounted(book);
+    return { op: 'merge', merged: true, sheets: names, styles: next.styles };
+  }
+  if (ask.op === 'saved') {
+    unsaved = unsaved.slice(inTheSave);
+    inTheSave = 0;
+    return { op: 'saved' };
+  }
   if (ask.op === 'sheet') {
     const sheet = loadSheet(book, ask.sheet);
     if (hasUncounted(sheet)) countUncounted(book);
@@ -85,6 +128,7 @@ const answer = (ask: ISheetAsk): ISheetAnswer => {
       const before = sheet.rows[edit.row]?.[edit.column];
       setCell(book, ask.sheet, edit.row, edit.column, cellOfInput(edit.input, before?.style ?? 0));
     }
+    for (const { row, column, input } of ask.edits) unsaved.push({ sheet: sheet.name, row, column, input });
     const counted = recount(book, ask.sheet, ask.edits);
     for (const { row, column } of ask.edits)
       changed.push({ sheet: ask.sheet, row, column, cell: shown(sheet.rows[row]?.[column]) });
@@ -92,6 +136,7 @@ const answer = (ask: ISheetAsk): ISheetAnswer => {
       changed.push({ ...place, cell: shown(book.sheets[place.sheet].rows[place.row]?.[place.column]) });
     return { op: 'edit', changed, rows: sheet.rows.length, columns: sheet.columns };
   }
+  inTheSave = unsaved.length;
   const bytes = book.kind === 'csv' ? writeDelimited(book) : writeXlsx(book);
   return { op: 'save', bytes };
 };

@@ -296,6 +296,8 @@ const MediaPlayer = ({
     onLoadedMetadata: () => {
       const element = media.current;
       if (!element) return;
+      // The file changed under the player (a render finished): the same moment of the new one.
+      if (time > 0) element.currentTime = Math.min(time, element.duration);
       // A video whose picture the browser cannot decode loads as sound alone: a black frame is no player.
       if (element instanceof HTMLVideoElement) {
         if (element.videoWidth === 0) {

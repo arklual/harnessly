@@ -39,24 +39,52 @@ func (a *Access) editable(requested string) (string, os.FileInfo, *Target) {
 	return real, st, nil
 }
 
-// ServeFileBytes answers /api/v2/file-bytes?path=: GET the file's revision, PUT the whole new file over the ?revision= it was
-// read at. A file changed since is a 409 and stays as it is; no ?revision= writes over whatever is there.
+// ServeFileBytes answers /api/v2/file-bytes?path=: GET the file's revision (of anything the pane can open, which is how
+// an open file hears it changed); of a file it edits, GET &versions=1 its history, PUT the whole new file over the ?revision=
+// it was read at (a file changed since is a 409 and stays as it is; no ?revision= writes over whatever is there), and POST
+// &restore=<id> a kept state back.
 func (a *Access) ServeFileBytes(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	real, st, refused := a.editable(r.URL.Query().Get("path"))
+	query := r.URL.Query()
+	if r.Method == http.MethodGet && query.Get("versions") == "" {
+		a.serveRevision(w, r, query.Get("path"))
+		return
+	}
+	real, st, refused := a.editable(query.Get("path"))
 	if refused != nil {
 		WriteJSON(w, r, refused.Status, Error(refused.Text))
 		return
 	}
-	switch r.Method {
-	case http.MethodGet:
-		WriteJSON(w, r, http.StatusOK, revisionAnswer(st))
-	case http.MethodPut:
+	switch {
+	case r.Method == http.MethodGet:
+		a.serveVersions(w, r, real)
+	case r.Method == http.MethodPut:
 		a.saveBytes(w, r, real, st)
+	case r.Method == http.MethodPost && query.Get("restore") != "":
+		a.restoreVersion(w, r, real, st, query.Get("restore"))
 	default:
-		w.Header().Set("Allow", "GET, PUT")
+		w.Header().Set("Allow", "GET, PUT, POST")
 		WriteJSON(w, r, http.StatusMethodNotAllowed, Error("Method not allowed"))
 	}
+}
+
+// serveRevision also keeps the state it sees of a file with a history: an open file is looked at every few seconds, so what
+// the agent wrote over it has a way back too.
+func (a *Access) serveRevision(w http.ResponseWriter, r *http.Request, requested string) {
+	real, refused := a.locate(requested)
+	if refused != nil {
+		WriteJSON(w, r, refused.Status, Error(refused.Text))
+		return
+	}
+	st, err := os.Stat(real)
+	if err != nil || !st.Mode().IsRegular() {
+		WriteJSON(w, r, http.StatusNotFound, Error(locale.Pick("File not found", "Файл не найден")))
+		return
+	}
+	if EditableTypes[lastDotExt(real)] {
+		a.keepVersion(real, st)
+	}
+	WriteJSON(w, r, http.StatusOK, revisionAnswer(st))
 }
 
 func revisionAnswer(st os.FileInfo) Object {
@@ -94,6 +122,7 @@ func (a *Access) saveBytes(w http.ResponseWriter, r *http.Request, real string, 
 		failed()
 		return
 	}
+	a.keepVersion(real, st)
 	if err := os.Rename(tmp.Name(), real); err != nil {
 		failed()
 		return
