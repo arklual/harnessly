@@ -17,6 +17,10 @@ export const RELEASES = [
     items: [{ key: 'files', icon: 'paperclip' }],
   },
   {
+    id: '2026-11-02q',
+    items: [{ key: 'paneOverview', icon: 'palette' }],
+  },
+  {
     id: '2026-11-02p',
     items: [{ key: 'oneStart', icon: 'palette' }],
   },
