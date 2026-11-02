@@ -18,7 +18,10 @@ export const RELEASES = [
   },
   {
     id: '2026-11-02q',
-    items: [{ key: 'paneOverview', icon: 'palette' }],
+    items: [
+      { key: 'paneOverview', icon: 'palette' },
+      { key: 'playerMoment', icon: 'play' },
+    ],
   },
   {
     id: '2026-11-02p',
