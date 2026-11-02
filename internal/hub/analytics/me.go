@@ -481,6 +481,15 @@ func kpiRange(sp, cmp span) (int64, int64) {
 // kpisOf are the twelve KPI of the live top-level sessions ss (those of kpiRange). orgMoney counts only the
 // organization's money in money_per_mr: a personal account's sessions are left out of it.
 func kpisOf(ctx context.Context, st store.Store, loc *time.Location, ss []store.AgentSession, sp, cmp span, orgMoney bool) ([]KpiValue, error) {
+	ks, err := kSessionsOf(ctx, st, loc, ss, orgMoney)
+	if err != nil {
+		return nil, err
+	}
+	return kpisFrom(ks, sp, cmp), nil
+}
+
+// kSessionsOf turns sessions into what the KPI see, with their money.
+func kSessionsOf(ctx context.Context, st store.Store, loc *time.Location, ss []store.AgentSession, orgMoney bool) ([]kSession, error) {
 	pay, err := usage.NewPayer(ctx, st, loc, accountIDs(ss))
 	if err != nil {
 		return nil, err
@@ -499,19 +508,26 @@ func kpisOf(ctx context.Context, st store.Store, loc *time.Location, ss []store.
 		ks[i] = kSession{UserID: x.UserID, Start: x.StartedAt, End: end, M: metricsOf(x.Metrics), PaidMicros: m.paid,
 			NoMoney: orgMoney && x.Funding != store.FundingOrg}
 	}
-	in := func(a, b time.Time) []kSession {
-		var out []kSession
-		for _, k := range ks {
-			if k.Start >= a.UnixMilli() && k.Start < b.UnixMilli() {
-				out = append(out, k)
-			}
+	return ks, nil
+}
+
+// startedIn is the sessions started in [a, b).
+func startedIn(ks []kSession, a, b time.Time) []kSession {
+	var out []kSession
+	for _, k := range ks {
+		if k.Start >= a.UnixMilli() && k.Start < b.UnixMilli() {
+			out = append(out, k)
 		}
-		return out
 	}
+	return out
+}
+
+// kpisFrom is the KPI of sp against cmp, the noise from the noiseWeeks weeks before sp.
+func kpisFrom(ks []kSession, sp, cmp span) []KpiValue {
 	weeks := make([][]kSession, noiseWeeks)
 	for i := range weeks {
 		end := sp.from.AddDate(0, 0, -7*i)
-		weeks[i] = in(end.AddDate(0, 0, -7), end)
+		weeks[i] = startedIn(ks, end.AddDate(0, 0, -7), end)
 	}
-	return computeKPIs(in(sp.from, sp.to), sp.days(), in(cmp.from, cmp.to), cmp.days(), weeks), nil
+	return computeKPIs(startedIn(ks, sp.from, sp.to), sp.days(), startedIn(ks, cmp.from, cmp.to), cmp.days(), weeks)
 }
