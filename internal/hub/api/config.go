@@ -57,6 +57,9 @@ func (h *Hub) config(w http.ResponseWriter, r *http.Request) error {
 		"sites":       sitesCfg,
 		"termsUrl":    terms,
 		"orgs":        h.cfg.Orgs,
+		// proxied: the page came through a gateway that signs its people in (config.ProxyJWT); it shows no sign-in or
+		// sign-out of its own.
+		"proxied": h.Auth.ProxiedHost(r),
 	})
 	return nil
 }

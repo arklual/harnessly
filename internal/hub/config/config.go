@@ -61,6 +61,9 @@ type Config struct {
 	GitHub GitHub
 	Yandex Yandex
 	OIDC   []OIDC
+	// ProxyJWT signs people in on the address of a gateway in front of the hub that vouches for them with a signed
+	// assertion of its own (Teleport application access); off when JWKSURL is empty.
+	ProxyJWT ProxyJWT
 
 	RuntimeDomain string
 	// AllowSameSiteRuntime (HUB_ALLOW_SAME_SITE_RUNTIME) lets the cloud edition run machines on a domain that shares its
@@ -147,6 +150,20 @@ type GitHub struct{ ClientID, ClientSecret, URL string }
 
 // Yandex is the Yandex ID app.
 type Yandex struct{ ClientID, ClientSecret string }
+
+// ProxyJWT is a gateway that answers for its people with a JWT on every request (HUB_PROXY_JWT_*). The hub
+// believes the assertion only on Host, the address people reach the gateway by, and sets no cookie there.
+type ProxyJWT struct {
+	JWKSURL    string
+	Issuer     string // empty: any issuer the keys sign for
+	Audience   string
+	Header     string
+	EmailClaim string
+	Host       string // lower-case host[:port]
+}
+
+// On says whether the hub takes the assertions.
+func (p ProxyJWT) On() bool { return p.JWKSURL != "" }
 
 // OIDC is one generic OpenID Connect provider. Scopes is empty for the default `openid email profile`.
 type OIDC struct {
@@ -457,6 +474,23 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	}
 	sort.Slice(c.OIDC, func(i, j int) bool { return c.OIDC[i].ID < c.OIDC[j].ID })
 
+	c.ProxyJWT = ProxyJWT{
+		JWKSURL: get("HUB_PROXY_JWT_JWKS_URL"), Issuer: get("HUB_PROXY_JWT_ISSUER"), Audience: get("HUB_PROXY_JWT_AUDIENCE"),
+		Header: def("HUB_PROXY_JWT_HEADER", "Teleport-Jwt-Assertion"), EmailClaim: def("HUB_PROXY_JWT_EMAIL_CLAIM", "sub"),
+		Host: strings.ToLower(strings.TrimSpace(get("HUB_PROXY_JWT_HOST"))),
+	}
+	if c.ProxyJWT.On() {
+		if u, err := url.Parse(c.ProxyJWT.JWKSURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			bad("HUB_PROXY_JWT_JWKS_URL must be an http(s) URL")
+		}
+		if c.ProxyJWT.Audience == "" || c.ProxyJWT.Host == "" {
+			bad("HUB_PROXY_JWT_JWKS_URL needs HUB_PROXY_JWT_AUDIENCE and HUB_PROXY_JWT_HOST")
+		}
+		if c.ProxyJWT.Host == c.Host {
+			bad("HUB_PROXY_JWT_HOST must be the gateway's address, not the hub's own %q", c.Host)
+		}
+	}
+
 	switch strings.ToLower(def("HUB_ALLOW_SAME_SITE_RUNTIME", "0")) {
 	case "1", "on", "true", "yes":
 		c.AllowSameSiteRuntime = true
@@ -507,6 +541,7 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	if c.Edition == EditionCloud {
 		// The cloud runs no OIDC and no machine next to the hub (docs/hub/architecture.md, OSS and cloud).
 		c.OIDC = nil
+		c.ProxyJWT = ProxyJWT{}
 		c.LocalCodeFile = ""
 		c.SSHAllowPrivate = false
 	}

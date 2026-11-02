@@ -333,3 +333,33 @@ func TestSitesConfig(t *testing.T) {
 		t.Error("abuse url scheme")
 	}
 }
+
+func TestProxyJWT(t *testing.T) {
+	load := func(env map[string]string) (*Config, error) {
+		env["HUB_PUBLIC_URL"] = "https://hub.example.com"
+		env["HUB_DATA_DIR"] = t.TempDir()
+		env["HUB_MAIL_LOG"] = "allow"
+		return Load(func(k string) (string, bool) { v, ok := env[k]; return v, ok })
+	}
+	c, err := load(map[string]string{"HUB_PROXY_JWT_JWKS_URL": "https://tl.example.com/.well-known/jwks.json", "HUB_PROXY_JWT_AUDIENCE": "gw", "HUB_PROXY_JWT_HOST": "AI.example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.ProxyJWT.On() || c.ProxyJWT.Host != "ai.example.com" || c.ProxyJWT.Header != "Teleport-Jwt-Assertion" || c.ProxyJWT.EmailClaim != "sub" {
+		t.Errorf("proxy jwt %+v", c.ProxyJWT)
+	}
+	for name, env := range map[string]map[string]string{
+		"no audience": {"HUB_PROXY_JWT_JWKS_URL": "https://tl.example.com/jwks", "HUB_PROXY_JWT_HOST": "ai.example.com"},
+		"no host":     {"HUB_PROXY_JWT_JWKS_URL": "https://tl.example.com/jwks", "HUB_PROXY_JWT_AUDIENCE": "gw"},
+		"hub's own":   {"HUB_PROXY_JWT_JWKS_URL": "https://tl.example.com/jwks", "HUB_PROXY_JWT_AUDIENCE": "gw", "HUB_PROXY_JWT_HOST": "hub.example.com"},
+		"not a url":   {"HUB_PROXY_JWT_JWKS_URL": "tl.example.com", "HUB_PROXY_JWT_AUDIENCE": "gw", "HUB_PROXY_JWT_HOST": "ai.example.com"},
+	} {
+		if _, err := load(env); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	c, err = load(map[string]string{"HUB_EDITION": "cloud", "HUB_PROXY_JWT_JWKS_URL": "https://tl.example.com/jwks", "HUB_PROXY_JWT_AUDIENCE": "gw", "HUB_PROXY_JWT_HOST": "ai.example.com", "HUB_SMTP_URL": "smtp://mail.example.com:25"})
+	if err == nil && c.ProxyJWT.On() {
+		t.Error("the cloud takes a gateway's assertions")
+	}
+}
