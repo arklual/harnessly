@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-02l.office.title": "Word and PowerPoint open right in the chat",
+  "next.whatsNew.2026-11-02l.office.text": "A document looks like paper, a presentation like slides with a strip below. Edit the text in place and it saves itself. Select a paragraph or click a shape, and the agent knows what you mean.",
+  "next.whatsNew.2026-11-02l.history.title": "Files update by themselves, with earlier versions at hand",
+  "next.whatsNew.2026-11-02l.history.text": "When the agent changes an open file, the new version shows at once and your edits go on top. The clock button brings back any recent state of a spreadsheet, document or presentation.",
   "next.whatsNew.2026-11-02k.selection.title": "The agent sees what you select in a file",
   "next.whatsNew.2026-11-02k.selection.text": "Select cells, text in a PDF, a moment of a video or a region of a picture: a mark appears above the field and goes to the agent with your message. Drag with Shift for a stretch of a video or a region of a picture. The agent can show you a place in a file too.",
   "next.whatsNew.2026-11-02k.sheet.title": "Spreadsheets open and edit in the chat",

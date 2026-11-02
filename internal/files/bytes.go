@@ -14,7 +14,7 @@ import (
 const MaxSaveBytes = 200 * 1024 * 1024
 
 // EditableTypes are the files the viewer edits as bytes. Only a file that exists is written: this is no way to make files.
-var EditableTypes = map[string]bool{"xlsx": true, "xlsm": true, "csv": true, "tsv": true, "docx": true, "docm": true}
+var EditableTypes = map[string]bool{"xlsx": true, "xlsm": true, "csv": true, "tsv": true, "docx": true, "docm": true, "pptx": true, "pptm": true}
 
 // FileRevision names a file's state: a save over an older one is refused.
 func FileRevision(st os.FileInfo) string {

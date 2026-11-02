@@ -1,8 +1,14 @@
 // A Word file read for the pane and edited in place: the file's own XML stays the truth, an edit changes its text pieces
 // and everything else in the file goes back as it came. What is drawn comes as plain values, so nothing in the file reaches
 // the page as markup.
-import { strFromU8, strToU8, unzipSync, zipSync, type Unzipped, type Zippable } from 'fflate';
+import { unzipSync, type Unzipped } from 'fflate';
 import { spliceText } from '@/next/features/pane/text-splice';
+import {
+  replaceRange as replaceIn,
+  type IParagraphs,
+  type ITextPlace,
+} from '@/next/features/pane/text-editing';
+import { packParts, readPart, readRelations, safeHref } from '@/next/features/pane/office-parts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -74,15 +80,6 @@ export interface IDocxBook {
   /** Reads `doc` again into `paragraphs` and `blocks`, after a change in the paragraphs' order. */
   walk: () => void;
 }
-
-const parse = (text: string): Document => {
-  const doc = new DOMParser().parseFromString(text, 'application/xml');
-  if (doc.getElementsByTagName('parsererror').length > 0) throw new Error('bad xml');
-  return doc;
-};
-
-const readXml = (zip: Unzipped, path: string): Document | null =>
-  zip[path] ? parse(strFromU8(zip[path])) : null;
 
 const childrenOf = (element: Element, name?: string): Element[] =>
   [...element.children].filter((child) => child.namespaceURI === W && (!name || child.localName === name));
@@ -254,17 +251,6 @@ const readNumbering = (doc: Document | null) => {
   return lists;
 };
 
-const relationsOf = (doc: Document | null): Map<string, { target: string; external: boolean }> => {
-  const out = new Map<string, { target: string; external: boolean }>();
-  if (!doc) return out;
-  for (const relation of doc.getElementsByTagName('Relationship'))
-    out.set(relation.getAttribute('Id') ?? '', {
-      target: relation.getAttribute('Target') ?? '',
-      external: relation.getAttribute('TargetMode') === 'External',
-    });
-  return out;
-};
-
 /** What holds a paragraph's runs inside it: a run met through these is read, and edited. */
 const WRAPPERS: ReadonlySet<string> = new Set([
   'ins',
@@ -281,15 +267,13 @@ const isFrozen = (p: Element): boolean =>
     (name) => p.getElementsByTagNameNS('*', name).length > 0,
   );
 
-const safeHref = (target: string): string | null => (/^(https?:|mailto:)/i.test(target) ? target : null);
-
 export const readDocx = (bytes: Uint8Array): IDocxBook => {
   const zip = unzipSync(bytes);
-  const doc = readXml(zip, DOCUMENT);
+  const doc = readPart(zip, DOCUMENT);
   if (!doc) throw new Error('no document');
-  const { styles, defaults, spacing, plain } = readStyles(readXml(zip, 'word/styles.xml'));
-  const lists = readNumbering(readXml(zip, 'word/numbering.xml'));
-  const relations = relationsOf(readXml(zip, 'word/_rels/document.xml.rels'));
+  const { styles, defaults, spacing, plain } = readStyles(readPart(zip, 'word/styles.xml'));
+  const lists = readNumbering(readPart(zip, 'word/numbering.xml'));
+  const relations = readRelations(zip, DOCUMENT);
   const looks: IDocxLook[] = [];
   const lookIds = new Map<string, number>();
   const paragraphs: Element[] = [];
@@ -329,7 +313,7 @@ export const readDocx = (bytes: Uint8Array): IDocxBook => {
         if (target)
           out.push({
             kind: 'image',
-            path: `word/${target.replace(/^\/?word\//, '')}`,
+            path: target,
             width: Number(extent?.getAttribute('cx') ?? 0) * EMU_PX,
             height: Number(extent?.getAttribute('cy') ?? 0) * EMU_PX,
           });
@@ -568,44 +552,27 @@ export const joinToPrevious = (book: IDocxBook, index: number): number | null =>
   return at;
 };
 
-export interface IDocxPlace {
-  index: number;
-  offset: number;
-}
+/** The file's paragraphs as an edit takes them. */
+export const docxParagraphs = (book: IDocxBook): IParagraphs => ({
+  text: (index) => paragraphText(book, index),
+  setText: (index, text) => setParagraphText(book, index, text),
+  split: (index, offset) => splitParagraph(book, index, offset),
+  join: (index) => joinToPrevious(book, index),
+  joinable: (index) => {
+    const here = book.paragraphs[index];
+    const next = book.paragraphs[index + 1];
+    return Boolean(
+      here && !isFrozen(here) && (next ? next.previousElementSibling === here && !isFrozen(next) : true),
+    );
+  },
+});
 
-/**
- * Replaces what stands between two places with `text`, whose line breaks become new paragraphs. Answers where the caret goes, or
- * null, with nothing changed, when the stretch cannot be joined: it crosses a table's edge or a picture.
- */
 export const replaceRange = (
   book: IDocxBook,
-  from: IDocxPlace,
-  to: IDocxPlace,
+  from: ITextPlace,
+  to: ITextPlace,
   text: string,
-): IDocxPlace | null => {
-  for (let at = from.index; at <= to.index; at += 1) {
-    const p = book.paragraphs[at];
-    if (!p || isFrozen(p)) return null;
-    if (at > from.index && p.previousElementSibling !== book.paragraphs[at - 1]) return null;
-  }
-  const head = paragraphText(book, from.index).slice(0, from.offset);
-  const tail = paragraphText(book, to.index).slice(to.offset);
-  for (let at = to.index; at > from.index; at -= 1) joinToPrevious(book, at);
-  const lines = text.split(/\r\n|\r|\n/);
-  let index = from.index;
-  let rest = head + lines.join('') + tail;
-  let cut = head.length;
-  // Each line break, from the first: the words are in place first, so the looks around the cut stay.
-  setParagraphText(book, index, rest);
-  for (const line of lines.slice(0, -1)) {
-    cut += line.length;
-    splitParagraph(book, index, cut);
-    rest = rest.slice(cut);
-    cut = 0;
-    index += 1;
-  }
-  return { index, offset: cut + (lines.at(-1) ?? '').length };
-};
+): ITextPlace | null => replaceIn(docxParagraphs(book), from, to, text);
 
 /** The paragraphs' words: what a later file is compared with. */
 export const docxSnapshot = (book: IDocxBook): readonly string[] => book.paragraphs.map(textOf);
@@ -628,17 +595,6 @@ export const mergeDocx = (base: readonly string[], mine: IDocxBook, theirs: IDoc
   return true;
 };
 
-/** Parts that are already packed are not packed again: a file with photos saves as fast as one without. */
-const PACKED = /\.(?:png|jpe?g|gif|webp|mp4|wdp|zip|bin)$/i;
-
-/** The file again: only the document's own part changed, the rest goes back as it came. */
-export const writeDocx = (book: IDocxBook): Uint8Array => {
-  const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
-  const text = new XMLSerializer().serializeToString(book.doc);
-  const parts: Zippable = {};
-  for (const [path, bytes] of Object.entries(book.zip)) {
-    if (path === DOCUMENT) parts[path] = strToU8(text.startsWith('<?xml') ? text : head + text);
-    else parts[path] = [bytes, { level: PACKED.test(path) ? 0 : 6 }];
-  }
-  return zipSync(parts, { level: 6 });
-};
+/** The file again: only the document's own part changed. */
+export const writeDocx = (book: IDocxBook): Uint8Array =>
+  packParts(book.zip, new Map([[DOCUMENT, book.doc]]));

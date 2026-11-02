@@ -63,6 +63,29 @@ const PARAGRAPHS =
   '<w:p><w:r><w:t xml:space="preserve">Plain </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>bold</w:t></w:r><w:r><w:t xml:space="preserve"> end</w:t></w:r></w:p>' +
   '<w:p><w:r><w:t>Second clause</w:t></w:r></w:p>';
 
+const DECK_NS =
+  'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+const DECK_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+
+const SLIDE = (shape: string, words: string) =>
+  strToU8(
+    `<p:sld ${DECK_NS}><p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="${shape}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="952500" y="952500"/><a:ext cx="4762500" cy="1905000"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="3200" b="1"/><a:t>${words}</a:t></a:r><a:endParaRPr sz="3200"/></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`,
+  );
+
+const DECK = () =>
+  zipSync({
+    '[Content_Types].xml': strToU8('<Types/>'),
+    'ppt/presentation.xml': strToU8(
+      `<p:presentation ${DECK_NS}><p:sldIdLst><p:sldId id="256" r:id="rId1"/><p:sldId id="257" r:id="rId2"/></p:sldIdLst><p:sldSz cx="9525000" cy="5715000"/></p:presentation>`,
+    ),
+    'ppt/_rels/presentation.xml.rels': strToU8(
+      `<Relationships><Relationship Id="rId1" Type="${DECK_REL}/slide" Target="slides/slide1.xml"/><Relationship Id="rId2" Type="${DECK_REL}/slide" Target="slides/slide2.xml"/></Relationships>`,
+    ),
+    'ppt/slides/slide1.xml': SLIDE('Opening', 'First slide'),
+    'ppt/slides/slide2.xml': SLIDE('Numbers', 'Second slide'),
+    'ppt/media/kept.bin': new Uint8Array([4, 5, 6]),
+  });
+
 const project = () => join(rt.home, 'project');
 const composer = () => page.locator('.hx-stage .hx-composer__input');
 const chip = () => page.locator('.hx-attach[data-kind="quote"]');
@@ -74,14 +97,17 @@ const show = async (file: string, place?: string) => {
   expect(legacy.ok()).toBe(true);
   const { sessionName } = (await legacy.json()) as { sessionName: string };
   const token = readFileSync(join(rt.home, '.harnessly', 'cli-token'), 'utf8').trim();
-  const asked = await page.request.post(`${rt.url}/api/cli/panel`, {
-    headers: { 'x-cli-token': token },
-    data: {
-      session: sessionName,
-      command: { kind: 'open', tab: 'files', target: join(project(), file), ...(place ? { place } : {}) },
-    },
-  });
-  expect(asked.ok()).toBe(true);
+  // The pane takes a dozen commands a minute, and this file's tests send them faster.
+  await expect(async () => {
+    const asked = await page.request.post(`${rt.url}/api/cli/panel`, {
+      headers: { 'x-cli-token': token },
+      data: {
+        session: sessionName,
+        command: { kind: 'open', tab: 'files', target: join(project(), file), ...(place ? { place } : {}) },
+      },
+    });
+    expect(asked.ok()).toBe(true);
+  }).toPass({ timeout: 75_000, intervals: [5_000] });
   // An open pane takes a new file in behind what the person is on.
   const tab = pane().locator('.hx-tab').filter({ hasText: file });
   await expect(tab).toBeVisible({ timeout: 30_000 });
@@ -107,6 +133,9 @@ const caretAt = (index: number, offset: number) =>
     }
   }, offset);
 
+const deckPart = (name: string) => unzipSync(readFileSync(join(project(), 'deck.pptx')))[name];
+const slideWord = (index: number) => pane().locator(`.hx-slides__holder [data-p="${index}"]`);
+
 const cell = (row: number, column: number) =>
   pane().locator(`.hx-cells__cell[data-row="${row}"][data-column="${column}"]`);
 
@@ -129,6 +158,7 @@ test.beforeAll(async ({ browser }) => {
   writeFileSync(join(project(), 'list.csv'), 'name;sum\r\nann;1\r\n');
   writeFileSync(join(project(), 'contract.pdf'), PDF());
   writeFileSync(join(project(), 'terms.docx'), WORD(PARAGRAPHS));
+  writeFileSync(join(project(), 'deck.pptx'), DECK());
   page = await browser.newPage();
   await page.goto(`${rt.url}/`);
   const setup = page.getByTestId('setup-form');
@@ -359,4 +389,54 @@ test('a passage of a Word file goes with its paragraph, and the agent can point 
 
   await show('terms.docx', '1');
   await expect(paragraph(0)).toBeInViewport();
+});
+
+test('a PowerPoint file shows its slides, and words typed on a slide reach the disk', async () => {
+  await show('deck.pptx');
+  await expect(slideWord(0)).toHaveText('First slide');
+  await expect(pane().locator('.hx-slides__count')).toHaveText('1 / 2');
+  await expect(pane().locator('.hx-slide__thumb')).toHaveCount(2);
+
+  await pane().locator('.hx-slide__thumb').nth(1).click();
+  await expect(slideWord(0)).toHaveText('Second slide');
+  await slideWord(0).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' edited');
+  await expect(slideWord(0)).toHaveText('Second slide edited');
+  await expect
+    .poll(() => strFromU8(deckPart('ppt/slides/slide2.xml')), { timeout: 15_000 })
+    .toContain('Second slide edited');
+  expect(strFromU8(deckPart('ppt/slides/slide1.xml'))).toContain('First slide');
+  expect([...deckPart('ppt/media/kept.bin')]).toEqual([4, 5, 6]);
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('More');
+  await expect(slideWord(1)).toHaveText('More');
+  await expect
+    .poll(() => strFromU8(deckPart('ppt/slides/slide2.xml')).match(/<a:p>/g)?.length, { timeout: 15_000 })
+    .toBe(2);
+});
+
+test('the agent writes the PowerPoint file while it stands open, and it shows', async () => {
+  await show('deck.pptx');
+  const zip = unzipSync(readFileSync(join(project(), 'deck.pptx')));
+  writeFileSync(
+    join(project(), 'deck.pptx'),
+    zipSync({ ...zip, 'ppt/slides/slide2.xml': SLIDE('Numbers', 'Written by the agent') }),
+  );
+  await expect(slideWord(0)).toHaveText('Written by the agent', { timeout: 15_000 });
+});
+
+test('a shape or a passage on a slide goes with its slide, and the agent can point at a slide', async () => {
+  await show('deck.pptx');
+  await pane().locator('.hx-slides__holder [data-shape="Numbers"]').click();
+  await expect(chip()).toContainText('deck.pptx · Slide 2');
+  await composer().click();
+  await composer().fill('this shape');
+  await composer().press('Enter');
+  await expect.poll(toldAgent, { timeout: 30_000 }).toContain('the shape «Numbers» on slide 2');
+
+  await show('deck.pptx', '1');
+  await expect(pane().locator('.hx-slides__count')).toHaveText('1 / 2');
+  await expect(slideWord(0)).toHaveText('First slide');
 });

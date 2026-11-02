@@ -8,6 +8,8 @@ describe('how the pane shows a file that is not text', () => {
     expect(deliveredViewOf('/w/contract.pdf')).toBe(DELIVERED_VIEW.pdf);
     expect(deliveredViewOf('/w/contract.docx')).toBe(DELIVERED_VIEW.docx);
     expect(deliveredViewOf('/w/old.doc')).toBe(DELIVERED_VIEW.save);
+    expect(deliveredViewOf('/w/deck.pptx')).toBe(DELIVERED_VIEW.pptx);
+    expect(deliveredViewOf('/w/old.ppt')).toBe(DELIVERED_VIEW.save);
     expect(deliveredViewOf('/w/cartoon.MP4')).toBe(DELIVERED_VIEW.video);
     expect(deliveredViewOf('/w/voice.flac')).toBe(DELIVERED_VIEW.audio);
     expect(deliveredViewOf('/w/old.avi')).toBe(DELIVERED_VIEW.save);

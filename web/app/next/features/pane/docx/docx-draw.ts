@@ -1,5 +1,6 @@
 // A Word file's blocks drawn into the page, by hand and not by React: the person types right in these elements and the browser
 // owns them meanwhile. The file's words go in as text, its colours and sizes come out of a closed list of values.
+import type { OfficeImages } from '@/next/features/pane/office-parts';
 import type {
   IDocxBook,
   IDocxCell,
@@ -8,15 +9,6 @@ import type {
   TDocxBlock,
   TDocxRun,
 } from '@/next/features/pane/docx/docx-core';
-
-const MIME: Readonly<Record<string, string>> = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-  bmp: 'image/bmp',
-};
 
 /** The rules of the file's looks. The values are read through docx-core: hex colours, numbers, a font name of plain letters. */
 export const looksToCss = (looks: readonly IDocxLook[]): string =>
@@ -39,32 +31,9 @@ export const looksToCss = (looks: readonly IDocxLook[]): string =>
 
 const px = (value: number) => `${Math.round(value * 100) / 100}px`;
 
-export class DocxImages {
-  private readonly urls = new Map<string, string>();
-
-  constructor(private readonly book: IDocxBook) {}
-
-  /** An address for a picture of the file; null for one a browser cannot draw (old Windows metafiles). */
-  urlOf(path: string): string | null {
-    const known = this.urls.get(path);
-    if (known) return known;
-    const bytes = this.book.zip[path];
-    const type = MIME[path.slice(path.lastIndexOf('.') + 1).toLowerCase()];
-    if (!bytes || !type) return null;
-    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
-    this.urls.set(path, url);
-    return url;
-  }
-
-  stop(): void {
-    for (const url of this.urls.values()) URL.revokeObjectURL(url);
-    this.urls.clear();
-  }
-}
-
 const isText = (run: TDocxRun): run is Extract<TDocxRun, { kind: 'text' }> => run.kind === 'text';
 
-const drawRun = (run: TDocxRun, images: DocxImages): Node | null => {
+const drawRun = (run: TDocxRun, images: OfficeImages): Node | null => {
   if (run.kind === 'text') {
     if (run.text === '') return null;
     const piece = document.createElement(run.href ? 'a' : 'span');
@@ -102,7 +71,7 @@ const drawRun = (run: TDocxRun, images: DocxImages): Node | null => {
   return image;
 };
 
-const drawParagraph = (p: IDocxParagraph, images: DocxImages): HTMLElement => {
+const drawParagraph = (p: IDocxParagraph, images: OfficeImages): HTMLElement => {
   const element = document.createElement('div');
   element.className = 'hx-docx__p';
   element.dataset.p = String(p.index);
@@ -129,7 +98,7 @@ const drawParagraph = (p: IDocxParagraph, images: DocxImages): HTMLElement => {
   return element;
 };
 
-const drawCell = (cell: IDocxCell, images: DocxImages): HTMLElement => {
+const drawCell = (cell: IDocxCell, images: OfficeImages): HTMLElement => {
   const element = document.createElement('td');
   if (cell.span > 1) element.colSpan = cell.span;
   if (cell.fill) element.style.setProperty('--hx-docx-fill', `#${cell.fill}`);
@@ -137,7 +106,7 @@ const drawCell = (cell: IDocxCell, images: DocxImages): HTMLElement => {
   return element;
 };
 
-const drawBlock = (block: TDocxBlock, images: DocxImages): HTMLElement => {
+const drawBlock = (block: TDocxBlock, images: OfficeImages): HTMLElement => {
   if (block.type === 'p') return drawParagraph(block, images);
   const table = document.createElement('table');
   table.className = 'hx-docx__table';
@@ -151,7 +120,7 @@ const drawBlock = (block: TDocxBlock, images: DocxImages): HTMLElement => {
   return table;
 };
 
-export const drawDocx = (page: HTMLElement, book: IDocxBook, images: DocxImages): void => {
+export const drawDocx = (page: HTMLElement, book: IDocxBook, images: OfficeImages): void => {
   page.replaceChildren(...book.blocks.map((block) => drawBlock(block, images)));
 };
 

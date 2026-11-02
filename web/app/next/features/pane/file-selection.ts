@@ -117,13 +117,40 @@ export const textSelection = (pageWord: string, page: number, text: string): IFi
 });
 
 /** A passage of a document with no pages of its own: where it stands is its paragraph, from 1, and the heading above it. */
-export const passageSelection = (paragraph: number, heading: string | null, text: string): IFileSelection => ({
+export const passageSelection = (
+  paragraph: number,
+  heading: string | null,
+  text: string,
+): IFileSelection => ({
   kind: FILE_SELECTION.text,
   label: `«${clip(text.replace(/\s+/g, ' ').trim(), MAX_LABEL)}»`,
   place: String(paragraph),
   what: `a passage at paragraph ${paragraph}${heading ? `, under the heading «${oneLine(heading)}»` : ''}`,
   content: clip(text.trim(), MAX_TEXT),
 });
+
+/** On a slide: a passage (`text`), or a whole shape the person clicked on. */
+export const slideSelection = (
+  slideWord: string,
+  slide: number,
+  title: string | null,
+  shape: string,
+  text: string,
+  whole: boolean,
+): IFileSelection => {
+  const onSlide = `slide ${slide}${title ? `, titled «${oneLine(title)}»` : ''}`;
+  const named = shape ? `the shape «${oneLine(shape)}»` : 'a shape';
+  const words = text.replace(/\s+/g, ' ').trim();
+  return {
+    kind: FILE_SELECTION.text,
+    label: words
+      ? `${slideWord} · «${clip(words, MAX_LABEL)}»`
+      : `${slideWord} · ${clip(oneLine(shape), MAX_LABEL)}`,
+    place: String(slide),
+    what: whole ? `${named} on ${onSlide}` : `a passage in ${named} on ${onSlide}`,
+    content: clip(text.trim(), MAX_TEXT),
+  };
+};
 
 /** A region of a picture, in the picture's own pixels. */
 export const regionSelection = (x: number, y: number, width: number, height: number): IFileSelection => ({
