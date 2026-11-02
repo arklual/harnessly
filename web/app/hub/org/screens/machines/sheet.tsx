@@ -107,13 +107,14 @@ const Body = ({ id, mlUrl, onChanged }: { id: string; mlUrl: string | null; onCh
     : stateOf(m, now);
   const disabled = m.state === 'disabled' && !busyKind;
   const locked = busyKind !== null;
-  const restartNote = m.canManage ? undefined : hint('team_lead');
   const hint = (who: 'tenant_admin' | 'team_lead' | 'org_admin' | null) =>
     who === 'tenant_admin'
       ? 'Может поменять: админ тенанта'
       : who === 'org_admin'
         ? 'Может поменять: админ организации'
         : 'Может поменять: лид команды';
+  const restartNote = m.canManage ? undefined : hint('team_lead');
+  const restartTitle = m.state === 'offline' ? 'Машина не на связи' : restartNote;
   const sub = [
     m.tenantName,
     m.kind === 'shared' ? `общая${m.purpose ? `, ${m.purpose}` : ''}` : (m.ownerName ?? ''),
@@ -282,7 +283,7 @@ const Body = ({ id, mlUrl, onChanged }: { id: string; mlUrl: string | null; onCh
         <Button
           icon={<RotateCw size={14} />}
           disabled={!m.canManage || locked || disabled || m.state === 'offline'}
-          title={m.state === 'offline' ? 'Машина не на связи' : restartNote}
+          title={restartTitle}
           onClick={() => {
             restart.reset();
             setDlg('restart');
