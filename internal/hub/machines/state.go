@@ -89,6 +89,9 @@ func (s *Service) connected(l *link.Link, m store.Machine) {
 	if s.usage != nil && slices.Contains(hello.Features, hubproto.FeatureUsage) {
 		events = append(slices.Clone(subscribed), hubproto.EventUsageAvailable)
 	}
+	if s.env != nil && slices.Contains(hello.Features, hubproto.FeatureEnvironment) {
+		events = append(slices.Clone(events), hubproto.EventEnvState)
+	}
 	if _, err := s.reg.Do(ctx, m.ID, hubproto.OpLinkSubscribe, map[string]any{"events": events}, callTimeout); err != nil {
 		s.log.Warn("events not subscribed", "machine", m.ID, "error", err)
 	}
@@ -97,6 +100,9 @@ func (s *Service) connected(l *link.Link, m store.Machine) {
 	}
 	if s.budget != nil {
 		s.budget.Connected(m.ID, hello)
+	}
+	if s.env != nil {
+		s.env.Connected(m.ID, hello)
 	}
 	if _, err := s.RunPreflight(ctx, m); err != nil {
 		s.log.Info("first preflight failed", "machine", m.ID, "error", err)
@@ -162,6 +168,11 @@ func (s *Service) onEvent(_ *link.Link, m store.Machine, ev link.Event) {
 		var e struct{ Policy hubproto.Policy }
 		if json.Unmarshal(ev.Raw, &e) == nil {
 			s.setPolicy(ctx, m, e.Policy)
+		}
+	case hubproto.EventEnvState:
+		var e struct{ State hubproto.EnvState }
+		if s.env != nil && json.Unmarshal(ev.Raw, &e) == nil {
+			s.env.Reported(m.ID, e.State)
 		}
 	case hubproto.EventUsageAvailable:
 		if s.usage != nil {

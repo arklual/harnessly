@@ -337,3 +337,16 @@ func (s *Service) record(ctx context.Context, st store.Store, w *world, p *auth.
 	}
 	return st.AddAudit(ctx, orgs.Journal(chain, p.User.ID, action, targetKind, targetID, before, after, now))
 }
+
+// StaticFeatures is a gate with the same features on for every organization.
+func StaticFeatures(names []string) FeatureGate {
+	on := make(map[string]bool, len(names))
+	for _, n := range names {
+		on[n] = true
+	}
+	return staticGate(on)
+}
+
+type staticGate map[string]bool
+
+func (g staticGate) On(_ context.Context, _, name string) bool { return g[name] }
