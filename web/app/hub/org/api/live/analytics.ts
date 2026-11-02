@@ -222,6 +222,7 @@ const CHANGE_KIND: Record<ApiChange['kind'], ChangeKind> = {
   default_model: 'model',
   skills: 'plugins',
   plugins: 'plugins',
+  env: 'plugins', // the environment's skills, MCP servers, repositories and documents show with the plugins
 };
 
 /** A card keeps to what moved: the changes the hub tells from noise first, at most this many. */
