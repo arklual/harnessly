@@ -645,7 +645,6 @@
   "next.voice.kept": "Запись сохранена — распознаем позже",
   "next.voice.offline": "Нет связи с машиной",
   "next.dockBar.voice": "Запись {length} не распознана",
-  "next.dockBar.voiceSub": "Распознаем сами, когда машина будет на связи",
   "next.dockBar.voiceMore": {
     "one": "И ещё {n} запись",
     "few": "И ещё {n} записи",
