@@ -1,5 +1,5 @@
-// A file that is not text, in the pane: a zip's contents with each file to save, a picture or a PDF as it is, any other
-// file with its name and the way to save it. Used for what the agent handed over and for any such file the pane opens.
+// A file that is not text, in the pane: a zip's contents with each file to save, a picture or a PDF as it is, a video or
+// a sound in the player, any other file with its name and the way to save it. Used for what the agent handed over and for any such file the pane opens.
 import { useEffect, useState } from 'react';
 import Icon from '@/next/ui/icon';
 import Swap from '@/next/ui/swap';
@@ -8,6 +8,10 @@ import { t } from '@/next/i18n';
 import { bytes } from '@/next/features/pane/machine/charts';
 import type { MachineId } from '@/next/protocol/v2';
 import { DELIVERED_VIEW, type DeliveredView } from '@/next/features/pane/delivered-kind';
+import ImageStage from '@/next/features/pane/image-stage';
+import LazyView from '@/next/ui/lazy-view';
+import MediaPlayer from '@/next/features/pane/media/media-player';
+import { MEDIA_KIND } from '@/next/features/pane/media/media-model';
 import { downloadUrl, listZip, previewUrl, zipEntryUrl, type IZipList } from '@/next/features/pane/delivered';
 
 export interface IDeliveredViewProps {
@@ -16,6 +20,8 @@ export interface IDeliveredViewProps {
   path: string;
   view: DeliveredView;
 }
+
+const loadPdfView = () => import('@/next/features/pane/pdf/pdf-view');
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
@@ -97,11 +103,32 @@ const DeliveredView = ({ machine, path, view }: IDeliveredViewProps) => {
         <Save href={downloadUrl(machine, path)} />
       </div>
       {view === DELIVERED_VIEW.zip && <ZipContents machine={machine} path={path} />}
-      {view === DELIVERED_VIEW.image && (
-        <img className="hx-deliv__image" src={previewUrl(machine, path)} alt={name} />
-      )}
+      {view === DELIVERED_VIEW.image && <ImageStage key={path} src={previewUrl(machine, path)} name={name} />}
       {view === DELIVERED_VIEW.pdf && (
-        <iframe className="hx-deliv__pdf" src={previewUrl(machine, path)} title={name} />
+        <LazyView
+          load={loadPdfView}
+          props={{ src: previewUrl(machine, path), name, saveHref: downloadUrl(machine, path) }}
+          fallback={<span className="hx-sk hx-pdf__wait-sheet" />}
+          title={t('next.pdf.broken')}
+        />
+      )}
+      {view === DELIVERED_VIEW.video && (
+        <MediaPlayer
+          key={path}
+          src={previewUrl(machine, path)}
+          kind={MEDIA_KIND.video}
+          name={name}
+          saveHref={downloadUrl(machine, path)}
+        />
+      )}
+      {view === DELIVERED_VIEW.audio && (
+        <MediaPlayer
+          key={path}
+          src={previewUrl(machine, path)}
+          kind={MEDIA_KIND.audio}
+          name={name}
+          saveHref={downloadUrl(machine, path)}
+        />
       )}
       {view === DELIVERED_VIEW.save && <div className="hx-tv__note">{t('next.delivered.saveOnly')}</div>}
     </div>
