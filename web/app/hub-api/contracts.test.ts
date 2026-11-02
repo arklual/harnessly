@@ -1,4 +1,4 @@
-// The contracts of docs/hub/{orgs,usage,analytics,limits}.md: every schema infers exactly its TS type (checked by tsc),
+// The contracts of docs/hub/{orgs,usage,analytics,limits,machines-resources}.md: every schema infers exactly its TS type (checked by tsc),
 // and every mock fixture passes its schema (checked here).
 
 import { describe, expect, it } from 'vitest';
@@ -9,6 +9,8 @@ import type * as C from './common';
 import * as cs from './common.schema';
 import type * as L from './limits';
 import * as ls from './limits.schema';
+import type * as M from './machines';
+import * as ms from './machines.schema';
 import type * as O from './orgs';
 import * as os from './orgs.schema';
 import { assertType, type Equal, type Infer, type Schema } from './schema';
@@ -47,9 +49,33 @@ assertType<Equal<Infer<typeof as_.effectResponse>, A.EffectResponse>>(true);
 assertType<Equal<Infer<typeof as_.wasteResponse>, A.WasteResponse>>(true);
 assertType<Equal<Infer<typeof as_.hubMachine>, A.HubMachine>>(true);
 assertType<Equal<Infer<typeof as_.machinesResponse>, A.MachinesResponse>>(true);
+assertType<Equal<Infer<typeof as_.restartRequest>, A.RestartRequest>>(true);
+assertType<Equal<Infer<typeof as_.restartResponse>, A.RestartResponse>>(true);
 assertType<Equal<Infer<typeof as_.meUsageResponse>, A.MeUsageResponse>>(true);
 assertType<Equal<Infer<typeof as_.meSessionsResponse>, A.MeSessionsResponse>>(true);
 assertType<Equal<Infer<typeof as_.limitRequestResponse>, A.LimitRequestResponse>>(true);
+
+assertType<Equal<Infer<typeof ms.machinePrice>, M.MachinePrice>>(true);
+assertType<Equal<Infer<typeof ms.machineSize>, M.MachineSize>>(true);
+assertType<Equal<Infer<typeof ms.machinePlan>, M.MachinePlan>>(true);
+assertType<Equal<Infer<typeof ms.machineHardware>, M.MachineHardware>>(true);
+assertType<Equal<Infer<typeof ms.machineCloud>, M.MachineCloud>>(true);
+assertType<Equal<Infer<typeof ms.machineLoad>, M.MachineLoad>>(true);
+assertType<Equal<Infer<typeof ms.machineWeek>, M.MachineWeek>>(true);
+assertType<Equal<Infer<typeof ms.machineManaged>, M.MachineManaged>>(true);
+assertType<Equal<Infer<typeof ms.managedCapability>, M.ManagedCapability>>(true);
+assertType<Equal<Infer<typeof ms.machineOp>, M.MachineOp>>(true);
+assertType<Equal<Infer<typeof ms.resourcesResponse>, M.ResourcesResponse>>(true);
+assertType<Equal<Infer<typeof ms.sizeRequest>, M.SizeRequest>>(true);
+assertType<Equal<Infer<typeof ms.quoteResponse>, M.QuoteResponse>>(true);
+assertType<Equal<Infer<typeof ms.resizeResponse>, M.ResizeResponse>>(true);
+assertType<Equal<Infer<typeof ms.opsResponse>, M.OpsResponse>>(true);
+assertType<Equal<Infer<typeof ms.opResponse>, M.OpResponse>>(true);
+assertType<Equal<Infer<typeof ms.managedRequest>, M.ManagedRequest>>(true);
+assertType<Equal<Infer<typeof ms.managedResponse>, M.ManagedResponse>>(true);
+assertType<Equal<Infer<typeof ms.metricPoint>, M.MetricPoint>>(true);
+assertType<Equal<Infer<typeof ms.metricsResponse>, M.MetricsResponse>>(true);
+assertType<Equal<Infer<typeof ms.machineOpEvent>, M.MachineOpEvent>>(true);
 
 assertType<Equal<Infer<typeof ls.limitRule>, L.LimitRule>>(true);
 assertType<Equal<Infer<typeof ls.effectiveLimit>, L.EffectiveLimit>>(true);
@@ -85,6 +111,15 @@ const schemaOf: Record<string, Schema<unknown>> = {
   'analytics/me-sessions-member.json': as_.meSessionsResponse,
   'analytics/me-kpis-member.json': as_.kpisResponse,
   'analytics/limit-request.json': as_.limitRequestResponse,
+  'analytics/restart.json': as_.restartResponse,
+  'machines/resources.json': ms.resourcesResponse,
+  'machines/resources-no-provider.json': ms.resourcesResponse,
+  'machines/quote.json': ms.quoteResponse,
+  'machines/resize.json': ms.resizeResponse,
+  'machines/ops.json': ms.opsResponse,
+  'machines/managed.json': ms.managedResponse,
+  'machines/metrics.json': ms.metricsResponse,
+  'machines/op-event.json': ms.machineOpEvent,
   'limits/vera.json': ls.meLimitsResponse,
   'limits/team-lead.json': ls.limitsResponse,
   'limits/put.json': ls.putLimitResponse,
