@@ -11,7 +11,7 @@ import type {
   Scope as ApiScope,
   Team,
 } from '../../../../hub-api/orgs';
-import { setShownCurrency } from '../../money';
+import { setShownCurrency, spentOf } from '../../money';
 import { ALL_SCOPE } from '../../types';
 import { OrgApiError } from '../errors';
 import type { EffectiveLimit, LimitRule, Person, ScopeLimit, TeamBlock, TeamsApi, TeamsView } from '../teams';
@@ -250,7 +250,7 @@ const moneyRule = (
   amount: toUsd(shown, currency),
 });
 
-const spendOf = (r: SpendResponse) => new Map(r.rows.map((x) => [x.key, x.paid.shown]));
+const spendOf = (r: SpendResponse) => new Map(r.rows.map((x) => [x.key, spentOf(x).shown]));
 
 export const liveTeams = (): TeamsApi => {
   let rate = 1;
@@ -296,7 +296,7 @@ export const liveTeams = (): TeamsApi => {
         contractGet<SpendResponse>(orgPath(org, '/spend'), { scope, by: 'person', period: 'month' }),
         contractGet<SpendResponse>(orgPath(org, '/spend'), { scope, by: 'team', period: 'month' }),
       ]);
-      return { byPerson: spendOf(person), byTeam: spendOf(team), total: person.total.paid.shown };
+      return { byPerson: spendOf(person), byTeam: spendOf(team), total: spentOf(person.total).shown };
     } catch (e) {
       if (e instanceof OrgApiError && e.code === 'not_ready') return null;
       throw e;

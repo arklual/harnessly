@@ -1,6 +1,6 @@
 // Обзор on `GET …/overview` (docs/hub/analytics.md). The amounts come in the organization's currency (`shown`).
 import type { OverviewResponse, Signal as ApiSignal, Subscription } from '../../../../hub-api/analytics';
-import { setShownCurrency } from '../../money';
+import { setShownCurrency, spentOf } from '../../money';
 import type { Section } from '../../types';
 import type { OverviewApi, OverviewData, PersonSpend, Signal, SubscriptionUse } from '../overview';
 import { contractGet, orgPath } from './http';
@@ -46,6 +46,7 @@ const subscriptionOf = (s: Subscription): SubscriptionUse => {
 
 export const buildOverview = (r: OverviewResponse, teamName: string | null, people: number): OverviewData => {
   const rows = r.spendBy.rows;
+  const spent = spentOf(r.spend);
   const tokens = rows.reduce(
     (n, x) => n + x.tokens.input + x.tokens.output + x.tokens.cacheRead + x.tokens.cacheWrite,
     0,
@@ -55,8 +56,8 @@ export const buildOverview = (r: OverviewResponse, teamName: string | null, peop
   const money = (x: (typeof rows)[number]) => ({
     id: x.key,
     name: x.label,
-    rub: x.paid.shown,
-    usd: x.paid.usd,
+    rub: spentOf(x).shown,
+    usd: spentOf(x).usd,
     tokens: x.tokens.input + x.tokens.output + x.tokens.cacheRead + x.tokens.cacheWrite,
   });
   const byPerson: PersonSpend[] = rows.map((x) => ({
@@ -65,12 +66,13 @@ export const buildOverview = (r: OverviewResponse, teamName: string | null, peop
     isLead: false,
     lastActiveAt: null,
     invited: false,
-    spentRub: x.paid.shown,
+    spentRub: spentOf(x).shown,
     limitRub: x.limit?.amount.shown ?? null,
   }));
   return {
+    estimated: spent.estimated,
     tiles: {
-      spend: { rub: r.spend.paid.shown, usd: r.spend.paid.usd, tokens, bars: [] },
+      spend: { rub: spent.shown, usd: spent.usd, tokens, bars: [] },
       active: { now: r.tiles.activePeople.value ?? 0, total: people, bars: [] },
       tasks: { closed: r.tiles.mrs.value ?? 0, inProgress: r.tiles.sessions.value ?? 0, bars: [] },
       subscriptions: {
@@ -85,7 +87,7 @@ export const buildOverview = (r: OverviewResponse, teamName: string | null, peop
       r.spendBy.by === 'person'
         ? null
         : {
-            total: { rub: r.spend.paid.shown, usd: r.spend.paid.usd, tokens },
+            total: { rub: spent.shown, usd: spent.usd, tokens },
             teams: rows.map(money),
             efficiency: [],
           },
@@ -93,7 +95,7 @@ export const buildOverview = (r: OverviewResponse, teamName: string | null, peop
       r.spendBy.by === 'person'
         ? {
             teamName: teamName ?? '',
-            spentRub: r.spend.paid.shown,
+            spentRub: spent.shown,
             limitRub: r.spend.limit?.amount.shown ?? null,
             people: byPerson,
           }

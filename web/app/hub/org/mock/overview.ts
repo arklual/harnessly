@@ -134,6 +134,7 @@ export const overviewMock = (ctx: MockCtx): OverviewApi => ({
     const now = Date.now();
     const k = period === 'week' ? 0.24 : 1;
     const data: OverviewData = {
+      estimated: false,
       tiles: {
         spend: { rub: 10400, usd: 115, tokens: 48_000_000, bars: BARS.spend },
         active: { now: 23, total: 28, bars: BARS.active },

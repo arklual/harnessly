@@ -1,6 +1,7 @@
 // Обзор (HRN-537): what needs attention, where the money goes, how the shared subscriptions stand. An admin sees the
 // tenant (or the whole organization); a team lead sees their team by person; the participant has their own view
 // (overview/member.tsx, HRN-541).
+import { plural } from './teams/format';
 import { useState } from 'react';
 import { ChartLine, KeyRound, ListChecks, Users } from 'lucide-react';
 
@@ -12,7 +13,7 @@ import type { OverviewData, OverviewPeriod } from '../api/overview';
 import { Loading, LoadError, Page, PageHead, Seg } from '../ui/page';
 import { MiniBars, ProgressLine, Tile } from '../ui/tile';
 import { Attention } from './overview/attention';
-import { num, rub, tokens, usd } from './overview/format';
+import { num, rub, tokens, usd, ESTIMATE_NOTE } from './overview/format';
 import { MemberOverview } from './overview/member';
 import { PeopleSpend } from './overview/people';
 import { Subscriptions } from './overview/subscriptions';
@@ -34,7 +35,7 @@ const Tiles = ({ data, base }: { data: OverviewData; base: string }) => {
         tone="violet"
         icon={<ChartLine size={16} />}
         title="Расход"
-        line={`${inRubles() ? `${rub(tiles.spend.rub)} · ` : ''}${usd(tiles.spend.usd)} · ${tokens(tiles.spend.tokens)} токенов`}
+        line={`${inRubles() ? `${rub(tiles.spend.rub)} · ` : ''}${usd(tiles.spend.usd)} · ${tokens(tiles.spend.tokens)} токенов${data.estimated ? ' · оценка' : ''}`}
         viz={<MiniBars values={tiles.spend.bars} />}
         to={`${base}/analytics`}
       />
@@ -59,7 +60,7 @@ const Tiles = ({ data, base }: { data: OverviewData; base: string }) => {
           tone="amber"
           icon={<KeyRound size={16} />}
           title="Подписки"
-          line={`${tiles.subscriptions.accounts} общих аккаунта · ближе всех к лимиту ${tiles.subscriptions.worstName} — ${num(tiles.subscriptions.worstPct, 0)}%`}
+          line={`${tiles.subscriptions.accounts} ${plural(tiles.subscriptions.accounts, 'общий аккаунт', 'общих аккаунта', 'общих аккаунтов')} · ближе всех к лимиту ${tiles.subscriptions.worstName} — ${num(tiles.subscriptions.worstPct, 0)}%`}
           viz={<ProgressLine value={tiles.subscriptions.worstPct / 100} />}
         />
       )}
@@ -91,6 +92,7 @@ const TeamOverview = () => {
       {data && (
         <>
           <Tiles data={data} base={base} />
+          {data.estimated && <p className="mo-note">{ESTIMATE_NOTE}</p>}
           <Attention signals={data.signals} base={base} />
           {data.byPerson && <PeopleSpend data={data.byPerson} base={base} />}
           {data.byTeam && <TeamSpend data={data.byTeam} base={base} />}

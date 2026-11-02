@@ -2,7 +2,7 @@
 // chat is named by its model.
 import type { MeSession, MeSessionsResponse, MeUsageResponse } from '../../../../hub-api/analytics';
 import type { LimitRule, MeLimitsResponse } from '../../../../hub-api/limits';
-import { setShownCurrency } from '../../money';
+import { setShownCurrency, spentOf } from '../../money';
 import type { MemberApi, MyChat, MyLimit, MyOverview } from '../member';
 import { OrgApiError } from '../errors';
 import { http } from './http';
@@ -78,7 +78,8 @@ export const buildMyOverview = ({ limits, usage, sessions, now }: MemberInput): 
   const week = live.filter((s) => now - Date.parse(s.startedAt) < WEEK);
   return {
     limit,
-    spentRub: usage.total.paid.shown,
+    spentRub: spentOf(usage.total).shown,
+    estimated: spentOf(usage.total).estimated,
     breakdown,
     chats: live.slice(0, CHATS).map(chatOf),
     tiles: {
