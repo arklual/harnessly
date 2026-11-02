@@ -117,6 +117,8 @@ func (h *hub) handle(l *link, req map[string]json.RawMessage) (any, func(), erro
 		return map[string]string{"publicKey": pub}, nil, nil
 	case hubproto.OpRuntimeSess:
 		return h.opSession(req, pol)
+	case hubproto.OpUsageRead, hubproto.OpUsageAck:
+		return h.opUsage(op, req)
 	case hubproto.OpTunnelOpen:
 		return h.opTunnel(l, req, pol)
 	}

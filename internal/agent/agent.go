@@ -610,8 +610,9 @@ func every(ctx context.Context, d time.Duration, now bool, f func()) {
 	}
 }
 
-// runHub is Run for a machine registered with a hub: no transcripts are read and no state is kept in step, only the
-// hub's operations are served, over the signed link the hub-side loop keeps.
+// runHub is Run for a machine registered with a hub: no transcripts are sent and no state is kept in step, only the
+// hub's operations are served, over the signed link the hub-side loop keeps. The one thing read from the transcripts is
+// the numbers of the usage outbox (docs/hub/usage.md), when the binary brings a feed for it.
 func (a *Agent) runHub(ctx context.Context) error {
 	if err := a.hub.start(ctx); err != nil {
 		return err
