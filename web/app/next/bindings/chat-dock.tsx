@@ -12,7 +12,7 @@ import {
 import { useContextWindow } from '@/next/bindings/use-context-window';
 import { useAgentLimits } from '@/next/bindings/use-limits';
 import { limitsProviderOf } from '@/next/features/limits/model';
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   answerQuestion,
   cancelMessage,
@@ -255,10 +255,11 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
     onChat,
   });
 
+  const cardSend = useRef<(() => boolean) | null>(null);
   const onSubmit = useCallback(
     (sendMode: TSendMode) => {
       if (question) {
-        toast(t('next.ask.useCard'), { tone: 'info' });
+        if (!cardSend.current?.()) toast(t('next.ask.useCard'), { tone: 'info' });
         return;
       }
       if (uploads.uploading) {
@@ -412,6 +413,9 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
         question={question}
         device={deviceId()}
         ownAnswer={question ? text : ''}
+        onSendReady={(send) => {
+          cardSend.current = send;
+        }}
         onAnswer={async (id, answers) => {
           await settled(answerQuestion(machine, conv, id, answers));
           clearDraft(conv);

@@ -14,7 +14,10 @@ export interface IRelease {
 export const RELEASES = [
   {
     id: '2026-11-02e',
-    items: [{ key: 'longCommand', icon: 'shield-question' }],
+    items: [
+      { key: 'longCommand', icon: 'shield-question' },
+      { key: 'enterAnswers', icon: 'keyboard' },
+    ],
   },
   {
     id: '2026-11-02d',
