@@ -69,6 +69,9 @@ type hub struct {
 	logins   *agentlogin.Manager
 	// usage is nil when the outbox could not be opened.
 	usage *usage
+	// metrics samples the machine's load for the hub; restarts serves runtime.restart.
+	metrics  *sampler
+	restarts *restarter
 
 	mu      sync.Mutex
 	checks  map[string]hubproto.ProviderCheck // the last provider check of each agent, for its status
@@ -111,6 +114,8 @@ func newHub(a *Agent, m *MachineFile, dir string, observe bool) *hub {
 		state:         LinkState{PID: os.Getpid(), MachineID: m.MachineID, HubURL: m.HubURL, Version: cfg.Version},
 	}
 	h.proxies = agentnet.NewProxies(h.env)
+	h.metrics = &sampler{sys: newSysReader(), path: diskPath(cfg), chats: h.chatsNow, now: time.Now}
+	h.restarts = h.newRestarter()
 	h.policy.OnPolicy = h.onPolicy
 	h.policy.OnSwitch = h.onSwitch
 	return h
@@ -137,6 +142,7 @@ func (h *hub) start(ctx context.Context) error {
 				filepath.Join(h.dir, linkStateFile), h.audit.path, h.audit.path+".1")
 		}
 		h.filter.roots = []string{cfg.Home, cfg.WorkDir}
+		h.filter.draining = h.restarts.Draining
 		port, err := h.filter.Start()
 		if err != nil {
 			return fmt.Errorf("route filter: %w", err)
@@ -179,12 +185,14 @@ func (h *hub) start(ctx context.Context) error {
 	h.goBG(func() { every(ctx, agentsEvery, false, func() { h.refreshAgents(false) }) })
 	h.goBG(func() { every(ctx, preflightEvery, false, h.sendPreflight) })
 	h.startUsage()
+	h.startMetrics()
 	return nil
 }
 
 // stop runs after the link's context is done: the loops have returned or are about to.
 func (h *hub) stop() {
 	h.bg.Wait()
+	h.restarts.Wait()
 	h.stopUsage()
 	_ = os.Remove(LinkStatePath(h.dir))
 	if h.filter != nil {
@@ -370,10 +378,20 @@ func (h *hub) hello() hubproto.Hello {
 	if !h.observe {
 		features = append(features, hubproto.FeatureBudget)
 	}
+	if h.metrics != nil {
+		features = append(features, hubproto.FeatureMetrics)
+	}
+	if a.cfg.RuntimePort != 0 && !h.observe {
+		features = append(features, hubproto.FeatureDrain)
+	}
+	var hw *hubproto.Hardware
+	if h.metrics != nil {
+		hw = h.metrics.hardware(runtime.GOOS, runtime.GOARCH)
+	}
 	return hubproto.Hello{
 		Protocol: hubproto.Version, AgentVersion: a.hello.AgentVersion, User: a.hello.User, Home: a.hello.Home,
 		Hostname: a.hello.Hostname, Features: features, MachineID: h.machine.MachineID, OS: runtime.GOOS, Arch: runtime.GOARCH,
-		Profile: h.machine.Profile, Policy: h.current(), BudgetVersion: h.budget.Version(),
+		Profile: h.machine.Profile, Policy: h.current(), BudgetVersion: h.budget.Version(), Hardware: hw,
 	}
 }
 

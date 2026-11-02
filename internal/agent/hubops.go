@@ -121,6 +121,8 @@ func (h *hub) handle(l *link, req map[string]json.RawMessage) (any, func(), erro
 		return h.opUsage(op, req)
 	case hubproto.OpTunnelOpen:
 		return h.opTunnel(l, req, pol)
+	case hubproto.OpRuntimeRestart, hubproto.OpRuntimeRestartCancel:
+		return h.opRestart(op, req)
 	case hubproto.OpBudgetSet:
 		if h.observe {
 			return nil, nil, h.allow(op, false, "the hub's limits")

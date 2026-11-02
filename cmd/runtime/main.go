@@ -355,7 +355,15 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		SliceOn:       f.SliceOn,
 		RuntimePort:   runtimePort(cfg),
 		CoreRunning:   func() bool { return ref.running() != nil },
-		MachineKit:    &machineKitRef{},
+		Busy: func() int {
+			if c := ref.running(); c != nil {
+				if v := c.v2.Load(); v != nil && v.rt != nil {
+					return v.rt.Busy()
+				}
+			}
+			return 0
+		},
+		MachineKit: &machineKitRef{},
 		FirstWorkspace: func() error {
 			c := ref.running()
 			if c == nil {
