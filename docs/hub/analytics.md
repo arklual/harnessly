@@ -52,7 +52,8 @@ is `verdict: 'noise'`, shown as «не отличить от шума».
 
 `metrics` keys (numbers): `turns`, `agentMs`, `waitMs`, `waits`, `activeIntervals` (the session's working intervals,
 encoded as a count here and kept as pairs on the machine), `toolCalls`, `toolErrors`, `carryTokens`, `firstCtx`,
-`inputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `skillsListed`, `skillsLoaded`, `mrs`, `mrsMerged`, `firstMrMs`.
+`inputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `skillsListed`, `skillsLoaded`, `mrs`, `mrsMerged`, `firstMrMs`,
+`waitingSince` (optional, epoch ms: since when the agent waits for its person).
 Until the machine's scanner fills the MR fields, an installation may fill them from its own merge-request source.
 
 ## Signals («Требует внимания»)
@@ -61,19 +62,44 @@ A signal lives while its condition holds, deduplicated by `rule + subject`, can 
 level that can act on it; after 48 hours without action it is raised one level (`escalated: true`). A lead sees their
 team's signals; a member only their own.
 
-| `rule` | When | `action.kind` |
-| --- | --- | --- |
-| `budget_runs_out` | at the pace of the last 7 days the budget ends before the period does | `raise_limit` |
-| `over_80` | a person or a team passed 80% of a limit | `raise_limit` |
-| `window_90` | a shared account's window is at 90% or more before its reset | `move_account` («Перекинуть на №N») |
-| `tool_errors_up` | `tool_errors` rose above the noise | `open_kpi` |
-| `invite_pending` | an invitation waits 3 days | `resend_invite` |
-| `machine_offline`, `machine_idle` | a machine is offline, or idle for a week | `open_machine` |
-| `unknown_account` | a machine of the organization used an account nobody registered | `register_account` |
-| `model_no_price` | calls of a model without a price | `open_prices` |
-| `invoice_mismatch` | the estimate differs from the provider's bill by more than 5% | `open_kpi` (money) |
-| `chat_waiting` | a chat waits for its person for more than an hour | `open_chat` |
-| `limit_request` | a person asked for more («Попросить больше») | `raise_limit` |
+| `rule` | Object (dedup key) | When | Severity | `action.kind`, `target` |
+| --- | --- | --- | --- | --- |
+| `budget_runs_out` | scope | at the pace of the last 7 days the budget ends before the period does | warn | `raise_limit`, the person or `scopeKind:scopeId` |
+| `over_80` | person or team | passed 80% of a limit | warn (critical at 100%) | `raise_limit`, same |
+| `machine_offline` | machine | not heard from for `machineOfflineAfter` = 15 min | warn; critical from `machineOfflineCritical` = 24 h | `open_machine`, the machine id |
+| `machine_idle` | machine | online, no top-level session for a week | info | `open_machine`, the machine id |
+| `invite_pending` | invitation | an invitation by email waits `invitePendingAfter` = 3 days | info; warn from `inviteWarnAfter` = 7 days | `resend_invite`, the invitation id |
+| `window_90` | account | an organization-funded account's freshest window (measured within `windowFresh` = 24 h, not yet reset) is at `windowPct` = 90% or more | warn; critical from `windowCriticalPct` = 98% | `move_account` to the account of the same provider and kind with the lowest use under `windowSpare` = 70% (the signal stays without the move when none is spare), the target account id |
+| `tool_errors_up` | organization | the `tool_errors` KPI is «worse» over the last `toolErrorsWeek` = 7 whole days against the 7 before them | warn | `open_kpi`, `tool_errors` |
+| `unknown_account` | account | a machine of the organization used an account nobody registered (`Discovered`); the detail carries the month's list money | warn | `register_account`, the account id |
+| `model_no_price` | model | the hourly rollup of the last `unpricedWindow` = 7 days holds calls of the model without a price (`Unpriced > 0`); no money is guessed | warn | `open_prices`, the model |
+| `invoice_mismatch` | account | the estimate differs from the provider's bill by more than 5% | warn | `open_kpi` (money), `money` |
+| `chat_waiting` | chat | a chat waits for its person longer than `chatWaitingAfter` = 1 hour (session metric `waitingSince`) | info; warn from `chatWaitingWarn` = 4 h | `open_chat`, the session key |
+| `limit_request` | person | a person asked for more («Попросить больше») | warn | `raise_limit`, same |
+
+`action` is `{ kind, label, target, … }`: `target` is the one thing the action is about (a person, an account, a
+machine, an invitation, a KPI, a chat, a model; a `raise_limit` of a team or a tenant without a person has
+`team:<id>` or `tenant:<id>`), so a button can go to it without knowing the variant; the other fields are the variant's
+own.
+
+As built (HRN-633):
+
+- The nine rules after `over_80` and `budget_runs_out` are about the organization as a whole and are found only by
+  the background checker, not by a screen read: the screens show what the checker kept. The checker runs for the
+  organizations with the `ui.hx` flag on ([api.md](api.md), «Features»): every 5 minutes (`checkEvery`) and, after an
+  event that can change a rule (a limit set, a machine going offline), 10 seconds after it (`triggerAfter`; events
+  within it share one run).
+- One open signal per rule × object. A signal whose condition no longer holds is resolved by the checker; a
+  rule with no data to look at (no machines, no windows) finds nothing. A snoozed signal stays hidden until its time
+  or until its severity rises.
+- `invoice_mismatch` is defined but finds nothing: the hub holds no provider invoices to compare the estimate with.
+  The rule starts to work when an invoice source is written; nothing is guessed meanwhile.
+- `chat_waiting` needs the session metric `waitingSince` (epoch ms; the moment the agent began to wait for its
+  person). The machine's scanner does not set it yet, so until it does the rule finds nothing; a chat that is ended does
+  not count. The signal is addressed to the person of the session.
+- `tool_errors_up` uses the sessions-based `tool_errors` KPI and does not need the daily per-tool table; the table
+  can add «which tool» to the detail when it exists.
+- New signals are announced on the organization's stream as `signal.new` ([api.md](api.md), «Events»).
 
 ## Endpoints
 
