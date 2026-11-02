@@ -81,7 +81,7 @@ team's signals; a member only their own.
 | --- | --- | --- | --- |
 | `GET …/overview?scope=&period=` | view (money parts need money) | | `OverviewResponse`: spend against the limit with the forecast, four tiles, «Требует внимания», spend by teams (org, tenant) or by people (team), subscriptions |
 | `GET …/signals?scope=&all=1` | view | | `SignalsResponse` — the person's open signals in the scope; `all=1` adds the snoozed |
-| `POST …/signals/{id}/snooze` | the addressee or above | `{ until }` (≤ 30 days) | `{ signal: Signal }` |
+| `POST …/signals/{id}/snooze` | the addressee or above | `{ until }` (≤ 30 days) | `{ signal: Signal }`; journal `signal.snooze` |
 | `GET …/spend?scope=&by=team\|person\|model\|account\|tenant&period=` | money | | `SpendResponse` — each row with its limit and forecast; sums of rows equal the total |
 | `GET …/subscriptions?scope=` | money | | `SubscriptionsResponse` — each subscription's fee split between people, its windows |
 | `GET …/kpis?scope=&from=&to=&cmpFrom=&cmpTo=&series=team` | view | | `KpisResponse` — all twelve with the comparison; `series=team` adds them per team («Команды рядом») |
@@ -132,6 +132,31 @@ As built (HRN-590):
 
 As built (HRN-613): the organization's `…/overview`, `…/spend`, `…/kpis`, `…/changes` and `…/waste`, and the rate.
 
+As built (HRN-613, machines):
+
+- `…/machines` lists the machines of the scope's tenants (a team scope: the machines in that team), those with problems
+  first, then by name. A row is computed from what the hub holds: `status` from the link, `lastActiveAt` and
+  `chatsRunning` from the top-level `live` sessions of the machine (running: not ended and moved in the last 15
+  minutes), `people` from those sessions of the last 30 days, `access` from the new `machine_access` table (migration
+  `0010_machines.sql`; empty means the whole tenant).
+- Problems: `disabled` (alone, when the machine is switched off), `offline` (seen once, no link now), `idle_week` (no
+  chat for 7 days; not for a machine that never connected), `agent_old` (below `HUB_MIN_AGENT_VERSION`), `disk_low`
+  (the last preflight reported less than 10% or 5 GiB free), `login_expired` (an installed agent reports
+  `logged_out`).
+- `cloud` is always `null` and `currency` is only the organization's: no cloud provider is connected to the hub, so
+  there is no flavor and no price.
+- `access` is stored and shown, not enforced: opening and the proxy still follow the tenant's membership.
+- `PATCH` with `teamId` or `access` answers `{ machine: HubMachine }`; a name alone keeps the old answer (the machine as
+  the space sees it). The team and every entry of `access` must belong to the machine's tenant. A lead of the machine's
+  team may send `access` alone. Journal: `machine.team`, `machine.access`, and `machine.disable`, `machine.enable`.
+- `disable` closes the link with code 4003 (the agent waits and dials again) and the hub answers its dial with 423
+  `machine_disabled` until `enable`; the key and the files stay. A switched-off machine answers 423 to `open` and to
+  `restart` too.
+- `restart` with `what: 'runner'` sends the agent operation `runtime.restart` `{ jobId, when }` and answers 202
+  `{ jobId }`; an agent that does not know it gives 422 `restart_unsupported`. `what: 'vm'` answers 501
+  `not_implemented` («Перезапуск ВМ пока недоступен»): the hub has no cloud provider to ask.
+- All of it follows `HUB_ORGS` (404 when off, instance administrators only in `shadow`).
+
 - **Rate.** The organization's `currency` (default `RUB`) is shown at the Central Bank's rate on the 1st of the period's
   first month, read once from `HUB_RATES_URL` (default `https://www.cbr.ru/scripts/XML_daily.asp`, `off` never fetches)
   and kept in `currency_rates`; a `manual` row there wins over the fetched one and is never overwritten. A month in the
@@ -149,11 +174,59 @@ As built (HRN-613): the organization's `…/overview`, `…/spend`, `…/kpis`, 
 - **Tiles** take the live top-level sessions of the scope that started in the period (any funding) and the same for the
   comparison period: `activePeople` distinct people, `sessions`, `mrs` Σ `mrsMerged`; `moneyPerMr` is Σ `paid` of the
   organization's sessions ÷ their `mrsMerged`, `null` without MRs.
-- **«Требует внимания»** is computed from the limits as they stand (nothing kept yet, `snoozedUntil` always `null`,
-  `escalated` `false`, `firstAt` = `lastAt` = now): `over_80` for every rule of the scope or under it at 80% or more
-  (`critical` when it stops), `budget_runs_out` when the scope's own limit is below the forecast; at most 6,
-  `critical` first. `subscriptions` is `[]` until `…/subscriptions` is built.
+- **«Требует внимания» and signals** are kept in `org_signals` (migration 0009, additive), one row per `rule + key`
+  (`over_80`: the limit rule's id, `budget_runs_out`: the scope, `limit_request`: person + scope). The overview's
+  attention block and `GET …/signals` run the same code: it computes the signals of the scope from the limits as they
+  stand, upserts them (a known one keeps `firstAt` and its snooze, `lastAt` is now) and resolves those whose condition no
+  longer holds (`resolved_at`; if the condition returns it is a new signal with a new `firstAt`). A signal that got
+  worse (to `critical`) loses its snooze. Signals are about now: they are always computed from the current month, in the
+  organization's zone, whatever period the overview shows, so a closed month shows the same signals as this one. The
+  overview takes the not snoozed ones, `critical` first, at most 6.
+  - **Computed rules.** `over_80` (every rule of the scope or under it at 80% or more, `critical` when it stops or is
+    spent; a personal rule is addressed to its person, a team's or tenant's to the managers of its scope) and
+    `budget_runs_out` (the scope's own limit is below the forecast; computed, and resolved, only for the scope that is
+    being looked at, as the forecast is its own), and `limit_request` (below). The other rules of the table
+    (`window_90`, `tool_errors_up`, `invite_pending`, `machine_offline`, `machine_idle`, `unknown_account`,
+    `model_no_price`, `invoice_mismatch`, `chat_waiting`) are not computed yet and never appear.
+  - **Who sees what.** A signal's `scope` is where it is dealt with (a personal limit's: the scope of the rule). `GET
+    …/signals?scope=&all=1` shows the open signals of the scope **and under it** to a manager of the scope (view, as
+    everywhere in this section); a member of the scope (view is refused) gets the same list cut to the signals about them
+    or addressed to them, not 403 (a contract deviation: the contract says «a member only their own»); somebody outside
+    the scope still gets 403. `all=1` adds the snoozed ones (`snoozedUntil` set).
+  - **Escalation** is computed on read, not stored: a signal that is not snoozed and has waited 48 hours since
+    `max(firstAt, last snooze)` has `escalated: true`, and escalated ones go before the others of their severity. Since
+    a manager sees the whole subtree, «raised one level» means the signal gets to the level above through this flag and
+    the order, not through a second row.
+  - **`POST …/signals/{id}/snooze`** (the addressee, or manage above the signal's scope) takes `until` as RFC 3339 or a
+    day (its midnight in the organization's zone); it must be in the future and at most 30 days ahead, otherwise 400 with
+    `details.field = 'until'`. It returns `{ signal }` and journals `signal.snooze` (target kind `signal`, labeled by the
+    signal's title; before `snoozedUntil`, after the rule, title and the new `snoozedUntil`) in the signal's scope. A
+    resolved signal is 404.
+  - **`POST /api/me/limit-requests`** (`{ amountUsd, reason, scope }`; the person must belong to the scope: be in the
+    team, in the tenant, in the organization) takes `amountUsd` > 0 and a `reason` of 1–500 characters (400 otherwise),
+    makes (or renews, one per person and scope: the new sum and reason, `firstAt` kept, the snooze lifted) a `limit_request`
+    signal, `warn`, `action: raise_limit` with the scope and `userId` = the person, and answers 201 `{ request: { id,
+    status: 'sent', to } }` with `id` the signal's. `to` is the lowest level that can raise the person's limit: a team's
+    lead(s), else the tenant's admins and owners, else the organization's admins; the person never asks themselves.
+    No such person is 409 `no_recipient`. The request is resolved when a money limit is set in its scope for the person
+    (or the scope's own) after the request was last made. There is no other state: a request is not «approved» or
+    «declined», it is answered by the limit.
+- The overview's `subscriptions` is the list of `…/subscriptions` for the same scope and period.
 - `accountedUntil` is the latest ack on the `usage` stream of the machines of the scope's sessions.
+- **`…/subscriptions`** (money) lists the organization's subscription accounts (`funding: 'org'`, kind `subscription`),
+  highest `monthlyFee` first, then by label. An organization sees all of them; a tenant or a team the ones that belong
+  or are granted to it, above it or in it (`account_grants`), and any it has spent through in the period. An account with
+  no use in the period is there with `shares: []`. `shares` are the people of the scope who spent on the account in the
+  period: `share` is their `list` ÷ everyone's `list` on the account in the period (4 decimals; in a team the shares add
+  up to less than 1), `amount` is the `paid` that `…/spend?by=person` counts for them on this account (the fee × the
+  row's `list` ÷ everyone's, hour by hour), so the amounts of everyone add up to the fee for a whole month; biggest
+  amount first. `preliminary` is true while the last month of the period is open. `windows` are all the account's
+  measured windows (`account_windows`, [usage.md](usage.md)); `usedPct` is as measured (or `used` ÷ `limit` for a
+  provider that counts in units), `waiting` is true once `resetsAt` has passed with no new measurement (the old value is
+  kept), `forecastFullAt` is when the window fills at the pace it has had since it began, `null` if it would not before
+  the reset. `windowPct` is the person's part of the shortest still-open window of all models: its `usedPct` × their
+  share of the account's `list` over that window's hours (percent, «примерно», as `window_pct` in [limits.md](limits.md)),
+  `null` with no such window or no use in its hours. The overview fills its `subscriptions` the same way.
 - **`…/kpis`** (view) are the twelve KPI of `/api/me/kpis` over the scope's live top-level sessions (any funding), with
   `scope` the `{kind, id}` object; `money_per_mr` counts only the organization's sessions, their `paid` ÷ their
   `mrsMerged`, as `moneyPerMr` does. `series=team` adds them per team of the scope, sorted by name; without it `series`
