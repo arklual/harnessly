@@ -1,6 +1,6 @@
 // Runtime schemas of orgs.ts, for the fixture test. contracts.test.ts asserts each one infers exactly its type.
 
-import { arr, bool, lit, nullable, num, obj, rec, str, time, unknownValue } from './schema';
+import { arr, bool, lit, nullable, num, obj, opt, rec, str, time, unknownValue } from './schema';
 
 const scopeKind = lit('org', 'tenant', 'team');
 export const scope = obj({ kind: scopeKind, id: str });
@@ -43,7 +43,7 @@ export const me = obj({
   teams: arr(teamRef),
   scopes: rec(capabilities, /^(org|tenant|team):[a-z2-7]{20}$/),
 });
-export const orgView = obj({ org, tenants: arr(tenant), teams: arr(team), me });
+export const orgView = obj({ org, tenants: arr(tenant), teams: arr(team), me, features: opt(arr(str)) });
 
 const spaceRef = obj({ id: str, slug: str, name: str, role: lit('owner', 'member') });
 export const orgList = obj({

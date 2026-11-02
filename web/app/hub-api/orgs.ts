@@ -63,7 +63,14 @@ export type Me = {
   scopes: Record<string, Capabilities>; // key: ScopeKey
 };
 
-export type OrgView = { org: Org; tenants: Tenant[]; teams: Team[]; me: Me };
+export type OrgView = {
+  org: Org;
+  tenants: Tenant[];
+  teams: Team[];
+  me: Me;
+  /** The organization's switched-on features; absent on a hub without `org_features`. */
+  features?: string[];
+};
 
 export type OrgListItem = {
   id: string;
