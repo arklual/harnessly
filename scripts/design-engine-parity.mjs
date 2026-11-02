@@ -9,12 +9,15 @@
 //
 // No reference engine ships with this repository: the script works only where a corpus holds one. Nothing is written to
 // the corpus: the boards are copied into --work, everything else is read through a local server bound to 127.0.0.1.
+// The boards' scripts run in the browser and can ask that server for anything, so it answers only under a random token of
+// the run, only for the folders of the boards found here, only for files really inside them (symlinks resolved), plus
+// the explicit list of the harness's own files (the engines, the runtime's vendor files).
 //
 //   nice -n 15 node scripts/design-engine-parity.mjs --corpus /path/to/designs --work /tmp/parity [--sample 10]
 //     [--filter <regex>] [--control] [--interact] [--pages 2] [--vendor <support.js>] [--engine <support.js>]
 //     [--playwright <dir with node_modules>] [--chromium <binary>] [--settle-ms 8000] [--out <file.json>]
 
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import { createRequire } from 'node:module';
@@ -93,8 +96,8 @@ const VENDOR_URLS = {
 };
 
 // The same map and the same getter the runtime puts before the engine (internal/design/vendor.go).
-function resourcesScript() {
-  const map = Object.fromEntries(Object.entries(VENDOR_URLS).map(([url, file]) => [url, `/__vendor/${file}`]));
+function resourcesScript(token) {
+  const map = Object.fromEntries(Object.entries(VENDOR_URLS).map(([url, file]) => [url, `/${token}/__vendor/${file}`]));
   return `<script data-parity-resources>(function(){var m=${JSON.stringify(map)},seen=false;Object.defineProperty(window,"__resources",{configurable:true,` +
     'get:function(){if(!seen&&window.__dcBoot){seen=true;return undefined}return m}})})()</script>';
 }
@@ -106,47 +109,44 @@ const TYPES = {
   '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.json': 'application/json', '.mp4': 'video/mp4', '.webm': 'video/webm',
 };
 
-// A local server: /r/<dir>/… draws with the reference engine, /o/<dir>/… with ours, /__vendor/… are the runtime's own files.
 const unreadable = new Set();
 
-function startServer(args, work) {
+// Where a request for `rest` inside a folder really leads: { file } or { fail: status }. A path that leaves the folder is
+// refused before the disk is touched, and again once symlinks are resolved. Exported for the script's own checks.
+export function insideFolder(folder, rest) {
+  const wanted = path.resolve(folder.dir, rest);
+  if (!wanted.startsWith(folder.dir + path.sep)) return { fail: 403 };
+  let real;
+  try {
+    real = fs.realpathSync(wanted);
+  } catch (error) {
+    if (error.code !== 'EACCES') return { fail: 404 };
+    unreadable.add(wanted);
+    return { fail: 403 };
+  }
+  if (!real.startsWith(folder.real + path.sep)) return { fail: 403 };
+  return { file: real };
+}
+
+// A local server: /<token>/r/<id>/… draws with the reference engine, /<token>/o/<id>/… with ours, and
+// /<token>/__vendor/<file> are the runtime's own files. An id stands for one board folder of this run; there is no other way
+// to name a folder. Anything else is 403.
+export function startServer(args, work, boards) {
+  const token = randomBytes(16).toString('hex');
   const vendorDir = path.join(REPO, 'internal/design/vendor');
-  const boardCopies = path.join(work, 'boards');
+  const vendorFiles = new Map(Object.values(VENDOR_URLS).map((file) => [file, path.join(vendorDir, file)]));
+  const boardCopies = path.join(work, 'boards', token);
+  const folders = new Map();
+  const idOfDir = new Map();
+  for (const { dir } of boards) {
+    if (idOfDir.has(dir)) continue;
+    const id = randomBytes(8).toString('hex');
+    idOfDir.set(dir, id);
+    folders.set(id, { dir: path.resolve(dir), real: fs.realpathSync(dir) });
+  }
   const server = http.createServer((req, res) => {
     const fail = (code) => { res.statusCode = code; res.end(); };
-    try {
-      const pathname = decodeURIComponent(new URL(req.url, 'http://local').pathname);
-      if (pathname.startsWith('/__vendor/')) {
-        res.setHeader('Content-Type', TYPES['.js']);
-        res.end(fs.readFileSync(path.join(vendorDir, path.basename(pathname))));
-        return;
-      }
-      const match = /^\/([ro])\/([^/]+)\/(.*)$/.exec(pathname);
-      if (!match) return fail(404);
-      const [, engine, key, rest] = match;
-      const dir = Buffer.from(key, 'base64url').toString();
-      const file = path.join(dir, rest);
-      if (!file.startsWith(args.corpus) && !file.startsWith(dir)) return fail(403);
-      if (rest === 'support.js') {
-        const chosen = engine === 'o' ? args.engine : args.vendor ?? file;
-        if (!fs.existsSync(chosen)) return fail(404);
-        res.setHeader('Content-Type', TYPES['.js']);
-        res.end(fs.readFileSync(chosen));
-        return;
-      }
-      if (rest.endsWith('.dc.html') && !rest.includes('/')) {
-        // Boards come from the copies, with the runtime's script in <head>; the file a board fetches is the same text.
-        if (!fs.existsSync(file)) return fail(404);
-        const copy = path.join(boardCopies, key, rest);
-        if (!fs.existsSync(copy)) {
-          fs.mkdirSync(path.dirname(copy), { recursive: true });
-          fs.copyFileSync(file, copy);
-        }
-        res.setHeader('Content-Type', TYPES['.html']);
-        res.end(String(fs.readFileSync(copy)).replace('<head>', `<head>${resourcesScript()}`));
-        return;
-      }
-      if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) return fail(404);
+    const sendFile = (file) => {
       // A file this user may not read answers 403 to both engines; it is counted, never worked around.
       try {
         fs.accessSync(file, fs.constants.R_OK);
@@ -156,11 +156,57 @@ function startServer(args, work) {
       }
       res.setHeader('Content-Type', TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream');
       fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
+    };
+    try {
+      const raw = new URL(req.url, 'http://local').pathname;
+      if (!raw.startsWith(`/${token}/`)) return fail(403);
+      const pathname = decodeURIComponent(raw.slice(token.length + 1));
+      if (pathname.includes('\0')) return fail(403);
+      if (pathname.startsWith('/__vendor/')) {
+        const file = vendorFiles.get(pathname.slice('/__vendor/'.length));
+        return file ? sendFile(file) : fail(403);
+      }
+      const match = /^\/([ro])\/([^/]+)\/(.*)$/.exec(pathname);
+      if (!match) return fail(403);
+      const [, engine, id, rest] = match;
+      const folder = folders.get(id);
+      if (!folder) return fail(403);
+      // The engines are the one thing served from outside the folder, and only these two paths.
+      if (rest === 'support.js') {
+        const chosen = engine === 'o' ? args.engine : args.vendor;
+        if (chosen) return sendFile(chosen);
+      }
+      const place = insideFolder(folder, rest);
+      if (place.fail) return fail(place.fail);
+      const file = place.file;
+      if (fs.statSync(file).isDirectory()) return fail(404);
+      if (rest.endsWith('.dc.html') && !rest.includes('/')) {
+        try {
+          fs.accessSync(file, fs.constants.R_OK);
+        } catch {
+          unreadable.add(file);
+          return fail(403);
+        }
+        // Boards come from the copies, with the runtime's script in <head>; the file a board fetches is the same text.
+        const copy = path.join(boardCopies, id, path.basename(rest));
+        if (!fs.existsSync(copy)) {
+          fs.mkdirSync(path.dirname(copy), { recursive: true });
+          fs.copyFileSync(file, copy);
+        }
+        res.setHeader('Content-Type', TYPES['.html']);
+        res.end(String(fs.readFileSync(copy)).replace('<head>', `<head>${resourcesScript(token)}`));
+        return;
+      }
+      sendFile(file);
     } catch {
       fail(500);
     }
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, origin: `http://127.0.0.1:${server.address().port}` })));
+  const cleanup = () => fs.rmSync(boardCopies, { recursive: true, force: true });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => {
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    resolve({ server, origin, cleanup, token, urlOf: (board, engine) => `${origin}/${token}/${engine}/${idOfDir.get(board.dir)}/${encodeURIComponent(board.file)}` });
+  }));
 }
 
 // External requests are answered from a cache of first answers, so both engines see the same bytes.
@@ -204,7 +250,7 @@ function netCache(work) {
 function normalizeDomInPage() {
   const libScript = /(\/__vendor\/|unpkg\.com\/(react|react-dom)@|unpkg\.com\/@babel\/standalone@)/;
   const lines = [];
-  const clean = (text) => text.replace(/\/[ro]\/[A-Za-z0-9_-]+\//g, '/P/');
+  const clean = (text) => text.replace(/(\/[0-9a-f]{32})?\/[ro]\/[0-9a-f]{16}\//g, '/P/');
   const walk = (node, depth) => {
     let text = '';
     const flush = () => {
@@ -251,7 +297,8 @@ const DETERMINISM = `(() => {
 function normalizeMessage(text) {
   return text
     .replace(/https?:\/\/127\.0\.0\.1:\d+/g, '')
-    .replace(/\/[ro]\/[A-Za-z0-9_-]+\//g, '/P/')
+    .replace(/(\/[0-9a-f]{32})?\/[ro]\/[0-9a-f]{16}\//g, '/P/')
+    .replace(/\/[0-9a-f]{32}\/__vendor\//g, '/__vendor/')
     .replace(/0x[0-9a-f]+/gi, '0x')
     .split('\n')[0]
     .replace(/\s+at\s.*$/, '')
@@ -267,7 +314,8 @@ function withLimit(promise, ms, what) {
   return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 }
 
-async function drawBoard(browser, args, origin, cache, board, engine, wantSteps) {
+async function drawBoard(browser, args, site, cache, board, engine, wantSteps) {
+  const { origin } = site;
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'no-preference' });
   const out = { errors: [], warnings: [], failed: false };
   const draw = async () => {
@@ -281,9 +329,7 @@ async function drawBoard(browser, args, origin, cache, board, engine, wantSteps)
       else if (type === 'warning') out.warnings.push(normalizeMessage(m.text()));
     });
     page.on('pageerror', (e) => out.errors.push(`pageerror: ${normalizeMessage(String(e))}`));
-    const key = Buffer.from(board.dir).toString('base64url');
-    const url = `${origin}/${engine}/${key}/${encodeURIComponent(board.file)}`;
-    await page.goto(url, { waitUntil: 'load', timeout: 60000 });
+    await page.goto(site.urlOf(board, engine), { waitUntil: 'load', timeout: 60000 });
     await page.waitForSelector('#dc-root', { state: 'attached', timeout: 30000 }).catch(() => { out.noRoot = true; });
     // Settled: two equal looks at the DOM half a second apart, the fonts done; a board that never settles is marked.
     const started = Date.now();
@@ -463,10 +509,10 @@ function compareSteps(reference, ours) {
   return out;
 }
 
-async function runBoard(browser, args, origin, cache, board) {
+async function runBoard(browser, args, site, cache, board) {
   const record = { board: board.id };
-  const reference = await drawBoard(browser, args, origin, cache, board, 'r', args.interact);
-  const ours = await drawBoard(browser, args, origin, cache, board, 'o', args.interact);
+  const reference = await drawBoard(browser, args, site, cache, board, 'r', args.interact);
+  const ours = await drawBoard(browser, args, site, cache, board, 'o', args.interact);
   record.referenceFailed = reference.failed ? reference.failReason : undefined;
   record.oursFailed = ours.failed ? ours.failReason : undefined;
   record.settled = { reference: reference.settled, ours: ours.settled };
@@ -502,7 +548,7 @@ async function runBoard(browser, args, origin, cache, board) {
 
   const needControl = args.control && (!record.domSame || !record.picture.same || (record.steps && record.steps.same !== record.steps.total));
   if (needControl) {
-    const again = await drawBoard(browser, args, origin, cache, board, 'r', args.interact);
+    const again = await drawBoard(browser, args, site, cache, board, 'r', args.interact);
     if (again.failed) record.control = { failed: again.failReason };
     else {
       record.control = {
@@ -574,7 +620,7 @@ async function main() {
 
   const { chromium } = loadPlaywright(args);
   const launch = () => chromium.launch({ headless: true, executablePath: args.chromium });
-  const { server, origin } = await startServer(args, args.work);
+  const site = await startServer(args, args.work, boards);
   const cache = netCache(args.work);
   const records = [];
   const out = args.out ?? path.join(args.work, 'parity.json');
@@ -594,7 +640,7 @@ async function main() {
           drawn = 0;
         }
         drawn += 1;
-        const record = await runBoard(browser, args, origin, cache, boards[i]).catch((error) => ({ board: boards[i].id, oursFailed: `harness: ${String(error)}` }));
+        const record = await runBoard(browser, args, site, cache, boards[i]).catch((error) => ({ board: boards[i].id, oursFailed: `harness: ${String(error)}` }));
         records.push(record);
         console.log(`[${String(records.length).padStart(3)}/${boards.length}] ${lineFor(record)}`);
         fs.writeFileSync(out, JSON.stringify({ summary: summarize(records, args.interact), records }, null, 1));
@@ -604,7 +650,8 @@ async function main() {
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, args.pages) }, worker));
-  server.close();
+  site.server.close();
+  site.cleanup();
 
   const summary = summarize(records, args.interact);
   fs.writeFileSync(out, JSON.stringify({ summary, records }, null, 1));
@@ -614,7 +661,9 @@ async function main() {
   console.log(`\ndetails: ${out}`);
 }
 
-main().catch((error) => {
-  console.error(String(error));
-  process.exit(2);
-});
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(String(error));
+    process.exit(2);
+  });
+}
