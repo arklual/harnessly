@@ -126,6 +126,11 @@ func (h *hub) handle(l *link, req map[string]json.RawMessage) (any, func(), erro
 			return nil, nil, h.allow(op, false, "the hub's limits")
 		}
 		return h.opBudget(req)
+	case hubproto.OpEnvSet:
+		if h.observe {
+			return nil, nil, h.allow(op, false, "the hub's environment")
+		}
+		return h.opEnvSet(req)
 	}
 	if closedClusterOps[op] {
 		return nil, nil, hubproto.Errf(hubproto.CodePolicyDenied, "%s is not served on a hub link", op)
