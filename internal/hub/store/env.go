@@ -304,16 +304,17 @@ type ToolUsage struct {
 	Day        string // YYYY-MM-DD, UTC
 	Calls      int64
 	Errors     int64
+	LastAt     int64 // epoch ms the machine wrote the fact, the best we know of when the tool was called last
 }
 
 // UpsertToolUsage keeps the totals of a tool of a session on a day; a repeated fact replaces the row.
 func (s Store) UpsertToolUsage(ctx context.Context, u ToolUsage) error {
 	_, err := s.q.Exec(ctx, `INSERT INTO tool_usage_day (org_key, space_id, team_id, user_id, machine_id, session_key, item_id, tool_kind,
-		tool_name, day, calls, errors) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		tool_name, day, calls, errors, last_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (machine_id, session_key, day, tool_kind, tool_name) DO UPDATE SET org_key = excluded.org_key,
 		space_id = excluded.space_id, team_id = excluded.team_id, user_id = excluded.user_id, item_id = excluded.item_id,
-		calls = excluded.calls, errors = excluded.errors`,
-		u.OrgKey, u.SpaceID, u.TeamID, u.UserID, u.MachineID, u.SessionKey, u.ItemID, u.ToolKind, u.ToolName, u.Day, u.Calls, u.Errors)
+		calls = excluded.calls, errors = excluded.errors, last_at = excluded.last_at`,
+		u.OrgKey, u.SpaceID, u.TeamID, u.UserID, u.MachineID, u.SessionKey, u.ItemID, u.ToolKind, u.ToolName, u.Day, u.Calls, u.Errors, u.LastAt)
 	return err
 }
 
@@ -328,11 +329,12 @@ type ToolUsageRow struct {
 	Day      string
 	Calls    int64
 	Errors   int64
+	LastAt   int64
 }
 
 // ToolUsageOf are the calls of an organization from day from (inclusive) on, by space, team, user, tool and day.
 func (s Store) ToolUsageOf(ctx context.Context, orgKey, from string) ([]ToolUsageRow, error) {
-	rows, err := s.q.Query(ctx, `SELECT space_id, team_id, user_id, item_id, tool_kind, tool_name, day, SUM(calls), SUM(errors)
+	rows, err := s.q.Query(ctx, `SELECT space_id, team_id, user_id, item_id, tool_kind, tool_name, day, SUM(calls), SUM(errors), MAX(last_at)
 		FROM tool_usage_day WHERE org_key = ? AND day >= ?
 		GROUP BY space_id, team_id, user_id, item_id, tool_kind, tool_name, day ORDER BY day, tool_kind, tool_name`, orgKey, from)
 	if err != nil {
@@ -342,7 +344,7 @@ func (s Store) ToolUsageOf(ctx context.Context, orgKey, from string) ([]ToolUsag
 	var out []ToolUsageRow
 	for rows.Next() {
 		var r ToolUsageRow
-		if err := rows.Scan(&r.SpaceID, &r.TeamID, &r.UserID, &r.ItemID, &r.ToolKind, &r.ToolName, &r.Day, &r.Calls, &r.Errors); err != nil {
+		if err := rows.Scan(&r.SpaceID, &r.TeamID, &r.UserID, &r.ItemID, &r.ToolKind, &r.ToolName, &r.Day, &r.Calls, &r.Errors, &r.LastAt); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

@@ -73,6 +73,7 @@ CREATE TABLE tool_usage_day (
     day         TEXT NOT NULL,
     calls       BIGINT NOT NULL DEFAULT 0,
     errors      BIGINT NOT NULL DEFAULT 0,
+    last_at     BIGINT NOT NULL DEFAULT 0,
     PRIMARY KEY (machine_id, session_key, day, tool_kind, tool_name)
 );
 CREATE INDEX tool_usage_day_org ON tool_usage_day (org_key, day);

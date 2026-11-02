@@ -114,7 +114,7 @@ func exerciseEnv(t *testing.T, db *DB) {
 	}
 
 	// A repeated fact of a session replaces its row; the read sums the sessions.
-	u := ToolUsage{OrgKey: "org1", SpaceID: "sp1", UserID: alice.ID, MachineID: "m1", SessionKey: "s1", ToolKind: "mcp", ToolName: "tracker", Day: "2026-10-30", Calls: 2, Errors: 1}
+	u := ToolUsage{OrgKey: "org1", SpaceID: "sp1", UserID: alice.ID, MachineID: "m1", SessionKey: "s1", ToolKind: "mcp", ToolName: "tracker", Day: "2026-10-30", Calls: 2, Errors: 1, LastAt: 1700000000000}
 	if err := s.UpsertToolUsage(ctx, u); err != nil {
 		t.Fatal(err)
 	}

@@ -27,7 +27,7 @@ func envFrames() map[string]any {
 			{ItemID: "i2mcptrackeraaaaaaaa", Status: EnvPending, Message: "kept; this runtime does not load MCP servers from the hub yet"},
 		}}},
 		"request env.set empty": frame(OpEnvSet, 32, EnvSet{Rev: 6, Hash: EnvHash(nil), Items: []EnvItem{}}),
-		"event env.state":       map[string]any{"event": EventEnvState, "data": EnvState{Rev: 5, Hash: hash, Applied: []EnvApplied{{ItemID: "i2mcptrackeraaaaaaaa", Status: EnvError, Message: "secret TRACKER_TOKEN is not set"}}}},
+		"event env.state":       map[string]any{"event": EventEnvState, "state": EnvState{Rev: 5, Hash: hash, Applied: []EnvApplied{{ItemID: "i2mcptrackeraaaaaaaa", Status: EnvError, Message: "secret TRACKER_TOKEN is not set"}}}},
 		"hello with environment": Hello{Protocol: Version, AgentVersion: "0.17.0", Features: []string{FeatureUsage, FeatureEnvironment},
 			MachineID: "h2runneraaaaaaaaaaaa", EnvRev: 5, EnvHash: hash},
 		"usage tool": UsageRecord{Seq: 9, Kind: UsageTool, At: 1_793_455_200_000, Tool: &UsageToolFact{Provider: "claude", SessionKey: "s1",
