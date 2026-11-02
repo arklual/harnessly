@@ -56,6 +56,16 @@ export interface ISinopiaOptions {
   slotOrigin: string | null;
 }
 
+/** A block the presentation editor selected: the board's file, its number, the board's fingerprint and words. */
+export interface IPickedBlock {
+  path: string;
+  tpl: number;
+  was: string;
+  text: string;
+  tag: string;
+  rect: readonly [number, number, number, number];
+}
+
 export interface ISinopia {
   /** The apps on in the document with what they put into it. */
   active: IActiveApp[];
@@ -70,6 +80,8 @@ export interface ISinopia {
   closeFocus: () => void;
   dismissBlocked: () => void;
   runAction: (action: ISelectionAction) => Promise<void>;
+  /** A block selected in the presentation editor (null: none); stable, it is called from an effect. */
+  pickBlock: (picked: IPickedBlock | null) => void;
   /** Runs `proceed` (the share, the publish) if the checks that run on share let it go. */
   gate: (proceed: () => void) => void;
   /** A Document API call of a view went through. */
@@ -205,6 +217,34 @@ export const useSinopia = ({ machine, id, kind, conversation, slotOrigin }: ISin
     return () => window.removeEventListener('message', onMessage);
   }, [hub, onClick, pushSelection]);
 
+  const pickBlock = useCallback(
+    (picked: IPickedBlock | null) => {
+      const { selection: have, state: now } = latest.current;
+      if (picked === null) {
+        if (have.length > 0) void pushSelection([]);
+        return;
+      }
+      const board = now?.boards.find((b) => b.file === picked.path);
+      // The runtime has not said which boards the document has yet: the next selection finds them.
+      if (board === undefined) return;
+      const id = `${board.id}:${picked.tpl}`;
+      if (have.length === 1 && have[0].id === id && have[0].text === picked.text) return;
+      const [x, y, width, height] = picked.rect;
+      void pushSelection([
+        {
+          id,
+          page: board.id,
+          tpl: picked.tpl,
+          ...(picked.was ? { fp: picked.was } : {}),
+          tag: picked.tag || 'div',
+          ...(picked.text ? { text: picked.text } : {}),
+          rect: { x, y, width, height },
+        },
+      ]);
+    },
+    [pushSelection],
+  );
+
   const runAction = useCallback(
     async (action: ISelectionAction) => {
       const { selection: picked, conversation: chat } = latest.current;
@@ -297,6 +337,7 @@ export const useSinopia = ({ machine, id, kind, conversation, slotOrigin }: ISin
     closeFocus: () => setFocus(null),
     dismissBlocked: () => setBlocked(null),
     runAction,
+    pickBlock,
     gate,
     onViewCall,
   };

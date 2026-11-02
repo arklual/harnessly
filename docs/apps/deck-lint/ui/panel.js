@@ -6,8 +6,9 @@
   var note = document.getElementById('note');
   document.getElementById('limit').textContent = String(LIMIT);
 
-  function words(text) {
-    return (text || '').split(/\s+/).filter(Boolean).length;
+  // The host counts the words of the element's own text whole (`words`): its `text` is clipped and would undercount.
+  function words(node) {
+    return typeof node.words === 'number' ? node.words : 0;
   }
 
   function row(hl, node, n) {
@@ -39,7 +40,7 @@
       hl.sinopia.query('h1, h2, h3, p, li').then(function (r) {
         var rows = r.nodes
           .map(function (node) {
-            return { node: node, n: words(node.text) };
+            return { node: node, n: words(node) };
           })
           .sort(function (a, b) {
             return b.n - a.n;

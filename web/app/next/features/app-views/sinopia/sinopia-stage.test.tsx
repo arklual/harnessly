@@ -43,6 +43,7 @@ const base = (over: Partial<ISinopia>): ISinopia => ({
   closeFocus: vi.fn(),
   dismissBlocked: vi.fn(),
   runAction: vi.fn(async () => undefined),
+  pickBlock: vi.fn(),
   gate: vi.fn(),
   onViewCall: vi.fn(),
   ...over,

@@ -70,7 +70,7 @@ import { PaneDock, ZoomControls } from '@/next/features/designly/site-dock';
 import { useViewMemory } from '@/next/features/designly/use-view-memory';
 import type { IViewMemory } from '@/next/features/designly/view-memory';
 import { useCanvasZoom } from '@/next/features/designly/use-canvas-zoom';
-import type { MachineId } from '@/next/protocol/v2';
+import type { ConvId, MachineId } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
 import { SheetGrip, SheetScrim, useSheetDrag } from '@/next/ui/sheet';
 import Swap from '@/next/ui/swap';
@@ -203,6 +203,8 @@ export interface ISiteViewProps {
 }
 
 export interface ISiteStage {
+  /** The design's chat the column shows (the apps' selection items send their tasks to it); null while it has none. */
+  conv?: ConvId | null;
   mode: TSiteMode;
   /** The section's size goes with it: the first window of «Окно» is placed by it. */
   onMode: (mode: TSiteMode, section: { width: number; height: number }) => void;

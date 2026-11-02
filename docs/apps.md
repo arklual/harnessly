@@ -304,7 +304,7 @@ number is its `data-dc-tpl`) and a fingerprint `fp` that a change may present to
 | --- | --- | --- |
 | `document()` / `sinopia_document` | `sinopia.read` | Kind, title, boards, revision |
 | `selection()` / `sinopia_selection` | `sinopia.read` | What the person picked |
-| `node(id)`, `query(selector)` / `sinopia_node`, `sinopia_query` | `sinopia.read` | Elements; a selector is type, `#id`, `.class`, `[attr]` (also `^= $= *= ~=`), a space and `>`, commas; at most 500 come back |
+| `node(id)`, `query(selector)` / `sinopia_node`, `sinopia_query` | `sinopia.read` | Elements; a selector is type, `#id`, `.class`, `[attr]` (also `^= $= *= ~=`), a space and `>`, commas; at most 500 come back; `text` is clipped (300 characters), `words` counts the element's own words whole |
 | `fields()` / `sinopia_fields` | `sinopia.read` | The bound fields with their values |
 | `mark(nodes, {note, level, replace})` / `sinopia_mark` | `sinopia.read` | Marks on the board (`error`, `warning`, `info`) |
 | `patch(ops)` / `sinopia_patch` | `sinopia.write` | `setText`, `setStyle`, `setAttr`, `insert`, `remove`, `setField`: all or none, one history entry. A board that another chat holds a claim on is refused (`policy_blocked`) |
