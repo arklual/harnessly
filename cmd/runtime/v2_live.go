@@ -636,6 +636,10 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 	if f, ok := l.promptFiles.Load(req.Cwd); ok {
 		files = f.([]string)
 	}
+	// A limit of the hub: the error is what the person is shown (the starter's own refusal comes after the tab).
+	if reason := c.budgetAdmit(string(req.Provider), chosen); reason != "" {
+		return errors.New(reason)
+	}
 	l.starting.Add(1)
 	go func() {
 		defer l.starting.Add(-1)

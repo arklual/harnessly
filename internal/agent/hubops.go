@@ -121,6 +121,8 @@ func (h *hub) handle(l *link, req map[string]json.RawMessage) (any, func(), erro
 		return h.opUsage(op, req)
 	case hubproto.OpTunnelOpen:
 		return h.opTunnel(l, req, pol)
+	case hubproto.OpBudgetSet:
+		return h.opBudget(req)
 	}
 	if closedClusterOps[op] {
 		return nil, nil, hubproto.Errf(hubproto.CodePolicyDenied, "%s is not served on a hub link", op)

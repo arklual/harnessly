@@ -50,6 +50,7 @@ type hub struct {
 	audit   *Audit
 	env     *agentnet.EnvDir
 	proxies *agentnet.Proxies
+	budget  *budgetKeeper
 	check   *agentnet.Checker
 	shell   *preflight.Checker
 	filter  *routeFilter
@@ -94,6 +95,7 @@ func newHub(a *Agent) *hub {
 		policy:        NewPolicyStore(cfg.PolicyFile, cfg.Home, cfg.DataDir),
 		audit:         NewAudit(filepath.Join(cfg.DataDir, "agent-audit.log")),
 		env:           agentnet.NewEnvDir(cfg.EnvDir),
+		budget:        newBudgetKeeper(cfg.DataDir),
 		check:         &agentnet.Checker{},
 		shell:         &preflight.Checker{Home: cfg.Home, Env: os.Environ()},
 		checks:        map[string]hubproto.ProviderCheck{},
@@ -340,10 +342,11 @@ func (h *hub) hello() hubproto.Hello {
 	if h.usage != nil {
 		features = append(features, hubproto.FeatureUsage)
 	}
+	features = append(features, hubproto.FeatureBudget)
 	return hubproto.Hello{
 		Protocol: hubproto.Version, AgentVersion: a.hello.AgentVersion, User: a.hello.User, Home: a.hello.Home,
 		Hostname: a.hello.Hostname, Features: features, MachineID: h.machine.MachineID, OS: runtime.GOOS, Arch: runtime.GOARCH,
-		Profile: h.machine.Profile, Policy: h.policy.Current(),
+		Profile: h.machine.Profile, Policy: h.policy.Current(), BudgetVersion: h.budget.Version(),
 	}
 }
 
