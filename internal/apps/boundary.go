@@ -32,6 +32,8 @@ import (
 // «О приложении». It does not refuse the chat: the hook and the deny rules still hold there, and a chat that cannot
 // start loses the person's work for a wall the person cannot put up from the page.
 
+const landlockScopesABI = 6
+
 // BoundaryProbeFile is the file the probe tries to create in the protected folder: its being there after a probe means
 // the wall did not hold.
 const BoundaryProbeFile = ".boundary-probe"
@@ -42,7 +44,7 @@ type Boundary struct {
 	Bwrap string
 	// Helper is the command line of ForegroundExec without its `--` (the runtime binary and `sandbox-exec`).
 	Helper []string
-	// Run runs a probe; nil runs it as a process of this machine.
+	// Run runs a probe; nil runs it as a process of this machine. Gaps uses it too.
 	Run func(name string, args ...string) (stdout, stderr []byte, err error)
 
 	mu     sync.Mutex
@@ -102,6 +104,35 @@ func (b *Boundary) probe(dir string) error {
 	return nil
 }
 
+// ErrSelfSSH: the person's own login over ssh from this machine works, and such a shell is outside the wall.
+var ErrSelfSSH = errors.New("ssh from this machine to itself logs in, and a shell got that way is outside the wall")
+
+// SelfSSHFix refuses logins that come from the machine itself. sshd has no way to refuse a user in a Match block, so it
+// takes away every way of proving who one is; logins from elsewhere are as they were.
+const SelfSSHFix = `printf 'Match Address 127.0.0.0/8,::1,%s\n  PubkeyAuthentication no\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  HostbasedAuthentication no\n' "$(hostname -I | tr ' ' ',' | sed 's/,*$//')" | sudo tee /etc/ssh/sshd_config.d/10-no-self-login.conf && sudo systemctl reload ssh`
+
+// Gaps says what the machine leaves open with the wall up: a login to itself, and a kernel without what sandbox-exec asks
+// of it (harden_linux.go). nil when there is nothing to say.
+func (b *Boundary) Gaps() error {
+	run := b.Run
+	if run == nil {
+		run = runProbe
+	}
+	if path, err := exec.LookPath("ssh"); err == nil {
+		if _, _, err := run(path, "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=3", "-o", "StrictHostKeyChecking=no",
+			"-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=QUIET", "127.0.0.1", "true"); err == nil {
+			return ErrSelfSSH
+		}
+	}
+	switch abi := landlockABI(); {
+	case abi < 1:
+		return errors.New("the kernel has Landlock off: boot it with lsm=landlock,… so that the agent cannot reach a process outside the wall")
+	case abi < landlockScopesABI:
+		return fmt.Errorf("the kernel's Landlock is version %d: signals and abstract sockets out of the wall need 6 (Linux 6.12)", abi)
+	}
+	return nil
+}
+
 func runProbe(name string, args ...string) ([]byte, []byte, error) {
 	cmd := exec.Command(name, args...)
 	var out, errOut bytes.Buffer
@@ -130,6 +161,10 @@ func firstLine(stderr []byte, err error) string {
 // args are bwrap's arguments up to and including the helper's `--`: the machine as it is, the protected folders
 // read-only.
 func (b *Boundary) args(protected []string, hidden ...string) []string {
+	return b.sealedArgs(protected, nil, hidden...)
+}
+
+func (b *Boundary) sealedArgs(protected []string, seal *Seal, hidden ...string) []string {
 	args := []string{"--dev-bind", "/", "/"}
 	bound := BoundDirs(protected)
 	// A read-only bind keeps its folder, not the path to it: renaming an ancestor (`mv ~/.harnessly ~/x`) would carry
@@ -139,11 +174,15 @@ func (b *Boundary) args(protected []string, hidden ...string) []string {
 	for _, a := range pinnedAncestors(bound) {
 		args = append(args, "--bind", a, a)
 	}
+	// Ahead of the read-only binds: the data folder's tmpfs would hide them.
+	args = append(args, seal.dataArgs(bound)...)
 	for _, dir := range bound {
 		args = append(args, "--ro-bind", dir, dir)
 	}
+	args = append(args, seal.homeArgs(bound)...)
 	args = append(args, busMask()...)
 	args = append(args, tmuxMask()...)
+	args = append(args, socketMask()...)
 	// The person's own credentials (the runtime's cli-token, the key agent tokens are signed with, the MCP config that
 	// carries the cli-token) read as empty inside: the agent has a token of its own launch, which the routes that
 	// change the apps refuse, and must not be able to pass for the person.
@@ -159,8 +198,13 @@ func (b *Boundary) args(protected []string, hidden ...string) []string {
 
 // Words are the wall as shell words that go in front of the CLI in a launch line; hidden files read as empty inside.
 func (b *Boundary) Words(protected []string, hidden ...string) string {
+	return b.SealedWords(protected, nil, hidden...)
+}
+
+// SealedWords are Words with the data folder and the person's start-up files sealed (seal.go).
+func (b *Boundary) SealedWords(protected []string, seal *Seal, hidden ...string) string {
 	words := []string{agents.ShellQuote(b.Bwrap)}
-	for _, a := range b.args(protected, hidden...) {
+	for _, a := range b.sealedArgs(protected, seal, hidden...) {
 		words = append(words, agents.ShellQuote(a))
 	}
 	return strings.Join(words, " ")

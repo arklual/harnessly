@@ -51,7 +51,10 @@ export const RELEASES = [
   },
   {
     id: '2026-11-02',
-    items: [{ key: 'manage', icon: 'sliders-horizontal' }],
+    items: [
+      { key: 'appsWall', icon: 'shield-check' },
+      { key: 'manage', icon: 'sliders-horizontal' },
+    ],
   },
   {
     id: '2026-10-31k',

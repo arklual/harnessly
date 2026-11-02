@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-02h.appsWall.title": "Apps stay behind the wall",
+  "next.whatsNew.2026-11-02h.appsWall.text": "The agent of a chat with an app can no longer open a terminal or a new chat, read the runtime's keys or change your settings and shell profile. sudo and Docker are off in such a chat: use a chat without apps or a terminal for them.",
   "next.whatsNew.2026-11-02g.appDocs.title": "Documents of app types in the library",
   "next.whatsNew.2026-11-02g.appDocs.text": "Documents of the types apps add now appear in the library beside the chat and open there. One you may only view opens in its editor, read-only.",
   "next.whatsNew.2026-11-02f.language.title": "Change the language in Settings",

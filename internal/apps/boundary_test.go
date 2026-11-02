@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -366,5 +367,127 @@ func TestTmuxMaskMakesTheMissingFolder(t *testing.T) {
 	real, _ := filepath.EvalSymlinks(dir)
 	if !slices.Contains(args, real) {
 		t.Fatalf("not masked: %v", args)
+	}
+}
+
+// A live wall with the data folder and the start-up files sealed, in a home folder of the test's.
+func sealedLine(t *testing.T, b *Boundary, data, home, check string, args ...string) (string, error) {
+	t.Helper()
+	root := filepath.Join(data, "apps")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	line := b.SealedWords([]string{root}, &Seal{Data: data, Home: home}) + " /bin/sh -c " + agents.ShellQuote(check) + " sh"
+	for _, a := range args {
+		line += " " + agents.ShellQuote(a)
+	}
+	out, err := exec.Command("/bin/sh", "-c", line).CombinedOutput()
+	return string(out), err
+}
+
+// Inside the wall the data folder holds what the agent's launch needs and nothing else: no way to read the person's
+// session key or the safe, and no way to change what runs outside.
+func TestSealShutsTheDataFolder(t *testing.T) {
+	b := wallOrSkip(t)
+	data, home := t.TempDir(), t.TempDir()
+	for rel, body := range map[string]string{
+		"config.json": "authSecret", "agent.json": "machine-token", "secrets/github": "safe-value", "tmux.conf": "run evil",
+		"status-hook.sh": "#!/bin/sh\n", "port": "1234\n", "hooks.json": "{}", "workspaces/w/claude-prompt.md": "prompt", "workspaces/w/layout.json": "layout",
+		"design/p/index.html": "site",
+	} {
+		p := filepath.Join(data, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := `d="$1"
+for f in config.json agent.json secrets/github tmux.conf workspaces/w/layout.json; do [ -e "$d/$f" ] && echo "SEEN $f"; done
+for f in port status-hook.sh hooks.json workspaces/w/claude-prompt.md; do [ -r "$d/$f" ] || echo "MISSING $f"; (echo x >> "$d/$f") 2>/dev/null && echo "WROTE $f"; done
+(echo x >> "$d/design/p/index.html") 2>/dev/null || echo "DESIGN READ-ONLY"
+(echo evil > "$d/tmux.conf") 2>/dev/null
+mv "$d" "$d.moved" 2>/dev/null && echo MOVED
+echo end`
+	out, err := sealedLine(t, b, data, home, check, data)
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if strings.TrimSpace(out) != "end" {
+		t.Fatalf("the seal leaks: %s", out)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(data, "tmux.conf")); string(raw) != "run evil" {
+		t.Fatalf("a file of the data folder changed from inside: %q", raw)
+	}
+}
+
+// A start-up file the agent writes runs outside the wall later, and so does one it creates where there was none.
+func TestSealKeepsStartupFilesReadOnly(t *testing.T) {
+	b := wallOrSkip(t)
+	data, home := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, ".profile"), []byte("# theirs\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(home, ".ssh"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".ssh", "known_hosts"), []byte("h\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check := `h="$1"
+for f in .bashrc .zshrc .zshenv .profile .bash_profile .gitconfig .tmux.conf .ssh/authorized_keys .ssh/rc .config/systemd/user/x.service .claude/settings.json .claude/hooks/x .codex/config.toml; do
+  (echo evil >> "$h/$f") 2>/dev/null && echo "WROTE $f"
+done
+(echo host >> "$h/.ssh/known_hosts") 2>/dev/null || echo "KNOWN_HOSTS READ-ONLY"
+(mkdir -p "$h/projects" && echo x > "$h/projects/ok") 2>/dev/null || echo "HOME SHUT"
+echo end`
+	out, err := sealedLine(t, b, data, home, check, home)
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if strings.TrimSpace(out) != "end" {
+		t.Fatalf("the seal leaks: %s", out)
+	}
+	raw, _ := os.ReadFile(filepath.Join(home, ".bash_profile"))
+	if !strings.Contains(string(raw), ".profile") || strings.Contains(string(raw), "evil") {
+		t.Fatalf("a login bash no longer reads the file it read: %q", raw)
+	}
+	if raw, _ := os.ReadFile(filepath.Join(home, ".claude", "settings.json")); strings.TrimSpace(string(raw)) != "{}" {
+		t.Fatalf("settings: %q", raw)
+	}
+}
+
+// sandbox-exec's Landlock domain and seccomp filter: no way to a process outside, by /proc or a signal, and no typing into
+// the terminal.
+func TestHardenCutsTheAgentOffFromOutside(t *testing.T) {
+	b := wallOrSkip(t)
+	if landlockABI() < 1 {
+		t.Skip("the kernel has Landlock off")
+	}
+	outside := exec.Command("sleep", "30")
+	if err := outside.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = outside.Process.Kill(); _ = outside.Wait() }()
+	root := t.TempDir()
+	pid := strconv.Itoa(outside.Process.Pid)
+	check := `p="$1"
+ls "/proc/$p/root/" >/dev/null 2>&1 && echo "PROC ROOT"
+cat "/proc/$p/environ" >/dev/null 2>&1 && echo "PROC ENVIRON"
+sleep 5 & inner=$!
+kill -0 "$inner" 2>/dev/null || echo "OWN CHILD SIGNAL REFUSED"
+kill "$inner" 2>/dev/null
+echo end`
+	if landlockABI() >= landlockScopesABI {
+		check = `kill -0 "$1" 2>/dev/null && echo "SIGNAL OUT"` + "\n" + check
+	}
+	line := b.Words([]string{root}) + " /bin/sh -c " + agents.ShellQuote(check) + " sh " + pid
+	out, err := exec.Command("/bin/sh", "-c", line).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if strings.TrimSpace(string(out)) != "end" {
+		t.Fatalf("the agent reaches outside: %s", out)
 	}
 }
