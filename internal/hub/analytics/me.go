@@ -15,6 +15,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/orgs"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/hub/usage"
 )
 
 const (
@@ -145,7 +146,7 @@ func (s *Service) meUsage(w http.ResponseWriter, r *http.Request, p *auth.Princi
 	for _, x := range rows {
 		ids = append(ids, x.AccountID)
 	}
-	pay, err := newPayer(ctx, st, loc, ids)
+	pay, err := usage.NewPayer(ctx, st, loc, ids)
 	if err != nil {
 		return err
 	}
@@ -160,7 +161,7 @@ func (s *Service) meUsage(w http.ResponseWriter, r *http.Request, p *auth.Princi
 	byAccount := map[string]*pair{}
 	accFunding := map[string]string{}
 	for _, x := range rows {
-		paid, err := pay.paid(ctx, x.AccountID, x.Hour, x.ListCostMicros)
+		paid, err := pay.Paid(ctx, x.AccountID, x.Hour, x.ListCostMicros)
 		if err != nil {
 			return err
 		}
@@ -196,7 +197,7 @@ func (s *Service) meUsage(w http.ResponseWriter, r *http.Request, p *auth.Princi
 	}
 	slices.SortFunc(out.ByModel, func(a, b ModelMoney) int { return cmpDesc(a.List.USD, b.List.USD, a.Model, b.Model) })
 	for id, v := range byAccount {
-		a, ok := pay.account(id)
+		a, ok := pay.Account(id)
 		funding := accFunding[id]
 		if ok {
 			funding = fundingOf(a.Funding)
@@ -281,7 +282,7 @@ type sessionMoney struct {
 	subagents  int
 }
 
-func moneyOf(ctx context.Context, st store.Store, pay *payer, ss []store.AgentSession) (map[store.SessionRef]*sessionMoney, error) {
+func moneyOf(ctx context.Context, st store.Store, pay *usage.Payer, ss []store.AgentSession) (map[store.SessionRef]*sessionMoney, error) {
 	refs := make([]store.SessionRef, len(ss))
 	byRef := map[store.SessionRef]store.AgentSession{}
 	for i, x := range ss {
@@ -307,7 +308,7 @@ func moneyOf(ctx context.Context, st store.Store, pay *payer, ss []store.AgentSe
 			continue
 		}
 		sess := byRef[x.SessionRef]
-		paid, err := pay.paid(ctx, sess.AccountID, sess.StartedAt, x.ListCostMicros)
+		paid, err := pay.Paid(ctx, sess.AccountID, sess.StartedAt, x.ListCostMicros)
 		if err != nil {
 			return nil, err
 		}
@@ -376,7 +377,7 @@ func (s *Service) meSessions(w http.ResponseWriter, r *http.Request, p *auth.Pri
 		next := time.UnixMilli(ss[len(ss)-1].StartedAt).UTC().Format(time.RFC3339Nano)
 		out.Next = &next
 	}
-	pay, err := newPayer(ctx, st, loc, accountIDs(ss))
+	pay, err := usage.NewPayer(ctx, st, loc, accountIDs(ss))
 	if err != nil {
 		return err
 	}
@@ -459,7 +460,7 @@ func (s *Service) meKPIs(w http.ResponseWriter, r *http.Request, p *auth.Princip
 	if err != nil {
 		return err
 	}
-	pay, err := newPayer(ctx, st, loc, accountIDs(ss))
+	pay, err := usage.NewPayer(ctx, st, loc, accountIDs(ss))
 	if err != nil {
 		return err
 	}

@@ -20,6 +20,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/events"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/ingest"
+	"github.com/ly-solutions/harnessly/internal/hub/limits"
 	"github.com/ly-solutions/harnessly/internal/hub/link"
 	"github.com/ly-solutions/harnessly/internal/hub/machines"
 	"github.com/ly-solutions/harnessly/internal/hub/mail"
@@ -70,7 +71,9 @@ type Hub struct {
 	Analytics *analytics.Service
 	Machines  *machines.Service
 	// Ingest pulls the machines' spend facts; nil unless HUB_USAGE_INGEST=on.
-	Ingest   *ingest.Service
+	Ingest *ingest.Service
+	// Limits sends the machines their limit lists; nil while HUB_LIMITS_ENFORCE=off.
+	Limits   *limits.Pusher
 	Relay    *relay.Service
 	Proxy    *proxy.Service
 	Dist     *dist.Handler
@@ -115,7 +118,13 @@ func New(o Options) (*Hub, error) {
 		Config: cfg, DB: db, Auth: h.Auth, Mailer: o.Mailer, Events: h.Events, Limiter: o.Limiter, Log: log, Now: o.Now,
 		OnMemberGone: func(spaceID, userID string) { px.Kick(spaceID, userID) },
 	})
-	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now})
+	var budgetSink machines.BudgetSink
+	limitsChanged := func() {}
+	if cfg.LimitsEnforce != hubproto.EnforceOff {
+		h.Limits = limits.NewPusher(limits.PushDeps{DB: db, Reg: h.Registry, Mode: cfg.LimitsEnforce, Log: log, Now: o.Now})
+		budgetSink, limitsChanged = h.Limits, h.Limits.Kick
+	}
+	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged})
 	h.Analytics = analytics.New(analytics.Deps{DB: db, Gate: h.Orgs.Gate, Log: log, Now: o.Now})
 	var usageSink machines.UsageSink
 	if cfg.UsageIngest {
@@ -134,7 +143,7 @@ func New(o Options) (*Hub, error) {
 	}
 	h.Machines = machines.New(machines.Deps{
 		Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Limiter: o.Limiter, Log: log, Now: o.Now,
-		OnRevoked: func(machineID string) { px.Forget(machineID) }, Usage: usageSink,
+		OnRevoked: func(machineID string) { px.Forget(machineID) }, Usage: usageSink, Budget: budgetSink,
 	})
 	h.Relay = relay.New(relay.Deps{Auth: h.Auth, DB: db, Machines: h.Machines, Reg: h.Registry, Log: log, Now: o.Now, Timeout: o.AgentTimeout})
 	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now})
@@ -285,6 +294,9 @@ func (h *Hub) Shutdown() {
 	h.Registry.CloseAll()
 	if h.Ingest != nil {
 		h.Ingest.Close()
+	}
+	if h.Limits != nil {
+		h.Limits.Close()
 	}
 	if h.SSH != nil {
 		h.SSH.Close()

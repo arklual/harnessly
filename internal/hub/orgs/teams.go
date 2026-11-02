@@ -264,6 +264,9 @@ func (s *Service) deleteTeam(w http.ResponseWriter, r *http.Request, p *auth.Pri
 		if err := st.DeleteGrantsOn(ctx, store.ScopeTeam, t.ID); err != nil {
 			return err
 		}
+		if err := st.DeleteLimitRulesOn(ctx, store.ScopeTeam, t.ID); err != nil {
+			return err
+		}
 		if err := st.DeleteTeam(ctx, t.ID); err != nil {
 			return err
 		}

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
+	"github.com/ly-solutions/harnessly/internal/hub/usage"
 )
 
 const (
@@ -49,10 +50,7 @@ func midnight(t time.Time, loc *time.Location) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
 }
 
-func monthStart(t time.Time, loc *time.Location) time.Time {
-	t = t.In(loc)
-	return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, loc)
-}
+func monthStart(t time.Time, loc *time.Location) time.Time { return usage.MonthStart(t, loc) }
 
 func wholeMonths(from, to time.Time) int {
 	if from.Day() != 1 || to.Day() != 1 {

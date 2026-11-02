@@ -95,6 +95,9 @@ func (s *Service) connected(l *link.Link, m store.Machine) {
 	if s.usage != nil {
 		s.usage.Connected(m.ID, hello.Features)
 	}
+	if s.budget != nil {
+		s.budget.Connected(m.ID, hello)
+	}
 	if _, err := s.RunPreflight(ctx, m); err != nil {
 		s.log.Info("first preflight failed", "machine", m.ID, "error", err)
 	}
