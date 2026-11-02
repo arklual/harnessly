@@ -582,12 +582,7 @@ harnessly-hub-gitops-stable-test:
 
 # Security scans (the shared component skips schedules and scans every MR): on a merge request only what the change
 # touches, against main; in full on main and nightly. Secret detection reads the MR's commits, any file may hold a key,
-# and it takes seconds — every MR.
-.hl-security-mr-code: &hl-security-code
-  - cmd/**/*
-  - internal/**/*
-  - tools/**/*
-  - web/**/*.{ts,tsx,js,jsx,mjs,cjs}
+# and it takes seconds — every MR. Code SAST skips merge requests, see below.
 .hl-security-mr-iac: &hl-security-iac
   - Dockerfile
   - compose*.yaml
@@ -604,14 +599,14 @@ harnessly-hub-gitops-stable-test:
   - go.sum
   - Dockerfile
 
+# Semgrep over the whole tree takes 20+ minutes: on every merge request it ran out of the 20-minute limit in 16 of 29
+# runs, gave nothing (allow_failure) and held a quarter of the general runner slots (HRN-626). It runs on main and
+# nightly, with time to finish.
 security-sast:
+  timeout: 60m
   rules:
     - if: '$SAST_DISABLED == "true"'
       when: never
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      changes:
-        paths: *hl-security-code
-        compare_to: refs/heads/main
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
 
