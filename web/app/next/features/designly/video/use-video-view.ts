@@ -30,7 +30,9 @@ interface IVideoViewHookArgs {
 export const useVideoView = (args: IVideoViewHookArgs) => {
   const { machine, id, time, playing, format } = args;
   const latest = useRef(args);
-  latest.current = args;
+  useEffect(() => {
+    latest.current = args;
+  });
   const [command, setCommand] = useState<IPlayerCommand | null>(null);
   const [offer, setOffer] = useState<IVideoViewCmd | null>(null);
   const touched = useRef<number | null>(null);
