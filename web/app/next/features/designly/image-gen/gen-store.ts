@@ -192,7 +192,17 @@ export const veilEdit = (
 ): void => {
   const token = (tokenSeq += 1);
   tokens.set(key, token);
-  setRun({ key, artifact, tpl, prompt: '', count: 1, phase: GEN_PHASE.drawing, pics: [], applying: false, error: null });
+  setRun({
+    key,
+    artifact,
+    tpl,
+    prompt: '',
+    count: 1,
+    phase: GEN_PHASE.drawing,
+    pics: [],
+    applying: false,
+    error: null,
+  });
   const end = () => {
     if (tokens.get(key) === token) dropRun(key);
   };

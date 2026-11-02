@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { boardOfPath, pictureOf, readImageAct, screenBoxOf } from '@/next/features/designly/image-gen/image-act';
+import {
+  boardOfPath,
+  pictureOf,
+  readImageAct,
+  screenBoxOf,
+} from '@/next/features/designly/image-gen/image-act';
 
 const base = {
   type: 'tk:image-act',
@@ -13,7 +18,12 @@ const base = {
 
 describe('image-act', () => {
   it('reads a press and clips the foreign fields', () => {
-    const act = readImageAct({ ...base, src: 'assets/a.png', from: 'assets/b.jpg ../x.png /etc/a.png assets/c.webp', file: 'Главная.dc.html' });
+    const act = readImageAct({
+      ...base,
+      src: 'assets/a.png',
+      from: 'assets/b.jpg ../x.png /etc/a.png assets/c.webp',
+      file: 'Главная.dc.html',
+    });
     expect(act?.src).toBe('assets/a.png');
     expect(act?.from).toEqual(['assets/b.jpg', 'assets/c.webp']);
     expect(act?.file).toBe('Главная.dc.html');
@@ -37,6 +47,12 @@ describe('image-act', () => {
   it('puts the block on the screen by the frame scale', () => {
     const act = readImageAct(base);
     expect(act).not.toBeNull();
-    if (act) expect(screenBoxOf({ left: 100, top: 10, width: 100 }, act)).toEqual({ left: 105, top: 20, width: 50, height: 25 });
+    if (act)
+      expect(screenBoxOf({ left: 100, top: 10, width: 100 }, act)).toEqual({
+        left: 105,
+        top: 20,
+        width: 50,
+        height: 25,
+      });
   });
 });

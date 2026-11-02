@@ -43,7 +43,6 @@ import {
 import { t } from '@/next/i18n';
 import ImageView, { IMAGE_VIEW_EXIT_MS, type IImageViewItem } from '@/next/ui/image-view';
 import { usePresence } from '@/next/ui/presence';
-import '@/next/styles/image-edit.css';
 
 /** A new version comes in from blur over this long (image-edit.css). */
 const FRESH_MS = 800;

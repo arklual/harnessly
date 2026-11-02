@@ -54,7 +54,8 @@ class WriteRelay {
   use(write: IImageActionsProps['write']) {
     this.latest = write;
   }
-  readonly send: IImageActionsProps['write'] = async (change) => (this.latest === null ? null : this.latest(change));
+  readonly send: IImageActionsProps['write'] = async (change) =>
+    this.latest === null ? null : this.latest(change);
 }
 
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
@@ -126,7 +127,8 @@ const GenFloat = ({ machine, artifact, board, state, closing, onClose }: IGenFlo
     };
     window.addEventListener('keydown', leave);
     // A finger would raise the keyboard over the block: only a pointer that hovers puts the cursor in the field.
-    if (window.matchMedia('(pointer: fine)').matches) ref.current?.querySelector('textarea')?.focus({ preventScroll: true });
+    if (window.matchMedia('(pointer: fine)').matches)
+      ref.current?.querySelector('textarea')?.focus({ preventScroll: true });
     return () => window.removeEventListener('keydown', leave);
     // onClose is the host's; a new one each render must not listen again.
     // eslint-disable-next-line react-hooks/exhaustive-deps

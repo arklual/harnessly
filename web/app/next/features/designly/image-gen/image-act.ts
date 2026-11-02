@@ -66,7 +66,8 @@ export const readImageAct = (m: Record<string, unknown>): IImageAct | null => {
   const act = m.act === IMAGE_ACT.edit || m.act === IMAGE_ACT.gen ? m.act : null;
   const tpl = m.tpl;
   const r = Array.isArray(m.rect) && m.rect.length === 4 ? (m.rect as unknown[]) : null;
-  if (act === null || typeof tpl !== 'number' || !Number.isInteger(tpl) || tpl < 0 || tpl > TPL_MAX) return null;
+  if (act === null || typeof tpl !== 'number' || !Number.isInteger(tpl) || tpl < 0 || tpl > TPL_MAX)
+    return null;
   if (typeof m.was !== 'string' || m.was === '' || r === null || !r.every(isNum)) return null;
   if (!isNum(m.vw) || !isNum(m.vh) || m.vw <= 0 || m.vh <= 0) return null;
   const [x, y, w, h] = (r as number[]).map((v) => Math.max(-COORD_MAX, Math.min(COORD_MAX, v)));
