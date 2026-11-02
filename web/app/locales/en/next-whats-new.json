@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-02.longCommand.title": "Long commands get buttons in the chat",
+  "next.whatsNew.2026-11-02.longCommand.text": "A request to run a long command no longer sends you to the terminal: you can allow it right on the card. It goes to the terminal only when a small terminal is open and the command does not fit.",
   "next.whatsNew.2026-10-31k.appsMain.title": "An app on the whole screen",
   "next.whatsNew.2026-10-31k.appsMain.text": "Open an app from its tab on the right on the whole screen: the chat stays beside it — at the left, in a window over it, or as one field at the foot. Turn an app on in a chat from «+» → «App»; the chat's apps stand over the field.",
   "next.whatsNew.2026-10-31h.images.title": "Pictures right in the chat",
