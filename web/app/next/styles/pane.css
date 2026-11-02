@@ -76,7 +76,7 @@
   }
 }
 .hx-tl {
-  max-width: 640px;
+  max-width: 720px;
   margin: 0 auto;
   padding: 14px 16px 24px;
 }
@@ -123,7 +123,7 @@
 }
 .hx-tl__label {
   padding: 18px 4px 6px;
-  color: var(--hx-fg-3);
+  color: var(--hx-fg-2);
   font-size: var(--hx-text-xs);
   font-weight: var(--hx-weight-medium);
   letter-spacing: 0.02em;
@@ -175,6 +175,7 @@
   outline-offset: -2px;
 }
 .hx-tl__ico {
+  position: relative;
   flex: none;
   display: grid;
   place-items: center;
@@ -217,13 +218,24 @@
 .hx-tl__tile[data-live] .hx-tl__about {
   color: var(--hx-accent);
 }
-.hx-tl__kbd {
+.hx-tl__tile .hx-tl__kbd {
+  position: absolute;
+  right: 8px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-3);
+  font: inherit;
+  font-size: 11px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+.hx-tl__url .hx-tl__kbd {
   flex: none;
   color: var(--hx-fg-3);
   font: inherit;
   font-size: 11px;
-  opacity: 0.7;
-  transition: opacity 160ms ease;
 }
 .hx-tl__tile:hover .hx-tl__kbd,
 .hx-tl__tile[aria-selected='true'] .hx-tl__kbd {
@@ -1597,33 +1609,29 @@ input.hx-tbrowser__url:focus {
   background: var(--hx-bg-window);
 }
 
-/* The tools a chat did not use, once it used others: small chips in a row after the group's tiles. */
-.hx-tl__quiet {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-.hx-tl__tile[data-quiet] {
-  width: auto;
-  min-height: 30px;
-  gap: 6px;
-  padding: 2px 10px 2px 4px;
-  border-radius: 999px;
-  background: transparent;
+/* The tools a chat did not use, once it used others, are the same tiles with a quieter icon; the ones it used carry a
+   small dot. Nothing changes size, so the grid never reflows. */
+.hx-tl__tile[data-quiet] .hx-tl__ico {
   color: var(--hx-fg-3);
 }
-.hx-tl__tile[data-quiet]:hover,
-.hx-tl__tile[data-quiet][aria-selected='true'] {
-  color: var(--hx-fg-1);
+.hx-tl__tile[data-quiet]:hover .hx-tl__ico,
+.hx-tl__tile[data-quiet][aria-selected='true'] .hx-tl__ico {
+  color: var(--hx-accent);
 }
-.hx-tl__tile[data-quiet] .hx-tl__ico {
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
+.hx-tl__tile[data-used] .hx-tl__ico::after {
+  content: '';
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--hx-accent);
+  box-shadow: 0 0 0 2px var(--hx-bg-raised);
 }
-.hx-tl__tile[data-quiet] .hx-tl__ico .hx-icon {
-  --hx-icon-size: 13px;
+.hx-tl__tile[data-used]:hover .hx-tl__ico::after,
+.hx-tl__tile[data-used][aria-selected='true'] .hx-tl__ico::after {
+  box-shadow: 0 0 0 2px var(--hx-bg-hover);
 }
 
 /* «Сделано в этом чате»: above the tools, a row of pictures and the documents, boards and designs the chat made. It
