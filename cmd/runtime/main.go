@@ -346,6 +346,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		Cookie:        cookieName,
 		SignSession:   func() string { return agent.SignHS256(secret, "user", "", sessionMaxAge) },
 		Tools:         preflight.New(home),
+		UsageRefresh:  usageRefresh(),
 		Upstream:      cfg.Upstream,
 		Standalone:    cfg.Standalone(),
 		SliceOn:       f.SliceOn,
@@ -558,4 +559,14 @@ func run(ctx context.Context, cfg gate.Config) error {
 		closeVoiceEngines()
 	}
 	return nil
+}
+
+// usageRefresh is RUNTIME_USAGE_REFRESH: a duration, 2 minutes when unset, 0 when "off" or not a duration.
+func usageRefresh() time.Duration {
+	v := env("RUNTIME_USAGE_REFRESH", "2m")
+	d, err := time.ParseDuration(v)
+	if err != nil || d < 0 {
+		return 0
+	}
+	return d
 }
