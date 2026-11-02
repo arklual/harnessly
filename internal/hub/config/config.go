@@ -104,6 +104,8 @@ type Config struct {
 	// LimitsEnforce (HUB_LIMITS_ENFORCE) is what the machines do with the limits (docs/hub/limits.md): off sends them
 	// nothing (the hub still shows the limits), warn makes a stop only a notice, stop stops new chats.
 	LimitsEnforce string
+	// Machines holds the settings of the machine resources and access (machines.go).
+	Machines MachinesConfig
 	// RatesURL (HUB_RATES_URL) is where the Central Bank's daily rates are read; "" is cbr.ru, "off" never fetches (money
 	// is then shown in dollars).
 	RatesURL string
@@ -337,6 +339,7 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		bad("HUB_LIMITS_ENFORCE must be off, warn or stop, got %q", c.LimitsEnforce)
 	}
 	c.RatesURL = get("HUB_RATES_URL")
+	c.Machines = loadMachines(lookup, def, bad)
 	switch strings.ToLower(def("HUB_SSH_ALLOW_PRIVATE", "off")) {
 	case "on", "true", "1", "yes":
 		c.SSHAllowPrivate = true

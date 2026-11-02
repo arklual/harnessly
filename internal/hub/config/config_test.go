@@ -333,3 +333,30 @@ func TestSitesConfig(t *testing.T) {
 		t.Error("abuse url scheme")
 	}
 }
+
+func TestMachinesConfig(t *testing.T) {
+	base := map[string]string{"HUB_PUBLIC_URL": "http://localhost:8040"}
+	load := func(extra map[string]string) (*Config, error) {
+		env := map[string]string{}
+		for k, v := range base {
+			env[k] = v
+		}
+		for k, v := range extra {
+			env[k] = v
+		}
+		return Load(func(k string) (string, bool) { v, ok := env[k]; return v, ok })
+	}
+	c, err := load(nil)
+	if err != nil || c.Machines.Provider != "none" || c.Machines.AccessEnforce != AccessOff {
+		t.Fatalf("defaults: %+v %v", c, err)
+	}
+	c, err = load(map[string]string{"HUB_PROVIDER_URL": "https://p.example.org", "HUB_PROVIDER_TOKEN_FILE": "/run/p/token", "HUB_ACCESS_ENFORCE": "WARN"})
+	if err != nil || c.Machines.Provider != "http" || c.Machines.ProviderTokenFile != "/run/p/token" || c.Machines.AccessEnforce != AccessWarn {
+		t.Fatalf("http: %+v %v", c, err)
+	}
+	for _, bad := range []map[string]string{{"HUB_PROVIDER": "http"}, {"HUB_PROVIDER": "cloud"}, {"HUB_ACCESS_ENFORCE": "strict"}} {
+		if _, err := load(bad); err == nil {
+			t.Errorf("%v must be refused", bad)
+		}
+	}
+}
