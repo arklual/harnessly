@@ -3,6 +3,7 @@ package analytics
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"maps"
 	"math"
 	"net/http"
@@ -104,12 +105,62 @@ type SignalSubject struct {
 	Label string `json:"label"`
 }
 
-// SignalAction is the one button of a signal.
+// SignalAction is the one button of a signal. Which fields it carries depends on Kind (the variants of SignalAction in
+// web/app/hub-api/analytics.ts); Target is the id of the object the button leads to, for every kind.
 type SignalAction struct {
-	Kind   string         `json:"kind"`
-	Label  string         `json:"label"`
-	Scope  orgs.ScopeView `json:"scope"`
-	UserID *string        `json:"userId"`
+	Kind   string `json:"kind"`
+	Label  string `json:"label"`
+	Target string `json:"target,omitempty"`
+	// raise_limit, open_kpi
+	Scope orgs.ScopeView `json:"scope"`
+	// raise_limit
+	UserID *string `json:"userId"`
+	// move_account
+	FromAccountID string `json:"fromAccountId,omitempty"`
+	ToAccountID   string `json:"toAccountId,omitempty"`
+	// open_machine, open_chat
+	MachineID string `json:"machineId,omitempty"`
+	// resend_invite
+	InviteID string `json:"inviteId,omitempty"`
+	TenantID string `json:"tenantId,omitempty"`
+	// register_account
+	AccountID string `json:"accountId,omitempty"`
+	// open_kpi
+	KPI string `json:"kpi,omitempty"`
+	// open_chat
+	SessionKey string `json:"sessionKey,omitempty"`
+	// open_prices
+	Model string `json:"model,omitempty"`
+}
+
+// MarshalJSON writes the fields of the kind's variant only.
+func (a SignalAction) MarshalJSON() ([]byte, error) {
+	m := map[string]any{"kind": a.Kind, "label": a.Label, "target": a.Target}
+	switch a.Kind {
+	case "raise_limit":
+		m["scope"], m["userId"] = a.Scope, a.UserID
+		if a.Target == "" {
+			m["target"] = a.Scope.Kind + ":" + a.Scope.ID
+			if a.UserID != nil {
+				m["target"] = *a.UserID
+			}
+		}
+	case "move_account":
+		m["fromAccountId"], m["toAccountId"] = a.FromAccountID, a.ToAccountID
+	case "open_machine":
+		m["machineId"] = a.MachineID
+	case "resend_invite":
+		m["inviteId"], m["tenantId"] = a.InviteID, a.TenantID
+	case "register_account":
+		m["accountId"] = a.AccountID
+	case "open_kpi":
+		m["kpi"], m["scope"] = a.KPI, a.Scope
+	case "open_chat":
+		m["machineId"], m["sessionKey"] = a.MachineID, a.SessionKey
+	case "open_prices":
+		m["model"] = a.Model
+	}
+	return json.Marshal(m)
 }
 
 // Signal is one line of «Требует внимания».
@@ -156,6 +207,9 @@ type orgScope struct {
 	loc   *time.Location
 	now   time.Time
 	space string // the tenant of a tenant scope
+	// full is set by the background checker, which has looked at the whole organization and so may resolve what it no
+	// longer finds (the rules of orgRules).
+	full  bool
 	teams map[string]store.Team
 	// tenants are the tenants under the scope (a team's own tenant for a team).
 	tenants map[string]store.Space

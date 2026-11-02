@@ -1,7 +1,10 @@
 package orgs_test
 
 import (
+	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -176,5 +179,42 @@ func TestFeaturesCacheExpires(t *testing.T) {
 	}
 	if err := g.Set(ctx, "o1", features.Env, false, ""); err != nil || g.On(ctx, "o1", features.Env) {
 		t.Errorf("set drops the cache: %v", err)
+	}
+}
+
+func TestFeaturesAndViewMatchWebFixtures(t *testing.T) {
+	a := newAcme(t)
+	read := func(name string) map[string]any {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "..", "web", "app", "hub-api", "fixtures", "orgs", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	var got map[string]any
+	a.anna.Do("GET", a.url("/features"), nil).JSON(&got)
+	want := read("features.json")
+	if keys(got) != keys(want) {
+		t.Errorf("features keys %s, fixture %s", keys(got), keys(want))
+	}
+	gl, _ := got["features"].([]any)
+	wl, _ := want["features"].([]any)
+	if len(gl) == 0 || len(wl) == 0 {
+		t.Fatal("empty features")
+	}
+	if keys(gl[0].(map[string]any)) != keys(wl[0].(map[string]any)) {
+		t.Errorf("feature keys %s, fixture %s", keys(gl[0].(map[string]any)), keys(wl[0].(map[string]any)))
+	}
+	if len(gl) != len(wl) {
+		t.Errorf("the hub knows %d flags, the fixture shows %d", len(gl), len(wl))
+	}
+	got = nil
+	a.anna.Do("GET", a.url(""), nil).JSON(&got)
+	if keys(got) != keys(read("view-admin.json")) {
+		t.Errorf("view keys %s, fixture %s", keys(got), keys(read("view-admin.json")))
 	}
 }

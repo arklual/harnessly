@@ -85,7 +85,9 @@ type Hub struct {
 	Dialer   *link.Dialer
 	Registry *link.Registry
 	Events   *events.Broker
-	Tickets  *ticket.Store
+	// OrgEvents is the bus of the organizations' live stream (GET /api/orgs/{org}/events).
+	OrgEvents *events.MemoryBus
+	Tickets   *ticket.Store
 	// Sites is the published-sites module; nil when HARNESSLY_SITES is off.
 	Sites *sites.Service
 
@@ -130,7 +132,8 @@ func New(o Options) (*Hub, error) {
 	}
 	rb := &rates.Book{DB: db, URL: cfg.RatesURL, Client: o.HTTPClient, Log: log, Now: o.Now}
 	h.Features = features.New(db, cfg.Features, o.Now)
-	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb, Features: h.Features})
+	h.OrgEvents = events.NewMemoryBus(o.Now)
+	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb, Features: h.Features, Events: h.OrgEvents})
 	h.Analytics = analytics.New(analytics.Deps{DB: db, Gate: h.Orgs.Gate, Log: log, Now: o.Now, Rates: rb})
 	var usageSink machines.UsageSink
 	if cfg.UsageIngest {
@@ -163,6 +166,8 @@ func New(o Options) (*Hub, error) {
 		OnRevoked: func(machineID string) { px.Forget(machineID) }, Usage: usageSink, Budget: budgetSink,
 	})
 	h.Analytics.UseMachines(h.Machines)
+	h.Analytics.UseEvents(h.OrgEvents)
+	h.Analytics.UseFeatures(h.Features)
 	h.Relay = relay.New(relay.Deps{Auth: h.Auth, DB: db, Machines: h.Machines, Reg: h.Registry, Log: log, Now: o.Now, Timeout: o.AgentTimeout})
 	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now})
 	h.Proxy = px
@@ -286,6 +291,7 @@ func (h *Hub) readyz(w http.ResponseWriter, r *http.Request) {
 // expired (sessions, challenges, tickets, remembered nonces).
 func (h *Hub) Run(ctx context.Context) {
 	go h.Machines.RunLocalCode(ctx)
+	go h.Analytics.RunLive(ctx, h.OrgEvents.Active)
 	if h.Sites != nil {
 		go h.Sites.Run(ctx)
 	}
@@ -309,6 +315,7 @@ func (h *Hub) Run(ctx context.Context) {
 // Shutdown ends the open event streams, agent links and SSH installs, which would otherwise hold the server from stopping.
 func (h *Hub) Shutdown() {
 	h.Events.Close()
+	h.OrgEvents.Close()
 	h.Registry.CloseAll()
 	if h.Ingest != nil {
 		h.Ingest.Close()

@@ -86,6 +86,7 @@
       "action": {
         "kind": "move_account",
         "label": "Перекинуть на №2",
+        "target": "a2claudemaxbbbbbbbbb",
         "fromAccountId": "a2claudemaxaaaaaaaaa",
         "toAccountId": "a2claudemaxbbbbbbbbb"
       }
@@ -112,6 +113,7 @@
       "action": {
         "kind": "raise_limit",
         "label": "Поднять лимит",
+        "target": "team:m2platformteamaaaaaa",
         "scope": {
           "kind": "team",
           "id": "m2platformteamaaaaaa"
@@ -141,6 +143,7 @@
       "action": {
         "kind": "register_account",
         "label": "Зарегистрировать",
+        "target": "a2unknownaaaaaaaaaaa",
         "accountId": "a2unknownaaaaaaaaaaa"
       }
     },
@@ -166,6 +169,7 @@
       "action": {
         "kind": "open_prices",
         "label": "Указать цену",
+        "target": "k3.1-pro",
         "model": "k3.1-pro"
       }
     },
@@ -191,6 +195,7 @@
       "action": {
         "kind": "open_machine",
         "label": "Открыть машину",
+        "target": "h2buildboxaaaaaaaaaa",
         "machineId": "h2buildboxaaaaaaaaaa"
       }
     }

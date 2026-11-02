@@ -55,14 +55,14 @@ export const kpiSeriesResponse = obj({
 });
 
 export const signalAction = oneOf(
-  obj({ kind: lit('raise_limit'), label: str, scope, userId: nullable(str) }),
-  obj({ kind: lit('move_account'), label: str, fromAccountId: str, toAccountId: str }),
-  obj({ kind: lit('open_machine'), label: str, machineId: str }),
-  obj({ kind: lit('resend_invite'), label: str, inviteId: str, tenantId: str }),
-  obj({ kind: lit('register_account'), label: str, accountId: str }),
-  obj({ kind: lit('open_kpi'), label: str, kpi: kpiId, scope }),
-  obj({ kind: lit('open_chat'), label: str, machineId: str, sessionKey: str }),
-  obj({ kind: lit('open_prices'), label: str, model: str }),
+  obj({ kind: lit('raise_limit'), label: str, target: str, scope, userId: nullable(str) }),
+  obj({ kind: lit('move_account'), label: str, target: str, fromAccountId: str, toAccountId: str }),
+  obj({ kind: lit('open_machine'), label: str, target: str, machineId: str }),
+  obj({ kind: lit('resend_invite'), label: str, target: str, inviteId: str, tenantId: str }),
+  obj({ kind: lit('register_account'), label: str, target: str, accountId: str }),
+  obj({ kind: lit('open_kpi'), label: str, target: str, kpi: kpiId, scope }),
+  obj({ kind: lit('open_chat'), label: str, target: str, machineId: str, sessionKey: str }),
+  obj({ kind: lit('open_prices'), label: str, target: str, model: str }),
 );
 
 export const signal = obj({

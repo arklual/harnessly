@@ -73,15 +73,17 @@ export type SignalRule =
   | 'chat_waiting'
   | 'limit_request';
 
+// target is the one thing the action is about (a person, an account, a machine, an invitation, a KPI, a chat, a model):
+// the button can go to it without knowing the variant. The other fields are the variant's own, for its screen.
 export type SignalAction =
-  | { kind: 'raise_limit'; label: string; scope: Scope; userId: string | null }
-  | { kind: 'move_account'; label: string; fromAccountId: string; toAccountId: string }
-  | { kind: 'open_machine'; label: string; machineId: string }
-  | { kind: 'resend_invite'; label: string; inviteId: string; tenantId: string }
-  | { kind: 'register_account'; label: string; accountId: string }
-  | { kind: 'open_kpi'; label: string; kpi: KpiId; scope: Scope }
-  | { kind: 'open_chat'; label: string; machineId: string; sessionKey: string }
-  | { kind: 'open_prices'; label: string; model: string };
+  | { kind: 'raise_limit'; label: string; target: string; scope: Scope; userId: string | null }
+  | { kind: 'move_account'; label: string; target: string; fromAccountId: string; toAccountId: string }
+  | { kind: 'open_machine'; label: string; target: string; machineId: string }
+  | { kind: 'resend_invite'; label: string; target: string; inviteId: string; tenantId: string }
+  | { kind: 'register_account'; label: string; target: string; accountId: string }
+  | { kind: 'open_kpi'; label: string; target: string; kpi: KpiId; scope: Scope }
+  | { kind: 'open_chat'; label: string; target: string; machineId: string; sessionKey: string }
+  | { kind: 'open_prices'; label: string; target: string; model: string };
 
 export type Signal = {
   id: string;
