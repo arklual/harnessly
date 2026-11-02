@@ -35,6 +35,11 @@ func (s *Service) Mount(mux *http.ServeMux) {
 }
 
 func (s *Service) logout(w http.ResponseWriter, r *http.Request) error {
+	// Behind a proxy token there is no session of the hub's to end: the person signs out at the proxy.
+	if s.proxyToken(r) != "" {
+		httpx.NoContent(w)
+		return nil
+	}
 	if c, err := r.Cookie(s.CookieName()); err == nil && c.Value != "" {
 		if err := s.db.S().DeleteSession(r.Context(), store.HashToken(c.Value)); err != nil {
 			return err

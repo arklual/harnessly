@@ -61,6 +61,7 @@ type Service struct {
 	oauth   map[string]*oauthProvider
 	oauthOr []string // provider routes in display order
 	ep      Endpoints
+	pj      *proxyJWT // nil: no sign-in by proxy token
 }
 
 // New builds the service: it prepares WebAuthn when passkeys are on and the OAuth providers that are configured.
@@ -92,6 +93,7 @@ func New(d Deps) (*Service, error) {
 		}
 	}
 	s.initOAuth()
+	s.pj = newProxyJWT(s)
 	return s, nil
 }
 
@@ -198,9 +200,13 @@ func (s *Service) Audit(ctx context.Context, userID, kind string, r *http.Reques
 	}
 }
 
-// Authenticate finds the person behind the request's session cookie. It returns nil, nil when there is none, or the
-// session is over (absolute 30 days, idle 14 days).
+// Authenticate finds the person behind the request: the signed token of a trusted proxy when HUB_PROXY_JWT_* is on and
+// the connection is the proxy's (a token that is not good is no one, it does not fall back to a cookie), else the
+// session cookie. It returns nil, nil when there is no one, or the session is over (absolute 30 days, idle 14 days).
 func (s *Service) Authenticate(r *http.Request) (*Principal, error) {
+	if tok := s.proxyToken(r); tok != "" {
+		return s.authenticateProxy(r, tok)
+	}
 	c, err := r.Cookie(s.CookieName())
 	if err != nil || c.Value == "" {
 		return nil, nil
