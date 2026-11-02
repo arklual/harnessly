@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/ly-solutions/harnessly/internal/apps"
+	"github.com/ly-solutions/harnessly/internal/fileplace"
 	"github.com/ly-solutions/harnessly/internal/history"
 	"net/http"
 	"os"
@@ -50,16 +51,17 @@ var v2Features = []wire.Feature{wire.FeatureQueue, wire.FeatureSteer, wire.Featu
 // Nothing of what the pages wait for goes through the keeper's lock or through a tmux call: the socket, the commands
 // and the pages answer from the actors and the hub; the sync below runs on a goroutine of its own.
 type v2Live struct {
-	c        *core
-	d        deps
-	hub      *wire.Hub
-	rt       *convo.Runtime
-	srv      *wire.Server
-	machine  *liveMachine
-	tm       *v2Tmux
-	starter  *v2Launcher
-	terms    *v2Terminals // nil when the core has no terminal server
-	designly *v2Designly  // nil when the core cannot start agents
+	selections *fileplace.Store
+	c          *core
+	d          deps
+	hub        *wire.Hub
+	rt         *convo.Runtime
+	srv        *wire.Server
+	machine    *liveMachine
+	tm         *v2Tmux
+	starter    *v2Launcher
+	terms      *v2Terminals // nil when the core has no terminal server
+	designly   *v2Designly  // nil when the core cannot start agents
 	// delegation is the agents' delegation of chats to other agents (v2_delegate.go).
 	delegation *delegation.Service
 	// profiles keeps the keys of the backend profiles (Kimi, GLM, Grok) in <DataDir>/providers.
@@ -230,6 +232,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.Context = v.rt.Context
 	v.srv.MessageStatus = v.rt.MessageStatus
 	v.srv.FileBytes = http.HandlerFunc(workspaceAccess(v.d).ServeFileBytes)
+	v.selections = fileplace.NewStore()
+	v.srv.PaneSelection = v.selections
 	v.srv.Shot = func(ctx context.Context, conv, id string) (wire.ShotFile, error) {
 		var f shots.File
 		path, err := v.rt.ShotPath(ctx, conv, id)

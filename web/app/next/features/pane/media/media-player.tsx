@@ -2,7 +2,9 @@
 // variable --p, written from a frame loop and not through React, so the bar is smooth and a playing file renders nothing.
 // A video fits its frame to the pane by its own proportions; its controls leave after a pause in the pointer's moves. Keys
 // work while the focus is in the player (a click puts it there), so typing in the chat's field never drives it.
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from 'react';
+import { mediaSelection, type IFileSelection } from '@/next/features/pane/file-selection';
+import { parseTimePlace } from '@/next/features/pane/file-place';
 import Icon from '@/next/ui/icon';
 import Tooltip from '@/next/ui/tooltip';
 import { t } from '@/next/i18n';
@@ -21,9 +23,18 @@ import {
   VOLUME_STEP,
   type TMediaKind,
   type TRate,
+  nextMark,
+  type IMediaMark,
 } from '@/next/features/pane/media/media-model';
 
+const REPORT_PAUSE_MS = 200;
+
 export interface IMediaPlayerProps {
+  path: string;
+  onSelection?: (selection: IFileSelection | null) => void;
+  /** A time or stretch the agent asked to show; onPlaced when it is there. */
+  place?: string | null;
+  onPlaced?: () => void;
   src: string;
   kind: TMediaKind;
   name: string;
@@ -52,18 +63,20 @@ const keepVolume = (volume: number) => {
 };
 
 interface IControlProps {
+  on?: boolean;
   icon: string;
   label: string;
   keys?: string[];
   onClick: () => void;
 }
 
-const Control = ({ icon, label, keys, onClick }: IControlProps) => (
+const Control = ({ icon, label, keys, on, onClick }: IControlProps) => (
   <Tooltip label={label} keys={keys}>
     <button
       type="button"
       className="hx-media__btn"
       aria-label={label}
+      data-on={on || undefined}
       onClick={(event) => {
         event.stopPropagation();
         onClick();
@@ -89,7 +102,16 @@ const Wave = ({ peaks, played }: { peaks: number[] | null; played?: boolean }) =
   </svg>
 );
 
-const MediaPlayer = ({ src, kind, name, saveHref }: IMediaPlayerProps) => {
+const MediaPlayer = ({
+  src,
+  kind,
+  name,
+  path,
+  saveHref,
+  onSelection,
+  place,
+  onPlaced,
+}: IMediaPlayerProps) => {
   const video = kind === MEDIA_KIND.video;
   const media = useRef<HTMLMediaElement | null>(null);
   const root = useRef<HTMLDivElement | null>(null);
@@ -109,6 +131,8 @@ const MediaPlayer = ({ src, kind, name, saveHref }: IMediaPlayerProps) => {
   const [failed, setFailed] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [previewOn, setPreviewOn] = useState(false);
+  const [mark, setMark] = useState<IMediaMark | null>(null);
+  const fromAgent = useRef(false);
   const peaks = useAudioWave(src, !video && duration !== null && duration <= WAVE_MAX_SECONDS);
 
   const paint = (seconds: number, length: number | null) => {
@@ -140,6 +164,37 @@ const MediaPlayer = ({ src, kind, name, saveHref }: IMediaPlayerProps) => {
       if (idleTimer.current !== null) clearTimeout(idleTimer.current);
     };
   }, []);
+
+  // What is marked, or the moment it stands paused at once the person moved it, goes to the chat. Asked from a place by the
+  // agent, it is no selection of the person's.
+  const reportable = time > 0 && !playing;
+  const selected = mark ? `${mark.from}-${mark.to}` : reportable ? `${time}` : '';
+  const reportNow = useEffectEvent(() => {
+    if (fromAgent.current) {
+      fromAgent.current = false;
+      return;
+    }
+    if (mark) onSelection?.(mediaSelection(video, path, mark.from, mark.to));
+    else if (reportable) onSelection?.(mediaSelection(video, path, time, null));
+    else onSelection?.(null);
+  });
+  useEffect(() => {
+    const timer = setTimeout(reportNow, REPORT_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [selected]);
+
+  const goToPlace = useEffectEvent((asked: string) => {
+    const found = parseTimePlace(asked);
+    if (found) {
+      fromAgent.current = true;
+      seek(found.from);
+      setMark(found.to === null ? null : { from: found.from, to: found.to });
+    }
+    onPlaced?.();
+  });
+  useEffect(() => {
+    if (place && duration !== null) goToPlace(place);
+  }, [place, duration]);
 
   const toggle = () => {
     const element = media.current;
@@ -224,6 +279,7 @@ const MediaPlayer = ({ src, kind, name, saveHref }: IMediaPlayerProps) => {
     if (event.code === 'Space' && event.target instanceof HTMLButtonElement) return;
     event.preventDefault();
     if (action === MEDIA_ACTION.toggle) toggle();
+    if (action === MEDIA_ACTION.mark) setMark((before) => nextMark(before, time));
     if (action === MEDIA_ACTION.back) seek(time - JUMP_SECONDS);
     if (action === MEDIA_ACTION.forward) seek(time + JUMP_SECONDS);
     if (action === MEDIA_ACTION.frameBack) seek(time - FRAME_SECONDS);
@@ -301,8 +357,21 @@ const MediaPlayer = ({ src, kind, name, saveHref }: IMediaPlayerProps) => {
         now={duration ? (time / duration) * 100 : 0}
         text={clock}
         onPick={(share) => duration !== null && seek(share * duration)}
+        onStretch={(from, to) =>
+          duration !== null &&
+          setMark({ from: Math.min(from, to) * duration, to: Math.max(from, to) * duration })
+        }
         onHover={hoverAt}
       >
+        {mark && duration !== null && duration > 0 && (
+          <span
+            className="hx-media__stretch"
+            ref={(element) => {
+              element?.style.setProperty('--a', String(clamp01(mark.from / duration)));
+              element?.style.setProperty('--b', String(clamp01((mark.to ?? mark.from) / duration)));
+            }}
+          />
+        )}
         {video ? (
           <span className="hx-media__rail">
             <span className="hx-media__buffered" />
@@ -323,6 +392,13 @@ const MediaPlayer = ({ src, kind, name, saveHref }: IMediaPlayerProps) => {
           onClick={toggle}
         />
         <span className="hx-media__clock">{clock}</span>
+        <Control
+          icon="locate"
+          label={t('next.media.mark')}
+          keys={['S']}
+          on={mark !== null}
+          onClick={() => setMark((before) => nextMark(before, time))}
+        />
         <span className="hx-media__grow" />
         <div className="hx-media__volume">
           <Control

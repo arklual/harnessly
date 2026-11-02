@@ -18,7 +18,8 @@ export const LEGACY_KINDS = [
 export type TLegacyKind = (typeof LEGACY_KINDS)[number];
 
 export type TIntentCommand =
-  { kind: 'open'; tab: string; target?: string; auto?: boolean; reload?: boolean } | { kind: 'show' };
+  | { kind: 'open'; tab: string; target?: string; auto?: boolean; reload?: boolean; place?: string }
+  | { kind: 'show' };
 
 export interface IPaneIntent {
   id: string;
@@ -49,7 +50,8 @@ const isCommand = (v: unknown): v is TIntentCommand => {
     typeof v.tab === 'string' &&
     (v.target === undefined || typeof v.target === 'string') &&
     optionalBool(v.auto) &&
-    optionalBool(v.reload)
+    optionalBool(v.reload) &&
+    (v.place === undefined || typeof v.place === 'string')
   );
 };
 

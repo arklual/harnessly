@@ -1,6 +1,8 @@
 {
-  "next.whatsNew.2026-11-02j.sheet.title": "Spreadsheets open and edit in the chat",
-  "next.whatsNew.2026-11-02j.sheet.text": "Excel and CSV in the pane: sheets, formulas, styles and frozen rows as in the file. An edit saves itself, and the sum of a selection shows below.",
+  "next.whatsNew.2026-11-02k.selection.title": "The agent sees what you select in a file",
+  "next.whatsNew.2026-11-02k.selection.text": "Select cells, text in a PDF, a moment of a video or a region of a picture: a mark appears above the field and goes to the agent with your message. Drag with Shift for a stretch of a video or a region of a picture. The agent can show you a place in a file too.",
+  "next.whatsNew.2026-11-02k.sheet.title": "Spreadsheets open and edit in the chat",
+  "next.whatsNew.2026-11-02k.sheet.text": "Excel and CSV in the pane: sheets, formulas, styles and frozen rows as in the file. An edit saves itself, and the sum of a selection shows below.",
   "next.whatsNew.2026-11-02j.hubMoney.title": "Agent spend and results in the hub",
   "next.whatsNew.2026-11-02j.hubMoney.text": "What the organization, a tenant and a team spent, how much is left of the limit and what the money gives: MRs, completion, the effect of each change. Rolling out in the hub gradually.",
   "next.whatsNew.2026-11-02j.hubMachines.title": "Team machines on one screen",

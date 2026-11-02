@@ -4,6 +4,7 @@ export const MEDIA_KIND = { video: 'video', audio: 'audio' } as const;
 export type TMediaKind = (typeof MEDIA_KIND)[keyof typeof MEDIA_KIND];
 
 export const MEDIA_ACTION = {
+  mark: 'mark',
   toggle: 'toggle',
   back: 'back',
   forward: 'forward',
@@ -30,6 +31,7 @@ const KEYS: Readonly<Record<string, TMediaAction>> = {
   ArrowDown: MEDIA_ACTION.quieter,
   KeyM: MEDIA_ACTION.mute,
   KeyF: MEDIA_ACTION.full,
+  KeyS: MEDIA_ACTION.mark,
   Home: MEDIA_ACTION.start,
   End: MEDIA_ACTION.end,
 };
@@ -77,4 +79,17 @@ export const peaksOf = (samples: Float32Array, count: number): number[] => {
   });
   const loudest = Math.max(...peaks);
   return loudest > 0 ? peaks.map((peak) => peak / loudest) : peaks;
+};
+
+/** What the person marked on the timeline: a moment, or a stretch once it has an end. */
+export interface IMediaMark {
+  from: number;
+  to: number | null;
+}
+
+/** The mark's next state, pressed at this time: a moment, a stretch from it to here, then nothing. */
+export const nextMark = (mark: IMediaMark | null, time: number): IMediaMark | null => {
+  if (mark === null) return { from: time, to: null };
+  if (mark.to === null) return { from: Math.min(mark.from, time), to: Math.max(mark.from, time) };
+  return null;
 };

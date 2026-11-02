@@ -972,6 +972,8 @@
   "next.media.exitFullscreen": "Свернуть",
   "next.media.pip": "Картинка в картинке",
   "next.media.cantPlay": "Браузер не умеет играть этот файл. Скачайте его и откройте своей программой.",
+  "next.media.mark": "Отметить момент или отрезок",
+  "next.pdf.pageN": "стр. {page}",
   "next.sheet.opening": "Открываем таблицу",
   "next.sheet.formula": "Значение или формула",
   "next.sheet.saving": "Сохраняем",

@@ -1,7 +1,18 @@
 // A PDF in the pane, on pdf.js: pages one under another fitted to the pane's width, the page number, zoom, thumbnails with
 // the file's contents and search through all its text. Only the pages near the view are drawn. Text can be selected.
 // Its own chunk: the engine comes only when a PDF is opened.
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
+import { textSelection, type IFileSelection } from '@/next/features/pane/file-selection';
+import { parsePagePlace } from '@/next/features/pane/file-place';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import Icon from '@/next/ui/icon';
 import Tooltip from '@/next/ui/tooltip';
@@ -24,7 +35,13 @@ export interface IPdfViewProps {
   src: string;
   name: string;
   saveHref: string;
+  onSelection?: (selection: IFileSelection | null) => void;
+  /** A page the agent asked to show; onPlaced when it is there. */
+  place?: string | null;
+  onPlaced?: () => void;
 }
+
+const REPORT_PAUSE_MS = 200;
 
 const THUMB_WIDTH = 132;
 const PADDING = 16;
@@ -123,7 +140,7 @@ const Outline = ({
   </ul>
 );
 
-const PdfView = ({ src, name, saveHref }: IPdfViewProps) => {
+const PdfView = ({ src, name, saveHref, onSelection, place, onPlaced }: IPdfViewProps) => {
   const { doc, failed } = usePdf(src);
   const proportions = useProportions(doc);
   const scroller = useRef<HTMLDivElement | null>(null);
@@ -152,6 +169,45 @@ const PdfView = ({ src, name, saveHref }: IPdfViewProps) => {
     [offsets],
   );
   const search = usePdfSearch(doc, scroller, goTo);
+
+  // Text selected on a page goes to the chat. Only what happens in the pages counts: going to the field to write about it
+  // moves the browser's selection away, and that takes nothing back.
+  const reportText = useEffectEvent(() => {
+    const selection = document.getSelection();
+    const box = scroller.current;
+    const anchor = selection?.anchorNode ?? null;
+    if (!selection || !box || !anchor || !box.contains(anchor)) return;
+    if (selection.isCollapsed) {
+      onSelection?.(null);
+      return;
+    }
+    const text = selection.toString().trim();
+    const home = anchor instanceof Element ? anchor : anchor.parentElement;
+    const page = Number(home?.closest('[data-page]')?.getAttribute('data-page'));
+    if (text && page) onSelection?.(textSelection(t('next.pdf.pageN', { page }), page, text));
+  });
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onChange = () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(reportText, REPORT_PAUSE_MS);
+    };
+    document.addEventListener('selectionchange', onChange);
+    return () => {
+      document.removeEventListener('selectionchange', onChange);
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, []);
+
+  const goToPlace = useEffectEvent((asked: string) => {
+    const page = parsePagePlace(asked);
+    if (page !== null) goTo(Math.min(page, count) - 1);
+    onPlaced?.();
+  });
+  const placeable = offsets.length > 0 && width > 0;
+  useEffect(() => {
+    if (place && placeable) goToPlace(place);
+  }, [place, placeable]);
 
   useEffect(() => {
     const box = scroller.current;

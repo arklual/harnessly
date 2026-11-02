@@ -158,3 +158,27 @@ export const stylesToCss = (styles: readonly IStyleLook[]): string =>
     })
     .filter((rule) => rule !== '')
     .join('\n');
+
+const CELL_PLACE = /^(?:(?:'([^']+)'|([^!]+))!)?\$?([A-Za-z]+)\$?(\d+)(?::\$?([A-Za-z]+)\$?(\d+))?$/;
+
+const columnOf = (letters: string): number => {
+  let index = 0;
+  for (const letter of letters.toUpperCase()) index = index * 26 + letter.charCodeAt(0) - 64;
+  return index - 1;
+};
+
+/** `D2`, `D2:F9`, `Продажи!D2:F9`: which sheet (null: the one open) and range; null for what names neither. */
+export const parseCellPlace = (
+  place: string,
+  sheets: readonly string[],
+): { sheet: number | null; range: IRange } | null => {
+  const found = place.trim().match(CELL_PLACE);
+  if (!found) return null;
+  const name = found[1] ?? found[2];
+  const sheet = name === undefined ? null : sheets.indexOf(name);
+  if (sheet === -1) return null;
+  const a = { row: Number(found[4]) - 1, column: columnOf(found[3]) };
+  const b = found[5] ? { row: Number(found[6]) - 1, column: columnOf(found[5]) } : a;
+  if (a.row < 0 || b.row < 0) return null;
+  return { sheet, range: rangeOf({ anchor: a, focus: b }) };
+};

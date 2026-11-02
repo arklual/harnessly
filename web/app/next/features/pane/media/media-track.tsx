@@ -12,13 +12,25 @@ interface IMediaTrackProps {
   /** The same in words: «0:07 из 0:18». */
   text: string;
   onPick: (share: number) => void;
+  /** Dragged with Shift: a stretch from where it began to where the pointer is, instead of a pick. */
+  onStretch?: (from: number, to: number) => void;
   /** Where the pointer hovers; null when it left. */
   onHover?: (share: number | null) => void;
   children: ReactNode;
 }
 
-const MediaTrack = ({ className, label, now, text, onPick, onHover, children }: IMediaTrackProps) => {
+const MediaTrack = ({
+  className,
+  label,
+  now,
+  text,
+  onPick,
+  onStretch,
+  onHover,
+  children,
+}: IMediaTrackProps) => {
   const dragging = useRef(false);
+  const stretchFrom = useRef<number | null>(null);
   const shareOf = (event: PointerEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     return box.width > 0 ? clamp01((event.clientX - box.left) / box.width) : 0;
@@ -36,18 +48,25 @@ const MediaTrack = ({ className, label, now, text, onPick, onHover, children }: 
       onPointerDown={(event) => {
         dragging.current = true;
         event.currentTarget.setPointerCapture(event.pointerId);
+        if (event.shiftKey && onStretch) {
+          stretchFrom.current = shareOf(event);
+          return;
+        }
         onPick(shareOf(event));
       }}
       onPointerMove={(event) => {
         const share = shareOf(event);
-        if (dragging.current) onPick(share);
+        if (dragging.current && stretchFrom.current !== null) onStretch?.(stretchFrom.current, share);
+        else if (dragging.current) onPick(share);
         onHover?.(share);
       }}
       onPointerUp={() => {
         dragging.current = false;
+        stretchFrom.current = null;
       }}
       onPointerCancel={() => {
         dragging.current = false;
+        stretchFrom.current = null;
       }}
       onPointerLeave={() => onHover?.(null)}
     >

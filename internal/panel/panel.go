@@ -70,6 +70,9 @@ func (t Targets) readerPath() string {
 }
 
 // Command is a command the pane knows.
+// maxPlace bounds a place in a file: it names a range, a time or a page, nothing long.
+const maxPlace = 200
+
 type Command struct {
 	Kind   string // open, show, hide, status
 	Tab    string
@@ -78,6 +81,8 @@ type Command struct {
 	Auto bool
 	// Reload: the thing changed, a tab that shows it reloads; nothing opens for it.
 	Reload bool
+	// Place: where in the file to show (a range of cells, a time, a page); "" for none.
+	Place string
 }
 
 // JSON is the command as the sync socket carries it.
@@ -93,6 +98,9 @@ func (c Command) JSON() *jsvalue.Object {
 		}
 		if c.Reload {
 			o.Set("reload", true)
+		}
+		if c.Place != "" {
+			o.Set("place", c.Place)
 		}
 	}
 	return o
@@ -480,7 +488,13 @@ func (t Targets) Parse(input any) (Command, string) {
 	case "open":
 		tab, _ := o.Get("tab")
 		target, _ := o.Get("target")
-		return t.parseOpen(tab, target)
+		command, refusal := t.parseOpen(tab, target)
+		if place, _ := o.Get("place"); refusal == "" {
+			if text, isText := place.(string); isText && len(text) <= maxPlace {
+				command.Place = text
+			}
+		}
+		return command, refusal
 	case "show", "hide", "status":
 		return Command{Kind: kind.(string)}, ""
 	}

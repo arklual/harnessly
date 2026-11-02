@@ -58,6 +58,13 @@ import {
 } from '@/next/stores/carried-notes';
 import { noteQuote } from '@/next/features/designly/site-notes';
 import { clearDesignNotes, patchDesignNotes, useDesignNotes } from '@/next/stores/design-notes';
+import { putFileSelectionChip, useFileSelectionChip } from '@/next/stores/file-selection';
+import {
+  FILE_SELECTION_ID,
+  fileSelectionQuote,
+  formatFileSelection,
+} from '@/next/features/pane/file-selection';
+import { dismissFileSelection } from '@/next/features/pane/report-selection';
 import DockBar from '@/next/features/composer/dock-bar';
 import { refusalReason } from '@/next/features/chat/model-switch';
 import GoalBar from '@/next/features/composer/goal-bar';
@@ -158,6 +165,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
   const quotes = useQuotes(conv);
   // The notes made on a design in the pane beside this chat ride in its field like quotes and go with the message.
   const designNotes = useDesignNotes(conv);
+  const fileChip = useFileSelectionChip(conv);
   // The notes of a queued message taken back into the field: chips before the new ones, numbered first.
   const carried = useCarriedNotes(conv);
   const open = useMemo(() => openGates(gates), [gates]);
@@ -280,6 +288,15 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
               port: note.port,
             }),
           ),
+          ...(fileChip
+            ? [
+                formatFileSelection(
+                  carried.length + designNotes.length + 1,
+                  fileChip.path,
+                  fileChip.selection,
+                ),
+              ]
+            : []),
         ]),
         attachments: uploads.ready,
         refs,
@@ -293,9 +310,10 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
       clearQuotes(conv);
       clearDesignNotes(conv);
       clearCarriedNotes(conv);
+      putFileSelectionChip(conv, null);
       uploads.reset();
     },
-    [machine, conv, text, refs, quotes, designNotes, carried, uploads, question, working, extra],
+    [machine, conv, text, refs, quotes, designNotes, carried, fileChip, uploads, question, working, extra],
   );
 
   // «Изменить»: the runtime lets the message go (pessimistic), and only then its text is back in the field.
@@ -504,10 +522,13 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
             icon: 'map-pin',
           })),
           ...designNotes.map((note, i) => noteQuote(note, carried.length + i + 1)),
+          ...(fileChip ? [fileSelectionQuote(fileChip.path, fileChip.selection)] : []),
           ...(extra?.quotes ?? []),
         ]}
         onRemoveQuote={(id) => {
-          if (id.startsWith(CARRIED_PREFIX)) dropCarriedNote(conv, Number(id.slice(CARRIED_PREFIX.length)));
+          if (id === FILE_SELECTION_ID) dismissFileSelection(machine, conv);
+          else if (id.startsWith(CARRIED_PREFIX))
+            dropCarriedNote(conv, Number(id.slice(CARRIED_PREFIX.length)));
           else if (extra?.quotes.some((q) => q.id === id)) extra.onRemoveQuote(id);
           else if (designNotes.some((n) => n.id === id)) {
             patchDesignNotes(conv, (have) => have.filter((n) => n.id !== id));

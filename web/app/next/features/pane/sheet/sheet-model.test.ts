@@ -6,11 +6,33 @@ import {
   columnPixels,
   fromClipboard,
   inRange,
+  parseCellPlace,
   rangeOf,
   statsOf,
   stylesToCss,
   toClipboard,
 } from '@/next/features/pane/sheet/sheet-model';
+
+describe('a place in a sheet', () => {
+  const sheets = ['Продажи', 'Итог всего'];
+  it('names a cell, a range and a sheet', () => {
+    expect(parseCellPlace('D2', sheets)).toEqual({
+      sheet: null,
+      range: { top: 1, left: 3, bottom: 1, right: 3 },
+    });
+    expect(parseCellPlace('Продажи!F9:D2', sheets)).toEqual({
+      sheet: 0,
+      range: { top: 1, left: 3, bottom: 8, right: 5 },
+    });
+    expect(parseCellPlace("'Итог всего'!$AA$1", sheets)?.sheet).toBe(1);
+    expect(parseCellPlace("'Итог всего'!$AA$1", sheets)?.range.left).toBe(26);
+  });
+  it('refuses what names neither', () => {
+    expect(parseCellPlace('Нет!D2', sheets)).toBeNull();
+    expect(parseCellPlace('12.5', sheets)).toBeNull();
+    expect(parseCellPlace('A0', sheets)).toBeNull();
+  });
+});
 
 describe('the sheet grid', () => {
   it('sizes columns from the file and hides the hidden', () => {

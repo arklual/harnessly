@@ -1,6 +1,7 @@
 // The open chat's right pane over the machine: the header's button, the tabs and what each shows. A tab is the
 // launcher, the side chat (questions about this chat, the agent is not disturbed), an own terminal of the chat (a shell
 // the machine keeps until the tab closes it) or a browser tab with its own history. Only tools the machine really has are offered; the rest of the design's list waits for its API.
+import { requestFilePlace } from '@/next/features/pane/file-place';
 import {
   useEffect,
   useEffectEvent,
@@ -339,6 +340,7 @@ const FilesTab = ({
   if (delivered)
     return (
       <DeliveredView
+        conv={conv.id}
         machine={conv.machineId}
         path={tab.path.startsWith('/') ? tab.path : `${conv.cwd.replace(/\/+$/, '')}/${tab.path}`}
         view={delivered}
@@ -1114,8 +1116,12 @@ export const useRightPane = (
     if (show && !phone) setOpen(true);
   };
   // A plain function: the hook below calls the newest one from its own effect event.
-  const applyIntents = (intents: IPaneIntent[]) =>
+  const applyIntents = (intents: IPaneIntent[]) => {
+    for (const { command } of intents)
+      if (command.kind === 'open' && command.target && command.place)
+        requestFilePlace(command.target, command.place);
     applyRequests(intents.flatMap((intent) => requestOf(intent.command) ?? []));
+  };
   usePaneIntents(conv?.machineId ?? null, legacy.tabId, applyIntents);
   // What was asked for this chat while the person was in another one is placed now that they are back; a tab of
   // Legacy's pane waits for it to come.

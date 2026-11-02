@@ -918,6 +918,8 @@
   "next.media.exitFullscreen": "Exit full screen",
   "next.media.pip": "Picture in picture",
   "next.media.cantPlay": "The browser cannot play this file. Save it and open it in its own app.",
+  "next.media.mark": "Mark a moment or a stretch",
+  "next.pdf.pageN": "p. {page}",
   "next.sheet.opening": "Opening the table",
   "next.sheet.formula": "Value or formula",
   "next.sheet.saving": "Saving",

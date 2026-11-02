@@ -3,6 +3,7 @@
 // after the last edit. Its own chunk: the engine comes only when a spreadsheet is opened.
 import {
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -15,6 +16,7 @@ import {
 import type { MachineId } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
+import { cellsSelection, MAX_ROWS, type IFileSelection } from '@/next/features/pane/file-selection';
 import { addressOf, columnName } from '@/next/features/pane/sheet/sheet-names';
 import type { TSheetFile } from '@/next/features/pane/sheet/sheet-api';
 import { plainNumber } from '@/next/features/pane/sheet/sheet-format';
@@ -30,6 +32,7 @@ import {
   MIN_COLUMNS,
   MIN_ROWS,
   OVERSCAN,
+  parseCellPlace,
   rangeOf,
   ROW_HEIGHT,
   stylesToCss,
@@ -46,6 +49,10 @@ export interface ISheetViewProps {
   name: string;
   kind: TSheetFile;
   saveHref: string;
+  onSelection?: (selection: IFileSelection | null) => void;
+  /** A cell or range the agent asked to show; onPlaced when it is there. */
+  place?: string | null;
+  onPlaced?: () => void;
 }
 
 interface IEditing {
@@ -59,6 +66,7 @@ interface IUndo {
   input: string;
 }
 
+const REPORT_PAUSE_MS = 200;
 const START: ISelection = { anchor: { row: 0, column: 0 }, focus: { row: 0, column: 0 } };
 
 const SAVE_WORDS = {
@@ -68,7 +76,17 @@ const SAVE_WORDS = {
   [SAVE.failed]: 'next.sheet.saveFailed',
 } as const;
 
-const SheetView = ({ machine, path, src, name, kind, saveHref }: ISheetViewProps) => {
+const SheetView = ({
+  machine,
+  path,
+  src,
+  name,
+  kind,
+  saveHref,
+  onSelection,
+  place,
+  onPlaced,
+}: ISheetViewProps) => {
   const file = useSheetFile({ machine, path, src, name, kind });
   const { shape, rowOf, rowsOf, edit, version } = file;
   const scroller = useRef<HTMLDivElement | null>(null);
@@ -76,6 +94,7 @@ const SheetView = ({ machine, path, src, name, kind, saveHref }: ISheetViewProps
   const dragging = useRef(false);
   const undo = useRef<IUndo[][]>([]);
   const liveEdit = useRef<IEditing | null>(null);
+  const fromAgent = useRef<ISelection | null>(null);
   const [view, setView] = useState({ top: 0, left: 0, width: 800, height: 500 });
   const [selection, setSelection] = useState<ISelection>(START);
   const [editing, setEditing] = useState<IEditing | null>(null);
@@ -178,24 +197,73 @@ const SheetView = ({ machine, path, src, name, kind, saveHref }: ISheetViewProps
     // version: a counted cell changes the sum.
   }, [range.top, range.bottom, range.left, range.right, shape, file.statsOf, version]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const scrollIntoView = (place: ICellPlace) => {
+  const scrollIntoView = (at: ICellPlace) => {
     const box = scroller.current;
     if (!box) return;
-    const top = place.row * ROW_HEIGHT;
+    const top = at.row * ROW_HEIGHT;
     const bottom = top + ROW_HEIGHT;
-    if (place.row >= frozenRows) {
+    if (at.row >= frozenRows) {
       if (top < box.scrollTop + frozenHeight) box.scrollTop = Math.max(0, top - frozenHeight);
       else if (bottom + ROW_HEIGHT > box.scrollTop + box.clientHeight)
         box.scrollTop = bottom + ROW_HEIGHT - box.clientHeight;
     }
-    const left = offsets[place.column] ?? 0;
-    const right = offsets[place.column + 1] ?? left;
-    if (place.column >= frozenColumns) {
+    const left = offsets[at.column] ?? 0;
+    const right = offsets[at.column + 1] ?? left;
+    if (at.column >= frozenColumns) {
       if (left < box.scrollLeft + frozenWidth) box.scrollLeft = Math.max(0, left - frozenWidth);
       else if (right + HEAD_WIDTH > box.scrollLeft + box.clientWidth)
         box.scrollLeft = right + HEAD_WIDTH - box.clientWidth;
     }
   };
+
+  // What the person selected goes to the chat a moment after it settles. The cell a sheet opens on is no selection of
+  // theirs, and neither is a place the agent asked to show.
+  const ready = shape !== null;
+  const reportNow = useEffectEvent(async () => {
+    if (selection === START) {
+      onSelection?.(null);
+      return;
+    }
+    if (fromAgent.current === selection) return;
+    const [rows, sum] = await Promise.all([
+      rowsOf(range.top, Math.min(range.bottom, range.top + MAX_ROWS - 1)),
+      file.statsOf(range),
+    ]);
+    onSelection?.(
+      cellsSelection({
+        sheet: file.sheets.length > 1 ? (file.sheets[file.sheet] ?? null) : null,
+        range,
+        rows,
+        stats: sum,
+      }),
+    );
+  });
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => void reportNow(), REPORT_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [selection, ready]);
+
+  const goToPlace = useEffectEvent((asked: string) => {
+    const found = parseCellPlace(asked, file.sheets);
+    if (found?.sheet !== null && found?.sheet !== undefined && found.sheet !== file.sheet) {
+      void file.openSheet(found.sheet);
+      return;
+    }
+    if (found) {
+      const chosen = {
+        anchor: { row: found.range.top, column: found.range.left },
+        focus: { row: found.range.bottom, column: found.range.right },
+      };
+      fromAgent.current = chosen;
+      queueMicrotask(() => setSelection(chosen));
+      scrollIntoView(chosen.anchor);
+    }
+    onPlaced?.();
+  });
+  useEffect(() => {
+    if (place && ready) goToPlace(place);
+  }, [place, ready, file.sheet]);
 
   const select = (place: ICellPlace, extend: boolean) => {
     const next = clampPlace(place, rowCount, columnCount);

@@ -1,12 +1,15 @@
 // A file that is not text, in the pane: a zip's contents with each file to save, a picture or a PDF as it is, a video or
 // a sound in the player, any other file with its name and the way to save it. Used for what the agent handed over and for any such file the pane opens.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Icon from '@/next/ui/icon';
 import Swap from '@/next/ui/swap';
 import LoadFailed from '@/next/ui/load-failed';
 import { t } from '@/next/i18n';
 import { bytes } from '@/next/features/pane/machine/charts';
-import type { MachineId } from '@/next/protocol/v2';
+import type { ConvId, MachineId } from '@/next/protocol/v2';
+import type { IFileSelection } from '@/next/features/pane/file-selection';
+import { settleFilePlace, useFilePlace } from '@/next/features/pane/file-place';
+import { reportFileSelection } from '@/next/features/pane/report-selection';
 import { DELIVERED_VIEW, type DeliveredView } from '@/next/features/pane/delivered-kind';
 import ImageStage from '@/next/features/pane/image-stage';
 import LazyView from '@/next/ui/lazy-view';
@@ -16,6 +19,8 @@ import { MEDIA_KIND } from '@/next/features/pane/media/media-model';
 import { downloadUrl, listZip, previewUrl, zipEntryUrl, type IZipList } from '@/next/features/pane/delivered';
 
 export interface IDeliveredViewProps {
+  /** The chat the pane is beside: it hears what is selected in the file. */
+  conv: ConvId;
   machine: MachineId;
   /** Absolute path of the file. */
   path: string;
@@ -96,8 +101,17 @@ const ZipContents = ({ machine, path }: { machine: MachineId; path: string }) =>
   );
 };
 
-const DeliveredView = ({ machine, path, view }: IDeliveredViewProps) => {
+const DeliveredView = ({ conv, machine, path, view }: IDeliveredViewProps) => {
   const name = nameOf(path);
+  const onSelection = useCallback(
+    (selection: IFileSelection | null) => reportFileSelection(machine, conv, path, selection),
+    [machine, conv, path],
+  );
+  const place = useFilePlace(path);
+  const onPlaced = useCallback(() => settleFilePlace(path), [path]);
+  // Closed, the file holds no selection any more.
+  useEffect(() => () => reportFileSelection(machine, conv, path, null), [machine, conv, path]);
+  const toFile = { onSelection, place, onPlaced };
   return (
     <div className="hx-tv hx-deliv" data-tool="disk" data-view={view}>
       <div className="hx-tv__sum">
@@ -105,11 +119,13 @@ const DeliveredView = ({ machine, path, view }: IDeliveredViewProps) => {
         <Save href={downloadUrl(machine, path)} />
       </div>
       {view === DELIVERED_VIEW.zip && <ZipContents machine={machine} path={path} />}
-      {view === DELIVERED_VIEW.image && <ImageStage key={path} src={previewUrl(machine, path)} name={name} />}
+      {view === DELIVERED_VIEW.image && (
+        <ImageStage key={path} src={previewUrl(machine, path)} name={name} onSelection={onSelection} />
+      )}
       {view === DELIVERED_VIEW.pdf && (
         <LazyView
           load={loadPdfView}
-          props={{ src: previewUrl(machine, path), name, saveHref: downloadUrl(machine, path) }}
+          props={{ src: previewUrl(machine, path), name, saveHref: downloadUrl(machine, path), ...toFile }}
           fallback={<span className="hx-sk hx-pdf__wait-sheet" />}
           title={t('next.pdf.broken')}
         />
@@ -120,7 +136,9 @@ const DeliveredView = ({ machine, path, view }: IDeliveredViewProps) => {
           src={previewUrl(machine, path)}
           kind={MEDIA_KIND.video}
           name={name}
+          path={path}
           saveHref={downloadUrl(machine, path)}
+          {...toFile}
         />
       )}
       {view === DELIVERED_VIEW.audio && (
@@ -129,7 +147,9 @@ const DeliveredView = ({ machine, path, view }: IDeliveredViewProps) => {
           src={previewUrl(machine, path)}
           kind={MEDIA_KIND.audio}
           name={name}
+          path={path}
           saveHref={downloadUrl(machine, path)}
+          {...toFile}
         />
       )}
       {view === DELIVERED_VIEW.sheet && (
@@ -142,6 +162,7 @@ const DeliveredView = ({ machine, path, view }: IDeliveredViewProps) => {
             name,
             kind: /\.(?:csv|tsv)$/i.test(path) ? SHEET_FILE.csv : SHEET_FILE.xlsx,
             saveHref: downloadUrl(machine, path),
+            ...toFile,
           }}
           fallback={<span className="hx-sk hx-pdf__wait-sheet" />}
           title={t('next.sheet.failed')}
