@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-02.longVoice.title": "Long recordings get recognized",
+  "next.whatsNew.2026-11-02.longVoice.text": "A recording of several minutes is no longer cut off halfway. Press «Recognize» over the field and the text appears in it.",
+  "next.whatsNew.2026-11-02.sinopiaSize.title": "Sinopia no longer shrinks to a strip",
+  "next.whatsNew.2026-11-02.sinopiaSize.text": "The canvas in the right pane no longer sticks at a size too small to use: such a size resets by itself.",
   "next.whatsNew.2026-11-02.pictureList.title": "No empty list items",
   "next.whatsNew.2026-11-02.pictureList.text": "When the agent lists pictures, the answer no longer shows empty «1.» and «2.»: the pictures stand under the text.",
   "next.whatsNew.2026-10-31k.appsMain.title": "An app on the whole screen",
