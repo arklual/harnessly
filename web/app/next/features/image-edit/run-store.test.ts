@@ -42,6 +42,15 @@ describe('run store', () => {
     expect(runOf('/a.png')).toBeNull();
   });
 
+  it('chooses the new version itself, with no viewer around', async () => {
+    const chosen = vi.fn();
+    const read = vi.fn().mockResolvedValue({ state: 'done', versions: [result] } satisfies IEditProgress);
+    startRun(from.id, host({ read, chosen }), edit);
+    await vi.advanceTimersByTimeAsync(RUN_POLL_MS + 1);
+    expect(chosen).toHaveBeenCalledTimes(1);
+    expect(chosen).toHaveBeenCalledWith(result);
+  });
+
   it('shows the reason of a refusal and starts the same change again on retry', async () => {
     const start = vi
       .fn<IImageEditHost['start']>()

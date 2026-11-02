@@ -175,9 +175,7 @@ const Editor = ({
   useEffect(() => {
     if (done === null) return;
     dismissRun(original.id);
-    const last = done.versions[done.versions.length - 1];
-    if (last !== undefined) host.chosen?.(last);
-  }, [done, host, original.id]);
+  }, [done, original.id]);
   useEffect(() => {
     if (!s.fresh) return;
     const timer = setTimeout(() => setState((now) => ({ ...now, fresh: false })), FRESH_MS);

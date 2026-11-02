@@ -49,6 +49,9 @@ const finish = (key: string, entry: IEntry, progress: IEditProgress) => {
     ...entry,
     run: { ...entry.run, state, versions: progress.versions, error: progress.error ?? null },
   });
+  // The new version is chosen here, not by the viewer: the window may have been closed long ago.
+  const last = progress.versions[progress.versions.length - 1];
+  if (state === RUN_STATE.done && last !== undefined) entry.host.chosen?.(last);
 };
 
 const wait = (ms: number, signal: AbortSignal): Promise<void> =>
