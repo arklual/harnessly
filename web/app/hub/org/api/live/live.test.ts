@@ -11,7 +11,7 @@ import type {
 import type { Currency } from '../../../../hub-api/common';
 import type { LimitRule, MeLimitsResponse } from '../../../../hub-api/limits';
 import type { Member, OrgView } from '../../../../hub-api/orgs';
-import { kpiOf, weeksUpTo } from './analytics';
+import { kpiOf, peersOf, peerScore, weeksUpTo } from './analytics';
 import { buildMyOverview, forecastOf } from './member';
 import { buildOverview } from './overview';
 import { resolveScope, roleIn, viewerTeam } from './shell';
@@ -223,6 +223,42 @@ describe('analytics', () => {
       verdict: 'too_few',
     });
     expect(k.value).toBeNull();
+  });
+
+  it('sets teams next to each other only when there are two to compare', () => {
+    const r = kpisAdmin as unknown as KpisResponse;
+    const one = r.kpis;
+    expect(peersOf({ ...r, series: null })).toBeNull();
+    expect(peersOf({ ...r, series: [{ key: 'a', label: 'А', kpis: one }] })).toBeNull();
+    const peers = peersOf({
+      ...r,
+      series: [
+        { key: 'a', label: 'А', kpis: one },
+        { key: 'b', label: 'Б', kpis: [] },
+      ],
+    });
+    expect(peers?.rows).toHaveLength(2);
+    expect(peers?.columns).toHaveLength(8);
+    expect(peers?.rows[1]?.cells.every((c) => c.text === '—' && c.score === 0)).toBe(true);
+  });
+
+  it('scores a team by which way is better for that KPI', () => {
+    const v = (value: number | null, betterWhen: 'up' | 'down') =>
+      ({
+        kpi: 'cache_hit',
+        unit: 'share',
+        betterWhen,
+        value,
+        n: 9,
+        cmpValue: null,
+        cmpN: 0,
+        delta: null,
+        noise: null,
+        verdict: 'better',
+      }) as const;
+    expect(peerScore(v(0.6, 'up'), v(0.5, 'up'))).toBeCloseTo(1);
+    expect(peerScore(v(0.6, 'down'), v(0.5, 'down'))).toBeCloseTo(-1);
+    expect(peerScore(v(null, 'up'), v(0.5, 'up'))).toBe(0);
   });
 
   it('offers whole weeks ending with the current one', () => {

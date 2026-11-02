@@ -7,7 +7,7 @@ import type {
   KpisResponse,
   KpiValue,
   MeUsageResponse,
-  SpendResponse,
+  OverviewResponse,
   WasteResponse,
 } from '../../../../hub-api/analytics';
 import type { Scope as ApiScope } from '../../../../hub-api/orgs';
@@ -23,9 +23,11 @@ import type {
   KpiFormat,
   KpiGroup,
   KpiId,
+  Peers,
   Week,
 } from '../analytics';
-import { contractGet, http, orgPath } from './http';
+import { formatValue } from '../../screens/analytics/format';
+import { contractGet, http, optionalGet, orgPath } from './http';
 import { allSessions } from './member';
 
 interface KpiMeta {
@@ -159,6 +161,50 @@ export const kpiOf = (v: KpiValue): Kpi => {
   };
 };
 
+/** The columns of «Команды рядом». */
+const PEER_COLUMNS: ApiKpi[] = [
+  'money_per_mr',
+  'completion',
+  'time_to_mr',
+  'autonomy',
+  'tool_errors',
+  'waiting_human',
+  'reread_context',
+  'cache_hit',
+];
+/** How far from the scope's value a team has to be for the cell to be fully coloured. */
+const FULL_SCORE = 0.2;
+
+/** Each team next to the whole scope: -1 worse … 1 better, 0 when there is no number to compare. */
+export const peerScore = (v: KpiValue | undefined, whole: KpiValue | undefined): number => {
+  if (!v || v.value === null || !whole || whole.value === null || whole.value === 0) return 0;
+  const gain = (v.value - whole.value) / Math.abs(whole.value);
+  const signed = v.betterWhen === 'up' ? gain : -gain;
+  return Math.max(-1, Math.min(1, signed / FULL_SCORE));
+};
+
+export const peersOf = (r: KpisResponse): Peers | null => {
+  const series = r.series ?? [];
+  if (series.length < 2) return null;
+  return {
+    title: 'Команды рядом',
+    sub: 'Каждая клетка — сравнение команды со всей областью за период',
+    columns: PEER_COLUMNS.map((k) => KPI[k].title),
+    rows: series.map((s) => ({
+      id: s.key,
+      name: s.label,
+      cells: PEER_COLUMNS.map((k) => {
+        const v = s.kpis.find((x) => x.kpi === k);
+        const whole = r.kpis.find((x) => x.kpi === k);
+        return {
+          text: formatValue(KPI[k].format, v ? scaled(k, v.value) : null),
+          score: peerScore(v, whole),
+        };
+      }),
+    })),
+  };
+};
+
 const apiIdOf = (id: KpiId): ApiKpi => {
   const found = (Object.keys(KPI) as ApiKpi[]).find((k) => KPI[k].id === id);
   if (!found) throw new OrgApiError('not_found', `unknown KPI ${id}`);
@@ -237,14 +283,13 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
       };
     }
     const scope = scopeParam(c);
-    const [kpis, spend, waste, changes] = await Promise.all([
-      contractGet<KpisResponse>(orgPath(c.org, '/kpis'), { scope, ...range(period), ...cmp }),
-      contractGet<SpendResponse>(orgPath(c.org, '/spend'), { scope, by: 'team', ...range(period) }),
-      contractGet<WasteResponse>(orgPath(c.org, '/waste'), { scope, ...range(period) }),
-      contractGet<ChangesResponse>(orgPath(c.org, '/changes'), { scope, ...range(period) }),
+    const [kpis, overview, waste, changes] = await Promise.all([
+      contractGet<KpisResponse>(orgPath(c.org, '/kpis'), { scope, ...range(period), ...cmp, series: 'team' }),
+      contractGet<OverviewResponse>(orgPath(c.org, '/overview'), { scope, ...range(period) }),
+      optionalGet<WasteResponse>(orgPath(c.org, '/waste'), { scope, ...range(period) }),
+      optionalGet<ChangesResponse>(orgPath(c.org, '/changes'), { scope, ...range(period) }),
     ]);
-    const totalUsd = spend.total.list.usd;
-    const items = waste.items.map((w) => ({
+    const items = (waste?.items ?? []).map((w) => ({
       id: w.kind,
       title: w.title,
       text: w.hint,
@@ -254,13 +299,13 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
     return {
       scopeLabel: c.label,
       summary: {
-        spendUsd: spend.total.paid.usd,
-        sessions: kpis.kpis.find((k) => k.kpi === 'completion')?.n ?? 0,
-        mrs: 0,
+        spendUsd: overview.spend.paid.usd,
+        sessions: overview.tiles.sessions.value ?? 0,
+        mrs: overview.tiles.mrs.value ?? 0,
       },
       kpis: kpis.kpis.map(kpiOf),
       signals: [],
-      changes: changes.changes.map((ch) => ({
+      changes: (changes?.changes ?? []).map((ch) => ({
         id: ch.id,
         kind:
           ch.kind === 'plugins' || ch.kind === 'skills'
@@ -273,8 +318,10 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
         meta: ch.author?.name ?? 'хаб заметил сам',
         effects: [],
       })),
-      waste: items.length ? { wasteUsd: items.reduce((n, w) => n + w.usd, 0), totalUsd, items } : null,
-      peers: null,
+      waste: items.length
+        ? { wasteUsd: items.reduce((n, w) => n + w.usd, 0), totalUsd: overview.spend.list.usd, items }
+        : null,
+      peers: peersOf(kpis),
     };
   },
   analyticsChart: async ({ period, compare }, kpi): Promise<KpiChart> => {

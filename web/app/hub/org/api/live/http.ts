@@ -71,3 +71,13 @@ export const contractGet = async <T>(path: string, query?: Query): Promise<T> =>
 };
 
 export const orgPath = (org: string, rest = ''): string => `/api/orgs/${encodeURIComponent(org)}${rest}`;
+
+/** The same, for a part of a screen that can stand without it: null while the hub does not serve it. */
+export const optionalGet = async <T>(path: string, query?: Query): Promise<T | null> => {
+  try {
+    return await contractGet<T>(path, query);
+  } catch (e) {
+    if (e instanceof OrgApiError && e.code === 'not_ready') return null;
+    throw e;
+  }
+};

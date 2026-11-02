@@ -52,7 +52,7 @@ export const KpiTile = ({
       <span className="an-kpi__row">
         <b className="an-kpi__value">{formatValue(kpi.format, kpi.value)}</b>
         {d.tone === 'flat' ? (
-          <span className="an-kpi__same">как раньше</span>
+          <span className="an-kpi__same">{kpi.value === null ? 'мало сессий' : 'как раньше'}</span>
         ) : (
           <span className="an-kpi__delta" data-tone={d.tone}>
             {d.text}
