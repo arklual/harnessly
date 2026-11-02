@@ -36,17 +36,17 @@ describe('organization step', () => {
     }) as unknown as OrgList;
 
   it('is not due for a person already in an organization', () => {
-    expect(orgStepDue(config('on'), me('owner'), list('ticksly'))).toBe(false);
+    expect(orgStepDue(config('on'), me('owner'), list('acme'))).toBe(false);
     expect(orgStepDue(config('on'), me('owner'), list())).toBe(true);
   });
 
   it('lands a member of an organization in its hub, the last one opened first', () => {
     expect(orgLanding(null)).toBeNull();
     expect(orgLanding(list())).toBeNull();
-    expect(orgLanding(list('ticksly', 'harnessly'))).toBe('/o/ticksly');
+    expect(orgLanding(list('acme', 'harnessly'))).toBe('/o/acme');
     rememberOrg('harnessly');
-    expect(orgLanding(list('ticksly', 'harnessly'))).toBe('/o/harnessly');
+    expect(orgLanding(list('acme', 'harnessly'))).toBe('/o/harnessly');
     rememberOrg('gone');
-    expect(orgLanding(list('ticksly', 'harnessly'))).toBe('/o/ticksly');
+    expect(orgLanding(list('acme', 'harnessly'))).toBe('/o/acme');
   });
 });
