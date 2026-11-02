@@ -77,6 +77,10 @@ export type TDeckBoardMessage =
       /** A picture or an empty block: its width over its height (0 when unknown) and what it was drawn from. */
       ratio: number;
       gen: IDeckGen | null;
+      /** The block's words (clipped), for an app's selection item; '' for a picture. */
+      text: string;
+      /** The element's tag name. */
+      tag: string;
     }
   | { k: 'deselect' }
   /** `html` is already limited by the board to b strong i em u s br and text; it is limited again here. */
@@ -104,6 +108,7 @@ export type TDeckBoardMessage =
 
 const HTML_MAX = 20_000;
 const LABEL_MAX = 120;
+const TEXT_MAX = 400;
 const FINGERPRINT_MAX = 64;
 const TPL_MAX = 1_000_000;
 const COORD_MAX = 100_000;
@@ -203,6 +208,10 @@ export const readDeckMessage = (data: unknown): TDeckBoardMessage | null => {
         was: clip(m.was, FINGERPRINT_MAX),
         ratio: isNum(m.ratio) && m.ratio > 0 && m.ratio <= RATIO_MAX ? m.ratio : 0,
         gen: readGen(m.gen),
+        text: clip(m.text, TEXT_MAX),
+        tag: clip(m.tag, 32)
+          .toLowerCase()
+          .replace(/[^a-z0-9-]/g, ''),
       };
     }
     case 'tk:deck-deselect':

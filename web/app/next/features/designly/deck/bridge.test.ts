@@ -78,6 +78,19 @@ describe('readDeckMessage', () => {
       gen: null,
     });
     expect(readDeckMessage({ type: 'tk:deck-select', tpl: 4, rect: [0, 0] })).toBeNull();
+    // The block's words go on for an app's selection item, clipped.
+    expect(
+      readDeckMessage({
+        type: 'tk:deck-select',
+        tpl: 4,
+        rect: [0, 0, 1, 1],
+        text: 'слово '.repeat(200),
+        tag: 'P<script>',
+      }),
+    ).toMatchObject({ k: 'select', text: expect.stringMatching(/^слово слово/), tag: 'pscript' });
+    expect(readDeckMessage({ type: 'tk:deck-select', tpl: 4, rect: [0, 0, 1, 1] })).toMatchObject({
+      text: '',
+    });
     expect(readDeckMessage({ type: 'tk:deck-select', tpl: -1, rect: [0, 0, 1, 1] })).toBeNull();
   });
 

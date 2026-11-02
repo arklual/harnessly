@@ -614,6 +614,7 @@ export const useSiteStage = ({
   };
 
   return {
+    conv: convId,
     mode,
     onMode: (next, section) => {
       if (next === mode) return;
