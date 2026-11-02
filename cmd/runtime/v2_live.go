@@ -220,6 +220,10 @@ func newV2Live(d deps, c *core) *v2Live {
 		// The proxy that comes up or goes down by itself changes whether the gpt profile is offered.
 		c.agents.gpt.Notify(v.machine.republishProfiles)
 	}
+	if c.agents != nil && c.agents.router != nil {
+		// A subscription that rests after its limit, or comes back, changes what the auto profile can take.
+		c.agents.router.Notify(v.machine.republishProfiles)
+	}
 	// A key an agent printed (a `cat` of its file, an environment dump) leaves the machine masked.
 	wire.SetRedactor(v.profiles.Redact)
 	if c.agents != nil && c.agents.checker != nil {

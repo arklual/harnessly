@@ -290,6 +290,14 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 			Handler: gptRelay,
 		})
 	}
+	if ref.c.agents != nil && ref.c.agents.router != nil {
+		// The router a Claude Code chat on the auto profile talks to: only that chat, which holds the router's key.
+		router := ref.c.agents.router
+		routes = append(routes, gate.Route{
+			Match:   func(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, providers.RouterPath+"/") },
+			Handler: router,
+		})
+	}
 	if ref.c.agents != nil && ref.c.agents.profiles != nil {
 		// The relay a Codex chat on a vendor profile talks to (xAI): only the runtime's own CLIs, which hold its token.
 		relays := providers.Relays(ref.c.agents.profiles, providers.RelayPrefix)
