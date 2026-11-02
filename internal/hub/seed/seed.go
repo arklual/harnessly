@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/mail"
 	"regexp"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/hub/usage"
 )
 
 // File is the seed file.
@@ -29,12 +31,35 @@ type File struct {
 }
 
 type Org struct {
-	Slug     string   `yaml:"slug"`
-	Name     string   `yaml:"name"`
-	Timezone string   `yaml:"timezone"`
-	Currency string   `yaml:"currency"`
-	Admins   []string `yaml:"admins"`
-	Tenants  []Tenant `yaml:"tenants"`
+	Slug     string    `yaml:"slug"`
+	Name     string    `yaml:"name"`
+	Timezone string    `yaml:"timezone"`
+	Currency string    `yaml:"currency"`
+	Admins   []string  `yaml:"admins"`
+	Tenants  []Tenant  `yaml:"tenants"`
+	Accounts []Account `yaml:"accounts"`
+}
+
+// Account registers a model account the organization's machines report: who pays for it and what it costs a month. A
+// machine names an account it has not seen before personal; this is how an admin says the organization pays.
+type Account struct {
+	// Provider is the CLI the account is used with: claude or codex.
+	Provider string `yaml:"provider"`
+	// Ref is the account as the machines report it: claude:<account uuid>, codex:<account id>, key:<key hash>.
+	Ref   string `yaml:"ref"`
+	Label string `yaml:"label"`
+	Plan  string `yaml:"plan"`
+	// Funding is who pays: org (the default) or personal.
+	Funding string `yaml:"funding"`
+	// MonthlyFee is a subscription's fee in USD a month, split over its use on the money screens.
+	MonthlyFee float64 `yaml:"monthlyFee"`
+	Owner      string  `yaml:"owner"`
+	// Tenant narrows the account to one tenant of the organization; empty keeps the scope it has (the organization for
+	// a new one).
+	Tenant string `yaml:"tenant"`
+	// History gives the account the owner's sessions of this CLI that came with no account: those the machine had
+	// before it first reported which account it signs in with.
+	History bool `yaml:"history"`
 }
 
 type Tenant struct {
@@ -91,6 +116,11 @@ func (f *File) check() error {
 // people is every address the org's part of the file gives a role.
 func (o Org) people() []string {
 	out := append([]string{}, o.Admins...)
+	for _, x := range o.Accounts {
+		if x.Owner != "" {
+			out = append(out, x.Owner)
+		}
+	}
 	for _, t := range o.Tenants {
 		out = append(append(out, t.Owners...), t.Members...)
 		for _, m := range t.Teams {
@@ -170,6 +200,57 @@ func (f *File) checkOrgs() error {
 					}
 				}
 			}
+		}
+		if err := o.checkAccounts(where); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var refRe = regexp.MustCompile(`^(claude|codex|key):[A-Za-z0-9._-]{1,100}$`)
+
+func (o *Org) checkAccounts(where string) error {
+	refs := map[string]bool{}
+	for i := range o.Accounts {
+		x := &o.Accounts[i]
+		aw := fmt.Sprintf("%s.accounts[%d]", where, i)
+		if x.Provider != "claude" && x.Provider != "codex" {
+			return fmt.Errorf("%s: provider must be claude or codex", aw)
+		}
+		if !refRe.MatchString(x.Ref) {
+			return fmt.Errorf("%s: ref %q must be claude:<id>, codex:<id> or key:<hash>", aw, x.Ref)
+		}
+		if refs[x.Provider+" "+x.Ref] {
+			return fmt.Errorf("%s: ref %q twice", aw, x.Ref)
+		}
+		refs[x.Provider+" "+x.Ref] = true
+		x.Label, x.Plan = strings.TrimSpace(x.Label), strings.TrimSpace(x.Plan)
+		if len([]rune(x.Label)) > 60 || len([]rune(x.Plan)) > 60 {
+			return fmt.Errorf("%s: label and plan are at most 60 characters", aw)
+		}
+		switch x.Funding {
+		case "":
+			x.Funding = store.FundingOrg
+		case store.FundingOrg, store.FundingPersonal:
+		default:
+			return fmt.Errorf("%s: funding must be org or personal", aw)
+		}
+		if x.MonthlyFee < 0 || x.MonthlyFee > 1e6 || math.IsNaN(x.MonthlyFee) {
+			return fmt.Errorf("%s: monthlyFee must be 0–1000000 USD", aw)
+		}
+		if x.Owner != "" {
+			e, err := emails(aw+".owner", []string{x.Owner})
+			if err != nil {
+				return err
+			}
+			x.Owner = e[0]
+		}
+		if x.History && x.Owner == "" {
+			return fmt.Errorf("%s: history needs an owner", aw)
+		}
+		if x.Tenant != "" && !slugRe.MatchString(x.Tenant) {
+			return fmt.Errorf("%s: tenant %q is not a slug", aw, x.Tenant)
 		}
 	}
 	return nil
@@ -326,7 +407,117 @@ func (a *applier) org(in Org) error {
 			return err
 		}
 	}
+	for _, x := range in.Accounts {
+		if err := a.account(o, x); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// account registers the account in the organization, gives its funding to its sessions, gives it the owner's sessions
+// without an account when asked, and sums anew the hours whose money that moved.
+func (a *applier) account(o store.Org, in Account) error {
+	orgKey := o.ID
+	provider := usage.PriceProvider(in.Provider, "")
+	kind := "subscription"
+	if strings.HasPrefix(in.Ref, "key:") {
+		kind = "api_key"
+	}
+	ownerID := ""
+	if in.Owner != "" {
+		u, err := a.user(in.Owner)
+		if err != nil {
+			return err
+		}
+		ownerID = u.ID
+	}
+	scopeKind, scopeID := "", ""
+	if in.Tenant != "" {
+		sp, err := a.st.SpaceBySlug(a.ctx, in.Tenant)
+		if store.IsNotFound(err) || (err == nil && sp.OrgID != o.ID) {
+			return fmt.Errorf("account %s: tenant %s is not in org %s", in.Ref, in.Tenant, o.Slug)
+		}
+		if err != nil {
+			return err
+		}
+		scopeKind, scopeID = store.ScopeTenant, sp.ID
+	}
+	fee := int64(math.Round(in.MonthlyFee * 1e6))
+	cur, err := a.st.AccountByRef(a.ctx, orgKey, provider, in.Ref)
+	switch {
+	case store.IsNotFound(err):
+		cur = store.Account{OrgKey: orgKey, ScopeKind: def(scopeKind, store.ScopeOrg), ScopeID: def(scopeID, o.ID), Provider: provider, Kind: kind,
+			Plan: in.Plan, AccountRef: in.Ref, Label: in.Label, Funding: in.Funding, OwnerUserID: ownerID, MonthlyFeeMicros: fee, CreatedAt: a.now}
+		if err := a.st.CreateAccount(a.ctx, &cur); err != nil {
+			return err
+		}
+		a.note("+ account %s %s (%s) in org %s", in.Provider, in.Ref, cur.Funding, o.Slug)
+		if err := a.audit(o.ID, "", "", store.ScopeOrg, o.ID, "account.create", "account", cur.ID, accountAfter(cur)); err != nil {
+			return err
+		}
+	case err != nil:
+		return err
+	default:
+		next := cur
+		next.Label, next.Plan, next.Kind, next.Funding, next.MonthlyFeeMicros, next.Discovered = in.Label, in.Plan, kind, in.Funding, fee, false
+		if ownerID != "" {
+			next.OwnerUserID = ownerID
+		}
+		if scopeKind != "" {
+			next.ScopeKind, next.ScopeID = scopeKind, scopeID
+		}
+		if next != cur {
+			if err := a.st.UpdateAccount(a.ctx, next); err != nil {
+				return err
+			}
+			a.note("~ account %s %s (%s) in org %s", in.Provider, in.Ref, next.Funding, o.Slug)
+			if err := a.audit(o.ID, "", "", store.ScopeOrg, o.ID, "account.update", "account", cur.ID, accountAfter(next)); err != nil {
+				return err
+			}
+			cur = next
+		}
+	}
+	moved, err := a.st.SetAccountFunding(a.ctx, orgKey, cur.ID, cur.Funding)
+	if err != nil {
+		return err
+	}
+	if len(moved) > 0 {
+		a.note("~ %d sessions of account %s %s now %s", len(moved), in.Provider, in.Ref, cur.Funding)
+	}
+	if in.History {
+		keys, err := a.st.SessionsWithoutAccount(a.ctx, orgKey, ownerID, in.Provider)
+		if err != nil {
+			return err
+		}
+		if len(keys) > 0 {
+			if err := a.st.SetSessionsAccount(a.ctx, orgKey, in.Provider, keys, cur.ID, cur.Funding); err != nil {
+				return err
+			}
+			a.note("~ %d sessions of %s without an account given account %s %s", len(keys), in.Owner, in.Provider, in.Ref)
+			moved = append(moved, keys...)
+		}
+	}
+	if len(moved) == 0 {
+		return nil
+	}
+	hours, err := a.st.CallHours(a.ctx, orgKey, moved)
+	if err != nil {
+		return err
+	}
+	return a.st.Rollup(a.ctx, orgKey, hours)
+}
+
+func accountAfter(x store.Account) map[string]any {
+	return map[string]any{"provider": x.Provider, "label": x.Label, "plan": x.Plan, "kind": x.Kind, "funding": x.Funding,
+		"monthlyFeeMicros": x.MonthlyFeeMicros, "scopeKind": x.ScopeKind, "scopeId": x.ScopeID}
+}
+
+func def(v, d string) string {
+	if v == "" {
+		return d
+	}
+	return v
 }
 
 func (a *applier) tenant(o store.Org, in Tenant) error {

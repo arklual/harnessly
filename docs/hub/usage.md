@@ -145,7 +145,8 @@ behind looks the same as a backlog written earlier, so such a batch is kept as t
   new outbox's records win.
 - `accountRef` of a session, window or balance → the organization's account of that provider and ref; an unknown one is
   made `discovered`, personal, owned by the person it came with (the machine creator for windows and balances), kind
-  `api_key` for a `key:` ref and `subscription` otherwise, until an admin registers it.
+  `api_key` for a `key:` ref and `subscription` otherwise, until an admin registers it (`hub seed`, `accounts:`,
+  orgs.md). A session record without `accountRef` keeps the account the session already has.
 - `window` and `balance` → `account_windows`, `account_balances` (only a newer measurement replaces).
 - A kind the hub does not know is skipped, so an agent newer than the hub never stops the cursor.
 - `usage_rollup_hour` (key: the UTC hour start in epoch ms) is summed anew for every hour the batch touched: the hours of
