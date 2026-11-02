@@ -130,7 +130,7 @@ As built (HRN-590):
 - The endpoints follow `HUB_ORGS` like the rest of the organizations' API (404 when off, instance admins only in
   `shadow`).
 
-As built (HRN-613): the organization's `…/overview`, `…/spend` and `…/kpis`, and the rate.
+As built (HRN-613): the organization's `…/overview`, `…/spend`, `…/kpis` and `…/changes`, and the rate.
 
 - **Rate.** The organization's `currency` (default `RUB`) is shown at the Central Bank's rate on the 1st of the period's
   first month, read once from `HUB_RATES_URL` (default `https://www.cbr.ru/scripts/XML_daily.asp`, `off` never fetches)
@@ -158,3 +158,11 @@ As built (HRN-613): the organization's `…/overview`, `…/spend` and `…/kpis
   `scope` the `{kind, id}` object; `money_per_mr` counts only the organization's sessions, their `paid` ÷ their
   `mrsMerged`, as `moneyPerMr` does. `series=team` adds them per team of the scope, sorted by name; without it `series`
   is `null`. `…/kpis/{kpi}/series` is not built yet.
+- **Changes** are kept in `org_changes` (migration 0008, additive). `GET …/changes` (view) lists the scope's changes and
+  its ancestors', oldest first, `from`/`to` bounding `at`. `POST …/changes` (manage of the body's `scope`, the
+  organization when it is left out) takes `at` as a day (its midnight in the organization's zone) or RFC 3339, not later
+  than a day from now, and a title of 1–200 characters; it journals `change.create` with the title as the target's label.
+  Only `kind: 'manual'` is made; detected changes (versions, models, skills, policies) are not yet. `…/changes/{id}/effect`
+  (view; `scope` the change's own by default, else one the change touches) compares the 7 days before the change's day
+  with the 7 days from it, by the KPI of `…/kpis` (`before` = `cmpValue`, `after` = `value`); any other change of the
+  scope's chain in those 14 days goes to `overlaps` and turns each verdict but `too_few` into `mixed`.
