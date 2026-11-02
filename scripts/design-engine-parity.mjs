@@ -18,9 +18,12 @@
 //     [--playwright <dir with node_modules>] [--chromium <binary>] [--settle-ms 8000] [--out <file.json>]
 
 import { createHash, randomBytes } from 'node:crypto';
+import dns from 'node:dns';
 import fs from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import { createRequire } from 'node:module';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
@@ -209,37 +212,136 @@ export function startServer(args, work, boards) {
   }));
 }
 
-// External requests are answered from a cache of first answers, so both engines see the same bytes.
-function netCache(work) {
-  const dir = path.join(work, 'net-cache');
+// Addresses a board has no business reaching: this machine, private networks, link-local (cloud metadata included), and the
+// forms that embed an IPv4 address in IPv6. Two lists: one BlockList matches IPv4 addresses against its ::ffff:0:0/96 rule too.
+const NOT_PUBLIC_V4 = new net.BlockList();
+const NOT_PUBLIC_V6 = new net.BlockList();
+for (const [address, bits] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
+  ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]]) {
+  NOT_PUBLIC_V4.addSubnet(address, bits, 'ipv4');
+}
+for (const [address, bits] of [['::', 96], ['::ffff:0:0', 96], ['64:ff9b::', 96], ['100::', 64], ['2001:db8::', 32], ['2002::', 16], ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]]) {
+  NOT_PUBLIC_V6.addSubnet(address, bits, 'ipv6');
+}
+
+export function addressIsPublic(address) {
+  const family = net.isIP(address);
+  if (!family) return false;
+  return family === 6 ? !NOT_PUBLIC_V6.check(address, 'ipv6') : !NOT_PUBLIC_V4.check(address, 'ipv4');
+}
+
+export class BlockedAddress extends Error {}
+
+const MAX_REDIRECTS = 5;
+const DECODERS = { gzip: zlib.gunzipSync, 'x-gzip': zlib.gunzipSync, br: zlib.brotliDecompressSync, deflate: zlib.inflateSync };
+
+// One GET with no redirect followed. The check sits in the connection's own name lookup, so that a name cannot answer one
+// address to a check and another to the connection.
+function requestOnce(url, headers, allowed) {
+  return new Promise((resolve, reject) => {
+    const host = url.hostname.replace(/^\[|\]$/g, '');
+    if (net.isIP(host) && !allowed(host)) return reject(new BlockedAddress(host));
+    const lookup = (name, options, done) => {
+      dns.lookup(name, { all: true }, (error, list) => {
+        if (error) return done(error);
+        const refused = list.find((item) => !allowed(item.address));
+        if (refused) return done(new BlockedAddress(`${name}: ${refused.address}`));
+        if (options.all) return done(null, list);
+        return done(null, list[0].address, list[0].family);
+      });
+    };
+    const client = url.protocol === 'https:' ? https : http;
+    const request = client.request(url, { method: 'GET', headers, lookup, signal: AbortSignal.timeout(20000) }, (response) => {
+      const chunks = [];
+      response.on('data', (chunk) => chunks.push(chunk));
+      response.on('error', reject);
+      response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks) }));
+    });
+    request.on('error', (error) => {
+      // A connection tries every address it was given and reports them together.
+      const inner = error instanceof AggregateError ? error.errors : [error];
+      reject(inner.find((item) => item instanceof BlockedAddress) ?? error);
+    });
+    request.end();
+  });
+}
+
+// GET of a public http(s) URL, every redirect checked as a new request. Throws BlockedAddress for anything else.
+export async function fetchPublic(address, headers, allowed = addressIsPublic) {
+  let url = new URL(address);
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new BlockedAddress(url.protocol);
+    const answer = await requestOnce(url, headers, allowed);
+    const next = answer.headers.location;
+    if (answer.status >= 300 && answer.status < 400 && next) {
+      url = new URL(next, url);
+      continue;
+    }
+    const encoding = String(answer.headers['content-encoding'] ?? '').trim().toLowerCase();
+    if (encoding && encoding !== 'identity') {
+      if (!DECODERS[encoding]) throw new Error(`content-encoding ${encoding}`);
+      answer.body = DECODERS[encoding](answer.body);
+    }
+    return answer;
+  }
+  throw new Error('too many redirects');
+}
+
+const refusedAddresses = new Set();
+
+// External requests are answered from a cache of first answers, so both engines see the same bytes. Addresses that are
+// not public are refused and never cached. CORS headers are the source's: an origin it echoed back is kept as a mark, because
+// the local server's port changes from run to run. The Origin sent is part of the key, as sources answer differently to it.
+export function netCache(work, allowed = addressIsPublic) {
+  const dir = path.join(work, 'net-cache-v2');
   fs.mkdirSync(dir, { recursive: true });
   const inFlight = new Map();
+  const ECHO = '<the origin that asked>';
   return async function answer(route) {
     const url = route.request().url();
-    const key = createHash('sha1').update(url).digest('hex');
+    const requestHeaders = route.request().headers();
+    const origin = requestHeaders.origin;
+    const key = createHash('sha1').update(`${origin ? 'cors' : 'plain'} ${url}`).digest('hex');
     const meta = path.join(dir, `${key}.json`);
     const body = path.join(dir, `${key}.bin`);
     if (!fs.existsSync(meta)) {
       if (!inFlight.has(key)) {
         inFlight.set(key, (async () => {
           try {
-            const response = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { 'user-agent': route.request().headers()['user-agent'] ?? 'Mozilla/5.0 Chrome/140' } });
-            fs.writeFileSync(body, Buffer.from(await response.arrayBuffer()));
-            fs.writeFileSync(meta, JSON.stringify({ status: response.status, type: response.headers.get('content-type') }));
+            const headers = { accept: '*/*', 'accept-encoding': 'gzip, deflate, br', 'user-agent': requestHeaders['user-agent'] ?? 'Mozilla/5.0 Chrome/140' };
+            if (origin) headers.origin = origin;
+            const response = await fetchPublic(url, headers, allowed);
+            const allowOrigin = response.headers['access-control-allow-origin'];
+            fs.writeFileSync(body, response.body);
+            fs.writeFileSync(meta, JSON.stringify({
+              status: response.status,
+              type: response.headers['content-type'],
+              allowOrigin: origin && allowOrigin === origin ? ECHO : allowOrigin,
+              allowCredentials: response.headers['access-control-allow-credentials'],
+            }));
           } catch (error) {
+            if (error instanceof BlockedAddress) return { refused: true };
             fs.writeFileSync(meta, JSON.stringify({ failed: String(error) }));
+          } finally {
+            inFlight.delete(key);
           }
+          return {};
         })());
       }
-      await inFlight.get(key);
+      const outcome = await inFlight.get(key);
+      if (outcome.refused) {
+        refusedAddresses.add(url);
+        return route.abort('blockedbyclient');
+      }
     }
     const stored = JSON.parse(fs.readFileSync(meta, 'utf8'));
     if (stored.failed) return route.abort('failed');
-    return route.fulfill({
-      status: stored.status,
-      headers: { 'content-type': stored.type ?? 'application/octet-stream', 'access-control-allow-origin': '*' },
-      body: fs.readFileSync(body),
-    });
+    const headers = { 'content-type': stored.type ?? 'application/octet-stream' };
+    // Playwright's fulfill adds an allowing CORS header to a cross-origin answer that has none. A source that sent none gets
+    // 'null', which allows no real origin: the page cannot read it, and a plain <img> or <script> still loads it.
+    headers['access-control-allow-origin'] = (stored.allowOrigin === ECHO ? origin : stored.allowOrigin) ?? 'null';
+    if (stored.allowCredentials) headers['access-control-allow-credentials'] = stored.allowCredentials;
+    return route.fulfill({ status: stored.status, headers, body: fs.readFileSync(body) });
   };
 }
 
@@ -658,6 +760,7 @@ async function main() {
   console.log('\n--- summary ---');
   for (const [key, value] of Object.entries(summary)) console.log(`${key.padEnd(36)} ${value}`);
   if (unreadable.size) console.log(`\nfiles of the corpus this user cannot read (403 to both engines): ${unreadable.size}`);
+  if (refusedAddresses.size) console.log(`requests to addresses that are not public, refused: ${refusedAddresses.size}`);
   console.log(`\ndetails: ${out}`);
 }
 
