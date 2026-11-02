@@ -45,8 +45,11 @@ var (
 		ru    string
 	}{
 		{regexp.MustCompile(`\bset(?:Timeout|Interval)\s*\(`), VideoCheckTimer, VideoCheckError,
-			"setTimeout / setInterval run on the wall clock: a frame of the video will not match its time. Drive motion by data-tk-at, @keyframes or requestAnimationFrame",
-			"setTimeout / setInterval идут по настенным часам: кадр видео не совпадёт со своим временем. Движение — через data-tk-at, @keyframes или requestAnimationFrame"},
+			"setTimeout / setInterval run on the wall clock: a frame of the video will not match its time. Drive motion by data-tk-at, @keyframes, tkVideo.motion or tkVideo.register",
+			"setTimeout / setInterval идут по настенным часам: кадр видео не совпадёт со своим временем. Движение — через data-tk-at, @keyframes, tkVideo.motion или tkVideo.register"},
+		{regexp.MustCompile(`\brequestAnimationFrame\s*\(`), VideoCheckRaf, VideoCheckWarn,
+			"A requestAnimationFrame loop remembers the previous frame, so seeking breaks it: draw in tkVideo.register's seek(ms) instead",
+			"Цикл requestAnimationFrame помнит прошлый кадр, и перемотка его ломает: рисуй в seek(ms) через tkVideo.register"},
 		{regexp.MustCompile(`\bMath\.random\s*\(`), VideoCheckRandom, VideoCheckWarn,
 			"Math.random is seeded in a video: the same numbers every time, which may not be what you meant",
 			"Math.random в видео с фиксированным зерном: числа каждый раз одни и те же — проверьте, что так и задумано"},
