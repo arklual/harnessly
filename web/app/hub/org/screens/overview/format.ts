@@ -1,16 +1,18 @@
+import { inRubles, shownSymbol } from '../../money';
+
 // Number and time texts of Обзор, in Russian (decimal comma, «тыс», «млн»).
 const dec = (n: number, digits = 1, fixed = false): string =>
   n.toLocaleString('ru-RU', { maximumFractionDigits: digits, minimumFractionDigits: fixed ? digits : 0 });
 
 /** 312000 → «312 тыс ₽»; 10400 → «10,4 тыс ₽»; 850 → «850 ₽». */
 export const rub = (n: number): string => {
-  if (n >= 1_000_000) return `${dec(n / 1_000_000)} млн ₽`;
-  if (n >= 1000) return `${dec(n / 1000)} тыс ₽`;
-  return `${dec(n, 0)} ₽`;
+  if (n >= 1_000_000) return `${dec(n / 1_000_000)} млн ${shownSymbol()}`;
+  if (n >= 1000) return `${dec(n / 1000)} тыс ${shownSymbol()}`;
+  return `${dec(n, 0)} ${shownSymbol()}`;
 };
 
 /** Thousands only, without the currency: «12,7 тыс». */
-export const thousands = (n: number): string => `${dec(n / 1000)} тыс`;
+export const thousands = (n: number): string => (inRubles() ? `${dec(n / 1000)} тыс` : dec(n, 0));
 
 export const usd = (n: number): string => `$${dec(n, n < 10 ? 1 : 0)}`;
 

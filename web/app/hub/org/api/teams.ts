@@ -3,6 +3,8 @@
 // (docs/hub/orgs.md). Money is RUB per month here (the organization's display currency). A field the viewer cannot
 // change carries `needs`, the role that could: the screen disables it and says «Может поменять: …».
 
+import type { AuditAction, AuditTargetKind } from '../../../hub-api/orgs';
+
 export type Needs = 'org_admin' | 'tenant_admin' | 'team_lead' | 'instance_admin';
 export type MemberRole = 'lead' | 'member';
 
@@ -100,26 +102,21 @@ export interface TeamsView {
   notAccepted: number;
   notVisiting: number;
   can: { createTeam: boolean; invite: boolean };
+  /** The hub counts spend per person and team; false: the amounts are only what the limits have seen. */
+  spendKnown: boolean;
   /** The tenant's space slug, where invitations live (`/s/<slug>/settings`). */
   spaceSlug: string;
 }
 
-export type AuditAction =
-  | 'grant.add'
-  | 'grant.remove'
-  | 'limit.set'
-  | 'limit.remove'
-  | 'member.remove'
-  | 'team.create'
-  | 'member.primary';
+export type { AuditAction };
 
-/** A subset of the contract's AuditEvent (docs/hub/orgs.md) with the texts the journal shows. */
+/** The contract's AuditEvent (docs/hub/orgs.md), without its scope. */
 export interface AuditEntry {
   id: string;
   at: string;
   actor: { userId: string; name: string } | null;
   action: AuditAction;
-  target: { kind: 'user' | 'team' | 'tenant' | 'org'; id: string; label: string } | null;
+  target: { kind: AuditTargetKind; id: string; label: string } | null;
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
   self: boolean;

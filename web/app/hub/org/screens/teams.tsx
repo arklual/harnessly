@@ -38,7 +38,7 @@ const Tiles = ({ v }: { v: TeamsView }) => {
         viz={<ProgressLine value={(spentPct ?? 0) / 100} />}
         line={
           v.scope.limitRub === null
-            ? kRub(v.scope.spentRub)
+            ? `${kRub(v.scope.spentRub)}${v.spendKnown ? '' : ' · учтено только по лимитам'}`
             : `${thousand(v.scope.spentRub)} из ${kRub(v.scope.limitRub)} — лимит ${v.scope.label.toLowerCase().startsWith('команда') ? 'команды' : 'тенанта'}`
         }
       />
@@ -135,7 +135,7 @@ export const TeamsScreen = () => {
   const sub = view
     ? lead
       ? `${view.scope.label} · ${peopleText(view.total)}${view.scope.limitRub !== null ? ` · лимит команды ${kRub(view.scope.limitRub)} в месяц` : ''}`
-      : `${view.scope.label} · ${view.teams.filter((t) => t.id !== null).length} ${plural(view.teams.filter((t) => t.id !== null).length, 'команда', 'команды', 'команд')} и ${peopleText(view.total)}${view.scope.limitRub !== null ? ` · лимит тенанта ${thousand(view.scope.limitRub)} ₽ в месяц` : ''}`
+      : `${view.scope.label} · ${view.teams.filter((t) => t.id !== null).length} ${plural(view.teams.filter((t) => t.id !== null).length, 'команда', 'команды', 'команд')} и ${peopleText(view.total)}${view.scope.limitRub !== null ? ` · лимит тенанта ${kRub(view.scope.limitRub)} в месяц` : ''}`
     : '';
 
   return (

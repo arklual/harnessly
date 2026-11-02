@@ -12,7 +12,8 @@ export const minutesText = (m: number): string => {
   return rest === 0 ? `${h} ч` : `${h} ч ${rest} мин`;
 };
 
-export const formatValue = (format: KpiFormat, v: number): string => {
+export const formatValue = (format: KpiFormat, v: number | null): string => {
+  if (v === null) return '—';
   switch (format) {
     case 'usd':
       return `$${num(v, v < 100 ? 1 : 0)}`;
@@ -25,14 +26,17 @@ export const formatValue = (format: KpiFormat, v: number): string => {
     case 'tokens':
       return v >= 1000 ? `${num(v / 1000, 0)}K` : num(v, 0);
     case 'perMonth':
+    case 'perWeek':
       return num(v, 1);
   }
 };
 
 /** «было $21,0» — the old value as the tile's last line. */
 export const wasText = (kpi: Kpi): string => {
+  if (kpi.prev === null) return 'раньше данных не было';
   const v = kpi.format === 'usd' ? `$${num(kpi.prev, 1)}` : formatValue(kpi.format, kpi.prev);
   if (kpi.format === 'perMonth') return `было ${v} в месяц`;
+  if (kpi.format === 'perWeek') return `было ${v} в неделю`;
   if (kpi.format === 'tokens') return `было ${v} токенов`;
   if (kpi.format === 'count') return `было ${v} сессии`;
   return `было ${v}`;
@@ -47,6 +51,7 @@ export interface DeltaText {
 
 /** The change since the compare period; inside the noise it is «как раньше» (tone flat, no arrow). */
 export const deltaOf = (kpi: Kpi): DeltaText => {
+  if (kpi.value === null || kpi.prev === null) return { tone: 'flat', text: '' };
   const diff = kpi.value - kpi.prev;
   const size =
     kpi.delta === 'rel' ? (kpi.prev === 0 ? 0 : (Math.abs(diff) / Math.abs(kpi.prev)) * 100) : Math.abs(diff);

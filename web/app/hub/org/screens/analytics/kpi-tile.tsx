@@ -59,7 +59,7 @@ export const KpiTile = ({
           </span>
         )}
       </span>
-      <Spark kpi={kpi} tone={d.tone === 'flat' ? 'flat' : d.tone} />
+      {kpi.series.length > 0 && <Spark kpi={kpi} tone={d.tone === 'flat' ? 'flat' : d.tone} />}
       <span className="an-kpi__was">{wasText(kpi)}</span>
     </button>
   );

@@ -9,20 +9,24 @@ export const memberMock = (_ctx: MockCtx): MemberApi => ({
   myOverview: async () => {
     const now = Date.now();
     const at = (ms: number) => new Date(now - ms).toISOString();
+    const breakdown: MyOverview['breakdown'] = [
+      { label: 'Opus 5.5', kind: 'model', rub: 8900 },
+      { label: 'Sonnet 5.5', kind: 'model', rub: 3100 },
+      { label: 'Haiku 5.5', kind: 'model', rub: 400 },
+      { label: 'Машина andrey-main', kind: 'machine', rub: 300 },
+    ];
     const data: MyOverview = {
+      spentRub: 12700,
+      breakdown,
       limit: {
         spentRub: 12700,
         limitRub: 30000,
         forecastRub: 13400,
         warnPct: 80,
+        mode: 'stop',
         setBy: { userId: 'u-anya', name: 'Аня' },
         resetsAt: new Date(now + 24 * HOUR).toISOString(),
-        breakdown: [
-          { label: 'Opus 5.5', kind: 'model', rub: 8900 },
-          { label: 'Sonnet 5.5', kind: 'model', rub: 3100 },
-          { label: 'Haiku 5.5', kind: 'model', rub: 400 },
-          { label: 'Машина andrey-main', kind: 'machine', rub: 300 },
-        ],
+        breakdown,
       },
       chats: [
         {

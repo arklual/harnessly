@@ -45,7 +45,9 @@ const wave = (seed: string, n: number, base: number, trend: number, amp: number)
     return Math.max(0, base * (1 + trend * (t - 0.5)) * (1 + swing * amp));
   });
 
-interface KpiSeed extends Omit<Kpi, 'series' | 'prevSeries'> {
+interface KpiSeed extends Omit<Kpi, 'series' | 'prevSeries' | 'value' | 'prev'> {
+  value: number;
+  prev: number;
   trend: number;
   amp: number;
   /** The screen shows a flat line (a start that does not move). */

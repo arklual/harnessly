@@ -7,10 +7,12 @@ import { Button, Spinner } from '@kit';
 import { orgErrorText } from '../../api/errors';
 import type { MyChat, MyOverview } from '../../api/member';
 import { useOrg } from '../../context';
+import { monthWord } from '../../dates';
 import { useAction, useLoad } from '../../hooks';
 import { Loading, LoadError, Page, PageHead, Seg } from '../../ui/page';
 import { MiniBars, ProgressLine, Tile } from '../../ui/tile';
 import { ago, num, resetText, rub, thousands } from './format';
+import { shownSymbol } from '../../money';
 import { LimitBar } from './svg';
 
 const PERIODS = [
@@ -31,12 +33,46 @@ const endText = (c: MyChat): string => {
   return END[c.end];
 };
 
-const Limit = ({ data }: { data: MyOverview['limit'] }) => {
+const Breakdown = ({ items }: { items: MyOverview['breakdown'] }) => {
+  const total = items.reduce((s, b) => s + b.rub, 0) || 1;
+  return (
+    <ul className="ov-legend">
+      {items.map((b, i) => (
+        <li key={b.label}>
+          <span className="ov-legend__dot" data-tone={i} aria-hidden="true" />
+          <span className="ov-legend__name">{b.label}</span>
+          <b className="ov-legend__val">{rub(b.rub)}</b>
+          <span className="ov-legend__pct">{num((b.rub / total) * 100, 0)}%</span>
+        </li>
+      ))}
+    </ul>
+  );
+};
+
+/** No rule binds the person: only what they spent. */
+const NoLimit = ({ data }: { data: MyOverview }) => (
+  <section className="ov-card" aria-labelledby="mo-limit">
+    <h2 id="mo-limit" className="ov-card__title">
+      Мой расход за {monthWord()}
+    </h2>
+    <p className="ov-card__sub">Личного лимита нет</p>
+    <p className="mo-big">
+      <b>{rub(data.spentRub)}</b>
+    </p>
+    {data.breakdown.length > 0 && (
+      <>
+        <h3 className="mo-sub">На что ушло</h3>
+        <Breakdown items={data.breakdown} />
+      </>
+    )}
+  </section>
+);
+
+const Limit = ({ data }: { data: NonNullable<MyOverview['limit']> }) => {
   const [now] = useState(() => Date.now());
   const ask = useAction((api) => api.requestMoreLimit());
   const [sent, setSent] = useState(false);
   const pct = Math.round((data.spentRub / data.limitRub) * 100);
-  const total = data.breakdown.reduce((s, b) => s + b.rub, 0) || 1;
   const left = data.limitRub - data.spentRub;
   const request = async () => {
     const r = await ask.run();
@@ -45,7 +81,7 @@ const Limit = ({ data }: { data: MyOverview['limit'] }) => {
   return (
     <section className="ov-card" aria-labelledby="mo-limit">
       <h2 id="mo-limit" className="ov-card__title">
-        Мой лимит на октябрь
+        Мой лимит на {monthWord()}
       </h2>
       <p className="ov-card__sub">
         Лимит ставит лид команды {data.setBy.name}. Сбросится {resetText(data.resetsAt, now)}
@@ -53,7 +89,7 @@ const Limit = ({ data }: { data: MyOverview['limit'] }) => {
       <p className="mo-big">
         <b>{rub(data.spentRub)}</b>
         <span>
-          из {thousands(data.limitRub)} ₽ · осталось {thousands(left)}
+          из {thousands(data.limitRub)} {shownSymbol()} · осталось {thousands(left)}
         </span>
       </p>
       <LimitBar
@@ -65,22 +101,21 @@ const Limit = ({ data }: { data: MyOverview['limit'] }) => {
       <p className="mo-legend">
         <span className="mo-key mo-key--spent">потрачено</span>
         <span className="mo-key mo-key--forecast">к концу месяца ≈ {thousands(data.forecastRub)}</span>
-        <span className="mo-key mo-key--warn">на {data.warnPct}% придёт предупреждение</span>
+        {data.mode !== 'off' && (
+          <span className="mo-key mo-key--warn">на {data.warnPct}% придёт предупреждение</span>
+        )}
       </p>
-      <h3 className="mo-sub">На что ушло</h3>
-      <ul className="ov-legend">
-        {data.breakdown.map((b, i) => (
-          <li key={b.label}>
-            <span className="ov-legend__dot" data-tone={i} aria-hidden="true" />
-            <span className="ov-legend__name">{b.label}</span>
-            <b className="ov-legend__val">{rub(b.rub)}</b>
-            <span className="ov-legend__pct">{num((b.rub / total) * 100, 0)}%</span>
-          </li>
-        ))}
-      </ul>
-      <p className="mo-note">
-        Когда лимит кончится, агенты встанут до {new Date(data.resetsAt).getDate()}-го числа
-      </p>
+      {data.breakdown.length > 0 && (
+        <>
+          <h3 className="mo-sub">На что ушло</h3>
+          <Breakdown items={data.breakdown} />
+        </>
+      )}
+      {data.mode === 'stop' && (
+        <p className="mo-note">
+          Когда лимит кончится, агенты встанут до {new Date(data.resetsAt).getDate()}-го числа
+        </p>
+      )}
       {sent ? (
         <p className="mo-sent" role="status">
           Запрос отправлен: {data.setBy.name} увидит его в Обзоре.
@@ -144,7 +179,7 @@ export const MemberOverview = () => {
     <Page>
       <PageHead
         title="Обзор"
-        sub={`Только твоя работа · ${period === 'week' ? 'неделя' : 'октябрь'}`}
+        sub={`Только твоя работа · ${period === 'week' ? 'неделя' : monthWord()}`}
         actions={<Seg label="Период" value={period} options={PERIODS} onChange={setPeriod} />}
       />
       {error ? <LoadError error={error} retry={reload} /> : null}
@@ -154,10 +189,16 @@ export const MemberOverview = () => {
           <div className="ho-tiles">
             <Tile
               tone="violet"
-              icon={<span className="mo-ico">₽</span>}
+              icon={<span className="mo-ico">{shownSymbol()}</span>}
               title="Мой лимит"
-              line={`${thousands(data.limit.spentRub)} из ${thousands(data.limit.limitRub)} ₽ · сбросится ${new Date(data.limit.resetsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}`}
-              viz={<ProgressLine value={data.limit.spentRub / data.limit.limitRub} />}
+              line={
+                data.limit
+                  ? `${thousands(data.limit.spentRub)} из ${thousands(data.limit.limitRub)} ${shownSymbol()} · сбросится ${new Date(data.limit.resetsAt).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}`
+                  : `${rub(data.spentRub)} · лимита нет`
+              }
+              viz={
+                data.limit ? <ProgressLine value={data.limit.spentRub / data.limit.limitRub} /> : undefined
+              }
             />
             <Tile
               tone="teal"
@@ -170,11 +211,15 @@ export const MemberOverview = () => {
               tone="blue"
               icon={<GitPullRequest size={16} />}
               title="MR за неделю"
-              line={`${data.tiles.mr.week} · ${data.tiles.mr.merged} уже смёржены`}
+              line={
+                data.tiles.mr.merged === null
+                  ? String(data.tiles.mr.week)
+                  : `${data.tiles.mr.week} · ${data.tiles.mr.merged} уже смёржены`
+              }
               viz={<MiniBars values={data.tiles.mr.bars} />}
               to={`${base}/analytics`}
             />
-            {data.tiles.machine ? (
+            {data.tiles.machine && (
               <Tile
                 tone="gray"
                 icon={<Server size={16} />}
@@ -182,12 +227,10 @@ export const MemberOverview = () => {
                 line={`${data.tiles.machine.name} ${data.tiles.machine.online ? 'на связи' : 'не на связи'} · загрузка ${data.tiles.machine.loadPct}%`}
                 viz={<MiniBars values={data.tiles.machine.bars} />}
               />
-            ) : (
-              <Tile tone="gray" icon={<Server size={16} />} title="Моя машина" line="Машины у вас пока нет" />
             )}
           </div>
           <div className="mo-pair">
-            <Limit data={data.limit} />
+            {data.limit ? <Limit data={data.limit} /> : <NoLimit data={data} />}
             <Chats chats={data.chats} />
           </div>
         </>

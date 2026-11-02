@@ -1,5 +1,6 @@
 // A row of fixed amounts to pick a limit from (no native range, no free typing of a number that may be wrong). Amounts
 // below the floor (what is already spent) are locked; the current value is marked.
+import { inRubles, shownSymbol } from '../../money';
 import { kRub, thousand } from './format';
 
 export const LimitSteps = ({
@@ -23,7 +24,7 @@ export const LimitSteps = ({
   return (
     <div className="ht-steps">
       <div className="ht-steps__head">
-        <span>тыс ₽</span>
+        <span>{inRubles() ? `тыс ${shownSymbol()}` : shownSymbol()}</span>
         <span className="ht-steps__val">
           {current !== null && current !== value && <s>{kRub(current)}</s>} <b>{kRub(value)}</b>
         </span>

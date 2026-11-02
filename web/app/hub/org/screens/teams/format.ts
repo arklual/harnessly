@@ -1,14 +1,20 @@
 import type { AuditEntry, Needs } from '../../api/teams';
+import { inRubles, shownSymbol } from '../../money';
 
 /** 17500 → «17,5 тыс», 120000 → «120 тыс», 800 → «0,8 тыс». */
 export const thousand = (rub: number): string => {
+  // Dollars are small numbers: «84», not «0,1 тыс».
+  if (!inRubles()) return Math.round(rub).toLocaleString('ru-RU');
   const v = Math.round(rub / 100) / 10;
   return `${v.toLocaleString('ru-RU')} тыс`;
 };
-export const kRub = (rub: number): string => `${thousand(rub)} ₽`;
+export const kRub = (rub: number): string => `${thousand(rub)} ${shownSymbol()}`;
+
+/** The stops of a limit, written for rubles, in the shown currency: ₽15 000 is about $150, not $15 000. */
+export const stopOf = (rub: number): number => (inRubles() ? rub : rub / 100);
 
 export const ofLimit = (spent: number, limit: number | null): string =>
-  limit === null ? `${thousand(spent)} ₽` : `${thousand(spent)} из ${kRub(limit)}`;
+  limit === null ? `${thousand(spent)} ${shownSymbol()}` : `${thousand(spent)} из ${kRub(limit)}`;
 
 export const sharePct = (spent: number, limit: number | null): number | null =>
   limit && limit > 0 ? Math.round((spent / limit) * 100) : null;
@@ -47,6 +53,25 @@ export const ago = (iso: string | null, now: number): string => {
   return `${d} ${plural(d, 'день', 'дня', 'дней')} назад`;
 };
 
+const ACTION: Partial<Record<AuditEntry['action'], string>> = {
+  'org.create': 'создана организация',
+  'org.update': 'изменена организация',
+  'tenant.move': 'тенант перенесён в организацию',
+  'team.update': 'изменена команда',
+  'team.delete': 'удалена команда',
+  'member.add': 'добавлен в команду',
+  'account.create': 'добавлен аккаунт',
+  'account.update': 'изменён аккаунт',
+  'account.grant': 'выдан аккаунт',
+  'account.revoke': 'снят аккаунт',
+  'machine.team': 'машина передана команде',
+  'machine.access': 'изменён доступ к машине',
+  'machine.disable': 'машина выключена',
+  'machine.enable': 'машина включена',
+  'machine.restart': 'машина перезапущена',
+  'change.create': 'отмечено изменение',
+};
+
 const money = (v: unknown): string => (typeof v === 'number' ? kRub(v) : 'без лимита');
 
 /** One line of the journal: who, what, «было → стало». */
@@ -71,5 +96,7 @@ export const describe = (e: AuditEntry): { who: string; what: string } => {
       return { who, what: `${label} — в команде ${typeof a.team === 'string' ? a.team : 'без команды'}` };
     case 'team.create':
       return { who, what: `создана команда ${label}` };
+    default:
+      return { who, what: [ACTION[e.action] ?? e.action, label].filter(Boolean).join(' ') };
   }
 };

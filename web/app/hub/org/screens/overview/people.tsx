@@ -1,3 +1,5 @@
+import { shownSymbol } from '../../money';
+import { monthWord } from '../../dates';
 import { useState } from 'react';
 
 import { Link } from '../../../lib/router';
@@ -23,7 +25,7 @@ export const PeopleSpend = ({
         Расход по людям
       </h2>
       <p className="ov-card__sub">
-        Команда {data.teamName} за октябрь · личные лимиты ставишь ты, нажми на человека
+        Команда {data.teamName} за {monthWord()} · личные лимиты ставишь ты, нажми на человека
       </p>
       <p className="ov-teamline">
         <b>{rub(data.spentRub)}</b> из {rub(data.limitRub)} лимита команды · {teamPct}%
@@ -57,7 +59,11 @@ export const PeopleSpend = ({
               <LimitBar spent={p.spentRub} limit={p.limitRub} scale={scale} tone={pct >= 80 ? 'bad' : 'ok'} />
               <span className="ov-person__sum" data-tone={pct >= 80 ? 'bad' : 'ok'}>
                 <b>{p.spentRub > 0 ? rub(p.spentRub) : '—'}</b>
-                <small>{p.limitRub ? `из ${thousands(p.limitRub)} ₽ · ${pct}%` : 'без личного лимита'}</small>
+                <small>
+                  {p.limitRub
+                    ? `из ${thousands(p.limitRub)} ${shownSymbol()} · ${pct}%`
+                    : 'без личного лимита'}
+                </small>
               </span>
             </Link>
           );

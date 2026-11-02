@@ -1,16 +1,40 @@
+import type { Needs } from '../../../hub-api/orgs';
+
+const WHO: Record<Needs, string> = {
+  org_admin: 'админ организации',
+  tenant_admin: 'админ тенанта',
+  team_lead: 'лид команды',
+  instance_admin: 'администратор хаба',
+};
+
 /** A failure of the org API, shown as it is (no fallback hides it). */
 export class OrgApiError extends Error {
-  readonly code: 'forbidden' | 'not_found' | 'not_ready' | 'network' | 'invalid_request' | 'internal';
-  constructor(code: OrgApiError['code'], message: string) {
+  readonly code:
+    | 'forbidden'
+    | 'self_change'
+    | 'last_admin'
+    | 'not_found'
+    | 'not_ready'
+    | 'network'
+    | 'invalid_request'
+    | 'internal';
+  /** Who could do it, when the hub says. */
+  readonly needs: Needs | null;
+  constructor(code: OrgApiError['code'], message: string, needs: Needs | null = null) {
     super(message);
     this.name = 'OrgApiError';
     this.code = code;
+    this.needs = needs;
   }
 }
 
 export const orgErrorText = (e: unknown): string => {
   if (e instanceof OrgApiError) {
-    if (e.code === 'forbidden') return 'У вашей роли нет доступа к этому.';
+    if (e.code === 'self_change' || e.code === 'forbidden') {
+      const lead = e.code === 'self_change' ? 'Себе менять нельзя.' : 'У вашей роли нет доступа к этому.';
+      return e.needs ? `${lead} Может поменять: ${WHO[e.needs]}.` : lead;
+    }
+    if (e.code === 'last_admin') return 'Нельзя снять последнего администратора организации.';
     if (e.code === 'not_found') return 'Такого нет.';
     if (e.code === 'not_ready') return 'Живые данные хаба ещё не подключены.';
     if (e.code === 'network') return 'Нет связи с хабом.';

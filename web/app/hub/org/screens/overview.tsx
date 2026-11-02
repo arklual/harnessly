@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ChartLine, KeyRound, ListChecks, Users } from 'lucide-react';
 
 import { useOrg } from '../context';
+import { monthWord } from '../dates';
 import { useLoad } from '../hooks';
 import type { OverviewData, OverviewPeriod } from '../api/overview';
 import { Loading, LoadError, Page, PageHead, Seg } from '../ui/page';
@@ -22,7 +23,7 @@ export const PERIODS = [
   { value: 'month', label: 'Месяц' },
 ] as const;
 
-export const periodWord = (p: OverviewPeriod) => (p === 'week' ? 'неделя' : 'октябрь');
+export const periodWord = (p: OverviewPeriod) => (p === 'week' ? 'неделя' : monthWord());
 
 const Tiles = ({ data, base }: { data: OverviewData; base: string }) => {
   const { tiles } = data;

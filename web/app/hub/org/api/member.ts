@@ -6,6 +6,8 @@ export interface MyLimit {
   /** Where the month ends at the current pace. */
   forecastRub: number;
   warnPct: number;
+  /** What the hub does about a limit: off, it only counts; warn, it tells; stop, it stops the agents. */
+  mode: 'off' | 'warn' | 'stop';
   /** The team lead who set the limit (the one «Попросить больше» goes to). */
   setBy: { userId: string; name: string };
   /** ISO time of the reset. */
@@ -28,11 +30,16 @@ export interface MyChat {
 }
 
 export interface MyOverview {
-  limit: MyLimit;
+  /** Null: no limit binds this person. */
+  limit: MyLimit | null;
+  /** This month, on the organization's accounts and the person's own. */
+  spentRub: number;
+  breakdown: MyLimit['breakdown'];
   chats: MyChat[];
   tiles: {
     chats: { week: number; running: number; bars: number[] };
-    mr: { week: number; merged: number; bars: number[] };
+    /** `merged`: null while the hub does not tell it per session. */
+    mr: { week: number; merged: number | null; bars: number[] };
     machine: { name: string; online: boolean; loadPct: number; bars: number[] } | null;
   };
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createOrgApi } from './api';
 import { liveOrgApi } from './api/live';
@@ -46,8 +46,14 @@ describe('the data layer switch', () => {
     expect(member.teams.map((t) => t.id)).toEqual([member.viewer.teamId]);
   });
 
-  it('fails loudly in live mode until the handles exist', async () => {
-    await expect(liveOrgApi().shell('acme', 'all')).rejects.toMatchObject({ code: 'not_ready' });
+  it('tells a section the hub does not serve yet from one that is not there', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{"error":"not_found"}', { status: 404 })),
+    );
+    await expect(liveOrgApi().shell('acme', 'all')).rejects.toMatchObject({ code: 'not_found' });
+    await expect(liveOrgApi().overview('all', 'month')).rejects.toMatchObject({ code: 'not_ready' });
+    vi.unstubAllGlobals();
   });
 
   it('rejects an unknown organization', async () => {

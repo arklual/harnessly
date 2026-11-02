@@ -19,7 +19,7 @@ export type KpiId =
 export type KpiGroup = 'result' | 'agent' | 'env';
 
 /** How a value is written and how a change is told: `rel` as a percent of the old value, `pts` in points, `abs` as the plain difference. */
-export type KpiFormat = 'usd' | 'pct' | 'minutes' | 'count' | 'tokens' | 'perMonth';
+export type KpiFormat = 'usd' | 'pct' | 'minutes' | 'count' | 'tokens' | 'perMonth' | 'perWeek';
 export type DeltaKind = 'rel' | 'pts' | 'abs';
 
 export interface Kpi {
@@ -34,8 +34,9 @@ export interface Kpi {
   better: 'up' | 'down';
   /** A change smaller than this (in the units of `delta`) is told as «как раньше». */
   noise: number;
-  value: number;
-  prev: number;
+  /** Null: too few sessions for a number. */
+  value: number | null;
+  prev: number | null;
   series: number[];
   prevSeries: number[];
 }

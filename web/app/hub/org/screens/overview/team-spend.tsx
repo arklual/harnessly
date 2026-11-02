@@ -1,3 +1,4 @@
+import { monthWord } from '../../dates';
 import { useState } from 'react';
 
 import { Link } from '../../../lib/router';
@@ -33,7 +34,7 @@ export const TeamSpend = ({ data, base }: { data: NonNullable<OverviewData['byTe
         </div>
         <Gauge parts={rows.map((t, i) => ({ id: t.id, value: t[unit], tone: i }))}>
           <b>{show(data.total, unit)}</b>
-          <small>за октябрь</small>
+          <small>за {monthWord()}</small>
         </Gauge>
         <ul className="ov-legend">
           {rows.map((t, i) => (

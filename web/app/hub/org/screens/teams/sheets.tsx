@@ -10,7 +10,7 @@ import type { LimitRule, Needs, Person, ScopeLimit, TeamBlock, TeamsView } from 
 import { useOrg } from '../../context';
 import { Seg } from '../../ui/page';
 import { Sheet } from '../../ui/sheet';
-import { ago, kRub, levelOf, needsText, people, sharePct } from './format';
+import { ago, kRub, levelOf, needsText, people, sharePct, stopOf } from './format';
 import { LimitSteps } from './steps';
 
 const useSlug = (): string => {
@@ -184,7 +184,7 @@ const PersonBody = ({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [confirm, setConfirm] = useState(false);
-  const steps = withCurrent(PERSON_STEPS, p.limitRub);
+  const steps = withCurrent(PERSON_STEPS.map(stopOf), p.limitRub);
   const changed = role !== p.role || teamId !== p.teamId || limit !== p.limitRub;
 
   const run = async (fn: () => Promise<TeamsView>) => {
@@ -386,7 +386,7 @@ const TeamBody = ({
   const [limit, setLimit] = useState<number | null>(t.limitRub);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const steps = withCurrent(TEAM_STEPS, t.limitRub);
+  const steps = withCurrent(TEAM_STEPS.map(stopOf), t.limitRub);
   const share = sharePct(t.spentRub, t.limitRub);
   const run = async (fn: () => Promise<TeamsView>) => {
     setPending(true);
@@ -474,7 +474,7 @@ export const ScopeSheet = ({
   const [limit, setLimit] = useState<number | null>(s.limitRub);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const steps = withCurrent(TENANT_STEPS, s.limitRub);
+  const steps = withCurrent(TENANT_STEPS.map(stopOf), s.limitRub);
   const save = async () => {
     if (limit === null) return;
     setPending(true);
