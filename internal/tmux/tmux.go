@@ -360,7 +360,8 @@ func tmuxBinary() string {
 			return
 		}
 		for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
-			if dir == "" {
+			// A relative entry (or an empty one, which means "here") would pick a tmux out of the working directory.
+			if !filepath.IsAbs(dir) {
 				continue
 			}
 			p := filepath.Join(dir, "tmux")
