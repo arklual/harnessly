@@ -44,6 +44,9 @@ export const namedIn = (text: string, pictures: readonly Picture[]): Picture[] =
 /** A line left with only its label once the path went: «Скриншот:», «- Screenshot:». */
 const BARE_LABEL = /^[ \t]*(?:[-*][ \t]+)?[\p{L}\p{N} ]{1,40}:[ \t]*$/u;
 
+/** A list item left with only its marker once the path went: «1.», «2)», «-». */
+const BARE_MARKER = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]*$/;
+
 /**
  * The text without the paths of its pictures, and without what they leave: an empty `code`, a line with only its
  * label, the blank lines and the spaces.
@@ -60,7 +63,7 @@ export const withoutPaths = (text: string, pictures: readonly Picture[]): string
     .map((line) => {
       if (!line.includes('\u0000')) return line;
       const left = line.replaceAll('`\u0000`', '').replaceAll('\u0000', '');
-      return BARE_LABEL.test(left) ? '' : left;
+      return BARE_LABEL.test(left) || BARE_MARKER.test(left) ? '' : left;
     })
     .join('\n');
   return out
