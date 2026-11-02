@@ -69,8 +69,12 @@ func (l *Library) genAssetsFolder(id string) (string, error) {
 	return folder, nil
 }
 
+// imageBodyMax is the body of POST /design/image: an edit carries the marks the person drew as a base64 PNG, up to 1024 px a
+// side; the largest such PNG is about 5.6 MB as text (measured: 3000 strokes of the thinnest brush make 0.65 MB).
+const imageBodyMax = 8 << 20
+
 func (a *API) DesignImage(r *http.Request) Answer {
-	body, refused := a.Guard(r, http.MethodGet, http.MethodPost)
+	body, refused := a.guardLimit(r, imageBodyMax, http.MethodGet, http.MethodPost)
 	if refused != nil {
 		return *refused
 	}

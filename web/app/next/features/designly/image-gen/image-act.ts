@@ -114,3 +114,13 @@ export const screenBoxOf = (
     height: act.rect.h * k,
   };
 };
+
+/**
+ * The scale a frame shows its page at (a deck's slide is the page shrunk to the stage, a canvas zooms it): the page draws
+ * its buttons at the inverse, so they have one size on the screen. 1 when the frame is not laid out.
+ */
+export const frameScale = (frame: HTMLElement | null): number => {
+  if (frame === null || frame.offsetWidth <= 0) return 1;
+  const k = frame.getBoundingClientRect().width / frame.offsetWidth;
+  return Number.isFinite(k) && k >= 0.05 && k <= 8 ? Math.round(k * 1000) / 1000 : 1;
+};

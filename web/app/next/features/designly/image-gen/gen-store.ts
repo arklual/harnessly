@@ -178,6 +178,39 @@ export const startGen = async (
   }
 };
 
+/**
+ * The veil over an element while the editor draws a change of its picture (a minute or more): the page blurs the block as it
+ * does for a picture drawn from a brief. It follows the job itself, so it ends with the job even when the editor is closed.
+ */
+export const veilEdit = (
+  machine: MachineId,
+  key: string,
+  artifact: string,
+  tpl: number,
+  jobId: string,
+  name: string,
+): void => {
+  const token = (tokenSeq += 1);
+  tokens.set(key, token);
+  setRun({ key, artifact, tpl, prompt: '', count: 1, phase: GEN_PHASE.drawing, pics: [], applying: false, error: null });
+  const end = () => {
+    if (tokens.get(key) === token) dropRun(key);
+  };
+  const watch = async () => {
+    for (;;) {
+      await wait(GEN_POLL_MS);
+      if (tokens.get(key) !== token) return;
+      try {
+        const job = await readGenJob(machine, jobId, name);
+        if (job.state !== JOB_STATE.running) return end();
+      } catch {
+        return end();
+      }
+    }
+  };
+  void watch();
+};
+
 /** Writes a picture the person chose; with the run's own job, or (a run of «Другие варианты») the one it names. */
 export const chooseGen = (key: string, pic: IGenPic): Promise<void> => {
   const token = tokens.get(key);

@@ -217,3 +217,23 @@ func TestDesignImageSource(t *testing.T) {
 		t.Fatalf("not a board: %d", w.Code)
 	}
 }
+
+// The marks of an edit travel as a base64 PNG: more than the dispatcher's 1mb is taken by this route, and a body over its
+// own limit is refused with words the page shows.
+func TestDesignImageBodyLimit(t *testing.T) {
+	post := func(n int) *http.Request {
+		body := `{"overlay":"` + strings.Repeat("A", n) + `"}`
+		r := httptest.NewRequest(http.MethodPost, "/design/image", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		return r
+	}
+	if _, refused := readBody(post(3<<20), imageBodyMax); refused != nil {
+		t.Fatalf("3 MB of marks refused: %d", refused.Status)
+	}
+	if _, refused := readBody(post(3<<20), bodyLimit); refused == nil || refused.Status != http.StatusRequestEntityTooLarge {
+		t.Fatalf("the dispatcher's limit stays 1 MB: %+v", refused)
+	}
+	if _, refused := readBody(post(imageBodyMax+10), imageBodyMax); refused == nil || refused.Status != http.StatusRequestEntityTooLarge {
+		t.Fatalf("a body over the route's limit is refused: %+v", refused)
+	}
+}

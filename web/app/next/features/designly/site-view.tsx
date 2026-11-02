@@ -73,7 +73,7 @@ import { useCanvasZoom } from '@/next/features/designly/use-canvas-zoom';
 import type { MachineId } from '@/next/protocol/v2';
 import ImageActions, { type IImageOpen } from '@/next/features/designly/image-gen/image-actions';
 import { fileWriter } from '@/next/features/designly/image-gen/canvas';
-import { screenBoxOf } from '@/next/features/designly/image-gen/image-act';
+import { frameScale, screenBoxOf } from '@/next/features/designly/image-gen/image-act';
 import Icon from '@/next/ui/icon';
 import { SheetGrip, SheetScrim, useSheetDrag } from '@/next/ui/sheet';
 import Swap from '@/next/ui/swap';
@@ -604,7 +604,10 @@ const SiteView = ({
   // Whether the page draws its buttons on pictures: only where the person may change the design.
   const sendImages = () => {
     const slot = slotOf();
-    slot?.frame.contentWindow?.postMessage({ type: 'tk:images', on: latestImagesOn.current }, slot.origin);
+    slot?.frame.contentWindow?.postMessage(
+      { type: 'tk:images', on: latestImagesOn.current, scale: frameScale(slot.frame) },
+      slot.origin,
+    );
   };
   const sendAnchors = () => {
     const slot = slotOf();
@@ -789,6 +792,13 @@ const SiteView = ({
     // sendImages reads the frame of this src and the latest flag; the flag and the page say when to tell it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [imagesOn, src, reloadKey]);
+  // A zoom of the canvas shrinks or grows the page: its buttons are told the scale once the smooth step has settled.
+  useEffect(() => {
+    const timer = window.setTimeout(sendImages, 400);
+    return () => window.clearTimeout(timer);
+    // sendImages reads the frame of this src; only the zoom and the page's address change the scale.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canvas.pct, src]);
   const veilsKey = JSON.stringify(stage?.veils ?? []);
   useEffect(() => {
     sendVeils(false);

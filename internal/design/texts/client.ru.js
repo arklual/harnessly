@@ -2463,6 +2463,9 @@
   var IMG_TALL = 64;
   var IMG_PICTURE_EXT = /\.(png|jpe?g|webp)$/i;
   var imgOn = false;
+  // The scale the host shows this page at (a deck's slide is the page shrunk to the stage): the buttons are drawn at 1 / it, so
+  // they are the same size on the screen at any scale.
+  var imgScale = 1;
   var imgCss = null;
   var imgHover = null;
   var imgSlots = {};
@@ -2475,18 +2478,18 @@
     if (imgCss) return;
     imgCss = document.createElement('style');
     imgCss.setAttribute('data-tk-library-mark', '');
-    imgCss.textContent = '[data-tk-img-grp]{position:fixed;z-index:2147482900;display:flex;gap:4px;opacity:0;transform:scale(.94);pointer-events:none;'
+    imgCss.textContent = '[data-tk-img-grp]{position:fixed;z-index:2147482900;display:flex;gap:calc(4px*var(--k,1));opacity:0;transform:scale(.94);pointer-events:none;'
       + 'transition:opacity 150ms cubic-bezier(.22,1,.36,1),transform 150ms cubic-bezier(.22,1,.36,1)}'
       + '[data-tk-img-grp][data-on]{opacity:1;transform:none}[data-tk-img-grp][data-on] [data-tk-img-btn]{pointer-events:auto}'
-      + '[data-tk-img-btn]{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 11px 0 9px;'
-      + 'margin:0;border:0;border-radius:14px;background:rgba(18,18,20,.76);color:#fff;font:500 12px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:0;cursor:pointer;'
-      + 'white-space:nowrap;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 1px 5px rgba(0,0,0,.28);pointer-events:none;'
+      + '[data-tk-img-btn]{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:calc(6px*var(--k,1));height:calc(28px*var(--k,1));padding:0 calc(11px*var(--k,1)) 0 calc(9px*var(--k,1));'
+      + 'margin:0;border:0;border-radius:calc(14px*var(--k,1));background:rgba(18,18,20,.76);color:#fff;font:500 calc(12px*var(--k,1))/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;letter-spacing:0;cursor:pointer;'
+      + 'white-space:nowrap;-webkit-backdrop-filter:blur(calc(8px*var(--k,1)));backdrop-filter:blur(calc(8px*var(--k,1)));box-shadow:0 calc(1px*var(--k,1)) calc(5px*var(--k,1)) rgba(0,0,0,.28);pointer-events:none;'
       + 'transition:background-color 120ms;-webkit-tap-highlight-color:transparent;touch-action:manipulation}'
       + '[data-tk-img-btn]:hover{background:rgba(18,18,20,.92)}'
-      + '[data-tk-img-btn]:focus-visible{outline:2px solid #fff;outline-offset:1px}'
-      + '[data-tk-img-btn] svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}'
-      + '[data-tk-img-btn][data-more],[data-tk-img-grp][data-icon] [data-tk-img-btn]{width:28px;padding:0}[data-tk-img-btn][data-more] span,[data-tk-img-grp][data-icon] [data-tk-img-btn] span{display:none}'
-      + '@media (pointer:coarse){[data-tk-img-btn]{height:36px;border-radius:18px;font-size:13px}[data-tk-img-btn][data-more],[data-tk-img-grp][data-icon] [data-tk-img-btn]{width:36px}}'
+      + '[data-tk-img-btn]:focus-visible{outline:calc(2px*var(--k,1)) solid #fff;outline-offset:calc(1px*var(--k,1))}'
+      + '[data-tk-img-btn] svg{width:calc(15px*var(--k,1));height:calc(15px*var(--k,1));flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}'
+      + '[data-tk-img-btn][data-more],[data-tk-img-grp][data-icon] [data-tk-img-btn]{width:calc(28px*var(--k,1));padding:0}[data-tk-img-btn][data-more] span,[data-tk-img-grp][data-icon] [data-tk-img-btn] span{display:none}'
+      + '@media (pointer:coarse){[data-tk-img-btn]{height:calc(36px*var(--k,1));border-radius:calc(18px*var(--k,1));font-size:calc(13px*var(--k,1))}[data-tk-img-btn][data-more],[data-tk-img-grp][data-icon] [data-tk-img-btn]{width:calc(36px*var(--k,1))}}'
       + '@media (prefers-reduced-motion:reduce){[data-tk-img-grp],[data-tk-img-btn]{transition:none}}';
     document.documentElement.appendChild(imgCss);
   }
@@ -2598,12 +2601,13 @@
     var top = Math.max(0, r.top);
     var right = Math.min(innerWidth, r.right);
     var bottom = Math.min(innerHeight, r.bottom);
-    return right - left >= IMG_MIN && bottom - top >= IMG_MIN ? { left: left, top: top, width: right - left, height: bottom - top } : null;
+    return (right - left) * imgScale >= IMG_MIN && (bottom - top) * imgScale >= IMG_MIN ? { left: left, top: top, width: right - left, height: bottom - top } : null;
   }
   // The button's room is free when what is on top of its corners and middle is the picture itself or something with no
   // words and nothing to press.
   function imgFree(el, left, top, w, h, btn) {
-    var points = [[left + 2, top + 2], [left + w - 2, top + 2], [left + 2, top + h - 2], [left + w - 2, top + h - 2], [left + w / 2, top + h / 2]];
+    var e = 2 / imgScale;
+    var points = [[left + e, top + e], [left + w - e, top + e], [left + e, top + h - e], [left + w - e, top + h - e], [left + w / 2, top + h / 2]];
     for (var i = 0; i < points.length; i += 1) {
       var stack = document.elementsFromPoint(points[i][0], points[i][1]);
       var top1 = null;
@@ -2617,18 +2621,20 @@
   function imgPlaceButton(btn, el, slot) {
     var vis = imgVisible(el);
     if (!vis) { btn.removeAttribute('data-on'); return false; }
-    var small = vis.width < IMG_WIDE || vis.height < IMG_TALL;
+    var small = vis.width * imgScale < IMG_WIDE || vis.height * imgScale < IMG_TALL;
+    btn.style.setProperty('--k', String(1 / imgScale));
+    var room = IMG_ROOM / imgScale;
     if (small) btn.setAttribute('data-icon', ''); else btn.removeAttribute('data-icon');
-    var w = btn.offsetWidth || 90;
-    var h = btn.offsetHeight || 28;
+    var w = btn.offsetWidth || 90 / imgScale;
+    var h = btn.offsetHeight || 28 / imgScale;
     var left;
     var top;
     if (slot) {
       left = vis.left + (vis.width - w) / 2;
       top = vis.top + (vis.height - h) / 2;
     } else {
-      var corners = [[vis.left + vis.width - w - IMG_ROOM, vis.top + IMG_ROOM], [vis.left + IMG_ROOM, vis.top + IMG_ROOM],
-        [vis.left + vis.width - w - IMG_ROOM, vis.top + vis.height - h - IMG_ROOM], [vis.left + IMG_ROOM, vis.top + vis.height - h - IMG_ROOM]];
+      var corners = [[vis.left + vis.width - w - room, vis.top + room], [vis.left + room, vis.top + room],
+        [vis.left + vis.width - w - room, vis.top + vis.height - h - room], [vis.left + room, vis.top + vis.height - h - room]];
       var chosen = corners[0];
       for (var i = 0; i < corners.length; i += 1) {
         if (imgFree(el, corners[i][0], corners[i][1], w, h, btn)) { chosen = corners[i]; break; }
@@ -2784,7 +2790,14 @@
   window.addEventListener('message', function (event) {
     var data = event.data;
     if (!parentWin || event.source !== parentWin || event.origin !== hostOrigin || !data || typeof data !== 'object') return;
-    if (data.type === 'tk:images' && typeof data.on === 'boolean') imgSet(data.on);
+    if (data.type === 'tk:images' && typeof data.on === 'boolean') {
+      var k = Number(data.scale);
+      var next = isFinite(k) && k >= 0.05 && k <= 8 ? k : 1;
+      var moved = next !== imgScale;
+      imgScale = next;
+      imgSet(data.on);
+      if (moved && imgOn) imgSchedule();
+    }
     // The veil over a place being drawn takes its «Generate» away; when it is gone the place is looked at again.
     if (data.type === 'tk:gen') setTimeout(imgSchedule, 0);
   });

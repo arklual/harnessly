@@ -23,6 +23,7 @@ import {
 import {
   latestGenWas,
   recordGenDone,
+  veilEdit,
   type IGenApplied,
 } from '@/next/features/designly/image-gen/gen-store';
 
@@ -99,6 +100,7 @@ export const designImageHost = (p: IDesignPicture): IImageEditHost => {
       });
       const run = `${started.job.id}${RUN_SEPARATOR}${started.name}`;
       runs.set(run, { prompt: briefOf(edit), from: edit.from.id });
+      veilEdit(p.machine, p.key, p.artifact, p.tpl, started.job.id, started.name);
       return run;
     },
 

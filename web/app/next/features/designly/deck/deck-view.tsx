@@ -44,7 +44,7 @@ import { DECK_BOARD_H, DECK_BOARD_W, deckIndexOf, deckStep } from '@/next/featur
 import { DECK_KEY, useDeckKeys, type TDeckKey } from '@/next/features/designly/deck/use-deck-keys';
 import { useDeckBridge } from '@/next/features/designly/deck/use-deck-bridge';
 import ImageActions, { type IImageOpen } from '@/next/features/designly/image-gen/image-actions';
-import { screenBoxOf, type IImageAct } from '@/next/features/designly/image-gen/image-act';
+import { frameScale, screenBoxOf, type IImageAct } from '@/next/features/designly/image-gen/image-act';
 import DeckBar from '@/next/features/designly/deck/deck-bar';
 import DeckStrip, { DECK_PENDING_THUMBS } from '@/next/features/designly/deck/deck-strip';
 import DeckStage from '@/next/features/designly/deck/deck-stage';
@@ -657,7 +657,7 @@ const DeckView = (props: IDeckViewProps) => {
   const imagesOn = mayEdit && edit;
   const onImage = (said: 'hello' | IImageAct) => {
     if (said === 'hello') {
-      post({ type: 'tk:images', on: imagesOn });
+      post({ type: 'tk:images', on: imagesOn, scale: frameScale(frameRef.current) });
       return;
     }
     const at = frameRef.current?.getBoundingClientRect();
@@ -672,15 +672,30 @@ const DeckView = (props: IDeckViewProps) => {
   // The show and the recording uncover a slide's steps one by one; the editor shows them all.
   const tellMode = () => {
     post({ type: 'tk:tweaks-host', on: true, open: false });
-    post({ type: 'tk:images', on: imagesOn });
+    post({ type: 'tk:images', on: imagesOn, scale: frameScale(frameRef.current) });
     if (mode !== null) post({ type: 'tk:deck', on: true, mode });
     if (playing) post({ type: 'tk:deck-step', n: playStep });
   };
+  // The board is the stage's width shrunk to the stage: its buttons are told the scale again whenever the stage is resized.
   useEffect(() => {
-    post({ type: 'tk:images', on: imagesOn });
-    // post reads the frame on screen through a ref; only the right to change pictures changing must send it again.
+    const frame = frameRef.current;
+    const tell = () => post({ type: 'tk:images', on: imagesOn, scale: frameScale(frameRef.current) });
+    tell();
+    const stage = frame?.parentElement;
+    if (!stage) return;
+    let raf = 0;
+    const watch = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(tell);
+    });
+    watch.observe(stage);
+    return () => {
+      cancelAnimationFrame(raf);
+      watch.disconnect();
+    };
+    // post reads the frame on screen through a ref; the right to change pictures and the slide on show say when to tell it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [imagesOn]);
+  }, [imagesOn, src]);
   useEffect(() => {
     if (mode !== null) post({ type: 'tk:deck', on: true, mode });
     if (playing) post({ type: 'tk:deck-step', n: 0 });
