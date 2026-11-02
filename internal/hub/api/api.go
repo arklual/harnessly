@@ -5,6 +5,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"github.com/ly-solutions/harnessly/internal/hub/analytics"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -63,10 +64,11 @@ type Options struct {
 type Hub struct {
 	Handler http.Handler
 
-	Auth     *auth.Service
-	Spaces   *spaces.Service
-	Orgs     *orgs.Service
-	Machines *machines.Service
+	Auth      *auth.Service
+	Spaces    *spaces.Service
+	Orgs      *orgs.Service
+	Analytics *analytics.Service
+	Machines  *machines.Service
 	// Ingest pulls the machines' spend facts; nil unless HUB_USAGE_INGEST=on.
 	Ingest   *ingest.Service
 	Relay    *relay.Service
@@ -114,6 +116,7 @@ func New(o Options) (*Hub, error) {
 		OnMemberGone: func(spaceID, userID string) { px.Kick(spaceID, userID) },
 	})
 	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now})
+	h.Analytics = analytics.New(analytics.Deps{DB: db, Gate: h.Orgs.Gate, Log: log, Now: o.Now})
 	var usageSink machines.UsageSink
 	if cfg.UsageIngest {
 		// The price list starts from the runtime's own numbers; a row an administrator corrected is never overwritten.
@@ -177,6 +180,7 @@ func New(o Options) (*Hub, error) {
 	h.Auth.Mount(mux)
 	h.Spaces.Mount(mux)
 	h.Orgs.Mount(mux)
+	h.Analytics.Mount(mux)
 	h.Machines.Mount(mux)
 	if h.SSH != nil {
 		h.SSH.Mount(h.Spaces.Sub())
