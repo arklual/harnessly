@@ -25,8 +25,6 @@ import (
 const (
 	recordsFile = "records.jsonl"
 	metaFile    = "meta.json"
-	// maxLine bounds one record on disk; a real one is a few hundred bytes.
-	maxLine = 1 << 20
 	// compactBytes: the acknowledged head is cut off the file once it is this large and not smaller than the rest, so a
 	// long-running machine does not grow the file without end.
 	compactBytes = 1 << 20
