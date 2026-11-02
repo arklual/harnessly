@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type {
+  EffectResponse,
+  HubMachine,
   KpisResponse,
   MeSessionsResponse,
   MeUsageResponse,
@@ -11,7 +13,8 @@ import type {
 import type { Currency } from '../../../../hub-api/common';
 import type { LimitRule, MeLimitsResponse } from '../../../../hub-api/limits';
 import type { Member, OrgView } from '../../../../hub-api/orgs';
-import { kpiOf, peersOf, peerScore, weeksUpTo } from './analytics';
+import { accessBody, accessOf, buildMachinesList } from './machines';
+import { changeOf, effectsOf, kpiOf, peersOf, peerScore, weeksUpTo } from './analytics';
 import { buildMyOverview, forecastOf } from './member';
 import { buildOverview } from './overview';
 import { resolveScope, roleIn, viewerTeam } from './shell';
@@ -275,5 +278,113 @@ describe('overview', () => {
     const l = buildOverview(overviewLead as unknown as OverviewResponse, 'Платформа', 5);
     expect(l.byPerson?.teamName).toBe('Платформа');
     expect(l.byTeam).toBeNull();
+  });
+});
+
+describe('machines', () => {
+  const base: HubMachine = {
+    id: 'm1',
+    name: 'build',
+    hostname: 'build-1',
+    tenantId: admin.tenants[0]?.id ?? '',
+    teamId: null,
+    status: 'online',
+    disabledAt: null,
+    agentVersion: '1.0.0',
+    lastSeenAt: '2026-11-02T00:00:00Z',
+    lastActiveAt: '2026-11-02T00:00:00Z',
+    chatsRunning: 2,
+    people: [],
+    access: [],
+    problems: [],
+    cloud: null,
+  };
+  const ctx = { org: 'o', view: admin, scope: { kind: 'org', id: admin.org.id } as const };
+
+  it('counts each machine by its state, and says nothing of chats it does not count', () => {
+    const list = buildMachinesList(
+      [
+        base,
+        { ...base, id: 'm2', status: 'offline' },
+        { ...base, id: 'm3', problems: ['idle_week'] },
+        { ...base, id: 'm4', disabledAt: '2026-11-01T00:00:00Z', problems: ['disabled'] },
+        { ...base, id: 'm5', problems: ['agent_old'] },
+      ],
+      ctx,
+    );
+    expect(list.summary).toMatchObject({ total: 5, online: 2, offline: 1, idleWeek: 1, outdatedRunners: 1 });
+    expect(list.summary.chatsToday).toBeNull();
+    expect(list.groups[0]?.machines.find((m) => m.id === 'm4')?.state).toBe('disabled');
+  });
+
+  it('reads and writes access: empty is the whole tenant', () => {
+    expect(accessOf(base).mode).toBe('tenant');
+    expect(accessOf({ ...base, teamId: 't', access: [{ kind: 'team', id: 't', label: 'Т' }] }).mode).toBe(
+      'team',
+    );
+    expect(accessOf({ ...base, access: [{ kind: 'user', id: 'u', label: 'У' }] }).people).toEqual([
+      { id: 'u', name: 'У' },
+    ]);
+    expect(accessBody(base, { mode: 'tenant', personIds: [] })).toEqual([]);
+    expect(accessBody(base, { mode: 'pick', personIds: ['u'] })).toEqual([{ kind: 'user', id: 'u' }]);
+    expect(() => accessBody(base, { mode: 'team', personIds: [] })).toThrow();
+  });
+});
+
+describe('a change and its effect', () => {
+  const scope = { kind: 'team', id: 't' } as const;
+  const effect = (over: Partial<EffectResponse['effects'][number]>) => ({
+    kpi: 'completion' as const,
+    scope,
+    before: 0.5,
+    after: 0.6,
+    delta: 0.1,
+    noise: 0.01,
+    nBefore: 9,
+    nAfter: 9,
+    verdict: 'better' as const,
+    ...over,
+  });
+  const response = (effects: EffectResponse['effects']): EffectResponse => ({
+    change: {
+      id: 'c',
+      scope,
+      kind: 'default_model',
+      title: 'Sonnet',
+      at: '2026-10-09T00:00:00Z',
+      author: null,
+      source: 'detected',
+      machines: 3,
+    },
+    before: { from: '2026-10-02', to: '2026-10-09', tz: 'UTC' },
+    after: { from: '2026-10-09', to: '2026-10-16', tz: 'UTC' },
+    overlaps: [],
+    effects,
+  });
+
+  it('leaves out a KPI of too few sessions, shares in points', () => {
+    const shown = effectsOf(
+      response([effect({}), effect({ kpi: 'cache_hit', before: null, verdict: 'too_few' })]),
+    );
+    expect(shown).toHaveLength(1);
+    expect(shown[0]).toMatchObject({ kpi: 'yield', before: 50, after: 60, verdict: 'better' });
+  });
+
+  it('shows what moved rather than the noise, and a mix as noise when nothing did', () => {
+    const shown = effectsOf(
+      response([effect({ kpi: 'cache_hit', verdict: 'noise' }), effect({ verdict: 'worse' })]),
+    );
+    expect(shown.map((e) => e.verdict)).toEqual(['worse']);
+    expect(effectsOf(response([effect({ verdict: 'mixed' })]))[0]?.verdict).toBe('noise');
+  });
+
+  it('names who made it, or that the hub noticed', () => {
+    const r = response([]);
+    expect(changeOf(r.change, null)).toMatchObject({
+      kind: 'model',
+      at: '2026-10-09',
+      meta: 'хаб заметил сам',
+      effects: [],
+    });
   });
 });

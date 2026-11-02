@@ -84,7 +84,8 @@ export interface MachinesSummary {
   idleWeek: number;
   offline: number;
   chatsNow: number;
-  chatsToday: number;
+  /** Null: the hub does not count them. */
+  chatsToday: number | null;
   /** Mean CPU of reachable machines, 0..100, and the hottest one. */
   cpuMean: number | null;
   hottest: { name: string; pct: number } | null;

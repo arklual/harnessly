@@ -46,12 +46,8 @@ export const liveOrgApi = (): OrgApi => {
     ...liveAnalytics(analyticsCtx),
     ...liveMachines(() => {
       const { view, scope } = place();
-      return {
-        org: view.org.slug,
-        tenants: tenantsOf({ view, scope }),
-        teams: view.teams,
-        whole: scope.kind === 'org',
-      };
+      const team = roleIn(view, scope) === 'lead' ? viewerTeam(view, scope) : null;
+      return { org: view.org.slug, view, scope: team ? { kind: 'team', id: team } : scope };
     }),
     ...liveTeams(),
   };

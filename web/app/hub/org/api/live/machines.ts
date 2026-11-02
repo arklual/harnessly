@@ -1,141 +1,206 @@
-// Машины. The list and a machine's card read `GET /api/spaces/{id}/machines`, what the hub serves today: real names,
-// status and versions, no load or money. Team, access, restart and disable wait for `…/machines` of
-// docs/hub/analytics.md, so here they refuse instead of pretending: PATCH would quietly ignore what it does not know yet.
-import type { Machine } from '../../../lib/types';
+// Машины on `GET …/machines` and the actions of /api/machines/{id} (docs/hub/analytics.md, «Machines»). The hub holds no
+// load or hardware for a machine and no cloud provider, so those stay empty; a server's resize has nothing to go to.
+import type { HubMachine, MachinesResponse, RestartRequest } from '../../../../hub-api/analytics';
+import type { Member, OrgView, Scope as ApiScope } from '../../../../hub-api/orgs';
 import { OrgApiError } from '../errors';
 import type {
+  MachineAccess,
   MachineDetail,
   MachineGroup,
   MachinesApi,
   MachinesList,
   MachinesSummary,
   OrgMachine,
+  PersonRef,
 } from '../machines';
-import { http } from './http';
+import { http, orgPath } from './http';
+import { capsOf } from './shell';
 
 export interface MachinesCtx {
   org: string;
-  /** The tenants of the scope: one, or all of the organization. */
-  tenants: { id: string; slug: string; name: string }[];
-  teams: { id: string; name: string }[];
-  whole: boolean;
+  view: OrgView;
+  scope: ApiScope;
 }
 
-const DAY = 86_400_000;
-
-const stateOf = (m: Machine, now: number): OrgMachine['state'] => {
+const stateOf = (m: HubMachine): OrgMachine['state'] => {
+  if (m.disabledAt) return 'disabled';
   if (m.status !== 'online') return 'offline';
-  const seen = m.lastSeenAt ? Date.parse(m.lastSeenAt) : now;
-  return now - seen > 7 * DAY ? 'idle' : 'online';
+  return m.problems.includes('idle_week') ? 'idle' : 'online';
 };
 
-export const orgMachineOf = (m: Machine, t: MachinesCtx['tenants'][number], now: number): OrgMachine => {
-  const state = stateOf(m, now);
+export const orgMachineOf = (m: HubMachine, view: OrgView): OrgMachine => {
+  const tenant = view.tenants.find((t) => t.id === m.tenantId);
+  const team = view.teams.find((t) => t.id === m.teamId);
+  const state = stateOf(m);
+  const tenantCaps = capsOf(view.me, { kind: 'tenant', id: m.tenantId });
+  const teamCaps = m.teamId ? capsOf(view.me, { kind: 'team', id: m.teamId }) : undefined;
+  const canAdmin = tenantCaps?.manage ?? false;
   return {
     id: m.id,
     name: m.name,
     ownerName: null,
     purpose: null,
     kind: 'shared',
-    tenantId: t.id,
-    tenantSlug: t.slug,
-    tenantName: t.name,
-    teamId: null,
-    teamName: null,
+    tenantId: m.tenantId,
+    tenantSlug: tenant?.slug ?? '',
+    tenantName: tenant?.name ?? '',
+    teamId: m.teamId,
+    teamName: team?.name ?? null,
     state,
-    since: state === 'online' ? null : m.lastSeenAt,
+    since: state === 'online' ? null : (m.disabledAt ?? m.lastActiveAt ?? m.lastSeenAt),
     disabledBy: null,
-    disabledAt: null,
+    disabledAt: m.disabledAt,
     busy: null,
-    chats: null,
+    chats: m.status === 'online' ? m.chatsRunning : null,
     cpu: null,
     ram: null,
     disk: null,
-    hw: { cores: 0, ramGb: 0, diskGb: 0, note: `${m.os}/${m.arch}` },
+    hw: { cores: 0, ramGb: 0, diskGb: 0, note: m.hostname },
     cloud: false,
     runnerVersion: m.agentVersion,
-    runnerOutdated: false,
+    runnerOutdated: m.problems.includes('agent_old'),
     weekCostUsd: null,
     monthPriceRub: null,
-    canManage: false,
-    canAdmin: false,
-    needs: null,
+    canManage: canAdmin || (teamCaps?.manage ?? false),
+    canAdmin,
+    needs: canAdmin ? null : 'tenant_admin',
   };
 };
 
-export const buildMachinesList = (ctx: MachinesCtx, byTenant: Machine[][], now: number): MachinesList => {
-  const groups: MachineGroup[] = ctx.tenants.map((t, i) => {
-    const machines = (byTenant[i] ?? []).map((m) => orgMachineOf(m, t, now));
-    const count = (s: OrgMachine['state']) => machines.filter((m) => m.state === s).length;
+/** A list of the organization goes by tenant, of a tenant by team. */
+const groupsOf = (machines: OrgMachine[], ctx: MachinesCtx): MachineGroup[] => {
+  const byTenant = ctx.scope.kind === 'org';
+  const keys = [...new Set(machines.map((m) => (byTenant ? m.tenantId : (m.teamId ?? ''))))];
+  return keys.map((key) => {
+    const own = machines.filter((m) => (byTenant ? m.tenantId : (m.teamId ?? '')) === key);
+    const first = own[0];
+    const count = (s: OrgMachine['state']) => own.filter((m) => m.state === s).length;
     return {
-      key: t.id,
-      name: t.name,
-      sub: '',
-      tenantSlug: ctx.whole ? t.slug : null,
-      total: machines.length,
+      key: key || 'none',
+      name: byTenant ? (first?.tenantName ?? '') : (first?.teamName ?? 'Без команды'),
+      sub: !byTenant && !key ? 'машины тенанта без команды' : '',
+      tenantSlug: byTenant ? (first?.tenantSlug ?? null) : null,
+      total: own.length,
       offline: count('offline'),
       idle: count('idle'),
       online: count('online'),
       weekCostUsd: null,
-      machines: [...machines].sort((a, b) => Number(a.state === 'online') - Number(b.state === 'online')),
+      machines: own,
     };
   });
-  const sum = (f: (g: MachineGroup) => number) => groups.reduce((n, g) => n + f(g), 0);
+};
+
+export const buildMachinesList = (raw: HubMachine[], ctx: MachinesCtx): MachinesList => {
+  const machines = raw.map((m) => orgMachineOf(m, ctx.view));
+  const count = (s: OrgMachine['state']) => machines.filter((m) => m.state === s).length;
   const summary: MachinesSummary = {
-    total: sum((g) => g.total),
-    online: sum((g) => g.online),
-    idleWeek: sum((g) => g.idle),
-    offline: sum((g) => g.offline),
-    chatsNow: 0,
-    chatsToday: 0,
+    total: machines.length,
+    online: count('online'),
+    idleWeek: count('idle'),
+    offline: count('offline'),
+    chatsNow: machines.reduce((n, m) => n + (m.chats ?? 0), 0),
+    chatsToday: null,
     cpuMean: null,
     hottest: null,
     diskHot: null,
-    outdatedRunners: 0,
-    tenantsOffline: groups.filter((g) => g.offline > 0).length,
+    outdatedRunners: machines.filter((m) => m.runnerOutdated).length,
+    tenantsOffline: new Set(machines.filter((m) => m.state === 'offline').map((m) => m.tenantId)).size,
     onlineSeries: [],
     chatsSeries: [],
     loadSeries: [],
   };
   return {
     summary,
-    groups,
-    tenants: ctx.whole ? ctx.tenants.map((t) => ({ slug: t.slug, name: t.name })) : [],
+    groups: groupsOf(machines, ctx),
+    tenants: ctx.scope.kind === 'org' ? ctx.view.tenants.map((t) => ({ slug: t.slug, name: t.name })) : [],
     mlCoreUrl: null,
   };
 };
 
-const notYet = () => Promise.reject(new OrgApiError('not_ready', 'machine actions are not served yet'));
+/** Empty access in the contract is the whole tenant. */
+export const accessOf = (m: HubMachine): MachineAccess => {
+  const team = m.access.find((a) => a.kind === 'team');
+  if (m.access.length === 0) return { mode: 'tenant', people: [] };
+  if (team && m.access.length === 1) return { mode: 'team', people: [] };
+  return {
+    mode: 'pick',
+    people: m.access.filter((a) => a.kind === 'user').map((a) => ({ id: a.id, name: a.label })),
+  };
+};
 
-export const liveMachines = (ctx: () => MachinesCtx): MachinesApi => ({
-  machinesList: async () => {
+export const accessBody = (
+  m: HubMachine,
+  access: { mode: MachineAccess['mode']; personIds: string[] },
+): { kind: 'user' | 'team'; id: string }[] => {
+  if (access.mode === 'tenant') return [];
+  if (access.mode === 'pick') return access.personIds.map((id) => ({ kind: 'user' as const, id }));
+  if (access.mode === 'team' && m.teamId) return [{ kind: 'team', id: m.teamId }];
+  throw new OrgApiError('invalid_request', 'Сначала передайте машину команде.');
+};
+
+const notYet = () => Promise.reject(new OrgApiError('not_ready', 'the hub has no cloud provider to ask'));
+
+export const liveMachines = (ctx: () => MachinesCtx): MachinesApi => {
+  const list = async (): Promise<HubMachine[]> => {
     const c = ctx();
-    const lists = await Promise.all(
-      c.tenants.map((t) =>
-        http.get<{ machines: Machine[] }>(`/api/spaces/${t.id}/machines`).then((r) => r.machines),
-      ),
-    );
-    return buildMachinesList(c, lists, Date.now());
-  },
-  machineDetail: async (id): Promise<MachineDetail> => {
+    const r = await http.get<MachinesResponse>(orgPath(c.org, '/machines'), {
+      scope: `${c.scope.kind}:${c.scope.id}`,
+    });
+    return r.machines;
+  };
+
+  const detail = async (id: string): Promise<MachineDetail> => {
     const c = ctx();
-    const { machine } = await http.get<{ machine: Machine }>(`/api/machines/${id}`);
-    const tenant = c.tenants.find((t) => t.id === machine.spaceId);
-    if (!tenant) throw new OrgApiError('not_found', 'machine not in this scope');
+    const found = (await list()).find((m) => m.id === id);
+    if (!found) throw new OrgApiError('not_found', 'machine not in this scope');
+    const members = await http
+      .get<{ members: Member[] }>(orgPath(c.org, `/scopes/tenant/${found.tenantId}/members`))
+      .then((r) => r.members)
+      .catch((e: unknown) => {
+        // A lead may read only their team; the people to pick from are then the team's.
+        if (e instanceof OrgApiError && e.code === 'forbidden' && found.teamId) {
+          return http
+            .get<{ members: Member[] }>(orgPath(c.org, `/scopes/team/${found.teamId}/members`))
+            .then((r) => r.members);
+        }
+        throw e;
+      });
+    const candidates: PersonRef[] = members.map((m) => ({ id: m.userId, name: m.name || m.email }));
+    const team = c.view.teams.find((t) => t.id === found.teamId);
+    const machine = orgMachineOf(found, c.view);
     return {
-      machine: orgMachineOf(machine, tenant, Date.now()),
+      machine,
       series: { cpu: [], ram: [], disk: [] },
       plan: null,
-      access: { mode: 'tenant', people: [] },
-      candidates: [],
-      teamLabel: null,
-      audience: { team: null, tenant: 0 },
+      access: accessOf(found),
+      candidates,
+      teamLabel: machine.teamName,
+      audience: { team: team ? team.memberCount : null, tenant: members.length },
     };
-  },
-  resizeMachine: notYet,
-  restartMachine: notYet,
-  cancelRestart: notYet,
-  disableMachine: notYet,
-  enableMachine: notYet,
-  setMachineAccess: notYet,
-});
+  };
+
+  const post = async (id: string, action: string, body: unknown = {}) => {
+    await http.post(`/api/machines/${id}/${action}`, body);
+    return detail(id);
+  };
+
+  return {
+    machinesList: async () => buildMachinesList(await list(), ctx()),
+    machineDetail: detail,
+    resizeMachine: notYet,
+    restartMachine: (id, what, when) => {
+      const body: RestartRequest = { what: what === 'machine' ? 'vm' : 'runner', when };
+      return post(id, 'restart', body);
+    },
+    // The hub takes a restart and has no way yet to call it back.
+    cancelRestart: notYet,
+    disableMachine: (id) => post(id, 'disable'),
+    enableMachine: (id) => post(id, 'enable'),
+    setMachineAccess: async (id, access) => {
+      const found = (await list()).find((m) => m.id === id);
+      if (!found) throw new OrgApiError('not_found', 'machine not in this scope');
+      await http.patch(`/api/machines/${id}`, { access: accessBody(found, access) });
+      return detail(id);
+    },
+  };
+};

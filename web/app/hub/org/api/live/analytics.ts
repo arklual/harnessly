@@ -1,13 +1,17 @@
 // Аналитика on `…/kpis`, `…/kpis/{kpi}/series`, `…/changes`, `…/waste`, `…/spend` and, for a participant, `/api/me/*`
 // (docs/hub/analytics.md). Whether a difference is noise is the hub's verdict, never worked out here.
 import type {
+  Change as ApiChange,
   ChangesResponse,
+  EffectResponse,
   KpiId as ApiKpi,
   KpiSeriesResponse,
   KpisResponse,
   KpiValue,
   MeUsageResponse,
   OverviewResponse,
+  Signal as ApiSignal,
+  SignalsResponse,
   WasteResponse,
 } from '../../../../hub-api/analytics';
 import type { Scope as ApiScope } from '../../../../hub-api/orgs';
@@ -17,6 +21,9 @@ import { OrgApiError } from '../errors';
 import type {
   AnalyticsApi,
   AnalyticsData,
+  Change,
+  ChangeKind,
+  Effect,
   DeltaKind,
   Kpi,
   KpiChart,
@@ -24,10 +31,11 @@ import type {
   KpiGroup,
   KpiId,
   Peers,
+  Signal,
   Week,
 } from '../analytics';
 import { formatValue } from '../../screens/analytics/format';
-import { contractGet, http, optionalGet, orgPath } from './http';
+import { contractGet, http, orgPath } from './http';
 import { allSessions } from './member';
 
 interface KpiMeta {
@@ -205,6 +213,70 @@ export const peersOf = (r: KpisResponse): Peers | null => {
   };
 };
 
+const CHANGE_KIND: Record<ApiChange['kind'], ChangeKind> = {
+  manual: 'tool',
+  claude_version: 'tool',
+  codex_version: 'tool',
+  policy: 'tool',
+  default_model: 'model',
+  skills: 'plugins',
+  plugins: 'plugins',
+};
+
+/** A card keeps to what moved: the changes the hub tells from noise first, at most this many. */
+const EFFECTS_SHOWN = 4;
+
+export const effectsOf = (r: EffectResponse): Effect[] => {
+  const known = r.effects.flatMap((e) =>
+    e.before === null || e.after === null || e.verdict === 'too_few'
+      ? []
+      : [
+          {
+            kpi: KPI[e.kpi].id,
+            title: KPI[e.kpi].title,
+            format: KPI[e.kpi].format,
+            before: scale(e.kpi, e.before),
+            after: scale(e.kpi, e.after),
+            verdict: e.verdict === 'better' || e.verdict === 'worse' ? e.verdict : ('noise' as const),
+          },
+        ],
+  );
+  const moved = known.filter((e) => e.verdict !== 'noise');
+  return (moved.length > 0 ? moved : known).slice(0, EFFECTS_SHOWN);
+};
+
+export const changeOf = (c: ApiChange, effect: EffectResponse | null): Change => ({
+  id: c.id,
+  kind: CHANGE_KIND[c.kind],
+  title: c.title,
+  at: c.at.slice(0, 10),
+  meta: c.author?.name ?? 'хаб заметил сам',
+  effects: effect ? effectsOf(effect) : [],
+});
+
+const SIGNAL_SECTION: Record<NonNullable<ApiSignal['action']>['kind'], Signal['action']['section']> = {
+  raise_limit: 'teams',
+  move_account: 'teams',
+  open_machine: 'machines',
+  resend_invite: 'teams',
+  register_account: 'teams',
+  open_kpi: 'analytics',
+  open_chat: 'overview',
+  open_prices: 'overview',
+};
+
+const signalOf = (s: ApiSignal): Signal => ({
+  id: s.id,
+  tone: s.severity === 'critical' ? 'high' : 'mid',
+  title: s.title,
+  text: s.detail,
+  action: s.action
+    ? { label: s.action.label, section: SIGNAL_SECTION[s.action.kind] }
+    : { label: 'Открыть', section: 'overview' },
+});
+
+const WASTE_TONES = ['violet', 'rose', 'amber', 'teal'] as const;
+
 const apiIdOf = (id: KpiId): ApiKpi => {
   const found = (Object.keys(KPI) as ApiKpi[]).find((k) => KPI[k].id === id);
   if (!found) throw new OrgApiError('not_found', `unknown KPI ${id}`);
@@ -246,15 +318,11 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
     const c = ctx();
     let lastChange = null;
     if (c.role !== 'member') {
-      try {
-        const { changes } = await contractGet<ChangesResponse>(orgPath(c.org, '/changes'), {
-          scope: scopeParam(c),
-        });
-        const last = changes[changes.length - 1];
-        lastChange = last ? { id: last.id, title: last.title, at: last.at.slice(0, 10) } : null;
-      } catch (e) {
-        if (!(e instanceof OrgApiError && e.code === 'not_ready')) throw e;
-      }
+      const { changes } = await contractGet<ChangesResponse>(orgPath(c.org, '/changes'), {
+        scope: scopeParam(c),
+      });
+      const last = [...changes].sort((x, y) => x.at.localeCompare(y.at)).pop();
+      lastChange = last ? { id: last.id, title: last.title, at: last.at.slice(0, 10) } : null;
     }
     return { weeks, defaultPeriod, lastChange };
   },
@@ -283,18 +351,24 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
       };
     }
     const scope = scopeParam(c);
-    const [kpis, overview, waste, changes] = await Promise.all([
+    const [kpis, overview, waste, changes, signals] = await Promise.all([
       contractGet<KpisResponse>(orgPath(c.org, '/kpis'), { scope, ...range(period), ...cmp, series: 'team' }),
       contractGet<OverviewResponse>(orgPath(c.org, '/overview'), { scope, ...range(period) }),
-      optionalGet<WasteResponse>(orgPath(c.org, '/waste'), { scope, ...range(period) }),
-      optionalGet<ChangesResponse>(orgPath(c.org, '/changes'), { scope, ...range(period) }),
+      contractGet<WasteResponse>(orgPath(c.org, '/waste'), { scope, ...range(period) }),
+      contractGet<ChangesResponse>(orgPath(c.org, '/changes'), { scope, ...range(period) }),
+      contractGet<SignalsResponse>(orgPath(c.org, '/signals'), { scope }),
     ]);
-    const items = (waste?.items ?? []).map((w) => ({
+    const effects = await Promise.all(
+      changes.changes.map((ch) =>
+        contractGet<EffectResponse>(orgPath(c.org, `/changes/${ch.id}/effect`), { scope }),
+      ),
+    );
+    const items = waste.items.map((w, i) => ({
       id: w.kind,
       title: w.title,
       text: w.hint,
       usd: w.amount.usd,
-      tone: 'violet' as const,
+      tone: WASTE_TONES[i % WASTE_TONES.length] ?? 'violet',
     }));
     return {
       scopeLabel: c.label,
@@ -304,20 +378,8 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
         mrs: overview.tiles.mrs.value ?? 0,
       },
       kpis: kpis.kpis.map(kpiOf),
-      signals: [],
-      changes: (changes?.changes ?? []).map((ch) => ({
-        id: ch.id,
-        kind:
-          ch.kind === 'plugins' || ch.kind === 'skills'
-            ? 'plugins'
-            : ch.kind === 'default_model'
-              ? 'model'
-              : 'tool',
-        title: ch.title,
-        at: ch.at,
-        meta: ch.author?.name ?? 'хаб заметил сам',
-        effects: [],
-      })),
+      signals: signals.signals.map(signalOf),
+      changes: changes.changes.map((ch, i) => changeOf(ch, effects[i] ?? null)),
       waste: items.length
         ? { wasteUsd: items.reduce((n, w) => n + w.usd, 0), totalUsd: overview.spend.list.usd, items }
         : null,
@@ -335,7 +397,8 @@ export const liveAnalytics = (ctx: () => AnalyticsCtx): AnalyticsApi => ({
       contractGet<KpiSeriesResponse>(path, { scope, ...range(compare), by: 'day' }),
     ]);
     const days = now.points.map((p) => p.day);
-    const value = (v: number | null) => scale(api, v ?? 0);
+    // A bucket of too few sessions is a gap in the line, never a zero.
+    const value = (v: number | null) => scaled(api, v);
     const lines = (now.splits ?? [{ key: 'all', label: c.label, points: now.points }]).map((s) => ({
       id: s.key,
       name: s.label,

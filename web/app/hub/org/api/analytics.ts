@@ -145,7 +145,8 @@ export interface AnalyticsData {
 export interface SeriesLine {
   id: string;
   name: string;
-  values: number[];
+  /** Null: too few sessions that day, a gap in the line. */
+  values: (number | null)[];
 }
 
 export interface Marker {
@@ -163,7 +164,7 @@ export interface KpiChart {
   /** Lines by team, or by person for a lead; one «Мои» for a participant. */
   lines: SeriesLine[];
   /** The same value for the compare range, day by day, aligned to the period's first day. */
-  compareLine: number[];
+  compareLine: (number | null)[];
   /** The selected period inside `days`. */
   periodFrom: number;
   periodTo: number;

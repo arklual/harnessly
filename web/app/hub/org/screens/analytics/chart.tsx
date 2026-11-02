@@ -51,10 +51,18 @@ interface Props {
   periodName: string;
 }
 
-const total = (lines: KpiChart['lines'], i: number, stacked: boolean): number => {
-  const sum = lines.reduce((s, l) => s + (l.values[i] ?? 0), 0);
-  return stacked ? sum : sum / Math.max(1, lines.length);
+/** A day none of the lines knows stays a gap; a mean goes over the lines that know it. */
+const total = (lines: KpiChart['lines'], i: number, stacked: boolean): number | null => {
+  const known = lines.flatMap((l) => {
+    const v = l.values[i];
+    return v === null || v === undefined ? [] : [v];
+  });
+  if (known.length === 0) return null;
+  const sum = known.reduce((s, v) => s + v, 0);
+  return stacked ? sum : sum / known.length;
 };
+
+const knownOnly = (values: (number | null)[]): number[] => values.flatMap((v) => (v === null ? [] : [v]));
 
 export default function KpiChartView({
   chart,
@@ -87,7 +95,7 @@ export default function KpiChartView({
         backgroundColor: surface,
         borderColor: grid,
         textStyle: { color: css('--k-text-primary'), fontSize: 12 },
-        valueFormatter: (v: unknown) => fmt(Number(v)),
+        valueFormatter: (v: unknown) => (typeof v === 'number' ? fmt(v) : '—'),
       },
     };
     if (mode === 'compare') {
@@ -96,7 +104,7 @@ export default function KpiChartView({
       const now = Array.from({ length: n }, (_, i) => total(chart.lines, from + i, stacked));
       const cmp = chart.compareLine.slice(0, n);
       const labels = Array.from({ length: n }, (_, i) => dayLabel(chart.days[from + i] ?? ''));
-      const peak = Math.max(...now, ...cmp, 1);
+      const peak = Math.max(...knownOnly(now), ...knownOnly(cmp), 1);
       return {
         ...base,
         grid: { left: 48, right: 16, top: 24, bottom: 28 },

@@ -122,18 +122,11 @@ export const liveMember = (): MemberApi => {
     },
     requestMoreLimit: async () => {
       if (!rule) throw new OrgApiError('invalid_request', 'Лимита нет: просить больше не у кого.');
-      try {
-        await http.post('/api/me/limit-requests', {
-          amountUsd: rule.amount,
-          reason: 'Просит больше с экрана «Обзор»',
-          scope: rule.scope,
-        });
-      } catch (e) {
-        if (e instanceof OrgApiError && e.code === 'not_found') {
-          throw new OrgApiError('not_ready', 'limit requests are not served yet');
-        }
-        throw e;
-      }
+      await http.post('/api/me/limit-requests', {
+        amountUsd: rule.amount,
+        reason: 'Просит больше с экрана «Обзор»',
+        scope: rule.scope,
+      });
       return { sent: true as const };
     },
   };

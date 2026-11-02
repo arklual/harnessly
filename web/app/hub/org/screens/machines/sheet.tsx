@@ -107,6 +107,7 @@ const Body = ({ id, mlUrl, onChanged }: { id: string; mlUrl: string | null; onCh
     : stateOf(m, now);
   const disabled = m.state === 'disabled' && !busyKind;
   const locked = busyKind !== null;
+  const restartNote = m.canManage ? undefined : hint('team_lead');
   const hint = (who: 'tenant_admin' | 'team_lead' | 'org_admin' | null) =>
     who === 'tenant_admin'
       ? 'Может поменять: админ тенанта'
@@ -159,71 +160,77 @@ const Body = ({ id, mlUrl, onChanged }: { id: string; mlUrl: string | null; onCh
         </a>
       )}
 
-      <h3 className="hm-h">Нагрузка за сутки</h3>
-      <div className="hm-loads">
-        {load.map((r) => (
-          <div key={r.k} className="hm-loads__row">
-            <span>{r.k}</span>
-            <Spark values={r.s} hot={(r.v ?? 0) >= 85} />
-            <b data-hot={(r.v ?? 0) >= 85 || undefined}>{r.v === null ? '—' : `${r.v}%`}</b>
+      {load.some((r) => r.v !== null || r.s.length > 0) && (
+        <>
+          <h3 className="hm-h">Нагрузка за сутки</h3>
+          <div className="hm-loads">
+            {load.map((r) => (
+              <div key={r.k} className="hm-loads__row">
+                <span>{r.k}</span>
+                <Spark values={r.s} hot={(r.v ?? 0) >= 85} />
+                <b data-hot={(r.v ?? 0) >= 85 || undefined}>{r.v === null ? '—' : `${r.v}%`}</b>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </>
+      )}
 
-      <section className="hm-sec">
-        <div className="hm-sec__head">
-          <h3 className="hm-h">Ресурсы</h3>
-          {edit !== 'resources' && m.cloud && !disabled && (
-            <Button
-              size="xs"
-              disabled={!m.canAdmin || locked}
-              title={!m.canAdmin ? hint(m.needs) : undefined}
-              onClick={() => setEdit('resources')}
-            >
-              Изменить
-            </Button>
+      {(m.cloud || m.hw.cores > 0) && (
+        <section className="hm-sec">
+          <div className="hm-sec__head">
+            <h3 className="hm-h">Ресурсы</h3>
+            {edit !== 'resources' && m.cloud && !disabled && (
+              <Button
+                size="xs"
+                disabled={!m.canAdmin || locked}
+                title={!m.canAdmin ? hint(m.needs) : undefined}
+                onClick={() => setEdit('resources')}
+              >
+                Изменить
+              </Button>
+            )}
+          </div>
+          {edit === 'resources' && d.plan ? (
+            <ResourceEditor
+              m={m}
+              plan={d.plan}
+              pending={resize.pending}
+              error={resize.error}
+              onCancel={() => {
+                resize.reset();
+                setEdit(null);
+              }}
+              onApply={(to) =>
+                void work('resize', () => resize.run(to)).then((ok) => {
+                  if (ok) setEdit(null);
+                })
+              }
+            />
+          ) : (
+            <>
+              <div className="hm-res">
+                <div>
+                  <b>{m.hw.cores}</b>
+                  <small>{plural(m.hw.cores, 'ядро', 'ядра', 'ядер')}</small>
+                </div>
+                <div>
+                  <b>{gb(m.hw.ramGb)}</b>
+                  <small>память</small>
+                </div>
+                <div>
+                  <b>{gb(m.hw.diskGb)}</b>
+                  <small>диск</small>
+                </div>
+              </div>
+              <p className="hm-note">
+                {m.cloud
+                  ? `Сервер в Selectel${m.monthPriceRub !== null ? ` · ${rub(m.monthPriceRub)} в месяц` : ''}`
+                  : 'Ноутбук — ресурсы меняются только на самой машине'}
+              </p>
+            </>
           )}
-        </div>
-        {edit === 'resources' && d.plan ? (
-          <ResourceEditor
-            m={m}
-            plan={d.plan}
-            pending={resize.pending}
-            error={resize.error}
-            onCancel={() => {
-              resize.reset();
-              setEdit(null);
-            }}
-            onApply={(to) =>
-              void work('resize', () => resize.run(to)).then((ok) => {
-                if (ok) setEdit(null);
-              })
-            }
-          />
-        ) : (
-          <>
-            <div className="hm-res">
-              <div>
-                <b>{m.hw.cores}</b>
-                <small>{plural(m.hw.cores, 'ядро', 'ядра', 'ядер')}</small>
-              </div>
-              <div>
-                <b>{gb(m.hw.ramGb)}</b>
-                <small>память</small>
-              </div>
-              <div>
-                <b>{gb(m.hw.diskGb)}</b>
-                <small>диск</small>
-              </div>
-            </div>
-            <p className="hm-note">
-              {m.cloud
-                ? `Сервер в Selectel${m.monthPriceRub !== null ? ` · ${rub(m.monthPriceRub)} в месяц` : ''}`
-                : 'Ноутбук — ресурсы меняются только на самой машине'}
-            </p>
-          </>
-        )}
-      </section>
+        </section>
+      )}
 
       <section className="hm-sec">
         <div className="hm-sec__head">
@@ -259,6 +266,7 @@ const Body = ({ id, mlUrl, onChanged }: { id: string; mlUrl: string | null; onCh
         ) : (
           <>
             <p className="hm-note">{accessSummary(d)}</p>
+            <p className="hm-note">Пока это только запись: открыть машину может любой в тенанте.</p>
             {d.access.mode === 'pick' && (
               <div className="hm-chips">
                 {d.access.people.map((p) => (
@@ -273,8 +281,8 @@ const Body = ({ id, mlUrl, onChanged }: { id: string; mlUrl: string | null; onCh
       <footer className="hm-foot">
         <Button
           icon={<RotateCw size={14} />}
-          disabled={!m.canManage || locked || disabled}
-          title={!m.canManage ? hint('team_lead') : undefined}
+          disabled={!m.canManage || locked || disabled || m.state === 'offline'}
+          title={m.state === 'offline' ? 'Машина не на связи' : restartNote}
           onClick={() => {
             restart.reset();
             setDlg('restart');

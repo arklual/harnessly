@@ -87,15 +87,17 @@ export const RestartDialog = ({
         </>
       }
     >
-      <Seg
-        label="Что перезапустить"
-        value={what}
-        onChange={setWhat}
-        options={[
-          { value: 'runner', label: 'Раннер' },
-          { value: 'machine', label: 'Всю машину' },
-        ]}
-      />
+      {m.cloud && (
+        <Seg
+          label="Что перезапустить"
+          value={what}
+          onChange={setWhat}
+          options={[
+            { value: 'runner', label: 'Раннер' },
+            { value: 'machine', label: 'Всю машину' },
+          ]}
+        />
+      )}
       <p className="hm-dlg__text">
         {what === 'runner'
           ? 'Перезапустится только раннер harnessly — займёт около 30 секунд. Помогает, когда чаты зависают или не стартуют.'

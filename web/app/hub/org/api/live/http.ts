@@ -9,6 +9,8 @@ const CODES: Record<string, OrgApiError['code']> = {
   last_admin: 'last_admin',
   not_found: 'not_found',
   invalid_request: 'invalid_request',
+  no_recipient: 'no_recipient',
+  restart_unsupported: 'restart_unsupported',
 };
 
 export type Query = Record<string, string | number | undefined>;
@@ -55,6 +57,7 @@ export const http = {
   get: <T>(path: string, query?: Query) => call<T>('GET', path, undefined, query),
   post: <T>(path: string, body: unknown = {}) => call<T>('POST', path, body),
   put: <T>(path: string, body: unknown = {}) => call<T>('PUT', path, body),
+  patch: <T>(path: string, body: unknown = {}) => call<T>('PATCH', path, body),
   del: (path: string) => call<undefined>('DELETE', path),
 };
 
@@ -71,13 +74,3 @@ export const contractGet = async <T>(path: string, query?: Query): Promise<T> =>
 };
 
 export const orgPath = (org: string, rest = ''): string => `/api/orgs/${encodeURIComponent(org)}${rest}`;
-
-/** The same, for a part of a screen that can stand without it: null while the hub does not serve it. */
-export const optionalGet = async <T>(path: string, query?: Query): Promise<T | null> => {
-  try {
-    return await contractGet<T>(path, query);
-  } catch (e) {
-    if (e instanceof OrgApiError && e.code === 'not_ready') return null;
-    throw e;
-  }
-};

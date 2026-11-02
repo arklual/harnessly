@@ -57,7 +57,7 @@ const Tiles = ({ l, org }: { l: MachinesList; org: boolean }) => {
         icon={<MessagesSquare size={15} />}
         title="Чаты сейчас"
         viz={<MiniBars values={s.chatsSeries} />}
-        line={`${num(s.chatsNow)} идут · ${num(s.chatsToday)} за сегодня`}
+        line={`${num(s.chatsNow)} идут${s.chatsToday === null ? '' : ` · ${num(s.chatsToday)} за сегодня`}`}
       />
       {org ? (
         <>

@@ -13,6 +13,8 @@ export class OrgApiError extends Error {
     | 'forbidden'
     | 'self_change'
     | 'last_admin'
+    | 'no_recipient'
+    | 'restart_unsupported'
     | 'not_found'
     | 'not_ready'
     | 'network'
@@ -35,6 +37,10 @@ export const orgErrorText = (e: unknown): string => {
       return e.needs ? `${lead} Может поменять: ${WHO[e.needs]}.` : lead;
     }
     if (e.code === 'last_admin') return 'Нельзя снять последнего администратора организации.';
+    if (e.code === 'no_recipient')
+      return 'Лимит поднять некому: в организации нет того, кто может это сделать.';
+    if (e.code === 'restart_unsupported')
+      return 'Раннер на этой машине старый и не умеет перезапускаться отсюда. Сначала обновите его.';
     if (e.code === 'not_found') return 'Такого нет.';
     if (e.code === 'not_ready') return 'Живые данные хаба ещё не подключены.';
     if (e.code === 'network') return 'Нет связи с хабом.';
