@@ -2,6 +2,7 @@ package design
 
 import (
 	"encoding/json"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -70,5 +71,31 @@ func TestRecordLogRedactsSecrets(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), RecordMask) || !strings.Contains(string(raw), `"label":"ok"`) {
 		t.Fatalf("masking lost the shape: %s", raw)
+	}
+}
+
+func TestRecordLogRedactsEveryFormOfASecret(t *testing.T) {
+	const secret = `p@ss w"rd/9&x`
+	forms := []string{secret, url.QueryEscape(secret), url.PathEscape(secret), strings.ReplaceAll(url.QueryEscape(secret), "+", "%20"),
+		strings.ToLower(url.QueryEscape(secret))}
+	j, _ := json.Marshal(secret)
+	forms = append(forms, string(j[1:len(j)-1]))
+	for _, f := range forms {
+		lg := RecordLog{Events: []RecordEvent{{Type: "open", URL: "https://x.test/a/" + f + "?k=" + f + "#" + f, Title: "t " + f, Text: f}}}
+		lg.redact([]string{secret})
+		raw, _ := json.Marshal(lg)
+		if leaks(raw, []string{secret}) {
+			t.Errorf("form %q survived: %s", f, raw)
+		}
+		if lg.Events[0].URL != "https://x.test/a/"+RecordMask {
+			t.Errorf("address %q", lg.Events[0].URL)
+		}
+	}
+	// the last check sees a secret that no masking caught
+	for _, f := range forms[:5] {
+		raw, _ := json.Marshal(RecordLog{Events: []RecordEvent{{Type: "key", Text: "a " + f + " b"}}})
+		if !leaks(raw, []string{secret}) {
+			t.Errorf("leak of %q not seen", f)
+		}
 	}
 }

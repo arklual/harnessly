@@ -2,11 +2,13 @@ package design
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -263,23 +265,117 @@ type RecordEvent struct {
 // RecordMask is what the log shows instead of a secret or a password field's text.
 const RecordMask = "••••••••"
 
-// redact puts the mask over every spelling of a secret value in the log's text fields. A value too short to be told from
-// other text (under 3 characters) is masked only where the step said it was a secret.
-func (lg *RecordLog) redact(values []string) {
-	var olds []string
-	for _, v := range values {
-		if len(v) >= 3 {
-			olds = append(olds, v, url.QueryEscape(v))
+// secretForms is every spelling a secret may take in a log: as it is, escaped for a query, a path and the browser's
+// encodeURIComponent (a space is %20), in hex of either case, and as JSON text.
+func secretForms(values []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(f string) {
+		if f != "" && !seen[f] {
+			seen[f] = true
+			out = append(out, f)
 		}
 	}
-	if len(olds) == 0 {
+	for _, v := range values {
+		if len(v) < 3 {
+			continue
+		}
+		q := url.QueryEscape(v)
+		comp := strings.ReplaceAll(q, "+", "%20")
+		for _, f := range []string{v, q, url.PathEscape(v), comp} {
+			add(f)
+			add(strings.ToLower(f))
+		}
+		if j, err := json.Marshal(v); err == nil {
+			add(string(j[1 : len(j)-1]))
+		}
+	}
+	// longest first, so a form that holds another is masked whole
+	sort.Slice(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
+	return out
+}
+
+// redact puts the mask over every spelling of a secret value in the log's text fields and drops the query and the
+// fragment of every address (they carry tokens). A value under 3 characters is masked only where the step said it was a
+// secret.
+func (lg *RecordLog) redact(values []string) {
+	for i := range lg.Events {
+		lg.Events[i].URL = stripURL(lg.Events[i].URL)
+	}
+	forms := secretForms(values)
+	if len(forms) == 0 {
 		return
 	}
-	r := strings.NewReplacer(replacerPairs(olds, RecordMask)...)
+	r := strings.NewReplacer(replacerPairs(forms, RecordMask)...)
 	for i := range lg.Events {
 		e := &lg.Events[i]
-		e.On, e.Label, e.Text, e.URL, e.Title = r.Replace(e.On), r.Replace(e.Label), r.Replace(e.Text), r.Replace(e.URL), r.Replace(e.Title)
+		e.On, e.Label, e.Text, e.URL, e.Title, e.Key = r.Replace(e.On), r.Replace(e.Label), r.Replace(e.Text), r.Replace(e.URL), r.Replace(e.Title), r.Replace(e.Key)
 	}
+}
+
+// stripURL is an address without its query and fragment.
+func stripURL(raw string) string {
+	if i := strings.IndexAny(raw, "?#"); i >= 0 {
+		return raw[:i]
+	}
+	return raw
+}
+
+// leaks says whether a secret is in the log's JSON in any form: raw, JSON-unescaped, or percent-decoded.
+func leaks(raw []byte, values []string) bool {
+	var short []string
+	for _, v := range values {
+		if len(v) >= 3 {
+			short = append(short, v)
+		}
+	}
+	if len(short) == 0 {
+		return false
+	}
+	has := func(s string) bool {
+		for _, v := range short {
+			if strings.Contains(s, v) || strings.Contains(strings.ToLower(s), strings.ToLower(v)) {
+				return true
+			}
+		}
+		return false
+	}
+	if has(string(raw)) {
+		return true
+	}
+	var doc any
+	if json.Unmarshal(raw, &doc) != nil {
+		return true
+	}
+	var walk func(any) bool
+	walk = func(x any) bool {
+		switch t := x.(type) {
+		case string:
+			if has(t) {
+				return true
+			}
+			if d, err := url.PathUnescape(t); err == nil && has(d) {
+				return true
+			}
+			if d, err := url.QueryUnescape(t); err == nil && has(d) {
+				return true
+			}
+		case []any:
+			for _, e := range t {
+				if walk(e) {
+					return true
+				}
+			}
+		case map[string]any:
+			for k, e := range t {
+				if has(k) || walk(e) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return walk(doc)
 }
 
 func replacerPairs(olds []string, mask string) []string {

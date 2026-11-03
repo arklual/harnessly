@@ -867,10 +867,8 @@ func Record(ctx context.Context, sc *RecordScenario, opt RecordOptions) (*Record
 	if err != nil {
 		return nil, err
 	}
-	for _, v := range r.secret {
-		if len(v) >= 3 && bytes.Contains(raw, []byte(v)) {
-			return nil, errors.New(locale.Pick("a secret's value got into the log: nothing is kept", "значение секрета попало в журнал: ничего не сохранено"))
-		}
+	if leaks(raw, r.secret) {
+		return nil, errors.New(locale.Pick("a secret's value got into the log: nothing is kept", "значение секрета попало в журнал: ничего не сохранено"))
 	}
 	if err := os.Rename(partVideo, finalVideo); err != nil {
 		return nil, err
