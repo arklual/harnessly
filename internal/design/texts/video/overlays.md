@@ -37,6 +37,10 @@ player with the mouse, and you can do the same by command. Never edit `meta/` by
 - Do not stack more than three overlays at one moment. Give a reader about 0.35 s per word, the first word appears no earlier than
   the thing it names.
 
+- Two overlays must not stand on each other at the same time. `add` and `set` answer with a warning (`overlaps`: the ids) when the
+  box crosses another one by more than a fifth while both are on screen; the change is saved, move one or shift its times. A highlight
+  is an area and is not counted. The text color of a plate is kept at 4.5:1 or better by the layer itself.
+
 ## 9:16
 
 The same list serves both formats. Without anything else, the 9:16 frame moves each overlay into the **safe zone** (6 % at the sides,

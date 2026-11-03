@@ -266,3 +266,25 @@ func TestVideoOverlayToolsAndRoutes(t *testing.T) {
 		t.Fatalf("seconds became ms: %+v", list)
 	}
 }
+
+func TestVideoOverlayClashes(t *testing.T) {
+	mk := func(id string, x, y float64, at int64, out *int64) VideoOverlay {
+		o := videoOverlayDefaults(VideoOverlayCaption)
+		o.ID, o.X, o.Y, o.W, o.H, o.At, o.Out = id, x, y, 0.3, 0.1, at, out
+		return o
+	}
+	end := int64(1000)
+	list := []VideoOverlay{mk("a", 0.1, 0.1, 0, nil), mk("b", 0.15, 0.12, 500, nil), mk("c", 0.1, 0.1, 2000, nil), mk("d", 0.6, 0.6, 0, nil), mk("e", 0.1, 0.1, 0, &end)}
+	got := VideoOverlayClashes(list, "a")
+	if len(got) != 3 || got[0] != "b" || got[1] != "c" || got[2] != "e" {
+		t.Fatalf("a clashes with %v", got)
+	}
+	if got := VideoOverlayClashes(list, "d"); len(got) != 0 {
+		t.Fatalf("d stands alone: %v", got)
+	}
+	hl := mk("h", 0.1, 0.1, 0, nil)
+	hl.Kind = VideoOverlayHighlight
+	if got := VideoOverlayClashes(append(list, hl), "h"); got != nil {
+		t.Fatalf("a highlight is an area: %v", got)
+	}
+}
