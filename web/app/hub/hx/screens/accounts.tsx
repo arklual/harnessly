@@ -10,6 +10,7 @@ import { useOrg } from '../../org/context';
 import { useLoad } from '../../org/hooks';
 import { Titles } from '../shell';
 import { Btn, Drawer, Icon, initial } from '../ui';
+import { fromUsdExact } from '../../org/screens/overview/format';
 import { plural, rub, usd } from './overview/fmt';
 import { useUrl } from './teams/url';
 import '../styles/accounts.css';
@@ -99,7 +100,9 @@ const Row = ({ a, sub, onOpen }: { a: Account; sub: string; onOpen: () => void }
     </span>
     <span className="ac-pay">{a.discovered ? 'не указано' : FUNDING[a.funding]}</span>
     <span className="ac-who">{peopleLine(a)}</span>
-    <span className="ac-num">{a.kind === 'subscription' && a.feeUsd > 0 ? `${usd(a.feeUsd)}/мес` : '—'}</span>
+    <span className="ac-num" title={a.kind === 'subscription' && a.feeUsd > 0 ? `${usd(a.feeUsd)} в месяц` : undefined}>
+      {a.kind === 'subscription' && a.feeUsd > 0 ? `${fromUsdExact(a.feeUsd)}/мес` : '—'}
+    </span>
     <span className="ac-num">
       <b>{rub(a.monthRub)}</b>
     </span>
@@ -142,8 +145,8 @@ const Card = ({
         <small>в этом месяце по прайсу API</small>
       </div>
       <div>
-        <b>{a.kind === 'subscription' && a.feeUsd > 0 ? usd(a.feeUsd) : '—'}</b>
-        <small>абонентская плата в месяц</small>
+        <b>{a.kind === 'subscription' && a.feeUsd > 0 ? fromUsdExact(a.feeUsd) : '—'}</b>
+        <small>{a.kind === 'subscription' && a.feeUsd > 0 ? `абонентская плата в месяц · ${usd(a.feeUsd)}` : 'абонентская плата в месяц'}</small>
       </div>
       <div>
         <b>{a.people.length}</b>
@@ -452,7 +455,7 @@ const Screen = () => {
           title="Аккаунты"
           lead={
             data
-              ? `${list.length} ${plural(list.length, 'аккаунт', 'аккаунта', 'аккаунтов')} · ${rub(totalRub)} по прайсу в этом месяце${feesUsd > 0 ? ` · абонентская ${usd(feesUsd)} в месяц` : ''}`
+              ? `${list.length} ${plural(list.length, 'аккаунт', 'аккаунта', 'аккаунтов')} · ${rub(totalRub)} по прайсу в этом месяце${feesUsd > 0 ? ` · абонентская ${fromUsdExact(feesUsd)} в месяц` : ''}`
               : 'Подписки и ключи, на которых работают агенты'
           }
         />
