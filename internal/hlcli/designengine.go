@@ -25,7 +25,8 @@ model whose only tool is Artifact, allowed to read (and, the first time, to make
 design type on your account, which it remembers). The files are checked against their checksums and kept as a release
 in the engine folder; new projects start on the newest one, existing ones stay on theirs until you upgrade them.
 
-  --canvas URL   read from this canvas of the design type instead of the remembered one (or a new one)
+  --canvas URL   read from this canvas of the design type instead of the remembered one (or a new one), and remember
+                 it; for a machine whose policy refuses making a canvas: make one in your browser
   --claude PATH  the Claude Code binary (default: claude on PATH)
   --model MODEL  the session's model (default: haiku)
   --dir DIR      the engine folder (default: $RUNTIME_DESIGN_ENGINE_DIR, else design-engine in the runtime's data folder)
