@@ -47,7 +47,7 @@ func TestBothServicesInstallEverythingForBothAgents(t *testing.T) {
 	if !res.Changed() {
 		t.Fatal("nothing written")
 	}
-	for _, name := range []string{"harnessly", "boards", "artifacts"} {
+	for _, name := range []string{"harnessly", "apps", "boards", "artifacts"} {
 		for _, p := range []string{
 			filepath.Join(d.codex, "skills", "harnessly", name, "SKILL.md"),
 			filepath.Join(ClaudePluginDir(d.data), "skills", name, "SKILL.md"),

@@ -37,7 +37,7 @@ func TestDocsListNamesEveryPageInOrder(t *testing.T) {
 	}
 	got := out.String()
 	view, over, ref := strings.Index(got, "views"), strings.Index(got, "overview"), strings.Index(got, "reference")
-	if view < 0 || over < 0 || ref < 0 || view > over || over > ref {
+	if view < 0 || over < 0 || ref < 0 || over > view || view > ref {
 		t.Fatalf("the list: %q", got)
 	}
 }

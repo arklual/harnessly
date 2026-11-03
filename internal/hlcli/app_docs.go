@@ -20,7 +20,14 @@ func docsPages(guide fs.FS) ([]docsPage, error) {
 	if err != nil {
 		return nil, err
 	}
-	sort.Strings(files)
+	// The overview first, then the numbered pages, then the reference.
+	sort.Slice(files, func(i, j int) bool {
+		a, b := path.Base(files[i]), path.Base(files[j])
+		if (a == "README.md") != (b == "README.md") {
+			return a == "README.md"
+		}
+		return a < b
+	})
 	files = append(files, "apps.md")
 	pages := make([]docsPage, 0, len(files))
 	for _, file := range files {
