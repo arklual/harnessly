@@ -1,0 +1,345 @@
+/* Connections: Settings → Connections. The connections as rows of one card (the name above everything else; rename and
+   «disconnect?» open under the row, removal folds it with .hx-reveal, a new row slides in), the paste field under them,
+   and the card of what a pasted link turned out to be, which slides in and fades out. */
+
+/* The product's mark: its letters on its own colour */
+.hx-conn-glyph {
+  --hx-conn-c: var(--hx-fg-2);
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--hx-conn-c);
+  color: #fff;
+  font-size: 12px;
+  font-weight: var(--hx-weight-semibold);
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.hx-conn-glyph[data-size='md'] {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+.hx-conn-glyph[data-kind='jira'] {
+  --hx-conn-c: #0c66e4;
+}
+.hx-conn-glyph[data-kind='confluence'] {
+  --hx-conn-c: #1868db;
+}
+.hx-conn-glyph[data-kind='youtrack'] {
+  --hx-conn-c: #e8336d;
+}
+.hx-conn-glyph[data-kind='linear'] {
+  --hx-conn-c: #5e6ad2;
+}
+.hx-conn-glyph[data-kind='gitlab'] {
+  --hx-conn-c: #e24329;
+}
+.hx-conn-glyph[data-kind='github'],
+.hx-conn-glyph[data-kind='notion'],
+.hx-conn-glyph[data-kind='outline'] {
+  --hx-conn-c: #24292f;
+}
+.hx-conn-glyph[data-kind='gitea'] {
+  --hx-conn-c: #609926;
+}
+.hx-conn-glyph[data-kind='bitbucket'] {
+  --hx-conn-c: #2684ff;
+}
+.hx-conn-glyph[data-kind='redmine'] {
+  --hx-conn-c: #b32024;
+}
+.hx-conn-glyph[data-kind='yandex-tracker'] {
+  --hx-conn-c: #fc3f1d;
+}
+.hx-conn-glyph[data-kind='azure-devops'] {
+  --hx-conn-c: #0078d4;
+}
+.hx-conn-glyph[data-kind='mediawiki'] {
+  --hx-conn-c: #3366cc;
+}
+.hx-conn-glyph[data-kind='bookstack'] {
+  --hx-conn-c: #0288d1;
+}
+.hx-conn-glyph[data-kind='wikijs'] {
+  --hx-conn-c: #1976d2;
+}
+html[data-theme='dark'] .hx-conn-glyph[data-kind='github'],
+html[data-theme='dark'] .hx-conn-glyph[data-kind='notion'],
+html[data-theme='dark'] .hx-conn-glyph[data-kind='outline'] {
+  --hx-conn-c: #e6e8eb;
+  color: #16181d;
+}
+
+/* The list */
+.hx-conn-wrap {
+  animation: hx-conn-in 320ms var(--hx-ease-out) backwards;
+}
+.hx-conn-wrap + .hx-conn-wrap .hx-conn-row {
+  border-top: 1px solid var(--hx-border);
+}
+@keyframes hx-conn-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.hx-conn-row__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 8px 10px 16px;
+}
+.hx-conn-row__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.hx-conn-row__name {
+  overflow: hidden;
+  color: var(--hx-fg-1);
+  font-size: var(--hx-text-md);
+  font-weight: var(--hx-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-conn-row__sub {
+  overflow: hidden;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-conn-row__state,
+.hx-conn-row__ok {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: var(--hx-text-xs);
+  line-height: 1.4;
+}
+.hx-conn-row__state {
+  color: var(--hx-danger);
+}
+.hx-conn-row__ok {
+  color: var(--hx-success);
+  animation: hx-conn-in 240ms var(--hx-ease-out) backwards;
+}
+.hx-conn-row__primary {
+  flex: none;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-conn-row__spin {
+  flex: none;
+  color: var(--hx-fg-3);
+  animation: hx-spin 800ms linear infinite;
+}
+.hx-conn-row__more {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--hx-fg-2);
+  cursor: pointer;
+  transition: background-color var(--hx-dur-xs) ease;
+}
+.hx-conn-row__more:hover,
+.hx-conn-row__more[data-popup-open] {
+  background: var(--hx-bg-hover);
+}
+.hx-conn-row__more:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.hx-conn-row__panel {
+  display: grid;
+  gap: 8px;
+  padding: 0 16px 16px 64px;
+}
+.hx-conn-row__confirm {
+  margin: 0;
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-sm);
+  line-height: 1.5;
+}
+.hx-conn-row__buttons,
+.hx-conn-found__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.hx-conn-row__err {
+  padding: 0 16px 14px 64px;
+}
+
+/* Loading */
+.hx-conn-sk {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+.hx-conn-sk__row {
+  height: 40px;
+}
+
+/* The paste field and the found card */
+.hx-conn-empty {
+  margin: 0;
+  padding: 16px 16px 0;
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-sm);
+  line-height: 1.5;
+}
+.hx-conn-form {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px 16px;
+}
+.hx-conn-form__paste,
+.hx-conn-form__field {
+  display: grid;
+  gap: 6px;
+}
+.hx-conn-form__label {
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-xs);
+  font-weight: var(--hx-weight-medium);
+}
+.hx-conn-form__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hx-conn-form__line .hx-set__input {
+  flex: 1;
+  min-width: 0;
+}
+.hx-conn-found {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--hx-border);
+  border-radius: 14px;
+  background: var(--hx-bg-window);
+  transform-origin: 50% 0;
+  animation: hx-conn-found-in 320ms var(--hx-ease-out) backwards;
+}
+.hx-conn-found[data-state='closing'] {
+  animation: hx-conn-out 200ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+@keyframes hx-conn-found-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+}
+@keyframes hx-conn-out {
+  to {
+    opacity: 0;
+    transform: translateY(-3px) scale(0.985);
+  }
+}
+.hx-conn-found__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.hx-conn-found__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.hx-conn-found__name {
+  color: var(--hx-fg-1);
+  font-size: var(--hx-text-md);
+  font-weight: var(--hx-weight-semibold);
+}
+.hx-conn-found__sub {
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-xs);
+}
+.hx-conn-found__addr {
+  overflow: hidden;
+  color: var(--hx-fg-3);
+  font-family: var(--hx-font-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-conn-found .hx-segmented {
+  justify-self: start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.hx-conn-found__note {
+  margin: 0;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-sm);
+}
+.hx-conn-found__token {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  color: var(--hx-accent);
+  font-size: var(--hx-text-sm);
+  text-decoration: none;
+}
+.hx-conn-found__token:hover {
+  text-decoration: underline;
+}
+
+/* Apps' foot leads here */
+.hx-set__foot-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hx-accent);
+  font: inherit;
+  cursor: pointer;
+}
+.hx-set__foot-link:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 600px) {
+  .hx-conn-row__head {
+    padding-left: 12px;
+  }
+  .hx-conn-row__panel,
+  .hx-conn-row__err {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .hx-conn-form {
+    padding: 12px;
+  }
+  .hx-conn-form__line {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hx-conn-wrap,
+  .hx-conn-row__ok,
+  .hx-conn-found,
+  .hx-conn-found[data-state='closing'] {
+    animation: none;
+  }
+}

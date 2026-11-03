@@ -416,9 +416,12 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(notifyBotRoutes(d)...)
 	f.Add(askRoutes(d, ref.c)...)
 	f.Add(secretRoutes(d, ref.c)...)
+	f.Add(connectionRoutes(d)...)
 	f.Add(appRoutes(d, ref.c)...)
 	f.Add(v2Routes(d, ref.c)...)
 	if w := webConfigFromEnv(cfg.Standalone()); w != nil {
+		conns := connectionsFor(d)
+		w.connHosts = func() []string { return connectionHosts(conns) }
 		f.Add(gate.Route{Match: w.matches, Handler: w.handler()})
 	}
 	if cfg.Standalone() {
