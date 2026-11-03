@@ -66,6 +66,7 @@ import { useSidebarApps } from '@/next/bindings/use-sidebar-apps';
 import AppMainPage from '@/next/bindings/app-main';
 import AppDocPage from '@/next/bindings/app-doc';
 import AppsListPage from '@/next/bindings/apps-list';
+import HelpPage from '@/next/bindings/help';
 import { AppConfirmHost } from '@/next/features/app-views/confirm';
 import LegacyScreen, { LEGACY_SCREEN, ManageScreen } from '@/next/legacy/screens';
 import {
@@ -628,6 +629,13 @@ const Shell = ({ owner }: IShellProps) => {
       onManageMachines={() => openScreen({ kind: ROUTE.settings, section: 'machines' })}
       people={<PeopleBlock machine={noV2 ? null : model.active} />}
       apps={sidebarApps}
+      help={{
+        current: route.kind === ROUTE.help,
+        onOpen: () => {
+          navigate({ kind: ROUTE.help, page: null });
+          setDrawerOpen(false);
+        },
+      }}
       designs={
         workingDesigns && {
           rows: workingDesigns,
@@ -795,6 +803,7 @@ const Shell = ({ owner }: IShellProps) => {
         route.kind !== ROUTE.invite &&
         route.kind !== ROUTE.tasks &&
         route.kind !== ROUTE.apps &&
+        route.kind !== ROUTE.help &&
         route.kind !== ROUTE.app &&
         route.kind !== ROUTE.appDoc &&
         route.kind !== ROUTE.settings && (
@@ -900,6 +909,15 @@ const Shell = ({ owner }: IShellProps) => {
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.apps && model.active && (
         <AppsListPage key={model.active} machine={model.active} onOpenDrawer={() => setDrawerOpen(true)} />
+      )}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.help && model.active && (
+        <HelpPage
+          key={model.active}
+          machine={model.active}
+          page={route.page}
+          anchor={route.anchor ?? null}
+          onOpenDrawer={() => setDrawerOpen(true)}
+        />
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.app && model.active && (
         <AppMainPage

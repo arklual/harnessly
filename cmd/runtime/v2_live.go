@@ -190,7 +190,7 @@ func newV2Live(d deps, c *core) *v2Live {
 		}
 	}
 	v.srv.HandoffDraft = (&v2Handoff{rt: v.rt, runtimeFile: os.Getenv("RUNTIME_SIDE_CHAT_CONFIG")}).Draft
-	v.srv.Files = &v2Files{record: v.rt.Record, touched: v.rt.Touched}
+	v.srv.Files = &v2Files{record: v.rt.Record, touched: v.rt.Touched, delivered: v.rt.Delivered}
 	v.srv.Tasks = v.rt.Tasks
 	if terminals != nil {
 		v.srv.Rewind = v.rt
