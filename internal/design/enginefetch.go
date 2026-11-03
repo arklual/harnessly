@@ -69,11 +69,8 @@ type FetchResult struct {
 	Files   int    `json:"files"`
 }
 
-// FetchEngine fetches the type's current release into the engine folder, unless it is there already.
-func FetchEngine(ctx context.Context, o FetchOptions) (FetchResult, error) {
-	if o.Dir == "" {
-		return FetchResult{}, errors.New("no engine folder")
-	}
+// prepare fills in the defaults and the session, and returns the session's working folder, which the caller removes.
+func (o *FetchOptions) prepare() (string, error) {
 	if o.TypeURL == "" {
 		o.TypeURL = DefaultEngineTypeURL
 	}
@@ -86,34 +83,61 @@ func FetchEngine(ctx context.Context, o FetchOptions) (FetchResult, error) {
 	if o.Log == nil {
 		o.Log = func(string) {}
 	}
+	work, err := os.MkdirTemp("", "design-engine-")
+	if err != nil {
+		return "", err
+	}
+	if o.session != nil {
+		return work, nil
+	}
+	if o.Claude == "" {
+		o.Claude = "claude"
+	}
+	bin, err := exec.LookPath(o.Claude)
+	if err != nil {
+		os.RemoveAll(work)
+		return "", fmt.Errorf("Claude Code is not installed here (%s): install it and log in with your account first", o.Claude)
+	}
+	if o.Hook == "" {
+		os.RemoveAll(work)
+		return "", errors.New("no hook command")
+	}
+	settings := filepath.Join(work, "settings.json")
+	hooks := map[string]any{"hooks": map[string]any{"PreToolUse": []any{map[string]any{"matcher": "*",
+		"hooks": []any{map[string]any{"type": "command", "command": o.Hook}}}}}}
+	raw, _ := json.Marshal(hooks)
+	if err := os.WriteFile(settings, raw, 0o600); err != nil {
+		os.RemoveAll(work)
+		return "", err
+	}
+	o.session = claudeSession(bin, o.Model, o.Budget, settings, work)
+	return work, nil
+}
+
+// CheckEngine is the type's current release. It reads the release's name only, so it needs no canvas and saves nothing.
+func CheckEngine(ctx context.Context, o FetchOptions) (string, error) {
+	work, err := o.prepare()
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(work)
+	release, _, err := engineCheck(ctx, o)
+	return release, err
+}
+
+// FetchEngine fetches the type's current release into the engine folder, unless it is there already.
+func FetchEngine(ctx context.Context, o FetchOptions) (FetchResult, error) {
+	if o.Dir == "" {
+		return FetchResult{}, errors.New("no engine folder")
+	}
 	if err := os.MkdirAll(o.Dir, 0o755); err != nil {
 		return FetchResult{}, err
 	}
-	work, err := os.MkdirTemp("", "design-engine-")
+	work, err := o.prepare()
 	if err != nil {
 		return FetchResult{}, err
 	}
 	defer os.RemoveAll(work)
-	if o.session == nil {
-		if o.Claude == "" {
-			o.Claude = "claude"
-		}
-		bin, err := exec.LookPath(o.Claude)
-		if err != nil {
-			return FetchResult{}, fmt.Errorf("Claude Code is not installed here (%s): install it and log in with your account first", o.Claude)
-		}
-		if o.Hook == "" {
-			return FetchResult{}, errors.New("no hook command")
-		}
-		settings := filepath.Join(work, "settings.json")
-		hooks := map[string]any{"hooks": map[string]any{"PreToolUse": []any{map[string]any{"matcher": "*",
-			"hooks": []any{map[string]any{"type": "command", "command": o.Hook}}}}}}
-		raw, _ := json.Marshal(hooks)
-		if err := os.WriteFile(settings, raw, 0o600); err != nil {
-			return FetchResult{}, err
-		}
-		o.session = claudeSession(bin, o.Model, o.Budget, settings, work)
-	}
 
 	o.Log("Reading the current release of the design type with your Claude account")
 	release, files, err := engineCheck(ctx, o)

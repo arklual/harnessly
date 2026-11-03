@@ -192,6 +192,50 @@ func TestFetchEngineRemembersTheCanvasItWasGiven(t *testing.T) {
 	}
 }
 
+func TestCheckEngineNeedsNoCanvas(t *testing.T) {
+	session := func(_ context.Context, prompt string, _ []string) (string, error) {
+		if !strings.Contains(prompt, `"type_url"`) || strings.Contains(prompt, `"publish"`) {
+			t.Fatalf("only the type is read: %s", prompt)
+		}
+		return "RELEASE 100-ab\nFILE artifact-type/dc-runtime.js", nil
+	}
+	release, err := CheckEngine(context.Background(), FetchOptions{session: session})
+	if err != nil || release != "100-ab" {
+		t.Fatalf("release %q, %v", release, err)
+	}
+}
+
+func TestFetchIsNotOfferedWhereTheMachineRestrictsArtifact(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "managed-settings.json")
+	old := managedSettingsFiles
+	managedSettingsFiles = []string{file}
+	t.Cleanup(func() { managedSettingsFiles = old })
+	status := func(dir string) string {
+		l := New(Config{LibraryDir: t.TempDir(), ReleasesDir: dir, Texts: Texts{CLI: "acme"}})
+		defer l.StopWatching()
+		return l.Engine().Fetch
+	}
+	dir := t.TempDir()
+	if got := status(dir); got == "" {
+		t.Fatal("no enforced settings: the command is offered")
+	}
+	for matcher, offered := range map[string]bool{"Artifact": false, "Artifact|Bash": false, "*": false, "Bash": true} {
+		if err := os.WriteFile(file, []byte(`{"hooks":{"PreToolUse":[{"matcher":"`+matcher+`"}]}}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got := status(dir); (got != "") != offered {
+			t.Fatalf("matcher %q: command %q", matcher, got)
+		}
+	}
+	if err := os.WriteFile(file, []byte(`{"hooks":{"PreToolUse":[{"matcher":"Artifact"}]}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeCanvas(dir, "https://claude.ai/artifact/mine")
+	if got := status(dir); got == "" {
+		t.Fatal("a remembered canvas needs no publishing: the command is offered")
+	}
+}
+
 func TestNewProjectGetsOwnEngineWithoutFetching(t *testing.T) {
 	root := t.TempDir()
 	l := New(Config{LibraryDir: root, Texts: Texts{CLI: "acme"}})

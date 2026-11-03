@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Once a day on a machine logged in to claude.ai: read the vendor's current release of the board engine and, when it has
-# not been compared yet, compare it with the built-in engine. See docs/design-engine-upstream.md.
+# Once a day on a machine logged in to claude.ai: read the name of the vendor's current release of the board engine and
+# report each release once, compared with the built-in engine when a canvas is named. See docs/design-engine-upstream.md.
 #   DESIGN_ENGINE_WATCH_CORPUS       folder of control boards (required)
 #   DESIGN_ENGINE_WATCH_OUT          where the engine and the reports go (default ~/.harnessly/design-engine-watch)
-#   DESIGN_ENGINE_WATCH_CANVAS       canvas of the design type to read from (default: the remembered one, or a new one)
+#   DESIGN_ENGINE_WATCH_CANVAS       canvas of the design type to download from; without it releases are only reported
 #   DESIGN_ENGINE_WATCH_PARITY_ARGS  more arguments of the comparison, split on spaces (--playwright DIR, --sample N)
-#   DESIGN_ENGINE_WATCH_NOTIFY       command run once per release with the report's path, the release and the comparison's
-#                                    exit code; when it fails the next run calls it again
+#   DESIGN_ENGINE_WATCH_NOTIFY       command run once per release with the report's path ("" when not compared), the release
+#                                    and the comparison's exit code ("skipped"); when it fails the next run calls it again
 set -euo pipefail
 
 corpus="${DESIGN_ENGINE_WATCH_CORPUS:?name the control boards folder}"
@@ -16,12 +16,23 @@ mkdir -p "$out"
 
 field() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s)[process.argv[1]]))' "$1"; }
 
-# A folder of its own: a release in the machine's engine folder would move this machine's new projects onto it.
-fetch=(harnessly --json design engine fetch --dir "$out/engine")
-if [ -n "${DESIGN_ENGINE_WATCH_CANVAS:-}" ]; then
-  fetch+=(--canvas "$DESIGN_ENGINE_WATCH_CANVAS")
+release="$(harnessly --json design engine check | field release)"
+if [ -e "$out/$release.notified" ]; then
+  exit 0
 fi
-fetched="$("${fetch[@]}")"
+
+# Comparing needs the release's engine, and downloading it needs a canvas. Without one the release is only reported.
+if [ -z "${DESIGN_ENGINE_WATCH_CANVAS:-}" ]; then
+  printf 'release %s: not compared, no canvas\n' "$release"
+  if [ -n "${DESIGN_ENGINE_WATCH_NOTIFY:-}" ]; then
+    "$DESIGN_ENGINE_WATCH_NOTIFY" "" "$release" skipped
+  fi
+  : >"$out/$release.notified"
+  exit 0
+fi
+
+# A folder of its own: a release in the machine's engine folder would move this machine's new projects onto it.
+fetched="$(harnessly --json design engine fetch --dir "$out/engine" --canvas "$DESIGN_ENGINE_WATCH_CANVAS")"
 release="$(printf '%s' "$fetched" | field release)"
 engine="$(printf '%s' "$fetched" | field engine)"
 case "$engine" in
