@@ -199,9 +199,9 @@ describe('Settings → Connections', { timeout: 20_000 }, () => {
     const calls: { url: string; method: string; body: string }[] = [];
     setFetch(async (url, init) => {
       const method = init.method ?? 'GET';
-      calls.push({ url: pathOf(url), method, body: String(init.body ?? '') });
       // An older runtime without MCP: the MCP part stays hidden.
       if (pathOf(url).endsWith('/mcp')) return new Response('', { status: 404 });
+      calls.push({ url: pathOf(url), method, body: String(init.body ?? '') });
       if (pathOf(url).endsWith('/connections/detect')) return json(200, { detection: jiraDC });
       if (method === 'POST' && pathOf(url).endsWith('/connections')) return json(200, { connection: conn() });
       return json(200, { connections: [], kinds: ['jira'] });

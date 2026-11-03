@@ -249,7 +249,9 @@ describe('Settings → Connections → MCP servers', { timeout: 20_000 }, () => 
     // The binding takes the kept server into the list.
     rerender(<McpSection {...p} mcp={{ servers: [kept], catalog }} />);
     expect(await screen.findByText(/needs a token here/)).toBeTruthy();
-    expect((screen.getAllByLabelText('Header').at(-1) as HTMLInputElement).value).toBe('X-API-Key');
+    // The paste card folds away; the row's form stays.
+    await waitFor(() => expect(screen.getAllByLabelText('Header')).toHaveLength(1));
+    expect((screen.getByLabelText('Header') as HTMLInputElement).value).toBe('X-API-Key');
     expect(screen.getAllByText('Create a token').at(-1)?.closest('a')?.getAttribute('href')).toBe(
       'https://acme.dev/tokens',
     );
