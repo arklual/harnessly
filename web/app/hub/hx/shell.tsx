@@ -179,7 +179,8 @@ const Nav = ({ onPick }: { onPick: () => void }) => {
       {groups.map((g) => (
         <GroupItems key={g.label || 'main'} label={g.label}>
           {g.items.map((it) => {
-            const on = it.section === section;
+            // The page of one team is a part of «Команды» for the admin, whose menu has no item of its own for it.
+            const on = it.section === section || (it.section === 'teams' && section === 'team');
             const off = !it.section;
             return (
               <div className="hx-nav__group" key={it.id}>
@@ -297,7 +298,7 @@ export const HxShell = ({ children }: { children: ReactNode }) => {
         <User />
       </aside>
       <main className="hx-main" data-view="settings">
-        <section className="hx-set">
+        <section className="hx-set" data-page="true">
           <div className="hx-set__page">
             <div className="hx-set__page-in">
               <LayerCtx.Provider value={layer}>{children}</LayerCtx.Provider>

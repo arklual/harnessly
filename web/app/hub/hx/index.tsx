@@ -15,6 +15,7 @@ const SCREENS: Record<Section, ReturnType<typeof lazy>> = {
   analytics: lazy(() => import('./screens/analytics')),
   machines: lazy(() => import('./screens/machines')),
   teams: lazy(() => import('./screens/teams')),
+  team: lazy(() => import('./screens/team')),
   env: lazy(() => import('./screens/env')),
 };
 
