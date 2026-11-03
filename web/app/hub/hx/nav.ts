@@ -49,6 +49,6 @@ export const navOf = (role: Role, teamName: string | null, features: readonly st
 export const hxSectionsOf = (role: Role, features: readonly string[]): Section[] => {
   const env: Section[] = features.includes('env') ? ['env'] : [];
   return role === 'member'
-    ? ['overview', 'analytics', ...env]
+    ? ['overview', 'analytics', 'machines', ...env]
     : ['overview', 'analytics', 'machines', 'teams', ...env];
 };
