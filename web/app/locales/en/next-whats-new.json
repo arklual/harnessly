@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-03b.queueNote.title": "The chat queue reads cleanly",
+  "next.whatsNew.2026-11-03b.queueNote.text": "When the agent is stopped, the reason and “Resume sending” no longer overlap.",
   "next.whatsNew.2026-11-03a.files.title": "The agent gets any file you attach",
   "next.whatsNew.2026-11-03a.files.text": "A PDF, an archive, a sheet or a text file attached to a message now reaches the agent, not just pictures. Up to 50 MB each.",
   "next.whatsNew.2026-11-02q.paneOverview.title": "Overview in the pane shows every device whole",
