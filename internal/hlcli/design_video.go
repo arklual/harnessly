@@ -34,7 +34,7 @@ const (
 // videoPoll is the pause between two looks at a running render; tests shorten it.
 var videoPoll = 2 * time.Second
 
-const videoUsage = "design video needs a subcommand: guide, get, scene, frame, check, render, comments"
+const videoUsage = "design video needs a subcommand: guide, get, scene, frame, check, render, comments, record"
 
 func (c *cli) designVideo(args []string) error {
 	if len(args) == 0 {
@@ -59,6 +59,8 @@ func (c *cli) designVideo(args []string) error {
 		return c.videoRender(rest)
 	case "comments", "comment":
 		return c.videoComments(rest)
+	case "record":
+		return c.videoRecord(rest)
 	}
 	return usageErr("unknown design video command %q (%s)", sub, videoUsage)
 }
@@ -651,12 +653,12 @@ func (c *cli) videoComments(args []string) error {
 	return nil
 }
 
-const videoHelp = `harnessly design video guide|get|scene|frame|check|render|comments
+const videoHelp = `harnessly design video guide|get|scene|frame|check|render|comments|record
 
 A video project is a deck whose boards are scenes. Lengths are set only with these commands; never edit meta/ by hand.
 Times: 8s, 1.5s, 1500ms, 0:06 (m:ss) or plain seconds. Add --json for the runtime's answer.
 
-  harnessly design video guide [basics|director|motion|engines|check]
+  harnessly design video guide [basics|director|motion|engines|check|record]
       the rules of video work, read when needed: the basics, how to run the work, animation, other engines, what to verify
   harnessly design video get <project>
       scenes with start, length (set or auto), transition, moments, words, open comments; the renders' freshness
@@ -676,6 +678,8 @@ Times: 8s, 1.5s, 1500ms, 0:06 (m:ss) or plain seconds. Add --json for the runtim
       render the mp4 (--scene: only that scene's clip, --draft: half size, never published); --wait shows progress
   harnessly design video comments <project> [--open]
       the comments on moments and stretches, with the frame each was made on
+  harnessly design video record <project> <script.yaml> [--name NAME]
+      record the interface of a site from a script of actions (clip and log in records/); see "design video record --help"
 
 <scene> is a page's id, its board file or its title. Scene text goes through "design notes set" (it is the subtitles).
 `
