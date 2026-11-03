@@ -15,7 +15,17 @@ import type { LimitRule, MeLimitsResponse } from '../../../../hub-api/limits';
 import type { Member, OrgView } from '../../../../hub-api/orgs';
 import { spentOf } from '../../money';
 import { accessBody, accessOf, buildMachinesList } from './machines';
-import { changeOf, effectsOf, kpiOf, peersOf, peerScore, weeksUpTo } from './analytics';
+import {
+  changeOf,
+  chartWindow,
+  effectsOf,
+  kpiOf,
+  metaOf,
+  peersOf,
+  peerScore,
+  wasteDetail,
+  weeksUpTo,
+} from './analytics';
 import { buildMyOverview, forecastOf } from './member';
 import { buildOverview } from './overview';
 import { resolveScope, roleIn, viewerTeam } from './shell';
@@ -263,6 +273,29 @@ describe('analytics', () => {
     expect(peerScore(v(0.6, 'up'), v(0.5, 'up'))).toBeCloseTo(1);
     expect(peerScore(v(0.6, 'down'), v(0.5, 'down'))).toBeCloseTo(-1);
     expect(peerScore(v(null, 'up'), v(0.5, 'up'))).toBe(0);
+  });
+
+  it('draws a month of days ending a week after the period, never past today', () => {
+    const period = { from: '2026-10-19', to: '2026-10-25' };
+    expect(chartWindow(period, '2026-12-01')).toEqual({ from: '2026-10-03', to: '2026-11-02' });
+    expect(chartWindow(period, '2026-10-27')).toEqual({ from: '2026-09-28', to: '2026-10-28' });
+  });
+
+  it('leaves the sources of a number as the hub gave them', () => {
+    expect(
+      wasteDetail({
+        kind: 'failed_tools',
+        title: '',
+        hint: '',
+        amount: { usd: 1, shown: 1 },
+        share: 0.114,
+        sessions: 7,
+      }),
+    ).toEqual([
+      { label: 'Сессий', value: '7' },
+      { label: 'Доля расхода', value: '11%' },
+    ]);
+    expect(metaOf({ author: null })).toBe('хаб заметил сам');
   });
 
   it('offers whole weeks ending with the current one', () => {
