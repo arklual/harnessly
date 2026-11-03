@@ -220,10 +220,10 @@ func (c *ghClient) Search(ctx context.Context, q Query) ([]Issue, error) {
 func (c *ghClient) Issue(ctx context.Context, key string) (*Issue, error) {
 	repo, num, ok := strings.Cut(strings.TrimSpace(key), "#")
 	n, err := strconv.Atoi(num)
-	if !ok || err != nil || n <= 0 || strings.Count(repo, "/") != 1 || strings.HasPrefix(repo, "/") || strings.HasSuffix(repo, "/") {
+	if !ok || err != nil || n <= 0 || !ValidRepo(repo) {
 		return nil, ErrNotFound
 	}
-	path := "repos/" + repo + "/issues/" + num
+	path := "repos/" + repo + "/issues/" + strconv.Itoa(n)
 	var raw ghIssue
 	if _, err := c.get(ctx, path, "", &raw); err != nil {
 		return nil, err

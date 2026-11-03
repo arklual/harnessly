@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"syscall"
 	"time"
@@ -254,4 +255,22 @@ func Millis(ms int64) time.Time {
 		return time.Time{}
 	}
 	return time.UnixMilli(ms).UTC()
+}
+
+// repoNameRe is one owner or repository name as code hosts allow them.
+var repoNameRe = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
+
+// ValidRepo says whether s is exactly "owner/repo" with safe names, so it can go into an API path as it is: no
+// "..", no extra segments, no characters a path or query would read differently.
+func ValidRepo(s string) bool {
+	owner, name, ok := strings.Cut(s, "/")
+	if !ok {
+		return false
+	}
+	for _, part := range []string{owner, name} {
+		if !repoNameRe.MatchString(part) || part == "." || part == ".." {
+			return false
+		}
+	}
+	return true
 }

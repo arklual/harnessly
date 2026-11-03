@@ -259,6 +259,9 @@ func (c *giteaClient) Search(ctx context.Context, q Query) ([]Issue, error) {
 	args := []string{"type", "issues", "state", state, "limit", strconv.Itoa(q.LimitOr(30)), "q", text}
 	path := "repos/issues/search?"
 	if strings.Contains(q.Project, "/") {
+		if !ValidRepo(q.Project) {
+			return nil, fmt.Errorf("%w: bad repository %q", ErrNotFound, q.Project)
+		}
 		path = "repos/" + q.Project + "/issues?"
 		if q.Mine {
 			me, err := c.Me(ctx)
@@ -291,12 +294,14 @@ func (c *giteaClient) Search(ctx context.Context, q Query) ([]Issue, error) {
 
 func (c *giteaClient) Issue(ctx context.Context, key string) (*Issue, error) {
 	repo, num, ok := strings.Cut(key, "#")
-	if !ok || strings.Count(repo, "/") != 1 {
+	if !ok || !ValidRepo(repo) {
 		return nil, fmt.Errorf("%w: bad issue key %q", ErrNotFound, key)
 	}
-	if n, err := strconv.Atoi(num); err != nil || n <= 0 {
+	n, err := strconv.Atoi(num)
+	if err != nil || n <= 0 {
 		return nil, fmt.Errorf("%w: bad issue key %q", ErrNotFound, key)
 	}
+	num = strconv.Itoa(n)
 	var raw giteaIssue
 	if _, err := c.get(ctx, "repos/"+repo+"/issues/"+num, &raw); err != nil {
 		return nil, err
