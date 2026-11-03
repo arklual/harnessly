@@ -127,10 +127,29 @@
   flex: 1 1 auto;
   width: 100%;
   min-height: 26px;
-  /* Up to 40% of the screen and 320 px, then the text scrolls inside the field; the chips and the bar do not. */
-  max-height: min(40dvh, 320px);
+  /* Up to a third of the screen and 280 px, as on Sinopia's start, then the text scrolls inside the field; the chips and
+     the bar do not. A text that goes on past an edge fades there (use-fit-field.ts marks the edges). */
+  max-height: min(30dvh, 280px);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hx-border-strong) transparent;
+  --fade-top: 0px;
+  --fade-bottom: 0px;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    transparent
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    #000 var(--fade-top),
+    #000 calc(100% - var(--fade-bottom)),
+    transparent
+  );
   padding: 0;
   border: 0;
   outline: 0;
@@ -138,6 +157,12 @@
   background: none;
   color: var(--hx-fg-1);
   font: inherit;
+}
+.hx-dock .hx-composer__input[data-fade-top='true'] {
+  --fade-top: 20px;
+}
+.hx-dock .hx-composer__input[data-fade-bottom='true'] {
+  --fade-bottom: 20px;
 }
 /* Listening: the field's own text is clear and the layer over it shows the same words, the fresh ones fading in. */
 .hx-dock .hx-composer[data-rec='true'] .hx-composer__input {
@@ -1021,6 +1046,7 @@
   }
   .hx-dock .hx-composer__input {
     min-height: 22px;
+    max-height: min(26dvh, 240px);
   }
   .hx-model {
     height: 32px;
@@ -1213,7 +1239,10 @@
   max-width: calc(var(--hx-feed-max) + 120px);
   margin: 0 auto;
   z-index: 2;
-  transform: translateY(calc(-50cqh + 50% + var(--hx-space-5) + 40px));
+  /* Its top edge stands where a one-line field's does and the field grows down from there, never up over the greeting
+     (Sinopia's start does the same); it stops at the stage's bottom and only then pushes up. */
+  --hx-dock-rest: 126px;
+  transform: translateY(min(calc(-50cqh + 100% - var(--hx-dock-rest) / 2 + var(--hx-space-5) + 40px), 0px));
 }
 .hx-hello__busy {
   margin-top: 10px;
@@ -1226,6 +1255,7 @@
     left: calc(var(--hx-space-3) + env(safe-area-inset-left));
     right: calc(var(--hx-space-3) + env(safe-area-inset-right));
     bottom: calc(var(--hx-space-2) + max(env(safe-area-inset-bottom), var(--hx-kb, 0px)));
+    --hx-dock-rest: 98px;
   }
   /* As in the design, the field stays under the greeting on a phone too, and goes down over the keyboard when it opens */
   .hx-stage[data-phase='home'] > .hx-dock[data-keyboard='open'] {
@@ -1240,7 +1270,9 @@
 }
 @keyframes hx-dock-down {
   from {
-    transform: translateY(calc(-50cqh + 50% + var(--hx-space-5) + 40px));
+    transform: translateY(
+      min(calc(-50cqh + 100% - var(--hx-dock-rest, 126px) / 2 + var(--hx-space-5) + 40px), 0px)
+    );
   }
 }
 /* Only from a chat: from Designly the field flies in and the dock is already in its place (the design's one dock does
