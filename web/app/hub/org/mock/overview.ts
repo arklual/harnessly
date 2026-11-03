@@ -1,5 +1,14 @@
 // Mock numbers of Обзор: the board «Хаб», scenes Обзор for the admin and the lead.
-import type { OverviewApi, OverviewData, PersonSpend, Signal } from '../api/overview';
+import type {
+  OverviewApi,
+  OverviewData,
+  PersonSpend,
+  Signal,
+  SpendCut,
+  SpendDetail,
+  SpendLine,
+  SpendSpan,
+} from '../api/overview';
 import { later, type MockCtx } from './ctx';
 
 const HOUR = 3_600_000;
@@ -14,21 +23,21 @@ const SIGNALS: Signal[] = [
     severity: 'critical',
     title: 'Фронт: бюджет кончится 26 октября',
     detail: 'потрачено 110 из 120 тыс ₽ — темп выше обычного',
-    action: { label: 'Поднять лимит или урезать', section: 'teams' },
+    action: { label: 'Поднять лимит или урезать', section: 'teams', query: 't=tm-front&dlg=limit' },
   },
   {
     id: 's-tool',
     severity: 'critical',
     title: 'MCP «Трекер задач»: 11% вызовов с ошибкой',
     detail: 'агенты повторяют вызов — лишние токены и время',
-    action: { label: 'Смотреть ошибки', section: 'analytics' },
+    action: { label: 'Смотреть ошибки', section: 'analytics', query: 'k=toolErrors' },
   },
   {
     id: 's-window',
     severity: 'warn',
     title: 'Claude Max №2: окно 87%',
     detail: 'сбросится в понедельник — агенты Фронта встанут раньше',
-    action: { label: 'Перекинуть на №1', section: 'teams' },
+    action: { label: 'Перекинуть на №1', section: 'accounts', query: 'a=a2' },
   },
   {
     id: 's-idle',
@@ -37,7 +46,82 @@ const SIGNALS: Signal[] = [
     detail: 'Маша Ким так и не приняла приглашение',
     action: { label: 'Смотреть людей', section: 'teams' },
   },
+  {
+    id: 's-unknown',
+    severity: 'warn',
+    title: 'Незнакомый аккаунт Anthropic',
+    detail: 'на машине Глеба работает аккаунт, которого нет в списке организации',
+    action: { label: 'Зарегистрировать', section: 'accounts', query: 'a=a-found&dlg=register' },
+  },
 ];
+
+const SPAN_K: Record<SpendSpan, number> = { day: 0.035, week: 0.24, month: 1 };
+
+const CUTS: Record<SpendCut, { key: string; label: string; rub: number; tokens: number }[]> = {
+  team: [
+    { key: 'tm-front', label: 'Фронт', rub: 118000, tokens: 410_000_000 },
+    { key: 'tm-back', label: 'Бэкенд', rub: 96000, tokens: 380_000_000 },
+    { key: 'tm-design', label: 'Дизайн', rub: 54000, tokens: 520_000_000 },
+    { key: '', label: 'Без команды', rub: 44000, tokens: 150_000_000 },
+  ],
+  person: [
+    { key: 'u-oleg', label: 'Олег', rub: 27900, tokens: 120_000_000 },
+    { key: 'u-misha', label: 'Миша', rub: 18600, tokens: 80_000_000 },
+    { key: 'u-anya', label: 'Аня', rub: 17500, tokens: 76_000_000 },
+    { key: 'u-andrey', label: 'Андрей', rub: 12700, tokens: 55_000_000 },
+    { key: 'u-gleb', label: 'Глеб', rub: 12300, tokens: 52_000_000 },
+    { key: 'u-vika', label: 'Вика', rub: 1700, tokens: 6_000_000 },
+  ],
+  model: [
+    { key: 'claude-opus-5-5', label: 'claude-opus-5-5', rub: 201000, tokens: 820_000_000 },
+    { key: 'claude-sonnet-5-5', label: 'claude-sonnet-5-5', rub: 74000, tokens: 460_000_000 },
+    { key: 'gpt-5.5-codex', label: 'gpt-5.5-codex', rub: 37000, tokens: 180_000_000 },
+    { key: 'glm-5', label: 'glm-5', rub: 0, tokens: 12_000_000 },
+  ],
+  account: [
+    { key: 'a2', label: 'Claude Max №2', rub: 18000, tokens: 610_000_000 },
+    { key: 'a1', label: 'Claude Max №1', rub: 18000, tokens: 540_000_000 },
+    { key: 'a3', label: 'Codex Pro', rub: 18000, tokens: 260_000_000 },
+    { key: 'a-found', label: 'anthropic · gleb@…', rub: 0, tokens: 50_000_000 },
+  ],
+};
+
+const spendMock = (by: SpendCut, span: SpendSpan): SpendDetail => {
+  const k = SPAN_K[span];
+  const rows: SpendLine[] = CUTS[by].map((x) => ({
+    key: x.key,
+    label: x.label,
+    rub: Math.round(x.rub * k),
+    usd: Math.round((x.rub * k) / RATE),
+    listRub: Math.round(x.rub * k * 1.6),
+    estimated: false,
+    tokens: Math.round(x.tokens * k),
+    calls: Math.round((x.tokens * k) / 40_000),
+    unpricedCalls: x.key === 'glm-5' ? 310 : 0,
+    limit:
+      by === 'team' && x.key === 'tm-front'
+        ? { rub: 120000, pct: Math.round((x.rub * k * 100) / 120000), status: 'warn' }
+        : null,
+    forecastRub: span === 'day' ? null : Math.round(x.rub * k * 1.3),
+  }));
+  const rub = rows.reduce((n, x) => n + x.rub, 0);
+  return {
+    by,
+    span,
+    total: {
+      rub,
+      usd: Math.round(rub / RATE),
+      listRub: Math.round(rub * 1.6),
+      estimated: false,
+      tokens: rows.reduce((n, x) => n + x.tokens, 0),
+      calls: rows.reduce((n, x) => n + x.calls, 0),
+    },
+    limit: null,
+    forecastRub: span === 'day' ? null : Math.round(rub * 1.3),
+    rows,
+    accountedUntil: new Date(Date.now() - 4 * 60_000).toISOString(),
+  };
+};
 
 const people = (now: number): PersonSpend[] => [
   {
@@ -190,4 +274,5 @@ export const overviewMock = (ctx: MockCtx): OverviewApi => ({
     };
     return later(data);
   },
+  spendDetail: async (by, span) => later(spendMock(by, span)),
 });

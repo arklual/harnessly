@@ -52,6 +52,7 @@ import { childrenOf, DAY_GROUP, folderRows, sectionsOf, type TDayGroup } from '@
 import type { IWorkingDesign } from '@/next/features/designly/working';
 import type { DesignKind } from '@/next/protocol/v2';
 import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
+import ProductSwitcher from '@/next/features/sidebar/product-switcher';
 import useDrag, { afterTouchClick } from '@/next/ui/use-drag';
 import MachineAlert from '@/next/features/sidebar/machine-alert';
 import MachineCard from '@/next/features/sidebar/machine-card';
@@ -119,8 +120,8 @@ const renameOf = (renaming: { id: string; saving: boolean } | null, id: string):
 export interface ISidebarProps {
   /** The product's name at the top (RUNTIME_APP_NAME). */
   brand: string;
-  /** The hub the machine belongs to: the name at the top then links back to it. */
-  brandHref?: string | null;
+  /** Where the hub is for this person: the name at the top then opens the product switcher (hub / workspace). */
+  hubHref?: string | null;
   /** null while the list loads (a skeleton after 150 ms); [] is an empty list. */
   chats: readonly ISidebarChat[] | null;
   projects: readonly ISidebarProject[] | null;
@@ -442,7 +443,7 @@ const ProfileButton = ({
  */
 const Sidebar = ({
   brand,
-  brandHref = null,
+  hubHref = null,
   chats,
   projects,
   favorites = NO_FAVORITES,
@@ -847,10 +848,8 @@ const Sidebar = ({
             <Icon name="panel-left" />
           </button>
         </span>
-        {brandHref ? (
-          <a className="hx-brand__name" href={brandHref} title={t('next.sidebar.backToHub')}>
-            {brand}
-          </a>
+        {hubHref ? (
+          <ProductSwitcher brand={brand} hubHref={hubHref} />
         ) : (
           <span className="hx-brand__name">{brand}</span>
         )}

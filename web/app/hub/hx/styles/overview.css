@@ -140,3 +140,25 @@
   position: relative;
   z-index: 1;
 }
+
+/* «Куда ушли деньги» (HRN-661): the cut and the span on one line, the rows as the board's bars. */
+.ad .sp-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+.ad .sp-rows .dash-bar__label small {
+  white-space: normal;
+}
+.ad .sp-rows .dash-bar[data-hl] .dash-bar__hit {
+  box-shadow: inset 0 0 0 1.5px var(--hx-accent, #8968f4);
+  border-radius: 8px;
+}
+.ad .sp-rows .dash-bar__hit:disabled {
+  cursor: default;
+}
+.ad .sp-rows .dash-bar__value small {
+  font-weight: 400;
+  color: var(--hx-fg-3);
+}

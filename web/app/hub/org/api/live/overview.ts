@@ -1,37 +1,34 @@
 // Обзор on `GET …/overview` (docs/hub/analytics.md). The amounts come in the organization's currency (`shown`).
-import type { OverviewResponse, Signal as ApiSignal, Subscription } from '../../../../hub-api/analytics';
+import type {
+  LimitBar,
+  OverviewResponse,
+  Signal as ApiSignal,
+  SpendResponse,
+  SpendRow,
+  Subscription,
+} from '../../../../hub-api/analytics';
 import { setShownCurrency, spentOf } from '../../money';
-import type { Section } from '../../types';
 import type {
   OverviewApi,
   OverviewData,
   PersonSpend,
   Signal,
+  SpendDetail,
+  SpendLimit,
+  SpendLine,
   SubscriptionUse,
   TeamEfficiency,
 } from '../overview';
 import { contractGet, orgPath } from './http';
+import { signalGo } from './signal-go';
 import type { AnalyticsCtx } from './analytics';
-
-const SECTION: Record<NonNullable<ApiSignal['action']>['kind'], Section> = {
-  raise_limit: 'teams',
-  move_account: 'teams',
-  open_machine: 'machines',
-  resend_invite: 'teams',
-  register_account: 'teams',
-  open_kpi: 'analytics',
-  open_chat: 'overview',
-  open_prices: 'overview',
-};
 
 const signalOf = (s: ApiSignal): Signal => ({
   id: s.id,
   severity: s.severity === 'critical' ? 'critical' : 'warn',
   title: s.title,
   detail: s.detail,
-  action: s.action
-    ? { label: s.action.label, section: SECTION[s.action.kind] }
-    : { label: 'Открыть', section: 'overview' },
+  action: signalGo(s.action),
 });
 
 const worstWindow = (s: Subscription): { pct: number; resetsAt: string | null } => {
@@ -127,6 +124,47 @@ export const buildOverview = (r: OverviewResponse, teamName: string | null, peop
   };
 };
 
+const limitOf = (l: LimitBar | null): SpendLimit | null =>
+  l ? { rub: l.amount.shown, pct: Math.round(l.pct * 100), status: l.status } : null;
+
+const lineOf = (x: SpendRow): SpendLine => {
+  const s = spentOf(x);
+  return {
+    key: x.key,
+    label: x.label || (x.key === '' ? 'Без команды' : x.key),
+    rub: s.shown,
+    usd: s.usd,
+    listRub: x.list.shown,
+    estimated: s.estimated,
+    tokens: x.tokens.total || sumTokens(x.tokens),
+    calls: x.calls,
+    unpricedCalls: x.unpricedCalls,
+    limit: limitOf(x.limit),
+    forecastRub: x.forecast?.shown ?? null,
+  };
+};
+
+export const buildSpendDetail = (r: SpendResponse): SpendDetail => {
+  const rows = r.rows.map(lineOf).sort((a, b) => b.rub - a.rub || b.tokens - a.tokens);
+  const s = spentOf(r.total);
+  return {
+    by: r.by === 'tenant' ? 'team' : r.by,
+    span: 'month',
+    total: {
+      rub: s.shown,
+      usd: s.usd,
+      listRub: r.total.list.shown,
+      estimated: s.estimated,
+      tokens: rows.reduce((n, x) => n + x.tokens, 0),
+      calls: rows.reduce((n, x) => n + x.calls, 0),
+    },
+    limit: limitOf(r.total.limit),
+    forecastRub: r.total.forecast?.shown ?? null,
+    rows,
+    accountedUntil: r.accountedUntil,
+  };
+};
+
 export const liveOverview = (
   ctx: () => AnalyticsCtx & { teamName: string | null; people: number },
 ): OverviewApi => ({
@@ -138,5 +176,15 @@ export const liveOverview = (
     });
     setShownCurrency(r.currency.code);
     return buildOverview(r, c.teamName, c.people);
+  },
+  spendDetail: async (by, span) => {
+    const c = ctx();
+    const r = await contractGet<SpendResponse>(orgPath(c.org, '/spend'), {
+      scope: `${c.scope.kind}:${c.scope.id}`,
+      by,
+      period: span,
+    });
+    setShownCurrency(r.currency.code);
+    return { ...buildSpendDetail(r), by, span };
   },
 });

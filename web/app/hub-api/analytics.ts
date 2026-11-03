@@ -41,6 +41,9 @@ export type KpiValue = {
   delta: number | null; // value − cmpValue
   noise: number | null; // ±2σ of the weekly values of the 8 weeks before the period; null below 4 weeks of data
   verdict: 'better' | 'worse' | 'noise' | 'too_few';
+  // By day of the period (by week past 45 days), null where too few sessions; the comparison's the same way.
+  spark?: (number | null)[];
+  cmpSpark?: (number | null)[];
 };
 
 export type KpisResponse = {

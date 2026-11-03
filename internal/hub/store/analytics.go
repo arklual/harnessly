@@ -144,7 +144,11 @@ func (s Store) sessions(ctx context.Context, q string, args ...any) ([]AgentSess
 		}
 		out = append(out, x)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return s.withMergedMRs(ctx, out)
 }
 
 // SessionFilter picks a person's top-level sessions (subagents are inside their parent).

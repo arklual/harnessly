@@ -20,8 +20,17 @@ export interface Signal {
   severity: 'critical' | 'warn';
   title: string;
   detail: string;
-  /** The label of the action and the screen it opens (a route of the hub). */
-  action: { label: string; section: Section };
+  /** The label of the action and where it leads: a screen of the hub with its card (`query`), or a chat of a machine. */
+  action: SignalGo;
+}
+
+/** Where a signal's button leads: the section, the card on it, or a chat that opens on its machine. */
+export interface SignalGo {
+  label: string;
+  section: Section;
+  /** The address of the card on that screen, without `?`: `p=<user>`, `a=<account>&dlg=register`. */
+  query?: string;
+  chat?: { machineId: string; sessionKey: string };
 }
 
 export interface Money {
@@ -81,6 +90,48 @@ export interface OverviewData {
   byPerson: { teamName: string; spentRub: number; limitRub: number | null; people: PersonSpend[] } | null;
 }
 
+/** The cuts of «Детализация расхода» and its periods: today, this week, this month. */
+export type SpendCut = 'team' | 'person' | 'model' | 'account';
+export type SpendSpan = 'day' | 'week' | 'month';
+
+/** A limit a row or the whole is held to: its amount and how much of it is used. */
+export interface SpendLimit {
+  rub: number;
+  pct: number;
+  status: 'ok' | 'warn' | 'stop';
+}
+
+export interface SpendLine {
+  /** The team, person, account id or the model's name; `''` is «без команды». */
+  key: string;
+  label: string;
+  /** What it costs (the key's price or the share of a subscription); at list prices when `estimated`. */
+  rub: number;
+  usd: number;
+  /** At list prices: what the same tokens would cost by API. */
+  listRub: number;
+  estimated: boolean;
+  tokens: number;
+  calls: number;
+  /** Calls of models without a price: their money is not in the numbers. */
+  unpricedCalls: number;
+  limit: SpendLimit | null;
+  /** At the pace of the last 7 days, to the period's end; null for today. */
+  forecastRub: number | null;
+}
+
+export interface SpendDetail {
+  by: SpendCut;
+  span: SpendSpan;
+  total: { rub: number; usd: number; listRub: number; estimated: boolean; tokens: number; calls: number };
+  limit: SpendLimit | null;
+  forecastRub: number | null;
+  rows: SpendLine[];
+  /** ISO time of the newest fact any machine of the scope sent; null: none yet. */
+  accountedUntil: string | null;
+}
+
 export interface OverviewApi {
   overview(tenant: string, period: OverviewPeriod): Promise<OverviewData>;
+  spendDetail(by: SpendCut, span: SpendSpan): Promise<SpendDetail>;
 }
