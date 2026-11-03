@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/jsonlog"
@@ -110,10 +112,78 @@ const MRSuffix = ".mrs"
 // backfillPerPass bounds how many already-known transcripts a pass reads again to find their merge requests.
 const backfillPerPass = 20
 
+// The tool calls of a transcript are kept in the same entry, summed by UTC day, kind and name: the facts file has no
+// place for them either, and without them a machine whose agent reads the runtime's facts file (Stored) would never
+// report a skill or an MCP server. An entry written before them has no "tools": its transcript is read again like one
+// without keys, but only when it changed within toolBackfillDays.
+
 type mrEntry struct {
 	Size    float64  `json:"size"`
 	MtimeMs float64  `json:"mtimeMs"`
 	Keys    []string `json:"keys"`
+	// Tools is nil in an entry written before tool calls were kept, and an empty list for a transcript with none.
+	Tools []toolSum `json:"tools"`
+}
+
+// toolSum is the calls of one tool on one UTC day of a transcript; Ts is the time of the last of them.
+type toolSum struct {
+	Ts     float64 `json:"ts"`
+	Kind   string  `json:"kind"`
+	Name   string  `json:"name"`
+	Calls  int     `json:"calls"`
+	Errors int     `json:"errors,omitempty"`
+}
+
+// toolBackfillDays bounds how old a transcript read again for its tool calls may be: the hub keeps the last month.
+const toolBackfillDays = 35
+
+// sumTools sums the calls by UTC day, kind and name, in a fixed order; calls of no known time or name are left out.
+func sumTools(calls []ToolCall) []toolSum {
+	type key struct{ day, kind, name string }
+	at := map[key]int{}
+	out := []toolSum{}
+	for _, c := range calls {
+		if c.Ts <= 0 || c.Name == "" {
+			continue
+		}
+		k := key{time.UnixMilli(int64(c.Ts * 1000)).UTC().Format("2006-01-02"), c.Kind, c.Name}
+		n, errs := c.Count()
+		i, ok := at[k]
+		if !ok {
+			i = len(out)
+			at[k] = i
+			out = append(out, toolSum{Kind: c.Kind, Name: c.Name})
+		}
+		out[i].Ts = max(out[i].Ts, c.Ts)
+		out[i].Calls += n
+		out[i].Errors += errs
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.Ts != b.Ts {
+			return a.Ts < b.Ts
+		}
+		if a.Kind != b.Kind {
+			return a.Kind < b.Kind
+		}
+		return a.Name < b.Name
+	})
+	return out
+}
+
+// callsOf reads the sums back as calls; a nil list stays nil (not known), an empty one is an empty list.
+func callsOf(sums []toolSum) []ToolCall {
+	if sums == nil {
+		return nil
+	}
+	out := make([]ToolCall, 0, len(sums))
+	for _, t := range sums {
+		if t.Calls <= 0 {
+			continue
+		}
+		out = append(out, ToolCall{Ts: t.Ts, Kind: t.Kind, Name: t.Name, N: t.Calls, Errs: t.Errors, Error: t.Errors > 0})
+	}
+	return out
 }
 
 type mrFile struct {
@@ -148,11 +218,12 @@ func writeMRs(path string, files map[string]mrEntry) {
 	}
 }
 
-// applyMRs gives the facts the keys kept for them, when the entry is of the same file state.
+// applyMRs gives the facts the keys and the tool calls kept for them, when the entry is of the same file state.
 func applyMRs(files map[string]*cachedFile, kept map[string]mrEntry) {
 	for name, f := range files {
 		if e, ok := kept[name]; ok && e.Size == f.size && e.MtimeMs == f.mtimeMs && f.facts != nil {
 			f.facts.MRKeys = append([]string{}, e.Keys...)
+			f.facts.ToolCalls = callsOf(e.Tools)
 		}
 	}
 }

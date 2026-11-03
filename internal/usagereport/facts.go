@@ -63,13 +63,27 @@ const (
 )
 
 // ToolCall is a finished call of a tool, named: Kind is skill, mcp, bash or other; Name is the skill's name, the MCP
-// server's name or the tool's own name. It lives only while a transcript is parsed: it is not in the facts cache (that
-// file's format is fixed), so facts read back from the cache have none.
+// server's name or the tool's own name. The facts cache does not hold them (that file's format is fixed): they are kept
+// beside it, summed by UTC day, kind and name (mrs.go), and read back as one ToolCall per sum with N and Errs set.
 type ToolCall struct {
 	Ts    float64
 	Kind  string
 	Name  string
 	Error bool
+	// N is how many calls this one stands for (a sum read back from the side file); zero is one call, Error its
+	// outcome. Errs is how many of the N failed.
+	N, Errs int
+}
+
+// Count is how many calls this one stands for and how many of them failed.
+func (c ToolCall) Count() (calls, errors int) {
+	if c.N > 0 {
+		return c.N, min(max(c.Errs, 0), c.N)
+	}
+	if c.Error {
+		return 1, 1
+	}
+	return 1, 0
 }
 
 // EventRow is an interrupt, a denied tool or a compaction: key and time.

@@ -19,6 +19,7 @@ import {
   Subscriptions,
 } from './overview/parts';
 import { MemberView } from './overview/member';
+import { ActiveDrawer, useOpenActive } from './overview/active';
 import { SpendDrawer, useOpenSpend } from './overview/spend';
 import { overviewLead, PERIODS } from './overview/fmt';
 import '../styles/overview.css';
@@ -99,6 +100,7 @@ const StaffView = ({
   const { data, error, reload } = useLoad((api) => api.overview(slug, period), [slug, period]);
   const shown = useKept<OverviewData>(data);
   const openSpend = useOpenSpend();
+  const openActive = useOpenActive();
   const spanOf = shown?.tiles.basis === 'period' ? period : 'day';
   const head = (
     <Head
@@ -124,7 +126,13 @@ const StaffView = ({
         {error ? <LoadFailed error={error} retry={reload} /> : null}
         <div className="an-stage">
           <div className="mx">
-            <HeadTiles data={shown} period={period} base={base} onSpend={() => openSpend()} />
+            <HeadTiles
+              data={shown}
+              period={period}
+              base={base}
+              onSpend={() => openSpend()}
+              onActive={openActive}
+            />
             <Attention signals={shown.signals} base={base} />
             {role === 'lead' && shown.byPerson && (
               <PeopleSpend data={shown.byPerson} base={base} period={period} />
@@ -145,6 +153,7 @@ const StaffView = ({
         </div>
       </div>
       <SpendDrawer lead={role === 'lead'} defaultSpan={spanOf} />
+      <ActiveDrawer who={shown.tiles.active.who} total={shown.tiles.active.total} />
     </>
   );
 };

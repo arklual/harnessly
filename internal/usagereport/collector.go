@@ -384,9 +384,13 @@ func (c *Collector) Refresh() {
 		for _, s := range stale {
 			inStale[s.path] = true
 		}
+		toolCutoffMs := nowMs(c.now()) - toolBackfillDays*daySec*1000
 		for _, t := range transcripts {
 			f := c.files[t.path]
-			if f == nil || f.facts == nil || f.facts.MRKeys != nil || inStale[t.path] || f.mtimeMs < cutoffMs {
+			if f == nil || f.facts == nil || inStale[t.path] || f.mtimeMs < cutoffMs {
+				continue
+			}
+			if f.facts.MRKeys != nil && (f.facts.ToolCalls != nil || f.mtimeMs < toolCutoffMs) {
 				continue
 			}
 			old = append(old, staleFile{transcriptFile: t, size: f.size, mtimeMs: f.mtimeMs, backfill: true})
@@ -447,17 +451,24 @@ func (c *Collector) Refresh() {
 		if _, ok := c.files[s.path]; !ok {
 			c.order = append(c.order, s.path)
 		}
+		// The calls are kept summed, as the side file holds them: the same facts whether parsed now or read back.
+		sums := sumTools(results[i].ToolCalls)
+		results[i].ToolCalls = callsOf(sums)
 		if s.backfill {
-			// Only the merge requests are taken; the facts already known stay as they were.
+			// Only the merge requests and the tool calls are taken; the facts already known stay as they were.
 			if old := c.files[s.path]; old != nil && old.facts != nil {
 				old.facts.MRKeys = results[i].MRKeys
+				old.facts.ToolCalls = results[i].ToolCalls
 				results[i] = old.facts
 			}
 		} else {
 			c.files[s.path] = &cachedFile{size: s.size, mtimeMs: s.mtimeMs, facts: results[i]}
 		}
-		if results[i].MRKeys != nil && c.cfg.CacheFile != "" {
-			c.mrKept[s.path] = mrEntry{Size: s.size, MtimeMs: s.mtimeMs, Keys: results[i].MRKeys}
+		if c.cfg.CacheFile != "" {
+			if results[i].MRKeys == nil {
+				results[i].MRKeys = []string{}
+			}
+			c.mrKept[s.path] = mrEntry{Size: s.size, MtimeMs: s.mtimeMs, Keys: results[i].MRKeys, Tools: sums}
 			c.mrDirty = true
 		}
 		if !s.backfill {

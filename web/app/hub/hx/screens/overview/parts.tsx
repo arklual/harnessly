@@ -193,12 +193,15 @@ export const HeadTiles = ({
   period,
   base,
   onSpend,
+  onActive,
 }: {
   data: OverviewData;
   period: OverviewPeriod;
   base: string;
   /** Opens the spend detail over the screen. */
   onSpend: () => void;
+  /** Opens «Кто сегодня в работе» over the screen. */
+  onActive: () => void;
 }) => {
   const t = data.tiles;
   const names = tileLabels(t.basis ?? 'today', period);
@@ -223,7 +226,7 @@ export const HeadTiles = ({
           label={names.active}
           value={activeLine(t.active.now, t.active.total)}
           chart={<Bars values={t.active.bars} />}
-          onClick={go('teams')}
+          onClick={onActive}
         />
         <SxTile
           i={2}

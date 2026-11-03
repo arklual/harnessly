@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -161,5 +162,71 @@ func TestCollectorBackfillsMRKeys(t *testing.T) {
 		if len(e.Facts.MRKeys) != 1 {
 			t.Fatalf("stored: %v", e.Facts.MRKeys)
 		}
+	}
+}
+
+const toolTranscript = `{"type":"assistant","sessionId":"s1","timestamp":"2026-10-30T10:00:00.000Z","cwd":"/work/app","requestId":"r1","message":{"id":"m1","model":"claude-sonnet-4","usage":{"input_tokens":1,"output_tokens":1},"content":[{"type":"tool_use","id":"tu1","name":"Skill","input":{"skill":"release"}},{"type":"tool_use","id":"tu2","name":"mcp__tracker__get_issue","input":{}},{"type":"tool_use","id":"tu3","name":"mcp__tracker__search","input":{}}]}}
+{"type":"user","sessionId":"s1","timestamp":"2026-10-30T10:00:05.000Z","cwd":"/work/app","uuid":"u1","message":{"content":[{"type":"tool_result","tool_use_id":"tu1","content":"ok"},{"type":"tool_result","tool_use_id":"tu2","content":"ok"},{"type":"tool_result","tool_use_id":"tu3","content":"boom","is_error":true}]}}
+`
+
+// The tool calls are kept beside the facts file, summed by day, kind and name, so that the agent that reads the
+// runtime's facts file (Stored) sees them; a side file written before them makes the transcripts be read again.
+func TestToolCallsSurviveTheFactsFile(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "projects", "p")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "s1.jsonl"), []byte(toolTranscript), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cache := filepath.Join(dir, "stats", "usage-v2.json")
+	now := time.Now()
+	cfg := Config{ClaudeRoot: filepath.Join(dir, "projects"), CodexRoot: filepath.Join(dir, "none"), CacheFile: cache, Projects: &Projects{}, Workers: 1, Now: func() time.Time { return now }}
+	ts := float64(time.Date(2026, 10, 30, 10, 0, 5, 0, time.UTC).Unix())
+	want := []ToolCall{
+		{Ts: ts, Kind: ToolMCP, Name: "tracker", Error: true, N: 2, Errs: 1},
+		{Ts: ts, Kind: ToolSkill, Name: "release", N: 1},
+	}
+	count := func(calls []ToolCall) (n, errs int) {
+		for _, c := range calls {
+			a, b := c.Count()
+			n, errs = n+a, errs+b
+		}
+		return n, errs
+	}
+	c := NewCollector(cfg)
+	c.Refresh()
+	if got := c.Entries()[0].Facts.ToolCalls; !reflect.DeepEqual(got, want) {
+		t.Fatalf("collector: %+v", got)
+	}
+	s := &Stored{Path: cache}
+	s.Refresh()
+	got := s.Entries()[0].Facts.ToolCalls
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("stored: %+v", got)
+	}
+	if n, errs := count(got); n != 3 || errs != 1 {
+		t.Fatalf("stored counts %d calls, %d failed", n, errs)
+	}
+	// A side file of the previous version: keys but no tools.
+	if err := os.WriteFile(cache+MRSuffix, []byte(`{"version":1,"files":{"`+filepath.Join(root, "s1.jsonl")+`":{"size":`+
+		strconv.Itoa(len(toolTranscript))+`,"mtimeMs":`+strconv.FormatFloat(c.Entries()[0].MtimeMs, 'f', -1, 64)+`,"keys":[]}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s2 := &Stored{Path: cache}
+	s2.Refresh()
+	if s2.Entries()[0].Facts.ToolCalls != nil {
+		t.Fatal("an entry without tools reads as known")
+	}
+	c2 := NewCollector(cfg)
+	c2.Refresh()
+	if got := c2.Entries()[0].Facts.ToolCalls; !reflect.DeepEqual(got, want) {
+		t.Fatalf("after the backfill: %+v", got)
+	}
+	s3 := &Stored{Path: cache}
+	s3.Refresh()
+	if got := s3.Entries()[0].Facts.ToolCalls; !reflect.DeepEqual(got, want) {
+		t.Fatalf("stored after the backfill: %+v", got)
 	}
 }

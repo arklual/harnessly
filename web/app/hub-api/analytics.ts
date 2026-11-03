@@ -200,12 +200,28 @@ export type Tile = { value: number | null; cmpValue: number | null; unit: KpiUni
 
 export type DayValue = { day: string; value: number }; // a point of a tile's strip
 
+/** One person's day behind «Активны сегодня». */
+export type TodayPerson = {
+  userId: string;
+  name: string;
+  email: string;
+  working: boolean; // a chat of theirs was heard from in the last minutes
+  chats: number; // their chats going on at some moment of today
+  closed: number; // of them, ended today with a merge request
+  lastAt: string | null; // when they last worked through a machine, any day; null: never
+  paid: Money; // today's money of the organization's accounts by them
+  list: Money;
+  tokens: number; // of all their funding
+};
+
 // «Сегодня»: the day of the scope in the organization's time zone, with the strips of the last 14 days (oldest first,
-// today last). spend of a strip is the paid dollars of the day.
+// today last). spend of a strip is the day's dollars at API prices.
 export type TodayView = {
   day: string;
   spend: { paid: Money; list: Money; tokens: number };
-  active: { people: number; of: number }; // «Активны сегодня N из M»: people with a live chat today of the scope's people
+  // «Активны сегодня N из M»: people with a live chat today of the scope's people; who is each of them with their day,
+  // the working first, then by the last time they worked.
+  active: { people: number; of: number; who: TodayPerson[] };
   tasks: { closed: number; inWork: number }; // closed: ended today with a merge request; inWork: chats going on now
   sparks: { spend: DayValue[]; active: DayValue[]; tasks: DayValue[] };
 };

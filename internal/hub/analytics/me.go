@@ -526,7 +526,7 @@ func kSessionsOf(ctx context.Context, st store.Store, loc *time.Location, ss []s
 			end = *x.EndedAt
 		}
 		m := money[store.SessionRef{OrgKey: x.OrgKey, Provider: x.Provider, SessionKey: x.SessionKey}]
-		ks[i] = kSession{UserID: x.UserID, Start: x.StartedAt, End: end, M: metricsOf(x.Metrics), PaidMicros: m.paid,
+		ks[i] = kSession{UserID: x.UserID, Start: x.StartedAt, End: end, M: metricsOf(x.Metrics), PaidMicros: m.paid, ListMicros: m.list,
 			NoMoney: orgMoney && x.Funding != store.FundingOrg}
 	}
 	return ks, nil

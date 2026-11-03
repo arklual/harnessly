@@ -58,7 +58,7 @@ export const KPI: Record<ApiKpi, KpiMeta> = {
     id: 'moneyPerMr',
     group: 'result',
     title: 'Деньги на MR',
-    hint: 'Сколько стоил один смёрженный MR.',
+    hint: 'Сколько стоил один смёрженный MR по прайсу API: токены чатов, где он сделан, по цене модели.',
     format: 'usd',
     delta: 'rel',
   },

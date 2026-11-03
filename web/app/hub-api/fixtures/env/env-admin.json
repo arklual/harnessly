@@ -48,7 +48,22 @@
           "lockedReason": null,
           "enabled": true,
           "callsWeek": 4,
-          "spark14": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4],
+          "spark14": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4
+          ],
           "lastUsedAt": "2026-11-01T14:20:00Z",
           "unused": false
         }
@@ -100,7 +115,22 @@
           "lockedReason": null,
           "enabled": true,
           "callsWeek": 0,
-          "spark14": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+          "spark14": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
           "lastUsedAt": null,
           "unused": false
         }
@@ -136,7 +166,22 @@
           "lockedReason": "pinned_by_org",
           "enabled": true,
           "callsWeek": 4,
-          "spark14": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4],
+          "spark14": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4
+          ],
           "lastUsedAt": "2026-11-01T14:20:00Z",
           "unused": false
         }
@@ -169,6 +214,30 @@
       "id": "team-side",
       "name": "Сайд",
       "tenantId": "tenant-platform"
+    }
+  ],
+  "observed": [
+    {
+      "kind": "mcp",
+      "name": "plugin_tools_grafana",
+      "itemId": null,
+      "inEnv": false,
+      "calls": 12,
+      "callsWeek": 7,
+      "errors": 1,
+      "people": 2,
+      "lastUsedAt": "2026-05-14T08:00:00Z"
+    },
+    {
+      "kind": "skill",
+      "name": "review",
+      "itemId": "item-review",
+      "inEnv": true,
+      "calls": 4,
+      "callsWeek": 4,
+      "errors": 0,
+      "people": 1,
+      "lastUsedAt": "2026-11-01T14:20:00Z"
     }
   ]
 }

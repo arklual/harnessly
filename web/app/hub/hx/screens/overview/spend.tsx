@@ -68,7 +68,6 @@ const rowSub = (r: SpendLine, span: SpendSpan): string =>
   [
     `${tokens(r.tokens)} токенов`,
     callsText(r.calls),
-    r.listRub > r.rub ? `по прайсу ${rub(r.listRub)}` : '',
     r.limit ? `${r.limit.pct}% лимита ${kRub(r.limit.rub)}` : '',
     r.forecastRub !== null && span !== 'day' ? `к концу месяца ≈ ${rub(r.forecastRub)}` : '',
     r.unpricedCalls > 0 ? `${r.unpricedCalls} без цены` : '',
@@ -157,11 +156,11 @@ const Body = ({ by, span, hl }: { by: SpendCut; span: SpendSpan; hl: string | nu
       <div className="md-res ps-stats">
         <div>
           <b>{rub(d.total.rub)}</b>
-          <small>{`потрачено ${SPAN_WORD[d.span]}${d.total.estimated ? ' · оценка' : ''}`}</small>
+          <small>{`по прайсу API ${SPAN_WORD[d.span]}`}</small>
         </div>
         <div>
-          <b>{d.total.listRub > d.total.rub ? rub(d.total.listRub) : '—'}</b>
-          <small>столько стоило бы по прайсу API</small>
+          <b>{d.total.calls.toLocaleString('ru-RU')}</b>
+          <small>{plural(d.total.calls, 'вызов модели', 'вызова модели', 'вызовов модели')}</small>
         </div>
         <div>
           <b>
@@ -184,7 +183,7 @@ const Body = ({ by, span, hl }: { by: SpendCut; span: SpendSpan; hl: string | nu
               ? `${callsText(unpriced)} без цены модели — их стоимость не посчитана, цену задаёт администратор хаба.`
               : '',
             d.accountedUntil ? `Учтено по ${timeOf(d.accountedUntil)}.` : '',
-            d.by === 'account' ? 'Подписка считается по абонентской плате, ключ API — по прайсу.' : '',
+            'Всё считается по прайсу API: токены × цена модели. Абонентская плата подписок — в «Аккаунтах».',
           ]
             .filter(Boolean)
             .join(' ')}

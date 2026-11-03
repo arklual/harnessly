@@ -1,5 +1,6 @@
 // Mock numbers of Обзор: the board «Хаб», scenes Обзор for the admin and the lead.
 import type {
+  ActivePerson,
   OverviewApi,
   OverviewData,
   PersonSpend,
@@ -210,9 +211,78 @@ const people = (now: number): PersonSpend[] => [
 // The last 14 days, oldest first: the shapes of the board's tiles.
 const BARS = {
   spend: [9, 11, 10, 12, 14, 13, 12, 15, 14, 16, 15, 17, 16, 14],
-  active: [18, 20, 19, 21, 22, 20, 23, 22, 21, 23, 24, 22, 23, 23],
+  active: [4, 5, 5, 6, 6, 5, 7, 6, 5, 6, 7, 6, 6, 6],
   tasks: [5, 6, 7, 6, 8, 7, 9, 8, 9, 10, 9, 11, 10, 14],
 };
+
+const ACTIVE_WHO = (now: number): ActivePerson[] => [
+  {
+    userId: 'u-anna',
+    name: 'Анна Белова',
+    email: 'anna@example.org',
+    working: true,
+    chats: 4,
+    closed: 2,
+    lastAt: new Date(now - 60_000).toISOString(),
+    rub: 1900,
+    listRub: 7400,
+    tokens: 9_400_000,
+  },
+  {
+    userId: 'u-ivan',
+    name: 'Иван Орлов',
+    email: 'ivan@example.org',
+    working: false,
+    chats: 2,
+    closed: 1,
+    lastAt: new Date(now - 3 * 3600_000).toISOString(),
+    rub: 640,
+    listRub: 2300,
+    tokens: 3_100_000,
+  },
+  {
+    userId: 'u-masha',
+    name: 'Маша Ким',
+    email: 'masha@example.org',
+    working: false,
+    chats: 0,
+    closed: 0,
+    lastAt: null,
+    rub: 0,
+    listRub: 0,
+    tokens: 0,
+  },
+  ...(
+    [
+      ['u-dima', 'Дима Соколов', true, 5, 3, 6100],
+      ['u-lena', 'Лена Морозова', false, 3, 1, 3800],
+      ['u-pasha', 'Паша Егоров', false, 1, 0, 900],
+      ['u-oleg', 'Олег Титов', false, 2, 1, 1700],
+      ['u-liza', 'Лиза Гордеева', false, 0, 0, 0],
+    ] as const
+  ).map(([userId, name, working, chats, closed, listRub], i): ActivePerson => ({
+    userId,
+    name,
+    email: `${userId.slice(2)}@example.org`,
+    working,
+    chats,
+    closed,
+    lastAt:
+      chats > 0 || working
+        ? new Date(now - (i + 1) * 47 * 60_000).toISOString()
+        : new Date(now - 4 * 86400_000).toISOString(),
+    rub: Math.round(listRub / 4),
+    listRub,
+    tokens: listRub * 1300,
+  })),
+];
+
+const activeOf = (who: ActivePerson[]) => ({
+  now: who.filter((p) => p.working || p.chats > 0).length,
+  total: who.length,
+  bars: BARS.active,
+  who,
+});
 
 export const overviewMock = (ctx: MockCtx): OverviewApi => ({
   overview: async (_tenant, period) => {
@@ -222,7 +292,7 @@ export const overviewMock = (ctx: MockCtx): OverviewApi => ({
       estimated: false,
       tiles: {
         spend: { rub: 10400, usd: 115, tokens: 48_000_000, bars: BARS.spend },
-        active: { now: 23, total: 28, bars: BARS.active },
+        active: activeOf(ACTIVE_WHO(now)),
         tasks: { closed: 14, inProgress: 6, bars: BARS.tasks },
         subscriptions: { accounts: 3, worstName: '№2', worstPct: 87 },
       },

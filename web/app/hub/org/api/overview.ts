@@ -10,9 +10,28 @@ export interface OverviewTiles {
   /** What the head tiles count: today (the default), or the whole period while the hub gives no «today» yet. */
   basis?: 'today' | 'period';
   spend: { rub: number; usd: number; tokens: number; bars: number[] };
-  active: { now: number; total: number; bars: number[] };
+  /** `who`: everyone of the scope, the ones at work now first; the «Активны сегодня» drawer lists them. */
+  active: { now: number; total: number; bars: number[]; who: ActivePerson[] };
   tasks: { closed: number; inProgress: number; bars: number[] };
   subscriptions: { accounts: number; worstName: string; worstPct: number };
+}
+
+/** One person of «Активны сегодня»: what they did today and when they last worked through a machine. */
+export interface ActivePerson {
+  userId: string;
+  name: string;
+  email: string;
+  /** A chat of theirs was heard from in the last minutes. */
+  working: boolean;
+  /** Chats going on at some moment of today, and of them ended today with a merge request. */
+  chats: number;
+  closed: number;
+  /** When they last worked through a machine, any day; null: never. */
+  lastAt: string | null;
+  /** Today's money: what the accounts cost (the subscription's share), and the same work at API prices. */
+  rub: number;
+  listRub: number;
+  tokens: number;
 }
 
 export interface Signal {

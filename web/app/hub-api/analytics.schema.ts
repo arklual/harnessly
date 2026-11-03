@@ -175,7 +175,24 @@ const reached = obj({ value: nullable(num), n: num });
 export const todayView = obj({
   day,
   spend: obj({ paid: money, list: money, tokens: num }),
-  active: obj({ people: num, of: num }),
+  active: obj({
+    people: num,
+    of: num,
+    who: arr(
+      obj({
+        userId: str,
+        name: str,
+        email: str,
+        working: bool,
+        chats: num,
+        closed: num,
+        lastAt: nullable(time),
+        paid: money,
+        list: money,
+        tokens: num,
+      }),
+    ),
+  }),
   tasks: obj({ closed: num, inWork: num }),
   sparks: obj({ spend: arr(dayValue), active: arr(dayValue), tasks: arr(dayValue) }),
 });

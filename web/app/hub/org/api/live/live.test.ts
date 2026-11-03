@@ -439,15 +439,16 @@ describe('a change and its effect', () => {
   });
 });
 
-describe('spend of an account with no price', () => {
+describe('spend is counted at API prices', () => {
   const m = (usd: number) => ({ usd, shown: usd * 80 });
 
-  it('is the list amount and says it is an estimate', () => {
-    expect(spentOf({ list: m(10), paid: m(0) })).toEqual({ shown: 800, usd: 10, estimated: true });
+  it('is the list amount whatever the subscription paid', () => {
+    expect(spentOf({ list: m(10), paid: m(0) })).toEqual({ shown: 800, usd: 10, estimated: false });
+    expect(spentOf({ list: m(10), paid: m(4) })).toEqual({ shown: 800, usd: 10, estimated: false });
   });
 
-  it('is what was paid when something was', () => {
-    expect(spentOf({ list: m(10), paid: m(4) })).toEqual({ shown: 320, usd: 4, estimated: false });
+  it('falls back to paid only when there is no list price', () => {
+    expect(spentOf({ list: m(0), paid: m(4) })).toEqual({ shown: 320, usd: 4, estimated: false });
   });
 
   it('is no estimate when nothing was spent', () => {

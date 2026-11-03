@@ -230,10 +230,9 @@ func (s *session) addTools(fa *usagereport.Facts, cutoff int64) {
 		}
 		td := toolDay{day: time.UnixMilli(ms(c.Ts)).UTC().Format("2006-01-02"), kind: c.Kind, name: c.Name}
 		t := s.tools[td]
-		t.Calls++
-		if c.Error {
-			t.Errors++
-		}
+		n, errs := c.Count()
+		t.Calls += int64(n)
+		t.Errors += int64(errs)
 		s.tools[td] = t
 	}
 }
