@@ -23,10 +23,20 @@ const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const pageNameOf = (file: string): string => {
   const parts = file.split('/');
   const base = (parts.pop() ?? '').replace(/\.md$/, '');
-  if (base === 'apps' && parts.at(-1) === '..' && parts.length === 1) return 'reference';
+  // The reference is one folder up from the guide, and two from its translation.
+  if (base === 'apps' && parts.length > 0 && parts.every((part) => part === '..')) return 'reference';
   if (base === 'README') return 'overview';
   const [num, ...rest] = base.split('-');
   return num !== undefined && /^\d+$/.test(num) && rest.length > 0 ? rest.join('-') : base;
+};
+
+/** The Markdown renderer percent-encodes a link, and a heading's id is plain text: `#уровни` has to match it as written. */
+const plainAnchor = (hash: string): string => {
+  try {
+    return decodeURIComponent(hash);
+  } catch {
+    return hash;
+  }
 };
 
 /**
@@ -35,13 +45,13 @@ const pageNameOf = (file: string): string => {
  */
 export const resolveLink = (href: string, pages: readonly IGuidePage[]): TGuideLink => {
   if (href.startsWith('#'))
-    return href.length > 1 ? { kind: LINK.anchor, anchor: href.slice(1) } : { kind: LINK.plain };
+    return href.length > 1 ? { kind: LINK.anchor, anchor: plainAnchor(href.slice(1)) } : { kind: LINK.plain };
   if (SCHEME.test(href)) return { kind: LINK.outside, href };
   const [file = '', hash = ''] = href.split('#');
   if (!file.endsWith('.md')) return { kind: LINK.plain };
   const name = pageNameOf(file);
   if (!pages.some((page) => page.name === name)) return { kind: LINK.plain };
-  return { kind: LINK.page, name, anchor: hash === '' ? null : hash };
+  return { kind: LINK.page, name, anchor: hash === '' ? null : plainAnchor(hash) };
 };
 
 export interface IContentsRow {

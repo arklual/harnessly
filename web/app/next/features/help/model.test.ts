@@ -28,6 +28,15 @@ describe('help model', () => {
     expect(resolveLink('README.md', pages)).toMatchObject({ name: 'overview' });
     expect(resolveLink('../apps.md', pages)).toMatchObject({ name: 'reference' });
     expect(resolveLink('#the-manifest', pages)).toEqual({ kind: LINK.anchor, anchor: 'the-manifest' });
+    expect(resolveLink('../../apps.md', pages)).toMatchObject({ name: 'reference' });
+    expect(resolveLink('#%D1%83%D1%80%D0%BE%D0%B2%D0%BD%D0%B8', pages)).toEqual({
+      kind: LINK.anchor,
+      anchor: 'уровни',
+    });
+    expect(resolveLink('01-first-plugin.md#%D1%83%D1%80%D0%BE%D0%B2%D0%BD%D0%B8', pages)).toMatchObject({
+      anchor: 'уровни',
+    });
+    expect(resolveLink('#100%', pages)).toEqual({ kind: LINK.anchor, anchor: '100%' });
   });
 
   it('leaves an outside link, and shows what leads nowhere as text', () => {
