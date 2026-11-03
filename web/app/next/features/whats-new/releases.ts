@@ -13,6 +13,10 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-03e',
+    items: [{ key: 'mcpFlow', icon: 'blocks' }],
+  },
+  {
     id: '2026-11-03d',
     items: [
       { key: 'connections', icon: 'plug' },

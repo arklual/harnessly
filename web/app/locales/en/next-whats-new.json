@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-03e.mcpFlow.title": "Connecting an MCP server, no surprises",
+  "next.whatsNew.2026-11-03e.mcpFlow.text": "Pick a service or paste your own address and adjust it if needed: the sign-in window opens only when you press «Sign in with …».",
   "next.whatsNew.2026-11-03d.connections.title": "Your tracker and wiki, by link",
   "next.whatsNew.2026-11-03d.connections.text": "Paste a link to Jira, Confluence, YouTrack, Linear, GitLab or GitHub in Settings → Connections: harnessly figures out the rest and asks only for a token.",
   "next.whatsNew.2026-11-03d.agentsRead.title": "Agents read your tasks and pages",

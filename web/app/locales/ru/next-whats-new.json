@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-03e.mcpFlow.title": "Подключение MCP-сервера — без сюрпризов",
+  "next.whatsNew.2026-11-03e.mcpFlow.text": "Выберите сервис или вставьте свой адрес, поправьте его при необходимости: окно входа откроется только по кнопке «Войти через …».",
   "next.whatsNew.2026-11-03d.connections.title": "Трекер и вики — по ссылке",
   "next.whatsNew.2026-11-03d.connections.text": "Вставьте ссылку на Jira, Confluence, YouTrack, Linear, GitLab или GitHub в «Настройки → Подключения»: harnessly сам поймёт, что это, и попросит только токен.",
   "next.whatsNew.2026-11-03d.agentsRead.title": "Агенты читают ваши задачи и страницы",
