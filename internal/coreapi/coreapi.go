@@ -203,7 +203,7 @@ func methodNotAllowed(r *http.Request, msg string) (int, any, http.Header) {
 	return answer(r, http.StatusMethodNotAllowed, errorBody(msg), http.Header{"Allow": {"POST"}})
 }
 
-// hook: Claude's status hook script reports {event, session, notificationType?, at?}; Codex's posts its payload with
+// hook: Claude's status hook script reports {event, session, notificationType?, at?, agentSessionId?}; Codex's posts its payload with
 // ?provider=codex&tmuxSession=. Every success is a 204.
 func (c *Config) hook(r *http.Request, body any) (int, any, http.Header) {
 	if r.Method != http.MethodPost {
@@ -258,6 +258,7 @@ func (c *Config) claudeHook(body any) (int, any, http.Header) {
 	if at, isNum := f["at"].(float64); isNum && !math.IsInf(at, 0) && !math.IsNaN(at) {
 		firedAt = &at
 	}
+	ev.AgentSession, _ = f["agentSessionId"].(string)
 	c.Keeper.HandleProviderEvent(claude.ProviderID, session, ev, firedAt)
 	return http.StatusNoContent, nil, nil
 }

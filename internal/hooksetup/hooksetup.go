@@ -151,9 +151,14 @@ case "$AT" in ''|*[!0-9]*) AT="" ;; esac
 # some date builds (uutils) ignore the width in %3N and print nanoseconds: keep the first 13 digits, milliseconds
 [ "${#AT}" -gt 13 ] && AT=$(printf '%.13s' "$AT")
 
+# Claude's JSON on stdin, read once (a hook run by hand from a terminal has none to give)
+INPUT=""
+[ -t 0 ] || INPUT=$(cat)
+# the agent's own session: a Claude started from the tab's terminal shares the tab's tmux session, not this
+AGENT_SESSION=$(printf '%s\n' "$INPUT" | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([0-9A-Za-z_-]*\)".*/\1/p' | head -n 1)
 NOTIFICATION_TYPE=""
 if [ "$EVENT" = "notification" ]; then
-  NOTIFICATION_TYPE=$(sed -n 's/.*"notification_type"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+  NOTIFICATION_TYPE=$(printf '%s\n' "$INPUT" | sed -n 's/.*"notification_type"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
 fi
 
 (
@@ -161,6 +166,9 @@ fi
   PAYLOAD="{\"event\":\"${EVENT}\",\"session\":\"${SESSION}\""
   if [ -n "$NOTIFICATION_TYPE" ]; then
     PAYLOAD="${PAYLOAD},\"notificationType\":\"${NOTIFICATION_TYPE}\""
+  fi
+  if [ -n "$AGENT_SESSION" ]; then
+    PAYLOAD="${PAYLOAD},\"agentSessionId\":\"${AGENT_SESSION}\""
   fi
   if [ -n "$AT" ]; then
     PAYLOAD="${PAYLOAD},\"at\":${AT}"

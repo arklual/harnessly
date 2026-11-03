@@ -60,6 +60,10 @@ func (k keeperRef) HandleProviderEvent(p, s string, ev agents.Event, at *float64
 	if m == nil {
 		return false
 	}
+	// A Claude started from the tab's terminal reports into its tmux session too: neither the keeper nor v2 hears it.
+	if m.ForeignHook(p, s, ev) {
+		return false
+	}
 	handled := m.HandleProviderEvent(p, s, ev, at)
 	// v2's conversation of the session hears the hook too.
 	if v := k.c.v2.Load(); v != nil {
