@@ -1,4 +1,4 @@
-harnessly design video guide|get|scene|frame|check|render|comments
+harnessly design video guide|get|scene|overlay|frame|check|render|comments
 
 A video project is a deck whose boards are scenes. Lengths are set only with these commands; never edit meta/ by hand.
 Times: 8s, 1.5s, 1500ms, 0:06 (m:ss) or plain seconds. Add --json for the runtime's answer.
@@ -11,6 +11,12 @@ Times: 8s, 1.5s, 1500ms, 0:06 (m:ss) or plain seconds. Add --json for the runtim
       a new scene at the end (a board from the template), optionally with a length
   harnessly design video scene set <project> <scene> [--dur 8s|auto] [--transition none|fade:400|default]
       a scene's length (auto: counted from its moments and text) and the fade into it
+  harnessly design video overlay ls <project> <scene>
+  harnessly design video overlay add <project> <scene> --kind title|caption|callout|highlight|key|counter|badge --text T [--at 1s] [--out 4s] [--x 0.1 --y 0.4 --w 0.8 --h 0.16] [--enter rise]
+  harnessly design video overlay set <project> <scene> <id> [--text T] [--at 1s] [--out 4s|end] [--force]
+  harnessly design video overlay rm <project> <scene> <id> [--force]
+      the scene's layer of titles, callouts, highlights, key caps, counters and badges (read: guide overlays); an overlay a
+      person edited is changed only with --force
   harnessly design video frame <project> <scene> --at 2.4s [--format 9:16] [--draft]
   harnessly design video frame <project> <scene> --strip 0:6:1s [--format 9:16] [--draft]
       jpg files of the scene at a time (or FROM:TO:STEP, at most 60 frames); open them with Read
