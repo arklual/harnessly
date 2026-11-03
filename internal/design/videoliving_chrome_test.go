@@ -20,14 +20,26 @@ var videoLivingBoard string
 
 const videoLivingTitle = "Living"
 
+// The same scene with the other two heroes: one script of actions plays on any body.
+var videoLivingHeroes = []string{"round", "robot"}
+
 func init() {
 	videoExtraScenes = append(videoExtraScenes, struct{ Title, Board string }{videoLivingTitle, videoLivingBoard})
+	for _, hero := range videoLivingHeroes {
+		videoExtraScenes = append(videoExtraScenes, struct{ Title, Board string }{videoLivingTitle + "-" + hero,
+			strings.Replace(videoLivingBoard, "hero-person", "hero-"+hero, 1)})
+	}
 }
 
 func (g *shootRig) livingScene(t *testing.T) VideoScene {
 	t.Helper()
+	return g.livingSceneOf(t, videoLivingTitle)
+}
+
+func (g *shootRig) livingSceneOf(t *testing.T, title string) VideoScene {
+	t.Helper()
 	for _, sc := range g.scenes {
-		if sc.Title == videoLivingTitle {
+		if sc.Title == title {
 			sc.Dur = 9000
 			return sc
 		}
@@ -185,22 +197,31 @@ func TestVideoLivingSceneIsAFunctionOfTime(t *testing.T) {
 	}
 }
 
-// The check, as the person's tool runs it, has nothing to say about the sample scene.
+// The check, as the person's tool runs it, has nothing to say about the sample scene, with any of the three heroes.
 func TestVideoCheckOnTheLivingScene(t *testing.T) {
 	g := newShootRig(t)
-	sc := g.livingScene(t)
-	prev := videoScenesFor
-	videoScenesFor = func(*Library, string) ([]VideoScene, error) { return []VideoScene{sc}, nil }
-	t.Cleanup(func() { videoScenesFor = prev })
-	title := videoLivingTitle
-	f := VideoLandscape
-	issues, err := g.l.VideoCheck(context.Background(), g.id, &title, &f)
-	if err != nil {
-		t.Fatal(err)
+	titles := []string{videoLivingTitle}
+	for _, hero := range videoLivingHeroes {
+		titles = append(titles, videoLivingTitle+"-"+hero)
 	}
-	for _, i := range issues {
-		if i.Level == VideoCheckError || i.Code == VideoCheckOverlap || i.Code == VideoCheckMotionEnd {
-			t.Errorf("the check says %s: %s", i.Code, i.Msg)
+	var scenes []VideoScene
+	for _, title := range titles {
+		scenes = append(scenes, g.livingSceneOf(t, title))
+	}
+	prev := videoScenesFor
+	videoScenesFor = func(*Library, string) ([]VideoScene, error) { return scenes, nil }
+	t.Cleanup(func() { videoScenesFor = prev })
+	for _, title := range titles {
+		title := title
+		f := VideoLandscape
+		issues, err := g.l.VideoCheck(context.Background(), g.id, &title, &f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, i := range issues {
+			if i.Level == VideoCheckError || i.Code == VideoCheckOverlap || i.Code == VideoCheckMotionEnd {
+				t.Errorf("%s: the check says %s: %s", title, i.Code, i.Msg)
+			}
 		}
 	}
 }
