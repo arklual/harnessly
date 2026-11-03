@@ -2,7 +2,7 @@
    «disconnect?» open under the row, removal folds it with .hx-reveal, a new row slides in), the paste field under them,
    and the card of what a pasted link turned out to be, which slides in and fades out. */
 
-/* The product's mark: its letters on its own colour */
+/* The product's mark: its logo (or letters) on its own colour */
 .hx-conn-glyph {
   --hx-conn-c: var(--hx-fg-2);
   display: grid;
@@ -23,6 +23,10 @@
   height: 36px;
   border-radius: 10px;
   font-size: 13px;
+}
+.hx-conn-glyph__logo {
+  width: 56%;
+  height: 56%;
 }
 .hx-conn-glyph[data-kind='jira'] {
   --hx-conn-c: #0c66e4;

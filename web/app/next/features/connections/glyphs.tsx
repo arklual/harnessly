@@ -1,6 +1,15 @@
-// A product's mark on the Connections page: a letter mark in the product's own colour (styles/connections.css,
-// .hx-conn-glyph[data-kind]). No vendor logos are drawn: the colour and the letters are enough to tell them apart.
+// A product's mark on the Connections page: its logo in white on the product's own colour (styles/connections.css,
+// .hx-conn-glyph[data-kind]); a product with no logo in brand-marks.ts keeps its letters on that colour.
+import { BRAND_PATH, type TBrand } from '@/next/features/connections/brand-marks';
 import { isKnownKind, type TKind } from '@/next/features/connections/model';
+
+const BrandMark = ({ brand }: { brand: TBrand }) => (
+  <svg className="hx-conn-glyph__logo" viewBox="0 0 24 24" fill="currentColor" focusable="false">
+    <path d={BRAND_PATH[brand]} />
+  </svg>
+);
+
+const isBrand = (id: string): id is TBrand => Object.hasOwn(BRAND_PATH, id);
 
 const MARK = {
   jira: 'J',
@@ -21,6 +30,11 @@ const MARK = {
   wikijs: 'Wj',
 } as const satisfies Record<TKind, string>;
 
+const KindMark = ({ kind }: { kind: string }) => {
+  if (isBrand(kind)) return <BrandMark brand={kind} />;
+  return isKnownKind(kind) ? MARK[kind] : kind.slice(0, 1).toUpperCase();
+};
+
 interface IGlyphProps {
   kind: string;
   size?: 'sm' | 'md';
@@ -28,7 +42,7 @@ interface IGlyphProps {
 
 const ProductGlyph = ({ kind, size = 'md' }: IGlyphProps) => (
   <span className="hx-conn-glyph" data-kind={kind} data-size={size} aria-hidden="true">
-    {isKnownKind(kind) ? MARK[kind] : kind.slice(0, 1).toUpperCase()}
+    <KindMark kind={kind} />
   </span>
 );
 
@@ -66,9 +80,24 @@ interface IMcpGlyphProps {
   size?: 'sm' | 'md';
 }
 
-/** An MCP server's mark: the catalog's letters on the product's colour (.hx-conn-glyph[data-mcp]), else a neutral one. */
+/** Catalog servers whose logo has another key in brand-marks.ts. */
+const MCP_BRAND: Readonly<Record<string, TBrand>> = { 'cloudflare-docs': 'cloudflare' };
+
+const mcpBrand = (id: string): TBrand | null => {
+  if (Object.hasOwn(MCP_BRAND, id)) return MCP_BRAND[id];
+  return isBrand(id) ? id : null;
+};
+
+const McpMark = ({ id, name }: { id: string; name: string }) => {
+  const brand = mcpBrand(id);
+  if (brand !== null) return <BrandMark brand={brand} />;
+  return isMarked(id) ? MCP_MARK[id] : name.trim().slice(0, 1).toUpperCase();
+};
+
+/** An MCP server's mark: the catalog's logo (or letters) on the product's colour (.hx-conn-glyph[data-mcp]), else a
+ *  neutral tile with the name's first letter. */
 export const McpGlyph = ({ id, name, size = 'md' }: IMcpGlyphProps) => (
   <span className="hx-conn-glyph" data-mcp={id === '' ? undefined : id} data-size={size} aria-hidden="true">
-    {isMarked(id) ? MCP_MARK[id] : name.trim().slice(0, 1).toUpperCase()}
+    <McpMark id={id} name={name} />
   </span>
 );
