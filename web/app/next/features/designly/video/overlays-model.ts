@@ -61,7 +61,9 @@ export const placeOf = (o: IVideoOverlay, format: TVideoFormat): IVideoOverlayPl
 
 /** The overlay with a place laid into the format: the base place for 16:9, the portrait one for 9:16. */
 export const withPlace = (o: IVideoOverlay, format: TVideoFormat, p: IVideoOverlayPlace): IVideoOverlay =>
-  format === VIDEO_FORMAT.portrait ? { ...o, portrait: p } : { ...o, x: p.x, y: p.y, w: p.w, h: p.h, tx: p.tx, ty: p.ty };
+  format === VIDEO_FORMAT.portrait
+    ? { ...o, portrait: p }
+    : { ...o, x: p.x, y: p.y, w: p.w, h: p.h, tx: p.tx, ty: p.ty };
 
 /** The fields the overlay route takes for a place in a format. */
 export const placePatch = (format: TVideoFormat, p: IVideoOverlayPlace): Record<string, unknown> => {
@@ -137,7 +139,14 @@ export const dragPlace = (
 /** A place rounded to a thousandth of the frame: what is stored. */
 export const roundPlace = (p: IVideoOverlayPlace): IVideoOverlayPlace => {
   const r = (v: number) => Math.round(v * 1000) / 1000;
-  return { x: r(p.x), y: r(p.y), w: r(p.w), h: r(p.h), tx: p.tx === null ? null : r(p.tx), ty: p.ty === null ? null : r(p.ty) };
+  return {
+    x: r(p.x),
+    y: r(p.y),
+    w: r(p.w),
+    h: r(p.h),
+    tx: p.tx === null ? null : r(p.tx),
+    ty: p.ty === null ? null : r(p.ty),
+  };
 };
 
 // ---- a strip on the timeline
@@ -207,7 +216,11 @@ export const newCaptionPatch = (local: number, dur: number, text: string): Recor
 };
 
 /** What a change of kind needs besides the kind: a callout's arrow point, a counter's number. */
-export const kindPatch = (o: IVideoOverlay, kind: IVideoOverlay['kind'], format: TVideoFormat): Record<string, unknown> => {
+export const kindPatch = (
+  o: IVideoOverlay,
+  kind: IVideoOverlay['kind'],
+  format: TVideoFormat,
+): Record<string, unknown> => {
   const patch: Record<string, unknown> = { kind };
   const place = placeOf(o, format);
   if (kind === 'callout' && (place.tx === null || place.ty === null)) {

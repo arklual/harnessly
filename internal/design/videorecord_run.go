@@ -168,7 +168,6 @@ type recorder struct {
 	netAt   time.Time
 	loaded  bool
 	pending []<-chan cdpReply
-	failed  error
 }
 
 func (r *recorder) say(format string, a ...any) {

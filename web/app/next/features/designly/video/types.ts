@@ -77,7 +77,15 @@ export const VIDEO_OVERLAY_KINDS = [
   'badge',
 ] as const;
 export type TVideoOverlayKind = (typeof VIDEO_OVERLAY_KINDS)[number];
-export const VIDEO_OVERLAY_ENTERS = ['fade', 'rise', 'pop', 'typewriter', 'mask', 'words', 'scramble'] as const;
+export const VIDEO_OVERLAY_ENTERS = [
+  'fade',
+  'rise',
+  'pop',
+  'typewriter',
+  'mask',
+  'words',
+  'scramble',
+] as const;
 export type TVideoOverlayEnter = (typeof VIDEO_OVERLAY_ENTERS)[number];
 export const VIDEO_OVERLAY_LEAVES = ['none', 'fade', 'fall', 'shrink'] as const;
 export type TVideoOverlayLeave = (typeof VIDEO_OVERLAY_LEAVES)[number];

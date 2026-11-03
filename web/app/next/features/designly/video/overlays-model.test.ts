@@ -93,7 +93,11 @@ describe('dragPlace', () => {
     const callout = { ...from, tx: 0.5, ty: 0.45 };
     const moved = dragPlace(callout, DRAG.move, 0.1, 0, '16:9');
     expect(moved.tx).toBeCloseTo(0.5 + (moved.x - callout.x));
-    expect(dragPlace(callout, DRAG.target, 0.1, -0.1, '16:9')).toMatchObject({ x: from.x, tx: 0.6, ty: 0.35 });
+    expect(dragPlace(callout, DRAG.target, 0.1, -0.1, '16:9')).toMatchObject({
+      x: from.x,
+      tx: 0.6,
+      ty: 0.35,
+    });
     expect(dragPlace(callout, DRAG.target, 9, 9, '16:9')).toMatchObject({ tx: 1, ty: 1 });
   });
 });
@@ -141,7 +145,10 @@ describe('stripLanes', () => {
 
 describe('kindPatch', () => {
   it('gives a callout its arrow point and a counter its number', () => {
-    expect(kindPatch(overlay(), 'callout', '16:9')).toMatchObject({ kind: 'callout', tx: expect.any(Number) });
+    expect(kindPatch(overlay(), 'callout', '16:9')).toMatchObject({
+      kind: 'callout',
+      tx: expect.any(Number),
+    });
     expect(kindPatch(overlay(), 'counter', '16:9')).toMatchObject({ kind: 'counter', value: 100 });
     expect(kindPatch(overlay(), 'title', '16:9')).toEqual({ kind: 'title' });
   });

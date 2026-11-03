@@ -212,7 +212,6 @@ func TestVideoCheckOnTheLivingScene(t *testing.T) {
 	videoScenesFor = func(*Library, string) ([]VideoScene, error) { return scenes, nil }
 	t.Cleanup(func() { videoScenesFor = prev })
 	for _, title := range titles {
-		title := title
 		f := VideoLandscape
 		issues, err := g.l.VideoCheck(context.Background(), g.id, &title, &f)
 		if err != nil {

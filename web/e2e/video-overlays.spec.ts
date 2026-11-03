@@ -82,10 +82,13 @@ const shownFrame = async (p: Page): Promise<Frame> => {
 /** What the scene's frame draws of an overlay: its opacity (0 while it is not on) and its text. */
 const drawn = async (kind: string) => {
   const frame = await shownFrame(page);
-  return frame.locator(`.tko-${kind}`).first().evaluate((el) => {
-    const g = el.closest('.tko-g');
-    return { opacity: Number(g ? getComputedStyle(g).opacity : 0), text: (el.textContent ?? '').trim() };
-  });
+  return frame
+    .locator(`.tko-${kind}`)
+    .first()
+    .evaluate((el) => {
+      const g = el.closest('.tko-g');
+      return { opacity: Number(g ? getComputedStyle(g).opacity : 0), text: (el.textContent ?? '').trim() };
+    });
 };
 
 const trackAt = async (ms: number, total: number) => {
@@ -161,18 +164,56 @@ test('1. a video with three scenes, and an agent puts three overlays on the firs
     const r = cli('design', 'video', 'overlay', 'add', project, scene, ...a);
     expect(r.code, r.err + r.out).toBe(0);
   };
-  add('--kind', 'callout', '--text', 'Pay here', '--at', '0.4s', '--x', '0.55', '--y', '0.12', '--w', '0.3', '--h', '0.1', '--tx', '0.4', '--ty', '0.5');
+  add(
+    '--kind',
+    'callout',
+    '--text',
+    'Pay here',
+    '--at',
+    '0.4s',
+    '--x',
+    '0.55',
+    '--y',
+    '0.12',
+    '--w',
+    '0.3',
+    '--h',
+    '0.1',
+    '--tx',
+    '0.4',
+    '--ty',
+    '0.5',
+  );
   add('--kind', 'key', '--text', 'Ctrl + K', '--at', '0.8s', '--out', '2.6s');
-  add('--kind', 'counter', '--text', '{n} ₽', '--value', '12400', '--at', '1s', '--x', '0.08', '--y', '0.7', '--w', '0.3', '--h', '0.14');
+  add(
+    '--kind',
+    'counter',
+    '--text',
+    '{n} ₽',
+    '--value',
+    '12400',
+    '--at',
+    '1s',
+    '--x',
+    '0.08',
+    '--y',
+    '0.7',
+    '--w',
+    '0.3',
+    '--h',
+    '0.14',
+  );
   expect(overlays().map((o) => o.id)).toEqual(['callout-1', 'key-1', 'counter-1']);
   expect(overlays().every((o) => o.author === 'agent')).toBe(true);
 });
 
-test('2. the editor draws the agent\'s overlays by time: hidden before, whole after', async () => {
-  await expect.poll(async () => {
-    const res = await page.evaluate(async () => (await fetch('/api/v2/designly/library')).status);
-    return res;
-  }).toBe(200);
+test("2. the editor draws the agent's overlays by time: hidden before, whole after", async () => {
+  await expect
+    .poll(async () => {
+      const res = await page.evaluate(async () => (await fetch('/api/v2/designly/library')).status);
+      return res;
+    })
+    .toBe(200);
   const slots = () =>
     page.evaluate(async () => {
       const res = await fetch('/agents/api/preview/open?machine=local', {
@@ -226,15 +267,36 @@ test('4. a double click retypes it in place', async () => {
   await expect.poll(async () => (await drawn('callout')).text, { timeout: 180_000 }).toBe('Pay in 2 clicks');
 });
 
-test('5. the agent may not change what the person edited without --force; the editor then shows the agent\'s change', async () => {
-  const refused = cli('design', 'video', 'overlay', 'set', project, scene, 'callout-1', '--text', 'Agent says');
+test("5. the agent may not change what the person edited without --force; the editor then shows the agent's change", async () => {
+  const refused = cli(
+    'design',
+    'video',
+    'overlay',
+    'set',
+    project,
+    scene,
+    'callout-1',
+    '--text',
+    'Agent says',
+  );
   expect(refused.code).not.toBe(0);
   expect(refused.err + refused.out).toContain('edited by a person');
   expect(overlay('callout-1').text).toBe('Pay in 2 clicks');
   // An overlay the agent wrote alone it changes freely.
   const free = cli('design', 'video', 'overlay', 'set', project, scene, 'key-1', '--text', 'Ctrl + P');
   expect(free.code, free.err).toBe(0);
-  const forced = cli('design', 'video', 'overlay', 'set', project, scene, 'callout-1', '--text', 'Agent says', '--force');
+  const forced = cli(
+    'design',
+    'video',
+    'overlay',
+    'set',
+    project,
+    scene,
+    'callout-1',
+    '--text',
+    'Agent says',
+    '--force',
+  );
   expect(forced.code, forced.err).toBe(0);
   expect(overlay('callout-1').author).toBe('agent');
   // The page reads the video every 3 s and redraws what moved.

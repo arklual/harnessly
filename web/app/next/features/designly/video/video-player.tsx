@@ -625,7 +625,12 @@ const VideoPlayer = ({
           </span>
         </div>
         {current !== undefined && (
-          <VideoOverlayInspector editor={overlays} page={current.id} overlay={selectedOverlay} format={format} />
+          <VideoOverlayInspector
+            editor={overlays}
+            page={current.id}
+            overlay={selectedOverlay}
+            format={format}
+          />
         )}
         <div className="hx-video__opts">
           {overlays.error !== null && (

@@ -58,7 +58,7 @@ func TestRecordPlaysAScriptFrameByFrame(t *testing.T) {
 		_, _ = w.Write([]byte(recordSite))
 	}))
 	defer srv.Close()
-	const password = "S3cret-pw-9431"
+	const password = "S3cret-pw-9431" // gitleaks:allow (a test value, not a secret)
 	sc, err := ParseRecordScenario([]byte(`
 name: acme
 url: ` + srv.URL + `

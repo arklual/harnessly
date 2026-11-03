@@ -23,12 +23,7 @@ import {
   tileBoxes,
 } from '@/next/features/designly/video/timeline-model';
 import { useVideoComments } from '@/next/features/designly/video/use-video-comments';
-import {
-  STRIP,
-  stripLanes,
-  stripSpan,
-  type TStrip,
-} from '@/next/features/designly/video/overlays-model';
+import { STRIP, stripLanes, stripSpan, type TStrip } from '@/next/features/designly/video/overlays-model';
 import type { IVideoOverlayEditor } from '@/next/features/designly/video/use-video-overlays';
 import { useVars } from '@/next/features/designly/deck/use-vars';
 import type {
@@ -379,7 +374,13 @@ const VideoTimeline = ({
           ))}
         </div>
         {scenes[current] !== undefined && scenes[current].overlays.length > 0 && (
-          <OverlayStrips editor={overlays} scene={scenes[current]} total={total} track={track} onSeek={onSeek} />
+          <OverlayStrips
+            editor={overlays}
+            scene={scenes[current]}
+            total={total}
+            track={track}
+            onSeek={onSeek}
+          />
         )}
         <div className="hx-video-tl__row" data-row="comments">
           {comments.items.map((item) => {

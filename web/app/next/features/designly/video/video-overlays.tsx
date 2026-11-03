@@ -108,7 +108,12 @@ interface IEditorProps {
 /** The text typed in place: a field over the box. */
 const TextEditor = ({ overlay, format, onDone }: IEditorProps) => {
   const p = placeOf(overlay, format);
-  const ref = useVars<HTMLTextAreaElement>({ '--x': pct(p.x), '--y': pct(p.y), '--w': pct(p.w), '--h': pct(p.h) });
+  const ref = useVars<HTMLTextAreaElement>({
+    '--x': pct(p.x),
+    '--y': pct(p.y),
+    '--w': pct(p.w),
+    '--h': pct(p.h),
+  });
   const [value, setValue] = useState(overlay.text);
   const done = useRef(false);
   useEffect(() => {
@@ -213,7 +218,8 @@ const VideoOverlayLayer = ({ editor, scene, local, format }: IVideoOverlayLayerP
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== 'Delete' && event.key !== 'Backspace' && event.key !== 'Escape') return;
       const target = event.target;
-      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable]')) return;
+      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable]'))
+        return;
       event.preventDefault();
       if (event.key === 'Escape') editor.select(null);
       else void editor.remove(page, selected);
@@ -252,7 +258,14 @@ const VideoOverlayLayer = ({ editor, scene, local, format }: IVideoOverlayLayerP
           onEdit={editor.setEditing}
         />
       ))}
-      {typing && <TextEditor key={typing.id} overlay={typing} format={format} onDone={(text) => finishText(typing, text)} />}
+      {typing && (
+        <TextEditor
+          key={typing.id}
+          overlay={typing}
+          format={format}
+          onDone={(text) => finishText(typing, text)}
+        />
+      )}
     </div>
   );
 };
