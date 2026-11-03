@@ -88,6 +88,9 @@ const props = (over: Partial<IConnectionsSectionProps> = {}): IConnectionsSectio
   ...over,
 });
 
+// The machine's path may carry a query (which machine): requests are told apart by their path alone.
+const pathOf = (url: string) => new URL(url, 'http://page.test').pathname;
+
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -196,9 +199,9 @@ describe('Settings → Connections', { timeout: 20_000 }, () => {
     const calls: { url: string; method: string; body: string }[] = [];
     setFetch(async (url, init) => {
       const method = init.method ?? 'GET';
-      calls.push({ url, method, body: String(init.body ?? '') });
-      if (url.endsWith('/connections/detect')) return json(200, { detection: jiraDC });
-      if (method === 'POST' && url.endsWith('/connections')) return json(200, { connection: conn() });
+      calls.push({ url: pathOf(url), method, body: String(init.body ?? '') });
+      if (pathOf(url).endsWith('/connections/detect')) return json(200, { detection: jiraDC });
+      if (method === 'POST' && pathOf(url).endsWith('/connections')) return json(200, { connection: conn() });
       return json(200, { connections: [], kinds: ['jira'] });
     });
     render(<ConnectionsPage machine={MACHINE} />);
@@ -219,7 +222,7 @@ describe('Settings → Connections', { timeout: 20_000 }, () => {
 
   it('reads a refused link as its words', async () => {
     setFetch(async (url) =>
-      url.endsWith('/connections/detect')
+      pathOf(url).endsWith('/connections/detect')
         ? json(422, { error: 'unknown-product' })
         : json(200, { connections: [], kinds: [] }),
     );

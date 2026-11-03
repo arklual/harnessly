@@ -36,9 +36,9 @@ func provJSON(w http.ResponseWriter, status int, body string) {
 	_, _ = w.Write([]byte(body))
 }
 
-const ytIssueFixture = `{"id":"2-1234","idReadable":"TCK-12","summary":"Fix login","description":"Steps:\n1. open",
+const ytIssueFixture = `{"id":"2-1234","idReadable":"ABC-12","summary":"Fix login","description":"Steps:\n1. open",
 "created":1730000000000,"updated":1730100000000,"resolved":null,
-"project":{"shortName":"TCK","name":"Dev"},
+"project":{"shortName":"ABC","name":"Dev"},
 "reporter":{"login":"roma","fullName":"Roma","avatarUrl":"/hub/api/rest/avatar/abc?dpr=2"},
 "tags":[{"name":"backend"}],
 "customFields":[
@@ -48,7 +48,7 @@ const ytIssueFixture = `{"id":"2-1234","idReadable":"TCK-12","summary":"Fix logi
  {"$type":"SingleUserIssueCustomField","name":"Assignee","value":{"$type":"User","login":"sergey","fullName":"Sergey","avatarUrl":"/hub/api/rest/avatar/xyz"}},
  {"$type":"MultiEnumIssueCustomField","name":"Subsystem","value":[{"name":"API"}]},
  {"$type":"SimpleIssueCustomField","name":"Due Date","value":null}],
-"parent":{"issues":[{"idReadable":"TCK-1","summary":"Epic"}]},
+"parent":{"issues":[{"idReadable":"ABC-1","summary":"Epic"}]},
 "links":[],
 "comments":[{"id":"4-1","text":"first","created":1730000500000,"author":{"login":"roma","fullName":"Roma"}},
  {"id":"4-2","text":"second","created":1730000900000,"author":{"login":"sergey","fullName":"Sergey"}}]}`
@@ -78,8 +78,8 @@ func ytServer(t *testing.T, prefix string, configOpen bool) (*httptest.Server, *
 		case !authed:
 			provJSON(w, 401, `{"error":"Unauthorized"}`)
 		case path == "/api/admin/projects":
-			provJSON(w, 200, `[{"shortName":"TCK","name":"Dev","archived":false},{"shortName":"OLD","name":"Old","archived":true}]`)
-		case path == "/api/issues/TCK-12":
+			provJSON(w, 200, `[{"shortName":"ABC","name":"Dev","archived":false},{"shortName":"OLD","name":"Old","archived":true}]`)
+		case path == "/api/issues/ABC-12":
 			provJSON(w, 200, ytIssueFixture)
 		case path == "/api/issues":
 			provJSON(w, 200, "["+ytIssueFixture+"]")
@@ -106,7 +106,7 @@ func ytDetect(t *testing.T, h *HTTP, raw string) *Detection {
 
 func TestYouTrackDetectCloud(t *testing.T) {
 	srv, seen := ytServer(t, "", true)
-	d := ytDetect(t, hostRewriteHTTP(t, srv), "https://acme.youtrack.cloud/issue/TCK-12")
+	d := ytDetect(t, hostRewriteHTTP(t, srv), "https://acme.youtrack.cloud/issue/ABC-12")
 	if d == nil || d.Kind != YouTrack || d.Deployment != Cloud || d.BaseURL != "https://acme.youtrack.cloud" || d.Version != "2024.3.45678" {
 		t.Fatalf("detection = %+v", d)
 	}
@@ -128,7 +128,7 @@ func TestYouTrackDetectCloudAnonymousClosed(t *testing.T) {
 
 func TestYouTrackDetectMyJetBrains(t *testing.T) {
 	srv, _ := ytServer(t, "/youtrack", true)
-	d := ytDetect(t, hostRewriteHTTP(t, srv), "https://acme.myjetbrains.com/youtrack/issue/TCK-12")
+	d := ytDetect(t, hostRewriteHTTP(t, srv), "https://acme.myjetbrains.com/youtrack/issue/ABC-12")
 	if d == nil || d.Deployment != Cloud || d.BaseURL != "https://acme.myjetbrains.com/youtrack" || d.Version != "2024.3.45678" {
 		t.Fatalf("detection = %+v", d)
 	}
@@ -152,7 +152,7 @@ func TestYouTrackDetectStandalone(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			srv, _ := ytServer(t, c.prefix, c.open)
-			d := ytDetect(t, NewHTTP(nil), srv.URL+c.prefix+"/issue/TCK-12/some-title")
+			d := ytDetect(t, NewHTTP(nil), srv.URL+c.prefix+"/issue/ABC-12/some-title")
 			if d == nil || d.Deployment != SelfHosted || d.BaseURL != srv.URL+c.prefix || d.Version != c.version {
 				t.Fatalf("detection = %+v", d)
 			}
@@ -214,7 +214,7 @@ func TestYouTrackQuery(t *testing.T) {
 	}{
 		{Query{}, "sort by: updated desc"},
 		{Query{Mine: true, Open: true}, "for: me #Unresolved sort by: updated desc"},
-		{Query{Text: "login bug", Project: "TCK", Open: true}, "login bug #Unresolved project: {TCK} sort by: updated desc"},
+		{Query{Text: "login bug", Project: "ABC", Open: true}, "login bug #Unresolved project: {ABC} sort by: updated desc"},
 		{Query{Native: "State: {In Progress}", Mine: true}, "State: {In Progress}"},
 	}
 	for _, c := range cases {
@@ -235,11 +235,11 @@ func TestYouTrackSearchAndIssue(t *testing.T) {
 	if !strings.Contains(last, "query=for%3A+me+%23Unresolved+sort+by%3A+updated+desc") || !strings.Contains(last, "%24top=5") {
 		t.Fatalf("search request: %s", last)
 	}
-	i, err := c.Issue(context.Background(), "TCK-12")
+	i, err := c.Issue(context.Background(), "ABC-12")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if i.Key != "TCK-12" || i.Title != "Fix login" || i.URL != srv.URL+"/issue/TCK-12" || i.Project != "TCK" {
+	if i.Key != "ABC-12" || i.Title != "Fix login" || i.URL != srv.URL+"/issue/ABC-12" || i.Project != "ABC" {
 		t.Fatalf("issue = %+v", i)
 	}
 	if i.Status != (Status{Name: "В работе", Category: Doing}) || i.Type != "Bug" || i.Priority != "Major" {
@@ -248,13 +248,13 @@ func TestYouTrackSearchAndIssue(t *testing.T) {
 	if i.Assignee == nil || i.Assignee.Login != "sergey" || i.Assignee.Avatar != srv.URL+"/hub/api/rest/avatar/xyz" {
 		t.Fatalf("assignee = %+v", i.Assignee)
 	}
-	if i.Parent == nil || i.Parent.Key != "TCK-1" || i.Created.IsZero() || !i.Resolved.IsZero() || len(i.Labels) != 1 {
+	if i.Parent == nil || i.Parent.Key != "ABC-1" || i.Created.IsZero() || !i.Resolved.IsZero() || len(i.Labels) != 1 {
 		t.Fatalf("parent/time/labels: %+v", i)
 	}
 	if len(i.Comments) != 2 || i.Comments[1].Text != "second" || i.Comments[1].Author.Name != "Sergey" {
 		t.Fatalf("comments = %+v", i.Comments)
 	}
-	if _, err := c.Issue(context.Background(), "TCK-999"); Reason(err) != "not-found" {
+	if _, err := c.Issue(context.Background(), "ABC-999"); Reason(err) != "not-found" {
 		t.Fatalf("missing issue: %v", err)
 	}
 	if _, err := c.Issue(context.Background(), "../etc"); Reason(err) != "not-found" {
@@ -286,7 +286,7 @@ func TestYouTrackStatus(t *testing.T) {
 func TestYouTrackProjects(t *testing.T) {
 	srv, _ := ytServer(t, "", true)
 	list, err := ytClientFor(t, srv, "", "perm:ok").Projects(context.Background())
-	if err != nil || len(list) != 1 || list[0].Key != "TCK" || list[0].Name != "Dev" {
+	if err != nil || len(list) != 1 || list[0].Key != "ABC" || list[0].Name != "Dev" {
 		t.Fatalf("projects = %+v, %v", list, err)
 	}
 }
@@ -295,13 +295,13 @@ func TestYouTrackLink(t *testing.T) {
 	cases := []struct {
 		base, link, key string
 	}{
-		{"https://acme.youtrack.cloud", "https://acme.youtrack.cloud/issue/TCK-12", "TCK-12"},
-		{"https://acme.youtrack.cloud", "https://acme.youtrack.cloud/issue/TCK-12/Fix-login", "TCK-12"},
+		{"https://acme.youtrack.cloud", "https://acme.youtrack.cloud/issue/ABC-12", "ABC-12"},
+		{"https://acme.youtrack.cloud", "https://acme.youtrack.cloud/issue/ABC-12/Fix-login", "ABC-12"},
 		{"https://acme.myjetbrains.com/youtrack", "https://acme.myjetbrains.com/youtrack/issue/ABC-7", "ABC-7"},
-		{"https://tracker.acme.dev", "https://tracker.acme.dev/agiles/12-3/current?issue=TCK-5", "TCK-5"},
-		{"https://tracker.acme.dev", "https://tracker.acme.dev/issues/TCK-5", "TCK-5"},
-		{"https://tracker.acme.dev", "https://tracker.acme.dev/articles/TCK-A-1", ""},
-		{"https://tracker.acme.dev", "https://other.example/issue/TCK-5", ""},
+		{"https://tracker.acme.dev", "https://tracker.acme.dev/agiles/12-3/current?issue=ABC-5", "ABC-5"},
+		{"https://tracker.acme.dev", "https://tracker.acme.dev/issues/ABC-5", "ABC-5"},
+		{"https://tracker.acme.dev", "https://tracker.acme.dev/articles/ABC-A-1", ""},
+		{"https://tracker.acme.dev", "https://other.example/issue/ABC-5", ""},
 	}
 	for _, c := range cases {
 		u, _ := url.Parse(c.link)
