@@ -13,9 +13,10 @@ it with a person.
 ## How a release is noticed
 
 `scripts/design-engine-watch.sh` runs once a day on a machine logged in to claude.ai. It runs
-`harnessly design engine fetch`. When a release is new, it runs the parity check and writes the report to a folder of
-that machine, and prints the report's path. Hook it to the team's tracker with `DESIGN_ENGINE_WATCH_NOTIFY`, a command
-that receives the report's path.
+`harnessly design engine fetch` into a folder of its own, so the machine's new projects stay on their engine. A release it
+has not compared yet goes through the parity check, and the report is written to a folder of that machine. Hook it to
+the team's tracker with `DESIGN_ENGINE_WATCH_NOTIFY`, a command that receives the report's path, the release and the
+check's exit code. Each run is a short session on a small model of that account.
 
 ## What to do with a new release
 
