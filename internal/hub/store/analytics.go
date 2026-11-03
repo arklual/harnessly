@@ -386,6 +386,19 @@ func (s Store) ScopeSessions(ctx context.Context, f ScopeFilter) ([]AgentSession
 	return s.sessions(ctx, q+` ORDER BY started_at, session_key`, args...)
 }
 
+// ScopeSessionsOverlapping reads the top-level sessions of a scope that were going on at some moment of [from, to): they
+// started before to and ended (or, running, were last updated) at from or later. Oldest start first. It is how the
+// screens of «today» find a chat that began yesterday and is still on.
+func (s Store) ScopeSessionsOverlapping(ctx context.Context, f ScopeFilter, from, to int64) ([]AgentSession, error) {
+	w, args := f.where()
+	q := `SELECT ` + agentSessionCols + ` FROM agent_sessions` + w + ` AND started_at < ? AND COALESCE(ended_at, updated_at) >= ?`
+	args = append(args, to, from)
+	if f.LiveOnly {
+		q += ` AND origin = 'live'`
+	}
+	return s.sessions(ctx, q+` ORDER BY started_at, session_key`, args...)
+}
+
 // ScopeAccountedUntil is the last time the hub took a batch from a machine the scope's sessions ran on. Nil when none
 // has been read.
 func (s Store) ScopeAccountedUntil(ctx context.Context, f ScopeFilter, stream string) (*int64, error) {

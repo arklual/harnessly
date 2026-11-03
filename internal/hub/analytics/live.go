@@ -8,7 +8,6 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/events"
 	"github.com/ly-solutions/harnessly/internal/hub/features"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
-	"github.com/ly-solutions/harnessly/internal/hub/usage"
 )
 
 // What the hub does on its own for the live screens (docs/hub/analytics.md, «Live»): it ticks the numbers of the
@@ -111,39 +110,18 @@ func (s *Service) usageTick(ctx context.Context, st store.Store, l events.Listen
 	if err != nil {
 		return t, err
 	}
-	day := newSpan(midnight(x.now, x.loc), midnight(x.now, x.loc).AddDate(0, 0, 1), x.loc)
-	t.SpendToday = s.currency(ctx, o.Currency, day).Micros(0)
-	from, to := day.ms()
-	rows, err := st.RollupRows(ctx, o.ID, store.HourMs(from), to)
+	today := midnight(x.now, x.loc)
+	byDay, err := s.spendByDay(ctx, st, x, today, today.AddDate(0, 0, 1))
 	if err != nil {
 		return t, err
 	}
-	var in []store.RollupRow
-	var ids []string
-	for _, r := range rows {
-		if x.scopeRow(r) {
-			in = append(in, r)
-			ids = append(ids, r.AccountID)
-		}
+	cur := s.currency(ctx, o.Currency, newSpan(today, today.AddDate(0, 0, 1), x.loc))
+	t.SpendToday = cur.Micros(0)
+	if g := byDay[today.Format(day)]; g != nil {
+		t.SpendToday, t.TokensToday = cur.Micros(g.paid), g.tokens
 	}
-	pay, err := usage.NewPayer(ctx, st, x.loc, ids)
-	if err != nil {
-		return t, err
-	}
-	var paid int64
-	for _, r := range in {
-		t.TokensToday += r.Input + r.Output + r.CacheRead + r.CacheWrite
-		if r.Funding != store.FundingOrg {
-			continue
-		}
-		p, err := pay.Paid(ctx, r.AccountID, r.Hour, r.ListCostMicros)
-		if err != nil {
-			return t, err
-		}
-		paid += p
-	}
-	t.SpendToday = s.currency(ctx, o.Currency, day).Micros(paid)
-	ss, err := st.ScopeSessions(ctx, x.filter(x.now.Add(-24*time.Hour).UnixMilli(), x.now.UnixMilli()+1))
+	// The chats going on now, whenever they began: the overview's «в работе» counts the same ones.
+	ss, err := st.ScopeSessionsOverlapping(ctx, x.filter(0, 0), x.now.Add(-activeWindow).UnixMilli(), x.now.UnixMilli()+1)
 	if err != nil {
 		return t, err
 	}

@@ -35,6 +35,7 @@ func (s *Service) mountOrg(mux *http.ServeMux) {
 	mux.Handle("GET /api/orgs/{org}/kpis", s.gate(s.orgKPIs))
 	mux.Handle("GET /api/orgs/{org}/kpis/{kpi}/series", s.gate(s.kpiSeries))
 	s.mountChanges(mux)
+	s.mountPeople(mux)
 	s.mountSignals(mux)
 	mux.Handle("GET /api/orgs/{org}/waste", s.gate(s.waste))
 	s.mountSubscriptions(mux)
@@ -52,6 +53,8 @@ type LimitBar struct {
 
 // Tokens are a row's tokens.
 type Tokens struct {
+	// Total is the four kinds added up, for the «Токены» unit of the breakdowns.
+	Total      int64 `json:"total"`
 	Input      int64 `json:"input"`
 	Output     int64 `json:"output"`
 	CacheRead  int64 `json:"cacheRead"`
@@ -70,6 +73,13 @@ type SpendRow struct {
 	Limit         *LimitBar `json:"limit"`
 	Forecast      *Money    `json:"forecast"`
 	GuessedShare  float64   `json:"guessedShare"`
+}
+
+// SpendSum is the money and tokens of all rows of a breakdown: the base its shares are taken of, in any of the units.
+type SpendSum struct {
+	List   Money `json:"list"`
+	Paid   Money `json:"paid"`
+	Tokens int64 `json:"tokens"`
 }
 
 // SpendTotal is the sum of the rows with the scope's own limit.
@@ -192,9 +202,14 @@ type OverviewResponse struct {
 		MoneyPerMR   Tile `json:"moneyPerMr"`
 	} `json:"tiles"`
 	Attention []Signal `json:"attention"`
-	SpendBy   struct {
-		By   string     `json:"by"`
-		Rows []SpendRow `json:"rows"`
+	// Today is the day's numbers with their 14-day strips, Efficiency the closed tasks per person and the chats that
+	// reached a result.
+	Today      Today      `json:"today"`
+	Efficiency Efficiency `json:"efficiency"`
+	SpendBy    struct {
+		By     string     `json:"by"`
+		Rows   []SpendRow `json:"rows"`
+		Totals SpendSum   `json:"totals"`
 	} `json:"spendBy"`
 	Subscriptions  []Subscription `json:"subscriptions"`
 	AccountedUntil *string        `json:"accountedUntil"`
@@ -482,7 +497,7 @@ func (m *money) breakdown(ctx context.Context, st store.Store, by string) ([]Spe
 	out := make([]SpendRow, 0, len(m.rows))
 	for k, a := range m.rows {
 		row := SpendRow{Key: k, List: m.cur.Micros(a.list), Paid: m.cur.Micros(a.paid), Calls: a.calls, UnpricedCalls: a.unpriced,
-			Tokens: Tokens{Input: a.in, Output: a.out, CacheRead: a.cr, CacheWrite: a.cw}, Forecast: m.forecast(*a)}
+			Tokens: Tokens{Total: a.in + a.out + a.cr + a.cw, Input: a.in, Output: a.out, CacheRead: a.cr, CacheWrite: a.cw}, Forecast: m.forecast(*a)}
 		var pick func(r store.LimitRule) bool
 		switch by {
 		case "team":
@@ -674,6 +689,13 @@ func (s *Service) overview(w http.ResponseWriter, r *http.Request, p *auth.Princ
 	}
 	out.SpendBy.By = by
 	if out.SpendBy.Rows, err = m.breakdown(ctx, st, by); err != nil {
+		return err
+	}
+	out.SpendBy.Totals = SpendSum{List: m.cur.Micros(m.sum.list), Paid: m.cur.Micros(m.sum.paid), Tokens: m.sum.in + m.sum.out + m.sum.cr + m.sum.cw}
+	if out.Today, err = s.today(ctx, st, x, m.cur); err != nil {
+		return err
+	}
+	if out.Efficiency, err = s.efficiency(ctx, st, x, sp); err != nil {
 		return err
 	}
 	cur, err := s.tilesOf(ctx, st, x, sp)
