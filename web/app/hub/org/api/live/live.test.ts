@@ -284,10 +284,12 @@ describe('analytics', () => {
   it('leaves the sources of a number as the hub gave them', () => {
     expect(
       wasteDetail({
-        kind: 'failed_tools',
+        kind: 'retries_after_errors',
         title: '',
         hint: '',
         amount: { usd: 1, shown: 1 },
+        money: { usd: 1, shown: 1 },
+        explain: '',
         share: 0.114,
         sessions: 7,
       }),
@@ -341,6 +343,11 @@ describe('machines', () => {
     access: [],
     problems: [],
     cloud: null,
+    hardware: null,
+    load: null,
+    week: null,
+    managed: null,
+    activeOps: [],
   };
   const ctx = { org: 'o', view: admin, scope: { kind: 'org', id: admin.org.id } as const };
 
