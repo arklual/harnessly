@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
@@ -19,6 +21,7 @@ const proxyHost = "ai.test"
 type proxyKeys struct {
 	key   *rsa.PrivateKey
 	other *rsa.PrivateKey
+	ec    *ecdsa.PrivateKey
 	url   string
 }
 
@@ -32,17 +35,27 @@ func newProxyKeys(t *testing.T) *proxyKeys {
 	if k.other, err = rsa.GenerateKey(rand.Reader, 2048); err != nil {
 		t.Fatal(err)
 	}
+	if k.ec, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
+		t.Fatal(err)
+	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &k.key.PublicKey, KeyID: "k1", Algorithm: "RS256", Use: "sig"}}})
+		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{
+			{Key: &k.key.PublicKey, KeyID: "k1", Algorithm: "RS256", Use: "sig"},
+			{Key: &k.ec.PublicKey, KeyID: "e1", Algorithm: "ES256", Use: "sig"},
+		}})
 	}))
 	t.Cleanup(srv.Close)
 	k.url = srv.URL
 	return k
 }
 
-func (k *proxyKeys) sign(t *testing.T, key *rsa.PrivateKey, now time.Time, claims map[string]any) string {
+func (k *proxyKeys) sign(t *testing.T, key any, now time.Time, claims map[string]any) string {
 	t.Helper()
-	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.RS256, Key: key}, (&jose.SignerOptions{}).WithHeader("kid", "k1"))
+	alg, kid := jose.RS256, "k1"
+	if _, ok := key.(*ecdsa.PrivateKey); ok {
+		alg, kid = jose.ES256, "e1"
+	}
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: alg, Key: key}, (&jose.SignerOptions{}).WithHeader("kid", kid))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,6 +123,14 @@ func TestProxyAssertionSignsPersonIn(t *testing.T) {
 	res.json(&again)
 	if again.User.ID != me.User.ID {
 		t.Fatalf("a second account: %s vs %s", again.User.ID, me.User.ID)
+	}
+}
+
+// Teleport signs its assertions with ES256.
+func TestProxyAssertionSignedWithEllipticKey(t *testing.T) {
+	e, k := proxyEnv(t)
+	if res := e.viaGateway("GET", "/api/me", k.sign(t, k.ec, e.clock.Now(), nil), nil); res.StatusCode != 200 {
+		t.Fatalf("ES256 assertion: %d %s", res.StatusCode, res.Body)
 	}
 }
 

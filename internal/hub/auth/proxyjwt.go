@@ -20,6 +20,9 @@ const proxyProvider = "proxy"
 // proxyAccountTTL is how long an assertion's address stays mapped to its account before the account rules run again.
 const proxyAccountTTL = 5 * time.Minute
 
+// proxySigningAlgs are the asymmetric algorithms a gateway may sign with: Teleport signs its assertions with ES256.
+var proxySigningAlgs = []string{oidc.RS256, oidc.RS384, oidc.RS512, oidc.ES256, oidc.ES384, oidc.ES512, oidc.PS256, oidc.PS384, oidc.PS512, oidc.EdDSA}
+
 // proxyGate checks the assertions of the gateway in front of the hub: the keys are fetched once and refreshed when a
 // token names a key the hub has not seen.
 type proxyGate struct {
@@ -40,7 +43,7 @@ func (s *Service) initProxyJWT() {
 	}
 	keys := oidc.NewRemoteKeySet(oidc.ClientContext(context.Background(), s.client), p.JWKSURL)
 	s.proxy = &proxyGate{
-		verifier: oidc.NewVerifier(p.Issuer, keys, &oidc.Config{ClientID: p.Audience, SkipIssuerCheck: p.Issuer == "", Now: s.now}),
+		verifier: oidc.NewVerifier(p.Issuer, keys, &oidc.Config{ClientID: p.Audience, SkipIssuerCheck: p.Issuer == "", Now: s.now, SupportedSigningAlgs: proxySigningAlgs}),
 		accounts: map[string]proxyAccount{},
 	}
 }
