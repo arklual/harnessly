@@ -54,7 +54,24 @@ is `verdict: 'noise'`, shown as «не отличить от шума».
 encoded as a count here and kept as pairs on the machine), `toolCalls`, `toolErrors`, `carryTokens`, `firstCtx`,
 `inputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `skillsListed`, `skillsLoaded`, `mrs`, `mrsMerged`, `firstMrMs`,
 `waitingSince` (optional, epoch ms: since when the agent waits for its person).
-Until the machine's scanner fills the MR fields, an installation may fill them from its own merge-request source.
+
+**Merged MRs (`mrsMerged`, `firstMrMs`).** The machine's scanner sends only the keys of the merge requests a session
+mentioned (`mrKeys`, `host/project/!iid`, host in lower case; found in pr-link records, in `curl`/`glab`/push output of
+Bash calls and in the answer of the MCP `save_merge_request`; `mrs` is their count). The hub does not trust a machine for
+«merged»: it polls GitLab itself (`HUB_MR_SOURCE_GITLAB_*`, [api.md](api.md)) every 10 minutes for merged requests
+(`merged_mrs`: key, merged and created time, title, author, project, link), starting 60 days back and later a day before
+the newest merge, and joins them with the keys of the sessions (`agent_session_mrs`; a subagent's keys count for its
+main session):
+
+- a merged MR counts once, for the earliest-started main session that mentioned it: `mrsMerged` is the number of merged
+  MRs a session owns;
+- `firstMrMs` is the earliest creation time among the merged MRs the session mentioned that were created after the
+  session began, minus its start; left out when there is none;
+- the join is made when a session is read (`Store.sessions`) and replaces what a machine sent as long as the hub holds
+  any merged MR; with no source configured, the fields a machine sends stay as they are.
+
+An MR that was not merged, or is outside the polled groups, does not count. Keys are sent again once after an update of
+the machine; a hub of an older revision ignores them.
 
 ## Signals («Требует внимания»)
 
