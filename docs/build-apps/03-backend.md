@@ -121,7 +121,7 @@ This needs `"trust": "trusted"`. The trusted tier is installed by hand by each p
 
 - **Claude Code starts it**, as a child of the agent, for the life of that launch. harnessly neither starts nor supervises it, so it does not run when no agent does. When it crashes, its tools are gone until the agent restarts.
 - `${CLAUDE_PLUGIN_ROOT}` expands to the package's folder.
-- **Its working folder is the chat's folder.** So `./standup/` in the server is `standup/` in `hl.files`.
+- **Its working folder is the chat's folder.** So `./standup/` in the server is `standup/` in `hl.files`. That folder is the one the chat was started in: chats started in one folder share these files, and a chat in another folder or a worktree has its own.
 - **It runs inside the wall** in a chat with apps. It can write the chat's folder and cannot write its own package. The app's storage and the safe's files are not there.
 - It inherits the agent's environment, including `HARNESSLY_CLI_TOKEN_FILE`, the launch's confined token: what the agent may do through the runtime, such as `harnessly secret run`, your program and its dependencies may too. Vet them as you would the agent.
 - **A view cannot call it**: `hl.tools.call` is `policy_blocked`, and it has no port. Share data through files:
@@ -136,12 +136,14 @@ sequenceDiagram
   S->>F: write
   V->>F: hl.files.read (permission files.read:standup/*.json)
   V->>F: hl.files.write after the person edits
-  V->>A: hl.chat.send("Anna's entry was edited")
+  V->>A: hl.chat.send("An entry was edited, read them again")
   A->>S: list_entries
   S->>F: read: updatedBy person
 ```
 
 - `hl.files.read` of a file that does not exist rejects with `invalid_params`, as does text it cannot read. Treat that as «no data yet».
+- **Put no file content into `hl.chat.send`.** The agent reads that message as the person's words, so a name from a file could give it instructions. Send fixed text, and have it read the data through a tool.
+- **The rules belong in the server.** `instructions.md` asks; the program decides. In the example, `save_entry` refuses to empty an entry, and refuses an entry the person edited unless it is given the `updatedAt` the agent read.
 - Neither side locks. If both write in the same instant, the last one wins: read just before you write, and keep each write small.
 
 A local server could open a port of its own and be listed in `network.connect`, but it lives only while the agent does, so a view would find it gone. Prefer files.

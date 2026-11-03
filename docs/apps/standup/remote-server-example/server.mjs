@@ -26,7 +26,7 @@ const send = (res, status, body, headers = {}) => {
 };
 
 createServer((req, res) => {
-  if (new URL(req.url, 'http://x').pathname !== '/mcp') return send(res, 404, { error: 'not found' });
+  if (req.url.split('?')[0] !== '/mcp') return send(res, 404, { error: 'not found' });
   if (req.method !== 'POST') return send(res, 405, { error: 'POST only' }, { allow: 'POST' });
   // A server on a machine's own address must refuse a page that is not its own: a browser tab could otherwise drive it.
   const origin = req.headers.origin;

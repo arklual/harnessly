@@ -124,8 +124,9 @@
       editing = null;
       draw();
       say('Сохранено');
-      // The file already says updatedBy: person; the message makes the agent look at it now.
-      return hl.chat.send('Я поправил запись «' + e.person + '» в стендапе. Прочитай её заново через list_entries, прежде чем менять.')
+      // The file already says updatedBy: person; the message makes the agent look at it now. The text is fixed on
+      // purpose: what reaches the agent this way reads as the person's words, and a name from a file could be anything.
+      return hl.chat.send('Я поправил запись в стендапе. Прочитай записи заново через list_entries, прежде чем менять их.')
         .catch(function (err) { say('Запись сохранена, но агент не получил сообщение: ' + err.code, true); });
     }).catch(function (err) { say('Не сохранилось: ' + (err.code || err.message), true); });
   }

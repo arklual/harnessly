@@ -8,7 +8,7 @@
     },
     {
       "name": "save_entry",
-      "description": "Creates or replaces one teammate's update for the day, in the teammate's own words. Never blank an entry out with it.",
+      "description": "Creates one teammate's update for the day, or changes the texts passed and keeps the others, in the teammate's own words. Refuses to empty an entry, and to change one the person edited unless expectedUpdatedAt is its current updatedAt.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -16,11 +16,12 @@
           "yesterday": { "type": "string" },
           "today": { "type": "string" },
           "blockers": { "type": "string" },
+          "expectedUpdatedAt": { "type": "string" },
           "date": { "type": "string" }
         },
         "required": ["person"]
       },
-      "result": "{\"saved\":{\"id\":\"e-1\",\"person\":\"Дана\",\"updatedBy\":\"agent\"}}"
+      "result": "{\"saved\":{\"id\":\"e-1\",\"person\":\"Костя\",\"updatedBy\":\"agent\"}}"
     },
     {
       "name": "show_standup",

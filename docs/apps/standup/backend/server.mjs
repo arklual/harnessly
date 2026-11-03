@@ -18,7 +18,7 @@ export const TOOLS = [
   },
   {
     name: 'save_entry',
-    description: "Creates or replaces one teammate's update for the day, in the teammate's own words. Never blank an entry out with it.",
+    description: "Creates one teammate's update for the day, or changes the texts passed and keeps the others, in the teammate's own words. Refuses to empty an entry, and to change one the person edited unless expectedUpdatedAt is its current updatedAt.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -26,6 +26,7 @@ export const TOOLS = [
         yesterday: { type: 'string' },
         today: { type: 'string' },
         blockers: { type: 'string' },
+        expectedUpdatedAt: { type: 'string', description: "The entry's updatedAt from list_entries. Needed only to change an entry with updatedBy: 'person', after asking them" },
         date: dateProp,
       },
       required: ['person'],

@@ -42,18 +42,32 @@ export class Store {
     renameSync(tmp, file);
   }
 
-  /** Creates the person's entry for the day or replaces its three texts. */
-  upsert({ person, yesterday = '', today: todayText = '', blockers = '' }, date) {
+  /**
+   * Creates the person's entry for the day, or changes the texts it is given and keeps the others.
+   * The store holds the rules the instructions state, so a confused agent cannot get past them: an entry the person
+   * edited changes only with the updatedAt the agent read (expectedUpdatedAt), and no call empties an entry, since
+   * removing one is the person's act.
+   */
+  upsert({ person, yesterday, today: todayText, blockers, expectedUpdatedAt }, date) {
     const name = typeof person === 'string' ? person.trim() : '';
     if (name === '') throw new Error('person is required');
     const doc = this.load(date);
     const at = this.now().toISOString();
-    const texts = { yesterday: String(yesterday), today: String(todayText), blockers: String(blockers) };
-    let entry = doc.entries.find((e) => e.person.toLowerCase() === name.toLowerCase());
+    const given = { yesterday, today: todayText, blockers };
+    const texts = {};
+    for (const key of Object.keys(given)) if (given[key] !== undefined) texts[key] = String(given[key]);
+    let entry = doc.entries.find((e) => String(e.person).toLowerCase() === name.toLowerCase());
     if (entry) {
+      if (entry.updatedBy === 'person' && expectedUpdatedAt !== entry.updatedAt) {
+        throw new Error('the person edited this entry: read it with list_entries, ask them, then pass its updatedAt as expectedUpdatedAt');
+      }
+      const next = { ...entry, ...texts };
+      if (!next.yesterday?.trim() && !next.today?.trim() && !next.blockers?.trim()) {
+        throw new Error('this would empty the entry: only the person removes entries, in the view');
+      }
       Object.assign(entry, texts, { updatedAt: at, updatedBy: 'agent' });
     } else {
-      entry = { id: randomUUID(), person: name, ...texts, updatedAt: at, updatedBy: 'agent' };
+      entry = { id: randomUUID(), person: name, yesterday: '', today: '', blockers: '', ...texts, updatedAt: at, updatedBy: 'agent' };
       doc.entries.push(entry);
     }
     this.save(doc);

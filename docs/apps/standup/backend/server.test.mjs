@@ -32,6 +32,33 @@ test('save_entry creates, then replaces the same person (any case) without a sec
   assert.equal(entries[0].updatedBy, 'agent');
 });
 
+test('an entry keeps the texts a change does not name', () => {
+  const s = fresh();
+  s.upsert({ person: 'Дана', yesterday: 'ревью', today: 'логин', blockers: 'нет' });
+  const e = s.upsert({ person: 'Дана', today: 'релиз' });
+  assert.deepEqual([e.yesterday, e.today, e.blockers], ['ревью', 'релиз', 'нет']);
+});
+
+test('no call empties an entry, but a new entry may start with one text', () => {
+  const s = fresh();
+  s.upsert({ person: 'Дана', today: 'логин' });
+  assert.throws(() => s.upsert({ person: 'Дана', yesterday: ' ', today: '', blockers: '' }), /empty/);
+  assert.equal(s.load().entries[0].today, 'логин');
+});
+
+test('an entry the person edited changes only with the updatedAt the agent read', () => {
+  const s = fresh();
+  const made = s.upsert({ person: 'Дана', today: 'логин' });
+  const doc = s.load();
+  doc.entries[0] = { ...doc.entries[0], today: 'правка человека', updatedBy: 'person', updatedAt: '2026-11-03T07:00:00.000Z' };
+  s.save(doc);
+  assert.throws(() => s.upsert({ person: 'Дана', today: 'версия агента' }), /person edited/);
+  assert.throws(() => s.upsert({ person: 'Дана', today: 'версия агента', expectedUpdatedAt: made.updatedAt }), /person edited/);
+  assert.equal(s.load().entries[0].today, 'правка человека');
+  const e = s.upsert({ person: 'Дана', today: 'версия агента', expectedUpdatedAt: '2026-11-03T07:00:00.000Z' });
+  assert.equal(e.today, 'версия агента');
+});
+
 test('what the view wrote is read back, with its updatedBy', () => {
   const s = fresh();
   s.upsert({ person: 'Дана', today: 'логин' });

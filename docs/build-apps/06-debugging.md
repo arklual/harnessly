@@ -126,5 +126,6 @@ The view gets only the runtime's error word. The longer reason is in the runtime
 | `host-version` on an example | Its range is above your host: check it |
 | A tool's card does not appear | Its answer is not one line of JSON under 100 characters: see [Backend](03-backend.md#cards-from-a-tool) |
 | `app dev` added `.claude-plugin/plugin.json` | The install writes it into your folder: commit it |
+| `.harnessly/` appeared in the package | `app eval` writes its report there: add it to `.gitignore` |
 | The view's styles flash at load | There are no tokens before `connect`: give defaults |
 | The agent cannot edit its own app | It is in a chat with an app on: see [Agents](05-agents.md) |

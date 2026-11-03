@@ -19,11 +19,12 @@ flowchart LR
 
 | Question | Answer | Why |
 | --- | --- | --- |
-| Where does data live? | JSON files in the chat's folder | Survives chats and days; the person can see them and put them in git; both sides reach them |
+| Where does data live? | JSON files in the chat's folder | Outlives a chat and a day, for chats started in that same folder; the person can see them and put them in git; both sides reach them |
 | What runs the code? | A local stdio server | No hosting; needs `trusted`, so each person installs it by hand |
 | How does the view reach data? | `hl.files`, not tools | A view cannot call a local server |
 | How does the agent see an edit? | `updatedBy: "person"` in the file, and a message | There is no push to the agent |
-| How is deletion kept from the agent? | There is no tool for it, only the view with `hl.ui.confirm` | A tool that does not exist cannot be misused |
+| How is deletion kept from the agent? | There is no tool for it, only the view with `hl.ui.confirm`, and `save_entry` refuses to empty an entry | A tool that does not exist cannot be misused |
+| How is the person's edit kept from being overwritten? | `save_entry` needs `expectedUpdatedAt` for an entry with `updatedBy: "person"` | The server enforces what the instructions ask |
 
 ## 2. The manifest
 
@@ -66,7 +67,7 @@ Only fields that act are there: no `activation.on`, `agent.skills` or `chat.comm
 `ui/index.html` loads the SDK, then `main.js`, as classic scripts. `style.css` defaults the tokens for both themes.
 
 - It reads the day's file with `hl.files.read`, and treats `invalid_params` as an empty day.
-- On save it reads the file again just before writing, sets `updatedBy: "person"`, writes, and only then changes the screen and sends `hl.chat.send`. A failed write changes nothing on the screen.
+- On save it reads the file again just before writing, sets `updatedBy: "person"`, writes, and only then changes the screen and sends `hl.chat.send`, with fixed text and no name from the file. A failed write changes nothing on the screen.
 - On delete it asks `await hl.ui.confirm(...)`, a boolean, and only `true` removes the entry.
 
 ## 5. Run it
@@ -100,7 +101,7 @@ Then the backend has to be public: run [`remote-server-example/server.mjs`](../a
 | Check | Result |
 | --- | --- |
 | `validate --strict`, `app dev` | Pass, on an isolated runtime |
-| `node --test` | 9 of 9 |
+| `node --test` | 12 of 12 |
 | The view in headless Chromium: list, edit, save, confirm both ways, light and dark, 360 px, empty day | Works |
 | The card in the feed | Works, with a transcript written by hand in the real form |
 | A stdio server started by Claude Code: `${CLAUDE_PLUGIN_ROOT}`, working folder, inside `bwrap` | Works; the runtime's complete wall line was not used for this |
