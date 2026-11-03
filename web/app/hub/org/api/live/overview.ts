@@ -59,6 +59,7 @@ export const buildOverview = (r: OverviewResponse, teamName: string | null, peop
     rub: spentOf(x).shown,
     usd: spentOf(x).usd,
     tokens: x.tokens.input + x.tokens.output + x.tokens.cacheRead + x.tokens.cacheWrite,
+    ...(x.key === '' ? { noTeam: true } : {}),
   });
   const byPerson: PersonSpend[] = rows.map((x) => ({
     userId: x.key,
@@ -72,6 +73,8 @@ export const buildOverview = (r: OverviewResponse, teamName: string | null, peop
   return {
     estimated: spent.estimated,
     tiles: {
+      // The hub counts the tiles over the chosen period; it has no «today» cut yet, so the tiles say so in their labels.
+      basis: 'period',
       spend: { rub: spent.shown, usd: spent.usd, tokens, bars: [] },
       active: { now: r.tiles.activePeople.value ?? 0, total: people, bars: [] },
       tasks: { closed: r.tiles.mrs.value ?? 0, inProgress: r.tiles.sessions.value ?? 0, bars: [] },

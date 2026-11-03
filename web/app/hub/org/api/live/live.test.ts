@@ -280,6 +280,11 @@ describe('overview', () => {
     expect(l.byPerson?.teamName).toBe('Платформа');
     expect(l.byTeam).toBeNull();
   });
+  it('labels the head tiles by the period: the hub has no «today» cut yet', () => {
+    const a = buildOverview(overviewAdmin as unknown as OverviewResponse, null, 10);
+    expect(a.tiles.basis).toBe('period');
+    expect(a.byTeam?.efficiency).toEqual([]);
+  });
 });
 
 describe('machines', () => {
