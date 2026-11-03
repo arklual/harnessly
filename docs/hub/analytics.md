@@ -271,9 +271,15 @@ As built (HRN-613, machines):
   scope's chain in those 14 days goes to `overlaps` and turns each verdict but `too_few` into `mixed`.
 - **`…/waste`** (money) is where the organization's list money went to waste, over the live top-level sessions of the
   scope that started in the period with `funding: 'org'` only; each session counts at its list money (subagents'
-  calls included). Three kinds: `reread_context` is Σ list × min(1, `carryTokens` ÷ (`inputTokens` + `cacheReadTokens` +
-  `cacheWriteTokens`)); `failed_tools` is Σ list × min(1, `toolErrors` ÷ `toolCalls`); `abandoned_sessions` is the whole
-  list of the ended sessions with 3 turns or more and no MR (the `completion` KPI's rule). `sessions` is how many
-  contributed, `share` the item's part of the scope's whole list spend (0 when it is 0, 3 decimals). Items of zero are
-  left out, the rest are sorted by amount; `items` is `[]` when none. `long_waits` and `oversized_model` are not
-  computed yet and are not in the answer.
+  calls included). Exactly four kinds, each `{kind, money, share, sessions, explain}` (plus `title`, `hint`, and `amount`,
+  the first version's name for `money`, kept equal to it): `abandoned_sessions` is the whole list of the ended sessions
+  with 3 turns or more and no MR (the `completion` KPI's rule); `retries_after_errors` is Σ list × min(1, `toolErrors` ÷
+  `toolCalls`), an estimate (the machines do not measure what a retry cost); `long_context` is the list money of the
+  calls whose context (input + cache read + cache write) was 250 000 tokens or more, taken from the usage calls and
+  capped by the session's list; `extra_skills` is Σ list × the part of the input the start context of unused skills
+  takes (`firstCtx` × (`skillsListed` − `skillsLoaded`) ÷ `skillsListed` × `turns`, over input + cache read + cache
+  write, at most 1), an upper estimate. `explain` says in words how the number was counted and says «оценка» when it is
+  one. `sessions` is how many contributed, `share` the item's part of the scope's whole list spend (0 when it is 0, 3
+  decimals). A session can be in several kinds, so the items are not added up. Items of zero are left out, the rest are
+  sorted by amount; `items` is `[]` when none. The first version's `reread_context`, `failed_tools`, `long_waits` and
+  `oversized_model` are gone.

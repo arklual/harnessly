@@ -234,16 +234,19 @@ export type EffectResponse = {
 
 // ── Waste ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export type WasteKind =
-  'reread_context' | 'failed_tools' | 'abandoned_sessions' | 'long_waits' | 'oversized_model';
+// Four ways money goes to waste. A kind with nothing wasted is left out of items (zero is not shown); a session can be
+// in several kinds, so the amounts are not added up.
+export type WasteKind = 'abandoned_sessions' | 'retries_after_errors' | 'long_context' | 'extra_skills';
 
 export type WasteItem = {
   kind: WasteKind;
   title: string;
-  amount: Money;
+  amount: Money; // the first version's name for money, kept
+  money: Money; // list money of the sessions in this kind
   share: number; // of the scope's list spend
   sessions: number;
-  hint: string;
+  hint: string; // what to do about it
+  explain: string; // how the number was counted, in words; says «оценка» when it is an estimate
 };
 
 export type WasteResponse = { scope: Scope; period: Period; currency: Currency; items: WasteItem[] };

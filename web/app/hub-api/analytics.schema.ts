@@ -201,12 +201,14 @@ export const wasteResponse = obj({
   currency,
   items: arr(
     obj({
-      kind: lit('reread_context', 'failed_tools', 'abandoned_sessions', 'long_waits', 'oversized_model'),
+      kind: lit('abandoned_sessions', 'retries_after_errors', 'long_context', 'extra_skills'),
       title: str,
       amount: money,
+      money,
       share: num,
       sessions: num,
       hint: str,
+      explain: str,
     }),
   ),
 });
