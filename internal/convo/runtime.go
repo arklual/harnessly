@@ -318,6 +318,7 @@ func (r *Runtime) loop(a *actor) {
 	// The actor looks only after its first message, the one its maker sends: that one reads the transcript as history,
 	// and a look before it would take the history for news (a turn a resumed session left open would be running).
 	told := false
+	looked := next // when the clock last looked
 	for {
 		now := r.d.Clock.Now()
 		wake := c.wake(now)
@@ -329,12 +330,17 @@ func (r *Runtime) loop(a *actor) {
 			f()
 			told = true
 			a.publish()
+			// The message may have changed the pace (a launch or resume makes the agent starting): the next look is
+			// due by the new one, not one the state before set (10 s for a stopped chat).
+			if due := looked.Add(c.lookEvery()); due.Before(next) {
+				next = due
+			}
 		case <-r.d.Clock.After(wake.Sub(now)):
 			now = r.d.Clock.Now()
 			if told && !now.Before(next) {
 				c.read(now)
 				c.observe(now)
-				next = now.Add(c.lookEvery())
+				looked, next = now, now.Add(c.lookEvery())
 			}
 			c.tick(now)
 			c.save(now, false)

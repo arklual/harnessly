@@ -24,8 +24,15 @@ import (
 const (
 	// LookEvery is how often an actor looks at its pane and reads its transcript when nothing told it to.
 	LookEvery = time.Second
+	// LookStarting is how often a starting agent's pane is looked at: the moment it can take the first message is
+	// noticed by its screen (BootSettle) when the SessionStart hook is late or lost, so a look a second apart made the
+	// first message wait up to a second more for nothing. A look is two tmux calls (pane info, capture) off the actor and
+	// never two at once (observe), and only the few conversations that are starting look this often.
+	LookStarting = 250 * time.Millisecond
 	// BootSettle is how long a freshly started agent's screen must stand unchanged, its input box drawn, before it
-	// counts as ready for the first message.
+	// counts as ready for the first message. Kept at 1.5 s on purpose (HRN-659): Claude 2.1.317 on a loaded machine was
+	// seen not showing keys typed up to two seconds after its box was drawn, and a lost first Enter costs more (a retry
+	// backing off from 1.5 s) than the settle does. What made the launch slow was the look a second apart, not this.
 	BootSettle = 1500 * time.Millisecond
 	// QuietAfter is how long a working or unknown agent must look quiet — not busy, its prompt box up, no menu, the
 	// transcript not growing — before the actor takes it as done.
@@ -62,6 +69,8 @@ const (
 // whether its session came back. Every look is a few tmux calls, and a runtime holds many conversations.
 func (c *conv) lookEvery() time.Duration {
 	switch c.rec.State.K {
+	case wire.StateStarting:
+		return LookStarting
 	case wire.StateIdle, wire.StateReady:
 		return 3 * LookEvery
 	case wire.StateStopped, wire.StateGone, wire.StateLaunchFailed:
