@@ -83,17 +83,18 @@ export type TConnOutcome<T> = PageOutcome<TConnAnswer<T>>;
 export const isConnRefusal = <T>(v: TConnAnswer<T>): v is IConnRefusal =>
   typeof v === 'object' && v !== null && 'refused' in v;
 
-const obj = (v: unknown, what: string): Record<string, unknown> => {
+export const obj = (v: unknown, what: string): Record<string, unknown> => {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new Error(`connections: ${what}`);
   return v as Record<string, unknown>;
 };
-const str = (v: unknown, what: string): string => {
+export const str = (v: unknown, what: string): string => {
   if (typeof v !== 'string') throw new Error(`connections: ${what}`);
   return v;
 };
 /** An omitempty string of the runtime: absent is empty. */
-const optStr = (v: unknown, what: string): string => (v === undefined || v === null ? '' : str(v, what));
-const list = <T>(v: unknown, what: string, read: (x: unknown) => T): T[] => {
+export const optStr = (v: unknown, what: string): string =>
+  v === undefined || v === null ? '' : str(v, what);
+export const list = <T>(v: unknown, what: string, read: (x: unknown) => T): T[] => {
   if (v === undefined || v === null) return [];
   if (!Array.isArray(v)) throw new Error(`connections: ${what}`);
   return v.map(read);
@@ -157,7 +158,7 @@ export const readConn = (v: unknown): IConn => {
 };
 
 /** An answer of the runtime: what `read` makes of it, or its refusal ({error} with a 4xx or 5xx). */
-const orRefusal =
+export const orRefusal =
   <T>(read: (o: Record<string, unknown>) => T) =>
   (v: unknown): TConnAnswer<T> => {
     const o = obj(v, 'answer');

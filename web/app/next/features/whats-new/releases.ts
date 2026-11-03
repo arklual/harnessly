@@ -17,6 +17,7 @@ export const RELEASES = [
     items: [
       { key: 'connections', icon: 'plug' },
       { key: 'agentsRead', icon: 'book-open' },
+      { key: 'mcp', icon: 'blocks' },
     ],
   },
   {

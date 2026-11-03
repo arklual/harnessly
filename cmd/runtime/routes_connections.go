@@ -66,6 +66,8 @@ func safeFor(d deps) *safe {
 type connSecrets struct {
 	store *secrets.Store
 	svc   *connections.Service
+	// titleOf names the use of a secret in the safe's record; nil names it by the connection.
+	titleOf func(name string) string
 
 	mu    sync.Mutex
 	cache map[string]connCred
@@ -105,7 +107,9 @@ func (a *connSecrets) Reveal(name string) (string, error) {
 	}
 	a.mu.Unlock()
 	title := "connection " + strings.TrimPrefix(name, "conn-")
-	if a.svc != nil {
+	if a.titleOf != nil {
+		title = a.titleOf(name)
+	} else if a.svc != nil {
 		if c, err := a.svc.Get(strings.TrimPrefix(name, "conn-")); err == nil && c.Name != "" {
 			title = "connection " + c.Name
 		}

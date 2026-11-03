@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- MCP servers in Settings → Connections: a catalog of well-known remote MCP servers (Atlassian, Linear, Notion, Sentry,
+  GitHub, Stripe, …) and any MCP URL, streamable HTTP or legacy SSE. The runtime finds how a server signs in: the
+  service's own sign-in in a popup (OAuth with dynamic registration and PKCE), a pasted token, or nothing. Every Claude
+  Code and Codex chat started afterwards gets the enabled servers' tools as `mcp-<name>` through the runtime's proxy,
+  which adds the credentials and refreshes them; agents never hold the service's token (HRN-648).
 - Connections: Settings → Connections takes any link of the person's tracker, wiki or code host (Jira and Confluence in
   the cloud or on Server / Data Center, YouTrack, Linear, GitLab, GitHub, Gitea, Redmine, Yandex Tracker, Notion and
   self-hosted wikis, on any domain and path), finds the product and its version, checks the credentials and keeps them

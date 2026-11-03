@@ -6,7 +6,8 @@ checks them, and from then on the tracker app, link previews, task cards and the
 common format. No agent ever holds the token.
 
 The code is `internal/connections` (the core and one file per product) and `cmd/runtime/routes_connections.go` (the
-routes).
+routes). Remote MCP servers are connected in the same section and given to the agents as tools: see
+[MCP servers as connections](mcp-connections.md).
 
 ## Products
 
@@ -115,4 +116,5 @@ harnessly page ID|URL                       read one page
 
 `--json` prints the runtime's answer. Every agent's prompt says the same next to the safe's block: read trackers and
 wikis with these commands, never ask for their tokens in the chat, and when a service is not connected ask the person to
-connect it in Settings → Connections.
+connect it in Settings → Connections. The person's MCP servers reach the agents as
+tools of their own ([MCP servers as connections](mcp-connections.md)).
