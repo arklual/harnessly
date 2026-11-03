@@ -39,6 +39,8 @@ export const kpiValue = obj({
   delta: nullable(num),
   noise: nullable(num),
   verdict: lit('better', 'worse', 'noise', 'too_few'),
+  spark: opt(arr(nullable(num))),
+  cmpSpark: opt(arr(nullable(num))),
 });
 
 export const kpisResponse = obj({

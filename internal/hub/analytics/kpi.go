@@ -32,6 +32,10 @@ type KpiValue struct {
 	Delta      *float64 `json:"delta"`
 	Noise      *float64 `json:"noise"`
 	Verdict    string   `json:"verdict"`
+	// Spark is the value by day of the period (by week past 45 days), CmpSpark the same of the comparison; a bucket with
+	// too few sessions is null. They draw the small charts of the KPI cards.
+	Spark    []*float64 `json:"spark,omitempty"`
+	CmpSpark []*float64 `json:"cmpSpark,omitempty"`
 }
 
 type kpiDef struct {
