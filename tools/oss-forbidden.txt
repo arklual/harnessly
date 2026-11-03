@@ -33,6 +33,12 @@ ionko
 # Markdown before the check (`(TCK-12)` and the like), so they may stay in the internal line; any left (a string, a
 # fixture) fails the check.
 strip:TCK
+# The other spaces of the tracker (since 29.10.2026 most harnessly work is HRN): stripped the same way; the keys a
+# fixture makes up (HRN-7, OPS-214) stay, so they are not forbidden words.
+strip:HRN
+strip:OPS
+strip:INFRA
+strip:EXP
 \bTCK-[0-9]+
 # First names of the team in fixtures.
 Роман|Сергей|Кирилл
