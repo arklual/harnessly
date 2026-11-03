@@ -445,6 +445,13 @@ const Shell = ({ owner }: IShellProps) => {
       current: route.kind === ROUTE.manage || route.kind === ROUTE.stats || route.kind === ROUTE.efficiency,
       onSelect: () => openScreen({ kind: ROUTE.manage }),
     },
+    {
+      id: 'help',
+      icon: 'book-open',
+      label: t('next.sidebar.help'),
+      current: route.kind === ROUTE.help,
+      onSelect: () => openScreen({ kind: ROUTE.help, page: null }),
+    },
     ...(hubHref()
       ? [
           {
@@ -629,13 +636,6 @@ const Shell = ({ owner }: IShellProps) => {
       onManageMachines={() => openScreen({ kind: ROUTE.settings, section: 'machines' })}
       people={<PeopleBlock machine={noV2 ? null : model.active} />}
       apps={sidebarApps}
-      help={{
-        current: route.kind === ROUTE.help,
-        onOpen: () => {
-          navigate({ kind: ROUTE.help, page: null });
-          setDrawerOpen(false);
-        },
-      }}
       designs={
         workingDesigns && {
           rows: workingDesigns,
