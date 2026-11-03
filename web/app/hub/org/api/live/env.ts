@@ -38,8 +38,7 @@ export const liveEnv = (): EnvApi => ({
     });
     return res.items;
   },
-  catalogAdd: async (org, req) =>
-    (await http.post<CatalogItemResponse>(orgPath(org, '/catalog'), req)).item,
+  catalogAdd: async (org, req) => (await http.post<CatalogItemResponse>(orgPath(org, '/catalog'), req)).item,
   envMine: (space) => http.get<MeEnvResponse>('/api/me/env', { space }),
   envMineSet: (itemId, off, space) =>
     http.put<MeEnvItem>(`/api/me/env/${encodeURIComponent(itemId)}`, { off, space }),
