@@ -33,7 +33,7 @@ export const navOf = (role: Role, teamName: string | null, features: readonly st
     return [
       {
         label: teamName ? `Команда ${teamName}` : 'Команда',
-        items: [overview, analytics, machines, item('team', 'Моя команда', 'users', 'teams')],
+        items: [overview, analytics, machines, item('team', 'Моя команда', 'users', 'team')],
       },
       { label: 'Настройки', items: [env, accounts] },
     ];
@@ -50,5 +50,5 @@ export const hxSectionsOf = (role: Role, features: readonly string[]): Section[]
   const env: Section[] = features.includes('env') ? ['env'] : [];
   return role === 'member'
     ? ['overview', 'analytics', ...env]
-    : ['overview', 'analytics', 'machines', 'teams', ...env];
+    : ['overview', 'analytics', 'machines', 'teams', 'team', ...env];
 };
