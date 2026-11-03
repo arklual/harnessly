@@ -298,10 +298,10 @@ func TestYouTrackLink(t *testing.T) {
 		{"https://acme.youtrack.cloud", "https://acme.youtrack.cloud/issue/TCK-12", "TCK-12"},
 		{"https://acme.youtrack.cloud", "https://acme.youtrack.cloud/issue/TCK-12/Fix-login", "TCK-12"},
 		{"https://acme.myjetbrains.com/youtrack", "https://acme.myjetbrains.com/youtrack/issue/ABC-7", "ABC-7"},
-		{"https://tracker.ticksly.ru", "https://tracker.ticksly.ru/agiles/12-3/current?issue=TCK-5", "TCK-5"},
-		{"https://tracker.ticksly.ru", "https://tracker.ticksly.ru/issues/TCK-5", "TCK-5"},
-		{"https://tracker.ticksly.ru", "https://tracker.ticksly.ru/articles/TCK-A-1", ""},
-		{"https://tracker.ticksly.ru", "https://other.example/issue/TCK-5", ""},
+		{"https://tracker.acme.dev", "https://tracker.acme.dev/agiles/12-3/current?issue=TCK-5", "TCK-5"},
+		{"https://tracker.acme.dev", "https://tracker.acme.dev/issues/TCK-5", "TCK-5"},
+		{"https://tracker.acme.dev", "https://tracker.acme.dev/articles/TCK-A-1", ""},
+		{"https://tracker.acme.dev", "https://other.example/issue/TCK-5", ""},
 	}
 	for _, c := range cases {
 		u, _ := url.Parse(c.link)

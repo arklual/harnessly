@@ -14,6 +14,17 @@ import type { MachineId } from '@/next/protocol/v2';
 beforeAll(() => {
   pinLocale('en');
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+  // The section's animations ask about reduced motion; jsdom has no matchMedia.
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
 });
 afterEach(() => {
   cleanup();

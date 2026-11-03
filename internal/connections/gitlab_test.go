@@ -10,12 +10,12 @@ import (
 )
 
 const glIssueFixture = `{"id":901,"iid":12,"project_id":7,"title":"Fix login","description":"Steps:\n1. open","state":"opened",
-"labels":["bug","priority::high","status::In Progress"],"web_url":"%BASE%/ticksly/web/app/-/issues/12","issue_type":"issue",
+"labels":["bug","priority::high","status::In Progress"],"web_url":"%BASE%/acme/web/app/-/issues/12","issue_type":"issue",
 "created_at":"2026-10-01T10:00:00.000Z","updated_at":"2026-10-02T11:30:00.000+03:00","closed_at":null,
 "author":{"id":2,"username":"roma","name":"Roma","avatar_url":"https://secure.gravatar.com/avatar/r"},
 "assignees":[{"id":1,"username":"sergey","name":"Sergey","avatar_url":"/uploads/-/system/user/avatar/1/a.png"}],
 "assignee":{"id":1,"username":"sergey","name":"Sergey","avatar_url":"/uploads/-/system/user/avatar/1/a.png"},
-"references":{"short":"#12","relative":"#12","full":"ticksly/web/app#12"}}`
+"references":{"short":"#12","relative":"#12","full":"acme/web/app#12"}}`
 
 // glServer is a GitLab at prefix. anonymousVersion opens /api/v4/version; manifestOnly leaves only the manifest.
 func glServer(t *testing.T, prefix string, anonymousVersion bool) (*httptest.Server, *[]string) {
@@ -42,12 +42,12 @@ func glServer(t *testing.T, prefix string, anonymousVersion bool) (*httptest.Ser
 		case path == "/api/v4/user":
 			provJSON(w, 200, `{"id":1,"username":"sergey","name":"Sergey","email":"s@x.io","avatar_url":"https://gitlab.example/a.png"}`)
 		case path == "/api/v4/projects":
-			provJSON(w, 200, `[{"id":7,"path_with_namespace":"ticksly/web/app","name_with_namespace":"Ticksly / Web / App","web_url":"`+srv.URL+prefix+`/ticksly/web/app"}]`)
-		case path == "/api/v4/issues", path == "/api/v4/projects/ticksly%2Fweb%2Fapp/issues":
+			provJSON(w, 200, `[{"id":7,"path_with_namespace":"acme/web/app","name_with_namespace":"Acme / Web / App","web_url":"`+srv.URL+prefix+`/acme/web/app"}]`)
+		case path == "/api/v4/issues", path == "/api/v4/projects/acme%2Fweb%2Fapp/issues":
 			provJSON(w, 200, "["+body+"]")
-		case path == "/api/v4/projects/ticksly%2Fweb%2Fapp/issues/12":
+		case path == "/api/v4/projects/acme%2Fweb%2Fapp/issues/12":
 			provJSON(w, 200, body)
-		case path == "/api/v4/projects/ticksly%2Fweb%2Fapp/issues/12/notes":
+		case path == "/api/v4/projects/acme%2Fweb%2Fapp/issues/12/notes":
 			provJSON(w, 200, `[{"id":3,"body":"second","system":false,"created_at":"2026-10-02T09:00:00Z","author":{"id":1,"username":"sergey","name":"Sergey"}},
 {"id":2,"body":"assigned to @sergey","system":true,"created_at":"2026-10-01T13:00:00Z","author":{"id":2,"username":"roma","name":"Roma"}},
 {"id":1,"body":"first","system":false,"created_at":"2026-10-01T12:00:00Z","author":{"id":2,"username":"roma","name":"Roma"}}]`)
@@ -78,7 +78,7 @@ func glDetect(t *testing.T, h *HTTP, raw string) *Detection {
 }
 
 func TestGitLabDetectGitLabCom(t *testing.T) {
-	d := glDetect(t, NewHTTP(nil), "https://gitlab.com/ticksly/web/app/-/issues/12")
+	d := glDetect(t, NewHTTP(nil), "https://gitlab.com/acme/web/app/-/issues/12")
 	if d == nil || d.Deployment != Cloud || d.BaseURL != "https://gitlab.com" {
 		t.Fatalf("detection = %+v", d)
 	}
@@ -94,9 +94,9 @@ func TestGitLabDetectSelfManaged(t *testing.T) {
 		anonVersion        bool
 		version, edition   string
 	}{
-		{"root, 401 on version", "", "/ticksly/web/app/-/issues/12", false, "", ""},
+		{"root, 401 on version", "", "/acme/web/app/-/issues/12", false, "", ""},
 		{"root, version open", "", "/", true, "17.5.2-ee", "ee"},
-		{"subpath", "/gitlab", "/gitlab/ticksly/web/app/-/merge_requests/3", false, "", ""},
+		{"subpath", "/gitlab", "/gitlab/acme/web/app/-/merge_requests/3", false, "", ""},
 		{"subpath, bare", "/gitlab", "/gitlab", false, "", ""},
 	}
 	for _, c := range cases {
@@ -200,11 +200,11 @@ func TestGitLabSearchQuery(t *testing.T) {
 	if last := (*seen)[len(*seen)-1]; !strings.Contains(last, "scope=all") || !strings.Contains(last, "state=all") {
 		t.Errorf("plain list: %s", last)
 	}
-	list, err := c.Search(context.Background(), Query{Project: "ticksly/web/app", Open: true})
+	list, err := c.Search(context.Background(), Query{Project: "acme/web/app", Open: true})
 	if err != nil || len(list) != 1 {
 		t.Fatalf("project search = %v, %v", list, err)
 	}
-	if last := (*seen)[len(*seen)-1]; !strings.HasPrefix(last, "/api/v4/projects/ticksly%2Fweb%2Fapp/issues?") || strings.Contains(last, "scope=all") {
+	if last := (*seen)[len(*seen)-1]; !strings.HasPrefix(last, "/api/v4/projects/acme%2Fweb%2Fapp/issues?") || strings.Contains(last, "scope=all") {
 		t.Errorf("project path: %s", last)
 	}
 }
@@ -212,11 +212,11 @@ func TestGitLabSearchQuery(t *testing.T) {
 func TestGitLabIssueMapping(t *testing.T) {
 	srv, _ := glServer(t, "/gitlab", false)
 	c := glOpen(t, srv, "/gitlab", "glpat-good").(IssueSource)
-	i, err := c.Issue(context.Background(), "ticksly/web/app#12")
+	i, err := c.Issue(context.Background(), "acme/web/app#12")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if i.Key != "ticksly/web/app#12" || i.Title != "Fix login" || i.Project != "ticksly/web/app" || i.URL != srv.URL+"/gitlab/ticksly/web/app/-/issues/12" {
+	if i.Key != "acme/web/app#12" || i.Title != "Fix login" || i.Project != "acme/web/app" || i.URL != srv.URL+"/gitlab/acme/web/app/-/issues/12" {
 		t.Fatalf("issue = %+v", i)
 	}
 	if i.Status != (Status{Name: "In Progress", Category: Doing}) || i.Priority != "high" || i.Type != "issue" || len(i.Labels) != 3 {
@@ -233,7 +233,7 @@ func TestGitLabIssueMapping(t *testing.T) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
-	if _, err := c.Issue(context.Background(), "ticksly/web/app#99"); Reason(err) != "not-found" {
+	if _, err := c.Issue(context.Background(), "acme/web/app#99"); Reason(err) != "not-found" {
 		t.Errorf("missing: %v", err)
 	}
 }
@@ -251,7 +251,7 @@ func TestGitLabClosedIssueIsDone(t *testing.T) {
 func TestGitLabProjects(t *testing.T) {
 	srv, seen := glServer(t, "", false)
 	list, err := glOpen(t, srv, "", "glpat-good").(IssueSource).Projects(context.Background())
-	if err != nil || len(list) != 1 || list[0].Key != "ticksly/web/app" || list[0].Name != "Ticksly / Web / App" {
+	if err != nil || len(list) != 1 || list[0].Key != "acme/web/app" || list[0].Name != "Acme / Web / App" {
 		t.Fatalf("projects = %+v, %v", list, err)
 	}
 	if last := (*seen)[len(*seen)-1]; !strings.Contains(last, "membership=true") || !strings.Contains(last, "order_by=last_activity_at") || !strings.Contains(last, "simple=true") {
@@ -263,14 +263,14 @@ func TestGitLabLink(t *testing.T) {
 	cases := []struct {
 		base, link, key string
 	}{
-		{"https://gitlab.com", "https://gitlab.com/ticksly/web/app/-/issues/12", "ticksly/web/app#12"},
-		{"https://gitlab.com", "https://gitlab.com/ticksly/web/app/-/work_items/12?x=1", "ticksly/web/app#12"},
-		{"https://gitlab.com", "https://gitlab.com/ticksly/app/issues/5", "ticksly/app#5"},
+		{"https://gitlab.com", "https://gitlab.com/acme/web/app/-/issues/12", "acme/web/app#12"},
+		{"https://gitlab.com", "https://gitlab.com/acme/web/app/-/work_items/12?x=1", "acme/web/app#12"},
+		{"https://gitlab.com", "https://gitlab.com/acme/app/issues/5", "acme/app#5"},
 		{"https://example.com/gitlab", "https://example.com/gitlab/g/p/-/issues/9#note_1", "g/p#9"},
-		{"https://gitlab.ticksly.ru", "https://gitlab.ticksly.ru/harnessly/harnessly/-/merge_requests/142", ""},
+		{"https://gitlab.acme.dev", "https://gitlab.acme.dev/harnessly/harnessly/-/merge_requests/142", ""},
 		{"https://gitlab.com", "https://gitlab.com/groups/acme/-/work_items/3", ""},
-		{"https://gitlab.com", "https://gitlab.com/ticksly/app/-/issues/new", ""},
-		{"https://gitlab.com", "https://elsewhere.com/ticksly/app/-/issues/1", ""},
+		{"https://gitlab.com", "https://gitlab.com/acme/app/-/issues/new", ""},
+		{"https://gitlab.com", "https://elsewhere.com/acme/app/-/issues/1", ""},
 	}
 	for _, c := range cases {
 		u, _ := url.Parse(c.link)

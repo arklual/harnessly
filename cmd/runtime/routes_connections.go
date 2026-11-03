@@ -34,7 +34,6 @@ import (
 // carries one (a log line names ids, kinds and reasons).
 
 const (
-	connBodyMax = 256 << 10
 	// connCallMax bounds one route's calls to an instance.
 	connCallMax = 30 * time.Second
 	// connCredFresh is how long opened credentials are reused before the safe is asked again (each ask records a use).
