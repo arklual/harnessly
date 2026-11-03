@@ -5,6 +5,8 @@
   "next.whatsNew.2026-11-03f.record.text": "The agent films your site from a script in sharp quality, draws a smooth cursor and zooms the camera to where you click and type.",
   "next.whatsNew.2026-11-03f.overlays.title": "Captions and callouts on video",
   "next.whatsNew.2026-11-03f.overlays.text": "Add titles, lower thirds and callouts right in the player: drag, resize from a corner, double-click to change the text. The agent's edits show up there too.",
+  "next.whatsNew.2026-11-03e.mcpFlow.title": "Connecting an MCP server, no surprises",
+  "next.whatsNew.2026-11-03e.mcpFlow.text": "Pick a service or paste your own address and adjust it if needed: the sign-in window opens only when you press «Sign in with …».",
   "next.whatsNew.2026-11-03d.connections.title": "Your tracker and wiki, by link",
   "next.whatsNew.2026-11-03d.connections.text": "Paste a link to Jira, Confluence, YouTrack, Linear, GitLab or GitHub in Settings → Connections: harnessly figures out the rest and asks only for a token.",
   "next.whatsNew.2026-11-03d.agentsRead.title": "Agents read your tasks and pages",
