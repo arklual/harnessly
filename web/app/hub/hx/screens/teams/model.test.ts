@@ -8,6 +8,7 @@ import {
   patchNewTeam,
   patchPersonLimit,
   patchRemove,
+  patchRename,
   patchRole,
   patchTeamLimit,
   rowOf,
@@ -73,6 +74,7 @@ const view = (): TeamsView => ({
   notAccepted: 0,
   notVisiting: 0,
   can: { createTeam: true, invite: true },
+  supports: { teamExtras: true },
   spendKnown: true,
 });
 
@@ -189,5 +191,14 @@ describe('patches', () => {
     patchMove(v, 'a', 't2');
     patchPersonLimit(v, 'a', 1);
     expect(JSON.stringify(v)).toBe(before);
+  });
+});
+
+describe('rename', () => {
+  it('renames the team and keeps its people', () => {
+    const v = patchRename(view(), 't1', '  Фронт  ');
+    const t = v.teams.find((x) => x.id === 't1');
+    expect(t?.name).toBe('Фронт');
+    expect(t?.people).toHaveLength(2);
   });
 });

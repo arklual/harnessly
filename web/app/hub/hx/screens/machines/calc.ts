@@ -68,7 +68,8 @@ export const verText = (m: OrgMachine): string =>
   m.runnerVersion ? (m.runnerOutdated ? `${m.runnerVersion} · старый` : m.runnerVersion) : '—';
 
 /** The group's money for the week in the hub's currency: «19,9 тыс ₽»; null when hidden. */
-export const groupWeek = (g: MachineGroup): string | null => (g.weekCostUsd == null ? null : fromUsd(g.weekCostUsd));
+export const groupWeek = (g: MachineGroup): string | null =>
+  g.weekCostUsd == null ? null : fromUsd(g.weekCostUsd);
 
 /** «3 машины», always «машин» in the organization list (the board's wording). */
 export const machinesWord = (n: number, org: boolean): string =>
@@ -475,3 +476,12 @@ export const restartHint = (what: RestartWhat, m: OrgMachine): string =>
   what === 'runner'
     ? 'Перезапустится только раннер harnessly — займёт около 30 секунд. Помогает, когда чаты зависают или не стартуют.'
     : `Сервер перезагрузится целиком — около 2 минут.${m.cloud ? ` Если машина не отвечает, перезагрузим её через ${m.rent?.provider ?? 'провайдера'}.` : ''}`;
+
+/** A machine's name as the hub takes it: spaces collapsed, 1 to 60 characters; null when it does not fit. */
+export const cleanName = (raw: string): string | null => {
+  const name = raw.trim().replace(/\s+/g, ' ');
+  return name.length >= 1 && name.length <= 60 ? name : null;
+};
+
+/** Whether the machine's workspace can be opened now: it is on and reachable. */
+export const canOpen = (m: OrgMachine): boolean => m.state === 'online' || m.state === 'idle';

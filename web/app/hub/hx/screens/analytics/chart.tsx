@@ -28,7 +28,7 @@ const HOUR = 36e5;
 const DAY = 864e5;
 
 const UNIT: Record<KpiFormat, VizUnit> = {
-  usd: { kind: 'currency', currency: 'USD' },  // in rubles once the hub's rate is known, see unitOf
+  usd: { kind: 'currency', currency: 'USD' }, // in rubles once the hub's rate is known, see unitOf
   pct: { kind: 'percent' },
   minutes: { kind: 'count', forms: ['минута', 'минуты', 'минут'] },
   count: { kind: 'count', forms: ['сессия', 'сессии', 'сессий'] },
@@ -39,7 +39,9 @@ const UNIT: Record<KpiFormat, VizUnit> = {
 
 /** The axis counts what the lines hold: dollars turned to the hub's rubles are rubles. */
 const unitOf = (format: KpiFormat): VizUnit =>
-  format === 'usd' && inRubles() && shownOfUsd(1) !== null ? { kind: 'currency', currency: 'RUB' } : UNIT[format];
+  format === 'usd' && inRubles() && shownOfUsd(1) !== null
+    ? { kind: 'currency', currency: 'RUB' }
+    : UNIT[format];
 
 /** A money line in the currency shown, so the axis and the hover agree with the tiles (HRN-670). */
 const shownLine = (format: KpiFormat, values: Values): Values => {

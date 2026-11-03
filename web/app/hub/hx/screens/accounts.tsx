@@ -44,6 +44,13 @@ const subOf = (a: Account, tenantName: (id: string | null) => string): string =>
     .filter(Boolean)
     .join(' · ');
 
+/** A found account has only the hub's technical label: name it by the provider and whom it was seen with. */
+const titleOf = (a: Account): string => {
+  if (!a.discovered) return a.label;
+  const who = a.owner?.name ?? a.people[0]?.name;
+  return `${providerName(a.provider)}${who ? ` у ${who}` : ''}: не зарегистрирован`;
+};
+
 const peopleLine = (a: Account): string => {
   if (a.people.length === 0) return 'никто в этом месяце';
   const names = a.people.slice(0, 2).map((p) => p.name);
@@ -94,13 +101,16 @@ const Row = ({ a, sub, onOpen }: { a: Account; sub: string; onOpen: () => void }
         <Icon i={a.discovered ? 'circle-alert' : a.kind === 'api_key' ? 'key-round' : 'coins'} size="sm" />
       </span>
       <span className="mt-name__t">
-        <b>{a.label}</b>
+        <b title={a.discovered ? a.label : undefined}>{titleOf(a)}</b>
         <small>{sub}</small>
       </span>
     </span>
     <span className="ac-pay">{a.discovered ? 'не указано' : FUNDING[a.funding]}</span>
     <span className="ac-who">{peopleLine(a)}</span>
-    <span className="ac-num" title={a.kind === 'subscription' && a.feeUsd > 0 ? `${usd(a.feeUsd)} в месяц` : undefined}>
+    <span
+      className="ac-num"
+      title={a.kind === 'subscription' && a.feeUsd > 0 ? `${usd(a.feeUsd)} в месяц` : undefined}
+    >
       {a.kind === 'subscription' && a.feeUsd > 0 ? `${fromUsdExact(a.feeUsd)}/мес` : '—'}
     </span>
     <span className="ac-num">
@@ -146,7 +156,11 @@ const Card = ({
       </div>
       <div>
         <b>{a.kind === 'subscription' && a.feeUsd > 0 ? fromUsdExact(a.feeUsd) : '—'}</b>
-        <small>{a.kind === 'subscription' && a.feeUsd > 0 ? `абонентская плата в месяц · ${usd(a.feeUsd)}` : 'абонентская плата в месяц'}</small>
+        <small>
+          {a.kind === 'subscription' && a.feeUsd > 0
+            ? `абонентская плата в месяц · ${usd(a.feeUsd)}`
+            : 'абонентская плата в месяц'}
+        </small>
       </div>
       <div>
         <b>{a.people.length}</b>

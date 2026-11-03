@@ -93,12 +93,14 @@ export const tileLabels = (basis: 'today' | 'period', p: OverviewPeriod) =>
         active: 'Активны сегодня',
         tasks: 'Задачи сегодня',
         nav: 'Сводка за сегодня',
+        scope: 'Считаем за сегодня.',
       }
     : {
         spend: `Расход ${forPeriod(p)}`,
         active: `Активны ${forPeriod(p)}`,
         tasks: `Задачи ${forPeriod(p)}`,
         nav: `Сводка ${forPeriod(p)}`,
+        scope: `Считаем ${forPeriod(p)}.`,
       };
 
 // ── Efficiency and subscriptions ────────────────────────────────────────────────────────────────────────────────
@@ -183,8 +185,8 @@ export const mrLine = (week: number, merged: number | null): string =>
     ? `${week}`
     : `${week} · ${merged} ${plural(merged, 'уже смёржен', 'уже смёржены', 'уже смёржены')}`;
 
-export const machineLine = (m: { name: string; online: boolean; loadPct: number }): string =>
-  `${m.name} ${m.online ? 'на связи' : 'не в сети'}${m.online ? ` · загрузка ${Math.round(m.loadPct)}%` : ''}`;
+export const machineLine = (m: { name: string; online: boolean; loadPct: number | null }): string =>
+  `${m.name} ${m.online ? 'на связи' : 'не в сети'}${m.online && m.loadPct !== null ? ` · загрузка ${Math.round(m.loadPct)}%` : ''}`;
 
 export type ChatMark = 'run' | 'ok' | 'rev' | 'drop';
 

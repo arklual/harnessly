@@ -532,3 +532,8 @@ export const patchMachines = (v: TeamsView, teamId: string, n: number): TeamsVie
   ...v,
   teams: v.teams.map((t) => (t.id === teamId ? { ...t, extras: { ...t.extras, machinesPerPerson: n } } : t)),
 });
+
+export const patchRename = (v: TeamsView, teamId: string, name: string): TeamsView => ({
+  ...v,
+  teams: v.teams.map((t) => (t.id === teamId ? { ...t, name: name.trim() } : t)),
+});

@@ -1,5 +1,5 @@
 // The new hub's menu by role, as the design draws it: the admin sees the tenant, its settings and the organization;
-// the lead sees their team; the member sees their own three screens. Items without a screen yet are greyed out.
+// the lead sees their team; the member sees their own screens. Items without a screen yet are greyed out.
 import type { Role, Section } from '../org/types';
 
 export interface HxNavItem {
@@ -28,7 +28,7 @@ export const navOf = (role: Role, teamName: string | null, features: readonly st
   const analytics = item('analytics', 'Аналитика', 'activity', 'analytics');
   const machines = item('machines', 'Машины', 'server', 'machines');
   const accounts = item('accounts', 'Аккаунты', 'key-round', 'accounts');
-  if (role === 'member') return [{ label: '', items: [overview, analytics, env] }];
+  if (role === 'member') return [{ label: '', items: [overview, analytics, machines, env] }];
   if (role === 'lead') {
     return [
       {
@@ -41,7 +41,6 @@ export const navOf = (role: Role, teamName: string | null, features: readonly st
   return [
     { label: 'Тенант', items: [overview, analytics, machines, item('teams', 'Команды', 'users', 'teams')] },
     { label: 'Настройки', items: [env, accounts] },
-    { label: 'Организация', items: [item('apps', 'Подключения', 'plug')] },
   ];
 };
 

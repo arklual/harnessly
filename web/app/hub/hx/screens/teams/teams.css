@@ -168,3 +168,9 @@
     grid-template-columns: auto;
   }
 }
+
+/* «Участник / Админ тенанта» under the address of an invitation. */
+.ad .tm-role {
+  margin-top: 8px;
+  align-self: flex-start;
+}
