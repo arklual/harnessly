@@ -510,12 +510,17 @@ the app's own server, through `network.connect` or a framed view.
 - `mocks.mcp` maps a server of the package's `.mcp.json` to a fixture, `{"tools": [{"name", "description", "inputSchema",
   "result"}]}`, a file of the package. The eval runs a copy of the package whose `.mcp.json` has only the mocked servers,
   each answering from its fixture (`harnessly app mock-mcp <fixture>`, a stdio MCP server): an eval never reaches the
-  app's real backend.
+  app's real backend. **A server of the package with no mock in the scenario is dropped, and the agent runs without its
+  tools**: put `mocks.mcp` on every scenario that needs them (the report says in a `note:` when a server has no mock, or a
+  mock names a server the package does not have). If a mocked server does not come up in the run, the run is an error
+  that says which server, not a failed expectation.
 - The agent is Claude Code in print mode, in an empty folder, with the app's package as a plugin, the chat's app-guard
   hook, only the app's tools allowed, nothing of the person's own settings or plugins, no session kept. It uses the
-  person's own login. `--agent codex` is not supported yet.
+  person's own login; the person's claude.ai connectors are switched off (`--strict-mcp-config` is not used: it would hide
+  the plugin's own servers too). `--agent codex` is not supported yet.
 - A scenario runs `runs` times (default 3); a run passes when all `expect` holds and every `llm` grader (a second
-  print-mode call that answers PASS or FAIL; `--no-judge` leaves them unjudged and the report says so) agrees.
+  print-mode call that answers PASS or FAIL as its first word, asked once more if it does not settle or contradicts itself;
+  `--no-judge` leaves them unjudged and the report says so) agrees.
 - `baseline: true` also runs the prompt without the app: the report shows the pass rate without it and what the app adds
   to the input tokens of a run.
 - The report is printed and left in `.harnessly/eval.json` (`--no-report` skips it, `--json` prints it as JSON). The exit
