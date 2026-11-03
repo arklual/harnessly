@@ -219,7 +219,6 @@ func TestOtherRulesAndTheirActions(t *testing.T) {
 		{SpaceID: v.tenant, Kind: "email", Email: "dan@example.org", TokenHash: store.HashToken("t1"), Role: "member", ExpiresAt: now.Add(48 * time.Hour), CreatedBy: v.anna.ID},
 		{SpaceID: v.tenant, Kind: "link", TokenHash: store.HashToken("t2"), Role: "member", ExpiresAt: now.Add(48 * time.Hour), CreatedBy: v.anna.ID},
 	} {
-		iv := iv
 		if err := st.CreateInvite(ctx, &iv); err != nil {
 			t.Fatal(err)
 		}

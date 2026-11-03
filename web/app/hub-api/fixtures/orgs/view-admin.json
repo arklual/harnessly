@@ -25,9 +25,7 @@
       "name": "Платформа",
       "createdAt": "2026-10-01T09:00:00Z",
       "memberCount": 3,
-      "leadIds": [
-        "u2borisaaaaaaaaaaaaa"
-      ]
+      "leadIds": ["u2borisaaaaaaaaaaaaa"]
     },
     {
       "id": "m2productteamaaaaaaa",
@@ -65,9 +63,7 @@
         "view": true,
         "money": true,
         "manage": true,
-        "grant": [
-          "admin"
-        ],
+        "grant": ["admin"],
         "setLimit": true,
         "setChildLimits": true,
         "needs": {
@@ -79,9 +75,7 @@
         "view": true,
         "money": true,
         "manage": true,
-        "grant": [
-          "admin"
-        ],
+        "grant": ["admin"],
         "setLimit": false,
         "setChildLimits": true,
         "needs": {
@@ -93,9 +87,7 @@
         "view": true,
         "money": true,
         "manage": true,
-        "grant": [
-          "lead"
-        ],
+        "grant": ["lead"],
         "setLimit": false,
         "setChildLimits": true,
         "needs": {
@@ -107,9 +99,7 @@
         "view": true,
         "money": true,
         "manage": true,
-        "grant": [
-          "lead"
-        ],
+        "grant": ["lead"],
         "setLimit": false,
         "setChildLimits": true,
         "needs": {
@@ -119,8 +109,5 @@
       }
     }
   },
-  "features": [
-    "ui.hx",
-    "org.events"
-  ]
+  "features": ["ui.hx", "org.events"]
 }

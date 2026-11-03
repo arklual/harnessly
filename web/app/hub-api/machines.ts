@@ -43,7 +43,12 @@ export type MachineCloud = {
 };
 
 // The last reading of the machine's load, in percent; null for a number it could not read.
-export type MachineLoad = { cpuPct: number | null; ramPct: number | null; diskPct: number | null; at: string };
+export type MachineLoad = {
+  cpuPct: number | null;
+  ramPct: number | null;
+  diskPct: number | null;
+  at: string;
+};
 
 // The machine's calls of the last seven days. `spend` is the list cost of the priced calls (null when none was priced).
 export type MachineWeek = {
@@ -58,13 +63,7 @@ export type MachineManaged = { budget: boolean; env: boolean; resources: boolean
 export type ManagedCapability = keyof MachineManaged;
 
 export type MachineOpKind =
-  | 'resize'
-  | 'reboot'
-  | 'power_off'
-  | 'power_on'
-  | 'restart_runner'
-  | 'restart_machine'
-  | 'drain';
+  'resize' | 'reboot' | 'power_off' | 'power_on' | 'restart_runner' | 'restart_machine' | 'drain';
 export type MachineOpStatus = 'pending' | 'running' | 'done' | 'failed' | 'cancelled';
 
 export type MachineOp = {

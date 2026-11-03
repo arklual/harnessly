@@ -2,6 +2,11 @@
 
 package agent
 
+import "errors"
+
+// errNoReader is what a reading this system cannot do answers.
+var errNoReader = errors.New("this system is not read")
+
 type noReader struct{}
 
 func newSysReader() sysReader { return noReader{} }

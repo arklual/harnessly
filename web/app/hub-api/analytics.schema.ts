@@ -203,7 +203,12 @@ export const peopleResponse = obj({
   scope,
   period,
   currency,
-  total: obj({ list: money, paid: money, limit: nullable(limitBar), tone: nullable(lit('ok', 'warn', 'risk')) }),
+  total: obj({
+    list: money,
+    paid: money,
+    limit: nullable(limitBar),
+    tone: nullable(lit('ok', 'warn', 'risk')),
+  }),
   week: period,
   people: arr(
     obj({
@@ -225,7 +230,16 @@ export const meWeek = obj({ week: period, chats, mrs });
 export const change = obj({
   id: str,
   scope,
-  kind: lit('manual', 'claude_version', 'codex_version', 'default_model', 'skills', 'plugins', 'policy', 'env'),
+  kind: lit(
+    'manual',
+    'claude_version',
+    'codex_version',
+    'default_model',
+    'skills',
+    'plugins',
+    'policy',
+    'env',
+  ),
   title: str,
   at: time,
   author: nullable(personRef),

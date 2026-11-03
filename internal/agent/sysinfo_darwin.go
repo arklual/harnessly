@@ -4,12 +4,16 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"os/exec"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
 )
+
+// errNoReader is what a reading this system cannot do answers.
+var errNoReader = errors.New("this system is not read")
 
 type darwinReader struct {
 	run func(name string, args ...string) (string, error)

@@ -104,7 +104,11 @@ export type AddEntryRequest = {
   pinned?: boolean;
 };
 // PATCH /api/orgs/{org}/env/entries/{entryId} → 200 EnvEntryRow
-export type PatchEntryRequest = { enabled?: boolean; audience?: { mode: AudienceMode; teams?: string[] }; pinned?: boolean };
+export type PatchEntryRequest = {
+  enabled?: boolean;
+  audience?: { mode: AudienceMode; teams?: string[] };
+  pinned?: boolean;
+};
 
 export type CatalogItem = {
   id: string;
@@ -121,7 +125,12 @@ export type CatalogItem = {
 export type CatalogResponse = { items: CatalogItem[] };
 // POST /api/orgs/{org}/catalog → 201 CatalogItemResponse; PATCH …/catalog/{itemId} → 200; DELETE archives → 204
 export type AddCatalogRequest = { kind: CatalogKind; name: string; hint?: string; source: CatalogSource };
-export type PatchCatalogRequest = { name?: string; hint?: string; source?: CatalogSource; archived?: boolean };
+export type PatchCatalogRequest = {
+  name?: string;
+  hint?: string;
+  source?: CatalogSource;
+  archived?: boolean;
+};
 export type CatalogItemResponse = { item: CatalogItem };
 
 export type MeEnvItem = {

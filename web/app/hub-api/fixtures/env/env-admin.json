@@ -48,22 +48,7 @@
           "lockedReason": null,
           "enabled": true,
           "callsWeek": 4,
-          "spark14": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            4
-          ],
+          "spark14": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4],
           "lastUsedAt": "2026-11-01T14:20:00Z",
           "unused": false
         }
@@ -115,22 +100,7 @@
           "lockedReason": null,
           "enabled": true,
           "callsWeek": 0,
-          "spark14": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0
-          ],
+          "spark14": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
           "lastUsedAt": null,
           "unused": false
         }
@@ -166,22 +136,7 @@
           "lockedReason": "pinned_by_org",
           "enabled": true,
           "callsWeek": 4,
-          "spark14": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            4
-          ],
+          "spark14": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4],
           "lastUsedAt": "2026-11-01T14:20:00Z",
           "unused": false
         }

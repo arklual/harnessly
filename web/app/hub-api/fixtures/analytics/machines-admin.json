@@ -29,9 +29,7 @@
         }
       ],
       "access": [],
-      "problems": [
-        "offline"
-      ],
+      "problems": ["offline"],
       "cloud": null,
       "hardware": null,
       "load": null,
@@ -58,9 +56,7 @@
       "chatsRunning": 0,
       "people": [],
       "access": [],
-      "problems": [
-        "disabled"
-      ],
+      "problems": ["disabled"],
       "cloud": null,
       "hardware": null,
       "load": null,

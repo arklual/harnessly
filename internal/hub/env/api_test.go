@@ -386,17 +386,6 @@ func TestEnvChangesAndAudit(t *testing.T) {
 	}
 }
 
-type published struct {
-	orgID, kind string
-	data        any
-}
-
-type sink struct{ got []published }
-
-func (s *sink) Publish(orgID, kind string, data any) {
-	s.got = append(s.got, published{orgID, kind, data})
-}
-
 func TestPublisherAndGate(t *testing.T) {
 	// A nil gate: the service itself says not enabled whatever the organization is.
 	svc := env.New(env.Deps{})

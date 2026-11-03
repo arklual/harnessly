@@ -34,10 +34,7 @@ type hwFacts struct {
 	Laptop    bool
 }
 
-var (
-	errNoReader   = errors.New("this system is not read")
-	errNoBaseline = errors.New("no earlier reading to compare with")
-)
+var errNoBaseline = errors.New("no earlier reading to compare with")
 
 // cpuMeter turns cumulative busy and total ticks into the share between two reads.
 type cpuMeter struct {

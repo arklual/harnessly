@@ -33,7 +33,12 @@ export const machineCloud = obj({
   price: nullable(machinePrice),
   externalId: nullable(str),
 });
-export const machineLoad = obj({ cpuPct: nullable(num), ramPct: nullable(num), diskPct: nullable(num), at: time });
+export const machineLoad = obj({
+  cpuPct: nullable(num),
+  ramPct: nullable(num),
+  diskPct: nullable(num),
+  at: time,
+});
 export const machineWeek = obj({
   chats: num,
   calls: num,

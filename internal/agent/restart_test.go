@@ -203,7 +203,7 @@ func TestRestartOneJobAtATime(t *testing.T) {
 	if _, err := g.r.Start(context.Background(), jobB, "later"); err == nil {
 		t.Fatal("an unknown when was accepted")
 	}
-	g.r.Cancel(jobA)
+	_, _ = g.r.Cancel(jobA)
 	g.r.Wait()
 }
 
