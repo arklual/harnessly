@@ -16,6 +16,17 @@ import type { MachineId } from '@/next/protocol/v2';
 
 beforeAll(() => {
   pinLocale('en');
+  // The section's animations ask about reduced motion; jsdom has no matchMedia.
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  })) as unknown as typeof window.matchMedia;
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
 });
 afterEach(() => {
@@ -23,6 +34,9 @@ afterEach(() => {
   vi.restoreAllMocks();
   setFetch((url, init) => fetch(url, init));
 });
+
+// The machine's path may carry a query (which machine): requests are told apart by their path alone.
+const pathOf = (url: string) => new URL(url, 'http://page.test').pathname;
 
 const MACHINE = 'local' as MachineId;
 const TOKEN = 'ghp_' + 'x9'.repeat(18);
@@ -175,7 +189,10 @@ describe('Settings → Connections → MCP servers', { timeout: 20_000 }, () => 
   it('asks for a token right in the card of a server that takes one', async () => {
     const open = vi.spyOn(window, 'open');
     const p = props({
-      onAdd: vi.fn(async () => ({ server: readMcpServer(server({ id: 'g1', auth: 'header' })), authStart: null })),
+      onAdd: vi.fn(async () => ({
+        server: readMcpServer(server({ id: 'g1', auth: 'header' })),
+        authStart: null,
+      })),
     });
     render(<McpSection {...p} />);
     fireEvent.click(screen.getAllByText('Connect')[1] as HTMLElement);
@@ -196,7 +213,15 @@ describe('Settings → Connections → MCP servers', { timeout: 20_000 }, () => 
   it('opens the token form of a kept server that asks for one, with no popup', async () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
     const kept = readMcpServer(
-      server({ id: 'x1', name: 'Acme', catalogId: '', state: 'signin', tools: [], me: '', oauthUnavailable: true }),
+      server({
+        id: 'x1',
+        name: 'Acme',
+        catalogId: '',
+        state: 'signin',
+        tools: [],
+        me: '',
+        oauthUnavailable: true,
+      }),
     );
     const p = props({
       onProbe: vi.fn(async () => ({
@@ -268,29 +293,32 @@ describe('Settings → Connections → MCP servers', { timeout: 20_000 }, () => 
     setFetch(async (url, init) => {
       const method = init.method ?? 'GET';
       calls.push({ url, method, body: String(init.body ?? '') });
-      if (url.endsWith('/mcp/m1/signin')) return json(200, { authUrl: AUTH_URL });
-      if (method === 'POST' && url.endsWith('/mcp'))
-        return json(200, { server: server({ state: 'signin', tools: [], me: '' }), authStart: { auth: 'oauth' } });
-      if (url.endsWith('/mcp')) return json(200, { servers: [], catalog: [linear] });
+      if (pathOf(url).endsWith('/mcp/m1/signin')) return json(200, { authUrl: AUTH_URL });
+      if (method === 'POST' && pathOf(url).endsWith('/mcp'))
+        return json(200, {
+          server: server({ state: 'signin', tools: [], me: '' }),
+          authStart: { auth: 'oauth' },
+        });
+      if (pathOf(url).endsWith('/mcp')) return json(200, { servers: [], catalog: [linear] });
       return json(200, { connections: [] });
     });
     render(<ConnectionsPage machine={MACHINE} />);
     fireEvent.click(await screen.findByText('Connect'));
     await waitFor(() => expect(popup.location.href).toBe(AUTH_URL));
-    const add = calls.find((c) => c.method === 'POST' && c.url.endsWith('/mcp'));
+    const add = calls.find((c) => c.method === 'POST' && pathOf(c.url).endsWith('/mcp'));
     expect(add?.url).toContain('/api/platform/mcp');
     expect(JSON.parse(add?.body ?? '{}')).toEqual({
       url: 'https://mcp.linear.app/mcp',
       catalogId: 'linear',
       transport: 'http',
     });
-    const signin = calls.find((c) => c.url.endsWith('/mcp/m1/signin'));
+    const signin = calls.find((c) => pathOf(c.url).endsWith('/mcp/m1/signin'));
     expect(JSON.parse(signin?.body ?? '{}').origin).toBe(window.location.origin);
   });
 
   it('shows no MCP part on a machine whose runtime has none yet', async () => {
     setFetch(async (url) =>
-      url.endsWith('/mcp')
+      pathOf(url).endsWith('/mcp')
         ? new Response('404 page not found', { status: 404 })
         : json(200, { connections: [] }),
     );
