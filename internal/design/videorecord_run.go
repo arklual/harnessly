@@ -94,6 +94,26 @@ func FindHeadlessShell() string {
 	return best
 }
 
+type recordReq struct {
+	typ   string
+	start time.Time
+}
+
+// recordBusy: the page is still loading when one of its requests for something it draws is on its way. A request that
+// stays open (an event stream, a long poll) is the page's own, not a load: those are left out by type and by age.
+func (r *recorder) busyLocked() bool {
+	for _, q := range r.reqs {
+		switch q.typ {
+		case "EventSource", "WebSocket", "Ping", "Prefetch", "CSPViolationReport", "Preflight", "SignedExchange":
+			continue
+		}
+		if time.Since(q.start) < 4*time.Second {
+			return true
+		}
+	}
+	return false
+}
+
 type recordKey struct {
 	key, code string
 	vk        int
@@ -143,12 +163,12 @@ type recorder struct {
 	events []RecordEvent
 	secret []string
 
-	mu       sync.Mutex
-	inflight int
-	netAt    time.Time
-	loaded   bool
-	pending  []<-chan cdpReply
-	failed   error
+	mu      sync.Mutex
+	reqs    map[string]recordReq // requests of the page that have not finished
+	netAt   time.Time
+	loaded  bool
+	pending []<-chan cdpReply
+	failed  error
 }
 
 func (r *recorder) say(format string, a ...any) {
@@ -640,7 +660,7 @@ func (r *recorder) open(target string) error {
 			}
 		}
 		r.mu.Lock()
-		done := r.loaded && r.inflight == 0 && time.Since(r.netAt) > 400*time.Millisecond
+		done := r.loaded && !r.busyLocked() && time.Since(r.netAt) > 400*time.Millisecond
 		r.mu.Unlock()
 		if reply != nil && done {
 			v, _ := r.eval(`document.readyState === 'complete' && (!document.fonts || document.fonts.status === 'loaded') && Array.prototype.every.call(document.images, function (i) { return i.complete })`)
@@ -672,12 +692,16 @@ func (r *recorder) onEvent(ev cdpEvent) {
 		r.loaded = true
 		r.netAt = time.Now()
 	case "Network.requestWillBeSent":
-		r.inflight++
+		id, _ := ev.Params["requestId"].(string)
+		typ, _ := ev.Params["type"].(string)
+		if r.reqs == nil {
+			r.reqs = map[string]recordReq{}
+		}
+		r.reqs[id] = recordReq{typ: typ, start: time.Now()}
 		r.netAt = time.Now()
 	case "Network.loadingFinished", "Network.loadingFailed":
-		if r.inflight > 0 {
-			r.inflight--
-		}
+		id, _ := ev.Params["requestId"].(string)
+		delete(r.reqs, id)
 		r.netAt = time.Now()
 	}
 }

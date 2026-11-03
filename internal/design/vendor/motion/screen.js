@@ -23,7 +23,7 @@
 //     camera  'auto' (default: drives to every click and typing) | false | [{at, x, y, zoom, dur}] by hand (scene seconds, x and y in
 //             the page's CSS pixels; no x and y is the whole page again)
 //     zoom    1.7: how close the camera goes   lead  0.9: seconds ahead of a click it starts   hold  0.9: seconds it stays after
-//     skip    [event numbers] clicks and typing the camera ignores (the log lists them in order)
+//     skip    [numbers] clicks, hovers and typing the camera ignores, counted from 0 in the log's order
 //   tkScreen.duration(log, opts) is how long the clip is in the scene, in seconds, after the edits above (async).
 (function () {
   'use strict';
@@ -150,12 +150,12 @@
     return keys;
   }
 
-  function handCamera(lg, o, atSec) {
+  function handCamera(lg, o, atSec, map) {
     var PW = lg.viewport[0];
     var PH = lg.viewport[1];
     var keys = [{ t: 0, x: PW / 2, y: PH / 2, z: 1 }];
     o.camera.slice().sort(function (a, b) { return a.at - b.at; }).forEach(function (k) {
-      var t = (k.at - atSec) * 1000;
+      var t = map.clip(k.at - atSec) * 1000;
       var dur = (k.dur === undefined ? 1.0 : k.dur) * 1000;
       var last = keys[keys.length - 1];
       var whole = k.x === undefined || k.y === undefined;
@@ -462,7 +462,7 @@
           lg = j;
           map = timeMap(o, lg.frames / lg.fps);
           if (o.camera === false) keys = [];
-          else if (Array.isArray(o.camera)) keys = handCamera(lg, o, atSec);
+          else if (Array.isArray(o.camera)) keys = handCamera(lg, o, atSec, map);
           else keys = autoCamera(lg, o);
           api.length = map.length;
           return new Promise(function (resolve, reject) {
