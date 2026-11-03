@@ -94,6 +94,9 @@ import { useDeckComments } from '@/next/features/designly/deck/use-deck-comments
 import { useDeckDictation } from '@/next/features/designly/deck/dictation';
 import { DICT } from '@/next/features/designly/deck/dictation-state';
 
+/** A pane at least this wide (px) shows the deck as its own page does: the panel, the strip on the left. */
+const DECK_PANE_WIDE_PX = 1100;
+
 export interface IDeckBoard {
   path: string;
   title: string;
@@ -208,7 +211,10 @@ const DeckView = (props: IDeckViewProps) => {
   } = props;
   const deck = useDeck(id) ?? null;
   const phone = useMedia(DECK_PHONE_QUERY);
-  const embed = pane !== undefined;
+  // In the right pane the deck is the compact column (strip below, chat on the left) while the pane is narrow; a pane
+  // as wide as the deck's own page (expanded to the whole window) shows the page's layout, with its panel and chat.
+  const [wide, setWide] = useState(false);
+  const embed = pane !== undefined && !wide;
   const frameRef = useRef<HTMLIFrameElement>(null);
 
   const [screen, setScreen] = useState<TDeckScreen>(DECK_SCREEN.edit);
@@ -304,6 +310,16 @@ const DeckView = (props: IDeckViewProps) => {
     deck ? deckTheme(deck.settings).vars : DECK_THEMES[0].vars,
     deck?.settings.font,
   );
+  const inPane = pane !== undefined;
+  useLayoutEffect(() => {
+    const root = themeRef.current;
+    if (!inPane || !root) return;
+    const fit = () => setWide(root.clientWidth >= DECK_PANE_WIDE_PX);
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(root);
+    return () => watch.disconnect();
+  }, [inPane, themeRef]);
 
   // A new slide starts with nothing selected or hovered; the board says its size again when it is ready.
   const [shownPath, setShownPath] = useState(path);
