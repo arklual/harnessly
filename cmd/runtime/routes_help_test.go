@@ -40,10 +40,14 @@ func TestHelpRoutes(t *testing.T) {
 	if code != http.StatusOK || json.Unmarshal([]byte(body), &one) != nil || !strings.HasPrefix(one.Markdown, "# ") {
 		t.Fatalf("page: %d %.80s", code, body)
 	}
-	// No Russian page yet: the English one comes.
+	// The guide has a Russian page, and the reference does not: there the English one comes.
 	code, body = get("/help/guide/page?name=first-plugin&locale=ru", page)
 	var ru struct{ Markdown string }
-	if code != http.StatusOK || json.Unmarshal([]byte(body), &ru) != nil || ru.Markdown != one.Markdown {
+	if code != http.StatusOK || json.Unmarshal([]byte(body), &ru) != nil || ru.Markdown == one.Markdown {
+		t.Errorf("Russian page: %d", code)
+	}
+	_, enRef := get("/help/guide/page?name=reference&locale=en", page)
+	if code, ruRef := get("/help/guide/page?name=reference&locale=ru", page); code != http.StatusOK || ruRef != enRef {
 		t.Errorf("fallback to English: %d", code)
 	}
 
