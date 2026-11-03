@@ -1,8 +1,16 @@
 // Runtime schemas of analytics.ts, for the fixture test.
 
 import { currency, money, period, personRef } from './common.schema';
+import {
+  machineCloud,
+  machineHardware,
+  machineLoad,
+  machineManaged,
+  machineOp,
+  machineWeek,
+} from './machines.schema';
 import { scope } from './orgs.schema';
-import { arr, bool, day, lit, nullable, num, obj, oneOf, str, time } from './schema';
+import { arr, bool, day, lit, nullable, num, obj, oneOf, opt, str, time } from './schema';
 
 export const kpiId = lit(
   'money_per_mr',
@@ -227,11 +235,19 @@ export const hubMachine = obj({
   people: arr(personRef),
   access: arr(accessSubject),
   problems: arr(lit('offline', 'idle_week', 'agent_old', 'disk_low', 'login_expired', 'disabled')),
-  cloud: nullable(
-    obj({ provider: lit('selectel'), flavor: str, vcpus: num, ramGb: num, diskGb: num, priceMonth: money }),
-  ),
+  cloud: nullable(machineCloud),
+  hardware: nullable(machineHardware),
+  load: nullable(machineLoad),
+  week: nullable(machineWeek),
+  managed: nullable(machineManaged),
+  activeOps: arr(machineOp),
 });
 export const machinesResponse = obj({ scope, currency, machines: arr(hubMachine) });
+export const restartRequest = obj({
+  what: lit('runner', 'machine', 'vm'),
+  when: opt(lit('now', 'drain', 'after_chats')),
+});
+export const restartResponse = obj({ jobId: str, op: opt(machineOp) });
 
 const funding = lit('org', 'personal');
 export const meUsageResponse = obj({

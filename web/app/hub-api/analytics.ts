@@ -2,6 +2,14 @@
 // docs/hub/analytics.md writes them. Days are 'YYYY-MM-DD' in the organization's time zone; times are RFC 3339 UTC.
 
 import type { Currency, Money, Period, PersonRef } from './common';
+import type {
+  MachineCloud,
+  MachineHardware,
+  MachineLoad,
+  MachineManaged,
+  MachineOp,
+  MachineWeek,
+} from './machines';
 import type { Scope } from './orgs';
 
 // ── KPI ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -266,14 +274,14 @@ export type HubMachine = {
   people: PersonRef[]; // who used it in the last 30 days
   access: { kind: 'user' | 'team'; id: string; label: string }[]; // empty: everyone in its tenant
   problems: MachineProblem[];
-  cloud: {
-    provider: 'selectel';
-    flavor: string;
-    vcpus: number;
-    ramGb: number;
-    diskGb: number;
-    priceMonth: Money;
-  } | null;
+  // The rest is filled only for an organization with the `machine.resources` feature on (docs/hub/machines-resources.md);
+  // with it off these are null, and activeOps is empty.
+  cloud: MachineCloud | null; // null: the hub knows no server of the machine
+  hardware: MachineHardware | null;
+  load: MachineLoad | null;
+  week: MachineWeek | null;
+  managed: MachineManaged | null;
+  activeOps: MachineOp[];
 };
 
 export type MachinesResponse = { scope: Scope; currency: Currency; machines: HubMachine[] };
@@ -282,7 +290,10 @@ export type PatchMachineRequest = {
   teamId?: string | null;
   access?: { kind: 'user' | 'team'; id: string }[];
 };
-export type RestartRequest = { what: 'runner' | 'vm'; when: 'now' | 'after_chats' };
+// 'vm' is the old name of 'machine'. Without the `machine.resources` feature only runner/vm and now/after_chats work.
+export type RestartRequest = { what: 'runner' | 'machine' | 'vm'; when?: 'now' | 'drain' | 'after_chats' };
+// `op` is there with the feature on; jobId is the id of that operation.
+export type RestartResponse = { jobId: string; op?: MachineOp };
 
 // ── The person's own view: /api/me/* ─────────────────────────────────────────────────────────────────────────────────
 
