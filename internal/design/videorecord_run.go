@@ -607,15 +607,17 @@ func (r *recorder) typeText(text string) error {
 			}
 			r.input("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": s})
 		}
-		gap := 52 + float64((i*37)%29) // ms
-		carry += gap
+		// the frame of the key itself is part of the gap
+		carry += 52 + float64((i*37)%29) - r.dt
 		frames := math.Floor(carry / r.dt)
-		carry -= frames * r.dt
-		if frames < 1 {
-			frames = 1
+		if frames < 0 {
+			frames = 0
 		}
-		if err := r.hold(frames * r.dt); err != nil {
-			return err
+		carry -= frames * r.dt
+		if frames > 0 {
+			if err := r.hold(frames * r.dt); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
