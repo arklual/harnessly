@@ -1,0 +1,56 @@
+/* The rules of the board around the chart (the mount and the effect card), shared by both parity pages. */
+html,
+body {
+  margin: 0;
+  background: #0a0a0c;
+}
+html[data-theme='light'],
+html[data-theme='light'] body {
+  background: #ffffff;
+}
+.stage {
+  box-sizing: border-box;
+  width: 1148px;
+  padding: 40px;
+}
+.ad .anx-viz {
+  position: relative;
+  min-height: 340px;
+}
+.ad .anx-viz .viz-card {
+  border: 0;
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+.ad .anx-viz .viz-board {
+  position: relative;
+}
+.ad .anx-viz .viz-card__header {
+  position: absolute;
+  inset-block-start: -2px;
+  inset-inline-end: 0;
+  z-index: 2;
+  padding: 0;
+  margin: 0;
+}
+.ad .anx-viz .viz-card__heading {
+  display: none;
+}
+.ad .anx-eff__h {
+  margin-top: 8px;
+  font: var(--t-font-ui-xs);
+  color: var(--t-text-muted);
+}
+.ad .anx-delta {
+  font: var(--t-font-ui-xs);
+  font-weight: var(--t-font-weight-semibold);
+  color: var(--t-text-secondary);
+  white-space: nowrap;
+}
+.ad .anx-delta[data-tone='good'] {
+  color: var(--t-accent-green);
+}
+.ad .anx-delta[data-tone='bad'] {
+  color: var(--t-accent-rose);
+}
