@@ -53,6 +53,14 @@ body:has(> #root > .hx-root) {
     background: rgba(10, 10, 12, 0.32);
     animation: ad-fade 200ms ease;
   }
+  /* The hub has no section list to drill out of: the page is always the one in view (settings.css slides it in only
+     when the section list is shown, which the hub does not have) */
+  .ad .hx-set__page {
+    transform: none;
+    visibility: visible;
+    box-shadow: none;
+    transition: none;
+  }
   .ad .hx-set__page-in {
     padding-top: 44px;
   }
