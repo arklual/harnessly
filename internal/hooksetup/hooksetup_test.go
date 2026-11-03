@@ -123,7 +123,7 @@ func TestWriteRules(t *testing.T) {
 		Permissions map[string][]string `json:"permissions"`
 	}
 	_ = json.Unmarshal([]byte(read(t, w.HooksPath())), &settings)
-	if !slices.Equal(settings.Permissions["allow"], []string{"mcp__acme-preview", "mcp__oldmux-preview"}) || len(settings.Hooks) != 7 {
+	if !slices.Equal(settings.Permissions["allow"], []string{"mcp__acme-preview", "mcp__oldmux-preview"}) || len(settings.Hooks) != 8 {
 		t.Fatalf("%+v", settings)
 	}
 	past := time.Now().Add(-time.Hour)

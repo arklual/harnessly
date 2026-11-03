@@ -18,7 +18,10 @@ export const RELEASES = [
   },
   {
     id: '2026-11-03b',
-    items: [{ key: 'queueNote', icon: 'message-square' }],
+    items: [
+      { key: 'queueNote', icon: 'message-square' },
+      { key: 'gates', icon: 'shield-question' },
+    ],
   },
   {
     id: '2026-11-03a',

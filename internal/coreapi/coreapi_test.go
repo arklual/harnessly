@@ -1,6 +1,7 @@
 package coreapi
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -305,6 +306,25 @@ func TestHookAuthAndMethod(t *testing.T) {
 	if len(r.keeper.calls) != 0 {
 		t.Fatalf("%v", r.keeper.calls)
 	}
+}
+
+// The permission hook is held until the person decided, and gets the decision; nothing to say is no content.
+func TestPermissionHook(t *testing.T) {
+	r := newRig(t)
+	expect(t, r.post("/api/status/hook?provider=claude-permission&tmuxSession=s1", `{"tool_name":"Bash"}`), 204, "")
+	var asked map[string]any
+	answer := map[string]any{"hookSpecificOutput": map[string]any{"hookEventName": "PermissionRequest"}}
+	r.cfg.PermissionRequest = func(_ context.Context, session string, request map[string]any) (any, bool) {
+		asked = request
+		return answer, session == "s1"
+	}
+	expect(t, r.post("/api/status/hook?provider=claude-permission&tmuxSession=s1", `{"tool_name":"Bash"}`), 200,
+		`{"hookSpecificOutput":{"hookEventName":"PermissionRequest"}}`)
+	if asked["tool_name"] != "Bash" {
+		t.Fatalf("%+v", asked)
+	}
+	expect(t, r.post("/api/status/hook?provider=claude-permission&tmuxSession=s2", `{"tool_name":"Bash"}`), 204, "")
+	expect(t, r.post("/api/status/hook?provider=claude-permission", `{"tool_name":"Bash"}`), 204, "")
 }
 
 func TestClaudeHook(t *testing.T) {
