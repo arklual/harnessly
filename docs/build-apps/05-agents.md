@@ -47,11 +47,11 @@ The MCP server is called `harnessly` by default; a deployment can rename it with
 | Capability | Claude, no apps | Claude, app on | Codex |
 | --- | --- | --- | --- |
 | `app docs`, `new`, `validate` | yes | yes | yes |
-| `app list`, `channels`, `public list`, `shares` | yes | yes | yes |
+| `app list`, `channels`, `shares` | yes | yes | yes |
 | `app dev`, `install` | yes | **no** | yes |
 | `app enable` in its own chat | yes | **no** | no (`unsupported`) |
 | `app disable` in a chat with apps | page only (`use-page`) | **no** | page only |
-| `app remove`, `promote`, `rollback`, `team`, `share`, `public publish`, `update` | yes | **no** | yes |
+| `app remove`, `promote`, `rollback`, `team`, `share`, `public` (any subcommand, `public list` too), `update` | yes | **no** | yes |
 | `app publish --channel dev\|beta` | yes | yes | yes |
 | `app publish --channel stable`, `--team` | yes | **no** | yes |
 | `app eval` | yes | not tested in the wall | yes (runs Claude Code) |
