@@ -12,13 +12,14 @@ agent's side in [machine.md](machine.md).
 | Switch | Default | What it does |
 | --- | --- | --- |
 | organization feature `machine.resources` | off | The gate of everything on this page. Off: `…/resources` and the other endpoints below answer 404 `not_enabled`, the rows of the machines list carry `null` in `cloud`, `hardware`, `load`, `week`, `managed`, `activeOps` is `[]`, `restart` keeps the old behaviour (see below), and the hub stores no load samples |
-| `HUB_MACHINE_RESOURCES` | `off` | `on`: the feature is on for every organization, with no feature store behind it (a self-hosted hub of one team) |
+| `HUB_MACHINE_RESOURCES` | `off` | `on`: the feature is on for every organization, whatever its flags say (a self-hosted hub of one team). The same as `HUB_FEATURES_FORCE=machine.resources` |
 | `HUB_PROVIDER` | `none`, or `http` when `HUB_PROVIDER_URL` is set | Which provider answers for the servers. `none`: the hub only shows what the machines said of themselves |
 | `HUB_PROVIDER_URL`, `HUB_PROVIDER_TOKEN_FILE` | | Address and bearer token file of the provider service ([provider.md](provider.md)) |
 | `HUB_ACCESS_ENFORCE` | `off` | `off`, `warn` or `on`: whether a machine's access list is kept ([Access](#access)) |
 
-The gate is asked through `api.Options.Features` with the key of the organization (`store.OrgKey`); a hub built without
-one has the feature off everywhere, unless `HUB_MACHINE_RESOURCES=on`. An answer is kept for 30 seconds on the busy paths.
+The gate is the organizations' flags (`features.Store`: `HUB_FEATURES_FORCE`, the organization's own choice,
+`HUB_FEATURES_DEFAULT`), asked with the key of the organization (`store.OrgKey`), or'ed with `HUB_MACHINE_RESOURCES`;
+`api.Options.Features` replaces it in tests. An answer is kept for 30 seconds on the busy paths.
 
 ## Resources
 

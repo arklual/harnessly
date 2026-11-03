@@ -46,6 +46,11 @@ func (s *Service) direct(h http.Handler) http.Handler {
 }
 
 func (s *Service) logout(w http.ResponseWriter, r *http.Request) error {
+	// On the gateway's address there is no session of the hub's to end: the person signs out at the gateway.
+	if s.ProxiedHost(r) {
+		httpx.NoContent(w)
+		return nil
+	}
 	if c, err := r.Cookie(s.CookieName()); err == nil && c.Value != "" {
 		if err := s.db.S().DeleteSession(r.Context(), store.HashToken(c.Value)); err != nil {
 			return err

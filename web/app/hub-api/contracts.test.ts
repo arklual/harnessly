@@ -24,6 +24,8 @@ assertType<Equal<Infer<typeof os.grant>, O.Grant>>(true);
 assertType<Equal<Infer<typeof os.capabilities>, O.Capabilities>>(true);
 assertType<Equal<Infer<typeof os.me>, O.Me>>(true);
 assertType<Equal<Infer<typeof os.orgView>, O.OrgView>>(true);
+assertType<Equal<Infer<typeof os.featureView>, O.FeatureView>>(true);
+assertType<Equal<Infer<typeof os.featuresResponse>, O.FeaturesResponse>>(true);
 assertType<Equal<Infer<typeof os.orgList>, O.OrgList>>(true);
 assertType<Equal<Infer<typeof os.member>, O.Member>>(true);
 assertType<Equal<Infer<typeof os.auditEvent>, O.AuditEvent>>(true);
@@ -49,6 +51,8 @@ assertType<Equal<Infer<typeof as_.change>, A.Change>>(true);
 assertType<Equal<Infer<typeof as_.changesResponse>, A.ChangesResponse>>(true);
 assertType<Equal<Infer<typeof as_.effectResponse>, A.EffectResponse>>(true);
 assertType<Equal<Infer<typeof as_.wasteResponse>, A.WasteResponse>>(true);
+assertType<Equal<Infer<typeof as_.peopleResponse>, A.PeopleResponse>>(true);
+assertType<Equal<Infer<typeof as_.meWeek>, A.MeWeek>>(true);
 assertType<Equal<Infer<typeof as_.hubMachine>, A.HubMachine>>(true);
 assertType<Equal<Infer<typeof as_.machinesResponse>, A.MachinesResponse>>(true);
 assertType<Equal<Infer<typeof as_.restartRequest>, A.RestartRequest>>(true);
@@ -108,15 +112,20 @@ const schemaOf: Record<string, Schema<unknown>> = {
   'orgs/view-admin.json': os.orgView,
   'orgs/view-lead.json': os.orgView,
   'orgs/view-member.json': os.orgView,
+  'orgs/features.json': os.featuresResponse,
   'orgs/members.json': os.members,
   'orgs/audit.json': os.auditPage,
   'analytics/overview-admin.json': as_.overviewResponse,
   'analytics/overview-lead.json': as_.overviewResponse,
   'analytics/signals-lead.json': as_.signalsResponse,
+  'analytics/signals-admin.json': as_.signalsResponse,
   'analytics/spend-admin-model.json': as_.spendResponse,
   'analytics/subscriptions-admin.json': as_.subscriptionsResponse,
   'analytics/kpis-admin.json': as_.kpisResponse,
   'analytics/kpi-series.json': as_.kpiSeriesResponse,
+  'analytics/me-kpi-series-member.json': as_.kpiSeriesResponse,
+  'analytics/people-lead.json': as_.peopleResponse,
+  'analytics/me-week-member.json': as_.meWeek,
   'analytics/changes.json': as_.changesResponse,
   'analytics/effect.json': as_.effectResponse,
   'analytics/waste-admin.json': as_.wasteResponse,

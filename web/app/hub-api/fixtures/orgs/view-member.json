@@ -25,7 +25,9 @@
       "name": "Платформа",
       "createdAt": "2026-10-01T09:00:00Z",
       "memberCount": 3,
-      "leadIds": ["u2borisaaaaaaaaaaaaa"]
+      "leadIds": [
+        "u2borisaaaaaaaaaaaaa"
+      ]
     }
   ],
   "me": {
@@ -52,5 +54,6 @@
         }
       }
     }
-  }
+  },
+  "features": []
 }

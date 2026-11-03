@@ -19,6 +19,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/dist"
 	"github.com/ly-solutions/harnessly/internal/hub/env"
 	"github.com/ly-solutions/harnessly/internal/hub/events"
+	"github.com/ly-solutions/harnessly/internal/hub/features"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/ingest"
 	"github.com/ly-solutions/harnessly/internal/hub/limits"
@@ -83,7 +84,9 @@ type Hub struct {
 	Orgs      *orgs.Service
 	Analytics *analytics.Service
 	// Env is the environment and the catalog of the organizations; its endpoints answer 404 while the features are off.
-	Env      *env.Service
+	Env *env.Service
+	// Features are the organizations' flags.
+	Features *features.Store
 	Machines *machines.Service
 	// Ingest pulls the machines' spend facts; nil unless HUB_USAGE_INGEST=on.
 	Ingest *ingest.Service
@@ -98,7 +101,9 @@ type Hub struct {
 	Dialer   *link.Dialer
 	Registry *link.Registry
 	Events   *events.Broker
-	Tickets  *ticket.Store
+	// OrgEvents is the bus of the organizations' live stream (GET /api/orgs/{org}/events).
+	OrgEvents *events.MemoryBus
+	Tickets   *ticket.Store
 	// Sites is the published-sites module; nil when HARNESSLY_SITES is off.
 	Sites *sites.Service
 
@@ -120,7 +125,7 @@ func New(o Options) (*Hub, error) {
 			o.Limiter = o.Limiter.WithClock(o.Now)
 		}
 	}
-	host, err := hubproto.DialHost(cfg.PublicURL)
+	host, err := hubproto.DialHost(cfg.AgentURL)
 	if err != nil {
 		return nil, err
 	}
@@ -142,13 +147,17 @@ func New(o Options) (*Hub, error) {
 		budgetSink, limitsChanged = h.Limits, h.Limits.Kick
 	}
 	rb := &rates.Book{DB: db, URL: cfg.RatesURL, Client: o.HTTPClient, Log: log, Now: o.Now}
-	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb})
+	h.Features = features.New(db, cfg.Features, o.Now)
+	h.OrgEvents = events.NewMemoryBus(o.Now)
+	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb, Features: h.Features, Events: h.OrgEvents})
 	h.Analytics = analytics.New(analytics.Deps{DB: db, Gate: h.Orgs.Gate, Log: log, Now: o.Now, Rates: rb})
-	features := o.EnvFeatures
-	if features == nil {
-		features = env.StaticFeatures(cfg.EnvFeatures)
+	// A part is on for an organization when the instance switches it on for all (HUB_ENV_FEATURES, HUB_MACHINE_RESOURCES)
+	// or the organization's flags say so (features.Store: HUB_FEATURES_FORCE, the org's choice, HUB_FEATURES_DEFAULT).
+	envFeatures := o.EnvFeatures
+	if envFeatures == nil {
+		envFeatures = anyGate{env.StaticFeatures(cfg.EnvFeatures), h.Features}
 	}
-	h.Env = env.New(env.Deps{DB: db, Gate: h.Orgs.Gate, Features: features, Publisher: orgEvents{db: db, broker: h.Events}, Log: log, Now: o.Now,
+	h.Env = env.New(env.Deps{DB: db, Gate: h.Orgs.Gate, Features: envFeatures, Publisher: orgEvents{db: db, broker: h.Events}, Log: log, Now: o.Now,
 		Changed: func() {
 			if h.EnvPush != nil {
 				h.EnvPush.Kick()
@@ -181,13 +190,17 @@ func New(o Options) (*Hub, error) {
 		usageSink = h.Ingest
 	}
 	var envSink machines.EnvSink
-	if len(cfg.EnvFeatures) > 0 || o.EnvFeatures != nil {
-		h.EnvPush = env.NewPusher(env.PushDeps{DB: db, Reg: h.Registry, Features: features, Log: log, Now: o.Now})
-		envSink = h.EnvPush
-	}
+	// An organization may switch the environment on at any time, so the pusher is always there; it pushes nothing to the
+	// machines of an organization whose feature is off.
+	h.EnvPush = env.NewPusher(env.PushDeps{DB: db, Reg: h.Registry, Features: envFeatures, Log: log, Now: o.Now})
+	envSink = h.EnvPush
 	machineFeatures := o.Features
-	if machineFeatures == nil && cfg.Machines.Resources {
-		machineFeatures = env.StaticFeatures([]string{machines.FeatureResources})
+	if machineFeatures == nil {
+		var static []string
+		if cfg.Machines.Resources {
+			static = []string{machines.FeatureResources}
+		}
+		machineFeatures = anyGate{env.StaticFeatures(static), h.Features}
 	}
 	prov := o.Provider
 	if prov == nil {
@@ -201,10 +214,12 @@ func New(o Options) (*Hub, error) {
 		Provider: prov, Features: machineFeatures, Publisher: o.Publisher,
 	})
 	h.Analytics.UseMachines(h.Machines)
+	h.Analytics.UseEvents(h.OrgEvents)
+	h.Analytics.UseFeatures(h.Features)
 	h.Relay = relay.New(relay.Deps{Auth: h.Auth, DB: db, Machines: h.Machines, Reg: h.Registry, Log: log, Now: o.Now, Timeout: o.AgentTimeout})
 	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now})
 	h.Proxy = px
-	h.Dist = dist.New(cfg.DistDir, cfg.PublicURL, buildinfo.Version, cfg.ContainerImage)
+	h.Dist = dist.New(cfg.DistDir, cfg.AgentURL, buildinfo.Version, cfg.ContainerImage)
 	if cfg.SSH {
 		// The way is optional: a hub whose data folder cannot hold the key runs without it, and the page hides it.
 		h.SSH, err = sshinstall.New(sshinstall.Deps{
@@ -328,6 +343,7 @@ func (h *Hub) Run(ctx context.Context) {
 	if h.Machines.Enabled() {
 		go h.runMachineOps(ctx)
 	}
+	go h.Analytics.RunLive(ctx, h.OrgEvents.Active)
 	if h.Sites != nil {
 		go h.Sites.Run(ctx)
 	}
@@ -378,6 +394,7 @@ func newProvider(cfg *config.Config) (provider.Provider, error) {
 // Shutdown ends the open event streams, agent links and SSH installs, which would otherwise hold the server from stopping.
 func (h *Hub) Shutdown() {
 	h.Events.Close()
+	h.OrgEvents.Close()
 	h.Registry.CloseAll()
 	if h.Ingest != nil {
 		h.Ingest.Close()
@@ -391,4 +408,16 @@ func (h *Hub) Shutdown() {
 	if h.SSH != nil {
 		h.SSH.Close()
 	}
+}
+
+// anyGate is on for a feature when any of its gates is.
+type anyGate []env.FeatureGate
+
+func (g anyGate) On(ctx context.Context, orgID, name string) bool {
+	for _, x := range g {
+		if x != nil && x.On(ctx, orgID, name) {
+			return true
+		}
+	}
+	return false
 }

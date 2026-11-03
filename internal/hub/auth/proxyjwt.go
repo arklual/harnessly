@@ -54,6 +54,12 @@ func (s *Service) ProxiedHost(r *http.Request) bool {
 	return s.proxy != nil && strings.EqualFold(r.Host, s.cfg.ProxyJWT.Host)
 }
 
+// proxyInAuthorization says whether the gateway's assertion travels in the Authorization header of r: the gateway adds
+// it to every request of the browser, a page of another site's among them, so it proves nothing about who made it.
+func (s *Service) proxyInAuthorization(r *http.Request) bool {
+	return s.ProxiedHost(r) && strings.EqualFold(s.cfg.ProxyJWT.Header, "authorization")
+}
+
 // errProxyAssertion is an assertion that is missing, forged, expired or names no address.
 var errProxyAssertion = errors.New("the gateway's assertion does not hold")
 

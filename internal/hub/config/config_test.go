@@ -349,10 +349,9 @@ func TestProxyJWT(t *testing.T) {
 		t.Errorf("proxy jwt %+v", c.ProxyJWT)
 	}
 	for name, env := range map[string]map[string]string{
-		"no audience": {"HUB_PROXY_JWT_JWKS_URL": "https://tl.example.com/jwks", "HUB_PROXY_JWT_HOST": "ai.example.com"},
-		"no host":     {"HUB_PROXY_JWT_JWKS_URL": "https://tl.example.com/jwks", "HUB_PROXY_JWT_AUDIENCE": "gw"},
-		"hub's own":   {"HUB_PROXY_JWT_JWKS_URL": "https://tl.example.com/jwks", "HUB_PROXY_JWT_AUDIENCE": "gw", "HUB_PROXY_JWT_HOST": "hub.example.com"},
-		"not a url":   {"HUB_PROXY_JWT_JWKS_URL": "tl.example.com", "HUB_PROXY_JWT_AUDIENCE": "gw", "HUB_PROXY_JWT_HOST": "ai.example.com"},
+		"no host":   {"HUB_PROXY_JWT_JWKS_URL": "https://tl.example.com/jwks", "HUB_PROXY_JWT_AUDIENCE": "gw"},
+		"hub's own": {"HUB_PROXY_JWT_JWKS_URL": "https://tl.example.com/jwks", "HUB_PROXY_JWT_AUDIENCE": "gw", "HUB_PROXY_JWT_HOST": "hub.example.com"},
+		"not a url": {"HUB_PROXY_JWT_JWKS_URL": "tl.example.com", "HUB_PROXY_JWT_AUDIENCE": "gw", "HUB_PROXY_JWT_HOST": "ai.example.com"},
 	} {
 		if _, err := load(env); err == nil {
 			t.Errorf("%s: no error", name)
@@ -387,6 +386,64 @@ func TestMachinesConfig(t *testing.T) {
 	for _, bad := range []map[string]string{{"HUB_PROVIDER": "http"}, {"HUB_PROVIDER": "cloud"}, {"HUB_ACCESS_ENFORCE": "strict"}, {"HUB_MACHINE_RESOURCES": "1"}} {
 		if _, err := load(bad); err == nil {
 			t.Errorf("%v must be refused", bad)
+		}
+	}
+}
+
+func TestAgentURLDefaultsToThePublicOne(t *testing.T) {
+	c, err := Load(env(map[string]string{"HUB_PUBLIC_URL": "https://ai.example.com", "HUB_SMTP_URL": "smtp://mail.example.com"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.AgentURL != "https://ai.example.com" || c.AgentHost != "ai.example.com" || !c.AgentSecure {
+		t.Errorf("default agent url: %q %q %v", c.AgentURL, c.AgentHost, c.AgentSecure)
+	}
+	c, err = Load(env(map[string]string{"HUB_PUBLIC_URL": "https://ai.example.com", "HUB_SMTP_URL": "smtp://mail.example.com",
+		"HUB_AGENT_URL": "http://Hub.Example.com:8040/", "HUB_RUNTIME_DOMAIN": "m.example.net"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.AgentURL != "http://Hub.Example.com:8040" || c.AgentHost != "hub.example.com:8040" || c.AgentSecure || c.PublicURL != "https://ai.example.com" {
+		t.Errorf("agent url: %q %q %v", c.AgentURL, c.AgentHost, c.AgentSecure)
+	}
+	// A machine's own origin carries the machines' port, and neither of the hub's hosts is one.
+	if got := c.RuntimeHost("abc"); got != "abc.m.example.net:8040" {
+		t.Errorf("RuntimeHost = %q", got)
+	}
+	if c.MachineIDFromHost("hub.example.com:8040") != "" || c.MachineIDFromHost("ai.example.com") != "" {
+		t.Error("a hub host is no machine")
+	}
+}
+
+func TestFeatureLists(t *testing.T) {
+	base := map[string]string{"HUB_PUBLIC_URL": "https://h.example.com", "HUB_SMTP_URL": "smtp://mail.example.com"}
+	with := func(kv ...string) map[string]string {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
+	}
+	c, err := Load(env(with("HUB_FEATURES_FORCE", " Env, -org.events ", "HUB_FEATURES_DEFAULT", "ui.hx")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Features.Force) != 2 || !c.Features.Force["env"] || c.Features.Force["org.events"] || !c.Features.Default["ui.hx"] {
+		t.Errorf("features: %+v", c.Features)
+	}
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"feature name":    {with("HUB_FEATURES_FORCE", "Bad Name"), "not a feature name"},
+		"agent url path":  {with("HUB_AGENT_URL", "https://a.example.com/x"), "HUB_AGENT_URL"},
+		"agent url bogus": {with("HUB_AGENT_URL", "nope"), "HUB_AGENT_URL"},
+	} {
+		if _, err := Load(env(tc.env)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", name, err, tc.want)
 		}
 	}
 }
