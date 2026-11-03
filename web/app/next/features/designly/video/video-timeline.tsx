@@ -174,7 +174,10 @@ const VideoTimeline = ({
   };
 
   const shown = usePresence(range, ACTIONS_OUT_MS);
-  const actionsRef = useVars<HTMLDivElement>({ '--l': pct(msToFrac(shown.value?.t0 ?? 0, total)) });
+  const actionsRef = useVars<HTMLDivElement>({
+    '--l': pct(msToFrac(shown.value?.t0 ?? 0, total)),
+    '--f': String(msToFrac(shown.value?.t0 ?? 0, total)),
+  });
 
   const send = (r: IVideoRange) => {
     const span = spanOfRange(scenes, r);
