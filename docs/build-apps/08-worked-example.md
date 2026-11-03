@@ -102,6 +102,7 @@ Then the backend has to be public: run [`remote-server-example/server.mjs`](../a
 | --- | --- |
 | `validate --strict`, `app dev` | Pass, on an isolated runtime |
 | `node --test` | 12 of 12 |
+| `harnessly app eval . --runs 3` | 6 of 6 |
 | The view in headless Chromium: list, edit, save, confirm both ways, light and dark, 360 px, empty day | Works |
 | The card in the feed | Works, with a transcript written by hand in the real form |
 | A stdio server started by Claude Code: `${CLAUDE_PLUGIN_ROOT}`, working folder, inside `bwrap` | Works; the runtime's complete wall line was not used for this |
