@@ -84,10 +84,10 @@ func TestTheGuideHasTitlesAndItsLinksLead(t *testing.T) {
 		t.Fatalf("the guide has %d pages", len(pages))
 	}
 	for _, p := range pages {
-		if p.title == "" {
-			t.Errorf("%s has no title", p.file)
+		if p.Title == "" {
+			t.Errorf("%s has no title", p.File)
 		}
-		raw, err := fs.ReadFile(docs.Guide, p.file)
+		raw, err := fs.ReadFile(docs.Guide, p.File)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -96,9 +96,9 @@ func TestTheGuideHasTitlesAndItsLinksLead(t *testing.T) {
 			if strings.Contains(to, "://") || strings.HasPrefix(to, "mailto:") {
 				continue
 			}
-			target := path.Join(path.Dir(p.file), to)
+			target := path.Join(path.Dir(p.File), to)
 			if _, err := fs.Stat(docs.Guide, target); err != nil {
-				t.Errorf("%s links to %s: %v", p.file, to, err)
+				t.Errorf("%s links to %s: %v", p.File, to, err)
 			}
 		}
 	}
