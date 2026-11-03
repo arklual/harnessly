@@ -28,6 +28,8 @@ type VideoOverlayAnswer struct {
 	Scene   VideoScene     `json:"scene"`
 	Overlay *VideoOverlay  `json:"overlay"`
 	List    []VideoOverlay `json:"overlays"`
+	// Warnings: the overlay stands on others at the same time (ids in Overlaps). The change is saved all the same.
+	Overlaps []string `json:"overlaps,omitempty"`
 }
 
 // videoOverlayOp runs one call of the overlay route; the refusal is an error worded for the caller.
@@ -86,6 +88,7 @@ func (l *Library) videoOverlayDo(project, page, action, oid string, patch map[st
 	out := VideoOverlayAnswer{Scene: sc, List: sc.Overlays}
 	if i := overlayIndex(sc.Overlays, oid); i >= 0 {
 		out.Overlay = &sc.Overlays[i]
+		out.Overlaps = VideoOverlayClashes(sc.Overlays, oid)
 	}
 	return out, nil
 }

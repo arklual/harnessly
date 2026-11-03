@@ -58,9 +58,10 @@ func overlayFixture() []VideoOverlay {
 		return o
 	}
 	title := mk("title-1", VideoOverlayTitle, "Привет, видео", 300, "typewriter")
-	title.Y, title.H = 0.08, 0.14
+	title.X, title.Y, title.W, title.H = 0.2, 0.04, 0.5, 0.12
 	caption := mk("caption-1", VideoOverlayCaption, "Запись интерфейса в одну строку", 600, "mask")
 	callout := mk("callout-1", VideoOverlayCallout, "Здесь меняется тариф", 900, "pop")
+	callout.X, callout.Y, callout.W, callout.H = 0.56, 0.2, 0.36, 0.1
 	hl := mk("highlight-1", VideoOverlayHighlight, "Новое", 1200, "fade")
 	key := mk("key-1", VideoOverlayKey, "Ctrl + K", 1500, "pop")
 	key.X, key.Y = 0.38, 0.62
@@ -68,6 +69,7 @@ func overlayFixture() []VideoOverlay {
 	counter.Value = fl(12400)
 	counter.X, counter.Y, counter.W, counter.H = 0.05, 0.3, 0.4, 0.14
 	badge := mk("badge-1", VideoOverlayBadge, "Новинка", 2100, "scramble")
+	badge.X, badge.Y, badge.W, badge.H = 0.74, 0.74, 0.2, 0.1
 	words := mk("title-2", VideoOverlayTitle, "Слова появляются по одному", 2400, "words")
 	words.Y, words.H, words.Theme = 0.88, 0.08, "dark"
 	return []VideoOverlay{title, caption, callout, hl, key, counter, badge, words}

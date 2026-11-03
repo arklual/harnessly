@@ -188,6 +188,7 @@ func (c *cli) overlayCall(body map[string]any, verb string) error {
 	var out struct {
 		Overlay  *design.VideoOverlay  `json:"overlay"`
 		Overlays []design.VideoOverlay `json:"overlays"`
+		Overlaps []string              `json:"overlaps"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return err
@@ -198,6 +199,9 @@ func (c *cli) overlayCall(body map[string]any, verb string) error {
 		} else {
 			c.out("%s\n", verb)
 		}
+	}
+	if len(out.Overlaps) > 0 && out.Overlay != nil {
+		c.out("Warning: %s stands on %s at the same time. Move one or change its times.\n", out.Overlay.ID, strings.Join(out.Overlaps, ", "))
 	}
 	c.out(videoDataNote)
 	if len(out.Overlays) == 0 {

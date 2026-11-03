@@ -488,3 +488,35 @@ func (l *Library) VideoOverlaysOf(id, scene string) ([]VideoOverlay, error) {
 	}
 	return meta.Overlays, nil
 }
+
+// VideoOverlayClashes names the overlays that stand on the one with this id at the same time: boxes that cross by more
+// than a fifth of the smaller one while both are on screen. A highlight is an area, not a text, and is left out. It is a
+// warning for whoever placed the overlay, not a refusal.
+func VideoOverlayClashes(list []VideoOverlay, id string) []string {
+	i := overlayIndex(list, id)
+	if i < 0 || list[i].Kind == VideoOverlayHighlight {
+		return nil
+	}
+	end := func(o VideoOverlay) int64 {
+		if o.Out == nil {
+			return 1 << 60
+		}
+		return *o.Out
+	}
+	a := list[i]
+	var out []string
+	for j, b := range list {
+		if j == i || b.Kind == VideoOverlayHighlight || a.At >= end(b) || b.At >= end(a) {
+			continue
+		}
+		w := min(a.X+a.W, b.X+b.W) - max(a.X, b.X)
+		h := min(a.Y+a.H, b.Y+b.H) - max(a.Y, b.Y)
+		if w <= 0 || h <= 0 {
+			continue
+		}
+		if w*h > 0.2*min(a.W*a.H, b.W*b.H) {
+			out = append(out, b.ID)
+		}
+	}
+	return out
+}

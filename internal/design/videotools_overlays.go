@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/mcpserver"
@@ -126,7 +127,14 @@ func (t VideoTools) overlay(name string, args *jsvalue.Object) *jsvalue.Object {
 	if out.Overlay == nil {
 		return mcpserver.TextResult("Removed. "+overlayCount(out.List), false)
 	}
-	return videoJSONResult(out.Overlay)
+	if len(out.Overlaps) == 0 {
+		return videoJSONResult(out.Overlay)
+	}
+	return videoJSONResult(struct {
+		*VideoOverlay
+		Warning  string   `json:"warning"`
+		Overlaps []string `json:"overlaps"`
+	}{out.Overlay, "This overlay stands on " + strings.Join(out.Overlaps, ", ") + " at the same time: move one or change its times (sinopia_overlay_set).", out.Overlaps})
 }
 
 func overlayCount(list []VideoOverlay) string {
