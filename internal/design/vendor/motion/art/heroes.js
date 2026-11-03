@@ -84,13 +84,13 @@
     rig: { kind: 'person', breath: 0.016, up: 150, wag: 22, swing: 26, bend: 6, lean: 3 },
     body:
       '<g data-part="root" data-pivot="200 560">' +
-      '<ellipse data-part="shadow" data-pivot="200 562" class="sh" cx="200" cy="562" rx="92" ry="13"/>' +
+      '<ellipse data-part="shadow" data-pivot="200 562" class="sh" cx="200" cy="562" rx="112" ry="16"/>' +
       personLeg('L') + personLeg('R') +
       '<g data-part="body" data-pivot="200 396">' +
       '<path class="f-pants" d="M148 372 L252 372 L254 408 Q254 420 242 420 L158 420 Q146 420 146 408Z"/>' +
       '<path class="f-skin2" d="M184 196 h32 v56 q-16 10-32 0z"/>' +
       '<path class="f-acc" d="M147 262 Q147 238 172 236 L228 236 Q253 238 253 262 L257 384 Q257 398 243 398 L157 398 Q143 398 143 384Z"/>' +
-      '<path class="sh" d="M222 238 L228 236 Q253 238 253 262 L257 384 Q257 398 243 398 L218 398Z"/>' +
+      '<path class="sh" d="M228 312 L254 312 L257 384 Q257 398 243 398 L220 398Z"/>' +
       '<path class="f-skin" d="M180 237 Q200 272 220 237 Z"/>' +
       '<path class="st s-acc2" stroke-width="5" d="M178 236 Q200 268 222 236"/>' +
       '<rect class="f-acc2" x="143" y="384" width="114" height="14" rx="7" opacity=".5"/>' +

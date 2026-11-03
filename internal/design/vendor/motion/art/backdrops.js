@@ -51,7 +51,7 @@
         '<rect class="f-line" x="-200" y="610" width="2000" height="34"/>' +
         '<rect class="f-panel" x="-200" y="644" width="2000" height="400"/>' +
         '<path class="f-accp" d="M-200 644 H1800 V672 H-200Z" opacity=".7"/>' +
-        '<ellipse class="f-acc3" cx="800" cy="790" rx="520" ry="70" opacity=".4"/>' +
+        '<ellipse class="f-acc3" cx="800" cy="800" rx="330" ry="40" opacity=".25"/>' +
         '<path class="st s-line" stroke-width="3" d="M-200 760 H1800 M-200 860 H1800"/>' +
         '<path class="sh" d="M-200 610 H1800 V620 H-200Z" opacity=".4"/>'),
   });

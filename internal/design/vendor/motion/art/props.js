@@ -83,7 +83,7 @@
       '<path class="st s-line" stroke-width="4" d="M34 238 H340"/>' +
       '<path data-part="line" class="st s-warm" stroke-width="8" d="' + smooth(pts) + '"/>' +
       pts.map(function (p) { return '<circle data-part="dot" data-pivot="' + p[0] + ' ' + p[1] + '" class="f-white s-warm" stroke-width="5" cx="' + p[0] + '" cy="' + p[1] + '" r="8.5"/>'; }).join('') +
-      '<path data-part="arrow" data-pivot="303 70" class="f-warm" transform="rotate(-38 303 70)" d="M303 52 L324 70 L303 88 Z" opacity="0"/>',
+      '<g transform="rotate(-38 303 70)"><path data-part="arrow" data-pivot="312 70" class="f-warm" d="M300 54 L326 70 L300 86 Z" opacity="0"/></g>',
   });
 
   // ---------------------------------------------------------------- cloud

@@ -100,7 +100,7 @@ var bars = tk.part('.chart', 'bar');
 tk.start(bars, { scaleY: 0 });
 tk.tl.to(bars, { scaleY: 1, duration: 0.55, stagger: 0.12, ease: 'back.out(1.6)' }, 4.1);   // bars grow from the floor
 tk.drawHand('.chart [data-part=line]', { at: 4.7, dur: 1.3 });                              // the line is drawn
-tk.particles('.fx', { at: 6.5, kind: 'confetti', x: '6%', y: '96%', angle: -64, spread: 40, seed: 'left' });  // a cannon from a corner
+tk.particles('.fx', { at: 6.5, kind: 'confetti', x: '25%', y: '30%', angle: -90, spread: 170, seed: 'left' });  // a cannon from a corner
 tk.parallax('.bg [data-layer]', { at: 0, dur: 9, amount: 70 });                              // the room drifts by depth
 tk.camera.drift('.world', { at: 0, dur: 9 });                                                // a living camera
 tk.camera.shake('.shake', { at: 6.5, dur: 0.35 });                                           // a knock: on its own wrapper

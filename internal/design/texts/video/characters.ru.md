@@ -99,7 +99,7 @@ var bars = tk.part('.chart', 'bar');
 tk.start(bars, { scaleY: 0 });
 tk.tl.to(bars, { scaleY: 1, duration: 0.55, stagger: 0.12, ease: 'back.out(1.6)' }, 4.1);   // столбцы растут от пола
 tk.drawHand('.chart [data-part=line]', { at: 4.7, dur: 1.3 });                              // линия прорисовывается
-tk.particles('.fx', { at: 6.5, kind: 'confetti', x: '6%', y: '96%', angle: -64, spread: 40, seed: 'left' });  // хлопушка из угла
+tk.particles('.fx', { at: 6.5, kind: 'confetti', x: '25%', y: '30%', angle: -90, spread: 170, seed: 'left' });  // хлопушка из угла
 tk.parallax('.bg [data-layer]', { at: 0, dur: 9, amount: 70 });                              // комната плывёт по глубине
 tk.camera.drift('.world', { at: 0, dur: 9 });                                                // живая камера
 tk.camera.shake('.shake', { at: 6.5, dur: 0.35 });                                           // толчок: на своей обёртке

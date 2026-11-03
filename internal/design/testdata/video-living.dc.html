@@ -26,8 +26,8 @@ tkVideo.motion(function () {
 
   // Confetti measures its origin the same way: made before the chart is moved.
   tk.particles('.fx', { at: 6.0, kind: 'sparks', from: '.chart [data-part=arrow]', count: 22, seed: 'peak' });
-  tk.particles('.fx', { at: 6.5, kind: 'confetti', x: '6%', y: '96%', angle: -64, spread: 40, count: 72, dur: 2.2, power: 128, gravity: 56, drag: 0.9, seed: 'party-left' });
-  tk.particles('.fx', { at: 6.5, kind: 'confetti', x: '94%', y: '96%', angle: -116, spread: 40, count: 72, dur: 2.2, power: 128, gravity: 56, drag: 0.9, seed: 'party-right' });
+  tk.particles('.fx', { at: 6.5, kind: 'confetti', x: '25%', y: '30%', angle: -90, spread: 170, count: 80, dur: 2.2, power: 70, gravity: 80, drag: 0.9, seed: 'party-hero' });
+  tk.particles('.fx', { at: 6.7, kind: 'confetti', x: '68%', y: '22%', angle: -90, spread: 150, count: 50, dur: 2.1, power: 55, gravity: 80, drag: 0.9, seed: 'party-chart' });
 
   tk.pivots('.chart');
   tk.inertia('.chart', { at: 3.4, from: { autoAlpha: 0, scale: 0.7, y: 40 }, autoAlpha: 1, scale: 1, y: 0, dur: 0.9, overshoot: 1.5 });
