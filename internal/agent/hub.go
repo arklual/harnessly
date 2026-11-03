@@ -51,9 +51,11 @@ type hub struct {
 	env     *agentnet.EnvDir
 	proxies *agentnet.Proxies
 	budget  *budgetKeeper
-	check   *agentnet.Checker
-	shell   *preflight.Checker
-	filter  *routeFilter
+	// environment is the hub's list of skills, MCP servers, repositories and documents (env.set).
+	environment *envKeeper
+	check       *agentnet.Checker
+	shell       *preflight.Checker
+	filter      *routeFilter
 	// observe: the hub only sees the machine (HRN-596). The agent runs its closed cluster's link as before, and the hub
 	// link answers what can be read (hello, preflight, agents, spend) under a policy that allows nothing: no tunnel to the
 	// runtime, no keys, env, logins or installs, no limits, and nothing of the cluster's tunnels is touched.
@@ -104,6 +106,7 @@ func newHub(a *Agent, m *MachineFile, dir string, observe bool) *hub {
 		audit:         NewAudit(filepath.Join(dir, "agent-audit.log")),
 		env:           agentnet.NewEnvDir(cfg.EnvDir),
 		budget:        newBudgetKeeper(dir),
+		environment:   newEnvKeeper(dir),
 		check:         &agentnet.Checker{},
 		shell:         &preflight.Checker{Home: cfg.Home, Env: os.Environ()},
 		checks:        map[string]hubproto.ProviderCheck{},
@@ -275,6 +278,9 @@ func (h *hub) linkUp(l *link) {
 	h.goBG(h.sendPreflight)
 	h.goBG(func() { h.refreshAgents(true) })
 	h.usageAnnounce()
+	if rev, _ := h.environment.Held(); rev > 0 && !h.observe {
+		h.emit(hubproto.EventEnvState, "state", h.environment.State()) // how the held list went, for a hub that lost it
+	}
 }
 
 func (h *hub) linkDown(l *link) {
@@ -368,12 +374,14 @@ func (h *hub) hello() hubproto.Hello {
 		features = append(features, hubproto.FeatureUsage)
 	}
 	if !h.observe {
-		features = append(features, hubproto.FeatureBudget)
+		features = append(features, hubproto.FeatureBudget, hubproto.FeatureEnvironment)
 	}
+	envRev, envHash := h.environment.Held()
 	return hubproto.Hello{
 		Protocol: hubproto.Version, AgentVersion: a.hello.AgentVersion, User: a.hello.User, Home: a.hello.Home,
 		Hostname: a.hello.Hostname, Features: features, MachineID: h.machine.MachineID, OS: runtime.GOOS, Arch: runtime.GOARCH,
 		Profile: h.machine.Profile, Policy: h.current(), BudgetVersion: h.budget.Version(),
+		EnvRev: envRev, EnvHash: envHash,
 	}
 }
 

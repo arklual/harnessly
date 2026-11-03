@@ -45,6 +45,14 @@ type Deps struct {
 	Usage UsageSink
 	// Budget sends the machines their limit lists (HUB_LIMITS_ENFORCE); nil: off.
 	Budget BudgetSink
+	// Env sends the machines their environment lists and keeps what they report (internal/hub/env); nil: off.
+	Env EnvSink
+}
+
+// EnvSink keeps a machine's environment list current (internal/hub/env).
+type EnvSink interface {
+	Connected(machineID string, hello hubproto.Hello)
+	Reported(machineID string, st hubproto.EnvState)
 }
 
 // BudgetSink is what keeps a machine's limit list current (internal/hub/limits).
@@ -73,6 +81,7 @@ type Service struct {
 	revoked func(machineID string)
 	usage   UsageSink
 	budget  BudgetSink
+	env     EnvSink
 
 	// infoMu serialises the read-modify-write of a machine's info document: the connect routine and the agent's events
 	// all update it.
@@ -83,7 +92,7 @@ type Service struct {
 
 // New makes the service.
 func New(d Deps) *Service {
-	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, events: d.Spaces.Events(), tickets: d.Tickets, lim: d.Limiter, log: d.Log, now: d.Now, revoked: d.OnRevoked, usage: d.Usage, budget: d.Budget}
+	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, events: d.Spaces.Events(), tickets: d.Tickets, lim: d.Limiter, log: d.Log, now: d.Now, revoked: d.OnRevoked, usage: d.Usage, budget: d.Budget, env: d.Env}
 	if s.now == nil {
 		s.now = time.Now
 	}

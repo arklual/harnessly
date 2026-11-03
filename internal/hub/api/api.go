@@ -17,6 +17,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/buildinfo"
 	"github.com/ly-solutions/harnessly/internal/hub/config"
 	"github.com/ly-solutions/harnessly/internal/hub/dist"
+	"github.com/ly-solutions/harnessly/internal/hub/env"
 	"github.com/ly-solutions/harnessly/internal/hub/events"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/ingest"
@@ -60,6 +61,9 @@ type Options struct {
 	SiteBlobs sites.Blobs
 	// AgentTimeout shortens every wait for an agent's answer in the owner endpoints (tests).
 	AgentTimeout time.Duration
+	// EnvFeatures says which parts of the environment section are on for an organization; nil: the ones HUB_ENV_FEATURES
+	// names, for every organization.
+	EnvFeatures env.FeatureGate
 }
 
 // Hub is the assembled hub.
@@ -70,11 +74,15 @@ type Hub struct {
 	Spaces    *spaces.Service
 	Orgs      *orgs.Service
 	Analytics *analytics.Service
-	Machines  *machines.Service
+	// Env is the environment and the catalog of the organizations; its endpoints answer 404 while the features are off.
+	Env      *env.Service
+	Machines *machines.Service
 	// Ingest pulls the machines' spend facts; nil unless HUB_USAGE_INGEST=on.
 	Ingest *ingest.Service
 	// Limits sends the machines their limit lists; nil while HUB_LIMITS_ENFORCE=off.
-	Limits   *limits.Pusher
+	Limits *limits.Pusher
+	// EnvPush sends the machines their environment lists; nil without a feature on.
+	EnvPush  *env.Pusher
 	Relay    *relay.Service
 	Proxy    *proxy.Service
 	Dist     *dist.Handler
@@ -128,6 +136,16 @@ func New(o Options) (*Hub, error) {
 	rb := &rates.Book{DB: db, URL: cfg.RatesURL, Client: o.HTTPClient, Log: log, Now: o.Now}
 	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb})
 	h.Analytics = analytics.New(analytics.Deps{DB: db, Gate: h.Orgs.Gate, Log: log, Now: o.Now, Rates: rb})
+	features := o.EnvFeatures
+	if features == nil {
+		features = env.StaticFeatures(cfg.EnvFeatures)
+	}
+	h.Env = env.New(env.Deps{DB: db, Gate: h.Orgs.Gate, Features: features, Publisher: orgEvents{db: db, broker: h.Events}, Log: log, Now: o.Now,
+		Changed: func() {
+			if h.EnvPush != nil {
+				h.EnvPush.Kick()
+			}
+		}})
 	var usageSink machines.UsageSink
 	if cfg.UsageIngest {
 		// The price list starts from the runtime's own numbers; a row an administrator corrected is never overwritten.
@@ -154,9 +172,14 @@ func New(o Options) (*Hub, error) {
 		h.Ingest = ingest.New(ingest.Deps{DB: db, Reg: h.Registry, Log: log, Now: o.Now})
 		usageSink = h.Ingest
 	}
+	var envSink machines.EnvSink
+	if len(cfg.EnvFeatures) > 0 || o.EnvFeatures != nil {
+		h.EnvPush = env.NewPusher(env.PushDeps{DB: db, Reg: h.Registry, Features: features, Log: log, Now: o.Now})
+		envSink = h.EnvPush
+	}
 	h.Machines = machines.New(machines.Deps{
 		Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Limiter: o.Limiter, Log: log, Now: o.Now,
-		OnRevoked: func(machineID string) { px.Forget(machineID) }, Usage: usageSink, Budget: budgetSink,
+		OnRevoked: func(machineID string) { px.Forget(machineID) }, Usage: usageSink, Budget: budgetSink, Env: envSink,
 	})
 	h.Analytics.UseMachines(h.Machines)
 	h.Relay = relay.New(relay.Deps{Auth: h.Auth, DB: db, Machines: h.Machines, Reg: h.Registry, Log: log, Now: o.Now, Timeout: o.AgentTimeout})
@@ -204,6 +227,7 @@ func New(o Options) (*Hub, error) {
 	h.Spaces.Mount(mux)
 	h.Orgs.Mount(mux)
 	h.Analytics.Mount(mux)
+	h.Env.Mount(mux)
 	h.Machines.Mount(mux)
 	if h.SSH != nil {
 		h.SSH.Mount(h.Spaces.Sub())
@@ -311,6 +335,9 @@ func (h *Hub) Shutdown() {
 	}
 	if h.Limits != nil {
 		h.Limits.Close()
+	}
+	if h.EnvPush != nil {
+		h.EnvPush.Close()
 	}
 	if h.SSH != nil {
 		h.SSH.Close()

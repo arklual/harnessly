@@ -168,7 +168,7 @@ export const overviewResponse = obj({
 export const change = obj({
   id: str,
   scope,
-  kind: lit('manual', 'claude_version', 'codex_version', 'default_model', 'skills', 'plugins', 'policy'),
+  kind: lit('manual', 'claude_version', 'codex_version', 'default_model', 'skills', 'plugins', 'policy', 'env'),
   title: str,
   at: time,
   author: nullable(personRef),

@@ -107,6 +107,10 @@ type Config struct {
 	// LimitsEnforce (HUB_LIMITS_ENFORCE) is what the machines do with the limits (docs/hub/limits.md): off sends them
 	// nothing (the hub still shows the limits), warn makes a stop only a notice, stop stops new chats.
 	LimitsEnforce string
+	// EnvFeatures (HUB_ENV_FEATURES) are the parts of the environment section that are on for every organization: "env"
+	// (the layers and the machines' lists), "catalog" (the catalog of skills, MCP servers, repositories and documents);
+	// empty: off, the endpoints answer 404 not_enabled (docs/hub/environment.md).
+	EnvFeatures []string
 	// RatesURL (HUB_RATES_URL) is where the Central Bank's daily rates are read; "" is cbr.ru, "off" never fetches (money
 	// is then shown in dollars).
 	RatesURL string
@@ -340,6 +344,16 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case OrgsOff, OrgsShadow, OrgsOn:
 	default:
 		bad("HUB_ORGS must be off, shadow or on, got %q", c.Orgs)
+	}
+	for _, f := range strings.FieldsFunc(strings.ToLower(def("HUB_ENV_FEATURES", "")), func(r rune) bool { return r == ',' || r == ' ' }) {
+		switch f {
+		case "env", "catalog":
+			c.EnvFeatures = append(c.EnvFeatures, f)
+		case "all":
+			c.EnvFeatures = append(c.EnvFeatures, "env", "catalog")
+		default:
+			bad("HUB_ENV_FEATURES takes env, catalog or all, got %q", f)
+		}
 	}
 	switch strings.ToLower(def("HUB_USAGE_INGEST", "off")) {
 	case "on", "true", "1", "yes":

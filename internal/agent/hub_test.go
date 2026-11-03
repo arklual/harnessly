@@ -1147,7 +1147,7 @@ func TestHubObserveLinkSeesTheMachineAndChangesNothing(t *testing.T) {
 		t.Fatalf("observe policy %+v", p)
 	}
 	for _, f := range hello.Features {
-		if f == "tunnel" || f == hubproto.FeatureBudget {
+		if f == "tunnel" || f == hubproto.FeatureBudget || f == hubproto.FeatureEnvironment {
 			t.Errorf("an observe link offers %s: %v", f, hello.Features)
 		}
 	}
@@ -1162,6 +1162,7 @@ func TestHubObserveLinkSeesTheMachineAndChangesNothing(t *testing.T) {
 		"runtime.session": {"subject": "a@example.com"},
 		"tunnel.open":     {"spec": map[string]string{"tunnelId": strings.Repeat("a", 32), "target": "runtime"}},
 		"budget.set":      {"version": 1, "mode": "stop", "entries": []any{}},
+		"env.set":         {"rev": 1, "hash": hubproto.EnvHash(nil), "items": []any{}},
 	} {
 		if _, e := c.call(op, params); !strings.HasPrefix(e, "policy_denied: ") {
 			t.Errorf("%s: %q", op, e)
