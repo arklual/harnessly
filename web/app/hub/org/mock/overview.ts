@@ -292,6 +292,10 @@ export const overviewMock = (ctx: MockCtx): OverviewApi => ({
     snoozed.add(id);
     return later(undefined);
   },
+  unsnoozeSignal: (id) => {
+    snoozed.delete(id);
+    return later(undefined);
+  },
   overview: async (_tenant, period) => {
     const now = Date.now();
     const k = period === 'week' ? 0.24 : 1;

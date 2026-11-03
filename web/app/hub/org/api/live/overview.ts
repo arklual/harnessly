@@ -198,6 +198,9 @@ export const liveOverview = (
     const until = new Date(Date.now() + (span === 'week' ? 7 : 1) * 86_400_000).toISOString();
     await http.post(orgPath(c.org, `/signals/${encodeURIComponent(id)}/snooze`), { until });
   },
+  unsnoozeSignal: async (id) => {
+    await http.del(orgPath(ctx().org, `/signals/${encodeURIComponent(id)}/snooze`));
+  },
   spendDetail: async (by, span) => {
     const c = ctx();
     const r = await contractGet<SpendResponse>(orgPath(c.org, '/spend'), {

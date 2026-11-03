@@ -15,6 +15,7 @@ import {
   heatOf,
   money,
   peerCells,
+  VERDICT_HINT,
   VERDICT_TONE,
   VERDICT_WORD,
   wasteLead,
@@ -124,7 +125,7 @@ export const Changes = ({ changes }: { changes: readonly Change[] }) => (
                         {formatEffect(e.format, e.before)} <span className="anc-e__arr">→</span>{' '}
                         <b>{formatEffect(e.format, e.after)}</b>
                       </span>
-                      <span className="an-chip anc-chip" data-st={tone}>
+                      <span className="an-chip anc-chip" data-st={tone} title={VERDICT_HINT[e.verdict]}>
                         {VERDICT_WORD[e.verdict]}
                       </span>
                     </span>

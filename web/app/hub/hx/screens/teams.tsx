@@ -14,6 +14,7 @@ import { InviteSheet, NewTeamSheet } from './teams/extra';
 import { flatOf, groupsOf } from './teams/model';
 import { Empty, GroupCard, LoadFailed, PeopleTable, Problem, Tiles, TeamsSkeleton } from './teams/parts';
 import { PersonOrTeamSheet, type Subject } from './teams/sheet';
+import { TenantSheet } from './teams/tenant';
 import { useTeams } from './teams/use-teams';
 import { useUrl } from './teams/url';
 
@@ -67,6 +68,16 @@ const List = () => {
         <Titles title="Команды" lead={lead} />
         {view && (
           <div className="ad-tools">
+            {scope.kind === 'tenant' && (
+              <Btn
+                size="sm"
+                icon="settings"
+                data-variant="outline"
+                onClick={() => url.open({ dlg: 'tenant' })}
+              >
+                Тенант
+              </Btn>
+            )}
             {view.can.invite && tenants.length > 0 && (
               <Btn size="sm" icon="mail" data-variant="outline" onClick={() => url.open({ dlg: 'invite' })}>
                 Пригласить
@@ -186,6 +197,16 @@ const List = () => {
             taken={view.teams.map((t) => t.name)}
             tenants={tenants}
           />
+          {scope.kind === 'tenant' && (
+            <TenantSheet
+              open={dlg === 'tenant'}
+              tenant={scope.tenant}
+              view={view}
+              apply={apply}
+              problem={problem}
+              onClose={() => url.close()}
+            />
+          )}
           {tenants.length > 0 && (
             <InviteSheet
               open={dlg === 'invite'}

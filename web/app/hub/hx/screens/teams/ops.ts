@@ -22,6 +22,12 @@ export const teamLimit = (id: string, rub: number): Op => ({
   run: (api, org, scope) => api.setLimit(org, scope, { kind: 'team', id }, rub),
 });
 
+/** The monthly limit of the whole tenant: a ceiling over every team limit inside it. */
+export const tenantLimit = (rub: number): Op => ({
+  patch: (v) => ({ ...v, scope: { ...v.scope, limitRub: rub } }),
+  run: (api, org, scope) => api.setLimit(org, scope, { kind: 'tenant', id: scope }, rub),
+});
+
 export const setRole = (id: string, role: MemberRole): Op => ({
   patch: (v) => patchRole(v, id, role),
   run: (api, org, scope) => api.setRole(org, scope, id, role),

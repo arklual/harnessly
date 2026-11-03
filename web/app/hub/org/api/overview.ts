@@ -157,5 +157,7 @@ export interface OverviewApi {
   overview(tenant: string, period: OverviewPeriod): Promise<OverviewData>;
   /** `POST …/signals/{id}/snooze`: the signal leaves the list until it is over, or comes back worse. */
   snoozeSignal(id: string, span: SnoozeFor): Promise<void>;
+  /** `DELETE …/signals/{id}/snooze`: the snooze is taken back and the signal is listed again. */
+  unsnoozeSignal(id: string): Promise<void>;
   spendDetail(by: SpendCut, span: SpendSpan): Promise<SpendDetail>;
 }

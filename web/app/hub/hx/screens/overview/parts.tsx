@@ -281,18 +281,40 @@ export const Attention = ({ signals, base }: { signals: Signal[]; base: string }
   // The ids put off here: they leave the list before the hub answers.
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
   const [failed, setFailed] = useState<{ id: string; text: string } | null>(null);
+  // The last put off, so a wrong click is taken back on the spot.
+  const [last, setLast] = useState<{ s: Signal; span: SnoozeFor; busy: boolean } | null>(null);
   const shown = signals.filter((s) => !gone.has(s.id));
+  const back = (id: string) =>
+    setGone((g) => {
+      const n = new Set(g);
+      n.delete(id);
+      return n;
+    });
   const put = (s: Signal, span: SnoozeFor) => {
     setFailed(null);
     setGone((g) => new Set(g).add(s.id));
+    setLast({ s, span, busy: false });
     api.snoozeSignal(s.id, span).catch((e: unknown) => {
-      setGone((g) => {
-        const n = new Set(g);
-        n.delete(s.id);
-        return n;
-      });
+      back(s.id);
+      setLast((l) => (l?.s.id === s.id ? null : l));
       setFailed({ id: s.id, text: `Не удалось отложить «${s.title}»: ${orgErrorText(e)}` });
     });
+  };
+  const undo = () => {
+    if (!last || last.busy) return;
+    const { s } = last;
+    setFailed(null);
+    setLast({ ...last, busy: true });
+    api.unsnoozeSignal(s.id).then(
+      () => {
+        back(s.id);
+        setLast(null);
+      },
+      (e: unknown) => {
+        setLast((l) => (l ? { ...l, busy: false } : l));
+        setFailed({ id: s.id, text: `Не удалось вернуть «${s.title}»: ${orgErrorText(e)}` });
+      },
+    );
   };
   return (
     <Card
@@ -311,6 +333,19 @@ export const Attention = ({ signals, base }: { signals: Signal[]; base: string }
       }
       description="Что требует решения сегодня: кнопка ведёт к исправлению, «Отложить» прячет сигнал на время"
     >
+      {last && (
+        <p className="at-undo" role="status">
+          <span>
+            Сигнал «{last.s.title}» отложен {last.span === 'week' ? 'на неделю' : 'на день'}
+          </span>
+          <button type="button" className="at-undo__btn" disabled={last.busy} onClick={undo}>
+            {last.busy ? 'Возвращаем' : 'Вернуть'}
+          </button>
+          <button type="button" className="at-undo__x" aria-label="Скрыть" onClick={() => setLast(null)}>
+            <Icon i="x" size="sm" />
+          </button>
+        </p>
+      )}
       {failed && (
         <p className="ov-error-line" role="alert">
           {failed.text}

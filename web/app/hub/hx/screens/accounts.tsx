@@ -10,6 +10,7 @@ import { useOrg } from '../../org/context';
 import { useLoad } from '../../org/hooks';
 import { Titles } from '../shell';
 import { Btn, Drawer, Icon, initial } from '../ui';
+import { inRubles, shownOfUsd } from '../../org/money';
 import { fromUsdExact } from '../../org/screens/overview/format';
 import { plural, rub, usd } from './overview/fmt';
 import { useUrl } from './teams/url';
@@ -33,6 +34,10 @@ const PLANS: { provider: string; plan: string; label: string; fee: number }[] = 
   { provider: 'openai', plan: 'plus', label: 'ChatGPT Plus · $20', fee: 20 },
   { provider: 'openai', plan: 'pro', label: 'ChatGPT Pro · $200', fee: 200 },
 ];
+
+/** A dollar price with what it comes to in the shown money, «$100 ≈ 9 200 ₽»; just «$100» while there is no rate. */
+const usdAndShown = (n: number): string =>
+  inRubles() && shownOfUsd(n) !== null ? `${usd(n)} ≈ ${fromUsdExact(n)}` : usd(n);
 
 const providerName = (p: string): string => PROVIDER[p] ?? p;
 
@@ -314,7 +319,7 @@ const Form = ({
                 aria-pressed={plan === p.plan && kind === 'subscription'}
                 onClick={() => pickPlan(p)}
               >
-                {p.label}
+                {p.label.split(' · ')[0]} · {usdAndShown(p.fee)}
               </button>
             ))}
           </div>
@@ -356,7 +361,17 @@ const Form = ({
             <span>$ в месяц</span>
           </label>
         )}
-        {feeBad && <p className="md-note tm-err">Плата — число от 0 до 100 000 $</p>}
+        {feeBad ? (
+          <p className="md-note tm-err">Плата — число от 0 до 100 000 $</p>
+        ) : (
+          kind === 'subscription' && (
+            <p className="md-note">
+              {feeNum !== null && feeNum > 0 && inRubles() && shownOfUsd(feeNum) !== null
+                ? `Это ${fromUsdExact(feeNum)} в месяц по курсу хаба. Провайдеры берут плату в долларах, поэтому её вводят в $.`
+                : 'Провайдеры берут плату в долларах, поэтому её вводят в $; в списке она пересчитана в рубли.'}
+            </p>
+          )
+        )}
       </div>
       <div className="md-sec">
         <div className="md-sec__t">Кто платит</div>

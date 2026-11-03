@@ -171,6 +171,15 @@ export const VERDICT_WORD: Record<Verdict, string> = {
   worse: 'хуже',
   noise: 'в пределах шума',
 };
+/** What the chip means, on hover: the hub compares the move with the usual weekly spread of the 8 weeks before. */
+export const VERDICT_HINT: Record<Verdict, string> = {
+  better:
+    'Число сдвинулось в лучшую сторону сильнее, чем оно обычно гуляет от недели к неделе (разброс за 8 недель до изменения)',
+  worse:
+    'Число сдвинулось в худшую сторону сильнее, чем оно обычно гуляет от недели к неделе (разброс за 8 недель до изменения)',
+  noise:
+    'Разница меньше обычного разброса этого числа за 8 недель до изменения: сказать, что изменение на него повлияло, пока нельзя',
+};
 export const VERDICT_TONE: Record<Verdict, Tone> = { better: 'good', worse: 'bad', noise: 'flat' };
 
 /** The before/after bars: the larger value is the full width. */

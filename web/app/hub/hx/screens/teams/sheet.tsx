@@ -42,7 +42,7 @@ const find = (view: TeamsView, s: Subject): { person?: Person; block?: TeamBlock
   return {};
 };
 
-const Seg = <T,>({
+export const Seg = <T,>({
   items,
   value,
   disabled,

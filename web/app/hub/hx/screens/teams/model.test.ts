@@ -103,6 +103,18 @@ describe('rows', () => {
     expect(r.sub).toBe('Фронт · 2 ч назад');
     expect(r.w).toBe('90%');
     expect(rowOf(person('a', { invited: true, lastActiveAt: null }), NOW, null).limTxt).toBe('— из 20 тыс ₽');
+
+    const loose = rowOf(
+      person('a', {
+        teamId: null,
+        effective: { amountRub: 400_000, source: 'tenant', setBy: null, setAt: null },
+      }),
+      NOW,
+      null,
+    );
+    expect(loose.limTxt).toBe('10 тыс ₽ · без своего лимита');
+    expect(loose.w).toBe('0%');
+    expect(loose.limHint).toContain('400 тыс ₽');
   });
 });
 
