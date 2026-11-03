@@ -7,7 +7,7 @@ import type {
   SpendRow,
   Subscription,
 } from '../../../../hub-api/analytics';
-import { setShownCurrency, spentOf } from '../../money';
+import { forecastShown, setShownCurrency, spentOf } from '../../money';
 import type {
   OverviewApi,
   OverviewData,
@@ -156,7 +156,7 @@ const lineOf = (x: SpendRow): SpendLine => {
     calls: x.calls,
     unpricedCalls: x.unpricedCalls,
     limit: limitOf(x.limit),
-    forecastRub: x.forecast?.shown ?? null,
+    forecastRub: forecastShown(x),
   };
 };
 
@@ -175,7 +175,7 @@ export const buildSpendDetail = (r: SpendResponse): SpendDetail => {
       calls: rows.reduce((n, x) => n + x.calls, 0),
     },
     limit: limitOf(r.total.limit),
-    forecastRub: r.total.forecast?.shown ?? null,
+    forecastRub: forecastShown(r.total),
     rows,
     accountedUntil: r.accountedUntil,
   };

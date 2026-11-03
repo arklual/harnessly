@@ -26,3 +26,15 @@ export const spentOf = (x: {
   x.list.usd > 0 || x.paid.usd === 0
     ? { shown: x.list.shown, usd: x.list.usd, estimated: false }
     : { shown: x.paid.shown, usd: x.paid.usd, estimated: false };
+
+/** Where the month ends at this pace, in the same money spentOf shows: at API prices while the part has them. */
+export const forecastShown = (x: {
+  list: Money;
+  paid: Money;
+  forecast: Money | null;
+  forecastList?: Money | null;
+}): number | null => {
+  const atList = x.list.usd > 0 || x.paid.usd === 0;
+  const f = atList ? (x.forecastList ?? null) : x.forecast;
+  return f?.shown ?? null;
+};

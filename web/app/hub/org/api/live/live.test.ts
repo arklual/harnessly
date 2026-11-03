@@ -13,7 +13,7 @@ import type {
 import type { Currency } from '../../../../hub-api/common';
 import type { LimitRule, MeLimitsResponse } from '../../../../hub-api/limits';
 import type { Member, OrgView } from '../../../../hub-api/orgs';
-import { spentOf } from '../../money';
+import { forecastShown, spentOf } from '../../money';
 import { accessBody, accessOf, buildMachinesList } from './machines';
 import {
   changeOf,
@@ -453,5 +453,11 @@ describe('spend is counted at API prices', () => {
 
   it('is no estimate when nothing was spent', () => {
     expect(spentOf({ list: m(0), paid: m(0) }).estimated).toBe(false);
+  });
+
+  it('forecasts the month in the same money as the spend', () => {
+    expect(forecastShown({ list: m(10), paid: m(1), forecast: m(2), forecastList: m(30) })).toBe(2400);
+    expect(forecastShown({ list: m(0), paid: m(1), forecast: m(2), forecastList: m(0) })).toBe(160);
+    expect(forecastShown({ list: m(10), paid: m(1), forecast: null, forecastList: null })).toBeNull();
   });
 });

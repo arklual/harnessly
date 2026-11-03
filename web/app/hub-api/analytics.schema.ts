@@ -134,9 +134,16 @@ export const spendRow = obj({
   tokens: obj({ total: num, input: num, output: num, cacheRead: num, cacheWrite: num }),
   limit: nullable(limitBar),
   forecast: nullable(money),
+  forecastList: opt(nullable(money)),
   guessedShare: num,
 });
-const spendTotal = obj({ list: money, paid: money, limit: nullable(limitBar), forecast: nullable(money) });
+const spendTotal = obj({
+  list: money,
+  paid: money,
+  limit: nullable(limitBar),
+  forecast: nullable(money),
+  forecastList: opt(nullable(money)),
+});
 export const spendResponse = obj({
   scope,
   by: spendBy,

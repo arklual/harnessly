@@ -149,6 +149,7 @@ export type SpendRow = {
   tokens: { total: number; input: number; output: number; cacheRead: number; cacheWrite: number };
   limit: LimitBar | null;
   forecast: Money | null; // at the pace of the last 7 days, to the period's end; null for a closed period
+  forecastList?: Money | null; // the same at API prices
   guessedShare: number; // share of list from sessions with attribution 'guessed'
 };
 
@@ -157,7 +158,13 @@ export type SpendResponse = {
   by: SpendBy;
   period: Period;
   currency: Currency;
-  total: { list: Money; paid: Money; limit: LimitBar | null; forecast: Money | null };
+  total: {
+    list: Money;
+    paid: Money;
+    limit: LimitBar | null;
+    forecast: Money | null;
+    forecastList?: Money | null;
+  };
   rows: SpendRow[];
   accountedUntil: string | null; // the newest fact the hub has from any machine of the scope
 };
@@ -245,7 +252,13 @@ export type OverviewResponse = {
   scope: Scope;
   period: Period;
   currency: Currency;
-  spend: { list: Money; paid: Money; limit: LimitBar | null; forecast: Money | null };
+  spend: {
+    list: Money;
+    paid: Money;
+    limit: LimitBar | null;
+    forecast: Money | null;
+    forecastList?: Money | null;
+  };
   tiles: { activePeople: Tile; sessions: Tile; mrs: Tile; moneyPerMr: Tile };
   attention: Signal[]; // the open, not snoozed signals addressed to the person, most severe first, at most 6
   // teams for an org or tenant, people for a team; totals are the base of the rows' shares in each unit (₽/$/tokens)

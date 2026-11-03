@@ -39,6 +39,10 @@
     "forecast": {
       "usd": 2140,
       "shown": 174410.0
+    },
+    "forecastList": {
+      "usd": 2140,
+      "shown": 174410.0
     }
   },
   "tiles": {
@@ -240,6 +244,10 @@
           "usd": 1580,
           "shown": 128770.0
         },
+        "forecastList": {
+          "usd": 1580,
+          "shown": 128770.0
+        },
         "guessedShare": 0.04
       },
       {
@@ -276,6 +284,10 @@
           }
         },
         "forecast": {
+          "usd": 560,
+          "shown": 45640.0
+        },
+        "forecastList": {
           "usd": 560,
           "shown": 45640.0
         },

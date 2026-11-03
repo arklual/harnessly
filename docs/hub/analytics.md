@@ -500,15 +500,16 @@ As built (HRN-613, machines):
 - **Who.** `…/overview` needs view of the scope, `…/spend` money; both are a manager's (org or tenant admin, the
   team's lead). `scope` is `kind:id`, the organization by default.
 - **Money** counts the hourly rollup of `funding: 'org'` in the scope (a tenant by the session's tenant, a team by its
-  team). `forecast` is `paid` plus the pace of `paid` over the last 7 days for the period's remaining days; `null` for a
+  team). `forecast` is `paid` plus the pace of `paid` over the last 7 days for the period's remaining days (what a limit
+  is checked against); `forecastList` is the same at API prices, shown next to the list spend; both `null` for a
   period that has ended. Rows: `team` («Без команды» for sessions without one), `person`, `model`, `account`, `tenant`;
   sorted by `paid`. `guessedShare` is 0 for now.
 - **Limit bars** are monthly money rules (not `forbid`): the total the scope's own rule (no person, account or model);
   a team or tenant row that scope's own rule; a person the most used personal rule in the scope or under it; an account
   the most used account rule in the scope; a model none. `setBy` is the person who set it.
 - **Tiles** take the live top-level sessions of the scope that started in the period (any funding) and the same for the
-  comparison period: `activePeople` distinct people, `sessions`, `mrs` Σ `mrsMerged`; `moneyPerMr` is Σ `paid` of the
-  organization's sessions ÷ their `mrsMerged`, `null` without MRs.
+  comparison period: `activePeople` distinct people, `sessions`, `mrs` Σ `mrsMerged`; `moneyPerMr` is Σ `list` (API prices) of
+  the organization's sessions ÷ their `mrsMerged`, `null` without MRs.
 - **«Требует внимания» and signals** are kept in `org_signals` (migration 0009, additive), one row per `rule + key`
   (`over_80`: the limit rule's id, `budget_runs_out`: the scope, `limit_request`: person + scope). The overview's
   attention block and `GET …/signals` run the same code: it computes the signals of the scope from the limits as they
@@ -563,7 +564,7 @@ As built (HRN-613, machines):
   share of the account's `list` over that window's hours (percent, «примерно», as `window_pct` in [limits.md](limits.md)),
   `null` with no such window or no use in its hours. The overview fills its `subscriptions` the same way.
 - **`…/kpis`** (view) are the twelve KPI of `/api/me/kpis` over the scope's live top-level sessions (any funding), with
-  `scope` the `{kind, id}` object; `money_per_mr` counts only the organization's sessions, their `paid` ÷ their
+  `scope` the `{kind, id}` object; `money_per_mr` counts only the organization's sessions, their `list` ÷ their
   `mrsMerged`, as `moneyPerMr` does. `series=team` adds them per team of the scope, sorted by name; without it `series`
   is `null`.
 - `GET …/kpis/{kpi}/series` — one KPI by `day` (default) or `week` (7-day buckets from `from`, the last cut at `to`);
