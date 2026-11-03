@@ -49,14 +49,6 @@ func (e *statusError) Unwrap() error {
 	return ErrUnreachable
 }
 
-func statusOf(err error) int {
-	var se *statusError
-	if errors.As(err, &se) {
-		return se.Status
-	}
-	return 0
-}
-
 // errNotMCP marks an answer that is not MCP, so a probe tries the other transport.
 var errNotMCP = errors.New("not an MCP server")
 

@@ -191,12 +191,10 @@ const readList = orRefusal((o): IMcpList => ({
 }));
 const readProbed = orRefusal((o) => readMcpProbe(o.probe));
 const readOne = orRefusal((o) => readMcpServer(o.server));
-const readAdded = orRefusal(
-  (o): IMcpAdded => ({
-    server: readMcpServer(o.server),
-    authStart: o.authStart === undefined || o.authStart === null ? null : readAuthStart(o.authStart),
-  }),
-);
+const readAdded = orRefusal((o): IMcpAdded => ({
+  server: readMcpServer(o.server),
+  authStart: o.authStart === undefined || o.authStart === null ? null : readAuthStart(o.authStart),
+}));
 const readSignIn = orRefusal((o) => str(o.authUrl, 'authUrl'));
 /** DELETE answers 204: nothing to read but a refusal. */
 const readRemoved = (v: unknown): TConnAnswer<true> =>

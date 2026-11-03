@@ -200,6 +200,8 @@ describe('Settings → Connections', { timeout: 20_000 }, () => {
     setFetch(async (url, init) => {
       const method = init.method ?? 'GET';
       calls.push({ url: pathOf(url), method, body: String(init.body ?? '') });
+      // An older runtime without MCP: the MCP part stays hidden.
+      if (pathOf(url).endsWith('/mcp')) return new Response('', { status: 404 });
       if (pathOf(url).endsWith('/connections/detect')) return json(200, { detection: jiraDC });
       if (method === 'POST' && pathOf(url).endsWith('/connections')) return json(200, { connection: conn() });
       return json(200, { connections: [], kinds: ['jira'] });
@@ -221,11 +223,11 @@ describe('Settings → Connections', { timeout: 20_000 }, () => {
   });
 
   it('reads a refused link as its words', async () => {
-    setFetch(async (url) =>
-      pathOf(url).endsWith('/connections/detect')
-        ? json(422, { error: 'unknown-product' })
-        : json(200, { connections: [], kinds: [] }),
-    );
+    setFetch(async (url) => {
+      if (pathOf(url).endsWith('/mcp')) return new Response('', { status: 404 });
+      if (pathOf(url).endsWith('/connections/detect')) return json(422, { error: 'unknown-product' });
+      return json(200, { connections: [], kinds: [] });
+    });
     render(<ConnectionsPage machine={MACHINE} />);
     await screen.findByText(/A link is enough/);
     paste('https://example.com');

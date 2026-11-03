@@ -243,7 +243,8 @@ describe('Settings → Connections → MCP servers', { timeout: 20_000 }, () => 
     });
     fireEvent.click(screen.getByText('Find'));
     fireEvent.change(await screen.findByLabelText('Token'), { target: { value: 'k1' } });
-    fireEvent.click(screen.getByText('Connect'));
+    // Catalog cards have their own "Connect"; the own-server form is the last one.
+    fireEvent.click(screen.getAllByText('Connect').at(-1) as HTMLElement);
     await waitFor(() => expect(p.onAdd).toHaveBeenCalled());
     // The binding takes the kept server into the list.
     rerender(<McpSection {...p} mcp={{ servers: [kept], catalog }} />);
