@@ -46,7 +46,7 @@ export const Icon = ({
 );
 
 export interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'ghost';
+  variant?: 'primary' | 'ghost' | 'outline';
   size?: 'sm' | 'md' | 'lg';
   shape?: 'icon' | 'pill';
   icon?: string;
@@ -200,22 +200,25 @@ export interface DialogProps {
   label: string;
   /** The whole inside: `md-dlg__ic`, `h4`, the body and `md-dlg__foot`, as each dialog of the board draws it. */
   children: ReactNode;
+  /** Draws in place instead of in the hub layer: a dialog of a drawer sits inside the drawer, over its content. */
+  inline?: boolean;
 }
 
 /** A modal dialog of the board (`md-dlg-scrim` + `md-dlg`) with its 160 ms close. */
-export const Dialog = ({ open, onClose, label, children }: DialogProps) => {
+export const Dialog = ({ open, onClose, label, children, inline }: DialogProps) => {
   const { mounted, closing } = useClosing(open, DIALOG_MS);
   useEscape(open, onClose);
   if (!mounted) return null;
   const c = closingAttr(closing);
-  return (
-    <InLayer>
+  const body = (
+    <>
       <div className="md-dlg-scrim" data-closing={c} onClick={onClose} />
       <div className="md-dlg" data-closing={c} role="dialog" aria-modal="true" aria-label={label}>
         {children}
       </div>
-    </InLayer>
+    </>
   );
+  return inline ? body : <InLayer>{body}</InLayer>;
 };
 
 /** The first letter of a name for an avatar or a mark. */

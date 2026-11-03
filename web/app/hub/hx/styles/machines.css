@@ -1,0 +1,254 @@
+/* «Машины»: what the board does not draw because it has no loading, error or refusal in it. Only opacity moves. */
+.ad .mx-skel {
+  display: block;
+  border-radius: 8px;
+  background: var(--hx-bg-hover);
+  animation: mo-pulse 1.2s ease-in-out infinite;
+}
+.ad .mx-skel-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.ad .mx-skel-tiles .mx-skel {
+  height: 112px;
+  border-radius: 14px;
+}
+.ad .mx-skel-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+.ad .mx-skel-bar .mx-skel {
+  height: 36px;
+  width: 260px;
+}
+.ad .mx-skel-bar .mx-skel + .mx-skel {
+  margin-left: auto;
+  width: 200px;
+}
+.ad .mx-skel-list {
+  margin-top: 12px;
+  border: 1px solid var(--hx-border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.ad .mx-skel-list .mx-skel {
+  height: 52px;
+  border-radius: 0;
+  background: none;
+  position: relative;
+}
+.ad .mx-skel-list .mx-skel::after {
+  content: '';
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 20px;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--hx-bg-hover);
+}
+.ad .mx-skel-list .mx-skel + .mx-skel {
+  box-shadow: inset 0 1px 0 var(--hx-border);
+}
+.ad .mx-skel-list .mx-skel:nth-child(2) {
+  animation-delay: 0.12s;
+}
+.ad .mx-skel-list .mx-skel:nth-child(3) {
+  animation-delay: 0.24s;
+}
+.ad .mx-skel-list .mx-skel:nth-child(4) {
+  animation-delay: 0.36s;
+}
+.ad .mx-skel-card {
+  display: grid;
+  gap: 14px;
+  padding: 4px 0;
+}
+.ad .mx-skel-card .mx-skel {
+  height: 44px;
+  border-radius: 12px;
+}
+.ad .mx-skel-card .mx-skel:nth-child(2) {
+  height: 96px;
+  animation-delay: 0.12s;
+}
+.ad .mx-skel-card .mx-skel:nth-child(3) {
+  height: 72px;
+  animation-delay: 0.24s;
+}
+.ad .mx-skel-card .mx-skel:nth-child(4) {
+  height: 72px;
+  animation-delay: 0.36s;
+}
+/* a failed load: one row with the retry */
+.ad .mx-err {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--hx-border);
+  border-radius: 14px;
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-sm);
+}
+.ad .mx-err span {
+  flex: 1;
+  min-width: 0;
+}
+.ad .md .mx-err {
+  margin-top: 0;
+}
+/* a refused action in the card: the card is back to what it was, this says why */
+.ad .md-err {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(217, 83, 74, 0.1);
+  color: #c4372f;
+  font-size: var(--hx-text-xs);
+  line-height: 1.45;
+}
+.ad .md-err span {
+  flex: 1;
+  min-width: 0;
+}
+.ad .md-err .md-link {
+  flex: none;
+}
+[data-hx-theme='dark'] .ad .md-err {
+  color: #f0948c;
+}
+@media (max-width: 900px) {
+  .ad .mx-skel-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ad .mx-skel-bar .mx-skel {
+    width: 100%;
+  }
+  .ad .mx-skel-bar .mx-skel + .mx-skel {
+    display: none;
+  }
+}
+/* the stat tiles (strip, bars): the design keeps these rules in its chart library; only transform and opacity move */
+.ad .sx-wrap {
+  position: relative;
+}
+.ad .sx-grid {
+  display: grid;
+  gap: var(--t-space-3, 0.75rem);
+}
+@keyframes sx-in {
+  0% {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+@keyframes sx-grow {
+  0% {
+    transform: scaleX(0);
+  }
+}
+@keyframes sx-rise {
+  0% {
+    transform: scaleY(0);
+  }
+}
+.ad .sx-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-inline-size: 0;
+  padding: 0.875rem 0.875rem 1rem;
+  border: 0;
+  border-radius: 1.125rem;
+  background: color-mix(in srgb, var(--t-text-primary) 3%, var(--t-bg-canvas));
+  color: var(--t-text-primary);
+  font: inherit;
+  text-align: start;
+  animation: sx-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(var(--sx-i, 0) * 50ms + 80ms);
+}
+.ad .sx-tile__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.ad .sx-tile__icon {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sx-tone, #7c5cff) 22%, transparent);
+  color: var(--sx-tone, #a08bff);
+}
+.ad .sx-tile__chart {
+  display: flex;
+  align-items: flex-end;
+  block-size: 1.75rem;
+  margin-block: 0.875rem 0.75rem;
+}
+.ad .sx-tile__label {
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  font-weight: 600;
+  color: var(--t-text-primary);
+}
+.ad .sx-tile__value {
+  margin-block-start: 0.25rem;
+  font: var(--t-font-ui-s);
+  color: var(--t-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ad .sx-strip {
+  display: flex;
+  gap: 2px;
+  inline-size: 100%;
+  block-size: 0.375rem;
+}
+.ad .sx-strip__part {
+  flex: var(--sx-w, 1) 1 0;
+  min-inline-size: 2px;
+  border-radius: 999px;
+  background: var(--sx-c, #7c5cff);
+  transform-origin: left;
+  animation: sx-grow 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(var(--sx-i, 0) * 50ms + 0.22s);
+}
+.ad .sx-strip__part--muted {
+  background: color-mix(in srgb, var(--t-text-primary) 14%, transparent);
+}
+.ad .sx-bars {
+  inline-size: 100%;
+  block-size: 1.75rem;
+}
+.ad .sx-bars rect {
+  fill: color-mix(in srgb, var(--sx-tone, #7c5cff) 35%, transparent);
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: sx-rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: 0.24s;
+}
+.ad .sx-bars rect[data-recent] {
+  fill: var(--sx-tone, #7c5cff);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ad .sx-tile,
+  .ad .sx-strip__part,
+  .ad .sx-bars rect {
+    animation: none;
+  }
+}
+
+/* the board is drawn on a page whose text has the browser's own line height; the app's base is taller */
+.ad .mo,
+.ad .ad-mrow {
+  line-height: normal;
+}
