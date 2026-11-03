@@ -128,17 +128,6 @@
   }
 }
 
-/* The shell's page is a drill-down sheet below 900px (it slides in over a list of sections); the hub has no such list,
-   so the screen is simply there. */
-@media (max-width: 900px) {
-  .ad .hx-set__page {
-    transform: none;
-    visibility: visible;
-    box-shadow: none;
-    transition: none;
-  }
-}
-
 /* Phone: the title, then the two period buttons under it, the picker stays inside the screen, nothing scrolls sideways. */
 @media (max-width: 600px) {
   .ad .ad-head {

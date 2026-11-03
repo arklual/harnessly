@@ -313,10 +313,14 @@ describe('overview', () => {
     expect(l.byPerson?.teamName).toBe('Платформа');
     expect(l.byTeam).toBeNull();
   });
-  it('labels the head tiles by the period: the hub has no «today» cut yet', () => {
-    const a = buildOverview(overviewAdmin as unknown as OverviewResponse, null, 10);
-    expect(a.tiles.basis).toBe('period');
-    expect(a.byTeam?.efficiency).toEqual([]);
+  it('counts the head tiles over today and takes efficiency from the hub', () => {
+    const r = overviewAdmin as unknown as OverviewResponse;
+    const a = buildOverview(r, null, 10);
+    expect(a.tiles.basis).toBe('today');
+    expect(a.tiles.spend.bars).toHaveLength(r.today.sparks.spend.length);
+    expect(a.tiles.tasks.closed).toBe(r.today.tasks.closed);
+    expect(a.byTeam?.total.tokens).toBe(r.spendBy.totals.tokens);
+    expect(a.byTeam?.efficiency.map((t) => t.id)).toEqual(r.efficiency.teams.map((t) => t.key));
   });
 });
 

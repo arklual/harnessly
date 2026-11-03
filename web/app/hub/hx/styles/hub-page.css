@@ -66,6 +66,12 @@ body:has(> #root > .hx-root) {
   .ad .hx-set__page-in {
     padding-top: 44px;
   }
+  /* The board's phone tiles scroll sideways and bleed past the gutter; the hub's dash tiles are a 2×2 grid there, so the
+     scroll padding and the edge fade only pushed them in */
+  .ad .mo-tiles .sx-grid {
+    padding-inline: 0;
+    mask-image: none;
+  }
   .ad .ad-sheet {
     top: auto;
     left: 0;
