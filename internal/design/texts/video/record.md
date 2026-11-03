@@ -73,7 +73,7 @@ Edit without shooting again (all in the options):
 - **Camera:** automatic by default (it drives to every click and typing, stays, goes back). `zoom`, `lead` (seconds ahead of the click it starts),
   `hold`, `skip: [0, 3]` (clicks, hovers and typing counted from 0 in the log's order) for those it should ignore, `camera: false` for none. By hand: `camera: [{at: 3, x: 960, y: 400, zoom: 1.8, dur: 1}, {at: 7}]`
   (scene seconds, page coordinates from the log's `bbox`; no `x`/`y` is the whole page again).
-- **Look:** `frame: 'none'` (the clip fills the box, no window), `chrome: 'dark'`, `url: false`, `pad: 4`, `cursor: false`, `size: 1.2`, `hand: true`,
+- **Look:** `frame: 'none'` (the clip fills the box, no window), `chrome: 'dark'`, `url: false` or `url: 'example.com/app'` (the text shown instead of the address; by default the logged address without its port), `pad: 4`, `cursor: false`, `size: 1.2`, `hand: true`,
   `ring: false`, `intro: false`.
 - **Captions and labels** go in the scene as its own layer over the window (a block with `data-build-in` or GSAP), not in the recorded page.
   They stay editable and move with the scene's time.

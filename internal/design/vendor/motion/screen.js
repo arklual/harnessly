@@ -14,11 +14,12 @@
 //     cuts    [[from, to], ...] clip seconds cut out, e.g. a wait that is not worth showing
 //   Window:
 //     frame   'window' (default: a browser window with a bar, shadow and round corners) | 'none' (the clip fills el)
-//     chrome  'light' | 'dark' (the bar; default is the page's theme)   url  true | false  (the address in the bar)
+//     chrome  'light' | 'dark' (the bar; default is the page's theme)
+//     url     true (the logged address without its port) | false | 'harnessly.ru/agents' (the text to show instead of the address)
 //     pad     the margin round the window, % of the box's shorter side (default 5.5)
 //     intro   the window comes in over the first 0.6 s (default true)
 //   Cursor:
-//     cursor  true | false   size  1 is the default   hand  true: a hand over links and buttons   ring  false: no ring on a click
+//     cursor  true | false   size  1.3 is the default   hand  true: a hand over links and buttons   ring  false: no ring on a click
 //   Camera:
 //     camera  'auto' (default: drives to every click and typing) | false | [{at, x, y, zoom, dur}] by hand (scene seconds, x and y in
 //             the page's CSS pixels; no x and y is the whole page again)
@@ -37,7 +38,7 @@
     '.tks-url{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:center;font-family:var(--deck-font,system-ui,sans-serif)}',
     '.tks-view{position:absolute;left:0;display:block}',
     '.tks-over{position:absolute;left:0;overflow:hidden;pointer-events:none}',
-    '.tks-cur{position:absolute;left:0;top:0;transform-origin:0 0;filter:drop-shadow(0 .12em .18em rgba(0,0,0,.35))}',
+    '.tks-cur{position:absolute;left:0;top:0;transform-origin:0 0;filter:drop-shadow(0 1.4px 2.2px rgba(0,0,0,.42))}',
     '.tks-ring{position:absolute;left:0;top:0;border-radius:50%;box-sizing:border-box}',
     '.tks-media{position:absolute;width:2px;height:2px;left:0;top:0;opacity:.01;pointer-events:none}',
   ].join('');
@@ -122,31 +123,39 @@
     (o.skip || []).forEach(function (n) { skip[n] = true; });
     var points = [];
     var n = 0;
+    var lastBox = null;
     (lg.events || []).forEach(function (e) {
       if (e.type !== 'click' && e.type !== 'type' && e.type !== 'hover') return;
       n++;
+      var box = e.bbox || (e.type === 'type' ? lastBox : null);
+      if (e.bbox) lastBox = e.bbox;
       if (skip[n - 1] || e.x === undefined) return;
-      var big = e.bbox ? Math.max(e.bbox[2], e.bbox[3] * 1.6) : 0;
-      var z = e.bbox ? clamp((PW * 0.45) / Math.max(big, 120), 1.25, zoom) : zoom;
+      // a wide element needs less zoom to fit; a small one gets the whole of it
+      var big = box ? Math.max(box[2], box[3] * 1.6) : 0;
+      var z = box ? clamp((PW * 0.8) / Math.max(big, 120), 1.4, zoom) : zoom;
       points.push({ t: e.t, end: e.end || e.t, x: e.x, y: e.y, z: Math.min(zoom, z) });
     });
     var keys = [{ t: 0, x: PW / 2, y: PH / 2, z: 1 }];
-    var shotEnd = -1e9;
-    points.forEach(function (p) {
+    var open = false;
+    function push(t, x, y, z) {
+      keys.push({ t: Math.max(keys[keys.length - 1].t + 1, t), x: x, y: y, z: z });
+    }
+    points.forEach(function (p, i) {
       var arrive = p.t - 250;
-      var joined = arrive - shotEnd < 2200 && keys.length > 1;
-      if (joined) {
+      if (!open) push(arrive - lead, PW / 2, PH / 2, 1);
+      push(arrive, p.x, p.y, p.z);
+      open = true;
+      var holdEnd = Math.max(p.end, p.t) + hold;
+      var next = points[i + 1];
+      if (next && next.t - 250 - holdEnd < 2200) {
         // the next place is close in time: the camera goes on to it without going back out
-        keys.push({ t: Math.max(keys[keys.length - 1].t + 200, arrive), x: p.x, y: p.y, z: p.z });
+        if (holdEnd < next.t - 450) push(holdEnd, p.x, p.y, p.z);
       } else {
-        keys.push({ t: Math.max(keys[keys.length - 1].t + 1, arrive - lead), x: PW / 2, y: PH / 2, z: 1 });
-        keys.push({ t: Math.max(keys[keys.length - 1].t + 200, arrive), x: p.x, y: p.y, z: p.z });
+        push(holdEnd, p.x, p.y, p.z);
+        push(holdEnd + 800, PW / 2, PH / 2, 1);
+        open = false;
       }
-      var out = Math.max(p.end, p.t) + hold;
-      keys.push({ t: Math.max(keys[keys.length - 1].t + 1, out), x: p.x, y: p.y, z: p.z });
-      shotEnd = out;
     });
-    keys.push({ t: Math.max(keys[keys.length - 1].t + 1, shotEnd + 800), x: PW / 2, y: PH / 2, z: 1 });
     return keys;
   }
 
@@ -332,11 +341,12 @@
     }
 
     function urlAt(ms) {
+      if (typeof o.url === 'string') return o.url;
       var u = '';
       (lg.events || []).forEach(function (e) { if (e.type === 'open' && e.t <= ms + 1 && e.url) u = e.url; });
       try {
         var p = new URL(u);
-        return p.host + (p.pathname === '/' ? '' : p.pathname);
+        return p.hostname + (p.pathname === '/' ? '' : p.pathname);
       } catch (err) { return u; }
     }
 
@@ -371,7 +381,7 @@
       var c = o.cursor === false ? null : pathAt(lg.cursor || [], ms);
       var cur = parts.cur.style;
       if (c) {
-        var size = (o.size || 1) * geo.u * 1.9 / 24 * (1 + (cam.z - 1) * 0.35);
+        var size = (o.size || 1.3) * geo.u * 1.9 / 24 * (1 + (cam.z - 1) * 0.35);
         var press = 0;
         var hand = false;
         (lg.events || []).forEach(function (e) {
@@ -399,11 +409,11 @@
           if (e.type !== 'click' || e.x === undefined) return;
           var d = (ms - e.t) / 520;
           if (d < 0 || d >= 1) return;
-          var r = (1.1 + 3.4 * (1 - Math.pow(1 - d, 3))) * geo.u * (1 + (cam.z - 1) * 0.3);
-          ring.opacity = String(0.85 * (1 - d) * (1 - d));
+          var r = (1.4 + 4.4 * (1 - Math.pow(1 - d, 3))) * geo.u * (1 + (cam.z - 1) * 0.3);
+          ring.opacity = String(Math.min(1, 1.4 * (1 - d) * (1 - d)));
           ring.width = ring.height = 2 * r + 'px';
-          ring.border = Math.max(2, 0.28 * geo.u) + 'px solid #4f7dff';
-          ring.background = 'rgba(79,125,255,.16)';
+          ring.border = Math.max(3, 0.45 * geo.u) + 'px solid #4f7dff';
+          ring.background = 'rgba(79,125,255,.22)';
           ring.transform = 'translate(' + ((e.x - x0) * k - r) + 'px,' + ((e.y - y0) * k - r) + 'px)';
         });
       }
