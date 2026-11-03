@@ -182,6 +182,9 @@ pass the provider's signed token in a header and the person needs no hub sign-in
 
 `type Passkey = { id: string; name: string; createdAt: string; lastUsedAt: string | null }`
 
+The person's numbers are described in [analytics.md](analytics.md#the-person-apime): `GET /api/me/usage`, `/api/me/sessions`,
+`/api/me/kpis`, `/api/me/kpis/{kpi}/series?org=` and `/api/me/week?org=` (chats and MRs of the last 7 days; HRN-633).
+
 ### Spaces and invites
 
 | Method, path | Who | Request | Response |

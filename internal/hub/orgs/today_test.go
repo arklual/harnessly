@@ -2,7 +2,11 @@ package orgs_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -245,6 +249,107 @@ func TestMySeriesAndMarkers(t *testing.T) {
 	}{{"/api/me/kpis/nope/series", 404}, {"/api/me/kpis/completion/series?by=month", 400}} {
 		if r := v.boris.Do("GET", c.url, nil); r.Code != c.code {
 			t.Errorf("%s: %s", c.url, r)
+		}
+	}
+}
+
+// fixture reads a web fixture of the analytics contracts (web/app/hub-api/fixtures/analytics).
+func fixture(t *testing.T, name string) map[string]any {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "web", "app", "hub-api", "fixtures", "analytics", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// sameShape fails the test where the answer's objects have other keys than the fixture's, at any depth under at. Of
+// a list the first elements are compared; a null on either side is not (a nullable field has no shape to compare).
+func sameShape(t *testing.T, at string, fx, got any) {
+	t.Helper()
+	switch f := fx.(type) {
+	case map[string]any:
+		g, ok := got.(map[string]any)
+		if !ok {
+			if got != nil {
+				t.Errorf("%s: fixture is an object, answer %T", at, got)
+			}
+			return
+		}
+		if keys(f) != keys(g) {
+			t.Errorf("%s keys: fixture %s, answer %s", at, keys(f), keys(g))
+			return
+		}
+		for k := range f {
+			sameShape(t, at+"."+k, f[k], g[k])
+		}
+	case []any:
+		g, ok := got.([]any)
+		if ok && len(f) > 0 && len(g) > 0 {
+			sameShape(t, at+"[0]", f[0], g[0])
+		}
+	}
+}
+
+// sub is the value at a path of keys.
+func sub(m map[string]any, path ...string) any {
+	var v any = m
+	for _, k := range path {
+		o, ok := v.(map[string]any)
+		if !ok {
+			return nil
+		}
+		v = o[k]
+	}
+	return v
+}
+
+func answer(t *testing.T, r interface {
+	JSON(any)
+}) map[string]any {
+	t.Helper()
+	var out map[string]any
+	r.JSON(&out)
+	return out
+}
+
+func TestTodayAnswersHaveTheFixturesShape(t *testing.T) {
+	v := newVera(t)
+	v.paced(t)
+	v.today(t)
+	v.atDay(t, "week", v.boris.ID, time.Date(2026, 10, 29, 9, 0, 0, 0, time.UTC), time.Date(2026, 10, 29, 10, 0, 0, 0, time.UTC),
+		time.Date(2026, 10, 29, 10, 0, 0, 0, time.UTC), `{"mrs":2,"mrsMerged":1}`, 0)
+
+	if r := v.anna.Do("POST", v.url("/changes"), map[string]any{"scope": scope("org", v.org), "title": "Sonnet", "at": "2026-10-16"}); r.Code != 201 {
+		t.Fatalf("change: %s", r)
+	}
+	for _, c := range []struct {
+		fixture string
+		get     func() map[string]any
+		paths   [][]string
+	}{
+		{"overview-admin.json", func() map[string]any { return answer(t, v.anna.Do("GET", v.url("/overview"), nil)) },
+			[][]string{{"today"}, {"efficiency"}, {"spendBy", "totals"}, {"spendBy", "rows"}}},
+		{"overview-lead.json", func() map[string]any {
+			return answer(t, v.boris.Do("GET", v.url("/overview?scope=team:"+v.team.ID), nil))
+		}, [][]string{{"today"}, {"efficiency"}, {"spendBy", "totals"}, {"spendBy", "rows"}}},
+		{"people-lead.json", func() map[string]any {
+			return answer(t, v.boris.Do("GET", v.url("/people?scope=team:"+v.team.ID), nil))
+		}, [][]string{{}}},
+		{"kpi-series.json", func() map[string]any { return answer(t, v.anna.Do("GET", v.url("/kpis/completion/series"), nil)) },
+			[][]string{{"markers"}}},
+		{"me-week-member.json", func() map[string]any { return answer(t, v.boris.Do("GET", "/api/me/week", nil)) }, [][]string{{}}},
+		{"me-kpi-series-member.json", func() map[string]any {
+			return answer(t, v.boris.Do("GET", "/api/me/kpis/completion/series?org="+v.org+"&by=week", nil))
+		}, [][]string{{}}},
+	} {
+		fx, got := fixture(t, c.fixture), c.get()
+		for _, p := range c.paths {
+			sameShape(t, c.fixture+"/"+strings.Join(p, "."), sub(fx, p...), sub(got, p...))
 		}
 	}
 }

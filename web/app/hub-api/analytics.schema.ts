@@ -43,7 +43,15 @@ export const kpisResponse = obj({
 
 const seriesPoint = obj({ day, value: nullable(num), n: num });
 const effectVerdict = lit('better', 'worse', 'noise', 'mixed', 'too_few');
-const changeMarker = obj({ changeId: str, at: time, title: str, verdict: nullable(effectVerdict) });
+const changeMarker = obj({
+  changeId: str,
+  at: time,
+  title: str,
+  layer: lit('org', 'tenant', 'team'),
+  author: nullable(personRef),
+  icon: lit('edit', 'announce', 'rocket'),
+  verdict: nullable(effectVerdict),
+});
 
 export const kpiSeriesResponse = obj({
   kpi: kpiId,
@@ -113,7 +121,7 @@ export const spendRow = obj({
   paid: money,
   calls: num,
   unpricedCalls: num,
-  tokens: obj({ input: num, output: num, cacheRead: num, cacheWrite: num }),
+  tokens: obj({ total: num, input: num, output: num, cacheRead: num, cacheWrite: num }),
   limit: nullable(limitBar),
   forecast: nullable(money),
   guessedShare: num,
@@ -152,6 +160,20 @@ export const subscription = obj({
 });
 export const subscriptionsResponse = obj({ scope, period, currency, subscriptions: arr(subscription) });
 
+const dayValue = obj({ day, value: num });
+const reached = obj({ value: nullable(num), n: num });
+export const todayView = obj({
+  day,
+  spend: obj({ paid: money, list: money, tokens: num }),
+  active: obj({ people: num, of: num }),
+  tasks: obj({ closed: num, inWork: num }),
+  sparks: obj({ spend: arr(dayValue), active: arr(dayValue), tasks: arr(dayValue) }),
+});
+export const efficiencyView = obj({
+  teams: arr(obj({ key: str, label: str, people: num, closed: num, perPersonMonth: nullable(num), reached })),
+  reached,
+});
+
 const tile = obj({ value: nullable(num), cmpValue: nullable(num), unit: oneOf(kpiUnit, lit('people')) });
 export const overviewResponse = obj({
   scope,
@@ -160,10 +182,37 @@ export const overviewResponse = obj({
   spend: spendTotal,
   tiles: obj({ activePeople: tile, sessions: tile, mrs: tile, moneyPerMr: tile }),
   attention: arr(signal),
-  spendBy: obj({ by: spendBy, rows: arr(spendRow) }),
+  spendBy: obj({ by: spendBy, rows: arr(spendRow), totals: obj({ list: money, paid: money, tokens: num }) }),
+  today: todayView,
+  efficiency: efficiencyView,
   subscriptions: arr(subscription),
   accountedUntil: nullable(time),
 });
+
+const chats = obj({ n: num, running: num });
+const mrs = obj({ n: num, merged: num });
+export const peopleResponse = obj({
+  scope,
+  period,
+  currency,
+  total: obj({ list: money, paid: money, limit: nullable(limitBar), tone: nullable(lit('ok', 'warn', 'risk')) }),
+  week: period,
+  people: arr(
+    obj({
+      userId: str,
+      name: str,
+      role: str,
+      list: money,
+      paid: money,
+      share: nullable(num),
+      limit: nullable(limitBar),
+      hot: bool,
+      chats,
+      mrs,
+    }),
+  ),
+});
+export const meWeek = obj({ week: period, chats, mrs });
 
 export const change = obj({
   id: str,

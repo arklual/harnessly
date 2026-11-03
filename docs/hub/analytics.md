@@ -101,6 +101,284 @@ As built (HRN-633):
   can add «which tool» to the detail when it exists.
 - New signals are announced on the organization's stream as `signal.new` ([api.md](api.md), «Events»).
 
+## Today and efficiency
+
+`GET …/overview` carries two more blocks, both counted from the same sessions and hourly rows as the rest of the screen
+(HRN-633). `today` is «Сегодня», `efficiency` is «Эффективность». Fixtures: `overview-admin.json`, `overview-lead.json`.
+
+```
+"today": {"day": "2026-10-31", "spend": {"paid": {"usd": 86.4, "shown": 7041.6}, "list": {"usd": 104.2, "shown": 8492.3}, "tokens": 18400000}, "active": {"people": 3, "of": 4}, "tasks": {"closed": 5, "inWork": 2}, "sparks": {"spend": [{"day": "2026-10-18", "value": 52.1}, {"day": "2026-10-19", "value": 61.0}, {"day": "2026-10-20", "value": 48.3}, {"day": "2026-10-21", "value": 0}, {"day": "2026-10-22", "value": 0}, {"day": "2026-10-23", "value": 35.7}, {"day": "2026-10-24", "value": 72.4}, {"day": "2026-10-25", "value": 66.9}, {"day": "2026-10-26", "value": 58.2}, {"day": "2026-10-27", "value": 71.0}, {"day": "2026-10-28", "value": 64.4}, {"day": "2026-10-29", "value": 80.3}, {"day": "2026-10-30", "value": 95.1}, {"day": "2026-10-31", "value": 86.4}], "active": [{"day": "2026-10-18", "value": 3}, {"day": "2026-10-19", "value": 4}, {"day": "2026-10-20", "value": 4}, {"day": "2026-10-21", "value": 0}, {"day": "2026-10-22", "value": 0}, {"day": "2026-10-23", "value": 2}, {"day": "2026-10-24", "value": 4}, {"day": "2026-10-25", "value": 4}, {"day": "2026-10-26", "value": 3}, {"day": "2026-10-27", "value": 4}, {"day": "2026-10-28", "value": 4}, {"day": "2026-10-29", "value": 4}, {"day": "2026-10-30", "value": 4}, {"day": "2026-10-31", "value": 3}], "tasks": [{"day": "2026-10-18", "value": 3}, {"day": "2026-10-19", "value": 4}, {"day": "2026-10-20", "value": 2}, {"day": "2026-10-21", "value": 0}, {"day": "2026-10-22", "value": 0}, {"day": "2026-10-23", "value": 1}, {"day": "2026-10-24", "value": 5}, {"day": "2026-10-25", "value": 4}, {"day": "2026-10-26", "value": 3}, {"day": "2026-10-27", "value": 6}, {"day": "2026-10-28", "value": 4}, {"day": "2026-10-29", "value": 5}, {"day": "2026-10-30", "value": 7}, {"day": "2026-10-31", "value": 5}]}}
+```
+
+- `day` is today in the organization's zone. `spend.paid` / `spend.list` are what the organization's accounts paid /
+  listed since midnight of that zone (the same figure as `usage.tick.spendToday`); `spend.tokens` are the input, output
+  and cache tokens of all funding of the scope (as `tokensToday`).
+- `active.people` are the people with a live top-level session that overlaps today; `active.of` are the people of the
+  scope (a team: its members; otherwise the members of the tenants under the scope).
+- `tasks.closed` are the sessions that **ended** today with `mrs ≥ 1` (a closed task); `tasks.inWork` are the sessions
+  still running (no end) and updated in the last 15 minutes (the same ones `usage.tick.chatsNow` counts).
+- `sparks` are the last 14 days, oldest first, today included, one point per day of the zone (a day with nothing is a
+  `0`, not a hole). `spend` is paid dollars. There is no strip for the subscriptions tile: the hub keeps no history of
+  a window's percent.
+
+```
+"efficiency": {
+  "teams": [
+    {
+      "key": "m2platformteamaaaaaa",
+      "label": "Платформа",
+      "people": 3,
+      "closed": 18,
+      "perPersonMonth": 6.0,
+      "reached": {
+        "value": 0.71,
+        "n": 64
+      }
+    },
+    {
+      "key": "m2productteamaaaaaaa",
+      "label": "Продукт",
+      "people": 1,
+      "closed": 3,
+      "perPersonMonth": 3.0,
+      "reached": {
+        "value": null,
+        "n": 4
+      }
+    }
+  ],
+  "reached": {
+    "value": 0.68,
+    "n": 68
+  }
+}
+```
+
+- `teams` are the scope's teams (and «Без команды» with `key: ""` when sessions belong to none), the most tasks per
+  person first; rows without a `perPersonMonth` go last.
+- `closed` are the team's sessions that ended in the period with `mrs ≥ 1`. `perPersonMonth = closed ÷ people ÷ months`,
+  rounded to 0.1: `months` is the number of calendar months for a period of whole months and `days ÷ 30` for any other
+  period. It is `null` with no people.
+- `reached` is the completion KPI over the sessions started in the period: the share of those with `turns ≥ 3` that made
+  an MR. `value` is `null` below 5 sessions (`n` is how many there are), never a made-up number.
+
+Also on the overview and the spend answers:
+
+- `tokens.total` (a field of `Tokens`) is input + output + cache read + cache write.
+- `spendBy.totals` is the sum of the rows as `{ list, paid, tokens }`, so a header does not add rows up in the browser:
+  `{"list": {"usd": 1610, "shown": 131215.0}, "paid": {"usd": 1380, "shown": 112470.0}, "tokens": 693910000}`.
+
+## People and the week
+
+`GET /api/orgs/{org}/people?scope=&period=` (money) is the lead's «Расход по людям». Fixture: `people-lead.json`.
+It needs a team or tenant scope to be useful, but the organization scope answers too (all its people).
+
+```
+{
+  "scope": {
+    "kind": "team",
+    "id": "m2platformteamaaaaaa"
+  },
+  "period": {
+    "from": "2026-10-01",
+    "to": "2026-11-01",
+    "tz": "Europe/Moscow"
+  },
+  "currency": {
+    "code": "RUB",
+    "perUsd": 81.5,
+    "rateDate": "2026-10-01",
+    "source": "cbr"
+  },
+  "total": {
+    "list": {
+      "usd": 1190,
+      "shown": 96985.0
+    },
+    "paid": {
+      "usd": 980,
+      "shown": 79870.0
+    },
+    "limit": {
+      "ruleId": "l2teamplatformaaaaa",
+      "amount": {
+        "usd": 1500,
+        "shown": 122250.0
+      },
+      "pct": 0.653,
+      "status": "ok",
+      "setBy": {
+        "userId": "u2annaaaaaaaaaaaaaaa",
+        "name": "Анна"
+      }
+    },
+    "tone": "ok"
+  },
+  "week": {
+    "from": "2026-10-25",
+    "to": "2026-11-01",
+    "tz": "Europe/Moscow"
+  },
+  "people": [
+    {
+      "userId": "u2annaaaaaaaaaaaaaaa",
+      "name": "Анна",
+      "role": "owner",
+      "list": {
+        "usd": 520,
+        "shown": 42380.0
+      },
+      "paid": {
+        "usd": 430,
+        "shown": 35045.0
+      },
+      "share": 0.287,
+      "limit": null,
+      "hot": false,
+      "chats": {
+        "n": 14,
+        "running": 1
+      },
+      "mrs": {
+        "n": 6,
+        "merged": 5
+      }
+    },
+    {
+      "userId": "u2borisaaaaaaaaaaaaa",
+      "name": "Борис",
+      "role": "member",
+      "list": {
+        "usd": 410,
+        "shown": 33415.0
+      },
+      "paid": {
+        "usd": 330,
+        "shown": 26895.0
+      },
+      "share": 0.22,
+      "limit": null,
+      "hot": false,
+      "chats": {
+        "n": 11,
+        "running": 0
+      },
+      "mrs": {
+        "n": 4,
+        "merged": 4
+      }
+    },
+    {
+      "userId": "u2veraaaaaaaaaaaaaaa",
+      "name": "Вера",
+      "role": "member",
+      "list": {
+        "usd": 260,
+        "shown": 21190.0
+      },
+      "paid": {
+        "usd": 220,
+        "shown": 17930.0
+      },
+      "share": 0.147,
+      "limit": {
+        "ruleId": "l2veralimitaaaaaaaa",
+        "amount": {
+          "usd": 250,
+          "shown": 20375.0
+        },
+        "pct": 0.88,
+        "status": "warn",
+        "setBy": {
+          "userId": "u2annaaaaaaaaaaaaaaa",
+          "name": "Анна"
+        }
+      },
+      "hot": true,
+      "chats": {
+        "n": 9,
+        "running": 2
+      },
+      "mrs": {
+        "n": 3,
+        "merged": 2
+      }
+    }
+  ]
+}
+```
+
+- `people` are the members of the scope and everybody who spent in it, the largest `paid` first, then by name.
+  Spend that has no known user is not a row but stays in `total`.
+- `list` / `paid` are the person's money in the period (the organization's accounts only, as in `…/spend?by=person`).
+- `share` is `paid ÷ the scope's own limit` (3 decimals); `null` when the scope has no limit. `limit` is the person's own
+  monthly limit with its use (`LimitBar`), `null` when they have none; `hot` is `limit.pct ≥ 0.8`.
+- `total.tone` is the colour of the scope's own limit: `ok`, `warn` from 75% and `risk` from 90%; `null` without a limit.
+- `chats` and `mrs` are the person's last `week` (7 days of the zone, today included): chats started, those still
+  running (not ended, moved in the last 15 minutes), MRs made (`mrs`) and merged (`mrsMerged`).
+- `role` is the person's role in the scope's tenant, `""` when they have none there. People invited but not yet entered
+  are not listed.
+
+`GET /api/me/week?org=` is the member's overview tiles «Чатов за неделю» and «MR за неделю». Fixture:
+`me-week-member.json`. The person's own live top-level sessions of the last 7 days; `org` only chooses the zone.
+
+```
+{
+  "week": {
+    "from": "2026-10-25",
+    "to": "2026-11-01",
+    "tz": "Europe/Moscow"
+  },
+  "chats": {
+    "n": 25,
+    "running": 3
+  },
+  "mrs": {
+    "n": 5,
+    "merged": 4
+  }
+}
+```
+
+`GET /api/me/kpis/{kpi}/series?org=&from=&to=&by=day|week` is the person's own KPI chart, with the shape of
+`…/kpis/{kpi}/series` without `split`. Fixture: `me-kpi-series-member.json`. The sessions are all the person's own, so
+the chart agrees with `/api/me/kpis`. Unknown KPI — 404, `by` other than `day`/`week` — 400.
+
+Markers (here and in the organization's series) carry what the chart draws:
+
+```
+"markers": [
+  {
+    "changeId": "c2subagentsaaaaaaaaa",
+    "at": "2026-10-15T09:00:00Z",
+    "title": "Субагенты на Sonnet",
+    "layer": "team",
+    "author": {
+      "userId": "u2annaaaaaaaaaaaaaaa",
+      "name": "Анна"
+    },
+    "icon": "edit",
+    "verdict": "better"
+  },
+  {
+    "changeId": "c2claudeversionaaaaa",
+    "at": "2026-10-22T03:10:00Z",
+    "title": "Claude Code 2.4.1 → 2.5.0",
+    "layer": "org",
+    "author": null,
+    "icon": "rocket",
+    "verdict": "noise"
+  }
+]
+```
+
+- `layer` is where the change applies: `org`, `tenant` or `team`; `author` is who made it (`null` for a detected one);
+  `icon` is `edit` (a manual change), `rocket` (a new version of a tool), `announce` (any other detected change: a model, skill or policy); `verdict` is the
+  change's effect on this KPI as before.
+- Markers of `/api/me/…` come only with `?org=`: a change belongs to an organization, so without it `markers` is `[]`.
+  With it they are the organization's changes plus those of the tenants and teams the person's own sessions in the period
+  belong to.
+
 ## Endpoints
 
 | Method, path | Who | Request | Response |
@@ -116,6 +394,7 @@ As built (HRN-633):
 | `POST …/changes` | manage of the scope | `{ scope, title, at }` | 201 `{ change: Change }`; journal `change.create` |
 | `GET …/changes/{id}/effect?scope=` | view | | `EffectResponse` — 7 days before against 7 after, live sessions, every KPI; `overlaps` lists other changes in the windows (then `verdict: 'mixed'`) |
 | `GET …/waste?scope=&period=` | money | | `WasteResponse` — «Куда уходят деньги впустую» |
+| `GET …/people?scope=&period=` | money | | `PeopleResponse` — «Расход по людям» of a team or tenant: each person's money, share, personal limit, week's chats and MRs ([below](#people-and-the-week)) |
 
 ### Machines
 
@@ -138,6 +417,8 @@ Every signed-in person, in any organization or none; only their own sessions.
 | `GET /api/me/usage?period=&org=` | | `MeUsageResponse` — their money on organization and personal accounts, by day, model and account; `accountedUntil` is «на сервере учтено до …» |
 | `GET /api/me/sessions?from=&to=&before=&limit=50` | | `MeSessionsResponse` — their sessions with price and result, no text |
 | `GET /api/me/kpis?from=&to=&cmpFrom=&cmpTo=` | | `KpisResponse` with `scope: 'me'` |
+| `GET /api/me/kpis/{kpi}/series?org=&from=&to=&by=day\|week` | | `KpiSeriesResponse` — the person's own KPI over time, with the changes of `?org=` as markers ([below](#people-and-the-week)) |
+| `GET /api/me/week?org=` | | `MeWeek` — their chats and MRs of the last 7 days |
 | `GET /api/me/limits` | | [limits.md](limits.md) |
 | `POST /api/me/limit-requests` | `{ amountUsd, reason, scope }` | 201 `LimitRequestResponse` — a `limit_request` signal to those who may raise it |
 

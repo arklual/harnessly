@@ -47,6 +47,8 @@ assertType<Equal<Infer<typeof as_.change>, A.Change>>(true);
 assertType<Equal<Infer<typeof as_.changesResponse>, A.ChangesResponse>>(true);
 assertType<Equal<Infer<typeof as_.effectResponse>, A.EffectResponse>>(true);
 assertType<Equal<Infer<typeof as_.wasteResponse>, A.WasteResponse>>(true);
+assertType<Equal<Infer<typeof as_.peopleResponse>, A.PeopleResponse>>(true);
+assertType<Equal<Infer<typeof as_.meWeek>, A.MeWeek>>(true);
 assertType<Equal<Infer<typeof as_.hubMachine>, A.HubMachine>>(true);
 assertType<Equal<Infer<typeof as_.machinesResponse>, A.MachinesResponse>>(true);
 assertType<Equal<Infer<typeof as_.meUsageResponse>, A.MeUsageResponse>>(true);
@@ -81,6 +83,9 @@ const schemaOf: Record<string, Schema<unknown>> = {
   'analytics/subscriptions-admin.json': as_.subscriptionsResponse,
   'analytics/kpis-admin.json': as_.kpisResponse,
   'analytics/kpi-series.json': as_.kpiSeriesResponse,
+  'analytics/me-kpi-series-member.json': as_.kpiSeriesResponse,
+  'analytics/people-lead.json': as_.peopleResponse,
+  'analytics/me-week-member.json': as_.meWeek,
   'analytics/changes.json': as_.changesResponse,
   'analytics/effect.json': as_.effectResponse,
   'analytics/waste-admin.json': as_.wasteResponse,

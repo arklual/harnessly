@@ -46,7 +46,15 @@ export type KpisResponse = {
 
 export type SeriesPoint = { day: string; value: number | null; n: number };
 
-export type ChangeMarker = { changeId: string; at: string; title: string; verdict: EffectVerdict | null };
+export type ChangeMarker = {
+  changeId: string;
+  at: string;
+  title: string;
+  layer: 'org' | 'tenant' | 'team'; // the level the change was made at
+  author: PersonRef | null; // null: detected by the hub
+  icon: 'edit' | 'announce' | 'rocket'; // edit: written by a person; rocket: a new version of a tool; announce: the rest
+  verdict: EffectVerdict | null;
+};
 
 export type KpiSeriesResponse = {
   kpi: KpiId;
@@ -127,7 +135,7 @@ export type SpendRow = {
   paid: Money; // what it actually costs: the key's price, or the share of the subscription
   calls: number;
   unpricedCalls: number; // calls of models without a price (their cost is not in list)
-  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  tokens: { total: number; input: number; output: number; cacheRead: number; cacheWrite: number };
   limit: LimitBar | null;
   forecast: Money | null; // at the pace of the last 7 days, to the period's end; null for a closed period
   guessedShare: number; // share of list from sessions with attribution 'guessed'
@@ -179,6 +187,33 @@ export type SubscriptionsResponse = {
 
 export type Tile = { value: number | null; cmpValue: number | null; unit: KpiUnit | 'people' };
 
+export type DayValue = { day: string; value: number }; // a point of a tile's strip
+
+// «Сегодня»: the day of the scope in the organization's time zone, with the strips of the last 14 days (oldest first,
+// today last). spend of a strip is the paid dollars of the day.
+export type TodayView = {
+  day: string;
+  spend: { paid: Money; list: Money; tokens: number };
+  active: { people: number; of: number }; // «Активны сегодня N из M»: people with a live chat today of the scope's people
+  tasks: { closed: number; inWork: number }; // closed: ended today with a merge request; inWork: chats going on now
+  sparks: { spend: DayValue[]; active: DayValue[]; tasks: DayValue[] };
+};
+
+export type Reached = { value: number | null; n: number }; // null below 5 chats
+
+// «Эффективность»: tasks closed per person per month by team, and the share of chats that reached a result.
+export type EfficiencyView = {
+  teams: {
+    key: string; // the team id; '' for people of no team
+    label: string;
+    people: number;
+    closed: number;
+    perPersonMonth: number | null; // null without people
+    reached: Reached;
+  }[];
+  reached: Reached;
+};
+
 export type OverviewResponse = {
   scope: Scope;
   period: Period;
@@ -186,10 +221,44 @@ export type OverviewResponse = {
   spend: { list: Money; paid: Money; limit: LimitBar | null; forecast: Money | null };
   tiles: { activePeople: Tile; sessions: Tile; mrs: Tile; moneyPerMr: Tile };
   attention: Signal[]; // the open, not snoozed signals addressed to the person, most severe first, at most 6
-  spendBy: { by: SpendBy; rows: SpendRow[] }; // teams for an org or tenant, people for a team
+  // teams for an org or tenant, people for a team; totals are the base of the rows' shares in each unit (₽/$/tokens)
+  spendBy: { by: SpendBy; rows: SpendRow[]; totals: { list: Money; paid: Money; tokens: number } };
+  today: TodayView;
+  efficiency: EfficiencyView;
   subscriptions: Subscription[];
   accountedUntil: string | null;
 };
+
+// ── People and the week ──────────────────────────────────────────────────────────────────────────────────────────────
+
+export type Chats = { n: number; running: number };
+export type Mrs = { n: number; merged: number };
+
+// «Расход по людям» of a lead: GET /api/orgs/{org}/people?scope=team:… (tenant: also).
+export type PersonSpend = {
+  userId: string;
+  name: string;
+  role: string; // the role in the tenant of the scope; '' when none
+  list: Money;
+  paid: Money;
+  share: number | null; // paid ÷ the scope's own limit; null without one
+  limit: LimitBar | null; // the person's own monthly limit
+  hot: boolean; // the personal limit is used to 80% or more
+  chats: Chats; // of the last 7 days
+  mrs: Mrs;
+};
+
+export type PeopleResponse = {
+  scope: Scope;
+  period: Period;
+  currency: Currency;
+  total: { list: Money; paid: Money; limit: LimitBar | null; tone: 'ok' | 'warn' | 'risk' | null };
+  week: Period; // the last 7 days the chats and merge requests are of
+  people: PersonSpend[];
+};
+
+// GET /api/me/week: «Чатов за неделю» and «MR за неделю» of the member.
+export type MeWeek = { week: Period; chats: Chats; mrs: Mrs };
 
 // ── Changes and their effect ─────────────────────────────────────────────────────────────────────────────────────────
 
