@@ -8,3 +8,4 @@ import './t-tokens.css';
 import './viz-pages.css';
 import './board.css';
 import './hub-page.css';
+import './analytics.css';
