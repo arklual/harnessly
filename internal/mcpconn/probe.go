@@ -224,6 +224,10 @@ func (s *Service) authServerMeta(ctx context.Context, issuer string) *authServer
 	for _, mu := range urls {
 		var doc authServerMeta
 		if s.getJSON(ctx, mu, &doc) && doc.AuthorizationEndpoint != "" && doc.TokenEndpoint != "" {
+			// RFC 8414 §3.3: metadata naming another issuer is not this server's (mix-up); a missing issuer is tolerated for older servers.
+			if doc.Issuer != "" && strings.TrimRight(doc.Issuer, "/") != strings.TrimRight(issuer, "/") {
+				continue
+			}
 			return &doc
 		}
 	}
