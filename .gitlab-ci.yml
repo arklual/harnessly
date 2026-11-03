@@ -179,13 +179,15 @@ harnessly-hub-gitops-production:
   tags: [$RUNNER_TAG]
   interruptible: true
   # A cache download from S3 sometimes stalls and never ends (02.11: two test shards hung 18 min on it while the other
-  # two got the same archive in 1-2 min). CACHE_REQUEST_TIMEOUT caps the download, then the job runs without the cache;
-  # the check templates' 15 min timeout catches a stall the runner does not cut, and the retry runs it again at once.
+  # two got the same archive in 1-2 min). CACHE_REQUEST_TIMEOUT caps each download attempt, then the job runs without
+  # the cache; the runner tries the download three times, so 4 min per try ate the whole 15 min job (03.11: 13 min of
+  # cache, then a timeout). The check templates' 15 min timeout catches a stall the runner does not cut, and the retry
+  # runs it again at once: GitLab reports that stall as job_execution_timeout, not stuck_or_timeout_failure.
   retry:
     max: 1
-    when: [stuck_or_timeout_failure, runner_system_failure, scheduler_failure]
+    when: [job_execution_timeout, stuck_or_timeout_failure, runner_system_failure, scheduler_failure]
   variables:
-    CACHE_REQUEST_TIMEOUT: '4'
+    CACHE_REQUEST_TIMEOUT: '2'
   rules:
     # The checks: on a merge request and nightly. Not on main (fast-forward: the MR pipeline checked this very SHA),
     # not on a binary tag (cut from main), not on the hub's plain semver tags (the image is promoted there).
