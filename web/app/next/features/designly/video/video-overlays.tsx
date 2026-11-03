@@ -207,15 +207,16 @@ const VideoOverlayLayer = ({ editor, scene, local, format }: IVideoOverlayLayerP
     void editor.save(page, d.id, placePatch(format, next));
   };
 
-  // Del removes the selected overlay; a key typed into a field is the field's.
+  // Del removes the selected overlay, Esc lets it go; a key typed into a field is the field's.
   useEffect(() => {
     if (selected === null || editing !== null) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+      if (event.key !== 'Delete' && event.key !== 'Backspace' && event.key !== 'Escape') return;
       const target = event.target;
       if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable]')) return;
       event.preventDefault();
-      void editor.remove(page, selected);
+      if (event.key === 'Escape') editor.select(null);
+      else void editor.remove(page, selected);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

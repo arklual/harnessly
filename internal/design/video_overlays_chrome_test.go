@@ -3,11 +3,13 @@ package design
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"image/jpeg"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func fl(v float64) *float64 { return &v }
@@ -128,5 +130,60 @@ func TestVideoOverlaysInChrome(t *testing.T) {
 		if same, _ := sameFrame(t, keep[200], keep[3900]); same {
 			t.Errorf("%s: the overlays drew nothing", f)
 		}
+	}
+}
+
+// The layer goes into the render: a scene's clip is an MP4 whose frames show the overlays, and a scene with other
+// overlays is a different clip. HRN653_OUT keeps the MP4.
+func TestVideoOverlaysInTheRenderedMP4(t *testing.T) {
+	if DeckFFmpeg() == "" {
+		t.Skip("no ffmpeg on this machine")
+	}
+	g := newShootRig(t)
+	sc := g.scenes[0]
+	for i, o := range overlayFixture() {
+		patch := map[string]json.RawMessage{}
+		raw, _ := json.Marshal(o)
+		_ = json.Unmarshal(raw, &patch)
+		for _, k := range []string{"id", "author", "updatedAt"} {
+			delete(patch, k)
+		}
+		_, _, err := g.l.AddVideoOverlay(g.id, sc.ID, "", patch, VideoAuthorAgent)
+		if err != nil {
+			t.Fatalf("overlay %d: %v", i, err)
+		}
+	}
+	page := sc.ID
+	job, err := g.l.StartVideoRender(g.id, VideoRenderRequest{Format: VideoLandscape, Page: &page, Draft: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var done VideoRenderJob
+	for i := 0; i < 600; i++ {
+		var ok bool
+		if done, ok = g.l.VideoRenderJobOf(g.id, job.ID); ok && (done.State == DeckJobDone || done.State == DeckJobFailed) {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if done.State != DeckJobDone || done.File == nil {
+		t.Fatalf("the render did not finish: %+v", done)
+	}
+	clip, ok := g.l.videoJobFile(g.id, job.ID)
+	if !ok {
+		t.Fatal("the finished render has no file")
+	}
+	if out := os.Getenv("HRN653_OUT"); out != "" {
+		b, err := os.ReadFile(clip)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = os.MkdirAll(out, 0o755)
+		if err := os.WriteFile(filepath.Join(out, "overlays-scene.mp4"), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if st, err := os.Stat(clip); err != nil || st.Size() < 5000 {
+		t.Fatalf("the scene's clip is missing: %v", err)
 	}
 }
