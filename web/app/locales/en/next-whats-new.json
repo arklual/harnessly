@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-03e.deckTerminal.title": "A terminal in the project chat",
+  "next.whatsNew.2026-11-03e.deckTerminal.text": "In Sinopia the agent's terminal now opens right from the chat of a deck, a video or a mockup.",
+  "next.whatsNew.2026-11-03e.startFiles.title": "Screenshots when you start",
+  "next.whatsNew.2026-11-03e.startFiles.text": "In the field of a new project, paste a screenshot or drag it in, and the picture shows at once.",
   "next.whatsNew.2026-11-03d.connections.title": "Your tracker and wiki, by link",
   "next.whatsNew.2026-11-03d.connections.text": "Paste a link to Jira, Confluence, YouTrack, Linear, GitLab or GitHub in Settings → Connections: harnessly figures out the rest and asks only for a token.",
   "next.whatsNew.2026-11-03d.agentsRead.title": "Agents read your tasks and pages",

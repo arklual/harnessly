@@ -2428,6 +2428,13 @@
   font-size: var(--hx-text-sm);
   white-space: nowrap;
 }
+.hx-deck-file__thumb {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  overflow: hidden;
+}
 .hx-deck-file small {
   color: var(--hx-fg-3);
 }

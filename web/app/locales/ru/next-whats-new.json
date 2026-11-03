@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-03e.deckTerminal.title": "Терминал в чате проекта",
+  "next.whatsNew.2026-11-03e.deckTerminal.text": "В Sinopia терминал агента теперь открывается прямо из чата презентации, видео или макета.",
+  "next.whatsNew.2026-11-03e.startFiles.title": "Скриншоты при создании",
+  "next.whatsNew.2026-11-03e.startFiles.text": "В поле нового проекта скриншот можно вставить из буфера или перетащить, картинка видна сразу.",
   "next.whatsNew.2026-11-03d.connections.title": "Трекер и вики — по ссылке",
   "next.whatsNew.2026-11-03d.connections.text": "Вставьте ссылку на Jira, Confluence, YouTrack, Linear, GitLab или GitHub в «Настройки → Подключения»: harnessly сам поймёт, что это, и попросит только токен.",
   "next.whatsNew.2026-11-03d.agentsRead.title": "Агенты читают ваши задачи и страницы",

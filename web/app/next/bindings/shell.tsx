@@ -37,6 +37,7 @@ import ChatHeader from '@/next/features/header/chat-header';
 import type { IHeaderGoal } from '@/next/features/header/goal-dialog';
 import { settled } from '@/next/bindings/outcome';
 import { BackgroundButton, TerminalButton } from '@/next/features/header/header-buttons';
+import { ChatTerminalContext } from '@/next/features/terminal/chat-terminal';
 import { notificationsFromChats } from '@/next/features/notifications/from-chats';
 import { notificationsFromMachines } from '@/next/features/notifications/from-machines';
 import NotificationCenter from '@/next/features/notifications/notification-center';
@@ -302,7 +303,14 @@ const Shell = ({ owner }: IShellProps) => {
   const record = useConversation(stageId && isConvId(stageId) ? stageId : null);
   const feed = useFeed(stageId && isConvId(stageId) ? stageId : null);
   const chatMachine = record?.machineId ?? feed?.machineId ?? null;
-  const term = useAgentTerminal(route.kind === ROUTE.chat ? (record ?? null) : null);
+  // An open design has the right pane of its chat, as a chat has: the chat it came from, else its last one here.
+  const designBound = useDesignBound(
+    route.kind === ROUTE.site && model.active ? designKey(model.active, route.id) : null,
+  );
+  const designChat = route.kind === ROUTE.site ? (route.chat ?? designBound) : null;
+  const designRecord = useConversation(designChat && isConvId(designChat) ? designChat : null);
+  // A chat's terminal on its page, and on an open design the terminal of the design's chat.
+  const term = useAgentTerminal(route.kind === ROUTE.chat ? (record ?? null) : (designRecord ?? null));
   const bg = useChatBackground(stageId && isConvId(stageId) ? stageId : null, chatMachine, now);
   const present = stageId !== null && chatMachine !== null;
 
@@ -491,12 +499,6 @@ const Shell = ({ owner }: IShellProps) => {
         {bg.header && <BackgroundButton background={bg.header} />}
       </>
     ) : null;
-  // An open design has the right pane of its chat, as a chat has: the chat it came from, else its last one here.
-  const designBound = useDesignBound(
-    route.kind === ROUTE.site && model.active ? designKey(model.active, route.id) : null,
-  );
-  const designChat = route.kind === ROUTE.site ? (route.chat ?? designBound) : null;
-  const designRecord = useConversation(designChat && isConvId(designChat) ? designChat : null);
   const pane = useRightPane(
     paneConvOf(route, record ?? null, designRecord ?? null),
     machineName,
@@ -953,18 +955,21 @@ const Shell = ({ owner }: IShellProps) => {
       {route.kind === ROUTE.invite && <InviteAccept key={route.token} token={route.token} />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && !model.active && <SiteWait />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && model.active && (
-        <RailSite
-          key={`${model.active}/${route.id}/${tabs.activeId}`}
-          machine={model.active}
-          id={route.id}
-          chat={route.chat ?? null}
-          access={route.access ?? null}
-          toolPane={pane.header}
-          onToggleMax={toggleRail}
-          onOpenDrawer={() => setDrawerOpen(true)}
-          onMissing={() => goTo({ kind: ROUTE.designly }, { replace: true })}
-        />
+        <ChatTerminalContext.Provider value={term.header}>
+          <RailSite
+            key={`${model.active}/${route.id}/${tabs.activeId}`}
+            machine={model.active}
+            id={route.id}
+            chat={route.chat ?? null}
+            access={route.access ?? null}
+            toolPane={pane.header}
+            onToggleMax={toggleRail}
+            onOpenDrawer={() => setDrawerOpen(true)}
+            onMissing={() => goTo({ kind: ROUTE.designly }, { replace: true })}
+          />
+        </ChatTerminalContext.Provider>
       )}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && term.panel}
     </RailFrame>
   );
 };

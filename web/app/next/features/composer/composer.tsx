@@ -3,6 +3,7 @@
 // button sends, or stops the agent while it works. Keys are in keys.ts; ↑ in an empty field opens the earlier prompts
 // and the quick ones (prompt-history.tsx), «/» the commands, skills and settings of the agent (slash-palette.tsx). On a phone the dock rides over the keyboard.
 import AttachmentThumb from '@/next/ui/attachment-thumb';
+import { useFileDrop } from '@/next/features/composer/use-file-drop';
 import ContextRing, { type IContextRingProps } from '@/next/features/composer/context-ring';
 import {
   useEffect,
@@ -179,7 +180,6 @@ const Composer = (props: IComposerProps) => {
   if (bar && !recorded) setRecorded(true);
   // «Stop and send»: the text is still being recognized; it goes when the recording is over and the field has it.
   const [sendAfter, setSendAfter] = useState(false);
-  const [dropping, setDropping] = useState(false);
   useKeyboardInset(rootRef);
   useImperativeHandle(props.inputRef, () => fieldRef.current as HTMLTextAreaElement, []);
 
@@ -422,42 +422,7 @@ const Composer = (props: IComposerProps) => {
   };
 
   const { onFiles } = props;
-  // Files dragged anywhere over the window go to the field (the design's dragDepth): enter and leave come in pairs
-  // for every element crossed, so the depth says whether the drag is still over the page.
-  useEffect(() => {
-    let depth = 0;
-    const carries = (event: globalThis.DragEvent) => !!event.dataTransfer?.types.includes('Files');
-    const enter = (event: globalThis.DragEvent) => {
-      if (!carries(event)) return;
-      depth += 1;
-      setDropping(true);
-    };
-    const over = (event: globalThis.DragEvent) => {
-      if (carries(event)) event.preventDefault();
-    };
-    const leave = (event: globalThis.DragEvent) => {
-      if (!carries(event)) return;
-      depth = Math.max(0, depth - 1);
-      if (depth === 0) setDropping(false);
-    };
-    const drop = (event: globalThis.DragEvent) => {
-      if (!carries(event)) return;
-      event.preventDefault();
-      depth = 0;
-      setDropping(false);
-      onFiles([...(event.dataTransfer?.files ?? [])]);
-    };
-    window.addEventListener('dragenter', enter);
-    window.addEventListener('dragover', over);
-    window.addEventListener('dragleave', leave);
-    window.addEventListener('drop', drop);
-    return () => {
-      window.removeEventListener('dragenter', enter);
-      window.removeEventListener('dragover', over);
-      window.removeEventListener('dragleave', leave);
-      window.removeEventListener('drop', drop);
-    };
-  }, [onFiles]);
+  const dropping = useFileDrop(onFiles);
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     const files = [...event.clipboardData.files];
     if (files.length === 0) return;
