@@ -1,4 +1,4 @@
-// The contracts of docs/hub/{orgs,usage,analytics,limits}.md: every schema infers exactly its TS type (checked by tsc),
+// The contracts of docs/hub/{orgs,usage,analytics,limits,environment}.md: every schema infers exactly its TS type (checked by tsc),
 // and every mock fixture passes its schema (checked here).
 
 import { describe, expect, it } from 'vitest';
@@ -6,6 +6,8 @@ import { describe, expect, it } from 'vitest';
 import type * as A from './analytics';
 import * as as_ from './analytics.schema';
 import type * as C from './common';
+import type * as E from './env';
+import * as es from './env.schema';
 import * as cs from './common.schema';
 import type * as L from './limits';
 import * as ls from './limits.schema';
@@ -60,6 +62,18 @@ assertType<Equal<Infer<typeof ls.putLimitResponse>, L.PutLimitResponse>>(true);
 assertType<Equal<Infer<typeof ls.machineBudget>, L.MachineBudget>>(true);
 assertType<Equal<Infer<typeof ls.meLimitsResponse>, L.MeLimitsResponse>>(true);
 
+assertType<Equal<Infer<typeof es.envSummary>, E.EnvSummary>>(true);
+assertType<Equal<Infer<typeof es.envEntryRow>, E.EnvEntryRow>>(true);
+assertType<Equal<Infer<typeof es.envLayer>, E.EnvLayer>>(true);
+assertType<Equal<Infer<typeof es.teamRef>, E.TeamRef>>(true);
+assertType<Equal<Infer<typeof es.envResponse>, E.EnvResponse>>(true);
+assertType<Equal<Infer<typeof es.envCard>, E.EnvCard>>(true);
+assertType<Equal<Infer<typeof es.catalogItem>, E.CatalogItem>>(true);
+assertType<Equal<Infer<typeof es.catalogResponse>, E.CatalogResponse>>(true);
+assertType<Equal<Infer<typeof es.catalogItemResponse>, E.CatalogItemResponse>>(true);
+assertType<Equal<Infer<typeof es.meEnvItem>, E.MeEnvItem>>(true);
+assertType<Equal<Infer<typeof es.meEnvResponse>, E.MeEnvResponse>>(true);
+
 const fixtures = import.meta.glob<unknown>('./fixtures/**/*.json', { eager: true, import: 'default' });
 
 // Which schema each fixture file is checked against, by its path under fixtures/.
@@ -88,6 +102,10 @@ const schemaOf: Record<string, Schema<unknown>> = {
   'limits/vera.json': ls.meLimitsResponse,
   'limits/team-lead.json': ls.limitsResponse,
   'limits/put.json': ls.putLimitResponse,
+  'env/env-admin.json': es.envResponse,
+  'env/card.json': es.envCard,
+  'env/catalog.json': es.catalogResponse,
+  'env/me.json': es.meEnvResponse,
 };
 
 describe('hub contract fixtures', () => {

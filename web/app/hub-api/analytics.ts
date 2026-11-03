@@ -192,7 +192,7 @@ export type OverviewResponse = {
 // ── Changes and their effect ─────────────────────────────────────────────────────────────────────────────────────────
 
 export type ChangeKind =
-  'manual' | 'claude_version' | 'codex_version' | 'default_model' | 'skills' | 'plugins' | 'policy';
+  'manual' | 'claude_version' | 'codex_version' | 'default_model' | 'skills' | 'plugins' | 'policy' | 'env';
 
 export type Change = {
   id: string;
