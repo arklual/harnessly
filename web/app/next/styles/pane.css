@@ -1058,6 +1058,15 @@ input.hx-tbrowser__url:focus {
 .hx-tbrowser__bar .hx-head-btn[data-active='true'] {
   color: var(--hx-accent);
 }
+/* DevTools under the page (site-devtools.tsx, its styles in site-tools.css): the page gives up its least height. */
+.hx-tbrowser[data-dev] > .hx-tv__body .hx-tbrowser__stage,
+.hx-tbrowser[data-dev] .hx-tbrowser__stage,
+.hx-tbrowser[data-dev] .hx-tbrowser__frame {
+  min-height: 160px;
+}
+.hx-tbrowser > .hx-devtools {
+  margin: 0 -8px -8px;
+}
 /* The agent in the browser tab (agent-overlay.tsx): its cursor over the page, the strip while it acts, the question
    before its first action on a site. */
 .hx-agent-cursor {

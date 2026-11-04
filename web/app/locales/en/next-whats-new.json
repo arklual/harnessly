@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-04l.devtools.title": "DevTools for any page in the pane",
+  "next.whatsNew.2026-11-04l.devtools.text": "A button in the pane's browser opens the console, network and elements of the page: a stand, the admin, any of our sites. One click puts a console error into the chat's field.",
+  "next.whatsNew.2026-11-04l.inspect.title": "Element to chat",
+  "next.whatsNew.2026-11-04l.inspect.text": "In Elements, hover the page and pick an element: you see its markup and styles, and one click puts a line about it into the chat's field for the agent.",
   "next.whatsNew.2026-11-04k.offlineSend.title": "Write even when the machine is away",
   "next.whatsNew.2026-11-04k.offlineSend.text": "While the machine restarts or is off, a message waits in the chat and goes by itself when it is back. You can edit or delete it.",
   "next.whatsNew.2026-11-04k.offlineVoice.title": "Dictation does not depend on the machine",

@@ -1,5 +1,5 @@
 // One browser tab of the pane: the page in a preview slot of the machine, asked for again on every address and reload.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import BrowserView from '@/next/features/pane/browser-view';
 import { fetchPorts, openPreview, slotNonce, type IListeningPort } from '@/next/core/net/preview';
 import { neighboursOf } from '@/next/features/pane/neighbours';
@@ -23,6 +23,8 @@ import { paneSitesSnapshot } from '@/next/stores/pane-sites';
 import { draftsStore, setDraft } from '@/next/stores/drafts';
 import { toast } from '@/next/ui/toast';
 import { useAgentActs } from '@/next/bindings/use-agent-acts';
+import { useDomBridge } from '@/next/features/designly/use-dom-bridge';
+import { DEV_TAB, type TDevTab } from '@/next/features/designly/devtools-data';
 
 interface IBrowserTabProps {
   conv: Conversation;
@@ -67,6 +69,8 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   const frame = useRef<HTMLIFrameElement>(null);
   const key = at ? `${at.text}|${reloadKey}` : '';
   const [screen, setScreen] = useState<IBrowserScreen>(FILL_SCREEN);
+  const [dev, setDev] = useState(false);
+  const [devTab, setDevTab] = useState<TDevTab>(DEV_TAB.console);
 
   useEffect(() => {
     if (!at) return;
@@ -186,6 +190,27 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   };
   const outsideUrl = siteOrigin !== null ? pageUrl(bridge.url) : null;
 
+  // DevTools' «Elements»: the page's tree through its bridge, which answers once it is asked to (a design's own script
+  // answers in the design's view instead, so the bridge keeps quiet there).
+  const src = slot?.key === key ? slot.src : null;
+  const wantDom = dev && devTab === DEV_TAB.elements && slotOrigin !== null;
+  const dom = useDomBridge(frame, src, reloadKey, wantDom);
+  const { hellos } = bridge;
+  const domOn = useEffectEvent(() => bridge.post({ type: 'tk:dom-on' }));
+  useEffect(() => {
+    if (wantDom && hellos > 0) domOn();
+  }, [wantDom, hellos]);
+  const toggleInspect = () => {
+    if (dom.inspect) {
+      dom.setInspect(false);
+      return;
+    }
+    if (bridge.picking) bridge.endPick();
+    setDev(true);
+    setDevTab(DEV_TAB.elements);
+    dom.setInspect(true);
+  };
+
   // The chat's agent acts on the page while the tab is in view.
   const agent = useAgentActs({
     machine: conv.machineId,
@@ -197,7 +222,17 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
     go,
   });
 
-  // A comment on a picked element lands in the chat's field, after what is typed there.
+  // What goes to the chat lands in its field, after what is typed there.
+  const toChat = (words: string) => {
+    const have = draftsStore.get(conv.id);
+    const text = have?.text ?? '';
+    setDraft(conv.id, {
+      text: text.trim() === '' ? words : `${text.trimEnd()}\n\n${words}`,
+      attachments: have?.attachments ?? [],
+    });
+  };
+
+  // A comment on a picked element lands in the chat's field.
   const sendPicked = (comment: string) => {
     const picked = bridge.picked;
     if (!picked) return;
@@ -206,12 +241,7 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
       component: t('next.pane.pick.words.component'),
       comment: t('next.pane.pick.words.comment'),
     });
-    const have = draftsStore.get(conv.id);
-    const text = have?.text ?? '';
-    setDraft(conv.id, {
-      text: text.trim() === '' ? words : `${text.trimEnd()}\n\n${words}`,
-      attachments: have?.attachments ?? [],
-    });
+    toChat(words);
     bridge.endPick();
     toast(t('next.pane.pick.sent'));
   };
@@ -221,7 +251,7 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
       address={at?.text ?? ''}
       canBack={tab.hi > 0}
       canForward={tab.hi < tab.hist.length - 1}
-      src={slot?.key === key ? slot.src : null}
+      src={src}
       error={slot?.key === key ? slot.error : null}
       ports={ports}
       portsError={ports === null ? portsError : null}
@@ -252,13 +282,30 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
       onReload={() => setReloadKey((n) => n + 1)}
       onNewTab={onNewTab}
       picking={slotOrigin !== null ? bridge.picking : null}
-      onPick={bridge.togglePick}
+      onPick={() => {
+        if (dom.inspect) dom.setInspect(false);
+        bridge.togglePick();
+      }}
       picked={bridge.picked}
       onPickSend={sendPicked}
       onPickCancel={bridge.endPick}
       screen={screen}
       onScreen={setScreen}
       outsideUrl={outsideUrl}
+      devtools={{
+        machine: conv.machineId,
+        slot: slotOrigin,
+        open: dev,
+        onToggle: () => setDev((on) => !on),
+        tab: devTab,
+        onTab: setDevTab,
+        dom,
+        inspect: { on: dom.inspect, disabled: slotOrigin === null, onToggle: toggleInspect },
+        onSend: (words) => {
+          toChat(words);
+          toast(t('next.pane.pick.sent'));
+        },
+      }}
       agent={{
         cursor: agent.cursor,
         asking: agent.asking,

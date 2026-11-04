@@ -22,7 +22,7 @@ import { notificationsFromChats } from '@/next/features/notifications/from-chats
 import { notificationsFromMachines } from '@/next/features/notifications/from-machines';
 import { alertOf, cardOf, choiceOf } from '@/next/bindings/shell-model';
 import { pinLocale } from '@/next/i18n';
-import type { HealthIssue, HealthLevel, MachineLoad, MessageHit } from '@/next/protocol/v2';
+import type { HealthIssue, HealthLevel, MachineId, MachineLoad, MessageHit } from '@/next/protocol/v2';
 import type { MachineView } from '@/next/stores/machines';
 import { toast, ToastHost } from '@/next/ui/toast';
 import SearchDialog from '@/next/features/search/search-dialog';
@@ -35,7 +35,12 @@ import Greeting from '@/next/features/shell/greeting';
 import PaneDrawer from '@/next/features/shell/pane-drawer';
 import ToolPane, { TOOLS_TAB } from '@/next/features/pane/tool-pane';
 import ToolsLauncher, { type ITool } from '@/next/features/pane/tools-launcher';
-import BrowserView, { type IBrowserAgentView } from '@/next/features/pane/browser-view';
+import BrowserView, {
+  type IBrowserAgentView,
+  type IBrowserDevtools,
+} from '@/next/features/pane/browser-view';
+import { DEV_TAB, type TDevTab } from '@/next/features/designly/devtools-data';
+import { DOM_STATUS, type IDomBridge } from '@/next/features/designly/use-dom-bridge';
 import { FILL_SCREEN, type IBrowserScreen } from '@/next/features/pane/browser-device';
 import type { IFramePicked } from '@/next/features/pane/frame-bridge';
 import { BackgroundButton } from '@/next/features/header/header-buttons';
@@ -212,9 +217,36 @@ const agentSample = (): IBrowserAgentView | null => {
   };
 };
 
+const SILENT_DOM: IDomBridge = {
+  status: DOM_STATUS.silent,
+  rows: [],
+  selected: null,
+  detail: null,
+  inspect: false,
+  toggle: () => {},
+  select: () => {},
+  hover: () => {},
+  setInspect: () => {},
+  reload: () => {},
+};
+
 const SiteTabSample = () => {
   const [screen, setScreen] = useState<IBrowserScreen>(FILL_SCREEN);
   const [agent] = useState(agentSample);
+  const [devOpen, setDevOpen] = useState(() => new URLSearchParams(window.location.search).has('devtools'));
+  const [devTab, setDevTab] = useState<TDevTab>(DEV_TAB.console);
+  // DevTools under the page (&devtools): without a machine the record is empty and the tree silent.
+  const devtools: IBrowserDevtools = {
+    machine: 'local' as MachineId,
+    slot: null,
+    open: devOpen,
+    onToggle: () => setDevOpen((on) => !on),
+    tab: devTab,
+    onTab: setDevTab,
+    dom: SILENT_DOM,
+    inspect: { on: false, disabled: true, onToggle: () => {} },
+    onSend: () => {},
+  };
   const [picked, setPicked] = useState<IFramePicked | null>(
     agent
       ? null
@@ -263,6 +295,7 @@ const SiteTabSample = () => {
       onScreen={setScreen}
       outsideUrl="https://stand-1.preview.example.com/events"
       agent={agent}
+      devtools={devtools}
     />
   );
 };
@@ -427,6 +460,7 @@ const GalleryPane = ({
           onScreen={() => {}}
           outsideUrl={null}
           agent={null}
+          devtools={null}
         />
       )}
     </ToolPane>
