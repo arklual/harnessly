@@ -3,10 +3,16 @@
 // (live scenes or the published MP4), «Комментировать», «Стиль», «Собрать MP4» and «Поделиться».
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
+import ModeButton from '@/next/features/designly/mode-button';
+import type { ISiteMode } from '@/next/features/designly/site-view';
 import { RENDER_BADGE, type TRenderBadge } from '@/next/features/designly/video/video-model';
 import { VIDEO_SOURCE, type TVideoFormat, type TVideoSource } from '@/next/features/designly/video/types';
 
 export interface IVideoBarProps {
+  /** The switch between looking and editing; absent in the pane of a chat. */
+  mode?: ISiteMode;
+  /** The video is looked at: no panel, comments, style or render here. */
+  viewing?: boolean;
   title: string;
   /** The place: «Сцена 3 · 0:12». */
   crumb: string;
@@ -83,7 +89,7 @@ const VideoBar = (p: IVideoBarProps) => (
       text={false}
       onClick={p.onBack}
     />
-    {p.onPanel && (
+    {p.onPanel && !p.viewing && (
       <BarButton
         k="panel"
         icon="panel-left"
@@ -147,27 +153,32 @@ const VideoBar = (p: IVideoBarProps) => (
         {t('next.video.shell.mp4')}
       </button>
     </div>
-    <BarButton
-      k="comment"
-      icon="message-square-plus"
-      label={t('next.video.shell.comment')}
-      onClick={p.onComment}
-    />
-    <BarButton
-      k="style"
-      icon="palette"
-      label={t('next.video.shell.style')}
-      pressed={p.styleOn}
-      onClick={p.onStyle}
-    />
-    <BarButton
-      k="render"
-      icon="clapperboard"
-      label={t('next.video.shell.render')}
-      pressed={p.renderOn}
-      mark={p.badge === RENDER_BADGE.outdated}
-      onClick={p.onRender}
-    />
+    {p.mode && <ModeButton mode={p.mode} />}
+    {!p.viewing && (
+      <>
+        <BarButton
+          k="comment"
+          icon="message-square-plus"
+          label={t('next.video.shell.comment')}
+          onClick={p.onComment}
+        />
+        <BarButton
+          k="style"
+          icon="palette"
+          label={t('next.video.shell.style')}
+          pressed={p.styleOn}
+          onClick={p.onStyle}
+        />
+        <BarButton
+          k="render"
+          icon="clapperboard"
+          label={t('next.video.shell.render')}
+          pressed={p.renderOn}
+          mark={p.badge === RENDER_BADGE.outdated}
+          onClick={p.onRender}
+        />
+      </>
+    )}
     <BarButton
       k="share"
       icon="link"

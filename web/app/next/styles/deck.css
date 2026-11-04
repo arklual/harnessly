@@ -3080,3 +3080,19 @@
   font-size: var(--hx-text-xs);
   color: var(--hx-fg-2);
 }
+
+/* A phone: the bar keeps back, the title, the mode switch and the rest as icons; the guest's «Слайды / Видео» choice
+   belongs to the owner's preview of a link, not to looking. */
+@media (max-width: 560px) {
+  .hx-deck[data-screen='link'] .hx-deck__lmode,
+  .hx-deck[data-screen='link'] .hx-deck__bar [data-k='full'] {
+    display: none;
+  }
+  .hx-video__bar [data-k='source'] {
+    display: none;
+  }
+  .hx-deck__bar .hx-deck__addr {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}

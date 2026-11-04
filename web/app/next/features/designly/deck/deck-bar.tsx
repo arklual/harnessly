@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
 import Tooltip from '@/next/ui/tooltip';
+import ModeButton from '@/next/features/designly/mode-button';
+import type { ISiteMode } from '@/next/features/designly/site-view';
 import {
   DECK_OPENS,
   DECK_SCREEN,
@@ -13,6 +15,8 @@ import {
 } from '@/next/features/designly/deck/types';
 
 export interface IDeckBarProps {
+  /** The switch between looking and editing; absent in the pane of a chat. */
+  mode?: ISiteMode;
   screen: TDeckScreen;
   title: string;
   /** The screen's place: the slide's title, «Запись», «3 из 5». */
@@ -126,6 +130,7 @@ const DeckBar = (p: IDeckBarProps) => {
       <span className="hx-deck-grow" />
       {edit && (
         <>
+          {p.mode && <ModeButton mode={p.mode} />}
           <BarButton
             k="comment"
             icon="message-square-plus"
@@ -169,6 +174,7 @@ const DeckBar = (p: IDeckBarProps) => {
       )}
       {link && (
         <>
+          {p.mode && <ModeButton mode={p.mode} />}
           <div className="hx-deck-seg hx-deck__lmode" role="group">
             <button
               type="button"

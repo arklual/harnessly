@@ -4,7 +4,7 @@
 // comments (video-comments.tsx). The deck's own parts serve a video too: «Стиль» is DeckStyle on /design/deck/settings,
 // «Поделиться» is DeckShare in its video variant (the format the link opens in). A phone gets the player and a list of scenes instead of the timeline.
 import { useEffect, useState, type ReactNode } from 'react';
-import type { ISiteAccess, ISiteStage } from '@/next/features/designly/site-view';
+import type { ISiteAccess, ISiteMode, ISiteStage } from '@/next/features/designly/site-view';
 import type { MachineId } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
 import { Skeleton } from '@/next/ui/skeleton';
@@ -82,6 +82,10 @@ export interface IVideoViewProps {
   /** Set in the right pane beside a chat: the compact column, its chat is the host's. */
   pane?: { onBack: () => void };
   access?: ISiteAccess;
+  /** The video is looked at, without the chat, comments and the author's tools, until the editing is asked for. */
+  viewing?: boolean;
+  /** «Редактировать» / «Запросить доступ» while looking, «Просмотр» while editing; absent in the pane of a chat. */
+  mode?: ISiteMode;
   maxed: boolean;
   /** Null where there is nothing to widen: the full Sinopia view opens its sidebar from the rail itself. */
   onToggleMax: (() => void) | null;
@@ -164,6 +168,7 @@ const VideoView = (props: IVideoViewProps) => {
   const video = useVideo(id);
   const phone = useMedia(VIDEO_PHONE_QUERY);
   const embed = pane !== undefined;
+  const viewing = props.viewing === true;
 
   const [chosen, setChosen] = useState<TVideoFormat | null>(null);
   const [want, setWant] = useState<TVideoSource>(VIDEO_SOURCE.live);
@@ -241,7 +246,7 @@ const VideoView = (props: IVideoViewProps) => {
   const scenes = video.scenes;
   const now = sceneAt(scenes, time);
   const crumb = now ? t('next.video.shell.crumb', { n: scenes.indexOf(now) + 1, time: clock(time) }) : '';
-  const panelMode = embed ? DECK_PANEL.off : panel;
+  const panelMode = embed || viewing ? DECK_PANEL.off : panel;
 
   const togglePop = (which: TPop) => setPop((cur) => (cur === which ? null : which));
   const openPanel = (on: TVideoTab) => {
@@ -315,11 +320,11 @@ const VideoView = (props: IVideoViewProps) => {
         onSource={setWant}
         time={time}
         onTime={setTime}
-        range={phone ? null : range}
-        onRange={phone ? () => undefined : setRange}
+        range={phone || viewing ? null : range}
+        onRange={phone || viewing ? () => undefined : setRange}
         loop={loop}
-        onComment={() => comment(range, null)}
-        onPick={(pick) => comment(null, pick)}
+        onComment={() => !viewing && comment(range, null)}
+        onPick={(pick) => !viewing && comment(null, pick)}
         command={view.command}
         onPlaying={setPlaying}
         overlays={overlays}
@@ -340,6 +345,8 @@ const VideoView = (props: IVideoViewProps) => {
       onKeyDownCapture={view.touch}
     >
       <VideoBar
+        mode={props.mode}
+        viewing={viewing}
         title={title}
         crumb={crumb}
         onBack={back}
@@ -365,7 +372,7 @@ const VideoView = (props: IVideoViewProps) => {
         shareOn={pop === POP.share}
       />
 
-      {!embed && (
+      {!embed && !viewing && (
         <VideoPanel
           mode={panelMode}
           tab={tab}
@@ -433,7 +440,7 @@ const VideoView = (props: IVideoViewProps) => {
               onRange={setRange}
               loop={loop}
               onLoop={setLoop}
-              onComment={(r) => comment(r, null)}
+              onComment={(r) => !viewing && comment(r, null)}
               onSendToChat={sendToChat}
               overlays={overlays}
             />
