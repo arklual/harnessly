@@ -14,6 +14,9 @@ export const AGENT_OP = {
   wait: 'wait',
   navigate: 'navigate',
   back: 'back',
+  /** The site's own tools (WebMCP): list them, call one. */
+  tools: 'tools',
+  call: 'call',
 } as const;
 export type TAgentOp = (typeof AGENT_OP)[keyof typeof AGENT_OP];
 
@@ -32,6 +35,9 @@ export interface IAgentAct {
   dy: number;
   ms: number;
   submit: boolean;
+  /** A site tool's name and its arguments as JSON text (call). */
+  tool: string;
+  input: string;
 }
 
 /** The ops the page's frame runs itself; navigate and back are the tab's. */
@@ -44,6 +50,8 @@ export const FRAME_OPS: ReadonlySet<TAgentOp> = new Set([
   AGENT_OP.select,
   AGENT_OP.scroll,
   AGENT_OP.wait,
+  AGENT_OP.tools,
+  AGENT_OP.call,
 ]);
 
 /** The ops aimed at an element: the cursor goes to it first. */
@@ -66,6 +74,10 @@ export const readAgentAct = (data: unknown): IAgentAct | null => {
   if (typeof m.op !== 'string' || !OPS.has(m.op)) return null;
   const ref = str(m.ref, 8);
   if (ref && !/^e\d{1,6}$/.test(ref)) return null;
+  const tool = str(m.tool, 129);
+  if (tool && !/^[A-Za-z0-9_.:-]{1,128}$/.test(tool)) return null;
+  const input = typeof m.input === 'string' ? m.input : '';
+  if (input.length > 8000) return null;
   return {
     id: m.id,
     op: m.op as TAgentOp,
@@ -78,6 +90,8 @@ export const readAgentAct = (data: unknown): IAgentAct | null => {
     dy: num(m.dy, -20000, 20000),
     ms: num(m.ms, 0, 10000),
     submit: m.submit === true,
+    tool,
+    input,
   };
 };
 

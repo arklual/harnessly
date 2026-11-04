@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-04m.siteTools.title": "The agent uses the site's own tools",
+  "next.whatsNew.2026-11-04m.siteTools.text": "When a site offers tools to agents itself (WebMCP), the agent in the pane calls them instead of clicking through its pages: faster and steadier. It asks for the site the same way.",
   "next.whatsNew.2026-11-04l.devtools.title": "DevTools for any page in the pane",
   "next.whatsNew.2026-11-04l.devtools.text": "A button in the pane's browser opens the console, network and elements of the page: a stand, the admin, any of our sites. One click puts a console error into the chat's field.",
   "next.whatsNew.2026-11-04l.inspect.title": "Element to chat",

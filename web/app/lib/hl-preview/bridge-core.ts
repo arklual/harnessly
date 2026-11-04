@@ -71,7 +71,17 @@ export type TDomMessageIn =
   | { type: 'tk:dom-watch'; on: boolean };
 
 export type TActOp =
-  'snapshot' | 'locate' | 'click' | 'type' | 'press' | 'hover' | 'select' | 'scroll' | 'wait';
+  | 'snapshot'
+  | 'locate'
+  | 'click'
+  | 'type'
+  | 'press'
+  | 'hover'
+  | 'select'
+  | 'scroll'
+  | 'wait'
+  | 'tools'
+  | 'call';
 
 /** One action; an unused field is absent (the parent may send it empty or zero, which is read as absent). */
 export interface IActMessage {
@@ -85,6 +95,10 @@ export interface IActMessage {
   dy?: number;
   ms?: number;
   submit?: boolean;
+  /** `call`: the name of one of the page's own (WebMCP) tools. */
+  tool?: string;
+  /** `call`: the tool's input as JSON text. */
+  input?: string;
 }
 
 /** What an action came to: `rect` is the target's box in the viewport (CSS px) once it was scrolled into view. */
@@ -296,11 +310,24 @@ export const parseParentMessage = (data: unknown): TParentMessage | null => {
   return null;
 };
 
-const ACT_OPS = ['snapshot', 'locate', 'click', 'type', 'press', 'hover', 'select', 'scroll', 'wait'];
+const ACT_OPS = [
+  'snapshot',
+  'locate',
+  'click',
+  'type',
+  'press',
+  'hover',
+  'select',
+  'scroll',
+  'wait',
+  'tools',
+  'call',
+];
+const TOOL_NAME = /^[A-Za-z0-9_.:-]{1,128}$/;
 
 /** An action as the parent sent it: every field that is there must be right, else the whole message is dropped. */
 export const parseActMessage = (message: Record<string, unknown>): IActMessage | null => {
-  const { id, op, ref, text, key, value, dy, ms, submit } = message;
+  const { id, op, ref, text, key, value, dy, ms, submit, tool, input } = message;
   if (typeof id !== 'string' || id.length < 1 || id.length > 64) return null;
   if (typeof op !== 'string' || !ACT_OPS.includes(op)) return null;
   const act: IActMessage = { type: 'tk:act', id, op: op as TActOp };
@@ -332,7 +359,129 @@ export const parseActMessage = (message: Record<string, unknown>): IActMessage |
     if (typeof submit !== 'boolean') return null;
     if (submit) act.submit = true;
   }
+  if (tool !== undefined && tool !== null && tool !== '') {
+    if (typeof tool !== 'string' || !TOOL_NAME.test(tool)) return null;
+    act.tool = tool;
+  }
+  if (input !== undefined && input !== null && input !== '') {
+    if (typeof input !== 'string' || input.length > 8000) return null;
+    act.input = input;
+  }
   return act;
+};
+
+/** A tool the page offers to agents through `navigator.modelContext` (WebMCP). */
+export interface ISiteTool {
+  name: string;
+  description: string;
+  inputSchema: unknown;
+  readOnly: boolean;
+  execute: (input: unknown, client: unknown) => unknown;
+}
+
+export const makeSiteTools = (): Map<string, ISiteTool> => new Map();
+
+/** The tool as the page gave it; null when it is not one (nothing throws). */
+export const readSiteTool = (raw: any): ISiteTool | null => {
+  try {
+    if (!raw || typeof raw !== 'object') return null;
+    const { name, description, inputSchema, annotations, execute } = raw;
+    if (typeof name !== 'string' || !TOOL_NAME.test(name) || typeof execute !== 'function') return null;
+    return {
+      name,
+      description: typeof description === 'string' ? description.slice(0, 1000) : '',
+      inputSchema: inputSchema && typeof inputSchema === 'object' ? inputSchema : undefined,
+      readOnly: annotations?.readOnlyHint === true,
+      execute: (input, client) => execute.call(raw, input, client),
+    };
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * `navigator.modelContext` for the page: made when the browser has none, else its methods are wrapped to still run
+ * and also record into `registry`. Never throws into the page.
+ */
+export const installModelContext = (win: any, registry: Map<string, ISiteTool>): void => {
+  const add = (raw: any) => {
+    const tool = readSiteTool(raw);
+    if (tool) registry.set(tool.name, tool);
+    return tool;
+  };
+  const provide = (options: any) => {
+    try {
+      const list = options && Array.isArray(options.tools) ? options.tools : [];
+      registry.clear();
+      for (const raw of list) add(raw);
+    } catch {
+      // A broken list: the registry stays as it is.
+    }
+  };
+  const register = (raw: any) => {
+    const tool = add(raw);
+    return {
+      unregister: () => {
+        try {
+          if (tool && registry.get(tool.name) === tool) registry.delete(tool.name);
+        } catch {
+          // Nothing to remove.
+        }
+      },
+    };
+  };
+  const unregister = (name: unknown) => {
+    try {
+      if (typeof name === 'string') registry.delete(name);
+    } catch {
+      // Nothing to remove.
+    }
+  };
+  const nav = win.navigator;
+  const native = nav.modelContext;
+  if (!native) {
+    const context = {
+      provideContext: (options: any) => provide(options),
+      clearContext: () => registry.clear(),
+      registerTool: register,
+      unregisterTool: unregister,
+    };
+    try {
+      Object.defineProperty(nav, 'modelContext', {
+        value: context,
+        configurable: true,
+        enumerable: true,
+        writable: true,
+      });
+    } catch {
+      // The navigator does not take it: the page has no WebMCP here.
+    }
+    return;
+  }
+  const wrap = (method: string, record: (...args: any[]) => any, merge: boolean) => {
+    const original = native[method];
+    if (typeof original !== 'function') return;
+    try {
+      native[method] = function (this: unknown, ...args: any[]) {
+        const result = original.apply(this ?? native, args);
+        const recorded = record(...args);
+        if (merge && result && typeof result.unregister === 'function') {
+          const first = result.unregister;
+          result.unregister = (...rest: any[]) => {
+            recorded.unregister();
+            return first.apply(result, rest);
+          };
+        }
+        return result;
+      };
+    } catch {
+      // A frozen object: the tools of this page stay unseen.
+    }
+  };
+  wrap('provideContext', provide, false);
+  wrap('clearContext', () => registry.clear(), false);
+  wrap('registerTool', register, true);
+  wrap('unregisterTool', unregister, false);
 };
 
 const MAX_ANCHORS = 64;
@@ -1169,7 +1318,9 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
   const nonce = Array.from(win.crypto.getRandomValues(new win.Uint8Array(16)) as ArrayLike<number>, (byte) =>
     byte.toString(16).padStart(2, '0'),
   ).join('');
-  const bound = { ...core.captureNatives(win), origin: win.location.origin, parent };
+  const siteTools = core.makeSiteTools();
+  const bound = { ...core.captureNatives(win), origin: win.location.origin, parent, siteTools };
+  core.installModelContext(win, siteTools);
   const post = (message: Record<string, unknown>) => parent.postMessage(message, parentOrigin);
   const actRefs = core.makeActRefs();
   const domState = core.makeDomState(actRefs);
@@ -2724,6 +2875,106 @@ const actPause = (win: any, bound: any, ms: number): Promise<void> =>
     bound.setTimeout.call(win, resolve, ms);
   });
 
+const TOOLS_LISTED = 50;
+const TOOL_WAIT_MS = 10_000;
+
+const actSiteTools = (bound: any): ISiteTool[] =>
+  bound.siteTools ? Array.from(bound.siteTools.values()) : [];
+
+const actToolsHint = (bound: any): string => {
+  const count = actSiteTools(bound).length;
+  return count > 0
+    ? `\nThis page offers ${count} tools of its own (WebMCP): list them with browser_site_tools.`
+    : '';
+};
+
+const actToolsList = (bound: any): IActResult => {
+  const tools = actSiteTools(bound);
+  if (tools.length === 0) return { ok: true, text: 'This page offers no tools of its own (WebMCP).' };
+  const lines = [`This page offers ${tools.length} tools of its own (WebMCP):`];
+  for (const tool of tools.slice(0, TOOLS_LISTED)) {
+    const about = tool.description.replace(/\s+/g, ' ').trim();
+    lines.push(`- ${tool.name}${tool.readOnly ? ' (read-only)' : ''}: ${about}`);
+    if (tool.inputSchema) {
+      let schema: string;
+      try {
+        schema = String(bound.stringify(tool.inputSchema)).slice(0, 600);
+      } catch {
+        schema = '';
+      }
+      if (schema) lines.push(`  input: ${schema}`);
+    }
+  }
+  if (tools.length > TOOLS_LISTED) lines.push(`…and ${tools.length - TOOLS_LISTED} more`);
+  return { ok: true, text: lines.join('\n') };
+};
+
+/** What a tool answered as text, and whether it says it failed. */
+const actToolText = (bound: any, result: any): { text: string; error: boolean } => {
+  if (typeof result === 'string') return { text: result, error: false };
+  if (result && typeof result === 'object' && Array.isArray(result.content)) {
+    const parts = result.content.map((item: any) =>
+      item && item.type === 'text' && typeof item.text === 'string' ? item.text : `[${String(item?.type)}]`,
+    );
+    return { text: parts.join('\n'), error: result.isError === true };
+  }
+  try {
+    const json = bound.stringify(result);
+    return { text: typeof json === 'string' ? json : String(result), error: false };
+  } catch {
+    return { text: String(result), error: false };
+  }
+};
+
+const actToolCall = async (win: any, bound: any, act: IActMessage, before: string): Promise<IActResult> => {
+  if (!act.tool) return actFail('call needs a tool name.');
+  const name = act.tool;
+  const tool: ISiteTool | undefined = bound.siteTools?.get(name);
+  if (!tool) return actFail(`The page has no tool ${name}; list them with browser_site_tools.`);
+  let input: unknown = {};
+  if (act.input !== undefined) {
+    try {
+      input = bound.parse(act.input);
+    } catch {
+      return actFail('input must be a JSON object.');
+    }
+    if (!input || typeof input !== 'object' || Array.isArray(input))
+      return actFail('input must be a JSON object.');
+  }
+  const client = { requestUserInteraction: async (callback: () => unknown) => callback() };
+  const limit = bound.toolWaitMs ?? TOOL_WAIT_MS;
+  const late = Symbol('late');
+  let timer: unknown;
+  try {
+    const answer = await Promise.race([
+      Promise.resolve().then(() => tool.execute(input, client)),
+      new Promise<symbol>((resolve) => {
+        timer = bound.setTimeout.call(win, () => resolve(late), limit);
+      }),
+    ]);
+    if (answer === late) return actFail(`The tool ${name} did not answer within ${limit / 1000} s.`);
+    const { text, error } = actToolText(bound, answer);
+    return {
+      ok: !error,
+      text: `${name} returned:\n${text.slice(0, 16_000)}${actUrlNote(win, before)}`,
+    };
+  } catch (error: any) {
+    let message: string;
+    try {
+      message = String(error?.message ?? error);
+    } catch {
+      message = 'error';
+    }
+    return actFail(`The tool ${name} failed: ${message.slice(0, 500)}`);
+  } finally {
+    try {
+      win.clearTimeout(timer);
+    } catch {
+      // The timer fires into nothing.
+    }
+  }
+};
+
 const actActive = (bound: any, doc: any): any => {
   try {
     return bound.activeElement.call(doc) || doc.body;
@@ -2924,7 +3175,11 @@ export const runAct = async (
   try {
     if (!bound.ready) return actFail('The page bridge cannot act on this page.');
     const before = String(win.location.href);
-    if (act.op === 'snapshot') return { ok: true, text: core.actSnapshot(win, doc, bound, refs) };
+    if (act.op === 'snapshot') {
+      return { ok: true, text: core.actSnapshot(win, doc, bound, refs) + actToolsHint(bound) };
+    }
+    if (act.op === 'tools') return actToolsList(bound);
+    if (act.op === 'call') return await actToolCall(win, bound, act, before);
     if (act.op === 'wait') return await core.actWait(win, doc, bound, act);
     if (act.op === 'press') {
       if (!act.key) return actFail('press needs a key.');

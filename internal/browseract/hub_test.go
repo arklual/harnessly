@@ -231,3 +231,39 @@ func textOf(o *jsvalue.Object) string {
 	}
 	return c[0].(*jsvalue.Object).String("text")
 }
+
+func TestCallSiteToolSendsNameAndArguments(t *testing.T) {
+	h := fastHub()
+	tl := Tools{Hub: h, Chat: "c1"}
+	h.Poll(context.Background(), "c1")
+	res := make(chan *jsvalue.Object, 1)
+	go func() {
+		res <- tl.Call(context.Background(), ToolCallSiteTool,
+			jsvalue.NewObject("name", "add_to_cart", "arguments", jsvalue.NewObject("id", "e-12", "count", float64(2))))
+	}()
+	time.Sleep(20 * time.Millisecond)
+	a, _ := h.Poll(context.Background(), "c1")
+	if a.Op != "call" || a.Tool != "add_to_cart" || a.Element != "add_to_cart" || a.Input != `{"id":"e-12","count":2}` {
+		t.Fatalf("action %+v", a)
+	}
+	h.Answer("c1", a.ID, "done", "add_to_cart returned:\nok")
+	if got := textOf(<-res); !strings.HasPrefix(got, dataNotice) {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestCallSiteToolRefusals(t *testing.T) {
+	tl := Tools{Hub: fastHub(), Chat: "c1"}
+	long := strings.Repeat("x", maxInput)
+	for name, args := range map[string]*jsvalue.Object{
+		"no name":    jsvalue.NewObject(),
+		"bad name":   jsvalue.NewObject("name", "add to cart"),
+		"not object": jsvalue.NewObject("name", "a", "arguments", "x"),
+		"long":       jsvalue.NewObject("name", "a", "arguments", jsvalue.NewObject("q", long)),
+	} {
+		res := tl.Call(context.Background(), ToolCallSiteTool, args)
+		if v, _ := res.Get("isError"); v != true || !strings.HasPrefix(textOf(res), "refused:") {
+			t.Errorf("%s: %s", name, textOf(res))
+		}
+	}
+}

@@ -14,6 +14,8 @@ const act = {
   dy: 0,
   ms: 0,
   submit: false,
+  tool: '',
+  input: '',
 };
 
 describe("the agent's action from the machine", () => {
@@ -29,6 +31,14 @@ describe("the agent's action from the machine", () => {
     expect(readAgentAct('click')).toBeNull();
     expect(readAgentAct({ ...act, op: 'scroll', ref: '', dy: 1e9 })?.dy).toBe(20000);
     expect(readAgentAct({ ...act, op: 'wait', ms: -5 })?.ms).toBe(0);
+  });
+
+  it("carries a site tool's name and arguments, and drops a bad name or too long arguments", () => {
+    const call = { ...act, op: 'call', ref: '', tool: 'add_to_cart', input: '{"id":"e-12"}' };
+    expect(readAgentAct(call)).toMatchObject({ op: 'call', tool: 'add_to_cart', input: '{"id":"e-12"}' });
+    expect(readAgentAct({ ...call, tool: 'add to cart' })).toBeNull();
+    expect(readAgentAct({ ...call, input: 'x'.repeat(8001) })).toBeNull();
+    expect(readAgentAct({ ...act, op: 'tools', ref: '' })?.op).toBe('tools');
   });
 });
 

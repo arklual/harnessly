@@ -117,12 +117,17 @@ export const useAgentActs = ({ machine, conv, pageUrl, act, nextHello, back, go 
       if (at) setCursor((was) => ({ ...at, label: a.element, press: was?.press ?? 0 }));
       await new Promise((resolve) => window.setTimeout(resolve, CURSOR_MOVE_MS));
     } else {
-      setCursor((was) => (was ? { ...was, label: a.op === AGENT_OP.press ? a.key : a.element } : was));
+      const label = a.op === AGENT_OP.press ? a.key : a.element;
+      setCursor((was) => (was ? { ...was, label } : was));
     }
     if (a.op === AGENT_OP.click) setCursor((was) => (was ? { ...was, press: was.press + 1 } : was));
     // A press that takes the page elsewhere unloads the frame before it answers: the next page's hello is the answer.
     // Listened for before the press, since it may come before the frame's load is heard.
-    const moves = a.op === AGENT_OP.click || a.op === AGENT_OP.press || (a.op === AGENT_OP.type && a.submit);
+    const moves =
+      a.op === AGENT_OP.click ||
+      a.op === AGENT_OP.press ||
+      a.op === AGENT_OP.call ||
+      (a.op === AGENT_OP.type && a.submit);
     const arrived = moves ? nextHello(FRAME_ACT_MS + 8000) : Promise.resolve(false);
     const acted = await act(
       {
@@ -135,6 +140,8 @@ export const useAgentActs = ({ machine, conv, pageUrl, act, nextHello, back, go 
         dy: a.dy,
         ms: a.ms,
         submit: a.submit,
+        tool: a.tool,
+        input: a.input,
       },
       FRAME_ACT_MS,
     );

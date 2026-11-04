@@ -408,7 +408,7 @@ func TestBrowserOperatorNamesTheRuntimeServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	def := read(t, filepath.Join(ClaudePluginDir(d.data), "agents", "browser-operator.md"))
-	for _, want := range []string{"name: browser-operator", "model: haiku", "mcp__acme-preview__browser_snapshot", "mcp__acme-preview__browser_back"} {
+	for _, want := range []string{"name: browser-operator", "model: haiku", "mcp__acme-preview__browser_snapshot", "mcp__acme-preview__browser_back", "mcp__acme-preview__browser_call_site_tool"} {
 		if !strings.Contains(def, want) {
 			t.Errorf("the definition lacks %q", want)
 		}

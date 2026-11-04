@@ -36,6 +36,9 @@ type Action struct {
 	DY      int    `json:"dy"`
 	MS      int    `json:"ms"`
 	Submit  bool   `json:"submit"`
+	// Tool and Input are a site tool's name and its arguments as JSON text (op "call").
+	Tool  string `json:"tool"`
+	Input string `json:"input"`
 }
 
 // Outcome is how an action ended: answered (Failed and Text tell how), no-ui, timeout, busy or rate-limited.
