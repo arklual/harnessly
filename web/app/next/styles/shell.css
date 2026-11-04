@@ -208,7 +208,8 @@ html:has(.hx-app) body {
 .hx-app[data-side='closed'] :is(.hx-nav__kids, .hx-tree__kids) > div {
   margin-left: 0;
   padding-left: 0;
-  border-left-color: transparent;
+  /* No line and no room for it: a folder's chats stand in the same column as the rest. */
+  border-left-width: 0;
 }
 .hx-app[data-side='closed'] .hx-item[data-launch] {
   margin-left: 0;
@@ -221,6 +222,14 @@ html:has(.hx-app) body {
 }
 .hx-app[data-side='closed'] .hx-item__mark {
   opacity: 1;
+  /* In the rail the mark stands in the middle of its row, so the row's light (open, pointed at) sits evenly round it. */
+  left: 50%;
+  margin-left: -9px;
+}
+/* The badge stays inside the rail's list, which clips at its edge. */
+.hx-app[data-side='closed'] .hx-item__badge {
+  right: -4px;
+  bottom: -4px;
 }
 /* The folded sidebar's empty space opens it (sidebar.tsx): the cursor says so. */
 @media not all and (max-width: 900px) {
