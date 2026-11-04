@@ -103,13 +103,18 @@ func TestChatLinksClaudeTools(t *testing.T) {
 		// in its folder: none of it is work on the design (HRN-674).
 		toolUse(t, "Bash", map[string]any{"command": "acme design claim claimed \"Главная\"; acme design release; acme design panel shown show"}),
 		toolUse(t, "Bash", map[string]any{"command": "cd " + r.root + "/standing/project && acme design check standing > /tmp/out.txt 2>&1; cat " + r.root + "/copied/a.json > /tmp/b.json"}),
+		// A `cd` sets the base of the relative targets after it.
+		toolUse(t, "Bash", map[string]any{"command": "cd " + r.root + "/cd-redirect/project && cat > board.dc.html <<'EOF'\n<html></html>\nEOF"}),
+		toolUse(t, "Bash", map[string]any{"command": "cd " + r.root + "/cd-sed && sed -i 's/a/b/' project/page.dc.html"}),
+		toolUse(t, "Bash", map[string]any{"command": "cd " + r.root + "/cd-tee/project; echo x | tee notes.md"}),
+		toolUse(t, "Bash", map[string]any{"command": "cd " + r.root + "/cd-quiet && cat a.json > /tmp/x && sed -i s/a/b/ /tmp/y && cp a.json /tmp/z"}),
 		toolUse(t, "Bash", map[string]any{"command": "cp " + r.root + "/source/project/a.png /tmp/a.png; grep -n 'x' " + r.root + "/grepped/a.html | tee /tmp/g.txt"}),
 		toolUse(t, "Write", map[string]any{"file_path": "/home/coder/notes.md", "content": "Главная.dc.html " + board}),
 	)
 	l := NewChatLinks(r.lib, "")
 	got := l.Designs([]string{p})[p]
 	want := []string{"ostrovok-dossier", "landing", "assets-only", "page", "create", "new-pages", "notes",
-		"set", "slides", "2"}
+		"set", "slides", "2", "cd-redirect", "cd-sed", "cd-tee"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("designs = %v, want %v", got, want)
 	}

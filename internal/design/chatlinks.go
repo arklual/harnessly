@@ -510,8 +510,14 @@ func (c *ChatLinks) shellDesigns(cmd string, roots []string) []string {
 			}
 		}
 	}
+	// A `cd <abs path>` sets the base the relative targets of the commands after it resolve against.
+	base := ""
 	for _, seg := range shellSegments.Split(cmd, -1) {
-		for _, p := range writtenPaths(seg) {
+		if dir, ok := cdTarget(seg, base); ok {
+			base = dir
+			continue
+		}
+		for _, p := range writtenPaths(seg, base) {
 			out = appendNew(out, designUnder(roots, p))
 		}
 	}
@@ -521,24 +527,54 @@ func (c *ChatLinks) shellDesigns(cmd string, roots []string) []string {
 var (
 	shellSegments = regexp.MustCompile(`[;&|\n]+`)
 	// redirectTarget: the path after `>` or `>>`.
-	redirectTarget = regexp.MustCompile(`>>?\s*['"]?(/[^\s'"<>;&|)]+)`)
+	redirectTarget = regexp.MustCompile(`>>?\s*['"]?([^\s'"<>;&|)&-][^\s'"<>;&|)]*)`)
 	// moveCmd: the commands whose last path is the one written, the others are only read.
 	moveCmd   = regexp.MustCompile(`^(?:cp|mv|rsync|install|ln)$`)
-	changeCmd = regexp.MustCompile(`^(?:tee|touch|mkdir|rm|unzip|tar|patch|sed|perl)$`)
+	changeCmd = regexp.MustCompile(`^(?:tee|touch|mkdir|rm|unzip|tar|patch)$`)
 	// scriptWrites: an inline script that writes a file.
 	scriptWrites = regexp.MustCompile(`\bwrite_text\(|\bwriteFileSync\(|\bopen\([^)]*['"][wa]`)
 )
 
-// writtenPaths are the absolute paths one simple command may write: a redirect's target, the destination of a copy,
-// every path of a command that changes what it names. A path that is only read (`cat`, `ls`, the source of `cp`, the
-// directory a chat stands in) is none: it is no work on the design (HRN-674).
-func writtenPaths(seg string) []string {
+// cdTarget is the folder a `cd` segment moves to (relative to base when there is one), false for another command.
+func cdTarget(seg, base string) (string, bool) {
+	words := cliWords.FindAllString(seg, -1)
+	if len(words) != 2 || words[0] != "cd" {
+		return "", false
+	}
+	dir := strings.Trim(words[1], `"'`)
+	switch {
+	case filepath.IsAbs(dir):
+		return filepath.Clean(dir), true
+	case base != "" && !strings.HasPrefix(dir, "-"):
+		return filepath.Join(base, dir), true
+	}
+	// A folder it cannot place: what follows resolves against nothing.
+	return "", true
+}
+
+// resolveIn is an absolute path as it is, a relative one under base, "" when it has no place.
+func resolveIn(base, p string) string {
+	switch {
+	case p == "":
+		return ""
+	case filepath.IsAbs(p):
+		return p
+	case base != "":
+		return filepath.Join(base, p)
+	}
+	return ""
+}
+
+// writtenPaths are the absolute paths one simple command may write (relative ones resolve against base): a redirect's
+// target, the destination of a copy, every path of a command that changes what it names. A path that is only read
+// (`cat`, `ls`, the source of `cp`) or the folder a chat stands in is none: it is no work on the design (HRN-674).
+func writtenPaths(seg, base string) []string {
 	if !writesShell.MatchString(seg) {
 		return nil
 	}
 	var out []string
 	for _, m := range redirectTarget.FindAllStringSubmatch(seg, -1) {
-		out = append(out, m[1])
+		out = append(out, resolveIn(base, m[1]))
 	}
 	words := cliWords.FindAllString(seg, -1)
 	for len(words) > 0 && (words[0] == "sudo" || words[0] == "nice" || strings.Contains(words[0], "=")) {
@@ -546,8 +582,8 @@ func writtenPaths(seg string) []string {
 	}
 	var paths []string
 	for _, w := range words[min(1, len(words)):] {
-		if arg := strings.Trim(w, `"'`); strings.HasPrefix(arg, "/") {
-			paths = append(paths, arg)
+		if arg := strings.Trim(w, `"'`); arg != "" && !strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, ">") {
+			paths = append(paths, resolveIn(base, arg))
 		}
 	}
 	switch {
@@ -556,8 +592,13 @@ func writtenPaths(seg string) []string {
 		if len(paths) > 0 {
 			out = append(out, paths[len(paths)-1])
 		}
+	case words[0] == "sed" || words[0] == "perl":
+		// The file is the last word; the ones before are the script.
+		if len(paths) > 0 {
+			out = append(out, paths[len(paths)-1])
+		}
 	case changeCmd.MatchString(words[0]):
-		// tee, touch, mkdir, rm, sed -i, patch: all that it names may change.
+		// tee, touch, mkdir, rm, patch: all that it names may change.
 		out = append(out, paths...)
 	case scriptWrites.MatchString(seg):
 		// An inline script that writes a file: its paths sit inside quotes.
