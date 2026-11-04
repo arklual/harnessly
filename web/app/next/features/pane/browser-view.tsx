@@ -26,6 +26,7 @@ import type { IListeningPort } from '@/next/core/net/preview';
 import { t } from '@/next/i18n';
 import { SIGN_IN, type TSignIn } from '@/next/features/pane/stand-sign-in';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
+import LiveView, { type ILiveViewProps } from '@/next/features/pane/live-view';
 
 export interface IBrowserViewProps {
   /** What the bar shows; empty for a new tab. */
@@ -81,6 +82,16 @@ export interface IBrowserViewProps {
   devtools: IBrowserDevtools | null;
   /** The safe's entries for the page's site; null where the safe has none for it. */
   vault: IVaultView | null;
+  /** The page in the machine's live browser (an outside site); null when the page is in a slot. */
+  live: IBrowserLive | null;
+}
+
+export interface IBrowserLive {
+  machine: MachineId;
+  tab: string;
+  url: string;
+  onPage: ILiveViewProps['onPage'];
+  onControl: ILiveViewProps['onControl'];
 }
 
 export interface IBrowserDevtools {
@@ -434,8 +445,24 @@ const BrowserView = (props: IBrowserViewProps) => {
         {address !== '' && error !== null && (
           <LoadFailed title={t('next.load.page')} reason={error} onRetry={props.onReload} />
         )}
-        {address !== '' && error === null && src === null && <div className="hx-tbrowser__page" />}
-        {address !== '' && src !== null && (
+        {address !== '' && error === null && src === null && props.live === null && (
+          <div className="hx-tbrowser__page" />
+        )}
+        {address !== '' && props.live !== null && (
+          <div ref={stage} className="hx-tbrowser__stage" data-device={props.screen.device}>
+            <LiveView
+              key={`${props.live.tab}|${reloadKey}`}
+              machine={props.live.machine}
+              tab={props.live.tab}
+              url={props.live.url}
+              size={size}
+              theme={props.theme}
+              onPage={props.live.onPage}
+              onControl={props.live.onControl}
+            />
+          </div>
+        )}
+        {address !== '' && props.live === null && src !== null && (
           <div ref={stage} className="hx-tbrowser__stage" data-device={props.screen.device}>
             <iframe
               key={reloadKey}

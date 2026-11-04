@@ -16,6 +16,7 @@ import type { Conversation } from '@/next/protocol/v2';
 import type { TTab } from '@/next/features/pane/pane-tabs';
 import { useFrameBridge } from '@/next/features/pane/use-frame-bridge';
 import { pickedWords, siteUrlOf } from '@/next/features/pane/frame-bridge';
+import { ACT_REFUSED } from '@/next/features/pane/agent-acts';
 import { FILL_SCREEN, type IBrowserScreen } from '@/next/features/pane/browser-device';
 import { parseAddress } from '@/next/features/pane/address';
 import { LINK_PLACE, linkPlace, openOutside } from '@/next/features/chat/pane-sites';
@@ -31,6 +32,9 @@ import { performVaultLogin, VAULT_OUTCOME, type TVaultOutcome } from '@/next/fea
 import { useAgentActs } from '@/next/bindings/use-agent-acts';
 import { useDomBridge } from '@/next/features/designly/use-dom-bridge';
 import { DEV_TAB, type TDevTab } from '@/next/features/designly/devtools-data';
+import type { ILivePage } from '@/next/core/net/live-browser';
+import type { ILiveControl } from '@/next/features/pane/live-view';
+import type { IFrameActed } from '@/next/features/pane/frame-bridge';
 
 interface IBrowserTabProps {
   conv: Conversation;
@@ -95,14 +99,28 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   const pins = useBrowserPins(person);
   const at = tab.hist[tab.hi] ?? null;
   const frame = useRef<HTMLIFrameElement>(null);
+  // An outside site goes to the machine's live browser (HRN-680); the proxy keeps the machine's servers and the team's
+  // own sites, where the page is rewritten, inspected and edited.
+  const liveUrl = at !== null && at.target.kind === 'url' ? `${at.target.origin}${at.path}` : null;
+  const live = liveUrl !== null && linkPlace(liveUrl, paneSitesSnapshot()) === LINK_PLACE.outside;
+  const [livePageSeen, setLivePage] = useState<ILivePage | null>(null);
+  const livePage = live ? livePageSeen : null;
+  const livePageRef = useRef<ILivePage | null>(null);
+  const liveControl = useRef<ILiveControl | null>(null);
+  const liveWaiters = useRef<((loaded: boolean) => void)[]>([]);
+  // The tab as the socket's callbacks see it: the latest, whenever they fire.
+  const liveTab = useRef({ at, tab, onChange });
+  useEffect(() => {
+    liveTab.current = { at, tab, onChange };
+  });
   const key = at ? `${at.text}|${reloadKey}` : '';
   const [screen, setScreen] = useState<IBrowserScreen>(FILL_SCREEN);
   const [dev, setDev] = useState(false);
   const [devTab, setDevTab] = useState<TDevTab>(DEV_TAB.console);
 
   useEffect(() => {
-    if (!at) return;
-    let live = true;
+    if (!at || live) return;
+    let alive = true;
     const { target } = at;
     const asked = `${at.text}|${reloadKey}`;
     const failed = (error: string) =>
@@ -119,14 +137,14 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
         : Promise.resolve(null);
     listing
       .then((list) => {
-        if (!live) return;
+        if (!alive) return;
         if (target.kind === 'port' && list !== null && !list.some((p) => p.port === target.port)) {
           failed(t('next.pane.portDown', { port: target.port }));
           return;
         }
         const neighbours = target.kind === 'port' && list !== null ? neighboursOf(list, target.port) : [];
         return openPreview(conv.machineId, target, slotNo, at.path, neighbours).then((opened) => {
-          if (live)
+          if (alive)
             setSlot({
               key: asked,
               src: opened.enterUrl,
@@ -137,11 +155,41 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
             });
         });
       })
-      .catch((failure: Error) => live && failed(failure.message));
+      .catch((failure: Error) => alive && failed(failure.message));
     return () => {
-      live = false;
+      alive = false;
     };
-  }, [conv.machineId, conv.cwd, tab.id, at, reloadKey]);
+  }, [conv.machineId, conv.cwd, tab.id, at, reloadKey, live]);
+
+  // The live page's moves: its address goes to the bar (in place of the entry, not as history: the machine's browser
+  // keeps that), and whoever waits for a load hears of it.
+  const onLivePage = (page: ILivePage) => {
+    livePageRef.current = page;
+    setLivePage(page);
+    if (!page.loading) liveWaiters.current.splice(0).forEach((resolve) => resolve(true));
+    const now = liveTab.current;
+    const next = page.url && page.url !== 'about:blank' ? parseAddress(page.url) : null;
+    if (next && now.at && next.text !== now.at.text)
+      now.onChange({ ...now.tab, hist: now.tab.hist.map((entry, i) => (i === now.tab.hi ? next : entry)) });
+  };
+  // An address typed while the page is live goes to the same page.
+  useEffect(() => {
+    if (!live || liveUrl === null) return;
+    const shown = livePageRef.current?.url ?? null;
+    // The bar keeps no scheme: an http page's address comes back as https and is the same page.
+    const bare = (url: string) => url.replace(/^https?:\/\//i, '');
+    if (shown !== null && bare(shown) !== bare(liveUrl)) liveControl.current?.go(liveUrl);
+  }, [live, liveUrl]);
+  useEffect(() => {
+    if (!live) livePageRef.current = null;
+  }, [live]);
+  const liveAct = (): Promise<IFrameActed | null> =>
+    Promise.resolve({ id: '', ok: false, text: ACT_REFUSED.liveSoon, rect: null });
+  const liveHello = (timeoutMs: number) =>
+    new Promise<boolean>((resolve) => {
+      liveWaiters.current.push(resolve);
+      window.setTimeout(() => resolve(false), timeoutMs);
+    });
 
   // The tab's slot went to a tab used less recently; it asks again, and gets another.
   useEffect(
@@ -285,10 +333,10 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   const agent = useAgentActs({
     machine: conv.machineId,
     conv: conv.id,
-    pageUrl: () => pageUrl(bridge.url),
-    act: bridge.act,
-    nextHello: bridge.nextHello,
-    back: bridge.back,
+    pageUrl: () => (live ? (livePageRef.current?.url ?? liveUrl) : pageUrl(bridge.url)),
+    act: live ? liveAct : bridge.act,
+    nextHello: live ? liveHello : bridge.nextHello,
+    back: live ? () => liveControl.current?.back() : bridge.back,
     go,
   });
 
@@ -319,10 +367,10 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   return (
     <BrowserView
       address={at?.text ?? ''}
-      canBack={tab.hi > 0}
-      canForward={tab.hi < tab.hist.length - 1}
-      src={src}
-      error={slot?.key === key ? slot.error : null}
+      canBack={live ? (livePage?.canBack ?? false) : tab.hi > 0}
+      canForward={live ? (livePage?.canForward ?? false) : tab.hi < tab.hist.length - 1}
+      src={live ? null : src}
+      error={!live && slot?.key === key ? slot.error : null}
       ports={ports}
       portsError={ports === null ? portsError : null}
       onRetryPorts={() => {
@@ -346,12 +394,20 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
       onSignInRefresh={stand.refresh}
       theme={resolvedTheme}
       onGo={go}
-      onHistory={(step) =>
-        onChange({ ...tab, hi: Math.max(0, Math.min(tab.hist.length - 1, tab.hi + step)) })
-      }
-      onReload={() => setReloadKey((n) => n + 1)}
+      onHistory={(step) => {
+        if (live) {
+          if (step < 0) liveControl.current?.back();
+          else liveControl.current?.forward();
+          return;
+        }
+        onChange({ ...tab, hi: Math.max(0, Math.min(tab.hist.length - 1, tab.hi + step)) });
+      }}
+      onReload={() => {
+        if (live && liveControl.current) liveControl.current.reload();
+        else setReloadKey((n) => n + 1);
+      }}
       onNewTab={onNewTab}
-      picking={slotOrigin !== null ? bridge.picking : null}
+      picking={slotOrigin !== null && !live ? bridge.picking : null}
       onPick={() => {
         if (dom.inspect) dom.setInspect(false);
         bridge.togglePick();
@@ -361,26 +417,43 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
       onPickCancel={bridge.endPick}
       screen={screen}
       onScreen={setScreen}
-      outsideUrl={outsideUrl}
+      outsideUrl={live ? (livePage?.url ?? liveUrl) : outsideUrl}
+      live={
+        live && liveUrl !== null
+          ? {
+              machine: conv.machineId,
+              tab: tab.id,
+              url: liveUrl,
+              onPage: onLivePage,
+              onControl: (control) => {
+                liveControl.current = control;
+              },
+            }
+          : null
+      }
       vault={
         vaultEntries.length > 0
           ? { entries: vaultEntries, busy: vaultBusy, onLogin: (id) => void vaultLogin(id) }
           : null
       }
-      devtools={{
-        machine: conv.machineId,
-        slot: slotOrigin,
-        open: dev,
-        onToggle: () => setDev((on) => !on),
-        tab: devTab,
-        onTab: setDevTab,
-        dom,
-        inspect: { on: dom.inspect, disabled: slotOrigin === null, onToggle: toggleInspect },
-        onSend: (words) => {
-          toChat(words);
-          toast(t('next.pane.pick.sent'));
-        },
-      }}
+      devtools={
+        live
+          ? null
+          : {
+              machine: conv.machineId,
+              slot: slotOrigin,
+              open: dev,
+              onToggle: () => setDev((on) => !on),
+              tab: devTab,
+              onTab: setDevTab,
+              dom,
+              inspect: { on: dom.inspect, disabled: slotOrigin === null, onToggle: toggleInspect },
+              onSend: (words) => {
+                toChat(words);
+                toast(t('next.pane.pick.sent'));
+              },
+            }
+      }
       agent={{
         cursor: agent.cursor,
         asking: agent.asking,

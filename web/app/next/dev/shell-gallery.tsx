@@ -296,6 +296,7 @@ const SiteTabSample = () => {
       outsideUrl="https://stand-1.preview.example.com/events"
       agent={agent}
       devtools={devtools}
+      live={null}
       vault={{
         entries: [
           { id: 'v1', login: 'anna@example.com', label: null },
@@ -470,6 +471,7 @@ const GalleryPane = ({
           agent={null}
           devtools={null}
           vault={null}
+          live={null}
         />
       )}
     </ToolPane>
