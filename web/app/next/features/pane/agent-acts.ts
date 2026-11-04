@@ -120,8 +120,9 @@ export const actLet = (choice: IBrowserAgentChoice, host: string): TActLet => {
 /** What the agent hears when it may not act: plain sentences, the agent's language. */
 export const ACT_REFUSED = {
   denied: (host: string) =>
-    `The person does not let agents act on ${host}. Ask them in the chat if it is needed.`,
-  declined: (host: string) => `The person declined to let the agent act on ${host} this time.`,
+    `The person refused («Запретить»): agents may not act on ${host}. Nothing was done; ask them in the chat if it is needed.`,
+  declined: (host: string) =>
+    `The person refused («Запретить») to let the agent act on ${host}. Nothing was done; ask them in the chat if it is needed.`,
   stopped: 'The person stopped the agent in this browser tab. Ask them in the chat before trying again.',
   noPage: 'The browser tab has no page open yet: open one with browser_navigate or `harnessly open <url>`.',
   noBridge:

@@ -50,6 +50,8 @@ interface IOutcome {
 
 /** How long the bar stays after the last action. */
 const WORKING_MS = 4000;
+/** How often the page tells the machine it still asks the person; the machine forgets a question silent for 30 s. */
+const ASKING_EVERY_MS = 10_000;
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -169,8 +171,20 @@ export const useAgentActs = ({ machine, conv, pageUrl, act, nextHello, back, go 
     const may = actLet(browserAgentSnapshot(), host);
     if (may === ACT_LET.refuse) return { ok: false, text: ACT_REFUSED.denied(host) };
     if (may === ACT_LET.ask) {
-      void answerPaneAct(machine, conv, a.id, PANE_ACT_STATE.asking);
-      const allowed = await askPerson(host, signal);
+      // The machine hears whom the page asks, and again every few seconds while the question is open: the agent's call
+      // ends with «waiting for the person» before its bridge cuts it, and the next call waits for the answer; a
+      // question that stops repeating belongs to a tab that is gone (HRN-681).
+      void answerPaneAct(machine, conv, a.id, PANE_ACT_STATE.asking, host);
+      const repeat = window.setInterval(
+        () => void answerPaneAct(machine, conv, a.id, PANE_ACT_STATE.asking, host),
+        ASKING_EVERY_MS,
+      );
+      let allowed: boolean;
+      try {
+        allowed = await askPerson(host, signal);
+      } finally {
+        window.clearInterval(repeat);
+      }
       if (signal.aborted) return { ok: false, text: ACT_REFUSED.declined(host) };
       setSiteDecision(host, allowed ? SITE_DECISION.allow : SITE_DECISION.deny);
       if (!allowed) return { ok: false, text: ACT_REFUSED.declined(host) };

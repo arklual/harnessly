@@ -13,7 +13,7 @@ import (
 
 func fastHub() *Hub {
 	h := NewHub()
-	h.Hold, h.Timeout, h.AskTimeout = 80*time.Millisecond, 150*time.Millisecond, 400*time.Millisecond
+	h.Hold, h.Timeout, h.AskTimeout, h.AskStale = 80*time.Millisecond, 150*time.Millisecond, 400*time.Millisecond, 300*time.Millisecond
 	return h
 }
 
@@ -81,13 +81,96 @@ func TestBusyAndTimeoutAndAsking(t *testing.T) {
 	// asking extends the wait past Timeout.
 	second := dispatch(h, Action{Op: "snapshot"})
 	a, _ := h.Poll(context.Background(), "c1")
-	h.Answer("c1", a.ID, "asking", "")
+	h.Answer("c1", a.ID, "asking", "example.com")
 	time.Sleep(250 * time.Millisecond)
+	if o := h.Dispatch(context.Background(), "c1", Action{Op: "snapshot"}); o.Kind != "asking" || o.Text != "example.com" {
+		t.Fatalf("third, while the person is asked: %+v", o)
+	}
 	if !h.Answer("c1", a.ID, "done", "ok") {
 		t.Fatal("the action timed out while the person was asked")
 	}
 	if o := <-second; o.Kind != "answered" {
 		t.Fatalf("second: %+v", o)
+	}
+}
+
+// The person takes longer than one call: the call ends with «asking», the next one waits for the answer, then sends
+// its own action (HRN-681).
+func TestAskingOutlivesTheCallAndTheNextCallWaits(t *testing.T) {
+	h := fastHub()
+	h.Poll(context.Background(), "c1")
+	first := dispatch(h, Action{Op: "snapshot"})
+	a, _ := h.Poll(context.Background(), "c1")
+	h.Answer("c1", a.ID, "asking", "html.duckduckgo.com")
+	if o := <-first; o.Kind != "asking" || o.Text != "html.duckduckgo.com" {
+		t.Fatalf("first: %+v", o)
+	}
+	// The page repeats «asking» while the question is open; the chat is not free for another action.
+	h.Answer("c1", a.ID, "asking", "html.duckduckgo.com")
+	second := dispatch(h, Action{Op: "click", Ref: "e1"})
+	time.Sleep(50 * time.Millisecond)
+	if o := h.Dispatch(context.Background(), "c1", Action{Op: "back"}); o.Kind != "asking" {
+		t.Fatalf("a third call while one waits: %+v", o)
+	}
+	// «Разрешить»: the page runs the first action and answers it; the second call's action goes out next.
+	if !h.Answer("c1", a.ID, "done", "url: https://html.duckduckgo.com/") {
+		t.Fatal("the first action was forgotten")
+	}
+	b, res := h.Poll(context.Background(), "c1")
+	if res != PollAction || b.Op != "click" {
+		t.Fatalf("poll after the answer: %+v %d", b, res)
+	}
+	h.Answer("c1", b.ID, "done", "clicked")
+	if o := <-second; o.Kind != "answered" || o.Text != "clicked" {
+		t.Fatalf("second: %+v", o)
+	}
+}
+
+func TestWaitingCallEndsWithAskingToo(t *testing.T) {
+	h := fastHub()
+	h.Poll(context.Background(), "c1")
+	first := dispatch(h, Action{Op: "snapshot"})
+	a, _ := h.Poll(context.Background(), "c1")
+	h.Answer("c1", a.ID, "asking", "example.com")
+	<-first
+	h.Answer("c1", a.ID, "asking", "example.com")
+	if o := h.Dispatch(context.Background(), "c1", Action{Op: "snapshot"}); o.Kind != "asking" || o.Text != "example.com" {
+		t.Fatalf("second: %+v", o)
+	}
+	// «Запретить» comes as the page's failed answer; the next call is free to go and hears the refusal from the page.
+	h.Answer("c1", a.ID, "failed", "The person declined")
+	out := dispatch(h, Action{Op: "snapshot"})
+	time.Sleep(20 * time.Millisecond)
+	b, res := h.Poll(context.Background(), "c1")
+	if res != PollAction {
+		t.Fatalf("poll: %d", res)
+	}
+	h.Answer("c1", b.ID, "failed", "The person does not let agents act on example.com")
+	if o := <-out; !o.Failed || o.Kind != "answered" {
+		t.Fatalf("outcome %+v", o)
+	}
+}
+
+// A tab closed without a word stops repeating «asking»: its question no longer holds the chat.
+func TestStaleAskingIsDropped(t *testing.T) {
+	h := fastHub()
+	now := time.Unix(1000, 0)
+	h.Now = func() time.Time { return now }
+	h.Poll(context.Background(), "c1")
+	first := dispatch(h, Action{Op: "snapshot"})
+	a, _ := h.Poll(context.Background(), "c1")
+	h.Answer("c1", a.ID, "asking", "example.com")
+	<-first
+	now = now.Add(100 * time.Millisecond)
+	if o := h.Dispatch(context.Background(), "c1", Action{Op: "snapshot"}); o.Kind != "asking" {
+		t.Fatalf("fresh question: %+v", o)
+	}
+	now = now.Add(time.Minute)
+	if o := h.Dispatch(context.Background(), "c1", Action{Op: "snapshot"}); o.Kind != "no-ui" {
+		t.Fatalf("stale question: %+v", o)
+	}
+	if h.chats["c1"].act != nil {
+		t.Fatal("the stale question still holds the chat")
 	}
 }
 
