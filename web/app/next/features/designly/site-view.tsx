@@ -1,12 +1,14 @@
 // An open design as the design draws it (.hx-site): a browser with the design's pages in tabs, its bar — history,
 // the address with the pages, the device and size, more — and the page itself in the chosen viewport, in a case when
 // the device has one. The page is the board on the machine's library server, opened in a preview slot of its own.
+import { ChatTerminalSlotContext } from '@/next/features/terminal/chat-terminal';
 import { KEY_SCOPE } from '@/next/features/keys/commands';
 import { useKeyHint } from '@/next/features/keys/keys-help';
 import { useKeys } from '@/next/features/keys/use-keys';
 import {
   Fragment,
   useCallback,
+  useContext,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -1246,6 +1248,7 @@ const SiteView = ({
   // In the pane the section is the pane's own unless its chat is over the design or at its foot.
   const ownMode = guest ? 'view' : (stage?.mode ?? 'island');
   const paneMode = pane && !paneOwnChat ? 'pane' : ownMode;
+  const termSlot = useContext(ChatTerminalSlotContext);
 
   return (
     <section
@@ -1262,6 +1265,7 @@ const SiteView = ({
       data-sview={stage ? stage.sview && stage.mode === 'chat' : false}
     >
       {stage?.chat}
+      {!pane && termSlot && <div className="hx-site__term" ref={termSlot} />}
       <div className="hx-site__view">
         <div className="hx-browser">
           {!pane && !compact && (
