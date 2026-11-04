@@ -13,6 +13,10 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-05c',
+    items: [{ key: 'liveFallback', icon: 'refresh-cw' }],
+  },
+  {
     id: '2026-11-05b',
     items: [{ key: 'liveTools', icon: 'square-mouse-pointer' }],
   },
