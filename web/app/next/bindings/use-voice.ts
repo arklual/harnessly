@@ -8,7 +8,8 @@
 // A dictation goes in where the caret was when it began. The person may edit the field while it listens: what
 // was recognized so far becomes their text at that moment and is never written over again, the words heard after it
 // are added at the end. Every recording is kept in the browser (voice-takes.ts) while it is made: one that could not be
-// recognized stays over the field as a failed take, recognized again by hand or by itself when the link is back.
+// recognized stays over the field it was recorded in (`scope`: the chat, or the start page) as a failed take, recognized
+// again by hand or by itself when the link is back (voice-retry.ts). A field without a scope shows no failed takes.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { transcribe } from '@/next/features/composer/voice-api';
 import { openDictation, type IDictation } from '@/next/features/composer/voice-socket';
@@ -23,6 +24,9 @@ import {
   useFailedTakes,
   type VoiceTake,
 } from '@/next/features/composer/voice-takes';
+import { forgetRetry, OUTCOME, recognizeTake, RETRY, retryStore } from '@/next/features/composer/voice-retry';
+import { useKey } from '@/next/core/store';
+import { NEW_CHAT } from '@/next/stores/drafts';
 import type { DockNotice, Recording } from '@/next/features/composer/types';
 import { connectionStore, useConnection, useLinkRestored } from '@/next/stores/connection';
 import { WordedError } from '@/next/core/net/worded';
@@ -115,9 +119,6 @@ const unheard = (spoken: string, taken: string) => {
   return wordsOf(spoken).slice(wordsOf(taken).length).join(' ');
 };
 
-/** Takes being recognized again by some field of this page: two fields of one machine do not both send it. */
-const retrying = new Set<string>();
-
 /** The microphone's loudness as a number read on demand; null where the browser has no audio graph. */
 const openMeter = (stream: MediaStream): IMeter | null => {
   try {
@@ -144,12 +145,14 @@ const openMeter = (stream: MediaStream): IMeter | null => {
 /**
  * `current` reads the field's text where it is kept (a draft in its store): a dictation that outlives its field (the
  * person went to another chat while speaking) still lands in that field's draft, after what was typed there meanwhile.
+ * `scope` names the field (its draft's key): the takes recorded in it that failed wait over it and nowhere else.
  */
 export const useVoice = (
   machine: MachineId | null,
   text: string,
   setText: (value: string) => void,
   current?: () => string,
+  scope: string | null = null,
 ) => {
   useMachine(machine);
   const [recording, setRecording] = useState<Recording | null>(null);
@@ -159,9 +162,9 @@ export const useVoice = (
   const live = useRef<ISession | null>(null);
   const opening = useRef(false);
   const gone = useRef(false);
-  const latest = useRef({ text, setText, current });
+  const latest = useRef({ text, setText, current, scope });
   useLayoutEffect(() => {
-    latest.current = { text, setText, current };
+    latest.current = { text, setText, current, scope };
   });
 
   const fieldNow = () => (latest.current.current ? latest.current.current() : latest.current.text);
@@ -324,7 +327,7 @@ export const useVoice = (
       spoken: '',
       taken: '',
       shown: '',
-      take: startTake(m, rec.mimeType || mimeType || 'audio/webm').id,
+      take: startTake(m, rec.mimeType || mimeType || 'audio/webm', latest.current.scope).id,
       keptAt: Date.now(),
     };
     session.dictation = openDictation(m, dictationLang(), voiceSettings(), {
@@ -434,30 +437,23 @@ export const useVoice = (
   useEffect(() => {
     void loadTakes();
   }, []);
-  const failed = useFailedTakes(machine);
+  const failed = useFailedTakes(machine, scope, NEW_CHAT);
   const linkLive = useConnection(machine)?.k === 'live';
   const restored = useLinkRestored(machine);
   const tried = useRef(new Set<string>());
 
+  // One request per take: the person's press while the field is already recognizing it by itself joins that request
+  // (HRN-674: it used to return at once, and the button did nothing). The bar shows it busy, then the text is in the
+  // field, or the bar says why not.
   const retry = async (take: VoiceTake, quiet: boolean) => {
-    if (retrying.has(take.id)) return;
-    retrying.add(take.id);
-    try {
-      const said = (
-        await transcribe(take.machine, take.audio, dictationLang(), new AbortController().signal)
-      ).text.trim();
-      if (!said) {
-        dropTake(take.id);
-        if (!quiet) toast(t('next.voice.silence'));
-        return;
-      }
-      latest.current.setText(join(fieldNow(), said));
-      finishTake(take.id, said);
-    } catch (failure) {
-      if (!quiet) toast(t('next.voice.failed'), { tone: 'error', description: failureText(failure) });
-    } finally {
-      retrying.delete(take.id);
-    }
+    const outcome = await recognizeTake(
+      take.id,
+      async () =>
+        (await transcribe(take.machine, take.audio, dictationLang(), new AbortController().signal)).text,
+      (said) => latest.current.setText(join(fieldNow(), said)),
+      failureText,
+    );
+    if (!quiet && outcome.k === OUTCOME.silence) toast(t('next.voice.silence'));
   };
 
   useEffect(() => {
@@ -474,13 +470,19 @@ export const useVoice = (
   });
 
   const first = failed[0];
+  const status = useKey(retryStore, first?.id ?? null);
   const notice: DockNotice | null = first
     ? {
         kind: 'voice',
         ms: first.ms,
         more: failed.length - 1,
-        onRetry: () => retry(first, false),
-        onDrop: async () => dropTake(first.id),
+        busy: status?.k === RETRY.busy,
+        failure: status?.k === RETRY.failed ? status.reason : null,
+        onRetry: () => void retry(first, false),
+        onDrop: async () => {
+          forgetRetry(first.id);
+          dropTake(first.id);
+        },
       }
     : null;
 

@@ -23,6 +23,8 @@ interface IAction {
   label: string;
   variant?: 'ghost';
   run: () => Promise<unknown>;
+  /** Busy by the notice's own state (a recognition that outlasts the press), not by the press's promise. */
+  busy?: boolean;
 }
 
 const DockBar = ({ notice }: { notice: DockNotice | null }) => {
@@ -35,6 +37,8 @@ const DockBar = ({ notice }: { notice: DockNotice | null }) => {
   let title = '';
   let sub: string | null = null;
   let quiet = false;
+  /** The notice runs something of its own: every action waits for it. */
+  let held = false;
   let actions: IAction[] = [];
   if (value.kind === 'off') {
     title = t('next.dockBar.off');
@@ -46,9 +50,13 @@ const DockBar = ({ notice }: { notice: DockNotice | null }) => {
   } else if (value.kind === 'voice') {
     icon = 'mic';
     title = t('next.dockBar.voice', { length: duration(value.ms) });
-    sub = value.more > 0 ? t('next.dockBar.voiceMore', { n: value.more }) : null;
+    held = value.busy;
+    if (value.busy) sub = t('next.voice.recognizing');
+    else if (value.failure) sub = value.failure;
+    else if (value.more > 0) sub = t('next.dockBar.voiceMore', { n: value.more });
+    const onRetry = value.onRetry;
     actions = [
-      { key: 'retry', label: t('next.dockBar.voiceRetry'), run: value.onRetry },
+      { key: 'retry', label: t('next.dockBar.voiceRetry'), busy: value.busy, run: async () => onRetry() },
       { key: 'drop', label: t('next.dockBar.voiceDrop'), variant: 'ghost', run: value.onDrop },
     ];
   } else if (value.kind === 'key') {
@@ -119,8 +127,8 @@ const DockBar = ({ notice }: { notice: DockNotice | null }) => {
               className="hx-btn"
               data-size="sm"
               data-variant={item.variant}
-              data-busy={(busy && action.key === item.key) || undefined}
-              disabled={busy}
+              data-busy={(busy && action.key === item.key) || item.busy || undefined}
+              disabled={busy || held}
               onClick={() => action.run(item.key, item.run)}
             >
               <span>{item.label}</span>

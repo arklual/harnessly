@@ -222,7 +222,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
   );
   const canMove = machineView?.features.includes('queue-move') ?? false;
 
-  const { notice: voiceNotice, insert, ...voice } = useVoice(machine, text, onChange, read);
+  const { notice: voiceNotice, insert, ...voice } = useVoice(machine, text, onChange, read, conv);
   const takes = useTakesMenu(insert);
   const window = useContextWindow(machine, conv, working);
   // The usage meter is Anthropic's (or Codex's) own: a chat on a vendor's profile has none.
