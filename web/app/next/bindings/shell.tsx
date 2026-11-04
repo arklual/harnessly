@@ -12,6 +12,7 @@ import '@/next/styles/sidebar.css';
 import '@/next/styles/header.css';
 import '@/next/styles/tabs.css';
 
+import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { appConfig } from '@/platform/config';
 import { useTheme } from '@/platform/theme';
@@ -37,7 +38,7 @@ import ChatHeader from '@/next/features/header/chat-header';
 import type { IHeaderGoal } from '@/next/features/header/goal-dialog';
 import { settled } from '@/next/bindings/outcome';
 import { BackgroundButton, TerminalButton } from '@/next/features/header/header-buttons';
-import { ChatTerminalContext } from '@/next/features/terminal/chat-terminal';
+import { ChatTerminalContext, ChatTerminalSlotContext } from '@/next/features/terminal/chat-terminal';
 import { notificationsFromChats } from '@/next/features/notifications/from-chats';
 import { notificationsFromMachines } from '@/next/features/notifications/from-machines';
 import NotificationCenter from '@/next/features/notifications/notification-center';
@@ -329,6 +330,8 @@ const Shell = ({ owner }: IShellProps) => {
     if (siteMachine !== model.active) void pickSiteMachine(siteMachine);
   }, [route, siteMachine, siteMachineKnown, model.active, pickSiteMachine]);
   // A chat's terminal on its page, and on an open design the terminal of the design's chat.
+  // A design's chat keeps its terminal in its own column, under its field: the design's view gives the slot.
+  const [termSlot, setTermSlot] = useState<HTMLElement | null>(null);
   const term = useAgentTerminal(route.kind === ROUTE.chat ? (record ?? null) : (designRecord ?? null));
   const bg = useChatBackground(stageId && isConvId(stageId) ? stageId : null, chatMachine, now);
   const present = stageId !== null && chatMachine !== null;
@@ -954,20 +957,26 @@ const Shell = ({ owner }: IShellProps) => {
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && !model.active && <SiteWait />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && model.active && (
         <ChatTerminalContext.Provider value={term.header}>
-          <RailSite
-            key={`${model.active}/${route.id}/${tabs.activeId}`}
-            machine={model.active}
-            id={route.id}
-            chat={route.chat ?? null}
-            access={route.access ?? null}
-            toolPane={pane.header}
-            onToggleMax={null}
-            onOpenDrawer={() => setDrawerOpen(true)}
-            onMissing={() => goTo({ kind: ROUTE.designly }, { replace: true })}
-          />
+          <ChatTerminalSlotContext.Provider value={term.header ? setTermSlot : null}>
+            <RailSite
+              key={`${model.active}/${route.id}/${tabs.activeId}`}
+              machine={model.active}
+              id={route.id}
+              chat={route.chat ?? null}
+              access={route.access ?? null}
+              toolPane={pane.header}
+              onToggleMax={null}
+              onOpenDrawer={() => setDrawerOpen(true)}
+              onMissing={() => goTo({ kind: ROUTE.designly }, { replace: true })}
+            />
+          </ChatTerminalSlotContext.Provider>
         </ChatTerminalContext.Provider>
       )}
-      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && term.panel}
+      {boot.k !== 'failed' &&
+        !noV2 &&
+        route.kind === ROUTE.site &&
+        termSlot &&
+        createPortal(term.panel, termSlot)}
     </RailFrame>
   );
 };
