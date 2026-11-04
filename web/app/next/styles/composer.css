@@ -9,6 +9,15 @@
 .hx-dl__composer {
   container: hx-field / inline-size;
 }
+/* The corners the dock's one unit shares: the field and the sheet of layers over it (the question, the bars, the queue). */
+.hx-dock {
+  --hx-dock-r: 28px;
+}
+/* A chat's dock answers to its own width, not the window's: the same chat is full width, in the right pane and in a
+   design's narrow column — see «A narrow dock» below. */
+.hx-chat > .hx-dock {
+  container: hx-dock / inline-size;
+}
 .hx-dock .hx-composer {
   --hx-composer-h: 124px;
   position: relative;
@@ -16,11 +25,12 @@
   width: auto;
   max-width: none;
   padding: 0;
-  border-radius: 28px;
+  border-radius: var(--hx-dock-r);
   background: var(--hx-bg-raised);
   border: 1px solid var(--hx-border-strong);
   box-shadow: var(--hx-shadow-md);
   transition:
+    border-radius var(--hx-dur-md) var(--hx-ease-out),
     border-color var(--hx-dur-sm),
     background var(--hx-dur-md),
     box-shadow var(--hx-dur-md);
@@ -578,20 +588,16 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px 8px;
-  margin: 0 18px;
-  padding: 6px 6px 6px 14px;
+  padding: 6px 8px 6px 20px;
   border: 1px solid var(--hx-border-strong);
   border-bottom: 0;
-  border-radius: 20px 20px 0 0;
+  border-radius: var(--hx-dock-r) var(--hx-dock-r) 0 0;
   background: linear-gradient(var(--hx-bg-hover), var(--hx-bg-hover)), var(--hx-bg-raised);
   animation: hx-dockbar-in 360ms var(--hx-ease-out) backwards;
 }
 .hx-dockbar[data-state='closing'] {
   animation: hx-dockbar-out 240ms var(--hx-ease-out) forwards;
   pointer-events: none;
-}
-.hx-dockbar + .hx-qfold .hx-queue {
-  border-radius: 0;
 }
 .hx-dockbar__line {
   display: flex;
@@ -654,10 +660,9 @@
 .hx-dockstat {
   display: grid;
   grid-template-rows: 1fr;
-  margin: 0 18px;
   border: 1px solid var(--hx-border-strong);
   border-bottom: 0;
-  border-radius: 20px 20px 0 0;
+  border-radius: var(--hx-dock-r) var(--hx-dock-r) 0 0;
   background: linear-gradient(var(--hx-bg-hover), var(--hx-bg-hover)), var(--hx-bg-raised);
   color: var(--hx-fg-2);
   font-size: var(--hx-text-sm);
@@ -682,7 +687,7 @@
   gap: 8px;
   min-height: 30px;
   margin: 0;
-  padding: 3px 14px;
+  padding: 3px 20px;
   list-style: none;
   line-height: 20px;
 }
@@ -727,16 +732,6 @@
 .hx-dockstat__step[data-state='done'] .hx-dockstat__mark {
   color: var(--hx-success);
 }
-.hx-dockstat + .hx-qfold .hx-queue {
-  border-radius: 0;
-}
-/* Lines stacked over the field read as one card: only the top one keeps its rounded corners. */
-.hx-dockbar + .hx-dockbar,
-.hx-dockbar + .hx-dockstat,
-.hx-dockstat + .hx-dockbar {
-  border-radius: 0;
-  border-top-color: var(--hx-border);
-}
 @keyframes hx-dockstat-in {
   from {
     opacity: 0;
@@ -773,11 +768,10 @@
   z-index: 0;
   display: flex;
   flex-direction: column;
-  margin: 0 18px;
-  padding: 2px 6px 6px;
+  padding: 4px 8px;
   border: 1px solid var(--hx-border-strong);
   border-bottom: 0;
-  border-radius: 20px 20px 0 0;
+  border-radius: var(--hx-dock-r) var(--hx-dock-r) 0 0;
   background: linear-gradient(var(--hx-bg-hover), var(--hx-bg-hover)), var(--hx-bg-raised);
   /* A long queue scrolls inside itself and does not push the chat off the screen. */
   max-height: min(40dvh, 320px);
@@ -810,9 +804,9 @@
   /* A row too narrow for words, reason and button gives the button its own line instead of laying them over each other. */
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 10px;
+  gap: 0 8px;
   min-height: 36px;
-  padding: 0 4px 0 10px;
+  padding: 0 0 0 8px;
   border-radius: 12px;
   animation: hx-queue-in var(--hx-fold-ms) var(--hx-ease-out) backwards;
   transition:
@@ -935,7 +929,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--hx-text-sm);
-  color: var(--hx-fg-1);
+  color: var(--hx-fg-2);
 }
 .hx-queue__note {
   flex: 0 1 auto;
@@ -959,14 +953,18 @@
 .hx-queue__files {
   flex: none;
   display: flex;
+  align-items: center;
   gap: 4px;
 }
+.hx-queue__files > span {
+  display: flex;
+}
 .hx-queue__file {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   display: grid;
   place-items: center;
-  border-radius: 6px;
+  border-radius: 5px;
   background: var(--hx-bg-raised);
   box-shadow: inset 0 0 0 1px var(--hx-border);
   color: var(--hx-accent);
@@ -1015,6 +1013,19 @@
 .hx-queue__del > * {
   grid-area: 1 / 1;
 }
+/* A queued row is quiet: its buttons show under the pointer or the keyboard; on touch they are always there. A busy one
+   stays, so its spinner is seen. */
+@media (hover: hover) {
+  .hx-queue__del {
+    transition:
+      opacity 180ms var(--hx-ease-out),
+      background 200ms var(--hx-ease-out),
+      color 200ms var(--hx-ease-out);
+  }
+  .hx-queue__row:not(:hover, :focus-within) .hx-queue__del:not([data-busy='true']) {
+    opacity: 0;
+  }
+}
 .hx-queue__del:hover {
   background: var(--hx-bg-raised);
   color: var(--hx-danger);
@@ -1036,11 +1047,16 @@
   height: 12px;
   border-width: 1.5px;
 }
-/* Stacked layers over the field: only the top one keeps its rounded corners. */
-.hx-ask + .hx-dockbar,
-.hx-ask + .hx-qfold .hx-queue,
-.hx-dockbar + .hx-dockbar {
+/* The layers over the field and the field are one unit of one width: the top layer alone keeps its rounded corners, a
+   layer under another meets it with a hairline, and the field under a layer gives up its top corners. */
+.hx-dock :is(.hx-ask, .hx-dockbar, .hx-dockstat, .hx-qfold) + :is(.hx-dockbar, .hx-dockstat),
+.hx-dock :is(.hx-ask, .hx-dockbar, .hx-dockstat) + .hx-qfold .hx-queue {
   border-radius: 0;
+  border-top-color: var(--hx-border);
+}
+.hx-dock :is(.hx-ask, .hx-dockbar, .hx-dockstat, .hx-qfold) + .hx-composer {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 /* A narrow field, on a phone or in a narrow column of a wide window, is the phone's field: lower, with tighter paddings;
@@ -1087,14 +1103,13 @@
 }
 /* A phone's box is rounder (a field cannot query its own width for its own corners). */
 @media (max-width: 900px) {
-  .hx-dock .hx-composer {
-    border-radius: 22px;
+  .hx-dock {
+    --hx-dock-r: 22px;
   }
 
   /* On a phone a bar is one line; a tap opens its explanation and actions. */
   .hx-dockbar {
-    margin: 0 14px;
-    padding: 4px 6px 4px 12px;
+    padding: 4px 8px 4px 16px;
   }
   .hx-dockbar__line {
     min-height: 32px;
@@ -1140,11 +1155,7 @@
     padding: 2px 0 6px;
     animation: hx-sk-in 220ms ease backwards;
   }
-  .hx-queue {
-    margin: 0 14px;
-  }
   .hx-queue__main {
-    flex: 1 1 9rem;
     flex-direction: column;
     align-items: stretch;
     gap: 0;
@@ -1153,6 +1164,46 @@
     overflow: hidden;
     text-overflow: ellipsis;
     line-height: 16px;
+  }
+}
+
+/* A narrow dock — a phone, a design's chat column, the side chat: the layers keep the field's width and rounder corners,
+   a queued row stays one line (its words give way, its buttons stay small at the right), one picture stands for its
+   files. */
+@container hx-dock (max-width: 480px) {
+  .hx-dock :is(.hx-ask, .hx-dockbar, .hx-dockstat, .hx-qfold, .hx-composer) {
+    --hx-dock-r: 22px;
+  }
+  .hx-queue {
+    padding: 4px 6px;
+  }
+  .hx-queue__row {
+    gap: 0 6px;
+    padding-left: 6px;
+  }
+  .hx-queue__main {
+    flex: 1 1 4rem;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  .hx-queue__main:has(.hx-queue__note) {
+    flex-basis: 8rem;
+  }
+  .hx-queue__note {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 16px;
+  }
+  .hx-queue__files > span + span {
+    display: none;
+  }
+  .hx-queue__del {
+    width: 26px;
+    height: 26px;
+  }
+  .hx-queue__steer {
+    padding: 0 8px;
   }
 }
 
