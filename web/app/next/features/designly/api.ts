@@ -82,7 +82,11 @@ export const recordDesignChat = (m: MachineId, id: string, conv: string) =>
  * The design's chats as one machine has them: started from the design, then the ones that edited its files. The
  * library is read without becoming the kept one (`keptLibrary` is the open machine's).
  */
-export const fetchDesignChats = async (m: MachineId, design: string, signal?: AbortSignal): Promise<string[]> => {
+export const fetchDesignChats = async (
+  m: MachineId,
+  design: string,
+  signal?: AbortSignal,
+): Promise<string[]> => {
   const library = await page(m, '/designly/library', parsePage.designlyLibrary, { signal });
   const found = library.artifacts.find((a) => a.id === design);
   return found ? [...found.convs, ...(found.touchedBy ?? [])] : [];

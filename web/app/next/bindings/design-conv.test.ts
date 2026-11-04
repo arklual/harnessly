@@ -165,7 +165,16 @@ describe("the design's first message", () => {
     const finish = pendingCreate();
     const onRefused = vi.fn();
     record.mockClear();
-    startDesignConv({ machine: M, design: 'abc', key: KEY, dir: DIR, choice: null, text: 'hi', attachments: [], onRefused });
+    startDesignConv({
+      machine: M,
+      design: 'abc',
+      key: KEY,
+      dir: DIR,
+      choice: null,
+      text: 'hi',
+      attachments: [],
+      onRefused,
+    });
     await act(async () => finish(null));
     expect(onRefused).toHaveBeenCalledWith('hi');
     expect(creatingStore.has(KEY)).toBe(false);

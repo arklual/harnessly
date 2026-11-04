@@ -42,7 +42,9 @@ export const useDesignChatsFound = (
       others.map(async (m) => ({ machine: m, convs: await fetchDesignChats(m, design, abort.signal) })),
     ).then((all) => {
       if (abort.signal.aborted) return;
-      const found = all.flatMap((r) => (r.status === 'fulfilled' && r.value.convs.length > 0 ? [r.value] : []));
+      const found = all.flatMap((r) =>
+        r.status === 'fulfilled' && r.value.convs.length > 0 ? [r.value] : [],
+      );
       setAnswers({ key, found });
     });
     return () => abort.abort();

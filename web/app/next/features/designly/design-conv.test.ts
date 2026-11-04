@@ -49,7 +49,10 @@ describe('pickDesignConv', () => {
 describe('designChats', () => {
   const RUNNER = 'runner-2';
   const ROMA = 'dev-department';
-  const on = (machineId: string, id: string, lastActivityAt: number) => ({ ...row(id, lastActivityAt), machineId });
+  const on = (machineId: string, id: string, lastActivityAt: number) => ({
+    ...row(id, lastActivityAt),
+    machineId,
+  });
 
   it("gathers the design's chats of both machines, the latest first", () => {
     const list = [
