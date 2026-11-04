@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-04f.links.title": "Links from the chat open",
+  "next.whatsNew.2026-11-04f.links.text": "Another site opens in a new tab of the browser, ours (documents, boards, stands, the tracker) in the pane on the right. With ⌘ or Ctrl a link always opens in the browser. Which sites open in the pane is in Settings → General.",
+  "next.whatsNew.2026-11-04f.linkMenu.title": "A menu on a link",
+  "next.whatsNew.2026-11-04f.linkMenu.text": "A right click or a long press on a link: «Open in the pane», «Open in the browser», «Copy link».",
   "next.whatsNew.2026-11-04e.viewMode.title": "Designs open in view mode",
   "next.whatsNew.2026-11-04e.viewMode.text": "No chat and no tools, the way people you share with see it. «Edit» is in the top bar; without edit rights it is «Request access». On the phone: one thin bar and a list of pages by name.",
   "next.whatsNew.2026-11-04e.swipeToast.title": "Swipe notices away",

@@ -1321,6 +1321,12 @@
 .hx-ref {
   max-width: 100%;
 }
+/* A link chip or card is an <a>: a held finger opens its menu, not the system's preview of the address. */
+a.hx-ref,
+a.hx-file {
+  text-decoration: none;
+  -webkit-touch-callout: none;
+}
 /* A long address stays inside the column: the chip is never wider than it and the label ends with an ellipsis. */
 .hx-ref__label {
   min-width: 0;
