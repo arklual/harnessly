@@ -295,7 +295,15 @@ const Viewer = ({
       onOpenDrawer={() => {}}
       onToggleMax={() => {}}
       maxed={false}
-      mode={site ? { label: 'Редактировать', icon: 'pencil', primary: true, onClick: () => {} } : undefined}
+      mode={
+        site
+          ? {
+              state: 'Макет',
+              editing: false,
+              action: { label: 'Редактировать', icon: 'pencil', onClick: () => {} },
+            }
+          : undefined
+      }
       stage={site ? undefined : stage}
       pane={site ? undefined : { onShare: () => {}, chat }}
       memoryKey={new URLSearchParams(window.location.search).get('design') ?? DESIGN}

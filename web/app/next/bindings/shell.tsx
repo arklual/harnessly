@@ -933,9 +933,10 @@ const Shell = ({ owner }: IShellProps) => {
           key={`${model.active}/${route.id}`}
           machine={model.active}
           id={route.id}
+          chat={route.chat ?? null}
           edit={route.edit ?? false}
           onMode={(edit) =>
-            goTo(edit ? { ...route, edit: true } : { kind: ROUTE.appDoc, id: route.id }, { replace: true })
+            goTo({ ...route, ...(edit ? { edit: true } : { edit: undefined }) }, { replace: true })
           }
           onOpenDrawer={() => setDrawerOpen(true)}
         />

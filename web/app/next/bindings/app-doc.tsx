@@ -4,6 +4,7 @@
 // one whose app is missing says that instead.
 import { useEffect, useState, type ReactNode } from 'react';
 import ModeButton from '@/next/features/designly/mode-button';
+import { MODE_KIND, modeStateKey, useDesignMode } from '@/next/features/designly/design-mode';
 import type { ISiteMode } from '@/next/features/designly/site-view';
 import AppFrame from '@/next/features/app-views/app-frame';
 import { useInstalledApps } from '@/next/features/app-views/api';
@@ -24,6 +25,8 @@ import { t } from '@/next/i18n';
 interface IAppDocPageProps {
   machine: MachineId;
   id: string;
+  /** The chat the document was opened from: its mode is that chat's (design-mode); null: the address's. */
+  chat?: string | null;
   /** The editing mode (`?edit=1`); without it the document is looked at, as read-only. */
   edit?: boolean;
   /** Turns the editing mode on or off (the address keeps it). */
@@ -109,16 +112,27 @@ export const useAppDocStage = (
   };
 };
 
-const AppDocPage = ({ machine, id, edit = false, onMode, onOpenDrawer }: IAppDocPageProps) => {
-  const { title, stage, mayEdit } = useAppDocStage(machine, id, null, onMode !== undefined && !edit);
+const AppDocPage = ({ machine, id, chat = null, edit = false, onMode, onOpenDrawer }: IAppDocPageProps) => {
+  const [asked, setMode] = useDesignMode({ conv: chat, id, edit, onMode });
+  const { title, stage, mayEdit } = useAppDocStage(machine, id, null, onMode !== undefined && !asked);
   // A document is looked at unless the editing is asked for; one that may not be changed has no way into it (its line
   // says why).
   const mode: ISiteMode | null = (() => {
     if (!onMode) return null;
-    if (edit) return { label: t('next.site.modeView'), icon: 'eye', onClick: () => onMode(false) };
-    return mayEdit
-      ? { label: t('next.site.modeEdit'), icon: 'pencil', primary: true, onClick: () => onMode(true) }
-      : null;
+    const state = t(modeStateKey(MODE_KIND.doc, asked));
+    if (asked)
+      return {
+        state,
+        editing: true,
+        action: { label: t('next.site.modeView'), icon: 'eye', onClick: () => setMode(false) },
+      };
+    return {
+      state,
+      editing: false,
+      action: mayEdit
+        ? { label: t('next.site.modeEdit'), icon: 'pencil', onClick: () => setMode(true) }
+        : null,
+    };
   })();
   useTabTitle(routePath({ kind: ROUTE.appDoc, id }), title);
   return (
