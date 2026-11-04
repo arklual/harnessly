@@ -30,6 +30,7 @@ import { useTabState, useTabTitle } from '@/next/stores/tabs';
 import { useChatPaneView } from '@/next/stores/pane-state';
 import { goTo, ROUTE, routePath, type TAccessFocus } from '@/next/routes/routes';
 import { useLinkRestored } from '@/next/stores/connection';
+import { useConversationList } from '@/next/stores/conversations';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
@@ -112,6 +113,8 @@ interface IBodyProps extends IDesignlySiteProps {
 const designAddress = (id: string) => new URL(routePath({ kind: ROUTE.site, id }), window.location.href).href;
 
 /** The design's first pages are its tabs from the start, as in the design; the rest are opened with «+». */
+/** How often the pages are read again while an agent works on the design, ms. */
+const PAGES_POLL_MS = 4000;
 const SEED_TABS = 6;
 const seedTabs = (boards: readonly { path: string }[]): ISiteTab[] =>
   boards.slice(0, SEED_TABS).map((b) => newTab(b.path));
@@ -175,6 +178,34 @@ const DesignlySiteBody = ({
   const seeded = useRef(tabs.length > 0);
   // The link coming back reads the library again, quietly: the open design stays as it is.
   const restored = useLinkRestored(machine);
+  // The pages' names and order change while an agent works on the design (a page renamed, added, removed): the library
+  // is read again every few seconds while a chat of this design is in a turn, once more as the turn ends, and when the
+  // person comes back to the window, so the bar follows without a reload.
+  const [fresh, setFresh] = useState(0);
+  const convs = useConversationList(machine);
+  const drawing =
+    project !== null &&
+    (convs ?? []).some(
+      (c) =>
+        (c.id === chat || project.design.convs.includes(c.id)) &&
+        (c.state.k === 'starting' || c.state.k === 'working'),
+    );
+  useEffect(() => {
+    if (!drawing) return;
+    const timer = setInterval(() => setFresh((n) => n + 1), PAGES_POLL_MS);
+    return () => {
+      clearInterval(timer);
+      setFresh((n) => n + 1);
+    };
+  }, [drawing]);
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState === 'visible') setFresh((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', onShow);
+    return () => document.removeEventListener('visibilitychange', onShow);
+  }, []);
+  const loaded = useRef(false);
   // The window's tab is named by the page a design is open on; in a pane the chat names it.
   useTabTitle(routePath({ kind: ROUTE.site, id }), pane ? null : (project?.design.title ?? null));
   const pageSlot = pane ? PANE_PAGE_SLOT : PAGE_SLOT;
@@ -201,6 +232,7 @@ const DesignlySiteBody = ({
           return;
         }
         setMissing(false);
+        loaded.current = true;
         setProject(read);
         const first = seedTabs(read.design.boards);
         if (!seeded.current && first.length > 0) {
@@ -210,13 +242,14 @@ const DesignlySiteBody = ({
         }
       },
       (failure: Error) => {
-        if (!abort.signal.aborted) setLoadError(failure.message);
+        // A failed quiet re-read keeps the pages on screen; only the first read turns into the error.
+        if (!abort.signal.aborted && !loaded.current) setLoadError(failure.message);
       },
     );
     return () => abort.abort();
     // onMissing is the host's; a new one each render must not load the library again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [machine, id, attempt, restored]);
+  }, [machine, id, attempt, restored, fresh]);
 
   const turnedAway = gate.state.k === ACCESS.ready && gate.state.access.role === null;
   // A role the gateway has just given reaches the runtime a moment later (its snapshot): the library is read again
