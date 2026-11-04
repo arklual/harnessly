@@ -859,7 +859,11 @@ export const useRightPane = (
   const machineId = conv?.machineId ?? null;
   // The chat's pane is read as the chat is: the first frame of another chat already draws its own pane.
   const state = useChatPane(convId);
-  const { open, maxed } = state;
+  const { open } = state;
+  // Beside a design the pane opens at its side, never over it: the chat's own «wide» is for the chat's page (a pane
+  // widened there must not cover the design opened from it). Widened here, it stays so only while the design is open.
+  const [wideBeside, setWideBeside] = useState(false);
+  const maxed = besideDesign ? wideBeside : state.maxed;
   const setState = (change: (pane: IChatPane) => IChatPane) => {
     if (convId) chatPanes.update(convId, machineId, change);
   };
@@ -924,7 +928,10 @@ export const useRightPane = (
   };
 
   const setTabs = (change: (list: TTab[]) => TTab[]) => setState((s) => ({ ...s, tabs: change(s.tabs) }));
-  const setMaxed = (next: boolean) => setState((s) => (s.maxed === next ? s : { ...s, maxed: next }));
+  const setMaxed = (next: boolean) => {
+    if (besideDesign) setWideBeside(next);
+    else setState((s) => (s.maxed === next ? s : { ...s, maxed: next }));
+  };
   const setActive = (id: string) =>
     setState((s) => ({ ...s, active: id, unread: s.unread.filter((x) => x !== id) }));
 
