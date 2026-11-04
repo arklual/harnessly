@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-04u.teleportApps.title": "Teleport apps in the pane",
+  "next.whatsNew.2026-11-04u.teleportApps.text": "A site behind a Teleport sign-in, such as PostHog, opens in the pane's browser: the tab goes through the single sign-on by itself and comes back to the site, under your own account. When a site does not answer, the pane says where it stopped: no connection from the machine, or the site is silent.",
   "next.whatsNew.2026-11-04t.fullQuiet.title": "«Expand» without extra panels",
   "next.whatsNew.2026-11-04t.fullQuiet.text": "A design from the chat's pane opens full screen without side panels: they come out only when you open them.",
   "next.whatsNew.2026-11-04s.modeLeft.title": "The mode sits by the name",

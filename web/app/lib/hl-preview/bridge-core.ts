@@ -22,6 +22,8 @@ export interface IFoundComponent {
 export type TParentMessage =
   | { type: 'tk:pick'; on: boolean }
   | { type: 'tk:go'; action: 'back' | 'forward' | 'reload' }
+  /** The tab's answer to a page leaving for another site by script (`tk:redirect`): it goes there itself, or not. */
+  | { type: 'tk:redirect-answer'; url: string; follow: boolean }
   /** The parent saw the frame load and asks whether a bridge lives in this document: the answer is `tk:hello`. */
   | { type: 'tk:ping' }
   /** A chip in the composer was clicked: scroll to the element and outline it for a moment. */
@@ -259,12 +261,84 @@ export const parseDomMessage = (message: Record<string, unknown>): TDomMessageIn
 export const isDomMessage = (message: { type: string }): message is TDomMessageIn =>
   message.type.startsWith('tk:dom-');
 
+const MAX_LEAVE_URL = 8192;
+
+/** How long a page leaving for another site by script waits for the tab's answer before it goes on by itself (a
+ *  parent that does not know the question never answers). */
+export const LEAVE_WAIT_MS = 1500;
+
+/**
+ * A page leaving the slot for another site by script (`location.replace`, the hop back of a sign-in): the slot would
+ * carry the frame to that site directly, past the proxy and its cookies. The navigation is held back and told to the
+ * parent as a redirect; when the tab goes there itself the page stays put, and otherwise it leaves as it asked. A
+ * click, a form and a traversal are the person's and go on untouched; so does a browser without the Navigation API.
+ */
+export const installLeave = (win: any, post: (message: Record<string, unknown>) => void) => {
+  const navigation = win.navigation;
+  const waiting = new Map<string, { timer: number; replace: boolean }>();
+  let passing = '';
+  const leave = (url: string) => {
+    const held = waiting.get(url);
+    if (!held) return;
+    waiting.delete(url);
+    win.clearTimeout(held.timer);
+    passing = url;
+    if (held.replace) win.location.replace(url);
+    else win.location.assign(url);
+  };
+  if (navigation && typeof navigation.addEventListener === 'function') {
+    navigation.addEventListener('navigate', (event: any) => {
+      const to = String(event.destination?.url ?? '');
+      if (to === passing) {
+        passing = '';
+        return;
+      }
+      if (!event.cancelable || event.userInitiated || event.hashChange || event.formData) return;
+      if (event.navigationType !== 'push' && event.navigationType !== 'replace') return;
+      if (event.downloadRequest !== null && event.downloadRequest !== undefined) return;
+      let url: URL;
+      try {
+        url = new win.URL(to);
+      } catch {
+        return;
+      }
+      if (url.protocol !== 'https:' || url.origin === win.location.origin || to.length > MAX_LEAVE_URL)
+        return;
+      event.preventDefault();
+      if (waiting.has(to)) return;
+      waiting.set(to, {
+        timer: win.setTimeout(() => leave(to), LEAVE_WAIT_MS),
+        replace: event.navigationType === 'replace',
+      });
+      post({ type: 'tk:redirect', url: to });
+    });
+  }
+  return (url: string, follow: boolean) => {
+    const held = waiting.get(url);
+    if (!held) return;
+    if (!follow) {
+      leave(url);
+      return;
+    }
+    // The tab opens the site itself and takes this document away; until then the page stays as it is.
+    waiting.delete(url);
+    win.clearTimeout(held.timer);
+  };
+};
+
 export const parseParentMessage = (data: unknown): TParentMessage | null => {
   if (!data || typeof data !== 'object') return null;
   const message = data as Record<string, unknown>;
   if (message.type === 'tk:pick' && typeof message.on === 'boolean')
     return { type: 'tk:pick', on: message.on };
   if (message.type === 'tk:ping') return { type: 'tk:ping' };
+  if (
+    message.type === 'tk:redirect-answer' &&
+    typeof message.url === 'string' &&
+    message.url.length <= MAX_LEAVE_URL &&
+    typeof message.follow === 'boolean'
+  )
+    return { type: 'tk:redirect-answer', url: message.url, follow: message.follow };
   if (
     message.type === 'tk:highlight' &&
     typeof message.selector === 'string' &&
@@ -1583,6 +1657,7 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
     return fits ? el : (query(item.selector) ?? el);
   };
   const setAnchors = core.installAnchors(win, doc, post, findAnchor, core);
+  const answerLeave = core.installLeave(win, post);
 
   const nav = () => {
     if (win.location.href === lastUrl) return;
@@ -1809,6 +1884,7 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
       const message = core.parseParentMessage(bound.messageData ? bound.messageData.call(event) : event.data);
       if (!message) return;
       if (message.type === 'tk:ping') hello();
+      else if (message.type === 'tk:redirect-answer') answerLeave(message.url, message.follow);
       else if (message.type === 'tk:highlight') flash(message.selector);
       else if (message.type === 'tk:pick') setPicking(message.on, false);
       else if (message.type === 'tk:styles') setStyles(message.items);
