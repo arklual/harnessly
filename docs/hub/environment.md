@@ -74,6 +74,7 @@ type EnvResponse = {
   teams: { id: string; name: string; tenantId: string }[];   // for the audience pickers
   // How far the list got: the screen's working machines (not revoked or disabled; of the team when `team` is set),
   // those that reported what they hold, those whose hash is the one the hub computes for them now.
+  // A machine whose list is empty counts as current without a report: the hub sends no first empty list.
   delivery: { machines: number; reported: number; current: number; lastAt: string | null };
 };
 type EnvLayer = {

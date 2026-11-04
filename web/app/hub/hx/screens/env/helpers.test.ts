@@ -301,10 +301,15 @@ describe('the member list', () => {
 
 describe('delivery', () => {
   it('says how far the list got and what did not go in', () => {
-    expect(deliveryTile({ machines: 0, reported: 0, current: 0, lastAt: null }).value).toBe('машин пока нет');
-    expect(deliveryTile({ machines: 4, reported: 4, current: 4, lastAt: null }).value).toContain('4 из 4');
-    expect(deliveryTile({ machines: 4, reported: 0, current: 0, lastAt: null }).value).toContain(
+    expect(deliveryTile({ machines: 0, reported: 0, current: 0, lastAt: null }, 3).value).toBe(
+      'машин пока нет',
+    );
+    expect(deliveryTile({ machines: 4, reported: 4, current: 4, lastAt: null }, 3).value).toContain('4 из 4');
+    expect(deliveryTile({ machines: 4, reported: 0, current: 0, lastAt: null }, 3).value).toContain(
       'ещё не отвечали',
+    );
+    expect(deliveryTile({ machines: 6, reported: 0, current: 6, lastAt: null }, 0).value).toBe(
+      'доставлять пока нечего · 6 машин',
     );
     expect(deliveryIssue({ ok: 2, pending: 1, error: 0, message: null })).toContain(
       'не полностью на 1 машине',
