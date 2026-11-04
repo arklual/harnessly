@@ -147,9 +147,14 @@ const ConnectionBanner = ({ connection, machineName, onRetryNow }: IBannerProps)
             type="button"
             className="hx-net__now"
             disabled={isBusy(retry.phase)}
+            aria-label={t('next.connection.now')}
             onClick={() => retry.run('retry', async () => onRetryNow())}
           >
-            {t('next.connection.now')}
+            {/* On a very narrow screen the button says it shorter, so it never leaves the pill. */}
+            <span className="hx-net__now-long">{t('next.connection.now')}</span>
+            <span className="hx-net__now-short" aria-hidden="true">
+              {t('next.connection.nowShort')}
+            </span>
           </button>
         )}
       </span>
