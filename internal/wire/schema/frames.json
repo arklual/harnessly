@@ -1630,7 +1630,10 @@
         "sentAt": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "null"}]},
         "agentId": {"oneOf": [{"type": "string"}, {"type": "null"}]},
         "model": {"oneOf": [{"type": "string"}, {"type": "null"}]},
-        "md": {"type": "string"}
+        "md": {"type": "string"},
+        "task": {"type": "string"},
+        "opens": {"type": "string"},
+        "failed": {"type": "boolean"}
       }
     },
     "Entry": {

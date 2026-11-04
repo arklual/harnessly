@@ -1507,6 +1507,12 @@ export interface PeerNote {
   agentId: string | null; // a background subagent of this session wrote it: `from` is its task
   model: string | null;
   md: string;
+  /** What a named teammate was started for (its Agent call's description); absent when the feed has no such call. */
+  task?: string;
+  /** The id of the agent's own conversation the pane can open; absent when it has none. */
+  opens?: string;
+  /** The agent this note settles ended in a failure. */
+  failed?: boolean;
 }
 export interface ToolOutput {
   text: string;

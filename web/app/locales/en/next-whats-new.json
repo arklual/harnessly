@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-05d.agentCards.title": "Clear background agent cards",
+  "next.whatsNew.2026-11-05d.agentCards.text": "When background agents finish, the feed shows their task and when, not an internal name. The card is quiet, folded to a couple of lines and opens on a click; files in the report are short chips that open in the pane. Several agents at once are one card.",
   "next.whatsNew.2026-11-05b.noAsk.title": "The agent acts on the page with no questions and no banners",
   "next.whatsNew.2026-11-05b.noAsk.text": "The «Allow/Deny» and «The agent is working» bars are gone: the agent acts on any site at once, and all you see is its cursor. The sites it may not touch are set in Settings → General.",
   "next.whatsNew.2026-11-05a.liveBrowser.title": "Outside sites in a real browser",
