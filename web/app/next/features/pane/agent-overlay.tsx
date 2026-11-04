@@ -15,7 +15,8 @@ const OUT_MS = 180;
 
 interface IAgentCursorProps {
   cursor: IAgentCursorAt | null;
-  frame: RefObject<HTMLIFrameElement | null>;
+  /** The page's box in the stage: the proxy's frame, or the live browser's picture. */
+  frame: RefObject<HTMLElement | null>;
   /** How much the page's screen is scaled in the stage. */
   fit: number;
 }

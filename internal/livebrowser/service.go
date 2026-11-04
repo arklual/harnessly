@@ -67,6 +67,8 @@ type Service struct {
 	// resolve is resolveHost, except in tests, which load pages from the machine.
 	resolve func(host string) (addr, why string)
 	egress  *egress
+	// windows are the pages a tab's page opened, by target id, while they are adopted (watchTargets).
+	windows map[string]*Tab
 
 	vmu      sync.Mutex
 	verdicts map[string]verdict
@@ -93,7 +95,7 @@ func New(cfg Config) *Service {
 	if cfg.Lookup == nil {
 		cfg.Lookup = systemLookup
 	}
-	s := &Service{cfg: cfg, tabs: map[string]*Tab{}, lookup: exec.LookPath, verdicts: map[string]verdict{}}
+	s := &Service{cfg: cfg, tabs: map[string]*Tab{}, lookup: exec.LookPath, verdicts: map[string]verdict{}, windows: map[string]*Tab{}}
 	s.resolve = s.resolveHost
 	return s
 }
@@ -291,8 +293,9 @@ func (s *Service) startLocked(ctx context.Context) error {
 	return nil
 }
 
-// watchTargets takes the browser's new targets: a window one of the tabs opened (target=_blank, window.open) is
-// adopted by that tab — closed, its address opened in the tab instead — so nothing opens out of the pane's sight.
+// watchTargets takes the browser's new pages. The tabs' own pages come from Open; every other page is a window a page
+// opened (target=_blank, window.open, or a window of such a window) and is closed: nothing opens out of the pane's
+// sight. One whose chain of openers leads to a tab is adopted by that tab, which goes to its address instead.
 func (s *Service) watchTargets(c *conn) {
 	events, stop := c.Listen("", 256)
 	defer stop()
@@ -315,25 +318,58 @@ func (s *Service) watchTargets(c *conn) {
 					OpenerID string `json:"openerId"`
 				} `json:"targetInfo"`
 			}
-			if json.Unmarshal(ev.Params, &p) != nil || p.TargetInfo.Type != "page" || p.TargetInfo.OpenerID == "" {
+			if json.Unmarshal(ev.Params, &p) != nil || p.TargetInfo.Type != "page" {
 				continue
 			}
-			if opener := s.tabByTarget(p.TargetInfo.OpenerID); opener != nil {
-				go opener.adoptWindow(p.TargetInfo.TargetID, p.TargetInfo.URL)
+			// Open holds the lock from the page's making to its listing: a tab's own page is listed by now.
+			s.mu.Lock()
+			if s.ownsLocked(p.TargetInfo.TargetID) {
+				s.mu.Unlock()
+				continue
 			}
+			owner := s.ownerLocked(p.TargetInfo.OpenerID)
+			if owner != nil {
+				s.windows[p.TargetInfo.TargetID] = owner
+			}
+			s.mu.Unlock()
+			if owner != nil {
+				go func(id, url string) {
+					owner.adoptWindow(id, url)
+					s.mu.Lock()
+					delete(s.windows, id)
+					s.mu.Unlock()
+				}(p.TargetInfo.TargetID, p.TargetInfo.URL)
+				continue
+			}
+			go func(id string) {
+				ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+				defer cancel()
+				_ = c.Call(ctx, "", "Target.closeTarget", map[string]any{"targetId": id}, nil)
+			}(p.TargetInfo.TargetID)
 		}
 	}
 }
 
-func (s *Service) tabByTarget(targetID string) *Tab {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+func (s *Service) ownsLocked(targetID string) bool {
 	for _, t := range s.tabs {
 		if t.targetID == targetID {
+			return true
+		}
+	}
+	return false
+}
+
+// ownerLocked is the tab a window belongs to: its opener, or the tab its opener was adopted by.
+func (s *Service) ownerLocked(openerID string) *Tab {
+	if openerID == "" {
+		return nil
+	}
+	for _, t := range s.tabs {
+		if t.targetID == openerID {
 			return t
 		}
 	}
-	return nil
+	return s.windows[openerID]
 }
 
 // killGroup ends the browser and its helpers: a term, and a kill for what is still there after a moment. With exited
@@ -375,6 +411,7 @@ func (s *Service) dropLocked() []*Tab {
 		tabs = append(tabs, t)
 	}
 	s.tabs = map[string]*Tab{}
+	s.windows = map[string]*Tab{}
 	if s.egress != nil {
 		s.egress.Close()
 		s.egress = nil

@@ -22,6 +22,8 @@ export const RELEASES = [
   },
   {
     id: '2026-11-05d',
+    items: [{ key: 'liveTools', icon: 'square-mouse-pointer' }],
+    id: '2026-11-05d',
     items: [{ key: 'agentCards', icon: 'message-square-text' }],
   },
   {
