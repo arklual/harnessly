@@ -3311,11 +3311,12 @@
 }
 
 /* Designly's bar on the phone: back, reload, the page's name, picking, the device and «…» stay, a finger
-   wide each; forward and «Поделиться» are in «…». The page's name has the room that is left. The bar's menus are
+   wide each; forward, «Скачать» and «Поделиться» are in «…». The page's name has the room that is left. The bar's menus are
    sheets (.hx-sheet-phone) with their rows a finger tall. */
 @media (max-width: 900px) {
   .hx-browser__bar > .hx-browser__fwd,
-  .hx-browser__bar > .hx-browser__share {
+  .hx-browser__bar > .hx-browser__share,
+  .hx-browser__bar > .hx-browser__download {
     display: none;
   }
   .hx-browser__bar {
@@ -3670,4 +3671,36 @@
 }
 .hx-browser__bar[data-compact='true'] .hx-browser__tool-label {
   display: none;
+}
+/* A page in the list of pages: the row opens it, its own button downloads it (HRN-679). */
+.hx-site-page {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.hx-site-page > .hx-option {
+  flex: 1;
+  min-width: 0;
+}
+.hx-site-page__dl {
+  flex: none;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+.hx-site-page:hover > .hx-site-page__dl,
+.hx-site-page__dl:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .hx-site-page__dl {
+    opacity: 0.75;
+  }
+}
+/* «Скачать»: the rows say what file they make, so the menu is wide enough for them. */
+.hx-dlmenu {
+  min-width: 260px;
+}
+.hx-dlmenu .hx-cmenu__item[data-disabled] {
+  opacity: 0.5;
+  cursor: default;
 }

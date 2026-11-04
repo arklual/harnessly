@@ -2,6 +2,12 @@
 // the address with the pages, the device and size, more — and the page itself in the chosen viewport, in a case when
 // the device has one. The page is the board on the machine's library server, opened in a preview slot of its own.
 import { ChatTerminalSlotContext } from '@/next/features/terminal/chat-terminal';
+import {
+  pageDownloads,
+  projectDownloads,
+  ProjectDownloadMenu,
+  type IProjectDownloadsOf,
+} from '@/next/features/designly/project-downloads';
 import { KEY_SCOPE } from '@/next/features/keys/commands';
 import { useKeyHint } from '@/next/features/keys/keys-help';
 import { useKeys } from '@/next/features/keys/use-keys';
@@ -228,6 +234,8 @@ export interface ISiteViewProps {
   full?: boolean;
   /** Set where the gateway keeps the project's access and the person has something to do there. */
   access?: ISiteAccess;
+  /** «Скачать» (project-downloads.tsx) on the bar, in «Ещё», on a page's row and tab: the project of the pages. */
+  downloads?: Omit<IProjectDownloadsOf, 'board'>;
   /** The page's preview slot, whose record DevTools read; without it the panel is not offered. */
   devtools?: {
     machine: MachineId;
@@ -380,6 +388,7 @@ const SiteView = ({
   guest,
   mode,
   images,
+  downloads,
   full = false,
 }: ISiteViewProps) => {
   const devKey = useKeyHint('site.devtools');
@@ -404,6 +413,10 @@ const SiteView = ({
   /** What the page of a frame said of its way (the bridge's progress); a frame of another page starts without. */
   const [progress, setProgress] = useState<(ILoadProgress & { key: string }) | null>(null);
   const [closing, setClosing] = useState<string | null>(null);
+  // «Скачать страницу…» of one page: from its row in the list of pages or a right click on its tab, at that point.
+  const [pageSaving, setPageSaving] = useState<{ path: string; x: number; y: number; open: boolean } | null>(
+    null,
+  );
   // DevTools under the page, and the settings the board offers in a panel over it.
   const [dev, setDev] = useState(false);
   const [devTab, setDevTab] = useState<TDevTab>(DEV_TAB.console);
@@ -1236,6 +1249,24 @@ const SiteView = ({
       },
     },
   ];
+  // The downloads close «Ещё» and run as jobs; their notices say how it goes.
+  const saving = downloads
+    ? projectDownloads({
+        ...downloads,
+        board: pages.some((p) => p.path === pagePath) ? pagePath : null,
+      })
+    : [];
+  saving.forEach((item, i) =>
+    offered.push({
+      ...item,
+      id: `download-${item.id}`,
+      sep: i === 0 || item.sep,
+      pick: () => {
+        pop.close();
+        item.pick();
+      },
+    }),
+  );
   const moreItems = offered.filter((item) => item != null);
   // On the phone the bar's menus (pages, device, «…») are bottom sheets: a scrim under them, a swipe down closes them.
   const barMenu = pop.shownPop === POP.pages || pop.shownPop === POP.device || pop.shownPop === POP.more;
@@ -1304,6 +1335,11 @@ const SiteView = ({
                       data-kind="page"
                       data-state={closing === x.id ? 'closing' : 'open'}
                       title={`${pageName(path)} — ${title}`}
+                      onContextMenu={(event) => {
+                        if (!downloads || !pages.some((p) => p.path === path)) return;
+                        event.preventDefault();
+                        setPageSaving({ path, x: event.clientX, y: event.clientY, open: true });
+                      }}
                       onClick={(event) => {
                         if ((event.target as Element).closest('.hx-tab__x') || on) return;
                         pop.close();
@@ -1482,23 +1518,40 @@ const SiteView = ({
                   <SheetGrip />
                   <div className="hx-dl-pop__label">{t('next.site.pages')}</div>
                   {pages.map((p) => (
-                    <button
-                      key={p.path}
-                      type="button"
-                      role="menuitem"
-                      className="hx-option"
-                      aria-selected={p.path === pagePath}
-                      onClick={() => {
-                        pop.close();
-                        onNavigate(p.path);
-                      }}
-                    >
-                      <span className="hx-option__text">
-                        <span className="hx-option__name">{p.name}</span>
-                        <span className="hx-option__desc">{p.path}</span>
-                      </span>
-                      <Icon name="check" size="sm" className="hx-option__check" />
-                    </button>
+                    <div key={p.path} className="hx-site-page">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="hx-option"
+                        aria-selected={p.path === pagePath}
+                        onClick={() => {
+                          pop.close();
+                          onNavigate(p.path);
+                        }}
+                      >
+                        <span className="hx-option__text">
+                          <span className="hx-option__name">{p.name}</span>
+                          <span className="hx-option__desc">{p.path}</span>
+                        </span>
+                        <Icon name="check" size="sm" className="hx-option__check" />
+                      </button>
+                      {downloads && (
+                        <button
+                          type="button"
+                          className="hx-head-btn hx-site-page__dl"
+                          aria-label={t('next.download.pageOf', { name: p.name })}
+                          title={t('next.download.page')}
+                          onClick={(event) => {
+                            // The list leaves; the page's downloads open where its button was.
+                            const at = event.currentTarget.getBoundingClientRect();
+                            pop.close();
+                            setPageSaving({ path: p.path, x: at.right, y: at.bottom, open: true });
+                          }}
+                        >
+                          <Icon name="download" size="sm" />
+                        </button>
+                      )}
+                    </div>
                   ))}
                 </div>
               )}
@@ -1726,6 +1779,31 @@ const SiteView = ({
                   {keys && devKey && <kbd>{devKey}</kbd>}
                 </span>
               </button>
+            )}
+            {downloads && pageSaving && (
+              <ProjectDownloadMenu
+                items={pageDownloads({ ...downloads, board: pageSaving.path }, pageSaving.path, 'page')}
+                open={pageSaving.open}
+                onOpenChange={(open) => setPageSaving((now) => now && { ...now, open })}
+                anchor={{ getBoundingClientRect: () => new DOMRect(pageSaving.x, pageSaving.y, 0, 0) }}
+              />
+            )}
+            {downloads && (
+              <ProjectDownloadMenu
+                items={saving}
+                trigger={
+                  <button
+                    type="button"
+                    className="hx-head-btn hx-tipped hx-browser__download"
+                    aria-label={t('next.download.label')}
+                  >
+                    <Icon name="download" />
+                    <span className="hx-tip" data-pos="below" data-align="end">
+                      {t('next.download.label')}
+                    </span>
+                  </button>
+                }
+              />
             )}
             {(pane || access) && (
               <button

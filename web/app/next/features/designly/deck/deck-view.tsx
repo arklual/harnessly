@@ -69,7 +69,7 @@ import {
 } from '@/next/features/designly/image-gen/gen-store';
 import { DeckNotesLine, DeckPager, type IDeckSubsDictation } from '@/next/features/designly/deck/deck-subs';
 import DeckStyle, { DECK_THEMES, deckTheme, useThemeVars } from '@/next/features/designly/deck/deck-style';
-import DeckMenu, { exportDeck, lastRecording } from '@/next/features/designly/deck/deck-menu';
+import DeckMenu, { deckDownloads, exportDeck, lastRecording } from '@/next/features/designly/deck/deck-menu';
 import DeckMdock from '@/next/features/designly/deck/deck-mdock';
 import DeckShow from '@/next/features/designly/deck/deck-show';
 import DeckRec from '@/next/features/designly/deck/deck-rec';
@@ -395,6 +395,8 @@ const DeckView = (props: IDeckViewProps) => {
     if (to !== null) go(to);
   };
   const togglePop = (which: TPop) => setPop((now) => (now === which ? null : which));
+  // «Скачать» on the bar; «Ещё» opens it too.
+  const [downloadOn, setDownloadOn] = useState(false);
   const openPanel = (on: TDeckTab) => {
     setTab(on);
     setPanel((now) => (now === DECK_PANEL.off ? DECK_PANEL.dock : now));
@@ -890,6 +892,9 @@ const DeckView = (props: IDeckViewProps) => {
         onFull={() => onKey(DECK_KEY.full)}
         onVideoLink={() => onShare?.()}
         onDownloadMp4={() => runExport('mp4', rec?.summary.id)}
+        downloads={deckDownloads(deck, mayEdit, (format) => runExport(format))}
+        downloadOn={downloadOn}
+        onDownloadOn={setDownloadOn}
       />
 
       {!embed && (
@@ -1108,9 +1113,11 @@ const DeckView = (props: IDeckViewProps) => {
       {shownPop.value === POP.menu && (
         <DeckMenu
           state={shownPop.state}
-          deck={deck}
           edit={edit}
-          onExport={runExport}
+          onDownload={() => {
+            setPop(null);
+            setDownloadOn(true);
+          }}
           onGuest={() => {
             setPop(null);
             setLmode(DECK_OPENS.slides);

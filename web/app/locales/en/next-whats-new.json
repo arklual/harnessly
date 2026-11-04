@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-04r.sinopiaDownload.title": "Download in Sinopia",
+  "next.whatsNew.2026-11-04r.sinopiaDownload.text": "The Download button on the bar: this page as a PDF, one HTML file or a PNG, all pages as a PDF, the whole project as a ZIP. A deck and a video have their formats in the same menu. A page also downloads from the list of pages or a right click on its tab.",
   "next.whatsNew.2026-11-04q.vaultLogin.title": "Sign in from the safe in the pane's browser",
   "next.whatsNew.2026-11-04q.vaultLogin.text": "When the safe holds a password for the site open in the pane, the key button in the browser's bar signs you in: pick the account and the page fills its form itself. Neither the chat nor the agent sees the password.",
   "next.whatsNew.2026-11-04p.siteHops.title": "Sign-in to our sites stays in the pane",

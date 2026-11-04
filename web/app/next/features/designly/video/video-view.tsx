@@ -25,6 +25,7 @@ import {
 import DeckStyle, { DECK_THEMES, deckTheme, useThemeVars } from '@/next/features/designly/deck/deck-style';
 import DeckShare from '@/next/features/designly/deck/deck-share';
 import { shareFormatsOf } from '@/next/features/designly/video/share-view';
+import { DOWNLOAD_UNIT, projectDownloads } from '@/next/features/designly/project-downloads';
 import VideoBar from '@/next/features/designly/video/video-bar';
 import VideoComments from '@/next/features/designly/video/video-comments';
 import VideoPanel, {
@@ -86,6 +87,8 @@ export interface IVideoViewProps {
   viewing?: boolean;
   /** «Редактировать» / «Запросить доступ» while looking, «Просмотр» while editing; absent in the pane of a chat. */
   mode?: ISiteMode;
+  /** The person may change the project: «Скачать» offers its files as archives too. */
+  mayEdit?: boolean;
   maxed: boolean;
   /** Null where there is nothing to widen: the full Sinopia view opens its sidebar from the rail itself. */
   onToggleMax: (() => void) | null;
@@ -370,6 +373,18 @@ const VideoView = (props: IVideoViewProps) => {
         badge={renderBadge(info)}
         onShare={onShare}
         shareOn={pop === POP.share}
+        downloads={[
+          {
+            id: 'mp4',
+            icon: 'clapperboard',
+            label: t('next.download.videoMp4'),
+            pick: () => setPop(POP.render),
+          },
+          ...projectDownloads(
+            { machine, artifact: id, board: path, archives: props.mayEdit === true },
+            DOWNLOAD_UNIT.scene,
+          ).map((item, i) => (i === 0 ? { ...item, sep: true } : item)),
+        ]}
       />
 
       {!embed && !viewing && (

@@ -636,6 +636,7 @@ const DesignlySiteBody = ({
       access={shareButton}
       devtools={viewing ? undefined : { machine, slot: slotOrigin, artifact: id }}
       images={!viewing && mayEdit && project ? { machine, artifact: id } : undefined}
+      downloads={project ? { machine, artifact: id, archives: mayEdit } : undefined}
       memoryKey={id}
     />
   );

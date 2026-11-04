@@ -7,6 +7,7 @@ import ModeButton from '@/next/features/designly/mode-button';
 import type { ISiteMode } from '@/next/features/designly/site-view';
 import { RENDER_BADGE, type TRenderBadge } from '@/next/features/designly/video/video-model';
 import { VIDEO_SOURCE, type TVideoFormat, type TVideoSource } from '@/next/features/designly/video/types';
+import { ProjectDownloadMenu, type IDownloadItem } from '@/next/features/designly/project-downloads';
 
 export interface IVideoBarProps {
   /** The switch between looking and editing; absent in the pane of a chat. */
@@ -36,6 +37,8 @@ export interface IVideoBarProps {
   /** Absent: the person may not share this video. */
   onShare?: () => void;
   shareOn: boolean;
+  /** «Скачать»: the MP4, the scene on screen and every scene, the project as a ZIP. */
+  downloads?: readonly IDownloadItem[];
 }
 
 interface IBarButtonProps {
@@ -178,6 +181,24 @@ const VideoBar = (p: IVideoBarProps) => (
           onClick={p.onRender}
         />
       </>
+    )}
+    {p.downloads && (
+      <ProjectDownloadMenu
+        items={p.downloads}
+        trigger={
+          <button
+            type="button"
+            className="hx-btn"
+            data-variant="ghost"
+            data-size="sm"
+            data-shape="icon"
+            data-k="download"
+            aria-label={t('next.download.label')}
+          >
+            <Icon name="download" />
+          </button>
+        }
+      />
     )}
     <BarButton
       k="share"
