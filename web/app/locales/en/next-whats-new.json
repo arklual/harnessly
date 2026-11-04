@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-04c.sidebar.title": "A smoother sidebar",
+  "next.whatsNew.2026-11-04c.sidebar.text": "It folds in one motion, the chat under the pointer stays the same, and the logo or any empty spot opens it again. Dragging favorites no longer jumps.",
+  "next.whatsNew.2026-11-04c.askCard.title": "Tidier agent questions",
+  "next.whatsNew.2026-11-04c.askCard.text": "The question, the queue and the field are now one block of one width, and nothing wraps or overlaps in the narrow chat beside a design.",
+  "next.whatsNew.2026-11-04c.startAttach.title": "Attach anything from the start page",
+  "next.whatsNew.2026-11-04c.startAttach.text": "The «+» menu on the start page has the same items as in a chat: a design, a document, a board, a task or MR, apps. An attached design just goes into the field.",
   "next.whatsNew.2026-11-04b.designChat.title": "The design chat: its place and handoff",
   "next.whatsNew.2026-11-04b.designChat.text": "Pick where the chat stands from a labelled list in its header. Its «⋯» menu continues the chat in another model or on another machine, and the new chat stays beside the design.",
   "next.whatsNew.2026-11-04b.designCanvas.title": "The design fills the window",
