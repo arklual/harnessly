@@ -217,7 +217,7 @@
   transform: rotate(45deg);
 }
 .hx-plus {
-  width: 248px;
+  width: 296px;
   padding: 4px;
   border-radius: var(--hx-radius-md);
   border: 1px solid var(--hx-border-strong);
@@ -261,8 +261,9 @@
   white-space: nowrap;
 }
 .hx-plus__hint {
-  flex: none;
-  max-width: 40%;
+  /* The quiet words give way first, so a name is not cut while its hint is whole. */
+  flex: 0 100 auto;
+  max-width: 50%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

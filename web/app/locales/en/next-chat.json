@@ -360,6 +360,7 @@
   "next.attach.computerFile": "File from this computer",
   "next.attach.project": "Project file",
   "next.attach.projectHint": "from the chat's folder",
+  "next.attach.projectHintHome": "from the project's folder",
   "next.attach.design": "Design",
   "next.attach.designHint": "{design}",
   "next.attach.doc": "Document",

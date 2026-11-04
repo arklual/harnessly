@@ -86,7 +86,6 @@ import type { IPlusApps } from '@/next/features/composer/apps-pane';
 import ChatAppsRow from '@/next/features/app-main/chat-apps-row';
 import { useInstalledApps } from '@/next/features/app-views/api';
 import { useChatApps } from '@/next/bindings/use-chat-apps';
-import { openAttached } from '@/next/features/pane/open-attached';
 import { REFS_MAX, type MessageRef } from '@/next/protocol/v2';
 import { limitPlaceholder } from '@/next/features/chat/limit';
 import { machineNow } from '@/next/core/clock';
@@ -346,8 +345,8 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
     [rows, conv],
   );
 
-  // What «+» attaches besides files: places of the machine and the team, kept in the draft like the files. A design
-  // opens at once in this chat's pane, so the person sees what the agent is pointed at.
+  // What «+» attaches besides files: places of the machine and the team, kept in the draft like the files. A pick only
+  // adds the chip, a design too: it opens in the pane from the chip, when the person asks.
   const cwd = record?.cwd ?? null;
   const attachedKeys = useMemo(() => new Set(refs.map(refKey)), [refs]);
   const attach = useMemo<IPlusAttach | null>(
@@ -356,10 +355,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
         ? {
             scope: { machine, cwd },
             attached: attachedKeys,
-            onAttach: (row) => {
-              addDraftRef(conv, row.ref, REFS_MAX);
-              if (row.ref.kind === 'design') openAttached(row.ref);
-            },
+            onAttach: (row) => addDraftRef(conv, row.ref, REFS_MAX),
           }
         : null,
     [record, machine, cwd, attachedKeys, conv],
