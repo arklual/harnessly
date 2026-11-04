@@ -30,6 +30,8 @@ const MAX_HTML = 2048;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const str = (v: unknown, max: number): string => (typeof v === 'string' ? v.slice(0, max) : '');
+/** One line: the page's words go into the chat's field, where a line break would start a line of their own. */
+const line = (v: string): string => v.replace(/\s+/g, ' ').trim();
 
 const httpUrl = (v: unknown): string | null => {
   if (typeof v !== 'string') return null;
@@ -44,9 +46,9 @@ const httpUrl = (v: unknown): string | null => {
 const componentOf = (v: unknown): IFramePicked['component'] => {
   if (!isRecord(v) || typeof v.name !== 'string' || !v.name) return null;
   const source = isRecord(v.source) ? v.source : null;
-  const file = source && typeof source.file === 'string' ? source.file.slice(0, MAX_TEXT) : null;
-  const line = source && isNum(source.line) ? Math.floor(source.line) : null;
-  return { name: v.name.slice(0, MAX_TEXT), file, line };
+  const file = source && typeof source.file === 'string' ? line(source.file.slice(0, MAX_TEXT)) : null;
+  const at = source && isNum(source.line) ? Math.floor(source.line) : null;
+  return { name: line(v.name.slice(0, MAX_TEXT)), file, line: at };
 };
 
 const pickedOf = (m: Record<string, unknown>): IFramePicked | null => {
@@ -55,11 +57,11 @@ const pickedOf = (m: Record<string, unknown>): IFramePicked | null => {
   if (typeof m.selector !== 'string' || !m.selector || url === null || !isRecord(rect)) return null;
   if (!isNum(rect.x) || !isNum(rect.y) || !isNum(rect.width) || !isNum(rect.height)) return null;
   return {
-    selector: m.selector.slice(0, MAX_SELECTOR),
+    selector: line(m.selector.slice(0, MAX_SELECTOR)),
     tag: str(m.tag, 40)
       .toLowerCase()
       .replace(/[^a-z0-9-]/g, ''),
-    text: str(m.text, MAX_TEXT),
+    text: line(str(m.text, MAX_TEXT)),
     rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
     html: str(m.outerHTML, MAX_HTML),
     component: componentOf(m.component),
@@ -126,7 +128,7 @@ export const pickedWords = (
   labels: IPickedLabels,
 ): string => {
   const lines = [`${labels.element} ${pageUrl}`];
-  const text = picked.text.replace(/\s+/g, ' ').trim();
+  const { text } = picked;
   const what = text
     ? `<${picked.tag}> ${inlineCode(picked.selector)} — «${text}»`
     : `<${picked.tag}> ${inlineCode(picked.selector)}`;
