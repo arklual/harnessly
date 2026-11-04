@@ -87,7 +87,8 @@ export interface IDesignlySiteProps {
   /** The chat the person came from: the design's chat column shows it. */
   chat?: string | null;
   maxed: boolean;
-  onToggleMax: () => void;
+  /** Null where there is nothing to widen: the full Sinopia view opens its sidebar from the rail itself. */
+  onToggleMax: (() => void) | null;
   onOpenDrawer: () => void;
   /** The project is not in the library (deleted, wrong address). */
   onMissing: () => void;

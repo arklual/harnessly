@@ -180,7 +180,8 @@ export interface ISiteViewProps {
   onCopyLink: () => void;
   onRetry: () => void;
   onOpenDrawer: () => void;
-  onToggleMax: () => void;
+  /** Null where there is nothing to widen: the full Sinopia view opens its sidebar from the rail itself. */
+  onToggleMax: (() => void) | null;
   maxed: boolean;
   /** The chat beside the site and the field over it; without it the design is only looked at. */
   stage?: ISiteStage;
@@ -1269,7 +1270,7 @@ const SiteView = ({
                   </span>
                 </button>
               )}
-              {!guest && (
+              {!guest && onToggleMax && (
                 <button
                   type="button"
                   className="hx-head-btn hx-tipped hx-strip__max"

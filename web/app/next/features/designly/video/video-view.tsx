@@ -83,7 +83,8 @@ export interface IVideoViewProps {
   pane?: { onBack: () => void };
   access?: ISiteAccess;
   maxed: boolean;
-  onToggleMax: () => void;
+  /** Null where there is nothing to widen: the full Sinopia view opens its sidebar from the rail itself. */
+  onToggleMax: (() => void) | null;
   onOpenDrawer: () => void;
   /** What shows until the shell is built: the site view of the same project. */
   fallback: ReactNode;

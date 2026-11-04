@@ -947,7 +947,7 @@ const Shell = ({ owner }: IShellProps) => {
             chat={route.chat ?? null}
             access={route.access ?? null}
             toolPane={pane.header}
-            onToggleMax={toggleRail}
+            onToggleMax={null}
             onOpenDrawer={() => setDrawerOpen(true)}
             onMissing={() => goTo({ kind: ROUTE.designly }, { replace: true })}
           />
