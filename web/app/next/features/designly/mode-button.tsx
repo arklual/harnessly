@@ -1,9 +1,9 @@
 // The mode of a project in its bar: what the screen is in, with the way to the other mode beside it. Looking: «Макет»
 // and «Редактировать» (or «Запросить доступ»); editing: «Редактирование макета» and a quiet eye back to looking. The
 // site's bar, a deck's, a video's and an app document's draw the same switch.
+import '@/next/styles/mode.css';
 import type { ISiteMode } from '@/next/features/designly/site-view';
 import Icon from '@/next/ui/icon';
-import '@/next/styles/mode.css';
 
 /** compact: a phone's bar, the mode said by its icon only. */
 const ModeButton = ({ mode, compact = false }: { mode: ISiteMode; compact?: boolean }) => {

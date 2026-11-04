@@ -10,7 +10,7 @@ import (
 func TestSessionPersonIsTheAddressOfTheSession(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	for sub, want := range map[any]string{
-		" Se.Chernyshev@Ticksly.ru ": "se.chernyshev@ticksly.ru",
+		" Ann.Example@Example.org ": "ann.example@example.org",
 		"machine-agent":              "",
 		"":                           "",
 		42:                           "",

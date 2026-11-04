@@ -64,14 +64,14 @@ func TestClaimOwnerlessNamesThePersonOfTheSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := pagesAPI(l)
-	a.Person = func(*http.Request) string { return "se.chernyshev@example.com" }
+	a.Person = func(*http.Request) string { return "ann.example@example.com" }
 	r := httptest.NewRequest(http.MethodPost, "/claim", strings.NewReader(`{"project":"free"}`))
 	r.Header.Set("Content-Type", "application/json")
 	if c := a.ClaimProject(r).Status; c != 200 {
 		t.Fatalf("claim: %d", c)
 	}
 	o, ok := l.ReadOwner("free")
-	if !ok || o.Person != "se.chernyshev@example.com" || o.Name != "se.chernyshev" || o.User != "se" || !o.Claimed {
+	if !ok || o.Person != "ann.example@example.com" || o.Name != "ann.example" || o.User != "se" || !o.Claimed {
 		t.Fatalf("owner file: %+v %v", o, ok)
 	}
 	// Not this runtime's person: the runtime does not resend the claim in their name.
@@ -105,11 +105,11 @@ func TestSetOwnerAsNamesTheMaker(t *testing.T) {
 	root := t.TempDir()
 	makeProject(t, root, "made", "Made", "")
 	l := accessLibrary(t, root)
-	if err := l.SetOwnerAs("made", " Se.Chernyshev@Example.com "); err != nil {
+	if err := l.SetOwnerAs("made", " Ann.Example@Example.com "); err != nil {
 		t.Fatal(err)
 	}
 	o, ok := l.ReadOwner("made")
-	if !ok || o.V != 2 || !o.Private || o.Claimed || o.Person != "se.chernyshev@example.com" || o.User != "se" {
+	if !ok || o.V != 2 || !o.Private || o.Claimed || o.Person != "ann.example@example.com" || o.User != "se" {
 		t.Fatalf("owner file: %+v %v", o, ok)
 	}
 	// No address: the runtime's own person, as before.
