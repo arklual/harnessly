@@ -118,7 +118,7 @@ const HomeComposer = ({
   const mentions = useMentions(NEW_CHAT);
   const stash = useFieldStash(NEW_CHAT);
   const uploads = useUploads(machine, NEW_CHAT, files);
-  const { notice: voiceNotice, insert, ...voice } = useVoice(machine, text, setText, read);
+  const { notice: voiceNotice, insert, ...voice } = useVoice(machine, text, setText, read, NEW_CHAT);
   const takes = useTakesMenu(insert);
   const [creating, setCreating] = useState(false);
   // Enter pressed before the machine's list arrives waits for it and then sends, instead of being lost.
