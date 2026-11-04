@@ -30,7 +30,15 @@ describe('the notice of a removed key', () => {
 });
 
 describe('the notice of a recording that was not recognized (HRN-674)', () => {
-  const base = { kind: 'voice' as const, ms: 159_000, more: 0, onDrop: async () => {} };
+  const base = { kind: 'voice' as const, ms: 159_000, more: 0, waiting: false, onDrop: async () => {} };
+
+  it('without a link says it waits for the machine and offers only Delete', () => {
+    render(<DockBar notice={{ ...base, waiting: true, busy: false, failure: null, onRetry: vi.fn() }} />);
+    expect(screen.getByText('Recording 2:39 is kept')).toBeTruthy();
+    expect(screen.getByText('I will recognize it when the machine is back')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Recognize' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Delete' }).hasAttribute('disabled')).toBe(false);
+  });
 
   it('starts the recognition on the press', async () => {
     const onRetry = vi.fn();

@@ -41,7 +41,8 @@ const DockBar = ({ notice }: { notice: DockNotice | null }) => {
   let held = false;
   let actions: IAction[] = [];
   if (value.kind === 'off') {
-    title = t('next.dockBar.off');
+    title = t('next.dockBar.off', { machine: value.machine });
+    sub = t('next.dockBar.offSub');
     quiet = true;
   } else if (value.kind === 'machine') {
     title = t('next.dockBar.machine', { machine: value.machine });
@@ -49,16 +50,30 @@ const DockBar = ({ notice }: { notice: DockNotice | null }) => {
     actions = [{ key: 'stop', label: t('next.dockBar.stop'), variant: 'ghost', run: value.onStop }];
   } else if (value.kind === 'voice') {
     icon = 'mic';
-    title = t('next.dockBar.voice', { length: duration(value.ms) });
     held = value.busy;
-    if (value.busy) sub = t('next.voice.recognizing');
-    else if (value.failure) sub = value.failure;
-    else if (value.more > 0) sub = t('next.dockBar.voiceMore', { n: value.more });
-    const onRetry = value.onRetry;
-    actions = [
-      { key: 'retry', label: t('next.dockBar.voiceRetry'), busy: value.busy, run: async () => onRetry() },
-      { key: 'drop', label: t('next.dockBar.voiceDrop'), variant: 'ghost', run: value.onDrop },
-    ];
+    const drop: IAction = {
+      key: 'drop',
+      label: t('next.dockBar.voiceDrop'),
+      variant: 'ghost',
+      run: value.onDrop,
+    };
+    if (value.waiting && !value.busy) {
+      // Nothing to press but «Удалить»: the take is recognized by itself when the machine is back.
+      title = t('next.dockBar.voiceKept', { length: duration(value.ms) });
+      sub = t('next.dockBar.voiceWaiting');
+      quiet = true;
+      actions = [drop];
+    } else {
+      title = t('next.dockBar.voice', { length: duration(value.ms) });
+      if (value.busy) sub = t('next.voice.recognizing');
+      else if (value.failure) sub = value.failure;
+      else if (value.more > 0) sub = t('next.dockBar.voiceMore', { n: value.more });
+      const onRetry = value.onRetry;
+      actions = [
+        { key: 'retry', label: t('next.dockBar.voiceRetry'), busy: value.busy, run: async () => onRetry() },
+        drop,
+      ];
+    }
   } else if (value.kind === 'key') {
     icon = 'key-round';
     title = t('next.dockBar.keyGone', { vendor: value.vendor });

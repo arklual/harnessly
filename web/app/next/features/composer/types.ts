@@ -57,11 +57,13 @@ export type DockNotice =
       more: number;
       busy: boolean;
       failure: string | null;
+      /** No link to the machine: the take waits for it and is recognized by itself when it is back. */
+      waiting: boolean;
       onRetry: () => void;
       onDrop: () => Promise<unknown>;
     }
-  /** The machine of the chat is switched off: the chat is a read-only copy. */
-  | { kind: 'off' }
+  /** The machine of the chat has been switched off for a while: what is written waits for it and goes by itself. */
+  | { kind: 'off'; machine: string }
   | { kind: 'machine'; machine: string; onStop: () => Promise<unknown> }
   /** The key of the chat's vendor was removed: it can be added again or the chat continued in another model. */
   | { kind: 'key'; vendor: string; onOpen: () => void; onContinue: (() => void) | null }
