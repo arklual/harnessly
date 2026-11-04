@@ -330,17 +330,24 @@
   };
   // Whether what has the focus takes a password or card details: keys go nowhere then. A frame's inside cannot be
   // read from here, so a focused frame counts as one.
+  const activeFrame = () => {
+    const tag = tagOf(focused());
+    return tag === 'iframe' || tag === 'frame';
+  };
   const activeSecret = () => {
     const el = focused();
     if (!el) return false;
-    const tag = tagOf(el);
-    if (tag === 'iframe' || tag === 'frame') return true;
-    return isSecret(el);
+    return activeFrame() || isSecret(el);
+  };
+  // Whether the element holds the focus (itself, or something inside it for an editable block).
+  const holds = (el) => {
+    const now = focused();
+    return !!now && (now === el || el.contains(now));
   };
   // Whether a point of the element is the element's own (not under a layer the page put over it): the browser's
   // click lands on what is at the point, so a covered element is not clicked.
-  const covered = (el, rect) => {
-    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  const covered = (el, x, y) => {
+    const hit = document.elementFromPoint(x, y);
     if (!hit) return true;
     if (hit === el || el.contains(hit)) return false;
     // A label's control, a control's label: the click reaches the same thing.
@@ -354,6 +361,10 @@
   // browser's.
   globalThis.__hxAct = async (act) => {
     try {
+      // The site the person allowed, checked on the very document the action runs on.
+      if (act.host && location.hostname.toLowerCase() !== String(act.host).toLowerCase()) {
+        return fail(`The page is on another site now (${location.hostname || 'no site'}), not ${act.host}: the person has to allow it; take a snapshot.`);
+      }
       switch (act.op) {
         case 'snapshot':
           return { ok: true, text: snapshot() };
@@ -364,7 +375,7 @@
         case 'wait':
           return await wait(act);
         case 'active':
-          return { ok: true, text: '', rect: activeBox(), secret: activeSecret() };
+          return { ok: true, text: '', rect: activeBox(), secret: activeSecret(), frame: activeFrame() };
         case 'scroll':
           if (!act.ref) {
             if (act.dy === undefined) return fail('scroll needs a ref or dy.');
@@ -379,6 +390,11 @@
       if ('fail' in found) return found.fail;
       const el = found.el;
       const what = describe(el);
+      if (act.op === 'hit') {
+        // Right before the browser's click, without moving anything: what is at the point is still this element.
+        if (!visible(el) || covered(el, act.x, act.y)) return fail(`The ${what} [${act.ref}] moved or got covered before the click: it was not clicked; take a snapshot.`);
+        return { ok: true, text: what, rect: box(el) };
+      }
       if (act.op !== 'scroll' && !visible(el)) return fail(`The ${what} [${act.ref}] is not shown on the page now.`);
       bringIntoView(el);
       const rect = box(el);
@@ -389,7 +405,12 @@
           return { ok: true, text: `found ${what}`, rect };
         case 'prepare':
           if (act.for === 'click' && el.disabled === true) return fail(`The ${what} is disabled.`);
-          if (covered(el, rect)) return fail(`The ${what} [${act.ref}] is covered by something else on the page: it cannot be clicked now.`);
+          if (covered(el, rect.x + rect.width / 2, rect.y + rect.height / 2)) return fail(`The ${what} [${act.ref}] is covered by something else on the page: it cannot be clicked now.`);
+          return { ok: true, text: what, rect };
+        case 'holds':
+          // Right before the Enter of a submit: the field typed into still has the focus.
+          if (!holds(el)) return fail(`The ${what} [${act.ref}] lost the focus before Enter: nothing was submitted; take a snapshot.`);
+          if (isSecret(el)) return fail(SECRET_REFUSAL);
           return { ok: true, text: what, rect };
         case 'select': {
           const result = select(el, act.value);

@@ -35,6 +35,8 @@ type Act struct {
 	Input  string `json:"input"`
 	// Host is the site the person let the agent act on: a page that moved to another site since is not acted on.
 	Host string `json:"host"`
+	// x, y: the point of a hit check, the browser's own.
+	x, y float64
 }
 
 // Rect is an element's box in the page's viewport, CSS pixels.
@@ -69,6 +71,7 @@ type scriptResult struct {
 	Rect   *Rect  `json:"rect"`
 	What   string `json:"what"`
 	Secret bool   `json:"secret"`
+	Frame  bool   `json:"frame"`
 }
 
 const secretRefusal = "This field takes a password or card details: the person types it themselves."
@@ -118,6 +121,14 @@ func (t *Tab) Act(ctx context.Context, a Act) Acted {
 		}
 		text := r.Text
 		if a.Submit {
+			// The Enter is the browser's: the field has to hold the focus still, on the same site.
+			h, err := t.script(ctx, Act{Op: "holds", Ref: a.Ref, Host: a.Host})
+			if err != nil {
+				return actFail(a.ID, err.Error())
+			}
+			if !h.OK {
+				return h.acted(a.ID)
+			}
 			if err := t.press(ctx, "Enter"); err != nil {
 				return actFail(a.ID, err.Error())
 			}
@@ -125,7 +136,7 @@ func (t *Tab) Act(ctx context.Context, a Act) Acted {
 		}
 		return Acted{ID: a.ID, OK: true, Text: note(text), Rect: r.Rect}
 	case "click", "hover":
-		r, err := t.script(ctx, Act{Op: "prepare", Ref: a.Ref, Value: a.Op})
+		r, err := t.script(ctx, Act{Op: "prepare", Ref: a.Ref, Value: a.Op, Host: a.Host})
 		if err != nil {
 			return actFail(a.ID, err.Error())
 		}
@@ -139,11 +150,14 @@ func (t *Tab) Act(ctx context.Context, a Act) Acted {
 		if a.Op == "hover" {
 			return Acted{ID: a.ID, OK: true, Text: "hovered " + r.Text, Rect: r.Rect}
 		}
-		// The page may have moved under the pointer: the click is the browser's, so the site is checked again.
-		if now, err := t.Info(); err == nil {
-			if why := offSite(now.URL, a.Host); why != "" {
-				return actFail(a.ID, why)
-			}
+		// The click is the browser's and lands on whatever is at the point: right before it, the document is asked
+		// whether that is still this element, on the site the person allowed.
+		h, err := t.script(ctx, Act{Op: "hit", Ref: a.Ref, Host: a.Host, x: x, y: y})
+		if err != nil {
+			return actFail(a.ID, err.Error())
+		}
+		if !h.OK {
+			return h.acted(a.ID)
 		}
 		if err := t.Mouse("mousePressed", x, y, "left", 1, 0, 1); err != nil {
 			return actFail(a.ID, err.Error())
@@ -156,23 +170,25 @@ func (t *Tab) Act(ctx context.Context, a Act) Acted {
 		if a.Key == "" {
 			return actFail(a.ID, "press needs a key.")
 		}
-		if !movesOnly(a.Key) {
-			// A key is the browser's key: it would type, delete or paste in a password field like anyone's. Only the
-			// keys that move about are sent while such a field has the focus.
-			r, err := t.script(ctx, Act{Op: "active"})
-			if err != nil {
-				return actFail(a.ID, err.Error())
-			}
-			if r.Secret {
-				return actFail(a.ID, secretRefusal)
-			}
+		// A key is the browser's key: it would type, delete or paste in a password field like anyone's, and inside a
+		// frame it reaches a document that cannot be read from here. Only the keys that move about are sent while a
+		// secret field has the focus; nothing is sent into a frame.
+		r, err := t.script(ctx, Act{Op: "active", Host: a.Host})
+		if err != nil {
+			return actFail(a.ID, err.Error())
+		}
+		if r.Frame {
+			return actFail(a.ID, "The focus is inside a frame of the page, which the agent cannot read: keys are not sent there.")
+		}
+		if r.Secret && !movesOnly(a.Key) {
+			return actFail(a.ID, secretRefusal)
 		}
 		if err := t.press(ctx, a.Key); err != nil {
 			return actFail(a.ID, err.Error())
 		}
 		text := note("pressed " + a.Key)
 		var rect *Rect
-		if r, err := t.script(ctx, Act{Op: "active"}); err == nil {
+		if r, err := t.script(ctx, Act{Op: "active", Host: a.Host}); err == nil {
 			rect = r.Rect
 		}
 		return Acted{ID: a.ID, OK: true, Text: text, Rect: rect}
@@ -322,7 +338,13 @@ func keyOf(chord string) keyPress {
 // or a new document since the last one).
 func (t *Tab) script(ctx context.Context, a Act) (scriptResult, error) {
 	arg := map[string]any{"op": a.Op, "ref": a.Ref}
+	if a.Host != "" {
+		// The site is checked by the script on the document it runs on, not on a cached address.
+		arg["host"] = a.Host
+	}
 	switch a.Op {
+	case "hit":
+		arg["x"], arg["y"] = a.x, a.y
 	case "wait":
 		if a.Text != "" {
 			arg["text"] = a.Text

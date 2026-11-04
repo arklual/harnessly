@@ -21,6 +21,10 @@ const actPage = `<!doctype html><title>Форма</title><body>
 <a href="/two">Вторая</a>
 <button id="later" onclick="setTimeout(() => { document.body.insertAdjacentHTML('beforeend', '<p>Появилось</p>') }, 300)">Потом</button>
 <div style="position: relative; width: 200px; height: 40px"><button id="under">Накрытая</button><div style="position: absolute; inset: 0; background: rgba(0,0,0,.2)"></div></div>
+<iframe id="frame" src="about:blank" title="Рамка" style="width: 100px; height: 30px"></iframe>
+<button id="mover" onmouseover="this.style.visibility='hidden'">Убегает</button>
+<button id="focusframe" onclick="document.getElementById('frame').focus()">В рамку</button>
+<input name="shy" oninput="this.blur()" placeholder="Робкое">
 <div style="height: 3000px"></div>
 <a href="/bottom" id="bottom">Внизу</a>
 </body>`
@@ -107,6 +111,17 @@ func TestAgentActsOnThePage(t *testing.T) {
 	if r := tab.Act(ctx, Act{ID: "2d", Op: "click", Ref: ref(`button "Накрытая"`)}); r.OK || !strings.Contains(r.Text, "covered") {
 		t.Fatalf("a covered element: %+v", r)
 	}
+	// Keys are not sent into a frame, whatever they are: its document cannot be read from here.
+	if r := tab.Act(ctx, Act{ID: "2d1", Op: "click", Ref: ref(`button "В рамку"`)}); !r.OK {
+		t.Fatalf("focusing the frame: %+v", r)
+	}
+	if r := tab.Act(ctx, Act{ID: "2d2", Op: "press", Key: "Tab"}); r.OK || !strings.Contains(r.Text, "frame") {
+		t.Fatalf("a key into the frame: %+v", r)
+	}
+	// An element that leaves the point between the preparation and the click is not clicked.
+	if r := tab.Act(ctx, Act{ID: "2d3", Op: "click", Ref: ref(`button "Убегает"`)}); r.OK || !strings.Contains(r.Text, "moved or got covered") {
+		t.Fatalf("a moving element: %+v", r)
+	}
 	// The site the person allowed is the one acted on.
 	if r := tab.Act(ctx, Act{ID: "2e", Op: "snapshot", Host: "other.test"}); r.OK || !strings.Contains(r.Text, "another site now (127.0.0.1)") {
 		t.Fatalf("another site: %+v", r)
@@ -147,6 +162,10 @@ func TestAgentActsOnThePage(t *testing.T) {
 	// A press of Tab moves the focus; the box of what is focused comes back.
 	if r := tab.Act(ctx, Act{ID: "10", Op: "press", Key: "Tab"}); !r.OK || r.Rect == nil {
 		t.Fatalf("press: %+v", r)
+	}
+	// A field that loses the focus before the Enter of a submit gets no Enter.
+	if r := tab.Act(ctx, Act{ID: "10a", Op: "type", Ref: ref(`textbox "Робкое"`), Text: "x", Submit: true}); r.OK || !strings.Contains(r.Text, "lost the focus") {
+		t.Fatalf("submit after the focus left: %+v", r)
 	}
 	// Typing with submit sends the form: the page moves, the answer says so.
 	r := tab.Act(ctx, Act{ID: "11", Op: "type", Ref: ref(`textbox "Запрос"`), Text: "билеты", Submit: true})
