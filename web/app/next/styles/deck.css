@@ -1317,7 +1317,8 @@
   left: 10px;
   right: 10px;
   bottom: 84px;
-  --sw: min(416px, calc(100cqw - 44px));
+  /* As big as the pane lets it: its width, or its height less the bar, the strip, the notes and the pager. */
+  --sw: min(calc(100cqw - 44px), calc((100cqh - 300px) * 16 / 9));
   justify-content: center;
   padding-top: 0;
 }
