@@ -143,6 +143,10 @@ export const DEVICES: readonly IDevice[] = [
   { id: 'fhd', icon: 'monitor', group: DEVICE_GROUP.computers, vw: 1920, vh: 1080 },
 ];
 
+/** A phone or a tablet turns (lying: its width and height swapped); «По окну» and the computers do not. */
+export const canRotate = (device: IDevice): boolean =>
+  device.group === DEVICE_GROUP.phones || device.group === DEVICE_GROUP.tablets;
+
 export const deviceOf = (id: string): IDevice =>
   DEVICES.find((d) => d.id === id) ?? DEVICES.find((d) => d.id === 'fill') ?? DEVICES[0];
 

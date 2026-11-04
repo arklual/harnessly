@@ -1115,7 +1115,10 @@
   min-width: 0;
   min-height: 0;
   display: grid;
+  /* A box larger than the padded inside (a phone over the island's room) starts at its start rather than spilling up
+     past the area's top; the canvas's standard view counts from there (layoutCorner in site-zoom.ts). */
   place-items: center;
+  place-items: safe center;
   overflow: hidden;
   padding: 24px;
   background: var(--hx-bg-canvas);
@@ -3005,6 +3008,18 @@
   opacity: 0.35;
   pointer-events: none;
 }
+/* Locked (the default, HRN-674): the scale reads as fixed and the lock is lit, so a dead − and + tell why. */
+.hx-zoomctl .hx-head-btn[aria-pressed='true'] {
+  background: var(--hx-accent-soft);
+  color: var(--hx-accent);
+}
+.hx-zoomctl[data-locked='true'] .hx-zoomctl__pct {
+  color: var(--hx-fg-3);
+  cursor: default;
+}
+.hx-zoomctl[data-locked='true'] .hx-zoomctl__pct:hover {
+  background: none;
+}
 .hx-zoomctl {
   position: relative;
 }
@@ -3477,12 +3492,20 @@
 .hx-zoompill__menu .hx-option {
   justify-content: flex-start;
 }
-.hx-zoompill__check {
+.hx-zoompill__kbd {
   margin-left: auto;
-  color: var(--hx-accent);
+  color: var(--hx-fg-3);
+  font: inherit;
+  font-size: var(--hx-text-xs);
 }
 .hx-zoompill__hint {
   padding: 6px 10px 2px;
   color: var(--hx-fg-3);
   font-size: 11px;
+}
+/* The turn of a phone or a tablet beside the device (HRN-674); a narrow bar keeps it in the device's menu alone. */
+@media (max-width: 900px) {
+  .hx-browser__bar > .hx-browser__rot {
+    display: none;
+  }
 }
