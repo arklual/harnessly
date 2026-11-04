@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-04d.fitRotate.title": "One «Fit» for a design",
+  "next.whatsNew.2026-11-04d.fitRotate.text": "«Fit» (or ⌘0) brings back the usual view: a phone or tablet whole and centred, «Fit to window» filling the window. Phones and tablets can be turned sideways.",
+  "next.whatsNew.2026-11-04d.voiceRetry.title": "Long recordings get recognized",
+  "next.whatsNew.2026-11-04d.voiceRetry.text": "«Recognize» shows its progress, a long recording is recognized in parts by the same engine as dictation, and an unrecognized recording stays in its own chat.",
+  "next.whatsNew.2026-11-04d.boardError.title": "A board error to the chat in one press",
+  "next.whatsNew.2026-11-04d.boardError.text": "Every button on «The board did not render» works, and «Send to chat» puts the error in the field so the agent can find and fix it.",
   "next.whatsNew.2026-11-04c.sidebar.title": "A smoother sidebar",
   "next.whatsNew.2026-11-04c.sidebar.text": "It folds in one motion, the chat under the pointer stays the same, and the logo or any empty spot opens it again. Dragging favorites no longer jumps.",
   "next.whatsNew.2026-11-04c.askCard.title": "Tidier agent questions",
