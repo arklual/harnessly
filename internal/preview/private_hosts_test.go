@@ -1,6 +1,9 @@
 package preview
 
-import "testing"
+import (
+	"net/http/httptest"
+	"testing"
+)
 
 func TestResolveListedOpensOnlyPrivateNetworks(t *testing.T) {
 	lookup := func(answers ...string) Lookup {
@@ -37,5 +40,29 @@ func TestPrivateHostsTakesNamesOnly(t *testing.T) {
 	got := PrivateHosts([]string{" GitLab.Example.RU. ", "10.0.0.1", "localhost", "a.localhost", "x.ru:443", "", "u@x.ru"})
 	if len(got) != 1 || !got["gitlab.example.ru"] {
 		t.Fatalf("got %v", got)
+	}
+}
+
+func TestListedPrivateHostOpensOnlyOnItsOwnPort(t *testing.T) {
+	secret := []byte("s3cret-s3cret-s3cret-s3cret-s3cret")
+	p := New(Config{
+		Path: "/proxy", ClaimHeader: "x-acme-preview", Audience: "acme-preview-proxy", Secret: secret,
+		PrivateHeaderPrefix: "x-acme-", PrivateHosts: []string{"gitlab.example.ru"},
+		Resolve: func(string) Resolved { return Resolved{Address: "100.64.3.7", Family: 4} },
+	})
+	admitted := func(origin string) int {
+		claim := `{"sub":"alice","target":{"kind":"url","origin":"` + origin + `"},"slotOrigin":"https://ai-alice-7.example.org","portSlots":[],"parentOrigin":"https://app.example.org"}`
+		r := httptest.NewRequest("GET", "/proxy/", nil)
+		r.Header.Set("x-acme-preview", signClaim(secret, []byte(claim)))
+		return p.admit(r).status
+	}
+	if got := admitted("https://gitlab.example.ru"); got != 0 {
+		t.Errorf("own port: status %d", got)
+	}
+	if got := admitted("https://gitlab.example.ru:8443"); got == 401 {
+		t.Fatal("the claim of the test is not valid")
+	}
+	if got := admitted("https://gitlab.example.ru:8443"); got != 403 {
+		t.Errorf("another port: status %d, want 403", got)
 	}
 }

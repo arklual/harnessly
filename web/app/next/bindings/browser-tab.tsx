@@ -179,7 +179,8 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
     },
     // Between our sites (a sign-in and back) the tab follows by itself, in place of the page that redirected.
     onRedirect: (url) => {
-      if (!followsRedirect(url, paneSitesSnapshot(), appConfig().standSignInHosts)) return;
+      const from = at?.target.kind === 'url' ? at.target.origin : null;
+      if (!followsRedirect(url, from, paneSitesSnapshot(), appConfig().standSignInHosts)) return;
       const next = parseAddress(url);
       if (!next || !hops.current(Date.now())) return;
       onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi), next], hi: tab.hi });
