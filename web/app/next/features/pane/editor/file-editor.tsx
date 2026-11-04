@@ -115,6 +115,8 @@ export interface IFileEditorProps {
   /** Another state of the file to show the editor's text against (git's, another file's); null: no diff. */
   compare?: ICompare | null;
   onCloseCompare?: () => void;
+  /** A place to show (a line «Найти в файлах» found): the text there is selected and scrolled to the middle. */
+  at?: { line: number; col: number; size: number } | null;
   /** Hands the selection to the chat's field as a quote: the path with the lines, the code, the person's ask. */
   onAsk?: (quote: string, note: string | null) => void;
   /** Where the switch of the view goes (the folder's head row, beside the crumbs); without it, a bar of its own. */
@@ -174,6 +176,7 @@ const FileEditor = ({
   onCloseCompare,
   onAsk,
   modeSlot = null,
+  at = null,
 }: IFileEditorProps) => {
   const host = useRef<HTMLDivElement>(null);
   const live = useRef<ILive | null>(null);
@@ -186,8 +189,10 @@ const FileEditor = ({
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<INotice | null>(null);
   // A page, a tree or a picture opens as what it makes: that is what it is for; the source is a click away.
-  const [mode, setMode] = useState<TMode>(modes?.first === 'preview' ? MODE.preview : MODE.edit);
-  const [page, setPage] = useState(modes?.first === 'preview' ? start.text : '');
+  // A file opened at a found line opens as its text: the line is what was asked for.
+  const opensAsPage = modes?.first === 'preview' && at === null;
+  const [mode, setMode] = useState<TMode>(opensAsPage ? MODE.preview : MODE.edit);
+  const [page, setPage] = useState(opensAsPage ? start.text : '');
   const [place, setPlace] = useState({ line: 1, col: 1, selected: 0 });
   const shownNotice = usePresence(notice, EXIT_MS);
   const reading = usePresentFlag(mode === MODE.preview, EXIT_MS);
@@ -270,6 +275,24 @@ const FileEditor = ({
       leave(draft);
     };
   }, [path, start, markdown, askable]);
+
+  // The place asked for: selected, in the middle of the view, with the focus in the text.
+  const atLine = at?.line ?? 0;
+  const atCol = at?.col ?? 0;
+  const atSize = at?.size ?? 0;
+  useEffect(() => {
+    const view = live.current?.view;
+    if (!view || atLine < 1) return;
+    const doc = view.state.doc;
+    const line = doc.line(Math.min(atLine, doc.lines));
+    const from = Math.min(line.from + Math.max(atCol - 1, 0), line.to);
+    const to = Math.min(from + atSize, line.to);
+    view.dispatch({
+      selection: { anchor: from, head: to },
+      effects: EditorView.scrollIntoView(from, { y: 'center' }),
+    });
+    view.focus();
+  }, [path, start, atLine, atCol, atSize]);
 
   const report = useEffectEvent(() => onState({ dirty, saving }));
   useEffect(() => report(), [dirty, saving]);

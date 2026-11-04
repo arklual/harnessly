@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-04y.findInFiles.title": "Find in the project's files",
+  "next.whatsNew.2026-11-04y.findInFiles.text": "In Files, press ⇧⌘F (Ctrl+Shift+F) or the text search button: matching lines are grouped by file, and a click opens the file at that line with the text selected.",
+  "next.whatsNew.2026-11-04y.gitMarks.title": "What changed shows in the list",
+  "next.whatsNew.2026-11-04y.gitMarks.text": "Files changed and not committed are coloured in Files, new ones in green. A folder is marked when something inside it changed.",
+  "next.whatsNew.2026-11-04y.fileOps.title": "New file, rename, move to trash",
+  "next.whatsNew.2026-11-04y.fileOps.text": "Files has a New file button, and the «…» menu of a file or folder has Rename and Move to trash. What you remove is not erased at once: it goes to the machine's trash. A file or folder opens in a tab of its own from «…» or with ⌘-click.",
   "next.whatsNew.2026-11-04x.claudeConfigDir.title": "Agent replies show up right away",
   "next.whatsNew.2026-11-04x.claudeConfigDir.text": "A new chat's message no longer hangs as “waiting in line” after the agent has answered: the reply reaches the feed in seconds, not a minute later. This also works on machines where Claude Code or Codex keep their data outside the home folder, as is common on Coder.",
   "next.whatsNew.2026-11-04w.machineFiles.title": "Disk is now part of Files",

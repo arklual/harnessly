@@ -41,7 +41,15 @@ import { useSubagents } from '@/next/bindings/subagents';
 import { setPaneOpen } from '@/next/bindings/pane-open';
 import { usePaneOpenBeside } from '@/next/bindings/pane-beside';
 import LazyFileEditor from '@/next/features/pane/editor/lazy';
-import { findFiles, listFolder, readFile, readGitSide, saveFile } from '@/next/features/pane/chat-files-api';
+import {
+  findFiles,
+  findText,
+  entryOp,
+  listFolder,
+  readFile,
+  readGitSide,
+  saveFile,
+} from '@/next/features/pane/chat-files-api';
 import type { ICompare } from '@/next/features/pane/editor/file-editor';
 import { addQuote } from '@/next/stores/quotes';
 import { useFileEdits, type IFileEdits } from '@/next/bindings/file-edits';
@@ -72,7 +80,7 @@ import { toast } from '@/next/ui/toast';
 import { usePresence } from '@/next/ui/presence';
 import { plural, t } from '@/next/i18n';
 import { isLegacyTab, useLegacyPane, type ILegacyPane, type TLegacyHandoff } from '@/next/legacy/pane';
-import { browserAt, placeRequest, type IPaneTabs, type TTab } from '@/next/features/pane/pane-tabs';
+import { MACHINE, browserAt, placeRequest, type IPaneTabs, type TTab } from '@/next/features/pane/pane-tabs';
 import { requestOf, type IPaneIntent, type IPaneRequest } from '@/next/features/pane/intents';
 import { usePaneIntents } from '@/next/bindings/pane-intents';
 import { foldRailForDesign } from '@/next/bindings/rail';
@@ -277,6 +285,7 @@ const FilesTab = ({
   edits,
   guard,
   onChange,
+  onOpenBeside,
   tools,
 }: {
   conv: Conversation;
@@ -284,6 +293,8 @@ const FilesTab = ({
   edits: IFileEdits;
   guard: (tabs: readonly string[], run: () => void) => void;
   onChange: (tab: Extract<TTab, { kind: 'files' }>) => void;
+  /** Opens a file or a folder in a tab of its own beside this one. */
+  onOpenBeside: (path: string, kind: 'file' | 'directory') => void;
   /** The open text file's controls, in the folder's head row beside the crumbs. */
   tools: ReactNode;
 }) => {
@@ -347,6 +358,22 @@ const FilesTab = ({
       return searchIn === null ? found : found.map((p) => `${searchIn.replace(/\/+$/, '')}/${p}`);
     },
     [conv.machineId, conv.cwd, searchIn],
+  );
+  const findLines = useCallback(
+    (query: string, signal: AbortSignal) => findText(conv.machineId, conv.id, searchIn ?? '', query, signal),
+    [conv.machineId, conv.id, searchIn],
+  );
+  // New files, new names and the trash in the folder on screen; the list of the places has none.
+  const entryOps = useMemo(
+    () =>
+      tab.file || tab.path === MACHINE
+        ? null
+        : {
+            newFile: (name: string) => entryOp(conv.machineId, conv.id, 'newFile', tab.path, name),
+            rename: (path: string, name: string) => entryOp(conv.machineId, conv.id, 'rename', path, name),
+            trash: (path: string) => entryOp(conv.machineId, conv.id, 'trash', path),
+          },
+    [conv.machineId, conv.id, tab.file, tab.path],
   );
   // Files sent into the folder on screen and new folders in it: the list is read again as each arrives.
   const uploads = useFolderUploads(conv.id, tab.file ? null : absIn(conv.cwd, tab.path), () =>
@@ -417,6 +444,7 @@ const FilesTab = ({
         compare={shownCompare}
         onCloseCompare={() => onChange({ ...tab, against: undefined })}
         modeSlot={modeSlot}
+        at={tab.at ?? null}
         onAsk={(quote, note) => {
           addQuote(conv.id, quote, note);
           toast(t('next.editor.asked'), { tone: 'success' });
@@ -445,14 +473,25 @@ const FilesTab = ({
       opening={tab.file ? 'file' : 'folder'}
       onRetry={() => setEpoch((n) => n + 1)}
       onOpen={(path, kind) =>
-        guard([tab.id], () => onChange({ ...tab, path, file: kind === 'file', against: undefined }))
+        guard([tab.id], () =>
+          onChange({ ...tab, path, file: kind === 'file', against: undefined, at: undefined }),
+        )
       }
       onCompare={(a, b) => guard([tab.id], () => onChange({ ...tab, path: a, file: true, against: b }))}
       onDownload={(paths) => saveFrom(downloadHref(conv.machineId, conv.id, paths))}
       take={uploads.ready ? uploads : null}
       find={find}
+      findText={findLines}
+      onOpenAt={(hit, size) => {
+        const at = { line: hit.line, col: hit.col, size };
+        const show = () => onChange({ ...tab, path: hit.path, file: true, against: undefined, at });
+        if (tab.file && tab.path === hit.path) show();
+        else guard([tab.id], show);
+      }}
       below={<UploadsStrip uploads={uploads.uploads} queue={uploads.queue} />}
-      menuOf={(path, kind, trigger) => (
+      entryOps={entryOps}
+      onOpenBeside={onOpenBeside}
+      menuOf={(path, kind, trigger, acts) => (
         <FileMenu
           trigger={trigger}
           machine={conv.machineId}
@@ -460,6 +499,9 @@ const FilesTab = ({
           path={path}
           abs={absIn(conv.cwd, path)}
           kind={kind}
+          onOpenBeside={() => onOpenBeside(path, kind)}
+          onRename={acts?.onRename}
+          onTrash={acts?.onTrash}
         />
       )}
     />
@@ -960,6 +1002,7 @@ const PaneBody = (props: IPaneBodyProps) => {
           edits={edits}
           guard={guard}
           onChange={(next) => setTabs((list) => list.map((x) => (x.id === next.id ? next : x)))}
+          onOpenBeside={(path, kind) => add({ id: nextId(), kind: 'files', path, file: kind === 'file' })}
           tools={fileTools()}
         />
       )}

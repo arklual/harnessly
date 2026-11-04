@@ -13,6 +13,14 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-04y',
+    items: [
+      { key: 'findInFiles', icon: 'text-search' },
+      { key: 'gitMarks', icon: 'git-compare' },
+      { key: 'fileOps', icon: 'file-plus' },
+    ],
+  },
+  {
     id: '2026-11-04x',
     items: [{ key: 'claudeConfigDir', icon: 'message-square-text' }],
   },

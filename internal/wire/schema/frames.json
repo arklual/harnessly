@@ -1231,11 +1231,12 @@
       }
     },
     "FileKind": {"enum": ["file", "directory"]},
+    "FileGit": {"enum": ["new", "changed"]},
     "FileEntry": {
       "type": "object",
       "required": ["name", "path", "kind"],
       "additionalProperties": false,
-      "properties": {"name": {"type": "string", "minLength": 1}, "path": {"type": "string", "minLength": 1}, "kind": {"$ref": "#/$defs/FileKind"}}
+      "properties": {"name": {"type": "string", "minLength": 1}, "path": {"type": "string", "minLength": 1}, "kind": {"$ref": "#/$defs/FileKind"}, "git": {"$ref": "#/$defs/FileGit"}}
     },
     "DirListing": {
       "type": "object",

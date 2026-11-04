@@ -2631,3 +2631,110 @@ input.hx-tbrowser__url:focus {
     min-height: 40px;
   }
 }
+/* «Найти в файлах» (⇧⌘F): the field, a line of what was found, the lines grouped by file — over the tab's body. */
+.hx-fif {
+  position: absolute;
+  z-index: 5;
+  top: 40px;
+  right: 8px;
+  bottom: 8px;
+  left: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--hx-border);
+  border-radius: 12px;
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+  animation: hx-disk-bar-in 160ms var(--hx-ease-out) both;
+}
+.hx-fif__sum {
+  padding: 6px 12px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-fif__sum:empty {
+  display: none;
+}
+.hx-fif__list {
+  flex: 1;
+  padding: 0 4px 6px;
+  overflow-y: auto;
+}
+.hx-fif__file {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 8px;
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-2);
+}
+.hx-fif__hit {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-height: 26px;
+  padding: 3px 8px 3px 32px;
+  border-radius: 6px;
+  color: var(--hx-fg-2);
+  cursor: pointer;
+}
+.hx-fif__hit[aria-selected='true'] {
+  background: var(--hx-bg-active);
+  color: var(--hx-fg-1);
+}
+.hx-fif__line {
+  flex: none;
+  min-width: 3ch;
+  color: var(--hx-fg-3);
+  font-family: var(--hx-font-mono);
+  font-size: var(--hx-text-xs);
+  text-align: right;
+}
+.hx-fif__text {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--hx-font-mono);
+  font-size: var(--hx-text-xs);
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.hx-fif__text mark {
+  border-radius: 3px;
+  background: var(--hx-accent-soft);
+  color: var(--hx-fg-1);
+}
+@media (hover: none) {
+  .hx-fif__hit {
+    min-height: 36px;
+  }
+}
+/* Git's mark of an entry (HRN-679): the name takes the colour, a dot after it says it without the colour too. */
+.hx-tv__name[data-git='changed'] {
+  color: var(--hx-warning);
+}
+.hx-tv__name[data-git='new'] {
+  color: var(--hx-success);
+}
+.hx-disk__git {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--hx-warning);
+}
+.hx-disk__git[data-git='new'] {
+  background: var(--hx-success);
+}
+/* «В корзину?» under the entry it is about. */
+.hx-disk__ask {
+  flex: 1;
+  min-width: 140px;
+  color: var(--hx-fg-1);
+  font-size: var(--hx-text-sm);
+  overflow-wrap: anywhere;
+}

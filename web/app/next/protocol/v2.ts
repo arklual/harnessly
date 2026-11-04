@@ -1175,10 +1175,14 @@ export interface OpenedRefs {
 export type FileKind = 'file' | 'directory';
 export const FILE_KINDS: readonly FileKind[] = ['file', 'directory'];
 /** One entry of a conversation's folder; path is from the folder's root. */
+/** What git says of an entry: not in git yet, or with changes not committed (HRN-679). */
+export type FileGit = 'new' | 'changed';
+export const FILE_GITS: readonly FileGit[] = ['new', 'changed'];
 export interface FileEntry {
   name: string;
   path: string;
   kind: FileKind;
+  git?: FileGit;
 }
 /** GET /api/v2/conversations/{id}/files?path=: folders first, then files, by name; truncated: the folder holds more. */
 export interface DirListing {
@@ -2643,7 +2647,10 @@ const legacyTab: Decoder<LegacyTab> = object({
   cwd: str,
 });
 const fileKind = oneOf(FILE_KINDS);
-const fileEntry: Decoder<FileEntry> = object({ name: id, path: id, kind: fileKind });
+const fileEntry: Decoder<FileEntry> = object(
+  { name: id, path: id, kind: fileKind },
+  { git: oneOf(FILE_GITS) },
+);
 
 const dir: Decoder<Dir> = object({ path: id, name: id, git: bool, branch: nullable(id), empty: bool });
 

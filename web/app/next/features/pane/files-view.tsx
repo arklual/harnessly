@@ -4,11 +4,11 @@
 // «Машина» is the same list over the whole workspace (what «Диск» was): absolute paths, crumbs up to the place the
 // folder lies in, and above them the places themselves. Files are sent into the folder on screen, picked or dropped.
 import {
+  Fragment,
   useRef,
   useState,
   type ChangeEvent,
   type DragEvent,
-  type FormEvent,
   type PointerEvent,
   type ReactElement,
   type ReactNode,
@@ -18,6 +18,12 @@ import { KEY_SCOPE } from '@/next/features/keys/commands';
 import { useKeyHint } from '@/next/features/keys/keys-help';
 import { useKeys } from '@/next/features/keys/use-keys';
 import QuickOpen from '@/next/features/pane/quick-open';
+import FindInFiles, {
+  NO_FIND,
+  type IFindState,
+  type IFoundText,
+  type ITextHit,
+} from '@/next/features/pane/find-in-files';
 import { toast } from '@/next/ui/toast';
 import Icon from '@/next/ui/icon';
 import type { DirListing, FileContent } from '@/next/protocol/v2';
@@ -42,6 +48,8 @@ export interface IFilesViewProps {
   /** Reads the folder or the file again. */
   onRetry: () => void;
   onOpen: (path: string, kind: 'file' | 'directory') => void;
+  /** Opens an entry in a tab of its own (⌘-click or the middle button on its row). */
+  onOpenBeside?: (path: string, kind: 'file' | 'directory') => void;
   /** Saves these paths: one file as it is, a folder or several as one zip. */
   onDownload: (paths: readonly string[]) => void;
   /** Two picked files, one against the other. */
@@ -50,14 +58,24 @@ export interface IFilesViewProps {
   tools?: ReactNode;
   /** The place for the editor's switch of the view (page and code, tree and code), before `tools`. */
   onModeSlot?: (el: HTMLElement | null) => void;
-  /** «…» of an entry, around the button that opens it. */
-  menuOf?: (path: string, kind: 'file' | 'directory', trigger: ReactElement) => ReactNode;
+  /** «…» of an entry, around the button that opens it; `acts` rename it or move it to the trash, where it can be. */
+  menuOf?: (
+    path: string,
+    kind: 'file' | 'directory',
+    trigger: ReactElement,
+    acts: IEntryActs | null,
+  ) => ReactNode;
+  /** New files, new names and the trash for the folder on screen; null where nothing is changed. */
+  entryOps?: IEntryOps | null;
   /** The folder on screen takes files and new folders; null where it does not (outside the workspace's places). */
   take?: IFolderTake | null;
   /** What goes under the list: the files being sent. */
   below?: ReactNode;
   /** «Перейти к файлу» (⌘P): the files matching a query, as paths `onOpen` takes. */
   find?: (query: string, signal: AbortSignal) => Promise<readonly string[]>;
+  /** «Найти в файлах» (⇧⌘F): the lines holding a text; `onOpenAt` opens one with the text selected. */
+  findText?: (query: string, signal: AbortSignal) => Promise<IFoundText>;
+  onOpenAt?: (hit: ITextHit, size: number) => void;
 }
 
 export interface IFolderTake {
@@ -68,6 +86,99 @@ export interface IFolderTake {
   /** Answers why the folder was not made; null when it was. */
   makeFolder: (name: string) => Promise<string | null>;
 }
+
+export interface IEntryOps {
+  /** Each answers the path of what it made or renamed, and throws why it was not done. */
+  newFile: (name: string) => Promise<string>;
+  rename: (path: string, name: string) => Promise<string>;
+  trash: (path: string) => Promise<string>;
+}
+
+export interface IEntryActs {
+  onRename: () => void;
+  onTrash: () => void;
+}
+
+/** A change typed or confirmed in a row of the list: a new folder or file over it, an entry's new name in its place,
+ *  the trash asked under it. */
+type TEdit =
+  { kind: 'newFolder' | 'newFile'; name: string } | { kind: 'rename' | 'trash'; path: string; name: string };
+type TEditing = TEdit & { at: string; failure: string | null; busy: boolean };
+
+interface INameRowProps {
+  icon: string;
+  label: string;
+  done: string;
+  value: string;
+  busy: boolean;
+  failure: string | null;
+  /** The name is picked without its extension, as a file manager does on a rename. */
+  pickStem?: boolean;
+  onChange: (name: string) => void;
+  onSubmit: () => void;
+  onCancel: () => void;
+}
+
+const NameRow = ({
+  icon,
+  label,
+  done,
+  value,
+  busy,
+  failure,
+  pickStem,
+  onChange,
+  onSubmit,
+  onCancel,
+}: INameRowProps) => (
+  <form
+    className="hx-disk__new"
+    onSubmit={(event) => {
+      event.preventDefault();
+      onSubmit();
+    }}
+  >
+    <Icon name={icon} size="sm" />
+    <input
+      className="hx-disk__name"
+      autoFocus
+      value={value}
+      placeholder={label}
+      aria-label={label}
+      aria-invalid={failure !== null || undefined}
+      disabled={busy}
+      onFocus={(event) => {
+        if (!pickStem) return;
+        const dot = event.target.value.lastIndexOf('.');
+        event.target.setSelectionRange(0, dot > 0 ? dot : event.target.value.length);
+      }}
+      onChange={(event) => onChange(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onCancel();
+      }}
+    />
+    <Button size="sm" variant="ghost" onClick={onCancel}>
+      {t('next.files.pickCancel')}
+    </Button>
+    <Button size="sm" variant="primary" disabled={busy || value.trim() === ''} onClick={onSubmit}>
+      {done}
+    </Button>
+    {failure && (
+      <span className="hx-disk__fail" role="alert">
+        {failure}
+      </span>
+    )}
+  </form>
+);
+
+const reasonOf = (failure: unknown) =>
+  failure instanceof Error ? failure.message : t('next.files.opFailed');
+
+/** What git's mark of an entry says, in its tip. */
+const GIT_LABEL = {
+  file: { new: 'next.files.gitNew', changed: 'next.files.gitChanged' },
+  directory: { new: 'next.files.gitNewFolder', changed: 'next.files.gitChangedFolder' },
+} as const;
 
 /** The list of the workspace's places: the top of «Машина». */
 export const MACHINE = '/';
@@ -114,29 +225,60 @@ const FilesView = ({
   opening,
   onRetry,
   onOpen,
+  onOpenBeside,
   onDownload,
   onCompare,
   tools,
   onModeSlot,
   menuOf,
   take = null,
+  entryOps = null,
   below,
   find,
+  findText,
+  onOpenAt,
 }: IFilesViewProps) => {
   const [quick, setQuick] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const [findState, setFindState] = useState<IFindState>(NO_FIND);
+  const canFind = findText !== undefined && onOpenAt !== undefined;
+  const openQuick = () => {
+    setFinding(false);
+    setQuick(true);
+  };
+  const openFind = () => {
+    setQuick(false);
+    setFinding(true);
+  };
   useKeys(
     KEY_SCOPE.files,
-    { 'files.quickOpen': find ? () => setQuick(true) : undefined },
-    find !== undefined,
+    { 'files.quickOpen': find ? openQuick : undefined, 'files.find': canFind ? openFind : undefined },
+    find !== undefined || canFind,
   );
   const quickKey = useKeyHint('files.quickOpen');
+  const findKey = useKeyHint('files.find');
+  const findButton = canFind && (
+    <button
+      type="button"
+      className="hx-head-btn hx-tipped"
+      aria-label={t('next.files.find')}
+      aria-expanded={finding}
+      onClick={openFind}
+    >
+      <Icon name="text-search" size="sm" />
+      <span className="hx-tip" data-pos="below" data-align="end">
+        {t('next.files.find')}
+        {findKey && <kbd>{findKey}</kbd>}
+      </span>
+    </button>
+  );
   const quickButton = find && (
     <button
       type="button"
       className="hx-head-btn hx-tipped"
       aria-label={t('next.files.quickOpen')}
       aria-expanded={quick}
-      onClick={() => setQuick(true)}
+      onClick={openQuick}
     >
       <Icon name="search" size="sm" />
       <span className="hx-tip" data-pos="below" data-align="end">
@@ -194,19 +336,52 @@ const FilesView = ({
     const at = hold.current;
     if (at && Math.hypot(event.clientX - at.x, event.clientY - at.y) > HOLD_SLOP) release();
   };
-  // A new folder's name, typed in a row over the list; null while none is being made.
-  const [naming, setNaming] = useState<{ name: string; failure: string | null; busy: boolean } | null>(null);
-  const makeFolder = async (event?: FormEvent) => {
-    event?.preventDefault();
-    const name = naming?.name.trim() ?? '';
-    if (!take || !naming || naming.busy || name === '') return;
-    setNaming({ ...naming, busy: true, failure: null });
-    const failure = await take.makeFolder(name);
-    if (failure === null) {
-      setNaming(null);
-      onRetry();
-    } else setNaming((now) => now && { ...now, busy: false, failure });
+  // The change being typed or confirmed in the folder on screen; another folder drops it.
+  const [edit, setEdit] = useState<TEditing | null>(null);
+  const editing = edit !== null && edit.at === path ? edit : null;
+  const startEdit = (next: TEdit) => setEdit({ ...next, at: path, failure: null, busy: false });
+  const typeName = (name: string) => setEdit((now) => now && { ...now, name, failure: null });
+  /** Answers why the change was not made; null when it was. */
+  const runEdit = async (change: TEdit, name: string): Promise<string | null> => {
+    if (change.kind === 'newFolder') {
+      const failure = take ? await take.makeFolder(name) : t('next.files.newFolderNowhere');
+      if (failure === null) onRetry();
+      return failure;
+    }
+    if (!entryOps) return t('next.files.opFailed');
+    try {
+      switch (change.kind) {
+        case 'newFile':
+          onOpen(await entryOps.newFile(name), 'file');
+          break;
+        case 'rename':
+          await entryOps.rename(change.path, name);
+          onRetry();
+          break;
+        case 'trash':
+          await entryOps.trash(change.path);
+          toast(t('next.files.trashed', { name: change.name }), { tone: 'success' });
+          onRetry();
+          break;
+      }
+      return null;
+    } catch (failure) {
+      return reasonOf(failure);
+    }
   };
+  const commit = async () => {
+    if (!editing || editing.busy) return;
+    const name = editing.name.trim();
+    if (editing.kind !== 'trash' && name === '') return;
+    setEdit({ ...editing, busy: true, failure: null });
+    const failure = await runEdit(editing, name);
+    setEdit((now) => (failure === null ? null : now && { ...now, busy: false, failure }));
+  };
+  const actsOf = (entry: { path: string; name: string }): IEntryActs | null =>
+    entryOps && {
+      onRename: () => startEdit({ kind: 'rename', path: entry.path, name: entry.name }),
+      onTrash: () => startEdit({ kind: 'trash', path: entry.path, name: entry.name }),
+    };
   const filesInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const sendPicked = (event: ChangeEvent<HTMLInputElement>) => {
@@ -262,6 +437,7 @@ const FilesView = ({
             <div className="hx-disk__tools">
               <span className="hx-disk__mode" ref={onModeSlot} />
               {quickButton}
+              {findButton}
               {tools}
             </div>
           )}
@@ -277,13 +453,27 @@ const FilesView = ({
                 onChange={rescope}
               />
               {quickButton}
+              {findButton}
+              {entryOps && (
+                <button
+                  type="button"
+                  className="hx-head-btn hx-tipped"
+                  aria-label={t('next.files.newFile')}
+                  onClick={() => startEdit({ kind: 'newFile', name: '' })}
+                >
+                  <Icon name="file-plus" size="sm" />
+                  <span className="hx-tip" data-pos="below" data-align="end">
+                    {t('next.files.newFile')}
+                  </span>
+                </button>
+              )}
               {take && (
                 <>
                   <button
                     type="button"
                     className="hx-head-btn hx-tipped"
                     aria-label={t('next.files.newFolder')}
-                    onClick={() => setNaming({ name: '', failure: null, busy: false })}
+                    onClick={() => startEdit({ kind: 'newFolder', name: '' })}
                   >
                     <Icon name="folder-plus" size="sm" />
                     <span className="hx-tip" data-pos="below" data-align="end">
@@ -353,6 +543,18 @@ const FilesView = ({
             </div>
           )}
         </div>
+        {finding && findText && onOpenAt && (
+          <FindInFiles
+            find={findText}
+            state={findState}
+            onState={setFindState}
+            onClose={() => setFinding(false)}
+            onOpen={(hit, size) => {
+              setFinding(false);
+              onOpenAt(hit, size);
+            }}
+          />
+        )}
         {quick && find && (
           <QuickOpen
             find={find}
@@ -389,107 +591,151 @@ const FilesView = ({
                 </>
               }
             >
-              {naming && (
-                <form className="hx-disk__new" onSubmit={makeFolder}>
-                  <Icon name="folder" size="sm" />
-                  <input
-                    className="hx-disk__name"
-                    autoFocus
-                    value={naming.name}
-                    placeholder={t('next.files.newFolderName')}
-                    aria-label={t('next.files.newFolderName')}
-                    aria-invalid={naming.failure !== null || undefined}
-                    disabled={naming.busy}
-                    onChange={(e) => setNaming({ ...naming, name: e.target.value, failure: null })}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') setNaming(null);
-                    }}
-                  />
-                  <Button size="sm" variant="ghost" onClick={() => setNaming(null)}>
-                    {t('next.files.pickCancel')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    disabled={naming.busy || naming.name.trim() === ''}
-                    onClick={() => void makeFolder()}
-                  >
-                    {t('next.files.newFolderMake')}
-                  </Button>
-                  {naming.failure && (
-                    <span className="hx-disk__fail" role="alert">
-                      {naming.failure}
-                    </span>
+              {editing && (editing.kind === 'newFolder' || editing.kind === 'newFile') && (
+                <NameRow
+                  icon={editing.kind === 'newFolder' ? 'folder' : 'file-text'}
+                  label={t(
+                    editing.kind === 'newFolder' ? 'next.files.newFolderName' : 'next.files.newFileName',
                   )}
-                </form>
+                  done={t('next.files.newFolderMake')}
+                  value={editing.name}
+                  busy={editing.busy}
+                  failure={editing.failure}
+                  onChange={typeName}
+                  onSubmit={() => void commit()}
+                  onCancel={() => setEdit(null)}
+                />
               )}
               {listing?.entries.map((entry) => {
                 const on = picking?.has(entry.path) ?? false;
+                const mine = editing && 'path' in editing && editing.path === entry.path ? editing : null;
+                if (mine?.kind === 'rename')
+                  return (
+                    <NameRow
+                      key={entry.path}
+                      icon={entry.kind === 'directory' ? 'folder' : 'file-text'}
+                      label={t('next.files.renameName')}
+                      done={t('next.files.renameDo')}
+                      value={mine.name}
+                      busy={mine.busy}
+                      failure={mine.failure}
+                      pickStem={entry.kind === 'file'}
+                      onChange={typeName}
+                      onSubmit={() => void commit()}
+                      onCancel={() => setEdit(null)}
+                    />
+                  );
                 return (
-                  <div key={entry.path} className="hx-disk__item">
-                    <button
-                      type="button"
-                      className="hx-tv__row"
-                      role={picking ? 'checkbox' : undefined}
-                      aria-checked={picking ? on : undefined}
-                      onPointerDown={press(entry.path)}
-                      onPointerMove={drift}
-                      onPointerUp={release}
-                      onPointerCancel={release}
-                      onContextMenu={(event) => {
-                        if (held.current || hold.current) event.preventDefault();
-                      }}
-                      onClick={() => {
-                        if (held.current) {
-                          held.current = false;
-                          return;
-                        }
-                        if (picking) toggle(entry.path);
-                        else onOpen(entry.path, entry.kind);
-                      }}
-                    >
-                      {picking && (
-                        <span className="hx-disk__check" data-on={on || undefined} aria-hidden="true">
-                          <Icon name="check" size="sm" />
+                  <Fragment key={entry.path}>
+                    <div className="hx-disk__item">
+                      <button
+                        type="button"
+                        className="hx-tv__row"
+                        role={picking ? 'checkbox' : undefined}
+                        aria-checked={picking ? on : undefined}
+                        onPointerDown={press(entry.path)}
+                        onPointerMove={drift}
+                        onPointerUp={release}
+                        onPointerCancel={release}
+                        onContextMenu={(event) => {
+                          if (held.current || hold.current) event.preventDefault();
+                        }}
+                        onClick={(event) => {
+                          if (held.current) {
+                            held.current = false;
+                            return;
+                          }
+                          if (picking) toggle(entry.path);
+                          else if (onOpenBeside && (event.metaKey || event.ctrlKey))
+                            onOpenBeside(entry.path, entry.kind);
+                          else onOpen(entry.path, entry.kind);
+                        }}
+                        onAuxClick={(event) => {
+                          if (event.button !== 1 || picking || !onOpenBeside) return;
+                          event.preventDefault();
+                          onOpenBeside(entry.path, entry.kind);
+                        }}
+                      >
+                        {picking && (
+                          <span className="hx-disk__check" data-on={on || undefined} aria-hidden="true">
+                            <Icon name="check" size="sm" />
+                          </span>
+                        )}
+                        <Icon name={entry.kind === 'directory' ? 'folder' : 'file-text'} size="sm" />
+                        <span className="hx-tv__main">
+                          <span className="hx-tv__name" data-git={entry.git}>
+                            {entry.name}
+                          </span>
                         </span>
-                      )}
-                      <Icon name={entry.kind === 'directory' ? 'folder' : 'file-text'} size="sm" />
-                      <span className="hx-tv__main">
-                        <span className="hx-tv__name">{entry.name}</span>
-                      </span>
-                    </button>
-                    {!picking && (
-                      <span className="hx-disk__acts">
-                        <button
-                          type="button"
-                          className="hx-head-btn"
-                          aria-label={t(
-                            entry.kind === 'directory' ? 'next.files.downloadZip' : 'next.files.download',
-                            { name: entry.name },
-                          )}
-                          title={t(
-                            entry.kind === 'directory'
-                              ? 'next.files.downloadZipHint'
-                              : 'next.files.downloadHint',
-                          )}
-                          onClick={() => onDownload([entry.path])}
-                        >
-                          <Icon name="download" size="sm" />
-                        </button>
-                        {menuOf?.(
-                          entry.path,
-                          entry.kind,
+                        {entry.git && (
+                          <span
+                            className="hx-disk__git"
+                            data-git={entry.git}
+                            role="img"
+                            aria-label={t(GIT_LABEL[entry.kind][entry.git])}
+                            title={t(GIT_LABEL[entry.kind][entry.git])}
+                          />
+                        )}
+                      </button>
+                      {!picking && (
+                        <span className="hx-disk__acts">
                           <button
                             type="button"
                             className="hx-head-btn"
-                            aria-label={t('next.fileMenu.of', { name: entry.name })}
+                            aria-label={t(
+                              entry.kind === 'directory' ? 'next.files.downloadZip' : 'next.files.download',
+                              { name: entry.name },
+                            )}
+                            title={t(
+                              entry.kind === 'directory'
+                                ? 'next.files.downloadZipHint'
+                                : 'next.files.downloadHint',
+                            )}
+                            onClick={() => onDownload([entry.path])}
                           >
-                            <Icon name="ellipsis" size="sm" />
-                          </button>,
+                            <Icon name="download" size="sm" />
+                          </button>
+                          {menuOf?.(
+                            entry.path,
+                            entry.kind,
+                            <button
+                              type="button"
+                              className="hx-head-btn"
+                              aria-label={t('next.fileMenu.of', { name: entry.name })}
+                            >
+                              <Icon name="ellipsis" size="sm" />
+                            </button>,
+                            actsOf(entry),
+                          )}
+                        </span>
+                      )}
+                    </div>
+                    {mine?.kind === 'trash' && (
+                      <form
+                        className="hx-disk__new"
+                        role="alertdialog"
+                        aria-label={t('next.files.trashAsk', { name: entry.name })}
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void commit();
+                        }}
+                      >
+                        <Icon name="trash-2" size="sm" />
+                        <span className="hx-disk__ask">{t('next.files.trashAsk', { name: entry.name })}</span>
+                        <Button size="sm" variant="ghost" autoFocus onClick={() => setEdit(null)}>
+                          {t('next.files.pickCancel')}
+                        </Button>
+                        <Button size="sm" variant="danger" disabled={mine.busy} onClick={() => void commit()}>
+                          {t('next.files.trashDo')}
+                        </Button>
+                        {mine.failure && (
+                          <span className="hx-disk__fail" role="alert">
+                            {mine.failure}
+                          </span>
                         )}
-                      </span>
+                      </form>
                     )}
-                  </div>
+                  </Fragment>
                 );
               })}
               {listing?.entries.length === 0 && (

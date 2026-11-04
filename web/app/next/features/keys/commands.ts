@@ -95,6 +95,7 @@ export const KEY_COMMANDS = [
   fixed('site', 'stopInspect', 'Escape'),
 
   cmd('files', 'quickOpen', 'Mod+KeyP'),
+  cmd('files', 'find', 'Mod+Shift+KeyF'),
 ] as const satisfies readonly IKeyCommand[];
 
 export const KEY_SCOPES: readonly TKeyScope[] = Object.values(KEY_SCOPE);
