@@ -56,15 +56,14 @@ var chromeNames = []string{"google-chrome", "google-chrome-stable", "chromium", 
 type Service struct {
 	cfg Config
 
-	mu      sync.Mutex
-	cmd     *exec.Cmd
-	exited  chan struct{}
-	conn    *conn
-	tabs    map[string]*Tab
-	idle    *time.Timer
-	starts  int
-	lookup  func(string) (string, error)
-	runtime func(context.Context, *Service) error
+	mu     sync.Mutex
+	cmd    *exec.Cmd
+	exited chan struct{}
+	conn   *conn
+	tabs   map[string]*Tab
+	idle   *time.Timer
+	starts int
+	lookup func(string) (string, error)
 	// resolve is resolveHost, except in tests, which load pages from the machine.
 	resolve func(host string) (addr, why string)
 	egress  *egress

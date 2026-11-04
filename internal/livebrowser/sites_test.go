@@ -21,7 +21,7 @@ func TestRealSites(t *testing.T) {
 	for _, site := range []string{
 		"https://www.google.com/",
 		"https://duckduckgo.com/",
-		"https://html.duckduckgo.com/html/?q=ticksly",
+		"https://html.duckduckgo.com/html/?q=harnessly",
 		"https://example.com/",
 		"https://ru.wikipedia.org/wiki/Браузер",
 	} {
