@@ -426,6 +426,7 @@
   "next.site.stateEdit.slides": "Editing the presentation",
   "next.site.stateEdit.video": "Editing the video",
   "next.site.stateEdit.doc": "Editing the document",
+  "next.site.stateEditShort": "Editing",
   "next.site.failed": "The mockup did not open",
   "next.site.stalled": "The mockup did not load",
   "next.site.stalledReason": "The page did not answer within a minute. Another try usually helps.",
