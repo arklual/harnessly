@@ -14,10 +14,10 @@ func TestResolveListedOpensOnlyPrivateNetworks(t *testing.T) {
 		answers []string
 		want    string
 	}{
-		"overlay":    {[]string{"100.64.3.7"}, ""},
+		"overlay":    {[]string{"100.64.0.7"}, ""},
 		"office":     {[]string{"10.1.2.3", "192.168.1.5"}, ""},
 		"public":     {[]string{"203.0.113.10"}, "forbidden"}, // a documentation range stays special
-		"loopback":   {[]string{"100.64.3.7", "127.0.0.1"}, "forbidden"},
+		"loopback":   {[]string{"100.64.0.7", "127.0.0.1"}, "forbidden"},
 		"link-local": {[]string{"169.254.169.254"}, "forbidden"},
 		"own":        {[]string{"100.64.0.9"}, "forbidden"},
 		"ula":        {[]string{"fd00::1"}, ""},
@@ -31,7 +31,7 @@ func TestResolveListedOpensOnlyPrivateNetworks(t *testing.T) {
 	if got := ResolveListed("gitlab.example.ru", lookup("8.8.8.8"), self); got.Error != "" || got.Address != "8.8.8.8" {
 		t.Errorf("a public answer: %+v", got)
 	}
-	if got := ResolvePublic("gitlab.example.ru", lookup("100.64.3.7"), self); got.Error != "forbidden" {
+	if got := ResolvePublic("gitlab.example.ru", lookup("100.64.0.7"), self); got.Error != "forbidden" {
 		t.Errorf("an unlisted host into the overlay: %+v", got)
 	}
 }
@@ -48,7 +48,7 @@ func TestListedPrivateHostOpensOnlyOnItsOwnPort(t *testing.T) {
 	p := New(Config{
 		Path: "/proxy", ClaimHeader: "x-acme-preview", Audience: "acme-preview-proxy", Secret: secret,
 		PrivateHeaderPrefix: "x-acme-", PrivateHosts: []string{"gitlab.example.ru"},
-		Resolve: func(string) Resolved { return Resolved{Address: "100.64.3.7", Family: 4} },
+		Resolve: func(string) Resolved { return Resolved{Address: "100.64.0.7", Family: 4} },
 	})
 	admitted := func(origin string) int {
 		claim := `{"sub":"alice","target":{"kind":"url","origin":"` + origin + `"},"slotOrigin":"https://ai-alice-7.example.org","portSlots":[],"parentOrigin":"https://app.example.org"}`
