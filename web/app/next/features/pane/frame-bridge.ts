@@ -22,6 +22,8 @@ export type TFrameMessage =
   | { k: 'picked'; picked: IFramePicked }
   /** The offer page of a redirect to another site: the person pressed «Открыть». */
   | { k: 'open'; url: string }
+  /** The site redirected to another one: the offer page says so as it loads, before anyone presses anything. */
+  | { k: 'redirect'; url: string }
   /** The outcome of an agent's action (`tk:act`); rect is its element's box in the page's viewport. */
   | { k: 'acted'; acted: IFrameActed };
 
@@ -104,6 +106,10 @@ export const readFrameMessage = (data: unknown): TFrameMessage | null => {
     case 'tk:open': {
       const url = httpUrl(data.url);
       return url ? { k: 'open', url } : null;
+    }
+    case 'tk:redirect': {
+      const url = httpUrl(data.url);
+      return url ? { k: 'redirect', url } : null;
     }
     case 'tk:acted':
       return typeof data.id === 'string' && data.id && typeof data.ok === 'boolean'

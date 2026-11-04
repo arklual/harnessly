@@ -20,6 +20,8 @@ import { FILL_SCREEN, type IBrowserScreen } from '@/next/features/pane/browser-d
 import { parseAddress } from '@/next/features/pane/address';
 import { LINK_PLACE, linkPlace, openOutside } from '@/next/features/chat/pane-sites';
 import { paneSitesSnapshot } from '@/next/stores/pane-sites';
+import { followsRedirect, makeHops } from '@/next/features/pane/redirect-hop';
+import { appConfig } from '@/platform/config';
 import { draftsStore, setDraft } from '@/next/stores/drafts';
 import { toast } from '@/next/ui/toast';
 import { useAgentActs } from '@/next/bindings/use-agent-acts';
@@ -165,6 +167,7 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
     onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi + 1), next], hi: tab.hi + 1 });
   };
 
+  const hops = useRef(makeHops());
   const bridge = useFrameBridge({
     frame,
     origin: slot?.origin ?? null,
@@ -173,6 +176,13 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
       const next = linkPlace(url, paneSitesSnapshot()) === LINK_PLACE.pane ? parseAddress(url) : null;
       if (next) go(next);
       else openOutside(url);
+    },
+    // Between our sites (a sign-in and back) the tab follows by itself, in place of the page that redirected.
+    onRedirect: (url) => {
+      if (!followsRedirect(url, paneSitesSnapshot(), appConfig().standSignInHosts)) return;
+      const next = parseAddress(url);
+      if (!next || !hops.current(Date.now())) return;
+      onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi), next], hi: tab.hi });
     },
   });
 

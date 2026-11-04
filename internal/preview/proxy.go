@@ -42,7 +42,9 @@ type Config struct {
 	Stands    Stands
 	// SelfIPs are the machine's public addresses no interface carries (behind NAT), comma-separated.
 	SelfIPs string
-	Store   *devtools.Store
+	// PrivateHosts may resolve into a private network (GitLab behind an overlay network): the deployment names them.
+	PrivateHosts []string
+	Store        *devtools.Store
 	// Cache keeps stand assets; nil keeps none.
 	Cache *AssetCache
 	// Bridge is the page bridge's script; with none the request goes to Fallback (the previous runtime, which has it).
@@ -93,7 +95,13 @@ func New(cfg Config) *Proxy {
 	p := &Proxy{cfg: cfg}
 	resolve := cfg.Resolve
 	if resolve == nil {
-		resolve = func(host string) Resolved { return ResolvePublic(host, nil, SelfAddresses(cfg.SelfIPs)) }
+		private := PrivateHosts(cfg.PrivateHosts)
+		resolve = func(host string) Resolved {
+			if private[strings.TrimSuffix(strings.ToLower(host), ".")] {
+				return ResolveListed(host, nil, SelfAddresses(cfg.SelfIPs))
+			}
+			return ResolvePublic(host, nil, SelfAddresses(cfg.SelfIPs))
+		}
 	}
 	p.resolver = &resolveCache{entries: map[string]resolveEntry{}, ttl: 5 * time.Second, resolve: resolve}
 	p.transport = &http.Transport{

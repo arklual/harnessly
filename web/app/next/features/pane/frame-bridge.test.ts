@@ -51,6 +51,11 @@ describe('what the bridge of a page says', () => {
       k: 'open',
       url: 'https://id.example.com/login',
     });
+    expect(readFrameMessage({ type: 'tk:redirect', url: 'https://id.example.com/auth' })).toEqual({
+      k: 'redirect',
+      url: 'https://id.example.com/auth',
+    });
+    expect(readFrameMessage({ type: 'tk:redirect', url: 'javascript:alert(1)' })).toBeNull();
   });
 });
 

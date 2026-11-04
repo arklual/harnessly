@@ -27,9 +27,11 @@ interface IFrameBridgeArgs {
   origin: string | null;
   /** The person pressed «Открыть» on the offer of a redirect to another site. */
   onOpen: (url: string) => void;
+  /** The site redirected to another one (a sign-in, say): the tab may follow it by itself. */
+  onRedirect: (url: string) => void;
 }
 
-export const useFrameBridge = ({ frame, origin, onOpen }: IFrameBridgeArgs) => {
+export const useFrameBridge = ({ frame, origin, onOpen, onRedirect }: IFrameBridgeArgs) => {
   // Null until the page's bridge says hello: a page without one cannot pick.
   const [picking, setPicking] = useState<boolean | null>(null);
   const [picked, setPicked] = useState<IFramePicked | null>(null);
@@ -37,6 +39,7 @@ export const useFrameBridge = ({ frame, origin, onOpen }: IFrameBridgeArgs) => {
   /** How many times a page's bridge said hello: each new document says it again. */
   const [hellos, setHellos] = useState(0);
   const opened = useEffectEvent((url: string) => onOpen(url));
+  const redirected = useEffectEvent((url: string) => onRedirect(url));
   // The actions waiting for the frame's answer, and those waiting for the next page's hello.
   const acts = useRef(new Map<string, TWaiter>());
   const waitHello = useRef(new Set<() => void>());
@@ -62,7 +65,8 @@ export const useFrameBridge = ({ frame, origin, onOpen }: IFrameBridgeArgs) => {
       else if (message.k === 'picked') {
         setPicking(false);
         setPicked(message.picked);
-      } else opened(message.url);
+      } else if (message.k === 'redirect') redirected(message.url);
+      else opened(message.url);
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
