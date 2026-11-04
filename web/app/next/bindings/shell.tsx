@@ -834,21 +834,22 @@ const Shell = ({ owner }: IShellProps) => {
           fromChat={screens.before === ROUTE.chat}
           onResume={resumeDialog.show}
           into={into}
-          tools={<HomeTools tools={homeTools} />}
-          composer={
+          composer={(hello) => (
             <HomeComposer
+              above={hello}
               machine={startOn}
               conversations={model.conversations}
               projectId={newChatInto?.id ?? null}
               resolveProject={model.personSidebar ? machineProjectOf : undefined}
               machines={startPick}
+              below={<HomeTools tools={homeTools} />}
               onCreated={(id) => {
                 newChatProjectStore.set(null);
                 newChatMachineStore.set(null);
                 goTo({ kind: ROUTE.chat, id });
               }}
             />
-          }
+          )}
         />
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && (

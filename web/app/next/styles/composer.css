@@ -1256,8 +1256,18 @@
   z-index: 2;
   /* Its top edge stands where a one-line field's does and the field grows down from there, never up over the greeting
      (Sinopia's start does the same); it stops at the stage's bottom and only then pushes up. */
-  --hx-dock-rest: 126px;
   transform: translateY(min(calc(-50cqh + 100% - var(--hx-dock-rest) / 2 + var(--hx-space-5) + 40px), 0px));
+}
+.hx-stage[data-phase='home'] {
+  --hx-dock-rest: 126px;
+}
+/* The greeting stands on the dock's top edge, inside it: the field grows down from there, and when a tall field is
+   pushed up at the stage's bottom the greeting rises with it, so nothing over the field is ever covered. */
+.hx-stage .hx-dock > .hx-hello[data-dock] {
+  top: auto;
+  bottom: calc(100% + var(--hx-space-8));
+  left: 0;
+  right: 0;
 }
 .hx-hello__busy {
   margin-top: 10px;
@@ -1270,6 +1280,8 @@
     left: calc(var(--hx-space-3) + env(safe-area-inset-left));
     right: calc(var(--hx-space-3) + env(safe-area-inset-right));
     bottom: calc(var(--hx-space-2) + max(env(safe-area-inset-bottom), var(--hx-kb, 0px)));
+  }
+  .hx-stage[data-phase='home'] {
     --hx-dock-rest: 98px;
   }
   /* As in the design, the field stays under the greeting on a phone too, and goes down over the keyboard when it opens */

@@ -3,7 +3,7 @@
 // the chat; if it refuses, they are still there and the reason is on screen.
 import { uploadSrc } from '@/next/commands/uploads';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { uuidv7 } from '@/next/core/ids';
 import { useBeta } from '@/next/stores/beta';
 import type { IModelChoice } from '@/next/features/composer/agents';
@@ -63,6 +63,10 @@ interface IHomeComposerProps {
   onCreated: (id: ConvId) => void;
   /** The machine the chat starts on, picked in the model's popover; its agents are this machine's (TCK-3194). */
   machines?: IModelPickerProps['machine'];
+  /** Over the field, inside the dock: the greeting, which stays over the field's top edge however the dock moves. */
+  above?: ReactNode;
+  /** Under the field, inside the dock: what stays below the field however far it grows (the places to open). */
+  below?: ReactNode;
 }
 
 const noChat = () => undefined;
@@ -74,6 +78,8 @@ const HomeComposer = ({
   resolveProject,
   onCreated,
   machines = null,
+  above = null,
+  below = null,
 }: IHomeComposerProps) => {
   const enterSends = useEnterSends();
   // Arriving with something taken from the Apps screen, the person goes on in the field.
@@ -261,6 +267,7 @@ const HomeComposer = ({
   return (
     <AttachmentSrc.Provider value={srcOf}>
       <div className="hx-dock" data-creating={creating || undefined}>
+        {above}
         <div className="hx-enter" data-enter="up" data-eb="520" data-ed="700">
           <DockBar notice={voiceNotice} />
           <Composer
@@ -300,6 +307,7 @@ const HomeComposer = ({
             maxText={machine ? limitsOf(machine).maxText : 0}
           />
         </div>
+        {below}
         {creating && (
           <div className="hx-hello__busy" role="status">
             {t('next.newChat.creating')}

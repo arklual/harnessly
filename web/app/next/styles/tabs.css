@@ -277,19 +277,14 @@
   outline-offset: -2px;
 }
 
-/* ── The start page's places, a row of quiet tiles under the field ── */
+/* ── The start page's places, a row of quiet tiles under the field (in the dock) ── */
 .hx-hometools {
-  position: absolute;
-  left: var(--hx-space-8);
-  right: var(--hx-space-8);
-  top: calc(50cqh + 150px);
-  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--hx-space-2);
-  max-width: calc(var(--hx-feed-max) + 120px);
-  margin: 0 auto;
+  /* It lives in the dock, under the field: the field grows down and pushes the row with it instead of covering it. */
+  margin-top: var(--hx-space-10);
 }
 .hx-hometool {
   display: inline-flex;
