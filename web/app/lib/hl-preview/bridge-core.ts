@@ -57,7 +57,20 @@ export type TParentMessage =
    */
   | { type: 'tk:anchors'; items: IAnchorItem[] }
   /** The coding agent acts on the page (the pane relays it after the person let it onto this site): the answer is `tk:acted`. */
-  | IActMessage;
+  | IActMessage
+  | TDomMessageIn;
+
+/**
+ * The DevTools «Elements» protocol (the same one a design board's own script speaks). The bridge answers it only after
+ * `tk:dom-on`: a board runs its script and this bridge in one frame, and only one of them answers.
+ */
+export type TDomMessageIn =
+  | { type: 'tk:dom-on' }
+  | { type: 'tk:dom-tree'; req: number; path: number[]; depth: number }
+  | { type: 'tk:dom-node'; req: number; path: number[] }
+  | { type: 'tk:dom-mark'; path: number[] | null; reveal: boolean }
+  | { type: 'tk:dom-inspect'; on: boolean }
+  | { type: 'tk:dom-watch'; on: boolean };
 
 export type TActOp =
   'snapshot' | 'locate' | 'click' | 'type' | 'press' | 'hover' | 'select' | 'scroll' | 'wait';
@@ -187,6 +200,51 @@ export const parseStyleItems = (value: unknown): IStyleItem[] | null => {
 /** The farthest place a parent may put the document at: a page longer than this is not a design's. */
 const MAX_SCROLL_TO = 1_000_000;
 
+const DOM_PATH_MAX = 64;
+const DOM_INDEX_MAX = 100000;
+const DOM_DEPTH_MAX = 6;
+const DOM_NODES_MAX = 400;
+const DOM_KIDS_MAX = 120;
+
+/** A path of child indices from the document element: at most 64 non-negative integers. */
+export const parseDomPath = (value: unknown): number[] | null => {
+  if (!Array.isArray(value) || value.length > DOM_PATH_MAX) return null;
+  for (const item of value)
+    if (typeof item !== 'number' || !Number.isInteger(item) || item < 0 || item > DOM_INDEX_MAX) return null;
+  return value.slice();
+};
+
+export const parseDomMessage = (message: Record<string, unknown>): TDomMessageIn | null => {
+  if (message.type === 'tk:dom-on') return { type: 'tk:dom-on' };
+  if (message.type === 'tk:dom-inspect' || message.type === 'tk:dom-watch') {
+    return typeof message.on === 'boolean' ? { type: message.type, on: message.on } : null;
+  }
+  if (message.type === 'tk:dom-mark') {
+    const path = message.path === null ? null : parseDomPath(message.path);
+    if (message.path !== null && path === null) return null;
+    if (message.reveal !== undefined && typeof message.reveal !== 'boolean') return null;
+    return { type: 'tk:dom-mark', path, reveal: message.reveal === true };
+  }
+  if (message.type === 'tk:dom-tree' || message.type === 'tk:dom-node') {
+    const path = parseDomPath(message.path);
+    if (!path || typeof message.req !== 'number' || !Number.isFinite(message.req)) return null;
+    if (message.type === 'tk:dom-node') return { type: 'tk:dom-node', req: message.req, path };
+    if (message.depth !== undefined && (typeof message.depth !== 'number' || !Number.isFinite(message.depth)))
+      return null;
+    const depth = message.depth === undefined ? 1 : Math.floor(message.depth);
+    return {
+      type: 'tk:dom-tree',
+      req: message.req,
+      path,
+      depth: Math.max(0, Math.min(DOM_DEPTH_MAX, depth)),
+    };
+  }
+  return null;
+};
+
+export const isDomMessage = (message: { type: string }): message is TDomMessageIn =>
+  message.type.startsWith('tk:dom-');
+
 export const parseParentMessage = (data: unknown): TParentMessage | null => {
   if (!data || typeof data !== 'object') return null;
   const message = data as Record<string, unknown>;
@@ -238,6 +296,7 @@ export const parseParentMessage = (data: unknown): TParentMessage | null => {
     return items ? { type: 'tk:anchors', items } : null;
   }
   if (message.type === 'tk:act') return parseActMessage(message);
+  if (typeof message.type === 'string' && message.type.startsWith('tk:dom-')) return parseDomMessage(message);
   return null;
 };
 
@@ -903,6 +962,8 @@ export const captureNatives = (win: any) => {
     createRange: win.Document?.prototype?.createRange,
     getSelection: win.getSelection,
     WeakRef: win.WeakRef,
+    MutationObserver: win.MutationObserver,
+    requestAnimationFrame: win.requestAnimationFrame,
     ready:
       Object.values(natives).every((value) => value !== undefined && value !== null) &&
       (!workers || Boolean(controller)),
@@ -1245,6 +1306,7 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
   const post = (message: Record<string, unknown>) => parent.postMessage(message, parentOrigin);
   const actRefs = core.makeActRefs();
   const setTouch = core.installTouch(win, doc, core);
+  const domState = core.makeDomState(actRefs);
   let lastUrl = win.location.href;
   let picking = false;
   let box: any = null;
@@ -1266,6 +1328,7 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
   const highlight = (el: any) => {
     if (!box) {
       box = doc.createElement('div');
+      box.setAttribute('data-tk-bridge-box', '');
       box.style.cssText =
         'position:absolute;pointer-events:none;z-index:2147483647;box-sizing:border-box;border:2px dashed #8b5cf6;background:rgba(139,92,246,.12);border-radius:2px';
       label = doc.createElement('div');
@@ -1599,6 +1662,7 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
       else if (message.type === 'tk:pick') setPicking(message.on, false);
       else if (message.type === 'tk:styles') setStyles(message.items);
       else if (message.type === 'tk:anchors') setAnchors(message.items);
+      else if (isDomMessage(message)) core.handleDomMessage(win, doc, bound, core, domState, message, post);
       else if (message.type === 'tk:act') {
         const answer = (result: { ok: boolean; text: string; rect?: unknown }) => {
           try {
@@ -2400,6 +2464,8 @@ export interface IActRefs {
   byElement: WeakMap<object, string>;
   byRef: Map<string, { deref: () => any }>;
   next: number;
+  /** The bridge's own overlay (the DevTools mark): never listed to the agent. */
+  skip?: any;
 }
 
 export const makeActRefs = (): IActRefs => ({ byElement: new WeakMap(), byRef: new Map(), next: 1 });
@@ -2680,6 +2746,7 @@ export const actSnapshot = (win: any, doc: any, bound: any, refs: IActRefs): str
   let listed = 0;
   let skipped = 0;
   for (const el of actSelectAll(bound, doc, ACT_ITEM_SELECTOR)) {
+    if (refs.skip && (el === refs.skip || refs.skip.contains(el))) continue;
     const tag = actTag(bound, el);
     const heading = /^h[1-3]$/.test(tag);
     const role = heading ? 'heading' : actRole(bound, el);
@@ -3082,4 +3149,428 @@ export const runAct = async (
 const actScrolled = (win: any, doc: any): string => {
   const root = doc.scrollingElement || doc.documentElement;
   return `scrolled to y=${Math.round(Number(win.scrollY) || 0)} of ${Math.round(Number(root?.scrollHeight) || 0)}`;
+};
+
+// ---------------------------------------------------------------------------------------------------------------------
+// DevTools «Elements»: the page's DOM read for the pane, as a design board's own script does (internal/design/texts/
+// client.js). Silent until the parent says `tk:dom-on`. What goes back is tags, ids, classes, a few words of a node's own
+// text and numbers: never attribute values, scripts or styles' text.
+// ---------------------------------------------------------------------------------------------------------------------
+
+const DOM_SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
+const DOM_STYLES = [
+  'display',
+  'position',
+  'width',
+  'height',
+  'margin',
+  'padding',
+  'color',
+  'background-color',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'line-height',
+  'border-radius',
+  'opacity',
+  'z-index',
+  'overflow',
+];
+const DOM_OWN_SELECTOR = '[data-tk-library-bar],[data-tk-library-mark],[data-tk-bridge-box]';
+
+export interface IDomState {
+  on: boolean;
+  refs: IActRefs | null;
+  markPath: number[] | null;
+  mark: any;
+  frame: number;
+  inspecting: boolean;
+  stopInspect: (() => void) | null;
+  observer: any;
+  stopWatch: (() => void) | null;
+  changeTimer: number;
+}
+
+export const makeDomState = (refs: IActRefs | null = null): IDomState => ({
+  on: false,
+  refs,
+  markPath: null,
+  mark: null,
+  frame: 0,
+  inspecting: false,
+  stopInspect: null,
+  observer: null,
+  stopWatch: null,
+  changeTimer: 0,
+});
+
+const domRect = (bound: any, el: any) => (bound.box ? bound.box.call(el) : el.getBoundingClientRect());
+
+/** The bridge's own elements (the mark, the picking frame) and the design runtime's: not the page's, never in a path. */
+export const domOurs = (bound: any, state: IDomState, node: any): boolean => {
+  try {
+    if (!node || node.nodeType !== 1) return false;
+    if (node === state.mark) return true;
+    const closest = bound.closest ?? node.closest;
+    return Boolean(closest && closest.call(node, DOM_OWN_SELECTOR)) || node.hasAttribute('data-artifact');
+  } catch {
+    return false;
+  }
+};
+
+export const domKids = (bound: any, state: IDomState, el: any): any[] =>
+  Array.prototype.filter.call(el.children, (child: any) => !domOurs(bound, state, child));
+
+export const domPathOf = (doc: any, bound: any, state: IDomState, el: any): number[] | null => {
+  const path: number[] = [];
+  let node = el;
+  while (node && node !== doc.documentElement) {
+    const parent = node.parentElement;
+    if (!parent) return null;
+    const index = domKids(bound, state, parent).indexOf(node);
+    if (index < 0) return null;
+    path.unshift(index);
+    node = parent;
+  }
+  return node && path.length <= DOM_PATH_MAX ? path : null;
+};
+
+export const domAt = (doc: any, bound: any, state: IDomState, path: readonly number[]): any => {
+  let el = doc.documentElement;
+  for (const index of path) {
+    el = el ? domKids(bound, state, el)[index] : null;
+    if (!el) return null;
+  }
+  return el;
+};
+
+export const domWords = (el: any): string => {
+  if (DOM_SKIP_TAGS.has(String(el.tagName).toUpperCase())) return '';
+  const own = Array.prototype.filter
+    .call(el.childNodes, (child: any) => child.nodeType === 3)
+    .map((child: any) => child.nodeValue)
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return own.slice(0, 60);
+};
+
+const domClasses = (el: any, max: number): string =>
+  typeof el.className === 'string' ? el.className.trim().replace(/\s+/g, ' ').slice(0, max) : '';
+
+export const domNode = (
+  bound: any,
+  state: IDomState,
+  el: any,
+  depth: number,
+  budget: { left: number },
+): any => {
+  const kids = domKids(bound, state, el);
+  const node: Record<string, unknown> = { tag: String(el.localName).slice(0, 32), n: kids.length };
+  if (el.id) node.id = String(el.id).slice(0, 64);
+  const cls = domClasses(el, 120);
+  if (cls) node.cls = cls;
+  const words = domWords(el);
+  if (words) node.text = words;
+  budget.left -= 1;
+  if (depth > 0 && kids.length) {
+    const list: any[] = [];
+    for (let i = 0; i < kids.length && i < DOM_KIDS_MAX && budget.left > 0; i += 1)
+      list.push(domNode(bound, state, kids[i], depth - 1, budget));
+    node.kids = list;
+    if (list.length < kids.length) node.more = kids.length - list.length;
+  }
+  return node;
+};
+
+const domBoxValue = (style: any, name: string): string => {
+  const sides = ['top', 'right', 'bottom', 'left'].map((side) => style.getPropertyValue(`${name}-${side}`));
+  return sides[0] === sides[1] && sides[1] === sides[2] && sides[2] === sides[3] ? sides[0] : sides.join(' ');
+};
+
+export const domStyles = (win: any, bound: any, el: any): Record<string, string> => {
+  const style = bound.style.call(win, el);
+  const out: Record<string, string> = {};
+  for (const name of DOM_STYLES) {
+    const value =
+      name === 'margin' || name === 'padding' ? domBoxValue(style, name) : style.getPropertyValue(name);
+    out[name] = String(value).slice(0, 120);
+  }
+  return out;
+};
+
+export const domPlaceMark = (win: any, doc: any, bound: any, state: IDomState): void => {
+  const el = state.markPath && state.mark ? domAt(doc, bound, state, state.markPath) : null;
+  const mark = state.mark;
+  if (!el || !mark) {
+    mark?.style.setProperty('display', 'none');
+    return;
+  }
+  const rect = domRect(bound, el);
+  const set = (name: string, value: string) => mark.style.setProperty(name, value);
+  set('display', 'block');
+  set('left', `${rect.left}px`);
+  set('top', `${rect.top}px`);
+  set('width', `${rect.width}px`);
+  set('height', `${rect.height}px`);
+  const label = mark.firstChild;
+  const cls = domClasses(el, 120);
+  const classes = cls ? `.${cls.split(' ').slice(0, 3).join('.')}` : '';
+  label.firstChild.textContent = `${String(el.localName)}${el.id ? `#${el.id}` : ''}${classes}`;
+  label.lastChild.textContent = `${Math.round(rect.width)} × ${Math.round(rect.height)}`;
+  // The label stands above the box; a box at the top edge takes it inside.
+  const top = rect.top < 28;
+  label.style.setProperty('top', top ? '6px' : 'auto');
+  label.style.setProperty('bottom', top ? 'auto' : 'calc(100% + 6px)');
+  label.style.setProperty('left', top ? '6px' : '0');
+};
+
+const domEnsureMark = (doc: any, state: IDomState): void => {
+  if (state.mark) return;
+  const mark = doc.createElement('div');
+  mark.setAttribute('data-tk-library-mark', '');
+  const label = doc.createElement('span');
+  label.appendChild(doc.createElement('span'));
+  label.appendChild(doc.createElement('span'));
+  mark.appendChild(label);
+  const boxStyle: Record<string, string> = {
+    position: 'fixed',
+    display: 'none',
+    'z-index': '2147483645',
+    'pointer-events': 'none',
+    'box-sizing': 'border-box',
+    background: 'rgba(111, 168, 220, .36)',
+    outline: '1px solid rgba(111, 168, 220, .95)',
+  };
+  for (const name of Object.keys(boxStyle)) mark.style.setProperty(name, boxStyle[name]);
+  const tagStyle: Record<string, string> = {
+    position: 'absolute',
+    display: 'flex',
+    gap: '8px',
+    padding: '4px 8px',
+    'border-radius': '4px',
+    background: '#1f2430',
+    color: '#7dd3fc',
+    font: '12px/16px ui-monospace, SFMono-Regular, Menlo, monospace',
+    'white-space': 'nowrap',
+  };
+  for (const name of Object.keys(tagStyle)) label.style.setProperty(name, tagStyle[name]);
+  label.lastChild.style.setProperty('color', 'rgba(255, 255, 255, .7)');
+  state.mark = mark;
+  // Watched before it is placed in the document, so that placing it is already not the page's change.
+  if (state.refs) state.refs.skip = mark;
+  doc.documentElement.appendChild(mark);
+};
+
+export const domMarkNode = (
+  win: any,
+  doc: any,
+  bound: any,
+  state: IDomState,
+  path: number[] | null,
+  reveal: boolean,
+): void => {
+  state.markPath = path;
+  if (path) {
+    domEnsureMark(doc, state);
+    const el = domAt(doc, bound, state, path);
+    if (el && reveal) {
+      try {
+        (bound.scrollIntoView ?? el.scrollIntoView).call(el, { block: 'nearest', inline: 'nearest' });
+      } catch {
+        // A page that cannot scroll there is left as it is.
+      }
+    }
+  }
+  domPlaceMark(win, doc, bound, state);
+};
+
+const domLater = (win: any, bound: any, fn: () => void): number => {
+  const raf = bound.requestAnimationFrame;
+  return raf ? raf.call(win, fn) : bound.setTimeout.call(win, fn, 16);
+};
+
+export const domWatch = (
+  win: any,
+  doc: any,
+  bound: any,
+  state: IDomState,
+  tell: (m: Record<string, unknown>) => void,
+  on: boolean,
+): void => {
+  if (!on) {
+    state.stopWatch?.();
+    state.stopWatch = null;
+    state.observer?.disconnect();
+    state.observer = null;
+    return;
+  }
+  if (state.observer || !bound.MutationObserver) return;
+  const changed = () => {
+    win.clearTimeout(state.changeTimer);
+    state.changeTimer = bound.setTimeout.call(win, () => tell({ type: 'tk:dom-changed' }), 400);
+  };
+  win.addEventListener('resize', changed);
+  state.stopWatch = () => {
+    win.removeEventListener('resize', changed);
+    win.clearTimeout(state.changeTimer);
+  };
+  state.observer = new bound.MutationObserver((records: any[]) => {
+    try {
+      const real = records.some((record) => {
+        if (domOurs(bound, state, record.target)) return false;
+        if (record.type !== 'childList') return true;
+        const moved = [
+          ...Array.from(record.addedNodes as ArrayLike<any>),
+          ...Array.from(record.removedNodes as ArrayLike<any>),
+        ];
+        return !moved.every((node) => domOurs(bound, state, node));
+      });
+      if (real) changed();
+    } catch {
+      // A page that breaks the observer's records is not reported on.
+    }
+  });
+  state.observer.observe(doc.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['class', 'id'],
+  });
+};
+
+export const domInspect = (
+  win: any,
+  doc: any,
+  bound: any,
+  state: IDomState,
+  tell: (m: Record<string, unknown>) => void,
+  on: boolean,
+): void => {
+  if (state.inspecting === on) return;
+  state.inspecting = on;
+  if (!on) {
+    state.stopInspect?.();
+    state.stopInspect = null;
+    domMarkNode(win, doc, bound, state, null, false);
+    return;
+  }
+  const target = (event: any) => {
+    const el = event.target;
+    return el && el.nodeType === 1 && !domOurs(bound, state, el) ? el : null;
+  };
+  const over = (event: any) => {
+    const el = target(event);
+    if (el) domMarkNode(win, doc, bound, state, domPathOf(doc, bound, state, el), false);
+  };
+  const swallow = (event: any) => {
+    const el = target(event);
+    if (!el) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation?.();
+    if (event.type !== 'click') return;
+    const path = domPathOf(doc, bound, state, el);
+    domInspect(win, doc, bound, state, tell, false);
+    if (path) tell({ type: 'tk:dom-picked', path });
+    else tell({ type: 'tk:dom-inspect', on: false });
+  };
+  const escape = (event: any) => {
+    if (event.key !== 'Escape') return;
+    domInspect(win, doc, bound, state, tell, false);
+    tell({ type: 'tk:dom-inspect', on: false });
+  };
+  const swallowed = ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend'];
+  win.addEventListener('mousemove', over, true);
+  for (const name of swallowed) win.addEventListener(name, swallow, true);
+  win.addEventListener('keydown', escape, true);
+  state.stopInspect = () => {
+    win.removeEventListener('mousemove', over, true);
+    for (const name of swallowed) win.removeEventListener(name, swallow, true);
+    win.removeEventListener('keydown', escape, true);
+  };
+};
+
+/** `tk:dom-on`: the tools are on for this document, and the parent is told (the board script's own `tk:lib-ready`). */
+export const domEnable = (
+  win: any,
+  doc: any,
+  bound: any,
+  state: IDomState,
+  tell: (m: Record<string, unknown>) => void,
+): void => {
+  if (!state.on) {
+    state.on = true;
+    const replace = () => {
+      if (!state.markPath || state.frame) return;
+      state.frame = domLater(win, bound, () => {
+        state.frame = 0;
+        try {
+          domPlaceMark(win, doc, bound, state);
+        } catch {
+          // The mark is only a hint.
+        }
+      });
+    };
+    win.addEventListener('scroll', replace, true);
+    win.addEventListener('resize', replace);
+  }
+  tell({ type: 'tk:lib-ready' });
+};
+
+/** Answers one parsed `tk:dom-*` message of the parent. Nothing is answered before `tk:dom-on`; nothing throws out. */
+export const handleDomMessage = (
+  win: any,
+  doc: any,
+  bound: any,
+  core: any,
+  state: IDomState,
+  message: TDomMessageIn,
+  post: (m: Record<string, unknown>) => void,
+): void => {
+  const tell = (m: Record<string, unknown>) => {
+    try {
+      post(m);
+    } catch {
+      // The parent is gone.
+    }
+  };
+  try {
+    if (message.type === 'tk:dom-on') return core.domEnable(win, doc, bound, state, tell);
+    if (!state.on) return;
+    if (message.type === 'tk:dom-tree') {
+      const el = core.domAt(doc, bound, state, message.path);
+      if (!el) return tell({ type: 'tk:dom-tree', req: message.req, path: message.path, gone: true });
+      const node = core.domNode(bound, state, el, message.depth, { left: DOM_NODES_MAX });
+      return tell({ type: 'tk:dom-tree', req: message.req, path: message.path, node });
+    }
+    if (message.type === 'tk:dom-node') {
+      const el = core.domAt(doc, bound, state, message.path);
+      if (!el) return tell({ type: 'tk:dom-node', req: message.req, path: message.path, gone: true });
+      const rect = domRect(bound, el);
+      return tell({
+        type: 'tk:dom-node',
+        req: message.req,
+        path: message.path,
+        tag: String(el.localName).slice(0, 32),
+        id: el.id ? String(el.id).slice(0, 64) : '',
+        cls: domClasses(el, 120),
+        text: core.domWords(el),
+        rect: {
+          x: Math.round(rect.left + win.scrollX),
+          y: Math.round(rect.top + win.scrollY),
+          w: Math.round(rect.width),
+          h: Math.round(rect.height),
+        },
+        viewport: { w: win.innerWidth, h: win.innerHeight },
+        styles: core.domStyles(win, bound, el),
+      });
+    }
+    if (message.type === 'tk:dom-mark')
+      return core.domMarkNode(win, doc, bound, state, message.path, message.reveal);
+    if (message.type === 'tk:dom-inspect') return core.domInspect(win, doc, bound, state, tell, message.on);
+    return core.domWatch(win, doc, bound, state, tell, message.on);
+  } catch {
+    // The page got in the way: the pane's request times out and says the page is silent.
+  }
 };

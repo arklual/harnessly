@@ -51,6 +51,7 @@ const props = (over: Partial<IBrowserViewProps> = {}): IBrowserViewProps => ({
   onScreen: () => {},
   outsideUrl: null,
   agent: null,
+  devtools: null,
   ...over,
 });
 

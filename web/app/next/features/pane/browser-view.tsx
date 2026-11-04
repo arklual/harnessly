@@ -1,8 +1,14 @@
 // A browser tab of the pane (.hx-tbrowser): back, forward, reload, the omnibox; with no address yet, the pinned pages and
 // the servers that listen on the machine, the chat's own first. The page is the address opened in a preview slot.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { DeviceMenu, MoreMenu, PickCard } from '@/next/features/pane/browser-tools';
 import { AgentAsk, AgentBar, AgentCursor, type IAgentCursorAt } from '@/next/features/pane/agent-overlay';
+import SiteDevtools from '@/next/features/designly/site-devtools';
+import type { TDevTab } from '@/next/features/designly/devtools-data';
+import type { IDomBridge } from '@/next/features/designly/use-dom-bridge';
+import type { MachineId } from '@/next/protocol/v2';
+import { usePresentFlag } from '@/next/ui/presence';
+import '@/next/styles/site-tools.css';
 import { screenFit, screenSize, type IBrowserScreen } from '@/next/features/pane/browser-device';
 import type { IFramePicked } from '@/next/features/pane/frame-bridge';
 import { openOutside } from '@/next/features/chat/pane-sites';
@@ -65,7 +71,26 @@ export interface IBrowserViewProps {
   outsideUrl: string | null;
   /** The chat's agent acting on the page; null where no agent can. */
   agent: IBrowserAgentView | null;
+  /** DevTools of the page under it; null where there are none. */
+  devtools: IBrowserDevtools | null;
 }
+
+export interface IBrowserDevtools {
+  machine: MachineId;
+  /** The page's slot (its origin); null while it opens. */
+  slot: string | null;
+  open: boolean;
+  onToggle: () => void;
+  tab: TDevTab;
+  onTab: (tab: TDevTab) => void;
+  dom: IDomBridge;
+  inspect: { on: boolean; disabled: boolean; onToggle: () => void };
+  onSend: (words: string) => void;
+}
+
+/** The panel's height, dragged by its top edge (the design's DevTools keep theirs the same way). */
+const DEV_H = { min: 120, max: 520, start: 240 } as const;
+const THROTTLE_OUT_MS = 160;
 
 export interface IBrowserAgentView {
   cursor: IAgentCursorAt | null;
@@ -89,6 +114,31 @@ const BrowserView = (props: IBrowserViewProps) => {
   const pinnable = pins !== null && address !== '' && !address.startsWith('?');
   const pinned = pins !== null && isPinned(pins, address);
   const stage = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const [devH, setDevH] = useState<number>(DEV_H.start);
+  const [throttleOpen, setThrottleOpen] = useState(false);
+  const throttle = usePresentFlag(throttleOpen, THROTTLE_OUT_MS);
+  useEffect(() => {
+    root.current?.style.setProperty('--dev-h', `${devH}px`);
+  }, [devH]);
+  const dragDev = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const from = event.clientY;
+    const was = devH;
+    let now = was;
+    const move = (e: PointerEvent) => {
+      now = Math.max(DEV_H.min, Math.min(DEV_H.max, was + from - e.clientY));
+      root.current?.style.setProperty('--dev-h', `${now}px`);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      setDevH(now);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  };
   const frame = useRef<HTMLIFrameElement | null>(null);
   const size = screenSize(props.screen);
   const vw = size?.w ?? 0;
@@ -120,7 +170,7 @@ const BrowserView = (props: IBrowserViewProps) => {
 
   return (
     <div className="hx-tv" data-tool="browser">
-      <div className="hx-tbrowser">
+      <div ref={root} className="hx-tbrowser" data-dev={props.devtools?.open || undefined}>
         <div className="hx-tbrowser__bar">
           <button
             type="button"
@@ -169,6 +219,21 @@ const BrowserView = (props: IBrowserViewProps) => {
             <span className="hx-tbrowser__wide">
               <DeviceMenu screen={props.screen} onScreen={props.onScreen} />
             </span>
+          )}
+          {address !== '' && props.devtools && (
+            <button
+              type="button"
+              className="hx-head-btn hx-tipped hx-tbrowser__wide"
+              data-active={props.devtools.open || undefined}
+              aria-pressed={props.devtools.open}
+              aria-label={t('next.site.devtools')}
+              onClick={props.devtools.onToggle}
+            >
+              <Icon name="panel-bottom" size="sm" />
+              <span className="hx-tip" data-pos="below" data-align="end">
+                {t('next.site.devtools')}
+              </span>
+            </button>
           )}
           {props.outsideUrl !== null && (
             <button
@@ -232,6 +297,11 @@ const BrowserView = (props: IBrowserViewProps) => {
                 : null
             }
             onNewTab={props.onNewTab}
+            devtools={
+              address !== '' && props.devtools
+                ? { open: props.devtools.open, onToggle: props.devtools.onToggle }
+                : null
+            }
           />
         </div>
         {props.agent && (
@@ -377,6 +447,28 @@ const BrowserView = (props: IBrowserViewProps) => {
             />
             <AgentCursor cursor={props.agent?.cursor ?? null} frame={frame} fit={size === null ? 1 : fit} />
           </div>
+        )}
+        {address !== '' && props.devtools && (
+          <SiteDevtools
+            machine={props.devtools.machine}
+            slot={props.devtools.slot}
+            artifact={null}
+            board={address}
+            open={props.devtools.open}
+            tab={props.devtools.tab}
+            onTab={props.devtools.onTab}
+            dom={props.devtools.dom}
+            inspect={props.devtools.inspect}
+            throttle={{
+              mounted: throttle.mounted,
+              state: throttle.state,
+              onToggle: () => setThrottleOpen((on) => !on),
+              onClose: () => setThrottleOpen(false),
+            }}
+            onSend={props.devtools.onSend}
+            onClose={props.devtools.onToggle}
+            onGrab={dragDev}
+          />
         )}
       </div>
     </div>

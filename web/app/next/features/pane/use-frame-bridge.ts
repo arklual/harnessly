@@ -32,10 +32,12 @@ export const useFrameBridge = ({ frame, origin, onOpen }: IFrameBridgeArgs) => {
   const [picking, setPicking] = useState<boolean | null>(null);
   const [picked, setPicked] = useState<IFramePicked | null>(null);
   const [url, setUrl] = useState<string | null>(null);
+  /** How many times a page's bridge said hello: each new document says it again. */
+  const [hellos, setHellos] = useState(0);
   const opened = useEffectEvent((url: string) => onOpen(url));
   // The actions waiting for the frame's answer, and those waiting for the next page's hello.
   const acts = useRef(new Map<string, TWaiter>());
-  const hellos = useRef(new Set<() => void>());
+  const waitHello = useRef(new Set<() => void>());
 
   useEffect(() => {
     if (origin === null) return;
@@ -47,7 +49,8 @@ export const useFrameBridge = ({ frame, origin, onOpen }: IFrameBridgeArgs) => {
       if (message.k === 'hello') {
         setPicking((on) => on ?? false);
         setUrl(message.url);
-        for (const heard of [...hellos.current]) heard();
+        setHellos((n) => n + 1);
+        for (const heard of [...waitHello.current]) heard();
       } else if (message.k === 'acted') {
         const waiter = acts.current.get(message.acted.id);
         acts.current.delete(message.acted.id);
@@ -116,15 +119,20 @@ export const useFrameBridge = ({ frame, origin, onOpen }: IFrameBridgeArgs) => {
       new Promise((resolve) => {
         const heard = () => {
           window.clearTimeout(timer);
-          hellos.current.delete(heard);
+          waitHello.current.delete(heard);
           resolve(true);
         };
         const timer = window.setTimeout(() => {
-          hellos.current.delete(heard);
+          waitHello.current.delete(heard);
           resolve(false);
         }, timeoutMs);
-        hellos.current.add(heard);
+        waitHello.current.add(heard);
       }),
+    hellos,
+    /** Tells the page's bridge something that needs no answer. */
+    post: (message: Record<string, unknown>) => {
+      if (origin !== null) frame.current?.contentWindow?.postMessage(message, origin);
+    },
     /** The page's own back, inside its frame. */
     back: () => {
       if (origin !== null)

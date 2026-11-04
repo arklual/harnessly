@@ -25,6 +25,8 @@ export const RELEASES = [
       { key: 'phonePill', icon: 'smartphone' },
       { key: 'netPill', icon: 'wifi-off' },
       { key: 'chatMode', icon: 'pencil' },
+      { key: 'devtools', icon: 'panel-bottom' },
+      { key: 'inspect', icon: 'square-mouse-pointer' },
     ],
   },
   {

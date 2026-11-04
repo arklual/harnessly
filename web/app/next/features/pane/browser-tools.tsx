@@ -178,6 +178,8 @@ interface IMoreMenuProps {
   /** «Закрепить» or «Открепить»; null when the page cannot be pinned. */
   pin: { pinned: boolean; onToggle: () => void } | null;
   onNewTab: () => void;
+  /** «Инструменты разработчика»; null when the tab has no page. */
+  devtools: { open: boolean; onToggle: () => void } | null;
 }
 
 /** The narrow bar's «…»: what the wide bar has as buttons, so the address keeps its room. */
@@ -190,6 +192,7 @@ export const MoreMenu = ({
   onOutside,
   pin,
   onNewTab,
+  devtools,
 }: IMoreMenuProps) => {
   const actions = useMenuActions();
   const label = t('next.pane.more');
@@ -220,6 +223,18 @@ export const MoreMenu = ({
             <Icon name="check" size="sm" className="hx-cmenu__check" />
           </Menu.Item>
         ))}
+        {devtools && (
+          <Menu.Item
+            className="hx-cmenu__item"
+            role="menuitemcheckbox"
+            aria-checked={devtools.open}
+            onClick={devtools.onToggle}
+          >
+            <Icon name="panel-bottom" size="sm" />
+            <span className="hx-cmenu__txt">{t('next.site.devtools')}</span>
+            <Icon name="check" size="sm" className="hx-cmenu__check" />
+          </Menu.Item>
+        )}
         {outsideUrl !== null && (
           <Menu.Item className="hx-cmenu__item" onClick={onOutside}>
             <Icon name="external-link" size="sm" />
