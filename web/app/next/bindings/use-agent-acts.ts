@@ -110,9 +110,9 @@ export const useAgentActs = ({ machine, conv, pageUrl, act, nextHello, back, go 
       signal.addEventListener('abort', () => answer.current?.(false), { once: true });
     });
 
-  const frameOp = async (a: IAgentAct): Promise<IOutcome> => {
+  const frameOp = async (a: IAgentAct, host: string): Promise<IOutcome> => {
     if (POINTED_OPS.has(a.op) || (a.op === AGENT_OP.scroll && a.ref)) {
-      const located = await act({ id: `${a.id}:locate`, op: 'locate', ref: a.ref }, 3000);
+      const located = await act({ id: `${a.id}:locate`, op: 'locate', ref: a.ref, host }, 3000);
       if (!located) return { ok: false, text: ACT_REFUSED.noBridge };
       if (!located.ok) return { ok: false, text: located.text };
       const at = center(located.rect);
@@ -144,6 +144,7 @@ export const useAgentActs = ({ machine, conv, pageUrl, act, nextHello, back, go 
         submit: a.submit,
         tool: a.tool,
         input: a.input,
+        host,
       },
       FRAME_ACT_MS,
     );
@@ -207,7 +208,7 @@ export const useAgentActs = ({ machine, conv, pageUrl, act, nextHello, back, go 
       return { ok: true, text: loaded ? `Went back to ${pageUrl() ?? 'the previous page'}.` : 'Went back.' };
     }
     if (FRAME_OPS.has(a.op)) {
-      const outcome = await frameOp(a);
+      const outcome = await frameOp(a, host);
       busy();
       return outcome;
     }

@@ -18,8 +18,9 @@ import (
 //	                {t:"nav", url} {t:"back"} {t:"fwd"} {t:"reload"} {t:"size", w, h, dpr} {t:"cast", on}
 //	                {t:"mouse", k:"down"|"up"|"move", x, y, b, bs, m, c} {t:"wheel", x, y, dx, dy, m}
 //	                {t:"key", k:"down"|"up", key, code, text, vk, m} {t:"text", text} {t:"copy"}
+//	                {t:"act", id, op, ref, text, key, value, dy, ms, submit, host}  the agent's action (act.go)
 //	machine → page: {t:"ready"} {t:"page", url, title, canBack, canForward, loading} {t:"clip", text}
-//	                {t:"error", text} {t:"end", why}
+//	                {t:"acted", id, ok, text, rect}  {t:"error", text} {t:"end", why}
 
 const (
 	socketReadLimit = 64 << 10
@@ -49,7 +50,24 @@ type inbound struct {
 	Code string  `json:"code"`
 	Text string  `json:"text"`
 	VK   int     `json:"vk"`
+	// An action's fields (t: act).
+	ID     string `json:"id"`
+	Op     string `json:"op"`
+	Ref    string `json:"ref"`
+	Value  string `json:"value"`
+	MS     int    `json:"ms"`
+	Submit bool   `json:"submit"`
+	Host   string `json:"host"`
 }
+
+const (
+	maxActID    = 64
+	maxActText  = 4000
+	maxActKey   = 32
+	maxActValue = 500
+	maxActDY    = 20000
+	maxActMS    = 10000
+)
 
 // Socket serves the pane's connection to a tab.
 type Socket struct {
@@ -261,10 +279,34 @@ func (c *paneConn) handle(m inbound) {
 			c.send(map[string]any{"t": "clip", "text": text})
 		}
 		err = cerr
+	case "act":
+		// The agent's action, bounded as the machine bounds it (browseract): it runs beside the pump, so the person's
+		// own pointer and the pictures go on meanwhile.
+		if m.ID == "" || len(m.ID) > maxActID || len(m.Op) > 16 || utf8.RuneCountInString(m.Text) > maxActText ||
+			len(m.Key) > maxActKey || utf8.RuneCountInString(m.Value) > maxActValue || len(m.Ref) > 8 || len(m.Host) > 253 {
+			return
+		}
+		a := Act{ID: m.ID, Op: m.Op, Ref: m.Ref, Text: m.Text, Key: m.Key, Value: m.Value,
+			DY: clampInt(int(m.DY), -maxActDY, maxActDY), MS: clampInt(m.MS, 0, maxActMS), Submit: m.Submit, Host: m.Host}
+		go func() {
+			acted := t.Act(context.Background(), a)
+			c.send(map[string]any{"t": "acted", "id": acted.ID, "ok": acted.OK, "text": acted.Text, "rect": acted.Rect})
+		}()
+		return
 	default:
 		return
 	}
 	if err != nil && m.T != "mouse" && m.T != "key" && m.T != "wheel" {
 		c.fail(err.Error())
 	}
+}
+
+func clampInt(n, lo, hi int) int {
+	if n < lo {
+		return lo
+	}
+	if n > hi {
+		return hi
+	}
+	return n
 }

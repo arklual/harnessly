@@ -22,6 +22,8 @@ export interface IFrameAct {
   submit?: boolean;
   tool?: string;
   input?: string;
+  /** The site the person let the agent act on: the live browser checks the page is still there (HRN-683). */
+  host?: string;
 }
 
 type TWaiter = (acted: IFrameActed | null) => void;

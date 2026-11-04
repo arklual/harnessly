@@ -128,8 +128,6 @@ export const ACT_REFUSED = {
   noBridge:
     'This page does not take actions (its frame did not answer): it may still be loading; wait and take a snapshot again.',
   badUrl: 'Give an http(s) address.',
-  liveSoon:
-    "This page is open in the machine's live browser (an outside site): the agent's tools for it come in the next release. The person can use the page; browser_navigate works.",
 } as const;
 
 /** How long the frame has for one action: wait takes up to 10 s of its own. */

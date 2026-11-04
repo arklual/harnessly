@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-05b.liveTools.title": "The agent works on outside sites too",
+  "next.whatsNew.2026-11-05b.liveTools.text": "On a page open in the machine’s browser the agent sees what can be acted on, clicks, types, scrolls and waits for text, as on your own servers. You still allow it each site and see its cursor; it never types passwords or card details.",
   "next.whatsNew.2026-11-05a.liveBrowser.title": "Outside sites in a real browser",
   "next.whatsNew.2026-11-05a.liveBrowser.text": "Google, search and other outside sites open in the pane through the machine’s own browser, as they are, with no rewriting. Your servers and stands still go through the proxy with DevTools.",
   "next.whatsNew.2026-11-04z.browserAsk.title": "The agent waits for your go-ahead on a site",
