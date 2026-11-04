@@ -21,6 +21,7 @@ import {
   BARS,
   BROWSERS,
   browserOf,
+  canRotate,
   deviceGroups,
   deviceOf,
   deviceSizeText,
@@ -73,6 +74,7 @@ import { showPill, usePillPrefs, ZoomPill } from '@/next/features/designly/zoom-
 import { useViewMemory } from '@/next/features/designly/use-view-memory';
 import type { IViewMemory } from '@/next/features/designly/view-memory';
 import { useCanvasZoom } from '@/next/features/designly/use-canvas-zoom';
+import { standardFit } from '@/next/features/designly/site-zoom';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import ImageActions, { type IImageOpen } from '@/next/features/designly/image-gen/image-actions';
 import { fileWriter } from '@/next/features/designly/image-gen/canvas';
@@ -424,7 +426,13 @@ const SiteView = ({
   // the device's menu holds the zoom, «…» the settings, so the page's own header and tab bar stay free.
   const dockShown = pane !== undefined && !phone;
   const vp = area
-    ? viewportOf(device, area, full ? null : size, full ? false : rot, dockShown ? VP_PAD + paneRoom : VP_PAD)
+    ? viewportOf(
+        device,
+        area,
+        full ? null : size,
+        !full && rot && canRotate(device),
+        dockShown ? VP_PAD + paneRoom : VP_PAD,
+      )
     : null;
   const framed = vp?.kind === VP_KIND.frame;
   const overview = vp?.kind === VP_KIND.overview;
@@ -449,6 +457,8 @@ const SiteView = ({
     // Another set of groups in «Все экраны» is another row: it starts at its fit too.
     `${device.id}|${size?.w ?? 0}x${size?.h ?? 0}|${rot}|${full}|${overview ? ovwGroups.groups.join(',') : ''}`,
     overview ? overviewBox(cards, ovwRoom) : { w: vp ? vp.bw * vp.fit : 0, h: vp ? vp.bh * vp.fit : 0 },
+    // «Вписать»: a phone or a tablet whole, a computer whole up to its own size, «По окну» filling the window.
+    standardFit(vp?.kind ?? VP_KIND.fill, device.group),
     { start: memory.initial, onChange: memory.save },
   );
   const pillHidden = usePillPrefs().hidden;
@@ -974,6 +984,8 @@ const SiteView = ({
   const noFwd = !current || current.hi >= current.hist.length - 1;
   const sizeText = vp ? `${vp.vw} × ${vp.vh}` : '';
   const fillOn = device.id === 'fill';
+  // A phone or a tablet turns from the bar and from the size's row of the device menu; the full screen is «По окну».
+  const rotatable = !full && canRotate(device);
   /** The host the phone's address bar shows. */
   const host = window.location.hostname;
 
@@ -1399,6 +1411,20 @@ const SiteView = ({
                 </span>
               </button>
             )}
+            {rotatable && (
+              <button
+                type="button"
+                className="hx-head-btn hx-tipped hx-browser__rot"
+                aria-label={t('next.site.rotate')}
+                aria-pressed={rot}
+                onClick={() => setRot((r) => !r)}
+              >
+                <Icon name="rotate-cw" size="sm" />
+                <span className="hx-tip" data-pos="below">
+                  {rot ? t('next.site.portrait') : t('next.site.landscape')}
+                </span>
+              </button>
+            )}
             <div className="hx-browser__anchor">
               <button
                 type="button"
@@ -1445,22 +1471,20 @@ const SiteView = ({
                       onKeyDown={onSizeKey}
                       onBlur={applySize}
                     />
-                    <button
-                      type="button"
-                      className="hx-head-btn hx-tipped"
-                      aria-label={t('next.site.rotate')}
-                      onClick={() => {
-                        if (fillOn) {
-                          const turned = keptSize(size ?? (vp ? { w: vp.vh, h: vp.vw } : null));
-                          if (turned) setSize(size ? { w: size.h, h: size.w } : turned);
-                        } else setRot((r) => !r);
-                      }}
-                    >
-                      <Icon name="rotate-ccw" size="sm" />
-                      <span className="hx-tip" data-align="end">
-                        {t('next.site.rotate')}
-                      </span>
-                    </button>
+                    {rotatable && (
+                      <button
+                        type="button"
+                        className="hx-head-btn hx-tipped"
+                        aria-label={t('next.site.rotate')}
+                        aria-pressed={rot}
+                        onClick={() => setRot((r) => !r)}
+                      >
+                        <Icon name="rotate-cw" size="sm" />
+                        <span className="hx-tip" data-align="end">
+                          {rot ? t('next.site.portrait') : t('next.site.landscape')}
+                        </span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="hx-head-btn hx-tipped"

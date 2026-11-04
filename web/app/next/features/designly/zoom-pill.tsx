@@ -1,10 +1,14 @@
-// The canvas's zoom pill in its corner (HRN-673): −, the scale, +, the fits and the lock, dragged by any part of it to
-// any place over the canvas, and with its settings on a right click (a two-finger press on a trackpad): the scales, the
-// fits, the lock, back to the corner, hide. A hidden pill comes back from the bar's «…».
+// The canvas's zoom pill in its corner (HRN-673): −, the scale, +, «Вписать» and the lock, dragged by any part of it to
+// any place over the canvas, and with its settings on a right click (a two-finger press on a trackpad): the scales,
+// «Вписать», the lock, back to the corner, hide. A hidden pill comes back from the bar's «…».
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { ZoomControls, type IZoomControls } from '@/next/features/designly/site-dock';
-import { FIT } from '@/next/features/designly/site-zoom';
+import {
+  fitKeyText,
+  ZOOM_PRESETS,
+  ZoomControls,
+  type IZoomControls,
+} from '@/next/features/designly/site-dock';
 import {
   clampPill,
   PILL_DEFAULT,
@@ -18,12 +22,6 @@ import { usePresence } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
 
 const MENU_MS = 190;
-const SCALES = [50, 100, 200] as const;
-const FITS = [
-  { mode: FIT.width, label: 'next.site.fitWidth' },
-  { mode: FIT.height, label: 'next.site.fitHeight' },
-  { mode: FIT.whole, label: 'next.site.fitWhole' },
-] as const;
 
 const listeners = new Set<() => void>();
 let prefs: IPillPrefs | null = null;
@@ -162,7 +160,7 @@ export const ZoomPill = ({ zoom }: { zoom: IZoomControls }) => {
         >
           <div className="hx-dl-pop__label">{t('next.site.zoom')}</div>
           <div className="hx-zoompill__scales">
-            {SCALES.map((pct) => (
+            {ZOOM_PRESETS.map((pct) => (
               <button
                 key={pct}
                 type="button"
@@ -176,19 +174,11 @@ export const ZoomPill = ({ zoom }: { zoom: IZoomControls }) => {
               </button>
             ))}
           </div>
-          {FITS.map((item) => (
-            <button
-              key={item.mode}
-              type="button"
-              role="menuitemradio"
-              className="hx-option"
-              aria-checked={zoom.fitMode === item.mode}
-              onClick={() => pick(() => zoom.fitTo(item.mode))}
-            >
-              <span className="hx-option__name">{t(item.label)}</span>
-              {zoom.fitMode === item.mode && <Icon name="check" size="sm" className="hx-zoompill__check" />}
-            </button>
-          ))}
+          <button type="button" role="menuitem" className="hx-option" onClick={() => pick(zoom.fit)}>
+            <Icon name="maximize-2" size="sm" />
+            <span className="hx-option__name">{t('next.site.zoomFit')}</span>
+            <kbd className="hx-zoompill__kbd">{fitKeyText()}</kbd>
+          </button>
           <button
             type="button"
             role="menuitemcheckbox"
