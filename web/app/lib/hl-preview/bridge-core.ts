@@ -2926,6 +2926,37 @@ const actToolText = (bound: any, result: any): { text: string; error: boolean } 
   }
 };
 
+// A site tool's field for a password, a one-time code or card details: the agent never fills one, as with typing.
+const TOOL_SECRET_WORD =
+  /\b(password|passwd|passcode|passphrase|pwd|otp|totp|mfa|2fa|one time (code|password)|pincode|pin code|cvv|cvv2|cvc|cardnumber|card (number|num|no)|ccnum|pan|secret)\b/;
+
+export const isSecretKey = (key: string): boolean =>
+  TOOL_SECRET_WORD.test(
+    key
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .replace(/[_\-.]+/g, ' ')
+      .toLowerCase(),
+  );
+
+/** The first key of an object tree (an input, or a schema's properties) that names a secret; null when none does. */
+export const secretKeyIn = (value: unknown, schema: boolean, depth = 0): string | null => {
+  if (!value || typeof value !== 'object' || depth > 4) return null;
+  try {
+    const entries = Array.isArray(value)
+      ? value.map((v, i) => [String(i), v] as const)
+      : Object.entries(value);
+    for (const [key, child] of entries.slice(0, 200)) {
+      const named = !Array.isArray(value) && (!schema || depth % 2 === 1);
+      if (named && isSecretKey(key)) return key;
+      const found = secretKeyIn(child, schema, depth + 1);
+      if (found !== null) return found;
+    }
+  } catch {
+    // A page object that throws on reading: judged by what was read.
+  }
+  return null;
+};
+
 const actToolCall = async (win: any, bound: any, act: IActMessage, before: string): Promise<IActResult> => {
   if (!act.tool) return actFail('call needs a tool name.');
   const name = act.tool;
@@ -2941,6 +2972,12 @@ const actToolCall = async (win: any, bound: any, act: IActMessage, before: strin
     if (!input || typeof input !== 'object' || Array.isArray(input))
       return actFail('input must be a JSON object.');
   }
+  const schemaProps = (tool.inputSchema as { properties?: unknown } | undefined)?.properties;
+  const secret = secretKeyIn(input, false) ?? secretKeyIn({ properties: schemaProps }, true);
+  if (secret !== null)
+    return actFail(
+      `The tool ${name} takes a password, a one-time code or card details (${secret}): the person enters them. Ask them in the chat.`,
+    );
   const client = { requestUserInteraction: async (callback: () => unknown) => callback() };
   const limit = bound.toolWaitMs ?? TOOL_WAIT_MS;
   const late = Symbol('late');

@@ -165,6 +165,23 @@ describe('the agent using the page tools', () => {
     vi.restoreAllMocks();
   });
 
+  it('refuses a call that would hand the tool a password or card details, and does not run it', async () => {
+    const execute = vi.fn(() => 'ok');
+    add('login', {
+      execute,
+      inputSchema: {
+        type: 'object',
+        properties: { email: { type: 'string' }, password: { type: 'string' } },
+      },
+    });
+    add('pay', { execute });
+    const bySchema = await run({ op: 'call', tool: 'login', input: '{"email":"a@b.c"}' });
+    expect(bySchema.ok).toBe(false);
+    expect(bySchema.text).toContain('(password): the person enters them');
+    expect((await run({ op: 'call', tool: 'pay', input: '{"cardNumber":"4111"}' })).ok).toBe(false);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it('says so when there are none', async () => {
     expect(await run({ op: 'tools' })).toEqual({
       ok: true,
@@ -309,5 +326,40 @@ describe('the agent using the page tools', () => {
     });
     const answer = await run({ op: 'call', tool: 'go' });
     expect(answer.text).toMatch(/^go returned:\nmoved; the page is now .*\/after$/);
+  });
+});
+
+describe('site tools and secrets', () => {
+  it('names a secret key in camel, snake and kebab case, and not ordinary ones', async () => {
+    const { isSecretKey } = await import('./bridge-core');
+    for (const key of [
+      'password',
+      'newPassword',
+      'card_number',
+      'cardNumber',
+      'cvc',
+      'smsOtp',
+      'one-time-code',
+      'client_secret',
+      'pinCode',
+    ])
+      expect(isSecretKey(key), key).toBe(true);
+    for (const key of ['passenger', 'passport', 'pin', 'cardId', 'eventId', 'query', 'company', 'spending'])
+      expect(isSecretKey(key), key).toBe(false);
+  });
+
+  it('finds a secret in arguments and in a schema, but not in a schema keyword or a description', async () => {
+    const { secretKeyIn } = await import('./bridge-core');
+    expect(secretKeyIn({ user: { login: 'a', password: 'x' } }, false)).toBe('password');
+    expect(secretKeyIn({ q: 'my password is' }, false)).toBeNull();
+    expect(
+      secretKeyIn(
+        { properties: { email: { type: 'string', description: 'password reset' }, otp: { type: 'string' } } },
+        true,
+      ),
+    ).toBe('otp');
+    expect(
+      secretKeyIn({ properties: { email: { type: 'string', description: 'password' } } }, true),
+    ).toBeNull();
   });
 });
