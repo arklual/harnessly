@@ -366,6 +366,7 @@
   "next.attach.computerFile": "Файл с компьютера",
   "next.attach.project": "Файл проекта",
   "next.attach.projectHint": "из папки чата",
+  "next.attach.projectHintHome": "из папки проекта",
   "next.attach.design": "Дизайн",
   "next.attach.designHint": "{design}",
   "next.attach.doc": "Документ",
