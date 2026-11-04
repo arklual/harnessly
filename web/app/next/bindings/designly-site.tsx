@@ -12,7 +12,10 @@ import SiteView, {
 import { ACCESS, useProjectAccess } from '@/next/features/designly/access/use-access';
 import { ROLE, claimOwnership, fetchAccess } from '@/next/features/designly/access/api';
 import ShareDialog from '@/next/features/designly/access/share-dialog';
-import PublishDialog from '@/next/features/designly/publish/publish-dialog';
+import ResourceShare from '@/next/features/designly/access/resource-share';
+import { useResourceView } from '@/next/features/designly/access/use-resource';
+import PublishSection from '@/next/features/designly/publish/publish-section';
+import { usePublish } from '@/next/features/designly/publish/use-publish';
 import NoAccess from '@/next/features/designly/access/no-access';
 import ProjectAway from '@/next/features/designly/access/project-away';
 import {
@@ -183,7 +186,9 @@ const DesignlySiteBody = ({
   // Who may do what with the project, from the gateway; where there is none (standalone) the design is as it was.
   const gate = useProjectAccess(id);
   const [shareOpen, setShareOpen] = useState(false);
-  const [publishOpen, setPublishOpen] = useState(false);
+  // HRN-675: the one «Поделиться» of every kind reads the gateway's common access API; an older gateway answers nothing
+  // there and the older dialog stays.
+  const shared = useResourceView('design', id, gate.state.k === ACCESS.ready);
   const focusPending = useRef(accessFocus);
   const seeded = useRef(tabs.length > 0);
   // The link coming back reads the library again, quietly: the open design stays as it is.
@@ -296,7 +301,10 @@ const DesignlySiteBody = ({
   };
   // Opening the dialog asks the gateway again, quietly: a request that came in meanwhile shows up.
   useEffect(() => {
-    if (shareOpen) gate.reload();
+    if (shareOpen) {
+      gate.reload();
+      shared.reload();
+    }
     // reload is stable; only the opening matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shareOpen]);
@@ -453,6 +461,26 @@ const DesignlySiteBody = ({
   }, [id]);
 
   const gated = gate.state.k === ACCESS.ready ? gate.state.access : null;
+  // The state of «Опубликовать как сайт» stays with the design while the share dialog opens and closes.
+  const boards = project?.design.boards.map((b) => ({ path: b.path, title: b.title || b.path }));
+  const sitePublish = usePublish({
+    machine,
+    project: id,
+    title: project?.design.title ?? '',
+    pages: boards ?? [],
+  });
+  // The one dialog for a design page (decks and videos move in stage «д»), once the gateway answers its API and the
+  // project has an owner; a project without one is still claimed in the older dialog.
+  const oneDialog =
+    project !== null &&
+    project.design.kind !== 'slides' &&
+    project.design.kind !== 'video' &&
+    shared.state !== null &&
+    shared.state !== 'absent' &&
+    shared.state.stored &&
+    shared.state.owner !== null
+      ? shared.state
+      : null;
   // Wherever the gateway keeps the project's access, «Поделиться» opens its dialog, in the pane as on the page: who
   // manages shares there, anyone else sees their role, asks for more or copies the link from it.
   const shareButton = ((): ISiteAccess | undefined => {
@@ -485,6 +513,13 @@ const DesignlySiteBody = ({
   // opened from a chat edits as that chat last had it (design-mode).
   const editing = pane !== undefined || (asked && mayEdit) || onMode === undefined;
   const viewing = !editing;
+  // «Опубликовать как сайт» lives in «Поделиться» (HRN-675), where a manager edits a site design.
+  const mayPublish =
+    !viewing &&
+    gated?.canManage === true &&
+    !!project &&
+    project.design.kind !== 'slides' &&
+    project.design.kind !== 'video';
   const modeButton: ISiteMode | undefined = (() => {
     if (pane || !onMode) return undefined;
     const state = t(modeStateKey(modeKindOf(project?.design.kind), editing));
@@ -599,9 +634,6 @@ const DesignlySiteBody = ({
       toolPane={viewing ? null : toolPane}
       mode={modeButton}
       access={shareButton}
-      publish={
-        !viewing && gated?.canManage ? { onOpen: () => sinopia.gate(() => setPublishOpen(true)) } : undefined
-      }
       devtools={viewing ? undefined : { machine, slot: slotOrigin, artifact: id }}
       images={!viewing && mayEdit && project ? { machine, artifact: id } : undefined}
       memoryKey={id}
@@ -652,17 +684,31 @@ const DesignlySiteBody = ({
       >
         {kindView()}
       </SinopiaStage>
-      {gated?.canManage && project && project.design.kind !== 'slides' && (
-        <PublishDialog
-          open={publishOpen}
-          onClose={() => setPublishOpen(false)}
-          machine={machine}
-          project={id}
-          title={project.design.title}
-          pages={project.design.boards.map((b) => ({ path: b.path, title: b.title || b.path }))}
+      {gated !== null && oneDialog !== null && (
+        <ResourceShare
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          target={{ kind: 'design', id }}
+          title={project?.design.title ?? ''}
+          view={oneDialog}
+          onNext={(next) => {
+            shared.apply(next);
+            // The page's own gate (who may edit pictures, the share button) follows what changed.
+            gate.reload();
+          }}
+          address={shareUrl}
+          onCopyLink={copyLink}
+          focus={accessFocus}
+          links={{
+            project: id,
+            access: gated,
+            onNext: gate.apply,
+            pages: boards,
+          }}
+          publish={mayPublish ? sitePublish : undefined}
         />
       )}
-      {gated !== null && (
+      {gated !== null && oneDialog === null && (
         <ShareDialog
           open={shareOpen}
           onClose={() => setShareOpen(false)}
@@ -671,8 +717,9 @@ const DesignlySiteBody = ({
           access={gated}
           focus={accessFocus}
           onNext={gate.apply}
-          pages={project?.design.boards.map((b) => ({ path: b.path, title: b.title || b.path }))}
+          pages={boards}
           onCopyLink={copyLink}
+          extra={mayPublish ? <PublishSection state={sitePublish} /> : undefined}
           onClaim={async () => {
             await claimOwnership(machine, id);
             const next = await fetchAccess(id);
