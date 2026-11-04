@@ -454,16 +454,7 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
               },
             }
       }
-      agent={{
-        cursor: agent.cursor,
-        asking: agent.asking,
-        working: agent.working,
-        paused: agent.paused,
-        onAllow: agent.allow,
-        onDeny: agent.deny,
-        onStop: agent.stop,
-        onResume: agent.resume,
-      }}
+      agent={{ cursor: agent.cursor }}
     />
   );
 };

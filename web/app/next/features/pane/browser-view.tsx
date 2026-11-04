@@ -8,7 +8,7 @@ import {
   VaultMenu,
   type IVaultView,
 } from '@/next/features/pane/browser-tools';
-import { AgentAsk, AgentBar, AgentCursor, type IAgentCursorAt } from '@/next/features/pane/agent-overlay';
+import { AgentCursor, type IAgentCursorAt } from '@/next/features/pane/agent-overlay';
 import SiteDevtools from '@/next/features/designly/site-devtools';
 import type { TDevTab } from '@/next/features/designly/devtools-data';
 import type { IDomBridge } from '@/next/features/designly/use-dom-bridge';
@@ -113,14 +113,6 @@ const THROTTLE_OUT_MS = 160;
 
 export interface IBrowserAgentView {
   cursor: IAgentCursorAt | null;
-  /** The site the agent asks to act on. */
-  asking: string | null;
-  working: boolean;
-  paused: boolean;
-  onAllow: () => void;
-  onDeny: () => void;
-  onStop: () => void;
-  onResume: () => void;
 }
 
 const translate = (key: string) => t(key);
@@ -326,17 +318,6 @@ const BrowserView = (props: IBrowserViewProps) => {
             }
           />
         </div>
-        {props.agent && (
-          <>
-            <AgentAsk host={props.agent.asking} onAllow={props.agent.onAllow} onDeny={props.agent.onDeny} />
-            <AgentBar
-              working={props.agent.working}
-              paused={props.agent.paused}
-              onStop={props.agent.onStop}
-              onResume={props.agent.onResume}
-            />
-          </>
-        )}
         {props.signIn !== SIGN_IN.none && (
           <div className="hx-tbrowser__offer" role="group" aria-label={t('next.pane.signInLabel')}>
             <span className="hx-tbrowser__offer-text">

@@ -106,24 +106,14 @@ export const actHost = (url: string | null): string | null => {
   }
 };
 
-export const ACT_LET = { go: 'go', ask: 'ask', refuse: 'refuse' } as const;
-export type TActLet = (typeof ACT_LET)[keyof typeof ACT_LET];
-
-/** Whether the agent may act on a site now: the person's answer for it, else ask when asking is on. */
-export const actLet = (choice: IBrowserAgentChoice, host: string): TActLet => {
-  const decision = choice.sites[host];
-  if (decision === 'deny') return ACT_LET.refuse;
-  if (decision === 'allow' || !choice.ask) return ACT_LET.go;
-  return ACT_LET.ask;
-};
+/** Whether the person blocked the site for the agent (Settings → General); anywhere else it acts without asking. */
+export const actBlocked = (choice: IBrowserAgentChoice, host: string): boolean =>
+  choice.blocked.includes(host);
 
 /** What the agent hears when it may not act: plain sentences, the agent's language. */
 export const ACT_REFUSED = {
   denied: (host: string) =>
-    `The person refused («Запретить»): agents may not act on ${host}. Nothing was done; ask them in the chat if it is needed.`,
-  declined: (host: string) =>
-    `The person refused («Запретить») to let the agent act on ${host}. Nothing was done; ask them in the chat if it is needed.`,
-  stopped: 'The person stopped the agent in this browser tab. Ask them in the chat before trying again.',
+    `The person blocked ${host} for agents (Settings → General): nothing was done there. Ask them in the chat if it is needed.`,
   noPage: 'The browser tab has no page open yet: open one with browser_navigate or `harnessly open <url>`.',
   noBridge:
     'This page does not take actions (its frame did not answer): it may still be loading; wait and take a snapshot again.',

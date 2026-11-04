@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACT_LET, actHost, actLet, readAgentAct } from '@/next/features/pane/agent-acts';
+import { actBlocked, actHost, readAgentAct } from '@/next/features/pane/agent-acts';
 import { readFrameMessage } from '@/next/features/pane/frame-bridge';
 
 const act = {
@@ -43,13 +43,11 @@ describe("the agent's action from the machine", () => {
 });
 
 describe('whether the agent may act on a site', () => {
-  it('follows the answer for the site, else asks while asking is on', () => {
-    const sites = { 'a.example.com': 'allow', 'b.example.com': 'deny' } as const;
-    expect(actLet({ ask: true, sites }, 'a.example.com')).toBe(ACT_LET.go);
-    expect(actLet({ ask: true, sites }, 'b.example.com')).toBe(ACT_LET.refuse);
-    expect(actLet({ ask: true, sites }, 'c.example.com')).toBe(ACT_LET.ask);
-    expect(actLet({ ask: false, sites }, 'c.example.com')).toBe(ACT_LET.go);
-    expect(actLet({ ask: false, sites }, 'b.example.com')).toBe(ACT_LET.refuse);
+  it('refuses the sites the person blocked, and only those', () => {
+    const blocked = ['b.example.com'];
+    expect(actBlocked({ blocked }, 'a.example.com')).toBe(false);
+    expect(actBlocked({ blocked }, 'b.example.com')).toBe(true);
+    expect(actBlocked({ blocked: [] }, 'b.example.com')).toBe(false);
   });
 
   it('is about the host of an http(s) page', () => {
