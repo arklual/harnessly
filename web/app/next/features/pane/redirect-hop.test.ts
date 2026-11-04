@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { followsRedirect, makeChain, makeHops } from '@/next/features/pane/redirect-hop';
+import { followsRedirect, makeHops } from '@/next/features/pane/redirect-hop';
 
 const sites = ['admin.example.ru', '*.preview.example.ru'];
 
@@ -31,14 +31,19 @@ describe('a redirect of the pane browser', () => {
     expect(take(1015)).toBe(true);
   });
 
-  it('follows a Teleport application to its proxy and back by their shape, and the proxy to its sign-in in the chain', () => {
+  it('follows a Teleport application to a proxy of ours and back by their shape, whatever the app', () => {
     const app = 'https://posthog.tl.example.ru';
     const proxy = 'https://tl.example.ru';
-    const id = ['id.example.ru'];
+    const ourProxy = ['tl.example.ru'];
     const launch = 'https://tl.example.ru:443/web/launch/posthog.tl.example.ru?path=%2Fproject%2F1&state=a_b';
-    expect(followsRedirect(launch, app, [], [])).toBe(true);
-    expect(followsRedirect(`${app}/x-teleport-auth?state=a_b&subject=s#value=v`, proxy, [], [])).toBe(true);
-    // Not another app's launcher, not the proxy's other pages, not a deeper or an unrelated host.
+    const back = `${app}/x-teleport-auth?state=a_b&subject=s#value=v`;
+    expect(followsRedirect(launch, app, ourProxy, [])).toBe(true);
+    expect(followsRedirect(back, proxy, ourProxy, [])).toBe(true);
+    // A proxy that is not ours: the shape alone takes the tab nowhere.
+    expect(followsRedirect(launch, app, [], [])).toBe(false);
+    expect(followsRedirect('https://evil.ru/web/launch/x.evil.ru', 'https://x.evil.ru', [], [])).toBe(false);
+    expect(followsRedirect('https://x.evil.ru/x-teleport-auth', 'https://evil.ru', [], [])).toBe(false);
+    // Not another app's launcher, not the proxy's other pages, not a deeper host, another port or plain http.
     expect(followsRedirect('https://tl.example.ru/web/launch/grafana.tl.example.ru', app, [], [])).toBe(
       false,
     );
@@ -51,36 +56,29 @@ describe('a redirect of the pane browser', () => {
         [],
       ),
     ).toBe(false);
-    expect(followsRedirect('https://evil.ru/x-teleport-auth', proxy, [], [])).toBe(false);
-    expect(followsRedirect('https://posthog.tl.example.ru:8443/x-teleport-auth', proxy, [], [])).toBe(false);
+    expect(followsRedirect('https://posthog.tl.example.ru:8443/x-teleport-auth', proxy, ourProxy, [])).toBe(
+      false,
+    );
     expect(
       followsRedirect(
         'http://tl.example.ru/web/launch/posthog.tl.example.ru',
         'http://posthog.tl.example.ru',
-        [],
+        ourProxy,
         [],
       ),
     ).toBe(false);
-    // The proxy's single sign-on: out to the sign-in host and back while the chain lives.
-    const auth = 'https://id.example.ru/realms/x/protocol/openid-connect/auth?client_id=teleport';
-    expect(followsRedirect(auth, proxy, [], id)).toBe(false);
-    const chain = makeChain(1000);
-    chain.add(app, proxy, 0);
-    expect(followsRedirect(auth, proxy, [], id, chain.origins(10))).toBe(true);
+    // The proxy's single sign-on: out to the sign-in host and back, between our sites.
+    const id = ['id.example.ru'];
+    expect(
+      followsRedirect('https://id.example.ru/realms/x/auth?client_id=teleport', proxy, ourProxy, id),
+    ).toBe(true);
     expect(
       followsRedirect(
         'https://tl.example.ru/v1/webapi/oidc/callback?code=1',
         'https://id.example.ru',
-        [],
+        ourProxy,
         id,
-        chain.origins(10),
       ),
     ).toBe(true);
-    expect(followsRedirect('https://evil.ru/', proxy, [], id, chain.origins(10))).toBe(false);
-    // The chain ends when it stands still, or when the person goes somewhere.
-    expect(chain.origins(1000)).toEqual([]);
-    chain.add(app, proxy, 2000);
-    chain.end();
-    expect(chain.origins(2001)).toEqual([]);
   });
 });

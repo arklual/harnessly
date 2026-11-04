@@ -20,7 +20,7 @@ import { FILL_SCREEN, type IBrowserScreen } from '@/next/features/pane/browser-d
 import { parseAddress } from '@/next/features/pane/address';
 import { LINK_PLACE, linkPlace, openOutside } from '@/next/features/chat/pane-sites';
 import { paneSitesSnapshot } from '@/next/stores/pane-sites';
-import { followsRedirect, makeChain, makeHops } from '@/next/features/pane/redirect-hop';
+import { followsRedirect, makeHops } from '@/next/features/pane/redirect-hop';
 import { appConfig } from '@/platform/config';
 import { draftsStore, setDraft } from '@/next/stores/drafts';
 import { toast } from '@/next/ui/toast';
@@ -189,9 +189,7 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   });
 
   const hops = useRef(makeHops());
-  const chain = useRef(makeChain());
   const go = (next: NonNullable<ReturnType<typeof parseAddress>>) => {
-    chain.current.end();
     if (worthRemembering(next)) pins?.visit(next.text);
     onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi + 1), next], hi: tab.hi + 1 });
   };
@@ -209,20 +207,9 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
     // A Teleport application's sign-in, the proxy's own sign-in and back go the same way (redirect-hop).
     onRedirect: (url) => {
       const from = at?.target.kind === 'url' ? at.target.origin : null;
-      const now = Date.now();
-      if (
-        !followsRedirect(
-          url,
-          from,
-          paneSitesSnapshot(),
-          appConfig().standSignInHosts,
-          chain.current.origins(now),
-        )
-      )
-        return false;
+      if (!followsRedirect(url, from, paneSitesSnapshot(), appConfig().standSignInHosts)) return false;
       const next = parseAddress(url);
-      if (!next || next.target.kind !== 'url' || from === null || !hops.current(now)) return false;
-      chain.current.add(from, next.target.origin, now);
+      if (!next || !hops.current(Date.now())) return false;
       onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi), next], hi: tab.hi });
       return true;
     },
