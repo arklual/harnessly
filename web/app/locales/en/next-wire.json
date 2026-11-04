@@ -36,6 +36,7 @@
   "next.update.reload": "Reload",
   "next.update.later": "Later",
   "next.connection.now": "Reconnect",
+  "next.connection.nowShort": "Now",
   "next.connection.retrying": "Reconnecting",
   "next.connection.back": "Back online"
 }
