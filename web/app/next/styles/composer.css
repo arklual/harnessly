@@ -1013,19 +1013,6 @@
 .hx-queue__del > * {
   grid-area: 1 / 1;
 }
-/* A queued row is quiet: its buttons show under the pointer or the keyboard; on touch they are always there. A busy one
-   stays, so its spinner is seen. */
-@media (hover: hover) {
-  .hx-queue__del {
-    transition:
-      opacity 180ms var(--hx-ease-out),
-      background 200ms var(--hx-ease-out),
-      color 200ms var(--hx-ease-out);
-  }
-  .hx-queue__row:not(:hover, :focus-within) .hx-queue__del:not([data-busy='true']) {
-    opacity: 0;
-  }
-}
 .hx-queue__del:hover {
   background: var(--hx-bg-raised);
   color: var(--hx-danger);
