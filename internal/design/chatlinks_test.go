@@ -95,12 +95,16 @@ func TestChatLinksClaudeTools(t *testing.T) {
 		toolUse(t, "Bash", map[string]any{"command": "cp /tmp/x.png " + r.root + "/assets-only/project/assets/x.png"}),
 		toolUse(t, "Bash", map[string]any{"command": "acme design page create new-pages --title \"Меню\" 2>&1 | tail -2"}),
 		toolUse(t, "Bash", map[string]any{"command": "acme design check checked --board \"Главная\""}),
+		// Only looking at a design through the CLI is no work on it: a screenshot of it, its logs, its list of pages.
+		toolUse(t, "Bash", map[string]any{"command": "timeout 90 acme design check looked --board \"$2\" >/dev/null 2>&1; acme design logs logged"}),
+		toolUse(t, "Bash", map[string]any{"command": "acme design page list listed; acme design notes get noted 3; acme design history kept"}),
+		toolUse(t, "Bash", map[string]any{"command": "acme design notes set slides 2 --file -"}),
 		toolUse(t, "Write", map[string]any{"file_path": "/home/coder/notes.md", "content": "Главная.dc.html " + board}),
 	)
 	l := NewChatLinks(r.lib, "")
 	got := l.Designs([]string{p})[p]
-	want := []string{"ostrovok-dossier", "landing", "cafe-menu", "panel", "promo", "show", "assets-only", "page", "create", "new-pages", "check",
-		"checked"}
+	want := []string{"ostrovok-dossier", "landing", "cafe-menu", "panel", "promo", "show", "assets-only", "page", "create", "new-pages", "notes",
+		"set", "slides", "2"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("designs = %v, want %v", got, want)
 	}

@@ -1,10 +1,9 @@
 // What a device adds around the page of an open design: the phone's own interface in a case (the status bar, the browser's
-// bars), «Обзор» with all sizes side by side, and the phone's code. They are drawings of the design's .hx-vp, .hx-ovw
-// and .hx-phone; the page itself is the frame the site view puts between them.
+// bars) and the phone's code. They are drawings of the design's .hx-vp and .hx-phone; the page itself is the frame the
+// site view puts between them. «Все экраны» is site-overview.tsx.
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
-import type { IBrowser, IOverviewCard } from '@/next/features/designly/devices';
-import { postDeck } from '@/next/features/designly/deck/bridge';
+import type { IBrowser } from '@/next/features/designly/devices';
 
 interface IBarsProps {
   browser: IBrowser;
@@ -95,62 +94,6 @@ export const PhoneBottom = ({ browser, host, onUnfold }: IBarsProps) => (
     )}
     <span className="hx-phome" aria-hidden="true" />
   </>
-);
-
-interface IOverviewProps {
-  cards: readonly IOverviewCard[];
-  /** Room at the bottom for the field or a guest's list of comments (devices.ts overviewBox counts it too). */
-  room: boolean;
-  /** The page at an address the slot lets in without a ticket; null until the slot has let the first frame in. */
-  src: string | null;
-  onPick: (id: string) => void;
-}
-
-/** The devices side by side, each with the page in its own size, scaled by one factor. */
-export const Overview = ({ cards, room, src, onPick }: IOverviewProps) => (
-  <div className="hx-ovw" data-room={room}>
-    {cards.map(({ device, w, h, scale }) => {
-      const name = t(`next.site.devices.${device.id}`);
-      return (
-        <div
-          key={device.id}
-          className="hx-ovw__card"
-          ref={(el) => {
-            el?.style.setProperty('--w', `${w}px`);
-            el?.style.setProperty('--h', `${h}px`);
-            el?.style.setProperty('--s', scale.toFixed(4));
-          }}
-        >
-          <button
-            type="button"
-            className="hx-ovw__label"
-            aria-label={`${name}: ${t('next.site.overviewOpen')}`}
-            title={`${name} ${w}×${h}`}
-            onClick={() => onPick(device.id)}
-          >
-            <Icon name={device.icon} size="sm" />
-            <span className="hx-ovw__name">{name}</span>
-            <span className="hx-ovw__size">{`${w}×${h}`}</span>
-          </button>
-          <div className="hx-ovw__screen" data-round={w < 1000}>
-            <div className="hx-ovw__scroll">
-              {src !== null && (
-                <iframe
-                  className="hx-ovw__frame"
-                  src={src}
-                  title={name}
-                  // The board draws the library's boards bar unless it is told the host draws its own.
-                  onLoad={(event) =>
-                    postDeck(event.currentTarget, src, { type: 'tk:tweaks-host', on: true, open: false })
-                  }
-                />
-              )}
-            </div>
-          </div>
-        </div>
-      );
-    })}
-  </div>
 );
 
 interface IPhoneProps {

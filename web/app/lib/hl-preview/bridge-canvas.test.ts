@@ -63,4 +63,18 @@ describe('the bridge on a canvas', () => {
     expect(core.parseParentMessage({ type: 'tk:canvas', on: true })).toEqual({ type: 'tk:canvas', on: true });
     expect(core.parseParentMessage({ type: 'tk:canvas', on: 'yes' })).toBeNull();
   });
+
+  it('reads the parent scrolling the screens together', () => {
+    expect(core.parseParentMessage({ type: 'tk:scroll-sync', on: true })).toEqual({
+      type: 'tk:scroll-sync',
+      on: true,
+    });
+    expect(core.parseParentMessage({ type: 'tk:scroll-to', y: 240 })).toEqual({
+      type: 'tk:scroll-to',
+      y: 240,
+    });
+    expect(core.parseParentMessage({ type: 'tk:scroll-to', y: -1 })).toBeNull();
+    expect(core.parseParentMessage({ type: 'tk:scroll-to', y: Number.NaN })).toBeNull();
+    expect(core.parseParentMessage({ type: 'tk:scroll-to', y: '240' })).toBeNull();
+  });
 });

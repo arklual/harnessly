@@ -4,7 +4,9 @@ import { DEVICES, keptSize, type ISize } from '@/next/features/designly/devices'
 import { FIT, ZOOM, ZOOM_FIT, type IZoom, type TFit } from '@/next/features/designly/site-zoom';
 
 const KEY_PREFIX = 'hx-next-dl-view:';
-const VERSION = 1;
+/** 2: the view is locked unless the person unlocked it (HRN-673); a record of 1 kept `locked: false` by default. */
+const VERSION = 2;
+const VERSIONS: readonly unknown[] = [1, VERSION];
 /** The quiet after the last change before the view is written: a pan or a drag is not written frame by frame. */
 export const SAVE_MS = 400;
 /** A box that changed by more than this since the view was saved is not the page it was moved over. */
@@ -33,7 +35,7 @@ export const VIEW_DEFAULT: IViewMemory = {
   browser: null,
   fit: FIT.auto,
   zoom: ZOOM_FIT,
-  locked: false,
+  locked: true,
   box: null,
   page: null,
 };
@@ -59,7 +61,7 @@ const fitOf = (value: unknown): TFit | null | undefined => {
 
 /** A saved record taken apart into what is valid; whatever is not stays at its default. */
 export const parseView = (raw: unknown): IViewMemory => {
-  if (!isRecord(raw) || raw.v !== VERSION) return VIEW_DEFAULT;
+  if (!isRecord(raw) || !VERSIONS.includes(raw.v)) return VIEW_DEFAULT;
   const device =
     typeof raw.device === 'string' && DEVICES.some((d) => d.id === raw.device) ? raw.device : null;
   if (device === null) return { ...VIEW_DEFAULT, page: typeof raw.page === 'string' ? raw.page : null };
@@ -84,7 +86,8 @@ export const parseView = (raw: unknown): IViewMemory => {
     browser: typeof raw.browser === 'string' ? raw.browser : null,
     fit: fit === undefined ? FIT.auto : fit,
     zoom,
-    locked: raw.locked === true,
+    // Only an unlock the person made since the lock became the default is kept.
+    locked: raw.v !== VERSION || raw.locked !== false,
     box: sizeOf(raw.box, 1, Number.MAX_SAFE_INTEGER),
     page: typeof raw.page === 'string' ? raw.page : null,
   };

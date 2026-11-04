@@ -21,8 +21,9 @@ import {
   BARS,
   BROWSERS,
   browserOf,
-  DEVICES,
+  deviceGroups,
   deviceOf,
+  deviceSizeText,
   keptSize,
   overviewBox,
   overviewOf,
@@ -35,9 +36,10 @@ import {
   type ISize,
   type TBars,
 } from '@/next/features/designly/devices';
-import { Overview, PhoneBottom, PhonePopover, PhoneTop } from '@/next/features/designly/site-device';
+import { PhoneBottom, PhonePopover, PhoneTop } from '@/next/features/designly/site-device';
+import { Overview, useOverviewGroups } from '@/next/features/designly/site-overview';
 import { qrModules } from '@/next/features/designly/qr';
-import { PaneChatModes, SiteModes, type TSiteMode } from '@/next/features/designly/site-chat';
+import { ChatPlacement, PaneChatModes, type TSiteMode } from '@/next/features/designly/site-chat';
 import { PANE_CHAT, type TPaneChat } from '@/next/features/designly/pane-chat';
 import {
   DEV_H,
@@ -67,6 +69,7 @@ import { loadStageOf, type ILoadProgress } from '@/next/features/designly/site-l
 import { useSiteLoad } from '@/next/features/designly/use-site-load';
 import SiteTweaks from '@/next/features/designly/site-tweaks';
 import { PaneDock, ZoomControls } from '@/next/features/designly/site-dock';
+import { showPill, usePillPrefs, ZoomPill } from '@/next/features/designly/zoom-pill';
 import { useViewMemory } from '@/next/features/designly/use-view-memory';
 import type { IViewMemory } from '@/next/features/designly/view-memory';
 import { useCanvasZoom } from '@/next/features/designly/use-canvas-zoom';
@@ -430,18 +433,24 @@ const SiteView = ({
   const ovwRoom = underField || guest !== undefined;
   // The pane's field over the pill keeps its own room in the area (site-pane.css).
   const fieldRoom = paneBottomChat && dockShown ? DOCK_ROOM : 0;
-  const cards = vp && overview ? overviewOf({ w: vp.vw, h: vp.vh - fieldRoom }, ovwRoom) : [];
+  const ovwGroups = useOverviewGroups();
+  const cards =
+    vp && overview ? overviewOf({ w: vp.vw, h: vp.vh - fieldRoom }, ovwRoom, ovwGroups.groups) : [];
+  // «Все экраны» draws its screens at the cards' scale: that is its fit, so the zoom reads the screens' true scale.
+  const ovwFit = cards.length > 0 ? cards[0].scale : 1;
   const qr = useMemo(() => (phoneUrl ? qrModules(phoneUrl) : null), [phoneUrl]);
   // The canvas: the page's box zooms and pans over its area; another device or size starts at the fit again.
   const canvas = useCanvasZoom(
     areaRef,
     sectionRef,
-    vp?.fit ?? 1,
+    overview ? ovwFit : (vp?.fit ?? 1),
     vp !== null && error === null && !full,
-    `${device.id}|${size?.w ?? 0}x${size?.h ?? 0}|${rot}|${full}`,
+    // Another set of groups in «Все экраны» is another row: it starts at its fit too.
+    `${device.id}|${size?.w ?? 0}x${size?.h ?? 0}|${rot}|${full}|${overview ? ovwGroups.groups.join(',') : ''}`,
     overview ? overviewBox(cards, ovwRoom) : { w: vp ? vp.bw * vp.fit : 0, h: vp ? vp.bh * vp.fit : 0 },
     { start: memory.initial, onChange: memory.save },
   );
+  const pillHidden = usePillPrefs().hidden;
   // What the device says is kept with the canvas's view; the page is restored once, then followed.
   const { save } = memory;
   useEffect(() => {
@@ -761,7 +770,8 @@ const SiteView = ({
         track.current = SCROLL_START;
         setBars(BARS.full);
       } else if (message.k === 'pick-off') now.onPickEnd();
-      else {
+      // `doc-scroll` is only told to the screens of «Все экраны» (site-overview.tsx), never by this frame.
+      else if (message.k === 'picked') {
         const box = frame.getBoundingClientRect();
         const home = sectionRef.current?.getBoundingClientRect();
         const k = frame.offsetWidth > 0 ? box.width / frame.offsetWidth : 1;
@@ -1069,6 +1079,18 @@ const SiteView = ({
       label: t('next.site.phone'),
       pick: () => pop.open(POP.phone),
     },
+    // The zoom pill hidden from its own menu comes back from here.
+    pillHidden && !pane && !phone
+      ? {
+          id: 'pill',
+          icon: 'eye',
+          label: t('next.site.zoomPillShow'),
+          pick: () => {
+            pop.close();
+            showPill();
+          },
+        }
+      : null,
     {
       id: 'link',
       icon: 'link',
@@ -1209,8 +1231,9 @@ const SiteView = ({
                   )}
                 </div>
               </div>
-              {stage && !guest && (
-                <SiteModes
+              {/* Where the chat stands is picked in the open chat's head; with the chat folded, here (HRN-673). */}
+              {stage && !guest && stage.mode !== 'chat' && stage.mode !== 'float' && (
+                <ChatPlacement
                   mode={stage.mode}
                   onMode={(mode) => {
                     const rect = sectionRef.current?.getBoundingClientRect();
@@ -1495,29 +1518,33 @@ const SiteView = ({
                           <span className="hx-devopt__meta">{t(`next.site.browsersMeta.${b.id}`)}</span>
                         </button>
                       ))}
-                      <div className="hx-dl-pop__label">{t('next.site.deviceGroup')}</div>
                     </>
                   )}
-                  {DEVICES.map((d) => (
-                    <button
-                      key={d.id}
-                      type="button"
-                      role="menuitemradio"
-                      className="hx-option hx-devopt"
-                      aria-selected={d.id === device.id}
-                      onClick={() => {
-                        pop.close();
-                        setDeviceId(d.id);
-                        setSize(null);
-                        setRot(false);
-                        setBrowserId(null);
-                        unfoldBars();
-                      }}
-                    >
-                      <Icon name="check" size="sm" className="hx-devopt__check" />
-                      <span className="hx-devopt__name">{t(`next.site.devices.${d.id}`)}</span>
-                      <span className="hx-devopt__meta">{t(`next.site.devicesMeta.${d.id}`)}</span>
-                    </button>
+                  {deviceGroups().map(({ group, devices }) => (
+                    <Fragment key={group}>
+                      <div className="hx-dl-pop__label">{t(`next.site.deviceGroups.${group}`)}</div>
+                      {devices.map((d) => (
+                        <button
+                          key={d.id}
+                          type="button"
+                          role="menuitemradio"
+                          className="hx-option hx-devopt"
+                          aria-selected={d.id === device.id}
+                          onClick={() => {
+                            pop.close();
+                            setDeviceId(d.id);
+                            setSize(null);
+                            setRot(false);
+                            setBrowserId(null);
+                            unfoldBars();
+                          }}
+                        >
+                          <Icon name="check" size="sm" className="hx-devopt__check" />
+                          <span className="hx-devopt__name">{t(`next.site.devices.${d.id}`)}</span>
+                          <span className="hx-devopt__size">{deviceSizeText(d)}</span>
+                        </button>
+                      ))}
+                    </Fragment>
                   ))}
                 </div>
               )}
@@ -1644,6 +1671,11 @@ const SiteView = ({
                   cards={cards}
                   room={ovwRoom}
                   src={loadedFor === frameKey ? plainSrc : null}
+                  guest={guest !== undefined}
+                  groups={ovwGroups.groups}
+                  onGroup={ovwGroups.toggle}
+                  onSpace={canvas.fromPage.space}
+                  onPan={canvas.fromPage.pan}
                   onPick={(id) => {
                     setDeviceId(id);
                     setSize(null);
@@ -1752,11 +1784,7 @@ const SiteView = ({
                 zoom={canvas}
               />
             )}
-            {!pane && !phone && !failed && (
-              <div className="hx-vpzoom">
-                <ZoomControls zoom={canvas} />
-              </div>
-            )}
+            {!pane && !phone && !failed && <ZoomPill zoom={canvas} />}
           </div>
           {tweaksPanel.mounted && tweaks && (
             <SiteTweaks

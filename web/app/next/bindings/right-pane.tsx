@@ -68,6 +68,7 @@ import { isLegacyTab, useLegacyPane, type ILegacyPane, type TLegacyHandoff } fro
 import { browserAt, placeRequest, type IPaneTabs, type TTab } from '@/next/features/pane/pane-tabs';
 import { requestOf, type IPaneIntent, type IPaneRequest } from '@/next/features/pane/intents';
 import { usePaneIntents } from '@/next/bindings/pane-intents';
+import { foldRailForDesign } from '@/next/bindings/rail';
 import { usePhone } from '@/next/ui/use-media';
 import { KEY_SCOPE } from '@/next/features/keys/commands';
 import { useKeys } from '@/next/features/keys/use-keys';
@@ -88,6 +89,7 @@ const DesignlyPane = later(() => import('@/next/bindings/designly-pane'));
 /** A design opened beside the chat, full screen: Sinopia Design with this chat; a document of an app's type, its own page. */
 const openDesignFull = async (machine: MachineId, design: string, chat: ConvId) => {
   const docs = await loadKindDocs(machine).catch(() => []);
+  foldRailForDesign();
   goTo(
     docs.some((d) => d.document === design)
       ? { kind: ROUTE.appDoc, id: design }

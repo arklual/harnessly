@@ -50,7 +50,7 @@ import { useMessageSearch } from '@/next/bindings/use-message-search';
 import { revealMessage } from '@/next/stores/reveal';
 import type { ISearchRow } from '@/next/features/search/search-dialog';
 import AppFrame, { type IAppFrameProps } from '@/next/features/shell/app-frame';
-import { toggleRail, useRail } from '@/next/bindings/rail';
+import { restoreRailAfterDesign, toggleRail, useRail } from '@/next/bindings/rail';
 import ChatStage from '@/next/features/shell/chat-stage';
 import QuietChat from '@/next/bindings/quiet-chat';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
@@ -252,6 +252,11 @@ const Shell = ({ owner }: IShellProps) => {
   const update = useAppUpdate();
   const release = useRelease(model.active);
   const currentId = route.kind === ROUTE.chat ? route.id : null;
+  // The sidebar folded for a design opened full screen opens again once the design is left.
+  const onSite = route.kind === ROUTE.site;
+  useEffect(() => {
+    if (!onSite) restoreRailAfterDesign();
+  }, [onSite]);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [notifications, setNotifications] = useState<INotificationsState | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
