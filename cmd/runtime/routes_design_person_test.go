@@ -11,9 +11,9 @@ func TestSessionPersonIsTheAddressOfTheSession(t *testing.T) {
 	r := httptest.NewRequest(http.MethodGet, "/", nil)
 	for sub, want := range map[any]string{
 		" Ann.Example@Example.org ": "ann.example@example.org",
-		"machine-agent":              "",
-		"":                           "",
-		42:                           "",
+		"machine-agent":             "",
+		"":                          "",
+		42:                          "",
 	} {
 		got := sessionPerson(func(*http.Request) map[string]any { return map[string]any{"sub": sub} })(r)
 		if got != want {
