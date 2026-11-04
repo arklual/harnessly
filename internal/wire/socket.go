@@ -75,6 +75,10 @@ type Server struct {
 	MessageStatus func(ctx context.Context, conv string, ids []string) (MessageStatuses, error)
 	// Legacy is the Legacy tab a conversation runs in; nil: .../legacy is a 404.
 	Legacy func(ctx context.Context, conv string) (LegacyTab, error)
+	// Download hands over files of a conversation to be saved: GET .../download?path=<p>[&path=<p>…][&name=<zip>] sends one
+	// file whole or in ranges, a folder or several paths as one zip made while it is sent (HRN-679). It writes the
+	// answer itself, with no time budget: a download may take as long as it takes. nil: a 404.
+	Download func(w http.ResponseWriter, r *http.Request, conv string)
 	// Files reads the folders of the conversations: .../files lists a folder, .../file reads a text file. nil: both are
 	// 404s.
 	Files FilesSource

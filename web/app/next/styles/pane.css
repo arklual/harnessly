@@ -1219,6 +1219,99 @@ input.hx-tbrowser__url:focus {
   padding: 2px 4px 8px;
   color: var(--hx-fg-3);
 }
+/* The crumbs and, for a folder, what is done with all of it: pick entries, save the folder as a zip (HRN-679). */
+.hx-disk__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.hx-disk__head > .hx-disk__crumbs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.hx-disk__tools {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.hx-disk__item {
+  position: relative;
+}
+.hx-disk__item > .hx-tv__row {
+  padding-right: 40px;
+}
+.hx-disk__get {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  translate: 0 -50%;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+.hx-disk__item:hover > .hx-disk__get,
+.hx-disk__get:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .hx-disk__get {
+    opacity: 0.7;
+  }
+}
+.hx-disk__check {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--hx-border-strong);
+  border-radius: 5px;
+  color: transparent;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+.hx-disk__check[data-on='true'] {
+  border-color: var(--hx-primary);
+  background: var(--hx-primary);
+  color: var(--hx-primary-fg);
+}
+.hx-disk__list[data-picking='true'] {
+  padding-bottom: 56px;
+}
+.hx-disk__bar {
+  position: sticky;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding: 8px 8px 8px 14px;
+  border: 1px solid var(--hx-border);
+  border-radius: 12px;
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-md);
+  animation: hx-disk-bar-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.hx-disk__bar[data-state='closing'] {
+  animation: hx-disk-bar-out 180ms ease-out both;
+}
+.hx-disk__count {
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-sm);
+}
+@keyframes hx-disk-bar-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@keyframes hx-disk-bar-out {
+  to {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
 .hx-disk__crumb {
   padding: 2px 4px;
   border: 0;

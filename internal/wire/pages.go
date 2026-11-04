@@ -242,6 +242,14 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, parts []string) {
 		return
 	}
 	id := parts[0]
+	if len(parts) == 2 && parts[1] == "download" {
+		if s.Download == nil || r.Method != http.MethodGet && r.Method != http.MethodHead {
+			refuse(w, RefuseNotFound)
+			return
+		}
+		s.Download(w, r, id)
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(s.Limits.CmdBudgetMs)*time.Millisecond)
 	defer cancel()
 	var v interface{ Validate() error }

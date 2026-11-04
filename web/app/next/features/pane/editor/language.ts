@@ -18,6 +18,9 @@ export const isPlain = (path: string): boolean => describe(path) === null;
 
 export const isMarkdown = (path: string): boolean => describe(path)?.name === MARKDOWN;
 
+/** A web page: it reads as a page («Страница») or as its source («Код»). */
+export const isHtml = (path: string): boolean => /\.x?html?$/i.test(path);
+
 /** The language's support, or null for plain text. Fenced code in markdown is highlighted by its own language. */
 export const loadLanguage = async (path: string): Promise<LanguageSupport | null> => {
   const found = describe(path);

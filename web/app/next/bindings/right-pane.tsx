@@ -21,6 +21,7 @@ import { heldTools, quietTools, toolOfRequest } from '@/next/features/pane/tools
 import { useChatMade } from '@/next/bindings/chat-made';
 import BrowserTab from '@/next/bindings/browser-tab';
 import { deliveredViewOf } from '@/next/features/pane/delivered-kind';
+import { downloadHref, saveFrom } from '@/next/features/pane/download';
 import SideChat from '@/next/features/pane/side-chat';
 import { SideFloat } from '@/next/features/pane/side-float';
 import { onOpenSubagent, openSubagent } from '@/next/features/subagents/open';
@@ -359,6 +360,7 @@ const FilesTab = ({
       opening={tab.file ? 'file' : 'folder'}
       onRetry={() => setEpoch((n) => n + 1)}
       onOpen={(path, kind) => guard([tab.id], () => onChange({ ...tab, path, file: kind === 'file' }))}
+      onDownload={(paths) => saveFrom(downloadHref(conv.machineId, conv.id, paths))}
     />
   );
 };
@@ -687,9 +689,30 @@ const PaneBody = (props: IPaneBodyProps) => {
     const share = tab.file && isShareable(tab.path) && (
       <FileShareButton key={tab.path} machine={conv.machineId} conv={conv.id} path={tab.path} />
     );
-    if (!saveButton) return share || null;
+    // «Скачать» of a file open as text (HRN-679); a file shown its own way has the button in its view.
+    const download = tab.file && deliveredViewOf(tab.path) === null && (
+      <a
+        className="hx-head-btn hx-tipped"
+        href={downloadHref(conv.machineId, conv.id, [tab.path])}
+        download
+        aria-label={t('next.files.downloadFile')}
+      >
+        <Icon name="download" size="sm" />
+        <span className="hx-tip" data-pos="below" data-align="end">
+          {t('next.files.downloadFile')}
+        </span>
+      </a>
+    );
+    if (!saveButton)
+      return share || download ? (
+        <>
+          {download}
+          {share}
+        </>
+      ) : null;
     return (
       <>
+        {download}
         {share}
         <Button
           variant="primary"

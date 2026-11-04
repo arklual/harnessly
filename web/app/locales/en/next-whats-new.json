@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-04h.download.title": "Download any file or folder",
+  "next.whatsNew.2026-11-04h.download.text": "Every row in Files has a Download button. A folder downloads as a zip, and you can pick several files at once. There is no size limit, and a broken download resumes.",
+  "next.whatsNew.2026-11-04h.htmlPage.title": "HTML opens as a page",
+  "next.whatsNew.2026-11-04h.htmlPage.text": "An HTML file shows as a page; switch to Code for the source. Files outside the chat folder open in Files too and download from there.",
   "next.whatsNew.2026-11-04g.pick.title": "Comment on a page element",
   "next.whatsNew.2026-11-04g.pick.text": "In the pane browser press «Pick an element and comment», click a button or a block and say what to change: the agent gets the element, its component and your comment.",
   "next.whatsNew.2026-11-04g.devices.title": "See a page as on a phone",

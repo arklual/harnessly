@@ -6,7 +6,13 @@ import { EditorView, type ViewUpdate } from '@codemirror/view';
 import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { WordedError } from '@/next/core/net/worded';
 import { extensions, language } from '@/next/features/pane/editor/setup';
-import { isMarkdown, isPlain, languageLabel, loadLanguage } from '@/next/features/pane/editor/language';
+import {
+  isHtml,
+  isMarkdown,
+  isPlain,
+  languageLabel,
+  loadLanguage,
+} from '@/next/features/pane/editor/language';
 import type { FileContent } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
@@ -14,6 +20,12 @@ import { usePresence, usePresentFlag } from '@/next/ui/presence';
 import Segmented from '@/next/ui/segmented';
 
 const MdPreview = lazy(() => import('@/next/features/pane/editor/md-preview'));
+
+/** An html file as the page it makes, from the editor's text (unsaved edits too). Its scripts run in a frame of no
+ *  origin: they reach neither the app nor its cookies. Files it names beside it are not served here. */
+const HtmlPage = ({ html, name }: { html: string; name: string }) => (
+  <iframe className="hx-fed__frame" title={name} sandbox="allow-scripts allow-popups" srcDoc={html} />
+);
 
 const EXIT_MS = 200;
 
@@ -59,6 +71,11 @@ interface INotice {
 const MODE = { edit: 'edit', preview: 'preview' } as const;
 type TMode = (typeof MODE)[keyof typeof MODE];
 
+const kindOf = (markdown: boolean, html: boolean) => {
+  if (markdown) return 'markdown';
+  return html ? 'html' : 'code';
+};
+
 const stateOf = (saving: boolean, dirty: boolean) => {
   if (saving) return 'saving';
   return dirty ? 'dirty' : 'saved';
@@ -70,11 +87,13 @@ const FileEditor = ({ path, initial, onSave, onReload, onLeave, onState, onHandl
   const busy = useRef(false);
   const [start] = useState(initial);
   const markdown = isMarkdown(path);
+  const html = isHtml(path);
   const [dirty, setDirty] = useState(start.text !== start.base);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<INotice | null>(null);
-  const [mode, setMode] = useState<TMode>(MODE.edit);
-  const [page, setPage] = useState('');
+  // An html file opens as its page: that is what it is made for; the source is a click away.
+  const [mode, setMode] = useState<TMode>(html ? MODE.preview : MODE.edit);
+  const [page, setPage] = useState(html ? start.text : '');
   const [place, setPlace] = useState({ line: 1, col: 1, selected: 0 });
   const shownNotice = usePresence(notice, EXIT_MS);
   const reading = usePresentFlag(mode === MODE.preview, EXIT_MS);
@@ -183,16 +202,23 @@ const FileEditor = ({ path, initial, onSave, onReload, onLeave, onState, onHandl
 
   const stateKey = stateOf(saving, dirty);
   return (
-    <div className="hx-fed" data-kind={markdown ? 'markdown' : 'code'}>
-      {markdown && (
+    <div className="hx-fed" data-kind={kindOf(markdown, html)}>
+      {(markdown || html) && (
         <div className="hx-fed__bar">
           <Segmented
             label={t('next.editor.mode')}
             value={mode}
-            options={[
-              { value: MODE.edit, label: t('next.editor.edit') },
-              { value: MODE.preview, label: t('next.editor.preview') },
-            ]}
+            options={
+              html
+                ? [
+                    { value: MODE.preview, label: t('next.editor.page') },
+                    { value: MODE.edit, label: t('next.editor.code') },
+                  ]
+                : [
+                    { value: MODE.edit, label: t('next.editor.edit') },
+                    { value: MODE.preview, label: t('next.editor.preview') },
+                  ]
+            }
             onChange={changeMode}
           />
         </div>
@@ -229,10 +255,14 @@ const FileEditor = ({ path, initial, onSave, onReload, onLeave, onState, onHandl
       <div className="hx-fed__main">
         <div ref={host} className="hx-fed__host" />
         {reading.mounted && (
-          <div className="hx-fed__page" data-state={reading.state}>
-            <Suspense fallback={null}>
-              <MdPreview md={page} />
-            </Suspense>
+          <div className="hx-fed__page" data-state={reading.state} data-frame={html || undefined}>
+            {html ? (
+              <HtmlPage html={page} name={path.slice(path.lastIndexOf('/') + 1)} />
+            ) : (
+              <Suspense fallback={null}>
+                <MdPreview md={page} />
+              </Suspense>
+            )}
           </div>
         )}
       </div>
