@@ -13,6 +13,14 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-04b',
+    items: [
+      { key: 'designChat', icon: 'panel-left' },
+      { key: 'designCanvas', icon: 'maximize-2' },
+      { key: 'allScreens', icon: 'layout-grid' },
+    ],
+  },
+  {
     id: '2026-11-04',
     items: [{ key: 'officialLogos', icon: 'blocks' }],
   },

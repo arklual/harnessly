@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-04b.designChat.title": "The design chat: its place and handoff",
+  "next.whatsNew.2026-11-04b.designChat.text": "Pick where the chat stands from a labelled list in its header. Its «⋯» menu continues the chat in another model or on another machine, and the new chat stays beside the design.",
+  "next.whatsNew.2026-11-04b.designCanvas.title": "The design fills the window",
+  "next.whatsNew.2026-11-04b.designCanvas.text": "The design sits in the window with no dark frame, and the view is locked from the start. Drag the zoom pill anywhere, right-click it for its settings or to hide it.",
+  "next.whatsNew.2026-11-04b.allScreens.title": "All screens at once",
+  "next.whatsNew.2026-11-04b.allScreens.text": "Sizes come in groups: phones, tablets, computers. «All screens» shows the design on every device side by side, scrolling them together.",
   "next.whatsNew.2026-11-04.officialLogos.title": "Every service has its logo",
   "next.whatsNew.2026-11-04.officialLogos.text": "YouTrack, Yandex Tracker, Azure DevOps, MediaWiki, monday and Context7 now show their own logos in Connections too, not letters.",
   "next.whatsNew.2026-11-03h.brandIcons.title": "Service logos in Connections",
