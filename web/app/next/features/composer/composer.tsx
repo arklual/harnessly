@@ -37,7 +37,7 @@ import type {
 } from '@/next/features/composer/types';
 import useKeyboardInset from '@/next/features/composer/use-keyboard-inset';
 import { RoundButton } from '@/next/ui/button';
-import { useFitField } from '@/next/ui/use-fit-field';
+import { useFieldEdges, useFitField } from '@/next/ui/use-fit-field';
 import { boxOf, canAnimate, claimEdit, FLIGHT_EASE, FLIGHT_MS, launchFrom } from '@/next/ui/flight';
 import Icon, { type TIconName } from '@/next/ui/icon';
 import { toast } from '@/next/ui/toast';
@@ -184,6 +184,7 @@ const Composer = (props: IComposerProps) => {
   useImperativeHandle(props.inputRef, () => fieldRef.current as HTMLTextAreaElement, []);
 
   useFitField(fieldRef, value);
+  useFieldEdges(fieldRef, value);
 
   // While it listens the layer over the field shows the same text: the newest words are in view, the layer scrolls with
   // the field and wraps where the field's scrollbar leaves room.
