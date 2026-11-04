@@ -960,6 +960,10 @@ const Shell = ({ owner }: IShellProps) => {
             id={route.id}
             chat={route.chat ?? null}
             access={route.access ?? null}
+            edit={route.edit ?? false}
+            onMode={(edit) =>
+              goTo({ ...route, ...(edit ? { edit: true } : { edit: undefined }) }, { replace: true })
+            }
             toolPane={pane.header}
             onToggleMax={null}
             onOpenDrawer={() => setDrawerOpen(true)}

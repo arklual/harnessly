@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import SiteView, {
   type ISiteAccess,
+  type ISiteMode,
   type ISitePage,
   type ISiteTab,
 } from '@/next/features/designly/site-view';
@@ -95,6 +96,10 @@ export interface IDesignlySiteProps {
   onMissing: () => void;
   /** `?access=` of the address: the share dialog opens on that block. */
   access?: TAccessFocus | null;
+  /** The editing mode (`?edit=1`): the chat, the tools and the pictures' edits. Without it the design is looked at. */
+  edit?: boolean;
+  /** Turns the editing mode on or off (the address keeps it). */
+  onMode?: (edit: boolean) => void;
   /** The right pane of the design's chat, as a chat has it: its button in the design's strip; null without a chat. */
   toolPane?: { open: boolean; onToggle: () => void } | null;
 }
@@ -128,6 +133,8 @@ const DesignlySiteBody = ({
   onOpenDrawer,
   onMissing,
   access: accessFocus = null,
+  edit = false,
+  onMode,
   toolPane = null,
   pane,
 }: IBodyProps) => {
@@ -471,6 +478,23 @@ const DesignlySiteBody = ({
     return <ProjectAway ownerName={gated?.ownerName ?? ''} onRetry={lookAgain} onBack={back} />;
   }
 
+  // A design is looked at unless the editing mode is asked for (and may be): the pane of a chat always edits.
+  const editing = pane !== undefined || (edit && mayEdit) || onMode === undefined;
+  const viewing = !editing;
+  const modeButton: ISiteMode | undefined = (() => {
+    if (pane || !onMode) return undefined;
+    if (viewing)
+      return mayEdit
+        ? { label: t('next.site.modeEdit'), icon: 'pencil', primary: true, onClick: () => onMode(true) }
+        : shareButton && {
+            label: t('next.site.modeAsk'),
+            icon: 'lock-keyhole',
+            primary: true,
+            onClick: shareButton.onOpen,
+          };
+    return { label: t('next.site.modeView'), icon: 'eye', onClick: () => onMode(false) };
+  })();
+
   // Before the project is known (the library, the gateway's answer, the waits for a role just given) the design's
   // frame stands with its loader, and a failed read says why with a retry: the screen is never empty.
   if (project === null && (missing || loadError !== null)) {
@@ -556,13 +580,16 @@ const DesignlySiteBody = ({
       onOpenDrawer={onOpenDrawer}
       onToggleMax={onToggleMax}
       maxed={maxed}
-      stage={stage}
+      stage={viewing ? undefined : stage}
       pane={pane && { onShare: copyLink, chat: paneChat }}
-      toolPane={toolPane}
+      toolPane={viewing ? null : toolPane}
+      mode={modeButton}
       access={shareButton}
-      publish={gated?.canManage ? { onOpen: () => sinopia.gate(() => setPublishOpen(true)) } : undefined}
-      devtools={{ machine, slot: slotOrigin, artifact: id }}
-      images={mayEdit && project ? { machine, artifact: id } : undefined}
+      publish={
+        !viewing && gated?.canManage ? { onOpen: () => sinopia.gate(() => setPublishOpen(true)) } : undefined
+      }
+      devtools={viewing ? undefined : { machine, slot: slotOrigin, artifact: id }}
+      images={!viewing && mayEdit && project ? { machine, artifact: id } : undefined}
       memoryKey={id}
     />
   );

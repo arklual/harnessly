@@ -55,8 +55,16 @@ export type TRoute =
   /** The create screen of a video: `/designly/new/video` (the Video tile of Designly's start). */
   | { kind: typeof ROUTE.videoNew }
   /** A design of the library opened: `/designly/:id`, `?chat=` the chat it was opened from (its column shows it),
-      `?m=` the machine it lives on (a reload opens it there, not on whichever machine is active). */
-  | { kind: typeof ROUTE.site; id: string; chat?: string; machine?: string; access?: TAccessFocus }
+      `?m=` the machine it lives on (a reload opens it there, not on whichever machine is active),
+      `?edit=1` the editing mode (without it the design is looked at). */
+  | {
+      kind: typeof ROUTE.site;
+      id: string;
+      chat?: string;
+      machine?: string;
+      access?: TAccessFocus;
+      edit?: boolean;
+    }
   /** A document of a type an installed app adds, opened in the app's editor: `/designly/doc/:id`. */
   | { kind: typeof ROUTE.appDoc; id: string }
   /** A link-invitation to a design, `/designly/invite/:token` (a push or a letter says `/design/invite/:token`). */
@@ -160,6 +168,7 @@ export const parseRoute = (path: string): TRoute => {
       ...(chat ? { chat } : {}),
       ...(machine ? { machine } : {}),
       ...(focus ? { access: focus } : {}),
+      ...(queryParam(path, 'edit') === '1' ? { edit: true } : {}),
     };
   }
   const match = CHAT_RE.exec(pathname);
@@ -187,6 +196,7 @@ export const routePath = (route: TRoute): string => {
       if (route.chat) query.set('chat', route.chat);
       if (route.machine) query.set('m', route.machine);
       if (route.access) query.set('access', route.access);
+      if (route.edit) query.set('edit', '1');
       return query.size > 0 ? `/designly/${route.id}?${query}` : `/designly/${route.id}`;
     }
     case ROUTE.appDoc:

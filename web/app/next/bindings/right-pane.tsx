@@ -93,7 +93,7 @@ const openDesignFull = async (machine: MachineId, design: string, chat: ConvId) 
   goTo(
     docs.some((d) => d.document === design)
       ? { kind: ROUTE.appDoc, id: design }
-      : { kind: ROUTE.site, id: design, chat, machine },
+      : { kind: ROUTE.site, id: design, chat, machine, edit: true },
   );
 };
 const FilesView = later(() => import('@/next/features/pane/files-view'));

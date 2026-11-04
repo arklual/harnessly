@@ -1000,6 +1000,21 @@ button[data-pic='true']:focus-visible {
   margin: var(--hx-space-10) auto 0;
   text-align: center;
 }
+.hx-lf[data-size='page'] .hx-lf__text {
+  justify-items: center;
+}
+.hx-lf[data-size='page'] .hx-lf__reason {
+  font-size: var(--hx-text-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 900px) {
+  .hx-lf[data-size='page'] {
+    box-sizing: border-box;
+    max-width: 100%;
+    padding-inline: 16px;
+  }
+}
 .hx-lf[data-size='page'] .hx-lf__icon {
   width: 40px;
   height: 40px;

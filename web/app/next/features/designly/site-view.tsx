@@ -163,6 +163,15 @@ export interface ISiteGuest {
   full?: { label: string; tip: string; onOpen: () => void };
 }
 
+/** The switch between looking at the design and editing it: the bar's button (the one place it stands on both sizes). */
+export interface ISiteMode {
+  label: string;
+  icon: string;
+  onClick: () => void;
+  /** The way into editing; the way back to looking is quiet. */
+  primary?: boolean;
+}
+
 export interface ISiteViewProps {
   title: string;
   pages: readonly ISitePage[];
@@ -204,6 +213,8 @@ export interface ISiteViewProps {
   viewSeed?: IViewMemory;
   /** Set for a visitor of a guest link. */
   guest?: ISiteGuest;
+  /** «Редактировать» / «Запросить доступ» in the look-only mode, «Просмотр» in the editing one; absent in a pane. */
+  mode?: ISiteMode;
   /** Set where the person may change the design: the pictures of its boards get «Изменить» / «Сгенерировать» on them. */
   images?: { machine: MachineId; artifact: string };
   /** The page alone over the view's whole box: no bar, no device, no zoom (a guest's full screen). */
@@ -363,6 +374,7 @@ const SiteView = ({
   memoryKey,
   viewSeed,
   guest,
+  mode,
   images,
   full = false,
 }: ISiteViewProps) => {
@@ -374,6 +386,8 @@ const SiteView = ({
   const pop = usePop();
   // A phone has one column: the chat docked to the right is stacked like the left one there.
   const phone = usePhone();
+  // A phone has one thin bar: back, the page, the mode, «…». The strip of tabs and what sits in it fold into «…».
+  const compact = phone && !pane && !guest;
   const memory = useViewMemory(memoryKey ?? null, viewSeed);
   const [deviceId, setDeviceId] = useState(memory.initial.device);
   const [size, setSize] = useState<ISize | null>(memory.initial.size);
@@ -1017,6 +1031,48 @@ const SiteView = ({
 
   /** What «Ещё» offers: only what works here. */
   const offered: (IMoreItem | null | undefined)[] = [
+    compact
+      ? {
+          id: 'drawer',
+          icon: 'menu',
+          label: t('next.header.openMenu'),
+          pick: () => {
+            pop.close();
+            onOpenDrawer();
+          },
+        }
+      : null,
+    compact
+      ? {
+          id: 'reload',
+          icon: 'rotate-cw',
+          label: t('next.site.reload'),
+          pick: () => {
+            pop.close();
+            onReload(false);
+          },
+        }
+      : null,
+    compact
+      ? {
+          id: 'device',
+          icon: device.icon,
+          label: t('next.site.device'),
+          pick: () => pop.open(POP.device),
+        }
+      : null,
+    compact && toolPane
+      ? {
+          id: 'tool-pane',
+          icon: 'panel-right',
+          label: t('next.header.pane'),
+          on: toolPane.open,
+          pick: () => {
+            pop.close();
+            toolPane.onToggle();
+          },
+        }
+      : null,
     onOpenOutside
       ? {
           id: 'outside',
@@ -1063,17 +1119,19 @@ const SiteView = ({
         toggleInspect();
       },
     },
-    {
-      id: 'tweaks',
-      icon: 'sliders-horizontal',
-      label: t('next.site.tweaks'),
-      on: tweaksOpen,
-      disabled: noTweaks && !tweaksOpen,
-      pick: () => {
-        pop.close();
-        toggleTweaks();
-      },
-    },
+    mode?.primary
+      ? null
+      : {
+          id: 'tweaks',
+          icon: 'sliders-horizontal',
+          label: t('next.site.tweaks'),
+          on: tweaksOpen,
+          disabled: noTweaks && !tweaksOpen,
+          pick: () => {
+            pop.close();
+            toggleTweaks();
+          },
+        },
     {
       id: 'hard',
       sep: true,
@@ -1167,7 +1225,7 @@ const SiteView = ({
       {stage?.chat}
       <div className="hx-site__view">
         <div className="hx-browser">
-          {!pane && (
+          {!pane && !compact && (
             <div className="hx-strip">
               {!guest && (
                 <button
@@ -1323,7 +1381,7 @@ const SiteView = ({
           )}
 
           {phone && barMenu && <SheetScrim phoneOnly state={pop.state} onClose={pop.close} />}
-          <div className="hx-browser__bar" ref={anchorsRef}>
+          <div className="hx-browser__bar" ref={anchorsRef} data-compact={compact}>
             <button
               type="button"
               className="hx-head-btn hx-tipped"
@@ -1403,6 +1461,29 @@ const SiteView = ({
                 </div>
               )}
             </div>
+            {mode && (
+              <button
+                type="button"
+                className="hx-browser__mode"
+                data-primary={mode.primary ?? false}
+                onClick={mode.onClick}
+              >
+                <Icon name={mode.icon} size="sm" />
+                <span>{mode.label}</span>
+              </button>
+            )}
+            {compact && stage && (
+              <button
+                type="button"
+                className="hx-head-btn hx-site__swap"
+                aria-label={stage.mode === 'chat' ? t('next.site.siteFull') : t('next.site.chatFull')}
+                onClick={() => {
+                  stage.onMode(stage.mode === 'chat' ? 'island' : 'chat', sectionSize());
+                }}
+              >
+                <Icon name={stage.mode === 'chat' ? 'maximize-2' : 'message-square'} />
+              </button>
+            )}
             {stage && (
               <button
                 type="button"
@@ -1598,7 +1679,7 @@ const SiteView = ({
                 </div>
               )}
             </div>
-            {!pane && (
+            {!pane && mode?.primary !== true && (
               <button
                 type="button"
                 className="hx-head-btn hx-tipped hx-browser__opt"

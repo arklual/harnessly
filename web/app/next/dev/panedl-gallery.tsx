@@ -273,7 +273,11 @@ const Viewer = ({
       tabs={[tab]}
       tab={tab.id}
       src={loading ? null : src}
-      error={null}
+      error={
+        new URLSearchParams(window.location.search).has('error')
+          ? 'Превью недоступно: слот не открылся'
+          : null
+      }
       reloadKey={reloadKey}
       onPickTab={() => {}}
       onCloseTab={() => {}}
@@ -291,6 +295,7 @@ const Viewer = ({
       onOpenDrawer={() => {}}
       onToggleMax={() => {}}
       maxed={false}
+      mode={site ? { label: 'Редактировать', icon: 'pencil', primary: true, onClick: () => {} } : undefined}
       stage={site ? undefined : stage}
       pane={site ? undefined : { onShare: () => {}, chat }}
       memoryKey={new URLSearchParams(window.location.search).get('design') ?? DESIGN}

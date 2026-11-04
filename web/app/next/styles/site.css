@@ -3514,3 +3514,53 @@
 :root[data-pill-drag='true'] iframe {
   pointer-events: none;
 }
+
+/* The look-only / editing switch in the bar (ISiteMode). */
+.hx-browser__mode {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-radius-md, 8px);
+  background: transparent;
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hx-browser__mode:hover {
+  background: var(--hx-bg-hover);
+}
+.hx-browser__mode[data-primary='true'] {
+  border-color: transparent;
+  background: var(--hx-primary);
+  color: var(--hx-primary-fg);
+}
+/* A phone: one thin bar. The reload, the forward, the device and the turn live in «…». */
+.hx-browser__bar[data-compact='true'] {
+  flex-wrap: nowrap;
+  height: 44px;
+  padding: 0 6px;
+  gap: 4px;
+}
+.hx-browser__bar[data-compact='true']
+  :is(.hx-browser__reload, .hx-browser__fwd, .hx-browser__rot, .hx-browser__dev, .hx-browser__path) {
+  display: none;
+}
+.hx-browser__bar[data-compact='true'] .hx-browser__addr {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.hx-browser__bar[data-compact='true'] .hx-browser__url {
+  width: 100%;
+}
+.hx-browser__bar[data-compact='true'] .hx-browser__tool-label {
+  display: none;
+}
+.hx-browser__bar[data-compact='true'] .hx-browser__mode {
+  padding: 0 10px;
+}
