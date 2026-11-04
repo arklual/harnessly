@@ -51,7 +51,14 @@ import { useMessageSearch } from '@/next/bindings/use-message-search';
 import { revealMessage } from '@/next/stores/reveal';
 import type { ISearchRow } from '@/next/features/search/search-dialog';
 import AppFrame, { type IAppFrameProps } from '@/next/features/shell/app-frame';
-import { restoreRailAfterDesign, toggleRail, useRail } from '@/next/bindings/rail';
+import {
+  foldRailForPane,
+  restoreRailAfterDesign,
+  restoreRailAfterPane,
+  toggleRail,
+  useRail,
+} from '@/next/bindings/rail';
+import { usePaneOpen } from '@/next/bindings/pane-open';
 import ChatStage from '@/next/features/shell/chat-stage';
 import QuietChat from '@/next/bindings/quiet-chat';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
@@ -146,6 +153,19 @@ const CLOCK_MS = 60_000;
 
 /** The frame with the rail read here, so that folding the sidebar draws the frame and not the shell around it. */
 const RailFrame = (props: Omit<IAppFrameProps, 'rail'>) => <AppFrame {...props} rail={useRail()} />;
+
+/**
+ * The right pane opening on a narrow window folds the open sidebar, and its shutting opens it again (HRN-674). Its own
+ * component, so that the pane's opening draws nothing of the shell.
+ */
+const RailFollowsPane = () => {
+  const paneOpen = usePaneOpen();
+  useEffect(() => {
+    if (!paneOpen) restoreRailAfterPane();
+    else if (!window.matchMedia(PHONE_QUERY).matches) foldRailForPane(window.innerWidth);
+  }, [paneOpen]);
+  return null;
+};
 
 /** The Designly site's stage, which gives its room back to the page when the sidebar is folded. */
 const RailSite = (props: Omit<ComponentProps<typeof DesignlySite>, 'maxed'>) => (
@@ -986,6 +1006,7 @@ const Shell = ({ owner }: IShellProps) => {
         route.kind === ROUTE.site &&
         termSlot &&
         createPortal(term.panel, termSlot)}
+      <RailFollowsPane />
     </RailFrame>
   );
 };

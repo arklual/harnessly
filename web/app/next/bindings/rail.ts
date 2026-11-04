@@ -22,7 +22,17 @@ const write = (value: boolean) => {
   }
 };
 
-const snapshot = (): boolean => (folded ??= read());
+/** What the person chose, kept on the device. */
+const stored = (): boolean => (folded ??= read());
+
+/** The sidebar folded for the right pane on a narrow window: drawn folded, never kept (HRN-674). */
+let foldedForPane = false;
+
+const snapshot = (): boolean => stored() || foldedForPane;
+
+const notify = () => {
+  for (const listener of [...listeners]) listener();
+};
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
@@ -38,15 +48,17 @@ const subscribe = (listener: () => void) => {
 const set = (value: boolean) => {
   folded = value;
   write(folded);
-  for (const listener of [...listeners]) listener();
+  notify();
 };
 
 /** The sidebar was folded for a design opened full screen, and opens again when the person leaves it. */
 let foldedForDesign = false;
 
 export const toggleRail = () => {
+  const next = !snapshot();
   foldedForDesign = false;
-  set(!snapshot());
+  foldedForPane = false;
+  set(next);
 };
 
 /**
@@ -54,7 +66,7 @@ export const toggleRail = () => {
  * person can still open it there (HRN-673).
  */
 export const foldRailForDesign = () => {
-  if (snapshot()) return;
+  if (stored()) return;
   foldedForDesign = true;
   set(true);
 };
@@ -64,6 +76,26 @@ export const restoreRailAfterDesign = () => {
   if (!foldedForDesign) return;
   foldedForDesign = false;
   set(false);
+};
+
+/** Narrower than this, the open sidebar, the chat (with a design beside it) and the right pane do not fit side by side. */
+export const PANE_FOLD_MAX_W = 1500;
+
+/**
+ * The right pane opens on a narrow window: the open sidebar folds to its rail, with the same motion as the person's
+ * fold, and what the person chose stays kept as it was (HRN-674). Not on a phone: there the sidebar is a drawer.
+ */
+export const foldRailForPane = (windowWidth: number) => {
+  if (snapshot() || windowWidth >= PANE_FOLD_MAX_W) return;
+  foldedForPane = true;
+  notify();
+};
+
+/** The pane shut: the sidebar folded for it opens again, unless the person folded or opened it meanwhile. */
+export const restoreRailAfterPane = () => {
+  if (!foldedForPane) return;
+  foldedForPane = false;
+  notify();
 };
 
 export const useRail = (): boolean => useSyncExternalStore(subscribe, snapshot, () => false);
