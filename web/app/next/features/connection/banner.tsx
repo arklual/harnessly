@@ -1,7 +1,7 @@
 // «Нет связи» as the design draws it (.hx-net): a pill at the top of the window, over everything and in the way of
 // nothing. The conversation, the draft and the queue stay where they are; the pill says what happens — no connection
-// and a try again in N s with «Сейчас», then «Подключаемся», then «Снова на связи», which leaves by itself.
-import { useEffect, useMemo, useState } from 'react';
+// and a try again in N s with «Переподключиться», then «Подключаемся», then «Снова на связи», which leaves by itself.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePillWidth } from '@/next/ui/use-pill-width';
 import { createPortal } from 'react-dom';
 import { secondsToRetry } from '@/next/stores/connection';
@@ -13,9 +13,11 @@ import usePending, { isBusy } from '@/next/ui/use-pending';
 import { t } from '@/next/i18n';
 import '@/next/styles/connection.css';
 
-const EXIT_MS = 260;
+const EXIT_MS = 320;
 /** How long «Снова на связи» stays before it leaves. */
 const BACK_MS = 1600;
+/** A state stays at least this long, so a quick lost → retry → lost does not flicker. */
+const DWELL_MS = 700;
 
 const NET = { lost: 'lost', retry: 'retry', back: 'back' } as const;
 type TNet = (typeof NET)[keyof typeof NET];
@@ -45,6 +47,23 @@ const useSecond = (on: boolean): number => {
     return () => clearInterval(timer);
   }, [on]);
   return now;
+};
+
+/** The pill as it should be, held until its last state has been up for DWELL_MS; the countdown updates at once. */
+const useSteadyPill = (pill: IPill | null): IPill | null => {
+  const [shown, setShown] = useState(pill);
+  const since = useRef(0);
+  useEffect(() => {
+    if (pill === shown) return;
+    const same = pill?.net === shown?.net;
+    const wait = same ? 0 : Math.max(0, since.current + DWELL_MS - Date.now());
+    const timer = setTimeout(() => {
+      if (!same) since.current = Date.now();
+      setShown(pill);
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [pill, shown]);
+  return shown;
 };
 
 interface IBannerProps {
@@ -95,7 +114,7 @@ const ConnectionBanner = ({ connection, machineName, onRetryNow }: IBannerProps)
     () => (net ? { net, text, sub, canRetry: !!canRetry } : null),
     [net, text, sub, canRetry],
   );
-  const { value, state } = usePresence(pill, EXIT_MS);
+  const { value, state } = usePresence(useSteadyPill(pill), EXIT_MS);
   const { outer, inner } = usePillWidth();
   const host = container?.current;
   if (!value || !host) return null;
