@@ -15,6 +15,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from 'react';
 import { isStashKey, KEY_ACTION, keyAction } from '@/next/features/composer/keys';
 import LimitsChip from '@/next/features/limits/limits-chip';
@@ -63,6 +64,30 @@ const PLACEHOLDER_KEYS: Record<ComposerMode, string> = {
   stopped: 'next.composer.placeholderStopped',
   working: 'next.composer.placeholderWorking',
   answer: 'next.composer.placeholderAnswer',
+};
+/** A narrow field (a design's chat column, the side chat) says the same in a few words; the whole hint is its tooltip. */
+const SHORT_PLACEHOLDER_KEYS: Partial<Record<ComposerMode, string>> = {
+  idle: 'next.composer.placeholderShort',
+  stopped: 'next.composer.placeholderStoppedShort',
+  working: 'next.composer.placeholderWorkingShort',
+};
+/** Narrower than this, the field's own text box takes the short placeholder. */
+const NARROW_FIELD_PX = 480;
+
+/** Whether the text box is narrow, kept current as its column changes (the window, the pane, a design's chat). */
+const useNarrowField = (field: RefObject<HTMLTextAreaElement | null>): boolean => {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const node = field.current;
+    if (!node || typeof ResizeObserver === 'undefined') return undefined;
+    // A box not laid out yet (width 0) is not narrow.
+    const observer = new ResizeObserver(() =>
+      setNarrow(node.clientWidth > 0 && node.clientWidth < NARROW_FIELD_PX),
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [field]);
+  return narrow;
 };
 
 export interface IComposerQuote {
@@ -183,6 +208,7 @@ const Composer = (props: IComposerProps) => {
   useKeyboardInset(rootRef);
   useImperativeHandle(props.inputRef, () => fieldRef.current as HTMLTextAreaElement, []);
 
+  const narrowField = useNarrowField(fieldRef);
   useFitField(fieldRef, value);
   useFieldEdges(fieldRef, value);
 
@@ -431,6 +457,12 @@ const Composer = (props: IComposerProps) => {
     onFiles(files);
   };
 
+  let fullPlaceholder = props.placeholder ?? t(PLACEHOLDER_KEYS[mode]);
+  if (bar) fullPlaceholder = t(bar.preparing ? 'next.voice.preparing' : 'next.voice.listening');
+  const shortKey = SHORT_PLACEHOLDER_KEYS[mode];
+  const placeholder =
+    narrowField && !bar && props.placeholder === undefined && shortKey ? t(shortKey) : fullPlaceholder;
+
   return (
     <div
       ref={rootRef}
@@ -512,11 +544,8 @@ const Composer = (props: IComposerProps) => {
               rows={1}
               disabled={props.quiet}
               value={value}
-              placeholder={
-                bar
-                  ? t(bar.preparing ? 'next.voice.preparing' : 'next.voice.listening')
-                  : (props.placeholder ?? t(PLACEHOLDER_KEYS[mode]))
-              }
+              placeholder={placeholder}
+              title={placeholder === fullPlaceholder ? undefined : fullPlaceholder}
               aria-label={t('next.composer.label')}
               aria-invalid={tooLong || undefined}
               onChange={(event) => {
