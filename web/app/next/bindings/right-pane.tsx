@@ -3,6 +3,7 @@
 // the machine keeps until the tab closes it) or a browser tab with its own history. Only tools the machine really has are offered; the rest of the design's list waits for its API.
 import { requestFilePlace } from '@/next/features/pane/file-place';
 import {
+  useCallback,
   useEffect,
   useEffectEvent,
   useMemo,
@@ -22,6 +23,7 @@ import { useChatMade } from '@/next/bindings/chat-made';
 import BrowserTab from '@/next/bindings/browser-tab';
 import { deliveredViewOf } from '@/next/features/pane/delivered-kind';
 import { downloadHref, saveFrom } from '@/next/features/pane/download';
+import FileMenu from '@/next/features/pane/file-menu';
 import SideChat from '@/next/features/pane/side-chat';
 import { SideFloat } from '@/next/features/pane/side-float';
 import { onOpenSubagent, openSubagent } from '@/next/features/subagents/open';
@@ -244,6 +246,10 @@ const SubagentTab = ({ conv, focus }: { conv: Conversation; focus: string | null
   return <SubagentView agents={useSubagents(conv.id)} workflows={workflows} focus={focus} />;
 };
 
+/** A path of the chat's folder made absolute; an absolute one stays. */
+const absIn = (cwd: string, path: string) =>
+  path.startsWith('/') ? path : `${cwd.replace(/\/+$/, '')}/${path}`;
+
 interface IShownFile {
   key: string;
   listing: DirListing | null;
@@ -319,6 +325,14 @@ const FilesTab = ({
   }, [conv.machineId, conv.id, tab.id, tab.path, tab.file, epoch, draftOf, listingAgain, delivered]);
   const now = shown?.key === key ? shown : null;
 
+  // A page's neighbours (styles, scripts, pictures) read the way a download does: the same places, no secrets.
+  const readAsset = useCallback(
+    async (path: string) => {
+      const res = await fetch(downloadHref(conv.machineId, conv.id, [path]), { credentials: 'same-origin' });
+      return res.ok ? res.blob() : null;
+    },
+    [conv.machineId, conv.id],
+  );
   const save = async (text: string, revision: string, over: boolean) => {
     // Over whatever the disk has now: the revision it has now is the one the save names.
     const current = over ? (await readFile(conv.machineId, conv.id, tab.path)).revision : revision;
@@ -338,6 +352,7 @@ const FilesTab = ({
         }}
         onLeave={(draft) => edits.onLeave(tab.id, tab.path, draft)}
         onState={(state) => edits.onState(tab.id, state)}
+        readAsset={readAsset}
       />
     ) : null;
   if (delivered)
@@ -361,6 +376,16 @@ const FilesTab = ({
       onRetry={() => setEpoch((n) => n + 1)}
       onOpen={(path, kind) => guard([tab.id], () => onChange({ ...tab, path, file: kind === 'file' }))}
       onDownload={(paths) => saveFrom(downloadHref(conv.machineId, conv.id, paths))}
+      menuOf={(path, kind, trigger) => (
+        <FileMenu
+          trigger={trigger}
+          machine={conv.machineId}
+          conv={conv.id}
+          path={path}
+          abs={absIn(conv.cwd, path)}
+          kind={kind}
+        />
+      )}
     />
   );
 };
@@ -703,17 +728,34 @@ const PaneBody = (props: IPaneBodyProps) => {
         </span>
       </a>
     );
+    const menu = tab.file && (
+      <FileMenu
+        key={`menu:${tab.path}`}
+        trigger={
+          <button type="button" className="hx-head-btn" aria-label={t('next.fileMenu.label')}>
+            <Icon name="ellipsis" size="sm" />
+          </button>
+        }
+        machine={conv.machineId}
+        conv={conv.id}
+        path={tab.path}
+        abs={absIn(conv.cwd, tab.path)}
+        kind="file"
+      />
+    );
     if (!saveButton)
-      return share || download ? (
+      return share || download || menu ? (
         <>
           {download}
           {share}
+          {menu}
         </>
       ) : null;
     return (
       <>
         {download}
         {share}
+        {menu}
         <Button
           variant="primary"
           size="sm"

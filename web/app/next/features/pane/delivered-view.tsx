@@ -33,6 +33,7 @@ const loadPdfView = () => import('@/next/features/pane/pdf/pdf-view');
 const loadSheetView = () => import('@/next/features/pane/sheet/sheet-view');
 const loadDocxView = () => import('@/next/features/pane/docx/docx-view');
 const loadPptxView = () => import('@/next/features/pane/pptx/pptx-view');
+const loadFontView = () => import('@/next/features/pane/font-view');
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
@@ -196,6 +197,14 @@ const DeliveredView = ({ conv, machine, path, view }: IDeliveredViewProps) => {
           props={{ machine, path, src: previewUrl(machine, path), name, ...toFile }}
           fallback={<span className="hx-sk hx-pdf__wait-sheet" />}
           title={t('next.pptx.failed')}
+        />
+      )}
+      {view === DELIVERED_VIEW.font && (
+        <LazyView
+          load={loadFontView}
+          props={{ href: saveHref, name }}
+          fallback={<span className="hx-sk hx-plan__sk" />}
+          title={t('next.font.failed')}
         />
       )}
       {view === DELIVERED_VIEW.save && <div className="hx-tv__note">{t('next.delivered.saveOnly')}</div>}

@@ -7,12 +7,15 @@ import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'rea
 import { WordedError } from '@/next/core/net/worded';
 import { extensions, language } from '@/next/features/pane/editor/setup';
 import {
-  isHtml,
   isMarkdown,
   isPlain,
   languageLabel,
   loadLanguage,
+  SHOWN_AS,
+  shownAs,
+  type TShownAs,
 } from '@/next/features/pane/editor/language';
+import { inlineAssets, type TReadAsset } from '@/next/features/pane/editor/html-assets';
 import type { FileContent } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
@@ -21,11 +24,52 @@ import Segmented from '@/next/ui/segmented';
 
 const MdPreview = lazy(() => import('@/next/features/pane/editor/md-preview'));
 
-/** An html file as the page it makes, from the editor's text (unsaved edits too). Its scripts run in a frame of no
- *  origin: they reach neither the app nor its cookies. Files it names beside it are not served here. */
-const HtmlPage = ({ html, name }: { html: string; name: string }) => (
-  <iframe className="hx-fed__frame" title={name} sandbox="allow-scripts allow-popups" srcDoc={html} />
+const JsonTree = lazy(() => import('@/next/features/pane/editor/json-tree'));
+
+/** An html file as the page it makes, from the editor's text (unsaved edits too), with the files it names beside it
+ *  put in. Its scripts run in a frame of no origin: they reach neither the app nor its cookies. */
+const HtmlPage = ({
+  html,
+  name,
+  path,
+  readAsset,
+}: {
+  html: string;
+  name: string;
+  path: string;
+  readAsset?: TReadAsset;
+}) => {
+  const [page, setPage] = useState<{ from: string; doc: string } | null>(null);
+  useEffect(() => {
+    if (!readAsset) return undefined;
+    let alive = true;
+    inlineAssets(html, path, readAsset).then(
+      (doc) => alive && setPage({ from: html, doc }),
+      () => alive && setPage({ from: html, doc: html }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [html, path, readAsset]);
+  const doc = readAsset ? (page?.from === html ? page.doc : null) : html;
+  if (doc === null) return <span className="hx-sk hx-fed__wait" />;
+  return <iframe className="hx-fed__frame" title={name} sandbox="allow-scripts allow-popups" srcDoc={doc} />;
+};
+
+/** An svg file as the picture it draws, from the editor's text; as an image its scripts never run. */
+const SvgPicture = ({ svg, name }: { svg: string; name: string }) => (
+  <div className="hx-fed__pic">
+    <img alt={name} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`} />
+  </div>
 );
+
+/** The modes of a file that reads two ways: which one is the text, which the view, and which comes first. */
+const MODES_OF: Record<TShownAs, { view: string; edit: string; first: 'edit' | 'preview' }> = {
+  markdown: { view: 'next.editor.preview', edit: 'next.editor.edit', first: 'edit' },
+  html: { view: 'next.editor.page', edit: 'next.editor.code', first: 'preview' },
+  json: { view: 'next.editor.tree', edit: 'next.editor.code', first: 'preview' },
+  svg: { view: 'next.editor.picture', edit: 'next.editor.code', first: 'preview' },
+};
 
 const EXIT_MS = 200;
 
@@ -54,6 +98,8 @@ export interface IFileEditorProps {
   onState: (state: { dirty: boolean; saving: boolean }) => void;
   /** Hands the save to whoever shows the editor's button; null when the editor goes. */
   onHandle: (handle: IFileEditorHandle | null) => void;
+  /** Reads a file beside this one (relative to its folder): an html page's styles, scripts and pictures. */
+  readAsset?: TReadAsset;
 }
 
 interface ILive {
@@ -71,29 +117,36 @@ interface INotice {
 const MODE = { edit: 'edit', preview: 'preview' } as const;
 type TMode = (typeof MODE)[keyof typeof MODE];
 
-const kindOf = (markdown: boolean, html: boolean) => {
-  if (markdown) return 'markdown';
-  return html ? 'html' : 'code';
-};
+const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
 const stateOf = (saving: boolean, dirty: boolean) => {
   if (saving) return 'saving';
   return dirty ? 'dirty' : 'saved';
 };
 
-const FileEditor = ({ path, initial, onSave, onReload, onLeave, onState, onHandle }: IFileEditorProps) => {
+const FileEditor = ({
+  path,
+  initial,
+  onSave,
+  onReload,
+  onLeave,
+  onState,
+  onHandle,
+  readAsset,
+}: IFileEditorProps) => {
   const host = useRef<HTMLDivElement>(null);
   const live = useRef<ILive | null>(null);
   const busy = useRef(false);
   const [start] = useState(initial);
   const markdown = isMarkdown(path);
-  const html = isHtml(path);
+  const shown = shownAs(path);
+  const modes = shown ? MODES_OF[shown] : null;
   const [dirty, setDirty] = useState(start.text !== start.base);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<INotice | null>(null);
-  // An html file opens as its page: that is what it is made for; the source is a click away.
-  const [mode, setMode] = useState<TMode>(html ? MODE.preview : MODE.edit);
-  const [page, setPage] = useState(html ? start.text : '');
+  // A page, a tree or a picture opens as what it makes: that is what it is for; the source is a click away.
+  const [mode, setMode] = useState<TMode>(modes?.first === 'preview' ? MODE.preview : MODE.edit);
+  const [page, setPage] = useState(modes?.first === 'preview' ? start.text : '');
   const [place, setPlace] = useState({ line: 1, col: 1, selected: 0 });
   const shownNotice = usePresence(notice, EXIT_MS);
   const reading = usePresentFlag(mode === MODE.preview, EXIT_MS);
@@ -202,21 +255,21 @@ const FileEditor = ({ path, initial, onSave, onReload, onLeave, onState, onHandl
 
   const stateKey = stateOf(saving, dirty);
   return (
-    <div className="hx-fed" data-kind={kindOf(markdown, html)}>
-      {(markdown || html) && (
+    <div className="hx-fed" data-kind={shown ?? 'code'}>
+      {modes && (
         <div className="hx-fed__bar">
           <Segmented
             label={t('next.editor.mode')}
             value={mode}
             options={
-              html
+              modes.first === 'preview'
                 ? [
-                    { value: MODE.preview, label: t('next.editor.page') },
-                    { value: MODE.edit, label: t('next.editor.code') },
+                    { value: MODE.preview, label: t(modes.view) },
+                    { value: MODE.edit, label: t(modes.edit) },
                   ]
                 : [
-                    { value: MODE.edit, label: t('next.editor.edit') },
-                    { value: MODE.preview, label: t('next.editor.preview') },
+                    { value: MODE.edit, label: t(modes.edit) },
+                    { value: MODE.preview, label: t(modes.view) },
                   ]
             }
             onChange={changeMode}
@@ -255,12 +308,14 @@ const FileEditor = ({ path, initial, onSave, onReload, onLeave, onState, onHandl
       <div className="hx-fed__main">
         <div ref={host} className="hx-fed__host" />
         {reading.mounted && (
-          <div className="hx-fed__page" data-state={reading.state} data-frame={html || undefined}>
-            {html ? (
-              <HtmlPage html={page} name={path.slice(path.lastIndexOf('/') + 1)} />
-            ) : (
+          <div className="hx-fed__page" data-state={reading.state} data-view={shown ?? undefined}>
+            {shown === SHOWN_AS.html && (
+              <HtmlPage html={page} name={nameOf(path)} path={path} readAsset={readAsset} />
+            )}
+            {shown === SHOWN_AS.svg && <SvgPicture svg={page} name={nameOf(path)} />}
+            {(shown === SHOWN_AS.markdown || shown === SHOWN_AS.json) && (
               <Suspense fallback={null}>
-                <MdPreview md={page} />
+                {shown === SHOWN_AS.markdown ? <MdPreview md={page} /> : <JsonTree text={page} />}
               </Suspense>
             )}
           </div>

@@ -1238,23 +1238,26 @@ input.hx-tbrowser__url:focus {
   position: relative;
 }
 .hx-disk__item > .hx-tv__row {
-  padding-right: 40px;
+  padding-right: 72px;
 }
-.hx-disk__get {
+.hx-disk__acts {
   position: absolute;
   top: 50%;
   right: 6px;
+  display: flex;
+  gap: 2px;
   translate: 0 -50%;
   opacity: 0;
   transition: opacity 160ms ease;
 }
-.hx-disk__item:hover > .hx-disk__get,
-.hx-disk__get:focus-visible {
+.hx-disk__item:hover > .hx-disk__acts,
+.hx-disk__acts:focus-within,
+.hx-disk__acts:has([data-popup-open]) {
   opacity: 1;
 }
 @media (hover: none) {
-  .hx-disk__get {
-    opacity: 0.7;
+  .hx-disk__acts {
+    opacity: 0.75;
   }
 }
 .hx-disk__check {
@@ -2135,4 +2138,76 @@ input.hx-tbrowser__url:focus {
   .hx-made__fold {
     transition: none;
   }
+}
+
+/* A font as a specimen (HRN-679): the person's text in it at several sizes, then its letters and digits. */
+.hx-font {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 4px 24px;
+  opacity: 0.4;
+  transition: opacity 220ms var(--hx-ease-out);
+}
+.hx-font[data-ready='true'] {
+  opacity: 1;
+}
+.hx-font :is(.hx-font__field, .hx-font__text, .hx-font__glyphs) {
+  font-family: 'hx-specimen', var(--hx-font-ui);
+}
+.hx-font__field {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--hx-border);
+  border-radius: 9px;
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-1);
+  font-size: 15px;
+}
+.hx-font__line {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+.hx-font__size {
+  flex: none;
+  width: 22px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.hx-font__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--hx-fg-1);
+  line-height: 1.2;
+}
+.hx-font__text[data-size='12'] {
+  font-size: 12px;
+}
+.hx-font__text[data-size='16'] {
+  font-size: 16px;
+}
+.hx-font__text[data-size='24'] {
+  font-size: 24px;
+}
+.hx-font__text[data-size='36'] {
+  font-size: 36px;
+}
+.hx-font__text[data-size='56'] {
+  font-size: 56px;
+}
+.hx-font__glyphs {
+  padding-top: 10px;
+  border-top: 1px solid var(--hx-border);
+  color: var(--hx-fg-1);
+  font-size: 20px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.hx-font__glyphs p {
+  margin: 0;
 }

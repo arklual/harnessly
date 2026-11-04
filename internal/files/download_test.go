@@ -1,8 +1,10 @@
 package files
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -139,5 +141,31 @@ func TestZipOfSeveralNamesThemApart(t *testing.T) {
 	}
 	if !strings.Contains(rec.Header().Get("Content-Disposition"), "files.zip") {
 		t.Errorf("name %q", rec.Header().Get("Content-Disposition"))
+	}
+}
+
+func TestTarListsAndHandsOneFileOut(t *testing.T) {
+	root, _ := downloadFixture(t)
+	p := root + "/site.tar.gz"
+	f, _ := os.Create(p)
+	gz := gzip.NewWriter(f)
+	tw := tar.NewWriter(gz)
+	for _, e := range []struct{ name, body string }{{"./index.html", "<p>x</p>"}, {"../evil", "no"}, {"css/a.css", "b{}"}} {
+		_ = tw.WriteHeader(&tar.Header{Name: e.name, Mode: 0o644, Size: int64(len(e.body)), Typeflag: tar.TypeReg})
+		_, _ = tw.Write([]byte(e.body))
+	}
+	tw.Close()
+	gz.Close()
+	f.Close()
+	a := NewAccess([]string{root}, nil)
+	rec := httptest.NewRecorder()
+	a.ServePreview(rec, httptest.NewRequest(http.MethodGet, "/", nil), ParseQuery("zip=list&path="+EncodeURIComponent(p)))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"index.html"`) || strings.Contains(rec.Body.String(), "evil") {
+		t.Fatalf("list %d %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	a.ServePreview(rec, httptest.NewRequest(http.MethodGet, "/", nil), ParseQuery("zip=entry&name=css%2Fa.css&path="+EncodeURIComponent(p)))
+	if rec.Code != 200 || rec.Body.String() != "b{}" {
+		t.Fatalf("entry %d %q", rec.Code, rec.Body.String())
 	}
 }

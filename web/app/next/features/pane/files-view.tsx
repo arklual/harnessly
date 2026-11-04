@@ -1,7 +1,7 @@
 // The chat's folder (.hx-disk): crumbs from the folder's root, folders first, then files; a text file opens in place
 // in the editor the binding hands over, the crumbs lead back. What cannot be shown (a picture, a binary) says why.
 // Any entry is saved from its row, the folder on screen as one zip, and several picked entries as one zip (HRN-679).
-import { useState, type ReactNode } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import Icon from '@/next/ui/icon';
 import type { DirListing, FileContent } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
@@ -27,6 +27,8 @@ export interface IFilesViewProps {
   onOpen: (path: string, kind: 'file' | 'directory') => void;
   /** Saves these paths: one file as it is, a folder or several as one zip. */
   onDownload: (paths: readonly string[]) => void;
+  /** «…» of an entry, around the button that opens it. */
+  menuOf?: (path: string, kind: 'file' | 'directory', trigger: ReactElement) => ReactNode;
 }
 
 const EXIT_MS = 180;
@@ -50,6 +52,7 @@ const FilesView = ({
   onRetry,
   onOpen,
   onDownload,
+  menuOf,
 }: IFilesViewProps) => {
   const crumbs = [{ name: root.split('/').filter(Boolean).pop() ?? root, path: '' }, ...crumbsOf(path)];
   // The picked entries of the folder on screen; null outside the picking mode. Another folder starts it over.
@@ -157,22 +160,35 @@ const FilesView = ({
                       </span>
                     </button>
                     {!picking && (
-                      <button
-                        type="button"
-                        className="hx-head-btn hx-disk__get"
-                        aria-label={t(
-                          entry.kind === 'directory' ? 'next.files.downloadZip' : 'next.files.download',
-                          { name: entry.name },
+                      <span className="hx-disk__acts">
+                        <button
+                          type="button"
+                          className="hx-head-btn"
+                          aria-label={t(
+                            entry.kind === 'directory' ? 'next.files.downloadZip' : 'next.files.download',
+                            { name: entry.name },
+                          )}
+                          title={t(
+                            entry.kind === 'directory'
+                              ? 'next.files.downloadZipHint'
+                              : 'next.files.downloadHint',
+                          )}
+                          onClick={() => onDownload([entry.path])}
+                        >
+                          <Icon name="download" size="sm" />
+                        </button>
+                        {menuOf?.(
+                          entry.path,
+                          entry.kind,
+                          <button
+                            type="button"
+                            className="hx-head-btn"
+                            aria-label={t('next.fileMenu.of', { name: entry.name })}
+                          >
+                            <Icon name="ellipsis" size="sm" />
+                          </button>,
                         )}
-                        title={t(
-                          entry.kind === 'directory'
-                            ? 'next.files.downloadZipHint'
-                            : 'next.files.downloadHint',
-                        )}
-                        onClick={() => onDownload([entry.path])}
-                      >
-                        <Icon name="download" size="sm" />
-                      </button>
+                      </span>
                     )}
                   </div>
                 );

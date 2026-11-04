@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-04i.fileMenu.title": "A «…» menu on every file",
+  "next.whatsNew.2026-11-04i.fileMenu.text": "Download, Open in a new tab, Ask the agent and Copy path are on each row in Files and above an open file. On the phone the menu opens from the bottom.",
+  "next.whatsNew.2026-11-04i.viewers.title": "More formats in Files",
+  "next.whatsNew.2026-11-04i.viewers.text": "JSON shows as a tree, SVG as a picture, a font as a specimen. Files inside a tar or tar.gz are listed. An HTML page loads its styles, scripts and pictures from the files beside it.",
   "next.whatsNew.2026-11-04h.download.title": "Download any file or folder",
   "next.whatsNew.2026-11-04h.download.text": "Every row in Files has a Download button. A folder downloads as a zip, and you can pick several files at once. There is no size limit, and a broken download resumes.",
   "next.whatsNew.2026-11-04h.htmlPage.title": "HTML opens as a page",
