@@ -44,6 +44,12 @@ export type TParentMessage =
    */
   | { type: 'tk:canvas'; on: boolean }
   /**
+   * The page is one of several screens scrolled together («Все экраны»): while on, a scroll of the document is told at
+   * once, a frame at most (`tk:doc-scroll {y}`), and `tk:scroll-to` puts the document at a place.
+   */
+  | { type: 'tk:scroll-sync'; on: boolean }
+  | { type: 'tk:scroll-to'; y: number }
+  /**
    * The blocks the parent pins its notes to: the bridge keeps telling where each one shows (`tk:anchored`) while the page
    * scrolls, moves or covers it. An empty set stops it.
    */
@@ -150,6 +156,9 @@ export const parseStyleItems = (value: unknown): IStyleItem[] | null => {
   return items;
 };
 
+/** The farthest place a parent may put the document at: a page longer than this is not a design's. */
+const MAX_SCROLL_TO = 1_000_000;
+
 export const parseParentMessage = (data: unknown): TParentMessage | null => {
   if (!data || typeof data !== 'object') return null;
   const message = data as Record<string, unknown>;
@@ -180,6 +189,16 @@ export const parseParentMessage = (data: unknown): TParentMessage | null => {
   if (message.type === 'tk:probe-login') return { type: 'tk:probe-login' };
   if (message.type === 'tk:canvas' && typeof message.on === 'boolean')
     return { type: 'tk:canvas', on: message.on };
+  if (message.type === 'tk:scroll-sync' && typeof message.on === 'boolean')
+    return { type: 'tk:scroll-sync', on: message.on };
+  if (
+    message.type === 'tk:scroll-to' &&
+    typeof message.y === 'number' &&
+    Number.isFinite(message.y) &&
+    message.y >= 0 &&
+    message.y <= MAX_SCROLL_TO
+  )
+    return { type: 'tk:scroll-to', y: message.y };
   if (message.type === 'tk:styles') {
     const items = parseStyleItems(message.items);
     return items ? { type: 'tk:styles', items } : null;
@@ -1212,6 +1231,21 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
     { capture: true, passive: true },
   );
 
+  // Screens scrolled together: the document's own scroll is told once a frame while the parent asks for it.
+  let syncScroll = false;
+  let syncFrame = 0;
+  win.addEventListener(
+    'scroll',
+    (event: any) => {
+      if (!syncScroll || syncFrame || (event.target && event.target.nodeType === 1)) return;
+      syncFrame = win.requestAnimationFrame(() => {
+        syncFrame = 0;
+        post({ type: 'tk:doc-scroll', y: Number(win.scrollY) || 0 });
+      });
+    },
+    { capture: true, passive: true },
+  );
+
   // The canvas's zoom lives in the parent: a pinch (a wheel with ctrl on a trackpad), ⌘/Ctrl + wheel and Safari's gesture
   // over this page would zoom the browser's page or nothing. They are taken here and told to the parent as a wheel's delta
   // at the cursor (`tk:wheel`); the plain wheel stays the page's own scroll.
@@ -1325,6 +1359,8 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
       else if (message.type === 'tk:pick') setPicking(message.on, false);
       else if (message.type === 'tk:styles') setStyles(message.items);
       else if (message.type === 'tk:anchors') setAnchors(message.items);
+      else if (message.type === 'tk:scroll-sync') syncScroll = message.on;
+      else if (message.type === 'tk:scroll-to') win.scrollTo({ top: message.y, behavior: 'instant' });
       else if (message.type === 'tk:canvas') {
         canvas = message.on;
         if (!canvas) postSpace(false);

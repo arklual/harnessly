@@ -18,13 +18,15 @@ import (
 
 // Which chats worked on which design, for chats of any folder: the designs whose files a conversation's agent wrote
 // (Write, Edit, MultiEdit, NotebookEdit, apply_patch, a shell command that writes under the design's folder) or that it
-// named to the design CLI (`open design <id>`, `design <cmd> <id>`). It is read from the transcripts, so it holds for
+// named to the design CLI (`open design <id>`, `design <cmd> <id>`). A command of the CLI that only reads (`design check`,
+// `logs`, `list`, `history`…) is no work on the design: a chat that took a screenshot of another design to borrow from
+// it is not that design's chat (HRN-673). It is read from the transcripts, so it holds for
 // the chats that worked on a design before it was kept anywhere. Each transcript is read once: the index keeps how far
 // it got and what it found, grows with the file, and is kept on disk across restarts. A short growth is read when it is
 // asked for; a long one (a chat never read, the first run on a machine) is read behind, slowly, by Run.
 
 const (
-	chatLinksVersion = 1
+	chatLinksVersion = 2
 	// chatLinksSyncBytes is the most a lookup reads itself; the rest is Run's.
 	chatLinksSyncBytes = 512 << 10
 	// chatLinksLineMax is the longest line read whole; a longer one (a huge tool result) is skipped.
@@ -45,6 +47,25 @@ var (
 	cliWords      = regexp.MustCompile(`"[^"]+"|'[^']+'|\S+`)
 	patchFileRe   = regexp.MustCompile(`(?m)^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+)$`)
 )
+
+// readingCLI are the commands of the design CLI that only look at a design; `page` and `notes` read with `list` and
+// `get` and write with the rest.
+var readingCLI = map[string]bool{"list": true, "state": true, "logs": true, "check": true, "who": true, "history": true,
+	"timeline": true, "moment": true, "guide": true, "help": true, "video": true}
+
+var readingCLISub = map[string]map[string]bool{"page": {"list": true, "help": true}, "notes": {"get": true, "help": true}}
+
+// readsOnly is a command of the design CLI, its words after `design`, that only looks at the design.
+func readsOnly(words []string) bool {
+	if len(words) == 0 {
+		return false
+	}
+	if readingCLI[words[0]] {
+		return true
+	}
+	sub, ok := readingCLISub[words[0]]
+	return ok && (len(words) < 2 || sub[words[1]])
+}
 
 type chatLinkFile struct {
 	Ino     uint64   `json:"ino"`
@@ -470,7 +491,11 @@ func (c *ChatLinks) shellDesigns(cmd string, roots []string) []string {
 	var out []string
 	// A subcommand is a word like an id too: only the ids of designs that exist count, and that is the caller's check.
 	for _, m := range c.cli.FindAllStringSubmatch(cmd, -1) {
-		for _, w := range cliWords.FindAllString(m[1], -1) {
+		words := cliWords.FindAllString(m[1], -1)
+		if readsOnly(words) {
+			continue
+		}
+		for _, w := range words {
 			arg := strings.Trim(w, `"'`)
 			switch {
 			case filepath.IsAbs(arg):

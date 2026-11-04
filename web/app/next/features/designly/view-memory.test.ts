@@ -56,7 +56,13 @@ describe('what is not valid', () => {
     const view = parseView({ ...kept, v: 1, device: 'no-such', page: 'a' });
     expect(view.device).toBe('fill');
     expect(view.page).toBe('a');
-    expect(view.locked).toBe(false);
+    expect(view.locked).toBe(true);
+  });
+
+  it('locks a view kept before the lock was the default, keeps an unlock made since (HRN-673)', () => {
+    expect(parseView({ v: 1, device: 'fill', locked: false }).locked).toBe(true);
+    expect(parseView({ v: 2, device: 'fill', locked: false }).locked).toBe(false);
+    expect(parseView({ v: 2, device: 'fill' }).locked).toBe(true);
   });
 
   it('drops a kept size under the least of «Резина»', () => {
