@@ -153,9 +153,9 @@ include:
           optional: true
 
   # Сканеры безопасности GitLab Free: SAST, секреты, IaC, образ кандидата (OPS-228).
-  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/security@1.0.0-rc.41'
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/security@1.0.0-rc.44'
     inputs:
-      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.41
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.44
       container_image_repository: registry.ticksly.ru/harnessly/harnessly/hub
       container_needs_job: harnessly-hub-candidate-image-finalize
 
