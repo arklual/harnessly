@@ -22,6 +22,7 @@ import { LINK_PLACE, linkPlace, openOutside } from '@/next/features/chat/pane-si
 import { paneSitesSnapshot } from '@/next/stores/pane-sites';
 import { draftsStore, setDraft } from '@/next/stores/drafts';
 import { toast } from '@/next/ui/toast';
+import { useAgentActs } from '@/next/bindings/use-agent-acts';
 
 interface IBrowserTabProps {
   conv: Conversation;
@@ -185,6 +186,17 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   };
   const outsideUrl = siteOrigin !== null ? pageUrl(bridge.url) : null;
 
+  // The chat's agent acts on the page while the tab is in view.
+  const agent = useAgentActs({
+    machine: conv.machineId,
+    conv: conv.id,
+    pageUrl: () => pageUrl(bridge.url),
+    act: bridge.act,
+    nextHello: bridge.nextHello,
+    back: bridge.back,
+    go,
+  });
+
   // A comment on a picked element lands in the chat's field, after what is typed there.
   const sendPicked = (comment: string) => {
     const picked = bridge.picked;
@@ -247,6 +259,16 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
       screen={screen}
       onScreen={setScreen}
       outsideUrl={outsideUrl}
+      agent={{
+        cursor: agent.cursor,
+        asking: agent.asking,
+        working: agent.working,
+        paused: agent.paused,
+        onAllow: agent.allow,
+        onDeny: agent.deny,
+        onStop: agent.stop,
+        onResume: agent.resume,
+      }}
     />
   );
 };

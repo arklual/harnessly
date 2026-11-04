@@ -2,6 +2,7 @@
 // the servers that listen on the machine, the chat's own first. The page is the address opened in a preview slot.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DeviceMenu, MoreMenu, PickCard } from '@/next/features/pane/browser-tools';
+import { AgentAsk, AgentBar, AgentCursor, type IAgentCursorAt } from '@/next/features/pane/agent-overlay';
 import { screenFit, screenSize, type IBrowserScreen } from '@/next/features/pane/browser-device';
 import type { IFramePicked } from '@/next/features/pane/frame-bridge';
 import { openOutside } from '@/next/features/chat/pane-sites';
@@ -62,6 +63,20 @@ export interface IBrowserViewProps {
   onScreen: (screen: IBrowserScreen) => void;
   /** The page's own address, which the person's browser can open; null for a server of the machine. */
   outsideUrl: string | null;
+  /** The chat's agent acting on the page; null where no agent can. */
+  agent: IBrowserAgentView | null;
+}
+
+export interface IBrowserAgentView {
+  cursor: IAgentCursorAt | null;
+  /** The site the agent asks to act on. */
+  asking: string | null;
+  working: boolean;
+  paused: boolean;
+  onAllow: () => void;
+  onDeny: () => void;
+  onStop: () => void;
+  onResume: () => void;
 }
 
 const translate = (key: string) => t(key);
@@ -219,6 +234,17 @@ const BrowserView = (props: IBrowserViewProps) => {
             onNewTab={props.onNewTab}
           />
         </div>
+        {props.agent && (
+          <>
+            <AgentAsk host={props.agent.asking} onAllow={props.agent.onAllow} onDeny={props.agent.onDeny} />
+            <AgentBar
+              working={props.agent.working}
+              paused={props.agent.paused}
+              onStop={props.agent.onStop}
+              onResume={props.agent.onResume}
+            />
+          </>
+        )}
         {props.signIn !== SIGN_IN.none && (
           <div className="hx-tbrowser__offer" role="group" aria-label={t('next.pane.signInLabel')}>
             <span className="hx-tbrowser__offer-text">
@@ -349,6 +375,7 @@ const BrowserView = (props: IBrowserViewProps) => {
               onSend={props.onPickSend}
               onCancel={props.onPickCancel}
             />
+            <AgentCursor cursor={props.agent?.cursor ?? null} frame={frame} fit={size === null ? 1 : fit} />
           </div>
         )}
       </div>

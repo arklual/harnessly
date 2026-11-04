@@ -1,8 +1,23 @@
 // The browser tab's talk with the bridge of its page: whether it can pick, the element picked, the page's own address
 // as it moves on, and the offer page's «Открыть» for a redirect to another site. Only messages of the tab's frame from
 // the slot's origin count.
-import { useEffect, useEffectEvent, useState, type RefObject } from 'react';
-import { readFrameMessage, type IFramePicked } from '@/next/features/pane/frame-bridge';
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
+import { readFrameMessage, type IFrameActed, type IFramePicked } from '@/next/features/pane/frame-bridge';
+
+/** An agent's action for the page's frame, as the slot's bridge reads `tk:act`. */
+export interface IFrameAct {
+  id: string;
+  op: string;
+  ref?: string;
+  text?: string;
+  key?: string;
+  value?: string;
+  dy?: number;
+  ms?: number;
+  submit?: boolean;
+}
+
+type TWaiter = (acted: IFrameActed | null) => void;
 
 interface IFrameBridgeArgs {
   frame: RefObject<HTMLIFrameElement | null>;
@@ -18,6 +33,9 @@ export const useFrameBridge = ({ frame, origin, onOpen }: IFrameBridgeArgs) => {
   const [picked, setPicked] = useState<IFramePicked | null>(null);
   const [url, setUrl] = useState<string | null>(null);
   const opened = useEffectEvent((url: string) => onOpen(url));
+  // The actions waiting for the frame's answer, and those waiting for the next page's hello.
+  const acts = useRef(new Map<string, TWaiter>());
+  const hellos = useRef(new Set<() => void>());
 
   useEffect(() => {
     if (origin === null) return;
@@ -29,6 +47,11 @@ export const useFrameBridge = ({ frame, origin, onOpen }: IFrameBridgeArgs) => {
       if (message.k === 'hello') {
         setPicking((on) => on ?? false);
         setUrl(message.url);
+        for (const heard of [...hellos.current]) heard();
+      } else if (message.k === 'acted') {
+        const waiter = acts.current.get(message.acted.id);
+        acts.current.delete(message.acted.id);
+        waiter?.(message.acted);
       } else if (message.k === 'nav') setUrl(message.url);
       else if (message.k === 'pick') setPicking(message.on);
       else if (message.k === 'picked') {
@@ -63,10 +86,49 @@ export const useFrameBridge = ({ frame, origin, onOpen }: IFrameBridgeArgs) => {
         post(false);
       }
     },
-    /** A new document in the frame: its bridge says hello again. */
+    /** A new document in the frame: its bridge says hello again; what the old one was doing is lost with it. */
     onFrameLoad: () => {
       setPicking(null);
       setPicked(null);
+      for (const waiter of [...acts.current.values()]) waiter(null);
+      acts.current.clear();
+    },
+    /** Has the frame do an action; null when it did not answer in time or its document went. */
+    act: (message: IFrameAct, timeoutMs: number): Promise<IFrameActed | null> =>
+      new Promise((resolve) => {
+        const target = frame.current?.contentWindow ?? null;
+        if (origin === null || target === null) {
+          resolve(null);
+          return;
+        }
+        const timer = window.setTimeout(() => {
+          acts.current.delete(message.id);
+          resolve(null);
+        }, timeoutMs);
+        acts.current.set(message.id, (acted) => {
+          window.clearTimeout(timer);
+          resolve(acted);
+        });
+        target.postMessage({ type: 'tk:act', ...message }, origin);
+      }),
+    /** Resolves on the next page's hello (true), or false after timeoutMs. */
+    nextHello: (timeoutMs: number): Promise<boolean> =>
+      new Promise((resolve) => {
+        const heard = () => {
+          window.clearTimeout(timer);
+          hellos.current.delete(heard);
+          resolve(true);
+        };
+        const timer = window.setTimeout(() => {
+          hellos.current.delete(heard);
+          resolve(false);
+        }, timeoutMs);
+        hellos.current.add(heard);
+      }),
+    /** The page's own back, inside its frame. */
+    back: () => {
+      if (origin !== null)
+        frame.current?.contentWindow?.postMessage({ type: 'tk:go', action: 'back' }, origin);
     },
   };
 };

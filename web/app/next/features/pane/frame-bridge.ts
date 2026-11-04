@@ -21,7 +21,19 @@ export type TFrameMessage =
   | { k: 'pick'; on: boolean }
   | { k: 'picked'; picked: IFramePicked }
   /** The offer page of a redirect to another site: the person pressed «Открыть». */
-  | { k: 'open'; url: string };
+  | { k: 'open'; url: string }
+  /** The outcome of an agent's action (`tk:act`); rect is its element's box in the page's viewport. */
+  | { k: 'acted'; acted: IFrameActed };
+
+export interface IFrameActed {
+  id: string;
+  ok: boolean;
+  text: string;
+  rect: IFramePicked['rect'] | null;
+}
+
+/** An agent's action's words are its own: 64 KiB is the machine's limit too. */
+const MAX_ACTED = 64 * 1024;
 
 const MAX_TEXT = 200;
 const MAX_SELECTOR = 400;
@@ -29,6 +41,10 @@ const MAX_HTML = 2048;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const rectOf = (v: unknown): IFramePicked['rect'] | null =>
+  isRecord(v) && isNum(v.x) && isNum(v.y) && isNum(v.width) && isNum(v.height)
+    ? { x: v.x, y: v.y, width: v.width, height: v.height }
+    : null;
 const str = (v: unknown, max: number): string => (typeof v === 'string' ? v.slice(0, max) : '');
 /** One line: the page's words go into the chat's field, where a line break would start a line of their own. */
 const line = (v: string): string => v.replace(/\s+/g, ' ').trim();
@@ -52,17 +68,16 @@ const componentOf = (v: unknown): IFramePicked['component'] => {
 };
 
 const pickedOf = (m: Record<string, unknown>): IFramePicked | null => {
-  const { rect } = m;
+  const rect = rectOf(m.rect);
   const url = httpUrl(m.url);
-  if (typeof m.selector !== 'string' || !m.selector || url === null || !isRecord(rect)) return null;
-  if (!isNum(rect.x) || !isNum(rect.y) || !isNum(rect.width) || !isNum(rect.height)) return null;
+  if (typeof m.selector !== 'string' || !m.selector || url === null || rect === null) return null;
   return {
     selector: line(m.selector.slice(0, MAX_SELECTOR)),
     tag: str(m.tag, 40)
       .toLowerCase()
       .replace(/[^a-z0-9-]/g, ''),
     text: line(str(m.text, MAX_TEXT)),
-    rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+    rect,
     html: str(m.outerHTML, MAX_HTML),
     component: componentOf(m.component),
     url,
@@ -90,6 +105,13 @@ export const readFrameMessage = (data: unknown): TFrameMessage | null => {
       const url = httpUrl(data.url);
       return url ? { k: 'open', url } : null;
     }
+    case 'tk:acted':
+      return typeof data.id === 'string' && data.id && typeof data.ok === 'boolean'
+        ? {
+            k: 'acted',
+            acted: { id: data.id, ok: data.ok, text: str(data.text, MAX_ACTED), rect: rectOf(data.rect) },
+          }
+        : null;
     default:
       return null;
   }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/ly-solutions/harnessly/internal/apps"
+	"github.com/ly-solutions/harnessly/internal/browseract"
 	"github.com/ly-solutions/harnessly/internal/fileplace"
 	"github.com/ly-solutions/harnessly/internal/history"
 	"net/http"
@@ -53,6 +54,7 @@ var v2Features = []wire.Feature{wire.FeatureQueue, wire.FeatureSteer, wire.Featu
 // and the pages answer from the actors and the hub; the sync below runs on a goroutine of its own.
 type v2Live struct {
 	selections *fileplace.Store
+	browser    *browseract.Hub
 	c          *core
 	d          deps
 	hub        *wire.Hub
@@ -241,6 +243,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.FileBytes = http.HandlerFunc(workspaceAccess(v.d).ServeFileBytes)
 	v.selections = fileplace.NewStore()
 	v.srv.PaneSelection = v.selections
+	v.browser = browseract.NewHub()
+	v.srv.PaneAct = v.browser
 	v.srv.Shot = func(ctx context.Context, conv, id string) (wire.ShotFile, error) {
 		var f shots.File
 		path, err := v.rt.ShotPath(ctx, conv, id)

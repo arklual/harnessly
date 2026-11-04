@@ -1058,6 +1058,145 @@ input.hx-tbrowser__url:focus {
 .hx-tbrowser__bar .hx-head-btn[data-active='true'] {
   color: var(--hx-accent);
 }
+/* The agent in the browser tab (agent-overlay.tsx): its cursor over the page, the strip while it acts, the question
+   before its first action on a site. */
+.hx-agent-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  pointer-events: none;
+  transform: translate(var(--x, -40px), var(--y, -40px));
+  transition: transform 360ms var(--hx-ease-out);
+  animation: hx-agent-in 180ms var(--hx-ease-out) backwards;
+}
+.hx-agent-cursor[data-state='closing'] {
+  animation: hx-agent-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+.hx-agent-cursor__arrow {
+  position: absolute;
+  top: -2px;
+  left: -3px;
+  display: block;
+  fill: var(--hx-accent);
+  stroke: #fff;
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.35));
+}
+.hx-agent-cursor__ripple {
+  position: absolute;
+  top: -14px;
+  left: -14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--hx-accent);
+  opacity: 0;
+  animation: hx-agent-press 520ms var(--hx-ease-out);
+}
+.hx-agent-cursor__label {
+  position: absolute;
+  top: 16px;
+  left: 12px;
+  max-width: 220px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--hx-accent);
+  color: #fff;
+  font-size: var(--hx-text-xs);
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hx-agent-bar,
+.hx-agent-ask {
+  margin: 0 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-sm);
+  animation: hx-dl-pop-in 180ms var(--hx-ease-out) backwards;
+}
+.hx-agent-bar[data-state='closing'],
+.hx-agent-ask[data-state='closing'] {
+  animation: hx-dl-pop-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+.hx-agent-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--hx-bg-active);
+}
+.hx-agent-bar > .hx-icon {
+  flex: none;
+  color: var(--hx-accent);
+}
+.hx-agent-bar[data-paused] > .hx-icon {
+  color: var(--hx-fg-3);
+}
+.hx-agent-bar__txt {
+  flex: 1;
+  min-width: 0;
+}
+.hx-agent-bar__btn {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+  font: inherit;
+  cursor: pointer;
+}
+.hx-agent-ask {
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--hx-border-strong);
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-sm);
+}
+.hx-agent-ask__title {
+  color: var(--hx-fg-1);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.hx-agent-ask__row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+@keyframes hx-agent-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes hx-agent-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes hx-agent-press {
+  from {
+    opacity: 0.45;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-agent-cursor {
+    transition: none;
+  }
+  .hx-agent-cursor__ripple {
+    animation: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .hx-tbrowser__stage:not([data-device='fill']) > .hx-tbrowser__frame {
     transition: none;

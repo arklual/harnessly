@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-04j.agentBrowser.title": "The agent works with the page in the pane",
+  "next.whatsNew.2026-11-04j.agentBrowser.text": "Ask the agent to go through a flow or fill in a form on a stand: it clicks, types and scrolls in the browser tab, and you see its cursor. «Stop» is on the strip above the page.",
+  "next.whatsNew.2026-11-04j.agentAsk.title": "It asks first",
+  "next.whatsNew.2026-11-04j.agentAsk.text": "Before its first action on a new site the agent asks you, and the answer is kept for the site. It never types passwords or card details. The sites are in Settings → General.",
   "next.whatsNew.2026-11-04i.fileMenu.title": "A «…» menu on every file",
   "next.whatsNew.2026-11-04i.fileMenu.text": "Download, Open in a new tab, Ask the agent and Copy path are on each row in Files and above an open file. On the phone the menu opens from the bottom.",
   "next.whatsNew.2026-11-04i.viewers.title": "More formats in Files",

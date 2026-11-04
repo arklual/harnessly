@@ -35,7 +35,7 @@ import Greeting from '@/next/features/shell/greeting';
 import PaneDrawer from '@/next/features/shell/pane-drawer';
 import ToolPane, { TOOLS_TAB } from '@/next/features/pane/tool-pane';
 import ToolsLauncher, { type ITool } from '@/next/features/pane/tools-launcher';
-import BrowserView from '@/next/features/pane/browser-view';
+import BrowserView, { type IBrowserAgentView } from '@/next/features/pane/browser-view';
 import { FILL_SCREEN, type IBrowserScreen } from '@/next/features/pane/browser-device';
 import type { IFramePicked } from '@/next/features/pane/frame-bridge';
 import { BackgroundButton } from '@/next/features/header/header-buttons';
@@ -196,17 +196,38 @@ const SAMPLE_PAGE =
     '<body style="font:16px system-ui;margin:24px"><h1>Мероприятия</h1><p>Джазовый вечер, 12 ноября</p><button style="padding:10px 16px">Купить билет</button></body>',
   );
 
+// The agent at work on the page (&agent=work), or asking to act on the site (&agent=ask).
+const agentSample = (): IBrowserAgentView | null => {
+  const shown = new URLSearchParams(window.location.search).get('agent');
+  if (shown !== 'work' && shown !== 'ask') return null;
+  return {
+    cursor: shown === 'work' ? { x: 89, y: 150, label: 'кнопка «Купить билет»', press: 1 } : null,
+    asking: shown === 'ask' ? 'stand-1.preview.example.com' : null,
+    working: shown === 'work',
+    paused: false,
+    onAllow: () => {},
+    onDeny: () => {},
+    onStop: () => {},
+    onResume: () => {},
+  };
+};
+
 const SiteTabSample = () => {
   const [screen, setScreen] = useState<IBrowserScreen>(FILL_SCREEN);
-  const [picked, setPicked] = useState<IFramePicked | null>({
-    selector: 'body > button',
-    tag: 'button',
-    text: 'Купить билет',
-    rect: { x: 24, y: 130, width: 130, height: 40 },
-    html: '<button>Купить билет</button>',
-    component: null,
-    url: 'https://stand-1.preview.example.com/events',
-  });
+  const [agent] = useState(agentSample);
+  const [picked, setPicked] = useState<IFramePicked | null>(
+    agent
+      ? null
+      : {
+          selector: 'body > button',
+          tag: 'button',
+          text: 'Купить билет',
+          rect: { x: 24, y: 130, width: 130, height: 40 },
+          html: '<button>Купить билет</button>',
+          component: null,
+          url: 'https://stand-1.preview.example.com/events',
+        },
+  );
   return (
     <BrowserView
       address="stand-1.preview.example.com/events"
@@ -241,6 +262,7 @@ const SiteTabSample = () => {
       screen={screen}
       onScreen={setScreen}
       outsideUrl="https://stand-1.preview.example.com/events"
+      agent={agent}
     />
   );
 };
@@ -404,6 +426,7 @@ const GalleryPane = ({
           screen={FILL_SCREEN}
           onScreen={() => {}}
           outsideUrl={null}
+          agent={null}
         />
       )}
     </ToolPane>

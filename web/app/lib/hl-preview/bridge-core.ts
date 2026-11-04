@@ -53,7 +53,33 @@ export type TParentMessage =
    * The blocks the parent pins its notes to: the bridge keeps telling where each one shows (`tk:anchored`) while the page
    * scrolls, moves or covers it. An empty set stops it.
    */
-  | { type: 'tk:anchors'; items: IAnchorItem[] };
+  | { type: 'tk:anchors'; items: IAnchorItem[] }
+  /** The coding agent acts on the page (the pane relays it after the person let it onto this site): the answer is `tk:acted`. */
+  | IActMessage;
+
+export type TActOp =
+  'snapshot' | 'locate' | 'click' | 'type' | 'press' | 'hover' | 'select' | 'scroll' | 'wait';
+
+/** One action; an unused field is absent (the parent may send it empty or zero, which is read as absent). */
+export interface IActMessage {
+  type: 'tk:act';
+  id: string;
+  op: TActOp;
+  ref?: string;
+  text?: string;
+  key?: string;
+  value?: string;
+  dy?: number;
+  ms?: number;
+  submit?: boolean;
+}
+
+/** What an action came to: `rect` is the target's box in the viewport (CSS px) once it was scrolled into view. */
+export interface IActResult {
+  ok: boolean;
+  text: string;
+  rect?: { x: number; y: number; width: number; height: number };
+}
 
 /** A block a note is pinned to: by the number `tk:picked` gave it, else by its selector (a page loaded again). */
 export interface IAnchorItem {
@@ -207,7 +233,47 @@ export const parseParentMessage = (data: unknown): TParentMessage | null => {
     const items = parseAnchorItems(message.items);
     return items ? { type: 'tk:anchors', items } : null;
   }
+  if (message.type === 'tk:act') return parseActMessage(message);
   return null;
+};
+
+const ACT_OPS = ['snapshot', 'locate', 'click', 'type', 'press', 'hover', 'select', 'scroll', 'wait'];
+
+/** An action as the parent sent it: every field that is there must be right, else the whole message is dropped. */
+export const parseActMessage = (message: Record<string, unknown>): IActMessage | null => {
+  const { id, op, ref, text, key, value, dy, ms, submit } = message;
+  if (typeof id !== 'string' || id.length < 1 || id.length > 64) return null;
+  if (typeof op !== 'string' || !ACT_OPS.includes(op)) return null;
+  const act: IActMessage = { type: 'tk:act', id, op: op as TActOp };
+  if (ref !== undefined && ref !== null && ref !== '') {
+    if (typeof ref !== 'string' || !/^e\d{1,6}$/.test(ref)) return null;
+    act.ref = ref;
+  }
+  if (text !== undefined && text !== null) {
+    if (typeof text !== 'string' || text.length > 4000) return null;
+    if (text !== '' || op === 'type') act.text = text;
+  }
+  if (key !== undefined && key !== null && key !== '') {
+    if (typeof key !== 'string' || key.length > 32) return null;
+    act.key = key;
+  }
+  if (value !== undefined && value !== null && value !== '') {
+    if (typeof value !== 'string' || value.length > 500) return null;
+    act.value = value;
+  }
+  if (dy !== undefined && dy !== null) {
+    if (typeof dy !== 'number' || !Number.isFinite(dy) || Math.abs(dy) > 20_000) return null;
+    if (dy !== 0) act.dy = dy;
+  }
+  if (ms !== undefined && ms !== null) {
+    if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0 || ms > 10_000) return null;
+    if (ms !== 0) act.ms = ms;
+  }
+  if (submit !== undefined && submit !== null) {
+    if (typeof submit !== 'boolean') return null;
+    if (submit) act.submit = true;
+  }
+  return act;
 };
 
 const MAX_ANCHORS = 64;
@@ -807,6 +873,32 @@ export const captureNatives = (win: any) => {
   return {
     ...natives,
     controlled: () => Boolean(workers && controller && controller.call(workers)),
+    // What an action of the agent needs. None of it gates `ready`: a missing one fails that action alone.
+    setTextarea: win.HTMLTextAreaElement
+      ? Object.getOwnPropertyDescriptor(win.HTMLTextAreaElement.prototype, 'value')?.set
+      : undefined,
+    setSelectedIndex: win.HTMLSelectElement
+      ? Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, 'selectedIndex')?.set
+      : undefined,
+    HTMLTextAreaElement: win.HTMLTextAreaElement,
+    HTMLSelectElement: win.HTMLSelectElement,
+    MouseEvent: win.MouseEvent,
+    PointerEvent: win.PointerEvent,
+    KeyboardEvent: win.KeyboardEvent,
+    InputEvent: win.InputEvent,
+    closest: win.Element?.prototype?.closest,
+    matches: win.Element?.prototype?.matches,
+    scrollIntoView: win.Element?.prototype?.scrollIntoView,
+    tagName: get(win.Element?.prototype, 'tagName'),
+    isConnected: get(win.Node?.prototype, 'isConnected'),
+    textContent: get(win.Node?.prototype, 'textContent'),
+    innerText: get(win.HTMLElement?.prototype, 'innerText'),
+    activeElement: get(win.Document?.prototype, 'activeElement'),
+    execCommand: win.Document?.prototype?.execCommand,
+    scrollBy: win.scrollBy,
+    createRange: win.Document?.prototype?.createRange,
+    getSelection: win.getSelection,
+    WeakRef: win.WeakRef,
     ready:
       Object.values(natives).every((value) => value !== undefined && value !== null) &&
       (!workers || Boolean(controller)),
@@ -1018,6 +1110,7 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
   ).join('');
   const bound = { ...core.captureNatives(win), origin: win.location.origin, parent };
   const post = (message: Record<string, unknown>) => parent.postMessage(message, parentOrigin);
+  const actRefs = core.makeActRefs();
   let lastUrl = win.location.href;
   let picking = false;
   let box: any = null;
@@ -1372,7 +1465,34 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
       else if (message.type === 'tk:pick') setPicking(message.on, false);
       else if (message.type === 'tk:styles') setStyles(message.items);
       else if (message.type === 'tk:anchors') setAnchors(message.items);
-      else if (message.type === 'tk:scroll-sync') syncScroll = message.on;
+      else if (message.type === 'tk:act') {
+        const answer = (result: { ok: boolean; text: string; rect?: unknown }) => {
+          try {
+            post({
+              type: 'tk:acted',
+              id: message.id,
+              ok: result.ok,
+              text: result.text,
+              ...(result.rect ? { rect: result.rect } : {}),
+            });
+          } catch {
+            // The parent is gone: nobody waits for the answer.
+          }
+        };
+        try {
+          core.runAct(win, doc, bound, core, actRefs, message).then(answer, (error: any) =>
+            answer({
+              ok: false,
+              text: `The page got in the way of the action: ${String(error?.message ?? error).slice(0, 200)}`,
+            }),
+          );
+        } catch (error: any) {
+          answer({
+            ok: false,
+            text: `The page got in the way of the action: ${String(error?.message ?? error).slice(0, 200)}`,
+          });
+        }
+      } else if (message.type === 'tk:scroll-sync') syncScroll = message.on;
       else if (message.type === 'tk:scroll-to') win.scrollTo({ top: message.y, behavior: 'instant' });
       else if (message.type === 'tk:canvas') {
         canvas = message.on;
@@ -2133,4 +2253,698 @@ export const installDevtools = (win: any, doc: any, core: any, initial: string |
     );
   }
   win.addEventListener('pagehide', () => flush(true));
+};
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The coding agent acting on the page (`tk:act` → `tk:acted`). The page is foreign code: everything is read through the
+// accessors taken before its scripts ran, inside try/catch, and nothing is written to its DOM but what an action does.
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The refs of one document: the same element keeps its ref over snapshots; a ref is only given by a snapshot. */
+export interface IActRefs {
+  byElement: WeakMap<object, string>;
+  byRef: Map<string, { deref: () => any }>;
+  next: number;
+}
+
+export const makeActRefs = (): IActRefs => ({ byElement: new WeakMap(), byRef: new Map(), next: 1 });
+
+const ACT_MAX_ITEMS = 400;
+const ACT_MAX_CHARS = 24_000;
+const ACT_ROLES = 'button|link|checkbox|radio|tab|menuitem|option|switch|combobox|textbox';
+const ACT_ITEM_SELECTOR =
+  `a[href],button,input:not([type="hidden"]),textarea,select,summary,[role]:not([role=""]),` +
+  `[contenteditable]:not([contenteditable="false"]),h1,h2,h3`;
+const ACT_FOCUSABLE_SELECTOR =
+  'a[href],button,input:not([type="hidden"]),select,textarea,summary,[tabindex],[contenteditable]:not([contenteditable="false"])';
+const ACT_SECRET_NAME = /card|cvv|cvc|ccnum|cc-?num|cardnumber|(^|[^a-z])pan([^a-z]|$)/i;
+export const ACT_SECRET_REFUSAL =
+  'This field takes a password or card details: the person types it themselves.';
+
+const actClip = (value: string, max: number): string => {
+  const flat = value.replace(/\s+/g, ' ').trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+};
+
+const actAttr = (bound: any, el: any, name: string): string | null => {
+  try {
+    const value = bound.getAttribute.call(el, name);
+    return value === null || value === undefined ? null : String(value);
+  } catch {
+    return null;
+  }
+};
+
+const actTag = (bound: any, el: any): string => {
+  try {
+    return String(bound.tagName.call(el)).toLowerCase();
+  } catch {
+    return '';
+  }
+};
+
+const actTextOf = (bound: any, node: any): string => {
+  try {
+    return String(bound.textContent.call(node) ?? '');
+  } catch {
+    return '';
+  }
+};
+
+/** What the person reads on the page: `innerText` where the engine has it. */
+const actPageText = (bound: any, doc: any): string => {
+  try {
+    const body = doc.body;
+    if (!body) return '';
+    const text = bound.innerText ? bound.innerText.call(body) : undefined;
+    return String(typeof text === 'string' ? text : (bound.textContent.call(body) ?? ''));
+  } catch {
+    return '';
+  }
+};
+
+const actSelectAll = (bound: any, root: any, selector: string): any[] => {
+  try {
+    const select = root.nodeType === 9 ? bound.selectAllInDocument : bound.selectAll;
+    return Array.from(select.call(root, selector) as ArrayLike<any>);
+  } catch {
+    return [];
+  }
+};
+
+const actInputType = (bound: any, el: any): string => {
+  try {
+    return String(bound.inputType.call(el)).toLowerCase();
+  } catch {
+    return 'text';
+  }
+};
+
+const actIsInput = (bound: any, el: any): boolean => el instanceof bound.HTMLInputElement;
+const actIsTextarea = (bound: any, el: any): boolean =>
+  Boolean(bound.HTMLTextAreaElement) && el instanceof bound.HTMLTextAreaElement;
+const actIsSelect = (bound: any, el: any): boolean =>
+  Boolean(bound.HTMLSelectElement) && el instanceof bound.HTMLSelectElement;
+const actIsEditable = (bound: any, el: any): boolean => {
+  const value = actAttr(bound, el, 'contenteditable');
+  return value !== null && value.toLowerCase() !== 'false';
+};
+
+export const actVisible = (win: any, el: any, bound: any): boolean => {
+  try {
+    const box = bound.box.call(el);
+    if (!(box.width > 0 && box.height > 0)) return false;
+    const style = bound.style.call(win, el);
+    return style.visibility !== 'hidden' && style.display !== 'none';
+  } catch {
+    return false;
+  }
+};
+
+/** A field that takes a password or card details: the agent never types into it and its value is never shown. */
+export const actIsSecret = (bound: any, el: any): boolean => {
+  const tag = actTag(bound, el);
+  if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') return false;
+  if (actIsInput(bound, el) && actInputType(bound, el) === 'password') return true;
+  const autocomplete = (actAttr(bound, el, 'autocomplete') ?? '').toLowerCase();
+  if (/(^|\s)(cc-|current-password|new-password|one-time-code)/.test(autocomplete)) return true;
+  return [actAttr(bound, el, 'name'), actAttr(bound, el, 'id'), autocomplete].some(
+    (hint) => hint !== null && ACT_SECRET_NAME.test(hint),
+  );
+};
+
+export const actRole = (bound: any, el: any): string => {
+  const tag = actTag(bound, el);
+  const explicit = (actAttr(bound, el, 'role') ?? '').trim().toLowerCase().split(/\s+/)[0];
+  if (explicit && new RegExp(`^(${ACT_ROLES})$`).test(explicit)) return explicit;
+  if (tag === 'a') return 'link';
+  if (tag === 'button' || tag === 'summary') return 'button';
+  if (tag === 'select') return 'combobox';
+  if (tag === 'textarea') return 'textbox';
+  if (tag === 'input') {
+    const type = actInputType(bound, el);
+    if (type === 'button' || type === 'submit' || type === 'reset' || type === 'image') return 'button';
+    if (type === 'checkbox' || type === 'radio') return type;
+    return 'textbox';
+  }
+  if (actIsEditable(bound, el)) return 'textbox';
+  return '';
+};
+
+const actByIdText = (bound: any, doc: any, ids: string): string => {
+  const parts: string[] = [];
+  for (const id of ids.split(/\s+/).filter(Boolean).slice(0, 8)) {
+    const found = actSelectAll(bound, doc, `[id="${id.replace(/["\\]/g, '\\$&')}"]`)[0];
+    if (found) parts.push(actTextOf(bound, found));
+  }
+  return actClip(parts.join(' '), 80);
+};
+
+/** The name a person would call an element by: aria-label, aria-labelledby, its label, placeholder, alt, title, its text. */
+export const actName = (bound: any, doc: any, el: any): string => {
+  const tag = actTag(bound, el);
+  const label = actAttr(bound, el, 'aria-label');
+  if (label && label.trim()) return actClip(label, 80);
+  const labelledBy = actAttr(bound, el, 'aria-labelledby');
+  if (labelledBy) {
+    const named = actByIdText(bound, doc, labelledBy);
+    if (named) return named;
+  }
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+    let text = '';
+    try {
+      for (const item of Array.from((el.labels ?? []) as ArrayLike<any>))
+        text += ` ${actTextOf(bound, item)}`;
+    } catch {
+      text = '';
+    }
+    if (!text.trim()) {
+      try {
+        const wrap = bound.closest.call(el, 'label');
+        if (wrap) text = actTextOf(bound, wrap);
+      } catch {
+        text = '';
+      }
+    }
+    if (text.trim()) return actClip(text, 80);
+  }
+  const placeholder = actAttr(bound, el, 'placeholder');
+  if (placeholder && placeholder.trim()) return actClip(placeholder, 80);
+  const alt = actAttr(bound, el, 'alt');
+  if (alt && alt.trim()) return actClip(alt, 80);
+  if (tag === 'input' && ['button', 'submit', 'reset'].includes(actInputType(bound, el))) {
+    const value = actAttr(bound, el, 'value');
+    if (value && value.trim()) return actClip(value, 80);
+  }
+  const title = actAttr(bound, el, 'title');
+  if (title && title.trim()) return actClip(title, 80);
+  if (tag === 'input' || tag === 'select' || tag === 'textarea') return '';
+  return actClip(actTextOf(bound, el), 80);
+};
+
+const actQuote = (value: string): string => `"${value.replace(/["\\]/g, '\\$&')}"`;
+
+const actHref = (win: any, bound: any, el: any): string | null => {
+  const raw = actAttr(bound, el, 'href');
+  if (raw === null || raw.trim() === '' || /^\s*javascript:/i.test(raw)) return null;
+  try {
+    const url = new win.URL(raw, win.location.href);
+    return actClip(
+      url.origin === win.location.origin ? `${url.pathname}${url.search}${url.hash}` : url.href,
+      100,
+    );
+  } catch {
+    return actClip(raw, 100);
+  }
+};
+
+/** The words after the name: what the element is in (disabled, checked, expanded…) and what it holds. */
+const actStates = (win: any, bound: any, el: any, role: string): string[] => {
+  const words: string[] = [];
+  const tag = actTag(bound, el);
+  const flag = (name: string) => actAttr(bound, el, name)?.toLowerCase();
+  try {
+    if (el.disabled === true || flag('aria-disabled') === 'true') words.push('disabled');
+  } catch {
+    // A page may put anything under these names.
+  }
+  try {
+    if (role === 'checkbox' || role === 'radio' || role === 'switch') {
+      const checked = actIsInput(bound, el) ? el.checked === true : flag('aria-checked') === 'true';
+      if (checked) words.push('checked');
+    }
+  } catch {
+    // Same.
+  }
+  if (flag('aria-expanded') === 'true') words.push('expanded');
+  if (flag('aria-expanded') === 'false') words.push('collapsed');
+  if (flag('aria-selected') === 'true') words.push('selected');
+  if (flag('aria-pressed') === 'true') words.push('pressed');
+  if (tag === 'a') {
+    const href = actHref(win, bound, el);
+    if (href) words.push(`href=${href}`);
+  }
+  const secret = actIsSecret(bound, el);
+  if (secret)
+    words.push(actIsInput(bound, el) && actInputType(bound, el) === 'password' ? 'password' : 'sensitive');
+  try {
+    if (tag === 'input' && role === 'textbox') {
+      const type = actInputType(bound, el);
+      if (type !== 'text' && type !== 'password') words.push(`type=${type}`);
+      const value = String(el.value ?? '');
+      if (!secret && value) words.push(`value=${actQuote(actClip(value, 60))}`);
+    } else if (tag === 'textarea') {
+      const value = String(el.value ?? '');
+      if (!secret && value) words.push(`value=${actQuote(actClip(value, 60))}`);
+    } else if (actIsSelect(bound, el)) {
+      const options = Array.from((el.options ?? []) as ArrayLike<any>);
+      const picked = options
+        .filter((option) => option.selected)
+        .map((option) => actClip(actTextOf(bound, option), 40));
+      if (!secret && picked.length) words.push(`value=${actQuote(picked.join(', '))}`);
+      const shown = options.slice(0, 20).map((option) => actQuote(actClip(actTextOf(bound, option), 40)));
+      words.push(
+        `options=[${shown.join(', ')}${options.length > 20 ? `, … ${options.length - 20} more` : ''}]`,
+      );
+    } else if (actIsEditable(bound, el)) {
+      const value = actClip(actTextOf(bound, el), 60);
+      if (value) words.push(`value=${actQuote(value)}`);
+    }
+  } catch {
+    // Fields the page broke are listed without their value.
+  }
+  return words;
+};
+
+/** The ref of an element, given now if it has none. */
+const actRefOf = (refs: IActRefs, bound: any, el: any): string => {
+  const known = refs.byElement.get(el);
+  if (known) return known;
+  if (refs.next > 999_000) {
+    // A document that lived through a million elements: start over, old refs read as unknown.
+    refs.byRef.clear();
+    refs.next = 1;
+  }
+  const ref = `e${refs.next}`;
+  refs.next += 1;
+  refs.byElement.set(el, ref);
+  refs.byRef.set(ref, typeof bound.WeakRef === 'function' ? new bound.WeakRef(el) : { deref: () => el });
+  return ref;
+};
+
+/** The page as text: its address and title, then what can be acted on, with refs, in the document's order. */
+export const actSnapshot = (win: any, doc: any, bound: any, refs: IActRefs): string => {
+  let title = '';
+  try {
+    title = String(bound.title.call(doc));
+  } catch {
+    title = '';
+  }
+  const lines = [`url: ${String(win.location.href)}`, `title: ${actClip(title, 200)}`];
+  let size = lines.join('\n').length;
+  let listed = 0;
+  let skipped = 0;
+  for (const el of actSelectAll(bound, doc, ACT_ITEM_SELECTOR)) {
+    const tag = actTag(bound, el);
+    const heading = /^h[1-3]$/.test(tag);
+    const role = heading ? 'heading' : actRole(bound, el);
+    if (!role || !actVisible(win, el, bound)) continue;
+    let line: string;
+    if (heading) {
+      const text = actClip(actTextOf(bound, el), 80);
+      if (!text) continue;
+      line = `- heading ${actQuote(text)} level=${tag.slice(1)}`;
+    } else {
+      if (listed >= ACT_MAX_ITEMS || size > ACT_MAX_CHARS) {
+        skipped += 1;
+        continue;
+      }
+      const name = actName(bound, doc, el);
+      const parts = [`- ${role}`];
+      if (name) parts.push(actQuote(name));
+      parts.push(`[${actRefOf(refs, bound, el)}]`, ...actStates(win, bound, el, role));
+      line = parts.join(' ');
+      listed += 1;
+    }
+    if (size + line.length > ACT_MAX_CHARS + 400) {
+      skipped += 1;
+      continue;
+    }
+    size += line.length + 1;
+    lines.push(line);
+  }
+  if (skipped > 0) lines.push(`… (${skipped} more)`);
+  if (listed === 0) lines.push('(nothing to act on is shown on this page yet)');
+  return lines.join('\n');
+};
+
+const actDescribe = (bound: any, doc: any, el: any): string => {
+  const role = actRole(bound, el) || actTag(bound, el) || 'element';
+  const name = actName(bound, doc, el);
+  return name ? `${role} ${actQuote(name)}` : role;
+};
+
+const actFail = (text: string): IActResult => ({ ok: false, text });
+
+/** The element a ref stands for; the failure when the page dropped it or the ref is not one a snapshot gave. */
+const actResolve = (
+  refs: IActRefs,
+  bound: any,
+  ref: string | undefined,
+): { el: any } | { fail: IActResult } => {
+  if (!ref) return { fail: actFail('This action needs a ref from the last snapshot.') };
+  const entry = refs.byRef.get(ref);
+  if (!entry) return { fail: actFail(`${ref} is not a ref of this page: take a snapshot first.`) };
+  const el = entry.deref();
+  let connected = false;
+  try {
+    connected = Boolean(el && bound.isConnected.call(el));
+  } catch {
+    connected = false;
+  }
+  if (!connected) return { fail: actFail(`${ref} is gone from the page: take a new snapshot`) };
+  return { el };
+};
+
+const actBox = (win: any, bound: any, el: any): IActResult['rect'] => {
+  const box = bound.box.call(el);
+  return { x: box.left, y: box.top, width: box.width, height: box.height };
+};
+
+const actBringIntoView = (el: any, bound: any): void => {
+  try {
+    bound.scrollIntoView.call(el, { block: 'center', inline: 'nearest', behavior: 'instant' });
+  } catch {
+    // An element that cannot be scrolled to is acted on where it is.
+  }
+};
+
+const actCenter = (rect: NonNullable<IActResult['rect']>) => ({
+  clientX: rect.x + rect.width / 2,
+  clientY: rect.y + rect.height / 2,
+});
+
+const actFire = (win: any, bound: any, el: any, type: string, init: Record<string, unknown>): boolean => {
+  const Pointer =
+    type.startsWith('pointer') && typeof bound.PointerEvent === 'function' ? bound.PointerEvent : null;
+  const Ctor = Pointer ?? bound.MouseEvent ?? bound.Event;
+  const enter = type.endsWith('enter') || type.endsWith('leave');
+  const event = new Ctor(type, {
+    bubbles: !enter,
+    cancelable: !enter,
+    composed: true,
+    ...init,
+    ...(Pointer ? { pointerId: 1, pointerType: 'mouse', isPrimary: true } : {}),
+  });
+  return bound.dispatch.call(el, event);
+};
+
+const actFocus = (bound: any, el: any): void => {
+  try {
+    bound.focus.call(el);
+  } catch {
+    // Not focusable: the events still go to it.
+  }
+};
+
+const actUrlNote = (win: any, before: string): string => {
+  const now = String(win.location.href);
+  return now === before ? '' : `; the page is now ${now}`;
+};
+
+const actPause = (win: any, bound: any, ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    bound.setTimeout.call(win, resolve, ms);
+  });
+
+const actActive = (bound: any, doc: any): any => {
+  try {
+    return bound.activeElement.call(doc) || doc.body;
+  } catch {
+    return doc.body;
+  }
+};
+
+const actKeyInit = (key: string): Record<string, unknown> => {
+  const parts = key.length > 1 && key.includes('+') ? key.split('+') : [key];
+  const main = parts[parts.length - 1] || '+';
+  const has = (...names: string[]) => parts.slice(0, -1).some((part) => names.includes(part.toLowerCase()));
+  const letter = /^[a-z]$/i.test(main)
+    ? `Key${main.toUpperCase()}`
+    : /^[0-9]$/.test(main)
+      ? `Digit${main}`
+      : main;
+  return {
+    key: main,
+    code: main === ' ' ? 'Space' : letter,
+    ctrlKey: has('control', 'ctrl'),
+    shiftKey: has('shift'),
+    altKey: has('alt'),
+    metaKey: has('meta', 'cmd', 'command'),
+  };
+};
+
+const actSubmitForm = (bound: any, el: any): boolean => {
+  try {
+    const form = actIsInput(bound, el) ? bound.inputForm.call(el) : bound.closest.call(el, 'form');
+    if (!form) return false;
+    bound.requestSubmit.call(form);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const actFireKeys = (win: any, bound: any, el: any, key: string): boolean => {
+  const init: Record<string, unknown> = {
+    ...actKeyInit(key),
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+  };
+  const Ctor = bound.KeyboardEvent ?? bound.Event;
+  const down = bound.dispatch.call(el, new Ctor('keydown', init));
+  if (down && (String(init.key).length === 1 || init.key === 'Enter'))
+    bound.dispatch.call(el, new Ctor('keypress', init));
+  bound.dispatch.call(el, new Ctor('keyup', init));
+  return down;
+};
+
+export const actFocusNext = (win: any, doc: any, bound: any, from: any): any => {
+  const items = actSelectAll(bound, doc, ACT_FOCUSABLE_SELECTOR).filter((el) => {
+    try {
+      return !el.disabled && actAttr(bound, el, 'tabindex') !== '-1' && actVisible(win, el, bound);
+    } catch {
+      return false;
+    }
+  });
+  if (!items.length) return null;
+  const at = items.indexOf(from);
+  const next = items[(at + 1) % items.length];
+  actFocus(bound, next);
+  return next;
+};
+
+const actType = async (
+  win: any,
+  doc: any,
+  bound: any,
+  el: any,
+  text: string,
+  submit: boolean,
+): Promise<IActResult> => {
+  if (actIsSecret(bound, el)) return actFail(ACT_SECRET_REFUSAL);
+  const what = actDescribe(bound, doc, el);
+  const input = actIsInput(bound, el);
+  const area = actIsTextarea(bound, el);
+  try {
+    if (el.disabled === true) return actFail(`The ${what} is disabled.`);
+    if ((input || area) && el.readOnly === true) return actFail(`The ${what} is read-only.`);
+  } catch {
+    // Judged by what the events do.
+  }
+  if (
+    input &&
+    !/^(text|search|email|url|tel|number|date|time|datetime-local|month|week|color|range)$/.test(
+      actInputType(bound, el),
+    )
+  )
+    return actFail(`The ${what} does not take text: use click for a checkbox, radio or button.`);
+  actFocus(bound, el);
+  if (input || area) {
+    const set = input ? bound.setValue : bound.setTextarea;
+    if (!set) return actFail('This page does not let the bridge set a field.');
+    // The native setter, not `el.value =`: a framework that tracks the value on the element (React) then sees a change.
+    set.call(el, text);
+    const Input = bound.InputEvent ?? bound.Event;
+    bound.dispatch.call(
+      el,
+      new Input('input', { bubbles: true, composed: true, inputType: 'insertText', data: text }),
+    );
+    bound.dispatch.call(el, new bound.Event('change', { bubbles: true }));
+  } else if (actIsEditable(bound, el)) {
+    let done = false;
+    try {
+      const range = bound.createRange.call(doc);
+      range.selectNodeContents(el);
+      const selection = bound.getSelection.call(win);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      done =
+        Boolean(bound.execCommand) &&
+        bound.execCommand.call(doc, text === '' ? 'delete' : 'insertText', false, text);
+    } catch {
+      done = false;
+    }
+    if (!done) {
+      el.textContent = text;
+      const Input = bound.InputEvent ?? bound.Event;
+      bound.dispatch.call(
+        el,
+        new Input('input', { bubbles: true, composed: true, inputType: 'insertText', data: text }),
+      );
+    }
+  } else {
+    return actFail(`The ${what} is not a text field.`);
+  }
+  if (submit) {
+    const prevented = !actFireKeys(win, bound, el, 'Enter');
+    if (!prevented) actSubmitForm(bound, el);
+  }
+  return { ok: true, text: `typed into ${what}${submit ? ' and pressed Enter' : ''}` };
+};
+
+const actSelect = (doc: any, bound: any, el: any, value: string | undefined): IActResult => {
+  const what = actDescribe(bound, doc, el);
+  if (!actIsSelect(bound, el)) return actFail(`The ${what} is not a select: use click or type.`);
+  if (value === undefined) return actFail("select needs the option's value or text.");
+  const options = Array.from(el.options as ArrayLike<any>);
+  const textOf = (option: any) => actTextOf(bound, option).trim();
+  const found =
+    options.find((option) => option.value === value) ??
+    options.find((option) => textOf(option) === value.trim()) ??
+    options.find((option) => textOf(option).toLowerCase() === value.trim().toLowerCase());
+  if (!found) {
+    const shown = options.slice(0, 10).map((option) => actQuote(textOf(option)));
+    return actFail(
+      `No option "${value}" in the ${what}; it has ${shown.join(', ')}${options.length > 10 ? ', …' : ''}.`,
+    );
+  }
+  if (found.disabled) return actFail(`The option "${textOf(found)}" is disabled.`);
+  actFocus(bound, el);
+  const index = options.indexOf(found);
+  if (bound.setSelectedIndex) bound.setSelectedIndex.call(el, index);
+  else found.selected = true;
+  bound.dispatch.call(el, new bound.Event('input', { bubbles: true, composed: true }));
+  bound.dispatch.call(el, new bound.Event('change', { bubbles: true }));
+  return { ok: true, text: `selected "${textOf(found)}" in ${what}` };
+};
+
+export const actWait = async (win: any, doc: any, bound: any, act: IActMessage): Promise<IActResult> => {
+  if (act.text === undefined && act.ms === undefined) return actFail('wait needs text or ms.');
+  if (act.text === undefined) {
+    await actPause(win, bound, act.ms as number);
+    return { ok: true, text: `waited ${act.ms} ms` };
+  }
+  const wanted = act.text.replace(/\s+/g, ' ').trim();
+  const limit = Math.min(act.ms ?? 5000, 10_000);
+  const read = () => actPageText(bound, doc).replace(/\s+/g, ' ');
+  let waited = 0;
+  for (;;) {
+    if (read().includes(wanted))
+      return { ok: true, text: `the text ${actQuote(actClip(wanted, 80))} is on the page` };
+    if (waited >= limit)
+      return actFail(`The text ${actQuote(actClip(wanted, 80))} did not show up within ${limit} ms.`);
+    const step = Math.min(100, limit - waited);
+    await actPause(win, bound, step);
+    waited += step;
+  }
+};
+
+/**
+ * One action of the agent. Answers with what it came to and never throws: a page that breaks the action gets a plain
+ * failure. `refs` is the document's `makeActRefs()`. A step that may move the page is given a moment before its address
+ * is read; a full navigation takes this document with it, and the next one's `tk:hello` tells the parent.
+ */
+export const runAct = async (
+  win: any,
+  doc: any,
+  bound: any,
+  core: any,
+  refs: IActRefs,
+  act: IActMessage,
+): Promise<IActResult> => {
+  try {
+    if (!bound.ready) return actFail('The page bridge cannot act on this page.');
+    const before = String(win.location.href);
+    if (act.op === 'snapshot') return { ok: true, text: core.actSnapshot(win, doc, bound, refs) };
+    if (act.op === 'wait') return await core.actWait(win, doc, bound, act);
+    if (act.op === 'press') {
+      if (!act.key) return actFail('press needs a key.');
+      const target = actActive(bound, doc);
+      const prevented = !actFireKeys(win, bound, target, act.key);
+      const main = actKeyInit(act.key).key as string;
+      const tag = actTag(bound, target);
+      const chord = actKeyInit(act.key);
+      if (!prevented && !chord.ctrlKey && !chord.metaKey) {
+        if (main === 'Enter') {
+          if (tag === 'input') actSubmitForm(bound, target);
+          else if (
+            tag === 'button' ||
+            tag === 'summary' ||
+            (tag === 'a' && actAttr(bound, target, 'href') !== null)
+          ) {
+            const rect = actBox(win, bound, target);
+            actFire(win, bound, target, 'click', { ...actCenter(rect as any), button: 0 });
+          }
+        } else if (main === 'Tab') core.actFocusNext(win, doc, bound, target);
+      }
+      await actPause(win, bound, 60);
+      const rect = target && target !== doc.body ? actBox(win, bound, target) : undefined;
+      return { ok: true, text: `pressed ${act.key}${actUrlNote(win, before)}`, ...(rect ? { rect } : {}) };
+    }
+    if (act.op === 'scroll' && !act.ref) {
+      if (act.dy === undefined) return actFail('scroll needs a ref or dy.');
+      bound.scrollBy.call(win, { left: 0, top: act.dy, behavior: 'instant' });
+      return { ok: true, text: actScrolled(win, doc) };
+    }
+    const found = actResolve(refs, bound, act.ref);
+    if ('fail' in found) return found.fail;
+    const el = found.el;
+    const what = actDescribe(bound, doc, el);
+    if (act.op !== 'scroll' && !actVisible(win, el, bound))
+      return actFail(`The ${what} [${act.ref}] is not shown on the page now.`);
+    actBringIntoView(el, bound);
+    const rect = actBox(win, bound, el);
+    const center = actCenter(rect as any);
+    if (act.op === 'scroll') return { ok: true, text: actScrolled(win, doc), rect };
+    if (act.op === 'locate') return { ok: true, text: `found ${what}`, rect };
+    if (act.op === 'hover') {
+      for (const type of [
+        'pointerover',
+        'pointerenter',
+        'mouseover',
+        'mouseenter',
+        'pointermove',
+        'mousemove',
+      ])
+        actFire(win, bound, el, type, center);
+      return { ok: true, text: `hovered ${what}`, rect };
+    }
+    if (act.op === 'click') {
+      try {
+        if (el.disabled === true) return actFail(`The ${what} is disabled.`);
+      } catch {
+        // Judged by what the click does.
+      }
+      for (const type of ['pointerover', 'pointerenter', 'mouseover', 'pointerdown', 'mousedown']) {
+        actFire(win, bound, el, type, { ...center, button: 0, buttons: type.endsWith('down') ? 1 : 0 });
+      }
+      actFocus(bound, el);
+      for (const type of ['pointerup', 'mouseup', 'click'])
+        actFire(win, bound, el, type, { ...center, button: 0 });
+      await actPause(win, bound, 80);
+      return { ok: true, text: `clicked ${what}${actUrlNote(win, before)}`, rect };
+    }
+    if (act.op === 'select') {
+      const result = actSelect(doc, bound, el, act.value);
+      return result.ok ? { ...result, rect } : result;
+    }
+    if (act.op === 'type') {
+      const result = await actType(win, doc, bound, el, act.text ?? '', act.submit === true);
+      if (!result.ok) return result;
+      if (act.submit) await actPause(win, bound, 80);
+      return { ...result, text: `${result.text}${actUrlNote(win, before)}`, rect };
+    }
+    return actFail('Unknown action.');
+  } catch (error) {
+    return actFail(
+      `The page got in the way of the action: ${String((error as any)?.message ?? error).slice(0, 200)}`,
+    );
+  }
+};
+
+const actScrolled = (win: any, doc: any): string => {
+  const root = doc.scrollingElement || doc.documentElement;
+  return `scrolled to y=${Math.round(Number(win.scrollY) || 0)} of ${Math.round(Number(root?.scrollHeight) || 0)}`;
 };
