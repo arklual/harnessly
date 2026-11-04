@@ -12,7 +12,7 @@ import '@/next/styles/sidebar.css';
 import '@/next/styles/header.css';
 import '@/next/styles/tabs.css';
 
-import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { appConfig } from '@/platform/config';
 import { useTheme } from '@/platform/theme';
 import { useAgentTerminal } from '@/next/bindings/agent-terminal';
@@ -314,6 +314,20 @@ const Shell = ({ owner }: IShellProps) => {
   );
   const designChat = route.kind === ROUTE.site ? (route.chat ?? designBound) : null;
   const designRecord = useConversation(designChat && isConvId(designChat) ? designChat : null);
+  // A design lives on one machine: its address names it (or its chat does). Opened after a reload while another
+  // machine is active, the shell goes to the design's machine by itself, once for that design, as the person had to.
+  const siteMachine = route.kind === ROUTE.site ? (route.machine ?? designRecord?.machineId ?? null) : null;
+  const siteMachineKnown =
+    siteMachine !== null && model.startMachines.some((m) => m.id === siteMachine && !m.off);
+  const followedSite = useRef<string | null>(null);
+  const { pickMachine: pickSiteMachine } = model;
+  useEffect(() => {
+    if (route.kind !== ROUTE.site || !siteMachineKnown || siteMachine === null) return;
+    const key = `${route.id}|${siteMachine}`;
+    if (followedSite.current === key) return;
+    followedSite.current = key;
+    if (siteMachine !== model.active) void pickSiteMachine(siteMachine);
+  }, [route, siteMachine, siteMachineKnown, model.active, pickSiteMachine]);
   // A chat's terminal on its page, and on an open design the terminal of the design's chat.
   const term = useAgentTerminal(route.kind === ROUTE.chat ? (record ?? null) : (designRecord ?? null));
   const bg = useChatBackground(stageId && isConvId(stageId) ? stageId : null, chatMachine, now);

@@ -54,8 +54,9 @@ export type TRoute =
   | { kind: typeof ROUTE.designlyNew }
   /** The create screen of a video: `/designly/new/video` (the Video tile of Designly's start). */
   | { kind: typeof ROUTE.videoNew }
-  /** A design of the library opened: `/designly/:id`, `?chat=` the chat it was opened from (its column shows it). */
-  | { kind: typeof ROUTE.site; id: string; chat?: string; access?: TAccessFocus }
+  /** A design of the library opened: `/designly/:id`, `?chat=` the chat it was opened from (its column shows it),
+      `?m=` the machine it lives on (a reload opens it there, not on whichever machine is active). */
+  | { kind: typeof ROUTE.site; id: string; chat?: string; machine?: string; access?: TAccessFocus }
   /** A document of a type an installed app adds, opened in the app's editor: `/designly/doc/:id`. */
   | { kind: typeof ROUTE.appDoc; id: string }
   /** A link-invitation to a design, `/designly/invite/:token` (a push or a letter says `/design/invite/:token`). */
@@ -151,11 +152,13 @@ export const parseRoute = (path: string): TRoute => {
   const site = SITE_RE.exec(pathname);
   if (site?.[1]) {
     const chat = queryParam(path, 'chat');
+    const machine = queryParam(path, 'm');
     const focus = ACCESS_FOCUS.find((x) => x === queryParam(path, 'access'));
     return {
       kind: ROUTE.site,
       id: site[1],
       ...(chat ? { chat } : {}),
+      ...(machine ? { machine } : {}),
       ...(focus ? { access: focus } : {}),
     };
   }
@@ -182,6 +185,7 @@ export const routePath = (route: TRoute): string => {
     case ROUTE.site: {
       const query = new URLSearchParams();
       if (route.chat) query.set('chat', route.chat);
+      if (route.machine) query.set('m', route.machine);
       if (route.access) query.set('access', route.access);
       return query.size > 0 ? `/designly/${route.id}?${query}` : `/designly/${route.id}`;
     }
