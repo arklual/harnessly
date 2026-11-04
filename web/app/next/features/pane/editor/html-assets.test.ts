@@ -16,6 +16,26 @@ describe('an html page gets the files beside it', () => {
     expect(joinRelative('', 'a.css')).toBe('a.css');
   });
 
+  it('never climbs above the chat folder, or above its own folder for a page elsewhere', () => {
+    expect(joinRelative('site', '../../secret.txt')).toBeNull();
+    expect(joinRelative('/tmp/out', '../x.txt', '/tmp/out')).toBeNull();
+    expect(joinRelative('/tmp/out/a', '../x.css', '/tmp/out')).toBe('/tmp/out/x.css');
+  });
+
+  it('cuts a page that got files off the network; a page that got none keeps its own addresses', async () => {
+    const read = async () => new Blob(['x']);
+    const sealed = await inlineAssets('<img src="a.png">', '/home/me/page.html', read);
+    expect(sealed).toContain('http-equiv="Content-Security-Policy"');
+    expect(sealed).toContain("connect-src 'none'");
+    const fenced: string[] = [];
+    const open = await inlineAssets('<img src="../../etc/hosts">', '/home/me/page.html', async (p) => {
+      fenced.push(p);
+      return null;
+    });
+    expect(fenced).toEqual([]);
+    expect(open).not.toContain('Content-Security-Policy');
+  });
+
   it('puts styles, scripts, pictures and the fonts of a stylesheet into the page', async () => {
     const files: Record<string, string> = {
       'site/css/a.css': 'body{background:url(../img/bg.png)}',
