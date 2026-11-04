@@ -1095,6 +1095,23 @@
   .hx-composer__bar .hx-lim:not(:has([data-level='low'], [data-level='out'])) {
     display: none;
   }
+  /* The model keeps its whole name; a low limit gives way instead: only the running-low window («нед 24%»), no icon,
+     and it may shrink to nothing before the pill does. */
+  .hx-composer__bar .hx-model {
+    flex: none;
+  }
+  .hx-composer__bar .hx-lim {
+    flex: 0 1 auto;
+    overflow: hidden;
+  }
+  .hx-composer__bar .hx-lim__chip {
+    gap: 6px;
+    padding: 0 8px;
+  }
+  .hx-composer__bar .hx-lim__chip > .hx-icon,
+  .hx-composer__bar .hx-lim__win:not([data-level='low'], [data-level='out']) {
+    display: none;
+  }
 }
 @media (pointer: coarse) {
   .hx-plus__item {
