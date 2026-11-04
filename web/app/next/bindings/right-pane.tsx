@@ -38,6 +38,7 @@ import { loadKindDocs } from '@/next/features/app-catalog/api';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { useSubagents } from '@/next/bindings/subagents';
 import { setPaneOpen } from '@/next/bindings/pane-open';
+import { usePaneOpenBeside } from '@/next/bindings/pane-beside';
 import LazyFileEditor from '@/next/features/pane/editor/lazy';
 import { listFolder, readFile, readGitSide, saveFile } from '@/next/features/pane/chat-files-api';
 import type { ICompare } from '@/next/features/pane/editor/file-editor';
@@ -974,7 +975,6 @@ export const useRightPane = (
   const machineId = conv?.machineId ?? null;
   // The chat's pane is read as the chat is: the first frame of another chat already draws its own pane.
   const state = useChatPane(convId);
-  const { open } = state;
   // Beside a design the pane opens at its side, never over it: the chat's own «wide» is for the chat's page (a pane
   // widened there must not cover the design opened from it). Widened here, it stays so only while the design is open.
   const [wideBeside, setWideBeside] = useState(false);
@@ -982,7 +982,13 @@ export const useRightPane = (
   const setState = (change: (pane: IChatPane) => IChatPane) => {
     if (convId) chatPanes.update(convId, machineId, change);
   };
-  const setOpen = (next: boolean) => setState((s) => (s.open === next ? s : { ...s, open: next }));
+  // Beside a design the pane is out only once it is opened there (pane-beside).
+  const [open, setOpen] = usePaneOpenBeside(
+    state.open,
+    (next) => setState((s) => (s.open === next ? s : { ...s, open: next })),
+    besideDesign,
+    convId,
+  );
   // The chat on screen now, for what answers after the person went to another one.
   const shownConv = useRef(convId);
   useEffect(() => {
