@@ -13,6 +13,10 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-04x',
+    items: [{ key: 'claudeConfigDir', icon: 'message-square-text' }],
+  },
+  {
     id: '2026-11-04w',
     items: [
       { key: 'machineFiles', icon: 'hard-drive' },

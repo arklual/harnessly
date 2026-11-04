@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-04x.claudeConfigDir.title": "Agent replies show up right away",
+  "next.whatsNew.2026-11-04x.claudeConfigDir.text": "A new chat's message no longer hangs as “waiting in line” after the agent has answered: the reply reaches the feed in seconds, not a minute later. This also works on machines where Claude Code or Codex keep their data outside the home folder, as is common on Coder.",
   "next.whatsNew.2026-11-04w.machineFiles.title": "Disk is now part of Files",
   "next.whatsNew.2026-11-04w.machineFiles.text": "The Project / Machine switch shows the whole machine in the same list. Upload files with a button or by dropping them, and make a new folder there. An open file's header is one row now, and selected code offers Ask the agent right beside it.",
   "next.whatsNew.2026-11-04w.quickOpen.title": "Go to a file with ⌘P",
