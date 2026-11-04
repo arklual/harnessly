@@ -997,6 +997,15 @@ export const installCookieShim = (doc: any, core: any, tag: string): void => {
   });
 };
 
+/** The event's composed path goes through the design runtime's own UI (its `[data-tk-library-bar]` host): its card, bar, panels. */
+export const isRuntimeUi = (path: readonly unknown[]): boolean =>
+  path.some((node) => {
+    const el = node as { nodeType?: number; hasAttribute?: (name: string) => boolean } | null;
+    return (
+      el?.nodeType === 1 && typeof el.hasAttribute === 'function' && el.hasAttribute('data-tk-library-bar')
+    );
+  });
+
 /**
  * Messaging with the parent page: only to `win.parent` with its origin as the target, only from it with that
  * origin. Nothing from a message is executed: the bridge reads the DOM, scrolls and draws one highlight box.
@@ -1151,8 +1160,12 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
   win.addEventListener('popstate', nav);
   win.addEventListener('hashchange', nav);
 
+  // The design runtime's own card, bar and panels are pressed as they are: a pick never takes them, or the board's error
+  // card could not be clicked while picking.
+  const ownUi = (event: any) =>
+    typeof event.composedPath === 'function' && core.isRuntimeUi(event.composedPath());
   const swallow = (event: any) => {
-    if (!picking) return;
+    if (!picking || ownUi(event)) return;
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation?.();
@@ -1176,7 +1189,7 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
   win.addEventListener(
     'pointermove',
     (event: any) => {
-      if (!picking) return;
+      if (!picking || ownUi(event)) return;
       const target = deepTarget(event);
       if (isPage(target)) highlight(target);
     },
@@ -1185,7 +1198,7 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
   win.addEventListener(
     'click',
     (event: any) => {
-      if (!picking) return;
+      if (!picking || ownUi(event)) return;
       swallow(event);
       const target = deepTarget(event);
       if (!isPage(target)) return;
