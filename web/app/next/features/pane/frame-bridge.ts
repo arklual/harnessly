@@ -56,7 +56,9 @@ const pickedOf = (m: Record<string, unknown>): IFramePicked | null => {
   if (!isNum(rect.x) || !isNum(rect.y) || !isNum(rect.width) || !isNum(rect.height)) return null;
   return {
     selector: m.selector.slice(0, MAX_SELECTOR),
-    tag: str(m.tag, 40),
+    tag: str(m.tag, 40)
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/g, ''),
     text: str(m.text, MAX_TEXT),
     rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
     html: str(m.outerHTML, MAX_HTML),
@@ -104,6 +106,18 @@ export const siteUrlOf = (slotUrl: string, slotOrigin: string, siteOrigin: strin
 
 const HTML_IN_WORDS = 600;
 
+/** A fence longer than any run of backticks in the page's text, so the text cannot close it. */
+const fenceFor = (text: string, least: number): string => {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  return '`'.repeat(Math.max(least, longest + 1));
+};
+
+const inlineCode = (text: string): string => {
+  const fence = fenceFor(text, 1);
+  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
+  return `${fence}${pad}${text}${pad}${fence}`;
+};
+
 /** What a comment on an element puts into the chat's field: where it is, what it is and what the person said. */
 export const pickedWords = (
   picked: IFramePicked,
@@ -112,9 +126,10 @@ export const pickedWords = (
   labels: IPickedLabels,
 ): string => {
   const lines = [`${labels.element} ${pageUrl}`];
-  const what = picked.text
-    ? `<${picked.tag}> \`${picked.selector}\` — «${picked.text}»`
-    : `<${picked.tag}> \`${picked.selector}\``;
+  const text = picked.text.replace(/\s+/g, ' ').trim();
+  const what = text
+    ? `<${picked.tag}> ${inlineCode(picked.selector)} — «${text}»`
+    : `<${picked.tag}> ${inlineCode(picked.selector)}`;
   lines.push(what);
   if (picked.component) {
     const where = picked.component.file
@@ -122,7 +137,10 @@ export const pickedWords = (
       : '';
     lines.push(`${labels.component} ${picked.component.name}${where}`);
   }
-  if (picked.html && picked.html.length <= HTML_IN_WORDS) lines.push('```html', picked.html, '```');
+  if (picked.html && picked.html.length <= HTML_IN_WORDS) {
+    const fence = fenceFor(picked.html, 3);
+    lines.push(`${fence}html`, picked.html, fence);
+  }
   if (comment.trim()) lines.push(`${labels.comment} ${comment.trim()}`);
   return lines.join('\n');
 };
