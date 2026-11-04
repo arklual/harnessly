@@ -403,12 +403,12 @@ func TestSourcesArePinnedAndComplete(t *testing.T) {
 func TestBrowserOperatorNamesTheRuntimeServer(t *testing.T) {
 	d := newDirs(t)
 	o := d.opts(false, false)
-	o.MCPServer = "ticksly-preview"
+	o.MCPServer = "acme-preview"
 	if _, err := Provision(o); err != nil {
 		t.Fatal(err)
 	}
 	def := read(t, filepath.Join(ClaudePluginDir(d.data), "agents", "browser-operator.md"))
-	for _, want := range []string{"name: browser-operator", "model: haiku", "mcp__ticksly-preview__browser_snapshot", "mcp__ticksly-preview__browser_back"} {
+	for _, want := range []string{"name: browser-operator", "model: haiku", "mcp__acme-preview__browser_snapshot", "mcp__acme-preview__browser_back"} {
 		if !strings.Contains(def, want) {
 			t.Errorf("the definition lacks %q", want)
 		}
