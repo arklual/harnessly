@@ -108,6 +108,15 @@ export const ZoomPill = ({ zoom }: { zoom: IZoomControls }) => {
       if (!dragged.current) {
         dragged.current = true;
         el.dataset.dragging = 'true';
+        // A fast hand runs over the board's frame, which would take the moves for itself and drop the drag: the pill
+        // keeps the pointer, and every frame of the page is deaf until the release. Taken only once it is a drag, so a
+        // press that stays put is still a click on the button under it.
+        try {
+          el.setPointerCapture(move.pointerId);
+        } catch {
+          // The pointer is already gone (released between the events): the release below ends the drag anyway.
+        }
+        document.documentElement.dataset.pillDrag = 'true';
       }
       at = clampPill({ right: from.right - dx, bottom: from.bottom - dy }, sizeOf(area), pillSize);
       el.style.setProperty('--pill-r', `${at.right}px`);
@@ -119,6 +128,7 @@ export const ZoomPill = ({ zoom }: { zoom: IZoomControls }) => {
       window.removeEventListener('pointercancel', onUp);
       if (!dragged.current) return;
       delete el.dataset.dragging;
+      delete document.documentElement.dataset.pillDrag;
       setPrefs({ ...snapshot(), pos: at });
     };
     window.addEventListener('pointermove', onMove);

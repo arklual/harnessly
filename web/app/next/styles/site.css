@@ -3509,3 +3509,8 @@
     display: none;
   }
 }
+
+/* While the zoom pill is dragged, no frame takes the pointer: a fast move over the board must not drop the drag. */
+:root[data-pill-drag='true'] iframe {
+  pointer-events: none;
+}
