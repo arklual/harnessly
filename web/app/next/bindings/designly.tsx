@@ -262,7 +262,7 @@ const DesignlyView = ({ machine, machines = null, initialKind }: IDesignlyViewPr
       throw failure;
     }
     // The new document opens at once, in the app's editor.
-    goTo({ kind: ROUTE.appDoc, id: created.document });
+    goTo({ kind: ROUTE.appDoc, id: created.document, edit: true });
   };
 
   const srcOf = useCallback((item: { id: string }) => uploadSrc(machine, item), [machine]);
@@ -296,7 +296,7 @@ const DesignlyView = ({ machine, machines = null, initialKind }: IDesignlyViewPr
     toast(t('next.designly.started', { title }));
     // A deck and a video are made inside their project; a site or a design system draws on its card here.
     if (kind === DESIGN_KIND.slides || kind === DESIGN_KIND.video) {
-      goTo({ kind: ROUTE.site, id });
+      goTo({ kind: ROUTE.site, id, edit: true });
       return;
     }
     await load();

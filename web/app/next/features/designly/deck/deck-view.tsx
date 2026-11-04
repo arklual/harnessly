@@ -7,7 +7,7 @@
 import { placeOf } from '@/next/features/keys/chord';
 import { runChord } from '@/next/features/keys/use-keys';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { ISiteAccess, ISiteStage } from '@/next/features/designly/site-view';
+import type { ISiteAccess, ISiteMode, ISiteStage } from '@/next/features/designly/site-view';
 import type { MachineId } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
@@ -136,6 +136,10 @@ export interface IDeckViewProps {
   /** Set in the right pane beside a chat: the compact column (`data-embed`), its chat is the host's. */
   pane?: { onBack: () => void };
   access?: ISiteAccess;
+  /** The deck is looked at, as a guest of its link sees it (the `link` screen), until the editing is asked for. */
+  viewing?: boolean;
+  /** «Редактировать» / «Запросить доступ» while looking, «Просмотр» while editing; absent in the pane of a chat. */
+  mode?: ISiteMode;
   /** The person may change the deck: its pictures get «Изменить» / «Сгенерировать» on them. */
   mayEdit?: boolean;
   maxed: boolean;
@@ -209,6 +213,7 @@ const DeckView = (props: IDeckViewProps) => {
     access,
     mayEdit = false,
     deckError = null,
+    viewing = false,
   } = props;
   const deck = useDeck(id) ?? null;
   const phone = useMedia(DECK_PHONE_QUERY);
@@ -218,7 +223,8 @@ const DeckView = (props: IDeckViewProps) => {
   const embed = pane !== undefined && !wide;
   const frameRef = useRef<HTMLIFrameElement>(null);
 
-  const [screen, setScreen] = useState<TDeckScreen>(DECK_SCREEN.edit);
+  const [screen, setScreen] = useState<TDeckScreen>(viewing ? DECK_SCREEN.link : DECK_SCREEN.edit);
+
   const [panel, setPanel] = useState<TDeckPanelMode>(phone ? DECK_PANEL.off : DECK_PANEL.dock);
   const [tab, setTab] = useState<TDeckTab>(DECK_TAB.chat);
   // A phone hides the panel, a wide window brings it back docked (the board's resize rule).
@@ -246,6 +252,14 @@ const DeckView = (props: IDeckViewProps) => {
   const [subsOn, setSubsOn] = useState(true);
   const [lmode, setLmode] = useState<TDeckOpens>(DECK_OPENS.slides);
   const [lfull, setLfull] = useState(false);
+  // The mode asked for from outside (the address) puts the deck on the screen that is its own.
+  const [wasViewing, setWasViewing] = useState(viewing);
+  if (wasViewing !== viewing) {
+    setWasViewing(viewing);
+    setScreen(viewing ? DECK_SCREEN.link : DECK_SCREEN.edit);
+    setLmode(DECK_OPENS.slides);
+    setLfull(false);
+  }
   const [board, setBoard] = useState<{ w: number; h: number } | null>(null);
   /** What the person set on blocks this session, by `<page>:<tpl>`. */
   const [looks, setLooks] = useState<Record<string, IDeckTextLook>>({});
@@ -386,7 +400,7 @@ const DeckView = (props: IDeckViewProps) => {
     setPanel((now) => (now === DECK_PANEL.off ? DECK_PANEL.dock : now));
   };
   const back = () => {
-    if (!edit) {
+    if (!edit && !viewing) {
       setScreen(DECK_SCREEN.edit);
       setLfull(false);
       return;
@@ -685,11 +699,11 @@ const DeckView = (props: IDeckViewProps) => {
         setLfull(true);
         return;
       case DECK_KEY.show:
-        if (playBlock !== null) return;
+        if (viewing || playBlock !== null) return;
         setScreen(DECK_SCREEN.show);
         return;
       case DECK_KEY.rec:
-        if (playBlock !== null) return;
+        if (viewing || playBlock !== null) return;
         setScreen(DECK_SCREEN.rec);
         go(0);
         return;
@@ -851,6 +865,7 @@ const DeckView = (props: IDeckViewProps) => {
       data-paused={screen === DECK_SCREEN.rec && paused ? '1' : '0'}
     >
       <DeckBar
+        mode={props.mode}
         screen={screen}
         title={title}
         crumb={crumbs[screen]}
