@@ -13,7 +13,7 @@ import (
 
 // Defaults of a Hub; each is a field so a test can shorten it.
 const (
-	holdFor       = 25 * time.Second  // a poll with nothing to give ends after this (under any proxy's idle limit)
+	holdFor       = 10 * time.Second  // a poll with nothing to give ends after this, well before a gateway gives up on it
 	presentFor    = 35 * time.Second  // a page stays present this long after its last poll ended
 	answerTimeout = 30 * time.Second  // the agent waits this long for the page
 	askTimeout    = 120 * time.Second // ... this long once the page is asking the person
