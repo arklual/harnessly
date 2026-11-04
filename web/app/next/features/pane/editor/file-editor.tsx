@@ -3,6 +3,7 @@
 // keeps its own text; the one who opened it hears whether it is changed and receives the unsaved text when it leaves.
 import { EditorState, type Text } from '@codemirror/state';
 import { EditorView, type ViewUpdate } from '@codemirror/view';
+import { openSearchPanel } from '@codemirror/search';
 import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { WordedError } from '@/next/core/net/worded';
 import { extensions, language } from '@/next/features/pane/editor/setup';
@@ -25,6 +26,7 @@ import Segmented from '@/next/ui/segmented';
 const MdPreview = lazy(() => import('@/next/features/pane/editor/md-preview'));
 
 const JsonTree = lazy(() => import('@/next/features/pane/editor/json-tree'));
+const DiffView = lazy(() => import('@/next/features/pane/editor/diff-view'));
 
 /** An html file as the page it makes, from the editor's text (unsaved edits too), with the files it names beside it
  *  put in. Its scripts run in a frame of no origin: they reach neither the app nor its cookies. */
@@ -100,7 +102,23 @@ export interface IFileEditorProps {
   onHandle: (handle: IFileEditorHandle | null) => void;
   /** Reads a file beside this one (relative to its folder): an html page's styles, scripts and pictures. */
   readAsset?: TReadAsset;
+  /** Another state of the file to show the editor's text against (git's, another file's); null: no diff. */
+  compare?: ICompare | null;
+  onCloseCompare?: () => void;
+  /** Hands the selection to the chat's field as a quote: the path with the lines, the code, the person's ask. */
+  onAsk?: (quote: string, note: string | null) => void;
 }
+
+/** What the editor's text is shown against: its name over the diff, its text, or why there is none. */
+export interface ICompare {
+  label: string;
+  text: string | null;
+  /** Why there is nothing to compare with (not in git, a binary, too large); null while it loads or when it has text. */
+  failure: string | null;
+}
+
+const LAYOUT = { split: 'split', inline: 'inline' } as const;
+type TLayout = (typeof LAYOUT)[keyof typeof LAYOUT];
 
 interface ILive {
   view: EditorView;
@@ -119,6 +137,13 @@ type TMode = (typeof MODE)[keyof typeof MODE];
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 
+/** The language word of a markdown code fence: the file's extension, which most renderers know. */
+const fenceLanguage = (path: string) => {
+  const name = nameOf(path);
+  const dot = name.lastIndexOf('.');
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+};
+
 const stateOf = (saving: boolean, dirty: boolean) => {
   if (saving) return 'saving';
   return dirty ? 'dirty' : 'saved';
@@ -133,6 +158,9 @@ const FileEditor = ({
   onState,
   onHandle,
   readAsset,
+  compare = null,
+  onCloseCompare,
+  onAsk,
 }: IFileEditorProps) => {
   const host = useRef<HTMLDivElement>(null);
   const live = useRef<ILive | null>(null);
@@ -150,6 +178,15 @@ const FileEditor = ({
   const [place, setPlace] = useState({ line: 1, col: 1, selected: 0 });
   const shownNotice = usePresence(notice, EXIT_MS);
   const reading = usePresentFlag(mode === MODE.preview, EXIT_MS);
+  // The diff over the editor: its text is the editor's as it was when the diff opened.
+  const diff = usePresence(compare, EXIT_MS);
+  const [layout, setLayout] = useState<TLayout>(LAYOUT.split);
+  const [after, setAfter] = useState('');
+  const readText = useEffectEvent(() => live.current?.view.state.sliceDoc(0) ?? '');
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the editor's text is read once, as the diff opens
+    if (compare) setAfter(readText());
+  }, [compare]);
 
   const track = useEffectEvent((update: ViewUpdate) => {
     const l = live.current;
@@ -247,6 +284,20 @@ const FileEditor = ({
     return () => document.removeEventListener('keydown', press);
   }, []);
 
+  // The selection as a quote for the chat: where it is (path and lines) and the code in a fence of its language.
+  const ask = (note: string | null) => {
+    const view = live.current?.view;
+    if (!view || !onAsk) return;
+    const range = view.state.selection.main;
+    if (range.empty) return;
+    const from = view.state.doc.lineAt(range.from).number;
+    const to = view.state.doc.lineAt(range.to).number;
+    const lines = from === to ? `${from}` : `${from}-${to}`;
+    const fence = view.state.sliceDoc(range.from, range.to).includes('```') ? '````' : '```';
+    const lang = fenceLanguage(path);
+    onAsk(`${path}:${lines}\n${fence}${lang}\n${view.state.sliceDoc(range.from, range.to)}\n${fence}`, note);
+  };
+
   const changeMode = (next: TMode) => {
     if (next === MODE.preview) setPage(live.current?.view.state.sliceDoc(0) ?? '');
     setMode(next);
@@ -320,12 +371,81 @@ const FileEditor = ({
             )}
           </div>
         )}
+        {diff.value && (
+          <div className="hx-fed__diff" data-state={diff.state}>
+            <div className="hx-fed__diffbar">
+              <Icon name="git-compare" size="sm" />
+              <span className="hx-fed__difflabel">{diff.value.label}</span>
+              <span className="hx-spacer" />
+              <Segmented
+                label={t('next.editor.diffLayout')}
+                value={layout}
+                options={[
+                  { value: LAYOUT.split, label: t('next.editor.diffSplit') },
+                  { value: LAYOUT.inline, label: t('next.editor.diffInline') },
+                ]}
+                onChange={setLayout}
+              />
+              <button
+                type="button"
+                className="hx-head-btn"
+                aria-label={t('next.editor.diffClose')}
+                onClick={onCloseCompare}
+              >
+                <Icon name="x" size="sm" />
+              </button>
+            </div>
+            {diff.value.failure !== null && <div className="hx-fed__diffnote">{diff.value.failure}</div>}
+            {diff.value.failure === null && diff.value.text === null && (
+              <span className="hx-sk hx-fed__wait" />
+            )}
+            {diff.value.text !== null && (
+              <Suspense fallback={<span className="hx-sk hx-fed__wait" />}>
+                {diff.value.text === after ? (
+                  <div className="hx-fed__diffnote">{t('next.editor.diffSame')}</div>
+                ) : (
+                  <DiffView path={path} before={diff.value.text} after={after} layout={layout} />
+                )}
+              </Suspense>
+            )}
+          </div>
+        )}
       </div>
       <div className="hx-fed__foot">
         <span className="hx-fed__lang">{languageLabel(path)}</span>
         <span>{t('next.editor.cursor', { line: place.line, col: place.col })}</span>
         {place.selected > 0 && <span>{t('next.editor.selected', { n: place.selected })}</span>}
         <span className="hx-spacer" />
+        {onAsk && place.selected > 0 && (
+          <span className="hx-fed__ask">
+            <button type="button" className="hx-fed__askbtn" onClick={() => ask(null)}>
+              <Icon name="message-square-text" size="sm" />
+              {t('next.editor.ask')}
+            </button>
+            <button
+              type="button"
+              className="hx-fed__askbtn"
+              onClick={() => ask(t('next.editor.askExplainNote'))}
+            >
+              {t('next.editor.askExplain')}
+            </button>
+            <button type="button" className="hx-fed__askbtn" onClick={() => ask(t('next.editor.askFixNote'))}>
+              {t('next.editor.askFix')}
+            </button>
+          </span>
+        )}
+        <button
+          type="button"
+          className="hx-head-btn"
+          aria-label={t('next.editor.find')}
+          title={t('next.editor.findHint')}
+          onClick={() => {
+            const view = live.current?.view;
+            if (view) openSearchPanel(view);
+          }}
+        >
+          <Icon name="search" size="sm" />
+        </button>
         <span className="hx-fed__state" data-state={stateKey} role="status">
           {t(`next.editor.${stateKey}`)}
         </span>

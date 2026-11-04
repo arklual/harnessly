@@ -39,7 +39,9 @@ import { goTo, ROUTE } from '@/next/routes/routes';
 import { useSubagents } from '@/next/bindings/subagents';
 import { setPaneOpen } from '@/next/bindings/pane-open';
 import LazyFileEditor from '@/next/features/pane/editor/lazy';
-import { listFolder, readFile, saveFile } from '@/next/features/pane/chat-files-api';
+import { listFolder, readFile, readGitSide, saveFile } from '@/next/features/pane/chat-files-api';
+import type { ICompare } from '@/next/features/pane/editor/file-editor';
+import { addQuote } from '@/next/stores/quotes';
 import { useFileEdits, type IFileEdits } from '@/next/bindings/file-edits';
 import Modal from '@/next/features/shell/modal';
 import { Button } from '@/next/ui/button';
@@ -325,6 +327,39 @@ const FilesTab = ({
   }, [conv.machineId, conv.id, tab.id, tab.path, tab.file, epoch, draftOf, listingAgain, delivered]);
   const now = shown?.key === key ? shown : null;
 
+  // The state the file is shown against (HRN-679): git's revision or another file, read when the tab asks for it.
+  const [compare, setCompare] = useState<{ key: string; value: ICompare } | null>(null);
+  const against = tab.file ? (tab.against ?? null) : null;
+  useEffect(() => {
+    if (against === null) return undefined;
+    const abort = new AbortController();
+    const key = `${tab.path}|${against}`;
+    const git = against.startsWith('git:') ? against.slice(4) : null;
+    const label = git
+      ? t('next.editor.diffGit', { ref: git })
+      : t('next.editor.diffFile', { name: against.slice(against.lastIndexOf('/') + 1) });
+    const put = (value: ICompare) => {
+      if (!abort.signal.aborted) setCompare({ key, value });
+    };
+    put({ label, text: null, failure: null });
+    const failed = (failure: Error) => put({ label, text: null, failure: failure.message });
+    if (git)
+      readGitSide(conv.machineId, conv.id, tab.path, git, abort.signal).then((side) => {
+        if (!side.inRepo) put({ label, text: null, failure: t('next.editor.diffNoRepo') });
+        else if (!side.tracked) put({ label, text: '', failure: null });
+        else if (side.binary || side.truncated)
+          put({ label, text: null, failure: t('next.editor.diffTooBig') });
+        else put({ label, text: side.content, failure: null });
+      }, failed);
+    else
+      readFile(conv.machineId, conv.id, against, abort.signal).then(
+        (other) => put({ label, text: other.content, failure: null }),
+        failed,
+      );
+    return () => abort.abort();
+  }, [conv.machineId, conv.id, tab.path, against]);
+  const shownCompare = against !== null && compare?.key === `${tab.path}|${against}` ? compare.value : null;
+
   // A page's neighbours (styles, scripts, pictures) read the way a download does: the same places, no secrets.
   const readAsset = useCallback(
     async (path: string) => {
@@ -353,6 +388,12 @@ const FilesTab = ({
         onLeave={(draft) => edits.onLeave(tab.id, tab.path, draft)}
         onState={(state) => edits.onState(tab.id, state)}
         readAsset={readAsset}
+        compare={shownCompare}
+        onCloseCompare={() => onChange({ ...tab, against: undefined })}
+        onAsk={(quote, note) => {
+          addQuote(conv.id, quote, note);
+          toast(t('next.editor.asked'), { tone: 'success' });
+        }}
       />
     ) : null;
   if (delivered)
@@ -374,7 +415,10 @@ const FilesTab = ({
       error={now?.error ?? null}
       opening={tab.file ? 'file' : 'folder'}
       onRetry={() => setEpoch((n) => n + 1)}
-      onOpen={(path, kind) => guard([tab.id], () => onChange({ ...tab, path, file: kind === 'file' }))}
+      onOpen={(path, kind) =>
+        guard([tab.id], () => onChange({ ...tab, path, file: kind === 'file', against: undefined }))
+      }
+      onCompare={(a, b) => guard([tab.id], () => onChange({ ...tab, path: a, file: true, against: b }))}
       onDownload={(paths) => saveFrom(downloadHref(conv.machineId, conv.id, paths))}
       menuOf={(path, kind, trigger) => (
         <FileMenu
@@ -741,6 +785,12 @@ const PaneBody = (props: IPaneBodyProps) => {
         path={tab.path}
         abs={absIn(conv.cwd, tab.path)}
         kind="file"
+        onCompare={
+          deliveredViewOf(tab.path) === null
+            ? () =>
+                setTabs((list) => list.map((x) => (x.id === tab.id ? { ...tab, against: 'git:HEAD' } : x)))
+            : undefined
+        }
       />
     );
     if (!saveButton)

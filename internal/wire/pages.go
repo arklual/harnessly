@@ -248,6 +248,14 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, parts []string) {
 		return
 	}
 	id := parts[0]
+	if len(parts) == 2 && parts[1] == "file-git" {
+		if s.GitSide == nil || r.Method != http.MethodGet {
+			refuse(w, RefuseNotFound)
+			return
+		}
+		s.GitSide(w, r, id)
+		return
+	}
 	if len(parts) == 2 && parts[1] == "download" {
 		if s.Download == nil || r.Method != http.MethodGet && r.Method != http.MethodHead {
 			refuse(w, RefuseNotFound)
