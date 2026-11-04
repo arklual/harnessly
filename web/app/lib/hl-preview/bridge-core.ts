@@ -2938,23 +2938,86 @@ export const isSecretKey = (key: string): boolean =>
       .toLowerCase(),
   );
 
-/** The first key of an object tree (an input, or a schema's properties) that names a secret; null when none does. */
-export const secretKeyIn = (value: unknown, schema: boolean, depth = 0): string | null => {
-  if (!value || typeof value !== 'object' || depth > 4) return null;
+/** What a check of keys came to: the first key that names a secret, or that the check could not finish. */
+export type TSecretCheck = { kind: 'clean' } | { kind: 'secret'; key: string } | { kind: 'unchecked' };
+
+const CLEAN: TSecretCheck = { kind: 'clean' };
+const UNCHECKED: TSecretCheck = { kind: 'unchecked' };
+/** Nodes a check reads at most: past it the call is refused, not let through. */
+const SECRET_CHECK_NODES = 5000;
+
+/** Every key of the agent's arguments, at any depth (they are JSON the agent wrote, at most 8000 characters). */
+export const secretInInput = (input: unknown): TSecretCheck => {
+  const stack: unknown[] = [input];
+  let seen = 0;
+  while (stack.length > 0) {
+    const value = stack.pop();
+    if (!value || typeof value !== 'object') continue;
+    if ((seen += 1) > SECRET_CHECK_NODES) return UNCHECKED;
+    if (Array.isArray(value)) stack.push(...value);
+    else
+      for (const [key, child] of Object.entries(value)) {
+        if (isSecretKey(key)) return { kind: 'secret', key };
+        stack.push(child);
+      }
+  }
+  return CLEAN;
+};
+
+// The parts of a JSON Schema that hold schemas: under the first, the keys are field names; under the rest, not.
+const SCHEMA_NAMED = ['properties', 'patternProperties', 'dependentSchemas'];
+const SCHEMA_MAPS = ['$defs', 'definitions'];
+const SCHEMA_ONE = [
+  'items',
+  'additionalProperties',
+  'unevaluatedProperties',
+  'contains',
+  'not',
+  'if',
+  'then',
+  'else',
+  'propertyNames',
+];
+const SCHEMA_LISTS = ['prefixItems', 'anyOf', 'oneOf', 'allOf', 'items'];
+
+/**
+ * The field names a site tool's input schema declares, walked by the schema's own structure. The schema is the page's
+ * object: one that throws on reading, or is too large to read whole, counts as unchecked, and the call is refused.
+ */
+export const secretInSchema = (schema: unknown): TSecretCheck => {
+  const stack: unknown[] = [schema];
+  let seen = 0;
   try {
-    const entries = Array.isArray(value)
-      ? value.map((v, i) => [String(i), v] as const)
-      : Object.entries(value);
-    for (const [key, child] of entries.slice(0, 200)) {
-      const named = !Array.isArray(value) && (!schema || depth % 2 === 1);
-      if (named && isSecretKey(key)) return key;
-      const found = secretKeyIn(child, schema, depth + 1);
-      if (found !== null) return found;
+    while (stack.length > 0) {
+      const node = stack.pop() as Record<string, unknown> | null | undefined;
+      if (!node || typeof node !== 'object' || Array.isArray(node)) continue;
+      if ((seen += 1) > SECRET_CHECK_NODES) return UNCHECKED;
+      for (const part of SCHEMA_NAMED) {
+        const map = node[part];
+        if (!map || typeof map !== 'object') continue;
+        for (const [key, child] of Object.entries(map)) {
+          if (isSecretKey(key)) return { kind: 'secret', key };
+          stack.push(child);
+        }
+      }
+      for (const part of SCHEMA_MAPS) {
+        const map = node[part];
+        if (map && typeof map === 'object') stack.push(...Object.values(map));
+      }
+      for (const part of SCHEMA_ONE) stack.push(node[part]);
+      for (const part of SCHEMA_LISTS) {
+        const list = node[part];
+        if (Array.isArray(list)) stack.push(...list);
+      }
+      const required = node.required;
+      if (Array.isArray(required))
+        for (const key of required)
+          if (typeof key === 'string' && isSecretKey(key)) return { kind: 'secret', key };
     }
   } catch {
-    // A page object that throws on reading: judged by what was read.
+    return UNCHECKED;
   }
-  return null;
+  return CLEAN;
 };
 
 const actToolCall = async (win: any, bound: any, act: IActMessage, before: string): Promise<IActResult> => {
@@ -2972,11 +3035,15 @@ const actToolCall = async (win: any, bound: any, act: IActMessage, before: strin
     if (!input || typeof input !== 'object' || Array.isArray(input))
       return actFail('input must be a JSON object.');
   }
-  const schemaProps = (tool.inputSchema as { properties?: unknown } | undefined)?.properties;
-  const secret = secretKeyIn(input, false) ?? secretKeyIn({ properties: schemaProps }, true);
-  if (secret !== null)
+  const checked = [secretInInput(input), secretInSchema(tool.inputSchema)];
+  const secret = checked.find((c) => c.kind === 'secret');
+  if (secret?.kind === 'secret')
     return actFail(
-      `The tool ${name} takes a password, a one-time code or card details (${secret}): the person enters them. Ask them in the chat.`,
+      `The tool ${name} takes a password, a one-time code or card details (${secret.key}): the person enters them. Ask them in the chat.`,
+    );
+  if (checked.some((c) => c.kind === 'unchecked'))
+    return actFail(
+      `The input of the tool ${name} is too large or too odd to check for passwords: it is not called.`,
     );
   const client = { requestUserInteraction: async (callback: () => unknown) => callback() };
   const limit = bound.toolWaitMs ?? TOOL_WAIT_MS;

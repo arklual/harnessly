@@ -348,18 +348,45 @@ describe('site tools and secrets', () => {
       expect(isSecretKey(key), key).toBe(false);
   });
 
-  it('finds a secret in arguments and in a schema, but not in a schema keyword or a description', async () => {
-    const { secretKeyIn } = await import('./bridge-core');
-    expect(secretKeyIn({ user: { login: 'a', password: 'x' } }, false)).toBe('password');
-    expect(secretKeyIn({ q: 'my password is' }, false)).toBeNull();
+  it('finds a secret at any depth of the arguments, and not in their values', async () => {
+    const { secretInInput } = await import('./bridge-core');
+    expect(secretInInput({ a: { b: { c: { d: { e: { f: [{ password: 'x' }] } } } } } })).toEqual({
+      kind: 'secret',
+      key: 'password',
+    });
+    expect(secretInInput({ q: 'my password is' })).toEqual({ kind: 'clean' });
+  });
+
+  it('walks a schema by its structure: fields under properties, items, anyOf and $defs, not keywords', async () => {
+    const { secretInSchema } = await import('./bridge-core');
+    const field = { type: 'string', description: 'password reset' };
+    expect(secretInSchema({ properties: { email: field } })).toEqual({ kind: 'clean' });
+    expect(secretInSchema({ properties: { user: { properties: { otp: field } } } })).toMatchObject({
+      key: 'otp',
+    });
+    expect(secretInSchema({ properties: { list: { items: { properties: { cvc: field } } } } })).toMatchObject(
+      { key: 'cvc' },
+    );
     expect(
-      secretKeyIn(
-        { properties: { email: { type: 'string', description: 'password reset' }, otp: { type: 'string' } } },
-        true,
-      ),
-    ).toBe('otp');
-    expect(
-      secretKeyIn({ properties: { email: { type: 'string', description: 'password' } } }, true),
-    ).toBeNull();
+      secretInSchema({ anyOf: [{ properties: { email: field } }, { properties: { pinCode: field } }] }),
+    ).toMatchObject({
+      key: 'pinCode',
+    });
+    expect(secretInSchema({ $defs: { card: { properties: { cardNumber: field } } } })).toMatchObject({
+      key: 'cardNumber',
+    });
+    expect(secretInSchema({ required: ['password'] })).toMatchObject({ key: 'password' });
+  });
+
+  it('counts a schema that throws or is too large as unchecked', async () => {
+    const { secretInSchema } = await import('./bridge-core');
+    const throwing = {
+      get properties() {
+        throw new Error('no');
+      },
+    };
+    expect(secretInSchema(throwing)).toEqual({ kind: 'unchecked' });
+    const wide = { anyOf: Array.from({ length: 6000 }, () => ({ type: 'string' })) };
+    expect(secretInSchema(wide)).toEqual({ kind: 'unchecked' });
   });
 });
