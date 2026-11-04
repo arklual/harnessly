@@ -177,6 +177,10 @@ func (t *Tab) Act(ctx context.Context, a Act) Acted {
 		if err != nil {
 			return actFail(a.ID, err.Error())
 		}
+		if !r.OK {
+			// Another site, or a page in the way: no key.
+			return r.acted(a.ID)
+		}
 		if r.Frame {
 			return actFail(a.ID, "The focus is inside a frame of the page, which the agent cannot read: keys are not sent there.")
 		}
