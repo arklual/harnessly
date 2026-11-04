@@ -99,11 +99,16 @@ func TestChatLinksClaudeTools(t *testing.T) {
 		toolUse(t, "Bash", map[string]any{"command": "timeout 90 acme design check looked --board \"$2\" >/dev/null 2>&1; acme design logs logged"}),
 		toolUse(t, "Bash", map[string]any{"command": "acme design page list listed; acme design notes get noted 3; acme design history kept"}),
 		toolUse(t, "Bash", map[string]any{"command": "acme design notes set slides 2 --file -"}),
+		// Opening or showing a design to the person, taking its turn, a path in a command that only reads or that stands
+		// in its folder: none of it is work on the design (HRN-674).
+		toolUse(t, "Bash", map[string]any{"command": "acme design claim claimed \"Главная\"; acme design release; acme design panel shown show"}),
+		toolUse(t, "Bash", map[string]any{"command": "cd " + r.root + "/standing/project && acme design check standing > /tmp/out.txt 2>&1; cat " + r.root + "/copied/a.json > /tmp/b.json"}),
+		toolUse(t, "Bash", map[string]any{"command": "cp " + r.root + "/source/project/a.png /tmp/a.png; grep -n 'x' " + r.root + "/grepped/a.html | tee /tmp/g.txt"}),
 		toolUse(t, "Write", map[string]any{"file_path": "/home/coder/notes.md", "content": "Главная.dc.html " + board}),
 	)
 	l := NewChatLinks(r.lib, "")
 	got := l.Designs([]string{p})[p]
-	want := []string{"ostrovok-dossier", "landing", "cafe-menu", "panel", "promo", "show", "assets-only", "page", "create", "new-pages", "notes",
+	want := []string{"ostrovok-dossier", "landing", "assets-only", "page", "create", "new-pages", "notes",
 		"set", "slides", "2"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("designs = %v, want %v", got, want)

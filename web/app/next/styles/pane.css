@@ -1664,15 +1664,20 @@ input.hx-tbrowser__url:focus {
   display: grid;
   grid-template-rows: 1fr;
   opacity: 1;
-  animation: hx-in-up var(--hx-dur-md) var(--hx-ease-out) backwards;
   transition:
-    grid-template-rows 300ms cubic-bezier(0.4, 0, 1, 1),
-    opacity 240ms cubic-bezier(0.4, 0, 1, 1);
+    grid-template-rows 300ms var(--hx-ease-out),
+    opacity 240ms var(--hx-ease-out);
+}
+/* Mounted collapsed, then opened: the block grows instead of pushing the sections below in one jump. */
+.hx-made[data-state='opening'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
 }
 .hx-made[data-state='closing'] {
   grid-template-rows: 0fr;
   opacity: 0;
   pointer-events: none;
+  transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
 }
 .hx-made__clip {
   min-height: 0;
@@ -1701,12 +1706,8 @@ input.hx-tbrowser__url:focus {
   list-style: none;
 }
 /* A row has one height whatever it holds (a bar, a title, no host), so a name arriving moves nothing. */
-.hx-made__card-sk,
 .hx-made__card {
   height: 40px;
-}
-.hx-made__card-sk {
-  border-radius: 10px;
 }
 .hx-made__card {
   display: flex;
@@ -1899,7 +1900,7 @@ input.hx-tbrowser__url:focus {
 }
 @media (prefers-reduced-motion: reduce) {
   .hx-made {
-    animation: none;
+    transition: none;
   }
   .hx-made__fold {
     transition: none;
