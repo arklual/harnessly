@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-04q.vaultLogin.title": "Sign in from the safe in the pane's browser",
+  "next.whatsNew.2026-11-04q.vaultLogin.text": "When the safe holds a password for the site open in the pane, the key button in the browser's bar signs you in: pick the account and the page fills its form itself. Neither the chat nor the agent sees the password.",
   "next.whatsNew.2026-11-04o.siteHops.title": "Sign-in to our sites stays in the pane",
   "next.whatsNew.2026-11-04o.siteHops.text": "When one of our sites sends you to another of ours, such as its sign-in page and back, the pane's tab follows by itself, with no «Open in preview» page. Other sites still wait for a press.",
   "next.whatsNew.2026-11-04m.siteTools.title": "The agent uses the site's own tools",
