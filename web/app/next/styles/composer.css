@@ -45,11 +45,9 @@
   transition: opacity var(--hx-dur-md);
   pointer-events: none;
 }
+/* Focus is a quiet hint: the border warms a little, no glow around the field. */
 .hx-dock .hx-composer:focus-within {
-  border-color: var(--hx-focus);
-}
-.hx-dock .hx-composer:focus-within::after {
-  opacity: 1;
+  border-color: color-mix(in srgb, var(--hx-focus) 40%, var(--hx-border-strong));
 }
 /* Files held over the window: the field takes them (design lib/hx components.css, verbatim). */
 .hx-composer[data-mode='drop'] {
