@@ -1,5 +1,5 @@
 // The one access API of every kind of resource (HRN-675): <gateway>/access/{kind}/{id}, what the one «Поделиться»
-// answers to. The shapes are the gateway's (llm-platform src/types/access.ts). A gateway that does not know the route
+// answers to. The shapes are the gateway's (its access types). A gateway that does not know the route
 // yet answers nothing usable: `fetchView` says null and the caller keeps the older dialog. Every change waits for the
 // gateway and answers with the resource's fresh view.
 import { AccessError, send, type ILogEntry, type TTtlValue } from '@/next/features/designly/access/api';
