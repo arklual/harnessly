@@ -3,15 +3,11 @@ package livebrowser
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"net/http"
-	"net/url"
-	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/coder/websocket"
-	"github.com/ly-solutions/harnessly/internal/preview"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
 )
 
@@ -57,52 +53,13 @@ type inbound struct {
 
 // Socket serves the pane's connection to a tab.
 type Socket struct {
-	S *Service
-	// Local are the machine's own addresses (preview.SelfAddresses); Lookup resolves names (nil for the system's).
-	Local  map[string]bool
-	Lookup preview.Lookup
-	Log    func(level, msg string, kv ...any)
+	S   *Service
+	Log func(level, msg string, kv ...any)
 }
 
 func (sk *Socket) log(level, msg string, kv ...any) {
 	if sk.Log != nil {
 		sk.Log(level, msg, kv...)
-	}
-}
-
-// Refusal says why an address may not open in the live browser: "" when it may. The browser runs on the machine, so
-// its servers and the private networks behind it stay with the proxy, which knows what is allowed there.
-func (sk *Socket) Refusal(raw string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return "Give an http(s) address."
-	}
-	if u.User != nil {
-		return "An address must not carry a user name or password."
-	}
-	lookup := sk.Lookup
-	if lookup == nil {
-		lookup = func(host string) ([]string, error) {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			defer cancel()
-			addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-			if err != nil {
-				return nil, err
-			}
-			out := make([]string, len(addrs))
-			for i, a := range addrs {
-				out[i] = a.IP.String()
-			}
-			return out, nil
-		}
-	}
-	switch preview.ResolvePublic(u.Hostname(), lookup, sk.Local).Error {
-	case "":
-		return ""
-	case "not-found":
-		return "The address's name does not resolve."
-	default:
-		return "The address leads into the machine or a private network: the pane opens such servers through the proxy."
 	}
 }
 
@@ -249,7 +206,7 @@ func (c *paneConn) pump(ctx context.Context) {
 }
 
 func (c *paneConn) navigate(raw string) {
-	if why := c.sk.Refusal(raw); why != "" {
+	if why := c.sk.S.Refusal(raw); why != "" {
 		c.fail(why)
 		return
 	}

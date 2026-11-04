@@ -1,19 +1,22 @@
 package livebrowser
 
 import (
-	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/ly-solutions/harnessly/internal/preview"
 )
 
 // Config is how the service runs the browser.
@@ -31,6 +34,10 @@ type Config struct {
 	IdleAfter time.Duration
 	// Nice lowers the browser's priority (0 keeps it).
 	Nice int
+	// Local are the machine's own addresses (preview.SelfAddresses); Lookup resolves names (nil for the system's).
+	// Together they decide what the browser may load: see Refusal.
+	Local  map[string]bool
+	Lookup preview.Lookup
 	// Log takes the service's notes.
 	Log func(level, msg string, kv ...any)
 }
@@ -39,6 +46,8 @@ const (
 	defaultMaxTabs   = 4
 	defaultIdleAfter = 3 * time.Minute
 	startTimeout     = 20 * time.Second
+	// A host's verdict is kept this long: a page asks for the same hosts many times a second.
+	verdictFor = time.Minute
 )
 
 var chromeNames = []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser"}
@@ -56,6 +65,19 @@ type Service struct {
 	starts  int
 	lookup  func(string) (string, error)
 	runtime func(context.Context, *Service) error
+	// resolve is resolveHost, except in tests, which load pages from the machine.
+	resolve func(host string) (addr, why string)
+	egress  *egress
+
+	vmu      sync.Mutex
+	verdicts map[string]verdict
+}
+
+// verdict is where a name pointed and whether it may be reached, kept for verdictFor.
+type verdict struct {
+	addr string
+	why  string
+	at   time.Time
 }
 
 // New is a service with the defaults filled in.
@@ -69,7 +91,68 @@ func New(cfg Config) *Service {
 	if cfg.Log == nil {
 		cfg.Log = func(string, string, ...any) {}
 	}
-	return &Service{cfg: cfg, tabs: map[string]*Tab{}, lookup: exec.LookPath}
+	if cfg.Lookup == nil {
+		cfg.Lookup = systemLookup
+	}
+	s := &Service{cfg: cfg, tabs: map[string]*Tab{}, lookup: exec.LookPath, verdicts: map[string]verdict{}}
+	s.resolve = s.resolveHost
+	return s
+}
+
+func systemLookup(host string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, len(addrs))
+	for i, a := range addrs {
+		out[i] = a.IP.String()
+	}
+	return out, nil
+}
+
+// Refusal says why an address may not open in the live browser: "" when it may. The browser runs on the machine, so
+// its servers and the private networks behind it stay with the proxy, which knows what is allowed there. The rule
+// holds for every connection the browser makes, not only the address typed: see egress.
+func (s *Service) Refusal(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return "Give an http(s) address."
+	}
+	if u.User != nil {
+		return "An address must not carry a user name or password."
+	}
+	_, why := s.resolve(u.Hostname())
+	return why
+}
+
+// resolveHost is where a name points (the one address the browser connects to) or why it is refused.
+func (s *Service) resolveHost(host string) (addr, why string) {
+	host = strings.ToLower(host)
+	s.vmu.Lock()
+	v, ok := s.verdicts[host]
+	s.vmu.Unlock()
+	if ok && time.Since(v.at) < verdictFor {
+		return v.addr, v.why
+	}
+	r := preview.ResolvePublic(host, s.cfg.Lookup, s.cfg.Local)
+	switch r.Error {
+	case "":
+		addr = r.Address
+	case "not-found":
+		why = "The address's name does not resolve."
+	default:
+		why = "The address leads into the machine or a private network: the pane opens such servers through the proxy."
+	}
+	s.vmu.Lock()
+	if len(s.verdicts) > 4096 {
+		s.verdicts = map[string]verdict{}
+	}
+	s.verdicts[host] = verdict{addr: addr, why: why, at: time.Now()}
+	s.vmu.Unlock()
+	return addr, why
 }
 
 // Available says whether a browser binary is on this machine.
@@ -93,9 +176,13 @@ func (s *Service) binary() (string, error) {
 // ProfileDir is where the browser keeps the person's cookies and sign-ins.
 func (s *Service) ProfileDir() string { return filepath.Join(s.cfg.DataDir, "live-browser", "profile") }
 
-func (s *Service) args(profile string) []string {
+func (s *Service) args(profile, proxy string) []string {
 	args := []string{
-		"--headless=new", "--remote-debugging-port=0", "--remote-allow-origins=*",
+		"--headless=new", "--remote-debugging-pipe",
+		// Every connection goes through the egress, the loopback too (Chrome would skip the proxy for it otherwise);
+		// nothing goes around it: no QUIC, no WebRTC past the proxy.
+		"--proxy-server=http://" + proxy, "--proxy-bypass-list=<-loopback>",
+		"--disable-quic", "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
 		"--user-data-dir=" + profile,
 		"--no-first-run", "--no-default-browser-check", "--disable-session-crashed-bubble",
 		"--disable-dev-shm-usage", "--disable-gpu", "--disable-background-networking",
@@ -103,14 +190,13 @@ func (s *Service) args(profile string) []string {
 		"--disable-features=Translate,MediaRouter,OptimizationHints",
 		"--renderer-process-limit=" + strconv.Itoa(s.cfg.MaxTabs),
 		"--window-size=1280,800", "--lang=ru-RU", "--hide-scrollbars=false",
-		"--autoplay-policy=user-gesture-required", "--mute-audio",
+		"--autoplay-policy=user-gesture-required", "--mute-audio", "--disable-extensions",
 	}
-	return append(args, s.cfg.ExtraArgs...)
+	// The first window shows nothing (not chrome://newtab): the pages are made over the protocol.
+	return append(append(args, s.cfg.ExtraArgs...), "about:blank")
 }
 
-var devToolsLine = regexp.MustCompile(`DevTools listening on (ws://\S+)`)
-
-// start launches the browser and connects to it; the lock is held.
+// start launches the browser and connects to it over its pipe; the lock is held.
 func (s *Service) startLocked(ctx context.Context) error {
 	bin, err := s.binary()
 	if err != nil {
@@ -122,59 +208,71 @@ func (s *Service) startLocked(ctx context.Context) error {
 	}
 	// A lock of a browser that was killed keeps a new one from using the profile.
 	_ = os.Remove(filepath.Join(profile, "SingletonLock"))
-	name, args := bin, s.args(profile)
+	eg, err := listenEgress(func(host string) (string, string) { return s.resolve(host) })
+	if err != nil {
+		return err
+	}
+	name, args := bin, s.args(profile, eg.Addr())
 	if s.cfg.Nice > 0 {
 		if nice, err := s.lookup("nice"); err == nil {
 			name, args = nice, append([]string{"-n", strconv.Itoa(s.cfg.Nice), bin}, args...)
 		}
 	}
+	// The browser reads the protocol on its fd 3 and writes it on fd 4 (--remote-debugging-pipe).
+	theirIn, ourOut, err := os.Pipe()
+	if err != nil {
+		eg.Close()
+		return err
+	}
+	ourIn, theirOut, err := os.Pipe()
+	if err != nil {
+		eg.Close()
+		_ = theirIn.Close()
+		_ = ourOut.Close()
+		return err
+	}
 	// #nosec G204 -- the browser and its fixed flags; nothing of a request reaches the command line.
 	cmd := exec.Command(name, args...)
 	cmd.Env = append(os.Environ(), "HOME="+s.cfg.DataDir)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	stderr, err := cmd.StderrPipe()
+	cmd.ExtraFiles = []*os.File{theirIn, theirOut}
+	err = cmd.Start()
+	_ = theirIn.Close()
+	_ = theirOut.Close()
 	if err != nil {
-		return err
-	}
-	if err := cmd.Start(); err != nil {
+		eg.Close()
+		_ = ourOut.Close()
+		_ = ourIn.Close()
 		return err
 	}
 	exited := make(chan struct{})
-	wsURL := make(chan string, 1)
 	go func() {
-		sc := bufio.NewScanner(stderr)
-		sc.Buffer(make([]byte, 64<<10), 1<<20)
-		found := false
-		for sc.Scan() {
-			line := sc.Text()
-			if !found {
-				if m := devToolsLine.FindStringSubmatch(line); m != nil {
-					found = true
-					wsURL <- m[1]
-				}
-			}
-		}
 		_ = cmd.Wait()
 		close(exited)
 	}()
-	var url string
-	select {
-	case url = <-wsURL:
-	case <-exited:
-		return errors.New("the browser exited at start")
-	case <-time.After(startTimeout):
+	c := newConn(ourOut, ourIn)
+	startCtx, cancel := context.WithTimeout(ctx, startTimeout)
+	defer cancel()
+	if err := c.Call(startCtx, "", "Browser.getVersion", nil, nil); err != nil {
+		c.Close()
 		killGroup(cmd, exited)
-		return errors.New("the browser did not start in time")
-	case <-ctx.Done():
-		killGroup(cmd, exited)
-		return ctx.Err()
+		eg.Close()
+		select {
+		case <-exited:
+			return errors.New("the browser exited at start")
+		default:
+		}
+		return fmt.Errorf("the browser did not answer at start: %w", err)
 	}
-	c, err := dial(ctx, url)
-	if err != nil {
+	// A window a page opens goes to its opener's tab (see watchTargets).
+	go s.watchTargets(c)
+	if err := c.Call(startCtx, "", "Target.setDiscoverTargets", map[string]any{"discover": true}, nil); err != nil {
+		c.Close()
 		killGroup(cmd, exited)
-		return fmt.Errorf("the browser's DevTools socket: %w", err)
+		eg.Close()
+		return fmt.Errorf("the browser's targets: %w", err)
 	}
-	s.cmd, s.exited, s.conn = cmd, exited, c
+	s.cmd, s.exited, s.conn, s.egress = cmd, exited, c, eg
 	s.starts++
 	s.cfg.Log("info", "live browser started", "pid", cmd.Process.Pid, "binary", bin)
 	go func() {
@@ -191,6 +289,51 @@ func (s *Service) startLocked(ctx context.Context) error {
 		s.mu.Unlock()
 		endAll(tabs)
 	}()
+	return nil
+}
+
+// watchTargets takes the browser's new targets: a window one of the tabs opened (target=_blank, window.open) is
+// adopted by that tab — closed, its address opened in the tab instead — so nothing opens out of the pane's sight.
+func (s *Service) watchTargets(c *conn) {
+	events, stop := c.Listen("", 256)
+	defer stop()
+	for {
+		select {
+		case <-c.Done():
+			return
+		case ev, ok := <-events:
+			if !ok {
+				return
+			}
+			if ev.Method != "Target.targetCreated" {
+				continue
+			}
+			var p struct {
+				TargetInfo struct {
+					TargetID string `json:"targetId"`
+					Type     string `json:"type"`
+					URL      string `json:"url"`
+					OpenerID string `json:"openerId"`
+				} `json:"targetInfo"`
+			}
+			if json.Unmarshal(ev.Params, &p) != nil || p.TargetInfo.Type != "page" || p.TargetInfo.OpenerID == "" {
+				continue
+			}
+			if opener := s.tabByTarget(p.TargetInfo.OpenerID); opener != nil {
+				go opener.adoptWindow(p.TargetInfo.TargetID, p.TargetInfo.URL)
+			}
+		}
+	}
+}
+
+func (s *Service) tabByTarget(targetID string) *Tab {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, t := range s.tabs {
+		if t.targetID == targetID {
+			return t
+		}
+	}
 	return nil
 }
 
@@ -233,6 +376,10 @@ func (s *Service) dropLocked() []*Tab {
 		tabs = append(tabs, t)
 	}
 	s.tabs = map[string]*Tab{}
+	if s.egress != nil {
+		s.egress.Close()
+		s.egress = nil
+	}
 	s.cmd, s.exited, s.conn = nil, nil, nil
 	if s.idle != nil {
 		s.idle.Stop()
@@ -276,7 +423,7 @@ func (s *Service) Open(ctx context.Context, id string, width, height int, scale 
 		s.idle.Stop()
 		s.idle = nil
 	}
-	t, err := newTab(ctx, s.conn, id, width, height, scale)
+	t, err := newTab(ctx, s.conn, id, width, height, scale, s.Refusal)
 	if err != nil {
 		return nil, err
 	}

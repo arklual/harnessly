@@ -16,6 +16,8 @@ func TestRealSites(t *testing.T) {
 		t.Skip("LIVEBROWSER_SITES is not set")
 	}
 	s := chromeOrSkip(t)
+	// The real rule and resolver: these sites are outside.
+	s.resolve = s.resolveHost
 	for _, site := range []string{
 		"https://www.google.com/",
 		"https://duckduckgo.com/",

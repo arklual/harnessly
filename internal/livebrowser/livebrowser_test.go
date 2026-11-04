@@ -14,7 +14,7 @@ import (
 )
 
 func TestRefusal(t *testing.T) {
-	sk := &Socket{Lookup: func(host string) ([]string, error) {
+	s := New(Config{DataDir: t.TempDir(), Lookup: func(host string) ([]string, error) {
 		switch host {
 		case "example.com":
 			return []string{"93.184.216.34"}, nil
@@ -22,7 +22,7 @@ func TestRefusal(t *testing.T) {
 			return []string{"10.1.2.3"}, nil
 		}
 		return nil, errors.New("no such host")
-	}}
+	}})
 	for raw, want := range map[string]string{
 		"https://example.com/a?b=c":   "",
 		"http://example.com":          "",
@@ -33,7 +33,7 @@ func TestRefusal(t *testing.T) {
 		"https://nowhere.example/":    "resolve",
 		"not an address":              "http(s)",
 	} {
-		got := sk.Refusal(raw)
+		got := s.Refusal(raw)
 		if (want == "" && got != "") || (want != "" && !strings.Contains(got, want)) {
 			t.Errorf("%s: got %q, want %q", raw, got, want)
 		}
@@ -58,8 +58,105 @@ func chromeOrSkip(t *testing.T) *Service {
 	if !s.Available() {
 		t.Skip("no Chrome on this machine")
 	}
+	// The tests' pages live on the machine, which the real rule refuses; a host of "refused." stands for what it would.
+	s.resolve = func(host string) (string, string) {
+		if strings.HasPrefix(host, "refused.") {
+			return "", "refused by the test gate"
+		}
+		return "127.0.0.1", ""
+	}
 	t.Cleanup(s.Close)
 	return s
+}
+
+// A page's own requests, redirects and windows are held to the gate like the address typed.
+func TestPageRequestsAreGated(t *testing.T) {
+	s := chromeOrSkip(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/ok":
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			_, _ = w.Write([]byte("ok"))
+		case "/redirect":
+			http.Redirect(w, r, "http://refused.test/landing", http.StatusFound)
+		case "/frame":
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(`<script>fetch('http://refused.test:1/f').then(()=>{window.r='ok'},()=>{window.r='denied'})</script>`))
+		default:
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			_, _ = w.Write([]byte(`<title>Gate</title><body><iframe id="f" src="/frame"></iframe><script>
+				window.out = {};
+				fetch('/ok').then(r => r.text()).then(t => { window.out.ok = t }, () => { window.out.ok = 'denied' });
+				fetch('http://refused.test:1/x').then(() => { window.out.refused = 'reached' }, () => { window.out.refused = 'denied' });
+				fetch('/redirect').then(() => { window.out.redirect = 'reached' }, () => { window.out.redirect = 'denied' });
+				// A name only the egress resolves: it answers when the traffic goes through it.
+				fetch('http://via.test:' + location.port + '/ok').then(r => r.text()).then(t => { window.out.via = t }, () => { window.out.via = 'denied' });
+				const ws = new WebSocket('ws://refused.test:1/');
+				ws.onopen = () => { window.out.ws = 'reached' };
+				ws.onerror = () => { window.out.ws = 'denied' };
+			</script></body>`))
+		}
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tab, err := s.Open(ctx, "gate", 640, 480, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tab.Close()
+	if err := tab.Navigate("http://refused.test/"); err == nil || !strings.Contains(err.Error(), "refused") {
+		t.Fatalf("navigate to a refused address: %v", err)
+	}
+	if err := tab.Navigate(srv.URL + "/"); err != nil {
+		t.Fatal(err)
+	}
+	var out struct{ Ok, Refused, Redirect, Via, Ws string }
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if err := tab.Evaluate(`window.out || {}`, &out); err == nil && out.Ok != "" && out.Refused != "" && out.Redirect != "" && out.Via != "" && out.Ws != "" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if out.Ok != "ok" || out.Refused != "denied" || out.Redirect != "denied" || out.Via != "ok" || out.Ws != "denied" {
+		t.Fatalf("requests: %+v", out)
+	}
+	// The frame's own request went through the gate too.
+	var inFrame string
+	deadline = time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if err := tab.Evaluate(`(document.getElementById('f').contentWindow.r || '')`, &inFrame); err == nil && inFrame != "" {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if inFrame != "denied" {
+		t.Fatalf("frame request: %q", inFrame)
+	}
+	// A window to a refused address closes and this page stays; one to an allowed address moves this page there.
+	if err := tab.Evaluate(`window.open('http://refused.test/pop'), true`, nil); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Second)
+	if info, _ := tab.Info(); info.URL != srv.URL+"/" {
+		t.Fatalf("after a refused window: %+v", info)
+	}
+	if err := tab.Evaluate(`window.open('`+srv.URL+`/ok'), true`, nil); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(10 * time.Second)
+	var info Info
+	for time.Now().Before(deadline) {
+		info, _ = tab.Info()
+		if info.URL == srv.URL+"/ok" && !info.Loading {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if info.URL != srv.URL+"/ok" {
+		t.Fatalf("after an allowed window: %+v", info)
+	}
 }
 
 func TestTabNavigatesAndCasts(t *testing.T) {
@@ -205,14 +302,14 @@ func TestSocketOpensAndSendsFrames(t *testing.T) {
 		switch m["t"] {
 		case "ready":
 			gotReady = true
-			// A server of the machine is refused here: the proxy's job.
-			send(map[string]any{"t": "nav", "url": "http://127.0.0.1:1/"})
+			// A refused address (a server of the machine, in the real gate) comes back as an error.
+			send(map[string]any{"t": "nav", "url": "http://refused.test/"})
 			send(map[string]any{"t": "mouse", "k": "move", "x": 10, "y": 10, "b": "none"})
 			send(map[string]any{"t": "size", "w": 600, "h": 400, "dpr": 1})
 		case "page":
 			gotPage = true
 		case "error":
-			if strings.Contains(m["text"].(string), "proxy") {
+			if strings.Contains(m["text"].(string), "refused") {
 				gotRefusal = true
 			}
 		}

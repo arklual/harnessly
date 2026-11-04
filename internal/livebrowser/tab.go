@@ -34,6 +34,10 @@ type Tab struct {
 	sessionID string
 	mainFrame string
 
+	// gate says why an address may not open ("" when it may); the browser's connections are held to the same rule
+	// by the service's egress.
+	gate func(string) string
+
 	mu      sync.Mutex
 	width   int
 	height  int
@@ -76,10 +80,10 @@ func clampScale(s float64) float64 {
 	return math.Max(1, math.Min(3, s))
 }
 
-func newTab(ctx context.Context, c *conn, id string, width, height int, scale float64) (*Tab, error) {
+func newTab(ctx context.Context, c *conn, id string, width, height int, scale float64, gate func(string) string) (*Tab, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	t := &Tab{ID: id, conn: c, width: clampSize(width, 1280), height: clampSize(height, 800), scale: clampScale(scale),
+	t := &Tab{ID: id, conn: c, gate: gate, width: clampSize(width, 1280), height: clampSize(height, 800), scale: clampScale(scale),
 		frames: make(chan Frame, 1), updates: make(chan Info, 1), ended: make(chan struct{})}
 	var created struct {
 		TargetID string `json:"targetId"`
@@ -107,8 +111,6 @@ func newTab(ctx context.Context, c *conn, id string, width, height int, scale fl
 		{"Runtime.enable", nil},
 		{"Emulation.setFocusEmulationEnabled", map[string]any{"enabled": true}},
 		{"Browser.setDownloadBehavior", map[string]any{"behavior": "deny"}},
-		// A window a page opens becomes this page's navigation (see listen): nothing opens out of sight.
-		{"Target.setAutoAttach", map[string]any{"autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true}},
 	} {
 		if err := c.Call(ctx, t.sessionID, step.method, step.params, nil); err != nil && step.method != "Browser.setDownloadBehavior" {
 			t.Close()
@@ -293,42 +295,30 @@ func (t *Tab) handle(ev Event) {
 		}
 		_ = json.Unmarshal(ev.Params, &p)
 		_ = t.call("Page.handleJavaScriptDialog", map[string]any{"accept": p.Type == "alert"}, nil)
-	case "Target.attachedToTarget":
-		// A window the page opened (target=_blank): this page goes there instead, and the window closes.
-		var p struct {
-			SessionID  string `json:"sessionId"`
+	}
+}
+
+// adoptWindow takes a window this page opened (target=_blank, window.open): it closes, and this page goes to its
+// address instead, through the same gate as any navigation. Nothing opens out of the pane's sight.
+func (t *Tab) adoptWindow(targetID, url string) {
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	for wait := time.Now().Add(1500 * time.Millisecond); (url == "" || url == "about:blank") && time.Now().Before(wait); {
+		// The window's address comes a moment after it opens.
+		time.Sleep(100 * time.Millisecond)
+		var info struct {
 			TargetInfo struct {
-				TargetID string `json:"targetId"`
-				Type     string `json:"type"`
-				URL      string `json:"url"`
-				OpenerID string `json:"openerId"`
+				URL string `json:"url"`
 			} `json:"targetInfo"`
 		}
-		if json.Unmarshal(ev.Params, &p) != nil || p.TargetInfo.Type != "page" || p.TargetInfo.OpenerID == "" {
-			return
+		if t.conn.Call(ctx, "", "Target.getTargetInfo", map[string]any{"targetId": targetID}, &info) != nil {
+			break
 		}
-		go func() {
-			url := p.TargetInfo.URL
-			if url == "" || url == "about:blank" {
-				// The window's address comes a moment after it opens.
-				time.Sleep(300 * time.Millisecond)
-				var info struct {
-					TargetInfo struct {
-						URL string `json:"url"`
-					} `json:"targetInfo"`
-				}
-				ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
-				_ = t.conn.Call(ctx, "", "Target.getTargetInfo", map[string]any{"targetId": p.TargetInfo.TargetID}, &info)
-				cancel()
-				url = info.TargetInfo.URL
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
-			_ = t.conn.Call(ctx, "", "Target.closeTarget", map[string]any{"targetId": p.TargetInfo.TargetID}, nil)
-			cancel()
-			if url != "" && url != "about:blank" {
-				_ = t.Navigate(url)
-			}
-		}()
+		url = info.TargetInfo.URL
+	}
+	_ = t.conn.Call(ctx, "", "Target.closeTarget", map[string]any{"targetId": targetID}, nil)
+	if url != "" && url != "about:blank" {
+		_ = t.Navigate(url)
 	}
 }
 
@@ -392,6 +382,11 @@ func (t *Tab) Info() (Info, error) {
 
 // Navigate opens an address.
 func (t *Tab) Navigate(url string) error {
+	if t.gate != nil {
+		if why := t.gate(url); why != "" {
+			return errors.New(why)
+		}
+	}
 	var r struct {
 		ErrorText string `json:"errorText"`
 	}
@@ -523,7 +518,7 @@ func (t *Tab) Evaluate(expression string, result any) error {
 			Text string `json:"text"`
 		} `json:"exceptionDetails"`
 	}
-	if err := t.call("Runtime.evaluate", map[string]any{"expression": expression, "returnByValue": true, "awaitPromise": true}, &r); err != nil {
+	if err := t.call("Runtime.evaluate", map[string]any{"expression": expression, "returnByValue": true, "awaitPromise": true, "userGesture": true}, &r); err != nil {
 		return err
 	}
 	if r.ExceptionDetails != nil {

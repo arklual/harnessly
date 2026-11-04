@@ -47,12 +47,13 @@ func newLiveBrowser(d deps) *livebrowser.Service {
 		MaxTabs:   envInt("RUNTIME_LIVE_BROWSER_MAX_TABS", 0),
 		IdleAfter: time.Duration(envInt("RUNTIME_LIVE_BROWSER_IDLE_MIN", 3)) * time.Minute,
 		Nice:      envInt("RUNTIME_LIVE_BROWSER_NICE", 10),
+		Local:     preview.SelfAddresses(os.Getenv("RUNTIME_PREVIEW_SELF_IPS")),
 		Log:       liveBrowserLog,
 	})
 }
 
 func liveBrowserRoutes(d deps, s *livebrowser.Service) []gate.Route {
-	socket := &livebrowser.Socket{S: s, Local: preview.SelfAddresses(os.Getenv("RUNTIME_PREVIEW_SELF_IPS")), Log: liveBrowserLog}
+	socket := &livebrowser.Socket{S: s, Log: liveBrowserLog}
 	return []gate.Route{
 		{
 			Match: func(r *http.Request) bool { return pathIs(r, "/api/browser/live") && isUpgrade(r) },

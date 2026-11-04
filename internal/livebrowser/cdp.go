@@ -3,17 +3,20 @@
 // screencast, the person's mouse, keys, wheel and paste go back as input events, and the agent's tools act on the page
 // through the same protocol. The proxy (internal/preview) keeps the machine's own servers and stands, where the page is
 // rewritten, inspected and edited; this browser takes the sites the proxy cannot carry (HRN-680).
+//
+// The browser is driven over a pipe (--remote-debugging-pipe), not a DevTools port: no process or page on the machine
+// can reach the protocol, and so the profile's cookies, except the runtime through the pipe it holds.
 package livebrowser
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"sync"
 	"sync/atomic"
-
-	"github.com/coder/websocket"
 )
 
 // cdpReadLimit bounds one CDP message: a screencast frame of a large screen or a page's accessibility tree.
@@ -45,10 +48,13 @@ func (e *cdpError) Error() string { return fmt.Sprintf("cdp: %s (%d)", e.Message
 // ErrClosed: the browser's connection is gone.
 var ErrClosed = errors.New("the browser's connection is closed")
 
-// conn is one connection to the browser's DevTools socket, shared by every session (a page is a session, attached
-// flat, so its messages carry sessionId).
+// conn is one connection to the browser's DevTools pipe, shared by every session (a page is a session, attached flat,
+// so its messages carry sessionId). On the pipe, a message is JSON followed by a NUL byte, both ways.
 type conn struct {
-	ws   *websocket.Conn
+	w    io.WriteCloser
+	r    *bufio.Reader
+	rc   io.Closer
+	wmu  sync.Mutex
 	next atomic.Int64
 
 	mu      sync.Mutex
@@ -60,20 +66,35 @@ type conn struct {
 	err       error
 }
 
-func dial(ctx context.Context, url string) (*conn, error) {
-	ws, _, err := websocket.Dial(ctx, url, &websocket.DialOptions{CompressionMode: websocket.CompressionDisabled})
-	if err != nil {
-		return nil, err
-	}
-	ws.SetReadLimit(cdpReadLimit)
-	c := &conn{ws: ws, waiting: map[int64]chan cdpMessage{}, listeners: map[string][]chan Event{}, closed: make(chan struct{})}
+// newConn speaks the protocol over the browser's pipe: w is what the browser reads (its fd 3), r what it writes (fd 4).
+func newConn(w io.WriteCloser, r io.ReadCloser) *conn {
+	c := &conn{w: w, r: bufio.NewReaderSize(r, 1<<20), rc: r, waiting: map[int64]chan cdpMessage{},
+		listeners: map[string][]chan Event{}, closed: make(chan struct{})}
 	go c.read()
-	return c, nil
+	return c
+}
+
+// readMessage takes one NUL-terminated message; one past cdpReadLimit ends the connection.
+func (c *conn) readMessage() ([]byte, error) {
+	var data []byte
+	for {
+		part, err := c.r.ReadSlice(0)
+		data = append(data, part...)
+		if err == nil {
+			return data[:len(data)-1], nil
+		}
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return nil, err
+		}
+		if len(data) > cdpReadLimit {
+			return nil, errors.New("a message of the browser is too large")
+		}
+	}
 }
 
 func (c *conn) read() {
 	for {
-		_, data, err := c.ws.Read(context.Background())
+		data, err := c.readMessage()
 		if err != nil {
 			c.shutdown(err)
 			return
@@ -123,12 +144,22 @@ func (c *conn) shutdown(err error) {
 		}
 		c.mu.Unlock()
 		close(c.closed)
-		_ = c.ws.Close(websocket.StatusNormalClosure, "")
+		_ = c.w.Close()
+		_ = c.rc.Close()
 	})
 }
 
 // Close ends the connection; every waiting call fails.
 func (c *conn) Close() { c.shutdown(ErrClosed) }
+
+func (c *conn) write(raw []byte) error {
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	if _, err := c.w.Write(append(raw, 0)); err != nil {
+		return err
+	}
+	return nil
+}
 
 // Call sends a method to a session ("" for the browser) and waits for its result.
 func (c *conn) Call(ctx context.Context, sessionID, method string, params any, result any) error {
@@ -146,7 +177,7 @@ func (c *conn) Call(ctx context.Context, sessionID, method string, params any, r
 	if err != nil {
 		return err
 	}
-	if err := c.ws.Write(ctx, websocket.MessageText, raw); err != nil {
+	if err := c.write(raw); err != nil {
 		c.mu.Lock()
 		delete(c.waiting, id)
 		c.mu.Unlock()
