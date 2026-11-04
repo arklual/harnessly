@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-04l.chatMode.title": "The project's mode stays with its chat",
+  "next.whatsNew.2026-11-04l.chatMode.text": "A design, presentation, video or document opened from a chat comes back in the same mode after a reload or a return, and opens for editing the first time. The bar says where you are: «Editing the design» or just «Design».",
   "next.whatsNew.2026-11-04m.diff.title": "Compare files",
   "next.whatsNew.2026-11-04m.diff.text": "An open file's «…» menu has Compare with git: changes show side by side or inline. Two files checked in Files compare with the Compare button.",
   "next.whatsNew.2026-11-04m.askCode.title": "Ask the agent about code",

@@ -21,7 +21,11 @@ export const RELEASES = [
   },
   {
     id: '2026-11-04l',
-    items: [{ key: 'phonePill', icon: 'smartphone' }, { key: 'netPill', icon: 'wifi-off' }],
+    items: [
+      { key: 'phonePill', icon: 'smartphone' },
+      { key: 'netPill', icon: 'wifi-off' },
+      { key: 'chatMode', icon: 'pencil' },
+    ],
   },
   {
     id: '2026-11-04k',

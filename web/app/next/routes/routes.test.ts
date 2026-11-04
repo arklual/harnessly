@@ -177,5 +177,12 @@ describe('placeKeyOf', () => {
     expect(parseRoute('/designly/doc/d1')).toEqual({ kind: ROUTE.appDoc, id: 'd1' });
     expect(parseRoute('/designly/doc/d1?edit=1')).toEqual({ kind: ROUTE.appDoc, id: 'd1', edit: true });
     expect(routePath({ kind: ROUTE.appDoc, id: 'd1', edit: true })).toBe('/designly/doc/d1?edit=1');
+    expect(parseRoute('/designly/doc/d1?chat=tab-1&edit=1')).toEqual({
+      kind: ROUTE.appDoc,
+      id: 'd1',
+      chat: 'tab-1',
+      edit: true,
+    });
+    expect(routePath({ kind: ROUTE.appDoc, id: 'd1', chat: 'tab-1' })).toBe('/designly/doc/d1?chat=tab-1');
   });
 });

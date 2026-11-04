@@ -29,6 +29,7 @@ import type { IStageOptions } from '@/next/bindings/site-stage';
 import { usePaneChatStage, useSiteOnlyStage, type IStageWithChat } from '@/next/bindings/pane-stage';
 import { useTabState, useTabTitle } from '@/next/stores/tabs';
 import { useChatPaneView } from '@/next/stores/pane-state';
+import { modeKindOf, modeStateKey, useDesignMode } from '@/next/features/designly/design-mode';
 import { goTo, ROUTE, routePath, type TAccessFocus } from '@/next/routes/routes';
 import { useLinkRestored } from '@/next/stores/connection';
 import { useConversationList } from '@/next/stores/conversations';
@@ -156,6 +157,8 @@ const DesignlySiteBody = ({
   const chatTab = useChatPaneView(paneConv, `site:${id}:tab`, start.tab?.id ?? '');
   const [tabs, setTabs] = paneConv === null ? windowTabs : chatTabs;
   const [tab, setTab] = paneConv === null ? windowTab : chatTab;
+  // Opened from a chat, the mode is that chat's; otherwise the address's (the pane has no switch: it edits).
+  const [asked, setMode] = useDesignMode({ conv: pane ? null : chat, id, edit, onMode });
   /** The slot's answer for the page it was asked for; a stale one (another page, a reload) does not count. */
   const [slot, setSlot] = useState<{
     key: string;
@@ -478,21 +481,32 @@ const DesignlySiteBody = ({
     return <ProjectAway ownerName={gated?.ownerName ?? ''} onRetry={lookAgain} onBack={back} />;
   }
 
-  // A design is looked at unless the editing mode is asked for (and may be): the pane of a chat always edits.
-  const editing = pane !== undefined || (edit && mayEdit) || onMode === undefined;
+  // A design is looked at unless the editing mode is asked for (and may be): the pane of a chat always edits, one
+  // opened from a chat edits as that chat last had it (design-mode).
+  const editing = pane !== undefined || (asked && mayEdit) || onMode === undefined;
   const viewing = !editing;
   const modeButton: ISiteMode | undefined = (() => {
     if (pane || !onMode) return undefined;
-    if (viewing)
-      return mayEdit
-        ? { label: t('next.site.modeEdit'), icon: 'pencil', primary: true, onClick: () => onMode(true) }
-        : shareButton && {
-            label: t('next.site.modeAsk'),
-            icon: 'lock-keyhole',
-            primary: true,
-            onClick: shareButton.onOpen,
-          };
-    return { label: t('next.site.modeView'), icon: 'eye', onClick: () => onMode(false) };
+    const state = t(modeStateKey(modeKindOf(project?.design.kind), editing));
+    if (editing)
+      return {
+        state,
+        editing,
+        action: { label: t('next.site.modeView'), icon: 'eye', onClick: () => setMode(false) },
+      };
+    if (mayEdit)
+      return {
+        state,
+        editing,
+        action: { label: t('next.site.modeEdit'), icon: 'pencil', onClick: () => setMode(true) },
+      };
+    return {
+      state,
+      editing,
+      action: shareButton
+        ? { label: t('next.site.modeAsk'), icon: 'lock-keyhole', onClick: shareButton.onOpen }
+        : null,
+    };
   })();
 
   // Before the project is known (the library, the gateway's answer, the waits for a role just given) the design's

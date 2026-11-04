@@ -13,7 +13,8 @@ import '@/next/styles/video-timeline.css';
 import '@/next/styles/video-shell.css';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from '@/platform/router';
-import { pinLocale } from '@/next/i18n';
+import { pinLocale, t } from '@/next/i18n';
+import { MODE_KIND, modeStateKey } from '@/next/features/designly/design-mode';
 import type { MachineId } from '@/next/protocol/v2';
 import DeckView from '@/next/features/designly/deck/deck-view';
 import VideoView from '@/next/features/designly/video/video-view';
@@ -75,9 +76,14 @@ const ViewModeGallery = () => {
     setVideo(ID, videoState());
   }, [dark]);
   const src = useMemo(() => URL.createObjectURL(new Blob([page(path)], { type: 'text/html' })), [path]);
-  const mode: ISiteMode = edit
-    ? { label: 'Просмотр', icon: 'eye', onClick: () => setEdit(false) }
-    : { label: 'Редактировать', icon: 'pencil', primary: true, onClick: () => setEdit(true) };
+  const word = video ? MODE_KIND.video : MODE_KIND.slides;
+  const mode: ISiteMode = {
+    state: t(modeStateKey(word, edit)),
+    editing: edit,
+    action: edit
+      ? { label: t('next.site.modeView'), icon: 'eye', onClick: () => setEdit(false) }
+      : { label: t('next.site.modeEdit'), icon: 'pencil', onClick: () => setEdit(true) },
+  };
   const common = {
     machine: 'm1' as MachineId,
     id: ID,

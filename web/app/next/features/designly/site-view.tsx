@@ -99,6 +99,7 @@ import { usePhone } from '@/next/ui/use-media';
 import { useHScroll } from '@/next/ui/use-h-scroll';
 import { usePresence, usePresentFlag } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
+import ModeButton from '@/next/features/designly/mode-button';
 import '@/next/styles/designly.css';
 import '@/next/styles/vendor-devices.css';
 import '@/next/styles/site.css';
@@ -168,13 +169,14 @@ export interface ISiteGuest {
   full?: { label: string; tip: string; onOpen: () => void };
 }
 
-/** The switch between looking at the design and editing it: the bar's button (the one place it stands on both sizes). */
+/** The switch between looking at the design and editing it, in the bar (the one place it stands on both sizes). */
 export interface ISiteMode {
-  label: string;
-  icon: string;
-  onClick: () => void;
-  /** The way into editing; the way back to looking is quiet. */
-  primary?: boolean;
+  /** What the screen is in: «Редактирование макета» while editing, «Макет» while looking. */
+  state: string;
+  editing: boolean;
+  /** The way to the other mode: «Редактировать» or «Запросить доступ» while looking (loud), «Просмотр» while
+      editing (quiet); null: there is none. */
+  action: { label: string; icon: string; onClick: () => void } | null;
 }
 
 export interface ISiteViewProps {
@@ -218,7 +220,7 @@ export interface ISiteViewProps {
   viewSeed?: IViewMemory;
   /** Set for a visitor of a guest link. */
   guest?: ISiteGuest;
-  /** «Редактировать» / «Запросить доступ» in the look-only mode, «Просмотр» in the editing one; absent in a pane. */
+  /** The mode and the way to the other one («Макет» · «Редактировать», «Редактирование макета» · eye); absent in a pane. */
   mode?: ISiteMode;
   /** Set where the person may change the design: the pictures of its boards get «Изменить» / «Сгенерировать» on them. */
   images?: { machine: MachineId; artifact: string };
@@ -1148,7 +1150,7 @@ const SiteView = ({
         toggleInspect();
       },
     },
-    mode?.primary
+    mode && !mode.editing
       ? null
       : {
           id: 'tweaks',
@@ -1504,17 +1506,7 @@ const SiteView = ({
                 </div>
               )}
             </div>
-            {mode && (
-              <button
-                type="button"
-                className="hx-browser__mode"
-                data-primary={mode.primary ?? false}
-                onClick={mode.onClick}
-              >
-                <Icon name={mode.icon} size="sm" />
-                <span>{mode.label}</span>
-              </button>
-            )}
+            {mode && <ModeButton mode={mode} compact={compact} />}
             {compact && stage && (
               <button
                 type="button"
@@ -1708,7 +1700,7 @@ const SiteView = ({
                 </div>
               )}
             </div>
-            {!pane && mode?.primary !== true && (
+            {!pane && (mode === undefined || mode.editing) && (
               <button
                 type="button"
                 className="hx-head-btn hx-tipped hx-browser__opt"
