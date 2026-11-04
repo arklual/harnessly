@@ -172,4 +172,10 @@ describe('placeKeyOf', () => {
     expect(routePath({ kind: ROUTE.site, id: 'p1', edit: true })).toBe('/designly/p1?edit=1');
     expect(routePath({ kind: ROUTE.site, id: 'p1', edit: false })).toBe('/designly/p1');
   });
+
+  it('keeps the editing mode of an app document in `?edit=1`', () => {
+    expect(parseRoute('/designly/doc/d1')).toEqual({ kind: ROUTE.appDoc, id: 'd1' });
+    expect(parseRoute('/designly/doc/d1?edit=1')).toEqual({ kind: ROUTE.appDoc, id: 'd1', edit: true });
+    expect(routePath({ kind: ROUTE.appDoc, id: 'd1', edit: true })).toBe('/designly/doc/d1?edit=1');
+  });
 });

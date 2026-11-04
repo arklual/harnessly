@@ -66,7 +66,7 @@ export type TRoute =
       edit?: boolean;
     }
   /** A document of a type an installed app adds, opened in the app's editor: `/designly/doc/:id`. */
-  | { kind: typeof ROUTE.appDoc; id: string }
+  | { kind: typeof ROUTE.appDoc; id: string; edit?: boolean }
   /** A link-invitation to a design, `/designly/invite/:token` (a push or a letter says `/design/invite/:token`). */
   | { kind: typeof ROUTE.invite; token: string }
   /** The screens of «More»: `/manage` (personal history, with Statistics and Efficiency as its tabs), `/apps`. */
@@ -154,7 +154,8 @@ export const parseRoute = (path: string): TRoute => {
     return section ? { kind: ROUTE.settings, section } : HOME;
   }
   const appDoc = APP_DOC_RE.exec(pathname);
-  if (appDoc?.[1]) return { kind: ROUTE.appDoc, id: appDoc[1] };
+  if (appDoc?.[1])
+    return { kind: ROUTE.appDoc, id: appDoc[1], ...(queryParam(path, 'edit') === '1' ? { edit: true } : {}) };
   const invite = INVITE_RE.exec(pathname);
   if (invite?.[1]) return { kind: ROUTE.invite, token: invite[1] };
   const site = SITE_RE.exec(pathname);
@@ -200,7 +201,7 @@ export const routePath = (route: TRoute): string => {
       return query.size > 0 ? `/designly/${route.id}?${query}` : `/designly/${route.id}`;
     }
     case ROUTE.appDoc:
-      return `/designly/doc/${route.id}`;
+      return route.edit ? `/designly/doc/${route.id}?edit=1` : `/designly/doc/${route.id}`;
     case ROUTE.invite:
       return `/designly/invite/${route.token}`;
     case ROUTE.manage:
