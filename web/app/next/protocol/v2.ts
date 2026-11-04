@@ -758,9 +758,9 @@ export interface DesignOwner {
   me: boolean;
 }
 /**
- * A project of the library; convs are the v2 conversations whose folder is the project's, touchedBy the others that
- * worked on it from any folder (their agent wrote its files or named it to the design CLI, read from the transcripts:
- * the chats from before count too), the latest activity first; an older runtime leaves it out. The owner is there for
+ * A project of the library; convs are the v2 conversations started from it (HRN-675), touchedBy the others that worked
+ * on it from any folder (their agent wrote its files or named it to a writing command of the design CLI, read from the
+ * transcripts: the chats from before count too), the latest activity first; an older runtime leaves it out. The owner is there for
  * a project made after owners were recorded: an older one has none.
  */
 export interface DesignArtifact {
@@ -791,6 +791,11 @@ export interface DesignSystemInfo {
 export interface DesignlyPin {
   id: string;
   pinned: boolean;
+}
+/** POST /api/v2/designly/chat: conv was started from the design's own column (HRN-675). */
+export interface DesignlyChat {
+  id: string;
+  conv: string;
 }
 /** What a designly page answers when it refuses (status 4xx/5xx): projectId names a project made before the failure. */
 export interface DesignlyRefusal {
@@ -2475,6 +2480,7 @@ const madeItems: Decoder<MadeItem[]> = (v, p) => {
 const chatMade: Decoder<ChatMade> = object({ items: madeItems, complete: bool });
 const designSystemInfo: Decoder<DesignSystemInfo> = object({ id, label: id, desc: str });
 const designlyPin: Decoder<DesignlyPin> = object({ id, pinned: bool });
+const designlyChat: Decoder<DesignlyChat> = object({ id, conv: convId });
 
 const taskStatus = oneOf(TASK_STATUSES);
 const task: Decoder<Task> = object({ id, subject: str, status: taskStatus });
@@ -3411,6 +3417,7 @@ export const parsePage = {
     object({ port: int, root: id, artifacts: array(designArtifact) })(v, '$'),
   designlySystems: (v: unknown): DesignSystemInfo[] => array(designSystemInfo)(v, '$'),
   designlyPin: (v: unknown): DesignlyPin => designlyPin(v, '$'),
+  designlyChat: (v: unknown): DesignlyChat => designlyChat(v, '$'),
   files: (v: unknown): DirListing =>
     object({ path: str, entries: array(fileEntry), truncated: bool }, { root: str })(v, '$'),
   file: (v: unknown): FileContent => object({ path: id, content: str, revision: id, bytes: int })(v, '$'),
