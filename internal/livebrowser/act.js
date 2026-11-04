@@ -330,10 +330,10 @@
   };
   // Whether what has the focus takes a password or card details: keys go nowhere then. A frame's inside cannot be
   // read from here, so a focused frame counts as one.
-  const activeFrame = () => {
-    const tag = tagOf(focused());
-    return tag === 'iframe' || tag === 'frame';
-  };
+  // Elements that hold a document of their own: what is inside cannot be read from here.
+  const FRAMES = ['iframe', 'frame', 'object', 'embed', 'fencedframe', 'portal'];
+  const isFrame = (el) => !!el && FRAMES.includes(tagOf(el));
+  const activeFrame = () => isFrame(focused());
   const activeSecret = () => {
     const el = focused();
     if (!el) return false;
@@ -342,7 +342,7 @@
   // Whether the element holds the focus (itself, or something inside it for an editable block).
   const holds = (el) => {
     const now = focused();
-    return !!now && (now === el || el.contains(now));
+    return !!now && !isFrame(now) && (now === el || el.contains(now));
   };
   // Whether a point of the element is the element's own (not under a layer the page put over it): the browser's
   // click lands on what is at the point, so a covered element is not clicked.
@@ -353,7 +353,7 @@
     // A label's control, a control's label: the click reaches the same thing.
     if (hit instanceof HTMLLabelElement && hit.control === el) return false;
     if (el instanceof HTMLLabelElement && el.control === hit) return false;
-    return !hit.contains(el) || tagOf(hit) === 'iframe';
+    return !hit.contains(el) || isFrame(hit);
   };
 
   // The ops the browser side asks for. prepare: an element for a pointer action (click, hover) — checked, brought
