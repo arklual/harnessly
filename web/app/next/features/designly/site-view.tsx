@@ -77,7 +77,10 @@ import { loadStageOf, type ILoadProgress } from '@/next/features/designly/site-l
 import { useSiteLoad } from '@/next/features/designly/use-site-load';
 import SiteTweaks from '@/next/features/designly/site-tweaks';
 import { PaneDock, ZoomControls } from '@/next/features/designly/site-dock';
-import { showPill, usePillPrefs, ZoomPill } from '@/next/features/designly/zoom-pill';
+import { ZOOM_PILL, ZoomPill } from '@/next/features/designly/zoom-pill';
+import { showPill, usePillPrefs } from '@/next/features/designly/floating-pill';
+import { PHONE_PILL, PhonePill, usePhonePillHidden } from '@/next/features/designly/phone-pill';
+import { setPhoneView, usePhoneView } from '@/next/features/designly/phone-view';
 import { useViewMemory } from '@/next/features/designly/use-view-memory';
 import type { IViewMemory } from '@/next/features/designly/view-memory';
 import { useCanvasZoom } from '@/next/features/designly/use-canvas-zoom';
@@ -457,7 +460,14 @@ const SiteView = ({
     : null;
   const framed = vp?.kind === VP_KIND.frame;
   const overview = vp?.kind === VP_KIND.overview;
-  const phoneBrowser = framed && !vp.rot && chrome ? browserOf(device, browserId) : null;
+  // How the phone is drawn (its case, the status bar, a fingertip) is the person's own for every design (phone-view.ts).
+  const phoneView = usePhoneView();
+  // Turned, a phone in a case shows the page alone; upright, its status bar and its browser's bars as asked.
+  const phoneUi = framed && !vp.rot;
+  const phoneStatus = phoneUi && phoneView.status;
+  const phoneBrowser = phoneUi && chrome ? browserOf(device, browserId) : null;
+  // A phone or a tablet touched: the page's hover is off and the pointer is a fingertip (the bridge, `tk:touch`).
+  const touchOn = phoneView.touch && !full && canRotate(device);
   const browsers = phoneBrowser && device.os ? BROWSERS[device.os] : [];
   // «Обзор» keeps room at the bottom for the field, or for a guest's list of comments.
   const ovwRoom = underField || guest !== undefined;
@@ -482,7 +492,8 @@ const SiteView = ({
     standardFit(vp?.kind ?? VP_KIND.fill, device.group),
     { start: memory.initial, onChange: memory.save },
   );
-  const pillHidden = usePillPrefs().hidden;
+  const pillHidden = usePillPrefs(ZOOM_PILL).hidden;
+  const phonePillHidden = usePhonePillHidden();
   // What the device says is kept with the canvas's view; the page is restored once, then followed.
   const { save } = memory;
   useEffect(() => {
@@ -629,6 +640,14 @@ const SiteView = ({
       { type: 'tk:styles', items: latestStage.current?.styles ?? [] },
       slot.origin,
     );
+  };
+  const latestTouch = useRef(touchOn);
+  useEffect(() => {
+    latestTouch.current = touchOn;
+  });
+  const sendTouch = () => {
+    const slot = slotOf();
+    slot?.frame.contentWindow?.postMessage({ type: 'tk:touch', on: latestTouch.current }, slot.origin);
   };
   /** The page is on a canvas: its script tells Space and the middle button's drag (a board's says no hello). */
   const onCanvas = () => {
@@ -777,6 +796,7 @@ const SiteView = ({
         sendVeils(true);
         // Its script tells Space and the middle button's drag on a canvas too.
         frame.contentWindow?.postMessage({ type: 'tk:canvas', on: true }, origin);
+        sendTouch();
         // Its error card may send the error to the chat when there is one.
         frame.contentWindow?.postMessage(boardChat(!guest && now !== null), origin);
         // And it picks blocks and wears the notes' looks, as the slot's bridge does.
@@ -855,6 +875,11 @@ const SiteView = ({
     // sendImages reads the frame of this src and the latest flag; the flag and the page say when to tell it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [imagesOn, src, reloadKey]);
+  useEffect(() => {
+    sendTouch();
+    // sendTouch reads the frame of this src and the latest flag.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [touchOn, src, reloadKey]);
   // A zoom of the canvas shrinks or grows the page: its buttons are told the scale once the smooth step has settled.
   useEffect(() => {
     const timer = window.setTimeout(sendImages, 400);
@@ -1022,8 +1047,10 @@ const SiteView = ({
   const noFwd = !current || current.hi >= current.hist.length - 1;
   const sizeText = vp ? `${vp.vw} × ${vp.vh}` : '';
   const fillOn = device.id === 'fill';
-  // A phone or a tablet turns from the bar and from the size's row of the device menu; the full screen is «По окну».
+  // A phone or a tablet turns from its pill and from the device menu; the full screen is «По окну».
   const rotatable = !full && canRotate(device);
+  // The phone's pill stands by a phone or a tablet on the canvas.
+  const phonePillOn = rotatable && !failed;
   /** The host the phone's address bar shows. */
   const host = window.location.hostname;
 
@@ -1182,7 +1209,19 @@ const SiteView = ({
           label: t('next.site.zoomPillShow'),
           pick: () => {
             pop.close();
-            showPill();
+            showPill(ZOOM_PILL);
+          },
+        }
+      : null,
+    // So does the phone's pill, while there is a phone or a tablet to set.
+    phonePillHidden && phonePillOn && !pane && !phone
+      ? {
+          id: 'phone-pill',
+          icon: 'smartphone',
+          label: t('next.site.phonePillShow'),
+          pick: () => {
+            pop.close();
+            showPill(PHONE_PILL);
           },
         }
       : null,
@@ -1516,20 +1555,6 @@ const SiteView = ({
                 </span>
               </button>
             )}
-            {rotatable && (
-              <button
-                type="button"
-                className="hx-head-btn hx-tipped hx-browser__rot"
-                aria-label={t('next.site.rotate')}
-                aria-pressed={rot}
-                onClick={() => setRot((r) => !r)}
-              >
-                <Icon name="rotate-cw" size="sm" />
-                <span className="hx-tip" data-pos="below">
-                  {rot ? t('next.site.portrait') : t('next.site.landscape')}
-                </span>
-              </button>
-            )}
             <div className="hx-browser__anchor">
               <button
                 type="button"
@@ -1576,20 +1601,6 @@ const SiteView = ({
                       onKeyDown={onSizeKey}
                       onBlur={applySize}
                     />
-                    {rotatable && (
-                      <button
-                        type="button"
-                        className="hx-head-btn hx-tipped"
-                        aria-label={t('next.site.rotate')}
-                        aria-pressed={rot}
-                        onClick={() => setRot((r) => !r)}
-                      >
-                        <Icon name="rotate-cw" size="sm" />
-                        <span className="hx-tip" data-align="end">
-                          {rot ? t('next.site.portrait') : t('next.site.landscape')}
-                        </span>
-                      </button>
-                    )}
                     <button
                       type="button"
                       className="hx-head-btn hx-tipped"
@@ -1611,7 +1622,21 @@ const SiteView = ({
                     <span className="hx-devsize__label">{t('next.site.zoom')}</span>
                     <ZoomControls zoom={canvas} />
                   </div>
-                  {framed && !vp.rot && (
+                  {rotatable && (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={rot}
+                      className="hx-option hx-devchrome"
+                      onClick={() => setRot((r) => !r)}
+                    >
+                      <span className="hx-devopt__name">{t('next.site.landscape')}</span>
+                      <span className="hx-switch" data-on={rot} aria-hidden="true">
+                        <i />
+                      </span>
+                    </button>
+                  )}
+                  {phoneUi && (
                     <button
                       type="button"
                       role="switch"
@@ -1826,7 +1851,10 @@ const SiteView = ({
               {!failed && (
                 <div className="hx-vpbox">
                   <div className="hx-vpscale">
-                    <div className={framed ? `device ${device.cls} ${device.color} hx-dev` : 'hx-bare'}>
+                    <div
+                      className={framed ? `device ${device.cls} ${device.color} hx-dev` : 'hx-bare'}
+                      data-case={framed && !phoneView.frame ? 'off' : undefined}
+                    >
                       <div className="device-frame">
                         <div className="device-screen hx-screen">
                           <div
@@ -1835,8 +1863,13 @@ const SiteView = ({
                             data-os={device.os ?? 'none'}
                             data-bars={phoneBrowser ? bars : BARS.full}
                           >
-                            {phoneBrowser && (
-                              <PhoneTop browser={phoneBrowser} host={host} onUnfold={unfoldBars} />
+                            {phoneUi && (
+                              <PhoneTop
+                                browser={phoneBrowser}
+                                status={phoneStatus}
+                                host={host}
+                                onUnfold={unfoldBars}
+                              />
                             )}
                             <div className="hx-site__frame">
                               <Swap
@@ -1862,6 +1895,7 @@ const SiteView = ({
                                       anchorStore.set(null);
                                       sendAnchors();
                                       onCanvas();
+                                      sendTouch();
                                       sendImages();
                                       arm(latestStage.current?.pick === true);
                                       sendStyles();
@@ -1875,8 +1909,13 @@ const SiteView = ({
                                 </AnchorContext.Provider>
                               )}
                             </div>
-                            {phoneBrowser && (
-                              <PhoneBottom browser={phoneBrowser} host={host} onUnfold={unfoldBars} />
+                            {phoneUi && (
+                              <PhoneBottom
+                                browser={phoneBrowser}
+                                status={phoneStatus}
+                                host={host}
+                                onUnfold={unfoldBars}
+                              />
                             )}
                           </div>
                         </div>
@@ -1916,6 +1955,35 @@ const SiteView = ({
               />
             )}
             {!pane && !phone && !failed && <ZoomPill zoom={canvas} />}
+            {!pane && !phone && (
+              <PhonePill
+                active={phonePillOn}
+                rot={{ on: rot, onToggle: () => setRot((r) => !r) }}
+                frame={
+                  framed
+                    ? { on: phoneView.frame, onToggle: () => setPhoneView({ frame: !phoneView.frame }) }
+                    : null
+                }
+                status={
+                  phoneUi
+                    ? { on: phoneView.status, onToggle: () => setPhoneView({ status: !phoneView.status }) }
+                    : null
+                }
+                browser={
+                  phoneUi
+                    ? {
+                        on: chrome,
+                        onToggle: () => {
+                          setChrome(!chrome);
+                          unfoldBars();
+                        },
+                      }
+                    : null
+                }
+                touch={{ on: phoneView.touch, onToggle: () => setPhoneView({ touch: !phoneView.touch }) }}
+                watch={`${device.id}|${rot}|${phoneUi}`}
+              />
+            )}
           </div>
           {tweaksPanel.mounted && tweaks && (
             <SiteTweaks

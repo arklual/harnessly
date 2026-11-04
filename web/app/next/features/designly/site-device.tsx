@@ -6,7 +6,10 @@ import { t } from '@/next/i18n';
 import type { IBrowser } from '@/next/features/designly/devices';
 
 interface IBarsProps {
-  browser: IBrowser;
+  /** The browser's bars; null without them (turned off, or a page from the home screen). */
+  browser: IBrowser | null;
+  /** The status bar on top and the home indicator under the page. */
+  status: boolean;
   /** The host the browser's address shows. */
   host: string;
   /** A press on a folded bar unfolds the bars. */
@@ -14,23 +17,25 @@ interface IBarsProps {
 }
 
 /** Over the page: the status bar and, for a browser with its address on top, that bar. */
-export const PhoneTop = ({ browser, host, onUnfold }: IBarsProps) => (
+export const PhoneTop = ({ browser, status, host, onUnfold }: IBarsProps) => (
   <>
-    <div className="hx-pbar" aria-hidden="true">
-      <span className="hx-pbar__time">9:41</span>
-      <span className="hx-spacer" />
-      <span className="hx-pbar__sig">
-        <i />
-        <i />
-        <i />
-        <i />
-      </span>
-      <Icon name="wifi" size="sm" className="hx-pbar__wifi" />
-      <span className="hx-pbar__bat">
-        <i />
-      </span>
-    </div>
-    {browser.top && (
+    {status && (
+      <div className="hx-pbar" aria-hidden="true">
+        <span className="hx-pbar__time">9:41</span>
+        <span className="hx-spacer" />
+        <span className="hx-pbar__sig">
+          <i />
+          <i />
+          <i />
+          <i />
+        </span>
+        <Icon name="wifi" size="sm" className="hx-pbar__wifi" />
+        <span className="hx-pbar__bat">
+          <i />
+        </span>
+      </div>
+    )}
+    {browser?.top && (
       <div className="hx-pchrome" aria-hidden="true" onClick={onUnfold}>
         <span className="hx-pchrome__url">
           <Icon name="lock" size="sm" />
@@ -46,9 +51,9 @@ export const PhoneTop = ({ browser, host, onUnfold }: IBarsProps) => (
 const TOOLS = ['chevron-left', 'chevron-right', 'share', 'book-open', 'copy'] as const;
 
 /** Under the page: the browser's bottom bars of its kind, and the home indicator. */
-export const PhoneBottom = ({ browser, host, onUnfold }: IBarsProps) => (
+export const PhoneBottom = ({ browser, status, host, onUnfold }: IBarsProps) => (
   <>
-    {browser.id === 'ios26' && (
+    {browser?.id === 'ios26' && (
       <div className="hx-psafari" aria-hidden="true" onClick={onUnfold}>
         <span className="hx-psafari__btn">
           <Icon name="chevron-left" size="sm" />
@@ -59,7 +64,7 @@ export const PhoneBottom = ({ browser, host, onUnfold }: IBarsProps) => (
         </span>
       </div>
     )}
-    {browser.id === 'ios18' && (
+    {browser?.id === 'ios18' && (
       <div className="hx-ps18" aria-hidden="true" onClick={onUnfold}>
         <div className="hx-ps18__url">
           <span className="hx-ps18__aa">аА</span>
@@ -73,7 +78,7 @@ export const PhoneBottom = ({ browser, host, onUnfold }: IBarsProps) => (
         </div>
       </div>
     )}
-    {browser.id === 'sam85' && (
+    {browser?.id === 'sam85' && (
       <div className="hx-psam" aria-hidden="true" onClick={onUnfold}>
         <span className="hx-psam__url">
           <Icon name="house" size="sm" />
@@ -85,14 +90,14 @@ export const PhoneBottom = ({ browser, host, onUnfold }: IBarsProps) => (
         </span>
       </div>
     )}
-    {browser.bot && (
+    {browser?.bot && (
       <div className="hx-pbot" aria-hidden="true">
         {TOOLS.map((name) => (
           <Icon key={name} name={name} size="sm" />
         ))}
       </div>
     )}
-    <span className="hx-phome" aria-hidden="true" />
+    {status && <span className="hx-phome" aria-hidden="true" />}
   </>
 );
 

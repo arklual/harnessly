@@ -473,7 +473,7 @@
   "next.site.deviceGroups.phones": "Телефоны",
   "next.site.deviceGroups.tablets": "Планшеты",
   "next.site.deviceGroups.computers": "Компьютеры",
-  "next.site.chromeSwitch": "Строка состояния и браузер",
+  "next.site.chromeSwitch": "Панель браузера",
   "next.site.overviewOpen": "Открыть в этом размере",
   "next.site.browsers.ios26": "Safari · iOS 26",
   "next.site.browsersMeta.ios26": "пилюля снизу, при прокрутке сжимается",
@@ -1105,5 +1105,15 @@
     "other": "{n} задачи"
   },
   "next.made.more": "Ещё {n}",
-  "next.made.less": "Свернуть"
+  "next.made.less": "Свернуть",
+  "next.site.phonePill": "Телефон",
+  "next.site.phoneFrame": "Рамка устройства",
+  "next.site.phoneStatus": "Строка состояния",
+  "next.site.phoneBrowser": "Панель браузера",
+  "next.site.phoneTouch": "Как пальцем",
+  "next.site.phoneTouchTip": "Как пальцем: без наведения",
+  "next.site.phonePillReset": "Вернуть на место",
+  "next.site.phonePillHide": "Скрыть панель",
+  "next.site.phonePillShow": "Показать панель телефона",
+  "next.site.phonePillHint": "Панель можно перетащить в любое место"
 }

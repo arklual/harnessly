@@ -433,7 +433,7 @@
   "next.site.deviceGroups.phones": "Phones",
   "next.site.deviceGroups.tablets": "Tablets",
   "next.site.deviceGroups.computers": "Computers",
-  "next.site.chromeSwitch": "Status bar and browser",
+  "next.site.chromeSwitch": "Browser bar",
   "next.site.overviewOpen": "Open at this size",
   "next.site.browsers.ios26": "Safari · iOS 26",
   "next.site.browsersMeta.ios26": "a pill at the bottom, shrinks on scroll",
@@ -1043,5 +1043,15 @@
     "other": "{n} tasks"
   },
   "next.made.more": "{n} more",
-  "next.made.less": "Show less"
+  "next.made.less": "Show less",
+  "next.site.phonePill": "Phone",
+  "next.site.phoneFrame": "Device frame",
+  "next.site.phoneStatus": "Status bar",
+  "next.site.phoneBrowser": "Browser bar",
+  "next.site.phoneTouch": "Touch",
+  "next.site.phoneTouchTip": "Touch: no hover",
+  "next.site.phonePillReset": "Put it back",
+  "next.site.phonePillHide": "Hide the panel",
+  "next.site.phonePillShow": "Show the phone panel",
+  "next.site.phonePillHint": "Drag the panel anywhere"
 }

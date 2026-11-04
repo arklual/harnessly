@@ -1445,7 +1445,7 @@
     system-ui,
     sans-serif;
 }
-.hx-vp[data-ui='ipad'] .hx-pbar {
+.hx-vp[data-os='ipad'] .hx-pbar {
   padding: 0 22px;
   font-size: 13px;
 }
@@ -1477,7 +1477,7 @@
   margin: 10px 0;
   background: rgba(255, 255, 255, 0.7);
 }
-.hx-vp[data-ui='ipad'] .hx-phome {
+.hx-vp[data-os='ipad'] .hx-phome {
   width: 180px;
   margin-left: -90px;
 }
@@ -3503,11 +3503,145 @@
   color: var(--hx-fg-3);
   font-size: 11px;
 }
-/* The turn of a phone or a tablet beside the device (HRN-674); a narrow bar keeps it in the device's menu alone. */
-@media (max-width: 900px) {
-  .hx-browser__bar > .hx-browser__rot {
-    display: none;
+/* The phone's pill (HRN-674): beside a phone or a tablet, level with its top, standing up (phone-pill.tsx); lying along
+   the phone's top where its right has no room. Dragged like the zoom pill (floating-pill.tsx). */
+.hx-phonepill {
+  position: absolute;
+  right: var(--pill-r, 12px);
+  bottom: var(--pill-b, 12px);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  animation: hx-phonepill-in 260ms var(--hx-ease-out) backwards;
+}
+.hx-phonepill[data-axis='row'] {
+  flex-direction: row;
+}
+.hx-phonepill[data-state='closing'] {
+  animation: hx-phonepill-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
+}
+.hx-phonepill .hx-head-btn {
+  width: 30px;
+  height: 30px;
+  animation: none;
+}
+.hx-phonepill .hx-head-btn[aria-pressed='true'] {
+  background: var(--hx-accent-soft);
+  color: var(--hx-accent);
+}
+.hx-phonepill[data-dragging='true'] {
+  cursor: grabbing;
+  box-shadow:
+    var(--hx-shadow-overlay),
+    0 10px 28px rgba(12, 14, 34, 0.22);
+}
+.hx-phonepill[data-dragging='true'] * {
+  cursor: grabbing;
+}
+/* Standing up, its hints are beside it, on the side with room: over the buttons they would hide the next one. */
+.hx-phonepill[data-axis='col'] .hx-tipped > .hx-tip {
+  top: 50%;
+  bottom: auto;
+  left: calc(100% + 10px);
+  right: auto;
+  translate: none;
+  transform: translate(-4px, -50%) scale(0.98);
+}
+.hx-phonepill[data-axis='col'][data-side='start'] .hx-tipped > .hx-tip {
+  left: auto;
+  right: calc(100% + 10px);
+  transform: translate(4px, -50%) scale(0.98);
+}
+.hx-phonepill[data-axis='col'] .hx-tipped:hover > .hx-tip,
+.hx-phonepill[data-axis='col'] .hx-tipped:focus-visible > .hx-tip {
+  transform: translate(0, -50%) scale(1);
+}
+.hx-phonepill[data-dragging='true'] .hx-tip,
+.hx-phonepill[data-state='closing'] .hx-tip {
+  display: none;
+}
+/* Its settings, on a right click: under it or over it, toward the side of the canvas with room. */
+.hx-phonepill__menu {
+  top: calc(100% + 8px);
+  bottom: auto;
+  left: 0;
+  right: auto;
+  width: 248px;
+  cursor: default;
+  transform-origin: 20px 0;
+}
+.hx-phonepill[data-side='start'] .hx-phonepill__menu {
+  left: auto;
+  right: 0;
+  transform-origin: calc(100% - 20px) 0;
+}
+.hx-phonepill[data-drop='up'] .hx-phonepill__menu {
+  top: auto;
+  bottom: calc(100% + 8px);
+  transform-origin: 20px 100%;
+}
+.hx-phonepill[data-drop='up'][data-side='start'] .hx-phonepill__menu {
+  transform-origin: calc(100% - 20px) 100%;
+}
+.hx-phonepill__menu .hx-option {
+  justify-content: flex-start;
+}
+.hx-phonepill__opt .hx-switch {
+  margin-left: auto;
+  pointer-events: none;
+}
+@keyframes hx-phonepill-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
   }
+}
+@keyframes hx-phonepill-out {
+  to {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-phonepill,
+  .hx-phonepill[data-state='closing'] {
+    animation-duration: 1ms;
+  }
+}
+
+/* A phone without its case (the phone's pill): the screen alone, with its corners and a shadow to lift it off the
+   canvas; the case fades away rather than vanishing. */
+.hx-dev .device-frame,
+.hx-dev > :not(.device-frame),
+.hx-dev .device-screen {
+  transition:
+    background-color 260ms var(--hx-ease-out),
+    border-color 260ms var(--hx-ease-out),
+    box-shadow 260ms var(--hx-ease-out),
+    opacity 260ms var(--hx-ease-out);
+}
+.hx-dev.hx-dev[data-case='off'] .device-frame {
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+}
+.hx-dev[data-case='off'] > :not(.device-frame) {
+  opacity: 0;
+}
+.hx-dev[data-case='off'] .device-screen {
+  box-shadow:
+    0 0 0 1px var(--hx-border-strong),
+    0 20px 50px rgba(0, 0, 0, 0.25);
 }
 
 /* While the zoom pill is dragged, no frame takes the pointer: a fast move over the board must not drop the drag. */
@@ -3548,7 +3682,7 @@
   gap: 4px;
 }
 .hx-browser__bar[data-compact='true']
-  :is(.hx-browser__reload, .hx-browser__fwd, .hx-browser__rot, .hx-browser__dev, .hx-browser__path) {
+  :is(.hx-browser__reload, .hx-browser__fwd, .hx-browser__dev, .hx-browser__path) {
   display: none;
 }
 .hx-browser__bar[data-compact='true'] .hx-browser__addr {
