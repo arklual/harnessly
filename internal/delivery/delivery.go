@@ -23,7 +23,6 @@ import (
 // Host is the address a record is written under: it never resolves, it only says what the line is.
 const Host = "delivered.harnessly.invalid"
 
-
 // Info is a delivered file.
 type Info struct {
 	// Path is the real, absolute path.
