@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-04a.deckTerminal.title": "Терминал в чате проекта",
+  "next.whatsNew.2026-11-04a.deckTerminal.text": "В Sinopia терминал агента теперь открывается прямо из чата презентации, видео или макета.",
+  "next.whatsNew.2026-11-04a.startFiles.title": "Скриншоты при создании",
+  "next.whatsNew.2026-11-04a.startFiles.text": "В поле нового проекта скриншот можно вставить из буфера или перетащить, картинка видна сразу.",
   "next.whatsNew.2026-11-04.officialLogos.title": "Логотипы у всех сервисов",
   "next.whatsNew.2026-11-04.officialLogos.text": "YouTrack, Яндекс Трекер, Azure DevOps, MediaWiki, monday и Context7 в подключениях тоже показаны своими логотипами, а не буквами.",
   "next.whatsNew.2026-11-03h.brandIcons.title": "Логотипы сервисов в подключениях",

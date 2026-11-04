@@ -914,13 +914,17 @@
   bottom: -1px;
 }
 .hx-queue__main {
-  flex: 1 1 15rem;
+  /* Words alone give way on one line in a narrow chat (a deck's panel); a reason beside them needs the room. */
+  flex: 1 1 6rem;
   display: flex;
   align-items: baseline;
   gap: 8px;
   min-width: 0;
   /* What does not fit stays inside the cell: the note never reaches the button next to it. */
   overflow: hidden;
+}
+.hx-queue__main:has(.hx-queue__note) {
+  flex-basis: 15rem;
 }
 .hx-queue__text {
   min-width: 0;

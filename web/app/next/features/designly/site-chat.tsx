@@ -26,6 +26,7 @@ import {
   type TDropZone,
 } from '@/next/features/designly/site-drag';
 import { PANE_CHATS, type TPaneChat } from '@/next/features/designly/pane-chat';
+import { ChatTerminalButton } from '@/next/features/terminal/chat-terminal';
 import Icon from '@/next/ui/icon';
 import { RoundButton } from '@/next/ui/button';
 import { plural, t } from '@/next/i18n';
@@ -210,6 +211,7 @@ export const SiteChat = ({
               </span>
             </button>
           )}
+          <ChatTerminalButton />
           <button
             type="button"
             className="hx-head-btn hx-tipped hx-site__chat-x"
