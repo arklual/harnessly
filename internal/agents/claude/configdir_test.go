@@ -17,7 +17,7 @@ func TestDetectFollowsClaudeConfigDirOfTheProcess(t *testing.T) {
 	root := t.TempDir()
 	home := filepath.Join(root, "home")
 	cfg := filepath.Join(root, "cfg", "claude")
-	cwd := "/home/coder/workspace/ticksly"
+	cwd := "/home/coder/workspace/app"
 	const pid, id = 4242, "5d2f3c1a-0b6e-4c8e-9a51-2f6d8e1b7c90"
 	write := func(p, s string) {
 		t.Helper()

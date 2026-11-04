@@ -17,7 +17,7 @@ func TestTranscriptOfANewSessionIsLookedForAgain(t *testing.T) {
 	if got := e.entry().JSONLPath; got != "" {
 		t.Fatalf("no transcript on disk yet, got %q", got)
 	}
-	const transcript = "/home/coder/.claude/projects/-home-coder-workspace-ticksly/s.jsonl"
+	const transcript = "/home/coder/.claude/projects/-home-coder-workspace-app/s.jsonl"
 	e.claude.mu.Lock()
 	e.claude.detected = transcript
 	e.claude.mu.Unlock()
