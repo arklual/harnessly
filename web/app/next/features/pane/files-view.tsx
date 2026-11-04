@@ -27,6 +27,8 @@ export interface IFilesViewProps {
   onOpen: (path: string, kind: 'file' | 'directory') => void;
   /** Saves these paths: one file as it is, a folder or several as one zip. */
   onDownload: (paths: readonly string[]) => void;
+  /** Two picked files, one against the other. */
+  onCompare?: (a: string, b: string) => void;
   /** «…» of an entry, around the button that opens it. */
   menuOf?: (path: string, kind: 'file' | 'directory', trigger: ReactElement) => ReactNode;
 }
@@ -52,6 +54,7 @@ const FilesView = ({
   onRetry,
   onOpen,
   onDownload,
+  onCompare,
   menuOf,
 }: IFilesViewProps) => {
   const crumbs = [{ name: root.split('/').filter(Boolean).pop() ?? root, path: '' }, ...crumbsOf(path)];
@@ -67,6 +70,8 @@ const FilesView = ({
       return { at: path, paths: next };
     });
   const pickedList = [...(picking ?? [])];
+  const kindOf = (p: string) => listing?.entries.find((e) => e.path === p)?.kind;
+  const pair = pickedList.length === 2 && pickedList.every((p) => kindOf(p) === 'file') ? pickedList : null;
   return (
     <div className="hx-tv" data-tool="disk" data-file={file !== null || undefined}>
       <div className="hx-disk">
@@ -214,6 +219,18 @@ const FilesView = ({
             <Button size="sm" variant="ghost" onClick={() => setPicked(null)}>
               {t('next.files.pickCancel')}
             </Button>
+            {onCompare && pair && (
+              <Button
+                size="sm"
+                icon="git-compare"
+                onClick={() => {
+                  onCompare(pair[0], pair[1]);
+                  setPicked(null);
+                }}
+              >
+                {t('next.files.compare')}
+              </Button>
+            )}
             <Button
               size="sm"
               variant="primary"

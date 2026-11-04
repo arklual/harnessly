@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-04m.diff.title": "Compare files",
+  "next.whatsNew.2026-11-04m.diff.text": "An open file's «…» menu has Compare with git: changes show side by side or inline. Two files checked in Files compare with the Compare button.",
+  "next.whatsNew.2026-11-04m.askCode.title": "Ask the agent about code",
+  "next.whatsNew.2026-11-04m.askCode.text": "Select code in the editor and press Ask the agent, Explain or Fix. The selection, with its path and line numbers, goes to the chat field. Find and replace opens from the magnifier button.",
   "next.whatsNew.2026-11-04l.netPill.title": "«No connection» on a phone",
   "next.whatsNew.2026-11-04l.netPill.text": "The reconnect pill fits a narrow screen: its button no longer runs off the edge.",
   "next.whatsNew.2026-11-04l.phonePill.title": "Phone settings beside the phone",

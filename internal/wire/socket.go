@@ -79,6 +79,9 @@ type Server struct {
 	// file whole or in ranges, a folder or several paths as one zip made while it is sent (HRN-679). It writes the
 	// answer itself, with no time budget: a download may take as long as it takes. nil: a 404.
 	Download func(w http.ResponseWriter, r *http.Request, conv string)
+	// GitSide answers GET .../file-git?path=<p>[&ref=HEAD]: a file as a git revision has it, for the editor's diff
+	// (HRN-679). nil: a 404.
+	GitSide func(w http.ResponseWriter, r *http.Request, conv string)
 	// Files reads the folders of the conversations: .../files lists a folder, .../file reads a text file. nil: both are
 	// 404s.
 	Files FilesSource

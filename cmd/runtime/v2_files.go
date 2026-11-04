@@ -252,3 +252,36 @@ func (f *v2Files) touchedOrDelivered(ctx context.Context, conv, abs string) bool
 	}
 	return false
 }
+
+// ServeGitSide answers GET .../file-git?path=…[&ref=HEAD]: the file as the revision has it, for the editor's diff
+// (HRN-679). The file is placed as File places it (the folder's, or an absolute one it may open); the other side is the
+// editor's own text, unsaved edits too.
+func (f *v2Files) ServeGitSide(w http.ResponseWriter, r *http.Request, conv string) {
+	w.Header().Set("Cache-Control", "no-store")
+	fail := func(status int, text string) { files.WriteJSON(w, r, status, files.Error(text)) }
+	q := r.URL.Query()
+	ref, ok := files.Ref(q["ref"], "HEAD")
+	if !ok || ref == "WORKTREE" || len(q["path"]) != 1 || q.Get("path") == "" {
+		fail(http.StatusBadRequest, locale.Pick("A file and a revision are required", "Нужны файл и ревизия"))
+		return
+	}
+	root, rel, err := f.place(r.Context(), conv, q.Get("path"))
+	if err != nil {
+		fail(http.StatusNotFound, locale.Pick("No such conversation", "Такого чата нет"))
+		return
+	}
+	abs, ee := files.ProjectFilePath(root, rel)
+	if ee != nil {
+		fail(ee.Status, ee.Text)
+		return
+	}
+	if f.access != nil && f.access.Secret(abs) {
+		fail(http.StatusForbidden, locale.Pick("This file cannot be opened from the workspace", "Этот файл нельзя открыть из рабочего пространства"))
+		return
+	}
+	side, inRepo, tracked := files.GitBlob(abs, ref)
+	files.WriteJSON(w, r, http.StatusOK, files.Object{
+		{K: "ref", V: ref}, {K: "inRepo", V: inRepo}, {K: "tracked", V: tracked},
+		{K: "content", V: side.Content}, {K: "truncated", V: side.Truncated}, {K: "binary", V: side.Binary},
+	})
+}

@@ -11,7 +11,8 @@ export type TTab =
   | { id: string; kind: 'machine' }
   | { id: string; kind: 'designly'; design: string | null }
   | { id: string; kind: 'subagent'; focus: string | null }
-  | { id: string; kind: 'files'; path: string; file: boolean }
+  /** `against`: the file is shown against another state of it — 'git:<ref>' or the path of another file (HRN-679). */
+  | { id: string; kind: 'files'; path: string; file: boolean; against?: string }
   | { id: string; kind: 'shell'; terminal: string }
   /** An installed app's view; `view` null: the app's first view for the pane. */
   | { id: string; kind: 'app'; app: string; view: string | null }
