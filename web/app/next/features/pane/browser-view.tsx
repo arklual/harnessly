@@ -1,7 +1,13 @@
 // A browser tab of the pane (.hx-tbrowser): back, forward, reload, the omnibox; with no address yet, the pinned pages and
 // the servers that listen on the machine, the chat's own first. The page is the address opened in a preview slot.
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { DeviceMenu, MoreMenu, PickCard } from '@/next/features/pane/browser-tools';
+import {
+  DeviceMenu,
+  MoreMenu,
+  PickCard,
+  VaultMenu,
+  type IVaultView,
+} from '@/next/features/pane/browser-tools';
 import { AgentAsk, AgentBar, AgentCursor, type IAgentCursorAt } from '@/next/features/pane/agent-overlay';
 import SiteDevtools from '@/next/features/designly/site-devtools';
 import type { TDevTab } from '@/next/features/designly/devtools-data';
@@ -73,6 +79,8 @@ export interface IBrowserViewProps {
   agent: IBrowserAgentView | null;
   /** DevTools of the page under it; null where there are none. */
   devtools: IBrowserDevtools | null;
+  /** The safe's entries for the page's site; null where the safe has none for it. */
+  vault: IVaultView | null;
 }
 
 export interface IBrowserDevtools {
@@ -214,6 +222,9 @@ const BrowserView = (props: IBrowserViewProps) => {
                 {t('next.pane.pick')}
               </span>
             </button>
+          )}
+          {address !== '' && props.vault !== null && props.vault.entries.length > 0 && (
+            <VaultMenu {...props.vault} />
           )}
           {address !== '' && (
             <span className="hx-tbrowser__wide">

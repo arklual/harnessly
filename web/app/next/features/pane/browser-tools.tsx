@@ -74,6 +74,55 @@ export const DeviceMenu = ({ screen, onScreen }: IDeviceMenuProps) => {
   );
 };
 
+export interface IVaultView {
+  entries: { id: string; login: string; label: string | null }[];
+  /** A login is running: the menu waits for it. */
+  busy: boolean;
+  onLogin: (id: string) => void;
+}
+
+/** «Войти из сейфа»: the safe's entries for this site. Always a menu: the pick is the person's consent. */
+export const VaultMenu = ({ entries, busy, onLogin }: IVaultView) => {
+  const actions = useMenuActions();
+  const label = t('next.pane.vault');
+  return (
+    <Menu.Root actionsRef={actions}>
+      <Menu.Trigger
+        render={
+          <button
+            type="button"
+            className="hx-head-btn hx-tipped"
+            aria-label={label}
+            aria-disabled={busy || undefined}
+            data-active={busy || undefined}
+          >
+            <Icon name="key-round" size="sm" />
+            <span className="hx-tip" data-pos="below" data-align="end">
+              {label}
+            </span>
+          </button>
+        }
+      />
+      <MenuPanel actions={actions} className="hx-cmenu" label={label} align="end" menu="vault">
+        {entries.map((entry) => (
+          <Menu.Item
+            key={entry.id}
+            className="hx-cmenu__item"
+            aria-disabled={busy || undefined}
+            onClick={() => !busy && onLogin(entry.id)}
+          >
+            <Icon name="key-round" size="sm" />
+            <span className="hx-cmenu__txt">
+              {t('next.pane.vault.as', { login: entry.login })}
+              {entry.label ? ` · ${entry.label}` : ''}
+            </span>
+          </Menu.Item>
+        ))}
+      </MenuPanel>
+    </Menu.Root>
+  );
+};
+
 /** The card's exit, as long as hx-pick-out in pane.css. */
 export const PICK_CARD_OUT_MS = 160;
 const CARD_W = 300;

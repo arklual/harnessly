@@ -2,7 +2,12 @@
 // as it moves on, and the offer page's «Открыть» for a redirect to another site. Only messages of the tab's frame from
 // the slot's origin count.
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from 'react';
-import { readFrameMessage, type IFrameActed, type IFramePicked } from '@/next/features/pane/frame-bridge';
+import {
+  readFrameMessage,
+  type IFrameActed,
+  type IFramePicked,
+  type TFrameMessage,
+} from '@/next/features/pane/frame-bridge';
 
 /** An agent's action for the page's frame, as the slot's bridge reads `tk:act`. */
 export interface IFrameAct {
@@ -20,6 +25,14 @@ export interface IFrameAct {
 }
 
 type TWaiter = (acted: IFrameActed | null) => void;
+
+/** A message of the frame, by its kind. */
+export type TFrameMessageOf<K extends TFrameMessage['k']> = Extract<TFrameMessage, { k: K }>;
+
+interface IKindWaiter {
+  kind: TFrameMessage['k'];
+  heard: (message: TFrameMessage) => void;
+}
 
 interface IFrameBridgeArgs {
   frame: RefObject<HTMLIFrameElement | null>;
@@ -43,6 +56,14 @@ export const useFrameBridge = ({ frame, origin, onOpen, onRedirect }: IFrameBrid
   // The actions waiting for the frame's answer, and those waiting for the next page's hello.
   const acts = useRef(new Map<string, TWaiter>());
   const waitHello = useRef(new Set<() => void>());
+  const waitKind = useRef(new Set<IKindWaiter>());
+  // The nonce of the document that last said hello; a ref too, so a login reads it as it is now.
+  const [nonce, setNonce] = useState<string | null>(null);
+  const nonceNow = useRef<string | null>(null);
+  const setNonceNow = (next: string | null) => {
+    nonceNow.current = next;
+    setNonce(next);
+  };
 
   useEffect(() => {
     if (origin === null) return;
@@ -51,7 +72,9 @@ export const useFrameBridge = ({ frame, origin, onOpen, onRedirect }: IFrameBrid
       if (known === null || event.source !== known || event.origin !== origin) return;
       const message = readFrameMessage(event.data);
       if (!message) return;
+      for (const waiter of [...waitKind.current]) if (waiter.kind === message.k) waiter.heard(message);
       if (message.k === 'hello') {
+        setNonceNow(message.nonce);
         setPicking((on) => on ?? false);
         setUrl(message.url);
         setHellos((n) => n + 1);
@@ -66,7 +89,7 @@ export const useFrameBridge = ({ frame, origin, onOpen, onRedirect }: IFrameBrid
         setPicking(false);
         setPicked(message.picked);
       } else if (message.k === 'redirect') redirected(message.url);
-      else opened(message.url);
+      else if (message.k === 'open') opened(message.url);
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
@@ -99,6 +122,7 @@ export const useFrameBridge = ({ frame, origin, onOpen, onRedirect }: IFrameBrid
     onFrameLoad: () => {
       setPicking(null);
       setPicked(null);
+      setNonceNow(null);
       for (const waiter of [...acts.current.values()]) waiter(null);
       acts.current.clear();
     },
@@ -135,6 +159,30 @@ export const useFrameBridge = ({ frame, origin, onOpen, onRedirect }: IFrameBrid
         waitHello.current.add(heard);
       }),
     hellos,
+    /** The nonce of the document that last said hello; null before it did, or when it sent none. */
+    nonce,
+    /** The same, read now: for a flow that runs across several messages. */
+    nonceNow: (): string | null => nonceNow.current,
+    /** The next message of this kind from the frame, or null after timeoutMs. */
+    nextMessage: <K extends TFrameMessage['k']>(
+      kind: K,
+      timeoutMs: number,
+    ): Promise<TFrameMessageOf<K> | null> =>
+      new Promise((resolve) => {
+        const waiter: IKindWaiter = {
+          kind,
+          heard: (message) => {
+            window.clearTimeout(timer);
+            waitKind.current.delete(waiter);
+            resolve(message as TFrameMessageOf<K>);
+          },
+        };
+        const timer = window.setTimeout(() => {
+          waitKind.current.delete(waiter);
+          resolve(null);
+        }, timeoutMs);
+        waitKind.current.add(waiter);
+      }),
     /** Tells the page's bridge something that needs no answer. */
     post: (message: Record<string, unknown>) => {
       if (origin !== null) frame.current?.contentWindow?.postMessage(message, origin);
