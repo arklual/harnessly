@@ -24,6 +24,10 @@ import { followsRedirect, makeHops } from '@/next/features/pane/redirect-hop';
 import { appConfig } from '@/platform/config';
 import { draftsStore, setDraft } from '@/next/stores/drafts';
 import { toast } from '@/next/ui/toast';
+import { fetchSlotTarget, mintFillToken, VaultError } from '@/next/core/net/vault';
+import { useVaultEntries } from '@/next/stores/vault-entries';
+import { sameVaultOrigin } from '@/next/features/pane/vault-origin';
+import { performVaultLogin, VAULT_OUTCOME, type TVaultOutcome } from '@/next/features/pane/vault-login';
 import { useAgentActs } from '@/next/bindings/use-agent-acts';
 import { useDomBridge } from '@/next/features/designly/use-dom-bridge';
 import { DEV_TAB, type TDevTab } from '@/next/features/designly/devtools-data';
@@ -42,6 +46,28 @@ const personOf = (me: MeState): string | null => {
 };
 
 /** One browser tab: the page in its slot, asked for again on every address and reload. */
+/** What a login came to, in words. */
+const tellVault = (outcome: TVaultOutcome, login: string): void => {
+  switch (outcome.kind) {
+    case VAULT_OUTCOME.loggedIn:
+      toast(t('next.pane.vault.loggedIn', { login }), { tone: 'success' });
+      return;
+    case VAULT_OUTCOME.stillLogin:
+      toast(t('next.pane.vault.stillLogin'), { tone: 'warning' });
+      return;
+    case VAULT_OUTCOME.unverified:
+      toast(t('next.pane.vault.unverified'));
+      return;
+    case VAULT_OUTCOME.filled:
+      toast(t('next.pane.vault.filled'));
+      return;
+    case VAULT_OUTCOME.refused:
+      toast(t('next.pane.vault.refused', { reason: t(`next.pane.vault.reason.${outcome.reason}`) }), {
+        tone: 'error',
+      });
+  }
+};
+
 const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   const [reloadKey, setReloadKey] = useState(0);
   // A reload asked from outside the tab (the agent published the page again) is one more press of «Обновить».
@@ -191,6 +217,39 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   // machine has none outside.
   const siteOrigin = at?.target.kind === 'url' ? at.target.origin : null;
   const slotOrigin = slot?.key === key ? slot.origin : null;
+  // The safe's passwords for this site; a login is the person's pick, and its token is minted for this document only.
+  const vaultAll = useVaultEntries();
+  const [vaultBusy, setVaultBusy] = useState(false);
+  const vaultEntries =
+    siteOrigin !== null && slotOrigin !== null && vaultAll !== null
+      ? vaultAll.filter((entry) => sameVaultOrigin(entry.origin, siteOrigin))
+      : [];
+  const vaultLogin = async (id: string) => {
+    const entry = vaultEntries.find((one) => one.id === id);
+    if (!entry || siteOrigin === null || slotOrigin === null || vaultBusy) return;
+    setVaultBusy(true);
+    try {
+      tellVault(
+        await performVaultLogin(siteOrigin, {
+          target: siteOrigin,
+          slot: slotOrigin,
+          nonce: bridge.nonceNow(),
+          slotTarget: () => fetchSlotTarget(slotOrigin),
+          mint: (fill) => mintFillToken(entry.id, siteOrigin, fill, conv.machineId),
+          send: bridge.post,
+          next: bridge.nextMessage,
+        }),
+        entry.login,
+      );
+    } catch (failure) {
+      toast(failure instanceof VaultError ? failure.message : t('next.pane.vault.noAnswer'), {
+        tone: 'error',
+      });
+    } finally {
+      setVaultBusy(false);
+    }
+  };
+
   const pageUrl = (from: string | null): string | null => {
     if (!at) return null;
     if (from !== null && slotOrigin !== null) {
@@ -303,6 +362,11 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
       screen={screen}
       onScreen={setScreen}
       outsideUrl={outsideUrl}
+      vault={
+        vaultEntries.length > 0
+          ? { entries: vaultEntries, busy: vaultBusy, onLogin: (id) => void vaultLogin(id) }
+          : null
+      }
       devtools={{
         machine: conv.machineId,
         slot: slotOrigin,

@@ -16,7 +16,8 @@ export interface IFramePicked {
 }
 
 export type TFrameMessage =
-  | { k: 'hello'; url: string }
+  /** `nonce` names this document of the frame: a fill token is minted for it and dies with it. */
+  | { k: 'hello'; url: string; nonce: string | null }
   | { k: 'nav'; url: string; title: string }
   | { k: 'pick'; on: boolean }
   | { k: 'picked'; picked: IFramePicked }
@@ -25,7 +26,26 @@ export type TFrameMessage =
   /** The site redirected to another one: the offer page says so as it loads, before anyone presses anything. */
   | { k: 'redirect'; url: string }
   /** The outcome of an agent's action (`tk:act`); rect is its element's box in the page's viewport. */
-  | { k: 'acted'; acted: IFrameActed };
+  | { k: 'acted'; acted: IFrameActed }
+  /** The answer to `tk:probe-login`: whether the page asks for a password, and whether its form takes a fill. */
+  | { k: 'login-probe'; passwordField: boolean; fit: TFillFit }
+  /** The answer to `tk:fill`; the reason is never the value, only a word of the known set. */
+  | { k: 'filled'; ok: boolean; submitted: boolean; reason: TFillReason | null };
+
+export const FILL_REASONS = [
+  'no-form',
+  'not-login-form',
+  'foreign-action',
+  'service-worker',
+  'expired',
+  'moved',
+  'failed',
+] as const;
+export type TFillReason = (typeof FILL_REASONS)[number];
+export type TFillFit = 'ok' | TFillReason;
+
+const NONCE = /^[0-9a-f]{32}$/;
+const reasonOf = (v: unknown): TFillReason => FILL_REASONS.find((known) => known === v) ?? 'failed';
 
 export interface IFrameActed {
   id: string;
@@ -91,7 +111,8 @@ export const readFrameMessage = (data: unknown): TFrameMessage | null => {
   switch (data.type) {
     case 'tk:hello': {
       const url = httpUrl(data.url);
-      return url ? { k: 'hello', url } : null;
+      const nonce = typeof data.nonce === 'string' && NONCE.test(data.nonce) ? data.nonce : null;
+      return url ? { k: 'hello', url, nonce } : null;
     }
     case 'tk:nav': {
       const url = httpUrl(data.url);
@@ -116,6 +137,23 @@ export const readFrameMessage = (data: unknown): TFrameMessage | null => {
         ? {
             k: 'acted',
             acted: { id: data.id, ok: data.ok, text: str(data.text, MAX_ACTED), rect: rectOf(data.rect) },
+          }
+        : null;
+    case 'tk:login-probe':
+      return typeof data.passwordField === 'boolean'
+        ? {
+            k: 'login-probe',
+            passwordField: data.passwordField,
+            fit: data.fit === 'ok' ? 'ok' : reasonOf(data.fit),
+          }
+        : null;
+    case 'tk:filled':
+      return typeof data.ok === 'boolean' && typeof data.submitted === 'boolean'
+        ? {
+            k: 'filled',
+            ok: data.ok,
+            submitted: data.submitted,
+            reason: data.reason === undefined ? null : reasonOf(data.reason),
           }
         : null;
     default:

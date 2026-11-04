@@ -296,6 +296,14 @@ const SiteTabSample = () => {
       outsideUrl="https://stand-1.preview.example.com/events"
       agent={agent}
       devtools={devtools}
+      vault={{
+        entries: [
+          { id: 'v1', login: 'anna@example.com', label: null },
+          { id: 'v2', login: 'qa-robot', label: 'тестовый' },
+        ],
+        busy: false,
+        onLogin: () => {},
+      }}
     />
   );
 };
@@ -461,6 +469,7 @@ const GalleryPane = ({
           outsideUrl={null}
           agent={null}
           devtools={null}
+          vault={null}
         />
       )}
     </ToolPane>

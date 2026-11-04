@@ -126,4 +126,61 @@ describe('a device', () => {
     expect(screenFit({ w: 390, h: 844 }, { w: 2000, h: 2000 })).toBe(1);
     expect(screenFit({ w: 390, h: 844 }, { w: 390, h: 422 })).toBe(0.5);
   });
+
+  it('a hello with the nonce of its document, or without one', () => {
+    const nonce = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+    expect(readFrameMessage({ type: 'tk:hello', url: 'https://ai-7.x.com/', nonce })).toEqual({
+      k: 'hello',
+      url: 'https://ai-7.x.com/',
+      nonce,
+    });
+    expect(readFrameMessage({ type: 'tk:hello', url: 'https://ai-7.x.com/', nonce: 'XYZ' })).toEqual({
+      k: 'hello',
+      url: 'https://ai-7.x.com/',
+      nonce: null,
+    });
+    expect(readFrameMessage({ type: 'tk:hello', url: 'https://ai-7.x.com/' })).toEqual({
+      k: 'hello',
+      url: 'https://ai-7.x.com/',
+      nonce: null,
+    });
+  });
+
+  it('the answers of a login: the probe and the fill', () => {
+    expect(readFrameMessage({ type: 'tk:login-probe', passwordField: true, fit: 'ok' })).toEqual({
+      k: 'login-probe',
+      passwordField: true,
+      fit: 'ok',
+    });
+    expect(readFrameMessage({ type: 'tk:login-probe', passwordField: false, fit: 'no-form' })).toEqual({
+      k: 'login-probe',
+      passwordField: false,
+      fit: 'no-form',
+    });
+    expect(readFrameMessage({ type: 'tk:login-probe', passwordField: false, fit: 'strange' })).toEqual({
+      k: 'login-probe',
+      passwordField: false,
+      fit: 'failed',
+    });
+    expect(readFrameMessage({ type: 'tk:login-probe', passwordField: 'yes', fit: 'ok' })).toBeNull();
+    expect(readFrameMessage({ type: 'tk:filled', ok: true, submitted: true })).toEqual({
+      k: 'filled',
+      ok: true,
+      submitted: true,
+      reason: null,
+    });
+    expect(readFrameMessage({ type: 'tk:filled', ok: false, submitted: false, reason: 'moved' })).toEqual({
+      k: 'filled',
+      ok: false,
+      submitted: false,
+      reason: 'moved',
+    });
+    expect(readFrameMessage({ type: 'tk:filled', ok: false, submitted: false, reason: 'hunter2' })).toEqual({
+      k: 'filled',
+      ok: false,
+      submitted: false,
+      reason: 'failed',
+    });
+    expect(readFrameMessage({ type: 'tk:filled', ok: 1, submitted: false })).toBeNull();
+  });
 });
