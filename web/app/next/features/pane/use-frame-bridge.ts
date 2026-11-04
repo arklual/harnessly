@@ -15,6 +15,8 @@ export interface IFrameAct {
   dy?: number;
   ms?: number;
   submit?: boolean;
+  tool?: string;
+  input?: string;
 }
 
 type TWaiter = (acted: IFrameActed | null) => void;
