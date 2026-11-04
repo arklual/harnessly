@@ -87,6 +87,11 @@
     color 160ms ease,
     background 160ms ease,
     opacity 160ms ease;
+}
+/* A tab grows in once, when it opens (tab-strip.tsx keeps data-enter until its entrance has run). A tab moved to another
+   place (a drop, Alt+←/→) is taken out of the list and put back by React, and an animation of the tab itself would play
+   again from nothing: the moved tab would vanish and grow back under the pointer that has just let it go. */
+.hx-gtab[data-enter] {
   animation: hx-gtab-in 260ms var(--hx-ease-out) backwards;
 }
 /* The hover of a quiet tab: a pill inside it, as a browser's. */
@@ -378,6 +383,7 @@
     animation-iteration-count: infinite !important;
   }
   .hx-gtab,
+  .hx-gtab[data-enter],
   .hx-app.hx-app[data-peek] > .hx-sidebar {
     animation: none;
     transition: none;

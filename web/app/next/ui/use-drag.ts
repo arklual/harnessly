@@ -522,6 +522,7 @@ const useDrag = <TDrag extends string, TDrop extends string, TPlan>({
       }
       document.removeEventListener('touchmove', keepFromScrolling);
       document.removeEventListener('contextmenu', noMenu);
+      document.documentElement.removeAttribute('data-hand-drag');
       clear(t.box);
       list.removeAttribute('data-dragging');
       // The click that ends a drag on a row is not a click on it.
@@ -569,6 +570,9 @@ const useDrag = <TDrag extends string, TDrop extends string, TPlan>({
       list.setAttribute('data-drag-held', 'true');
       document.addEventListener('touchmove', keepFromScrolling, { passive: false });
       document.addEventListener('contextmenu', noMenu);
+      // No frame of the page takes the pointer meanwhile (ui.css): a fast move over a chat's preview or a design board
+      // under the list would hand the pointer's events to that frame's own document.
+      document.documentElement.setAttribute('data-hand-drag', 'true');
       if (latest.current.tracked) setDragging(true);
       if (t.pointerType === 'touch') navigator.vibrate?.(8);
       // The list keeps the pointer's events, so a pointer that leaves the window still ends the drag here.
