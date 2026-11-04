@@ -11,13 +11,17 @@ interface IBrowserAgentGroupProps {
   onUnblock: (host: string) => void;
 }
 
-/** A host as typed: with or without a scheme and a path; null when it is not one. */
+/** A host as typed, with or without a scheme and a path, the way the page's address names it (a single label and an
+ * IP address included); null when it is not one. */
 export const hostOf = (text: string): string | null => {
   const raw = text.trim().toLowerCase();
-  if (!raw) return null;
+  if (!raw || /\s/.test(raw)) return null;
   try {
-    const host = new URL(/^[a-z][a-z0-9+.-]*:\/\//.test(raw) ? raw : `https://${raw}`).hostname;
-    return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(host) ? host : null;
+    const host = new URL(/^[a-z][a-z0-9+.-]*:\/\//.test(raw) ? raw : `https://${raw}`).hostname.replace(
+      /\.$/,
+      '',
+    );
+    return host || null;
   } catch {
     return null;
   }
