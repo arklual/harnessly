@@ -17,6 +17,7 @@ import { ConfirmDialog } from '../teams/confirm';
 import {
   type Draft,
   dayBars,
+  deliveryText,
   draftChanged,
   draftOf,
   draftPatch,
@@ -301,6 +302,13 @@ export const CardDrawer = ({
           <p className="md-note">Месяц без вызовов. Если не нужно — уберите, агенту меньше читать.</p>
         )}
       </div>
+      {row.enabled && (
+        <div className="md-sec">
+          <div className="md-sec__t">На машинах</div>
+          <p className="md-note">{deliveryText(row.delivery, view.delivery)}</p>
+          {row.delivery?.message && <p className="md-note tm-err">Машина пишет: {row.delivery.message}</p>}
+        </div>
+      )}
       {locked ? (
         <div className="md-sec">
           <div className="md-sec__t">Кому доступно</div>
