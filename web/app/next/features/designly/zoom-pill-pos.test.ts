@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { clampPill, parsePill, PILL_DEFAULT, PILL_EDGE } from '@/next/features/designly/zoom-pill-pos';
+import {
+  besideBox,
+  BESIDE_GAP,
+  clampPill,
+  parsePill,
+  PILL_AXIS,
+  PILL_DEFAULT,
+  PILL_EDGE,
+} from '@/next/features/designly/zoom-pill-pos';
 
 describe('the zoom pill’s place', () => {
   const area = { w: 1000, h: 600 };
@@ -31,5 +39,24 @@ describe('the zoom pill’s place', () => {
     });
     expect(parsePill({ pos: { right: 'x' } })).toEqual(PILL_DEFAULT);
     expect(parsePill(null)).toEqual(PILL_DEFAULT);
+  });
+});
+
+describe('the phone’s pill by the phone', () => {
+  const area = { w: 1200, h: 800 };
+  const col = { w: 40, h: 180 };
+
+  it('stands on the phone’s right, level with its top', () => {
+    const at = besideBox(area, { left: 400, top: 60, right: 800 }, col);
+    expect(at.axis).toBe(PILL_AXIS.col);
+    // Its left edge is the gap past the phone, its top the phone's top.
+    expect(area.w - at.pos.right - col.w).toBe(800 + BESIDE_GAP);
+    expect(area.h - at.pos.bottom - col.h).toBe(60);
+  });
+
+  it('lies over the phone along its top when the right has no room', () => {
+    const at = besideBox(area, { left: 20, top: 100, right: 1180 }, col);
+    expect(at.axis).toBe(PILL_AXIS.row);
+    expect(at.pos).toEqual({ right: 20, bottom: area.h - 100 + BESIDE_GAP });
   });
 });

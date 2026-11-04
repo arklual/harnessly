@@ -49,6 +49,8 @@ export type TParentMessage =
    */
   | { type: 'tk:scroll-sync'; on: boolean }
   | { type: 'tk:scroll-to'; y: number }
+  /** The page is a phone's or a tablet's, touched (installTouch): no hover, the media of a touch screen, a fingertip. */
+  | { type: 'tk:touch'; on: boolean }
   /**
    * The blocks the parent pins its notes to: the bridge keeps telling where each one shows (`tk:anchored`) while the page
    * scrolls, moves or covers it. An empty set stops it.
@@ -217,6 +219,8 @@ export const parseParentMessage = (data: unknown): TParentMessage | null => {
     return { type: 'tk:canvas', on: message.on };
   if (message.type === 'tk:scroll-sync' && typeof message.on === 'boolean')
     return { type: 'tk:scroll-sync', on: message.on };
+  if (message.type === 'tk:touch' && typeof message.on === 'boolean')
+    return { type: 'tk:touch', on: message.on };
   if (
     message.type === 'tk:scroll-to' &&
     typeof message.y === 'number' &&
@@ -1102,6 +1106,135 @@ export const isRuntimeUi = (path: readonly unknown[]): boolean =>
  * Messaging with the parent page: only to `win.parent` with its origin as the target, only from it with that
  * origin. Nothing from a message is executed: the bridge reads the DOM, scrolls and draws one highlight box.
  */
+/** A selector that never matches while hovered: each `:hover` of it asks for an element that is none (`:not(*)`). */
+export const untouchSelector = (selector: string): string =>
+  selector.replace(/:hover(?![\w-])/g, ':hover:not(*)');
+
+/** A media query as a touch screen reads it, on a computer with a mouse: `hover` and `pointer` turned the other way. */
+export const touchMedia = (text: string): string =>
+  text
+    .replace(
+      /\b(any-)?hover\s*:\s*(hover|none)\b/gi,
+      (_all: string, any: string | undefined, value: string) =>
+        `${any ?? ''}hover: ${value.toLowerCase() === 'hover' ? 'none' : 'hover'}`,
+    )
+    .replace(
+      /\b(any-)?pointer\s*:\s*(fine|coarse)\b/gi,
+      (_all: string, any: string | undefined, value: string) =>
+        `${any ?? ''}pointer: ${value.toLowerCase() === 'fine' ? 'coarse' : 'fine'}`,
+    );
+
+/**
+ * A phone's or a tablet's page on a design's canvas, touched (`tk:touch`): no rule of the page answers hover, the media of
+ * `hover` and `pointer` read as a touch screen's (only where this computer is one with a mouse), and the pointer is a
+ * fingertip. The sheets the page adds later are taken as they come; off, every rule is given back what it had.
+ */
+export const installTouch = (win: any, doc: any, core: any): ((on: boolean) => void) => {
+  let changed: { target: any; key: 'selectorText' | 'mediaText'; was: string }[] = [];
+  let seen = new WeakSet<object>();
+  let counts = new WeakMap<object, number>();
+  let on = false;
+  let cursor: any = null;
+  let observer: any = null;
+  let timer = 0;
+  const mouse = (() => {
+    try {
+      return win.matchMedia('(hover: hover)').matches === true;
+    } catch {
+      return false;
+    }
+  })();
+  const rulesOf = (owner: any): any[] => {
+    try {
+      return Array.from(owner.cssRules ?? []);
+    } catch {
+      // A sheet of another origin keeps its rules to itself.
+      return [];
+    }
+  };
+  const change = (target: any, key: 'selectorText' | 'mediaText', next: string) => {
+    const was = String(target[key]);
+    if (next === was) return;
+    try {
+      target[key] = next;
+      changed.push({ target, key, was });
+    } catch {
+      // A rule the browser does not let be changed stays as it is.
+    }
+  };
+  const visit = (rules: any[]) => {
+    for (const rule of rules) {
+      if (!seen.has(rule)) {
+        seen.add(rule);
+        if (typeof rule.selectorText === 'string' && rule.selectorText.includes(':hover'))
+          change(rule, 'selectorText', core.untouchSelector(rule.selectorText));
+        if (mouse && rule.media && typeof rule.media.mediaText === 'string' && rule.cssRules)
+          change(rule.media, 'mediaText', core.touchMedia(rule.media.mediaText));
+      }
+      if (rule.cssRules) visit(rulesOf(rule));
+    }
+  };
+  const sweep = () => {
+    timer = 0;
+    for (const sheet of Array.from(doc.styleSheets ?? []) as any[]) {
+      const rules = rulesOf(sheet);
+      // A sheet read already, with as many rules as then, has nothing new.
+      if (counts.get(sheet) === rules.length) continue;
+      counts.set(sheet, rules.length);
+      visit(rules);
+    }
+  };
+  const later = () => {
+    if (!timer) timer = win.setTimeout(sweep, 120);
+  };
+  const styles = (nodes: any) =>
+    Array.from(nodes ?? []).some((node: any) => node.nodeName === 'STYLE' || node.nodeName === 'LINK');
+  return (next: boolean) => {
+    if (next === on) return;
+    on = next;
+    if (on) {
+      cursor = doc.createElement('style');
+      cursor.setAttribute('data-tk-touch', '');
+      cursor.textContent =
+        'html,html *{cursor:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2728%27 height=%2728%27%3E%3Ccircle cx=%2714%27 cy=%2714%27 r=%2711%27 fill=%27rgba(120,120,130,.35)%27 stroke=%27white%27 stroke-width=%272%27/%3E%3C/svg%3E") 14 14,pointer!important}';
+      (doc.head ?? doc.documentElement).appendChild(cursor);
+      sweep();
+      // A sheet added, a <link> loaded or a <style> rewritten later is read in a moment.
+      observer = new win.MutationObserver((records: any[]) => {
+        if (
+          records.some(
+            (r) =>
+              styles(r.addedNodes) ||
+              (r.type === 'characterData' && r.target.parentNode?.nodeName === 'STYLE') ||
+              r.target?.nodeName === 'STYLE',
+          )
+        )
+          later();
+      });
+      observer.observe(doc.documentElement, { childList: true, subtree: true, characterData: true });
+      doc.addEventListener('load', later, true);
+      return;
+    }
+    observer?.disconnect();
+    observer = null;
+    doc.removeEventListener('load', later, true);
+    if (timer) win.clearTimeout(timer);
+    timer = 0;
+    cursor?.remove();
+    cursor = null;
+    for (const { target, key, was } of changed.reverse()) {
+      try {
+        target[key] = was;
+      } catch {
+        // Gone with its sheet.
+      }
+    }
+    changed = [];
+    seen = new WeakSet();
+    counts = new WeakMap();
+  };
+};
+
 export const installBridge = (win: any, doc: any, parentOrigin: string, core: any): void => {
   // Taken before any script of the page runs (the bridge is the first one in <head>): the page cannot swap them later.
   const parent = win.parent;
@@ -1111,6 +1244,7 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
   const bound = { ...core.captureNatives(win), origin: win.location.origin, parent };
   const post = (message: Record<string, unknown>) => parent.postMessage(message, parentOrigin);
   const actRefs = core.makeActRefs();
+  const setTouch = core.installTouch(win, doc, core);
   let lastUrl = win.location.href;
   let picking = false;
   let box: any = null;
@@ -1493,6 +1627,7 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
           });
         }
       } else if (message.type === 'tk:scroll-sync') syncScroll = message.on;
+      else if (message.type === 'tk:touch') setTouch(message.on);
       else if (message.type === 'tk:scroll-to') win.scrollTo({ top: message.y, behavior: 'instant' });
       else if (message.type === 'tk:canvas') {
         canvas = message.on;
