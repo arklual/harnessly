@@ -42,8 +42,14 @@ func (q *req) delivery(tenants []store.Space, team string) (Delivery, map[string
 				continue
 			}
 			d.Machines++
+			want := MachineItems(q.w, sp.ID, m.TeamID)
 			st, err := q.st.EnvStateByMachine(q.ctx, m.ID)
 			if store.IsNotFound(err) || (err == nil && st.At.IsZero()) {
+				// The hub sends no first empty list, so a machine that should hold nothing and never got anything holds
+				// what it should.
+				if len(want) == 0 {
+					d.Current++
+				}
 				continue
 			}
 			if err != nil {
@@ -53,7 +59,7 @@ func (q *req) delivery(tenants []store.Space, team string) (Delivery, map[string
 			if ms := st.At.UnixMilli(); ms > last {
 				last = ms
 			}
-			if st.Hash != hubproto.EnvHash(MachineItems(q.w, sp.ID, m.TeamID)) {
+			if st.Hash != hubproto.EnvHash(want) {
 				continue
 			}
 			d.Current++

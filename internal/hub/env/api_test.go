@@ -770,3 +770,13 @@ func TestDeliveryOnTheScreen(t *testing.T) {
 		t.Errorf("team = %+v", d)
 	}
 }
+
+// With nothing in the environment a machine holds what it should without ever reporting: the hub sends no first
+// empty list.
+func TestDeliveryOfAnEmptyEnvironment(t *testing.T) {
+	a := newAcme(t)
+	a.anna.Machine(a.tenant, nil)
+	if d := a.layers(t, a.anna, "?scope="+a.tenant).Delivery; d.Machines != 1 || d.Reported != 0 || d.Current != 1 {
+		t.Errorf("delivery = %+v", d)
+	}
+}

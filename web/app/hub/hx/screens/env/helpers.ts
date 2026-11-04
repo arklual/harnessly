@@ -107,10 +107,12 @@ export interface Tile {
 const machines = (n: number): string => `${n} ${plural(n, 'машине', 'машинах', 'машинах')}`;
 
 /** How far the list got: how many of the screen's machines hold the current one. */
-export const deliveryTile = (d: EnvDelivery): Tile => {
+export const deliveryTile = (d: EnvDelivery, total: number): Tile => {
   const behind = Math.max(0, d.machines - d.current);
   let value: string;
   if (d.machines === 0) value = 'машин пока нет';
+  else if (total === 0)
+    value = `доставлять пока нечего · ${d.machines} ${plural(d.machines, 'машина', 'машины', 'машин')}`;
   else if (behind === 0) value = `${d.current} из ${d.machines} — у всех свежий список`;
   else if (d.reported === 0) value = `0 из ${d.machines} — машины ещё не отвечали`;
   else value = `${d.current} из ${d.machines} · ${behind} ещё не получили`;
@@ -202,7 +204,7 @@ export const tilesOf = (view: EnvResponse): Tile[] => {
         ],
       },
     },
-    deliveryTile(view.delivery),
+    deliveryTile(view.delivery, view.summary.total),
   ];
 };
 
