@@ -4,11 +4,12 @@
 // «Передать владение» (the owner, the lead and the admin of a team resource). One who may only look gets the address,
 // «Копировать ссылку» and «Попросить правку». Views slide in inside the dialog; on the phone it is a bottom sheet whose
 // head stays while its body scrolls, lifted over the keyboard. Every change waits for the gateway.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import AccessLinks from '@/next/features/designly/access/access-links';
-import AccessLog from '@/next/features/designly/access/access-log';
+import AccessLog, { type ILogNames } from '@/next/features/designly/access/access-log';
 import { EMAIL, type IProjectAccess } from '@/next/features/designly/access/api';
 import type { IScopePage } from '@/next/features/designly/access/link-scope';
+import { LINK_KIND, type ILinkContext } from '@/next/features/designly/access/link-form';
 import PersonField from '@/next/features/designly/access/person-field';
 import ResourceAdd from '@/next/features/designly/access/resource-add';
 import {
@@ -22,6 +23,7 @@ import ResourcePeople, {
   ResourceRequests,
   type IResourceSection,
 } from '@/next/features/designly/access/resource-people';
+import { LinkScreen, ResourceLinks, useLinksScreen } from '@/next/features/designly/access/resource-links';
 import { Frame } from '@/next/features/designly/access/share-dialog';
 import { useAction } from '@/next/features/designly/access/use-action';
 import { useMe } from '@/next/stores/me';
@@ -35,12 +37,13 @@ import type { TAccessFocus } from '@/next/routes/routes';
 import { t } from '@/next/i18n';
 import '@/next/styles/design-access.css';
 
-const VIEW = { log: 'log', transfer: 'transfer', links: 'links', publish: 'publish' } as const;
+const VIEW = { log: 'log', transfer: 'transfer', links: 'links', link: 'link', publish: 'publish' } as const;
 type TView = (typeof VIEW)[keyof typeof VIEW];
 const VIEW_TITLE: Record<TView, string> = {
   log: 'next.access.history',
   transfer: 'next.access.transferTitle',
   links: 'next.access.linksTitle',
+  link: 'next.access.linkNew',
   publish: 'next.publish.section',
 };
 /** A view leaves in this long (styles/design-access.css, .hx-acc-view--sub[data-state='closing']). */
@@ -63,6 +66,8 @@ export interface IResourceShareProps {
   links?: ILegacyLinks;
   /** «Опубликовать как сайт», last, where the design may be published as a site. */
   publish?: IPublishState;
+  /** What the screen of a link knows of the thing shared (stage «г»): its kind, pages, slides, formats, look. */
+  linkContext?: ILinkContext;
 }
 
 export interface ILegacyLinks {
@@ -295,6 +300,16 @@ const Looker = ({ props, address }: { props: IResourceSection; address: string }
   );
 };
 
+const DOC_LINKS: ILinkContext = { kind: LINK_KIND.doc };
+
+/** The names the history shows for ids: the teams the view knows and its links. */
+const logNamesOf = (view: IResourceView): ILogNames => {
+  const teams = new Map<string, string>();
+  if (view.homeTeam) teams.set(view.homeTeam.teamId, view.homeTeam.name);
+  for (const grant of view.grants ?? []) if (grant.type === 'team') teams.set(grant.id, grant.name);
+  return { teams, links: new Map((view.links ?? []).map((link) => [link.id, link.forWhom])) };
+};
+
 const ResourceShare = ({
   open,
   onClose,
@@ -307,6 +322,7 @@ const ResourceShare = ({
   focus = null,
   links,
   publish,
+  linkContext = DOC_LINKS,
 }: IResourceShareProps) => {
   const action = useAction();
   const me = useMe();
@@ -317,6 +333,10 @@ const ResourceShare = ({
   const shown = usePresence(sub, VIEW_OUT_MS);
   const props: IResourceSection = { target, view, action, onNext };
   const manages = view.canManage;
+  const linkForm = useId();
+  const screen = useLinksScreen({ target, view, ctx: linkContext, action, onNext });
+  // The gateway of stage «г» answers the links in the view; an older one keeps them on their older routes.
+  const ownLinks = view.links !== undefined;
   useSheetKeyboard(body, open && phone);
 
   // The dialog opens again on its main view.
@@ -357,7 +377,16 @@ const ResourceShare = ({
               <ResourceAdd {...props} inputRef={field} />
               <ResourceRequests {...props} />
               <ResourcePeople {...props} me={me.k === 'ready' ? me.me.email : null} />
-              {links && (
+              {ownLinks && (
+                <ResourceLinks
+                  {...props}
+                  ctx={linkContext}
+                  me={me.k === 'ready' ? me.me.email : null}
+                  screen={screen}
+                  onOpen={() => go(VIEW.link)}
+                />
+              )}
+              {!ownLinks && links && (
                 <section className="hx-acc-sec" data-section="links">
                   <h3 className="hx-acc-sec__title">{t('next.access.guestLinks')}</h3>
                   <button type="button" className="hx-acc-row hx-acc-golinks" onClick={() => go(VIEW.links)}>
@@ -387,11 +416,29 @@ const ResourceShare = ({
                   >
                     <Icon name="arrow-left" />
                   </button>
-                  <h3 className="hx-acc-back__title">{t(VIEW_TITLE[shown.value])}</h3>
+                  <h3 className="hx-acc-back__title">
+                    {shown.value === VIEW.link && screen.editing
+                      ? t('next.access.links.editTitle')
+                      : t(VIEW_TITLE[shown.value])}
+                  </h3>
                 </div>
-                {shown.value === VIEW.log && <AccessLog project={target.id} kind={target.kind} />}
+                {shown.value === VIEW.log && (
+                  <AccessLog project={target.id} kind={target.kind} names={logNamesOf(view)} />
+                )}
                 {shown.value === VIEW.transfer && <Transfer props={props} onDone={() => go(null)} />}
                 {shown.value === VIEW.links && links && <LegacyLinks links={links} />}
+                {shown.value === VIEW.link && (
+                  <LinkScreen
+                    id={linkForm}
+                    screen={screen}
+                    ctx={linkContext}
+                    onSubmit={() =>
+                      void screen.submit().then((done) => {
+                        if (done) go(null);
+                      })
+                    }
+                  />
+                )}
                 {shown.value === VIEW.publish && publish && <PublishForm state={publish} />}
               </div>
             )}
@@ -405,17 +452,34 @@ const ResourceShare = ({
           </p>
         )}
       </div>
-      <div className="hx-modal__foot hx-acc-foot">
-        <div className="hx-acc-foot__left">
-          <button type="button" className="hx-btn" data-variant="ghost" data-size="sm" onClick={onCopyLink}>
+      {sub === VIEW.link ? (
+        <div className="hx-modal__foot hx-acc-foot hx-acc-foot--full">
+          <button
+            type="submit"
+            form={linkForm}
+            className="hx-btn"
+            data-variant="primary"
+            data-busy={action.busy === 'link-save'}
+            disabled={action.busy !== null}
+          >
             <Icon name="link" size="sm" />
-            <span>{t('next.access.copyLink')}</span>
+            <span>{screen.editing ? t('next.access.links.save') : t('next.access.links.create')}</span>
+            <span className="hx-gate__spin" aria-hidden="true" />
           </button>
         </div>
-        <button type="button" className="hx-btn" data-variant="primary" data-size="sm" onClick={onClose}>
-          {t('next.access.done')}
-        </button>
-      </div>
+      ) : (
+        <div className="hx-modal__foot hx-acc-foot">
+          <div className="hx-acc-foot__left">
+            <button type="button" className="hx-btn" data-variant="ghost" data-size="sm" onClick={onCopyLink}>
+              <Icon name="link" size="sm" />
+              <span>{t('next.access.copyLink')}</span>
+            </button>
+          </div>
+          <button type="button" className="hx-btn" data-variant="primary" data-size="sm" onClick={onClose}>
+            {t('next.access.done')}
+          </button>
+        </div>
+      )}
     </Frame>
   );
 };

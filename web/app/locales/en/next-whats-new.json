@@ -295,5 +295,11 @@
   "next.whatsNew.2026-10-27.full.title": "Shared designs open full screen",
   "next.whatsNew.2026-10-27.full.text": "Guests see the design without panels, and comment on a phone by pressing and holding.",
   "next.whatsNew.2026-10-27.version.title": "Link to one version",
-  "next.whatsNew.2026-10-27.version.text": "In «Share»: always the latest or this version — and only the pages you choose."
+  "next.whatsNew.2026-10-27.version.text": "In «Share»: always the latest or this version — and only the pages you choose.",
+  "next.whatsNew.2026-11-05e.guestLinks.title": "A link without sign-in for each person",
+  "next.whatsNew.2026-11-05e.guestLinks.text": "«Share» of a design has «Links without sign-in»: who the link is for, view or comment, how long. Copy it any time, switch it off and on again, and see whether it was opened.",
+  "next.whatsNew.2026-11-05e.guestLinkSettings.title": "How a link opens",
+  "next.whatsNew.2026-11-05e.guestLinkSettings.text": "«More» of a link: on a computer or a phone, which pages and which version — this one or always the latest.",
+  "next.whatsNew.2026-11-05e.siteAddress.title": "The site's address stays",
+  "next.whatsNew.2026-11-05e.siteAddress.text": "«Publish as a site» remembers the published site after the page reloads."
 }

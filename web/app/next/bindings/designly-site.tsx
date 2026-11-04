@@ -12,6 +12,8 @@ import SiteView, {
 import { ACCESS, useProjectAccess } from '@/next/features/designly/access/use-access';
 import { ROLE, claimOwnership, fetchAccess } from '@/next/features/designly/access/api';
 import ShareDialog from '@/next/features/designly/access/share-dialog';
+import { guestViewOf } from '@/next/features/designly/access/guest-view';
+import { LINK_KIND } from '@/next/features/designly/access/link-form';
 import ResourceShare from '@/next/features/designly/access/resource-share';
 import { useResourceView } from '@/next/features/designly/access/use-resource';
 import PublishSection from '@/next/features/designly/publish/publish-section';
@@ -468,6 +470,12 @@ const DesignlySiteBody = ({
     project: id,
     title: project?.design.title ?? '',
     pages: boards ?? [],
+    enabled:
+      gate.state.k === ACCESS.ready &&
+      gate.state.access.canManage &&
+      !!project &&
+      project.design.kind !== 'slides' &&
+      project.design.kind !== 'video',
   });
   // The one dialog for a design page (decks and videos move in stage «д»), once the gateway answers its API and the
   // project has an owner; a project without one is still claimed in the older dialog.
@@ -707,6 +715,7 @@ const DesignlySiteBody = ({
             pages: boards,
           }}
           publish={mayPublish ? sitePublish : undefined}
+          linkContext={{ kind: LINK_KIND.design, pages: boards, look: guestViewOf(id) }}
         />
       )}
       {gated !== null && oneDialog === null && (

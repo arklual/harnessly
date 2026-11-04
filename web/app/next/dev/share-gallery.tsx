@@ -16,7 +16,8 @@ import { pinLocale } from '@/next/i18n';
 import ShareDialog from '@/next/features/designly/access/share-dialog';
 import ResourceShare from '@/next/features/designly/access/resource-share';
 import type { IProjectAccess, TGrantRole } from '@/next/features/designly/access/api';
-import type { IGrant, IResourceView } from '@/next/features/designly/access/resource-api';
+import type { IAccessLink, IGrant, IResourceView } from '@/next/features/designly/access/resource-api';
+import { LINK_KIND } from '@/next/features/designly/access/link-form';
 import { usePublish } from '@/next/features/designly/publish/use-publish';
 import type { MachineId } from '@/next/protocol/v2';
 import { PortalContext } from '@/next/ui/portal';
@@ -108,6 +109,57 @@ const HITS = [
   { id: 'nikita@example.com', name: 'Никита' },
 ];
 
+const LINKS: IAccessLink[] = [
+  {
+    id: 'l1',
+    forWhom: 'Иван, инвестор',
+    rights: 'view',
+    expiresAt: '2026-11-11T20:59:59Z',
+    disabledAt: null,
+    opens: 3,
+    lastOpenedAt: new Date(Date.now() - DAY_MS).toISOString(),
+    createdAt: '2026-11-01T10:00:00Z',
+    createdBy: 'peter@example.com',
+    comments: 0,
+    options: { device: 'fill' },
+    version: 'pinned',
+    pages: null,
+    copyable: true,
+  },
+  {
+    id: 'l2',
+    forWhom: 'Агентство, правки',
+    rights: 'comment',
+    expiresAt: null,
+    disabledAt: null,
+    opens: 0,
+    lastOpenedAt: null,
+    createdAt: '2026-10-28T10:00:00Z',
+    createdBy: 'peter@example.com',
+    comments: 2,
+    options: { device: 'ip14' },
+    version: 'latest',
+    pages: ['index.dc.html'],
+    copyable: false,
+  },
+  {
+    id: 'l3',
+    forWhom: 'Кастдев, октябрь',
+    rights: 'view',
+    expiresAt: '2026-10-30T20:59:59Z',
+    disabledAt: '2026-10-25T10:00:00Z',
+    opens: 1,
+    lastOpenedAt: '2026-10-24T10:00:00Z',
+    createdAt: '2026-10-20T10:00:00Z',
+    createdBy: 'ivan@example.com',
+    comments: 0,
+    options: {},
+    version: 'pinned',
+    pages: null,
+    copyable: true,
+  },
+];
+
 const ONE: IResourceView = {
   resource: { kind: 'design', id: 'landing', subkind: 'site', title: 'Лендинг фестиваля' },
   stored: true,
@@ -158,6 +210,7 @@ const ONE: IResourceView = {
       createdAt: '2026-10-24T10:00:00Z',
     },
   ],
+  links: LINKS,
   myRequest: null,
 };
 
@@ -266,6 +319,7 @@ const playOne = (box: { view: IResourceView }) => {
     const url = String(input);
     const answer = (body: unknown) =>
       new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+    if (url.includes('/design/published')) return answer({ site: null });
     if (url.includes('/design/publish')) {
       await new Promise((resolve) => setTimeout(resolve, 600));
       const body = JSON.parse(String(init?.body ?? '{}')) as { name?: string };
@@ -290,6 +344,33 @@ const playOne = (box: { view: IResourceView }) => {
     await new Promise((resolve) => setTimeout(resolve, 350));
     const v = box.view;
     if (what === 'log') return answer({ log: LOG });
+    if (what === 'links') {
+      const all = v.links ?? [];
+      if (type && key === 'address') return answer({ url: `https://ai.example.com/s/${type}` });
+      if (type && method === 'PATCH') {
+        const changed = all.find((l) => l.id === type)!;
+        const next = {
+          ...changed,
+          ...(body as Partial<IAccessLink>),
+          disabledAt: body.disabled ? new Date().toISOString() : null,
+        };
+        box.view = { ...v, links: all.map((l) => (l.id === type ? next : l)) };
+        return answer({ link: next });
+      }
+      if (!type && method === 'POST') {
+        const fresh: IAccessLink = {
+          ...LINKS[0]!,
+          ...(body as Partial<IAccessLink>),
+          id: `n${all.length + 1}`,
+          opens: 0,
+          lastOpenedAt: null,
+          expiresAt: until(body.ttl),
+          createdAt: new Date().toISOString(),
+        };
+        box.view = { ...v, links: [fresh, ...all] };
+        return answer({ link: fresh, url: `https://ai.example.com/s/${fresh.id}` });
+      }
+    }
     if (what === 'team' && v.homeTeam)
       box.view = { ...v, homeTeam: { ...v.homeTeam, role: body.role as IGrant['role'] | null } };
     if (what === 'settings') box.view = { ...v, editorsCanShare: Boolean(body.editorsCanShare) };
@@ -359,6 +440,13 @@ const OneGallery = ({ viewer }: { viewer: boolean }) => {
         address="https://example.com/designly/landing"
         onCopyLink={() => undefined}
         links={{ project: 'landing', access: links, onNext: setLinks }}
+        linkContext={{
+          kind: LINK_KIND.design,
+          pages: [
+            { path: 'index.dc.html', title: 'Главная' },
+            { path: 'tickets.dc.html', title: 'Билеты' },
+          ],
+        }}
         publish={viewer ? undefined : publish}
       />
     </>
