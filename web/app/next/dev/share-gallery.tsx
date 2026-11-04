@@ -356,7 +356,7 @@ const OneGallery = ({ viewer }: { viewer: boolean }) => {
         title="Лендинг фестиваля"
         view={view}
         onNext={setView}
-        address="https://ai.ticksly.ru/designly/landing"
+        address="https://example.com/designly/landing"
         onCopyLink={() => undefined}
         links={{ project: 'landing', access: links, onNext: setLinks }}
         publish={viewer ? undefined : publish}
