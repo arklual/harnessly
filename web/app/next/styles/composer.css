@@ -621,13 +621,16 @@
 }
 .hx-dockbar__text {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  column-gap: 6px;
   min-width: 0;
   font-size: var(--hx-text-sm);
   line-height: 20px;
 }
+/* In a narrow chat the title wraps instead of running past the field's edge. */
 .hx-dockbar__title {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   color: var(--hx-fg-1);
   font-weight: var(--hx-weight-medium);
 }

@@ -890,8 +890,15 @@
   text-overflow: ellipsis;
   color: var(--hx-fg-2);
 }
-.hx-now__time {
+/* The word stays whole; a long part after it (a machine's address) gives way first. */
+.hx-now__word {
   flex: none;
+}
+.hx-now__time {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .hx-now__time::before {
   content: '·';
