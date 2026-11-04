@@ -46,6 +46,8 @@ type DirListing struct {
 	Path      string      `json:"path"`
 	Entries   []FileEntry `json:"entries"`
 	Truncated bool        `json:"truncated"`
+	// Root is the place of the workspace an absolute folder lies in (HRN-679): the crumbs go up to it, not further.
+	Root string `json:"root,omitempty"`
 }
 
 func (d DirListing) Validate() error { return each("entries", d.Entries) }

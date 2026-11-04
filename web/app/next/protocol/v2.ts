@@ -1185,6 +1185,8 @@ export interface DirListing {
   path: string;
   entries: FileEntry[];
   truncated: boolean;
+  /** The place of the workspace an absolute folder lies in: the crumbs go up to it (HRN-679). */
+  root?: string;
 }
 /** GET /api/v2/conversations/{id}/file?path=: a UTF-8 text file of at most 1 MB, with the revision a save names. */
 export interface FileContent {
@@ -3397,7 +3399,7 @@ export const parsePage = {
   designlySystems: (v: unknown): DesignSystemInfo[] => array(designSystemInfo)(v, '$'),
   designlyPin: (v: unknown): DesignlyPin => designlyPin(v, '$'),
   files: (v: unknown): DirListing =>
-    object({ path: str, entries: array(fileEntry), truncated: bool })(v, '$'),
+    object({ path: str, entries: array(fileEntry), truncated: bool }, { root: str })(v, '$'),
   file: (v: unknown): FileContent => object({ path: id, content: str, revision: id, bytes: int })(v, '$'),
   tasks: (v: unknown): Task[] => array(task)(v, '$'),
   legacy: (v: unknown): LegacyTab | null => {

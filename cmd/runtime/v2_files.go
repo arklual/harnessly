@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -61,6 +62,11 @@ func (f *v2Files) Dir(_ context.Context, conv, dir string) (wire.DirListing, err
 	if err != nil {
 		return wire.DirListing{}, err
 	}
+	// «Машина» in «Файлы» (HRN-679, the old «Диск»): "/" is the workspace's places, an absolute folder in them is listed
+	// with absolute paths. What looks like a secret is not shown; nothing outside the places is.
+	if strings.HasPrefix(dir, "/") {
+		return f.machineDir(dir)
+	}
 	obj, ee := files.ListProject(root, dir)
 	if ee != nil {
 		return wire.DirListing{}, fileError(ee)
@@ -84,6 +90,61 @@ func (f *v2Files) Dir(_ context.Context, conv, dir string) (wire.DirListing, err
 					case "kind":
 						e.Kind = wire.FileKind(s)
 					}
+				}
+				out.Entries = append(out.Entries, e)
+			}
+		}
+	}
+	return out, nil
+}
+
+// machineDir lists a folder of the machine for «Машина»: "/" is the list of the workspace's places.
+func (f *v2Files) machineDir(dir string) (wire.DirListing, error) {
+	refused := &wire.FileError{Code: wire.RefuseForbidden, Message: "outside the workspace"}
+	if f.access == nil || filepath.Clean(dir) != dir {
+		return wire.DirListing{}, refused
+	}
+	out := wire.DirListing{Path: dir, Entries: []wire.FileEntry{}}
+	if dir == "/" {
+		for _, r := range f.access.Roots {
+			if st, err := os.Stat(r); err == nil && st.IsDir() {
+				out.Entries = append(out.Entries, wire.FileEntry{Name: r, Path: r, Kind: wire.FileKind("directory")})
+			}
+		}
+		return out, nil
+	}
+	real, err := files.Realpath(dir)
+	if err != nil || !f.access.Allowed(real) || f.access.Secret(real) {
+		return wire.DirListing{}, refused
+	}
+	obj, ee := files.ListProject(dir, "")
+	if ee != nil {
+		return wire.DirListing{}, fileError(ee)
+	}
+	out.Root = rootOf(f.access.Roots, dir)
+	if out.Root == "" {
+		out.Root = rootOf(f.access.Roots, real)
+	}
+	for _, field := range obj {
+		switch field.K {
+		case "truncated":
+			out.Truncated, _ = field.V.(bool)
+		case "entries":
+			list, _ := field.V.([]files.Object)
+			for _, item := range list {
+				var e wire.FileEntry
+				for _, kv := range item {
+					s, _ := kv.V.(string)
+					switch kv.K {
+					case "name":
+						e.Name = s
+					case "kind":
+						e.Kind = wire.FileKind(s)
+					}
+				}
+				e.Path = filepath.Join(dir, e.Name)
+				if f.access.Secret(e.Path) {
+					continue
 				}
 				out.Entries = append(out.Entries, e)
 			}
@@ -284,4 +345,15 @@ func (f *v2Files) ServeGitSide(w http.ResponseWriter, r *http.Request, conv stri
 		{K: "ref", V: ref}, {K: "inRepo", V: inRepo}, {K: "tracked", V: tracked},
 		{K: "content", V: side.Content}, {K: "truncated", V: side.Truncated}, {K: "binary", V: side.Binary},
 	})
+}
+
+// rootOf is the longest of the places that holds dir; "" when none does.
+func rootOf(roots []string, dir string) string {
+	best := ""
+	for _, r := range roots {
+		if (dir == r || strings.HasPrefix(dir, strings.TrimSuffix(r, "/")+"/")) && len(r) > len(best) {
+			best = r
+		}
+	}
+	return best
 }

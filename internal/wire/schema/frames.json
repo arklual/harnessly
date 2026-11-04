@@ -1244,7 +1244,8 @@
       "properties": {
         "path": {"type": "string"},
         "entries": {"type": "array", "items": {"$ref": "#/$defs/FileEntry"}},
-        "truncated": {"type": "boolean"}
+        "truncated": {"type": "boolean"},
+        "root": {"type": "string", "minLength": 1}
       }
     },
     "FileContent": {

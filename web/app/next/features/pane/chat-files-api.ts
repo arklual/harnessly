@@ -1,7 +1,8 @@
 // The conversation's folder over v2 (GET .../files and .../file, PUT .../file): a folder's entries, folders first, a text
 // file's content with its revision and its save over that revision; paths are relative to the conversation's cwd. Refusals come in the runtime's own words.
 import { wordedPage } from '@/next/core/net/worded';
-import { machineApi } from '@/next/core/net/machine';
+import { machineApi, platformPath } from '@/next/core/net/machine';
+import { runtimeJson } from '@/next/core/net/runtime-json';
 import { parseFileRefusal, parsePage, type ConvId, type FileSave, type MachineId } from '@/next/protocol/v2';
 
 const base = (conv: ConvId) => `/conversations/${encodeURIComponent(conv)}` as const;
@@ -55,4 +56,13 @@ export const readGitSide = async (
     truncated: o.truncated === true,
     binary: o.binary === true,
   };
+};
+
+/** The files under a folder whose paths match a query by letters in order, best first, as the «@» of the chat field
+ *  finds them (at most 20); relative to the folder. */
+export const findFiles = async (m: MachineId, folder: string, query: string, signal?: AbortSignal) => {
+  const path =
+    `/context-files?cwd=${encodeURIComponent(folder)}&q=${encodeURIComponent(query.trim())}` as const;
+  const body = await runtimeJson<{ files?: unknown }>(m, platformPath(path), { signal });
+  return Array.isArray(body.files) ? body.files.filter((f): f is string => typeof f === 'string') : [];
 };

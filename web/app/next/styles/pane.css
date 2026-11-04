@@ -1380,7 +1380,187 @@ input.hx-tbrowser__url:focus {
 .hx-disk__tools {
   display: flex;
   flex: none;
+  align-items: center;
   gap: 2px;
+}
+/* An open file: one row — the crumbs on the left (the folders shrink first), the switch of the view, download, «…»
+   and «Сохранить» (only while there is something to save) on the right. */
+.hx-tv[data-file] .hx-disk__head {
+  align-items: center;
+  padding-bottom: 6px;
+}
+.hx-tv[data-file] .hx-disk__crumbs {
+  flex-wrap: nowrap;
+  overflow: hidden;
+  padding-bottom: 2px;
+}
+.hx-tv[data-file] .hx-disk__step {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+.hx-tv[data-file] .hx-disk__step:last-child {
+  flex: none;
+  max-width: 60%;
+}
+.hx-tv[data-file] .hx-disk__crumb {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-disk__mode {
+  display: inline-flex;
+  margin-right: 4px;
+}
+.hx-disk__mode:empty {
+  display: none;
+}
+.hx-disk__mode .hx-segmented > button,
+.hx-disk__tools > .hx-segmented > button {
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--hx-text-sm);
+}
+/* «Проект / Машина» of a folder, before its buttons. */
+.hx-disk__tools > .hx-segmented {
+  margin-right: 4px;
+}
+/* A new folder's name, typed in a row over the list. */
+.hx-disk__new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 8px;
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-2);
+  animation: hx-disk-bar-in 160ms var(--hx-ease-out) both;
+}
+.hx-disk__name {
+  flex: 1;
+  min-width: 120px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--hx-border);
+  border-radius: 6px;
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+}
+.hx-disk__name:focus {
+  border-color: var(--hx-accent);
+  outline: none;
+}
+.hx-disk__name[aria-invalid] {
+  border-color: var(--hx-danger);
+}
+.hx-disk__fail {
+  flex-basis: 100%;
+  color: var(--hx-danger);
+  font-size: var(--hx-text-xs);
+}
+/* Files carried over the list: it shows it takes them. */
+.hx-disk__list[data-drop] {
+  border-radius: 10px;
+  outline: 2px dashed var(--hx-accent);
+  outline-offset: -2px;
+  background: var(--hx-accent-soft);
+}
+/* The files being sent, under the list. */
+.hx-upl {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--hx-border);
+  border-radius: 10px;
+  background: var(--hx-bg-raised);
+  animation: hx-disk-bar-in 200ms var(--hx-ease-out) both;
+}
+.hx-upl__top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-sm);
+}
+.hx-upl__title {
+  flex: 1;
+  font-weight: var(--hx-weight-medium);
+}
+.hx-upl__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.hx-upl__row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hx-upl__head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.hx-upl__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--hx-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-upl__bar {
+  display: block;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--hx-bg-active);
+}
+.hx-upl__bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--hx-accent);
+  transition: width 200ms linear;
+}
+.hx-upl__row[data-state='done'] .hx-upl__bar > span {
+  background: var(--hx-success);
+}
+.hx-upl__status {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-upl__row[data-state='failed'] .hx-upl__status {
+  color: var(--hx-danger);
+}
+.hx-upl__ask {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-xs);
+}
+.hx-upl__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.hx-upl__all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .hx-disk__item {
   position: relative;
@@ -1406,6 +1586,14 @@ input.hx-tbrowser__url:focus {
 @media (hover: none) {
   .hx-disk__acts {
     opacity: 0.75;
+  }
+  /* A held finger picks the row: no callout or text selection under it. */
+  .hx-disk__item > .hx-tv__row {
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+  .hx-disk__bar {
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
   }
 }
 .hx-disk__check {
@@ -2358,4 +2546,88 @@ input.hx-tbrowser__url:focus {
 }
 .hx-font__glyphs p {
   margin: 0;
+}
+/* «Перейти к файлу» (⌘P): a field with the matching files, over the top of the list. */
+.hx-qo {
+  position: absolute;
+  z-index: 5;
+  top: 40px;
+  right: 8px;
+  left: 8px;
+  display: flex;
+  flex-direction: column;
+  max-height: min(420px, 70%);
+  overflow: hidden;
+  border: 1px solid var(--hx-border);
+  border-radius: 12px;
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+  animation: hx-disk-bar-in 160ms var(--hx-ease-out) both;
+}
+.hx-qo__field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--hx-border);
+  color: var(--hx-fg-2);
+}
+.hx-qo__input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--hx-fg-1);
+  font: inherit;
+}
+.hx-qo__list {
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+.hx-qo__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: var(--hx-fg-2);
+  cursor: pointer;
+}
+.hx-qo__row[aria-selected='true'] {
+  background: var(--hx-bg-active);
+  color: var(--hx-fg-1);
+}
+.hx-qo__name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  color: var(--hx-fg-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-qo__dir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+.hx-qo__note {
+  padding: 10px 8px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-sm);
+}
+@media (hover: none) {
+  .hx-qo__row {
+    min-height: 40px;
+  }
 }

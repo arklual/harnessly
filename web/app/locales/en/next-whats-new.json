@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-04w.machineFiles.title": "Disk is now part of Files",
+  "next.whatsNew.2026-11-04w.machineFiles.text": "The Project / Machine switch shows the whole machine in the same list. Upload files with a button or by dropping them, and make a new folder there. An open file's header is one row now, and selected code offers Ask the agent right beside it.",
+  "next.whatsNew.2026-11-04w.quickOpen.title": "Go to a file with ⌘P",
+  "next.whatsNew.2026-11-04w.quickOpen.text": "In Files, press ⌘P (Ctrl+P) or the magnifier and type a name: the project's file is found by its letters and opens on Enter.",
+  "next.whatsNew.2026-11-04w.phoneFiles.title": "Files on a phone",
+  "next.whatsNew.2026-11-04w.phoneFiles.text": "Hold a row to pick several files and download them as one archive. The «…» menu opens from below, and a diff shows inside the text.",
   "next.whatsNew.2026-11-04t.fullQuiet.title": "«Expand» without extra panels",
   "next.whatsNew.2026-11-04t.fullQuiet.text": "A design from the chat's pane opens full screen without side panels: they come out only when you open them.",
   "next.whatsNew.2026-11-04s.modeLeft.title": "The mode sits by the name",
