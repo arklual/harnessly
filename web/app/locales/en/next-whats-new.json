@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-04g.pick.title": "Comment on a page element",
+  "next.whatsNew.2026-11-04g.pick.text": "In the pane browser press «Pick an element and comment», click a button or a block and say what to change: the agent gets the element, its component and your comment.",
+  "next.whatsNew.2026-11-04g.devices.title": "See a page as on a phone",
+  "next.whatsNew.2026-11-04g.devices.text": "The «Device» menu shows the page on a phone or a tablet, and «Rotate» puts the screen on its side. «Open in the browser» takes the page to your own browser.",
   "next.whatsNew.2026-11-04f.links.title": "Links from the chat open",
   "next.whatsNew.2026-11-04f.links.text": "Another site opens in a new tab of the browser, ours (documents, boards, stands, the tracker) in the pane on the right. With ⌘ or Ctrl a link always opens in the browser. Which sites open in the pane is in Settings → General.",
   "next.whatsNew.2026-11-04f.linkMenu.title": "A menu on a link",

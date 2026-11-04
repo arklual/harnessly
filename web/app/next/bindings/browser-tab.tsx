@@ -14,6 +14,14 @@ import { useLinkRestored } from '@/next/stores/connection';
 import { t } from '@/next/i18n';
 import type { Conversation } from '@/next/protocol/v2';
 import type { TTab } from '@/next/features/pane/pane-tabs';
+import { useFrameBridge } from '@/next/features/pane/use-frame-bridge';
+import { pickedWords, siteUrlOf } from '@/next/features/pane/frame-bridge';
+import { FILL_SCREEN, type IBrowserScreen } from '@/next/features/pane/browser-device';
+import { parseAddress } from '@/next/features/pane/address';
+import { LINK_PLACE, linkPlace, openOutside } from '@/next/features/chat/pane-sites';
+import { paneSitesSnapshot } from '@/next/stores/pane-sites';
+import { draftsStore, setDraft } from '@/next/stores/drafts';
+import { toast } from '@/next/ui/toast';
 
 interface IBrowserTabProps {
   conv: Conversation;
@@ -57,6 +65,7 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   const at = tab.hist[tab.hi] ?? null;
   const frame = useRef<HTMLIFrameElement>(null);
   const key = at ? `${at.text}|${reloadKey}` : '';
+  const [screen, setScreen] = useState<IBrowserScreen>(FILL_SCREEN);
 
   useEffect(() => {
     if (!at) return;
@@ -146,6 +155,55 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
     onReload: () => setReloadKey((n) => n + 1),
   });
 
+  const go = (next: NonNullable<ReturnType<typeof parseAddress>>) => {
+    if (worthRemembering(next)) pins?.visit(next.text);
+    onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi + 1), next], hi: tab.hi + 1 });
+  };
+
+  const bridge = useFrameBridge({
+    frame,
+    origin: slot?.origin ?? null,
+    // A redirect to another site: ours opens in this tab, any other in the person's browser.
+    onOpen: (url) => {
+      const next = linkPlace(url, paneSitesSnapshot()) === LINK_PLACE.pane ? parseAddress(url) : null;
+      if (next) go(next);
+      else openOutside(url);
+    },
+  });
+
+  // The page's own address: the site's origin in place of the slot's, as far as the page has gone; a server of the
+  // machine has none outside.
+  const siteOrigin = at?.target.kind === 'url' ? at.target.origin : null;
+  const slotOrigin = slot?.key === key ? slot.origin : null;
+  const pageUrl = (from: string | null): string | null => {
+    if (!at) return null;
+    if (from !== null && slotOrigin !== null) {
+      const own = siteUrlOf(from, slotOrigin, siteOrigin ?? `http://${at.text.split('/')[0]}`);
+      if (own !== null) return own;
+    }
+    return siteOrigin !== null ? `${siteOrigin}${at.path}` : `http://${at.text}`;
+  };
+  const outsideUrl = siteOrigin !== null ? pageUrl(bridge.url) : null;
+
+  // A comment on a picked element lands in the chat's field, after what is typed there.
+  const sendPicked = (comment: string) => {
+    const picked = bridge.picked;
+    if (!picked) return;
+    const words = pickedWords(picked, pageUrl(picked.url) ?? picked.url, comment, {
+      element: t('next.pane.pick.words.element'),
+      component: t('next.pane.pick.words.component'),
+      comment: t('next.pane.pick.words.comment'),
+    });
+    const have = draftsStore.get(conv.id);
+    const text = have?.text ?? '';
+    setDraft(conv.id, {
+      text: text.trim() === '' ? words : `${text.trimEnd()}\n\n${words}`,
+      attachments: have?.attachments ?? [],
+    });
+    bridge.endPick();
+    toast(t('next.pane.pick.sent'));
+  };
+
   return (
     <BrowserView
       address={at?.text ?? ''}
@@ -168,21 +226,27 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
       reloadKey={reloadKey}
       onFrameLoad={(el) => {
         frame.current = el;
+        bridge.onFrameLoad();
         stand.onFrameLoad();
       }}
       signIn={stand.state}
       onSignIn={stand.start}
       onSignInRefresh={stand.refresh}
       theme={resolvedTheme}
-      onGo={(next) => {
-        if (worthRemembering(next)) pins?.visit(next.text);
-        onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi + 1), next], hi: tab.hi + 1 });
-      }}
+      onGo={go}
       onHistory={(step) =>
         onChange({ ...tab, hi: Math.max(0, Math.min(tab.hist.length - 1, tab.hi + step)) })
       }
       onReload={() => setReloadKey((n) => n + 1)}
       onNewTab={onNewTab}
+      picking={slotOrigin !== null ? bridge.picking : null}
+      onPick={bridge.togglePick}
+      picked={bridge.picked}
+      onPickSend={sendPicked}
+      onPickCancel={bridge.endPick}
+      screen={screen}
+      onScreen={setScreen}
+      outsideUrl={outsideUrl}
     />
   );
 };

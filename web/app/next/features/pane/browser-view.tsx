@@ -1,6 +1,10 @@
 // A browser tab of the pane (.hx-tbrowser): back, forward, reload, the omnibox; with no address yet, the pinned pages and
 // the servers that listen on the machine, the chat's own first. The page is the address opened in a preview slot.
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { DeviceMenu, MoreMenu, PickCard } from '@/next/features/pane/browser-tools';
+import { screenFit, screenSize, type IBrowserScreen } from '@/next/features/pane/browser-device';
+import type { IFramePicked } from '@/next/features/pane/frame-bridge';
+import { openOutside } from '@/next/features/chat/pane-sites';
 import Icon from '@/next/ui/icon';
 import Omnibox from '@/next/features/pane/omnibox';
 import { parseAddress, type IAddress } from '@/next/features/pane/address';
@@ -46,6 +50,18 @@ export interface IBrowserViewProps {
   onHistory: (step: -1 | 1) => void;
   onReload: () => void;
   onNewTab: () => void;
+  /** Picking an element on the page is on; null when the page has no bridge to pick with (it has not loaded). */
+  picking: boolean | null;
+  onPick: () => void;
+  /** The element the person picked, whose card asks for a comment; null for none. */
+  picked: IFramePicked | null;
+  onPickSend: (comment: string) => void;
+  onPickCancel: () => void;
+  /** What the page is looked at on. */
+  screen: IBrowserScreen;
+  onScreen: (screen: IBrowserScreen) => void;
+  /** The page's own address, which the person's browser can open; null for a server of the machine. */
+  outsideUrl: string | null;
 }
 
 const translate = (key: string) => t(key);
@@ -57,6 +73,35 @@ const BrowserView = (props: IBrowserViewProps) => {
   const sources = useMemo(() => ({ ports, pins, visits, translate }), [ports, pins, visits]);
   const pinnable = pins !== null && address !== '' && !address.startsWith('?');
   const pinned = pins !== null && isPinned(pins, address);
+  const stage = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLIFrameElement | null>(null);
+  const size = screenSize(props.screen);
+  const vw = size?.w ?? 0;
+  const vh = size?.h ?? 0;
+  const [fit, setFit] = useState(1);
+
+  // A device's screen is scaled to show whole in the pane: its size and the scale are the stage's CSS variables.
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    if (vw === 0) {
+      el.style.removeProperty('--vw');
+      el.style.removeProperty('--vh');
+      el.style.removeProperty('--fit');
+      return;
+    }
+    const measure = () => {
+      const next = screenFit({ w: vw, h: vh }, { w: el.clientWidth, h: el.clientHeight });
+      el.style.setProperty('--vw', `${vw}px`);
+      el.style.setProperty('--vh', `${vh}px`);
+      el.style.setProperty('--fit', String(next));
+      setFit(next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [vw, vh, src]);
 
   return (
     <div className="hx-tv" data-tool="browser">
@@ -73,7 +118,7 @@ const BrowserView = (props: IBrowserViewProps) => {
           </button>
           <button
             type="button"
-            className="hx-head-btn"
+            className="hx-head-btn hx-tbrowser__wide"
             data-on={canForward}
             aria-label={t('next.site.forward')}
             onClick={() => props.onHistory(1)}
@@ -89,10 +134,44 @@ const BrowserView = (props: IBrowserViewProps) => {
             <Icon name="rotate-cw" size="sm" />
           </button>
           <Omnibox address={address} sources={sources} onGo={props.onGo} onEnter={props.onWantPorts} />
-          {pinnable && (
+          {address !== '' && (
             <button
               type="button"
               className="hx-head-btn hx-tipped"
+              data-active={props.picking === true || undefined}
+              aria-pressed={props.picking === true}
+              aria-disabled={props.picking === null || undefined}
+              aria-label={t('next.pane.pick')}
+              onClick={() => props.picking !== null && props.onPick()}
+            >
+              <Icon name="square-mouse-pointer" size="sm" />
+              <span className="hx-tip" data-pos="below" data-align="end">
+                {t('next.pane.pick')}
+              </span>
+            </button>
+          )}
+          {address !== '' && (
+            <span className="hx-tbrowser__wide">
+              <DeviceMenu screen={props.screen} onScreen={props.onScreen} />
+            </span>
+          )}
+          {props.outsideUrl !== null && (
+            <button
+              type="button"
+              className="hx-head-btn hx-tipped hx-tbrowser__wide"
+              aria-label={t('next.link.openOutside')}
+              onClick={() => props.outsideUrl !== null && openOutside(props.outsideUrl)}
+            >
+              <Icon name="external-link" size="sm" />
+              <span className="hx-tip" data-pos="below" data-align="end">
+                {t('next.link.openOutside')}
+              </span>
+            </button>
+          )}
+          {pinnable && (
+            <button
+              type="button"
+              className="hx-head-btn hx-tipped hx-tbrowser__wide"
               data-pinned={pinned}
               aria-pressed={pinned}
               aria-label={pinned ? t('next.pane.unpin') : t('next.pane.pin')}
@@ -110,7 +189,7 @@ const BrowserView = (props: IBrowserViewProps) => {
           )}
           <button
             type="button"
-            className="hx-head-btn hx-tipped"
+            className="hx-head-btn hx-tipped hx-tbrowser__wide"
             aria-label={t('next.pane.newBrowserTab')}
             onClick={props.onNewTab}
           >
@@ -119,6 +198,26 @@ const BrowserView = (props: IBrowserViewProps) => {
               {t('next.pane.newBrowserTab')}
             </span>
           </button>
+          <MoreMenu
+            canForward={canForward}
+            onForward={() => props.onHistory(1)}
+            screen={props.screen}
+            onScreen={props.onScreen}
+            outsideUrl={props.outsideUrl}
+            onOutside={() => props.outsideUrl !== null && openOutside(props.outsideUrl)}
+            pin={
+              pinnable
+                ? {
+                    pinned,
+                    onToggle: () =>
+                      pinned
+                        ? props.onUnpin(address)
+                        : props.onPin({ text: address, name: props.title ?? undefined }),
+                  }
+                : null
+            }
+            onNewTab={props.onNewTab}
+          />
         </div>
         {props.signIn !== SIGN_IN.none && (
           <div className="hx-tbrowser__offer" role="group" aria-label={t('next.pane.signInLabel')}>
@@ -230,15 +329,27 @@ const BrowserView = (props: IBrowserViewProps) => {
         )}
         {address !== '' && error === null && src === null && <div className="hx-tbrowser__page" />}
         {address !== '' && src !== null && (
-          <iframe
-            key={reloadKey}
-            onLoad={(event) => props.onFrameLoad(event.currentTarget)}
-            className="hx-tbrowser__frame"
-            data-theme={props.theme}
-            src={src}
-            title={address}
-            allow="clipboard-write"
-          />
+          <div ref={stage} className="hx-tbrowser__stage" data-device={props.screen.device}>
+            <iframe
+              key={reloadKey}
+              ref={frame}
+              onLoad={(event) => props.onFrameLoad(event.currentTarget)}
+              className="hx-tbrowser__frame"
+              data-theme={props.theme}
+              data-picking={props.picking === true || undefined}
+              src={src}
+              title={address}
+              allow="clipboard-write"
+            />
+            <PickCard
+              picked={props.picked}
+              frame={frame}
+              stage={stage}
+              fit={size === null ? 1 : fit}
+              onSend={props.onPickSend}
+              onCancel={props.onPickCancel}
+            />
+          </div>
         )}
       </div>
     </div>

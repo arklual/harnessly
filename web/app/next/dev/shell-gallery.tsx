@@ -36,6 +36,8 @@ import PaneDrawer from '@/next/features/shell/pane-drawer';
 import ToolPane, { TOOLS_TAB } from '@/next/features/pane/tool-pane';
 import ToolsLauncher, { type ITool } from '@/next/features/pane/tools-launcher';
 import BrowserView from '@/next/features/pane/browser-view';
+import { FILL_SCREEN, type IBrowserScreen } from '@/next/features/pane/browser-device';
+import type { IFramePicked } from '@/next/features/pane/frame-bridge';
 import { BackgroundButton } from '@/next/features/header/header-buttons';
 import DesignlyHome from '@/next/features/designly/designly-home';
 import ResumeDialog, { type IResumeSession } from '@/next/features/shell/resume-dialog';
@@ -186,6 +188,63 @@ const PANE_GROUPS = [
   { id: 'vm', label: 'Машина acme-runner-2' },
   { id: 'links', label: 'Сервисы' },
 ];
+
+// A page open in a browser tab with its tools (?dev=shell&tab=site): a picked element's card, the device menu.
+const SAMPLE_PAGE =
+  'data:text/html;charset=utf-8,' +
+  encodeURIComponent(
+    '<body style="font:16px system-ui;margin:24px"><h1>Мероприятия</h1><p>Джазовый вечер, 12 ноября</p><button style="padding:10px 16px">Купить билет</button></body>',
+  );
+
+const SiteTabSample = () => {
+  const [screen, setScreen] = useState<IBrowserScreen>(FILL_SCREEN);
+  const [picked, setPicked] = useState<IFramePicked | null>({
+    selector: 'body > button',
+    tag: 'button',
+    text: 'Купить билет',
+    rect: { x: 24, y: 130, width: 130, height: 40 },
+    html: '<button>Купить билет</button>',
+    component: null,
+    url: 'https://stand-1.preview.example.com/events',
+  });
+  return (
+    <BrowserView
+      address="stand-1.preview.example.com/events"
+      canBack
+      canForward={false}
+      src={SAMPLE_PAGE}
+      error={null}
+      ports={[]}
+      portsError={null}
+      onRetryPorts={() => {}}
+      onWantPorts={() => {}}
+      reloadKey={0}
+      onFrameLoad={() => {}}
+      signIn="none"
+      onSignIn={() => {}}
+      onSignInRefresh={() => {}}
+      theme="light"
+      title={null}
+      pins={[]}
+      visits={[]}
+      onPin={() => {}}
+      onUnpin={() => {}}
+      onGo={() => {}}
+      onHistory={() => {}}
+      onReload={() => {}}
+      onNewTab={() => {}}
+      picking={picked === null}
+      onPick={() => {}}
+      picked={picked}
+      onPickSend={() => setPicked(null)}
+      onPickCancel={() => setPicked(null)}
+      screen={screen}
+      onScreen={setScreen}
+      outsideUrl="https://stand-1.preview.example.com/events"
+    />
+  );
+};
+
 const PANE_PORTS = [
   {
     port: 9150,
@@ -238,12 +297,15 @@ const GalleryPane = ({
   onToggleMax: () => void;
   onClose: () => void;
 }) => {
-  const [tab, setTab] = useState({ browser: 'b1', designly: 'd1' }[params.get('tab') ?? ''] ?? TOOLS_TAB);
+  const [tab, setTab] = useState(
+    { browser: 'b1', site: 'b2', designly: 'd1' }[params.get('tab') ?? ''] ?? TOOLS_TAB,
+  );
   const [stamp] = useState(() => Date.now());
   return (
     <ToolPane
       tabs={[
         { id: 'b1', icon: 'globe', name: 'Новая вкладка' },
+        { id: 'b2', icon: 'globe', name: 'Стенд' },
         { id: 'p1', icon: 'list-checks', name: 'План' },
         { id: 'd1', icon: 'palette', name: 'Designly' },
         ...(PANE_TABS_MANY
@@ -307,6 +369,7 @@ const GalleryPane = ({
           compose={null}
         />
       )}
+      {tab === 'b2' && <SiteTabSample />}
       {tab === 'b1' && (
         <BrowserView
           address=""
@@ -333,6 +396,14 @@ const GalleryPane = ({
           onHistory={() => {}}
           onReload={() => {}}
           onNewTab={() => {}}
+          picking={false}
+          onPick={() => {}}
+          picked={null}
+          onPickSend={() => {}}
+          onPickCancel={() => {}}
+          screen={FILL_SCREEN}
+          onScreen={() => {}}
+          outsideUrl={null}
         />
       )}
     </ToolPane>
