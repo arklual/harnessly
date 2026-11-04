@@ -793,6 +793,8 @@
   "next.site.dev.col.time": "Time",
   "next.site.dev.toChat": "To chat",
   "next.site.dev.sendToChat": "Send to chat",
+  "next.site.boardError.head": "The board did not render. Find the cause in the design files and fix it:",
+  "next.site.boardError.headOf": "The board {board} did not render. Find the cause in the design files and fix it:",
   "next.site.dev.throttle.free": "No throttling",
   "next.site.dev.throttle.none": "No throttling",
   "next.site.dev.throttle.fast-4g": "Fast 4G",

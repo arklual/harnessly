@@ -60,6 +60,13 @@ import {
   type TTweakValue,
 } from '@/next/features/designly/page-bridge';
 import { DEV_TAB, type TDevTab } from '@/next/features/designly/devtools-data';
+import {
+  boardChat,
+  boardErrorAck,
+  boardErrorSink,
+  readBoardError,
+  type IBoardErrorSink,
+} from '@/next/features/designly/board-error';
 import SiteDevtools from '@/next/features/designly/site-devtools';
 import type { IStyleItem } from '@/next/features/designly/element-style';
 import { fromFrame } from '@/next/features/designly/bridge-origin';
@@ -542,6 +549,12 @@ const SiteView = ({
   // only from the slot's window and origin.
   const pick = stage?.pick ?? false;
   const latestStage = useRef(stage);
+  // A board's error card sends its error to the chat's field (board-error.ts): once per error, for the board on screen.
+  const boardErrors = useRef<IBoardErrorSink | null>(null);
+  const latestPagePath = useRef(pagePath);
+  useEffect(() => {
+    latestPagePath.current = pagePath;
+  });
   /** A button on a picture of the page was pressed: the editor or the generator is open for it. */
   const [imageOpen, setImageOpen] = useState<IImageOpen | null>(null);
   const imagesOn = images !== undefined && guest === undefined;
@@ -676,6 +689,15 @@ const SiteView = ({
     ping();
     const onMessage = (event: MessageEvent) => {
       if (!fromFrame(event, frame.contentWindow, origin)) return;
+      const boardError = readBoardError(event.data);
+      if (boardError) {
+        const stageNow = latestStage.current;
+        if (guest || !stageNow) return;
+        boardErrors.current ??= boardErrorSink((words) => latestStage.current?.onAttach(words));
+        if (boardErrors.current.take(boardError, latestPagePath.current ?? ''))
+          frame.contentWindow?.postMessage(boardErrorAck(boardError), origin);
+        return;
+      }
       const message = readBridgeMessage(event.data);
       const now = latestStage.current;
       if (message?.k === 'anchored') {
@@ -741,6 +763,8 @@ const SiteView = ({
         sendVeils(true);
         // Its script tells Space and the middle button's drag on a canvas too.
         frame.contentWindow?.postMessage({ type: 'tk:canvas', on: true }, origin);
+        // Its error card may send the error to the chat when there is one.
+        frame.contentWindow?.postMessage(boardChat(!guest && now !== null), origin);
         // And it picks blocks and wears the notes' looks, as the slot's bridge does.
         if (now) {
           frame.contentWindow?.postMessage({ type: 'tk:pick', on: now.pick }, origin);
@@ -1747,6 +1771,7 @@ const SiteView = ({
                                     ref={frameRef}
                                     className="hx-site__iframe"
                                     src={src}
+                                    allow="clipboard-write"
                                     title={page?.name ?? title}
                                     onLoad={() => {
                                       loadedKey.current = frameKey;
