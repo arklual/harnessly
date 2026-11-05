@@ -121,11 +121,12 @@ export const useAgentActs = ({ machine, conv, pageUrl, act, nextHello, back, go 
         dy: a.dy,
         ms: a.ms,
         submit: a.submit,
+        event: a.event,
         tool: a.tool,
         input: a.input,
         host,
       },
-      FRAME_ACT_MS,
+      FRAME_ACT_MS + (a.op === AGENT_OP.wait && a.event ? a.ms : 0),
     );
     if (!acted) {
       if (await arrived)

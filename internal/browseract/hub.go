@@ -42,6 +42,8 @@ type Action struct {
 	DY      int    `json:"dy"`
 	MS      int    `json:"ms"`
 	Submit  bool   `json:"submit"`
+	// Event is what a wait is for on a video or audio of the page: ended, playing or paused.
+	Event string `json:"event"`
 	// Tool and Input are a site tool's name and its arguments as JSON text (op "call").
 	Tool  string `json:"tool"`
 	Input string `json:"input"`

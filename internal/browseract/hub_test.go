@@ -278,6 +278,10 @@ func TestToolValidation(t *testing.T) {
 		"dy range":     {ToolScroll, args("dy", float64(30000))},
 		"scroll empty": {ToolScroll, args()},
 		"wait empty":   {ToolWait, args()},
+		"wait event":   {ToolWait, args("event", "stopped")},
+		"wait long":    {ToolWait, args("text", "x", "ms", float64(20000))},
+		"event long":   {ToolWait, args("event", "ended", "ms", float64(30000))},
+		"read ref":     {ToolRead, args("ref", "body")},
 		"no key":       {ToolPress, args()},
 	} {
 		res := tl.Call(context.Background(), c.tool, c.args)
@@ -347,6 +351,22 @@ func TestCallSiteToolRefusals(t *testing.T) {
 		res := tl.Call(context.Background(), ToolCallSiteTool, args)
 		if v, _ := res.Get("isError"); v != true || !strings.HasPrefix(textOf(res), "refused:") {
 			t.Errorf("%s: %s", name, textOf(res))
+		}
+	}
+}
+
+// A wait for a video's event has up to 25 s; read takes an optional ref.
+func TestWaitEventAndReadActions(t *testing.T) {
+	a, why := action("wait", jsvalue.NewObject("event", "ended", "ref", "e3", "ms", float64(20000)))
+	if why != "" || a.Event != "ended" || a.Ref != "e3" || a.MS != 20000 {
+		t.Fatalf("%+v %q", a, why)
+	}
+	if a, why := action("wait", jsvalue.NewObject("event", "playing")); why != "" || a.Event != "playing" || a.MS != 0 {
+		t.Errorf("%+v %q", a, why)
+	}
+	for _, ref := range []string{"", "e2"} {
+		if a, why := action("read", jsvalue.NewObject("ref", ref)); why != "" || a.Op != "read" || a.Ref != ref {
+			t.Errorf("read %q: %+v %q", ref, a, why)
 		}
 	}
 }

@@ -18,7 +18,7 @@ import (
 //	                {t:"nav", url} {t:"back"} {t:"fwd"} {t:"reload"} {t:"size", w, h, dpr} {t:"cast", on}
 //	                {t:"mouse", k:"down"|"up"|"move", x, y, b, bs, m, c} {t:"wheel", x, y, dx, dy, m}
 //	                {t:"key", k:"down"|"up", key, code, text, vk, m} {t:"text", text} {t:"copy"}
-//	                {t:"act", id, op, ref, text, key, value, dy, ms, submit, host}  the agent's action (act.go)
+//	                {t:"act", id, op, ref, text, key, value, dy, ms, submit, event, host}  the agent's action (act.go)
 //	machine → page: {t:"ready"} {t:"page", url, title, canBack, canForward, loading} {t:"clip", text}
 //	                {t:"acted", id, ok, text, rect}  {t:"error", text} {t:"end", why}
 
@@ -57,6 +57,7 @@ type inbound struct {
 	Value  string `json:"value"`
 	MS     int    `json:"ms"`
 	Submit bool   `json:"submit"`
+	Event  string `json:"event"`
 	Host   string `json:"host"`
 }
 
@@ -67,6 +68,8 @@ const (
 	maxActValue = 500
 	maxActDY    = 20000
 	maxActMS    = 10000
+	// A wait for a video's event (ended, playing, paused) may take longer than one for a text.
+	maxActEventMS = 25000
 )
 
 // Socket serves the pane's connection to a tab.
@@ -283,11 +286,16 @@ func (c *paneConn) handle(m inbound) {
 		// The agent's action, bounded as the machine bounds it (browseract): it runs beside the pump, so the person's
 		// own pointer and the pictures go on meanwhile.
 		if m.ID == "" || len(m.ID) > maxActID || len(m.Op) > 16 || utf8.RuneCountInString(m.Text) > maxActText ||
-			len(m.Key) > maxActKey || utf8.RuneCountInString(m.Value) > maxActValue || len(m.Ref) > 8 || len(m.Host) > 253 {
+			len(m.Key) > maxActKey || utf8.RuneCountInString(m.Value) > maxActValue || len(m.Ref) > 8 || len(m.Host) > 253 ||
+			len(m.Event) > 16 {
 			return
 		}
+		maxMS := maxActMS
+		if m.Event != "" {
+			maxMS = maxActEventMS
+		}
 		a := Act{ID: m.ID, Op: m.Op, Ref: m.Ref, Text: m.Text, Key: m.Key, Value: m.Value,
-			DY: clampInt(int(m.DY), -maxActDY, maxActDY), MS: clampInt(m.MS, 0, maxActMS), Submit: m.Submit, Host: m.Host}
+			DY: clampInt(int(m.DY), -maxActDY, maxActDY), MS: clampInt(m.MS, 0, maxMS), Submit: m.Submit, Event: m.Event, Host: m.Host}
 		go func() {
 			acted := t.Act(context.Background(), a)
 			c.send(map[string]any{"t": "acted", "id": acted.ID, "ok": acted.OK, "text": acted.Text, "rect": acted.Rect})

@@ -14,6 +14,7 @@ const act = {
   dy: 0,
   ms: 0,
   submit: false,
+  event: '',
   tool: '',
   input: '',
 };
@@ -31,6 +32,20 @@ describe("the agent's action from the machine", () => {
     expect(readAgentAct('click')).toBeNull();
     expect(readAgentAct({ ...act, op: 'scroll', ref: '', dy: 1e9 })?.dy).toBe(20000);
     expect(readAgentAct({ ...act, op: 'wait', ms: -5 })?.ms).toBe(0);
+  });
+
+  it("carries a video's event, gives such a wait more time, and reads the page", () => {
+    expect(readAgentAct({ ...act, op: 'wait', event: 'ended', ms: 20000 })).toMatchObject({
+      event: 'ended',
+      ms: 20000,
+    });
+    expect(readAgentAct({ ...act, op: 'wait', ms: 20000 })?.ms).toBe(10000);
+    expect(readAgentAct({ ...act, op: 'wait', event: 'stopped' })).toBeNull();
+    expect(readAgentAct({ ...act, op: 'read', ref: 'e2' })).toMatchObject({
+      op: 'read',
+      ref: 'e2',
+      event: '',
+    });
   });
 
   it("carries a site tool's name and arguments, and drops a bad name or too long arguments", () => {

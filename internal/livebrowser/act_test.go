@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -221,5 +223,99 @@ func TestMovesOnly(t *testing.T) {
 		if got := movesOnly(chord); got != want {
 			t.Errorf("%q: got %v, want %v", chord, got, want)
 		}
+	}
+}
+
+const videoPage = `<!doctype html><title>Ролики</title><body>
+<h1>Ролик дня</h1>
+<p>Короткий ролик про мероприятие.</p>
+<video id="clip" src="/clip.webm" width="160" height="90" aria-label="Ролик"></video>
+<video id="loop" src="/clip.webm" width="160" height="90" aria-label="По кругу" loop></video>
+<button onclick="document.getElementById('clip').play()">Играть</button>
+<button onclick="document.getElementById('loop').play()">Крутить</button>
+</body>`
+
+// The agent reads the page's text and the state of its videos, and waits for a clip to end; a looping one ends when
+// it starts over (HRN-683, the person's «листать Shorts, когда ролик кончился»).
+func TestAgentReadsAndWaitsForVideo(t *testing.T) {
+	s := chromeOrSkip(t)
+	clip, err := os.ReadFile("testdata/clip.webm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/clip.webm" {
+			w.Header().Set("Content-Type", "video/webm")
+			_, _ = w.Write(clip)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(videoPage))
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	tab, err := s.Open(ctx, "video", 800, 600, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tab.Close()
+	if err := tab.Navigate(srv.URL + "/"); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if info, _ := tab.Info(); strings.Contains(info.Title, "Ролики") && !info.Loading {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the page did not load")
+		}
+	}
+	snap := tab.Act(ctx, Act{ID: "1", Op: "snapshot"})
+	if !snap.OK || !strings.Contains(snap.Text, `- video "Ролик" [`) || !strings.Contains(snap.Text, " paused at=0s") {
+		t.Fatalf("snapshot: %+v", snap)
+	}
+	ref := func(name string) string {
+		m := regexp.MustCompile(`- (?:button|video) "` + name + `" \[(e\d+)\]`).FindStringSubmatch(snap.Text)
+		if m == nil {
+			t.Fatalf("no %s in %s", name, snap.Text)
+		}
+		return m[1]
+	}
+	read := tab.Act(ctx, Act{ID: "2", Op: "read"})
+	if !read.OK || !strings.Contains(read.Text, "title: Ролики") || !strings.Contains(read.Text, "- video ["+ref("Ролик")+"] paused") ||
+		!strings.Contains(read.Text, "text:\nРолик дня\n") || !strings.Contains(read.Text, "Короткий ролик про мероприятие.") {
+		t.Fatalf("read: %+v", read)
+	}
+	if one := tab.Act(ctx, Act{ID: "3", Op: "read", Ref: ref("Играть")}); !one.OK || !strings.HasSuffix(one.Text, "text:\nИграть") {
+		t.Fatalf("read one: %+v", one)
+	}
+	notYet := tab.Act(ctx, Act{ID: "4", Op: "wait", Event: "ended", Ref: ref("Ролик"), MS: 600})
+	if notYet.OK || !strings.Contains(notYet.Text, "is not ended after 600 ms") || !strings.Contains(notYet.Text, "Call again") {
+		t.Fatalf("wait while paused: %+v", notYet)
+	}
+	if bad := tab.Act(ctx, Act{ID: "5", Op: "wait", Event: "ended", Ref: ref("Играть")}); bad.OK || !strings.Contains(bad.Text, "is not a video or audio") {
+		t.Fatalf("wait on a button: %+v", bad)
+	}
+	// The click is the person's gesture the autoplay rule wants; the clip is two seconds long.
+	if c := tab.Act(ctx, Act{ID: "6", Op: "click", Ref: ref("Играть")}); !c.OK {
+		t.Fatalf("click: %+v", c)
+	}
+	if p := tab.Act(ctx, Act{ID: "7", Op: "wait", Event: "playing", MS: 5000}); !p.OK || !strings.Contains(p.Text, "["+ref("Ролик")+"] is playing") {
+		t.Fatalf("wait playing: %+v", p)
+	}
+	over := tab.Act(ctx, Act{ID: "8", Op: "wait", Event: "ended", MS: 8000})
+	if !over.OK || !strings.Contains(over.Text, "["+ref("Ролик")+"] has ended") || over.Rect == nil {
+		t.Fatalf("wait ended: %+v", over)
+	}
+	if after := tab.Act(ctx, Act{ID: "9", Op: "read"}); !strings.Contains(after.Text, "- video ["+ref("Ролик")+"] ended") {
+		t.Fatalf("read after: %+v", after)
+	}
+	if c := tab.Act(ctx, Act{ID: "10", Op: "click", Ref: ref("Крутить")}); !c.OK {
+		t.Fatalf("click loop: %+v", c)
+	}
+	looped := tab.Act(ctx, Act{ID: "11", Op: "wait", Event: "ended", Ref: ref("По кругу"), MS: 8000})
+	if !looped.OK || !strings.Contains(looped.Text, "played to its end") || !strings.Contains(looped.Text, "loop") {
+		t.Fatalf("wait loop: %+v", looped)
 	}
 }
