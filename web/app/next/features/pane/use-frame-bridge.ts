@@ -20,8 +20,12 @@ export interface IFrameAct {
   dy?: number;
   ms?: number;
   submit?: boolean;
+  /** A wait for a video or audio: ended, playing or paused. */
+  event?: string;
   tool?: string;
   input?: string;
+  /** The site the person let the agent act on: the live browser checks the page is still there (HRN-683). */
+  host?: string;
 }
 
 type TWaiter = (acted: IFrameActed | null) => void;

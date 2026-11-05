@@ -151,6 +151,8 @@ const BrowserView = (props: IBrowserViewProps) => {
     window.addEventListener('pointerup', up);
   };
   const frame = useRef<HTMLIFrameElement | null>(null);
+  // The live browser's picture: the agent's cursor is placed over it as over the frame.
+  const liveBox = useRef<HTMLDivElement | null>(null);
   const size = screenSize(props.screen);
   const vw = size?.w ?? 0;
   const vh = size?.h ?? 0;
@@ -440,7 +442,11 @@ const BrowserView = (props: IBrowserViewProps) => {
               theme={props.theme}
               onPage={props.live.onPage}
               onControl={props.live.onControl}
+              onBox={(el) => {
+                liveBox.current = el;
+              }}
             />
+            <AgentCursor cursor={props.agent?.cursor ?? null} frame={liveBox} fit={size === null ? 1 : fit} />
           </div>
         )}
         {address !== '' && props.live === null && src !== null && (

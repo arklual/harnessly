@@ -286,9 +286,9 @@ func TestSocketOpensAndSendsFrames(t *testing.T) {
 		}
 	}
 	send(map[string]any{"t": "open", "url": "", "w": 500, "h": 400, "dpr": 1})
-	var gotReady, gotPage, gotFrame, gotRefusal bool
+	var gotReady, gotPage, gotFrame, gotRefusal, gotActed bool
 	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) && !(gotReady && gotPage && gotFrame && gotRefusal) {
+	for time.Now().Before(deadline) && !(gotReady && gotPage && gotFrame && gotRefusal && gotActed) {
 		kind, data, err := ws.Read(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -306,6 +306,12 @@ func TestSocketOpensAndSendsFrames(t *testing.T) {
 			send(map[string]any{"t": "nav", "url": "http://refused.test/"})
 			send(map[string]any{"t": "mouse", "k": "move", "x": 10, "y": 10, "b": "none"})
 			send(map[string]any{"t": "size", "w": 600, "h": 400, "dpr": 1})
+			// The agent's action goes through the same socket and comes back with its id.
+			send(map[string]any{"t": "act", "id": "s1", "op": "snapshot"})
+		case "acted":
+			if m["id"] == "s1" && m["ok"] == true && strings.HasPrefix(m["text"].(string), "url: ") {
+				gotActed = true
+			}
 		case "page":
 			gotPage = true
 		case "error":
@@ -314,8 +320,8 @@ func TestSocketOpensAndSendsFrames(t *testing.T) {
 			}
 		}
 	}
-	if !gotReady || !gotPage || !gotFrame || !gotRefusal {
-		t.Fatalf("ready %v page %v frame %v refusal %v", gotReady, gotPage, gotFrame, gotRefusal)
+	if !gotReady || !gotPage || !gotFrame || !gotRefusal || !gotActed {
+		t.Fatalf("ready %v page %v frame %v refusal %v acted %v", gotReady, gotPage, gotFrame, gotRefusal, gotActed)
 	}
 	if s.Tabs() != 1 {
 		t.Fatalf("tabs %d", s.Tabs())

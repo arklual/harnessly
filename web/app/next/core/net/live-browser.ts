@@ -19,15 +19,39 @@ export interface ILivePage {
   loading: boolean;
 }
 
+/** An element's box in the page's viewport, CSS pixels. */
+export interface ILiveRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** What an agent's action came to (HRN-683); rect is its element's box, for the agent's cursor. */
+export interface ILiveActed {
+  id: string;
+  ok: boolean;
+  text: string;
+  rect: ILiveRect | null;
+}
+
 export type TLiveMessage =
   | { t: 'ready' }
   | ({ t: 'page' } & ILivePage)
   | { t: 'clip'; text: string }
+  | ({ t: 'acted' } & ILiveActed)
   | { t: 'error'; text: string }
   | { t: 'end'; why: string };
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
+/** An action's words are the page's: the machine's limit on an outcome is 64 KiB too. */
+const MAX_ACTED = 64 * 1024;
+const rectOf = (v: unknown): ILiveRect | null =>
+  isRecord(v) && isNum(v.x) && isNum(v.y) && isNum(v.width) && isNum(v.height)
+    ? { x: v.x, y: v.y, width: v.width, height: v.height }
+    : null;
 
 /** The machine's message, checked; null for anything else. The page's words (its title, an error) are data. */
 export const readLiveMessage = (data: unknown): TLiveMessage | null => {
@@ -46,6 +70,15 @@ export const readLiveMessage = (data: unknown): TLiveMessage | null => {
       };
     case 'clip':
       return { t: 'clip', text: str(data.text) };
+    case 'acted':
+      if (typeof data.id !== 'string' || !data.id) return null;
+      return {
+        t: 'acted',
+        id: data.id,
+        ok: data.ok === true,
+        text: str(data.text).slice(0, MAX_ACTED),
+        rect: rectOf(data.rect),
+      };
     case 'error':
       return { t: 'error', text: str(data.text) };
     case 'end':

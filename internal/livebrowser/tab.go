@@ -46,6 +46,8 @@ type Tab struct {
 	casting bool
 	closed  bool
 	onClose func()
+	// actCtx is the isolated world of the agent's actions (act.go), 0 before the first.
+	actCtx int
 	// leaveTimer closes the page when no pane came back for it.
 	leaveTimer *time.Timer
 
@@ -283,6 +285,9 @@ func (t *Tab) handle(ev Event) {
 		switch ev.Method {
 		case "Page.frameStartedLoading":
 			t.loading = true
+		case "Page.frameNavigated":
+			// A new document: the agent's world and its refs went with the old one.
+			t.actCtx = 0
 		case "Page.frameStoppedLoading", "Page.loadEventFired":
 			t.loading = false
 		}

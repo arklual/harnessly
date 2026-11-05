@@ -16,7 +16,6 @@ import type { Conversation } from '@/next/protocol/v2';
 import type { TTab } from '@/next/features/pane/pane-tabs';
 import { useFrameBridge } from '@/next/features/pane/use-frame-bridge';
 import { pickedWords, siteUrlOf } from '@/next/features/pane/frame-bridge';
-import { ACT_REFUSED } from '@/next/features/pane/agent-acts';
 import { FILL_SCREEN, type IBrowserScreen } from '@/next/features/pane/browser-device';
 import { parseAddress } from '@/next/features/pane/address';
 import { LINK_PLACE, linkPlace, openOutside } from '@/next/features/chat/pane-sites';
@@ -35,6 +34,7 @@ import { DEV_TAB, type TDevTab } from '@/next/features/designly/devtools-data';
 import type { ILivePage } from '@/next/core/net/live-browser';
 import type { ILiveControl } from '@/next/features/pane/live-view';
 import type { IFrameActed } from '@/next/features/pane/frame-bridge';
+import type { IFrameAct } from '@/next/features/pane/use-frame-bridge';
 
 interface IBrowserTabProps {
   conv: Conversation;
@@ -183,8 +183,10 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   useEffect(() => {
     if (!live) livePageRef.current = null;
   }, [live]);
-  const liveAct = (): Promise<IFrameActed | null> =>
-    Promise.resolve({ id: '', ok: false, text: ACT_REFUSED.liveSoon, rect: null });
+  // The agent's action on the live page: the machine runs it on its browser (HRN-683); without a socket, no answer, as
+  // with a frame that does not answer.
+  const liveAct = (message: IFrameAct, timeoutMs: number): Promise<IFrameActed | null> =>
+    liveControl.current?.act(message, timeoutMs) ?? Promise.resolve(null);
   const liveHello = (timeoutMs: number) =>
     new Promise<boolean>((resolve) => {
       liveWaiters.current.push(resolve);

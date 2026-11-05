@@ -9,8 +9,10 @@ import {
   readLiveMessage,
   textOfKey,
   virtualKeyOf,
+  type ILiveActed,
   type ILivePage,
 } from '@/next/core/net/live-browser';
+import type { IFrameAct } from '@/next/features/pane/use-frame-bridge';
 import type { MachineId } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
 import LoadFailed from '@/next/ui/load-failed';
@@ -21,6 +23,8 @@ export interface ILiveControl {
   back: () => void;
   forward: () => void;
   reload: () => void;
+  /** The agent's action, run by the machine on the page (HRN-683); null when no answer came in time. */
+  act: (message: IFrameAct, timeoutMs: number) => Promise<ILiveActed | null>;
 }
 
 export interface ILiveViewProps {
@@ -35,6 +39,8 @@ export interface ILiveViewProps {
   onPage: (page: ILivePage) => void;
   /** The tab's handle on the page, null while there is none. */
   onControl: (control: ILiveControl | null) => void;
+  /** The box the picture is in: the agent's cursor is placed over it. */
+  onBox?: (el: HTMLDivElement | null) => void;
 }
 
 const SIZE_DEBOUNCE_MS = 160;
@@ -44,10 +50,12 @@ const PASTE_WAIT_MS = 250;
 
 type TState = 'connecting' | 'live' | 'ended';
 
-const LiveView = ({ machine, tab, url, size, theme, onPage, onControl }: ILiveViewProps) => {
+const LiveView = ({ machine, tab, url, size, theme, onPage, onControl, onBox }: ILiveViewProps) => {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const socket = useRef<WebSocket | null>(null);
+  // The agent's actions waiting for the machine's answer, by id.
+  const acting = useRef(new Map<string, (acted: ILiveActed | null) => void>());
   const [state, setState] = useState<TState>('connecting');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -113,6 +121,23 @@ const LiveView = ({ machine, tab, url, size, theme, onPage, onControl }: ILiveVi
         void draw(next);
       }
     };
+    const act = (message: IFrameAct, timeoutMs: number) =>
+      new Promise<ILiveActed | null>((resolve) => {
+        if (ws.readyState !== WebSocket.OPEN) {
+          resolve(null);
+          return;
+        }
+        const timer = window.setTimeout(() => {
+          acting.current.delete(message.id);
+          resolve(null);
+        }, timeoutMs);
+        acting.current.set(message.id, (acted) => {
+          window.clearTimeout(timer);
+          acting.current.delete(message.id);
+          resolve(acted);
+        });
+        ws.send(JSON.stringify({ t: 'act', ...message }));
+      });
     ws.onopen = () => {
       const { w, h } = cssSize();
       ws.send(JSON.stringify({ t: 'open', url, w, h, dpr: dpr() }));
@@ -121,6 +146,7 @@ const LiveView = ({ machine, tab, url, size, theme, onPage, onControl }: ILiveVi
         back: () => send({ t: 'back' }),
         forward: () => send({ t: 'fwd' }),
         reload: () => send({ t: 'reload' }),
+        act,
       });
     };
     ws.onmessage = (event) => {
@@ -144,6 +170,9 @@ const LiveView = ({ machine, tab, url, size, theme, onPage, onControl }: ILiveVi
         case 'clip':
           if (m.text) void navigator.clipboard?.writeText(m.text).catch(() => undefined);
           return;
+        case 'acted':
+          acting.current.get(m.id)?.(m);
+          return;
         case 'error':
           setError(m.text);
           return;
@@ -155,6 +184,9 @@ const LiveView = ({ machine, tab, url, size, theme, onPage, onControl }: ILiveVi
       }
     };
     ws.onclose = () => {
+      // An action still waiting hears nothing more from this socket.
+      acting.current.forEach((answer) => answer(null));
+      acting.current.clear();
       if (socket.current === ws) {
         socket.current = null;
         control.current(null);
@@ -299,7 +331,10 @@ const LiveView = ({ machine, tab, url, size, theme, onPage, onControl }: ILiveVi
 
   return (
     <div
-      ref={box}
+      ref={(el) => {
+        box.current = el;
+        onBox?.(el);
+      }}
       className="hx-tbrowser__frame hx-tbrowser__live"
       data-theme={theme}
       data-state={state}

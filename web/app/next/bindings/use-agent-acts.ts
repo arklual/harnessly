@@ -89,9 +89,9 @@ export const useAgentActs = ({ machine, conv, pageUrl, act, nextHello, back, go 
     workTimer.current = window.setTimeout(() => setCursor(null), CURSOR_STAYS_MS);
   };
 
-  const frameOp = async (a: IAgentAct): Promise<IOutcome> => {
+  const frameOp = async (a: IAgentAct, host: string): Promise<IOutcome> => {
     if (POINTED_OPS.has(a.op) || (a.op === AGENT_OP.scroll && a.ref)) {
-      const located = await act({ id: `${a.id}:locate`, op: 'locate', ref: a.ref }, 3000);
+      const located = await act({ id: `${a.id}:locate`, op: 'locate', ref: a.ref, host }, 3000);
       if (!located) return { ok: false, text: ACT_REFUSED.noBridge };
       if (!located.ok) return { ok: false, text: located.text };
       const at = center(located.rect);
@@ -121,10 +121,12 @@ export const useAgentActs = ({ machine, conv, pageUrl, act, nextHello, back, go 
         dy: a.dy,
         ms: a.ms,
         submit: a.submit,
+        event: a.event,
         tool: a.tool,
         input: a.input,
+        host,
       },
-      FRAME_ACT_MS,
+      FRAME_ACT_MS + (a.op === AGENT_OP.wait && a.event ? a.ms : 0),
     );
     if (!acted) {
       if (await arrived)
@@ -165,7 +167,7 @@ export const useAgentActs = ({ machine, conv, pageUrl, act, nextHello, back, go 
       return { ok: true, text: loaded ? `Went back to ${pageUrl() ?? 'the previous page'}.` : 'Went back.' };
     }
     if (FRAME_OPS.has(a.op)) {
-      const outcome = await frameOp(a);
+      const outcome = await frameOp(a, host);
       busy();
       return outcome;
     }
