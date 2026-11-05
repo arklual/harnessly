@@ -238,12 +238,12 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
     onReload: () => setReloadKey((n) => n + 1),
   });
 
+  const hops = useRef(makeHops());
   const go = (next: NonNullable<ReturnType<typeof parseAddress>>) => {
     if (worthRemembering(next)) pins?.visit(next.text);
     onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi + 1), next], hi: tab.hi + 1 });
   };
 
-  const hops = useRef(makeHops());
   const bridge = useFrameBridge({
     frame,
     origin: slot?.origin ?? null,
@@ -254,12 +254,14 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
       else openOutside(url);
     },
     // Between our sites (a sign-in and back) the tab follows by itself, in place of the page that redirected.
+    // A Teleport application's sign-in, the proxy's own sign-in and back go the same way (redirect-hop).
     onRedirect: (url) => {
       const from = at?.target.kind === 'url' ? at.target.origin : null;
-      if (!followsRedirect(url, from, paneSitesSnapshot(), appConfig().standSignInHosts)) return;
+      if (!followsRedirect(url, from, paneSitesSnapshot(), appConfig().standSignInHosts)) return false;
       const next = parseAddress(url);
-      if (!next || !hops.current(Date.now())) return;
+      if (!next || !hops.current(Date.now())) return false;
       onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi), next], hi: tab.hi });
+      return true;
     },
   });
 

@@ -81,6 +81,10 @@ export const RELEASES = [
     ],
   },
   {
+    id: '2026-11-04u',
+    items: [{ key: 'teleportApps', icon: 'log-in' }],
+  },
+  {
     id: '2026-11-04t',
     items: [{ key: 'fullQuiet', icon: 'maximize-2' }],
   },

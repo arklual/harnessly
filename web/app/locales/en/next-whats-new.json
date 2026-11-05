@@ -35,6 +35,8 @@
   "next.whatsNew.2026-11-04w.quickOpen.text": "In Files, press ⌘P (Ctrl+P) or the magnifier and type a name: the project's file is found by its letters and opens on Enter.",
   "next.whatsNew.2026-11-04w.phoneFiles.title": "Files on a phone",
   "next.whatsNew.2026-11-04w.phoneFiles.text": "Hold a row to pick several files and download them as one archive. The «…» menu opens from below, and a diff shows inside the text.",
+  "next.whatsNew.2026-11-04u.teleportApps.title": "Teleport apps in the pane",
+  "next.whatsNew.2026-11-04u.teleportApps.text": "A site behind a Teleport sign-in, such as PostHog, opens in the pane's browser: when the Teleport address is in the pane's list of sites, the tab goes through the single sign-on by itself and comes back to the site under your own account. When a site does not answer, the pane says where it stopped: no connection from the machine, or the site is silent.",
   "next.whatsNew.2026-11-04t.fullQuiet.title": "«Expand» without extra panels",
   "next.whatsNew.2026-11-04t.fullQuiet.text": "A design from the chat's pane opens full screen without side panels: they come out only when you open them.",
   "next.whatsNew.2026-11-04s.modeLeft.title": "The mode sits by the name",
