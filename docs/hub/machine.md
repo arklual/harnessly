@@ -145,7 +145,7 @@ the runs are in [environment.md](environment.md#machine-setup); this is who does
 - **Secrets.** A script gets the safe's secrets it names as variables (`npm-token` → `NPM_TOKEN`) and the output is
   masked. A secret that is not in the safe opens the safe's ask on the person's page («Положить в сейф»); the run waits
   and goes on once the secret is there.
-- **Policy `setup`** (`setup = false` in the policy file; on by default). The agent writes its decision into the link
+- **Policy `setup`** (on when the machine has no policy file; a policy file must say `setup = true`, a file without the key means off). The agent writes its decision into the link
   folder (`environment-allow.json`, `{"setup": bool}`) and the runtime runs **nothing** (no apply, update, check or
   sandbox) unless it says true; a missing file is a no. With it off, `env.run` answers `policy_denied`, `hello` does not
   offer the feature `environment.setup` (so the hub sends no setup items) and the setup items are `pending` «настройка

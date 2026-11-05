@@ -65,6 +65,11 @@ type hub struct {
 	dir string
 	// policyChanged wakes keepRuntimePolicy when the policy file changes.
 	policyChanged chan struct{}
+	// relink asks the live hub link to close and call again, so that a new `hello` tells the hub what changed (whether
+	// this machine is set up by the list).
+	relink chan struct{}
+	// setupSaid is what the last `hello` offered of the setup (setupOffered at that time).
+	setupSaid bool
 
 	// Set by start.
 	ctx      context.Context
@@ -132,6 +137,7 @@ func newHub(a *Agent, m *MachineFile, dir string, observe bool) *hub {
 		shell:         &preflight.Checker{Home: cfg.Home, Env: os.Environ()},
 		checks:        map[string]hubproto.ProviderCheck{},
 		policyChanged: make(chan struct{}, 1),
+		relink:        make(chan struct{}, 1),
 		state:         LinkState{PID: os.Getpid(), MachineID: m.MachineID, HubURL: m.HubURL, Version: cfg.Version},
 	}
 	h.environment.hasSecret = h.hasSecret
@@ -326,7 +332,9 @@ func (h *hub) linkDown(l *link) {
 
 // onPolicy: the policy file changed. The hub is told, and what was open under a wider policy is closed.
 func (h *hub) onPolicy(old, now hubproto.Policy) {
-	h.writeSetupAllow() // a narrowing reaches the runtime at once, not at the watcher's next look
+	if h.writeSetupAllow() { // a narrowing reaches the runtime at once, not at the watcher's next look
+		h.setupChanged()
+	}
 	h.audit.Record("policy.changed", true, map[string]any{"policy": now})
 	Log("info", "policy changed", F{"source", now.Source})
 	if Narrowed(old, now) && !h.observe {
@@ -409,9 +417,13 @@ func (h *hub) hello() hubproto.Hello {
 	}
 	features = append(features, hubproto.FeatureEnvironment)
 	// The runtime ships in the same release and does the setup; an own link takes it only under the policy's `setup`.
-	if h.setupOffered() {
+	offered := h.setupOffered()
+	if offered {
 		features = append(features, hubproto.FeatureEnvSetup)
 	}
+	h.mu.Lock()
+	h.setupSaid = offered
+	h.mu.Unlock()
 	if !h.observe {
 		features = append(features, hubproto.FeatureBudget)
 	}

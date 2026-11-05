@@ -100,6 +100,24 @@ func (h *hub) writeSetupAllow() bool {
 	return true
 }
 
+// setupChanged: whether the machine may be set up, or how the runtime did, changed. The items' outcomes are worked out
+// again and the hub told; when what `hello` offers changed too, the link calls again so the hub hears the new features
+// (it sends the setup kinds only to a machine that offers them).
+func (h *hub) setupChanged() {
+	if h.environment.Reapply() {
+		h.emit(hubproto.EventEnvState, "state", h.environment.State())
+	}
+	h.mu.Lock()
+	said := h.setupSaid
+	h.mu.Unlock()
+	if h.setupOffered() != said {
+		select {
+		case h.relink <- struct{}{}:
+		default:
+		}
+	}
+}
+
 func mustMarshal(v any) []byte { raw, _ := json.Marshal(v); return raw }
 
 // watchEnvSetup tells the hub when the runtime's account changes what an item's outcome is.
@@ -120,9 +138,7 @@ func (h *hub) watchEnvSetup(ctx context.Context) {
 		}
 		if sig := h.environment.setupFileSig(); sig != last || changed {
 			last = sig
-			if h.environment.Reapply() {
-				h.emit(hubproto.EventEnvState, "state", h.environment.State())
-			}
+			h.setupChanged()
 		}
 		h.shipRuns(false)
 	}

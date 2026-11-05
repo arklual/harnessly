@@ -324,3 +324,23 @@ func TestRepoStaysOkWhenSetupIsOff(t *testing.T) {
 		}
 	}
 }
+
+// Turning the setup off while the link is up reaches the hub without a restart: the outcomes are worked out again and
+// the link calls again, so the hub's new `hello` no longer offers the setup.
+func TestSetupOffChangesHelloWithoutARestart(t *testing.T) {
+	r := startHubAgent(t, rigOptions{beforeStart: beat})
+	c := r.connect()
+	hello := decode[hubproto.Hello](t, c.mustCall("hello", nil))
+	if !slices.Contains(hello.Features, hubproto.FeatureEnvSetup) {
+		t.Fatalf("hello %v", hello.Features)
+	}
+	writeFile(t, filepath.Join(r.rig.Home, "policy.toml"), "setup = false\n")
+	again := r.hub.waitConn(20 * time.Second)
+	if again == nil {
+		t.Fatal("the link did not call again after the setup was turned off")
+	}
+	hello = decode[hubproto.Hello](t, again.mustCall("hello", nil))
+	if slices.Contains(hello.Features, hubproto.FeatureEnvSetup) || hello.Policy.Setup {
+		t.Fatalf("hello after the change %v setup=%v", hello.Features, hello.Policy.Setup)
+	}
+}
