@@ -212,7 +212,8 @@ A script that calls `brew` is refused (400, `details.field` `source.body` or `so
 
 Scripts run in the order of the list: the organization's first, then the tenant's, then the team's, each layer in its
 editors' order (`env_entries.position`). `EnvItem.order` carries the place (1, 2, …) of a script; other kinds have none.
-A machine without the feature `environment.setup` gets neither the order nor the `script` and `access` items (an older
+A machine without the feature `environment.setup` (the agent offers it only when the policy `setup` allows, and on an
+observe link only with `AGENT_HUB_SETUP=on`) gets neither the order nor the `script` and `access` items (an older
 agent would refuse a list it cannot hash the same way).
 
 `PUT /api/orgs/{org}/env/order` `{layer, scopeId, entryIds: string[]}` → 200 `{entryIds}`: the scripts of a layer in
@@ -246,7 +247,7 @@ with an empty home; nothing of the machine changes). Agent ↔ hub:
 
 - `env.run` (hub → agent) `{runId, mode, items?, by?}` → `{runId, accepted: true}` at once. `items` only for `sandbox`
   (a draft that is not saved). Needs the machine's policy `setup` (on by default on the machine's own link; an observe
-  link serves it too: the runtime that does it is the person's own). `busy` while another run of the machine goes.
+  link serves it only when the operator set `AGENT_HUB_SETUP=on` on the machine). `busy` while another run of the machine goes.
 - `env.run` (agent → hub, event) `{"event":"env.run","run":EnvRun}` when a step changes and at the end; the same
   `runId` replaces. After a connect the agent sends the runs of the last 24 hours again; the hub upserts.
 - `env.state` keeps saying how each item went; for the setup kinds the status is the runtime's for the list held

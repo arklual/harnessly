@@ -48,6 +48,8 @@ type envKeeper struct {
 	plugin string // the plugin folder the list is applied into
 	// hasSecret says whether a secret an MCP server names is on this machine; nil knows none.
 	hasSecret func(name string) bool
+	// setupAllowed says whether the machine may be set up by the list; nil allows (tests).
+	setupAllowed func() bool
 
 	mu   sync.Mutex
 	held envHeld
@@ -192,7 +194,9 @@ func (k *envKeeper) apply(items []hubproto.EnvItem) []hubproto.EnvApplied {
 			a.Status, a.Message = hubproto.EnvError, "unknown kind "+it.Kind
 		}
 		if hubproto.IsSetupKind(it.Kind) && a.Status != hubproto.EnvError {
-			if got, ok := setup[it.ItemID]; ok {
+			if k.setupAllowed != nil && !k.setupAllowed() {
+				a.Status, a.Message = hubproto.EnvPending, "настройка машины выключена на этой машине (политика setup)"
+			} else if got, ok := setup[it.ItemID]; ok {
 				a.Status, a.Message = got.Status, got.Message
 			} else {
 				a.Status, a.Message = hubproto.EnvPending, "машина ещё настраивается"

@@ -144,11 +144,15 @@ the runs are in [environment.md](environment.md#machine-setup); this is who does
 - **Secrets.** A script gets the safe's secrets it names as variables (`npm-token` → `NPM_TOKEN`) and the output is
   masked. A secret that is not in the safe opens the safe's ask on the person's page («Положить в сейф»); the run waits
   and goes on once the secret is there.
-- **Policy `setup`** (`setup = false` in the policy file). On the machine's own link it is required for `env.run`, and
-  with it off the agent does not offer the feature `environment.setup`, so the hub sends no setup items. An observe link
-  serves it regardless of the closed policy: the runtime that does it is the person's own, and the hub's administrators
-  already decide the person's environment there. `RUNTIME_ENV_SETUP=off` in the runtime's environment switches the
-  runner off on the machine itself (the items then stay «машина ещё настраивается»).
+- **Policy `setup`** (`setup = false` in the policy file; on by default). The agent writes its decision into the link
+  folder (`environment-allow.json`, `{"setup": bool}`) and the runtime runs **nothing** (no apply, update, check or
+  sandbox) unless it says true; a missing file is a no. With it off, `env.run` answers `policy_denied`, `hello` does not
+  offer the feature `environment.setup` (so the hub sends no setup items) and the setup items are `pending` «настройка
+  машины выключена на этой машине (политика setup)». The kill switch turns it off too.
+- **Observe links are off by default.** The machine of a closed cluster is not the hub's to set up on the hub's say. The
+  operator opts in on the machine with `AGENT_HUB_SETUP=on` in the agent's environment; without it the observe link
+  gets no feature, `env.run` is `policy_denied`, and the runtime is told no. `RUNTIME_ENV_SETUP=off` in the runtime's
+  environment switches the runner off on the machine itself (the items then stay «машина ещё настраивается»).
 - **Limits of what is promised.** Scripts run as the person with a minimal environment; they can do what the person can.
   A script by address is fetched over https only (no redirect to http), a repository over https or ssh only. The sandbox
   hides the home and `/tmp`, not the rest of the machine; it is for trying a list.

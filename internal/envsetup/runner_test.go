@@ -74,6 +74,7 @@ func newFixture(t *testing.T) *fixture {
 	f.r = &Runner{LinkDir: t.TempDir(), Home: f.home, Secrets: f.safe,
 		Now: func() time.Time { return time.Unix(1_700_000_000, 0) }, Getenv: func(k string) string { return map[string]string{"PATH": "/usr/bin:/bin", "USER": "anna"}[k] },
 		Fetch: func(ctx context.Context, u string) ([]byte, error) { return []byte("echo from " + u), nil }}
+	f.allow(true)
 	f.r.Exec = func(ctx context.Context, c Cmd) (int, error) {
 		f.calls = append(f.calls, c)
 		rep := reply{}
@@ -818,5 +819,40 @@ func TestFetchRefusesRedirectToHTTP(t *testing.T) {
 	// body must never come back.
 	if b, err := defaultFetch(context.Background(), tls.URL); err == nil || b != nil {
 		t.Fatalf("%q %v", b, err)
+	}
+}
+
+func (f *fixture) allow(on bool) {
+	f.t.Helper()
+	if err := writeJSON(filepath.Join(f.r.LinkDir, hubproto.EnvAllowFile), hubproto.EnvAllow{Setup: on, At: 1}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func TestNothingRunsWithoutTheAgentsPermission(t *testing.T) {
+	f := newFixture(t)
+	f.setList(script("s1", "Скрипт", 1, `{"from":"text","body":"x","run":"go"}`))
+	f.request("check-0009", hubproto.RunCheck)
+	for _, mode := range []string{"false", "missing"} {
+		if mode == "false" {
+			f.allow(false)
+		} else {
+			_ = os.Remove(filepath.Join(f.r.LinkDir, hubproto.EnvAllowFile))
+		}
+		f.r.Tick(context.Background())
+		if len(f.calls) != 0 || len(f.runsAll()) != 0 || f.r.readState().Hash != "" {
+			t.Fatalf("%s: something ran: %d calls, %d runs", mode, len(f.calls), len(f.runsAll()))
+		}
+		f.request("check-0009", hubproto.RunCheck)
+	}
+	f.r.Tick(context.Background())
+	if _, err := os.Stat(filepath.Join(f.r.LinkDir, hubproto.EnvRequestsDir, "check-0009.json")); err == nil {
+		t.Error("the request is kept for later")
+	}
+	// Allowed, the list is applied.
+	f.allow(true)
+	f.r.Tick(context.Background())
+	if len(f.scriptRuns()) != 1 {
+		t.Fatalf("%v", f.scriptRuns())
 	}
 }

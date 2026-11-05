@@ -68,6 +68,15 @@ func (r *Runner) Tick(ctx context.Context) {
 		return
 	}
 	r.pruneRuns()
+	if !r.allowed() {
+		// The agent has not said the policy allows the setup (or says it does not): nothing runs, and a request that is
+		// there is dropped rather than kept for the day the policy opens.
+		if _, path, ok := r.nextRequest(); ok {
+			r.logf("warn", "envsetup: request dropped, the machine's policy does not allow the setup", "file", filepath.Base(path))
+			_ = os.Remove(path)
+		}
+		return
+	}
 	if req, path, ok := r.nextRequest(); ok {
 		r.runRequest(ctx, req, path)
 		return
@@ -92,6 +101,13 @@ func (r *Runner) Tick(ctx context.Context) {
 	}
 	id := "apply-" + short(h.Hash) + "-" + fmt.Sprint(r.now().UnixMilli())
 	r.execute(ctx, hubproto.EnvRunRequest{RunID: id, Mode: hubproto.RunApply, At: r.now().UnixMilli()}, h.Hash, items, "")
+}
+
+// allowed is the agent's word (hubproto.EnvAllowFile); a missing or unreadable file is a no.
+func (r *Runner) allowed() bool {
+	raw, err := os.ReadFile(filepath.Join(r.LinkDir, hubproto.EnvAllowFile))
+	var a hubproto.EnvAllow
+	return err == nil && json.Unmarshal(raw, &a) == nil && a.Setup
 }
 
 func short(hash string) string {

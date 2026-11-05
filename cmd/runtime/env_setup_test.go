@@ -78,6 +78,9 @@ func TestEnvSetupRunsFromTheLinkFolder(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(data, "environment.json"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(data, hubproto.EnvAllowFile), []byte(`{"setup":true,"at":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	rs := envSetupRunners(d, "")
 	rs[0].Poll = 20 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())

@@ -129,12 +129,10 @@ func (h *hub) handle(l *link, req map[string]json.RawMessage) (any, func(), erro
 		}
 		return h.opBudget(req)
 	case hubproto.OpEnvRun:
-		// Served on an observe link too: the setup is done by the person's own runtime, and what the hub's administrators
-		// put in the person's environment is already decided on the hub. An own link asks the policy's `setup`.
-		if !h.observe {
-			if err := h.allow(op, pol.Setup, "setting the machine up from the environment list"); err != nil {
-				return nil, nil, err
-			}
+		// Own link: the policy's `setup`. Observe link: only when the operator opted in with AGENT_HUB_SETUP=on (the closed
+		// cluster's machine is not the hub's to set up on its own say).
+		if err := h.allow(op, h.setupAllowed(), "setting the machine up from the environment list"); err != nil {
+			return nil, nil, err
 		}
 		return h.opEnvRun(req)
 	case hubproto.OpEnvSet:

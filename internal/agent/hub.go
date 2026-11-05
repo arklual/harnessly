@@ -77,8 +77,12 @@ type hub struct {
 	restarts *restarter
 
 	// runsSent is the time of each run file as it was last sent to the hub (env.run).
-	runsMu   sync.Mutex
-	runsSent map[string]time.Time
+	runsMu sync.Mutex
+	// allowWritten is the last decision written to environment-allow.json (allowKnown: there is one).
+	allowMu      sync.Mutex
+	allowWritten bool
+	allowKnown   bool
+	runsSent     map[string]time.Time
 
 	mu      sync.Mutex
 	checks  map[string]hubproto.ProviderCheck // the last provider check of each agent, for its status
@@ -131,6 +135,7 @@ func newHub(a *Agent, m *MachineFile, dir string, observe bool) *hub {
 		state:         LinkState{PID: os.Getpid(), MachineID: m.MachineID, HubURL: m.HubURL, Version: cfg.Version},
 	}
 	h.environment.hasSecret = h.hasSecret
+	h.environment.setupAllowed = h.setupAllowed
 	h.proxies = agentnet.NewProxies(h.env)
 	h.metrics = &sampler{sys: newSysReader(), path: diskPath(cfg), chats: h.chatsNow, now: time.Now}
 	h.restarts = h.newRestarter()
@@ -144,6 +149,7 @@ func (h *hub) start(ctx context.Context) error {
 	h.ctx = ctx
 	cfg := h.a.cfg
 	h.policy.Reload(true)
+	h.writeSetupAllow()
 	// An observe link changes nothing of the machine: the proxies stay as the cluster's runtime set them.
 	if !h.observe {
 		if err := h.proxies.Start(); err != nil {
@@ -400,7 +406,7 @@ func (h *hub) hello() hubproto.Hello {
 	}
 	features = append(features, hubproto.FeatureEnvironment)
 	// The runtime ships in the same release and does the setup; an own link takes it only under the policy's `setup`.
-	if h.observe || h.policy.Current().Setup {
+	if h.setupAllowed() {
 		features = append(features, hubproto.FeatureEnvSetup)
 	}
 	if !h.observe {

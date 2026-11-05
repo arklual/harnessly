@@ -57,9 +57,41 @@ func (k *envKeeper) setupFileSig() string {
 	return info.ModTime().String() + "/" + strconv.FormatInt(info.Size(), 10)
 }
 
+// setupAllowed says whether this machine may be set up by the list. An own link follows the policy's `setup`; an observe
+// link (the machine is run by its own cluster) is off unless the operator opted in on the machine with AGENT_HUB_SETUP=on.
+// The kill switch turns it off either way.
+func (h *hub) setupAllowed() bool {
+	if h.policy.Disabled() {
+		return false
+	}
+	if h.observe {
+		return os.Getenv("AGENT_HUB_SETUP") == "on"
+	}
+	return h.policy.Current().Setup
+}
+
+// writeSetupAllow tells the runtime the decision, when it changed since the last time. It answers whether it did.
+func (h *hub) writeSetupAllow() bool {
+	allowed := h.setupAllowed()
+	h.allowMu.Lock()
+	defer h.allowMu.Unlock()
+	if h.allowKnown && h.allowWritten == allowed {
+		return false
+	}
+	if err := writeFileAtomic(filepath.Join(h.dir, hubproto.EnvAllowFile), mustMarshal(hubproto.EnvAllow{Setup: allowed, At: time.Now().UnixMilli()})); err != nil {
+		Log("warn", "the setup permission was not written; the runtime sets nothing up until it is", F{"error", err.Error()})
+		return false
+	}
+	h.allowKnown, h.allowWritten = true, allowed
+	return true
+}
+
+func mustMarshal(v any) []byte { raw, _ := json.Marshal(v); return raw }
+
 // watchEnvSetup tells the hub when the runtime's account changes what an item's outcome is.
 func (h *hub) watchEnvSetup(ctx context.Context) {
 	last := h.environment.setupFileSig()
+	h.writeSetupAllow()
 	t := time.NewTicker(envSetupPoll)
 	defer t.Stop()
 	for {
@@ -68,7 +100,8 @@ func (h *hub) watchEnvSetup(ctx context.Context) {
 			return
 		case <-t.C:
 		}
-		if sig := h.environment.setupFileSig(); sig != last {
+		changed := h.writeSetupAllow()
+		if sig := h.environment.setupFileSig(); sig != last || changed {
 			last = sig
 			if h.environment.Reapply() {
 				h.emit(hubproto.EventEnvState, "state", h.environment.State())

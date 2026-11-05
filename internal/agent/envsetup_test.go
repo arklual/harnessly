@@ -86,6 +86,7 @@ func TestEnvRunOverTheHubLink(t *testing.T) {
 	}
 	c.mustCall("link.subscribe", map[string]any{"events": []string{hubproto.EventEnvRun, hubproto.EventEnvState}})
 	dataDir := filepath.Join(r.rig.Home, ".harnessly")
+	waitAllow(t, dataDir, true)
 
 	// The held list, and the runtime's account of it, reach the hub as env.state.
 	items := setupItems()
@@ -174,7 +175,7 @@ func TestEnvRunOverTheHubLink(t *testing.T) {
 	got(hubproto.EnvOK)
 }
 
-func TestEnvRunNeedsThePolicyOnAnOwnLinkButNotOnAnObserveLink(t *testing.T) {
+func TestEnvRunNeedsThePolicyOnAnOwnLink(t *testing.T) {
 	r := startHubAgent(t, rigOptions{policy: "setup = false\n"})
 	c := r.connect()
 	hello := decode[hubproto.Hello](t, c.mustCall("hello", nil))
@@ -188,16 +189,64 @@ func TestEnvRunNeedsThePolicyOnAnOwnLinkButNotOnAnObserveLink(t *testing.T) {
 		t.Error("a refused request was written")
 	}
 
+	// An own link under `setup = false` also keeps the runtime from running anything: the permission file says no, and a
+	// script of the list is pending with the reason.
+	dataDir := filepath.Join(r.rig.Home, ".harnessly")
+	waitAllow(t, dataDir, false)
+	script := []hubproto.EnvItem{{ItemID: "s1", Kind: hubproto.EnvKindScript, Name: "Сборка", Order: 1, Source: json.RawMessage(`{"from":"text","body":"echo hi"}`)}}
+	st := decode[hubproto.EnvState](t, c.mustCall(hubproto.OpEnvSet, map[string]any{"rev": 1, "hash": hubproto.EnvHash(script), "items": script}))
+	if len(st.Applied) != 1 || st.Applied[0].Status != hubproto.EnvPending || !strings.Contains(st.Applied[0].Message, "политика setup") {
+		t.Fatalf("%+v", st.Applied)
+	}
+}
+
+func waitAllow(t *testing.T, dir string, want bool) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		var a hubproto.EnvAllow
+		raw, err := os.ReadFile(filepath.Join(dir, hubproto.EnvAllowFile))
+		if err == nil && json.Unmarshal(raw, &a) == nil && a.Setup == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s never said setup=%v (%s %v)", hubproto.EnvAllowFile, want, raw, err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// An observe link is off unless the operator opts in on the machine.
+func TestEnvRunOnAnObserveLinkNeedsTheOptIn(t *testing.T) {
+	t.Setenv("AGENT_HUB_SETUP", "")
 	o := startHubAgent(t, rigOptions{observe: true})
 	oc := o.connect()
-	hello = decode[hubproto.Hello](t, oc.mustCall("hello", nil))
-	if hello.Policy.Setup || !slices.Contains(hello.Features, hubproto.FeatureEnvSetup) {
+	hello := decode[hubproto.Hello](t, oc.mustCall("hello", nil))
+	if hello.Policy.Setup || slices.Contains(hello.Features, hubproto.FeatureEnvSetup) {
 		t.Fatalf("observe hello %v setup=%v", hello.Features, hello.Policy.Setup)
 	}
-	oc.mustCall(hubproto.OpEnvRun, map[string]any{"runId": "run-12345678", "mode": "update"})
-	if _, err := os.Stat(filepath.Join(o.rig.Home, ".harnessly", "hub", hubproto.EnvRequestsDir, "run-12345678.json")); err != nil {
+	if _, e := oc.call(hubproto.OpEnvRun, map[string]any{"runId": "run-12345678", "mode": "update"}); !strings.HasPrefix(e, "policy_denied: ") {
+		t.Fatalf("%q", e)
+	}
+	hubDir := filepath.Join(o.rig.Home, ".harnessly", "hub")
+	waitAllow(t, hubDir, false)
+	if _, err := os.Stat(filepath.Join(hubDir, hubproto.EnvRequestsDir)); err == nil {
+		t.Error("a refused request was written")
+	}
+
+	t.Setenv("AGENT_HUB_SETUP", "on")
+	o2 := startHubAgent(t, rigOptions{observe: true})
+	oc2 := o2.connect()
+	hello = decode[hubproto.Hello](t, oc2.mustCall("hello", nil))
+	if !slices.Contains(hello.Features, hubproto.FeatureEnvSetup) {
+		t.Fatalf("observe hello with the opt-in %v", hello.Features)
+	}
+	oc2.mustCall(hubproto.OpEnvRun, map[string]any{"runId": "run-12345678", "mode": "update"})
+	hubDir2 := filepath.Join(o2.rig.Home, ".harnessly", "hub")
+	if _, err := os.Stat(filepath.Join(hubDir2, hubproto.EnvRequestsDir, "run-12345678.json")); err != nil {
 		t.Fatalf("the observe link's request is in its own folder: %v", err)
 	}
+	waitAllow(t, hubDir2, true)
 }
 
 func TestPolicySetupKey(t *testing.T) {
