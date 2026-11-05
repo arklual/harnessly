@@ -19,6 +19,9 @@ import (
 )
 
 func TestAgentBrowserCLIConnection(t *testing.T) {
+	if _, err := exec.LookPath("tmux"); err != nil {
+		t.Skip("no tmux")
+	}
 	socket := fmt.Sprintf("hs-test-browser-%d", rand.IntN(1_000_000_000))
 	t.Cleanup(func() { _ = exec.Command("tmux", "-L", socket, "kill-server").Run() })
 	callers := &callerCache{panes: tmux.New(tmux.Names{Socket: socket, Prefix: "hs-"}),
@@ -76,6 +79,9 @@ func TestAgentBrowserCLIConnection(t *testing.T) {
 }
 
 func TestAgentBrowserProfilesCLIConnectionIsolation(t *testing.T) {
+	if _, err := exec.LookPath("tmux"); err != nil {
+		t.Skip("no tmux")
+	}
 	socket := fmt.Sprintf("hs-test-profile-%d", rand.IntN(1_000_000_000))
 	t.Cleanup(func() { _ = exec.Command("tmux", "-L", socket, "kill-server").Run() })
 	callers := &callerCache{panes: tmux.New(tmux.Names{Socket: socket, Prefix: "hs-"}), convOf: func(session string) string {
