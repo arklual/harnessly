@@ -13,6 +13,14 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-05q',
+    items: [
+      { key: 'envScripts', icon: 'file-terminal' },
+      { key: 'envSandbox', icon: 'shield-check' },
+      { key: 'envMachine', icon: 'server' },
+    ],
+  },
+  {
     id: '2026-11-05p',
     items: [
       { key: 'modeSwitch', icon: 'pencil' },
