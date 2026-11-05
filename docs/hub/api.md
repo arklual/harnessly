@@ -197,8 +197,8 @@ The person's numbers are described in [analytics.md](analytics.md#the-person-api
 | `GET /api/spaces/{spaceId}/members` | member | | `{ members: { userId, email, name, role, joinedAt }[] }` |
 | `PATCH /api/spaces/{spaceId}/members/{userId}` | owner | `{ role }` | `{ member }`; 409 `last_owner` |
 | `DELETE /api/spaces/{spaceId}/members/{userId}` | owner, or self | | 204; 409 `last_owner` |
-| `POST /api/spaces/{spaceId}/invites` | owner | `{ emails: string[], role?: "member" \| "owner" }` (≤ 20; `role` is what the invitee becomes, member by default) | 201 `{ invites: Invite[] }` |
-| `POST /api/spaces/{spaceId}/invites/link` | owner | `{ maxUses?: number, days?: 1..7 }` | 201 `{ invite: Invite }`; returns the current active link invite if one exists and the body is empty |
+| `POST /api/spaces/{spaceId}/invites` | owner | `{ emails: string[], role?: "member" \| "owner", teamId?: string }` (≤ 20; `role` is what the invitee becomes, member by default; `teamId` is a team of this space the invitee joins on accepting, else 400 `invalid_request`; `GET /api/invites/{token}` then also says `teamName`) | 201 `{ invites: Invite[] }` |
+| `POST /api/spaces/{spaceId}/invites/link` | owner | `{ maxUses?: number, days?: 1..7, teamId?: string }` | 201 `{ invite: Invite }`; returns the current active link invite if one exists and the body is empty (a link that names a team is always a new one) |
 | `GET /api/spaces/{spaceId}/invites` | owner | | `{ invites: Invite[] }` (active ones; `url` absent: only hashes are kept) |
 | `DELETE /api/spaces/{spaceId}/invites/{inviteId}` | owner | | 204 |
 | `GET /api/invites/{token}` | anyone | | `{ spaceName, inviterName, kind, email: string \| null, valid: boolean }` (email masked `r***@company.ru`) |
@@ -315,7 +315,8 @@ one over a shared channel (for example PostgreSQL LISTEN/NOTIFY), which the rest
 | `GET /api/machines/{machineId}` | member | | `{ machine: Machine }` |
 | `PATCH /api/machines/{machineId}` | owner | `{ name }` | `{ machine: Machine }` |
 | `DELETE /api/machines/{machineId}` | owner | | 204 (revoked, link closed with 4010) |
-| `GET /api/machines/{machineId}/open` | member | `?redirect=1` answers 302 instead | `{ url }` — path mode: `/m/<id>/` (403 `machine_untrusted` unless an instance administrator connected the machine); subdomain mode: `https://<id>.<HUB_RUNTIME_DOMAIN>/m/<id>/?hl_ticket=<t>` (60 s, single use) |
+| `GET /api/machines/{machineId}/open` | member | `?redirect=1` answers 302 instead | `{ url }` — path mode: `/m/<id>/` (403 `machine_untrusted` unless an instance administrator connected the machine or, with `HUB_MACHINE_TRUST=on`, the owner of its space trusted it); subdomain mode: `https://<id>.<HUB_RUNTIME_DOMAIN>/m/<id>/?hl_ticket=<t>` (60 s, single use) |
+| `POST /api/machines/{machineId}/trust` | owner | `{}` | `{ machine: Machine }` — path mode only, and only with `HUB_MACHINE_TRUST=on`: the owner of the machine's space lets the hub open it on its own origin (journal `machine_trusted`). `DELETE` takes the trust back (`machine_untrusted`). 409 `trust_unavailable` in subdomain mode (every machine has its own origin there) or with `HUB_MACHINE_TRUST` off. `Machine.runtime` is `ready`, `needs_trust` (the owner may trust it) or `blocked` (path mode with trust off: only administrator-connected machines open) |
 | `POST /api/machines/{machineId}/preflight` | owner | `{}` | `{ preflight: PreflightReport }` (runs it again) |
 
 Resources, load and operations of a machine (only with the organization's `machine.resources` feature, 404 `not_enabled`

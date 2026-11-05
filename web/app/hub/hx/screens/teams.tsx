@@ -211,6 +211,17 @@ const List = () => {
             <InviteSheet
               open={dlg === 'invite'}
               tenants={tenants}
+              teams={view.teams.flatMap((t) =>
+                t.id === null
+                  ? []
+                  : [
+                      {
+                        id: t.id,
+                        name: t.name,
+                        tenantId: t.tenantId ?? (scope.kind === 'tenant' ? scope.tenant.id : undefined),
+                      },
+                    ],
+              )}
               onClose={() => url.close()}
               onChanged={refresh}
             />

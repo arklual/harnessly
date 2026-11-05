@@ -83,7 +83,21 @@ export const MachineDrawer = ({
     const off = m.state === 'offline' || m.state === 'disabled';
     return (
       <>
-        {(card.error || ws.error?.id === id) && (
+        {ws.error?.id === id && ws.error.untrusted && !card.error && (
+          <div className="md-err" role="alert">
+            <span>
+              Машина ждёт доверия. Хаб открывает страницу машины на своём адресе, поэтому пускает только
+              доверенные машины. Если вы подключили её сами и это ваша машина, доверьтесь ей.
+            </span>
+            <Btn variant="primary" size="sm" busy={ws.busyId === id} onClick={() => void ws.trust(id)}>
+              Доверять машине
+            </Btn>
+            <button type="button" className="md-link" onClick={() => ws.clear()}>
+              Закрыть
+            </button>
+          </div>
+        )}
+        {(card.error || (ws.error?.id === id && !ws.error.untrusted)) && (
           <div className="md-err" role="alert">
             <span>{card.error ?? ws.error?.text}</span>
             <button

@@ -193,6 +193,8 @@ secret; it exits with 2 and every problem it found when the settings are wrong. 
 | `HUB_DATABASE_URL` | SQLite in the data folder | `sqlite:///path` or `postgres://user:pass@host/db` |
 | `HUB_SIGNUP` | `open` (the Helm chart and `compose.hub.yaml`: `invite`) | `open`, or `invite`: administrators and people with an invitation |
 | `HUB_ADMIN_EMAILS` | first account | Comma-separated administrators of the installation. Each has to sign in with an address they have [proved](#who-is-the-administrator); without the list the first account, if it has proved its address, is the administrator |
+| `HUB_OIDC_EMAIL_TRUSTED` | `off` | `on`: take the address of every configured OpenID Connect provider as proved even when it does not send `email_verified`. For the installation's own provider (a corporate Keycloak, Authentik): then the first sign-in through it may become the administrator under `HUB_SIGNUP=invite` with no `HUB_ADMIN_EMAILS`. Do not set it for a provider that lets anyone register with any address |
+| `HUB_MACHINE_TRUST` | `off` (`on` in the compose file, the chart and the systemd example) | `on`: in path mode the owner of a machine's space may trust the machine so the hub opens it ([why](#where-machines-open-path-or-subdomain)); `GET`/`POST`/`DELETE /api/machines/{id}/trust` |
 | `HUB_SMTP_URL`, `HUB_MAIL_FROM` | log the code (plain http only) | `smtp://[user:pass@]host[:587]` (STARTTLS) or `smtps://…:465`. **Required on an https hub and in the cloud edition**: the hub does not start without it (and `check-config` exits non-zero) unless `HUB_MAIL_LOG=allow` |
 | `HUB_MAIL_LOG` | not set | `allow`: accept that, with no SMTP server, sign-in codes and invitation links are written to the hub's log although the hub is on https or in the cloud edition. Only for a hub whose log is as private as its database |
 | `HUB_PASSKEY`, `HUB_RP_ID`, `HUB_RP_NAME` | `on`, host of the public URL, `harnessly` | Passkeys; need a domain name, not an IP address |
@@ -239,7 +241,10 @@ an OpenID Connect provider that says `email_verified: true`. A provider that onl
 provider without `email_verified`) never makes anyone the administrator, never lets them in on `HUB_SIGNUP=invite`
 through an invitation addressed to an email, and never joins an existing account: someone must not become the
 administrator by registering the administrator's address somewhere that does not check it. An invitation by link works
-for any signed-in way; one addressed to an email works once the address is proved. A first account that has not proved its
+for any signed-in way; one addressed to an email works once the address is proved. With `HUB_SIGNUP=invite` and no administrator named, the first sign-in through a provider that does not send
+`email_verified` is refused (`first_account_unverified`) and the hub says so in its log at start. Three ways out: name the
+administrator in `HUB_ADMIN_EMAILS`, sign in the first time with a mailed code, or, for your own OpenID Connect provider,
+set `HUB_OIDC_EMAIL_TRUSTED=on`. A first account that has not proved its
 address is refused (`first_account_unverified`) when no administrator is named. With administrators named and
 `HUB_SIGNUP=invite`, nobody else can create an account before one of them has signed in: the empty user table is a door
 only when no administrator is named. Name the administrators on any server others can reach.
@@ -323,7 +328,11 @@ A machine's page is the machine's own JavaScript. What differs is the origin it 
   The hub enforces what it can of that: **in path mode it opens only machines an administrator of the hub connected**
   (`/m/<id>/` and `GET /api/machines/<id>/open` answer 403 `machine_untrusted` for any other, even to a member of its
   space and even with `HUB_SIGNUP=open`), so a stranger who signs up, makes a space and a machine and invites the
-  administrator in cannot run script as them. To let members connect machines, set `HUB_RUNTIME_DOMAIN`. The hub says so
+  administrator in cannot run script as them. To let members connect machines, set `HUB_RUNTIME_DOMAIN`, or set
+  `HUB_MACHINE_TRUST=on` (the compose file, the Helm chart and the systemd example do): a machine connected by a member
+  then waits for trust, the screen says so, and the owner of its space presses «Доверять машине». The trust is a row of
+  the owner's own decision in the journal, per machine, taken back at any time; it does not make a stranger's machine
+  safe, so trust only machines you or your people run. The hub says so
   in its log at start and `hub check-config` prints it.
 - **Subdomain mode** (`HUB_RUNTIME_DOMAIN=run.example.net`): `https://<machine>.run.example.net`, one origin per machine. The
   hub opens a machine by handing a one-minute, single-use ticket to its origin, which trades it for a cookie of its own
