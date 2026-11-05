@@ -436,7 +436,7 @@ const KINDS: Record<string, { title: string; ref: 'design' | 'doc'; subkind: str
 
 const OneGallery = ({ viewer, kind }: { viewer: boolean; kind: string }) => {
   const shape = KINDS[kind] ?? KINDS.design!;
-  const [view, setView] = useState(() => {
+  const [view, setView] = useState<IResourceView>(() => {
     const seed = viewer ? ONE_VIEWER : ONE;
     const box = {
       view: {

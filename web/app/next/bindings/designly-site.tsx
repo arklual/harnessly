@@ -495,19 +495,23 @@ const DesignlySiteBody = ({
       : null;
   // A deck's PDF for guests is built by the runtime while a live link offers it, and stops when none does: the one
   // dialog changes the links, this keeps the runtime in step (the older popover did it itself).
-  const pdfWanted =
+  // The latest end among the live links that offer the PDF (Infinity: one never ends); null: none offers it, or the
+  // dialog is not the one here. Whether that end has passed is read in the effect: the clock is not read in render.
+  const pdfUntil =
     oneDialog !== null && oneDialog.canManage && project?.design.kind === 'slides' && deckRead !== undefined
-      ? (oneDialog.links ?? []).some(
-          (link) =>
-            link.disabledAt === null &&
-            link.options.pdf === true &&
-            (link.expiresAt === null || Date.parse(link.expiresAt) > Date.now()),
-        )
+      ? (oneDialog.links ?? [])
+          .filter((link) => link.disabledAt === null && link.options.pdf === true)
+          .reduce(
+            (end, link) => Math.max(end, link.expiresAt === null ? Infinity : Date.parse(link.expiresAt)),
+            -Infinity,
+          )
       : null;
   const pdfAuto = deckRead?.published.pdfAuto;
   const pdfAsked = useRef<boolean | null>(null);
   useEffect(() => {
-    if (pdfWanted === null || pdfWanted === pdfAuto || pdfAsked.current === pdfWanted) return;
+    if (pdfUntil === null) return;
+    const pdfWanted = pdfUntil > Date.now();
+    if (pdfWanted === pdfAuto || pdfAsked.current === pdfWanted) return;
     if (pdfWanted && deckRead?.chrome !== true) return;
     pdfAsked.current = pdfWanted;
     putDeckPdfAuto(machine, id, pdfWanted).then(
@@ -516,7 +520,7 @@ const DesignlySiteBody = ({
         pdfAsked.current = null;
       },
     );
-  }, [pdfWanted, pdfAuto, deckRead?.chrome, machine, id]);
+  }, [pdfUntil, pdfAuto, deckRead?.chrome, machine, id]);
   // What the screen of a link offers by kind: a design's pages and look, a deck's slides, a video's built formats.
   const linkContext = ((): ILinkContext => {
     if (project?.design.kind === 'slides') return { kind: LINK_KIND.deck, slides: deckRead?.slides.length };

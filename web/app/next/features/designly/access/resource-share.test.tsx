@@ -244,7 +244,7 @@ describe('the one «Поделиться»', () => {
     expect(within(menu).queryByRole('menuitemcheckbox')).toBeNull();
   });
 
-  it('puts a document\'s extra block after the links and its foot button after «Копировать ссылку»', async () => {
+  it("puts a document's extra block after the links and its foot button after «Копировать ссылку»", async () => {
     inRoot(
       <ResourceShare
         {...props(owner, {
