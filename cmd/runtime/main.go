@@ -428,6 +428,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(updateRoutes(d, checker, checkOn, self)...)
 	f.Add(machineCheckRoutes(d, self)...)
 	f.Add(notifyBotRoutes(d)...)
+	f.Add(hubEnvRoutes(d)...)
 	f.Add(askRoutes(d, ref.c)...)
 	f.Add(secretRoutes(d, ref.c)...)
 	f.Add(connectionRoutes(d)...)

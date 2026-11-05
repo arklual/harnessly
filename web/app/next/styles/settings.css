@@ -892,6 +892,14 @@
   opacity: 1;
   background: var(--hx-danger);
 }
+.hx-hubenv__status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hx-hubenv__status[data-status='error'] {
+  color: var(--hx-danger);
+}
 .hx-ext__text {
   flex: 1;
   min-width: 0;
