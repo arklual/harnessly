@@ -3,6 +3,7 @@ package hubproto
 import (
 	"regexp"
 	"strings"
+	"time"
 )
 
 // Machine setup (docs/hub/environment.md, «Machine setup»): besides what the chats load (skills, MCP servers, documents,
@@ -45,6 +46,13 @@ const (
 	// EnvSetupFile is the runtime's account of the setup in the link folder: the list's hash it worked on, each setup
 	// item's status and the ledger of the scripts run once.
 	EnvSetupFile = "environment-setup.json"
+	// EnvAllowFile is the agent's word to the runtime on whether this machine may be set up by the list: {"setup": bool,
+	// "at": unix ms}. The agent writes it from its policy (an own link: `setup`; an observe link: AGENT_HUB_SETUP=on) and
+	// the runtime runs nothing while it is missing or says false.
+	EnvAllowFile = "environment-allow.json"
+	// EnvRunnerFile is the runtime's heartbeat in the link folder (EnvRunnerBeat), rewritten every EnvRunnerBeatEvery. The
+	// agent offers FeatureEnvSetup only while it is fresh (EnvRunnerStale): no runtime, or one that cannot set up, no feature.
+	EnvRunnerFile = "environment-runner.json"
 	// EnvRunsDir holds a file per run (<runId>.json, EnvRun), kept 14 days.
 	EnvRunsDir = "environment-runs"
 	// EnvRequestsDir holds the runs the hub asked for and the runtime has not started (<runId>.json, EnvRunRequest).
@@ -55,6 +63,24 @@ const (
 	// EnvLogMax bounds the log of one step (its tail is kept).
 	EnvLogMax = 16 << 10
 )
+
+const (
+	EnvRunnerBeatEvery = 30 * time.Second
+	EnvRunnerStale     = 2 * time.Minute
+)
+
+// EnvRunnerBeat is EnvRunnerFile.
+type EnvRunnerBeat struct {
+	PID     int    `json:"pid"`
+	Version string `json:"version,omitempty"`
+	At      int64  `json:"at"` // unix ms
+}
+
+// EnvAllow is EnvAllowFile.
+type EnvAllow struct {
+	Setup bool  `json:"setup"`
+	At    int64 `json:"at"`
+}
 
 // EnvRunRequest is what the hub asks for. Items is only for a sandbox try of a list that is not saved (an editor's
 // draft); empty, the run takes the list the machine holds.

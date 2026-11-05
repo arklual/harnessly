@@ -44,7 +44,7 @@ func TestEnvKeeperKeepsAppliesAndReports(t *testing.T) {
 		by[a.ItemID] = a
 	}
 	// Every valid kind is applied; the MCP server waits for its secret, the bad ones say why.
-	for id, want := range map[string]string{"skill1": hubproto.EnvOK, "skill2": hubproto.EnvOK, "mcp1": hubproto.EnvPending, "repo1": hubproto.EnvOK,
+	for id, want := range map[string]string{"skill1": hubproto.EnvOK, "skill2": hubproto.EnvOK, "mcp1": hubproto.EnvPending, "repo1": hubproto.EnvPending,
 		"doc1": hubproto.EnvOK, "../evil": hubproto.EnvError, "odd1": hubproto.EnvError} {
 		if by[id].Status != want || (want != hubproto.EnvOK && by[id].Message == "") {
 			t.Errorf("%s = %+v, want %s", id, by[id], want)

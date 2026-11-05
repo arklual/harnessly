@@ -48,6 +48,11 @@ type envKeeper struct {
 	plugin string // the plugin folder the list is applied into
 	// hasSecret says whether a secret an MCP server names is on this machine; nil knows none.
 	hasSecret func(name string) bool
+	// setupAllowed says whether the machine may be set up by the list; nil allows (tests).
+	setupAllowed func() bool
+	// runnerAlive says the runtime that does the setup is running; nil says yes (tests). aliveSeen is what the watcher saw last.
+	runnerAlive func() bool
+	aliveSeen   bool
 
 	mu   sync.Mutex
 	held envHeld
@@ -166,6 +171,8 @@ func (k *envKeeper) apply(items []hubproto.EnvItem) []hubproto.EnvApplied {
 	skills := map[string]string{} // item id → SKILL.md
 	servers := map[string]any{}   // server name → its .mcp.json entry
 	kindOf := map[string]string{} // item id → kind
+	// The setup kinds (access, scripts, repositories) are done by the runtime; their outcome is what it wrote for this very list.
+	setup := k.setupStatuses(hubproto.EnvHash(items))
 	for _, it := range items {
 		a := hubproto.EnvApplied{ItemID: it.ItemID, Status: hubproto.EnvOK}
 		var src envSource
@@ -184,8 +191,24 @@ func (k *envKeeper) apply(items []hubproto.EnvItem) []hubproto.EnvApplied {
 			a.Status, a.Message = putRepo(skills, it, src)
 		case it.Kind == hubproto.EnvKindMCP:
 			a.Status, a.Message = k.putMCP(servers, it, src)
+		case it.Kind == hubproto.EnvKindScript || it.Kind == hubproto.EnvKindAccess:
+			// Nothing for the chats; the runtime's account below says how the machine's side went.
 		default:
 			a.Status, a.Message = hubproto.EnvError, "unknown kind "+it.Kind
+		}
+		if hubproto.IsSetupKind(it.Kind) && a.Status != hubproto.EnvError {
+			if k.setupAllowed != nil && !k.setupAllowed() {
+				// A repository keeps its reference for the chats, which needs no setup: its status stays what the chat part is.
+				if it.Kind != hubproto.EnvKindRepo {
+					a.Status, a.Message = hubproto.EnvPending, "настройка машины выключена на этой машине (политика setup)"
+				}
+			} else if k.runnerAlive != nil && !k.runnerAlive() {
+				a.Status, a.Message = hubproto.EnvPending, "настройщик машины не запущен"
+			} else if got, ok := setup[it.ItemID]; ok {
+				a.Status, a.Message = got.Status, got.Message
+			} else {
+				a.Status, a.Message = hubproto.EnvPending, "машина ещё настраивается"
+			}
 		}
 		kindOf[it.ItemID] = it.Kind
 		out = append(out, a)
@@ -210,6 +233,7 @@ type envSource struct {
 	URL        string   `json:"url"`
 	Text       string   `json:"text"`
 	Branch     string   `json:"branch"`
+	Dir        string   `json:"dir"`
 	Transport  string   `json:"transport"`
 	Command    string   `json:"command"`
 	Args       []string `json:"args"`
@@ -256,8 +280,12 @@ func putRepo(skills map[string]string, it hubproto.EnvItem, src envSource) (stri
 	if src.Branch != "" {
 		branch = fmt.Sprintf(", branch %s", src.Branch)
 	}
-	body := fmt.Sprintf("The team's repository «%s» is %s%s. When the task needs its code and it is not in the workspace yet, clone it next to the workspace (`git clone %s`) and work there.",
-		it.Name, src.URL, branch, src.URL)
+	where := src.Dir
+	if where == "" {
+		where = "~/code/" + repoDirName(src.URL)
+	}
+	body := fmt.Sprintf("The team's repository «%s» is %s%s. The machine's setup clones it to %s; work there. If the folder is not there yet, clone it (`git clone %s %s`).",
+		it.Name, src.URL, branch, where, src.URL, where)
 	skills[it.ItemID] = skillFile(it, "The team's repository «"+it.Name+"»: where it is and how to get it.", body)
 	return hubproto.EnvOK, ""
 }
@@ -418,4 +446,16 @@ func (h *hub) opEnvSet(req map[string]json.RawMessage) (any, func(), error) {
 	}
 	h.audit.Record(hubproto.OpEnvSet, true, map[string]any{"rev": rev, "items": len(items)})
 	return st, nil, nil
+}
+
+// repoDirName is the folder name the setup gives a repository by default: the last part of its address without .git.
+func repoDirName(addr string) string {
+	a := strings.TrimSuffix(strings.TrimRight(strings.TrimSpace(addr), "/"), ".git")
+	if k := strings.LastIndexAny(a, "/:"); k >= 0 {
+		a = a[k+1:]
+	}
+	if a == "" {
+		return "repo"
+	}
+	return a
 }

@@ -752,6 +752,7 @@ keys = true
 env = true
 install = true
 runtime_session = true
+setup = true       # the environment list setting the machine up; a file without this key means false
 deny_routes = []   # e.g. ["/api/terminal", "/api/fs/write"]
 ```
 

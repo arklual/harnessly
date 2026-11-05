@@ -212,7 +212,8 @@ A script that calls `brew` is refused (400, `details.field` `source.body` or `so
 
 Scripts run in the order of the list: the organization's first, then the tenant's, then the team's, each layer in its
 editors' order (`env_entries.position`). `EnvItem.order` carries the place (1, 2, …) of a script; other kinds have none.
-A machine without the feature `environment.setup` gets neither the order nor the `script` and `access` items (an older
+A machine without the feature `environment.setup` (the agent offers it only when the policy `setup` allows, and on an
+observe link only with `AGENT_HUB_SETUP=on`) gets neither the order nor the `script` and `access` items (an older
 agent would refuse a list it cannot hash the same way).
 
 `PUT /api/orgs/{org}/env/order` `{layer, scopeId, entryIds: string[]}` → 200 `{entryIds}`: the scripts of a layer in
@@ -241,16 +242,18 @@ Output goes to the run's log with the values of the secrets replaced by `••�
 ### Runs
 
 A run is the machine doing the list: `apply` (the machine took a new list), `update` (asked: apply now, every
-script's check again), `check` (only look; nothing changes), `sandbox` (the whole list from scratch in a bwrap sandbox
-with an empty home; nothing of the machine changes). Agent ↔ hub:
+script's check again), `check` (only look; nothing changes), `sandbox` (the whole list from scratch in a home of its
+own, a temporary folder with HOME, the XDG folders and the git config inside it, wrapped in bubblewrap too where the machine
+has a working one; the ledger and the setup file stay as they are, and each step's log opens with a line saying which). Agent ↔ hub:
 
 - `env.run` (hub → agent) `{runId, mode, items?, by?}` → `{runId, accepted: true}` at once. `items` only for `sandbox`
   (a draft that is not saved). Whether a machine serves it, and the setup kinds at all, is the machine's own choice:
   an own link follows the policy `setup` (a policy file without the key means off); an observe link serves `env.run`
   and the setup kinds only when the machine's operator opts in with `AGENT_HUB_SETUP=on`. A machine that serves them
   advertises `environment.setup` in `hello`, and only while its runtime's setup runner is alive (the runtime
-  heartbeats; when it stops, the agent takes the feature away and the hub stops sending it the setup kinds). `busy`
-  while another run of the machine goes.
+  heartbeats; the hub learns a change at the machine's next connect, and meanwhile the machine reports its setup
+  items as «настройщик машины не запущен»). `busy` for a runId the machine already has; runs of one runtime go one at a
+  time, a later request waits.
 - `env.run` (agent → hub, event) `{"event":"env.run","run":EnvRun}` when a step changes and at the end; the same
   `runId` replaces. After a connect the agent sends the runs of the last 24 hours again; the hub upserts.
 - `env.state` keeps saying how each item went; for the setup kinds the status is the runtime's for the list held
