@@ -448,9 +448,9 @@ func (h *hub) opDesign(op string, req map[string]json.RawMessage) (any, func(), 
 	if h.observe || h.a.cfg.RuntimePort == 0 {
 		return nil, nil, h.allow(op, false, "designs' access")
 	}
-	route := h.a.cfg.RuntimeAPI + "/design/access"
+	route := h.a.cfg.RuntimePlatformAPI + "/design/access"
 	if op == hubproto.OpDesignPublicToken {
-		route = h.a.cfg.RuntimeAPI + "/design/guest-token"
+		route = h.a.cfg.RuntimePlatformAPI + "/design/guest-token"
 	}
 	res, err := h.a.callRuntime(route, body(req))
 	if op == hubproto.OpDesignAccess {

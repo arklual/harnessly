@@ -40,14 +40,14 @@ func TestHubServesDesignAccess(t *testing.T) {
 		t.Fatalf("access: %s", res)
 	}
 	got := <-seen
-	if !strings.HasSuffix(strings.Fields(got)[0], "/api/agent/design/access") || !strings.Contains(got, `"b@example.com"`) || strings.Contains(got, `"op"`) {
+	if !strings.HasSuffix(strings.Fields(got)[0], "/api/platform/design/access") || !strings.Contains(got, `"b@example.com"`) || strings.Contains(got, `"op"`) {
 		t.Fatalf("relayed snapshot: %s", got)
 	}
 	tok := decode[hubproto.DesignPublicToken](t, c.mustCall(hubproto.OpDesignPublicToken, map[string]any{"project": "p1"}))
 	if tok.Token != "a.b.c" || tok.Header == "" {
 		t.Fatalf("token %+v", tok)
 	}
-	if got := <-seen; !strings.HasSuffix(strings.Fields(got)[0], "/api/agent/design/guest-token") || !strings.Contains(got, `"project":"p1"`) {
+	if got := <-seen; !strings.HasSuffix(strings.Fields(got)[0], "/api/platform/design/guest-token") || !strings.Contains(got, `"project":"p1"`) {
 		t.Fatalf("relayed token request: %s", got)
 	}
 

@@ -25,6 +25,7 @@ func relayTarget(t *testing.T, a *Agent) *[]string {
 	u, _ := url.Parse(srv.URL)
 	a.cfg.RuntimePort, _ = strconv.Atoi(u.Port())
 	a.cfg.RuntimeAPI = "/api/plat"
+	a.cfg.RuntimePlatformAPI = "/api/plat"
 	a.cfg.RuntimeCookie = "session-token"
 	a.secret = []byte(strings.Repeat("s", 32))
 	a.client = srv.Client()
