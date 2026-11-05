@@ -121,6 +121,7 @@ ASK A PERSON (through the same bots; the person sets who and where in Settings â
   harnessly ask wait|status|cancel ask_â€¦   wait again, show the replies (new ones marked), call it off
 
 DESIGN PROJECTS
+  harnessly doctor render [--json]            draw a real picture and a 2 s video here and read them back ("help doctor")
   harnessly design page list <project>        the pages of a design project: id, title, board file
   harnessly design page create <project> --title TITLE [--file NAME.dc.html] [--route /path] [--variant-of PAGE]
                                     a new page: a permanent id and a board file made from the project's board template

@@ -700,6 +700,43 @@ done_message() {
 # profiles only say what is missing. HARNESSLY_DESIGN_TOOLS=0 skips both. The board engine is built in; the vendor's
 # optional one is never installed from here: the owner fetches it with their own account (harnessly design engine fetch).
 
+# The render kit's pins (HRN-744): the same values as deploy/renderkit/versions.env (a test keeps them equal). The hub
+# serves this script alone, so it carries them. They are apt version patterns; dnf and pacman have no such pins, and
+# there the installer only names what is missing. `harnessly doctor render` says whether the result draws.
+# shellcheck disable=SC2034 # REV is read by people and by the test, not by the script
+kit_pins() {
+	RENDER_KIT_REV='1'
+	RENDER_KIT_DEBIAN='bookworm'
+	RENDER_KIT_CHROMIUM='150.*'
+	RENDER_KIT_FFMPEG='7:5.1.*'
+	RENDER_KIT_FONTS_LIBERATION='1:1.07.4-*'
+	RENDER_KIT_FONTS_EMOJI='2.042-*'
+}
+
+# kit_pin_apt turns the wanted package names into apt arguments: the packages of the kit get their pinned version when
+# this is the Debian release the pins are for (/etc/os-release), anything else is installed unpinned and is only checked.
+kit_pin_apt() {
+	kit_pins
+	_debian=
+	if [ -r /etc/os-release ]; then
+		# shellcheck disable=SC1091
+		_debian=$( (. /etc/os-release; [ "${ID:-}" = debian ] && echo "${VERSION_CODENAME:-}") 2>/dev/null || true)
+	fi
+	_out=
+	for _p in "$@"; do
+		if [ "$_debian" = "$RENDER_KIT_DEBIAN" ]; then
+			case "$_p" in
+			chromium) _p="chromium=$RENDER_KIT_CHROMIUM" ;;
+			ffmpeg) _p="ffmpeg=$RENDER_KIT_FFMPEG" ;;
+			fonts-liberation) _p="fonts-liberation=$RENDER_KIT_FONTS_LIBERATION" ;;
+			fonts-noto-color-emoji) _p="fonts-noto-color-emoji=$RENDER_KIT_FONTS_EMOJI" ;;
+			esac
+		fi
+		_out="$_out $_p"
+	done
+	echo "${_out# }"
+}
+
 has_chrome() {
 	for _c in chromium chromium-browser google-chrome google-chrome-stable; do
 		command -v "$_c" >/dev/null 2>&1 && return 0
@@ -710,7 +747,7 @@ has_chrome() {
 design_tools() {
 	[ "${HARNESSLY_DESIGN_TOOLS:-1}" != 0 ] || return 0
 	_want=
-	has_chrome || _want="$_want chromium"
+	has_chrome || _want="$_want chromium fonts-liberation fonts-noto-color-emoji"
 	command -v ffmpeg >/dev/null 2>&1 || _want="$_want ffmpeg"
 	command -v Xvfb >/dev/null 2>&1 || _want="$_want xvfb"
 	command -v x11vnc >/dev/null 2>&1 || _want="$_want x11vnc"
@@ -724,8 +761,8 @@ design_tools() {
 	fi
 	say "Installing for designs and the remote browser: $_want (HARNESSLY_DESIGN_TOOLS=0 skips)" "Ставим для макетов и удалённого браузера: $_want (HARNESSLY_DESIGN_TOOLS=0 — пропустить)"
 	if command -v apt-get >/dev/null 2>&1; then
-		# shellcheck disable=SC2086 # the names are words
-		{ X apt-get update && X env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $_want; } ||
+		# shellcheck disable=SC2086,SC2046 # the names are words
+		{ X apt-get update && X env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $(kit_pin_apt $_want); } ||
 			warn "could not install $_want: designs work without it" "не удалось поставить $_want: макеты работают и без этого"
 	elif command -v dnf >/dev/null 2>&1; then
 		# shellcheck disable=SC2086

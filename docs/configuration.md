@@ -189,6 +189,8 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_DESIGN_CHROME` | the headless browser a check drives (unset: the usual places, then `chromium`, `google-chrome` and the like on `PATH`) |
 | `RUNTIME_DESIGN_CHROME_ARGS` | extra switches for that browser, space separated (the container image sets `--no-sandbox`) |
 | `RUNTIME_DESIGN_FFMPEG` | the ffmpeg of video exports and recordings (unset: `ffmpeg` on `PATH`) |
+| `RUNTIME_DESIGN_FFPROBE` | the ffprobe of `harnessly doctor render` (unset: next to ffmpeg, else `PATH`) |
+| `RUNTIME_DESIGN_READY_PROBE` | `1`: the design engine's `ready` in the API is the result of `harnessly doctor render` (cached), not "always true" ([render kit](render-kit.md)) |
 | `RUNTIME_CLI_NAME` | the command agents are told to run (`<cli> design check …`, the DevTools hints; default `harnessly`) |
 | `RUNTIME_DESIGN_TAG`, `RUNTIME_DESIGN_HISTORY_EMAIL` | what this runtime writes into shared places (the history's author and markers, a check's temporary profile; default `harnessly-design`) and the history's author address (default `design@localhost`) |
 | `RUNTIME_DESIGN_SHARED_DIR` | the team's shared library on the machines, named in the library's rules file (default `/srv/design`) |
