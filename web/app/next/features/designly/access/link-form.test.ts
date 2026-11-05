@@ -71,6 +71,16 @@ describe('the form of a link (HRN-675)', () => {
     expect(readOnly({ ...form, copy: true }, LINK_KIND.doc)).toBe(false);
   });
 
+  it('a board link offers neither a file nor copying: its options are empty, its line has no «без копирования»', () => {
+    const board: ILinkContext = { kind: LINK_KIND.board };
+    const form = { ...blankForm(board), forWhom: 'Партнёр', download: true, copy: false };
+    expect(inputOf(form, board).options).toEqual({});
+    expect(readOnly(form, LINK_KIND.board)).toBe(false);
+    expect(linkSub(link({ options: { copy: false } }), LINK_KIND.board, NOW)).not.toContain(
+      t('next.access.links.noCopy'),
+    );
+  });
+
   it('a deck link: how it opens, from which slide (kept within the deck), notes, counting, its PDF', () => {
     const deck: ILinkContext = { kind: LINK_KIND.deck, slides: 5 };
     const options = inputOf(

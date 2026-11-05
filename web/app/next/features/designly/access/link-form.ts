@@ -20,7 +20,14 @@ import { readVideoLinkView, videoViewOf } from '@/next/features/designly/video/s
 import { VIDEO_FORMATS, type TVideoFormat } from '@/next/features/designly/video/types';
 import { t } from '@/next/i18n';
 
-export const LINK_KIND = { design: 'design', deck: 'deck', video: 'video', doc: 'doc' } as const;
+/** `board`: a board of the catalog — a document without text to copy or a file to download. */
+export const LINK_KIND = {
+  design: 'design',
+  deck: 'deck',
+  video: 'video',
+  doc: 'doc',
+  board: 'board',
+} as const;
 export type TLinkKind = (typeof LINK_KIND)[keyof typeof LINK_KIND];
 
 /** The stops of «Срок»: a day, a week, a month, for ever. */
@@ -158,6 +165,7 @@ const designLook = (form: ILinkForm, look: IGuestView | undefined): IGuestView |
 /** What the link allows, as the gateway keeps it (a flat object of scalars). */
 export const optionsOf = (form: ILinkForm, ctx: ILinkContext): Record<string, TLinkScalar> | null => {
   if (ctx.kind === LINK_KIND.doc) return { download: form.download, copy: form.copy };
+  if (ctx.kind === LINK_KIND.board) return {};
   if (ctx.kind === LINK_KIND.deck) {
     const slides = ctx.slides ?? 0;
     const from = slides > 0 ? Math.min(form.from, slides) : 1;

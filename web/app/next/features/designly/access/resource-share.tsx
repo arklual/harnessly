@@ -4,7 +4,7 @@
 // «Передать владение» (the owner, the lead and the admin of a team resource). One who may only look gets the address,
 // «Копировать ссылку» and «Попросить правку». Views slide in inside the dialog; on the phone it is a bottom sheet whose
 // head stays while its body scrolls, lifted over the keyboard. Every change waits for the gateway.
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import AccessLinks from '@/next/features/designly/access/access-links';
 import AccessLog, { type ILogNames } from '@/next/features/designly/access/access-log';
 import { EMAIL, type IProjectAccess } from '@/next/features/designly/access/api';
@@ -68,6 +68,10 @@ export interface IResourceShareProps {
   publish?: IPublishState;
   /** What the screen of a link knows of the thing shared (stage «г»): its kind, pages, slides, formats, look. */
   linkContext?: ILinkContext;
+  /** A block after the links for whoever manages: a document's old public link, while it is open (stage «д»). */
+  extra?: ReactNode;
+  /** What the foot carries after «Копировать ссылку»: a document made of a file puts its «Отвязать» here. */
+  footExtra?: ReactNode;
 }
 
 export interface ILegacyLinks {
@@ -323,6 +327,8 @@ const ResourceShare = ({
   links,
   publish,
   linkContext = DOC_LINKS,
+  extra,
+  footExtra,
 }: IResourceShareProps) => {
   const action = useAction();
   const me = useMe();
@@ -401,6 +407,7 @@ const ResourceShare = ({
                   </button>
                 </section>
               )}
+              {extra}
               {publish && (
                 <PublishSection state={publish} onPush={phone ? () => go(VIEW.publish) : undefined} />
               )}
@@ -474,6 +481,7 @@ const ResourceShare = ({
               <Icon name="link" size="sm" />
               <span>{t('next.access.copyLink')}</span>
             </button>
+            {footExtra}
           </div>
           <button type="button" className="hx-btn" data-variant="primary" data-size="sm" onClick={onClose}>
             {t('next.access.done')}

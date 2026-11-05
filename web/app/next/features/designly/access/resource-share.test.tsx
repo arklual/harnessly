@@ -244,6 +244,21 @@ describe('the one «Поделиться»', () => {
     expect(within(menu).queryByRole('menuitemcheckbox')).toBeNull();
   });
 
+  it('puts a document\'s extra block after the links and its foot button after «Копировать ссылку»', async () => {
+    inRoot(
+      <ResourceShare
+        {...props(owner, {
+          target: { kind: 'doc' as const, id: 'spec' },
+          extra: <section data-testid="legacy">old public link</section>,
+          footExtra: <button type="button">Отвязать</button>,
+        })}
+      />,
+    );
+    expect(await screen.findByTestId('legacy')).toBeTruthy();
+    const foot = screen.getByRole('button', { name: t('next.access.copyLink') }).parentElement!;
+    expect(within(foot).getByRole('button', { name: 'Отвязать' })).toBeTruthy();
+  });
+
   it('gives one who may only look the address, the copy and «Попросить правку»', async () => {
     const asked: IResourceView = { ...viewer, myRequest: { id: 'r9', level: 'edit', status: 'open' } };
     let answer: (v: Response) => void = () => undefined;

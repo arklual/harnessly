@@ -13,7 +13,7 @@ import { ACCESS, useProjectAccess } from '@/next/features/designly/access/use-ac
 import { ROLE, claimOwnership, fetchAccess } from '@/next/features/designly/access/api';
 import ShareDialog from '@/next/features/designly/access/share-dialog';
 import { guestViewOf } from '@/next/features/designly/access/guest-view';
-import { LINK_KIND } from '@/next/features/designly/access/link-form';
+import { LINK_KIND, type ILinkContext } from '@/next/features/designly/access/link-form';
 import ResourceShare from '@/next/features/designly/access/resource-share';
 import { useResourceView } from '@/next/features/designly/access/use-resource';
 import PublishSection from '@/next/features/designly/publish/publish-section';
@@ -38,6 +38,9 @@ import { modeKindOf, modeStateKey, useDesignMode } from '@/next/features/designl
 import { goTo, ROUTE, routePath, type TAccessFocus } from '@/next/routes/routes';
 import { useLinkRestored } from '@/next/stores/connection';
 import { useConversationList } from '@/next/stores/conversations';
+import { changeDeck, useDeck } from '@/next/stores/deck';
+import { putDeckPdfAuto } from '@/next/features/designly/deck/api';
+import { useVideo } from '@/next/stores/video';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
@@ -191,6 +194,9 @@ const DesignlySiteBody = ({
   // HRN-675: the one «Поделиться» of every kind reads the gateway's common access API; an older gateway answers nothing
   // there and the older dialog stays.
   const shared = useResourceView('design', id, gate.state.k === ACCESS.ready);
+  // A deck's slides and a video's built formats, as their views read them: what the screen of a link offers.
+  const deckRead = useDeck(id);
+  const videoRead = useVideo(id);
   const focusPending = useRef(accessFocus);
   const seeded = useRef(tabs.length > 0);
   // The link coming back reads the library again, quietly: the open design stays as it is.
@@ -477,18 +483,47 @@ const DesignlySiteBody = ({
       project.design.kind !== 'slides' &&
       project.design.kind !== 'video',
   });
-  // The one dialog for a design page (decks and videos move in stage «д»), once the gateway answers its API and the
-  // project has an owner; a project without one is still claimed in the older dialog.
+  // The one dialog of every kind (a design, a deck, a video), once the gateway answers its API and the project has an
+  // owner; a project without one is still claimed in the older dialog, and a deck or a video keeps its older popover.
   const oneDialog =
     project !== null &&
-    project.design.kind !== 'slides' &&
-    project.design.kind !== 'video' &&
     shared.state !== null &&
     shared.state !== 'absent' &&
     shared.state.stored &&
     shared.state.owner !== null
       ? shared.state
       : null;
+  // A deck's PDF for guests is built by the runtime while a live link offers it, and stops when none does: the one
+  // dialog changes the links, this keeps the runtime in step (the older popover did it itself).
+  const pdfWanted =
+    oneDialog !== null && oneDialog.canManage && project?.design.kind === 'slides' && deckRead !== undefined
+      ? (oneDialog.links ?? []).some(
+          (link) =>
+            link.disabledAt === null &&
+            link.options.pdf === true &&
+            (link.expiresAt === null || Date.parse(link.expiresAt) > Date.now()),
+        )
+      : null;
+  const pdfAuto = deckRead?.published.pdfAuto;
+  const pdfAsked = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (pdfWanted === null || pdfWanted === pdfAuto || pdfAsked.current === pdfWanted) return;
+    if (pdfWanted && deckRead?.chrome !== true) return;
+    pdfAsked.current = pdfWanted;
+    putDeckPdfAuto(machine, id, pdfWanted).then(
+      (published) => changeDeck(id, (d) => ({ ...d, published })),
+      () => {
+        pdfAsked.current = null;
+      },
+    );
+  }, [pdfWanted, pdfAuto, deckRead?.chrome, machine, id]);
+  // What the screen of a link offers by kind: a design's pages and look, a deck's slides, a video's built formats.
+  const linkContext = ((): ILinkContext => {
+    if (project?.design.kind === 'slides') return { kind: LINK_KIND.deck, slides: deckRead?.slides.length };
+    if (project?.design.kind === 'video')
+      return { kind: LINK_KIND.video, formats: videoRead?.settings.formats };
+    return { kind: LINK_KIND.design, pages: boards, look: guestViewOf(id) };
+  })();
   // Wherever the gateway keeps the project's access, «Поделиться» opens its dialog, in the pane as on the page: who
   // manages shares there, anyone else sees their role, asks for more or copies the link from it.
   const shareButton = ((): ISiteAccess | undefined => {
@@ -497,7 +532,8 @@ const DesignlySiteBody = ({
       return {
         label: t('next.pane.designShare'),
         onOpen: () => sinopia.gate(() => setShareOpen(true)),
-        manage: true,
+        // A deck and a video open their older share popover only where the one dialog is not there.
+        manage: oneDialog === null,
       };
     if (gated.role === 'view' || gated.role === 'comment')
       return { label: t('next.access.askEdit'), onOpen: () => setShareOpen(true) };
@@ -715,7 +751,7 @@ const DesignlySiteBody = ({
             pages: boards,
           }}
           publish={mayPublish ? sitePublish : undefined}
-          linkContext={{ kind: LINK_KIND.design, pages: boards, look: guestViewOf(id) }}
+          linkContext={linkContext}
         />
       )}
       {gated !== null && oneDialog === null && (

@@ -1,7 +1,8 @@
 // «Поделиться» of a design on made-up data, for the eye and for screenshots: ?dev=share with the
 // installation's next-ui feature. The gateway is played in the page: every change answers with the new state, the people
 // search knows two people. &role=view opens it for a person who may only look, &theme=light|dark and &lang=en|ru pick
-// the look, &v=one the one dialog of HRN-675 (its own gateway, /access/…). Never part of a production path.
+// the look, &v=one the one dialog of HRN-675 (its own gateway, /access/…), with &kind=deck|video|doc|board the same
+// dialog of another kind. Never part of a production path.
 import '@/next/styles/tokens.css';
 import '@/next/styles/base.css';
 import '@/next/styles/shell.css';
@@ -17,7 +18,7 @@ import ShareDialog from '@/next/features/designly/access/share-dialog';
 import ResourceShare from '@/next/features/designly/access/resource-share';
 import type { IProjectAccess, TGrantRole } from '@/next/features/designly/access/api';
 import type { IAccessLink, IGrant, IResourceView } from '@/next/features/designly/access/resource-api';
-import { LINK_KIND } from '@/next/features/designly/access/link-form';
+import { LINK_KIND, type ILinkContext } from '@/next/features/designly/access/link-form';
 import { usePublish } from '@/next/features/designly/publish/use-publish';
 import type { MachineId } from '@/next/protocol/v2';
 import { PortalContext } from '@/next/ui/portal';
@@ -332,10 +333,10 @@ const playOne = (box: { view: IResourceView }) => {
         teams: DIRECTORY.teams.filter((team) => team.name.toLowerCase().startsWith(q)),
       });
     }
-    const at = url.indexOf('/access/design/');
-    if (at < 0) return real(input, init);
+    const found = /\/access\/(?:design|doc)\//.exec(url);
+    if (!found) return real(input, init);
     const [, what, type, key] = url
-      .slice(at + '/access/design/'.length)
+      .slice(found.index + found[0].length)
       .split('?')[0]!
       .split('/')
       .map(decodeURIComponent);
@@ -404,9 +405,52 @@ const playOne = (box: { view: IResourceView }) => {
   };
 };
 
-const OneGallery = ({ viewer }: { viewer: boolean }) => {
+const PAGES = [
+  { path: 'index.dc.html', title: 'Главная' },
+  { path: 'tickets.dc.html', title: 'Билеты' },
+];
+
+/** What each kind of the gallery is: its name, where it lives in the API, what its links offer. */
+const KINDS: Record<string, { title: string; ref: 'design' | 'doc'; subkind: string; ctx: ILinkContext }> = {
+  design: {
+    title: 'Лендинг фестиваля',
+    ref: 'design',
+    subkind: 'site',
+    ctx: { kind: LINK_KIND.design, pages: PAGES },
+  },
+  deck: {
+    title: 'Питч мероприятия',
+    ref: 'design',
+    subkind: 'deck',
+    ctx: { kind: LINK_KIND.deck, slides: 12 },
+  },
+  video: {
+    title: 'Ролик мероприятия',
+    ref: 'design',
+    subkind: 'video',
+    ctx: { kind: LINK_KIND.video, formats: ['16:9', '9:16'] },
+  },
+  doc: { title: 'Спека «Поделиться»', ref: 'doc', subkind: 'artifact', ctx: { kind: LINK_KIND.doc } },
+  board: { title: 'Схема доступа', ref: 'doc', subkind: 'board', ctx: { kind: LINK_KIND.board } },
+};
+
+const OneGallery = ({ viewer, kind }: { viewer: boolean; kind: string }) => {
+  const shape = KINDS[kind] ?? KINDS.design!;
   const [view, setView] = useState(() => {
-    const box = { view: viewer ? ONE_VIEWER : ONE };
+    const seed = viewer ? ONE_VIEWER : ONE;
+    const box = {
+      view: {
+        ...seed,
+        resource: { kind: shape.ref, id: 'landing', subkind: shape.subkind, title: shape.title },
+        // A document's first link reads only from the screen: the list marks it «без копирования».
+        links:
+          kind === 'doc'
+            ? seed.links?.map((link, i) =>
+                i === 0 ? { ...link, options: { download: false, copy: false } } : link,
+              )
+            : seed.links,
+      },
+    };
     playOne(box);
     return box.view;
   });
@@ -433,21 +477,15 @@ const OneGallery = ({ viewer }: { viewer: boolean }) => {
       <ResourceShare
         open={open}
         onClose={() => setOpen(false)}
-        target={{ kind: 'design', id: 'landing' }}
-        title="Лендинг фестиваля"
+        target={{ kind: shape.ref, id: 'landing' }}
+        title={shape.title}
         view={view}
         onNext={setView}
         address="https://example.com/designly/landing"
         onCopyLink={() => undefined}
         links={{ project: 'landing', access: links, onNext: setLinks }}
-        linkContext={{
-          kind: LINK_KIND.design,
-          pages: [
-            { path: 'index.dc.html', title: 'Главная' },
-            { path: 'tickets.dc.html', title: 'Билеты' },
-          ],
-        }}
-        publish={viewer ? undefined : publish}
+        linkContext={shape.ctx}
+        publish={viewer || shape.subkind !== 'site' ? undefined : publish}
       />
     </>
   );
@@ -480,7 +518,10 @@ const ShareGallery = () => {
     <PortalContext value={portal}>
       <div className="hx-root">
         {query.v === 'one' ? (
-          <OneGallery viewer={query.role === 'view'} />
+          <OneGallery
+            viewer={query.role === 'view'}
+            kind={typeof query.kind === 'string' ? query.kind : 'design'}
+          />
         ) : (
           <>
             <button type="button" className="hx-btn" data-gallery-open onClick={() => setOpen(true)}>
