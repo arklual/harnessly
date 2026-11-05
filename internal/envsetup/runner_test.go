@@ -166,7 +166,7 @@ func TestScriptsRunInOrderAfterAccessAndRepos(t *testing.T) {
 		if c.Name == "glab" && c.Args[1] == "status" {
 			return reply{exit: 0}
 		}
-		if c.Name == "git" && len(c.Args) > 3 && c.Args[2] == "remote" {
+		if c.Name == "git" && len(c.Args) > 5 && c.Args[4] == "remote" {
 			return reply{exit: 1}
 		}
 		return reply{}
@@ -379,8 +379,11 @@ func TestRepositories(t *testing.T) {
 		}
 	}
 	f.handle = func(c Cmd) reply {
-		if c.Name == "git" && len(c.Args) > 3 && c.Args[2] == "remote" {
-			switch c.Args[1] {
+		if c.Name == "git" && len(c.Args) > 5 && c.Args[4] == "remote" {
+			if c.Args[1] != "safe.directory="+c.Args[3] {
+				t.Errorf("the folder is not let in: %v", c.Args)
+			}
+			switch c.Args[3] {
 			case existing:
 				return reply{out: []string{"git@gitlab.com:acme/have.git\n"}} // the same repository over ssh
 			case other:
@@ -676,7 +679,7 @@ func TestScriptSourcesFromFileUrlAndRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.handle = func(c Cmd) reply {
-		if c.Name == "git" && len(c.Args) > 3 && c.Args[2] == "remote" {
+		if c.Name == "git" && len(c.Args) > 5 && c.Args[4] == "remote" {
 			return reply{out: []string{"https://gitlab.com/acme/tools.git"}}
 		}
 		return reply{}

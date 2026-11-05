@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-05r.setupCard.title": "Machine setup on the start page",
+  "next.whatsNew.2026-11-05r.setupCard.text": "While the machine sets up the team's environment, the start page shows what goes on, what failed and what is wanted of you. «Retry» runs it again.",
+  "next.whatsNew.2026-11-05r.reposSkill.title": "Repositories as one skill",
+  "next.whatsNew.2026-11-05r.reposSkill.text": "The team's repositories no longer take a skill each in every chat: the agent sees one list with folders and addresses.",
   "next.whatsNew.2026-11-05q.envScripts.title": "Scripts and access in the environment",
   "next.whatsNew.2026-11-05q.envScripts.text": "The hub's «Environment» now takes scripts for people's machines, reordered by drag. Access is connected by the organization admin.",
   "next.whatsNew.2026-11-05q.envSandbox.title": "Check the environment in a sandbox",

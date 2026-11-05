@@ -255,7 +255,9 @@ func (ex *execution) repo(i int) {
 	case !fi.IsDir():
 		ex.fail(i, dir+" — файл, а не папка")
 	default:
-		out, exit, err := ex.quiet(Cmd{Name: "git", Args: []string{"-C", dir, "remote", "get-url", "origin"}, Env: ex.baseEnv(), Timeout: loginTimeout})
+		// The folder may be another account's (a shared checkout linked into the home): git then refuses to read it as
+		// «dubious ownership». Only its address is read here, so the folder is let in for this one command.
+		out, exit, err := ex.quiet(Cmd{Name: "git", Args: []string{"-c", "safe.directory=" + dir, "-C", dir, "remote", "get-url", "origin"}, Env: ex.baseEnv(), Timeout: loginTimeout})
 		got := strings.TrimSpace(out)
 		switch {
 		case err != nil || exit != 0 || got == "":

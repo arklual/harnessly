@@ -430,6 +430,8 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(notifyBotRoutes(d)...)
 	f.Add(askRoutes(d, ref.c)...)
 	f.Add(secretRoutes(d, ref.c)...)
+	setupRunners := envSetupRunners(d, os.Getenv("AGENT_HUB_OBSERVE_FILE"), cfg.Version)
+	f.Add(envSetupRoutes(d, setupRunners)...)
 	f.Add(connectionRoutes(d)...)
 	f.Add(mcpRoutes(d)...)
 	f.Add(appRoutes(d, ref.c)...)
@@ -446,7 +448,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		f.Add(upstreamGuard(func(r *http.Request) bool { return sessionOK(r) || cli.OK(r) }, previewOf(d).proxy.Matches))
 	}
 	rg := &runtimeGate{Gate: f, terms: terms, browser: remoteBrowser, core: ref, tmux: tm, home: home, self: self,
-		envSetup: envSetupRunners(d, os.Getenv("AGENT_HUB_OBSERVE_FILE"), cfg.Version)}
+		envSetup: setupRunners}
 	if checkOn {
 		rg.update = checker
 	}

@@ -171,6 +171,7 @@ func (k *envKeeper) apply(items []hubproto.EnvItem) []hubproto.EnvApplied {
 	skills := map[string]string{} // item id → SKILL.md
 	servers := map[string]any{}   // server name → its .mcp.json entry
 	kindOf := map[string]string{} // item id → kind
+	var repos []string            // a line per repository, for the one skill of them all
 	// The setup kinds (access, scripts, repositories) are done by the runtime; their outcome is what it wrote for this very list.
 	setup := k.setupStatuses(hubproto.EnvHash(items))
 	for _, it := range items {
@@ -188,7 +189,11 @@ func (k *envKeeper) apply(items []hubproto.EnvItem) []hubproto.EnvApplied {
 		case it.Kind == hubproto.EnvKindDoc:
 			a.Status, a.Message = putDoc(skills, it, src)
 		case it.Kind == hubproto.EnvKindRepo:
-			a.Status, a.Message = putRepo(skills, it, src)
+			var line string
+			line, a.Status, a.Message = repoLine(it, src)
+			if line != "" {
+				repos = append(repos, line)
+			}
 		case it.Kind == hubproto.EnvKindMCP:
 			a.Status, a.Message = k.putMCP(servers, it, src)
 		case it.Kind == hubproto.EnvKindScript || it.Kind == hubproto.EnvKindAccess:
@@ -213,9 +218,15 @@ func (k *envKeeper) apply(items []hubproto.EnvItem) []hubproto.EnvApplied {
 		kindOf[it.ItemID] = it.Kind
 		out = append(out, a)
 	}
+	if len(repos) > 0 {
+		skills[reposSkillID] = reposSkill(repos)
+	}
 	skillErr, mcpErr := k.write(skills, servers)
 	for i, a := range out {
 		err := skillErr[a.ItemID]
+		if kindOf[a.ItemID] == hubproto.EnvKindRepo {
+			err = skillErr[reposSkillID]
+		}
 		if kindOf[a.ItemID] == hubproto.EnvKindMCP && a.Status != hubproto.EnvError {
 			err = mcpErr
 		}
@@ -272,9 +283,14 @@ func putDoc(skills map[string]string, it hubproto.EnvItem, src envSource) (strin
 	return hubproto.EnvOK, ""
 }
 
-func putRepo(skills map[string]string, it hubproto.EnvItem, src envSource) (string, string) {
+// reposSkillID is the one skill that tells the chats where all the team's repositories are. One skill and not one per
+// repository: every skill's description is in every chat's prompt, and a team has dozens of repositories.
+const reposSkillID = "team-repositories"
+
+// repoLine is a repository's line in that skill.
+func repoLine(it hubproto.EnvItem, src envSource) (string, string, string) {
 	if src.URL == "" {
-		return hubproto.EnvError, "the repository has no address"
+		return "", hubproto.EnvError, "the repository has no address"
 	}
 	branch := ""
 	if src.Branch != "" {
@@ -284,10 +300,13 @@ func putRepo(skills map[string]string, it hubproto.EnvItem, src envSource) (stri
 	if where == "" {
 		where = "~/code/" + repoDirName(src.URL)
 	}
-	body := fmt.Sprintf("The team's repository «%s» is %s%s. The machine's setup clones it to %s; work there. If the folder is not there yet, clone it (`git clone %s %s`).",
-		it.Name, src.URL, branch, where, src.URL, where)
-	skills[it.ItemID] = skillFile(it, "The team's repository «"+it.Name+"»: where it is and how to get it.", body)
-	return hubproto.EnvOK, ""
+	return fmt.Sprintf("- «%s»: `%s` — %s%s", it.Name, where, src.URL, branch), hubproto.EnvOK, ""
+}
+
+func reposSkill(lines []string) string {
+	body := "The team's repositories and where the machine's setup clones them. Work in that folder; if it is not there yet, " +
+		"clone it there (`git clone <address> <folder>`).\n\n" + strings.Join(lines, "\n")
+	return skillFile(hubproto.EnvItem{ItemID: reposSkillID}, "The team's repositories: which folder each one is in and its address.", body)
 }
 
 func (k *envKeeper) putMCP(servers map[string]any, it hubproto.EnvItem, src envSource) (string, string) {

@@ -63,6 +63,7 @@ import ChatStage from '@/next/features/shell/chat-stage';
 import QuietChat from '@/next/bindings/quiet-chat';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
 import Greeting from '@/next/features/shell/greeting';
+import { MachineSetup } from '@/next/bindings/machine-setup';
 import HomeTools, { type IHomeTool } from '@/next/features/shell/home-tools';
 import { PeopleBlock } from '@/next/bindings/asks';
 import { useShellTabs, wantsNewTab } from '@/next/bindings/tabs';
@@ -867,6 +868,12 @@ const Shell = ({ owner }: IShellProps) => {
           fromChat={screens.before === ROUTE.chat}
           onResume={resumeDialog.show}
           into={into}
+          setup={
+            <MachineSetup
+              machine={startOn}
+              onOpenSafe={() => openScreen({ kind: ROUTE.settings, section: 'safe' })}
+            />
+          }
           composer={(hello) => (
             <HomeComposer
               above={hello}

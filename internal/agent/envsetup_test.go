@@ -47,7 +47,7 @@ func TestEnvKeeperSetupKindsWaitForTheRuntime(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "environment", "claude-plugin", "skills", "s1")); err == nil {
 		t.Error("a script became a skill")
 	}
-	raw, _ := os.ReadFile(filepath.Join(dir, "environment", "claude-plugin", "skills", "r1", "SKILL.md"))
+	raw, _ := os.ReadFile(filepath.Join(dir, "environment", "claude-plugin", "skills", reposSkillID, "SKILL.md"))
 	if !strings.Contains(string(raw), "~/code/mono") {
 		t.Errorf("repo skill: %s", raw)
 	}
