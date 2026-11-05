@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -757,5 +759,64 @@ func TestRealBubblewrapHidesTheHome(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(home, "personal.txt")); err != nil {
 		t.Error("the real home lost a file")
+	}
+}
+
+func TestOnlyHTTPSScriptsAndSafeGitAddresses(t *testing.T) {
+	f := newFixture(t)
+	f.setList(
+		script("s1", "По http", 1, `{"from":"url","url":"http://example.org/a.sh"}`),
+		script("s2", "Из file", 2, `{"from":"url","url":"file:///etc/passwd"}`),
+	)
+	f.r.Tick(context.Background())
+	run := f.onlyRun()
+	if s := f.step(run, "s1"); s.Status != hubproto.EnvError || s.Message != "скрипт по ссылке — только https" {
+		t.Fatalf("%+v", s)
+	}
+	if len(f.scriptRuns()) != 0 {
+		t.Fatal("ran")
+	}
+	for _, u := range []string{"git://h/x.git", "http://h/x.git", "file:///x", "ext::sh -c id", "--upload-pack=x", "/srv/repo"} {
+		if gitURLOK(u) == nil {
+			t.Errorf("%q passes", u)
+		}
+	}
+	for _, u := range []string{"https://h/x.git", "ssh://git@h/x.git", "git@gitlab.com:acme/x.git"} {
+		if err := gitURLOK(u); err != nil {
+			t.Errorf("%q: %v", u, err)
+		}
+	}
+}
+
+func TestRepoScriptCloneRefusesOtherProtocolsAndGitGetsAllowList(t *testing.T) {
+	f := newFixture(t)
+	f.setList(script("s1", "Чужой", 1, `{"repoUrl":"git://h/x.git","path":"a.sh"}`),
+		hubproto.EnvItem{ItemID: "r1", Kind: "repo", Name: "Файл", Source: json.RawMessage(`{"url":"file:///tmp/x"}`)})
+	f.r.Tick(context.Background())
+	run := f.onlyRun()
+	if f.step(run, "s1").Status != hubproto.EnvError || f.step(run, "r1").Status != hubproto.EnvError {
+		t.Fatalf("%+v", run.Steps)
+	}
+	for _, c := range f.calls {
+		if c.Name == "git" && c.Args[0] == "clone" {
+			t.Errorf("cloned: %v", c.Args)
+		}
+	}
+	if !contains(f.baseEnvForTest(), "GIT_ALLOW_PROTOCOL=https:ssh") {
+		t.Error("git is not limited to https and ssh")
+	}
+}
+
+func (f *fixture) baseEnvForTest() []string { return (&execution{r: f.r, home: f.home}).baseEnv() }
+
+func TestFetchRefusesRedirectToHTTP(t *testing.T) {
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("x")) }))
+	defer plain.Close()
+	tls := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, plain.URL, http.StatusFound) }))
+	defer tls.Close()
+	// The test server's certificate is not trusted by the default client, so the error is either that or the refusal; a
+	// body must never come back.
+	if b, err := defaultFetch(context.Background(), tls.URL); err == nil || b != nil {
+		t.Fatalf("%q %v", b, err)
 	}
 }

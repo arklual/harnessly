@@ -218,6 +218,10 @@ func (ex *execution) repo(i int) {
 		ex.fail(i, "у репозитория нет адреса")
 		return
 	}
+	if err := gitURLOK(src.URL); err != nil {
+		ex.fail(i, err.Error())
+		return
+	}
 	dir, err := ex.repoDir(i)
 	if err != nil {
 		ex.fail(i, err.Error())
@@ -465,7 +469,11 @@ func (ex *execution) locate(i int, needFile bool) (where, error) {
 		}
 		return nil
 	}
-	switch src.From {
+	from := src.From
+	if from == "" && src.RepoURL != "" {
+		from = "repoUrl"
+	}
+	switch from {
 	case "repo":
 		dir, ok := ex.repoDirs[src.Repo]
 		if !ok {
@@ -485,9 +493,9 @@ func (ex *execution) locate(i int, needFile bool) (where, error) {
 		switch src.From {
 		case "url":
 			u, err := url.Parse(src.URL)
-			if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			if err != nil || u.Scheme != "https" || u.Host == "" {
 				w.cleanup()
-				return w, errors.New("адрес скрипта должен быть http или https")
+				return w, errors.New("скрипт по ссылке — только https")
 			}
 			fetch := ex.r.Fetch
 			if fetch == nil {
@@ -519,6 +527,9 @@ func (ex *execution) locate(i int, needFile bool) (where, error) {
 	}
 	if src.RepoURL == "" {
 		return w, fmt.Errorf("неизвестный источник скрипта: %s", src.From)
+	}
+	if err := gitURLOK(src.RepoURL); err != nil {
+		return w, err
 	}
 	return ex.locateCache(i, w, needFile, fileIn, temp)
 }
@@ -557,4 +568,21 @@ func (ex *execution) locateCache(i int, w where, needFile bool, fileIn func(stri
 	}
 	w.cwd = dir
 	return w, fileIn(dir)
+}
+
+// scpLike is git's `user@host:path` form of an ssh address.
+var scpLike = regexp.MustCompile(`^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[^/][^\s]*$|^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:/[^\s]*$`)
+
+// gitURLOK lets only https and ssh addresses through: git would also take git://, http://, file:// and ext::, which
+// reads local files or runs a program.
+func gitURLOK(u string) error {
+	u = strings.TrimSpace(u)
+	switch {
+	case strings.HasPrefix(u, "https://"), strings.HasPrefix(u, "ssh://"):
+		return nil
+	case strings.Contains(u, "::"), strings.HasPrefix(u, "-"):
+	case !strings.Contains(u, "://") && scpLike.MatchString(u):
+		return nil
+	}
+	return errors.New("репозиторий — только по https или ssh")
 }

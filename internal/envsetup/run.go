@@ -290,7 +290,7 @@ func (ex *execution) baseEnv() []string {
 		path = "/usr/local/bin:/usr/bin:/bin"
 	}
 	return []string{"PATH=" + path, "HOME=" + ex.home, "USER=" + user, "LANG=" + lang, "SHELL=" + shell,
-		"GIT_TERMINAL_PROMPT=0", "NO_COLOR=1"}
+		"GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https:ssh", "NO_COLOR=1"}
 }
 
 func (ex *execution) envWith(names []string) []string {
