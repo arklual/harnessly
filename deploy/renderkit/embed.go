@@ -30,7 +30,7 @@ func Parse(s string) map[string]string {
 	return out
 }
 
-// Major is the leading number of a version or pattern, past an epoch: "7:5.1.*" is 5, "150.*" is 150. -1 when none.
+// Major is the leading number of a version or pattern, past an epoch: "7:5.1.*" is 5, "156.*" is 156. -1 when none.
 func Major(v string) int {
 	if _, rest, ok := strings.Cut(v, ":"); ok {
 		v = rest

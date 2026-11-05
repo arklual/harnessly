@@ -19,7 +19,7 @@ func TestPinsComplete(t *testing.T) {
 }
 
 func TestMajor(t *testing.T) {
-	for in, want := range map[string]int{"150.*": 150, "7:5.1.*": 5, "Google Chrome 154": -1, "": -1} {
+	for in, want := range map[string]int{"156.*": 156, "7:5.1.*": 5, "Google Chrome 154": -1, "": -1} {
 		if got := Major(in); got != want {
 			t.Errorf("Major(%q)=%d want %d", in, got, want)
 		}

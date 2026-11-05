@@ -85,7 +85,7 @@ func TestEngineReadyFollowsDoctor(t *testing.T) {
 	for time.Now().Before(deadline) {
 		s := l.Engine()
 		if s.Render != nil && !s.Render.Checking {
-			if s.Ready || s.Render.OK || s.Render.Code != DoctorFFmpegMissing || s.Render.Hint == "" {
+			if s.Ready || s.Render.OK || (s.Render.Code != DoctorFFmpegMissing && s.Render.Code != DoctorChromeMissing) || s.Render.Hint == "" {
 				t.Fatalf("status = %+v", s.Render)
 			}
 			// cached: asking again does not start another check

@@ -37,9 +37,9 @@ on a request. Until the first result `ready` is `false` and `render.checking` is
 ## The pinned set
 
 `deploy/renderkit/versions.env` is the one file with the versions, as apt version patterns for Debian
-`bookworm`: Chromium `150.*`, ffmpeg `7:5.1.*`, fonts-liberation, fonts-noto-color-emoji.
+`bookworm`: Chromium `156.*`, ffmpeg `7:5.1.*`, fonts-liberation, fonts-noto-color-emoji.
 
-- **The container image** sources the file and installs exactly these (`apt-get install chromium=150.*`); a pattern
+- **The container image** sources the file and installs exactly these (`apt-get install chromium=156.*`); a pattern
   that stops matching fails the build instead of drawing with another Chromium.
 - **The machine installer** (`install.sh`, profile `dir`) carries the same values (the hub serves the script alone;
   a test fails when they differ) and pins them on Debian bookworm. On other systems it installs what the package manager

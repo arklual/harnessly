@@ -707,20 +707,21 @@ done_message() {
 kit_pins() {
 	RENDER_KIT_REV='1'
 	RENDER_KIT_DEBIAN='bookworm'
-	RENDER_KIT_CHROMIUM='150.*'
+	RENDER_KIT_CHROMIUM='156.*'
 	RENDER_KIT_FFMPEG='7:5.1.*'
 	RENDER_KIT_FONTS_LIBERATION='1:1.07.4-*'
 	RENDER_KIT_FONTS_EMOJI='2.042-*'
 }
 
 # kit_pin_apt turns the wanted package names into apt arguments: the packages of the kit get their pinned version when
-# this is the Debian release the pins are for (/etc/os-release), anything else is installed unpinned and is only checked.
+# this is the Debian release the pins are for (/etc/os-release, or the file in HARNESSLY_OS_RELEASE), anything else is installed unpinned and is only checked.
 kit_pin_apt() {
 	kit_pins
 	_debian=
-	if [ -r /etc/os-release ]; then
-		# shellcheck disable=SC1091
-		_debian=$( (. /etc/os-release; [ "${ID:-}" = debian ] && echo "${VERSION_CODENAME:-}") 2>/dev/null || true)
+	_osr=${HARNESSLY_OS_RELEASE:-/etc/os-release}
+	if [ -r "$_osr" ]; then
+		# shellcheck disable=SC1090
+		_debian=$( (. "$_osr"; [ "${ID:-}" = debian ] && echo "${VERSION_CODENAME:-}") 2>/dev/null || true)
 	fi
 	_out=
 	for _p in "$@"; do
