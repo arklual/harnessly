@@ -302,6 +302,17 @@ test:
     - tools/ci/shard-go.sh "$CI_NODE_INDEX" "$CI_NODE_TOTAL" > /tmp/pkgs
     - go test -race -count=1 $(cat /tmp/pkgs)
 
+# HRN-735: an external machine adapter, a separate process, survives the update of the hub from the merge request's base
+# (build N) to the tree under test (N+1), neither edited in between. Heavy (builds the hub twice), so one job.
+adapter-upgrade:
+  extends: .hl-go
+  stage: verify
+  variables:
+    GIT_DEPTH: "0" # build N is the base of the merge request
+  script:
+    - go mod download
+    - tools/ci/adapter-upgrade.sh
+
 # The same linter and version as the public GitHub CI (.github/workflows/lint.yml), so its main stays green.
 golangci:
   extends: .hl-go

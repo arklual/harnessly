@@ -111,6 +111,8 @@ type OpStatus struct {
 	// State is pending, running, done or failed.
 	State string `json:"state"`
 	Error string `json:"error,omitempty"`
+	// Machine is the provider's id of the server the operation made (protocol v1: the answer of a finished create).
+	Machine string `json:"machine,omitempty"`
 }
 
 // Finished reports whether the operation reached an end.
