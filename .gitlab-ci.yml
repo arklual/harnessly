@@ -302,6 +302,45 @@ test:
     - tools/ci/shard-go.sh "$CI_NODE_INDEX" "$CI_NODE_TOTAL" > /tmp/pkgs
     - go test -race -count=1 $(cat /tmp/pkgs)
 
+# The hub's migrations against a real Postgres and two PgBouncers in transaction mode (HRN-738): the replicas that migrate
+# at once, the schema option, the checks after the migrations. `test` runs the same package without them (they skip).
+# The services share the job's network namespace on the k8s runners, so they are on localhost.
+hub-db:
+  extends: .hl-go
+  stage: verify
+  services:
+    - name: docker.io/library/postgres:17
+      alias: postgres
+      variables:
+        POSTGRES_PASSWORD: hubtest
+        POSTGRES_DB: hub
+    # Two PgBouncers: one that tracks search_path (track_extra_parameters, PgBouncer 1.22+) and one that ignores it.
+    - name: docker.io/edoburu/pgbouncer@sha256:8638aa563607256d3c7440437534195f1066a92b68015d89ae9d6b935b444a6d
+      alias: pgbouncer
+      entrypoint: [sh, -c]
+      command:
+        - |
+          printf '"postgres" "hubtest"\n' > /tmp/userlist.txt
+          mkini() { printf '[databases]\nhub = host=127.0.0.1 port=5432 auth_user=postgres\n[pgbouncer]\nlisten_addr = 0.0.0.0\nlisten_port = %s\nauth_file = /tmp/userlist.txt\nauth_type = scram-sha-256\npool_mode = transaction\nmax_client_conn = 200\ndefault_pool_size = 5\nignore_startup_parameters = %s\ntrack_extra_parameters = IntervalStyle, search_path\nunix_socket_dir =\n' "$1" "$2" > "/tmp/pgb-$1.ini"; }
+          mkini 6432 'extra_float_digits, search_path'
+          mkini 6433 extra_float_digits
+          /usr/bin/pgbouncer /tmp/pgb-6432.ini &
+          exec /usr/bin/pgbouncer /tmp/pgb-6433.ini
+  variables:
+    HUB_TEST_POSTGRES_URL: postgres://postgres:hubtest@localhost:5432/hub?sslmode=disable
+    HUB_TEST_PGBOUNCER_PLAIN_URL: postgres://postgres:hubtest@localhost:6432/hub?sslmode=disable
+    HUB_TEST_PGBOUNCER_URL: postgres://postgres:hubtest@localhost:6433/hub?sslmode=disable
+    FF_NETWORK_PER_BUILD: "0"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: [internal/hub/store/**/*, internal/hub/config/**/*, cmd/hub/**/*, .gitlab-ci.yml, go.mod]
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+  script:
+    - go mod download
+    - |
+      for i in $(seq 1 60); do (echo > /dev/tcp/localhost/5432) 2>/dev/null && (echo > /dev/tcp/localhost/6433) 2>/dev/null && break; sleep 1; done
+    - go test -count=1 -race ./internal/hub/store
+
 # The same linter and version as the public GitHub CI (.github/workflows/lint.yml), so its main stays green.
 golangci:
   extends: .hl-go

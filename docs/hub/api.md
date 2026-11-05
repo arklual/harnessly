@@ -812,6 +812,10 @@ requests already carry the base path and pass the route filter unchanged, `X-For
 | `HUB_LISTEN` | `0.0.0.0:8040` | HTTP listen address (TLS is the reverse proxy's) |
 | `HUB_PUBLIC_URL` | required | the address people and machines use, e.g. `https://hub.example.com` |
 | `HUB_DATABASE_URL` | `sqlite://$HUB_DATA_DIR/hub.db` | `sqlite:///abs/path.db` or `postgres://user:pass@host/db?sslmode=…` |
+| `HUB_DB_SCHEMA` | not set | Postgres schema for the hub's tables instead of `public` ([migrations](migrations.md)) |
+| `HUB_DB_POOLER` | not set | `transaction` behind PgBouncer in transaction mode: simple protocol, transaction-scoped migration lock |
+| `HUB_DB_MIGRATE_URL` | not set | direct `postgres://` URL for the migrations when `HUB_DATABASE_URL` goes through a pooler |
+| `HUB_DB_CHECK` | `warn` | `warn`, `strict` (refuse to start on a database newer than the binary or on schema drift; exit 70/71/72/73) or `off` |
 | `HUB_DATA_DIR` | `/var/lib/harnessly-hub` | SQLite file, the `secret_key` file (unless `HUB_SECRET_KEY` is set) |
 | `HUB_EDITION` | `self-hosted` | or `cloud` (needs `HUB_RUNTIME_DOMAIN`; no SSH to private addresses) |
 | `HUB_SIGNUP` | `open` (Helm chart: `invite`) | or `invite` |

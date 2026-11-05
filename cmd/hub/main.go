@@ -8,6 +8,7 @@
 //	hub sites          run the sites module on its own (docs/hub/sites.md)
 //	hub seed           make organizations, tenants, teams and roles from a file (docs/hub/orgs.md, «Seeding»)
 //	hub machine-code   a registration code for a person's machine, without the page (AGENT_HUB_OBSERVE_FILE)
+//	hub schema snapshot   write the expected database schema (internal/hub/store/schema/*.json) for the migrations
 //	hub version
 package main
 
@@ -29,7 +30,6 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/buildinfo"
 	"github.com/ly-solutions/harnessly/internal/hub/config"
 	"github.com/ly-solutions/harnessly/internal/hub/mail"
-	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/web"
 )
 
@@ -74,9 +74,11 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 		}
 		if err := serve(ctx, cfg, nil, stderr); err != nil {
 			fmt.Fprintln(stderr, "hub:", err)
-			return 1
+			return exitCode(err)
 		}
 		return 0
+	case "schema":
+		return runSchema(ctx, args, stdout, stderr)
 	case "sites":
 		return runSites(ctx, args, lookup, stdout, stderr)
 	case "seed":
@@ -92,7 +94,7 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 	}
 }
 
-const usage = `usage: hub [serve | check-config | healthcheck | sites | seed --file seed.yaml [--dry-run] | machine-code --space <slug> --owner <email> [--profile p] | version]
+const usage = `usage: hub [serve | check-config | healthcheck | sites | seed --file seed.yaml [--dry-run] | schema snapshot [--dir d] [--postgres url] | machine-code --space <slug> --owner <email> [--profile p] | version]
 
 The hub is configured by HUB_* environment variables; see docs/hub/deploy.md.
 `
@@ -119,7 +121,7 @@ func serve(ctx context.Context, cfg *config.Config, ready chan<- string, logOut 
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return fmt.Errorf("data folder: %w", err)
 	}
-	db, err := store.Open(ctx, cfg.DatabaseURL)
+	db, err := openDB(ctx, cfg, log)
 	if err != nil {
 		return err
 	}

@@ -15,7 +15,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -49,13 +48,24 @@ type Q interface {
 type DB struct {
 	sql    *sql.DB
 	driver Driver
+	opts   Options
 }
 
 // Driver says which dialect this database speaks.
 func (db *DB) Driver() Driver { return db.driver }
 
-// Open connects to a sqlite:///path or postgres:// URL and applies the migrations.
+// Open connects to a sqlite:///path or postgres:// URL and applies the migrations, with the default Options.
 func Open(ctx context.Context, databaseURL string) (*DB, error) {
+	return OpenWith(ctx, databaseURL, Options{})
+}
+
+// OpenWith is Open with the Postgres settings of Options (schema, connection pooler, direct URL for migrations,
+// how strict the checks after the migrations are). The options change nothing for SQLite.
+func OpenWith(ctx context.Context, databaseURL string, opts Options) (*DB, error) {
+	opts, err := opts.normalized()
+	if err != nil {
+		return nil, err
+	}
 	u, err := url.Parse(databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("database url: %w", err)
@@ -85,15 +95,13 @@ func Open(ctx context.Context, databaseURL string) (*DB, error) {
 			return nil, err
 		}
 		raw.SetMaxOpenConns(8)
-		db = &DB{sql: raw, driver: SQLite}
+		db = &DB{sql: raw, driver: SQLite, opts: opts}
 	case "postgres", "postgresql":
-		raw, err := sql.Open("pgx", databaseURL)
+		raw, err := connectPostgres(databaseURL, opts, opts.Pooler == PoolerTransaction)
 		if err != nil {
 			return nil, err
 		}
-		raw.SetMaxOpenConns(20)
-		raw.SetConnMaxLifetime(30 * time.Minute)
-		db = &DB{sql: raw, driver: Postgres}
+		db = &DB{sql: raw, driver: Postgres, opts: opts}
 	default:
 		return nil, fmt.Errorf("database url: unsupported scheme %q", u.Scheme)
 	}
@@ -101,7 +109,7 @@ func Open(ctx context.Context, databaseURL string) (*DB, error) {
 		db.sql.Close()
 		return nil, fmt.Errorf("database: %w", err)
 	}
-	if err := db.Migrate(ctx); err != nil {
+	if err := db.migrateAll(ctx); err != nil {
 		db.sql.Close()
 		return nil, err
 	}
@@ -185,65 +193,6 @@ func (db *DB) Tx(ctx context.Context, fn func(s Store) error) error {
 		return err
 	}
 	return t.Commit()
-}
-
-// Migrate applies the embedded migrations not applied yet, in order.
-func (db *DB) Migrate(ctx context.Context) error {
-	if _, err := db.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at BIGINT NOT NULL)`); err != nil {
-		return fmt.Errorf("migrations: %w", err)
-	}
-	applied := map[int]bool{}
-	rows, err := db.Query(ctx, `SELECT version FROM schema_migrations`)
-	if err != nil {
-		return fmt.Errorf("migrations: %w", err)
-	}
-	for rows.Next() {
-		var v int
-		if err := rows.Scan(&v); err != nil {
-			rows.Close()
-			return err
-		}
-		applied[v] = true
-	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	entries, err := migrationFiles.ReadDir("migrations")
-	if err != nil {
-		return err
-	}
-	var names []string
-	for _, e := range entries {
-		names = append(names, e.Name())
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		version, _, _ := strings.Cut(name, "_")
-		v, err := strconv.Atoi(version)
-		if err != nil {
-			return fmt.Errorf("migration %s: the name must start with a number", name)
-		}
-		if applied[v] {
-			continue
-		}
-		body, err := migrationFiles.ReadFile("migrations/" + name)
-		if err != nil {
-			return err
-		}
-		err = db.Tx(ctx, func(s Store) error {
-			for _, stmt := range splitStatements(string(body)) {
-				if _, err := s.q.Exec(ctx, stmt); err != nil {
-					return fmt.Errorf("%s: %w", name, err)
-				}
-			}
-			_, err := s.q.Exec(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`, v, Ms(time.Now()))
-			return err
-		})
-		if err != nil {
-			return fmt.Errorf("migrations: %w", err)
-		}
-	}
-	return nil
 }
 
 // splitStatements cuts a migration at the semicolons that end a line, dropping comment lines.
