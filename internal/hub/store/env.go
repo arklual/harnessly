@@ -338,8 +338,9 @@ func scanEnvRun(row interface{ Scan(...any) error }) (EnvRun, error) {
 	return r, nil
 }
 
-// UpsertEnvRun keeps a run; a later frame of the same id replaces the earlier one (who it belongs to stays).
-func (s Store) UpsertEnvRun(ctx context.Context, r EnvRun) error {
+// UpsertEnvRun keeps a run; a later frame of the same id replaces the earlier one (who it belongs to stays). A frame
+// whose id is held by a run of another machine or organization changes nothing and answers false.
+func (s Store) UpsertEnvRun(ctx context.Context, r EnvRun) (bool, error) {
 	if r.Steps == "" {
 		r.Steps = "[]"
 	}
@@ -347,11 +348,16 @@ func (s Store) UpsertEnvRun(ctx context.Context, r EnvRun) error {
 	if !r.FinishedAt.IsZero() {
 		finished = Ms(r.FinishedAt)
 	}
-	_, err := s.q.Exec(ctx, `INSERT INTO env_runs (`+envRunCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	res, err := s.q.Exec(ctx, `INSERT INTO env_runs (`+envRunCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET mode = excluded.mode, status = excluded.status, hash = excluded.hash, by_name = excluded.by_name,
-		started_at = excluded.started_at, finished_at = excluded.finished_at, steps = excluded.steps, updated_at = excluded.updated_at`,
+		started_at = excluded.started_at, finished_at = excluded.finished_at, steps = excluded.steps, updated_at = excluded.updated_at
+		WHERE env_runs.org_id = excluded.org_id AND env_runs.machine_id = excluded.machine_id`,
 		r.ID, r.OrgID, r.MachineID, r.UserID, r.SpaceID, r.TeamID, r.Mode, r.Status, r.Hash, r.ByName, Ms(r.StartedAt), finished, r.Steps, Ms(r.UpdatedAt))
-	return err
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // EnvRunQuery picks runs: of an organization, of some machines (empty: any of the organization), since a time, only
@@ -359,6 +365,8 @@ func (s Store) UpsertEnvRun(ctx context.Context, r EnvRun) error {
 type EnvRunQuery struct {
 	OrgID      string
 	MachineIDs []string
+	SpaceID    string // only the runs of machines of this space ("": any)
+	TeamID     string // only the runs of machines of this team ("": any)
 	Since      time.Time
 	ErrorsOnly bool
 	Limit      int
@@ -377,6 +385,14 @@ func (s Store) EnvRunsOf(ctx context.Context, q EnvRunQuery) ([]EnvRun, error) {
 		for _, id := range q.MachineIDs {
 			args = append(args, id)
 		}
+	}
+	if q.SpaceID != "" {
+		where += ` AND space_id = ?`
+		args = append(args, q.SpaceID)
+	}
+	if q.TeamID != "" {
+		where += ` AND team_id = ?`
+		args = append(args, q.TeamID)
 	}
 	if q.ErrorsOnly {
 		where += ` AND status IN ('error', 'pending')`
@@ -401,9 +417,9 @@ func (s Store) EnvRunsOf(ctx context.Context, q EnvRunQuery) ([]EnvRun, error) {
 	return out, rows.Err()
 }
 
-// EnvRunByID is one run, or ErrNotFound.
-func (s Store) EnvRunByID(ctx context.Context, id string) (EnvRun, error) {
-	return scanEnvRun(s.q.QueryRow(ctx, `SELECT `+envRunCols+` FROM env_runs WHERE id = ?`, id))
+// EnvRunByID is one run of an organization, or ErrNotFound: a run id of another organization is not found.
+func (s Store) EnvRunByID(ctx context.Context, orgID, id string) (EnvRun, error) {
+	return scanEnvRun(s.q.QueryRow(ctx, `SELECT `+envRunCols+` FROM env_runs WHERE org_id = ? AND id = ?`, orgID, id))
 }
 
 // DeleteEnvRunsBefore removes the runs that started before t and returns how many.

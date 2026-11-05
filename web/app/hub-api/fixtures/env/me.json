@@ -35,5 +35,7 @@
       "off": false,
       "canToggle": false
     }
-  ]
+  ],
+  "outdated": false,
+  "machines": []
 }

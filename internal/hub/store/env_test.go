@@ -139,27 +139,39 @@ func exerciseEnv(t *testing.T, db *DB) {
 	// Runs: a later frame of a run replaces the earlier one, the query filters, the sweep removes the old.
 	run := EnvRun{ID: "run-aaaaaaaa", OrgID: "org1", MachineID: "m1", UserID: alice.ID, SpaceID: "sp1", Mode: "update", Status: "running",
 		StartedAt: now, Steps: "[]", UpdatedAt: now}
-	if err := s.UpsertEnvRun(ctx, run); err != nil {
-		t.Fatal(err)
+	if ok, err := s.UpsertEnvRun(ctx, run); err != nil || !ok {
+		t.Fatal(ok, err)
 	}
 	run.Status, run.FinishedAt, run.Steps, run.UserID = "error", now.Add(time.Minute), `[{"itemId":"a","log":"boom"}]`, "someone-else"
-	if err := s.UpsertEnvRun(ctx, run); err != nil {
-		t.Fatal(err)
+	if ok, err := s.UpsertEnvRun(ctx, run); err != nil || !ok {
+		t.Fatal(ok, err)
 	}
 	ok2 := EnvRun{ID: "run-bbbbbbbb", OrgID: "org1", MachineID: "m2", Mode: "check", Status: "ok", StartedAt: now.Add(time.Hour), UpdatedAt: now}
 	old := EnvRun{ID: "run-cccccccc", OrgID: "org1", MachineID: "m1", Mode: "apply", Status: "ok", StartedAt: now.Add(-48 * time.Hour), UpdatedAt: now}
 	foreign := EnvRun{ID: "run-dddddddd", OrgID: "org2", MachineID: "m3", Mode: "apply", Status: "ok", StartedAt: now, UpdatedAt: now}
 	for _, r := range []EnvRun{ok2, old, foreign} {
-		if err := s.UpsertEnvRun(ctx, r); err != nil {
-			t.Fatal(err)
+		if ok, err := s.UpsertEnvRun(ctx, r); err != nil || !ok {
+			t.Fatal(ok, err)
 		}
 	}
-	got1, err := s.EnvRunByID(ctx, run.ID)
+	got1, err := s.EnvRunByID(ctx, "org1", run.ID)
 	if err != nil || got1.Status != "error" || got1.UserID != alice.ID || got1.Steps != run.Steps || !got1.FinishedAt.Equal(run.FinishedAt) {
 		t.Fatalf("run %+v, %v", got1, err)
 	}
-	if _, err := s.EnvRunByID(ctx, "nope"); !IsNotFound(err) {
+	if _, err := s.EnvRunByID(ctx, "org1", "nope"); !IsNotFound(err) {
 		t.Fatalf("missing run: %v", err)
+	}
+	if _, err := s.EnvRunByID(ctx, "org2", run.ID); !IsNotFound(err) {
+		t.Fatalf("run of another organization: %v", err)
+	}
+	// Another machine's frame with the same id changes nothing.
+	hijack := run
+	hijack.MachineID, hijack.Status, hijack.Steps = "m9", "ok", "[]"
+	if ok, err := s.UpsertEnvRun(ctx, hijack); err != nil || ok {
+		t.Fatalf("hijack: %v %v", ok, err)
+	}
+	if again, _ := s.EnvRunByID(ctx, "org1", run.ID); again.Status != "error" || again.MachineID != "m1" {
+		t.Fatalf("hijacked %+v", again)
 	}
 	since := now.Add(-time.Hour)
 	if rs, err := s.EnvRunsOf(ctx, EnvRunQuery{OrgID: "org1", Since: since}); err != nil || len(rs) != 2 || rs[0].ID != ok2.ID {

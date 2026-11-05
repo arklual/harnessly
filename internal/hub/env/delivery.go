@@ -2,6 +2,7 @@ package env
 
 import (
 	"encoding/json"
+	"slices"
 
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
@@ -42,12 +43,12 @@ func (q *req) delivery(tenants []store.Space, team string) (Delivery, map[string
 				continue
 			}
 			d.Machines++
-			want := MachineItems(q.w, sp.ID, m.TeamID)
+			want := q.s.machineList(q.w, sp.ID, m)
 			st, err := q.st.EnvStateByMachine(q.ctx, m.ID)
 			if store.IsNotFound(err) || (err == nil && st.At.IsZero()) {
 				// The hub sends no first empty list, so a machine that should hold nothing and never got anything holds
 				// what it should.
-				if len(want) == 0 {
+				if want.empty() {
 					d.Current++
 				}
 				continue
@@ -59,7 +60,7 @@ func (q *req) delivery(tenants []store.Space, team string) (Delivery, map[string
 			if ms := st.At.UnixMilli(); ms > last {
 				last = ms
 			}
-			if st.Hash != hubproto.EnvHash(want) {
+			if !want.holds(st.Hash) {
 				continue
 			}
 			d.Current++
@@ -89,4 +90,35 @@ func (q *req) delivery(tenants []store.Space, team string) (Delivery, map[string
 	}
 	d.LastAt = msStr(last)
 	return d, items, nil
+}
+
+// wantList is the list the hub computes for a machine. A machine that has not said hello to this hub process yet has
+// not told whether it has the feature environment.setup, so both lists (with and without the setup kinds) count as its
+// own: what it reported last is one of them.
+type wantList struct {
+	items  []hubproto.EnvItem
+	hashes []string
+}
+
+func (w wantList) empty() bool { return len(w.items) == 0 }
+
+// holds says whether a reported hash is the machine's current list.
+func (w wantList) holds(hash string) bool { return slices.Contains(w.hashes, hash) }
+
+// machineList is the list a machine of a tenant is to hold now.
+func (s *Service) machineList(w *world, spaceID string, m store.Machine) wantList {
+	setup, known := false, true
+	if s.push != nil {
+		setup, known = s.push.SetupOf(m.ID)
+	}
+	items := MachineItems(w, spaceID, m.TeamID, setup)
+	out := wantList{items: items, hashes: []string{hubproto.EnvHash(items)}}
+	if !known {
+		full := MachineItems(w, spaceID, m.TeamID, true)
+		out.hashes = append(out.hashes, hubproto.EnvHash(full))
+		if len(items) == 0 {
+			out.items = full
+		}
+	}
+	return out
 }

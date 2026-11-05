@@ -5,7 +5,9 @@
       "skill": 2,
       "mcp": 1,
       "repo": 0,
-      "doc": 0
+      "doc": 0,
+      "script": 0,
+      "access": 0
     },
     "callsWeek": 4,
     "top": [
@@ -30,7 +32,9 @@
         "skill": 1,
         "mcp": 0,
         "repo": 0,
-        "doc": 0
+        "doc": 0,
+        "script": 0,
+        "access": 0
       },
       "items": [
         {
@@ -72,7 +76,9 @@
         "skill": 0,
         "mcp": 0,
         "repo": 0,
-        "doc": 0
+        "doc": 0,
+        "script": 0,
+        "access": 0
       },
       "items": []
     },
@@ -88,7 +94,9 @@
         "skill": 0,
         "mcp": 1,
         "repo": 0,
-        "doc": 0
+        "doc": 0,
+        "script": 0,
+        "access": 0
       },
       "items": [
         {
@@ -125,7 +133,9 @@
         "skill": 1,
         "mcp": 0,
         "repo": 0,
-        "doc": 0
+        "doc": 0,
+        "script": 0,
+        "access": 0
       },
       "items": [
         {
@@ -167,7 +177,9 @@
         "skill": 0,
         "mcp": 0,
         "repo": 0,
-        "doc": 0
+        "doc": 0,
+        "script": 0,
+        "access": 0
       },
       "items": []
     }

@@ -60,6 +60,7 @@ type Entry struct {
 	Enabled  bool
 	Pinned   bool
 	Audience Audience
+	Position int // the place among the layer's entries (scripts run in this order)
 }
 
 // Person is whom the environment is computed for: where they are and what they switched off.
@@ -76,6 +77,7 @@ type Effective struct {
 	Layer    string // the highest layer that puts the item in: org, tenant or team
 	EntryID  string // that layer's entry
 	Pinned   bool   // some layer pinned it: the person cannot switch it off
+	Position int    // the place of that layer's entry among the layer's entries
 	LockedBy string // the highest layer that pinned it, "" when none
 	Off      bool   // the person switched it off (and could)
 }
@@ -148,7 +150,7 @@ func Resolve(items map[string]Item, entries []Entry, p Person) []Effective {
 			case e.Enabled:
 				present = true
 				if eff.EntryID == "" {
-					eff.Layer, eff.EntryID = e.Layer, e.ID
+					eff.Layer, eff.EntryID, eff.Position = e.Layer, e.ID, e.Position
 				}
 				if e.Pinned && eff.LockedBy == "" {
 					eff.Pinned, eff.LockedBy = true, e.Layer

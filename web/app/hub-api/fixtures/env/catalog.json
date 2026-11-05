@@ -12,7 +12,8 @@
       "builtIn": false,
       "archived": false,
       "added": false,
-      "createdAt": "2026-10-20T09:00:00Z"
+      "createdAt": "2026-10-20T09:00:00Z",
+      "owner": null
     },
     {
       "id": "item-review",
@@ -25,7 +26,8 @@
       "builtIn": false,
       "archived": false,
       "added": true,
-      "createdAt": "2026-10-20T09:00:00Z"
+      "createdAt": "2026-10-20T09:00:00Z",
+      "owner": null
     }
   ]
 }
