@@ -598,25 +598,9 @@ const DesignlySiteBody = ({
   const modeButton: ISiteMode | undefined = (() => {
     if (pane || !onMode) return undefined;
     const state = t(modeStateKey(modeKindOf(project?.design.kind), editing));
-    if (editing)
-      return {
-        state,
-        editing,
-        action: { label: t('next.site.modeView'), icon: 'eye', onClick: () => setMode(false) },
-      };
-    if (mayEdit)
-      return {
-        state,
-        editing,
-        action: { label: t('next.site.modeEdit'), icon: 'pencil', onClick: () => setMode(true) },
-      };
-    return {
-      state,
-      editing,
-      action: shareButton
-        ? { label: t('next.site.modeAsk'), icon: 'lock-keyhole', onClick: () => openShare(true) }
-        : null,
-    };
+    if (editing) return { state, editing, action: { onClick: () => setMode(false), ask: false } };
+    if (mayEdit) return { state, editing, action: { onClick: () => setMode(true), ask: false } };
+    return { state, editing, action: shareButton ? { onClick: () => openShare(true), ask: true } : null };
   })();
 
   // Before the project is known (the library, the gateway's answer, the waits for a role just given) the design's
