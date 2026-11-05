@@ -1,6 +1,7 @@
 package livebrowser
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -51,6 +52,25 @@ type Tab struct {
 	// leaveTimer closes the page when no pane came back for it.
 	leaveTimer *time.Timer
 
+	// The pictures' pace (HRN-711). A pane that acks what it drew (paced) gets at most inflightMax pictures on the way:
+	// the browser's next one is held (chromeAck) until the pane catches up, so nothing piles up in the buffers between.
+	// While the page stands still, one still shot in the screen's own scale replaces the screencast's 1x picture
+	// (stillShown), and the screencast's pictures of a page that only blinks its caret are not sent over it.
+	paced      bool
+	inflight   int
+	held       []int
+	slot       chan struct{}
+	holdSince  time.Time
+	lastAt     time.Time
+	touchedAt  time.Time
+	lastFrame  []byte
+	still      *time.Timer
+	stillShown bool
+	stillAt    time.Time
+	lastStill  []byte
+	baseSize   int
+	changed    bool
+
 	// frames carries the latest picture only: a pane that lags gets the newest, not the backlog. updates carries the
 	// latest Info the same way. ended is closed when the tab is gone, with the reason in why.
 	frames  chan Frame
@@ -63,9 +83,24 @@ type Tab struct {
 
 const (
 	callTimeout = 15 * time.Second
-	jpegQuality = 70
-	minSize     = 200
-	maxSize     = 4096
+	// The screencast's pictures are the moving ones: lighter, the still shot is the sharp one.
+	jpegQuality  = 60
+	stillQuality = 85
+	// inflightMax pictures may be on the way to a pane that acks them; a pane silent for holdMax is let go on.
+	inflightMax = 2
+	holdMax     = 3 * time.Second
+	// stillAfter without a new picture or a touch means the page stands: time for the still shot. Pictures closer
+	// than motionGap are motion; a still page's own blinks (a caret) come slower. A page that changes while its still
+	// shot is shown gets a new shot after stillAgain at the earliest; a change is a picture whose size differs from
+	// the one before the shot by more than caretPart (a caret alone changes a few bytes).
+	stillAfter = 350 * time.Millisecond
+	motionGap  = 300 * time.Millisecond
+	stillAgain = 2 * time.Second
+	caretPart  = 0.02
+	// The shot itself stirs the compositor for a moment: pictures within shotSettle of it mean nothing on their own.
+	shotSettle = time.Second
+	minSize    = 200
+	maxSize    = 4096
 )
 
 func clampSize(n, fallback int) int {
@@ -86,7 +121,7 @@ func newTab(ctx context.Context, c *conn, id string, width, height int, scale fl
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	t := &Tab{ID: id, conn: c, gate: gate, width: clampSize(width, 1280), height: clampSize(height, 800), scale: clampScale(scale),
-		frames: make(chan Frame, 1), updates: make(chan Info, 1), ended: make(chan struct{})}
+		frames: make(chan Frame, 1), updates: make(chan Info, 1), ended: make(chan struct{}), slot: make(chan struct{}, 1)}
 	var created struct {
 		TargetID string `json:"targetId"`
 	}
@@ -256,12 +291,17 @@ func (t *Tab) handle(ev Event) {
 		if json.Unmarshal(ev.Params, &p) != nil {
 			return
 		}
-		_ = t.call("Page.screencastFrameAck", map[string]any{"sessionId": p.SessionID}, nil)
 		data, err := base64.StdEncoding.DecodeString(p.Data)
 		if err != nil {
+			_ = t.call("Page.screencastFrameAck", map[string]any{"sessionId": p.SessionID}, nil)
 			return
 		}
-		t.offer(Frame{Data: data, Width: int(p.Metadata.DeviceWidth), Height: int(p.Metadata.DeviceHeight)})
+		if t.ackNow(p.SessionID) {
+			_ = t.call("Page.screencastFrameAck", map[string]any{"sessionId": p.SessionID}, nil)
+		}
+		if t.takeFrame(data) {
+			t.offer(Frame{Data: data, Width: int(p.Metadata.DeviceWidth), Height: int(p.Metadata.DeviceHeight)})
+		}
 	case "Page.frameStartedLoading", "Page.frameStoppedLoading", "Page.frameNavigated", "Page.navigatedWithinDocument", "Page.loadEventFired":
 		var p struct {
 			FrameID string `json:"frameId"`
@@ -291,7 +331,13 @@ func (t *Tab) handle(ev Event) {
 		case "Page.frameStoppedLoading", "Page.loadEventFired":
 			t.loading = false
 		}
+		casting := t.casting
 		t.mu.Unlock()
+		t.Touched()
+		if ev.Method == "Page.frameNavigated" && casting {
+			// A page of another site comes in another process: the pictures are asked for again there.
+			go func() { _ = t.StartScreencast() }()
+		}
 		go t.tell()
 	case "Page.javascriptDialogOpening":
 		// The page's own dialogs have no window here: an alert is read and closed, a question answered «no».
@@ -325,6 +371,183 @@ func (t *Tab) adoptWindow(targetID, url string) {
 	if url != "" && url != "about:blank" {
 		_ = t.Navigate(url)
 	}
+}
+
+// ackNow says whether the browser may be told at once that its picture was taken: not while a paced pane has
+// inflightMax pictures on the way; then the ack waits its turn for the pane's (Acked), and the browser, which keeps
+// only a couple of pictures in flight itself, stops drawing more. The pump holds the pictures the same way (WaitSlot).
+func (t *Tab) ackNow(sessionID int) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if !t.paced || t.inflight < inflightMax {
+		return true
+	}
+	if t.holdSince.IsZero() {
+		t.holdSince = time.Now()
+	}
+	if len(t.held) < 8 {
+		t.held = append(t.held, sessionID)
+		return false
+	}
+	return true
+}
+
+// WaitSlot waits until the pane has room for one more picture: at once for a pane that does not ack; a pane silent
+// for holdMax is not waited for any longer. False when the context ended.
+func (t *Tab) WaitSlot(ctx context.Context) bool {
+	for {
+		t.mu.Lock()
+		room := !t.paced || t.inflight < inflightMax
+		t.mu.Unlock()
+		if room {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-t.slot:
+		case <-time.After(holdMax):
+			t.letGo()
+		}
+	}
+}
+
+// letGo gives up on the pane's acks: the pictures go on as to a pane that does not ack.
+func (t *Tab) letGo() {
+	t.mu.Lock()
+	t.inflight = 0
+	t.holdSince = time.Time{}
+	held := t.held
+	t.held = nil
+	t.mu.Unlock()
+	for _, id := range held {
+		_ = t.call("Page.screencastFrameAck", map[string]any{"sessionId": id}, nil)
+	}
+}
+
+// Sent: a picture went out to the pane.
+func (t *Tab) Sent() {
+	t.mu.Lock()
+	if t.paced {
+		t.inflight++
+	}
+	t.mu.Unlock()
+}
+
+// Acked: the pane drew (or dropped) a picture; the pump may send the next, and the browser hears of one more taken.
+func (t *Tab) Acked() {
+	t.mu.Lock()
+	if t.inflight > 0 {
+		t.inflight--
+	}
+	t.holdSince = time.Time{}
+	held := 0
+	if len(t.held) > 0 && t.inflight < inflightMax {
+		held = t.held[0]
+		t.held = t.held[1:]
+	}
+	t.mu.Unlock()
+	select {
+	case t.slot <- struct{}{}:
+	default:
+	}
+	if held != 0 {
+		_ = t.call("Page.screencastFrameAck", map[string]any{"sessionId": held}, nil)
+	}
+}
+
+// Touched: the person or the agent did something, or the page moved: the page is in motion, its pictures go on.
+func (t *Tab) Touched() {
+	t.mu.Lock()
+	t.touchedAt = time.Now()
+	t.stillShown = false
+	t.mu.Unlock()
+}
+
+// takeFrame says whether a screencast picture goes to the pane. Motion (pictures close together, a touch) goes; a
+// page under a still shot that only blinks does not, and one that changed gets a new shot instead.
+func (t *Tab) takeFrame(data []byte) bool {
+	now := time.Now()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	touched := now.Sub(t.touchedAt) < motionGap
+	fast := touched || now.Sub(t.lastAt) < motionGap
+	t.lastAt = now
+	t.lastFrame = data
+	waiting := len(t.held) > 0 || (t.paced && t.inflight >= inflightMax)
+	if t.stillShown && !touched && now.Sub(t.stillAt) < shotSettle {
+		return false
+	}
+	if t.stillShown && !fast && !waiting {
+		if t.baseSize > 0 && math.Abs(float64(len(data)-t.baseSize)) > caretPart*float64(t.baseSize) {
+			t.changed = true
+		}
+		if t.changed && now.Sub(t.stillAt) > stillAgain {
+			t.armStill(0)
+		}
+		return false
+	}
+	t.stillShown = false
+	if !waiting {
+		// Pictures waiting for the pane's ack are not stillness: no shot then.
+		t.armStill(stillAfter)
+	}
+	return true
+}
+
+// armStill (under t.mu) takes the still shot after d; a shot already planned is moved.
+func (t *Tab) armStill(d time.Duration) {
+	if t.still != nil {
+		t.still.Stop()
+	}
+	t.still = time.AfterFunc(d, t.stillShot)
+}
+
+// stillShot sends one picture of the page in the screen's own scale: the sharp one while nothing moves.
+func (t *Tab) stillShot() {
+	t.mu.Lock()
+	casting, closed := t.casting, t.closed
+	t.mu.Unlock()
+	if !casting || closed {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var r struct {
+		Data string `json:"data"`
+	}
+	if err := t.conn.Call(ctx, t.sessionID, "Page.captureScreenshot", map[string]any{
+		"format": "jpeg", "quality": stillQuality, "optimizeForSpeed": true,
+	}, &r); err != nil {
+		return
+	}
+	data, err := base64.StdEncoding.DecodeString(r.Data)
+	if err != nil || len(data) == 0 {
+		return
+	}
+	t.mu.Lock()
+	// A touch meanwhile: the page is moving again, the shot is stale.
+	if time.Since(t.touchedAt) < motionGap || bytes.Equal(data, t.lastStill) && t.stillShown {
+		t.mu.Unlock()
+		return
+	}
+	t.lastStill = data
+	t.stillShown = true
+	t.stillAt = time.Now()
+	t.baseSize = len(t.lastFrame)
+	t.changed = false
+	w, h := t.width, t.height
+	t.mu.Unlock()
+	t.offer(Frame{Data: data, Width: w, Height: h})
+}
+
+// Paced: whether the pane acks the pictures it draws.
+func (t *Tab) Paced(on bool) {
+	t.mu.Lock()
+	t.paced = on
+	t.inflight = 0
+	t.held = nil
+	t.mu.Unlock()
 }
 
 func (t *Tab) offer(f Frame) {
@@ -437,6 +660,7 @@ func (t *Tab) Resize(width, height int, scale float64) error {
 	if err := t.metrics(ctx); err != nil {
 		return err
 	}
+	t.Touched()
 	if casting {
 		return t.StartScreencast()
 	}
@@ -453,6 +677,7 @@ func (t *Tab) StartScreencast() error {
 	if was {
 		_ = t.call("Page.stopScreencast", nil, nil)
 	}
+	t.Touched()
 	return t.call("Page.startScreencast", map[string]any{
 		"format": "jpeg", "quality": jpegQuality,
 		"maxWidth": int(float64(w) * s), "maxHeight": int(float64(h) * s), "everyNthFrame": 1,
@@ -463,6 +688,12 @@ func (t *Tab) StartScreencast() error {
 func (t *Tab) StopScreencast() error {
 	t.mu.Lock()
 	t.casting = false
+	if t.still != nil {
+		t.still.Stop()
+	}
+	t.stillShown = false
+	t.inflight = 0
+	t.held = nil
 	t.mu.Unlock()
 	return t.call("Page.stopScreencast", nil, nil)
 }
