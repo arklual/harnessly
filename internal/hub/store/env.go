@@ -285,6 +285,27 @@ func (s Store) EnvStateByMachine(ctx context.Context, machineID string) (EnvStat
 	return e, nil
 }
 
+// EnvStatesBySpace are the states of the machines of a space, by machine id: one query for all of them.
+func (s Store) EnvStatesBySpace(ctx context.Context, spaceID string) (map[string]EnvState, error) {
+	rows, err := s.q.Query(ctx, `SELECT e.machine_id, e.rev, e.hash, e.applied, e.at, e.sent_rev, e.sent_hash, e.sent_at
+		FROM env_state e JOIN machines m ON m.id = e.machine_id WHERE m.space_id = ?`, spaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]EnvState{}
+	for rows.Next() {
+		var e EnvState
+		var at, sentAt int64
+		if err := rows.Scan(&e.MachineID, &e.Rev, &e.Hash, &e.Applied, &at, &e.SentRev, &e.SentHash, &sentAt); err != nil {
+			return nil, err
+		}
+		e.At, e.SentAt = fromMs(at), fromMs(sentAt)
+		out[e.MachineID] = e
+	}
+	return out, rows.Err()
+}
+
 // SaveEnvReported keeps what a machine reported (rev, hash, applied).
 func (s Store) SaveEnvReported(ctx context.Context, machineID string, rev int64, hash, applied string, at time.Time) error {
 	if applied == "" {
@@ -402,6 +423,24 @@ func (s Store) EnvRunsOf(ctx context.Context, q EnvRunQuery) ([]EnvRun, error) {
 		limit = 200
 	}
 	rows, err := s.q.Query(ctx, `SELECT `+envRunCols+` FROM env_runs WHERE `+where+` ORDER BY started_at DESC, id LIMIT `+strconv.Itoa(limit), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []EnvRun
+	for rows.Next() {
+		r, err := scanEnvRun(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// StuckEnvRuns are the runs still «running» that nothing has updated since the time given.
+func (s Store) StuckEnvRuns(ctx context.Context, updatedBefore time.Time) ([]EnvRun, error) {
+	rows, err := s.q.Query(ctx, `SELECT `+envRunCols+` FROM env_runs WHERE status = 'running' AND updated_at < ? ORDER BY started_at, id LIMIT 500`, Ms(updatedBefore))
 	if err != nil {
 		return nil, err
 	}

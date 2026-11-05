@@ -82,6 +82,19 @@ func TestEnvSeedCommand(t *testing.T) {
 			t.Errorf("%v again: %d %q %q", args, code, out, errOut)
 		}
 	}
+	// Each change is in the journal and the audit trail.
+	cfg, _ := config.Load(e)
+	db, err := store.Open(context.Background(), cfg.DatabaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var audits, changes int
+	_ = db.QueryRow(context.Background(), `SELECT COUNT(*) FROM audit_events WHERE action IN ('catalog.add', 'env.entry.add')`).Scan(&audits)
+	_ = db.QueryRow(context.Background(), `SELECT COUNT(*) FROM org_changes WHERE kind = 'env'`).Scan(&changes)
+	db.Close()
+	if audits != 8 || changes != 8 {
+		t.Errorf("audit %d, changes %d, want 8 and 8", audits, changes)
+	}
 	// A changed hint is an update of the item only.
 	changed := write("env2.yaml", strings.Replace(envSeedFile, "ставит зависимости", "ставит всё", 1))
 	if code, out, _ := do("env-seed", "--file", changed); code != 0 || !strings.Contains(out, "~ script «Установка» (hint)") || strings.Count(out, "\n") != 2 {
@@ -89,10 +102,12 @@ func TestEnvSeedCommand(t *testing.T) {
 	}
 	// The same rules as the API: a bad source, a script of a team in the org layer, an unknown organization.
 	for name, body := range map[string]string{
-		"brew":   strings.Replace(envSeedFile, `"echo team"`, `"brew install jq"`, 1),
-		"layer":  envSeedFile + "      - {layer: org, item: Скрипт команды}\n",
-		"org":    strings.Replace(envSeedFile, "org: alpha", "org: nope", 1),
-		"tenant": strings.Replace(envSeedFile, "tenant: alpha-main, team", "tenant: nope, team", 1),
+		"brew":    strings.Replace(envSeedFile, `"echo team"`, `"brew install jq"`, 1),
+		"layer":   envSeedFile + "      - {layer: org, item: Скрипт команды}\n",
+		"org":     strings.Replace(envSeedFile, "org: alpha", "org: nope", 1),
+		"tenant":  strings.Replace(envSeedFile, "tenant: alpha-main, team", "tenant: nope, team", 1),
+		"secrets": strings.Replace(envSeedFile, `source: {from: text, body: "echo team"}`, `source: {from: text, body: "echo team", secrets: [npm-token]}`, 1),
+		"access":  strings.Replace(envSeedFile, "    entries:", "      - kind: access\n        name: Команды\n        source: {service: github}\n        owner: {layer: team, tenant: alpha-main, team: Общая}\n    entries:", 1),
 	} {
 		if code, _, errOut := do("env-seed", "--file", write(name+".yaml", body)); code != 1 {
 			t.Errorf("%s: %d %q", name, code, errOut)

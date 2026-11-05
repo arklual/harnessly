@@ -121,6 +121,27 @@ func (q *req) requireOrgAdmin() error {
 	return q.rt.require(authz.Scope{Kind: store.ScopeOrg, ID: q.w.org.ID})
 }
 
+// consentMsg: a secret of someone's safe is read by a script, and a forge's login uses a token of the safe; whoever
+// writes such an item can read every member's token, so only the organization's admins do.
+const consentMsg = "Токены из сейфа и доступы подключает админ организации"
+
+// CheckConsent refuses the items only an organization admin may write: an access, and a script that takes secrets from
+// the safe. It is asked for every item a team or a tenant owns.
+func CheckConsent(kind string, src json.RawMessage) error {
+	switch kind {
+	case store.CatalogAccess:
+		return httpx.Invalid("kind", consentMsg)
+	case store.CatalogScript:
+		var s struct {
+			Secrets []string `json:"secrets"`
+		}
+		if json.Unmarshal(src, &s) == nil && len(s.Secrets) > 0 {
+			return httpx.Invalid("source.secrets", consentMsg)
+		}
+	}
+	return nil
+}
+
 // requireItemRights: an organization admin changes any item of the organization, the managers of the owner layer their own.
 func (q *req) requireItemRights(c store.CatalogItem) error {
 	orgScope := authz.Scope{Kind: store.ScopeOrg, ID: q.w.org.ID}
@@ -225,6 +246,11 @@ func (s *Service) addCatalog(w http.ResponseWriter, r *http.Request, p *auth.Pri
 		if err := q.checkSource(in.Kind, src); err != nil {
 			return err
 		}
+		if ownerLayer != "" {
+			if err := CheckConsent(in.Kind, src); err != nil {
+				return err
+			}
+		}
 		if q.nameTaken(in.Kind, name, "") {
 			return httpx.Conflict("name_taken", "Такое название уже есть в каталоге")
 		}
@@ -314,6 +340,11 @@ func (s *Service) patchCatalog(w http.ResponseWriter, r *http.Request, p *auth.P
 			}
 			if err := q.checkSource(c.Kind, src); err != nil {
 				return err
+			}
+			if c.OwnerLayer != "" {
+				if err := CheckConsent(c.Kind, src); err != nil {
+					return err
+				}
 			}
 			if string(src) != string(CanonicalSource(c.Source)) {
 				c.Source = string(src)

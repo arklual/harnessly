@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -686,5 +688,220 @@ func TestOwnedItemsStayInTheirLayer(t *testing.T) {
 		if it.ItemID == teamItem {
 			t.Errorf("a foreign-layer item is in the list: %+v", it)
 		}
+	}
+}
+
+func TestStuckRunsAreEnded(t *testing.T) {
+	a := newAcme(t)
+	ctx := context.Background()
+	st := a.s.DB.S()
+	now := a.s.Clock.Now()
+	put := func(id string, quiet time.Duration, status string) {
+		t.Helper()
+		if _, err := st.UpsertEnvRun(ctx, store.EnvRun{ID: id, OrgID: a.org, MachineID: "m", Mode: "update", Status: status, StartedAt: now.Add(-quiet),
+			Steps: `[{"itemId":"i","kind":"script","name":"Установка","status":"running","ms":0}]`, UpdatedAt: now.Add(-quiet)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("run-stuck-001", 31*time.Minute, "running")
+	put("run-fresh-002", 10*time.Minute, "running")
+	put("run-done-0003", 3*time.Hour, "ok")
+	p := env.NewPusher(env.PushDeps{DB: a.s.DB, Reg: &fakeLink{id: "m"}, Features: env.StaticFeatures([]string{"env"}), Now: a.s.Clock.Now, Every: time.Hour})
+	defer p.Close()
+	p.Sweep(ctx)
+	stuck, _ := st.EnvRunByID(ctx, a.org, "run-stuck-001")
+	if stuck.Status != "error" || stuck.FinishedAt.IsZero() || !strings.Contains(stuck.Steps, "машина не ответила") {
+		t.Errorf("stuck = %+v", stuck)
+	}
+	if r, _ := st.EnvRunByID(ctx, a.org, "run-fresh-002"); r.Status != "running" {
+		t.Errorf("fresh = %+v", r)
+	}
+	if r, _ := st.EnvRunByID(ctx, a.org, "run-done-0003"); r.Status != "ok" {
+		t.Errorf("done = %+v", r)
+	}
+}
+
+// Secrets of the safe and accesses are an organization admin's to connect; a lead copies everything else for their team.
+func TestSecretsAndAccessesAreTheOrgAdminsAlone(t *testing.T) {
+	a := newAcme(t)
+	team := map[string]string{"layer": "team", "scopeId": a.core}
+	post := func(p *hubtest.Person, kind, name string, src any, owner any) hubtest.Resp {
+		body := map[string]any{"kind": kind, "name": name, "source": src}
+		if owner != nil {
+			body["owner"] = owner
+		}
+		return p.Do("POST", a.url("/catalog"), body)
+	}
+	withSecrets := map[string]any{"from": "text", "body": "echo hi", "secrets": []string{"npm-token"}}
+	if r := post(a.boris, "script", "С секретом", withSecrets, team); r.Code != 400 || r.Detail("field") != "source.secrets" {
+		t.Errorf("lead script with secrets: %s", r)
+	}
+	if r := post(a.boris, "access", "GitLab", map[string]any{"service": "gitlab"}, team); r.Code != 400 || r.Detail("field") != "kind" {
+		t.Errorf("lead access: %s", r)
+	}
+	if r := post(a.dina, "script", "С секретом", withSecrets, map[string]string{"layer": "tenant", "scopeId": a.tenant}); r.Code != 400 {
+		t.Errorf("tenant admin script with secrets: %s", r)
+	}
+	// Everything else a lead can copy for the team.
+	for kind, src := range map[string]any{
+		"repo":   map[string]any{"url": "https://git.example.org/a/b.git"},
+		"script": map[string]any{"from": "text", "body": "echo hi"},
+		"skill":  map[string]any{"body": "Пиши коротко."},
+		"mcp":    map[string]any{"transport": "http", "url": "https://tracker.example.org/mcp", "secretRefs": []string{"TRACKER_TOKEN"}},
+		"doc":    map[string]any{"url": "https://docs.example.org/a"},
+	} {
+		if r := post(a.boris, kind, "Копия "+kind, src, team); r.Code != 201 {
+			t.Errorf("lead copies %s: %s", kind, r)
+		}
+	}
+	// The org admin writes them in the organization's items; the owned ones stay free of them on every edit.
+	orgScript := post(a.anna, "script", "Орг с секретом", withSecrets, nil)
+	if orgScript.Code != 201 {
+		t.Errorf("org admin secrets: %s", orgScript)
+	}
+	if r := post(a.anna, "access", "GitLab орг", map[string]any{"service": "gitlab"}, nil); r.Code != 201 {
+		t.Errorf("org admin access: %s", r)
+	}
+	if r := post(a.anna, "script", "Анна, команда, секрет", withSecrets, team); r.Code != 400 {
+		t.Errorf("owned item with secrets, even by an org admin: %s", r)
+	}
+	var mine struct{ Item env.CatalogItemView }
+	post(a.boris, "script", "Своя", map[string]any{"from": "text", "body": "echo 1"}, team).JSON(&mine)
+	for _, who := range []*hubtest.Person{a.boris, a.anna} {
+		if r := who.Do("PATCH", a.url("/catalog/"+mine.Item.ID), map[string]any{"source": withSecrets}); r.Code != 400 || r.Detail("field") != "source.secrets" {
+			t.Errorf("patch adds secrets: %s", r)
+		}
+	}
+	// The drafts of a try: the lead's, with secrets, is refused before any machine is looked for.
+	draft := map[string]any{"kind": "script", "name": "Проба", "source": withSecrets}
+	if r := a.boris.Do("POST", a.url("/env/try"), map[string]any{"layer": "team", "scopeId": a.core, "draft": draft}); r.Code != 400 || r.Detail("field") != "source.secrets" {
+		t.Errorf("lead draft: %s", r)
+	}
+	if r := a.boris.Do("POST", a.url("/env/try"), map[string]any{"layer": "team", "scopeId": a.core, "draft": map[string]any{"kind": "access", "name": "G", "source": map[string]any{"service": "github"}}}); r.Code != 400 {
+		t.Errorf("lead access draft: %s", r)
+	}
+	// The org admin's own draft passes the check (and then finds no machine).
+	if r := a.anna.Do("POST", a.url("/env/try"), map[string]any{"layer": "org", "scopeId": a.org, "draft": draft}); r.Code != 409 {
+		t.Errorf("org admin draft: %s", r)
+	}
+	// Replacing the entry of an owned item with a draft that has secrets is refused even for the org admin.
+	_, row := a.entry(t, a.boris, "team", a.core, mine.Item.ID, nil)
+	if r := a.anna.Do("POST", a.url("/env/try"), map[string]any{"layer": "team", "scopeId": a.core, "draft": map[string]any{"entryId": row.EntryID, "kind": "script", "name": "Своя", "source": withSecrets}}); r.Code != 400 {
+		t.Errorf("owned entry draft: %s", r)
+	}
+}
+
+func TestMeMachineTeamFailedAndOutdated(t *testing.T) {
+	a := newAcme(t)
+	ctx := context.Background()
+	status := "ok"
+	box := setupAgent(t, a, a.anna, a.tenant, withSetup, &status)
+	if _, err := a.s.DB.Exec(ctx, `UPDATE machines SET team_id = ? WHERE id = ?`, a.core, box.MachineID); err != nil {
+		t.Fatal(err)
+	}
+	script := a.item(t, "script", "Установка", map[string]any{"from": "text", "body": "echo hi"})
+	a.entry(t, a.anna, "org", a.org, script, nil)
+	read := func() env.MeMachine {
+		var out struct{ Machines []env.MeMachine }
+		a.anna.Do("GET", "/api/me/env/machines?space="+a.tenant, nil).JSON(&out)
+		if len(out.Machines) != 1 {
+			t.Fatalf("machines = %+v", out.Machines)
+		}
+		return out.Machines[0]
+	}
+	a.s.Eventually("current", func() bool { return read().Current })
+	if m := read(); m.Team == nil || m.Team.ID != a.core || m.Team.Name != "Ядро" {
+		t.Errorf("team = %+v", m.Team)
+	}
+	// Only an error and a missing-token ask are failures; a script that waits for a broken one, or is still going, is not.
+	hash := func() string { s, _ := a.s.DB.S().EnvStateByMachine(ctx, box.MachineID); return s.Hash }
+	box.Emit(map[string]any{"event": "env.state", "state": hubproto.EnvState{Rev: 1, Hash: hash(), Applied: []hubproto.EnvApplied{
+		{ItemID: script, Status: "pending", Message: "положите токен npm-token в сейф"},
+		{ItemID: "x", Status: "pending", Message: "ждёт, пока починят Установка"},
+		{ItemID: script, Status: "pending", Message: "машина ещё настраивается"},
+		{ItemID: script, Status: "error", Message: "exit 1"},
+	}}})
+	a.s.Eventually("failed counted", func() bool { return read().Failed == 2 })
+
+	// A machine that cannot do the setup is not behind on it, whatever it holds.
+	old := a.s.NewAgent(nil)
+	old.Hello.Features = append(append([]string{}, hubproto.FeaturesV2...), hubproto.FeatureEnvironment)
+	if r := old.Register(a.anna.NewCode(a.tenant, "dir"), hubproto.ProfileDir, hubproto.ViaCommand); r.Code != 201 {
+		t.Fatal(r)
+	}
+	old.Connect()
+	skill := a.item(t, "skill", "Ревью", map[string]any{"body": "x"})
+	a.entry(t, a.anna, "org", a.org, skill, nil)
+	var all struct{ Machines []env.MeMachine }
+	a.anna.Do("GET", "/api/me/env/machines?space="+a.tenant, nil).JSON(&all)
+	for _, m := range all.Machines {
+		if m.ID == old.MachineID && (m.Setup || m.Failed != 0) {
+			t.Errorf("old machine = %+v", m)
+		}
+	}
+	// With the failed machine fixed, only the old one is behind: outdated stays off.
+	box.Emit(map[string]any{"event": "env.state", "state": hubproto.EnvState{Rev: 1, Hash: hash(), Applied: []hubproto.EnvApplied{{ItemID: script, Status: "ok"}}}})
+	a.s.Eventually("not outdated", func() bool {
+		var me env.MeResponse
+		a.anna.Do("GET", "/api/me/env?space="+a.tenant, nil).JSON(&me)
+		return !me.Outdated && len(me.Machines) == 2
+	})
+}
+
+func TestDeliveryIsNullForBigScreens(t *testing.T) {
+	a := newAcme(t)
+	a.anna.Machine(a.tenant, nil)
+	a.anna.Machine(a.tenant, nil)
+	if d := a.layers(t, a.anna, "?scope="+a.tenant).Delivery; d == nil || d.Machines != 2 {
+		t.Fatalf("delivery = %+v", d)
+	}
+	defer env.SetMaxDeliveryMachines(1)()
+	rs := a.layers(t, a.anna, "?scope="+a.tenant)
+	if rs.Delivery != nil {
+		t.Errorf("delivery = %+v", rs.Delivery)
+	}
+	r := a.anna.Do("GET", a.url("/env?scope="+a.tenant), nil)
+	var generic map[string]any
+	r.JSON(&generic)
+	if v, ok := generic["delivery"]; !ok || v != nil {
+		t.Errorf("delivery field = %v, %v", v, ok)
+	}
+}
+
+func TestMachineInventedRunsAreBounded(t *testing.T) {
+	a := newAcme(t)
+	ctx := context.Background()
+	ok := "ok"
+	box := setupAgent(t, a, a.anna, a.tenant, withSetup, &ok)
+	for i := 0; i < 32; i++ {
+		a.runFrame(box, fmt.Sprintf("apply-run-%04d", i), "apply", "ok", "")
+	}
+	// A big run: the logs of the oldest steps go first.
+	big := make([]hubproto.EnvStep, 60)
+	for i := range big {
+		big[i] = hubproto.EnvStep{ItemID: fmt.Sprintf("i%d", i), Kind: "script", Name: "S", Status: "ok", Log: strings.Repeat("x", hubproto.EnvLogMax)}
+	}
+	box.Emit(map[string]any{"event": "env.run", "run": hubproto.EnvRun{RunID: "apply-big-0001", Mode: "apply", Status: "ok", StartedAt: a.s.Clock.Now().UnixMilli(), Steps: big}})
+	a.s.Eventually("the bound holds", func() bool {
+		rs, _ := a.s.DB.S().EnvRunsOf(ctx, store.EnvRunQuery{OrgID: a.org, Since: a.s.Clock.Now().Add(-time.Hour), Limit: 200})
+		return len(rs) >= 30
+	})
+	time.Sleep(300 * time.Millisecond)
+	rs, _ := a.s.DB.S().EnvRunsOf(ctx, store.EnvRunQuery{OrgID: a.org, Since: a.s.Clock.Now().Add(-time.Hour), Limit: 200})
+	if len(rs) != 30 {
+		t.Errorf("kept %d runs, want 30", len(rs))
+	}
+	if _, err := a.s.DB.S().EnvRunByID(ctx, a.org, "apply-big-0001"); !store.IsNotFound(err) {
+		t.Errorf("a run over the hourly bound was kept: %v", err)
+	}
+	// Past the hour the bound lets runs through again, and the big one is trimmed.
+	a.s.Clock.Advance(61 * time.Minute)
+	box.Emit(map[string]any{"event": "env.run", "run": hubproto.EnvRun{RunID: "apply-big-0002", Mode: "apply", Status: "ok", StartedAt: a.s.Clock.Now().UnixMilli(), Steps: big}})
+	a.s.Eventually("the big run", func() bool { _, err := a.s.DB.S().EnvRunByID(ctx, a.org, "apply-big-0002"); return err == nil })
+	row, _ := a.s.DB.S().EnvRunByID(ctx, a.org, "apply-big-0002")
+	var steps []hubproto.EnvStep
+	_ = json.Unmarshal([]byte(row.Steps), &steps)
+	if len(row.Steps) > 512<<10 || len(steps) != 60 || steps[0].Log != "" || steps[59].Log == "" {
+		t.Errorf("trimmed: %d bytes, %d steps, first log %d, last log %d", len(row.Steps), len(steps), len(steps[0].Log), len(steps[59].Log))
 	}
 }

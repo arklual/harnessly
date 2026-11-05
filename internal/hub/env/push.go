@@ -100,12 +100,14 @@ type Pusher struct {
 	held map[string]string // machine with the environment feature → the hash it holds
 	// setup is whether a machine, at its last hello, had the feature environment.setup; a machine absent has not said yet.
 	setup map[string]bool
-	run   sync.Mutex // one pass at a time
+	// newRuns are the times a machine started runs of its own, for the hourly bound.
+	newRuns map[string][]time.Time
+	run     sync.Mutex // one pass at a time
 }
 
 // NewPusher starts the pusher.
 func NewPusher(d PushDeps) *Pusher {
-	p := &Pusher{db: d.DB, reg: d.Reg, feat: d.Features, log: d.Log, now: d.Now, every: d.Every, pub: d.Publisher, kick: make(chan struct{}, 1), held: map[string]string{}, setup: map[string]bool{}}
+	p := &Pusher{db: d.DB, reg: d.Reg, feat: d.Features, log: d.Log, now: d.Now, every: d.Every, pub: d.Publisher, kick: make(chan struct{}, 1), held: map[string]string{}, setup: map[string]bool{}, newRuns: map[string][]time.Time{}}
 	if p.log == nil {
 		p.log = slog.Default()
 	}
@@ -183,7 +185,7 @@ func (p *Pusher) loop() {
 	defer p.wg.Done()
 	t := time.NewTicker(p.every)
 	defer t.Stop()
-	sweep := time.NewTicker(time.Hour)
+	sweep := time.NewTicker(sweepEvery)
 	defer sweep.Stop()
 	p.Sweep(p.ctx)
 	for {
@@ -311,8 +313,17 @@ func (p *Pusher) SetupOf(machineID string) (setup, known bool) {
 	return setup, known
 }
 
-// Sweep removes the runs older than hubproto.EnvRunKeepDays.
+const (
+	// sweepEvery is how often the runs are looked at: the old ones removed, the stuck ones ended.
+	sweepEvery = 5 * time.Minute
+	// stuckAfter is how long a run may say «running» without a word from its machine.
+	stuckAfter = 30 * time.Minute
+)
+
+// Sweep ends the runs that stayed «running» with no word from the machine for stuckAfter (the machine went away, or its
+// runtime died) and removes the runs older than hubproto.EnvRunKeepDays.
 func (p *Pusher) Sweep(ctx context.Context) {
+	p.endStuckRuns(ctx)
 	cut := p.now().AddDate(0, 0, -hubproto.EnvRunKeepDays)
 	n, err := p.db.S().DeleteEnvRunsBefore(ctx, cut)
 	if err != nil {
@@ -326,12 +337,85 @@ func (p *Pusher) Sweep(ctx context.Context) {
 	}
 }
 
+func (p *Pusher) endStuckRuns(ctx context.Context) {
+	st := p.db.S()
+	stuck, err := st.StuckEnvRuns(ctx, p.now().Add(-stuckAfter))
+	if err != nil {
+		if ctx.Err() == nil {
+			p.log.Warn("stuck environment runs not read", "error", err)
+		}
+		return
+	}
+	for _, r := range stuck {
+		var steps []hubproto.EnvStep
+		if json.Unmarshal([]byte(r.Steps), &steps) != nil {
+			steps = nil
+		}
+		for i := range steps {
+			if steps[i].Status == hubproto.EnvRunning {
+				steps[i].Status, steps[i].Message = hubproto.EnvError, "машина не ответила"
+			}
+		}
+		steps = append(steps, hubproto.EnvStep{Name: "Запуск", Status: hubproto.EnvError, Message: "машина не ответила"})
+		raw, err := json.Marshal(steps)
+		if err != nil {
+			continue
+		}
+		now := p.now()
+		r.Status, r.FinishedAt, r.UpdatedAt, r.Steps = hubproto.EnvError, now, now, string(raw)
+		if _, err := st.UpsertEnvRun(ctx, r); err != nil {
+			p.log.Warn("stuck environment run not ended", "run", r.ID, "error", err)
+			continue
+		}
+		if p.pub != nil {
+			p.pub.Publish(r.OrgID, "env.run.changed", map[string]any{"runId": r.ID, "status": hubproto.EnvError, "machineId": r.MachineID})
+		}
+	}
+}
+
 // The most steps and bytes of steps one stored run may have: a run is a few kilobytes of statuses and at most
 // hubproto.EnvLogMax of log per step, and the hub does not keep what a misbehaving machine makes up.
 const (
 	maxRunSteps = 200
-	maxRunBytes = 2 << 20
+	maxRunBytes = 512 << 10
+	// maxNewRunsPerHour bounds the run ids one machine may invent (apply runs it starts itself).
+	maxNewRunsPerHour = 30
 )
+
+// allowNewRun says whether a machine may start one more run of its own now.
+func (p *Pusher) allowNewRun(machineID string) bool {
+	now := p.now()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	recent := slices.DeleteFunc(p.newRuns[machineID], func(t time.Time) bool { return now.Sub(t) >= time.Hour })
+	if len(recent) >= maxNewRunsPerHour {
+		p.newRuns[machineID] = recent
+		return false
+	}
+	p.newRuns[machineID] = append(recent, now)
+	return true
+}
+
+// fitSteps marshals the steps within maxRunBytes by emptying the logs from the oldest step on; false when even the
+// steps without logs do not fit.
+func fitSteps(steps []hubproto.EnvStep) ([]byte, bool) {
+	for i := 0; ; i++ {
+		raw, err := json.Marshal(steps)
+		if err != nil {
+			return nil, false
+		}
+		if len(raw) <= maxRunBytes {
+			return raw, true
+		}
+		for i < len(steps) && steps[i].Log == "" {
+			i++
+		}
+		if i >= len(steps) {
+			return nil, false
+		}
+		steps[i].Log = ""
+	}
+}
 
 // Run keeps a run a machine reported (the env.run event): the same run id replaces the earlier frame. The run belongs
 // to the machine's organization and owner; a run id that another machine already used is refused.
@@ -369,6 +453,8 @@ func (p *Pusher) saveRun(machineID string, run hubproto.EnvRun) error {
 		return fmt.Errorf("a %s run the hub did not ask this machine for", run.Mode)
 	case err != nil && !store.IsNotFound(err):
 		return err
+	case store.IsNotFound(err) && !p.allowNewRun(machineID):
+		return fmt.Errorf("more than %d runs of its own in an hour", maxNewRunsPerHour)
 	}
 	if len(run.Steps) > maxRunSteps {
 		run.Steps = run.Steps[:maxRunSteps]
@@ -381,12 +467,9 @@ func (p *Pusher) saveRun(machineID string, run hubproto.EnvRun) error {
 	if run.Steps == nil {
 		run.Steps = []hubproto.EnvStep{}
 	}
-	raw, err := json.Marshal(run.Steps)
-	if err != nil {
-		return err
-	}
-	if len(raw) > maxRunBytes {
-		return fmt.Errorf("run is too big (%d bytes)", len(raw))
+	raw, fits := fitSteps(run.Steps)
+	if !fits {
+		return fmt.Errorf("run is too big")
 	}
 	row := store.EnvRun{ID: run.RunID, OrgID: sp.OrgID, MachineID: machineID, UserID: m.CreatedBy, SpaceID: m.SpaceID, TeamID: m.TeamID,
 		Mode: run.Mode, Status: run.Status, Hash: run.Hash, ByName: run.By, Steps: string(raw), UpdatedAt: p.now()}

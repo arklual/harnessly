@@ -284,14 +284,14 @@ func (s *Service) ownSetupMachines(ctx context.Context, st store.Store, userID, 
 	if s.reg == nil || s.push == nil {
 		return nil, nil
 	}
-	ms, err := st.MachinesBySpace(ctx, spaceID)
+	ms, err := st.MachinesByUser(ctx, spaceID, userID)
 	if err != nil {
 		return nil, err
 	}
 	online := s.reg.Online()
 	var out []store.Machine
 	for _, m := range ms {
-		if m.CreatedBy != userID || m.RevokedAt != nil || m.DisabledAt != nil || !slices.Contains(online, m.ID) {
+		if m.RevokedAt != nil || m.DisabledAt != nil || !slices.Contains(online, m.ID) {
 			continue
 		}
 		if setup, _ := s.push.SetupOf(m.ID); setup {
@@ -392,6 +392,25 @@ func (s *Service) tryDraft(w http.ResponseWriter, r *http.Request, p *auth.Princ
 		}
 		if err := q.checkSource(d.Kind, src); err != nil {
 			return err
+		}
+		// Secrets of the safe and accesses are an organization admin's: a draft of anybody else, or of an item a layer
+		// owns, may have neither.
+		orgAdmin, err := q.rt.manages(authz.Scope{Kind: store.ScopeOrg, ID: q.w.org.ID})
+		if err != nil {
+			return err
+		}
+		owned := false
+		if d.EntryID != "" {
+			for _, e := range q.w.entries {
+				if e.ID == d.EntryID {
+					owned = q.w.items[e.ItemID].OwnerLayer != ""
+				}
+			}
+		}
+		if !orgAdmin || owned {
+			if err := CheckConsent(d.Kind, src); err != nil {
+				return err
+			}
 		}
 		if world, err = q.withDraft(in.Layer, in.ScopeID, d, src); err != nil {
 			return err

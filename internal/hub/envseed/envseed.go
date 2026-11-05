@@ -16,7 +16,9 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/ly-solutions/harnessly/internal/hub/authz"
 	"github.com/ly-solutions/harnessly/internal/hub/env"
+	"github.com/ly-solutions/harnessly/internal/hub/orgs"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
 
@@ -231,6 +233,16 @@ func (a *applier) item(in Item) error {
 	if ownerLayer == store.EnvLayerOrg {
 		ownerLayer, ownerScope = "", ""
 	}
+	// The same rule as the API's: secrets of the safe and accesses are the organization's admins' to connect.
+	if ownerLayer != "" {
+		if err := env.CheckConsent(in.Kind, src); err != nil {
+			return err
+		}
+	}
+	jlayer, jscope := store.EnvLayerOrg, a.org_.ID
+	if ownerLayer != "" {
+		jlayer, jscope = ownerLayer, ownerScope
+	}
 	i, found := a.find(in.Kind, name)
 	if !found {
 		c, err := a.st.AddCatalogItem(a.ctx, store.CatalogItem{OrgID: a.org_.ID, Kind: in.Kind, Name: name, Hint: hint, Source: string(src),
@@ -240,7 +252,8 @@ func (a *applier) item(in Item) error {
 		}
 		a.items = append(a.items, c)
 		a.note("+ %s «%s»", in.Kind, name)
-		return nil
+		return a.journal(jlayer, jscope, "catalog.add", "catalog_item", c.ID, fmt.Sprintf("Каталог (из файла): добавлен %s «%s»", in.Kind, name),
+			map[string]any{"kind": in.Kind, "name": name, "hint": hint})
 	}
 	c := a.items[i]
 	var what []string
@@ -267,7 +280,8 @@ func (a *applier) item(in Item) error {
 	}
 	a.items[i] = c
 	a.note("~ %s «%s» (%s)", in.Kind, name, strings.Join(what, ", "))
-	return nil
+	return a.journal(jlayer, jscope, "catalog.update", "catalog_item", c.ID, fmt.Sprintf("Каталог (из файла): %s «%s» изменён (%s)", in.Kind, name, strings.Join(what, ", ")),
+		map[string]any{"kind": in.Kind, "name": name, "hint": hint, "changed": what})
 }
 
 func (a *applier) entry(in Entry) error {
@@ -311,13 +325,14 @@ func (a *applier) entry(in Entry) error {
 				position = a.nextPosition(layer, scopeID) // after the layer's other scripts
 			}
 		}
-		_, ok, err := a.st.AddEnvEntry(a.ctx, store.EnvEntry{OrgID: a.org_.ID, Layer: layer, ScopeID: scopeID, ItemID: item.ID, Enabled: enabled,
+		added, ok, err := a.st.AddEnvEntry(a.ctx, store.EnvEntry{OrgID: a.org_.ID, Layer: layer, ScopeID: scopeID, ItemID: item.ID, Enabled: enabled,
 			Audience: audience, Pinned: in.Pinned, Rev: 1, UpdatedAt: a.now, Position: position})
 		if err != nil || !ok {
 			return errors.Join(err, errors.New("entry not added"))
 		}
 		a.note("+ entry %s «%s» in %s", item.Kind, item.Name, a.where(layer, scopeID))
-		return nil
+		return a.journal(layer, scopeID, "env.entry.add", "env_entry", added.ID, fmt.Sprintf("Окружение (из файла): %s «%s» добавлен в %s", item.Kind, item.Name, a.where(layer, scopeID)),
+			map[string]any{"layer": layer, "scopeId": scopeID, "itemId": item.ID, "enabled": enabled, "pinned": in.Pinned})
 	}
 	if err != nil {
 		return err
@@ -343,7 +358,29 @@ func (a *applier) entry(in Entry) error {
 		return err
 	}
 	a.note("~ entry %s «%s» in %s (%s)", item.Kind, item.Name, a.where(layer, scopeID), strings.Join(what, ", "))
-	return nil
+	return a.journal(layer, scopeID, "env.entry.update", "env_entry", cur.ID, fmt.Sprintf("Окружение (из файла): %s «%s» в %s изменён (%s)", item.Kind, item.Name, a.where(layer, scopeID), strings.Join(what, ", ")),
+		map[string]any{"layer": layer, "scopeId": scopeID, "itemId": item.ID, "changed": what})
+}
+
+// journal writes what the file changed where the API writes its own edits: the organization's list of changes and the
+// audit trail, with no actor (nobody signed in; the file is the author).
+func (a *applier) journal(layer, scopeID, action, targetKind, targetID, title string, after any) error {
+	sc := authz.Scope{Kind: store.ScopeTeam, ID: scopeID}
+	switch layer {
+	case store.EnvLayerOrg:
+		sc.Kind = store.ScopeOrg
+	case store.EnvLayerTenant:
+		sc.Kind = store.ScopeTenant
+	}
+	chain, err := orgs.Chain(a.ctx, a.st, a.org_, sc)
+	if err != nil {
+		return err
+	}
+	if _, err := a.st.AddChange(a.ctx, store.Change{OrgKey: a.org_.ID, ScopeKind: sc.Kind, ScopeID: sc.ID, Kind: env.ChangeKind, Title: title, At: a.now,
+		Source: store.ChangeManual, CreatedAt: a.now}); err != nil {
+		return err
+	}
+	return a.st.AddAudit(a.ctx, orgs.Journal(chain, "", action, targetKind, targetID, nil, after, a.now))
 }
 
 // nextPosition is the place after the layer's scripts, the ones just added included.

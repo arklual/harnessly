@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
 	"github.com/ly-solutions/harnessly/internal/hub/authz"
@@ -61,6 +62,8 @@ type MeMachine struct {
 	Current bool       `json:"current"` // holds the list the hub computes for it now
 	Failed  int        `json:"failed"`  // setup items in error or waiting for the person
 	LastRun *EnvRunRow `json:"lastRun"`
+	// Team is the team whose list the machine holds; null for a machine of no team.
+	Team *NameRef `json:"team"`
 }
 
 // me is a request about the environment of the person themself in one tenant.
@@ -151,7 +154,8 @@ func (s *Service) meEnv(w http.ResponseWriter, r *http.Request, p *auth.Principa
 		return err
 	}
 	for _, mm := range out.Machines {
-		if !mm.Current || mm.Failed > 0 {
+		// A machine that cannot do the setup is not behind on it: it is left out.
+		if mm.Setup && (!mm.Current || mm.Failed > 0) {
 			out.Outdated = true
 		}
 	}
@@ -254,7 +258,7 @@ func (s *Service) putMeEnv(w http.ResponseWriter, r *http.Request, p *auth.Princ
 // meMachineList are the person's machines in the tenant: the working ones, with what their setup looks like.
 func (s *Service) meMachineList(m *me, userID string) ([]MeMachine, error) {
 	out := []MeMachine{}
-	ms, err := m.st.MachinesBySpace(m.ctx, m.space.ID)
+	ms, err := m.st.MachinesByUser(m.ctx, m.space.ID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -264,10 +268,13 @@ func (s *Service) meMachineList(m *me, userID string) ([]MeMachine, error) {
 	}
 	names := newRunNames(m.ctx, m.st)
 	for _, mc := range ms {
-		if mc.CreatedBy != userID || mc.RevokedAt != nil {
+		if mc.RevokedAt != nil {
 			continue
 		}
 		mm := MeMachine{ID: mc.ID, Name: mc.Name, Online: mc.DisabledAt == nil && slices.Contains(online, mc.ID)}
+		if t, ok := m.w.teamByID[mc.TeamID]; ok {
+			mm.Team = &NameRef{ID: t.ID, Name: t.Name}
+		}
 		if s.push != nil {
 			mm.Setup, _ = s.push.SetupOf(mc.ID)
 		}
@@ -278,7 +285,7 @@ func (s *Service) meMachineList(m *me, userID string) ([]MeMachine, error) {
 			return nil, err
 		}
 		mm.Current = want.empty() || (reported && want.holds(st.Hash))
-		if reported {
+		if reported && mm.Setup {
 			mm.Failed = m.failedSetup(st.Applied)
 		}
 		runs, err := m.st.EnvRunsOf(m.ctx, store.EnvRunQuery{OrgID: m.org.ID, MachineIDs: []string{mc.ID}, Since: s.runsSince(), Limit: 1})
@@ -297,7 +304,11 @@ func (s *Service) meMachineList(m *me, userID string) ([]MeMachine, error) {
 	return out, nil
 }
 
-// failedSetup counts the setup items a machine reported in error or waiting for the person.
+// tokenAsk starts the message of a setup item that waits for a token of the person's safe («положите токен <name> в
+// сейф»); any other pending is the machine still working.
+const tokenAsk = "положите токен"
+
+// failedSetup counts the setup items a machine reported in error, or waiting for a token the person has to put in the safe.
 func (m *me) failedSetup(applied string) int {
 	var items []hubproto.EnvApplied
 	if json.Unmarshal([]byte(applied), &items) != nil {
@@ -305,7 +316,8 @@ func (m *me) failedSetup(applied string) int {
 	}
 	n := 0
 	for _, a := range items {
-		if (a.Status == hubproto.EnvError || a.Status == hubproto.EnvPending) && hubproto.IsSetupKind(m.w.items[a.ItemID].Kind) {
+		waits := a.Status == hubproto.EnvPending && strings.Contains(a.Message, tokenAsk)
+		if (a.Status == hubproto.EnvError || waits) && hubproto.IsSetupKind(m.w.items[a.ItemID].Kind) {
 			n++
 		}
 	}
@@ -390,15 +402,13 @@ func (s *Service) meRuns(w http.ResponseWriter, r *http.Request, p *auth.Princip
 	if err != nil {
 		return err
 	}
-	ms, err := m.st.MachinesBySpace(m.ctx, m.space.ID)
+	ms, err := m.st.MachinesByUser(m.ctx, m.space.ID, p.User.ID)
 	if err != nil {
 		return err
 	}
 	ids := []string{}
 	for _, mc := range ms {
-		if mc.CreatedBy == p.User.ID {
-			ids = append(ids, mc.ID)
-		}
+		ids = append(ids, mc.ID)
 	}
 	rows, err := m.st.EnvRunsOf(m.ctx, store.EnvRunQuery{OrgID: m.org.ID, MachineIDs: ids, Since: s.runsSince(), Limit: limit})
 	if err != nil {
