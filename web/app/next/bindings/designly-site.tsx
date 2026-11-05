@@ -2,7 +2,7 @@
 // history, and the page on screen shown in a preview slot. The slot is opened once per load; switching pages inside it
 // only moves the frame to the page's plain address, which skips the ticket round trip and its redirect. Anyone taking
 // the slot meanwhile (another preview, another window) or its cookie nearing its end opens it anew on the next switch.
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import SiteView, {
   type ISiteAccess,
   type ISiteMode,
@@ -74,7 +74,7 @@ interface IProject {
 const pagesOf = (design: IDesign): ISitePage[] =>
   design.boards.map((b) => ({ path: b.path, name: b.title || b.path }));
 
-/** An older runtime does not say which other chats worked on a design. */
+/** No chats of the design (an older runtime does not say which other chats worked on it). */
 const NO_TOUCHED: readonly string[] = [];
 
 let tabSeq = 0;
@@ -328,12 +328,19 @@ const DesignlySiteBody = ({
   const shownPath = shownTab?.hist[shownTab.hi] ?? '';
   // A design is on its own page or in a pane for as long as it is open: which stage it has never changes.
   const useStage: (options: IStageOptions) => IStageWithChat = pane ? usePaneChatStage : useSiteOnlyStage;
+  // The design's chats this machine has: started from it, then the ones that edited its files (HRN-675).
+  const startedHere = project?.design.convs;
+  const touchedBy = project?.design.touchedBy;
+  const tied = useMemo(
+    () => [...(startedHere ?? NO_TOUCHED), ...(touchedBy ?? NO_TOUCHED)],
+    [startedHere, touchedBy],
+  );
   const { stage, chat: paneChat } = useStage({
     machine,
     design: id,
     fromChat: chat,
     dir: project?.dir ?? null,
-    touched: project?.design.touchedBy ?? NO_TOUCHED,
+    tied,
     title: project?.design.title ?? '',
     pageUrl: boardHref(id, shownPath),
     port: project?.port ?? null,
