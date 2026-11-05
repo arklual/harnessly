@@ -26,8 +26,8 @@ const (
 
 var designEventKinds = map[string]bool{DesignCreated: true, DesignClaim: true, DesignDeleted: true}
 
-// designEventRoute is POST /design/event {kind, project}: the event goes to every cluster link. With no link it is
-// dropped (the gateway learns of the project when it lists them), and the answer says so.
+// designEventRoute is POST /design/event {kind, project}: the event goes to every cluster link and to a hub that
+// subscribed to it. With neither it is dropped (the gateway learns of the project when it lists them), and the answer says so.
 func (a *Agent) designEventRoute(w http.ResponseWriter, r *http.Request) {
 	if !tokenMatches(r.Header.Get(a.cfg.LocalTokenHeader), a.localToken) {
 		reply(w, 403, map[string]string{"error": "no local agent token (agent.json in the data directory)"})
@@ -43,13 +43,16 @@ func (a *Agent) designEventRoute(w http.ResponseWriter, r *http.Request) {
 	sent := a.connected()
 	if sent {
 		a.broadcast(evDesign{Event: kind, Project: *project})
-		// A hub hears it too, with the person the owner file names (the hub checks they may open the machine).
-		if a.hub != nil && !a.hub.observe {
-			person := ""
-			if p := str(obj, "person", 254); p != nil {
-				person = *p
-			}
-			a.hub.emitSubscribed(hubproto.EventDesign, "design", hubproto.DesignEvent{Kind: kind, Project: *project, Person: person})
+	}
+	// A hub hears it too, cluster link or not, with the person the owner file names (the hub checks they may open the
+	// machine). An observing link changes nothing, so it is not told.
+	if h := a.hub; h != nil && !h.observe {
+		person := ""
+		if p := str(obj, "person", 254); p != nil {
+			person = *p
+		}
+		if h.emitSubscribed(hubproto.EventDesign, "design", hubproto.DesignEvent{Kind: kind, Project: *project, Person: person}) {
+			sent = true
 		}
 	}
 	reply(w, 202, map[string]bool{"ok": true, "sent": sent})
