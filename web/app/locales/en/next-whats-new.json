@@ -1,6 +1,6 @@
 {
-  "next.whatsNew.2026-11-05d.liveTools.title": "The agent works on outside sites too",
-  "next.whatsNew.2026-11-05d.liveTools.text": "On a page open in the machine’s browser the agent sees what can be acted on, clicks, types, scrolls, reads the page’s and a video’s state and waits for an event, such as the end of a clip, as on your own servers. You see its cursor; it never types passwords or card details.",
+  "next.whatsNew.2026-11-05f.liveTools.title": "The agent works on outside sites too",
+  "next.whatsNew.2026-11-05f.liveTools.text": "On a page open in the machine’s browser the agent sees what can be acted on, clicks, types, scrolls, reads the page’s and a video’s state and waits for an event, such as the end of a clip, as on your own servers. You see its cursor; it never types passwords or card details.",
   "next.whatsNew.2026-11-05d.agentCards.title": "Clear background agent cards",
   "next.whatsNew.2026-11-05d.agentCards.text": "When background agents finish, the feed shows their task and when, not an internal name. The card is quiet, folded to a couple of lines and opens on a click; files in the report are short chips that open in the pane. Several agents at once are one card.",
   "next.whatsNew.2026-11-05b.noAsk.title": "The agent acts on the page with no questions and no banners",
