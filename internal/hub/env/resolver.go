@@ -49,6 +49,16 @@ type Item struct {
 	Hint     string
 	Source   json.RawMessage
 	Archived bool
+	// OwnerLayer and OwnerScope: the one layer scope whose entries may carry the item ("": any layer).
+	OwnerLayer string
+	OwnerScope string
+}
+
+// FitsLayer says whether an item may be carried by an entry of the layer's scope: an item the organization owns is
+// usable anywhere, an item a tenant or a team owns only in its own layer. Otherwise whoever edits the item (a team's
+// lead) could change what runs on machines of wider layers.
+func FitsLayer(ownerLayer, ownerScope, layer, scopeID string) bool {
+	return ownerLayer == "" || (ownerLayer == layer && ownerScope == scopeID)
 }
 
 // Entry is one entry of a layer as the resolver needs it.
@@ -135,7 +145,7 @@ func Resolve(items map[string]Item, entries []Entry, p Person) []Effective {
 	byItem := map[string][]Entry{}
 	for _, e := range entries {
 		it, ok := items[e.ItemID]
-		if !ok || it.Archived || !reaches(e, p) {
+		if !ok || it.Archived || !FitsLayer(it.OwnerLayer, it.OwnerScope, e.Layer, e.ScopeID) || !reaches(e, p) {
 			continue
 		}
 		byItem[e.ItemID] = append(byItem[e.ItemID], e)

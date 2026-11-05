@@ -452,6 +452,9 @@ func (s *Service) addEntry(w http.ResponseWriter, r *http.Request, p *auth.Princ
 		if !ok || it.ArchivedAt != nil || (it.OrgID != "" && it.OrgID != q.w.org.ID) {
 			return httpx.Invalid("itemId", "Такого элемента нет в каталоге")
 		}
+		if !FitsLayer(it.OwnerLayer, it.OwnerScope, in.Layer, in.ScopeID) {
+			return httpx.Invalid("itemId", "Этот пункт принадлежит другому слою — скопируйте его")
+		}
 		aud, err := CleanAudience(in.Layer, in.Audience, q.w.audienceTeams(in.Layer, in.ScopeID))
 		if err != nil {
 			return err

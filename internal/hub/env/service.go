@@ -220,7 +220,8 @@ func (w *world) layerExists(layer, scopeID string) bool {
 func (w *world) resolverItems() map[string]Item {
 	out := make(map[string]Item, len(w.items))
 	for id, it := range w.items {
-		out[id] = Item{ID: it.ID, Kind: it.Kind, Name: it.Name, Hint: it.Hint, Source: []byte(it.Source), Archived: it.ArchivedAt != nil}
+		out[id] = Item{ID: it.ID, Kind: it.Kind, Name: it.Name, Hint: it.Hint, Source: []byte(it.Source), Archived: it.ArchivedAt != nil,
+			OwnerLayer: it.OwnerLayer, OwnerScope: it.OwnerScope}
 	}
 	return out
 }

@@ -76,8 +76,11 @@ func checkURL(field, raw string, schemes ...string) error {
 	if err != nil || u.Host == "" || !slices.Contains(schemes, u.Scheme) {
 		return httpx.Invalid(field, "Нужен адрес вида "+schemes[0]+"://…")
 	}
+	// ssh://git@host names the account every clone goes through; it is no secret. A password never is allowed.
 	if u.User != nil {
-		return httpx.Invalid(field, "В адресе не должно быть логина и пароля")
+		if _, hasPassword := u.User.Password(); hasPassword || u.Scheme != "ssh" {
+			return httpx.Invalid(field, "В адресе не должно быть логина и пароля")
+		}
 	}
 	return nil
 }
@@ -124,6 +127,11 @@ func cleanString(kind, k, s string) error {
 		return nil
 	}
 	switch {
+	case k == "url" && kind == store.CatalogScript:
+		if u, err := url.Parse(s); err != nil || u.Scheme != "https" {
+			return httpx.Invalid(field, "Скрипт по ссылке — только https")
+		}
+		return checkURL(field, s, "https")
 	case k == "url" && kind == store.CatalogMCP:
 		return checkURL(field, s, "https", "http")
 	case (k == "url" && kind == store.CatalogRepo) || k == "repoUrl":
