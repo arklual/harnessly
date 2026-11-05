@@ -345,6 +345,18 @@ oss-leak-check:
     - git branch -D oss/ci-check 2>/dev/null || true
     - OSS_BASE=HEAD OSS_BRANCH=oss/ci-check OSS_AUTHOR_NAME=ci OSS_AUTHOR_EMAIL=ci@example.com GITLEAKS=/tmp/gitleaks tools/oss-export.sh HEAD
 
+# Every server path the page calls has a route in the public hub or runtime, or is listed (with its capability and the
+# task that closes it) in tools/web-routes-known.json (HRN-737). Plain node, no install: it reads the sources.
+web-routes:
+  extends: .hl-job
+  stage: verify
+  image: docker.io/node:22-bookworm
+  cache: []
+  variables:
+    GIT_DEPTH: "1"
+  script:
+    - node tools/web-routes-check.mjs
+
 # The web page, in jobs that run side by side (one job took ten to fourteen minutes: lint 134 s, types 58 s, tests 289 s).
 # The hub image builds the page itself; these keep a red page from reaching the candidate.
 web-eslint:
