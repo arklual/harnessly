@@ -1,4 +1,12 @@
 {
+  "next.whatsNew.2026-11-05p.modeSwitch.title": "View and edit, as a clear switch",
+  "next.whatsNew.2026-11-05p.modeSwitch.text": "Instead of one button that showed the current mode one moment and the next one the other, the design now has a «View | Edit» switch: you see where you are and where to go.",
+  "next.whatsNew.2026-11-05p.shareSmooth.title": "«Share» without freezes",
+  "next.whatsNew.2026-11-05p.shareSmooth.text": "The tabs of the «Share» dialog switch at once and smoothly, even when many people have access.",
+  "next.whatsNew.2026-11-05p.designLinks.title": "Links from a design's chat open beside it",
+  "next.whatsNew.2026-11-05p.designLinks.text": "A document, link or card from a design's chat now opens in the pane beside the design instead of a new browser tab. Cmd/Ctrl+click still opens it in the browser.",
+  "next.whatsNew.2026-11-05p.agentFiles.title": "«Open file» on an agent's card works",
+  "next.whatsNew.2026-11-05p.agentFiles.text": "A file from a background agent's card opens in a design's chat too: beside the design or in its chat's «Files».",
   "next.whatsNew.2026-11-05n.designChats.title": "Design chats from all your machines",
   "next.whatsNew.2026-11-05n.designChats.text": "The switch in a design's chat now lists its chats from all your machines; a chat of another machine opens where it runs. Only chats started from the design or that edited its files are listed, not the ones that merely opened it.",
   "next.whatsNew.2026-11-05m.askAccess.title": "«Request access» goes straight to the owner",

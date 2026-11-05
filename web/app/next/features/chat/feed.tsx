@@ -639,7 +639,11 @@ const Feed = (props: IFeedProps) => {
     () => ({
       refs: props.refs ?? {},
       // No opener, no «Open» buttons: a button that opens nothing is worse than none (HRN-675).
-      onOpen: canOpenRef ? (kind, label, href) => latest.current.onOpenRef?.(kind, label, href) : undefined,
+      onOpen: canOpenRef
+        ? (kind, label, href) => {
+            latest.current.onOpenRef?.(kind, label, href);
+          }
+        : null,
       docs,
     }),
     [props.refs, docs, canOpenRef],

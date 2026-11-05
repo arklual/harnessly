@@ -13,6 +13,15 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-05p',
+    items: [
+      { key: 'modeSwitch', icon: 'pencil' },
+      { key: 'shareSmooth', icon: 'gauge' },
+      { key: 'designLinks', icon: 'external-link' },
+      { key: 'agentFiles', icon: 'file-text' },
+    ],
+  },
+  {
     id: '2026-11-05n',
     items: [{ key: 'designChats', icon: 'messages-square' }],
   },
