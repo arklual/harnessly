@@ -531,7 +531,7 @@ func TestHubObserveLinkHasNoDrain(t *testing.T) {
 func TestHubV1OperationsAreDeniedAndUnknownOnesUnsupported(t *testing.T) {
 	r := startHubAgent(t, rigOptions{})
 	c := r.connect()
-	for _, op := range []string{"state.list", "transcripts.list", "transcripts.read", "conversations.start", "docs.deliver", "eval.start", "status.send", "design.access"} {
+	for _, op := range []string{"state.list", "transcripts.list", "transcripts.read", "conversations.start", "docs.deliver", "eval.start", "status.send", "design.notify"} {
 		if _, e := c.call(op, nil); !strings.HasPrefix(e, "policy_denied: ") {
 			t.Errorf("%s: %q", op, e)
 		}
@@ -1202,6 +1202,8 @@ func TestHubObserveLinkSeesTheMachineAndChangesNothing(t *testing.T) {
 		"runtime.session": {"subject": "a@example.com"},
 		"tunnel.open":     {"spec": map[string]string{"tunnelId": strings.Repeat("a", 32), "target": "runtime"}},
 		"budget.set":      {"version": 1, "mode": "stop", "entries": []any{}},
+		"design.access":       {"enforce": true, "projects": map[string]any{}},
+		"design.public.token": {"project": "p1"},
 	} {
 		if _, e := c.call(op, params); !strings.HasPrefix(e, "policy_denied: ") {
 			t.Errorf("%s: %q", op, e)

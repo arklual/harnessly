@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
 
 // design.created and design.claim travel agent → gateway as events: the runtime that made (or owns the files of) a
@@ -41,6 +43,14 @@ func (a *Agent) designEventRoute(w http.ResponseWriter, r *http.Request) {
 	sent := a.connected()
 	if sent {
 		a.broadcast(evDesign{Event: kind, Project: *project})
+		// A hub hears it too, with the person the owner file names (the hub checks they may open the machine).
+		if a.hub != nil && !a.hub.observe {
+			person := ""
+			if p := str(obj, "person", 254); p != nil {
+				person = *p
+			}
+			a.hub.emitSubscribed(hubproto.EventDesign, "design", hubproto.DesignEvent{Kind: kind, Project: *project, Person: person})
+		}
 	}
 	reply(w, 202, map[string]bool{"ok": true, "sent": sent})
 }
@@ -48,18 +58,27 @@ func (a *Agent) designEventRoute(w http.ResponseWriter, r *http.Request) {
 // EmitDesignEvent asks the machine agent whose agent.json lies in dataDir to send a design event to the cluster. It
 // never blocks the caller and never reports a failure: no agent, no event.
 func EmitDesignEvent(dataDir, tokenHeader, kind, project string) {
+	EmitDesignEventBy(dataDir, tokenHeader, kind, project, "")
+}
+
+// EmitDesignEventBy is EmitDesignEvent with the address of the person the project's owner file names ("" for none).
+func EmitDesignEventBy(dataDir, tokenHeader, kind, project, person string) {
 	if dataDir == "" || !designEventKinds[kind] || project == "" {
 		return
 	}
-	go emitDesignEvent(dataDir, tokenHeader, kind, project)
+	go emitDesignEvent(dataDir, tokenHeader, kind, project, person)
 }
 
-func emitDesignEvent(dataDir, tokenHeader, kind, project string) {
+func emitDesignEvent(dataDir, tokenHeader, kind, project, person string) {
 	port, token, ok := localAgent(dataDir)
 	if !ok {
 		return
 	}
-	body, _ := json.Marshal(map[string]string{"kind": kind, "project": project})
+	msg := map[string]string{"kind": kind, "project": project}
+	if person != "" {
+		msg["person"] = person
+	}
+	body, _ := json.Marshal(msg)
 	ctx, cancel := context.WithTimeout(context.Background(), designEventTO)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1:"+port+"/design/event", bytes.NewReader(body))

@@ -292,7 +292,12 @@ func (l *Library) Access() (AccessSnapshot, bool) {
 // or that this runtime's owner file stands over a project the cluster has no row for ("design.claim"). It never waits
 // and never fails the caller: with no agent running the event is simply not sent.
 func (l *Library) EmitDesignEvent(kind, project string) {
-	agent.EmitDesignEvent(l.cfg.DataDir, l.cfg.AgentTokenHeader, kind, project)
+	// The owner file names who made the project: a hub registers that person when they may open the machine.
+	person := ""
+	if o, ok := l.ReadOwner(project); ok {
+		person = o.Person
+	}
+	agent.EmitDesignEventBy(l.cfg.DataDir, l.cfg.AgentTokenHeader, kind, project, person)
 }
 
 const accessBodyMax = 4 << 20

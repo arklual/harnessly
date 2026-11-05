@@ -91,12 +91,12 @@ func TestEmitDesignEventNeverFails(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir+"/agent.json", `{"port":1,"token":"x"}`)
 	done := make(chan struct{})
-	go func() { emitDesignEvent(dir, "", DesignClaim, "p1"); close(done) }()
+	go func() { emitDesignEvent(dir, "", DesignClaim, "p1", ""); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the emitter hung")
 	}
 	writeFile(t, dir+"/agent.json", `not json`)
-	emitDesignEvent(dir, "", DesignClaim, "p1")
+	emitDesignEvent(dir, "", DesignClaim, "p1", "")
 }
