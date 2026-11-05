@@ -11,6 +11,7 @@ import { EMAIL, type IProjectAccess } from '@/next/features/designly/access/api'
 import type { IScopePage } from '@/next/features/designly/access/link-scope';
 import { LINK_KIND, type ILinkContext } from '@/next/features/designly/access/link-form';
 import PersonField from '@/next/features/designly/access/person-field';
+import RequestForm from '@/next/features/designly/access/request-form';
 import ResourceAdd from '@/next/features/designly/access/resource-add';
 import {
   askFor,
@@ -61,6 +62,8 @@ export interface IResourceShareProps {
   address: string;
   onCopyLink: () => void;
   focus?: TAccessFocus | null;
+  /** Opened to ask for more (the «Запросить доступ» of the viewing mode): one who may only look gets the request form open. */
+  ask?: boolean;
   /** The links without sign-in on their older routes, until they move to this dialog (stage «г»): the view the
    *  «Ссылки без входа» row opens. */
   links?: ILegacyLinks;
@@ -268,11 +271,36 @@ const Transfer = ({ props, onDone }: { props: IResourceSection; onDone: () => vo
   );
 };
 
-/** One who may only look: the address, their role and «Попросить правку». */
-const Looker = ({ props, address }: { props: IResourceSection; address: string }) => {
-  const { target, view, action, onNext } = props;
-  const asked = view.myRequest?.status === 'open';
+/** How long the request form takes to fold away (its closing animation in design-access.css). */
+const ASK_OUT_MS = 160;
+
+/**
+ * One who may only look: the address, their role and «Попросить правку», which opens the request (the level and a word
+ * to the owner) right here; sent, it goes to the owner and those who run the access, and the line says so while it is
+ * open. `askFirst`: the dialog was opened to ask (the «Запросить доступ» of the viewing mode), the form is open at once.
+ */
+const Looker = ({
+  props,
+  address,
+  askFirst,
+}: {
+  props: IResourceSection;
+  address: string;
+  askFirst: boolean;
+}) => {
+  const { target, view, onNext } = props;
+  const status = view.myRequest?.status ?? null;
+  const asked = status === 'open';
   const role = view.role;
+  const mayAsk = role !== 'edit' && role !== 'owner';
+  const [asking, setAsking] = useState(askFirst && mayAsk && !asked);
+  // Opened again to ask: the form opens again (state adjusted during render, not in an effect).
+  const [wasAskFirst, setWasAskFirst] = useState(askFirst);
+  if (askFirst !== wasAskFirst) {
+    setWasAskFirst(askFirst);
+    if (askFirst && mayAsk && !asked) setAsking(true);
+  }
+  const form = usePresence(asking && !asked ? true : null, ASK_OUT_MS);
   return (
     <section className="hx-acc-sec" data-section="own">
       <div className="hx-acc-addr">
@@ -281,7 +309,7 @@ const Looker = ({ props, address }: { props: IResourceSection; address: string }
       </div>
       <p className="hx-acc-ro">
         {role !== null && role !== 'owner' && <span>{t(`next.access.youCan.${role}`)}</span>}
-        {role !== 'edit' && role !== 'owner' && (
+        {mayAsk && (
           <>
             {role !== null && <span aria-hidden="true"> · </span>}
             {asked ? (
@@ -290,9 +318,8 @@ const Looker = ({ props, address }: { props: IResourceSection; address: string }
               <button
                 type="button"
                 className="hx-acc-ro__ask"
-                data-busy={action.busy === 'ask'}
-                disabled={action.busy !== null}
-                onClick={() => void action.run('ask', async () => onNext(await askFor(target, 'edit')))}
+                aria-expanded={asking}
+                onClick={() => setAsking((now) => !now)}
               >
                 {t('next.access.askEditShort')}
               </button>
@@ -300,6 +327,20 @@ const Looker = ({ props, address }: { props: IResourceSection; address: string }
           </>
         )}
       </p>
+      {form.value && (
+        <div className="hx-acc-ro__form" data-state={form.state}>
+          <RequestForm
+            mayComment={role === null || role === 'view'}
+            status={status}
+            initialLevel="edit"
+            autoFocus
+            onSend={async (level, message) => {
+              onNext(await askFor(target, level, message));
+              setAsking(false);
+            }}
+          />
+        </div>
+      )}
     </section>
   );
 };
@@ -324,6 +365,7 @@ const ResourceShare = ({
   address,
   onCopyLink,
   focus = null,
+  ask = false,
   links,
   publish,
   linkContext = DOC_LINKS,
@@ -451,7 +493,7 @@ const ResourceShare = ({
             )}
           </div>
         ) : (
-          <Looker props={props} address={address} />
+          <Looker props={props} address={address} askFirst={ask} />
         )}
         {action.error && (
           <p className="hx-create__err" role="alert">

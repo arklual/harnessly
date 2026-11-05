@@ -716,7 +716,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .hx-acc-view,
-  .hx-acc-view--sub {
+  .hx-acc-view--sub,
+  .hx-acc-ro__form {
     animation: none;
     translate: none;
   }
@@ -952,6 +953,19 @@
   color: var(--hx-success);
   font-style: normal;
   animation: hx-acc-in 260ms var(--hx-ease-out) backwards;
+}
+/* The request of one who may only look, opened under their line (features/designly/access/resource-share.tsx) */
+.hx-acc-ro__form {
+  margin-top: 10px;
+  animation: hx-acc-in 220ms var(--hx-ease-out) backwards;
+}
+.hx-acc-ro__form[data-state='closing'] {
+  opacity: 0;
+  translate: 0 -4px;
+  transition:
+    opacity 160ms cubic-bezier(0.4, 0, 1, 1),
+    translate 160ms cubic-bezier(0.4, 0, 1, 1);
+  pointer-events: none;
 }
 .hx-acc-av--team[data-tone='team'] {
   background: var(--hx-accent-soft);

@@ -434,7 +434,7 @@ const KINDS: Record<string, { title: string; ref: 'design' | 'doc'; subkind: str
   board: { title: 'Схема доступа', ref: 'doc', subkind: 'board', ctx: { kind: LINK_KIND.board } },
 };
 
-const OneGallery = ({ viewer, kind }: { viewer: boolean; kind: string }) => {
+const OneGallery = ({ viewer, kind, ask }: { viewer: boolean; kind: string; ask: boolean }) => {
   const shape = KINDS[kind] ?? KINDS.design!;
   const [view, setView] = useState<IResourceView>(() => {
     const seed = viewer ? ONE_VIEWER : ONE;
@@ -486,6 +486,7 @@ const OneGallery = ({ viewer, kind }: { viewer: boolean; kind: string }) => {
         links={{ project: 'landing', access: links, onNext: setLinks }}
         linkContext={shape.ctx}
         publish={viewer || shape.subkind !== 'site' ? undefined : publish}
+        ask={ask}
       />
     </>
   );
@@ -521,6 +522,7 @@ const ShareGallery = () => {
           <OneGallery
             viewer={query.role === 'view'}
             kind={typeof query.kind === 'string' ? query.kind : 'design'}
+            ask={query.ask === '1'}
           />
         ) : (
           <>
