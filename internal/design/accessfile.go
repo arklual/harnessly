@@ -55,10 +55,10 @@ var (
 )
 
 const (
-	accessMaxEntries   = 10000
+	accessMaxEntries = 10000
 	// accessMaxPeople bounds the people of a shared machine, accessMaxTotal the entries of all of them together.
-	accessMaxPeople = 500
-	accessMaxTotal  = 200000
+	accessMaxPeople    = 500
+	accessMaxTotal     = 200000
 	accessMaxOwner     = 254
 	accessMaxOwnerName = 64
 )

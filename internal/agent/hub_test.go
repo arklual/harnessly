@@ -1193,15 +1193,15 @@ func TestHubObserveLinkSeesTheMachineAndChangesNothing(t *testing.T) {
 	}
 	m := r.machine
 	for op, params := range map[string]map[string]any{
-		"key.deliver":     {"provider": "claude", "envelope": seal(t, m, "key:claude", "sk-x")},
-		"env.deliver":     {"name": "A_TOKEN", "envelope": seal(t, m, "env:A_TOKEN", "v")},
-		"gitkey.ensure":   nil,
-		"proxy.set":       {"scope": "all", "url": "http://a:1"},
-		"agents.install":  {"jobId": strings.Repeat("a", 32), "provider": "claude"},
-		"login.start":     {"loginId": "l", "provider": "claude", "method": "link"},
-		"runtime.session": {"subject": "a@example.com"},
-		"tunnel.open":     {"spec": map[string]string{"tunnelId": strings.Repeat("a", 32), "target": "runtime"}},
-		"budget.set":      {"version": 1, "mode": "stop", "entries": []any{}},
+		"key.deliver":         {"provider": "claude", "envelope": seal(t, m, "key:claude", "sk-x")},
+		"env.deliver":         {"name": "A_TOKEN", "envelope": seal(t, m, "env:A_TOKEN", "v")},
+		"gitkey.ensure":       nil,
+		"proxy.set":           {"scope": "all", "url": "http://a:1"},
+		"agents.install":      {"jobId": strings.Repeat("a", 32), "provider": "claude"},
+		"login.start":         {"loginId": "l", "provider": "claude", "method": "link"},
+		"runtime.session":     {"subject": "a@example.com"},
+		"tunnel.open":         {"spec": map[string]string{"tunnelId": strings.Repeat("a", 32), "target": "runtime"}},
+		"budget.set":          {"version": 1, "mode": "stop", "entries": []any{}},
 		"design.access":       {"enforce": true, "projects": map[string]any{}},
 		"design.public.token": {"project": "p1"},
 	} {

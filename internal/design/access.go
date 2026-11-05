@@ -112,7 +112,9 @@ func (l *Library) RoleFor(id, person string) Role {
 func (l *Library) Can(id string, min Role) bool { return l.RoleNow(id).AtLeast(min) }
 
 // CanFor is Can for a person by address ("" is the runtime's own).
-func (l *Library) CanFor(id string, min Role, person string) bool { return l.RoleFor(id, person).AtLeast(min) }
+func (l *Library) CanFor(id string, min Role, person string) bool {
+	return l.RoleFor(id, person).AtLeast(min)
+}
 
 // Enforcing: a snapshot that restricts is held.
 func (l *Library) Enforcing() bool {
