@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-05r.keyStep.title": "A key step in an ordinary tab",
+  "next.whatsNew.2026-11-05r.keyStep.text": "When a sign-in in the pane asks for a security key or Touch ID, a bar over the page offers «Open in an ordinary tab»: take the step there, and the page in the pane reloads by itself when you come back.",
   "next.whatsNew.2026-11-05q.envScripts.title": "Scripts and access in the environment",
   "next.whatsNew.2026-11-05q.envScripts.text": "The hub's «Environment» now takes scripts for people's machines, reordered by drag. Access is connected by the organization admin.",
   "next.whatsNew.2026-11-05q.envSandbox.title": "Check the environment in a sandbox",
