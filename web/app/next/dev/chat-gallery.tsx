@@ -823,7 +823,7 @@ const peerTurn = (now: Ms): TurnItem => {
 // Three background teammates of one turn that finished together: what a long run of research leaves in the feed.
 const INVENTORY_MD =
   '**Главное.** Инвентарь собран: 41 экран, 12 из них без пустого состояния.\n\n' +
-  'Полный список — `/tmp/claude-995/-var-lib-ticksly-ai-profiles-sergey-projects/6eb2d037/scratchpad/research/inventory.md`. ' +
+  'Полный список — `/tmp/scratchpad/research/inventory.md`. ' +
   'Он покрывает ленту, правую панель и настройки.\n\n' +
   '- **Лента:** 14 экранов, 5 без скелетона.\n- **Панель:** 9 вкладок, у двух нет ошибки загрузки.\n- **Настройки:** 18 разделов.';
 
