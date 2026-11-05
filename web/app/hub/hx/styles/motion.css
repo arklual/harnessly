@@ -66,4 +66,13 @@
 @keyframes hx-slide-out { to  { opacity: 0; transform: translateX(24px); } }
 @keyframes hx-dialog-in  { from { opacity: 0; transform: translateY(14px) scale(.98); } }
 @keyframes hx-dialog-out { to   { opacity: 0; transform: translateY(10px) scale(.98); } }
+@keyframes hx-sheet-in { from { opacity: 0; transform: translateY(24px); } }
+
+@keyframes hx-sheet-out { to { opacity: 0; transform: translateY(20px); } }
+
+/* board.css */
+@keyframes anm-reveal{to{clip-path:inset(0 0 0 0)}}
+@keyframes anm-fade{to{opacity:.07}}
+@keyframes anc-grow{from{transform:scaleX(0)}}
+@keyframes anh-in{from{opacity:0;transform:scale(.9)}}
 @keyframes hx-blink { 50% { opacity: .45; } }

@@ -30,7 +30,7 @@ interface TileProps {
   onHover: (id: KpiId) => void;
 }
 
-const Tile = memo(({ kpi, index, selected, nowLabel, prevLabel, onPick, onHover }: TileProps) => {
+export const Tile = memo(({ kpi, index, selected, nowLabel, prevLabel, onPick, onHover }: TileProps) => {
   const delta = useMemo(() => deltaOf(kpi), [kpi]);
   const paths = useMemo(() => sparkPaths(kpi.series, kpi.prevSeries), [kpi.series, kpi.prevSeries]);
   const none = kpi.value === null;

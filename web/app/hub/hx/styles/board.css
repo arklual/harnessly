@@ -228,7 +228,6 @@
 .ad .anm-spark{width:100%;height:40px;margin:8px 0 4px;overflow:visible}
 .ad .anm-now{fill:none;stroke:#8968f4;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .ad .anm-spark{clip-path:inset(0 100% 0 0);animation:anm-reveal 1s var(--hx-ease-out) forwards;animation-delay:calc(var(--i) * 35ms + .15s)}
-@keyframes anm-reveal{to{clip-path:inset(0 0 0 0)}}
 .ad .anm-prev{fill:none;stroke:var(--t-text-muted);stroke-width:1.5;stroke-dasharray:3 3;opacity:.55;vector-effect:non-scaling-stroke}
 .ad .anm-area{fill:#8968f4;opacity:0;animation:anm-fade .6s ease forwards;animation-delay:calc(var(--i) * 35ms + .5s)}
 .ad .anm-spark[data-tone="bad"] .anm-now{stroke:#e84461}
@@ -236,7 +235,6 @@
 .ad .anm-spark[data-tone="good"] .anm-now{stroke:#24ae56}
 .ad .anm-spark[data-tone="good"] .anm-area{fill:#24ae56}
 .ad .anm-pop__what{display:block;max-width:240px;margin:-2px 0 6px;color:var(--t-text-secondary);white-space:normal}
-@keyframes anm-fade{to{opacity:.07}}
 .ad .anx-pop{white-space:nowrap;background:var(--t-bg-surface)!important;display:none!important}
 .ad .anx-hov:hover>.anx-pop{display:block!important;animation:hx-pop-down .16s var(--hx-ease-out) .2s backwards}
 .ad .anm-grid .anm:nth-child(4n) .anx-pop,.ad .anm-grid .anm:nth-child(4n-1) .anx-pop{left:auto;right:12px}
@@ -271,7 +269,6 @@
 .ad .an-chip{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;background:color-mix(in srgb,var(--t-text-primary) 7%,transparent);color:var(--t-text-secondary)}
 .ad .an-chip[data-st="good"]{background:color-mix(in srgb,var(--t-accent-green) 14%,transparent);color:var(--t-accent-green)}
 .ad .an-chip[data-st="bad"]{background:color-mix(in srgb,var(--t-accent-rose) 14%,transparent);color:var(--t-accent-rose)}
-@keyframes anc-grow{from{transform:scaleX(0)}}
 /* деньги впустую */
 .ad .anw-bar{display:flex;gap:3px;height:14px;margin-bottom:14px}
 .ad .anw-seg{flex:0 0 var(--w);border-radius:4px;background:var(--c);transform-origin:left;animation:anc-grow .8s var(--hx-ease-out) backwards;animation-delay:calc(var(--i) * 90ms + .2s)}
@@ -303,7 +300,6 @@
 
 .ad .anh .anx-pop{top:calc(100% + 4px);left:50%;translate:-50% -4px}
 .ad .anh .anx-hov:hover>.anx-pop{translate:-50% 0}
-@keyframes anh-in{from{opacity:0;transform:scale(.9)}}
 .ad .anx-pop--att{left:auto;right:16px}
 .ad .anx-hero{animation:hx-rise .5s var(--hx-ease-out) backwards;animation-delay:.25s}
 @container (max-width: 860px){.ad .anm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ad .anc-e{grid-template-columns:minmax(0,1fr) auto}.ad .anc-e__bars,.ad .anc-chip{display:none}.ad .anh{overflow-x:auto}}

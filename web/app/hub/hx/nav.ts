@@ -29,7 +29,9 @@ export const navOf = (role: Role, teamName: string | null, features: readonly st
   const machines = item('machines', 'Машины', 'server', 'machines');
   const accounts = item('accounts', 'Аккаунты', 'key-round', 'accounts');
   // The tools screen comes with the lively hub (`ui.hx.live`).
-  const tools = features.includes('ui.hx.live') ? [item('tools', 'Инструменты', 'blocks', 'tools')] : [];
+  const tools = features.includes('ui.hx.live')
+    ? [item('efficiency', 'Эффективность', 'gauge', 'efficiency'), item('tools', 'Инструменты', 'blocks', 'tools')]
+    : [];
   if (role === 'member') return [{ label: '', items: [overview, analytics, ...tools, machines, ...env] }];
   if (role === 'lead') {
     return [
@@ -52,7 +54,7 @@ export const navOf = (role: Role, teamName: string | null, features: readonly st
 /** The sections a role may open in the new hub; anything else goes to the overview. */
 export const hxSectionsOf = (role: Role, features: readonly string[]): Section[] => {
   const env: Section[] = features.includes('env') ? ['env'] : [];
-  const tools: Section[] = features.includes('ui.hx.live') ? ['tools'] : [];
+  const tools: Section[] = features.includes('ui.hx.live') ? ['efficiency', 'tools'] : [];
   return role === 'member'
     ? ['overview', 'analytics', 'machines', ...tools, ...env]
     : ['overview', 'analytics', 'machines', 'teams', 'team', 'accounts', ...tools, ...env];
