@@ -24,6 +24,11 @@
       "name": "org.events",
       "enabled": true,
       "forced": true
+    },
+    {
+      "name": "runtime.fleet",
+      "enabled": false,
+      "forced": false
     }
   ]
 }

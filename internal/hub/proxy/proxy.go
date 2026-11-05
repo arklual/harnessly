@@ -60,6 +60,8 @@ type Deps struct {
 	Log     *slog.Logger
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
+	// Features says whether runtime.fleet is on for an organization (fleet.go); nil: off, the routes answer not found.
+	Features FeatureGate
 }
 
 // Service is the runtime proxy.
@@ -73,6 +75,7 @@ type Service struct {
 	log     *slog.Logger
 	now     func() time.Time
 	acc     *machaccess.Checker
+	gate    FeatureGate
 
 	mu         sync.Mutex
 	transports map[string]*http.Transport
@@ -99,7 +102,7 @@ type grantCall struct {
 // New makes the proxy.
 func New(d Deps) *Service {
 	s := &Service{
-		cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, tickets: d.Tickets, log: d.Log, now: d.Now,
+		cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, tickets: d.Tickets, log: d.Log, now: d.Now, gate: d.Features,
 		transports: map[string]*http.Transport{}, grants: map[string]grantEntry{}, calls: map[string]*grantCall{},
 		authz: map[string]time.Time{}, access: map[string]time.Time{}, trust: map[string]time.Time{}, tracked: map[string]map[uint64]context.CancelFunc{},
 	}
@@ -118,6 +121,7 @@ func New(d Deps) *Service {
 func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("/m/", s)
 	mux.Handle("GET /api/machines/{machineId}/browser/ws", s.auth.Require(s.browserWS))
+	s.mountFleet(mux)
 }
 
 func (s *Service) browserWS(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {

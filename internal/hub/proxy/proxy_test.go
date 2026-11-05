@@ -100,6 +100,14 @@ func (f *fixture) runtime() http.Handler {
 			}
 		}
 	})
+	mux.HandleFunc("/api/v2/socket", func(w http.ResponseWriter, r *http.Request) {
+		c, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: []string{"*"}})
+		if err != nil {
+			return
+		}
+		defer c.CloseNow()
+		_ = c.Write(r.Context(), websocket.MessageText, []byte("v2:"+r.URL.RawQuery))
+	})
 	mux.HandleFunc("/api/browser/ws", func(w http.ResponseWriter, r *http.Request) {
 		c, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: []string{"*"}})
 		if err != nil {

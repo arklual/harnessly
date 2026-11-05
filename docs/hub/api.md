@@ -243,6 +243,7 @@ off. A choice made by this process is seen at once, one made by another replica 
 | `env` | the machines' environment screen |
 | `catalog` | the catalog of tools and skills |
 | `machine.resources` | editing a machine's resources and showing their price |
+| `runtime.fleet` | one runtime for all of a person's machines, «Fleet» below |
 
 | Method, path | Who | Request | Response |
 | --- | --- | --- | --- |
@@ -302,6 +303,23 @@ data: {"signal":{"id":"g2offlineaaaaaaaaaaa","rule":"machine_offline","severity"
 
 The bus is behind an interface (`events.OrgBus`): the one in memory serves a single hub process; a replica set needs
 one over a shared channel (for example PostgreSQL LISTEN/NOTIFY), which the rest of the hub does not notice.
+
+### Fleet (flag `runtime.fleet`)
+
+One page for all of a person's machines, across their organizations. With the flag off for every tenant of the person
+these routes answer 404 `not_enabled` (the proxy: 404 `not_found`).
+
+| Method, path | Who | Response |
+| --- | --- | --- |
+| `GET /api/me/machines` | signed in | `{machines: [{id, name, host, online, status, lastSeenAt, orgId, orgName, tenantId, tenant}]}` |
+| `GET /api/v2/machines` | signed in | the same list as the runtime's `Machine[]` (`reach`, `lastSeenAt`, `orgName`, `tenant`) |
+| `ANY /api/v2/…?machine=<id>` | signed in | the runtime's own `/api/v2/…` on that machine through its agent tunnel; sockets too |
+| `GET /api/v2/{me,search,vault,push}` | signed in | no machine named: the person's first machine that is on answers |
+
+A machine is listed and proxied by the one rule of `/m/<id>/…`: the person is in its tenant (or manages the organization),
+the access list of the machine lets them in (`HUB_ACCESS_ENFORCE`), and in path mode the machine is trusted. Anything
+else is not in the list and the proxy refuses it with 403/404. The answers are believed for 5 seconds, so a revoked
+access takes effect within that time. The `machine` parameter is not passed on to the runtime.
 
 ### Machines
 

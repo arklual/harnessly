@@ -227,7 +227,8 @@ export const cardOf = (view: MachineView, linkDown: boolean): IMachineCard => {
 const noteOf = (view: MachineView): string => {
   if (view.runtime === 'outdated') return t('next.shellData.outdated');
   if (view.machine.reach === 'unreachable') return t('next.shellData.away');
-  return '';
+  // A fleet across organizations: which one the machine is in is the only thing that tells two of one name apart.
+  return view.machine.orgName ?? '';
 };
 
 export const choiceOf = (view: MachineView): IMachineChoice => {

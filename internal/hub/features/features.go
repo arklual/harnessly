@@ -28,10 +28,12 @@ const (
 	MachineResources = "machine.resources"
 	// OrgEvents is the organization's live stream (GET /api/orgs/{org}/events).
 	OrgEvents = "org.events"
+	// RuntimeFleet is one runtime for all of a person's machines: GET /api/me/machines and the /api/v2 proxy of the hub.
+	RuntimeFleet = "runtime.fleet"
 )
 
 // Known are the flag names in the order they are shown.
-var Known = []string{UIHX, Env, Catalog, MachineResources, OrgEvents}
+var Known = []string{UIHX, Env, Catalog, MachineResources, OrgEvents, RuntimeFleet}
 
 // IsKnown says that name is a flag of the hub.
 func IsKnown(name string) bool { return slices.Contains(Known, name) }
