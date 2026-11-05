@@ -2,7 +2,13 @@
 // what is inside the current one, the line under the chain (what goes on now) and the one thing wanted of the person.
 // Pure: the card and its tests take it as it is.
 import { t } from '@/next/i18n';
-import { SETUP_KIND, SETUP_STATUS, type ISetupItem, type ISetupView, type TSetupKind } from '@/next/features/setup/api';
+import {
+  SETUP_KIND,
+  SETUP_STATUS,
+  type ISetupItem,
+  type ISetupView,
+  type TSetupKind,
+} from '@/next/features/setup/api';
 
 /** How a stage or a step stands, as the board's marks: done, run, you (wanted of the person), fail, wait. */
 export const MARK = { done: 'done', run: 'run', you: 'you', fail: 'fail', wait: 'wait' } as const;
@@ -135,7 +141,13 @@ export const cardOf = (view: ISetupView, picked: number | null): ICard => {
       action: { kind: ACTION.safe, label: t('next.setup.action.safe') },
     };
   } else if (running) {
-    line = { mark: MARK.run, title: t('next.setup.line.running'), rest: t('next.setup.line.runningRest'), spin: true, action: null };
+    line = {
+      mark: MARK.run,
+      title: t('next.setup.line.running'),
+      rest: t('next.setup.line.runningRest'),
+      spin: true,
+      action: null,
+    };
   } else {
     line = {
       mark: MARK.wait,

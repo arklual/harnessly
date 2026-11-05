@@ -24,7 +24,14 @@ export interface IGreetingProps {
 }
 
 /** The start page (`/`): the question in the middle of the stage, the way to continue a terminal session, the field. */
-const Greeting = ({ name, onResume, composer, into = null, fromChat = false, setup = null }: IGreetingProps) => {
+const Greeting = ({
+  name,
+  onResume,
+  composer,
+  into = null,
+  fromChat = false,
+  setup = null,
+}: IGreetingProps) => {
   const chip = usePresence(into, INTO_EXIT_MS);
   const hello = (
     <div className="hx-hello" data-dock={composer ? '' : undefined}>

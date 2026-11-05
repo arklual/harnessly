@@ -33,7 +33,10 @@ describe('the setup card', () => {
   it('offers a retry for a failed step, the failed one shown first', () => {
     const repos = Array.from({ length: INSIDE_MAX + 3 }, (_, i) => item(`r${i}`, 'repo', 'ok'));
     repos.push(item('broken', 'repo', 'error', { message: 'нет доступа' }));
-    const c = cardOf(view(repos, { run: { runId: 'apply-1', status: 'error', startedAt: 1, finishedAt: 2 } }), null);
+    const c = cardOf(
+      view(repos, { run: { runId: 'apply-1', status: 'error', startedAt: 1, finishedAt: 2 } }),
+      null,
+    );
     expect(c.line.action?.kind).toBe(ACTION.retry);
     expect(c.line.rest).toBe('нет доступа');
     expect(c.steps[0]?.name).toBe('broken');
@@ -54,6 +57,8 @@ describe('the setup card', () => {
   });
 
   it('refuses an answer it does not understand', () => {
-    expect(() => readSetupView({ items: [{ itemId: 'x', kind: 'nope', name: 'x', status: 'ok' }] })).toThrow();
+    expect(() =>
+      readSetupView({ items: [{ itemId: 'x', kind: 'nope', name: 'x', status: 'ok' }] }),
+    ).toThrow();
   });
 });

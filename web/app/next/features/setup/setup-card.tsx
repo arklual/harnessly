@@ -2,7 +2,6 @@ import { Fragment } from 'react';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import { MARK, type ICard, type TAction } from '@/next/features/setup/card-model';
-import '@/next/styles/setup.css';
 
 export interface ISetupCardProps {
   card: ICard;

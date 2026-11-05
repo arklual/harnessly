@@ -39,7 +39,13 @@ interface ISeen {
   wasOpen: boolean;
 }
 
-export const MachineSetup = ({ machine, onOpenSafe }: { machine: MachineId | null; onOpenSafe: () => void }) => {
+export const MachineSetup = ({
+  machine,
+  onOpenSafe,
+}: {
+  machine: MachineId | null;
+  onOpenSafe: () => void;
+}) => {
   const [seen, setSeen] = useState<ISeen | null>(null);
   const [hidden, setHidden] = useState(readHidden);
   const [picked, setPicked] = useState<number | null>(null);
