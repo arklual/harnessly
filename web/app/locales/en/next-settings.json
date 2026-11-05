@@ -313,6 +313,8 @@
   "next.settings.beta.retitle.hint": "The chat menu gets “Update title”: a model names the chat again from its content",
   "next.settings.beta.multiModel": "Launch on several models",
   "next.settings.beta.multiModel.hint": "A new chat can pick several models: one prompt starts one chat per model",
+  "next.settings.beta.hubFirst": "Management in the hub",
+  "next.settings.beta.hubFirst.hint": "No Tasks, MR or Help; Management opens in the hub, and a Hub link is always at hand",
   "next.settings.general.limitContinue": "Continue after the limit resets",
   "next.settings.general.limitContinue.hint": "When the subscription's limit runs out in the middle of work, the chat goes on by itself once the limit resets",
   "next.settings.general.restartContinue": "Continue after a restart",
