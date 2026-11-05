@@ -76,9 +76,7 @@
         "run": "bash scripts/setup-dev.sh",
         "rerun": "check",
         "check": "test -f ~/code/web/.env.local",
-        "secrets": [
-          "npm-token"
-        ]
+        "secrets": ["npm-token"]
       },
       "builtIn": false,
       "archived": false,

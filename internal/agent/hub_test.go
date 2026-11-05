@@ -938,7 +938,8 @@ func TestHubKillSwitch(t *testing.T) {
 	if err := c.closeError(); websocket.CloseStatus(err) != websocket.StatusNormalClosure {
 		t.Fatalf("the link did not close cleanly: %v", err)
 	}
-	if st := r.waitLinkState(func(s LinkState) bool { return !s.Linked && s.Note != "" }); st.Note != "switched off on this machine" {
+	// The link may pass «dialling the hub» on its way down; what counts is that it settles on switched off.
+	if st := r.waitLinkState(func(s LinkState) bool { return !s.Linked && s.Note == "switched off on this machine" }); st.Note != "switched off on this machine" {
 		t.Errorf("%+v", st)
 	}
 	// Off, it does not call again.

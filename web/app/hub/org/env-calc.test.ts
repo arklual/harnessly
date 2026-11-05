@@ -35,7 +35,10 @@ describe('recount', () => {
     if (!row) throw new Error('fixture has no rows');
     const off = recount({
       ...admin,
-      layers: [{ ...org, items: org.items.map((r) => (r === row ? { ...r, enabled: false } : r)) }, ...admin.layers.slice(1)],
+      layers: [
+        { ...org, items: org.items.map((r) => (r === row ? { ...r, enabled: false } : r)) },
+        ...admin.layers.slice(1),
+      ],
     });
     expect(off.layers[0]?.counts.skill).toBe(0);
     expect(off.summary.total).toBe(admin.summary.total - 1);

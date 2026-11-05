@@ -3,15 +3,15 @@
     {
       "id": "run-b71d0e55",
       "machine": {
-        "id": "m-sergey",
-        "name": "vm-sergey"
+        "id": "m-andrey",
+        "name": "vm-andrey"
       },
       "person": {
-        "id": "u-sergey",
-        "name": "Сергей"
+        "id": "u-andrey",
+        "name": "Андрей"
       },
       "mode": "sandbox",
-      "by": "Сергей",
+      "by": "Андрей",
       "status": "error",
       "startedAt": "2026-11-05T10:04:00Z",
       "finishedAt": "2026-11-05T10:05:12Z",
@@ -24,7 +24,7 @@
           "message": null,
           "exit": 0,
           "ms": 2100,
-          "log": "$ glab auth status --hostname gitlab.example.org\nLogged in to gitlab.example.org as sergey"
+          "log": "$ glab auth status --hostname gitlab.example.org\nLogged in to gitlab.example.org as andrey"
         },
         {
           "itemId": "item-web",
@@ -52,19 +52,19 @@
           "message": "pnpm: command not found",
           "exit": 127,
           "ms": 3000,
-          "log": "HOME=/home/sergey NPM_TOKEN=••••••\n$ cd ~/code/web && bash scripts/setup-dev.sh\n+ pnpm install --frozen-lockfile\nscripts/setup-dev.sh: line 4: pnpm: command not found\nexit 127"
+          "log": "HOME=/home/andrey NPM_TOKEN=••••••\n$ cd ~/code/web && bash scripts/setup-dev.sh\n+ pnpm install --frozen-lockfile\nscripts/setup-dev.sh: line 4: pnpm: command not found\nexit 127"
         }
       ]
     },
     {
       "id": "run-3f9a1c2e",
       "machine": {
-        "id": "m-sergey",
-        "name": "vm-sergey"
+        "id": "m-andrey",
+        "name": "vm-andrey"
       },
       "person": {
-        "id": "u-sergey",
-        "name": "Сергей"
+        "id": "u-andrey",
+        "name": "Андрей"
       },
       "mode": "update",
       "by": null,

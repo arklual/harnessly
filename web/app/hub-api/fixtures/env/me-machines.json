@@ -1,8 +1,8 @@
 {
   "machines": [
     {
-      "id": "m-sergey",
-      "name": "vm-sergey",
+      "id": "m-andrey",
+      "name": "vm-andrey",
       "online": true,
       "team": { "id": "team-core", "name": "Ядро" },
       "setup": true,
@@ -11,12 +11,12 @@
       "lastRun": {
         "id": "run-3f9a1c2e",
         "machine": {
-          "id": "m-sergey",
-          "name": "vm-sergey"
+          "id": "m-andrey",
+          "name": "vm-andrey"
         },
         "person": {
-          "id": "u-sergey",
-          "name": "Сергей"
+          "id": "u-andrey",
+          "name": "Андрей"
         },
         "mode": "update",
         "by": null,
@@ -64,8 +64,8 @@
       }
     },
     {
-      "id": "m-sergey-2",
-      "name": "vm-sergey-2",
+      "id": "m-andrey-2",
+      "name": "vm-andrey-2",
       "online": true,
       "team": { "id": "team-core", "name": "Ядро" },
       "setup": true,

@@ -517,7 +517,7 @@ const outcome = (plan: Plan[], i: number): { exit: number; log: string; message:
   return {
     exit: 127,
     message: `${cmd}: command not found`,
-    log: `${secrets ? `HOME=/home/sergey ${secrets}\n` : ''}$ ${run}\n${cmd === 'pnpm' ? '+ pnpm install --frozen-lockfile\n' : ''}bash: ${cmd}: command not found\nexit 127`,
+    log: `${secrets ? `HOME=/home/andrey ${secrets}\n` : ''}$ ${run}\n${cmd === 'pnpm' ? '+ pnpm install --frozen-lockfile\n' : ''}bash: ${cmd}: command not found\nexit 127`,
   };
 };
 
@@ -613,7 +613,7 @@ const withLogs = (r: EnvRunRow): EnvRunRow => ({
 });
 const bare = (r: EnvRunRow): EnvRunRow => ({ ...r, steps: r.steps.map((s) => ({ ...s })) });
 
-const MY_MACHINE = { id: 'm-sergey', name: 'vm-sergey' };
+const MY_MACHINE = { id: 'm-andrey', name: 'vm-andrey' };
 const myMachine = (): MeMachine => ({
   ...MY_MACHINE,
   online: true,
