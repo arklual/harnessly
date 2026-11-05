@@ -287,6 +287,27 @@ An organization admin writes any item. A tenant admin or a team lead creates ite
 by the managers of its owner layer and by organization admins. `CatalogItem` gets `owner: {layer, scopeId} | null`
 (null: the organization). The screen's «Редактор команды» is the team's lead.
 
+An item with an owner (`owner` not null) can be carried only by the entries of exactly that layer and scope: `POST
+/api/orgs/{org}/env/entries` refuses another one with 400 `itemId` («Этот пункт принадлежит другому слою — скопируйте
+его»), and the resolver skips such an entry. An item of the organization (`owner` null) goes into any layer. «Copy from
+another team» is a new item (`POST /catalog` with `owner`). Otherwise whoever edits a team's item could change what
+runs on the machines of wider layers.
+
+### Details of the answers
+
+- `POST /env/try`: `409 conflict` with `details.reason` `no_machine` when the asker has no online machine with
+  `environment.setup` (or the `machineId` is not one of them). The list sent is the layer's own with the draft; a new
+  draft script goes last. The run row is stored as `running` at once; the machine's `env.run` events replace it.
+- The hub keeps an `env.run` event only for a run of that machine: a run it asked for (`update`, `check`, `sandbox`) must
+  already have a row of the same machine, an `apply` run may be new; a run id held by another machine is dropped.
+- `POST /api/me/env/run` with no online machine: 409 `no_machine`. `MeMachine.current` is true when the machine reported
+  the hash the hub computes for it now (and for a machine whose list is empty, always).
+- Script `source.url` is https only. `repoUrl` and the repository's `url` are https or ssh (`ssh://git@host/…` is fine,
+  a password never is).
+- `hub env-seed --file env.yaml [--dry-run]` moves catalog items (`kind`, `name`, `hint`, `source`, `owner`) and entries
+  (`layer`, `tenant`, `team`, `item`, `pinned`, `disabled`, `audience`, `position`) of organizations named by slug, matched
+  by (kind, name) and (layer, scope, item); in a script `source.repo` may be the repository item's name.
+
 ## Storage
 
 Migration `0012_environment.sql`, additive only (SQLite and Postgres; the previous binary ignores the tables):

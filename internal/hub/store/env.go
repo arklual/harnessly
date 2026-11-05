@@ -100,10 +100,10 @@ func (s Store) CatalogItems(ctx context.Context, orgID string, withArchived bool
 	return out, rows.Err()
 }
 
-// UpdateCatalogItem writes the name, hint, source and archive time of c.
+// UpdateCatalogItem writes the name, hint, source, owner and archive time of c.
 func (s Store) UpdateCatalogItem(ctx context.Context, c CatalogItem) error {
-	_, err := s.q.Exec(ctx, `UPDATE catalog_items SET name = ?, hint = ?, source = ?, archived_at = ? WHERE id = ?`,
-		c.Name, c.Hint, c.Source, nullMs(c.ArchivedAt), c.ID)
+	_, err := s.q.Exec(ctx, `UPDATE catalog_items SET name = ?, hint = ?, source = ?, archived_at = ?, owner_layer = ?, owner_scope = ? WHERE id = ?`,
+		c.Name, c.Hint, c.Source, nullMs(c.ArchivedAt), nullStr(c.OwnerLayer), nullStr(c.OwnerScope), c.ID)
 	return err
 }
 
