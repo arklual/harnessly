@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { interrupt, sendMessage } from '@/next/commands';
 import { uploadSrc } from '@/next/commands/uploads';
 import ChatView from '@/next/bindings/chat-view';
+import { openFileInChat } from '@/next/bindings/open-file-in-chat';
 import { keepLayout, keptLayout } from '@/next/features/designly/site-layout';
 import type { IDockExtra } from '@/next/bindings/chat-dock';
 import { outgoingItem, useFeedItems } from '@/next/bindings/feed-items';
@@ -328,6 +329,7 @@ const DesignChat = ({ picked, designDraft, onOpenChat, onPickChat, ...rest }: ID
           machine={machine}
           onRetryLoad={() => hub.client(machine)?.reconnectNow()}
           onShowBackground={onOpenChat}
+          onOpenFile={(path) => openFileInChat(id, machine, path, onOpenChat)}
           dockExtra={extra}
           pendingItems={pendingItems}
         />

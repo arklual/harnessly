@@ -419,10 +419,14 @@ const ChatView = ({
                           onShareFile={(path) => setSharing({ path, open: true })}
                           shown={shown}
                           downloadUrl={(path) => downloadUrl(machine, path)}
-                          onOpenRef={(kind, label, href) => {
-                            if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));
-                            else onOpenRef?.(href ?? label);
-                          }}
+                          onOpenRef={
+                            onOpenFile || onOpenRef
+                              ? (kind, label, href) => {
+                                  if (kind === 'file' && !href) onOpenFile?.(label.replace(/:\d+$/, ''));
+                                  else onOpenRef?.(href ?? label);
+                                }
+                              : undefined
+                          }
                           onLoadSteps={onLoadSteps}
                           onContinueTurn={() => resend(t('next.turnEnd.continueText'))}
                           onRetryTurn={(turnId) =>
