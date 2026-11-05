@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-05g.castFast.title": "The machine browser responds faster",
+  "next.whatsNew.2026-11-05g.castFast.text": "Frames from the machine browser arrive as fast as the pane can show them, so scrolling and typing no longer pile up and catch up seconds later. Wheel and mouse moves are gathered into one step per frame. Once the page is still, it is shown at the full sharpness of your screen.",
   "next.whatsNew.2026-11-05d.agentCards.title": "Clear background agent cards",
   "next.whatsNew.2026-11-05d.agentCards.text": "When background agents finish, the feed shows their task and when, not an internal name. The card is quiet, folded to a couple of lines and opens on a click; files in the report are short chips that open in the pane. Several agents at once are one card.",
   "next.whatsNew.2026-11-05b.noAsk.title": "The agent acts on the page with no questions and no banners",

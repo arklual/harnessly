@@ -1,11 +1,14 @@
 package livebrowser
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"image/jpeg"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -319,5 +322,119 @@ func TestSocketOpensAndSendsFrames(t *testing.T) {
 	}
 	if s.Tabs() != 1 {
 		t.Fatalf("tabs %d", s.Tabs())
+	}
+}
+
+// A pane that acks its pictures gets at most two on the way (HRN-711): a page that never stops moving sends no more
+// until the acks come. A page that stands gets one still shot in the screen's own scale, and its caret's blinks do not
+// take the sharp picture away.
+func TestFramesArePacedAndStillShotIsSharp(t *testing.T) {
+	s := chromeOrSkip(t)
+	sk := &Socket{S: s}
+	srv := httptest.NewServer(sk)
+	defer srv.Close()
+	pages := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if r.URL.Path == "/moving" {
+			_, _ = w.Write([]byte(`<body><div style="width:80px;height:80px;background:#f06;animation:a .4s linear infinite alternate"></div>` +
+				`<style>@keyframes a{from{transform:translateX(0)}to{transform:translateX(300px)}}</style></body>`))
+			return
+		}
+		_, _ = w.Write([]byte(`<body style="font:16px system-ui;padding:24px"><h1>Тихая страница</h1><p>Текст.</p><input autofocus></body>`))
+	}))
+	defer pages.Close()
+	// The pages' server by a name: the gate refuses an address of the machine itself, the test resolver maps the name.
+	site := "http://pages.test:" + strings.TrimPrefix(pages.URL, "http://127.0.0.1:")
+	// A long leash: the machine may be busy with other work while the browser starts.
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/api/browser/live?tab=paced", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close(websocket.StatusNormalClosure, "")
+	ws.SetReadLimit(cdpReadLimit)
+	send := func(v any) {
+		raw, _ := json.Marshal(v)
+		if err := ws.Write(ctx, websocket.MessageText, raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A reader goroutine: a read with its own deadline would close the socket. frames takes what came within d and
+	// acks it when asked; the values are the JPEGs' pixel widths.
+	pictures := make(chan []byte, 64)
+	go func() {
+		for {
+			kind, data, err := ws.Read(ctx)
+			if err != nil {
+				close(pictures)
+				return
+			}
+			if kind == websocket.MessageBinary {
+				pictures <- data
+			}
+		}
+	}()
+	frames := func(d time.Duration, ack bool) (widths []int) {
+		timer := time.NewTimer(d)
+		defer timer.Stop()
+		for {
+			select {
+			case <-timer.C:
+				return widths
+			case data, ok := <-pictures:
+				if !ok {
+					t.Fatal("the socket closed")
+				}
+				cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
+				if err != nil {
+					t.Fatalf("not a jpeg: %v", err)
+				}
+				widths = append(widths, cfg.Width)
+				if ack {
+					send(map[string]any{"t": "ack"})
+				}
+			}
+		}
+	}
+	send(map[string]any{"t": "open", "url": site + "/moving", "w": 500, "h": 400, "dpr": 2, "ack": true})
+	// The browser starts first: its first picture is waited for and acked.
+	for start := time.Now(); len(frames(500*time.Millisecond, true)) == 0; {
+		if time.Since(start) > 20*time.Second {
+			t.Fatal("no first picture")
+		}
+	}
+	frames(500*time.Millisecond, true)
+	// Without acks the machine stops after two pictures, however much the page moves.
+	if got := frames(2500*time.Millisecond, false); len(got) == 0 || len(got) > inflightMax {
+		t.Fatalf("unacked pictures: %d (%v)", len(got), got)
+	}
+	// Acks let them go on.
+	if got := frames(1500*time.Millisecond, true); len(got) < 3 {
+		t.Fatalf("acked pictures: %d", len(got))
+	}
+	// A still page: the screencast's 1x pictures first, then the still shot in the screen's scale (2x), and no 1x
+	// picture after it while only the caret blinks.
+	send(map[string]any{"t": "nav", "url": site + "/still"})
+	got := frames(4*time.Second, true)
+	last := -1
+	for i, w := range got {
+		if w == 1000 {
+			last = i
+		}
+	}
+	if last < 0 {
+		t.Fatalf("no still shot among %v", got)
+	}
+	for _, w := range got[last+1:] {
+		if w != 1000 {
+			t.Fatalf("a 1x picture after the still shot: %v", got)
+		}
+	}
+	// A key brings the screencast back: a 1x picture comes (a still shot taken before the key may land first).
+	send(map[string]any{"t": "key", "k": "down", "key": "a", "code": "KeyA", "text": "a"})
+	send(map[string]any{"t": "key", "k": "up", "key": "a", "code": "KeyA"})
+	if got := frames(1200*time.Millisecond, true); !slices.Contains(got, 500) {
+		t.Fatalf("after a key: %v", got)
 	}
 }

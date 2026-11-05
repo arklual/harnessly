@@ -85,8 +85,13 @@ const LiveView = ({ machine, tab, url, size, theme, onPage, onControl }: ILiveVi
     socket.current = ws;
     let drawing = false;
     let pending: ArrayBuffer | null = null;
+    // Every picture is answered once it is drawn or dropped: the machine keeps at most two on the way (HRN-711).
+    const ack = () => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'ack' }));
+    };
     const draw = async (bytes: ArrayBuffer) => {
       if (drawing) {
+        if (pending) ack();
         pending = bytes;
         return;
       }
@@ -106,6 +111,7 @@ const LiveView = ({ machine, tab, url, size, theme, onPage, onControl }: ILiveVi
       } catch {
         // A frame that does not decode is skipped: the next one shows the page.
       }
+      ack();
       drawing = false;
       if (pending) {
         const next = pending;
@@ -115,7 +121,7 @@ const LiveView = ({ machine, tab, url, size, theme, onPage, onControl }: ILiveVi
     };
     ws.onopen = () => {
       const { w, h } = cssSize();
-      ws.send(JSON.stringify({ t: 'open', url, w, h, dpr: dpr() }));
+      ws.send(JSON.stringify({ t: 'open', url, w, h, dpr: dpr(), ack: true }));
       control.current({
         go: (next) => send({ t: 'nav', url: next }),
         back: () => send({ t: 'back' }),
@@ -278,21 +284,34 @@ const LiveView = ({ machine, tab, url, size, theme, onPage, onControl }: ILiveVi
   useEffect(() => {
     const el = box.current;
     if (!el) return;
+    // A trackpad gives many small turns a frame: they add up and go once per frame (HRN-711).
+    let turn: { x: number; y: number; dx: number; dy: number; m: number } | null = null;
+    let frame = 0;
+    const flush = () => {
+      frame = 0;
+      if (turn) send({ t: 'wheel', ...turn });
+      turn = null;
+    };
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       const scale = e.deltaMode === 1 ? WHEEL_LINE_PX : e.deltaMode === 2 ? cssSize().h : 1;
       const { x, y } = at(e);
-      send({
-        t: 'wheel',
-        x,
-        y,
-        dx: Math.round(e.deltaX * scale),
-        dy: Math.round(e.deltaY * scale),
-        m: modifiersOf(e),
-      });
+      const m = modifiersOf(e);
+      const dx = Math.round(e.deltaX * scale);
+      const dy = Math.round(e.deltaY * scale);
+      if (turn && turn.m === m) {
+        turn = { x, y, dx: turn.dx + dx, dy: turn.dy + dy, m };
+      } else {
+        if (turn) flush();
+        turn = { x, y, dx, dy, m };
+      }
+      if (!frame) frame = window.requestAnimationFrame(flush);
     };
     el.addEventListener('wheel', wheel, { passive: false });
-    return () => el.removeEventListener('wheel', wheel);
+    return () => {
+      el.removeEventListener('wheel', wheel);
+      window.cancelAnimationFrame(frame);
+    };
     // The handler reads the box and the size through refs: it needs no new listener per render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

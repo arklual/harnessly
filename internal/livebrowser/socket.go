@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -14,7 +15,8 @@ import (
 // The pane's socket, /api/browser/live?tab=<id>: the page's pictures come as binary messages (JPEG), everything else
 // as JSON text both ways.
 //
-//	page → machine: {t:"open", url, w, h, dpr}  the first message: the tab's page, made when there is none
+//	page → machine: {t:"open", url, w, h, dpr, ack}  the first message: the tab's page, made when there is none;
+//	                ack: true says the pane answers each picture it drew with {t:"ack"} (HRN-711)
 //	                {t:"nav", url} {t:"back"} {t:"fwd"} {t:"reload"} {t:"size", w, h, dpr} {t:"cast", on}
 //	                {t:"mouse", k:"down"|"up"|"move", x, y, b, bs, m, c} {t:"wheel", x, y, dx, dy, m}
 //	                {t:"key", k:"down"|"up", key, code, text, vk, m} {t:"text", text} {t:"copy"}
@@ -36,6 +38,7 @@ type inbound struct {
 	H    int     `json:"h"`
 	DPR  float64 `json:"dpr"`
 	On   bool    `json:"on"`
+	Ack  bool    `json:"ack"`
 	K    string  `json:"k"`
 	X    float64 `json:"x"`
 	Y    float64 `json:"y"`
@@ -78,7 +81,7 @@ func (sk *Socket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ws.SetReadLimit(socketReadLimit)
-	c := &paneConn{sk: sk, ws: ws, id: id, out: make(chan []byte, 16)}
+	c := &paneConn{sk: sk, ws: ws, id: id, out: make(chan []byte, 16), inputReady: make(chan struct{}, 1)}
 	c.run(r.Context())
 }
 
@@ -88,7 +91,13 @@ type paneConn struct {
 	id  string
 	tab *Tab
 	out chan []byte
+	// The person's input, in order, run beside the socket's reading (HRN-711).
+	imu        sync.Mutex
+	input      []inbound
+	inputReady chan struct{}
 }
+
+const maxInputQueue = 256
 
 func (c *paneConn) send(v any) {
 	raw, err := json.Marshal(v)
@@ -128,17 +137,21 @@ func (c *paneConn) run(ctx context.Context) {
 		return
 	}
 	c.tab = tab
+	tab.Paced(first.Ack)
 	go c.writer(ctx)
+	go c.inputs(ctx)
 	c.send(map[string]any{"t": "ready"})
-	if fresh && first.URL != "" {
-		c.navigate(first.URL)
-	} else if !fresh {
+	if !fresh {
 		if err := tab.Resize(first.W, first.H, first.DPR); err != nil {
 			c.fail(err.Error())
 		}
 	}
+	// The pictures start before the first address: a start during a navigation finds no page to attach to.
 	if err := tab.StartScreencast(); err != nil {
 		c.fail(err.Error())
+	}
+	if fresh && first.URL != "" {
+		c.navigate(first.URL)
 	}
 	go tab.tell()
 	go c.pump(ctx)
@@ -153,7 +166,70 @@ func (c *paneConn) run(ctx context.Context) {
 		if json.Unmarshal(data, &m) != nil {
 			continue
 		}
-		c.handle(m)
+		switch m.T {
+		case "mouse", "wheel", "key", "text":
+			// The person's input goes through its own queue: a browser call takes a while, and the reading of the
+			// socket must not wait for it (HRN-711).
+			c.queueInput(m)
+		default:
+			c.handle(m)
+		}
+	}
+}
+
+// queueInput adds an input to the queue, folding it into the last one when it can: moves replace moves, wheels add up.
+func (c *paneConn) queueInput(m inbound) {
+	c.imu.Lock()
+	if n := len(c.input); n > 0 {
+		last := &c.input[n-1]
+		switch {
+		case m.T == "mouse" && m.K == "move" && last.T == "mouse" && last.K == "move":
+			*last = m
+			c.imu.Unlock()
+			c.wake()
+			return
+		case m.T == "wheel" && last.T == "wheel" && last.M == m.M:
+			last.DX += m.DX
+			last.DY += m.DY
+			last.X, last.Y = m.X, m.Y
+			c.imu.Unlock()
+			c.wake()
+			return
+		}
+	}
+	if len(c.input) < maxInputQueue {
+		c.input = append(c.input, m)
+	}
+	c.imu.Unlock()
+	c.wake()
+}
+
+func (c *paneConn) wake() {
+	select {
+	case c.inputReady <- struct{}{}:
+	default:
+	}
+}
+
+// inputs runs the queued input in order.
+func (c *paneConn) inputs(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-c.inputReady:
+		}
+		for {
+			c.imu.Lock()
+			if len(c.input) == 0 {
+				c.imu.Unlock()
+				break
+			}
+			m := c.input[0]
+			c.input = c.input[1:]
+			c.imu.Unlock()
+			c.handle(m)
+		}
 	}
 }
 
@@ -192,12 +268,22 @@ func (c *paneConn) pump(ctx context.Context) {
 			_ = c.ws.Close(websocket.StatusNormalClosure, "")
 			return
 		case f := <-c.tab.Frames():
+			// A newer picture may come while this one waits for room: it is the one to send then.
+			if !c.tab.WaitSlot(ctx) {
+				return
+			}
+			select {
+			case newer := <-c.tab.Frames():
+				f = newer
+			default:
+			}
 			wctx, cancel := context.WithTimeout(ctx, frameWrite)
 			err := c.ws.Write(wctx, websocket.MessageBinary, f.Data)
 			cancel()
 			if err != nil {
 				return
 			}
+			c.tab.Sent()
 		case info := <-c.tab.Updates():
 			c.send(map[string]any{"t": "page", "url": info.URL, "title": info.Title, "canBack": info.CanBack,
 				"canForward": info.CanForward, "loading": info.Loading})
@@ -219,6 +305,9 @@ func (c *paneConn) handle(m inbound) {
 	t := c.tab
 	var err error
 	switch m.T {
+	case "ack":
+		t.Acked()
+		return
 	case "nav":
 		c.navigate(m.URL)
 		return
@@ -241,16 +330,20 @@ func (c *paneConn) handle(m inbound) {
 		if kind == "" {
 			return
 		}
+		t.Touched()
 		err = t.Mouse(kind, m.X, m.Y, m.B, m.BS, m.M, m.C)
 	case "wheel":
+		t.Touched()
 		err = t.Wheel(m.X, m.Y, m.DX, m.DY, m.M)
 	case "key":
+		t.Touched()
 		kind := map[string]string{"down": "keyDown", "up": "keyUp"}[m.K]
 		if kind == "" || len(m.Key) > 32 || len(m.Code) > 32 || len(m.Text) > 16 {
 			return
 		}
 		err = t.Key(kind, m.Key, m.Code, m.Text, m.VK, m.M)
 	case "text":
+		t.Touched()
 		if utf8.RuneCountInString(m.Text) > maxTextIn {
 			return
 		}
