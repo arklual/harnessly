@@ -93,6 +93,9 @@ interface IChatViewProps {
   onOpenTerminal?: (() => void) | null;
 }
 
+/** Where the chat's chips, links and cards open: a host without a right pane of its own passes its pane's. */
+export type TChatOpeners = Pick<IChatViewProps, 'onOpenFile' | 'onOpenOutput' | 'onOpenRef'>;
+
 interface IGateOfProps {
   machine: MachineId;
   conv: ConvId;

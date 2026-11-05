@@ -31,6 +31,7 @@ import {
 import { openPreview, slotNonce } from '@/next/core/net/preview';
 import { slotLeases } from '@/next/features/pane/slot-lease';
 import type { IStageOptions } from '@/next/bindings/site-stage';
+import type { TChatOpeners } from '@/next/bindings/chat-view';
 import { usePaneChatStage, useSiteOnlyStage, type IStageWithChat } from '@/next/bindings/pane-stage';
 import { useTabState, useTabTitle } from '@/next/stores/tabs';
 import { useChatPaneView } from '@/next/stores/pane-state';
@@ -111,6 +112,8 @@ export interface IDesignlySiteProps {
   onMode?: (edit: boolean) => void;
   /** The right pane of the design's chat, as a chat has it: its button in the design's strip; null without a chat. */
   toolPane?: { open: boolean; onToggle: () => void } | null;
+  /** Where a link, a file or a card of the design's chat opens: the pane beside the design, as a chat's open there. */
+  open?: TChatOpeners;
 }
 
 /** The design in the right pane: the chat it sits beside edits it; the way back is to the library. */
@@ -145,6 +148,7 @@ const DesignlySiteBody = ({
   edit = false,
   onMode,
   toolPane = null,
+  open,
   pane,
 }: IBodyProps) => {
   // The library the home has just read starts the design: its page is asked for at once, the library is read anew behind.
@@ -338,6 +342,7 @@ const DesignlySiteBody = ({
     pageUrl: boardHref(id, shownPath),
     port: project?.port ?? null,
     onOpenDrawer,
+    open,
   });
 
   const current = tabs.find((x) => x.id === tab) ?? tabs[0];

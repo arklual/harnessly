@@ -537,6 +537,12 @@ const Shell = ({ owner }: IShellProps) => {
     paneStrip,
     route.kind === ROUTE.site,
   );
+  // A full-screen design has no chat page around it: its chat opens links, files and cards in the pane beside it.
+  const designOpeners = {
+    onOpenRef: pane.openRef,
+    onOpenFile: pane.openFile,
+    onOpenOutput: pane.openOutput,
+  };
   const projectDialog = useProjectDialog(model.active, model.personSidebar);
   const projectSettings = useProjectSettingsDialog(model.active, model.personSidebar);
   const resumeDialog = useResumeDialog(model.active, machineName, now, (id) =>
@@ -995,6 +1001,7 @@ const Shell = ({ owner }: IShellProps) => {
                 goTo({ ...route, ...(edit ? { edit: true } : { edit: undefined }) }, { replace: true })
               }
               toolPane={pane.header}
+              open={designOpeners}
               onToggleMax={null}
               onOpenDrawer={() => setDrawerOpen(true)}
               onMissing={() => goTo({ kind: ROUTE.designly }, { replace: true })}
