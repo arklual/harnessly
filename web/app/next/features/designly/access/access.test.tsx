@@ -428,6 +428,7 @@ describe('no access', () => {
     const stranger = {
       project: 'p1',
       role: null,
+      owner: null,
       ownerName: 'Boss',
       team: 'none' as const,
       canManage: false,
