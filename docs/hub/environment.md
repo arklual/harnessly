@@ -75,7 +75,7 @@ type EnvResponse = {
   // How far the list got: the screen's working machines (not revoked or disabled; of the team when `team` is set),
   // those that reported what they hold, those whose hash is the one the hub computes for them now.
   // A machine whose list is empty counts as current without a report: the hub sends no first empty list.
-  delivery: { machines: number; reported: number; current: number; lastAt: string | null };
+  delivery: { machines: number; reported: number; current: number; lastAt: string | null } | null;   // null past 200 working machines
 };
 type EnvLayer = {
   layer: 'org' | 'tenant' | 'team'; scopeId: string; tenantId: string;  // tenantId "" on the organization layer
@@ -204,7 +204,7 @@ logged in, Linux scripts run in order. Machines are Linux only. Types: `internal
 | --- | --- |
 | `repo` | `url`, `branch` (as before), `dir` (the folder on the machine: `~/…` or relative to the home; empty: `~/code/<name of the repository>`) |
 | `access` | `service` (`gitlab` or `github`), `host` (empty: `gitlab.com` / `github.com`), `secret` (the safe's name of the token; empty: `gitlab-token` / `github-token`) |
-| `script` | `from` (`text`, `repo`, `file`, `url`); `body` (the commands for `text`, the file's text for `file`, ≤ 48 KiB); `fileName` (for `file`); `repo` (the item id of a `repo` of the list, for `repo`), `repoUrl` + `branch` (a repository outside the list, cloned only to run the script); `path` (the file in the repository); `url` (for `url`, http or https); `run` (how to start it, ≤ 4 KiB, lines run in order; empty: `bash <file>`); `rerun` (`once` or `check`); `check` (for `check`: a command, exit 0 means ready); `secrets` (≤ 16 names of the safe, `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`) |
+| `script` | `from` (`text`, `repo`, `file`, `url`); `body` (the commands for `text`, the file's text for `file`, ≤ 48 KiB); `fileName` (for `file`); `repo` (the item id of a `repo` of the list, for `repo`), `repoUrl` + `branch` (a repository outside the list, cloned only to run the script); `path` (the file in the repository); `url` (for `url`, https only); `run` (how to start it, ≤ 4 KiB, lines run in order; empty: `bash <file>`); `rerun` (`once` or `check`); `check` (for `check`: a command, exit 0 means ready); `secrets` (≤ 16 names of the safe, `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`) |
 
 A script that calls `brew` is refused (400, `details.field` `source.body` or `source.run`): the machines are Linux.
 
@@ -245,14 +245,22 @@ script's check again), `check` (only look; nothing changes), `sandbox` (the whol
 with an empty home; nothing of the machine changes). Agent ↔ hub:
 
 - `env.run` (hub → agent) `{runId, mode, items?, by?}` → `{runId, accepted: true}` at once. `items` only for `sandbox`
-  (a draft that is not saved). Needs the machine's policy `setup` (on by default on the machine's own link; an observe
-  link serves it too: the runtime that does it is the person's own). `busy` while another run of the machine goes.
+  (a draft that is not saved). Whether a machine serves it, and the setup kinds at all, is the machine's own choice:
+  an own link follows the policy `setup` (a policy file without the key means off); an observe link serves `env.run`
+  and the setup kinds only when the machine's operator opts in with `AGENT_HUB_SETUP=on`. A machine that serves them
+  advertises `environment.setup` in `hello`, and only while its runtime's setup runner is alive (the runtime
+  heartbeats; when it stops, the agent takes the feature away and the hub stops sending it the setup kinds). `busy`
+  while another run of the machine goes.
 - `env.run` (agent → hub, event) `{"event":"env.run","run":EnvRun}` when a step changes and at the end; the same
   `runId` replaces. After a connect the agent sends the runs of the last 24 hours again; the hub upserts.
 - `env.state` keeps saying how each item went; for the setup kinds the status is the runtime's for the list held
   (`pending` «машина ещё настраивается» until it worked on that list).
 
-Runs are kept 14 days on the machine and on the hub (`env_runs`).
+Runs are kept 14 days on the machine and on the hub (`env_runs`). A run the hub holds as `running` that nothing has
+updated for 30 minutes is ended by the hub as `error` («машина не ответила»); the hub looks every 5 minutes. The hub
+keeps at most 30 runs of their own a machine starts per hour (`apply`), and at most 512 KiB of steps per run (the logs of
+the oldest steps are dropped first); a run beyond that is dropped. A run id is kept only for the machine it belongs to,
+and a run of the modes `update`, `check` and `sandbox` only if the hub asked that machine for it.
 
 ### Endpoints
 
@@ -272,12 +280,16 @@ type EnvRunRow = { id: string; machine: { id: string; name: string }; person: { 
   steps: { itemId: string; kind: Kind; name: string; status: string; message: string | null; exit: number | null;
     ms: number; log?: string }[] };
 type MeMachine = { id: string; name: string; online: boolean; setup: boolean;   // setup: has environment.setup
+  team: { id: string; name: string } | null;   // the team whose list it holds
   current: boolean;          // holds the list the hub computes for it now
   failed: number;            // setup items in error or waiting for the person
   lastRun: EnvRunRow | null };
 ```
 
-`GET /api/me/env` gets `outdated: boolean` (some machine of theirs in the tenant is not current or has a failed item)
+`MeMachine.team` is `{id, name}` of the team whose list the machine holds (null: no team). `failed` counts the setup
+items in `error` and those `pending` with the ask «положите токен … в сейф». `GET /api/me/env` gets `outdated: boolean`
+(some machine of theirs in the tenant that serves the setup is not current or has a failed item; a machine with
+`setup: false` is not counted)
 and `machines: MeMachine[]`.
 
 ### Who writes the catalog
@@ -286,6 +298,34 @@ An organization admin writes any item. A tenant admin or a team lead creates ite
 /api/orgs/{org}/catalog` takes `owner: {layer, scopeId}` (default the organization); the item is changed and archived
 by the managers of its owner layer and by organization admins. `CatalogItem` gets `owner: {layer, scopeId} | null`
 (null: the organization). The screen's «Редактор команды» is the team's lead.
+
+**Secrets and accesses are the organization admins'.** A script that takes `secrets` from the safe, and every `access`
+item, are allowed only in items of the organization (`owner` null): a team lead or a tenant admin could otherwise read
+the members' tokens through a script. `POST`/`PATCH /catalog` with an `owner` refuses them with 400, `details.field`
+`source.secrets` (or `kind` for an access): «Токены из сейфа и доступы подключает админ организации». The same holds for
+`hub env-seed` and for the drafts of `POST /env/try` (a draft of anybody but an organization admin, or of an owned
+item, with secrets or of the kind access, is refused).
+
+An item with an owner (`owner` not null) can be carried only by the entries of exactly that layer and scope: `POST
+/api/orgs/{org}/env/entries` refuses another one with 400 `itemId` («Этот пункт принадлежит другому слою — скопируйте
+его»), and the resolver skips such an entry. An item of the organization (`owner` null) goes into any layer. «Copy from
+another team» is a new item (`POST /catalog` with `owner`). Otherwise whoever edits a team's item could change what
+runs on the machines of wider layers.
+
+### Details of the answers
+
+- `POST /env/try`: `409 conflict` with `details.reason` `no_machine` when the asker has no online machine with
+  `environment.setup` (or the `machineId` is not one of them). The list sent is the layer's own with the draft; a new
+  draft script goes last. The run row is stored as `running` at once; the machine's `env.run` events replace it.
+- The hub keeps an `env.run` event only for a run of that machine: a run it asked for (`update`, `check`, `sandbox`) must
+  already have a row of the same machine, an `apply` run may be new; a run id held by another machine is dropped.
+- `POST /api/me/env/run` with no online machine: 409 `no_machine`. `MeMachine.current` is true when the machine reported
+  the hash the hub computes for it now (and for a machine whose list is empty, always).
+- Script `source.url` is https only. `repoUrl` and the repository's `url` are https or ssh (`ssh://git@host/…` is fine,
+  a password never is).
+- `hub env-seed --file env.yaml [--dry-run]` moves catalog items (`kind`, `name`, `hint`, `source`, `owner`) and entries
+  (`layer`, `tenant`, `team`, `item`, `pinned`, `disabled`, `audience`, `position`) of organizations named by slug, matched
+  by (kind, name) and (layer, scope, item); in a script `source.repo` may be the repository item's name.
 
 ## Storage
 

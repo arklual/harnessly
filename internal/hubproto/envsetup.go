@@ -20,7 +20,9 @@ const (
 
 	// FeatureEnvSetup is in `hello` when the agent hands the setup kinds to its runtime and serves env.run. The hub sends
 	// script and access items, and the order of the list, only to such a machine: an older agent would refuse a list
-	// whose items it cannot hash the same way.
+	// whose items it cannot hash the same way. It is the machine's own choice: an own link follows the policy `setup` (a
+	// policy file without the key means off), an observe link needs AGENT_HUB_SETUP=on, and the agent advertises the
+	// feature only while the runtime's setup runner heartbeats.
 	FeatureEnvSetup = "environment.setup"
 
 	// OpEnvRun asks the machine for a run: {runId, mode, items?}. Answered at once with {runId, accepted}; the run's
