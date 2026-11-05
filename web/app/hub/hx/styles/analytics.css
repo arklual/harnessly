@@ -51,7 +51,7 @@
     color-mix(in srgb, var(--t-text-primary) 4%, transparent) 70%
   );
   background-size: 300% 100%;
-  animation: an-shimmer 1.4s linear infinite;
+  animation: hx-shimmer 1.4s linear infinite;
   pointer-events: none;
 }
 .ad .anx-viz[data-wait='1'] > * {
@@ -62,14 +62,6 @@
 }
 .ad .anx-viz[data-stale='1'] > * {
   opacity: 0.55;
-}
-@keyframes an-shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: 0 0;
-  }
 }
 
 /* A card with nothing to show says so in one line. */
@@ -172,4 +164,25 @@
   font: var(--t-font-ui-xs);
   color: var(--t-text-muted);
   font-weight: 400;
+}
+
+/* Быстрый период в днях и поля дат (флаг ui.hx.live). */
+.ad .an-quick {
+  margin-right: 8px;
+}
+.ad .an-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+}
+.ad .an-dates__f {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-sm);
+}
+.ad .an-dates__f input {
+  min-width: 0;
 }

@@ -18,7 +18,7 @@ import {
   compareNameOf,
   decodePeriod,
   encodePeriod,
-  nameOf,
+  periodNameOf,
   type PickerState,
   queryOf,
 } from './analytics/period';
@@ -117,7 +117,7 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
     () => queryOf(frame.weeks, picker),
     // The ranges decide the query; a click that only moves the open tab does not ask again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [frame.weeks, picker.a, picker.b],
+    [frame.weeks, picker.a, picker.b, picker.free],
   );
   const dKey = dataKey(query);
   const data = useAnswer(
@@ -138,7 +138,7 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
   // The series is fetched while the pointer is still on the tile, so the click finds it ready.
   const warm = useCallback((id: KpiId) => void store.chart(query, id).catch(() => undefined), [store, query]);
 
-  const nowName = nameOf(frame.weeks, picker.a, { month: true });
+  const nowName = periodNameOf(frame.weeks, picker);
   const prevName = compareNameOf(frame.weeks, picker);
   const nowLabel = `${nowName.title.toLowerCase()} (${nowName.dates})`;
   const prevLabel = `${prevName.title.toLowerCase()} (${prevName.dates})`;
