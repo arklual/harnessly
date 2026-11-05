@@ -76,6 +76,10 @@ type hub struct {
 	metrics  *sampler
 	restarts *restarter
 
+	// runsSent is the time of each run file as it was last sent to the hub (env.run).
+	runsMu   sync.Mutex
+	runsSent map[string]time.Time
+
 	mu      sync.Mutex
 	checks  map[string]hubproto.ProviderCheck // the last provider check of each agent, for its status
 	emitted []hubproto.AgentStatus            // the statuses the hub was last told
@@ -198,6 +202,7 @@ func (h *hub) start(ctx context.Context) error {
 	h.goBG(func() { every(ctx, linkStateEvery, false, h.heartbeat) })
 	h.goBG(func() { every(ctx, agentsEvery, false, func() { h.refreshAgents(false) }) })
 	h.goBG(func() { every(ctx, preflightEvery, false, h.sendPreflight) })
+	h.goBG(func() { h.watchEnvSetup(ctx) })
 	h.startUsage()
 	h.startMetrics()
 	return nil
@@ -300,6 +305,7 @@ func (h *hub) linkUp(l *link) {
 	if rev, _ := h.environment.Held(); rev > 0 {
 		h.emit(hubproto.EventEnvState, "state", h.environment.State()) // how the held list went, for a hub that lost it
 	}
+	h.goBG(func() { h.shipRuns(true) }) // the runs of the last day, for a hub that lost them
 }
 
 func (h *hub) linkDown(l *link) {
@@ -393,6 +399,10 @@ func (h *hub) hello() hubproto.Hello {
 		features = append(features, hubproto.FeatureUsage)
 	}
 	features = append(features, hubproto.FeatureEnvironment)
+	// The runtime ships in the same release and does the setup; an own link takes it only under the policy's `setup`.
+	if h.observe || h.policy.Current().Setup {
+		features = append(features, hubproto.FeatureEnvSetup)
+	}
 	if !h.observe {
 		features = append(features, hubproto.FeatureBudget)
 	}

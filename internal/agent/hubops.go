@@ -128,6 +128,15 @@ func (h *hub) handle(l *link, req map[string]json.RawMessage) (any, func(), erro
 			return nil, nil, h.allow(op, false, "the hub's limits")
 		}
 		return h.opBudget(req)
+	case hubproto.OpEnvRun:
+		// Served on an observe link too: the setup is done by the person's own runtime, and what the hub's administrators
+		// put in the person's environment is already decided on the hub. An own link asks the policy's `setup`.
+		if !h.observe {
+			if err := h.allow(op, pol.Setup, "setting the machine up from the environment list"); err != nil {
+				return nil, nil, err
+			}
+		}
+		return h.opEnvRun(req)
 	case hubproto.OpEnvSet:
 		// Served on an observe link too: the list is applied only into the link's own folder (a plugin the runtime adds
 		// to new chats) and changes nothing the cluster set up.

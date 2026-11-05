@@ -1,0 +1,159 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ly-solutions/harnessly/internal/hubproto"
+)
+
+// The machine setup of the environment list (docs/hub/environment.md, «Machine setup») is done by the runtime, which runs
+// as the person and holds the safe; this agent is sandboxed and runs nothing of the hub's choosing. It is the courier:
+// the list is in environment.json (already), a run the hub asks for goes to environment-requests/<runId>.json, and what
+// the runtime writes back (environment-setup.json, environment-runs/<runId>.json) is told to the hub.
+
+const (
+	envSetupPoll     = 2 * time.Second
+	envRunsResend    = 24 * time.Hour
+	envRunItemsMax   = 500
+	envRunRequestMax = 4 << 20
+)
+
+// readSetupState is the runtime's account of the setup; the zero value when there is none.
+func (k *envKeeper) readSetupState() hubproto.EnvSetupState {
+	var st hubproto.EnvSetupState
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(k.path), hubproto.EnvSetupFile))
+	if err != nil || json.Unmarshal(raw, &st) != nil {
+		return hubproto.EnvSetupState{}
+	}
+	return st
+}
+
+// setupStatuses are the outcomes of the setup items for the list whose hash is hash: the runtime's when it worked on
+// that very list, else everything waits.
+func (k *envKeeper) setupStatuses(hash string) map[string]hubproto.EnvApplied {
+	st := k.readSetupState()
+	if st.Hash == "" || st.Hash != hash {
+		return nil
+	}
+	out := map[string]hubproto.EnvApplied{}
+	for _, a := range st.Items {
+		out[a.ItemID] = a
+	}
+	return out
+}
+
+// setupFileSig is what changed when the runtime wrote its account.
+func (k *envKeeper) setupFileSig() string {
+	info, err := os.Stat(filepath.Join(filepath.Dir(k.path), hubproto.EnvSetupFile))
+	if err != nil {
+		return ""
+	}
+	return info.ModTime().String() + "/" + strconv.FormatInt(info.Size(), 10)
+}
+
+// watchEnvSetup tells the hub when the runtime's account changes what an item's outcome is.
+func (h *hub) watchEnvSetup(ctx context.Context) {
+	last := h.environment.setupFileSig()
+	t := time.NewTicker(envSetupPoll)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if sig := h.environment.setupFileSig(); sig != last {
+			last = sig
+			if h.environment.Reapply() {
+				h.emit(hubproto.EventEnvState, "state", h.environment.State())
+			}
+		}
+		h.shipRuns(false)
+	}
+}
+
+// shipRuns sends the runs the runtime has written or rewritten since they were last sent as env.run events. With all, it
+// sends every run of the last 24 hours (a link just came up). It only looks at the files' times; what changed is read.
+func (h *hub) shipRuns(all bool) {
+	dir := filepath.Join(h.dir, hubproto.EnvRunsDir)
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	h.runsMu.Lock()
+	defer h.runsMu.Unlock()
+	if h.runsSent == nil {
+		h.runsSent = map[string]time.Time{}
+	}
+	for _, e := range ents {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || time.Since(info.ModTime()) > envRunsResend {
+			continue
+		}
+		if !all && h.runsSent[name].Equal(info.ModTime()) {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, name))
+		var run hubproto.EnvRun
+		if err != nil || json.Unmarshal(raw, &run) != nil || run.RunID+".json" != name {
+			continue // half-written or not ours; the next write is looked at again
+		}
+		h.runsSent[name] = info.ModTime()
+		h.emit(hubproto.EventEnvRun, "run", run)
+	}
+}
+
+// opEnvRun takes a run of the machine setup from the hub: the request goes to the runtime as a file, the answer is at once.
+func (h *hub) opEnvRun(req map[string]json.RawMessage) (any, func(), error) {
+	runID, _ := field[string](req, "runId")
+	mode, _ := field[string](req, "mode")
+	by, _ := field[string](req, "by")
+	items, _ := field[[]hubproto.EnvItem](req, "items")
+	switch {
+	case !hubproto.EnvRunIDRe.MatchString(runID):
+		return nil, nil, invalid("runId is not a plain id")
+	case !hubproto.ValidRunMode(mode) || mode == hubproto.RunApply:
+		return nil, nil, invalid("mode must be update, check or sandbox")
+	case len(items) > envRunItemsMax:
+		return nil, nil, invalid("too many items")
+	case len(items) > 0 && mode != hubproto.RunSandbox:
+		return nil, nil, invalid("items are only for a sandbox run")
+	case len(by) > 200:
+		return nil, nil, invalid("by is too long")
+	}
+	for _, it := range items {
+		if !envItemID.MatchString(it.ItemID) {
+			return nil, nil, invalid("an item id is not a plain name")
+		}
+		if len(it.Source) > envMaxSource {
+			return nil, nil, invalid("an item's source is too large")
+		}
+	}
+	path := filepath.Join(h.dir, hubproto.EnvRequestsDir, runID+".json")
+	if _, err := os.Stat(path); err == nil {
+		return nil, nil, hubproto.Errf(hubproto.CodeBusy, "a run %s waits to start", runID)
+	}
+	if _, err := os.Stat(filepath.Join(h.dir, hubproto.EnvRunsDir, runID+".json")); err == nil {
+		return nil, nil, hubproto.Errf(hubproto.CodeBusy, "a run %s is known already", runID)
+	}
+	raw, err := json.Marshal(hubproto.EnvRunRequest{RunID: runID, Mode: mode, Items: items, By: by, At: time.Now().UnixMilli()})
+	if err != nil || len(raw) > envRunRequestMax {
+		return nil, nil, invalid("the request is too large")
+	}
+	if err := writeFileAtomic(path, raw); err != nil {
+		h.audit.Record(hubproto.OpEnvRun, false, map[string]any{"mode": mode})
+		return nil, nil, err
+	}
+	h.audit.Record(hubproto.OpEnvRun, true, map[string]any{"runId": runID, "mode": mode, "items": len(items)})
+	return map[string]any{"runId": runID, "accepted": true}, nil, nil
+}
