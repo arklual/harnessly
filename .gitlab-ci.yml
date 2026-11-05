@@ -438,8 +438,9 @@ build:
           "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/agent/${CI_COMMIT_TAG#v}/$(basename "$f")"
       done
     - echo "RUNTIME_VERSION=${CI_COMMIT_TAG#v}" > release.env
+  # Only the dotenv: the binaries live in the package registry. As job artifacts they were the latest artifacts of
+  # their tag ref, which GitLab keeps forever: ~190 MB on every tag, 15 GB on 05.11 (HRN-568).
   artifacts:
-    paths: [dist/]
     reports:
       dotenv: release.env
 
