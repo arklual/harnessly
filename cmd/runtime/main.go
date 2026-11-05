@@ -146,6 +146,10 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	// addresses and tokens come with them when boards or artifacts are configured.
 	paneEnv := func(conversation string) []string {
 		env := []string{"HARNESSLY_DATA_DIR=" + cfg.DataDir}
+		// The machine's own documentation folders, so `harnessly docs add` writes where the /help page reads.
+		if dirs := os.Getenv("HARNESSLY_DOCS_DIR"); dirs != "" {
+			env = append(env, "HARNESSLY_DOCS_DIR="+dirs)
+		}
 		if integ.Enabled() {
 			env = append(env, integ.AgentEnv(conversation)...)
 		}

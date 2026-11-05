@@ -502,7 +502,7 @@ const Shell = ({ owner }: IShellProps) => {
       icon: 'book-open',
       label: t('next.sidebar.help'),
       current: route.kind === ROUTE.help,
-      onSelect: () => openScreen({ kind: ROUTE.help, page: null }),
+      onSelect: () => openScreen({ kind: ROUTE.help, section: null, page: null }),
     },
   ];
 
@@ -951,6 +951,7 @@ const Shell = ({ owner }: IShellProps) => {
         <HelpPage
           key={model.active}
           machine={model.active}
+          section={route.section}
           page={route.page}
           anchor={route.anchor ?? null}
           onOpenDrawer={() => setDrawerOpen(true)}
