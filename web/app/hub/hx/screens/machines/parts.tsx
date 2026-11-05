@@ -5,6 +5,7 @@ import type { MachineGroup, OrgMachine } from '../../../org/api/machines';
 import { Bars } from '../../charts/bars';
 import { Meter } from '../../charts/meter';
 import { Strip } from '../../charts/strip';
+import { Count } from '../../live';
 import { Btn, Icon, initial } from '../../ui';
 import { useRowOpen } from './open';
 import {
@@ -42,7 +43,9 @@ export const Tiles = ({ tiles }: { tiles: readonly Tile[] }) => (
               {t.strip ? <Strip parts={t.strip} /> : <Bars values={t.bars ?? []} />}
             </span>
             <span className="sx-tile__label">{t.label}</span>
-            <span className="sx-tile__value">{t.value}</span>
+            <span className="sx-tile__value">
+              <Count text={t.value} />
+            </span>
           </div>
         ))}
       </div>

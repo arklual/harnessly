@@ -8,6 +8,8 @@ import { navigate } from '../lib/router';
 import { useSession } from '../lib/session';
 import { useOrg } from '../org/context';
 import { ROLE_LABEL, type TenantRef } from '../org/types';
+import { liveOn } from './flag';
+import { LiveCtx } from './live';
 import { navOf } from './nav';
 import { Btn, Icon, initial, LayerCtx, usePop } from './ui';
 
@@ -321,50 +323,58 @@ const useHxTheme = (): 'light' | 'dark' => {
 export const HxShell = ({ children }: { children: ReactNode }) => {
   const theme = useHxTheme();
   const [layer, setLayer] = useState<HTMLDivElement | null>(null);
-  const { section } = useOrg();
+  const { section, shell } = useOrg();
+  const live = liveOn(shell.features);
   // The phone menu is open for the screen it was opened on: going to another screen closes it.
   const [sideOn, setSideOn] = useState<string | null>(null);
   const side = sideOn === section;
   const setSide = (open: boolean) => setSideOn(open ? section : null);
   return (
-    <div className="hx-root hx-app ad" data-hx-theme={theme} data-hxh-side={side ? 'open' : undefined}>
-      <Btn
-        className="hxh-menu"
-        variant="ghost"
-        size="sm"
-        shape="icon"
-        aria-label="Меню"
-        onClick={() => setSide(true)}
+    <LiveCtx.Provider value={live}>
+      <div
+        className="hx-root hx-app ad"
+        data-hx-theme={theme}
+        data-live={live ? '1' : undefined}
+        data-hxh-side={side ? 'open' : undefined}
       >
-        <Icon i="menu" />
-      </Btn>
-      <div className="hxh-side-scrim" onClick={() => setSide(false)} />
-      <aside className="hx-sidebar">
-        <div className="hx-brand">
-          <span className="hx-brand__mark">
-            <span className="hx-orb" />
-          </span>
-          <span className="hx-brand__name">harnessly</span>
-          <span className="hx-spacer" />
-          <span className="ad-hubtag">хаб</span>
-        </div>
-        <Switcher />
-        <Nav onPick={() => setSide(false)} />
-        <div className="hx-spacer" />
-        <Workspace onPick={() => setSide(false)} />
-        <User />
-      </aside>
-      <main className="hx-main" data-view="settings">
-        <section className="hx-set" data-page="true">
-          <div className="hx-set__page">
-            <div className="hx-set__page-in">
-              <LayerCtx.Provider value={layer}>{children}</LayerCtx.Provider>
-            </div>
+        <Btn
+          className="hxh-menu"
+          variant="ghost"
+          size="sm"
+          shape="icon"
+          aria-label="Меню"
+          onClick={() => setSide(true)}
+        >
+          <Icon i="menu" />
+        </Btn>
+        <div className="hxh-side-scrim" onClick={() => setSide(false)} />
+        <aside className="hx-sidebar">
+          <div className="hx-brand">
+            <span className="hx-brand__mark">
+              <span className="hx-orb" />
+            </span>
+            <span className="hx-brand__name">harnessly</span>
+            <span className="hx-spacer" />
+            <span className="ad-hubtag">хаб</span>
           </div>
-        </section>
-      </main>
-      <div className="hxh-layer" ref={setLayer} />
-    </div>
+          <Switcher />
+          <Nav onPick={() => setSide(false)} />
+          <div className="hx-spacer" />
+          <Workspace onPick={() => setSide(false)} />
+          <User />
+        </aside>
+        <main className="hx-main" data-view="settings">
+          <section className="hx-set" data-page="true">
+            <div className="hx-set__page">
+              <div className="hx-set__page-in">
+                <LayerCtx.Provider value={layer}>{children}</LayerCtx.Provider>
+              </div>
+            </div>
+          </section>
+        </main>
+        <div className="hxh-layer" ref={setLayer} />
+      </div>
+    </LiveCtx.Provider>
   );
 };
 

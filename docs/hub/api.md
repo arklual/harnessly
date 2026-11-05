@@ -239,6 +239,7 @@ off. A choice made by this process is seen at once, one made by another replica 
 | Flag | Switches on |
 | --- | --- |
 | `ui.hx` | the new interface, and the background signal checker for the organization ([analytics.md](analytics.md#signals-требует-внимания)) |
+| `ui.hx.live` | the lively hub: the common motion on every screen, free periods, sortable tables, the «Инструменты» screen |
 | `org.events` | the organization's live stream, «Organization events» below |
 | `env` | the machines' environment screen |
 | `catalog` | the catalog of tools and skills |
