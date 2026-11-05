@@ -55,6 +55,10 @@ type Runner struct {
 	Fetch  func(ctx context.Context, url string) ([]byte, error)
 	Now    func() time.Time
 	Getenv func(string) string
+	// Version is the runtime's, for the heartbeat.
+	Version string
+	// Free says how many bytes are free on the disk of path; nil asks the system.
+	Free func(path string) (uint64, error)
 	// Poll is how often the link folder is looked at (3 s).
 	Poll time.Duration
 	// Log is the runtime's log: level, message, key/value pairs.
@@ -64,6 +68,7 @@ type Runner struct {
 	waited     []string
 	waitedHash string
 	lastPrune  time.Time
+	lastBeat   time.Time
 }
 
 const (
@@ -75,6 +80,12 @@ const (
 	fetchMax      = 1 << 20
 	defaultPoll   = 3 * time.Second
 	pruneEvery    = time.Hour
+	// retryEvery: a machine whose last apply left something undone is tried again this often, and only such a machine.
+	retryEvery = 30 * time.Minute
+	// requestTTL: a request nobody took up in this time is answered with an error rather than run late.
+	requestTTL = 10 * time.Minute
+	// minFree is what a clone or a sandbox run needs on the disk.
+	minFree = 2 << 30
 )
 
 func (r *Runner) now() time.Time {

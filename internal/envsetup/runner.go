@@ -68,15 +68,14 @@ func (r *Runner) Tick(ctx context.Context) {
 		return
 	}
 	r.pruneRuns()
+	r.beat()
 	if !r.allowed() {
 		// The agent has not said the policy allows the setup (or says it does not): nothing runs, and a request that is
-		// there is dropped rather than kept for the day the policy opens.
-		if _, path, ok := r.nextRequest(); ok {
-			r.logf("warn", "envsetup: request dropped, the machine's policy does not allow the setup", "file", filepath.Base(path))
-			_ = os.Remove(path)
-		}
+		// there is answered with an error rather than kept for the day the policy opens.
+		r.refuseRequests("настройка машины выключена на этой машине (политика setup)", false)
 		return
 	}
+	r.refuseRequests("машина не взялась за запуск вовремя", true)
 	if req, path, ok := r.nextRequest(); ok {
 		r.runRequest(ctx, req, path)
 		return
@@ -86,7 +85,7 @@ func (r *Runner) Tick(ctx context.Context) {
 		return
 	}
 	st := r.readState()
-	if st.Hash == h.Hash && !r.secretArrived(h.Hash) {
+	if st.Hash == h.Hash && !r.secretArrived(h.Hash) && !r.retryDue(st) {
 		return
 	}
 	items := setupItems(h.Items)
@@ -101,6 +100,32 @@ func (r *Runner) Tick(ctx context.Context) {
 	}
 	id := "apply-" + short(h.Hash) + "-" + fmt.Sprint(r.now().UnixMilli())
 	r.execute(ctx, hubproto.EnvRunRequest{RunID: id, Mode: hubproto.RunApply, At: r.now().UnixMilli()}, h.Hash, items, "")
+}
+
+// retryDue: the list was worked on, something in it is not done (an error, or waiting), and the last work was half an
+// hour ago. A machine where everything is done is left alone.
+func (r *Runner) retryDue(st hubproto.EnvSetupState) bool {
+	if st.At == 0 || r.now().Sub(time.UnixMilli(st.At)) < retryEvery {
+		return false
+	}
+	for _, it := range st.Items {
+		if it.Status != hubproto.EnvOK {
+			return true
+		}
+	}
+	return false
+}
+
+// beat writes the runtime's heartbeat (hubproto.EnvRunnerFile) every 30 seconds.
+func (r *Runner) beat() {
+	now := r.now()
+	if !r.lastBeat.IsZero() && now.Sub(r.lastBeat) < hubproto.EnvRunnerBeatEvery {
+		return
+	}
+	r.lastBeat = now
+	if err := writeJSON(filepath.Join(r.LinkDir, hubproto.EnvRunnerFile), hubproto.EnvRunnerBeat{PID: os.Getpid(), Version: r.Version, At: now.UnixMilli()}); err != nil {
+		r.logf("warn", "envsetup: heartbeat not written", "error", err.Error())
+	}
 }
 
 // allowed is the agent's word (hubproto.EnvAllowFile); a missing or unreadable file is a no.
@@ -245,34 +270,84 @@ func (r *Runner) pruneRuns() {
 	}
 }
 
-// nextRequest is the oldest request of the hub that can be read. A file that cannot is removed: it would be met again
-// every three seconds.
-func (r *Runner) nextRequest() (hubproto.EnvRunRequest, string, bool) {
+type requestFile struct {
+	path string
+	mod  time.Time
+}
+
+// requestFiles are the requests of the hub, the oldest first.
+func (r *Runner) requestFiles() []requestFile {
 	dir := filepath.Join(r.LinkDir, hubproto.EnvRequestsDir)
 	ents, err := os.ReadDir(dir)
 	if err != nil {
-		return hubproto.EnvRunRequest{}, "", false
+		return nil
 	}
-	type cand struct {
-		path string
-		mod  time.Time
-	}
-	var cands []cand
+	var out []requestFile
 	for _, e := range ents {
 		if info, err := e.Info(); err == nil && !e.IsDir() && strings.HasSuffix(e.Name(), ".json") {
-			cands = append(cands, cand{filepath.Join(dir, e.Name()), info.ModTime()})
+			out = append(out, requestFile{filepath.Join(dir, e.Name()), info.ModTime()})
 		}
 	}
-	sort.Slice(cands, func(i, j int) bool { return cands[i].mod.Before(cands[j].mod) })
-	for _, c := range cands {
-		var req hubproto.EnvRunRequest
-		raw, err := os.ReadFile(c.path)
-		if err == nil && json.Unmarshal(raw, &req) == nil && req.RunID+".json" == filepath.Base(c.path) &&
-			hubproto.EnvRunIDRe.MatchString(req.RunID) && hubproto.ValidRunMode(req.Mode) {
-			return req, c.path, true
+	sort.Slice(out, func(i, j int) bool { return out[i].mod.Before(out[j].mod) })
+	return out
+}
+
+func readRequest(path string) (hubproto.EnvRunRequest, bool) {
+	var req hubproto.EnvRunRequest
+	raw, err := os.ReadFile(path)
+	ok := err == nil && json.Unmarshal(raw, &req) == nil && req.RunID+".json" == filepath.Base(path) &&
+		hubproto.EnvRunIDRe.MatchString(req.RunID) && hubproto.ValidRunMode(req.Mode)
+	return req, ok
+}
+
+// refuse answers a request that will not be run with a run of its own that says so, and removes the request: the hub
+// must hear about it, not wait. A file whose run id cannot be told is only removed and logged.
+func (r *Runner) refuse(f requestFile, msg string) {
+	req, ok := readRequest(f.path)
+	if !ok {
+		id := strings.TrimSuffix(filepath.Base(f.path), ".json")
+		if !hubproto.EnvRunIDRe.MatchString(id) {
+			r.logf("warn", "envsetup: request dropped, it cannot be read", "file", filepath.Base(f.path))
+			_ = os.Remove(f.path)
+			return
 		}
-		r.logf("warn", "envsetup: request dropped, it cannot be read", "file", filepath.Base(c.path))
-		_ = os.Remove(c.path)
+		req = hubproto.EnvRunRequest{RunID: id, Mode: hubproto.RunUpdate}
+		if !hubproto.ValidRunMode(req.Mode) {
+			req.Mode = hubproto.RunUpdate
+		}
+		msg = "запрос не прочитан: " + msg
+	}
+	now := r.now().UnixMilli()
+	run := hubproto.EnvRun{RunID: req.RunID, Mode: req.Mode, By: req.By, Status: hubproto.EnvError, StartedAt: now, FinishedAt: now,
+		Steps: []hubproto.EnvStep{{ItemID: "run", Kind: hubproto.EnvKindScript, Name: "Запуск", Status: hubproto.EnvError, Message: msg}}}
+	if h, ok := r.readHeld(); ok {
+		run.Hash = h.Hash
+	}
+	if err := r.writeRun(run); err != nil {
+		r.logf("warn", "envsetup: refused request not answered", "run", req.RunID, "error", err.Error())
+		return
+	}
+	r.logf("warn", "envsetup: request refused", "run", req.RunID, "why", msg)
+	_ = os.Remove(f.path)
+}
+
+// refuseRequests refuses the requests (all, or with onlyStale the ones that waited longer than requestTTL).
+func (r *Runner) refuseRequests(msg string, onlyStale bool) {
+	for _, f := range r.requestFiles() {
+		if onlyStale && r.now().Sub(f.mod) <= requestTTL {
+			continue
+		}
+		r.refuse(f, msg)
+	}
+}
+
+// nextRequest is the oldest request of the hub that can be read. One that cannot is answered with an error run.
+func (r *Runner) nextRequest() (hubproto.EnvRunRequest, string, bool) {
+	for _, f := range r.requestFiles() {
+		if req, ok := readRequest(f.path); ok {
+			return req, f.path, true
+		}
+		r.refuse(f, "запрос повреждён")
 	}
 	return hubproto.EnvRunRequest{}, "", false
 }

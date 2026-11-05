@@ -136,6 +136,7 @@ func newHub(a *Agent, m *MachineFile, dir string, observe bool) *hub {
 	}
 	h.environment.hasSecret = h.hasSecret
 	h.environment.setupAllowed = h.setupAllowed
+	h.environment.runnerAlive = h.runnerAlive
 	h.proxies = agentnet.NewProxies(h.env)
 	h.metrics = &sampler{sys: newSysReader(), path: diskPath(cfg), chats: h.chatsNow, now: time.Now}
 	h.restarts = h.newRestarter()
@@ -325,6 +326,7 @@ func (h *hub) linkDown(l *link) {
 
 // onPolicy: the policy file changed. The hub is told, and what was open under a wider policy is closed.
 func (h *hub) onPolicy(old, now hubproto.Policy) {
+	h.writeSetupAllow() // a narrowing reaches the runtime at once, not at the watcher's next look
 	h.audit.Record("policy.changed", true, map[string]any{"policy": now})
 	Log("info", "policy changed", F{"source", now.Source})
 	if Narrowed(old, now) && !h.observe {
@@ -375,6 +377,7 @@ func (h *hub) keepRuntimePolicy(ctx context.Context) {
 
 // onSwitch: the kill switch moved. Switched off, the hub is told and the link goes; the dial loop waits for it to be on.
 func (h *hub) onSwitch(off bool) {
+	h.writeSetupAllow()
 	h.audit.Record("killswitch", true, map[string]any{"off": off})
 	if !off {
 		Log("info", "the agent is switched on again")
@@ -406,7 +409,7 @@ func (h *hub) hello() hubproto.Hello {
 	}
 	features = append(features, hubproto.FeatureEnvironment)
 	// The runtime ships in the same release and does the setup; an own link takes it only under the policy's `setup`.
-	if h.setupAllowed() {
+	if h.setupOffered() {
 		features = append(features, hubproto.FeatureEnvSetup)
 	}
 	if !h.observe {

@@ -446,7 +446,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		f.Add(upstreamGuard(func(r *http.Request) bool { return sessionOK(r) || cli.OK(r) }, previewOf(d).proxy.Matches))
 	}
 	rg := &runtimeGate{Gate: f, terms: terms, browser: remoteBrowser, core: ref, tmux: tm, home: home, self: self,
-		envSetup: envSetupRunners(d, os.Getenv("AGENT_HUB_OBSERVE_FILE"))}
+		envSetup: envSetupRunners(d, os.Getenv("AGENT_HUB_OBSERVE_FILE"), cfg.Version)}
 	if checkOn {
 		rg.update = checker
 	}

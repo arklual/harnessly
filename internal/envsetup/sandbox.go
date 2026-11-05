@@ -1,34 +1,32 @@
 package envsetup
 
 import (
-	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
 
-// A sandbox run does the whole list as a person with an empty home would: the real home is hidden under a folder of the
-// sandbox (bubblewrap binds a temporary folder over it), /tmp is empty, the process tree is its own. The rest of the
-// machine is the machine, so what a script writes outside the home and /tmp (a package it installs) is the machine's;
-// a sandbox is for trying a list, not a guarantee against a hostile one. No bubblewrap, no run: there is no fallback to
-// running the list unsandboxed.
+// A sandbox run checks a list «from scratch»: it does the whole list as a person with a fresh machine would. It always
+// has a home of its own (a folder under the link's, removed after the run) with HOME and the XDG folders pointing into
+// it, the git config in it, the repositories cloned into it and the logins landing in it. Nothing of the real home is
+// read or written by the runtime, and the ledger and the setup file are left alone.
+//
+// Where bubblewrap works (probed once per run) every program also runs inside it: the system is bound read-only, the
+// real home is hidden under the sandbox's folder, /tmp is empty, the process tree is its own. Where it does not (many
+// machines refuse unprivileged user namespaces) the run goes on without it and says so in every step's log. The scripts
+// are the organization's own and run on the machine anyway: the sandbox is for finding what a fresh machine lacks,
+// not for containing a hostile script.
 
-const noBwrap = "нет bubblewrap: поставьте пакет bubblewrap"
+const (
+	sandboxWrapped   = "Песочница: отдельная домашняя папка + bwrap\n"
+	sandboxUnwrapped = "Песочница: отдельная домашняя папка (bwrap на этой машине недоступен)\n"
+)
 
-// prepareSandbox checks that bubblewrap works and makes the folder that stands for the home. False: the run has ended
-// in an error.
+// prepareSandbox makes the folder that stands for the home and finds out whether bubblewrap can be used. False: the run
+// has ended in an error (no room, no folder).
 func (ex *execution) prepareSandbox() bool {
-	// The probe is the one program that runs outside the wall.
-	exit, err := ex.r.exec(ex.ctx, Cmd{Name: "bwrap", Args: []string{"--dev-bind", "/", "/", "true"}, Env: ex.baseEnv(), Timeout: loginTimeout})
-	if err != nil || exit != 0 {
-		msg := noBwrap
-		if err != nil && !errors.Is(err, exec.ErrNotFound) {
-			msg += " (" + err.Error() + ")"
-		} else if err == nil {
-			msg += " (bwrap не запускается: проверьте, что пользовательские пространства имён разрешены)"
-		}
+	if msg := ex.lowDisk(ex.r.LinkDir); msg != "" {
 		ex.sandboxFailed(msg)
 		return false
 	}
@@ -36,6 +34,17 @@ func (ex *execution) prepareSandbox() bool {
 	if err := os.MkdirAll(ex.tmpHome, 0o700); err != nil {
 		ex.sandboxFailed("песочница не создана: " + err.Error())
 		return false
+	}
+	// The probe is the one program that runs outside the wall.
+	exit, err := ex.r.exec(ex.ctx, Cmd{Name: "bwrap", Args: []string{"--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev", "--unshare-pid", "--die-with-parent", "true"},
+		Env: ex.baseEnv(), Timeout: loginTimeout})
+	ex.wrapped = err == nil && exit == 0
+	ex.home, ex.logPrefix = ex.tmpHome, sandboxUnwrapped
+	if ex.wrapped {
+		ex.home, ex.logPrefix = ex.r.Home, sandboxWrapped
+	}
+	for _, l := range ex.logs {
+		l.reserve = len(ex.logPrefix)
 	}
 	return true
 }
@@ -60,7 +69,7 @@ func (ex *execution) removeSandbox() {
 
 // wrap runs c inside bubblewrap.
 func (ex *execution) wrap(c Cmd) Cmd {
-	args := []string{"--die-with-parent", "--unshare-pid", "--dev-bind", "/", "/", "--tmpfs", "/tmp", "--bind", ex.tmpHome, ex.r.Home}
+	args := []string{"--die-with-parent", "--unshare-pid", "--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev", "--tmpfs", "/tmp", "--bind", ex.tmpHome, ex.r.Home}
 	if c.Bind != "" {
 		args = append(args, "--bind", c.Bind, c.Bind)
 	}

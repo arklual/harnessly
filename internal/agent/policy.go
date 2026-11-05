@@ -81,7 +81,9 @@ func ParsePolicy(text, source string) (hubproto.Policy, error) {
 	set(&p.Env, f.Env)
 	set(&p.Install, f.Install)
 	set(&p.RuntimeSession, f.RuntimeSession)
-	set(&p.Setup, f.Setup)
+	// A policy file that does not mention `setup` does not allow it: a file written before the setup existed is the owner's
+	// word about a machine that never ran the hub's scripts. Only no file at all means the default, on.
+	p.Setup = f.Setup != nil && *f.Setup
 	if len(f.DenyRoutes) > maxDenyRoutes {
 		return hubproto.Policy{}, fmt.Errorf("deny_routes has more than %d entries", maxDenyRoutes)
 	}

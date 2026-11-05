@@ -50,6 +50,9 @@ type envKeeper struct {
 	hasSecret func(name string) bool
 	// setupAllowed says whether the machine may be set up by the list; nil allows (tests).
 	setupAllowed func() bool
+	// runnerAlive says the runtime that does the setup is running; nil says yes (tests). aliveSeen is what the watcher saw last.
+	runnerAlive func() bool
+	aliveSeen   bool
 
 	mu   sync.Mutex
 	held envHeld
@@ -195,7 +198,12 @@ func (k *envKeeper) apply(items []hubproto.EnvItem) []hubproto.EnvApplied {
 		}
 		if hubproto.IsSetupKind(it.Kind) && a.Status != hubproto.EnvError {
 			if k.setupAllowed != nil && !k.setupAllowed() {
-				a.Status, a.Message = hubproto.EnvPending, "настройка машины выключена на этой машине (политика setup)"
+				// A repository keeps its reference for the chats, which needs no setup: its status stays what the chat part is.
+				if it.Kind != hubproto.EnvKindRepo {
+					a.Status, a.Message = hubproto.EnvPending, "настройка машины выключена на этой машине (политика setup)"
+				}
+			} else if k.runnerAlive != nil && !k.runnerAlive() {
+				a.Status, a.Message = hubproto.EnvPending, "настройщик машины не запущен"
 			} else if got, ok := setup[it.ItemID]; ok {
 				a.Status, a.Message = got.Status, got.Message
 			} else {

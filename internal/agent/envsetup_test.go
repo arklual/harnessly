@@ -77,8 +77,13 @@ func TestEnvKeeperSetupKindsWaitForTheRuntime(t *testing.T) {
 
 func mustJSON(v any) []byte { raw, _ := json.Marshal(v); return raw }
 
+// beat is a fresh heartbeat of the runtime's setup in dir.
+func beat(dir string) {
+	_ = writeFileAtomic(filepath.Join(dir, hubproto.EnvRunnerFile), mustJSON(hubproto.EnvRunnerBeat{PID: 1, At: time.Now().UnixMilli()}))
+}
+
 func TestEnvRunOverTheHubLink(t *testing.T) {
-	r := startHubAgent(t, rigOptions{})
+	r := startHubAgent(t, rigOptions{beforeStart: beat})
 	c := r.connect()
 	hello := decode[hubproto.Hello](t, c.mustCall("hello", nil))
 	if !slices.Contains(hello.Features, hubproto.FeatureEnvSetup) || !hello.Policy.Setup {
@@ -176,7 +181,7 @@ func TestEnvRunOverTheHubLink(t *testing.T) {
 }
 
 func TestEnvRunNeedsThePolicyOnAnOwnLink(t *testing.T) {
-	r := startHubAgent(t, rigOptions{policy: "setup = false\n"})
+	r := startHubAgent(t, rigOptions{policy: "setup = false\n", beforeStart: beat})
 	c := r.connect()
 	hello := decode[hubproto.Hello](t, c.mustCall("hello", nil))
 	if slices.Contains(hello.Features, hubproto.FeatureEnvSetup) || hello.Policy.Setup {
@@ -235,7 +240,7 @@ func TestEnvRunOnAnObserveLinkNeedsTheOptIn(t *testing.T) {
 	}
 
 	t.Setenv("AGENT_HUB_SETUP", "on")
-	o2 := startHubAgent(t, rigOptions{observe: true})
+	o2 := startHubAgent(t, rigOptions{observe: true, beforeStart: func(d string) { beat(filepath.Join(d, "hub")) }})
 	oc2 := o2.connect()
 	hello = decode[hubproto.Hello](t, oc2.mustCall("hello", nil))
 	if !slices.Contains(hello.Features, hubproto.FeatureEnvSetup) {
@@ -254,10 +259,68 @@ func TestPolicySetupKey(t *testing.T) {
 	if err != nil || p.Setup || !p.Terminal {
 		t.Fatalf("%+v %v", p, err)
 	}
-	if p, _ := ParsePolicy("", "x"); !p.Setup {
-		t.Fatal("setup is on by default")
+	// A file that does not mention `setup` does not allow it; no file at all does.
+	if p, _ := ParsePolicy("terminal = true\n", "x"); p.Setup {
+		t.Fatal("a policy file without `setup` allows the setup")
+	}
+	if p, _ := ParsePolicy("setup = true\n", "x"); !p.Setup {
+		t.Fatal("setup = true is not on")
+	}
+	if !DefaultPolicy().Setup {
+		t.Fatal("setup is on when there is no file")
 	}
 	if !Narrowed(DefaultPolicy(), p) || meet(DefaultPolicy(), p).Setup {
 		t.Fatal("setup is not part of narrowing")
+	}
+}
+
+// With no runtime to do the setup (no heartbeat), the feature is not offered and the items say why.
+func TestNoFeatureWithoutAFreshRunnerHeartbeat(t *testing.T) {
+	r := startHubAgent(t, rigOptions{})
+	c := r.connect()
+	hello := decode[hubproto.Hello](t, c.mustCall("hello", nil))
+	if slices.Contains(hello.Features, hubproto.FeatureEnvSetup) {
+		t.Fatalf("%v", hello.Features)
+	}
+	items := setupItems()
+	hubproto.SortEnvItems(items)
+	st := decode[hubproto.EnvState](t, c.mustCall(hubproto.OpEnvSet, map[string]any{"rev": 1, "hash": hubproto.EnvHash(items), "items": items}))
+	for _, a := range st.Applied {
+		if (a.ItemID == "s1" || a.ItemID == "a1" || a.ItemID == "r1") && a.Message != "настройщик машины не запущен" {
+			t.Errorf("%+v", a)
+		}
+	}
+	// A stale beat is no beat; a fresh one is.
+	_ = writeFileAtomic(filepath.Join(r.rig.Home, ".harnessly", hubproto.EnvRunnerFile), mustJSON(hubproto.EnvRunnerBeat{PID: 1, At: time.Now().Add(-3 * time.Minute).UnixMilli()}))
+	if r.agent.hub.runnerAlive() {
+		t.Error("a stale beat counts")
+	}
+	beat(filepath.Join(r.rig.Home, ".harnessly"))
+	if !r.agent.hub.runnerAlive() {
+		t.Error("a fresh beat does not count")
+	}
+}
+
+// With the setup off, a repository keeps its status (its chat reference), the scripts and logins wait with the reason.
+func TestRepoStaysOkWhenSetupIsOff(t *testing.T) {
+	k := newEnvKeeper(t.TempDir())
+	k.setupAllowed = func() bool { return false }
+	items := setupItems()
+	hubproto.SortEnvItems(items)
+	st, err := k.Set(hubproto.EnvSet{Rev: 1, Hash: hubproto.EnvHash(items), Items: items})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range st.Applied {
+		switch a.ItemID {
+		case "r1", "k1":
+			if a.Status != hubproto.EnvOK {
+				t.Errorf("%+v", a)
+			}
+		case "s1", "a1":
+			if a.Status != hubproto.EnvPending || !strings.Contains(a.Message, "политика setup") {
+				t.Errorf("%+v", a)
+			}
+		}
 	}
 }

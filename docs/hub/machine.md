@@ -138,8 +138,9 @@ the runs are in [environment.md](environment.md#machine-setup); this is who does
   turns the first into the items' status in `env.state` and the second into `env.run` events (re-sent for the last 24
   hours after a connect).
 - **When.** A list the runtime has not worked on is applied within seconds (`apply`); `env.run` asks for `update`,
-  `check` (changes nothing) or `sandbox` (the list from scratch in a bubblewrap sandbox with an empty home; without
-  `bwrap` the run is an error, never unsandboxed). One run at a time. A run a crash cut short is marked «прервано
+  `check` (changes nothing) or `sandbox` (the list from scratch in a temporary home of its own, removed after the run; also inside bubblewrap
+  where a probe shows it works — many machines refuse unprivileged user namespaces, and then the run goes on without it and
+  says so in the log of every step). One run at a time. A run a crash cut short is marked «прервано
   перезапуском» and the list is applied again, the ledger sparing what already ran once.
 - **Secrets.** A script gets the safe's secrets it names as variables (`npm-token` → `NPM_TOKEN`) and the output is
   masked. A secret that is not in the safe opens the safe's ask on the person's page («Положить в сейф»); the run waits
@@ -155,7 +156,10 @@ the runs are in [environment.md](environment.md#machine-setup); this is who does
   environment switches the runner off on the machine itself (the items then stay «машина ещё настраивается»).
 - **Limits of what is promised.** Scripts run as the person with a minimal environment; they can do what the person can.
   A script by address is fetched over https only (no redirect to http), a repository over https or ssh only. The sandbox
-  hides the home and `/tmp`, not the rest of the machine; it is for trying a list.
+  is for finding what a fresh machine lacks, not for containing a script: without bubblewrap nothing stops a script
+  from leaving the sandbox home. The runtime runs setup programs with lowered CPU and disk priority, one run at a time,
+  and clones only with 2 GiB free. A list that is not done (an error, a token missing) is tried again every 30 minutes.
+  The runtime's heartbeat `environment-runner.json` (every 30 s) tells the agent a setup is there to offer the feature.
 
 ## Files
 

@@ -21,7 +21,17 @@ func DefaultExec(ctx context.Context, c Cmd) (int, error) {
 		runCtx, cancel = context.WithTimeout(ctx, c.Timeout)
 		defer cancel()
 	}
-	cmd := exec.CommandContext(runCtx, c.Name, c.Args...)
+	// Not found is said before anything is wrapped: the wrapper would answer 127 instead.
+	path, err := exec.LookPath(c.Name)
+	if err != nil {
+		return -1, err
+	}
+	name, args := path, c.Args
+	if io, err := exec.LookPath("ionice"); err == nil {
+		// Setup is background work on the person's machine: the disk goes to the others first.
+		name, args = io, append([]string{"-c", "3", path}, c.Args...)
+	}
+	cmd := exec.CommandContext(runCtx, name, args...)
 	cmd.Dir = c.Dir
 	cmd.Env = append([]string{}, c.Env...)
 	if c.Stdin != "" {
@@ -39,7 +49,12 @@ func DefaultExec(ctx context.Context, c Cmd) (int, error) {
 		return syscall.Kill(-pid, syscall.SIGTERM)
 	}
 	cmd.WaitDelay = 8 * time.Second
-	err := cmd.Run()
+	err = cmd.Start()
+	if err == nil {
+		// Lower priority for the program and what it starts (children inherit it).
+		_ = syscall.Setpriority(syscall.PRIO_PROCESS, cmd.Process.Pid, 10)
+		err = cmd.Wait()
+	}
 	if err == nil {
 		return 0, nil
 	}
@@ -54,6 +69,15 @@ func DefaultExec(ctx context.Context, c Cmd) (int, error) {
 		return ee.ExitCode(), nil
 	}
 	return -1, err
+}
+
+// freeBytes is the space free for a user on the disk of path.
+func freeBytes(path string) (uint64, error) {
+	var st syscall.Statfs_t
+	if err := syscall.Statfs(path, &st); err != nil {
+		return 0, err
+	}
+	return uint64(st.Bavail) * uint64(st.Bsize), nil
 }
 
 // defaultFetch downloads a script: http or https, 30 seconds, at most 1 MiB.

@@ -22,7 +22,7 @@ func TestEnvSetupRunnersAndTheSafe(t *testing.T) {
 	t.Setenv("RUNTIME_SECRETS_FILES_DIR", t.TempDir())
 	d := deps{DataDir: data, Home: home, CLI: &gate.CLIToken{DataDir: data, Headers: []string{"x-cli-token"}}}
 
-	rs := envSetupRunners(d, filepath.Join(other, "machine.json"))
+	rs := envSetupRunners(d, filepath.Join(other, "machine.json"), "t")
 	var dirs []string
 	for _, r := range rs {
 		dirs = append(dirs, r.LinkDir)
@@ -34,7 +34,7 @@ func TestEnvSetupRunnersAndTheSafe(t *testing.T) {
 		t.Fatalf("%v, want %v", dirs, want)
 	}
 	t.Setenv("RUNTIME_ENV_SETUP", "off")
-	if got := envSetupRunners(d, ""); len(got) != 0 {
+	if got := envSetupRunners(d, "", "t"); len(got) != 0 {
 		t.Fatalf("switched off, yet %d runners", len(got))
 	}
 	t.Setenv("RUNTIME_ENV_SETUP", "")
@@ -81,7 +81,7 @@ func TestEnvSetupRunsFromTheLinkFolder(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(data, hubproto.EnvAllowFile), []byte(`{"setup":true,"at":1}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	rs := envSetupRunners(d, "")
+	rs := envSetupRunners(d, "", "t")
 	rs[0].Poll = 20 * time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	g := &runtimeGate{envSetup: rs[:1]}

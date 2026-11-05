@@ -57,6 +57,19 @@ func (k *envKeeper) setupFileSig() string {
 	return info.ModTime().String() + "/" + strconv.FormatInt(info.Size(), 10)
 }
 
+// runnerAlive says the runtime's setup is running: its heartbeat in the link folder is fresh.
+func (h *hub) runnerAlive() bool {
+	raw, err := os.ReadFile(filepath.Join(h.dir, hubproto.EnvRunnerFile))
+	var b hubproto.EnvRunnerBeat
+	if err != nil || json.Unmarshal(raw, &b) != nil {
+		return false
+	}
+	return time.Since(time.UnixMilli(b.At)) < hubproto.EnvRunnerStale
+}
+
+// setupOffered is what `hello` says: the policy allows the setup and a runtime is there to do it.
+func (h *hub) setupOffered() bool { return h.setupAllowed() && h.runnerAlive() }
+
 // setupAllowed says whether this machine may be set up by the list. An own link follows the policy's `setup`; an observe
 // link (the machine is run by its own cluster) is off unless the operator opted in on the machine with AGENT_HUB_SETUP=on.
 // The kill switch turns it off either way.
@@ -72,9 +85,10 @@ func (h *hub) setupAllowed() bool {
 
 // writeSetupAllow tells the runtime the decision, when it changed since the last time. It answers whether it did.
 func (h *hub) writeSetupAllow() bool {
-	allowed := h.setupAllowed()
+	// Decided under the lock that writes it: two callers (a policy change, the watcher) cannot leave the older decision last.
 	h.allowMu.Lock()
 	defer h.allowMu.Unlock()
+	allowed := h.setupAllowed()
 	if h.allowKnown && h.allowWritten == allowed {
 		return false
 	}
@@ -101,6 +115,9 @@ func (h *hub) watchEnvSetup(ctx context.Context) {
 		case <-t.C:
 		}
 		changed := h.writeSetupAllow()
+		if alive := h.runnerAlive(); alive != h.environment.aliveSeen {
+			h.environment.aliveSeen, changed = alive, true
+		}
 		if sig := h.environment.setupFileSig(); sig != last || changed {
 			last = sig
 			if h.environment.Reapply() {

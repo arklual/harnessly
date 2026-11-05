@@ -31,14 +31,14 @@ func (s safeSecrets) Ask(name, why string) error {
 }
 
 // envSetupRunners are the runners of this machine's hub link folders; none when the setup is switched off.
-func envSetupRunners(d deps, observeFile string) []*envsetup.Runner {
+func envSetupRunners(d deps, observeFile, version string) []*envsetup.Runner {
 	if os.Getenv("RUNTIME_ENV_SETUP") == "off" || d.Home == "" {
 		return nil
 	}
 	sec := safeSecrets{safeFor(d)}
 	var out []*envsetup.Runner
 	for _, dir := range hubLinkDirs(d.DataDir, observeFile) {
-		out = append(out, &envsetup.Runner{LinkDir: dir, Home: d.Home, Secrets: sec, Log: setupLog})
+		out = append(out, &envsetup.Runner{LinkDir: dir, Home: d.Home, Secrets: sec, Log: setupLog, Version: version})
 	}
 	return out
 }

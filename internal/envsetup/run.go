@@ -19,6 +19,9 @@ import (
 	"github.com/ly-solutions/harnessly/internal/secretmask"
 )
 
+// runSlot is held by the run that goes.
+var runSlot = make(chan struct{}, 1)
+
 // execution is one run: the steps, their order and what is known along the way.
 type execution struct {
 	r       *Runner
@@ -30,8 +33,11 @@ type execution struct {
 
 	modifies bool // apply, update and sandbox change things; check does not
 	sandbox  bool
-	home     string // the home the run works in: the real one, or in a sandbox the same path bound to tmpHome
+	home     string // the home the run works in: the real one; in a sandbox the folder made for it, or under bwrap the real path bound to it
 	tmpHome  string
+	wrapped  bool // the programs of a sandbox run go through bubblewrap
+	// logPrefix opens the log of every step of a sandbox run: which kind of sandbox it was.
+	logPrefix string
 
 	state  hubproto.EnvSetupState // the ledger, from the file; saved by apply and update
 	logs   []*tailBuf
@@ -43,10 +49,19 @@ type execution struct {
 	// repoDirs are the folders of the list's repositories that are in place, by item id.
 	repoDirs map[string]string
 	seq      int
+	// denied: the agent took the permission back during the run.
+	denied bool
 }
 
 // execute does a run to its end. path is the request file to remove once the run has begun ("" for a run of our own).
 func (r *Runner) execute(ctx context.Context, req hubproto.EnvRunRequest, hash string, items []hubproto.EnvItem, path string) {
+	// One run at a time in the whole runtime (all the link folders): setup is heavy and the person's chats come first.
+	select {
+	case runSlot <- struct{}{}:
+		defer func() { <-runSlot }()
+	case <-ctx.Done():
+		return
+	}
 	ex := &execution{r: r, ctx: ctx, items: items, modifies: req.Mode != hubproto.RunCheck, sandbox: req.Mode == hubproto.RunSandbox,
 		home: r.Home, state: r.readState(), values: map[string]string{}, repoDirs: map[string]string{}}
 	ex.run = hubproto.EnvRun{RunID: req.RunID, Mode: req.Mode, Hash: hash, By: req.By, Status: hubproto.EnvRunning, StartedAt: r.now().UnixMilli()}
@@ -110,6 +125,16 @@ func (ex *execution) stepsAll() {
 
 func (ex *execution) step(i int) {
 	st := &ex.run.Steps[i]
+	// The agent's word is looked at again before every step: a policy that turned the setup off in the middle of a run
+	// stops the steps that have not started.
+	if !ex.r.allowed() {
+		ex.denied = true
+	}
+	if ex.denied {
+		st.Status, st.Message = hubproto.EnvPending, "настройка машины выключена на этой машине (политика setup)"
+		ex.save()
+		return
+	}
 	st.Status, st.Message, st.Exit = hubproto.EnvRunning, "", nil
 	ex.save()
 	start := ex.r.now()
@@ -123,8 +148,9 @@ func (ex *execution) step(i int) {
 	case ex.items[i].Kind == hubproto.EnvKindScript:
 		ex.script(i)
 	}
+	st.Message = ex.mask(st.Message)
 	st.Ms = ex.r.now().Sub(start).Milliseconds()
-	st.Log = ex.logs[i].String()
+	st.Log = ex.logPrefix + ex.logs[i].String()
 	ex.save()
 }
 
@@ -203,6 +229,7 @@ func (ex *execution) remember(id, hash string) {
 type tailBuf struct {
 	b         []byte
 	truncated bool
+	reserve   int // bytes of the limit the log's prefix takes
 }
 
 func (t *tailBuf) Write(p []byte) (int, error) {
@@ -218,12 +245,13 @@ func (t *tailBuf) WriteString(s string) { _, _ = t.Write([]byte(s)) }
 
 func (t *tailBuf) String() string {
 	const mark = "…\n"
+	limit := hubproto.EnvLogMax - t.reserve
 	b := t.b
-	if len(b) <= hubproto.EnvLogMax && !t.truncated {
+	if len(b) <= limit && !t.truncated {
 		return string(b)
 	}
-	if len(b) > hubproto.EnvLogMax-len(mark) {
-		b = b[len(b)-(hubproto.EnvLogMax-len(mark)):]
+	if len(b) > limit-len(mark) {
+		b = b[len(b)-(limit-len(mark)):]
 	}
 	for len(b) > 0 && !utf8.RuneStart(b[0]) {
 		b = b[1:]
@@ -264,7 +292,7 @@ func (ex *execution) quiet(c Cmd) (string, int, error) {
 }
 
 func (ex *execution) exec(c Cmd) (int, error) {
-	if ex.sandbox {
+	if ex.wrapped {
 		c = ex.wrap(c)
 	}
 	return ex.r.exec(ex.ctx, c)
@@ -289,8 +317,14 @@ func (ex *execution) baseEnv() []string {
 	if path == "" {
 		path = "/usr/local/bin:/usr/bin:/bin"
 	}
-	return []string{"PATH=" + path, "HOME=" + ex.home, "USER=" + user, "LANG=" + lang, "SHELL=" + shell,
+	env := []string{"PATH=" + path, "HOME=" + ex.home, "USER=" + user, "LANG=" + lang, "SHELL=" + shell,
 		"GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https:ssh", "NO_COLOR=1"}
+	if ex.sandbox {
+		// A fresh machine: every place a tool looks for its settings is inside the sandbox's home.
+		env = append(env, "XDG_CONFIG_HOME="+ex.home+"/.config", "XDG_DATA_HOME="+ex.home+"/.local/share",
+			"XDG_CACHE_HOME="+ex.home+"/.cache", "XDG_STATE_HOME="+ex.home+"/.local/state", "GIT_CONFIG_GLOBAL="+ex.home+"/.gitconfig")
+	}
+	return env
 }
 
 func (ex *execution) envWith(names []string) []string {
@@ -346,7 +380,7 @@ func contains(l []string, s string) bool {
 // hostPath is where a path of the run's home is on this machine: the same, except in a sandbox, where the home is bound
 // to a folder of the sandbox.
 func (ex *execution) hostPath(p string) string {
-	if !ex.sandbox {
+	if !ex.wrapped {
 		return p
 	}
 	if rel, err := filepath.Rel(ex.r.Home, p); err == nil && !strings.HasPrefix(rel, "..") {
@@ -361,3 +395,31 @@ func hashOf(raw json.RawMessage) string {
 }
 
 var plainName = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
+
+// mask replaces the values of the secrets this run has revealed in s.
+func (ex *execution) mask(s string) string {
+	if s == "" || len(ex.values) == 0 {
+		return s
+	}
+	var b bytes.Buffer
+	mk := secretmask.New(&b, ex.secretValues())
+	_, _ = mk.Write([]byte(s))
+	mk.Flush()
+	return b.String()
+}
+
+// lowDisk says why there is too little room on the disk of path for a clone or a sandbox, "" when there is enough.
+func (ex *execution) lowDisk(path string) string {
+	free := freeBytes
+	if ex.r.Free != nil {
+		free = ex.r.Free
+	}
+	n, err := free(path)
+	if err != nil {
+		return "" // not knowing is not a reason to refuse
+	}
+	if n < minFree {
+		return fmt.Sprintf("мало места на диске: %.1f ГБ", float64(n)/(1<<30))
+	}
+	return ""
+}

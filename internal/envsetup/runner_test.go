@@ -545,24 +545,53 @@ func TestCheckRunChangesNothing(t *testing.T) {
 	}
 }
 
-func TestSandboxWithoutBwrapIsAnError(t *testing.T) {
+func TestSandboxWithoutBwrapRunsWithAFreshHome(t *testing.T) {
 	f := newFixture(t)
 	f.handle = func(c Cmd) reply {
 		if c.Name == "bwrap" {
 			return reply{exit: -1, err: exec.ErrNotFound}
 		}
-		t.Errorf("something ran without the sandbox: %s %v", c.Name, c.Args)
 		return reply{}
 	}
-	draft := script("d1", "Черновик", 1, `{"from":"text","body":"x","run":"echo hi"}`)
+	f.setList(script("held1", "Из списка", 1, `{"from":"text","body":"x","run":"held"}`))
+	f.r.Tick(context.Background())
+	state := f.r.readState()
+	f.calls = nil
+	draft := script("d1", "Черновик", 1, `{"from":"text","body":"x","run":"echo hi","rerun":"once"}`)
 	f.request("try-00001", hubproto.RunSandbox, draft)
 	f.r.Tick(context.Background())
 	run := f.runFile("try-00001")
-	if run.Status != hubproto.EnvError || run.Steps[0].Message != "нет bubblewrap: поставьте пакет bubblewrap" || len(f.calls) != 1 {
-		t.Fatalf("%+v, calls %d", run, len(f.calls))
+	st := run.Steps[0]
+	if run.Status != hubproto.EnvOK || !strings.HasPrefix(st.Log, "Песочница: отдельная домашняя папка (bwrap на этой машине недоступен)\n") {
+		t.Fatalf("%+v", run)
 	}
-	if st := f.r.readState(); st.Hash != "" {
-		t.Errorf("a sandbox run wrote the setup file: %+v", st)
+	var c Cmd
+	for _, x := range f.calls {
+		if x.Name == "bash" {
+			c = x
+		}
+		if x.Name == "bwrap" && len(x.Args) > 0 && x.Args[len(x.Args)-1] != "true" {
+			t.Errorf("wrapped without bwrap: %v", x.Args)
+		}
+	}
+	tmp := filepath.Join(f.r.LinkDir, "environment", "sandbox", "try-00001")
+	for _, want := range []string{"HOME=" + tmp, "XDG_CONFIG_HOME=" + tmp + "/.config", "XDG_DATA_HOME=" + tmp + "/.local/share",
+		"XDG_CACHE_HOME=" + tmp + "/.cache", "XDG_STATE_HOME=" + tmp + "/.local/state", "GIT_CONFIG_GLOBAL=" + tmp + "/.gitconfig"} {
+		if !contains(c.Env, want) {
+			t.Errorf("env lacks %s: %v", want, c.Env)
+		}
+	}
+	if !strings.HasPrefix(c.Dir, tmp) {
+		t.Errorf("cwd %q is not inside the sandbox home", c.Dir)
+	}
+	if ents, _ := os.ReadDir(f.home); len(ents) != 0 {
+		t.Errorf("the real home was touched: %v", ents)
+	}
+	if after := f.r.readState(); after.Hash != state.Hash || len(after.Once) != len(state.Once) {
+		t.Errorf("a sandbox run changed the setup file: %+v", after)
+	}
+	if _, err := os.Stat(tmp); err == nil {
+		t.Error("the sandbox home stayed")
 	}
 }
 
@@ -575,7 +604,7 @@ func TestSandboxRunsInsideBwrapAndKeepsNoLedger(t *testing.T) {
 	f.request("try-00002", hubproto.RunSandbox, draft)
 	f.r.Tick(context.Background())
 	run := f.runFile("try-00002")
-	if run.Status != hubproto.EnvOK || len(run.Steps) != 1 || run.Steps[0].ItemID != "d1" {
+	if run.Status != hubproto.EnvOK || len(run.Steps) != 1 || run.Steps[0].ItemID != "d1" || !strings.HasPrefix(run.Steps[0].Log, "Песочница: отдельная домашняя папка + bwrap\n") {
 		t.Fatalf("%+v", run)
 	}
 	var wrapped Cmd
@@ -585,8 +614,11 @@ func TestSandboxRunsInsideBwrapAndKeepsNoLedger(t *testing.T) {
 		}
 	}
 	args := strings.Join(wrapped.Args, " ")
-	if !strings.Contains(args, "--die-with-parent --unshare-pid --dev-bind / / --tmpfs /tmp --bind ") || !strings.Contains(args, " "+f.home+" ") {
+	if !strings.Contains(args, "--die-with-parent --unshare-pid --ro-bind / / --dev-bind /dev /dev --tmpfs /tmp --bind ") || !strings.Contains(args, " "+f.home+" ") {
 		t.Fatalf("not wrapped as the contract says: %q", args)
+	}
+	if envOf(wrapped.Env, "HOME") != f.home {
+		t.Errorf("HOME %q", envOf(wrapped.Env, "HOME"))
 	}
 	if _, ok := f.r.readState().Once["d1"]; ok {
 		t.Error("a sandbox run used the ledger")
@@ -728,20 +760,19 @@ func TestListWithoutSetupItemsIsMarkedWorkedOn(t *testing.T) {
 	}
 }
 
-func TestRealBubblewrapHidesTheHome(t *testing.T) {
-	if _, err := exec.LookPath("bwrap"); err != nil {
-		t.Skip("no bwrap on this machine")
-	}
-	if err := exec.Command("bwrap", "--dev-bind", "/", "/", "true").Run(); err != nil {
-		t.Skipf("bwrap does not run here: %v", err)
-	}
+// With the real programs: the sandbox has a home of its own whether or not bubblewrap works here, and the real home is
+// untouched.
+func TestRealSandboxLeavesTheHomeAlone(t *testing.T) {
 	home := t.TempDir()
 	if err := os.WriteFile(filepath.Join(home, "personal.txt"), []byte("mine"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r := &Runner{LinkDir: t.TempDir(), Home: home, Secrets: &fakeSafe{vals: map[string]string{}}}
 	r.Getenv = func(k string) string { return os.Getenv(k) }
-	draft := script("d1", "Черновик", 1, `{"from":"text","body":"echo sandbox > \"$HOME/made.txt\"; ls \"$HOME\"; echo tmp:$(ls /tmp | wc -l)"}`)
+	if err := writeJSON(filepath.Join(r.LinkDir, hubproto.EnvAllowFile), hubproto.EnvAllow{Setup: true}); err != nil {
+		t.Fatal(err)
+	}
+	draft := script("d1", "Черновик", 1, `{"from":"text","body":"echo sandbox > \"$HOME/made.txt\"; ls -A \"$HOME\"; pwd"}`)
 	if err := writeJSON(filepath.Join(r.LinkDir, hubproto.EnvRequestsDir, "try-real-1.json"),
 		hubproto.EnvRunRequest{RunID: "try-real-1", Mode: hubproto.RunSandbox, Items: []hubproto.EnvItem{draft}}); err != nil {
 		t.Fatal(err)
@@ -752,8 +783,8 @@ func TestRealBubblewrapHidesTheHome(t *testing.T) {
 		t.Fatalf("%+v", runs)
 	}
 	log := runs[0].Steps[0].Log
-	if !strings.Contains(log, "made.txt") || strings.Contains(log, "personal.txt") {
-		t.Errorf("the sandbox home is not empty: %q", log)
+	if !strings.HasPrefix(log, "Песочница: отдельная домашняя папка") || !strings.Contains(log, "made.txt") || strings.Contains(log, "personal.txt") {
+		t.Errorf("log %q", log)
 	}
 	if _, err := os.Stat(filepath.Join(home, "made.txt")); err == nil {
 		t.Error("the sandbox wrote into the real home")
@@ -762,7 +793,6 @@ func TestRealBubblewrapHidesTheHome(t *testing.T) {
 		t.Error("the real home lost a file")
 	}
 }
-
 func TestOnlyHTTPSScriptsAndSafeGitAddresses(t *testing.T) {
 	f := newFixture(t)
 	f.setList(
@@ -840,8 +870,14 @@ func TestNothingRunsWithoutTheAgentsPermission(t *testing.T) {
 			_ = os.Remove(filepath.Join(f.r.LinkDir, hubproto.EnvAllowFile))
 		}
 		f.r.Tick(context.Background())
-		if len(f.calls) != 0 || len(f.runsAll()) != 0 || f.r.readState().Hash != "" {
-			t.Fatalf("%s: something ran: %d calls, %d runs", mode, len(f.calls), len(f.runsAll()))
+		// The queued request is answered with an error run; nothing else happens.
+		if len(f.calls) != 0 || f.r.readState().Hash != "" {
+			t.Fatalf("%s: something ran: %d calls", mode, len(f.calls))
+		}
+		for _, run := range f.runsAll() {
+			if run.Status != hubproto.EnvError || run.Steps[0].ItemID != "run" {
+				t.Fatalf("%s: %+v", mode, run)
+			}
 		}
 		f.request("check-0009", hubproto.RunCheck)
 	}
@@ -854,5 +890,137 @@ func TestNothingRunsWithoutTheAgentsPermission(t *testing.T) {
 	f.r.Tick(context.Background())
 	if len(f.scriptRuns()) != 1 {
 		t.Fatalf("%v", f.scriptRuns())
+	}
+}
+
+func TestFromRepoWithAnAddressUsesTheCacheClone(t *testing.T) {
+	f := newFixture(t)
+	f.handle = func(c Cmd) reply {
+		if c.Name == "git" && c.Args[0] == "clone" {
+			dir := c.Args[len(c.Args)-1]
+			_ = os.MkdirAll(filepath.Join(dir, "ci"), 0o755)
+			_ = os.WriteFile(filepath.Join(dir, "ci", "go.sh"), []byte("echo"), 0o755)
+		}
+		return reply{}
+	}
+	f.setList(script("s1", "Чужой", 1, `{"from":"repo","repoUrl":"https://gitlab.com/acme/tools.git","branch":"main","path":"ci/go.sh"}`))
+	f.r.Tick(context.Background())
+	run := f.onlyRun()
+	if s := f.step(run, "s1"); s.Status != hubproto.EnvOK {
+		t.Fatalf("%+v", s)
+	}
+	var clone Cmd
+	for _, c := range f.calls {
+		if c.Name == "git" && c.Args[0] == "clone" {
+			clone = c
+		}
+	}
+	if !strings.Contains(clone.Args[len(clone.Args)-1], filepath.Join("environment", "cache")) || !contains(clone.Args, "--depth") {
+		t.Fatalf("clone %v", clone.Args)
+	}
+}
+
+func TestStaleAndRefusedRequestsAnswerWithAnErrorRun(t *testing.T) {
+	f := newFixture(t)
+	f.setList(script("s1", "Скрипт", 1, `{"from":"text","body":"x","run":"go"}`))
+	f.r.Tick(context.Background()) // applied
+	f.request("old-run-001", hubproto.RunUpdate)
+	past := f.r.now().Add(-11 * time.Minute)
+	_ = os.Chtimes(filepath.Join(f.r.LinkDir, hubproto.EnvRequestsDir, "old-run-001.json"), past, past)
+	// An unreadable file with a run id for a name.
+	_ = os.WriteFile(filepath.Join(f.r.LinkDir, hubproto.EnvRequestsDir, "broken-001.json"), []byte("{"), 0o600)
+	n := len(f.scriptRuns())
+	f.r.Tick(context.Background())
+	if run := f.runFile("old-run-001"); run.Status != hubproto.EnvError || run.Steps[0].Message != "машина не взялась за запуск вовремя" {
+		t.Fatalf("%+v", run)
+	}
+	if run := f.runFile("broken-001"); run.Status != hubproto.EnvError || !strings.Contains(run.Steps[0].Message, "запрос") {
+		t.Fatalf("%+v", run)
+	}
+	if len(f.scriptRuns()) != n {
+		t.Fatal("a stale request ran")
+	}
+	// Policy off: the request is answered, not dropped.
+	f.allow(false)
+	f.request("deny-run-01", hubproto.RunCheck)
+	f.r.Tick(context.Background())
+	if run := f.runFile("deny-run-01"); run.Status != hubproto.EnvError || !strings.Contains(run.Steps[0].Message, "политика setup") {
+		t.Fatalf("%+v", run)
+	}
+}
+
+func TestRetryEveryHalfHourOnlyForAnUnfinishedList(t *testing.T) {
+	f := newFixture(t)
+	clock := time.Unix(1_700_000_000, 0)
+	f.r.Now = func() time.Time { return clock }
+	failing := true
+	f.handle = func(c Cmd) reply {
+		if len(c.Args) == 2 && c.Args[1] == "flaky" && failing {
+			return reply{exit: 1}
+		}
+		return reply{}
+	}
+	f.setList(script("s1", "Хрупкий", 1, `{"from":"text","body":"x","run":"flaky"}`))
+	f.r.Tick(context.Background())
+	clock = clock.Add(29 * time.Minute)
+	f.r.Tick(context.Background())
+	if len(f.scriptRuns()) != 1 {
+		t.Fatal("retried early")
+	}
+	clock = clock.Add(2 * time.Minute)
+	failing = false
+	f.r.Tick(context.Background())
+	if len(f.scriptRuns()) != 2 {
+		t.Fatalf("not retried: %v", f.scriptRuns())
+	}
+	clock = clock.Add(24 * time.Hour)
+	f.r.Tick(context.Background())
+	if len(f.scriptRuns()) != 2 {
+		t.Fatal("a machine that is done was run again")
+	}
+}
+
+func TestSecretsAreMaskedInMessagesAndLowDiskStopsClones(t *testing.T) {
+	f := newFixture(t)
+	f.r.Free = func(string) (uint64, error) { return 1 << 30, nil }
+	f.setList(hubproto.EnvItem{ItemID: "r1", Kind: "repo", Name: "Мало места", Source: json.RawMessage(`{"url":"https://gitlab.com/acme/a.git"}`)})
+	f.r.Tick(context.Background())
+	if s := f.step(f.onlyRun(), "r1"); s.Status != hubproto.EnvError || s.Message != "мало места на диске: 1.0 ГБ" {
+		t.Fatalf("%+v", s)
+	}
+	for _, c := range f.calls {
+		if c.Name == "git" {
+			t.Errorf("git ran on a full disk: %v", c.Args)
+		}
+	}
+	if got := (&execution{values: map[string]string{"tok": "sup3r-secret-val"}}).mask("упал: sup3r-secret-val"); got != "упал: ••••••" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestPermissionTakenBackMidRunStopsTheNextSteps(t *testing.T) {
+	f := newFixture(t)
+	f.handle = func(c Cmd) reply {
+		if len(c.Args) == 2 && c.Args[1] == "one" {
+			return reply{after: func() { f.allow(false) }}
+		}
+		return reply{}
+	}
+	f.setList(script("s1", "Первый", 1, `{"from":"text","body":"x","run":"one"}`), script("s2", "Второй", 2, `{"from":"text","body":"x","run":"two"}`))
+	f.r.Tick(context.Background())
+	run := f.onlyRun()
+	if f.step(run, "s1").Status != hubproto.EnvOK || f.step(run, "s2").Status != hubproto.EnvPending || len(f.scriptRuns()) != 1 {
+		t.Fatalf("%+v ran %v", run.Steps, f.scriptRuns())
+	}
+}
+
+func TestHeartbeatIsWritten(t *testing.T) {
+	f := newFixture(t)
+	f.r.Version = "9.9"
+	f.r.Tick(context.Background())
+	var b hubproto.EnvRunnerBeat
+	raw, err := os.ReadFile(filepath.Join(f.r.LinkDir, hubproto.EnvRunnerFile))
+	if err != nil || json.Unmarshal(raw, &b) != nil || b.PID != os.Getpid() || b.Version != "9.9" || b.At == 0 {
+		t.Fatalf("%s %v", raw, err)
 	}
 }

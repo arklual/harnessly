@@ -173,7 +173,7 @@ func repoName(addr, fallback string) string {
 // the home.
 func (ex *execution) repoDir(i int) (string, error) {
 	it, src := ex.items[i], ex.srcs[i]
-	home := ex.r.Home
+	home := ex.home
 	d := strings.TrimSpace(src.Dir)
 	switch {
 	case d == "":
@@ -232,6 +232,10 @@ func (ex *execution) repo(i int) {
 	case errors.Is(err, os.ErrNotExist):
 		if !ex.modifies {
 			ex.pend(i, "ещё не склонирован: "+dir)
+			return
+		}
+		if msg := ex.lowDisk(ex.r.Home); msg != "" {
+			ex.fail(i, msg)
 			return
 		}
 		args := []string{"clone"}
@@ -447,15 +451,21 @@ func (ex *execution) locate(i int, needFile bool) (where, error) {
 	w := where{cleanup: func() {}}
 	temp := func() error {
 		ex.seq++
-		dir := filepath.Join(ex.r.LinkDir, "environment", "work", fmt.Sprintf("%s-%d-%d", ex.run.RunID, i, ex.seq))
-		if err := os.MkdirAll(dir, 0o700); err != nil {
+		name := fmt.Sprintf("%s-%d-%d", ex.run.RunID, i, ex.seq)
+		dir := filepath.Join(ex.r.LinkDir, "environment", "work", name)
+		w.bind = dir
+		if ex.sandbox {
+			dir, w.bind = filepath.Join(ex.home, ".work", name), "" // inside the sandbox's home
+		}
+		host := ex.hostPath(dir)
+		if err := os.MkdirAll(host, 0o700); err != nil {
 			return fmt.Errorf("не удалось создать рабочую папку: %w", err)
 		}
-		w.cwd, w.bind = dir, dir
-		w.cleanup = func() { _ = os.RemoveAll(dir) }
+		w.cwd = dir
+		w.cleanup = func() { _ = os.RemoveAll(host) }
 		return nil
 	}
-	fileIn := func(root string) error {
+	fileIn := func(w *where, root string) error {
 		p := path.Clean(src.Path)
 		if src.Path == "" {
 			return nil
@@ -470,8 +480,8 @@ func (ex *execution) locate(i int, needFile bool) (where, error) {
 		return nil
 	}
 	from := src.From
-	if from == "" && src.RepoURL != "" {
-		from = "repoUrl"
+	if (from == "" || from == "repo") && src.Repo == "" && src.RepoURL != "" {
+		from = "repoUrl" // a repository outside the list, cloned only to run the script
 	}
 	switch from {
 	case "repo":
@@ -480,7 +490,7 @@ func (ex *execution) locate(i int, needFile bool) (where, error) {
 			return w, fmt.Errorf("репозиторий %s не склонирован", src.Repo)
 		}
 		w.cwd = dir
-		return w, fileIn(dir)
+		return w, fileIn(&w, dir)
 	case "text", "file", "url", "":
 		if err := temp(); err != nil {
 			return w, err
@@ -519,7 +529,7 @@ func (ex *execution) locate(i int, needFile bool) (where, error) {
 			body = []byte(src.Body)
 		}
 		w.file = filepath.Join(w.cwd, name)
-		if err := os.WriteFile(w.file, body, 0o700); err != nil {
+		if err := os.WriteFile(ex.hostPath(w.file), body, 0o700); err != nil {
 			w.cleanup()
 			return w, fmt.Errorf("файл скрипта не записан: %w", err)
 		}
@@ -536,7 +546,7 @@ func (ex *execution) locate(i int, needFile bool) (where, error) {
 
 // locateCache finds the clone of a repository outside the list, kept under the link's folder (in a sandbox: in the
 // sandbox's home) only to run a script of it.
-func (ex *execution) locateCache(i int, w where, needFile bool, fileIn func(string) error, temp func() error) (where, error) {
+func (ex *execution) locateCache(i int, w where, needFile bool, fileIn func(*where, string) error, temp func() error) (where, error) {
 	src := ex.srcs[i]
 	sum := hashOf([]byte(fmt.Sprintf("%q", src.RepoURL+"\n"+src.Branch)))[:16]
 	dir := filepath.Join(ex.r.LinkDir, "environment", "cache", sum)
@@ -556,6 +566,9 @@ func (ex *execution) locateCache(i int, w where, needFile bool, fileIn func(stri
 	if exists {
 		args = []string{"-C", dir, "pull", "--ff-only"}
 	} else {
+		if msg := ex.lowDisk(ex.r.Home); msg != "" {
+			return w, errors.New(msg)
+		}
 		args = []string{"clone", "--depth", "1"}
 		if src.Branch != "" {
 			args = append(args, "--branch", src.Branch)
@@ -567,7 +580,7 @@ func (ex *execution) locateCache(i int, w where, needFile bool, fileIn func(stri
 		return w, fmt.Errorf("репозиторий скрипта не получен%s", exitNote(exit, err))
 	}
 	w.cwd = dir
-	return w, fileIn(dir)
+	return w, fileIn(&w, dir)
 }
 
 // scpLike is git's `user@host:path` form of an ssh address.

@@ -242,8 +242,9 @@ Output goes to the run's log with the values of the secrets replaced by `••�
 ### Runs
 
 A run is the machine doing the list: `apply` (the machine took a new list), `update` (asked: apply now, every
-script's check again), `check` (only look; nothing changes), `sandbox` (the whole list from scratch in a bwrap sandbox
-with an empty home; nothing of the machine changes). Agent ↔ hub:
+script's check again), `check` (only look; nothing changes), `sandbox` (the whole list from scratch in a home of its
+own, a temporary folder with HOME, the XDG folders and the git config inside it, wrapped in bubblewrap too where the machine
+has a working one; the ledger and the setup file stay as they are, and each step's log opens with a line saying which). Agent ↔ hub:
 
 - `env.run` (hub → agent) `{runId, mode, items?, by?}` → `{runId, accepted: true}` at once. `items` only for `sandbox`
   (a draft that is not saved). Needs the machine's policy `setup` (on by default on the machine's own link; an observe
