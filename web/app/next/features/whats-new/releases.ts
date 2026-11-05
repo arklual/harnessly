@@ -17,6 +17,10 @@ export const RELEASES = [
     items: [{ key: 'designChats', icon: 'messages-square' }],
   },
   {
+    id: '2026-11-05m',
+    items: [{ key: 'askAccess', icon: 'lock-keyhole' }],
+  },
+  {
     id: '2026-11-05h',
     items: [
       { key: 'shareEverywhere', icon: 'share-2' },

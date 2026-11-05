@@ -191,6 +191,12 @@ const DesignlySiteBody = ({
   // Who may do what with the project, from the gateway; where there is none (standalone) the design is as it was.
   const gate = useProjectAccess(id);
   const [shareOpen, setShareOpen] = useState(false);
+  // Opened from the viewing mode's «Запросить доступ»: the one dialog opens with the request form (HRN-675, stage «ж»).
+  const [askOpen, setAskOpen] = useState(false);
+  const openShare = (ask: boolean) => {
+    setAskOpen(ask);
+    setShareOpen(true);
+  };
   // HRN-675: the one «Поделиться» of every kind reads the gateway's common access API; an older gateway answers nothing
   // there and the older dialog stays.
   const shared = useResourceView('design', id, gate.state.k === ACCESS.ready);
@@ -542,13 +548,13 @@ const DesignlySiteBody = ({
     if (gated.canManage)
       return {
         label: t('next.pane.designShare'),
-        onOpen: () => sinopia.gate(() => setShareOpen(true)),
+        onOpen: () => sinopia.gate(() => openShare(false)),
         // A deck and a video open their older share popover only where the one dialog is not there.
         manage: oneDialog === null,
       };
     if (gated.role === 'view' || gated.role === 'comment')
-      return { label: t('next.access.askEdit'), onOpen: () => setShareOpen(true) };
-    return { label: t('next.pane.designShare'), onOpen: () => sinopia.gate(() => setShareOpen(true)) };
+      return { label: t('next.access.askEdit'), onOpen: () => openShare(false) };
+    return { label: t('next.pane.designShare'), onOpen: () => sinopia.gate(() => openShare(false)) };
   })();
 
   // Who may change pictures: where there is no gateway the design is as it was (its person edits); otherwise the owner and editors.
@@ -558,7 +564,16 @@ const DesignlySiteBody = ({
 
   const back = pane ? pane.onBack : () => goTo({ kind: ROUTE.designly });
   if (gated !== null && gated.role === null) {
-    return <NoAccess project={id} access={gated} onAsked={gate.apply} onBack={back} />;
+    return (
+      <NoAccess
+        project={id}
+        access={gated}
+        onAsked={gate.apply}
+        view={shared.state !== null && shared.state !== 'absent' ? shared.state : null}
+        onView={shared.apply}
+        onBack={back}
+      />
+    );
   }
   if (missing && project === null && granted && exhausted) {
     return <ProjectAway ownerName={gated?.ownerName ?? ''} onRetry={lookAgain} onBack={back} />;
@@ -594,7 +609,7 @@ const DesignlySiteBody = ({
       state,
       editing,
       action: shareButton
-        ? { label: t('next.site.modeAsk'), icon: 'lock-keyhole', onClick: shareButton.onOpen }
+        ? { label: t('next.site.modeAsk'), icon: 'lock-keyhole', onClick: () => openShare(true) }
         : null,
     };
   })();
@@ -755,6 +770,7 @@ const DesignlySiteBody = ({
           address={shareUrl}
           onCopyLink={copyLink}
           focus={accessFocus}
+          ask={askOpen}
           links={{
             project: id,
             access: gated,
