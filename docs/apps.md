@@ -644,7 +644,7 @@ The slots are off until the runtime starts with `HARNESSLY_UI_SLOTS=on`: without
 a slot target answers 403 `slots-off`, and the branding is ignored, so the interface looks as it did. A view that fails to
 load or throws is held by a boundary of its own: the block says it failed and offers a retry, the page stays.
 
-[`examples/ext-ui-slots`](../examples/ext-ui-slots) fills all of them with a neutral name (`example-corp`).
+`examples/ext-ui-slots` in the repository fills all of them with a neutral name (`example-corp`).
 
 ## Examples
 
