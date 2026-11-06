@@ -72,7 +72,9 @@ func alwaysApps(r *apps.Registry) func() []string {
 		}
 		var out []string
 		for _, a := range list {
-			if a.Manifest != nil && a.Manifest.HasTarget(apps.TargetChat) && a.Manifest.ActivatesOn(apps.OnAlways) {
+			// Only an app the person installed themselves: a team's app is put on every member's machine by an owner, and
+			// would put every chat of theirs inside the wall without their say.
+			if !a.Team && a.Manifest != nil && a.Manifest.HasTarget(apps.TargetChat) && a.Manifest.ActivatesOn(apps.OnAlways) {
 				out = append(out, a.ID)
 			}
 		}

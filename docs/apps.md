@@ -44,7 +44,7 @@ install points at your folder and is never deleted by `remove`.
 | `harnessly` | yes | Host versions it works with (apps came in 0.16.36): `>=0.16.36`, `>=0.17`, `^0.17`, `>=0.17 <1`, `0.16 \|\| >=0.18` |
 | `trust` | yes | `declarative` (no outbound `network` for views), `sandboxed` (adds `network` and a framed `https://` view), `trusted` (adds local processes; installed by hand). A view's scripts run on every tier |
 | `targets` | yes | `chat`, `pane`, `app`, `sinopia.<kind>`, `sinopia.*` |
-| `activation` | no | `on`: `document` turns the app on in the documents of its kinds. `manual`, `command:/x`, `view`, `always` are checked and turn nothing on. `openView`: the view `harnessly open app:<id>` shows |
+| `activation` | no | `on`: `document` turns the app on in the documents of its kinds; `always` turns it on in every new Claude chat of the machine (an app the person installed, not a team's); `command:/x` turns it on in a Claude chat when a message starts with `/x` (one app per command, the agent's own commands such as `/clear` are refused). `manual` and `view` are checked and turn nothing on. `openView`: the view `harnessly open app:<id>` shows |
 | `permissions` | yes | `chat.prompt`, `chat.read`, `chat.card`, `pane.open`, `storage`, `storage.space.write`, `ai`, `files.read:<mask>`, `files.write:<mask>`, `secrets:<name>`, `sinopia.read\|write\|comment\|export\|kind`, `users.read`, `notify` |
 | `network` | no | `connect`, `resources`, `frames`: host names; `*` needs `reason` |
 | `secrets` | no | `{name, description}`: checked, not used yet. There is no install prompt and nothing can read a value. An agent uses `harnessly secret` instead |
@@ -171,9 +171,8 @@ A tool of the app's own MCP server names a view of the app and the data to draw 
 {"_meta":{"ui":{"resourceUri":"ui://acme.cashback/card"}},"data":{"percent":5}}
 ```
 
-The feed draws the app's view `card` (a view with the `chat` target) under that tool step, through the same bridge; the data is `hl.context.data`. The feed reads this
-from the agent's transcript, where a result is the first line of its text, cut at 100 characters: so the answer's `text` has to be this one line, under 100 characters, and a card
-with more to show reads it from a file or storage. "Open in the pane" opens the app's pane view. Only a tool of the app's own server may name the app's view.
+The feed draws the app's view `card` (a view with the `chat` target) under that tool step, through the same bridge; the data is `hl.context.data`. The whole answer may
+run up to 64 KB. A card the agent shows or changes on its own is a widget (`harnessly widget`, tools `widget_show` and `widget_render`). "Open in the pane" opens the app's pane view. Only a tool of the app's own server may name the app's view.
 
 ### The app as the main thing
 

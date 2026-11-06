@@ -233,6 +233,9 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		case errors.Is(err, apps.ErrKindTaken):
 			secretJSON(w, http.StatusConflict, map[string]any{"error": "kind-taken", "message": err.Error()})
 			return
+		case errors.Is(err, apps.ErrCommandTaken):
+			secretJSON(w, http.StatusConflict, map[string]any{"error": "command-taken", "message": err.Error()})
+			return
 		case errors.Is(err, apps.ErrHostVersion), errors.Is(err, apps.ErrPluginName):
 			secretJSON(w, http.StatusConflict, map[string]any{"error": "host-version", "message": err.Error()})
 			return

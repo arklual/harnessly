@@ -300,8 +300,11 @@ func (m *Manifest) Check() Problems {
 			switch {
 			case on == OnManual || on == OnView || on == OnDocument || on == OnAlways:
 			case strings.HasPrefix(on, "command:"):
-				if !commandRe.MatchString(strings.TrimPrefix(on, "command:")) {
+				switch cmd := strings.TrimPrefix(on, "command:"); {
+				case !commandRe.MatchString(cmd):
 					add(path, "%q: a command is command:/name", on)
+				case slices.Contains(agentCommands, cmd):
+					add(path, "%q is the agent's own command: pick another name", on)
 				}
 			default:
 				add(path, "%q is not manual, view, document, always or command:/name", on)
@@ -638,6 +641,13 @@ func sortedKeys(m map[string]bool) []string {
 func (m *Manifest) ActivatesOn(on string) bool {
 	return m.Activation != nil && slices.Contains(m.Activation.On, on)
 }
+
+// agentCommands are the slash commands of the agents themselves (Claude Code, Codex): an app may not take one, or a
+// person's /clear would turn an app on instead of clearing the chat.
+var agentCommands = []string{"/add-dir", "/agents", "/approvals", "/bug", "/clear", "/compact", "/config", "/context", "/cost",
+	"/diff", "/doctor", "/exit", "/export", "/help", "/hooks", "/ide", "/init", "/login", "/logout", "/mcp", "/memory", "/mention",
+	"/model", "/new", "/permissions", "/plugin", "/plugins", "/pr-comments", "/quit", "/release-notes", "/resume", "/review",
+	"/rewind", "/security-review", "/skills", "/status", "/statusline", "/terminal-setup", "/todos", "/upgrade", "/usage", "/vim"}
 
 // Command is the slash command that turns the app on in a chat (`activation.on: ["command:/x"]` is "/x"); "" when none.
 func (m *Manifest) Command() string {

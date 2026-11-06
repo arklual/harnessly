@@ -156,8 +156,8 @@ A tool of your own server can name a card:
 { "_meta": { "ui": { "resourceUri": "ui://acme.thing/card" } }, "data": { "date": "2026-11-03" } }
 ```
 
-**Today the feed reads this from the agent's transcript, where a result is only the first line of its text, cut at 100 characters.** So the whole answer has to be one line of JSON under 100 characters, in the
-tool's `text`: pass an id or a date, and have the card read the rest from a file or storage. Longer data shows no card. The view reads it as `hl.context.data`.
+The whole JSON may run up to 64 KB, on one line or several. The view reads `data` as `hl.context.data`. To change a card later, or to
+show one without a tool call, use a [widget](02-views.md#widgets-in-the-chat).
 
 ## Secrets, once more
 

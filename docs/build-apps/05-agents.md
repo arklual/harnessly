@@ -42,6 +42,19 @@ The MCP server is called `harnessly` by default; a deployment can rename it with
 | `delegate_task`, `read_conversation`, `send_to_conversation`, `wait_conversation`, `list_children` | Another agent. Not in a chat with apps |
 | `sinopia_view_*`, `sinopia_frame`, `sinopia_check`, `sinopia_video_render` | Only in a chat working in a video project |
 
+## When the app is on
+
+The person turns an app on in a chat with the row over the field. Two more ways come from `activation.on`:
+
+```json
+"activation": { "on": ["always", "command:/tasks"] }
+```
+
+- `always`: on in every new Claude chat of the machine, when the person installed the app themselves (a team's app is not). Every such
+  chat runs inside the wall, so keep it for a plugin the person wants everywhere.
+- `command:/tasks`: a message that starts with `/tasks` turns the app on in that chat first, then goes to the agent. One app per command;
+  the agent's own commands (`/clear`, `/model`, ...) are refused by the check.
+
 ## Access by kind of chat
 
 | Capability | Claude, no apps | Claude, app on | Codex |

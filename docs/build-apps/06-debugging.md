@@ -124,7 +124,7 @@ The view gets only the runtime's error word. The longer reason is in the runtime
 | An `allow` rule does not stop the prompts | `allow` grants nothing |
 | `hl.tools.call` to a local server is `policy_blocked` | Only public https remote servers: see [Backend](03-backend.md) |
 | `host-version` on an example | Its range is above your host: check it |
-| A tool's card does not appear | Its answer is not one line of JSON under 100 characters: see [Backend](03-backend.md#cards-from-a-tool) |
+| A tool's card does not appear | Its answer is not JSON with `_meta.ui.resourceUri`, is over 64 KB, or the tool is not from the app's own server: see [Backend](03-backend.md#cards-from-a-tool) |
 | `app dev` added `.claude-plugin/plugin.json` | The install writes it into your folder: commit it |
 | `.harnessly/` appeared in the package | `app eval` writes its report there: add it to `.gitignore` |
 | The view's styles flash at load | There are no tokens before `connect`: give defaults |

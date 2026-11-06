@@ -105,6 +105,8 @@ var (
 	ErrInvalid = errors.New("apps: the package has errors")
 	// ErrPluginName: another installed app has the same plugin name.
 	ErrPluginName = errors.New("apps: another installed app has the same plugin name")
+	// ErrCommandTaken: another installed app turns on by the same slash command.
+	ErrCommandTaken = errors.New("apps: another installed app has the same command")
 	// ErrHostVersion: the app does not work with this host's version.
 	ErrHostVersion = errors.New("apps: needs another harnessly version")
 )
@@ -226,6 +228,15 @@ func (r *Registry) Install(dir string, opt InstallOptions) (Installed, Problems,
 	for _, other := range everyone {
 		if other.ID != m.ID && PluginName(other.ID) == PluginName(m.ID) {
 			return Installed{}, ps, fmt.Errorf("%w: %s and %s would be the same plugin %s", ErrPluginName, m.ID, other.ID, PluginName(m.ID))
+		}
+	}
+
+	// A slash command turns one app on: a second app with the same command is refused.
+	if cmd := m.Command(); cmd != "" {
+		for _, other := range everyone {
+			if other.ID != m.ID && other.Manifest != nil && other.Manifest.Command() == cmd {
+				return Installed{}, ps, fmt.Errorf("%w: %s is %s's", ErrCommandTaken, cmd, other.ID)
+			}
 		}
 	}
 
