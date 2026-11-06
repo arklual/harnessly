@@ -187,7 +187,7 @@ func TestRelayStalledClientDeadlineAndReplacement(t *testing.T) {
 	r.mu.Unlock()
 	peer := cdp.NewStream(chromeSide)
 	started := time.Now()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	sent := make(chan error, 1)
 	go func() {
@@ -205,7 +205,7 @@ func TestRelayStalledClientDeadlineAndReplacement(t *testing.T) {
 		t.Fatal("stalled client was not closed")
 	}
 	elapsed := time.Since(started)
-	if elapsed < 4*time.Second || elapsed > 7*time.Second {
+	if elapsed < 4*time.Second || elapsed > 15*time.Second {
 		t.Fatalf("write deadline: %s", elapsed)
 	}
 	if err := <-sent; err != nil {

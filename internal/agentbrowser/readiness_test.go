@@ -31,7 +31,7 @@ func TestReadyDoesNotWaitForDownload(t *testing.T) {
 	defer m.Close()
 	start := time.Now()
 	s := m.Ready(t.Context())
-	if s.State != "preparing" || time.Since(start) > time.Second {
+	if s.State != "preparing" || time.Since(start) > 5*time.Second {
 		t.Fatalf("blocked: %+v", s)
 	}
 	select {

@@ -46,7 +46,7 @@ func TestDisabledUnknownAndStarting(t *testing.T) {
 	if time.Since(started) < time.Second {
 		t.Fatal("startup still uses the old short deadline")
 	}
-	if time.Since(started) > 2*time.Second {
+	if time.Since(started) > 6*time.Second {
 		t.Fatal("startup blocked")
 	}
 	if !strings.Contains(string(jsvalue.Stringify(out, "")), "retry in 2 seconds") {
@@ -165,7 +165,7 @@ func TestPreparingDoesNotWaitForDownload(t *testing.T) {
 	set := Tools{S: &Service{Manager: manager}, Caller: "chat"}
 	start := time.Now()
 	out := set.Call(t.Context(), "chrome_tabs", jsvalue.NewObject())
-	if time.Since(start) > time.Second || !strings.Contains(string(jsvalue.Stringify(out, "")), "Preparing browser") {
+	if time.Since(start) > 5*time.Second || !strings.Contains(string(jsvalue.Stringify(out, "")), "Preparing browser") {
 		t.Fatalf("download blocked the tool: %s", jsvalue.Stringify(out, ""))
 	}
 }

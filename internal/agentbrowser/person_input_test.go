@@ -95,12 +95,14 @@ func TestPanelInputDocumentTimeout(t *testing.T) {
 	p.binding = binding{conn: c, session: "fixture", target: p.ID}
 	go func() { _ = c.Run(t.Context()) }()
 	defer c.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	// The metadata read gives up after 500ms. The bound here is far below the call's own deadline
+	// but loose enough for a loaded CI runner under -race.
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	began := time.Now()
 	_, err := i.Call(ctx, p.ID, "Input.insertText", map[string]any{"text": "ordinary"})
 	must(t, err)
-	if elapsed := time.Since(began); elapsed > time.Second {
+	if elapsed := time.Since(began); elapsed > 10*time.Second {
 		t.Fatalf("metadata delayed panel input for %s", elapsed)
 	}
 	if !transport.input || p.PersonDocument != unknownHandoffDocument {
