@@ -234,9 +234,8 @@
 }
 .ad .pt-act {
   position: absolute;
-  top: 50%;
+  top: calc(50% - 16px);
   right: 10px;
-  transform: translateY(-50%);
 }
 .ad .pt-menu {
   min-width: 220px;
@@ -279,4 +278,7 @@
   .ad .tg .tg-foot {
     padding-left: 16px;
   }
+}
+.ad .pt-row:has(.pt-menu) {
+  z-index: 30;
 }
