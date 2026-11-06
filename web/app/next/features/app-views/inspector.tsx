@@ -122,17 +122,19 @@ const Decisions = ({
   app: string;
   conversation: ConvId;
 }) => {
-  const [list, setList] = useState<TDecisions>(null);
+  // The answer is kept with the chat it is for: another chat reads as not read yet, with no reset inside the effect.
+  const key = `${machine}|${app}|${conversation}`;
+  const [read, setRead] = useState<{ key: string; list: TDecisions }>({ key: '', list: null });
   useEffect(() => {
     let live = true;
-    setList(null);
     loadAppDecisions(machine, app, conversation)
-      .then((found) => live && setList(found))
-      .catch(() => live && setList('failed'));
+      .then((found) => live && setRead({ key, list: found }))
+      .catch(() => live && setRead({ key, list: 'failed' }));
     return () => {
       live = false;
     };
-  }, [machine, app, conversation]);
+  }, [key, machine, app, conversation]);
+  const list: TDecisions = read.key === key ? read.list : null;
   if (list === null) return <p className="hx-insp__none">{t('next.inspector.loading')}</p>;
   if (list === 'failed') return <p className="hx-insp__none">{t('next.inspector.decisionsFailed')}</p>;
   if (list.length === 0) return <p className="hx-insp__none">{t('next.inspector.noDecisions')}</p>;
