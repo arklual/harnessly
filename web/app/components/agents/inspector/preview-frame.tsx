@@ -38,6 +38,8 @@ import { isLibraryPort } from '@/hooks/use-design-library';
 import { locateDesignElement } from '@/lib/hl-design-library-client';
 import {
   acceptsBridgeEvent,
+  frameSandbox,
+  reloadAsked,
   parseBridgeMessage,
   pathInTarget,
   postToBridge,
@@ -300,6 +302,14 @@ export const PreviewFrame = ({
 
   const onMessage = useEffectEvent((event: MessageEvent) => {
     if (!acceptsBridgeEvent(event, frameRef.current?.contentWindow ?? null, origin)) return;
+    const again = reloadAsked(event.data);
+    if (again !== null) {
+      setPath(again);
+      const current = readPreview(previewKey).state;
+      if (current.kind === 'open' && current.path !== again) patchPreview(previewKey, { state: { ...current, path: again } });
+      onReload();
+      return;
+    }
     const message = parseBridgeMessage(event.data);
     if (!message) return;
     for (const listener of bridgeListeners.current) listener(message);
@@ -586,7 +596,7 @@ export const PreviewFrame = ({
       className="tw-preview-frame"
       src={src ?? undefined}
       title={t('inspector.previewFrame.frameTitle', { target: targetLabel(state.target) })}
-      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
+      sandbox={frameSandbox(origin)}
       allow="clipboard-read; clipboard-write"
       onLoad={() => {
         frameLoaded();

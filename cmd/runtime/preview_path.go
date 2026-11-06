@@ -304,6 +304,10 @@ func (s *previewSlots) servePath(w http.ResponseWriter, r *http.Request, sess *p
 		previewDeny(w, 400, locale.Pick("Invalid address", "Некорректный адрес"))
 		return
 	}
+	if r.URL.Path == previewStoragePath {
+		servePreviewStorage(w, r, set.storageDir, sess)
+		return
+	}
 	if previewReservedOddly(r.URL.Path) || r.URL.Path == previewEnterPath {
 		previewDeny(w, 404, locale.Pick("Not found", "Не найдено"))
 		return
