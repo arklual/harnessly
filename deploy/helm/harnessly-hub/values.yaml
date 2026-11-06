@@ -99,6 +99,20 @@ trustedProxies: ""
 # in a log that others read is a sign-in as anyone), unless extraEnv sets HUB_MAIL_LOG=allow.
 mailFrom: ""
 
+# -- off: no sign-in by a mailed code and no SMTP (HUB_AUTH_EMAIL). People sign in through a provider below; an invitation
+# is a link the inviter passes on. The hub does not start with off and no provider.
+authEmail: "on"
+
+# -- Where the hub keeps its files. type: s3 puts them in one bucket (HUB_STORAGE=s3); the keys go in the Secret:
+# HUB_S3_ACCESS_KEY and HUB_S3_SECRET_KEY. Move an existing hub's files with `hub storage migrate`.
+storage:
+  type: disk
+  s3:
+    endpoint: ""
+    region: ""
+    bucket: ""
+    prefix: ""
+
 # Sign-in providers. A provider shows up on the sign-in page when its settings are complete; the client secrets are
 # keys of the Secret (below), not values.
 github:

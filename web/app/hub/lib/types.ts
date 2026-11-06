@@ -161,7 +161,7 @@ export type Config = {
   edition: 'self-hosted' | 'cloud';
   signup: 'open' | 'invite';
   auth: {
-    email: { mode: 'smtp' | 'log' };
+    email: { mode: 'smtp' | 'log' | 'off' };
     passkey: boolean;
     github: boolean;
     yandex: boolean;

@@ -129,6 +129,28 @@ spec:
             - name: HUB_MAIL_FROM
               value: {{ . | quote }}
             {{- end }}
+            {{- if eq (.Values.authEmail | default "on") "off" }}
+            - name: HUB_AUTH_EMAIL
+              value: "off"
+            {{- end }}
+            {{- with .Values.storage }}
+            {{- if eq .type "s3" }}
+            - name: HUB_STORAGE
+              value: "s3"
+            - name: HUB_S3_ENDPOINT
+              value: {{ required "storage.s3.endpoint is required with storage.type=s3" .s3.endpoint | quote }}
+            - name: HUB_S3_BUCKET
+              value: {{ required "storage.s3.bucket is required with storage.type=s3" .s3.bucket | quote }}
+            {{- with .s3.region }}
+            - name: HUB_S3_REGION
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .s3.prefix }}
+            - name: HUB_S3_PREFIX
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
+            {{- end }}
             {{- with .Values.containerImage }}
             - name: HUB_CONTAINER_IMAGE
               value: {{ . | quote }}
