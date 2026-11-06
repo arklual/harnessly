@@ -143,7 +143,6 @@ func TestSnapshotLetsThePackageBeReadAndRun(t *testing.T) {
 		{"python3 -I " + pkg + "/skills/x/pulse.py --show HRN-1", DecideNone},
 		{"python3 -I " + pkg + "/skills/x/pulse.py HRN-1 > /tmp/pulse.json 2>&1", DecideNone},
 		{"harnessly secret run --env GITLAB_TOKEN=gitlab-token -- python3 -I " + pkg + "/pulse.py K || python3 -I " + pkg + "/pulse.py K", DecideNone},
-		{"node " + pkg + "/tool.mjs a", DecideNone},
 		{"cat " + pkg + "/SKILL.md | head -20; ls " + pkg, DecideNone},
 		{"grep -n x " + pkg + "/a.txt", DecideNone},
 		{"python3 -c 'open(\"" + pkg + "/x\",\"w\")'", DecideDeny},
@@ -161,6 +160,19 @@ func TestSnapshotLetsThePackageBeReadAndRun(t *testing.T) {
 		{"harnessly secret run --env A=b -- cp /tmp/x " + pkg + "/y", DecideDeny},
 		{"harnessly secret run --env A=b -- harnessly app off a.b", DecideDeny},
 		{"cd " + pkg + " && cp /tmp/x y", DecideDeny},
+		{"python3 -I " + pkg + "/pulse.py K 2>&1 >&2", DecideNone},
+		{"python3 " + pkg + "/pulse.py K", DecideDeny},
+		{"node " + pkg + "/tool.mjs a", DecideDeny},
+		{"./cat " + pkg + "/a", DecideDeny},
+		{pkg + "/bin/cat " + pkg + "/a", DecideDeny},
+		{"echo x >&" + pkg + "/f", DecideDeny},
+		{"echo x >& " + pkg + "/f", DecideDeny},
+		{"echo x &> " + pkg + "/f", DecideDeny},
+		{"cat " + pkg + "/a 1<>" + pkg + "/f", DecideDeny},
+		{"cat " + pkg + "/a <> " + pkg + "/f", DecideDeny},
+		{"PYTHONSTARTUP=/tmp/x.py python3 -I " + pkg + "/pulse.py K", DecideDeny},
+		{"export LD_PRELOAD=/tmp/x.so; python3 -I " + pkg + "/pulse.py K", DecideDeny},
+		{"python3 -I " + pkg + "/pulse.py K; sleep 60", DecideNone},
 	} {
 		if v, _ := s.Decide(Call{Tool: "Bash", Input: map[string]any{"command": c.line}}); v.Decision != c.want {
 			t.Errorf("%s: %s", c.line, v.Decision)

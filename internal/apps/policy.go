@@ -2,6 +2,7 @@ package apps
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -468,25 +469,29 @@ var protectedReaders = map[string]bool{"cat": true, "head": true, "tail": true, 
 	"cmp": true, "du": true, "realpath": true, "readlink": true, "basename": true, "dirname": true, "echo": true,
 	"printf": true, "true": true, "test": true}
 
-// protectedRunners are the interpreters that may run an app's own script from its package (the skill pattern: a
-// script beside SKILL.md); only with the flags here before the script, so not -c or -e code of the agent's own.
-var protectedRunners = map[string]map[string]bool{
-	"python3": {"-I": true, "-B": true, "-u": true, "-s": true, "-E": true, "-S": true, "-O": true},
-	"python":  {"-I": true, "-B": true, "-u": true, "-s": true, "-E": true, "-S": true, "-O": true},
-	"node":    {},
-}
-
-// readsProtected says whether a shell line that names a protected folder only reads it: every command naming one is a
-// reader of protectedReaders or runs a script inside one with an interpreter of protectedRunners (alone or under
-// `harnessly secret run --env V=name --`), and no output is redirected into one. It leans to no: a line with an
-// expansion or a substitution, or one the splitter cannot read, does not only read.
+// readsProtected says whether a shell line that names a protected folder only reads it: every command of the line is a
+// reader of protectedReaders (or sleep) or runs a script inside a protected folder with `python3 -I` / `python -I`
+// (alone or under `harnessly secret run --env V=name --`), and no output is redirected into one. It leans to no: a line
+// with an expansion, a substitution, an assignment, a program named by a path, or one the splitter cannot read, does
+// not only read.
 func readsProtected(line string, forms []string) bool {
 	if strings.ContainsAny(line, "$`") {
 		return false
 	}
+	// A descriptor's duplicate (2>&1, >&2, >&-) writes no file; out of the way, its & does not split the command.
+	// Twice: neighbours share the space between them, which one pass takes with the first.
+	line = fdDups.ReplaceAllString(fdDups.ReplaceAllString(line, " "), " ")
 	parts, opaque := commands(line)
 	if opaque {
 		return false
+	}
+	// commands() drops a part's leading assignments (VAR=x program) and the path of its program: here both are a no. An
+	// assignment can change what the program does (PYTHONSTARTUP, LD_PRELOAD); a program named by a path (./cat,
+	// <package>/cat) is a program of its own, not the reader of that name off the PATH.
+	for _, p := range strings.FieldsFunc(line, func(r rune) bool { return strings.ContainsRune(";&|\n(){}", r) }) {
+		if words := strings.Fields(p); len(words) > 0 && (isAssignment(words[0]) || strings.Contains(words[0], "/")) {
+			return false
+		}
 	}
 	names := func(w string) bool {
 		for _, f := range forms {
@@ -507,7 +512,8 @@ func readsProtected(line string, forms []string) bool {
 	}
 	for _, part := range parts {
 		words := strings.Fields(part)
-		// Redirections: each target outside every protected folder; the words without them are the command.
+		// Redirections: any with a > in it (>, >>, >|, >&, &>, <>) writes, and its target is outside every protected
+		// folder, or it duplicates a descriptor (>&2, >&-); the words without them are the command.
 		var cmd []string
 		for i := 0; i < len(words); i++ {
 			w := words[i]
@@ -525,15 +531,15 @@ func readsProtected(line string, forms []string) bool {
 				i++
 				target = words[i]
 			}
-			if strings.HasPrefix(op, ">") && !strings.HasPrefix(target, "&") && names(target) {
+			if strings.Contains(op, ">") && !fdDup.MatchString(target) && (target == "" || names(target) || strings.HasPrefix(target, "&")) {
 				return false
 			}
 		}
-		if !names(strings.Join(cmd, " ")) {
+		if len(cmd) == 0 {
 			continue
 		}
 		// `harnessly secret run --env V=name ... -- <command>` runs the command with a secret in its environment.
-		if len(cmd) > 3 && base(cmd[0]) == "harnessly" && cmd[1] == "secret" && cmd[2] == "run" {
+		if len(cmd) > 3 && cmd[0] == "harnessly" && cmd[1] == "secret" && cmd[2] == "run" {
 			rest, ok := cmd[3:], false
 			for len(rest) > 1 && rest[0] == "--env" {
 				rest = rest[2:]
@@ -546,24 +552,37 @@ func readsProtected(line string, forms []string) bool {
 			}
 			cmd = rest
 		}
-		program := base(cmd[0])
-		if protectedReaders[program] {
-			continue
-		}
-		flags, ok := protectedRunners[program]
-		if !ok {
+		// The program by its bare name, off the PATH: a path (./cat, <package>/cat) is a program of its own.
+		if strings.Contains(cmd[0], "/") {
 			return false
 		}
-		i := 1
-		for i < len(cmd) && flags[cmd[i]] {
+		if protectedReaders[cmd[0]] || cmd[0] == "sleep" && !names(strings.Join(cmd, " ")) {
+			continue
+		}
+		if cmd[0] != "python3" && cmd[0] != "python" {
+			return false
+		}
+		i, isolated := 1, false
+		for i < len(cmd) && pythonFlags[cmd[i]] {
+			isolated = isolated || cmd[i] == "-I"
 			i++
 		}
-		if i >= len(cmd) || strings.HasPrefix(cmd[i], "-") || !insideOne(strings.Trim(cmd[i], `"'`)) {
+		if !isolated || i >= len(cmd) || strings.HasPrefix(cmd[i], "-") || !insideOne(strings.Trim(cmd[i], `"'`)) {
 			return false
 		}
 	}
 	return true
 }
+
+// fdDups are the descriptor duplications of a line, each a word of its own: 2>&1, >&2, <&0, >&-.
+var fdDups = regexp.MustCompile(`(^|\s)[0-9]*[<>]&([0-9]+-?|-)(\s|$)`)
+
+// fdDup is a redirection's target that duplicates or closes a descriptor (>&2, 2>&1, >&-), not a file.
+var fdDup = regexp.MustCompile(`^&([0-9]+-?|-)$`)
+
+// pythonFlags are the flags python may have before an app's script: -I (required: no PYTHON* variables, no user site,
+// no script folder on the path) and the harmless ones; never -c, -m or -X.
+var pythonFlags = map[string]bool{"-I": true, "-B": true, "-u": true, "-s": true, "-E": true, "-S": true, "-O": true}
 
 // protectedForms are the ways a protected folder is written in a path: as the launch named it and as it really is (the
 // data folder can be reached through a link, and a command or a tool may use either).
