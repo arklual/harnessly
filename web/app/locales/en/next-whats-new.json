@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-06zb.basePackage.title": "The machine gets ready by itself",
+  "next.whatsNew.2026-11-06zb.basePackage.text": "Right after it joins the hub, the machine installs in the background what an agent needs: git, tmux, ffmpeg, Node, ripgrep and more. No network access — the «Basics» stage of the card lets you give a proxy or skip the item.",
   "next.whatsNew.2026-11-06z.viewQuiet.title": "«Design» without editing tools",
   "next.whatsNew.2026-11-06z.viewQuiet.text": "In the «Design» mode the Sinopia apps' panels, the selection menu and the checks' marks on the pages go too: the design itself is left. «Editing» brings them back.",
   "next.whatsNew.2026-11-06z.keyStep.title": "A key step in an ordinary tab",

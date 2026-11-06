@@ -355,6 +355,9 @@ func (r *Runner) nextRequest() (hubproto.EnvRunRequest, string, bool) {
 }
 
 func (r *Runner) runRequest(ctx context.Context, req hubproto.EnvRunRequest, path string) {
+	if req.Mode == hubproto.RunUpdate && r.OnUpdate != nil {
+		r.OnUpdate()
+	}
 	items, hash := []hubproto.EnvItem(nil), ""
 	if h, ok := r.readHeld(); ok {
 		items, hash = h.Items, h.Hash
