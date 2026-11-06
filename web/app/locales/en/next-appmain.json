@@ -30,6 +30,7 @@
   "next.appslist.none": "No apps yet. Install your own with harnessly app install ./folder.",
   "next.inspector.title": "App",
   "next.inspector.about": "About the app",
+  "next.inspector.tokens": "~{n} tokens of instructions",
   "next.inspector.rights": "Rights",
   "next.inspector.noRights": "The app asks for nothing",
   "next.inspector.calls": "The view's calls",
