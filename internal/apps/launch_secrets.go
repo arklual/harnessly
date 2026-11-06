@@ -85,7 +85,7 @@ func (l *Launcher) proxyOrigin() (origin string, headers []string) {
 // one except .mcp.json, written anew. mine are the folders the chat's wall must leave readable.
 func (l *Launcher) pluginDir(a Installed, session, token string) (dir string, err error) {
 	raw, rerr := os.ReadFile(filepath.Join(a.Dir, ".mcp.json"))
-	if rerr != nil || !strings.Contains(string(raw), "${secret:") {
+	if rerr != nil || !strings.Contains(string(raw), "${secret:") && !strings.Contains(string(raw), `"connection"`) {
 		return a.Dir, nil
 	}
 	var doc map[string]any
@@ -98,6 +98,10 @@ func (l *Launcher) pluginDir(a Installed, session, token string) (dir string, er
 	for name, v := range servers {
 		srv, _ := v.(map[string]any)
 		decl, ok := pkg.MCP[name]
+		if ok && decl.Connection != "" {
+			l.connectionEntry(servers, name, srv, decl, a.ID, session, token, origin, tokenHeaders)
+			continue
+		}
 		if !ok || len(decl.Secrets()) == 0 {
 			continue
 		}

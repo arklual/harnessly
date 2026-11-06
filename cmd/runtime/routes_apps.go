@@ -14,6 +14,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/jsonlog"
+	"github.com/ly-solutions/harnessly/internal/mcpconn"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -57,6 +58,10 @@ type appView struct {
 	// have no value yet: the app is «ждёт секрет».
 	Setup   bool     `json:"setup"`
 	Waiting []string `json:"waiting"`
+	// WaitingConnections are the connections (catalog ids) the app's servers name that the person has not made or not
+	// signed in to: the app is «ждёт вход», its «О приложении» offers «Подключить». Its chat does not fail; those servers
+	// are left out of the launch.
+	WaitingConnections []string `json:"waitingConnections"`
 	// Team: the app is the team's, installed for everybody by an owner; Channel is the channel an install follows.
 	Team        bool   `json:"team,omitempty"`
 	Channel     string `json:"channel,omitempty"`
@@ -91,6 +96,7 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 		v.Permissions = []string{}
 	}
 	v.Waiting = []string{}
+	v.WaitingConnections = []string{}
 	if m := a.Manifest; m != nil {
 		v.Setup = len(m.Settings) > 0 || len(m.Secrets) > 0
 	}
@@ -190,6 +196,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 				store := safeFor(d).store
 				v.Waiting = a.Manifest.WaitingFor(func(name string) bool { return store.HasApp(a.ID, name) })
 			}
+			v.WaitingConnections = waitingConnections(mcpFor(d), a.Dir)
 			out = append(out, v)
 		}
 		return out, nil
@@ -434,4 +441,25 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		{Match: is("/api/cli/apps/context"), Handler: http.HandlerFunc(appContext)},
 	}...)
 	return refuseAgentAppChanges(d.CLI, routes)
+}
+
+// waitingConnections are the connections the servers of the package in dir name that the person cannot use now.
+func waitingConnections(ms *mcpconn.Service, dir string) []string {
+	out := []string{}
+	pkg, _ := apps.CachedPackage(dir)
+	if pkg == nil {
+		return out
+	}
+	return append(out, waitingConnectionsOf(ms, pkg.Connections())...)
+}
+
+// waitingConnectionsOf are those of the catalog ids the person has not made or not signed in to.
+func waitingConnectionsOf(ms *mcpconn.Service, ids []string) []string {
+	out := []string{}
+	for _, id := range ids {
+		if _, ok := ms.ByCatalog(id); !ok {
+			out = append(out, id)
+		}
+	}
+	return out
 }

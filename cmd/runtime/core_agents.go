@@ -22,6 +22,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/launch"
 	"github.com/ly-solutions/harnessly/internal/locale"
+	"github.com/ly-solutions/harnessly/internal/mcpconn"
 	"github.com/ly-solutions/harnessly/internal/notifybots"
 	"github.com/ly-solutions/harnessly/internal/preflight"
 	"github.com/ly-solutions/harnessly/internal/providers"
@@ -153,7 +154,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 			Profiles:        launcher,
 			Apps: &apps.Launcher{Registry: apps.Open(c.DataDir), GuardCommand: appGuardCommand(), GuardProbe: probeAppGuard, MCPConfigPath: filepath.Join(c.DataDir, "preview-mcp.json"),
 				Boundary: appBoundary(), AgentToken: (&gate.CLIToken{DataDir: c.DataDir}).IssueAgent,
-				Secrets: storeFor(c.DataDir, c.Home)},
+				Secrets: storeFor(c.DataDir, c.Home), Connections: appConnections{ms: mcpconn.New(c.DataDir, nil, nil)}},
 			ExtraMCP: mcpClaudeConfig(mcpEnabled, filepath.Join(c.DataDir, "preview-mcp.json"), filepath.Join(c.DataDir, "mcp")),
 		},
 		codexLauncher:  filepath.Join(c.DataDir, "codex-launcher.js"),

@@ -150,6 +150,8 @@ func appSetupRoutes(d deps, reg *apps.Registry, storage *apps.Storage) []gate.Ro
 // person's cli-token is refused: the proxy is for the agent's MCP client, which carries the launch's token.
 func appMCPProxyRoute(d deps, reg *apps.Registry) gate.Route {
 	store := safeFor(d).store
+	ms := mcpFor(d)
+	connProxy := &mcpProxy{d: d, ms: ms, client: mcpProxyClient(nil)}
 	deny := func(w http.ResponseWriter, status int, why string) {
 		secretJSON(w, status, map[string]string{"error": why})
 	}
@@ -164,8 +166,9 @@ func appMCPProxyRoute(d deps, reg *apps.Registry) gate.Route {
 				return
 			}
 			rest := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/agents"), apps.ProxyPrefix)
-			id, server, ok := strings.Cut(rest, "/")
-			if !ok || id == "" || server == "" || strings.Contains(server, "/") {
+			id, tail, ok := strings.Cut(rest, "/")
+			server, sub, _ := strings.Cut(tail, "/")
+			if !ok || id == "" || server == "" {
 				deny(w, http.StatusNotFound, "not-found")
 				return
 			}
@@ -179,6 +182,21 @@ func appMCPProxyRoute(d deps, reg *apps.Registry) gate.Route {
 				return
 			}
 			srv, has := pkg.MCP[server]
+			if has && srv.Connection != "" && srv.Command == "" {
+				// The person's own connection: the connections' proxy signs the call in as the person (HRN-800). The legacy
+				// transport's /message follows the server's name.
+				conn, ok := ms.ByCatalog(srv.Connection)
+				if !ok {
+					deny(w, http.StatusConflict, "waiting-connection")
+					return
+				}
+				connProxy.serve(w, r, conn.ID+strings.TrimSuffix("/"+sub, "/"))
+				return
+			}
+			if sub != "" {
+				deny(w, http.StatusNotFound, "not-found")
+				return
+			}
 			if !has || srv.Command != "" || len(srv.Secrets()) == 0 {
 				deny(w, http.StatusNotFound, "not-found")
 				return

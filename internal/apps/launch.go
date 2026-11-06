@@ -59,6 +59,9 @@ type Launcher struct {
 	// Secrets are the machine's safe, for the ${secret:<name>} an app's .mcp.json names (launch_secrets.go); nil leaves
 	// the servers that name one out of the launch.
 	Secrets SecretSource
+	// Connections are the person's connections, for the servers of an app's .mcp.json that name one (launch_connections.go);
+	// nil leaves those servers out of the launch.
+	Connections ConnectionSource
 }
 
 // AgentTokenTTL is how long the token of a launch holds. A chat that runs longer is given a new one when the agent
