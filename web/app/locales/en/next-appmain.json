@@ -53,5 +53,14 @@
   "next.sinopia.noView": "The app has no view for this document",
   "next.sinopia.blockedTitle": "Sharing is blocked for now",
   "next.sinopia.blockedLead": "The checks found what has to be fixed before publishing.",
-  "next.sinopia.blockedOk": "Got it"
+  "next.sinopia.blockedOk": "Got it",
+  "next.appslist.dev": "Development",
+  "next.appslist.team": "Team",
+  "next.appslist.mine": "Mine",
+  "next.appslist.off": "off",
+  "next.appslist.details": "Details: {name}",
+  "next.appslist.version": "Version {version}",
+  "next.appslist.enabled": "On for me",
+  "next.appslist.servers": "Servers",
+  "next.appslist.catalog": "The team's apps and the public catalog are below."
 }

@@ -53,5 +53,14 @@
   "next.sinopia.noView": "У приложения нет вида для этого документа",
   "next.sinopia.blockedTitle": "Поделиться пока нельзя",
   "next.sinopia.blockedLead": "Проверки нашли то, что нужно исправить до публикации.",
-  "next.sinopia.blockedOk": "Понятно"
+  "next.sinopia.blockedOk": "Понятно",
+  "next.appslist.dev": "Разработка",
+  "next.appslist.team": "Команда",
+  "next.appslist.mine": "Мои",
+  "next.appslist.off": "выключено",
+  "next.appslist.details": "Подробности: {name}",
+  "next.appslist.version": "Версия {version}",
+  "next.appslist.enabled": "Включено у меня",
+  "next.appslist.servers": "Серверы",
+  "next.appslist.catalog": "Приложения команды и общий каталог ниже."
 }
