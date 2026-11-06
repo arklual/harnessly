@@ -48,6 +48,11 @@ OTHER AGENTS (this machine and the fleet's other machines)
                                     or exits 1 with "refused: <reason> — <why>". The other agent reads it as a
                                     <peer-message> with your machine, owner and chat, and answers by building the same command from its ref.
 
+INSTALLING A RELEASE
+  harnessly upgrade plan|apply|rollback
+                                    a signed release as one set: what changes and which extensions break (plan), replace,
+                                    check and roll back the programs (apply). harnessly upgrade --help
+
 TELEGRAM NOTIFICATIONS (the person's Telegram, connected in Settings → Notifications)
   harnessly notify                  the person's Telegram and any bots of their own: chat, and the person's instruction
                                     of when to write
@@ -178,6 +183,7 @@ Exit codes: 0 done, 1 refused or failed (the reason is printed), 2 wrong usage.
 var commandHelp = map[string]string{
 	"docs":         docsUsage,
 	"browser":      browserHelp,
+	"upgrade":      upgradeHelp,
 	"design video": videoHelp,
 	"open": `harnessly open <target>
 

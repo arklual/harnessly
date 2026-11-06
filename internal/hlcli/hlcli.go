@@ -213,6 +213,8 @@ func (c *cli) run(args []string) error {
 		return c.design(rest)
 	case "hook":
 		return c.hook(rest)
+	case "upgrade":
+		return c.upgrade(rest)
 	case "notify":
 		return c.notify(rest)
 	case "ask":
