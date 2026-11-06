@@ -42,7 +42,8 @@ func (HostTools) Instructions() string {
 		"app_data_get and app_data_set keep the app's data of this chat; app_ask puts a choice to the person in the app and waits for it. " +
 		"widget_show draws an app's chat view in the feed with the data you give; widget_render draws a widget you write yourself " +
 		"(HTML, CSS and a classic script, no network; window.echarts and window.widgetData are there). The same id changes a widget where it stands. " +
-		"The sinopia_* tools read and change the Sinopia document the editor shows beside this chat, for the apps that work in it."
+		"The sinopia_* tools read and change the Sinopia document the editor shows beside this chat, for the apps that work in it. " +
+		"catalog lists what an app can use (targets, contributions, rights, bridge methods): ask it when you write or fix an app."
 }
 
 func str(desc string) *jsvalue.Object {
@@ -88,11 +89,14 @@ func (HostTools) Tools() []any {
 				"script", str("Its script: a classic script that runs after the markup, optional. Up to 256 KB."),
 				"data", jsvalue.NewObject("description", "Any JSON, as window.widgetData and hl.context.data; up to 64 KB."),
 				"id", str("A widget of this chat to change; omit for a new one.")), "title", "html"),
+		tool("catalog", "What an app can use, from the table the manifest check reads: targets, contribution kinds, rights, "+
+			"the bridge methods each right opens and these tools. Ask it instead of guessing names when you write or fix an app.",
+			jsvalue.NewObject("section", str("targets, contributions, permissions, methods or tools; omit for all."))),
 	}, sinopiaToolList()...)
 }
 
 func (HostTools) Has(name string) bool {
-	return slices.Contains([]string{"open", "data_get", "data_set", "settings_get", "ask", "widget_show", "widget_render"}, name) || isSinopiaTool(name)
+	return slices.Contains([]string{"open", "data_get", "data_set", "settings_get", "ask", "widget_show", "widget_render", "catalog"}, name) || isSinopiaTool(name)
 }
 
 func refuse(msg string) *jsvalue.Object { return mcpserver.TextResult("refused: "+msg, true) }
@@ -103,6 +107,9 @@ func (t HostTools) Call(ctx context.Context, name string, args *jsvalue.Object) 
 	}
 	if name == "widget_render" {
 		return t.widgetRender(args)
+	}
+	if name == "catalog" {
+		return catalogResult(args)
 	}
 	enabled := t.Enabled()
 	if len(enabled) == 0 {
@@ -291,4 +298,29 @@ func (t HostTools) widgetRender(args *jsvalue.Object) *jsvalue.Object {
 	w, err := t.Widgets.Show(t.Conv, WidgetInput{ID: text("id"), Kind: WidgetHTML, App: WidgetsApp, Title: text("title"),
 		Data: rawArg(args, "data"), HTML: html, Style: text("css"), Script: text("script")})
 	return t.widgetDone(w, err)
+}
+
+// catalogResult answers the catalog tool: it needs no app on, so an agent can ask before it writes one.
+func catalogResult(args *jsvalue.Object) *jsvalue.Object {
+	v, _ := args.Get("section")
+	section, _ := v.(string)
+	cat := SurfaceCatalog()
+	var out any = cat
+	switch section {
+	case "":
+	case "targets":
+		out = cat.Targets
+	case "contributions":
+		out = cat.Contributions
+	case "permissions":
+		out = cat.Permissions
+	case "methods":
+		out = cat.Methods
+	case "tools":
+		out = cat.Tools
+	default:
+		return refuse("no section " + section + ": targets, contributions, permissions, methods or tools")
+	}
+	raw, _ := json.Marshal(out)
+	return mcpserver.TextResult(string(raw), false)
 }

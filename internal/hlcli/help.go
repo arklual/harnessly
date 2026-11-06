@@ -85,6 +85,7 @@ DOCUMENTATION (harnessly's own and this team's: how it works, how to use it, how
 APPS (an app is a Claude Code plugin plus harnessly/app.json: instructions, skills, MCP, views; turned on per chat)
   harnessly app docs [PAGE]         the guide, step by step, with diagrams and examples: start here (needs no runtime)
   harnessly app docs export DIR     write the guide and the example packages into DIR, to search and copy
+  harnessly app catalog [SECTION]   the targets, contributions, rights, bridge methods and agent tools an app can use
   harnessly app new ID [--template chat|pane-chat] [--dir DIR]
                                     write a new package that passes validate, e.g. harnessly app new acme.cashback
   harnessly app validate [DIR] [--strict]
