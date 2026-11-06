@@ -3,7 +3,10 @@ package apps
 import (
 	"encoding/json"
 	"path/filepath"
+	"regexp"
 	"strings"
+
+	"github.com/ly-solutions/harnessly/internal/agents"
 )
 
 // The Codex adapter of the app-guard hook. The decision is the same one Claude's hook gets (Snapshot.Decide); what
@@ -27,20 +30,27 @@ const (
 	codexStdin
 	codexPatch
 	codexRead
+	codexImage
+	codexSearch
 	codexHarmless
 )
 
 // codexTools is the table of the tools Codex's PreToolUse reports, by the name in the hook's tool_name. Shell commands
-// are Bash to the rules, apply_patch is the file tools (Edit and Write both), its readers are Read and Grep. A few tools
-// change nothing on the machine or the apps and need no rule. mcp__* tools are not here: they keep their names.
+// are Bash to the rules, apply_patch is the file tools (Edit and Write both), its readers and view_image are Read and
+// Grep, web_search is WebSearch. Only update_plan and request_user_input have no effect on the machine or the apps and are
+// not judged. mcp__* tools are not here: they keep their names.
 var codexTools = map[string]codexKind{
 	"Bash": codexShell, "shell": codexShell, "shell_command": codexShell, "local_shell": codexShell,
 	"exec_command": codexShell, "unified_exec": codexShell, "container.exec": codexShell,
 	"write_stdin": codexStdin,
 	"apply_patch": codexPatch,
 	"read_file":   codexRead, "list_dir": codexRead, "grep_files": codexRead,
-	"update_plan": codexHarmless, "view_image": codexHarmless, "web_search": codexHarmless, "request_user_input": codexHarmless,
+	"view_image": codexImage, "web_search": codexSearch,
+	"update_plan": codexHarmless, "request_user_input": codexHarmless,
 }
+
+// problemStdin marks input typed into a running process: whether it is allowed depends on the snapshot, not on the call.
+const problemStdin = "stdin"
 
 // CodexCalls reads one PreToolUse input of Codex into the calls the rules decide. skip is true for a call no rule can
 // concern (a harmless tool). A non-empty problem says why the call cannot be read; the caller refuses it.
@@ -65,12 +75,12 @@ func CodexCalls(raw []byte) (calls []Call, skip bool, problem string) {
 		return []Call{{Tool: "Bash", Input: map[string]any{"command": line}}}, false, ""
 	case codexStdin:
 		chars, _ := in.Input["chars"].(string)
-		if strings.TrimSpace(chars) == "" {
+		if chars == "" {
 			// A poll of a process that is running: it writes nothing.
 			return nil, true, ""
 		}
-		// Text typed into a running process is a command line to a shell that waits for it.
-		return []Call{{Tool: "Bash", Input: map[string]any{"command": chars}}}, false, ""
+		// Text typed into a running process may be a command given a character at a time, which no piece of it shows.
+		return nil, false, problemStdin
 	case codexPatch:
 		paths, ok := patchPaths(in.Input, in.Cwd)
 		if !ok {
@@ -93,6 +103,15 @@ func CodexCalls(raw []byte) (calls []Call, skip bool, problem string) {
 			tool = "Grep"
 		}
 		return []Call{{Tool: tool, Input: map[string]any{"path": absPath(p, in.Cwd)}}}, false, ""
+	case codexImage:
+		p := firstString(in.Input, "path", "file_path")
+		if p == "" {
+			return nil, false, "the path of the image could not be read"
+		}
+		return []Call{{Tool: "Read", Input: map[string]any{"path": absPath(p, in.Cwd)}}}, false, ""
+	case codexSearch:
+		q, _ := in.Input["query"].(string)
+		return []Call{{Tool: "WebSearch", Input: map[string]any{"query": q}}}, false, ""
 	case codexHarmless:
 		return nil, true, ""
 	}
@@ -145,13 +164,29 @@ func codexCommand(input map[string]any) (string, bool) {
 			if len(words) == 0 {
 				return "", false
 			}
-			if len(words) >= 3 && strings.HasPrefix(words[1], "-") && strings.HasSuffix(words[1], "c") && isShellName(words[0]) {
+			// Only [shell, -c|-lc|-cl, script] is the script itself; any other argv (trailing words, -xc, -o … -c) is
+			// judged as the one line it would run as.
+			if len(words) == 3 && isShellName(words[0]) && (words[1] == "-c" || words[1] == "-lc" || words[1] == "-cl") {
 				return words[2], true
 			}
-			return strings.Join(words, " "), true
+			quoted := make([]string, len(words))
+			for i, w := range words {
+				quoted[i] = quoteWord(w)
+			}
+			return strings.Join(quoted, " "), true
 		}
 	}
 	return "", false
+}
+
+var plainWord = regexp.MustCompile(`^[A-Za-z0-9_./:=@%+,-]+$`)
+
+// quoteWord leaves a plain word as it is and single-quotes any other, so the line reads as the argv ran.
+func quoteWord(w string) string {
+	if plainWord.MatchString(w) {
+		return w
+	}
+	return agents.ShellQuote(w)
 }
 
 func isShellName(w string) bool {
@@ -187,6 +222,12 @@ func patchPaths(input map[string]any, cwd string) ([]string, bool) {
 // permissions, anything else is a refusal.
 func (s Snapshot) CodexAnswer(raw []byte) []byte {
 	calls, skip, problem := CodexCalls(raw)
+	if problem == problemStdin {
+		if !s.judgesShell() {
+			return nil
+		}
+		return CodexDeny("Interactive input into a shell is not checked by the rules of the apps of this chat (it can be a command typed a character at a time): run the command whole.")
+	}
 	if problem != "" {
 		return CodexDeny("The app guard cannot let this call through: " + problem + ", and the apps of this chat ask for their rules to hold.")
 	}
@@ -210,6 +251,27 @@ func (s Snapshot) CodexAnswer(raw []byte) []byte {
 		return CodexDeny(reason + " Codex has no step where the person confirms a call, so it is refused: do it another way, or ask the person.")
 	}
 	return nil
+}
+
+// judgesShell says whether the snapshot has anything to say about shell commands: a Bash rule of any app (or the rule *),
+// or folders the agent must not write.
+func (s Snapshot) judgesShell() bool {
+	if len(s.Protected) > 0 {
+		return true
+	}
+	for _, a := range s.Apps {
+		if a.Tools == nil {
+			continue
+		}
+		for _, rules := range [][]string{a.Tools.Allow, a.Tools.Deny, a.Tools.Confirm} {
+			for _, r := range rules {
+				if r == "*" || r == "Bash" || strings.HasPrefix(r, "Bash(") {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // unknownPlugin refuses a call of an MCP server that claims to be a plugin's (plugin_<plugin>_<server>) of an app that
