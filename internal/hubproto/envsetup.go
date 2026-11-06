@@ -124,6 +124,10 @@ type EnvSetupState struct {
 	Items []EnvApplied      `json:"items"`
 	Once  map[string]string `json:"once"` // script item id → the hash of the source it ran once with, successfully
 	At    int64             `json:"at"`
+	// Heads: a script of a repository outside the list → the commit of its branch last seen (by a run or a look).
+	Heads map[string]string `json:"heads,omitempty"`
+	// HeadsAt is when the branches were last looked at.
+	HeadsAt int64 `json:"headsAt,omitempty"`
 }
 
 // IsSetupKind says whether the machine (the runtime) does something with an item of this kind besides the chats.
