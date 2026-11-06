@@ -136,7 +136,17 @@ export const layersOfMe = (me: MeEnvResponse): EnvLayer[] => {
         callsWeek: null,
         counts: { skill: 0, mcp: 0, repo: 0, doc: 0 },
         items: [],
-        groups: [],
+        // The person sees their own choice: `defaultOn` is whether the group is on for them.
+        groups: me.groups
+          .filter((g) => g.layer === it.layer)
+          .map((g, position) => ({
+            id: g.id,
+            name: g.name,
+            hint: g.hint,
+            required: g.required,
+            defaultOn: g.on,
+            position,
+          })),
       };
       out.push(l);
     }

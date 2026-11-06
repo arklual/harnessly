@@ -72,7 +72,8 @@ const SHEET_LABEL: Record<SheetMode['mode'], string> = {
 };
 
 const Screen = () => {
-  const { shell } = useOrg();
+  const { shell, scope } = useOrg();
+  const space = scope.kind === 'tenant' ? scope.tenant.slug : undefined;
   const role = shell.viewer.role;
   const member = role === 'member';
   const data = useEnvData();
@@ -188,6 +189,13 @@ const Screen = () => {
           openSheet({ mode: vm.edit && !row.locked ? 'edit' : 'view', entryId: row.entryId }),
     onPin: (row) => void actions.pin(row),
     onReorder: (ids) => actions.reorder({ layer: vm.layer.layer, scopeId: vm.layer.scopeId }, ids),
+    groups: {
+      onAdd: (name) => actions.addGroup({ layer: vm.layer.layer, scopeId: vm.layer.scopeId }, name),
+      onPatch: actions.patchGroup,
+      onRemove: actions.removeGroup,
+      onMove: actions.moveToGroup,
+      onMine: member ? (g, on) => actions.mineGroup(g.id, g.name, on, space) : null,
+    },
   });
 
   const text = introText(role);
