@@ -7,7 +7,7 @@ import Sheet from '@/next/ui/sheet';
 import Switch from '@/next/ui/switch';
 import { Button, RoundButton } from '@/next/ui/button';
 import { Skeleton } from '@/next/ui/skeleton';
-import type { IInstalledApp } from '@/next/features/app-views/api';
+import { APP_REASON, APP_STATE, type IInstalledApp } from '@/next/features/app-views/api';
 import type { ITeamState } from '@/next/features/app-catalog/use-team';
 import { ROW_ACTION, rowsOf, type ICatalogRow } from '@/next/features/app-catalog/model';
 import { t } from '@/next/i18n';
@@ -28,6 +28,25 @@ export interface IAppsListProps {
   /** Turns the environment's app off (or on again) for the person; it rejects with the text to show. */
   onEnvMute?: (app: IInstalledApp, mute: boolean) => Promise<void>;
 }
+
+/** Why the app does nothing now, in words; null when it is ready or only turned off (said by its switch). */
+export const reasonOf = (app: Pick<IInstalledApp, 'state' | 'reason' | 'detail'>): string | null => {
+  if (app.state === undefined || app.state === APP_STATE.ready || app.state === APP_STATE.disabled)
+    return null;
+  const detail = app.detail ?? '';
+  switch (app.reason) {
+    case APP_REASON.secret:
+      return t('next.appslist.reason.secret', { names: detail });
+    case APP_REASON.connection:
+      return t('next.appslist.reason.connection', { names: detail });
+    case APP_REASON.host:
+      return t('next.appslist.reason.host', { range: detail });
+    case APP_REASON.package:
+      return t('next.appslist.reason.package');
+    default:
+      return null;
+  }
+};
 
 const stateOf = (app: IInstalledApp, row: ICatalogRow | null): string => {
   if (app.dev) return t('next.appslist.dev');
@@ -104,6 +123,7 @@ const AppCard = ({
       <span className="hx-appcard__state">
         {stateOf(app, row)}
         {(row?.muted || app.muted) && ` · ${t('next.appslist.off')}`}
+        {reasonOf(app) !== null && ` · ${reasonOf(app)}`}
       </span>
     </button>
     <RoundButton
@@ -145,6 +165,11 @@ const AppDetails = ({
           </span>
         </div>
         {app.description && <p className="hx-appsheet__text">{app.description}</p>}
+        {reasonOf(app) !== null && (
+          <p className="hx-appteam__fail" role="status">
+            {reasonOf(app)}
+          </p>
+        )}
         {app.env && onEnvMute && (
           <div className="hx-appsheet__sec">
             <EnvSwitch app={app} onMute={onEnvMute} />

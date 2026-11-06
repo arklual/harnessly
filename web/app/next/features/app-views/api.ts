@@ -85,9 +85,30 @@ export interface IInstalledApp {
   setup?: boolean;
   /** The required secrets without a value: the app is «ждёт секрет». */
   waiting?: string[];
+  /** Ready, or why not: waiting for a secret, a connection or another harnessly, a copy that fails, turned off. */
+  state?: TAppState;
+  reason?: TAppReason;
+  /** The secrets, connections or version range the reason is about, or what failed. */
+  detail?: string;
   /** The branding slot: the name, accent and support address the app brings. */
   branding?: IBranding;
 }
+
+export const APP_STATE = {
+  ready: 'ready',
+  waiting: 'waiting',
+  failed: 'failed',
+  disabled: 'disabled',
+} as const;
+export type TAppState = (typeof APP_STATE)[keyof typeof APP_STATE];
+export const APP_REASON = {
+  off: 'off',
+  secret: 'secret',
+  connection: 'connection',
+  host: 'host',
+  package: 'package',
+} as const;
+export type TAppReason = (typeof APP_REASON)[keyof typeof APP_REASON];
 
 export interface IInstalledApps {
   apps: IInstalledApp[];
