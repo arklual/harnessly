@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-06zk.appPrecheck.title": "The catalog tells beforehand whether an app fits",
+  "next.whatsNew.2026-11-06zk.appPrecheck.text": "Before you install an app from a catalog you see whether it fits: whether it needs another harnessly, whether its command or document type is taken, and which secrets it will ask for.",
   "next.whatsNew.2026-11-06zj.appState.title": "You see why an app is silent",
   "next.whatsNew.2026-11-06zj.appState.text": "The apps list and «About» say what an app waits for: a secret, a sign-in or another harnessly version. A failed update keeps the previous working version.",
   "next.whatsNew.2026-11-06zi.pageTools.title": "The agent works through the app",
