@@ -125,7 +125,7 @@ person's cookie, so a compromised machine could act as the person in the hub. Tw
   `check-config` prints it, and the docs say so. The hub enforces the trust it asks for: in this mode `proxy.admit` and
   `GET /api/machines/<id>/open` refuse (403 `machine_untrusted`, with the explanation to set `HUB_RUNTIME_DOMAIN`) every
   machine whose creator (`machines.created_by`) is not an instance administrator, as `adminFor` computes it, however
-  open `HUB_SIGNUP` is. A member can make a space and a machine and invite an administrator in; without this the
+  open `HUB_SIGNUP` is, unless the owner of the machine's space has trusted it (`HUB_MACHINE_TRUST=on`, `machine_trust`). A member can make a space and a machine and invite an administrator in; without this the
   machine's script would act as that administrator on the hub's origin. It cannot be sandboxed: a `Content-Security-Policy: sandbox` without
   `allow-same-origin` gives the page an opaque origin, which sends no cookies, and the runtime would not work with it.
 

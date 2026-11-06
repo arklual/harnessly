@@ -314,6 +314,9 @@ export const liveMachines = (ctx: () => MachinesCtx): MachinesApi => {
       await http.del(`/api/machines/${id}`);
     },
     openMachine: (id) => contractGet<{ url: string }>(`/api/machines/${id}/open`),
+    trustMachine: async (id) => {
+      await http.post(`/api/machines/${id}/trust`, {});
+    },
     disableMachine: (id) => post(id, 'disable'),
     enableMachine: (id) => post(id, 'enable'),
     setMachineAccess: async (id, access) => {

@@ -105,6 +105,8 @@ func TestLoadErrors(t *testing.T) {
 		"mr source no groups": {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_MR_SOURCE_GITLAB_URL": "https://git.example.com", "HUB_MR_SOURCE_GITLAB_TOKEN": "t"}, "HUB_MR_SOURCE_GITLAB_GROUPS"},
 		"mr source no token":  {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_MR_SOURCE_GITLAB_URL": "https://git.example.com", "HUB_MR_SOURCE_GITLAB_GROUPS": "g"}, "HUB_MR_SOURCE_GITLAB_TOKEN"},
 		"mr source bad url":   {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_MR_SOURCE_GITLAB_URL": "git.example.com"}, "HUB_MR_SOURCE_GITLAB_URL"},
+		"machine trust":       {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_MACHINE_TRUST": "maybe"}, "HUB_MACHINE_TRUST"},
+		"oidc email trusted":  {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_OIDC_EMAIL_TRUSTED": "maybe"}, "HUB_OIDC_EMAIL_TRUSTED"},
 		"missing file":        {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_SMTP_URL_FILE": "/nonexistent/x"}, "HUB_SMTP_URL_FILE"},
 	} {
 		_, err := Load(env(tc.env))
@@ -501,5 +503,16 @@ func TestPublicURLWithAPath(t *testing.T) {
 		if _, err := load(bad); err == nil {
 			t.Errorf("%s was accepted", bad)
 		}
+	}
+}
+
+func TestTrustSwitchesAreOffByDefault(t *testing.T) {
+	c, err := Load(env(map[string]string{"HUB_PUBLIC_URL": "http://h"}))
+	if err != nil || c.MachineTrust || c.OIDCEmailTrusted {
+		t.Fatalf("defaults: %v %+v", err, c)
+	}
+	c, err = Load(env(map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_MACHINE_TRUST": "on", "HUB_OIDC_EMAIL_TRUSTED": "on"}))
+	if err != nil || !c.MachineTrust || !c.OIDCEmailTrusted {
+		t.Fatalf("on: %v %+v", err, c)
 	}
 }

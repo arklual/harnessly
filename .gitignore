@@ -3,6 +3,7 @@
 *.test
 *.out
 /runtime
+/hub
 /agent
 /agentprobe
 /.env

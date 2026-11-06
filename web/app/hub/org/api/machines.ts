@@ -199,4 +199,6 @@ export interface MachinesApi {
   removeMachine(id: string): Promise<void>;
   /** Where «Открыть» leads: the address of the machine's runtime (`GET /api/machines/{id}/open`). */
   openMachine(id: string): Promise<{ url: string }>;
+  /** `POST /api/machines/{id}/trust`: the tenant's owner lets the hub open this machine on its own origin. */
+  trustMachine(id: string): Promise<void>;
 }

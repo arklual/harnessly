@@ -152,6 +152,8 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("PATCH /api/machines/{machineId}", s.auth.Require(s.rename))
 	mux.Handle("DELETE /api/machines/{machineId}", s.auth.Require(s.remove))
 	mux.Handle("GET /api/machines/{machineId}/open", s.auth.Require(s.open))
+	mux.Handle("POST /api/machines/{machineId}/trust", s.auth.Require(s.trust))
+	mux.Handle("DELETE /api/machines/{machineId}/trust", s.auth.Require(s.trust))
 	mux.Handle("POST /api/machines/{machineId}/preflight", s.auth.Require(s.rerunPreflight))
 
 	s.mountOrg(mux)
@@ -209,6 +211,9 @@ type View struct {
 	Proxy        json.RawMessage   `json:"proxy"`
 	Env          []string          `json:"env"`
 	CreatedAt    string            `json:"createdAt"`
+	// Runtime is whether the machine's page opens on this hub: ready, needs_trust (an owner of its space can allow it)
+	// or blocked (docs/hub/api.md, «Trusting a machine»).
+	Runtime string `json:"runtime"`
 }
 
 // info is what the hub remembers of a machine's last reports, in the form the API sends them.
@@ -250,6 +255,9 @@ func (s *Service) View(ctx context.Context, m store.Machine) (View, error) {
 	if m.SpaceID != "" {
 		id := m.SpaceID
 		v.SpaceID = &id
+	}
+	if v.Runtime, err = s.runtimeState(ctx, m); err != nil {
+		return View{}, err
 	}
 	if len(v.Proxy) == 0 {
 		v.Proxy = emptyProxy
@@ -479,7 +487,7 @@ func (s *Service) open(w http.ResponseWriter, r *http.Request, p *auth.Principal
 		return err
 	}
 	// Without HUB_RUNTIME_DOMAIN the page would run on the hub's origin: only a machine an administrator connected may.
-	if err := s.auth.RequireTrustedMachine(ctx, m.CreatedBy); err != nil {
+	if err := s.auth.RequireTrustedMachine(ctx, m); err != nil {
 		return err
 	}
 	path := "/m/" + m.ID + "/"
