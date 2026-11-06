@@ -38,6 +38,9 @@ type appView struct {
 	// MCPServers are the names of the servers in the package's .mcp.json: a card's tool is the app's own only when it
 	// comes from one of them.
 	MCPServers []string `json:"mcpServers"`
+	// PluginParts are the hooks, agents and other parts of a Claude Code plugin a trusted package carries (the others
+	// may not): the install's permission request and the app's «О приложении» list them.
+	PluginParts []string `json:"pluginParts"`
 	// Sinopia is what the app puts into the document editor (panels, selection items, bindings, checks); the page shows
 	// them only in a document the app is on in.
 	Sinopia *apps.Sinopia `json:"sinopia,omitempty"`
@@ -74,11 +77,13 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 		v.Permissions = []string{}
 	}
 	v.MCPServers = []string{}
+	v.PluginParts = []string{}
 	if pkg, _ := apps.LoadPackage(a.Dir); pkg != nil {
 		for name := range pkg.MCP {
 			v.MCPServers = append(v.MCPServers, name)
 		}
 		slices.Sort(v.MCPServers)
+		v.PluginParts = append(v.PluginParts, pkg.PluginParts...)
 	}
 	v.Views = []appViewEntry{}
 	if m := a.Manifest; m != nil {
