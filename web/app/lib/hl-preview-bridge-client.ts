@@ -52,13 +52,24 @@ export const slotByPath = (previewOrigin: string): { origin: string; prefix: str
 
 /** Only the frame of this preview, from its slot origin: another frame or tab of the page must not drive the island. */
 export const acceptsBridgeEvent = (
-  event: { source: unknown; origin: string },
+  event: { source: unknown; origin: string; data?: unknown },
   frame: Window | null,
   previewOrigin: string,
-): boolean =>
-  frame !== null &&
-  event.source === frame &&
-  (event.origin === previewOrigin || (event.origin === 'null' && slotByPath(previewOrigin) !== null));
+): boolean => {
+  if (frame === null || event.source !== frame) return false;
+  if (event.origin === previewOrigin) return true;
+  // An opaque origin proves nothing: the frame may have navigated to another site. Only the page that was given the
+  // slot's address knows its key.
+  const byPath = slotByPath(previewOrigin);
+  const data = (event as { data?: unknown }).data;
+  return (
+    event.origin === 'null' &&
+    byPath !== null &&
+    typeof data === 'object' &&
+    data !== null &&
+    (data as { hlSlot?: unknown }).hlSlot === byPath.prefix
+  );
+};
 
 /** The page by path reloaded past its prefix: the runtime's page asks the pane to open this path again. */
 export const reloadAsked = (data: unknown): string | null => {

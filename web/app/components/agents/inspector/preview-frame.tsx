@@ -40,6 +40,7 @@ import {
   acceptsBridgeEvent,
   frameSandbox,
   reloadAsked,
+  slotByPath,
   parseBridgeMessage,
   pathInTarget,
   postToBridge,
@@ -301,8 +302,11 @@ export const PreviewFrame = ({
   };
 
   const onMessage = useEffectEvent((event: MessageEvent) => {
-    if (!acceptsBridgeEvent(event, frameRef.current?.contentWindow ?? null, origin)) return;
-    const again = reloadAsked(event.data);
+    const frame = frameRef.current?.contentWindow ?? null;
+    // The page that asks for a reload stands outside the slot's prefix and knows no key: only a path of the person's
+    // own server is reopened, in this frame's slot.
+    const again = event.source === frame && slotByPath(origin) ? reloadAsked(event.data) : null;
+    if (again === null && !acceptsBridgeEvent(event, frame, origin)) return;
     if (again !== null) {
       setPath(again);
       const current = readPreview(previewKey).state;
