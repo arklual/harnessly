@@ -86,19 +86,21 @@ func TestClaimPathPrefix(t *testing.T) {
 		}
 		return o
 	}
-	if c, ok := parseClaim(claim("https://h.example/agents/__pv/1", "/agents/__pv/1"), true); !ok || c.PathPrefix != "/agents/__pv/1" {
+	k := "-0123456789abcdef0123456789abcdef"
+	if c, ok := parseClaim(claim("https://h.example/agents/__pv/1"+k, "/agents/__pv/1"+k), true); !ok || c.PathPrefix != "/agents/__pv/1"+k {
 		t.Fatalf("a slot by path: %+v %v", c, ok)
 	}
 	for name, o := range map[string]*jsvalue.Object{
-		"prefix not at the end of the origin": claim("https://h.example/agents/__pv/1", "/agents/__pv/2"),
-		"path without a prefix":               claim("https://h.example/agents/__pv/1", ""),
-		"a slot past 6":                       claim("https://h.example/__pv/7", "/__pv/7"),
+		"prefix not at the end of the origin": claim("https://h.example/agents/__pv/1"+k, "/agents/__pv/2"+k),
+		"path without a prefix":               claim("https://h.example/agents/__pv/1"+k, ""),
+		"a slot past 6":                       claim("https://h.example/__pv/7"+k, "/__pv/7"+k),
+		"no key":                              claim("https://h.example/agents/__pv/1", "/agents/__pv/1"),
 	} {
 		if _, ok := parseClaim(o, true); ok {
 			t.Errorf("%s: accepted", name)
 		}
 	}
-	if _, ok := parseClaim(claim("https://h.example/agents/__pv/1", "/agents/__pv/1"), false); ok {
+	if _, ok := parseClaim(claim("https://h.example/agents/__pv/1"+k, "/agents/__pv/1"+k), false); ok {
 		t.Error("only a standalone runtime's own claim goes by path")
 	}
 }

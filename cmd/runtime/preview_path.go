@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -55,10 +58,21 @@ func (s *previewSlots) usesPath(app *url.URL) bool {
 	return app.Scheme != "http"
 }
 
-// pathPrefix is the slot's prefix on the page's origin: <appBase>/__pv/<slot>.
-func pathPrefix(slot int) string {
-	return appBase() + previewPathSegment + strconv.Itoa(slot)
+// pathPrefix is the slot's prefix on the page's origin: <appBase>/__pv/<slot>-<key>. The key is new with every open
+// and known only to the pane and the page it shows: the slot's cookie is SameSite=None, which a browser sends from any
+// site's sandboxed frame too, so a page elsewhere must not be able to name the slot's address and read its answers.
+func pathPrefix(slot int, key string) string {
+	return appBase() + previewPathSegment + strconv.Itoa(slot) + "-" + key
 }
+
+// newPathKey is a slot address's key: 128 random bits, lower-case hex.
+func newPathKey() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+var pathKeyRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // prefixOf is the path of a slot origin that has one ("" for an origin of its own).
 func prefixOf(slotOrigin string) string {
@@ -88,27 +102,35 @@ func pathSlotCookie(slot int, secure bool) string {
 	return name
 }
 
-// splitPreviewPath is the slot and the rest of a path under <appBase>/__pv/: 0 when the path is not one.
-func splitPreviewPath(path string) (int, string) {
+// splitPreviewPath is the slot, its address key and the rest of a path under <appBase>/__pv/: slot 0 when the path is
+// not one, -1 when it is a malformed one.
+func splitPreviewPath(path string) (int, string, string) {
 	rest, ok := strings.CutPrefix(path, appBase()+previewPathSegment)
 	if !ok {
-		return 0, ""
+		return 0, "", ""
 	}
-	digit, tail := rest, ""
+	head, tail := rest, ""
 	if i := strings.IndexByte(rest, '/'); i >= 0 {
-		digit, tail = rest[:i], rest[i:]
+		head, tail = rest[:i], rest[i:]
 	}
+	digit, key, _ := strings.Cut(head, "-")
 	n, err := strconv.Atoi(digit)
-	if err != nil || len(digit) != 1 || n < 1 || n > previewSlotCount {
-		return -1, ""
+	if err != nil || len(digit) != 1 || n < 1 || n > previewSlotCount || !pathKeyRe.MatchString(key) {
+		return -1, "", ""
 	}
 	if tail == "" {
 		tail = "/"
 	}
-	return n, tail
+	return n, key, tail
 }
 
 type previewPathKey struct{}
+
+// samePathPrefix: the request came under the slot origin's own prefix.
+func samePathPrefix(r *http.Request, slotOrigin string) bool {
+	asked, ok := pathRequest(r)
+	return ok && asked == prefixOf(slotOrigin)
+}
 
 // pathRequest says whether the request reached a slot by path (mount put the prefix in its context).
 func pathRequest(r *http.Request) (string, bool) {
@@ -125,7 +147,7 @@ func (s *previewSlots) mount(next http.Handler) http.Handler {
 	}
 	guarded := s.guard(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		slot, tail := splitPreviewPath(r.URL.Path)
+		slot, key, tail := splitPreviewPath(r.URL.Path)
 		if slot == 0 {
 			if previewReloadNavigation(r) {
 				previewReloadPage(w, r)
@@ -138,7 +160,7 @@ func (s *previewSlots) mount(next http.Handler) http.Handler {
 			previewDeny(w, 404, locale.Pick("Not found", "Не найдено"))
 			return
 		}
-		prefix := pathPrefix(slot)
+		prefix := pathPrefix(slot, key)
 		out := r.Clone(context.WithValue(r.Context(), previewPathKey{}, prefix))
 		u := *r.URL
 		u.Path = tail
@@ -188,12 +210,24 @@ func opaqueRequest(r *http.Request) bool {
 // pathSlotHeaders are what a slot by path adds to every answer: the sandbox, no referrer, and CORS for the opaque
 // origin, whose every request to the page's host is cross-origin (module scripts, fonts, fetch).
 func pathSlotHeaders(h http.Header) {
+	// What a target says about its origin would be said about the page's: its storage, its transport, its workers.
+	for _, name := range pathOriginHeaders {
+		h.Del(name)
+	}
 	h.Add("Content-Security-Policy", previewSandbox)
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Access-Control-Allow-Origin", "null")
 	h.Set("Access-Control-Allow-Credentials", "true")
 	h.Add("Vary", "Origin")
 }
+
+// pathOriginHeaders are a target's answer headers that act on the whole origin (HSTS, Clear-Site-Data and the like):
+// by path that origin is the page's own.
+var pathOriginHeaders = []string{"Clear-Site-Data", "Strict-Transport-Security", "Service-Worker-Allowed", "Origin-Agent-Cluster",
+	"Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy", "Cross-Origin-Resource-Policy", "Alt-Svc", "NEL", "Report-To",
+	"Reporting-Endpoints", "Set-Login", "Supports-Loading-Mode", "Accept-CH", "Critical-CH", "Speculation-Rules", "No-Vary-Search",
+	"Access-Control-Allow-Origin", "Access-Control-Allow-Credentials", "Access-Control-Allow-Methods", "Access-Control-Allow-Headers",
+	"Access-Control-Expose-Headers", "Access-Control-Max-Age", "Access-Control-Allow-Private-Network"}
 
 // pathPreflight answers a CORS preflight of a slot by path itself: on localhost the page and its server were one
 // origin and the server never saw one.

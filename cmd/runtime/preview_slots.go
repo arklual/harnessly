@@ -249,7 +249,7 @@ func (s *previewSlots) slotOrigin(slot int, app *url.URL) (string, bool) {
 		if app.Scheme != "https" && !loopbackOrigin(app.Scheme+"://"+app.Host) {
 			return "", false
 		}
-		return app.Scheme + "://" + app.Host + pathPrefix(slot), true
+		return app.Scheme + "://" + app.Host + pathPrefix(slot, newPathKey()), true
 	}
 	if s.public != nil {
 		return s.public[slot-1], true
@@ -619,7 +619,8 @@ func (s *previewSlots) handle(slot int, byPath bool) http.Handler {
 			return
 		}
 		sess := s.session(r, slot, secret, byPath)
-		if sess == nil || byPath != (prefixOf(sess.origin) != "") {
+		asked, _ := pathRequest(r)
+		if sess == nil || byPath != (prefixOf(sess.origin) != "") || byPath && prefixOf(sess.origin) != asked {
 			previewDeny(w, 401, previewExpiredText())
 			return
 		}
@@ -668,7 +669,7 @@ func (s *previewSlots) enter(w http.ResponseWriter, r *http.Request, slot int, s
 	jti, _ := p["jti"].(string)
 	exp, _ := p["exp"].(float64)
 	if !ok || !valid || ticket.slot != slot || jti == "" || from != "" && from != "null" && from != ticket.app ||
-		byPath != (prefixOf(ticket.origin) != "") || !s.spend(jti, exp) {
+		byPath != (prefixOf(ticket.origin) != "") || byPath && !samePathPrefix(r, ticket.origin) || !s.spend(jti, exp) {
 		previewDeny(w, 401, previewExpiredText())
 		return
 	}
@@ -782,10 +783,6 @@ func (w *slotWriter) fix() {
 	h.Set("Cache-Control", previewPrivateCacheControl(strings.Join(h.Values("Cache-Control"), ", ")))
 	h.Add("Content-Security-Policy", w.frame)
 	if w.byPath {
-		// The target's own CORS headers would name its localhost origin, which the opaque page is not.
-		for _, name := range []string{"Access-Control-Allow-Origin", "Access-Control-Allow-Credentials"} {
-			h.Del(name)
-		}
 		pathSlotHeaders(h)
 	}
 	if lines := h.Values("Set-Cookie"); len(lines) > 0 {
