@@ -148,6 +148,10 @@ const AppInspector = ({
           <span>{app.version}</span>
           <span>{t(`next.inspector.trust.${app.trust}`)}</span>
         </div>
+        {app.always && <p className="hx-insp__text">{t('next.inspector.always')}</p>}
+        {app.command && (
+          <p className="hx-insp__text">{t('next.inspector.command', { command: app.command })}</p>
+        )}
         {showsUnwalled(app, agentWalled) && <p className="hx-insp__warn">{t('next.inspector.unwalled')}</p>}
       </div>
       <div className="hx-insp__sec">
