@@ -384,11 +384,22 @@ export interface ISecretState {
   set: boolean;
 }
 
+/** A connection of the person's (Настройки → Подключения) a server of the app goes through. */
+export interface IAppConnection {
+  id: string;
+  name: string;
+  /** The person allowed it to this app. */
+  granted: boolean;
+  /** The person is signed in to it. */
+  connected: boolean;
+}
+
 export interface IAppSetup {
   fields: ISettingField[];
   values: Record<string, unknown>;
   secrets: ISecretState[];
   waiting: string[];
+  connections?: IAppConnection[];
   /** After a save the runtime did not accept: the reason by setting. Nothing was saved. */
   problems?: Record<string, string>;
 }
@@ -406,6 +417,10 @@ export const saveAppSettings = (
 /** Puts a secret's value into the machine's safe; the value goes in and never comes back. */
 export const putAppSecret = (m: MachineId, id: string, name: string, value: string): Promise<IAppSetup> =>
   runtimeJson<IAppSetup>(m, platformPath('/apps/setup/secret'), postJson({ id, name, value }));
+
+/** Allows the app the person's connection (on) or takes it back. */
+export const setAppConnection = (m: MachineId, id: string, name: string, on: boolean): Promise<IAppSetup> =>
+  runtimeJson<IAppSetup>(m, platformPath('/apps/setup/connection'), postJson({ id, name, remove: !on }));
 
 export const removeAppSecret = (m: MachineId, id: string, name: string): Promise<IAppSetup> =>
   runtimeJson<IAppSetup>(m, platformPath('/apps/setup/secret'), postJson({ id, name, remove: true }));

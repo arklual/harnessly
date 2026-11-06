@@ -284,6 +284,13 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		if err != nil {
 			return refused(err)
 		}
+		if decl := pkg.MCP[server]; decl.Connection != "" {
+			result, err := callConnectionTool(ctx, mcpFor(d), reg.ConnectionGranted(sess.App, decl.Connection), decl, name, b.Args)
+			if err != nil {
+				return refused(err)
+			}
+			return http.StatusOK, map[string]any{"result": result}
+		}
 		// The machine fills the app's secrets into the server's headers; the view never holds one. A server whose secret
 		// has no value is not called: the app waits for it.
 		srv, missing := pkg.MCP[server].Filled(revealApp(safeFor(d).store.Local, sess.App, pkg.MCP[server].Secrets()))

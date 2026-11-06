@@ -17,6 +17,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/jsonlog"
+	"github.com/ly-solutions/harnessly/internal/mcpconn"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -62,6 +63,10 @@ type appView struct {
 	// have no value yet: the app is «ждёт секрет».
 	Setup   bool     `json:"setup"`
 	Waiting []string `json:"waiting"`
+	// WaitingConnections are the connections (catalog ids) the app's servers name that the person has not made or not
+	// signed in to: the app is «ждёт вход», its «О приложении» offers «Подключить». Its chat does not fail; those servers
+	// are left out of the launch.
+	WaitingConnections []string `json:"waitingConnections"`
 	// Team: the app is the team's, installed for everybody by an owner; Channel is the channel an install follows.
 	Team        bool   `json:"team,omitempty"`
 	Channel     string `json:"channel,omitempty"`
@@ -121,12 +126,15 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 		v.Permissions = []string{}
 	}
 	v.Waiting = []string{}
+	v.WaitingConnections = []string{}
 	if m := a.Manifest; m != nil {
 		v.Setup = len(m.Settings) > 0 || len(m.Secrets) > 0
 	}
 	v.MCPServers = []string{}
 	v.PluginParts = []string{}
 	if pkg, _ := apps.CachedPackage(a.Dir); pkg != nil {
+		// A server through the person's connection is set up in «Настройка» too: the person allows it there.
+		v.Setup = v.Setup || len(pkg.Connections()) > 0
 		for name := range pkg.MCP {
 			v.MCPServers = append(v.MCPServers, name)
 		}
@@ -224,6 +232,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 				store := safeFor(d).store.Local // an app's secrets stay in the file
 				v.Waiting = a.Manifest.WaitingFor(func(name string) bool { return store.HasApp(a.ID, name) })
 			}
+			v.WaitingConnections = waitingConnections(mcpFor(d), reg, a)
 			out = append(out, v)
 		}
 		return out, nil
@@ -490,6 +499,34 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		secretJSON(w, http.StatusOK, map[string]any{"decisions": list})
 	}
 
+	// connect is the person's agreement that an app uses their connection (internal/apps/connection_grants.go); the agent's
+	// token never reaches it (agentRefusedAppRoutes).
+	connect := func(w http.ResponseWriter, r *http.Request) {
+		if !cliOK(w, r, http.MethodPost) {
+			return
+		}
+		var b struct {
+			ID         string `json:"id"`
+			Connection string `json:"connection"`
+			On         bool   `json:"on"`
+		}
+		if !readSecretBody(r, &b) || b.ID == "" || b.Connection == "" {
+			secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
+			return
+		}
+		var err error
+		if b.On {
+			err = reg.GrantConnection(b.ID, b.Connection)
+		} else {
+			err = reg.RevokeConnection(b.ID, b.Connection)
+		}
+		if err != nil {
+			secretJSON(w, http.StatusNotFound, map[string]string{"error": "not-found"})
+			return
+		}
+		secretJSON(w, http.StatusOK, map[string]any{"id": b.ID, "connection": b.Connection, "on": b.On})
+	}
+
 	enable := func(w http.ResponseWriter, r *http.Request) {
 		if !cliOK(w, r, http.MethodPost) {
 			return
@@ -605,6 +642,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		{Match: is("/api/cli/apps/install"), Handler: http.HandlerFunc(install)},
 		{Match: is("/api/cli/apps/remove"), Handler: http.HandlerFunc(remove)},
 		{Match: is("/api/cli/apps/enable"), Handler: http.HandlerFunc(enable)},
+		{Match: is("/api/cli/apps/connect"), Handler: http.HandlerFunc(connect)},
 		{Match: is("/api/cli/apps/context"), Handler: http.HandlerFunc(appContext)},
 		{Match: is("/api/cli/apps/decision"), Handler: http.HandlerFunc(decision)},
 		{Match: is(platformAPI + "/apps/decisions"), Handler: http.HandlerFunc(decisions)},
@@ -612,4 +650,32 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		{Match: is("/api/cli/apps/explain"), Handler: http.HandlerFunc(explain)},
 	}...)
 	return refuseAgentAppChanges(d.CLI, routes)
+}
+
+// waitingConnections are the connections the servers of the package in dir name that the person cannot use now.
+func waitingConnections(ms *mcpconn.Service, reg *apps.Registry, a apps.Installed) []string {
+	out := []string{}
+	pkg, _ := apps.CachedPackage(a.Dir)
+	if pkg == nil {
+		return out
+	}
+	out = append(out, waitingConnectionsOf(ms, pkg.Connections())...)
+	for _, id := range pkg.Connections() {
+		if !reg.ConnectionGranted(a.ID, id) && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// waitingConnectionsOf are those of the catalog ids the person has not made or not signed in to.
+func waitingConnectionsOf(ms *mcpconn.Service, ids []string) []string {
+	out := []string{}
+	for _, id := range ids {
+		if _, ok := ms.ByCatalog(id); !ok {
+			out = append(out, id)
+		}
+	}
+	return out
 }

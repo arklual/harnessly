@@ -65,6 +65,8 @@ func (c *cli) app(args []string) error {
 		return c.appList()
 	case "remove", "rm", "uninstall":
 		return c.appRemove(args)
+	case "connect":
+		return c.appConnect(args)
 	case "enable", "on":
 		return c.appEnable(args, true)
 	case "disable", "off":
@@ -637,4 +639,42 @@ func (c *cli) weighPackage(pkg *apps.Package) apps.Problems {
 			apps.EstimateTokens(total), apps.EstimateTokens(apps.AppContextWarnBytes))
 	}
 	return out
+}
+
+// appConnect is the person's agreement that an app uses their connection from Settings → Connections:
+// harnessly app connect ID CONNECTION [--off].
+func (c *cli) appConnect(args []string) error {
+	on, words := true, []string{}
+	for _, a := range args {
+		if a == "--off" {
+			on = false
+		} else if strings.HasPrefix(a, "-") {
+			return usageErr("unknown flag %s", a)
+		} else {
+			words = append(words, a)
+		}
+	}
+	if len(words) != 2 {
+		return usageErr("takes the app's id and the connection's id: harnessly app connect acme.tracker linear [--off]")
+	}
+	status, raw, err := c.call("POST", "/api/cli/apps/connect", nil, map[string]any{"id": words[0], "connection": words[1], "on": on})
+	if err != nil {
+		return err
+	}
+	if status == 404 {
+		return fail("%s is not installed, or its package names no connection %s", words[0], words[1])
+	}
+	if status >= 300 {
+		return apiError(status, raw)
+	}
+	if c.json {
+		c.printRaw(raw)
+		return nil
+	}
+	if on {
+		c.out("%s may use your %s connection; the agent gets it when it starts next\n", words[0], words[1])
+	} else {
+		c.out("%s may no longer use your %s connection\n", words[0], words[1])
+	}
+	return nil
 }

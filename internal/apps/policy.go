@@ -426,7 +426,7 @@ type SnapshotApp struct {
 // rolls a channel back, installs for the team, or hands an app out by link.
 var selfCommands = map[string]bool{"enable": true, "on": true, "disable": true, "off": true, "install": true,
 	"dev": true, "remove": true, "rm": true, "uninstall": true,
-	"promote": true, "rollback": true, "team": true, "public": true, "share": true, "unshare": true, "follow": true, "sync": true, "update": true}
+	"promote": true, "rollback": true, "team": true, "public": true, "share": true, "unshare": true, "follow": true, "sync": true, "update": true, "connect": true}
 
 // publishesWide says whether the words after `publish` aim it past dev and beta: at the team's catalog or a space (a
 // --team or --space flag with any value, spelled `--team x` or `--team=x`, with one dash or two), or at any channel but
