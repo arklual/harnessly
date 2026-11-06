@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -66,8 +67,10 @@ func (c *cli) app(args []string) error {
 		return c.appEnable(args, true)
 	case "disable", "off":
 		return c.appEnable(args, false)
+	case "explain", "why":
+		return c.appExplain(args)
 	}
-	return usageErr("app takes new, validate, install, dev, list, remove, enable, disable, publish, promote, rollback, channels, update, share, team, public or eval (harnessly app --help)")
+	return usageErr("app takes new, validate, install, dev, list, remove, enable, disable, explain, publish, promote, rollback, channels, update, share, team, public or eval (harnessly app --help)")
 }
 
 // appDir is a folder argument made absolute; none is the working folder.
@@ -318,6 +321,47 @@ func (c *cli) appEnable(args []string, on bool) error {
 		c.out("%s is on in this chat; the agent gets it when it starts next\n", id)
 	} else {
 		c.out("%s is off in this chat\n", id)
+	}
+	return nil
+}
+
+// appExplain says why an app is on or off, layer by layer: the machine, the team, its setup, how it turns on, the chat of
+// this tab (when run in one) and the wall (HRN-699). The line marked ✗ is the one that keeps it off.
+func (c *cli) appExplain(args []string) error {
+	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
+		return usageErr("takes the app's id")
+	}
+	q := url.Values{"id": {args[0]}}
+	if session := c.session(); session != "" {
+		q.Set("session", session)
+	}
+	status, raw, err := c.call("GET", "/api/cli/apps/explain", q, nil)
+	if err != nil {
+		return err
+	}
+	if status >= 300 {
+		return apiError(status, raw)
+	}
+	if c.json {
+		c.printRaw(raw)
+		return nil
+	}
+	var r struct {
+		Lines []struct {
+			Layer string `json:"layer"`
+			Says  string `json:"says"`
+			Off   bool   `json:"off"`
+		} `json:"lines"`
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return fail("the runtime's answer is not readable: %v", err)
+	}
+	for _, l := range r.Lines {
+		mark := "·"
+		if l.Off {
+			mark = "✗"
+		}
+		c.out("%s %-10s %s\n", mark, l.Layer, l.Says)
 	}
 	return nil
 }

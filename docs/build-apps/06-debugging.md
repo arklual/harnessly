@@ -34,6 +34,7 @@ and on in the page. A copy from `app install` never sees later edits: reinstall 
 | Question | Where |
 | --- | --- |
 | Is the package valid? | `harnessly app validate DIR --strict` names the field |
+| Why is the app not on in this chat? | `harnessly app explain <id>` in the chat's tab: the machine, the team, the setup, how it turns on, the chat and the wall, line by line; `✗` marks the layer that keeps it off |
 | Which bridge calls did the view make? Which failed? | «Отладка», for a dev install: under the view in the pane, or in «…» on `/apps/<id>`. Method, right, `ok` or the code, and storage keys per scope |
 | Console of the view | The browser's own DevTools: inspect the frame. `preview_console` does not capture a view's console |
 | Which of its own files did the view load? | `preview_network` lists them. It does not show bridge calls or the view's `fetch` to other hosts |

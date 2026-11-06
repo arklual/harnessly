@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -415,6 +416,44 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		secretJSON(w, http.StatusOK, answer)
 	}
 
+	// explain: why an app is on or off, layer by layer (HRN-699) — the machine, the team, its setup, how it turns on, the
+	// chat of the calling tab and the wall. A read: the agent of a chat with apps may ask it too.
+	explain := func(w http.ResponseWriter, r *http.Request) {
+		if !cliOK(w, r, http.MethodGet) {
+			return
+		}
+		id := r.URL.Query().Get("id")
+		if id == "" {
+			secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
+			return
+		}
+		in := apps.ExplainInput{ID: id, HostVersion: version}
+		if a, err := reg.Get(id); err == nil {
+			in.App = &a
+			if a.Manifest != nil && len(a.Manifest.Secrets) > 0 {
+				store := safeFor(d).store
+				in.Waiting = a.Manifest.WaitingFor(func(name string) bool { return store.HasApp(a.ID, name) })
+			}
+		}
+		if session := r.URL.Query().Get("session"); session != "" {
+			if rec, ok := chats.record(chats.ofSession(session)); ok {
+				in.Chat = &apps.ExplainChat{Provider: string(rec.Provider), Apps: rec.Apps}
+				for _, on := range rec.Apps {
+					if a, err := reg.Get(on); err == nil {
+						in.ChatBytes += apps.InstructionsBytes(a)
+					}
+				}
+			}
+		}
+		if runtime.GOOS == "linux" {
+			in.Wall = true
+			if in.WallErr = appBoundary().Ready(reg.Root); in.WallErr == nil {
+				in.WallErr = appBoundary().Gaps()
+			}
+		}
+		secretJSON(w, http.StatusOK, map[string]any{"id": id, "lines": apps.Explain(in)})
+	}
+
 	routes := append(appBridgeRoutes(d, reg, storage, viewServer, chats), appAskRoutes(d, appAsks)...)
 	routes = append(routes, appSetupRoutes(d, reg, storage)...)
 	routes = append(routes, appMCPProxyRoute(d, reg))
@@ -432,6 +471,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		{Match: is("/api/cli/apps/remove"), Handler: http.HandlerFunc(remove)},
 		{Match: is("/api/cli/apps/enable"), Handler: http.HandlerFunc(enable)},
 		{Match: is("/api/cli/apps/context"), Handler: http.HandlerFunc(appContext)},
+		{Match: is("/api/cli/apps/explain"), Handler: http.HandlerFunc(explain)},
 	}...)
 	return refuseAgentAppChanges(d.CLI, routes)
 }

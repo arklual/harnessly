@@ -82,6 +82,8 @@ APPS (an app is a Claude Code plugin plus harnessly/app.json: instructions, skil
   harnessly app list | remove ID    the installed apps; uninstall one
   harnessly app enable|disable ID
                                     turn an app on or off in this chat (the agent gets it when it starts next)
+  harnessly app explain ID          why the app is on or off here, layer by layer: machine, team, setup, activation,
+                                    this chat, the wall; ✗ marks the layer that keeps it off
   harnessly app publish [DIR] --channel dev|beta|stable [--team]
                                     publish a new, immutable version on a channel (--team: also to the team's catalog)
   harnessly app promote VERSION --channel beta|stable | rollback --channel C | channels [ID]
