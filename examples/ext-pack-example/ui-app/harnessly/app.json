@@ -30,8 +30,7 @@
       "entry": "ui/settings.html",
       "targets": [
         "settings"
-      ],
-      "height": "320px"
+      ]
     },
     {
       "id": "welcome",
@@ -41,8 +40,7 @@
       "entry": "ui/onboarding.html",
       "targets": [
         "onboarding"
-      ],
-      "height": "240px"
+      ]
     },
     {
       "id": "open-ticket",
@@ -55,8 +53,7 @@
       "entry": "ui/action.html",
       "targets": [
         "object-action"
-      ],
-      "height": "56px"
+      ]
     }
   ],
   "kind": "ui",

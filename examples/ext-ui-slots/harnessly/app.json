@@ -14,8 +14,8 @@
     "tagline": "Agents for the teams of Example Corp"
   },
   "views": [
-    { "id": "settings", "title": "Example Corp", "label": "Example Corp", "icon": "plug", "entry": "ui/settings.html", "targets": ["settings"], "height": "320px" },
-    { "id": "welcome", "title": "Connect your Example Corp account", "label": "Account", "order": 10, "entry": "ui/onboarding.html", "targets": ["onboarding"], "height": "240px" },
-    { "id": "open-ticket", "title": "Open in Example Corp", "label": "Open in Example Corp", "icon": "external-link", "objects": ["machine"], "entry": "ui/action.html", "targets": ["object-action"], "height": "56px" }
+    { "id": "settings", "title": "Example Corp", "label": "Example Corp", "icon": "plug", "entry": "ui/settings.html", "targets": ["settings"] },
+    { "id": "welcome", "title": "Connect your Example Corp account", "label": "Account", "order": 10, "entry": "ui/onboarding.html", "targets": ["onboarding"] },
+    { "id": "open-ticket", "title": "Open in Example Corp", "label": "Open in Example Corp", "icon": "external-link", "objects": ["machine"], "entry": "ui/action.html", "targets": ["object-action"] }
   ]
 }
