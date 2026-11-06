@@ -240,8 +240,13 @@ too), a tool of an MCP server (`bank-cashback.create`, `bank-cashback.*`), the h
 MCP tool or `*`.
 
 **`allow` grants nothing**: the hook answers only for `deny` and `confirm`, so `allow` only beats a broader rule, and a call it wins is left to the
-chat's own permissions. `Edit(<mask>)` is matched against `file_path` exactly as Claude wrote it, normally absolute (`Edit(*/docs/*)`), and `Edit` does
-not cover `Write`, `MultiEdit` or `NotebookEdit`.
+chat's own permissions. A file rule's mask is matched against the path the call writes or reads, made absolute and clean: a
+relative path is taken from the agent's folder, so `../` does not step around a rule. The mask itself: `/abs/*` and `//abs/*` are
+absolute, `~/x/*` is under the home folder, `docs/*` and `./docs/*` are under the folder the chat started in (a `cd` of the
+agent does not move them), `*/docs/*` anywhere. A mask
+with `**` reads as file masks do (`*` within one folder name, `**` across folders: `src/**/*.go`); one without `**` keeps the
+older reading, where `*` crosses folders too. `Edit` covers `Write`, `MultiEdit` and `NotebookEdit`, as Claude's own Edit rules do;
+`Write(<mask>)` names `Write` alone.
 
 Within one app the most specific rule wins: an exact name beats a mask, a longer mask beats a shorter one, `mcp:*` and
 `*` lose to everything; on a tie `deny` beats `confirm`, `confirm` beats `allow`. Across the apps of a chat a `deny` of
