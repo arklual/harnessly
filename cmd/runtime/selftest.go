@@ -29,7 +29,7 @@ const (
 	selftestShellWait = 15 * time.Second // a login shell on a loaded machine
 	selftestStepWait  = 8 * time.Second
 	selftestPoll      = 200 * time.Millisecond
-	selftestAfterBoot = 45 * time.Second
+	selftestAfterBoot = 15 * time.Second
 )
 
 // selftestPanes is what the self-test asks of tmux; *tmux.Tmux is one, a test brings its own.
