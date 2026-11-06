@@ -125,6 +125,9 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 			return refused(err)
 		}
 		m := app.Manifest
+		if apps.IsSlot(b.Target) && !uiSlotsOn() {
+			return http.StatusForbidden, map[string]string{"error": "slots-off", "message": "the interface slots are off (HARNESSLY_UI_SLOTS)"}
+		}
 		if m == nil || !m.HasTarget(b.Target) {
 			return refused(&apps.BridgeError{Code: apps.CodeNotInTarget, Message: "the app does not work in " + b.Target})
 		}

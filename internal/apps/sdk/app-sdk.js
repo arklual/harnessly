@@ -180,6 +180,8 @@ export async function connect(options = {}) {
     // A person decides in their own time.
     confirm: (text) => request('harnessly/ui.confirm', { text }, { timeout: 0 }).then((r) => r.ok),
   };
+  // An onboarding step tells the host it is finished; other slots ignore it.
+  hl.slot = { done: () => request('harnessly/slot.done', {}).then(() => undefined) };
   // The Document API of Sinopia, for a view shown beside a document (target sinopia.<kind>): the host and the runtime
   // check the manifest's rights (sinopia.read/write/comment/export) on every call.
   const sinopia = (method, params = {}) => request(`harnessly/sinopia.${method}`, params).then((r) => r.result);
@@ -201,7 +203,8 @@ export async function connect(options = {}) {
   hl.resize = (height) => notify('ui/notifications/size-changed', { height: Math.ceil(height) });
   hl.close = () => window.removeEventListener('message', onMessage);
 
-  if (hl.context?.target === 'chat' && typeof ResizeObserver === 'function') {
+  // A card and a slot view are as tall as their content.
+  if (['chat', 'settings', 'onboarding', 'object-action'].includes(hl.context?.target) && typeof ResizeObserver === 'function') {
     new ResizeObserver(() => hl.resize(document.documentElement.scrollHeight)).observe(document.documentElement);
   }
   return hl;

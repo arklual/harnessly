@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- UI slots for apps (`HARNESSLY_UI_SLOTS=on`, off by default): view targets `settings`, `onboarding`, `object-action` and
+  `hub-settings`, an app `branding` block, `hl.slot.done()`, a Settings → Extensions page and machine buttons drawn from
+  packages in the existing sandboxed frame; a failing view is held by a boundary. The hub's own page is declared but not
+  drawn yet. Example: `examples/ext-ui-slots` (HRN-753).
 - Extension frame of the hub (`HUB_EXTENSIONS`, `HUB_EXTENSIONS_FILE`, off by default): adapters registered by config
   with a token file and an expected protocol, describe handshake, timeouts, retries with an idempotency key, a circuit
   breaker, their state in `hub doctor` and `/api/capabilities`, a Go SDK (`extsdk`) and a TypeScript example. The machine

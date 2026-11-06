@@ -497,5 +497,11 @@
   "next.settings.voice.words.problem.twice": "Такое слово уже есть",
   "next.settings.voice.words.problem.full": "Слов уже слишком много",
   "next.settings.voice.words.problem.heardLong": "Вариант слишком длинный",
-  "next.settings.voice.words.problem.heardMany": "Вариантов слишком много"
+  "next.settings.voice.words.problem.heardMany": "Вариантов слишком много",
+  "next.settings.section.extensions": "Расширения",
+  "next.settings.lead.extensions": "Что добавляют установленные пакеты: их настройки и первые шаги",
+  "next.slot.failed": "Расширение не открылось",
+  "next.slot.steps": "Первые шаги",
+  "next.slot.stepsFoot": "Сделано {done} из {all}",
+  "next.slot.actions": "Действия для {name}"
 }

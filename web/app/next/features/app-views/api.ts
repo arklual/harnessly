@@ -27,6 +27,18 @@ export interface IAppView {
   path?: string;
   /** The address of a view the app's own server hosts. */
   url?: string;
+  /** Slot views: the name and glyph the host draws, the order among the app's own, and the kinds of object an action is for. */
+  label?: string;
+  icon?: string;
+  order?: number;
+  objects?: string[];
+}
+
+export interface IBranding {
+  name: string;
+  accent?: string;
+  supportUrl?: string;
+  tagline?: string;
 }
 
 export interface IInstalledApp {
@@ -44,6 +56,8 @@ export interface IInstalledApp {
   /** What the app puts into the document editor; absent for an app that puts nothing. */
   sinopia?: ISinopia;
   dev?: boolean;
+  /** The branding slot: the name, accent and support address the app brings. */
+  branding?: IBranding;
 }
 
 export interface IInstalledApps {
@@ -53,6 +67,8 @@ export interface IInstalledApps {
   /** The agents of chats with apps run inside the operating system's wall around the apps (docs/apps.md); false on a
    * machine that cannot make it, where only the guard hook keeps them out. */
   agentWalled: boolean;
+  /** Whether the machine runs with UI slots on (HARNESSLY_UI_SLOTS=on); without it the list holds no slot view. */
+  slots?: boolean;
 }
 
 export const loadInstalledApps = (m: MachineId): Promise<IInstalledApps> =>

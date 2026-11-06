@@ -103,6 +103,8 @@ export interface Harnessly {
   /** Files of the chat's workspace; needs `files.read:<mask>` / `files.write:<mask>`. Paths are relative to the workspace. */
   files: { read(path: string): Promise<string>; write(path: string, text: string): Promise<void> };
   ui: { toast(text: string): Promise<void>; confirm(text: string): Promise<boolean> };
+  /** Slot views: an onboarding step calls done() when the person has finished it. */
+  slot: { done(): Promise<void> };
   /** The Document API of Sinopia; only in a view with target `sinopia.<kind>` and the matching `sinopia.*` rights. */
   sinopia: SinopiaApi;
   notify(text: string): Promise<void>;

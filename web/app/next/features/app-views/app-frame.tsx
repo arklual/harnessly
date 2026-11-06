@@ -110,6 +110,9 @@ interface IOpened {
   error: string | null;
 }
 
+const isSlotTarget = (target: string) =>
+  target === 'settings' || target === 'onboarding' || target === 'object-action' || target === 'hub-settings';
+
 const AppFrame = ({
   machine,
   app,
@@ -133,7 +136,9 @@ const AppFrame = ({
   const [height, setHeight] = useState(MIN_HEIGHT * 3);
   const [reload, setReload] = useState(0);
   const bridge = useRef<AppBridge | null>(null);
-  const lease = `app:${app.id}`;
+  // A slot view holds a slot of its own: two views of one app on a page would share one cookie, and the second
+  // one's session would replace the first one's.
+  const lease = isSlotTarget(target) ? `app:${app.id}/${view.id}` : `app:${app.id}`;
   const key = `${machine}|${app.id}|${view.id}|${viewPort}|${reload}|${reloadToken}`;
   // An app gets a chat only where the person turned it on; the runtime checks the same when it issues the session.
   const on = useConversation(conversation)?.apps?.includes(app.id) ?? false;

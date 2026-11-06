@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,6 +36,8 @@ type appView struct {
 	Targets     []string       `json:"targets"`
 	Permissions []string       `json:"permissions"`
 	Views       []appViewEntry `json:"views"`
+	// Branding is what the app sets for the `branding` slot; the page shows it only with HARNESSLY_UI_SLOTS on.
+	Branding *apps.Branding `json:"branding,omitempty"`
 	// MCPServers are the names of the servers in the package's .mcp.json: a card's tool is the app's own only when it
 	// comes from one of them.
 	MCPServers []string `json:"mcpServers"`
@@ -59,6 +62,31 @@ type appViewEntry struct {
 	Height  string   `json:"height,omitempty"`
 	Path    string   `json:"path,omitempty"`
 	URL     string   `json:"url,omitempty"`
+	// The slots (HRN-753): the name, icon, place and objects of a view that fills one.
+	Label   string   `json:"label,omitempty"`
+	Icon    string   `json:"icon,omitempty"`
+	Order   int      `json:"order,omitempty"`
+	Objects []string `json:"objects,omitempty"`
+}
+
+// uiSlotsOn says whether the interface's slots are on (HARNESSLY_UI_SLOTS=on). Off, the page lists no slot view and no
+// branding, and the runtime refuses a view session for a slot, so an installed app that names slots does nothing.
+func uiSlotsOn() bool { return strings.EqualFold(os.Getenv("HARNESSLY_UI_SLOTS"), "on") }
+
+// withoutSlots takes the slot views and the branding out of the apps a page is given when the slots are off.
+func withoutSlots(list []appView) []appView {
+	for i := range list {
+		list[i].Branding = nil
+		list[i].Targets = slices.DeleteFunc(slices.Clone(list[i].Targets), apps.IsSlot)
+		views := list[i].Views[:0:0]
+		for _, v := range list[i].Views {
+			if v.Targets = slices.DeleteFunc(slices.Clone(v.Targets), apps.IsSlot); len(v.Targets) > 0 {
+				views = append(views, v)
+			}
+		}
+		list[i].Views = views
+	}
+	return list
 }
 
 func viewOfApp(a apps.Installed, withDir bool) appView {
@@ -82,8 +110,9 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 	}
 	v.Views = []appViewEntry{}
 	if m := a.Manifest; m != nil {
+		v.Branding = m.Branding
 		for _, mv := range m.Views {
-			e := appViewEntry{ID: mv.ID, Title: mv.Title, Targets: mv.Targets, Height: mv.Height}
+			e := appViewEntry{ID: mv.ID, Title: mv.Title, Targets: mv.Targets, Height: mv.Height, Label: mv.Label, Icon: mv.Icon, Order: mv.Order, Objects: mv.Objects}
 			if strings.HasPrefix(mv.Entry, "https://") {
 				// A view at an address of the app's own server is framed only when its host is listed in network.frames.
 				if u, ok := m.FrameURL(mv.Entry); ok {
@@ -183,6 +212,10 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 			failed(w, err)
 			return
 		}
+		slots := uiSlotsOn()
+		if !slots {
+			views = withoutSlots(views)
+		}
 		// The views' loopback port starts with the first page that lists apps; the page opens a preview slot on it.
 		port, err := viewServer.EnsureServer()
 		if err != nil {
@@ -190,7 +223,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 			return
 		}
 		appViewPort.Store(int64(port))
-		secretJSON(w, http.StatusOK, map[string]any{"apps": views, "viewPort": port, "agentWalled": agentWalled(reg.Root)})
+		secretJSON(w, http.StatusOK, map[string]any{"apps": views, "viewPort": port, "agentWalled": agentWalled(reg.Root), "slots": slots})
 	}
 
 	cliList := func(w http.ResponseWriter, r *http.Request) {

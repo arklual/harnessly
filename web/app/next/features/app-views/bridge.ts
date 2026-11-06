@@ -61,6 +61,7 @@ export const METHOD_PERMISSION = {
   'harnessly/data.set': '',
   'harnessly/ui.toast': '',
   'harnessly/ui.confirm': '',
+  'harnessly/slot.done': '',
   'harnessly/sinopia.document': 'sinopia.read',
   'harnessly/sinopia.selection': 'sinopia.read',
   'harnessly/sinopia.node': 'sinopia.read',
@@ -94,7 +95,15 @@ const changesDocument = (method: TBridgeMethod, params: Record<string, unknown>)
 const isMethod = (m: string): m is TBridgeMethod => Object.hasOwn(METHOD_PERMISSION, m);
 
 /** Where a view is shown: a chat, a pane tab, an app tab, or a Sinopia document of a kind (`sinopia.slides`). */
-export type TTarget = 'chat' | 'pane' | 'app' | `sinopia.${string}`;
+export type TTarget =
+  | 'chat'
+  | 'pane'
+  | 'app'
+  | 'settings'
+  | 'onboarding'
+  | 'object-action'
+  | 'hub-settings'
+  | `sinopia.${string}`;
 
 /** The Sinopia methods (the part after `harnessly/sinopia.`). */
 export const SINOPIA_METHODS = [
@@ -175,6 +184,8 @@ export interface IBridgeHandlers {
   dataGet?: () => Promise<unknown>;
   dataSet?: (patch: Record<string, unknown>) => Promise<unknown>;
   toast?: (text: string) => void;
+  /** A slot view (an onboarding step) says it is finished. */
+  slotDone?: () => void;
   confirm?: (text: string) => Promise<boolean>;
   /** The Document API of Sinopia: the runtime does the work and checks the right once more. */
   sinopia?: (method: TSinopiaMethod, params: Record<string, unknown>) => Promise<unknown>;
@@ -530,6 +541,9 @@ export class AppBridge {
       }
       case 'harnessly/ui.toast':
         this.need('toast')(str('text', 500));
+        return {};
+      case 'harnessly/slot.done':
+        this.need('slotDone')();
         return {};
       case 'harnessly/ui.confirm':
         return { ok: await this.need('confirm')(str('text', 500)) };
