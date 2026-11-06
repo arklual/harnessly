@@ -191,7 +191,18 @@ export async function startStack(name: CellName): Promise<Stack> {
   };
   if (process.env.E2E_DATABASE_URL) hubEnv.HUB_DATABASE_URL = process.env.E2E_DATABASE_URL;
   spawnLogged(hubBin, [], hubEnv, logs.hub);
-  await waitFor(`http://127.0.0.1:${hubPort}/api/config`, 40_000);
+  try {
+    await waitFor(`http://127.0.0.1:${hubPort}/api/config`, 40_000);
+  } catch (e) {
+    // The job's own output has to say why: the log files are in the artifacts, but this is what one reads first.
+    let tail = '';
+    try {
+      tail = readFileSync(logs.hub, 'utf8').split('\n').slice(-25).join('\n');
+    } catch {
+      /* no log */
+    }
+    throw new Error(`${(e as Error).message}\n--- hub log (tail) ---\n${tail}`);
+  }
 
   const emailCode = (email: string) => {
     const lines = readFileSync(logs.hub, 'utf8')
