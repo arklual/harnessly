@@ -60,7 +60,12 @@ type appView struct {
 	Setup   bool     `json:"setup"`
 	Waiting []string `json:"waiting"`
 	// Team: the app is the team's, installed for everybody by an owner; Channel is the channel an install follows.
-	Team        bool   `json:"team,omitempty"`
+	Team bool `json:"team,omitempty"`
+	// Env: the app comes with the organization's environment; Locked: it cannot be turned off; Muted: the person
+	// turned it off.
+	Env         bool   `json:"env,omitempty"`
+	Locked      bool   `json:"locked,omitempty"`
+	Muted       bool   `json:"muted,omitempty"`
 	Channel     string `json:"channel,omitempty"`
 	Dir         string `json:"dir,omitempty"`
 	InstalledAt int64  `json:"installedAt"`
@@ -104,7 +109,7 @@ func withoutSlots(list []appView) []appView {
 }
 
 func viewOfApp(a apps.Installed, withDir bool) appView {
-	v := appView{ID: a.ID, Version: a.Version, Dev: a.Dev, Team: a.Team, Channel: a.Channel, InstalledAt: a.InstalledAt, UpdatedAt: a.UpdatedAt}
+	v := appView{ID: a.ID, Version: a.Version, Dev: a.Dev, Team: a.Team, Env: a.Env, Locked: a.Locked, Muted: a.Muted, Channel: a.Channel, InstalledAt: a.InstalledAt, UpdatedAt: a.UpdatedAt}
 	if m := a.Manifest; m != nil {
 		v.Name, v.Description, v.Icon, v.Trust = m.Name, m.Description, m.Icon, m.Trust
 		v.Targets, v.Permissions = m.Targets, m.Permissions
@@ -207,12 +212,17 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		return true
 	}
 	list := func(withDir bool) ([]appView, error) {
-		installed, err := reg.List()
+		installed, err := reg.ListAll()
 		if err != nil {
 			return nil, err
 		}
 		out := make([]appView, 0, len(installed))
 		for _, a := range installed {
+			// A team app turned off is found in the team's catalog; the environment's has no other place, so it stays
+			// here, marked muted, for the person to turn it on again.
+			if a.Muted && !a.Env {
+				continue
+			}
 			v := viewOfApp(a, withDir)
 			if a.Manifest != nil && len(a.Manifest.Secrets) > 0 {
 				store := safeFor(d).store.Local // an app's secrets stay in the file
@@ -326,6 +336,9 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		}
 		if err := reg.Remove(b.ID); errors.Is(err, apps.ErrNotInstalled) {
 			secretJSON(w, http.StatusNotFound, map[string]string{"error": "not-found"})
+			return
+		} else if errors.Is(err, apps.ErrTeamApp) || errors.Is(err, apps.ErrEnvApp) {
+			shareRefused(w, err)
 			return
 		} else if err != nil {
 			failed(w, err)
