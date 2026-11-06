@@ -125,8 +125,8 @@ func TestLauncherAgentToken(t *testing.T) {
 		t.Fatalf("the launch names the tab's session before the wall: %q", got.Env)
 	}
 	// The guard runs the CLI by its path, past the pane's wrapper: the launch tells it the runtime's header.
-	l.CLIHeader = "x-ticksly-token"
-	if h, err := l.Claude([]string{"acme.review"}, base); err != nil || !strings.Contains(h.Env, " HARNESSLY_CLI_HEADER='x-ticksly-token' ") {
+	l.CLIHeader = "x-rt-token"
+	if h, err := l.Claude([]string{"acme.review"}, base); err != nil || !strings.Contains(h.Env, " HARNESSLY_CLI_HEADER='x-rt-token' ") {
 		t.Fatalf("the header: %q %v", h.Env, err)
 	}
 	l.CLIHeader = ""
