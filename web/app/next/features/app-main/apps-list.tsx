@@ -27,10 +27,15 @@ export interface IAppsListProps {
   footer?: ReactNode;
   /** Turns the environment's app off (or on again) for the person; it rejects with the text to show. */
   onEnvMute?: (app: IInstalledApp, mute: boolean) => Promise<void>;
+  /** Safe mode, when the machine tells it: new chats start without the apps that are not pinned. */
+  safeMode?: boolean;
+  /** Turns safe mode on or off; it rejects with the text to show. */
+  onSafeMode?: (on: boolean) => Promise<void>;
 }
 
 /** Why the app does nothing now, in words; null when it is ready or only turned off (said by its switch). */
 export const reasonOf = (app: Pick<IInstalledApp, 'state' | 'reason' | 'detail'>): string | null => {
+  if (app.reason === APP_REASON.safe) return t('next.appslist.reason.safe');
   if (app.state === undefined || app.state === APP_STATE.ready || app.state === APP_STATE.disabled)
     return null;
   const detail = app.detail ?? '';
@@ -93,6 +98,36 @@ const EnvSwitch = ({
         </p>
       )}
     </>
+  );
+};
+
+/** The safe mode switch of the list's header. */
+const SafeSwitch = ({ on, onSet }: { on: boolean; onSet: (on: boolean) => Promise<void> }) => {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const toggle = async () => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await onSet(!on);
+    } catch (err) {
+      setFailure(err instanceof Error ? err.message : t('next.appslist.envFailed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="hx-appslist__safe">
+      <label className="hx-appsheet__switch" title={t('next.appslist.safeHint')}>
+        <span>{t('next.appslist.safe')}</span>
+        <Switch label={t('next.appslist.safe')} checked={on} disabled={busy} onChange={() => void toggle()} />
+      </label>
+      {failure && (
+        <p className="hx-appteam__fail" role="alert">
+          {failure}
+        </p>
+      )}
+    </div>
   );
 };
 
@@ -230,7 +265,18 @@ const AppDetails = ({
   </Sheet>
 );
 
-const AppsList = ({ apps, error, onOpen, onOpenDrawer, onHelp, team, footer, onEnvMute }: IAppsListProps) => {
+const AppsList = ({
+  apps,
+  error,
+  onOpen,
+  onOpenDrawer,
+  onHelp,
+  team,
+  footer,
+  onEnvMute,
+  safeMode,
+  onSafeMode,
+}: IAppsListProps) => {
   const [details, setDetails] = useState<string | null>(null);
   const shown = apps?.find((a) => a.id === details) ?? null;
   let body = null;
@@ -280,7 +326,9 @@ const AppsList = ({ apps, error, onOpen, onOpenDrawer, onHelp, team, footer, onE
           <Icon name="menu" />
         </button>
         <h1 className="hx-appslist__h1">{t('next.sidebar.apps')}</h1>
+        {safeMode !== undefined && onSafeMode && <SafeSwitch on={safeMode} onSet={onSafeMode} />}
       </div>
+      {safeMode && <p className="hx-appslist__hint">{t('next.appslist.safeOn')}</p>}
       {body}
       <button type="button" className="hx-appslist__help" onClick={onHelp}>
         <Icon name="book-open" size="sm" />

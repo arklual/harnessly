@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-06zl.appSafeMode.title": "Safe mode for apps",
+  "next.whatsNew.2026-11-06zl.appSafeMode.text": "One switch in «Apps»: new chats start without apps, except those the organization pinned. Handy when an app gets in the way. A chat whose app was removed now starts too.",
   "next.whatsNew.2026-11-06zk.appPrecheck.title": "The catalog tells beforehand whether an app fits",
   "next.whatsNew.2026-11-06zk.appPrecheck.text": "Before you install an app from a catalog you see whether it fits: whether it needs another harnessly, whether its command or document type is taken, and which secrets it will ask for.",
   "next.whatsNew.2026-11-06zj.appState.title": "You see why an app is silent",

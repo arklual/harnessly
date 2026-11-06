@@ -14,6 +14,7 @@ const (
 // Reasons of a state other than ready.
 const (
 	ReasonOff        = "off"        // the person or the environment turned it off
+	ReasonSafe       = "safe"       // safe mode is on: the app does not start in new chats
 	ReasonSecret     = "secret"     // a required secret has no value; Detail names them
 	ReasonConnection = "connection" // a connection its servers need is not made or not signed in; Detail names them
 	ReasonHost       = "host"       // this harnessly is outside the range the app wants; Detail is the range
@@ -29,9 +30,16 @@ type AppState struct {
 
 // StateOf is the state of an install: off first, then a copy that cannot be read, then what it waits for.
 func StateOf(a Installed, host string, packageErr error, secrets, connections []string) AppState {
+	return StateIn(a, false, host, packageErr, secrets, connections)
+}
+
+// StateIn is StateOf with safe mode: on, every app but a pinned one is disabled.
+func StateIn(a Installed, safe bool, host string, packageErr error, secrets, connections []string) AppState {
 	switch {
 	case a.Muted:
 		return AppState{State: StateDisabled, Reason: ReasonOff}
+	case safe && !SafeAllows(a):
+		return AppState{State: StateDisabled, Reason: ReasonSafe}
 	case a.Manifest == nil:
 		return AppState{State: StateFailed, Reason: ReasonPackage, Detail: "no manifest"}
 	case packageErr != nil:

@@ -383,3 +383,29 @@ func BareAgentArgs(content, panelType string) (string, bool) {
 	}
 	return strings.TrimRightFunc(m[2], jscompat.IsSpace), true
 }
+
+// ActiveApps is what a launcher may say about the apps a launch names: which of them are installed and on now. A chat
+// whose app was removed, or one started in safe mode (HRN-700), starts with what is left — with none left, as a chat
+// with no apps at all, wall included.
+type ActiveApps interface {
+	Active(ids []string) []string
+}
+
+// WithActiveApps is the launch with only the apps the launcher says are on; the launch itself when it names none or
+// the launcher cannot say.
+func WithActiveApps(l *Launch, apps AppLauncher) *Launch {
+	if l == nil || len(l.Apps) == 0 {
+		return l
+	}
+	active, ok := apps.(ActiveApps)
+	if !ok {
+		return l
+	}
+	kept := active.Active(l.Apps)
+	if len(kept) == len(l.Apps) {
+		return l
+	}
+	out := *l
+	out.Apps = kept
+	return &out
+}
