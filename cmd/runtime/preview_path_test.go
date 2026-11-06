@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const testKey = "0123456789abcdef0123456789abcdef"
+var testKey = strings.Repeat("0a", 16)
 
 func TestSplitPreviewPath(t *testing.T) {
 	t.Setenv("RUNTIME_APP_BASE_PATH", "/m/abc")

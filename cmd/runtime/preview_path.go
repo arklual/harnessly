@@ -83,15 +83,6 @@ func prefixOf(slotOrigin string) string {
 	return strings.TrimRight(u.Path, "/")
 }
 
-// originOnly is scheme://host of a slot origin, with or without its path.
-func originOnly(slotOrigin string) string {
-	u, err := url.Parse(slotOrigin)
-	if err != nil {
-		return slotOrigin
-	}
-	return u.Scheme + "://" + u.Host
-}
-
 // splitPreviewPath is the slot, its address key and the rest of a path under <appBase>/__pv/: slot 0 when the path is
 // not one, -1 when it is a malformed one.
 func splitPreviewPath(path string) (int, string, string) {

@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-const pvKey = "0123456789abcdef0123456789abcdef"
+var pvKey = strings.Repeat("0a", 16)
 
 func TestHubPassesPreviewPath(t *testing.T) {
 	for path, want := range map[string]bool{
