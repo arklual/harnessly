@@ -231,6 +231,10 @@ func (s *Service) onEvent(l *link.Link, m store.Machine, ev link.Event) {
 		if s.design != nil && json.Unmarshal(ev.Raw, &e) == nil {
 			go s.design.Event(m, e.Design)
 		}
+	case "doc.publish", "doc.acl":
+		if s.docs != nil {
+			s.docs.Event(l, m, ev)
+		}
 	case hubproto.EventUsageAvailable:
 		if s.usage != nil {
 			s.usage.Trigger(m.ID)

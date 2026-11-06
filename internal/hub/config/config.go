@@ -204,6 +204,14 @@ type Config struct {
 	// the provider does not say email_verified: for a provider the operator runs or trusts (HRN-762). It is how the
 	// first person to sign in through it becomes the administrator of a fresh installation that names none.
 	OIDCEmailTrusted bool
+	// Docs (HUB_DOCS=on) switches on the documents and boards side: the hub answers <platform api>/docs and the agents'
+	// doc.publish / doc.acl (docs/hub/docs.md). Off: nothing of it is served and the page says so.
+	Docs bool
+	// ArtifactsURL and ArtifactsToken (HUB_ARTIFACTS_URL, HUB_ARTIFACTS_TOKEN) reach the documents service with an editor
+	// token. BoardsURL and BoardsToken (HUB_BOARDS_URL, HUB_BOARDS_TOKEN) reach the boards service. A document needs the
+	// first pair, boards need the second; either may be missing and the page then says which one.
+	ArtifactsURL, ArtifactsToken string
+	BoardsURL, BoardsToken       string
 	// UsageIngest (HUB_USAGE_INGEST=on) lets the hub pull the machines' spend facts (docs/hub/usage.md); off: it never
 	// asks, and the spend tables stay empty.
 	UsageIngest bool
@@ -525,6 +533,20 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case OrgsOff, OrgsShadow, OrgsOn:
 	default:
 		bad("HUB_ORGS must be off, shadow or on, got %q", c.Orgs)
+	}
+	switch strings.ToLower(def("HUB_DOCS", "off")) {
+	case "on", "true", "1", "yes":
+		c.Docs = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_DOCS must be on or off")
+	}
+	c.ArtifactsURL, c.ArtifactsToken = strings.TrimRight(get("HUB_ARTIFACTS_URL"), "/"), get("HUB_ARTIFACTS_TOKEN")
+	c.BoardsURL, c.BoardsToken = strings.TrimRight(get("HUB_BOARDS_URL"), "/"), get("HUB_BOARDS_TOKEN")
+	for _, u := range []struct{ name, v string }{{"HUB_ARTIFACTS_URL", c.ArtifactsURL}, {"HUB_BOARDS_URL", c.BoardsURL}} {
+		if u.v != "" && !strings.HasPrefix(u.v, "http://") && !strings.HasPrefix(u.v, "https://") {
+			bad("%s must be an http(s) address", u.name)
+		}
 	}
 	for _, f := range strings.FieldsFunc(strings.ToLower(def("HUB_ENV_FEATURES", "")), func(r rune) bool { return r == ',' || r == ' ' }) {
 		switch f {

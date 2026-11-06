@@ -178,6 +178,39 @@ database:
       limits:
         memory: 1Gi
 
+# Documents and boards (HUB_DOCS): the hub keeps the comments, threads and rights; the documents themselves live in the
+# artifacts service and the boards in the boards service. OFF by default: it is two more services to run and to keep
+# a token for, and a hub without them is complete (the screens say "not set up", with the reason, instead of failing).
+docs:
+  enabled: false
+  artifacts:
+    # -- Run the artifacts service in this release (one replica, files on a volume of its own). Off: set url (and
+    # the token below) to a service you run yourself, with S3 storage, behind several replicas.
+    bundled: true
+    # -- Address of an artifacts service you run (HUB_ARTIFACTS_URL); ignored while bundled is true.
+    url: ""
+    image:
+      repository: ghcr.io/ly-solutions/artifacts
+      tag: latest
+    persistence:
+      size: 5Gi
+      storageClass: ""
+  boards:
+    # -- Run the boards service in this release (files on a volume). There is no published image yet: build it from the
+    # boards repository and set image.repository, or leave this off and the hub offers documents only.
+    bundled: false
+    # -- Address of a boards service you run (HUB_BOARDS_URL); empty with bundled: false means no boards.
+    url: ""
+    image:
+      repository: ""
+      tag: latest
+    persistence:
+      size: 1Gi
+      storageClass: ""
+  # -- A Secret with the key `token`: the bearer both services accept from the hub. Empty: the chart makes one and
+  # keeps it across upgrades. Set it when the services are yours (url set), as the chart cannot know their token.
+  existingSecret: ""
+
 persistence:
   # -- The hub's data folder (HUB_DATA_DIR): the SQLite file and, unless HUB_SECRET_KEY is set, the key file that seals
   # the SSH keys of the spaces. With Postgres and ssh: false (or HUB_SECRET_KEY set) it holds nothing and can be off.
