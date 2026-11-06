@@ -77,6 +77,8 @@ describe('page tools of a chat (HRN-808)', () => {
     expect(argsText({ z: 'a\u200bb' })).toBeNull();
     expect(argsText({ z: 'a\ufeffb' })).toBeNull();
     expect(argsText({ z: 'ё — ok' })).not.toBeNull();
+    const deep = JSON.parse('['.repeat(30) + ']'.repeat(30)) as unknown;
+    expect(argsText({ deep })).toBeNull();
     expect(argsText({})).toBe('{}');
   });
 });

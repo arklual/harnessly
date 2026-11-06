@@ -49,7 +49,10 @@ export const argsText = (args: unknown): string | null => {
   }
   // JSON escapes the control characters of strings, so the compact form holds only what the dialog would print.
   if (compact.length > MAX_SHOWN_ARGS || MISLEADING.test(compact)) return null;
-  return JSON.stringify(args ?? {}, null, 2) ?? 'null';
+  // Indentation adds to the length, deep nesting the most: what is shown is held to the same limit and to 40 lines.
+  const shown = JSON.stringify(args ?? {}, null, 2) ?? 'null';
+  if (shown.length > MAX_SHOWN_ARGS || shown.split('\n').length > 40) return null;
+  return shown;
 };
 
 /** The answer to a call whose arguments are too many to show the person. */
