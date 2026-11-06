@@ -382,6 +382,58 @@ web-build:
   stage: verify
   script:
     - pnpm build
+  # The page the smoke runtime (e2e-runtime) compiles in; one build serves both.
+  artifacts:
+    paths: [web/dist/]
+    expire_in: 1 day
+
+# The browser smoke of a merge request (HRN-793): a real runtime with the page compiled in and the stand-in agents, driven
+# by a subset of web/e2e/next.spec.ts (pnpm e2e:smoke: sign-in, first message, composer and queue, the agent's question,
+# the agent's terminal). The binaries are built in the Go image and only carried over, because the Playwright image has
+# no Go (and the Go image no browser).
+e2e-runtime:
+  extends: .hl-go
+  stage: verify
+  needs: [web-build]
+  script:
+    - test -f web/dist/index.html
+    - mkdir -p e2e-bin
+    - go build -tags webui -o e2e-bin/runtime ./cmd/runtime
+    - go build -o e2e-bin/harnessly ./cmd/harnessly
+  artifacts:
+    paths: [e2e-bin/]
+    expire_in: 1 day
+
+# The image is the Playwright version of web/package.json (its Chromium is the one that version drives); tmux and git are
+# what the runtime and the test fixtures call. A failure blocks the merge like any other check.
+e2e-smoke:
+  extends: .hl-job
+  stage: verify
+  needs: [e2e-runtime]
+  image: mcr.microsoft.com/playwright:v1.64.1-noble
+  timeout: 10m # the run is ~1 min; the rest is the image, apt and pnpm
+  cache:
+    key: web-pnpm
+    paths: [.cache/pnpm/]
+    policy: pull
+  variables:
+    CACHE_REQUEST_TIMEOUT: '2'
+    PW_CHANNEL: chromium
+    RUNTIME_BIN: $CI_PROJECT_DIR/e2e-bin/runtime
+    HARNESSLY_BIN: $CI_PROJECT_DIR/e2e-bin/harnessly
+    DEBIAN_FRONTEND: noninteractive
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends tmux git
+    - corepack enable
+    - cd web
+    - pnpm config set store-dir "$CI_PROJECT_DIR/.cache/pnpm"
+    - pnpm install --frozen-lockfile --prefer-offline
+  script:
+    - pnpm e2e:smoke
+  artifacts:
+    when: on_failure
+    paths: [web/test-results/]
+    expire_in: 3 days
 
 # On a version tag the binaries are built with the web page compiled into the runtime (the webui tag) and published.
 # Both on the release runner (runner-5, protected refs only, TCK-3219): on the project runner a release build queued
