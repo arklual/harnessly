@@ -48,7 +48,7 @@ type AppLauncher interface {
 	ClaudeFor(conversation string, ids []string, settingsPath string) (ClaudeApps, error)
 	// Codex is what a Codex chat with the apps adds: the same rules and wall as Claude's, given the way Codex takes
 	// them (`-c` flags on the launch line, never a file the agent could edit).
-	Codex(ids []string) (CodexApps, error)
+	Codex(conversation string, ids []string) (CodexApps, error)
 }
 
 // CodexApps is what the apps of a Codex chat add to its launch.

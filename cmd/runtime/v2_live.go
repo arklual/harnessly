@@ -428,7 +428,7 @@ func (v *v2Live) layoutTabs() []convo.ImportTab {
 			if cwd == "" && len(ws.Directories) > 0 {
 				cwd = ws.Directories[0]
 			}
-			if it, ok := convo.TabFromLayout(t, cwd); ok {
+			if it, ok := convo.TabFromLayout(t, cwd, v.c.cfg.MetaKey); ok {
 				it.LaunchUltracode = v.c.tabLaunchedUltracode(t)
 				if it.Provider == wire.ProviderClaude && it.TranscriptPath != "" {
 					if h := v.heads.Read(it.TranscriptPath); h.Title != nil && *h.Title != "" {

@@ -27,7 +27,7 @@ import (
 var codexServerName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // Codex is what a Codex chat with the apps adds to its launch.
-func (l *Launcher) Codex(ids []string) (agents.CodexApps, error) {
+func (l *Launcher) Codex(conversation string, ids []string) (agents.CodexApps, error) {
 	var out agents.CodexApps
 	protected, err := l.Registry.ProtectedDirs()
 	if err != nil {
@@ -89,7 +89,7 @@ func (l *Launcher) Codex(ids []string) (agents.CodexApps, error) {
 		}
 		token, session = tok, sess
 		sealDir = l.sessionDir(session)
-		if err := writeGrant(sealDir, ids, ""); err != nil {
+		if err := writeGrant(sealDir, ids, conversation); err != nil {
 			return out, fmt.Errorf("the apps' grant: %w", err)
 		}
 		out.TokenFile = file

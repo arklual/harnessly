@@ -14,8 +14,9 @@ import (
 )
 
 type fakeCodexApps struct {
-	ids  []string
-	apps agents.CodexApps
+	ids          []string
+	conversation string
+	apps         agents.CodexApps
 }
 
 func (f *fakeCodexApps) Claude([]string, string) (agents.ClaudeApps, error) {
@@ -26,7 +27,8 @@ func (f *fakeCodexApps) ClaudeFor(string, []string, string) (agents.ClaudeApps, 
 	return agents.ClaudeApps{}, nil
 }
 
-func (f *fakeCodexApps) Codex(ids []string) (agents.CodexApps, error) {
+func (f *fakeCodexApps) Codex(conversation string, ids []string) (agents.CodexApps, error) {
+	f.conversation = conversation
 	f.ids = ids
 	return f.apps, nil
 }
@@ -64,12 +66,14 @@ func TestRuntimeStartWithApps(t *testing.T) {
 		},
 	}}
 	c := appsConfig(t, f)
-	start, parseErr, err := c.RuntimeStart("ws", session, withApps(choice("gpt-5.4", ""), "acme.cashback"))
+	l := withApps(choice("gpt-5.4", ""), "acme.cashback")
+	l.Conversation = "tab-c1"
+	start, parseErr, err := c.RuntimeStart("ws", session, l)
 	if err != nil || parseErr {
 		t.Fatalf("%v %v", err, parseErr)
 	}
-	if !slices.Equal(f.ids, []string{"acme.cashback"}) {
-		t.Fatalf("ids: %v", f.ids)
+	if !slices.Equal(f.ids, []string{"acme.cashback"}) || f.conversation != "tab-c1" {
+		t.Fatalf("ids: %v, chat %q", f.ids, f.conversation)
 	}
 	byKey := map[string]string{}
 	for i, a := range start.Args {
@@ -156,8 +160,13 @@ func TestLauncherLineCarriesApps(t *testing.T) {
 	if err != nil || !slices.Equal(flags, []string{"--model", "'gpt-5.4'", "--apps", "'acme.a,acme.b'"}) {
 		t.Fatalf("%q %v", flags, err)
 	}
+	l := withApps(choice("gpt-5.4", ""), "acme.a")
+	l.Conversation = "tab-c1"
+	if flags, err = LauncherFlags(l); err != nil || !slices.Equal(flags, []string{"--model", "'gpt-5.4'", "--apps", "'acme.a'", "--conversation", "'tab-c1'"}) {
+		t.Fatalf("with the chat: %q %v", flags, err)
+	}
 	script := string(LauncherScript(LauncherScriptConfig{DataDirs: []string{".d"}, PortFile: "port", TokenFile: "cli-token", LaunchArgsPath: "/x", TokenHeaders: []string{"h"}, TokenEnv: "E"}))
-	for _, want := range []string{"'--apps'", "data.prefix", `sh', ['-c', prefix + ' codex "$@"'`} {
+	for _, want := range []string{"'--apps'", "'--conversation'", "data.prefix", `sh', ['-c', prefix + ' codex "$@"'`} {
 		if !strings.Contains(script, want) {
 			t.Errorf("launcher script lacks %s", want)
 		}

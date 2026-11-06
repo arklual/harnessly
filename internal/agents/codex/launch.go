@@ -54,6 +54,10 @@ func LauncherFlags(l *agents.Launch) ([]string, error) {
 	if len(l.Apps) > 0 {
 		// Checked by CheckLaunch: ids are [a-z0-9.-].
 		flags = append(flags, "--apps", agents.ShellQuote(strings.Join(l.Apps, ",")))
+		if l.Conversation != "" {
+			// The chat the apps' grant names, so the guard's journal finds it.
+			flags = append(flags, "--conversation", agents.ShellQuote(l.Conversation))
+		}
 	}
 	return flags, nil
 }
@@ -191,7 +195,7 @@ func (c LaunchConfig) runtimeArgs(workspaceID, verb, session string, launch *age
 		if err := agents.CheckLaunch(launch); err != nil {
 			return Start{}, false, err
 		}
-		if apps, err = c.Apps.Codex(launch.Apps); err != nil {
+		if apps, err = c.Apps.Codex(launch.Conversation, launch.Apps); err != nil {
 			return Start{}, false, err
 		}
 	}
@@ -434,7 +438,7 @@ const readTrim = (filePath) => {
 };
 
 const parseArgs = (argv) => {
-  const result = { workspaceId: null, resumeSessionId: null, forkSessionId: null, model: null, effort: null, apps: null, prompt: null };
+  const result = { workspaceId: null, resumeSessionId: null, forkSessionId: null, model: null, effort: null, apps: null, conversation: null, prompt: null };
   for (let i = 0; i < argv.length; i += 1) {
     const item = argv[i];
     const next = argv[i + 1];
@@ -459,6 +463,9 @@ const parseArgs = (argv) => {
       i += 1;
     } else if (item === '--apps' && next) {
       result.apps = next.split(',').filter(Boolean);
+      i += 1;
+    } else if (item === '--conversation' && next) {
+      result.conversation = next;
       i += 1;
     } else if (item === '--prompt' && next) {
       result.prompt = next;

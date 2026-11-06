@@ -43,8 +43,9 @@ type ImportTab struct {
 }
 
 // TabFromLayout reads a tab object of a Legacy workspace layout (state.TabFromLayout's fields); ok is false for a
-// tab that runs no agent or has no usable id.
-func TabFromLayout(tab *jsvalue.Object, cwd string) (ImportTab, bool) {
+// tab that runs no agent or has no usable id. metaKey is the tab field the platform keeps its metadata in (the launch
+// with its apps); "" reads none.
+func TabFromLayout(tab *jsvalue.Object, cwd, metaKey string) (ImportTab, bool) {
 	str := func(o *jsvalue.Object, k string) string {
 		if o == nil {
 			return ""
@@ -83,7 +84,7 @@ func TabFromLayout(tab *jsvalue.Object, cwd string) (ImportTab, bool) {
 		}
 	}
 	// Claude Code and Codex both take apps (HRN-703).
-	if l := tab.Object("launch"); l != nil {
+	if l := tab.Object(metaKey).Object("launch"); metaKey != "" && l != nil {
 		v, _ := l.Get("apps")
 		list, _ := v.([]any)
 		for _, x := range list {

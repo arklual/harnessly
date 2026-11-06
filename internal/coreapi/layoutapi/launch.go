@@ -22,6 +22,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/oomguard"
 	"github.com/ly-solutions/harnessly/internal/sidechat"
 	"github.com/ly-solutions/harnessly/internal/status"
+	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
 // Launch is what the launch slice's routes use besides Deps: the starter and document inbox, the Codex launch lines,
@@ -467,6 +468,13 @@ func (c *call) launchShape() (*agents.Launch, bool) {
 				l = &agents.Launch{}
 			}
 			l.Apps = ids
+			// The chat the launch is for, which the apps' grant names (the launcher script tells it with the apps).
+			if conv, _ := c.str("conversation"); conv != "" {
+				if !wire.ValidConvID(conv) {
+					return nil, false
+				}
+				l.Conversation = conv
+			}
 		}
 	}
 	return l, ok
