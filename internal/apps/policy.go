@@ -423,11 +423,17 @@ func (s Snapshot) selfChange(call Call) string {
 		if strings.Contains(line, "harnessly") && (opaque || strings.ContainsAny(line, "$*?[{")) {
 			return "Bash(harnessly …)"
 		}
+		var forms []string
+		dirOf := map[string]string{}
 		for _, dir := range s.Protected {
 			for _, form := range protectedForms(dir) {
-				if strings.Contains(line, form) {
-					return "Bash(" + dir + ")"
-				}
+				forms = append(forms, form)
+				dirOf[form] = dir
+			}
+		}
+		for _, form := range forms {
+			if strings.Contains(line, form) && !readsProtected(line, forms) {
+				return "Bash(" + dirOf[form] + ")"
 			}
 		}
 	case "Edit", "Write", "MultiEdit", "NotebookEdit":
@@ -452,6 +458,111 @@ func (s Snapshot) selfChange(call Call) string {
 		}
 	}
 	return ""
+}
+
+// protectedReaders are the programs a command may name a protected folder to: they read files and write only to the
+// output the line redirects (judged on its own). Programs that can write or run more by a flag (sed -i, sort -o, tree
+// -o, find -exec, rg --pre) are not here.
+var protectedReaders = map[string]bool{"cat": true, "head": true, "tail": true, "ls": true, "wc": true, "grep": true,
+	"egrep": true, "fgrep": true, "file": true, "stat": true, "jq": true, "sha256sum": true, "md5sum": true, "diff": true,
+	"cmp": true, "du": true, "realpath": true, "readlink": true, "basename": true, "dirname": true, "echo": true,
+	"printf": true, "true": true, "test": true}
+
+// protectedRunners are the interpreters that may run an app's own script from its package (the skill pattern: a
+// script beside SKILL.md); only with the flags here before the script, so not -c or -e code of the agent's own.
+var protectedRunners = map[string]map[string]bool{
+	"python3": {"-I": true, "-B": true, "-u": true, "-s": true, "-E": true, "-S": true, "-O": true},
+	"python":  {"-I": true, "-B": true, "-u": true, "-s": true, "-E": true, "-S": true, "-O": true},
+	"node":    {},
+}
+
+// readsProtected says whether a shell line that names a protected folder only reads it: every command naming one is a
+// reader of protectedReaders or runs a script inside one with an interpreter of protectedRunners (alone or under
+// `harnessly secret run --env V=name --`), and no output is redirected into one. It leans to no: a line with an
+// expansion or a substitution, or one the splitter cannot read, does not only read.
+func readsProtected(line string, forms []string) bool {
+	if strings.ContainsAny(line, "$`") {
+		return false
+	}
+	parts, opaque := commands(line)
+	if opaque {
+		return false
+	}
+	names := func(w string) bool {
+		for _, f := range forms {
+			if strings.Contains(w, f) {
+				return true
+			}
+		}
+		return false
+	}
+	insideOne := func(w string) bool {
+		p := filepath.Clean(w)
+		for _, f := range forms {
+			if within(f, p) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, part := range parts {
+		words := strings.Fields(part)
+		// Redirections: each target outside every protected folder; the words without them are the command.
+		var cmd []string
+		for i := 0; i < len(words); i++ {
+			w := words[i]
+			op := strings.TrimLeft(w, "0123456789&")
+			if !strings.HasPrefix(op, ">") && !strings.HasPrefix(op, "<") {
+				if strings.ContainsAny(w, "<>") {
+					// A redirection glued to a word (x>/path) is not read apart here: no.
+					return false
+				}
+				cmd = append(cmd, w)
+				continue
+			}
+			target := strings.TrimLeft(op, "<>|")
+			if target == "" && i+1 < len(words) {
+				i++
+				target = words[i]
+			}
+			if strings.HasPrefix(op, ">") && !strings.HasPrefix(target, "&") && names(target) {
+				return false
+			}
+		}
+		if !names(strings.Join(cmd, " ")) {
+			continue
+		}
+		// `harnessly secret run --env V=name ... -- <command>` runs the command with a secret in its environment.
+		if len(cmd) > 3 && base(cmd[0]) == "harnessly" && cmd[1] == "secret" && cmd[2] == "run" {
+			rest, ok := cmd[3:], false
+			for len(rest) > 1 && rest[0] == "--env" {
+				rest = rest[2:]
+			}
+			if len(rest) > 1 && rest[0] == "--" {
+				rest, ok = rest[1:], true
+			}
+			if !ok {
+				return false
+			}
+			cmd = rest
+		}
+		program := base(cmd[0])
+		if protectedReaders[program] {
+			continue
+		}
+		flags, ok := protectedRunners[program]
+		if !ok {
+			return false
+		}
+		i := 1
+		for i < len(cmd) && flags[cmd[i]] {
+			i++
+		}
+		if i >= len(cmd) || strings.HasPrefix(cmd[i], "-") || !insideOne(strings.Trim(cmd[i], `"'`)) {
+			return false
+		}
+	}
+	return true
 }
 
 // protectedForms are the ways a protected folder is written in a path: as the launch named it and as it really is (the
