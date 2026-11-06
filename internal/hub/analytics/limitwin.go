@@ -138,6 +138,8 @@ func windowHistories(accounts []store.Account, cycles []store.WindowCycle) []Acc
 		slices.SortStableFunc(ws, func(l, r WindowHistory) int { return cmp.Compare(r.LengthSec, l.LengthSec) })
 		out = append(out, AccountWindows{AccountID: a.ID, Label: accountLabel(a, true), Provider: a.Provider, Plan: a.Plan, Windows: ws})
 	}
-	slices.SortFunc(out, func(l, r AccountWindows) int { return cmp.Or(cmp.Compare(l.Label, r.Label), cmp.Compare(l.AccountID, r.AccountID)) })
+	slices.SortFunc(out, func(l, r AccountWindows) int {
+		return cmp.Or(cmp.Compare(l.Label, r.Label), cmp.Compare(l.AccountID, r.AccountID))
+	})
 	return out
 }
