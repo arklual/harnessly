@@ -24,6 +24,7 @@ import {
 } from '@/next/features/app-views/bridge';
 import { logCall, logKey } from '@/next/features/app-views/bridge-log';
 import { pageOffer } from '@/next/features/app-views/page-tools';
+import { askConfirm } from '@/next/features/app-views/confirm';
 import { watchLoads } from '@/next/features/app-views/frame-loads';
 import { chatOf, useHostHandlers } from '@/next/features/app-views/host-handlers';
 import { conversationsStore, useConversation } from '@/next/stores/conversations';
@@ -291,8 +292,18 @@ const AppFrame = ({
     const offer =
       chat === null
         ? null
-        : pageOffer(machine, chat, frameId, app.id, (id, name, args) =>
-            bridge.current?.notify('harnessly/notifications/tool-call', { id, name, arguments: args }),
+        : pageOffer(
+            machine,
+            chat,
+            frameId,
+            app.id,
+            (id, name, args) =>
+              bridge.current?.notify('harnessly/notifications/tool-call', { id, name, arguments: args }),
+            (tool) =>
+              askConfirm(
+                app.name,
+                t('next.appview.pageToolConfirm', { action: tool.description || tool.name }),
+              ),
           );
     const noChat = () => {
       throw new BridgeError('host_unavailable', 'page tools work in a chat the app is on in');

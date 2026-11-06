@@ -103,5 +103,6 @@
   "next.appslist.reason.safe": "does not start: safe mode is on",
   "next.appslist.safe": "Safe mode",
   "next.appslist.safeHint": "New chats start without apps, except those the organization pinned",
-  "next.appslist.safeOn": "Safe mode: new chats start without apps. Chats already open do not change."
+  "next.appslist.safeOn": "Safe mode: new chats start without apps. Chats already open do not change.",
+  "next.appview.pageToolConfirm": "The chat's agent wants to do in the app: {action}"
 }

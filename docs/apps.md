@@ -232,7 +232,8 @@ await hl.publish({ step: 'items', total: 1200 }); // right context.publish: what
 The agent lists them with the host tool `page_tools` (with what each view published) and calls one with `page_call`;
 the view runs it in the person's page and its answer comes back. Only a view that is open offers anything: a closed one's
 tools are gone within seconds, and a call it does not answer in a minute is refused. Tools go only to the agent of a chat
-the app is on in.
+the app is on in. A tool registered with `confirm: true` (or WebMCP's `annotations: { destructiveHint: true }`) runs
+only after the person agrees in a dialog of the page; a refusal comes back to the agent as the call's error.
 
 ### Host calls beyond storage and tools
 

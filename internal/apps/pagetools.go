@@ -53,6 +53,8 @@ type PageTool struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
 	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
+	// Confirm: the page asks the person before it runs the tool; a refusal comes back as the call's error.
+	Confirm bool `json:"confirm,omitempty"`
 }
 
 // PageReport is what the page reports for one app of a chat.

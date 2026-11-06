@@ -27,7 +27,12 @@ interface IOffer {
   context: unknown;
   /** Sends the call to the view; the answer comes to answerPageCall. */
   invoke: (id: string, name: string, args: unknown) => void;
+  /** Asks the person whether the agent may run a tool marked confirm. */
+  ask: (tool: IPageTool) => Promise<boolean>;
 }
+
+/** The answer to a call the person did not allow. */
+export const DECLINED = 'the person did not allow this action';
 
 type TAnswer = { result?: unknown; error?: string };
 
@@ -81,10 +86,15 @@ export const offerFor = (
   return found;
 };
 
-const run = (chat: IChat, call: IPageCall) => {
+const run = async (chat: IChat, call: IPageCall) => {
   const found = offerFor(chat.offers.entries(), call);
   if (found === null) {
     void answer(chat, call.id, { error: 'the view that offered this tool was closed' });
+    return;
+  }
+  const tool = found[1].tools.find((t) => t.name === call.tool);
+  if (tool?.confirm && !(await found[1].ask(tool).catch(() => false))) {
+    void answer(chat, call.id, { error: DECLINED });
     return;
   }
   const timer = window.setTimeout(() => {
@@ -125,7 +135,7 @@ const start = (chat: IChat): (() => void) => {
       platformPath(`/apps/page-calls?conversation=${encodeURIComponent(chat.conversation)}`),
     ).then(
       (r) => {
-        for (const call of r.calls) run(chat, call);
+        for (const call of r.calls) void run(chat, call);
         if (live) callTimer = window.setTimeout(poll, CALL_POLL_MS);
       },
       () => {
@@ -170,9 +180,10 @@ export const pageOffer = (
   frame: string,
   app: string,
   invoke: IOffer['invoke'],
+  ask: IOffer['ask'],
 ) => {
   const chat = chatFor(machine, conversation);
-  const current = (): IOffer => chat.offers.get(frame) ?? { app, tools: [], context: undefined, invoke };
+  const current = (): IOffer => chat.offers.get(frame) ?? { app, tools: [], context: undefined, invoke, ask };
   return {
     tools: (tools: readonly IPageTool[]) => {
       chat.offers.set(frame, { ...current(), tools });

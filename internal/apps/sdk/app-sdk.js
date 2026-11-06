@@ -183,12 +183,14 @@ export async function connect(options = {}) {
   // the view runs it here, in the person's page, and the answer goes back. The host is told the whole list each time.
   const announce = () =>
     request('harnessly/tools.register', {
-      tools: [...pageTools.values()].map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
+      tools: [...pageTools.values()].map(({ name, description, inputSchema, confirm }) => ({ name, description, inputSchema, confirm })),
     });
   hl.tools.register = (tool, run) => {
     if (!tool || typeof tool.name !== 'string' || typeof run !== 'function')
       return Promise.reject(new HarnesslyError('invalid_params', 'register({name, description, inputSchema}, run)'));
-    pageTools.set(tool.name, { name: tool.name, description: tool.description ?? '', inputSchema: tool.inputSchema, run });
+    // A tool that changes something asks the person first: confirm, or WebMCP's destructiveHint.
+    const confirm = tool.confirm === true || tool.annotations?.destructiveHint === true;
+    pageTools.set(tool.name, { name: tool.name, description: tool.description ?? '', inputSchema: tool.inputSchema, confirm, run });
     const ready = announce();
     const unregister = () => {
       if (pageTools.get(tool.name)?.run !== run) return Promise.resolve();
