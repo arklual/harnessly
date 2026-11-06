@@ -486,12 +486,12 @@ func TestReplicas(t *testing.T) {
 	if err != nil || c.Replicas {
 		t.Fatalf("default: %v %v", c.Replicas, err)
 	}
-	c, err = Load(env(with("HUB_REPLICAS", "on", "HUB_REPLICA_ADDR", "http://10.0.0.5:8040/", "HUB_REPLICA_SECRET", "0123456789abcdef")))
+	c, err = Load(env(with("HUB_REPLICAS", "on", "HUB_REPLICA_ADDR", "http://10.0.0.5:8040/", "HUB_REPLICA_SECRET", "secretsecretsecret")))
 	if err != nil || !c.Replicas || c.ReplicaAddr != "http://10.0.0.5:8040" {
 		t.Fatalf("on: %+v %v", c, err)
 	}
 	for name, m := range map[string]map[string]string{
-		"no address":   with("HUB_REPLICAS", "on", "HUB_REPLICA_SECRET", "0123456789abcdef"),
+		"no address":   with("HUB_REPLICAS", "on", "HUB_REPLICA_SECRET", "secretsecretsecret"),
 		"short secret": with("HUB_REPLICAS", "on", "HUB_REPLICA_ADDR", "http://10.0.0.5:8040", "HUB_REPLICA_SECRET", "short"),
 		"bad value":    with("HUB_REPLICAS", "maybe"),
 	} {

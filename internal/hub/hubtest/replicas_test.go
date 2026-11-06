@@ -13,7 +13,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
 
-const replicaSecret = "replica-secret-0123456789"
+const replicaSecret = "secretsecretsecretsecret"
 
 // replicas starts two hubs on one database, the way two pods of the deployment share one Postgres.
 func replicas(t *testing.T) (a, b *hubtest.Stack) {
