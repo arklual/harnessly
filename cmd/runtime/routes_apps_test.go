@@ -365,18 +365,18 @@ func TestAppDecisionsRoutes(t *testing.T) {
 	conv.Apps = []string{"acme.demo"}
 	line := `{"session":"hs-agent","agentSession":"s1","app":"acme.demo","tool":"Bash","rule":"Bash(git push*)","decision":"deny","reason":"no"}`
 	person := map[string]string{"x-cli-token": "tok"}
-	agentFor := func(launch string, granted ...string) map[string]string {
+	agentFor := func(launch, chat string, granted ...string) map[string]string {
 		tok, err := (&gate.CLIToken{DataDir: decRigDir}).IssueAgent(launch, time.Hour)
 		if err != nil {
 			t.Fatal(err)
 		}
 		grant := filepath.Join(filepath.Dir(decRigRoot), "app-launch", launch)
 		_ = os.MkdirAll(grant, 0o700)
-		raw, _ := json.Marshal(map[string]any{"apps": granted})
+		raw, _ := json.Marshal(map[string]any{"apps": granted, "conversation": chat})
 		_ = os.WriteFile(filepath.Join(grant, "grant.json"), raw, 0o600)
 		return map[string]string{"x-cli-token": tok}
 	}
-	agent := agentFor("launch-a", "acme.demo")
+	agent := agentFor("launch-a", "tab-1", "acme.demo")
 
 	if code, _ := call("POST", "/api/cli/apps/decision", line, nil); code != http.StatusForbidden {
 		t.Fatalf("no token: %d", code)
@@ -399,8 +399,15 @@ func TestAppDecisionsRoutes(t *testing.T) {
 		}
 	}
 	// A launch not granted the app writes nothing, though the chat has it.
-	if code, _ := call("POST", "/api/cli/apps/decision", line, agentFor("launch-b")); code != http.StatusForbidden {
+	if code, _ := call("POST", "/api/cli/apps/decision", line, agentFor("launch-b", "tab-1")); code != http.StatusForbidden {
 		t.Fatalf("a launch without the grant: %d", code)
+	}
+	if code, _ := call("POST", "/api/cli/apps/decision", line, agentFor("launch-c", "", "acme.demo")); code != http.StatusForbidden {
+		t.Fatalf("a launch whose grant names no chat: %d", code)
+	}
+	// The launch of chat B (tab-2) has the app, but the body is about chat A.
+	if code, _ := call("POST", "/api/cli/apps/decision", line, agentFor("launch-d", "tab-2", "acme.demo")); code != http.StatusForbidden {
+		t.Fatalf("a launch of chat B writing about chat A: %d", code)
 	}
 	q := platformAPI + "/apps/decisions?app=acme.demo&conversation=tab-1"
 	_, body := call("GET", q, "", page)
@@ -410,10 +417,12 @@ func TestAppDecisionsRoutes(t *testing.T) {
 	if code, body := call("POST", "/api/cli/apps/decision", line, agent); code != http.StatusOK {
 		t.Fatalf("journal: %d %s", code, body)
 	}
-	// A launch writes into the chat it began with only.
-	conv2 := strings.Replace(line, "hs-agent", "hs-second", 1)
-	if code, _ := call("POST", "/api/cli/apps/decision", conv2, agent); code != http.StatusForbidden {
+	// Chat A's launch naming chat B's tab writes nothing.
+	if code, _ := call("POST", "/api/cli/apps/decision", strings.Replace(line, "hs-agent", "hs-second", 1), agent); code != http.StatusForbidden {
 		t.Fatalf("a second chat from one launch: %d", code)
+	}
+	if _, body := call("GET", platformAPI+"/apps/decisions?app=acme.demo&conversation=tab-2", "", page); !strings.Contains(body, `"decisions":[]`) {
+		t.Fatalf("chat B's journal was written: %s", body)
 	}
 
 	if code, _ := call("GET", q, "", nil); code != http.StatusUnauthorized {
