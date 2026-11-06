@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Extension frame of the hub (`HUB_EXTENSIONS`, `HUB_EXTENSIONS_FILE`, off by default): adapters registered by config
+  with a token file and an expected protocol, describe handshake, timeouts, retries with an idempotency key, a circuit
+  breaker, their state in `hub doctor` and `/api/capabilities`, a Go SDK (`extsdk`) and a TypeScript example. The machine
+  provider protocol now runs on this frame with the same behaviour (HRN-746).
 - Machine adapter protocol v1 (`GET /v1/describe`, create, attach, state, power, resize), chosen by describe with
   `HUB_PROVIDER_PROTOCOL=auto`; the default `v0` is the behaviour as before. An example adapter in
   `examples/machine-adapter` and a scenario that updates the hub under a running adapter (HRN-735).
