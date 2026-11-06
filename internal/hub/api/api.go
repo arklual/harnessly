@@ -277,7 +277,7 @@ func New(o Options) (*Hub, error) {
 		PlatformAPI: cfg.DesignPlatformAPI, Transport: func(id string) http.RoundTripper { return px.Transport(id) },
 		LinkKey: linkKey, Notice: notice,
 	})
-	h.Docs = docs.New(docs.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now})
+	h.Docs = docs.New(docs.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry})
 	h.Machines = machines.New(machines.Deps{
 		Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Limiter: o.Limiter, Log: log, Now: o.Now,
 		OnRevoked: func(machineID string) { px.Forget(machineID) }, Usage: usageSink, Budget: budgetSink, Env: envSink,
@@ -435,6 +435,7 @@ func (h *Hub) Run(ctx context.Context) {
 	}
 	go h.Analytics.RunLive(ctx, h.OrgEvents.Active)
 	go h.Design.Run(ctx)
+	go h.Docs.Run(ctx) // comments not yet handed to their conversations
 	if h.Ext != nil {
 		go h.Ext.Run(ctx, ext.CheckEvery)
 	}
