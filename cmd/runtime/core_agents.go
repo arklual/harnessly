@@ -157,7 +157,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 			HumanEditorVar:  c.HumanEditorVar,
 			Profiles:        launcher,
 			Apps: &apps.Launcher{Registry: apps.Open(c.DataDir), GuardCommand: appGuardCommand(), GuardProbe: probeAppGuard, MCPConfigPath: filepath.Join(c.DataDir, "preview-mcp.json"),
-				Boundary: appBoundary(), AgentToken: (&gate.CLIToken{DataDir: c.DataDir}).IssueAgent,
+				Boundary: appBoundary(), RequireWall: os.Getenv("RUNTIME_APPS_REQUIRE_WALL") == "1", AgentToken: (&gate.CLIToken{DataDir: c.DataDir}).IssueAgent,
 				Secrets: storeFor(c.DataDir, c.Home)},
 			ExtraMCP: mcpClaudeConfig(mcpEnabled, filepath.Join(c.DataDir, "preview-mcp.json"), filepath.Join(c.DataDir, "mcp")),
 		},
