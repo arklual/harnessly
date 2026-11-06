@@ -182,3 +182,20 @@ func TestResolveGroups(t *testing.T) {
 		t.Fatalf("unknown group: %+v", d)
 	}
 }
+
+func TestARequiredGroupHoldsAgainstLowerLayers(t *testing.T) {
+	groups := map[string]Group{"core": {ID: "core", Layer: "org", Name: "Основа", Required: true}}
+	required := func(e *Entry) { e.GroupID, e.Required = "core", true }
+	entries := []Entry{
+		entry("org", "o1", "review", required),
+		entry("tenant", "s1", "review", disabled),
+	}
+	p := Person{OrgID: "o1", SpaceID: "s1", Groups: groups}
+	got := Resolve(items(), entries, p)
+	if len(got) != 1 || got[0].ID != "review" || !got[0].Pinned || got[0].LockedBy != "org" {
+		t.Fatalf("a lower layer switched a required item off: %+v", got)
+	}
+	if l := LockedAbove(entries, "tenant", "o1", "s1", "review"); l != "org" {
+		t.Fatalf("locked above: %q", l)
+	}
+}

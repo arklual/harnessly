@@ -72,7 +72,11 @@ type Entry struct {
 	Audience Audience
 	Position int // the place among the layer's entries (scripts run in this order)
 	GroupID  string
+	Required bool // the entry is in a required group: it pins its item as Pinned does
 }
+
+// pins says whether an entry stops the layers below and the person from switching its item off.
+func (e Entry) pins() bool { return e.Pinned || e.Required }
 
 // Group is a group of a layer's entries as the resolver needs it.
 type Group struct {
@@ -177,7 +181,7 @@ func Resolve(items map[string]Item, entries []Entry, p Person) []Effective {
 				if eff.EntryID == "" {
 					eff.Layer, eff.EntryID, eff.Position, eff.GroupID = e.Layer, e.ID, e.Position, e.GroupID
 				}
-				if e.Pinned && eff.LockedBy == "" {
+				if e.pins() && eff.LockedBy == "" {
 					eff.Pinned, eff.LockedBy = true, e.Layer
 				}
 			case eff.LockedBy == "":
@@ -228,7 +232,7 @@ func LockedAbove(entries []Entry, layer, orgID, spaceID, itemID string) string {
 	best := ""
 	bestRank := 3
 	for _, e := range entries {
-		if e.ItemID != itemID || !e.Enabled || !e.Pinned || e.Audience.Mode != AudienceTenant {
+		if e.ItemID != itemID || !e.Enabled || !e.pins() || e.Audience.Mode != AudienceTenant {
 			continue
 		}
 		r := LayerRank(e.Layer)

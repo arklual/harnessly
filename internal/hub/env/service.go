@@ -258,11 +258,17 @@ func (w *world) resolverItems() map[string]Item {
 	return out
 }
 
-func resolverEntries(es []store.EnvEntry) []Entry {
-	out := make([]Entry, len(es))
-	for i, e := range es {
+// resolverEntries are the organization's entries for the resolver. An entry in a required group counts as pinned
+// (Required): a lower layer cannot switch its item off, as for an entry pinned by itself.
+func (w *world) resolverEntries() []Entry {
+	required := map[string]bool{}
+	for _, g := range w.groups {
+		required[g.ID] = g.Required
+	}
+	out := make([]Entry, len(w.entries))
+	for i, e := range w.entries {
 		out[i] = Entry{ID: e.ID, Layer: e.Layer, ScopeID: e.ScopeID, ItemID: e.ItemID, Enabled: e.Enabled, Pinned: e.Pinned,
-			Audience: ParseAudience(e.Audience), Position: e.Position, GroupID: e.GroupID}
+			Audience: ParseAudience(e.Audience), Position: e.Position, GroupID: e.GroupID, Required: e.GroupID != "" && required[e.GroupID]}
 	}
 	return out
 }

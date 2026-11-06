@@ -145,7 +145,7 @@ func (s *Service) openMe(r *http.Request, st store.Store, p *auth.Principal, ref
 }
 
 func (m *me) effective() []Effective {
-	return Resolve(m.w.resolverItems(), resolverEntries(m.w.entries), m.person)
+	return Resolve(m.w.resolverItems(), m.w.resolverEntries(), m.person)
 }
 
 func (s *Service) meEnv(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {

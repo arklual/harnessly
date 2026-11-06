@@ -193,7 +193,7 @@ func (s *Service) getEnv(w http.ResponseWriter, r *http.Request, p *auth.Princip
 func (q *req) layerView(layer, scopeID, tenantID, title, subtitle string, c cover, locked bool, use *usageIndex) LayerView {
 	lv := LayerView{Layer: layer, ScopeID: scopeID, TenantID: tenantID, Title: title, Subtitle: subtitle, Locked: locked, Items: []EntryItem{},
 		Groups: q.w.groupsOf(layer, scopeID)}
-	rs := resolverEntries(q.w.entries)
+	rs := q.w.resolverEntries()
 	var calls int64
 	for _, e := range q.w.entries {
 		if e.Layer != layer || e.ScopeID != scopeID {
@@ -373,7 +373,7 @@ func (s *Service) getCard(w http.ResponseWriter, r *http.Request, p *auth.Princi
 	}
 	above := ""
 	if e.Layer != store.EnvLayerOrg {
-		above = LockedAbove(resolverEntries(q.w.entries), e.Layer, q.w.org.ID, tenantID, e.ItemID)
+		above = LockedAbove(q.w.resolverEntries(), e.Layer, q.w.org.ID, tenantID, e.ItemID)
 	}
 	card := Card{EntryID: e.ID, ItemID: it.ID, Kind: it.Kind, Name: it.Name, Hint: it.Hint, Layer: e.Layer, ScopeID: e.ScopeID,
 		Enabled: e.Enabled, Audience: audienceView(e.Audience), Pinned: e.Pinned, LockedReason: lockedReason(edit, above, e)}
@@ -475,7 +475,7 @@ func (s *Service) addEntry(w http.ResponseWriter, r *http.Request, p *auth.Princ
 			e.GroupID = g.ID
 		}
 		if !e.Enabled && in.Layer != store.EnvLayerOrg {
-			if LockedAbove(resolverEntries(q.w.entries), in.Layer, q.w.org.ID, q.w.tenantOf(in.Layer, in.ScopeID), it.ID) != "" {
+			if LockedAbove(q.w.resolverEntries(), in.Layer, q.w.org.ID, q.w.tenantOf(in.Layer, in.ScopeID), it.ID) != "" {
 				return httpx.Conflict("locked", "Закреплено выше: выключить здесь нельзя")
 			}
 		}
@@ -545,7 +545,7 @@ func (s *Service) patchEntry(w http.ResponseWriter, r *http.Request, p *auth.Pri
 		var verbs []string
 		if in.Enabled != nil && *in.Enabled != e.Enabled {
 			if !*in.Enabled && e.Layer != store.EnvLayerOrg &&
-				LockedAbove(resolverEntries(q.w.entries), e.Layer, q.w.org.ID, q.w.tenantOf(e.Layer, e.ScopeID), e.ItemID) != "" {
+				LockedAbove(q.w.resolverEntries(), e.Layer, q.w.org.ID, q.w.tenantOf(e.Layer, e.ScopeID), e.ItemID) != "" {
 				return httpx.Conflict("locked", "Закреплено выше: выключить здесь нельзя")
 			}
 			e.Enabled = *in.Enabled
@@ -655,7 +655,7 @@ func (s *Service) answerRow(r *http.Request, p *auth.Principal, entryID string) 
 		if err != nil {
 			return EntryItem{}, err
 		}
-		row, _ := q.row(e, edit, q.coverOf(e), use, resolverEntries(q.w.entries))
+		row, _ := q.row(e, edit, q.coverOf(e), use, q.w.resolverEntries())
 		return row, nil
 	}
 	return EntryItem{}, httpx.ErrNotFound

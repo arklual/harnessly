@@ -31,7 +31,7 @@ func MachineItems(w *world, spaceID, teamID, owner string, setup bool) []hubprot
 	if teamID != "" {
 		person.Teams = []string{teamID}
 	}
-	eff := Resolve(w.resolverItems(), resolverEntries(w.entries), person)
+	eff := Resolve(w.resolverItems(), w.resolverEntries(), person)
 	order := scriptOrder(eff)
 	out := []hubproto.EnvItem{}
 	for _, e := range eff {
