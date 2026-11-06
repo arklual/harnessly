@@ -265,15 +265,6 @@ func mustRead(t *testing.T, p string) []byte {
 	return b
 }
 
-func mustGet(t *testing.T, reg *Registry, id string) Installed {
-	t.Helper()
-	a, err := reg.Get(id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return a
-}
-
 func TestLaunchNewValueNeedsNoReinstall(t *testing.T) {
 	reg, _ := localSecretApp(t)
 	safe := fakeSafe{"api-key": "old-value-aaaa"}
