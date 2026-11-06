@@ -7,7 +7,7 @@
 import { CHAT_STATUS, type TChatStatus } from '@/next/features/sidebar/types';
 
 /** A tab left alone this long, with nothing in it for the person, goes. */
-export const TAB_IDLE_MS = 30 * 60_000;
+export const TAB_IDLE_MS = 15 * 60_000;
 /** How often the strip looks for such tabs. */
 export const TAB_SWEEP_MS = 60_000;
 
