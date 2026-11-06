@@ -260,6 +260,8 @@ func (ex *execution) repo(i int) {
 		out, exit, err := ex.quiet(Cmd{Name: "git", Args: []string{"-c", "safe.directory=" + dir, "-C", dir, "remote", "get-url", "origin"}, Env: ex.baseEnv(), Timeout: loginTimeout})
 		got := strings.TrimSpace(out)
 		switch {
+		case (err != nil || exit != 0 || got == "") && ex.modifies && onlyMarkers(ex.hostPath(dir)):
+			ex.cloneInto(i, src, dir)
 		case err != nil || exit != 0 || got == "":
 			ex.fail(i, "папка "+dir+" уже есть, но это не клон репозитория")
 		case normRemote(got) != normRemote(src.URL):
