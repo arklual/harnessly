@@ -194,7 +194,7 @@ var (
 
 // permissions are the rights an app may ask for; a parameterised one is written right:<value>.
 var permissions = map[string]bool{
-	"chat.prompt": true, "chat.read": true, "chat.card": true,
+	"chat.prompt": true, "chat.read": true, "chat.card": true, "agents.read": true,
 	"pane.open": true, "storage": true, "storage.space.write": true, "ai": true,
 	"sinopia.read": true, "sinopia.write": true, "sinopia.comment": true, "sinopia.export": true, "sinopia.kind": true,
 	"users.read": true, "notify": true,

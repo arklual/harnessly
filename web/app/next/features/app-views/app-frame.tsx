@@ -25,8 +25,9 @@ import {
 import { logCall, logKey } from '@/next/features/app-views/bridge-log';
 import { watchLoads } from '@/next/features/app-views/frame-loads';
 import { chatOf, useHostHandlers } from '@/next/features/app-views/host-handlers';
-import { useConversation } from '@/next/stores/conversations';
+import { conversationsStore, useConversation } from '@/next/stores/conversations';
 import { openAppTab } from '@/next/features/app-views/open';
+import { agentRows, chatTarget, openConversation, watchAgents } from '@/next/features/app-views/agents';
 import { reaches, subscribeStorageChanges } from '@/next/features/app-views/storage-events';
 import { viewTheme } from '@/next/features/app-views/theme';
 import { sendMessage } from '@/next/commands/messages';
@@ -269,9 +270,18 @@ const AppFrame = ({
       chatSend: async (text) => {
         sendMessage(machine, { conversationId: chatOf(conversation, on), text: fromApp(app.name, text) });
       },
+      agents: async () => agentRows(machine),
       paneOpen: async (to) => {
+        const chatId = chatTarget(to);
+        if (chatId !== null) {
+          // The bridge has checked agents.read; only a conversation of this machine opens.
+          if (conversationsStore.get(chatId)?.machineId !== machine)
+            throw new BridgeError('invalid_params', 'no such conversation on this machine');
+          openConversation(chatId);
+          return;
+        }
         if (!openAppTab(to))
-          throw new BridgeError('invalid_params', 'only app:<id>[/<view>] opens from a view for now');
+          throw new BridgeError('invalid_params', 'only app:<id>[/<view>] and chat:<id> open from a view');
       },
       sinopia: async (method, params) => {
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
@@ -319,6 +329,16 @@ const AppFrame = ({
       bridge.current?.notify('harnessly/notifications/storage', { scope: change.scope, key: change.key });
     });
   }, [ready, machine, app, chat, doc]);
+
+  // `agents`: the list of the person's conversations on this machine, or the status of one, changed. Told only to a
+  // view that holds agents.read, with the rows themselves (no text); the view need not ask again.
+  const readsAgents = app.permissions.includes('agents.read');
+  useEffect(() => {
+    if (!ready || !readsAgents) return;
+    return watchAgents(machine, (agents) =>
+      bridge.current?.notify('harnessly/notifications/agents', { agents }),
+    );
+  }, [ready, readsAgents, machine]);
 
   // `visibility`: the view is shown or hidden (its pane tab left, the pane folded, the page in the background).
   useEffect(() => {

@@ -60,6 +60,7 @@ export const METHOD_PERMISSION = {
   'harnessly/chat.read': 'chat.read',
   'harnessly/chat.card': 'chat.card',
   'harnessly/pane.open': 'pane.open',
+  'harnessly/agents.list': 'agents.read',
   'harnessly/storage.get': 'storage',
   'harnessly/storage.set': 'storage',
   'harnessly/storage.delete': 'storage',
@@ -180,6 +181,8 @@ export interface IBridgeHandlers {
   chatRead?: (last: number) => Promise<{ role: string; text: string }[]>;
   chatCard?: (view: string, data: unknown) => Promise<void>;
   paneOpen?: (target: string) => Promise<void>;
+  /** The person's conversations on this machine: who and in what state, never what was said. */
+  agents?: () => Promise<readonly object[]>;
   notify?: (text: string) => Promise<void>;
   /** A file of the chat's workspace; the runtime judges the path against the app's masks and answers for it. */
   files?: (op: 'read' | 'write', path: string, text?: string) => Promise<string | undefined>;
@@ -433,6 +436,14 @@ export class AppBridge {
         'permission_denied',
         `${method} changes the document, which is open for reading only`,
       );
+    // Opening a conversation (chat:<id>) shows the person's chats, which is what agents.read is for.
+    if (
+      method === 'harnessly/pane.open' &&
+      typeof params.target === 'string' &&
+      params.target.startsWith('chat:') &&
+      !app.permissions.includes('agents.read')
+    )
+      throw new BridgeError('permission_denied', `${method} of chat:<id> needs the permission agents.read`);
     const writes = method === 'harnessly/storage.set' || method === 'harnessly/storage.delete';
     if (writes && params.scope === 'space' && !app.permissions.includes('storage.space.write'))
       throw new BridgeError(
@@ -512,6 +523,8 @@ export class AppBridge {
       case 'harnessly/pane.open':
         await this.need('paneOpen')(str('target', 2048));
         return {};
+      case 'harnessly/agents.list':
+        return { agents: await this.need('agents')() };
       case 'harnessly/storage.get': {
         const read = (await this.need('storage')('get', scope(), str('key', 256))) as
           { value?: unknown; version?: number } | undefined;
