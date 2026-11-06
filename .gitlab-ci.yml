@@ -326,7 +326,8 @@ acceptance-pack:
     GIT_DEPTH: "0" # the previous release tag is build N
     NODE_VERSION: "22.12.0"
   script:
-    - curl -sSfL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" | tar -xJ -C /tmp
+    # .tar.gz, not .tar.xz: the Go image has no xz (the first tag pipeline, v0.16.147, died here)
+    - curl -sSfL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.gz" | tar -xz -C /tmp
     - export PATH="/tmp/node-v${NODE_VERSION}-linux-x64/bin:$PATH"
     - go mod download
     - tools/ci/acceptance-pack.sh
@@ -790,7 +791,8 @@ runtime-tag:
       next="v$major.$minor.$((patch + 1))"
       echo "releasing $next (previous $last) at $CI_COMMIT_SHA"
       if [ -n "${DRY_RUN:-}" ]; then echo "dry run: no tag"; exit 0; fi
-      notes="$(git log --no-merges --format='- %s (%h)' "$last..HEAD" | head -n 40)"
+      # --max-count, not | head: head closes the pipe and git dies of SIGPIPE under pipefail on a long release (v0.16.147).
+      notes="$(git log --no-merges --max-count=40 --format='- %s (%h)' "$last..HEAD")"
       body="$(mktemp)"
       code="$(curl --silent --show-error --output "$body" --write-out '%{http_code}' --header "$auth" --request POST \
         --data-urlencode "tag_name=$next" --data-urlencode "ref=$CI_COMMIT_SHA" --data-urlencode "name=Runtime $next" \
