@@ -310,7 +310,8 @@ export const PreviewFrame = ({
     if (again !== null) {
       setPath(again);
       const current = readPreview(previewKey).state;
-      if (current.kind === 'open' && current.path !== again) patchPreview(previewKey, { state: { ...current, path: again } });
+      if (current.kind === 'open' && current.path !== again)
+        patchPreview(previewKey, { state: { ...current, path: again } });
       onReload();
       return;
     }

@@ -4,6 +4,7 @@
  * its own path without the prefix (routers read `location.pathname`), root-absolute addresses that land under the
  * prefix, cookies and a localStorage that work, workers that start. Everything is installed before the page's scripts.
  */
+/* eslint-disable @typescript-eslint/no-explicit-any -- it patches the page's window, documents and constructors */
 
 /** A root-absolute address of the page's host gets the prefix; anything else, or one that has it, stays as it is. */
 export const withPrefix = (raw: string, prefix: string, base: string, origin: string): string => {
@@ -60,7 +61,10 @@ export const makeStorage = (items: Record<string, string>, changed: () => void):
 };
 
 /** `document.cookie` over a jar of name → value: attributes are read for expiry only, the page sees `a=1; b=2`. */
-export const makeCookieJar = (seed: Record<string, string>, changed: (jar: Record<string, string>) => void) => {
+export const makeCookieJar = (
+  seed: Record<string, string>,
+  changed: (jar: Record<string, string>) => void,
+) => {
   const jar: Record<string, string> = { ...seed };
   return {
     get: () =>
@@ -123,16 +127,18 @@ export const installPathMode = (win: any, doc: any, prefix: string): void => {
     items = {};
   }
   let timer: any = null;
-  let local: IStore;
+  const store: { local: IStore | null } = { local: null };
   const flush = (onExit = false) => {
     timer = null;
-    const body = JSON.stringify(local);
+    const body = JSON.stringify(store.local);
     if (onExit && beacon) beacon(storageURL, new win.Blob([body], { type: 'text/plain' }));
-    else if (nativeFetch) nativeFetch(storageURL, { method: 'POST', body, keepalive: true }).catch(() => undefined);
+    else if (nativeFetch)
+      nativeFetch(storageURL, { method: 'POST', body, keepalive: true }).catch(() => undefined);
   };
-  local = makeStorage(items, () => {
+  const local = makeStorage(items, () => {
     if (timer === null) timer = win.setTimeout(() => flush(), FLUSH_MS);
   });
+  store.local = local;
   const session = makeStorage({}, () => undefined);
   for (const [name, store] of [
     ['localStorage', local],
@@ -201,7 +207,10 @@ export const installPathMode = (win: any, doc: any, prefix: string): void => {
       if (input instanceof win.Request) {
         const url = fix(input.url) as string;
         if (url !== input.url || isOwn(url)) {
-          return nativeFetch(new win.Request(url, input), init ?? (isOwn(url) ? { credentials: 'include' } : undefined));
+          return nativeFetch(
+            new win.Request(url, input),
+            init ?? (isOwn(url) ? { credentials: 'include' } : undefined),
+          );
         }
       }
       return nativeFetch(input, init);
@@ -231,7 +240,9 @@ export const installPathMode = (win: any, doc: any, prefix: string): void => {
     win[name] = Wrapped;
   };
   wrapCtor('WebSocket', (_url, rest) => rest);
-  wrapCtor('EventSource', (url, rest) => (isOwn(url) ? [{ ...(rest[0] as object), withCredentials: true }] : rest));
+  wrapCtor('EventSource', (url, rest) =>
+    isOwn(url) ? [{ ...(rest[0] as object), withCredentials: true }] : rest,
+  );
   if (beacon) win.navigator.sendBeacon = (url: unknown, data?: unknown) => beacon(fix(url), data);
 
   // Workers: an opaque origin may only start one from a blob of its own, which loads the real script.
@@ -240,7 +251,8 @@ export const installPathMode = (win: any, doc: any, prefix: string): void => {
     if (typeof Native !== 'function') continue;
     const Wrapped = function (this: unknown, url: unknown, options?: any) {
       const real = fix(url instanceof win.URL ? String(url) : url) as string;
-      if (typeof real !== 'string' || real.startsWith('blob:') || real.startsWith('data:')) return new Native(real, options);
+      if (typeof real !== 'string' || real.startsWith('blob:') || real.startsWith('data:'))
+        return new Native(real, options);
       const module = options?.type === 'module';
       const code = module ? `import ${JSON.stringify(real)};` : `importScripts(${JSON.stringify(real)});`;
       const blob = win.URL.createObjectURL(new win.Blob([code], { type: 'text/javascript' }));
@@ -257,7 +269,11 @@ export const installPathMode = (win: any, doc: any, prefix: string): void => {
   const urlAttrs = new Set(['src', 'href', 'action', 'formaction', 'poster']);
   if (setAttribute) {
     Element.setAttribute = function (name: string, value: unknown) {
-      return setAttribute.call(this, name, urlAttrs.has(String(name).toLowerCase()) ? fix(String(value)) : value);
+      return setAttribute.call(
+        this,
+        name,
+        urlAttrs.has(String(name).toLowerCase()) ? fix(String(value)) : value,
+      );
     };
   }
   for (const [ctor, prop] of [

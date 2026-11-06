@@ -75,7 +75,10 @@ export const acceptsBridgeEvent = (
 export const reloadAsked = (data: unknown): string | null => {
   if (typeof data !== 'object' || data === null) return null;
   const { type, path } = data as { type?: unknown; path?: unknown };
-  return type === 'hl-preview-reload' && typeof path === 'string' && path.startsWith('/') && !path.startsWith('//')
+  return type === 'hl-preview-reload' &&
+    typeof path === 'string' &&
+    path.startsWith('/') &&
+    !path.startsWith('//')
     ? path.slice(0, 2048)
     : null;
 };
@@ -210,7 +213,9 @@ export const pathInTarget = (url: string, previewOrigin: string): string | null 
     if (byPath) {
       if (parsed.origin !== byPath.origin) return null;
       const { pathname } = parsed;
-      const inside = pathname.startsWith(`${byPath.prefix}/`) ? pathname.slice(byPath.prefix.length) : pathname;
+      const inside = pathname.startsWith(`${byPath.prefix}/`)
+        ? pathname.slice(byPath.prefix.length)
+        : pathname;
       return `${inside}${parsed.search}${parsed.hash}`;
     }
     return parsed.origin === previewOrigin ? `${parsed.pathname}${parsed.search}${parsed.hash}` : null;

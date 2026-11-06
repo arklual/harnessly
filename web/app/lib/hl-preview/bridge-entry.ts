@@ -25,4 +25,5 @@ try {
 } catch {
   // The page works without its DevTools record.
 }
-if (parentOrigin && window.parent !== window) functions.installBridge(window, document, parentOrigin, core, prefix);
+if (parentOrigin && window.parent !== window)
+  functions.installBridge(window, document, parentOrigin, core, prefix);
