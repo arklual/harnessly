@@ -234,6 +234,7 @@ spec:
                 secretKeyRef:
                   name: {{ include "hub.replicaSecretName" . }}
                   key: secret
+            {{- end }}
             {{- if .Values.docs.enabled }}
             - name: HUB_DOCS
               value: "on"
