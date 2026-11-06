@@ -508,5 +508,16 @@
   "next.slot.failed": "Расширение не открылось",
   "next.slot.steps": "Первые шаги",
   "next.slot.stepsFoot": "Сделано {done} из {all}",
-  "next.slot.actions": "Действия для {name}"
+  "next.slot.actions": "Действия для {name}",
+  "next.settings.hubEnv.title": "От организации",
+  "next.settings.hubEnv.layer.org": "организация",
+  "next.settings.hubEnv.layer.tenant": "пространство",
+  "next.settings.hubEnv.layer.team": "команда",
+  "next.settings.hubEnv.pinned": "закреплено",
+  "next.settings.hubEnv.status.ok": "применено",
+  "next.settings.hubEnv.status.error": "не применилось",
+  "next.settings.hubEnv.status.pending": "ожидает машину",
+  "next.settings.hubEnv.foot": "Закреплённое выключить нельзя. Остальное вы выключаете для себя: другим участникам команды оно остаётся.",
+  "next.settings.hubEnv.footFixed": "Это выдали в организации. Агент берёт список на этой машине сам; изменить его можно в хабе.",
+  "next.settings.hubEnv.failed": "Не удалось переключить"
 }
