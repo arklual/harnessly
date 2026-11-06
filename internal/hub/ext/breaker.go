@@ -18,7 +18,6 @@ type Breaker struct {
 	openedAt time.Time
 	open     bool
 	probing  bool
-	last     string
 }
 
 // BreakerState is what the breaker is doing.
