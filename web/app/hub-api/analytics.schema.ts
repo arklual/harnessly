@@ -25,6 +25,9 @@ export const kpiId = lit(
   'session_start_ctx',
   'cache_hit',
   'skills_in_use',
+  'cache_write_1h',
+  'mr_survival',
+  'waiting_p90',
 );
 const kpiUnit = lit('usd', 'share', 'ms', 'count', 'tokens');
 
