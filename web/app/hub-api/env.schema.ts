@@ -32,7 +32,14 @@ export const envEntryRow = obj({
   delivery: nullable(obj({ ok: num, pending: num, error: num, message: nullable(str) })),
   groupId: str,
 });
-export const envGroup = obj({ id: str, name: str, hint: str, required: bool, defaultOn: bool, position: num });
+export const envGroup = obj({
+  id: str,
+  name: str,
+  hint: str,
+  required: bool,
+  defaultOn: bool,
+  position: num,
+});
 export const envLayer = obj({
   layer: layerKind,
   scopeId: str,
@@ -139,7 +146,16 @@ export const meEnvItem = obj({
   canToggle: bool,
   groupId: str,
 });
-export const meEnvGroup = obj({ id: str, name: str, hint: str, layer: layerKind, required: bool, on: bool, canToggle: bool, items: num });
+export const meEnvGroup = obj({
+  id: str,
+  name: str,
+  hint: str,
+  layer: layerKind,
+  required: bool,
+  on: bool,
+  canToggle: bool,
+  items: num,
+});
 
 const runStatus = lit('running', 'ok', 'error', 'pending');
 export const envRunStep = obj({

@@ -31,7 +31,7 @@ func exerciseEnvGroups(t *testing.T, db *DB) {
 	if got, _ := s.EnvGroupByID(ctx, g.ID); !got.Required || got.Hint != "сервисы" || !got.DefaultOn {
 		t.Fatalf("%+v", got)
 	}
-	it, _ := s.AddCatalogItem(ctx, CatalogItem{OrgID: "org1", Kind: CatalogRepo, Name: "eventos", CreatedAt: now})
+	it, _ := s.AddCatalogItem(ctx, CatalogItem{OrgID: "org1", Kind: CatalogRepo, Name: "storefront", CreatedAt: now})
 	e, _, err := s.AddEnvEntry(ctx, EnvEntry{OrgID: "org1", Layer: EnvLayerOrg, ScopeID: "org1", ItemID: it.ID, Enabled: true, UpdatedAt: now, GroupID: g.ID})
 	if err != nil {
 		t.Fatal(err)
