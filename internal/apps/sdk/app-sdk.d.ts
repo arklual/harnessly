@@ -141,10 +141,17 @@ export interface Harnessly {
     /**
      * Offer a tool of this page to the agent of the chat (right `tools.page`): it lists it with page_tools and calls it
      * with page_call, and `run` answers in the person's page. `navigator.modelContext.registerTool` (WebMCP) does the
-     * same. Resolves once the host knows the tool; `unregister` takes it back.
+     * same. Resolves once the host knows the tool; `unregister` takes it back. A tool with `confirm` (or WebMCP's
+     * `annotations.destructiveHint`) runs only after the person agrees in the page.
      */
     register(
-      tool: { name: string; description?: string; inputSchema?: object },
+      tool: {
+        name: string;
+        description?: string;
+        inputSchema?: object;
+        confirm?: boolean;
+        annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
+      },
       run: (args: Record<string, unknown>) => unknown | Promise<unknown>,
     ): Promise<{ unregister(): Promise<void> }> & { unregister(): Promise<void> };
   };

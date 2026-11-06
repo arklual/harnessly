@@ -134,6 +134,8 @@ export interface IPageTool {
   name: string;
   description: string;
   inputSchema?: unknown;
+  /** The page asks the person before it runs the tool. */
+  confirm?: boolean;
 }
 
 const PAGE_TOOL_NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
@@ -564,6 +566,7 @@ export class AppBridge {
             name: t.name,
             description,
             ...(isRecord(t.inputSchema) ? { inputSchema: t.inputSchema } : {}),
+            ...(t.confirm === true ? { confirm: true } : {}),
           });
         }
         this.need('pageTools')(tools);

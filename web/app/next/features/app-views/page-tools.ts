@@ -27,7 +27,40 @@ interface IOffer {
   context: unknown;
   /** Sends the call to the view; the answer comes to answerPageCall. */
   invoke: (id: string, name: string, args: unknown) => void;
+  /** Asks the person whether the agent may run a tool marked confirm, showing the arguments the agent gave. */
+  ask: (tool: IPageTool, shownArgs: string) => Promise<boolean>;
 }
+
+/** At most this many characters of arguments are asked about; a longer call is refused rather than shown in part. */
+export const MAX_SHOWN_ARGS = 1500;
+// Characters that turn or break a line of text: a key or a value with them could make the dialog say something else.
+const MISLEADING = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0]/u;
+
+/**
+ * The arguments of a call as the confirm dialog shows them: the whole JSON, nothing cut, so the person sees exactly
+ * what runs. null when it cannot be shown whole and plainly: the call is then refused, not asked.
+ */
+export const argsText = (args: unknown): string | null => {
+  let compact: string;
+  try {
+    compact = JSON.stringify(args ?? {}) ?? 'null';
+  } catch {
+    return null;
+  }
+  // JSON escapes the control characters of strings, so the compact form holds only what the dialog would print.
+  if (compact.length > MAX_SHOWN_ARGS || MISLEADING.test(compact)) return null;
+  // Indentation adds to the length, deep nesting the most: what is shown is held to the same limit and to 40 lines.
+  const shown = JSON.stringify(args ?? {}, null, 2) ?? 'null';
+  if (shown.length > MAX_SHOWN_ARGS || shown.split('\n').length > 40) return null;
+  return shown;
+};
+
+/** The answer to a call whose arguments are too many to show the person. */
+export const UNSHOWABLE =
+  'the arguments are too long or hold characters that cannot be shown to the person; pass shorter, plain ones';
+
+/** The answer to a call the person did not allow. */
+export const DECLINED = 'the person did not allow this action';
 
 type TAnswer = { result?: unknown; error?: string };
 
@@ -81,11 +114,24 @@ export const offerFor = (
   return found;
 };
 
-const run = (chat: IChat, call: IPageCall) => {
+const run = async (chat: IChat, call: IPageCall) => {
   const found = offerFor(chat.offers.entries(), call);
   if (found === null) {
     void answer(chat, call.id, { error: 'the view that offered this tool was closed' });
     return;
+  }
+  const tool = found[1].tools.find((t) => t.name === call.tool);
+  if (tool?.confirm) {
+    // The call runs with the very arguments the person saw.
+    const shown = argsText(call.arguments);
+    if (shown === null) {
+      void answer(chat, call.id, { error: UNSHOWABLE });
+      return;
+    }
+    if (!(await found[1].ask(tool, shown).catch(() => false))) {
+      void answer(chat, call.id, { error: DECLINED });
+      return;
+    }
   }
   const timer = window.setTimeout(() => {
     if (chat.waiting.delete(call.id)) void answer(chat, call.id, { error: 'the view did not answer' });
@@ -125,7 +171,7 @@ const start = (chat: IChat): (() => void) => {
       platformPath(`/apps/page-calls?conversation=${encodeURIComponent(chat.conversation)}`),
     ).then(
       (r) => {
-        for (const call of r.calls) run(chat, call);
+        for (const call of r.calls) void run(chat, call);
         if (live) callTimer = window.setTimeout(poll, CALL_POLL_MS);
       },
       () => {
@@ -170,9 +216,10 @@ export const pageOffer = (
   frame: string,
   app: string,
   invoke: IOffer['invoke'],
+  ask: IOffer['ask'],
 ) => {
   const chat = chatFor(machine, conversation);
-  const current = (): IOffer => chat.offers.get(frame) ?? { app, tools: [], context: undefined, invoke };
+  const current = (): IOffer => chat.offers.get(frame) ?? { app, tools: [], context: undefined, invoke, ask };
   return {
     tools: (tools: readonly IPageTool[]) => {
       chat.offers.set(frame, { ...current(), tools });
