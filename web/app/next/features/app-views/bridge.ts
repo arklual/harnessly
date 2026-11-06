@@ -11,6 +11,9 @@ export type TBridgeCode =
   | 'not_in_target'
   | 'policy_blocked'
   | 'network_denied'
+  | 'host_not_allowed'
+  | 'tls_untrusted'
+  | 'upstream_error'
   | 'rate_limited'
   | 'host_unavailable'
   | 'invalid_params';
@@ -20,6 +23,9 @@ const CODES: readonly string[] = [
   'not_in_target',
   'policy_blocked',
   'network_denied',
+  'host_not_allowed',
+  'tls_untrusted',
+  'upstream_error',
   'rate_limited',
   'host_unavailable',
   'invalid_params',

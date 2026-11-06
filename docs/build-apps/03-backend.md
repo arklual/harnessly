@@ -66,9 +66,12 @@ if (res.isError) throw new Error(res.content?.[0]?.text);
 
 What `hl.tools.call` does:
 
-- **The machine makes the call, not the browser**, so it refuses to be a way into the person's network. It resolves the name and checks the address: `https://`
-  and a public address only. Loopback, private ranges, link-local and carrier-grade NAT (`100.64.0.0/10`) are `network_denied`; other schemes and `command` servers are `policy_blocked`. No
-  proxy, no redirects.
+- **The machine makes the call, not the browser**, so it refuses to be a way into the person's network. It resolves the name and checks the address it really
+  dials: `https://` and a public address. Loopback, private ranges, link-local and carrier-grade NAT (`100.64.0.0/10`) are `network_denied`; another scheme is
+  `host_not_allowed`, a `command` server `policy_blocked`. No proxy, no redirects.
+- **Internal hosts** are opened by the admin of the deployment, never by an app: `RUNTIME_APPS_INTERNAL_HOSTS=gitlab.corp,*.svc` on the machine lets those names
+  resolve to private, loopback or shared addresses and use plain `http://` too; link-local (the cloud's metadata) stays closed. `RUNTIME_APPS_CA_FILE` adds the
+  organization's root certificates. A certificate the machine does not trust is `tls_untrusted`; a server that answers an HTTP error or no JSON-RPC is `upstream_error`.
 - Each call is a new connection: `initialize`, `notifications/initialized`, `tools/call`. 30 s overall, a 4 MB answer, JSON or an event stream.
 - **A header with `${secret:name}` is filled by the machine** from the app's secret of that name; the view never holds the value. Any other header containing `${` is not sent. Literal headers are sent, and anyone holding the package reads them, so keep tokens out of them. If a secret has no value yet, the call is refused and the app waits for it. In the agent's use of the same server, `${VAR}` is Claude Code's expansion from its environment, and `${secret:name}` is filled by the host.
 - You get the raw MCP result. `isError: true` is not an error of the call: check it.
