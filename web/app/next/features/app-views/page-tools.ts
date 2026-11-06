@@ -34,21 +34,22 @@ interface IOffer {
 /** At most this many characters of arguments are asked about; a longer call is refused rather than shown in part. */
 export const MAX_SHOWN_ARGS = 1500;
 // Characters that turn or break a line of text: a key or a value with them could make the dialog say something else.
-const MISLEADING = /[\u0000-\u0008\u000b-\u001f\u007f\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+const MISLEADING = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u115f\u1160\u3164\uffa0]/u;
 
 /**
  * The arguments of a call as the confirm dialog shows them: the whole JSON, nothing cut, so the person sees exactly
  * what runs. null when it cannot be shown whole and plainly: the call is then refused, not asked.
  */
 export const argsText = (args: unknown): string | null => {
-  let text: string;
+  let compact: string;
   try {
-    text = JSON.stringify(args ?? {}, null, 2) ?? 'null';
+    compact = JSON.stringify(args ?? {}) ?? 'null';
   } catch {
     return null;
   }
-  if (text.length > MAX_SHOWN_ARGS || MISLEADING.test(text)) return null;
-  return text;
+  // JSON escapes the control characters of strings, so the compact form holds only what the dialog would print.
+  if (compact.length > MAX_SHOWN_ARGS || MISLEADING.test(compact)) return null;
+  return JSON.stringify(args ?? {}, null, 2) ?? 'null';
 };
 
 /** The answer to a call whose arguments are too many to show the person. */

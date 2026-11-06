@@ -74,6 +74,9 @@ describe('page tools of a chat (HRN-808)', () => {
     expect(argsText({ 'a\u202eb': 1 })).toBeNull();
     expect(argsText({ ok: 'line\u2028next' })).toBeNull();
     expect(argsText({ ok: 'two\nlines' })).toBe('{\n  "ok": "two\\nlines"\n}');
+    expect(argsText({ z: 'a\u200bb' })).toBeNull();
+    expect(argsText({ z: 'a\ufeffb' })).toBeNull();
+    expect(argsText({ z: 'ё — ok' })).not.toBeNull();
     expect(argsText({})).toBe('{}');
   });
 });
