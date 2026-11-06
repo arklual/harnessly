@@ -284,9 +284,9 @@ export const useActions = (
     if (req.defaultOn !== undefined) back.defaultOn = g.defaultOn;
     if (req.name !== undefined) back.name = g.name;
     let text = `Группа «${req.name ?? g.name}» сохранена`;
-    if (req.required === true) text = `Группа «${g.name}» обязательная — поставится всем`;
+    if (req.required === true) text = `Группа «${g.name}» ставится всем`;
     if (req.required === false) text = `Группа «${g.name}» по желанию — каждый выбирает у себя`;
-    if (req.defaultOn === true) text = `«${g.name}» включена сразу — кто не выбирал, получит её`;
+    if (req.defaultOn === true) text = `«${g.name}» сразу включена — кто не выбирал, получит её`;
     if (req.defaultOn === false) text = `«${g.name}» выключена, пока человек сам не включит`;
     return change(
       () => api.envGroupPatch(org, g.id, req),
