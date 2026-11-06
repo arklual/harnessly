@@ -13,6 +13,10 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-06zl',
+    items: [{ key: 'appSafeMode', icon: 'shield-question' }],
+  },
+  {
     id: '2026-11-06zk',
     items: [{ key: 'appPrecheck', icon: 'shield-question' }],
   },

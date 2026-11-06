@@ -107,6 +107,7 @@ export const APP_REASON = {
   connection: 'connection',
   host: 'host',
   package: 'package',
+  safe: 'safe',
 } as const;
 export type TAppReason = (typeof APP_REASON)[keyof typeof APP_REASON];
 
@@ -119,7 +120,13 @@ export interface IInstalledApps {
   agentWalled: boolean;
   /** Whether the machine runs with UI slots on (HARNESSLY_UI_SLOTS=on); without it the list holds no slot view. */
   slots?: boolean;
+  /** Safe mode: new chats start with only the apps the organization pinned. */
+  safeMode?: boolean;
 }
+
+/** Turns safe mode on or off (POST /apps/safe-mode); chats already running keep their apps. */
+export const setSafeMode = (m: MachineId, on: boolean): Promise<unknown> =>
+  runtimeJson(m, platformPath('/apps/safe-mode'), postJson({ on }));
 
 export const loadInstalledApps = (m: MachineId): Promise<IInstalledApps> =>
   runtimeJson<IInstalledApps>(m, platformPath('/installed-apps'));

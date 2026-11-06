@@ -80,6 +80,12 @@ app (`403 not-on`), so the view has no chat area, and the page does not pass the
 (`chat.read`, `chat.card` and `chat.prompt` answer `permission_denied`). On the app's own page in such a chat the
 «…» menu offers «Включить в этом чате».
 
+**Safe mode.** The switch in the header of `/apps` (or `POST /apps/safe-mode {"on": true}` from the page) writes
+`<data>/apps/safe-mode`: from then on a chat starts without its apps, except the organization's pinned ones, and the
+list shows those apps as `disabled` with the reason `safe`. Chats already running keep what they had until their agent
+restarts. An app that is on in a chat but no longer installed is dropped from the launch the same way, so such a chat
+starts instead of failing.
+
 ## Views
 
 A view is a page of the package (`views[].entry`, a file under `ui/` or its own folder) that the person sees in a pane

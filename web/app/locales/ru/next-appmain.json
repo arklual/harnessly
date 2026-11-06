@@ -97,5 +97,9 @@
   "next.inspector.decision.ask": "спросил",
   "next.appslist.env": "Организация",
   "next.appslist.envLocked": "Приложение закрепила организация: выключить его нельзя.",
-  "next.appslist.envFailed": "Не получилось переключить"
+  "next.appslist.envFailed": "Не получилось переключить",
+  "next.appslist.reason.safe": "не запускается: включён безопасный режим",
+  "next.appslist.safe": "Безопасный режим",
+  "next.appslist.safeHint": "Новые чаты запускаются без приложений, кроме закреплённых организацией",
+  "next.appslist.safeOn": "Безопасный режим: новые чаты запускаются без приложений. Уже открытые чаты не меняются."
 }

@@ -97,5 +97,9 @@
   "next.inspector.decision.ask": "asked",
   "next.appslist.env": "Organization",
   "next.appslist.envLocked": "The organization pinned this app: it cannot be turned off.",
-  "next.appslist.envFailed": "Could not switch it"
+  "next.appslist.envFailed": "Could not switch it",
+  "next.appslist.reason.safe": "does not start: safe mode is on",
+  "next.appslist.safe": "Safe mode",
+  "next.appslist.safeHint": "New chats start without apps, except those the organization pinned",
+  "next.appslist.safeOn": "Safe mode: new chats start without apps. Chats already open do not change."
 }

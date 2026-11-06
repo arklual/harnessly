@@ -731,3 +731,9 @@
     transition: none;
   }
 }
+.hx-appslist__safe {
+  margin-inline-start: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
