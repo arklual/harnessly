@@ -241,8 +241,9 @@ MCP tool or `*`.
 
 **`allow` grants nothing**: the hook answers only for `deny` and `confirm`, so `allow` only beats a broader rule, and a call it wins is left to the
 chat's own permissions. A file rule's mask is matched against the path the call writes or reads, made absolute and clean: a
-relative path is taken from the chat's folder, so `../` does not step around a rule. The mask itself: `/abs/*` and `//abs/*` are
-absolute, `~/x/*` is under the home folder, `docs/*` and `./docs/*` are under the chat's folder, `*/docs/*` anywhere. A mask
+relative path is taken from the agent's folder, so `../` does not step around a rule. The mask itself: `/abs/*` and `//abs/*` are
+absolute, `~/x/*` is under the home folder, `docs/*` and `./docs/*` are under the folder the chat started in (a `cd` of the
+agent does not move them), `*/docs/*` anywhere. A mask
 with `**` reads as file masks do (`*` within one folder name, `**` across folders: `src/**/*.go`); one without `**` keeps the
 older reading, where `*` crosses folders too. `Edit` covers `Write`, `MultiEdit` and `NotebookEdit`, as Claude's own Edit rules do;
 `Write(<mask>)` names `Write` alone.

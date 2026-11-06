@@ -48,6 +48,14 @@ func TestFileRules(t *testing.T) {
 		// Without ** the old reading: * across folders, so the denies of earlier apps hold as wide as they did.
 		{"Edit(*/standup/*)", call("Write", "/w/a/standup/b/c.md", "/w"), true},
 		{"Edit(/etc/*)", call("Edit", "/etc/ssl/certs/x", "/w"), true},
+		// Non-ASCII masks match by letters, not bytes.
+		{"Edit(/w/секреты/**)", call("Edit", "/w/секреты/ключ.txt", "/w"), true},
+		{"Edit(/w/**/отчёт-*.md)", call("Write", "/w/a/отчёт-1.md", "/w"), true},
+		{"Edit(/w/**/отчёт-*.md)", call("Write", "/w/a/отчет-1.md", "/w"), false},
+		// A relative mask stays on the folder the chat started in: a cd of the agent does not move it.
+		{"Edit(./secret/**)", Call{Tool: "Edit", Input: map[string]any{"file_path": "/w/secret/k"}, Cwd: "/w/src", Root: "/w"}, true},
+		{"Edit(./secret/**)", Call{Tool: "Edit", Input: map[string]any{"file_path": "../secret/k"}, Cwd: "/w/src", Root: "/w"}, true},
+		{"Edit(./secret/**)", Call{Tool: "Edit", Input: map[string]any{"file_path": "/w/src/secret/k"}, Cwd: "/w/src", Root: "/w"}, false},
 	} {
 		got := Decide(app(c.rule), c.call)
 		if (got.Decision == DecideDeny) != c.deny {

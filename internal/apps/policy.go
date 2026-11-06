@@ -46,8 +46,11 @@ type Call struct {
 	Tool string
 	// Input is the call's arguments: for Bash, command; for the file tools, file_path.
 	Input map[string]any
-	// Cwd is the chat's folder (the hook's cwd): a file tool's relative path, and a rule's, are taken from it.
+	// Cwd is the agent's folder now (the hook's cwd): a file tool's relative path is taken from it, as the tool takes it.
 	Cwd string
+	// Root is the folder the chat started in (Claude Code's CLAUDE_PROJECT_DIR of the hook): a rule's relative mask is
+	// taken from it. The agent moves Cwd with a cd, never Root, so a rule stays on the folders it named; "" takes Cwd.
+	Root string
 }
 
 // editTools are the tools an Edit rule names: every built-in tool that writes a file, as Claude Code's own Edit rules do.
@@ -73,7 +76,7 @@ func filePath(p, cwd string) string {
 }
 
 // filePattern is a file rule's mask as an absolute one: //x is the absolute /x (Claude Code's spelling), ~/x is under
-// the home folder, ./x and a bare x are under the chat's folder; an absolute mask and one that starts with a * stay.
+// the home folder, ./x and a bare x are under the folder the chat started in; an absolute mask and one that starts with a * stay.
 func filePattern(pattern, cwd string) string {
 	switch {
 	case strings.HasPrefix(pattern, "//"):
@@ -101,13 +104,15 @@ func fileGlob(pattern, p string) bool {
 	if !strings.Contains(pattern, "**") {
 		return glob(pattern, p)
 	}
+	// By runes, not bytes: a byte of a Cyrillic letter quoted alone is another letter, and the mask would name nothing.
+	rs := []rune(pattern)
 	var re strings.Builder
 	re.WriteString("^")
-	for i := 0; i < len(pattern); i++ {
-		switch c := pattern[i]; {
-		case c == '*' && i+1 < len(pattern) && pattern[i+1] == '*':
+	for i := 0; i < len(rs); i++ {
+		switch c := rs[i]; {
+		case c == '*' && i+1 < len(rs) && rs[i+1] == '*':
 			i++
-			if i+1 < len(pattern) && pattern[i+1] == '/' {
+			if i+1 < len(rs) && rs[i+1] == '/' {
 				// a/**/b: any folders between, none too.
 				i++
 				re.WriteString("(?:.*/)?")
@@ -199,7 +204,11 @@ func match(rule string, d Decision, plugin string, call Call) (int, Decision) {
 		pattern := strings.TrimSuffix(arg, ")")
 		score := 1000 + len(strings.TrimRight(pattern, "*"))
 		if fileTools[call.Tool] {
-			if !fileGlob(filePattern(pattern, call.Cwd), filePath(ruleInput(call), call.Cwd)) {
+			root := call.Root
+			if root == "" {
+				root = call.Cwd
+			}
+			if !fileGlob(filePattern(pattern, root), filePath(ruleInput(call), call.Cwd)) {
 				return -1, d
 			}
 			return score, d
