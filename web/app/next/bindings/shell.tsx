@@ -496,7 +496,7 @@ const Shell = ({ owner }: IShellProps) => {
     hubFirst && hubEntry
       ? [
           {
-            id: 'hub',
+            id: 'to-hub',
             icon: 'layout-dashboard',
             label: t('next.sidebar.hub'),
             current: false,
