@@ -37,4 +37,8 @@ After you change `harnessly/app.json`, run `app dev` again. Files in `ui/` take 
 3. **There is no server run by the host.** `hl.tools.call` reaches only a public `https://` MCP server. A local `command` server needs `trust: trusted`, serves the agent only, and shares data with a view through workspace files. Read the page `backend` before choosing.
 4. **`allow` rules grant nothing**, `Edit` does not cover `Write`, and manifest `secrets` and `settings` do nothing yet.
 
+A widget in the chat needs no app at all: `harnessly widget render --title T --html @w.html --js @w.js --data @d.json --id x` draws
+your own card under the step (no network, `window.echarts` and `window.widgetData` are there), and `harnessly widget show <app>/<view>`
+draws an app's chat view. The same `--id` again changes it in place. Page `views`, «Widgets in the chat».
+
 Say what you checked and what you could not. A view's look needs a browser: ask the person to look, or use a guest link with Playwright (page `debugging`).
