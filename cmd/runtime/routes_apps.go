@@ -122,6 +122,7 @@ func appRoutes(d deps, c *core) []gate.Route {
 		},
 	}
 	installLock(d, reg)
+	installShareGate(d, reg)
 	return appRouteList(d, reg, version, chats)
 }
 
