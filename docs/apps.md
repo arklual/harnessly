@@ -118,14 +118,14 @@ One dependency-free file the runtime serves to every view at `/__hl/app-sdk.js` 
 
 | Call | Permission | What it does |
 | --- | --- | --- |
-| `hl.on(event, fn)` | none | `context`, `theme`, `selection`. `tool-result`, `tool-input`, `flow`, `data`, `visibility` are not sent by the page yet |
+| `hl.on(event, fn)` | none | `context`, `theme`, `selection`, `data` (a chat widget's), `storage` (`{scope, key}`, no value: a key of the app's storage was written or deleted by the agent, another view or this one, told within a second from the runtime's stream `GET <platform>/apps/events`; only to views of that app that hold `storage`, and an area of a chat or document only to the views of that chat or document) and `visibility` (`{visible}`: the view was hidden or shown). `tool-result`, `tool-input` are not sent by the page yet |
 | `hl.chat.send(text)` | `chat.prompt` | A message to the agent of this chat; the chat always shows the app's real name before it, on one line |
 | `hl.chat.read({last})` | `chat.read` | The latest messages of the chat |
 | `hl.chat.card(view, data)` | `chat.card` | A card of the app in the feed |
 | `hl.pane.open(target)` | `pane.open` | Opens `app:<id>[/<view>]`; anything else is `invalid_params` |
 | `hl.tools.call('server.tool', args)` | none | A tool of the app's own remote MCP server (`.mcp.json`), called by the machine: `https://` on a public address, or an internal host the deployment lists (`RUNTIME_APPS_INTERNAL_HOSTS`, `RUNTIME_APPS_CA_FILE`), 30 s, 4 MB. A `command` server is `policy_blocked`, a header with `${` is not sent. Answers the raw MCP result, `isError` included |
-| `hl.storage.<scope>.get/set/delete/keys` | `storage` | Scopes `install`, `user`, `chat`, `space`, `doc`; writing `space` needs `storage.space.write` |
-| `hl.flow.*`, `hl.data.*` | none | Not connected in the page yet: `host_unavailable` |
+| `hl.storage.<scope>.get/getVersioned/set/delete/keys` | `storage` | Scopes `install`, `user`, `chat`, `space`, `doc`; writing `space` needs `storage.space.write`. Every key has a version (a counter that goes up with each write or delete; 0 for a key never written or kept before versions). `getVersioned` answers `{value, version}`; `set(key, value, {ifVersion})` writes only if the key is at that version, else rejects with `conflict` (`error.version` is the current one) and writes nothing; a write past the area's limit is `quota_exceeded` |
+| `hl.flow.*`, `hl.data.*` | none | Removed (they were never connected): a call rejects with `invalid_params` |
 | `hl.ui.toast/confirm`, `hl.notify(text)` | `notify` for the last | A notice, a question, a message to the person |
 | `hl.resize(height)` | none | The height of a card (sent by itself for cards) |
 
@@ -162,7 +162,13 @@ themselves (`form-action 'self'`) and nowhere else.
 Per app, under `<data>/apps/storage/<id>/<scope>/`. An area of scope `chat` is the chat the view is mounted in (the
 runtime reads it from the view's session, a call cannot name another); `doc` is refused until a view is bound to a
 document. Limits: `install` 5 MB, `user` 1 MB, `chat` 256 KB per chat and 20 MB over all chats, `space` 10 MB, `doc` 100
-KB per document and 20 MB in all. A write past a limit is refused whole.
+KB per document and 20 MB in all. A write past a limit is refused whole, with the code `quota_exceeded`.
+
+Each key has a version, kept beside its value in the area's file under the reserved key `__hl_versions` (a key cannot have that name): a counter that goes up with every
+write or delete and never repeats, 0 for a key never written or kept before versions. `get` answers the value and its version; a `set` with `ifVersion` is made only if the key is
+at that version, else it is refused with `conflict` and the current version, and nothing changes. A `set` without it works as it did. The agent's `data_get`/`data_set` and the
+view's `hl.storage` are the same contract. The error codes of the bridge are written out in `internal/apps/bridge.go`, `web/app/next/features/app-views/bridge.ts` and
+`internal/apps/sdk/app-sdk.d.ts`; `TestBridgeCodesAreTheSameInGoPageAndSDK` keeps them equal.
 
 ### Cards in the chat
 
@@ -272,7 +278,7 @@ one app is on. Claude writes tool names with `_`, the tool rules with `.`: `mcp_
 | Tool (rule) | What it does |
 | --- | --- |
 | `open` (`app.open`) | Opens the app's view for the pane (`view`, the first one when omitted) in the person's pane |
-| `data_get`, `data_set` (`app.data.get`, `app.data.set`) | The app's `chat` storage of this chat by `key`: the same data its view reads with `hl.storage.chat`, with the same limits |
+| `data_get`, `data_set` (`app.data.get`, `app.data.set`) | The app's `chat` storage of this chat by `key`: the same data its view reads with `hl.storage.chat`, with the same limits. `data_get` answers `{"value", "version"}`; `data_set` takes `ifVersion` and answers `{"version"}`, or is refused with `conflict` (and the current version) or `quota_exceeded`. A write reaches the open views as the `storage` event |
 | `settings_get` (`app.settings.get`) | The app's settings: what the person saved in its form over the defaults (what `hl.settings.get()` gives a view). Secrets are never in it |
 | `ask` (`app.ask`) | Puts a choice (`question`, 2 to 8 `options`) to the person in the app and waits up to ten minutes; answers with the option or `cancelled` |
 

@@ -27,6 +27,7 @@ import { watchLoads } from '@/next/features/app-views/frame-loads';
 import { chatOf, useHostHandlers } from '@/next/features/app-views/host-handlers';
 import { useConversation } from '@/next/stores/conversations';
 import { openAppTab } from '@/next/features/app-views/open';
+import { reaches, subscribeStorageChanges } from '@/next/features/app-views/storage-events';
 import { viewTheme } from '@/next/features/app-views/theme';
 import { sendMessage } from '@/next/commands/messages';
 import { toast } from '@/next/ui/toast';
@@ -251,9 +252,16 @@ const AppFrame = ({
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
         return callTool(machine, session, name, args);
       },
-      storage: (op, scope, k, value) => {
+      storage: (op, scope, k, value, ifVersion) => {
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
-        return callStorage(machine, { session, op, scope, key: k, value });
+        return callStorage(machine, {
+          session,
+          op,
+          scope,
+          key: k,
+          value,
+          ...(ifVersion === undefined ? {} : { ifVersion }),
+        });
       },
       settings: () => {
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
@@ -305,6 +313,41 @@ const AppFrame = ({
       bridge.current = null;
     };
   }, [frame, ready, session, nonce, machine, app, target, conversation, on, chat, handlers, work]);
+
+  // `storage`: a key of the app's storage was written (by the agent, another view of the app, the view itself), told at
+  // once from the runtime's stream. It names the scope and the key, never the value; the view reads the key again.
+  // Only this app's, and an area of a chat or document only to the views of that chat or document.
+  useEffect(() => {
+    if (!ready) return;
+    return subscribeStorageChanges(machine, (change) => {
+      if (!reaches(change, { app, chat, document: doc })) return;
+      bridge.current?.notify('harnessly/notifications/storage', { scope: change.scope, key: change.key });
+    });
+  }, [ready, machine, app, chat, doc]);
+
+  // `visibility`: the view is shown or hidden (its pane tab left, the pane folded, the page in the background).
+  useEffect(() => {
+    if (!frame || !ready) return;
+    let inView = true;
+    let told = true;
+    const report = () => {
+      const visible = inView && !document.hidden;
+      if (visible === told) return;
+      told = visible;
+      bridge.current?.notify('harnessly/notifications/visibility', { visible });
+    };
+    const observer = new IntersectionObserver((entries) => {
+      const last = entries[entries.length - 1];
+      if (last) inView = last.isIntersecting;
+      report();
+    });
+    observer.observe(frame);
+    document.addEventListener('visibilitychange', report);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', report);
+    };
+  }, [frame, ready]);
 
   // The host's notice to the view (a new Sinopia selection); a view not up yet reads the selection when it starts.
   const noticed = useRef(notice?.seq ?? 0);

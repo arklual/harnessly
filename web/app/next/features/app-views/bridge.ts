@@ -16,7 +16,9 @@ export type TBridgeCode =
   | 'upstream_error'
   | 'rate_limited'
   | 'host_unavailable'
-  | 'invalid_params';
+  | 'invalid_params'
+  | 'conflict'
+  | 'quota_exceeded';
 
 const CODES: readonly string[] = [
   'permission_denied',
@@ -29,6 +31,8 @@ const CODES: readonly string[] = [
   'rate_limited',
   'host_unavailable',
   'invalid_params',
+  'conflict',
+  'quota_exceeded',
 ];
 
 /** A refusal or failure with the code a view sees as HarnesslyError.code. */
@@ -36,6 +40,8 @@ export class BridgeError extends Error {
   constructor(
     readonly code: TBridgeCode,
     message?: string,
+    /** More the view reads in the error's `data` next to the code (a `conflict` says the key's current `version`). */
+    readonly extra?: Record<string, unknown>,
   ) {
     super(message ?? code);
   }
@@ -62,10 +68,6 @@ export const METHOD_PERMISSION = {
   'harnessly/notify': 'notify',
   'harnessly/files.read': 'files.read',
   'harnessly/files.write': 'files.write',
-  'harnessly/flow.status': '',
-  'harnessly/flow.go': '',
-  'harnessly/data.get': '',
-  'harnessly/data.set': '',
   'harnessly/ui.toast': '',
   'harnessly/ui.confirm': '',
   'harnessly/slot.done': '',
@@ -178,6 +180,8 @@ export interface IBridgeHandlers {
     scope: TStorageScope,
     key: string,
     value?: unknown,
+    /** For a set: write only if the key is at this version, else `conflict`. */
+    ifVersion?: number,
   ) => Promise<unknown>;
   /** The settings the person saved in the app's form, over the schema's defaults. */
   settings?: () => Promise<unknown>;
@@ -188,10 +192,6 @@ export interface IBridgeHandlers {
   notify?: (text: string) => Promise<void>;
   /** A file of the chat's workspace; the runtime judges the path against the app's masks and answers for it. */
   files?: (op: 'read' | 'write', path: string, text?: string) => Promise<string | undefined>;
-  flowStatus?: () => Promise<unknown>;
-  flowGo?: (state: string) => Promise<unknown>;
-  dataGet?: () => Promise<unknown>;
-  dataSet?: (patch: Record<string, unknown>) => Promise<unknown>;
   toast?: (text: string) => void;
   /** A slot view (an onboarding step) says it is finished. */
   slotDone?: () => void;
@@ -347,10 +347,16 @@ export class AppBridge {
     send({ jsonrpc: '2.0', id, ...body }, transfer);
   }
 
-  private fail(frame: TSend, id: number | string | undefined, code: TBridgeCode, message: string): void {
+  private fail(
+    frame: TSend,
+    id: number | string | undefined,
+    code: TBridgeCode,
+    message: string,
+    extra?: Record<string, unknown>,
+  ): void {
     if (id === undefined) return;
     const rpc = code === 'invalid_params' ? RPC_ERROR.invalidParams : RPC_ERROR.refused;
-    this.reply(frame, id, { error: { code: rpc, message, data: { code } } });
+    this.reply(frame, id, { error: { code: rpc, message, data: { ...extra, code } } });
   }
 
   private limited(): boolean {
@@ -395,7 +401,7 @@ export class AppBridge {
     } catch (e) {
       const err = this.asBridgeError(e);
       this.log(method, need, err);
-      this.fail(frame, id, err.code, err.message);
+      this.fail(frame, id, err.code, err.message, err.extra);
     }
   }
 
@@ -517,11 +523,24 @@ export class AppBridge {
       case 'harnessly/pane.open':
         await this.need('paneOpen')(str('target', 2048));
         return {};
-      case 'harnessly/storage.get':
-        return { value: (await this.need('storage')('get', scope(), str('key', 256))) ?? null };
-      case 'harnessly/storage.set':
-        await this.need('storage')('set', scope(), str('key', 256), p.value);
-        return {};
+      case 'harnessly/storage.get': {
+        const read = (await this.need('storage')('get', scope(), str('key', 256))) as
+          { value?: unknown; version?: number } | undefined;
+        return { value: read?.value ?? null, version: read?.version ?? 0 };
+      }
+      case 'harnessly/storage.set': {
+        const ifVersion = p.ifVersion;
+        if (ifVersion !== undefined && (!Number.isSafeInteger(ifVersion) || (ifVersion as number) < 0))
+          throw new BridgeError('invalid_params', 'ifVersion is a whole number, 0 or more');
+        const wrote = (await this.need('storage')(
+          'set',
+          scope(),
+          str('key', 256),
+          p.value,
+          ifVersion as number | undefined,
+        )) as { version?: number } | undefined;
+        return { version: wrote?.version ?? 0 };
+      }
       case 'harnessly/storage.delete':
         await this.need('storage')('delete', scope(), str('key', 256));
         return {};
@@ -539,16 +558,6 @@ export class AppBridge {
           throw new BridgeError('invalid_params', 'text is what to write, up to 4 MB');
         await this.need('files')('write', str('path', 4096), p.text);
         return {};
-      }
-      case 'harnessly/flow.status':
-        return this.need('flowStatus')();
-      case 'harnessly/flow.go':
-        return this.need('flowGo')(str('state', 80));
-      case 'harnessly/data.get':
-        return { data: await this.need('dataGet')() };
-      case 'harnessly/data.set': {
-        if (!isRecord(p.patch)) throw new BridgeError('invalid_params', 'patch is an object');
-        return { data: await this.need('dataSet')(p.patch) };
       }
       case 'harnessly/ui.toast':
         this.need('toast')(str('text', 500));

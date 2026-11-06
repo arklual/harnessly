@@ -232,6 +232,29 @@ func TestAppViewsAndBridgeRoutes(t *testing.T) {
 	if code, body := store(one, `"op":"get","scope":"chat","key":"k"`); code != http.StatusOK || !strings.Contains(body, "from one") {
 		t.Errorf("own chat's area: %d %s", code, body)
 	}
+	// The stream of storage changes is the person's page only.
+	if code, _ := call("GET", platformAPI+"/apps/events", "", nil); code != http.StatusUnauthorized {
+		t.Errorf("events without a page session: %d", code)
+	}
+	// Versions: a get says the key's version, a set the new one; ifVersion keeps a stale write out, with its own code.
+	if code, body := store(one, `"op":"get","scope":"install","key":"k"`); code != http.StatusOK || !strings.Contains(body, `"version":1`) {
+		t.Errorf("get version: %d %s", code, body)
+	}
+	if code, body := store(one, `"op":"set","scope":"install","key":"k","value":{"n":2},"ifVersion":1`); code != http.StatusOK || !strings.Contains(body, `"version":2`) {
+		t.Errorf("set ifVersion: %d %s", code, body)
+	}
+	if code, body := store(two, `"op":"set","scope":"install","key":"k","value":{"n":3},"ifVersion":1`); code != http.StatusConflict || !strings.Contains(body, `"error":"conflict"`) || !strings.Contains(body, `"version":2`) {
+		t.Errorf("stale set: %d %s", code, body)
+	}
+	if code, body := store(one, `"op":"get","scope":"install","key":"k"`); !strings.Contains(body, `"n":2`) {
+		t.Errorf("a refused write changed the key: %d %s", code, body)
+	}
+	if code, body := store(one, `"op":"set","scope":"chat","key":"big1","value":"`+strings.Repeat("x", 150<<10)+`"`); code != http.StatusOK {
+		t.Fatalf("a big write that fits: %d %.80s", code, body)
+	}
+	if code, body := store(one, `"op":"set","scope":"chat","key":"big2","value":"`+strings.Repeat("x", 150<<10)+`"`); code != http.StatusRequestEntityTooLarge || !strings.Contains(body, `"error":"quota_exceeded"`) {
+		t.Errorf("quota: %d %.80s", code, body)
+	}
 	// A view with no chat has no chat area, and none is bound to a document.
 	bare := func() string {
 		code, body := open(`{"app":"acme.demo","view":"main","target":"pane"}`)

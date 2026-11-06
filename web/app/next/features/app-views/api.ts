@@ -86,8 +86,16 @@ export const loadInstalledApps = (m: MachineId): Promise<IInstalledApps> =>
 
 /** The runtime's refusal says its code in `error`; a view gets it as the code of its HarnesslyError. */
 const asBridgeError = (e: unknown): BridgeError => {
-  if (e instanceof RuntimeError)
-    return new BridgeError(isBridgeCode(e.message) ? e.message : 'host_unavailable', e.message);
+  if (e instanceof RuntimeError) {
+    // A conflict says the version the key has now, which the view needs to read it again and decide.
+    const body = typeof e.body === 'object' && e.body !== null ? (e.body as Record<string, unknown>) : {};
+    const text = typeof body.message === 'string' ? body.message : e.message;
+    return new BridgeError(
+      isBridgeCode(e.message) ? e.message : 'host_unavailable',
+      text,
+      typeof body.version === 'number' ? { version: body.version } : undefined,
+    );
+  }
   return new BridgeError('host_unavailable', e instanceof Error ? e.message : undefined);
 };
 
@@ -196,16 +204,22 @@ export interface IStorageCall {
   scope: TStorageScope;
   key: string;
   value?: unknown;
+  /** For a set: write only if the key is at this version. */
+  ifVersion?: number;
 }
 
+/** A get answers `{value, version}`, a set `{version}`, keys the list, a delete nothing. */
 export const callStorage = async (m: MachineId, call: IStorageCall): Promise<unknown> => {
   try {
-    const r = await runtimeJson<{ value?: unknown; keys?: string[] }>(
+    const r = await runtimeJson<{ value?: unknown; keys?: string[]; version?: number }>(
       m,
       platformPath('/apps/storage'),
       postJson(call),
     );
-    return call.op === 'keys' ? (r.keys ?? []) : (r.value ?? null);
+    if (call.op === 'keys') return r.keys ?? [];
+    if (call.op === 'get') return { value: r.value ?? null, version: r.version ?? 0 };
+    if (call.op === 'set') return { version: r.version ?? 0 };
+    return undefined;
   } catch (e) {
     throw asBridgeError(e);
   }
