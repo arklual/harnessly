@@ -48,10 +48,10 @@ func TestBackoffDoublesToTheCap(t *testing.T) {
 	for n := 1; n <= 7; n++ {
 		got = append(got, Backoff(n, time.Second, 10*time.Second))
 	}
-	want := []time.Duration{1, 2, 4, 8, 10, 10, 10}
+	want := []int{1, 2, 4, 8, 10, 10, 10}
 	for i := range want {
-		if got[i] != want[i]*time.Second {
-			t.Fatalf("step %d: %v, want %v", i+1, got[i], want[i]*time.Second)
+		if got[i] != time.Duration(want[i])*time.Second {
+			t.Fatalf("step %d: %v, want %vs", i+1, got[i], want[i])
 		}
 	}
 }
