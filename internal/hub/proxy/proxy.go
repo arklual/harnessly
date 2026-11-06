@@ -561,11 +561,11 @@ func (s *Service) transport(id string) *http.Transport {
 			}
 			dctx, cancel := context.WithTimeout(ctx, dialTimeout)
 			defer cancel()
-			tn, err := l.OpenTunnel(dctx)
+			c, err := l.OpenConn(dctx)
 			if err != nil {
 				return nil, err
 			}
-			return tn, nil
+			return c, nil
 		},
 		DisableCompression:  true,
 		MaxIdleConnsPerHost: 8,

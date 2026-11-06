@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Several hub replicas (`HUB_REPLICAS=on`, off by default): the machines' links get an owner with a lease and a fencing
+  token in a table in Postgres, a request for a machine on another replica reaches its owner over an internal hop (calls
+  and tunnels), a replica that lost its lease writes nothing, and a killed replica's machines reconnect to a live one. The
+  Helm chart runs 2 replicas with a rolling update on a shared Postgres and stays one replica on SQLite
+  ([docs/hub/replicas.md](docs/hub/replicas.md), HRN-740).
 - MCP servers in Settings → Connections: a catalog of well-known remote MCP servers (Atlassian, Linear, Notion, Sentry,
   GitHub, Stripe, …) and any MCP URL, streamable HTTP or legacy SSE. The runtime finds how a server signs in: the
   service's own sign-in in a popup (OAuth with dynamic registration and PKCE), a pasted token, or nothing. Every Claude

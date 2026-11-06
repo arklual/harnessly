@@ -79,3 +79,12 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- fail "edition: cloud needs runtimeDomain: machines must run on an origin of their own, not on the hub's (e.g. --set runtimeDomain=run.example.net, a domain that is not a sibling of the hub's)" }}
 {{- end }}
 {{- end }}
+
+{{/* Several replicas run only on a database that is shared: the in-cluster Postgres or one named by database.external. */}}
+{{- define "hub.multi" -}}
+{{- if and (gt (int .Values.replicaCount) 1) (or .Values.database.postgres.enabled .Values.database.external) -}}true{{- end -}}
+{{- end }}
+
+{{- define "hub.replicaSecretName" -}}
+{{- printf "%s-replicas" (include "hub.fullname" .) -}}
+{{- end }}

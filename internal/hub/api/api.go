@@ -136,6 +136,13 @@ func New(o Options) (*Hub, error) {
 	}
 
 	h := &Hub{cfg: cfg, db: db, log: log, limiter: o.Limiter, Registry: link.NewRegistry(), Events: events.NewBroker(), Tickets: ticket.New(o.Now)}
+	if cfg.Replicas {
+		id := cfg.ReplicaID
+		if id == "" {
+			id = link.NewID()
+		}
+		h.Registry.SetCluster(&link.Cluster{DB: db, ID: id, Addr: cfg.ReplicaAddr, Secret: cfg.ReplicaSecret, Log: log})
+	}
 	h.Auth, err = auth.New(auth.Deps{Config: cfg, DB: db, Mailer: o.Mailer, Limiter: o.Limiter, Log: log, Now: o.Now, HTTPClient: o.HTTPClient, Endpoints: o.Endpoints})
 	if err != nil {
 		return nil, err
@@ -295,6 +302,9 @@ func New(o Options) (*Hub, error) {
 		if !h.Sites.Subdomains() {
 			mux.Handle("/sites/", h.Sites.PathEdge())
 		}
+	}
+	if c := h.Registry.Cluster(); c != nil {
+		mux.Handle("/internal/replica/v1/", c.Handler())
 	}
 	mux.Handle("GET /agent/v1", h.Dialer)
 	mux.HandleFunc("DELETE /agent/v1", h.Dialer.ServeUnlink)

@@ -31,6 +31,12 @@ const (
 
 // Config is the validated configuration of one hub process.
 type Config struct {
+	// Replicas turns on several hub replicas (HUB_REPLICAS=on, docs/hub/replicas.md): machine links get a lease and a
+	// fencing token in the database and a request reaches the replica that holds the link. ReplicaID names this replica
+	// (random when empty), ReplicaAddr is where the other replicas reach it, ReplicaSecret is shared by all of them.
+	Replicas                              bool
+	ReplicaID, ReplicaAddr, ReplicaSecret string
+
 	Listen    string
 	PublicURL string // no trailing slash
 	// Host is the public URL's host (with :port when not default), lower-case: what a machine signs its dial for.
@@ -388,6 +394,22 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case "off", "false", "0", "no":
 	default:
 		bad("HUB_SSH must be on or off")
+	}
+	switch strings.ToLower(def("HUB_REPLICAS", "off")) {
+	case "on", "true", "1", "yes":
+		c.Replicas = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_REPLICAS must be on or off")
+	}
+	c.ReplicaID, c.ReplicaAddr, c.ReplicaSecret = def("HUB_REPLICA_ID", ""), strings.TrimRight(def("HUB_REPLICA_ADDR", ""), "/"), def("HUB_REPLICA_SECRET", "")
+	if c.Replicas {
+		if u, err := url.Parse(c.ReplicaAddr); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			bad("HUB_REPLICAS=on needs HUB_REPLICA_ADDR, the address the other replicas reach this one at (http://<pod ip>:8040)")
+		}
+		if len(c.ReplicaSecret) < 16 {
+			bad("HUB_REPLICAS=on needs HUB_REPLICA_SECRET of at least 16 characters, the same on every replica")
+		}
 	}
 	switch c.Orgs = strings.ToLower(def("HUB_ORGS", OrgsOff)); c.Orgs {
 	case OrgsOff, OrgsShadow, OrgsOn:
