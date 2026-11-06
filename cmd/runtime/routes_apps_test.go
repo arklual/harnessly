@@ -123,6 +123,17 @@ func TestAppRoutes(t *testing.T) {
 	if code, body := call("POST", "/api/cli/apps/enable", `{"session":"hs-agent","id":"acme.demo","on":false}`, cli); code != http.StatusConflict || !strings.Contains(body, "use-page") || len(conv.Apps) != 1 {
 		t.Fatalf("disable from the tab: %d %s %v", code, body, conv.Apps)
 	}
+	// explain: a read, layer by layer; the chat of the tab is the one named.
+	if code, body := call("GET", "/api/cli/apps/explain?id=acme.demo&session=hs-agent", "", cli); code != http.StatusOK ||
+		!strings.Contains(body, `"layer":"machine"`) || !strings.Contains(body, "on in this chat") {
+		t.Fatalf("explain: %d %s", code, body)
+	}
+	if code, body := call("GET", "/api/cli/apps/explain?id=acme.nope", "", cli); code != http.StatusOK || !strings.Contains(body, "not installed") {
+		t.Fatalf("explain an app not installed: %d %s", code, body)
+	}
+	if code, _ := call("GET", "/api/cli/apps/explain?id=acme.demo", "", nil); code != http.StatusForbidden {
+		t.Fatalf("explain without a token: %d", code)
+	}
 	// The page's own command (conversation.apps) takes it out; off in a chat without apps is a no-op that still answers.
 	conv.Apps = nil
 	if code, _ := call("POST", "/api/cli/apps/enable", `{"session":"hs-agent","id":"acme.demo","on":false}`, cli); code != http.StatusOK || len(conv.Apps) != 0 {
