@@ -161,10 +161,13 @@ func TestPathEnterSetsScopedCookie(t *testing.T) {
 		t.Fatalf("enter: %d %q", w.Code, w.Header().Get("Location"))
 	}
 	c := w.Header().Get("Set-Cookie")
-	for _, part := range []string{"__Secure-hl_preview_pv1=", "Path=/agents/__pv/1/", "HttpOnly", "Secure", "SameSite=None", "Partitioned"} {
+	for _, part := range []string{"__Secure-hl_preview_pv1=", "Path=/agents/__pv/1/", "HttpOnly", "Secure", "SameSite=None"} {
 		if !strings.Contains(c, part) {
 			t.Errorf("cookie lacks %s: %s", part, c)
 		}
+	}
+	if strings.Contains(c, "Partitioned") {
+		t.Fatal("a partitioned cookie would not reach the opaque frame's loads")
 	}
 	if w.Header().Get("Clear-Site-Data") != "" {
 		t.Fatal("a slot by path shares the page's origin: clearing its storage would clear the page's")

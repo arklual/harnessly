@@ -225,11 +225,11 @@ func (s *previewSlots) enterByPath(w http.ResponseWriter, ticket, previous *prev
 	}
 	prefix := prefixOf(ticket.origin)
 	// The previewed page is an opaque origin, so every load of it is cross-site: SameSite=None, which wants Secure
-	// (browsers keep it on loopback http too). Partitioned except on loopback, as the slots of their own ports.
-	loopback := loopbackOrigin(originOnly(ticket.origin))
+	// (browsers keep it on loopback http too). Not partitioned: the enter navigation lands in the page's same-site
+	// partition while the opaque frame's loads ask for the cross-site one, and would find no cookie there.
 	http.SetCookie(w, &http.Cookie{Name: pathSlotCookie(ticket.slot, true),
 		Value: agent.SignPayload(secret, previewSlotAudience, ticket.fields(), previewSlotTTL), Path: prefix + "/",
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteNoneMode, Partitioned: !loopback, MaxAge: int(previewSlotTTL / time.Second)})
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteNoneMode, MaxAge: int(previewSlotTTL / time.Second)})
 	h := w.Header()
 	h.Set("Location", prefix+path)
 	h.Set("Cache-Control", "no-store")
