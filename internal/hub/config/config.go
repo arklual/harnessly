@@ -139,6 +139,8 @@ type Config struct {
 	EnvFeatures []string
 	// Machines holds the settings of the machine resources and access (machines.go).
 	Machines MachinesConfig
+	// Extensions holds the settings of the extension protocol (extensions.go).
+	Extensions ExtensionsConfig
 	// RatesURL (HUB_RATES_URL) is where the Central Bank's daily rates are read; "" is cbr.ru, "off" never fetches (money
 	// is then shown in dollars).
 	RatesURL string
@@ -459,6 +461,7 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	}
 	c.RatesURL = get("HUB_RATES_URL")
 	c.Machines = loadMachines(lookup, def, bad)
+	c.Extensions = loadExtensions(lookup, def, bad)
 	switch strings.ToLower(def("HUB_SSH_ALLOW_PRIVATE", "off")) {
 	case "on", "true", "1", "yes":
 		c.SSHAllowPrivate = true

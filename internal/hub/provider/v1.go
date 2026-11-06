@@ -5,7 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"slices"
+
+	"github.com/ly-solutions/harnessly/internal/hub/ext"
 )
 
 // ProtocolV1 is the `protocol` of GET /v1/describe: the machine adapter protocol of docs/hub/provider.md, «Protocol v1».
@@ -25,19 +26,8 @@ const (
 	CapPlans = "plans"
 )
 
-// Description is the answer of GET /v1/describe.
-type Description struct {
-	Protocol     string   `json:"protocol"`
-	Name         string   `json:"name"`
-	Version      string   `json:"version"`
-	Capabilities []string `json:"capabilities"`
-	// ConfigSchema is a JSON Schema of the `config` object that create takes. The hub passes it on to its screens and
-	// does not read it.
-	ConfigSchema map[string]any `json:"config_schema,omitempty"`
-}
-
-// Has reports whether the adapter lists a capability.
-func (d Description) Has(c string) bool { return slices.Contains(d.Capabilities, c) }
+// Description is the answer of GET /v1/describe, the same for every kind of extension (internal/hub/ext).
+type Description = ext.Description
 
 // Bootstrap is what a created machine needs to join the hub: the address machines reach it at and a registration code
 // (docs/hub/architecture.md). The adapter starts the machine's agent with them; the hub never reaches into the machine.
@@ -127,14 +117,7 @@ func (v *HTTPv1) Description() Description { return v.desc }
 
 // Describe asks again and refuses a protocol other than v1.
 func (v *HTTPv1) Describe(ctx context.Context) (Description, error) {
-	var d Description
-	if err := v.h.do(ctx, http.MethodGet, "/v1/describe", nil, false, &d); err != nil {
-		return Description{}, err
-	}
-	if d.Protocol != ProtocolV1 {
-		return Description{}, &Error{Code: "protocol_unsupported", Message: "the adapter speaks " + d.Protocol + ", the hub speaks " + ProtocolV1}
-	}
-	return d, nil
+	return v.h.c.Describe(ctx, ProtocolV1)
 }
 
 func (v *HTTPv1) need(c string) error {
