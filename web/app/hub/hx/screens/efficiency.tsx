@@ -70,7 +70,8 @@ const Scales = () => {
   else {
     const mine = shell.tenants[0];
     if (role === 'admin') items.push({ id: 'all', label: 'Организация', to: `${orgBase}/all/efficiency` });
-    if (mine) items.push({ id: mine.slug, label: `Команда ${mine.name}`, to: `${orgBase}/${mine.slug}/efficiency` });
+    if (mine)
+      items.push({ id: mine.slug, label: `Команда ${mine.name}`, to: `${orgBase}/${mine.slug}/efficiency` });
   }
   if (items.length < 2) return null;
   const on = (id: string) => (role === 'member' ? true : id === here || (here !== 'all' && id !== 'all'));
@@ -145,8 +146,12 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
   const shownKpi = chart.data ? (d?.kpis.find((k) => k.id === chart.data?.kpi) ?? null) : null;
   const drivers = d ? DRIVERS.map((id) => d.kpis.find((k) => k.id === id)).filter((k) => !!k) : [];
   const enough = !!d && d.summary.mrs >= MIN_MRS;
-  const days = Math.max(1, Math.round((Date.parse(query.period.to) - Date.parse(query.period.from)) / 864e5) + 1);
-  const wastePct = d?.waste && d.waste.totalUsd > 0 ? Math.round((d.waste.wasteUsd / d.waste.totalUsd) * 100) : null;
+  const days = Math.max(
+    1,
+    Math.round((Date.parse(query.period.to) - Date.parse(query.period.from)) / 864e5) + 1,
+  );
+  const wastePct =
+    d?.waste && d.waste.totalUsd > 0 ? Math.round((d.waste.wasteUsd / d.waste.totalUsd) * 100) : null;
   const levers = (d?.waste?.items ?? [])
     .filter((w) => w.usd > 0)
     .map((w) => ({ ...w, week: (w.usd / days) * 7 }))
@@ -157,11 +162,7 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
       <div className="ad-head">
         <Titles
           title="Эффективность"
-          lead={
-            d
-              ? `${d.scopeLabel} · за ${nowLabel}: сколько стоит смёржённый MR и почему`
-              : 'Считаем'
-          }
+          lead={d ? `${d.scopeLabel} · за ${nowLabel}: сколько стоит смёржённый MR и почему` : 'Считаем'}
         />
         <PeriodControls weeks={frame.weeks} change={frame.lastChange} state={picker} onChange={setPicker} />
       </div>
@@ -223,7 +224,9 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
                   ) : (
                     <p className="ef-note" role="status">
                       <b>Цены пока нет</b>
-                      <span>Покажем, когда наберётся {MIN_MRS} смёржённых MR: сейчас их {d.summary.mrs}.</span>
+                      <span>
+                        Покажем, когда наберётся {MIN_MRS} смёржённых MR: сейчас их {d.summary.mrs}.
+                      </span>
                     </p>
                   ))}
                 {tab === 'mrs' && (
@@ -233,7 +236,8 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
                       {plural(d.summary.sessions, 'сессии', 'сессий', 'сессий')}
                     </b>
                     <span>
-                      MR агента, дошедшие до main. Какая их часть пережила две недели без отката, хаб пока не считает.
+                      MR агента, дошедшие до main. Какая их часть пережила две недели без отката, хаб пока не
+                      считает.
                     </span>
                   </p>
                 )}
@@ -254,7 +258,9 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
                 {tab === 'limit' && (
                   <p className="ef-note">
                     <b>Истории окон лимита пока нет</b>
-                    <span>Хаб хранит только свежий замер, поэтому прогноз «хватит ли до сброса» не рисуем.</span>
+                    <span>
+                      Хаб хранит только свежий замер, поэтому прогноз «хватит ли до сброса» не рисуем.
+                    </span>
                   </p>
                 )}
               </section>
@@ -302,8 +308,9 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
               <Changes changes={d.changes} />
               {staff && d.peers && <PeersCard peers={d.peers} teamOrder={teamOrder} />}
               <p className="ef-foot">
-                Деньги по ценам API: на подписке это мера расхода, а не счёт. Результат — смёржённый MR агента. Сдвиг
-                считается как неделя до против недели после; серым отмечены колебания в пределах обычных.
+                Деньги по ценам API: на подписке это мера расхода, а не счёт. Результат — смёржённый MR
+                агента. Сдвиг считается как неделя до против недели после; серым отмечены колебания в пределах
+                обычных.
               </p>
             </div>
           </div>

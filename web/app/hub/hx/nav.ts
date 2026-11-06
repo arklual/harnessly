@@ -30,7 +30,10 @@ export const navOf = (role: Role, teamName: string | null, features: readonly st
   const accounts = item('accounts', 'Аккаунты', 'key-round', 'accounts');
   // The tools screen comes with the lively hub (`ui.hx.live`).
   const tools = features.includes('ui.hx.live')
-    ? [item('efficiency', 'Эффективность', 'gauge', 'efficiency'), item('tools', 'Инструменты', 'blocks', 'tools')]
+    ? [
+        item('efficiency', 'Эффективность', 'gauge', 'efficiency'),
+        item('tools', 'Инструменты', 'blocks', 'tools'),
+      ]
     : [];
   if (role === 'member') return [{ label: '', items: [overview, analytics, ...tools, machines, ...env] }];
   if (role === 'lead') {
