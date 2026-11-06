@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DECLINED, offerFor, pageOffer, reportsOf } from '@/next/features/app-views/page-tools';
+import { argsText, DECLINED, offerFor, pageOffer, reportsOf } from '@/next/features/app-views/page-tools';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 
 const sent = vi.hoisted(() => ({ answers: [] as unknown[], polls: 0 }));
@@ -62,9 +62,14 @@ describe('page tools of a chat (HRN-808)', () => {
     await vi.waitFor(() =>
       expect(sent.answers).toContainEqual(expect.objectContaining({ id: 'c1', error: DECLINED })),
     );
-    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ name: 'wipe' }));
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ name: 'wipe' }), {});
     expect(invoke).not.toHaveBeenCalled();
     offer.drop();
     vi.unstubAllGlobals();
+  });
+
+  it('shows the arguments of a call bounded', () => {
+    expect(argsText({ all: true })).toBe('{"all":true}');
+    expect(argsText({ s: 'x'.repeat(1000) }, 20)).toHaveLength(21);
   });
 });

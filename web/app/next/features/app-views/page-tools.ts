@@ -27,9 +27,20 @@ interface IOffer {
   context: unknown;
   /** Sends the call to the view; the answer comes to answerPageCall. */
   invoke: (id: string, name: string, args: unknown) => void;
-  /** Asks the person whether the agent may run a tool marked confirm. */
-  ask: (tool: IPageTool) => Promise<boolean>;
+  /** Asks the person whether the agent may run a tool marked confirm, with the arguments the agent gave. */
+  ask: (tool: IPageTool, args: unknown) => Promise<boolean>;
 }
+
+/** The arguments of a call as the confirm dialog shows them: JSON, at most `max` characters. */
+export const argsText = (args: unknown, max = 400): string => {
+  let text: string;
+  try {
+    text = JSON.stringify(args ?? {}) ?? '{}';
+  } catch {
+    text = '{}';
+  }
+  return text.length > max ? `${text.slice(0, max)}…` : text;
+};
 
 /** The answer to a call the person did not allow. */
 export const DECLINED = 'the person did not allow this action';
@@ -93,7 +104,7 @@ const run = async (chat: IChat, call: IPageCall) => {
     return;
   }
   const tool = found[1].tools.find((t) => t.name === call.tool);
-  if (tool?.confirm && !(await found[1].ask(tool).catch(() => false))) {
+  if (tool?.confirm && !(await found[1].ask(tool, call.arguments).catch(() => false))) {
     void answer(chat, call.id, { error: DECLINED });
     return;
   }

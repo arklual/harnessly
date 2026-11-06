@@ -540,6 +540,11 @@
 .hx-appconfirm {
   width: min(420px, calc(100vw - 2 * var(--hx-space-6)));
 }
+/* A page tool's question carries the agent's arguments on a line of their own. */
+.hx-appconfirm .hx-modal__lead {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .hx-appconfirm__actions {
   display: flex;
   flex-wrap: wrap;

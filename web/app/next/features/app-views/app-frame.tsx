@@ -23,7 +23,7 @@ import {
   type TTarget,
 } from '@/next/features/app-views/bridge';
 import { logCall, logKey } from '@/next/features/app-views/bridge-log';
-import { pageOffer } from '@/next/features/app-views/page-tools';
+import { argsText, pageOffer } from '@/next/features/app-views/page-tools';
 import { askConfirm } from '@/next/features/app-views/confirm';
 import { watchLoads } from '@/next/features/app-views/frame-loads';
 import { chatOf, useHostHandlers } from '@/next/features/app-views/host-handlers';
@@ -299,10 +299,14 @@ const AppFrame = ({
             app.id,
             (id, name, args) =>
               bridge.current?.notify('harnessly/notifications/tool-call', { id, name, arguments: args }),
-            (tool) =>
+            (tool, args) =>
               askConfirm(
                 app.name,
-                t('next.appview.pageToolConfirm', { action: tool.description || tool.name }),
+                t('next.appview.pageToolConfirm', {
+                  tool: tool.name,
+                  action: tool.description || tool.name,
+                  args: argsText(args),
+                }),
               ),
           );
     const noChat = () => {
