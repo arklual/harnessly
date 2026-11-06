@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Machine adapter protocol v1 (`GET /v1/describe`, create, attach, state, power, resize), chosen by describe with
+  `HUB_PROVIDER_PROTOCOL=auto`; the default `v0` is the behaviour as before. An example adapter in
+  `examples/machine-adapter` and a scenario that updates the hub under a running adapter (HRN-735).
 - MCP servers in Settings → Connections: a catalog of well-known remote MCP servers (Atlassian, Linear, Notion, Sentry,
   GitHub, Stripe, …) and any MCP URL, streamable HTTP or legacy SSE. The runtime finds how a server signs in: the
   service's own sign-in in a popup (OAuth with dynamic registration and PKCE), a pasted token, or nothing. Every Claude

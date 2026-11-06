@@ -155,6 +155,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("POST /api/machines/{machineId}/preflight", s.auth.Require(s.rerunPreflight))
 
 	s.mountOrg(mux)
+	s.mountProvision(mux)
 
 	mux.Handle("POST /agent/register", httpx.Handler(s.register))
 }

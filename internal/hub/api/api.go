@@ -412,7 +412,15 @@ func newProvider(cfg *config.Config) (provider.Provider, error) {
 	if cfg.Machines.Provider != "http" {
 		return provider.None{}, nil
 	}
-	p, err := provider.NewHTTP(provider.HTTPConfig{BaseURL: cfg.Machines.ProviderURL, TokenFile: cfg.Machines.ProviderTokenFile})
+	hc := provider.HTTPConfig{BaseURL: cfg.Machines.ProviderURL, TokenFile: cfg.Machines.ProviderTokenFile}
+	if cfg.Machines.ProviderProtocol != config.ProviderProtocolV0 {
+		p, err := provider.NewAuto(hc, cfg.Machines.ProviderProtocol)
+		if err != nil {
+			return nil, fmt.Errorf("provider: %w", err)
+		}
+		return p, nil
+	}
+	p, err := provider.NewHTTP(hc)
 	if err != nil {
 		return nil, fmt.Errorf("provider: %w", err)
 	}
