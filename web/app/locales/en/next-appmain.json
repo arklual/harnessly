@@ -71,5 +71,10 @@
   "next.inspector.secretNew": "New value",
   "next.inspector.secretPut": "Put in the safe",
   "next.inspector.secretReplace": "Replace",
-  "next.inspector.secretRemove": "Remove"
+  "next.inspector.secretRemove": "Remove",
+  "next.inspector.decisions": "Decisions",
+  "next.inspector.noDecisions": "The guard has decided nothing about this app yet",
+  "next.inspector.decisionsFailed": "Could not read the decisions",
+  "next.inspector.decision.deny": "refused",
+  "next.inspector.decision.ask": "asked"
 }

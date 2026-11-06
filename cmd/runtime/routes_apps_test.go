@@ -351,3 +351,43 @@ func TestAppEnableWarnsOverTheInstructionsBudget(t *testing.T) {
 		t.Errorf("an app over the budget is still on: %v", conv.Apps)
 	}
 }
+
+func TestAppDecisionsRoutes(t *testing.T) {
+	call, conv := appRig(t)
+	cli := map[string]string{"x-cli-token": "tok"}
+	page := map[string]string{"X-Test-Session": "yes"}
+	conv.Apps = []string{"acme.demo"}
+	line := `{"session":"hs-agent","agentSession":"s1","app":"acme.demo","tool":"Bash","rule":"Bash(git push*)","decision":"deny","reason":"no"}`
+
+	if code, _ := call("POST", "/api/cli/apps/decision", line, nil); code != http.StatusForbidden {
+		t.Fatalf("no token: %d", code)
+	}
+	if code, body := call("POST", "/api/cli/apps/decision", strings.Replace(line, "hs-agent", "other", 1), cli); code != http.StatusNotFound {
+		t.Fatalf("outside a chat: %d %s", code, body)
+	}
+	if code, body := call("POST", "/api/cli/apps/decision", strings.Replace(line, "acme.demo", "acme.other", 1), cli); code != http.StatusNotFound {
+		t.Fatalf("an app not on in the chat: %d %s", code, body)
+	}
+	if code, body := call("POST", "/api/cli/apps/decision", strings.Replace(line, `"deny"`, `"allow"`, 1), cli); code != http.StatusBadRequest {
+		t.Fatalf("a decision that is not a refusal: %d %s", code, body)
+	}
+	if code, body := call("POST", "/api/cli/apps/decision", line, cli); code != http.StatusOK {
+		t.Fatalf("journal: %d %s", code, body)
+	}
+
+	q := platformAPI + "/apps/decisions?app=acme.demo&conversation=tab-1"
+	if code, _ := call("GET", q, "", nil); code != http.StatusUnauthorized {
+		t.Fatalf("no session: %d", code)
+	}
+	code, body := call("GET", q, "", page)
+	var got struct {
+		Decisions []apps.DecisionEntry `json:"decisions"`
+	}
+	if code != http.StatusOK || json.Unmarshal([]byte(body), &got) != nil || len(got.Decisions) != 1 || got.Decisions[0].Rule != "Bash(git push*)" || got.Decisions[0].At == 0 {
+		t.Fatalf("read: %d %s", code, body)
+	}
+	_, body = call("GET", platformAPI+"/apps/decisions?app=acme.demo&conversation=tab-9", "", page)
+	if !strings.Contains(body, `"decisions":[]`) {
+		t.Fatalf("a chat with none is an empty list: %s", body)
+	}
+}

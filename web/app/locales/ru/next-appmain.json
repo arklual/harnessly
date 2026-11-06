@@ -71,5 +71,10 @@
   "next.inspector.secretNew": "Новое значение",
   "next.inspector.secretPut": "Положить в сейф",
   "next.inspector.secretReplace": "Заменить",
-  "next.inspector.secretRemove": "Убрать"
+  "next.inspector.secretRemove": "Убрать",
+  "next.inspector.decisions": "Решения",
+  "next.inspector.noDecisions": "Страж пока ничего не решал по этому приложению",
+  "next.inspector.decisionsFailed": "Не удалось прочитать решения",
+  "next.inspector.decision.deny": "отказ",
+  "next.inspector.decision.ask": "спросил"
 }

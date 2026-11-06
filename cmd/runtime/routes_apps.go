@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -354,6 +355,67 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		secretJSON(w, http.StatusNotFound, map[string]string{"error": "no-context"})
 	}
 
+	// decision: the guard hook's line for the journal of a chat's decisions (internal/apps decisions.go). The chat is the
+	// tab's, and the app must be on in it, so an agent writes into its own chat's journal only.
+	decisionsDir := filepath.Join(reg.Root, "decisions")
+	decision := func(w http.ResponseWriter, r *http.Request) {
+		if !cliOK(w, r, http.MethodPost) {
+			return
+		}
+		var b struct {
+			Session      string `json:"session"`
+			AgentSession string `json:"agentSession"`
+			App          string `json:"app"`
+			Tool         string `json:"tool"`
+			Rule         string `json:"rule"`
+			Decision     string `json:"decision"`
+			Reason       string `json:"reason"`
+		}
+		if !readSecretBody(r, &b) || b.Tool == "" || (b.Decision != "deny" && b.Decision != "ask") {
+			secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
+			return
+		}
+		conv := chats.ofSession(b.Session)
+		if rec, ok := chats.record(conv); conv == "" || !ok || (b.App != "" && !slices.Contains(rec.Apps, b.App)) {
+			secretJSON(w, http.StatusNotFound, map[string]string{"error": "no-chat"})
+			return
+		}
+		e := apps.DecisionEntry{At: time.Now().UnixMilli(), Session: b.AgentSession, App: b.App, Tool: b.Tool, Rule: b.Rule,
+			Decision: b.Decision, Reason: b.Reason}
+		if err := apps.AppendDecision(decisionsDir, conv, e); err != nil {
+			agent.Log("warn", "apps: a decision not journaled", agent.F{K: "error", V: err.Error()})
+			secretJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed"})
+			return
+		}
+		secretJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	}
+
+	// decisions: the last guard decisions of an app in a chat, for its «О приложении» section: the page's GET.
+	decisions := func(w http.ResponseWriter, r *http.Request) {
+		if sameorigin.Refuse(w, r) {
+			return
+		}
+		if !d.SessionOK(r) {
+			secretJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized"})
+			return
+		}
+		if r.Method != http.MethodGet {
+			secretJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+			return
+		}
+		app, conv := r.URL.Query().Get("app"), r.URL.Query().Get("conversation")
+		if app == "" || conv == "" {
+			secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
+			return
+		}
+		list, err := apps.ReadDecisions(decisionsDir, conv, app, 50)
+		if err != nil {
+			failed(w, err)
+			return
+		}
+		secretJSON(w, http.StatusOK, map[string]any{"decisions": list})
+	}
+
 	enable := func(w http.ResponseWriter, r *http.Request) {
 		if !cliOK(w, r, http.MethodPost) {
 			return
@@ -432,6 +494,9 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		{Match: is("/api/cli/apps/remove"), Handler: http.HandlerFunc(remove)},
 		{Match: is("/api/cli/apps/enable"), Handler: http.HandlerFunc(enable)},
 		{Match: is("/api/cli/apps/context"), Handler: http.HandlerFunc(appContext)},
+		{Match: is("/api/cli/apps/decision"), Handler: http.HandlerFunc(decision)},
+		{Match: is(platformAPI + "/apps/decisions"), Handler: http.HandlerFunc(decisions)},
+		{Match: is("/agents" + platformAPI + "/apps/decisions"), Handler: http.HandlerFunc(decisions)},
 	}...)
 	return refuseAgentAppChanges(d.CLI, routes)
 }
