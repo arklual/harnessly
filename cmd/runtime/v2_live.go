@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/agentbrowser"
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/catalog"
 	"github.com/ly-solutions/harnessly/internal/convo"
@@ -88,6 +89,9 @@ func newV2Live(d deps, c *core) *v2Live {
 	}
 	version := env("AGENT_VERSION", agent.BuildVersion)
 	features := slices.Clone(v2Features)
+	if !agentbrowser.ConfigFromEnv(d.DataDir).Off {
+		features = append(features, wire.FeatureAgentBrowser)
+	}
 	if c.cfg.Term != nil && c.cfg.Tmux != nil {
 		features = append(features, wire.FeatureTerminal)
 	}
@@ -138,6 +142,9 @@ func newV2Live(d deps, c *core) *v2Live {
 	uploads := &wire.Uploads{Dir: filepath.Join(d.DataDir, "v2", "uploads"), Limits: wire.DefaultLimits}
 	ses := newV2Sessions(d.Home, func() map[string]string { return v.rt.AttachedSessions() })
 	publisher := autoOpenPublisher{hub: v.hub, watch: v.newPaneWatcher()}
+	if d.BrowserTools != nil {
+		publisher.browser = d.BrowserTools.Access
+	}
 	// The terminals are stopped by tmux and /proc; without tmux there is nothing to stop.
 	runtimeSettings := &wire.FileRuntimeSettings{Path: filepath.Join(d.DataDir, "v2", "runtime-settings.json")}
 	var terminals convo.Terminals
@@ -213,11 +220,11 @@ func newV2Live(d deps, c *core) *v2Live {
 	handlers, _ := handlersFor(d)
 	// One index of each transcript serves the merge request links of a message and what the chat made.
 	chatSources := &sources.Route{Links: sourceLinks(), Home: d.Home}
-	v.srv.Made = v2Made{record: v.rt.Record, read: chatSources.ReadBudget, designs: func() madeDesigns {
+	v.srv.Made = v2Made{record: v.rt.Record, read: chatSources.ReadBudget, designs: func(ctx context.Context) madeDesigns {
 		if v.designly == nil {
 			return nil
 		}
-		return madeLibrary{d: v.designly}
+		return madeLibrary{d: v.designly, person: v.designly.personOf(ctx)}
 	}, task: madeTaskOf(handlers.S)}.Made
 	checker := newMRChecker(handlers.S)
 	open := v2Open{record: v.rt.Record, targets: panelTargets(), mrLinks: transcriptMRs(chatSources), mr: checker.lookup, projects: checker.projects, state: &mrState{}}
