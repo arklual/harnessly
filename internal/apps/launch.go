@@ -112,7 +112,12 @@ func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps,
 		}
 		out.PluginDirs = append(out.PluginDirs, a.Dir)
 		installed = append(installed, a)
-		snap.Apps = append(snap.Apps, SnapshotApp{ID: a.ID, Name: a.Manifest.Name, Tools: toolsOf(a.Manifest), Context: ContextItems(a.Manifest)})
+		sa := SnapshotApp{ID: a.ID, Name: a.Manifest.Name, Tools: toolsOf(a.Manifest), Context: ContextItems(a.Manifest)}
+		// Scripts run only for a trusted app: an install made before this rule, or edited since, does not get round it.
+		if vs := ValidatorsOf(a.Manifest); len(vs) > 0 && a.Manifest.Trust == TrustTrusted {
+			sa.Dir, sa.Validators = a.Dir, vs
+		}
+		snap.Apps = append(snap.Apps, sa)
 		text, err := instructions(a)
 		if err != nil {
 			return out, fmt.Errorf("app %s: %w", id, err)
@@ -367,6 +372,20 @@ func guardSettings(path, command string, snap Snapshot) ([]byte, error) {
 		for _, ev := range []string{"SessionStart", "UserPromptSubmit"} {
 			have, _ := hooks[ev].([]any)
 			hooks[ev] = append(have, ctx)
+		}
+	}
+	if snap.HasValidators() {
+		// The apps' checks of the turn: after a tool call and before the agent stops. A hook that fails blocks nothing.
+		base := strings.Replace(command, "hook app-guard", "hook app-validate", 1)
+		for _, ev := range []string{ValidatorPostToolUse, ValidatorStop} {
+			entry := map[string]any{"hooks": []any{map[string]any{
+				"type": "command", "command": base + " --event " + ev, "timeout": ValidatorHookTimeoutSeconds,
+			}}}
+			if ev == ValidatorPostToolUse {
+				entry["matcher"] = "*"
+			}
+			have, _ := hooks[ev].([]any)
+			hooks[ev] = append(have, entry)
 		}
 	}
 	settings["hooks"] = hooks

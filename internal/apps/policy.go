@@ -321,6 +321,9 @@ type SnapshotApp struct {
 	Tools *ToolPolicy `json:"tools,omitempty"`
 	// Context are the items the context hook sends (context.go).
 	Context []ContextItem `json:"context,omitempty"`
+	// Dir and Validators are the package folder and the checks of the turn the validate hook runs (validate.go).
+	Dir        string      `json:"dir,omitempty"`
+	Validators []Validator `json:"validators,omitempty"`
 }
 
 // The subcommands of `harnessly app` (with their aliases, internal/hlcli app.go) that change what is on: the agent of a

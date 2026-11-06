@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -423,6 +424,92 @@ func (c *cli) appContext(policyPath string) error {
 	}})
 	_, _ = c.env.Stdout.Write(append(out, '\n'))
 	return nil
+}
+
+// appValidateHook is the PostToolUse and Stop hook that runs the validators of the chat's apps (internal/apps validate.go):
+// a script that exits 2 fails the check, and its remark goes to the agent as {"decision":"block","reason":…}. Failures
+// in a row are counted per chat and validator in a file beside the snapshot; past maxRetries the hook lets go (a Stop
+// ends, a PostToolUse stops blocking) and says so on stderr, so the agent does not spin. A pass resets the count. A
+// script that does not work blocks nothing.
+func (c *cli) appValidateHook(policyPath, event string) error {
+	if event != apps.ValidatorPostToolUse && event != apps.ValidatorStop {
+		return usageErr("hook app-validate --policy <file> --event PostToolUse|Stop")
+	}
+	in := c.env.Stdin
+	if in == nil {
+		in = os.Stdin
+	}
+	raw, err := io.ReadAll(io.LimitReader(in, 4<<20))
+	if err != nil {
+		return nil
+	}
+	var ev struct {
+		Tool      string         `json:"tool_name"`
+		Input     map[string]any `json:"tool_input"`
+		SessionID string         `json:"session_id"`
+	}
+	if json.Unmarshal(raw, &ev) != nil {
+		return nil
+	}
+	var snap apps.Snapshot
+	rawSnap, err := os.ReadFile(policyPath)
+	if err != nil || !apps.SnapshotIntact(policyPath, rawSnap) || json.Unmarshal(rawSnap, &snap) != nil {
+		return nil
+	}
+	session := ev.SessionID
+	if session == "" {
+		session = c.hookSession()
+	}
+	var reasons []string
+	for _, a := range snap.Apps {
+		for _, v := range a.Validators {
+			if !v.Applies(event, a.ID, ev.Tool, ev.Input) {
+				continue
+			}
+			limit := v.MaxRetries
+			if limit <= 0 {
+				limit = apps.ValidatorDefaultRetries
+			}
+			state := policyPath + ".val-" + apps.ContextDigest(session + "\x00" + a.ID + "\x00" + v.ID)[:16]
+			fails := 0
+			if b, err := os.ReadFile(state); err == nil {
+				fails, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+			}
+			res := apps.RunValidator(context.Background(), a.Dir, v, raw)
+			switch {
+			case res.Err != nil:
+				fmt.Fprintf(c.errOut(), "validator %s of %s did not work, nothing is blocked: %v\n", v.ID, a.ID, res.Err)
+			case !res.Failed:
+				if fails != 0 {
+					_ = os.Remove(state)
+				}
+			case fails >= limit:
+				// (A Stop with stop_hook_active set is a retry; once the retries are out it is let go too.)
+				// Out of retries: let go. A Stop ends the turn, so the next one starts afresh; a PostToolUse stays released until a pass.
+				fmt.Fprintf(c.errOut(), "validator %s of %s failed %d times in a row, no more retries: %s\n", v.ID, a.ID, fails, res.Remark)
+				if event == apps.ValidatorStop {
+					_ = os.Remove(state)
+				} else {
+					_ = os.WriteFile(state, []byte(strconv.Itoa(limit)), 0o600)
+				}
+			default:
+				_ = os.WriteFile(state, []byte(strconv.Itoa(fails+1)), 0o600)
+				reasons = append(reasons, fmt.Sprintf("%s (%s, attempt %d of %d): %s", a.Name, v.ID, fails+1, limit, res.Remark))
+			}
+		}
+	}
+	if len(reasons) > 0 {
+		_, _ = c.env.Stdout.Write(apps.ValidatorBlockAnswer(strings.Join(reasons, "\n\n")))
+	}
+	return nil
+}
+
+// errOut is where a hook writes what is for the log, not for the agent.
+func (c *cli) errOut() io.Writer {
+	if c.env.Stderr != nil {
+		return c.env.Stderr
+	}
+	return io.Discard
 }
 
 // weighPackage is the strict check of what the app costs the agent's context on every turn: its instructions, the

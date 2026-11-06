@@ -180,8 +180,10 @@ func (p *Package) checkFiles() Problems {
 		for i, s := range ag.Skills {
 			_, _ = p.stat(fmt.Sprintf("agent.skills[%d]", i), "skills/"+s+"/SKILL.md", &ps)
 		}
-		if ag.Validators != "" {
-			p.checkJSON("agent.validators", ag.Validators, &ps)
+		for i, v := range ag.Validators {
+			if strings.TrimSpace(v.Run) != "" {
+				_, _ = p.stat(fmt.Sprintf("agent.validators[%d].run", i), v.Run, &ps)
+			}
 		}
 		if ag.Flow != "" {
 			p.checkJSON("agent.flow", ag.Flow, &ps)
@@ -189,7 +191,22 @@ func (p *Package) checkFiles() Problems {
 	}
 
 	p.PluginParts = p.pluginParts()
+	if m.Agent != nil && len(m.Agent.Validators) > 0 {
+		// Local scripts on the agent's events: listed with the rights a person agrees to at install and update. (A
+		// package that is not trusted is refused by Check.)
+		ids := make([]string, 0, len(m.Agent.Validators))
+		for _, v := range m.Agent.Validators {
+			ids = append(ids, v.ID)
+		}
+		p.PluginParts = append(p.PluginParts, "agent.validators: "+strings.Join(ids, ", "))
+	}
 	for _, part := range p.PluginParts {
+		if strings.HasPrefix(part, "agent.validators:") {
+			if m.Trust == TrustTrusted {
+				warn("agent.validators", "this trusted app runs local scripts (%s) on the agent's events; they are listed with its rights", strings.TrimPrefix(part, "agent.validators: "))
+			}
+			continue
+		}
 		if m.Trust == TrustTrusted {
 			warn(part, "this trusted app carries %s, a part of a Claude Code plugin that runs on the agent's events or outside the app's rules; it is listed with its rights", part)
 		} else {

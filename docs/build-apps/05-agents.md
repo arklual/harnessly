@@ -69,6 +69,27 @@ item). So the conversation carries the context once per change, not once per mes
 one does not. A tool that fails, answers an error or answers nothing adds nothing and stops nothing. The answer is cut at 16 KB. The
 tool takes no arguments. `on-demand` items are checked and not sent.
 
+## Validators: checks of the agent's turn
+
+`agent.validators` runs local scripts, so it needs `trust: "trusted"`: the install and update lists them among the rights (like `hooks/`), and the scripts get only `PATH`, `HOME`, `LANG`, `LC_*`, `TMPDIR` and `HARNESSLY_*` in their environment. It runs a script of the package after a tool call or before the agent ends its turn, and tells the agent what is wrong:
+
+```json
+"agent": { "validators": [
+  { "id": "tests", "on": "PostToolUse", "match": "Edit", "run": "checks/tests.py", "maxRetries": 3 },
+  { "id": "done", "on": "Stop", "run": "checks/done.sh" }
+] }
+```
+
+- `id`: lower case letters, digits, `-`; unique in the app.
+- `on`: `PostToolUse` or `Stop`.
+- `match`: a tool mask as in `agent.tools` (`Edit`, `Bash(git *)`, `server.*`); only for `PostToolUse`, empty is every tool.
+- `run`: a file of the package. `.py` runs as `python3 -I`, anything else must be executable. It starts in the package folder, gets the hook's JSON on stdin and has 30 s.
+- `maxRetries`: 1..10, default 3.
+
+Exit code `0` is a pass. Exit code `2` is a failure: the first 4 KB of stdout is the remark, and the hook answers `{"decision":"block","reason":...}`, so the agent reads it and fixes the work (after a Stop it carries on instead of ending). Any other code, a timeout or a script that cannot start blocks nothing and is written to the hook's stderr.
+
+Failures in a row are counted per chat and validator (a file beside the launch's policy snapshot). After `maxRetries` blocks the next failure is let go: a Stop ends the turn (the count starts afresh), a `PostToolUse` stops blocking until the validator passes once. A pass resets the count. `stop_hook_active` needs no handling in the script: the hook counts the retries itself.
+
 ## What the app weighs
 
 Everything in the system prompt is paid for on every turn, so it is counted:
