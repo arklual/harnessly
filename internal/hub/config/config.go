@@ -112,7 +112,16 @@ type Config struct {
 	Features Features
 
 	DatabaseURL string
-	DataDir     string
+	// DBSchema (HUB_DB_SCHEMA) is the Postgres schema for the hub's tables; empty: the connection's search_path.
+	DBSchema string
+	// DBPooler (HUB_DB_POOLER) is "transaction" behind a connection pooler in transaction mode (PgBouncer), else "".
+	DBPooler string
+	// DBMigrateURL (HUB_DB_MIGRATE_URL) is a direct Postgres URL the migrations use instead of DatabaseURL.
+	DBMigrateURL string
+	// DBCheck (HUB_DB_CHECK) is what the hub does when the database is newer than the binary or its schema drifted:
+	// "warn" (the default) logs, "strict" refuses to start, "off" does not look.
+	DBCheck string
+	DataDir string
 
 	Edition string
 	Signup  string
@@ -416,6 +425,10 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		WebDir:   get("HUB_WEB_DIR"),
 		LogLevel: strings.ToLower(def("HUB_LOG_LEVEL", "info")),
 	}
+	c.DBSchema = get("HUB_DB_SCHEMA")
+	c.DBPooler = strings.ToLower(get("HUB_DB_POOLER"))
+	c.DBMigrateURL = get("HUB_DB_MIGRATE_URL")
+	c.DBCheck = strings.ToLower(def("HUB_DB_CHECK", "warn"))
 	c.DatabaseURL = get("HUB_DATABASE_URL")
 	if c.DatabaseURL == "" {
 		c.DatabaseURL = "sqlite://" + filepath.Join(c.DataDir, "hub.db")
@@ -585,6 +598,31 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			}
 		default:
 			bad("HUB_DATABASE_URL must start with sqlite:// or postgres://")
+		}
+	}
+
+	switch c.DBCheck {
+	case "warn", "strict", "off":
+	default:
+		bad("HUB_DB_CHECK must be warn, strict or off")
+	}
+	switch c.DBPooler {
+	case "", "off", "transaction":
+		if c.DBPooler == "off" {
+			c.DBPooler = ""
+		}
+	default:
+		bad("HUB_DB_POOLER must be transaction (PgBouncer in transaction mode) or empty")
+	}
+	if c.DBSchema != "" && !regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`).MatchString(c.DBSchema) {
+		bad("HUB_DB_SCHEMA must be lower-case letters, digits and _, starting with a letter or _ (63 characters at most)")
+	}
+	if !c.IsPostgres() && (c.DBSchema != "" || c.DBPooler != "" || c.DBMigrateURL != "") {
+		bad("HUB_DB_SCHEMA, HUB_DB_POOLER and HUB_DB_MIGRATE_URL work with a postgres:// HUB_DATABASE_URL only")
+	}
+	if c.DBMigrateURL != "" {
+		if u, err := url.Parse(c.DBMigrateURL); err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+			bad("HUB_DB_MIGRATE_URL must be a postgres:// URL")
 		}
 	}
 

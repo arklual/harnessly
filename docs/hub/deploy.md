@@ -191,6 +191,10 @@ secret; it exits with 2 and every problem it found when the settings are wrong. 
 | `HUB_LISTEN` | `0.0.0.0:8040` | Where the hub listens |
 | `HUB_DATA_DIR` | `/var/lib/harnessly-hub` | The SQLite file and, unless `HUB_SECRET_KEY` is set, `secret_key`: what the spaces' SSH keys are sealed with |
 | `HUB_DATABASE_URL` | SQLite in the data folder | `sqlite:///path` or `postgres://user:pass@host/db` |
+| `HUB_DB_SCHEMA` | not set | Postgres schema for the hub's tables instead of `public` ([migrations](migrations.md)) |
+| `HUB_DB_POOLER` | not set | `transaction` behind PgBouncer in transaction mode: simple protocol, transaction-scoped migration lock |
+| `HUB_DB_MIGRATE_URL` | not set | direct `postgres://` URL for the migrations when `HUB_DATABASE_URL` goes through a pooler |
+| `HUB_DB_CHECK` | `warn` | `warn`, `strict` (refuse to start on a database newer than the binary or on schema drift; exit 70/71/72/73) or `off` |
 | `HUB_SIGNUP` | `open` (the Helm chart and `compose.hub.yaml`: `invite`) | `open`, or `invite`: administrators and people with an invitation |
 | `HUB_ADMIN_EMAILS` | first account | Comma-separated administrators of the installation. Each has to sign in with an address they have [proved](#who-is-the-administrator); without the list the first account, if it has proved its address, is the administrator |
 | `HUB_OIDC_EMAIL_TRUSTED` | `off` | `on`: take the address of every configured OpenID Connect provider as proved even when it does not send `email_verified`. For the installation's own provider (a corporate Keycloak, Authentik): then the first sign-in through it may become the administrator under `HUB_SIGNUP=invite` with no `HUB_ADMIN_EMAILS`. Do not set it for a provider that lets anyone register with any address |

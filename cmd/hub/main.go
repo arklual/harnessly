@@ -9,6 +9,7 @@
 //	hub seed           make organizations, tenants, teams and roles from a file (docs/hub/orgs.md, «Seeding»)
 //	hub doctor         check what the hub depends on: the extension adapters (docs/hub/extensions.md)
 //	hub machine-code   a registration code for a person's machine, without the page (AGENT_HUB_OBSERVE_FILE)
+//	hub schema snapshot   write the expected database schema (internal/hub/store/schema/*.json) for the migrations
 //	hub version
 package main
 
@@ -31,7 +32,6 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/config"
 	"github.com/ly-solutions/harnessly/internal/hub/diag"
 	"github.com/ly-solutions/harnessly/internal/hub/mail"
-	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/web"
 )
 
@@ -76,9 +76,11 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 		}
 		if err := serve(ctx, cfg, nil, stderr); err != nil {
 			fmt.Fprint(stderr, "hub: ", diag.Describe(err))
-			return 1
+			return exitCode(err)
 		}
 		return 0
+	case "schema":
+		return runSchema(ctx, args, stdout, stderr)
 	case "sites":
 		return runSites(ctx, args, lookup, stdout, stderr)
 	case "storage":
@@ -100,7 +102,7 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 	}
 }
 
-const usage = `usage: hub [serve | check-config | healthcheck | sites | storage migrate [--dry-run] [--remove-source] | seed --file seed.yaml [--dry-run] | env-seed --file env.yaml [--dry-run] | doctor | machine-code --space <slug> --owner <email> [--profile p] | version]
+const usage = `usage: hub [serve | check-config | healthcheck | sites | storage migrate [--dry-run] [--remove-source] | seed --file seed.yaml [--dry-run] | env-seed --file env.yaml [--dry-run] | doctor | schema snapshot [--dir d] [--postgres url] | machine-code --space <slug> --owner <email> [--profile p] | version]
 
 The hub is configured by HUB_* environment variables; see docs/hub/deploy.md.
 `
@@ -128,14 +130,16 @@ func serve(ctx context.Context, cfg *config.Config, ready chan<- string, logOut 
 		return &diag.Problem{Code: diag.DataDirError, What: "data folder " + cfg.DataDir, Err: err,
 			Fix: "HUB_DATA_DIR must exist or be makeable, and be writable by the user the hub runs as"}
 	}
-	db, err := store.Connect(ctx, cfg.DatabaseURL)
+	// Connect first and migrate second, so the two failures get their own codes; StartupError stays reachable
+	// through Problem.Err for the exit code.
+	db, err := connectDB(ctx, cfg, log)
 	if err != nil {
-		return &diag.Problem{Code: diag.DBUnreachable, What: err.Error(),
+		return &diag.Problem{Code: diag.DBUnreachable, What: "database", Err: err,
 			Fix: "check HUB_DATABASE_URL (host, port, user, password, database name) and that the database accepts connections from this machine"}
 	}
 	if err := db.Migrate(ctx); err != nil {
 		db.Close()
-		return &diag.Problem{Code: diag.MigrationsLeft, What: err.Error(), Fix: "the database user needs rights to change the schema; a failed migration left the database as it was (each runs in a transaction)"}
+		return &diag.Problem{Code: diag.MigrationsLeft, What: "migrations", Err: err, Fix: "the database user needs rights to change the schema; a failed migration left the database as it was (each runs in a transaction)"}
 	}
 	defer db.Close()
 
