@@ -1296,6 +1296,8 @@
   "next.setup.run.repo": "Cloning {name}",
   "next.setup.run.claude": "Writing «{name}»",
   "next.setup.run.plugin": "Installing the plugin {name}",
+  "next.setup.stage.apps": "Apps",
+  "next.setup.run.app": "Installing the app {name}",
   "next.setup.run.script": "Running “{name}”",
   "next.setup.run.count": "{done} of {total}",
   "next.setup.line.done": "The machine is set up",

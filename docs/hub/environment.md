@@ -40,6 +40,7 @@ A source holds the text or the address of the item and **nothing secret**. Whate
 | `doc` | `url` (http or https), `text` (≤ 48 KiB) |
 | `plugin` | `marketplace` (GitHub `owner/repo` or an https git address), `plugin` (`name@marketplace`) — see «Recommended» |
 | `claude-settings` | `always`, `ifAbsent` (objects of Claude Code's settings), `claudeMd` (≤ 8 KiB) — see «Recommended» |
+| `app` | `from` (`repo`), `repo` (the item id of a `repo` of the list) or `repoUrl` (https) + `branch`, `path` (the app's folder in the repository, relative, no `..`) — see «Apps» |
 
 The whole source is at most 64 KiB. Names are up to 80 characters, hints up to 200, without control characters.
 
@@ -249,6 +250,25 @@ organization's admin writes them (a team's or a tenant's item of these kinds is 
   file is never touched. A file linked from elsewhere (dotfiles) is written where it really is.
 
 A check run says what would change and changes nothing; a sandbox run writes into the sandbox's own home.
+
+### Apps
+
+An `app` item puts a harnessly app (the folder with `harnessly/app.json`: a design system, presentation templates) on
+everyone the item reaches. Only an organization's admin writes one (a team's or a tenant's is refused, like `plugin`),
+and it goes only to a machine whose hello has `environment.apps` (`hubproto.FeatureEnvApps`).
+
+The machine's step comes after the repositories and before Claude's settings and the scripts
+(`internal/envsetup/app.go`): it takes the folder as a script from a repository is taken (a repository of the list, or a
+clone of `repoUrl` kept for the environment) and installs it in the app registry as an **environment install**
+(`internal/apps/envinstall.go`): a copy in `<data>/apps/env/<id>/<version>`, a record in `<data>/apps/env.json`. The same
+version from the same files is «уже стоит». A trusted app is never installed this way (the step fails).
+
+- The person cannot remove it. They can turn it off for themselves only when the item is not pinned (a pinned item, or
+  an item of a required group); a pinned one says so on «О приложении». Their own install of the same app wins.
+- After a full run on the machine itself (not a check, not a sandbox) the environment's apps whose items left the list
+  are taken off, the copy with them. Each hub link takes off only its own.
+- A new version in the repository comes with the next setup. Boards already made from the app's templates are not
+  changed; a strict template keeps them locked as before.
 
 ## Calls of the tools
 

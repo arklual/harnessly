@@ -1358,6 +1358,8 @@
   "next.setup.run.repo": "Клонируем {name}",
   "next.setup.run.claude": "Пишем «{name}»",
   "next.setup.run.plugin": "Ставим плагин {name}",
+  "next.setup.stage.apps": "Приложения",
+  "next.setup.run.app": "Ставим приложение {name}",
   "next.setup.run.script": "Запускаем «{name}»",
   "next.setup.run.count": "{done} из {total}",
   "next.setup.line.done": "Машина настроена",

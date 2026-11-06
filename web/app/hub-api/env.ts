@@ -3,7 +3,7 @@
 // UTC strings, days are YYYY-MM-DD (UTC). A number the hub has no facts for is null, never 0.
 
 export type CatalogKind =
-  'skill' | 'mcp' | 'repo' | 'doc' | 'script' | 'access' | 'plugin' | 'claude-settings';
+  'skill' | 'mcp' | 'repo' | 'doc' | 'script' | 'access' | 'plugin' | 'claude-settings' | 'app';
 export type EnvLayerKind = 'org' | 'tenant' | 'team';
 export type AudienceMode = 'tenant' | 'teams' | 'off';
 
@@ -41,6 +41,13 @@ export type CatalogSource = {
   rerun?: 'once' | 'check';
   check?: string;
   secrets?: string[];
+  // plugin: `name@marketplace` and the marketplace's address
+  marketplace?: string;
+  plugin?: string;
+  // claude-settings: keys of settings.json set always or only when absent, and the rules for CLAUDE.md
+  always?: unknown;
+  ifAbsent?: unknown;
+  claudeMd?: string;
 };
 
 // `script` and `access` are counted by a hub that has the machine setup; an older one omits them.
@@ -53,6 +60,7 @@ export type KindCounts = {
   access?: number;
   plugin?: number;
   'claude-settings'?: number;
+  app?: number;
 };
 
 export type Audience = {

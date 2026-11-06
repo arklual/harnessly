@@ -80,5 +80,8 @@
   "next.appslist.version": "Версия {version}",
   "next.appslist.enabled": "Включено у меня",
   "next.appslist.servers": "Серверы",
-  "next.appslist.catalog": "Приложения команды и общий каталог ниже."
+  "next.appslist.catalog": "Приложения команды и общий каталог ниже.",
+  "next.appslist.env": "Организация",
+  "next.appslist.envLocked": "Приложение закрепила организация: выключить его нельзя.",
+  "next.appslist.envFailed": "Не получилось переключить"
 }

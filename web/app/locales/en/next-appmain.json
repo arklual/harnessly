@@ -80,5 +80,8 @@
   "next.appslist.version": "Version {version}",
   "next.appslist.enabled": "On for me",
   "next.appslist.servers": "Servers",
-  "next.appslist.catalog": "The team's apps and the public catalog are below."
+  "next.appslist.catalog": "The team's apps and the public catalog are below.",
+  "next.appslist.env": "Organization",
+  "next.appslist.envLocked": "The organization pinned this app: it cannot be turned off.",
+  "next.appslist.envFailed": "Could not switch it"
 }

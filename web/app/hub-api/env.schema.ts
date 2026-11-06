@@ -1,6 +1,16 @@
-import { arr, bool, lit, nullable, num, obj, opt, str, time, day } from './schema';
+import { arr, bool, lit, nullable, num, obj, opt, str, time, day, unknownValue } from './schema';
 
-const catalogKind = lit('skill', 'mcp', 'repo', 'doc', 'script', 'access', 'plugin', 'claude-settings');
+const catalogKind = lit(
+  'skill',
+  'mcp',
+  'repo',
+  'doc',
+  'script',
+  'access',
+  'plugin',
+  'claude-settings',
+  'app',
+);
 const layerKind = lit('org', 'tenant', 'team');
 const lockedReason = nullable(lit('pinned_by_org', 'pinned_by_tenant', 'no_rights', 'built_in'));
 const kindCounts = obj({
@@ -12,6 +22,7 @@ const kindCounts = obj({
   access: opt(num),
   plugin: opt(num),
   'claude-settings': opt(num),
+  app: opt(num),
 });
 const audience = obj({ mode: lit('tenant', 'teams', 'off'), teams: arr(str) });
 
@@ -125,6 +136,11 @@ const source = obj({
   rerun: opt(lit('once', 'check')),
   check: opt(str),
   secrets: opt(arr(str)),
+  marketplace: opt(str),
+  plugin: opt(str),
+  always: opt(unknownValue),
+  ifAbsent: opt(unknownValue),
+  claudeMd: opt(str),
 });
 const catalogOwner = obj({ layer: layerKind, scopeId: str });
 export const catalogItem = obj({

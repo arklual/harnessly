@@ -62,6 +62,12 @@ export interface IInstalledApp {
   /** What the app puts into the document editor; absent for an app that puts nothing. */
   sinopia?: ISinopia;
   dev?: boolean;
+  /** The app comes with the organization's environment: the person cannot remove it. */
+  env?: boolean;
+  /** The environment's item is pinned: the app cannot be turned off. */
+  locked?: boolean;
+  /** The person turned the environment's app off for themselves. */
+  muted?: boolean;
   /** The app has settings or secrets: «О приложении» draws their form. */
   setup?: boolean;
   /** The required secrets without a value: the app is «ждёт секрет». */
