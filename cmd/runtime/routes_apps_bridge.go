@@ -120,6 +120,22 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 	// open issues the session of a view the page mounts: the app has to be installed and the view has to be one for the
 	// target. The reply is the address to open on the view server.
 	open := session(func(_ context.Context, b bridgeBody) (int, any) {
+		// The agent's own widget: no package, the chat's widget names it, and only its files are served.
+		if b.App == apps.WidgetsApp {
+			if b.Target != apps.TargetChat || b.Conversation == "" || views.Widgets == nil {
+				return refused(&apps.BridgeError{Code: apps.CodeNotInTarget, Message: "a widget is shown in a chat"})
+			}
+			wd, err := views.Widgets.Get(b.Conversation, b.View)
+			if err != nil || wd.Kind != apps.WidgetHTML {
+				return http.StatusNotFound, map[string]string{"error": "not-found"}
+			}
+			sess, err := views.Sessions.IssueIn(apps.WidgetsApp, wd.ID, apps.TargetChat, b.Conversation, "")
+			if err != nil {
+				return refused(err)
+			}
+			return http.StatusOK, map[string]any{"session": sess.Token, "nonce": sess.Nonce,
+				"path": "/" + sess.Token + "/" + apps.WidgetsApp + "/" + wd.ID + "/index.html"}
+		}
 		app, err := reg.Get(b.App)
 		if err != nil {
 			return refused(err)

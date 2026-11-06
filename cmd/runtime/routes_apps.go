@@ -158,6 +158,8 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		return out, nil
 	}
 	viewServer := apps.NewViewServer(reg)
+	widgets := apps.OpenWidgets(d.DataDir)
+	viewServer.Widgets = widgets
 	storage := apps.OpenStorage(d.DataDir)
 	guests := apps.NewGuests(reg, storage)
 	wireAppsEvents(d, reg, guests)
@@ -319,6 +321,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 	routes := append(appBridgeRoutes(d, reg, storage, viewServer, chats), appAskRoutes(d, appAsks)...)
 	routes = append(routes, sinopiaRoutes(d, reg, viewServer)...)
 	routes = append(routes, kindRoutes(d, reg)...)
+	routes = append(routes, appWidgetRoutes(d, reg, widgets, chats)...)
 	routes = append(routes, helpRoutes(d)...)
 	routes = append(routes, appPublicRoutes(d, reg, version)...)
 	routes = append(routes, appShareRoutes(d, reg, guests, version)...)
