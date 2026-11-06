@@ -26,10 +26,11 @@ func basepkgInbox(dataDir string) string { return filepath.Join(dataDir, "basepk
 
 func basepkgView(dataDir string) basepkg.View {
 	stateDir := os.Getenv("HARNESSLY_BASEPKG_STATE")
-	st, has := basepkg.State{}, false
-	if stateDir != "" {
-		st, has = basepkg.ReadState(stateDir)
-		has = true // the installer put the service here; before its first run there is no state yet
+	// The installer put the service here when it set the folder; before its first run there is no state yet.
+	has := stateDir != ""
+	st := basepkg.State{}
+	if has {
+		st, _ = basepkg.ReadState(stateDir)
 	}
 	return basepkg.MakeView(basepkg.Look{
 		LookPath:   exec.LookPath,
