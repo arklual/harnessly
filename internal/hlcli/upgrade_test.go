@@ -38,16 +38,16 @@ func newUpRig(t *testing.T, protocol string) *upRig {
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	sig, _ := release.Sign(priv, body)
 	mux := http.NewServeMux()
-	mux.HandleFunc("/dl/release.json", func(w http.ResponseWriter, _ *http.Request) { w.Write(body) })
-	mux.HandleFunc("/dl/release.json.sig", func(w http.ResponseWriter, _ *http.Request) { w.Write(sig) })
-	mux.HandleFunc("/dl/"+key, func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(cliBin)) })
+	mux.HandleFunc("/dl/release.json", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) })
+	mux.HandleFunc("/dl/release.json.sig", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(sig) })
+	mux.HandleFunc("/dl/"+key, func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(cliBin)) })
 	r := &upRig{hub: httptest.NewServer(mux), dir: t.TempDir()}
 	t.Cleanup(r.hub.Close)
 	r.key = filepath.Join(r.dir, "release.pub")
-	os.WriteFile(r.key, []byte(base64.StdEncoding.EncodeToString(pub)), 0o644)
-	os.WriteFile(filepath.Join(r.dir, "harnessly"), []byte("#!/bin/sh\necho harnessly 1.0.0\n"), 0o755)
+	_ = os.WriteFile(r.key, []byte(base64.StdEncoding.EncodeToString(pub)), 0o644)
+	_ = os.WriteFile(filepath.Join(r.dir, "harnessly"), []byte("#!/bin/sh\necho harnessly 1.0.0\n"), 0o755)
 	r.ext = filepath.Join(r.dir, "extensions.json")
-	os.WriteFile(r.ext, []byte(`[{"name":"acme","kind":"machine-provider","url":"http://x.example","protocol":"`+protocol+`"}]`), 0o644)
+	_ = os.WriteFile(r.ext, []byte(`[{"name":"acme","kind":"machine-provider","url":"http://x.example","protocol":"`+protocol+`"}]`), 0o644)
 	return r
 }
 
@@ -92,7 +92,7 @@ func TestUpgradeRefusesIncompatibleExtensionAndBadSignature(t *testing.T) {
 	// a key that did not sign the manifest
 	other, _, _ := ed25519.GenerateKey(rand.Reader)
 	wrong := filepath.Join(r.dir, "wrong.pub")
-	os.WriteFile(wrong, []byte(base64.StdEncoding.EncodeToString(other)), 0o644)
+	_ = os.WriteFile(wrong, []byte(base64.StdEncoding.EncodeToString(other)), 0o644)
 	if code, _, errs := r.run("plan", "--hub", r.hub.URL, "--key", wrong, "--dir", r.dir); code == 0 || !strings.Contains(errs, "pinned key") {
 		t.Fatalf("wrong key accepted: %d %s", code, errs)
 	}

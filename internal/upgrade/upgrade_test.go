@@ -34,10 +34,10 @@ func newRig(t *testing.T) *rig {
 		Components:   map[string]release.Component{release.Runtime: comp("runtime-linux-amd64"), release.CLI: comp("harnessly-linux-amd64")},
 		ExtensionAPI: map[string]release.Range{"harnessly.machine-provider": {Min: 1, Max: 1}}}
 	rt, cli := filepath.Join(d, "harnessly-runtime"), filepath.Join(d, "harnessly")
-	os.WriteFile(rt, []byte("OLD-RUNTIME"), 0o755)
-	os.WriteFile(cli, []byte("OLD-CLI"), 0o755)
+	_ = os.WriteFile(rt, []byte("OLD-RUNTIME"), 0o755)
+	_ = os.WriteFile(cli, []byte("OLD-CLI"), 0o755)
 	// data the upgrade must never touch
-	os.WriteFile(filepath.Join(d, "machine.json"), []byte("registration"), 0o600)
+	_ = os.WriteFile(filepath.Join(d, "machine.json"), []byte("registration"), 0o600)
 	r.t = []Target{{Component: release.Runtime, Path: rt}, {Component: release.CLI, Path: cli}}
 	return r
 }
