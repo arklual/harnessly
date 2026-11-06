@@ -36,6 +36,9 @@ All notable changes to this project are documented here. The format follows
   adapter of the extension frame (`harnessly.memory/v1`) and are read over the files, which stay the default and are
   used when the adapter is silent or does not have a note. Example in `examples/memory-adapter-ts`, docs in
   `docs/memory-adapters.md` (HRN-751).
+- Documents and boards provider (`RUNTIME_DOC_ADAPTERS_FILE`, off by default): a contract for reading, publishing,
+  access, comments, embed and boards; the built-in artifacts and boards stay the default, an external service plugs in
+  as an adapter of the extension frame (`harnessly.docs/v1`), with a TypeScript example and docs/doc-adapters.md (HRN-749).
 - Extension frame of the hub (`HUB_EXTENSIONS`, `HUB_EXTENSIONS_FILE`, off by default): adapters registered by config
   with a token file and an expected protocol, describe handshake, timeouts, retries with an idempotency key, a circuit
   breaker, their state in `hub doctor` and `/api/capabilities`, a Go SDK (`extsdk`) and a TypeScript example. The machine
