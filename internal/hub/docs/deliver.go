@@ -330,8 +330,8 @@ func formatMessage(p *pending, url string, earlier []string) string {
 	} else {
 		b.WriteString("Путь к исходнику не записан — найди файл по заголовку. ")
 	}
-	fmt.Fprintf(&b, "Реши сам: поправь файл и перепубликуй под тем же slug (ticksly-artifact publish --slug %s …) или ответь в тред: "+
-		"ticksly-doc reply %s \"текст\". Если вопрос закрыт — ticksly-doc resolve %s. Ответь в тред в любом случае, коротко: что сделал или почему нет.",
+	fmt.Fprintf(&b, "Реши сам: поправь файл и перепубликуй под тем же slug (%s) или ответь в тред командой документов: "+
+		"reply %s \"текст\". Если вопрос закрыт — resolve %s. Ответь в тред в любом случае, коротко: что сделал или почему нет.",
 		p.slug, p.threadID, p.threadID)
 	return collapseBlank(b.String())
 }

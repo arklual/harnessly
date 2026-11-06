@@ -43,7 +43,7 @@ everyone signed in. Agent visibility maps to levels: `private` none, `team` or `
 A document published from a conversation is bound to it: after the publish the agent sends `docs.bound` with the tab,
 session and working directory (a board's binding stays with the cluster). When a person comments, the hub hands the
 comment to that conversation through the machine with `docs.deliver`, with the quoted place, the last comments of the
-thread and how to answer. The agent answers with `ticksly-doc reply` and `resolve`, which reach the hub as `docs.reply`
+thread and how to answer. The agent answers with the `reply` and `resolve` commands of its document tool, which reach the hub as `docs.reply`
 and show in the thread as "Агент".
 
 A comment the machine could not take (offline, timed out) is tried again every minute; after a day it is marked

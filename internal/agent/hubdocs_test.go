@@ -2,8 +2,12 @@ package agent
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -125,9 +129,27 @@ func TestDocsOnAnObserveLinkNeedTheOptIn(t *testing.T) {
 func TestDocsRefuseWithoutTheHub(t *testing.T) {
 	t.Setenv(docsOptIn, "on")
 	o := startHubAgent(t, rigOptions{observe: true, before: func(h *fakeHub) { h.reject.Store(http.StatusServiceUnavailable) }})
-	waitFor(t, func() bool { o.agent.mu.Lock(); defer o.agent.mu.Unlock(); return o.agent.localToken != "" })
-	if rec := post(o.agent, "/docs/publish", o.agent.localToken, `{"title":"x","content":"x","format":"md"}`); rec.Code != 503 {
-		t.Fatalf("publish with no hub link: %d %s", rec.Code, rec.Body)
+	// The agent writes its token while it starts; read it from agent.json and ask over HTTP, as a CLI does.
+	var local struct {
+		Token string `json:"token"`
+	}
+	waitFor(t, func() bool {
+		raw, err := os.ReadFile(filepath.Join(o.agent.cfg.DataDir, "agent.json"))
+		return err == nil && json.Unmarshal(raw, &local) == nil && local.Token != ""
+	})
+	url := fmt.Sprintf("http://127.0.0.1:%d/docs/publish", o.agent.cfg.Port)
+	var res *http.Response
+	waitFor(t, func() bool {
+		req, _ := http.NewRequest(http.MethodPost, url, strings.NewReader(`{"title":"x","content":"x","format":"md"}`))
+		req.Header.Set(o.agent.cfg.LocalTokenHeader, local.Token)
+		var err error
+		res, err = http.DefaultClient.Do(req)
+		return err == nil
+	})
+	defer res.Body.Close()
+	if res.StatusCode != 503 {
+		body, _ := io.ReadAll(res.Body)
+		t.Fatalf("publish with no hub link: %d %s", res.StatusCode, body)
 	}
 }
 
