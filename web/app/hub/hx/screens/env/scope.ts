@@ -146,6 +146,7 @@ export const layersOfMe = (me: MeEnvResponse): EnvLayer[] => {
             required: g.required,
             defaultOn: g.on,
             position,
+            builtIn: g.builtIn,
           })),
       };
       out.push(l);

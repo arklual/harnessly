@@ -1,6 +1,7 @@
 package env_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -38,6 +39,12 @@ func TestApplyOnTheMachines(t *testing.T) {
 	box.Close()
 	box.Connect()
 	a.s.Eventually("the pending run", func() bool { return len(box.Calls(hubproto.OpEnvRun)) == 2 })
+	// The mark goes once the machine answered; a run whose answer was lost is asked again at the next connection.
+	// The machine's answer reaches the hub a moment after its handler ran: closing the link before that loses it.
+	time.Sleep(300 * time.Millisecond)
+	if n, err := a.s.DB.S().EnvApplyPendingCount(context.Background(), a.org); err != nil || n != 0 {
+		t.Fatalf("the mark after the run: %d %v", n, err)
+	}
 	box.Close()
 	box.Connect()
 	time.Sleep(100 * time.Millisecond)

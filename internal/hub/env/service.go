@@ -50,24 +50,27 @@ type Deps struct {
 	Reg Caller
 	Log *slog.Logger
 	Now func() time.Time
+	// Recommended puts the platform's group «Рекомендованное» into every organization (HUB_ENV_RECOMMENDED).
+	Recommended bool
 }
 
 // Service is the environment and the catalog of the organizations.
 type Service struct {
-	db      *store.DB
-	gate    func(orgs.Handler) httpx.Handler
-	feat    FeatureGate
-	pub     Publisher
-	changed func()
-	reg     Caller
-	push    *Pusher
-	log     *slog.Logger
-	now     func() time.Time
+	recommended bool
+	db          *store.DB
+	gate        func(orgs.Handler) httpx.Handler
+	feat        FeatureGate
+	pub         Publisher
+	changed     func()
+	reg         Caller
+	push        *Pusher
+	log         *slog.Logger
+	now         func() time.Time
 }
 
 // New makes the service.
 func New(d Deps) *Service {
-	s := &Service{db: d.DB, gate: d.Gate, feat: d.Features, pub: d.Publisher, changed: d.Changed, reg: d.Reg, log: d.Log, now: d.Now}
+	s := &Service{db: d.DB, gate: d.Gate, feat: d.Features, pub: d.Publisher, changed: d.Changed, reg: d.Reg, log: d.Log, now: d.Now, recommended: d.Recommended}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -149,7 +152,7 @@ type world struct {
 	choices map[string]map[string]map[string]bool
 }
 
-func loadWorld(ctx context.Context, st store.Store, o store.Org) (*world, error) {
+func loadWorld(ctx context.Context, st store.Store, o store.Org, recommended bool) (*world, error) {
 	w := &world{org: o, teams: map[string][]store.Team{}, teamByID: map[string]store.Team{}, tenantBy: map[string]store.Space{},
 		items: map[string]store.CatalogItem{}}
 	var err error
@@ -179,6 +182,9 @@ func loadWorld(ctx context.Context, st store.Store, o store.Org) (*world, error)
 	}
 	if w.groups, err = st.EnvGroupsOfOrg(ctx, o.ID); err != nil {
 		return nil, err
+	}
+	if recommended {
+		w.addRecommended()
 	}
 	w.choices = map[string]map[string]map[string]bool{}
 	if len(w.groups) > 0 {
@@ -343,7 +349,7 @@ func (r *rights) visibleTenants(w *world) ([]store.Space, error) {
 }
 
 var kindRu = map[string]string{store.CatalogSkill: "скилл", store.CatalogMCP: "MCP", store.CatalogRepo: "репозиторий", store.CatalogDoc: "документ",
-	store.CatalogScript: "скрипт", store.CatalogAccess: "доступ"}
+	store.CatalogScript: "скрипт", store.CatalogAccess: "доступ", store.CatalogPlugin: "плагин", store.CatalogClaudeSettings: "настройки Claude"}
 
 // whereRu says where a layer is, for the title of a change.
 func (w *world) whereRu(layer, scopeID string) string {

@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-06y.recommended.title": "«Recommended» with one switch",
+  "next.whatsNew.2026-11-06y.recommended.text": "Turn on the «Recommended» group in «Environment» and your machine installs Superpowers, Context7, Playwright, Chrome DevTools and economical Claude settings. Turn it off and what was installed stays.",
   "next.whatsNew.2026-11-06x.envGroups.title": "Groups in the environment",
   "next.whatsNew.2026-11-06x.envGroups.text": "Repositories, skills and MCP in the hub’s «Environment» gather into groups. A required group goes to everyone; an optional one each person turns on for themselves.",
   "next.whatsNew.2026-11-06x.envApply.title": "«Apply on the machines»",

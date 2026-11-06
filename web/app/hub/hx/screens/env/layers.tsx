@@ -135,7 +135,7 @@ const Row = ({
         </>
       ) : (
         <>
-          <span className="ev-req__ro">{r.pinned ? 'обязательно' : 'по желанию'}</span>
+          <span className="ev-req__ro">{roLabel(r)}</span>
           {a.onOpen && (
             <span className="ev-go">
               <Icon i="chevron-right" size="sm" />
@@ -145,6 +145,12 @@ const Row = ({
       )}
     </div>
   );
+};
+
+/** What a row nobody here may change says: the platform's own, required, or optional. */
+const roLabel = (r: EnvEntryRow): string => {
+  if (r.lockedReason === 'built_in') return 'от платформы';
+  return r.pinned ? 'обязательно' : 'по желанию';
 };
 
 export const LayerCard = ({

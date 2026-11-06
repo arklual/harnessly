@@ -1,9 +1,18 @@
 import { arr, bool, lit, nullable, num, obj, opt, str, time, day } from './schema';
 
-const catalogKind = lit('skill', 'mcp', 'repo', 'doc', 'script', 'access');
+const catalogKind = lit('skill', 'mcp', 'repo', 'doc', 'script', 'access', 'plugin', 'claude-settings');
 const layerKind = lit('org', 'tenant', 'team');
-const lockedReason = nullable(lit('pinned_by_org', 'pinned_by_tenant', 'no_rights'));
-const kindCounts = obj({ skill: num, mcp: num, repo: num, doc: num, script: opt(num), access: opt(num) });
+const lockedReason = nullable(lit('pinned_by_org', 'pinned_by_tenant', 'no_rights', 'built_in'));
+const kindCounts = obj({
+  skill: num,
+  mcp: num,
+  repo: num,
+  doc: num,
+  script: opt(num),
+  access: opt(num),
+  plugin: opt(num),
+  'claude-settings': opt(num),
+});
 const audience = obj({ mode: lit('tenant', 'teams', 'off'), teams: arr(str) });
 
 export const envSummary = obj({
@@ -39,6 +48,7 @@ export const envGroup = obj({
   required: bool,
   defaultOn: bool,
   position: num,
+  builtIn: bool,
 });
 export const envLayer = obj({
   layer: layerKind,
@@ -155,6 +165,7 @@ export const meEnvGroup = obj({
   on: bool,
   canToggle: bool,
   items: num,
+  builtIn: bool,
 });
 
 const runStatus = lit('running', 'ok', 'error', 'pending');

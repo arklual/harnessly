@@ -24,6 +24,9 @@ const (
 	// CatalogScript is a Linux script the machine runs; CatalogAccess the login of a forge's CLI.
 	CatalogScript = "script"
 	CatalogAccess = "access"
+	// CatalogPlugin and CatalogClaudeSettings change the person's Claude Code (docs/hub/environment.md, «Recommended»).
+	CatalogPlugin         = "plugin"
+	CatalogClaudeSettings = "claude-settings"
 )
 
 // CatalogItem is something an environment can hold: a skill, an MCP server, a repository or a document. OrgID is ""

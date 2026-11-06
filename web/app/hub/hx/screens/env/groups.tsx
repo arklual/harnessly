@@ -54,7 +54,7 @@ export const GroupHead = ({
         <b>{g.name}</b>
         <small>{g.hint || (count === 0 ? 'Пока пусто — перенесите сюда пункты' : `${count} в группе`)}</small>
       </span>
-      {edit && (
+      {edit && !g.builtIn && (
         <>
           {!g.required && (
             <Tipped
@@ -116,6 +116,7 @@ export const GroupHead = ({
           <Switch on={g.defaultOn} label={`Группа «${g.name}»`} onClick={() => void mine(g, !g.defaultOn)} />
         </Tipped>
       )}
+      {edit && g.builtIn && <span className="ev-req__ro">от платформы</span>}
       {!edit && (g.required || !mine) && (
         <span className="ev-req__ro">{g.required ? 'обязательная' : 'по желанию'}</span>
       )}
