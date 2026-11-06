@@ -95,7 +95,7 @@ func Explain(in ExplainInput) []ExplainLine {
 	case m.ActivatesOn(OnAlways) && a.Team:
 		add("activation", false, "asks to be always on, but a team's app is not: turn it on in a chat")
 	case m.ActivatesOn(OnAlways):
-		add("activation", false, "always: on in every new Claude Code chat of this machine; a chat that was open before keeps its own list")
+		add("activation", false, "always: on in every new chat of this machine; a chat that was open before keeps its own list")
 	}
 	if cmd := m.Command(); chatTarget && cmd != "" {
 		add("activation", false, "%s in the chat's field turns it on", cmd)
@@ -111,8 +111,8 @@ func Explain(in ExplainInput) []ExplainLine {
 			}
 		}
 		switch {
-		case c.Provider != "" && c.Provider != "claude":
-			add("chat", true, "this chat runs %s: apps run in Claude Code chats only", c.Provider)
+		case c.Provider != "" && c.Provider != "claude" && c.Provider != "codex":
+			add("chat", true, "this chat runs %s: apps run in Claude Code and Codex chats only", c.Provider)
 		case on:
 			add("chat", false, "on in this chat; the agent took it at its last start")
 		default:

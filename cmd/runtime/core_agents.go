@@ -569,10 +569,10 @@ func (a *coreAgents) Start(r layoutapi.StartRequest) layoutapi.StartResult {
 	return layoutapi.StartResult{Status: res.Status, Body: jsvalue.Stringify(res.Body, "")}
 }
 
-// withAlwaysApps is the launch of a new tab with the apps on in every chat added: only for Claude Code, and only when
-// the request names none of its own (an explicit list is the caller's word).
+// withAlwaysApps is the launch of a new tab with the apps on in every chat added: for the agents that take apps (Claude
+// Code and Codex), and only when the request names none of its own (an explicit list is the caller's word).
 func withAlwaysApps(provider string, l *agents.Launch, always func() []string) *agents.Launch {
-	if provider != "claude" || always == nil || (l != nil && len(l.Apps) > 0) {
+	if (provider != "claude" && provider != "codex") || always == nil || (l != nil && len(l.Apps) > 0) {
 		return l
 	}
 	ids := always()

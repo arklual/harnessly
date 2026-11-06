@@ -82,14 +82,13 @@ func TabFromLayout(tab *jsvalue.Object, cwd string) (ImportTab, bool) {
 			t.AgentSessionID = strings.TrimSuffix(path.Base(t.TranscriptPath), ".jsonl")
 		}
 	}
-	if t.Provider == wire.ProviderClaude {
-		if l := tab.Object("launch"); l != nil {
-			v, _ := l.Get("apps")
-			list, _ := v.([]any)
-			for _, x := range list {
-				if id, ok := x.(string); ok && id != "" {
-					t.Apps = append(t.Apps, id)
-				}
+	// Claude Code and Codex both take apps (HRN-703).
+	if l := tab.Object("launch"); l != nil {
+		v, _ := l.Get("apps")
+		list, _ := v.([]any)
+		for _, x := range list {
+			if id, ok := x.(string); ok && id != "" {
+				t.Apps = append(t.Apps, id)
 			}
 		}
 	}
@@ -208,7 +207,7 @@ func (r *Runtime) Import(tabs []ImportTab, queues map[string][]outbox.LegacyItem
 			TitleSource: wire.TitleFromAgent, CreatedAt: created, LastActivityAt: created, LastPromptAt: created, SeenAt: ms(now),
 			State: wire.AgentState{K: wire.StateUnknown, Since: ms(now)}, Rev: 1,
 			Session: t.Session, TranscriptPath: t.TranscriptPath, AgentSessionID: t.AgentSessionID}
-		if len(t.Apps) > 0 && t.Provider == wire.ProviderClaude && (r.d.AppsOK == nil || r.d.AppsOK(t.Apps) == "") {
+		if len(t.Apps) > 0 && (t.Provider == wire.ProviderClaude || t.Provider == wire.ProviderCodex) && (r.d.AppsOK == nil || r.d.AppsOK(t.Apps) == "") {
 			rec.Apps = append([]string(nil), t.Apps...)
 		}
 		c := newConv(&r.d, rec)

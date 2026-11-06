@@ -1567,6 +1567,18 @@ func TestImportKeepsTheLaunchApps(t *testing.T) {
 	if rec, _ := r.rt.Record("tab-ap2"); len(rec.Apps) != 0 {
 		t.Fatalf("gone app: %v", rec.Apps)
 	}
+	// A Codex tab keeps them too: Codex chats run apps (HRN-703).
+	r.deps = func(d *Deps) { d.AppsOK = func([]string) string { return "" } }
+	r.rt = r.runtime()
+	cx, ok := TabFromLayout(jsvalue.NewObject("id", "tab-ap3", "sessionName", "ws-1-ap3", "panelType", "codex-cli",
+		"launch", jsvalue.NewObject("apps", []any{"acme.meter"})), "/w")
+	if !ok || cx.Provider != wire.ProviderCodex {
+		t.Fatalf("codex tab: %+v", cx)
+	}
+	r.rt.Import([]ImportTab{cx}, nil)
+	if rec, _ := r.rt.Record("tab-ap3"); !slices.Equal(rec.Apps, []string{"acme.meter"}) {
+		t.Fatalf("codex apps: %v", rec.Apps)
+	}
 }
 
 // A new chat, Claude Code or Codex, starts with the apps that ask to be on in every chat.

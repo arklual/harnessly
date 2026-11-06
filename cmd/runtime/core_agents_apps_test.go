@@ -23,8 +23,11 @@ func TestWithAlwaysApps(t *testing.T) {
 	if got := withAlwaysApps("claude", own, always); !slices.Equal(got.Apps, []string{"x.y"}) {
 		t.Fatalf("own apps: %+v", got)
 	}
-	if got := withAlwaysApps("codex", nil, always); got != nil {
+	if got := withAlwaysApps("codex", nil, always); got == nil || !slices.Equal(got.Apps, []string{"acme.meter"}) {
 		t.Fatalf("codex: %+v", got)
+	}
+	if got := withAlwaysApps("terminal", nil, always); got != nil {
+		t.Fatalf("terminal: %+v", got)
 	}
 	if got := withAlwaysApps("claude", nil, func() []string { return nil }); got != nil {
 		t.Fatalf("none: %+v", got)
