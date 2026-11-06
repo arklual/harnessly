@@ -514,8 +514,7 @@ export class AppBridge {
         return {};
       case 'harnessly/storage.get': {
         const read = (await this.need('storage')('get', scope(), str('key', 256))) as
-          | { value?: unknown; version?: number }
-          | undefined;
+          { value?: unknown; version?: number } | undefined;
         return { value: read?.value ?? null, version: read?.version ?? 0 };
       }
       case 'harnessly/storage.set': {

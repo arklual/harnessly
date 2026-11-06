@@ -22,7 +22,7 @@ describe('storage changes', () => {
     expect(parseStorageChange('{"app":"a.b"}')).toBeNull();
   });
 
-  it("goes to the views of the app that changed, of this chat, that hold the storage right", () => {
+  it('goes to the views of the app that changed, of this chat, that hold the storage right', () => {
     expect(reaches(change(), viewer)).toBe(true);
     expect(reaches(change({ scope: 'install', owner: '' }), viewer)).toBe(true);
     expect(reaches(change({ scope: 'space', owner: '' }), viewer)).toBe(true);

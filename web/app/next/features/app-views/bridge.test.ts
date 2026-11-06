@@ -291,7 +291,12 @@ describe('AppBridge: what the manifest grants', () => {
   it('no longer has the flow and data methods', async () => {
     const r = rig([]);
     await r.start();
-    for (const method of ['harnessly/flow.status', 'harnessly/flow.go', 'harnessly/data.get', 'harnessly/data.set']) {
+    for (const method of [
+      'harnessly/flow.status',
+      'harnessly/flow.go',
+      'harnessly/data.get',
+      'harnessly/data.set',
+    ]) {
       await r.call(method, {}, method);
       expect(r.last()?.error.code, method).toBe(-32601);
     }
@@ -365,16 +370,16 @@ describe('AppBridge: what the manifest grants', () => {
     await r.call('harnessly/storage.set', { scope: 'space', key: 'k', value: 1 });
     expect(r.last()?.error.data.code).toBe('permission_denied');
     await r.call('harnessly/storage.get', { scope: 'space', key: 'k' }, 2);
-    expect(r.last()?.result).toEqual({ value: null });
+    expect(r.last()?.result).toEqual({ value: null, version: 0 });
     const w = rig(['storage', 'storage.space.write'], { storage });
     await w.start();
     await w.call('harnessly/storage.set', { scope: 'space', key: 'k', value: 1 });
-    expect(w.last()?.result).toEqual({});
-    expect(storage).toHaveBeenCalledWith('set', 'space', 'k', 1);
+    expect(w.last()?.result).toEqual({ version: 0 });
+    expect(storage).toHaveBeenCalledWith('set', 'space', 'k', 1, undefined);
   });
 
   it('a document open for reading is read, not changed: its storage and boards refuse writes, the rest works', async () => {
-    const storage = vi.fn(async () => 'v');
+    const storage = vi.fn(async () => ({ value: 'v', version: 0 }));
     const sinopia = vi.fn(async () => ({}));
     const r = rig(
       ['storage', 'sinopia.read', 'sinopia.write'],
@@ -394,9 +399,9 @@ describe('AppBridge: what the manifest grants', () => {
     expect(sinopia).not.toHaveBeenCalled();
     // Reading goes on, and the view's other storage is its own.
     await r.call('harnessly/storage.get', { scope: 'doc', key: 'board' }, 4);
-    expect(r.last()?.result).toEqual({ value: 'v' });
+    expect(r.last()?.result).toEqual({ value: 'v', version: 0 });
     await r.call('harnessly/storage.set', { scope: 'user', key: 'zoom', value: 2 }, 5);
-    expect(r.last()?.result).toEqual({});
+    expect(r.last()?.result).toEqual({ version: 0 });
     // The view is told at the handshake.
     const fresh = rig([], {}, { readOnly: true });
     await fresh.call('ui/initialize', {}, 'init');
