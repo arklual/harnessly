@@ -65,6 +65,8 @@ type appView struct {
 	// have no value yet: the app is «ждёт секрет».
 	Setup   bool     `json:"setup"`
 	Waiting []string `json:"waiting"`
+	// AppState is ready, waiting, failed or disabled, with the reason the page says in words (HRN-693).
+	apps.AppState
 	// WaitingConnections are the connections (catalog ids) the app's servers name that the person has not made or not
 	// signed in to: the app is «ждёт вход», its «О приложении» offers «Подключить». Its chat does not fail; those servers
 	// are left out of the launch.
@@ -246,6 +248,8 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 				v.Waiting = a.Manifest.WaitingFor(func(name string) bool { return store.HasApp(a.ID, name) })
 			}
 			v.WaitingConnections = waitingConnections(mcpFor(d), reg, a)
+			_, readErr := os.Stat(filepath.Join(a.Dir, apps.ManifestPath))
+			v.AppState = apps.StateOf(a, version, readErr, v.Waiting, v.WaitingConnections)
 			out = append(out, v)
 		}
 		return out, nil
