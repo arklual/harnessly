@@ -892,12 +892,19 @@
   opacity: 1;
   background: var(--hx-danger);
 }
-.hx-hubenv__status {
+.hx-ext__desc.hx-hubenv__status {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
 }
-.hx-hubenv__status[data-status='error'] {
+.hx-ext__desc.hx-hubenv__status > [data-i] {
+  flex: none;
+  margin-top: 2px;
+}
+.hx-ext__desc.hx-hubenv__status[data-status='error'] {
   color: var(--hx-danger);
 }
 .hx-ext__text {

@@ -44,8 +44,10 @@ const HubEnvSection = ({ items, canSwitch, busy, off, onSwitch }: IHubEnvSection
                 </div>
                 <div className="hx-ext__desc hx-hubenv__status" data-status={item.status}>
                   <Icon name={STATUS_ICON[item.status]} size="sm" />
-                  {t(`next.settings.hubEnv.status.${item.status}`)}
-                  {item.status === 'error' && item.message ? `: ${item.message}` : ''}
+                  <span>
+                    {t(`next.settings.hubEnv.status.${item.status}`)}
+                    {item.status === 'error' && item.message ? `: ${item.message}` : ''}
+                  </span>
                 </div>
               </div>
               <Spin />
