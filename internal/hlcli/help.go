@@ -128,6 +128,9 @@ TRACKERS AND WIKIS (the person's Jira, Confluence, YouTrack, Linear, GitLab, Git
   harnessly issue KEY|URL [--conn ID]
                                     one issue with its description and last comments; a link is read by the
                                     connection it belongs to
+  harnessly mrs [--conn ID] [--state opened|merged|closed|all] [--limit N] TEXT...
+                                    merge requests of the GitLab connection whose title or description has TEXT
+                                    (up to 10): project!iid, state, pipeline, title, link
   harnessly pages [--conn ID] TEXT...   search wiki pages;  harnessly page ID|URL [--conn ID]   read one
                                     Never ask for a tracker's token: if a service is not connected, ask the person to
                                     connect it in Settings → Connections.
@@ -294,6 +297,7 @@ Running it again updates in place and doubles nothing. Other options go to the s
 	"connections": connectionsHelp,
 	"issues":      connectionsHelp,
 	"issue":       connectionsHelp,
+	"mrs":         connectionsHelp,
 	"pages":       connectionsHelp,
 	"page":        connectionsHelp,
 	"tab": `harnessly tab list|create|send|status|result|close
@@ -408,7 +412,7 @@ and say so, or stop and leave the question for the person.
 	"api-guide":  "harnessly api-guide\n\nPrint the runtime's HTTP API for agents: the /api/cli routes with their payloads.\n",
 }
 
-const connectionsHelp = `harnessly connections | issues | issue | pages | page
+const connectionsHelp = `harnessly connections | issues | issue | mrs | pages | page
 
 The person's trackers, wikis and code hosts are connected in Settings → Connections (Jira, Confluence, YouTrack, Linear,
 GitLab, GitHub, …, in the cloud or on their own servers). These commands read them through the runtime: you never hold
@@ -420,6 +424,7 @@ their tokens. Reads only.
   harnessly issues --native 'project = ABC AND status = "In Review"'   a query in the product's own language
   harnessly issue ABC-12                      a key of the primary tracker (--conn for another one)
   harnessly issue https://acme.atlassian.net/browse/ABC-12   a link: the connection that owns it answers
+  harnessly mrs --state opened HRN-796       merge requests that name a task, with their pipelines (GitLab)
   harnessly pages onboarding checklist        search the primary wiki
   harnessly page https://acme.atlassian.net/wiki/spaces/ENG/pages/123456/Runbook
 

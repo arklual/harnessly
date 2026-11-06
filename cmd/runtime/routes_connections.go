@@ -26,9 +26,9 @@ import (
 //
 //	GET|POST <platform>/connections, POST <platform>/connections/detect, GET <platform>/connections/resolve,
 //	PATCH|DELETE <platform>/connections/<id>, POST <platform>/connections/<id>/check,
-//	GET <platform>/connections/<id>/projects|issues|issue|pages|page
+//	GET <platform>/connections/<id>/projects|issues|issue|mrs|pages|page
 //	                                     the person's page: a page session, same origin
-//	GET /api/cli/connections, /api/cli/connections/resolve, /api/cli/connections/<id>/projects|issues|issue|pages|page
+//	GET /api/cli/connections, /api/cli/connections/resolve, /api/cli/connections/<id>/projects|issues|issue|mrs|pages|page
 //	                                     an agent of this machine: the cli-token (harnessly connections, issues, …);
 //	                                     reads only
 //
@@ -362,7 +362,7 @@ func connectionRoutesOf(d deps, cs *connections.Service) []gate.Route {
 		connJSON(w, http.StatusOK, out)
 	}
 
-	// read answers the reads of one connection: projects, issues, issue, pages, page.
+	// read answers the reads of one connection: projects, issues, issue, mrs, pages, page.
 	read := func(w http.ResponseWriter, r *http.Request, id, what string) {
 		c, err := cs.Get(id)
 		if err != nil {
@@ -394,6 +394,20 @@ func connectionRoutesOf(d deps, cs *connections.Service) []gate.Route {
 					return
 				}
 				out, err = src.Issue(ctx, k)
+			}
+			if err != nil {
+				agent.Log("info", "connections: read failed", agent.F{K: "id", V: c.ID}, agent.F{K: "kind", V: string(c.Kind)},
+					agent.F{K: "what", V: what}, agent.F{K: "reason", V: connReason(err)})
+				connRefusal(w, err, nil)
+				return
+			}
+		case "mrs":
+			src, err := cs.Code(c)
+			if err == nil {
+				key = "mrs"
+				qu := queryOf(r)
+				qu.State = r.URL.Query().Get("state")
+				out, err = src.MergeRequests(ctx, qu)
 			}
 			if err != nil {
 				agent.Log("info", "connections: read failed", agent.F{K: "id", V: c.ID}, agent.F{K: "kind", V: string(c.Kind)},
@@ -441,6 +455,10 @@ func connectionRoutesOf(d deps, cs *connections.Service) []gate.Route {
 		case []connections.Page:
 			if v == nil {
 				out = []connections.Page{}
+			}
+		case []connections.MergeRequest:
+			if v == nil {
+				out = []connections.MergeRequest{}
 			}
 		}
 		connJSON(w, http.StatusOK, map[string]any{key: out})
