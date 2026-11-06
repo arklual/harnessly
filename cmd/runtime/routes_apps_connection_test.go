@@ -182,3 +182,57 @@ func TestAppProxyGoesToTheConnectionOnlyWithTheAgreement(t *testing.T) {
 		t.Fatalf("with the agreement: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// «Настройка» of an app lists the connections its servers go through and lets the person allow and take back each; the
+// page route needs the page's session (the agent has none).
+func TestSetupAllowsTheAppAConnection(t *testing.T) {
+	data := t.TempDir()
+	d := deps{DataDir: data, Home: t.TempDir(), CLI: &gate.CLIToken{DataDir: data, Headers: []string{"x-cli-token"}},
+		SessionOK: func(r *http.Request) bool { return r.Header.Get("X-Test-Session") == "yes" }}
+	sf := safeFor(d)
+	t.Cleanup(sf.files.Close)
+	reg := apps.Open(data)
+	pkg := filepath.Join(t.TempDir(), "tracker")
+	if err := apps.Scaffold(pkg, "acme.tracker", "Tracker", "chat"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pkg, ".mcp.json"), []byte(`{"mcpServers":{"linear":{"type":"http","connection":"linear"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ps, err := reg.Install(pkg, apps.InstallOptions{Dev: true, HostVersion: "0.17.0"}); err != nil {
+		t.Fatalf("%v %v", err, ps)
+	}
+	routes := appSetupRoutes(d, reg, apps.OpenStorage(data))
+	post := func(path, body string, session bool) (int, setupAnswer) {
+		r := httptest.NewRequest(http.MethodPost, platformAPI+path, strings.NewReader(body))
+		if session {
+			r.Header.Set("X-Test-Session", "yes")
+		}
+		w := httptest.NewRecorder()
+		for _, rt := range routes {
+			if rt.Match(r) {
+				rt.Handler.ServeHTTP(w, r)
+				break
+			}
+		}
+		var out setupAnswer
+		_ = json.Unmarshal(w.Body.Bytes(), &out)
+		return w.Code, out
+	}
+	code, got := post("/apps/setup", `{"id":"acme.tracker"}`, true)
+	if code != http.StatusOK || len(got.Connections) != 1 || got.Connections[0].ID != "linear" || got.Connections[0].Granted || got.Connections[0].Connected {
+		t.Fatalf("read: %d %+v", code, got.Connections)
+	}
+	if code, _ := post("/apps/setup/connection", `{"id":"acme.tracker","name":"linear"}`, false); code != http.StatusUnauthorized || reg.ConnectionGranted("acme.tracker", "linear") {
+		t.Fatalf("without a session: %d", code)
+	}
+	if code, got := post("/apps/setup/connection", `{"id":"acme.tracker","name":"linear"}`, true); code != http.StatusOK || !got.Connections[0].Granted {
+		t.Fatalf("allow: %d %+v", code, got.Connections)
+	}
+	if code, _ := post("/apps/setup/connection", `{"id":"acme.tracker","name":"github"}`, true); code != http.StatusNotFound {
+		t.Fatalf("a connection the app does not name: %d", code)
+	}
+	if code, got := post("/apps/setup/connection", `{"id":"acme.tracker","name":"linear","remove":true}`, true); code != http.StatusOK || got.Connections[0].Granted {
+		t.Fatalf("take back: %d %+v", code, got.Connections)
+	}
+}

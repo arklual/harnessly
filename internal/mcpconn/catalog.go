@@ -89,6 +89,14 @@ func catalogEntry(id string) (CatalogEntry, bool) {
 	return CatalogEntry{}, false
 }
 
+// CatalogName is the name the catalog gives the entry id; the id itself for one it does not know.
+func CatalogName(id string) string {
+	if e, ok := catalogEntry(id); ok && e.Name != "" {
+		return e.Name
+	}
+	return id
+}
+
 // KnownCatalogID says whether id is one of the catalog's entries.
 func KnownCatalogID(id string) bool {
 	_, ok := catalogEntry(id)
