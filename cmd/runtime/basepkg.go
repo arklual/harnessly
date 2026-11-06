@@ -99,6 +99,15 @@ func loadBusy() bool {
 	return l > float64(runtime.NumCPU()*2)
 }
 
+// askBasepkg asks for the base package now: the root service where there is one, and the speech model.
+func askBasepkg(dataDir string) error {
+	go prefetchVoice(dataDir)
+	if os.Getenv("HARNESSLY_BASEPKG_STATE") == "" {
+		return nil
+	}
+	return basepkg.Ask(basepkgInbox(dataDir), time.Now())
+}
+
 func basepkgRoutes(d deps) []gate.Route {
 	base := platformAPI + "/basepkg"
 	ok := func(w http.ResponseWriter, r *http.Request, method string) bool {
@@ -121,14 +130,7 @@ func basepkgRoutes(d deps) []gate.Route {
 			secretJSON(w, http.StatusOK, basepkgView(d.DataDir))
 		}
 	}
-	// ask starts the service (where there is one) and the personal part.
-	ask := func() error {
-		go prefetchVoice(d.DataDir)
-		if os.Getenv("HARNESSLY_BASEPKG_STATE") == "" {
-			return nil
-		}
-		return basepkg.Ask(inbox, time.Now())
-	}
+	ask := func() error { return askBasepkg(d.DataDir) }
 	run := func(w http.ResponseWriter, r *http.Request) {
 		if !ok(w, r, http.MethodPost) {
 			return

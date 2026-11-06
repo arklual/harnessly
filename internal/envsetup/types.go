@@ -64,6 +64,9 @@ type Runner struct {
 	Poll time.Duration
 	// Log is the runtime's log: level, message, key/value pairs.
 	Log func(level, msg string, kv ...string)
+	// OnUpdate is told when the hub asks for an update run («Применить на машинах»): the runtime asks the base package
+	// for a look of its own then. nil: nothing.
+	OnUpdate func()
 
 	// secretsWaited: the secrets a finished run waits for, and the list's hash it was for.
 	waited     []string
