@@ -221,6 +221,8 @@ func (c *cli) run(args []string) error {
 		return c.secret(rest)
 	case "supervise":
 		return c.supervise(rest)
+	case "install":
+		return c.install(rest)
 	case "site", "sites":
 		return c.site(rest)
 	case "app", "apps":
