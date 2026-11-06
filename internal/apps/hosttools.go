@@ -61,6 +61,8 @@ func (HostTools) Tools() []any {
 			jsvalue.NewObject("app", app, "key", str("The key.")), "key"),
 		tool("data_set", "Write what the app keeps for this chat under a key; the value is any JSON. The area is small (256 KB).",
 			jsvalue.NewObject("app", app, "key", str("The key."), "value", jsvalue.NewObject("description", "Any JSON value.")), "key", "value"),
+		tool("settings_get", "Read the app's settings: the values the person saved in its form over the defaults (the same a view reads with hl.settings.get()). Secrets are not among them and cannot be read.",
+			jsvalue.NewObject("app", app)),
 		tool("ask", "Put a choice to the person in the app's view and wait for the answer (up to ten minutes). Returns the option picked, or 'cancelled'.",
 			jsvalue.NewObject("app", app, "question", str("What to decide, one short sentence."),
 				"options", jsvalue.NewObject("type", "array", "items", jsvalue.NewObject("type", "string"),
@@ -85,7 +87,7 @@ func (HostTools) Tools() []any {
 }
 
 func (HostTools) Has(name string) bool {
-	return slices.Contains([]string{"open", "data_get", "data_set", "ask", "widget_show", "widget_render"}, name) || isSinopiaTool(name)
+	return slices.Contains([]string{"open", "data_get", "data_set", "settings_get", "ask", "widget_show", "widget_render"}, name) || isSinopiaTool(name)
 }
 
 func refuse(msg string) *jsvalue.Object { return mcpserver.TextResult("refused: "+msg, true) }
@@ -119,6 +121,13 @@ func (t HostTools) Call(ctx context.Context, name string, args *jsvalue.Object) 
 	switch name {
 	case "open":
 		return t.open(installed, text("view"))
+	case "settings_get":
+		values, err := t.Storage.Settings(installed.Manifest, app)
+		if err != nil {
+			return refuse("the app's settings could not be read")
+		}
+		raw, _ := json.Marshal(values)
+		return mcpserver.TextResult(string(raw), false)
 	case "data_get":
 		raw, ok, err := t.Storage.Get(app, ScopeChat, t.Conv, text("key"))
 		switch {

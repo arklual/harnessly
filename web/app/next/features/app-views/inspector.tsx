@@ -8,6 +8,7 @@ import {
   type IAppView,
   type IInstalledApp,
 } from '@/next/features/app-views/api';
+import AppSetup from '@/next/features/app-views/app-setup';
 import { clearLog, logKey, useBridgeLog } from '@/next/features/app-views/bridge-log';
 import type { IBridgeLogEntry, TStorageScope, TTarget } from '@/next/features/app-views/bridge';
 import { clock } from '@/next/i18n/format';
@@ -150,6 +151,7 @@ const AppInspector = ({
         </div>
         {showsUnwalled(app, agentWalled) && <p className="hx-insp__warn">{t('next.inspector.unwalled')}</p>}
       </div>
+      <AppSetup machine={machine} app={app} />
       <div className="hx-insp__sec">
         <h3 className="hx-insp__h">{t('next.inspector.rights')}</h3>
         {app.permissions.length === 0 ? (

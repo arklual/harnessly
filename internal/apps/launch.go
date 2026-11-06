@@ -44,6 +44,9 @@ type Launcher struct {
 	// AgentToken issues the token of one launch (gate.CLIToken.IssueAgent), which the routes that change the apps
 	// refuse; the agent's CLI reads it from the file HARNESSLY_CLI_TOKEN_FILE names. nil gives the agent none (a test).
 	AgentToken func(session string, ttl time.Duration) (string, error)
+	// Secrets are the machine's safe, for the ${secret:<name>} an app's .mcp.json names (launch_secrets.go); nil leaves
+	// the servers that name one out of the launch.
+	Secrets SecretSource
 }
 
 // AgentTokenTTL is how long the token of a launch holds. A chat that runs longer is given a new one when the agent
@@ -87,6 +90,7 @@ func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps,
 		return out, err
 	}
 	snap := Snapshot{Protected: protected}
+	dir := filepath.Join(l.Registry.Root, "launch")
 	for _, id := range ids {
 		a, err := l.Registry.Get(id)
 		if err != nil {
@@ -95,7 +99,11 @@ func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps,
 		if a.Manifest == nil || !a.Manifest.HasTarget(TargetChat) {
 			return out, fmt.Errorf("app %s does not work in a chat", id)
 		}
-		out.PluginDirs = append(out.PluginDirs, a.Dir)
+		pluginDir, err := l.pluginDir(dir, a)
+		if err != nil {
+			return out, fmt.Errorf("app %s: %w", id, err)
+		}
+		out.PluginDirs = append(out.PluginDirs, pluginDir)
 		snap.Apps = append(snap.Apps, SnapshotApp{ID: a.ID, Name: a.Manifest.Name, Tools: toolsOf(a.Manifest)})
 		text, err := instructions(a)
 		if err != nil {
@@ -105,7 +113,6 @@ func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps,
 			fmt.Fprintf(&prompt, "## App: %s (%s)\n\n%s\n\n", a.Manifest.Name, a.ID, text)
 		}
 	}
-	dir := filepath.Join(l.Registry.Root, "launch")
 	if prompt.Len() > 0 {
 		body := "# Apps on in this chat\n\nThe person turned these apps on in this chat. Keep to what each says; a tool the app " +
 			"does not allow is refused by its guard, and some calls wait for the person to confirm.\n\n" + prompt.String()

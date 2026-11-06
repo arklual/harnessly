@@ -47,6 +47,10 @@ type appView struct {
 	// them only in a document the app is on in.
 	Sinopia *apps.Sinopia `json:"sinopia,omitempty"`
 	Dev     bool          `json:"dev,omitempty"`
+	// Setup: the app has settings or secrets, so «О приложении» draws their form. Waiting are the required secrets that
+	// have no value yet: the app is «ждёт секрет».
+	Setup   bool     `json:"setup"`
+	Waiting []string `json:"waiting"`
 	// Team: the app is the team's, installed for everybody by an owner; Channel is the channel an install follows.
 	Team        bool   `json:"team,omitempty"`
 	Channel     string `json:"channel,omitempty"`
@@ -78,6 +82,10 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 	}
 	if v.Permissions == nil {
 		v.Permissions = []string{}
+	}
+	v.Waiting = []string{}
+	if m := a.Manifest; m != nil {
+		v.Setup = len(m.Settings) > 0 || len(m.Secrets) > 0
 	}
 	v.MCPServers = []string{}
 	v.PluginParts = []string{}
@@ -162,7 +170,12 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		}
 		out := make([]appView, 0, len(installed))
 		for _, a := range installed {
-			out = append(out, viewOfApp(a, withDir))
+			v := viewOfApp(a, withDir)
+			if a.Manifest != nil && len(a.Manifest.Secrets) > 0 {
+				store := safeFor(d).store
+				v.Waiting = a.Manifest.WaitingFor(func(name string) bool { return store.HasApp(a.ID, name) })
+			}
+			out = append(out, v)
 		}
 		return out, nil
 	}
@@ -331,6 +344,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 	}
 
 	routes := append(appBridgeRoutes(d, reg, storage, viewServer, chats), appAskRoutes(d, appAsks)...)
+	routes = append(routes, appSetupRoutes(d, reg, storage)...)
 	routes = append(routes, sinopiaRoutes(d, reg, viewServer)...)
 	routes = append(routes, kindRoutes(d, reg)...)
 	routes = append(routes, appWidgetRoutes(d, reg, widgets, chats)...)

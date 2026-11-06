@@ -50,6 +50,7 @@ var methodPermission = map[string]string{
 	"harnessly/storage.set":         "storage",
 	"harnessly/storage.delete":      "storage",
 	"harnessly/storage.keys":        "storage",
+	"harnessly/settings.get":        "",
 	"harnessly/notify":              "notify",
 	"harnessly/files.read":          "files.read",
 	"harnessly/files.write":         "files.write",

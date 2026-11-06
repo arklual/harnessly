@@ -40,7 +40,8 @@ flowchart TB
 | Data shared by that program and a view | Files of the chat's folder | `trusted`, `files.*` |
 | A value stored per person, seen by a view and the agent | `hl.storage.chat` and `app.data_*` | any |
 | A secret for the agent | `harnessly secret`, see [Agents](05-agents.md#secrets) | any |
-| A secret per install, handed to a view or a server | **Not supported** | |
+| A secret per install, for your server | Manifest `secrets` and `${secret:name}` in the `headers` of `.mcp.json`; see [Secrets, once more](#secrets-once-more) | `declarative` or `sandboxed` (remote), `trusted` (local, in `env`) |
+| Choices the person makes once for the app | Manifest `settings`, read with `hl.settings.get()` | any |
 
 ## A remote MCP server
 
@@ -69,8 +70,7 @@ What `hl.tools.call` does:
   and a public address only. Loopback, private ranges, link-local and carrier-grade NAT (`100.64.0.0/10`) are `network_denied`; other schemes and `command` servers are `policy_blocked`. No
   proxy, no redirects.
 - Each call is a new connection: `initialize`, `notifications/initialized`, `tools/call`. 30 s overall, a 4 MB answer, JSON or an event stream.
-- **A header containing `${` is not sent** on this path. Literal headers are, and anyone holding the package reads them. So a view's call cannot carry a per-person secret: authorize by what your
-  server knows, or by a token the person signs in for (below). In the agent's use of the same server, `${VAR}` is Claude Code's expansion from its environment.
+- **A header with `${secret:name}` is filled by the machine** from the app's secret of that name; the view never holds the value. Any other header containing `${` is not sent. Literal headers are sent, and anyone holding the package reads them, so keep tokens out of them. If a secret has no value yet, the call is refused and the app waits for it. In the agent's use of the same server, `${VAR}` is Claude Code's expansion from its environment, and `${secret:name}` is filled by the host.
 - You get the raw MCP result. `isError: true` is not an error of the call: check it.
 - Failures arrive as a word only: `host_unavailable` for unreachable and timeout, `policy_blocked` for refusals and a JSON-RPC error.
 
@@ -163,11 +163,26 @@ show one without a tool call, use a [widget](02-views.md#widgets-in-the-chat).
 
 | Where | Today |
 | --- | --- |
-| Manifest `secrets` | Nothing reads them |
+| Manifest `secrets` + `permissions: ["secrets:name"]` | The person puts the value into the machine's safe from «О приложении» (`app/<id>/<name>`). Neither a view nor the agent can read it |
+| A header with `${secret:name}`, agent's use and `hl.tools.call` | The machine writes the value into the header when the chat starts (or the call is made). A new value needs no reinstall: it is read at the next launch |
+| `${secret:name}` in `env` of a local server | Same, for a `trusted` app only. Not in `args` (a command line shows in the process list) and not in the `url` |
+| A required secret without a value | The app is «ждёт секрет» in «О приложении». The chat starts; the servers that need the secret are left out |
 | A header with `${VAR}`, agent's use | Claude Code expands it from the agent's environment |
 | A header with `${VAR}`, `hl.tools.call` | The header is not sent |
 | The agent | `harnessly secret run --env VAR=name -- command` |
 | A view | A token the person gave it, in `hl.storage.user` |
 | A local server | It inherits the agent's environment, and may run `harnessly secret run` like the agent. Not tested from inside the runtime's wall |
+
+The config Claude loads for an app with a secret is a copy of the package folder made for the launch (links to the real files, and a `.mcp.json` with the values, mode 0600); the installed package is never changed. The agent's tools, prompt and policy hold no value, but a chat's agent runs as the person and can read the files of its own launch: the secret is out of its sight, not out of an attack by a hostile one.
+
+### Settings
+
+```json
+"settings": {"type": "object", "required": ["region"], "properties": {
+  "region": {"type": "string", "title": "Region", "enum": ["eu", "us"], "default": "eu"},
+  "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10}}}
+```
+
+The form is in «О приложении»; a view reads `await hl.settings.get()` and the agent calls the host tool `settings_get`. Types other than `string`, `number`, `integer` and `boolean` are refused by the validator.
 
 Next: [the worked example](08-worked-example.md).

@@ -94,7 +94,6 @@ flowchart TD
 
 | Что | Состояние |
 | --- | --- |
-| Поля манифеста `secrets`, `settings` | Проверяются, иначе не используются: формы установки нет, значение прочитать нечем |
 | Поля манифеста `backend.url`, `when`, `storage`, `activation.template`, `views[].height` | Проверяются, не используются |
 | `activation.on`: `manual` | Проверяется, ничего не включает (`view` не пропускается). Действуют `document`, `always`, `command:/x` и `openView` |
 | `agent.skills`, `agent.context`, `agent.validators`, `agent.flow`, `agent.exclusive` | Проверяются, не используются. Claude Code грузит всё из `skills/`, что бы ни было в списке |

@@ -5,6 +5,7 @@ import { slotLeases } from '@/next/features/pane/slot-lease';
 import { openPreview } from '@/next/core/net/preview';
 import {
   callFiles,
+  callSettings,
   callSinopia,
   callStorage,
   callTool,
@@ -248,6 +249,10 @@ const AppFrame = ({
       storage: (op, scope, k, value) => {
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
         return callStorage(machine, { session, op, scope, key: k, value });
+      },
+      settings: () => {
+        if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
+        return callSettings(machine, session);
       },
       files: (op, path, text) => {
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');

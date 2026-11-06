@@ -423,6 +423,14 @@ func (m *Manifest) Check() Problems {
 		var schema map[string]any
 		if err := json.Unmarshal(m.Settings, &schema); err != nil || schema["type"] != "object" {
 			add("settings", "must be a JSON Schema of an object")
+		} else {
+			for _, f := range m.SettingFields() {
+				switch f.Type {
+				case "string", "number", "integer", "boolean":
+				default:
+					add("settings.properties."+f.Name, "the type %q is not drawn by the form: use string, number, integer or boolean", f.Type)
+				}
+			}
 		}
 	}
 
