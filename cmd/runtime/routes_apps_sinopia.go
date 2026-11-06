@@ -89,8 +89,8 @@ func (l libraryDocs) Patch(project string, ops []design.DocOp, who design.DocAct
 	return l.lib.DocPatch(project, ops, who, time.Now())
 }
 
-func (l libraryDocs) AddBoard(project, title string, src []byte, who design.DocActor) (design.DocPageRef, error) {
-	p, err := l.lib.DocAddBoard(project, title, src, who, time.Now())
+func (l libraryDocs) AddBoard(project, title string, src []byte, tpl *design.DocTemplate, who design.DocActor) (design.DocPageRef, error) {
+	p, err := l.lib.DocAddBoard(project, title, src, tpl, who, time.Now())
 	if err != nil {
 		return design.DocPageRef{}, err
 	}
