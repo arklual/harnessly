@@ -1,11 +1,9 @@
 {
-  "next.chatapps.label": "Приложения этого чата",
-  "next.chatapps.off": "Выключить «{name}» в этом чате",
   "next.chatapps.failed": "Не удалось изменить приложения чата",
   "next.chatapps.loadFailed": "Не удалось загрузить приложения",
-  "next.chatapps.none": "Нечего включать: все подходящие приложения уже включены",
+  "next.chatapps.none": "Нет приложений, которые работают в чате",
   "next.chatapps.title": "Приложение",
-  "next.chatapps.hint": "Включить в этом чате",
+  "next.chatapps.hint": "Включить или выключить в этом чате",
   "next.chatapps.all": "Все приложения",
   "next.sidebar.appsAll": "Все приложения",
   "next.appview.confirmNo": "Отмена",
