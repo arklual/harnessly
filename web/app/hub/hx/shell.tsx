@@ -6,6 +6,7 @@ import { useTheme } from '@kit';
 
 import { navigate } from '../lib/router';
 import { useSession } from '../lib/session';
+import { useSignOut } from '../screens/home';
 import { useOrg } from '../org/context';
 import { ROLE_LABEL, type TenantRef } from '../org/types';
 import { navOf } from './nav';
@@ -279,6 +280,7 @@ const User = () => {
   const { shell } = useOrg();
   const { resolved, setMode } = useTheme();
   const { viewer } = shell;
+  const signOut = useSignOut();
   return (
     <div className="hx-user">
       <button
@@ -302,6 +304,16 @@ const User = () => {
         onClick={() => setMode(resolved === 'dark' ? 'light' : 'dark')}
       >
         <Icon i={resolved === 'dark' ? 'sun' : 'moon'} />
+      </Btn>
+      <Btn
+        className="hx-user__theme"
+        variant="ghost"
+        size="sm"
+        shape="icon"
+        aria-label="Выйти"
+        onClick={signOut}
+      >
+        <Icon i="log-out" />
       </Btn>
     </div>
   );
