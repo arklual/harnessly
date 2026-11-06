@@ -31,35 +31,29 @@ interface IOffer {
   ask: (tool: IPageTool, shownArgs: string) => Promise<boolean>;
 }
 
-const json = (v: unknown): string => {
-  try {
-    return JSON.stringify(v) ?? 'null';
-  } catch {
-    return '?';
-  }
-};
-const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}…` : s);
-/** At most this many arguments are asked about; a call with more is refused rather than shown in part. */
-export const MAX_SHOWN_ARGS = 16;
+/** At most this many characters of arguments are asked about; a longer call is refused rather than shown in part. */
+export const MAX_SHOWN_ARGS = 1500;
+// Characters that turn or break a line of text: a key or a value with them could make the dialog say something else.
+const MISLEADING = /[\u0000-\u0008\u000b-\u001f\u007f\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
 
 /**
- * The arguments of a call as the confirm dialog shows them: every key on a line of its own, only a long value cut, so
- * no argument can hide behind another. null when they cannot all be shown: the call is then refused, not asked.
+ * The arguments of a call as the confirm dialog shows them: the whole JSON, nothing cut, so the person sees exactly
+ * what runs. null when it cannot be shown whole and plainly: the call is then refused, not asked.
  */
 export const argsText = (args: unknown): string | null => {
-  if (args === undefined || args === null) return '—';
-  if (typeof args !== 'object' || Array.isArray(args)) {
-    const text = json(args);
-    return text.length > 200 ? null : text;
+  let text: string;
+  try {
+    text = JSON.stringify(args ?? {}, null, 2) ?? 'null';
+  } catch {
+    return null;
   }
-  const entries = Object.entries(args);
-  if (entries.length === 0) return '—';
-  if (entries.length > MAX_SHOWN_ARGS) return null;
-  return entries.map(([k, v]) => `${cut(k, 40)}: ${cut(json(v), 80)}`).join('\n');
+  if (text.length > MAX_SHOWN_ARGS || MISLEADING.test(text)) return null;
+  return text;
 };
 
 /** The answer to a call whose arguments are too many to show the person. */
-export const UNSHOWABLE = 'the arguments are too many to ask the person about; pass fewer';
+export const UNSHOWABLE =
+  'the arguments are too long or hold characters that cannot be shown to the person; pass shorter, plain ones';
 
 /** The answer to a call the person did not allow. */
 export const DECLINED = 'the person did not allow this action';

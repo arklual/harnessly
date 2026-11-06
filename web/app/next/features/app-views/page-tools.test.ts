@@ -62,19 +62,18 @@ describe('page tools of a chat (HRN-808)', () => {
     await vi.waitFor(() =>
       expect(sent.answers).toContainEqual(expect.objectContaining({ id: 'c1', error: DECLINED })),
     );
-    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ name: 'wipe' }), '—');
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ name: 'wipe' }), '{}');
     expect(invoke).not.toHaveBeenCalled();
     offer.drop();
     vi.unstubAllGlobals();
   });
 
-  it('shows every argument of a call, cuts only long values, and refuses what it cannot show whole', () => {
-    expect(argsText({ all: true, list: 'inbox' })).toBe('all: true\nlist: "inbox"');
-    const padded = argsText({ note: 'x'.repeat(1000), drop: true }) ?? '';
-    expect(padded.split('\n')).toHaveLength(2);
-    expect(padded).toContain('drop: true');
-    expect(argsText(Object.fromEntries(Array.from({ length: 17 }, (_, i) => [`k${i}`, i])))).toBeNull();
-    expect(argsText(['a'.repeat(300)])).toBeNull();
-    expect(argsText({})).toBe('—');
+  it('shows the whole arguments of a call and refuses what it cannot show whole and plainly', () => {
+    expect(argsText({ all: true })).toBe('{\n  "all": true\n}');
+    expect(argsText({ note: 'x'.repeat(2000), drop: true })).toBeNull();
+    expect(argsText({ 'a\u202eb': 1 })).toBeNull();
+    expect(argsText({ ok: 'line\u2028next' })).toBeNull();
+    expect(argsText({ ok: 'two\nlines' })).toBe('{\n  "ok": "two\\nlines"\n}');
+    expect(argsText({})).toBe('{}');
   });
 });
