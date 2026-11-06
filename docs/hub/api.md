@@ -95,6 +95,7 @@ below, passed through by the hub unchanged except times converted to RFC 3339 st
 | `GET /healthz` | | `{"ok":true,"version":"…"}` |
 | `GET /readyz` | | `{"ok":true}` once the database answers and migrations ran; 503 otherwise |
 | `GET /api/config` | | `Config` |
+| `GET /api/capabilities` | | `{server:"hub", capabilities:[{id, status: on｜off｜needs_config, reason?, configure?}]}`: what this hub does, open like `/api/config`; the runtime answers the same shape |
 
 ```ts
 type Config = {
