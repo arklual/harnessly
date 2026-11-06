@@ -185,3 +185,40 @@ func TestGuardClosesLockedBoard(t *testing.T) {
 	}
 	_ = p
 }
+
+func TestCleanTemplateBoardBypasses(t *testing.T) {
+	cases := map[string]struct{ in, gone string }{
+		"self-closing script": {`<x-dc><script/><img src=x onerror=alert(1)><script>alert(2)</script></x-dc>`, "alert"},
+		"style mutation":      {`<x-dc><style><img src=x onerror=alert(1)></style><textarea></textarea><img src=x onerror=alert(3)></x-dc>`, "alert(3)"},
+		"noscript":            {`<x-dc><noscript><p title="</noscript><img src=x onerror=alert(1)>"></noscript></x-dc>`, "onerror"},
+		"svg style":           {`<x-dc><svg><style><a id="</style><img src=x onerror=alert(1)>"></style></svg></x-dc>`, "onerror"},
+		"math":                {`<x-dc><math><mtext><table><mglyph><style><img src=x onerror=alert(1)>`, "onerror"},
+		"foreignObject":       {`<x-dc><svg><foreignObject><img src=x onerror=alert(1)></foreignObject></svg></x-dc>`, "onerror"},
+		"base":                {`<head><base href="https://evil.example/"><script src="./support.js"></script></head><x-dc>x</x-dc>`, "evil.example"},
+		"svg animate":         {`<x-dc><svg><a><animate attributeName=href values="javascript:alert(1)"/><set attributeName=href to="javascript:alert(1)"/></a></svg></x-dc>`, "javascript"},
+		"object data":         {`<x-dc><object data="javascript:alert(1)"></object><embed src="javascript:alert(1)"></x-dc>`, "javascript"},
+		"meta refresh":        {`<head><meta http-equiv="refresh" content="0;url=javascript:alert(1)"></head><x-dc>x</x-dc>`, "refresh"},
+		"xlink":               {`<x-dc><svg><use xlink:href="javascript:alert(1)"/></svg></x-dc>`, "javascript"},
+		"engine with body":    {`<head><script src="./support.js">alert(1)</script></head><x-dc>x</x-dc>`, "alert"},
+		"engine with extra":   {`<head><script src="./support.js" onload="alert(1)"></script></head><x-dc>x</x-dc>`, "alert"},
+		"foreign script src":  {`<head><script src="https://evil.example/x.js"></script></head><x-dc>x</x-dc>`, "evil.example"},
+	}
+	for name, c := range cases {
+		out, err := CleanTemplateBoard([]byte(c.in))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if strings.Contains(string(out), c.gone) {
+			t.Errorf("%s: %q survived: %s", name, c.gone, out)
+		}
+		again, err := CleanTemplateBoard(out)
+		if err != nil || string(again) != string(out) {
+			t.Errorf("%s: not a fixpoint", name)
+		}
+	}
+	out, _ := CleanTemplateBoard([]byte(`<head><script src="./support.js"></script></head><x-dc><p data-hl-key="a">x</p></x-dc>`))
+	if !strings.Contains(string(out), `<script src="./support.js"></script>`) || !strings.Contains(string(out), `data-hl-key="a"`) {
+		t.Errorf("the engine or the markup was lost: %s", out)
+	}
+}

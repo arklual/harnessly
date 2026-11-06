@@ -991,7 +991,11 @@ func (l *Library) DocAddBoard(project, title string, src []byte, tpl *DocTemplat
 	if len(src) == 0 || len(src) > deckBoardMax {
 		return Page{}, docInvalid("A board is 1 byte to 8 MB", "Доска — от 1 байта до 8 МБ")
 	}
-	src = CleanTemplateBoard(src)
+	cleaned, cerr := CleanTemplateBoard(src)
+	if cerr != nil {
+		return Page{}, docInvalid("The template could not be cleaned of scripts", "Шаблон не удалось очистить от скриптов")
+	}
+	src = cleaned
 	if _, ok := parseDcBoard(string(src)); !ok {
 		return Page{}, docInvalid("The template is not a board: it has no <x-dc>", "Шаблон — не доска: в нём нет <x-dc>")
 	}
