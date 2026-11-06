@@ -331,6 +331,27 @@ acceptance-pack:
     - go mod download
     - tools/ci/acceptance-pack.sh
 
+# The hub's files in a bucket, against a real MinIO (the `test` jobs skip these tests: no HUB_TEST_S3_ENDPOINT there).
+# The service runs next to the job on the cluster runner, so it answers on localhost. Pinned: bitnamilegacy keeps the
+# MinIO release 2025.5.24 on docker.io (minio/minio itself is no longer published there).
+minio-test:
+  extends: .hl-go
+  stage: verify
+  services:
+    - name: docker.io/bitnamilegacy/minio:2025.5.24
+      alias: minio
+  variables:
+    MINIO_ROOT_USER: hubtest
+    MINIO_ROOT_PASSWORD: hubtest-secret
+    HUB_TEST_S3_ENDPOINT: http://localhost:9000
+    HUB_TEST_S3_ACCESS_KEY: hubtest
+    HUB_TEST_S3_SECRET_KEY: hubtest-secret
+  script:
+    - go mod download
+    - for i in $(seq 1 60); do curl -sf "$HUB_TEST_S3_ENDPOINT/minio/health/live" >/dev/null && break; sleep 1; done
+    - curl -sf "$HUB_TEST_S3_ENDPOINT/minio/health/live" >/dev/null || { echo "MinIO did not come up"; exit 1; }
+    - go test -race -count=1 -run 'MinIO|TestHubFilesInS3|TestStorageMigrate' ./internal/sites/ ./internal/hub/api/ ./cmd/hub/
+
 # The same linter and version as the public GitHub CI (.github/workflows/lint.yml), so its main stays green.
 golangci:
   extends: .hl-go

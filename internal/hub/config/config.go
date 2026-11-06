@@ -126,6 +126,10 @@ type Config struct {
 	// written to the hub's log even though the hub is on https or in the cloud edition, where the log is read by more
 	// people than the person signing in.
 	MailLogAllowed bool
+	// AuthEmailOff (HUB_AUTH_EMAIL=off) closes the sign-in by a code mailed to the person: the hub signs people in only
+	// through an OpenID Connect provider, GitHub, Yandex or the gateway, needs no SMTP server, and gives invitations
+	// as links. Off by default (the code sign-in stays).
+	AuthEmailOff bool
 
 	Passkey bool
 	RPID    string
@@ -152,6 +156,10 @@ type Config struct {
 	// SitesDir holds the sites' files when no bucket is set.
 	SitesDir string
 	SitesS3  SitesS3
+	// Storage is where the hub keeps its files: "disk" (the data folder, the default) or "s3" (HUB_STORAGE=s3 with
+	// HUB_S3_*: one bucket for every kind of file the hub holds). S3 is that bucket when Storage is "s3".
+	Storage string
+	S3      SitesS3
 	// FleetSites lets a fleet gateway mint narrow publishing sessions without registering its machines in the hub.
 	FleetSitesSecret string
 	FleetSitesSpace  string
@@ -228,6 +236,9 @@ type Features struct {
 // SitesS3 is an S3-compatible bucket for the sites' files (MinIO, Selectel). Endpoint empty: a folder.
 type SitesS3 struct{ Endpoint, Region, Bucket, Prefix, AccessKey, SecretKey string }
 
+// StorageS3 says the hub keeps its files in an S3-compatible bucket (HUB_STORAGE=s3), not in its data folder.
+func (c *Config) StorageS3() bool { return c.Storage == "s3" }
+
 // SitesMode says how published sites are reached: "subdomain" (own address per site under SitesDomain), "path"
 // (/sites/<site>--<space>/ on the hub's origin, sandboxed) or "off".
 func (c *Config) SitesMode() string {
@@ -297,7 +308,7 @@ func (c *Config) IsAdminEmail(email string) bool {
 // not acceptable: on an https hub and in the cloud edition the log is kept and read by people other than the one who
 // asked for the code, and a code in it is a sign-in as that person. HUB_MAIL_LOG=allow takes the decision from here.
 func (c *Config) MailLogRefused() bool {
-	return c.SMTPURL == "" && (c.Secure || c.Edition == EditionCloud) && !c.MailLogAllowed
+	return c.SMTPURL == "" && !c.AuthEmailOff && (c.Secure || c.Edition == EditionCloud) && !c.MailLogAllowed
 }
 
 // SubdomainMode is whether every machine gets its own origin under RuntimeDomain.
@@ -604,6 +615,13 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			bad("HUB_SMTP_URL must be smtp://[user:pass@]host[:587] or smtps://[user:pass@]host[:465]")
 		}
 	}
+	switch strings.ToLower(def("HUB_AUTH_EMAIL", "on")) {
+	case "on", "true", "1", "yes":
+	case "off", "false", "0", "no":
+		c.AuthEmailOff = true
+	default:
+		bad("HUB_AUTH_EMAIL must be on or off")
+	}
 	switch strings.ToLower(get("HUB_MAIL_LOG")) {
 	case "":
 	case "allow":
@@ -737,6 +755,9 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		c.LocalCodeFile = ""
 		c.SSHAllowPrivate = false
 	}
+	if c.AuthEmailOff && !c.GitHubOn() && !c.YandexOn() && len(c.OIDC) == 0 && !c.ProxyJWT.On() {
+		bad("HUB_AUTH_EMAIL=off leaves no way to sign in: set an OpenID Connect provider (HUB_OIDC_*), GitHub, Yandex or the gateway sign-in (HUB_PROXY_JWT_*)")
+	}
 
 	if len(problems) > 0 {
 		return nil, errors.New("configuration: " + strings.Join(problems, "; "))
@@ -783,12 +804,33 @@ func (c *Config) loadSites(get func(string) string, def func(string, string) str
 		bad("HARNESSLY_SITES must be on or off")
 	}
 	c.SitesDir = def("HARNESSLY_SITES_DIR", filepath.Join(c.DataDir, "sites"))
+	switch strings.ToLower(def("HUB_STORAGE", "disk")) {
+	case "disk":
+		c.Storage = "disk"
+	case "s3":
+		c.Storage = "s3"
+		c.S3 = SitesS3{Endpoint: get("HUB_S3_ENDPOINT"), Region: get("HUB_S3_REGION"), Bucket: get("HUB_S3_BUCKET"),
+			Prefix: get("HUB_S3_PREFIX"), AccessKey: get("HUB_S3_ACCESS_KEY"), SecretKey: get("HUB_S3_SECRET_KEY")}
+		if c.S3.Endpoint == "" || c.S3.Bucket == "" || c.S3.AccessKey == "" || c.S3.SecretKey == "" {
+			bad("HUB_STORAGE=s3 needs HUB_S3_ENDPOINT, HUB_S3_BUCKET, HUB_S3_ACCESS_KEY and HUB_S3_SECRET_KEY")
+		}
+		if u, err := url.Parse(c.S3.Endpoint); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			bad("HUB_S3_ENDPOINT must be http(s)://host[:port]")
+		}
+	default:
+		bad("HUB_STORAGE must be disk or s3")
+	}
 	c.SitesS3 = SitesS3{
 		Endpoint: get("HARNESSLY_SITES_S3_ENDPOINT"), Region: get("HARNESSLY_SITES_S3_REGION"), Bucket: get("HARNESSLY_SITES_S3_BUCKET"),
 		Prefix: get("HARNESSLY_SITES_S3_PREFIX"), AccessKey: get("HARNESSLY_SITES_S3_ACCESS_KEY"), SecretKey: get("HARNESSLY_SITES_S3_SECRET_KEY"),
 	}
 	if c.SitesS3.Endpoint != "" && (c.SitesS3.Bucket == "" || c.SitesS3.AccessKey == "" || c.SitesS3.SecretKey == "") {
 		bad("HARNESSLY_SITES_S3_ENDPOINT needs HARNESSLY_SITES_S3_BUCKET, HARNESSLY_SITES_S3_ACCESS_KEY and HARNESSLY_SITES_S3_SECRET_KEY")
+	}
+	if c.StorageS3() && c.SitesS3.Endpoint == "" {
+		// The one setting: the sites go to the hub's bucket, under their own prefix. HARNESSLY_SITES_S3_* still wins.
+		c.SitesS3 = c.S3
+		c.SitesS3.Prefix = c.S3.Prefix + "sites/"
 	}
 	if c.SitesAbuseURL != "" {
 		if u, err := url.Parse(c.SitesAbuseURL); err != nil || (u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "mailto") {

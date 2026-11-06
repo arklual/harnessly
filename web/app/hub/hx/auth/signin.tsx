@@ -12,6 +12,7 @@ export const HxAuth = ({ mode }: { mode: 'signin' | 'signup' }) => {
   const f = useAuthFlow(mode);
   const { config, login, phase, email, code, busy, error, codeBad, redirectError } = f;
   const hasOthers = f.passkey || f.oauth.length > 0;
+  const byMail = config.auth.email.mode !== 'off';
   const closed = !login && config.signup === 'invite';
 
   if (phase === 'entering') {
@@ -90,37 +91,39 @@ export const HxAuth = ({ mode }: { mode: 'signin' | 'signup' }) => {
               ))}
             </div>
           )}
-          {hasOthers && <Or>{t('auth.orByMail')}</Or>}
-          <form
-            className="hxa__stack"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void f.send();
-            }}
-          >
-            <label className="hxa__field">
-              <span className="hxa__label">{t('auth.mail')}</span>
-              <input
-                className="hx-set__input"
-                type="email"
-                autoComplete="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => f.setEmail(e.target.value)}
-                aria-invalid={error ? true : undefined}
-                autoFocus={!hasOthers}
-              />
-            </label>
-            {error && (
-              <p className="hxa__err" role="alert">
-                <Icon i="circle-alert" />
-                {error}
-              </p>
-            )}
-            <Btn type="submit" size="lg" variant={hasOthers ? undefined : 'primary'} busy={busy === 'send'}>
-              {t('auth.getCode')}
-            </Btn>
-          </form>
+          {byMail && hasOthers && <Or>{t('auth.orByMail')}</Or>}
+          {byMail && (
+            <form
+              className="hxa__stack"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void f.send();
+              }}
+            >
+              <label className="hxa__field">
+                <span className="hxa__label">{t('auth.mail')}</span>
+                <input
+                  className="hx-set__input"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => f.setEmail(e.target.value)}
+                  aria-invalid={error ? true : undefined}
+                  autoFocus={!hasOthers}
+                />
+              </label>
+              {error && (
+                <p className="hxa__err" role="alert">
+                  <Icon i="circle-alert" />
+                  {error}
+                </p>
+              )}
+              <Btn type="submit" size="lg" variant={hasOthers ? undefined : 'primary'} busy={busy === 'send'}>
+                {t('auth.getCode')}
+              </Btn>
+            </form>
+          )}
           {config.auth.email.mode === 'log' && <p className="hxa__note">{t('auth.logMode')}</p>}
         </>
       )}

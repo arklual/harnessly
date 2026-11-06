@@ -81,6 +81,8 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 		return 0
 	case "sites":
 		return runSites(ctx, args, lookup, stdout, stderr)
+	case "storage":
+		return runStorage(ctx, args, lookup, stdout, stderr)
 	case "seed":
 		return runSeed(ctx, args, lookup, stdout, stderr)
 	case "env-seed":
@@ -98,7 +100,7 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 	}
 }
 
-const usage = `usage: hub [serve | check-config | healthcheck | sites | seed --file seed.yaml [--dry-run] | env-seed --file env.yaml [--dry-run] | doctor | machine-code --space <slug> --owner <email> [--profile p] | version]
+const usage = `usage: hub [serve | check-config | healthcheck | sites | storage migrate [--dry-run] [--remove-source] | seed --file seed.yaml [--dry-run] | env-seed --file env.yaml [--dry-run] | doctor | machine-code --space <slug> --owner <email> [--profile p] | version]
 
 The hub is configured by HUB_* environment variables; see docs/hub/deploy.md.
 `
@@ -142,6 +144,8 @@ func serve(ctx context.Context, cfg *config.Config, ready chan<- string, logOut 
 		if mailer, err = mail.NewSMTP(cfg.SMTPURL, cfg.MailFrom); err != nil {
 			return err
 		}
+	} else if cfg.AuthEmailOff {
+		mailer = mail.Off{}
 	} else {
 		// config.Load refuses this already; a configuration built another way must not get a hub whose log is a mailbox.
 		if cfg.MailLogRefused() {
@@ -243,7 +247,9 @@ func describe(w io.Writer, cfg *config.Config) {
 	fmt.Fprintf(w, "listen         %s\n", cfg.Listen)
 	fmt.Fprintf(w, "edition        %s, sign-up %s\n", cfg.Edition, cfg.Signup)
 	fmt.Fprintf(w, "database       %s\n", dbKind(cfg))
-	if cfg.SMTPURL != "" {
+	if cfg.AuthEmailOff {
+		fmt.Fprintln(w, "email code     off (HUB_AUTH_EMAIL=off): sign-in only through OpenID Connect, GitHub, Yandex or the gateway; invitations are links")
+	} else if cfg.SMTPURL != "" {
 		fmt.Fprintln(w, "email code     mailed over SMTP")
 	} else {
 		fmt.Fprintln(w, "email code     written to the hub log (no HUB_SMTP_URL; accepted by HUB_MAIL_LOG=allow or plain http)")
@@ -266,6 +272,11 @@ func describe(w io.Writer, cfg *config.Config) {
 	}
 	for _, warning := range cfg.Warnings {
 		fmt.Fprintf(w, "WARNING        %s\n", warning)
+	}
+	if cfg.StorageS3() {
+		fmt.Fprintf(w, "files          s3 %s/%s (HUB_STORAGE=s3)\n", cfg.S3.Endpoint, cfg.S3.Bucket)
+	} else {
+		fmt.Fprintf(w, "files          the data folder %s (HUB_STORAGE=s3 moves them to a bucket)\n", cfg.DataDir)
 	}
 	describeSites(w, cfg)
 	fmt.Fprintf(w, "SSH install    %s\n", on(cfg.SSH))

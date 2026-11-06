@@ -32,6 +32,7 @@ export const AuthScreen = ({ mode }: { mode: 'signin' | 'signup' }) => {
         <LogIn size={16} />
       ),
   }));
+  const byMail = config.auth.email.mode !== 'off';
   const hasOthers = passkey || oauth.length > 0;
   const { send, verify, onCode, signInWithPasskey, startOauth, switchHref } = f;
   const left = f.secondsLeft;
@@ -83,34 +84,36 @@ export const AuthScreen = ({ mode }: { mode: 'signin' | 'signup' }) => {
               ))}
             </div>
           )}
-          {hasOthers && <Or>{t('auth.orByMail')}</Or>}
-          <form
-            className="hub-inputrow"
-            data-labeled
-            onSubmit={(e) => {
-              e.preventDefault();
-              void send();
-            }}
-          >
-            <TextField
-              size="l"
-              type="email"
-              label={t('auth.mail')}
-              autoComplete="email"
-              placeholder="you@company.ru"
-              value={email}
-              onChange={(e) => f.setEmail(e.target.value)}
-              error={error ?? undefined}
-            />
-            <Button
-              type="submit"
-              size="l"
-              appearance={login ? 'outline' : 'primary'}
-              loading={busy === 'send'}
+          {byMail && hasOthers && <Or>{t('auth.orByMail')}</Or>}
+          {byMail && (
+            <form
+              className="hub-inputrow"
+              data-labeled
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send();
+              }}
             >
-              {t('auth.getCode')}
-            </Button>
-          </form>
+              <TextField
+                size="l"
+                type="email"
+                label={t('auth.mail')}
+                autoComplete="email"
+                placeholder="you@company.ru"
+                value={email}
+                onChange={(e) => f.setEmail(e.target.value)}
+                error={error ?? undefined}
+              />
+              <Button
+                type="submit"
+                size="l"
+                appearance={login ? 'outline' : 'primary'}
+                loading={busy === 'send'}
+              >
+                {t('auth.getCode')}
+              </Button>
+            </form>
+          )}
           {config.auth.email.mode === 'log' && <Note>{t('auth.logMode')}</Note>}
         </div>
       )}

@@ -197,6 +197,8 @@ secret; it exits with 2 and every problem it found when the settings are wrong. 
 | `HUB_MACHINE_TRUST` | `off` (`on` in the compose file, the chart and the systemd example) | `on`: in path mode the owner of a machine's space may trust the machine so the hub opens it ([why](#where-machines-open-path-or-subdomain)); `GET`/`POST`/`DELETE /api/machines/{id}/trust` |
 | `HUB_SMTP_URL`, `HUB_MAIL_FROM` | log the code (plain http only) | `smtp://[user:pass@]host[:587]` (STARTTLS) or `smtps://…:465`. **Required on an https hub and in the cloud edition**: the hub does not start without it (and `check-config` exits non-zero) unless `HUB_MAIL_LOG=allow` |
 | `HUB_MAIL_LOG` | not set | `allow`: accept that, with no SMTP server, sign-in codes and invitation links are written to the hub's log although the hub is on https or in the cloud edition. Only for a hub whose log is as private as its database |
+| `HUB_AUTH_EMAIL` | `on` | `off`: no sign-in by a mailed code, no SMTP. People sign in through OpenID Connect, GitHub, Yandex or the gateway; an invitation is a link in the response that the inviter passes on. The hub does not start with `off` and no other way to sign in ([Sign in without mail](#sign-in-without-mail)) |
+| `HUB_STORAGE`, `HUB_S3_ENDPOINT`, `_BUCKET`, `_ACCESS_KEY`, `_SECRET_KEY`, `_REGION`, `_PREFIX` | `disk` | `s3`: the hub's files (published sites) live in one bucket instead of the data folder ([Files in S3](#files-in-s3)) |
 | `HUB_PASSKEY`, `HUB_RP_ID`, `HUB_RP_NAME` | `on`, host of the public URL, `harnessly` | Passkeys; need a domain name, not an IP address |
 | `HUB_GITHUB_CLIENT_ID`, `_SECRET`, `HUB_GITHUB_URL` | off | GitHub sign-in; the URL is for GitHub Enterprise |
 | `HUB_YANDEX_CLIENT_ID`, `_SECRET` | off | Yandex ID sign-in |
@@ -316,6 +318,50 @@ At the provider create a *confidential* client with the **authorization code** f
 (`<issuer>/.well-known/openid-configuration`), PKCE, `state` and `nonce`. An account joins an existing one by email only
 when the provider says `email_verified: true`; some providers need that switched on (Keycloak: *Email verified* on the
 user, or a verification step). The cloud edition runs no generic OIDC. Several providers can run side by side.
+
+### Sign in without mail
+
+`HUB_AUTH_EMAIL=off` closes the sign-in by a mailed code. The hub then needs no SMTP server and never writes a code to its
+log; people sign in through OpenID Connect, GitHub, Yandex ID or the gateway. The hub does not start with `off` when none
+of those is set (`hub check-config` says so), since nobody could sign in. The sign-in screen shows the buttons of the
+configured providers and no email field; the two email routes answer `404`.
+
+An invitation is a link: the response of the invite call carries it (`url`, with `sent: false`), and the inviter passes it on
+in any way they like. The person opens it, signs in through a provider, and joins the organization. Their address counts as
+proved when the provider says `email_verified: true` (see [OpenID Connect](#openid-connect-keycloak-authentik-gitlab-google-)).
+The default is `on`; nothing changes for an installation that does not set it.
+
+## Files in S3
+
+A hub keeps its files in its data folder. `HUB_STORAGE=s3` puts them in one bucket (MinIO, Selectel, any S3 with path-style
+addressing) with one setting:
+
+```sh
+HUB_STORAGE=s3
+HUB_S3_ENDPOINT=https://s3.example.com
+HUB_S3_BUCKET=harnessly-hub
+HUB_S3_ACCESS_KEY=…
+HUB_S3_SECRET_KEY=…        # or HUB_S3_SECRET_KEY_FILE
+# HUB_S3_REGION=us-east-1  HUB_S3_PREFIX=hub/
+```
+
+Today the hub's own files are the [published sites](sites.md) (under `<prefix>sites/`). `HARNESSLY_SITES_S3_*`, when set,
+still wins for the sites. The hub does not start with `HUB_STORAGE=s3` and an incomplete bucket setting, and `check-config`
+lists what is missing.
+
+Not in the bucket: the database (`HUB_DATABASE_URL`), the hub's SSH key, and the files that machines hold themselves
+(attachments, artifacts, shared snapshots live on the machine's runtime, not on the hub).
+
+**Moving an existing hub.** With the new settings in the environment, run on the hub's host:
+
+```sh
+hub storage migrate --dry-run          # count what would move, write nothing
+hub storage migrate                    # copy; a file already in the bucket is not copied again
+hub storage migrate --remove-source    # the same, and remove each folder file once the bucket holds it
+```
+
+Every file is checked against its name (a content hash) before and after the copy. The command can be run again after
+an interruption. Restart the hub with `HUB_STORAGE=s3` afterwards; until then it keeps reading the folder.
 
 ## Where machines open: path or subdomain
 

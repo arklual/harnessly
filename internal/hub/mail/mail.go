@@ -21,12 +21,26 @@ import (
 
 // Mailer sends the hub's mail.
 type Mailer interface {
-	// Mode is "smtp" when mail leaves the hub and "log" when it only reaches the hub's log.
+	// Mode is "smtp" when mail leaves the hub, "log" when it only reaches the hub's log and "off" when there is no mail.
 	Mode() string
 	// SendCode mails a six-digit sign-in code.
 	SendCode(ctx context.Context, to, code string, ttl time.Duration) error
 	// SendInvite mails an invitation link. sent is false when nothing left the hub (the log mailer).
 	SendInvite(ctx context.Context, to, inviter, space, link string, expires time.Time) (sent bool, err error)
+}
+
+// Off is the mailer of a hub that signs in without mail (HUB_AUTH_EMAIL=off) and has no SMTP server: nothing leaves
+// the hub and nothing is written to its log. An invitation is a link its author hands over.
+type Off struct{}
+
+func (Off) Mode() string { return "off" }
+
+func (Off) SendCode(context.Context, string, string, time.Duration) error {
+	return errors.New("mail sign-in is off")
+}
+
+func (Off) SendInvite(context.Context, string, string, string, string, time.Time) (bool, error) {
+	return false, nil
 }
 
 // Log writes mail to the hub's log instead of sending it. Every line is marked DEV: it prints a sign-in code, which

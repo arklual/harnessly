@@ -516,3 +516,60 @@ func TestTrustSwitchesAreOffByDefault(t *testing.T) {
 		t.Fatalf("on: %v %+v", err, c)
 	}
 }
+
+func TestAuthEmailOff(t *testing.T) {
+	base := map[string]string{"HUB_PUBLIC_URL": "https://hub.example.com", "HUB_AUTH_EMAIL": "off"}
+	// No other way in: refused.
+	if _, err := Load(env(base)); err == nil || !strings.Contains(err.Error(), "no way to sign in") {
+		t.Fatalf("no provider: %v", err)
+	}
+	// A GitHub sign-in and no SMTP: starts on https, the log is not a mailbox.
+	m := map[string]string{}
+	for k, v := range base {
+		m[k] = v
+	}
+	m["HUB_GITHUB_CLIENT_ID"], m["HUB_GITHUB_CLIENT_SECRET"] = "id", "secret"
+	c, err := Load(env(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.AuthEmailOff || c.MailLogRefused() {
+		t.Errorf("off: %+v", c)
+	}
+	// Default: the code sign-in stays and an https hub still needs SMTP.
+	if _, err := Load(env(map[string]string{"HUB_PUBLIC_URL": "https://hub.example.com"})); err == nil {
+		t.Error("https without SMTP must still be refused by default")
+	}
+	if _, err := Load(env(map[string]string{"HUB_PUBLIC_URL": "https://hub.example.com", "HUB_AUTH_EMAIL": "maybe"})); err == nil {
+		t.Error("HUB_AUTH_EMAIL=maybe")
+	}
+}
+
+func TestStorageS3(t *testing.T) {
+	m := map[string]string{"HUB_PUBLIC_URL": "http://localhost:8040"}
+	c, err := Load(env(m))
+	if err != nil || c.StorageS3() || c.SitesS3.Endpoint != "" {
+		t.Fatalf("default is the disk: %v %+v", err, c)
+	}
+	m["HUB_STORAGE"] = "s3"
+	if _, err := Load(env(m)); err == nil || !strings.Contains(err.Error(), "HUB_S3_ENDPOINT") {
+		t.Fatalf("s3 without a bucket: %v", err)
+	}
+	m["HUB_S3_ENDPOINT"], m["HUB_S3_BUCKET"], m["HUB_S3_ACCESS_KEY"], m["HUB_S3_SECRET_KEY"], m["HUB_S3_PREFIX"] = "http://minio:9000", "hub", "k", "s", "p/"
+	c, err = Load(env(m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.StorageS3() || c.SitesS3.Endpoint != "http://minio:9000" || c.SitesS3.Bucket != "hub" || c.SitesS3.Prefix != "p/sites/" {
+		t.Errorf("sites follow the one setting: %+v", c.SitesS3)
+	}
+	// The sites' own settings win over it.
+	m["HARNESSLY_SITES_S3_ENDPOINT"], m["HARNESSLY_SITES_S3_BUCKET"], m["HARNESSLY_SITES_S3_ACCESS_KEY"], m["HARNESSLY_SITES_S3_SECRET_KEY"] = "http://other:9000", "s", "a", "b"
+	if c, err = Load(env(m)); err != nil || c.SitesS3.Endpoint != "http://other:9000" {
+		t.Errorf("explicit sites bucket: %v %+v", err, c.SitesS3)
+	}
+	m["HUB_STORAGE"] = "tape"
+	if _, err := Load(env(m)); err == nil {
+		t.Error("HUB_STORAGE=tape")
+	}
+}

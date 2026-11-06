@@ -50,6 +50,9 @@ All notable changes to this project are documented here. The format follows
 - Machine adapter protocol v1 (`GET /v1/describe`, create, attach, state, power, resize), chosen by describe with
   `HUB_PROVIDER_PROTOCOL=auto`; the default `v0` is the behaviour as before. An example adapter in
   `examples/machine-adapter` and a scenario that updates the hub under a running adapter (HRN-735).
+- Hub: `HUB_AUTH_EMAIL=off` signs people in only through OpenID Connect, GitHub, Yandex or the gateway: no SMTP, no mailed
+  codes, invitations as links; the sign-in screen hides the email form. `HUB_STORAGE=s3` with `HUB_S3_*` keeps the hub's
+  files in one bucket, and `hub storage migrate` moves an existing hub's files there. Both are off by default (HRN-739).
 - MCP servers in Settings → Connections: a catalog of well-known remote MCP servers (Atlassian, Linear, Notion, Sentry,
   GitHub, Stripe, …) and any MCP URL, streamable HTTP or legacy SSE. The runtime finds how a server signs in: the
   service's own sign-in in a popup (OAuth with dynamic registration and PKCE), a pasted token, or nothing. Every Claude
