@@ -315,6 +315,39 @@ describe('AppBridge: what the manifest grants', () => {
     expect(chatRead).not.toHaveBeenCalled();
   });
 
+  it('agents.list answers the rows with agents.read and permission_denied without it', async () => {
+    const agents = vi.fn(async () => [
+      { id: 'tab-a', title: 'A', status: 'free', provider: 'claude', machine: 'M' },
+    ]);
+    const without = rig(['chat.read'], { agents });
+    await without.start();
+    await without.call('harnessly/agents.list', {}, 2);
+    expect(without.last()?.error.data.code).toBe('permission_denied');
+    expect(agents).not.toHaveBeenCalled();
+    const r = rig(['agents.read'], { agents });
+    await r.start();
+    await r.call('harnessly/agents.list', {}, 2);
+    expect(r.last()?.result).toEqual({
+      agents: [{ id: 'tab-a', title: 'A', status: 'free', provider: 'claude', machine: 'M' }],
+    });
+    expect(JSON.stringify(r.last()?.result)).not.toContain('text');
+  });
+
+  it('pane.open of chat:<id> needs agents.read besides pane.open', async () => {
+    const paneOpen = vi.fn(async () => undefined);
+    const only = rig(['pane.open'], { paneOpen });
+    await only.start();
+    await only.call('harnessly/pane.open', { target: 'chat:tab-a' }, 2);
+    expect(only.last()?.error.data.code).toBe('permission_denied');
+    expect(paneOpen).not.toHaveBeenCalled();
+    await only.call('harnessly/pane.open', { target: 'app:acme.demo' }, 3);
+    expect(paneOpen).toHaveBeenCalledWith('app:acme.demo');
+    const both = rig(['pane.open', 'agents.read'], { paneOpen });
+    await both.start();
+    await both.call('harnessly/pane.open', { target: 'chat:tab-a' }, 2);
+    expect(paneOpen).toHaveBeenCalledWith('chat:tab-a');
+  });
+
   it('every method that needs a permission is refused without it', async () => {
     const noop = async () => undefined;
     const handlers: IBridgeHandlers = {
@@ -323,6 +356,7 @@ describe('AppBridge: what the manifest grants', () => {
       chatRead: async () => [],
       chatCard: noop,
       paneOpen: noop,
+      agents: async () => [],
       notify: noop,
     };
     for (const [method, need] of Object.entries(METHOD_PERMISSION)) {

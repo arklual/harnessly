@@ -98,6 +98,17 @@ export interface SinopiaApi {
   boards: { add(options: { template: string; title?: string; data?: Record<string, unknown> }): Promise<unknown> };
 }
 
+export interface AgentInfo {
+  /** The conversation's id: `hl.pane.open('chat:' + id)` opens it. */
+  id: string;
+  title: string;
+  /** At work, waiting for the person (a question, a permission, a plan), or free. */
+  status: 'working' | 'waiting' | 'free';
+  provider: string;
+  /** The name of the machine. */
+  machine: string;
+}
+
 export interface Harnessly {
   readonly context: HarnesslyContext;
   readonly host: { name: string; version: string };
@@ -105,10 +116,12 @@ export interface Harnessly {
    * Events: `context`, `theme`, `selection`, `data` (a chat card's new data), and
    * `storage` ({ scope, key }: a key of this app's storage was written or deleted, by the agent, another view or this
    * one; never the value, read the key again; an area of a chat or document only reaches the views of that chat or
-   * document), `visibility` ({ visible }: the view was hidden or shown). `tool-input` and `tool-result` are declared by
+   * document), `visibility` ({ visible }: the view was hidden or shown), `agents` ({ agents }: the list of the person's
+   * conversations on this machine, or the status of one, changed; only with `agents.read`). `tool-input` and `tool-result` are declared by
    * MCP Apps but the host does not send them yet. Returns the unsubscribe.
    */
   on(event: 'storage', fn: (payload: { scope: StorageScope; key: string }) => void): () => void;
+  on(event: 'agents', fn: (payload: { agents: AgentInfo[] }) => void): () => void;
   on(event: 'visibility', fn: (payload: { visible: boolean }) => void): () => void;
   on(event: string, fn: (payload: any) => void): () => void;
   chat: {
@@ -117,6 +130,11 @@ export interface Harnessly {
     read(opts?: { last?: number }): Promise<ChatMessage[]>;
     card(view: string, data: unknown): Promise<void>;
   };
+  agents: {
+    /** The person's conversations on this machine (needs `agents.read`): who and in what state, never what was said. */
+    list(): Promise<AgentInfo[]>;
+  };
+  /** `app:<id>[/<view>]`, or `chat:<id>` to open a conversation from `agents.list` (needs `agents.read` as well). */
   pane: { open(target: string): Promise<void> };
   tools: { call(name: string, args?: Record<string, unknown>): Promise<unknown> };
   /** @deprecated Removed: every call rejects with `invalid_params` and says to use `hl.storage`. */

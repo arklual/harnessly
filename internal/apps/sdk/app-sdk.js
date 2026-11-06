@@ -121,6 +121,7 @@ export async function connect(options = {}) {
       case 'harnessly/notifications/selection':
       case 'harnessly/notifications/storage':
       case 'harnessly/notifications/visibility':
+      case 'harnessly/notifications/agents':
         emit(m.method.slice('harnessly/notifications/'.length), m.params);
         break;
       default:
@@ -155,6 +156,7 @@ export async function connect(options = {}) {
     read: ({ last = 20 } = {}) => request('harnessly/chat.read', { last }).then((r) => r.messages),
     card: (view, data) => request('harnessly/chat.card', { view, data }),
   };
+  hl.agents = { list: () => request('harnessly/agents.list', {}).then((r) => r.agents) };
   hl.pane = { open: (target) => request('harnessly/pane.open', { target }) };
   hl.tools = { call: (name, args = {}) => request('tools/call', { name, arguments: args }) };
   // hl.flow and hl.data were never connected in the host (every call answered host_unavailable) and are gone. A view

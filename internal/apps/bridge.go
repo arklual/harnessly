@@ -57,6 +57,7 @@ var methodPermission = map[string]string{
 	"harnessly/chat.read":           "chat.read",
 	"harnessly/chat.card":           "chat.card",
 	"harnessly/pane.open":           "pane.open",
+	"harnessly/agents.list":         "agents.read",
 	"harnessly/storage.get":         "storage",
 	"harnessly/storage.set":         "storage",
 	"harnessly/storage.delete":      "storage",
@@ -124,6 +125,12 @@ func (m *Manifest) Authorize(method, target string, params map[string]any) error
 	if scope, _ := params["scope"].(string); scope == string(ScopeSpace) && (method == "harnessly/storage.set" || method == "harnessly/storage.delete") {
 		if !m.Allows("storage.space.write") {
 			return denied("%s on the space needs the permission storage.space.write", method)
+		}
+	}
+	// Opening a conversation (chat:<id>) shows the person's chats, which is what agents.read is for.
+	if method == "harnessly/pane.open" {
+		if target, _ := params["target"].(string); strings.HasPrefix(target, "chat:") && !m.Allows("agents.read") {
+			return denied("%s of %s needs the permission agents.read", method, "chat:<id>")
 		}
 	}
 	return nil
