@@ -32,10 +32,13 @@ const (
 	UIHXLive = "ui.hx.live"
 	// RuntimeFleet is one runtime for all of a person's machines: GET /api/me/machines and the /api/v2 proxy of the hub.
 	RuntimeFleet = "runtime.fleet"
+	// SecretsVault is the hub's safe: the machines of the organization keep their secrets on the hub's server
+	// (HUB_SECRETS_VAULT_*, docs/safe.md).
+	SecretsVault = "secrets.vault"
 )
 
 // Known are the flag names in the order they are shown.
-var Known = []string{UIHX, Env, Catalog, MachineResources, OrgEvents, UIHXLive, RuntimeFleet}
+var Known = []string{UIHX, Env, Catalog, MachineResources, OrgEvents, UIHXLive, RuntimeFleet, SecretsVault}
 
 // IsKnown says that name is a flag of the hub.
 func IsKnown(name string) bool { return slices.Contains(Known, name) }

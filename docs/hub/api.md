@@ -246,6 +246,7 @@ off. A choice made by this process is seen at once, one made by another replica 
 | `catalog` | the catalog of tools and skills |
 | `machine.resources` | editing a machine's resources and showing their price |
 | `runtime.fleet` | one runtime for all of a person's machines, «Fleet» below |
+| `secrets.vault` | the hub's safe: the machines keep their secrets on the hub's Vault-compatible server ([../safe.md](../safe.md#the-hubs-safe)) |
 
 | Method, path | Who | Request | Response |
 | --- | --- | --- | --- |

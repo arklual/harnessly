@@ -604,3 +604,37 @@ func TestReplicas(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadSafe(t *testing.T) {
+	base := map[string]string{"HUB_PUBLIC_URL": "http://h"}
+	c, err := Load(env(base))
+	if err != nil || c.SafeVault != nil {
+		t.Fatalf("no address, no safe: %+v %v", c.SafeVault, err)
+	}
+	with := func(kv ...string) map[string]string {
+		m := map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_SECRETS_VAULT_ADDR": "https://openbao.example.com"}
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
+	}
+	c, err = Load(env(with("HUB_SECRETS_VAULT_AUTH", "kubernetes", "HUB_SECRETS_VAULT_ROLE", "hub", "HUB_SECRETS_REF_PREFIXES", " /shared/ci/ ,,team")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.SafeVault == nil || c.SafeVault.Auth.Method() != "kubernetes" || c.SafePrefix != "harnessly" || strings.Join(c.SafeRefPrefixes, ",") != "shared/ci,team" {
+		t.Fatalf("safe: %+v %q %v", c.SafeVault, c.SafePrefix, c.SafeRefPrefixes)
+	}
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"no token":   {with(), "HUB_SECRETS_VAULT_TOKEN_FILE"},
+		"bad auth":   {with("HUB_SECRETS_VAULT_AUTH", "ldap"), "HUB_SECRETS_VAULT_AUTH"},
+		"bad prefix": {with("HUB_SECRETS_VAULT_TOKEN_FILE", "/x", "HUB_SECRETS_VAULT_PREFIX", "a/../b"), "HUB_SECRETS_VAULT_PREFIX"},
+	} {
+		if _, err := Load(env(tc.env)); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v, want %q", name, err, tc.want)
+		}
+	}
+}
