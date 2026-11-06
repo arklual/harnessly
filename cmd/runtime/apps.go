@@ -1,10 +1,15 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/apps"
@@ -72,4 +77,25 @@ var agentWalled = func(root string) bool {
 		return false
 	}
 	return b.Ready(root) == nil
+}
+
+// probeAppGuard runs the app-guard hook once, as Claude would, with a call it has no reason to stop: the command must
+// start, finish in time and not answer that it could not read its rules.
+func probeAppGuard(command string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "sh", "-c", command)
+	cmd.Stdin = strings.NewReader(`{"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"/"}}`)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("no answer in 8 s")
+		}
+		return err
+	}
+	if strings.Contains(out.String(), "could not read") {
+		return fmt.Errorf("it cannot read the rules of the launch: %s", strings.TrimSpace(out.String()))
+	}
+	return nil
 }
