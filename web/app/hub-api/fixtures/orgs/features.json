@@ -21,6 +21,11 @@
       "forced": false
     },
     {
+      "name": "ui.hx.live",
+      "enabled": false,
+      "forced": false
+    },
+    {
       "name": "org.events",
       "enabled": true,
       "forced": true

@@ -412,6 +412,7 @@ Markers (here and in the organization's series) carry what the chart draws:
 | `POST …/changes` | manage of the scope | `{ scope, title, at }` | 201 `{ change: Change }`; journal `change.create` |
 | `GET …/changes/{id}/effect?scope=` | view | | `EffectResponse` — 7 days before against 7 after, live sessions, every KPI; `overlaps` lists other changes in the windows (then `verdict: 'mixed'`) |
 | `GET …/waste?scope=&period=` | money | | `WasteResponse` — «Куда уходят деньги впустую» |
+| `GET …/tools?scope=&from=&to=` (or `period=`) | view | | `ToolsResponse` — MCP servers, skills and built-in tools the agents called: calls, errors, people and teams, calls by day, the last call; at most 400 days |
 | `GET …/people?scope=&period=` | money | | `PeopleResponse` — «Расход по людям» of a team or tenant: each person's money, share, personal limit, week's chats and MRs ([below](#people-and-the-week)) |
 
 ### Machines

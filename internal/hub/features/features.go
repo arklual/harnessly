@@ -28,10 +28,12 @@ const (
 	MachineResources = "machine.resources"
 	// OrgEvents is the organization's live stream (GET /api/orgs/{org}/events).
 	OrgEvents = "org.events"
+	// UIHXLive is the lively hub: the common motion on every screen, free periods, sortable tables and the tools screen.
+	UIHXLive = "ui.hx.live"
 )
 
 // Known are the flag names in the order they are shown.
-var Known = []string{UIHX, Env, Catalog, MachineResources, OrgEvents}
+var Known = []string{UIHX, Env, Catalog, MachineResources, OrgEvents, UIHXLive}
 
 // IsKnown says that name is a flag of the hub.
 func IsKnown(name string) bool { return slices.Contains(Known, name) }

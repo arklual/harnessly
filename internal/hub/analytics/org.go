@@ -41,6 +41,7 @@ func (s *Service) mountOrg(mux *http.ServeMux) {
 	s.mountSubscriptions(mux)
 	s.mountAccounts(mux)
 	s.mountMachines(mux)
+	s.mountTools(mux)
 }
 
 // LimitBar is the limit a row is held to.

@@ -53,6 +53,10 @@ All notable changes to this project are documented here. The format follows
 - Hub: `HUB_AUTH_EMAIL=off` signs people in only through OpenID Connect, GitHub, Yandex or the gateway: no SMTP, no mailed
   codes, invitations as links; the sign-in screen hides the email form. `HUB_STORAGE=s3` with `HUB_S3_*` keeps the hub's
   files in one bucket, and `hub storage migrate` moves an existing hub's files there. Both are off by default (HRN-739).
+- The lively hub behind the `ui.hx.live` feature: one motion system on every screen (cascade, count-up numbers,
+  one skeleton, hover and press), analytics periods of 24 hours, 7 and 30 days or any dates kept in the address,
+  sortable and searchable tables, and the «Инструменты» screen over `GET /api/orgs/{org}/tools` — which MCP servers
+  and skills the agents call, how often, with errors and who calls (HRN-770, HRN-771).
 - MCP servers in Settings → Connections: a catalog of well-known remote MCP servers (Atlassian, Linear, Notion, Sentry,
   GitHub, Stripe, …) and any MCP URL, streamable HTTP or legacy SSE. The runtime finds how a server signs in: the
   service's own sign-in in a popup (OAuth with dynamic registration and PKCE), a pasted token, or nothing. Every Claude
