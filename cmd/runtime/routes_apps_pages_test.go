@@ -79,3 +79,31 @@ func TestAppPageRoutes(t *testing.T) {
 		t.Fatalf("unknown chat: %d", code)
 	}
 }
+
+// A view the app's own server hosts gets a session and its address, not a path on the view server (delivery mode remote).
+func TestRemoteViewSession(t *testing.T) {
+	call, _ := appRig(t)
+	cli := map[string]string{"x-cli-token": "tok"}
+	page := map[string]string{"X-Test-Session": "yes"}
+	pkg := filepath.Join(t.TempDir(), "demo")
+	if err := apps.Scaffold(pkg, "acme.demo", "Демо", "pane-chat"); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(pkg, "harnessly", "app.json")
+	raw, _ := os.ReadFile(manifest)
+	var m map[string]any
+	_ = json.Unmarshal(raw, &m)
+	m["views"] = append(m["views"].([]any), map[string]any{"id": "remote", "entry": "https://admin.acme.test/app", "targets": []string{"pane"}})
+	m["network"] = map[string]any{"frames": []string{"admin.acme.test"}}
+	raw, _ = json.Marshal(m)
+	_ = os.WriteFile(manifest, raw, 0o600)
+	if code, body := call("POST", "/api/cli/apps/install", `{"dir":"`+pkg+`"}`, cli); code != http.StatusOK {
+		t.Fatalf("install: %d %s", code, body)
+	}
+	code, body := call("POST", platformAPI+"/apps/session", `{"app":"acme.demo","view":"remote","target":"pane","conversation":""}`, page)
+	var got struct{ Session, Nonce, URL, Path string }
+	_ = json.Unmarshal([]byte(body), &got)
+	if code != http.StatusOK || got.Session == "" || got.Nonce == "" || got.URL != "https://admin.acme.test/app" || got.Path != "" {
+		t.Fatalf("remote session: %d %s", code, body)
+	}
+}

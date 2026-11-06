@@ -43,6 +43,19 @@ import type { ConvId, MachineId } from '@/next/protocol/v2';
  * the same, for a frame made some other way.)
  */
 export const APP_FRAME_SANDBOX = 'allow-scripts allow-forms allow-popups';
+/**
+ * A view the app's own server hosts runs on that server's origin (its own sign-in and storage work), which is never the
+ * page's: frameSrc refuses the page's origin, so allow-same-origin gives it nothing of the host.
+ */
+export const REMOTE_FRAME_SANDBOX = `${APP_FRAME_SANDBOX} allow-same-origin`;
+
+/** The remote view's address with the nonce in its fragment (never sent to its server; the shim takes it out). */
+export const withNonce = (src: string, nonce: string): string => {
+  const u = new URL(src);
+  const rest = u.hash.replace(/^#/, '');
+  u.hash = rest === '' ? `hl-nonce=${nonce}` : `${rest}&hl-nonce=${nonce}`;
+  return u.href;
+};
 /** A sandboxed frame's messages carry this origin. */
 const OPAQUE = 'null';
 const MIN_HEIGHT = 48;
@@ -157,10 +170,40 @@ const AppFrame = ({
 
   // Each app holds a slot of its own: a slot is one origin, and two apps on one would share it.
   useEffect(() => {
-    // A view the app's own server hosts needs no slot: the frame goes there directly.
-    if (view.url) return;
     let live = true;
     const fail = (error: string) => live && setOpened({ key, src: null, session: null, nonce: null, error });
+    // A view the app's own server hosts needs no slot: the frame goes there directly, with a session the page holds.
+    if (view.url) {
+      const direct = frameSrc(view.url, window.location.origin);
+      if (direct === null) {
+        fail(t('next.appview.badAddress'));
+        return;
+      }
+      createViewSession(machine, {
+        app: app.id,
+        view: view.id,
+        target,
+        conversation: chat,
+        ...(doc === undefined ? {} : { document: doc }),
+      })
+        .then((made) => {
+          const at = made.url === undefined ? null : frameSrc(made.url, window.location.origin);
+          if (!live) return;
+          if (at === null) fail(t('next.appview.badAddress'));
+          else
+            setOpened({
+              key,
+              src: withNonce(at, made.nonce),
+              session: made.session,
+              nonce: made.nonce,
+              error: null,
+            });
+        })
+        .catch((e: Error) => fail(e.message));
+      return () => {
+        live = false;
+      };
+    }
     if (view.path) {
       const slot = slotLeases.lease('port', lease);
       // The view server serves a view's files only under the token of a session the runtime issued for this mount.
@@ -172,6 +215,7 @@ const AppFrame = ({
         ...(doc === undefined ? {} : { document: doc }),
       })
         .then(async (made) => {
+          if (made.path === undefined) throw new Error(t('next.appview.noEntry'));
           const o = await openPreview(machine, { kind: 'port', port: viewPort }, slot, made.path);
           if (live)
             setOpened({ key, src: o.enterUrl, session: made.session, nonce: made.nonce, error: null });
@@ -212,15 +256,8 @@ const AppFrame = ({
   });
 
   const slotted = opened?.key === key ? opened : null;
-  const external = view.url ? frameSrc(view.url, window.location.origin) : null;
-  const shown = view.url
-    ? {
-        src: external,
-        session: null,
-        nonce: null,
-        error: external === null ? t('next.appview.badAddress') : null,
-      }
-    : slotted;
+  const remote = view.url !== undefined;
+  const shown = slotted;
   const ready = shown?.src != null && shown.error === null;
   const session = shown?.session ?? null;
   const nonce = shown?.nonce ?? null;
@@ -316,10 +353,12 @@ const AppFrame = ({
       // The host's own come last: the chat binding may read the chat or run a flow where a default has no way to.
       ...handlers,
     };
+    // A remote view speaks from its own origin, and is answered only there.
+    const remoteOrigin = remote && src !== null ? new URL(src).origin : null;
     const b = new AppBridge({
       frame: () => frame.contentWindow,
-      origin: OPAQUE,
-      replyTo: '*',
+      origin: remoteOrigin ?? OPAQUE,
+      replyTo: remoteOrigin ?? '*',
       app,
       context: latest.current.context,
       handlers: host,
@@ -339,7 +378,23 @@ const AppFrame = ({
       bridge.current = null;
       offer?.drop();
     };
-  }, [frame, ready, session, nonce, machine, app, target, conversation, on, chat, handlers, work, frameId]);
+  }, [
+    frame,
+    ready,
+    session,
+    nonce,
+    machine,
+    app,
+    target,
+    conversation,
+    on,
+    chat,
+    handlers,
+    work,
+    frameId,
+    remote,
+    src,
+  ]);
 
   // `storage`: a key of the app's storage was written (by the agent, another view of the app, the view itself), told at
   // once from the runtime's stream. It names the scope and the key, never the value; the view reads the key again.
@@ -411,7 +466,7 @@ const AppFrame = ({
       ref={setFrame}
       className="hx-appview"
       title={view.title ?? app.name}
-      sandbox={APP_FRAME_SANDBOX}
+      sandbox={remote ? REMOTE_FRAME_SANDBOX : APP_FRAME_SANDBOX}
       referrerPolicy="no-referrer"
       allow=""
       src={shown?.src ?? undefined}

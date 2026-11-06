@@ -123,8 +123,10 @@ export interface IViewSession {
   session: string;
   /** What the view's own pages carry (a meta tag) and the bridge asks for in ui/initialize. */
   nonce: string;
-  /** Where the view's entry is on the view server, with the session in it. */
-  path: string;
+  /** Where the view's entry is on the view server, with the session in it; absent for a remote view. */
+  path?: string;
+  /** The address of a view the app's own server hosts (delivery mode remote). */
+  url?: string;
 }
 
 /** Starts the session of a view the page mounts; the runtime refuses a view that is not the app's for the target. */

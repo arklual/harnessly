@@ -192,6 +192,17 @@ line over it. The pane's «во всю ширину» on an app tab opens this p
 same page serves both). The page's «…» has «О приложении» (the rights, targets and version), «Отладка» for a dev install
 and «Отключить в этом чате».
 
+### A view on the app's own server (remote)
+
+A view's `entry` can be an `https://` address of the app's own server instead of a file of the package; its host must be
+in `network.frames`. The page frames it directly, on that server's own origin (so its own sign-in, cookies and storage
+work), never on the page's. It gets the same bridge as a package view: the host issues a session the page holds (the view
+never sees it), hands the view a nonce in the address's fragment (`#hl-nonce=…`, which never reaches the server), and
+answers only that origin and that frame. The view serves the SDK itself: `harnessly app sdk ./public/hl` writes
+`bridge-shim.js` (load it first in the page: it reads and removes the nonce and makes the handshake) and `app-sdk.js`.
+A navigation inside the frame ends the bridge, as for a package view: sign the person in before the view's page, or in
+a popup.
+
 ### Tools of the page for the agent
 
 A view can offer tools of its own page to the agent of the chat: fill a form, pick a row, run what the person sees. It

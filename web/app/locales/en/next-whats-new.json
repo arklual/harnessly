@@ -1,6 +1,8 @@
 {
   "next.whatsNew.2026-11-06zi.pageTools.title": "The agent works through the app",
   "next.whatsNew.2026-11-06zi.pageTools.text": "An app can hand the agent its own buttons and forms: the chat's agent fills a form or picks a row right in the open app window and sees what it shows now.",
+  "next.whatsNew.2026-11-06zi.remoteViews.title": "An app from its own site",
+  "next.whatsNew.2026-11-06zi.remoteViews.text": "An app window can live on the app's own site: it opens in harnessly with its own sign-in and data and still works with the chat like a built-in one.",
   "next.whatsNew.2026-11-06zh.appCatalog.title": "The agent knows what an app can do",
   "next.whatsNew.2026-11-06zh.appCatalog.text": "Writing a plugin with an agent, it no longer guesses names of places and rights: harnessly app catalog and the catalog tool list where an app fits in, which rights it needs and what they open.",
   "next.whatsNew.2026-11-06zg.learn.title": "Learn",
