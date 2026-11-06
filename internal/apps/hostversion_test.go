@@ -46,7 +46,7 @@ func TestPackageIsCached(t *testing.T) {
 	b, _ := os.ReadFile(mp)
 	_ = os.WriteFile(mp, append(b, '\n'), 0o644)
 	_ = os.Chtimes(mp, time.Now().Add(time.Hour), time.Now().Add(time.Hour))
-	CachedPackage(dir)
+	_, _ = CachedPackage(dir)
 	if n := loads.Load() - before; n != 2 {
 		t.Fatalf("a changed manifest must reload: %d", n)
 	}
