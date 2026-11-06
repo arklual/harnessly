@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `harnessly upgrade plan|apply|rollback`: a signed release manifest (`/dl/release.json`, Ed25519 against a pinned key)
+  ties the hub, runtime, agent, command line and web page to one version and lists the extension protocol ranges. `plan`
+  shows what changes and which registered extensions the new core cannot speak to; `apply` replaces the programs
+  together, restarts, checks and puts the old ones back on failure; the data is not touched. `tools/relmanifest` makes
+  and signs the manifest. The automatic update by `/dl/manifest.json` is unchanged (HRN-745).
 - Extension frame of the hub (`HUB_EXTENSIONS`, `HUB_EXTENSIONS_FILE`, off by default): adapters registered by config
   with a token file and an expected protocol, describe handshake, timeouts, retries with an idempotency key, a circuit
   breaker, their state in `hub doctor` and `/api/capabilities`, a Go SDK (`extsdk`) and a TypeScript example. The machine
