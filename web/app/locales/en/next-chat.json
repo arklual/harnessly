@@ -333,6 +333,7 @@
   "next.slash.label": "Commands, skills and settings",
   "next.slash.group.setting": "Chat settings",
   "next.slash.group.command": "Commands",
+  "next.slash.group.app": "Apps",
   "next.slash.group.skill": "Skills",
   "next.slash.group.mcp": "MCP servers",
   "next.slash.group.quick": "Quick prompts",

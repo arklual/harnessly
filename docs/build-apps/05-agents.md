@@ -55,6 +55,11 @@ The person turns an app on in a chat with the row over the field. Two more ways 
 - `command:/tasks`: a message that starts with `/tasks` turns the app on in that chat first, then goes to the agent. One app per command;
   the agent's own commands (`/clear`, `/model`, ...) are refused by the check.
 
+The commands in `chat.commands` also show up in the `/` palette of the chat's input field, in a group named after the app, with the
+description from the `description:` line of `commands/<name>.md`. They are listed while the app is on in that chat. Choosing one puts
+`/<plugin>:<name>` into the field, and it goes to the agent like any typed command. A built-in command keeps its name: if an app command
+has the same name, the palette lists it as `<plugin>:<name>`.
+
 ## Context the app hands the agent
 
 `agent.context` names a tool of the app's own remote MCP server (`"<server>.<tool>"`) whose answer the agent should see:
