@@ -19,6 +19,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/dist"
 	"github.com/ly-solutions/harnessly/internal/hub/env"
 	"github.com/ly-solutions/harnessly/internal/hub/events"
+	"github.com/ly-solutions/harnessly/internal/hub/ext"
 	"github.com/ly-solutions/harnessly/internal/hub/features"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/ingest"
@@ -72,6 +73,8 @@ type Options struct {
 	// Features says whether an organization has a feature on; nil: the resources, load and operations of machines are
 	// on for every organization when HUB_MACHINE_RESOURCES=on, else dark (docs/hub/machines-resources.md).
 	Features machines.FeatureGate
+	// Ext replaces the registry the settings (HUB_EXTENSIONS*) name (tests).
+	Ext *ext.Registry
 	// Publisher carries the machines' live events to the organization's channel; nil: the space's own stream.
 	Publisher machines.Publisher
 }
@@ -107,6 +110,8 @@ type Hub struct {
 	Tickets   *ticket.Store
 	// Sites is the published-sites module; nil when HARNESSLY_SITES is off.
 	Sites *sites.Service
+	// Ext is the registry of the extension adapters (docs/hub/extensions.md); nil unless HUB_EXTENSIONS=on.
+	Ext *ext.Registry
 
 	cfg *config.Config
 	db  *store.DB
@@ -202,6 +207,16 @@ func New(o Options) (*Hub, error) {
 			static = []string{machines.FeatureResources}
 		}
 		machineFeatures = anyGate{env.StaticFeatures(static), h.Features}
+	}
+	h.Ext = o.Ext
+	if h.Ext == nil && cfg.Extensions.On {
+		specs, err := ext.LoadSpecs(cfg.Extensions.File)
+		if err != nil {
+			return nil, err
+		}
+		if h.Ext, err = ext.NewRegistry(specs, ext.Config{}); err != nil {
+			return nil, err
+		}
 	}
 	prov := o.Provider
 	if prov == nil {
@@ -345,6 +360,9 @@ func (h *Hub) Run(ctx context.Context) {
 		go h.runMachineOps(ctx)
 	}
 	go h.Analytics.RunLive(ctx, h.OrgEvents.Active)
+	if h.Ext != nil {
+		go h.Ext.Run(ctx, ext.CheckEvery)
+	}
 	if h.Sites != nil {
 		go h.Sites.Run(ctx)
 	}
