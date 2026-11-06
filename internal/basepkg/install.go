@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -62,13 +64,19 @@ type Inbox struct {
 	Proxy string
 }
 
-// readSmall reads a regular file of the inbox, not a link, at most maxInbox bytes.
+// readSmall reads a regular file of the inbox, at most maxInbox bytes. It is opened once, never through a link, and
+// checked on the open handle: the folder is the unprivileged side's, so it may change between a look and a read.
 func readSmall(path string) ([]byte, bool) {
-	fi, err := os.Lstat(path)
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	fi, err := f.Stat()
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() > maxInbox {
 		return nil, false
 	}
-	b, err := os.ReadFile(path)
+	b, err := io.ReadAll(io.LimitReader(f, maxInbox+1))
 	if err != nil || len(b) > maxInbox {
 		return nil, false
 	}
@@ -192,9 +200,21 @@ func (in *Installer) Install(ctx context.Context, box Inbox) State {
 	for i, it := range items {
 		st.Items[i] = ItemState{ID: it.ID, Status: Missing}
 	}
-	env := []string{"DEBIAN_FRONTEND=noninteractive"}
+	// The proxy comes from the unprivileged side, so the package manager goes direct first and through the proxy only
+	// after the direct way failed on the network. The packages are checked by the manager's signatures either way.
+	direct := []string{"DEBIAN_FRONTEND=noninteractive"}
+	viaProxy := direct
 	if box.Proxy != "" {
-		env = append(env, "http_proxy="+box.Proxy, "https_proxy="+box.Proxy, "HTTP_PROXY="+box.Proxy, "HTTPS_PROXY="+box.Proxy)
+		viaProxy = append(append([]string{}, direct...), "http_proxy="+box.Proxy, "https_proxy="+box.Proxy, "HTTP_PROXY="+box.Proxy, "HTTPS_PROXY="+box.Proxy)
+	}
+	run := func(args []string) (string, error) {
+		out, err := in.Run(ctx, direct, args)
+		if err != nil && box.Proxy != "" {
+			if bad, _ := netFail(out); bad {
+				return in.Run(ctx, viaProxy, args)
+			}
+		}
+		return out, err
 	}
 	refreshed := false
 	for i, it := range items {
@@ -226,14 +246,14 @@ func (in *Installer) Install(ctx context.Context, box Inbox) State {
 		in.Save(st)
 		if r := RefreshArgs(in.Manager); r != nil && !refreshed {
 			refreshed = true
-			if out, err := in.Run(ctx, env, r); err != nil {
+			if out, err := run(r); err != nil {
 				if bad, host := netFail(out); bad {
 					set(NoAccess, "нет доступа к сети пакетов — без этого "+it.Without, host)
 					continue
 				}
 			}
 		}
-		out, err := in.Run(ctx, env, InstallArgs(in.Manager, it.Pkgs[in.Manager]))
+		out, err := run(InstallArgs(in.Manager, it.Pkgs[in.Manager]))
 		switch {
 		case err == nil && in.present(it):
 			set(OK, "", "")

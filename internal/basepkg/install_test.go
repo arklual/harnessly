@@ -127,11 +127,34 @@ func TestNoNetworkIsNoAccessWithTheHost(t *testing.T) {
 	}
 }
 
-func TestProxyGoesToThePackageManager(t *testing.T) {
+func TestProxyIsUsedOnlyAfterTheDirectWayFails(t *testing.T) {
 	f := &fake{have: allBut("jq"), free: 50 << 30}
 	f.installer().Install(context.Background(), Inbox{Proxy: "http://proxy:3128"})
-	if !strings.Contains(strings.Join(f.env[len(f.env)-1], " "), "https_proxy=http://proxy:3128") {
-		t.Fatalf("env %v", f.env)
+	for _, e := range f.env {
+		if strings.Contains(strings.Join(e, " "), "proxy:3128") {
+			t.Fatalf("the proxy was used while the direct way works: %v", f.env)
+		}
+	}
+	f = &fake{have: allBut("jq"), free: 50 << 30}
+	f.answer = func(args []string) (string, error) {
+		if args[1] == "install" && !strings.Contains(strings.Join(f.env[len(f.env)-1], " "), "proxy:3128") {
+			return "E: Failed to fetch http://deb.debian.org/x  Could not resolve 'deb.debian.org'", errors.New("exit 100")
+		}
+		return "", nil
+	}
+	st := f.installer().Install(context.Background(), Inbox{Proxy: "http://proxy:3128"})
+	if status(st, "jq").Status != OK || !strings.Contains(strings.Join(f.env[len(f.env)-1], " "), "https_proxy=http://proxy:3128") {
+		t.Fatalf("%+v %v", status(st, "jq"), f.env)
+	}
+}
+
+func TestTheInboxDoesNotReadADevice(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Symlink("/dev/zero", filepath.Join(dir, ProxyFile)); err != nil {
+		t.Skip(err)
+	}
+	if in := ReadInbox(dir); in.Proxy != "" {
+		t.Fatalf("%+v", in)
 	}
 }
 

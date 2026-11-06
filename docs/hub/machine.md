@@ -201,7 +201,8 @@ item never stops the others.
 
 **No network.** An item whose install failed on the network is `no_access`, with the address when the package
 manager names one. The card offers «Указать прокси» (an `http`, `https` or `socks5` address; a login and password go
-in the safe, never in the address) and «Пропустить». A skipped item is not offered again until the person brings it
+in the safe, never in the address) and «Пропустить». The service goes direct first and uses the proxy only after
+the direct way failed on the network; the package manager checks the packages' signatures either way. A skipped item is not offered again until the person brings it
 back under Settings → General.
 
 Runtime endpoints, all under the page's session:
