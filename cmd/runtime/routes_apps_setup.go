@@ -2,6 +2,8 @@ package main
 
 import (
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/gate"
@@ -138,4 +140,56 @@ func appSetupRoutes(d deps, reg *apps.Registry, storage *apps.Storage) []gate.Ro
 			gate.Route{Match: is("/agents" + platformAPI + e.path), Handler: e.h})
 	}
 	return routes
+}
+
+// appMCPProxyRoute is the runtime's proxy for the remote MCP servers of apps that use a secret (internal/apps/mcpproxy.go):
+//
+//	ANY /api/cli/apps/mcp/<app>/<server>
+//
+// Only an agent's launch token passes, and only for an app on in that launch's chat (the grant the launch wrote). The
+// person's cli-token is refused: the proxy is for the agent's MCP client, which carries the launch's token.
+func appMCPProxyRoute(d deps, reg *apps.Registry) gate.Route {
+	store := safeFor(d).store
+	deny := func(w http.ResponseWriter, status int, why string) {
+		secretJSON(w, status, map[string]string{"error": why})
+	}
+	return gate.Route{
+		Match: func(r *http.Request) bool {
+			return strings.HasPrefix(r.URL.Path, apps.ProxyPrefix) || strings.HasPrefix(r.URL.Path, "/agents"+apps.ProxyPrefix)
+		},
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			session, agent := d.CLI.AgentOf(r)
+			if !agent {
+				deny(w, http.StatusForbidden, "Forbidden")
+				return
+			}
+			rest := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/agents"), apps.ProxyPrefix)
+			id, server, ok := strings.Cut(rest, "/")
+			if !ok || id == "" || server == "" || strings.Contains(server, "/") {
+				deny(w, http.StatusNotFound, "not-found")
+				return
+			}
+			if !slices.Contains(reg.GrantedApps(session), id) {
+				deny(w, http.StatusForbidden, "not-on")
+				return
+			}
+			pkg, err := reg.Package(id)
+			if err != nil {
+				deny(w, http.StatusNotFound, "not-found")
+				return
+			}
+			srv, has := pkg.MCP[server]
+			if !has || srv.Command != "" || len(srv.Secrets()) == 0 {
+				deny(w, http.StatusNotFound, "not-found")
+				return
+			}
+			values := map[string]string{}
+			for _, n := range srv.Secrets() {
+				if v, err := store.RevealApp(id, []string{n}); err == nil {
+					values[n] = v[n]
+				}
+			}
+			apps.ProxyMCP(w, r, srv, values)
+		}),
+	}
 }

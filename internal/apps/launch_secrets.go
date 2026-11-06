@@ -4,39 +4,91 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/jsonlog"
 )
 
-// SecretSource is the machine's safe as far as a launch needs it: the values of an app's secrets, by their own names.
+// SecretSource is the machine's safe as far as the apps need it: the values of an app's secrets, by their own names.
 type SecretSource interface {
 	HasApp(app, name string) bool
 	RevealApp(app string, names []string) (map[string]string, error)
 }
 
-// pluginDir is the folder Claude loads an app's package from in a launch. It is the package itself, unless a server of
-// its .mcp.json names a secret (${secret:<name>} in headers or env): then it is a folder of this launch's own, where
-// every entry of the package is a link to the real one except .mcp.json, which is written with the secrets' values in
-// place (0600). The registry's package is never changed, so the value stays out of the package and a new value is
-// simply read at the next launch: nothing is reinstalled. A server whose secret has no value is left out, so the chat
-// starts and the app shows «ждёт секрет» in «О приложении».
-func (l *Launcher) pluginDir(launchDir string, a Installed) (string, error) {
-	raw, err := os.ReadFile(filepath.Join(a.Dir, ".mcp.json"))
-	if err != nil || !strings.Contains(string(raw), "${secret:") {
-		return a.Dir, nil
+// ProxyPrefix is where the runtime's MCP proxy for the apps' remote servers answers: <prefix><app>/<server>.
+const ProxyPrefix = "/api/cli/apps/mcp/"
+
+// What a launch does with the secrets of an app's MCP servers (an app lists them in secrets, a server names one with
+// ${secret:<name>}):
+//
+//   - A remote server is never given a value. Its entry in the launch's .mcp.json points at the runtime's proxy
+//     (ProxyPrefix, proxy.go) and carries the launch's own token, so no file holds the secret. The proxy checks that the
+//     token's launch has the app on, puts the headers of the package with the secrets in, and calls the real address under
+//     the same network rules as hl.tools.call.
+//   - A local server of a trusted app takes the value in its env: that file has to hold it. It lives in a folder of this
+//     launch under <data>/app-launch, which the wall leaves readable for this chat only (Seal.Open): another chat's
+//     folder is not in the wall at all. The runtime removes the folder once no process of the launch is left
+//     (sweepOverlays).
+//
+// The registry's package is never changed, so a new value is read at the next launch (or at the next call, for a remote
+// server): nothing is reinstalled. A server whose secret has no value works as far as the app waits for it: the proxy
+// answers 409, a local server is left out.
+
+// OverlayRoot is the folder of the launches' own plugin folders, outside the registry (and so outside the read-only
+// part of the wall).
+func (l *Launcher) overlayRoot() string {
+	return filepath.Join(filepath.Dir(l.Registry.Root), "app-launch")
+}
+
+// proxyOrigin and tokenHeaders come from the runtime's own MCP config: the address agents reach the runtime at, and the
+// names of the headers its token goes in.
+func (l *Launcher) proxyOrigin() (origin string, headers []string) {
+	raw, err := os.ReadFile(l.MCPConfigPath)
+	if err != nil {
+		return "", nil
+	}
+	var cfg struct {
+		Servers map[string]struct {
+			URL     string         `json:"url"`
+			Headers map[string]any `json:"headers"`
+		} `json:"mcpServers"`
+	}
+	if json.Unmarshal(raw, &cfg) != nil {
+		return "", nil
+	}
+	for _, srv := range cfg.Servers {
+		u, err := url.Parse(srv.URL)
+		if err != nil || u.Host == "" {
+			continue
+		}
+		for k := range srv.Headers {
+			headers = append(headers, k)
+		}
+		return u.Scheme + "://" + u.Host, headers
+	}
+	return "", nil
+}
+
+// pluginDir is the folder Claude loads an app's package from in a launch: the package itself, unless a server of its
+// .mcp.json names a secret. Then it is a folder of this launch's own: every entry of the package is a link to the real
+// one except .mcp.json, written anew. mine are the folders the chat's wall must leave readable.
+func (l *Launcher) pluginDir(a Installed, session, token string) (dir string, mine []string, err error) {
+	raw, rerr := os.ReadFile(filepath.Join(a.Dir, ".mcp.json"))
+	if rerr != nil || !strings.Contains(string(raw), "${secret:") {
+		return a.Dir, nil, nil
 	}
 	var doc map[string]any
-	if err := json.Unmarshal(raw, &doc); err != nil {
-		return a.Dir, nil
+	pkg, _ := CachedPackage(a.Dir)
+	if pkg == nil || json.Unmarshal(raw, &doc) != nil {
+		return a.Dir, nil, nil
 	}
 	servers, _ := doc["mcpServers"].(map[string]any)
-	pkg, _ := CachedPackage(a.Dir)
-	if pkg == nil || l.Secrets == nil {
-		return a.Dir, nil
-	}
+	origin, tokenHeaders := l.proxyOrigin()
+	local := false
 	for name, v := range servers {
 		srv, _ := v.(map[string]any)
 		decl, ok := pkg.MCP[name]
@@ -44,59 +96,157 @@ func (l *Launcher) pluginDir(launchDir string, a Installed) (string, error) {
 			continue
 		}
 		names := decl.Secrets()
-		// A secret the manifest does not list is no secret of the app: the server is left out, the validator says why.
 		listed := true
 		for _, n := range names {
-			if !a.Manifest.hasSecret(n) {
-				listed = false
-			}
+			listed = listed && a.Manifest.hasSecret(n)
 		}
-		values, err := map[string]string(nil), error(nil)
-		if listed {
-			values, err = l.Secrets.RevealApp(a.ID, names)
-		}
-		if err != nil || !listed {
-			if err != nil {
-				jsonlog.Log("info", "apps: a server is left out of the launch: its secret has no value",
-					jsonlog.F{K: "app", V: a.ID}, jsonlog.F{K: "server", V: name})
-			}
+		switch {
+		case !listed || token == "" || session == "":
 			delete(servers, name)
-			continue
-		}
-		for _, field := range []string{"headers", "env"} {
-			m, _ := srv[field].(map[string]any)
-			for k, val := range m {
+		case decl.Command == "":
+			// Remote: the entry names the proxy and the launch's token; the real address and the headers stay in the package.
+			if origin == "" || len(tokenHeaders) == 0 {
+				jsonlog.Log("warn", "apps: a server that uses a secret is left out: the runtime's address is unknown", jsonlog.F{K: "app", V: a.ID})
+				delete(servers, name)
+				continue
+			}
+			headers := map[string]any{}
+			for _, h := range tokenHeaders {
+				headers[h] = token
+			}
+			srv["url"] = origin + ProxyPrefix + a.ID + "/" + name
+			srv["headers"] = headers
+		default:
+			values, err := l.Secrets.RevealApp(a.ID, names)
+			if err != nil {
+				jsonlog.Log("info", "apps: a local server is left out of the launch: its secret has no value",
+					jsonlog.F{K: "app", V: a.ID}, jsonlog.F{K: "server", V: name})
+				delete(servers, name)
+				continue
+			}
+			local = true
+			env, _ := srv["env"].(map[string]any)
+			for k, val := range env {
 				if s, ok := val.(string); ok {
-					m[k], _ = FillSecrets(s, values)
+					env[k], _ = FillSecrets(s, values)
 				}
 			}
 		}
 	}
 	body, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	dir := filepath.Join(launchDir, "app-"+a.ID)
+	dir = filepath.Join(l.overlayRoot(), session+"-"+a.ID)
 	if err := os.RemoveAll(dir); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	entries, err := os.ReadDir(a.Dir)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	for _, e := range entries {
 		if e.Name() == ".mcp.json" {
 			continue
 		}
 		if err := os.Symlink(filepath.Join(a.Dir, e.Name()), filepath.Join(dir, e.Name())); err != nil && !errors.Is(err, fs.ErrExist) {
-			return "", err
+			return "", nil, err
 		}
 	}
 	if err := writeFileAtomic(filepath.Join(dir, ".mcp.json"), append(body, '\n')); err != nil {
-		return "", err
+		return "", nil, err
 	}
-	return dir, nil
+	if local {
+		mine = append(mine, dir)
+	}
+	return dir, mine, nil
+}
+
+// grantFile is where a launch's token is written down as allowed for the apps on in its chat.
+func grantFile(launchDir, session string) string {
+	return filepath.Join(launchDir, "grant-"+session+".json")
+}
+
+func writeGrant(launchDir, session string, apps []string) error {
+	if apps == nil {
+		apps = []string{}
+	}
+	raw, err := json.Marshal(map[string][]string{"apps": apps})
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(launchDir, 0o700); err != nil {
+		return err
+	}
+	return writeFileAtomic(grantFile(launchDir, session), raw)
+}
+
+// GrantedApps are the apps a launch's token may use the MCP proxy for; none when the launch left no record.
+func (r *Registry) GrantedApps(session string) []string {
+	raw, err := os.ReadFile(grantFile(filepath.Join(r.Root, "launch"), session))
+	if err != nil {
+		return nil
+	}
+	var g struct {
+		Apps []string `json:"apps"`
+	}
+	if json.Unmarshal(raw, &g) != nil {
+		return nil
+	}
+	return g.Apps
+}
+
+// overlayGrace is how long a new launch's folder is left alone: its process may not have started yet.
+const overlayGrace = 5 * time.Minute
+
+// sweepOverlays removes the folders of launches whose agent is gone (no process has the launch's token file in its
+// environment), which takes the env values of local servers with them. Where /proc cannot be read nothing is removed.
+func (l *Launcher) sweepOverlays() {
+	entries, err := os.ReadDir(l.overlayRoot())
+	if err != nil {
+		return
+	}
+	live, ok := liveTokenFiles()
+	if !ok {
+		return
+	}
+	for _, e := range entries {
+		session, _, found := strings.Cut(e.Name(), "-")
+		if !found {
+			continue
+		}
+		if info, err := e.Info(); err != nil || time.Since(info.ModTime()) < overlayGrace {
+			continue
+		}
+		if !live["agent-token-"+session] {
+			_ = os.RemoveAll(filepath.Join(l.overlayRoot(), e.Name()))
+		}
+	}
+}
+
+// liveTokenFiles are the base names of the agent token files named in the environment of the running processes.
+func liveTokenFiles() (map[string]bool, bool) {
+	procs, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil, false
+	}
+	out := map[string]bool{}
+	readable := 0
+	for _, p := range procs {
+		raw, err := os.ReadFile("/proc/" + p.Name() + "/environ")
+		if err != nil {
+			continue
+		}
+		readable++
+		for _, kv := range strings.Split(string(raw), "\x00") {
+			if v, ok := strings.CutPrefix(kv, "HARNESSLY_CLI_TOKEN_FILE="); ok {
+				out[filepath.Base(v)] = true
+			}
+		}
+	}
+	// Not even our own environment was readable: this is no /proc to judge by.
+	return out, readable > 0
 }

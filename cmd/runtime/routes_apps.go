@@ -345,6 +345,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 
 	routes := append(appBridgeRoutes(d, reg, storage, viewServer, chats), appAskRoutes(d, appAsks)...)
 	routes = append(routes, appSetupRoutes(d, reg, storage)...)
+	routes = append(routes, appMCPProxyRoute(d, reg))
 	routes = append(routes, sinopiaRoutes(d, reg, viewServer)...)
 	routes = append(routes, kindRoutes(d, reg)...)
 	routes = append(routes, appWidgetRoutes(d, reg, widgets, chats)...)

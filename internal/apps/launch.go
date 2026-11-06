@@ -55,28 +55,29 @@ const AgentTokenTTL = 30 * 24 * time.Hour
 
 // agentTokenFile writes the token of a new launch into a private file under dir and gives its path. The token is in a
 // file, not in the launch line, so it is in no command line and no shell's history.
-func (l *Launcher) agentTokenFile(dir string) (path, token string, err error) {
+func (l *Launcher) agentTokenFile(dir string) (path, token, session string, err error) {
 	var raw [8]byte
 	if _, err := rand.Read(raw[:]); err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	session := hex.EncodeToString(raw[:])
+	session = hex.EncodeToString(raw[:])
 	token, err = l.AgentToken(session, AgentTokenTTL)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	if old, _ := filepath.Glob(filepath.Join(dir, "agent-token-*")); len(old) > 0 {
 		for _, f := range old {
 			if info, err := os.Stat(f); err == nil && time.Since(info.ModTime()) > AgentTokenTTL {
 				_ = os.Remove(f)
+				_ = os.Remove(filepath.Join(dir, "grant-"+strings.TrimPrefix(filepath.Base(f), "agent-token-")+".json"))
 			}
 		}
 	}
 	path = filepath.Join(dir, "agent-token-"+session)
 	if err := writeFileAtomic(path, []byte(token+"\n")); err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	return path, token, nil
+	return path, token, session, nil
 }
 
 var _ agents.AppLauncher = (*Launcher)(nil)
@@ -91,6 +92,7 @@ func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps,
 	}
 	snap := Snapshot{Protected: protected}
 	dir := filepath.Join(l.Registry.Root, "launch")
+	var installed []Installed
 	for _, id := range ids {
 		a, err := l.Registry.Get(id)
 		if err != nil {
@@ -99,11 +101,8 @@ func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps,
 		if a.Manifest == nil || !a.Manifest.HasTarget(TargetChat) {
 			return out, fmt.Errorf("app %s does not work in a chat", id)
 		}
-		pluginDir, err := l.pluginDir(dir, a)
-		if err != nil {
-			return out, fmt.Errorf("app %s: %w", id, err)
-		}
-		out.PluginDirs = append(out.PluginDirs, pluginDir)
+		out.PluginDirs = append(out.PluginDirs, a.Dir)
+		installed = append(installed, a)
 		snap.Apps = append(snap.Apps, SnapshotApp{ID: a.ID, Name: a.Manifest.Name, Tools: toolsOf(a.Manifest)})
 		text, err := instructions(a)
 		if err != nil {
@@ -148,13 +147,18 @@ func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps,
 	// The agent's calls to the runtime carry the token of this launch, not the person's: its CLI (the file
 	// HARNESSLY_CLI_TOKEN_FILE names, which the hook scripts read too) and both MCP configs. Configs written before
 	// this held the person's token: they go.
-	token := ""
+	token, session := "", ""
 	if l.AgentToken != nil {
-		file, tok, err := l.agentTokenFile(dir)
+		file, tok, sess, err := l.agentTokenFile(dir)
 		if err != nil {
 			return out, fmt.Errorf("the agent's token: %w", err)
 		}
-		token = tok
+		token, session = tok, sess
+		// What this token may ask the runtime's MCP proxy for: the apps on in this chat now (secrets.go). The agent
+		// cannot write it (the registry is read-only inside the wall) and a new launch writes a new one.
+		if err := writeGrant(dir, session, ids); err != nil {
+			return out, fmt.Errorf("the apps' grant: %w", err)
+		}
 		// The pane's shell names the tab's tmux session before the wall: inside it the tmux server is out of reach
 		// (a window it opened would run outside the wall), and the hooks and the CLI take the session from here.
 		out.Env = "HARNESSLY_CLI_TOKEN_FILE=" + agents.ShellQuote(file) +
@@ -178,7 +182,20 @@ func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps,
 			}
 		}
 	}
-	out.Wrap = l.wall(ids, snap.Protected, token != "")
+	// An app whose MCP servers use a secret loads from a folder of this launch (launch_secrets.go).
+	var own []string
+	if l.Secrets != nil || token != "" {
+		l.sweepOverlays()
+		for i, a := range installed {
+			pluginDir, mine, err := l.pluginDir(a, session, token)
+			if err != nil {
+				return out, fmt.Errorf("app %s: %w", a.ID, err)
+			}
+			out.PluginDirs[i] = pluginDir
+			own = append(own, mine...)
+		}
+	}
+	out.Wrap = l.wall(ids, snap.Protected, token != "", own)
 	return out, nil
 }
 
@@ -225,7 +242,7 @@ func withToken(srv map[string]any, token string) {
 
 // wall is the wall's words for the launch line, "" when the machine cannot make it: the chat then starts without it,
 // and the log says so at every such launch (see boundary.go for why it is not refused).
-func (l *Launcher) wall(ids []string, protected []string, hideCredentials bool) string {
+func (l *Launcher) wall(ids []string, protected []string, hideCredentials bool, own []string) string {
 	if l.Boundary == nil {
 		return ""
 	}
@@ -243,7 +260,7 @@ func (l *Launcher) wall(ids []string, protected []string, hideCredentials bool) 
 		hidden = append(hidden, l.MCPConfigPath)
 	}
 	home, _ := os.UserHomeDir()
-	return l.Boundary.SealedWords(protected, &Seal{Data: data, Home: home}, hidden...)
+	return l.Boundary.SealedWords(protected, &Seal{Data: data, Home: home, Open: own}, hidden...)
 }
 
 // hostMCP writes the config of the harnessly-app server: the runtime's own MCP endpoint and token (read from its config

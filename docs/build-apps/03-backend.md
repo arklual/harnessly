@@ -173,7 +173,7 @@ show one without a tool call, use a [widget](02-views.md#widgets-in-the-chat).
 | A view | A token the person gave it, in `hl.storage.user` |
 | A local server | It inherits the agent's environment, and may run `harnessly secret run` like the agent. Not tested from inside the runtime's wall |
 
-The config Claude loads for an app with a secret is a copy of the package folder made for the launch (links to the real files, and a `.mcp.json` with the values, mode 0600); the installed package is never changed. The agent's tools, prompt and policy hold no value, but a chat's agent runs as the person and can read the files of its own launch: the secret is out of its sight, not out of an attack by a hostile one.
+For an app with a secret, Claude loads a copy of the package folder made for the launch (links to the real files and its own `.mcp.json`); the installed package is never changed. **A remote server gets no value in any file**: its entry points at the runtime's proxy (`/api/cli/apps/mcp/<app>/<server>`) with the launch's token, and the proxy, for an app on in that chat only, adds the package's headers with the secrets and calls the real https address under the rules of `hl.tools.call` (streams pass through; a missing secret answers 409). A local server of a `trusted` app takes the value in `env`, so that file holds it: it lives in a folder of this launch outside the registry, which the wall opens for this chat only, and the runtime removes it once the launch's agent is gone.
 
 ### Settings
 

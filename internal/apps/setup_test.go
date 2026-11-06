@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeSafe is the safe as a launch sees it: values by the app's secret names.
@@ -67,17 +68,20 @@ func secretApp(t *testing.T, optional bool) (*Registry, Installed, string) {
 	return reg, a, pkg
 }
 
-func TestLaunchFillsSecretIntoMCPHeaders(t *testing.T) {
-	reg, a, pkg := secretApp(t, false)
-	l := &Launcher{Registry: reg, GuardCommand: "g", Secrets: fakeSafe{"api-key": secretValue}}
-	got, err := l.Claude([]string{"acme.pay"}, baseSettings(t))
-	if err != nil {
+// launcherFor is a launcher with a token of its own and a runtime MCP config, as a real launch has.
+func launcherFor(t *testing.T, reg *Registry, safe fakeSafe) *Launcher {
+	t.Helper()
+	cfg := filepath.Join(t.TempDir(), "preview-mcp.json")
+	if err := os.WriteFile(cfg, []byte(`{"mcpServers":{"preview":{"type":"http","url":"http://127.0.0.1:4455/mcp","headers":{"X-Runtime-Token":"person-token"}}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if len(got.PluginDirs) != 1 || got.PluginDirs[0] == pkg {
-		t.Fatalf("the launch should load its own folder: %v", got.PluginDirs)
-	}
-	raw, err := os.ReadFile(filepath.Join(got.PluginDirs[0], ".mcp.json"))
+	return &Launcher{Registry: reg, GuardCommand: "g", Secrets: safe, MCPConfigPath: cfg,
+		AgentToken: func(session string, _ time.Duration) (string, error) { return "agent." + session + ".tok", nil }}
+}
+
+func readServers(t *testing.T, dir string) map[string]MCPServer {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(dir, ".mcp.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,72 +91,189 @@ func TestLaunchFillsSecretIntoMCPHeaders(t *testing.T) {
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		t.Fatal(err)
 	}
-	if h := doc.Servers["pay"].Headers["Authorization"]; h != "Bearer "+secretValue {
-		t.Fatalf("the header was not filled: %q", h)
+	return doc.Servers
+}
+
+// walkFor reads every file under the folders the launch wrote and says whether any holds text.
+func filesHold(t *testing.T, text string, roots ...string) string {
+	t.Helper()
+	found := ""
+	for _, root := range roots {
+		_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
+			if err != nil || d.IsDir() || d.Type()&os.ModeSymlink != 0 {
+				return nil
+			}
+			if b, _ := os.ReadFile(p); strings.Contains(string(b), text) {
+				found = p
+			}
+			return nil
+		})
 	}
-	if doc.Servers["pay"].Headers["X-Plain"] != "1" || doc.Servers["free"].URL == "" {
-		t.Fatalf("the rest is kept: %s", raw)
+	return found
+}
+
+func TestRemoteServerGetsProxyAndNoSecretAnywhere(t *testing.T) {
+	reg, a, pkg := secretApp(t, false)
+	l := launcherFor(t, reg, fakeSafe{"api-key": secretValue})
+	got, err := l.Claude([]string{"acme.pay"}, baseSettings(t))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if info, _ := os.Stat(filepath.Join(got.PluginDirs[0], ".mcp.json")); info.Mode().Perm() != 0o600 {
-		t.Errorf("the config with a secret is %v, want 0600", info.Mode().Perm())
+	if len(got.PluginDirs) != 1 || got.PluginDirs[0] == pkg {
+		t.Fatalf("the launch should load its own folder: %v", got.PluginDirs)
 	}
-	// The rest of the package is the real one, through links; the registry's own .mcp.json keeps the placeholder.
+	srv := readServers(t, got.PluginDirs[0])
+	pay := srv["pay"]
+	if !strings.HasPrefix(pay.URL, "http://127.0.0.1:4455"+ProxyPrefix+"acme.pay/pay") || pay.Headers["X-Runtime-Token"] == "" || len(pay.Headers) != 1 {
+		t.Fatalf("a remote server points at the proxy with the launch's token: %+v", pay)
+	}
+	if strings.HasPrefix(pay.Headers["X-Runtime-Token"], "person") {
+		t.Fatal("the person's token must not go to the app's server entry")
+	}
+	if srv["free"].URL != "https://free.example.com/mcp" {
+		t.Fatalf("a server with no secret is as written: %+v", srv["free"])
+	}
+	data := filepath.Dir(reg.Root)
+	if f := filesHold(t, secretValue, data); f != "" {
+		t.Fatalf("%s holds the secret", f)
+	}
+	reg0, _ := os.ReadFile(filepath.Join(a.Dir, ".mcp.json"))
+	if !strings.Contains(string(reg0), "${secret:api-key}") {
+		t.Fatalf("the package changed: %s", reg0)
+	}
 	if _, err := os.Stat(filepath.Join(got.PluginDirs[0], ManifestPath)); err != nil {
 		t.Errorf("the manifest is not reachable from the launch folder: %v", err)
 	}
-	reg0, _ := os.ReadFile(filepath.Join(a.Dir, ".mcp.json"))
-	if strings.Contains(string(reg0), secretValue) || !strings.Contains(string(reg0), "${secret:api-key}") {
-		t.Fatalf("the package changed: %s", reg0)
+	// The launch wrote down which apps its token is for.
+	var session string
+	for _, h := range pay.Headers {
+		session = strings.Split(h, ".")[1]
 	}
-	// What the agent is told (the prompt, the policy, the settings) holds no value.
-	for _, f := range []string{got.PromptFile, got.Settings, got.MCPConfig} {
-		if f == "" {
-			continue
-		}
-		b, _ := os.ReadFile(f)
-		if strings.Contains(string(b), secretValue) {
-			t.Errorf("%s holds the secret", f)
-		}
+	if g := reg.GrantedApps(session); len(g) != 1 || g[0] != "acme.pay" {
+		t.Fatalf("grant: %v", g)
+	}
+	if g := reg.GrantedApps("0000000000000000"); len(g) != 0 {
+		t.Fatalf("another token's grant: %v", g)
 	}
 }
 
-func TestLaunchNewValueNeedsNoReinstall(t *testing.T) {
-	reg, _, _ := secretApp(t, false)
-	safe := fakeSafe{"api-key": "old-value-aaaa"}
-	l := &Launcher{Registry: reg, GuardCommand: "g", Secrets: safe}
-	read := func() string {
-		got, err := l.Claude([]string{"acme.pay"}, baseSettings(t))
+// localSecretApp adds a trusted local server that takes the secret in env.
+func localSecretApp(t *testing.T) (*Registry, string) {
+	t.Helper()
+	data := t.TempDir()
+	reg := &Registry{Root: filepath.Join(data, "apps")}
+	pkg := filepath.Join(t.TempDir(), "loc")
+	if err := Scaffold(pkg, "acme.loc", "Loc", "chat"); err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	raw, _ := os.ReadFile(filepath.Join(pkg, ManifestPath))
+	_ = json.Unmarshal(raw, &m)
+	m["trust"] = "trusted"
+	m["permissions"] = append(m["permissions"].([]any), "secrets:api-key")
+	m["secrets"] = []any{map[string]any{"name": "api-key", "description": "d"}}
+	out, _ := json.Marshal(m)
+	_ = os.WriteFile(filepath.Join(pkg, ManifestPath), out, 0o644)
+	_ = os.WriteFile(filepath.Join(pkg, ".mcp.json"), []byte(`{"mcpServers":{"l":{"command":"srv","env":{"KEY":"${secret:api-key}"}}}}`), 0o644)
+	if _, ps, err := reg.Install(pkg, InstallOptions{Dev: true, HostVersion: "0.17.0"}); err != nil {
+		t.Fatalf("%v %v", err, ps)
+	}
+	return reg, pkg
+}
+
+func TestLocalServerEnvFileIsThisChatsAndSweptWhenGone(t *testing.T) {
+	reg, _ := localSecretApp(t)
+	l := launcherFor(t, reg, fakeSafe{"api-key": secretValue})
+	got, err := l.Claude([]string{"acme.loc"}, baseSettings(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := got.PluginDirs[0]
+	if readServers(t, dir)["l"].Env["KEY"] != secretValue {
+		t.Fatal("the local server takes the value in env")
+	}
+	if !strings.HasPrefix(dir, filepath.Join(filepath.Dir(reg.Root), "app-launch")+string(filepath.Separator)) {
+		t.Fatalf("the value lives outside the registry, where the wall can leave it out: %s", dir)
+	}
+	// The wall opens this folder for this chat and no other: the second launch's wall has only its own.
+	got2, _ := l.Claude([]string{"acme.loc"}, baseSettings(t))
+	if got2.PluginDirs[0] == dir {
+		t.Fatal("each launch has a folder of its own")
+	}
+	seal := &Seal{Data: filepath.Dir(reg.Root), Open: []string{dir}}
+	args := strings.Join(seal.dataArgs(nil), " ")
+	if !strings.Contains(args, "--ro-bind "+dir) || strings.Contains(args, got2.PluginDirs[0]) {
+		t.Fatalf("seal: %s", args)
+	}
+	// Nobody runs with this launch's token file: a launch after the grace sweeps the folder.
+	old := time.Now().Add(-time.Hour)
+	for _, d := range []string{dir, got2.PluginDirs[0]} {
+		_ = os.Chtimes(d, old, old)
+	}
+	l.sweepOverlays()
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("the folder of a gone launch stays: %v", err)
+	}
+}
+
+func TestOnlyOwnLocalFoldersAreOpenedInTheWall(t *testing.T) {
+	reg, _ := localSecretApp(t)
+	l := launcherFor(t, reg, fakeSafe{"api-key": secretValue})
+	var own []string
+	for i := 0; i < 2; i++ {
+		_, mine, err := l.pluginDir(mustGet(t, reg, "acme.loc"), "aaaaaaaaaaaaaaa"+string(rune('1'+i)), "agent.x")
 		if err != nil {
 			t.Fatal(err)
 		}
-		b, _ := os.ReadFile(filepath.Join(got.PluginDirs[0], ".mcp.json"))
-		return string(b)
+		own = append(own, mine...)
 	}
-	if !strings.Contains(read(), "old-value-aaaa") {
+	// A launch lists only its own folder to open; the other's is simply not among the wall's binds.
+	seal := &Seal{Data: filepath.Dir(reg.Root), Open: own[:1]}
+	if args := strings.Join(seal.dataArgs(nil), " "); strings.Contains(args, own[1]) || !strings.Contains(args, own[0]) {
+		t.Fatalf("seal: %s", args)
+	}
+}
+
+func mustGet(t *testing.T, reg *Registry, id string) Installed {
+	t.Helper()
+	a, err := reg.Get(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func TestLaunchNewValueNeedsNoReinstall(t *testing.T) {
+	reg, _ := localSecretApp(t)
+	safe := fakeSafe{"api-key": "old-value-aaaa"}
+	l := launcherFor(t, reg, safe)
+	read := func() string {
+		got, err := l.Claude([]string{"acme.loc"}, baseSettings(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return readServers(t, got.PluginDirs[0])["l"].Env["KEY"]
+	}
+	if read() != "old-value-aaaa" {
 		t.Fatal("first launch")
 	}
 	safe["api-key"] = "new-value-bbbb"
-	if out := read(); !strings.Contains(out, "new-value-bbbb") || strings.Contains(out, "old-value-aaaa") {
-		t.Fatalf("a changed value is read at the next launch: %s", out)
+	if read() != "new-value-bbbb" {
+		t.Fatal("a changed value is read at the next launch")
 	}
 }
 
 func TestLaunchWaitingForSecretStillStarts(t *testing.T) {
 	reg, a, _ := secretApp(t, false)
-	l := &Launcher{Registry: reg, GuardCommand: "g", Secrets: fakeSafe{}}
+	l := launcherFor(t, reg, fakeSafe{})
 	got, err := l.Claude([]string{"acme.pay"}, baseSettings(t))
 	if err != nil {
 		t.Fatalf("a chat with an app that waits for a secret must start: %v", err)
 	}
-	raw, _ := os.ReadFile(filepath.Join(got.PluginDirs[0], ".mcp.json"))
-	if strings.Contains(string(raw), "${secret:") || strings.Contains(string(raw), "pay.example.com") {
-		t.Fatalf("the server that needs the missing secret is left out: %s", raw)
+	if srv := readServers(t, got.PluginDirs[0]); srv["pay"].URL == "" || srv["free"].URL == "" {
+		t.Fatalf("servers: %+v", srv)
 	}
-	if !strings.Contains(string(raw), "free.example.com") {
-		t.Fatalf("the others stay: %s", raw)
-	}
-	has := func(name string) bool { return false }
-	if w := a.Manifest.WaitingFor(has); len(w) != 1 || w[0] != "api-key" {
+	if w := a.Manifest.WaitingFor(func(string) bool { return false }); len(w) != 1 || w[0] != "api-key" {
 		t.Fatalf("waiting: %v", w)
 	}
 	if w := a.Manifest.WaitingFor(func(string) bool { return true }); len(w) != 0 {
