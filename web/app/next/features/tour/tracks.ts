@@ -230,5 +230,9 @@ export const TOUR_TRACKS: Readonly<Record<string, ITourTrack>> = {
   agents,
   extra,
 };
+/** The track of this id; a key the object only inherits (`constructor`, from an address or storage) is none. */
+export const trackOf = (id: string | null): ITourTrack | null =>
+  id !== null && Object.hasOwn(TOUR_TRACKS, id) ? (TOUR_TRACKS[id] ?? null) : null;
+
 /** The Sinopia lessons, listed on its own page. */
 export const TOUR_ORDER = ['site', 'slides', 'video', 'ds'] as const;

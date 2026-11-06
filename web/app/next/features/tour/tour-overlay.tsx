@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { placeCard, type IRect, type ITourStep } from '@/next/features/tour/model';
 import { nextLesson } from '@/next/features/learn/lessons';
-import { TOUR_TRACKS } from '@/next/features/tour/tracks';
+import { trackOf } from '@/next/features/tour/tracks';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { t } from '@/next/i18n';
 import { Button } from '@/next/ui/button';
@@ -226,9 +226,9 @@ const TourOverlay = () => {
       url.searchParams.delete(TOUR_PARAM);
       window.history.replaceState(window.history.state, '', url.toString());
     }
-    if (TOUR_TRACKS[ASKED]) startTour(ASKED);
+    if (trackOf(ASKED)) startTour(ASKED);
   }, []);
-  const track = tour.track ? (TOUR_TRACKS[tour.track] ?? null) : null;
+  const track = trackOf(tour.track);
   const total = track?.steps.length ?? 0;
   const step = track && tour.step < total ? track.steps[tour.step] : null;
   const key = `${tour.track}:${tour.step}`;
