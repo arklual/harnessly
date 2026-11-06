@@ -17,6 +17,9 @@ export const RELEASES = [
     items: [
       { key: 'lessonRing', icon: 'square-mouse-pointer' },
       { key: 'lessonPick', icon: 'message-square-text' },
+    ],
+  },
+  {
     id: '2026-11-06zl',
     items: [{ key: 'appSafeMode', icon: 'shield-question' }],
   },
