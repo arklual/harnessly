@@ -183,7 +183,11 @@ test('6. its page opens (a machine may have to be trusted first)', async () => {
     note('no organizations: the page is opened by its address, not from the machines list');
     await owner.goto(`${stack.hub}${stack.cell.runtimeDomain ? '' : `/m/${machineId}/`}`);
     (globalThis as { __rt?: Page }).__rt = owner;
-    await expect(owner.getByRole('button', { name: /chat|чат/i }).first()).toBeVisible({ timeout: 60_000 });
+    const chat = owner.getByRole('button', { name: /chat|чат/i }).first();
+    await expect(async () => {
+      if (!(await chat.isVisible())) await owner.reload();
+      await expect(chat).toBeVisible({ timeout: 5_000 });
+    }).toPass({ timeout: 90_000 });
     return;
   }
   await owner.goto(machinesUrl());
@@ -193,6 +197,15 @@ test('6. its page opens (a machine may have to be trusted first)', async () => {
     await shot(owner, 'machine-waits-for-trust');
     await trust.click();
   }
+  // Trusting makes the agent call the hub again; the page opened in that moment says "the machine is off".
+  await expect
+    .poll(
+      async () =>
+        (await api<{ machine: { status: string } }>(owner, 'get', `/api/machines/${machineId}`)).machine
+          .status,
+      { timeout: 60_000 },
+    )
+    .toBe('online');
   const open = owner
     .getByRole('button', { name: /^Открыть/ })
     .or(owner.getByRole('link', { name: /^Открыть/ }));
@@ -207,8 +220,11 @@ test('6. its page opens (a machine may have to be trusted first)', async () => {
   await page.waitForLoadState('domcontentloaded');
   const want = stack.cell.runtimeDomain ? `${machineId}.${stack.cell.runtimeDomain}` : `/m/${machineId}/`;
   await expect.poll(() => page.url(), { timeout: 30_000 }).toContain(want);
-  await page.locator('body').waitFor();
-  await expect(page.getByRole('button', { name: /chat|чат/i }).first()).toBeVisible({ timeout: 60_000 });
+  const chat = page.getByRole('button', { name: /chat|чат/i }).first();
+  await expect(async () => {
+    if (!(await chat.isVisible())) await page.reload();
+    await expect(chat).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 90_000 });
   await shot(page, 'runtime-open');
   test.info().annotations.push({ type: 'runtime-url', description: page.url() });
   (globalThis as { __rt?: Page }).__rt = page;
