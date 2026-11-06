@@ -341,6 +341,7 @@ func (c *cli) appGuard(policyPath string) error {
 	var call struct {
 		Tool  string         `json:"tool_name"`
 		Input map[string]any `json:"tool_input"`
+		Cwd   string         `json:"cwd"`
 	}
 	if err != nil || json.Unmarshal(raw, &call) != nil || call.Tool == "" {
 		return answer("deny", "The app guard could not read the tool call, so the apps of this chat cannot let it through.")
@@ -351,7 +352,7 @@ func (c *cli) appGuard(policyPath string) error {
 		return answer("deny", "The app guard could not read the rules of this chat's apps, so it cannot let this call through. "+
 			"Ask the person to turn the apps off and on again.")
 	}
-	v, reason := snap.Decide(apps.Call{Tool: call.Tool, Input: call.Input})
+	v, reason := snap.Decide(apps.Call{Tool: call.Tool, Input: call.Input, Cwd: call.Cwd})
 	switch v.Decision {
 	case apps.DecideDeny:
 		return answer("deny", reason)
