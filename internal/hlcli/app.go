@@ -142,6 +142,9 @@ func (c *cli) appValidate(args []string) error {
 	}
 	dir = c.appDir(dir)
 	pkg, problems := apps.LoadPackage(dir)
+	if pkg != nil {
+		problems = append(problems, apps.DesignProblems(dir)...)
+	}
 	if strict && pkg != nil {
 		problems = append(problems, c.weighPackage(pkg)...)
 	}

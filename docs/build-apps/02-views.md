@@ -112,6 +112,8 @@ listing in review.
 `hl.connect()` sets `<html data-theme="light|dark">`, `color-scheme`, `lang`, and these tokens on `:root`, and updates them when the theme
 changes. The SDK ships no stylesheet and there are no tokens before the connect, so give every token a default.
 
+**hl-ui.css.** The host's primitives on these tokens: `<link rel="stylesheet" href="/__hl/hl-ui.css">`, then `.hl-body` on `<body>`. Type (`.hl-title`, `.hl-h`, `.hl-muted`, `.hl-hint`), layout on an 8 px grid (`.hl-row`, `.hl-stack`, `.hl-grid`), `.hl-card`, `.hl-list`, a figure with its context (`.hl-stat`, `.hl-stat__value`, `.hl-stat__label`), controls (`.hl-btn`, `--primary`, `--ghost`, `--sm`, `.hl-input`, `.hl-field`, `.hl-label`), `.hl-seg` for a choice of a few in place of a native `<select>`, `.hl-table`, `.hl-skeleton` while reading and `.hl-empty` for nothing there, `.hl-pop` with `.hl-closing` for what opens and closes. Your own sheet after it wins. `harnessly app validate` warns of an inline `style=`, a native `<select>` and a colour written out instead of a token (file and line); `--strict` counts the warnings.
+
 | Token | Use | Light | Dark |
 | --- | --- | --- | --- |
 | `--t-bg` | The page | `#ffffff` | `#141416` |
