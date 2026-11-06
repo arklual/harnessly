@@ -647,8 +647,8 @@ What stays open, and cannot be closed by this wall:
 - **What the agent is allowed by design:** it runs as the person, so it reads the person's files and tokens outside the data
   folder (`~/.config`, `~/.claude`), uses the safe by name and has the network. The wall does not stop a leak; an app's `network` is
   a rule for its views, not for the agent.
-- **A chat without apps and a Codex chat have no wall.** Apps are on in Claude Code chats only, so no app's instructions reach those
-  agents, and they can change the registry as the person can. The wall keeps an app's chat from reaching out, not the rest of the
+- **A chat without apps has no wall.** Apps are on in Claude Code and Codex chats (docs/build-apps/05-agents.md, "Codex"), so no app's
+  instructions reach a chat without them, and it can change the registry as the person can. The wall keeps an app's chat from reaching out, not the rest of the
   machine from reaching in.
 
 A dev install whose source folder is missing when the chat starts has no bind (bwrap cannot bind what is not there); the hook

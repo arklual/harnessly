@@ -369,7 +369,7 @@ func mcpParts(tool string) (server, name, plugin string, ok bool) {
 
 // ruleInput is what a rule in parentheses is matched against: Bash's command, a file tool's path, a fetch's address.
 func ruleInput(call Call) string {
-	for _, key := range []string{"command", "file_path", "notebook_path", "path", "url", "pattern"} {
+	for _, key := range []string{"command", "file_path", "notebook_path", "path", "url", "pattern", "query"} {
 		if v, ok := call.Input[key].(string); ok {
 			return strings.TrimSpace(v)
 		}

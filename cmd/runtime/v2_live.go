@@ -694,9 +694,6 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 		}
 	}
 	if len(req.Apps) > 0 {
-		if req.Provider != wire.ProviderClaude {
-			return errors.New("apps run in Claude Code chats only")
-		}
 		if chosen == nil {
 			chosen = &agents.Launch{}
 		}

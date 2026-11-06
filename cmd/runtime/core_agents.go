@@ -136,6 +136,10 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 	shared := notifySharedFor(c.DataDir)
 	// The person's MCP servers (Settings → Connections) go to every agent that starts, through the runtime's proxy.
 	mcpEnabled := mcpEnabledOf(c.DataDir)
+	// One launcher gives the apps to both agents: the same registry, wall and rules.
+	appLauncher := &apps.Launcher{Registry: apps.Open(c.DataDir), GuardCommand: appGuardCommand(), GuardProbe: probeAppGuard, MCPConfigPath: filepath.Join(c.DataDir, "preview-mcp.json"),
+		Boundary: appBoundary(), RequireWall: os.Getenv("RUNTIME_APPS_REQUIRE_WALL") == "1", AgentToken: (&gate.CLIToken{DataDir: c.DataDir}).IssueAgent,
+		Secrets: storeFor(c.DataDir, c.Home), Connections: appConnections{ms: mcpconn.New(c.DataDir, nil, nil)}}
 	return &coreAgents{
 		profiles:   profiles,
 		alwaysApps: alwaysApps(apps.Open(c.DataDir)),
@@ -157,10 +161,8 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 			EditorScript:    editor,
 			HumanEditorVar:  c.HumanEditorVar,
 			Profiles:        launcher,
-			Apps: &apps.Launcher{Registry: apps.Open(c.DataDir), GuardCommand: appGuardCommand(), GuardProbe: probeAppGuard, MCPConfigPath: filepath.Join(c.DataDir, "preview-mcp.json"),
-				Boundary: appBoundary(), RequireWall: os.Getenv("RUNTIME_APPS_REQUIRE_WALL") == "1", AgentToken: (&gate.CLIToken{DataDir: c.DataDir}).IssueAgent,
-				Secrets: storeFor(c.DataDir, c.Home), Connections: appConnections{ms: mcpconn.New(c.DataDir, nil, nil)}},
-			ExtraMCP: mcpClaudeConfig(mcpEnabled, filepath.Join(c.DataDir, "preview-mcp.json"), filepath.Join(c.DataDir, "mcp")),
+			Apps:            appLauncher,
+			ExtraMCP:        mcpClaudeConfig(mcpEnabled, filepath.Join(c.DataDir, "preview-mcp.json"), filepath.Join(c.DataDir, "mcp")),
 		},
 		codexLauncher:  filepath.Join(c.DataDir, "codex-launcher.js"),
 		launcherScript: launcherScriptConfig(c),
@@ -176,6 +178,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 			ContainerSandbox: c.CodexContainerSandbox,
 			ShellEnvExclude:  []string{c.MCP.TokenEnv},
 			Profiles:         launcher,
+			Apps:             appLauncher,
 		},
 	}
 }
@@ -293,15 +296,15 @@ func launcherScriptConfig(c coreAgentsConfig) *codex.LauncherScriptConfig {
 }
 
 // CodexArgs are codex's own arguments, for the launcher script in a pane.
-func (a *coreAgents) CodexArgs(workspaceID, resumeID string, launch *agents.Launch) ([]string, error) {
-	args, _, err := a.codexArgs.RuntimeArgs(workspaceID, resumeID, launch)
-	return args, err
+func (a *coreAgents) CodexArgs(workspaceID, resumeID string, launch *agents.Launch) (codex.Start, error) {
+	start, _, err := a.codexArgs.RuntimeStart(workspaceID, resumeID, launch)
+	return start, err
 }
 
 // CodexForkArgs are the arguments of codex on a fork of the session.
-func (a *coreAgents) CodexForkArgs(workspaceID, sessionID string, launch *agents.Launch) ([]string, error) {
-	args, _, err := a.codexArgs.ForkArgs(workspaceID, sessionID, launch)
-	return args, err
+func (a *coreAgents) CodexForkArgs(workspaceID, sessionID string, launch *agents.Launch) (codex.Start, error) {
+	start, _, err := a.codexArgs.ForkStart(workspaceID, sessionID, launch)
+	return start, err
 }
 
 // Availability is the previous runtime's agent-availability over the preflight's answer.

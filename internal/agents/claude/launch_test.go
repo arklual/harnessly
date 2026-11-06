@@ -220,6 +220,8 @@ func (f *fakeApps) ClaudeFor(conversation string, ids []string, settingsPath str
 	return out, nil
 }
 
+func (f *fakeApps) Codex([]string) (agents.CodexApps, error) { return agents.CodexApps{}, nil }
+
 // The apps of a chat replace --settings with the copy that carries the guard, add their plugins and their instructions.
 func TestAppsFlags(t *testing.T) {
 	c := testConfig(t)
