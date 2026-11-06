@@ -3,6 +3,7 @@ import { createContext, useContext, useState } from 'react';
 
 import { orgErrorText } from '../../../org/api/errors';
 import { useOrg } from '../../../org/context';
+import { withBase } from '../../../lib/base';
 
 export interface OpenMachine {
   /** The machine being opened now. */
@@ -21,7 +22,7 @@ export const useOpenMachine = (): OpenMachine => {
     setError(null);
     try {
       const { url } = await api.openMachine(id);
-      window.location.assign(url);
+      window.location.assign(withBase(url));
     } catch (e) {
       setError({ id, text: orgErrorText(e) });
     } finally {

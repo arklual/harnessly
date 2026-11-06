@@ -259,9 +259,9 @@ func New(o Options) (*Hub, error) {
 	var page http.Handler
 	switch {
 	case cfg.WebDir != "":
-		page = newUI(os.DirFS(cfg.WebDir), true)
+		page = newUI(os.DirFS(cfg.WebDir), true, cfg.BasePath)
 	case o.UI != nil:
-		page = newUI(o.UI, false)
+		page = newUI(o.UI, false, cfg.BasePath)
 	default:
 		page = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -335,7 +335,7 @@ func New(o Options) (*Hub, error) {
 		}
 		secured.ServeHTTP(w, r)
 	})
-	h.Handler = recoverer(log, accessLog(log, h.Auth.ClientIP, guarded))
+	h.Handler = underBase(cfg.BasePath, recoverer(log, accessLog(log, h.Auth.ClientIP, guarded)))
 	return h, nil
 }
 

@@ -29,6 +29,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/api"
 	"github.com/ly-solutions/harnessly/internal/hub/buildinfo"
 	"github.com/ly-solutions/harnessly/internal/hub/config"
+	"github.com/ly-solutions/harnessly/internal/hub/diag"
 	"github.com/ly-solutions/harnessly/internal/hub/mail"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/web"
@@ -58,7 +59,7 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 	case "check-config":
 		cfg, err := config.Load(lookup)
 		if err != nil {
-			fmt.Fprintln(stderr, err)
+			fmt.Fprint(stderr, diag.Describe(configProblem(err)))
 			return 2
 		}
 		describe(stdout, cfg)
@@ -70,11 +71,11 @@ func run(ctx context.Context, args []string, lookup func(string) (string, bool),
 		}
 		cfg, err := config.Load(lookup)
 		if err != nil {
-			fmt.Fprintln(stderr, err)
+			fmt.Fprint(stderr, diag.Describe(configProblem(err)))
 			return 2
 		}
 		if err := serve(ctx, cfg, nil, stderr); err != nil {
-			fmt.Fprintln(stderr, "hub:", err)
+			fmt.Fprint(stderr, "hub: ", diag.Describe(err))
 			return 1
 		}
 		return 0
@@ -120,11 +121,17 @@ func serve(ctx context.Context, cfg *config.Config, ready chan<- string, logOut 
 	slog.SetDefault(log)
 
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
-		return fmt.Errorf("data folder: %w", err)
+		return &diag.Problem{Code: diag.DataDirError, What: "data folder " + cfg.DataDir, Err: err,
+			Fix: "HUB_DATA_DIR must exist or be makeable, and be writable by the user the hub runs as"}
 	}
-	db, err := store.Open(ctx, cfg.DatabaseURL)
+	db, err := store.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
-		return err
+		return &diag.Problem{Code: diag.DBUnreachable, What: err.Error(),
+			Fix: "check HUB_DATABASE_URL (host, port, user, password, database name) and that the database accepts connections from this machine"}
+	}
+	if err := db.Migrate(ctx); err != nil {
+		db.Close()
+		return &diag.Problem{Code: diag.MigrationsLeft, What: err.Error(), Fix: "the database user needs rights to change the schema; a failed migration left the database as it was (each runs in a transaction)"}
 	}
 	defer db.Close()
 
@@ -147,7 +154,8 @@ func serve(ctx context.Context, cfg *config.Config, ready chan<- string, logOut 
 
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {
-		return err
+		return &diag.Problem{Code: diag.PortBusy, What: "listening on " + cfg.Listen, Err: err,
+			Fix: "another process holds the port, or the user may not use it: change HUB_LISTEN or stop the other one (`ss -ltnp`)"}
 	}
 	srv := &http.Server{
 		Handler:           hub.Handler,

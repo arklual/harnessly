@@ -18,7 +18,7 @@ func doctorEnv(t *testing.T, extra map[string]string) func(string) (string, bool
 	t.Helper()
 	m := map[string]string{
 		"HUB_PUBLIC_URL": "http://hub.example.com", "HUB_DATA_DIR": t.TempDir(),
-		"HUB_DATABASE_URL": "postgres://hub@db.example.com/hub",
+		"HUB_DATABASE_URL": "sqlite://" + filepath.Join(t.TempDir(), "hub.db"),
 	}
 	for k, v := range extra {
 		m[k] = v
@@ -28,7 +28,7 @@ func doctorEnv(t *testing.T, extra map[string]string) func(string) (string, bool
 
 func TestDoctorWithExtensionsOff(t *testing.T) {
 	var out, errOut bytes.Buffer
-	if code := run(context.Background(), []string{"doctor"}, doctorEnv(t, nil), &out, &errOut); code != 0 || !strings.Contains(out.String(), "extensions     off") {
+	if code := run(context.Background(), []string{"doctor", "--offline"}, doctorEnv(t, nil), &out, &errOut); code != 0 || !strings.Contains(out.String(), "extensions     off") {
 		t.Fatalf("code %d, out %q, err %q", code, out.String(), errOut.String())
 	}
 }
@@ -53,7 +53,7 @@ func TestDoctorShowsAdapterState(t *testing.T) {
 
 	write(good.URL)
 	var out, errOut bytes.Buffer
-	if code := run(context.Background(), []string{"doctor"}, doctorEnv(t, vars), &out, &errOut); code != 0 || !strings.Contains(out.String(), "OK") || !strings.Contains(out.String(), "acme 2.0") {
+	if code := run(context.Background(), []string{"doctor", "--offline"}, doctorEnv(t, vars), &out, &errOut); code != 0 || !strings.Contains(out.String(), "OK") || !strings.Contains(out.String(), "acme 2.0") {
 		t.Fatalf("a good adapter: code %d, out %q, err %q", code, out.String(), errOut.String())
 	}
 
@@ -62,14 +62,14 @@ func TestDoctorShowsAdapterState(t *testing.T) {
 	dead.Close()
 	write(good.URL, deadURL)
 	out.Reset()
-	if code := run(context.Background(), []string{"doctor"}, doctorEnv(t, vars), &out, &errOut); code != 1 || !strings.Contains(out.String(), "UNREACHABLE") {
+	if code := run(context.Background(), []string{"doctor", "--offline"}, doctorEnv(t, vars), &out, &errOut); code != 1 || !strings.Contains(out.String(), "UNREACHABLE") {
 		t.Fatalf("a dead adapter: code %d, out %q", code, out.String())
 	}
 }
 
 func TestExtensionsOnNeedsAFile(t *testing.T) {
 	var out, errOut bytes.Buffer
-	if code := run(context.Background(), []string{"doctor"}, doctorEnv(t, map[string]string{"HUB_EXTENSIONS": "on"}), &out, &errOut); code != 2 || !strings.Contains(errOut.String(), "HUB_EXTENSIONS_FILE") {
+	if code := run(context.Background(), []string{"doctor", "--offline"}, doctorEnv(t, map[string]string{"HUB_EXTENSIONS": "on"}), &out, &errOut); code != 2 || !strings.Contains(errOut.String(), "HUB_EXTENSIONS_FILE") {
 		t.Fatalf("code %d, err %q", code, errOut.String())
 	}
 }
