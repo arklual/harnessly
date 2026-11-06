@@ -28,10 +28,13 @@ const (
 	MachineResources = "machine.resources"
 	// OrgEvents is the organization's live stream (GET /api/orgs/{org}/events).
 	OrgEvents = "org.events"
+	// SecretsVault is the hub's safe: the machines of the organization keep their secrets on the hub's server
+	// (HUB_SECRETS_VAULT_*, docs/safe.md).
+	SecretsVault = "secrets.vault"
 )
 
 // Known are the flag names in the order they are shown.
-var Known = []string{UIHX, Env, Catalog, MachineResources, OrgEvents}
+var Known = []string{UIHX, Env, Catalog, MachineResources, OrgEvents, SecretsVault}
 
 // IsKnown says that name is a flag of the hub.
 func IsKnown(name string) bool { return slices.Contains(Known, name) }

@@ -271,7 +271,7 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		}
 		// The machine fills the app's secrets into the server's headers; the view never holds one. A server whose secret
 		// has no value is not called: the app waits for it.
-		srv, missing := pkg.MCP[server].Filled(revealApp(safeFor(d).store, sess.App, pkg.MCP[server].Secrets()))
+		srv, missing := pkg.MCP[server].Filled(revealApp(safeFor(d).store.Local, sess.App, pkg.MCP[server].Secrets()))
 		if len(missing) > 0 {
 			return refused(&apps.BridgeError{Code: apps.CodeHostUnavailable, Message: apps.ToolRefused, Detail: "the app waits for a secret"})
 		}

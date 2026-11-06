@@ -16,6 +16,8 @@ import (
 	"strings"
 
 	"golang.org/x/net/publicsuffix"
+
+	"github.com/ly-solutions/harnessly/internal/secrets/vaultkv"
 )
 
 const (
@@ -94,6 +96,12 @@ type Config struct {
 	// FleetSites lets a fleet gateway mint narrow publishing sessions without registering its machines in the hub.
 	FleetSitesSecret string
 	FleetSitesSpace  string
+	// SafeVault is the Vault-compatible server the hub keeps its machines' safes on (HUB_SECRETS_VAULT_*, docs/safe.md);
+	// nil: the hub keeps none. SafePrefix is the hub's folder in the mount, SafeRefPrefixes the folders a machine may
+	// read references from (HUB_SECRETS_REF_PREFIXES).
+	SafeVault       *vaultkv.Config
+	SafePrefix      string
+	SafeRefPrefixes []string
 	// Warnings are what the hub starts with although its operator should look at it again: the binary logs each at
 	// error level and check-config prints them.
 	Warnings []string
@@ -639,6 +647,7 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		}
 	}
 	c.loadSites(get, def, bad)
+	c.loadSafe(lookup, bad)
 	if c.Edition == EditionCloud && c.RuntimeDomain == "" {
 		// The cloud's machines belong to people who do not trust each other (and the hub): a machine's page is its own
 		// script, and on the hub's origin it would act with the signed-in person's session.
@@ -693,6 +702,32 @@ func ParseIP(s string) net.IP {
 		s = s[:i]
 	}
 	return net.ParseIP(s)
+}
+
+// loadSafe reads the HUB_SECRETS_* settings: a server for the machines' safes, set when HUB_SECRETS_VAULT_ADDR is.
+// The names are read as they are (not NAME_FILE): the logins name their files themselves.
+func (c *Config) loadSafe(lookup func(string) (string, bool), bad func(string, ...any)) {
+	plain := func(k string) string {
+		v, _ := lookup(k)
+		return strings.TrimSpace(v)
+	}
+	if plain("HUB_SECRETS_VAULT_ADDR") == "" {
+		return
+	}
+	vc, err := vaultkv.FromEnv("HUB_SECRETS_VAULT_", plain)
+	if err != nil {
+		bad("%v", err)
+		return
+	}
+	c.SafeVault = &vc
+	c.SafePrefix = strings.Trim(plain("HUB_SECRETS_VAULT_PREFIX"), "/")
+	if c.SafePrefix == "" {
+		c.SafePrefix = "harnessly"
+	}
+	if !vaultkv.ValidPath(c.SafePrefix) {
+		bad("HUB_SECRETS_VAULT_PREFIX must be a path like harnessly")
+	}
+	c.SafeRefPrefixes = vaultkv.SplitPrefixes(plain("HUB_SECRETS_REF_PREFIXES"))
 }
 
 // loadSites reads the HARNESSLY_SITES_* settings and checks the domain the way the runtime domain is checked: sites run

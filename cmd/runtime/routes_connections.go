@@ -64,7 +64,7 @@ func safeFor(d deps) *safe {
 
 // connSecrets keeps connections' credentials in the safe. A reveal is recorded as a use by "connection <name>".
 type connSecrets struct {
-	store *secrets.Store
+	store secrets.Provider
 	svc   *connections.Service
 	// titleOf names the use of a secret in the safe's record; nil names it by the connection.
 	titleOf func(name string) string

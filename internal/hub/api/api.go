@@ -22,6 +22,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/events"
 	"github.com/ly-solutions/harnessly/internal/hub/features"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
+	"github.com/ly-solutions/harnessly/internal/hub/hubsafe"
 	"github.com/ly-solutions/harnessly/internal/hub/ingest"
 	"github.com/ly-solutions/harnessly/internal/hub/limits"
 	"github.com/ly-solutions/harnessly/internal/hub/link"
@@ -40,6 +41,8 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/ticket"
 	"github.com/ly-solutions/harnessly/internal/hub/usage"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/secrets"
+	"github.com/ly-solutions/harnessly/internal/secrets/vaultkv"
 	"github.com/ly-solutions/harnessly/internal/sites"
 )
 
@@ -75,6 +78,8 @@ type Options struct {
 	Features machines.FeatureGate
 	// Publisher carries the machines' live events to the organization's channel; nil: the space's own stream.
 	Publisher machines.Publisher
+	// SafeKV replaces the server of the machines' safes that HUB_SECRETS_VAULT_* name (tests).
+	SafeKV secrets.KV
 }
 
 // Hub is the assembled hub.
@@ -110,6 +115,8 @@ type Hub struct {
 	Tickets   *ticket.Store
 	// Sites is the published-sites module; nil when HARNESSLY_SITES is off.
 	Sites *sites.Service
+	// Safe keeps the machines' safes on the hub's server; nil when HUB_SECRETS_VAULT_ADDR is not set.
+	Safe *hubsafe.Broker
 
 	cfg     *config.Config
 	db      *store.DB
@@ -153,6 +160,20 @@ func New(o Options) (*Hub, error) {
 	}
 	rb := &rates.Book{DB: db, URL: cfg.RatesURL, Client: o.HTTPClient, Log: log, Now: o.Now}
 	h.Features = features.New(db, cfg.Features, o.Now)
+	if kv := o.SafeKV; kv != nil || cfg.SafeVault != nil {
+		if kv == nil {
+			c, err := vaultkv.New(*cfg.SafeVault)
+			if err != nil {
+				return nil, fmt.Errorf("HUB_SECRETS_VAULT_*: %w", err)
+			}
+			kv = c
+		}
+		prefix := cfg.SafePrefix
+		if prefix == "" {
+			prefix = "harnessly"
+		}
+		h.Safe = hubsafe.New(kv, prefix, cfg.SafeRefPrefixes)
+	}
 	h.OrgEvents = events.NewMemoryBus(o.Now)
 	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb, Features: h.Features, Events: h.OrgEvents})
 	h.Analytics = analytics.New(analytics.Deps{DB: db, Gate: h.Orgs.Gate, Log: log, Now: o.Now, Rates: rb})
@@ -297,6 +318,7 @@ func New(o Options) (*Hub, error) {
 		}
 	}
 	mux.Handle("GET /agent/v1", h.Dialer)
+	mux.Handle("POST "+hubproto.SecretsPath, httpx.Handler(h.agentSecrets))
 	mux.HandleFunc("DELETE /agent/v1", h.Dialer.ServeUnlink)
 	// Messages between agents of different machines (docs/hub/peers.md): off unless HUB_PEERS=on, and then the paths
 	// fall through to the 404 below, which the agent reads as "this hub does not carry them".

@@ -187,7 +187,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		for _, a := range installed {
 			v := viewOfApp(a, withDir)
 			if a.Manifest != nil && len(a.Manifest.Secrets) > 0 {
-				store := safeFor(d).store
+				store := safeFor(d).store.Local // an app's secrets stay in the file
 				v.Waiting = a.Manifest.WaitingFor(func(name string) bool { return store.HasApp(a.ID, name) })
 			}
 			out = append(out, v)

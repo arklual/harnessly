@@ -302,6 +302,32 @@ test:
     - tools/ci/shard-go.sh "$CI_NODE_INDEX" "$CI_NODE_TOTAL" > /tmp/pkgs
     - go test -race -count=1 $(cat /tmp/pkgs)
 
+# The server safe's client against OpenBao and HashiCorp Vault in dev mode, as the public GitHub CI does (job
+# vault-compat): KV v1 and v2, a token, AppRole under a narrow policy. Only for a change of the safe.
+vault-compat:
+  extends: .hl-go
+  stage: verify
+  parallel:
+    matrix:
+      - KV_IMAGE: docker.io/openbao/openbao:2.3.1
+      - KV_IMAGE: docker.io/hashicorp/vault:1.20.0
+  services:
+    - name: $KV_IMAGE
+      alias: kv
+      command: [server, -dev, -dev-root-token-id=dev-root, -dev-listen-address=0.0.0.0:8200]
+  variables:
+    VAULTKV_TEST_ADDR: http://kv:8200
+    VAULTKV_TEST_ROOT_TOKEN: dev-root
+    SKIP_SETCAP: "true"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: [internal/secrets/**/*, cmd/runtime/safe_backend.go, .gitlab-ci.yml]
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+  script:
+    - go mod download
+    - for _ in $(seq 60); do curl -sf "$VAULTKV_TEST_ADDR/v1/sys/health" >/dev/null && break; sleep 1; done
+    - go test -count=1 -run Real -v ./internal/secrets/vaultkv
+
 # The same linter and version as the public GitHub CI (.github/workflows/lint.yml), so its main stays green.
 golangci:
   extends: .hl-go
