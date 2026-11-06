@@ -31,11 +31,11 @@ var (
 
 // txn is one request's reading or writing: a transaction (or the database), the machine, the clock, its team answers.
 type txn struct {
-	ctx context.Context
-	st  store.Store
-	q   store.Q
-	pg  bool
-	m   store.Machine
+	ctx  context.Context
+	st   store.Store
+	q    store.Q
+	pg   bool
+	m    store.Machine
 	w    *world
 	now  time.Time
 	seal *sealer // nil: link addresses are not kept

@@ -33,8 +33,8 @@ type accessView struct {
 		CanShare                  bool
 		ExpiresAt                 *string
 	}
-	Requests []struct{ ID, Email, Level, Message string }
-	Links    []accessLink
+	Requests  []struct{ ID, Email, Level, Message string }
+	Links     []accessLink
 	MyRequest *struct{ ID, Level, Status string }
 }
 

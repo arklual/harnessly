@@ -85,7 +85,7 @@ func New(d Deps) *Service {
 	s := &Service{
 		db: d.DB, reg: d.Reg, log: d.Log, now: d.Now, hubURL: strings.TrimRight(d.HubURL, "/"), platformAPI: d.PlatformAPI,
 		transport: d.Transport, seal: newSealer(d.LinkKey), notice: d.Notice,
-		serving:   map[string]bool{}, prefixes: map[string]string{}, timers: map[string]*time.Timer{},
+		serving: map[string]bool{}, prefixes: map[string]string{}, timers: map[string]*time.Timer{},
 		events: map[string]*dayCount{}, tokens: map[string]cachedToken{}, budget: newBudget(),
 	}
 	if s.log == nil {
