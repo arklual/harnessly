@@ -38,6 +38,8 @@ A source holds the text or the address of the item and **nothing secret**. Whate
 | `mcp` | `transport` (`http`, `sse`, `stdio`), `url` (http or https, no login in it), `command`, `args` (≤ 32 strings), `secretRefs` (≤ 16 names of secrets, `[A-Za-z_][A-Za-z0-9_]*`; the machine looks them up by name) |
 | `repo` | `url` (https or ssh), `branch` |
 | `doc` | `url` (http or https), `text` (≤ 48 KiB) |
+| `plugin` | `marketplace` (GitHub `owner/repo` or an https git address), `plugin` (`name@marketplace`) — see «Recommended» |
+| `claude-settings` | `always`, `ifAbsent` (objects of Claude Code's settings), `claudeMd` (≤ 8 KiB) — see «Recommended» |
 
 The whole source is at most 64 KiB. Names are up to 80 characters, hints up to 200, without control characters.
 
@@ -205,6 +207,48 @@ orgs:
 ```
 
 An entry without `group:` keeps the group it has; a group without `defaultOn:` keeps (or, new, gets) `true`.
+
+## Recommended
+
+«Рекомендованное» is a group of the platform itself, in every organization with no setting up: plugins and settings of
+Claude Code an agent works better with, none of which the platform needs. It is **optional and off**: each person turns
+it on for themselves (in «Окружение» of the hub, or on their machine's settings), and then their machines put it in in
+the background, with the same setup runner as the rest; one item failing does not stop the others. Turned off again,
+the group stops being updated and **nothing is undone**: the plugins and settings it put in stay.
+
+| Item | Kind | What it brings |
+| --- | --- | --- |
+| Superpowers | `plugin` | the way of working: plan, tests, a check before handing in |
+| Context7 | `plugin` | up-to-date documentation of libraries |
+| Playwright | `plugin` | the agent opens pages and checks them in a browser |
+| Chrome DevTools | `plugin` | the network, the console and the speed of a page |
+| Экономные настройки Claude | `claude-settings` | subagents on Sonnet, sane Bash timeouts, the rules of economy in CLAUDE.md |
+
+The items, the entries (`builtin-entry-…`) and the group (`id: "recommended"`, `builtIn: true`) live in the code
+(`internal/hub/env/recommended.go`), not in the database: nobody changes or removes them in the hub (an entry shows
+`lockedReason: "built_in"`; a change of the group answers 409 `built_in`). An organization's admin may put entries of
+the organization's own into the group (a plugin of the team with its hooks, say). `HUB_ENV_RECOMMENDED=off` leaves the
+group out of every organization of the hub.
+
+**The two kinds.** Both are done by the machine's setup runner (`internal/envsetup/claude.go`) and go only to a machine
+whose hello has `environment.claude`, so an older agent never sees them. Both change the person's Claude Code, so only an
+organization's admin writes them (a team's or a tenant's item of these kinds is refused).
+
+- `plugin` — when the marketplace is not known on the machine, `claude plugin marketplace add <marketplace>`; then
+  `claude plugin install <plugin>`. A plugin already in place is left to Claude Code, which updates its plugins itself.
+  No `claude` on the machine: the step fails with that, and the rest go on.
+- `claude-settings` — in `~/.claude/settings.json`, the keys of `always` are set every time and the keys of `ifAbsent`
+  only where the person has none (`env` variable by variable); nothing else in the file changes, and a file that is not
+  JSON is left alone (the step fails). Only these keys are written — `env`, `model`, `effortLevel`,
+  `includeCoAuthoredBy`, `cleanupPeriodDays`, `subagentPromptCacheTtl`, `alwaysThinkingEnabled`, `outputStyle`,
+  `spinnerTipsEnabled` — and in `env` only `CLAUDE_CODE_SUBAGENT_MODEL`, `BASH_DEFAULT_TIMEOUT_MS`,
+  `BASH_MAX_TIMEOUT_MS`, `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, `MAX_THINKING_TOKENS`, `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY`,
+  `DISABLE_ERROR_REPORTING`, `DISABLE_TELEMETRY`, `DISABLE_AUTOUPDATER` (`internal/hubproto/claude.go`): never hooks,
+  permissions, an API address or a key. `claudeMd` goes into `~/.claude/CLAUDE.md` between
+  `<!-- harnessly:<item id> -->` and `<!-- /harnessly:<item id> -->`: the block is rewritten in place, the rest of the
+  file is never touched. A file linked from elsewhere (dotfiles) is written where it really is.
+
+A check run says what would change and changes nothing; a sandbox run writes into the sandbox's own home.
 
 ## Calls of the tools
 
@@ -416,6 +460,7 @@ status, the steps with their logs; removed after 14 days).
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
+| `HUB_ENV_RECOMMENDED` | `on` | `off` leaves the platform's group «Рекомендованное» out of every organization (see «Recommended») |
 | `HUB_ENV_FEATURES` | empty | comma list of `env` (the layers, `/me/env`, the machines' lists), `catalog` (the catalog endpoints) or `all`; empty: both off, the endpoints answer `404 not_enabled`, no machine is sent anything |
 
 The endpoints also follow `HUB_ORGS`. Per-organization switches are not in the base yet (there is no `org_features`), so
@@ -426,7 +471,7 @@ the flag is for the whole hub. `HUB_USAGE_INGEST=on` is needed for the numbers.
 - A member's own additions from the catalog (not only switching off) have no storage.
 - Personal switches are not applied to a machine's list; machines get the team's list.
 - Tool names of sessions already in an agent's facts cache appear after their transcript is parsed again.
-- Codex chats do not get the list.
+- Codex chats do not get the list, nor «Рекомендованное» (Codex's `~/.codex/config.toml` is not written).
 - Turning the flag off leaves the machines with their last list.
 - The applied status is shown summed over the screen's machines; there is no per-machine view.
 - The flag is not in `GET /api/config`.

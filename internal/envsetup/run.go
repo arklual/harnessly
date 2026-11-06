@@ -149,6 +149,10 @@ func (ex *execution) step(i int) {
 		ex.repo(i)
 	case ex.items[i].Kind == hubproto.EnvKindScript:
 		ex.script(i)
+	case ex.items[i].Kind == hubproto.EnvKindPlugin:
+		ex.plugin(i)
+	case ex.items[i].Kind == hubproto.EnvKindClaudeSettings:
+		ex.claudeSettings(i)
 	}
 	st.Message = ex.mask(st.Message)
 	st.Ms = ex.r.now().Sub(start).Milliseconds()

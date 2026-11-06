@@ -121,7 +121,7 @@ func (s *Service) openMe(r *http.Request, st store.Store, p *auth.Principal, ref
 	if err != nil {
 		return nil, err
 	}
-	w, err := loadWorld(ctx, st, o)
+	w, err := loadWorld(ctx, st, o, s.recommended)
 	if err != nil {
 		return nil, err
 	}

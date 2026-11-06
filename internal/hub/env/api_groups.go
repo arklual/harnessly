@@ -23,10 +23,13 @@ type GroupView struct {
 	Required  bool   `json:"required"`
 	DefaultOn bool   `json:"defaultOn"`
 	Position  int    `json:"position"`
+	// BuiltIn: the platform's own group («Рекомендованное»); it is not changed or removed in the hub.
+	BuiltIn bool `json:"builtIn"`
 }
 
 func groupView(g store.EnvGroup) GroupView {
-	return GroupView{ID: g.ID, Name: g.Name, Hint: g.Hint, Required: g.Required, DefaultOn: g.DefaultOn, Position: g.Position}
+	return GroupView{ID: g.ID, Name: g.Name, Hint: g.Hint, Required: g.Required, DefaultOn: g.DefaultOn, Position: g.Position,
+		BuiltIn: g.ID == RecommendedGroupID}
 }
 
 // groupsOf are the groups of one layer scope.
@@ -150,6 +153,9 @@ func (s *Service) patchGroup(w http.ResponseWriter, r *http.Request, p *auth.Pri
 		if !ok {
 			return httpx.ErrNotFound
 		}
+		if g.ID == RecommendedGroupID {
+			return httpx.Conflict("built_in", "Группу платформы в хабе не меняют: каждый включает её у себя")
+		}
 		if err := q.rt.require(scopeOf(g.Layer, g.ScopeID)); err != nil {
 			return err
 		}
@@ -194,6 +200,9 @@ func (s *Service) deleteGroup(w http.ResponseWriter, r *http.Request, p *auth.Pr
 		if !ok {
 			return httpx.ErrNotFound
 		}
+		if g.ID == RecommendedGroupID {
+			return httpx.Conflict("built_in", "Группу платформы в хабе не меняют: каждый включает её у себя")
+		}
 		if err := q.rt.require(scopeOf(g.Layer, g.ScopeID)); err != nil {
 			return err
 		}
@@ -228,6 +237,7 @@ type MeGroup struct {
 	On        bool   `json:"on"`
 	CanToggle bool   `json:"canToggle"`
 	Items     int    `json:"items"` // how many items of the person's environment are in it
+	BuiltIn   bool   `json:"builtIn"`
 }
 
 // meGroups are the groups the person's items are in, in the order of the layers and positions.
@@ -247,7 +257,7 @@ func (m *me) meGroups(eff []Effective) []MeGroup {
 		if !chose {
 			on = g.DefaultOn
 		}
-		out = append(out, MeGroup{ID: g.ID, Name: g.Name, Hint: g.Hint, Layer: g.Layer, Required: g.Required, On: on || g.Required,
+		out = append(out, MeGroup{ID: g.ID, Name: g.Name, Hint: g.Hint, Layer: g.Layer, Required: g.Required, On: on || g.Required, BuiltIn: g.ID == RecommendedGroupID,
 			CanToggle: !g.Required, Items: count[g.ID]})
 	}
 	return out

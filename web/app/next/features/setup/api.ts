@@ -9,7 +9,13 @@ const TIMEOUT_MS = 10_000;
 export const SETUP_STATUS = { ok: 'ok', error: 'error', pending: 'pending', running: 'running' } as const;
 export type TSetupStatus = (typeof SETUP_STATUS)[keyof typeof SETUP_STATUS];
 
-export const SETUP_KIND = { access: 'access', repo: 'repo', script: 'script' } as const;
+export const SETUP_KIND = {
+  access: 'access',
+  repo: 'repo',
+  claude: 'claude-settings',
+  plugin: 'plugin',
+  script: 'script',
+} as const;
 export type TSetupKind = (typeof SETUP_KIND)[keyof typeof SETUP_KIND];
 
 export interface ISetupItem {

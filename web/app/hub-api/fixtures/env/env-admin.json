@@ -97,7 +97,8 @@
           "hint": "сервисы",
           "required": false,
           "defaultOn": true,
-          "position": 1
+          "position": 1,
+          "builtIn": false
         }
       ]
     },

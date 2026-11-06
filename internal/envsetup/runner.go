@@ -171,13 +171,15 @@ func (r *Runner) readHeld() (held, bool) {
 // setupItems are the items the machine does something with, in the order of the steps: access, repositories, then the
 // scripts by their place in the list (those without one, in the order they came, last).
 func setupItems(all []hubproto.EnvItem) []hubproto.EnvItem {
-	var access, repos, scripts []hubproto.EnvItem
+	var access, repos, claude, scripts []hubproto.EnvItem
 	for _, it := range all {
 		switch it.Kind {
 		case hubproto.EnvKindAccess:
 			access = append(access, it)
 		case hubproto.EnvKindRepo:
 			repos = append(repos, it)
+		case hubproto.EnvKindClaudeSettings, hubproto.EnvKindPlugin:
+			claude = append(claude, it)
 		case hubproto.EnvKindScript:
 			scripts = append(scripts, it)
 		}
@@ -189,7 +191,7 @@ func setupItems(all []hubproto.EnvItem) []hubproto.EnvItem {
 		}
 		return a < b
 	})
-	return slices.Concat(access, repos, scripts)
+	return slices.Concat(access, repos, claude, scripts)
 }
 
 func (r *Runner) readState() hubproto.EnvSetupState {

@@ -2,12 +2,14 @@
 // (organization, tenant, team), the catalog the entries are picked from, and a person's own switches. Times are RFC 3339
 // UTC strings, days are YYYY-MM-DD (UTC). A number the hub has no facts for is null, never 0.
 
-export type CatalogKind = 'skill' | 'mcp' | 'repo' | 'doc' | 'script' | 'access';
+export type CatalogKind =
+  'skill' | 'mcp' | 'repo' | 'doc' | 'script' | 'access' | 'plugin' | 'claude-settings';
 export type EnvLayerKind = 'org' | 'tenant' | 'team';
 export type AudienceMode = 'tenant' | 'teams' | 'off';
 
 // Why a row cannot be changed by the person looking at it; null: it can.
-export type LockedReason = 'pinned_by_org' | 'pinned_by_tenant' | 'no_rights';
+// built_in: an item of the platform's own group «Рекомендованное».
+export type LockedReason = 'pinned_by_org' | 'pinned_by_tenant' | 'no_rights' | 'built_in';
 
 // The source of a catalog item. Only the keys of its kind are accepted (skill: body, ref; mcp: transport, command, args, url,
 // secretRefs; repo: url, branch, dir; doc: url, text; access: service, host, secret; script: from, body, fileName, repo,
@@ -49,6 +51,8 @@ export type KindCounts = {
   doc: number;
   script?: number;
   access?: number;
+  plugin?: number;
+  'claude-settings'?: number;
 };
 
 export type Audience = {
@@ -94,6 +98,8 @@ export type EnvGroup = {
   required: boolean;
   defaultOn: boolean;
   position: number;
+  /** The platform's own group («Рекомендованное»): nobody changes it in the hub. */
+  builtIn: boolean;
 };
 // POST /api/orgs/{org}/env/groups → 201 { group }; PATCH …/env/groups/{groupId} → 200 { group }; DELETE → 204.
 export type AddGroupRequest = {
@@ -260,6 +266,7 @@ export type MeEnvGroup = {
   on: boolean;
   canToggle: boolean;
   items: number;
+  builtIn: boolean;
 };
 // PUT /api/me/env/groups/{groupId}?space= → 200 MeEnvGroup
 export type MeEnvGroupRequest = { on: boolean; space?: string };
