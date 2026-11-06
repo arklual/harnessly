@@ -39,6 +39,10 @@ All notable changes to this project are documented here. The format follows
 - Documents and boards provider (`RUNTIME_DOC_ADAPTERS_FILE`, off by default): a contract for reading, publishing,
   access, comments, embed and boards; the built-in artifacts and boards stay the default, an external service plugs in
   as an adapter of the extension frame (`harnessly.docs/v1`), with a TypeScript example and docs/doc-adapters.md (HRN-749).
+- An example extension pack (`examples/ext-pack-example`: machine adapter, memory store, tracker, secrets settings and an
+  interface extension, installed by one script), a guide to building your own (`docs/extensions/build-your-pack.md`) and
+  the acceptance scenario of a release, run in CI on release tags: clean install, sign-in, organization, machine, agent,
+  update to the next version and rollback (HRN-757).
 - Extension frame of the hub (`HUB_EXTENSIONS`, `HUB_EXTENSIONS_FILE`, off by default): adapters registered by config
   with a token file and an expected protocol, describe handshake, timeouts, retries with an idempotency key, a circuit
   breaker, their state in `hub doctor` and `/api/capabilities`, a Go SDK (`extsdk`) and a TypeScript example. The machine

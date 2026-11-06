@@ -313,6 +313,24 @@ adapter-upgrade:
     - go mod download
     - tools/ci/adapter-upgrade.sh
 
+# HRN-757: the acceptance of a public release. On a release tag only: a clean install of the hub (the previous tag is
+# build N, this tag is N+1) and of the example extension pack, sign-in, organization, machine, agent, the update and the
+# rollback (internal/hub/acceptance, docs/extensions/build-your-pack.md). Node 22 runs the pack's TypeScript adapters.
+acceptance-pack:
+  extends: .hl-go
+  stage: verify
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+    - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+  variables:
+    GIT_DEPTH: "0" # the previous release tag is build N
+    NODE_VERSION: "22.12.0"
+  script:
+    - curl -sSfL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" | tar -xJ -C /tmp
+    - export PATH="/tmp/node-v${NODE_VERSION}-linux-x64/bin:$PATH"
+    - go mod download
+    - tools/ci/acceptance-pack.sh
+
 # The same linter and version as the public GitHub CI (.github/workflows/lint.yml), so its main stays green.
 golangci:
   extends: .hl-go
