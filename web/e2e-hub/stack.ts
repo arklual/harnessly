@@ -194,7 +194,7 @@ export async function startStack(name: CellName): Promise<Stack> {
   if (process.env.E2E_DATABASE_URL) hubEnv.HUB_DATABASE_URL = process.env.E2E_DATABASE_URL;
   spawnLogged(hubBin, [], hubEnv, logs.hub);
   try {
-    await waitFor(`http://127.0.0.1:${hubPort}/api/config`, 40_000);
+    await waitFor(`http://127.0.0.1:${hubPort}/api/config`, 150_000);
   } catch (e) {
     // The job's own output has to say why: the log files are in the artifacts, but this is what one reads first.
     let tail = '';

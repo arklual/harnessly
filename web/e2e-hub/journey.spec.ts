@@ -227,7 +227,8 @@ test('7. a first chat with the stand-in agent', async () => {
 });
 
 test('8. sign out and sign in again', async () => {
-  await owner.goto(orgsOn ? machinesUrl() : `${stack.hub}/`);
+  // With organizations the sign-out button is in the shell; without them it is on the settings page.
+  await owner.goto(orgsOn ? machinesUrl() : `${stack.hub}/settings`);
   await owner.getByRole('button', { name: 'Выйти' }).click();
   await owner.waitForURL(/\/signin/, { timeout: 20_000 });
   await shot(owner, 'signed-out');
