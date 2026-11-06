@@ -20,7 +20,7 @@ import (
 // The terminal's self-test runs a while after the start and every 30 minutes; its state is in /api/health for the
 // rollout, which takes a release back when it fails (host-activate.sh).
 //
-// The Claude gate talks to claude-update.py (llm-platform, root) through two places only:
+// The Claude gate talks to the deploy's Claude updater (claude-update.py, root) through two places only:
 //   - its state file (world-readable) names a `candidate` {version, path}: a new Claude it downloaded and has not
 //     switched new sessions to yet. The keeper runs the agent's scenario on that binary and writes a verdict.
 //   - the request folder (write-only for the accounts, sticky) takes the verdicts: verdict-<version>-<uid>.json
@@ -275,9 +275,9 @@ func startKeeper(d deps) {
 	k := selfKeeper
 	k.d = d
 	k.try, k.alarm = k.agentOn, k.alert
-	k.statePath = env("CLAUDE_UPDATE_STATE", "/var/lib/ticksly-ai/claude-update/state.json")
-	k.requests = env("CLAUDE_UPDATE_REQUESTS", "/run/ticksly-claude-update")
-	k.store = env("CLAUDE_UPDATE_STORE", "/opt/ticksly-ai-profile/bin")
+	k.statePath = env("CLAUDE_UPDATE_STATE", "/var/lib/harnessly/claude-update/state.json")
+	k.requests = env("CLAUDE_UPDATE_REQUESTS", "/run/harnessly-claude-update")
+	k.store = env("CLAUDE_UPDATE_STORE", "/opt/harnessly-profile/bin")
 	go func() {
 		time.Sleep(selftestAfterBoot)
 		for {

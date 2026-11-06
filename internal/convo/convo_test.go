@@ -1541,7 +1541,7 @@ func TestAppsCommand(t *testing.T) {
 	}
 }
 
-// A tab started by the CLI (ticksly tab create) keeps the apps of its launch when it becomes a conversation: the chat's
+// A tab started by the CLI (harnessly tab create) keeps the apps of its launch when it becomes a conversation: the chat's
 // switches and its next launch see what its agent runs with (HRN-790).
 func TestImportKeepsTheLaunchApps(t *testing.T) {
 	tab := jsvalue.NewObject("id", "tab-ap1", "sessionName", "ws-1-ap1", "panelType", "claude-code",

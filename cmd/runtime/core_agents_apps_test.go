@@ -7,7 +7,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agents"
 )
 
-// A tab started by the CLI (ticksly tab create) gets the apps on in every chat, as a chat started from the page does;
+// A tab started by the CLI (harnessly tab create) gets the apps on in every chat, as a chat started from the page does;
 // a request with apps of its own, and Codex, are left as they are (HRN-790).
 func TestWithAlwaysApps(t *testing.T) {
 	always := func() []string { return []string{"acme.meter"} }
