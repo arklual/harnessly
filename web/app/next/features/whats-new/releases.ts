@@ -13,6 +13,13 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-06z',
+    items: [
+      { key: 'viewQuiet', icon: 'eye' },
+      { key: 'keyStep', icon: 'shield-check' },
+    ],
+  },
+  {
     id: '2026-11-06y',
     items: [{ key: 'recommended', icon: 'sparkles' }],
   },
