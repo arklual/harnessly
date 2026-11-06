@@ -8,7 +8,8 @@
 # It checks the archive against the release's checksums.txt (and its sigstore signature when cosign is installed),
 # installs tmux and git with the system's package manager when they are missing, and runs the runtime as a systemd
 # user service on Linux, a launchd agent on macOS, or a background process where neither is available. Nothing is
-# opened to the network. Run it again to update; --uninstall removes what it installed and keeps your data.
+# opened to the network. Where there is no service manager, HARNESSLY_SUPERVISE=1 keeps the runtime running under
+# `harnessly supervise` (it is started again when it ends). Run it again to update; --uninstall removes what it installed and keeps your data.
 # To connect machines to a team hub instead, use the installer the hub serves (docs/hub/machine.md).
 #
 # Nothing runs until main on the last line, so a download that stops half way does nothing.
@@ -490,11 +491,21 @@ start_background() {
 		cd "$HOME"
 		# shellcheck disable=SC1090
 		if [ -f "$ENV_FILE" ]; then set -a && . "$ENV_FILE" && set +a; fi
-		RUNTIME_GATE_LISTEN=127.0.0.1:$PORT RUNTIME_GATE_UPSTREAM='' RUNTIME_APP_BASE_PATH=/ PATH=$BIN:$PATH \
-			nohup "$BIN/harnessly-runtime" >>"$LOG_FILE" 2>&1 &
+		if [ "${HARNESSLY_SUPERVISE:-0}" = 1 ] && [ -x "$BIN/harnessly" ]; then
+			# The supervisor starts the runtime again when it ends (waiting longer after quick failures) and logs why.
+			RUNTIME_GATE_LISTEN=127.0.0.1:$PORT RUNTIME_GATE_UPSTREAM='' RUNTIME_APP_BASE_PATH=/ PATH=$BIN:$PATH \
+				nohup "$BIN/harnessly" supervise --runtime "$BIN/harnessly-runtime" >>"$LOG_FILE" 2>&1 &
+		else
+			RUNTIME_GATE_LISTEN=127.0.0.1:$PORT RUNTIME_GATE_UPSTREAM='' RUNTIME_APP_BASE_PATH=/ PATH=$BIN:$PATH \
+				nohup "$BIN/harnessly-runtime" >>"$LOG_FILE" 2>&1 &
+		fi
 		echo $! >"$PID_FILE"
 	)
-	HOW="background process (no systemd here; it stops on reboot)   log: $LOG_FILE · run this installer again to restart it"
+	if [ "${HARNESSLY_SUPERVISE:-0}" = 1 ] && [ -x "$BIN/harnessly" ]; then
+		HOW="background process under the supervisor (no systemd here; it restarts the runtime if it ends, not after a reboot)   log: $LOG_FILE · run this installer again to restart it"
+	else
+		HOW="background process (no systemd here; it stops on reboot)   log: $LOG_FILE · run this installer again to restart it"
+	fi
 }
 
 start_service() {

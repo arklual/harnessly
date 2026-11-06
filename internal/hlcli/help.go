@@ -259,6 +259,15 @@ A project-scoped secret requires a verified connection from an allowed project.
 run passes the command's exit code on and masks the values in its output; quote $VAR inside sh -c, never echo it.
 Never print a value, write it into the workspace or a commit, or ask the person to paste it into the chat.
 `,
+	"supervise": `harnessly supervise [--runtime BIN] [--agent BIN] [--status-file F]
+
+Keeps the machine's processes running where no service manager does (a container, WSL without systemd): starts the
+runtime (and the agent, when --agent is given), starts one again when it ends, waiting 1 s, 2 s, 4 s ... up to 30 s
+after quick failures (--backoff-base, --backoff-max), and says why it ended on stderr. As process 1 of a container it
+passes SIGTERM/SIGINT on to the children and collects orphaned processes. It never registers: the agent finds the same
+machine.json at each start, so the machine stays in its hub under the same id. Restarts and the last end of each
+process are noted in supervisor.json of the data folder.
+`,
 	"connections": connectionsHelp,
 	"issues":      connectionsHelp,
 	"issue":       connectionsHelp,
