@@ -53,6 +53,8 @@ type appView struct {
 	// them only in a document the app is on in.
 	Sinopia *apps.Sinopia `json:"sinopia,omitempty"`
 	Dev     bool          `json:"dev,omitempty"`
+	// Commands are the app's chat.commands for the «/» palette of the page, each with its description.
+	Commands []apps.ChatCommand `json:"commands"`
 	// Setup: the app has settings or secrets, so «О приложении» draws their form. Waiting are the required secrets that
 	// have no value yet: the app is «ждёт секрет».
 	Setup   bool     `json:"setup"`
@@ -103,6 +105,7 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 		slices.Sort(v.MCPServers)
 		v.PluginParts = append(v.PluginParts, pkg.PluginParts...)
 	}
+	v.Commands = a.Manifest.ChatCommands(a.Dir)
 	v.Views = []appViewEntry{}
 	if m := a.Manifest; m != nil {
 		for _, mv := range m.Views {

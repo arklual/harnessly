@@ -29,6 +29,17 @@ export interface IAppView {
   url?: string;
 }
 
+/** A chat.commands entry of an app, as the «/» palette lists it. */
+export interface IAppCommand {
+  /** The command without its slash. */
+  name: string;
+  /** What the agent is sent: /<plugin>:<name>. */
+  slash: string;
+  description: string;
+  /** `prompt`: sent to the agent. (`view`, opening an app view in the pane, is not in the manifest yet.) */
+  kind: 'prompt';
+}
+
 export interface IInstalledApp {
   id: string;
   name: string;
@@ -45,6 +56,8 @@ export interface IInstalledApp {
   instructionsBytes?: number;
   /** The slash command that turns the app on in a chat (`activation.on: ["command:/x"]`); absent when none. */
   command?: string;
+  /** The app's chat.commands, for the «/» palette of a chat it is on in. */
+  commands?: IAppCommand[];
   /** On in every new Claude chat of the machine (`activation.on: ["always"]`, an app the person installed). */
   always?: boolean;
   /** What the app puts into the document editor; absent for an app that puts nothing. */
