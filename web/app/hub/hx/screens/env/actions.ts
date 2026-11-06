@@ -11,7 +11,9 @@ import type {
   EnvEntryRow,
   EnvGroup,
   EnvLayer,
+  EnvPreset,
   PatchGroupRequest,
+  PatchPresetRequest,
 } from '../../../../hub-api/env';
 import { OrgApiError, orgErrorText } from '../../../org/api/errors';
 import { useOrg } from '../../../org/context';
@@ -316,6 +318,26 @@ export const useActions = (
       () => api.envMineGroup(groupId, !on, space),
     );
 
+  const addPreset = (t: Target, name: string, groupIds: string[]): Promise<boolean> =>
+    change(
+      () => api.envPresetAdd(org, { layer: t.layer, scopeId: t.scopeId, name, groupIds }),
+      `Пресет «${name}» готов — человек выберет его одним нажатием`,
+    );
+
+  const patchPreset = (p: EnvPreset, req: PatchPresetRequest): Promise<boolean> =>
+    change(
+      () => api.envPresetPatch(org, p.id, req),
+      `Пресет «${req.name ?? p.name}» сохранён`,
+      () => api.envPresetPatch(org, p.id, { name: p.name, hint: p.hint, groupIds: p.groupIds }),
+    );
+
+  const removePreset = (p: EnvPreset): Promise<boolean> =>
+    change(() => api.envPresetRemove(org, p.id), `Пресета «${p.name}» больше нет — группы остались`);
+
+  /** A member picks a preset: its groups go on, the other optional groups of the layer off. */
+  const minePreset = (p: EnvPreset, space?: string): Promise<boolean> =>
+    change(() => api.envMinePreset(p.id, space), `Выбран пресет «${p.name}» — машина обновит окружение`);
+
   const reorder = async (t: Target, entryIds: string[], text?: string): Promise<boolean> => {
     const layer = layers.find((l) => keyOf(l) === keyOf(t));
     const before = layer?.items.filter((r) => r.kind === 'script').map((r) => r.entryId) ?? [];
@@ -423,6 +445,10 @@ export const useActions = (
     removeGroup,
     moveToGroup,
     mineGroup,
+    addPreset,
+    patchPreset,
+    removePreset,
+    minePreset,
   };
 };
 

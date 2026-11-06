@@ -8,6 +8,7 @@ import { Help } from './bits';
 import { type DragLock, keyMove, startDrag } from './drag';
 import { type GroupActions, GroupHead, MoveTo, NewGroup } from './groups';
 import { KIND } from './model';
+import { type PresetActions, PresetChips, PresetsEditor } from './presets';
 import { type Block, blocksOf, type LayerMeta } from './scope';
 
 const onKey = (fn: () => void) => (e: KeyboardEvent) => {
@@ -38,6 +39,7 @@ export interface LayerActions {
   /** Asks the hub for a new order of the layer's scripts; true: kept. */
   onReorder: (entryIds: string[]) => Promise<boolean>;
   groups: GroupActions;
+  presets: PresetActions;
 }
 
 const SCRIPT_TIP = (edit: boolean): string =>
@@ -247,6 +249,10 @@ export const LayerCard = ({
       </div>
       <div className="ev-layer__body">
         <div>
+          {edit && q.trim() === '' && (
+            <PresetsEditor presets={layer.presets} groups={layer.groups} a={a.presets} />
+          )}
+          {!edit && layer.presets.length > 0 && <PresetChips presets={layer.presets} a={a.presets} />}
           {grouped.map(({ g, rows: gr }) => {
             // A search shows what it found inside a closed group too.
             const open = !shut.has(g.id) || q.trim() !== '';

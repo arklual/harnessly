@@ -1,6 +1,6 @@
 // The installed apps, /apps: a grid of cards, each opens the app as the main thing, in the chat it was last on in (or
 // alone). A card shows the app's state; its «details» button opens a side sheet with the version, the rights the app
-// has and the switch of a team app. With no apps there is an empty state and the catalog under it.
+// has and the switch of a team app (or of the organization's environment app). With no apps there is an empty state and the catalog under it.
 import { useState, type ReactNode } from 'react';
 import Icon from '@/next/ui/icon';
 import Sheet from '@/next/ui/sheet';
@@ -25,7 +25,57 @@ export interface IAppsListProps {
   team?: ITeamState;
   /** Under the list: the catalogs. */
   footer?: ReactNode;
+  /** Turns the environment's app off (or on again) for the person; it rejects with the text to show. */
+  onEnvMute?: (app: IInstalledApp, mute: boolean) => Promise<void>;
 }
+
+const stateOf = (app: IInstalledApp, row: ICatalogRow | null): string => {
+  if (app.dev) return t('next.appslist.dev');
+  if (app.env) return t('next.appslist.env');
+  return row ? t('next.appslist.team') : t('next.appslist.mine');
+};
+
+/** The switch of the environment's app: a pinned one cannot be turned off, and says so. */
+const EnvSwitch = ({
+  app,
+  onMute,
+}: {
+  app: IInstalledApp;
+  onMute: (app: IInstalledApp, mute: boolean) => Promise<void>;
+}) => {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  if (app.locked) return <p className="hx-appsheet__text">{t('next.appslist.envLocked')}</p>;
+  const toggle = async () => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await onMute(app, !app.muted);
+    } catch (err) {
+      setFailure(err instanceof Error ? err.message : t('next.appslist.envFailed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <label className="hx-appsheet__switch">
+        <span>{t('next.appslist.enabled')}</span>
+        <Switch
+          label={t('next.appslist.enabled')}
+          checked={!app.muted}
+          disabled={busy}
+          onChange={() => void toggle()}
+        />
+      </label>
+      {failure && (
+        <p className="hx-appteam__fail" role="alert">
+          {failure}
+        </p>
+      )}
+    </>
+  );
+};
 
 /** The team's catalog row of an app, when the team has it. */
 const teamRow = (team: ITeamState | undefined, app: IInstalledApp): ICatalogRow | null => {
@@ -44,7 +94,7 @@ const AppCard = ({
   onOpen: () => void;
   onDetails: () => void;
 }) => (
-  <div className="hx-appcard" data-muted={row?.muted || undefined}>
+  <div className="hx-appcard" data-muted={row?.muted || app.muted || undefined}>
     <button type="button" className="hx-appcard__open" onClick={onOpen}>
       <span className="hx-appcard__tile">
         <Icon name={app.icon || 'layout-grid'} />
@@ -52,8 +102,8 @@ const AppCard = ({
       <span className="hx-appcard__name">{app.name}</span>
       {app.description && <span className="hx-appcard__desc">{app.description}</span>}
       <span className="hx-appcard__state">
-        {app.dev ? t('next.appslist.dev') : row ? t('next.appslist.team') : t('next.appslist.mine')}
-        {row?.muted && ` · ${t('next.appslist.off')}`}
+        {stateOf(app, row)}
+        {(row?.muted || app.muted) && ` · ${t('next.appslist.off')}`}
       </span>
     </button>
     <RoundButton
@@ -72,11 +122,13 @@ const AppDetails = ({
   row,
   team,
   onClose,
+  onEnvMute,
 }: {
   app: IInstalledApp | null;
   row: ICatalogRow | null;
   team?: ITeamState;
   onClose: () => void;
+  onEnvMute?: (app: IInstalledApp, mute: boolean) => Promise<void>;
 }) => (
   <Sheet open={app !== null} onClose={onClose} label={app?.name ?? ''} className="hx-appsheet">
     {app && (
@@ -93,7 +145,12 @@ const AppDetails = ({
           </span>
         </div>
         {app.description && <p className="hx-appsheet__text">{app.description}</p>}
-        {row && team && row.action !== null && (
+        {app.env && onEnvMute && (
+          <div className="hx-appsheet__sec">
+            <EnvSwitch app={app} onMute={onEnvMute} />
+          </div>
+        )}
+        {!app.env && row && team && row.action !== null && (
           <div className="hx-appsheet__sec">
             {team.info?.role === 'owner' ? (
               <Button
@@ -148,7 +205,7 @@ const AppDetails = ({
   </Sheet>
 );
 
-const AppsList = ({ apps, error, onOpen, onOpenDrawer, onHelp, team, footer }: IAppsListProps) => {
+const AppsList = ({ apps, error, onOpen, onOpenDrawer, onHelp, team, footer, onEnvMute }: IAppsListProps) => {
   const [details, setDetails] = useState<string | null>(null);
   const shown = apps?.find((a) => a.id === details) ?? null;
   let body = null;
@@ -210,6 +267,7 @@ const AppsList = ({ apps, error, onOpen, onOpenDrawer, onHelp, team, footer }: I
         row={shown ? teamRow(team, shown) : null}
         team={team}
         onClose={() => setDetails(null)}
+        onEnvMute={onEnvMute}
       />
     </div>
   );

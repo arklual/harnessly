@@ -92,5 +92,8 @@
   "next.inspector.noDecisions": "The guard has decided nothing about this app yet",
   "next.inspector.decisionsFailed": "Could not read the decisions",
   "next.inspector.decision.deny": "refused",
-  "next.inspector.decision.ask": "asked"
+  "next.inspector.decision.ask": "asked",
+  "next.appslist.env": "Organization",
+  "next.appslist.envLocked": "The organization pinned this app: it cannot be turned off.",
+  "next.appslist.envFailed": "Could not switch it"
 }

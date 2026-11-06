@@ -92,5 +92,8 @@
   "next.inspector.noDecisions": "Страж пока ничего не решал по этому приложению",
   "next.inspector.decisionsFailed": "Не удалось прочитать решения",
   "next.inspector.decision.deny": "отказ",
-  "next.inspector.decision.ask": "спросил"
+  "next.inspector.decision.ask": "спросил",
+  "next.appslist.env": "Организация",
+  "next.appslist.envLocked": "Приложение закрепила организация: выключить его нельзя.",
+  "next.appslist.envFailed": "Не получилось переключить"
 }
