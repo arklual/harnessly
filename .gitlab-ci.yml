@@ -404,12 +404,9 @@ hub-journey:
     E2E_LOGS_DIR: $CI_PROJECT_DIR/web/e2e-hub-results/logs
     E2E_SHOTS_DIR: $CI_PROJECT_DIR/web/e2e-hub-results/shots/$E2E_CELL
     PW_CHANNEL: chromium
-  # The pod has 8 GiB of local disk (a run filled it, 06.11): only the module cache and the pnpm store are pulled, not
-  # the whole .cache/ with the Go build cache, and the Go caches are dropped right after the three binaries are built.
+  # The pod has 8 GiB of local disk (a run filled it, 06.11): only the pnpm store is pulled, not the
+  # `go-1.26` cache (it holds the Go build cache and stalls on download), and the Go caches are dropped after the build.
   cache:
-    - key: go-1.26
-      paths: [.cache/mod/]
-      policy: pull
     - key: web-pnpm
       paths: [.cache/pnpm/]
       policy: pull
