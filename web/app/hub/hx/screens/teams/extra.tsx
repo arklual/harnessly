@@ -175,10 +175,13 @@ export const InviteSheet = ({
   open,
   tenants,
   teams = [],
+  presetTeam = null,
   onClose,
   onChanged,
 }: {
   open: boolean;
+  /** A team the person is put in unless the form says otherwise (the invitation started from that team). */
+  presetTeam?: string | null;
   /** The tenants a person can be invited to: one fixes it, several make the form ask. */
   tenants: TenantRef[];
   /** The teams the person may be put in, each named with the tenant it belongs to. */
@@ -210,8 +213,9 @@ export const InviteSheet = ({
       setError(null);
       setBadMail(false);
       setList(null);
-      setPicked(null);
-      setTeamId(null);
+      const pre = presetTeam ? teams.find((t) => t.id === presetTeam) : undefined;
+      setPicked(pre?.tenantId ?? null);
+      setTeamId(pre?.id ?? null);
     }
   }
 
