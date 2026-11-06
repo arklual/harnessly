@@ -18,8 +18,8 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
 
-// A chat moves between two machines of one person (HRN-773, flag runtime.fleet). The move itself is the runtime's own
-// (internal/chatmove, TCK-3194: describe, preflight, export, import, hold, seal); the hub is the cluster's gateway for
+// A chat moves between two machines of one person (flag runtime.fleet). The move itself is the runtime's own
+// (internal/chatmove: describe, preflight, export, import, hold, seal); the hub is the cluster's gateway for
 // it. It checks the person's access to both machines, makes a one-time key for the operation (the machines share no
 // secret, and the hub does not read the bundle), and drives the steps through the agent tunnels. The answers have the
 // shape the page of the chat already reads (web/app/next/features/chat-move).
