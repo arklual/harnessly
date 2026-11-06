@@ -187,6 +187,8 @@ export async function startStack(name: CellName): Promise<Stack> {
     HUB_WEB_DIR: resolve(repo, 'web', 'dist-hub'),
     HUB_SECRET_KEY: 'e2e-journey-secret-key-32-bytes-long!!',
     HUB_ADMIN_EMAILS: 'owner@example.com',
+    // The sign-in codes are read from the hub's log; the cloud edition refuses that without this.
+    HUB_MAIL_LOG: 'allow',
     ...cell.env({ oidc }),
   };
   if (process.env.E2E_DATABASE_URL) hubEnv.HUB_DATABASE_URL = process.env.E2E_DATABASE_URL;
@@ -201,7 +203,7 @@ export async function startStack(name: CellName): Promise<Stack> {
     } catch {
       /* no log */
     }
-    throw new Error(`${(e as Error).message}\n--- hub log (tail) ---\n${tail}`);
+    throw new Error(`${(e as Error).message}\n--- hub log (tail) ---\n${tail}`, { cause: e });
   }
 
   const emailCode = (email: string) => {
