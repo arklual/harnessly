@@ -31,6 +31,8 @@
   "next.inspector.title": "App",
   "next.inspector.about": "About the app",
   "next.inspector.tokens": "~{n} tokens of instructions",
+  "next.inspector.always": "On in every new chat; turn it off in one chat with the row over the field",
+  "next.inspector.command": "Turns on in a chat with a message that starts with {command}",
   "next.inspector.rights": "Rights",
   "next.inspector.noRights": "The app asks for nothing",
   "next.inspector.calls": "The view's calls",

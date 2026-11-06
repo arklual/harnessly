@@ -31,6 +31,8 @@
   "next.inspector.title": "Приложение",
   "next.inspector.about": "О приложении",
   "next.inspector.tokens": "~{n} токенов инструкций",
+  "next.inspector.always": "Включено в каждом новом чате; в одном чате выключается строкой над полем",
+  "next.inspector.command": "Включается в чате сообщением, которое начинается с {command}",
   "next.inspector.rights": "Права",
   "next.inspector.noRights": "Приложение ничего не просит",
   "next.inspector.calls": "Вызовы вида",

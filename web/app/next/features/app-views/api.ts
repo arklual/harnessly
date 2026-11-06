@@ -45,6 +45,8 @@ export interface IInstalledApp {
   instructionsBytes?: number;
   /** The slash command that turns the app on in a chat (`activation.on: ["command:/x"]`); absent when none. */
   command?: string;
+  /** On in every new Claude chat of the machine (`activation.on: ["always"]`, an app the person installed). */
+  always?: boolean;
   /** What the app puts into the document editor; absent for an app that puts nothing. */
   sinopia?: ISinopia;
   dev?: boolean;

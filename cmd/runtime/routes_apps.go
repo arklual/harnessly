@@ -44,6 +44,8 @@ type appView struct {
 	InstructionsBytes int `json:"instructionsBytes"`
 	// Command is the slash command that turns the app on in a chat (activation.on "command:/x"); empty when none.
 	Command string `json:"command,omitempty"`
+	// Always: the app is on in every new Claude chat of the machine (activation.on "always"; a team's app is not).
+	Always bool `json:"always,omitempty"`
 	// PluginParts are the hooks, agents and other parts of a Claude Code plugin a trusted package carries (the others
 	// may not): the install's permission request and the app's «О приложении» list them.
 	PluginParts []string `json:"pluginParts"`
@@ -80,6 +82,7 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 		v.Name, v.Description, v.Icon, v.Trust = m.Name, m.Description, m.Icon, m.Trust
 		v.Targets, v.Permissions = m.Targets, m.Permissions
 		v.Command = m.Command()
+		v.Always = !a.Team && m.HasTarget(apps.TargetChat) && m.ActivatesOn(apps.OnAlways)
 		if sin, err := m.SinopiaOf(); err == nil && (len(sin.Panels) > 0 || len(sin.Selection) > 0 || sin.Bindings != nil || len(sin.Checks) > 0) {
 			v.Sinopia = &sin
 		}

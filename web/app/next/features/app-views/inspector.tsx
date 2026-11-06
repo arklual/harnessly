@@ -155,6 +155,10 @@ const AppInspector = ({
             <span>{t('next.inspector.tokens', { n: instructionTokens(app.instructionsBytes) })}</span>
           )}
         </div>
+        {app.always && <p className="hx-insp__text">{t('next.inspector.always')}</p>}
+        {app.command && (
+          <p className="hx-insp__text">{t('next.inspector.command', { command: app.command })}</p>
+        )}
         {showsUnwalled(app, agentWalled) && <p className="hx-insp__warn">{t('next.inspector.unwalled')}</p>}
       </div>
       <AppSetup machine={machine} app={app} />
