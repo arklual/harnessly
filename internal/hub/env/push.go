@@ -24,16 +24,20 @@ type Caller interface {
 // personal switches (a machine serves a team, not one person). Sorted as the hash is taken. setup says whether the
 // machine has the feature environment.setup: it gets the scripts, with their place in the run (Order), and the
 // accesses; a machine without it gets neither, so that the list and its hash are exactly what an older agent
-// computes from what it received.
-func MachineItems(w *world, spaceID, teamID string, setup bool) []hubproto.EnvItem {
-	person := Person{OrgID: w.org.ID, SpaceID: spaceID}
+// computes from what it received. owner is the person the machine is theirs (store.Machine.CreatedBy, "" for none): an
+// optional group they switched off (or that starts off and they did not switch on) is not on the machine.
+func MachineItems(w *world, spaceID, teamID, owner string, setup bool) []hubproto.EnvItem {
+	person := Person{OrgID: w.org.ID, SpaceID: spaceID, Groups: w.resolverGroups(), GroupOn: w.choicesOf(spaceID, owner)}
 	if teamID != "" {
 		person.Teams = []string{teamID}
 	}
-	eff := Resolve(w.resolverItems(), resolverEntries(w.entries), person)
+	eff := Resolve(w.resolverItems(), w.resolverEntries(), person)
 	order := scriptOrder(eff)
 	out := []hubproto.EnvItem{}
 	for _, e := range eff {
+		if e.GroupOff {
+			continue
+		}
 		it := hubproto.EnvItem{ItemID: e.ID, Kind: e.Kind, Name: e.Name, Layer: e.Layer, Pinned: e.Pinned,
 			Source: hubproto.CanonicalJSON(json.RawMessage(e.Source))}
 		if setup {
@@ -83,13 +87,15 @@ type PushDeps struct {
 // Pusher keeps the environment lists of the machines current: it computes each machine's list, sends env.set when the
 // list changed, and sends it again every pass while the machine reports another hash.
 type Pusher struct {
-	db    *store.DB
-	reg   Caller
-	feat  FeatureGate
-	log   *slog.Logger
-	now   func() time.Time
-	every time.Duration
-	pub   Publisher
+	// afterHello is told of a machine that can do setup runs coming online («При следующем запуске»).
+	afterHello func(machineID string)
+	db         *store.DB
+	reg        Caller
+	feat       FeatureGate
+	log        *slog.Logger
+	now        func() time.Time
+	every      time.Duration
+	pub        Publisher
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -139,9 +145,14 @@ func (p *Pusher) Connected(machineID string, hello hubproto.Hello) {
 		delete(p.held, machineID)
 	}
 	_, ok := p.held[machineID]
+	setup := p.setup[machineID]
+	after := p.afterHello
 	p.mu.Unlock()
 	if ok {
 		p.Kick()
+	}
+	if setup && after != nil {
+		go after(machineID)
 	}
 }
 
@@ -273,7 +284,7 @@ func (p *Pusher) pushOne(ctx context.Context, st store.Store, machineID string, 
 	held, ok := p.held[machineID]
 	setup := p.setup[machineID]
 	p.mu.Unlock()
-	items := MachineItems(w, sp.ID, m.TeamID, setup)
+	items := MachineItems(w, sp.ID, m.TeamID, m.CreatedBy, setup)
 	hash := hubproto.EnvHash(items)
 	if !ok || held == hash {
 		return nil

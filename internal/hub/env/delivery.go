@@ -136,14 +136,18 @@ func (s *Service) machineListMemo(w *world, spaceID string, m store.Machine, mem
 	if s.push != nil {
 		setup, known = s.push.SetupOf(m.ID)
 	}
-	key := fmt.Sprintf("%s/%s/%t/%t", spaceID, m.TeamID, setup, known)
+	owner := ""
+	if len(w.groups) > 0 {
+		owner = m.CreatedBy // with groups the list depends on the owner's choices
+	}
+	key := fmt.Sprintf("%s/%s/%s/%t/%t", spaceID, m.TeamID, owner, setup, known)
 	if v, ok := memo[key]; ok {
 		return v
 	}
-	items := MachineItems(w, spaceID, m.TeamID, setup)
+	items := MachineItems(w, spaceID, m.TeamID, owner, setup)
 	out := wantList{items: items, hashes: []string{hubproto.EnvHash(items)}}
 	if !known {
-		full := MachineItems(w, spaceID, m.TeamID, true)
+		full := MachineItems(w, spaceID, m.TeamID, owner, true)
 		out.hashes = append(out.hashes, hubproto.EnvHash(full))
 		if len(items) == 0 {
 			out.items = full

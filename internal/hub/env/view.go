@@ -77,6 +77,8 @@ type EntryItem struct {
 	Unused       *bool        `json:"unused"`
 	// Delivery is what the machines holding the current list said about the item; nil: none of them reported it.
 	Delivery *ItemDelivery `json:"delivery"`
+	// GroupID is the group of the layer the entry is in; "" for none.
+	GroupID string `json:"groupId"`
 }
 
 // LayerView is one layer with its rows.
@@ -90,6 +92,7 @@ type LayerView struct {
 	CallsWeek *int64      `json:"callsWeek"`
 	Counts    KindCounts  `json:"counts"`
 	Items     []EntryItem `json:"items"`
+	Groups    []GroupView `json:"groups"`
 }
 
 // TeamRef names a team an audience may list.
