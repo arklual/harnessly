@@ -2,6 +2,7 @@ package hlcli
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -346,5 +347,68 @@ func (c *cli) appGuard(policyPath string) error {
 		return answer("ask", reason)
 	}
 	// No rule of the apps, or one that allows: the chat's own permissions decide.
+	return nil
+}
+
+// appContext is the SessionStart and UserPromptSubmit hook that hands the agent the context of the chat's apps
+// (internal/apps context.go): each on-activation item of the snapshot is asked of the runtime, and its text goes out as
+// additionalContext only when it differs from what this chat got last (a digest per chat, app and item kept beside the
+// snapshot). A SessionStart that begins a fresh context (startup, clear, compact) sends it whatever the digest says. The
+// hook never blocks: an item it cannot get is skipped, and the turn goes on without it.
+func (c *cli) appContext(policyPath string) error {
+	in := c.env.Stdin
+	if in == nil {
+		in = os.Stdin
+	}
+	raw, err := io.ReadAll(io.LimitReader(in, 4<<20))
+	if err != nil {
+		return nil
+	}
+	var ev struct {
+		Event  string `json:"hook_event_name"`
+		Source string `json:"source"`
+	}
+	if json.Unmarshal(raw, &ev) != nil || (ev.Event != "SessionStart" && ev.Event != "UserPromptSubmit") {
+		return nil
+	}
+	var snap apps.Snapshot
+	rawSnap, err := os.ReadFile(policyPath)
+	if err != nil || !apps.SnapshotIntact(policyPath, rawSnap) || json.Unmarshal(rawSnap, &snap) != nil {
+		return nil
+	}
+	session := c.session()
+	if session == "" {
+		return nil
+	}
+	fresh := ev.Event == "SessionStart" && ev.Source != "resume"
+	var blocks []string
+	for _, a := range snap.Apps {
+		for _, item := range a.Context {
+			status, body, err := c.call("POST", "/api/cli/apps/context", nil, map[string]any{"session": session, "app": a.ID, "id": item.ID})
+			if err != nil || status != 200 {
+				continue
+			}
+			var r struct {
+				Text string `json:"text"`
+			}
+			if json.Unmarshal(body, &r) != nil || strings.TrimSpace(r.Text) == "" {
+				continue
+			}
+			digest := apps.ContextDigest(r.Text)
+			state := policyPath + ".ctx-" + apps.ContextDigest(session + "\x00" + a.ID + "\x00" + item.ID)[:16]
+			if prev, err := os.ReadFile(state); err == nil && string(prev) == digest && !fresh {
+				continue
+			}
+			_ = os.WriteFile(state, []byte(digest), 0o600)
+			blocks = append(blocks, fmt.Sprintf("## Context of the app %s (%s)\n\n%s", a.Name, item.ID, r.Text))
+		}
+	}
+	if len(blocks) == 0 {
+		return nil
+	}
+	out, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
+		"hookEventName": ev.Event, "additionalContext": strings.Join(blocks, "\n\n"),
+	}})
+	_, _ = c.env.Stdout.Write(append(out, '\n'))
 	return nil
 }
