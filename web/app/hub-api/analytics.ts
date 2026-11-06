@@ -26,7 +26,10 @@ export type KpiId =
   | 'reread_context'
   | 'session_start_ctx'
   | 'cache_hit'
-  | 'skills_in_use';
+  | 'skills_in_use'
+  | 'cache_write_1h'
+  | 'mr_survival'
+  | 'waiting_p90';
 
 export type KpiUnit = 'usd' | 'share' | 'ms' | 'count' | 'tokens';
 

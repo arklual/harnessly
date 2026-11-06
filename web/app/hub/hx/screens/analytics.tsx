@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AnalyticsFrame, KpiId } from '../../org/api/analytics';
 import { orgErrorText } from '../../org/api/errors';
 import { useOrg } from '../../org/context';
-import { useLocation } from '../../lib/router';
+import { navigate, useLocation } from '../../lib/router';
 import { Btn } from '../ui';
 import { Titles } from '../shell';
 import { Attention, Changes, PeersCard, WasteCard } from './analytics/cards';
@@ -93,6 +93,16 @@ const Failure = ({ title, error, retry }: { title: string; error: unknown; retry
     </Btn>
   </p>
 );
+
+/** The metrics the «Эффективность» screen opens with their own chart. */
+const EFFICIENCY_KPIS: readonly KpiId[] = [
+  'reread',
+  'sessionStart',
+  'cache',
+  'cacheWrite1h',
+  'waiting',
+  'waitingP90',
+];
 
 const Body = ({ frame }: { frame: AnalyticsFrame }) => {
   const { api, shell, base } = useOrg();
@@ -184,6 +194,20 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
                   shownKpi={shownKpi}
                   teamOrder={teamOrder}
                 />
+              )}
+              {kpi && (shell.features ?? []).includes('ui.hx.live') && (
+                <div className="anx-what">
+                  <Btn
+                    size="sm"
+                    icon="gauge"
+                    data-variant="outline"
+                    onClick={() =>
+                      navigate(`${base}/efficiency${EFFICIENCY_KPIS.includes(kpi.id) ? `?k=${kpi.id}` : ''}`)
+                    }
+                  >
+                    Разрез на экране «Эффективность»
+                  </Btn>
+                </div>
               )}
               <Changes changes={d.changes} />
               {staff && <Attention signals={d.signals} base={base} />}

@@ -1,10 +1,10 @@
 // The «Эффективность» screen (HRN-676): the price of a merged MR, what moves it, where the money is lost, what changed
 // and what is worth switching on. One screen for the scale the viewer's address names (a person, a team, the organization).
-// It is built on what the hub's analytics already tells; what it does not have yet (the limit's history, the split by
-// stream) is said on the screen, never drawn from nothing. Comes with the lively hub (`ui.hx.live`).
+// It is built on what the hub's analytics already tells; what it does not have yet (the split by stream, a limit window
+// before the hub began to keep cycles) is said on the screen, never drawn from nothing. Comes with the lively hub (`ui.hx.live`).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import type { AnalyticsFrame, KpiId } from '../../org/api/analytics';
+import type { AnalyticsFrame, KpiId, LimitHistory } from '../../org/api/analytics';
 import { orgErrorText } from '../../org/api/errors';
 import { useOrg } from '../../org/context';
 import { navigate } from '../../lib/router';
@@ -30,12 +30,70 @@ import { Tile } from './analytics/tiles';
 import '../styles/efficiency.css';
 
 /** The metrics under the price, as the spec names them (HRN-676): what makes a merged MR expensive. */
-const DRIVERS: readonly KpiId[] = ['reread', 'sessionStart', 'cache', 'waiting'];
+const DRIVERS: readonly KpiId[] = [
+  'reread',
+  'sessionStart',
+  'cache',
+  'cacheWrite1h',
+  'waiting',
+  'waitingP90',
+];
 /** Fewer merged MRs than this and the price is not told. */
 const MIN_MRS = 5;
 
 type Tab = 'price' | 'mrs' | 'waste' | 'limit';
 const TABS: readonly Tab[] = ['price', 'mrs', 'waste', 'limit'];
+
+const WEEK = 604_800;
+const dayText = (iso: string): string => iso.slice(8, 10) + '.' + iso.slice(5, 7);
+
+/** The weekly windows of the accounts: the base of the «Лимит недели» tab. */
+const weekly = (h: LimitHistory) =>
+  (h ?? []).flatMap((a) =>
+    a.windows.filter((w) => w.lengthSec >= WEEK && w.cycles.length > 0).map((w) => ({ a, w })),
+  );
+
+const avgPeak = (h: LimitHistory): number | null => {
+  const rows = weekly(h);
+  const cycles = rows.reduce((n, r) => n + r.w.cycles.length, 0);
+  if (cycles === 0) return null;
+  return rows.reduce((s, r) => s + r.w.cycles.reduce((x, c) => x + c.peakPct, 0), 0) / cycles;
+};
+
+const LimitHistoryView = ({ history }: { history: LimitHistory }) => {
+  const rows = weekly(history);
+  if (rows.length === 0)
+    return (
+      <p className="ef-note" role="status">
+        <b>Данных пока нет</b>
+        <span>
+          Хаб начал хранить циклы лимита недавно: за более ранние недели их нет, поэтому прогноз не рисуем.
+          Цикл появится после первого замера окна.
+        </span>
+      </p>
+    );
+  return (
+    <Card title="Циклы лимита недели" lead="Пик расхода по неделям, до сброса: хватило ли подписки">
+      <ol className="ef-levers">
+        {rows.map(({ a, w }) => (
+          <li key={`${a.id}-${w.name}`} className="ef-lever">
+            <span className="ef-lever__t">
+              <b>{a.label}</b>
+              <span>
+                Пик по неделям (сброс):{' '}
+                {w.cycles.map((c) => `${dayText(c.endsAt)} — ${Math.round(c.peakPct)}%`).join(' · ')}
+              </span>
+            </span>
+            <span className="ef-lever__v">
+              в среднем {Math.round(w.avgPeakPct)}%
+              {w.fullCycles > 0 ? `, упёрлись в лимит: ${w.fullCycles}` : ''}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </Card>
+  );
+};
 
 const Skeleton = () => (
   <div className="ef-sk" aria-hidden="true">
@@ -127,6 +185,12 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
     () => store.data(query),
     () => store.forget(dKey),
   );
+  const lKey = `lim:${dKey}`;
+  const limits = useAnswer(
+    lKey,
+    () => api.limitWindows(query),
+    () => undefined,
+  );
   const chartKpi: KpiId = driver ?? 'moneyPerMr';
   const cKey = chartKey(query, chartKpi);
   const chart = useAnswer(
@@ -145,6 +209,8 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
   const picked = d?.kpis.find((k) => k.id === chartKpi) ?? null;
   const shownKpi = chart.data ? (d?.kpis.find((k) => k.id === chart.data?.kpi) ?? null) : null;
   const drivers = d ? DRIVERS.map((id) => d.kpis.find((k) => k.id === id)).filter((k) => !!k) : [];
+  const survival = d?.kpis.find((k) => k.id === 'mrSurvival') ?? null;
+  const limitAvg = limits.fresh ? avgPeak(limits.data) : null;
   const enough = !!d && d.summary.mrs >= MIN_MRS;
   const days = Math.max(
     1,
@@ -184,7 +250,7 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
                       ['price', 'Цена MR', enough ? formatKpi('usd', price?.value) : '—'],
                       ['mrs', 'Смёржено MR', String(d.summary.mrs)],
                       ['waste', 'Потери', wastePct === null ? '—' : `${wastePct}%`],
-                      ['limit', 'Лимит недели', '—'],
+                      ['limit', 'Лимит недели', limitAvg === null ? '—' : `${Math.round(limitAvg)}%`],
                     ] as [Tab, string, string][]
                   ).map(([id, label, value]) => (
                     <button
@@ -236,8 +302,9 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
                       {plural(d.summary.sessions, 'сессии', 'сессий', 'сессий')}
                     </b>
                     <span>
-                      MR агента, дошедшие до main. Какая их часть пережила две недели без отката, хаб пока не
-                      считает.
+                      {survival && survival.value !== null
+                        ? `MR агента, дошедшие до main. Из тех, кому уже две недели, без отката осталось ${formatKpi(survival.format, survival.value)}.`
+                        : 'MR агента, дошедшие до main. Долю MR, прожившую две недели без отката появится, когда наберётся достаточно MR старше двух недель.'}
                     </span>
                   </p>
                 )}
@@ -255,14 +322,21 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
                     </span>
                   </p>
                 )}
-                {tab === 'limit' && (
-                  <p className="ef-note">
-                    <b>Истории окон лимита пока нет</b>
-                    <span>
-                      Хаб хранит только свежий замер, поэтому прогноз «хватит ли до сброса» не рисуем.
-                    </span>
-                  </p>
-                )}
+                {tab === 'limit' &&
+                  (limits.error && !limits.fresh ? (
+                    <Failure title="Не удалось загрузить лимит" error={limits.error} retry={limits.reload} />
+                  ) : !limits.fresh ? (
+                    <p className="ef-note" role="status">
+                      <b>Считаем</b>
+                    </p>
+                  ) : limits.data === null ? (
+                    <p className="ef-note">
+                      <b>Лимит видит руководитель</b>
+                      <span>Откройте экран на уровне команды или организации.</span>
+                    </p>
+                  ) : (
+                    <LimitHistoryView history={limits.data} />
+                  ))}
               </section>
 
               <section className="ef-drivers" aria-label="Что двигает цену">
