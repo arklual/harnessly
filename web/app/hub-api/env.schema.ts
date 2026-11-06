@@ -30,7 +30,9 @@ export const envEntryRow = obj({
   lastUsedAt: nullable(time),
   unused: nullable(bool),
   delivery: nullable(obj({ ok: num, pending: num, error: num, message: nullable(str) })),
+  groupId: str,
 });
+export const envGroup = obj({ id: str, name: str, hint: str, required: bool, defaultOn: bool, position: num });
 export const envLayer = obj({
   layer: layerKind,
   scopeId: str,
@@ -41,6 +43,7 @@ export const envLayer = obj({
   callsWeek: nullable(num),
   counts: kindCounts,
   items: arr(envEntryRow),
+  groups: arr(envGroup),
 });
 export const teamRef = obj({ id: str, name: str, tenantId: str });
 export const observedTool = obj({
@@ -134,7 +137,9 @@ export const meEnvItem = obj({
   pinned: bool,
   off: bool,
   canToggle: bool,
+  groupId: str,
 });
+export const meEnvGroup = obj({ id: str, name: str, hint: str, layer: layerKind, required: bool, on: bool, canToggle: bool, items: num });
 
 const runStatus = lit('running', 'ok', 'error', 'pending');
 export const envRunStep = obj({
@@ -179,6 +184,7 @@ export const meEnvResponse = obj({
   space: obj({ id: str, slug: str, name: str }),
   org: obj({ id: str, name: str }),
   items: arr(meEnvItem),
+  groups: arr(meEnvGroup),
   outdated: bool,
   machines: arr(meMachine),
 });

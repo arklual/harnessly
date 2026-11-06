@@ -380,6 +380,7 @@ const rowOf = (role: Role, e: Entry): EnvEntryRow => {
     lastUsedAt: null,
     unused: null,
     delivery: null,
+    groupId: '',
   };
 };
 
@@ -403,6 +404,7 @@ const view = (ctx: MockCtx): EnvResponse => {
       items: entries
         .filter((e) => e.layer === o.layer && e.scopeId === o.scopeId)
         .map((e) => rowOf(ctx.role, e)),
+      groups: [],
     }));
   const base: EnvResponse = {
     summary: {
@@ -638,6 +640,7 @@ const mineOf = (e: Entry): MeEnvItem => {
     pinned: e.pinned,
     off: false,
     canToggle: !e.pinned,
+    groupId: '',
   };
 };
 
@@ -890,6 +893,7 @@ export const envMock = (ctx: MockCtx): EnvApi => ({
       space: { id: TENANT_ID, slug: 'product', name: tenantName() },
       org: { id: ORG_ID, name: 'Акме' },
       items: mine.map(mineOf),
+      groups: [],
       outdated: !m.current || m.failed > 0,
       machines: [m],
     });

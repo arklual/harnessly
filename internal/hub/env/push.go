@@ -24,9 +24,10 @@ type Caller interface {
 // personal switches (a machine serves a team, not one person). Sorted as the hash is taken. setup says whether the
 // machine has the feature environment.setup: it gets the scripts, with their place in the run (Order), and the
 // accesses; a machine without it gets neither, so that the list and its hash are exactly what an older agent
-// computes from what it received.
-func MachineItems(w *world, spaceID, teamID string, setup bool) []hubproto.EnvItem {
-	person := Person{OrgID: w.org.ID, SpaceID: spaceID}
+// computes from what it received. owner is the person the machine is theirs (store.Machine.CreatedBy, "" for none): an
+// optional group they switched off (or that starts off and they did not switch on) is not on the machine.
+func MachineItems(w *world, spaceID, teamID, owner string, setup bool) []hubproto.EnvItem {
+	person := Person{OrgID: w.org.ID, SpaceID: spaceID, Groups: w.resolverGroups(), GroupOn: w.choicesOf(spaceID, owner)}
 	if teamID != "" {
 		person.Teams = []string{teamID}
 	}
@@ -34,6 +35,9 @@ func MachineItems(w *world, spaceID, teamID string, setup bool) []hubproto.EnvIt
 	order := scriptOrder(eff)
 	out := []hubproto.EnvItem{}
 	for _, e := range eff {
+		if e.GroupOff {
+			continue
+		}
 		it := hubproto.EnvItem{ItemID: e.ID, Kind: e.Kind, Name: e.Name, Layer: e.Layer, Pinned: e.Pinned,
 			Source: hubproto.CanonicalJSON(json.RawMessage(e.Source))}
 		if setup {
@@ -273,7 +277,7 @@ func (p *Pusher) pushOne(ctx context.Context, st store.Store, machineID string, 
 	held, ok := p.held[machineID]
 	setup := p.setup[machineID]
 	p.mu.Unlock()
-	items := MachineItems(w, sp.ID, m.TeamID, setup)
+	items := MachineItems(w, sp.ID, m.TeamID, m.CreatedBy, setup)
 	hash := hubproto.EnvHash(items)
 	if !ok || held == hash {
 		return nil

@@ -147,6 +147,65 @@ pinned, off, canToggle}`. `canToggle` is false for a pinned item. Fixture: `fixt
 `{off: boolean}` (`space` may also be in the body) → 200 `MeItem`. 409 `locked` for a pinned item, 404 for an item the
 person does not have. Recorded in the audit trail only; it changes nothing of the organization.
 
+## Groups
+
+> **Important — read before you put a list together.** A list of more than about five repositories, or with anything
+> heavy or rarely used, goes into **groups**. Make **required** only what nobody of the team can work without; put the
+> rest into **optional** groups, and what most people do not need into optional groups that start **off**
+> (`defaultOn: false`). A machine gets an optional group only when its person has it on, so a team of thirty services
+> does not clone thirty repositories onto every laptop.
+
+- **Group** — a named group of one layer's entries: `id`, `name` (≤ 40 characters, unique in the layer), `hint`,
+  `required`, `defaultOn` (default true), `position`. An entry is in at most one group of its own layer (`groupId`;
+  `""` for none).
+- **Required**: the group's items are pinned — nobody below and no person can switch them off.
+- **Optional**: each person switches the group on or off for themselves in a tenant; with no choice it is `defaultOn`.
+  Items of a group that is off for the person are `off` in `GET /api/me/env` and are **not in the list of the machines
+  that are theirs** (`store.Machine.CreatedBy`), so nothing of them is cloned, run or loaded there. What a machine has
+  already set up stays (a folder may hold work); it is just no longer kept up.
+- An item put in by several layers takes the group of the highest layer that puts it in, as it takes the item.
+- Deleting a group leaves its entries in, without a group; the people's choices of it go.
+
+| Method and path | Who | Answer |
+| --- | --- | --- |
+| `POST /api/orgs/{org}/env/groups` `{layer, scopeId, name, hint?, required?, defaultOn?}` | managers of the layer | 201 `{group: GroupView}`; 409 `name_taken` |
+| `PATCH /api/orgs/{org}/env/groups/{groupId}` `{name?, hint?, required?, defaultOn?, position?}` | managers of the layer | 200 `{group}` |
+| `DELETE /api/orgs/{org}/env/groups/{groupId}` | managers of the layer | 204 |
+| `POST …/env/entries` and `PATCH …/env/entries/{entryId}` with `groupId` | managers of the layer | the group must be of the entry's layer (400 `invalid_request`, `details.field` `groupId`); `""` takes the entry out |
+| `PUT /api/me/env/groups/{groupId}?space=` `{on: boolean}` | the person | 200 `MeGroup`; 409 `locked` for a required group, 404 for a group none of their items is in |
+
+`GET /api/orgs/{org}/env` lists every layer's `groups: GroupView[]` and every row's `groupId`; `GET /api/me/env` has
+`groups: MeGroup[]` (`{id, name, hint, layer, required, on, canToggle, items}`, only groups the person has items in) and
+every item's `groupId`.
+
+Example — a team's code in groups, by the API:
+
+```sh
+curl -X POST $HUB/api/orgs/acme/env/groups -d '{"layer":"org","scopeId":"<org id>","name":"Основа","required":true}'
+curl -X POST $HUB/api/orgs/acme/env/groups -d '{"layer":"org","scopeId":"<org id>","name":"Бэкенд"}'
+curl -X POST $HUB/api/orgs/acme/env/groups -d '{"layer":"org","scopeId":"<org id>","name":"Аналитика","defaultOn":false}'
+curl -X PATCH $HUB/api/orgs/acme/env/entries/<entry id> -d '{"groupId":"<id of Бэкенд>"}'
+# a person switches «Аналитика» on for themselves
+curl -X PUT "$HUB/api/me/env/groups/<id of Аналитика>?space=product" -d '{"on":true}'
+```
+
+The same in an env-seed file (`hub env-seed --file`): `groups:` of an organization, and `group:` of an entry, by name.
+
+```yaml
+orgs:
+  - org: acme
+    groups:
+      - {layer: org, name: Основа, required: true}
+      - {layer: org, name: Бэкенд, hint: сервисы}
+      - {layer: org, name: Аналитика, defaultOn: false}
+    entries:
+      - {layer: org, item: Настройка машины, group: Основа}
+      - {layer: org, item: orders, group: Бэкенд}
+      - {layer: org, item: reports, group: Аналитика}
+```
+
+An entry without `group:` keeps the group it has; a group without `defaultOn:` keeps (or, new, gets) `true`.
+
 ## Calls of the tools
 
 The usage feed ([usage.md](usage.md)) writes a `tool` record per session, UTC day, tool kind and tool name as the

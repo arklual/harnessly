@@ -136,6 +136,7 @@ export const layersOfMe = (me: MeEnvResponse): EnvLayer[] => {
         callsWeek: null,
         counts: { skill: 0, mcp: 0, repo: 0, doc: 0 },
         items: [],
+        groups: [],
       };
       out.push(l);
     }
@@ -155,6 +156,7 @@ export const layersOfMe = (me: MeEnvResponse): EnvLayer[] => {
       lastUsedAt: null,
       unused: null,
       delivery: null,
+      groupId: it.groupId,
     });
   }
   const rank: Record<EnvLayerKind, number> = { org: 0, tenant: 1, team: 2 };
