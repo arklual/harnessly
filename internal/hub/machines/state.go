@@ -152,7 +152,7 @@ func (s *Service) disconnected(_ *link.Link, m store.Machine, current bool) {
 	s.Publish(ctx, m)
 }
 
-func (s *Service) onEvent(_ *link.Link, m store.Machine, ev link.Event) {
+func (s *Service) onEvent(l *link.Link, m store.Machine, ev link.Event) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	switch ev.Name {
@@ -209,6 +209,10 @@ func (s *Service) onEvent(_ *link.Link, m store.Machine, ev link.Event) {
 		var e struct{ Design hubproto.DesignEvent }
 		if s.design != nil && json.Unmarshal(ev.Raw, &e) == nil {
 			go s.design.Event(m, e.Design)
+		}
+	case "doc.publish", "doc.acl":
+		if s.docs != nil {
+			s.docs.Event(l, m, ev)
 		}
 	case hubproto.EventUsageAvailable:
 		if s.usage != nil {
