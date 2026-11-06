@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-07a.lessonRing.title": "Lessons show where to click",
+  "next.whatsNew.2026-11-07a.lessonRing.text": "A lesson rings the very button or block on the mockup, keeps off it and says when the mockup is still loading. Leave the lesson’s page and it waits and takes you back.",
+  "next.whatsNew.2026-11-07a.lessonPick.title": "«Pick» in the site lesson",
+  "next.whatsNew.2026-11-07a.lessonPick.text": "The lesson goes in order: pick the heading, write a note, send it to the agent. The chat docks beside the mockup and the request runs on a fast model; «Pick» works right after editing is turned on.",
   "next.whatsNew.2026-11-06zl.appSafeMode.title": "Safe mode for apps",
   "next.whatsNew.2026-11-06zl.appSafeMode.text": "One switch in «Apps»: new chats start without apps, except those the organization pinned. Handy when an app gets in the way. A chat whose app was removed now starts too.",
   "next.whatsNew.2026-11-06zk.appPrecheck.title": "The catalog tells beforehand whether an app fits",
