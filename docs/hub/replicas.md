@@ -74,4 +74,4 @@ traffic with the ingress; moving these into the database is not part of this cha
 
 ## Migration
 
-`0020_machine_links.sql` only adds a table. The previous revision of the hub ignores it, so a rolling upgrade from it works.
+`0022_machine_links.sql` only adds a table. The previous revision of the hub ignores it, so a rolling upgrade from it works.
