@@ -43,6 +43,11 @@ func (Off) SendInvite(context.Context, string, string, string, string, time.Time
 	return false, nil
 }
 
+// Noticer mails a short notice: someone asks for access, access was given. link may be empty.
+type Noticer interface {
+	SendNotice(ctx context.Context, to, subject, body, link string) (sent bool, err error)
+}
+
 // Log writes mail to the hub's log instead of sending it. Every line is marked DEV: it prints a sign-in code, which
 // is only acceptable on a single host where the person reading the log is the person signing in. The hub does not
 // build it for an https hub or the cloud edition unless the operator said HUB_MAIL_LOG=allow (config.MailLogRefused).
@@ -64,6 +69,11 @@ func (l Log) SendCode(_ context.Context, to, code string, ttl time.Duration) err
 
 func (l Log) SendInvite(_ context.Context, to, inviter, space, link string, expires time.Time) (bool, error) {
 	l.logger().Warn("DEV invitation (no HUB_SMTP_URL is set, so it is not mailed)", "to", to, "inviter", inviter, "space", space, "link", link, "expires", expires.UTC().Format(time.RFC3339))
+	return false, nil
+}
+
+func (l Log) SendNotice(_ context.Context, to, subject, _ string, link string) (bool, error) {
+	l.logger().Warn("DEV notice (no HUB_SMTP_URL is set, so it is not mailed)", "to", to, "subject", subject, "link", link)
 	return false, nil
 }
 
@@ -124,6 +134,18 @@ func (s *SMTP) SendInvite(ctx context.Context, to, inviter, space, link string, 
 	body := fmt.Sprintf("%s приглашает вас в пространство «%s» в harnessly.\r\n\r\nПринять приглашение: %s\r\n\r\nСсылка действует до %s и подходит один раз.\r\n",
 		inviter, space, link, russianDate(expires))
 	err := s.send(ctx, to, fmt.Sprintf("%s приглашает вас в «%s» в harnessly", inviter, space), body)
+	return err == nil, err
+}
+
+func (s *SMTP) SendNotice(ctx context.Context, to, subject, body, link string) (bool, error) {
+	text := strings.TrimSpace(body)
+	if text != "" {
+		text += "\r\n\r\n"
+	}
+	if link != "" {
+		text += "Открыть: " + clean(link) + "\r\n"
+	}
+	err := s.send(ctx, to, clean(subject)+" — harnessly", text)
 	return err == nil, err
 }
 

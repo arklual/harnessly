@@ -31,6 +31,7 @@ type Mail struct {
 	mu      sync.Mutex
 	codes   map[string]string
 	Invites []Invite
+	notices []Notice
 	// Fail makes sending an invitation fail.
 	Fail bool
 }
@@ -38,7 +39,24 @@ type Mail struct {
 // Invite is a mailed invitation.
 type Invite struct{ To, Inviter, Space, Link string }
 
+// Notice is a mailed notice about access.
+type Notice struct{ To, Subject, Body, Link string }
+
 func (m *Mail) Mode() string { return "smtp" }
+
+func (m *Mail) SendNotice(_ context.Context, to, subject, body, link string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.notices = append(m.notices, Notice{To: to, Subject: subject, Body: body, Link: link})
+	return true, nil
+}
+
+// Notices are the notices mailed so far.
+func (m *Mail) Notices() []Notice {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]Notice(nil), m.notices...)
+}
 
 func (m *Mail) SendCode(_ context.Context, to, code string, _ time.Duration) error {
 	m.mu.Lock()
