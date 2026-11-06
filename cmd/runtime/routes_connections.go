@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -127,6 +129,9 @@ func (a *connSecrets) Reveal(name string) (string, error) {
 	return values[name], nil
 }
 
+// loadConnAdapters registers the declared connection adapters once per process.
+var loadConnAdapters sync.Once
+
 // connectionsFor is the one connections service of a runtime.
 func connectionsFor(d deps) *connections.Service {
 	connsMu.Lock()
@@ -134,6 +139,15 @@ func connectionsFor(d deps) *connections.Service {
 	if s := connsFor[d.CLI]; s != nil {
 		return s
 	}
+	loadConnAdapters.Do(func() {
+		// Only a declared file adds anything; a silent adapter is told on stderr and the built-in products go on.
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		_, errs := connections.LoadAdapters(ctx, os.Getenv("RUNTIME_CONNECTION_ADAPTERS_FILE"))
+		for _, err := range errs {
+			fmt.Fprintf(os.Stderr, "runtime: %v\n", err)
+		}
+	})
 	sec := &connSecrets{store: safeFor(d).store}
 	s := connections.New(d.DataDir, sec, nil, envConnections(serviceConfig(d), time.Now().UTC())...)
 	sec.svc = s

@@ -26,6 +26,11 @@ All notable changes to this project are documented here. The format follows
   `hub-settings`, an app `branding` block, `hl.slot.done()`, a Settings → Extensions page and machine buttons drawn from
   packages in the existing sandboxed frame; a failing view is held by a boundary. The hub's own page is declared but not
   drawn yet. Example: `examples/ext-ui-slots` (HRN-753).
+- Connection adapters (`RUNTIME_CONNECTION_ADAPTERS_FILE`, off by default): a product that is not built in, such as a
+  corporate GitLab or an in-house tracker, connects through an HTTP adapter of the extension frame
+  (`harnessly.connection/v1`: detect, link, me, projects, issue search and card, pages) without a rebuild. The
+  credentials come from the runtime's safe and are not in the declaring file; built-in products are unchanged. Example
+  in `examples/connection-adapter-ts`, docs in `docs/connection-adapters.md` (HRN-750).
 - Extension frame of the hub (`HUB_EXTENSIONS`, `HUB_EXTENSIONS_FILE`, off by default): adapters registered by config
   with a token file and an expected protocol, describe handshake, timeouts, retries with an idempotency key, a circuit
   breaker, their state in `hub doctor` and `/api/capabilities`, a Go SDK (`extsdk`) and a TypeScript example. The machine
