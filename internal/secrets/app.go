@@ -31,7 +31,7 @@ func (s *Store) PutApp(app, name, value string) error {
 	if full == "" {
 		return refuse(ReasonBadName, nil)
 	}
-	_, _, err := s.put(full, value)
+	_, _, err := s.put(full, value, nil)
 	return err
 }
 
