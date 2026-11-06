@@ -89,6 +89,7 @@ export const orgMachineOf = (raw: HubMachine, view: OrgView): OrgMachine => {
     os: hw?.os || null,
     rent: rent ? { provider: rent.provider, plan: rent.plan, price: rent.price } : null,
     managed: x.managed ?? null,
+    opensRuntime: m.opensRuntime ?? true,
     canManage: canAdmin || (teamCaps?.manage ?? false),
     canAdmin,
     needs: canAdmin ? null : 'tenant_admin',

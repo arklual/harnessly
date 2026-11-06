@@ -103,9 +103,23 @@ const SessionFailed = ({ error, retry }: { error: ApiError; retry: () => void })
 );
 
 /** `/`: signed out → sign-in; no space → the first one is made; else the last space, or where its setup stopped. */
+/** The organizations of the person, asked again twice when the hub does not answer: a slow hub is not «no organization». */
+const orgsWithRetry = async (alive: () => boolean): Promise<OrgList | null> => {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await http.get<OrgList>('/api/orgs');
+    } catch {
+      if (attempt >= 2 || !alive()) return null;
+      await new Promise((done) => setTimeout(done, 1000 * (attempt + 1)));
+    }
+  }
+};
+
 const Landing = () => {
   const api = useApi();
   const { me, config } = useSession();
+  const [failed, setFailed] = useState(0);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     let alive = true;
     void (async () => {
@@ -113,11 +127,16 @@ const Landing = () => {
         navigate('/signin', { replace: true });
         return;
       }
-      // A member of an organization lands in its hub; without HUB_ORGS=on, or when the list fails, the spaces as before.
+      // A member of an organization lands in its hub; without HUB_ORGS=on the spaces as before.
       let orgs: OrgList | null = null;
       if (orgStepOn(config)) {
-        orgs = await http.get<OrgList>('/api/orgs').catch(() => null);
+        orgs = await orgsWithRetry(() => alive);
         if (!alive) return;
+        // The hub did not answer: say so, never lead to «make an organization» as if there were none.
+        if (orgs === null) {
+          setFailed(tries + 1);
+          return;
+        }
         const target = orgLanding(orgs);
         if (target) {
           navigate(target, { replace: true });
@@ -152,7 +171,19 @@ const Landing = () => {
     return () => {
       alive = false;
     };
-  }, [api, me, config]);
+  }, [api, me, config, tries]);
+  if (failed > tries) {
+    return (
+      <PlainPage>
+        <EmptyState
+          title={t('session.failed')}
+          actions={<Button onClick={() => setTries(failed)}>{t('common.retry')}</Button>}
+        >
+          {t('landing.orgsFailed')}
+        </EmptyState>
+      </PlainPage>
+    );
+  }
   return <Loading />;
 };
 

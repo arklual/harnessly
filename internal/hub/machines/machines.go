@@ -232,6 +232,21 @@ type info struct {
 	Proxy     json.RawMessage `json:"proxy,omitempty"`
 }
 
+// opensRuntime says whether the hub may open the machine's runtime: not when the machine's last policy refused runtime
+// sessions.
+func opensRuntime(m store.Machine) bool {
+	// An agent older than the field sent no word on it, and it opened then.
+	var in struct {
+		Policy struct {
+			RuntimeSession *bool `json:"runtimeSession"`
+		} `json:"policy"`
+	}
+	if err := json.Unmarshal([]byte(m.Info), &in); err != nil || in.Policy.RuntimeSession == nil {
+		return true
+	}
+	return *in.Policy.RuntimeSession
+}
+
 var emptyProxy = json.RawMessage(`{"all":null,"claude":null,"codex":null}`)
 
 // Status of a machine: online with a live link, pending when it never connected, else offline.
@@ -497,6 +512,9 @@ func (s *Service) open(w http.ResponseWriter, r *http.Request, p *auth.Principal
 	// Without HUB_RUNTIME_DOMAIN the page would run on the hub's origin: only a machine an administrator connected may.
 	if err := s.auth.RequireTrustedMachine(ctx, m); err != nil {
 		return err
+	}
+	if !opensRuntime(m) {
+		return errObserveOnly
 	}
 	path := "/m/" + m.ID + "/"
 	if asked := r.URL.Query().Get("path"); asked != "" {

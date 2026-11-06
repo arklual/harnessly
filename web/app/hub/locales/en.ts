@@ -64,6 +64,7 @@ export const en: Record<Key, Entry> = {
   'notFound.title': 'There is no such page',
   'notFound.text': 'Check the address or go back to the start.',
   'session.failed': 'Could not reach the hub',
+  'landing.orgsFailed': 'The hub did not answer. Press Retry or reload the page in a minute.',
 
   // ---- remote browser
   'browser.connecting': 'Connecting to the browser…',

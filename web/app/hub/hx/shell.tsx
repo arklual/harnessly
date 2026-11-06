@@ -14,6 +14,7 @@ import { LiveCtx } from './live';
 import { navOf } from './nav';
 import { Btn, Icon, initial, LayerCtx, usePop } from './ui';
 import { withBase } from '../lib/base';
+import { canOpen } from './screens/machines/calc';
 import { useHxTheme } from './theme';
 
 const Switcher = () => {
@@ -174,11 +175,11 @@ const SwitcherPop = ({ closing, onPick }: { closing: '1' | undefined; onPick: ()
 };
 
 const Nav = ({ onPick }: { onPick: () => void }) => {
-  const { shell, base, section } = useOrg();
+  const { shell, base, section, scope } = useOrg();
   const team = shell.teams.find((t) => t.id === shell.viewer.teamId);
   const groups = useMemo(
-    () => navOf(shell.viewer.role, team?.name ?? null, shell.features ?? []),
-    [shell.viewer.role, team?.name, shell.features],
+    () => navOf(shell.viewer.role, team?.name ?? null, shell.features ?? [], scope.kind),
+    [shell.viewer.role, team?.name, shell.features, scope.kind],
   );
   return (
     <nav className="hx-nav ad-hubnav" aria-label="Разделы хаба">
@@ -243,7 +244,7 @@ const Workspace = ({ onPick }: { onPick: () => void }) => {
       const list = await api.machinesList(shell.org.slug, { scope: slug });
       const on = list.groups
         .flatMap((g) => g.machines)
-        .filter((m) => m.mine && (m.state === 'online' || m.state === 'idle'));
+        .filter((m) => m.mine && canOpen(m));
       if (on.length === 1) {
         const { url } = await api.openMachine(on[0].id);
         window.location.assign(withBase(url));
@@ -278,6 +279,9 @@ const Workspace = ({ onPick }: { onPick: () => void }) => {
   );
 };
 
+// The sidebar footer is narrow: the role goes there in one word, the full title stays in the tooltip.
+const SHORT_ROLE: Record<keyof typeof ROLE_LABEL, string> = { admin: 'Админ', lead: 'Руководитель', member: 'Участник' };
+
 const User = () => {
   const { shell } = useOrg();
   const { resolved, setMode } = useTheme();
@@ -290,11 +294,12 @@ const User = () => {
         className="hx-user__open"
         onClick={() => navigate('/settings')}
         aria-label={`${viewer.name}, ${ROLE_LABEL[viewer.role]}`}
+        title={`${viewer.name}\n${ROLE_LABEL[viewer.role]}`}
       >
         <span className="hx-avatar">{initial(viewer.name)}</span>
         <span className="hx-user__text">
           <span className="hx-user__name">{viewer.name}</span>
-          <span className="hx-user__meta">{ROLE_LABEL[viewer.role]}</span>
+          <span className="hx-user__meta">{SHORT_ROLE[viewer.role]}</span>
         </span>
       </button>
       <Btn

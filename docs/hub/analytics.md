@@ -479,7 +479,9 @@ As built (HRN-613, machines):
   first, then by name. A row is computed from what the hub holds: `status` from the link, `lastActiveAt` and
   `chatsRunning` from the top-level `live` sessions of the machine (running: not ended and moved in the last 15
   minutes), `people` from those sessions of the last 30 days, `access` from the new `machine_access` table (migration
-  `0010_machines.sql`; empty means the whole tenant).
+  `0010_machines.sql`; empty means the whole tenant). `opensRuntime` is false when the machine's last policy refused
+  runtime sessions (a machine the hub only watches): the page hides «Открыть» and `…/open` answers 409 `observe_only`
+  (HRN-814).
 - Problems: `disabled` (alone, when the machine is switched off), `offline` (seen once, no link now), `idle_week` (no
   chat for 7 days; not for a machine that never connected), `agent_old` (below `HUB_MIN_AGENT_VERSION`), `disk_low`
   (the last preflight reported less than 10% or 5 GiB free), `login_expired` (an installed agent reports

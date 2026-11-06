@@ -22,7 +22,12 @@ const item = (id: string, label: string, icon: string, section?: Section): HxNav
   section,
 });
 
-export const navOf = (role: Role, teamName: string | null, features: readonly string[]): HxNavGroup[] => {
+export const navOf = (
+  role: Role,
+  teamName: string | null,
+  features: readonly string[],
+  scope: 'org' | 'tenant' = 'tenant',
+): HxNavGroup[] => {
   const env = features.includes('env') ? [item('env', 'Окружение', 'layers', 'env')] : [];
   const overview = item('overview', 'Обзор', 'chart-column', 'overview');
   const analytics = item('analytics', 'Аналитика', 'activity', 'analytics');
@@ -47,7 +52,7 @@ export const navOf = (role: Role, teamName: string | null, features: readonly st
   }
   return [
     {
-      label: 'Тенант',
+      label: scope === 'org' ? 'Организация' : 'Тенант',
       items: [overview, analytics, ...tools, machines, item('teams', 'Команды', 'users', 'teams')],
     },
     { label: 'Настройки', items: [...env, accounts] },

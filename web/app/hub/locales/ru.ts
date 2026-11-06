@@ -67,6 +67,7 @@ export const ru = {
   'notFound.title': 'Такой страницы нет',
   'notFound.text': 'Проверьте адрес или вернитесь на главную.',
   'session.failed': 'Не удалось связаться с hub',
+  'landing.orgsFailed': 'Хаб не ответил. Нажмите «Повторить» или обновите страницу через минуту.',
 
   // ---- remote browser
   'browser.connecting': 'Подключаем браузер…',
