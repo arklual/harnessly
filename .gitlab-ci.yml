@@ -790,7 +790,8 @@ runtime-tag:
       next="v$major.$minor.$((patch + 1))"
       echo "releasing $next (previous $last) at $CI_COMMIT_SHA"
       if [ -n "${DRY_RUN:-}" ]; then echo "dry run: no tag"; exit 0; fi
-      notes="$(git log --no-merges --format='- %s (%h)' "$last..HEAD" | head -n 40)"
+      # --max-count, not | head: head closes the pipe and git dies of SIGPIPE under pipefail on a long release (v0.16.147).
+      notes="$(git log --no-merges --max-count=40 --format='- %s (%h)' "$last..HEAD")"
       body="$(mktemp)"
       code="$(curl --silent --show-error --output "$body" --write-out '%{http_code}' --header "$auth" --request POST \
         --data-urlencode "tag_name=$next" --data-urlencode "ref=$CI_COMMIT_SHA" --data-urlencode "name=Runtime $next" \
