@@ -150,6 +150,7 @@ This matters for what you ask of an app's agent:
 - `git` over ssh works, with the person's `~/.ssh/config`.
 - A machine without `bwrap`, or with user namespaces refused, starts the chat without the wall and says so: a log warning, the machine check
   `apps_boundary`, a line in «О приложении». What a machine needs is in the [reference](../apps.md#what-keeps-the-agent-out-of-the-apps).
+  A deployment that sets `RUNTIME_APPS_REQUIRE_WALL=1` does not start such a chat: it fails with the reason and the command that puts it right.
 
 What stays open, by nature: the agent runs as the person, so it reads the person's files outside the data folder, uses the safe by name and has
 the network. `network` in the manifest binds views, not the agent. Code it writes in the project is run later by whoever runs it. A chat without
