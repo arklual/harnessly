@@ -296,7 +296,9 @@ export type ITabChat = Pick<ISidebarChat, 'id' | 'title' | 'status' | 'waitsFor'
 };
 
 /** A chat nothing was done in yet: no turn, no message waiting in its queue, the agent not at work. */
-export const isEmptyChat = (c: Pick<Conversation, 'lastTurn' | 'queue' | 'state' | 'lastPromptAt' | 'createdAt'>) =>
+export const isEmptyChat = (
+  c: Pick<Conversation, 'lastTurn' | 'queue' | 'state' | 'lastPromptAt' | 'createdAt'>,
+) =>
   c.lastTurn === null &&
   c.queue.count === 0 &&
   c.lastPromptAt <= c.createdAt &&

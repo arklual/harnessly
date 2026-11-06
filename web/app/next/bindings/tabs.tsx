@@ -20,6 +20,7 @@ import {
 } from '@/next/features/shell/tab-tidy';
 import { draftsStore, emptyDraft } from '@/next/stores/drafts';
 import { t } from '@/next/i18n';
+import type { ConvId } from '@/next/protocol/v2';
 import { goTo, parseRoute, ROUTE, routePath, useRoute, type TRoute } from '@/next/routes/routes';
 import {
   activeTab,
@@ -97,7 +98,7 @@ export const tidyTabOf = (tab: ITab, chats: ReadonlyMap<string, ITabChat>): ITid
   if (route.kind === ROUTE.home) return { ...base, place: TAB_PLACE.home };
   if (route.kind !== ROUTE.chat) return { ...base, place: TAB_PLACE.other };
   const chat = chats.get(route.id);
-  const draft = draftsStore.get(route.id);
+  const draft = draftsStore.get(route.id as ConvId);
   return {
     ...base,
     place: TAB_PLACE.chat,
