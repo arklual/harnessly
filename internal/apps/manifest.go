@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -99,9 +100,18 @@ type Agent struct {
 	MCP          []string      `json:"mcp,omitempty"`
 	Context      []ContextItem `json:"context,omitempty"`
 	Tools        *ToolPolicy   `json:"tools,omitempty"`
-	Validators   string        `json:"validators,omitempty"`
+	Validators   []Validator   `json:"validators,omitempty"`
 	Flow         string        `json:"flow,omitempty"`
 	Exclusive    bool          `json:"exclusive,omitempty"`
+}
+
+// Validator is a check of the agent's turn (validate.go): a script of the package that runs on PostToolUse or Stop.
+type Validator struct {
+	ID         string `json:"id"`
+	On         string `json:"on"`
+	Match      string `json:"match,omitempty"`
+	Run        string `json:"run"`
+	MaxRetries int    `json:"maxRetries,omitempty"`
 }
 
 // ContextItem is a source the agent reads on demand or gets on activation.
@@ -457,6 +467,34 @@ func (m *Manifest) Check() Problems {
 						add(path, "%q: %s", name, err)
 					}
 				}
+			}
+		}
+		seenV := map[string]bool{}
+		for i, v := range ag.Validators {
+			path := fmt.Sprintf("agent.validators[%d]", i)
+			if !kindRe.MatchString(v.ID) {
+				add(path+".id", "%q: a validator id is lower case latin letters, digits and '-'", v.ID)
+			} else if seenV[v.ID] {
+				add(path+".id", "%q is used twice", v.ID)
+			}
+			seenV[v.ID] = true
+			if v.On != ValidatorPostToolUse && v.On != ValidatorStop {
+				add(path+".on", "%q is not %s or %s", v.On, ValidatorPostToolUse, ValidatorStop)
+			}
+			if v.Match != "" {
+				if v.On != ValidatorPostToolUse {
+					add(path+".match", "only a %s validator has a match: a Stop validator checks the whole turn", ValidatorPostToolUse)
+				} else if why := checkToolPattern(v.Match); why != "" {
+					add(path+".match", "%q: %s", v.Match, why)
+				}
+			}
+			if strings.TrimSpace(v.Run) == "" {
+				add(path+".run", "is required: the script of the package that checks")
+			} else if filepath.IsAbs(v.Run) || strings.HasPrefix(v.Run, "/") || v.Run == ".." || strings.HasPrefix(filepath.ToSlash(filepath.Clean(v.Run)), "../") {
+				add(path+".run", "%q must lead to a file inside the package", v.Run)
+			}
+			if v.MaxRetries < 0 || v.MaxRetries > ValidatorMaxRetries {
+				add(path+".maxRetries", "%d is out of 1..%d (default %d)", v.MaxRetries, ValidatorMaxRetries, ValidatorDefaultRetries)
 			}
 		}
 		if ag.Flow != "" {

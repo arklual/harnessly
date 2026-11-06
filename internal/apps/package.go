@@ -180,8 +180,10 @@ func (p *Package) checkFiles() Problems {
 		for i, s := range ag.Skills {
 			_, _ = p.stat(fmt.Sprintf("agent.skills[%d]", i), "skills/"+s+"/SKILL.md", &ps)
 		}
-		if ag.Validators != "" {
-			p.checkJSON("agent.validators", ag.Validators, &ps)
+		for i, v := range ag.Validators {
+			if strings.TrimSpace(v.Run) != "" {
+				_, _ = p.stat(fmt.Sprintf("agent.validators[%d].run", i), v.Run, &ps)
+			}
 		}
 		if ag.Flow != "" {
 			p.checkJSON("agent.flow", ag.Flow, &ps)
