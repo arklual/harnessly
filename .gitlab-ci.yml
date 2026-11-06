@@ -376,6 +376,79 @@ web-bench:
   script:
     - pnpm exec vitest run app/next/core/bench.test.tsx
 
+# The hub's journey in a browser on a real hub (Postgres), agent and runtime, one job per cell of the matrix (HRN-761):
+# cloud (machines at <id>.<domain>), selfhosted (invite-only signup, a fake OpenID Connect provider, path mode), installer
+# (the hub's defaults only) and dev (what the repository's own start gives). A failed step leaves its screenshot, the
+# trace and the logs of the hub, runtime and agent in the artifacts. The real installer (root, systemd) is not run here:
+# the agent registers with the code the hub gives, which is what the installer does underneath.
+hub-journey:
+  extends: .hl-job
+  stage: verify
+  image: docker.io/golang:1.26.5-bookworm
+  timeout: 30m
+  allow_failure: true # until the matrix has run clean on main for a while; then drop this line
+  parallel:
+    matrix:
+      - E2E_CELL: [cloud, selfhosted, installer, dev]
+  services:
+    - name: docker.io/postgres:16
+      alias: postgres
+      variables:
+        POSTGRES_PASSWORD: e2e
+        POSTGRES_DB: hubjourney
+  variables:
+    GOFLAGS: -mod=readonly
+    GOMODCACHE: $CI_PROJECT_DIR/.cache/mod
+    GOCACHE: $CI_PROJECT_DIR/.cache/build
+    E2E_DATABASE_URL: postgres://postgres:e2e@postgres:5432/hubjourney?sslmode=disable
+    E2E_LOGS_DIR: $CI_PROJECT_DIR/web/e2e-hub-results/logs
+    E2E_SHOTS_DIR: $CI_PROJECT_DIR/web/e2e-hub-results/shots/$E2E_CELL
+    PW_CHANNEL: chromium
+  cache:
+    key: go-1.26
+    paths: [.cache/]
+    policy: pull
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends tmux git ca-certificates curl xz-utils >/dev/null
+    - curl -fsSL https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-x64.tar.xz | tar -xJ -C /usr/local --strip-components=1
+    - corepack enable
+    - cd web
+    - pnpm config set store-dir "$CI_PROJECT_DIR/.cache/pnpm"
+    - pnpm install --frozen-lockfile --prefer-offline
+    - pnpm exec playwright install --with-deps chromium >/dev/null
+  script:
+    - pnpm build
+    - mkdir -p "$CI_PROJECT_DIR/.e2e-bin" && for p in hub agent runtime; do (cd "$CI_PROJECT_DIR" && CGO_ENABLED=0 go build -o ".e2e-bin/$p" "./cmd/$p"); done
+    - E2E_BIN_DIR="$CI_PROJECT_DIR/.e2e-bin" pnpm exec playwright test -c playwright.hub.config.ts journey.spec.ts
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - web/e2e-hub-results/
+      - web/e2e-hub-report/
+
+# The same browser, read-only, against the hubs that are up. The addresses and the test account's session come from
+# project variables (E2E_LIVE_HUBS, E2E_LIVE_COOKIE: masked, protected); without E2E_LIVE_HUBS the job does not run.
+hub-live-readonly:
+  extends: .hl-web
+  stage: verify
+  allow_failure: true
+  rules:
+    - if: '$E2E_LIVE_HUBS && $CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$E2E_LIVE_HUBS && $CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
+  variables:
+    PW_CHANNEL: chromium
+    E2E_SHOTS_DIR: $CI_PROJECT_DIR/web/e2e-hub-results/shots/live
+  script:
+    - pnpm exec playwright install --with-deps chromium >/dev/null
+    - pnpm exec playwright test -c playwright.hub.config.ts live.spec.ts
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - web/e2e-hub-results/
+
 # Types and the build of the bundles (`pnpm build` starts with tsc -b, so there is no separate typecheck job).
 web-build:
   extends: .hl-web
