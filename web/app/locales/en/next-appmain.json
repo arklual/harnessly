@@ -71,5 +71,14 @@
   "next.inspector.secretNew": "New value",
   "next.inspector.secretPut": "Put in the safe",
   "next.inspector.secretReplace": "Replace",
-  "next.inspector.secretRemove": "Remove"
+  "next.inspector.secretRemove": "Remove",
+  "next.appslist.dev": "Development",
+  "next.appslist.team": "Team",
+  "next.appslist.mine": "Mine",
+  "next.appslist.off": "off",
+  "next.appslist.details": "Details: {name}",
+  "next.appslist.version": "Version {version}",
+  "next.appslist.enabled": "On for me",
+  "next.appslist.servers": "Servers",
+  "next.appslist.catalog": "The team's apps and the public catalog are below."
 }

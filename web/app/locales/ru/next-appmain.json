@@ -71,5 +71,14 @@
   "next.inspector.secretNew": "Новое значение",
   "next.inspector.secretPut": "Положить в сейф",
   "next.inspector.secretReplace": "Заменить",
-  "next.inspector.secretRemove": "Убрать"
+  "next.inspector.secretRemove": "Убрать",
+  "next.appslist.dev": "Разработка",
+  "next.appslist.team": "Команда",
+  "next.appslist.mine": "Мои",
+  "next.appslist.off": "выключено",
+  "next.appslist.details": "Подробности: {name}",
+  "next.appslist.version": "Версия {version}",
+  "next.appslist.enabled": "Включено у меня",
+  "next.appslist.servers": "Серверы",
+  "next.appslist.catalog": "Приложения команды и общий каталог ниже."
 }

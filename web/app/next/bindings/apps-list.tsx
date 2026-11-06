@@ -31,6 +31,7 @@ const AppsListPage = ({ machine, onOpenDrawer }: { machine: MachineId; onOpenDra
       onOpen={open}
       onOpenDrawer={onOpenDrawer}
       onHelp={() => goTo({ kind: ROUTE.help, section: 'build-apps', page: 'overview' })}
+      team={team}
       footer={
         <>
           <AppsCatalog team={team} />
