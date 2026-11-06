@@ -50,7 +50,7 @@ func TestSlotSessionNewestCookie(t *testing.T) {
 		r := httptest.NewRequest("GET", "http://127.0.0.1:18734/x", nil)
 		// A plain cookie left from before and a secure one: whichever comes first, the newer one wins.
 		r.Header.Set("Cookie", s.slotCookie(1, false)+"="+order[0]+"; "+s.slotCookie(1, true)+"="+order[1])
-		sess := s.session(r, 1, secret)
+		sess := s.session(r, 1, secret, false)
 		if sess == nil || sess.target.Port != 42213 {
 			t.Fatalf("the newest cookie is the session: %+v", sess)
 		}
