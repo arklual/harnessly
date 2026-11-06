@@ -193,6 +193,7 @@ env = true               # environment variables delivered from the hub
 install = true           # installing Claude Code and Codex
 runtime_session = true   # the hub opening this machine's page for a person, and the tunnel it needs
 setup = true             # the environment list setting the machine up: logins, clones, scripts (env.run)
+peers = true             # messages from and to agents of other machines of the hub (peers.md)
 deny_routes = []         # route prefixes of the runtime to refuse, e.g. ["/api/terminal", "/api/fs/write"]
 ```
 
