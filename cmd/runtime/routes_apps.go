@@ -38,6 +38,8 @@ type appView struct {
 	// MCPServers are the names of the servers in the package's .mcp.json: a card's tool is the app's own only when it
 	// comes from one of them.
 	MCPServers []string `json:"mcpServers"`
+	// InstructionsBytes is what the app's instructions weigh in the prompt; the page shows it as tokens (bytes / 4).
+	InstructionsBytes int `json:"instructionsBytes"`
 	// Command is the slash command that turns the app on in a chat (activation.on "command:/x"); empty when none.
 	Command string `json:"command,omitempty"`
 	// PluginParts are the hooks, agents and other parts of a Claude Code plugin a trusted package carries (the others
@@ -103,6 +105,7 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 			v.Views = append(v.Views, e)
 		}
 	}
+	v.InstructionsBytes = apps.InstructionsBytes(a)
 	if withDir {
 		v.Dir = a.Dir
 	}
@@ -371,7 +374,20 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 			secretJSON(w, status, map[string]string{"error": string(res.Code)})
 			return
 		}
-		secretJSON(w, http.StatusOK, map[string]any{"conversation": conv, "apps": next})
+		// An app over the chat's budget is still on: the answer says so, and the person decides what to take off.
+		answer := map[string]any{"conversation": conv, "apps": next}
+		if b.On {
+			total := 0
+			for _, id := range next {
+				if a, err := reg.Get(id); err == nil {
+					total += apps.InstructionsBytes(a)
+				}
+			}
+			if warning := apps.ChatBudgetWarning(total); warning != "" {
+				answer["warnings"] = []string{warning}
+			}
+		}
+		secretJSON(w, http.StatusOK, answer)
 	}
 
 	routes := append(appBridgeRoutes(d, reg, storage, viewServer, chats), appAskRoutes(d, appAsks)...)

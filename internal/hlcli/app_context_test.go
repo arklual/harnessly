@@ -70,3 +70,24 @@ func TestAppContextHookSendsOnlyWhatChanged(t *testing.T) {
 		t.Error("the runtime was never asked")
 	}
 }
+
+func TestAppValidateStrictCountsContextWeight(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "pkg")
+	if err := apps.Scaffold(dir, "acme.heavy", "", "chat"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "instructions.md"), []byte(strings.Repeat("x", 12<<10)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := runWith(t, t.TempDir(), map[string]string{}, "", "app", "validate", "--strict", dir)
+	if !strings.Contains(r.out, "context weight: ~3072 tokens") {
+		t.Errorf("the line of weight is missing: %q", r.out)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "instructions.md"), []byte(strings.Repeat("x", 15<<10)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r = runWith(t, t.TempDir(), map[string]string{}, "", "app", "validate", dir)
+	if strings.Contains(r.out, "context weight") {
+		t.Errorf("the weight is the strict check's: %q", r.out)
+	}
+}

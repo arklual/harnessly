@@ -1,11 +1,13 @@
 package hlcli
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/apps"
 )
@@ -133,6 +135,9 @@ func (c *cli) appValidate(args []string) error {
 	}
 	dir = c.appDir(dir)
 	pkg, problems := apps.LoadPackage(dir)
+	if strict && pkg != nil {
+		problems = append(problems, c.weighPackage(pkg)...)
+	}
 	if c.json {
 		raw, _ := json.Marshal(map[string]any{"ok": pkg != nil && failing(problems, strict) == 0, "problems": orEmpty(problems)})
 		c.printRaw(raw)
@@ -303,6 +308,13 @@ func (c *cli) appEnable(args []string, on bool) error {
 		return nil
 	}
 	if on {
+		var r struct {
+			Warnings []string `json:"warnings"`
+		}
+		_ = json.Unmarshal(raw, &r)
+		for _, w := range r.Warnings {
+			c.out("warning: %s\n", w)
+		}
 		c.out("%s is on in this chat; the agent gets it when it starts next\n", id)
 	} else {
 		c.out("%s is off in this chat\n", id)
@@ -411,4 +423,48 @@ func (c *cli) appContext(policyPath string) error {
 	}})
 	_, _ = c.env.Stdout.Write(append(out, '\n'))
 	return nil
+}
+
+// weighPackage is the strict check of what the app costs the agent's context on every turn: its instructions, the
+// descriptions of the tools of the remote servers it turns on (agent.mcp) and those servers' own `instructions`, in
+// tokens (bytes / 4). The line is printed; past apps.AppContextWarnBytes it is a warning, which strict fails on. A
+// server that does not answer is a warning too: the weight is unknown, not zero.
+func (c *cli) weighPackage(pkg *apps.Package) apps.Problems {
+	var out apps.Problems
+	warn := func(path, format string, a ...any) {
+		out = append(out, apps.Problem{Path: path, Message: fmt.Sprintf(format, a...), Warning: true})
+	}
+	own := 0
+	if ag := pkg.Manifest.Agent; ag != nil && ag.Instructions != "" {
+		if raw, err := pkg.File(ag.Instructions); err == nil {
+			own = len(raw)
+		}
+	}
+	total, tools, servers := own, 0, 0
+	if ag := pkg.Manifest.Agent; ag != nil {
+		for _, name := range ag.MCP {
+			srv, ok := pkg.MCP[name]
+			if !ok || srv.URL == "" {
+				continue
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			instr, toolBytes, err := apps.MCPWeight(ctx, srv)
+			cancel()
+			if err != nil {
+				warn(".mcp.json:"+name, "could not read the tools and instructions of the server, so their weight is not counted: %v", err)
+			}
+			servers += instr
+			tools += toolBytes
+			total += instr + toolBytes
+		}
+	}
+	if !c.json {
+		c.out("context weight: ~%d tokens per turn (instructions ~%d, tool descriptions ~%d, server instructions ~%d)\n",
+			apps.EstimateTokens(total), apps.EstimateTokens(own), apps.EstimateTokens(tools), apps.EstimateTokens(servers))
+	}
+	if total > apps.AppContextWarnBytes {
+		warn("agent", "the app puts ~%d tokens into every turn of a chat, more than the ~%d it should: cut the instructions and the tool descriptions",
+			apps.EstimateTokens(total), apps.EstimateTokens(apps.AppContextWarnBytes))
+	}
+	return out
 }
