@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-06zg.learn.title": "Learn",
+  "next.whatsNew.2026-11-06zg.learn.text": "«More» → «Learn»: ten short lessons — the chat, the right pane, Sinopia, the safe and several agents. Each has a film.",
+  "next.whatsNew.2026-11-06zg.handsOn.title": "Lessons by hand",
+  "next.whatsNew.2026-11-06zg.handsOn.text": "A lesson leads through the real interface: the hint stands by the right button and counts the step once you've done it.",
+  "next.whatsNew.2026-11-06zg.demo.title": "Demo projects in Sinopia",
+  "next.whatsNew.2026-11-06zg.demo.text": "Relay's site, deck, film and design system are already in the library — try and break them, they can be brought back.",
   "next.whatsNew.2026-11-06zf.codexApps.title": "Apps in Codex too",
   "next.whatsNew.2026-11-06zf.codexApps.text": "Apps now work in Codex chats as well: the same rules, instructions and servers as in Claude Code. What an app's rule forbids, the agent does not do.",
   "next.whatsNew.2026-11-06zf.appConnection.title": "An app through your connection",
