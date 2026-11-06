@@ -129,6 +129,16 @@ export type TStorageScope = 'install' | 'user' | 'chat' | 'space' | 'doc';
 const SCOPES: readonly string[] = ['install', 'user', 'chat', 'space', 'doc'];
 
 /** The work behind the methods. A handler the host does not provide answers host_unavailable. */
+/** A tool a view offers from its page, as it described it. */
+export interface IPageTool {
+  name: string;
+  description: string;
+  inputSchema?: unknown;
+}
+
+const PAGE_TOOL_NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+const MAX_PAGE_TOOLS = 32;
+
 export interface IBridgeHandlers {
   tool?: (name: string, args: Record<string, unknown>) => Promise<unknown>;
   storage?: (
@@ -156,6 +166,12 @@ export interface IBridgeHandlers {
   confirm?: (text: string) => Promise<boolean>;
   /** The Document API of Sinopia: the runtime does the work and checks the right once more. */
   sinopia?: (method: TSinopiaMethod, params: Record<string, unknown>) => Promise<unknown>;
+  /** The view's page tools, the whole list each time (tools.page). */
+  pageTools?: (tools: readonly IPageTool[]) => void;
+  /** The view's answer to a call of its tool. */
+  pageToolResult?: (id: string, answer: { result?: unknown; error?: string }) => void;
+  /** What the view published for the agent (context.publish). */
+  publish?: (data: unknown) => void;
   openLink?: (url: string) => void;
   resize?: (height: number) => void;
 }
@@ -535,6 +551,33 @@ export class AppBridge {
         return {};
       case 'harnessly/ui.confirm':
         return { ok: await this.need('confirm')(str('text', 500)) };
+      case 'harnessly/tools.register': {
+        const list = Array.isArray(p.tools) ? p.tools : [];
+        if (list.length > MAX_PAGE_TOOLS)
+          throw new BridgeError('invalid_params', `at most ${MAX_PAGE_TOOLS} tools`);
+        const tools: IPageTool[] = [];
+        for (const t of list) {
+          if (!isRecord(t) || typeof t.name !== 'string' || !PAGE_TOOL_NAME.test(t.name))
+            throw new BridgeError('invalid_params', 'a tool has a name of latin letters, digits, _ . -');
+          const description = typeof t.description === 'string' ? t.description.slice(0, 1000) : '';
+          tools.push({
+            name: t.name,
+            description,
+            ...(isRecord(t.inputSchema) ? { inputSchema: t.inputSchema } : {}),
+          });
+        }
+        this.need('pageTools')(tools);
+        return {};
+      }
+      case 'harnessly/tools.result': {
+        const id = str('id', 100);
+        const error = typeof p.error === 'string' ? p.error.slice(0, 2000) : undefined;
+        this.need('pageToolResult')(id, error === undefined ? { result: p.result ?? null } : { error });
+        return {};
+      }
+      case 'harnessly/context.publish':
+        this.need('publish')(p.data ?? null);
+        return {};
       default: {
         // harnessly/sinopia.<method>: the bridge has checked the right; the params are the runtime's to read.
         const name = method.slice('harnessly/sinopia.'.length);

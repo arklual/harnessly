@@ -66,6 +66,14 @@
             "description": "Show the person a notification."
           },
           {
+            "const": "tools.page",
+            "description": "Offer tools from the view's page that the agent of the chat calls (hl.tools.register, navigator.modelContext.registerTool)."
+          },
+          {
+            "const": "context.publish",
+            "description": "Publish what the view shows for the agent of the chat to read (hl.publish)."
+          },
+          {
             "const": "sinopia.read",
             "description": "Read the Sinopia document the view is shown in."
           },

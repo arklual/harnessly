@@ -1,6 +1,6 @@
 // An app's view in a sandboxed frame: shown through a preview slot (so it runs on an origin of its own, never the
 // page's, and the preview's DevTools see it), and talked to only through the bridge (bridge.ts).
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { slotLeases } from '@/next/features/pane/slot-lease';
 import { openPreview } from '@/next/core/net/preview';
 import {
@@ -23,6 +23,7 @@ import {
   type TTarget,
 } from '@/next/features/app-views/bridge';
 import { logCall, logKey } from '@/next/features/app-views/bridge-log';
+import { pageOffer } from '@/next/features/app-views/page-tools';
 import { watchLoads } from '@/next/features/app-views/frame-loads';
 import { chatOf, useHostHandlers } from '@/next/features/app-views/host-handlers';
 import { conversationsStore, useConversation } from '@/next/stores/conversations';
@@ -142,6 +143,8 @@ const AppFrame = ({
   const [height, setHeight] = useState(MIN_HEIGHT * 3);
   const [reload, setReload] = useState(0);
   const bridge = useRef<AppBridge | null>(null);
+  // This frame among the views of the chat that offer page tools.
+  const frameId = useId();
   // A slot view holds a slot of its own: two views of one app on a page would share one cookie, and the second
   // one's session would replace the first one's.
   const lease = isSlotTarget(target) ? `app:${app.id}/${view.id}` : `app:${app.id}`;
@@ -247,7 +250,20 @@ const AppFrame = ({
 
   useEffect(() => {
     if (!frame || !ready || navigated.current) return;
+    // Page tools and the published context reach the agent of the chat the app is on in; elsewhere they are refused.
+    const offer =
+      chat === null
+        ? null
+        : pageOffer(machine, chat, frameId, app.id, (id, name, args) =>
+            bridge.current?.notify('harnessly/notifications/tool-call', { id, name, arguments: args }),
+          );
+    const noChat = () => {
+      throw new BridgeError('host_unavailable', 'page tools work in a chat the app is on in');
+    };
     const host: IBridgeHandlers = {
+      pageTools: (tools) => (offer ? offer.tools(tools) : noChat()),
+      pageToolResult: (id, answer) => offer?.result(id, answer),
+      publish: (data) => (offer ? offer.publish(data) : noChat()),
       // The runtime reads the app, the target and the chat from the session; none of them is sent again.
       tool: (name, args) => {
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
@@ -321,8 +337,9 @@ const AppFrame = ({
       window.removeEventListener('message', onMessage);
       b.dispose();
       bridge.current = null;
+      offer?.drop();
     };
-  }, [frame, ready, session, nonce, machine, app, target, conversation, on, chat, handlers, work]);
+  }, [frame, ready, session, nonce, machine, app, target, conversation, on, chat, handlers, work, frameId]);
 
   // `storage`: a key of the app's storage was written (by the agent, another view of the app, the view itself), told at
   // once from the runtime's stream. It names the scope and the key, never the value; the view reads the key again.
