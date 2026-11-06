@@ -119,3 +119,13 @@ func TestWidgetCSPHasNoNetwork(t *testing.T) {
 		t.Fatalf("csp: %s", csp)
 	}
 }
+
+func TestWidgetsAppIDIsReserved(t *testing.T) {
+	m := &Manifest{ID: WidgetsApp, Name: "x", Description: "x", Version: "1.0.0"}
+	for _, p := range m.Check() {
+		if p.Path == "id" && !p.Warning {
+			return
+		}
+	}
+	t.Fatal("a package may take the widgets' id")
+}

@@ -38,6 +38,8 @@ type appView struct {
 	// MCPServers are the names of the servers in the package's .mcp.json: a card's tool is the app's own only when it
 	// comes from one of them.
 	MCPServers []string `json:"mcpServers"`
+	// Command is the slash command that turns the app on in a chat (activation.on "command:/x"); empty when none.
+	Command string `json:"command,omitempty"`
 	// Sinopia is what the app puts into the document editor (panels, selection items, bindings, checks); the page shows
 	// them only in a document the app is on in.
 	Sinopia *apps.Sinopia `json:"sinopia,omitempty"`
@@ -66,6 +68,7 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 	if m := a.Manifest; m != nil {
 		v.Name, v.Description, v.Icon, v.Trust = m.Name, m.Description, m.Icon, m.Trust
 		v.Targets, v.Permissions = m.Targets, m.Permissions
+		v.Command = m.Command()
 		if sin, err := m.SinopiaOf(); err == nil && (len(sin.Panels) > 0 || len(sin.Selection) > 0 || sin.Bindings != nil || len(sin.Checks) > 0) {
 			v.Sinopia = &sin
 		}

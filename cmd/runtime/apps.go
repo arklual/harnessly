@@ -61,6 +61,25 @@ func appsOK(r *apps.Registry) func(ids []string) string {
 	}
 }
 
+// alwaysApps is convo.Deps.AlwaysApps over the machine's registry: the installed apps that ask to be on in every new
+// chat (`activation.on: ["always"]`) and work in one, in the registry's order. The person turns one off in a chat with
+// the page's switch, as any other.
+func alwaysApps(r *apps.Registry) func() []string {
+	return func() []string {
+		list, err := r.List()
+		if err != nil {
+			return nil
+		}
+		var out []string
+		for _, a := range list {
+			if a.Manifest != nil && a.Manifest.HasTarget(apps.TargetChat) && a.Manifest.ActivatesOn(apps.OnAlways) {
+				out = append(out, a.ID)
+			}
+		}
+		return out
+	}
+}
+
 // agentWalled says whether the agents of chats with apps run inside the wall, for the apps' «О приложении»: the last
 // launch's probe, or a probe now when no chat with apps has started yet.
 var agentWalled = func(root string) bool {

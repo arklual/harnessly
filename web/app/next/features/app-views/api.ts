@@ -41,6 +41,8 @@ export interface IInstalledApp {
   views: IAppView[];
   /** The servers of the package's .mcp.json. */
   mcpServers: string[];
+  /** The slash command that turns the app on in a chat (`activation.on: ["command:/x"]`); absent when none. */
+  command?: string;
   /** What the app puts into the document editor; absent for an app that puts nothing. */
   sinopia?: ISinopia;
   dev?: boolean;

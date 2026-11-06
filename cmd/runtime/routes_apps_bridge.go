@@ -107,6 +107,10 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		if !ok {
 			return apps.Session{}, apps.Installed{}, &apps.BridgeError{Code: apps.CodeHostUnavailable, Message: "no such view session"}
 		}
+		// An agent's own widget has no package: no storage, tools or files of an app.
+		if sess.App == apps.WidgetsApp {
+			return apps.Session{}, apps.Installed{}, apps.ErrNotInstalled
+		}
 		app, err := reg.Get(sess.App)
 		if err != nil {
 			return apps.Session{}, apps.Installed{}, err

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -251,6 +252,9 @@ func (m *Manifest) Check() Problems {
 		add("id", "is required: <publisher>.<name>, e.g. acme.cashback")
 	case !idRe.MatchString(m.ID):
 		add("id", "%q is not <publisher>.<name> in lower case latin letters, digits and '-'", m.ID)
+	case m.ID == WidgetsApp:
+		// The agents' own widgets are served and bridged under this id; a package with it would lend them its rights.
+		add("id", "%q is reserved for the agents' own widgets", m.ID)
 	}
 	if strings.TrimSpace(m.Name) == "" {
 		add("name", "is required: the name people see")
@@ -628,4 +632,22 @@ func sortedKeys(m map[string]bool) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// ActivatesOn says whether the manifest's activation lists the value (OnAlways, OnDocument, "command:/x").
+func (m *Manifest) ActivatesOn(on string) bool {
+	return m.Activation != nil && slices.Contains(m.Activation.On, on)
+}
+
+// Command is the slash command that turns the app on in a chat (`activation.on: ["command:/x"]` is "/x"); "" when none.
+func (m *Manifest) Command() string {
+	if m.Activation == nil {
+		return ""
+	}
+	for _, on := range m.Activation.On {
+		if cmd, ok := strings.CutPrefix(on, "command:"); ok {
+			return cmd
+		}
+	}
+	return ""
 }
