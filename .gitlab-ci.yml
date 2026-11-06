@@ -411,7 +411,7 @@ hub-journey:
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends tmux git ca-certificates curl xz-utils >/dev/null
     - curl -fsSL https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-x64.tar.xz | tar -xJ -C /usr/local --strip-components=1
-    - corepack enable
+    - npm install -g pnpm@11.21.0 >/dev/null  # not corepack: the node tarball ships a corepack whose registry keys are out of date
     - cd web
     - pnpm config set store-dir "$CI_PROJECT_DIR/.cache/pnpm"
     - pnpm install --frozen-lockfile --prefer-offline
