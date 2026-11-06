@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/tmux"
 )
@@ -23,8 +22,8 @@ import (
 //	pane_keys     keys sent to a program in the pane reach it and its answer is read back from the screen (how a
 //	              choice of a question and a message reach the agent)
 //
-// It runs once a while after the runtime starts (a new version on the machine), on `harnessly selftest`, and with the
-// machine checks of Settings.
+// It runs a while after the runtime starts and every 30 minutes (selftest_keeper.go), on `harnessly selftest`, and with
+// the machine checks of Settings.
 
 const (
 	selftestShellWait = 15 * time.Second // a login shell on a loaded machine
@@ -166,26 +165,7 @@ func selftestFailed(checks []machineCheck) string {
 	return strings.Join(bad, "; ")
 }
 
-// startSelftest runs the self-test once a while after the runtime starts, when the machine has settled, and logs it: a
-// failure is an error in the runtime's log, which the machine's alerts read.
-func startSelftest(d deps) {
-	if d.Tmux == nil {
-		return
-	}
-	go func() {
-		time.Sleep(selftestAfterBoot)
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		checks := newSelftest(d.Tmux).run(ctx)
-		if bad := selftestFailed(checks); bad != "" {
-			agent.Log("error", "selftest failed", agent.F{K: "failed", V: bad})
-			return
-		}
-		agent.Log("info", "selftest passed")
-	}()
-}
-
-// selftestRoutes: GET /api/cli/selftest runs the self-test for `harnessly selftest` → {ok, checks}.
+// selftestRoutes: GET /api/cli/selftest[?agent=1[&claude=PATH]] runs the self-test for `harnessly selftest` → {ok, checks}.
 func selftestRoutes(d deps) []gate.Route {
 	return []gate.Route{{
 		Match: func(r *http.Request) bool { return pathIs(r, "/api/cli/selftest") },
@@ -203,9 +183,21 @@ func selftestRoutes(d deps) []gate.Route {
 				peerJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "no tmux"})
 				return
 			}
-			ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 			defer cancel()
 			checks := newSelftest(d.Tmux).run(ctx)
+			// ?agent=1 adds the agent's scenario on a real Claude (a model's turn: it costs a little), ?claude=PATH
+			// tries that binary instead of the machine's.
+			if q := r.URL.Query(); q.Get("agent") == "1" && selftestFailed(checks) == "" {
+				a, err := newAgentSelftest(d.Tmux, d.DataDir, q.Get("claude"))
+				if err != nil {
+					peerJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+					return
+				}
+				selfKeeper.run.Lock()
+				checks = append(checks, a.run(ctx)...)
+				selfKeeper.run.Unlock()
+			}
 			peerJSON(w, http.StatusOK, map[string]any{"ok": selftestFailed(checks) == "", "checks": checks})
 		}),
 	}}

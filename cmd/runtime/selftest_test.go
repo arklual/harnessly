@@ -186,3 +186,30 @@ func TestSelftestOnRealTmux(t *testing.T) {
 		t.Fatalf("the throwaway pane is still there: %s", out)
 	}
 }
+
+// TestAgentScenarioLive runs the agent's scenario on a real Claude (a haiku turn): HARNESSLY_LIVE_CLAUDE=<binary>
+// [RUNTIME_SIDE_CHAT_CONFIG=…] go test ./cmd/runtime -run TestAgentScenarioLive -v. It is how a new Claude is tried by
+// hand; the runtime does the same on the machine (selftest_keeper.go).
+func TestAgentScenarioLive(t *testing.T) {
+	binary := os.Getenv("HARNESSLY_LIVE_CLAUDE")
+	if binary == "" {
+		t.Skip("HARNESSLY_LIVE_CLAUDE is not set")
+	}
+	socket := fmt.Sprintf("hs-test-st-%d", rand.IntN(1_000_000_000))
+	t.Cleanup(func() { _ = exec.Command("tmux", "-L", socket, "kill-server").Run() })
+	tm := tmux.NewConfig(tmux.Config{Names: tmux.Names{Socket: socket, Prefix: "hs-"}, Nice: 10})
+	a, err := newAgentSelftest(tm, t.TempDir(), binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	start := time.Now()
+	checks := a.run(ctx)
+	for _, c := range checks {
+		t.Logf("%v %s %s", c.OK, c.ID, c.Detail)
+	}
+	if bad := selftestFailed(checks); bad != "" {
+		t.Fatalf("failed after %s: %s", time.Since(start).Round(time.Second), bad)
+	}
+}

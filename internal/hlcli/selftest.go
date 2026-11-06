@@ -3,15 +3,27 @@ package hlcli
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 )
 
 // selftest runs the runtime's self-test of this machine (GET /api/cli/selftest): a throwaway pane started as a tab's
-// pane, a program typed into it and a key sent to it. Exit 1 when a step failed, so a script after a rollout can tell.
+// pane, a program typed into it and a key sent to it; with --agent also a real Claude (--claude PATH: that binary) that
+// asks a question and gets its answer. Exit 1 when a step failed, so a script after a rollout can tell.
 func (c *cli) selftest(args []string) error {
-	if len(args) > 0 {
-		return usageErr("selftest takes no arguments: harnessly selftest [--json]")
+	q := url.Values{}
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--agent":
+			q.Set("agent", "1")
+		case args[i] == "--claude" && i+1 < len(args):
+			q.Set("agent", "1")
+			q.Set("claude", args[i+1])
+			i++
+		default:
+			return usageErr("selftest takes --agent and --claude PATH: harnessly selftest [--agent] [--claude PATH] [--json]")
+		}
 	}
-	raw, err := c.request("GET", "/api/cli/selftest", nil, nil)
+	raw, err := c.request("GET", "/api/cli/selftest", q, nil)
 	if err != nil {
 		return err
 	}
