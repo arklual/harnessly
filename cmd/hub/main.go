@@ -167,6 +167,9 @@ func serve(ctx context.Context, cfg *config.Config, ready chan<- string, logOut 
 	if !cfg.SubdomainMode() {
 		log.Warn("no HUB_RUNTIME_DOMAIN: a machine's page runs on the hub's own origin, with the signed-in person's session, so connect only machines you trust as much as the hub (docs/hub/deploy.md)")
 	}
+	if cfg.Signup == "invite" && len(cfg.AdminEmails) == 0 && !cfg.OIDCEmailTrusted {
+		log.Warn("HUB_SIGNUP=invite and no HUB_ADMIN_EMAILS: the first account becomes the administrator and must prove its email (an email code, GitHub); to take an OpenID Connect provider's address as proven set HUB_OIDC_EMAIL_TRUSTED=on, or name the administrator in HUB_ADMIN_EMAILS")
+	}
 	if mailer.Mode() == "log" {
 		if cfg.Secure || cfg.Edition == config.EditionCloud {
 			log.Warn("HUB_MAIL_LOG=allow and no HUB_SMTP_URL: every sign-in code and invitation link is written to this log, so whoever can read it can sign in as anyone; set HUB_SMTP_URL")

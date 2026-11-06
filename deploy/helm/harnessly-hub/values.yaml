@@ -52,6 +52,17 @@ signup: invite
 # the ingress is on (the chart refuses to render otherwise): empty would make the first account to arrive the
 # administrator, and with the ingress that can be anyone on the internet.
 adminEmails: []
+# -- Organizations (HUB_ORGS: off, shadow or on). On for a new installation: sign in, make an organization with its first
+# tenant, invite people, connect a machine.
+orgs: "on"
+# -- Flags that are on for every organization that has not chosen (HUB_FEATURES_DEFAULT): ui.hx is the new interface.
+featuresDefault: ["ui.hx"]
+# -- Let an owner of a space trust a machine to open on the hub's own origin when runtimeDomain is empty
+# (HUB_MACHINE_TRUST). Has no effect with runtimeDomain.
+machineTrust: true
+# -- Take the email of the OpenID Connect providers as verified (HUB_OIDC_EMAIL_TRUSTED): lets the first person to sign in
+# through such a provider become the administrator when adminEmails is empty. Only for a provider you run or trust.
+oidcEmailTrusted: false
 # -- self-hosted or cloud (HUB_EDITION). The cloud edition runs no OpenID Connect and no local machine, needs
 # runtimeDomain, and never lets the SSH way reach a private address.
 edition: self-hosted

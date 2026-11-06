@@ -57,6 +57,18 @@ spec:
               value: /var/lib/harnessly-hub
             - name: HUB_SIGNUP
               value: {{ .Values.signup | quote }}
+            - name: HUB_ORGS
+              value: {{ .Values.orgs | quote }}
+            {{- with .Values.featuresDefault }}
+            - name: HUB_FEATURES_DEFAULT
+              value: {{ join "," . | quote }}
+            {{- end }}
+            - name: HUB_MACHINE_TRUST
+              value: {{ ternary "on" "off" .Values.machineTrust | quote }}
+            {{- if .Values.oidcEmailTrusted }}
+            - name: HUB_OIDC_EMAIL_TRUSTED
+              value: "on"
+            {{- end }}
             - name: HUB_EDITION
               value: {{ .Values.edition | quote }}
             - name: HUB_PASSKEY

@@ -251,7 +251,7 @@ func (s *Service) trusted(ctx context.Context, m store.Machine) error {
 	if ok && s.now().Before(until) {
 		return nil
 	}
-	if err := s.auth.RequireTrustedMachine(ctx, m.CreatedBy); err != nil {
+	if err := s.auth.RequireTrustedMachine(ctx, m); err != nil {
 		return err
 	}
 	s.mu.Lock()

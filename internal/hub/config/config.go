@@ -113,6 +113,13 @@ type Config struct {
 	// Orgs (HUB_ORGS) is how far organizations are switched on: OrgsOff (the schema is there, the hub behaves as before),
 	// OrgsShadow (the new endpoints answer instance administrators only: checking and seeding), OrgsOn (everyone).
 	Orgs string
+	// MachineTrust (HUB_MACHINE_TRUST=on) lets an owner of a space trust a machine to run on the hub's own origin when
+	// the hub has no HUB_RUNTIME_DOMAIN (HRN-762); off: only machines an instance administrator connected open there.
+	MachineTrust bool
+	// OIDCEmailTrusted (HUB_OIDC_EMAIL_TRUSTED=on) takes the email of an OpenID Connect provider as verified even when
+	// the provider does not say email_verified: for a provider the operator runs or trusts (HRN-762). It is how the
+	// first person to sign in through it becomes the administrator of a fresh installation that names none.
+	OIDCEmailTrusted bool
 	// UsageIngest (HUB_USAGE_INGEST=on) lets the hub pull the machines' spend facts (docs/hub/usage.md); off: it never
 	// asks, and the spend tables stay empty.
 	UsageIngest bool
@@ -379,6 +386,20 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case "off", "false", "0", "no":
 	default:
 		bad("HUB_SSH must be on or off")
+	}
+	switch strings.ToLower(def("HUB_OIDC_EMAIL_TRUSTED", "off")) {
+	case "on", "true", "1", "yes":
+		c.OIDCEmailTrusted = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_OIDC_EMAIL_TRUSTED must be on or off")
+	}
+	switch strings.ToLower(def("HUB_MACHINE_TRUST", "off")) {
+	case "on", "true", "1", "yes":
+		c.MachineTrust = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_MACHINE_TRUST must be on or off")
 	}
 	switch c.Orgs = strings.ToLower(def("HUB_ORGS", OrgsOff)); c.Orgs {
 	case OrgsOff, OrgsShadow, OrgsOn:
