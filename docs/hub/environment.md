@@ -328,7 +328,7 @@ runs on the machines of wider layers.
   a password never is).
 - `hub env-seed --file env.yaml [--dry-run]` moves catalog items (`kind`, `name`, `hint`, `source`, `owner`) and entries
   (`layer`, `tenant`, `team`, `item`, `pinned`, `disabled`, `audience`, `position`) of organizations named by slug, matched
-  by (kind, name) and (layer, scope, item); in a script `source.repo` may be the repository item's name.
+  by (kind, name) and (layer, scope, item); in a script `source.repo` may be the repository item's name. An item without a `hint` in the file keeps the hint it has.
 
 ## Storage
 

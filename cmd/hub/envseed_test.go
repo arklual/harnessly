@@ -100,6 +100,11 @@ func TestEnvSeedCommand(t *testing.T) {
 	if code, out, _ := do("env-seed", "--file", changed); code != 0 || !strings.Contains(out, "~ script «Установка» (hint)") || strings.Count(out, "\n") != 2 {
 		t.Errorf("update: %d %q", code, out)
 	}
+	// A file without the hint keeps the one stored: an empty hint means «do not touch».
+	noHint := write("env3.yaml", strings.Replace(envSeedFile, "        hint: ставит зависимости\n", "", 1))
+	if code, out, _ := do("env-seed", "--file", noHint); code != 0 || strings.TrimSpace(out) != "изменений нет" {
+		t.Errorf("no hint wiped the stored one: %d %q", code, out)
+	}
 	// The same rules as the API: a bad source, a script of a team in the org layer, an unknown organization.
 	for name, body := range map[string]string{
 		"brew":    strings.Replace(envSeedFile, `"echo team"`, `"brew install jq"`, 1),
