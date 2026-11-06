@@ -85,7 +85,7 @@ func (r *Runner) Tick(ctx context.Context) {
 		return
 	}
 	st := r.readState()
-	if st.Hash == h.Hash && !r.secretArrived(h.Hash) && !r.retryDue(st) {
+	if st.Hash == h.Hash && !r.secretArrived(h.Hash) && !r.retryDue(st) && !st.Moved && !r.headsMoved(ctx, &st, h.Items) {
 		return
 	}
 	items := setupItems(h.Items)

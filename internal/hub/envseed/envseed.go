@@ -260,7 +260,7 @@ func (a *applier) item(in Item) error {
 	if c.Name != name {
 		what, c.Name = append(what, "name"), name
 	}
-	if c.Hint != hint {
+	if hint != "" && c.Hint != hint { // an empty hint in the file keeps the stored one
 		what, c.Hint = append(what, "hint"), hint
 	}
 	if string(env.CanonicalSource(c.Source)) != string(src) {
