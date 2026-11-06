@@ -17,6 +17,8 @@ export const RELEASES = [
     items: [
       { key: 'tabsTidy', icon: 'layers' },
       { key: 'tabsFront', icon: 'shield-question' },
+      { key: 'appCatalog', icon: 'blocks' },
+      { key: 'appsInPlus', icon: 'layout-grid' },
     ],
   },
   {

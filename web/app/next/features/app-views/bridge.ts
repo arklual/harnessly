@@ -4,7 +4,12 @@
 //
 // A message is believed only when it comes from the frame's own window AND from the origin its messages carry (a view
 // runs sandboxed on an opaque origin, "null", so the window is what tells frames apart), then checked against what the app's manifest grants. The same table is held by the runtime
-// (internal/apps/bridge.go), which checks the calls that reach the machine once more.
+// (internal/apps/bridge.go), which checks the calls that reach the machine once more. Both are written from one
+// description, internal/apps/surface.go: the table here is surface.gen.ts.
+
+import { METHOD_PERMISSION, SINOPIA_METHODS } from './surface.gen';
+
+export { METHOD_PERMISSION, SINOPIA_METHODS };
 
 export type TBridgeCode =
   | 'permission_denied'
@@ -49,42 +54,6 @@ export class BridgeError extends Error {
 
 export const isBridgeCode = (v: unknown): v is TBridgeCode => typeof v === 'string' && CODES.includes(v);
 
-/** The right each method needs; '' is a method that needs none. */
-export const METHOD_PERMISSION = {
-  'ui/initialize': '',
-  'ui/notifications/initialized': '',
-  'ui/notifications/size-changed': '',
-  'ui/open-link': '',
-  'tools/call': '',
-  'ui/message': 'chat.prompt',
-  'harnessly/chat.read': 'chat.read',
-  'harnessly/chat.card': 'chat.card',
-  'harnessly/pane.open': 'pane.open',
-  'harnessly/agents.list': 'agents.read',
-  'harnessly/storage.get': 'storage',
-  'harnessly/storage.set': 'storage',
-  'harnessly/storage.delete': 'storage',
-  'harnessly/storage.keys': 'storage',
-  'harnessly/settings.get': '',
-  'harnessly/notify': 'notify',
-  'harnessly/files.read': 'files.read',
-  'harnessly/files.write': 'files.write',
-  'harnessly/ui.toast': '',
-  'harnessly/ui.confirm': '',
-  'harnessly/slot.done': '',
-  'harnessly/sinopia.document': 'sinopia.read',
-  'harnessly/sinopia.selection': 'sinopia.read',
-  'harnessly/sinopia.node': 'sinopia.read',
-  'harnessly/sinopia.query': 'sinopia.read',
-  'harnessly/sinopia.fields': 'sinopia.read',
-  'harnessly/sinopia.mark': 'sinopia.read',
-  'harnessly/sinopia.patch': 'sinopia.write',
-  'harnessly/sinopia.setFields': 'sinopia.write',
-  'harnessly/sinopia.boards.add': 'sinopia.write',
-  'harnessly/sinopia.render': 'sinopia.export',
-  'harnessly/sinopia.comment': 'sinopia.comment',
-} as const satisfies Record<string, string>;
-
 /** A file moves as text, at most as much as the runtime takes (4 MB, internal/apps/files.go). */
 const MAX_FILE_CHARS = 4 << 20;
 
@@ -115,20 +84,6 @@ export type TTarget =
   | 'hub-settings'
   | `sinopia.${string}`;
 
-/** The Sinopia methods (the part after `harnessly/sinopia.`). */
-export const SINOPIA_METHODS = [
-  'document',
-  'selection',
-  'node',
-  'query',
-  'fields',
-  'mark',
-  'patch',
-  'setFields',
-  'boards.add',
-  'render',
-  'comment',
-] as const;
 export type TSinopiaMethod = (typeof SINOPIA_METHODS)[number];
 
 /** Whether an app that lists these targets works in that one: `sinopia.*` stands for every document kind. */

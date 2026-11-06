@@ -13,6 +13,7 @@ check and do nothing.
 harnessly app docs                  # the pages of the guide; needs no runtime and no network
 harnessly app docs overview         # what to build and which page to read next
 harnessly app docs export ./hl-docs # the pages and the example packages in a folder, to search and copy
+harnessly app catalog               # targets, contributions, rights and bridge methods, from the check's own table
 ```
 
 Pages: `overview`, `first-plugin`, `views`, `backend`, `sinopia`, `agents`, `debugging`, `sharing`, `worked-example`, `reference`.
