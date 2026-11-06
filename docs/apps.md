@@ -563,7 +563,7 @@ holds now, in layers:
 
 - **A token of the launch, not the person's.** The agent's CLI calls the runtime with a token of its own launch,
   `agent.<launch>.<expMs>.<hmac>` signed with the runtime's `agent-token-key` and good for 30 days (a resume issues a new one),
-  read from the private file `HARNESSLY_CLI_TOKEN_FILE` names. With it, the routes that change the apps (`install`, `remove`,
+  read from the private file `HARNESSLY_CLI_TOKEN_FILE` names. That file, the launch's grant and its MCP configs live in the launch's own folder `<data>/app-launch/<launch>/`, which the wall binds read-only for that chat only: another chat's agent does not see them, and the runtime removes the folder when the launch's agent is gone. With it, the routes that change the apps (`install`, `remove`,
   `enable`, `promote`, `rollback`, `follow`, `sync`, `team/*`, `share`, `unshare`, `public/install`, `public/publish`, and
   `publish` past dev and beta) answer 403 `agent_cannot_change_apps`, however the request was sent; the rest of the CLI
   (tabs, `open`, notifications, reading the apps) takes it as the cli-token. A forged or expired agent token is no token.

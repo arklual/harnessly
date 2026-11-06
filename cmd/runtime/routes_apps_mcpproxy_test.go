@@ -18,9 +18,9 @@ func TestMCPProxyRefusesWhatIsNotThisLaunchs(t *testing.T) {
 	reg := apps.Open(data)
 	// The launch "aaaaaaaaaaaaaaaa" has acme.pay on; "bbbbbbbbbbbbbbbb" has acme.other.
 	grant := func(session, app string) {
-		dir := filepath.Join(reg.Root, "launch")
+		dir := filepath.Join(data, "app-launch", session)
 		_ = os.MkdirAll(dir, 0o700)
-		_ = os.WriteFile(filepath.Join(dir, "grant-"+session+".json"), []byte(`{"apps":["`+app+`"]}`), 0o600)
+		_ = os.WriteFile(filepath.Join(dir, "grant.json"), []byte(`{"apps":["`+app+`"]}`), 0o600)
 	}
 	grant("aaaaaaaaaaaaaaaa", "acme.pay")
 	grant("bbbbbbbbbbbbbbbb", "acme.other")

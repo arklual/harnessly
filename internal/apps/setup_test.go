@@ -181,6 +181,13 @@ func localSecretApp(t *testing.T) (*Registry, string) {
 	return reg, pkg
 }
 
+// sealDirOf is the launch's own folder: where the token file of its Env is.
+func sealDirOf(t *testing.T, env string) string {
+	t.Helper()
+	first, _, _ := strings.Cut(env, " ")
+	return filepath.Dir(strings.Trim(strings.TrimPrefix(first, "HARNESSLY_CLI_TOKEN_FILE="), "'"))
+}
+
 func TestLocalServerEnvFileIsThisChatsAndSweptWhenGone(t *testing.T) {
 	reg, _ := localSecretApp(t)
 	l := launcherFor(t, reg, fakeSafe{"api-key": secretValue})
@@ -192,46 +199,70 @@ func TestLocalServerEnvFileIsThisChatsAndSweptWhenGone(t *testing.T) {
 	if readServers(t, dir)["l"].Env["KEY"] != secretValue {
 		t.Fatal("the local server takes the value in env")
 	}
-	if !strings.HasPrefix(dir, filepath.Join(filepath.Dir(reg.Root), "app-launch")+string(filepath.Separator)) {
-		t.Fatalf("the value lives outside the registry, where the wall can leave it out: %s", dir)
+	mine := sealDirOf(t, got.Env)
+	if !strings.HasPrefix(dir, mine+string(filepath.Separator)) || !strings.HasPrefix(mine, filepath.Join(filepath.Dir(reg.Root), "app-launch")+string(filepath.Separator)) {
+		t.Fatalf("the value lives in the launch's own folder outside the registry: %s", dir)
 	}
-	// The wall opens this folder for this chat and no other: the second launch's wall has only its own.
 	got2, _ := l.Claude([]string{"acme.loc"}, baseSettings(t))
-	if got2.PluginDirs[0] == dir {
+	other := sealDirOf(t, got2.Env)
+	if other == mine {
 		t.Fatal("each launch has a folder of its own")
 	}
-	seal := &Seal{Data: filepath.Dir(reg.Root), Open: []string{dir}}
-	args := strings.Join(seal.dataArgs(nil), " ")
-	if !strings.Contains(args, "--ro-bind "+dir) || strings.Contains(args, got2.PluginDirs[0]) {
-		t.Fatalf("seal: %s", args)
-	}
-	// Nobody runs with this launch's token file: a launch after the grace sweeps the folder.
+	// Nobody runs with these token files: a launch after the grace sweeps both folders.
 	old := time.Now().Add(-time.Hour)
-	for _, d := range []string{dir, got2.PluginDirs[0]} {
+	for _, d := range []string{mine, other} {
 		_ = os.Chtimes(d, old, old)
 	}
-	l.sweepOverlays()
-	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+	l.sweepLaunches()
+	if _, err := os.Stat(mine); !os.IsNotExist(err) {
 		t.Fatalf("the folder of a gone launch stays: %v", err)
 	}
 }
 
-func TestOnlyOwnLocalFoldersAreOpenedInTheWall(t *testing.T) {
-	reg, _ := localSecretApp(t)
+// What the wall opens for chat A holds nothing of chat B: not its token, its grant, its MCP configs or its folders; and
+// nothing the registry (which every chat reads) holds is a token.
+func TestWhatTheWallOpensForOneChatHoldsNoOtherChatsToken(t *testing.T) {
+	reg, _, _ := secretApp(t, false)
 	l := launcherFor(t, reg, fakeSafe{"api-key": secretValue})
-	var own []string
-	for i := 0; i < 2; i++ {
-		_, mine, err := l.pluginDir(mustGet(t, reg, "acme.loc"), "aaaaaaaaaaaaaaa"+string(rune('1'+i)), "agent.x")
-		if err != nil {
-			t.Fatal(err)
+	a, err := l.Claude([]string{"acme.pay"}, baseSettings(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := l.Claude([]string{"acme.pay"}, baseSettings(t))
+	dirA, dirB := sealDirOf(t, a.Env), sealDirOf(t, b.Env)
+	tokB := strings.TrimSpace(string(mustRead(t, filepath.Join(dirB, tokenName))))
+	if tokB == "" || tokB == strings.TrimSpace(string(mustRead(t, filepath.Join(dirA, tokenName)))) {
+		t.Fatal("tokens")
+	}
+	seal := &Seal{Data: filepath.Dir(reg.Root), Open: []string{dirA}}
+	args := strings.Join(seal.dataArgs(nil), " ")
+	if !strings.Contains(args, "--ro-bind "+dirA) || strings.Contains(args, dirB) {
+		t.Fatalf("the wall opens A's folder only (read-only): %s", args)
+	}
+	if f := filesHold(t, tokB, dirA, reg.Root); f != "" {
+		t.Fatalf("%s, open to chat A, holds chat B's token", f)
+	}
+	for _, f := range []string{a.MCPConfig, a.RuntimeMCPConfig} {
+		if filepath.Dir(f) != dirA {
+			t.Errorf("%s is not in the launch's own folder", f)
 		}
-		own = append(own, mine...)
 	}
-	// A launch lists only its own folder to open; the other's is simply not among the wall's binds.
-	seal := &Seal{Data: filepath.Dir(reg.Root), Open: own[:1]}
-	if args := strings.Join(seal.dataArgs(nil), " "); strings.Contains(args, own[1]) || !strings.Contains(args, own[0]) {
-		t.Fatalf("seal: %s", args)
+	if left, _ := filepath.Glob(filepath.Join(reg.Root, "launch", "agent-token-*")); len(left) != 0 {
+		t.Errorf("tokens in the registry: %v", left)
 	}
+	// The grant is in the folder the wall binds read-only, and each token has its own.
+	if g := reg.GrantedApps(filepath.Base(dirA)); len(g) != 1 {
+		t.Fatalf("grant: %v", g)
+	}
+}
+
+func mustRead(t *testing.T, p string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
 
 func mustGet(t *testing.T, reg *Registry, id string) Installed {

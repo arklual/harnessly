@@ -158,7 +158,7 @@ func TestLaunchMCPConfigsCarryTheAgentToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := &Launcher{Registry: reg, MCPConfigPath: cfg, AgentToken: func(session string, _ time.Duration) (string, error) { return "agent." + session + ".1.mac", nil }}
-	path, token, _, err := l.agentTokenFile(dir)
+	path, token, _, err := l.agentTokenFile()
 	if err != nil || path == "" {
 		t.Fatal(err)
 	}

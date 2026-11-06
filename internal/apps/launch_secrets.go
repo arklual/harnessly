@@ -38,6 +38,13 @@ const ProxyPrefix = "/api/cli/apps/mcp/"
 // server): nothing is reinstalled. A server whose secret has no value works as far as the app waits for it: the proxy
 // answers 409, a local server is left out.
 
+// tokenName is the launch's token file in its folder.
+const tokenName = "token"
+
+// sessionDir is the folder of one launch under <data>/app-launch: its token, its grant, its MCP configs and the plugin
+// folders of its apps. The wall opens it read-only for the chat of that launch and for no other.
+func (l *Launcher) sessionDir(session string) string { return filepath.Join(l.overlayRoot(), session) }
+
 // OverlayRoot is the folder of the launches' own plugin folders, outside the registry (and so outside the read-only
 // part of the wall).
 func (l *Launcher) overlayRoot() string {
@@ -76,19 +83,18 @@ func (l *Launcher) proxyOrigin() (origin string, headers []string) {
 // pluginDir is the folder Claude loads an app's package from in a launch: the package itself, unless a server of its
 // .mcp.json names a secret. Then it is a folder of this launch's own: every entry of the package is a link to the real
 // one except .mcp.json, written anew. mine are the folders the chat's wall must leave readable.
-func (l *Launcher) pluginDir(a Installed, session, token string) (dir string, mine []string, err error) {
+func (l *Launcher) pluginDir(a Installed, session, token string) (dir string, err error) {
 	raw, rerr := os.ReadFile(filepath.Join(a.Dir, ".mcp.json"))
 	if rerr != nil || !strings.Contains(string(raw), "${secret:") {
-		return a.Dir, nil, nil
+		return a.Dir, nil
 	}
 	var doc map[string]any
 	pkg, _ := CachedPackage(a.Dir)
 	if pkg == nil || json.Unmarshal(raw, &doc) != nil {
-		return a.Dir, nil, nil
+		return a.Dir, nil
 	}
 	servers, _ := doc["mcpServers"].(map[string]any)
 	origin, tokenHeaders := l.proxyOrigin()
-	local := false
 	for name, v := range servers {
 		srv, _ := v.(map[string]any)
 		decl, ok := pkg.MCP[name]
@@ -124,7 +130,6 @@ func (l *Launcher) pluginDir(a Installed, session, token string) (dir string, mi
 				delete(servers, name)
 				continue
 			}
-			local = true
 			env, _ := srv["env"].(map[string]any)
 			for k, val := range env {
 				if s, ok := val.(string); ok {
@@ -135,42 +140,34 @@ func (l *Launcher) pluginDir(a Installed, session, token string) (dir string, mi
 	}
 	body, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
-		return "", nil, err
+		return "", err
 	}
-	dir = filepath.Join(l.overlayRoot(), session+"-"+a.ID)
+	dir = filepath.Join(l.sessionDir(session), a.ID)
 	if err := os.RemoveAll(dir); err != nil {
-		return "", nil, err
+		return "", err
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", nil, err
+		return "", err
 	}
 	entries, err := os.ReadDir(a.Dir)
 	if err != nil {
-		return "", nil, err
+		return "", err
 	}
 	for _, e := range entries {
 		if e.Name() == ".mcp.json" {
 			continue
 		}
 		if err := os.Symlink(filepath.Join(a.Dir, e.Name()), filepath.Join(dir, e.Name())); err != nil && !errors.Is(err, fs.ErrExist) {
-			return "", nil, err
+			return "", err
 		}
 	}
 	if err := writeFileAtomic(filepath.Join(dir, ".mcp.json"), append(body, '\n')); err != nil {
-		return "", nil, err
+		return "", err
 	}
-	if local {
-		mine = append(mine, dir)
-	}
-	return dir, mine, nil
+	return dir, nil
 }
 
-// grantFile is where a launch's token is written down as allowed for the apps on in its chat.
-func grantFile(launchDir, session string) string {
-	return filepath.Join(launchDir, "grant-"+session+".json")
-}
-
-func writeGrant(launchDir, session string, apps []string) error {
+func writeGrant(sessionDir string, apps []string) error {
 	if apps == nil {
 		apps = []string{}
 	}
@@ -178,15 +175,15 @@ func writeGrant(launchDir, session string, apps []string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(launchDir, 0o700); err != nil {
-		return err
-	}
-	return writeFileAtomic(grantFile(launchDir, session), raw)
+	return writeFileAtomic(filepath.Join(sessionDir, "grant.json"), raw)
 }
 
 // GrantedApps are the apps a launch's token may use the MCP proxy for; none when the launch left no record.
 func (r *Registry) GrantedApps(session string) []string {
-	raw, err := os.ReadFile(grantFile(filepath.Join(r.Root, "launch"), session))
+	if session == "" || strings.ContainsAny(session, `/\.`) {
+		return nil
+	}
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(r.Root), "app-launch", session, "grant.json"))
 	if err != nil {
 		return nil
 	}
@@ -202,9 +199,10 @@ func (r *Registry) GrantedApps(session string) []string {
 // overlayGrace is how long a new launch's folder is left alone: its process may not have started yet.
 const overlayGrace = 5 * time.Minute
 
-// sweepOverlays removes the folders of launches whose agent is gone (no process has the launch's token file in its
-// environment), which takes the env values of local servers with them. Where /proc cannot be read nothing is removed.
-func (l *Launcher) sweepOverlays() {
+// sweepLaunches removes the folders of launches whose agent is gone (no process has the launch's token file in its
+// environment), which takes their tokens and the env values of local servers with them. Where /proc cannot be read
+// nothing is removed.
+func (l *Launcher) sweepLaunches() {
 	entries, err := os.ReadDir(l.overlayRoot())
 	if err != nil {
 		return
@@ -214,20 +212,38 @@ func (l *Launcher) sweepOverlays() {
 		return
 	}
 	for _, e := range entries {
-		session, _, found := strings.Cut(e.Name(), "-")
-		if !found {
-			continue
-		}
+		dir := filepath.Join(l.overlayRoot(), e.Name())
 		if info, err := e.Info(); err != nil || time.Since(info.ModTime()) < overlayGrace {
 			continue
 		}
-		if !live["agent-token-"+session] {
-			_ = os.RemoveAll(filepath.Join(l.overlayRoot(), e.Name()))
+		if !live[filepath.Clean(filepath.Join(dir, tokenName))] {
+			_ = os.RemoveAll(dir)
 		}
 	}
 }
 
-// liveTokenFiles are the base names of the agent token files named in the environment of the running processes.
+// dropLegacyLaunchFiles removes what older launches left in the registry's launch folder, where every chat's agent could
+// read it: tokens, grants and the MCP configs that carry them. Nothing goes while an agent still runs on one of them.
+func (l *Launcher) dropLegacyLaunchFiles(dir string) {
+	live, ok := liveTokenFiles()
+	if !ok {
+		return
+	}
+	old, _ := filepath.Glob(filepath.Join(dir, "agent-token-*"))
+	for _, f := range old {
+		if live[filepath.Clean(f)] {
+			return
+		}
+	}
+	for _, pattern := range []string{"agent-token-*", "grant-*.json", "mcp-*.json", "hmcp-*.json", "rmcp-*.json", "xmcp-*.json"} {
+		found, _ := filepath.Glob(filepath.Join(dir, pattern))
+		for _, f := range found {
+			_ = os.Remove(f)
+		}
+	}
+}
+
+// liveTokenFiles are the token files named in the environment of the running processes.
 func liveTokenFiles() (map[string]bool, bool) {
 	procs, err := os.ReadDir("/proc")
 	if err != nil {
@@ -243,7 +259,7 @@ func liveTokenFiles() (map[string]bool, bool) {
 		readable++
 		for _, kv := range strings.Split(string(raw), "\x00") {
 			if v, ok := strings.CutPrefix(kv, "HARNESSLY_CLI_TOKEN_FILE="); ok {
-				out[filepath.Base(v)] = true
+				out[filepath.Clean(v)] = true
 			}
 		}
 	}
