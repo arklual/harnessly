@@ -27,6 +27,18 @@ import (
 // that could not read it refuses the call.
 const GuardTimeoutSeconds = 15
 
+// ContextTimeoutSeconds is how long Claude waits for the context hook, which calls the app's tool through the runtime.
+const ContextTimeoutSeconds = 30
+
+func snapHasContext(snap Snapshot) bool {
+	for _, a := range snap.Apps {
+		if len(a.Context) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // Launcher is agents.AppLauncher over a registry.
 type Launcher struct {
 	Registry *Registry
@@ -100,7 +112,7 @@ func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps,
 		}
 		out.PluginDirs = append(out.PluginDirs, a.Dir)
 		installed = append(installed, a)
-		snap.Apps = append(snap.Apps, SnapshotApp{ID: a.ID, Name: a.Manifest.Name, Tools: toolsOf(a.Manifest)})
+		snap.Apps = append(snap.Apps, SnapshotApp{ID: a.ID, Name: a.Manifest.Name, Tools: toolsOf(a.Manifest), Context: ContextItems(a.Manifest)})
 		text, err := instructions(a)
 		if err != nil {
 			return out, fmt.Errorf("app %s: %w", id, err)
@@ -347,6 +359,16 @@ func guardSettings(path, command string, snap Snapshot) ([]byte, error) {
 		"hooks":   []any{map[string]any{"type": "command", "command": command, "timeout": GuardTimeoutSeconds}},
 	}
 	hooks["PreToolUse"] = append([]any{guard}, pre...)
+	if snapHasContext(snap) {
+		// The apps' context goes in on the two events that start a turn; a hook that fails adds nothing and stops nothing.
+		ctx := map[string]any{"hooks": []any{map[string]any{
+			"type": "command", "command": strings.Replace(command, "hook app-guard", "hook app-context", 1), "timeout": ContextTimeoutSeconds,
+		}}}
+		for _, ev := range []string{"SessionStart", "UserPromptSubmit"} {
+			have, _ := hooks[ev].([]any)
+			hooks[ev] = append(have, ctx)
+		}
+	}
 	settings["hooks"] = hooks
 	deny := denyEdits(snap.Protected)
 	appDeny, appAsk := ClaudeRules(snap.Apps)

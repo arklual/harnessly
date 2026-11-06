@@ -41,6 +41,8 @@ export interface IInstalledApp {
   views: IAppView[];
   /** The servers of the package's .mcp.json. */
   mcpServers: string[];
+  /** What the app's instructions weigh in the prompt of every turn; the page shows tokens (bytes / 4). */
+  instructionsBytes?: number;
   /** The slash command that turns the app on in a chat (`activation.on: ["command:/x"]`); absent when none. */
   command?: string;
   /** What the app puts into the document editor; absent for an app that puts nothing. */

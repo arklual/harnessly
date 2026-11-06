@@ -40,6 +40,8 @@ type appView struct {
 	// MCPServers are the names of the servers in the package's .mcp.json: a card's tool is the app's own only when it
 	// comes from one of them.
 	MCPServers []string `json:"mcpServers"`
+	// InstructionsBytes is what the app's instructions weigh in the prompt; the page shows it as tokens (bytes / 4).
+	InstructionsBytes int `json:"instructionsBytes"`
 	// Command is the slash command that turns the app on in a chat (activation.on "command:/x"); empty when none.
 	Command string `json:"command,omitempty"`
 	// PluginParts are the hooks, agents and other parts of a Claude Code plugin a trusted package carries (the others
@@ -113,6 +115,7 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 			v.Views = append(v.Views, e)
 		}
 	}
+	v.InstructionsBytes = apps.InstructionsBytes(a)
 	if withDir {
 		v.Dir = a.Dir
 	}
@@ -304,6 +307,50 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 	// enable turns an app on or off in the chat of the calling tab, through the same command the page sends; a tab
 	// changes its own chat only. Turning an app off from the tab is refused in a chat that has apps (use-page): that is the
 	// page's toggle; the agent of such a chat is also kept from running the command by its guard.
+	// context: the answer of an app's agent.context tool for the chat of a tab (harnessly hook app-context). The app must
+	// be on in the chat and name the tool in its context; the call is the one a view would make, so the same wall applies.
+	appContext := func(w http.ResponseWriter, r *http.Request) {
+		if !cliOK(w, r, http.MethodPost) {
+			return
+		}
+		var b struct {
+			Session string `json:"session"`
+			App     string `json:"app"`
+			ID      string `json:"id"`
+		}
+		if !readSecretBody(r, &b) || b.App == "" || b.ID == "" {
+			secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
+			return
+		}
+		rec, ok := chats.record(chats.ofSession(b.Session))
+		if !ok || !slices.Contains(rec.Apps, b.App) {
+			secretJSON(w, http.StatusNotFound, map[string]string{"error": "no-chat"})
+			return
+		}
+		pkg, err := reg.Package(b.App)
+		if err != nil {
+			secretJSON(w, http.StatusNotFound, map[string]string{"error": "no-app"})
+			return
+		}
+		for _, item := range apps.ContextItems(pkg.Manifest) {
+			if item.ID != b.ID {
+				continue
+			}
+			server, name, err := pkg.CanCallTool(item.Tool)
+			if err != nil {
+				break
+			}
+			result, err := apps.CallTool(r.Context(), pkg.MCP[server], name, nil)
+			if err != nil {
+				secretJSON(w, http.StatusBadGateway, map[string]string{"error": "tool-failed"})
+				return
+			}
+			secretJSON(w, http.StatusOK, map[string]string{"text": apps.ContextText(result)})
+			return
+		}
+		secretJSON(w, http.StatusNotFound, map[string]string{"error": "no-context"})
+	}
+
 	enable := func(w http.ResponseWriter, r *http.Request) {
 		if !cliOK(w, r, http.MethodPost) {
 			return
@@ -349,7 +396,20 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 			secretJSON(w, status, map[string]string{"error": string(res.Code)})
 			return
 		}
-		secretJSON(w, http.StatusOK, map[string]any{"conversation": conv, "apps": next})
+		// An app over the chat's budget is still on: the answer says so, and the person decides what to take off.
+		answer := map[string]any{"conversation": conv, "apps": next}
+		if b.On {
+			total := 0
+			for _, id := range next {
+				if a, err := reg.Get(id); err == nil {
+					total += apps.InstructionsBytes(a)
+				}
+			}
+			if warning := apps.ChatBudgetWarning(total); warning != "" {
+				answer["warnings"] = []string{warning}
+			}
+		}
+		secretJSON(w, http.StatusOK, answer)
 	}
 
 	routes := append(appBridgeRoutes(d, reg, storage, viewServer, chats), appAskRoutes(d, appAsks)...)
@@ -368,6 +428,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		{Match: is("/api/cli/apps/install"), Handler: http.HandlerFunc(install)},
 		{Match: is("/api/cli/apps/remove"), Handler: http.HandlerFunc(remove)},
 		{Match: is("/api/cli/apps/enable"), Handler: http.HandlerFunc(enable)},
+		{Match: is("/api/cli/apps/context"), Handler: http.HandlerFunc(appContext)},
 	}...)
 	return refuseAgentAppChanges(d.CLI, routes)
 }

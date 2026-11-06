@@ -122,6 +122,9 @@ export interface IAppInspectorProps {
   agentWalled: boolean;
 }
 
+/** The size of instructions in tokens, estimated as bytes / 4 (the runtime's apps.EstimateTokens). */
+export const instructionTokens = (bytes: number): number => Math.ceil(bytes / 4);
+
 const AppInspector = ({
   machine,
   app,
@@ -148,6 +151,9 @@ const AppInspector = ({
           <span>{app.id}</span>
           <span>{app.version}</span>
           <span>{t(`next.inspector.trust.${app.trust}`)}</span>
+          {!!app.instructionsBytes && (
+            <span>{t('next.inspector.tokens', { n: instructionTokens(app.instructionsBytes) })}</span>
+          )}
         </div>
         {showsUnwalled(app, agentWalled) && <p className="hx-insp__warn">{t('next.inspector.unwalled')}</p>}
       </div>

@@ -30,6 +30,7 @@
   "next.appslist.none": "Приложений пока нет. Поставьте своё командой harnessly app install ./папка.",
   "next.inspector.title": "Приложение",
   "next.inspector.about": "О приложении",
+  "next.inspector.tokens": "~{n} токенов инструкций",
   "next.inspector.rights": "Права",
   "next.inspector.noRights": "Приложение ничего не просит",
   "next.inspector.calls": "Вызовы вида",
