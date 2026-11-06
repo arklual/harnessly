@@ -214,9 +214,22 @@ func New(o Options) (*Hub, error) {
 			return nil, err
 		}
 	}
+	linkKey, err := sshinstall.MasterKey(cfg.DataDir, cfg.SecretKey)
+	if err != nil {
+		log.Warn("design access: no hub key, guest link addresses are not kept", "error", err)
+		linkKey = nil
+	}
+	var notice designaccess.Notice
+	if n, ok := o.Mailer.(mail.Noticer); ok {
+		notice = func(ctx context.Context, to, subject, body, link string) error {
+			_, err := n.SendNotice(ctx, to, subject, body, link)
+			return err
+		}
+	}
 	h.Design = designaccess.New(designaccess.Deps{
 		DB: db, Reg: h.Registry, Log: log, Now: o.Now, HubURL: cfg.PublicURL, ShareURL: cfg.DesignShareURL,
 		PlatformAPI: cfg.DesignPlatformAPI, Transport: func(id string) http.RoundTripper { return px.Transport(id) },
+		LinkKey: linkKey, Notice: notice,
 	})
 	h.Machines = machines.New(machines.Deps{
 		Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Limiter: o.Limiter, Log: log, Now: o.Now,
