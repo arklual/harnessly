@@ -1541,7 +1541,7 @@ func TestAppsCommand(t *testing.T) {
 	}
 }
 
-// A new Claude chat starts with the apps that ask to be on in every chat; a Codex chat starts with none.
+// A new chat, Claude Code or Codex, starts with the apps that ask to be on in every chat.
 func TestCreateStartsWithAlwaysApps(t *testing.T) {
 	r := newRig(t)
 	r.deps = func(d *Deps) {
@@ -1564,7 +1564,35 @@ func TestCreateStartsWithAlwaysApps(t *testing.T) {
 	if res.R != wire.ResultAccepted || res.ID == nil {
 		t.Fatalf("create codex: %+v", res)
 	}
-	if rec, _ := r.rt.Record(*res.ID); len(rec.Apps) != 0 {
+	if rec, _ := r.rt.Record(*res.ID); !slices.Equal(rec.Apps, []string{"acme.meter"}) {
 		t.Fatalf("codex chat apps: %v", rec.Apps)
+	}
+}
+
+// Apps can be turned on in a Codex chat (they used to be refused): the record carries them to the launch.
+func TestAppsCommandInCodexChat(t *testing.T) {
+	r := newRig(t)
+	r.deps = func(d *Deps) { d.AppsOK = func([]string) string { return "" } }
+	r.rt = r.runtime()
+	res := r.do(wire.ConversationCreateCmd{OpID: "c1", Cwd: "/w", Provider: wire.ProviderCodex})
+	if res.R != wire.ResultAccepted || res.ID == nil {
+		t.Fatalf("create codex: %+v", res)
+	}
+	on := r.do(wire.ConversationAppsCmd{OpID: "a1", ID: *res.ID, Apps: []string{"acme.cashback"}})
+	if on.R != wire.ResultAccepted {
+		t.Fatalf("apps in a codex chat: %+v", on)
+	}
+	cs, _ := r.rt.Conversations(context.Background())
+	found := false
+	for _, c := range cs.Conversations {
+		if c.ID == *res.ID {
+			found = true
+			if !slices.Equal(c.Apps, []string{"acme.cashback"}) {
+				t.Fatalf("record: %v", c.Apps)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("the codex chat is not listed")
 	}
 }

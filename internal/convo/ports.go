@@ -77,7 +77,7 @@ type LaunchRequest struct {
 	// First is the text the agent starts with as its first prompt (a message the conversation carries by the launch,
 	// never typed); "" for none.
 	First string
-	// Apps are the apps on in the conversation, which its agent starts with (internal/apps); Claude Code only.
+	// Apps are the apps on in the conversation, which its agent starts with (internal/apps); Claude Code and Codex.
 	Apps []string
 }
 

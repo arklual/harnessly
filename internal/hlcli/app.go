@@ -325,10 +325,13 @@ func (c *cli) appEnable(args []string, on bool) error {
 // appGuard is the PreToolUse hook of a chat with apps (internal/apps policy.go): it decides the call by the snapshot of
 // the apps' rules the chat's launch wrote, alone, so a guard never waits on the runtime. A call it cannot check is
 // refused: the apps of the chat asked for their rules to hold.
-func (c *cli) appGuard(policyPath string) error {
+func (c *cli) appGuard(policyPath string, codexInput bool) error {
 	in := c.env.Stdin
 	if in == nil {
 		in = os.Stdin
+	}
+	if codexInput {
+		return c.appGuardCodex(in, policyPath)
 	}
 	answer := func(decision, reason string) error {
 		out, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
@@ -359,6 +362,29 @@ func (c *cli) appGuard(policyPath string) error {
 		return answer("ask", reason)
 	}
 	// No rule of the apps, or one that allows: the chat's own permissions decide.
+	return nil
+}
+
+// appGuardCodex is the guard for Codex's PreToolUse (apps.CodexCalls reads the call, Snapshot.CodexAnswer decides it):
+// the same snapshot and the same rules, with Codex's own tool names and its answer, which has no "ask" and says nothing
+// for a call that goes on. Anything it cannot read or check is a refusal.
+func (c *cli) appGuardCodex(in io.Reader, policyPath string) error {
+	raw, err := io.ReadAll(io.LimitReader(in, 4<<20))
+	var snap apps.Snapshot
+	rawSnap, snapErr := os.ReadFile(policyPath)
+	var out []byte
+	switch {
+	case err != nil:
+		out = apps.CodexDeny("The app guard could not read the tool call, so the apps of this chat cannot let it through.")
+	case snapErr != nil || !apps.SnapshotIntact(policyPath, rawSnap) || json.Unmarshal(rawSnap, &snap) != nil:
+		out = apps.CodexDeny("The app guard could not read the rules of this chat's apps, so it cannot let this call through. " +
+			"Ask the person to turn the apps off and on again.")
+	default:
+		out = snap.CodexAnswer(raw)
+	}
+	if len(out) > 0 {
+		_, _ = c.env.Stdout.Write(out)
+	}
 	return nil
 }
 
