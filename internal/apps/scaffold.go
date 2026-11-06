@@ -66,7 +66,7 @@ func Scaffold(dir, id, name, template string) error {
 	if template == "pane-chat" {
 		m.Trust = TrustSandboxed
 		m.Targets = append(m.Targets, TargetPane, TargetApp)
-		m.Activation = &Activation{On: []string{OnManual, OnView}, OpenView: "main"}
+		m.Activation = &Activation{On: []string{OnManual}, OpenView: "main"}
 		m.Permissions = []string{"chat.prompt", "pane.open", "storage"}
 		m.Views = []View{{ID: "main", Title: name, Entry: "ui/index.html", Targets: []string{TargetPane, TargetApp}}}
 		files["ui/index.html"] = "<!doctype html>\n<html lang=\"ru\">\n<head>\n<meta charset=\"utf-8\">\n" +

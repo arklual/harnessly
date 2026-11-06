@@ -102,7 +102,7 @@ in the pages above.
 | --- | --- |
 | Manifest `secrets`, `settings` | Checked and otherwise unused: no install form, and nothing can read a value |
 | Manifest `backend.url`, `when`, `storage`, `activation.template`, `views[].height` | Checked, unused |
-| `activation.on`: `manual`, `view` | Checked, turn nothing on. `document`, `always`, `command:/x` and `openView` act |
+| `activation.on`: `manual` | Checked, turns nothing on (`view` is refused). `document`, `always`, `command:/x` and `openView` act |
 | `agent.skills`, `agent.context`, `agent.validators`, `agent.flow`, `agent.exclusive` | Checked, unused. Claude Code loads all of `skills/` whatever the list says |
 | `hl.flow.*`, `hl.data.*`; events `flow`, `tool-result`, `tool-input`, `visibility` | Not connected in the page: `host_unavailable`, or the event never comes. The `data` event comes to a chat view shown as a widget |
 | `hl.sinopia.render()` | `host_unavailable` |

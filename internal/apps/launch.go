@@ -32,6 +32,9 @@ type Launcher struct {
 	Registry *Registry
 	// GuardCommand is the hook command line; "" is `harnessly hook app-guard` off the agents' PATH.
 	GuardCommand string
+	// GuardProbe runs the hook command line once at a launch and returns an error when the guard does not answer; nil skips
+	// the check (a test).
+	GuardProbe func(command string) error
 	// MCPConfigPath is the runtime's `--mcp-config` file (the preview server's); the host's app tools reach the same
 	// endpoint with the same token, under the server name harnessly-app. "" leaves the chat without them.
 	MCPConfigPath string
@@ -120,7 +123,15 @@ func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps,
 	if err != nil {
 		return out, err
 	}
-	settings, err := guardSettings(settingsPath, l.guardCommand()+" --policy "+agents.ShellQuote(policy), snap.Protected)
+	guard := l.guardCommand() + " --policy " + agents.ShellQuote(policy)
+	if l.GuardProbe != nil {
+		// A guard that does not answer here would not answer in the chat either; Claude lets a call through when its hook
+		// fails, so the chat does not start without one that works (the deny and ask rules of the settings stand alone).
+		if err := l.GuardProbe(guard); err != nil {
+			return out, fmt.Errorf("the apps' guard does not answer, so the chat does not start with apps on (%s): %w", guard, err)
+		}
+	}
+	settings, err := guardSettings(settingsPath, guard, snap)
 	if err != nil {
 		return out, err
 	}
@@ -292,10 +303,11 @@ func instructions(a Installed) (string, error) {
 	return strings.TrimSpace(string(raw)), nil
 }
 
-// guardSettings is the settings file at path with the app-guard hook first among its PreToolUse hooks, and the agent's
+// guardSettings is the settings file at path with the app-guard hook first among its PreToolUse hooks, the apps' deny and
+// confirm rules as Claude's permissions.deny and permissions.ask (claude_rules.go), and the agent's
 // own file tools denied in the protected folders: Claude refuses these writes itself, so they do not rest on the hook
 // alone. (Neither holds against a shell the agent bends to its will, as it runs as the person: the wall of boundary.go does.)
-func guardSettings(path, command string, protected []string) ([]byte, error) {
+func guardSettings(path, command string, snap Snapshot) ([]byte, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -315,18 +327,25 @@ func guardSettings(path, command string, protected []string) ([]byte, error) {
 	}
 	hooks["PreToolUse"] = append([]any{guard}, pre...)
 	settings["hooks"] = hooks
-	if deny := denyEdits(protected); len(deny) > 0 {
+	deny := denyEdits(snap.Protected)
+	appDeny, appAsk := ClaudeRules(snap.Apps)
+	deny = append(deny, appDeny...)
+	if len(deny) > 0 || len(appAsk) > 0 {
 		perms, _ := settings["permissions"].(map[string]any)
 		if perms == nil {
 			perms = map[string]any{}
 		}
-		have, _ := perms["deny"].([]any)
-		for _, rule := range deny {
-			if !slices.Contains(have, any(rule)) {
-				have = append(have, rule)
+		for key, rules := range map[string][]string{"deny": deny, "ask": appAsk} {
+			have, _ := perms[key].([]any)
+			for _, rule := range rules {
+				if !slices.Contains(have, any(rule)) {
+					have = append(have, rule)
+				}
+			}
+			if len(have) > 0 {
+				perms[key] = have
 			}
 		}
-		perms["deny"] = have
 		settings["permissions"] = perms
 	}
 	return json.MarshalIndent(settings, "", "  ")

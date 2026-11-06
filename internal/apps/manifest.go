@@ -200,6 +200,9 @@ var permissions = map[string]bool{
 	"users.read": true, "notify": true,
 }
 
+// unsupportedPermissions are rights the host accepts in no call yet.
+var unsupportedPermissions = map[string]bool{"ai": true, "users.read": true, "sinopia.export": true}
+
 var paramPermissions = map[string]bool{"files.read": true, "files.write": true, "secrets": true}
 
 // ParseManifest reads the manifest. A syntax error, or a field of the wrong type, comes back as one problem with the
@@ -209,7 +212,17 @@ func ParseManifest(raw []byte) (*Manifest, Problems) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&m); err != nil {
-		return nil, Problems{{Message: decodeMessage(raw, err)}}
+		msg := decodeMessage(raw, err)
+		if strings.HasPrefix(msg, "unknown field") {
+			// A field this host does not know: before saying so, read the range the app asks for. An app written for a
+			// newer harnessly gets the version it needs, not a complaint about its fields.
+			if rng, text := peekRange(raw); rng != nil {
+				if v := rng.lowest(); v != "" {
+					return nil, Problems{{Path: "harnessly", Message: fmt.Sprintf("this app asks for harnessly %s and has a field this version does not know (%s): it needs harnessly %s", text, msg, v)}}
+				}
+			}
+		}
+		return nil, Problems{{Message: msg}}
 	}
 	if dec.More() {
 		return nil, Problems{{Message: "the file holds more than one JSON value"}}
@@ -270,6 +283,23 @@ func (m *Manifest) Check() Problems {
 	} else if _, err := ParseRange(m.Harnessly); err != nil {
 		add("harnessly", "%v", err)
 	}
+	// Fields the host reads and does nothing with are refused, so an author does not write what never happens. Each is
+	// taken off this list when the host starts to run it.
+	notYet := func(path string) {
+		add(path, "not supported yet: the host does not run it, remove it from the manifest")
+	}
+	if m.Icon != "" {
+		notYet("icon")
+	}
+	if m.When != "" {
+		notYet("when")
+	}
+	if len(m.Storage) > 0 {
+		notYet("storage")
+	}
+	if m.Backend != nil {
+		notYet("backend")
+	}
 	switch m.Trust {
 	case TrustDeclarative, TrustSandboxed, TrustTrusted:
 	case "":
@@ -295,10 +325,15 @@ func (m *Manifest) Check() Problems {
 	}
 
 	if a := m.Activation; a != nil {
+		if a.Template != "" {
+			notYet("activation.template")
+		}
 		for i, on := range a.On {
 			path := fmt.Sprintf("activation.on[%d]", i)
 			switch {
-			case on == OnManual || on == OnView || on == OnDocument || on == OnAlways:
+			case on == OnView:
+				notYet(path)
+			case on == OnManual || on == OnDocument || on == OnAlways:
 			case strings.HasPrefix(on, "command:"):
 				switch cmd := strings.TrimPrefix(on, "command:"); {
 				case !commandRe.MatchString(cmd):
@@ -328,6 +363,10 @@ func (m *Manifest) Check() Problems {
 			add(path, "%q is listed twice", p)
 		}
 		seen[p] = true
+		if unsupportedPermissions[p] {
+			notYet(path)
+			continue
+		}
 		if permissions[p] {
 			continue
 		}
@@ -412,6 +451,9 @@ func (m *Manifest) Check() Problems {
 				}
 			}
 		}
+		if ag.Flow != "" {
+			notYet("agent.flow")
+		}
 		if ag.Exclusive && !targets[TargetChat] {
 			add("agent.exclusive", "only a chat app can be exclusive")
 		}
@@ -439,6 +481,9 @@ func (m *Manifest) Check() Problems {
 		}
 		if m.Trust == TrustDeclarative && strings.HasPrefix(v.Entry, "https://") {
 			add(path+".entry", "a declarative app serves its views from the package")
+		}
+		if v.Height != "" {
+			notYet(path + ".height")
 		}
 		if len(v.Targets) == 0 {
 			add(path+".targets", "is required: where the view shows")
@@ -476,9 +521,6 @@ func (m *Manifest) Check() Problems {
 		add("sinopia", "sinopia contributions need a sinopia target")
 	}
 	m.checkSinopia(targets, add, warn)
-	if b := m.Backend; b != nil && !strings.HasPrefix(b.URL, "https://") {
-		add("backend.url", "must be an https:// address")
-	}
 
 	// Rights the app asks for and has no use of are a warning: people see the list at install.
 	if seen["pane.open"] && !targets[TargetPane] && !targets[TargetApp] {
@@ -660,4 +702,30 @@ func (m *Manifest) Command() string {
 		}
 	}
 	return ""
+}
+
+// peekRange reads the harnessly field of a manifest before the strict parse, whatever else the manifest holds; nil when
+// there is none or it is not a range.
+func peekRange(raw []byte) (Range, string) {
+	var head struct {
+		Harnessly string `json:"harnessly"`
+	}
+	if json.Unmarshal(raw, &head) != nil || head.Harnessly == "" {
+		return nil, ""
+	}
+	rng, err := ParseRange(head.Harnessly)
+	if err != nil {
+		return nil, ""
+	}
+	return rng, head.Harnessly
+}
+
+// HostAllows says whether the host version is in the range the manifest in raw asks for; true when the manifest names
+// none (the strict parse says what is wrong with it).
+func HostAllows(raw []byte, host string) (ok bool, wanted string) {
+	rng, text := peekRange(raw)
+	if rng == nil {
+		return true, ""
+	}
+	return rng.Allows(host), text
 }

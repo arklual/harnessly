@@ -44,13 +44,14 @@ install points at your folder and is never deleted by `remove`.
 | `harnessly` | yes | Host versions it works with (apps came in 0.16.36): `>=0.16.36`, `>=0.17`, `^0.17`, `>=0.17 <1`, `0.16 \|\| >=0.18` |
 | `trust` | yes | `declarative` (no outbound `network` for views), `sandboxed` (adds `network` and a framed `https://` view), `trusted` (adds local processes; installed by hand). A view's scripts run on every tier |
 | `targets` | yes | `chat`, `pane`, `app`, `sinopia.<kind>`, `sinopia.*` |
-| `activation` | no | `on`: `document` turns the app on in the documents of its kinds; `always` turns it on in every new Claude chat of the machine (an app the person installed, not a team's); `command:/x` turns it on in a Claude chat when a message starts with `/x` (one app per command, the agent's own commands such as `/clear` are refused). `manual` and `view` are checked and turn nothing on. `openView`: the view `harnessly open app:<id>` shows |
-| `permissions` | yes | `chat.prompt`, `chat.read`, `chat.card`, `pane.open`, `storage`, `storage.space.write`, `ai`, `files.read:<mask>`, `files.write:<mask>`, `secrets:<name>`, `sinopia.read\|write\|comment\|export\|kind`, `users.read`, `notify` |
+| `activation` | no | `on`: `document` turns the app on in the documents of its kinds; `always` turns it on in every new Claude chat of the machine (an app the person installed, not a team's); `command:/x` turns it on in a Claude chat when a message starts with `/x` (one app per command, the agent's own commands such as `/clear` are refused). `manual` is checked and turns nothing on; `view` and `template` are refused: not supported yet. `openView`: the view `harnessly open app:<id>` shows |
+| `permissions` | yes | `chat.prompt`, `chat.read`, `chat.card`, `pane.open`, `storage`, `storage.space.write`, `files.read:<mask>`, `files.write:<mask>`, `secrets:<name>`, `sinopia.read\|write\|comment\|kind`, `notify`. `ai`, `users.read` and `sinopia.export` are refused: not supported yet |
 | `network` | no | `connect`, `resources`, `frames`: host names; `*` needs `reason` |
 | `secrets` | no | `{name, description}`: checked, not used yet. There is no install prompt and nothing can read a value. An agent uses `harnessly secret` instead |
 | `settings` | no | JSON Schema of an object: checked, not used yet. There is no install form |
-| `agent` | no | `instructions` and `tools` (`allow`, `deny`, `confirm`) act. `mcp` is what a Sinopia `tool` must name. `skills` is checked against the files (all of `skills/` loads anyway). `context`, `validators`, `flow`, `exclusive` are checked, not used yet |
-| `views` | no | `{id, title, entry, targets}`: `entry` is a file of the package or an `https://` address listed in `network.frames` |
+| `agent` | no | `instructions` and `tools` (`allow`, `deny`, `confirm`) act. `mcp` is what a Sinopia `tool` must name. `skills` is checked against the files (all of `skills/` loads anyway). `context`, `validators`, `exclusive` are checked, not used yet; `flow` is refused: not supported yet |
+| `views` | no | `{id, title, entry, targets}` (`height` is refused: a card sizes itself with `hl.resize`): `entry` is a file of the package or an `https://` address listed in `network.frames` |
+| `icon`, `when`, `storage`, `backend` | no | Refused with «not supported yet»: the host reads them and does nothing. A server is `.mcp.json`; a view keeps its data with `hl.storage` |
 | `chat` | no | `commands` (`/name`, a file `commands/name.md`), `cards` (views with the chat target) |
 
 A target with nothing of the app in it is an error, and so is a contribution to a target the app does not list.
@@ -295,13 +296,13 @@ The document types an app adds are `sinopia.kinds`, below.
 | `selection` | An item of the bar that shows while elements are picked. `agent`: a task for the chat linked to the document, with the elements as an `<annotation>`; `tool`: a tool `<server>.<tool>` of the app's own MCP server, called with `{document, nodes}` |
 | `bindings` | Elements of a board with `data-hl-field="<name>"` belong to the app. A click on one opens `inspector` (a view of the app) on that field: the element is put into the selection first (`hl.sinopia.selection()`), an inspector already open is told by the `selection` event `{document, field, nodes}`. `data-hl-attr="<attribute>"` makes the field set that attribute, else it is the element's words. `schema` is a JSON Schema (type, enum, minimum/maximum, minLength/maxLength, pattern) that every written value must meet. `lockUnbound` refuses hand edits of the elements that carry no binding |
 | `checks` | Run when the document is saved (the boards changed) and when it is shared or published (`on`). A finding is a mark on the element: the board outlines it and shows the note. `blockShare` (`error` or `warning`) is the level from which a finding stops the share: the share and publish buttons ask the checks first and, if one blocks, show what it found instead of opening |
+| `import`, `export` | Refused: not supported yet (the document's `render()` is not available either) |
 | `templates` | Folders of the package with a `board.dc.html`; `hl.sinopia.boards.add({template})` adds a board made from one |
 
 A check is one of two kinds. `rules` are evaluated by the host and need no server: `{id, select, level, message, fix?}` plus one
 limit, `maxWords` or `maxChars` (the element's own text, not its block children's) or `minFontPx` (its inline `font-size`);
 `message` may say `{n}` and `{limit}`. `tool` names a tool `<server>.<tool>` of the app's MCP server, called with
-`{trigger, document, nodes}` and answering `{findings: [{node, level, message, rule?, fix?}]}`. `when` expressions are not
-evaluated yet.
+`{trigger, document, nodes}` and answering `{findings: [{node, level, message, rule?, fix?}]}`.
 
 The Document API is the same for a view (`hl.sinopia.*`, over the bridge) and the agent (the tools `sinopia_*` of
 `harnessly-app`, rule `app.sinopia.*`). It reads and writes the boards of a document that has `meta/` and `.dc.html` boards
@@ -539,6 +540,21 @@ holds now, in layers:
 - **Claude's own deny rules** are written into the chat's settings: `Edit(//<registry>/**)` for the registry and each app's
   package (Edit's rule covers Write, MultiEdit and NotebookEdit), so the file tools are refused by Claude itself, not only by
   the hook.
+- **The apps' rules in Claude's permissions too.** A hook that did not start or ran past its 15 s is a non-blocking error to
+  Claude Code, and the call would go through. So each `deny` of an app is also written as `permissions.deny` and each `confirm`
+  as `permissions.ask`, in Claude's syntax: `Bash(git push*)` as `Bash(git push:*)`, `bank.drop` as
+  `mcp__plugin_<plugin>_bank__drop` and `mcp__bank__drop`, `bank.*` as the whole server, `app.*` as `mcp__harnessly-app`,
+  `Edit(/abs/*)` as `Edit(//abs/*)` (it covers Write, MultiEdit and NotebookEdit too). What Claude cannot say exactly stays with
+  the hook alone: `*` and `mcp:*`, a mask on a MCP tool name, a path mask that is not absolute, rules on other tools with a
+  mask. Claude ranks deny, ask, allow whatever the specificity, so a `deny`/`confirm` that a narrower rule of the same app
+  overrides is not written (`confirm Bash(git*)` with `allow Bash(git status*)`). A chat with apps also does not start when
+  the guard does not answer a probe run at the launch («the apps' guard does not answer»).
+- **Plugin parts.** A `declarative` or `sandboxed` package carries only `skills/`, `commands/`, `.mcp.json` (remote servers),
+  `harnessly/`, `ui/` and its own data. `hooks/`, `agents/`, `output-styles/`, `monitors/`, `themes/`, `bin/`, `settings.json`,
+  `.lsp.json` and the keys of `.claude-plugin/plugin.json` that name them (or declare MCP servers) are refused on validate,
+  install and when a catalog takes the package, naming the folder: Claude Code loads them from the plugin's root, outside the
+  guard. A `trusted` package may carry them; `validate` lists each as a warning and the app's description (`pluginParts`)
+  shows them.
 - **Off from the page only.** `POST /api/cli/apps/enable` with `on: false` from the tab of a chat that has apps is refused
   (`use-page`); the page's switch (`conversation.apps`) does it.
 - **The source of every app is out of reach.** The registry and the package and source folder of every installed app are read-only in a chat with any app,

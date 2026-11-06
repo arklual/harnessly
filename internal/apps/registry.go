@@ -200,6 +200,14 @@ type InstallOptions struct {
 // all the check found (warnings included); an install with errors is refused with ErrInvalid.
 func (r *Registry) Install(dir string, opt InstallOptions) (Installed, Problems, error) {
 	pkg, ps := LoadPackage(dir)
+	if pkg == nil {
+		// A manifest this host cannot read may ask for a newer one: say which.
+		if raw, err := os.ReadFile(filepath.Join(dir, ManifestPath)); err == nil {
+			if ok, wanted := HostAllows(raw, opt.HostVersion); !ok {
+				return Installed{}, ps, fmt.Errorf("%w: the app wants harnessly %s, this is %s (%s)", ErrHostVersion, wanted, opt.HostVersion, ps.Error())
+			}
+		}
+	}
 	if pkg == nil || len(ps.Errors()) > 0 {
 		return Installed{}, ps, ErrInvalid
 	}
@@ -423,7 +431,7 @@ func (r *Registry) Package(id string) (*Package, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkg, ps := LoadPackage(a.Dir)
+	pkg, ps := CachedPackage(a.Dir)
 	if pkg == nil {
 		return nil, fmt.Errorf("apps: %s: %s", id, ps.Error())
 	}
