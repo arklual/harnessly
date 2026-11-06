@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -9,13 +8,13 @@ import (
 	"net/url"
 	"os"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
-	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/locale"
+	"github.com/ly-solutions/harnessly/internal/preview/devtools"
 )
 
 // The preview by path (docs/superpowers/specs/2026-11-05-preview-path-mode-design.md): where a deployment has one host,
@@ -58,9 +57,10 @@ func (s *previewSlots) usesPath(app *url.URL) bool {
 	return app.Scheme != "http"
 }
 
-// pathPrefix is the slot's prefix on the page's origin: <appBase>/__pv/<slot>-<key>. The key is new with every open
-// and known only to the pane and the page it shows: the slot's cookie is SameSite=None, which a browser sends from any
-// site's sandboxed frame too, so a page elsewhere must not be able to name the slot's address and read its answers.
+// pathPrefix is the slot's prefix on the page's origin: <appBase>/__pv/<slot>-<key>. The key is the slot's whole
+// authority: new with every open, 128 random bits, known only to the pane that opened it and the page it shows. A
+// cookie cannot be it: an opaque-origin page loads its module scripts, workers and fonts in CORS mode, which carries no
+// cookies, and a SameSite=None cookie would ride along in another site's sandboxed frame as well.
 func pathPrefix(slot int, key string) string {
 	return appBase() + previewPathSegment + strconv.Itoa(slot) + "-" + key
 }
@@ -92,16 +92,6 @@ func originOnly(slotOrigin string) string {
 	return u.Scheme + "://" + u.Host
 }
 
-// pathSlotCookie names a slot's cookie by path. Not __Host-: that prefix wants Path=/, and this cookie stays under the
-// slot's prefix, so no other path of the page's origin ever receives it.
-func pathSlotCookie(slot int, secure bool) string {
-	name := previewCookieName + "pv" + strconv.Itoa(slot)
-	if secure {
-		return "__Secure-" + name
-	}
-	return name
-}
-
 // splitPreviewPath is the slot, its address key and the rest of a path under <appBase>/__pv/: slot 0 when the path is
 // not one, -1 when it is a malformed one.
 func splitPreviewPath(path string) (int, string, string) {
@@ -122,20 +112,6 @@ func splitPreviewPath(path string) (int, string, string) {
 		tail = "/"
 	}
 	return n, key, tail
-}
-
-type previewPathKey struct{}
-
-// samePathPrefix: the request came under the slot origin's own prefix.
-func samePathPrefix(r *http.Request, slotOrigin string) bool {
-	asked, ok := pathRequest(r)
-	return ok && asked == prefixOf(slotOrigin)
-}
-
-// pathRequest says whether the request reached a slot by path (mount put the prefix in its context).
-func pathRequest(r *http.Request) (string, bool) {
-	p, ok := r.Context().Value(previewPathKey{}).(string)
-	return p, ok
 }
 
 // mount puts the slots by path in front of the page: <appBase>/__pv/<n>/… goes to the slot with the prefix taken off,
@@ -161,7 +137,13 @@ func (s *previewSlots) mount(next http.Handler) http.Handler {
 			return
 		}
 		prefix := pathPrefix(slot, key)
-		out := r.Clone(context.WithValue(r.Context(), previewPathKey{}, prefix))
+		sess := s.byPath.get(key)
+		if sess == nil || sess.slot != slot {
+			// A key the runtime does not know (it restarted, or the slot expired): the pane opens the page again.
+			previewReloadPage(w, r)
+			return
+		}
+		out := r.Clone(r.Context())
 		u := *r.URL
 		u.Path = tail
 		u.RawPath = ""
@@ -170,7 +152,7 @@ func (s *previewSlots) mount(next http.Handler) http.Handler {
 		}
 		out.URL = &u
 		out.RequestURI = u.RequestURI()
-		s.handle(slot, true).ServeHTTP(w, out)
+		s.servePath(w, out, sess)
 	})
 }
 
@@ -229,6 +211,116 @@ var pathOriginHeaders = []string{"Clear-Site-Data", "Strict-Transport-Security",
 	"Access-Control-Allow-Origin", "Access-Control-Allow-Credentials", "Access-Control-Allow-Methods", "Access-Control-Allow-Headers",
 	"Access-Control-Expose-Headers", "Access-Control-Max-Age", "Access-Control-Allow-Private-Network"}
 
+// pathSessions are the open slots by path, by key. In memory: a key outlives neither the runtime nor its 12 hours.
+type pathSessions struct {
+	mu   sync.Mutex
+	open map[string]pathEntry
+}
+
+type pathEntry struct {
+	sess *previewSession
+	exp  time.Time
+}
+
+// pathSessionsKept bounds the open keys: every open makes one, the oldest go first.
+const pathSessionsKept = 256
+
+func (p *pathSessions) put(key string, sess *previewSession) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := time.Now()
+	if p.open == nil {
+		p.open = map[string]pathEntry{}
+	}
+	oldest, oldestKey := now.Add(previewSlotTTL), ""
+	for k, e := range p.open {
+		if now.After(e.exp) {
+			delete(p.open, k)
+		} else if e.exp.Before(oldest) {
+			oldest, oldestKey = e.exp, k
+		}
+	}
+	if len(p.open) >= pathSessionsKept && oldestKey != "" {
+		delete(p.open, oldestKey)
+	}
+	p.open[key] = pathEntry{sess: sess, exp: now.Add(previewSlotTTL)}
+}
+
+func (p *pathSessions) get(key string) *previewSession {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	e, ok := p.open[key]
+	if !ok || time.Now().After(e.exp) {
+		return nil
+	}
+	return e.sess
+}
+
+// openByPath is POST /api/preview/open when the slot goes by path: no ticket and no cookie, the key in the address is
+// the slot's authority, so the pane frames the page itself.
+func (s *previewSlots) openByPath(d deps, r *http.Request, app *url.URL, slot int, path string, target devtools.Target,
+	neighbours []int, set *previewSet) (int, any, http.Header) {
+	refuse := func(status int, msg string) (int, any, http.Header) {
+		return answerJSON(r, status, previewError{msg}, previewNoStore())
+	}
+	// Every slot by path shares the page's origin: only the person's own servers, never a site of the outside world.
+	if target.Kind != "port" || slot > previewPortSlots {
+		return refuse(400, "invalid slot")
+	}
+	key := newPathKey()
+	origin := app.Scheme + "://" + app.Host + pathPrefix(slot, key)
+	portSlots := map[string]string{strconv.Itoa(target.Port): origin}
+	for _, n := range neighbours {
+		portSlots[strconv.Itoa(n)] = origin + devtools.NeighbourPrefix + strconv.Itoa(n)
+	}
+	sub := "user"
+	if c := d.Claims(r); c != nil {
+		if v, isString := c["sub"].(string); isString && v != "" {
+			sub = v
+		}
+	}
+	s.byPath.put(key, &previewSession{sub: sub, origin: origin, app: app.Scheme + "://" + app.Host, slot: slot, target: target,
+		targetJSON: previewTargetJSON(target), portSlots: portSlots, cleared: true})
+	set.store.Touch(origin, target)
+	return answerJSON(r, 200, struct {
+		Slot     int    `json:"slot"`
+		Origin   string `json:"origin"`
+		EnterURL string `json:"enterUrl"`
+		ByPath   bool   `json:"byPath"`
+	}{slot, origin, origin + path, true}, previewNoStore())
+}
+
+// servePath answers a slot by path: its session came with the key, the rest is the slot's as on its own listener.
+func (s *previewSlots) servePath(w http.ResponseWriter, r *http.Request, sess *previewSession) {
+	set, secret, ok := s.ready()
+	if !ok {
+		previewDeny(w, 503, locale.Pick("The preview is unavailable", "Превью недоступно"))
+		return
+	}
+	if pathPreflight(w, r) {
+		return
+	}
+	if !previewPathAllowed(r.RequestURI) {
+		previewDeny(w, 400, locale.Pick("Invalid address", "Некорректный адрес"))
+		return
+	}
+	if previewReservedOddly(r.URL.Path) || r.URL.Path == previewEnterPath {
+		previewDeny(w, 404, locale.Pick("Not found", "Не найдено"))
+		return
+	}
+	// The page by path is an opaque origin: its own requests say Origin: null; the pane is the only other page that
+	// drives it.
+	if from := r.Header.Get("Origin"); from != "" && from != "null" && !sess.drives(from) {
+		previewDeny(w, 403, locale.Pick("A request from another address", "Запрос с чужого адреса"))
+		return
+	}
+	if r.Header.Get("Service-Worker") == "script" {
+		previewDeny(w, 403, locale.Pick("Service workers are off in the preview", "Service worker в превью отключён"))
+		return
+	}
+	s.forward(w, r, set, secret, sess)
+}
+
 // pathPreflight answers a CORS preflight of a slot by path itself: on localhost the page and its server were one
 // origin and the server never saw one.
 func pathPreflight(w http.ResponseWriter, r *http.Request) bool {
@@ -245,30 +337,4 @@ func pathPreflight(w http.ResponseWriter, r *http.Request) bool {
 	h.Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusNoContent)
 	return true
-}
-
-// enterByPath is enter for a slot by path: the slot's cookie lives under its prefix, and nothing is cleared, because the
-// slot's "origin" is the page's own and Clear-Site-Data would wipe the page's storage with it.
-func (s *previewSlots) enterByPath(w http.ResponseWriter, ticket, previous *previewSession, path string, secret []byte) {
-	if previous != nil && previous.sub == ticket.sub && ticket.sub != "user" && previous.target == ticket.target {
-		for _, app := range previous.framers() {
-			if app != ticket.app && !slices.Contains(ticket.apps, app) && len(ticket.apps) < previewAppsKept {
-				ticket.apps = append(ticket.apps, app)
-			}
-		}
-	}
-	prefix := prefixOf(ticket.origin)
-	// The previewed page is an opaque origin, so every load of it is cross-site: SameSite=None, which wants Secure
-	// (browsers keep it on loopback http too). Not partitioned: the enter navigation lands in the page's same-site
-	// partition while the opaque frame's loads ask for the cross-site one, and would find no cookie there.
-	http.SetCookie(w, &http.Cookie{Name: pathSlotCookie(ticket.slot, true),
-		Value: agent.SignPayload(secret, previewSlotAudience, ticket.fields(), previewSlotTTL), Path: prefix + "/",
-		HttpOnly: true, Secure: true, SameSite: http.SameSiteNoneMode, MaxAge: int(previewSlotTTL / time.Second)})
-	h := w.Header()
-	h.Set("Location", prefix+path)
-	h.Set("Cache-Control", "no-store")
-	h.Set("X-Robots-Tag", "noindex, nofollow")
-	h.Set("Content-Security-Policy", previewFrameAncestors(ticket.framers()...))
-	pathSlotHeaders(h)
-	w.WriteHeader(http.StatusFound)
 }

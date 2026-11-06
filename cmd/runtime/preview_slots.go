@@ -56,7 +56,9 @@ type previewSlots struct {
 	// a slot's origin is the app's host with the slot's port.
 	public []string
 	// mode is RUNTIME_PREVIEW_MODE (preview_path.go): "auto", "ports", "origins" or "path".
-	mode   string
+	mode string
+	// byPath are the open slots by path, by their address key (preview_path.go).
+	byPath pathSessions
 	set    atomic.Pointer[previewSet]
 	secret atomic.Pointer[[]byte]
 
@@ -73,11 +75,11 @@ var standaloneSlots *previewSlots
 func listenPreviewSlots(gateListen string, gatePort int) *previewSlots {
 	asked := strings.TrimSpace(os.Getenv("RUNTIME_PREVIEW_LISTEN"))
 	mode := previewModeSetting()
-	if asked == "off" && mode != "path" {
-		return nil
-	}
 	if mode == "path" {
 		return pathOnlySlots()
+	}
+	if asked == "off" {
+		return nil
 	}
 	host, first := "", 0
 	if asked != "" {
@@ -244,13 +246,6 @@ func (s *previewSlots) guard(next http.Handler) http.Handler {
 // slotOrigin is where a slot is reached from a page at app: the public origin named for it, else the app's host with
 // the slot's port. An https page cannot frame a plain http slot, so it needs public origins.
 func (s *previewSlots) slotOrigin(slot int, app *url.URL) (string, bool) {
-	if s.usesPath(app) {
-		// The slot's cookie is SameSite=None, which a browser keeps only when Secure: https or a loopback page.
-		if app.Scheme != "https" && !loopbackOrigin(app.Scheme+"://"+app.Host) {
-			return "", false
-		}
-		return app.Scheme + "://" + app.Host + pathPrefix(slot, newPathKey()), true
-	}
 	if s.public != nil {
 		return s.public[slot-1], true
 	}
@@ -426,16 +421,12 @@ func (s *previewSlots) open(d deps, r *http.Request, body any) (int, any, http.H
 	if !ok {
 		return refuse(400, "invalid origin")
 	}
+	if s.usesPath(app) {
+		return s.openByPath(d, r, app, slot, path, target, neighbours, set)
+	}
 	origin, ok := s.slotOrigin(slot, app)
 	if !ok {
-		if s.usesPath(app) {
-			return refuse(503, "the preview by path needs an https page")
-		}
 		return refuse(503, "preview slots need https origins")
-	}
-	// By path every slot is one origin's: only the person's own servers, never a site of the outside world.
-	if prefixOf(origin) != "" && target.Kind == "url" {
-		return refuse(400, "invalid slot")
 	}
 	portSlots := map[string]string{}
 	if target.Kind == "port" {
@@ -548,16 +539,11 @@ func isSlotCookieLine(line string) bool {
 
 // session is the slot's newest valid cookie that names this slot. A browser may hold several: a plain and a secure
 // one, or one per partition after the cookie's kind changed, and the older ones show a target the pane left.
-func (s *previewSlots) session(r *http.Request, slot int, secret []byte, byPath bool) *previewSession {
+func (s *previewSlots) session(r *http.Request, slot int, secret []byte) *previewSession {
 	var best *previewSession
 	var bestAt float64
 	for _, secure := range []bool{false, true} {
-		var name string
-		if byPath {
-			name = pathSlotCookie(slot, secure)
-		} else {
-			name = s.slotCookie(slot, secure)
-		}
+		name := s.slotCookie(slot, secure)
 		for _, c := range r.Cookies() {
 			if c.Name != name {
 				continue
@@ -591,10 +577,7 @@ func (s *previewSlots) ownOrigin(r *http.Request, slot int) string {
 	return "http://" + strings.ToLower(r.Host)
 }
 
-func (s *previewSlots) slotHandler(slot int) http.Handler { return s.handle(slot, false) }
-
-// handle answers a slot: on its own listener, or by path (mount took the prefix off).
-func (s *previewSlots) handle(slot int, byPath bool) http.Handler {
+func (s *previewSlots) slotHandler(slot int) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		set, secret, ok := s.ready()
 		if !ok {
@@ -602,43 +585,25 @@ func (s *previewSlots) handle(slot int, byPath bool) http.Handler {
 			return
 		}
 		upgrade := r.Header.Get("Upgrade") != ""
+		own := s.ownOrigin(r, slot)
 		from := r.Header.Get("Origin")
-		if byPath && pathPreflight(w, r) {
-			return
-		}
 		if !previewPathAllowed(r.RequestURI) {
 			previewDeny(w, 400, locale.Pick("Invalid address", "Некорректный адрес"))
 			return
 		}
 		if r.URL.Path == previewEnterPath && !upgrade {
-			s.enter(w, r, slot, secret, from, byPath)
+			s.enter(w, r, slot, secret, from)
 			return
 		}
 		if previewReservedOddly(r.URL.Path) {
 			previewDeny(w, 404, locale.Pick("Not found", "Не найдено"))
 			return
 		}
-		sess := s.session(r, slot, secret, byPath)
-		asked, _ := pathRequest(r)
-		if sess == nil || byPath != (prefixOf(sess.origin) != "") || byPath && prefixOf(sess.origin) != asked {
+		sess := s.session(r, slot, secret)
+		if sess == nil {
 			previewDeny(w, 401, previewExpiredText())
 			return
 		}
-		if byPath {
-			// The page by path is an opaque origin: its own requests say Origin: null, and a sibling slot is the same
-			// person's server on the same machine (sites of the outside world never go by path).
-			if from != "" && from != "null" && !sess.drives(from) {
-				previewDeny(w, 403, locale.Pick("A request from another address", "Запрос с чужого адреса"))
-				return
-			}
-			if r.Header.Get("Service-Worker") == "script" {
-				previewDeny(w, 403, locale.Pick("Service workers are off in the preview", "Service worker в превью отключён"))
-				return
-			}
-			s.forward(w, r, set, secret, sess)
-			return
-		}
-		own := s.ownOrigin(r, slot)
 		// A loopback slot's cookie is unpartitioned SameSite=None (see enter), so any site open in the browser could
 		// send it with a plain <img> or <script> load, which carries no Origin and, from a sandbox, no Referer either.
 		// Only an app's view needs cross-site loads (its opaque-origin frame makes every load one), and the view server
@@ -663,13 +628,12 @@ func (s *previewSlots) handle(slot int, byPath bool) http.Handler {
 }
 
 // enter spends a ticket of the pane: the slot's cookie for its target, then the page it asked for.
-func (s *previewSlots) enter(w http.ResponseWriter, r *http.Request, slot int, secret []byte, from string, byPath bool) {
+func (s *previewSlots) enter(w http.ResponseWriter, r *http.Request, slot int, secret []byte, from string) {
 	p, ok := agent.VerifiedAudience(secret, r.URL.Query().Get("t"), previewTicketAudience, time.Now())
 	ticket, valid := previewSessionOf(p)
 	jti, _ := p["jti"].(string)
 	exp, _ := p["exp"].(float64)
-	if !ok || !valid || ticket.slot != slot || jti == "" || from != "" && from != "null" && from != ticket.app ||
-		byPath != (prefixOf(ticket.origin) != "") || byPath && !samePathPrefix(r, ticket.origin) || !s.spend(jti, exp) {
+	if !ok || !valid || ticket.slot != slot || jti == "" || from != "" && from != ticket.app || !s.spend(jti, exp) {
 		previewDeny(w, 401, previewExpiredText())
 		return
 	}
@@ -678,12 +642,8 @@ func (s *previewSlots) enter(w http.ResponseWriter, r *http.Request, slot int, s
 		previewDeny(w, 400, locale.Pick("Invalid path", "Некорректный путь"))
 		return
 	}
-	previous := s.session(r, slot, secret, byPath)
+	previous := s.session(r, slot, secret)
 	h := w.Header()
-	if byPath {
-		s.enterByPath(w, ticket, previous, path, secret)
-		return
-	}
 	// Storage, IndexedDB and a service worker of whatever the slot showed before stay with the slot's origin: wiped
 	// unless the slot already showed this target after a wipe. Not "cookies": those are the app's host's too.
 	if previous == nil || previous.target != ticket.target || !previous.cleared {
