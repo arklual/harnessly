@@ -222,6 +222,9 @@ func (p *Package) checkFiles() Problems {
 	case !errors.Is(err, fs.ErrNotExist):
 		add(".mcp.json", "%v", err)
 	}
+	for _, why := range m.secretUseProblems(p.MCP) {
+		add(".mcp.json", "%s", why)
+	}
 	if ag := m.Agent; ag != nil {
 		for i, name := range ag.MCP {
 			if _, ok := p.MCP[name]; !ok {

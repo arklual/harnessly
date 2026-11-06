@@ -122,7 +122,7 @@ apps and a Codex chat have no wall at all.
 
 ## Secrets
 
-Manifest `secrets` do nothing yet. What works today: the agent asks the safe of the machine by name.
+Manifest `secrets` are for your server, not for the agent: the person puts the value in from «О приложении» and the machine fills `${secret:name}` into the server's headers (see [Secrets, once more](03-backend.md#secrets-once-more)). The agent can neither read nor ask for them. For a secret of the agent's own, it asks the safe of the machine by name.
 
 ```sh
 harnessly secret ask my-api-key --why "the bank API for the cashback app"   # the person puts it in, outside the chat

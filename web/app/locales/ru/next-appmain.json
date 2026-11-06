@@ -53,5 +53,20 @@
   "next.sinopia.noView": "У приложения нет вида для этого документа",
   "next.sinopia.blockedTitle": "Поделиться пока нельзя",
   "next.sinopia.blockedLead": "Проверки нашли то, что нужно исправить до публикации.",
-  "next.sinopia.blockedOk": "Понятно"
+  "next.sinopia.blockedOk": "Понятно",
+  "next.inspector.settings": "Настройки",
+  "next.inspector.save": "Сохранить",
+  "next.inspector.saveFailed": "Не сохранилось. Попробуйте ещё раз",
+  "next.inspector.setupFailed": "Не удалось прочитать настройки приложения",
+  "next.inspector.waiting": "Приложение ждёт секрет: {names}. Пока его нет, часть возможностей не работает",
+  "next.inspector.secrets": "Секреты",
+  "next.inspector.secretsNote": "Значение хранится в сейфе машины. Ни вид приложения, ни агент его не увидят: подставляется только на машине, в запросы к серверу приложения",
+  "next.inspector.secretSet": "лежит в сейфе",
+  "next.inspector.secretOptional": "не задан",
+  "next.inspector.secretWaiting": "ждёт значения",
+  "next.inspector.secretValue": "Значение",
+  "next.inspector.secretNew": "Новое значение",
+  "next.inspector.secretPut": "Положить в сейф",
+  "next.inspector.secretReplace": "Заменить",
+  "next.inspector.secretRemove": "Убрать"
 }

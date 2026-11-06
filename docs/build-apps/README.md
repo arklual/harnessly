@@ -100,7 +100,6 @@ in the pages above.
 
 | Thing | State |
 | --- | --- |
-| Manifest `secrets`, `settings` | Checked and otherwise unused: no install form, and nothing can read a value |
 | Manifest `backend.url`, `when`, `storage`, `activation.template`, `views[].height` | Checked, unused |
 | `activation.on`: `manual` | Checked, turns nothing on (`view` is refused). `document`, `always`, `command:/x` and `openView` act |
 | `agent.skills`, `agent.context`, `agent.validators`, `agent.flow`, `agent.exclusive` | Checked, unused. Claude Code loads all of `skills/` whatever the list says |

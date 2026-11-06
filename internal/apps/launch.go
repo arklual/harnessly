@@ -44,36 +44,37 @@ type Launcher struct {
 	// AgentToken issues the token of one launch (gate.CLIToken.IssueAgent), which the routes that change the apps
 	// refuse; the agent's CLI reads it from the file HARNESSLY_CLI_TOKEN_FILE names. nil gives the agent none (a test).
 	AgentToken func(session string, ttl time.Duration) (string, error)
+	// Secrets are the machine's safe, for the ${secret:<name>} an app's .mcp.json names (launch_secrets.go); nil leaves
+	// the servers that name one out of the launch.
+	Secrets SecretSource
 }
 
 // AgentTokenTTL is how long the token of a launch holds. A chat that runs longer is given a new one when the agent
 // starts next (a resume is a launch); the files of older launches are removed when a new one is written.
 const AgentTokenTTL = 30 * 24 * time.Hour
 
-// agentTokenFile writes the token of a new launch into a private file under dir and gives its path. The token is in a
-// file, not in the launch line, so it is in no command line and no shell's history.
-func (l *Launcher) agentTokenFile(dir string) (path, token string, err error) {
+// agentTokenFile writes the token of a new launch into a private file and gives its path. The token is in a file, not in
+// the launch line, so it is in no command line and no shell's history. The file lives in the launch's own folder
+// (sessionDir), which the wall opens read-only for this chat and for no other: another chat's agent cannot read the token
+// and go with it.
+func (l *Launcher) agentTokenFile() (path, token, session string, err error) {
 	var raw [8]byte
 	if _, err := rand.Read(raw[:]); err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	session := hex.EncodeToString(raw[:])
+	session = hex.EncodeToString(raw[:])
 	token, err = l.AgentToken(session, AgentTokenTTL)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	if old, _ := filepath.Glob(filepath.Join(dir, "agent-token-*")); len(old) > 0 {
-		for _, f := range old {
-			if info, err := os.Stat(f); err == nil && time.Since(info.ModTime()) > AgentTokenTTL {
-				_ = os.Remove(f)
-			}
-		}
+	if err := os.MkdirAll(l.sessionDir(session), 0o700); err != nil {
+		return "", "", "", err
 	}
-	path = filepath.Join(dir, "agent-token-"+session)
+	path = filepath.Join(l.sessionDir(session), tokenName)
 	if err := writeFileAtomic(path, []byte(token+"\n")); err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	return path, token, nil
+	return path, token, session, nil
 }
 
 var _ agents.AppLauncher = (*Launcher)(nil)
@@ -87,6 +88,8 @@ func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps,
 		return out, err
 	}
 	snap := Snapshot{Protected: protected}
+	dir := filepath.Join(l.Registry.Root, "launch")
+	var installed []Installed
 	for _, id := range ids {
 		a, err := l.Registry.Get(id)
 		if err != nil {
@@ -96,6 +99,7 @@ func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps,
 			return out, fmt.Errorf("app %s does not work in a chat", id)
 		}
 		out.PluginDirs = append(out.PluginDirs, a.Dir)
+		installed = append(installed, a)
 		snap.Apps = append(snap.Apps, SnapshotApp{ID: a.ID, Name: a.Manifest.Name, Tools: toolsOf(a.Manifest)})
 		text, err := instructions(a)
 		if err != nil {
@@ -105,7 +109,6 @@ func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps,
 			fmt.Fprintf(&prompt, "## App: %s (%s)\n\n%s\n\n", a.Manifest.Name, a.ID, text)
 		}
 	}
-	dir := filepath.Join(l.Registry.Root, "launch")
 	if prompt.Len() > 0 {
 		body := "# Apps on in this chat\n\nThe person turned these apps on in this chat. Keep to what each says; a tool the app " +
 			"does not allow is refused by its guard, and some calls wait for the person to confirm.\n\n" + prompt.String()
@@ -141,37 +144,55 @@ func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps,
 	// The agent's calls to the runtime carry the token of this launch, not the person's: its CLI (the file
 	// HARNESSLY_CLI_TOKEN_FILE names, which the hook scripts read too) and both MCP configs. Configs written before
 	// this held the person's token: they go.
-	token := ""
+	token, session, sealDir := "", "", dir
+	l.dropLegacyLaunchFiles(dir)
 	if l.AgentToken != nil {
-		file, tok, err := l.agentTokenFile(dir)
+		file, tok, sess, err := l.agentTokenFile()
 		if err != nil {
 			return out, fmt.Errorf("the agent's token: %w", err)
 		}
-		token = tok
+		token, session = tok, sess
+		// Everything that holds this launch's token lives in its own folder, read-only inside the wall (sealDir).
+		sealDir = l.sessionDir(session)
+		// What this token may ask the runtime's MCP proxy for: the apps on in this chat now (launch_secrets.go). The agent
+		// cannot write it: its folder is a read-only bind in the wall. A new launch writes a new one.
+		if err := writeGrant(sealDir, ids); err != nil {
+			return out, fmt.Errorf("the apps' grant: %w", err)
+		}
 		// The pane's shell names the tab's tmux session before the wall: inside it the tmux server is out of reach
 		// (a window it opened would run outside the wall), and the hooks and the CLI take the session from here.
 		out.Env = "HARNESSLY_CLI_TOKEN_FILE=" + agents.ShellQuote(file) +
 			` HARNESSLY_SESSION="$(tmux display-message -p '#{session_name}' 2>/dev/null)"`
-		if old, _ := filepath.Glob(filepath.Join(dir, "mcp-*.json")); len(old) > 0 {
-			for _, f := range old {
-				_ = os.Remove(f)
-			}
-		}
 		// Other MCP configs of the runtime (the person's MCP servers, reached through it) go in with this token too:
 		// the person's would read as nothing behind the wall.
-		out.Retoken = func(src string) (string, error) { return retokenMCP(dir, "xmcp", src, tok) }
+		out.Retoken = func(src string) (string, error) { return retokenMCP(sealDir, "xmcp", src, tok) }
 	}
 	if l.MCPConfigPath != "" {
-		if out.MCPConfig, err = l.hostMCP(dir, token); err != nil {
+		if out.MCPConfig, err = l.hostMCP(sealDir, token); err != nil {
 			return out, err
 		}
 		if token != "" {
-			if out.RuntimeMCPConfig, err = l.runtimeMCP(dir, token); err != nil {
+			if out.RuntimeMCPConfig, err = l.runtimeMCP(sealDir, token); err != nil {
 				return out, err
 			}
 		}
 	}
-	out.Wrap = l.wall(ids, snap.Protected, token != "")
+	// An app whose MCP servers use a secret loads from a folder of this launch (launch_secrets.go).
+	var own []string
+	if token != "" {
+		own = []string{sealDir}
+	}
+	if l.Secrets != nil || token != "" {
+		l.sweepLaunches()
+		for i, a := range installed {
+			pluginDir, err := l.pluginDir(a, session, token)
+			if err != nil {
+				return out, fmt.Errorf("app %s: %w", a.ID, err)
+			}
+			out.PluginDirs[i] = pluginDir
+		}
+	}
+	out.Wrap = l.wall(ids, snap.Protected, token != "", own)
 	return out, nil
 }
 
@@ -218,7 +239,7 @@ func withToken(srv map[string]any, token string) {
 
 // wall is the wall's words for the launch line, "" when the machine cannot make it: the chat then starts without it,
 // and the log says so at every such launch (see boundary.go for why it is not refused).
-func (l *Launcher) wall(ids []string, protected []string, hideCredentials bool) string {
+func (l *Launcher) wall(ids []string, protected []string, hideCredentials bool, own []string) string {
 	if l.Boundary == nil {
 		return ""
 	}
@@ -236,7 +257,7 @@ func (l *Launcher) wall(ids []string, protected []string, hideCredentials bool) 
 		hidden = append(hidden, l.MCPConfigPath)
 	}
 	home, _ := os.UserHomeDir()
-	return l.Boundary.SealedWords(protected, &Seal{Data: data, Home: home}, hidden...)
+	return l.Boundary.SealedWords(protected, &Seal{Data: data, Home: home, Open: own}, hidden...)
 }
 
 // hostMCP writes the config of the harnessly-app server: the runtime's own MCP endpoint and token (read from its config
