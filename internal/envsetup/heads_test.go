@@ -106,3 +106,42 @@ func TestUnreachableBranchStartsNothing(t *testing.T) {
 		t.Fatalf("the check is remembered: %+v", st)
 	}
 }
+
+func TestAMoveSeenBeforeACrashStillRuns(t *testing.T) {
+	head, lsExit, ls := "aaa", 0, 0
+	f, clock := headsFixture(t, &head, &lsExit, &ls)
+	f.r.Tick(context.Background())
+	head = "bbb"
+	*clock = clock.Add(31 * time.Minute)
+	st := f.r.readState()
+	h, _ := f.r.readHeld()
+	if !f.r.headsMoved(context.Background(), &st, h.Items) {
+		t.Fatal("the move is seen")
+	}
+	// The runtime stops here; the next tick must still do the run (the look itself is not due again).
+	f.r.Tick(context.Background())
+	if n := len(f.scriptRuns()); n != 2 {
+		t.Fatalf("the move was lost: %d runs", n)
+	}
+}
+
+func TestRunOnlyScriptPullsAndKeysOnTheRealCommit(t *testing.T) {
+	head, lsExit, ls := "aaa", 0, 0
+	f, clock := headsFixture(t, &head, &lsExit, &ls)
+	f.setList(script("s1", "Плагины", 1, `{"from":"repo","repoUrl":"https://gitlab.com/acme/tools.git","branch":"main","run":"bash ci/go.sh","rerun":"once"}`))
+	pulls := 0
+	inner := f.handle
+	f.handle = func(c Cmd) reply {
+		if c.Name == "git" && contains(c.Args, "pull") {
+			pulls++
+		}
+		return inner(c)
+	}
+	f.r.Tick(context.Background())
+	head = "bbb"
+	*clock = clock.Add(31 * time.Minute)
+	f.r.Tick(context.Background())
+	if n := len(f.scriptRuns()); n != 2 || pulls == 0 {
+		t.Fatalf("runs %d, pulls %d", n, pulls)
+	}
+}

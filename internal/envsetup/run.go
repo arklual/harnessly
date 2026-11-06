@@ -207,6 +207,9 @@ func (ex *execution) saveState() {
 		st.Items = append(st.Items, hubproto.EnvApplied{ItemID: s.ItemID, Status: shown(s.Status), Message: s.Message})
 	}
 	ex.r.keepLedger(&st, ex.items)
+	if ex.modifies && !ex.sandbox {
+		st.Moved = false // the run for the moved branch is done
+	}
 	if len(ex.heads) > 0 && !ex.sandbox {
 		if st.Heads == nil {
 			st.Heads = map[string]string{}

@@ -128,6 +128,8 @@ type EnvSetupState struct {
 	Heads map[string]string `json:"heads,omitempty"`
 	// HeadsAt is when the branches were last looked at.
 	HeadsAt int64 `json:"headsAt,omitempty"`
+	// Moved: a branch moved and the run for it has not finished yet (a restart in between must not lose it).
+	Moved bool `json:"moved,omitempty"`
 }
 
 // IsSetupKind says whether the machine (the runtime) does something with an item of this kind besides the chats.

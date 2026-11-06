@@ -9,21 +9,24 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
 
-// A platform may make a project's folder before its code is there (ai.ticksly.ru puts a .ticksly marker in it). Such a
+// A platform may make a project's folder before its code is there, with a marker folder of its own in it. Such a
 // folder holds nothing of the person's, so the repository is cloned into it rather than the step failing on «not a
 // clone». A folder with any file of its own is left alone.
 
-// markerDirs are the folders a platform keeps in a project's folder.
-var markerDirs = map[string]bool{".ticksly": true, ".harnessly": true}
+// kept says whether a top-level entry of a project's folder is the platform's or the person's own: a hidden folder
+// other than .git. It is never removed, and the repository's copy of it is not moved over it.
+func kept(e os.DirEntry) bool {
+	return e.IsDir() && strings.HasPrefix(e.Name(), ".") && e.Name() != ".git"
+}
 
-// onlyMarkers says whether dir has no file at all, apart from what the marker folders hold.
+// onlyMarkers says whether dir has no file at all, apart from what its hidden folders hold.
 func onlyMarkers(dir string) bool {
 	es, err := os.ReadDir(dir)
 	if err != nil {
 		return false
 	}
 	for _, e := range es {
-		if markerDirs[e.Name()] && e.IsDir() {
+		if kept(e) {
 			continue
 		}
 		if !e.IsDir() || !emptyTree(filepath.Join(dir, e.Name())) {
@@ -73,11 +76,24 @@ func (ex *execution) cloneInto(i int, src source, dir string) {
 	var moved []string
 	for _, e := range es {
 		to := filepath.Join(ex.hostPath(dir), e.Name())
-		if _, err := os.Lstat(to); err == nil {
-			if markerDirs[e.Name()] {
-				continue // the platform's own folder stays; the repository's copy of it goes with tmp
+		if fi, err := os.Lstat(to); err == nil {
+			if fi.IsDir() && strings.HasPrefix(e.Name(), ".") && e.Name() != ".git" {
+				continue // the folder's own hidden folder stays; the repository's copy of it goes with tmp
 			}
-			_ = os.RemoveAll(to) // an empty folder of the project, replaced by the repository's
+			// An empty folder of the project gives way to the repository's. Something written into it during the
+			// clone (a chat may already work there) makes the removal fail, and the folder is then left as it is.
+			if !emptyTree(to) {
+				err = fmt.Errorf("в %s появились файлы, пока шёл клон", e.Name())
+			} else {
+				err = os.RemoveAll(to)
+			}
+			if err != nil {
+				for _, m := range moved {
+					_ = os.RemoveAll(filepath.Join(ex.hostPath(dir), m))
+				}
+				ex.fail(i, "клон не перенесён в "+dir+": "+err.Error())
+				return
+			}
 		}
 		if err := os.Rename(filepath.Join(ex.hostPath(tmp), e.Name()), to); err != nil {
 			for _, m := range moved { // put the folder back as it was

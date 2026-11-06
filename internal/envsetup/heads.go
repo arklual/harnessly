@@ -73,6 +73,7 @@ func (r *Runner) headsMoved(ctx context.Context, st *hubproto.EnvSetupState, all
 		st.Heads[l.id] = f[0]
 	}
 	st.HeadsAt = r.now().UnixMilli()
+	st.Moved = st.Moved || moved
 	if err := r.writeState(*st); err != nil {
 		r.logf("warn", "envsetup: state not written", "error", err.Error())
 	}
