@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Memory store contract (`internal/memstore`: list, get, put with a version check, text search) and memory adapters
+  (`RUNTIME_MEMORY_ADAPTERS_FILE`, off by default): a team's notes in a wiki or a database connect through an HTTP
+  adapter of the extension frame (`harnessly.memory/v1`) and are read over the files, which stay the default and are
+  used when the adapter is silent or does not have a note. Example in `examples/memory-adapter-ts`, docs in
+  `docs/memory-adapters.md` (HRN-751).
 - Extension frame of the hub (`HUB_EXTENSIONS`, `HUB_EXTENSIONS_FILE`, off by default): adapters registered by config
   with a token file and an expected protocol, describe handshake, timeouts, retries with an idempotency key, a circuit
   breaker, their state in `hub doctor` and `/api/capabilities`, a Go SDK (`extsdk`) and a TypeScript example. The machine
