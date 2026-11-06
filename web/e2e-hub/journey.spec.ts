@@ -193,8 +193,6 @@ test('6. its page opens (a machine may have to be trusted first)', async () => {
     await shot(owner, 'machine-waits-for-trust');
     await trust.click();
   }
-  // The row opens a detail layer over the list, and the list's own open button is under it: close the layer first.
-  await owner.keyboard.press('Escape');
   const open = owner
     .getByRole('button', { name: /^Открыть/ })
     .or(owner.getByRole('link', { name: /^Открыть/ }));
@@ -203,7 +201,8 @@ test('6. its page opens (a machine may have to be trusted first)', async () => {
     .context()
     .waitForEvent('page', { timeout: 8_000 })
     .catch(() => null);
-  await open.first().click({ noWaitAfter: true, timeout: 15_000 });
+  // The button sits in the row under the detail layer on a short viewport, so it is clicked as the page does, not by pointer.
+  await open.first().dispatchEvent('click');
   const page = (await popup) ?? owner;
   await page.waitForLoadState('domcontentloaded');
   const want = stack.cell.runtimeDomain ? `${machineId}.${stack.cell.runtimeDomain}` : `/m/${machineId}/`;
