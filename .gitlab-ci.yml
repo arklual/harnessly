@@ -404,10 +404,15 @@ hub-journey:
     E2E_LOGS_DIR: $CI_PROJECT_DIR/web/e2e-hub-results/logs
     E2E_SHOTS_DIR: $CI_PROJECT_DIR/web/e2e-hub-results/shots/$E2E_CELL
     PW_CHANNEL: chromium
+  # The pod has 8 GiB of local disk (a run filled it, 06.11): only the module cache and the pnpm store are pulled, not
+  # the whole .cache/ with the Go build cache, and the Go caches are dropped right after the three binaries are built.
   cache:
-    key: go-1.26
-    paths: [.cache/]
-    policy: pull
+    - key: go-1.26
+      paths: [.cache/mod/]
+      policy: pull
+    - key: web-pnpm
+      paths: [.cache/pnpm/]
+      policy: pull
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends tmux git ca-certificates curl xz-utils >/dev/null
     - curl -fsSL https://nodejs.org/dist/v22.14.0/node-v22.14.0-linux-x64.tar.xz | tar -xJ -C /usr/local --strip-components=1
@@ -419,6 +424,7 @@ hub-journey:
   script:
     - pnpm build
     - mkdir -p "$CI_PROJECT_DIR/.e2e-bin" && for p in hub agent runtime; do (cd "$CI_PROJECT_DIR" && CGO_ENABLED=0 go build -o ".e2e-bin/$p" "./cmd/$p"); done
+    - rm -rf "$CI_PROJECT_DIR/.cache/build" "$CI_PROJECT_DIR/.cache/mod" && df -h "$CI_PROJECT_DIR" | tail -1
     - E2E_BIN_DIR="$CI_PROJECT_DIR/.e2e-bin" pnpm exec playwright test -c playwright.hub.config.ts journey.spec.ts
   artifacts:
     when: always
