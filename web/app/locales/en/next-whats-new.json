@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-06zi.pageTools.title": "The agent works through the app",
+  "next.whatsNew.2026-11-06zi.pageTools.text": "An app can hand the agent its own buttons and forms: the chat's agent fills a form or picks a row right in the open app window and sees what it shows now.",
+  "next.whatsNew.2026-11-06zi.remoteViews.title": "An app from its own site",
+  "next.whatsNew.2026-11-06zi.remoteViews.text": "An app window can live on the app's own site: it opens in harnessly with its own sign-in and data and still works with the chat like a built-in one.",
   "next.whatsNew.2026-11-06zh.tabsTidy.title": "Tabs tidy themselves",
   "next.whatsNew.2026-11-06zh.tabsTidy.text": "An empty tab closes as soon as you leave it. One left alone for 15 minutes goes too, unless something waits there: an agent at work, a question, an unread reply or a draft keep it.",
   "next.whatsNew.2026-11-06zh.tabsFront.title": "Questions come first",

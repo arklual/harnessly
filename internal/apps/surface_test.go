@@ -49,7 +49,7 @@ func TestSurfaceIsConsistent(t *testing.T) {
 		t.Error("parameterised or unsupported rights are read wrong")
 	}
 	// Every tool the host serves is in the catalog.
-	for _, tool := range []string{"open", "data_get", "data_set", "settings_get", "ask", "widget_show", "widget_render", "catalog"} {
+	for _, tool := range []string{"open", "data_get", "data_set", "settings_get", "ask", "widget_show", "widget_render", "catalog", "page_tools", "page_call"} {
 		if !slices.ContainsFunc(surfaceTools, func(s SurfaceTool) bool { return s.Name == tool }) {
 			t.Errorf("tool %s is not in the catalog", tool)
 		}

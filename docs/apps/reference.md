@@ -50,6 +50,8 @@ Everything an app can use, from the one table the manifest check and the bridge 
 | `files.write:<mask>` | Write workspace files matching the mask. | `harnessly/files.write` |
 | `secrets:<name>` | Have the machine put a secret the person typed into the app's server calls. | — |
 | `notify` | Show the person a notification. | `harnessly/notify` |
+| `tools.page` | Offer tools from the view's page that the agent of the chat calls (hl.tools.register, navigator.modelContext.registerTool). | `harnessly/tools.register`, `harnessly/tools.result` |
+| `context.publish` | Publish what the view shows for the agent of the chat to read (hl.publish). | `harnessly/context.publish` |
 | `sinopia.read` | Read the Sinopia document the view is shown in. | `harnessly/sinopia.document`, `harnessly/sinopia.fields`, `harnessly/sinopia.mark`, `harnessly/sinopia.node`, `harnessly/sinopia.query`, `harnessly/sinopia.selection` |
 | `sinopia.write` | Change the Sinopia document: patches, fields, new boards. | `harnessly/sinopia.boards.add`, `harnessly/sinopia.patch`, `harnessly/sinopia.setFields` |
 | `sinopia.comment` | Comment on the Sinopia document. | `harnessly/sinopia.comment` |
@@ -80,6 +82,9 @@ Everything an app can use, from the one table the manifest check and the bridge 
 | `harnessly/notify` | `notify` | `hl.notify(text)` | A notification to the person. |
 | `harnessly/files.read` | `files.read` | `hl.files.read(path)` | Read a workspace file inside the app's mask. |
 | `harnessly/files.write` | `files.write` | `hl.files.write(path, text)` | Write a workspace file inside the app's mask. |
+| `harnessly/tools.register` | `tools.page` | `hl.tools.register(tool, run)` | Offer the view's tools to the agent; the whole list each time. |
+| `harnessly/tools.result` | `tools.page` | — | The view's answer to an agent's call of its tool (the SDK sends it). |
+| `harnessly/context.publish` | `context.publish` | `hl.publish(data)` | What the view shows, for the agent to read with page_tools. |
 | `harnessly/ui.toast` | — | `hl.ui.toast(text)` | A short message at the bottom of the page. |
 | `harnessly/ui.confirm` | — | `hl.ui.confirm(text)` | A yes/no question in the host's own dialog. |
 | `harnessly/slot.done` | — | `hl.slot.done()` | A slot view (an onboarding step) says it is finished. |
@@ -108,5 +113,7 @@ The server `harnessly-app`, in a chat with apps on.
 | `ask` | Put a choice to the person in the app's view and wait for the answer. |
 | `widget_show` | Show an app's chat view in the feed with the data given. |
 | `widget_render` | Draw a widget written on the spot in the feed. |
+| `page_tools` | The tools and the context the open views of the chat's apps offer from the page. |
+| `page_call` | Call a tool an open view offers; the view runs it in the person's page. |
 | `catalog` | The places, rights, methods and contribution kinds an app can use. |
 | `sinopia_*` | Read and change the Sinopia document beside the chat. |

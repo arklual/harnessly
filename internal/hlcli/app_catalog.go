@@ -2,6 +2,9 @@ package hlcli
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/apps"
@@ -96,5 +99,35 @@ func (c *cli) appCatalog(args []string) error {
 	if !known {
 		return usageErr("no section %q: targets, contributions, permissions, methods or tools", section)
 	}
+	return nil
+}
+
+// harnessly app sdk DIR: the files a view the app's own server hosts serves itself (delivery mode remote): the page
+// loads bridge-shim.js first, then imports app-sdk.js. The host hands the view its nonce in the address's fragment.
+func (c *cli) appSDK(args []string) error {
+	if len(args) != 1 {
+		return usageErr("app sdk needs a folder: harnessly app sdk ./public/hl")
+	}
+	dir := c.appDir(args[0])
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fail("%s: %v", dir, err)
+	}
+	files := apps.SDKFiles()
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(dir, name), files[name], 0o644); err != nil {
+			return fail("%s: %v", name, err)
+		}
+	}
+	if c.json {
+		raw, _ := json.Marshal(map[string]any{"dir": dir, "files": names})
+		c.out("%s\n", raw)
+		return nil
+	}
+	c.out("Wrote %s into %s.\nIn the view's page: <script src=\"bridge-shim.js\"></script> first, then\n  import { connect } from './app-sdk.js'; const hl = await connect();\n", strings.Join(names, ", "), dir)
 	return nil
 }
