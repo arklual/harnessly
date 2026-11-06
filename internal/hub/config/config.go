@@ -85,6 +85,12 @@ func (c *Config) CookiePrefix() string {
 
 // Config is the validated configuration of one hub process.
 type Config struct {
+	// Replicas turns on several hub replicas (HUB_REPLICAS=on, docs/hub/replicas.md): machine links get a lease and a
+	// fencing token in the database and a request reaches the replica that holds the link. ReplicaID names this replica
+	// (random when empty), ReplicaAddr is where the other replicas reach it, ReplicaSecret is shared by all of them.
+	Replicas                              bool
+	ReplicaID, ReplicaAddr, ReplicaSecret string
+
 	Listen string
 	// PublicURL is the address people open the hub at, without a trailing slash. It may carry a path
 	// (https://example.com/harnessly) when a reverse proxy serves the hub under one: every link the hub builds starts with it.
@@ -498,6 +504,22 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case "off", "false", "0", "no":
 	default:
 		bad("HUB_MACHINE_TRUST must be on or off")
+	}
+	switch strings.ToLower(def("HUB_REPLICAS", "off")) {
+	case "on", "true", "1", "yes":
+		c.Replicas = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_REPLICAS must be on or off")
+	}
+	c.ReplicaID, c.ReplicaAddr, c.ReplicaSecret = def("HUB_REPLICA_ID", ""), strings.TrimRight(def("HUB_REPLICA_ADDR", ""), "/"), def("HUB_REPLICA_SECRET", "")
+	if c.Replicas {
+		if u, err := url.Parse(c.ReplicaAddr); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			bad("HUB_REPLICAS=on needs HUB_REPLICA_ADDR, the address the other replicas reach this one at (http://<pod ip>:8040)")
+		}
+		if len(c.ReplicaSecret) < 16 {
+			bad("HUB_REPLICAS=on needs HUB_REPLICA_SECRET of at least 16 characters, the same on every replica")
+		}
 	}
 	switch c.Orgs = strings.ToLower(def("HUB_ORGS", OrgsOff)); c.Orgs {
 	case OrgsOff, OrgsShadow, OrgsOn:

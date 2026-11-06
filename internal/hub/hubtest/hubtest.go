@@ -133,6 +133,11 @@ func WithOptions(f func(o *api.Options)) Option {
 	return func(_ map[string]string, o *api.Options) { f(o) }
 }
 
+// WithDB starts the hub on a database that is already open, the way a second replica joins the first one's.
+func WithDB(db *store.DB) Option {
+	return func(_ map[string]string, o *api.Options) { o.DB = db }
+}
+
 // New starts a hub. Its clock starts at the real time and moves only when a test advances it.
 func New(t *testing.T, opts ...Option) *Stack {
 	t.Helper()
@@ -156,12 +161,18 @@ func New(t *testing.T, opts ...Option) *Stack {
 	for _, opt := range opts {
 		opt(env, &o)
 	}
+	if env["HUB_REPLICAS"] == "on" && env["HUB_REPLICA_ADDR"] == "" {
+		env["HUB_REPLICA_ADDR"] = s.URL // the stack's own server is where the other replicas reach it
+	}
 	cfg, err := config.Load(func(k string) (string, bool) { v, ok := env[k]; return v, ok })
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.Cfg = cfg
-	db := openDB(t)
+	db := o.DB
+	if db == nil {
+		db = openDB(t)
+	}
 	s.DB = db
 	o.Config, o.DB = cfg, db
 	hub, err := api.New(o)

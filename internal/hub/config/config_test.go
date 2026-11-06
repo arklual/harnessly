@@ -573,3 +573,34 @@ func TestStorageS3(t *testing.T) {
 		t.Error("HUB_STORAGE=tape")
 	}
 }
+
+func TestReplicas(t *testing.T) {
+	base := map[string]string{"HUB_PUBLIC_URL": "http://localhost:8040"}
+	with := func(kv ...string) map[string]string {
+		m := map[string]string{}
+		for k, v := range base {
+			m[k] = v
+		}
+		for i := 0; i+1 < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
+	}
+	c, err := Load(env(with()))
+	if err != nil || c.Replicas {
+		t.Fatalf("default: %v %v", c.Replicas, err)
+	}
+	c, err = Load(env(with("HUB_REPLICAS", "on", "HUB_REPLICA_ADDR", "http://10.0.0.5:8040/", "HUB_REPLICA_SECRET", "secretsecretsecret")))
+	if err != nil || !c.Replicas || c.ReplicaAddr != "http://10.0.0.5:8040" {
+		t.Fatalf("on: %+v %v", c, err)
+	}
+	for name, m := range map[string]map[string]string{
+		"no address":   with("HUB_REPLICAS", "on", "HUB_REPLICA_SECRET", "secretsecretsecret"),
+		"short secret": with("HUB_REPLICAS", "on", "HUB_REPLICA_ADDR", "http://10.0.0.5:8040", "HUB_REPLICA_SECRET", "short"),
+		"bad value":    with("HUB_REPLICAS", "maybe"),
+	} {
+		if _, err := Load(env(m)); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+}
