@@ -1,11 +1,9 @@
 {
-  "next.chatapps.label": "Apps of this chat",
-  "next.chatapps.off": "Turn «{name}» off in this chat",
   "next.chatapps.failed": "Could not change the chat's apps",
   "next.chatapps.loadFailed": "Could not load the apps",
-  "next.chatapps.none": "Nothing to turn on: every app that fits is already on",
+  "next.chatapps.none": "No apps that work in a chat",
   "next.chatapps.title": "App",
-  "next.chatapps.hint": "Turn on in this chat",
+  "next.chatapps.hint": "Turn on or off in this chat",
   "next.chatapps.all": "All apps",
   "next.sidebar.appsAll": "All apps",
   "next.appview.confirmNo": "Cancel",
