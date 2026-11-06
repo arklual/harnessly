@@ -326,7 +326,8 @@ acceptance-pack:
     GIT_DEPTH: "0" # the previous release tag is build N
     NODE_VERSION: "22.12.0"
   script:
-    - curl -sSfL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" | tar -xJ -C /tmp
+    # .tar.gz, not .tar.xz: the Go image has no xz (the first tag pipeline, v0.16.147, died here)
+    - curl -sSfL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.gz" | tar -xz -C /tmp
     - export PATH="/tmp/node-v${NODE_VERSION}-linux-x64/bin:$PATH"
     - go mod download
     - tools/ci/acceptance-pack.sh
