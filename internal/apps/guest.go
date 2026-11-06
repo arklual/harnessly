@@ -306,7 +306,7 @@ func guestOwner(l GuestLink) string { return "guest-" + l.ID }
 // GuestMatch: the request is one of the guest routes or the public SDK files the views load by absolute path.
 func GuestMatch(r *http.Request) bool {
 	p := strings.TrimPrefix(r.URL.Path, "/agents")
-	return strings.HasPrefix(p, GuestPrefix) || p == SDKPath || p == SDKModulePath || p == ShimPath
+	return strings.HasPrefix(p, GuestPrefix) || p == SDKPath || p == SDKModulePath || p == ShimPath || p == UICSSPath
 }
 
 func guestGone(w http.ResponseWriter) {
@@ -328,6 +328,9 @@ func (g *Guests) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case ShimPath:
 		serveBytes(w, r, "text/javascript; charset=utf-8", shimJS)
+		return
+	case UICSSPath:
+		serveBytes(w, r, "text/css; charset=utf-8", hlUICSS)
 		return
 	}
 	token, rest, hasSlash := strings.Cut(strings.TrimPrefix(p, GuestPrefix), "/")
@@ -412,6 +415,8 @@ func (g *Guests) sdkFile(w http.ResponseWriter, r *http.Request, name string) {
 		serveBytes(w, r, "text/javascript; charset=utf-8", sdkJS)
 	case ShimPath:
 		serveBytes(w, r, "text/javascript; charset=utf-8", shimJS)
+	case UICSSPath:
+		serveBytes(w, r, "text/css; charset=utf-8", hlUICSS)
 	default:
 		http.NotFound(w, r)
 	}

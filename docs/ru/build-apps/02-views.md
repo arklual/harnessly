@@ -103,6 +103,8 @@ sequenceDiagram
 
 `hl.connect()` задаёт `<html data-theme="light|dark">`, `color-scheme`, `lang` и эти токены на `:root`, а при смене темы обновляет их. SDK не приносит таблицы стилей, а до подключения токенов нет, поэтому дайте каждому токену значение по умолчанию.
 
+**hl-ui.css.** Примитивы хоста на этих токенах: `<link rel="stylesheet" href="/__hl/hl-ui.css">` и `.hl-body` на `<body>`. Текст (`.hl-title`, `.hl-h`, `.hl-muted`, `.hl-hint`), раскладка по сетке 8 px (`.hl-row`, `.hl-stack`, `.hl-grid`), `.hl-card`, `.hl-list`, число с контекстом (`.hl-stat`, `.hl-stat__value`, `.hl-stat__label`), элементы управления (`.hl-btn`, `--primary`, `--ghost`, `--sm`, `.hl-input`, `.hl-field`, `.hl-label`), `.hl-seg` для выбора из нескольких вместо нативного `<select>`, `.hl-table`, `.hl-skeleton` на время чтения и `.hl-empty`, когда ничего нет, `.hl-pop` с `.hl-closing` для того, что открывается и закрывается. Ваша таблица стилей после неё побеждает. `harnessly app validate` предупреждает об инлайн-`style=`, нативном `<select>` и цвете, записанном вместо токена (файл и строка); `--strict` считает предупреждения.
+
 | Токен | Назначение | Светлая | Тёмная |
 | --- | --- | --- | --- |
 | `--t-bg` | Страница | `#ffffff` | `#141416` |
