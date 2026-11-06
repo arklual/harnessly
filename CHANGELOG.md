@@ -57,6 +57,12 @@ All notable changes to this project are documented here. The format follows
   one skeleton, hover and press), analytics periods of 24 hours, 7 and 30 days or any dates kept in the address,
   sortable and searchable tables, and the «Инструменты» screen over `GET /api/orgs/{org}/tools` — which MCP servers
   and skills the agents call, how often, with errors and who calls (HRN-770, HRN-771).
+- Installer for a company network: `--check` looks at the machine before installing and changes nothing, `--ca-file`,
+  `--proxy`, `--no-proxy`, `--mirror`, `--npm-registry` and `--pip-index` reach every component (`SSL_CERT_FILE`,
+  `NODE_EXTRA_CA_CERTS`, `NO_PROXY`, and the container profile's mounts), the hub installer tells a Docker daemon that
+  already runs from one it can start of its own (`--docker external|own|auto`), `--offline DIR` installs from a bundle
+  that `scripts/make-offline-bundle.sh` builds, every step goes to a journal, and running again changes nothing that is
+  already right. `harnessly install` runs it with the check first (HRN-742).
 - MCP servers in Settings → Connections: a catalog of well-known remote MCP servers (Atlassian, Linear, Notion, Sentry,
   GitHub, Stripe, …) and any MCP URL, streamable HTTP or legacy SSE. The runtime finds how a server signs in: the
   service's own sign-in in a popup (OAuth with dynamic registration and PKCE), a pasted token, or nothing. Every Claude

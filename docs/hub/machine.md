@@ -379,6 +379,24 @@ The hub's `machine` image holds `harnessly-agent` and `harnessly-runtime` in `/u
 
 To apply a policy to a container machine, mount a file at `/etc/harnessly/policy.toml`.
 
+## Company network, a check before installing, closed networks
+
+Both installers (`install.sh` for a single machine, the hub's `/install` for a hub machine) take the same network options. Without them nothing changes.
+
+| Option | What it does |
+|---|---|
+| `--check` | Looks and changes nothing: the system, curl/tar, tmux and git, free disk, the port, the service manager, Docker, and whether the network works. A failure says what to give: `--ca-file` for a company CA, `--proxy` or `--mirror` for a closed network, `--offline` for none |
+| `--ca-file FILE` | The company CA. Every component gets `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO` and `REQUESTS_CA_BUNDLE`; the container profile mounts the file read-only |
+| `--proxy URL`, `--no-proxy LIST` | `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` for every component. `127.0.0.1`, `localhost` and `::1` (and the hub's host) always go direct |
+| `--mirror URL` | Release files from `URL/vX.Y.Z/…` (and `URL/latest.txt`) instead of github.com. `--npm-registry` and `--pip-index` set the package sources |
+| `--offline DIR` | Nothing is downloaded: the programs come from `DIR` (see below) |
+| `--docker external\|own\|auto` | Hub installer, container profile. `external` uses only a daemon that already runs; `own` and `auto` start a private `dockerd` under `~/.harnessly/docker` when none runs (root and `dockerd` are needed). A daemon that runs is never touched |
+| `--log FILE` | The step journal; by default `install.log` in the data folder (`~/.harnessly`) |
+
+`harnessly install` runs the single-machine installer with a check first and passes every option on. The settings are written once, into a marked block of `~/.config/harnessly/env` (and the `runtime.env` and `agent.env` of the hub installer); running the installer again replaces the block and updates in place.
+
+**Offline bundle.** On a machine with the internet, `scripts/make-offline-bundle.sh X.Y.Z [OUT] [linux_amd64 …]` downloads the release archives, checks them against `checksums.txt` and writes `harnessly-offline-X.Y.Z.tar`; `scripts/make-offline-bundle.sh --hub https://hub.example.com` makes the same from a hub (its `/install` and a copy of `/dl`). Copy the `.tar` over, unpack it and run `sh install.sh --offline .`. tmux and git are not in the bundle, and a hub machine still has to reach its hub to register. The bundle is a build output and is not committed.
+
 ## Upgrade, move and remove
 
 - **Updates by themselves**: the runtime compares its programs (`harnessly-runtime`, `harnessly-agent`, the `harnessly`

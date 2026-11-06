@@ -268,6 +268,21 @@ passes SIGTERM/SIGINT on to the children and collects orphaned processes. It nev
 machine.json at each start, so the machine stays in its hub under the same id. Restarts and the last end of each
 process are noted in supervisor.json of the data folder.
 `,
+	"install": `harnessly install [--check] [--script FILE] [installer options]
+
+Installs harnessly on this machine with the installer script, after checking the environment (HARNESSLY_PREFLIGHT=1):
+the system, curl/tar, tmux and git, free disk, the port, the service manager, Docker, and whether the network works
+(a company CA, a proxy). Every step goes to a journal (install.log in the data folder, --log FILE for another). --check
+only checks and changes nothing. The script comes from --script, $HARNESSLY_INSTALL_SCRIPT, DIR/install.sh of
+--offline DIR, the --mirror, or the public address.
+
+  --ca-file FILE     company CA (SSL_CERT_FILE, NODE_EXTRA_CA_CERTS and others for every component)
+  --proxy URL        HTTPS proxy; --no-proxy LIST adds hosts that go direct (localhost always does)
+  --mirror URL       a copy of the release files; --npm-registry URL, --pip-index URL for the packages
+  --offline DIR      an offline bundle (scripts/make-offline-bundle.sh builds one); nothing is downloaded
+  --check            look only
+Running it again updates in place and doubles nothing. Other options go to the script (install.sh --help).
+`,
 	"connections": connectionsHelp,
 	"issues":      connectionsHelp,
 	"issue":       connectionsHelp,
