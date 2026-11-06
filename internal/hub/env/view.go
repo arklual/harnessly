@@ -103,6 +103,8 @@ type LayerView struct {
 	Counts    KindCounts  `json:"counts"`
 	Items     []EntryItem `json:"items"`
 	Groups    []GroupView `json:"groups"`
+	// Presets are the named sets of the layer's groups.
+	Presets []PresetView `json:"presets"`
 }
 
 // TeamRef names a team an audience may list.
