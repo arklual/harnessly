@@ -657,7 +657,7 @@ e2e-smoke:
     DEBIAN_FRONTEND: noninteractive
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends tmux git
-    - corepack enable
+    - npm install -g pnpm@11.21.0 >/dev/null  # the Playwright image's Node has no corepack
     - cd web
     - pnpm config set store-dir "$CI_PROJECT_DIR/.cache/pnpm"
     - pnpm install --frozen-lockfile --prefer-offline
