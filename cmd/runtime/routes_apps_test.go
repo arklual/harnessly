@@ -351,3 +351,34 @@ func TestAppEnableWarnsOverTheInstructionsBudget(t *testing.T) {
 		t.Errorf("an app over the budget is still on: %v", conv.Apps)
 	}
 }
+
+func TestWithoutSlotsStripsSlotViewsAndBranding(t *testing.T) {
+	list := []appView{{
+		ID:       "example-corp.slots",
+		Targets:  []string{"pane", "settings", "branding"},
+		Branding: &apps.Branding{Name: "Example"},
+		Views: []appViewEntry{
+			{ID: "main", Targets: []string{"pane"}},
+			{ID: "s", Targets: []string{"settings"}},
+			{ID: "both", Targets: []string{"pane", "onboarding"}},
+		},
+	}}
+	got := withoutSlots(list)[0]
+	if got.Branding != nil || len(got.Targets) != 1 || got.Targets[0] != "pane" {
+		t.Fatalf("app: %+v", got)
+	}
+	if len(got.Views) != 2 || got.Views[0].ID != "main" || got.Views[1].ID != "both" || len(got.Views[1].Targets) != 1 {
+		t.Fatalf("views: %+v", got.Views)
+	}
+}
+
+func TestUISlotsFlag(t *testing.T) {
+	t.Setenv("HARNESSLY_UI_SLOTS", "")
+	if uiSlotsOn() {
+		t.Fatal("slots are off by default")
+	}
+	t.Setenv("HARNESSLY_UI_SLOTS", "ON")
+	if !uiSlotsOn() {
+		t.Fatal("slots are on")
+	}
+}

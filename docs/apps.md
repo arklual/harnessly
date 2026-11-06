@@ -642,6 +642,26 @@ What stays open, and cannot be closed by this wall:
 A dev install whose source folder is missing when the chat starts has no bind (bwrap cannot bind what is not there); the hook
 still refuses its being made.
 
+## Slots of the interface (HRN-753)
+
+A package can fill places of the interface itself, with no React and no fork. The places are targets of a view, in the
+same `views` list as the pane and chat views, and the view runs in the same sandboxed frame with the same bridge: its
+rights are the manifest's `permissions`, checked by the core.
+
+| Target | Where it shows | View fields it reads |
+| --- | --- | --- |
+| `settings` | a block on Settings → Extensions | `label`, `icon`, `title` |
+| `onboarding` | a step of «First steps» on the same page; the view calls `hl.slot.done()` when it is finished | `label`, `icon`, `order` |
+| `object-action` | a button at an object: a `machine` (Settings → Machines) or a `chat`; the object is `hl.context.data.object` (`{kind, id, name}`) | `objects` (the kinds it is for; all when absent) |
+| `hub-settings` | a page of the hub's settings | declared and checked, not drawn yet (the hub has no apps host) |
+| `branding` | not a view: the app's `branding` block (`name`, `accent` as `#rrggbb`, `supportUrl`, `tagline`) sets the page title and the accent | |
+
+The slots are off until the runtime starts with `HARNESSLY_UI_SLOTS=on`: without it a slot view is not offered, `open` for
+a slot target answers 403 `slots-off`, and the branding is ignored, so the interface looks as it did. A view that fails to
+load or throws is held by a boundary of its own: the block says it failed and offers a retry, the page stays.
+
+`examples/ext-ui-slots` in the repository fills all of them with a neutral name (`example-corp`).
+
 ## Examples
 
 - [`apps/mr-review`](apps/mr-review): review without edits, a comment in the MR only after the person confirms; `evals/no-edits.json` is a check to copy for `harnessly app eval`.

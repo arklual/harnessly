@@ -500,5 +500,11 @@
   "next.settings.voice.words.problem.heardLong": "A variant is too long",
   "next.settings.voice.words.problem.heardMany": "There are too many variants",
   "next.settings.section.browser": "Browser",
-  "next.settings.lead.browser": "Browser profiles, project access and Chrome security on this machine."
+  "next.settings.lead.browser": "Browser profiles, project access and Chrome security on this machine.",
+  "next.settings.section.extensions": "Extensions",
+  "next.settings.lead.extensions": "What the installed packages add: their settings and first steps",
+  "next.slot.failed": "This extension did not open",
+  "next.slot.steps": "First steps",
+  "next.slot.stepsFoot": "{done} of {all} done",
+  "next.slot.actions": "Actions for {name}"
 }

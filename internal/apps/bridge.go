@@ -66,6 +66,7 @@ var methodPermission = map[string]string{
 	"harnessly/data.set":            "",
 	"harnessly/ui.toast":            "",
 	"harnessly/ui.confirm":          "",
+	"harnessly/slot.done":           "",
 	"harnessly/sinopia.document":    "sinopia.read",
 	"harnessly/sinopia.selection":   "sinopia.read",
 	"harnessly/sinopia.node":        "sinopia.read",
