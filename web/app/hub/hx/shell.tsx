@@ -242,9 +242,7 @@ const Workspace = ({ onPick }: { onPick: () => void }) => {
     try {
       const slug = scope.kind === 'org' ? 'all' : scope.tenant.slug;
       const list = await api.machinesList(shell.org.slug, { scope: slug });
-      const on = list.groups
-        .flatMap((g) => g.machines)
-        .filter((m) => m.mine && canOpen(m));
+      const on = list.groups.flatMap((g) => g.machines).filter((m) => m.mine && canOpen(m));
       if (on.length === 1) {
         const { url } = await api.openMachine(on[0].id);
         window.location.assign(withBase(url));
@@ -280,7 +278,11 @@ const Workspace = ({ onPick }: { onPick: () => void }) => {
 };
 
 // The sidebar footer is narrow: the role goes there in one word, the full title stays in the tooltip.
-const SHORT_ROLE: Record<keyof typeof ROLE_LABEL, string> = { admin: 'Админ', lead: 'Руководитель', member: 'Участник' };
+const SHORT_ROLE: Record<keyof typeof ROLE_LABEL, string> = {
+  admin: 'Админ',
+  lead: 'Руководитель',
+  member: 'Участник',
+};
 
 const User = () => {
   const { shell } = useOrg();
