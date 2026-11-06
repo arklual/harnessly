@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Model profiles without a rebuild (`RUNTIME_PROFILES_FILE`, `RUNTIME_PROFILES_ADAPTER_URL`, `RUNTIME_PROFILES_SECRET_CMD`, off by
+  default): a file or an adapter adds profiles to the built-in presets or replaces one by id; address, API format, key as
+  a reference to a safe secret, limits and prices. See `docs/model-profiles.md`.
 - Extension frame of the hub (`HUB_EXTENSIONS`, `HUB_EXTENSIONS_FILE`, off by default): adapters registered by config
   with a token file and an expected protocol, describe handshake, timeouts, retries with an idempotency key, a circuit
   breaker, their state in `hub doctor` and `/api/capabilities`, a Go SDK (`extsdk`) and a TypeScript example. The machine
