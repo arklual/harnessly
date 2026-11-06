@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 )
 
 // A package on disk: the manifest plus the files it names. Every path the manifest names stays inside the package (no
@@ -49,9 +51,54 @@ type MCPServer struct {
 }
 
 // loads counts the full reads of a package (a test watches that a repeated call does not make another).
+var loads atomic.Int64
+
+type cachedPackage struct {
+	stamp string
+	pkg   *Package
+	ps    Problems
+}
+
+var packageCache sync.Map // abs dir -> cachedPackage
+
+// packageStamp is what a package read depends on without walking its files: the manifest, .mcp.json, the plugin's
+// manifest and the package's top folder (a part of a plugin appearing in it). Size and modification time of each.
+func packageStamp(dir string) string {
+	var b strings.Builder
+	for _, rel := range []string{".", ManifestPath, ".mcp.json", ".claude-plugin/plugin.json"} {
+		info, err := os.Stat(filepath.Join(dir, rel))
+		if err != nil {
+			b.WriteString("-;")
+			continue
+		}
+		fmt.Fprintf(&b, "%d:%d;", info.Size(), info.ModTime().UnixNano())
+	}
+	return b.String()
+}
+
+// CachedPackage is LoadPackage for a caller that asks again and again (every tool call, every Sinopia call, every row of
+// a list): the package is read once and kept until the stamp of its manifest files changes. The Package it returns is
+// shared: read it, do not change it.
+func CachedPackage(dir string) (*Package, Problems) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return LoadPackage(dir)
+	}
+	stamp := packageStamp(abs)
+	if v, ok := packageCache.Load(abs); ok {
+		if c := v.(cachedPackage); c.stamp == stamp {
+			return c.pkg, c.ps
+		}
+	}
+	pkg, ps := LoadPackage(abs)
+	packageCache.Store(abs, cachedPackage{stamp: stamp, pkg: pkg, ps: ps})
+	return pkg, ps
+}
+
 // LoadPackage reads the package in dir and checks it whole. The package comes back whenever the manifest could be read,
 // with the problems found; nil means there is no manifest to read.
 func LoadPackage(dir string) (*Package, Problems) {
+	loads.Add(1)
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, Problems{{Message: err.Error()}}

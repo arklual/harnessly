@@ -78,7 +78,7 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 	}
 	v.MCPServers = []string{}
 	v.PluginParts = []string{}
-	if pkg, _ := apps.LoadPackage(a.Dir); pkg != nil {
+	if pkg, _ := apps.CachedPackage(a.Dir); pkg != nil {
 		for name := range pkg.MCP {
 			v.MCPServers = append(v.MCPServers, name)
 		}

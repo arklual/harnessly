@@ -208,7 +208,17 @@ func ParseManifest(raw []byte) (*Manifest, Problems) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&m); err != nil {
-		return nil, Problems{{Message: decodeMessage(raw, err)}}
+		msg := decodeMessage(raw, err)
+		if strings.HasPrefix(msg, "unknown field") {
+			// A field this host does not know: before saying so, read the range the app asks for. An app written for a
+			// newer harnessly gets the version it needs, not a complaint about its fields.
+			if rng, text := peekRange(raw); rng != nil {
+				if v := rng.lowest(); v != "" {
+					return nil, Problems{{Path: "harnessly", Message: fmt.Sprintf("this app asks for harnessly %s and has a field this version does not know (%s): it needs harnessly %s", text, msg, v)}}
+				}
+			}
+		}
+		return nil, Problems{{Message: msg}}
 	}
 	if dec.More() {
 		return nil, Problems{{Message: "the file holds more than one JSON value"}}
@@ -628,4 +638,30 @@ func sortedKeys(m map[string]bool) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// peekRange reads the harnessly field of a manifest before the strict parse, whatever else the manifest holds; nil when
+// there is none or it is not a range.
+func peekRange(raw []byte) (Range, string) {
+	var head struct {
+		Harnessly string `json:"harnessly"`
+	}
+	if json.Unmarshal(raw, &head) != nil || head.Harnessly == "" {
+		return nil, ""
+	}
+	rng, err := ParseRange(head.Harnessly)
+	if err != nil {
+		return nil, ""
+	}
+	return rng, head.Harnessly
+}
+
+// HostAllows says whether the host version is in the range the manifest in raw asks for; true when the manifest names
+// none (the strict parse says what is wrong with it).
+func HostAllows(raw []byte, host string) (ok bool, wanted string) {
+	rng, text := peekRange(raw)
+	if rng == nil {
+		return true, ""
+	}
+	return rng.Allows(host), text
 }
