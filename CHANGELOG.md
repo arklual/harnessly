@@ -16,6 +16,12 @@ All notable changes to this project are documented here. The format follows
 - Model profiles without a rebuild (`RUNTIME_PROFILES_FILE`, `RUNTIME_PROFILES_ADAPTER_URL`, `RUNTIME_PROFILES_SECRET_CMD`, off by
   default): a file or an adapter adds profiles to the built-in presets or replaces one by id; address, API format, key as
   a reference to a safe secret, limits and prices. See `docs/model-profiles.md`.
+- The hub behind a reverse proxy and under a path: `HUB_PUBLIC_URL=https://example.com/harnessly` (and `HUB_AGENT_URL`). Routes, links,
+  cookies (`Path`, `__Secure-` name under https), the web client and the machines' dial follow the path; the hub answers
+  with or without the prefix. Without a path nothing changes. See `docs/hub/proxy.md`.
+- `hub doctor` checks the database and its migrations, the sites' S3 bucket, OpenID providers, the public address, the
+  proxy settings and the clock; problems and startup errors carry a code (`HUB-…`), what to do and a link
+  (`docs/hub/doctor.md`). `--offline` skips what needs the public address.
 - Extension frame of the hub (`HUB_EXTENSIONS`, `HUB_EXTENSIONS_FILE`, off by default): adapters registered by config
   with a token file and an expected protocol, describe handshake, timeouts, retries with an idempotency key, a circuit
   breaker, their state in `hub doctor` and `/api/capabilities`, a Go SDK (`extsdk`) and a TypeScript example. The machine

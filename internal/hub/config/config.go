@@ -11,6 +11,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,10 +30,70 @@ const (
 	SignupInvite      = "invite"
 )
 
+// parseBaseURL reads http(s)://host[:port][/path]: the URL and its path without a trailing slash ("" at the root). A
+// query, a fragment, a login, an empty segment or a dot segment is refused: the path becomes a prefix of routes and
+// cookies, so it must be one plain thing.
+func parseBaseURL(raw string) (*url.URL, string, error) {
+	u, err := url.Parse(raw)
+	switch {
+	case err != nil:
+		return nil, "", err
+	case u.Scheme != "http" && u.Scheme != "https":
+		return nil, "", errors.New("the scheme is http or https")
+	case u.Host == "":
+		return nil, "", errors.New("no host")
+	case u.RawQuery != "" || u.Fragment != "" || u.User != nil || u.RawPath != "":
+		return nil, "", errors.New("no query, fragment, login or escapes")
+	}
+	base := strings.TrimRight(u.Path, "/")
+	if base != "" {
+		if first, _, _ := strings.Cut(base[1:], "/"); slices.Contains(reservedFirstSegments, first) {
+			return nil, "", fmt.Errorf("/%s is a path of the hub itself", first)
+		}
+		for _, seg := range strings.Split(base[1:], "/") {
+			if seg == "" || seg == "." || seg == ".." || strings.ContainsAny(seg, "\\ ;%") {
+				return nil, "", errors.New("the path is plain segments like /harnessly")
+			}
+		}
+	}
+	return u, base, nil
+}
+
+// reservedFirstSegments are the paths the hub answers at its root: a base path starting with one would be ambiguous.
+var reservedFirstSegments = []string{"api", "agent", "dl", "m", "assets", "sites", "healthz", "readyz", "signin", "invite"}
+
+// CookiePath is the Path of the hub's cookies: the base path, or / at the root of the host.
+func (c *Config) CookiePath() string {
+	if c.BasePath == "" {
+		return "/"
+	}
+	return c.BasePath
+}
+
+// CookiePrefix is the name prefix a Secure cookie of the hub carries. __Host- needs Path=/, so under a base path the
+// weaker __Secure- is what a browser can still be held to.
+func (c *Config) CookiePrefix() string {
+	switch {
+	case !c.Secure:
+		return ""
+	case c.BasePath != "":
+		return "__Secure-"
+	default:
+		return "__Host-"
+	}
+}
+
 // Config is the validated configuration of one hub process.
 type Config struct {
-	Listen    string
-	PublicURL string // no trailing slash
+	Listen string
+	// PublicURL is the address people open the hub at, without a trailing slash. It may carry a path
+	// (https://example.com/harnessly) when a reverse proxy serves the hub under one: every link the hub builds starts with it.
+	PublicURL string
+	// Origin is PublicURL without the path: what a browser calls the origin (sign-in with a passkey is bound to it).
+	Origin string
+	// BasePath is the path of PublicURL ("/harnessly"), "" when the hub is at the root of its host. A request may come
+	// with it or without (the proxy may strip it); the hub answers both.
+	BasePath string
 	// Host is the public URL's host (with :port when not default), lower-case: what a machine signs its dial for.
 	Host string
 	// Secure is whether the public URL is https: cookies carry Secure and the __Host- prefix.
@@ -344,13 +405,15 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 
 	// Public URL: the one required setting.
 	raw := strings.TrimRight(get("HUB_PUBLIC_URL"), "/")
-	switch u, err := url.Parse(raw); {
+	switch u, base, err := parseBaseURL(raw); {
 	case raw == "":
 		bad("HUB_PUBLIC_URL is required, e.g. https://hub.example.com")
-	case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil:
-		bad("HUB_PUBLIC_URL must be http(s)://host[:port] without a path, got %q", raw)
+	case err != nil:
+		bad("HUB_PUBLIC_URL must be http(s)://host[:port][/path], got %q (%v)", raw, err)
 	default:
 		c.PublicURL = raw
+		c.Origin = u.Scheme + "://" + u.Host
+		c.BasePath = base
 		c.Host = strings.ToLower(u.Host)
 		c.Secure = u.Scheme == "https"
 		if c.RPID == "" {
@@ -361,9 +424,9 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	// The machines' address: the public one unless HUB_AGENT_URL says otherwise.
 	c.AgentURL, c.AgentHost, c.AgentSecure = c.PublicURL, c.Host, c.Secure
 	if raw := strings.TrimRight(get("HUB_AGENT_URL"), "/"); raw != "" {
-		switch u, err := url.Parse(raw); {
-		case err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil:
-			bad("HUB_AGENT_URL must be http(s)://host[:port] without a path, got %q", raw)
+		switch u, _, err := parseBaseURL(raw); {
+		case err != nil:
+			bad("HUB_AGENT_URL must be http(s)://host[:port][/path], got %q (%v)", raw, err)
 		default:
 			c.AgentURL, c.AgentHost, c.AgentSecure = raw, strings.ToLower(u.Host), u.Scheme == "https"
 		}

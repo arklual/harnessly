@@ -56,6 +56,20 @@ func (db *DB) Driver() Driver { return db.driver }
 
 // Open connects to a sqlite:///path or postgres:// URL and applies the migrations.
 func Open(ctx context.Context, databaseURL string) (*DB, error) {
+	db, err := Connect(ctx, databaseURL)
+	if err != nil {
+		return nil, err
+	}
+	if err := db.Migrate(ctx); err != nil {
+		db.sql.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+// Connect is Open without the migrations: it connects and pings, and changes nothing (`hub doctor` reads the state of
+// a database this way). A sqlite file that does not exist is made.
+func Connect(ctx context.Context, databaseURL string) (*DB, error) {
 	u, err := url.Parse(databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("database url: %w", err)
@@ -100,10 +114,6 @@ func Open(ctx context.Context, databaseURL string) (*DB, error) {
 	if err := db.sql.PingContext(ctx); err != nil {
 		db.sql.Close()
 		return nil, fmt.Errorf("database: %w", err)
-	}
-	if err := db.Migrate(ctx); err != nil {
-		db.sql.Close()
-		return nil, err
 	}
 	return db, nil
 }
@@ -185,6 +195,55 @@ func (db *DB) Tx(ctx context.Context, fn func(s Store) error) error {
 		return err
 	}
 	return t.Commit()
+}
+
+// PendingMigrations names the embedded migrations not applied yet, and Unknown the applied versions this build has no
+// file for (the database was last written by a newer hub). It writes nothing.
+func (db *DB) PendingMigrations(ctx context.Context) (pending []string, unknown []int, err error) {
+	applied := map[int]bool{}
+	rows, qerr := db.Query(ctx, `SELECT version FROM schema_migrations`)
+	if qerr != nil {
+		// No table yet: nothing is applied (a new database); any other failure shows at the next step.
+		if _, perr := db.Query(ctx, `SELECT 1`); perr != nil {
+			return nil, nil, qerr
+		}
+	} else {
+		for rows.Next() {
+			var v int
+			if err := rows.Scan(&v); err != nil {
+				rows.Close()
+				return nil, nil, err
+			}
+			applied[v] = true
+		}
+		if err := rows.Close(); err != nil {
+			return nil, nil, err
+		}
+	}
+	entries, err := migrationFiles.ReadDir("migrations")
+	if err != nil {
+		return nil, nil, err
+	}
+	known := map[int]bool{}
+	for _, e := range entries {
+		version, _, _ := strings.Cut(e.Name(), "_")
+		v, err := strconv.Atoi(version)
+		if err != nil {
+			return nil, nil, fmt.Errorf("migration %s: the name must start with a number", e.Name())
+		}
+		known[v] = true
+		if !applied[v] {
+			pending = append(pending, e.Name())
+		}
+	}
+	for v := range applied {
+		if !known[v] {
+			unknown = append(unknown, v)
+		}
+	}
+	sort.Strings(pending)
+	sort.Ints(unknown)
+	return pending, unknown, nil
 }
 
 // Migrate applies the embedded migrations not applied yet, in order.

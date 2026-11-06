@@ -89,8 +89,8 @@ func TestLoadErrors(t *testing.T) {
 		want string
 	}{
 		"no public url":       {map[string]string{}, "HUB_PUBLIC_URL is required"},
-		"public url path":     {map[string]string{"HUB_PUBLIC_URL": "https://h.example.com/app"}, "without a path"},
-		"public url scheme":   {map[string]string{"HUB_PUBLIC_URL": "ftp://h.example.com"}, "without a path"},
+		"public url path":     {map[string]string{"HUB_PUBLIC_URL": "https://h.example.com/api"}, "path of the hub itself"},
+		"public url scheme":   {map[string]string{"HUB_PUBLIC_URL": "ftp://h.example.com"}, "http(s)://host"},
 		"edition":             {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_EDITION": "saas"}, "HUB_EDITION"},
 		"signup":              {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_SIGNUP": "closed"}, "HUB_SIGNUP"},
 		"database":            {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_DATABASE_URL": "mysql://x"}, "HUB_DATABASE_URL"},
@@ -442,7 +442,7 @@ func TestFeatureLists(t *testing.T) {
 		want string
 	}{
 		"feature name":    {with("HUB_FEATURES_FORCE", "Bad Name"), "not a feature name"},
-		"agent url path":  {with("HUB_AGENT_URL", "https://a.example.com/x"), "HUB_AGENT_URL"},
+		"agent url query": {with("HUB_AGENT_URL", "https://a.example.com/x?y=1"), "HUB_AGENT_URL"},
 		"agent url bogus": {with("HUB_AGENT_URL", "nope"), "HUB_AGENT_URL"},
 	} {
 		if _, err := Load(env(tc.env)); err == nil || !strings.Contains(err.Error(), tc.want) {
@@ -467,5 +467,39 @@ func TestLoadMRSource(t *testing.T) {
 	}
 	if c, err := Load(env(map[string]string{"HUB_PUBLIC_URL": "http://h"})); err != nil || c.MRSourceURL != "" {
 		t.Errorf("off by default: %v %+v", err, c)
+	}
+}
+
+func TestPublicURLWithAPath(t *testing.T) {
+	smtp := map[string]string{"HUB_SMTP_URL": "smtp://mail.example.com"}
+	load := func(url string) (*Config, error) {
+		m := map[string]string{"HUB_PUBLIC_URL": url}
+		for k, v := range smtp {
+			m[k] = v
+		}
+		return Load(env(m))
+	}
+	c, err := load("https://Example.com/harnessly/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.PublicURL != "https://Example.com/harnessly" || c.Origin != "https://Example.com" || c.BasePath != "/harnessly" || c.Host != "example.com" {
+		t.Errorf("urls: %q %q %q %q", c.PublicURL, c.Origin, c.BasePath, c.Host)
+	}
+	if c.CookiePath() != "/harnessly" || c.CookiePrefix() != "__Secure-" {
+		t.Errorf("cookies: %q %q", c.CookiePath(), c.CookiePrefix())
+	}
+	root, err := load("https://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root.BasePath != "" || root.CookiePath() != "/" || root.CookiePrefix() != "__Host-" || root.PublicURL != root.Origin {
+		t.Errorf("at the root nothing changes: %+v", root)
+	}
+	for _, bad := range []string{"https://example.com/api", "https://example.com/m/x", "https://example.com/a//b", "https://example.com/a/../b",
+		"https://example.com/h?x=1", "https://example.com/h#top", "https://example.com/a%2Fb", "https://example.com/a b"} {
+		if _, err := load(bad); err == nil {
+			t.Errorf("%s was accepted", bad)
+		}
 	}
 }

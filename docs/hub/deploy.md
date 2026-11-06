@@ -187,7 +187,7 @@ secret; it exits with 2 and every problem it found when the settings are wrong. 
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `HUB_PUBLIC_URL` | — (required) | The address people use, `http(s)://host[:port]`, no path. What providers call back, what machines dial, what cookies are bound to. `https` makes cookies `Secure` and `__Host-` prefixed |
+| `HUB_PUBLIC_URL` | — (required) | The address people use, `http(s)://host[:port][/path]`. What providers call back, what machines dial, what cookies are bound to. `https` makes cookies `Secure` and `__Host-` prefixed (`__Secure-` under a path). A path means the hub sits under it behind a proxy: [proxy.md](proxy.md) |
 | `HUB_LISTEN` | `0.0.0.0:8040` | Where the hub listens |
 | `HUB_DATA_DIR` | `/var/lib/harnessly-hub` | The SQLite file and, unless `HUB_SECRET_KEY` is set, `secret_key`: what the spaces' SSH keys are sealed with |
 | `HUB_DATABASE_URL` | SQLite in the data folder | `sqlite:///path` or `postgres://user:pass@host/db` |
@@ -430,6 +430,9 @@ servers that trusted it have to be given their space's key.
   account; `HUB_TRUSTED_PROXIES` decides whose `X-Forwarded-For` is believed.
 
 ## Troubleshooting
+
+`hub doctor` checks the database, migrations, S3, OpenID providers, the public address, the proxy and the clock, and prints a
+code with what to do for each problem ([doctor.md](doctor.md)). Behind a proxy or under a path: [proxy.md](proxy.md).
 
 | Symptom | Look at |
 | --- | --- |

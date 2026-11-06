@@ -10,6 +10,7 @@ import { useOrg } from '../org/context';
 import { ROLE_LABEL, type TenantRef } from '../org/types';
 import { navOf } from './nav';
 import { Btn, Icon, initial, LayerCtx, usePop } from './ui';
+import { withBase } from '../lib/base';
 
 const Switcher = () => {
   const { shell, scope } = useOrg();
@@ -229,7 +230,7 @@ const Workspace = ({ onPick }: { onPick: () => void }) => {
   const go = async () => {
     if (config.proxied) {
       onPick();
-      window.location.assign('/agents/');
+      window.location.assign(withBase('/agents/'));
       return;
     }
     setBusy(true);
@@ -241,7 +242,7 @@ const Workspace = ({ onPick }: { onPick: () => void }) => {
         .filter((m) => m.mine && (m.state === 'online' || m.state === 'idle'));
       if (on.length === 1) {
         const { url } = await api.openMachine(on[0].id);
-        window.location.assign(url);
+        window.location.assign(withBase(url));
         return;
       }
     } catch {
