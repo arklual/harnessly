@@ -219,6 +219,8 @@ func (c *cli) run(args []string) error {
 		return c.upgrade(rest)
 	case "notify":
 		return c.notify(rest)
+	case "selftest":
+		return c.selftest(rest)
 	case "ask":
 		return c.ask(rest)
 	case "widget", "widgets":

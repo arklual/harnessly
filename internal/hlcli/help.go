@@ -53,6 +53,13 @@ INSTALLING A RELEASE
                                     a signed release as one set: what changes and which extensions break (plan), replace,
                                     check and roll back the programs (apply). harnessly upgrade --help
 
+MACHINE
+  harnessly selftest [--agent] [--claude PATH]
+                                    tries what a tab needs from this machine in a throwaway pane: an empty shell is
+                                    seen, a program in it is seen, typed keys reach it; --agent also has a real Claude
+                                    (on haiku; --claude PATH: that binary) ask a question and get its answer; exit 1
+                                    when a step fails
+
 TELEGRAM NOTIFICATIONS (the person's Telegram, connected in Settings → Notifications)
   harnessly notify                  the person's Telegram and any bots of their own: chat, and the person's instruction
                                     of when to write
