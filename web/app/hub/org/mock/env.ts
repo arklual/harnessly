@@ -7,6 +7,7 @@ import type {
   AddCatalogRequest,
   AddEntryRequest,
   AddGroupRequest,
+  ApplyRequest,
   CatalogItem,
   CatalogKind,
   CatalogOwner,
@@ -1013,6 +1014,15 @@ export const envMock = (ctx: MockCtx): EnvApi => ({
     for (const e of entries) if (e.groupId === groupId) e.groupId = '';
     machineCurrent = false;
     return later(undefined, 300);
+  },
+
+  envApply: async (_org, req: ApplyRequest) => {
+    guard(ctx.role, req.layer, req.scopeId);
+    // Three machines: two online, one asleep.
+    const machines = req.layer === 'team' ? 1 : 3;
+    const started = req.when === 'now' ? machines - 1 : 0;
+    if (started > 0) machineCurrent = true;
+    return later({ machines, started, waiting: machines - started }, 400);
   },
 
   envMineSet: async (itemId, off) => {

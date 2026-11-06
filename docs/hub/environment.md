@@ -334,6 +334,7 @@ and a run of the modes `update`, `check` and `sandbox` only if the hub asked tha
 | `GET /api/me/env/machines?space=` | the person | `{machines: MeMachine[]}` |
 | `POST /api/me/env/run?space=` `{mode: 'update' \| 'check', machineId?}` | the person | 202 `{runs: {runId, machineId}[]}` — on every online machine of theirs in the tenant (or the one) |
 | `GET /api/me/env/runs?space=` | the person | `{runs: EnvRunRow[]}` of their machines |
+| `POST /api/orgs/{org}/env/apply` `{layer, scopeId, when: 'now' \| 'next'}` | managers of the layer | 200 `{machines, started, waiting}` — see «Apply on the machines» |
 
 ```ts
 type EnvRunRow = { id: string; machine: { id: string; name: string }; person: { id: string; name: string };
@@ -353,6 +354,20 @@ items in `error` and those `pending` with the ask «положите токен 
 (some machine of theirs in the tenant that serves the setup is not current or has a failed item; a machine with
 `setup: false` is not counted)
 and `machines: MeMachine[]`.
+
+### Apply on the machines
+
+«Применить на машинах» in the editor's head (managers of the layer only) asks every machine the layer reaches for an
+`update` run: the list and, with it, the base package (docs/hub/machine.md, «Base package»). Two choices:
+
+- **«Сейчас»** — a machine online with `environment.setup` runs at once (`started`); the others are marked and run when
+  they next connect (`waiting`).
+- **«При следующем запуске»** — nothing runs now: every machine is marked and runs when it next connects, so nobody's
+  work in progress is touched.
+
+The mark is one row per machine (`env_apply_pending`, the latest ask wins). When a marked machine connects, the hub
+sends its list first and asks for the run a few seconds later; the mark is taken off when the run is asked, and put
+back if the machine refused it. A disabled machine is not counted. The ask is in the layer's history as `env.apply`.
 
 ### Who writes the catalog
 

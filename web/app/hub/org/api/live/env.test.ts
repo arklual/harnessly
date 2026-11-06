@@ -117,6 +117,14 @@ describe('liveEnv', () => {
     expect(seen[2]?.body).toEqual({ on: true, space: 'product' });
   });
 
+  it('applies a layer on its machines', async () => {
+    const seen = answer(200, { machines: 3, started: 2, waiting: 1 });
+    const out = await liveEnv().envApply('acme', { layer: 'tenant', scopeId: 't1', when: 'now' });
+    expect(out).toEqual({ machines: 3, started: 2, waiting: 1 });
+    expect(seen.map((s) => `${s.method} ${s.url}`)).toEqual(['POST /api/orgs/acme/env/apply']);
+    expect(seen[0]?.body).toEqual({ layer: 'tenant', scopeId: 't1', when: 'now' });
+  });
+
   it('turns the hub’s refusals into the codes the screen reads', async () => {
     const cases: [number, string, string][] = [
       [409, 'exists', 'Это уже есть в окружении.'],

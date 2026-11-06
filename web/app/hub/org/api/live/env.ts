@@ -9,6 +9,7 @@ import type {
   EnvRunResponse,
   EnvRunsResponse,
   EnvTryResponse,
+  ApplyResponse,
   GroupResponse,
   MeEnvGroup,
   MeMachinesResponse,
@@ -64,6 +65,7 @@ export const liveEnv = (): EnvApi => ({
   envGroupRemove: async (org, groupId) => {
     await http.del(group(org, groupId));
   },
+  envApply: (org, req) => http.post<ApplyResponse>(orgPath(org, '/env/apply'), req),
   catalogPatch: async (org, itemId, req) =>
     (await http.patch<CatalogItemResponse>(orgPath(org, `/catalog/${encodeURIComponent(itemId)}`), req)).item,
   catalogDelete: async (org, itemId) => {

@@ -3,6 +3,8 @@
 import type {
   AddCatalogRequest,
   AddGroupRequest,
+  ApplyRequest,
+  ApplyResponse,
   EnvGroup,
   MeEnvGroup,
   PatchGroupRequest,
@@ -54,6 +56,8 @@ export interface EnvApi {
   envGroupPatch(org: string, groupId: string, req: PatchGroupRequest): Promise<EnvGroup>;
   /** Removes a group; its entries stay in the layer without a group. */
   envGroupRemove(org: string, groupId: string): Promise<void>;
+  /** «Применить на машинах»: an update run on the machines a layer reaches, now or at their next connection. */
+  envApply(org: string, req: ApplyRequest): Promise<ApplyResponse>;
 
   /** Changes an item of the catalog (its owner layer's managers, the organization's admins); the change shows in every layer that has it. */
   catalogPatch(org: string, itemId: string, req: PatchCatalogRequest): Promise<CatalogItem>;

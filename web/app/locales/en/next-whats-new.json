@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-06x.envGroups.title": "Groups in the environment",
+  "next.whatsNew.2026-11-06x.envGroups.text": "Repositories, skills and MCP in the hub’s «Environment» gather into groups. A required group goes to everyone; an optional one each person turns on for themselves.",
+  "next.whatsNew.2026-11-06x.envApply.title": "«Apply on the machines»",
+  "next.whatsNew.2026-11-06x.envApply.text": "One button in «Environment» updates the team’s machines: now, or at their next start so nobody at work is interrupted.",
   "next.whatsNew.2026-11-06w.chatWidgets.title": "Widgets right in the chat",
   "next.whatsNew.2026-11-06w.chatWidgets.text": "The agent can now draw a chart, a table or an app's card straight in the feed and update it in place while it works: the card under the step changes instead of a new message.",
   "next.whatsNew.2026-11-06w.appsAlways.title": "Plugins that are always on",

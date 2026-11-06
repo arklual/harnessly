@@ -3,6 +3,8 @@
 import { useCallback, useState } from 'react';
 
 import type {
+  ApplyResponse,
+  ApplyWhen,
   CatalogItem,
   CatalogKind,
   CatalogOwner,
@@ -262,6 +264,14 @@ export const useActions = (
     return true;
   };
 
+  /** «Применить на машинах»: an update on every machine the layer reaches, now or at its next start. */
+  const applyMachines = async (t: Target, when: ApplyWhen): Promise<boolean> => {
+    const out = await run(() => api.envApply(org, { layer: t.layer, scopeId: t.scopeId, when }));
+    if (!out) return false;
+    notice.say(applyText(out, when));
+    return true;
+  };
+
   const addGroup = (t: Target, name: string): Promise<boolean> =>
     change(
       () => api.envGroupAdd(org, { layer: t.layer, scopeId: t.scopeId, name }),
@@ -407,6 +417,7 @@ export const useActions = (
     reorder,
     copy,
     run,
+    applyMachines,
     addGroup,
     patchGroup,
     removeGroup,
@@ -416,3 +427,15 @@ export const useActions = (
 };
 
 export type Actions = ReturnType<typeof useActions>;
+
+const machines = (n: number) => `${n} ${plural(n, 'машине', 'машинах', 'машинах')}`;
+
+/** What the toast says after «Применить на машинах». */
+export const applyText = (out: ApplyResponse, when: ApplyWhen): string => {
+  if (out.machines === 0) return 'Здесь пока нет машин — применится, когда они подключатся';
+  if (when === 'next') return `Применится на ${machines(out.machines)} при следующем запуске`;
+  if (out.waiting === 0) return `Применяем на ${machines(out.started)}`;
+  if (out.started === 0)
+    return `Машины не в сети — применится на ${machines(out.waiting)} при следующем запуске`;
+  return `Применяем на ${machines(out.started)}, ещё на ${machines(out.waiting)} — при следующем запуске`;
+};

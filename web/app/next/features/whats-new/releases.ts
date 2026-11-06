@@ -13,6 +13,13 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-06x',
+    items: [
+      { key: 'envGroups', icon: 'folder' },
+      { key: 'envApply', icon: 'rotate-cw' },
+    ],
+  },
+  {
     id: '2026-11-06w',
     items: [
       { key: 'chatWidgets', icon: 'layout-grid' },

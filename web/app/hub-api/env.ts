@@ -113,6 +113,12 @@ export type PatchGroupRequest = {
 };
 export type GroupResponse = { group: EnvGroup };
 
+// POST /api/orgs/{org}/env/apply → 200: «Применить на машинах». `now` runs an update on the machines online now, the
+// rest when they next connect; `next` waits for the next connection on every machine.
+export type ApplyWhen = 'now' | 'next';
+export type ApplyRequest = { layer: EnvLayerKind; scopeId: string; when: ApplyWhen };
+export type ApplyResponse = { machines: number; started: number; waiting: number };
+
 // How many machines put an item in, keep it without being able to load it yet, or failed it; `message` is the first
 // reason a machine gave (a missing secret, an unsupported source).
 export type ItemDelivery = { ok: number; pending: number; error: number; message: string | null };

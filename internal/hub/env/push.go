@@ -87,13 +87,15 @@ type PushDeps struct {
 // Pusher keeps the environment lists of the machines current: it computes each machine's list, sends env.set when the
 // list changed, and sends it again every pass while the machine reports another hash.
 type Pusher struct {
-	db    *store.DB
-	reg   Caller
-	feat  FeatureGate
-	log   *slog.Logger
-	now   func() time.Time
-	every time.Duration
-	pub   Publisher
+	// afterHello is told of a machine that can do setup runs coming online («При следующем запуске»).
+	afterHello func(machineID string)
+	db         *store.DB
+	reg        Caller
+	feat       FeatureGate
+	log        *slog.Logger
+	now        func() time.Time
+	every      time.Duration
+	pub        Publisher
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -143,9 +145,14 @@ func (p *Pusher) Connected(machineID string, hello hubproto.Hello) {
 		delete(p.held, machineID)
 	}
 	_, ok := p.held[machineID]
+	setup := p.setup[machineID]
+	after := p.afterHello
 	p.mu.Unlock()
 	if ok {
 		p.Kick()
+	}
+	if setup && after != nil {
+		go after(machineID)
 	}
 }
 

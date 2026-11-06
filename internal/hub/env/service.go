@@ -98,13 +98,17 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("GET /api/me/env", s.gate(s.meEnv))
 	mux.Handle("PUT /api/me/env/{itemId}", s.gate(s.putMeEnv))
 	mux.Handle("PUT /api/me/env/groups/{groupId}", s.gate(s.putMeGroup))
+	mux.Handle("POST /api/orgs/{org}/env/apply", s.gate(s.apply))
 	mux.Handle("POST /api/orgs/{org}/env/groups", s.gate(s.addGroup))
 	mux.Handle("PATCH /api/orgs/{org}/env/groups/{groupId}", s.gate(s.patchGroup))
 	mux.Handle("DELETE /api/orgs/{org}/env/groups/{groupId}", s.gate(s.deleteGroup))
 }
 
 // UsePusher gives the service the pusher that remembers what the machines can do (the pusher is made after the service).
-func (s *Service) UsePusher(p *Pusher) { s.push = p }
+func (s *Service) UsePusher(p *Pusher) {
+	s.push = p
+	p.afterHello = s.applyPending
+}
 
 // feature is nil when the feature is on for the organization, ErrNotEnabled otherwise.
 func (s *Service) feature(ctx context.Context, orgID, name string) error {
@@ -354,23 +358,29 @@ func (w *world) whereRu(layer, scopeID string) string {
 
 // machinesIn counts the live machines a scope's environment reaches.
 func (w *world) machinesIn(ctx context.Context, st store.Store, layer, scopeID string) (int, error) {
-	n := 0
+	ms, err := w.machinesOf(ctx, st, layer, scopeID)
+	return len(ms), err
+}
+
+// machinesOf are the machines a scope's environment reaches.
+func (w *world) machinesOf(ctx context.Context, st store.Store, layer, scopeID string) ([]store.Machine, error) {
+	var out []store.Machine
 	for _, sp := range w.tenants {
 		if layer != store.EnvLayerOrg && w.tenantOf(layer, scopeID) != sp.ID {
 			continue
 		}
 		ms, err := st.MachinesBySpace(ctx, sp.ID)
 		if err != nil {
-			return 0, err
+			return nil, err
 		}
 		for _, m := range ms {
 			if layer == store.EnvLayerTeam && m.TeamID != scopeID {
 				continue
 			}
-			n++
+			out = append(out, m)
 		}
 	}
-	return n, nil
+	return out, nil
 }
 
 // record writes the change and the audit entry of one edit, inside the edit's transaction.
