@@ -23,7 +23,7 @@ type ConnectionSource interface {
 func (l *Launcher) connectionEntry(servers map[string]any, name string, srv map[string]any, decl MCPServer, app, session, token, origin string, tokenHeaders []string) {
 	transport := ""
 	ok := false
-	if l.Connections != nil && token != "" && session != "" {
+	if l.Connections != nil && token != "" && session != "" && l.Registry.ConnectionGranted(app, decl.Connection) {
 		transport, ok = l.Connections.Transport(decl.Connection)
 	}
 	if !ok {

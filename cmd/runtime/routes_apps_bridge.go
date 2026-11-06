@@ -270,7 +270,7 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 			return refused(err)
 		}
 		if decl := pkg.MCP[server]; decl.Connection != "" {
-			result, err := callConnectionTool(ctx, mcpFor(d), decl, name, b.Args)
+			result, err := callConnectionTool(ctx, mcpFor(d), reg.ConnectionGranted(sess.App, decl.Connection), decl, name, b.Args)
 			if err != nil {
 				return refused(err)
 			}

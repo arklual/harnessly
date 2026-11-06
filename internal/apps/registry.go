@@ -320,6 +320,7 @@ func (r *Registry) Remove(id string) error {
 		if !a.Dev {
 			_ = os.RemoveAll(filepath.Join(r.Root, "packages", a.ID))
 		}
+		r.dropConnectionGrants(id)
 		return nil
 	}
 	return ErrNotInstalled

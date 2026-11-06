@@ -7,11 +7,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/apps"
+	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/mcpconn"
 )
 
@@ -100,7 +104,7 @@ func TestViewToolCallGoesThroughThePersonsConnection(t *testing.T) {
 		ms   *mcpconn.Service
 		want string
 	}{{sergey, "hello sergey"}, {roma, "hello roma"}} {
-		raw, err := callConnectionTool(context.Background(), c.ms, decl, "whoami", nil)
+		raw, err := callConnectionTool(context.Background(), c.ms, true, decl, "whoami", nil)
 		if err != nil || !strings.Contains(string(raw), c.want) {
 			t.Fatalf("%s: %s %v", c.want, raw, err)
 		}
@@ -111,15 +115,70 @@ func TestViewToolCallGoesThroughThePersonsConnection(t *testing.T) {
 
 	// No connection on this machine: the app waits for it, the call is refused, nothing goes out.
 	empty := mcpconn.New(t.TempDir(), &memSecrets{}, nil)
-	_, err := callConnectionTool(context.Background(), empty, decl, "whoami", nil)
+	_, err := callConnectionTool(context.Background(), empty, true, decl, "whoami", nil)
 	var be *apps.BridgeError
 	if !errors.As(err, &be) || be.Message != apps.ToolRefused || !strings.Contains(be.Detail, "waits for a connection") {
 		t.Fatalf("want a refusal that waits for the connection: %v", err)
+	}
+	if _, err := callConnectionTool(context.Background(), sergey, false, decl, "whoami", nil); !errors.As(err, &be) || !strings.Contains(be.Detail, "waits for a connection") {
+		t.Fatalf("signed in but not agreed to: refused, got %v", err)
+	}
+	if len(*calls) != 2 {
+		t.Fatalf("nothing went out without the agreement: %v", *calls)
 	}
 	if got := waitingConnectionsOf(empty, []string{"linear", "asana"}); strings.Join(got, ",") != "linear,asana" {
 		t.Fatalf("waiting: %v", got)
 	}
 	if got := waitingConnectionsOf(sergey, []string{"linear"}); len(got) != 0 {
 		t.Fatalf("signed in, nothing to wait for: %v", got)
+	}
+}
+
+func TestAppProxyGoesToTheConnectionOnlyWithTheAgreement(t *testing.T) {
+	apps.SetNetwork(apps.DeployNetwork{Internal: []string{"127.0.0.1"}})
+	t.Cleanup(func() { apps.SetNetwork(apps.DeployNetwork{}) })
+	ts, calls := fakeLinear(t, map[string]string{"Bearer tok": "sergey"})
+	data := t.TempDir()
+	cli := &gate.CLIToken{DataDir: data, Headers: []string{"x-cli-token"}}
+	d := deps{DataDir: data, Home: t.TempDir(), CLI: cli}
+	sf := safeFor(d)
+	t.Cleanup(sf.files.Close)
+	if _, _, err := mcpFor(d).Add(context.Background(), mcpconn.AddInput{URL: ts.URL + "/mcp", CatalogID: "linear",
+		Header: &mcpconn.HeaderInput{Name: "Authorization", Value: "Bearer tok"}}); err != nil {
+		t.Fatal(err)
+	}
+	reg := apps.Open(data)
+	pkg := filepath.Join(t.TempDir(), "tracker")
+	if err := apps.Scaffold(pkg, "acme.tracker", "Tracker", "chat"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pkg, ".mcp.json"), []byte(`{"mcpServers":{"linear":{"type":"http","connection":"linear"}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ps, err := reg.Install(pkg, apps.InstallOptions{Dev: true, HostVersion: "0.17.0"}); err != nil {
+		t.Fatalf("%v %v", err, ps)
+	}
+	grant := filepath.Join(data, "app-launch", "aaaaaaaaaaaaaaaa")
+	_ = os.MkdirAll(grant, 0o700)
+	_ = os.WriteFile(filepath.Join(grant, "grant.json"), []byte(`{"apps":["acme.tracker"]}`), 0o600)
+	tok, _ := cli.IssueAgent("aaaaaaaaaaaaaaaa", time.Hour)
+	route := appMCPProxyRoute(d, reg)
+	post := func() *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, "/api/cli/apps/mcp/acme.tracker/linear", strings.NewReader(
+			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami"}}`))
+		r.Header.Set("x-cli-token", tok)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		route.Handler.ServeHTTP(w, r)
+		return w
+	}
+	if w := post(); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "waiting-connection") || len(*calls) != 0 {
+		t.Fatalf("without the agreement: %d %s %v", w.Code, w.Body.String(), *calls)
+	}
+	if err := reg.GrantConnection("acme.tracker", "linear"); err != nil {
+		t.Fatal(err)
+	}
+	if w := post(); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "hello sergey") {
+		t.Fatalf("with the agreement: %d %s", w.Code, w.Body.String())
 	}
 }

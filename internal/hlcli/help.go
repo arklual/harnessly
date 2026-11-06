@@ -81,6 +81,7 @@ APPS (an app is a Claude Code plugin plus harnessly/app.json: instructions, skil
   harnessly app install [DIR]       install a copy of the package on this machine
   harnessly app list | remove ID    the installed apps; uninstall one
   harnessly app enable|disable ID
+  harnessly app connect ID CONNECTION [--off]
                                     turn an app on or off in this chat (the agent gets it when it starts next)
   harnessly app publish [DIR] --channel dev|beta|stable [--team]
                                     publish a new, immutable version on a channel (--team: also to the team's catalog)

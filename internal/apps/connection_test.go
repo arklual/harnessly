@@ -65,6 +65,9 @@ func TestLaunchWithConnectionPointsAtProxyAndHoldsNoToken(t *testing.T) {
 	}
 	l := launcherFor(t, reg, fakeSafe{})
 	l.Connections = fakeConnections{"linear": "http"}
+	if err := reg.GrantConnection("acme.tracker", "linear"); err != nil {
+		t.Fatal(err)
+	}
 	got, err := l.Claude([]string{"acme.tracker"}, baseSettings(t))
 	if err != nil {
 		t.Fatal(err)
@@ -86,6 +89,9 @@ func TestLaunchWaitingForConnectionStillStarts(t *testing.T) {
 	reg, pkg := connectionApp(t, connectionMCP)
 	if _, ps, err := reg.Install(pkg, InstallOptions{Dev: true, HostVersion: "0.17.0"}); err != nil {
 		t.Fatalf("%v %v", err, ps)
+	}
+	if err := reg.GrantConnection("acme.tracker", "linear"); err != nil {
+		t.Fatal(err)
 	}
 	for name, conns := range map[string]ConnectionSource{"no connection": fakeConnections{}, "no source": nil} {
 		l := launcherFor(t, reg, fakeSafe{})
@@ -110,5 +116,62 @@ func TestPackageConnections(t *testing.T) {
 	pkg, _ := LoadPackage(pkgDir)
 	if got := strings.Join(pkg.Connections(), ","); got != "asana,linear" {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestConnectionNeedsThePersonsAgreementForThisApp(t *testing.T) {
+	reg, pkg := connectionApp(t, connectionMCP)
+	if _, ps, err := reg.Install(pkg, InstallOptions{Dev: true, HostVersion: "0.17.0"}); err != nil {
+		t.Fatalf("%v %v", err, ps)
+	}
+	launch := func() map[string]MCPServer {
+		l := launcherFor(t, reg, fakeSafe{})
+		l.Connections = fakeConnections{"linear": "http"}
+		got, err := l.Claude([]string{"acme.tracker"}, baseSettings(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return readServers(t, got.PluginDirs[0])
+	}
+	if _, has := launch()["linear"]; has {
+		t.Fatal("without the agreement the server is left out, signed in or not")
+	}
+	if err := reg.GrantConnection("acme.tracker", "asana"); err == nil {
+		t.Fatal("an agreement is for a connection the package names")
+	}
+	if err := reg.GrantConnection("acme.tracker", "linear"); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := launch()["linear"]; !has || !reg.ConnectionGranted("acme.tracker", "linear") {
+		t.Fatal("with the agreement the server goes")
+	}
+	if reg.ConnectionGranted("acme.other", "linear") {
+		t.Fatal("an agreement is for one app")
+	}
+	// An update that names one more connection does not widen it.
+	next := `{"mcpServers":{"linear":{"type":"http","connection":"linear"},"asana":{"type":"sse","connection":"asana"}}}`
+	if err := os.WriteFile(filepath.Join(pkg, ".mcp.json"), []byte(next), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ps, err := reg.Install(pkg, InstallOptions{Dev: true, HostVersion: "0.17.0"}); err != nil {
+		t.Fatalf("%v %v", err, ps)
+	}
+	if !reg.ConnectionGranted("acme.tracker", "linear") || reg.ConnectionGranted("acme.tracker", "asana") {
+		t.Fatal("the new connection waits for its own agreement")
+	}
+	// Removing the app ends its agreements.
+	if err := reg.Remove("acme.tracker"); err != nil {
+		t.Fatal(err)
+	}
+	if reg.ConnectionGranted("acme.tracker", "linear") {
+		t.Fatal("a removed app keeps no agreement")
+	}
+}
+
+func TestGuardRefusesTheAgentsConnect(t *testing.T) {
+	for _, line := range []string{"harnessly app connect acme.tracker linear", "harnessly app connect acme.tracker linear --off"} {
+		if !selfCommand(line) {
+			t.Errorf("%q must be refused to the agent", line)
+		}
 	}
 }

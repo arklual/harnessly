@@ -16,10 +16,10 @@ import (
 // refreshes (a token the server no longer takes is renewed once and the call repeated). The credentials stay in this
 // function: the view gets the result, the app's package and the agent never see them. A person without the connection,
 // or not signed in, leaves the app «ждёт вход»: the call is refused, not failed.
-func callConnectionTool(ctx context.Context, ms *mcpconn.Service, decl apps.MCPServer, tool string, args map[string]any) (json.RawMessage, error) {
+func callConnectionTool(ctx context.Context, ms *mcpconn.Service, granted bool, decl apps.MCPServer, tool string, args map[string]any) (json.RawMessage, error) {
 	conn, ok := ms.ByCatalog(decl.Connection)
-	if !ok {
-		return nil, &apps.BridgeError{Code: apps.CodeHostUnavailable, Message: apps.ToolRefused, Detail: "the app waits for a connection: " + decl.Connection}
+	if !granted || !ok {
+		return nil, &apps.BridgeError{Code: apps.CodeHostUnavailable, Message: apps.ToolRefused, Detail: "the app waits for a connection (not made, not signed in, or not agreed to for this app): " + decl.Connection}
 	}
 	if conn.Transport != mcpconn.HTTP {
 		return nil, &apps.BridgeError{Code: apps.CodeHostNotAllowed, Message: apps.ToolRefused, Detail: "a view calls Streamable HTTP servers only"}
