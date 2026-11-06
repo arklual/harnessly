@@ -1541,6 +1541,34 @@ func TestAppsCommand(t *testing.T) {
 	}
 }
 
+// A tab started by the CLI (ticksly tab create) keeps the apps of its launch when it becomes a conversation: the chat's
+// switches and its next launch see what its agent runs with (HRN-790).
+func TestImportKeepsTheLaunchApps(t *testing.T) {
+	tab := jsvalue.NewObject("id", "tab-ap1", "sessionName", "ws-1-ap1", "panelType", "claude-code",
+		"launch", jsvalue.NewObject("apps", []any{"acme.meter"}))
+	got, ok := TabFromLayout(tab, "/w")
+	if !ok || !slices.Equal(got.Apps, []string{"acme.meter"}) {
+		t.Fatalf("tab: %+v", got)
+	}
+	r := newRig(t)
+	r.deps = func(d *Deps) { d.AppsOK = func([]string) string { return "" } }
+	r.rt = r.runtime()
+	if n := r.rt.Import([]ImportTab{got}, nil); n != 1 {
+		t.Fatalf("imported %d", n)
+	}
+	if rec, _ := r.rt.Record("tab-ap1"); !slices.Equal(rec.Apps, []string{"acme.meter"}) {
+		t.Fatalf("apps: %v", rec.Apps)
+	}
+	// An app that is gone from the machine is not turned on by the import.
+	r.deps = func(d *Deps) { d.AppsOK = func(ids []string) string { return ids[0] } }
+	r.rt = r.runtime()
+	got.ID, got.Session = "tab-ap2", "ws-1-ap2"
+	r.rt.Import([]ImportTab{got}, nil)
+	if rec, _ := r.rt.Record("tab-ap2"); len(rec.Apps) != 0 {
+		t.Fatalf("gone app: %v", rec.Apps)
+	}
+}
+
 // A new Claude chat starts with the apps that ask to be on in every chat; a Codex chat starts with none.
 func TestCreateStartsWithAlwaysApps(t *testing.T) {
 	r := newRig(t)

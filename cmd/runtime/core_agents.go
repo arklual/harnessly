@@ -51,6 +51,9 @@ type coreAgents struct {
 	resume   func() int
 	// preflight answers which CLIs run; the checker's by default.
 	preflight func() preflight.Result
+	// alwaysApps are the installed apps on in every new chat (apps.go); a tab started here gets them as a chat started
+	// from the page does. nil: none.
+	alwaysApps func() []string
 	// envDir holds the env files a machine agent keeps (keys, secrets, proxy): the CLIs' launch lines source them first
 	// (agents.EnvSourcePrefix); "" or no files, nothing is added.
 	envDir string
@@ -133,12 +136,13 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 	// The person's MCP servers (Settings → Connections) go to every agent that starts, through the runtime's proxy.
 	mcpEnabled := mcpEnabledOf(c.DataDir)
 	return &coreAgents{
-		profiles: profiles,
-		gpt:      gpt,
-		router:   router,
-		checker:  preflight.New(c.Home),
-		envDir:   c.EnvDir,
-		options:  catalog.LaunchConfig{ClaudeDir: c.ClaudeDir, CodexDir: c.CodexDir, RuntimeConfig: c.ConfigFile, DefaultsKey: c.DefaultsKey},
+		profiles:   profiles,
+		alwaysApps: alwaysApps(apps.Open(c.DataDir)),
+		gpt:        gpt,
+		router:     router,
+		checker:    preflight.New(c.Home),
+		envDir:     c.EnvDir,
+		options:    catalog.LaunchConfig{ClaudeDir: c.ClaudeDir, CodexDir: c.CodexDir, RuntimeConfig: c.ConfigFile, DefaultsKey: c.DefaultsKey},
 		claude: claude.LaunchConfig{
 			HooksPath:     filepath.Join(c.DataDir, "hooks.json"),
 			MCPConfigPath: filepath.Join(c.DataDir, "preview-mcp.json"),
@@ -549,7 +553,7 @@ func (a *coreAgents) Start(r layoutapi.StartRequest) layoutapi.StartResult {
 		return layoutapi.StartResult{Status: http.StatusServiceUnavailable, Body: errorJSON(locale.Pick("Could not start the agent: the runtime is starting", "Не удалось запустить агента: рантайм запускается"))}
 	}
 	res, err := a.starter.Start(launch.Options{Provider: r.Provider, WorkspaceID: r.WorkspaceID, Prompt: optionalText(r.Prompt),
-		Launch: r.Launch, TabName: optionalText(r.TabName)})
+		Launch: withAlwaysApps(r.Provider, r.Launch, a.alwaysApps), TabName: optionalText(r.TabName)})
 	if err != nil {
 		agent.Log("error", "core: the conversation did not start", agent.F{K: "provider", V: r.Provider}, agent.F{K: "error", V: err.Error()})
 		return layoutapi.StartResult{Status: http.StatusInternalServerError,
@@ -559,6 +563,24 @@ func (a *coreAgents) Start(r layoutapi.StartRequest) layoutapi.StartResult {
 		return layoutapi.StartResult{ConversationID: res.ConversationID()}
 	}
 	return layoutapi.StartResult{Status: res.Status, Body: jsvalue.Stringify(res.Body, "")}
+}
+
+// withAlwaysApps is the launch of a new tab with the apps on in every chat added: only for Claude Code, and only when
+// the request names none of its own (an explicit list is the caller's word).
+func withAlwaysApps(provider string, l *agents.Launch, always func() []string) *agents.Launch {
+	if provider != "claude" || always == nil || (l != nil && len(l.Apps) > 0) {
+		return l
+	}
+	ids := always()
+	if len(ids) == 0 {
+		return l
+	}
+	out := agents.Launch{}
+	if l != nil {
+		out = *l
+	}
+	out.Apps = append([]string(nil), ids...)
+	return &out
 }
 
 // AutoResume resumes the agents that ran before a restart, while the launch slice is on.
