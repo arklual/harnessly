@@ -88,17 +88,23 @@ func agentEnvPairs(env []string) []string {
 
 func quoteArg(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-// command is the line typed into the pane's shell: the agent with its environment, model, no settings of the person
-// (no hooks or plugins of theirs reach a self-test) and the prompt.
-func (a agentSelftest) command() string {
+// script is a small sh file that starts the agent with its environment, model, no settings of the person (no hooks or
+// plugins of theirs reach a self-test) and the prompt. The environment may hold proxies and keys: it goes into a 0700
+// file of the runtime's own and never onto the pane's command line, its screen or the shell's history.
+func (a agentSelftest) script() string {
 	var b strings.Builder
-	b.WriteString("cd " + quoteArg(a.Dir) + " && env")
+	b.WriteString("#!/bin/sh\n")
 	for _, kv := range a.Env {
 		k, v, _ := strings.Cut(kv, "=")
-		b.WriteString(" " + k + "=" + quoteArg(v))
+		b.WriteString("export " + k + "=" + quoteArg(v) + "\n")
 	}
-	b.WriteString(" " + quoteArg(a.Binary) + " --model " + agentModel + " --setting-sources project " + quoteArg(agentPrompt))
+	b.WriteString("exec " + quoteArg(a.Binary) + " --model " + agentModel + " --setting-sources project " + quoteArg(agentPrompt) + "\n")
 	return b.String()
+}
+
+// command is the line typed into the pane's shell: the script, by its path alone.
+func (a agentSelftest) command(script string) string {
+	return "cd " + quoteArg(a.Dir) + " && " + quoteArg(script)
 }
 
 // look reads the pane the way the typist does.
@@ -131,7 +137,12 @@ func (a agentSelftest) run(ctx context.Context) []machineCheck {
 	if !a.waitFor(ctx, selftestShellWait, func() bool { return tmux.SafeShells[a.panes.PaneCurrentCommand(name)] }) {
 		return fail("оболочка панели не поднялась")
 	}
-	if err := a.panes.SendKeys(name, a.command()); err != nil {
+	script := filepath.Join(a.Dir, "."+name+".sh")
+	if err := os.WriteFile(script, []byte(a.script()), 0o700); err != nil {
+		return fail("скрипт запуска не записался: " + err.Error())
+	}
+	defer os.Remove(script)
+	if err := a.panes.SendKeys(name, a.command(script)); err != nil {
 		return fail("команда не ушла в панель: " + err.Error())
 	}
 
