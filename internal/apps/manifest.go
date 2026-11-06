@@ -469,6 +469,9 @@ func (m *Manifest) Check() Problems {
 				}
 			}
 		}
+		if len(ag.Validators) > 0 && m.Trust != TrustTrusted {
+			add("agent.validators", "validators run local scripts and need trust trusted; a %s app may not have them", m.Trust)
+		}
 		seenV := map[string]bool{}
 		for i, v := range ag.Validators {
 			path := fmt.Sprintf("agent.validators[%d]", i)

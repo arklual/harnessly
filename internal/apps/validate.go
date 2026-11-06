@@ -99,7 +99,7 @@ func RunValidator(ctx context.Context, appDir string, v Validator, input []byte)
 		cmd = exec.CommandContext(ctx, full)
 	}
 	cmd.Dir = appDir
-	cmd.Env = append(os.Environ(), "HARNESSLY_APP_DIR="+appDir, "HARNESSLY_VALIDATOR="+v.ID)
+	cmd.Env = append(ValidatorEnv(os.Environ()), "HARNESSLY_APP_DIR="+appDir, "HARNESSLY_VALIDATOR="+v.ID)
 	cmd.Stdin = bytes.NewReader(input)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &limitWriter{w: &stdout, max: ValidatorReasonBytes}
@@ -120,6 +120,20 @@ func RunValidator(ctx context.Context, appDir string, v Validator, input []byte)
 		return ValidatorResult{Failed: true, Remark: remark}
 	}
 	return ValidatorResult{Err: fmt.Errorf("%s: %v %s", filepath.Base(full), err, strings.TrimSpace(stderr.String()))}
+}
+
+// ValidatorEnv is the part of env a validator gets: PATH, HOME, LANG, LC_*, TMPDIR and the variables of harnessly the CLI
+// needs. Nothing else (tokens and keys of the person's shell stay out).
+func ValidatorEnv(env []string) []string {
+	var out []string
+	for _, kv := range env {
+		name, _, _ := strings.Cut(kv, "=")
+		switch {
+		case name == "PATH", name == "HOME", name == "LANG", name == "TMPDIR", strings.HasPrefix(name, "LC_"), strings.HasPrefix(name, "HARNESSLY_"):
+			out = append(out, kv)
+		}
+	}
+	return out
 }
 
 // limitWriter keeps the first max bytes and drops the rest without failing the writer.

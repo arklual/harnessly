@@ -71,7 +71,7 @@ tool takes no arguments. `on-demand` items are checked and not sent.
 
 ## Validators: checks of the agent's turn
 
-`agent.validators` runs a script of the package after a tool call or before the agent ends its turn, and tells the agent what is wrong:
+`agent.validators` runs local scripts, so it needs `trust: "trusted"`: the install and update lists them among the rights (like `hooks/`), and the scripts get only `PATH`, `HOME`, `LANG`, `LC_*`, `TMPDIR` and `HARNESSLY_*` in their environment. It runs a script of the package after a tool call or before the agent ends its turn, and tells the agent what is wrong:
 
 ```json
 "agent": { "validators": [

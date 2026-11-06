@@ -113,7 +113,8 @@ func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps,
 		out.PluginDirs = append(out.PluginDirs, a.Dir)
 		installed = append(installed, a)
 		sa := SnapshotApp{ID: a.ID, Name: a.Manifest.Name, Tools: toolsOf(a.Manifest), Context: ContextItems(a.Manifest)}
-		if vs := ValidatorsOf(a.Manifest); len(vs) > 0 {
+		// Scripts run only for a trusted app: an install made before this rule, or edited since, does not get round it.
+		if vs := ValidatorsOf(a.Manifest); len(vs) > 0 && a.Manifest.Trust == TrustTrusted {
 			sa.Dir, sa.Validators = a.Dir, vs
 		}
 		snap.Apps = append(snap.Apps, sa)

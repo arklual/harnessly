@@ -15,7 +15,7 @@ const validatorsOK = `"agent": {
     ],`
 
 func TestValidatorsValid(t *testing.T) {
-	raw := strings.Replace(cashback, `"agent": {`, validatorsOK, 1)
+	raw := strings.Replace(strings.Replace(cashback, `"agent": {`, validatorsOK, 1), `"trust": "sandboxed"`, `"trust": "trusted"`, 1)
 	m, ps := ParseManifest([]byte(raw))
 	for _, p := range ps {
 		if !p.Warning && strings.HasPrefix(p.Path, "agent.validators") {
@@ -126,5 +126,61 @@ func TestGuardSettingsAddsValidatorHooks(t *testing.T) {
 	body, _ = guardSettings(path, "/bin/h hook app-guard --policy 'p'", Snapshot{Apps: []SnapshotApp{{ID: "a.b"}}})
 	if strings.Contains(string(body), "app-validate") {
 		t.Error("hooks without validators")
+	}
+}
+
+func TestValidatorsNeedTrusted(t *testing.T) {
+	const trusted = `"trust": "trusted"`
+	raw := strings.Replace(cashback, `"agent": {`, validatorsOK, 1)
+	for _, trust := range []string{"declarative", "sandboxed"} {
+		_, ps := ParseManifest([]byte(strings.Replace(raw, `"trust": "sandboxed"`, `"trust": "`+trust+`"`, 1)))
+		if p := problemAt(ps, "agent.validators"); p == nil || p.Warning || !strings.Contains(p.Message, "trust trusted") {
+			t.Errorf("%s: want the error, got %v", trust, ps)
+		}
+	}
+	_, ps := ParseManifest([]byte(strings.Replace(raw, `"trust": "sandboxed"`, trusted, 1)))
+	if p := problemAt(ps, "agent.validators"); p != nil {
+		t.Errorf("trusted: %v", p)
+	}
+}
+
+func TestLaunchDropsValidatorsOfNotTrusted(t *testing.T) {
+	for trust, want := range map[string]bool{TrustDeclarative: false, TrustTrusted: true} {
+		reg := &Registry{Root: filepath.Join(t.TempDir(), "apps")}
+		pkg := filepath.Join(t.TempDir(), "review")
+		if err := Scaffold(pkg, "acme.review", "Ревью", "chat"); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := reg.Install(pkg, InstallOptions{Dev: true, HostVersion: "0.17.0"}); err != nil {
+			t.Fatal(err)
+		}
+		// The install is stale: the manifest it recorded has validators the rule would not have let in.
+		list, err := reg.read()
+		if err != nil || len(list) != 1 {
+			t.Fatal(err)
+		}
+		list[0].Manifest.Trust = trust
+		list[0].Manifest.Agent = &Agent{Validators: []Validator{{ID: "v", On: "Stop", Run: "a.sh"}}}
+		if err := reg.write(list); err != nil {
+			t.Fatal(err)
+		}
+		settings := filepath.Join(t.TempDir(), "s.json")
+		_ = os.WriteFile(settings, []byte(`{}`), 0o600)
+		l := &Launcher{Registry: reg, GuardCommand: "/bin/h hook app-guard"}
+		out, err := l.Claude([]string{"acme.review"}, settings)
+		if err != nil {
+			t.Fatalf("%s: %v", trust, err)
+		}
+		body, _ := os.ReadFile(out.Settings)
+		if has := strings.Contains(string(body), "app-validate"); has != want {
+			t.Errorf("%s: validate hook registered = %v, want %v", trust, has, want)
+		}
+	}
+}
+
+func TestValidatorEnv(t *testing.T) {
+	got := ValidatorEnv([]string{"PATH=/bin", "HOME=/h", "LANG=C", "LC_ALL=C", "TMPDIR=/t", "HARNESSLY_URL=u", "GITLAB_TOKEN=x", "AWS_SECRET=y"})
+	if strings.Join(got, " ") != "PATH=/bin HOME=/h LANG=C LC_ALL=C TMPDIR=/t HARNESSLY_URL=u" {
+		t.Errorf("%v", got)
 	}
 }
