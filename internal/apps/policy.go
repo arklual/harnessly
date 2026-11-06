@@ -575,7 +575,8 @@ func readsProtected(line string, forms []string) bool {
 }
 
 // fdDups are the descriptor duplications of a line, each a word of its own: 2>&1, >&2, <&0, >&-.
-var fdDups = regexp.MustCompile(`(^|\s)[0-9]*[<>]&([0-9]+-?|-)(\s|$)`)
+// Only spaces and tabs around it are taken: a newline or a ; is a command's end and stays.
+var fdDups = regexp.MustCompile(`(?m)(^|[ \t])[0-9]*[<>]&([0-9]+-?|-)([ \t]|$)`)
 
 // fdDup is a redirection's target that duplicates or closes a descriptor (>&2, 2>&1, >&-), not a file.
 var fdDup = regexp.MustCompile(`^&([0-9]+-?|-)$`)

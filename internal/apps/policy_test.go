@@ -173,6 +173,9 @@ func TestSnapshotLetsThePackageBeReadAndRun(t *testing.T) {
 		{"PYTHONSTARTUP=/tmp/x.py python3 -I " + pkg + "/pulse.py K", DecideDeny},
 		{"export LD_PRELOAD=/tmp/x.so; python3 -I " + pkg + "/pulse.py K", DecideDeny},
 		{"python3 -I " + pkg + "/pulse.py K; sleep 60", DecideNone},
+		{"echo x >&2\nrm " + pkg + "/f", DecideDeny},
+		{"echo x 2>&1;rm " + pkg + "/f", DecideDeny},
+		{"echo x >&2\ncat " + pkg + "/f", DecideNone},
 	} {
 		if v, _ := s.Decide(Call{Tool: "Bash", Input: map[string]any{"command": c.line}}); v.Decision != c.want {
 			t.Errorf("%s: %s", c.line, v.Decision)
