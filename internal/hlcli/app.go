@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -340,8 +341,9 @@ func (c *cli) appGuard(policyPath string) error {
 	}
 	raw, err := io.ReadAll(io.LimitReader(in, 4<<20))
 	var call struct {
-		Tool  string         `json:"tool_name"`
-		Input map[string]any `json:"tool_input"`
+		Session string         `json:"session_id"`
+		Tool    string         `json:"tool_name"`
+		Input   map[string]any `json:"tool_input"`
 	}
 	if err != nil || json.Unmarshal(raw, &call) != nil || call.Tool == "" {
 		return answer("deny", "The app guard could not read the tool call, so the apps of this chat cannot let it through.")
@@ -355,12 +357,47 @@ func (c *cli) appGuard(policyPath string) error {
 	v, reason := snap.Decide(apps.Call{Tool: call.Tool, Input: call.Input})
 	switch v.Decision {
 	case apps.DecideDeny:
+		reason = guardMark(snap, v) + reason
+		c.journalDecision(call.Session, call.Tool, v, "deny", reason)
 		return answer("deny", reason)
 	case apps.DecideConfirm:
+		c.journalDecision(call.Session, call.Tool, v, "ask", reason)
 		return answer("ask", reason)
 	}
 	// No rule of the apps, or one that allows: the chat's own permissions decide.
 	return nil
+}
+
+// guardMark is the head of a refusal's reason that the feed knows it by (web: app-views/guard-denial.ts): the app's
+// name and the rule, each as a JSON string.
+func guardMark(snap apps.Snapshot, v apps.Verdict) string {
+	name := v.App
+	for _, a := range snap.Apps {
+		if a.ID == v.App {
+			name = a.Name
+		}
+	}
+	n, _ := json.Marshal(name)
+	r, _ := json.Marshal(v.Rule)
+	return "[app-guard " + string(n) + " " + string(r) + "] "
+}
+
+// journalDecision tells the runtime about a refusal or a question to the person, for the journal the app's page shows
+// (internal/apps decisions.go). It is a courtesy: the guard has answered by the snapshot alone, so a runtime that is
+// slow or away costs the journal a line and the call nothing.
+func (c *cli) journalDecision(agentSession, tool string, v apps.Verdict, decision, reason string) {
+	session := c.session()
+	if session == "" {
+		return
+	}
+	cc := *c
+	if cc.env.Client == nil {
+		cc.env.Client = &http.Client{Timeout: 2 * time.Second}
+	}
+	_, _, _ = cc.call("POST", "/api/cli/apps/decision", nil, map[string]any{
+		"session": session, "agentSession": agentSession, "app": v.App, "tool": tool, "rule": v.Rule,
+		"decision": decision, "reason": reason,
+	})
 }
 
 // appContext is the SessionStart and UserPromptSubmit hook that hands the agent the context of the chat's apps

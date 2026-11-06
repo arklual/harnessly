@@ -281,6 +281,32 @@ export const loadAppAsks = async (m: MachineId, conversation: string): Promise<I
   return r.asks;
 };
 
+/** One decision of the guard of a chat's apps: a call it refused (`deny`) or put to the person (`ask`). */
+export interface IAppDecision {
+  /** Milliseconds. */
+  at: number;
+  app: string;
+  tool: string;
+  rule: string;
+  decision: 'deny' | 'ask';
+  reason?: string;
+}
+
+/** The last decisions of the guard for an app in a chat, newest first (the runtime keeps fifty). */
+export const loadAppDecisions = async (
+  m: MachineId,
+  app: string,
+  conversation: string,
+): Promise<IAppDecision[]> => {
+  const r = await runtimeJson<{ decisions: IAppDecision[] }>(
+    m,
+    platformPath(
+      `/apps/decisions?app=${encodeURIComponent(app)}&conversation=${encodeURIComponent(conversation)}`,
+    ),
+  );
+  return r.decisions;
+};
+
 /** The pick, or null to cancel; the runtime refuses an ask that is gone or an option it did not offer. */
 export const answerAppAsk = async (m: MachineId, id: string, answer: string | null): Promise<void> => {
   await runtimeJson<object>(m, platformPath('/apps/asks/answer'), postJson({ id, answer }));

@@ -701,6 +701,7 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 			chosen = &agents.Launch{}
 		}
 		chosen.Apps = append([]string(nil), req.Apps...)
+		chosen.Conversation = req.ID
 	}
 	var files []string
 	if f, ok := l.promptFiles.Load(req.Cwd); ok {

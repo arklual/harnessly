@@ -80,5 +80,10 @@
   "next.appslist.version": "Версия {version}",
   "next.appslist.enabled": "Включено у меня",
   "next.appslist.servers": "Серверы",
-  "next.appslist.catalog": "Приложения команды и общий каталог ниже."
+  "next.appslist.catalog": "Приложения команды и общий каталог ниже.",
+  "next.inspector.decisions": "Решения",
+  "next.inspector.noDecisions": "Страж пока ничего не решал по этому приложению",
+  "next.inspector.decisionsFailed": "Не удалось прочитать решения",
+  "next.inspector.decision.deny": "отказ",
+  "next.inspector.decision.ask": "спросил"
 }

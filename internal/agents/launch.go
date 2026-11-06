@@ -30,6 +30,10 @@ type Launch struct {
 	// instructions and tool policy. They stay on the tab and change when the person turns one on or off; the agent
 	// takes the change when it starts next.
 	Apps []string `json:"apps,omitempty"`
+	// Conversation is the chat this launch is for. The runtime sets it when it starts or resumes the agent, and it is not
+	// kept on the tab: the apps' launch records it in the launch's own folder (internal/apps), where the guard's journal
+	// reads which chat a launch belongs to. Empty when the runtime does not know the chat at that point.
+	Conversation string `json:"-"`
 }
 
 // AppIDRe: an app id goes into file names and the launch line, so it stays this strict (internal/apps checks the same).
@@ -40,6 +44,8 @@ type AppLauncher interface {
 	// Claude is what a Claude Code chat with the apps adds: settingsPath is the `--settings` file the launch would use
 	// without them, which the apps' file extends.
 	Claude(ids []string, settingsPath string) (ClaudeApps, error)
+	// ClaudeFor is Claude for the launch of a known chat: the launch's record names it.
+	ClaudeFor(conversation string, ids []string, settingsPath string) (ClaudeApps, error)
 }
 
 // ClaudeApps is what the apps of a Claude Code chat add to its launch.

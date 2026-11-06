@@ -80,5 +80,10 @@
   "next.appslist.version": "Version {version}",
   "next.appslist.enabled": "On for me",
   "next.appslist.servers": "Servers",
-  "next.appslist.catalog": "The team's apps and the public catalog are below."
+  "next.appslist.catalog": "The team's apps and the public catalog are below.",
+  "next.inspector.decisions": "Decisions",
+  "next.inspector.noDecisions": "The guard has decided nothing about this app yet",
+  "next.inspector.decisionsFailed": "Could not read the decisions",
+  "next.inspector.decision.deny": "refused",
+  "next.inspector.decision.ask": "asked"
 }

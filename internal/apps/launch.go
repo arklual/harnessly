@@ -93,6 +93,11 @@ var _ agents.AppLauncher = (*Launcher)(nil)
 
 // Claude is what a Claude Code chat with the apps adds to its launch.
 func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps, error) {
+	return l.ClaudeFor("", ids, settingsPath)
+}
+
+// ClaudeFor is Claude for the launch of a chat: its grant names the chat (writeGrant).
+func (l *Launcher) ClaudeFor(conversation string, ids []string, settingsPath string) (agents.ClaudeApps, error) {
 	var out agents.ClaudeApps
 	var prompt strings.Builder
 	protected, err := l.Registry.ProtectedDirs()
@@ -173,7 +178,7 @@ func (l *Launcher) Claude(ids []string, settingsPath string) (agents.ClaudeApps,
 		sealDir = l.sessionDir(session)
 		// What this token may ask the runtime's MCP proxy for: the apps on in this chat now (launch_secrets.go). The agent
 		// cannot write it: its folder is a read-only bind in the wall. A new launch writes a new one.
-		if err := writeGrant(sealDir, ids); err != nil {
+		if err := writeGrant(sealDir, ids, conversation); err != nil {
 			return out, fmt.Errorf("the apps' grant: %w", err)
 		}
 		// The pane's shell names the tab's tmux session before the wall: inside it the tmux server is out of reach
