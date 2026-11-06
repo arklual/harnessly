@@ -84,17 +84,23 @@ export const MachineDrawer = ({
     return (
       <>
         {ws.error?.id === id && ws.error.untrusted && !card.error && (
-          <div className="md-err" role="alert">
-            <span>
-              Машина ждёт доверия. Хаб открывает страницу машины на своём адресе, поэтому пускает только
-              доверенные машины. Если вы подключили её сами и это ваша машина, доверьтесь ей.
-            </span>
-            <Btn variant="primary" size="sm" busy={ws.busyId === id} onClick={() => void ws.trust(id)}>
-              Доверять машине
-            </Btn>
-            <button type="button" className="md-link" onClick={() => ws.clear()}>
-              Закрыть
-            </button>
+          <div className="hxa__msg hxa__trust" data-tone="warn" role="alert">
+            <Icon i="shield-check" />
+            <div className="hxa__stack">
+              <strong>Машина ждёт доверия</strong>
+              <span>
+                Хаб открывает страницу машины на своём адресе, поэтому пускает только доверенные машины. Если
+                вы подключили её сами и это ваша машина, доверьтесь ей.
+              </span>
+              <div className="hxa__actions">
+                <Btn variant="primary" size="sm" busy={ws.busyId === id} onClick={() => void ws.trust(id)}>
+                  Доверять машине
+                </Btn>
+                <Btn variant="ghost" size="sm" onClick={() => ws.clear()}>
+                  Закрыть
+                </Btn>
+              </div>
+            </div>
           </div>
         )}
         {(card.error || (ws.error?.id === id && !ws.error.untrusted)) && (
