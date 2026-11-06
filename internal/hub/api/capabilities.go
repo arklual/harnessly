@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/ly-solutions/harnessly/internal/capabilities"
+	"github.com/ly-solutions/harnessly/internal/hub/ext"
 	"github.com/ly-solutions/harnessly/internal/hub/features"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 )
@@ -34,6 +35,17 @@ func (h *Hub) capabilitiesDoc(r *http.Request) capabilities.Document {
 	set.Switch("sign-in.oidc", len(h.Auth.OIDCProviders()) > 0, "no OpenID provider is set up", "HUB_OIDC_PROVIDERS")
 	// The hub carries no gateway of the platform: its pages never ask it for /api/platform/*.
 	set.Absent("platform-gateway", "the hub does not serve /api/platform/*; a runtime page asks its own runtime")
+	// An adapter is named by what a person set up, never by its address or by what it said: the answer is open.
+	if h.Ext != nil {
+		reasons := map[string]string{
+			ext.HealthPending:  "the adapter has not been asked yet",
+			ext.HealthMismatch: "the adapter speaks another protocol version than the hub expects",
+			ext.HealthDown:     "the adapter does not answer",
+		}
+		for _, st := range h.Ext.Statuses() {
+			set.Switch("extension."+st.Name, st.Health == ext.HealthOK, reasons[st.Health], "HUB_EXTENSIONS_FILE; `hub doctor` says more")
+		}
+	}
 	return set.Document()
 }
 
