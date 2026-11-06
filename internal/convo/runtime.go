@@ -1396,6 +1396,9 @@ func (r *Runtime) openConv(rec wire.Conversation, req LaunchRequest, first *wire
 	r.add(c)
 	id := rec.ID
 	req.ID = id
+	// The chat's apps ride with its first launch as with every relaunch (conv.go): a chat that lists an app always runs
+	// its agent with it.
+	req.Apps = rec.Apps
 	var res wire.CmdResult
 	// The conversation was added a line above, so only a stop of its actor fails this call; it is then gone.
 	_ = r.call(context.Background(), id, func(c *conv, now time.Time) {

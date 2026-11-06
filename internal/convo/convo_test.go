@@ -1556,6 +1556,10 @@ func TestCreateStartsWithAlwaysApps(t *testing.T) {
 	if rec, _ := r.rt.Record(*res.ID); !slices.Equal(rec.Apps, []string{"acme.meter"}) {
 		t.Fatalf("claude chat apps: %v", rec.Apps)
 	}
+	// The first launch carries them too, not only a relaunch: else the chat lists the app and its agent runs without it.
+	if len(r.launcher.launched) != 1 || !slices.Equal(r.launcher.launched[0].Apps, []string{"acme.meter"}) {
+		t.Fatalf("launched %+v", r.launcher.launched)
+	}
 	res = r.do(wire.ConversationCreateCmd{OpID: "c2", Cwd: "/w", Provider: wire.ProviderCodex})
 	if res.R != wire.ResultAccepted || res.ID == nil {
 		t.Fatalf("create codex: %+v", res)
