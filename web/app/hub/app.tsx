@@ -1,5 +1,5 @@
 // The hub UI's routes (docs/hub/api.md, "UI routes"): which screen a path shows, and who may see it.
-import { type ReactNode, useEffect, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
 
 import { Button, EmptyState, Spinner } from '@kit';
 
@@ -12,6 +12,7 @@ import { SessionProvider, useSession } from './lib/session';
 import { AccessScreen } from './screens/access';
 import { AccountScreen } from './screens/account';
 import { AgentsScreen } from './screens/agents';
+import { hxOn } from './hx/flag';
 import { AuthScreen } from './screens/auth';
 import { BrowserScreen } from './screens/browser';
 import { DoneScreen } from './screens/done';
@@ -217,20 +218,48 @@ const SpaceEntry = ({
   return answer.to ? <Redirect to={answer.to} /> : <>{children}</>;
 };
 
+const HxAuth = lazy(() => import('./hx/auth').then((m) => ({ default: m.HxAuth })));
+const HxInvite = lazy(() => import('./hx/auth').then((m) => ({ default: m.HxInvite })));
+const HxOrgNew = lazy(() => import('./hx/auth').then((m) => ({ default: m.HxOrgNew })));
+
 const Routes = () => {
   const { path, search } = useLocation();
-  const { me } = useSession();
+  const { me, config } = useSession();
   const match = matchRoute(ROUTES, path);
+  // Before sign-in there is no organization: the instance's own flag picks the kit.
+  const hx = hxOn(config.features, search);
 
   if (!match) return <NotFound />;
   const { route, params } = match;
   if (route === '/') return <Landing />;
+  if (hx && (route === '/signin' || route === '/signup')) {
+    return (
+      <Suspense fallback={null}>
+        <HxAuth mode={route === '/signin' ? 'signin' : 'signup'} />
+      </Suspense>
+    );
+  }
+  if (hx && route === '/invite/:token') {
+    return (
+      <Suspense fallback={null}>
+        <HxInvite token={params.token ?? ''} />
+      </Suspense>
+    );
+  }
   if (route === '/signin') return <AuthScreen mode="signin" />;
   if (route === '/signup') return <AuthScreen mode="signup" />;
   if (route === '/invite/:token') return <InviteScreen token={params.token ?? ''} />;
   if (!me) return <Redirect to={`/signin?next=${encodeURIComponent(path + search)}`} />;
   if (route === '/new') return <NewSpaceScreen />;
-  if (route === '/org/new') return <OrgStepScreen />;
+  if (route === '/org/new') {
+    return hx ? (
+      <Suspense fallback={null}>
+        <HxOrgNew />
+      </Suspense>
+    ) : (
+      <OrgStepScreen />
+    );
+  }
   if (route === '/settings') return <AccountScreen />;
   if (route === '/browser/:machineId') return <BrowserScreen machineId={params.machineId ?? ''} />;
   if (route === '/o/:org' || route === '/o/:org/:scope' || route === '/o/:org/:scope/:section') {

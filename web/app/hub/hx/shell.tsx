@@ -11,6 +11,7 @@ import { ROLE_LABEL, type TenantRef } from '../org/types';
 import { navOf } from './nav';
 import { Btn, Icon, initial, LayerCtx, usePop } from './ui';
 import { withBase } from '../lib/base';
+import { useHxTheme } from './theme';
 
 const Switcher = () => {
   const { shell, scope } = useOrg();
@@ -304,19 +305,6 @@ const User = () => {
       </Btn>
     </div>
   );
-};
-
-/** The page's theme for the design's tokens: data-hx-theme on <html> (the body's colour) and on the root. */
-const useHxTheme = (): 'light' | 'dark' => {
-  const { resolved } = useTheme();
-  useEffect(() => {
-    const html = document.documentElement;
-    html.dataset.hxTheme = resolved;
-    return () => {
-      delete html.dataset.hxTheme;
-    };
-  }, [resolved]);
-  return resolved;
 };
 
 export const HxShell = ({ children }: { children: ReactNode }) => {
