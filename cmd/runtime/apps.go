@@ -35,13 +35,38 @@ var appBoundary = sync.OnceValue(func() *apps.Boundary {
 	return b
 })
 
-// appGuardCommand is the app-guard hook's command line: HARNESSLY_BIN when the deployment names the CLI, otherwise
-// harnessly off the agents' PATH.
+// appGuardCommand is the app-guard hook's command line: HARNESSLY_BIN when the deployment names the CLI, else the CLI
+// shipped beside the runtime (a machine's package holds both, and the runtime's own PATH may not reach the agents'
+// one), otherwise harnessly off the agents' PATH.
 func appGuardCommand() string {
-	if bin := os.Getenv("HARNESSLY_BIN"); bin != "" {
+	bin := os.Getenv("HARNESSLY_BIN")
+	if bin == "" {
+		bin = besideRuntime(os.Args[0], os.Executable)
+	}
+	if bin != "" {
 		return agents.ShellQuote(bin) + " hook app-guard"
 	}
 	return ""
+}
+
+// besideRuntime is the harnessly CLI in the runtime's own folder, "" when there is none. The folder is the one the
+// runtime was started from (arg0, as a deployment's `current` link names it, so a chat outlives a release swap), or
+// its resolved executable when arg0 is not a path.
+func besideRuntime(arg0 string, executable func() (string, error)) string {
+	dir := ""
+	if filepath.IsAbs(arg0) {
+		dir = filepath.Dir(arg0)
+	} else if exe, err := executable(); err == nil {
+		dir = filepath.Dir(exe)
+	}
+	if dir == "" {
+		return ""
+	}
+	cli := filepath.Join(dir, "harnessly")
+	if st, err := os.Stat(cli); err != nil || st.IsDir() || st.Mode()&0o111 == 0 {
+		return ""
+	}
+	return cli
 }
 
 // appsOK is convo.Deps.AppsOK over the machine's registry: an app turns on in a chat when it is installed and works in
