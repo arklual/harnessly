@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-06zc.codexApps.title": "Apps in Codex too",
+  "next.whatsNew.2026-11-06zc.codexApps.text": "Apps now work in Codex chats as well: the same rules, instructions and servers as in Claude Code. What an app's rule forbids, the agent does not do.",
+  "next.whatsNew.2026-11-06zc.appConnection.title": "An app through your connection",
+  "next.whatsNew.2026-11-06zc.appConnection.text": "An app can reach the tracker or GitLab as you, through «Connections». You allow it the connection in the app's «Setup» and take it back there too.",
+  "next.whatsNew.2026-11-06zc.appJournal.title": "See what an app refused",
+  "next.whatsNew.2026-11-06zc.appJournal.text": "When an app stops the agent or asks you first, the feed shows which app and which rule. All its decisions are in «About the app».",
   "next.whatsNew.2026-11-06zb.basePackage.title": "The machine gets ready by itself",
   "next.whatsNew.2026-11-06zb.basePackage.text": "Right after it joins the hub, the machine installs in the background what an agent needs: git, tmux, ffmpeg, Node, ripgrep and more. No network access — the «Basics» stage of the card lets you give a proxy or skip the item.",
   "next.whatsNew.2026-11-06z.viewQuiet.title": "«Design» without editing tools",
