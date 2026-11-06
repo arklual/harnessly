@@ -61,6 +61,13 @@ export const envGroup = obj({
   position: num,
   builtIn: bool,
 });
+export const envPreset = obj({
+  id: str,
+  name: str,
+  hint: str,
+  groupIds: arr(str),
+  position: num,
+});
 export const envLayer = obj({
   layer: layerKind,
   scopeId: str,
@@ -72,6 +79,7 @@ export const envLayer = obj({
   counts: kindCounts,
   items: arr(envEntryRow),
   groups: arr(envGroup),
+  presets: arr(envPreset),
 });
 export const teamRef = obj({ id: str, name: str, tenantId: str });
 export const observedTool = obj({
@@ -172,6 +180,14 @@ export const meEnvItem = obj({
   canToggle: bool,
   groupId: str,
 });
+export const meEnvPreset = obj({
+  id: str,
+  name: str,
+  hint: str,
+  layer: layerKind,
+  groupIds: arr(str),
+  active: bool,
+});
 export const meEnvGroup = obj({
   id: str,
   name: str,
@@ -228,6 +244,7 @@ export const meEnvResponse = obj({
   org: obj({ id: str, name: str }),
   items: arr(meEnvItem),
   groups: arr(meEnvGroup),
+  presets: arr(meEnvPreset),
   outdated: bool,
   machines: arr(meMachine),
 });

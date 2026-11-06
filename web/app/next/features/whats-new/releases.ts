@@ -20,6 +20,10 @@ export const RELEASES = [
     ],
   },
   {
+    id: '2026-11-06zd',
+    items: [{ key: 'envPresets', icon: 'layers' }],
+  },
+  {
     id: '2026-11-06zc',
     items: [{ key: 'groupFolders', icon: 'folder' }],
   },
