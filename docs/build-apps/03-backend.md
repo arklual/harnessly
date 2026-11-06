@@ -65,9 +65,12 @@ if (res.isError) throw new Error(res.content?.[0]?.text);
 
 What `hl.tools.call` does:
 
-- **The machine makes the call, not the browser**, so it refuses to be a way into the person's network. It resolves the name and checks the address: `https://`
-  and a public address only. Loopback, private ranges, link-local and carrier-grade NAT (`100.64.0.0/10`) are `network_denied`; other schemes and `command` servers are `policy_blocked`. No
-  proxy, no redirects.
+- **The machine makes the call, not the browser**, so it refuses to be a way into the person's network. It resolves the name and checks the address it really
+  dials: `https://` and a public address. Loopback, private ranges, link-local and carrier-grade NAT (`100.64.0.0/10`) are `network_denied`; another scheme is
+  `host_not_allowed`, a `command` server `policy_blocked`. No proxy, no redirects.
+- **Internal hosts** are opened by the admin of the deployment, never by an app: `RUNTIME_APPS_INTERNAL_HOSTS=gitlab.corp,*.svc` on the machine lets those names
+  resolve to private, loopback or shared addresses and use plain `http://` too; link-local (the cloud's metadata) stays closed. `RUNTIME_APPS_CA_FILE` adds the
+  organization's root certificates. A certificate the machine does not trust is `tls_untrusted`; a server that answers an HTTP error or no JSON-RPC is `upstream_error`.
 - Each call is a new connection: `initialize`, `notifications/initialized`, `tools/call`. 30 s overall, a 4 MB answer, JSON or an event stream.
 - **A header containing `${` is not sent** on this path. Literal headers are, and anyone holding the package reads them. So a view's call cannot carry a per-person secret: authorize by what your
   server knows, or by a token the person signs in for (below). In the agent's use of the same server, `${VAR}` is Claude Code's expansion from its environment.

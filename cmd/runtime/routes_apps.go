@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/gate"
+	"github.com/ly-solutions/harnessly/internal/jsonlog"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -111,6 +113,13 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 
 func appRoutes(d deps, c *core) []gate.Route {
 	reg := apps.Open(d.DataDir)
+	// What the apps' MCP calls may reach besides the public internet: the deployment's internal hosts and root
+	// certificates. A bad CA file is logged and the calls keep the system's roots.
+	network, err := apps.NetworkFromEnv(os.Getenv)
+	if err != nil {
+		jsonlog.Log("warn", "apps: the network of the apps' calls", jsonlog.F{K: "error", V: err.Error()})
+	}
+	apps.SetNetwork(network)
 	version := env("AGENT_VERSION", agent.BuildVersion)
 	chats := appChats{
 		ofSession: func(session string) string { id, _ := convOf(c, session); return id },
