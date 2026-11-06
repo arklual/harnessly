@@ -219,6 +219,8 @@ func (c *cli) run(args []string) error {
 		return c.peers(rest)
 	case "secret", "secrets":
 		return c.secret(rest)
+	case "supervise":
+		return c.supervise(rest)
 	case "site", "sites":
 		return c.site(rest)
 	case "app", "apps":

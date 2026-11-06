@@ -374,6 +374,7 @@ The hub's `machine` image holds `harnessly-agent` and `harnessly-runtime` in `/u
 | `AGENT_REGISTER_NAME` | the name in the hub |
 | `AGENT_REGISTER_WAIT` | seconds to keep trying while the hub or the code is not there yet (default 120) |
 | `MACHINE_RUNTIME_PORT`, `MACHINE_AGENT_PORT` | loopback ports (default 18022 and 18023); neither is published |
+| `HARNESSLY_SUPERVISE` | `1` runs the runtime and the agent under `harnessly supervise`: a program that ends is started again (waiting 1 s, 2 s, 4 s ... up to 30 s after quick failures), the reason is logged and noted in `supervisor.json` of the data folder, and the machine keeps its id in the hub. Default `0`: the container ends when either program does |
 | `AGENT_AUTH=hs256` | run the closed-cluster way, without registering |
 
 To apply a policy to a container machine, mount a file at `/etc/harnessly/policy.toml`.
