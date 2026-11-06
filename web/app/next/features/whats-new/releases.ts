@@ -16,8 +16,8 @@ export const RELEASES = [
     id: '2026-11-06zg',
     items: [
       { key: 'learn', icon: 'graduation-cap' },
-      { key: 'handsOn', icon: 'square-mouse-pointer' },
       { key: 'demo', icon: 'palette' },
+      { key: 'fileHead', icon: 'file-text' },
     ],
   },
   {
