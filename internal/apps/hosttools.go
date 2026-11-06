@@ -196,8 +196,14 @@ func (t HostTools) open(a Installed, view string) *jsvalue.Object {
 }
 
 // WidgetAnswer is the text a widget tool answers with, one short line: the feed finds the widget by its id in it (the
-// tool's answer reaches the feed through the transcript, which keeps only the start of the first line).
-func WidgetAnswer(id string) string { return "widget " + id + " shown" }
+// tool's answer reaches the feed through the transcript, which keeps only the start of the first line). A new widget is
+// «shown» and drawn under that step; one shown again is «changed», and changes where it first stood.
+func WidgetAnswer(w Widget) string {
+	if w.Rev > 1 {
+		return "widget " + w.ID + " changed"
+	}
+	return "widget " + w.ID + " shown"
+}
 
 func (t HostTools) widgetDone(w Widget, err error) *jsvalue.Object {
 	switch {
@@ -213,7 +219,7 @@ func (t HostTools) widgetDone(w Widget, err error) *jsvalue.Object {
 	if t.WidgetChanged != nil {
 		t.WidgetChanged(t.Conv)
 	}
-	return mcpserver.TextResult(WidgetAnswer(w.ID), false)
+	return mcpserver.TextResult(WidgetAnswer(w), false)
 }
 
 func rawArg(args *jsvalue.Object, key string) json.RawMessage {

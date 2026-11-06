@@ -17,7 +17,7 @@ import (
 //	harnessly widget remove <id>
 //
 // The same --id again changes that widget where it stands. A widget's answer is the line «widget <id> shown»: the feed
-// finds the widget by it under the command's step.
+// draws the widget under the command's step; shown again it answers «widget <id> changed» and draws nothing new.
 
 const widgetUsage = `harnessly widget — a widget in the feed of this chat
 
@@ -182,7 +182,12 @@ func (c *cli) widgetShow(cmd string, args []string, session string) error {
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(c.env.Stdout, "widget %s shown\n", out.ID)
+	// The words the host's tools answer with too (apps.WidgetAnswer): the feed draws a widget under the step that showed it.
+	if out.Rev > 1 {
+		_, _ = fmt.Fprintf(c.env.Stdout, "widget %s changed\n", out.ID)
+	} else {
+		_, _ = fmt.Fprintf(c.env.Stdout, "widget %s shown\n", out.ID)
+	}
 	return nil
 }
 

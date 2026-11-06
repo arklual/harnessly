@@ -223,7 +223,7 @@ Tell the agent about them in `instructions.md`: `app.ask` is how it confirms som
 
 A widget is a card the agent puts in the feed when it decides to, not only as a tool's result. Shown again with the same `id`, it changes
 where it stands: an app's view gets the new data as the `data` event and in `hl.context.data`, the agent's own widget reloads. The step
-that drew it says `widget <id> shown`.
+that drew it says `widget <id> shown`; a step that changes it says `widget <id> changed` and draws nothing new.
 
 ```sh
 harnessly widget show acme.notes/card --data '{"date":"2026-11-03"}' --id today   # an app's chat view; the app is on in this chat

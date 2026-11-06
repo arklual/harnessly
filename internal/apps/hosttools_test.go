@@ -275,10 +275,10 @@ func TestHostToolsWidgets(t *testing.T) {
 		Widgets: &Widgets{Root: filepath.Join(data, "widgets")}, WidgetChanged: func(string) { changed++ },
 		Enabled: func() []string { return []string{"acme.meter"} }}
 	text, bad := call(t, h, "widget_show", "view", "card", "data", jsvalue.NewObject("title", "Готово", "value", 40), "id", "progress")
-	if bad || text != WidgetAnswer("progress") {
+	if bad || text != "widget progress shown" {
 		t.Fatalf("show: %q", text)
 	}
-	if text, bad := call(t, h, "widget_show", "view", "card", "data", jsvalue.NewObject("value", 80), "id", "progress"); bad || text != WidgetAnswer("progress") {
+	if text, bad := call(t, h, "widget_show", "view", "card", "data", jsvalue.NewObject("value", 80), "id", "progress"); bad || text != "widget progress changed" {
 		t.Fatalf("change: %q", text)
 	}
 	got, err := h.Widgets.Get("tab-1", "progress")

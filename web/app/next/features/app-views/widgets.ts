@@ -1,7 +1,8 @@
 // The widgets of a chat (internal/apps/widgets.go): what an agent shows in the feed with the widget_show and
-// widget_render tools or `harnessly widget`, kept on the machine. A step of the feed names its widget by id in the
-// tool's answer («widget <id> shown»); the widget itself — its data and revision — is read from the machine, asked
-// again while the chat is on screen, so the same id shown again changes the widget where it stands.
+// widget_render tools or `harnessly widget`, kept on the machine. The step that first showed a widget names it by id in
+// the tool's answer («widget <id> shown»); the widget itself — its data and revision — is read from the machine, asked
+// again while the chat is on screen, so the same id shown again («widget <id> changed», a plain step) changes the widget
+// where it first stood.
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { platformPath } from '@/next/core/net/machine';
 import { runtimeJson } from '@/next/core/net/runtime-json';
