@@ -63,10 +63,32 @@ interface Group extends EnvGroup {
   scopeId: string;
 }
 
+/** The platform's own group, as the hub puts it into every organization. */
+const RECOMMENDED = 'recommended';
+
 const team = (id: string): CatalogOwner => ({ layer: 'team', scopeId: id });
 const tenant: CatalogOwner = { layer: 'tenant', scopeId: TENANT_ID };
 
 const SEED_ITEMS: Item[] = [
+  {
+    id: 'builtin-superpowers',
+    kind: 'plugin',
+    name: 'Superpowers',
+    hint: 'процесс работы: план, тесты, проверка перед сдачей',
+    source: {
+      marketplace: 'anthropics/claude-plugins-official',
+      plugin: 'superpowers@claude-plugins-official',
+    },
+    owner: null,
+  },
+  {
+    id: 'builtin-claude-settings',
+    kind: 'claude-settings',
+    name: 'Экономные настройки Claude',
+    hint: 'сабагенты на Sonnet, разумные таймауты, правила экономии в CLAUDE.md',
+    source: {},
+    owner: null,
+  },
   {
     id: 'i-gitlab',
     kind: 'access',
@@ -301,6 +323,18 @@ const seed = () => {
       required: false,
       defaultOn: false,
       position: 0,
+      builtIn: false,
+    },
+    {
+      id: RECOMMENDED,
+      layer: 'org',
+      scopeId: ORG_ID,
+      name: 'Рекомендованное',
+      hint: 'плагины и настройки, с которыми агенту лучше; включает каждый у себя',
+      required: false,
+      defaultOn: false,
+      position: 1 << 20,
+      builtIn: true,
     },
   ];
   groupOn.clear();
@@ -308,6 +342,17 @@ const seed = () => {
   const inGroup =
     entries.find((e) => e.layer === 'org' && !e.pinned) ?? entries.find((e) => e.layer === 'org');
   if (inGroup) inGroup.groupId = 'g-back';
+  for (const id of ['builtin-superpowers', 'builtin-claude-settings']) {
+    entries.push({
+      entryId: `builtin-entry-${id}`,
+      itemId: id,
+      layer: 'org',
+      scopeId: ORG_ID,
+      pinned: false,
+      enabled: true,
+      groupId: RECOMMENDED,
+    });
+  }
   machineCurrent = false;
   machineFailed = 1;
   logs.clear();
@@ -392,7 +437,8 @@ const guard = (role: Role, layer: EnvLayerKind, scopeId: string): void => {
 const rowOf = (role: Role, e: Entry): EnvEntryRow => {
   const it = items.get(e.itemId);
   const can = mayManage(role, e.layer, e.scopeId);
-  const reason: LockedReason | null = can ? null : e.layer === 'org' ? 'pinned_by_org' : 'no_rights';
+  let reason: LockedReason | null = can ? null : e.layer === 'org' ? 'pinned_by_org' : 'no_rights';
+  if (e.entryId.startsWith('builtin-entry-')) reason = 'built_in';
   return {
     entryId: e.entryId,
     itemId: e.itemId,
@@ -401,7 +447,7 @@ const rowOf = (role: Role, e: Entry): EnvEntryRow => {
     hint: it?.hint ?? '',
     audience: { mode: 'tenant', teams: [] },
     pinned: e.pinned,
-    locked: !can,
+    locked: reason !== null,
     lockedReason: reason,
     enabled: e.enabled,
     callsWeek: null,
@@ -947,6 +993,7 @@ export const envMock = (ctx: MockCtx): EnvApi => ({
           on: isOn(g),
           canToggle: !g.required,
           items: mine.filter((e) => e.groupId === g.id).length,
+          builtIn: g.builtIn,
         })),
       outdated: !m.current || m.failed > 0,
       machines: [m],
@@ -969,6 +1016,7 @@ export const envMock = (ctx: MockCtx): EnvApi => ({
         on,
         canToggle: true,
         items: n,
+        builtIn: g.builtIn,
       },
       300,
     );
@@ -990,6 +1038,7 @@ export const envMock = (ctx: MockCtx): EnvApi => ({
       required: !!req.required,
       defaultOn: req.defaultOn ?? false,
       position: groups.length,
+      builtIn: false,
     };
     groups = [...groups, g];
     return later(groupView(g), 300);
@@ -997,6 +1046,8 @@ export const envMock = (ctx: MockCtx): EnvApi => ({
 
   envGroupPatch: async (_org, groupId, req) => {
     const g = findGroup(groupId);
+    if (g.builtIn)
+      throw new OrgApiError('built_in', 'Группу платформы в хабе не меняют: каждый включает её у себя');
     guard(ctx.role, g.layer, g.scopeId);
     if (req.name !== undefined) g.name = req.name.trim() || g.name;
     if (req.hint !== undefined) g.hint = req.hint;
@@ -1009,6 +1060,8 @@ export const envMock = (ctx: MockCtx): EnvApi => ({
 
   envGroupRemove: async (_org, groupId) => {
     const g = findGroup(groupId);
+    if (g.builtIn)
+      throw new OrgApiError('built_in', 'Группу платформы в хабе не меняют: каждый включает её у себя');
     guard(ctx.role, g.layer, g.scopeId);
     groups = groups.filter((x) => x.id !== groupId);
     for (const e of entries) if (e.groupId === groupId) e.groupId = '';

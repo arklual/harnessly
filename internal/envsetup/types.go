@@ -2,6 +2,7 @@ package envsetup
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -136,6 +137,13 @@ type source struct {
 	Rerun    string   `json:"rerun"`
 	Check    string   `json:"check"`
 	Secrets  []string `json:"secrets"`
+	// plugin
+	Marketplace string `json:"marketplace"`
+	Plugin      string `json:"plugin"`
+	// claude-settings
+	Always   map[string]json.RawMessage `json:"always"`
+	IfAbsent map[string]json.RawMessage `json:"ifAbsent"`
+	ClaudeMd string                     `json:"claudeMd"`
 }
 
 // shown maps a step's status to the one an item reports to the hub (ok, error, pending).

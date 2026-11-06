@@ -36,7 +36,7 @@ func (s *Service) open(r *http.Request, st store.Store, p *auth.Principal, featu
 	if err := s.feature(ctx, o.ID, feature); err != nil {
 		return nil, err
 	}
-	w, err := loadWorld(ctx, st, o)
+	w, err := loadWorld(ctx, st, o, s.recommended)
 	if err != nil {
 		return nil, err
 	}

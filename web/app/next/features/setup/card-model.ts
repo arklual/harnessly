@@ -20,12 +20,16 @@ export const INSIDE_MAX = 8;
 const STAGES: readonly { kind: TSetupKind; key: string }[] = [
   { kind: SETUP_KIND.access, key: 'next.setup.stage.access' },
   { kind: SETUP_KIND.repo, key: 'next.setup.stage.code' },
+  { kind: SETUP_KIND.claude, key: 'next.setup.stage.claude' },
+  { kind: SETUP_KIND.plugin, key: 'next.setup.stage.plugins' },
   { kind: SETUP_KIND.script, key: 'next.setup.stage.scripts' },
 ];
 
 const RUN_KEY: Record<TSetupKind, string> = {
   access: 'next.setup.run.access',
   repo: 'next.setup.run.repo',
+  'claude-settings': 'next.setup.run.claude',
+  plugin: 'next.setup.run.plugin',
   script: 'next.setup.run.script',
 };
 
