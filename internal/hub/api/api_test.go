@@ -468,3 +468,37 @@ func TestInstallScriptCarriesTheAgentURL(t *testing.T) {
 		t.Errorf("config = %+v", cfg)
 	}
 }
+
+func TestCapabilitiesAreOpenAndFollowTheSettings(t *testing.T) {
+	type doc struct {
+		Server       string
+		Capabilities []struct{ ID, Status, Reason, Configure string }
+	}
+	read := func(s *hubtest.Stack) map[string]string {
+		r := s.Browser().Do("GET", "/api/capabilities", nil)
+		if r.Code != 200 || r.Header.Get("Set-Cookie") != "" {
+			t.Fatal(r)
+		}
+		var d doc
+		r.JSON(&d)
+		if d.Server != "hub" {
+			t.Fatalf("server = %q", d.Server)
+		}
+		out := map[string]string{}
+		for _, c := range d.Capabilities {
+			if c.Status != "on" && c.Reason == "" {
+				t.Errorf("%s is %s with no reason", c.ID, c.Status)
+			}
+			out[c.ID] = c.Status
+		}
+		return out
+	}
+	c := read(hubtest.New(t))
+	if c["ssh"] != "on" || c["sign-in.github"] != "needs_config" || c["platform-gateway"] != "off" || c["flag.env"] != "needs_config" {
+		t.Errorf("defaults = %v", c)
+	}
+	c = read(hubtest.New(t, hubtest.Env("HUB_SSH", "off"), hubtest.Env("HUB_FEATURES_FORCE", "env")))
+	if c["ssh"] != "needs_config" || c["flag.env"] != "on" {
+		t.Errorf("settings = %v", c)
+	}
+}

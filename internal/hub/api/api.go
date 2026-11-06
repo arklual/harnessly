@@ -273,6 +273,7 @@ func New(o Options) (*Hub, error) {
 	mux.HandleFunc("GET /healthz", h.healthz)
 	mux.HandleFunc("GET /readyz", h.readyz)
 	mux.Handle("GET /api/config", httpx.Handler(h.config))
+	mux.Handle("GET /api/capabilities", httpx.Handler(h.capabilities))
 	h.Auth.Mount(mux)
 	h.Spaces.Mount(mux)
 	h.Orgs.Mount(mux)
