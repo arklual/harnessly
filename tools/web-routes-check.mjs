@@ -139,6 +139,8 @@ export function serverRoutes() {
     // A file that works with the platform prefix names it differently (`p`, `prefix`, `base`): `x + "/route"` counts there.
     if (/[pP]latformAPI/.test(text)) {
       for (const m of text.matchAll(/\b[A-Za-z_][A-Za-z0-9_.]*\s*\+\s*"(\/[A-Za-z0-9_\-./{}:]*)"/g)) add(PLATFORM + m[1], rel);
+      // A table of routes walked in a loop and joined to the prefix there: {"/x", handler}.
+      for (const m of text.matchAll(/\{\s*"(\/[A-Za-z0-9_\-./{}:]*)"\s*,/g)) add(PLATFORM + m[1], rel);
     }
     for (const m of text.matchAll(/[pP]latformAPI\s*\+\s*"(\/[A-Za-z0-9_\-./{}:]*)"/g)) add(PLATFORM + m[1], rel);
   }
