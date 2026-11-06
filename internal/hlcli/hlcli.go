@@ -233,6 +233,8 @@ func (c *cli) run(args []string) error {
 		return c.issues(rest)
 	case "issue":
 		return c.issue(rest)
+	case "mrs":
+		return c.mrs(rest)
 	case "pages":
 		return c.pages(rest)
 	case "page":
