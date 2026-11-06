@@ -128,7 +128,14 @@
     gap: 14px;
   }
   .ad .ad-tools {
+    flex-wrap: wrap;
     padding-top: 0;
+  }
+  .ad .anx-per__d {
+    display: none;
+  }
+  .ad .anx-what {
+    flex: 1 1 100%;
   }
   .ad .ad-tools,
   .ad .anx-per {
@@ -136,11 +143,15 @@
     max-width: 100%;
   }
   .ad .anx-per__row {
+    flex-wrap: wrap;
     justify-content: space-between;
   }
   .ad .anx-per__f {
-    flex: 1 1 0;
+    flex: 1 1 140px;
     min-width: 0;
+  }
+  .ad .anx-per__vs {
+    display: none;
   }
   .ad .anx-per__btn {
     width: 100%;

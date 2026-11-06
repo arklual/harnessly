@@ -25,7 +25,7 @@ const KINDS = [
 const KIND_NAME: Record<string, string> = { mcp: 'MCP', skill: 'Скилл', builtin: 'Встроенный' };
 
 const QUICK = [
-  { id: '1', label: '24 ч' },
+  { id: '1', label: 'Сегодня' },
   { id: '7', label: '7 дн' },
   { id: '30', label: '30 дн' },
 ] as const;

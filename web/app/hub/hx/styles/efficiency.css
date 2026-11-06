@@ -1,6 +1,7 @@
 /* Экран «Эффективность»: на готовых картах аналитики (t-card, anm, viz-card) — здесь только раскладка. */
 .ad .ef { display: flex; flex-direction: column; gap: 16px; }
-.ad .ef-ctl { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; min-width: 0; max-width: 100%; }
+.ad .ef-scales { display: flex; padding: 0 0 12px; }
+.ad .ef-scales:empty { display: none; }
 .ad .ef-scale { max-width: 100%; overflow-x: auto; }
 .ad .ef-main { padding: 0; overflow: hidden; }
 .ad .ef-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--hx-border); }
@@ -38,6 +39,5 @@
 }
 @media (max-width: 600px) {
   .ad .ef-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ad .ef-ctl { justify-content: flex-start; width: 100%; }
   .ad .ef-lever { align-items: flex-start; flex-direction: column; gap: 4px; }
 }

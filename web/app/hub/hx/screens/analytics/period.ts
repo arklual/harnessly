@@ -30,7 +30,7 @@ export interface PickerState {
   anchor: number | null;
   /** The comparison follows the period (the same length right before) until it is chosen by hand. */
   auto: boolean;
-  /** Days that are not whole weeks («24 ч», «7 дней», chosen dates): they replace the weeks of `a` and `b`. */
+  /** Days that are not whole weeks («Сегодня», «7 дней», chosen dates): they replace the weeks of `a` and `b`. */
   free: FreePeriod | null;
 }
 
@@ -159,7 +159,7 @@ export const queryOf = (weeks: readonly FrameWeek[], s: PickerState): AnalyticsQ
 
 /** The quick choices of a period in days; the numbers come by day, so «24 ч» is the one day that is going. */
 export const QUICK = [
-  { id: '1', days: 1, label: '24 ч' },
+  { id: '1', days: 1, label: 'Сегодня' },
   { id: '7', days: 7, label: '7 дн' },
   { id: '30', days: 30, label: '30 дн' },
 ] as const;
@@ -195,7 +195,7 @@ export const pickFree = (s: PickerState, free: FreePeriod, auto = false): Picker
 /** The name of a period of days: «24 часа», «7 дней», «12 дней». */
 export const freeName = (w: Week): RangeName => {
   const n = daysBetween(w.from, w.to) + 1;
-  return { title: n === 1 ? '24 часа' : `${n} ${dayWord(n)}`, dates: rangeLabel(w.from, w.to) };
+  return { title: n === 1 ? 'Сегодня' : `${n} ${dayWord(n)}`, dates: rangeLabel(w.from, w.to) };
 };
 
 export interface Preset {

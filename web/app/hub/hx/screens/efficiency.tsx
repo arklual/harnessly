@@ -163,10 +163,10 @@ const Body = ({ frame }: { frame: AnalyticsFrame }) => {
               : 'Считаем'
           }
         />
-        <div className="ef-ctl">
-          <Scales />
-          <PeriodControls weeks={frame.weeks} change={frame.lastChange} state={picker} onChange={setPicker} />
-        </div>
+        <PeriodControls weeks={frame.weeks} change={frame.lastChange} state={picker} onChange={setPicker} />
+      </div>
+      <div className="ef-scales">
+        <Scales />
       </div>
       <div className="dash ad-dash anx" data-busy={d && !data.fresh && !data.error ? '1' : undefined}>
         {data.error && !data.fresh ? (
