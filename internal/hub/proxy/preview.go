@@ -42,12 +42,15 @@ func (s *Service) servePreview(w http.ResponseWriter, r *http.Request, id string
 		s.fail(w, r, err)
 		return
 	}
-	// The hub's own origin runs the machine's preview: the same trust as its page in path mode.
-	if !s.cfg.SubdomainMode() {
-		if err := s.trusted(r.Context(), m); err != nil {
-			s.fail(w, r, err)
-			return
-		}
+	// The same trust as the machine's page: in path mode only a machine an administrator connected runs here.
+	if err := s.trusted(r.Context(), m); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// A service worker would outlive the page and serve the whole origin's paths: never on the hub's origin.
+	if r.Header.Get("Service-Worker") != "" {
+		httpx.WriteError(w, r, httpx.ErrForbidden)
+		return
 	}
 	if s.reg.Get(m.ID) == nil {
 		s.offline(w, r)
@@ -81,7 +84,7 @@ func (s *Service) servePreview(w http.ResponseWriter, r *http.Request, id string
 					res.Header.Add("Set-Cookie", line)
 				}
 			}
-			frameHeaders(res.Header)
+			previewHeaders(res.Header)
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -92,6 +95,27 @@ func (s *Service) servePreview(w http.ResponseWriter, r *http.Request, id string
 		},
 	}
 	rp.ServeHTTP(w, r)
+}
+
+// previewSandbox is the hub's own sandbox for a slot's answers: whatever the machine sends, nothing it serves under
+// /__pv/ runs on the hub's origin, since these paths come in without the hub's session.
+const previewSandbox = "sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-pointer-lock"
+
+// previewOriginHeaders act on the whole origin, which here is the hub's.
+var previewOriginHeaders = []string{"Clear-Site-Data", "Strict-Transport-Security", "Service-Worker-Allowed", "Origin-Agent-Cluster",
+	"Cross-Origin-Opener-Policy", "Cross-Origin-Embedder-Policy", "Alt-Svc", "NEL", "Report-To", "Reporting-Endpoints", "Set-Login",
+	"Supports-Loading-Mode", "Accept-CH", "Critical-CH", "Speculation-Rules", "No-Vary-Search"}
+
+// previewHeaders enforce the slot's terms at the hub: the sandbox, no referrer, no word on the hub's origin, framed only
+// by the hub's own pages.
+func previewHeaders(h http.Header) {
+	for _, name := range previewOriginHeaders {
+		h.Del(name)
+	}
+	h.Add("Content-Security-Policy", previewSandbox)
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("X-Content-Type-Options", "nosniff")
+	frameHeaders(h)
 }
 
 // targetCookies are the request's cookies a previewed target set (`__t_<tag>_…`): never the hub's session.

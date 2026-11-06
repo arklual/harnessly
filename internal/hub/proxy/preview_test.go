@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -59,5 +60,20 @@ func TestReloadAsked(t *testing.T) {
 	r.Header.Set("Sec-Fetch-Dest", "document")
 	if ReloadAsked(r) {
 		t.Fatal("a page navigation is not")
+	}
+}
+
+func TestPreviewHeadersSandboxAtTheHub(t *testing.T) {
+	h := http.Header{}
+	h.Set("Clear-Site-Data", `"*"`)
+	h.Set("Strict-Transport-Security", "max-age=1; includeSubDomains")
+	h.Set("Content-Type", "text/html")
+	previewHeaders(h)
+	csp := strings.Join(h.Values("Content-Security-Policy"), "; ")
+	if !strings.Contains(csp, "sandbox allow-scripts") || strings.Contains(csp, "allow-same-origin") || !strings.Contains(csp, "frame-ancestors 'self'") {
+		t.Fatalf("csp: %q", csp)
+	}
+	if h.Get("Clear-Site-Data") != "" || h.Get("Strict-Transport-Security") != "" || h.Get("Content-Type") != "text/html" {
+		t.Fatalf("headers: %v", h)
 	}
 }
