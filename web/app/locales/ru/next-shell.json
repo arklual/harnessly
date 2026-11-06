@@ -1196,7 +1196,7 @@
   "next.pdf.locked": "Файл защищён паролем. Скачайте его и откройте своей программой.",
   "next.pdf.broken": "Файл не открылся. Скачайте его и откройте своей программой.",
   "next.rowMenu.onVm": "На ВМ {machine}",
-  "next.rowMenu.moveVm": "Продолжить на другой ВМ",
+  "next.rowMenu.moveVm": "Перенести на машину…",
   "next.made.title": "Сделано в этом чате",
   "next.made.doc": "Документ",
   "next.made.board": "Доска",

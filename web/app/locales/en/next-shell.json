@@ -1136,7 +1136,7 @@
   "next.pdf.locked": "This file has a password. Save it and open it in its own app.",
   "next.pdf.broken": "This file did not open. Save it and open it in its own app.",
   "next.rowMenu.onVm": "On {machine}",
-  "next.rowMenu.moveVm": "Continue on another machine",
+  "next.rowMenu.moveVm": "Move to a machine…",
   "next.made.title": "Made in this chat",
   "next.made.doc": "Document",
   "next.made.board": "Board",

@@ -323,6 +323,23 @@ the access list of the machine lets them in (`HUB_ACCESS_ENFORCE`), and in path 
 else is not in the list and the proxy refuses it with 403/404. The answers are believed for 5 seconds, so a revoked
 access takes effect within that time. The `machine` parameter is not passed on to the runtime.
 
+#### Moving a chat between machines (flag `runtime.fleet`)
+
+The runtime's chat move (`/api/v2/move/*`, one machine's chat to another) driven by the hub, so the two machines need no
+shared secret: the hub makes a one-time key for the operation, hands it to both ends, and never sees the bundle. The
+person must be let into both machines by the rule above; a machine that is away or not theirs is refused before
+anything is asked of the source. Flag off: 404 `not_enabled`.
+
+| Method, path | Response |
+| --- | --- |
+| `GET /api/v2/chat-move/status?machine=&conv=` | `{enabled, moved: {toMachine, toName, toConv, at} \| null}`: where a chat went, as the old machine remembers it |
+| `GET /api/v2/chat-move/targets?machine=&conv=` | `{source: {ok, code?, project, dirty, busy}, targets: [{machineId, name, orgName, online, ok, code?, checks, filesOk, agents}]}` |
+| `POST /api/v2/chat-move` | body `{opId, machineId, convId, targetMachineId, provider, profile?, model: {id, effort?}, withoutFiles}`; `{targetMachineId, targetName, convId}` |
+
+A refusal is `{error, code}` with the words for the person: 409 `machine_offline`, 403 `no_access`, 400 `same_machine`,
+and the runtime's own (`changed`, `commit_missing`, …). If the old machine cannot be sealed after the import, the
+import is discarded and the chat stays where it was.
+
 ### Machines
 
 | Method, path | Who | Request | Response |

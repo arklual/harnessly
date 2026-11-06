@@ -224,6 +224,10 @@ func (s *Service) serveFleet(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, httpx.ErrUnauthenticated)
 		return
 	}
+	if r.URL.Path == "/api/v2/chat-move" || strings.HasPrefix(r.URL.Path, "/api/v2/chat-move/") {
+		s.serveMove(w, r, p.User)
+		return
+	}
 	q := r.URL.Query()
 	id := q.Get("machine")
 	if r.URL.Path == "/api/v2/machines" && id == "" {
