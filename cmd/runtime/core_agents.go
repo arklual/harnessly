@@ -106,6 +106,7 @@ func skipPermissions(configFile string) func() bool {
 
 func newCoreAgents(c coreAgentsConfig) *coreAgents {
 	profiles := &providers.Store{Dir: filepath.Join(c.DataDir, "providers"), Logins: profileLogins(c.Home)}
+	loadExtraProfiles(profiles)
 	gpt := gptProxy(c, profiles)
 	profiles.Switches = map[string]providers.Switch{}
 	if gpt != nil {

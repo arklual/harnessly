@@ -13,6 +13,9 @@ All notable changes to this project are documented here. The format follows
   shows what changes and which registered extensions the new core cannot speak to; `apply` replaces the programs
   together, restarts, checks and puts the old ones back on failure; the data is not touched. `tools/relmanifest` makes
   and signs the manifest. The automatic update by `/dl/manifest.json` is unchanged (HRN-745).
+- Model profiles without a rebuild (`RUNTIME_PROFILES_FILE`, `RUNTIME_PROFILES_ADAPTER_URL`, `RUNTIME_PROFILES_SECRET_CMD`, off by
+  default): a file or an adapter adds profiles to the built-in presets or replaces one by id; address, API format, key as
+  a reference to a safe secret, limits and prices. See `docs/model-profiles.md`.
 - Extension frame of the hub (`HUB_EXTENSIONS`, `HUB_EXTENSIONS_FILE`, off by default): adapters registered by config
   with a token file and an expected protocol, describe handshake, timeouts, retries with an idempotency key, a circuit
   breaker, their state in `hub doctor` and `/api/capabilities`, a Go SDK (`extsdk`) and a TypeScript example. The machine
