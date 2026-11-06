@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Documents and boards next to the hub (HUB_DOCS, off by default): `doc.publish` and `doc.acl` from agents, `/api/platform/docs`
+  with threads, comments and rights kept in the hub, and "not set up" with the reason on the screens instead of a 404.
+  `compose.docs.yaml` and the chart's `docs.*` run the artifacts and boards services beside the hub; see docs/hub/docs.md.
 - MCP servers in Settings → Connections: a catalog of well-known remote MCP servers (Atlassian, Linear, Notion, Sentry,
   GitHub, Stripe, …) and any MCP URL, streamable HTTP or legacy SSE. The runtime finds how a server signs in: the
   service's own sign-in in a popup (OAuth with dynamic registration and PKCE), a pasted token, or nothing. Every Claude
