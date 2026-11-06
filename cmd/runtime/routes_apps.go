@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
@@ -157,6 +158,9 @@ func appRoutes(d deps, c *core) []gate.Route {
 	installShareGate(d, reg)
 	return appRouteList(d, reg, version, chats)
 }
+
+// decisionRate is how many decisions a launch may journal in a minute.
+const decisionRate = 30
 
 // appChats is what the routes need of the conversations: the one a tmux session runs, a record, the command entry.
 type appChats struct {
@@ -355,11 +359,21 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		secretJSON(w, http.StatusNotFound, map[string]string{"error": "no-context"})
 	}
 
-	// decision: the guard hook's line for the journal of a chat's decisions (internal/apps decisions.go). The chat is the
-	// tab's, and the app must be on in it, so an agent writes into its own chat's journal only.
+	// decision: the guard hook's line for the journal of a chat's decisions (internal/apps decisions.go). Only the agent of
+	// a launch with apps writes it (the hook runs under that token behind the wall); the person's token is refused. The
+	// launch is the token's, never the body's: the app must be one the launch was granted and on in the chat, and a launch
+	// writes into one chat only (the first it wrote to), at most decisionRate lines a minute.
 	decisionsDir := filepath.Join(reg.Root, "decisions")
+	var decMu sync.Mutex
+	decChat := map[string]string{}
+	decTimes := map[string][]time.Time{}
 	decision := func(w http.ResponseWriter, r *http.Request) {
 		if !cliOK(w, r, http.MethodPost) {
+			return
+		}
+		launch, byAgent := d.CLI.AgentOf(r)
+		if !byAgent || launch == "" {
+			secretJSON(w, http.StatusForbidden, map[string]string{"error": "Forbidden"})
 			return
 		}
 		var b struct {
@@ -371,16 +385,48 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 			Decision     string `json:"decision"`
 			Reason       string `json:"reason"`
 		}
-		if !readSecretBody(r, &b) || b.Tool == "" || (b.Decision != "deny" && b.Decision != "ask") {
+		if !readSecretBody(r, &b) || b.App == "" || b.Tool == "" || b.Rule == "" || len(b.Tool) > 200 || len(b.Rule) > 200 ||
+			(b.Decision != "deny" && b.Decision != "ask") {
 			secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
 			return
 		}
 		conv := chats.ofSession(b.Session)
-		if rec, ok := chats.record(conv); conv == "" || !ok || (b.App != "" && !slices.Contains(rec.Apps, b.App)) {
-			secretJSON(w, http.StatusNotFound, map[string]string{"error": "no-chat"})
+		rec, ok := chats.record(conv)
+		if conv == "" || !ok || !slices.Contains(rec.Apps, b.App) || !slices.Contains(reg.GrantedApps(launch), b.App) {
+			secretJSON(w, http.StatusForbidden, map[string]string{"error": "not-on"})
 			return
 		}
-		e := apps.DecisionEntry{At: time.Now().UnixMilli(), Session: b.AgentSession, App: b.App, Tool: b.Tool, Rule: b.Rule,
+		// The rule is one the app wrote, or a system rule of the guard (Bash(...), Edit(...)).
+		if !strings.HasPrefix(b.Rule, "Bash(") && !strings.HasPrefix(b.Rule, "Edit(") {
+			pkg, err := reg.Package(b.App)
+			if err != nil || pkg.Manifest.Agent == nil || pkg.Manifest.Agent.Tools == nil {
+				secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-rule"})
+				return
+			}
+			t := pkg.Manifest.Agent.Tools
+			if !slices.Contains(t.Deny, b.Rule) && !slices.Contains(t.Confirm, b.Rule) && !slices.Contains(t.Allow, b.Rule) {
+				secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-rule"})
+				return
+			}
+		}
+		now := time.Now()
+		decMu.Lock()
+		if bound, has := decChat[launch]; has && bound != conv {
+			decMu.Unlock()
+			secretJSON(w, http.StatusForbidden, map[string]string{"error": "not-on"})
+			return
+		}
+		recent := slices.DeleteFunc(decTimes[launch], func(t time.Time) bool { return now.Sub(t) >= time.Minute })
+		if len(recent) >= decisionRate {
+			decTimes[launch] = recent
+			decMu.Unlock()
+			secretJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate"})
+			return
+		}
+		decChat[launch] = conv
+		decTimes[launch] = append(recent, now)
+		decMu.Unlock()
+		e := apps.DecisionEntry{At: now.UnixMilli(), Session: b.AgentSession, App: b.App, Tool: b.Tool, Rule: b.Rule,
 			Decision: b.Decision, Reason: b.Reason}
 		if err := apps.AppendDecision(decisionsDir, conv, e); err != nil {
 			agent.Log("warn", "apps: a decision not journaled", agent.F{K: "error", V: err.Error()})

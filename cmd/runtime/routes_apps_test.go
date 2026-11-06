@@ -18,6 +18,9 @@ import (
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
+// The rig's data folder and registry root, for the tests that issue agent tokens against it.
+var decRigDir, decRigRoot string
+
 func appRig(t *testing.T) (func(method, path, body string, h map[string]string) (int, string), *wire.Conversation) {
 	t.Helper()
 	dir := t.TempDir()
@@ -27,11 +30,15 @@ func appRig(t *testing.T) (func(method, path, body string, h map[string]string) 
 	d := deps{DataDir: dir, Home: t.TempDir(), CLI: &gate.CLIToken{DataDir: dir, Headers: []string{"x-cli-token"}},
 		SessionOK: func(r *http.Request) bool { return r.Header.Get("X-Test-Session") == "yes" }}
 	reg := apps.Open(dir)
+	decRigDir, decRigRoot = dir, reg.Root
 	conv := &wire.Conversation{ID: "tab-1"}
 	chats := appChats{
 		ofSession: func(session string) string {
 			if session == "hs-agent" {
 				return "tab-1"
+			}
+			if session == "hs-second" {
+				return "tab-2"
 			}
 			return ""
 		},
@@ -354,28 +361,61 @@ func TestAppEnableWarnsOverTheInstructionsBudget(t *testing.T) {
 
 func TestAppDecisionsRoutes(t *testing.T) {
 	call, conv := appRig(t)
-	cli := map[string]string{"x-cli-token": "tok"}
 	page := map[string]string{"X-Test-Session": "yes"}
 	conv.Apps = []string{"acme.demo"}
 	line := `{"session":"hs-agent","agentSession":"s1","app":"acme.demo","tool":"Bash","rule":"Bash(git push*)","decision":"deny","reason":"no"}`
+	person := map[string]string{"x-cli-token": "tok"}
+	agentFor := func(launch string, granted ...string) map[string]string {
+		tok, err := (&gate.CLIToken{DataDir: decRigDir}).IssueAgent(launch, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		grant := filepath.Join(filepath.Dir(decRigRoot), "app-launch", launch)
+		_ = os.MkdirAll(grant, 0o700)
+		raw, _ := json.Marshal(map[string]any{"apps": granted})
+		_ = os.WriteFile(filepath.Join(grant, "grant.json"), raw, 0o600)
+		return map[string]string{"x-cli-token": tok}
+	}
+	agent := agentFor("launch-a", "acme.demo")
 
 	if code, _ := call("POST", "/api/cli/apps/decision", line, nil); code != http.StatusForbidden {
 		t.Fatalf("no token: %d", code)
 	}
-	if code, body := call("POST", "/api/cli/apps/decision", strings.Replace(line, "hs-agent", "other", 1), cli); code != http.StatusNotFound {
-		t.Fatalf("outside a chat: %d %s", code, body)
+	if code, _ := call("POST", "/api/cli/apps/decision", line, person); code != http.StatusForbidden {
+		t.Fatalf("the person's token: %d", code)
 	}
-	if code, body := call("POST", "/api/cli/apps/decision", strings.Replace(line, "acme.demo", "acme.other", 1), cli); code != http.StatusNotFound {
-		t.Fatalf("an app not on in the chat: %d %s", code, body)
+	for name, c := range map[string]struct {
+		body string
+		want int
+	}{
+		"another chat's session": {strings.Replace(line, "hs-agent", "other", 1), http.StatusForbidden},
+		"an app not on":          {strings.Replace(line, "acme.demo", "acme.other", 1), http.StatusForbidden},
+		"an empty app":           {strings.Replace(line, `"app":"acme.demo"`, `"app":""`, 1), http.StatusBadRequest},
+		"not a refusal":          {strings.Replace(line, `"deny"`, `"allow"`, 1), http.StatusBadRequest},
+		"a rule of no one":       {strings.Replace(line, "Bash(git push*)", "Nope", 1), http.StatusBadRequest},
+	} {
+		if code, body := call("POST", "/api/cli/apps/decision", c.body, agent); code != c.want {
+			t.Fatalf("%s: %d %s", name, code, body)
+		}
 	}
-	if code, body := call("POST", "/api/cli/apps/decision", strings.Replace(line, `"deny"`, `"allow"`, 1), cli); code != http.StatusBadRequest {
-		t.Fatalf("a decision that is not a refusal: %d %s", code, body)
+	// A launch not granted the app writes nothing, though the chat has it.
+	if code, _ := call("POST", "/api/cli/apps/decision", line, agentFor("launch-b")); code != http.StatusForbidden {
+		t.Fatalf("a launch without the grant: %d", code)
 	}
-	if code, body := call("POST", "/api/cli/apps/decision", line, cli); code != http.StatusOK {
+	q := platformAPI + "/apps/decisions?app=acme.demo&conversation=tab-1"
+	_, body := call("GET", q, "", page)
+	if !strings.Contains(body, `"decisions":[]`) {
+		t.Fatalf("refused lines were written: %s", body)
+	}
+	if code, body := call("POST", "/api/cli/apps/decision", line, agent); code != http.StatusOK {
 		t.Fatalf("journal: %d %s", code, body)
 	}
+	// A launch writes into the chat it began with only.
+	conv2 := strings.Replace(line, "hs-agent", "hs-second", 1)
+	if code, _ := call("POST", "/api/cli/apps/decision", conv2, agent); code != http.StatusForbidden {
+		t.Fatalf("a second chat from one launch: %d", code)
+	}
 
-	q := platformAPI + "/apps/decisions?app=acme.demo&conversation=tab-1"
 	if code, _ := call("GET", q, "", nil); code != http.StatusUnauthorized {
 		t.Fatalf("no session: %d", code)
 	}
@@ -389,5 +429,19 @@ func TestAppDecisionsRoutes(t *testing.T) {
 	_, body = call("GET", platformAPI+"/apps/decisions?app=acme.demo&conversation=tab-9", "", page)
 	if !strings.Contains(body, `"decisions":[]`) {
 		t.Fatalf("a chat with none is an empty list: %s", body)
+	}
+
+	// Flood: past decisionRate a minute the line is refused and not written.
+	for i := 1; i < decisionRate; i++ {
+		if code, body := call("POST", "/api/cli/apps/decision", line, agent); code != http.StatusOK {
+			t.Fatalf("line %d: %d %s", i, code, body)
+		}
+	}
+	if code, _ := call("POST", "/api/cli/apps/decision", line, agent); code != http.StatusTooManyRequests {
+		t.Fatalf("over the rate: %d", code)
+	}
+	_, body = call("GET", q, "", page)
+	if err := json.Unmarshal([]byte(body), &got); err != nil || len(got.Decisions) != decisionRate {
+		t.Fatalf("journal after the flood: %d %v", len(got.Decisions), err)
 	}
 }
