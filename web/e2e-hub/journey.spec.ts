@@ -193,6 +193,8 @@ test('6. its page opens (a machine may have to be trusted first)', async () => {
     await shot(owner, 'machine-waits-for-trust');
     await trust.click();
   }
+  // The row opens a detail layer over the list, and the list's own open button is under it: close the layer first.
+  await owner.keyboard.press('Escape');
   const open = owner
     .getByRole('button', { name: /^Открыть/ })
     .or(owner.getByRole('link', { name: /^Открыть/ }));
