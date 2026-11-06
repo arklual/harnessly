@@ -62,3 +62,32 @@ func TestPluginPartsListedForTrusted(t *testing.T) {
 		t.Errorf("parts: %v", pkg.PluginParts)
 	}
 }
+
+func TestFieldsTheHostDoesNotRunAreRefused(t *testing.T) {
+	base := func(extra string) string {
+		return `{"id":"acme.x","name":"X","description":"d","version":"1.0.0","harnessly":">=0.17","trust":"declarative","targets":["chat"],` + extra + `"permissions":[],"agent":{"instructions":"i.md"}}`
+	}
+	for _, tc := range []struct{ name, extra, path string }{
+		{"icon", `"icon":"x.svg",`, "icon"},
+		{"when", `"when":"a",`, "when"},
+		{"storage", `"storage":{},`, "storage"},
+		{"backend", `"backend":{"url":"https://x.y"},`, "backend"},
+		{"template", `"activation":{"on":["manual"],"template":"t"},`, "activation.template"},
+		{"view", `"activation":{"on":["view"]},`, "activation.on[0]"},
+	} {
+		_, ps := ParseManifest([]byte(base(tc.extra)))
+		if p := problemAt(ps, tc.path); p == nil || !strings.Contains(p.Message, "not supported yet") {
+			t.Errorf("%s: %v", tc.name, ps)
+		}
+	}
+	for _, perm := range []string{"ai", "users.read", "sinopia.export"} {
+		_, ps := ParseManifest([]byte(strings.Replace(base(""), `"permissions":[]`, `"permissions":["`+perm+`"]`, 1)))
+		if p := problemAt(ps, "permissions[0]"); p == nil || !strings.Contains(p.Message, "not supported yet") {
+			t.Errorf("%s: %v", perm, ps)
+		}
+	}
+	_, ps := ParseManifest([]byte(strings.Replace(base(""), `"instructions":"i.md"`, `"instructions":"i.md","flow":"f.json"`, 1)))
+	if p := problemAt(ps, "agent.flow"); p == nil {
+		t.Errorf("flow: %v", ps)
+	}
+}
