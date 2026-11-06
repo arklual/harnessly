@@ -93,7 +93,10 @@ link: `harnessly app share <id> --view <view> --ttl 1d --write`, then drive `/ap
 | `tls_untrusted` | The server's certificate ends in no root the machine trusts | The admin adds the organization's root with `RUNTIME_APPS_CA_FILE` |
 | `upstream_error` | The server answered an HTTP error or no JSON-RPC | Look at the server's log |
 | `rate_limited` | Over 60 calls a second | Slow down, batch |
-| `host_unavailable` | Outside harnessly; no chat; `hl.flow`, `hl.data` and other things not connected; the machine did not answer; the runtime answered `quota`, `not-on`, `failed` | Read the error's message for the word |
+| `host_unavailable` | Outside harnessly; no chat; the machine did not answer; the runtime answered `not-on`, `failed` | Read the error's message for the word |
+| `conflict` | `set` with `ifVersion` found the key at another version; `error.version` is the current one; nothing was written | Read the key again (`getVersioned`), merge, write again |
+| `quota_exceeded` | The write would take the storage area past its limit; nothing was written | Write less, delete keys. See [Views](02-views.md#storage) |
+| `invalid_params` from `hl.flow` / `hl.data` | Those calls were removed from the SDK | Keep state in `hl.storage` |
 | `invalid_params` | A bad argument; an unknown view for a card; data too big | See the limits |
 
 The view gets only the runtime's error word. The longer reason is in the runtime's log.

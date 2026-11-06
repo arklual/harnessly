@@ -38,7 +38,7 @@ flowchart TB
 | A whole page from your server | `entry: "https://…"` with `network.frames`. It has no bridge and no SDK session | `sandboxed` |
 | The agent to run a local program | A `command` server in `.mcp.json` | `trusted` |
 | Data shared by that program and a view | Files of the chat's folder | `trusted`, `files.*` |
-| A value stored per person, seen by a view and the agent | `hl.storage.chat` and `app.data_*` | any |
+| A value stored per person, seen by a view and the agent | `hl.storage.chat` and `app.data_*`. Each key has a version; pass `ifVersion` to avoid overwriting the other side (`conflict`). The view hears the agent's writes by the `storage` event. See [Views](02-views.md#versions) | any |
 | A secret for the agent | `harnessly secret`, see [Agents](05-agents.md#secrets) | any |
 | A secret per install, for your server | Manifest `secrets` and `${secret:name}` in the `headers` of `.mcp.json`; see [Secrets, once more](#secrets-once-more) | `declarative` or `sandboxed` (remote), `trusted` (local, in `env`) |
 | Choices the person makes once for the app | Manifest `settings`, read with `hl.settings.get()` | any |

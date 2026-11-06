@@ -25,6 +25,11 @@ const (
 	CodeRateLimited     = "rate_limited"
 	CodeHostUnavailable = "host_unavailable"
 	CodeInvalidParams   = "invalid_params"
+	// CodeConflict: a storage write named the version it read (ifVersion) and the key has moved on; the error says the
+	// current version and nothing was written.
+	CodeConflict = "conflict"
+	// CodeQuotaExceeded: a storage write would take its area past its limit.
+	CodeQuotaExceeded = "quota_exceeded"
 )
 
 // BridgeError is a refusal with the code a view sees.
@@ -60,10 +65,6 @@ var methodPermission = map[string]string{
 	"harnessly/notify":              "notify",
 	"harnessly/files.read":          "files.read",
 	"harnessly/files.write":         "files.write",
-	"harnessly/flow.status":         "",
-	"harnessly/flow.go":             "",
-	"harnessly/data.get":            "",
-	"harnessly/data.set":            "",
 	"harnessly/ui.toast":            "",
 	"harnessly/ui.confirm":          "",
 	"harnessly/sinopia.document":    "sinopia.read",
