@@ -10,7 +10,7 @@ import (
 func TestEnvironmentInstallsAreTheOrganizationsNotThePersons(t *testing.T) {
 	r := newRegistry(t)
 	dir := versioned(t, "acme.kit", "1.0.0")
-	opt := EnvInstallOptions{ItemID: "item-kit", Locked: true, HostVersion: FirstVersion, Now: teamNow}
+	opt := EnvInstallOptions{Link: "own", ItemID: "item-kit", Locked: true, HostVersion: FirstVersion, Now: teamNow}
 
 	got, changed, err := r.InstallForEnv(dir, opt)
 	if err != nil || !changed || got.ID != "acme.kit" {
@@ -23,7 +23,7 @@ func TestEnvironmentInstallsAreTheOrganizationsNotThePersons(t *testing.T) {
 	if _, changed, err := r.InstallForEnv(dir, opt); err != nil || changed {
 		t.Fatalf("again: %v %v", err, changed)
 	}
-	if !r.EnvHasItem("item-kit") || r.EnvHasItem("other") {
+	if !r.EnvHasItem("own", "item-kit") || r.EnvHasItem("own", "other") || r.EnvHasItem("observe", "item-kit") {
 		t.Fatal("EnvHasItem")
 	}
 
@@ -73,8 +73,15 @@ func TestEnvironmentInstallsAreTheOrganizationsNotThePersons(t *testing.T) {
 		t.Fatalf("the old copy stayed: %v", err)
 	}
 
+	// Another link's prune does not touch it; another link's item with the same app is refused.
+	if gone, err := r.PruneEnv("observe", nil); err != nil || len(gone) != 0 {
+		t.Fatalf("another link pruned: %v %v", err, gone)
+	}
+	if _, _, err := r.InstallForEnv(v2, EnvInstallOptions{Link: "observe", ItemID: "item-kit", HostVersion: FirstVersion, Now: teamNow}); err == nil {
+		t.Fatal("another link took the app over")
+	}
 	// The item left the list: pruned, the copy goes.
-	gone, err := r.PruneEnv([]string{"another"})
+	gone, err := r.PruneEnv("own", []string{"another"})
 	if err != nil || len(gone) != 1 || gone[0] != "acme.kit" {
 		t.Fatalf("prune: %v %v", err, gone)
 	}

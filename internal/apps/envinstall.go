@@ -30,6 +30,8 @@ var (
 
 // EnvInstall is one app the environment installed.
 type EnvInstall struct {
+	// Link is the hub link (its folder) whose list brought it: each link prunes only its own.
+	Link string `json:"link"`
 	// ItemID is the hub's environment item that brought it.
 	ItemID  string `json:"itemId"`
 	ID      string `json:"id"`
@@ -86,12 +88,12 @@ func (r *Registry) envHas(id string) bool {
 	return err == nil && slices.ContainsFunc(e.Installs, func(i EnvInstall) bool { return i.ID == id })
 }
 
-// EnvHasItem: the environment item's app is installed.
-func (r *Registry) EnvHasItem(itemID string) bool {
+// EnvHasItem: the app of the link's environment item is installed.
+func (r *Registry) EnvHasItem(link, itemID string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	e, err := r.readEnv()
-	return err == nil && slices.ContainsFunc(e.Installs, func(i EnvInstall) bool { return i.ItemID == itemID })
+	return err == nil && slices.ContainsFunc(e.Installs, func(i EnvInstall) bool { return i.Link == link && i.ItemID == itemID })
 }
 
 // mergeEnv adds the environment's installs the list does not have yet (the person's own and the team's win). Called
@@ -117,6 +119,8 @@ func (r *Registry) mergeEnv(list []Installed) ([]Installed, error) {
 
 // EnvInstallOptions say how the environment installs an app.
 type EnvInstallOptions struct {
+	// Link is the hub link whose list has the item.
+	Link string
 	// ItemID is the hub's environment item.
 	ItemID string
 	// Locked: the item is pinned, the person cannot turn the app off.
@@ -151,7 +155,7 @@ func (r *Registry) InstallForEnv(dir string, opt EnvInstallOptions) (EnvInstall,
 		return EnvInstall{}, false, err
 	}
 	at := slices.IndexFunc(e.Installs, func(i EnvInstall) bool { return i.ID == m.ID })
-	if at >= 0 && e.Installs[at].ItemID != opt.ItemID {
+	if at >= 0 && (e.Installs[at].Link != opt.Link || e.Installs[at].ItemID != opt.ItemID) {
 		return EnvInstall{}, false, fmt.Errorf("apps: %s already comes with another environment item", m.ID)
 	}
 	if at >= 0 && e.Installs[at].Version == m.Version && e.Installs[at].Sum == sum {
@@ -195,7 +199,7 @@ func (r *Registry) InstallForEnv(dir string, opt EnvInstallOptions) (EnvInstall,
 	if err := writePluginManifest(target, m); err != nil {
 		return EnvInstall{}, false, err
 	}
-	ei := EnvInstall{ItemID: opt.ItemID, ID: m.ID, Version: m.Version, Sum: sum, Dir: target, Locked: opt.Locked, At: opt.Now.UnixMilli(), Manifest: m}
+	ei := EnvInstall{Link: opt.Link, ItemID: opt.ItemID, ID: m.ID, Version: m.Version, Sum: sum, Dir: target, Locked: opt.Locked, At: opt.Now.UnixMilli(), Manifest: m}
 	var old *EnvInstall
 	if at >= 0 {
 		prev := e.Installs[at]
@@ -213,9 +217,9 @@ func (r *Registry) InstallForEnv(dir string, opt EnvInstallOptions) (EnvInstall,
 	return ei, true, nil
 }
 
-// PruneEnv takes off the environment's installs whose item is not among keep, and deletes their copies. It returns
-// the ids it took off.
-func (r *Registry) PruneEnv(keep []string) ([]string, error) {
+// PruneEnv takes off the link's environment installs whose item is not among keep, and deletes their copies; the
+// installs of other links are not touched. It returns the ids it took off.
+func (r *Registry) PruneEnv(link string, keep []string) ([]string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	e, err := r.readEnv()
@@ -224,7 +228,7 @@ func (r *Registry) PruneEnv(keep []string) ([]string, error) {
 	}
 	var gone []string
 	e.Installs = slices.DeleteFunc(e.Installs, func(i EnvInstall) bool {
-		if slices.Contains(keep, i.ItemID) {
+		if i.Link != link || slices.Contains(keep, i.ItemID) {
 			return false
 		}
 		gone = append(gone, i.ID)
