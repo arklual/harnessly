@@ -27,20 +27,39 @@ interface IOffer {
   context: unknown;
   /** Sends the call to the view; the answer comes to answerPageCall. */
   invoke: (id: string, name: string, args: unknown) => void;
-  /** Asks the person whether the agent may run a tool marked confirm, with the arguments the agent gave. */
-  ask: (tool: IPageTool, args: unknown) => Promise<boolean>;
+  /** Asks the person whether the agent may run a tool marked confirm, showing the arguments the agent gave. */
+  ask: (tool: IPageTool, shownArgs: string) => Promise<boolean>;
 }
 
-/** The arguments of a call as the confirm dialog shows them: JSON, at most `max` characters. */
-export const argsText = (args: unknown, max = 400): string => {
-  let text: string;
+const json = (v: unknown): string => {
   try {
-    text = JSON.stringify(args ?? {}) ?? '{}';
+    return JSON.stringify(v) ?? 'null';
   } catch {
-    text = '{}';
+    return '?';
   }
-  return text.length > max ? `${text.slice(0, max)}…` : text;
 };
+const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}…` : s);
+/** At most this many arguments are asked about; a call with more is refused rather than shown in part. */
+export const MAX_SHOWN_ARGS = 16;
+
+/**
+ * The arguments of a call as the confirm dialog shows them: every key on a line of its own, only a long value cut, so
+ * no argument can hide behind another. null when they cannot all be shown: the call is then refused, not asked.
+ */
+export const argsText = (args: unknown): string | null => {
+  if (args === undefined || args === null) return '—';
+  if (typeof args !== 'object' || Array.isArray(args)) {
+    const text = json(args);
+    return text.length > 200 ? null : text;
+  }
+  const entries = Object.entries(args);
+  if (entries.length === 0) return '—';
+  if (entries.length > MAX_SHOWN_ARGS) return null;
+  return entries.map(([k, v]) => `${cut(k, 40)}: ${cut(json(v), 80)}`).join('\n');
+};
+
+/** The answer to a call whose arguments are too many to show the person. */
+export const UNSHOWABLE = 'the arguments are too many to ask the person about; pass fewer';
 
 /** The answer to a call the person did not allow. */
 export const DECLINED = 'the person did not allow this action';
@@ -104,9 +123,17 @@ const run = async (chat: IChat, call: IPageCall) => {
     return;
   }
   const tool = found[1].tools.find((t) => t.name === call.tool);
-  if (tool?.confirm && !(await found[1].ask(tool, call.arguments).catch(() => false))) {
-    void answer(chat, call.id, { error: DECLINED });
-    return;
+  if (tool?.confirm) {
+    // The call runs with the very arguments the person saw.
+    const shown = argsText(call.arguments);
+    if (shown === null) {
+      void answer(chat, call.id, { error: UNSHOWABLE });
+      return;
+    }
+    if (!(await found[1].ask(tool, shown).catch(() => false))) {
+      void answer(chat, call.id, { error: DECLINED });
+      return;
+    }
   }
   const timer = window.setTimeout(() => {
     if (chat.waiting.delete(call.id)) void answer(chat, call.id, { error: 'the view did not answer' });
