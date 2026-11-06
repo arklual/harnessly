@@ -30,10 +30,12 @@ const (
 	OrgEvents = "org.events"
 	// UIHXLive is the lively hub: the common motion on every screen, free periods, sortable tables and the tools screen.
 	UIHXLive = "ui.hx.live"
+	// RuntimeFleet is one runtime for all of a person's machines: GET /api/me/machines and the /api/v2 proxy of the hub.
+	RuntimeFleet = "runtime.fleet"
 )
 
 // Known are the flag names in the order they are shown.
-var Known = []string{UIHX, Env, Catalog, MachineResources, OrgEvents, UIHXLive}
+var Known = []string{UIHX, Env, Catalog, MachineResources, OrgEvents, UIHXLive, RuntimeFleet}
 
 // IsKnown says that name is a flag of the hub.
 func IsKnown(name string) bool { return slices.Contains(Known, name) }
