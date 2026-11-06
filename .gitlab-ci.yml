@@ -446,6 +446,36 @@ web-routes:
   script:
     - node tools/web-routes-check.mjs
 
+# The render kit on a Debian bookworm base like the image's (HRN-744): installs the pinned Chromium, ffmpeg and fonts from
+# deploy/renderkit/versions.env with the same apt command as the Dockerfile, and `harnessly doctor render` must draw a
+# real picture and a 2 s video. Not allowed to fail: a pin that no longer installs, or a Chromium that draws nothing,
+# is found here and not on a customer's machine.
+render-doctor:
+  extends: .hl-go
+  stage: verify
+  cache: []
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - deploy/renderkit/**/*
+        - deploy/install/**/*
+        - Dockerfile
+        - internal/design/**/*
+        - internal/hlcli/**/*
+        - .gitlab-ci.yml
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+  script:
+    - . deploy/renderkit/versions.env
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends "chromium=${RENDER_KIT_CHROMIUM}" "ffmpeg=${RENDER_KIT_FFMPEG}" "fonts-liberation=${RENDER_KIT_FONTS_LIBERATION}" "fonts-noto-color-emoji=${RENDER_KIT_FONTS_EMOJI}" >/dev/null
+    - go build -o /tmp/harnessly ./cmd/harnessly
+    # The container is the boundary: no user namespaces for Chromium's own sandbox (the image sets the same).
+    - RUNTIME_DESIGN_CHROME_ARGS=--no-sandbox /tmp/harnessly doctor render
+    - RUNTIME_DESIGN_CHROME_ARGS=--no-sandbox /tmp/harnessly doctor render --json | tee /tmp/doctor.json
+    - grep -q '"ok":true' /tmp/doctor.json
+    # The versions step must see no difference: the kit is what the pins say.
+    - '! grep -q RND-401 /tmp/doctor.json'
+
 # The web page, in jobs that run side by side (one job took ten to fourteen minutes: lint 134 s, types 58 s, tests 289 s).
 # The hub image builds the page itself; these keep a red page from reaching the candidate.
 web-eslint:

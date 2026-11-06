@@ -211,6 +211,8 @@ func (c *cli) run(args []string) error {
 		return c.apiGuide()
 	case "design":
 		return c.design(rest)
+	case "doctor":
+		return c.doctor(rest)
 	case "hook":
 		return c.hook(rest)
 	case "upgrade":
