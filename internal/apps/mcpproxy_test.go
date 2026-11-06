@@ -30,7 +30,7 @@ func (f rtFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r)
 func TestProxyAddsSecretHeadersAndDropsTheClients(t *testing.T) {
 	var seen *http.Request
 	old := mcpProxyTransport
-	mcpProxyTransport = func() http.RoundTripper {
+	mcpProxyTransport = func(string) http.RoundTripper {
 		return rtFunc(func(r *http.Request) (*http.Response, error) {
 			seen = r
 			return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/event-stream"}, "Mcp-Session-Id": {"s1"}},

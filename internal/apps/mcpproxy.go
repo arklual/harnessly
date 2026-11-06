@@ -6,14 +6,17 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strings"
+	"net/url"
 	"time"
 )
 
-// mcpProxyTransport is the transport of the proxy's calls: no proxy, a public address checked at the dial. A test swaps it.
-var mcpProxyTransport = func() http.RoundTripper {
-	return &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 10 * time.Second, Control: publicOnly}).DialContext,
-		ResponseHeaderTimeout: 60 * time.Second}
+// mcpProxyTransport is the transport of the proxy's calls to host: no proxy, the address checked at the dial — a public
+// one, or any but link-local for an internal host the deployment lists (netpolicy.go) — and the organization's roots.
+// A test swaps it.
+var mcpProxyTransport = func(host string) http.RoundTripper {
+	network := currentNetwork()
+	return &http.Transport{Proxy: nil, TLSClientConfig: network.tlsConfig(), ResponseHeaderTimeout: 60 * time.Second,
+		DialContext: (&net.Dialer{Timeout: 10 * time.Second, Control: dialControl(network.IsInternal(host))}).DialContext}
 }
 
 // ProxyMCP forwards one request of an agent's MCP client to the app's real remote server, with the headers of the package
@@ -27,7 +30,9 @@ func ProxyMCP(w http.ResponseWriter, r *http.Request, srv MCPServer, values map[
 		http.Error(w, `{"error":"waiting-secret"}`, http.StatusConflict)
 		return
 	}
-	if !strings.HasPrefix(filled.URL, "https://") {
+	u, err := url.Parse(filled.URL)
+	if err != nil || u.Hostname() == "" ||
+		(u.Scheme != "https" && (u.Scheme != "http" || !currentNetwork().IsInternal(u.Hostname()))) {
 		http.Error(w, `{"error":"not-remote"}`, http.StatusNotFound)
 		return
 	}
@@ -44,7 +49,7 @@ func ProxyMCP(w http.ResponseWriter, r *http.Request, srv MCPServer, values map[
 	for k, v := range filled.Headers {
 		req.Header.Set(k, v)
 	}
-	client := &http.Client{Transport: mcpProxyTransport(), CheckRedirect: noRedirects}
+	client := &http.Client{Transport: mcpProxyTransport(u.Hostname()), CheckRedirect: noRedirects}
 	resp, err := client.Do(req)
 	if err != nil {
 		status := http.StatusBadGateway
