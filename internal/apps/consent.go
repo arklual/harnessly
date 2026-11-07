@@ -60,26 +60,34 @@ func (a Installed) granted() []string {
 }
 
 // wants is what the install reaches now. A dev install runs the author's folder as it is, so it is read from there:
-// an edit that adds a right, a server or a hook takes the app off until the person agrees again.
-func (a Installed) wants() []string {
-	if a.Dev {
-		if pkg, _ := CachedPackage(a.Dir); pkg != nil && pkg.Manifest != nil {
-			return AccessKeys(AccessOf(pkg.Manifest, pkg))
-		}
+// an edit that adds a right, a server or a hook takes the app off until the person agrees again. ok is false when the
+// folder of a dev install cannot be read: what it reaches is not known, so it waits (fails closed).
+func (a Installed) wants() (keys []string, ok bool) {
+	if !a.Dev {
+		return a.Wants, true
 	}
-	return a.Wants
+	pkg, _ := CachedPackage(a.Dir)
+	if pkg == nil || pkg.Manifest == nil {
+		return nil, false
+	}
+	return AccessKeys(AccessOf(pkg.Manifest, pkg)), true
 }
 
 // NeedsConsent: the install reaches what the person did not agree to, so it is kept off.
 func (a Installed) NeedsConsent() bool {
-	switch {
-	case a.Grant != nil:
-		return !covered(a.wants(), a.Grant.Keys)
-	case a.Dev && a.Wants != nil:
-		// A dev install from before consent keeps what it was installed with, not what its folder grows to.
-		return !covered(a.wants(), a.Wants)
+	if a.Grant == nil && !(a.Dev && a.Wants != nil) {
+		// Installed before consent (or by the host itself): it keeps its rights.
+		return false
 	}
-	return false
+	wants, ok := a.wants()
+	if !ok {
+		return true
+	}
+	if a.Grant != nil {
+		return !covered(wants, a.Grant.Keys)
+	}
+	// A dev install from before consent keeps what it was installed with, not what its folder grows to.
+	return !covered(wants, a.Wants)
 }
 
 // WaitsConsent: the install or a newer version of it waits for the person's word.
@@ -139,7 +147,7 @@ func (r *Registry) Consent(id, version string, shown []string, now time.Time) (I
 	at := now.UnixMilli()
 	switch {
 	case a.Pending != nil && a.Pending.Version == version:
-		if !covered(a.Pending.wants(), slices.Concat(a.granted(), shown)) {
+		if wants, ok := a.Pending.wants(); !ok || !covered(wants, slices.Concat(a.granted(), shown)) {
 			return Installed{}, ErrConsentChanged
 		}
 		next := *a.Pending
@@ -149,7 +157,7 @@ func (r *Registry) Consent(id, version string, shown []string, now time.Time) (I
 		} else {
 			next.Previous = a.Previous
 		}
-		next.Wants = next.wants()
+		next.Wants, _ = next.wants()
 		next.Grant = &Grant{Keys: slices.Clone(next.Wants), At: at}
 		list[i] = next
 		if err := r.write(list); err != nil {
@@ -158,8 +166,8 @@ func (r *Registry) Consent(id, version string, shown []string, now time.Time) (I
 		r.dropCopy(a, next)
 		return next, nil
 	case a.Pending == nil && a.NeedsConsent() && a.Version == version:
-		wants := a.wants()
-		if !covered(wants, shown) {
+		wants, ok := a.wants()
+		if !ok || !covered(wants, shown) {
 			return Installed{}, ErrConsentChanged
 		}
 		a.Wants = wants

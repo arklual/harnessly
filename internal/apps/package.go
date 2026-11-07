@@ -109,7 +109,7 @@ func packageStamp(dir string) string {
 			b.WriteString("-;")
 			continue
 		}
-		fmt.Fprintf(&b, "%d:%d;", info.Size(), info.ModTime().UnixNano())
+		fmt.Fprintf(&b, "%d:%d:%d;", info.Size(), info.ModTime().UnixNano(), changedAt(info))
 	}
 	return b.String()
 }

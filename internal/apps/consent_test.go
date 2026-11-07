@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -339,4 +340,42 @@ func mustManifest(t *testing.T, dir string) *Manifest {
 		t.Fatal("no manifest in " + dir)
 	}
 	return pkg.Manifest
+}
+
+func TestDevFolderReadFailsClosed(t *testing.T) {
+	r := &Registry{Root: t.TempDir()}
+	dir := pkgWith(t, "acme.gone", "0.1.0", "files.read:src/**")
+	got, _, err := r.Install(dir, InstallOptions{Consent: ConsentAsk, Dev: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Consent("acme.gone", "0.1.0", got.Wants, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	// Same size, same modification time, other rights: the stamp still sees the edit (the inode's change time).
+	file := filepath.Join(dir, ManifestPath)
+	info, _ := os.Stat(file)
+	raw, _ := os.ReadFile(file)
+	swapped := strings.Replace(string(raw), "files.read:src/**", "files.write:src/*", 1)
+	if len(swapped) != len(raw) {
+		t.Fatal("the swap must keep the size")
+	}
+	time.Sleep(10 * time.Millisecond)
+	if err := os.WriteFile(file, []byte(swapped), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(file, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := listed(t, r, "acme.gone"); ok {
+		t.Fatal("an edit that keeps the size and the time slips past the stamp")
+	}
+	// A folder that cannot be read is not known to reach nothing: the app waits.
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	all, _ := r.read()
+	if a := all[slices.IndexFunc(all, func(a Installed) bool { return a.ID == "acme.gone" })]; !a.NeedsConsent() {
+		t.Fatal("an unreadable dev folder must wait, not run with what it had")
+	}
 }

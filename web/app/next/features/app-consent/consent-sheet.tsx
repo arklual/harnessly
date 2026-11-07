@@ -38,6 +38,13 @@ export interface IConsentSheetProps {
 export const remoteHostsOf = (access: readonly IAccess[]): string[] =>
   access.filter((a) => a.key.startsWith('frame:')).map((a) => a.key.slice('frame:'.length));
 
+/** A folder is named by its last two parts: the whole path does not fit the head and says nothing more. */
+export const sourceOf = (source: string): string => {
+  if (!source.startsWith('/')) return source;
+  const parts = source.split('/').filter((p) => p !== '');
+  return parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : source;
+};
+
 const ConsentSheet = ({
   open,
   app,
@@ -64,7 +71,7 @@ const ConsentSheet = ({
   };
   const meta = [
     app ? t('next.consent.version', { version: app.version }) : '',
-    app?.source ? t('next.consent.from', { source: app.source }) : '',
+    app?.source ? t('next.consent.from', { source: sourceOf(app.source) }) : '',
     app?.dev ? t('next.consent.draft') : '',
   ].filter((s) => s !== '');
   return (
