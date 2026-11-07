@@ -423,8 +423,10 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
       onPin={(pin) => pins?.pin(pin)}
       onUnpin={(text) => pins?.unpin(text)}
       reloadKey={reloadKey}
-      onFrameLoad={(el) => {
+      onFrame={(el) => {
         frame.current = el;
+      }}
+      onFrameLoad={() => {
         bridge.onFrameLoad();
         stand.onFrameLoad();
       }}
