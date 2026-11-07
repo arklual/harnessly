@@ -167,6 +167,10 @@ body { margin: 0; background: var(--t-bg); color: var(--t-text); font: 14px/1.45
 | `hl.terminal.run(command, {cwd, timeout})` | `terminal.run`, `terminal.run:<mask>` | A command in the agent's sandbox: `{code, output, cut, timedOut, ms}`. See [Commands and processes](#commands-and-processes) |
 | `hl.process.start/stop/list/output` | `process`, `process:<mask>` | Long commands: a dev server, a watcher |
 | `hl.preview.open(port, {path})` | `process` | `localhost:<port>` in the right pane's browser |
+| `hl.terminal.open({cols, rows, cwd})` | `terminal.pty` | A shell on a pty in the agent's sandbox: `{id, write, resize, close, onData, onExit}`. See [Terminal, browser and hooks](#terminal-browser-and-hooks) |
+| `hl.terminal.read({lines})` | `terminal.read` | The latest lines of the chat's agent terminal and of the app's own shells |
+| `hl.browser.read(tool, args)`, `hl.browser.drive(tool, args)` | `browser.read`, `browser.drive` | The chat's agent browser: look (`tabs`, `snapshot`, `screenshot`, `wait_for`) or act (`open`, `navigate`, `click`, `type`…). Answers `{content, isError}` |
+| `hl.hooks.on('tool', fn)` | `hooks.agent` | Hears each tool call of the agent before it runs: `fn({tool, input, cut})` answers `{decision: 'deny', reason}` or `{context}` |
 | `hl.ui.confirm(text)` | none | A dialog titled with the app's real name. **Resolves a boolean.** Up to 500 characters; never times out |
 | `hl.ui.toast(text)` | none | A notice, up to 500 characters |
 | `hl.notify(text)` | `notify` | The same notice, up to 2000 characters |
@@ -247,6 +251,32 @@ While the agent calls one of the view's tools (and 30 s after the view answers),
 the person in the host's own dialog, which the view cannot draw or answer: the agent gets no more through an app than
 the person allowed. The dialog shows the whole command; one longer than 1500 characters is refused. The runtime
 checks it too: in that time it runs only what the person said yes to. A no is the refusal `permission_denied`. [`docs/apps/runner`](../apps/runner) is the example.
+
+## Terminal, browser and hooks
+
+```json
+"permissions": ["terminal.pty", "hooks.agent", "background"]
+```
+
+`terminal.pty` (critical) gives a full shell on a pty in the same sandbox as `terminal.run`: bytes in with `write`,
+bytes out through `onData`, `resize(cols, rows)`, `onExit(code)`. 4 shells per app in a chat, 16 on the machine; the
+journal keeps when a shell opened and closed, never what was typed. While the agent uses the view, each `write` asks the
+person with its whole text. [`docs/apps/terminal`](../apps/terminal) is the example: an xterm.js terminal as fast as
+the built-in one.
+
+`terminal.read` (high) reads what the chat's agent terminal and the app's own shells show, 200 lines by default and 2000
+at most. `browser.read` and `browser.drive` (high) go through the agent's own browser tools for the chat: a tab the
+person holds stays theirs, and passwords, files, network logs and page scripts are not given to an app.
+
+`hooks.agent` (critical) lets a view hear each tool call of the chat's agent before it runs. A hook stops the call or
+adds context for the agent; it never changes the call's arguments. Every app that hears is asked at once; any stop
+wins, contexts add up. A view that does not answer in 5 s lets the call through, and the app's journal says so. With
+`hooks.strict` (critical, its own line on the install screen) silence stops the call instead, and so does a call too
+big to show the view (`cut: true`). A stop shows in the feed as «Остановлено приложением X» with a button that turns
+that app's hook off on the machine.
+
+A hook needs a live view. `background` (critical) keeps the app's first pane view running hidden while a chat it is on
+in is open, so its hooks and events work without the person opening it; the view gets `visibility` `{visible: false}`.
 
 ## Cards in the chat
 
