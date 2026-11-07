@@ -146,7 +146,9 @@ var ProfileModelIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}(/[A
 const MaxProfileModelID = 128
 
 // IsProfileModelID is a model id a vendor profile may name.
-func IsProfileModelID(s string) bool { return len(s) <= MaxProfileModelID && ProfileModelIDRe.MatchString(s) }
+func IsProfileModelID(s string) bool {
+	return len(s) <= MaxProfileModelID && ProfileModelIDRe.MatchString(s)
+}
 
 // IsLaunchModelID is the model check of a launch: a profile's model may be namespaced, a catalog model may not.
 func IsLaunchModelID(profile, model string) bool {
@@ -196,7 +198,9 @@ func CheckLaunch(l *Launch) error {
 
 // ReadLaunchShape reads a choice from request or stored values by shape only (model, effort as decoded from JSON).
 // nil, true when both are absent; false when one is malformed.
-func ReadLaunchShape(model, effort any) (*Launch, bool) { return ReadProfileLaunchShape("", model, effort) }
+func ReadLaunchShape(model, effort any) (*Launch, bool) {
+	return ReadProfileLaunchShape("", model, effort)
+}
 
 // ReadProfileLaunchShape is ReadLaunchShape of a launch on profile: its model may be namespaced (ProfileModelIDRe).
 // The profile is not set on the result; the caller that knows it does.
