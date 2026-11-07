@@ -1096,6 +1096,7 @@ const DeckView = (props: IDeckViewProps) => {
 
       {shownPop.value === POP.style && (
         <DeckStyle
+          machine={machine}
           state={shownPop.state}
           settings={deck?.settings ?? null}
           onSettings={saveSettings}

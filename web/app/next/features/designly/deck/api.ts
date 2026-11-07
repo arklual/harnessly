@@ -295,3 +295,28 @@ export const putDeckPdfAuto = async (
 /** Where a finished export downloads from (an attachment named after the deck). */
 export const deckExportHref = (m: MachineId, artifact: string, job: string) =>
   runtimePath(deck(`/export/file?${q({ artifact, job })}`), m);
+
+// ---- the fonts the installed kits offer a deck
+
+export interface IKitFont {
+  /** kit:<kit>:<version>:<font> */
+  id: `kit:${string}`;
+  family: string;
+  kit: string;
+  restricted: boolean;
+}
+
+/** The fonts of the machine's kits; empty when there are none or the list cannot be read. */
+export const fetchKitFonts = async (m: MachineId, signal?: AbortSignal): Promise<IKitFont[]> => {
+  const res = await fetch(runtimePath(platformPath('/design/kit/fonts' as TPath), m), { credentials: 'same-origin', signal });
+  if (!res.ok) return [];
+  const body: unknown = await res.json().catch(() => null);
+  const list = typeof body === 'object' && body !== null ? (body as { fonts?: unknown }).fonts : null;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((x): IKitFont[] => {
+    const r = typeof x === 'object' && x !== null ? (x as Record<string, unknown>) : {};
+    return typeof r.id === 'string' && r.id.startsWith('kit:') && typeof r.family === 'string'
+      ? [{ id: r.id as IKitFont['id'], family: r.family, kit: typeof r.kit === 'string' ? r.kit : '', restricted: r.restricted === true }]
+      : [];
+  });
+};
