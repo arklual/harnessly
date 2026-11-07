@@ -21,6 +21,10 @@ export const RELEASES = [
     items: [{ key: 'appsDebug', icon: 'bug' }],
   },
   {
+    id: '2026-11-07d',
+    items: [{ key: 'appViewsLoad', icon: 'refresh-cw' }],
+  },
+  {
     id: '2026-11-07c',
     items: [{ key: 'liveFallback', icon: 'refresh-cw' }],
   },
