@@ -10,7 +10,6 @@ import { Button } from '@/next/ui/button';
 import AccessList, { threatsOf } from '@/next/features/app-consent/access-list';
 import type { IAccess } from '@/next/features/app-views/api';
 import { t } from '@/next/i18n';
-import '@/next/styles/app-consent.css';
 
 export interface IConsentApp {
   name: string;

@@ -144,13 +144,15 @@ func appConsentRoutes(d deps, reg *apps.Registry) []gate.Route {
 		secretJSON(w, http.StatusOK, map[string]any{"journal": list})
 	}
 
-	var out []gate.Route
-	for path, h := range map[string]http.HandlerFunc{
-		"/apps/consent": consent, "/apps/decline": decline, "/apps/switch": toggle, "/apps/journal": journal,
-	} {
-		out = append(out,
-			gate.Route{Match: is(platformAPI + path), Handler: h},
-			gate.Route{Match: is("/agents" + platformAPI + path), Handler: h})
+	// Written out whole: tools/web-routes-check.mjs reads the served paths from these literals.
+	return []gate.Route{
+		{Match: is(platformAPI + "/apps/consent"), Handler: http.HandlerFunc(consent)},
+		{Match: is("/agents" + platformAPI + "/apps/consent"), Handler: http.HandlerFunc(consent)},
+		{Match: is(platformAPI + "/apps/decline"), Handler: http.HandlerFunc(decline)},
+		{Match: is("/agents" + platformAPI + "/apps/decline"), Handler: http.HandlerFunc(decline)},
+		{Match: is(platformAPI + "/apps/switch"), Handler: http.HandlerFunc(toggle)},
+		{Match: is("/agents" + platformAPI + "/apps/switch"), Handler: http.HandlerFunc(toggle)},
+		{Match: is(platformAPI + "/apps/journal"), Handler: http.HandlerFunc(journal)},
+		{Match: is("/agents" + platformAPI + "/apps/journal"), Handler: http.HandlerFunc(journal)},
 	}
-	return out
 }

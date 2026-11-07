@@ -202,7 +202,9 @@ func (fw *FileWatches) Start(token string, scope FileScope, alive func() bool) e
 				if len(pending) < maxChangedPaths {
 					pending[rel] = true
 				}
-			case <-nw.Errors:
+			case err := <-nw.Errors:
+				// An overflow or a folder gone: the watch goes on with what it still follows.
+				_ = err
 			case <-settle.C:
 				// What is told is judged again at the moment it is told: an app turned off hears nothing more.
 				if !alive() {

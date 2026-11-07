@@ -21,7 +21,6 @@ import { Button } from '@/next/ui/button';
 import { t } from '@/next/i18n';
 import AccessList from '@/next/features/app-consent/access-list';
 import '@/next/styles/app-main.css';
-import '@/next/styles/app-consent.css';
 
 /** The scopes the inspector lists keys of: `doc` belongs to a Sinopia document and is refused until a view is bound to one. */
 export const INSPECT_SCOPES = [
