@@ -105,7 +105,11 @@ const Row = ({ upload, queue }: { upload: IDiskUpload; queue: DiskUploadQueue })
       ) : (
         <>
           {(active || upload.state === UPLOAD_STATE.done) && (
-            <span className="hx-upl__bar" aria-hidden="true" style={{ '--p': percentOf(upload) } as CSSProperties}>
+            <span
+              className="hx-upl__bar"
+              aria-hidden="true"
+              style={{ '--p': percentOf(upload) } as CSSProperties}
+            >
               <span />
             </span>
           )}
@@ -120,7 +124,13 @@ const Row = ({ upload, queue }: { upload: IDiskUpload; queue: DiskUploadQueue })
 
 const STRIP_EXIT_MS = 220;
 
-const UploadsStrip = ({ uploads: current, queue }: { uploads: readonly IDiskUpload[]; queue: DiskUploadQueue }) => {
+const UploadsStrip = ({
+  uploads: current,
+  queue,
+}: {
+  uploads: readonly IDiskUpload[];
+  queue: DiskUploadQueue;
+}) => {
   // Cleared, it folds away instead of vanishing: the last rows stay in view while it leaves.
   const { value, state } = usePresence(current.length > 0 ? current : null, STRIP_EXIT_MS);
   if (value === null) return null;

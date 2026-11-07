@@ -365,12 +365,37 @@ const FilesView = ({
   const [dropping, setDropping] = useState(false);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const listItems = [
-    ...(take ? [{ icon: 'folder-plus' as const, label: t('next.files.newFolder'), onPick: () => startEdit({ kind: 'newFolder', name: '' }) }] : []),
-    ...(entryOps ? [{ icon: 'file-plus' as const, label: t('next.files.newFile'), onPick: () => startEdit({ kind: 'newFile', name: '' }) }] : []),
-    ...(take ? [{ icon: 'upload' as const, label: t('next.files.upload'), onPick: () => filesInput.current?.click() }] : []),
+    ...(take
+      ? [
+          {
+            icon: 'folder-plus' as const,
+            label: t('next.files.newFolder'),
+            onPick: () => startEdit({ kind: 'newFolder', name: '' }),
+          },
+        ]
+      : []),
+    ...(entryOps
+      ? [
+          {
+            icon: 'file-plus' as const,
+            label: t('next.files.newFile'),
+            onPick: () => startEdit({ kind: 'newFile', name: '' }),
+          },
+        ]
+      : []),
+    ...(take
+      ? [
+          {
+            icon: 'upload' as const,
+            label: t('next.files.upload'),
+            onPick: () => filesInput.current?.click(),
+          },
+        ]
+      : []),
   ];
   const openListMenu = (event: MouseEvent) => {
-    if (listItems.length === 0 || (event.target as HTMLElement).closest('.hx-disk__item, .hx-disk__name')) return;
+    if (listItems.length === 0 || (event.target as HTMLElement).closest('.hx-disk__item, .hx-disk__name'))
+      return;
     event.preventDefault();
     setMenuAt({ x: event.clientX, y: event.clientY });
   };

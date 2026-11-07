@@ -68,7 +68,13 @@ class FakeXhr {
     }
     if (this.method === 'POST') {
       if (machine.have !== machine.size) this.reply(409, { error: 'incomplete', offset: machine.have });
-      else this.reply(200, { id: 'up_AAAAAAAAAAAAAAAA', name: 'a.bin', kind: 'file', mime: 'application/octet-stream' });
+      else
+        this.reply(200, {
+          id: 'up_AAAAAAAAAAAAAAAA',
+          name: 'a.bin',
+          kind: 'file',
+          mime: 'application/octet-stream',
+        });
       return;
     }
     const at = Number(this.headers['upload-offset']);

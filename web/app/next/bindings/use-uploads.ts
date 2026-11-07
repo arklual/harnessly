@@ -2,7 +2,13 @@
 // draft. A failed one stays with its reason and a retry until it is removed; nothing uploads for ever (the upload ends
 // on silence).
 import { useCallback, useRef, useState } from 'react';
-import { newUploadSession, UPLOAD_FAILURE, uploadFile, type IUploadSession, type UploadOutcome } from '@/next/commands/uploads';
+import {
+  newUploadSession,
+  UPLOAD_FAILURE,
+  uploadFile,
+  type IUploadSession,
+  type UploadOutcome,
+} from '@/next/commands/uploads';
 import { formatBytes } from '@/next/ui/transfer';
 import { fitPicture, isHeic, isSqueezable, limitFor, megabytes } from '@/next/commands/photo';
 import type { ComposerAttachment } from '@/next/features/composer/types';
@@ -74,16 +80,19 @@ export function useUploads(machine: MachineId | null, key: DraftKey, draftFiles:
     setLocal((rows) => rows.map((r) => (r.id === id ? { ...r, status: 'error', error } : r)));
   }, []);
 
-  const progressOf = useCallback((id: string, sent: number, mark: { at: number; sent: number; speed: number }) => {
-    const now = performance.now();
-    if (now - mark.at < SHOW_EVERY_MS) return;
-    const instant = ((sent - mark.sent) / (now - mark.at)) * 1000;
-    const speed = mark.speed > 0 ? mark.speed * SPEED_SMOOTHING + instant * (1 - SPEED_SMOOTHING) : instant;
-    mark.at = now;
-    mark.sent = sent;
-    mark.speed = Math.max(0, speed);
-    setLocal((rows) => rows.map((r) => (r.id === id ? { ...r, sent, speed: mark.speed } : r)));
-  }, []);
+  const progressOf = useCallback(
+    (id: string, sent: number, mark: { at: number; sent: number; speed: number }) => {
+      const now = performance.now();
+      if (now - mark.at < SHOW_EVERY_MS) return;
+      const instant = ((sent - mark.sent) / (now - mark.at)) * 1000;
+      const speed = mark.speed > 0 ? mark.speed * SPEED_SMOOTHING + instant * (1 - SPEED_SMOOTHING) : instant;
+      mark.at = now;
+      mark.sent = sent;
+      mark.speed = Math.max(0, speed);
+      setLocal((rows) => rows.map((r) => (r.id === id ? { ...r, sent, speed: mark.speed } : r)));
+    },
+    [],
+  );
 
   const send = useCallback(
     (id: string, file: File, abort: AbortController) => {
@@ -100,17 +109,19 @@ export function useUploads(machine: MachineId | null, key: DraftKey, draftFiles:
       }
       const mark = { at: performance.now(), sent: 0, speed: 0 };
       const session = rowSession(id);
-      void uploadFile(machine, file, (sent) => progressOf(id, sent, mark), abort.signal, session).then((outcome) => {
-        controllers.current.delete(id);
-        if (outcome.ok) {
-          setLocal((rows) => rows.filter((r) => r.id !== id));
-          sessions.current.delete(id);
-          const have = draftsStore.get(key) ?? { text: '', attachments: [] };
-          setDraft(key, { ...have, attachments: [...have.attachments, outcome.ref] });
-        } else if (outcome.code !== UPLOAD_FAILURE.aborted) {
-          fail(id, failureText(outcome));
-        }
-      });
+      void uploadFile(machine, file, (sent) => progressOf(id, sent, mark), abort.signal, session).then(
+        (outcome) => {
+          controllers.current.delete(id);
+          if (outcome.ok) {
+            setLocal((rows) => rows.filter((r) => r.id !== id));
+            sessions.current.delete(id);
+            const have = draftsStore.get(key) ?? { text: '', attachments: [] };
+            setDraft(key, { ...have, attachments: [...have.attachments, outcome.ref] });
+          } else if (outcome.code !== UPLOAD_FAILURE.aborted) {
+            fail(id, failureText(outcome));
+          }
+        },
+      );
     },
     [machine, key, fail, progressOf, rowSession],
   );
@@ -165,7 +176,9 @@ export function useUploads(machine: MachineId | null, key: DraftKey, draftFiles:
     (id: string) => {
       const row = local.find((r) => r.id === id && r.status === 'error');
       if (!row) return;
-      setLocal((rows) => rows.map((r) => (r.id === id ? { ...r, status: 'uploading', error: null, speed: 0 } : r)));
+      setLocal((rows) =>
+        rows.map((r) => (r.id === id ? { ...r, status: 'uploading', error: null, speed: 0 } : r)),
+      );
       start(id, row.file);
     },
     [local, start],

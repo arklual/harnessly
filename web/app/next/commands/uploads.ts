@@ -80,7 +80,13 @@ const exchange = (
   m: MachineId,
   method: 'POST' | 'PATCH' | 'HEAD',
   path: `/${string}`,
-  init: { headers?: Record<string, string>; json?: unknown; body?: Blob; signal: AbortSignal; onSent?: (n: number) => void },
+  init: {
+    headers?: Record<string, string>;
+    json?: unknown;
+    body?: Blob;
+    signal: AbortSignal;
+    onSent?: (n: number) => void;
+  },
 ): Promise<IAnswer | null | 'aborted'> =>
   new Promise((resolve) => {
     if (init.signal.aborted) {
@@ -280,7 +286,11 @@ export async function uploadFile(
     if (sent.status === 200 && num(sent.body.offset) !== null) {
       offset = num(sent.body.offset) as number;
       attempt = 0;
-    } else if (sent.status === 409 && sent.body.error === 'offset-mismatch' && num(sent.body.offset) !== null) {
+    } else if (
+      sent.status === 409 &&
+      sent.body.error === 'offset-mismatch' &&
+      num(sent.body.offset) !== null
+    ) {
       offset = num(sent.body.offset) as number;
     } else if (sent.status === 429) {
       const seconds = Number(sent.header('Retry-After'));
