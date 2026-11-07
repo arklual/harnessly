@@ -92,7 +92,8 @@ export function localMeSource(initial: Partial<Me> = {}): MeSource {
 
 const SETTINGS_TIMEOUT_MS = 10000;
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
 const strOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string';
 
 /**

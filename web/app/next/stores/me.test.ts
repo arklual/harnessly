@@ -71,7 +71,12 @@ describe('the contract of /api/v2/me (GitHub #29)', () => {
     const st = await httpMeSource().load();
     expect(st).toEqual({
       k: 'ready',
-      me: { email: 'a@example.com', name: null, rev: 2, settings: { ...DEFAULT_SETTINGS, enterSends: false } },
+      me: {
+        email: 'a@example.com',
+        name: null,
+        rev: 2,
+        settings: { ...DEFAULT_SETTINGS, enterSends: false },
+      },
     });
   });
 
