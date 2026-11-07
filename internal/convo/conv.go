@@ -1150,7 +1150,7 @@ func (c *conv) permissionOnScreen(look typist.Screen, now time.Time) {
 	}
 	// The question stands already (the chat left its wait when the main agent stopped, the menu is still up), or was
 	// decided a moment ago and the menu has not been redrawn yet: one command, one card.
-	if g := c.cardOfScreen(e, own, drawn, now); g != nil {
+	if g := c.cardOfScreen(e, own, look.Plain, drawn, now); g != nil {
 		if g.state().K == wire.GateStateOpen {
 			c.input(agentstate.Input{K: agentstate.PermissionPrompt, GateID: g.id()}, now)
 			c.gateOnScreen(g, look, now)
@@ -1201,7 +1201,8 @@ func (c *conv) pendingOf(look typist.Screen) (wire.Entry, bool) {
 	return e, true
 }
 
-// sameCommand: two summaries of one command, however the dialog wrapped it.
+// sameCommand: two summaries of one command, however the dialog wrapped it. Loose (whitespace is dropped): it only
+// pairs a hook with the screen's card of its call, and the card then shows the hook's exact command (askPermission).
 func sameCommand(a, b string) bool {
 	squash := func(s string) string { return strings.Join(strings.Fields(s), "") }
 	return squash(a) == squash(b)
@@ -1216,7 +1217,7 @@ func (c *conv) foreignGate(g *gate) bool {
 
 // cardOfScreen is the card that already stands for the menu on the screen: an open one of the same command, or one
 // answered a moment ago.
-func (c *conv) cardOfScreen(e wire.Entry, own bool, drawn string, now time.Time) *gate {
+func (c *conv) cardOfScreen(e wire.Entry, own bool, plain, drawn string, now time.Time) *gate {
 	for i := len(c.order) - 1; i >= 0; i-- {
 		g := c.gates[c.order[i]]
 		if g == nil || g.p == nil || g.p.Kind != wire.PermTool || g.p.Command == nil {
@@ -1226,7 +1227,8 @@ func (c *conv) cardOfScreen(e wire.Entry, own bool, drawn string, now time.Time)
 		if own {
 			match = g.p.ID == wire.PermissionID(e.ToolUseID)
 		} else {
-			match = c.foreignGate(g) && drawn != "" && sameCommand(*g.p.Command, "$ "+drawn)
+			// Strictly: the keys of this card go to the menu on the screen, so it must draw the card's own command.
+			match = c.foreignGate(g) && drawn != "" && typist.DrawsCommand(plain, *g.p.Command, c.rec.Cwd)
 		}
 		if !match {
 			continue
