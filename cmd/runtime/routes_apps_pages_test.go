@@ -33,6 +33,7 @@ func TestAppPageRoutes(t *testing.T) {
 	if code, body := call("POST", "/api/cli/apps/install", `{"dir":"`+pkg+`"}`, cli); code != http.StatusOK {
 		t.Fatalf("install: %d %s", code, body)
 	}
+	agreeRig(t)
 	report := `{"conversation":"tab-2","apps":[{"app":"acme.demo","tools":[{"name":"fill","description":"Fill it"}],"context":{"step":1}},{"app":"acme.other","tools":[{"name":"x"}]}]}`
 	if code, _ := call("POST", platformAPI+"/apps/page-tools", report, nil); code != http.StatusUnauthorized {
 		t.Fatalf("no session: %d", code)
@@ -100,6 +101,7 @@ func TestRemoteViewSession(t *testing.T) {
 	if code, body := call("POST", "/api/cli/apps/install", `{"dir":"`+pkg+`"}`, cli); code != http.StatusOK {
 		t.Fatalf("install: %d %s", code, body)
 	}
+	agreeRig(t)
 	code, body := call("POST", platformAPI+"/apps/session", `{"app":"acme.demo","view":"remote","target":"pane","conversation":""}`, page)
 	var got struct{ Session, Nonce, URL, Path string }
 	_ = json.Unmarshal([]byte(body), &got)

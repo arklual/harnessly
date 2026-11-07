@@ -93,6 +93,7 @@ func TestAppRoutes(t *testing.T) {
 	if code != http.StatusOK || !strings.Contains(body, `"id":"acme.demo"`) {
 		t.Fatalf("install: %d %s", code, body)
 	}
+	agreeRig(t)
 
 	// The page lists it without the folder.
 	code, body = call("GET", platformAPI+"/installed-apps", "", map[string]string{"X-Test-Session": "yes"})
@@ -148,6 +149,7 @@ func TestAppRoutes(t *testing.T) {
 	if code != http.StatusUnprocessableEntity || !strings.Contains(body, `"path":"name"`) {
 		t.Fatalf("broken package: %d %s", code, body)
 	}
+	agreeRig(t)
 
 	if code, _ := call("POST", "/api/cli/apps/remove", `{"id":"acme.demo"}`, cli); code != http.StatusOK {
 		t.Fatalf("remove: %d", code)
@@ -169,6 +171,7 @@ func TestAppViewsAndBridgeRoutes(t *testing.T) {
 	if code, body := call("POST", "/api/cli/apps/install", `{"dir":"`+pkg+`"}`, cli); code != http.StatusOK {
 		t.Fatalf("install: %d %s", code, body)
 	}
+	agreeRig(t)
 
 	// The page's list names each view's entry on the view server, and the server's port.
 	code, body := call("GET", platformAPI+"/installed-apps", "", page)
@@ -379,6 +382,7 @@ func TestAppEnableWarnsOverTheInstructionsBudget(t *testing.T) {
 		if code, body := call("POST", "/api/cli/apps/install", `{"dir":"`+pkg+`"}`, cli); code != http.StatusOK {
 			t.Fatalf("install: %d %s", code, body)
 		}
+		agreeRig(t)
 		code, body := call("POST", "/api/cli/apps/enable", `{"session":"hs-agent","id":"`+id+`","on":true}`, cli)
 		if code != http.StatusOK {
 			t.Fatalf("enable %s: %d %s", id, code, body)

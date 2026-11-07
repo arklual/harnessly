@@ -13,6 +13,14 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-07l',
+    items: [
+      { key: 'appConsent', icon: 'shield-check' },
+      { key: 'appSwitch', icon: 'shield-off' },
+      { key: 'appCompat', icon: 'refresh-cw' },
+    ],
+  },
+  {
     id: '2026-11-07k',
     items: [{ key: 'sinopiaChatLeft', icon: 'panel-left' }],
   },

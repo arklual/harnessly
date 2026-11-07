@@ -4,6 +4,7 @@
 export const METHOD_PERMISSION = {
   'ui/initialize': '',
   'ui/notifications/initialized': '',
+  'harnessly/protocol': '',
   'harnessly/debug.log': '',
   'ui/notifications/size-changed': '',
   'ui/open-link': '',
@@ -63,6 +64,37 @@ export const APP_PERMISSIONS = [
   'ai',
   'users.read',
 ] as const;
+
+/** The class of risk of every right: it orders the install screen, it forbids nothing. */
+export const PERMISSION_CLASS = {
+  'chat.prompt': 'medium',
+  'chat.read': 'medium',
+  'chat.card': 'medium',
+  'agents.read': 'medium',
+  'pane.open': 'low',
+  'storage': 'low',
+  'storage.space.write': 'medium',
+  'files.read': 'medium',
+  'files.write': 'medium',
+  'secrets': 'high',
+  'notify': 'low',
+  'tools.page': 'medium',
+  'context.publish': 'medium',
+  'sinopia.read': 'medium',
+  'sinopia.write': 'medium',
+  'sinopia.comment': 'low',
+  'sinopia.kind': 'low',
+  'sinopia.export': 'low',
+  'ai': 'high',
+  'users.read': 'medium',
+} as const satisfies Record<string, 'critical' | 'high' | 'medium' | 'low'>;
+
+/** The methods that still work but are deprecated, with what to call instead. */
+export const DEPRECATED_METHODS: Readonly<Record<string, string>> = {
+};
+
+/** The versions of the bridge's protocol the host speaks; a view names its own in ui/initialize. */
+export const SDK_PROTOCOLS = [1, 2] as const;
 
 /** The places an app works in. */
 export const APP_TARGETS = [

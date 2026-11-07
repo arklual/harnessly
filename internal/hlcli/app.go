@@ -220,6 +220,8 @@ func (c *cli) appInstall(args []string, dev bool) error {
 		Message  string        `json:"message"`
 		Problems apps.Problems `json:"problems"`
 		App      cliApp        `json:"app"`
+		// WaitsConsent: what the app reaches waits for the person's click on the install screen (HRN-849).
+		WaitsConsent bool `json:"waitsConsent"`
 	}
 	_ = json.Unmarshal(raw, &out)
 	if c.json {
@@ -241,6 +243,11 @@ func (c *cli) appInstall(args []string, dev bool) error {
 		how := "installed"
 		if out.App.Dev {
 			how = "installed for development (the folder itself: a chat started after an edit gets it)"
+		}
+		if out.WaitsConsent {
+			// The CLI is every agent's too: what an app may do is agreed to only by a click in the page.
+			c.out("%s %s: it waits for the person's consent. Ask them to open «Приложения» in harnessly and look through what it gets (the app is off, or keeps its previous version, until they agree)\n", how, out.App.ID)
+			return nil
 		}
 		c.out("%s %s %s\nturn it on in this chat: harnessly app enable %s\n", how, out.App.ID, out.App.Version, out.App.ID)
 	}

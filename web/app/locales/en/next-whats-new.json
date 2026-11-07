@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-07l.appConsent.title": "See what an app gets before you install it",
+  "next.whatsNew.2026-11-07l.appConsent.text": "The install screen lists all the access in plain words, the dangerous on top, and says it straight: we do not check apps. An update that asks for more waits for your consent — until then the current version runs.",
+  "next.whatsNew.2026-11-07l.appSwitch.title": "Turn an app off with one switch",
+  "next.whatsNew.2026-11-07l.appSwitch.text": "The app’s card has an «On» switch: an app turned off starts in no chat. The inspector has a journal: when the app used secrets and connections, when you agreed to its access.",
+  "next.whatsNew.2026-11-07l.appCompat.title": "Updates do not break apps",
+  "next.whatsNew.2026-11-07l.appCompat.text": "Apps that worked before keep working after an update: features are only added, granted rights stay.",
   "next.whatsNew.2026-11-07k.sinopiaChatLeft.title": "Sinopia’s chat on the left",
   "next.whatsNew.2026-11-07k.sinopiaChatLeft.text": "While a design is edited its chat stands as a column on the left and does not cover the page. Place it otherwise and Sinopia keeps your choice.",
   "next.whatsNew.2026-11-07j.annotate.title": "Annotations on the page",

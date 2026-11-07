@@ -10,6 +10,54 @@
 // so this file (like any standard MCP Apps view) just posts to window.parent and listens to `message`.
 
 const PROTOCOL = '2025-11-21';
+// The versions of Harnessly's own protocol this SDK speaks (internal/apps/surface.go SDKProtocols). A view asks for one
+// with connect({ protocol }); 1, the default, behaves as it always did.
+const HL_PROTOCOLS = [1, 2];
+
+// What a refusal is called in protocol 2: the app may not (denied), the host cannot here (unsupported), or it failed.
+const DENIED = ['permission_denied', 'not_in_target', 'policy_blocked', 'network_denied', 'host_not_allowed'];
+const refusalOf = (e) => {
+  const code = e?.code || 'host_unavailable';
+  let kind = 'failed';
+  if (DENIED.includes(code)) kind = 'denied';
+  else if (code === 'host_unavailable' || /removed from the SDK|method not found|no method/.test(e?.message || '')) kind = 'unsupported';
+  const out = { error: kind, code, message: e?.message || code };
+  if (typeof e?.version === 'number') out.version = e.version;
+  return out;
+};
+const isRefusal = (v) => v !== null && typeof v === 'object' && typeof v.error === 'string' && typeof v.code === 'string';
+
+// Protocol 2: every method of hl answers a refusal as a value ({ error, code, message }) instead of rejecting, so a view
+// that does not catch keeps working. hl.on, hl.has, hl.refused, hl.resize and hl.close are left as they are.
+const KEEP = new Set(['on', 'has', 'refused', 'resize', 'close', 'context', 'host']);
+const answerRefusals = (obj, top) => {
+  for (const [key, v] of Object.entries(obj)) {
+    if (top && KEEP.has(key)) continue;
+    if (typeof v === 'function') {
+      obj[key] = (...args) => {
+        try {
+          const out = v.apply(obj, args);
+          if (!out || typeof out.then !== 'function') return out;
+          const answered = out.catch(refusalOf);
+          // hl.tools.register's promise carries unregister.
+          if (typeof out.unregister === 'function') answered.unregister = out.unregister;
+          return answered;
+        } catch (e) {
+          return Promise.resolve(refusalOf(e));
+        }
+      };
+    } else if (v && typeof v === 'object' && !Array.isArray(v)) answerRefusals(v, false);
+  }
+};
+
+// What hl.has accepts besides a bridge method's own name: the SDK's names of the MCP Apps methods.
+const HAS_ALIAS = {
+  'chat.send': 'ui/message',
+  'tools.call': 'tools/call',
+  'resize': 'ui/notifications/size-changed',
+  'openLink': 'ui/open-link',
+  'publish': 'harnessly/context.publish',
+};
 const TIMEOUT_MS = 30_000;
 
 /** The error every failed call throws; `code` says why (see HarnesslyErrorCode in app-sdk.d.ts). */
@@ -186,6 +234,7 @@ export async function connect(options = {}) {
   };
   window.addEventListener('message', onMessage);
 
+  const protocol = HL_PROTOCOLS.includes(options.protocol) ? options.protocol : 1;
   const init = await request('ui/initialize', {
     protocolVersion: PROTOCOL,
     appInfo: { name: options.name ?? document.title ?? 'view', version: options.version ?? '0' },
@@ -196,8 +245,23 @@ export async function connect(options = {}) {
   });
   hl.context = ctxOf(init.hostContext);
   hl.host = init.hostInfo;
+  // What this view may call here, as the host said in the handshake; a host that did not say knows nothing new.
+  const callable = new Set(init.hostCapabilities?.harnessly?.methods ?? []);
+  hl.protocol = 1;
+  /** Whether the host does a method here and the app holds its right: 'files.read', 'storage.user.get', 'harnessly/notify'. */
+  hl.has = (name) => {
+    if (typeof name !== 'string' || name === '') return false;
+    const plain = name.replace(/^storage\.(install|user|chat|space|doc)\./, 'storage.');
+    return callable.has(name) || callable.has(HAS_ALIAS[plain] ?? '') || callable.has(`harnessly/${plain}`);
+  };
+  /** Whether an answer is a refusal ({ error, code, message }): what protocol 2 answers instead of rejecting. */
+  hl.refused = isRefusal;
   applyTheme(hl.context);
   notify('ui/notifications/initialized', {});
+  // A view written for a newer protocol says so; the host answers the one it speaks with it (an older host, none: 1).
+  if (protocol > 1 && callable.has('harnessly/protocol')) {
+    hl.protocol = await request('harnessly/protocol', { protocol }).then((r) => (HL_PROTOCOLS.includes(r?.protocol) ? r.protocol : 1), () => 1);
+  }
   debugSend = (line) => notify('harnessly/debug.log', line);
   for (const line of debugQueue.splice(0)) debugSend(line);
 
@@ -347,5 +411,6 @@ export async function connect(options = {}) {
   if (['chat', 'settings', 'onboarding', 'object-action'].includes(hl.context?.target) && typeof ResizeObserver === 'function') {
     new ResizeObserver(() => hl.resize(document.documentElement.scrollHeight)).observe(document.documentElement);
   }
+  if (hl.protocol >= 2) answerRefusals(hl, true);
   return hl;
 }

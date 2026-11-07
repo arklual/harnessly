@@ -54,6 +54,7 @@ func TestAppFilesRoute(t *testing.T) {
 	if code, body := call("POST", "/api/cli/apps/install", `{"dir":"`+pkg+`"}`, cli); code != http.StatusOK {
 		t.Fatalf("install: %d %s", code, body)
 	}
+	agreeRig(t)
 
 	code, body := call("POST", platformAPI+"/apps/session", `{"app":"acme.demo","view":"main","target":"pane","conversation":"tab-1"}`, page)
 	var sess struct{ Session string }
@@ -143,9 +144,11 @@ func TestAppFilesRouteKeepsPackagesOut(t *testing.T) {
 	if code, body := call("POST", "/api/cli/apps/install", `{"dir":"`+other+`","dev":true}`, cli); code != http.StatusOK {
 		t.Fatalf("install other: %d %s", code, body)
 	}
+	agreeRig(t)
 	if code, body := call("POST", "/api/cli/apps/install", `{"dir":"`+demo+`"}`, cli); code != http.StatusOK {
 		t.Fatalf("install demo: %d %s", code, body)
 	}
+	agreeRig(t)
 	_ = os.WriteFile(filepath.Join(ws, "ok.md"), []byte("fine"), 0o644)
 
 	code, body := call("POST", platformAPI+"/apps/session", `{"app":"acme.demo","view":"main","target":"pane","conversation":"tab-1"}`, page)

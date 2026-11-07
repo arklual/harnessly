@@ -37,28 +37,30 @@ Everything an app can use, from the one table the manifest check and the bridge 
 
 ## Permissions
 
-| Right | What it opens | Methods |
-| --- | --- | --- |
-| `chat.prompt` | Send a message to the agent of the chat (hl.chat.send). | `ui/message` |
-| `chat.read` | Read the chat's messages. | `harnessly/chat.read` |
-| `chat.card` | Put a card of the app in the chat's feed. | `harnessly/chat.card` |
-| `agents.read` | List the agents of the workspace. | `harnessly/agents.list` |
-| `pane.open` | Open a view of the app in the right pane. | `harnessly/pane.open` |
-| `storage` | Keep data of the app per chat, per document and per person. | `harnessly/storage.delete`, `harnessly/storage.get`, `harnessly/storage.keys`, `harnessly/storage.set` |
-| `storage.space.write` | Write the storage area shared by the whole space. | — |
-| `files.read:<mask>` | Read workspace files matching the mask. | `harnessly/files.read` |
-| `files.write:<mask>` | Write workspace files matching the mask. | `harnessly/files.write` |
-| `secrets:<name>` | Have the machine put a secret the person typed into the app's server calls. | — |
-| `notify` | Show the person a notification. | `harnessly/notify` |
-| `tools.page` | Offer tools from the view's page that the agent of the chat calls (hl.tools.register, navigator.modelContext.registerTool). | `harnessly/tools.register`, `harnessly/tools.result` |
-| `context.publish` | Publish what the view shows for the agent of the chat to read (hl.publish). | `harnessly/context.publish` |
-| `sinopia.read` | Read the Sinopia document the view is shown in. | `harnessly/sinopia.document`, `harnessly/sinopia.fields`, `harnessly/sinopia.mark`, `harnessly/sinopia.node`, `harnessly/sinopia.query`, `harnessly/sinopia.selection` |
-| `sinopia.write` | Change the Sinopia document: patches, fields, new boards. | `harnessly/sinopia.boards.add`, `harnessly/sinopia.patch`, `harnessly/sinopia.setFields` |
-| `sinopia.comment` | Comment on the Sinopia document. | `harnessly/sinopia.comment` |
-| `sinopia.kind` | Add Sinopia document types of the app's own. | — |
-| `sinopia.export` | Render the document to a file. Refused for now: not supported yet. | `harnessly/sinopia.render` |
-| `ai` | Call a model on the person's behalf. Refused for now: not supported yet. | — |
-| `users.read` | Read the people of the space. Refused for now: not supported yet. | — |
+Every right has a class of risk. The class forbids nothing: it orders the install screen, from critical down, and a high or critical right is shown with what it can do to the person and journals what it does.
+
+| Right | Class | What it opens | Methods |
+| --- | --- | --- | --- |
+| `chat.prompt` | medium | Send a message to the agent of the chat (hl.chat.send). | `ui/message` |
+| `chat.read` | medium | Read the chat's messages. | `harnessly/chat.read` |
+| `chat.card` | medium | Put a card of the app in the chat's feed. | `harnessly/chat.card` |
+| `agents.read` | medium | List the agents of the workspace. | `harnessly/agents.list` |
+| `pane.open` | low | Open a view of the app in the right pane. | `harnessly/pane.open` |
+| `storage` | low | Keep data of the app per chat, per document and per person. | `harnessly/storage.delete`, `harnessly/storage.get`, `harnessly/storage.keys`, `harnessly/storage.set` |
+| `storage.space.write` | medium | Write the storage area shared by the whole space. | — |
+| `files.read:<mask>` | medium | Read workspace files matching the mask. | `harnessly/files.read` |
+| `files.write:<mask>` | medium | Write workspace files matching the mask. | `harnessly/files.write` |
+| `secrets:<name>` | high | Have the machine put a secret the person typed into the app's server calls. | — |
+| `notify` | low | Show the person a notification. | `harnessly/notify` |
+| `tools.page` | medium | Offer tools from the view's page that the agent of the chat calls (hl.tools.register, navigator.modelContext.registerTool). | `harnessly/tools.register`, `harnessly/tools.result` |
+| `context.publish` | medium | Publish what the view shows for the agent of the chat to read (hl.publish). | `harnessly/context.publish` |
+| `sinopia.read` | medium | Read the Sinopia document the view is shown in. | `harnessly/sinopia.document`, `harnessly/sinopia.fields`, `harnessly/sinopia.mark`, `harnessly/sinopia.node`, `harnessly/sinopia.query`, `harnessly/sinopia.selection` |
+| `sinopia.write` | medium | Change the Sinopia document: patches, fields, new boards. | `harnessly/sinopia.boards.add`, `harnessly/sinopia.patch`, `harnessly/sinopia.setFields` |
+| `sinopia.comment` | low | Comment on the Sinopia document. | `harnessly/sinopia.comment` |
+| `sinopia.kind` | low | Add Sinopia document types of the app's own. | — |
+| `sinopia.export` | low | Render the document to a file. Refused for now: not supported yet. | `harnessly/sinopia.render` |
+| `ai` | high | Call a model on the person's behalf. Refused for now: not supported yet. | — |
+| `users.read` | medium | Read the people of the space. Refused for now: not supported yet. | — |
 
 ## Bridge methods
 
@@ -66,6 +68,7 @@ Everything an app can use, from the one table the manifest check and the bridge 
 | --- | --- | --- | --- |
 | `ui/initialize` | — | — | The view's handshake: the host answers its context. |
 | `ui/notifications/initialized` | — | — | The view says it is ready. |
+| `harnessly/protocol` | — | `connect({protocol})` | The view names the version of the bridge's protocol it is written for (above 1); the host answers the one it speaks with it (HRN-849). |
 | `harnessly/debug.log` | — | — | An error or console.error of the view (the SDK sends it), for the debug section of the app's inspector. |
 | `ui/notifications/size-changed` | — | `hl.resize(height)` | The view asks for a height. |
 | `ui/open-link` | — | — | Open an address in a new tab. |

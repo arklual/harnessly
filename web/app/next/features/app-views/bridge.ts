@@ -7,7 +7,7 @@
 // (internal/apps/bridge.go), which checks the calls that reach the machine once more. Both are written from one
 // description, internal/apps/surface.go: the table here is surface.gen.ts.
 
-import { METHOD_PERMISSION, SINOPIA_METHODS } from './surface.gen';
+import { DEPRECATED_METHODS, METHOD_PERMISSION, SDK_PROTOCOLS, SINOPIA_METHODS } from './surface.gen';
 
 export { METHOD_PERMISSION, SINOPIA_METHODS };
 
@@ -259,6 +259,8 @@ export class AppBridge {
   private initialized = false;
   /** ui/initialize passed (with the nonce, where there is one); nothing else is answered before. */
   private handshaken = false;
+  /** The protocol the view named with harnessly/protocol (1 when it named none): new behavior is only for a view that asked. */
+  private protocol = 1;
   private disposed = false;
   /**
    * Our end of the channel made at the handshake. The window races: a document the frame navigated to can post before
@@ -383,6 +385,15 @@ export class AppBridge {
       this.authorize(method, need, params);
       const result = await this.run(method, params);
       this.log(method, need, null);
+      // A deprecated method works as it did; the inspector says what replaces it.
+      if (Object.hasOwn(DEPRECATED_METHODS, method))
+        this.opts.onCall?.({
+          method,
+          permission: need,
+          ok: true,
+          message: `deprecated: use ${DEPRECATED_METHODS[method]}`,
+          at: this.now(),
+        });
       if (method === 'ui/initialize' && id !== undefined && !this.disposed && this.port === null) {
         // The handshake passed (the nonce is the mounted document's): the other end of a fresh channel goes with the
         // answer, and from here the calls come on ours.
@@ -429,10 +440,7 @@ export class AppBridge {
     if (!targetAllowed(app.targets, this.context.target))
       throw new BridgeError('not_in_target', `the app does not work in ${this.context.target}`);
     // files.read and files.write are held with a mask (files.read:docs/**); which paths they reach is the runtime's to judge.
-    const holds = app.permissions.some(
-      (p) => p === need || ((need === 'files.read' || need === 'files.write') && p.startsWith(`${need}:`)),
-    );
-    if (need !== '' && !holds)
+    if (need !== '' && !this.holds(need))
       throw new BridgeError('permission_denied', `${method} needs the permission ${need}`);
     // A document open for reading is not changed through the bridge, whatever the view does: its own storage, the boards.
     if (this.context.readOnly === true && changesDocument(method, params))
@@ -456,6 +464,20 @@ export class AppBridge {
       );
   }
 
+  /** The app holds the right; files.read and files.write are held with a mask (files.read:docs/**). */
+  private holds(need: string): boolean {
+    return this.opts.app.permissions.some(
+      (p) => p === need || ((need === 'files.read' || need === 'files.write') && p.startsWith(`${need}:`)),
+    );
+  }
+
+  /** The methods this view may call here, for hl.has: those of no right and those whose right the app holds. */
+  private callable(): string[] {
+    return Object.entries(METHOD_PERMISSION)
+      .filter(([, need]) => need === '' || this.holds(need))
+      .map(([name]) => name);
+  }
+
   private need<K extends keyof IBridgeHandlers>(name: K): NonNullable<IBridgeHandlers[K]> {
     const h = this.opts.handlers[name];
     if (!h) throw new BridgeError('host_unavailable', 'the host does not do this here');
@@ -476,14 +498,26 @@ export class AppBridge {
       return v as TStorageScope;
     };
     switch (method) {
-      case 'ui/initialize':
+      case 'ui/initialize': {
         this.handshaken = true;
         return {
           protocolVersion: PROTOCOL_VERSION,
           hostInfo: { name: 'harnessly', version: this.opts.hostVersion },
-          hostCapabilities: { serverTools: {}, message: {}, openLinks: {} },
+          hostCapabilities: {
+            serverTools: {},
+            message: {},
+            openLinks: {},
+            harnessly: { protocols: SDK_PROTOCOLS, methods: this.callable() },
+          },
           hostContext: hostContextOf(this.context),
         };
+      }
+      case 'harnessly/protocol': {
+        const asked = p.protocol;
+        this.protocol =
+          typeof asked === 'number' && (SDK_PROTOCOLS as readonly number[]).includes(asked) ? asked : 1;
+        return { protocol: this.protocol };
+      }
       case 'ui/notifications/initialized':
         this.initialized = true;
         return undefined;

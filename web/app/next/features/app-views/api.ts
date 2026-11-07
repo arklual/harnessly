@@ -92,7 +92,73 @@ export interface IInstalledApp {
   detail?: string;
   /** The branding slot: the name, accent and support address the app brings. */
   branding?: IBranding;
+  /** Everything the app reaches, from the most dangerous, in words (HRN-849); absent from an older machine. */
+  access?: IAccess[];
+  /** The install waits for the person to agree to all of `access`. */
+  consent?: boolean;
+  /** A newer version that reaches more waits for the person's word; its `access` is only what it adds. */
+  pending?: { version: string; access: IAccess[] };
+  /** The person turned the app off with its switch. */
+  off?: boolean;
+  /** Where it was installed from: a folder, an address, a catalog. */
+  source?: string;
 }
+
+/** The classes of risk, from the most dangerous (internal/apps surface.go). */
+export const ACCESS_CLASS = {
+  critical: 'critical',
+  high: 'high',
+  medium: 'medium',
+  low: 'low',
+} as const;
+export type TAccessClass = (typeof ACCESS_CLASS)[keyof typeof ACCESS_CLASS];
+
+/** A line in both languages of the page. */
+export interface IText {
+  ru: string;
+  en: string;
+}
+
+/** One thing an app reaches (internal/apps access.go): a right, a secret, a host, a server, a part of a plugin. */
+export interface IAccess {
+  key: string;
+  /** How the manifest writes it; shown small, on hover. */
+  code: string;
+  class: TAccessClass;
+  label: IText;
+  /** What a high or critical one can do to the person. */
+  threat?: IText;
+}
+
+/** One line of the app's journal (internal/apps journal.go): what it did of a high or critical class, never a value. */
+export interface IJournalEntry {
+  at: number;
+  what: string;
+  class: TAccessClass;
+  detail?: string;
+  chat?: string;
+  ok: boolean;
+}
+
+/** «Установить» / «Обновить» on the install screen, for the version it showed. */
+export const consentApp = (m: MachineId, id: string, version: string): Promise<unknown> =>
+  runtimeJson(m, platformPath('/apps/consent'), postJson({ id, version }));
+
+/** «Отмена»: a waiting update is dropped (the running version stays); a first install that waited is removed. */
+export const declineApp = (m: MachineId, id: string): Promise<{ removed: boolean }> =>
+  runtimeJson<{ removed: boolean }>(m, platformPath('/apps/decline'), postJson({ id }));
+
+/** The switch of an app: off, it starts nowhere and its views' calls are refused at once. */
+export const switchApp = (m: MachineId, id: string, on: boolean): Promise<unknown> =>
+  runtimeJson(m, platformPath('/apps/switch'), postJson({ id, on }));
+
+export const loadAppJournal = async (m: MachineId, id: string): Promise<IJournalEntry[]> => {
+  const r = await runtimeJson<{ journal: IJournalEntry[] }>(
+    m,
+    platformPath(`/apps/journal?id=${encodeURIComponent(id)}`),
+  );
+  return r.journal;
+};
 
 export const APP_STATE = {
   ready: 'ready',
@@ -108,6 +174,7 @@ export const APP_REASON = {
   host: 'host',
   package: 'package',
   safe: 'safe',
+  consent: 'consent',
 } as const;
 export type TAppReason = (typeof APP_REASON)[keyof typeof APP_REASON];
 

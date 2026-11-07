@@ -21,6 +21,18 @@ export class HarnesslyError extends Error {
   constructor(code: HarnesslyErrorCode, message?: string);
 }
 
+/**
+ * What protocol 2 answers instead of rejecting (connect({ protocol: 2 })): `denied` — the app does not hold the right or
+ * is not allowed here; `unsupported` — this host does not do it (an older harnessly, a method it lacks); `failed` — the
+ * rest (code says which). Check it with `hl.refused(answer)`.
+ */
+export interface Refusal {
+  error: 'denied' | 'unsupported' | 'failed';
+  code: HarnesslyErrorCode;
+  message: string;
+  version?: number;
+}
+
 export type StorageScope = 'install' | 'user' | 'chat' | 'space' | 'doc';
 
 export interface HarnesslyContext {
@@ -112,6 +124,16 @@ export interface AgentInfo {
 export interface Harnessly {
   readonly context: HarnesslyContext;
   readonly host: { name: string; version: string };
+  /** The protocol the host speaks with this view: the one connect asked for, 1 when it asked for none or an older host. */
+  readonly protocol: 1 | 2;
+  /**
+   * Whether this host does a method here and the app holds its right: `hl.has('files.read')`, `hl.has('storage.user.get')`,
+   * `hl.has('chat.send')`, or a bridge method's own name (`harnessly/notify`). Ask before a call that a newer harnessly
+   * brought, instead of comparing versions; on an older host it is false and the view goes on without it.
+   */
+  has(name: string): boolean;
+  /** Whether an answer is a Refusal: what every method answers under protocol 2 instead of rejecting. */
+  refused(answer: unknown): answer is Refusal;
   /**
    * Events: `context`, `theme`, `selection`, `data` (a chat card's new data), and
    * `storage` ({ scope, key }: a key of this app's storage was written or deleted, by the agent, another view or this
@@ -176,8 +198,13 @@ export interface Harnessly {
   close(): void;
 }
 
-/** Handshake with the host; rejects with host_unavailable outside a Harnessly frame. */
-export function connect(options?: { name?: string; version?: string }): Promise<Harnessly>;
+/**
+ * Handshake with the host; rejects with host_unavailable outside a Harnessly frame. `protocol` is the version of the
+ * bridge the view is written for: 1 (the default) — a refused call rejects with HarnesslyError, as always; 2 — every
+ * method of hl resolves a refusal to a Refusal instead (`if (hl.refused(r)) …`). The host speaks every version it ever
+ * spoke, so a view keeps working after an update whichever it names.
+ */
+export function connect(options?: { name?: string; version?: string; protocol?: 1 | 2 }): Promise<Harnessly>;
 
 // A view loads the SDK as a classic script (<script src="/__hl/app-sdk.js">) and finds it as `harnessly`.
 declare global {

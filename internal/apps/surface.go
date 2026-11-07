@@ -26,7 +26,34 @@ type SurfacePermission struct {
 	Param string `json:"param,omitempty"`
 	// Unsupported: the host accepts the right in no call yet, so the check refuses it.
 	Unsupported bool `json:"unsupported,omitempty"`
+	// Class is how much the right lets an app do (HRN-849): it orders the install screen and says how loud it is, it
+	// forbids nothing.
+	Class string `json:"class"`
+	// Label is what the install screen says, in the person's words; {param} stands for what follows ':'.
+	Label Text `json:"label"`
+	// Threat is the second sentence of a high or critical right: what it can do to the person.
+	Threat Text `json:"threat,omitzero"`
 }
+
+// Text is a line in both languages of the page.
+type Text struct {
+	Ru string `json:"ru"`
+	En string `json:"en"`
+}
+
+// The classes of risk (HRN-849), from the most dangerous; the install screen lists them in this order.
+const (
+	ClassCritical = "critical"
+	ClassHigh     = "high"
+	ClassMedium   = "medium"
+	ClassLow      = "low"
+)
+
+// Classes are the classes from the most dangerous.
+var Classes = []string{ClassCritical, ClassHigh, ClassMedium, ClassLow}
+
+// Loud says whether a class is shown with its threat and journals what it does: high and critical.
+func Loud(class string) bool { return class == ClassHigh || class == ClassCritical }
 
 // SurfaceMethod is a method of the host↔view bridge.
 type SurfaceMethod struct {
@@ -36,7 +63,16 @@ type SurfaceMethod struct {
 	// SDK is how a view calls it through @harnessly/app-sdk.
 	SDK string `json:"sdk,omitempty"`
 	Doc string `json:"doc"`
+	// Deprecated names what to call instead. The method keeps working (the SDK only grows, HRN-849); the app's inspector
+	// says it is deprecated and what replaces it.
+	Deprecated string `json:"deprecated,omitempty"`
 }
+
+// SDKProtocols are the versions of the bridge's protocol the host speaks (HRN-849). A view names its own with
+// harnessly/protocol after the handshake (1 when it names none); the host speaks every one listed, and a
+// behavior that is new is the view's only when it asked for the version that brings it. 2: a refused call resolves
+// to {error: 'denied' | 'unsupported' | 'failed', code, message} instead of rejecting.
+var SDKProtocols = []int{1, 2}
 
 // SurfaceTool is a host tool the agent of a chat with apps gets from the harnessly-app server.
 type SurfaceTool struct {
@@ -58,31 +94,54 @@ var surfaceTargets = []SurfaceTarget{
 }
 
 var surfacePermissions = []SurfacePermission{
-	{Name: "chat.prompt", Doc: "Send a message to the agent of the chat (hl.chat.send)."},
-	{Name: "chat.read", Doc: "Read the chat's messages."},
-	{Name: "chat.card", Doc: "Put a card of the app in the chat's feed."},
-	{Name: "agents.read", Doc: "List the agents of the workspace."},
-	{Name: "pane.open", Doc: "Open a view of the app in the right pane."},
-	{Name: "storage", Doc: "Keep data of the app per chat, per document and per person."},
-	{Name: "storage.space.write", Doc: "Write the storage area shared by the whole space."},
-	{Name: "files.read", Param: "<mask>", Doc: "Read workspace files matching the mask."},
-	{Name: "files.write", Param: "<mask>", Doc: "Write workspace files matching the mask."},
-	{Name: "secrets", Param: "<name>", Doc: "Have the machine put a secret the person typed into the app's server calls."},
-	{Name: "notify", Doc: "Show the person a notification."},
-	{Name: "tools.page", Doc: "Offer tools from the view's page that the agent of the chat calls (hl.tools.register, navigator.modelContext.registerTool)."},
-	{Name: "context.publish", Doc: "Publish what the view shows for the agent of the chat to read (hl.publish)."},
-	{Name: "sinopia.read", Doc: "Read the Sinopia document the view is shown in."},
-	{Name: "sinopia.write", Doc: "Change the Sinopia document: patches, fields, new boards."},
-	{Name: "sinopia.comment", Doc: "Comment on the Sinopia document."},
-	{Name: "sinopia.kind", Doc: "Add Sinopia document types of the app's own."},
-	{Name: "sinopia.export", Doc: "Render the document to a file.", Unsupported: true},
-	{Name: "ai", Doc: "Call a model on the person's behalf.", Unsupported: true},
-	{Name: "users.read", Doc: "Read the people of the space.", Unsupported: true},
+	{Name: "chat.prompt", Class: ClassMedium, Doc: "Send a message to the agent of the chat (hl.chat.send).",
+		Label: Text{Ru: "Отправлять сообщения агенту в этом чате", En: "Send messages to the agent of this chat"}},
+	{Name: "chat.read", Class: ClassMedium, Doc: "Read the chat's messages.",
+		Label: Text{Ru: "Читать сообщения чата", En: "Read the chat's messages"}},
+	{Name: "chat.card", Class: ClassMedium, Doc: "Put a card of the app in the chat's feed.",
+		Label: Text{Ru: "Показывать свои карточки в ленте чата", En: "Show its cards in the chat's feed"}},
+	{Name: "agents.read", Class: ClassMedium, Doc: "List the agents of the workspace.",
+		Label: Text{Ru: "Видеть список агентов пространства", En: "See the list of the workspace's agents"}},
+	{Name: "pane.open", Class: ClassLow, Doc: "Open a view of the app in the right pane.",
+		Label: Text{Ru: "Открывать своё окно в правой панели", En: "Open its view in the right pane"}},
+	{Name: "storage", Class: ClassLow, Doc: "Keep data of the app per chat, per document and per person.",
+		Label: Text{Ru: "Хранить свои данные", En: "Keep its own data"}},
+	{Name: "storage.space.write", Class: ClassMedium, Doc: "Write the storage area shared by the whole space.",
+		Label: Text{Ru: "Писать в общие данные пространства — их видят все участники", En: "Write data shared by the whole space — everyone in it sees them"}},
+	{Name: "files.read", Param: "<mask>", Class: ClassMedium, Doc: "Read workspace files matching the mask.",
+		Label: Text{Ru: "Читать файлы {param}", En: "Read the files {param}"}},
+	{Name: "files.write", Param: "<mask>", Class: ClassMedium, Doc: "Write workspace files matching the mask.",
+		Label: Text{Ru: "Менять файлы {param}", En: "Change the files {param}"}},
+	{Name: "secrets", Param: "<name>", Class: ClassHigh, Doc: "Have the machine put a secret the person typed into the app's server calls.",
+		Label:  Text{Ru: "Использовать секрет {param}", En: "Use the secret {param}"},
+		Threat: Text{Ru: "Сможет действовать от вашего имени там, куда ведёт этот ключ.", En: "It can act on your behalf wherever this key leads."}},
+	{Name: "notify", Class: ClassLow, Doc: "Show the person a notification.",
+		Label: Text{Ru: "Показывать уведомления", En: "Show notifications"}},
+	{Name: "tools.page", Class: ClassMedium, Doc: "Offer tools from the view's page that the agent of the chat calls (hl.tools.register, navigator.modelContext.registerTool).",
+		Label: Text{Ru: "Давать агенту свои инструменты из окна", En: "Give the agent tools from its view"}},
+	{Name: "context.publish", Class: ClassMedium, Doc: "Publish what the view shows for the agent of the chat to read (hl.publish).",
+		Label: Text{Ru: "Показывать агенту, что открыто в окне", En: "Tell the agent what its view shows"}},
+	{Name: "sinopia.read", Class: ClassMedium, Doc: "Read the Sinopia document the view is shown in.",
+		Label: Text{Ru: "Читать документ Sinopia, в котором оно открыто", En: "Read the Sinopia document it is open in"}},
+	{Name: "sinopia.write", Class: ClassMedium, Doc: "Change the Sinopia document: patches, fields, new boards.",
+		Label: Text{Ru: "Менять документ Sinopia", En: "Change the Sinopia document"}},
+	{Name: "sinopia.comment", Class: ClassLow, Doc: "Comment on the Sinopia document.",
+		Label: Text{Ru: "Комментировать документ Sinopia", En: "Comment on the Sinopia document"}},
+	{Name: "sinopia.kind", Class: ClassLow, Doc: "Add Sinopia document types of the app's own.",
+		Label: Text{Ru: "Добавлять свои типы документов Sinopia", En: "Add Sinopia document types of its own"}},
+	{Name: "sinopia.export", Class: ClassLow, Doc: "Render the document to a file.", Unsupported: true,
+		Label: Text{Ru: "Выгружать документ в файл", En: "Render the document to a file"}},
+	{Name: "ai", Class: ClassHigh, Doc: "Call a model on the person's behalf.", Unsupported: true,
+		Label:  Text{Ru: "Вызывать модель от вашего имени", En: "Call a model on your behalf"},
+		Threat: Text{Ru: "Будет тратить ваш лимит модели.", En: "It spends your model limit."}},
+	{Name: "users.read", Class: ClassMedium, Doc: "Read the people of the space.", Unsupported: true,
+		Label: Text{Ru: "Видеть людей пространства", En: "See the people of the space"}},
 }
 
 var surfaceMethods = []SurfaceMethod{
 	{Name: "ui/initialize", Doc: "The view's handshake: the host answers its context."},
 	{Name: "ui/notifications/initialized", Doc: "The view says it is ready."},
+	{Name: "harnessly/protocol", SDK: "connect({protocol})", Doc: "The view names the version of the bridge's protocol it is written for (above 1); the host answers the one it speaks with it (HRN-849)."},
 	{Name: "harnessly/debug.log", Doc: "An error or console.error of the view (the SDK sends it), for the debug section of the app's inspector."},
 	{Name: "ui/notifications/size-changed", SDK: "hl.resize(height)", Doc: "The view asks for a height."},
 	{Name: "ui/open-link", Doc: "Open an address in a new tab."},

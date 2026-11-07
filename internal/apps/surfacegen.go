@@ -50,6 +50,28 @@ func SurfaceTS() []byte {
 	}
 	list("The rights an app asks for in `permissions`; files.read, files.write and secrets are written right:<value>.",
 		"APP_PERMISSIONS", PermissionNames())
+	b.WriteString("/** The class of risk of every right: it orders the install screen, it forbids nothing. */\n")
+	b.WriteString("export const PERMISSION_CLASS = {\n")
+	for _, p := range surfacePermissions {
+		fmt.Fprintf(&b, "  %s: %s,\n", tsString(p.Name), tsString(p.Class))
+	}
+	b.WriteString("} as const satisfies Record<string, 'critical' | 'high' | 'medium' | 'low'>;\n\n")
+	b.WriteString("/** The methods that still work but are deprecated, with what to call instead. */\n")
+	b.WriteString("export const DEPRECATED_METHODS: Readonly<Record<string, string>> = {\n")
+	for _, m := range surfaceMethods {
+		if m.Deprecated != "" {
+			fmt.Fprintf(&b, "  %s: %s,\n", tsString(m.Name), tsString(m.Deprecated))
+		}
+	}
+	b.WriteString("};\n\n")
+	b.WriteString("/** The versions of the bridge's protocol the host speaks; a view names its own in ui/initialize. */\nexport const SDK_PROTOCOLS = [")
+	for i, v := range SDKProtocols {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		fmt.Fprintf(&b, "%d", v)
+	}
+	b.WriteString("] as const;\n\n")
 	targets := []string{}
 	for _, t := range surfaceTargets {
 		targets = append(targets, t.Name)
@@ -87,7 +109,9 @@ func SurfaceReference() []byte {
 	for _, k := range contributionTable {
 		fmt.Fprintf(&b, "| `%s` | `%s` | %s | %s |\n", k.Name, k.Field, "`"+strings.Join(k.Targets, "`, `")+"`", mdCell(k.Doc))
 	}
-	b.WriteString("\n## Permissions\n\n| Right | What it opens | Methods |\n| --- | --- | --- |\n")
+	b.WriteString("\n## Permissions\n\nEvery right has a class of risk. The class forbids nothing: it orders the install screen, from critical down, and a " +
+		"high or critical right is shown with what it can do to the person and journals what it does.\n\n" +
+		"| Right | Class | What it opens | Methods |\n| --- | --- | --- | --- |\n")
 	for _, p := range surfacePermissions {
 		name := p.Name
 		if p.Param != "" {
@@ -102,7 +126,7 @@ func SurfaceReference() []byte {
 		if len(methods) > 0 {
 			cell = "`" + strings.Join(methods, "`, `") + "`"
 		}
-		fmt.Fprintf(&b, "| `%s` | %s | %s |\n", name, doc, cell)
+		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", name, p.Class, doc, cell)
 	}
 	b.WriteString("\n## Bridge methods\n\n| Method | Right | SDK | What it does |\n| --- | --- | --- | --- |\n")
 	for _, m := range surfaceMethods {
@@ -113,7 +137,11 @@ func SurfaceReference() []byte {
 		if m.SDK != "" {
 			sdk = "`" + mdCell(m.SDK) + "`"
 		}
-		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", m.Name, right, sdk, mdCell(m.Doc))
+		doc := mdCell(m.Doc)
+		if m.Deprecated != "" {
+			doc += " Deprecated: works, use " + mdCell(m.Deprecated) + "."
+		}
+		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", m.Name, right, sdk, doc)
 	}
 	b.WriteString("\n## Host tools of the agent\n\nThe server `harnessly-app`, in a chat with apps on.\n\n| Tool | What it does |\n| --- | --- |\n")
 	for _, t := range surfaceTools {
