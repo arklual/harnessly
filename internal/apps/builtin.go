@@ -198,16 +198,6 @@ func aliasOwner(target string) (owner, scope string, ok bool) {
 	return "", "", false
 }
 
-// pointOwner is the app that declares a point; "" for none.
-func pointOwner(name string) string {
-	for _, p := range AppPoints() {
-		if p.Name == name {
-			return p.Owner
-		}
-	}
-	return ""
-}
-
 // builtinTool is a backend tool of a builtin app by its name, with the app.
 func builtinTool(name string) (*Manifest, BackendTool, bool) {
 	for _, m := range builtins() {

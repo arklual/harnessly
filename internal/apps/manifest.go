@@ -717,9 +717,6 @@ func TargetCovers(listed, target string) bool {
 	return ok && to == owner
 }
 
-// wildcardCovers says whether a wildcard alias names the target.
-func wildcardCovers(target string) bool { return wildcardOf(target) != "" }
-
 // validTarget: a place of the host's own, or an alias of a builtin app's screen (builtin.go) with a document type
 // after it (sinopia.slides, sinopia.acme.board) or its wildcard.
 func validTarget(t string) bool {
