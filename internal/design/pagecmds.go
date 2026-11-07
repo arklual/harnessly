@@ -273,7 +273,7 @@ func (l *Library) CreatePage(id string, s PageSpec) (Page, error) {
 		}
 	}
 	if layoutBoard != nil {
-		if _, err := designkit.InstallTheme(layoutRoot, layoutTheme, filepath.Join(l.ProjectDir(id), "ds", layoutTheme)); err != nil {
+		if _, err := designkit.InstallTheme(layoutRoot, layoutTheme, l.ProjectDir(id)); err != nil {
 			return Page{}, err
 		}
 	}

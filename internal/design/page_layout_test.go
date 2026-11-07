@@ -55,3 +55,18 @@ func TestAPageCanStartFromALayoutOfAnInstalledKit(t *testing.T) {
 		t.Error("a layout with a file of its own: want a refusal")
 	}
 }
+
+func TestALayoutNeverWritesThroughALinkedDsFolder(t *testing.T) {
+	g := newDeckRig(t)
+	layoutKit(t, g)
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(g.l.ProjectDir("admin"), "ds")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.l.CreatePage("admin", PageSpec{Title: "Linked", Layout: "acme-ds/plain/closing"}); err == nil {
+		t.Fatal("a linked ds folder must be refused")
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Fatalf("something was written outside the project: %v", entries)
+	}
+}

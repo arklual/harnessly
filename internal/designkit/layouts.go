@@ -135,16 +135,33 @@ func readLimited(p string, max int64) ([]byte, error) {
 	return b, err
 }
 
-// InstallTheme copies the kit's theme folder (without _harnessly) to dest unless dest is already there, all or nothing.
-// It reports whether it copied.
-func InstallTheme(root, theme, dest string) (bool, error) {
+// InstallTheme copies the kit's theme folder (without _harnessly) into <project>/ds/<theme>/ unless it is already
+// there, all or nothing. It reports whether it copied. The project's ds folder must be a real folder inside the
+// project: a link there (which could lead the copy anywhere) is refused.
+func InstallTheme(root, theme, project string) (bool, error) {
+	if !ValidID(theme) {
+		return false, fmt.Errorf("%q is not a theme", theme)
+	}
+	ds := filepath.Join(project, "ds")
+	if st, err := os.Lstat(ds); err == nil && !st.IsDir() {
+		return false, errors.New("the project's ds is not a folder")
+	}
+	if err := os.MkdirAll(ds, 0o755); err != nil {
+		return false, err
+	}
+	realProject, err := filepath.EvalSymlinks(project)
+	if err != nil {
+		return false, err
+	}
+	realDS, err := filepath.EvalSymlinks(ds)
+	if err != nil || realDS != filepath.Join(realProject, "ds") {
+		return false, errors.New("the project's ds folder leads outside the project")
+	}
+	dest := filepath.Join(realDS, theme)
 	if _, err := os.Lstat(dest); err == nil {
 		return false, nil
 	}
 	src := filepath.Join(root, "themes", theme)
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-		return false, err
-	}
 	tmp, err := os.MkdirTemp(filepath.Dir(dest), ".ds-")
 	if err != nil {
 		return false, err
