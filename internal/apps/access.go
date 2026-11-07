@@ -1,6 +1,7 @@
 package apps
 
 import (
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -67,11 +68,21 @@ func AccessOf(m *Manifest, pkg *Package) []Access {
 			add(Access{Key: "perm:" + right, Code: right, Class: p.Class, Label: label})
 			continue
 		}
+		// The two rights that spend say how much: the key carries it, so a version that spends more asks again.
+		key := "perm:" + right
+		switch p.Name {
+		case "ai":
+			param = Money(BudgetOf(m).USDPerDay)
+			key += "@" + param
+		case "agents.run":
+			param = fmt.Sprint(BudgetOf(m).RunsPerDay)
+			key += "@" + param
+		}
 		label := p.Label.with(param)
 		if param == "" && p.Alone.Ru != "" {
 			label = p.Alone
 		}
-		add(Access{Key: "perm:" + right, Code: right, Class: p.Class, Label: label, Threat: p.Threat.with(param)})
+		add(Access{Key: key, Code: right, Class: p.Class, Label: label, Threat: p.Threat.with(param)})
 	}
 	for _, s := range m.Secrets {
 		add(secretAccess(s.Name))

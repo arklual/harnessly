@@ -7,6 +7,7 @@
     "agent": {},
     "backend": {},
     "branding": {},
+    "budget": {},
     "chat": {},
     "description": {},
     "harnessly": {},
@@ -144,6 +145,14 @@
           {
             "const": "sinopia.kind",
             "description": "Add Sinopia document types of the app's own."
+          },
+          {
+            "const": "ai",
+            "description": "Call a model on the person's behalf, within the app's budget of the day (manifest `budget.usdPerDay`, $0.50 by default, $5 at most)."
+          },
+          {
+            "const": "agents.run",
+            "description": "Start a task in a new chat under the app's chat, within the app's budget of the day (manifest `budget.runsPerDay`, 3 by default, 20 at most)."
           }
         ]
       },

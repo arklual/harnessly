@@ -84,7 +84,8 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `sinopia.comment` | low | Comment on the Sinopia document. | `harnessly/sinopia.comment` |
 | `sinopia.kind` | low | Add Sinopia document types of the app's own. | — |
 | `sinopia.export` | low | Render the document to a file. Refused for now: not supported yet. | `harnessly/sinopia.render` |
-| `ai` | high | Call a model on the person's behalf. Refused for now: not supported yet. | — |
+| `ai` | high | Call a model on the person's behalf, within the app's budget of the day (manifest `budget.usdPerDay`, $0.50 by default, $5 at most). | `harnessly/ai.complete` |
+| `agents.run` | high | Start a task in a new chat under the app's chat, within the app's budget of the day (manifest `budget.runsPerDay`, 3 by default, 20 at most). | `harnessly/agents.run` |
 | `users.read` | medium | Read the people of the space. Refused for now: not supported yet. | — |
 
 ## Bridge methods
@@ -103,6 +104,8 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `harnessly/chat.card` | `chat.card` | `hl.chat.card(view, data)` | A card of the app in the feed. |
 | `harnessly/pane.open` | `pane.open` | `hl.pane.open(target)` | Open a view of the app in the right pane. |
 | `harnessly/agents.list` | `agents.read` | `hl.agents.list()` | The agents of the workspace. |
+| `harnessly/agents.run` | `agents.run` | `hl.agents.run(prompt, {title})` | Start a task in a new chat under this one: {id}. The person sees it in the sidebar; counts against budget.runsPerDay. |
+| `harnessly/ai.complete` | `ai` | `hl.ai.complete(prompt, {system, maxTokens, model})` | One answer of a model, no tools: {text, usd, spentToday, budget}. model is fast (default) or smart; refused as over_budget when the day's budget is spent. |
 | `harnessly/storage.get` | `storage` | `hl.storage.<scope>.get(key)` | Read a key of the app's storage. |
 | `harnessly/storage.set` | `storage` | `hl.storage.<scope>.set(key, value, {ifVersion})` | Write a key; ifVersion writes only over that version. |
 | `harnessly/storage.delete` | `storage` | `hl.storage.<scope>.delete(key)` | Remove a key. |

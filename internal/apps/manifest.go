@@ -90,6 +90,8 @@ type Manifest struct {
 	Sinopia     json.RawMessage `json:"sinopia,omitempty"`
 	Storage     json.RawMessage `json:"storage,omitempty"`
 	Backend     *Backend        `json:"backend,omitempty"`
+	// Budget is what the app may spend a day through `ai` and `agents.run` (spend.go).
+	Budget *Budget `json:"budget,omitempty"`
 	// Delivery, Points and Aliases are the host's own apps' (builtin.go): an installed app is a package and has none.
 	Delivery string      `json:"delivery,omitempty"`
 	Points   []PointDecl `json:"points,omitempty"`
@@ -654,6 +656,7 @@ func (m *Manifest) Check() Problems {
 	}
 
 	m.checkBranding(targets, add)
+	m.checkBudget(add)
 
 	// A target with nothing in it is a mistake: the app would show up where it does nothing.
 	for _, t := range sortedKeys(targets) {

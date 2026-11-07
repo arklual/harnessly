@@ -14,6 +14,8 @@ export const METHOD_PERMISSION = {
   'harnessly/chat.card': 'chat.card',
   'harnessly/pane.open': 'pane.open',
   'harnessly/agents.list': 'agents.read',
+  'harnessly/agents.run': 'agents.run',
+  'harnessly/ai.complete': 'ai',
   'harnessly/storage.get': 'storage',
   'harnessly/storage.set': 'storage',
   'harnessly/storage.delete': 'storage',
@@ -98,6 +100,7 @@ export const APP_PERMISSIONS = [
   'sinopia.kind',
   'sinopia.export',
   'ai',
+  'agents.run',
   'users.read',
 ] as const;
 
@@ -134,6 +137,7 @@ export const PERMISSION_CLASS = {
   'sinopia.kind': 'low',
   'sinopia.export': 'low',
   'ai': 'high',
+  'agents.run': 'high',
   'users.read': 'medium',
 } as const satisfies Record<string, 'critical' | 'high' | 'medium' | 'low'>;
 
