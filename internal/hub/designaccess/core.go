@@ -74,6 +74,7 @@ func fail(code, msg string) *Error { return &Error{Code: code, Message: msg} }
 
 var statusOf = map[string]int{
 	"bad_request": 400, "forbidden": 403, "not_found": 404, "conflict": 409, "gone": 410, "rate_limited": 429, "unavailable": 503,
+	"share_unsafe_runtime": 409,
 }
 
 func asError(err error) (*Error, bool) {
