@@ -9,7 +9,8 @@ import (
 const withChatHost = `"chat": { "cards": ["card"], "commands": ["/cashback"],
     "starters": [{ "text": "Проверь кешбэк в макете" }],
     "buttons": [{ "id": "open", "title": "Кешбэки", "icon": "percent", "view": "main" }, { "id": "run", "title": "Проверить", "command": "/cashback" }],
-    "links": [{ "match": "https://*.bank.example/cashback/*", "card": "card" }] }`
+    "links": [{ "match": "https://*.bank.example/cashback/*", "card": "card" }],
+    "mentions": { "title": "Кешбэки", "tool": "bank-cashback.find" } }`
 
 func chatHostManifest(t *testing.T, from, to string) Problems {
 	t.Helper()
@@ -44,6 +45,8 @@ func TestChatHostParts(t *testing.T) {
 		{"plain http link", `"https://*.bank.example/cashback/*"`, `"http://bank.example/*"`, "chat.links[0].match"},
 		{"mask in the middle", `"https://*.bank.example/cashback/*"`, `"https://bank.example/*/x"`, "chat.links[0].match"},
 		{"a whole zone", `"https://*.bank.example/cashback/*"`, `"https://*.co.uk/*"`, "chat.links[0].match"},
+		{"mention without title", `"title": "Кешбэки", "tool"`, `"title": "", "tool"`, "chat.mentions.title"},
+		{"mention tool without server", `"tool": "bank-cashback.find"`, `"tool": "find"`, "chat.mentions.tool"},
 		{"card not a chat card", `"card": "card" }]`, `"card": "main" }]`, "chat.links[0].card"},
 	}
 	for _, c := range cases {
@@ -63,7 +66,7 @@ func TestChatHostContributions(t *testing.T) {
 	for _, c := range ContributionsOf(m) {
 		kinds[c.Kind]++
 	}
-	if kinds["chat.starter"] != 1 || kinds["chat.button"] != 2 || kinds["chat.link"] != 1 {
+	if kinds["chat.starter"] != 1 || kinds["chat.button"] != 2 || kinds["chat.link"] != 1 || kinds["chat.mention"] != 1 {
 		t.Fatalf("contributions: %v", kinds)
 	}
 }

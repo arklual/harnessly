@@ -31,6 +31,7 @@ The host's own kinds, then the points the builtin apps declare.
 | `chat.starter` | `chat.starters[]` | `chat` | A line an empty chat offers under its field; a click puts it into the field. |
 | `chat.button` | `chat.buttons[]` | `chat` | A button at the chat's field: runs one of the app's commands or opens its view in the pane. |
 | `chat.link` | `chat.links[]` | `chat` | A kind of address the app shows a card for under a message that has such a link. |
+| `chat.mention` | `chat.mentions` | `chat` | What «@» in the chat's field finds in the app: a tool of its MCP server, asked with what is typed. |
 | `agent` | `agent` | `chat`, `pane`, `sinopia.<kind>` | The agent profile: instructions, skills, MCP servers, tool rules, validators. |
 | `branding` | `branding` | `branding` | The product's name and accent. |
 | `sinopia.kind` | `sinopia.kinds[]` | `sinopia.<kind>` | A Sinopia document type of the app's own. A point of `harnessly.sinopia`. |

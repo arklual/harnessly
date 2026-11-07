@@ -305,6 +305,11 @@ func (p *Package) checkFiles() Problems {
 		for i, cmd := range c.Commands {
 			_, _ = p.stat(fmt.Sprintf("chat.commands[%d]", i), "commands/"+strings.TrimPrefix(cmd, "/")+".md", &ps)
 		}
+		if c.Mentions != nil && c.Mentions.Tool != "" {
+			if _, _, err := p.CanCallTool(c.Mentions.Tool); err != nil {
+				ps = append(ps, Problem{Path: "chat.mentions.tool", Message: err.Error()})
+			}
+		}
 	}
 
 	if sin, err := m.SinopiaOf(); err == nil {

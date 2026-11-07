@@ -62,9 +62,10 @@ type appView struct {
 	// Commands are the app's chat.commands for the «/» palette of the page, each with its description.
 	Commands []apps.ChatCommand `json:"commands"`
 	// The app's own parts of the chat's interface: lines of an empty chat, buttons at the field, links it shows a card for.
-	Starters []apps.Starter    `json:"starters,omitempty"`
-	Buttons  []apps.ChatButton `json:"buttons,omitempty"`
-	Links    []apps.LinkCard   `json:"links,omitempty"`
+	Starters []apps.Starter     `json:"starters,omitempty"`
+	Buttons  []apps.ChatButton  `json:"buttons,omitempty"`
+	Links    []apps.LinkCard    `json:"links,omitempty"`
+	Mentions *apps.ChatMentions `json:"mentions,omitempty"`
 	// Setup: the app has settings or secrets, so «О приложении» draws their form. Waiting are the required secrets that
 	// have no value yet: the app is «ждёт секрет».
 	Setup   bool     `json:"setup"`
@@ -172,7 +173,7 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 	}
 	v.Commands = a.Manifest.ChatCommands(a.Dir)
 	if m := a.Manifest; m != nil && m.Chat != nil {
-		v.Starters, v.Buttons, v.Links = m.Chat.Starters, m.Chat.Buttons, m.Chat.Links
+		v.Starters, v.Buttons, v.Links, v.Mentions = m.Chat.Starters, m.Chat.Buttons, m.Chat.Links, m.Chat.Mentions
 	}
 	v.Views = []appViewEntry{}
 	if m := a.Manifest; m != nil {
@@ -733,6 +734,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 	routes = append(routes, appPublicRoutes(d, reg, version)...)
 	routes = append(routes, appShareRoutes(d, reg, guests, version)...)
 	routes = append(routes, appConsentRoutes(d, reg)...)
+	routes = append(routes, appMentionRoutes(d, reg, chats)...)
 	routes = append(routes, appHookRoutes(d, reg, chats)...)
 	routes = append(routes, []gate.Route{
 		{Match: is(platformAPI + "/installed-apps"), Handler: http.HandlerFunc(page)},

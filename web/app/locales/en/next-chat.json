@@ -399,6 +399,7 @@
   "next.attach.kindDoc": "document",
   "next.attach.kindBoard": "board",
   "next.attach.kindFile": "project file",
+  "next.slash.group.mention": "From apps",
   "next.slash.group.chat": "Chats",
   "next.slash.src.chat": "chat",
   "next.attach.kindChat": "chat",

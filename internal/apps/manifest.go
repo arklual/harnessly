@@ -190,7 +190,20 @@ type Chat struct {
 	Buttons []ChatButton `json:"buttons,omitempty"`
 	// Links are the addresses the app shows a card for: a message with such a link gets the card under it.
 	Links []LinkCard `json:"links,omitempty"`
+	// Mentions is what «@» in the chat's field finds in the app: a tool of its own MCP server, asked with what is typed.
+	Mentions *ChatMentions `json:"mentions,omitempty"`
 }
+
+// ChatMentions is the app's part of «@»: Tool (<server>.<tool> of its .mcp.json) is called with {"query": "<typed>"}
+// and answers {"items": [{"label", "detail", "insert"}]}; the palette lists them under Title.
+type ChatMentions struct {
+	Title string `json:"title"`
+	Tool  string `json:"tool"`
+}
+
+const maxMentionTitle = 40
+
+var mentionToolRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}\.[A-Za-z0-9_.-]{1,64}$`)
 
 // Starter is a line an empty chat offers.
 type Starter struct {
@@ -680,7 +693,7 @@ func (m *Manifest) Check() Problems {
 			}
 		}
 		m.checkChatHost(c, add)
-		if (len(c.Commands) > 0 || len(c.Cards) > 0 || len(c.Starters) > 0 || len(c.Buttons) > 0 || len(c.Links) > 0) && !targets[TargetChat] {
+		if (len(c.Commands) > 0 || len(c.Cards) > 0 || len(c.Starters) > 0 || len(c.Buttons) > 0 || len(c.Links) > 0 || c.Mentions != nil) && !targets[TargetChat] {
 			add("chat", "chat contributions need the chat target")
 		}
 	}
@@ -989,6 +1002,14 @@ func (m *Manifest) checkChatHost(c *Chat, add func(field, format string, args ..
 			if v := m.view(b.View); v == nil || !contains(v.Targets, TargetPane) {
 				add(field+".view", "%q is not a view with the pane target", b.View)
 			}
+		}
+	}
+	if mn := c.Mentions; mn != nil {
+		if title := strings.TrimSpace(mn.Title); title == "" || utf8.RuneCountInString(title) > maxMentionTitle {
+			add("chat.mentions.title", "a title of 1 to %d characters: the palette lists the app's finds under it", maxMentionTitle)
+		}
+		if !mentionToolRe.MatchString(mn.Tool) {
+			add("chat.mentions.tool", "%q: a tool of the app's MCP server, <server>.<tool>", mn.Tool)
 		}
 	}
 	if len(c.Links) > maxLinkCards {
