@@ -34,6 +34,7 @@ import { chatStatusOf } from '@/next/features/sidebar/status';
 import { useConnection } from '@/next/stores/connection';
 import { useTabTitle } from '@/next/stores/tabs';
 import { toast } from '@/next/ui/toast';
+import { appBasePath } from '@/platform/config';
 import { t } from '@/next/i18n';
 import { useAppsDebug } from '@/next/features/app-views/debug-mode';
 
@@ -201,7 +202,8 @@ const AppMainPage = ({ machine: screen, id, chat, onOpenDrawer }: IAppMainPagePr
     />
   );
   const share = () => {
-    const link = new URL(routePath({ kind: ROUTE.app, id }), window.location.origin).href;
+    // The page's own base (/m/<machine> on the hub) goes into the link, as the chat's «Скопировать ссылку» does.
+    const link = `${window.location.origin}${appBasePath()}${routePath({ kind: ROUTE.app, id })}`;
     navigator.clipboard.writeText(link).then(
       () => toast(t('next.appmain.shared'), { description: t('next.appmain.sharedHint') }),
       () => toast(t('next.appmain.shareFailed'), { tone: 'error', description: link }),
