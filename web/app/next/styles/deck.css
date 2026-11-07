@@ -3142,6 +3142,7 @@
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+}
 .hx-deck-style .hx-deck-seg {
   flex-wrap: wrap;
 }

@@ -153,7 +153,7 @@ ASK A PERSON (through the same bots; the person sets who and where in Settings â
 DESIGN PROJECTS
   harnessly doctor render [--json]            draw a real picture and a 2 s video here and read them back ("help doctor")
   harnessly design page list <project>        the pages of a design project: id, title, board file
-  harnessly design page create <project> --title TITLE [--file NAME.dc.html] [--route /path] [--variant-of PAGE]
+  harnessly design page create <project> --title TITLE [--file NAME.dc.html] [--route /path] [--variant-of PAGE | --layout KIT/THEME/LAYOUT]
                                     a new page: a permanent id and a board file made from the project's board template
   harnessly design page rename <project> <page> [--title TITLE] [--file NAME.dc.html]
                                     a new title (and file name); the id, and the page's claims, stay

@@ -397,6 +397,35 @@ func (c *cli) kitImport(o kitOptions, pos []string) error {
 	}
 	if len(res.Manifest.Restricted) > 0 {
 		c.out("  note: %d files have a restricted license (%s); keep them inside the space that may use them\n", len(res.Manifest.Restricted), res.Manifest.Restricted[0].Reason)
+
+// designLayouts is "design layouts [kit] [--dir DIR]": the slide layouts of the installed kits, with the
+// address `design page create ... --layout` takes. It reads the kits folder itself.
+func (c *cli) designLayouts(args []string) error {
+	o, pos, err := c.kitFlags(args)
+	if err != nil {
+		return err
+	}
+	if len(pos) > 1 {
+		return usageErr("design layouts takes at most one kit id")
+	}
+	kit := ""
+	if len(pos) == 1 {
+		kit = pos[0]
+	}
+	list := designkit.Layouts(o.dir, kit)
+	if c.json {
+		raw, _ := json.Marshal(struct {
+			Layouts []designkit.Layout `json:"layouts"`
+		}{list})
+		c.out("%s\n", raw)
+		return nil
+	}
+	if len(list) == 0 {
+		c.out("no layouts in the kits installed in %s\n", o.dir)
+		return nil
+	}
+	for _, l := range list {
+		c.out("%s\t%s\t%s\t%s\n", l.Address(), l.Mode, l.Purpose, l.Name)
 	}
 	return nil
 }
