@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-07j.annotate.title": "Annotations on the page",
+  "next.whatsNew.2026-11-07j.annotate.text": "In the pane's browser press «Annotate» and click elements: each gets a number and a short comment row. Marks stay on their elements as the page scrolls, and the mode stays on after a click.",
+  "next.whatsNew.2026-11-07j.annotateSend.title": "All annotations in one message",
+  "next.whatsNew.2026-11-07j.annotateSend.text": "A bar «Annotating · N» stands at the foot of the page: hide the marks, delete all or send. The agent gets every element under its number, with your comment.",
   "next.whatsNew.2026-11-07g.kitFile.title": "A design system as one file",
   "next.whatsNew.2026-11-07g.kitFile.text": "In the design system picker press «Add a design system» and choose a file: every hash is checked, nothing is overwritten, and if that version is already there you see how it differs. Export a system to a file with design kit export.",
   "next.whatsNew.2026-11-07g.kitFonts.title": "Design system fonts in a deck",
