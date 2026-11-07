@@ -431,6 +431,7 @@ export class AppBridge {
   /** The view's open terminals, by the id the bridge gave each. */
   private terminals = new Map<string, IAppTerminal>();
   private terminalSeq = 0;
+  private terminalsOpening = 0;
 
   /** The open terminal of an id the view gives. */
   private terminalOf(p: Record<string, unknown>): IAppTerminal {
@@ -864,13 +865,16 @@ export class AppBridge {
             typeof p.since === 'number' && Number.isFinite(p.since) ? Math.max(0, Math.floor(p.since)) : 0,
         });
       case 'harnessly/terminal.open': {
-        if (this.terminals.size >= MAX_VIEW_TERMINALS)
+        // The place is held before the socket opens, so opens at once do not pass the limit together.
+        if (this.terminals.size + this.terminalsOpening >= MAX_VIEW_TERMINALS)
           throw new BridgeError('rate_limited', 'too many terminals open: close one first');
         const size = (key: string, max: number): number => {
           const v = p[key];
           return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max ? v : key === 'cols' ? 80 : 24;
         };
         const id = `t${++this.terminalSeq}`;
+        let ended = false;
+        this.terminalsOpening++;
         const term = await this.need('terminal')(
           {
             cols: size('cols', 1000),
@@ -881,16 +885,17 @@ export class AppBridge {
           {
             data: (bytes) => this.notify('harnessly/notifications/terminal-output', { id, data: bytes }),
             exit: (code) => {
+              ended = true;
               this.terminals.delete(id);
               this.notify('harnessly/notifications/terminal-exit', { id, code });
             },
           },
-        );
+        ).finally(() => this.terminalsOpening--);
         if (this.disposed) {
           term.close();
           throw new BridgeError('host_unavailable', 'the view is gone');
         }
-        this.terminals.set(id, term);
+        if (!ended) this.terminals.set(id, term);
         return { id };
       }
       case 'harnessly/terminal.write': {
