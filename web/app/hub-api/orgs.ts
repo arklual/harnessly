@@ -110,6 +110,8 @@ export type AuditAction =
   | 'org.update'
   | 'tenant.create'
   | 'tenant.move'
+  | 'tenant.delete'
+  | 'machine.move'
   | 'team.create'
   | 'team.update'
   | 'team.delete'

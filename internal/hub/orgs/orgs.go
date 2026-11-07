@@ -106,6 +106,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("PATCH /api/orgs/{org}", s.Gate(s.patch))
 	mux.Handle("POST /api/orgs/{org}/tenants", s.Gate(s.createTenant))
 	mux.Handle("POST /api/orgs/{org}/tenants/move", s.Gate(s.move))
+	mux.Handle("DELETE /api/orgs/{org}/tenants/{spaceId}", s.Gate(s.deleteTenant))
 	s.mountTeams(mux)
 	s.mountLimits(mux)
 	s.mountFeatures(mux)

@@ -58,6 +58,8 @@ const ACTION: Partial<Record<AuditEntry['action'], string>> = {
   'org.update': 'изменена организация',
   'tenant.create': 'тенант создан',
   'tenant.move': 'тенант перенесён в организацию',
+  'tenant.delete': 'тенант удалён',
+  'machine.move': 'машина перенесена в другой тенант',
   'team.update': 'изменена команда',
   'team.delete': 'удалена команда',
   'member.add': 'добавлен в команду',
