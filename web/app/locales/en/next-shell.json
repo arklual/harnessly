@@ -1041,6 +1041,8 @@
   },
   "next.sidebar.apps": "Apps",
   "next.sidebar.tasks": "Tasks and MRs",
+  "next.sidebar.testChatsShow": "Show test chats",
+  "next.sidebar.testChatsHide": "Hide test chats",
   "next.sidebar.placeFailed": "Couldn't add the chat to the favorites",
   "next.sidebar.groupCreateFailed": "Couldn't create the group",
   "next.sidebar.groupRenameFailed": "Couldn't rename the group",
