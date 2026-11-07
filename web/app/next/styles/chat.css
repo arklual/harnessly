@@ -2393,7 +2393,9 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
   font: inherit;
   font-size: 12px;
   cursor: pointer;
-  transition: background 120ms var(--hx-ease-out), color 120ms var(--hx-ease-out);
+  transition:
+    background 120ms var(--hx-ease-out),
+    color 120ms var(--hx-ease-out);
 }
 .hx-tool__act:hover:not(:disabled) {
   background: var(--hx-bg-hover);

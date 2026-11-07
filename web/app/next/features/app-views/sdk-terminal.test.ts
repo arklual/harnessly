@@ -169,7 +169,12 @@ describe('the agent browser through the SDK', () => {
     bridge.agentCall('call-1');
     await b.read('tabs');
     expect(elevate).toHaveBeenCalledWith('harnessly/browser.read', 'tabs {}');
-    expect(browser).toHaveBeenLastCalledWith({ right: 'browser.read', tool: 'tabs', args: {}, confirmed: true });
+    expect(browser).toHaveBeenLastCalledWith({
+      right: 'browser.read',
+      tool: 'tabs',
+      args: {},
+      confirmed: true,
+    });
   });
 });
 type TB = (tool: string, args?: object) => Promise<unknown>;

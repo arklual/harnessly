@@ -47,7 +47,9 @@ describe('the agent hooks through the SDK', () => {
     const { hl, bridge } = await view(['hooks.agent'], { hooks, pageToolResult });
     await hl.hooks.on('tool', (c) => (c.tool === 'Bash' ? { context: 'main is protected' } : undefined));
     await hl.hooks.on('tool', (c) =>
-      String(c.input.command).includes('push') ? { decision: 'deny', reason: 'no pushes on Friday' } : undefined,
+      String(c.input.command).includes('push')
+        ? { decision: 'deny', reason: 'no pushes on Friday' }
+        : undefined,
     );
     expect(hooks).toHaveBeenCalledTimes(1);
     expect(hooks).toHaveBeenCalledWith(true);
@@ -94,7 +96,9 @@ describe('the agent hooks through the SDK', () => {
 describe('the page report of hooks', () => {
   const base = { context: undefined, invoke: () => undefined, ask: async () => true };
   it('reports an app that only hears, and finds the newest frame that hears', () => {
-    expect(reportsOf([{ app: 'a', tools: [], ...base, hooks: true }])).toEqual([{ app: 'a', tools: [], hooks: true }]);
+    expect(reportsOf([{ app: 'a', tools: [], ...base, hooks: true }])).toEqual([
+      { app: 'a', tools: [], hooks: true },
+    ]);
     expect(reportsOf([{ app: 'a', tools: [], ...base }])).toEqual([]);
     const offers: [string, Parameters<typeof reportsOf>[0] extends Iterable<infer O> ? O : never][] = [
       ['f1', { app: 'a', tools: [], ...base, hooks: true }],
