@@ -1438,5 +1438,6 @@
   "next.settings.base.backed": "Вернули — машина поставит это сама",
   "next.settings.base.backFailed": "Машина не ответила — попробуйте ещё раз",
   "next.files.upRetry": "Повторить: {name}",
-  "next.files.listMenu": "Действия со списком"
+  "next.files.listMenu": "Действия со списком",
+  "next.pane.appsGroup": "Приложения этого чата"
 }
