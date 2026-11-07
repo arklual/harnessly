@@ -67,7 +67,11 @@ func AccessOf(m *Manifest, pkg *Package) []Access {
 			add(Access{Key: "perm:" + right, Code: right, Class: p.Class, Label: label})
 			continue
 		}
-		add(Access{Key: "perm:" + right, Code: right, Class: p.Class, Label: p.Label.with(param), Threat: p.Threat.with(param)})
+		label := p.Label.with(param)
+		if param == "" && p.Alone.Ru != "" {
+			label = p.Alone
+		}
+		add(Access{Key: "perm:" + right, Code: right, Class: p.Class, Label: label, Threat: p.Threat.with(param)})
 	}
 	for _, s := range m.Secrets {
 		add(secretAccess(s.Name))

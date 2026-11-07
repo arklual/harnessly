@@ -12,6 +12,7 @@ import {
   DEPRECATED_METHODS,
   METHOD_PERMISSION,
   PARAM_PERMISSIONS,
+  PERMISSION_CLASS,
   SDK_PROTOCOLS,
   SINOPIA_METHODS,
 } from './surface.gen';
@@ -183,6 +184,15 @@ export interface IBridgeHandlers {
   pick?: (accept: readonly string[]) => Promise<{ path: string; text: string } | null>;
   /** The repository of the chat's folder, read only. */
   git?: (op: TGitOp, params: Record<string, unknown>) => Promise<unknown>;
+  /** Commands and processes of the app in the chat's folder, inside the agent's sandbox (HRN-851). */
+  run?: (op: TRunOp, params: Record<string, unknown>) => Promise<unknown>;
+  /** A local port in the pane's browser, after the runtime has checked the right and journaled it. */
+  previewOpen?: (port: number, path: string) => Promise<void>;
+  /**
+   * A high or critical call while the agent is using the view's tools: the host asks the person in a dialog of its own,
+   * which the frame cannot draw or answer, so the agent never gets more through an app than the person allowed.
+   */
+  elevate?: (method: string, detail: string) => Promise<boolean>;
   toast?: (text: string) => void;
   /** A slot view (an onboarding step) says it is finished. */
   slotDone?: () => void;
@@ -203,6 +213,21 @@ export interface IBridgeHandlers {
 
 export type TFilesOp = 'list' | 'search' | 'watch' | 'unwatch';
 export type TGitOp = 'status' | 'diff' | 'log';
+export type TRunOp = 'run' | 'start' | 'stop' | 'list' | 'output' | 'preview';
+
+/** How long after the view answers an agent's call its high calls are still taken for the agent's. */
+export const AGENT_AFTER_MS = 3000;
+/** The longest an agent's call is held open for that. */
+const AGENT_CALL_MS = 60_000;
+
+/** What the person is asked about for a call the agent may have caused. */
+const elevationDetail = (method: string, p: Record<string, unknown>): string => {
+  if (typeof p.command === 'string') return p.command.slice(0, 500);
+  if (typeof p.port === 'number')
+    return `localhost:${p.port}${typeof p.path === 'string' ? p.path.slice(0, 200) : ''}`;
+  if (typeof p.id === 'string') return p.id.slice(0, 100);
+  return method;
+};
 /** What events:<kind> names (internal/apps surface.go EventKinds). */
 export const EVENT_KINDS = ['turn', 'tool', 'message'] as const;
 export type TEventKind = (typeof EVENT_KINDS)[number];
@@ -374,6 +399,22 @@ export class AppBridge {
   /** The kinds of the chat's events the view asked to hear (and the app holds events:<kind> for). */
   private heard = new Set<TEventKind>();
 
+  /** The agent's calls of the view's tools now running, with when each began; and when the last one was answered. */
+  private agentCalls = new Map<string, number>();
+  private agentAnswered = Number.NEGATIVE_INFINITY;
+
+  /** The agent called a tool of the view (page_call): until it is answered, high calls are asked about. */
+  agentCall(id: string): void {
+    this.agentCalls.set(id, this.now());
+  }
+
+  /** Whether a call now may be the agent's doing: a call of the view's tool runs, or was answered moments ago. */
+  private agentActive(): boolean {
+    const now = this.now();
+    for (const [id, at] of this.agentCalls) if (now - at > AGENT_CALL_MS) this.agentCalls.delete(id);
+    return this.agentCalls.size > 0 || now - this.agentAnswered < AGENT_AFTER_MS;
+  }
+
   /** An event of the chat: told to the view when it subscribed to the kind; its content never goes with it. */
   event(kind: TEventKind, params: Record<string, unknown>): void {
     if (this.initialized && this.heard.has(kind))
@@ -459,6 +500,7 @@ export class AppBridge {
     try {
       if (this.limited()) throw new BridgeError('rate_limited', 'at most 60 calls a second');
       this.authorize(method, need, params);
+      if (this.loudForAgent(method, need)) await this.elevation(method, params);
       const result = await this.run(method, params);
       this.log(method, need, null);
       // A deprecated method works as it did; the inspector says what replaces it.
@@ -538,6 +580,27 @@ export class AppBridge {
         'permission_denied',
         `${method} on the space needs the permission storage.space.write`,
       );
+  }
+
+  /** The agent does not get more through an app than the person allowed: a loud call in its turn is asked about. */
+  private loudForAgent(method: TBridgeMethod, need: string): boolean {
+    if (need === '' || !Object.hasOwn(PERMISSION_CLASS, need)) return false;
+    const cls: string = PERMISSION_CLASS[need as keyof typeof PERMISSION_CLASS];
+    if (cls !== 'high' && cls !== 'critical') return false;
+    // Reading what the app's own processes print asks nothing: it changes nothing.
+    if (method === 'harnessly/process.list' || method === 'harnessly/process.output') return false;
+    return this.agentActive();
+  }
+
+  private async elevation(method: TBridgeMethod, params: Record<string, unknown>): Promise<void> {
+    const ask = this.opts.handlers.elevate;
+    if (!ask)
+      throw new BridgeError(
+        'permission_denied',
+        `${method} while the agent uses the view needs the person's yes`,
+      );
+    if (!(await ask(method, elevationDetail(method, params))))
+      throw new BridgeError('permission_denied', 'the person did not allow it');
   }
 
   /** The app holds the right; a right with a value (files.read:docs/**, events:turn) is held with any value. */
@@ -716,6 +779,40 @@ export class AppBridge {
           path: typeof p.path === 'string' ? p.path.slice(0, 4096) : '',
           limit: typeof p.limit === 'number' ? p.limit : 0,
         });
+      case 'harnessly/terminal.run':
+        return this.need('run')('run', {
+          command: str('command', 4096),
+          cwd: typeof p.cwd === 'string' ? p.cwd.slice(0, 4096) : '',
+          timeout:
+            typeof p.timeout === 'number' && Number.isFinite(p.timeout)
+              ? Math.max(0, Math.round(p.timeout))
+              : 0,
+        });
+      case 'harnessly/process.start':
+        return this.need('run')('start', {
+          command: str('command', 4096),
+          cwd: typeof p.cwd === 'string' ? p.cwd.slice(0, 4096) : '',
+        });
+      case 'harnessly/process.stop':
+        return this.need('run')('stop', { id: str('id', 100) });
+      case 'harnessly/process.list':
+        return this.need('run')('list', {});
+      case 'harnessly/process.output':
+        return this.need('run')('output', {
+          id: str('id', 100),
+          since:
+            typeof p.since === 'number' && Number.isFinite(p.since) ? Math.max(0, Math.floor(p.since)) : 0,
+        });
+      case 'harnessly/preview.open': {
+        const port = p.port;
+        if (typeof port !== 'number' || !Number.isInteger(port) || port < 1024 || port > 65535)
+          throw new BridgeError('invalid_params', 'port is a local port from 1024 to 65535');
+        const path = typeof p.path === 'string' && p.path.startsWith('/') ? p.path.slice(0, 2000) : '/';
+        if (/\s/.test(path)) throw new BridgeError('invalid_params', 'path is a path of the address');
+        await this.need('run')('preview', { port });
+        await this.need('previewOpen')(port, path);
+        return {};
+      }
       case 'harnessly/events.subscribe': {
         const kinds = Array.isArray(p.kinds) ? p.kinds : [];
         const held = kinds.filter(
@@ -766,6 +863,7 @@ export class AppBridge {
       }
       case 'harnessly/tools.result': {
         const id = str('id', 100);
+        if (this.agentCalls.delete(id)) this.agentAnswered = this.now();
         const error = typeof p.error === 'string' ? p.error.slice(0, 2000) : undefined;
         this.need('pageToolResult')(id, error === undefined ? { result: p.result ?? null } : { error });
         return {};

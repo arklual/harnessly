@@ -31,7 +31,7 @@ import { SideFloat } from '@/next/features/pane/side-float';
 import { onOpenSubagent, openSubagent } from '@/next/features/subagents/open';
 import AppTab from '@/next/features/app-views/app-tab';
 import { useInstalledApps } from '@/next/features/app-views/api';
-import { onOpenAppTab, openAppTab } from '@/next/features/app-views/open';
+import { onOpenAddressTab, onOpenAppTab, openAppTab } from '@/next/features/app-views/open';
 import { workflowsOf } from '@/next/features/workflows/run';
 import { onOpenNotePage } from '@/next/features/designly/open-note';
 import { onOpenAttached } from '@/next/features/pane/open-attached';
@@ -1342,9 +1342,10 @@ export const useRightPane = (
   // the pane comes out for it with its motion. On the phone the pane is a sheet over the chat: it is not thrown over
   // what the person reads, the tabs wait under its button.
   const phone = usePhone();
-  const applyRequests = (requests: readonly IPaneRequest[]) => {
+  /** `asked`: the person asked for it themselves (a view's button), so it comes in front whatever tab they are in. */
+  const applyRequests = (requests: readonly IPaneRequest[], asked = false) => {
     if (!conv) return;
-    const busy = open && state.active !== '' && state.active !== TOOLS_TAB;
+    const busy = !asked && open && state.active !== '' && state.active !== TOOLS_TAB;
     let tabs: IPaneTabs = state;
     let front: string | null = null;
     let show = false;
@@ -1418,6 +1419,12 @@ export const useRightPane = (
   // A view's hl.pane.open and a card's «Открыть в панели» ask for an app's tab like the agent's `open app` does.
   const showApp = useEffectEvent((target: string) => applyRequests([{ k: 'app', target, reload: false }]));
   useEffect(() => onOpenAppTab(showApp), []);
+  // A view's hl.preview.open: its dev server in the pane's browser, as `open <port>` of the agent, in front: the
+  // person pressed the view's button for it.
+  const showAddress = useEffectEvent((address: string) =>
+    applyRequests([{ k: 'browser', target: address, reload: false }], true),
+  );
+  useEffect(() => onOpenAddressTab(showAddress), []);
 
   // A sent note's chip opens its design in the pane's Designly tab; the viewer turns to the note's page itself.
   const showNotePage = useEffectEvent((design: string) => {

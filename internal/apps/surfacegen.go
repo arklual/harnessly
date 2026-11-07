@@ -169,7 +169,9 @@ func SurfaceReference() []byte {
 		"| Right | Class | What it opens | Methods |\n| --- | --- | --- | --- |\n")
 	for _, p := range surfacePermissions {
 		name := p.Name
-		if p.Param != "" {
+		if p.Param != "" && p.Alone.Ru != "" {
+			name += "[:" + p.Param + "]"
+		} else if p.Param != "" {
 			name += ":" + p.Param
 		}
 		doc := mdCell(p.Doc)
@@ -241,6 +243,9 @@ func SurfaceSchema() []byte {
 		}
 		if p.Param != "" {
 			rights = append(rights, map[string]any{"pattern": "^" + regexp.QuoteMeta(p.Name) + ":.+$", "description": p.Doc})
+			if p.Alone.Ru != "" {
+				rights = append(rights, map[string]any{"const": p.Name, "description": p.Doc})
+			}
 		} else {
 			rights = append(rights, map[string]any{"const": p.Name, "description": p.Doc})
 		}

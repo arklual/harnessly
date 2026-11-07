@@ -410,6 +410,22 @@ export async function connect(options = {}) {
     diff: ({ path = '', staged = false, ref = '' } = {}) => request('harnessly/git.diff', { path, staged, ref }),
     log: ({ limit = 0, path = '' } = {}) => request('harnessly/git.log', { limit, path }).then((r) => r.commits),
   };
+  // Commands in the chat's folder, inside the agent's sandbox (terminal.run): { code, output, cut, timedOut, ms }. The
+  // timeout is in seconds.
+  hl.terminal = {
+    run: (command, { cwd = '', timeout = 0 } = {}) => request('harnessly/terminal.run', { command, cwd, timeout }),
+  };
+  // Long commands (process): a dev server, a watcher. They run until stopped or until the app is off in the chat.
+  hl.process = {
+    start: (command, { cwd = '' } = {}) => request('harnessly/process.start', { command, cwd }),
+    stop: (id) => request('harnessly/process.stop', { id }),
+    list: () => request('harnessly/process.list', {}).then((r) => r.processes),
+    output: (id, { since = 0 } = {}) => request('harnessly/process.output', { id, since }),
+  };
+  // A local port in the right pane's browser (process).
+  hl.preview = {
+    open: (port, { path = '/' } = {}) => request('harnessly/preview.open', { port, path }).then(() => undefined),
+  };
   // The chat's events, by kind (turn, tool, message), for the kinds the app holds events:<kind> for. The promise gives
   // the function that stops hearing.
   hl.events = {

@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-07s.appRun.title": "Apps run commands",
+  "next.whatsNew.2026-11-07s.appRun.text": "Tests, a build, a linter — by a button in an app, no terminal. A command runs in the same sandbox as the agent: in the chat's folder, without your keys and with a time limit.",
+  "next.whatsNew.2026-11-07s.appDevServer.title": "A dev server in the pane",
+  "next.whatsNew.2026-11-07s.appDevServer.text": "An app can start a dev server and open it in the browser on the right. The server lives while the app is on in the chat.",
+  "next.whatsNew.2026-11-07s.appAgentAsks.title": "The agent does not go around your consent",
+  "next.whatsNew.2026-11-07s.appAgentAsks.text": "When the agent tries to run a command through an app, you are asked and decide yourself.",
   "next.whatsNew.2026-11-07q.appFast.title": "Apps open faster",
   "next.whatsNew.2026-11-07q.appFast.text": "An app's window starts getting ready as soon as you point at it in the sidebar, so the click only has to show the page. And it no longer starts from scratch every time it opens.",
   "next.whatsNew.2026-11-07r.appButtons.title": "Apps right at the chat's field",

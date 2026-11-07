@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -53,6 +55,14 @@ type bridgeBody struct {
 	// Staged and Ref narrow a diff (hl.git.diff).
 	Staged bool   `json:"staged"`
 	Ref    string `json:"ref"`
+	// Command, Cwd and Timeout (seconds) are a command of hl.terminal.run or hl.process.start; ID and Since a process
+	// and an offset of its output; Port a local port for hl.preview.open.
+	Command string `json:"command"`
+	Cwd     string `json:"cwd"`
+	Timeout int    `json:"timeout"`
+	ID      string `json:"id"`
+	Since   int64  `json:"since"`
+	Port    int    `json:"port"`
 	// The session's issue (POST .../apps/session) names these.
 	App          string `json:"app"`
 	View         string `json:"view"`
@@ -470,6 +480,102 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		return http.StatusOK, map[string]any{"commits": log}
 	})
 
+	// run: the commands and the processes of an app in the chat's folder, inside the agent's wall (internal/apps run.go).
+	// Every one is journaled: what ran, where, how it ended.
+	procs := apps.NewProcesses()
+	procs.OnEnd = func(app, chat string, p apps.Process) {
+		code := -1
+		if p.Code != nil {
+			code = *p.Code
+		}
+		_ = reg.Journal(app, apps.JournalEntry{What: "process.end", Class: apps.ClassHigh, Chat: chat, OK: code == 0,
+			Detail: p.ID + " " + strconv.Itoa(code) + ": " + p.Command})
+	}
+	run := session(func(ctx context.Context, b bridgeBody) (int, any) {
+		sess, app, err := live(b)
+		if err != nil {
+			return refused(err)
+		}
+		method := map[string]string{"run": "harnessly/terminal.run", "start": "harnessly/process.start", "stop": "harnessly/process.stop",
+			"list": "harnessly/process.list", "output": "harnessly/process.output", "preview": "harnessly/preview.open"}[b.Op]
+		if method == "" {
+			return refused(apps.ErrUnknownMethod)
+		}
+		if err := app.Manifest.Authorize(method, sess.Target, nil); err != nil {
+			return refused(err)
+		}
+		scope, status, out := workspaceOf(sess, app)
+		if status != 0 {
+			return status, out
+		}
+		appID, chat := sess.App, sess.Conversation
+		journal := func(what, detail string, ok bool) {
+			_ = reg.Journal(appID, apps.JournalEntry{What: what, Class: apps.ClassHigh, Chat: chat, OK: ok, Detail: detail})
+		}
+		switch b.Op {
+		case "list":
+			return http.StatusOK, map[string]any{"processes": procs.List(appID, chat)}
+		case "output":
+			got, err := procs.Output(appID, chat, b.ID, b.Since)
+			if err != nil {
+				return refused(err)
+			}
+			return http.StatusOK, got
+		case "stop":
+			got, err := procs.Stop(appID, chat, b.ID)
+			if err != nil {
+				return refused(err)
+			}
+			journal("process.stop", got.ID+": "+got.Command, true)
+			return http.StatusOK, got
+		case "preview":
+			if b.Port < 1024 || b.Port > 65535 {
+				return refused(&apps.BridgeError{Code: apps.CodeInvalidParams, Message: "port is a local port from 1024 to 65535"})
+			}
+			journal("preview.open", "localhost:"+strconv.Itoa(b.Port), true)
+			return http.StatusOK, map[string]any{"ok": true}
+		}
+		argv, err := app.Manifest.RunRightsOf().Argv(b.Command)
+		if b.Op == "start" {
+			// A process needs the right of its own; it is not held to terminal.run's masks, only to a line.
+			argv, err = apps.RunRights{Any: true}.Argv(b.Command)
+		}
+		if err != nil {
+			journal(strings.TrimPrefix(method, "harnessly/"), b.Command, false)
+			return refused(err)
+		}
+		dir, err := apps.RunDir(scope.Workspace, b.Cwd)
+		if err != nil {
+			return refused(err)
+		}
+		box, err := reg.Sandbox(appBoundary())
+		if err != nil {
+			return refused(err)
+		}
+		if b.Op == "start" {
+			alive := func() bool {
+				if rec, ok := chats.record(chat); !ok || !slices.Contains(rec.Apps, appID) {
+					return false
+				}
+				now, err := reg.Get(appID)
+				return err == nil && now.Manifest != nil && now.Manifest.Allows("process")
+			}
+			got, err := procs.Start(box, appID, chat, dir, b.Command, argv, alive)
+			journal("process.start", b.Command, err == nil)
+			if err != nil {
+				return refused(err)
+			}
+			return http.StatusOK, got
+		}
+		res, err := box.Run(ctx, dir, argv, time.Duration(b.Timeout)*time.Second)
+		if err != nil {
+			journal("terminal.run", b.Command, false)
+			return refused(err)
+		}
+		journal("terminal.run", strconv.Itoa(res.Code)+": "+b.Command, res.Code == 0)
+		return http.StatusOK, res
+	})
+
 	// fileEvents: which files changed for the views that watch, for the person's page to hand to each view by its
 	// session (app-views/file-events.ts). Names only, never what is in the files.
 	fileEvents := func(w http.ResponseWriter, r *http.Request) {
@@ -575,6 +681,8 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		{Match: is("/agents" + platformAPI + "/apps/files"), Handler: files},
 		{Match: is(platformAPI + "/apps/git"), Handler: git},
 		{Match: is("/agents" + platformAPI + "/apps/git"), Handler: git},
+		{Match: is(platformAPI + "/apps/run"), Handler: run},
+		{Match: is("/agents" + platformAPI + "/apps/run"), Handler: run},
 		{Match: is(platformAPI + "/apps/file-events"), Handler: http.HandlerFunc(fileEvents)},
 		{Match: is("/agents" + platformAPI + "/apps/file-events"), Handler: http.HandlerFunc(fileEvents)},
 		{Match: is(platformAPI + "/apps/session"), Handler: open},

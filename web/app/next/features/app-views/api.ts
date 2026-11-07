@@ -16,6 +16,7 @@ import {
   isBridgeCode,
   type TFilesOp,
   type TGitOp,
+  type TRunOp,
   type TStorageScope,
   type TTarget,
 } from '@/next/features/app-views/bridge';
@@ -445,6 +446,20 @@ export const callGit = async (
 ): Promise<unknown> => {
   try {
     return await runtimeJson<unknown>(m, platformPath('/apps/git'), postJson({ ...params, session, op }));
+  } catch (e) {
+    throw asBridgeError(e);
+  }
+};
+
+/** A command or a process of the app in the chat's folder (HRN-851); the runtime runs it inside the agent's wall. */
+export const callRun = async (
+  m: MachineId,
+  session: string,
+  op: TRunOp,
+  params: Record<string, unknown>,
+): Promise<unknown> => {
+  try {
+    return await runtimeJson<unknown>(m, platformPath('/apps/run'), postJson({ ...params, session, op }));
   } catch (e) {
     throw asBridgeError(e);
   }

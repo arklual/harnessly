@@ -74,6 +74,18 @@
             "pattern": "^secrets:.+$"
           },
           {
+            "description": "Run a command in the chat's folder inside the agent's sandbox and get its exit code and output (hl.terminal.run). Alone: any command, through the shell; with a mask (terminal.run:npm test*, * is any run of characters): only the commands it matches, without the shell.",
+            "pattern": "^terminal\\.run:.+$"
+          },
+          {
+            "const": "terminal.run",
+            "description": "Run a command in the chat's folder inside the agent's sandbox and get its exit code and output (hl.terminal.run). Alone: any command, through the shell; with a mask (terminal.run:npm test*, * is any run of characters): only the commands it matches, without the shell."
+          },
+          {
+            "const": "process",
+            "description": "Start and stop long commands in the chat's folder inside the agent's sandbox (a dev server, a watcher), read their output, and open a local port in the right pane's browser (hl.process, hl.preview.open)."
+          },
+          {
             "const": "notify",
             "description": "Show the person a notification."
           },

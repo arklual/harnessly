@@ -67,6 +67,8 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `git.read` | medium | See git status, diffs and history of the chat's folder (secret files left out). | `harnessly/git.diff`, `harnessly/git.log`, `harnessly/git.status` |
 | `events:<kind>` | medium | Hear what happens in the chat: turn (the agent's turn ended), tool (the agent called a tool), message (a message came). | `harnessly/events.subscribe` |
 | `secrets:<name>` | high | Have the machine put a secret the person typed into the app's server calls. | — |
+| `terminal.run[:<command>]` | high | Run a command in the chat's folder inside the agent's sandbox and get its exit code and output (hl.terminal.run). Alone: any command, through the shell; with a mask (terminal.run:npm test*, * is any run of characters): only the commands it matches, without the shell. | `harnessly/terminal.run` |
+| `process` | high | Start and stop long commands in the chat's folder inside the agent's sandbox (a dev server, a watcher), read their output, and open a local port in the right pane's browser (hl.process, hl.preview.open). | `harnessly/preview.open`, `harnessly/process.list`, `harnessly/process.output`, `harnessly/process.start`, `harnessly/process.stop` |
 | `notify` | low | Show the person a notification. | `harnessly/notify` |
 | `tools.page` | medium | Offer tools from the view's page that the agent of the chat calls (hl.tools.register, navigator.modelContext.registerTool). | `harnessly/tools.register`, `harnessly/tools.result` |
 | `context.publish` | medium | Publish what the view shows for the agent of the chat to read (hl.publish). | `harnessly/context.publish` |
@@ -110,6 +112,12 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `harnessly/git.status` | `git.read` | `hl.git.status()` | The branch and the changed files of the chat's folder. |
 | `harnessly/git.diff` | `git.read` | `hl.git.diff({path, staged, ref})` | The unified diff of the chat's folder or a path in it. |
 | `harnessly/git.log` | `git.read` | `hl.git.log({limit, path})` | The last commits. |
+| `harnessly/terminal.run` | `terminal.run` | `hl.terminal.run(command, {cwd, timeout})` | Run a command in the chat's folder (or cwd in it) inside the agent's sandbox: {code, output, cut, timedOut, ms}. Timeout in seconds, 120 by default, 600 at most; 1 MiB of output (HRN-851). |
+| `harnessly/process.start` | `process` | `hl.process.start(command, {cwd})` | Start a long command in the chat's folder inside the agent's sandbox: {id, command, running}. It runs until stopped, until the app is turned off in the chat, or until the runtime stops; 4 per app in a chat. |
+| `harnessly/process.stop` | `process` | `hl.process.stop(id)` | Stop a process the app started (SIGTERM, then SIGKILL after 3 s). |
+| `harnessly/process.list` | `process` | `hl.process.list()` | The app's processes in this chat, running and recently ended, with their exit codes. |
+| `harnessly/process.output` | `process` | `hl.process.output(id, {since})` | A process's output from an offset: {text, next, running, code, lost}; the machine keeps its last 256 KiB. |
+| `harnessly/preview.open` | `process` | `hl.preview.open(port, {path})` | Open http://localhost:<port><path> in the right pane's browser, where the person sees the app's dev server. |
 | `harnessly/events.subscribe` | `events` | `hl.events.on(kind, fn)` | Hear the chat's events of the kinds the app holds events:<kind> for: harnessly/notifications/event {kind, at, …}. |
 | `harnessly/tools.register` | `tools.page` | `hl.tools.register(tool, run)` | Offer the view's tools to the agent; the whole list each time. |
 | `harnessly/tools.result` | `tools.page` | — | The view's answer to an agent's call of its tool (the SDK sends it). |

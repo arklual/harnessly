@@ -26,6 +26,8 @@ type SurfacePermission struct {
 	Doc  string `json:"doc"`
 	// Param is what follows the right after ':' (files.read:<mask>); "" is a right written alone.
 	Param string `json:"param,omitempty"`
+	// Alone is the label of a right with a Param that may also be written without one (terminal.run: any command).
+	Alone Text `json:"alone,omitzero"`
 	// Unsupported: the host accepts the right in no call yet, so the check refuses it.
 	Unsupported bool `json:"unsupported,omitempty"`
 	// Class is how much the right lets an app do (HRN-849): it orders the install screen and says how loud it is, it
@@ -126,6 +128,16 @@ var surfacePermissions = []SurfacePermission{
 	{Name: "secrets", Param: "<name>", Class: ClassHigh, Doc: "Have the machine put a secret the person typed into the app's server calls.",
 		Label:  Text{Ru: "Использовать секрет {param}", En: "Use the secret {param}"},
 		Threat: Text{Ru: "Сможет действовать от вашего имени там, куда ведёт этот ключ.", En: "It can act on your behalf wherever this key leads."}},
+	{Name: "terminal.run", Param: "<command>", Class: ClassHigh,
+		Doc:   "Run a command in the chat's folder inside the agent's sandbox and get its exit code and output (hl.terminal.run). Alone: any command, through the shell; with a mask (terminal.run:npm test*, * is any run of characters): only the commands it matches, without the shell.",
+		Label: Text{Ru: "Запускать команды {param} в папке чата", En: "Run the commands {param} in the chat's folder"},
+		Alone: Text{Ru: "Запускать любые команды в папке чата", En: "Run any command in the chat's folder"},
+		Threat: Text{Ru: "Команда работает с правами агента: может менять и удалять файлы проекта и ходить в сеть.",
+			En: "A command has the agent's rights: it can change and delete the project's files and reach the network."}},
+	{Name: "process", Class: ClassHigh, Doc: "Start and stop long commands in the chat's folder inside the agent's sandbox (a dev server, a watcher), read their output, and open a local port in the right pane's browser (hl.process, hl.preview.open).",
+		Label: Text{Ru: "Запускать долгие процессы (dev-сервер) в папке чата и показывать их в панели", En: "Start long processes (a dev server) in the chat's folder and show them in the pane"},
+		Threat: Text{Ru: "Процесс работает с правами агента, пока его не остановят: может менять файлы проекта и ходить в сеть.",
+			En: "A process has the agent's rights until it is stopped: it can change the project's files and reach the network."}},
 	{Name: "notify", Class: ClassLow, Doc: "Show the person a notification.",
 		Label: Text{Ru: "Показывать уведомления", En: "Show notifications"}},
 	{Name: "tools.page", Class: ClassMedium, Doc: "Offer tools from the view's page that the agent of the chat calls (hl.tools.register, navigator.modelContext.registerTool).",
@@ -178,6 +190,12 @@ var surfaceMethods = []SurfaceMethod{
 	{Name: "harnessly/git.status", Permission: "git.read", SDK: "hl.git.status()", Doc: "The branch and the changed files of the chat's folder."},
 	{Name: "harnessly/git.diff", Permission: "git.read", SDK: "hl.git.diff({path, staged, ref})", Doc: "The unified diff of the chat's folder or a path in it."},
 	{Name: "harnessly/git.log", Permission: "git.read", SDK: "hl.git.log({limit, path})", Doc: "The last commits."},
+	{Name: "harnessly/terminal.run", Permission: "terminal.run", SDK: "hl.terminal.run(command, {cwd, timeout})", Doc: "Run a command in the chat's folder (or cwd in it) inside the agent's sandbox: {code, output, cut, timedOut, ms}. Timeout in seconds, 120 by default, 600 at most; 1 MiB of output (HRN-851)."},
+	{Name: "harnessly/process.start", Permission: "process", SDK: "hl.process.start(command, {cwd})", Doc: "Start a long command in the chat's folder inside the agent's sandbox: {id, command, running}. It runs until stopped, until the app is turned off in the chat, or until the runtime stops; 4 per app in a chat."},
+	{Name: "harnessly/process.stop", Permission: "process", SDK: "hl.process.stop(id)", Doc: "Stop a process the app started (SIGTERM, then SIGKILL after 3 s)."},
+	{Name: "harnessly/process.list", Permission: "process", SDK: "hl.process.list()", Doc: "The app's processes in this chat, running and recently ended, with their exit codes."},
+	{Name: "harnessly/process.output", Permission: "process", SDK: "hl.process.output(id, {since})", Doc: "A process's output from an offset: {text, next, running, code, lost}; the machine keeps its last 256 KiB."},
+	{Name: "harnessly/preview.open", Permission: "process", SDK: "hl.preview.open(port, {path})", Doc: "Open http://localhost:<port><path> in the right pane's browser, where the person sees the app's dev server."},
 	{Name: "harnessly/events.subscribe", Permission: "events", SDK: "hl.events.on(kind, fn)", Doc: "Hear the chat's events of the kinds the app holds events:<kind> for: harnessly/notifications/event {kind, at, …}."},
 	{Name: "harnessly/tools.register", Permission: "tools.page", SDK: "hl.tools.register(tool, run)", Doc: "Offer the view's tools to the agent; the whole list each time."},
 	{Name: "harnessly/tools.result", Permission: "tools.page", Doc: "The view's answer to an agent's call of its tool (the SDK sends it)."},
@@ -227,6 +245,9 @@ func init() {
 		switch {
 		case p.Param != "":
 			paramPermissions[p.Name] = true
+			if p.Alone.Ru != "" {
+				permissions[p.Name] = true
+			}
 		default:
 			permissions[p.Name] = true
 		}

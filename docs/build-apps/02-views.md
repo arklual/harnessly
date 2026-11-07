@@ -159,6 +159,14 @@ body { margin: 0; background: var(--t-bg); color: var(--t-text); font: 14px/1.45
 | `hl.storage.<scope>.get/getVersioned/set/delete/keys` | `storage` | Scopes below; `get` of a missing key is `null`. `getVersioned(key)` answers `{value, version}`; `set(key, value, {ifVersion})` answers the new version. See [Versions](#versions) |
 | `hl.flow.*`, `hl.data.*` | none | **Removed.** They were never connected. A call rejects with `invalid_params` and says to use `hl.storage` |
 | `hl.files.read(path)`, `hl.files.write(path, text)` | `files.read:<mask>`, `files.write:<mask>` | Files of the chat's folder, as text |
+| `hl.files.list(folder)`, `hl.files.search(text, {glob})` | `files.read:<mask>` | A folder's entries and the lines that hold a text, within the masks |
+| `hl.files.watch(fn)` | `files.watch` | Which files under the masks changed (names only); gives the function that stops it |
+| `hl.files.pick({accept})` | none | The person picks a file in the host's dialog: `{path, text}` once, or `null` |
+| `hl.git.status()`, `hl.git.diff({path, staged, ref})`, `hl.git.log({limit})` | `git.read` | git of the chat's folder, read only, secrets left out |
+| `hl.events.on(kind, fn)` | `events:<kind>` | `turn`, `tool`, `message` of the chat |
+| `hl.terminal.run(command, {cwd, timeout})` | `terminal.run`, `terminal.run:<mask>` | A command in the agent's sandbox: `{code, output, cut, timedOut, ms}`. See [Commands and processes](#commands-and-processes) |
+| `hl.process.start/stop/list/output` | `process` | Long commands: a dev server, a watcher |
+| `hl.preview.open(port, {path})` | `process` | `localhost:<port>` in the right pane's browser |
 | `hl.ui.confirm(text)` | none | A dialog titled with the app's real name. **Resolves a boolean.** Up to 500 characters; never times out |
 | `hl.ui.toast(text)` | none | A notice, up to 500 characters |
 | `hl.notify(text)` | `notify` | The same notice, up to 2000 characters |
@@ -212,6 +220,30 @@ try {
 symlinks followed, and has to lie in the chat's folder and match a mask. Secrets (`.env`, `.git/`, `.ssh/`, `*.pem`, ...) are out whatever
 a mask says. Writes also refuse `.claude`, `.mcp.json`, `.vscode`, `.harnessly`, `.github`, `CLAUDE.md`, `AGENTS.md`, and any dot-file no mask
 names with a dot of its own. This needs a chat with the app on: a view in no chat has no workspace.
+
+## Commands and processes
+
+```json
+"permissions": ["terminal.run:npm test*", "process"]
+```
+
+`terminal.run` alone runs any command through the shell; `terminal.run:<mask>` runs only the commands the mask matches
+(`*` is any run of characters), as a program and its words: no `;`, `&&`, `|`, `$`, quotes. Both are high: the install
+screen says what they can do, and every run goes into the app's journal.
+
+A command runs in the same sandbox as the agent of the chat: in the chat's folder (or `cwd` inside it), with the
+registry and the packages read-only, `~/.ssh`, `~/.config`, the safe and the tools' logins out of sight, an environment
+with no secret (PATH, HOME, the locale, `CI=1`), 1800 s of processor time, 120 s by default and 600 s at most of wall
+time, and 1 MiB of output. What it leaves behind dies with it. A machine that cannot make the sandbox (no bubblewrap,
+no user namespaces) runs nothing and answers `host_unavailable`.
+
+`hl.process.start` keeps a command running until `hl.process.stop`, until the app is turned off in the chat or loses
+`process`, or until the runtime stops: 4 per app in a chat. `hl.process.output(id, {since})` gives what it printed from
+an offset and the next one; the machine keeps the last 256 KiB. `hl.preview.open(5173)` shows the port in the pane.
+
+While the agent calls one of the view's tools (and 3 s after the view answers), a call of a high or critical right asks
+the person in the host's own dialog, which the view cannot draw or answer: the agent gets no more through an app than
+the person allowed. A no is the refusal `permission_denied`. [`docs/apps/runner`](../apps/runner) is the example.
 
 ## Cards in the chat
 

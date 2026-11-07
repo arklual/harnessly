@@ -7,6 +7,7 @@ import {
   callFiles,
   callFilesMore,
   callGit,
+  callRun,
   callSettings,
   callSinopia,
   callStorage,
@@ -33,7 +34,7 @@ import { askConfirm } from '@/next/features/app-views/confirm';
 import { watchLoads } from '@/next/features/app-views/frame-loads';
 import { chatOf, useHostHandlers } from '@/next/features/app-views/host-handlers';
 import { conversationsStore, useConversation } from '@/next/stores/conversations';
-import { openAppTab } from '@/next/features/app-views/open';
+import { openAddressTab, openAppTab } from '@/next/features/app-views/open';
 import { agentRows, chatTarget, openConversation, watchAgents } from '@/next/features/app-views/agents';
 import { reaches, subscribeStorageChanges } from '@/next/features/app-views/storage-events';
 import { viewTheme } from '@/next/features/app-views/theme';
@@ -51,6 +52,14 @@ import type { ConvId, MachineId } from '@/next/protocol/v2';
 /** How long a view has to make its handshake before the debug section says it did not. */
 const HANDSHAKE_WAIT_MS = 8000;
 
+/** The action an elevation dialog names, in the person's words. */
+const elevationAction = (method: string): string => {
+  if (method === 'harnessly/terminal.run') return t('next.appview.elevate.run');
+  if (method === 'harnessly/process.start') return t('next.appview.elevate.start');
+  if (method === 'harnessly/process.stop') return t('next.appview.elevate.stop');
+  if (method === 'harnessly/preview.open') return t('next.appview.elevate.preview');
+  return t('next.appview.elevate.other');
+};
 export const APP_FRAME_SANDBOX = 'allow-scripts allow-forms allow-popups';
 /**
  * A view the app's own server hosts runs on that server's origin (its own sign-in and storage work), which is never the
@@ -307,8 +316,10 @@ const AppFrame = ({
             chat,
             frameId,
             app.id,
-            (id, name, args) =>
-              bridge.current?.notify('harnessly/notifications/tool-call', { id, name, arguments: args }),
+            (id, name, args) => {
+              bridge.current?.agentCall(id);
+              bridge.current?.notify('harnessly/notifications/tool-call', { id, name, arguments: args });
+            },
             (tool, shown) =>
               askConfirm(
                 app.name,
@@ -367,6 +378,16 @@ const AppFrame = ({
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
         return callGit(machine, session, op, params);
       },
+      run: (op, params) => {
+        if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
+        return callRun(machine, session, op, params);
+      },
+      previewOpen: async (port, path) => {
+        if (!openAddressTab(`localhost:${port}${path === '/' ? '' : path}`))
+          throw new BridgeError('host_unavailable', 'the right pane is not on this page');
+      },
+      elevate: (method, detail) =>
+        askConfirm(app.name, t('next.appview.agentElevate', { action: elevationAction(method), detail })),
       pick: (accept) => {
         if (chat === null)
           throw new BridgeError('host_unavailable', 'a file is picked in a chat the app is on in');

@@ -160,6 +160,34 @@ export interface GitCommit {
   subject: string;
 }
 
+/** What a command did (hl.terminal.run). */
+export interface RunResult {
+  code: number;
+  /** stdout and stderr together, at most 1 MiB. */
+  output: string;
+  cut?: boolean;
+  timedOut?: boolean;
+  ms: number;
+}
+
+/** A long command the app started (hl.process). */
+export interface AppProcess {
+  id: string;
+  command: string;
+  /** Milliseconds. */
+  startedAt: number;
+  running: boolean;
+  /** The exit code of a process that ended. */
+  code?: number;
+}
+
+/** A piece of a process's output: from `since` to `next`; `lost` says its start was dropped (256 KiB are kept). */
+export interface ProcessOutput extends AppProcess {
+  text: string;
+  next: number;
+  lost?: boolean;
+}
+
 export type EventKind = 'turn' | 'tool' | 'message';
 
 /** What happened in the chat, never what was said: turn {state, at}, tool {tool, at}, message {role, at}. */
@@ -255,6 +283,21 @@ export interface Harnessly {
     diff(options?: { path?: string; staged?: boolean; ref?: string }): Promise<{ diff: string; cut: boolean }>;
     log(options?: { limit?: number; path?: string }): Promise<GitCommit[]>;
   };
+  /**
+   * A command in the chat's folder (or `cwd` in it) inside the agent's sandbox; needs `terminal.run` (any command,
+   * through the shell) or `terminal.run:<mask>` (only what the mask matches, without the shell). Timeout in seconds:
+   * 120 by default, 600 at most.
+   */
+  terminal: { run(command: string, options?: { cwd?: string; timeout?: number }): Promise<RunResult> };
+  /** Long commands inside the agent's sandbox; needs `process`. 4 at a time per app in a chat. */
+  process: {
+    start(command: string, options?: { cwd?: string }): Promise<AppProcess>;
+    stop(id: string): Promise<AppProcess>;
+    list(): Promise<AppProcess[]>;
+    output(id: string, options?: { since?: number }): Promise<ProcessOutput>;
+  };
+  /** Opens http://localhost:<port><path> in the right pane's browser; needs `process`. */
+  preview: { open(port: number, options?: { path?: string }): Promise<void> };
   /** The chat's events: needs `events:<kind>` for each kind. Gives the function that stops hearing. */
   events: { on(kind: EventKind, fn: (event: ChatEvent) => void): Promise<() => void> };
   ui: { toast(text: string): Promise<void>; confirm(text: string): Promise<boolean> };

@@ -476,6 +476,11 @@ func (m *Manifest) Check() Problems {
 		if name == "events" && !slices.Contains(EventKinds, value) {
 			add(path, "events:%s: the kinds are %s", value, strings.Join(EventKinds, ", "))
 		}
+		if name == "terminal.run" {
+			if why := CheckCommandMask(value); why != "" {
+				add(path, "the mask %q %s", value, why)
+			}
+		}
 		if name == "files.read" || name == "files.write" {
 			if why := CheckMask(value); why != "" {
 				add(path, "the mask %q %s: it is a path pattern of the workspace like docs/** or src/*.go", value, why)
