@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-07j.annotate.title": "Annotations on the page",
+  "next.whatsNew.2026-11-07j.annotate.text": "In the pane's browser press «Annotate» and click elements: each gets a number and a short comment row. Marks stay on their elements as the page scrolls, and the mode stays on after a click.",
+  "next.whatsNew.2026-11-07j.annotateSend.title": "All annotations in one message",
+  "next.whatsNew.2026-11-07j.annotateSend.text": "A bar «Annotating · N» stands at the foot of the page: hide the marks, delete all or send. The agent gets every element under its number, with your comment.",
   "next.whatsNew.2026-11-07i.tidyMenu.title": "A shorter menu on the left",
   "next.whatsNew.2026-11-07i.tidyMenu.text": "Sinopia and Apps no longer unfold their lists by themselves: the latest open by the arrow. «More» is a menu beside the item. The footer keeps the profile and the notification bell; theme and machines are in settings.",
   "next.whatsNew.2026-11-07i.fullTitle.title": "A chat’s whole title",
