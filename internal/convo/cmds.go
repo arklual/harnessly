@@ -369,7 +369,7 @@ func (c *conv) keys(g *gate, work func(p typist.Pane) error, ok func(now time.Ti
 				// call now, this gate is stale and the look that follows opens the screen's own; when it is the same
 				// call, the gate opens again for the page to decide anew.
 				c.read(now)
-				if e, ok := c.fd.PendingTool(); ok && wire.PermissionID(e.ToolUseID) != g.p.ID {
+				if e, ok := c.fd.PendingTool(); ok && wire.PermissionID(e.ToolUseID) != g.p.ID && !c.foreignGate(g) {
 					c.closeGate(g.id(), wire.ClosedAgentMovedOn, now)
 					c.input(agentstate.Input{K: agentstate.GateResolved}, now)
 					c.observe(now)
