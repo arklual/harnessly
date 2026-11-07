@@ -406,8 +406,20 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 			}
 			return http.StatusOK, map[string]any{"hits": hits, "cut": cut}
 		case "watch":
-			token := b.Session
-			if err := watches.Start(token, scope, func() bool { _, ok := views.Sessions.Get(token); return ok }); err != nil {
+			token, appID, chat := b.Session, sess.App, sess.Conversation
+			// The watch lives while its session does, the app stays on in the chat and keeps files.watch: turned off in
+			// the chat, switched off or updated without the right, it stops at the next check.
+			alive := func() bool {
+				if _, ok := views.Sessions.Get(token); !ok {
+					return false
+				}
+				if rec, ok := chats.record(chat); !ok || !slices.Contains(rec.Apps, appID) {
+					return false
+				}
+				now, err := reg.Get(appID)
+				return err == nil && now.Manifest != nil && now.Manifest.Allows("files.watch")
+			}
+			if err := watches.Start(token, scope, alive); err != nil {
 				return refused(err)
 			}
 			return http.StatusOK, map[string]any{"ok": true}

@@ -82,13 +82,56 @@ func (g GitScope) git(ctx context.Context, args ...string) ([]byte, error) {
 	base := []string{"-C", g.Workspace,
 		"-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.DevNull, "-c", "diff.external=",
 		"-c", "core.pager=cat", "-c", "color.ui=false", "-c", "core.quotePath=false",
-		"-c", "protocol.allow=never", "--no-pager"}
-	cmd := exec.CommandContext(ctx, "git", append(base, args...)...)
+		"-c", "protocol.allow=never", "-c", "log.showSignature=false", "-c", "gpg.program=" + os.DevNull,
+		"--no-pager"}
+	// A filter driver of the repository's config (filter.<name>.clean/process, named by .gitattributes) is a program
+	// git runs on a file's content, for status and diff too: every one the config names is emptied.
+	filters, err := g.filters(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range filters {
+		for _, key := range []string{"clean", "smudge", "process"} {
+			base = append(base, "-c", "filter."+name+"."+key+"=")
+		}
+		base = append(base, "-c", "filter."+name+".required=false")
+	}
+	return g.run(ctx, append(base, args...))
+}
+
+// filters are the names of the filter drivers the repository's config (and the person's) names.
+func (g GitScope) filters(ctx context.Context) ([]string, error) {
+	out, err := g.run(ctx, []string{"-C", g.Workspace, "config", "--name-only", "--get-regexp", `^filter\.`})
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return nil, nil // none
+	}
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	var names []string
+	for _, key := range strings.Fields(string(out)) {
+		rest := strings.TrimPrefix(key, "filter.")
+		if i := strings.LastIndex(rest, "."); i > 0 && !seen[rest[:i]] {
+			seen[rest[:i]] = true
+			names = append(names, rest[:i])
+		}
+	}
+	return names, nil
+}
+
+func (g GitScope) run(ctx context.Context, args []string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GIT_EXTERNAL_DIFF=", "GIT_PAGER=cat",
 		"GIT_CONFIG_NOSYSTEM=1", "LC_ALL=C")
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 1 && len(args) > 3 && args[2] == "config" {
+			return nil, err
+		}
 		msg := strings.TrimSpace(errb.String())
 		if strings.Contains(msg, "not a git repository") {
 			return nil, &BridgeError{Code: CodeInvalidParams, Message: "the chat's folder is not in a git repository"}
@@ -138,7 +181,7 @@ func (g GitScope) Status(ctx context.Context) (GitStatus, error) {
 		return GitStatus{}, err
 	}
 	pre := strings.TrimSpace(string(prefix))
-	raw, err := g.git(ctx, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=normal", "--", ".")
+	raw, err := g.git(ctx, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=normal", "--ignore-submodules=all", "--", ".")
 	if err != nil {
 		return GitStatus{}, err
 	}
@@ -226,7 +269,7 @@ func (g GitScope) Diff(ctx context.Context, opt GitDiffOptions) (diff string, cu
 		}
 		which = append(which, opt.Ref)
 	}
-	names, err := g.git(ctx, append(append([]string{"diff", "--relative", "--name-only", "-z", "--no-ext-diff", "--no-textconv"}, which...), "--", spec)...)
+	names, err := g.git(ctx, append(append([]string{"diff", "--relative", "--name-only", "-z", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all"}, which...), "--", spec)...)
 	if err != nil {
 		return "", false, err
 	}
@@ -242,7 +285,7 @@ func (g GitScope) Diff(ctx context.Context, opt GitDiffOptions) (diff string, cu
 	if len(files) > maxDiffedFiles {
 		files, cut = files[:maxDiffedFiles], true
 	}
-	args := append(append([]string{"diff", "--relative", "--no-ext-diff", "--no-textconv", "--no-color"}, which...), "--")
+	args := append(append([]string{"diff", "--relative", "--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=all"}, which...), "--")
 	for _, f := range files {
 		args = append(args, ":(literal)"+f)
 	}

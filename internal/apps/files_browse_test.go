@@ -157,10 +157,16 @@ func TestGitRead(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(root, "other.txt"), []byte("p\n"), 0o644)
 	// The repository's config names a program for diffs and for status: git must not run it.
 	mark := filepath.Join(t.TempDir(), "ran")
+	// A filter driver that leaves a mark and passes the content on: run by git, it would show.
+	script := filepath.Join(t.TempDir(), "filter.sh")
+	_ = os.WriteFile(script, []byte("#!/bin/sh\ntouch "+mark+"\ncat\n"), 0o755)
 	cfg := filepath.Join(root, ".git", "config")
 	raw, _ := os.ReadFile(cfg)
-	evil := "\n[diff]\n\texternal = touch " + mark + "\n[core]\n\tfsmonitor = touch " + mark + "\n"
+	evil := "\n[diff]\n\texternal = touch " + mark + "\n[core]\n\tfsmonitor = touch " + mark +
+		"\n[filter \"evil\"]\n\tclean = " + script + "\n\trequired = true" +
+		"\n[log]\n\tshowSignature = true\n[gpg]\n\tprogram = touch " + mark + "\n"
 	_ = os.WriteFile(cfg, append(raw, evil...), 0o644)
+	_ = os.WriteFile(filepath.Join(root, ".gitattributes"), []byte("* filter=evil\n"), 0o644)
 
 	g := GitScope{Workspace: app}
 	ctx := context.Background()

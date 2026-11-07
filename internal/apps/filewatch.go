@@ -29,7 +29,7 @@ const (
 	// maxChangedPaths is how many paths one change names; more are said as the count's first ones.
 	maxChangedPaths = 200
 	watchSettle     = 300 * time.Millisecond
-	watchAliveEvery = 30 * time.Second
+	watchAliveEvery = 5 * time.Second
 )
 
 // FileWatches are the watches of a machine's views.
@@ -204,6 +204,10 @@ func (fw *FileWatches) Start(token string, scope FileScope, alive func() bool) e
 				}
 			case <-nw.Errors:
 			case <-settle.C:
+				// What is told is judged again at the moment it is told: an app turned off hears nothing more.
+				if !alive() {
+					return
+				}
 				paths := make([]string, 0, len(pending))
 				for p := range pending {
 					paths = append(paths, p)
