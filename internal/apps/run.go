@@ -175,8 +175,9 @@ type Sandbox struct {
 	Hidden    []string
 }
 
-// command is the process of argv in dir, inside the wall; it is not started.
-func (s *Sandbox) command(dir string, argv []string) (*exec.Cmd, error) {
+// command is the process of argv in dir, inside the wall; it is not started. tty: it runs on a terminal of its own (a
+// pty the caller gives it), so it keeps that terminal as its controlling one and gets a terminal's environment.
+func (s *Sandbox) command(dir string, argv []string, tty bool) (*exec.Cmd, error) {
 	b := s.Boundary
 	if b == nil || b.Ready(s.Root) != nil {
 		return nil, &BridgeError{Code: CodeHostUnavailable, Message: "this machine cannot run an app's commands inside the agent's wall (bubblewrap and user namespaces)"}
@@ -189,7 +190,12 @@ func (s *Sandbox) command(dir string, argv []string) (*exec.Cmd, error) {
 	if cut < 0 {
 		return nil, errors.New("apps: the wall has no end of options")
 	}
-	extra := []string{"--unshare-pid", "--die-with-parent", "--new-session", "--chdir", dir}
+	extra := []string{"--unshare-pid", "--die-with-parent", "--chdir", dir}
+	if !tty {
+		// No terminal to push keys into: a command with the runtime's own terminal could, with TIOCSTI. A pty is the
+		// shell's own, so pushing into it reaches only itself.
+		extra = append(extra, "--new-session")
+	}
 	if s.Home != "" {
 		// A link is shut where it leads too: ~/.ssh may be a link to a folder elsewhere, a key a link to a file.
 		for _, rel := range homeShut {
@@ -210,8 +216,12 @@ func (s *Sandbox) command(dir string, argv []string) (*exec.Cmd, error) {
 	full := append(append(append([]string{}, args[:cut]...), extra...), args[cut:]...)
 	cmd := exec.Command(b.Bwrap, append(full, argv...)...)
 	cmd.Dir = dir
-	cmd.Env = runEnv(s.Home)
+	cmd.Env = runEnv(s.Home, tty)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if tty {
+		// A session of its own on the pty: its leader's group is the session, so kill reaches all of it.
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+	}
 	cmd.WaitDelay = 2 * time.Second
 	return cmd, nil
 }
@@ -235,8 +245,11 @@ func kill(cmd *exec.Cmd) {
 
 // runEnv is a command's environment: the runtime's PATH and locale, the person's HOME, a plain terminal, and nothing
 // else (no token, no key the runtime itself was started with).
-func runEnv(home string) []string {
+func runEnv(home string, tty bool) []string {
 	env := []string{"TERM=dumb", "NO_COLOR=1", "CI=1", SandboxCPUEnv + "=" + strconv.Itoa(RunCPUSeconds)}
+	if tty {
+		env = []string{"TERM=xterm-256color", "COLORTERM=truecolor", SandboxCPUEnv + "=" + strconv.Itoa(RunCPUSeconds)}
+	}
 	if home != "" {
 		env = append(env, "HOME="+home)
 	}
@@ -276,7 +289,7 @@ func (s *Sandbox) Run(ctx context.Context, dir string, argv []string, timeout ti
 		timeout = DefaultRunTimeout
 	}
 	timeout = min(timeout, MaxRunTimeout)
-	cmd, err := s.command(dir, argv)
+	cmd, err := s.command(dir, argv, false)
 	if err != nil {
 		return RunResult{}, err
 	}
@@ -404,7 +417,7 @@ func (ps *Processes) Start(s *Sandbox, app, chat, dir, command string, argv []st
 		}
 		ps.startingAll--
 	}
-	cmd, err := s.command(dir, argv)
+	cmd, err := s.command(dir, argv, false)
 	if err == nil {
 		p := &proc{app: app, chat: chat, cmd: cmd, done: make(chan struct{})}
 		cmd.Stdout, cmd.Stderr = p, p
