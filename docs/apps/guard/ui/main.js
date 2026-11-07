@@ -3,9 +3,44 @@
 (function () {
   var sub = document.getElementById('sub');
   var list = document.getElementById('list');
+  // The command in words: quotes dropped and every separator (; && || | newline, a subshell) splitting it, so a word
+  // is found wherever it stands, also under sudo, env, xargs or bash -c.
+  function words(command) {
+    return command
+      .replace(/["'`\\]/g, ' ')
+      .split(/[\s;&|()<>]+/)
+      .filter(Boolean)
+      .map(function (w) {
+        return w.replace(/^.*\//, '');
+      });
+  }
+  function shortFlags(w) {
+    return /^-[a-zA-Z]+$/.test(w) ? w.slice(1) : '';
+  }
+  // rm with recursion and force, in any order, case and spelling.
+  function deletesForce(ws) {
+    var at = ws.indexOf('rm');
+    if (at < 0) return false;
+    var rest = ws.slice(at + 1);
+    var flags = rest.map(shortFlags).join('');
+    var recursive = /[rR]/.test(flags) || rest.indexOf('--recursive') >= 0;
+    var force = /f/.test(flags) || rest.indexOf('--force') >= 0;
+    return recursive && force;
+  }
+  // git push that rewrites history: -f in a group, --force, --force-with-lease, --mirror, a refspec with +.
+  function pushesForce(ws) {
+    var at = ws.indexOf('git');
+    var push = at < 0 ? -1 : ws.indexOf('push', at + 1);
+    if (push < 0) return false;
+    return ws.slice(push + 1).some(function (w) {
+      return (
+        /f/.test(shortFlags(w)) || /^--force(-with-lease)?(=|$)/.test(w) || w === '--mirror' || /^\+/.test(w)
+      );
+    });
+  }
   var RULES = [
-    { re: /\brm\s+(-[a-zA-Z]*r[a-zA-Z]*f|-[a-zA-Z]*f[a-zA-Z]*r|-r\s+-f|-f\s+-r)\b/, why: 'удаляет файлы без возврата (rm -rf)' },
-    { re: /\bgit\s+push\b.*\s(--force|-f)\b/, why: 'перезаписывает чужую историю (git push --force)' },
+    { test: deletesForce, why: 'удаляет файлы без возврата (rm -rf)' },
+    { test: pushesForce, why: 'перезаписывает историю на сервере (git push --force)' },
   ];
 
   function stopped(command, why) {
@@ -24,9 +59,12 @@
     .then(function (hl) {
       return hl.hooks.on('tool', function (call) {
         if (call.tool !== 'Bash') return {};
-        var command = (call.input && call.input.command) || '';
+        var command = String((call.input && call.input.command) || '');
+        // A call too big to show: its command is not seen, so it is stopped rather than guessed at.
+        if (call.cut) return { decision: 'deny', reason: 'Стоп-кран не видит команду целиком; разбей её на части.' };
+        var ws = words(command);
         for (var i = 0; i < RULES.length; i++) {
-          if (RULES[i].re.test(command)) {
+          if (RULES[i].test(ws)) {
             stopped(command, RULES[i].why);
             return {
               decision: 'deny',

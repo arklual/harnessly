@@ -16,6 +16,10 @@ import (
 // HRN-852: the guard of an agent's launch asks the views that hear its calls; a stop wins, a context comes back, a
 // strict app with no view stops the call, and the person's switch turns the hook off.
 func TestAppHookRoute(t *testing.T) {
+	// A hook marks the agent's window on the app (appPages.Driving): a page tools of its own keeps it from the tests after.
+	shared := appPages
+	appPages = apps.NewPageTools()
+	t.Cleanup(func() { appPages = shared })
 	call, conv := appRig(t)
 	conv.Apps = []string{"acme.demo"}
 	page := map[string]string{"X-Test-Session": "yes"}
