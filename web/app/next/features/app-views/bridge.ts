@@ -166,6 +166,8 @@ export interface IBridgeHandlers {
   /** A slot view (an onboarding step) says it is finished. */
   slotDone?: () => void;
   confirm?: (text: string) => Promise<boolean>;
+  /** An error or console.error of the view, for the debug section (harnessly/debug.log). */
+  debugLog?: (level: 'error' | 'warn', text: string) => void;
   /** The Document API of Sinopia: the runtime does the work and checks the right once more. */
   sinopia?: (method: TSinopiaMethod, params: Record<string, unknown>) => Promise<unknown>;
   /** The view's page tools, the whole list each time (tools.page). */
@@ -225,6 +227,8 @@ export interface IBridgeLogEntry {
   permission: string;
   ok: boolean;
   code?: TBridgeCode;
+  /** Why the call failed, or what the view logged: for the debug section only. */
+  message?: string;
   at: number;
 }
 
@@ -344,7 +348,21 @@ export class AppBridge {
   }
 
   private log(method: string, permission: string, error: BridgeError | null): void {
-    this.opts.onCall?.({ method, permission, ok: error === null, code: error?.code, at: this.now() });
+    // The view's own log lines are written by the debugLog handler, not as calls.
+    if (method === 'harnessly/debug.log' && error === null) return;
+    this.opts.onCall?.({
+      method,
+      permission,
+      ok: error === null,
+      code: error?.code,
+      ...(error?.message ? { message: error.message.slice(0, 500) } : {}),
+      at: this.now(),
+    });
+  }
+
+  /** The view made the handshake and said it is ready. */
+  get ready(): boolean {
+    return this.initialized;
   }
 
   private async dispatch(
@@ -405,6 +423,8 @@ export class AppBridge {
         throw new BridgeError('host_unavailable', 'not the view the host mounted');
     } else if (method === 'ui/notifications/initialized') {
       if (!this.handshaken) throw new BridgeError('host_unavailable', 'ui/initialize first');
+    } else if (method === 'harnessly/debug.log') {
+      // A view's error before its handshake is the one most worth seeing.
     } else if (!this.initialized) throw new BridgeError('host_unavailable', 'ui/initialize first');
     if (!targetAllowed(app.targets, this.context.target))
       throw new BridgeError('not_in_target', `the app does not work in ${this.context.target}`);
@@ -553,6 +573,11 @@ export class AppBridge {
         return {};
       case 'harnessly/ui.confirm':
         return { ok: await this.need('confirm')(str('text', 500)) };
+      case 'harnessly/debug.log': {
+        const text = typeof p.text === 'string' ? p.text.slice(0, 2000) : '';
+        if (text !== '') this.opts.handlers.debugLog?.(p.level === 'warn' ? 'warn' : 'error', text);
+        return undefined;
+      }
       case 'harnessly/tools.register': {
         const list = Array.isArray(p.tools) ? p.tools : [];
         if (list.length > MAX_PAGE_TOOLS)

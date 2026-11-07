@@ -39,6 +39,41 @@ const STORAGE_SCOPES = ['install', 'user', 'chat', 'space', 'doc'];
  * Handshake with the host. Throws HarnesslyError('host_unavailable') when the view is not inside a Harnessly frame or
  * the host does not answer.
  */
+// The view's errors and console.error lines go to the host's debug section (harnessly/debug.log): kept from the moment
+// the SDK loads, sent once the view is connected. A few, short: it is a hint for the author, not a log store.
+const debugQueue = [];
+let debugSend = null;
+const debugLog = (level, text) => {
+  const line = { level, text: String(text).slice(0, 2000) };
+  if (debugSend) debugSend(line);
+  else if (debugQueue.length < 20) debugQueue.push(line);
+};
+const debugText = (v) => {
+  if (v instanceof Error) return `${v.name}: ${v.message}`;
+  if (typeof v === 'string') return v;
+  try {
+    return JSON.stringify(v);
+  } catch {
+    return String(v);
+  }
+};
+if (typeof window !== 'undefined') {
+  window.addEventListener('error', (e) =>
+    debugLog('error', `${e.message || 'error'}${e.filename ? ` (${e.filename}:${e.lineno})` : ''}`),
+  );
+  window.addEventListener('unhandledrejection', (e) => debugLog('error', `unhandled: ${debugText(e.reason)}`));
+  window.addEventListener('securitypolicyviolation', (e) =>
+    debugLog('error', `CSP blocked ${e.blockedURI || 'inline'} by ${e.violatedDirective}`),
+  );
+  for (const level of ['error', 'warn']) {
+    const own = console[level];
+    console[level] = (...args) => {
+      debugLog(level, args.map(debugText).join(' '));
+      own.apply(console, args);
+    };
+  }
+}
+
 export async function connect(options = {}) {
   const parent = options.parent ?? window.parent;
   if (!parent || parent === window) throw new HarnesslyError('host_unavailable', 'the view is open outside Harnessly');
@@ -163,6 +198,8 @@ export async function connect(options = {}) {
   hl.host = init.hostInfo;
   applyTheme(hl.context);
   notify('ui/notifications/initialized', {});
+  debugSend = (line) => notify('harnessly/debug.log', line);
+  for (const line of debugQueue.splice(0)) debugSend(line);
 
   hl.on = (event, fn) => {
     if (!listeners.has(event)) listeners.set(event, new Set());

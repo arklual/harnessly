@@ -37,11 +37,41 @@
 .hx-appmain__menu {
   display: none;
 }
+/* The app's glyph, as on its card in the apps list, a step smaller. */
+.hx-appmain__tile {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--hx-radius-md);
+  background: var(--hx-accent-soft);
+  color: var(--hx-accent);
+}
 .hx-appmain__titles {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   min-width: 0;
-  margin-left: var(--hx-space-2);
+  margin-left: var(--hx-space-1);
+}
+/* Sinopia's chat switch, quiet under the name: the name is the largest thing on the page. */
+.hx-appmain__titles .hx-chatswitch {
+  max-width: 100%;
+}
+.hx-appmain__titles .hx-chatswitch__btn {
+  height: 22px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  font-weight: var(--hx-weight-medium);
+}
+.hx-appmain__titles .hx-chatswitch__btn:hover,
+.hx-appmain__titles .hx-chatswitch__btn[aria-expanded='true'] {
+  color: var(--hx-fg-1);
+}
+.hx-appmain__titles .hx-chatswitch__menu {
+  top: calc(100% + 6px);
+  z-index: 30;
 }
 .hx-appmain__title {
   margin: 0;
@@ -49,13 +79,6 @@
   font-size: var(--hx-text-xl);
   font-weight: var(--hx-weight-semibold);
   letter-spacing: -0.01em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.hx-appmain__sub {
-  overflow: hidden;
-  color: var(--hx-fg-3);
-  font-size: var(--hx-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -442,6 +465,16 @@
 .hx-insp__calls tr[data-ok='false'] td:last-child {
   color: var(--hx-danger);
 }
+/* Why a call failed, or what the view logged: under the result, wrapped. */
+.hx-insp__calls td:last-child {
+  white-space: normal;
+}
+.hx-insp__msg {
+  display: block;
+  color: var(--hx-fg-3);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 .hx-insp__scope {
   display: flex;
   gap: var(--hx-space-3);
@@ -736,8 +769,15 @@
     transition: none;
   }
 }
-.hx-appslist__safe {
+.hx-appslist__switches {
   margin-inline-start: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: var(--hx-space-2) var(--hx-space-4);
+}
+.hx-appslist__safe {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
