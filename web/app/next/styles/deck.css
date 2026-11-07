@@ -3096,3 +3096,7 @@
     min-width: 0;
   }
 }
+
+.hx-deck-style .hx-deck-seg {
+  flex-wrap: wrap;
+}
