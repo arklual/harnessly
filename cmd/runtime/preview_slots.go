@@ -665,7 +665,7 @@ func (s *previewSlots) enter(w http.ResponseWriter, r *http.Request, slot int, s
 	// A loopback slot counts as secure too: browsers keep Secure cookies on http://127.0.0.1 and localhost, and an
 	// app's view frame has an opaque origin, so every load from it is cross-site and a Lax cookie never comes along.
 	// Not partitioned where the page and the slot are one site (a loopback slot, or a slot on a subdomain of the page's
-	// domain, like <name>.preview.ticksly.ru beside ai.ticksly.ru): the enter navigation lands in the same-site
+	// domain, like <name>.preview.example.com beside ai.example.com): the enter navigation lands in the same-site
 	// partition while the frame's loads, from its opaque origin, ask for the cross-site one and would find no cookie,
 	// so a view's scripts would get 401.
 	loopback := loopbackOrigin(ticket.origin)
