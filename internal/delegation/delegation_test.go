@@ -436,3 +436,29 @@ func TestSendQueuedIsDelivered(t *testing.T) {
 		t.Fatalf("a queued message answered as refused: %s", text)
 	}
 }
+
+// Claude Code swaps an argument named `model` for its own subagent model (HRN-828), so agent_model is what carries the
+// model, and wins when both come.
+func TestDelegateTakesTheModelFromAgentModel(t *testing.T) {
+	r := newTestRig(t)
+	for _, c := range []struct {
+		args map[string]any
+		want string
+	}{
+		{map[string]any{"agent_model": "opus"}, "opus"},
+		{map[string]any{"agent_model": "opus", "model": "sonnet"}, "opus"},
+		{map[string]any{"model": "sonnet"}, "sonnet"},
+	} {
+		args := map[string]any{"provider": "claude", "prompt": "x"}
+		for k, v := range c.args {
+			args[k] = v
+		}
+		text, isErr := r.call("tab-root", "delegate_task", args)
+		if isErr {
+			t.Fatalf("%v: %s", c.args, text)
+		}
+		if rec, _ := r.convs.Record(idOf(t, text)); rec.Model == nil || rec.Model.ID != c.want {
+			t.Fatalf("%v: got %+v, want %s", c.args, rec.Model, c.want)
+		}
+	}
+}
