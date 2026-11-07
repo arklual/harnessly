@@ -49,6 +49,10 @@ import { SecretAskHost } from '@/next/bindings/safe-asks';
 import { useNotices } from '@/next/bindings/notices';
 import { useNotify } from '@/next/stores/notices';
 import { CHAT_SCOPES, messageGroups, recentChats, searchChats } from '@/next/features/search/search-chats';
+import { APP_ROW, appSearchGroup } from '@/next/features/search/app-rows';
+import { useInstalledApps } from '@/next/features/app-views/api';
+import { openAppTab } from '@/next/features/app-views/open';
+import { setDraftText } from '@/next/stores/drafts';
 import { useMessageSearch } from '@/next/bindings/use-message-search';
 import {
   hasTestChats,
@@ -487,13 +491,28 @@ const Shell = ({ owner }: IShellProps) => {
   const [machineReveal, setMachineReveal] = useState(0);
   const unread = notificationItems?.some((item) => item.unread) ?? false;
   const messages = useMessageSearch(model.active, query, searchOpen);
+  // The apps of the search: read once the dialog is open, so a page that never searches does not ask.
+  const searchApps = useInstalledApps(model.active ?? 'local', 0, searchOpen && model.active !== null).list;
+  const searchChat = useConversation(currentId !== null && isConvId(currentId) ? currentId : null);
+  const appsGroup = useMemo(
+    () =>
+      appSearchGroup(
+        searchApps?.apps ?? [],
+        searchChat && currentId ? { id: currentId, apps: searchChat.apps ?? [] } : null,
+        query,
+      ),
+    [searchApps, searchChat, currentId, query],
+  );
   const searchResults = useMemo(() => {
     if (shownChats === null) return null;
-    const titles = searchChats(shownChats, model.projects ?? [], query);
+    const titles = [
+      ...(appsGroup ? [appsGroup] : []),
+      ...searchChats(shownChats, model.projects ?? [], query),
+    ];
     // The messages are still being asked and no title answers yet: the dialog keeps its «searching» rather than «nothing».
     if (messages.asked && messages.hits === null && titles.length === 0) return null;
     return messages.hits ? [...titles, ...messageGroups(messages.hits, shownChats, now)] : titles;
-  }, [shownChats, model.projects, query, messages.asked, messages.hits, now]);
+  }, [shownChats, model.projects, query, messages.asked, messages.hits, now, appsGroup]);
   const recent = useMemo(
     () => (shownChats === null ? [] : recentChats(shownChats, model.projects ?? [])),
     [shownChats, model.projects],
@@ -855,7 +874,17 @@ const Shell = ({ owner }: IShellProps) => {
             onPick: (row: ISearchRow) => {
               setSearchOpen(false);
               setQuery('');
-              if (row.target && isConvId(row.target.chatId)) {
+              if (row.id.startsWith(APP_ROW.command)) {
+                const [chatId, ...words] = row.id.slice(APP_ROW.command.length).split('|');
+                if (chatId && isConvId(chatId)) {
+                  setDraftText(chatId, words.join('|'));
+                  openChat(chatId);
+                }
+              } else if (row.id.startsWith(APP_ROW.open)) {
+                const id = row.id.slice(APP_ROW.open.length);
+                navigate({ kind: ROUTE.app, id, ...(currentId ? { chat: currentId } : {}) });
+              } else if (row.id.startsWith(APP_ROW.pane)) openAppTab(row.id.slice(APP_ROW.pane.length));
+              else if (row.target && isConvId(row.target.chatId)) {
                 // The chat opens at the message: the feed of that chat takes the ask when it is on screen.
                 revealMessage({
                   conv: row.target.chatId,

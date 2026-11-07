@@ -2,6 +2,7 @@ package apps
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -77,6 +78,39 @@ var contributionTable = []contributionReader{
 			var out []Contribution
 			for _, c := range m.Chat.Cards {
 				out = append(out, Contribution{Kind: "chat.card", ID: c, Target: TargetChat, Spec: c})
+			}
+			return out
+		}},
+	{ContributionKind{Name: "chat.starter", Field: "chat.starters[]", Doc: "A line an empty chat offers under its field; a click puts it into the field.", Targets: []string{TargetChat}},
+		func(m *Manifest) []Contribution {
+			if m.Chat == nil {
+				return nil
+			}
+			var out []Contribution
+			for i, st := range m.Chat.Starters {
+				out = append(out, Contribution{Kind: "chat.starter", ID: strconv.Itoa(i), Target: TargetChat, Spec: st})
+			}
+			return out
+		}},
+	{ContributionKind{Name: "chat.button", Field: "chat.buttons[]", Doc: "A button at the chat's field: runs one of the app's commands or opens its view in the pane.", Targets: []string{TargetChat}},
+		func(m *Manifest) []Contribution {
+			if m.Chat == nil {
+				return nil
+			}
+			var out []Contribution
+			for _, b := range m.Chat.Buttons {
+				out = append(out, Contribution{Kind: "chat.button", ID: b.ID, Target: TargetChat, Spec: b})
+			}
+			return out
+		}},
+	{ContributionKind{Name: "chat.link", Field: "chat.links[]", Doc: "A kind of address the app shows a card for under a message that has such a link.", Targets: []string{TargetChat}},
+		func(m *Manifest) []Contribution {
+			if m.Chat == nil {
+				return nil
+			}
+			var out []Contribution
+			for _, l := range m.Chat.Links {
+				out = append(out, Contribution{Kind: "chat.link", ID: l.Match, Target: TargetChat, Spec: l})
 			}
 			return out
 		}},

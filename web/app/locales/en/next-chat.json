@@ -57,6 +57,8 @@
   "next.composer.stopFailed": "The agent did not stop",
   "next.composer.tooLong": "{n} of {max} characters: shorten the message",
   "next.composer.voice": "Voice input",
+  "next.composer.appsMore": "More apps",
+  "next.composer.starters": "Where to start",
   "next.dockBar.actionFailed": "did not work, try again",
   "next.dockBar.limit": "{provider} limit is used up until {until}",
   "next.dockBar.limitWaiting": "messages go by themselves when the limit is back",

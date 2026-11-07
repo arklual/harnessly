@@ -182,7 +182,46 @@ type Branding struct {
 type Chat struct {
 	Commands []string `json:"commands,omitempty"`
 	Cards    []string `json:"cards,omitempty"`
+	// Starters are lines an empty chat offers under its field; a click puts the text into the field, it sends nothing.
+	Starters []Starter `json:"starters,omitempty"`
+	// Buttons stand at the chat's field: each runs one of the app's commands or opens one of its views in the pane.
+	Buttons []ChatButton `json:"buttons,omitempty"`
+	// Links are the addresses the app shows a card for: a message with such a link gets the card under it.
+	Links []LinkCard `json:"links,omitempty"`
 }
+
+// Starter is a line an empty chat offers.
+type Starter struct {
+	Text string `json:"text"`
+}
+
+// ChatButton is a button of the app at the chat's field: Command (one of chat.commands) or View (a view with the pane
+// target), one of the two.
+type ChatButton struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Icon    string `json:"icon,omitempty"`
+	Command string `json:"command,omitempty"`
+	View    string `json:"view,omitempty"`
+}
+
+// LinkCard is a kind of address the app shows a card for. Match is https://<host>/<path> where the host may start with
+// "*." and the path may end with "*"; Card is one of chat.cards, given the link as its data ({url}).
+type LinkCard struct {
+	Match string `json:"match"`
+	Card  string `json:"card"`
+}
+
+// Starters, buttons and link kinds an app may give: more would crowd the field and the empty chat.
+const (
+	maxStarters  = 4
+	maxButtons   = 3
+	maxLinkCards = 8
+	maxStarter   = 140
+)
+
+// linkMatchRe is the form of a link kind: https, a host (a leading "*." for its subdomains), a path that may end with *.
+var linkMatchRe = regexp.MustCompile(`^https://(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(/[^\s*?#]*\*?)?$`)
 
 // Backend is the app's own server.
 type Backend struct {
@@ -629,7 +668,8 @@ func (m *Manifest) Check() Problems {
 				add(fmt.Sprintf("chat.cards[%d]", i), "%q is not a view with the chat target", card)
 			}
 		}
-		if (len(c.Commands) > 0 || len(c.Cards) > 0) && !targets[TargetChat] {
+		m.checkChatHost(c, add)
+		if (len(c.Commands) > 0 || len(c.Cards) > 0 || len(c.Starters) > 0 || len(c.Buttons) > 0 || len(c.Links) > 0) && !targets[TargetChat] {
 			add("chat", "chat contributions need the chat target")
 		}
 	}
@@ -902,5 +942,54 @@ func (m *Manifest) checkBranding(targets map[string]bool, add func(path, format 
 	}
 	if utf8.RuneCountInString(b.Tagline) > 120 {
 		add("branding.tagline", "is up to 120 characters")
+	}
+}
+
+// checkChatHost checks what the app puts into the host's own chat: the starters, the buttons at the field and the
+// kinds of link it shows a card for.
+func (m *Manifest) checkChatHost(c *Chat, add func(field, format string, args ...any)) {
+	if len(c.Starters) > maxStarters {
+		add("chat.starters", "at most %d starters", maxStarters)
+	}
+	for i, st := range c.Starters {
+		if text := strings.TrimSpace(st.Text); text == "" || utf8.RuneCountInString(text) > maxStarter {
+			add(fmt.Sprintf("chat.starters[%d].text", i), "a starter is a line of 1 to %d characters", maxStarter)
+		}
+	}
+	if len(c.Buttons) > maxButtons {
+		add("chat.buttons", "at most %d buttons", maxButtons)
+	}
+	ids := map[string]bool{}
+	for i, b := range c.Buttons {
+		field := fmt.Sprintf("chat.buttons[%d]", i)
+		if !viewIDRe.MatchString(b.ID) || ids[b.ID] {
+			add(field+".id", "%q: a button needs an id of its own (a-z, 0-9, -)", b.ID)
+		}
+		ids[b.ID] = true
+		if strings.TrimSpace(b.Title) == "" {
+			add(field+".title", "a button needs a title: it is what people read on hover")
+		}
+		switch {
+		case (b.Command == "") == (b.View == ""):
+			add(field, "a button runs a command or opens a view: one of the two")
+		case b.Command != "" && !slices.Contains(c.Commands, b.Command):
+			add(field+".command", "%q is not one of chat.commands", b.Command)
+		case b.View != "":
+			if v := m.view(b.View); v == nil || !contains(v.Targets, TargetPane) {
+				add(field+".view", "%q is not a view with the pane target", b.View)
+			}
+		}
+	}
+	if len(c.Links) > maxLinkCards {
+		add("chat.links", "at most %d kinds of link", maxLinkCards)
+	}
+	for i, l := range c.Links {
+		field := fmt.Sprintf("chat.links[%d]", i)
+		if !linkMatchRe.MatchString(l.Match) {
+			add(field+".match", "%q: a link kind is https://<host>/<path>, the host may start with *. and the path end with *", l.Match)
+		}
+		if !slices.Contains(c.Cards, l.Card) {
+			add(field+".card", "%q is not one of chat.cards", l.Card)
+		}
 	}
 }

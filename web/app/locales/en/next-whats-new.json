@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-07r.appButtons.title": "Apps right at the chat's field",
+  "next.whatsNew.2026-11-07r.appButtons.text": "An app that is on can put its buttons beside the field and suggest where to start in an empty chat. A suggestion goes into the field: you send it.",
+  "next.whatsNew.2026-11-07r.appSearch.title": "Apps in search",
+  "next.whatsNew.2026-11-07r.appSearch.text": "⌘K finds the commands of this chat's apps and opens any installed app by its name.",
+  "next.whatsNew.2026-11-07r.appLinks.title": "Link cards from apps",
+  "next.whatsNew.2026-11-07r.appLinks.text": "When an app that is on understands a link in a message, its card shows under it: say, the state of the cashback the link points at.",
   "next.whatsNew.2026-11-07n.libFolders.title": "Folders in the library",
   "next.whatsNew.2026-11-07n.libFolders.text": "Sort designs, decks and videos into folders: drag cards or use “Move to…”. A folder is your own shelf; it does not change who can open a project.",
   "next.whatsNew.2026-11-07n.libFilters.title": "Filters and sorting",

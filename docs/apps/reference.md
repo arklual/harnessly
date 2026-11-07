@@ -28,6 +28,9 @@ The host's own kinds, then the points the builtin apps declare.
 | `view` | `views[]` | `pane`, `app`, `chat`, `settings`, `onboarding`, `object-action`, `hub-settings`, `sinopia.<kind>` | A page of the app in a frame. |
 | `chat.command` | `chat.commands[]` | `chat` | A /-command of the chat's palette. |
 | `chat.card` | `chat.cards[]` | `chat` | A view of the app the chat's feed shows as a card. |
+| `chat.starter` | `chat.starters[]` | `chat` | A line an empty chat offers under its field; a click puts it into the field. |
+| `chat.button` | `chat.buttons[]` | `chat` | A button at the chat's field: runs one of the app's commands or opens its view in the pane. |
+| `chat.link` | `chat.links[]` | `chat` | A kind of address the app shows a card for under a message that has such a link. |
 | `agent` | `agent` | `chat`, `pane`, `sinopia.<kind>` | The agent profile: instructions, skills, MCP servers, tool rules, validators. |
 | `branding` | `branding` | `branding` | The product's name and accent. |
 | `sinopia.kind` | `sinopia.kinds[]` | `sinopia.<kind>` | A Sinopia document type of the app's own. A point of `harnessly.sinopia`. |

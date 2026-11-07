@@ -61,6 +61,10 @@ type appView struct {
 	Dev     bool          `json:"dev,omitempty"`
 	// Commands are the app's chat.commands for the «/» palette of the page, each with its description.
 	Commands []apps.ChatCommand `json:"commands"`
+	// The app's own parts of the chat's interface: lines of an empty chat, buttons at the field, links it shows a card for.
+	Starters []apps.Starter    `json:"starters,omitempty"`
+	Buttons  []apps.ChatButton `json:"buttons,omitempty"`
+	Links    []apps.LinkCard   `json:"links,omitempty"`
 	// Setup: the app has settings or secrets, so «О приложении» draws their form. Waiting are the required secrets that
 	// have no value yet: the app is «ждёт секрет».
 	Setup   bool     `json:"setup"`
@@ -167,6 +171,9 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 		v.PluginParts = append(v.PluginParts, pkg.PluginParts...)
 	}
 	v.Commands = a.Manifest.ChatCommands(a.Dir)
+	if m := a.Manifest; m != nil && m.Chat != nil {
+		v.Starters, v.Buttons, v.Links = m.Chat.Starters, m.Chat.Buttons, m.Chat.Links
+	}
 	v.Views = []appViewEntry{}
 	if m := a.Manifest; m != nil {
 		v.Branding = m.Branding

@@ -54,6 +54,15 @@ export interface IAppCommand {
   kind: 'prompt';
 }
 
+/** A chat.buttons entry: `command` (one of chat.commands, with its slash) or `view` (a view with the pane target). */
+export interface IAppChatButton {
+  id: string;
+  title: string;
+  icon?: string;
+  command?: string;
+  view?: string;
+}
+
 export interface IInstalledApp {
   id: string;
   name: string;
@@ -72,6 +81,12 @@ export interface IInstalledApp {
   command?: string;
   /** The app's chat.commands, for the «/» palette of a chat it is on in. */
   commands?: IAppCommand[];
+  /** Lines an empty chat it is on in offers under the field (chat.starters). */
+  starters?: { text: string }[];
+  /** Buttons at the field of a chat it is on in (chat.buttons): a command of the app or a view in the pane. */
+  buttons?: IAppChatButton[];
+  /** Addresses it shows a card for under a message (chat.links): https://<host>/<path>, `*.` and a trailing `*`. */
+  links?: { match: string; card: string }[];
   /** On in every new Claude chat of the machine (`activation.on: ["always"]`, an app the person installed). */
   always?: boolean;
   /** What the app puts into the document editor; absent for an app that puts nothing. */

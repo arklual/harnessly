@@ -59,6 +59,8 @@
   "next.composer.stopFailed": "Агент не остановился",
   "next.composer.tooLong": "{n} из {max} символов: сократите сообщение",
   "next.composer.voice": "Голосовой ввод",
+  "next.composer.appsMore": "Ещё приложения",
+  "next.composer.starters": "С чего начать",
   "next.dockBar.actionFailed": "не получилось, попробуйте ещё раз",
   "next.dockBar.limit": "Лимит {provider} исчерпан до {until}",
   "next.dockBar.limitWaiting": "сообщения уйдут сами, когда лимит вернётся",

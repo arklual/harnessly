@@ -230,6 +230,32 @@ A tool of your own server (a local one too) answers with JSON in its `text`, up 
 
 The feed draws the view under that step, with `data` in `hl.context.data`. Only a tool of the app's own server may name its view.
 
+## The chat's own interface
+
+An app on in a chat can put three things into the chat itself, in `chat` of `app.json`:
+
+```json
+"chat": {
+  "commands": ["/check"],
+  "cards": ["card"],
+  "starters": [{ "text": "Check the cashback in the mockup" }],
+  "buttons": [
+    { "id": "check", "title": "Check", "icon": "scan-search", "command": "/check" },
+    { "id": "open", "title": "Cashbacks", "view": "main" }
+  ],
+  "links": [{ "match": "https://*.bank.example/cashback/*", "card": "card" }]
+}
+```
+
+| Field | Where it shows | Rules |
+| --- | --- | --- |
+| `starters[]` | Lines under the field of an empty chat; a click puts the text into the field, nothing is sent | up to 4, 1–140 characters each |
+| `buttons[]` | Icons at the field; more than three of all apps go into one «⋯» menu | up to 3; `id` a-z0-9-; a `title`; `command` (one of `chat.commands`, it goes into the field) or `view` (a view with the `pane` target), one of the two |
+| `links[]` | A link alone in its paragraph of a message: the app's card stands under it, with `{"url": "<the link>"}` in `hl.context.data` | up to 8; `match` is `https://<host>/<path>`, the host may start with `*.` (the host and its subdomains), the path may end with `*`, no path takes every path; `card` is one of `chat.cards` |
+
+Search (⌘K) lists the commands of the apps on in the chat on screen and opens any installed app by its name: nothing to declare.
+An app's `icon` is a Lucide name the host draws; one it does not have shows nothing, so check it in the app's window first.
+
 ## The agent's host tools
 
 A chat with apps gets the MCP server `harnessly-app`. In tool rules they are `app.*`.
