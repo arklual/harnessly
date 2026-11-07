@@ -13,8 +13,16 @@ export interface IRelease {
 
 export const RELEASES = [
   {
-    id: '2026-11-07b',
+    id: '2026-11-07c',
     items: [{ key: 'liveFallback', icon: 'refresh-cw' }],
+  },
+  {
+    id: '2026-11-07b',
+    items: [
+      { key: 'uploadFiles', icon: 'upload' },
+      { key: 'anySize', icon: 'paperclip' },
+      { key: 'newFolder', icon: 'folder-plus' },
+    ],
   },
   {
     id: '2026-11-07a',
