@@ -121,6 +121,56 @@ export interface AgentInfo {
   machine: string;
 }
 
+export interface FileEntry {
+  path: string;
+  dir?: boolean;
+  size?: number;
+  /** Milliseconds. */
+  modified?: number;
+}
+
+export interface SearchHit {
+  path: string;
+  /** 0 for a file found by name. */
+  line?: number;
+  text?: string;
+}
+
+export interface GitFile {
+  path: string;
+  from?: string;
+  /** The letters of git status: M, A, D, R, ?… */
+  staged?: string;
+  unstaged?: string;
+}
+
+export interface GitStatus {
+  branch: string;
+  ahead?: number;
+  behind?: number;
+  files: GitFile[];
+  cut?: boolean;
+}
+
+export interface GitCommit {
+  hash: string;
+  author: string;
+  /** Milliseconds. */
+  at: number;
+  subject: string;
+}
+
+export type EventKind = 'turn' | 'tool' | 'message';
+
+/** What happened in the chat, never what was said: turn {state, at}, tool {tool, at}, message {role, at}. */
+export interface ChatEvent {
+  kind: EventKind;
+  at: number;
+  state?: string;
+  tool?: string;
+  role?: 'person' | 'agent';
+}
+
 export interface Harnessly {
   readonly context: HarnesslyContext;
   readonly host: { name: string; version: string };
@@ -187,7 +237,26 @@ export interface Harnessly {
   /** The values the person saved in the app's settings form (the manifest's `settings` schema), over its defaults. */
   settings: { get(): Promise<Record<string, unknown>> };
   /** Files of the chat's workspace; needs `files.read:<mask>` / `files.write:<mask>`. Paths are relative to the workspace. */
-  files: { read(path: string): Promise<string>; write(path: string, text: string): Promise<void> };
+  files: {
+    read(path: string): Promise<string>;
+    write(path: string, text: string): Promise<void>;
+    /** A folder's files and folders the masks reach; '' is the chat's folder. Needs `files.read:<mask>`. */
+    list(folder?: string): Promise<FileEntry[]>;
+    /** Lines that hold a text in the files the app may read; with a glob alone, the files by name. */
+    search(text: string, options?: { glob?: string; case?: boolean; limit?: number }): Promise<{ hits: SearchHit[]; cut: boolean }>;
+    /** Hears which files under the masks change (names only); needs `files.watch`. Gives the function that stops it. */
+    watch(onChange: (paths: string[]) => void): Promise<() => Promise<void>>;
+    /** The person picks a file of the chat's folder in the host's dialog; null when they close it. No right needed. */
+    pick(options?: { accept?: string[] }): Promise<{ path: string; text: string } | null>;
+  };
+  /** The repository of the chat's folder, read only; needs `git.read`. Secret files are left out. */
+  git: {
+    status(): Promise<GitStatus>;
+    diff(options?: { path?: string; staged?: boolean; ref?: string }): Promise<{ diff: string; cut: boolean }>;
+    log(options?: { limit?: number; path?: string }): Promise<GitCommit[]>;
+  };
+  /** The chat's events: needs `events:<kind>` for each kind. Gives the function that stops hearing. */
+  events: { on(kind: EventKind, fn: (event: ChatEvent) => void): Promise<() => void> };
   ui: { toast(text: string): Promise<void>; confirm(text: string): Promise<boolean> };
   /** Slot views: an onboarding step calls done() when the person has finished it. */
   slot: { done(): Promise<void> };

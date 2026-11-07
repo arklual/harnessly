@@ -24,7 +24,9 @@ import (
 //
 //	POST <platform>/apps/storage   hl.storage.<scope>.get|set|delete|keys
 //	POST <platform>/apps/tool      hl.tools.call: a tool of the app's own remote MCP server
-//	POST <platform>/apps/files     hl.files.read|write: a file of the chat's workspace, inside the app's masks
+//	POST <platform>/apps/files     hl.files.read|write|list|search|watch|unwatch: the chat's workspace, inside the app's masks
+//	POST <platform>/apps/git       hl.git.status|diff|log: the repository of the chat's folder, read only
+//	GET  <platform>/apps/file-events  the files that changed for the views that watch (hl.files.watch), by session
 //	GET  <platform>/apps/events    a stream of the keys the app storage changed (no values), for the page's views
 //
 // Both are the person's page session only; a view never reaches them itself (it has no cookie of the page's origin).
@@ -44,6 +46,14 @@ type bridgeBody struct {
 	// Path and Text are a file of the chat's workspace (hl.files): a path relative to it, and what to write.
 	Path string  `json:"path"`
 	Text *string `json:"text"`
+	// Query, Glob, Case and Limit are a search of the workspace (hl.files.search); Limit is git log's length too.
+	Query string `json:"query"`
+	Glob  string `json:"glob"`
+	Case  bool   `json:"case"`
+	Limit int    `json:"limit"`
+	// Staged and Ref narrow a diff (hl.git.diff).
+	Staged bool   `json:"staged"`
+	Ref    string `json:"ref"`
 	// The session's issue (POST .../apps/session) names these.
 	App          string `json:"app"`
 	View         string `json:"view"`
@@ -329,6 +339,27 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		return http.StatusOK, map[string]any{"value": values}
 	})
 
+	watches := apps.NewFileWatches()
+	// workspaceOf is the reach of a view's app into the workspace of its chat: the chat's own folder, read from the
+	// machine's record of the chat, never from the call. A status other than 0 is the refusal to answer.
+	workspaceOf := func(sess apps.Session, app apps.Installed) (apps.FileScope, int, any) {
+		if sess.Conversation == "" {
+			st, out := refused(&apps.BridgeError{Code: apps.CodeInvalidParams, Message: "this view is in no chat, so it has no workspace"})
+			return apps.FileScope{}, st, out
+		}
+		rec, ok := chats.record(sess.Conversation)
+		if !ok || !slices.Contains(rec.Apps, sess.App) {
+			return apps.FileScope{}, http.StatusForbidden, map[string]string{"error": "not-on", "message": "the app is not turned on in this chat"}
+		}
+		protected, err := reg.ProtectedDirs()
+		if err != nil {
+			st, out := refused(err)
+			return apps.FileScope{}, st, out
+		}
+		// The host's data folder, the registry and every installed package (any app's) are out of reach.
+		return app.Manifest.FileScope(rec.Cwd, append(protected, filepath.Dir(reg.Root))...), 0, nil
+	}
+
 	// files: a file of the workspace of the chat the view is in. The workspace is the chat's own folder, read from the
 	// machine's record of the chat, never from the call; the host's data folder (the registry, the cli-token) is out of
 	// reach whatever the masks say.
@@ -337,26 +368,23 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		if err != nil {
 			return refused(err)
 		}
-		if b.Op != "read" && b.Op != "write" {
+		method := "harnessly/files." + b.Op
+		if !slices.Contains([]string{"read", "write", "list", "search", "watch", "unwatch"}, b.Op) {
 			return refused(apps.ErrUnknownMethod)
 		}
-		if err := app.Manifest.Authorize("harnessly/files."+b.Op, sess.Target, nil); err != nil {
+		if err := app.Manifest.Authorize(method, sess.Target, nil); err != nil {
 			return refused(err)
 		}
-		if sess.Conversation == "" {
-			return refused(&apps.BridgeError{Code: apps.CodeInvalidParams, Message: "this view is in no chat, so it has no workspace"})
+		if b.Op == "unwatch" {
+			watches.Stop(b.Session)
+			return http.StatusOK, map[string]any{"ok": true}
 		}
-		rec, ok := chats.record(sess.Conversation)
-		if !ok || !slices.Contains(rec.Apps, sess.App) {
-			return http.StatusForbidden, map[string]string{"error": "not-on", "message": "the app is not turned on in this chat"}
+		scope, status, out := workspaceOf(sess, app)
+		if status != 0 {
+			return status, out
 		}
-		protected, err := reg.ProtectedDirs()
-		if err != nil {
-			return refused(err)
-		}
-		// The host's data folder, the registry and every installed package (any app's) are out of reach.
-		scope := app.Manifest.FileScope(rec.Cwd, append(protected, filepath.Dir(reg.Root))...)
-		if b.Op == "read" {
+		switch b.Op {
+		case "read":
 			raw, err := scope.Read(b.Path)
 			if err != nil {
 				return refused(err)
@@ -365,6 +393,24 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 				return refused(&apps.BridgeError{Code: apps.CodeInvalidParams, Message: "the file is not text"})
 			}
 			return http.StatusOK, map[string]any{"text": string(raw)}
+		case "list":
+			list, err := scope.List(b.Path)
+			if err != nil {
+				return refused(err)
+			}
+			return http.StatusOK, map[string]any{"entries": list}
+		case "search":
+			hits, cut, err := scope.Search(b.Query, apps.SearchOptions{Glob: b.Glob, Case: b.Case, Limit: b.Limit})
+			if err != nil {
+				return refused(err)
+			}
+			return http.StatusOK, map[string]any{"hits": hits, "cut": cut}
+		case "watch":
+			token := b.Session
+			if err := watches.Start(token, scope, func() bool { _, ok := views.Sessions.Get(token); return ok }); err != nil {
+				return refused(err)
+			}
+			return http.StatusOK, map[string]any{"ok": true}
 		}
 		if b.Text == nil {
 			return refused(&apps.BridgeError{Code: apps.CodeInvalidParams, Message: "text is what to write"})
@@ -374,6 +420,92 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		}
 		return http.StatusOK, map[string]any{"ok": true}
 	})
+
+	// git: the repository of the chat's folder, read only (internal/apps gitread.go).
+	git := session(func(ctx context.Context, b bridgeBody) (int, any) {
+		sess, app, err := live(b)
+		if err != nil {
+			return refused(err)
+		}
+		if !slices.Contains([]string{"status", "diff", "log"}, b.Op) {
+			return refused(apps.ErrUnknownMethod)
+		}
+		if err := app.Manifest.Authorize("harnessly/git."+b.Op, sess.Target, nil); err != nil {
+			return refused(err)
+		}
+		scope, status, out := workspaceOf(sess, app)
+		if status != 0 {
+			return status, out
+		}
+		repo := apps.GitScope{Workspace: scope.Workspace, Forbidden: scope.Forbidden}
+		switch b.Op {
+		case "status":
+			st, err := repo.Status(ctx)
+			if err != nil {
+				return refused(err)
+			}
+			return http.StatusOK, st
+		case "diff":
+			diff, cut, err := repo.Diff(ctx, apps.GitDiffOptions{Path: b.Path, Staged: b.Staged, Ref: b.Ref})
+			if err != nil {
+				return refused(err)
+			}
+			return http.StatusOK, map[string]any{"diff": diff, "cut": cut}
+		}
+		log, err := repo.Log(ctx, b.Limit, b.Path)
+		if err != nil {
+			return refused(err)
+		}
+		return http.StatusOK, map[string]any{"commits": log}
+	})
+
+	// fileEvents: which files changed for the views that watch, for the person's page to hand to each view by its
+	// session (app-views/file-events.ts). Names only, never what is in the files.
+	fileEvents := func(w http.ResponseWriter, r *http.Request) {
+		if !d.SessionOK(r) {
+			secretJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized"})
+			return
+		}
+		if r.Method != http.MethodGet {
+			secretJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+			return
+		}
+		flusher, ok := w.(http.Flusher)
+		if !ok {
+			secretJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed"})
+			return
+		}
+		changes := make(chan apps.FileChange, 64)
+		stop := watches.OnChange(func(c apps.FileChange) {
+			select {
+			case changes <- c:
+			default:
+			}
+		})
+		defer stop()
+		h := w.Header()
+		h.Set("Content-Type", "text/event-stream; charset=utf-8")
+		h.Set("Cache-Control", "no-store, no-transform")
+		h.Set("X-Accel-Buffering", "no")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(": ok\n\n"))
+		flusher.Flush()
+		beat := time.NewTicker(15 * time.Second)
+		defer beat.Stop()
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case c := <-changes:
+				raw, _ := json.Marshal(c)
+				_, _ = w.Write(append(append([]byte("data: "), raw...), '\n', '\n'))
+				flusher.Flush()
+			case <-beat.C:
+				_, _ = w.Write([]byte(": ping\n\n"))
+				flusher.Flush()
+			}
+		}
+	}
 
 	// events: the changes of the app storage as they happen, for the person's page to tell the views that are open. A
 	// change carries where it happened (app, scope, the chat or document of the area, key) and never the value; the
@@ -430,6 +562,10 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 	return []gate.Route{
 		{Match: is(platformAPI + "/apps/files"), Handler: files},
 		{Match: is("/agents" + platformAPI + "/apps/files"), Handler: files},
+		{Match: is(platformAPI + "/apps/git"), Handler: git},
+		{Match: is("/agents" + platformAPI + "/apps/git"), Handler: git},
+		{Match: is(platformAPI + "/apps/file-events"), Handler: http.HandlerFunc(fileEvents)},
+		{Match: is("/agents" + platformAPI + "/apps/file-events"), Handler: http.HandlerFunc(fileEvents)},
 		{Match: is(platformAPI + "/apps/session"), Handler: open},
 		{Match: is("/agents" + platformAPI + "/apps/session"), Handler: open},
 		{Match: is(platformAPI + "/apps/session/renew"), Handler: renew},

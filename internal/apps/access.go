@@ -63,6 +63,10 @@ func AccessOf(m *Manifest, pkg *Package) []Access {
 			add(secretAccess(param))
 			continue
 		}
+		if label, ok := eventLabels[param]; ok && p.Name == "events" {
+			add(Access{Key: "perm:" + right, Code: right, Class: p.Class, Label: label})
+			continue
+		}
 		add(Access{Key: "perm:" + right, Code: right, Class: p.Class, Label: p.Label.with(param), Threat: p.Threat.with(param)})
 	}
 	for _, s := range m.Secrets {
@@ -105,6 +109,13 @@ func AccessOf(m *Manifest, pkg *Package) []Access {
 	}
 	slices.SortStableFunc(out, func(a, b Access) int { return slices.Index(Classes, a.Class) - slices.Index(Classes, b.Class) })
 	return out
+}
+
+// eventLabels say each kind of events:<kind> in words.
+var eventLabels = map[string]Text{
+	"turn":    {Ru: "Узнавать, когда агент закончил ход", En: "Know when the agent finishes a turn"},
+	"tool":    {Ru: "Узнавать, какие инструменты вызывает агент", En: "Know which tools the agent calls"},
+	"message": {Ru: "Узнавать о новых сообщениях в чате", En: "Know when a message comes in the chat"},
 }
 
 func secretAccess(name string) Access {

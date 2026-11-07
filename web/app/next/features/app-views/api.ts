@@ -14,6 +14,8 @@ import type {
 import {
   BridgeError,
   isBridgeCode,
+  type TFilesOp,
+  type TGitOp,
   type TStorageScope,
   type TTarget,
 } from '@/next/features/app-views/bridge';
@@ -375,6 +377,34 @@ export const callFiles = async (
       postJson({ session, op, path, text }),
     );
     return r.text;
+  } catch (e) {
+    throw asBridgeError(e);
+  }
+};
+
+/** The workspace beyond one file (HRN-850): the runtime judges each against the app's masks. */
+export const callFilesMore = async (
+  m: MachineId,
+  session: string,
+  op: TFilesOp,
+  params: Record<string, unknown>,
+): Promise<unknown> => {
+  try {
+    return await runtimeJson<unknown>(m, platformPath('/apps/files'), postJson({ ...params, session, op }));
+  } catch (e) {
+    throw asBridgeError(e);
+  }
+};
+
+/** The repository of the chat's folder, read only (git.read). */
+export const callGit = async (
+  m: MachineId,
+  session: string,
+  op: TGitOp,
+  params: Record<string, unknown>,
+): Promise<unknown> => {
+  try {
+    return await runtimeJson<unknown>(m, platformPath('/apps/git'), postJson({ ...params, session, op }));
   } catch (e) {
     throw asBridgeError(e);
   }

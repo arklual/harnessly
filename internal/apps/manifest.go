@@ -415,6 +415,9 @@ func (m *Manifest) Check() Problems {
 		if name == "secrets" && !m.hasSecret(value) {
 			add(path, "the secret %q is not in secrets", value)
 		}
+		if name == "events" && !slices.Contains(EventKinds, value) {
+			add(path, "events:%s: the kinds are %s", value, strings.Join(EventKinds, ", "))
+		}
 		if name == "files.read" || name == "files.write" {
 			if why := CheckMask(value); why != "" {
 				add(path, "the mask %q %s: it is a path pattern of the workspace like docs/** or src/*.go", value, why)

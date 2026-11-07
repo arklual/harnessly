@@ -57,6 +57,7 @@ const HAS_ALIAS = {
   'resize': 'ui/notifications/size-changed',
   'openLink': 'ui/open-link',
   'publish': 'harnessly/context.publish',
+  'events.on': 'harnessly/events.subscribe',
 };
 const TIMEOUT_MS = 30_000;
 
@@ -222,6 +223,8 @@ export async function connect(options = {}) {
       case 'harnessly/notifications/storage':
       case 'harnessly/notifications/visibility':
       case 'harnessly/notifications/agents':
+      case 'harnessly/notifications/event':
+      case 'harnessly/notifications/files-changed':
         emit(m.method.slice('harnessly/notifications/'.length), m.params);
         break;
       case 'harnessly/notifications/tool-call':
@@ -375,9 +378,47 @@ export async function connect(options = {}) {
   };
   // Files of the chat's workspace, inside the masks of files.read:<mask> and files.write:<mask>. A path is relative to
   // the workspace; a text moves, up to 4 MB.
+  let watchers = 0;
   hl.files = {
     read: (path) => request('harnessly/files.read', { path }).then((r) => r.text),
     write: (path, text) => request('harnessly/files.write', { path, text }).then(() => undefined),
+    // A folder's files and folders that the masks reach ('' is the chat's folder).
+    list: (folder = '') => request('harnessly/files.list', { path: folder }).then((r) => r.entries),
+    // Lines holding a text, or with a glob alone the files by name: { hits: [{ path, line, text }], cut }.
+    search: (text, { glob = '', case: matchCase = false, limit = 0 } = {}) =>
+      request('harnessly/files.search', { text, glob, case: matchCase, limit }),
+    // onChange(paths) hears which files under the masks changed; the promise gives the function that stops it.
+    watch: async (onChange) => {
+      if (watchers === 0) await request('harnessly/files.watch', {});
+      watchers++;
+      const off = hl.on('files-changed', (p) => onChange(p?.paths ?? []));
+      let stopped = false;
+      return () => {
+        if (stopped) return Promise.resolve();
+        stopped = true;
+        off();
+        watchers--;
+        return watchers === 0 ? request('harnessly/files.unwatch', {}).then(() => undefined) : Promise.resolve();
+      };
+    },
+    // The person picks a file in the host's dialog: { path, text }, or null when they close it.
+    pick: ({ accept = [] } = {}) => request('harnessly/files.pick', { accept }).then((r) => r.file ?? null),
+  };
+  // The repository of the chat's folder, read only (git.read).
+  hl.git = {
+    status: () => request('harnessly/git.status', {}),
+    diff: ({ path = '', staged = false, ref = '' } = {}) => request('harnessly/git.diff', { path, staged, ref }),
+    log: ({ limit = 0, path = '' } = {}) => request('harnessly/git.log', { limit, path }).then((r) => r.commits),
+  };
+  // The chat's events, by kind (turn, tool, message), for the kinds the app holds events:<kind> for. The promise gives
+  // the function that stops hearing.
+  hl.events = {
+    on: async (kind, fn) => {
+      await request('harnessly/events.subscribe', { kinds: [kind] });
+      return hl.on('event', (e) => {
+        if (e?.kind === kind) fn(e);
+      });
+    },
   };
   hl.ui = {
     toast: (text) => request('harnessly/ui.toast', { text }).then(() => undefined),

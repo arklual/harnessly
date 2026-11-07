@@ -64,6 +64,20 @@ func SurfaceTS() []byte {
 		}
 	}
 	b.WriteString("};\n\n")
+	b.WriteString("/** The rights written with a value (files.read:<mask>, events:<kind>): held when any value is listed. */\n")
+	b.WriteString("export const PARAM_PERMISSIONS: ReadonlySet<string> = new Set([")
+	first := true
+	for _, p := range surfacePermissions {
+		if p.Param == "" {
+			continue
+		}
+		if !first {
+			b.WriteString(", ")
+		}
+		first = false
+		b.WriteString(tsString(p.Name))
+	}
+	b.WriteString("]);\n\n")
 	b.WriteString("/** The versions of the bridge's protocol the host speaks; a view names its own in ui/initialize. */\nexport const SDK_PROTOCOLS = [")
 	for i, v := range SDKProtocols {
 		if i > 0 {

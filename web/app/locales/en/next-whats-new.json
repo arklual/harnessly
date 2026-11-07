@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-07m.appFiles.title": "Apps see the whole chat folder",
+  "next.whatsNew.2026-11-07m.appFiles.text": "An app can list files, search them and notice what changed — within the folders you agreed to. When it needs one file, it asks you to pick it in a dialog.",
+  "next.whatsNew.2026-11-07m.appGit.title": "Git changes without a terminal",
+  "next.whatsNew.2026-11-07m.appGit.text": "Apps see git status, diffs and history of the chat's folder; secret files stay out. See the «Changes» app.",
+  "next.whatsNew.2026-11-07m.appEvents.title": "Apps hear what happens in the chat",
+  "next.whatsNew.2026-11-07m.appEvents.text": "An app can know that the agent finished a turn, called a tool or that a message came — without their content.",
   "next.whatsNew.2026-11-07l.appConsent.title": "See what an app gets before you install it",
   "next.whatsNew.2026-11-07l.appConsent.text": "The install screen lists all the access in plain words, the dangerous on top, and says it straight: we do not check apps. An update that asks for more waits for your consent — until then the current version runs.",
   "next.whatsNew.2026-11-07l.appSwitch.title": "Turn an app off with one switch",

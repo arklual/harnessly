@@ -58,6 +58,18 @@
             "pattern": "^files\\.write:.+$"
           },
           {
+            "const": "files.watch",
+            "description": "Hear which files under the files.read masks change (hl.files.watch); the names, not the contents."
+          },
+          {
+            "const": "git.read",
+            "description": "See git status, diffs and history of the chat's folder (secret files left out)."
+          },
+          {
+            "description": "Hear what happens in the chat: turn (the agent's turn ended), tool (the agent called a tool), message (a message came).",
+            "pattern": "^events:.+$"
+          },
+          {
             "description": "Have the machine put a secret the person typed into the app's server calls.",
             "pattern": "^secrets:.+$"
           },

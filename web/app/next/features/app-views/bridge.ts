@@ -7,7 +7,13 @@
 // (internal/apps/bridge.go), which checks the calls that reach the machine once more. Both are written from one
 // description, internal/apps/surface.go: the table here is surface.gen.ts.
 
-import { DEPRECATED_METHODS, METHOD_PERMISSION, SDK_PROTOCOLS, SINOPIA_METHODS } from './surface.gen';
+import {
+  DEPRECATED_METHODS,
+  METHOD_PERMISSION,
+  PARAM_PERMISSIONS,
+  SDK_PROTOCOLS,
+  SINOPIA_METHODS,
+} from './surface.gen';
 
 export { METHOD_PERMISSION, SINOPIA_METHODS };
 
@@ -162,6 +168,12 @@ export interface IBridgeHandlers {
   notify?: (text: string) => Promise<void>;
   /** A file of the chat's workspace; the runtime judges the path against the app's masks and answers for it. */
   files?: (op: 'read' | 'write', path: string, text?: string) => Promise<string | undefined>;
+  /** The workspace beyond one file (HRN-850): a folder, a search, the start and end of a watch. */
+  filesMore?: (op: TFilesOp, params: Record<string, unknown>) => Promise<unknown>;
+  /** The person picks a file in the host's dialog; null when they close it. */
+  pick?: (accept: readonly string[]) => Promise<{ path: string; text: string } | null>;
+  /** The repository of the chat's folder, read only. */
+  git?: (op: TGitOp, params: Record<string, unknown>) => Promise<unknown>;
   toast?: (text: string) => void;
   /** A slot view (an onboarding step) says it is finished. */
   slotDone?: () => void;
@@ -179,6 +191,12 @@ export interface IBridgeHandlers {
   openLink?: (url: string) => void;
   resize?: (height: number) => void;
 }
+
+export type TFilesOp = 'list' | 'search' | 'watch' | 'unwatch';
+export type TGitOp = 'status' | 'diff' | 'log';
+/** What events:<kind> names (internal/apps surface.go EventKinds). */
+export const EVENT_KINDS = ['turn', 'tool', 'message'] as const;
+export type TEventKind = (typeof EVENT_KINDS)[number];
 
 /** The window the frame holds, as far as the bridge needs it. */
 export interface IFrameWindow {
@@ -307,6 +325,20 @@ export class AppBridge {
   /** A notification to the view: a new context, a tool result, a flow step. */
   notify(method: string, params: unknown): void {
     this.send({ jsonrpc: '2.0', method, params });
+  }
+
+  /** The kinds of the chat's events the view asked to hear (and the app holds events:<kind> for). */
+  private heard = new Set<TEventKind>();
+
+  /** An event of the chat: told to the view when it subscribed to the kind; its content never goes with it. */
+  event(kind: TEventKind, params: Record<string, unknown>): void {
+    if (this.initialized && this.heard.has(kind))
+      this.notify('harnessly/notifications/event', { kind, ...params });
+  }
+
+  /** Files of a watch changed: their names only. */
+  filesChanged(paths: readonly string[]): void {
+    if (this.initialized) this.notify('harnessly/notifications/files-changed', { paths });
   }
 
   setContext(next: IViewContext): void {
@@ -464,10 +496,10 @@ export class AppBridge {
       );
   }
 
-  /** The app holds the right; files.read and files.write are held with a mask (files.read:docs/**). */
+  /** The app holds the right; a right with a value (files.read:docs/**, events:turn) is held with any value. */
   private holds(need: string): boolean {
     return this.opts.app.permissions.some(
-      (p) => p === need || ((need === 'files.read' || need === 'files.write') && p.startsWith(`${need}:`)),
+      (p) => p === need || (PARAM_PERMISSIONS.has(need) && p.startsWith(`${need}:`)),
     );
   }
 
@@ -598,6 +630,63 @@ export class AppBridge {
           throw new BridgeError('invalid_params', 'text is what to write, up to 4 MB');
         await this.need('files')('write', str('path', 4096), p.text);
         return {};
+      }
+      case 'harnessly/files.list':
+        return this.need('filesMore')('list', {
+          path: typeof p.path === 'string' ? p.path.slice(0, 4096) : '',
+        });
+      case 'harnessly/files.search': {
+        const query = typeof p.text === 'string' ? p.text.slice(0, 1000) : '';
+        const glob = typeof p.glob === 'string' ? p.glob.slice(0, 4096) : '';
+        if (query === '' && glob === '')
+          throw new BridgeError('invalid_params', 'say what to look for: a text, a glob or both');
+        return this.need('filesMore')('search', {
+          query,
+          glob,
+          case: p.case === true,
+          limit: typeof p.limit === 'number' ? p.limit : 0,
+        });
+      }
+      case 'harnessly/files.watch':
+        await this.need('filesMore')('watch', {});
+        return {};
+      case 'harnessly/files.unwatch':
+        await this.need('filesMore')('unwatch', {});
+        return {};
+      case 'harnessly/files.pick': {
+        const accept = Array.isArray(p.accept)
+          ? p.accept.filter((a): a is string => typeof a === 'string').slice(0, 20)
+          : [];
+        return { file: await this.need('pick')(accept) };
+      }
+      case 'harnessly/git.status':
+        return this.need('git')('status', {});
+      case 'harnessly/git.diff':
+        return this.need('git')('diff', {
+          path: typeof p.path === 'string' ? p.path.slice(0, 4096) : '',
+          staged: p.staged === true,
+          ref: typeof p.ref === 'string' ? p.ref.slice(0, 100) : '',
+        });
+      case 'harnessly/git.log':
+        return this.need('git')('log', {
+          path: typeof p.path === 'string' ? p.path.slice(0, 4096) : '',
+          limit: typeof p.limit === 'number' ? p.limit : 0,
+        });
+      case 'harnessly/events.subscribe': {
+        const kinds = Array.isArray(p.kinds) ? p.kinds : [];
+        const held = kinds.filter(
+          (k): k is TEventKind =>
+            typeof k === 'string' &&
+            (EVENT_KINDS as readonly string[]).includes(k) &&
+            this.opts.app.permissions.includes(`events:${k}`),
+        );
+        if (held.length < kinds.length)
+          throw new BridgeError(
+            'permission_denied',
+            'each kind needs its own events:<kind> (turn, tool, message)',
+          );
+        for (const k of held) this.heard.add(k);
+        return { kinds: [...this.heard] };
       }
       case 'harnessly/ui.toast':
         this.need('toast')(str('text', 500));

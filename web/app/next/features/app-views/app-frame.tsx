@@ -5,6 +5,8 @@ import { slotLeases } from '@/next/features/pane/slot-lease';
 import { openPreview } from '@/next/core/net/preview';
 import {
   callFiles,
+  callFilesMore,
+  callGit,
   callSettings,
   callSinopia,
   callStorage,
@@ -14,6 +16,9 @@ import {
   type IAppView,
   type IInstalledApp,
 } from '@/next/features/app-views/api';
+import { watchChatEvents } from '@/next/features/app-views/chat-events';
+import { subscribeFileChanges } from '@/next/features/app-views/file-events';
+import { askFile } from '@/next/features/app-views/file-pick';
 import {
   AppBridge,
   BridgeError,
@@ -314,6 +319,7 @@ const AppFrame = ({
                 }),
               ),
           );
+    let offFiles: (() => void) | null = null;
     const noChat = () => {
       throw new BridgeError('host_unavailable', 'page tools work in a chat the app is on in');
     };
@@ -344,6 +350,27 @@ const AppFrame = ({
       files: (op, path, text) => {
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
         return callFiles(machine, session, op, path, text);
+      },
+      filesMore: async (op, params) => {
+        if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
+        const out = await callFilesMore(machine, session, op, params);
+        // The names of the changed files come by the machine's stream, to this view's session only.
+        if (op === 'watch' && offFiles === null)
+          offFiles = subscribeFileChanges(machine, session, (paths) => bridge.current?.filesChanged(paths));
+        if (op === 'unwatch') {
+          offFiles?.();
+          offFiles = null;
+        }
+        return out;
+      },
+      git: (op, params) => {
+        if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
+        return callGit(machine, session, op, params);
+      },
+      pick: (accept) => {
+        if (chat === null)
+          throw new BridgeError('host_unavailable', 'a file is picked in a chat the app is on in');
+        return askFile(app.name, machine, chat, accept);
       },
       chatSend: async (text) => {
         sendMessage(machine, { conversationId: chatOf(conversation, on), text: fromApp(app.name, text) });
@@ -393,6 +420,8 @@ const AppFrame = ({
       },
     });
     bridge.current = b;
+    // The chat's events reach the view only for the kinds it subscribed to and holds events:<kind> for.
+    const offChat = chat === null ? null : watchChatEvents(chat, (kind, params) => b.event(kind, params));
     const onMessage = (event: MessageEvent) => void b.onMessage(event);
     window.addEventListener('message', onMessage);
     // A view that never connects shows nothing of why: the debug section says so.
@@ -410,6 +439,11 @@ const AppFrame = ({
     return () => {
       window.clearTimeout(watchdog);
       window.removeEventListener('message', onMessage);
+      offChat?.();
+      if (offFiles !== null && session !== null) {
+        offFiles();
+        void callFilesMore(machine, session, 'unwatch', {}).catch(() => undefined);
+      }
       b.dispose();
       bridge.current = null;
       offer?.drop();

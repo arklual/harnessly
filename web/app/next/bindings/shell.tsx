@@ -85,6 +85,7 @@ import AppDocPage from '@/next/bindings/app-doc';
 import AppsListPage from '@/next/bindings/apps-list';
 import HelpPage from '@/next/bindings/help';
 import { AppConfirmHost } from '@/next/features/app-views/confirm';
+import { AppFilePickHost } from '@/next/features/app-views/file-pick';
 import LegacyScreen, { LEGACY_SCREEN, ManageScreen } from '@/next/legacy/screens';
 import {
   SIDEBAR_VIEW,
@@ -804,6 +805,7 @@ const Shell = ({ owner }: IShellProps) => {
       {projectDialog.dialog}
       {projectSettings.dialog}
       <AppConfirmHost />
+      <AppFilePickHost />
       {resumeDialog.dialog}
       <NotificationCenter
         open={notifications !== null}

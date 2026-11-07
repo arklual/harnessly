@@ -68,6 +68,9 @@ type SurfaceMethod struct {
 	Deprecated string `json:"deprecated,omitempty"`
 }
 
+// EventKinds are what events:<kind> names: what happened in the chat, without its content (HRN-850).
+var EventKinds = []string{"turn", "tool", "message"}
+
 // SDKProtocols are the versions of the bridge's protocol the host speaks (HRN-849). A view names its own with
 // harnessly/protocol after the handshake (1 when it names none); the host speaks every one listed, and a
 // behavior that is new is the view's only when it asked for the version that brings it. 2: a refused call resolves
@@ -112,6 +115,12 @@ var surfacePermissions = []SurfacePermission{
 		Label: Text{Ru: "Читать файлы {param}", En: "Read the files {param}"}},
 	{Name: "files.write", Param: "<mask>", Class: ClassMedium, Doc: "Write workspace files matching the mask.",
 		Label: Text{Ru: "Менять файлы {param}", En: "Change the files {param}"}},
+	{Name: "files.watch", Class: ClassMedium, Doc: "Hear which files under the files.read masks change (hl.files.watch); the names, not the contents.",
+		Label: Text{Ru: "Следить, какие из этих файлов меняются", En: "Notice which of these files change"}},
+	{Name: "git.read", Class: ClassMedium, Doc: "See git status, diffs and history of the chat's folder (secret files left out).",
+		Label: Text{Ru: "Видеть изменения и историю git в папке чата", En: "See git changes and history in the chat's folder"}},
+	{Name: "events", Param: "<kind>", Class: ClassMedium, Doc: "Hear what happens in the chat: turn (the agent's turn ended), tool (the agent called a tool), message (a message came).",
+		Label: Text{Ru: "Узнавать в чате: {param}", En: "Hear in the chat: {param}"}},
 	{Name: "secrets", Param: "<name>", Class: ClassHigh, Doc: "Have the machine put a secret the person typed into the app's server calls.",
 		Label:  Text{Ru: "Использовать секрет {param}", En: "Use the secret {param}"},
 		Threat: Text{Ru: "Сможет действовать от вашего имени там, куда ведёт этот ключ.", En: "It can act on your behalf wherever this key leads."}},
@@ -159,6 +168,15 @@ var surfaceMethods = []SurfaceMethod{
 	{Name: "harnessly/notify", Permission: "notify", SDK: "hl.notify(text)", Doc: "A notification to the person."},
 	{Name: "harnessly/files.read", Permission: "files.read", SDK: "hl.files.read(path)", Doc: "Read a workspace file inside the app's mask."},
 	{Name: "harnessly/files.write", Permission: "files.write", SDK: "hl.files.write(path, text)", Doc: "Write a workspace file inside the app's mask."},
+	{Name: "harnessly/files.list", Permission: "files.read", SDK: "hl.files.list(folder)", Doc: "The files and folders of a folder that the app's masks reach (HRN-850)."},
+	{Name: "harnessly/files.search", Permission: "files.read", SDK: "hl.files.search(text, {glob, case, limit})", Doc: "Lines that hold a text in the files the app may read; with a glob alone, the files by name."},
+	{Name: "harnessly/files.watch", Permission: "files.watch", SDK: "hl.files.watch(onChange)", Doc: "Start hearing which files under the masks change: harnessly/notifications/files-changed {paths}."},
+	{Name: "harnessly/files.unwatch", Permission: "files.watch", SDK: "the function hl.files.watch returns", Doc: "Stop hearing file changes."},
+	{Name: "harnessly/files.pick", SDK: "hl.files.pick({accept})", Doc: "The person picks a file of the chat's folder in the host's dialog; the view gets its path and text once, no mask needed. null when the person closes it."},
+	{Name: "harnessly/git.status", Permission: "git.read", SDK: "hl.git.status()", Doc: "The branch and the changed files of the chat's folder."},
+	{Name: "harnessly/git.diff", Permission: "git.read", SDK: "hl.git.diff({path, staged, ref})", Doc: "The unified diff of the chat's folder or a path in it."},
+	{Name: "harnessly/git.log", Permission: "git.read", SDK: "hl.git.log({limit, path})", Doc: "The last commits."},
+	{Name: "harnessly/events.subscribe", Permission: "events", SDK: "hl.events.on(kind, fn)", Doc: "Hear the chat's events of the kinds the app holds events:<kind> for: harnessly/notifications/event {kind, at, …}."},
 	{Name: "harnessly/tools.register", Permission: "tools.page", SDK: "hl.tools.register(tool, run)", Doc: "Offer the view's tools to the agent; the whole list each time."},
 	{Name: "harnessly/tools.result", Permission: "tools.page", Doc: "The view's answer to an agent's call of its tool (the SDK sends it)."},
 	{Name: "harnessly/context.publish", Permission: "context.publish", SDK: "hl.publish(data)", Doc: "What the view shows, for the agent to read with page_tools."},

@@ -48,8 +48,11 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `pane.open` | low | Open a view of the app in the right pane. | `harnessly/pane.open` |
 | `storage` | low | Keep data of the app per chat, per document and per person. | `harnessly/storage.delete`, `harnessly/storage.get`, `harnessly/storage.keys`, `harnessly/storage.set` |
 | `storage.space.write` | medium | Write the storage area shared by the whole space. | — |
-| `files.read:<mask>` | medium | Read workspace files matching the mask. | `harnessly/files.read` |
+| `files.read:<mask>` | medium | Read workspace files matching the mask. | `harnessly/files.list`, `harnessly/files.read`, `harnessly/files.search` |
 | `files.write:<mask>` | medium | Write workspace files matching the mask. | `harnessly/files.write` |
+| `files.watch` | medium | Hear which files under the files.read masks change (hl.files.watch); the names, not the contents. | `harnessly/files.unwatch`, `harnessly/files.watch` |
+| `git.read` | medium | See git status, diffs and history of the chat's folder (secret files left out). | `harnessly/git.diff`, `harnessly/git.log`, `harnessly/git.status` |
+| `events:<kind>` | medium | Hear what happens in the chat: turn (the agent's turn ended), tool (the agent called a tool), message (a message came). | `harnessly/events.subscribe` |
 | `secrets:<name>` | high | Have the machine put a secret the person typed into the app's server calls. | — |
 | `notify` | low | Show the person a notification. | `harnessly/notify` |
 | `tools.page` | medium | Offer tools from the view's page that the agent of the chat calls (hl.tools.register, navigator.modelContext.registerTool). | `harnessly/tools.register`, `harnessly/tools.result` |
@@ -86,6 +89,15 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `harnessly/notify` | `notify` | `hl.notify(text)` | A notification to the person. |
 | `harnessly/files.read` | `files.read` | `hl.files.read(path)` | Read a workspace file inside the app's mask. |
 | `harnessly/files.write` | `files.write` | `hl.files.write(path, text)` | Write a workspace file inside the app's mask. |
+| `harnessly/files.list` | `files.read` | `hl.files.list(folder)` | The files and folders of a folder that the app's masks reach (HRN-850). |
+| `harnessly/files.search` | `files.read` | `hl.files.search(text, {glob, case, limit})` | Lines that hold a text in the files the app may read; with a glob alone, the files by name. |
+| `harnessly/files.watch` | `files.watch` | `hl.files.watch(onChange)` | Start hearing which files under the masks change: harnessly/notifications/files-changed {paths}. |
+| `harnessly/files.unwatch` | `files.watch` | `the function hl.files.watch returns` | Stop hearing file changes. |
+| `harnessly/files.pick` | — | `hl.files.pick({accept})` | The person picks a file of the chat's folder in the host's dialog; the view gets its path and text once, no mask needed. null when the person closes it. |
+| `harnessly/git.status` | `git.read` | `hl.git.status()` | The branch and the changed files of the chat's folder. |
+| `harnessly/git.diff` | `git.read` | `hl.git.diff({path, staged, ref})` | The unified diff of the chat's folder or a path in it. |
+| `harnessly/git.log` | `git.read` | `hl.git.log({limit, path})` | The last commits. |
+| `harnessly/events.subscribe` | `events` | `hl.events.on(kind, fn)` | Hear the chat's events of the kinds the app holds events:<kind> for: harnessly/notifications/event {kind, at, …}. |
 | `harnessly/tools.register` | `tools.page` | `hl.tools.register(tool, run)` | Offer the view's tools to the agent; the whole list each time. |
 | `harnessly/tools.result` | `tools.page` | — | The view's answer to an agent's call of its tool (the SDK sends it). |
 | `harnessly/context.publish` | `context.publish` | `hl.publish(data)` | What the view shows, for the agent to read with page_tools. |

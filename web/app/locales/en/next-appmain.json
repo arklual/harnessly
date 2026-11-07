@@ -114,5 +114,10 @@
   "next.appmain.noChat": "No chat",
   "next.appmain.newChat": "New chat",
   "next.appmain.newChatFailed": "Could not start a chat",
-  "next.appmain.noScreen": "The app has no screen of its own: it works in a chat, turn it on there"
+  "next.appmain.noScreen": "The app has no screen of its own: it works in a chat, turn it on there",
+  "next.appview.pickTitle": "{app} asks you to pick a file",
+  "next.appview.pickLead": "The app gets only this file, and only once.",
+  "next.appview.pickSearch": "Find a file",
+  "next.appview.pickNone": "Nothing found",
+  "next.appview.pickFailed": "This file cannot be opened: it is not text or too big"
 }

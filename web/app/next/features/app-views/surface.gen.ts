@@ -22,6 +22,15 @@ export const METHOD_PERMISSION = {
   'harnessly/notify': 'notify',
   'harnessly/files.read': 'files.read',
   'harnessly/files.write': 'files.write',
+  'harnessly/files.list': 'files.read',
+  'harnessly/files.search': 'files.read',
+  'harnessly/files.watch': 'files.watch',
+  'harnessly/files.unwatch': 'files.watch',
+  'harnessly/files.pick': '',
+  'harnessly/git.status': 'git.read',
+  'harnessly/git.diff': 'git.read',
+  'harnessly/git.log': 'git.read',
+  'harnessly/events.subscribe': 'events',
   'harnessly/tools.register': 'tools.page',
   'harnessly/tools.result': 'tools.page',
   'harnessly/context.publish': 'context.publish',
@@ -52,6 +61,9 @@ export const APP_PERMISSIONS = [
   'storage.space.write',
   'files.read',
   'files.write',
+  'files.watch',
+  'git.read',
+  'events',
   'secrets',
   'notify',
   'tools.page',
@@ -76,6 +88,9 @@ export const PERMISSION_CLASS = {
   'storage.space.write': 'medium',
   'files.read': 'medium',
   'files.write': 'medium',
+  'files.watch': 'medium',
+  'git.read': 'medium',
+  'events': 'medium',
   'secrets': 'high',
   'notify': 'low',
   'tools.page': 'medium',
@@ -92,6 +107,9 @@ export const PERMISSION_CLASS = {
 /** The methods that still work but are deprecated, with what to call instead. */
 export const DEPRECATED_METHODS: Readonly<Record<string, string>> = {
 };
+
+/** The rights written with a value (files.read:<mask>, events:<kind>): held when any value is listed. */
+export const PARAM_PERMISSIONS: ReadonlySet<string> = new Set(['files.read', 'files.write', 'events', 'secrets']);
 
 /** The versions of the bridge's protocol the host speaks; a view names its own in ui/initialize. */
 export const SDK_PROTOCOLS = [1, 2] as const;
