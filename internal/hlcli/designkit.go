@@ -397,6 +397,9 @@ func (c *cli) kitImport(o kitOptions, pos []string) error {
 	}
 	if len(res.Manifest.Restricted) > 0 {
 		c.out("  note: %d files have a restricted license (%s); keep them inside the space that may use them\n", len(res.Manifest.Restricted), res.Manifest.Restricted[0].Reason)
+	}
+	return nil
+}
 
 // designLayouts is "design layouts [kit] [--dir DIR]": the slide layouts of the installed kits, with the
 // address `design page create ... --layout` takes. It reads the kits folder itself.
