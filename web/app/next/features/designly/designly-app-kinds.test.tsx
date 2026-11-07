@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createRef } from 'react';
+import { PortalContext } from '@/next/ui/portal';
 import DesignlyHome, { type IDesignCard } from '@/next/features/designly/designly-home';
 import type { IAppKind } from '@/next/features/app-catalog/api';
 import type { MachineId } from '@/next/protocol/v2';
@@ -152,7 +154,14 @@ describe('the «…» menu of a card (HRN-872)', () => {
       owner: null,
       canDelete: true,
     };
-    render(<Home cards={[mine]} kinds={null} onOpen={onOpen} onDelete={vi.fn(() => Promise.resolve())} />);
+    // Menus mount in the root's popup host, as in the app.
+    const host = createRef<HTMLDivElement>();
+    render(
+      <PortalContext.Provider value={host}>
+        <div className="hx-root" ref={host} />
+        <Home cards={[mine]} kinds={null} onOpen={onOpen} onDelete={vi.fn(() => Promise.resolve())} />
+      </PortalContext.Provider>,
+    );
     const card = screen.getByRole('button', { name: 'Мой макет' });
     fireEvent.click(card.querySelector('.hx-dl-card__del') as HTMLElement);
     const items = await waitFor(() => {
