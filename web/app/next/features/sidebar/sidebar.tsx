@@ -1097,6 +1097,7 @@ const Sidebar = ({
         <button
           type="button"
           className="hx-btn hx-tipped hx-user__bell"
+          data-variant="ghost"
           data-size="sm"
           data-shape="icon"
           data-tip={t('next.sidebar.notifications')}

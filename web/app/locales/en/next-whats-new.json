@@ -495,5 +495,9 @@
   "next.whatsNew.2026-11-05e.guestLinkSettings.title": "How a link opens",
   "next.whatsNew.2026-11-05e.guestLinkSettings.text": "«More» of a link: on a computer or a phone, which pages and which version — this one or always the latest.",
   "next.whatsNew.2026-11-05e.siteAddress.title": "The site's address stays",
-  "next.whatsNew.2026-11-05e.siteAddress.text": "«Publish as a site» remembers the published site after the page reloads."
+  "next.whatsNew.2026-11-05e.siteAddress.text": "«Publish as a site» remembers the published site after the page reloads.",
+  "next.whatsNew.2026-11-07za.machinePick.title": "Switch machines even when one is down",
+  "next.whatsNew.2026-11-07za.machinePick.text": "A new chat starts on the first machine that answers, and the model and machine picker stays in the field. When none answers, the field says so.",
+  "next.whatsNew.2026-11-07za.machineStatus.title": "The machine's status is always in the chat header",
+  "next.whatsNew.2026-11-07za.machineStatus.text": "Its icon shows even when all is well: hover it for the name and state."
 }
