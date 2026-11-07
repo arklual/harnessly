@@ -12,17 +12,31 @@
   var shell = null;
   var listen = null;
   var held = [];
-  // The terminal takes the host's colors: the view's page has them from the host's theme.
-  var colors = getComputedStyle(document.body);
-  var term = new window.Terminal({
-    cursorBlink: true,
-    fontSize: 13,
-    scrollback: 5000,
-    theme: { background: colors.backgroundColor, foreground: colors.color, cursor: colors.color },
-  });
-  var fit = new window.FitAddon.FitAddon();
-  term.loadAddon(fit);
-  term.open($('term'));
+  // The handshake first: it does not wait on the drawing, which a browser without a screen may not do.
+  var connected = window.harnessly.connect({ name: 'terminal', protocol: 2 });
+  var term;
+  var fit;
+  try {
+    term = makeTerminal();
+  } catch (e) {
+    sub.textContent = 'Терминал не рисуется в этом окне';
+    return;
+  }
+
+  function makeTerminal() {
+    // The terminal takes the host's colors: the view's page has them from the host's theme.
+    var colors = getComputedStyle(document.body);
+    var t = new window.Terminal({
+      cursorBlink: true,
+      fontSize: 13,
+      scrollback: 5000,
+      theme: { background: colors.backgroundColor, foreground: colors.color, cursor: colors.color },
+    });
+    fit = new window.FitAddon.FitAddon();
+    t.loadAddon(fit);
+    t.open($('term'));
+    return t;
+  }
 
   function fitNow() {
     try {
@@ -118,7 +132,7 @@
   again.addEventListener('click', open);
   measureBtn.addEventListener('click', measure);
 
-  window.harnessly.connect({ name: 'terminal', protocol: 2 }).then(function (api) {
+  connected.then(function (api) {
     hl = api;
     return open();
   });

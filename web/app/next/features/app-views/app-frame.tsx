@@ -9,6 +9,7 @@ import {
   callGit,
   callRun,
   callTerminalRead,
+  callBrowser,
   callSettings,
   callSinopia,
   callStorage,
@@ -63,6 +64,8 @@ const elevationAction = (method: string): string => {
   if (method === 'harnessly/terminal.open') return t('next.appview.elevate.terminalOpen');
   if (method === 'harnessly/terminal.write') return t('next.appview.elevate.terminalWrite');
   if (method === 'harnessly/terminal.read') return t('next.appview.elevate.terminalRead');
+  if (method === 'harnessly/browser.read') return t('next.appview.elevate.browserRead');
+  if (method === 'harnessly/browser.drive') return t('next.appview.elevate.browserDrive');
   return t('next.appview.elevate.other');
 };
 export const APP_FRAME_SANDBOX = 'allow-scripts allow-forms allow-popups';
@@ -390,6 +393,10 @@ const AppFrame = ({
       terminal: (params, events) => {
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
         return openAppTerminal(machine, session, params, events);
+      },
+      browser: (params) => {
+        if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
+        return callBrowser(machine, session, params);
       },
       terminalRead: (params) => {
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');

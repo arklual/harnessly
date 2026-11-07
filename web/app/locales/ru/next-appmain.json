@@ -110,6 +110,8 @@
   "next.appview.elevate.terminalOpen": "открыть свой терминал",
   "next.appview.elevate.terminalWrite": "напечатать в своём терминале",
   "next.appview.elevate.terminalRead": "прочитать терминалы чата",
+  "next.appview.elevate.browserRead": "посмотреть браузер агента",
+  "next.appview.elevate.browserDrive": "действовать в браузере агента",
   "next.appview.elevate.other": "сделать опасное действие",
   "next.appslist.debug": "Отладка",
   "next.appslist.debugHint": "Раздел «Отладка» у любого приложения: вызовы, ошибки окна, хранилище. Только в этом браузере",

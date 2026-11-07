@@ -124,7 +124,10 @@ describe('an app terminal through the SDK', () => {
     expect(elevate).toHaveBeenCalledTimes(2);
     await hl.terminal.open();
     expect(elevate).toHaveBeenLastCalledWith('harnessly/terminal.open', 'harnessly/terminal.open');
-    expect(h.terminal).toHaveBeenLastCalledWith({ cols: 80, rows: 24, cwd: '', confirmed: true }, expect.anything());
+    expect(h.terminal).toHaveBeenLastCalledWith(
+      { cols: 80, rows: 24, cwd: '', confirmed: true },
+      expect.anything(),
+    );
   });
 
   it('reads the chat terminals with terminal.read', async () => {
@@ -148,3 +151,25 @@ describe('the terminal socket', () => {
     expect(exitOf('nope')).toBeUndefined();
   });
 });
+
+describe('the agent browser through the SDK', () => {
+  it('looks and acts with the rights it holds, and asks before the agent does', async () => {
+    const browser = vi.fn(async () => ({ content: [{ type: 'text', text: 'ok' }], isError: false }));
+    const elevate = vi.fn(async () => true);
+    const { hl, bridge } = await view(['browser.read', 'tools.page'], {
+      browser,
+      elevate,
+      pageTools: () => undefined,
+      pageToolResult: () => undefined,
+    });
+    const b = (hl as unknown as { browser: { read: TB; drive: TB } }).browser;
+    expect(await b.read('snapshot', { tab: 't1' })).toMatchObject({ isError: false });
+    expect(browser).toHaveBeenCalledWith({ right: 'browser.read', tool: 'snapshot', args: { tab: 't1' } });
+    expect(hl.refused(await b.drive('click', { ref: 'e1' }))).toBe(true);
+    bridge.agentCall('call-1');
+    await b.read('tabs');
+    expect(elevate).toHaveBeenCalledWith('harnessly/browser.read', 'tabs {}');
+    expect(browser).toHaveBeenLastCalledWith({ right: 'browser.read', tool: 'tabs', args: {}, confirmed: true });
+  });
+});
+type TB = (tool: string, args?: object) => Promise<unknown>;

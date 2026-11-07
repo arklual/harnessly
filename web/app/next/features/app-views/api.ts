@@ -452,6 +452,19 @@ export const callGit = async (
 };
 
 /** A command or a process of the app in the chat's folder (HRN-851); the runtime runs it inside the agent's wall. */
+/** The agent's browser of the chat through an app (browser.read, browser.drive, HRN-852). */
+export const callBrowser = async (
+  m: MachineId,
+  session: string,
+  params: { right: string; tool: string; args: Record<string, unknown>; confirmed?: boolean },
+): Promise<unknown> => {
+  try {
+    return await runtimeJson<unknown>(m, platformPath('/apps/browser'), postJson({ ...params, session }));
+  } catch (e) {
+    throw asBridgeError(e);
+  }
+};
+
 /** What the chat's terminals show (terminal.read, HRN-852). */
 export const callTerminalRead = async (
   m: MachineId,
@@ -459,7 +472,11 @@ export const callTerminalRead = async (
   params: { terminal: string; lines: number },
 ): Promise<unknown> => {
   try {
-    return await runtimeJson<unknown>(m, platformPath('/apps/terminal/read'), postJson({ ...params, session }));
+    return await runtimeJson<unknown>(
+      m,
+      platformPath('/apps/terminal/read'),
+      postJson({ ...params, session }),
+    );
   } catch (e) {
     throw asBridgeError(e);
   }

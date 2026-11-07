@@ -110,6 +110,8 @@
   "next.appview.elevate.terminalOpen": "open its terminal",
   "next.appview.elevate.terminalWrite": "type into its terminal",
   "next.appview.elevate.terminalRead": "read the chat's terminals",
+  "next.appview.elevate.browserRead": "look at the agent's browser",
+  "next.appview.elevate.browserDrive": "act in the agent's browser",
   "next.appview.elevate.other": "do something dangerous",
   "next.appslist.debug": "Debug",
   "next.appslist.debugHint": "The «Debug» section for any app: calls, errors of the window, storage. In this browser only",

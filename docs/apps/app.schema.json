@@ -98,6 +98,14 @@
             "description": "Read what the chat's terminals show: the agent's and the chat's own shells, as text (hl.terminal.read)."
           },
           {
+            "const": "browser.read",
+            "description": "See the agent's browser of the chat: its tabs, a page's text and elements, a picture of it (hl.browser.read)."
+          },
+          {
+            "const": "browser.drive",
+            "description": "Act in the agent's browser of the chat: open and close tabs, go to an address, click, type, press keys, pick options (hl.browser.drive). Passwords, files and scripts stay out."
+          },
+          {
             "const": "notify",
             "description": "Show the person a notification."
           },

@@ -451,6 +451,12 @@ export async function connect(options = {}) {
     read: ({ terminal = '', lines = 0 } = {}) =>
       request('harnessly/terminal.read', { terminal, lines }).then((r) => r.terminals),
   };
+  // The agent's browser of the chat: look (browser.read: tabs, snapshot, screenshot, wait_for) and act (browser.drive:
+  // open, navigate, close_tab, resize, click, hover, type, press_key, select, dialog), with the chrome_* tools' arguments.
+  hl.browser = {
+    read: (tool, args = {}) => request('harnessly/browser.read', { tool, args }),
+    drive: (tool, args = {}) => request('harnessly/browser.drive', { tool, args }),
+  };
   // Long commands (process): a dev server, a watcher. They run until stopped or until the app is off in the chat.
   hl.process = {
     start: (command, { cwd = '' } = {}) => request('harnessly/process.start', { command, cwd }),

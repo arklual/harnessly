@@ -189,6 +189,13 @@ export interface IBridgeHandlers {
   run?: (op: TRunOp, params: Record<string, unknown>) => Promise<unknown>;
   /** An app's own terminal (terminal.pty, HRN-852): the page holds its socket to the runtime. */
   terminal?: (params: IAppTerminalOpen, on: IAppTerminalEvents) => Promise<IAppTerminal>;
+  /** The agent's browser of the chat (browser.read, browser.drive): a tool of the right's and its arguments. */
+  browser?: (params: {
+    right: 'browser.read' | 'browser.drive';
+    tool: string;
+    args: Record<string, unknown>;
+    confirmed?: boolean;
+  }) => Promise<unknown>;
   /** What the chat's terminals show (terminal.read). */
   terminalRead?: (params: { terminal: string; lines: number }) => Promise<unknown>;
   /** A local port in the pane's browser, after the runtime has checked the right and journaled it. */
@@ -246,6 +253,10 @@ const elevationDetail = (method: string, p: Record<string, unknown>): string | n
     if (bytes === null) return null;
     const text = new TextDecoder().decode(bytes);
     return text.length > MAX_ELEVATED_COMMAND ? null : JSON.stringify(text);
+  }
+  if (method === 'harnessly/browser.read' || method === 'harnessly/browser.drive') {
+    const shown = `${String(p.tool)} ${JSON.stringify(isRecord(p.args) ? p.args : {})}`;
+    return shown.length > MAX_ELEVATED_COMMAND ? null : shown;
   }
   if (typeof p.command === 'string')
     return p.command.length > MAX_ELEVATED_COMMAND ? null : JSON.stringify(p.command);
@@ -870,7 +881,11 @@ export class AppBridge {
           throw new BridgeError('rate_limited', 'too many terminals open: close one first');
         const size = (key: string, max: number): number => {
           const v = p[key];
-          return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max ? v : key === 'cols' ? 80 : 24;
+          return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max
+            ? v
+            : key === 'cols'
+              ? 80
+              : 24;
         };
         const id = `t${++this.terminalSeq}`;
         let ended = false;
@@ -926,10 +941,21 @@ export class AppBridge {
       case 'harnessly/terminal.close':
         this.terminalOf(p).close();
         return {};
+      case 'harnessly/browser.read':
+      case 'harnessly/browser.drive':
+        if (p.args !== undefined && !isRecord(p.args))
+          throw new BridgeError('invalid_params', 'args is an object');
+        return this.need('browser')({
+          right: method === 'harnessly/browser.read' ? 'browser.read' : 'browser.drive',
+          tool: str('tool', 40),
+          args: isRecord(p.args) ? p.args : {},
+          ...yes,
+        });
       case 'harnessly/terminal.read':
         return this.need('terminalRead')({
           terminal: typeof p.terminal === 'string' ? p.terminal.slice(0, 100) : '',
-          lines: typeof p.lines === 'number' && Number.isFinite(p.lines) ? Math.max(0, Math.floor(p.lines)) : 0,
+          lines:
+            typeof p.lines === 'number' && Number.isFinite(p.lines) ? Math.max(0, Math.floor(p.lines)) : 0,
         });
       case 'harnessly/preview.open': {
         const port = p.port;
