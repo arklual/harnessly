@@ -108,3 +108,58 @@ func TestTrashIsTheOwnersOnly(t *testing.T) {
 		t.Errorf("purged someone else's")
 	}
 }
+
+func TestExamplesFolderOnceWithTheDemoProjects(t *testing.T) {
+	root := t.TempDir()
+	for _, id := range []string{"relay-site", "relay-deck", "mine"} {
+		makeProject(t, root, id, id, `{"v":2,"user":"se","name":"P","person":"p.smirnov@example.com"}`)
+	}
+	l := accessLibrary(t, root)
+	// A person who already laid a demo project somewhere keeps it there.
+	work, err := l.SaveFolder("", "", "Работа", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.MoveProjects("", []string{"relay-deck"}, work.ID); err != nil {
+		t.Fatal(err)
+	}
+	lay, err := l.LayoutFor("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lay.Placed["relay-site"] != ExamplesFolderID || lay.Placed["relay-deck"] != work.ID || lay.Placed["mine"] != "" {
+		t.Fatalf("placed: %v", lay.Placed)
+	}
+	n := 0
+	for _, fo := range lay.Folders {
+		if fo.ID == ExamplesFolderID {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("examples folders: %d in %v", n, lay.Folders)
+	}
+	// Deleted, it does not come back.
+	if err := l.RemoveFolder("", ExamplesFolderID); err != nil {
+		t.Fatal(err)
+	}
+	lay, _ = l.LayoutFor("")
+	for _, fo := range lay.Folders {
+		if fo.ID == ExamplesFolderID {
+			t.Fatalf("the examples folder came back: %v", lay.Folders)
+		}
+	}
+	if _, ok := lay.Placed["relay-site"]; ok {
+		t.Fatalf("relay-site still placed: %v", lay.Placed)
+	}
+}
+
+func TestNoExamplesFolderWithoutDemoProjects(t *testing.T) {
+	root := t.TempDir()
+	makeProject(t, root, "mine", "mine", `{"v":2,"user":"se","name":"P","person":"p.smirnov@example.com"}`)
+	l := accessLibrary(t, root)
+	lay, err := l.LayoutFor("")
+	if err != nil || len(lay.Folders) != 0 {
+		t.Fatalf("%v %v", lay.Folders, err)
+	}
+}

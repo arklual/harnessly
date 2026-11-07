@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-07z.designFolders.title": "Sinopia folders on any machine",
+  "next.whatsNew.2026-11-07z.designFolders.text": "Your folders and what lies in them are the same whichever machine opens the library.",
+  "next.whatsNew.2026-11-07z.designExamples.title": "Demo projects in an Examples folder",
+  "next.whatsNew.2026-11-07z.designExamples.text": "The Relay site, deck, video and design system for getting to know Sinopia sit in one folder. Rename it or delete it as you like.",
   "next.whatsNew.2026-11-07w.appSecrets.title": "Apps keep their keys in the safe",
   "next.whatsNew.2026-11-07w.appSecrets.text": "After you sign in to a service, an app can save the key it got — no need to paste it into a form. It cannot read the key back.",
   "next.whatsNew.2026-11-07w.appSecretsShared.title": "Your secrets are replaced only with your yes",

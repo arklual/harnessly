@@ -46,6 +46,53 @@ type System struct {
 type layoutFile struct {
 	Folders []Folder          `json:"folders"`
 	Placed  map[string]string `json:"placed"`
+	// Examples: the demo projects were laid in the examples folder once; what the person does with them after is theirs.
+	Examples bool `json:"examples,omitempty"`
+}
+
+// DemoProjects are the onboarding projects every library starts with (cmd/runtime/demo). Each person finds them in
+// one folder of examples, made the first time their layout is read with any of them in the library; a person who
+// moves them out, renames the folder or deletes it does not get it back.
+var DemoProjects = []string{"relay-site", "relay-deck", "relay-video", "relay-ds"}
+
+// ExamplesFolderID is the examples folder's id, the same for everyone.
+const ExamplesFolderID = "f-0000e0a1"
+
+// withExamples lays the demo projects present in the library in the examples folder, once; true when it changed f.
+func (l *Library) withExamples(f *layoutFile) bool {
+	if f.Examples {
+		return false
+	}
+	var present []string
+	for _, id := range DemoProjects {
+		if st, err := os.Stat(l.ArtifactDir(id)); err == nil && st.IsDir() {
+			present = append(present, id)
+		}
+	}
+	if len(present) == 0 {
+		return false
+	}
+	name := locale.Pick("Examples", "Примеры")
+	folder := ""
+	for _, fo := range f.Folders {
+		if fo.ID == ExamplesFolderID || fo.Parent == "" && sameName(fo.Name, name) {
+			folder = fo.ID
+			break
+		}
+	}
+	if folder == "" && len(f.Folders) < FolderMax {
+		folder = ExamplesFolderID
+		f.Folders = append(f.Folders, Folder{ID: folder, Name: name})
+	}
+	if folder != "" {
+		for _, id := range present {
+			if _, placed := f.Placed[id]; !placed {
+				f.Placed[id] = folder
+			}
+		}
+	}
+	f.Examples = true
+	return true
 }
 
 // Layout is a person's folders and where their projects lie (a project not named lies at the top).
@@ -99,6 +146,7 @@ func (l *Library) readLayout(key string) layoutFile {
 	if json.Unmarshal(raw, &f) != nil {
 		return out
 	}
+	out.Examples = f.Examples
 	known := map[string]Folder{}
 	for _, fo := range f.Folders {
 		if folderIDRe.MatchString(fo.ID) && fo.Name != "" {
@@ -163,6 +211,18 @@ func (l *Library) LayoutFor(person string) (Layout, error) {
 		return Layout{}, err
 	}
 	f := l.readLayout(key)
+	if !f.Examples {
+		m := l.lockOf("folders\x00" + key)
+		m.Lock()
+		f = l.readLayout(key)
+		if l.withExamples(&f) {
+			if err := l.writeLayout(key, f); err != nil {
+				m.Unlock()
+				return Layout{}, err
+			}
+		}
+		m.Unlock()
+	}
 	out := Layout{Folders: f.Folders, Placed: f.Placed, Systems: map[string]System{}}
 	for _, a := range l.VisibleToFor(l.ListArtifacts(), person) {
 		if s, ok := l.ReadSystem(a.ID); ok {
