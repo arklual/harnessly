@@ -88,6 +88,9 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 	case wire.ConversationPinCmd:
 		c.rec.Pinned = m.Pinned
 		return c.recResult(now)
+	case wire.ConversationTestCmd:
+		c.rec.Test = m.Test
+		return c.recResult(now)
 	case wire.ConversationAppsCmd:
 		return c.setApps(m.Apps, now)
 	case wire.ConversationMoveCmd:

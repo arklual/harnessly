@@ -1086,6 +1086,8 @@
   },
   "next.sidebar.apps": "Приложения",
   "next.sidebar.tasks": "Задачи и MR",
+  "next.sidebar.testChatsShow": "Показать тестовые чаты",
+  "next.sidebar.testChatsHide": "Скрыть тестовые чаты",
   "next.sidebar.placeFailed": "Не удалось добавить чат в избранное",
   "next.sidebar.groupCreateFailed": "Не удалось создать группу",
   "next.sidebar.groupRenameFailed": "Не удалось переименовать группу",

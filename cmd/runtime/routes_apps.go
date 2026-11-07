@@ -203,7 +203,7 @@ func appRoutes(d deps, c *core) []gate.Route {
 	}
 	installLock(d, reg)
 	installShareGate(d, reg)
-	return appRouteList(d, reg, version, chats)
+	return append(appRouteList(d, reg, version, chats), chatRoutes(d, chats)...)
 }
 
 // decisionRate is how many decisions a launch may journal in a minute.
