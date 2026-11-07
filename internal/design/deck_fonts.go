@@ -19,6 +19,9 @@ import (
 // changes, so the deck looks the same later. Its @font-face is written into the deck's theme stylesheet and the files
 // are the kit's, served at /kit/<kit>/<version>/....
 
+// kitFontFileRe is a safe font file path inside a kit: no quotes, parentheses, spaces or other CSS-significant characters.
+var kitFontFileRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,200}$`)
+
 var kitFontIDRe = regexp.MustCompile(`^kit:([a-z0-9][a-z0-9-]{0,62}):(\d{1,9}\.\d{1,9}\.\d{1,9}(?:-[0-9A-Za-z][0-9A-Za-z.-]{0,40})?):([a-z0-9][a-z0-9-]{0,62})$`)
 
 // KitFontFace is one weight of a kit font: a file inside the kit.
@@ -67,7 +70,7 @@ func readKitFonts(root, kit, version string) []KitFont {
 		var faces []KitFontFace
 		for _, face := range f.Faces {
 			clean := path.Clean(face.File)
-			if clean != face.File || strings.HasPrefix(clean, "../") || path.IsAbs(clean) || face.Weight < 100 || face.Weight > 900 {
+			if clean != face.File || !kitFontFileRe.MatchString(clean) || strings.HasPrefix(clean, "../") || path.IsAbs(clean) || face.Weight < 100 || face.Weight > 900 {
 				continue
 			}
 			if face.Style != "" && face.Style != "normal" && face.Style != "italic" {
