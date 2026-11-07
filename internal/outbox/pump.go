@@ -569,7 +569,11 @@ func (b *Box) UserEntryText(entryID, text string, offset int64, turn *string, no
 }
 
 // takes: a user entry with this text is this message's — all of it, or its start when Claude cut the paste short.
+// A message of pictures alone has no words: an entry of picture references alone is its own.
 func takes(entry, text string) bool {
+	if blankText(text) {
+		return screen.PicturesOnly(entry)
+	}
 	return screen.SameMessage(entry, text) || screen.CutShort(entry, text)
 }
 

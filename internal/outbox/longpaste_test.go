@@ -59,3 +59,30 @@ func TestASteeredPasteClaudeNeverTakesIsStalledAfterItsEnters(t *testing.T) {
 		t.Fatalf("stalled only after %v", took)
 	}
 }
+
+// HRN-841. 07.11: a steered message of a picture alone was read by Claude (its queued_command «[Image #29]»), yet the
+// page said «in the agent's queue» for 30 minutes: no words, so no entry was taken for it. An entry of picture
+// references alone is its.
+func TestASteeredPictureAloneIsTakenByItsPictureEntry(t *testing.T) {
+	r := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), wire.StateWorking)
+	r.leaves()
+	pic := wire.AttachmentRef{ID: "att-1", Name: "shot.png", Kind: wire.AttachmentImage, Mime: "image/png"}
+	ch, code := r.box.Send(Draft{ClientID: "p", Mode: wire.ModeSteer, Kind: wire.KindPrompt,
+		Attachments: []wire.AttachmentRef{pic}, Images: []string{"/up/shot.png"}}, r.agent.State, r.clock.Now())
+	r.record(ch)
+	if code != "" {
+		t.Fatal(code)
+	}
+	r.pump()
+	if st := r.state("p"); st.K != wire.MsgInInput {
+		t.Fatalf("p: %s %v", r.trail("p"), r.typed())
+	}
+	if id, _ := r.box.UserEntryText("c:bbbb#0", "a words entry of someone else", 1<<40, nil, r.clock.Now()); id != "" {
+		t.Fatalf("an entry with words took it: %s", id)
+	}
+	id, ch := r.box.UserEntryText("c:aaaa#0", "[Image #29]", 1<<40, nil, r.clock.Now())
+	r.record(ch)
+	if id != "p" || r.state("p").K != wire.MsgAccepted {
+		t.Fatalf("%q %s", id, r.trail("p"))
+	}
+}
