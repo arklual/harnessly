@@ -19,7 +19,6 @@ import { siteUrlOf } from '@/next/features/pane/frame-bridge';
 import {
   addAnnotation,
   annotationAnchors,
-  annotationWords,
   editAnnotation,
   removeAnnotation,
   type IAnnotation,
@@ -31,7 +30,7 @@ import { LINK_PLACE, linkPlace, openOutside } from '@/next/features/chat/pane-si
 import { paneSitesSnapshot } from '@/next/stores/pane-sites';
 import { followsRedirect, makeHops } from '@/next/features/pane/redirect-hop';
 import { appConfig } from '@/platform/config';
-import { draftsStore, setDraft } from '@/next/stores/drafts';
+import { addDraftAnnotations, draftsStore, setDraft } from '@/next/stores/drafts';
 import { toast } from '@/next/ui/toast';
 import { fetchSlotTarget, mintFillToken, VaultError } from '@/next/core/net/vault';
 import { useVaultEntries } from '@/next/stores/vault-entries';
@@ -433,15 +432,12 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
     setEditing(null);
   };
   const sendMarks = () => {
-    toChat(
-      annotationWords(marks, (from) => pageUrl(from) ?? from, {
-        annotation: t('next.pane.annot.words.annotation'),
-        element: t('next.pane.pick.words.element'),
-        component: t('next.pane.pick.words.component'),
-        comment: t('next.pane.pick.words.comment'),
-      }),
+    // Each mark is a chip in the field, its page address as the person sees it (the draft keeps no frame addresses).
+    const added = addDraftAnnotations(
+      conv.id,
+      marks.map((a) => ({ ...a, url: pageUrl(a.url) ?? a.url })),
     );
-    toast(t('next.pane.annot.sent'));
+    toast(t(added < marks.length ? 'next.pane.annot.limitField' : 'next.pane.annot.sent'));
     // The marks fade where they stand, then the list is cleared and the bar leaves.
     setSending(true);
     window.setTimeout(() => {

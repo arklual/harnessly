@@ -28,6 +28,26 @@ export const addAnnotation = (
 ): IAnnotation[] =>
   list.length >= MAX_ANNOTATIONS ? [...list] : [...list, { ...picked, id: nextId(), comment }];
 
+/**
+ * The marks of a send, put after the notes a draft already holds: each gets a name of its own (the page's marks start
+ * from a1 again on every reload), at most MAX_ANNOTATIONS in all. `added` is how many fitted.
+ */
+export const appendAnnotations = (
+  have: readonly IAnnotation[],
+  marks: readonly IAnnotation[],
+): { list: IAnnotation[]; added: number } => {
+  const room = Math.max(0, MAX_ANNOTATIONS - have.length);
+  const take = marks.slice(0, room).map((a) => ({ ...a, id: draftNoteId() }));
+  return { list: [...have, ...take], added: take.length };
+};
+
+let noteSeq = 0;
+/** A name for a note in a draft: unique across reloads, so a note sent later never meets an older one by name. */
+const draftNoteId = (): string => {
+  noteSeq += 1;
+  return `n${Date.now().toString(36)}${noteSeq}`;
+};
+
 export const editAnnotation = (list: readonly IAnnotation[], id: string, comment: string): IAnnotation[] =>
   list.map((a) => (a.id === id ? { ...a, comment } : a));
 
@@ -35,7 +55,8 @@ export const removeAnnotation = (list: readonly IAnnotation[], id: string): IAnn
   list.filter((a) => a.id !== id);
 
 /** The number a mark shows: 1, 2, 3… by its place in the list; 0 for a mark that is not there. */
-export const numberOf = (list: readonly IAnnotation[], id: string): number => list.findIndex((a) => a.id === id) + 1;
+export const numberOf = (list: readonly IAnnotation[], id: string): number =>
+  list.findIndex((a) => a.id === id) + 1;
 
 /** The blocks the bridge follows for the marks. */
 export const annotationAnchors = (list: readonly IAnnotation[]): IAnchorItem[] =>
