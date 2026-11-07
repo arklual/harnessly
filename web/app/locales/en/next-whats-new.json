@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-07i.tidyMenu.title": "A shorter menu on the left",
+  "next.whatsNew.2026-11-07i.tidyMenu.text": "Sinopia and Apps no longer unfold their lists by themselves: the latest open by the arrow. «More» is a menu beside the item. The footer keeps the profile and the notification bell; theme and machines are in settings.",
+  "next.whatsNew.2026-11-07i.fullTitle.title": "A chat’s whole title",
+  "next.whatsNew.2026-11-07i.fullTitle.text": "Point at a cut title in the list to see it whole.",
   "next.whatsNew.2026-11-07h.longMessages.title": "Long messages reach the agent",
   "next.whatsNew.2026-11-07h.longMessages.text": "A very long text goes to the agent as a file: the chat shows its start and the file with the whole message. The queue joins messages only up to a sane length, the rest follow one by one. A message the agent still does not take comes back to the queue marked at once instead of hanging «in the agent’s queue».",
   "next.whatsNew.2026-11-07g.kitFile.title": "A design system as one file",

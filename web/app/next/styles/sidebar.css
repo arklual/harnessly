@@ -1907,9 +1907,22 @@ button.hx-project__add {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.hx-user__theme {
+.hx-user__bell {
+  position: relative;
   flex: none;
-  transition: opacity 260ms ease 120ms;
+  margin-left: auto;
+}
+/* Something in the notification centre is unread: one accent dot on the bell. */
+.hx-user__dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hx-accent);
+  box-shadow: 0 0 0 2px var(--hx-bg-side, var(--hx-bg-app));
+  animation: hx-plus-in 200ms var(--hx-ease-out) backwards;
 }
 
 /* Chats started by one prompt on several models: the prompt names the group, each chat below it is a model. */
