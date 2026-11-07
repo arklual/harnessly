@@ -724,9 +724,12 @@ const DesignCard = memo(
       tabIndex={0}
       role="button"
       aria-label={card.title}
-      onClick={(event) =>
-        selecting || event.shiftKey || event.metaKey || event.ctrlKey ? onSelect(card) : onOpen(card.id)
-      }
+      onClick={(event) => {
+        // The card's «…» menu sits in a portal, yet React bubbles its clicks here: a menu item must not open or toggle the card.
+        if (!event.currentTarget.contains(event.target as Node)) return;
+        if (selecting || event.shiftKey || event.metaKey || event.ctrlKey) onSelect(card);
+        else onOpen(card.id);
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Enter' && event.target === event.currentTarget) {
           if (selecting) onSelect(card);
