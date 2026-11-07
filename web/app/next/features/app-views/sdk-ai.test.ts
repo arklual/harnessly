@@ -43,7 +43,9 @@ describe('the model and the agent through the SDK', () => {
     const ai = vi.fn(async () => ({ text: 'Париж', usd: 0.001, spentToday: 0.001, budget: 0.5 }));
     const agentsRun = vi.fn(async () => ({ id: 'tab-new' }));
     const { hl } = await view(['ai', 'agents.run'], { ai, agentsRun });
-    await expect(hl.ai.complete('Столица?', { model: 'smart', maxTokens: 50 })).resolves.toMatchObject({ text: 'Париж' });
+    await expect(hl.ai.complete('Столица?', { model: 'smart', maxTokens: 50 })).resolves.toMatchObject({
+      text: 'Париж',
+    });
     expect(ai).toHaveBeenCalledWith({ prompt: 'Столица?', system: '', maxTokens: 50, model: 'smart' });
     await expect(hl.agents.run('Проверь тесты', { title: 'Тесты' })).resolves.toEqual({ id: 'tab-new' });
     expect(agentsRun).toHaveBeenCalledWith({ prompt: 'Проверь тесты', title: 'Тесты' });
