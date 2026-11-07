@@ -36,6 +36,7 @@ import {
 import { logCall, logKey } from '@/next/features/app-views/bridge-log';
 import { pageOffer } from '@/next/features/app-views/page-tools';
 import { askConfirm } from '@/next/features/app-views/confirm';
+import { hostKeys } from '@/next/features/app-views/host-keys';
 import { watchLoads } from '@/next/features/app-views/frame-loads';
 import { chatOf, useHostHandlers } from '@/next/features/app-views/host-handlers';
 import { conversationsStore, useConversation } from '@/next/stores/conversations';
@@ -462,7 +463,10 @@ const AppFrame = ({
         latest.current.onSinopiaCall?.(method, params);
         return result;
       },
-      toast: (text) => void toast(app.name, { description: text }),
+      // A frame's toast is signed with the app's name: its words are the second line, never the host's own title.
+      toast: (text, { tone, description }) =>
+        void toast(app.name, { tone, description: description ? `${text} — ${description}` : text }),
+      ...hostKeys(() => document.activeElement === frame),
       resize: (h) => setHeight(Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, h))),
       ...work,
       // The host's own come last: the chat binding may read the chat or run a flow where a default has no way to.

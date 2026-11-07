@@ -296,3 +296,25 @@ export const deckGateway = (runtime: () => Runtime, project: () => string): IDec
     stubAccess,
   };
 };
+
+/**
+ * The person's word on an app installed with the CLI (HRN-849: such an install waits for it): what the install screen
+ * does on «Установить», from the page's session — the access the machine lists, granted as shown.
+ */
+export const agreeApp = async (p: Page, id: string): Promise<void> => {
+  const got = await p.evaluate(async (id) => {
+    const list = (await (await fetch('/api/platform/installed-apps')).json()) as {
+      apps: { id: string; version: string; consent?: boolean; access?: { key: string }[] }[];
+    };
+    const app = list.apps.find((a) => a.id === id);
+    if (!app) return `no app ${id}`;
+    if (!app.consent) return 'ok';
+    const res = await fetch('/api/platform/apps/consent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, version: app.version, access: (app.access ?? []).map((a) => a.key) }),
+    });
+    return res.ok ? 'ok' : `${res.status} ${await res.text()}`;
+  }, id);
+  if (got !== 'ok') throw new Error(`consent to ${id}: ${got}`);
+};

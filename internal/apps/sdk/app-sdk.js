@@ -247,6 +247,7 @@ export async function connect(options = {}) {
       case 'harnessly/notifications/files-changed':
       case 'harnessly/notifications/terminal-output':
       case 'harnessly/notifications/terminal-exit':
+      case 'harnessly/notifications/key':
         emit(m.method.slice('harnessly/notifications/'.length), m.params);
         break;
       case 'harnessly/notifications/tool-call':
@@ -525,9 +526,34 @@ export async function connect(options = {}) {
     },
   };
   hl.ui = {
-    toast: (text) => request('harnessly/ui.toast', { text }).then(() => undefined),
+    // A tone (info, success, warning, error) and a second line are optional; an older host shows the words alone.
+    toast: (text, { tone, description } = {}) =>
+      request('harnessly/ui.toast', { text, ...(tone ? { tone } : {}), ...(description ? { description } : {}) }).then(() => undefined),
     // A person decides in their own time.
     confirm: (text) => request('harnessly/ui.confirm', { text }, { timeout: 0 }).then((r) => r.ok),
+  };
+  // The host's shortcut commands of a screen (deck, video, site, pictures, files), on the keys the person set for them:
+  // the view runs them while it is up (HRN-808). A press inside the view's own frame is the view's; hl.keys.press passes
+  // one on to the host, which runs it only while the frame has the focus.
+  const keyScopes = new Map();
+  hl.keys = {
+    on: (scope, handlers) => {
+      keyScopes.get(scope)?.();
+      const off = hl.on('key', (p) => {
+        if (typeof p?.command === 'string' && p.command.startsWith(`${scope}.`)) handlers[p.command]?.(p.chord);
+      });
+      const stop = () => {
+        if (keyScopes.get(scope) !== stop) return Promise.resolve();
+        keyScopes.delete(scope);
+        off();
+        return request('harnessly/keys.off', { scope }).then(() => undefined);
+      };
+      keyScopes.set(scope, stop);
+      const ready = request('harnessly/keys.on', { scope, commands: Object.keys(handlers) });
+      return Object.assign(stop, { ready: ready.then(() => undefined) });
+    },
+    press: (chord, { typing = false } = {}) => request('harnessly/keys.press', { chord, typing }).then((r) => r.ran === true),
+    hints: (commands) => request('harnessly/keys.hints', { commands }).then((r) => r.hints),
   };
   // An onboarding step tells the host it is finished; other slots ignore it.
   hl.slot = { done: () => request('harnessly/slot.done', {}).then(() => undefined) };

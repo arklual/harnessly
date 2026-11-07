@@ -36,6 +36,14 @@ export const RELEASES = [
     ],
   },
   {
+    id: '2026-11-07t',
+    items: [
+      { key: 'sinopiaSees', icon: 'eye' },
+      { key: 'sinopiaHands', icon: 'presentation' },
+      { key: 'appKeys', icon: 'keyboard' },
+    ],
+  },
+  {
     id: '2026-11-07s',
     items: [
       { key: 'appRun', icon: 'terminal' },

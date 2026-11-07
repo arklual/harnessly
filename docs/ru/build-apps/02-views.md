@@ -165,7 +165,10 @@ body { margin: 0; background: var(--t-bg); color: var(--t-text); font: 14px/1.45
 | `hl.agents.run(prompt, {title})` | `agents.run` | Задача в новом чате под этим: `{id}` |
 | `hl.secrets.put(name, value, {shared})` | `secrets.write[:<имя>]` | Положить значение в сейф без чтения: `{created}`. См. [Сейф](#сейф) |
 | `hl.ui.confirm(text)` | нет | Диалог с настоящим именем приложения в заголовке. **Возвращает boolean.** До 500 символов; время не ограничено |
-| `hl.ui.toast(text)` | нет | Уведомление до 500 символов |
+| `hl.ui.toast(text, {tone, description})` | нет | Уведомление до 500 символов; тон `info`, `success`, `warning` или `error` и вторая строка — по желанию |
+| `hl.keys.on(scope, handlers)` | нет | Команды клавиш экрана хоста (`deck`, `video`, `site`, `pictures`, `files`) на клавишах человека, пока вид открыт; возвращает функцию, которая это прекращает |
+| `hl.keys.press(chord)` | нет | Передать хосту клавишу, нажатую в виде; срабатывает, только пока фокус во фрейме |
+| `hl.keys.hints(commands)` | нет | Как хост пишет клавишу человека для каждой команды |
 | `hl.notify(text)` | `notify` | То же уведомление, до 2000 символов |
 | `hl.resize(height)` | нет | Высота карточки (карточки отправляют её сами) |
 | `hl.sinopia.*` | `sinopia.*` | См. [Sinopia](04-sinopia.md) |

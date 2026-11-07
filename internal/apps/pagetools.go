@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -317,6 +318,23 @@ func (p *PageTools) Answer(conv, id string, a PageAnswer) error {
 	default:
 	}
 	return nil
+}
+
+// PageApp is the manifest of an app whose page may offer tools and context in a chat: a builtin app's (Sinopia runs in
+// the host's page wherever a document is open, and is on in no chat's list), or an installed app on in the chat. nil
+// for any other.
+func PageApp(id string, enabled []string, reg *Registry) *Manifest {
+	if m := builtinOf(id); m != nil {
+		return m
+	}
+	if reg == nil || !slices.Contains(enabled, id) {
+		return nil
+	}
+	in, err := reg.Get(id)
+	if err != nil {
+		return nil
+	}
+	return in.Manifest
 }
 
 // PageReportAllowed keeps of a report what the app may offer: tools need tools.page, the context context.publish.

@@ -175,7 +175,10 @@ body { margin: 0; background: var(--t-bg); color: var(--t-text); font: 14px/1.45
 | `hl.agents.run(prompt, {title})` | `agents.run` | A task in a new chat under this one: `{id}` |
 | `hl.secrets.put(name, value, {shared})` | `secrets.write[:<name>]` | Put a value into the safe, never read back: `{created}`. See [The safe](#the-safe) |
 | `hl.ui.confirm(text)` | none | A dialog titled with the app's real name. **Resolves a boolean.** Up to 500 characters; never times out |
-| `hl.ui.toast(text)` | none | A notice, up to 500 characters |
+| `hl.ui.toast(text, {tone, description})` | none | A notice, up to 500 characters; tone `info`, `success`, `warning` or `error` and a second line are optional |
+| `hl.keys.on(scope, handlers)` | none | Run the host's shortcut commands of a screen (`deck`, `video`, `site`, `pictures`, `files`) on the person's own keys while the view is up; returns the function that stops it |
+| `hl.keys.press(chord)` | none | Pass a key pressed in the view on to the host; it runs only while the frame has the focus |
+| `hl.keys.hints(commands)` | none | How the host writes the person's key of each command |
 | `hl.notify(text)` | `notify` | The same notice, up to 2000 characters |
 | `hl.resize(height)` | none | The height of a card (sent by itself for cards) |
 | `hl.sinopia.*` | `sinopia.*` | See [Sinopia](04-sinopia.md) |

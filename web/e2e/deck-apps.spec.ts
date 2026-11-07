@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, type Frame, type Page, test } from '@playwright/test';
 
-import { makeSlides } from './deck-rig';
+import { agreeApp, makeSlides } from './deck-rig';
 import { type Runtime, startRuntime } from './runtime';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -70,6 +70,7 @@ test('1. a slide with a long text gets a mark on the block and the panel counts 
   await setup.locator('input[name=confirm]').fill(PASSWORD);
   await setup.locator('button[type=submit]').click();
   await expect(page.locator('.hx-app')).toBeVisible();
+  await agreeApp(page, 'harnessly.deck-lint');
 
   const made = await page.evaluate(async () => {
     const res = await fetch('/api/v2/designly/create', {

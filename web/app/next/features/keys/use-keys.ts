@@ -88,6 +88,10 @@ const register = (entry: IKeyEntry): (() => void) => {
   };
 };
 
+/** The same as useKeys outside React: a view of an app runs a screen's actions until the returned function is called. */
+export const listenKeys = (scope: TKeyScope, handlers: () => TKeyHandlers): (() => void) =>
+  register({ scope, handlers });
+
 /** While `on`, the screen runs these actions (by id) on their shortcuts. */
 export const useKeys = (scope: TKeyScope, handlers: TKeyHandlers, on = true) => {
   const latest = useRef(handlers);

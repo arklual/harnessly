@@ -10,7 +10,9 @@
     "app"
   ],
   "permissions": [
-    "chat.prompt"
+    "chat.prompt",
+    "tools.page",
+    "context.publish"
   ],
   "aliases": [
     {
@@ -55,7 +57,7 @@
     }
   ],
   "backend": {
-    "instructions": "The sinopia_* tools read and change the Sinopia document the editor shows beside this chat, for the apps that work in it.",
+    "instructions": "The sinopia_* tools read and change the Sinopia document the editor shows beside this chat, for the apps that work in it. While the person has the document open, page_tools (app harnessly.sinopia) says what the editor shows — the document, the board or slide on screen, the selection — and lists the editor's own tools (go to a slide, select, show a node); call them with page_call.",
     "tools": [
       {
         "name": "sinopia_document",

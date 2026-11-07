@@ -224,7 +224,17 @@ export interface IBridgeHandlers {
    * which the frame cannot draw or answer, so the agent never gets more through an app than the person allowed.
    */
   elevate?: (method: string, detail: string) => Promise<boolean>;
-  toast?: (text: string) => void;
+  toast?: (text: string, options: IToastOptions) => void;
+  /**
+   * While the view is up, it runs the host's shortcut commands of a screen (keys.on): the host asks `handlers` on every
+   * press of the person's keys for them; a handler that answers false leaves the press to the screen below. Returns
+   * the function that stops it.
+   */
+  keys?: (scope: TAppKeyScope, handlers: () => TAppKeyHandlers) => () => void;
+  /** A key pressed inside the view, run as the host's shortcut; true when one ran. */
+  keyPress?: (chord: string, typing: boolean) => boolean;
+  /** The keys the person has for the host's commands, as the host writes them. */
+  keyHints?: (commands: readonly string[]) => Record<string, string | null>;
   /** A slot view (an onboarding step) says it is finished. */
   slotDone?: () => void;
   confirm?: (text: string) => Promise<boolean>;
@@ -241,6 +251,22 @@ export interface IBridgeHandlers {
   openLink?: (url: string) => void;
   resize?: (height: number) => void;
 }
+
+/** The tone of a toast (harnessly/ui.toast). */
+export const TOAST_TONES = ['info', 'success', 'warning', 'error'] as const;
+export type TToastTone = (typeof TOAST_TONES)[number];
+export interface IToastOptions {
+  tone?: TToastTone;
+  description?: string;
+}
+
+/** The screens whose shortcut commands a view may run (keys.on); the host's global ones and the composer's are not. */
+export const APP_KEY_SCOPES = ['deck', 'video', 'site', 'pictures', 'files'] as const;
+export type TAppKeyScope = (typeof APP_KEY_SCOPES)[number];
+/** A command's handler: false when the press is not the view's after all. */
+export type TAppKeyHandlers = Partial<Record<string, (chord: string) => void | false>>;
+const KEY_COMMAND = /^[a-z]+\.[A-Za-z0-9]{1,40}$/;
+const MAX_KEY_COMMANDS = 64;
 
 export type TFilesOp = 'list' | 'search' | 'watch' | 'unwatch';
 export type TGitOp = 'status' | 'diff' | 'log';
@@ -337,6 +363,8 @@ export interface IBridgeOptions {
    * bridge with `call`, and every call goes through the same rights, checks and limits as a frame's.
    */
   inProcess?: boolean;
+  /** A builtin app hears the bridge's notifications here (a call of its page tool, a key), in the same process. */
+  onNotify?: (method: string, params: unknown) => void;
 }
 
 export interface IBridgeLogEntry {
@@ -453,6 +481,11 @@ export class AppBridge {
   }
 
   private send(message: unknown): void {
+    if (this.opts.inProcess === true) {
+      if (!this.disposed && isRecord(message) && typeof message.method === 'string')
+        this.opts.onNotify?.(message.method, message.params);
+      return;
+    }
     if (this.port) this.port.postMessage(message);
     else this.opts.frame()?.postMessage(message, this.replyTo);
   }
@@ -509,7 +542,33 @@ export class AppBridge {
     if (this.initialized) this.notify('ui/notifications/host-context-changed', hostContextOf(next));
   }
 
+  /** The screens whose shortcut commands the view runs now, with the function that stops each. */
+  private keyScopes = new Map<TAppKeyScope, () => void>();
+
+  /**
+   * A builtin app runs a screen's shortcut commands with its own handlers, in the same process: the press is answered
+   * at once, so a handler may still leave it to the screen below. Checked as harnessly/keys.on is.
+   */
+  listenKeys(scope: TAppKeyScope, handlers: () => TAppKeyHandlers): () => void {
+    if (this.opts.inProcess !== true || this.disposed) return () => undefined;
+    return this.startKeys(scope, handlers);
+  }
+
+  private startKeys(scope: TAppKeyScope, handlers: () => TAppKeyHandlers): () => void {
+    if (!APP_KEY_SCOPES.includes(scope)) throw new BridgeError('invalid_params', `scope is ${APP_KEY_SCOPES.join(', ')}`);
+    this.keyScopes.get(scope)?.();
+    const stop = this.need('keys')(scope, handlers);
+    const off = () => {
+      if (this.keyScopes.get(scope) !== off) return;
+      this.keyScopes.delete(scope);
+      stop();
+    };
+    this.keyScopes.set(scope, off);
+    return off;
+  }
+
   dispose(): void {
+    for (const off of [...this.keyScopes.values()]) off();
     this.disposed = true;
     for (const term of this.terminals.values()) term.close();
     this.terminals.clear();
@@ -1032,9 +1091,38 @@ export class AppBridge {
         for (const k of held) this.heard.add(k);
         return { kinds: [...this.heard] };
       }
-      case 'harnessly/ui.toast':
-        this.need('toast')(str('text', 500));
+      case 'harnessly/ui.toast': {
+        const tone = typeof p.tone === 'string' && (TOAST_TONES as readonly string[]).includes(p.tone) ? (p.tone as TToastTone) : undefined;
+        const description = typeof p.description === 'string' && p.description !== '' ? p.description.slice(0, 500) : undefined;
+        this.need('toast')(str('text', 500), { ...(tone ? { tone } : {}), ...(description ? { description } : {}) });
         return {};
+      }
+      case 'harnessly/keys.on': {
+        const scope = str('scope', 20) as TAppKeyScope;
+        const list = Array.isArray(p.commands) ? p.commands : [];
+        if (list.length === 0 || list.length > MAX_KEY_COMMANDS)
+          throw new BridgeError('invalid_params', `commands: 1 to ${MAX_KEY_COMMANDS} command ids`);
+        const handlers: TAppKeyHandlers = {};
+        for (const c of list) {
+          // A view runs the commands of the screen it names, not another's.
+          if (typeof c !== 'string' || !KEY_COMMAND.test(c) || !c.startsWith(`${scope}.`))
+            throw new BridgeError('invalid_params', `a command is ${scope}.<name>`);
+          handlers[c] = (chord) => this.notify('harnessly/notifications/key', { command: c, chord });
+        }
+        this.startKeys(scope, () => handlers);
+        return {};
+      }
+      case 'harnessly/keys.off':
+        this.keyScopes.get(str('scope', 20) as TAppKeyScope)?.();
+        return {};
+      case 'harnessly/keys.press':
+        return { ran: this.need('keyPress')(str('chord', 60), p.typing === true) };
+      case 'harnessly/keys.hints': {
+        const list = Array.isArray(p.commands) ? p.commands : [];
+        if (list.length > MAX_KEY_COMMANDS || list.some((c) => typeof c !== 'string' || !KEY_COMMAND.test(c)))
+          throw new BridgeError('invalid_params', 'commands are command ids (deck.next)');
+        return { hints: this.need('keyHints')(list as string[]) };
+      }
       case 'harnessly/slot.done':
         this.need('slotDone')();
         return {};

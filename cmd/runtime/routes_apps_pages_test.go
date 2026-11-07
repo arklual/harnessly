@@ -79,6 +79,20 @@ func TestAppPageRoutes(t *testing.T) {
 	if code, _ := call("POST", platformAPI+"/apps/page-tools", `{"conversation":"tab-9","apps":[]}`, page); code != http.StatusNotFound {
 		t.Fatalf("unknown chat: %d", code)
 	}
+	// Sinopia is the host's own (HRN-808): its page offers tools and its screen in a chat it is on in no list of.
+	builtin := `{"conversation":"tab-2","apps":[{"app":"harnessly.sinopia","tools":[{"name":"show_board","description":"Show"}],"context":{"board":{"number":2}}}]}`
+	if code, body := call("POST", platformAPI+"/apps/page-tools", builtin, page); code != http.StatusOK || !strings.Contains(body, `"kept":1`) {
+		t.Fatalf("builtin report: %d %s", code, body)
+	}
+	var sinopia *apps.PageReport
+	for _, r := range appPages.Offered("tab-2") {
+		if r.App == "harnessly.sinopia" {
+			sinopia = &r
+		}
+	}
+	if sinopia == nil || len(sinopia.Tools) != 1 || string(sinopia.Context) != `{"board":{"number":2}}` {
+		t.Fatalf("builtin offered: %+v", sinopia)
+	}
 }
 
 // A view the app's own server hosts gets a session and its address, not a path on the view server (delivery mode remote).

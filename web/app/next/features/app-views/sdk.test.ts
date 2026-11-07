@@ -26,6 +26,10 @@ interface IHl {
   protocol: number;
   has: (name: string) => boolean;
   refused: (v: unknown) => boolean;
+  ui: { toast: (t: string, o?: { tone?: string }) => Promise<void> };
+  keys: {
+    on: (scope: string, h: Record<string, (chord: string) => void>) => (() => Promise<void>) & { ready: Promise<void> };
+  };
 }
 
 const view = async (
@@ -88,6 +92,27 @@ describe('@harnessly/app-sdk against the bridge, through the shim', () => {
     expect(answer).toMatchObject({ error: 'denied', code: 'permission_denied' });
     expect(hl.refused(answer)).toBe(true);
     expect(hl.refused([])).toBe(false);
+  });
+
+  it('runs the host’s shortcut commands of a screen and toasts with a tone (HRN-808)', async () => {
+    let handlers: (() => Record<string, ((chord: string) => void | false) | undefined>) | null = null;
+    const toast = vi.fn();
+    const { hl } = await view([], {
+      toast,
+      keys: (_scope, h) => {
+        handlers = h;
+        return () => undefined;
+      },
+    });
+    expect(hl.has('keys.on')).toBe(true);
+    await hl.ui.toast('Готово', { tone: 'success' });
+    expect(toast).toHaveBeenCalledWith('Готово', { tone: 'success' });
+    const heard: string[] = [];
+    const stop = hl.keys.on('deck', { 'deck.next': (chord: string) => heard.push(chord) });
+    await stop.ready;
+    handlers!()['deck.next']?.('ArrowRight');
+    await vi.waitFor(() => expect(heard).toEqual(['ArrowRight']));
+    await stop();
   });
 
   it('is told of a changed context', async () => {

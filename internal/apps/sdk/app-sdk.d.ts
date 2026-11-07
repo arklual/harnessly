@@ -385,7 +385,29 @@ export interface Harnessly {
   preview: { open(port: number, options?: { path?: string }): Promise<void> };
   /** The chat's events: needs `events:<kind>` for each kind. Gives the function that stops hearing. */
   events: { on(kind: EventKind, fn: (event: ChatEvent) => void): Promise<() => void> };
-  ui: { toast(text: string): Promise<void>; confirm(text: string): Promise<boolean> };
+  ui: {
+    /** A short message; `tone` and `description` (a second line) since HRN-808 — an older host shows the words alone. */
+    toast(text: string, options?: { tone?: 'info' | 'success' | 'warning' | 'error'; description?: string }): Promise<void>;
+    confirm(text: string): Promise<boolean>;
+  };
+  /**
+   * The host's shortcut commands of a screen (`deck`, `video`, `site`, `pictures`, `files`), on the keys the person set
+   * for them in Settings (HRN-808). Ask `hl.has('keys.on')` first: an older host has none.
+   */
+  keys: {
+    /**
+     * Run the screen's commands (`deck.next`, `video.toggle`…) while the view is up: a handler is called with the key
+     * pressed. Returns the function that stops it; its `ready` resolves once the host took the commands.
+     */
+    on(
+      scope: 'deck' | 'video' | 'site' | 'pictures' | 'files',
+      handlers: Record<string, (chord: string) => void>,
+    ): (() => Promise<void>) & { ready: Promise<void> };
+    /** Pass a key pressed inside the view on to the host; it runs only while the frame has the focus. */
+    press(chord: string, options?: { typing?: boolean }): Promise<boolean>;
+    /** How the host writes the person's key of each command, null for one with none. */
+    hints(commands: string[]): Promise<Record<string, string | null>>;
+  };
   /** Slot views: an onboarding step calls done() when the person has finished it. */
   slot: { done(): Promise<void> };
   /** The Document API of Sinopia; only in a view with target `sinopia.<kind>` and the matching `sinopia.*` rights. */

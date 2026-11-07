@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, type Frame, type Page, test } from '@playwright/test';
 
-import { makeSlides, SLIDES } from './deck-rig';
+import { agreeApp, makeSlides, SLIDES } from './deck-rig';
 import { type Runtime, startRuntime } from './runtime';
 
 const OUT = process.env.SINOPIA_PERF ?? '';
@@ -67,7 +67,7 @@ const PROBE = () => {
 let rt: Runtime;
 let page: Page;
 let project = '';
-const result: Record<string, number[]> = { deck: [], heading: [], panel: [], slide: [], select: [] };
+const result: Record<string, number[]> = { deck: [], heading: [], panel: [], slide: [], select: [], selectRetries: [] };
 
 const marks = async (p: Page): Promise<[string, number][]> => {
   const out: [string, number][] = [];
@@ -117,6 +117,17 @@ test.beforeAll(async ({ browser }) => {
   });
   page = await browser.newPage();
   await page.addInitScript(PROBE);
+  // A slow machine, for chasing a race: SINOPIA_PERF_CPU=<rate> slows the page's own process down that many times.
+  const cpu = Number(process.env.SINOPIA_PERF_CPU ?? 0);
+  if (cpu > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: cpu });
+  // A loaded runtime: SINOPIA_PERF_LAG=<ms> holds every answer of the editor's state up to that long, so they may cross.
+  const lag = Number(process.env.SINOPIA_PERF_LAG ?? 0);
+  if (lag > 0)
+    await page.route('**/apps/sinopia/state**', async (route) => {
+      const res = await route.fetch();
+      await new Promise((r) => setTimeout(r, Math.random() * lag));
+      await route.fulfill({ response: res });
+    });
 });
 
 test.afterAll(async () => {
@@ -132,6 +143,7 @@ test('open: the editor, the first heading and the app’s panel', async () => {
   await setup.locator('input[name=confirm]').fill(PASSWORD);
   await setup.locator('button[type=submit]').click();
   await expect(page.locator('.hx-app')).toBeVisible();
+  await agreeApp(page, 'harnessly.deck-lint');
   const made = await page.evaluate(async () => {
     const res = await fetch('/api/v2/designly/create', {
       method: 'POST',
@@ -194,11 +206,25 @@ test('select: a block pressed on the slide brings the app’s bar', async () => 
   for (let r = 0; r < ROUNDS; r++) {
     const frame = await slideFrame(page);
     await clear(page);
-    await frame.locator('p').click();
-    await expect(page.locator('.hx-sinopia__bar')).toBeVisible({ timeout: 10_000 });
+    // On a loaded machine a press now and then brings no bar (seen in 3 runs of 6 at load 18; not caught locally with
+    // the page's CPU slowed 8 times, nor with the runtime's answers held up to 1.5 s). The press is made again then,
+    // counted in `selectRetries`, and the time is taken from the press that brought the bar, so a slow answer still
+    // shows in the numbers and a lost press does not stop the measurement.
+    let tries = 0;
+    for (;;) {
+      await frame.locator('p').click();
+      const shown = await expect(page.locator('.hx-sinopia__bar'))
+        .toBeVisible({ timeout: 5_000 })
+        .then(() => true, () => false);
+      if (shown) break;
+      tries += 1;
+      if (tries > 3) throw new Error('the bar did not come after four presses');
+    }
+    result.selectRetries.push(tries);
     await page.waitForTimeout(50);
     const list = await marks(page);
-    const down = after(list, 'down', 0);
+    const downs = list.filter(([k]) => k === 'down');
+    const down = downs.length > 0 ? downs[downs.length - 1][1] : Number.NaN;
     result.select.push(after(list, 'bar:1', down) - down);
     await frame.locator('main').click({ position: { x: 1800, y: 1000 } });
     await expect(page.locator('.hx-sinopia__bar')).toHaveCount(0, { timeout: 10_000 });

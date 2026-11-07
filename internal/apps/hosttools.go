@@ -183,6 +183,14 @@ func (t HostTools) Call(ctx context.Context, name string, args *jsvalue.Object) 
 	if name == "page_tools" {
 		return t.pageTools(args)
 	}
+	// A builtin app (Sinopia) is on wherever its page is open: its page tools need no install in the chat.
+	if name == "page_call" {
+		if v, _ := args.Get("app"); v != nil {
+			if id, _ := v.(string); IsBuiltin(id) {
+				return t.pageCall(ctx, Installed{ID: id, Manifest: builtinOf(id)}, args)
+			}
+		}
+	}
 	enabled := t.Enabled()
 	if len(enabled) == 0 {
 		return refuse("no app is on in this chat")
@@ -410,14 +418,14 @@ func (t HostTools) pageTools(args *jsvalue.Object) *jsvalue.Object {
 	enabled := t.Enabled()
 	out := []PageReport{}
 	for _, r := range t.Pages.Offered(t.Conv) {
-		if !slices.Contains(enabled, r.App) || (only != "" && r.App != only) {
+		if only != "" && r.App != only {
 			continue
 		}
-		in, err := t.Registry.Get(r.App)
-		if err != nil || in.Manifest == nil {
+		m := PageApp(r.App, enabled, t.Registry)
+		if m == nil {
 			continue
 		}
-		if r = PageReportAllowed(in.Manifest, r); len(r.Tools) == 0 && len(r.Context) == 0 {
+		if r = PageReportAllowed(m, r); len(r.Tools) == 0 && len(r.Context) == 0 {
 			continue
 		}
 		if r.Tools == nil {

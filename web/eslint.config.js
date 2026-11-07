@@ -84,12 +84,17 @@ export default tseslint.config(
     },
   },
   {
-    // Sinopia is a builtin app (HRN-808): it writes to the chat through its SDK in the page (app-views/sinopia/host.ts),
-    // not through the host's message commands.
-    files: ['app/next/features/app-views/sinopia/**/*.{ts,tsx}'],
+    // Sinopia is a builtin app (HRN-808): the editor (features/designly, app-views/sinopia) reaches the host through its
+    // SDK in the page — the chat, toasts, keys and windows go through app-views/sinopia/host.ts and its adapters in
+    // features/designly/sdk — not through the host's modules. Extend the list as more of the editor moves.
+    files: ['app/next/features/app-views/sinopia/**/*.{ts,tsx}', 'app/next/features/designly/**/*.{ts,tsx}'],
     ignores: [
       'app/next/features/app-views/sinopia/host.ts',
+      'app/next/features/designly/sdk/**',
+      // The guests' page is a page of its own: it mounts the host's toast area as the shell does.
+      'app/next/features/designly/guest/guest-app.tsx',
       'app/next/features/app-views/sinopia/**/*.test.{ts,tsx}',
+      'app/next/features/designly/**/*.test.{ts,tsx}',
     ],
     rules: {
       'no-restricted-imports': [
@@ -98,11 +103,17 @@ export default tseslint.config(
           ...newInterfaceImports,
           paths: [
             ...newInterfaceImports.paths,
-            {
-              name: '@/next/commands/messages',
-              message:
-                'Sinopia reaches the chat through its SDK (app-views/sinopia/host.ts), as a builtin app.',
-            },
+            ...[
+              ['@/next/commands/messages', 'the chat: hl.chat.send (app-views/sinopia/host.ts)'],
+              ['@/next/ui/toast', 'toasts: designly/sdk/toast (hl.ui.toast)'],
+              ['@/next/features/shell/modal', 'windows: designly/sdk/ui'],
+              ['@/next/features/keys/commands', 'keys: designly/sdk/keys (hl.keys)'],
+              ['@/next/features/keys/use-keys', 'keys: designly/sdk/keys (hl.keys)'],
+              ['@/next/features/keys/keys-help', 'keys: designly/sdk/keys (hl.keys.hints)'],
+            ].map(([name, instead]) => ({
+              name,
+              message: `Sinopia reaches the host through its SDK, as a builtin app: ${instead}.`,
+            })),
           ],
         },
       ],

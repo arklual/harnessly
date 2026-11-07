@@ -46,7 +46,7 @@ Apps of the host's own: they run in the host's page and reach the host through t
 
 | App | Rights | Points | Aliases |
 | --- | --- | --- | --- |
-| `harnessly.sinopia` (Sinopia) | `chat.prompt` | `sinopia.kind`, `sinopia.panel`, `sinopia.selection`, `sinopia.check`, `sinopia.export`, `sinopia.import` | `sinopia.<kind>`, `sinopia.*` |
+| `harnessly.sinopia` (Sinopia) | `chat.prompt`, `tools.page`, `context.publish` | `sinopia.kind`, `sinopia.panel`, `sinopia.selection`, `sinopia.check`, `sinopia.export`, `sinopia.import` | `sinopia.<kind>`, `sinopia.*` |
 
 ## Permissions
 
@@ -143,8 +143,12 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `harnessly/tools.register` | `tools.page` | `hl.tools.register(tool, run)` | Offer the view's tools to the agent; the whole list each time. |
 | `harnessly/tools.result` | `tools.page` | — | The view's answer to an agent's call of its tool (the SDK sends it). |
 | `harnessly/context.publish` | `context.publish` | `hl.publish(data)` | What the view shows, for the agent to read with page_tools. |
-| `harnessly/ui.toast` | — | `hl.ui.toast(text)` | A short message at the bottom of the page. |
+| `harnessly/ui.toast` | — | `hl.ui.toast(text, {tone, description})` | A short message at the bottom of the page; tone info, success, warning or error, and a second line (HRN-808). |
 | `harnessly/ui.confirm` | — | `hl.ui.confirm(text)` | A yes/no question in the host's own dialog. |
+| `harnessly/keys.on` | — | `hl.keys.on(scope, handlers)` | Run the host's shortcut commands of a screen (deck, video, site, pictures, files) while the view is up, on the keys the person set for them: harnessly/notifications/key {command, chord} (HRN-808). |
+| `harnessly/keys.off` | — | `the function hl.keys.on returns` | Stop running a screen's shortcut commands. |
+| `harnessly/keys.press` | — | `hl.keys.press(chord, {typing})` | A key pressed inside the view, run as the host's shortcut would run it; only while the view has the focus. Answers {ran}. |
+| `harnessly/keys.hints` | — | `hl.keys.hints(commands)` | The keys the person has for the host's commands, as the host writes them: {hints: {command: label or null}}. |
 | `harnessly/slot.done` | — | `hl.slot.done()` | A slot view (an onboarding step) says it is finished. |
 | `harnessly/sinopia.document` | `sinopia.read` | `hl.sinopia.document()` | The document the view is shown in. |
 | `harnessly/sinopia.selection` | `sinopia.read` | `hl.sinopia.selection()` | What the person selected. |
