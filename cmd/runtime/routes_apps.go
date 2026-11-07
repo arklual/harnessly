@@ -256,6 +256,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		return out, nil
 	}
 	viewServer := apps.NewViewServer(reg)
+	appViewSessions.Store(viewServer.Sessions)
 	widgets := apps.OpenWidgets(d.DataDir)
 	viewServer.Widgets = widgets
 	storage := apps.OpenStorage(d.DataDir)
