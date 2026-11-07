@@ -1689,8 +1689,12 @@ test('10. a new design opens with its chat; an edit picked on its page goes to t
     await page.mouse.move(end.x, end.y, { steps: 12 });
     await page.mouse.up();
   };
-  await expect(section).toHaveAttribute('data-min', 'true');
-  await page.locator('.hx-island__mini').click();
+  // A design opens with its chat docked on the left (HRN-845); the island is the person's pick, and it stays picked.
+  await expect(section).toHaveAttribute('data-mode', 'chat');
+  await page.locator('.hx-placement__btn').click();
+  await page.getByRole('menuitemradio', { name: /Island/ }).click();
+  await expect(section).toHaveAttribute('data-mode', 'island');
+  if ((await section.getAttribute('data-min')) === 'true') await page.locator('.hx-island__mini').click();
   await expect(section).toHaveAttribute('data-min', 'false');
 
   // ⌘R (Ctrl+R here) reloads the page of the design, as the button's tip says: what the old page kept is gone.

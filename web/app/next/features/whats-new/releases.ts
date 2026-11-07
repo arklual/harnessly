@@ -13,6 +13,8 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-07k',
+    items: [{ key: 'sinopiaChatLeft', icon: 'panel-left' }],
     id: '2026-11-07j',
     items: [
       { key: 'annotate', icon: 'message-square-plus' },
