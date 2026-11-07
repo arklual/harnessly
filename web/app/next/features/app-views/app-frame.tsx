@@ -159,6 +159,8 @@ const AppFrame = ({
   const [opened, setOpened] = useState<IOpened | null>(null);
   const [height, setHeight] = useState(MIN_HEIGHT * 3);
   const [reload, setReload] = useState(0);
+  // The address the frame finished loading: until it is the one shown, the frame shows the loader (.hx-appview[data-loading]).
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const bridge = useRef<AppBridge | null>(null);
   // This frame among the views of the chat that offer page tools.
   const frameId = useId();
@@ -495,8 +497,11 @@ const AppFrame = ({
   }, [context]);
 
   if (shown?.error) return <p className="hx-appview__error">{shown.error}</p>;
+  const loading = shown?.src == null || loadedSrc !== shown.src;
   return (
     <iframe
+      onLoad={() => setLoadedSrc(shown?.src ?? null)}
+      data-loading={loading || undefined}
       ref={setFrame}
       className="hx-appview"
       title={view.title ?? app.name}
