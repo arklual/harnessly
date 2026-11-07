@@ -225,6 +225,8 @@ export async function connect(options = {}) {
       case 'harnessly/notifications/agents':
       case 'harnessly/notifications/event':
       case 'harnessly/notifications/files-changed':
+      case 'harnessly/notifications/terminal-output':
+      case 'harnessly/notifications/terminal-exit':
         emit(m.method.slice('harnessly/notifications/'.length), m.params);
         break;
       case 'harnessly/notifications/tool-call':
@@ -414,6 +416,40 @@ export async function connect(options = {}) {
   // timeout is in seconds.
   hl.terminal = {
     run: (command, { cwd = '', timeout = 0 } = {}) => request('harnessly/terminal.run', { command, cwd, timeout }),
+    // A shell on a terminal of its own in the chat's folder (terminal.pty): write what is typed, hear what it prints
+    // (bytes, for a terminal emulator such as xterm) and how it ends.
+    open: async ({ cols = 80, rows = 24, cwd = '' } = {}) => {
+      const { id } = await request('harnessly/terminal.open', { cols, rows, cwd });
+      const data = new Set();
+      const exits = new Set();
+      const offData = hl.on('terminal-output', (p) => {
+        if (p?.id === id) for (const fn of data) fn(p.data);
+      });
+      const offExit = hl.on('terminal-exit', (p) => {
+        if (p?.id !== id) return;
+        offData();
+        offExit();
+        for (const fn of exits) fn(p.code ?? null);
+      });
+      const hear = (set) => (fn) => {
+        set.add(fn);
+        return () => set.delete(fn);
+      };
+      const term = {
+        id,
+        write: (text) => request('harnessly/terminal.write', { id, data: text }).then(() => undefined),
+        resize: (c, r) => request('harnessly/terminal.resize', { id, cols: c, rows: r }).then(() => undefined),
+        close: () => request('harnessly/terminal.close', { id }).then(() => undefined),
+        onData: hear(data),
+        onExit: hear(exits),
+      };
+      // The terminal's methods answer refusals as the rest of hl does in protocol 2.
+      if (hl.protocol >= 2) answerRefusals(term, false);
+      return term;
+    },
+    // What the chat's terminals show, as text (terminal.read): [{ id, text }]; "agent" is the agent's own.
+    read: ({ terminal = '', lines = 0 } = {}) =>
+      request('harnessly/terminal.read', { terminal, lines }).then((r) => r.terminals),
   };
   // Long commands (process): a dev server, a watcher. They run until stopped or until the app is off in the chat.
   hl.process = {

@@ -16,6 +16,7 @@ import {
   SDK_PROTOCOLS,
   SINOPIA_METHODS,
 } from './surface.gen';
+import type { IAppTerminal, IAppTerminalEvents, IAppTerminalOpen } from './app-terminal';
 
 export { METHOD_PERMISSION, SINOPIA_METHODS };
 
@@ -186,6 +187,10 @@ export interface IBridgeHandlers {
   git?: (op: TGitOp, params: Record<string, unknown>) => Promise<unknown>;
   /** Commands and processes of the app in the chat's folder, inside the agent's sandbox (HRN-851). */
   run?: (op: TRunOp, params: Record<string, unknown>) => Promise<unknown>;
+  /** An app's own terminal (terminal.pty, HRN-852): the page holds its socket to the runtime. */
+  terminal?: (params: IAppTerminalOpen, on: IAppTerminalEvents) => Promise<IAppTerminal>;
+  /** What the chat's terminals show (terminal.read). */
+  terminalRead?: (params: { terminal: string; lines: number }) => Promise<unknown>;
   /** A local port in the pane's browser, after the runtime has checked the right and journaled it. */
   previewOpen?: (port: number, path: string) => Promise<void>;
   /**
@@ -228,7 +233,20 @@ export const MAX_ELEVATED_COMMAND = 1500;
  * What the person is asked about for a call the agent may have caused: the whole command, as a JSON string, so a line
  * break or a control character shows as what it is. null when it cannot be shown whole: the call is then refused.
  */
+/** What a view types into a terminal: a text, or bytes (a view of a buffer of any realm). */
+const bytesOf = (v: unknown): Uint8Array | null => {
+  if (typeof v === 'string') return new TextEncoder().encode(v);
+  if (ArrayBuffer.isView(v)) return new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+  return null;
+};
+
 const elevationDetail = (method: string, p: Record<string, unknown>): string | null => {
+  if (method === 'harnessly/terminal.write') {
+    const bytes = bytesOf(p.data);
+    if (bytes === null) return null;
+    const text = new TextDecoder().decode(bytes);
+    return text.length > MAX_ELEVATED_COMMAND ? null : JSON.stringify(text);
+  }
   if (typeof p.command === 'string')
     return p.command.length > MAX_ELEVATED_COMMAND ? null : JSON.stringify(p.command);
   if (typeof p.port === 'number')
@@ -305,6 +323,12 @@ export interface IMessageLike {
 
 /** Calls a view may make in a second. */
 export const RATE_LIMIT = 60;
+/** Typing into a terminal and its size are not counted: a paste or a resizing window makes many at once. */
+const UNMETERED: ReadonlySet<string> = new Set(['harnessly/terminal.write', 'harnessly/terminal.resize']);
+/** The most one write into a terminal carries. */
+export const MAX_TERMINAL_WRITE = 64 * 1024;
+/** How many terminals a view keeps open (the runtime counts 4 per app in a chat as well). */
+const MAX_VIEW_TERMINALS = 4;
 const RATE_WINDOW_MS = 1000;
 const PROTOCOL_VERSION = '2025-11-21';
 const MAX_CHAT_READ = 200;
@@ -404,6 +428,17 @@ export class AppBridge {
     this.send({ jsonrpc: '2.0', method, params });
   }
 
+  /** The view's open terminals, by the id the bridge gave each. */
+  private terminals = new Map<string, IAppTerminal>();
+  private terminalSeq = 0;
+
+  /** The open terminal of an id the view gives. */
+  private terminalOf(p: Record<string, unknown>): IAppTerminal {
+    const term = typeof p.id === 'string' ? this.terminals.get(p.id) : undefined;
+    if (!term) throw new BridgeError('invalid_params', 'no open terminal of this id');
+    return term;
+  }
+
   /** The kinds of the chat's events the view asked to hear (and the app holds events:<kind> for). */
   private heard = new Set<TEventKind>();
 
@@ -441,6 +476,8 @@ export class AppBridge {
 
   dispose(): void {
     this.disposed = true;
+    for (const term of this.terminals.values()) term.close();
+    this.terminals.clear();
     this.port?.close();
     this.port = null;
   }
@@ -506,7 +543,8 @@ export class AppBridge {
     }
     const need: string = METHOD_PERMISSION[method];
     try {
-      if (this.limited()) throw new BridgeError('rate_limited', 'at most 60 calls a second');
+      if (!UNMETERED.has(method) && this.limited())
+        throw new BridgeError('rate_limited', 'at most 60 calls a second');
       this.authorize(method, need, params);
       const asked = this.loudForAgent(method, need);
       if (asked) await this.elevation(method, params);
@@ -596,8 +634,14 @@ export class AppBridge {
     if (need === '' || !Object.hasOwn(PERMISSION_CLASS, need)) return false;
     const cls: string = PERMISSION_CLASS[need as keyof typeof PERMISSION_CLASS];
     if (cls !== 'high' && cls !== 'critical') return false;
-    // Reading what the app's own processes print asks nothing: it changes nothing.
-    if (method === 'harnessly/process.list' || method === 'harnessly/process.output') return false;
+    // Reading what the app's own processes print asks nothing: it changes nothing; nor do a terminal's size and end.
+    if (
+      method === 'harnessly/process.list' ||
+      method === 'harnessly/process.output' ||
+      method === 'harnessly/terminal.resize' ||
+      method === 'harnessly/terminal.close'
+    )
+      return false;
     return this.agentActive();
   }
 
@@ -818,6 +862,69 @@ export class AppBridge {
           id: str('id', 100),
           since:
             typeof p.since === 'number' && Number.isFinite(p.since) ? Math.max(0, Math.floor(p.since)) : 0,
+        });
+      case 'harnessly/terminal.open': {
+        if (this.terminals.size >= MAX_VIEW_TERMINALS)
+          throw new BridgeError('rate_limited', 'too many terminals open: close one first');
+        const size = (key: string, max: number): number => {
+          const v = p[key];
+          return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= max ? v : key === 'cols' ? 80 : 24;
+        };
+        const id = `t${++this.terminalSeq}`;
+        const term = await this.need('terminal')(
+          {
+            cols: size('cols', 1000),
+            rows: size('rows', 500),
+            cwd: typeof p.cwd === 'string' ? p.cwd.slice(0, 4096) : '',
+            ...yes,
+          },
+          {
+            data: (bytes) => this.notify('harnessly/notifications/terminal-output', { id, data: bytes }),
+            exit: (code) => {
+              this.terminals.delete(id);
+              this.notify('harnessly/notifications/terminal-exit', { id, code });
+            },
+          },
+        );
+        if (this.disposed) {
+          term.close();
+          throw new BridgeError('host_unavailable', 'the view is gone');
+        }
+        this.terminals.set(id, term);
+        return { id };
+      }
+      case 'harnessly/terminal.write': {
+        const term = this.terminalOf(p);
+        const bytes = bytesOf(p.data);
+        if (bytes === null || bytes.length > MAX_TERMINAL_WRITE)
+          throw new BridgeError('invalid_params', 'data is a text or bytes, 64 KiB at most');
+        term.write(bytes);
+        return {};
+      }
+      case 'harnessly/terminal.resize': {
+        const term = this.terminalOf(p);
+        const { cols, rows } = p;
+        if (
+          typeof cols !== 'number' ||
+          typeof rows !== 'number' ||
+          !Number.isInteger(cols) ||
+          !Number.isInteger(rows) ||
+          cols < 1 ||
+          rows < 1 ||
+          cols > 1000 ||
+          rows > 500
+        )
+          throw new BridgeError('invalid_params', 'cols is from 1 to 1000, rows from 1 to 500');
+        term.resize(cols, rows);
+        return {};
+      }
+      case 'harnessly/terminal.close':
+        this.terminalOf(p).close();
+        return {};
+      case 'harnessly/terminal.read':
+        return this.need('terminalRead')({
+          terminal: typeof p.terminal === 'string' ? p.terminal.slice(0, 100) : '',
+          lines: typeof p.lines === 'number' && Number.isFinite(p.lines) ? Math.max(0, Math.floor(p.lines)) : 0,
         });
       case 'harnessly/preview.open': {
         const port = p.port;

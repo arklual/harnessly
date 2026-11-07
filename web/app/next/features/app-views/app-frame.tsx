@@ -8,6 +8,7 @@ import {
   callFilesMore,
   callGit,
   callRun,
+  callTerminalRead,
   callSettings,
   callSinopia,
   callStorage,
@@ -34,6 +35,7 @@ import { askConfirm } from '@/next/features/app-views/confirm';
 import { watchLoads } from '@/next/features/app-views/frame-loads';
 import { chatOf, useHostHandlers } from '@/next/features/app-views/host-handlers';
 import { conversationsStore, useConversation } from '@/next/stores/conversations';
+import { openAppTerminal } from '@/next/features/app-views/app-terminal';
 import { openAddressTab, openAppTab } from '@/next/features/app-views/open';
 import { agentRows, chatTarget, openConversation, watchAgents } from '@/next/features/app-views/agents';
 import { reaches, subscribeStorageChanges } from '@/next/features/app-views/storage-events';
@@ -58,6 +60,9 @@ const elevationAction = (method: string): string => {
   if (method === 'harnessly/process.start') return t('next.appview.elevate.start');
   if (method === 'harnessly/process.stop') return t('next.appview.elevate.stop');
   if (method === 'harnessly/preview.open') return t('next.appview.elevate.preview');
+  if (method === 'harnessly/terminal.open') return t('next.appview.elevate.terminalOpen');
+  if (method === 'harnessly/terminal.write') return t('next.appview.elevate.terminalWrite');
+  if (method === 'harnessly/terminal.read') return t('next.appview.elevate.terminalRead');
   return t('next.appview.elevate.other');
 };
 export const APP_FRAME_SANDBOX = 'allow-scripts allow-forms allow-popups';
@@ -381,6 +386,14 @@ const AppFrame = ({
       run: (op, params) => {
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
         return callRun(machine, session, op, params);
+      },
+      terminal: (params, events) => {
+        if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
+        return openAppTerminal(machine, session, params, events);
+      },
+      terminalRead: (params) => {
+        if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
+        return callTerminalRead(machine, session, params);
       },
       previewOpen: async (port, path) => {
         if (!openAddressTab(`localhost:${port}${path === '/' ? '' : path}`))

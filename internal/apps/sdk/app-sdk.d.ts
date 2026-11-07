@@ -160,6 +160,20 @@ export interface GitCommit {
   subject: string;
 }
 
+/** An open terminal of the app (hl.terminal.open). */
+export interface AppTerminal {
+  id: string;
+  /** Type into it: a string or bytes, 64 KiB at most a call. */
+  write(data: string | Uint8Array): Promise<void>;
+  resize(cols: number, rows: number): Promise<void>;
+  /** End the shell and everything it started. */
+  close(): Promise<void>;
+  /** What the shell prints, as bytes; the function given back stops hearing. */
+  onData(fn: (data: Uint8Array) => void): () => void;
+  /** How the shell ended: its exit code, null when it was ended. */
+  onExit(fn: (code: number | null) => void): () => void;
+}
+
 /** What a command did (hl.terminal.run). */
 export interface RunResult {
   code: number;
@@ -288,7 +302,16 @@ export interface Harnessly {
    * through the shell) or `terminal.run:<mask>` (only what the mask matches, without the shell). Timeout in seconds:
    * 120 by default, 600 at most.
    */
-  terminal: { run(command: string, options?: { cwd?: string; timeout?: number }): Promise<RunResult> };
+  terminal: {
+    run(command: string, options?: { cwd?: string; timeout?: number }): Promise<RunResult>;
+    /**
+     * A shell on a terminal of its own in the chat's folder (or `cwd` in it) inside the agent's sandbox; needs
+     * `terminal.pty`. 4 per app in a chat; it ends when closed, when the view goes or when the app is off in the chat.
+     */
+    open(options?: { cols?: number; rows?: number; cwd?: string }): Promise<AppTerminal>;
+    /** What the chat's terminals show, as text; needs `terminal.read`. `agent` is the agent's own terminal. */
+    read(options?: { terminal?: string; lines?: number }): Promise<{ id: string; text: string }[]>;
+  };
   /** Long commands inside the agent's sandbox; needs `process`. 4 at a time per app in a chat. */
   process: {
     start(command: string, options?: { cwd?: string }): Promise<AppProcess>;
