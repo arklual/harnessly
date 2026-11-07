@@ -67,7 +67,14 @@ const PROBE = () => {
 let rt: Runtime;
 let page: Page;
 let project = '';
-const result: Record<string, number[]> = { deck: [], heading: [], panel: [], slide: [], select: [], selectRetries: [] };
+const result: Record<string, number[]> = {
+  deck: [],
+  heading: [],
+  panel: [],
+  slide: [],
+  select: [],
+  selectRetries: [],
+};
 
 const marks = async (p: Page): Promise<[string, number][]> => {
   const out: [string, number][] = [];
@@ -100,9 +107,18 @@ const shows = (p: Page, head: string) =>
   expect
     .poll(
       async () => {
-        const handle = await p.locator('iframe.hx-deck__frame').last().elementHandle({ timeout: 2_000 }).catch(() => null);
+        const handle = await p
+          .locator('iframe.hx-deck__frame')
+          .last()
+          .elementHandle({ timeout: 2_000 })
+          .catch(() => null);
         const frame = await handle?.contentFrame();
-        return (await frame?.locator('h1').textContent({ timeout: 2_000 }).catch(() => null)) ?? null;
+        return (
+          (await frame
+            ?.locator('h1')
+            .textContent({ timeout: 2_000 })
+            .catch(() => null)) ?? null
+        );
       },
       { timeout: 30_000 },
     )
@@ -135,7 +151,8 @@ test.beforeAll(async ({ browser }) => {
   await page.addInitScript(PROBE);
   // A slow machine, for chasing a race: SINOPIA_PERF_CPU=<rate> slows the page's own process down that many times.
   const cpu = Number(process.env.SINOPIA_PERF_CPU ?? 0);
-  if (cpu > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: cpu });
+  if (cpu > 1)
+    await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: cpu });
   // A loaded runtime: SINOPIA_PERF_LAG=<ms> holds every answer of the editor's state up to that long, so they may cross.
   const lag = Number(process.env.SINOPIA_PERF_LAG ?? 0);
   if (lag > 0)
@@ -231,7 +248,10 @@ test('select: a block pressed on the slide brings the app’s bar', async () => 
       await frame.locator('p').click();
       const shown = await expect(page.locator('.hx-sinopia__bar'))
         .toBeVisible({ timeout: 5_000 })
-        .then(() => true, () => false);
+        .then(
+          () => true,
+          () => false,
+        );
       if (shown) break;
       tries += 1;
       if (tries > 3) throw new Error('the bar did not come after four presses');

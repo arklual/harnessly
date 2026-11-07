@@ -51,7 +51,11 @@ import DesignlyVideo from '@/next/bindings/designly-video';
 import SinopiaStage from '@/next/features/app-views/sinopia/sinopia-stage';
 import { useSinopia, type IPickedBlock } from '@/next/features/app-views/sinopia/use-sinopia';
 import type { ISelectedNode } from '@/next/features/app-views/sinopia/types';
-import { useSinopiaPage, type ISinopiaActions, type ISinopiaBoard } from '@/next/features/app-views/sinopia/page-tools';
+import {
+  useSinopiaPage,
+  type ISinopiaActions,
+  type ISinopiaBoard,
+} from '@/next/features/app-views/sinopia/page-tools';
 
 /** The slot the open design's page lives in; «open outside» takes the next one so the two do not fight. */
 
@@ -417,7 +421,10 @@ const DesignlySiteBody = ({
     [pickBlock],
   );
   const pickedNodes = useMemo(
-    () => (picked === null ? NO_NODES : [{ page: picked.path, tpl: picked.tpl, tag: picked.tag || 'div', text: picked.text }]),
+    () =>
+      picked === null
+        ? NO_NODES
+        : [{ page: picked.path, tpl: picked.tpl, tag: picked.tag || 'div', text: picked.text }],
     [picked],
   );
   const designBoards = project?.design.boards;
@@ -430,17 +437,20 @@ const DesignlySiteBody = ({
     onReload: () => undefined,
   });
   // The editor's tools of the page and its screen, for the agent of the chat beside it (page_tools, page_call).
-  useSinopiaPage({
-    machine,
-    conversation: appsChat,
-    id,
-    kind: project?.design.kind ?? null,
-    title: project?.design.title ?? '',
-    boards: sinopiaBoards ?? NO_BOARDS,
-    path,
-    selection: sinopia.selection.length > 0 ? sinopia.selection : pickedNodes,
-    viewing,
-  }, sinopiaActions);
+  useSinopiaPage(
+    {
+      machine,
+      conversation: appsChat,
+      id,
+      kind: project?.design.kind ?? null,
+      title: project?.design.title ?? '',
+      boards: sinopiaBoards ?? NO_BOARDS,
+      path,
+      selection: sinopia.selection.length > 0 ? sinopia.selection : pickedNodes,
+      viewing,
+    },
+    sinopiaActions,
+  );
 
   // The slot opens for the page on screen at the time; the pages after it reuse it (see the effect on the path).
   const pathRef = useRef(path);
@@ -689,7 +699,6 @@ const DesignlySiteBody = ({
       />
     );
   }
-
 
   const site = (
     <SiteView

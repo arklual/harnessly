@@ -126,13 +126,16 @@ export const connectBuiltin = (id: TBuiltinApp, opts: IBuiltinOptions): IBuiltin
       ...(t.confirm === true || t.annotations?.destructiveHint === true ? { confirm: true } : {}),
     }));
     // In order: a later list never lands before an earlier one.
-    announced = announced.then(() => call('harnessly/tools.register', { tools: list })).catch(() => undefined);
+    announced = announced
+      .then(() => call('harnessly/tools.register', { tools: list }))
+      .catch(() => undefined);
   };
   const runTool = async (params: unknown) => {
     const p = (params ?? {}) as { id?: unknown; name?: unknown; arguments?: unknown };
     if (typeof p.id !== 'string' || typeof p.name !== 'string') return;
     const tool = tools.get(p.name);
-    const args = p.arguments !== null && typeof p.arguments === 'object' ? (p.arguments as Record<string, unknown>) : {};
+    const args =
+      p.arguments !== null && typeof p.arguments === 'object' ? (p.arguments as Record<string, unknown>) : {};
     let answer: { result: unknown } | { error: string };
     try {
       if (tool === undefined) throw new Error(`no tool ${p.name} on this page`);
@@ -180,8 +183,7 @@ export const connectBuiltin = (id: TBuiltinApp, opts: IBuiltinOptions): IBuiltin
       },
       hints: async (commands) => {
         const got = (await call('harnessly/keys.hints', { commands: [...commands] })) as
-          | { hints?: Record<string, string | null> }
-          | undefined;
+          { hints?: Record<string, string | null> } | undefined;
         return got?.hints ?? {};
       },
     },

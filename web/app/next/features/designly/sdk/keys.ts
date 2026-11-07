@@ -6,7 +6,10 @@ import type { TAppKeyHandlers, TAppKeyScope } from '@/next/features/app-views/br
 import { sinopiaUi } from '@/next/features/app-views/sinopia/host';
 
 /** The editor's screens with shortcut commands. */
-export const KEY_SCOPE = { deck: 'deck', video: 'video', site: 'site' } as const satisfies Record<string, TAppKeyScope>;
+export const KEY_SCOPE = { deck: 'deck', video: 'video', site: 'site' } as const satisfies Record<
+  string,
+  TAppKeyScope
+>;
 
 export type TKeyHandlers = TAppKeyHandlers;
 

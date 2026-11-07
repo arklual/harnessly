@@ -555,7 +555,8 @@ export class AppBridge {
   }
 
   private startKeys(scope: TAppKeyScope, handlers: () => TAppKeyHandlers): () => void {
-    if (!APP_KEY_SCOPES.includes(scope)) throw new BridgeError('invalid_params', `scope is ${APP_KEY_SCOPES.join(', ')}`);
+    if (!APP_KEY_SCOPES.includes(scope))
+      throw new BridgeError('invalid_params', `scope is ${APP_KEY_SCOPES.join(', ')}`);
     this.keyScopes.get(scope)?.();
     const stop = this.need('keys')(scope, handlers);
     const off = () => {
@@ -1092,9 +1093,16 @@ export class AppBridge {
         return { kinds: [...this.heard] };
       }
       case 'harnessly/ui.toast': {
-        const tone = typeof p.tone === 'string' && (TOAST_TONES as readonly string[]).includes(p.tone) ? (p.tone as TToastTone) : undefined;
-        const description = typeof p.description === 'string' && p.description !== '' ? p.description.slice(0, 500) : undefined;
-        this.need('toast')(str('text', 500), { ...(tone ? { tone } : {}), ...(description ? { description } : {}) });
+        const tone =
+          typeof p.tone === 'string' && (TOAST_TONES as readonly string[]).includes(p.tone)
+            ? (p.tone as TToastTone)
+            : undefined;
+        const description =
+          typeof p.description === 'string' && p.description !== '' ? p.description.slice(0, 500) : undefined;
+        this.need('toast')(str('text', 500), {
+          ...(tone ? { tone } : {}),
+          ...(description ? { description } : {}),
+        });
         return {};
       }
       case 'harnessly/keys.on': {

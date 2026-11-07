@@ -43,7 +43,8 @@ const MAX_TEXT = 200;
 /** A change of the screen is published once it settles. */
 export const PUBLISH_MS = 250;
 
-const cut = (s: string | undefined) => (s === undefined || s.length <= MAX_TEXT ? s : `${s.slice(0, MAX_TEXT)}…`);
+const cut = (s: string | undefined) =>
+  s === undefined || s.length <= MAX_TEXT ? s : `${s.slice(0, MAX_TEXT)}…`;
 
 /** What the agent reads of the editor with page_tools: plain JSON, held small. */
 export const screenContext = (s: ISinopiaScreen) => {
@@ -72,7 +73,8 @@ export const boardOf = (boards: readonly ISinopiaBoard[], named: unknown): ISino
   if (typeof named === 'number' && Number.isInteger(named) && named >= 1 && named <= boards.length)
     return boards[named - 1];
   if (typeof named === 'string') {
-    const found = boards.find((b) => b.path === named) ?? (/^\d+$/.test(named) ? boards[Number(named) - 1] : undefined);
+    const found =
+      boards.find((b) => b.path === named) ?? (/^\d+$/.test(named) ? boards[Number(named) - 1] : undefined);
     if (found) return found;
   }
   throw new Error(`no board ${JSON.stringify(named)}: give a path or a number from 1 to ${boards.length}`);

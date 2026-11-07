@@ -64,7 +64,15 @@ const create = async (p: Page, kind: 'slides' | 'site', title: string) => {
       const res = await fetch('/api/v2/designly/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, brief: title, kind, provider: 'claude', model: null, effort: null, designSystem: null }),
+        body: JSON.stringify({
+          title,
+          brief: title,
+          kind,
+          provider: 'claude',
+          model: null,
+          effort: null,
+          designSystem: null,
+        }),
       });
       return (await res.json()) as { id?: string; conv?: string };
     },
@@ -130,10 +138,16 @@ test('1. the open deck offers its tools to the chat’s agent and publishes the 
   const res = await report.response();
   expect(await res?.json()).toMatchObject({ kept: 1 });
   const s = sinopiaOf(report)!;
-  expect(s.context).toMatchObject({ document: { id: deck.id, kind: 'slides' }, boards: { count: SLIDES.length } });
+  expect(s.context).toMatchObject({
+    document: { id: deck.id, kind: 'slides' },
+    boards: { count: SLIDES.length },
+  });
 
   // A block selected on the slide is in what the agent reads.
-  const selected = nextReport(page, (r) => Array.isArray(r.context?.selection) && r.context.selection.length > 0);
+  const selected = nextReport(
+    page,
+    (r) => Array.isArray(r.context?.selection) && r.context.selection.length > 0,
+  );
   await (await deckFrame(page)).locator('p').click();
   const sel = sinopiaOf(await selected)!;
   expect((sel.context?.selection as { text?: string }[])[0].text).toContain(SLIDES[0].body);
@@ -148,8 +162,13 @@ test('2. the agent’s show_board turns the deck, and its answer goes back', asy
       json: { calls: [{ id: 'call-1', app: SINOPIA, tool: 'show_board', arguments: { board: 3 } }] },
     });
   });
-  const answered = page.waitForRequest((r) => pathOf(r).endsWith('/apps/page-calls/answer'), { timeout: 30_000 });
-  const answer = (await answered).postDataJSON() as { id: string; result?: { shown?: string; number?: number } };
+  const answered = page.waitForRequest((r) => pathOf(r).endsWith('/apps/page-calls/answer'), {
+    timeout: 30_000,
+  });
+  const answer = (await answered).postDataJSON() as {
+    id: string;
+    result?: { shown?: string; number?: number };
+  };
   expect(answer.id).toBe('call-1');
   expect(answer.result?.number).toBe(3);
   await expect((await deckFrame(page)).locator('h1')).toHaveText(SLIDES[2].head, { timeout: 30_000 });
@@ -166,7 +185,10 @@ test('3. the Cashback card: a bound element opens the inspector on its field, an
     body: JSON.stringify({ action: 'create', project: site.id, title: 'Кешбэк', file }),
   });
   expect(res.ok, await res.clone().text()).toBe(true);
-  const card = readFileSync(join(repo, 'docs', 'apps', 'cashback', 'templates', 'cashback-card', 'board.dc.html'), 'utf8');
+  const card = readFileSync(
+    join(repo, 'docs', 'apps', 'cashback', 'templates', 'cashback-card', 'board.dc.html'),
+    'utf8',
+  );
   writeFileSync(join(rt.home, 'project', 'design-artifacts', site.id, 'project', file), card);
 
   await page.goto(`${rt.url}/agents/designly/${site.id}?chat=${site.conv}`);
@@ -186,15 +208,26 @@ test('3. the Cashback card: a bound element opens the inspector on its field, an
   // The value is written into the board's element, in its file.
   const written = join(rt.home, 'project', 'design-artifacts', site.id, 'project', file);
   await expect
-    .poll(() => /data-hl-field="title"[^>]*>Супермаркеты</.test(readFileSync(written, 'utf8')), { timeout: 15_000 })
+    .poll(() => /data-hl-field="title"[^>]*>Супермаркеты</.test(readFileSync(written, 'utf8')), {
+      timeout: 15_000,
+    })
     .toBe(true);
   // And the board shows it: as it is open now, or once it is loaded again.
   const shown = async () => {
     const h = await page.locator('iframe.hx-site__iframe').first().elementHandle();
     const f = await h?.contentFrame();
-    return f?.locator('[data-hl-field="title"]').textContent().catch(() => null);
+    return f
+      ?.locator('[data-hl-field="title"]')
+      .textContent()
+      .catch(() => null);
   };
-  const live = await expect.poll(shown, { timeout: 10_000 }).toBe('Супермаркеты').then(() => true, () => false);
+  const live = await expect
+    .poll(shown, { timeout: 10_000 })
+    .toBe('Супермаркеты')
+    .then(
+      () => true,
+      () => false,
+    );
   if (!live) {
     console.log('the open board did not take the written value until reloaded');
     await page.reload();

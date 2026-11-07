@@ -58,7 +58,11 @@ describe('connectBuiltin', () => {
         { name: 'show_board', description: 'Show a board', inputSchema: { type: 'object' } },
       ]),
     );
-    hl.notifyView('harnessly/notifications/tool-call', { id: 'c1', name: 'show_board', arguments: { board: 2 } });
+    hl.notifyView('harnessly/notifications/tool-call', {
+      id: 'c1',
+      name: 'show_board',
+      arguments: { board: 2 },
+    });
     await vi.waitFor(() => expect(pageToolResult).toHaveBeenCalledWith('c1', { result: { shown: 2 } }));
     hl.notifyView('harnessly/notifications/tool-call', { id: 'c2', name: 'nope', arguments: {} });
     await vi.waitFor(() =>

@@ -28,7 +28,10 @@ interface IHl {
   refused: (v: unknown) => boolean;
   ui: { toast: (t: string, o?: { tone?: string }) => Promise<void> };
   keys: {
-    on: (scope: string, h: Record<string, (chord: string) => void>) => (() => Promise<void>) & { ready: Promise<void> };
+    on: (
+      scope: string,
+      h: Record<string, (chord: string) => void>,
+    ) => (() => Promise<void>) & { ready: Promise<void> };
   };
 }
 
