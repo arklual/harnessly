@@ -17,6 +17,7 @@ export const RELEASES = [
     items: [
       { key: 'libToolbar', icon: 'sliders-horizontal' },
       { key: 'libCardMenu', icon: 'ellipsis' },
+      { key: 'slotPages', icon: 'presentation' },
     ],
   },
   {
