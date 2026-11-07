@@ -2,7 +2,7 @@
 // whole in its trash folder until they are erased here.
 import { useEffect, useState } from 'react';
 import type { ITrashItem } from '@/next/features/designly/api';
-import Modal from '@/next/features/shell/modal';
+import { Modal } from '@/next/features/designly/sdk/ui';
 import { Button } from '@/next/ui/button';
 import Icon from '@/next/ui/icon';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';

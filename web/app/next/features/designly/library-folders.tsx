@@ -5,7 +5,7 @@ import { Menu } from '@base-ui/react/menu';
 import { useState } from 'react';
 import type { IFolder } from '@/next/features/designly/api';
 import { folderChoices } from '@/next/features/designly/library-model';
-import Modal from '@/next/features/shell/modal';
+import { Modal } from '@/next/features/designly/sdk/ui';
 import { Button } from '@/next/ui/button';
 import Icon from '@/next/ui/icon';
 import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
