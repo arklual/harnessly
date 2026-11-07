@@ -485,6 +485,8 @@
   "next.delivered.save": "Download",
   "next.dockBar.off": "{machine} is not available yet",
   "next.dockBar.offSub": "messages will wait and go by themselves when it is back",
+  "next.dockBar.noMachines": "No machine is available",
+  "next.dockBar.noMachinesSub": "a new chat can start once one of them is back: check that a machine is on and online",
   "next.loginCard.title": "The {agent} sign-in has expired",
   "next.loginCard.lead": "Sign in again right here — no terminal needed. Then send the message once more.",
   "next.loginCard.doneTitle": "Signed in to {agent}",

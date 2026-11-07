@@ -499,6 +499,8 @@
   "next.delivered.save": "Скачать",
   "next.dockBar.off": "Машина {machine} пока недоступна",
   "next.dockBar.offSub": "сообщения подождут и уйдут сами, когда она вернётся",
+  "next.dockBar.noMachines": "Все машины недоступны",
+  "next.dockBar.noMachinesSub": "новый чат начнётся, когда хоть одна вернётся: проверьте, что машина включена и в сети",
   "next.loginCard.title": "Вход в {agent} истёк",
   "next.loginCard.lead": "Войдите заново прямо здесь — терминал не нужен. Потом сообщение можно отправить ещё раз.",
   "next.loginCard.doneTitle": "Вход в {agent} выполнен",
