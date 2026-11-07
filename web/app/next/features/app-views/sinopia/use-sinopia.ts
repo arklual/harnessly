@@ -2,7 +2,6 @@
 // bound elements, the selection the apps are told about, the marks drawn on the boards, and the gate before sharing.
 // The runtime holds the rules (which app is on in which document, what blocks a share); this holds what the page shows.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { sendMessage } from '@/next/commands/messages';
 import {
   callTool,
   createViewSession,
@@ -24,6 +23,7 @@ import {
 } from '@/next/features/app-views/sinopia/contributions';
 import { gateShare } from '@/next/features/app-views/sinopia/share-gate';
 import { HlHub, type THlEvent } from '@/next/features/app-views/sinopia/hub';
+import { connectSinopia } from '@/next/features/app-views/sinopia/host';
 import type {
   ISelectedNode,
   ISinopiaCheckResult,
@@ -268,10 +268,11 @@ export const useSinopia = ({
           toast(app.name, { description: t('next.sinopia.noChat') });
           return;
         }
-        sendMessage(machine, {
-          conversationId: chat,
-          text: selectionMessage({ document: id, app: app.name, task: item.agent, nodes: picked }),
-        });
+        await connectSinopia({ machine, conversation: chat })
+          .chat.send(selectionMessage({ document: id, app: app.name, task: item.agent, nodes: picked }))
+          .catch((e: unknown) =>
+            toast(app.name, { description: e instanceof Error ? e.message : undefined, tone: 'error' }),
+          );
         return;
       }
       if (item.tool === undefined || kind === null) return;
@@ -329,10 +330,9 @@ export const useSinopia = ({
         typeof params.text === 'string'
       ) {
         const node = latest.current.selection.find((n) => n.id === params.node) ?? null;
-        sendMessage(machine, {
-          conversationId: latest.current.conversation,
-          text: commentMessage(id, app.name, node, params.node, params.text),
-        });
+        void connectSinopia({ machine, conversation: latest.current.conversation })
+          .chat.send(commentMessage(id, app.name, node, params.node, params.text))
+          .catch(() => undefined);
       }
       void syncSinopia(machine, id, latest.current.conversation).then(setState, () => undefined);
     },

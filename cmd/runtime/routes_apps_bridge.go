@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -173,7 +172,7 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		for _, v := range m.Views {
 			if v.ID == b.View {
 				for _, t := range v.Targets {
-					inTarget = inTarget || t == b.Target || (t == "sinopia.*" && strings.HasPrefix(b.Target, "sinopia."))
+					inTarget = inTarget || apps.TargetCovers(t, b.Target)
 				}
 			}
 		}
@@ -197,7 +196,7 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 			}
 		}
 		// A view of a Sinopia target is shown in a document of that kind, and no other view is shown in any.
-		if strings.HasPrefix(b.Target, "sinopia.") {
+		if apps.IsSinopiaTarget(b.Target) {
 			if err := viewDocumentKind(d, b.Target, b.Document); err != nil {
 				return refused(err)
 			}

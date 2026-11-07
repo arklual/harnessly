@@ -114,7 +114,7 @@ export const PARAM_PERMISSIONS: ReadonlySet<string> = new Set(['files.read', 'fi
 /** The versions of the bridge's protocol the host speaks; a view names its own in ui/initialize. */
 export const SDK_PROTOCOLS = [1, 2] as const;
 
-/** The places an app works in. */
+/** The places an app works in; the last ones are aliases of the builtin apps' screens (sinopia.<kind>). */
 export const APP_TARGETS = [
   'chat',
   'pane',
@@ -143,7 +143,7 @@ export const SINOPIA_METHODS = [
   'comment',
 ] as const;
 
-/** The kinds of contribution an app puts into the host. */
+/** The kinds of contribution an app puts into the host: the host's own, then the builtin apps' points. */
 export const CONTRIBUTION_KINDS = [
   'view',
   'chat.command',
@@ -159,3 +159,16 @@ export const CONTRIBUTION_KINDS = [
 ] as const;
 
 export type TContributionKind = (typeof CONTRIBUTION_KINDS)[number];
+
+/** The host's own apps (internal/apps/builtin): they run in the page, through the same bridge and rights. */
+export const BUILTIN_APPS = [
+  {
+    id: 'harnessly.sinopia',
+    name: 'Sinopia',
+    version: '1.0.0',
+    targets: ['app'],
+    permissions: ['chat.prompt'],
+    points: ['sinopia.kind', 'sinopia.panel', 'sinopia.selection', 'sinopia.check', 'sinopia.export', 'sinopia.import'],
+    aliases: ['sinopia.<kind>', 'sinopia.*'],
+  },
+] as const;

@@ -8,6 +8,7 @@
 // description, internal/apps/surface.go: the table here is surface.gen.ts.
 
 import {
+  BUILTIN_APPS,
   DEPRECATED_METHODS,
   METHOD_PERMISSION,
   PARAM_PERMISSIONS,
@@ -92,9 +93,17 @@ export type TTarget =
 
 export type TSinopiaMethod = (typeof SINOPIA_METHODS)[number];
 
-/** Whether an app that lists these targets works in that one: `sinopia.*` stands for every document kind. */
+/** The wildcard aliases of the builtin apps' screens (`sinopia.*`), from their manifests. */
+const WILDCARDS: readonly string[] = BUILTIN_APPS.flatMap((a) =>
+  a.aliases.filter((alias: string) => alias.endsWith('.*')),
+);
+
+/**
+ * Whether an app that lists these targets works in that one: a wildcard alias of a builtin app's screen (`sinopia.*`)
+ * stands for every place under it (every Sinopia document kind).
+ */
 export const targetAllowed = (targets: readonly string[], target: string): boolean =>
-  targets.includes(target) || (target.startsWith('sinopia.') && targets.includes('sinopia.*'));
+  targets.includes(target) || WILDCARDS.some((w) => target.startsWith(w.slice(0, -1)) && targets.includes(w));
 
 export interface IBridgeApp {
   id: string;
@@ -238,6 +247,11 @@ export interface IBridgeOptions {
   now?: () => number;
   /** Every call, for the app inspector. */
   onCall?: (entry: IBridgeLogEntry) => void;
+  /**
+   * A builtin app (HRN-808): the host mounted it in its own page, so there is no frame and no handshake; it calls the
+   * bridge with `call`, and every call goes through the same rights, checks and limits as a frame's.
+   */
+  inProcess?: boolean;
 }
 
 export interface IBridgeLogEntry {
@@ -295,6 +309,36 @@ export class AppBridge {
     this.context = opts.context;
     this.now = opts.now ?? Date.now;
     this.replyTo = opts.replyTo ?? opts.origin;
+    if (opts.inProcess === true) {
+      this.handshaken = true;
+      this.initialized = true;
+    }
+  }
+
+  /**
+   * A call of a builtin app, in the page's own process: the answer, or the bridge's refusal as a BridgeError. A bridge
+   * of a frame takes no call this way.
+   */
+  call(method: string, params: Record<string, unknown> = {}): Promise<unknown> {
+    if (this.opts.inProcess !== true || this.disposed)
+      return Promise.reject(new BridgeError('host_unavailable', 'not a bridge of a builtin app'));
+    return new Promise((resolve, reject) => {
+      void this.dispatch(
+        (body) => {
+          if (!isRecord(body)) return;
+          if ('result' in body) resolve(body.result);
+          else {
+            const error = isRecord(body.error) ? body.error : {};
+            const data = isRecord(error.data) ? error.data : {};
+            const message = typeof error.message === 'string' ? error.message : undefined;
+            reject(new BridgeError(isBridgeCode(data.code) ? data.code : 'invalid_params', message));
+          }
+        },
+        0,
+        method,
+        params,
+      );
+    });
   }
 
   /** Feed it every `message` event of the page window. Returns whether the message was this view's. */

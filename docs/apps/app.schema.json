@@ -146,12 +146,12 @@
             "description": "The product's name and accent; declared values, no view."
           },
           {
-            "const": "sinopia.*",
-            "description": "The editor of every Sinopia document type."
+            "description": "The editor of one Sinopia document type: panels, selection items, checks, bindings.",
+            "pattern": "^sinopia\\.[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*$"
           },
           {
-            "description": "The editor of one Sinopia document type.",
-            "pattern": "^sinopia\\.[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*$"
+            "const": "sinopia.*",
+            "description": "The editor of every Sinopia document type."
           }
         ]
       },

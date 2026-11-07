@@ -16,6 +16,8 @@ type SurfaceTarget struct {
 	Slot bool `json:"slot,omitempty"`
 	// Pattern: the name stands for a family (sinopia.<kind>).
 	Pattern bool `json:"pattern,omitempty"`
+	// Owner is the builtin app whose screen the target names, as an alias (builtin.go); "" for the host's own.
+	Owner string `json:"owner,omitempty"`
 }
 
 // SurfacePermission is a right an app asks for in `permissions`.
@@ -81,6 +83,8 @@ var SDKProtocols = []int{1, 2}
 type SurfaceTool struct {
 	Name string `json:"name"`
 	Doc  string `json:"doc"`
+	// Owner is the builtin app whose backend answers the tool; "" for the host's own.
+	Owner string `json:"owner,omitempty"`
 }
 
 var surfaceTargets = []SurfaceTarget{
@@ -92,8 +96,6 @@ var surfaceTargets = []SurfaceTarget{
 	{Name: TargetObjectAction, Doc: "A button at an object (a machine, a chat) that opens the view.", Slot: true},
 	{Name: TargetHubSettings, Doc: "A page in the settings of a Hub.", Slot: true},
 	{Name: TargetBranding, Doc: "The product's name and accent; declared values, no view.", Slot: true},
-	{Name: "sinopia.<kind>", Doc: "The editor of one Sinopia document type: panels, selection items, checks, bindings.", Pattern: true},
-	{Name: "sinopia.*", Doc: "The editor of every Sinopia document type.", Pattern: true},
 }
 
 var surfacePermissions = []SurfacePermission{
@@ -207,7 +209,6 @@ var surfaceTools = []SurfaceTool{
 	{Name: "page_tools", Doc: "The tools and the context the open views of the chat's apps offer from the page."},
 	{Name: "page_call", Doc: "Call a tool an open view offers; the view runs it in the person's page."},
 	{Name: "catalog", Doc: "The places, rights, methods and contribution kinds an app can use."},
-	{Name: "sinopia_*", Doc: "Read and change the Sinopia document beside the chat."},
 }
 
 // The tables the check and the bridge read, made from the surface once.
@@ -244,12 +245,38 @@ type Catalog struct {
 	Tools         []SurfaceTool       `json:"tools"`
 }
 
-// SurfaceCatalog is the whole surface.
+// SurfaceCatalog is the whole surface: the host's own and what the builtin apps declare (their aliases, points and
+// backend tools).
 func SurfaceCatalog() Catalog {
 	return Catalog{
-		Targets: surfaceTargets, Permissions: surfacePermissions, Methods: surfaceMethods,
-		Contributions: contributionKinds(), Tools: surfaceTools,
+		Targets: allTargets(), Permissions: surfacePermissions, Methods: surfaceMethods,
+		Contributions: contributionKinds(), Tools: allTools(),
 	}
+}
+
+// allTargets are the host's targets and then the builtin apps' aliases.
+func allTargets() []SurfaceTarget {
+	out := append([]SurfaceTarget(nil), surfaceTargets...)
+	for _, m := range Builtins() {
+		for _, a := range m.Aliases {
+			out = append(out, SurfaceTarget{Name: a.Name, Doc: a.Doc, Pattern: true, Owner: m.ID})
+		}
+	}
+	return out
+}
+
+// allTools are the host's tools and then the builtin apps' backend tools.
+func allTools() []SurfaceTool {
+	out := append([]SurfaceTool(nil), surfaceTools...)
+	for _, m := range Builtins() {
+		if m.Backend == nil {
+			continue
+		}
+		for _, t := range m.Backend.Tools {
+			out = append(out, SurfaceTool{Name: t.Name, Doc: t.Description, Owner: m.ID})
+		}
+	}
+	return out
 }
 
 // PermissionNames are the rights in the order the surface lists them.

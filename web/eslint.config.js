@@ -4,6 +4,34 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+// What the new interface may import (spec §6); the Sinopia layer below adds its own boundary to the same list.
+const newInterfaceImports = {
+  paths: [
+    'zustand',
+    'swr',
+    'sonner',
+    'socket.io-client',
+    'motion',
+    'lucide-react',
+    'react-icons',
+    'cmdk',
+  ].map((name) => ({ name, message: 'The new interface does not use this library (spec §6).' })),
+  patterns: [
+    {
+      regex: '^@/(?!next(/|$)|platform/(config|router|theme|head)$)',
+      message: 'The new interface imports only @/next/* and @/platform/{config,router,theme,head} (spec §6).',
+    },
+    {
+      group: ['@kit', '@kit/*'],
+      message: 'The new interface has its own kit in @/next/ui (spec §6).',
+    },
+    {
+      group: ['zustand/*', 'swr/*', 'motion/*', 'react-icons/*', 'socket.io-client/*'],
+      message: 'The new interface does not use this library (spec §6).',
+    },
+  ],
+};
+
 export default tseslint.config(
   { ignores: ['dist', 'dist-hub', 'node_modules', 'test-results', 'playwright-report'] },
   {
@@ -52,32 +80,28 @@ export default tseslint.config(
     files: ['app/next/**/*.{ts,tsx}'],
     ignores: ['app/next/legacy/**'],
     rules: {
+      'no-restricted-imports': ['error', newInterfaceImports],
+    },
+  },
+  {
+    // Sinopia is a builtin app (HRN-808): it writes to the chat through its SDK in the page (app-views/sinopia/host.ts),
+    // not through the host's message commands.
+    files: ['app/next/features/app-views/sinopia/**/*.{ts,tsx}'],
+    ignores: [
+      'app/next/features/app-views/sinopia/host.ts',
+      'app/next/features/app-views/sinopia/**/*.test.{ts,tsx}',
+    ],
+    rules: {
       'no-restricted-imports': [
         'error',
         {
+          ...newInterfaceImports,
           paths: [
-            'zustand',
-            'swr',
-            'sonner',
-            'socket.io-client',
-            'motion',
-            'lucide-react',
-            'react-icons',
-            'cmdk',
-          ].map((name) => ({ name, message: 'The new interface does not use this library (spec §6).' })),
-          patterns: [
+            ...newInterfaceImports.paths,
             {
-              regex: '^@/(?!next(/|$)|platform/(config|router|theme|head)$)',
+              name: '@/next/commands/messages',
               message:
-                'The new interface imports only @/next/* and @/platform/{config,router,theme,head} (spec §6).',
-            },
-            {
-              group: ['@kit', '@kit/*'],
-              message: 'The new interface has its own kit in @/next/ui (spec §6).',
-            },
-            {
-              group: ['zustand/*', 'swr/*', 'motion/*', 'react-icons/*', 'socket.io-client/*'],
-              message: 'The new interface does not use this library (spec §6).',
+                'Sinopia reaches the chat through its SDK (app-views/sinopia/host.ts), as a builtin app.',
             },
           ],
         },

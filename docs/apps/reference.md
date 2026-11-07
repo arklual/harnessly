@@ -16,10 +16,12 @@ Everything an app can use, from the one table the manifest check and the bridge 
 | `object-action` | A button at an object (a machine, a chat) that opens the view. |
 | `hub-settings` | A page in the settings of a Hub. |
 | `branding` | The product's name and accent; declared values, no view. |
-| `sinopia.<kind>` | The editor of one Sinopia document type: panels, selection items, checks, bindings. |
-| `sinopia.*` | The editor of every Sinopia document type. |
+| `sinopia.<kind>` | The editor of one Sinopia document type: panels, selection items, checks, bindings. An alias of the screen of `harnessly.sinopia`. |
+| `sinopia.*` | The editor of every Sinopia document type. An alias of the screen of `harnessly.sinopia`. |
 
 ## Contributions
+
+The host's own kinds, then the points the builtin apps declare.
 
 | Kind | Declared in | Shows in | What it is |
 | --- | --- | --- | --- |
@@ -28,12 +30,20 @@ Everything an app can use, from the one table the manifest check and the bridge 
 | `chat.card` | `chat.cards[]` | `chat` | A view of the app the chat's feed shows as a card. |
 | `agent` | `agent` | `chat`, `pane`, `sinopia.<kind>` | The agent profile: instructions, skills, MCP servers, tool rules, validators. |
 | `branding` | `branding` | `branding` | The product's name and accent. |
-| `sinopia.kind` | `sinopia.kinds[]` | `sinopia.<kind>` | A Sinopia document type of the app's own. |
-| `sinopia.panel` | `sinopia.panels[]` | `sinopia.<kind>` | A view to the right of the editor. |
-| `sinopia.selection` | `sinopia.selection[]` | `sinopia.<kind>` | An item of the selection menu. |
-| `sinopia.check` | `sinopia.checks[]` | `sinopia.<kind>` | A check of the document. |
-| `sinopia.export` | `sinopia.export[]` | `sinopia.<kind>` | An export entry of the document. |
-| `sinopia.import` | `sinopia.import[]` | `sinopia.<kind>` | An import entry of the document. |
+| `sinopia.kind` | `sinopia.kinds[]` | `sinopia.<kind>` | A Sinopia document type of the app's own. A point of `harnessly.sinopia`. |
+| `sinopia.panel` | `sinopia.panels[]` | `sinopia.<kind>` | A view to the right of the editor. A point of `harnessly.sinopia`. |
+| `sinopia.selection` | `sinopia.selection[]` | `sinopia.<kind>` | An item of the selection menu. A point of `harnessly.sinopia`. |
+| `sinopia.check` | `sinopia.checks[]` | `sinopia.<kind>` | A check of the document. A point of `harnessly.sinopia`. |
+| `sinopia.export` | `sinopia.export[]` | `sinopia.<kind>` | An export entry of the document. A point of `harnessly.sinopia`. |
+| `sinopia.import` | `sinopia.import[]` | `sinopia.<kind>` | An import entry of the document. A point of `harnessly.sinopia`. |
+
+## Builtin apps
+
+Apps of the host's own: they run in the host's page and reach the host through the same bridge, with rights from the same list. Their points take contributions from any app.
+
+| App | Rights | Points | Aliases |
+| --- | --- | --- | --- |
+| `harnessly.sinopia` (Sinopia) | `chat.prompt` | `sinopia.kind`, `sinopia.panel`, `sinopia.selection`, `sinopia.check`, `sinopia.export`, `sinopia.import` | `sinopia.<kind>`, `sinopia.*` |
 
 ## Permissions
 
@@ -118,7 +128,7 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 
 ## Host tools of the agent
 
-The server `harnessly-app`, in a chat with apps on.
+The server `harnessly-app`, in a chat with apps on. The last ones are the builtin apps' backend tools.
 
 | Tool | What it does |
 | --- | --- |
@@ -132,4 +142,14 @@ The server `harnessly-app`, in a chat with apps on.
 | `page_tools` | The tools and the context the open views of the chat's apps offer from the page. |
 | `page_call` | Call a tool an open view offers; the view runs it in the person's page. |
 | `catalog` | The places, rights, methods and contribution kinds an app can use. |
-| `sinopia_*` | Read and change the Sinopia document beside the chat. |
+| `sinopia_document` | The Sinopia document: its kind, title, boards and revision. Of of `harnessly.sinopia`. |
+| `sinopia_selection` | The elements the person picked in the editor now. Of of `harnessly.sinopia`. |
+| `sinopia_node` | One element of a board by its id (<page id>:<number>). Of of `harnessly.sinopia`. |
+| `sinopia_query` | Elements that match a selector (type, #id, .class, [attr], space, >), in one board or all. Of of `harnessly.sinopia`. |
+| `sinopia_fields` | The data fields the app binds to the board's elements, with their values. Of of `harnessly.sinopia`. |
+| `sinopia_set_fields` | Set the values of bound fields; the board is rewritten, as one history entry. A value outside the app's schema is refused. Of of `harnessly.sinopia`. |
+| `sinopia_patch` | Change the board: ops setText, setStyle, setAttr, insert, remove, setField, all or none, as one history entry. A board another chat holds is refused. Of of `harnessly.sinopia`. |
+| `sinopia_mark` | Put a note on elements of the board, which the person sees on it. Of of `harnessly.sinopia`. |
+| `sinopia_comment` | Comment an element: the comment shows on the board as a mark. Of of `harnessly.sinopia`. |
+| `sinopia_render` | Render a board as PNG, PDF or HTML. Not available yet. Of of `harnessly.sinopia`. |
+| `sinopia_boards_add` | Add a board from one of the app's templates, with data for its bound fields. Of of `harnessly.sinopia`. |

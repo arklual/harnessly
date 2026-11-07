@@ -90,6 +90,10 @@ type Manifest struct {
 	Sinopia     json.RawMessage `json:"sinopia,omitempty"`
 	Storage     json.RawMessage `json:"storage,omitempty"`
 	Backend     *Backend        `json:"backend,omitempty"`
+	// Delivery, Points and Aliases are the host's own apps' (builtin.go): an installed app is a package and has none.
+	Delivery string      `json:"delivery,omitempty"`
+	Points   []PointDecl `json:"points,omitempty"`
+	Aliases  []AliasDecl `json:"aliases,omitempty"`
 }
 
 // Activation is how the app turns on and what it opens when it does.
@@ -182,7 +186,11 @@ type Chat struct {
 
 // Backend is the app's own server.
 type Backend struct {
-	URL string `json:"url"`
+	URL string `json:"url,omitempty"`
+	// Tools are a builtin app's (builtin.go): its backend runs in the runtime's process. Instructions is what the host's
+	// tools server says of them to the agent.
+	Tools        []BackendTool `json:"tools,omitempty"`
+	Instructions string        `json:"instructions,omitempty"`
 }
 
 // Problem is one thing wrong with a package: the field it is about and what is wrong, in words.
@@ -305,6 +313,17 @@ func (m *Manifest) Check() Problems {
 	case m.ID == WidgetsApp:
 		// The agents' own widgets are served and bridged under this id; a package with it would lend them its rights.
 		add("id", "%q is reserved for the agents' own widgets", m.ID)
+	case IsBuiltin(m.ID):
+		add("id", "%q is an app of the host's own", m.ID)
+	}
+	if m.Delivery != "" {
+		add("delivery", "an installed app is a package: only the host's own apps are delivered otherwise")
+	}
+	if len(m.Points) > 0 {
+		add("points", "only the host's own apps declare points for now: contribute to theirs (`sinopia`) instead")
+	}
+	if len(m.Aliases) > 0 {
+		add("aliases", "only the host's own apps declare aliases")
 	}
 	if strings.TrimSpace(m.Name) == "" {
 		add("name", "is required: the name people see")
@@ -568,7 +587,7 @@ func (m *Manifest) Check() Problems {
 			add(path+".targets", "is required: where the view shows")
 		}
 		for j, t := range v.Targets {
-			if !targets[t] && !(wildcardCovers(t) && targets["sinopia.*"]) {
+			if w := wildcardOf(t); !targets[t] && (w == "" || !targets[w]) {
 				add(fmt.Sprintf("%s.targets[%d]", path, j), "%q is not in the app's targets", t)
 			}
 		}
@@ -641,7 +660,7 @@ func (m *Manifest) contributes(target string) bool {
 		return m.Agent != nil || m.Chat != nil
 	case target == TargetBranding:
 		return m.Branding != nil
-	case strings.HasPrefix(target, "sinopia."):
+	case IsSinopiaTarget(target):
 		return len(m.Sinopia) > 0 || m.Agent != nil
 	}
 	return false
@@ -670,25 +689,48 @@ func (m *Manifest) HasTarget(target string) bool {
 	if contains(m.Targets, target) {
 		return true
 	}
-	return wildcardCovers(target) && contains(m.Targets, "sinopia.*")
+	w := wildcardOf(target)
+	return w != "" && contains(m.Targets, w)
 }
 
-// wildcardCovers says whether sinopia.* names the target: the host's own document types, not those an app adds, which an
-// app has to name to be in.
-func wildcardCovers(target string) bool {
-	kind, ok := strings.CutPrefix(target, "sinopia.")
-	return ok && !strings.Contains(kind, ".")
+// wildcardOf is the wildcard alias that names the target (sinopia.* for sinopia.slides), "" for none. It covers the
+// host's own document types, not those an app adds, which an app has to name to be in.
+func wildcardOf(target string) string {
+	_, scope, ok := aliasOwner(target)
+	if !ok || scope == "*" || strings.Contains(scope, ".") {
+		return ""
+	}
+	return target[:len(target)-len(scope)] + "*"
 }
 
+// TargetCovers says whether a listed target (of an app or a view) covers the target asked for: the same one, or a
+// wildcard alias of a builtin app's screen over it (sinopia.* over sinopia.slides).
+func TargetCovers(listed, target string) bool {
+	if listed == target {
+		return true
+	}
+	owner, scope, ok := aliasOwner(listed)
+	if !ok || scope != "*" {
+		return false
+	}
+	to, _, ok := aliasOwner(target)
+	return ok && to == owner
+}
+
+// wildcardCovers says whether a wildcard alias names the target.
+func wildcardCovers(target string) bool { return wildcardOf(target) != "" }
+
+// validTarget: a place of the host's own, or an alias of a builtin app's screen (builtin.go) with a document type
+// after it (sinopia.slides, sinopia.acme.board) or its wildcard.
 func validTarget(t string) bool {
 	switch t {
-	case TargetChat, TargetPane, TargetApp, "sinopia.*":
+	case TargetChat, TargetPane, TargetApp:
 		return true
 	case TargetSettings, TargetOnboarding, TargetObjectAction, TargetHubSettings, TargetBranding:
 		return true
 	}
-	kind, ok := strings.CutPrefix(t, "sinopia.")
-	return ok && (kindRe.MatchString(kind) || appKindRe.MatchString(kind))
+	_, scope, ok := aliasOwner(t)
+	return ok && (scope == "*" || kindRe.MatchString(scope) || appKindRe.MatchString(scope))
 }
 
 func hasViewTarget(targets map[string]bool) bool {
@@ -696,13 +738,20 @@ func hasViewTarget(targets map[string]bool) bool {
 		targets[TargetObjectAction] || targets[TargetHubSettings]
 }
 
+// hasSinopia says whether a target names Sinopia's screen through one of its aliases.
 func hasSinopia(targets map[string]bool) bool {
 	for t := range targets {
-		if strings.HasPrefix(t, "sinopia.") {
+		if IsSinopiaTarget(t) {
 			return true
 		}
 	}
 	return false
+}
+
+// IsSinopiaTarget says whether a target is an alias of Sinopia's screen.
+func IsSinopiaTarget(t string) bool {
+	owner, _, ok := aliasOwner(t)
+	return ok && owner == SinopiaApp
 }
 
 // checkToolPattern is "" for a good tool name or mask: a built-in tool (Bash, Read, Bash(git push*)), a server's tool
