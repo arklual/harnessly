@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-07n.libFolders.title": "Folders in the library",
+  "next.whatsNew.2026-11-07n.libFolders.text": "Sort designs, decks and videos into folders: drag cards or use “Move to…”. A folder is your own shelf; it does not change who can open a project.",
+  "next.whatsNew.2026-11-07n.libFilters.title": "Filters and sorting",
+  "next.whatsNew.2026-11-07n.libFilters.text": "Filter the library by kind, design system or recent work, together with search. Sort by date or name.",
+  "next.whatsNew.2026-11-07n.libTrash.title": "Trash",
+  "next.whatsNew.2026-11-07n.libTrash.text": "A deleted project goes to the trash: undo it right away, restore it later or delete it for good.",
   "next.whatsNew.2026-11-07m.appFiles.title": "Apps see the whole chat folder",
   "next.whatsNew.2026-11-07m.appFiles.text": "An app can list files, search them and notice what changed — within the folders you agreed to. When it needs one file, it asks you to pick it in a dialog.",
   "next.whatsNew.2026-11-07m.appGit.title": "Git changes without a terminal",
