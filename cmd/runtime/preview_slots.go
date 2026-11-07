@@ -20,6 +20,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/net/publicsuffix"
+
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
@@ -661,14 +663,16 @@ func (s *previewSlots) enter(w http.ResponseWriter, r *http.Request, slot int, s
 	}
 	// A loopback slot counts as secure too: browsers keep Secure cookies on http://127.0.0.1 and localhost, and an
 	// app's view frame has an opaque origin, so every load from it is cross-site and a Lax cookie never comes along.
-	// Not partitioned there: the page and a loopback slot are one site, so the enter navigation lands in the
-	// same-site partition while the frame's loads ask for the cross-site one and would find no cookie.
+	// Not partitioned where the page and the slot are one site (a loopback slot, or a slot on a subdomain of the page's
+	// domain, like <name>.preview.ticksly.ru beside ai.ticksly.ru): the enter navigation lands in the same-site
+	// partition while the frame's loads, from its opaque origin, ask for the cross-site one and would find no cookie,
+	// so a view's scripts would get 401.
 	loopback := loopbackOrigin(ticket.origin)
 	secure := strings.HasPrefix(ticket.origin, "https:") || loopback
 	cookie := &http.Cookie{Name: s.slotCookie(slot, secure), Value: agent.SignPayload(secret, previewSlotAudience, ticket.fields(), previewSlotTTL),
 		Path: "/", HttpOnly: true, MaxAge: int(previewSlotTTL / time.Second), SameSite: http.SameSiteLaxMode}
 	if secure {
-		cookie.Secure, cookie.SameSite, cookie.Partitioned = true, http.SameSiteNoneMode, !loopback
+		cookie.Secure, cookie.SameSite, cookie.Partitioned = true, http.SameSiteNoneMode, !loopback && !sameSiteOrigins(ticket.origin, ticket.app)
 	}
 	http.SetCookie(w, cookie)
 	h.Set("Location", path)
@@ -831,6 +835,18 @@ func previewBridgeFromWeb() func() ([]byte, bool) {
 }
 
 // loopbackOrigin: http://127.0.0.1:<port>, http://[::1]:<port> or http://localhost:<port>.
+// sameSiteOrigins: two origins of one site (scheme and registrable domain), as a browser's cookie partitions take it.
+func sameSiteOrigins(a, b string) bool {
+	ua, errA := url.Parse(a)
+	ub, errB := url.Parse(b)
+	if errA != nil || errB != nil || ua.Scheme != ub.Scheme || ua.Hostname() == "" || ub.Hostname() == "" {
+		return false
+	}
+	sa, errA := publicsuffix.EffectiveTLDPlusOne(ua.Hostname())
+	sb, errB := publicsuffix.EffectiveTLDPlusOne(ub.Hostname())
+	return errA == nil && errB == nil && sa == sb
+}
+
 func loopbackOrigin(origin string) bool {
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme != "http" {
