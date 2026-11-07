@@ -273,7 +273,7 @@ adds context for the agent; it never changes the call's arguments. Every app tha
 wins, contexts add up. A view that does not answer in 5 s lets the call through, and the app's journal says so. With
 `hooks.strict` (critical, its own line on the install screen) silence stops the call instead, and so does a call too
 big to show the view (`cut: true`). A stop shows in the feed as «Остановлено приложением X» with a button that turns
-that app's hook off on the machine.
+that app's hook off on the machine. [`docs/apps/guard`](../apps/guard) is the example: it stops `rm -rf` and `git push --force`.
 
 A hook needs a live view. `background` (critical) keeps the app's first pane view running hidden while a chat it is on
 in is open, so its hooks and events work without the person opening it; the view gets `visibility` `{visible: false}`.
