@@ -92,6 +92,22 @@ const slideFrame = async (p: Page): Promise<Frame> => {
   return frame;
 };
 
+/**
+ * The stage shows a slide's heading. The frame is looked for anew on every try: while a slide is changed, the frame of
+ * the one before may still be there and go away under a locator held to it.
+ */
+const shows = (p: Page, head: string) =>
+  expect
+    .poll(
+      async () => {
+        const handle = await p.locator('iframe.hx-deck__frame').last().elementHandle({ timeout: 2_000 }).catch(() => null);
+        const frame = await handle?.contentFrame();
+        return (await frame?.locator('h1').textContent({ timeout: 2_000 }).catch(() => null)) ?? null;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(head);
+
 /** The first mark of a key after a moment, or NaN. */
 const after = (list: [string, number][], key: string, from: number) =>
   list.find(([k, t]) => k === key && t >= from)?.[1] ?? Number.NaN;
@@ -172,7 +188,7 @@ test('open: the editor, the first heading and the app’s panel', async () => {
   for (let i = 0; i <= OPENS; i++) {
     await page.goto(url);
     await expect(page.locator('.hx-sinopia__panel iframe')).toBeVisible({ timeout: 30_000 });
-    await expect((await slideFrame(page)).locator('h1')).toHaveText(SLIDES[0].head, { timeout: 30_000 });
+    await shows(page, SLIDES[0].head);
     // The release notes come a moment after the deck and cover the strip; they show once, on the first open.
     const news = page.getByRole('button', { name: 'Got it' });
     if (i === 0) await news.click({ timeout: 10_000 }).catch(() => undefined);
@@ -191,14 +207,14 @@ test('slide: a slide pressed in the strip shows on the stage', async () => {
     const i = 1 + (r % (SLIDES.length - 1));
     await clear(page);
     await page.locator('.hx-deck-th').nth(i).click();
-    await expect((await slideFrame(page)).locator('h1')).toHaveText(SLIDES[i].head, { timeout: 30_000 });
+    await shows(page, SLIDES[i].head);
     await page.waitForTimeout(50);
     const list = await marks(page);
     const down = after(list, 'down', 0);
     result.slide.push(after(list, `h1:${SLIDES[i].head}`, down) - down);
     // Back to the first slide, not counted.
     await page.locator('.hx-deck-th').nth(0).click();
-    await expect((await slideFrame(page)).locator('h1')).toHaveText(SLIDES[0].head, { timeout: 30_000 });
+    await shows(page, SLIDES[0].head);
   }
 });
 
