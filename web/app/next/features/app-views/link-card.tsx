@@ -1,5 +1,6 @@
 // A link an app on in the chat claims (chat.links of its manifest), alone in its paragraph: the link stays, and the
-// app's card view stands under it with the link as its data ({url}). The apps are read only for such paragraphs.
+// app's card view stands under it with the link as its data ({url}, without its query and fragment). The apps are read
+// only for such paragraphs.
 import type { ReactNode } from 'react';
 import AppFrame from '@/next/features/app-views/app-frame';
 import { useInstalledApps, type IInstalledApp } from '@/next/features/app-views/api';
@@ -28,6 +29,16 @@ export const linkMatches = (match: string, href: string): boolean => {
   if (!(url.hostname === base || (sub && url.hostname.endsWith(`.${base}`)))) return false;
   if (path === null) return true;
   return path.endsWith('*') ? url.pathname.startsWith(path.slice(0, -1)) : url.pathname === path;
+};
+
+/** What the card is given: the address without its query and fragment, where tokens and sessions ride. */
+export const withoutQuery = (href: string): string => {
+  try {
+    const url = new URL(href);
+    return `${url.origin}${url.pathname}`;
+  } catch {
+    return '';
+  }
 };
 
 /** The first app on in the chat (in the chat's order) whose link kinds name the address, with the card view. */
@@ -62,7 +73,7 @@ export const AppLinkParagraph = ({ href, children }: { href: string; children: R
             target="chat"
             viewPort={list.viewPort}
             conversation={host.conversation}
-            data={{ url: href }}
+            data={{ url: withoutQuery(href) }}
             fit
           />
         </div>

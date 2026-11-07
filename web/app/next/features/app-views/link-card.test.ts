@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { linkMatches } from './link-card';
+import { linkMatches, withoutQuery } from './link-card';
 
 describe('a link kind of an app', () => {
   it.each([
@@ -16,4 +16,8 @@ describe('a link kind of an app', () => {
   ])('%s names %s: %s', (match, href, want) => {
     expect(linkMatches(match, href)).toBe(want);
   });
+});
+
+it('gives the card the address without its query and fragment', () => {
+  expect(withoutQuery('https://bank.example/c/1?token=x#y')).toBe('https://bank.example/c/1');
 });

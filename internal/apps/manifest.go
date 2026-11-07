@@ -985,6 +985,9 @@ func (m *Manifest) checkChatHost(c *Chat, add func(field, format string, args ..
 	}
 	for i, l := range c.Links {
 		field := fmt.Sprintf("chat.links[%d]", i)
+		if strings.HasPrefix(l.Match, "https://*.") && !wideEnough(l.Match) {
+			add(field+".match", "%q: a wildcard needs a host of at least three parts (*.bank.example), or it takes the links of a whole zone", l.Match)
+		}
 		if !linkMatchRe.MatchString(l.Match) {
 			add(field+".match", "%q: a link kind is https://<host>/<path>, the host may start with *. and the path end with *", l.Match)
 		}
@@ -992,4 +995,14 @@ func (m *Manifest) checkChatHost(c *Chat, add func(field, format string, args ..
 			add(field+".card", "%q is not one of chat.cards", l.Card)
 		}
 	}
+}
+
+// wideEnough says whether the host under a link kind's wildcard has two labels below its zone at least: *.bank.example
+// and *.co.uk.example are, *.co.uk is not (it would take every link of a country's zone).
+func wideEnough(match string) bool {
+	host := strings.TrimPrefix(match, "https://*.")
+	if i := strings.IndexByte(host, '/'); i >= 0 {
+		host = host[:i]
+	}
+	return strings.Count(host, ".") >= 1 && !(strings.Count(host, ".") == 1 && len(strings.Split(host, ".")[0]) <= 3)
 }

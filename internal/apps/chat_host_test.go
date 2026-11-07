@@ -43,6 +43,7 @@ func TestChatHostParts(t *testing.T) {
 		{"no title", `"title": "Проверить"`, `"title": ""`, "chat.buttons[1].title"},
 		{"plain http link", `"https://*.bank.example/cashback/*"`, `"http://bank.example/*"`, "chat.links[0].match"},
 		{"mask in the middle", `"https://*.bank.example/cashback/*"`, `"https://bank.example/*/x"`, "chat.links[0].match"},
+		{"a whole zone", `"https://*.bank.example/cashback/*"`, `"https://*.co.uk/*"`, "chat.links[0].match"},
 		{"card not a chat card", `"card": "card" }]`, `"card": "main" }]`, "chat.links[0].card"},
 	}
 	for _, c := range cases {
