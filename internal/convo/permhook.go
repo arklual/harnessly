@@ -113,6 +113,12 @@ func (c *conv) askPermission(ask PermissionAsk, reply chan PermissionReply, now 
 	if g := c.screenCardOf(ask, plan, summary); g != nil {
 		g.reply, g.ask = reply, ask
 		g.p.Options = hookOptions(ask)
+		// The screen's card was matched loosely (the dialog wraps the command); from now on the hook's call is what the
+		// person allows, so the card shows the hook's own command, not what the screen drew.
+		if !plan && summary != "" {
+			command := summary
+			g.p.Command = &command
+		}
 		if plan {
 			md := planOfInput(ask.Input)
 			g.p.PlanMD = &md
@@ -138,7 +144,7 @@ func (c *conv) askPermission(ask PermissionAsk, reply chan PermissionReply, now 
 		}
 		// The main agent's pending call is this one only when the tool and the command are the same: a subagent asks
 		// about calls the main transcript does not hold.
-		if e, ok := c.fd.PendingTool(); ok && e.Tool == ask.Tool && sameCommand(e.Summary, summary) &&
+		if e, ok := c.fd.PendingTool(); ok && e.Tool == ask.Tool && e.Summary == summary &&
 			c.gates[wire.PermissionID(e.ToolUseID)] == nil {
 			p.ID = wire.PermissionID(e.ToolUseID)
 		}
