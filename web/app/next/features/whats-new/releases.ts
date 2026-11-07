@@ -21,6 +21,10 @@ export const RELEASES = [
     ],
   },
   {
+    id: '2026-11-07q',
+    items: [{ key: 'appFast', icon: 'layout-grid' }],
+  },
+  {
     id: '2026-11-07n',
     items: [
       { key: 'libFolders', icon: 'folder' },

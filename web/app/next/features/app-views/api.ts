@@ -247,17 +247,16 @@ export interface IViewSession {
 }
 
 /** Starts the session of a view the page mounts; the runtime refuses a view that is not the app's for the target. */
-export const createViewSession = async (
-  m: MachineId,
-  view: {
-    app: string;
-    view: string;
-    target: TTarget;
-    conversation: string | null;
-    /** The Sinopia document a view of target `sinopia.<kind>` is shown in. */
-    document?: string;
-  },
-): Promise<IViewSession> => {
+interface IViewAsk {
+  app: string;
+  view: string;
+  target: TTarget;
+  conversation: string | null;
+  /** The Sinopia document a view of target `sinopia.<kind>` is shown in. */
+  document?: string;
+}
+
+const askSession = async (m: MachineId, view: IViewAsk): Promise<IViewSession> => {
   try {
     return await runtimeJson<IViewSession>(
       m,
@@ -267,6 +266,32 @@ export const createViewSession = async (
   } catch (e) {
     throw asBridgeError(e);
   }
+};
+
+// A session asked for before the click (the pointer is on the app in the sidebar): the window that mounts next takes
+// it instead of asking again, and saves a round trip to the machine. One mount takes it once; an old one is dropped.
+const READY_MS = 20_000;
+const ready = new Map<string, { at: number; made: Promise<IViewSession> }>();
+const readyKey = (m: MachineId, v: IViewAsk) =>
+  [m, v.app, v.view, v.target, v.conversation ?? '', v.document ?? ''].join('|');
+
+export const prepareViewSession = (m: MachineId, view: IViewAsk): void => {
+  const key = readyKey(m, view);
+  const held = ready.get(key);
+  if (held && Date.now() - held.at < READY_MS) return;
+  const made = askSession(m, view);
+  ready.set(key, { at: Date.now(), made });
+  made.catch(() => {
+    if (ready.get(key)?.made === made) ready.delete(key);
+  });
+};
+
+export const createViewSession = (m: MachineId, view: IViewAsk): Promise<IViewSession> => {
+  const key = readyKey(m, view);
+  const held = ready.get(key);
+  ready.delete(key);
+  if (held && Date.now() - held.at < READY_MS) return held.made.catch(() => askSession(m, view));
+  return askSession(m, view);
 };
 
 /** Keeps a mounted view's session alive while nobody uses it; the runtime refuses a session that is gone. */
