@@ -101,7 +101,10 @@ const AppMainPage = ({ machine: screen, id, chat, onOpenDrawer }: IAppMainPagePr
   const [making, setMaking] = useState(false);
 
   const app = list?.apps.find((a) => a.id === id) ?? null;
-  const view = app?.views.find((v) => v.targets.includes('app')) ?? null;
+  // An app with no screen of its own opens its pane view here, so a press in the sidebar never ends on a blank page.
+  const own = app?.views.find((v) => v.targets.includes('app'));
+  const view = own ?? app?.views.find((v) => v.targets.includes('pane')) ?? null;
+  const target = own ? 'app' : 'pane';
   useTabTitle(routePath({ kind: ROUTE.app, id, ...(chat ? { chat } : {}) }), app?.name ?? null);
 
   // A card's «Открыть в панели» of another app takes this page to that app; this one is already open. The chat goes
@@ -127,7 +130,8 @@ const AppMainPage = ({ machine: screen, id, chat, onOpenDrawer }: IAppMainPagePr
   // then pulling a column in.
   if (list === null || (conv !== null && record === undefined && !answered))
     return <div className="hx-appview__wait" aria-busy="true" />;
-  if (!app || !view) return <p className="hx-appview__error">{t('next.appmain.gone')}</p>;
+  if (!app) return <p className="hx-appview__error">{t('next.appmain.gone')}</p>;
+  if (!view) return <p className="hx-appview__error">{t('next.appmain.noScreen')}</p>;
 
   const onChat = record !== undefined && conv !== null;
   const open = (to: ConvId | null) => goTo({ kind: ROUTE.app, id, ...(to ? { chat: to } : {}) });
@@ -269,7 +273,7 @@ const AppMainPage = ({ machine: screen, id, chat, onOpenDrawer }: IAppMainPagePr
             machine={machine}
             app={app}
             view={view}
-            target="app"
+            target={target}
             viewPort={list.viewPort}
             conversation={onChat ? conv : null}
             reloadToken={reload}
@@ -301,7 +305,7 @@ const AppMainPage = ({ machine: screen, id, chat, onOpenDrawer }: IAppMainPagePr
               machine={machine}
               app={app}
               view={view}
-              target="app"
+              target={target}
               conversation={onChat ? conv : null}
               debug={inspector === 'debug'}
               onReload={() => setReload((n) => n + 1)}

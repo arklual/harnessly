@@ -18,7 +18,7 @@
   "next.appmain.debug": "Debug",
   "next.appmain.on": "Turn on in this chat",
   "next.appmain.off": "Turn off in this chat",
-  "next.appmain.gone": "The app was removed or has no full-screen view",
+  "next.appmain.gone": "The app was removed",
   "next.appmain.working": "The agent is working…",
   "next.appmain.ask": "Ask the agent",
   "next.appmain.stop": "Stop",
@@ -113,5 +113,6 @@
   "next.appmain.chats": "Chats with this app",
   "next.appmain.noChat": "No chat",
   "next.appmain.newChat": "New chat",
-  "next.appmain.newChatFailed": "Could not start a chat"
+  "next.appmain.newChatFailed": "Could not start a chat",
+  "next.appmain.noScreen": "The app has no screen of its own: it works in a chat, turn it on there"
 }

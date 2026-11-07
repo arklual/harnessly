@@ -18,7 +18,7 @@
   "next.appmain.debug": "Отладка",
   "next.appmain.on": "Включить в этом чате",
   "next.appmain.off": "Отключить в этом чате",
-  "next.appmain.gone": "Приложение удалено или у него нет вида для всего экрана",
+  "next.appmain.gone": "Приложение удалено",
   "next.appmain.working": "Агент работает…",
   "next.appmain.ask": "Спросить агента",
   "next.appmain.stop": "Стоп",
@@ -113,5 +113,6 @@
   "next.appmain.chats": "Чаты с этим приложением",
   "next.appmain.noChat": "Без чата",
   "next.appmain.newChat": "Новый чат",
-  "next.appmain.newChatFailed": "Не удалось начать чат"
+  "next.appmain.newChatFailed": "Не удалось начать чат",
+  "next.appmain.noScreen": "У приложения нет своего экрана: оно работает в чате, включите его там"
 }
