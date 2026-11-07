@@ -45,7 +45,7 @@ func (l *Library) trashEntries(id string) []trashEntry {
 	return out
 }
 
-// ownedTrash: the trashed folder's owner file names the person.
+// ownedTrash: the trashed folder's owner file names the person: by the same rule as gateDelete (the person when the file has one, else the runtime's Unix user), so restore and purge need no more than the delete did.
 func (l *Library) ownedTrash(e trashEntry, person string) bool {
 	who, err := l.IdentityOf(person)
 	if err != nil {

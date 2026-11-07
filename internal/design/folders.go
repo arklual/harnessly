@@ -2,6 +2,7 @@ package design
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
@@ -66,7 +67,6 @@ func folderErr(status int, en, ru string) error {
 	return &FolderError{Msg: locale.Pick(en, ru), Status: status}
 }
 
-var folderKeyBad = regexp.MustCompile(`[^a-z0-9@._-]`)
 var folderIDRe = regexp.MustCompile(`^f-[0-9a-f]{8}$`)
 
 // layoutKey names the person's file: their address, else the runtime's Unix user.
@@ -75,14 +75,13 @@ func (l *Library) layoutKey(person string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	key := who.PersonID
-	if key == "" {
-		key = who.Runtime
+	// Injective: the hash of the exact address (or the Unix user, told apart by a prefix), so two people never share a file.
+	src := "person:" + who.PersonID
+	if who.PersonID == "" {
+		src = "runtime:" + who.Runtime
 	}
-	key = folderKeyBad.ReplaceAllString(strings.ToLower(key), "_")
-	if key == "" || strings.HasPrefix(key, ".") {
-		key = "_" + key
-	}
+	sum := sha256.Sum256([]byte(src))
+	key := hex.EncodeToString(sum[:16])
 	return key, nil
 }
 
