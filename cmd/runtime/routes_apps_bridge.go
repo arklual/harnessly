@@ -685,7 +685,7 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 	}
 
 	is := func(p string) func(*http.Request) bool { return func(r *http.Request) bool { return pathIs(r, p) } }
-	return []gate.Route{
+	return append(appTerminalRoutes(d, reg, chats, live, workspaceOf), []gate.Route{
 		{Match: is(platformAPI + "/apps/files"), Handler: files},
 		{Match: is("/agents" + platformAPI + "/apps/files"), Handler: files},
 		{Match: is(platformAPI + "/apps/git"), Handler: git},
@@ -705,7 +705,7 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		{Match: is(platformAPI + "/apps/tool"), Handler: tool},
 		{Match: is("/agents" + platformAPI + "/apps/storage"), Handler: store},
 		{Match: is("/agents" + platformAPI + "/apps/tool"), Handler: tool},
-	}
+	}...)
 }
 
 // revealApp is the values of an app's secrets by their names; one with no value is left out.

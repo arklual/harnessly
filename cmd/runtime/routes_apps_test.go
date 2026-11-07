@@ -21,6 +21,9 @@ import (
 // The rig's data folder and registry root, for the tests that issue agent tokens against it.
 var decRigDir, decRigRoot string
 
+// rigRoutes are the routes of the last appRig, for a test that needs a real server (a socket).
+var rigRoutes []gate.Route
+
 func appRig(t *testing.T) (func(method, path, body string, h map[string]string) (int, string), *wire.Conversation) {
 	t.Helper()
 	dir := t.TempDir()
@@ -58,6 +61,7 @@ func appRig(t *testing.T) (func(method, path, body string, h map[string]string) 
 		},
 	}
 	routes := appRouteList(d, reg, "0.17.0", chats)
+	rigRoutes = routes
 	return func(method, path, body string, h map[string]string) (int, string) {
 		req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
 		for k, v := range h {

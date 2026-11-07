@@ -90,6 +90,14 @@
             "description": "Start and stop long commands in the chat's folder inside the agent's sandbox (a dev server, a watcher), read their output, and open a local port in the right pane's browser (hl.process, hl.preview.open). Alone: any command, through the shell; with a mask (process:npm run dev*): only the commands it matches, as terminal.run's masks."
           },
           {
+            "const": "terminal.pty",
+            "description": "Open a shell on a terminal of its own in the chat's folder inside the agent's sandbox, type into it and get what it prints (hl.terminal.open): a whole terminal, as the right pane's own. 4 per app in a chat."
+          },
+          {
+            "const": "terminal.read",
+            "description": "Read what the chat's terminals show: the agent's and the chat's own shells, as text (hl.terminal.read)."
+          },
+          {
             "const": "notify",
             "description": "Show the person a notification."
           },
