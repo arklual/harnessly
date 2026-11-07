@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-07i.tidyMenu.title": "A shorter menu on the left",
+  "next.whatsNew.2026-11-07i.tidyMenu.text": "Sinopia and Apps no longer unfold their lists by themselves: the latest open by the arrow. «More» is a menu beside the item. The footer keeps the profile and the notification bell; theme and machines are in settings.",
+  "next.whatsNew.2026-11-07i.fullTitle.title": "A chat’s whole title",
+  "next.whatsNew.2026-11-07i.fullTitle.text": "Point at a cut title in the list to see it whole.",
   "next.whatsNew.2026-11-07g.kitFile.title": "A design system as one file",
   "next.whatsNew.2026-11-07g.kitFile.text": "In the design system picker press «Add a design system» and choose a file: every hash is checked, nothing is overwritten, and if that version is already there you see how it differs. Export a system to a file with design kit export.",
   "next.whatsNew.2026-11-07g.kitFonts.title": "Design system fonts in a deck",

@@ -177,7 +177,6 @@ html:has(.hx-app) body {
     .hx-brand__name,
     .hx-item__title,
     .hx-user__text,
-    .hx-user__theme,
     .hx-brand__close,
     .hx-nav__chev,
     .hx-nav__fold,
@@ -263,6 +262,12 @@ html:has(.hx-app) body {
 }
 .hx-app[data-side='closed'] .hx-user {
   padding-left: 1px;
+}
+/* On the rail the bell stands under the avatar: the notifications stay one click away (HRN-843). */
+.hx-app[data-side='closed'] .hx-user__bell {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 9px;
 }
 @media (prefers-reduced-motion: reduce) {
   .hx-app {
