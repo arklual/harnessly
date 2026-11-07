@@ -30,6 +30,8 @@ func designDeckRoutes(d deps) []gate.JSONRoute {
 	return []gate.JSONRoute{
 		designRoute(platformAPI+"/design/image", a.DesignImage),
 		designRoute(platformAPI+"/design/kit/fonts", a.KitFontsList),
+		designRoute(platformAPI+"/design/kit/layouts", a.KitLayoutsList),
+		designRoute(deckPath("/slide"), a.DeckSlide),
 		designRoute(deckPath(""), a.Deck),
 		designRoute(deckPath("/settings"), a.DeckSettings),
 		designRoute(deckPath("/notes"), a.DeckNotes),
