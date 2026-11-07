@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-07f.appHeader.title": "App header like Sinopia's",
+  "next.whatsNew.2026-11-07f.appHeader.text": "At the top of an app: a switch between the chats it is on in and a new chat with it in one click; «Share» copies a link for teammates, settings are under «…».",
   "next.whatsNew.2026-11-07e.appsDebug.title": "Debug mode for apps",
   "next.whatsNew.2026-11-07e.appsDebug.text": "A «Debug» switch in «Apps»: any app shows the calls it makes, why one was refused and the errors in its window.",
   "next.whatsNew.2026-11-07c.liveFallback.title": "A site the proxy could not load opens in the machine’s browser",

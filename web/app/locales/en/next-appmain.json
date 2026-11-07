@@ -14,7 +14,6 @@
   "next.appmain.placement.float": "Chat in a window over the app",
   "next.appmain.placement.island": "Only the field at the foot",
   "next.appmain.menu": "More",
-  "next.appmain.back": "Back to the chat",
   "next.appmain.about": "About the app",
   "next.appmain.debug": "Debug",
   "next.appmain.on": "Turn on in this chat",
@@ -105,5 +104,14 @@
   "next.appview.pageToolConfirm": "The chat's agent wants to run «{tool}» in the app: {action}\nArguments: {args}",
   "next.appslist.debug": "Debug",
   "next.appslist.debugHint": "The «Debug» section for any app: calls, errors of the window, storage. In this browser only",
-  "next.inspector.noHandshake": "the window did not connect in {s} s: its scripts did not load or did not call connect()"
+  "next.inspector.noHandshake": "the window did not connect in {s} s: its scripts did not load or did not call connect()",
+  "next.appmain.share": "Share",
+  "next.appmain.shared": "Link copied",
+  "next.appmain.sharedHint": "It opens for teammates who have this app",
+  "next.appmain.shareFailed": "Could not copy the link",
+  "next.appmain.settings": "App settings",
+  "next.appmain.chats": "Chats with this app",
+  "next.appmain.noChat": "No chat",
+  "next.appmain.newChat": "New chat",
+  "next.appmain.newChatFailed": "Could not start a chat"
 }
