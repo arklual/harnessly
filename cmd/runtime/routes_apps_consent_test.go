@@ -21,13 +21,13 @@ func agreeAll(t *testing.T, reg *apps.Registry) {
 		t.Fatal(err)
 	}
 	for _, a := range list {
-		version := a.Version
+		version, shown := a.Version, a.Wants
 		if a.Pending != nil {
-			version = a.Pending.Version
+			version, shown = a.Pending.Version, a.Pending.Wants
 		} else if !a.NeedsConsent() {
 			continue
 		}
-		if _, err := reg.Consent(a.ID, version, time.Now()); err != nil {
+		if _, err := reg.Consent(a.ID, version, shown, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -49,10 +49,17 @@ func TestConsentRoutes(t *testing.T) {
 		t.Fatalf("the page lists it waiting, with its access in words: %s", list)
 	}
 	// Only the page's session agrees: the CLI token (the person's shell and every agent's) does not.
-	if code, _ := call("POST", platformAPI+"/apps/consent", `{"id":"acme.demo","version":"0.1.0"}`, cli); code != http.StatusUnauthorized {
+	if code, _ := call("POST", platformAPI+"/apps/consent", `{"id":"acme.demo","version":"0.1.0","access":["perm:storage","perm:notify"]}`, cli); code != http.StatusUnauthorized {
 		t.Fatalf("consent with the CLI token: %d", code)
 	}
-	if code, body := call("POST", platformAPI+"/apps/consent", `{"id":"acme.demo","version":"0.1.0"}`, page); code != http.StatusOK {
+	// The click grants what the screen showed: a package that reaches more than that is refused, not granted.
+	if code, body := call("POST", platformAPI+"/apps/consent", `{"id":"acme.demo","version":"0.1.0","access":["perm:notify"]}`, page); code != http.StatusConflict || !strings.Contains(body, `"changed"`) {
+		t.Fatalf("consent to less than the app reaches: %d %s", code, body)
+	}
+	if code, _ := call("POST", platformAPI+"/apps/consent", `{"id":"acme.demo","version":"0.1.0"}`, page); code != http.StatusBadRequest {
+		t.Fatalf("consent without the shown access: %d", code)
+	}
+	if code, body := call("POST", platformAPI+"/apps/consent", `{"id":"acme.demo","version":"0.1.0","access":["perm:storage","perm:notify"]}`, page); code != http.StatusOK {
 		t.Fatalf("consent: %d %s", code, body)
 	}
 	if code, body := call("POST", platformAPI+"/apps/switch", `{"id":"acme.demo","on":false}`, page); code != http.StatusOK {

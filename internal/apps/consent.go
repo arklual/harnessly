@@ -42,6 +42,8 @@ var (
 	ErrSameVersionGrew = errors.New("apps: the package reaches more than the installed one under the same version; raise its version")
 	// ErrNoConsentWaiting: nothing of the app waits for the person's word (or another version does).
 	ErrNoConsentWaiting = errors.New("apps: nothing waits for consent")
+	// ErrConsentChanged: the package reaches more than the install screen showed (it changed after it was drawn).
+	ErrConsentChanged = errors.New("apps: the app reaches more than the install screen showed")
 )
 
 // granted are the keys the person agreed to; an install from before consent has what it was installed with.
@@ -57,9 +59,27 @@ func (a Installed) granted() []string {
 	return AccessKeys(AccessOf(a.Manifest, pkg))
 }
 
+// wants is what the install reaches now. A dev install runs the author's folder as it is, so it is read from there:
+// an edit that adds a right, a server or a hook takes the app off until the person agrees again.
+func (a Installed) wants() []string {
+	if a.Dev {
+		if pkg, _ := CachedPackage(a.Dir); pkg != nil && pkg.Manifest != nil {
+			return AccessKeys(AccessOf(pkg.Manifest, pkg))
+		}
+	}
+	return a.Wants
+}
+
 // NeedsConsent: the install reaches what the person did not agree to, so it is kept off.
 func (a Installed) NeedsConsent() bool {
-	return a.Grant != nil && !covered(a.Wants, a.Grant.Keys)
+	switch {
+	case a.Grant != nil:
+		return !covered(a.wants(), a.Grant.Keys)
+	case a.Dev && a.Wants != nil:
+		// A dev install from before consent keeps what it was installed with, not what its folder grows to.
+		return !covered(a.wants(), a.Wants)
+	}
+	return false
 }
 
 // WaitsConsent: the install or a newer version of it waits for the person's word.
@@ -100,10 +120,11 @@ func grantFor(from ConsentFrom, old *Installed, wants []string, at int64) *Grant
 	return nil
 }
 
-// Consent is the person's word on what waits: version is the one the install screen showed, so a click cannot agree to a
-// version that came after it was drawn. A pending update takes the place of the running version; a first install is
-// turned on.
-func (r *Registry) Consent(id, version string, now time.Time) (Installed, error) {
+// Consent is the person's word on what waits: version and shown are the version and the keys the install screen showed,
+// so a click cannot agree to a version, or a package, that came after it was drawn. A pending update takes the place of
+// the running version; a first install is turned on. What is granted is only what was shown (with what was granted
+// before, for an update): a package that reaches more is refused with ErrConsentChanged.
+func (r *Registry) Consent(id, version string, shown []string, now time.Time) (Installed, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	list, err := r.read()
@@ -118,6 +139,9 @@ func (r *Registry) Consent(id, version string, now time.Time) (Installed, error)
 	at := now.UnixMilli()
 	switch {
 	case a.Pending != nil && a.Pending.Version == version:
+		if !covered(a.Pending.wants(), slices.Concat(a.granted(), shown)) {
+			return Installed{}, ErrConsentChanged
+		}
 		next := *a.Pending
 		next.InstalledAt, next.Off = a.InstalledAt, a.Off
 		if a.Version != next.Version {
@@ -125,6 +149,7 @@ func (r *Registry) Consent(id, version string, now time.Time) (Installed, error)
 		} else {
 			next.Previous = a.Previous
 		}
+		next.Wants = next.wants()
 		next.Grant = &Grant{Keys: slices.Clone(next.Wants), At: at}
 		list[i] = next
 		if err := r.write(list); err != nil {
@@ -133,7 +158,12 @@ func (r *Registry) Consent(id, version string, now time.Time) (Installed, error)
 		r.dropCopy(a, next)
 		return next, nil
 	case a.Pending == nil && a.NeedsConsent() && a.Version == version:
-		a.Grant = &Grant{Keys: slices.Clone(a.Wants), At: at}
+		wants := a.wants()
+		if !covered(wants, shown) {
+			return Installed{}, ErrConsentChanged
+		}
+		a.Wants = wants
+		a.Grant = &Grant{Keys: slices.Clone(wants), At: at}
 		list[i] = a
 		return a, r.write(list)
 	}

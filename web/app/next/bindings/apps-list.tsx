@@ -37,8 +37,8 @@ const AppsListPage = ({ machine, onOpenDrawer }: { machine: MachineId; onOpenDra
     onChanged();
   };
   // The person's word on what an app reaches, and its switch: the list is read again from the machine after each.
-  const consent = async (app: IInstalledApp, version: string) => {
-    await consentApp(machine, app.id, version);
+  const consent = async (app: IInstalledApp, version: string, access: readonly string[]) => {
+    await consentApp(machine, app.id, version, access);
     onChanged();
   };
   const decline = async (app: IInstalledApp) => {

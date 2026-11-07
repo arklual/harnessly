@@ -40,6 +40,8 @@ func appConsentRoutes(d deps, reg *apps.Registry) []gate.Route {
 			secretJSON(w, http.StatusNotFound, map[string]string{"error": "not-found"})
 		case errors.Is(err, apps.ErrNoConsentWaiting):
 			secretJSON(w, http.StatusConflict, map[string]string{"error": "nothing-waits"})
+		case errors.Is(err, apps.ErrConsentChanged):
+			secretJSON(w, http.StatusConflict, map[string]string{"error": "changed", "message": "the app changed after the screen was drawn: look at it again"})
 		default:
 			agent.Log("warn", "apps: consent: "+err.Error())
 			secretJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed"})
@@ -54,12 +56,14 @@ func appConsentRoutes(d deps, reg *apps.Registry) []gate.Route {
 		var b struct {
 			ID      string `json:"id"`
 			Version string `json:"version"`
+			// Access are the keys the install screen showed: only those are granted.
+			Access []string `json:"access"`
 		}
-		if !readSecretBody(r, &b) || b.ID == "" || b.Version == "" {
+		if !readSecretBody(r, &b) || b.ID == "" || b.Version == "" || b.Access == nil {
 			secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
 			return
 		}
-		got, err := reg.Consent(b.ID, b.Version, time.Now())
+		got, err := reg.Consent(b.ID, b.Version, b.Access, time.Now())
 		if err != nil {
 			failed(w, err)
 			return

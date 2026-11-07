@@ -35,7 +35,8 @@ export interface IAppsListProps {
   /** Turns safe mode on or off; it rejects with the text to show. */
   onSafeMode?: (on: boolean) => Promise<void>;
   /** The install screen's «Установить» / «Обновить» for the version it showed (HRN-849); rejects with the text to show. */
-  onConsent?: (app: IInstalledApp, version: string) => Promise<void>;
+  /** access: the keys the install screen showed; the machine grants only those. */
+  onConsent?: (app: IInstalledApp, version: string, access: readonly string[]) => Promise<void>;
   /** Its «Отмена»: a waiting update is dropped, a first install that waited is removed. */
   onDecline?: (app: IInstalledApp) => Promise<void>;
   /** The switch of an app the person installed; rejects with the text to show. */
@@ -460,7 +461,12 @@ const AppsList = ({
           update={onScreen?.pending !== undefined}
           onConfirm={async () => {
             if (!reviewed) return;
-            await onConsent(reviewed, reviewed.pending?.version ?? reviewed.version);
+            const shown = (reviewed.pending ? reviewed.pending.access : reviewed.access) ?? [];
+            await onConsent(
+              reviewed,
+              reviewed.pending?.version ?? reviewed.version,
+              shown.map((a) => a.key),
+            );
             closeReview();
           }}
           onCancel={() => {

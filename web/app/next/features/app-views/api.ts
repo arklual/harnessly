@@ -141,8 +141,13 @@ export interface IJournalEntry {
 }
 
 /** «Установить» / «Обновить» on the install screen, for the version it showed. */
-export const consentApp = (m: MachineId, id: string, version: string): Promise<unknown> =>
-  runtimeJson(m, platformPath('/apps/consent'), postJson({ id, version }));
+/** «Установить» on the install screen: access are the keys the screen showed, and only those are granted. */
+export const consentApp = (
+  m: MachineId,
+  id: string,
+  version: string,
+  access: readonly string[],
+): Promise<unknown> => runtimeJson(m, platformPath('/apps/consent'), postJson({ id, version, access }));
 
 /** «Отмена»: a waiting update is dropped (the running version stays); a first install that waited is removed. */
 export const declineApp = (m: MachineId, id: string): Promise<{ removed: boolean }> =>

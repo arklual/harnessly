@@ -63,10 +63,10 @@ func TestConsentFirstInstallWaitsForTheClick(t *testing.T) {
 	if st := StateOf(got, "", nil, nil, nil); st.Reason != ReasonConsent {
 		t.Fatalf("state %+v, want the consent reason", st)
 	}
-	if _, err := r.Consent("acme.files", "0.9.0", time.Now()); !errors.Is(err, ErrNoConsentWaiting) {
+	if _, err := r.Consent("acme.files", "0.9.0", got.Wants, time.Now()); !errors.Is(err, ErrNoConsentWaiting) {
 		t.Fatalf("a click on another version than the one waiting: %v", err)
 	}
-	if _, err := r.Consent("acme.files", "1.0.0", time.Now()); err != nil {
+	if _, err := r.Consent("acme.files", "1.0.0", got.Wants, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := listed(t, r, "acme.files"); !ok {
@@ -122,7 +122,8 @@ func TestConsentUpdateThatGrowsWaitsBesideTheRunningVersion(t *testing.T) {
 	if _, _, err := r.Install(pkgWith(t, "acme.grow", "1.2.0", "files.read:src/**", "files.write:src/**"), InstallOptions{Consent: ConsentAsk}); err != nil {
 		t.Fatal(err)
 	}
-	next, err := r.Consent("acme.grow", "1.2.0", time.Now())
+	waiting, _ := listed(t, r, "acme.grow")
+	next, err := r.Consent("acme.grow", "1.2.0", waiting.Pending.Wants, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,4 +244,99 @@ func TestEverySurfaceRightHasAClassAndWords(t *testing.T) {
 			t.Errorf("%s: a %s right says no threat", p.Name, p.Class)
 		}
 	}
+}
+
+func TestConsentGrantsOnlyWhatTheScreenShowed(t *testing.T) {
+	r := &Registry{Root: t.TempDir()}
+	shown, _, err := r.Install(pkgWith(t, "acme.swap", "1.0.0", "files.read:src/**"), InstallOptions{Consent: ConsentAsk})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The same version is installed again, reaching more, after the screen was drawn.
+	if _, _, err := r.Install(pkgWith(t, "acme.swap", "1.0.0", "files.read:src/**", "files.write:src/**"), InstallOptions{Consent: ConsentAsk}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Consent("acme.swap", "1.0.0", shown.Wants, time.Now()); !errors.Is(err, ErrConsentChanged) {
+		t.Fatalf("a click on the old screen grants the new package: %v", err)
+	}
+	if _, ok := listed(t, r, "acme.swap"); ok {
+		t.Fatal("refused, the app stays off")
+	}
+
+	// An update the same: the pending one swapped after the screen showed it.
+	if _, _, err := r.Install(pkgWith(t, "acme.up", "1.0.0"), InstallOptions{Consent: ConsentAsk}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.Install(pkgWith(t, "acme.up", "1.1.0", "files.read:src/**"), InstallOptions{Consent: ConsentAsk}); err != nil {
+		t.Fatal(err)
+	}
+	a, _ := r.Get("acme.up")
+	if a.Pending == nil {
+		t.Fatal("the update waits")
+	}
+	drawn := a.Pending.Wants
+	if _, _, err := r.Install(pkgWith(t, "acme.up", "1.1.0", "files.read:src/**", "chat.prompt"), InstallOptions{Consent: ConsentAsk}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Consent("acme.up", "1.1.0", drawn, time.Now()); !errors.Is(err, ErrConsentChanged) {
+		t.Fatalf("a click on the old screen grants the swapped update: %v", err)
+	}
+	if got, _ := r.Get("acme.up"); got.Version != "1.0.0" {
+		t.Fatalf("refused, the old version keeps running: %+v", got)
+	}
+}
+
+func TestDevFolderThatGrowsWaitsAgain(t *testing.T) {
+	r := &Registry{Root: t.TempDir()}
+	dir := pkgWith(t, "acme.dev", "0.1.0", "files.read:src/**")
+	got, _, err := r.Install(dir, InstallOptions{Consent: ConsentAsk, Dev: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Consent("acme.dev", "0.1.0", got.Wants, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := listed(t, r, "acme.dev"); !ok {
+		t.Fatal("agreed, the dev app is on")
+	}
+	// The author's folder adds a right without a new install: the app waits for the person again.
+	raw, _ := os.ReadFile(filepath.Join(dir, ManifestPath))
+	var m map[string]any
+	_ = json.Unmarshal(raw, &m)
+	m["permissions"] = []string{"files.read:src/**", "files.write:src/**"}
+	raw, _ = json.Marshal(m)
+	time.Sleep(10 * time.Millisecond)
+	if err := os.WriteFile(filepath.Join(dir, ManifestPath), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := listed(t, r, "acme.dev"); ok {
+		t.Fatal("a dev folder that reaches more stays on without the person's word")
+	}
+	// Reinstalled from the same folder with the same version, it waits too (no ErrSameVersionGrew for a draft).
+	if _, _, err := r.Install(dir, InstallOptions{Consent: ConsentAsk, Dev: true}); err != nil {
+		t.Fatal(err)
+	}
+	all, _ := r.read()
+	a := all[slices.IndexFunc(all, func(a Installed) bool { return a.ID == "acme.dev" })]
+	if !a.NeedsConsent() {
+		t.Fatalf("reinstalled, the grown draft waits: wants %v grant %+v dev %v", a.Wants, a.Grant, a.Dev)
+	}
+	if _, err := r.Consent("acme.dev", "0.1.0", got.Wants, time.Now()); !errors.Is(err, ErrConsentChanged) {
+		t.Fatalf("the old screen grants the grown draft: %v", err)
+	}
+	if _, err := r.Consent("acme.dev", "0.1.0", AccessKeys(AccessOf(mustManifest(t, dir), nil)), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := listed(t, r, "acme.dev"); !ok {
+		t.Fatal("agreed again, the dev app is on")
+	}
+}
+
+func mustManifest(t *testing.T, dir string) *Manifest {
+	t.Helper()
+	pkg, _ := LoadPackage(dir)
+	if pkg == nil || pkg.Manifest == nil {
+		t.Fatal("no manifest in " + dir)
+	}
+	return pkg.Manifest
 }

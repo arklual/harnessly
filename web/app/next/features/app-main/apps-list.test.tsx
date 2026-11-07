@@ -120,7 +120,10 @@ describe('AppsList: consent and the switch (HRN-849)', () => {
     expect(items[0]).toMatch(/(stop them|останавливать)/);
     fireEvent.click(screen.getByRole('button', { name: /^(Install|Установить)$/ }));
     await vi.waitFor(() =>
-      expect(onConsent).toHaveBeenCalledWith(expect.objectContaining({ id: 'acme.demo' }), '1.2.0'),
+      expect(onConsent).toHaveBeenCalledWith(expect.objectContaining({ id: 'acme.demo' }), '1.2.0', [
+        files.key,
+        hooks.key,
+      ]),
     );
   });
 
