@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-07v.appAI.title": "Apps ask a model",
+  "next.whatsNew.2026-11-07v.appAI.text": "An app can get an answer of a model — a summary or a draft — on your account, with no tools and no access to files.",
+  "next.whatsNew.2026-11-07v.appAgentsRun.title": "An app gives the agent a task",
+  "next.whatsNew.2026-11-07v.appAgentsRun.text": "The task goes to a new chat under the current one: you see it in the list and can stop it.",
+  "next.whatsNew.2026-11-07v.appBudget.title": "Each app has its own budget",
+  "next.whatsNew.2026-11-07v.appBudget.text": "How much an app may spend a day shows at install. When the budget is spent, its calls stop until the next day.",
   "next.whatsNew.2026-11-07u.appTerminal.title": "A terminal of your own, as an app",
   "next.whatsNew.2026-11-07u.appTerminal.text": "A terminal inside an app is as fast as the usual one and runs in the agent's sandbox: in the chat's folder, without your keys.",
   "next.whatsNew.2026-11-07u.appBrowser.title": "Apps use the chat's browser",

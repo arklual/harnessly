@@ -469,6 +469,32 @@ export const callBrowser = async (
   }
 };
 
+/** One answer of a model within the app's budget of the day (ai, HRN-853). */
+export const callAI = async (
+  m: MachineId,
+  session: string,
+  params: { prompt: string; system: string; maxTokens: number; model: string; confirmed?: boolean },
+): Promise<unknown> => {
+  try {
+    return await runtimeJson<unknown>(m, platformPath('/apps/ai'), postJson({ ...params, session }));
+  } catch (e) {
+    throw asBridgeError(e);
+  }
+};
+
+/** A task in a new chat under the app's chat, within the app's budget of the day (agents.run, HRN-853). */
+export const callAgentsRun = async (
+  m: MachineId,
+  session: string,
+  params: { prompt: string; title: string; confirmed?: boolean },
+): Promise<unknown> => {
+  try {
+    return await runtimeJson<unknown>(m, platformPath('/apps/agents/run'), postJson({ ...params, session }));
+  } catch (e) {
+    throw asBridgeError(e);
+  }
+};
+
 /** What the chat's terminals show (terminal.read, HRN-852). */
 export const callTerminalRead = async (
   m: MachineId,

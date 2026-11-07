@@ -148,3 +148,12 @@ func (r *Registry) TakeRun(id string, b Budget, now time.Time) error {
 	s.Runs++
 	return r.writeSpent(id, s)
 }
+
+// ReturnRun gives back a run that did not start a chat.
+func (r *Registry) ReturnRun(id string, now time.Time) error {
+	budgetMu.Lock()
+	defer budgetMu.Unlock()
+	s := r.readSpent(id, now)
+	s.Runs = max(0, s.Runs-1)
+	return r.writeSpent(id, s)
+}

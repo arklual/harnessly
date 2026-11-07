@@ -305,7 +305,16 @@ export async function connect(options = {}) {
     read: ({ last = 20 } = {}) => request('harnessly/chat.read', { last }).then((r) => r.messages),
     card: (view, data) => request('harnessly/chat.card', { view, data }),
   };
-  hl.agents = { list: () => request('harnessly/agents.list', {}).then((r) => r.agents) };
+  hl.agents = {
+    list: () => request('harnessly/agents.list', {}).then((r) => r.agents),
+    // A task in a new chat under this one (agents.run), within the app's budget of the day.
+    run: (prompt, { title = '' } = {}) => request('harnessly/agents.run', { prompt, title }),
+  };
+  // One answer of a model, no tools (ai), within the app's budget of the day: { text, usd, spentToday, budget }.
+  hl.ai = {
+    complete: (prompt, { system = '', maxTokens = 0, model = '' } = {}) =>
+      request('harnessly/ai.complete', { prompt, system, maxTokens, model }),
+  };
   hl.pane = { open: (target) => request('harnessly/pane.open', { target }) };
   hl.tools = { call: (name, args = {}) => request('tools/call', { name, arguments: args }) };
   // Tools of the page (right tools.page): the agent of the chat lists them with page_tools and calls one with page_call;

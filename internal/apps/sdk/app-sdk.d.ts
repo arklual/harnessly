@@ -260,6 +260,22 @@ export interface Harnessly {
   agents: {
     /** The person's conversations on this machine (needs `agents.read`): who and in what state, never what was said. */
     list(): Promise<AgentInfo[]>;
+    /**
+     * A task for the agent in a new chat under this one (needs `agents.run`): the person sees it in the sidebar. Counts
+     * against the app's `budget.runsPerDay`; past it the call rejects with `quota_exceeded`.
+     */
+    run(prompt: string, options?: { title?: string }): Promise<{ id: string }>;
+  };
+  /**
+   * One answer of a model, no tools (needs `ai`), within the app's `budget.usdPerDay`: a call whose worst price does not
+   * fit in what is left of the day rejects with `quota_exceeded` before the model is asked. `model` is `fast` (the
+   * default) or `smart`; `maxTokens` is up to 8192 (1024 by default).
+   */
+  ai: {
+    complete(
+      prompt: string,
+      options?: { system?: string; maxTokens?: number; model?: 'fast' | 'smart' },
+    ): Promise<{ text: string; usd: number; spentToday: number; budget: number }>;
   };
   /** `app:<id>[/<view>]`, or `chat:<id>` to open a conversation from `agents.list` (needs `agents.read` as well). */
   pane: { open(target: string): Promise<void> };

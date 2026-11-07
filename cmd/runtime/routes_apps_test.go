@@ -24,6 +24,9 @@ var decRigDir, decRigRoot string
 // rigRoutes are the routes of the last appRig, for a test that needs a real server (a socket).
 var rigRoutes []gate.Route
 
+// rigCreated are the chats the rig was asked to start (agents.run).
+var rigCreated []wire.ConversationCreateCmd
+
 func appRig(t *testing.T) (func(method, path, body string, h map[string]string) (int, string), *wire.Conversation) {
 	t.Helper()
 	dir := t.TempDir()
@@ -52,6 +55,11 @@ func appRig(t *testing.T) (func(method, path, body string, h map[string]string) 
 			return *conv, id == conv.ID
 		},
 		do: func(_ context.Context, cmd wire.Command) wire.CmdResult {
+			if c, ok := cmd.(wire.ConversationCreateCmd); ok {
+				rigCreated = append(rigCreated, c)
+				id := "tab-new"
+				return wire.CmdResult{R: wire.ResultAccepted, ID: &id}
+			}
 			m := cmd.(wire.ConversationAppsCmd)
 			if bad := appsOK(reg)(m.Apps); len(m.Apps) > 0 && bad != "" {
 				return wire.Refused(wire.RefuseNotFound)
@@ -60,6 +68,7 @@ func appRig(t *testing.T) (func(method, path, body string, h map[string]string) 
 			return wire.Accepted(wire.ChannelConvs, 1)
 		},
 	}
+	rigCreated = nil
 	routes := appRouteList(d, reg, "0.17.0", chats)
 	rigRoutes = routes
 	return func(method, path, body string, h map[string]string) (int, string) {

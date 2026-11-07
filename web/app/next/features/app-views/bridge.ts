@@ -198,6 +198,16 @@ export interface IBridgeHandlers {
     args: Record<string, unknown>;
     confirmed?: boolean;
   }) => Promise<unknown>;
+  /** One answer of a model within the app's budget (ai, HRN-853). */
+  ai?: (params: {
+    prompt: string;
+    system: string;
+    maxTokens: number;
+    model: string;
+    confirmed?: boolean;
+  }) => Promise<unknown>;
+  /** A task in a new chat under this one, within the app's budget (agents.run, HRN-853). */
+  agentsRun?: (params: { prompt: string; title: string; confirmed?: boolean }) => Promise<unknown>;
   /** What the chat's terminals show (terminal.read). */
   terminalRead?: (params: { terminal: string; lines: number }) => Promise<unknown>;
   /** A local port in the pane's browser, after the runtime has checked the right and journaled it. */
@@ -262,6 +272,8 @@ const elevationDetail = (method: string, p: Record<string, unknown>): string | n
   }
   if (typeof p.command === 'string')
     return p.command.length > MAX_ELEVATED_COMMAND ? null : JSON.stringify(p.command);
+  if (typeof p.prompt === 'string')
+    return p.prompt.length > MAX_ELEVATED_COMMAND ? null : JSON.stringify(p.prompt);
   if (typeof p.port === 'number')
     return `localhost:${p.port}${typeof p.path === 'string' ? JSON.stringify(p.path).slice(1, -1) : ''}`;
   if (typeof p.id === 'string') return JSON.stringify(p.id);
@@ -951,6 +963,21 @@ export class AppBridge {
           right: method === 'harnessly/browser.read' ? 'browser.read' : 'browser.drive',
           tool: str('tool', 40),
           args: isRecord(p.args) ? p.args : {},
+          ...yes,
+        });
+      case 'harnessly/ai.complete':
+        return this.need('ai')({
+          prompt: str('prompt', 20_000),
+          system: p.system === undefined || p.system === '' ? '' : str('system', 4000),
+          maxTokens:
+            typeof p.maxTokens === 'number' && Number.isFinite(p.maxTokens) ? Math.floor(p.maxTokens) : 0,
+          model: p.model === undefined || p.model === '' ? '' : str('model', 20),
+          ...yes,
+        });
+      case 'harnessly/agents.run':
+        return this.need('agentsRun')({
+          prompt: str('prompt', 20_000),
+          title: p.title === undefined || p.title === '' ? '' : str('title', 120),
           ...yes,
         });
       case 'harnessly/terminal.read':

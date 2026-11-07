@@ -171,6 +171,8 @@ body { margin: 0; background: var(--t-bg); color: var(--t-text); font: 14px/1.45
 | `hl.terminal.read({lines})` | `terminal.read` | The latest lines of the chat's agent terminal and of the app's own shells |
 | `hl.browser.read(tool, args)`, `hl.browser.drive(tool, args)` | `browser.read`, `browser.drive` | The chat's agent browser: look (`tabs`, `snapshot`, `screenshot`, `wait_for`) or act (`open`, `navigate`, `click`, `type`…). Answers `{content, isError}` |
 | `hl.hooks.on('tool', fn)` | `hooks.agent` | Hears each tool call of the agent before it runs: `fn({tool, input, cut})` answers `{decision: 'deny', reason}` or `{context}` |
+| `hl.ai.complete(prompt, {system, maxTokens, model})` | `ai` | One answer of a model, no tools: `{text, usd, spentToday, budget}`. See [The model and the agent](#the-model-and-the-agent) |
+| `hl.agents.run(prompt, {title})` | `agents.run` | A task in a new chat under this one: `{id}` |
 | `hl.ui.confirm(text)` | none | A dialog titled with the app's real name. **Resolves a boolean.** Up to 500 characters; never times out |
 | `hl.ui.toast(text)` | none | A notice, up to 500 characters |
 | `hl.notify(text)` | `notify` | The same notice, up to 2000 characters |
@@ -277,6 +279,31 @@ that app's hook off on the machine. [`docs/apps/guard`](../apps/guard) is the ex
 
 A hook needs a live view. `background` (critical) keeps the app's first pane view running hidden while a chat it is on
 in is open, so its hooks and events work without the person opening it; the view gets `visibility` `{visible: false}`.
+
+## The model and the agent
+
+```json
+"permissions": ["ai", "agents.run"],
+"budget": { "usdPerDay": 1, "runsPerDay": 5 }
+```
+
+Both rights are high and spend the person's model, so each has a budget of the day, declared in the manifest and shown
+on the install screen in the right's line («до $1 в день», «до 5 раз в день»). Without `budget` an app gets $0.50 and 3
+chats a day; the host caps them at $5 and 20. A version that spends more asks the person again. The day ends at 00:00
+UTC.
+
+`hl.ai.complete` asks the person's own Claude once, with no tools, no settings and no session: `model` is `fast` (the
+default) or `smart`, the prompt is up to 20 000 characters, the answer up to `maxTokens` (1024 by default, 8192 at
+most). The call is made only when its worst price fits in what is left of the day; the model is capped to that, and the
+day is charged what it reports. Past the budget the call rejects with `quota_exceeded` and the model is not asked. Two
+calls of an app run at once.
+
+`hl.agents.run` starts the chat's agent in a new chat nested under this one, in the same folder, with the prompt as its
+first message and the app's name in its title. The person sees it in the sidebar and can stop it. Each run counts
+against `runsPerDay`.
+
+While the agent uses the view, both ask the person in the host's dialog with the whole prompt. Every call goes into the
+app's journal with what it cost and what is left.
 
 ## Cards in the chat
 
