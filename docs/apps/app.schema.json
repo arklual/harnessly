@@ -106,6 +106,18 @@
             "description": "Act in the agent's browser of the chat: open and close tabs, go to an address, click, type, press keys, pick options (hl.browser.drive). Passwords, files and scripts stay out."
           },
           {
+            "const": "hooks.agent",
+            "description": "Hear each tool call of the chat's agent before it runs, and stop it or add context for the agent (hl.hooks.on). The call is never changed. A view that does not answer in 5 s lets it through, and the journal says so."
+          },
+          {
+            "const": "hooks.strict",
+            "description": "Strict mode of hooks.agent: a call the app's view did not answer in time, or with no view open, is stopped instead of let through."
+          },
+          {
+            "const": "background",
+            "description": "Run a view of the app hidden in the page while the app is on in a chat, without the person opening it: its hooks and events work in every such chat."
+          },
+          {
             "const": "notify",
             "description": "Show the person a notification."
           },

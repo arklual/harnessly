@@ -429,8 +429,63 @@ func (c *cli) appGuard(policyPath string, codexInput bool) error {
 		c.journalDecision(call.Session, call.Tool, v, "ask", reason)
 		return answer("ask", reason)
 	}
-	// No rule of the apps, or one that allows: the chat's own permissions decide.
+	// No rule of the apps, or one that allows: the views that hear the agent's calls have their word (hooks.agent), then
+	// the chat's own permissions decide.
+	if hv, asked := c.askHooks(snap, call.Session, call.Tool, call.Input); asked {
+		if hv.Deny {
+			return answer("deny", hookMark(hv.Name)+hv.Reason)
+		}
+		if hv.Context != "" {
+			out, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
+				"hookEventName": "PreToolUse", "additionalContext": hv.Context,
+			}})
+			_, _ = c.env.Stdout.Write(append(out, '\n'))
+		}
+	}
 	return nil
+}
+
+// askHooks asks the runtime for the word of the views that hear the agent's calls, when an app of the snapshot has a
+// hook. A runtime that does not answer lets the call through, unless an app is strict: then it is stopped by that app.
+func (c *cli) askHooks(snap apps.Snapshot, agentSession, tool string, input map[string]any) (apps.HookVerdict, bool) {
+	var hooked, strict []apps.SnapshotApp
+	for _, a := range snap.Apps {
+		if a.Hooks {
+			hooked = append(hooked, a)
+			if a.Strict {
+				strict = append(strict, a)
+			}
+		}
+	}
+	if len(hooked) == 0 {
+		return apps.HookVerdict{}, false
+	}
+	unanswered := func() (apps.HookVerdict, bool) {
+		if len(strict) == 0 {
+			return apps.HookVerdict{}, false
+		}
+		a := strict[0]
+		return apps.HookVerdict{Deny: true, App: a.ID, Name: a.Name,
+			Reason: "The app " + a.Name + " checks every tool call in strict mode and could not be asked; ask the person to turn its hook off or open its view."}, true
+	}
+	session := c.session()
+	if session == "" {
+		return unanswered()
+	}
+	cc := *c
+	cc.env.Client = &http.Client{Timeout: apps.HookTimeout + 2*time.Second}
+	status, raw, err := cc.call("POST", "/api/cli/apps/hook", nil, map[string]any{"session": session, "agentSession": agentSession, "tool": tool, "input": input})
+	var v apps.HookVerdict
+	if err != nil || status != http.StatusOK || json.Unmarshal(raw, &v) != nil {
+		return unanswered()
+	}
+	return v, true
+}
+
+// hookMark is the head of a hook's stop that the feed knows it by: the app's name and the rule "hook".
+func hookMark(name string) string {
+	n, _ := json.Marshal(name)
+	return "[app-guard " + string(n) + ` "hook"] `
 }
 
 // guardMark is the head of a refusal's reason that the feed knows it by (web: app-views/guard-denial.ts): the app's

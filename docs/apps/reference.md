@@ -73,6 +73,9 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `terminal.read` | high | Read what the chat's terminals show: the agent's and the chat's own shells, as text (hl.terminal.read). | `harnessly/terminal.read` |
 | `browser.read` | high | See the agent's browser of the chat: its tabs, a page's text and elements, a picture of it (hl.browser.read). | `harnessly/browser.read` |
 | `browser.drive` | high | Act in the agent's browser of the chat: open and close tabs, go to an address, click, type, press keys, pick options (hl.browser.drive). Passwords, files and scripts stay out. | `harnessly/browser.drive` |
+| `hooks.agent` | critical | Hear each tool call of the chat's agent before it runs, and stop it or add context for the agent (hl.hooks.on). The call is never changed. A view that does not answer in 5 s lets it through, and the journal says so. | `harnessly/hooks.result`, `harnessly/hooks.subscribe` |
+| `hooks.strict` | critical | Strict mode of hooks.agent: a call the app's view did not answer in time, or with no view open, is stopped instead of let through. | — |
+| `background` | critical | Run a view of the app hidden in the page while the app is on in a chat, without the person opening it: its hooks and events work in every such chat. | — |
 | `notify` | low | Show the person a notification. | `harnessly/notify` |
 | `tools.page` | medium | Offer tools from the view's page that the agent of the chat calls (hl.tools.register, navigator.modelContext.registerTool). | `harnessly/tools.register`, `harnessly/tools.result` |
 | `context.publish` | medium | Publish what the view shows for the agent of the chat to read (hl.publish). | `harnessly/context.publish` |
@@ -122,6 +125,8 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `harnessly/process.list` | `process` | `hl.process.list()` | The app's processes in this chat, running and recently ended, with their exit codes. |
 | `harnessly/process.output` | `process` | `hl.process.output(id, {since})` | A process's output from an offset: {text, next, running, code, lost}; the machine keeps its last 256 KiB. |
 | `harnessly/preview.open` | `process` | `hl.preview.open(port, {path})` | Open http://localhost:<port><path> in the right pane's browser, where the person sees the app's dev server. |
+| `harnessly/hooks.subscribe` | `hooks.agent` | `hl.hooks.on('tool', fn)` | Hear the agent's tool calls before they run: harnessly/notifications/hook {id, tool, input}; fn answers {decision: 'deny', reason} to stop it, {context} to add a line for the agent, or nothing to let it through (HRN-852). |
+| `harnessly/hooks.result` | `hooks.agent` | — | The view's word on a call it heard (the SDK sends it): {id, decision, reason, context}. |
 | `harnessly/browser.read` | `browser.read` | `hl.browser.read(tool, args)` | A look at the agent's browser of the chat: tool is tabs, snapshot, screenshot or wait_for (the chrome_* tools' arguments); the answer is the tool's content, the page's text marked untrusted. |
 | `harnessly/browser.drive` | `browser.drive` | `hl.browser.drive(tool, args)` | An action in the agent's browser of the chat: tool is open, navigate, close_tab, resize, click, hover, type, press_key, select or dialog; refs come from a snapshot. No password, file or script. |
 | `harnessly/terminal.open` | `terminal.pty` | `hl.terminal.open({cols, rows, cwd})` | Open a shell on a terminal of its own in the chat's folder (or cwd in it) inside the agent's sandbox: {id}. What it prints comes as harnessly/notifications/terminal-output {id, data} (bytes), its end as harnessly/notifications/terminal-exit {id, code} (HRN-852). |
