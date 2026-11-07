@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -874,6 +875,12 @@ var appViewPort atomic.Int64
 // appViewSessions are the live sessions of the apps' view server (routes_apps.go), nil before it is made.
 var appViewSessions atomic.Pointer[apps.ViewSessions]
 
+// appViewAssetExt are the kinds of file a view's page loads that may go without the slot's cookie: scripts, styles,
+// pictures, fonts, data. A page (.html, or a path with no extension) is not one of them.
+var appViewAssetExt = map[string]bool{".js": true, ".mjs": true, ".css": true, ".json": true, ".map": true, ".wasm": true,
+	".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".avif": true, ".svg": true, ".ico": true,
+	".woff": true, ".woff2": true, ".ttf": true, ".otf": true, ".mp3": true, ".mp4": true, ".webm": true}
+
 // appViewAsset says whether a request is for a file of an app's view that needs no slot cookie: a load of the frame's
 // own page (GET or HEAD, not a navigation), for the SDK's public files or under the path of a live view session. The
 // token in that path is the view's capability, and the view server checks it again; the view's page itself still
@@ -892,7 +899,8 @@ func appViewAsset(r *http.Request) bool {
 	}
 	token, rest, ok := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 	sessions := appViewSessions.Load()
-	if !ok || rest == "" || sessions == nil {
+	// Only what a page loads: never a page itself (its nonce is the bridge's check), whatever the request says it is.
+	if !ok || rest == "" || sessions == nil || !appViewAssetExt[strings.ToLower(path.Ext(rest))] {
 		return false
 	}
 	_, live := sessions.Get(token)
