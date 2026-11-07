@@ -77,7 +77,9 @@ func TestAIKeepsTheReservationWhenThePriceIsUnknown(t *testing.T) {
 	now := func() time.Time { return time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC) }
 	q := AIRequest{Prompt: "x", MaxTokens: 100}
 	_ = q.Check()
-	broken := func(context.Context, string, []string, []string, string) ([]byte, error) { return []byte("not json"), nil }
+	broken := func(context.Context, string, []string, []string, string) ([]byte, error) {
+		return []byte("not json"), nil
+	}
 	if _, _, err := r.ChargeAI(context.Background(), "acme.demo", b, broken, q, now); err == nil {
 		t.Fatal("an unreadable answer passed")
 	}
