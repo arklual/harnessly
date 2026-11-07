@@ -511,7 +511,7 @@
   "next.message.copied": "Скопировано",
   "next.tool.guarded": "Приложение {app} не дало выполнить «{tool}»: правило {rule}",
   "next.tool.hookStopped": "Остановлено приложением {app}",
-  "next.tool.hookOff": "Выключить хук",
+  "next.tool.hookOff": "Выключить хук «{app}»",
   "next.tool.hookOffDone": "Хук выключен: приложение больше не видит действий агента",
   "next.tool.hookOffFailed": "Не вышло выключить — попробовать ещё",
   "next.tool.guardedChat": "Приложения чата не дали выполнить «{tool}»: правило {rule}",

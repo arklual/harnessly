@@ -1,5 +1,6 @@
 // The agent's work inside a turn, compact (not a log): a thought, one line per tool with its output
 // on a click, a run of tools folded into «K actions», subagents, dynamic workflows, a compaction divider and notices.
+import type { MachineId } from '@/next/protocol/v2';
 import { memo, useContext, useState, type ReactNode } from 'react';
 import Md from '@/next/features/chat/md';
 import type {
@@ -24,7 +25,7 @@ import AppCard from '@/next/features/app-views/app-card';
 import { parseAppCard } from '@/next/features/app-views/card';
 import ChatWidget from '@/next/features/app-views/chat-widget';
 import CardOutput, { cardOutputPending } from '@/next/features/app-views/card-output';
-import { setHookOff } from '@/next/features/app-views/api';
+import { setHookOff, useInstalledApps } from '@/next/features/app-views/api';
 import { type IGuardDenial, parseGuardDenial } from '@/next/features/app-views/guard-denial';
 import { parseWidgetRef } from '@/next/features/app-views/widgets';
 import Icon, { type TIconName } from '@/next/ui/icon';
@@ -70,11 +71,16 @@ const guardLabel = (denial: IGuardDenial, label: string): string => {
 
 type THookOff = 'idle' | 'busy' | 'done' | 'failed';
 
-/** «Выключить хук» under an app's stop: the person turns the app's hook off on the machine of the chat. */
-const HookOff = ({ app }: { app: string }) => {
-  const host = useContext(ImageHost);
+/**
+ * «Выключить хук» under an app's stop: the person turns the app's hook off on the machine of the chat. The mark comes in
+ * a tool's text, which a command can print too, so the button shows only for an installed app that holds hooks.agent,
+ * under that app's own name from the machine's list.
+ */
+const HookOff = ({ machine, app }: { machine: MachineId; app: string }) => {
+  const { list } = useInstalledApps(machine);
   const [state, setState] = useState<THookOff>('idle');
-  if (host === null) return null;
+  const known = list?.apps.find((a) => a.id === app && a.permissions.includes('hooks.agent'));
+  if (!known) return null;
   if (state === 'done') return <span className="hx-tool__act-note">{t('next.tool.hookOffDone')}</span>;
   return (
     <button
@@ -83,15 +89,21 @@ const HookOff = ({ app }: { app: string }) => {
       disabled={state === 'busy'}
       onClick={() => {
         setState('busy');
-        setHookOff(host.machine, app, true).then(
+        setHookOff(machine, app, true).then(
           () => setState('done'),
           () => setState('failed'),
         );
       }}
     >
-      {t(state === 'failed' ? 'next.tool.hookOffFailed' : 'next.tool.hookOff')}
+      {t(state === 'failed' ? 'next.tool.hookOffFailed' : 'next.tool.hookOff', { app: known.name })}
     </button>
   );
+};
+
+/** The hook's switch on the machine the feed shows; a feed of no machine has none. */
+const HookOffHere = ({ app }: { app: string }) => {
+  const host = useContext(ImageHost);
+  return host === null ? null : <HookOff machine={host.machine} app={app} />;
 };
 
 const ToolStep = memo(({ entry }: { entry: ToolEntry }) => {
@@ -135,7 +147,7 @@ const ToolStep = memo(({ entry }: { entry: ToolEntry }) => {
         <span className="hx-spacer" />
         {meta && <span className="hx-tool__meta">{meta}</span>}
       </button>
-      {denial?.rule === 'hook' && denial.appId && <HookOff app={denial.appId} />}
+      {denial?.rule === 'hook' && denial.appId && <HookOffHere app={denial.appId} />}
       {has && (
         <div className="hx-tool__body">
           <div>

@@ -497,7 +497,7 @@
   "next.message.copied": "Copied",
   "next.tool.guarded": "The app {app} did not let “{tool}” run: rule {rule}",
   "next.tool.hookStopped": "Stopped by the app {app}",
-  "next.tool.hookOff": "Turn the hook off",
+  "next.tool.hookOff": "Turn off the hook of {app}",
   "next.tool.hookOffDone": "Hook off: the app no longer sees the agent's actions",
   "next.tool.hookOffFailed": "Couldn't turn it off — try again",
   "next.tool.guardedChat": "The chat's apps did not let “{tool}” run: rule {rule}",
