@@ -49,7 +49,10 @@ export const KitImport = ({ machine, onAdded }: IProps) => {
       if (!sent.ok) {
         setState({
           at: 'error',
-          message: sent.code === UPLOAD_FAILURE.aborted ? t('next.designly.kitFailed') : (sent.message ?? t('next.designly.kitFailed')),
+          message:
+            sent.code === UPLOAD_FAILURE.aborted
+              ? t('next.designly.kitFailed')
+              : (sent.message ?? t('next.designly.kitFailed')),
         });
         return;
       }
@@ -57,7 +60,8 @@ export const KitImport = ({ machine, onAdded }: IProps) => {
       setState({ at: 'busy' });
       const r = await importKit(machine, upload, { dryRun: true });
       if (r.ok) setState({ at: 'review', upload, found: r });
-      else if (r.conflict) setState({ at: 'conflict', upload, id: r.id, version: r.version, diff: r.conflict });
+      else if (r.conflict)
+        setState({ at: 'conflict', upload, id: r.id, version: r.version, diff: r.conflict });
       else setState({ at: 'error', message: r.error });
     } catch {
       setState({ at: 'error', message: t('next.designly.kitFailed') });
@@ -101,7 +105,9 @@ export const KitImport = ({ machine, onAdded }: IProps) => {
         </button>
       )}
       {state.at === 'sending' && (
-        <p className="hx-kit-add__note">{formatProgress({ sent: state.done, size: state.total, speed: 0 })}</p>
+        <p className="hx-kit-add__note">
+          {formatProgress({ sent: state.done, size: state.total, speed: 0 })}
+        </p>
       )}
       {state.at === 'busy' && <p className="hx-kit-add__note">{t('next.designly.kitChecking')}</p>}
       {state.at === 'review' && (
@@ -127,7 +133,12 @@ export const KitImport = ({ machine, onAdded }: IProps) => {
               {t('next.designly.kitCancel')}
             </button>
             {!state.found.unchanged && (
-              <button type="button" className="hx-btn" data-variant="primary" onClick={() => void add(state.upload)}>
+              <button
+                type="button"
+                className="hx-btn"
+                data-variant="primary"
+                onClick={() => void add(state.upload)}
+              >
                 {t('next.designly.kitDo')}
               </button>
             )}
@@ -136,7 +147,9 @@ export const KitImport = ({ machine, onAdded }: IProps) => {
       )}
       {state.at === 'conflict' && (
         <div className="hx-kit-add__box" role="group" aria-label={t('next.designly.kitAdd')}>
-          <p className="hx-kit-add__title">{t('next.designly.kitConflict', { id: state.id, version: state.version })}</p>
+          <p className="hx-kit-add__title">
+            {t('next.designly.kitConflict', { id: state.id, version: state.version })}
+          </p>
           <ul className="hx-kit-add__diff">
             <DiffList title={t('next.designly.kitChanged')} files={state.diff.changed} />
             <DiffList title={t('next.designly.kitAddedBy')} files={state.diff.added} />
@@ -146,7 +159,12 @@ export const KitImport = ({ machine, onAdded }: IProps) => {
             <button type="button" className="hx-btn" onClick={close}>
               {t('next.designly.kitCancel')}
             </button>
-            <button type="button" className="hx-btn" data-variant="primary" onClick={() => void add(state.upload, nextPatch(state.version))}>
+            <button
+              type="button"
+              className="hx-btn"
+              data-variant="primary"
+              onClick={() => void add(state.upload, nextPatch(state.version))}
+            >
               {t('next.designly.kitAsVersion', { version: nextPatch(state.version) })}
             </button>
           </div>

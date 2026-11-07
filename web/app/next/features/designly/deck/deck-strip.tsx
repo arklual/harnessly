@@ -26,7 +26,17 @@ export interface IDeckStripProps {
 /** How many placeholders stand for the first slides being made. */
 export const DECK_PENDING_THUMBS = 3;
 
-const DeckStrip = ({ boards, index, onGo, thumb, making, pending, onAdd, layouts, onLayout }: IDeckStripProps) => {
+const DeckStrip = ({
+  boards,
+  index,
+  onGo,
+  thumb,
+  making,
+  pending,
+  onAdd,
+  layouts,
+  onLayout,
+}: IDeckStripProps) => {
   const ref = useRef<HTMLElement>(null);
   const [menu, setMenu] = useState(false);
   const offered = onLayout && layouts && layouts.length > 0 ? layouts : null;

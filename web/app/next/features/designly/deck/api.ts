@@ -308,7 +308,10 @@ export interface IKitFont {
 
 /** The fonts of the machine's kits; empty when there are none or the list cannot be read. */
 export const fetchKitFonts = async (m: MachineId, signal?: AbortSignal): Promise<IKitFont[]> => {
-  const res = await fetch(runtimePath(platformPath('/design/kit/fonts' as TPath), m), { credentials: 'same-origin', signal });
+  const res = await fetch(runtimePath(platformPath('/design/kit/fonts' as TPath), m), {
+    credentials: 'same-origin',
+    signal,
+  });
   if (!res.ok) return [];
   const body: unknown = await res.json().catch(() => null);
   const list = typeof body === 'object' && body !== null ? (body as { fonts?: unknown }).fonts : null;
@@ -316,7 +319,14 @@ export const fetchKitFonts = async (m: MachineId, signal?: AbortSignal): Promise
   return list.flatMap((x): IKitFont[] => {
     const r = typeof x === 'object' && x !== null ? (x as Record<string, unknown>) : {};
     return typeof r.id === 'string' && r.id.startsWith('kit:') && typeof r.family === 'string'
-      ? [{ id: r.id as IKitFont['id'], family: r.family, kit: typeof r.kit === 'string' ? r.kit : '', restricted: r.restricted === true }]
+      ? [
+          {
+            id: r.id as IKitFont['id'],
+            family: r.family,
+            kit: typeof r.kit === 'string' ? r.kit : '',
+            restricted: r.restricted === true,
+          },
+        ]
       : [];
   });
 };
@@ -334,7 +344,10 @@ export interface IKitLayout {
 
 /** The layouts of the machine's kits; empty when there are none or the list cannot be read. */
 export const fetchKitLayouts = async (m: MachineId, signal?: AbortSignal): Promise<IKitLayout[]> => {
-  const res = await fetch(runtimePath(platformPath('/design/kit/layouts' as TPath), m), { credentials: 'same-origin', signal });
+  const res = await fetch(runtimePath(platformPath('/design/kit/layouts' as TPath), m), {
+    credentials: 'same-origin',
+    signal,
+  });
   if (!res.ok) return [];
   const body: unknown = await res.json().catch(() => null);
   const list = typeof body === 'object' && body !== null ? (body as { layouts?: unknown }).layouts : null;
@@ -344,7 +357,15 @@ export const fetchKitLayouts = async (m: MachineId, signal?: AbortSignal): Promi
     const r = typeof x === 'object' && x !== null ? (x as Record<string, unknown>) : {};
     const [kit, version, theme, id] = [str(r.kit), str(r.version), str(r.theme), str(r.id)];
     return kit && version && theme && id
-      ? [{ address: `${kit}@${version}/${theme}/${id}`, theme, name: str(r.name) || id, mode: str(r.mode), purpose: str(r.purpose) }]
+      ? [
+          {
+            address: `${kit}@${version}/${theme}/${id}`,
+            theme,
+            name: str(r.name) || id,
+            mode: str(r.mode),
+            purpose: str(r.purpose),
+          },
+        ]
       : [];
   });
 };

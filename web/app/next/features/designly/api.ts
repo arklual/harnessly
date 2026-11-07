@@ -162,11 +162,22 @@ export interface IKitDiff {
 }
 
 export type TKitImport =
-  | { ok: true; id: string; version: string; installed: boolean; unchanged: boolean; files: number; restricted: number; warnings: string[] }
+  | {
+      ok: true;
+      id: string;
+      version: string;
+      installed: boolean;
+      unchanged: boolean;
+      files: number;
+      restricted: number;
+      warnings: string[];
+    }
   | { ok: false; error: string; id: string; version: string; conflict: IKitDiff | null };
 
-const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
-const rec = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
+const strList = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+const rec = (v: unknown): Record<string, unknown> =>
+  typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {};
 
 /** Checks an uploaded kit file (`dryRun`) or installs it; a version held with other content comes back as a conflict, never overwritten. */
 export const importKit = async (
@@ -178,10 +189,13 @@ export const importKit = async (
   if (opt.dryRun) q.set('dryRun', '1');
   if (opt.asId) q.set('asId', opt.asId);
   if (opt.asVersion) q.set('asVersion', opt.asVersion);
-  const res = await fetch(runtimePath(platformPath(`/design/kit/import?${q.toString()}` as `/${string}`), m), {
-    method: 'POST',
-    credentials: 'same-origin',
-  });
+  const res = await fetch(
+    runtimePath(platformPath(`/design/kit/import?${q.toString()}` as `/${string}`), m),
+    {
+      method: 'POST',
+      credentials: 'same-origin',
+    },
+  );
   const body = rec(await res.json().catch(() => null));
   const manifest = rec(body.manifest);
   if (!res.ok) {
@@ -191,7 +205,10 @@ export const importKit = async (
       error: typeof body.error === 'string' ? body.error : String(res.status),
       id: typeof body.id === 'string' ? body.id : '',
       version: typeof body.version === 'string' ? body.version : '',
-      conflict: res.status === 409 ? { added: strList(c.added), changed: strList(c.changed), removed: strList(c.removed) } : null,
+      conflict:
+        res.status === 409
+          ? { added: strList(c.added), changed: strList(c.changed), removed: strList(c.removed) }
+          : null,
     };
   }
   return {
