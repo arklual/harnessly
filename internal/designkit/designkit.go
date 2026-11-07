@@ -28,8 +28,8 @@ import (
 
 const (
 	// MaxArchiveBytes is the largest tarball read, MaxUnpackedBytes and MaxFiles what it may unpack to.
-	MaxArchiveBytes  = 128 << 20
-	MaxUnpackedBytes = 256 << 20
+	MaxArchiveBytes  = 2 << 30
+	MaxUnpackedBytes = 4 << 30
 	MaxFiles         = 5000
 
 	// ManifestFile is looked at, when the kit has it, to make sure the tarball is the kit and version asked for.

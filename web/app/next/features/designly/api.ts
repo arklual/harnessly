@@ -168,22 +168,19 @@ export type TKitImport =
 const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const rec = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
 
-/** Checks a kit file (`dryRun`) or installs it; a version held with other content comes back as a conflict, never overwritten. */
+/** Checks an uploaded kit file (`dryRun`) or installs it; a version held with other content comes back as a conflict, never overwritten. */
 export const importKit = async (
   m: MachineId,
-  file: Blob,
+  uploadId: string,
   opt: { dryRun?: boolean; asId?: string; asVersion?: string } = {},
 ): Promise<TKitImport> => {
-  const q = new URLSearchParams();
+  const q = new URLSearchParams({ upload: uploadId });
   if (opt.dryRun) q.set('dryRun', '1');
   if (opt.asId) q.set('asId', opt.asId);
   if (opt.asVersion) q.set('asVersion', opt.asVersion);
-  const qs = q.size > 0 ? `?${q.toString()}` : '';
-  const res = await fetch(runtimePath(platformPath(`/design/kit/import${qs}` as `/${string}`), m), {
+  const res = await fetch(runtimePath(platformPath(`/design/kit/import?${q.toString()}` as `/${string}`), m), {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/gzip' },
-    body: file,
   });
   const body = rec(await res.json().catch(() => null));
   const manifest = rec(body.manifest);

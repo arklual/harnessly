@@ -2,6 +2,7 @@ package design
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,7 +15,8 @@ import (
 // A kit moves between machines as one file (internal/designkit: Export, Import). These two routes are the UI's side of
 // `design kit export|import`: the same checks, the same refusal to overwrite, answered as JSON.
 
-// KitImport is POST with the kit file as the body (a session): ?dryRun=1 checks and installs nothing, ?asId= and
+// KitImport is POST (a session) with the kit file as the body, or with ?upload=<id> naming a finished chunked upload
+// (the way a big file comes; the upload is deleted once the kit is installed or refused for good): ?dryRun=1 checks and installs nothing, ?asId= and
 // ?asVersion= install under another name. Answers {id, version, installed, unchanged, manifest, warnings}; 409
 // {error, conflict:{added,changed,removed}} when the version is installed with other content; 422 for a file that
 // does not check out.
@@ -34,11 +36,30 @@ func (a *API) kitImport(r *http.Request) Answer {
 	if !a.Session(r) {
 		return JSON(r, http.StatusForbidden, errorBody("Forbidden"), h)
 	}
-	if r.ContentLength > designkit.MaxArchiveBytes {
-		return JSON(r, http.StatusRequestEntityTooLarge, errorBody(locale.Pick("The file is over 128 MB", "Файл больше 128 МБ")), h)
+	var src io.Reader = r.Body
+	dry := QueryString(r, "dryRun") == "1"
+	if id := QueryString(r, "upload"); id != "" {
+		if a.UploadFile == nil {
+			return JSON(r, http.StatusServiceUnavailable, errorBody(locale.Pick("Uploads are not available", "Загрузка недоступна")), h)
+		}
+		path, ok := a.UploadFile(id)
+		if !ok {
+			return JSON(r, http.StatusNotFound, errorBody(locale.Pick("The uploaded file is gone: add it again", "Загруженного файла нет: добавьте его ещё раз")), h)
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return JSON(r, http.StatusNotFound, errorBody(locale.Pick("The uploaded file is gone: add it again", "Загруженного файла нет: добавьте его ещё раз")), h)
+		}
+		defer f.Close()
+		if !dry {
+			defer os.Remove(path)
+		}
+		src = f
+	} else if r.ContentLength > designkit.MaxArchiveBytes {
+		return JSON(r, http.StatusRequestEntityTooLarge, errorBody(locale.Pick("The file is too large for one request: upload it in chunks", "Файл слишком большой для одного запроса: загрузите его кусками")), h)
 	}
-	res, err := designkit.Import(a.L.KitsDir(), r.Body, designkit.ImportOptions{
-		AsID: QueryString(r, "asId"), AsVersion: QueryString(r, "asVersion"), DryRun: QueryString(r, "dryRun") == "1",
+	res, err := designkit.Import(a.L.KitsDir(), src, designkit.ImportOptions{
+		AsID: QueryString(r, "asId"), AsVersion: QueryString(r, "asVersion"), DryRun: dry,
 	})
 	var conflict *designkit.ConflictError
 	switch {
