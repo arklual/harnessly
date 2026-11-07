@@ -13,12 +13,16 @@ export interface IRelease {
 
 export const RELEASES = [
   {
-    id: '2026-11-07c',
+    id: '2026-11-07d',
     items: [
       { key: 'kitFile', icon: 'download' },
       { key: 'kitFonts', icon: 'palette' },
       { key: 'kitLayouts', icon: 'layout-grid' },
     ],
+  },
+  {
+    id: '2026-11-07c',
+    items: [{ key: 'liveFallback', icon: 'refresh-cw' }],
   },
   {
     id: '2026-11-07b',
