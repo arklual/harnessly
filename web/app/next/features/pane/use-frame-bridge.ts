@@ -53,7 +53,14 @@ interface IFrameBridgeArgs {
   onPicked: (picked: IFramePicked) => void;
 }
 
-export const useFrameBridge = ({ frame, origin, onOpen, onRedirect, onFailed, onPicked }: IFrameBridgeArgs) => {
+export const useFrameBridge = ({
+  frame,
+  origin,
+  onOpen,
+  onRedirect,
+  onFailed,
+  onPicked,
+}: IFrameBridgeArgs) => {
   // Null until the page's bridge says hello: a page without one cannot pick.
   const [picking, setPicking] = useState<boolean | null>(null);
   // Where the blocks the tab follows (`tk:anchors`) show now: marks write their place from it, no render per scroll.
@@ -118,7 +125,10 @@ export const useFrameBridge = ({ frame, origin, onOpen, onRedirect, onFailed, on
 
   const postPick = (on: boolean) => {
     if (origin !== null)
-      frame.current?.contentWindow?.postMessage({ type: 'tk:pick', on, ...(on ? { keep: true } : {}) }, origin);
+      frame.current?.contentWindow?.postMessage(
+        { type: 'tk:pick', on, ...(on ? { keep: true } : {}) },
+        origin,
+      );
   };
 
   return {

@@ -1938,8 +1938,7 @@ export const installBridge = (win: any, doc: any, parentOrigin: string, core: an
       else if (message.type === 'tk:pick') {
         keepPicking = message.on && message.keep === true;
         setPicking(message.on, false);
-      }
-      else if (message.type === 'tk:styles') setStyles(message.items);
+      } else if (message.type === 'tk:styles') setStyles(message.items);
       else if (message.type === 'tk:anchors') setAnchors(message.items);
       else if (isDomMessage(message)) core.handleDomMessage(win, doc, bound, core, domState, message, post);
       else if (message.type === 'tk:act') {

@@ -3,16 +3,11 @@
 // kept on its element by the bridge (`tk:anchors` / `tk:anchored`, the same as the pins of a design's notes): it writes
 // its place on its own element on every word of the page, with no render per scroll.
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import {
-  fixedPin,
-  placePin,
-  type IAnchorStore,
-} from '@/next/features/designly/note-anchor';
+import { fixedPin, placePin, type IAnchorStore } from '@/next/features/designly/note-anchor';
 import { annotationName, numberOf, type IAnnotation } from '@/next/features/pane/annotations';
 import Icon from '@/next/ui/icon';
 import { PRESENCE, useLeavingList, usePresence, usePresentFlag } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
-import '@/next/styles/tab-annotations.css';
 
 /** The comment row's exit and the bar's, as long as hx-tann-out in tab-annotations.css. */
 export const ANNOTATION_OUT_MS = 160;
@@ -105,7 +100,22 @@ interface IMarkProps extends Omit<ILayerProps, 'list' | 'editing' | 'hidden' | '
   sending: boolean;
 }
 
-const Mark = ({ annotation, n, editing, leaving, away, sending, anchors, frame, stage, fit, onOpen, onCommit, onRemove, onCancel }: IMarkProps) => {
+const Mark = ({
+  annotation,
+  n,
+  editing,
+  leaving,
+  away,
+  sending,
+  anchors,
+  frame,
+  stage,
+  fit,
+  onOpen,
+  onCommit,
+  onRemove,
+  onCancel,
+}: IMarkProps) => {
   const ref = useRef<HTMLDivElement>(null);
   const row = usePresentFlag(editing, ANNOTATION_OUT_MS);
   const { id, rect } = annotation;
@@ -116,8 +126,7 @@ const Mark = ({ annotation, n, editing, leaving, away, sending, anchors, frame, 
     const draw = () => {
       const report = anchors.get();
       const geo = report?.items.get(id);
-      const at =
-        geo && report ? placePin(geo, report.vw, report.vh) : fixedPin({ x, y, width, height });
+      const at = geo && report ? placePin(geo, report.vw, report.vh) : fixedPin({ x, y, width, height });
       const page = frame.current?.getBoundingClientRect();
       const box = stage.current?.getBoundingClientRect();
       if (!page || !box) return;
@@ -254,7 +263,16 @@ const BarButton = ({
 );
 
 /** «Аннотирование · N»: hide the marks, delete all, send, close. */
-export const AnnotationBar = ({ visible, count, hidden, sending, onToggleHidden, onClear, onSend, onClose }: IBarProps) => {
+export const AnnotationBar = ({
+  visible,
+  count,
+  hidden,
+  sending,
+  onToggleHidden,
+  onClear,
+  onSend,
+  onClose,
+}: IBarProps) => {
   // The count the bar had while it leaves, so «0» does not flash in its exit.
   const bar = usePresence(visible ? count : null, ANNOTATION_OUT_MS);
   if (bar.value === null) return null;

@@ -23,7 +23,12 @@ const picked = (selector: string, over: Partial<IFramePicked> = {}): IFramePicke
   ...over,
 });
 
-const labels = { annotation: 'Аннотация', element: 'Элемент страницы', component: 'Компонент:', comment: 'Комментарий:' };
+const labels = {
+  annotation: 'Аннотация',
+  element: 'Элемент страницы',
+  component: 'Компонент:',
+  comment: 'Комментарий:',
+};
 
 describe('annotations', () => {
   it('numbers marks by their place and closes the gap after a removal', () => {

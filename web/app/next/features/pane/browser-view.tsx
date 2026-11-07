@@ -1,12 +1,7 @@
 // A browser tab of the pane (.hx-tbrowser): back, forward, reload, the omnibox; with no address yet, the pinned pages and
 // the servers that listen on the machine, the chat's own first. The page is the address opened in a preview slot.
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import {
-  DeviceMenu,
-  MoreMenu,
-  VaultMenu,
-  type IVaultView,
-} from '@/next/features/pane/browser-tools';
+import { DeviceMenu, MoreMenu, VaultMenu, type IVaultView } from '@/next/features/pane/browser-tools';
 import { AgentCursor, type IAgentCursorAt } from '@/next/features/pane/agent-overlay';
 import SiteDevtools from '@/next/features/designly/site-devtools';
 import type { TDevTab } from '@/next/features/designly/devtools-data';

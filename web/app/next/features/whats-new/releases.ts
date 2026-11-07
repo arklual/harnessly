@@ -21,6 +21,7 @@ export const RELEASES = [
     items: [
       { key: 'annotate', icon: 'message-square-plus' },
       { key: 'annotateSend', icon: 'send' },
+      { key: 'annotateChips', icon: 'map-pin' },
     ],
   },
   {
