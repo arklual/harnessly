@@ -446,6 +446,10 @@ func (p *Proxy) admit(r *http.Request) admission {
 	if rt == nil {
 		return admission{status: 404, text: locale.Pick("This port is not open in the preview", "Этот порт не открыт в превью")}
 	}
+	// A neighbour's path would lead a carried session to another port than the view server.
+	if c.Carried && (rt.kind != "port" || rt.port != c.Target.Port || rt.basePath != "") {
+		return admission{status: 403, text: locale.Pick("This link opens only an app's view", "По такой ссылке открывается только окно приложения")}
+	}
 	forbidden := map[int]bool{}
 	if p.cfg.Forbidden != nil {
 		forbidden = p.cfg.Forbidden()

@@ -132,6 +132,13 @@ func TestCarriedClaimOpensOnlyTheViewServer(t *testing.T) {
 	if c := verifyClaim(claim(4300, `,"carry":"path"`), secret, "acme-preview-proxy", time.Now(), false); c == nil || !c.Carried {
 		t.Fatalf("the view server's link: %+v", c)
 	}
+	neighbour := signClaim(secret, []byte(`{"sub":"u","target":{"kind":"port","port":4300},"slotOrigin":"https://s.example",`+
+		`"portSlots":{"4300":"https://s.example","5173":"https://s.example/__tk/p/5173"},"carry":"path"}`))
+	r := httptest.NewRequest("GET", "/__tk/p/5173/x.js", nil)
+	r.Header.Set("x-claim", neighbour)
+	if a := p.admit(r); a.status != 403 {
+		t.Errorf("a carried session to a neighbour port: %d", a.status)
+	}
 	p.cfg.CarriedPort = nil
 	if a := admit(claim(4300, `,"carry":"path"`)); a.status != 403 {
 		t.Errorf("no view server: %d", a.status)
