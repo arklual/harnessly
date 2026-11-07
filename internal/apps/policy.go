@@ -1,7 +1,9 @@
 package apps
 
 import (
+	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -44,6 +46,88 @@ type Call struct {
 	Tool string
 	// Input is the call's arguments: for Bash, command; for the file tools, file_path.
 	Input map[string]any
+	// Cwd is the agent's folder now (the hook's cwd): a file tool's relative path is taken from it, as the tool takes it.
+	Cwd string
+	// Root is the folder the chat started in (Claude Code's CLAUDE_PROJECT_DIR of the hook): a rule's relative mask is
+	// taken from it. The agent moves Cwd with a cd, never Root, so a rule stays on the folders it named; "" takes Cwd.
+	Root string
+}
+
+// editTools are the tools an Edit rule names: every built-in tool that writes a file, as Claude Code's own Edit rules do.
+var editTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, "NotebookEdit": true}
+
+// fileTools are the tools whose rule argument is a path.
+var fileTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, "NotebookEdit": true, "Read": true}
+
+// toolNamed says whether a rule's tool name names the call's tool: itself, or Edit for any tool that writes a file.
+func toolNamed(rule, tool string) bool {
+	return rule == tool || rule == "Edit" && editTools[tool]
+}
+
+// filePath is a file tool's path as the rules read it: absolute and clean, a relative one taken from the chat's folder.
+func filePath(p, cwd string) string {
+	if p == "" {
+		return ""
+	}
+	if !filepath.IsAbs(p) && cwd != "" {
+		p = filepath.Join(cwd, p)
+	}
+	return filepath.Clean(p)
+}
+
+// filePattern is a file rule's mask as an absolute one: //x is the absolute /x (Claude Code's spelling), ~/x is under
+// the home folder, ./x and a bare x are under the folder the chat started in; an absolute mask and one that starts with a * stay.
+func filePattern(pattern, cwd string) string {
+	switch {
+	case strings.HasPrefix(pattern, "//"):
+		return pattern[1:]
+	case strings.HasPrefix(pattern, "~/"):
+		if home, err := os.UserHomeDir(); err == nil {
+			return joinMask(home, pattern[2:])
+		}
+		return pattern
+	case strings.HasPrefix(pattern, "/"), strings.HasPrefix(pattern, "*"), cwd == "":
+		return pattern
+	}
+	return joinMask(cwd, strings.TrimPrefix(pattern, "./"))
+}
+
+// joinMask puts a relative mask under dir without cleaning it: a mask's ** and * stay as written.
+func joinMask(dir, mask string) string {
+	return strings.TrimSuffix(dir, "/") + "/" + mask
+}
+
+// fileGlob matches a path against a file mask. A mask with ** reads as file masks do: * is any run within one folder
+// name, ** is any run across folders. A mask without ** keeps the rules' old reading, * across folders too, so the deny
+// rules of apps written before stay as wide as they were.
+func fileGlob(pattern, p string) bool {
+	if !strings.Contains(pattern, "**") {
+		return glob(pattern, p)
+	}
+	// By runes, not bytes: a byte of a Cyrillic letter quoted alone is another letter, and the mask would name nothing.
+	rs := []rune(pattern)
+	var re strings.Builder
+	re.WriteString("^")
+	for i := 0; i < len(rs); i++ {
+		switch c := rs[i]; {
+		case c == '*' && i+1 < len(rs) && rs[i+1] == '*':
+			i++
+			if i+1 < len(rs) && rs[i+1] == '/' {
+				// a/**/b: any folders between, none too.
+				i++
+				re.WriteString("(?:.*/)?")
+			} else {
+				re.WriteString(".*")
+			}
+		case c == '*':
+			re.WriteString("[^/]*")
+		default:
+			re.WriteString(regexp.QuoteMeta(string(c)))
+		}
+	}
+	re.WriteString("$")
+	ok, err := regexp.MatchString(re.String(), p)
+	return err == nil && ok
 }
 
 // Verdict is the decision with the app and the rule that made it, for the reason the agent reads.
@@ -114,11 +198,21 @@ func match(rule string, d Decision, plugin string, call Call) (int, Decision) {
 		return -1, d
 	}
 	if name, arg, ok := strings.Cut(rule, "("); ok && strings.HasSuffix(arg, ")") {
-		if name != call.Tool {
+		if !toolNamed(name, call.Tool) {
 			return -1, d
 		}
 		pattern := strings.TrimSuffix(arg, ")")
 		score := 1000 + len(strings.TrimRight(pattern, "*"))
+		if fileTools[call.Tool] {
+			root := call.Root
+			if root == "" {
+				root = call.Cwd
+			}
+			if !fileGlob(filePattern(pattern, root), filePath(ruleInput(call), call.Cwd)) {
+				return -1, d
+			}
+			return score, d
+		}
 		if call.Tool != "Bash" {
 			if !glob(pattern, ruleInput(call)) {
 				return -1, d
@@ -142,7 +236,7 @@ func match(rule string, d Decision, plugin string, call Call) (int, Decision) {
 		name = server + "." + tool
 	}
 	if !strings.HasSuffix(rule, "*") {
-		if rule == name {
+		if rule == name || !isMCP && toolNamed(rule, name) {
 			return 500 + len(rule), d
 		}
 		return -1, d
@@ -275,7 +369,7 @@ func mcpParts(tool string) (server, name, plugin string, ok bool) {
 
 // ruleInput is what a rule in parentheses is matched against: Bash's command, a file tool's path, a fetch's address.
 func ruleInput(call Call) string {
-	for _, key := range []string{"command", "file_path", "notebook_path", "path", "url", "pattern"} {
+	for _, key := range []string{"command", "file_path", "notebook_path", "path", "url", "pattern", "query"} {
 		if v, ok := call.Input[key].(string); ok {
 			return strings.TrimSpace(v)
 		}
@@ -318,6 +412,11 @@ type SnapshotApp struct {
 	ID    string      `json:"id"`
 	Name  string      `json:"name"`
 	Tools *ToolPolicy `json:"tools,omitempty"`
+	// Context are the items the context hook sends (context.go).
+	Context []ContextItem `json:"context,omitempty"`
+	// Dir and Validators are the package folder and the checks of the turn the validate hook runs (validate.go).
+	Dir        string      `json:"dir,omitempty"`
+	Validators []Validator `json:"validators,omitempty"`
 }
 
 // The subcommands of `harnessly app` (with their aliases, internal/hlcli app.go) that change what is on: the agent of a
@@ -327,7 +426,7 @@ type SnapshotApp struct {
 // rolls a channel back, installs for the team, or hands an app out by link.
 var selfCommands = map[string]bool{"enable": true, "on": true, "disable": true, "off": true, "install": true,
 	"dev": true, "remove": true, "rm": true, "uninstall": true,
-	"promote": true, "rollback": true, "team": true, "public": true, "share": true, "unshare": true, "follow": true, "sync": true, "update": true}
+	"promote": true, "rollback": true, "team": true, "public": true, "share": true, "unshare": true, "follow": true, "sync": true, "update": true, "connect": true}
 
 // publishesWide says whether the words after `publish` aim it past dev and beta: at the team's catalog or a space (a
 // --team or --space flag with any value, spelled `--team x` or `--team=x`, with one dash or two), or at any channel but
@@ -421,11 +520,17 @@ func (s Snapshot) selfChange(call Call) string {
 		if strings.Contains(line, "harnessly") && (opaque || strings.ContainsAny(line, "$*?[{")) {
 			return "Bash(harnessly …)"
 		}
+		var forms []string
+		dirOf := map[string]string{}
 		for _, dir := range s.Protected {
 			for _, form := range protectedForms(dir) {
-				if strings.Contains(line, form) {
-					return "Bash(" + dir + ")"
-				}
+				forms = append(forms, form)
+				dirOf[form] = dir
+			}
+		}
+		for _, form := range forms {
+			if strings.Contains(line, form) && !readsProtected(line, forms) {
+				return "Bash(" + dirOf[form] + ")"
 			}
 		}
 	case "Edit", "Write", "MultiEdit", "NotebookEdit":
@@ -451,6 +556,130 @@ func (s Snapshot) selfChange(call Call) string {
 	}
 	return ""
 }
+
+// protectedReaders are the programs a command may name a protected folder to: they read files and write only to the
+// output the line redirects (judged on its own). Programs that can write or run more by a flag (sed -i, sort -o, tree
+// -o, find -exec, rg --pre) are not here.
+var protectedReaders = map[string]bool{"cat": true, "head": true, "tail": true, "ls": true, "wc": true, "grep": true,
+	"egrep": true, "fgrep": true, "file": true, "stat": true, "jq": true, "sha256sum": true, "md5sum": true, "diff": true,
+	"cmp": true, "du": true, "realpath": true, "readlink": true, "basename": true, "dirname": true, "echo": true,
+	"printf": true, "true": true, "test": true}
+
+// readsProtected says whether a shell line that names a protected folder only reads it: every command of the line is a
+// reader of protectedReaders (or sleep) or runs a script inside a protected folder with `python3 -I` / `python -I`
+// (alone or under `harnessly secret run --env V=name --`), and no output is redirected into one. It leans to no: a line
+// with an expansion, a substitution, an assignment, a program named by a path, or one the splitter cannot read, does
+// not only read.
+func readsProtected(line string, forms []string) bool {
+	if strings.ContainsAny(line, "$`") {
+		return false
+	}
+	// A descriptor's duplicate (2>&1, >&2, >&-) writes no file; out of the way, its & does not split the command.
+	// Twice: neighbours share the space between them, which one pass takes with the first.
+	line = fdDups.ReplaceAllString(fdDups.ReplaceAllString(line, " "), " ")
+	parts, opaque := commands(line)
+	if opaque {
+		return false
+	}
+	// commands() drops a part's leading assignments (VAR=x program) and the path of its program: here both are a no. An
+	// assignment can change what the program does (PYTHONSTARTUP, LD_PRELOAD); a program named by a path (./cat,
+	// <package>/cat) is a program of its own, not the reader of that name off the PATH.
+	for _, p := range strings.FieldsFunc(line, func(r rune) bool { return strings.ContainsRune(";&|\n(){}", r) }) {
+		if words := strings.Fields(p); len(words) > 0 && (isAssignment(words[0]) || strings.Contains(words[0], "/")) {
+			return false
+		}
+	}
+	names := func(w string) bool {
+		for _, f := range forms {
+			if strings.Contains(w, f) {
+				return true
+			}
+		}
+		return false
+	}
+	insideOne := func(w string) bool {
+		p := filepath.Clean(w)
+		for _, f := range forms {
+			if within(f, p) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, part := range parts {
+		words := strings.Fields(part)
+		// Redirections: any with a > in it (>, >>, >|, >&, &>, <>) writes, and its target is outside every protected
+		// folder, or it duplicates a descriptor (>&2, >&-); the words without them are the command.
+		var cmd []string
+		for i := 0; i < len(words); i++ {
+			w := words[i]
+			op := strings.TrimLeft(w, "0123456789&")
+			if !strings.HasPrefix(op, ">") && !strings.HasPrefix(op, "<") {
+				if strings.ContainsAny(w, "<>") {
+					// A redirection glued to a word (x>/path) is not read apart here: no.
+					return false
+				}
+				cmd = append(cmd, w)
+				continue
+			}
+			target := strings.TrimLeft(op, "<>|")
+			if target == "" && i+1 < len(words) {
+				i++
+				target = words[i]
+			}
+			if strings.Contains(op, ">") && !fdDup.MatchString(target) && (target == "" || names(target) || strings.HasPrefix(target, "&")) {
+				return false
+			}
+		}
+		if len(cmd) == 0 {
+			continue
+		}
+		// `harnessly secret run --env V=name ... -- <command>` runs the command with a secret in its environment.
+		if len(cmd) > 3 && cmd[0] == "harnessly" && cmd[1] == "secret" && cmd[2] == "run" {
+			rest, ok := cmd[3:], false
+			for len(rest) > 1 && rest[0] == "--env" {
+				rest = rest[2:]
+			}
+			if len(rest) > 1 && rest[0] == "--" {
+				rest, ok = rest[1:], true
+			}
+			if !ok {
+				return false
+			}
+			cmd = rest
+		}
+		// The program by its bare name, off the PATH: a path (./cat, <package>/cat) is a program of its own.
+		if strings.Contains(cmd[0], "/") {
+			return false
+		}
+		if protectedReaders[cmd[0]] || cmd[0] == "sleep" && !names(strings.Join(cmd, " ")) {
+			continue
+		}
+		if cmd[0] != "python3" && cmd[0] != "python" {
+			return false
+		}
+		i, isolated := 1, false
+		for i < len(cmd) && pythonFlags[cmd[i]] {
+			isolated = isolated || cmd[i] == "-I"
+			i++
+		}
+		if !isolated || i >= len(cmd) || strings.HasPrefix(cmd[i], "-") || !insideOne(strings.Trim(cmd[i], `"'`)) {
+			return false
+		}
+	}
+	return true
+}
+
+// fdDups are the descriptor duplications of a line, each a word of its own: 2>&1, >&2, <&0, >&-.
+// Only spaces and tabs around it are taken: a newline or a ; is a command's end and stays.
+var fdDups = regexp.MustCompile(`(?m)(^|[ \t])[0-9]*[<>]&([0-9]+-?|-)([ \t]|$)`)
+
+// fdDup is a redirection's target that duplicates or closes a descriptor (>&2, 2>&1, >&-), not a file.
+var fdDup = regexp.MustCompile(`^&([0-9]+-?|-)$`)
+
+// pythonFlags are the flags python may have before an app's script: -I (required: no PYTHON* variables, no user site,
+// no script folder on the path) and the harmless ones; never -c, -m or -X.
+var pythonFlags = map[string]bool{"-I": true, "-B": true, "-u": true, "-s": true, "-E": true, "-S": true, "-O": true}
 
 // protectedForms are the ways a protected folder is written in a path: as the launch named it and as it really is (the
 // data folder can be reached through a link, and a command or a tool may use either).

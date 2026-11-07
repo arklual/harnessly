@@ -5,7 +5,7 @@ import { fetchPorts, openPreview, slotNonce, type IListeningPort } from '@/next/
 import { neighboursOf } from '@/next/features/pane/neighbours';
 import { slotLeases } from '@/next/features/pane/slot-lease';
 import { useTheme } from '@/platform/theme';
-import { standSignInUrl, useStandSignIn } from '@/next/features/pane/stand-sign-in';
+import { SIGN_IN, standSignInUrl, useStandSignIn } from '@/next/features/pane/stand-sign-in';
 import { useBrowserPins } from '@/next/stores/browser-pins';
 import { worthRemembering } from '@/next/features/pane/pins';
 import { useMe, personKey, type MeState } from '@/next/stores/me';
@@ -244,12 +244,12 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
     onReload: () => setReloadKey((n) => n + 1),
   });
 
+  const hops = useRef(makeHops());
   const go = (next: NonNullable<ReturnType<typeof parseAddress>>) => {
     if (worthRemembering(next)) pins?.visit(next.text);
     onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi + 1), next], hi: tab.hi + 1 });
   };
 
-  const hops = useRef(makeHops());
   const bridge = useFrameBridge({
     frame,
     origin: slot?.origin ?? null,
@@ -266,13 +266,38 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
       else openOutside(url);
     },
     // Between our sites (a sign-in and back) the tab follows by itself, in place of the page that redirected.
+    // A Teleport application's sign-in, the proxy's own sign-in and back go the same way (redirect-hop).
     onRedirect: (url) => {
       const from = at?.target.kind === 'url' ? at.target.origin : null;
-      if (!followsRedirect(url, from, paneSitesSnapshot(), appConfig().standSignInHosts)) return;
+      if (!followsRedirect(url, from, paneSitesSnapshot(), appConfig().standSignInHosts)) return false;
       const next = parseAddress(url);
-      if (!next || !hops.current(Date.now())) return;
+      if (!next || !hops.current(Date.now())) return false;
       onChange({ ...tab, hist: [...tab.hist.slice(0, tab.hi), next], hi: tab.hi });
+      return true;
     },
+  });
+
+  // A step that asks for a security key or Touch ID (WebAuthn) cannot happen on the slot's origin: the person takes it
+  // in an ordinary tab of their browser, and when they come back to this window the page loads again.
+  const [keyWait, setKeyWait] = useState(false);
+  const keyStep = keyWait ? SIGN_IN.waiting : bridge.keyStep ? SIGN_IN.asked : SIGN_IN.none;
+  const endKeyStep = () => {
+    setKeyWait(false);
+    setReloadKey((n) => n + 1);
+  };
+  const openKeyStep = () => {
+    if (at?.target.kind !== 'url') return;
+    const site = slot?.origin ? siteUrlOf(bridge.url ?? '', slot.origin, at.target.origin) : null;
+    openOutside(site ?? `${at.target.origin}${at.path}`);
+    setKeyWait(true);
+  };
+  useEffect(() => {
+    if (!keyWait) return;
+    const back = () => {
+      if (document.visibilityState === 'visible') endKeyStep();
+    };
+    window.addEventListener('focus', back);
+    return () => window.removeEventListener('focus', back);
   });
 
   // The page's own address: the site's origin in place of the slot's, as far as the page has gone; a server of the
@@ -403,6 +428,9 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
         bridge.onFrameLoad();
         stand.onFrameLoad();
       }}
+      keyStep={keyStep}
+      onKeyStep={openKeyStep}
+      onKeyStepRefresh={endKeyStep}
       signIn={stand.state}
       onSignIn={stand.start}
       onSignInRefresh={stand.refresh}
@@ -468,16 +496,7 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
               },
             }
       }
-      agent={{
-        cursor: agent.cursor,
-        asking: agent.asking,
-        working: agent.working,
-        paused: agent.paused,
-        onAllow: agent.allow,
-        onDeny: agent.deny,
-        onStop: agent.stop,
-        onResume: agent.resume,
-      }}
+      agent={{ cursor: agent.cursor }}
     />
   );
 };

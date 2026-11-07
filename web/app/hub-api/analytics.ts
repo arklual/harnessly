@@ -26,7 +26,10 @@ export type KpiId =
   | 'reread_context'
   | 'session_start_ctx'
   | 'cache_hit'
-  | 'skills_in_use';
+  | 'skills_in_use'
+  | 'cache_write_1h'
+  | 'mr_survival'
+  | 'waiting_p90';
 
 export type KpiUnit = 'usd' | 'share' | 'ms' | 'count' | 'tokens';
 
@@ -341,6 +344,9 @@ export type EffectResponse = {
   effects: Effect[];
 };
 
+// GET …/changes/effects: every change of …/changes on the same scope and range with its effect, in one request.
+export type EffectsResponse = { effects: EffectResponse[] };
+
 // ── Waste ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 // Four ways money goes to waste. A kind with nothing wasted is left out of items (zero is not shown); a session can be
@@ -380,6 +386,7 @@ export type HubMachine = {
   people: PersonRef[]; // who used it in the last 30 days
   access: { kind: 'user' | 'team'; id: string; label: string }[]; // empty: everyone in its tenant
   problems: MachineProblem[];
+  opensRuntime?: boolean; // false: the hub only observes the machine and cannot open its runtime (absent: an older hub)
   // The rest is filled only for an organization with the `machine.resources` feature on (docs/hub/machines-resources.md);
   // with it off these are null, and activeOps is empty.
   cloud: MachineCloud | null; // null: the hub knows no server of the machine

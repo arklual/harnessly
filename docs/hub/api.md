@@ -95,6 +95,7 @@ below, passed through by the hub unchanged except times converted to RFC 3339 st
 | `GET /healthz` | | `{"ok":true,"version":"…"}` |
 | `GET /readyz` | | `{"ok":true}` once the database answers and migrations ran; 503 otherwise |
 | `GET /api/config` | | `Config` |
+| `GET /api/capabilities` | | `{server:"hub", capabilities:[{id, status: on｜off｜needs_config, reason?, configure?}]}`: what this hub does, open like `/api/config`; the runtime answers the same shape |
 
 ```ts
 type Config = {
@@ -197,8 +198,8 @@ The person's numbers are described in [analytics.md](analytics.md#the-person-api
 | `GET /api/spaces/{spaceId}/members` | member | | `{ members: { userId, email, name, role, joinedAt }[] }` |
 | `PATCH /api/spaces/{spaceId}/members/{userId}` | owner | `{ role }` | `{ member }`; 409 `last_owner` |
 | `DELETE /api/spaces/{spaceId}/members/{userId}` | owner, or self | | 204; 409 `last_owner` |
-| `POST /api/spaces/{spaceId}/invites` | owner | `{ emails: string[], role?: "member" \| "owner" }` (≤ 20; `role` is what the invitee becomes, member by default) | 201 `{ invites: Invite[] }` |
-| `POST /api/spaces/{spaceId}/invites/link` | owner | `{ maxUses?: number, days?: 1..7 }` | 201 `{ invite: Invite }`; returns the current active link invite if one exists and the body is empty |
+| `POST /api/spaces/{spaceId}/invites` | owner | `{ emails: string[], role?: "member" \| "owner", teamId?: string }` (≤ 20; `role` is what the invitee becomes, member by default; `teamId` is a team of this space the invitee joins on accepting, else 400 `invalid_request`; `GET /api/invites/{token}` then also says `teamName`) | 201 `{ invites: Invite[] }` |
+| `POST /api/spaces/{spaceId}/invites/link` | owner | `{ maxUses?: number, days?: 1..7, teamId?: string }` | 201 `{ invite: Invite }`; returns the current active link invite if one exists and the body is empty (a link that names a team is always a new one) |
 | `GET /api/spaces/{spaceId}/invites` | owner | | `{ invites: Invite[] }` (active ones; `url` absent: only hashes are kept) |
 | `DELETE /api/spaces/{spaceId}/invites/{inviteId}` | owner | | 204 |
 | `GET /api/invites/{token}` | anyone | | `{ spaceName, inviterName, kind, email: string \| null, valid: boolean }` (email masked `r***@company.ru`) |
@@ -239,10 +240,13 @@ off. A choice made by this process is seen at once, one made by another replica 
 | Flag | Switches on |
 | --- | --- |
 | `ui.hx` | the new interface, and the background signal checker for the organization ([analytics.md](analytics.md#signals-требует-внимания)) |
+| `ui.hx.live` | the lively hub: the common motion on every screen, free periods, sortable tables, the «Инструменты» screen |
 | `org.events` | the organization's live stream, «Organization events» below |
 | `env` | the machines' environment screen |
 | `catalog` | the catalog of tools and skills |
 | `machine.resources` | editing a machine's resources and showing their price |
+| `runtime.fleet` | one runtime for all of a person's machines, «Fleet» below |
+| `secrets.vault` | the hub's safe: the machines keep their secrets on the hub's Vault-compatible server ([../safe.md](../safe.md#the-hubs-safe)) |
 
 | Method, path | Who | Request | Response |
 | --- | --- | --- | --- |
@@ -303,6 +307,64 @@ data: {"signal":{"id":"g2offlineaaaaaaaaaaa","rule":"machine_offline","severity"
 The bus is behind an interface (`events.OrgBus`): the one in memory serves a single hub process; a replica set needs
 one over a shared channel (for example PostgreSQL LISTEN/NOTIFY), which the rest of the hub does not notice.
 
+### Fleet (flag `runtime.fleet`)
+
+One page for all of a person's machines, across their organizations. With the flag off for every tenant of the person
+these routes answer 404 `not_enabled` (the proxy: 404 `not_found`).
+
+| Method, path | Who | Response |
+| --- | --- | --- |
+| `GET /api/me/machines` | signed in | `{machines: [{id, name, host, online, status, lastSeenAt, orgId, orgName, tenantId, tenant}]}` |
+| `GET /api/v2/machines` | signed in | the same list as the runtime's `Machine[]` (`reach`, `lastSeenAt`, `orgName`, `tenant`) |
+| `ANY /api/v2/…?machine=<id>` | signed in | the runtime's own `/api/v2/…` on that machine through its agent tunnel; sockets too |
+| `GET /api/v2/{me,search,vault,push}` | signed in | no machine named: the person's first machine that is on answers |
+
+A machine is listed and proxied by the one rule of `/m/<id>/…`: the person is in its tenant (or manages the organization),
+the access list of the machine lets them in (`HUB_ACCESS_ENFORCE`), and in path mode the machine is trusted. Anything
+else is not in the list and the proxy refuses it with 403/404. The answers are believed for 5 seconds, so a revoked
+access takes effect within that time. The `machine` parameter is not passed on to the runtime.
+
+#### The workspace at `/agents/` (flag `runtime.fleet`)
+
+A hub built with the runtime's page (`make hub`, the image: tags `hubui webui`) serves it at `/agents/` on its own origin,
+so a standalone hub gives one workspace for every machine of the fleet, the way a gateway does. The page loads from the
+hub even when every machine is off; `GET /api/config` says `workspace: true`, and the hub page's «Рабочее пространство»
+opens `/agents/` when the organization has the flag (otherwise the person's machine or the list of machines, as before).
+
+| Path | Answer |
+| --- | --- |
+| `GET /agents/…` | the runtime's page: `<base href>` `/agents/`, `api-base` `/agents`, the home machine's `platform-api` and settings (`hl-config`, believed for a minute) with `hubUrl`/`hubLink` of this hub; `assets/` immutable, the rest `no-cache`; a path with no file is the page (deep links), a missing file 404 |
+| `ANY /agents/api/v2/…` | the Fleet routes above, with the workspace's rule for machines (below) |
+| `ANY /agents/api/…?machine=<id>` | the runtime's own `/agents/api/…` on that machine (Sinopia, the platform API, files, sockets); no `machine` or `machine=local`: the home machine, the person's first machine that is on |
+| `POST /agents/api/auth/logout` | signs out of the hub |
+
+Not signed in: a page asks for `/signin?next=…`, an API call is 401; a request from another site is 403 `cross_site`.
+No machine of the person's: 404. The design access routes (`/api/<platform>/design/access…`) are answered by the hub,
+as on `/m/<id>/`.
+
+What a machine answers in the workspace runs on the hub's origin, so in either mode only a machine the hub trusts is in
+it (made by an instance admin, or trusted with `HUB_MACHINE_TRUST`); any other is not listed and is refused with 403
+`machine_untrusted`. In subdomain mode `/api/v2/machines` still lists it: there it opens on an origin of its own. The
+preview slots of a machine (`/m/<id>/__pv/…`) are the path mode's: in subdomain mode a preview opens on the machine's
+origin.
+
+#### Moving a chat between machines (flag `runtime.fleet`)
+
+The runtime's chat move (`/api/v2/move/*`, one machine's chat to another) driven by the hub, so the two machines need no
+shared secret: the hub makes a one-time key for the operation, hands it to both ends, and never sees the bundle. The
+person must be let into both machines by the rule above; a machine that is away or not theirs is refused before
+anything is asked of the source. Flag off: 404 `not_enabled`.
+
+| Method, path | Response |
+| --- | --- |
+| `GET /api/v2/chat-move/status?machine=&conv=` | `{enabled, moved: {toMachine, toName, toConv, at} \| null}`: where a chat went, as the old machine remembers it |
+| `GET /api/v2/chat-move/targets?machine=&conv=` | `{source: {ok, code?, project, dirty, busy}, targets: [{machineId, name, orgName, online, ok, code?, checks, filesOk, agents}]}` |
+| `POST /api/v2/chat-move` | body `{opId, machineId, convId, targetMachineId, provider, profile?, model: {id, effort?}, withoutFiles}`; `{targetMachineId, targetName, convId}` |
+
+A refusal is `{error, code}` with the words for the person: 409 `machine_offline`, 403 `no_access`, 400 `same_machine`,
+and the runtime's own (`changed`, `commit_missing`, …). If the old machine cannot be sealed after the import, the
+import is discarded and the chat stays where it was.
+
 ### Machines
 
 | Method, path | Who | Request | Response |
@@ -315,7 +377,8 @@ one over a shared channel (for example PostgreSQL LISTEN/NOTIFY), which the rest
 | `GET /api/machines/{machineId}` | member | | `{ machine: Machine }` |
 | `PATCH /api/machines/{machineId}` | owner | `{ name }` | `{ machine: Machine }` |
 | `DELETE /api/machines/{machineId}` | owner | | 204 (revoked, link closed with 4010) |
-| `GET /api/machines/{machineId}/open` | member | `?redirect=1` answers 302 instead | `{ url }` — path mode: `/m/<id>/` (403 `machine_untrusted` unless an instance administrator connected the machine); subdomain mode: `https://<id>.<HUB_RUNTIME_DOMAIN>/m/<id>/?hl_ticket=<t>` (60 s, single use) |
+| `GET /api/machines/{machineId}/open` | member | `?redirect=1` answers 302 instead | `{ url }` — path mode: `/m/<id>/` (403 `machine_untrusted` unless an instance administrator connected the machine or, with `HUB_MACHINE_TRUST=on`, the owner of its space trusted it); subdomain mode: `https://<id>.<HUB_RUNTIME_DOMAIN>/m/<id>/?hl_ticket=<t>` (60 s, single use) |
+| `POST /api/machines/{machineId}/trust` | owner | `{}` | `{ machine: Machine }` — path mode only, and only with `HUB_MACHINE_TRUST=on`: the owner of the machine's space lets the hub open it on its own origin (journal `machine_trusted`). `DELETE` takes the trust back (`machine_untrusted`). 409 `trust_unavailable` in subdomain mode (every machine has its own origin there) or with `HUB_MACHINE_TRUST` off. `Machine.runtime` is `ready`, `needs_trust` (the owner may trust it) or `blocked` (path mode with trust off: only administrator-connected machines open) |
 | `POST /api/machines/{machineId}/preflight` | owner | `{}` | `{ preflight: PreflightReport }` (runs it again) |
 
 Resources, load and operations of a machine (only with the organization's `machine.resources` feature, 404 `not_enabled`
@@ -385,6 +448,7 @@ HTML page «Машина не на связи» with status 502.
 | `GET /dl/{name}` | | the binary (`application/octet-stream`), from `HUB_DIST_DIR` |
 | `POST /agent/register` | `RegisterRequest` | 201 `RegisterResponse`; 410 `expired`, 400, 429 |
 | `GET /agent/v1` | WebSocket upgrade with the signed `Authorization` header | 101; 401 bad signature/unknown key/old time/replayed nonce; 403 revoked; 426 agent older than `HUB_MIN_AGENT_VERSION` |
+| `POST /agent/peers/send`, `POST /agent/peers/directory` | signed like the dial, under `harnessly-agent-peers-v1` | messages between machines, [peers.md](peers.md); 404 unless `HUB_PEERS=on` |
 | `DELETE /agent/v1` | the machine removes itself: an `Authorization` header made like the dial's, signed under the domain `harnessly-agent-unlink-v1` (a dial's signature does not do) | 204 (revoked as `DELETE /api/machines/{id}` does: link closed with 4010, `machineRemoved` event); 401 bad signature/unknown key/old time/replayed nonce; 403 already revoked |
 
 ```ts
@@ -486,6 +550,8 @@ Protocol 2 error strings start with a code and a colon. Codes and the hub's HTTP
 | `usage.ack` | `{ epoch, seq }` | `{}` — [usage.md](usage.md) |
 | `budget.set` | `{ version, mode, issuedAt, entries }` | `{ version }` — the limits the machine applies, [limits.md](limits.md#on-the-machine); only when `hello.features` has `budget` |
 | `env.set` | `{ rev, hash, items: EnvItem[] }` | `EnvState` `{ rev, hash, applied: { itemId, status: 'ok' \| 'error' \| 'pending', message? }[] }` — the machine's whole environment list, [environment.md](environment.md#machines); only when `hello.features` has `environment`. A wrong `hash` is refused |
+| `peers.deliver` | `{ sender, message }` | `PeerResult` — a message from an agent of another machine for a chat of this one, [peers.md](peers.md); `policy_denied` with the policy's `peers` off |
+| `peers.directory` | `{ sender }` | `{ chats }` — the chats of this machine that sender may write to, [peers.md](peers.md) |
 | `tunnel.open` | v1, unchanged; target `runtime` only for the hub (passes the policy's route filter) | v1 |
 
 The v1 operations (`transcripts.*`, `state.*`, `conversations.start`, `docs.*`, `design.*`, `eval.*`, `status.send`)
@@ -524,6 +590,7 @@ type Policy = {
   env: boolean;                // env.deliver, gitkey.ensure
   install: boolean;            // agents.install
   runtimeSession: boolean;     // runtime.session and tunnel.open (off = nobody opens the runtime through the hub)
+  peers: boolean;              // peers.deliver, peers.directory: messages from agents of other machines (peers.md)
   denyRoutes: string[];        // runtime path prefixes after the base path, e.g. ["/api/terminal"]
   source: string;              // the file it was read from, or "default"
 };
@@ -752,6 +819,8 @@ keys = true
 env = true
 install = true
 runtime_session = true
+setup = true       # the environment list setting the machine up; a file without this key means false
+peers = true       # messages between agents of different machines (peers.md); a file without this key means false
 deny_routes = []   # e.g. ["/api/terminal", "/api/fs/write"]
 ```
 
@@ -796,7 +865,7 @@ unit has no `PrivateTmp` (the tmux server and the agents outlive the runtime pro
 
 Ports on the machine: the runtime on `127.0.0.1:18022`, the agent on `127.0.0.1:18023` (next free if taken; written
 into the units). Runtime environment: `RUNTIME_GATE_LISTEN`, `RUNTIME_GATE_UPSTREAM=` (standalone),
-`RUNTIME_APP_BASE_PATH=<runtimeBasePath>`, `RUNTIME_HUB_URL=<hubUrl>`, `RUNTIME_PREVIEW_LISTEN=off`,
+`RUNTIME_APP_BASE_PATH=<runtimeBasePath>`, `RUNTIME_HUB_URL=<hubUrl>`, `RUNTIME_PREVIEW_MODE=path`,
 `RUNTIME_WORKSPACE_DIR` (dir: `/srv/harnessly/work`; full: `~/work`). Agent environment: `AGENT_PORT`,
 `RUNTIME_PORT`. In Ed25519 mode the agent puts `runtimeBasePath` in front of the runtime routes it calls itself
 (`AGENT_RUNTIME_API`, `AGENT_RUNTIME_STATUS`, `AGENT_RUNTIME_SYNC`, `AGENT_RUNTIME_STATE_CHANGED` defaults become
@@ -810,8 +879,12 @@ requests already carry the base path and pass the route filter unchanged, `X-For
 | Variable | Default | What |
 | --- | --- | --- |
 | `HUB_LISTEN` | `0.0.0.0:8040` | HTTP listen address (TLS is the reverse proxy's) |
-| `HUB_PUBLIC_URL` | required | the address people and machines use, e.g. `https://hub.example.com` |
+| `HUB_PUBLIC_URL` | required | the address people and machines use, e.g. `https://hub.example.com`, or with a path behind a proxy `https://example.com/harnessly` ([proxy.md](proxy.md)) |
 | `HUB_DATABASE_URL` | `sqlite://$HUB_DATA_DIR/hub.db` | `sqlite:///abs/path.db` or `postgres://user:pass@host/db?sslmode=…` |
+| `HUB_DB_SCHEMA` | not set | Postgres schema for the hub's tables instead of `public` ([migrations](migrations.md)) |
+| `HUB_DB_POOLER` | not set | `transaction` behind PgBouncer in transaction mode: simple protocol, transaction-scoped migration lock |
+| `HUB_DB_MIGRATE_URL` | not set | direct `postgres://` URL for the migrations when `HUB_DATABASE_URL` goes through a pooler |
+| `HUB_DB_CHECK` | `warn` | `warn`, `strict` (refuse to start on a database newer than the binary or on schema drift; exit 70/71/72/73) or `off` |
 | `HUB_DATA_DIR` | `/var/lib/harnessly-hub` | SQLite file, the `secret_key` file (unless `HUB_SECRET_KEY` is set) |
 | `HUB_EDITION` | `self-hosted` | or `cloud` (needs `HUB_RUNTIME_DOMAIN`; no SSH to private addresses) |
 | `HUB_SIGNUP` | `open` (Helm chart: `invite`) | or `invite` |
@@ -844,7 +917,7 @@ requests already carry the base path and pass the route filter unchanged, `X-For
 | `HUB_MR_SOURCE_GITLAB_TOKEN` | | token with `read_api` (also `_FILE`); never logged |
 | `HUB_LIMITS_ENFORCE` | `off` | limits on machines ([limits.md](limits.md#enforcement)): `off` — computed and shown only; `warn` — machines notify; `stop` — machines do not start chats past a limit |
 | `HUB_RATES_URL` | `https://www.cbr.ru/scripts/XML_daily.asp` | the Central Bank's daily rates the organizations' money is shown in ([analytics.md](analytics.md#money-and-periods)); `off` never fetches: dollars unless an admin put a rate in `currency_rates` |
-| `HUB_AGENT_URL` | `HUB_PUBLIC_URL` | the address machines reach the hub at (`http(s)://host[:port]`, no path), when it differs from the people's one: the install command and script, registration, the signature of a machine's dial, the ssh install and the runtime domain use it; people's links, cookies and sign-in keep `HUB_PUBLIC_URL`; reported as `agentUrl` in `/api/config` |
+| `HUB_AGENT_URL` | `HUB_PUBLIC_URL` | the address machines reach the hub at (`http(s)://host[:port][/path]`), when it differs from the people's one: the install command and script, registration, the signature of a machine's dial, the ssh install and the runtime domain use it; people's links, cookies and sign-in keep `HUB_PUBLIC_URL`; reported as `agentUrl` in `/api/config` |
 | `HUB_FEATURES_FORCE` | | comma-separated flags the instance decides for every organization: `name` forces on, `-name` forces off ([Feature flags](#feature-flags)) |
 | `HUB_FEATURES_DEFAULT` | | comma-separated flags that are on for every organization that has not chosen |
 | `HUB_PROXY_JWT_JWKS_URL` | | the identity provider's key set; setting it turns [proxy sign-in](#proxy-sign-in) on |
@@ -852,6 +925,7 @@ requests already carry the base path and pass the route filter unchanged, `X-For
 | `HUB_PROXY_JWT_ISSUER` | | when set, the `iss` the token must carry |
 | `HUB_PROXY_JWT_HEADER` | `X-Forwarded-Access-Token` | the header the proxy passes the token in (`Authorization` takes `Bearer <token>`) |
 | `HUB_PROXY_JWT_EMAIL_CLAIM` | `email` | the claim that holds the person's email |
+| `HUB_PEERS` | `off` | `on`: the hub carries messages between the agents of its machines ([peers.md](peers.md)); `off`: `/agent/peers/*` answer 404 |
 | `HUB_MIN_AGENT_VERSION` | | refuse older agents (426 / 4012) |
 | `HUB_TERMS_URL` | | shown under the sign-up |
 | `HUB_WEB_DIR` | | serve the UI from this folder instead of the embedded files (development) |
@@ -867,6 +941,9 @@ Secrets (`*_SECRET`, `HUB_SMTP_URL`, `HUB_DATABASE_URL`, `HUB_SECRET_KEY`) may a
 | `AGENT_MACHINE_FILE` | `$AGENT_DATA_DIR/machine.json` | |
 | `AGENT_POLICY_FILE` | `/etc/harnessly/policy.toml` if it exists, else `~/.config/harnessly/policy.toml` | |
 | `AGENT_ENV_DIR` | `$AGENT_DATA_DIR/agent-env` | |
+| `AGENT_RUNTIME_PEERS` | `<runtime base>/api/peers` | the runtime's inbox and directory of messages between machines ([peers.md](peers.md)) |
+| `AGENT_HUB_PEERS` | | `on` lets an observe link take part in messages between machines |
+| `AGENT_HUB_DESIGN` | | `on` lets an observe link keep the designs' access and open tunnels to their guest read only ([design-access.md](design-access.md)) |
 
 All v1 variables keep their meaning. In Ed25519 mode `AGENT_CLUSTER_URL` and `AGENT_RUNTIME_ID` are ignored, and the
 agent starts even while the runtime has not written its secret yet (`runtime.session` answers `failed` until then).
@@ -875,6 +952,7 @@ agent starts even while the runtime has not written its secret yet (`runtime.ses
 
 | Variable | What |
 | --- | --- |
+| `RUNTIME_PEER_RELAY_URL` | `http://127.0.0.1:<AGENT_PORT>/peers` on a hub's machine: the agent relays the runtime's messages to other machines ([peers.md](peers.md)) |
 | `RUNTIME_HUB_URL` | the hub's public URL; goes into the page config as `hubUrl`. With it set a hub signs the people in: `GET /api/auth/setup` answers `{ needsSetup: false, requiresAuth: false, hostEnvLocked: false }` and `POST` answers 400, because a first-run password would replace the secret the agent signs page sessions with. The page offers no password setup or login (`hubUrl` is the cue) |
 
 ## UI routes

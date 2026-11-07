@@ -49,6 +49,16 @@ type Item struct {
 	Hint     string
 	Source   json.RawMessage
 	Archived bool
+	// OwnerLayer and OwnerScope: the one layer scope whose entries may carry the item ("": any layer).
+	OwnerLayer string
+	OwnerScope string
+}
+
+// FitsLayer says whether an item may be carried by an entry of the layer's scope: an item the organization owns is
+// usable anywhere, an item a tenant or a team owns only in its own layer. Otherwise whoever edits the item (a team's
+// lead) could change what runs on machines of wider layers.
+func FitsLayer(ownerLayer, ownerScope, layer, scopeID string) bool {
+	return ownerLayer == "" || (ownerLayer == layer && ownerScope == scopeID)
 }
 
 // Entry is one entry of a layer as the resolver needs it.
@@ -60,6 +70,21 @@ type Entry struct {
 	Enabled  bool
 	Pinned   bool
 	Audience Audience
+	Position int // the place among the layer's entries (scripts run in this order)
+	GroupID  string
+	Required bool // the entry is in a required group: it pins its item as Pinned does
+}
+
+// pins says whether an entry stops the layers below and the person from switching its item off.
+func (e Entry) pins() bool { return e.Pinned || e.Required }
+
+// Group is a group of a layer's entries as the resolver needs it.
+type Group struct {
+	ID        string
+	Layer     string
+	Name      string
+	Required  bool // its items are pinned
+	DefaultOn bool // an optional group is on for a person who has not chosen
 }
 
 // Person is whom the environment is computed for: where they are and what they switched off.
@@ -68,6 +93,9 @@ type Person struct {
 	SpaceID string          // the tenant
 	Teams   []string        // the teams the person is in, in this tenant
 	Off     map[string]bool // item ids the person switched off in this tenant
+	// Groups are the organization's groups by id, GroupOn the person's choices of optional ones (no entry: DefaultOn).
+	Groups  map[string]Group
+	GroupOn map[string]bool
 }
 
 // Effective is one item in the environment of a person.
@@ -76,8 +104,11 @@ type Effective struct {
 	Layer    string // the highest layer that puts the item in: org, tenant or team
 	EntryID  string // that layer's entry
 	Pinned   bool   // some layer pinned it: the person cannot switch it off
+	Position int    // the place of that layer's entry among the layer's entries
 	LockedBy string // the highest layer that pinned it, "" when none
-	Off      bool   // the person switched it off (and could)
+	Off      bool   // the person switched it off (and could), or it is in an optional group that is off for them
+	GroupID  string // the group of the entry that put the item in ("" for none)
+	GroupOff bool   // off because its group is off for the person
 }
 
 // LayerRank orders the layers from the widest.
@@ -133,7 +164,7 @@ func Resolve(items map[string]Item, entries []Entry, p Person) []Effective {
 	byItem := map[string][]Entry{}
 	for _, e := range entries {
 		it, ok := items[e.ItemID]
-		if !ok || it.Archived || !reaches(e, p) {
+		if !ok || it.Archived || !FitsLayer(it.OwnerLayer, it.OwnerScope, e.Layer, e.ScopeID) || !reaches(e, p) {
 			continue
 		}
 		byItem[e.ItemID] = append(byItem[e.ItemID], e)
@@ -148,9 +179,9 @@ func Resolve(items map[string]Item, entries []Entry, p Person) []Effective {
 			case e.Enabled:
 				present = true
 				if eff.EntryID == "" {
-					eff.Layer, eff.EntryID = e.Layer, e.ID
+					eff.Layer, eff.EntryID, eff.Position, eff.GroupID = e.Layer, e.ID, e.Position, e.GroupID
 				}
-				if e.Pinned && eff.LockedBy == "" {
+				if e.pins() && eff.LockedBy == "" {
 					eff.Pinned, eff.LockedBy = true, e.Layer
 				}
 			case eff.LockedBy == "":
@@ -161,7 +192,19 @@ func Resolve(items map[string]Item, entries []Entry, p Person) []Effective {
 			continue
 		}
 		eff.Item = items[id]
-		eff.Off = p.Off[id] && !eff.Pinned
+		if g, ok := p.Groups[eff.GroupID]; ok {
+			switch on, chose := p.GroupOn[g.ID]; {
+			case g.Required:
+				if !eff.Pinned {
+					eff.Pinned, eff.LockedBy = true, g.Layer
+				}
+			case chose && !on, !chose && !g.DefaultOn:
+				eff.GroupOff = !eff.Pinned
+			}
+		} else {
+			eff.GroupID = ""
+		}
+		eff.Off = (p.Off[id] || eff.GroupOff) && !eff.Pinned
 		out = append(out, eff)
 	}
 	slices.SortFunc(out, func(a, b Effective) int {
@@ -189,7 +232,7 @@ func LockedAbove(entries []Entry, layer, orgID, spaceID, itemID string) string {
 	best := ""
 	bestRank := 3
 	for _, e := range entries {
-		if e.ItemID != itemID || !e.Enabled || !e.Pinned || e.Audience.Mode != AudienceTenant {
+		if e.ItemID != itemID || !e.Enabled || !e.pins() || e.Audience.Mode != AudienceTenant {
 			continue
 		}
 		r := LayerRank(e.Layer)

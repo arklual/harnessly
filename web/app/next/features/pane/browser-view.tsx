@@ -8,7 +8,7 @@ import {
   VaultMenu,
   type IVaultView,
 } from '@/next/features/pane/browser-tools';
-import { AgentAsk, AgentBar, AgentCursor, type IAgentCursorAt } from '@/next/features/pane/agent-overlay';
+import { AgentCursor, type IAgentCursorAt } from '@/next/features/pane/agent-overlay';
 import SiteDevtools from '@/next/features/designly/site-devtools';
 import type { TDevTab } from '@/next/features/designly/devtools-data';
 import type { IDomBridge } from '@/next/features/designly/use-dom-bridge';
@@ -58,6 +58,11 @@ export interface IBrowserViewProps {
   signIn: TSignIn;
   onSignIn: () => void;
   onSignInRefresh: () => void;
+  /** The page asked for a security key or Touch ID, which the pane cannot give (asked), or the person takes that step
+   *  in an ordinary tab (waiting); none otherwise. */
+  keyStep: TSignIn;
+  onKeyStep: () => void;
+  onKeyStepRefresh: () => void;
   /** The app's theme: the page inside is told it (prefers-color-scheme). */
   theme: 'light' | 'dark';
   onGo: (address: IAddress) => void;
@@ -113,14 +118,6 @@ const THROTTLE_OUT_MS = 160;
 
 export interface IBrowserAgentView {
   cursor: IAgentCursorAt | null;
-  /** The site the agent asks to act on. */
-  asking: string | null;
-  working: boolean;
-  paused: boolean;
-  onAllow: () => void;
-  onDeny: () => void;
-  onStop: () => void;
-  onResume: () => void;
 }
 
 const translate = (key: string) => t(key);
@@ -328,17 +325,6 @@ const BrowserView = (props: IBrowserViewProps) => {
             }
           />
         </div>
-        {props.agent && (
-          <>
-            <AgentAsk host={props.agent.asking} onAllow={props.agent.onAllow} onDeny={props.agent.onDeny} />
-            <AgentBar
-              working={props.agent.working}
-              paused={props.agent.paused}
-              onStop={props.agent.onStop}
-              onResume={props.agent.onResume}
-            />
-          </>
-        )}
         {props.signIn !== SIGN_IN.none && (
           <div className="hx-tbrowser__offer" role="group" aria-label={t('next.pane.signInLabel')}>
             <span className="hx-tbrowser__offer-text">
@@ -350,6 +336,22 @@ const BrowserView = (props: IBrowserViewProps) => {
               </button>
             ) : (
               <button type="button" className="hx-tbrowser__offer-btn" onClick={props.onSignInRefresh}>
+                {t('next.pane.signInRefresh')}
+              </button>
+            )}
+          </div>
+        )}
+        {props.keyStep !== SIGN_IN.none && (
+          <div className="hx-tbrowser__offer" role="group" aria-label={t('next.pane.keyStepLabel')}>
+            <span className="hx-tbrowser__offer-text">
+              {props.keyStep === SIGN_IN.asked ? t('next.pane.keyStepAsked') : t('next.pane.keyStepWaiting')}
+            </span>
+            {props.keyStep === SIGN_IN.asked ? (
+              <button type="button" className="hx-tbrowser__offer-btn" data-primary onClick={props.onKeyStep}>
+                {t('next.pane.keyStepOpen')}
+              </button>
+            ) : (
+              <button type="button" className="hx-tbrowser__offer-btn" onClick={props.onKeyStepRefresh}>
                 {t('next.pane.signInRefresh')}
               </button>
             )}

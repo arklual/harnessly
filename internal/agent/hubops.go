@@ -24,7 +24,7 @@ var (
 	// closedClusterOps are protocol 1's operations. A hub does not use them, and a hub link may not.
 	closedClusterOps = map[string]bool{
 		"transcripts.list": true, "transcripts.read": true, "state.list": true, "state.put": true, "state.mode": true,
-		"state.result": true, "conversations.start": true, "docs.deliver": true, "docs.notify": true, "design.access": true,
+		"state.result": true, "conversations.start": true, "docs.notify": true,
 		"design.notify": true, "apps.team": true, "apps.team.snapshot": true, "apps.public": true, "apps.public.snapshot": true, "eval.start": true, "eval.poll": true, "eval.stop": true, "status.send": true,
 	}
 
@@ -128,10 +128,25 @@ func (h *hub) handle(l *link, req map[string]json.RawMessage) (any, func(), erro
 			return nil, nil, h.allow(op, false, "the hub's limits")
 		}
 		return h.opBudget(req)
+	case hubproto.OpEnvRun:
+		// Own link: the policy's `setup`. Observe link: only when the operator opted in with AGENT_HUB_SETUP=on (the closed
+		// cluster's machine is not the hub's to set up on its own say).
+		if err := h.allow(op, h.setupAllowed(), "setting the machine up from the environment list"); err != nil {
+			return nil, nil, err
+		}
+		return h.opEnvRun(req)
+	case hubproto.OpDesignAccess, hubproto.OpDesignPublicToken:
+		return h.opDesign(op, req)
 	case hubproto.OpEnvSet:
 		// Served on an observe link too: the list is applied only into the link's own folder (a plugin the runtime adds
 		// to new chats) and changes nothing the cluster set up.
 		return h.opEnvSet(req)
+	case hubproto.OpPeersDeliver, hubproto.OpPeersDirectory:
+		// Served on an observe link only when the operator opted in with AGENT_HUB_PEERS=on.
+		return h.opPeers(op, req)
+	case hubproto.OpDocResult, hubproto.OpDocsDeliver:
+		// Served on an observe link only when the operator opted in with AGENT_HUB_DOCS=on (hubdocs.go).
+		return h.opDocs(op, req)
 	}
 	if closedClusterOps[op] {
 		return nil, nil, hubproto.Errf(hubproto.CodePolicyDenied, "%s is not served on a hub link", op)
@@ -415,16 +430,42 @@ func (h *hub) opSession(req map[string]json.RawMessage, pol hubproto.Policy) (an
 }
 
 func (h *hub) opTunnel(l *link, req map[string]json.RawMessage, pol hubproto.Policy) (any, func(), error) {
-	if err := h.allow(hubproto.OpTunnelOpen, pol.RuntimeSession, "opening the runtime through the hub"); err != nil {
+	// An observe link opens tunnels only to its guest filter, when it keeps the designs' access.
+	allowed, port := pol.RuntimeSession, 0
+	if h.observe {
+		allowed, port = h.guestPort != 0 && h.designServed(), h.guestPort
+	}
+	if err := h.allow(hubproto.OpTunnelOpen, allowed, "opening the runtime through the hub"); err != nil {
 		return nil, nil, err
 	}
 	spec, _ := field[TunnelOpen](req, "spec")
 	if spec.Target != "runtime" {
 		return nil, nil, invalid("a hub may open tunnels to the runtime only")
 	}
-	start, err := h.a.tunnels.Open(l, spec)
+	start, err := h.a.tunnels.OpenAt(l, spec, port)
 	if err != nil {
 		return nil, nil, err
 	}
 	return map[string]bool{"opened": true}, start, nil
+}
+
+// opDesign is design.access (the hub's access snapshot for the runtime to enforce) and design.public.token (a short
+// read-only token over one project for a guest of a share link, signed by the runtime). An observe link changes nothing
+// of the machine unless its operator handed the designs' access to the hub (AGENT_HUB_DESIGN=on).
+func (h *hub) opDesign(op string, req map[string]json.RawMessage) (any, func(), error) {
+	if !h.designServed() {
+		return nil, nil, h.allow(op, false, "designs' access")
+	}
+	route := h.a.cfg.RuntimePlatformAPI + "/design/access"
+	if op == hubproto.OpDesignPublicToken {
+		route = h.a.cfg.RuntimePlatformAPI + "/design/guest-token"
+	}
+	res, err := h.a.callRuntime(route, body(req))
+	if op == hubproto.OpDesignAccess {
+		h.audit.Record(op, err == nil, nil)
+	}
+	if err != nil {
+		return nil, nil, hubproto.Errf(hubproto.CodeFailed, "%s", err.Error())
+	}
+	return res, nil, nil
 }

@@ -465,6 +465,71 @@ compose, keep the published slot ports on 127.0.0.1 and let only Caddy reach the
 The Helm chart does not route the slots yet: the pod listens on `8023`–`8030`, and a Service port and an Ingress host
 per slot, with `RUNTIME_PREVIEW_PUBLIC_ORIGINS` in `extraEnv`, are yours to add.
 
+### The preview without subdomains (one host, one certificate)
+
+A company load balancer often gives harnessly exactly one name, one certificate and port 443: no wildcard, no extra
+names, no extra ports. Then the preview goes **by path**, on the page's own origin:
+`<page>/__pv/<slot>-<key>/…` (behind the hub, `/m/<machine>/__pv/<slot>-<key>/…`). Nothing is to add to DNS, the
+certificate or the balancer. It is what a runtime does by itself when it has no origins for its slots: an https page
+without `RUNTIME_PREVIEW_PUBLIC_ORIGINS`, slot ports that are taken, or a runtime behind the hub (the installer sets
+`RUNTIME_PREVIEW_MODE=path`). `RUNTIME_PREVIEW_MODE=ports|origins|path` forces a way, `auto` (the default) picks one.
+
+How the page by path is kept apart from the page that drives the agents:
+
+- every answer of the slot carries `Content-Security-Policy: sandbox` without `allow-same-origin`, and the pane frames it
+  the same way: the previewed page runs on an opaque origin, sees none of the page's cookies or storage, and every
+  request it makes is cross-site, which carries no session; the runtime refuses `Origin: null` and cross-site requests
+  on every other path, sockets included;
+- the `<key>` (128 random bits, new with every open, kept 12 hours in the runtime's memory) is the slot's only
+  authority: no cookie, so a page of another site cannot name the slot, and `Referrer-Policy: no-referrer` keeps the
+  address in;
+- answers of the dev server that act on a whole origin (`Clear-Site-Data`, HSTS, `Service-Worker-Allowed`, COOP/COEP,
+  NEL and the like) are dropped.
+
+What the page sees is what it had on localhost: root-absolute addresses in HTML, CSS and JavaScript (`<base href="/">`,
+`/@vite/client`, `url(/x.png)`, `import("/x")`) get the prefix from the proxy, and the page bridge does the same for
+addresses built at run time (fetch, XHR, WebSocket, EventSource, workers, `src`/`href` set by a script); the page's path
+is its own (`/users/7`, not the prefix), so React, Vue and Angular routers need no `basename`; its cookies stay under
+the slot's path, `localStorage` lives with the runtime (per person and dev server), and a reload or a link past the
+prefix asks the pane to open the path again.
+
+Limits: only the machine's own servers (slots 1–6), never a site of the outside world; no service workers or indexedDB;
+the page bridge's DevTools record is off (the proxy's network log stays). Chromium browsers fully, Safari 17.4+ as far
+as it keeps `SameSite=None` cookies.
+
+#### A company SSO proxy in front of harnessly
+
+The sandboxed page sends no cookie of the company's sign-in (its module scripts, styles and fonts load in CORS mode
+from an opaque origin, which never carries cookies of another origin), so an SSO proxy that wants its cookie on every
+request answers the preview with its sign-in page. Let the preview's paths through without the proxy's check: the
+`<key>` in the path is their authority, and the hub (or the runtime) checks it and the machine on every request; nothing
+else of harnessly is reachable that way.
+
+The paths, as a regular expression: `^/(m/[a-z0-9]+/)?__pv/[1-6]-[0-9a-f]{32}/` (add the page's base path in front
+when harnessly is not at the root of its host).
+
+```nginx
+# nginx with auth_request
+location ~ ^/(m/[a-z0-9]+/)?__pv/[1-6]-[0-9a-f]{32}/ {
+    auth_request off;
+    proxy_pass http://harnessly;   # the same upstream as location /
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_set_header Host $host;
+}
+```
+
+```
+# oauth2-proxy
+--skip-auth-route='^/(m/[a-z0-9]+/)?__pv/[1-6]-[0-9a-f]{32}/'
+```
+
+Envoy, Keycloak Gatekeeper, Pomerium and the like take the same path as a public route. Keep WebSocket upgrades on it:
+the dev server's live reload (Vite HMR) goes through it. Without the exception the pane shows the SSO sign-in inside the
+frame. A reload or a link of the page past its prefix still needs the person's own SSO cookie (it goes to the page's
+path, which the proxy checks); when the proxy refuses it, the pane's reload button opens the slot again.
+
 ## Updates
 
 A standalone runtime built from a release looks for a newer one: at start and then every 12 hours it makes one
@@ -496,3 +561,40 @@ The page uses WebSockets (terminals, conversations, the status and sync sockets)
 answers under that path too, so one proxy prefix covers both. Boards and artifacts must allow the page's origin in
 their `frame-ancestors`; host all three under one registrable domain so their sign-in cookies reach the panes
 ([integrations](integrations.md)).
+
+## Browser sandbox
+
+The agent browser uses a private debugging pipe and per-profile Unix socket, without a public debugging port.
+The packaged container already provides Chromium, Xvfb and fonts. Its explicit
+`RUNTIME_BROWSER_CHROME_ARGS=--no-sandbox` also applies to the agent browser: container isolation is the deployment's
+chosen boundary. The machine installer supplies Chromium/Xvfb where supported but does **not** disable the sandbox.
+
+On Ubuntu with `kernel.apparmor_restrict_unprivileged_userns=1`, downloaded Chrome for Testing can fail with
+`No usable sandbox`. Run repairs **outside harnessly** (normal SSH or a local terminal): harnessly processes inherit
+`NoNewPrivileges` and cannot use sudo. First use the AppArmor profile shown by `agent_browser` or browser status.
+The installer creates `/etc/apparmor.d/harnessly-browser` when the restriction is enabled and no native Chrome exists.
+It selects an installed ABI (5.0 or 4.0) and uses `<data>/agent-browser/chrome/*/chrome-linux64/chrome` (or
+`chrome-linux-arm64/chrome`) so Chrome upgrades keep working. It resolves `AGENT_DATA_DIR` from the environment or
+the service's environment file, otherwise defaults to `~/.harnessly`; use an absolute data path in service settings.
+Repeat the installer after changing that directory. Other browser paths receive an exact path in the diagnostic.
+An AppArmor `userns` allowance works with `NoNewPrivileges`; it does not require disabling that service protection.
+
+Alternatively, install system Google Chrome with its packaged policy. On Ubuntu amd64 the repair command installs
+Google's official `.deb`, avoiding the transitional Chromium snap package. A trusted `chrome-sandbox` helper owned
+by root with mode 4755 is another option, but **does not work under the service's `NoNewPrivileges=true`** and also
+requires a filesystem allowing setuid. After a system repair, browser preparation retries after 15 seconds or
+immediately through `{t:"browser.retry"}` on the panel socket. It keeps the socket open while preparation has an error.
+
+Explicitly setting `RUNTIME_BROWSER_CHROME_ARGS=--no-sandbox` disables Chrome's security sandbox. Do not use this option
+for arbitrary websites on a host. The runtime never retries with it automatically.
+
+The user unit uses `KillMode=process`: runtime upgrades/restarts leave browser hosts and sessions alive. `install.sh
+--uninstall` locates this user's `browser-host` processes, checks each profile's `host.pid` and sends SIGTERM so Chrome
+can flush its state. It removes the AppArmor profile only with passwordless privileges; otherwise it prints the
+external-terminal removal command. Browser profiles and downloaded Chrome stay on disk. Uninstallation does not delete data.
+
+Maintainers update the pinned version and hashes using `tools/update-browser-checksums.sh VERSION`. For an offline-built
+runtime, `install.sh --archive FILE --no-service` accepts a **trusted local** tar archive containing `runtime`, `agent`
+and `harnessly`; normal release downloads retain their checksum/signature verification. CI runs this path in clean
+Ubuntu 24.04 and Debian 12 containers, then a real opt-in download/renderer/frame test. Locally, opt in with
+`AGENT_BROWSER_DOWNLOAD_TEST=1 go test -v ./internal/agentbrowser -run '^TestProvisionedChrome$'`.

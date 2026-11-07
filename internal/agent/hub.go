@@ -56,6 +56,10 @@ type hub struct {
 	check       *agentnet.Checker
 	shell       *preflight.Checker
 	filter      *routeFilter
+	// guests is an observe link's filter when it keeps the access to the machine's designs (AGENT_HUB_DESIGN=on): its
+	// tunnels reach the guest read of a shared design only; guestPort is where they go.
+	guests    *guestFilter
+	guestPort int
 	// observe: the hub only sees the machine (HRN-596). The agent runs its closed cluster's link as before, and the hub
 	// link answers what can be read (hello, preflight, agents, spend) under a policy that allows nothing: no tunnel to the
 	// runtime, no keys, env, logins or installs, no limits, and nothing of the cluster's tunnels is touched. The one
@@ -65,6 +69,11 @@ type hub struct {
 	dir string
 	// policyChanged wakes keepRuntimePolicy when the policy file changes.
 	policyChanged chan struct{}
+	// relink asks the live hub link to close and call again, so that a new `hello` tells the hub what changed (whether
+	// this machine is set up by the list).
+	relink chan struct{}
+	// setupSaid is what the last `hello` offered of the setup (setupOffered at that time).
+	setupSaid bool
 
 	// Set by start.
 	ctx      context.Context
@@ -75,6 +84,14 @@ type hub struct {
 	// metrics samples the machine's load for the hub; restarts serves runtime.restart.
 	metrics  *sampler
 	restarts *restarter
+
+	// runsSent is the time of each run file as it was last sent to the hub (env.run).
+	runsMu sync.Mutex
+	// allowWritten is the last decision written to environment-allow.json (allowKnown: there is one).
+	allowMu      sync.Mutex
+	allowWritten bool
+	allowKnown   bool
+	runsSent     map[string]time.Time
 
 	mu      sync.Mutex
 	checks  map[string]hubproto.ProviderCheck // the last provider check of each agent, for its status
@@ -124,9 +141,12 @@ func newHub(a *Agent, m *MachineFile, dir string, observe bool) *hub {
 		shell:         &preflight.Checker{Home: cfg.Home, Env: os.Environ()},
 		checks:        map[string]hubproto.ProviderCheck{},
 		policyChanged: make(chan struct{}, 1),
+		relink:        make(chan struct{}, 1),
 		state:         LinkState{PID: os.Getpid(), MachineID: m.MachineID, HubURL: m.HubURL, Version: cfg.Version},
 	}
 	h.environment.hasSecret = h.hasSecret
+	h.environment.setupAllowed = h.setupAllowed
+	h.environment.runnerAlive = h.runnerAlive
 	h.proxies = agentnet.NewProxies(h.env)
 	h.metrics = &sampler{sys: newSysReader(), path: diskPath(cfg), chats: h.chatsNow, now: time.Now}
 	h.restarts = h.newRestarter()
@@ -140,6 +160,7 @@ func (h *hub) start(ctx context.Context) error {
 	h.ctx = ctx
 	cfg := h.a.cfg
 	h.policy.Reload(true)
+	h.writeSetupAllow()
 	// An observe link changes nothing of the machine: the proxies stay as the cluster's runtime set them.
 	if !h.observe {
 		if err := h.proxies.Start(); err != nil {
@@ -162,6 +183,16 @@ func (h *hub) start(ctx context.Context) error {
 			return fmt.Errorf("route filter: %w", err)
 		}
 		h.a.tunnels.runtimePort, h.a.tunnels.filesPort = port, 0
+	}
+	// An observe link that keeps the designs' access gets tunnels of its own, to the guest read only; the cluster's
+	// tunnels are not touched.
+	if cfg.RuntimePort != 0 && h.observe && os.Getenv(designOptIn) == "on" {
+		h.guests = newGuestFilter(cfg.RuntimePort, h.machine.RuntimeBasePath, cfg.RuntimePlatformAPI, h.audit)
+		port, err := h.guests.Start()
+		if err != nil {
+			return fmt.Errorf("guest filter: %w", err)
+		}
+		h.guestPort = port
 	}
 	h.installs = install.NewManager(ctx, install.Deps{
 		Shell: h.shell, EnvDir: cfg.EnvDir, Home: cfg.Home, JobsDir: filepath.Join(h.dir, "agent-install"),
@@ -198,6 +229,7 @@ func (h *hub) start(ctx context.Context) error {
 	h.goBG(func() { every(ctx, linkStateEvery, false, h.heartbeat) })
 	h.goBG(func() { every(ctx, agentsEvery, false, func() { h.refreshAgents(false) }) })
 	h.goBG(func() { every(ctx, preflightEvery, false, h.sendPreflight) })
+	h.goBG(func() { h.watchEnvSetup(ctx) })
 	h.startUsage()
 	h.startMetrics()
 	return nil
@@ -211,6 +243,9 @@ func (h *hub) stop() {
 	_ = os.Remove(LinkStatePath(h.dir))
 	if h.filter != nil {
 		h.filter.Close()
+	}
+	if h.guests != nil {
+		h.guests.Close()
 	}
 	if h.proxies != nil {
 		h.proxies.Close()
@@ -300,6 +335,7 @@ func (h *hub) linkUp(l *link) {
 	if rev, _ := h.environment.Held(); rev > 0 {
 		h.emit(hubproto.EventEnvState, "state", h.environment.State()) // how the held list went, for a hub that lost it
 	}
+	h.goBG(func() { h.shipRuns(true) }) // the runs of the last day, for a hub that lost them
 }
 
 func (h *hub) linkDown(l *link) {
@@ -313,6 +349,9 @@ func (h *hub) linkDown(l *link) {
 
 // onPolicy: the policy file changed. The hub is told, and what was open under a wider policy is closed.
 func (h *hub) onPolicy(old, now hubproto.Policy) {
+	if h.writeSetupAllow() { // a narrowing reaches the runtime at once, not at the watcher's next look
+		h.setupChanged()
+	}
 	h.audit.Record("policy.changed", true, map[string]any{"policy": now})
 	Log("info", "policy changed", F{"source", now.Source})
 	if Narrowed(old, now) && !h.observe {
@@ -363,6 +402,7 @@ func (h *hub) keepRuntimePolicy(ctx context.Context) {
 
 // onSwitch: the kill switch moved. Switched off, the hub is told and the link goes; the dial loop waits for it to be on.
 func (h *hub) onSwitch(off bool) {
+	h.writeSetupAllow()
 	h.audit.Record("killswitch", true, map[string]any{"off": off})
 	if !off {
 		Log("info", "the agent is switched on again")
@@ -393,6 +433,14 @@ func (h *hub) hello() hubproto.Hello {
 		features = append(features, hubproto.FeatureUsage)
 	}
 	features = append(features, hubproto.FeatureEnvironment)
+	// The runtime ships in the same release and does the setup; an own link takes it only under the policy's `setup`.
+	offered := h.setupOffered()
+	if offered {
+		features = append(features, hubproto.FeatureEnvSetup, hubproto.FeatureEnvClaude, hubproto.FeatureEnvApps)
+	}
+	h.mu.Lock()
+	h.setupSaid = offered
+	h.mu.Unlock()
 	if !h.observe {
 		features = append(features, hubproto.FeatureBudget)
 	}
@@ -401,6 +449,12 @@ func (h *hub) hello() hubproto.Hello {
 	}
 	if a.cfg.RuntimePort != 0 && !h.observe {
 		features = append(features, hubproto.FeatureDrain)
+	}
+	if h.designServed() {
+		features = append(features, hubproto.FeatureDesignAccess)
+	}
+	if h.docsServed() {
+		features = append(features, hubproto.FeatureDocs)
 	}
 	var hw *hubproto.Hardware
 	if h.metrics != nil {

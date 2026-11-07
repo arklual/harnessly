@@ -4,12 +4,24 @@
 // «Передать владение» (the owner, the lead and the admin of a team resource). One who may only look gets the address,
 // «Копировать ссылку» and «Попросить правку». Views slide in inside the dialog; on the phone it is a bottom sheet whose
 // head stays while its body scrolls, lifted over the keyboard. Every change waits for the gateway.
-import { useEffect, useRef, useState } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import AccessLinks from '@/next/features/designly/access/access-links';
-import AccessLog from '@/next/features/designly/access/access-log';
+import AccessLog, { warmLog, type ILogNames } from '@/next/features/designly/access/access-log';
 import { EMAIL, type IProjectAccess } from '@/next/features/designly/access/api';
 import type { IScopePage } from '@/next/features/designly/access/link-scope';
+import { LINK_KIND, type ILinkContext } from '@/next/features/designly/access/link-form';
 import PersonField from '@/next/features/designly/access/person-field';
+import RequestForm from '@/next/features/designly/access/request-form';
 import ResourceAdd from '@/next/features/designly/access/resource-add';
 import {
   askFor,
@@ -22,12 +34,18 @@ import ResourcePeople, {
   ResourceRequests,
   type IResourceSection,
 } from '@/next/features/designly/access/resource-people';
-import { Frame } from '@/next/features/designly/access/share-dialog';
+import {
+  LinkScreen,
+  ResourceLinks,
+  useLinksScreen,
+  type ILinksScreen,
+} from '@/next/features/designly/access/resource-links';
+import { Frame, IDLE, Still, useCovered } from '@/next/features/designly/access/share-dialog';
 import { useAction } from '@/next/features/designly/access/use-action';
 import { useMe } from '@/next/stores/me';
 import Icon from '@/next/ui/icon';
 import Popover from '@/next/ui/popover';
-import { usePresence } from '@/next/ui/presence';
+import { usePresence, type TPresenceState } from '@/next/ui/presence';
 import { usePhone } from '@/next/ui/use-media';
 import PublishSection, { PublishForm } from '@/next/features/designly/publish/publish-section';
 import type { IPublishState } from '@/next/features/designly/publish/use-publish';
@@ -35,12 +53,13 @@ import type { TAccessFocus } from '@/next/routes/routes';
 import { t } from '@/next/i18n';
 import '@/next/styles/design-access.css';
 
-const VIEW = { log: 'log', transfer: 'transfer', links: 'links', publish: 'publish' } as const;
+const VIEW = { log: 'log', transfer: 'transfer', links: 'links', link: 'link', publish: 'publish' } as const;
 type TView = (typeof VIEW)[keyof typeof VIEW];
 const VIEW_TITLE: Record<TView, string> = {
   log: 'next.access.history',
   transfer: 'next.access.transferTitle',
   links: 'next.access.linksTitle',
+  link: 'next.access.linkNew',
   publish: 'next.publish.section',
 };
 /** A view leaves in this long (styles/design-access.css, .hx-acc-view--sub[data-state='closing']). */
@@ -58,11 +77,19 @@ export interface IResourceShareProps {
   address: string;
   onCopyLink: () => void;
   focus?: TAccessFocus | null;
+  /** Opened to ask for more (the «Запросить доступ» of the viewing mode): one who may only look gets the request form open. */
+  ask?: boolean;
   /** The links without sign-in on their older routes, until they move to this dialog (stage «г»): the view the
    *  «Ссылки без входа» row opens. */
   links?: ILegacyLinks;
   /** «Опубликовать как сайт», last, where the design may be published as a site. */
   publish?: IPublishState;
+  /** What the screen of a link knows of the thing shared (stage «г»): its kind, pages, slides, formats, look. */
+  linkContext?: ILinkContext;
+  /** A block after the links for whoever manages: a document's old public link, while it is open (stage «д»). */
+  extra?: ReactNode;
+  /** What the foot carries after «Копировать ссылку»: a document made of a file puts its «Отвязать» here. */
+  footExtra?: ReactNode;
 }
 
 export interface ILegacyLinks {
@@ -259,11 +286,36 @@ const Transfer = ({ props, onDone }: { props: IResourceSection; onDone: () => vo
   );
 };
 
-/** One who may only look: the address, their role and «Попросить правку». */
-const Looker = ({ props, address }: { props: IResourceSection; address: string }) => {
-  const { target, view, action, onNext } = props;
-  const asked = view.myRequest?.status === 'open';
+/** How long the request form takes to fold away (its closing animation in design-access.css). */
+const ASK_OUT_MS = 160;
+
+/**
+ * One who may only look: the address, their role and «Попросить правку», which opens the request (the level and a word
+ * to the owner) right here; sent, it goes to the owner and those who run the access, and the line says so while it is
+ * open. `askFirst`: the dialog was opened to ask (the «Запросить доступ» of the viewing mode), the form is open at once.
+ */
+const Looker = ({
+  props,
+  address,
+  askFirst,
+}: {
+  props: IResourceSection;
+  address: string;
+  askFirst: boolean;
+}) => {
+  const { target, view, onNext } = props;
+  const status = view.myRequest?.status ?? null;
+  const asked = status === 'open';
   const role = view.role;
+  const mayAsk = role !== 'edit' && role !== 'owner';
+  const [asking, setAsking] = useState(askFirst && mayAsk && !asked);
+  // Opened again to ask: the form opens again (state adjusted during render, not in an effect).
+  const [wasAskFirst, setWasAskFirst] = useState(askFirst);
+  if (askFirst !== wasAskFirst) {
+    setWasAskFirst(askFirst);
+    if (askFirst && mayAsk && !asked) setAsking(true);
+  }
+  const form = usePresence(asking && !asked ? true : null, ASK_OUT_MS);
   return (
     <section className="hx-acc-sec" data-section="own">
       <div className="hx-acc-addr">
@@ -272,7 +324,7 @@ const Looker = ({ props, address }: { props: IResourceSection; address: string }
       </div>
       <p className="hx-acc-ro">
         {role !== null && role !== 'owner' && <span>{t(`next.access.youCan.${role}`)}</span>}
-        {role !== 'edit' && role !== 'owner' && (
+        {mayAsk && (
           <>
             {role !== null && <span aria-hidden="true"> · </span>}
             {asked ? (
@@ -281,9 +333,8 @@ const Looker = ({ props, address }: { props: IResourceSection; address: string }
               <button
                 type="button"
                 className="hx-acc-ro__ask"
-                data-busy={action.busy === 'ask'}
-                disabled={action.busy !== null}
-                onClick={() => void action.run('ask', async () => onNext(await askFor(target, 'edit')))}
+                aria-expanded={asking}
+                onClick={() => setAsking((now) => !now)}
               >
                 {t('next.access.askEditShort')}
               </button>
@@ -291,9 +342,106 @@ const Looker = ({ props, address }: { props: IResourceSection; address: string }
           </>
         )}
       </p>
+      {form.value && (
+        <div className="hx-acc-ro__form" data-state={form.state}>
+          <RequestForm
+            mayComment={role === null || role === 'view'}
+            status={status}
+            initialLevel="edit"
+            autoFocus
+            onSend={async (level, message) => {
+              onNext(await askFor(target, level, message));
+              setAsking(false);
+            }}
+          />
+        </div>
+      )}
     </section>
   );
 };
+
+const DOC_LINKS: ILinkContext = { kind: LINK_KIND.doc };
+
+/** The names the history shows for ids: the teams the view knows and its links. */
+const logNamesOf = (view: IResourceView): ILogNames => {
+  const teams = new Map<string, string>();
+  if (view.homeTeam) teams.set(view.homeTeam.teamId, view.homeTeam.name);
+  for (const grant of view.grants ?? []) if (grant.type === 'team') teams.set(grant.id, grant.name);
+  return { teams, links: new Map((view.links ?? []).map((link) => [link.id, link.forWhom])) };
+};
+
+type TSubState = TPresenceState | typeof IDLE;
+
+interface IMainProps extends IResourceSection {
+  me: string | null;
+  phone: boolean;
+  ownLinks: boolean;
+  legacy: boolean;
+  linkContext: ILinkContext;
+  links: Pick<ILinksScreen, 'start' | 'fresh'>;
+  field: RefObject<HTMLInputElement | null>;
+  extra?: ReactNode;
+  publish?: IPublishState;
+  onView: (view: TView) => void;
+}
+
+/** The main view: who has access, the links, publishing. Drawn again only when what it shows changes, not when a view
+ *  slides over it — the rows' menus made each switch a long task (HRN-675). */
+const Main = memo(
+  ({
+    target,
+    view,
+    action,
+    onNext,
+    me,
+    phone,
+    ownLinks,
+    legacy,
+    linkContext,
+    links,
+    field,
+    extra,
+    publish,
+    onView,
+  }: IMainProps) => {
+    const props: IResourceSection = { target, view, action, onNext };
+    return (
+      <>
+        <ResourceAdd {...props} inputRef={field} />
+        <ResourceRequests {...props} />
+        <ResourcePeople {...props} me={me} />
+        {ownLinks && (
+          <ResourceLinks
+            {...props}
+            ctx={linkContext}
+            me={me}
+            screen={links}
+            onOpen={() => onView(VIEW.link)}
+          />
+        )}
+        {!ownLinks && legacy && (
+          <section className="hx-acc-sec" data-section="links">
+            <h3 className="hx-acc-sec__title">{t('next.access.guestLinks')}</h3>
+            <button type="button" className="hx-acc-row hx-acc-golinks" onClick={() => onView(VIEW.links)}>
+              <span className="hx-acc-av" aria-hidden="true">
+                <Icon name="link" size="sm" />
+              </span>
+              <span className="hx-acc-row__who">
+                <span className="hx-acc-row__nm">{t('next.access.guestLinksOpen')}</span>
+                <span className="hx-acc-row__sub">{t('next.access.guestLinksLead')}</span>
+              </span>
+              <Icon name="chevron-right" size="sm" />
+            </button>
+          </section>
+        )}
+        {extra}
+        {publish && (
+          <PublishSection state={publish} onPush={phone ? () => onView(VIEW.publish) : undefined} />
+        )}
+      </>
+    );
+  },
+);
 
 const ResourceShare = ({
   open,
@@ -305,8 +453,12 @@ const ResourceShare = ({
   address,
   onCopyLink,
   focus = null,
+  ask = false,
   links,
   publish,
+  linkContext = DOC_LINKS,
+  extra,
+  footExtra,
 }: IResourceShareProps) => {
   const action = useAction();
   const me = useMe();
@@ -315,16 +467,30 @@ const ResourceShare = ({
   const [body, setBody] = useState<HTMLDivElement | null>(null);
   const [sub, setSub] = useState<TView | null>(null);
   const shown = usePresence(sub, VIEW_OUT_MS);
+  // The views opened since the dialog opened stay mounted while hidden: going back and there again draws nothing anew
+  // and reads nothing again (the history).
+  const [seen, setSeen] = useState<readonly TView[]>([]);
+  if (sub !== null && !seen.includes(sub)) setSeen([...seen, sub]);
   const props: IResourceSection = { target, view, action, onNext };
+  const email = me.k === 'ready' ? me.me.email : null;
   const manages = view.canManage;
+  const linkForm = useId();
+  const screen = useLinksScreen({ target, view, ctx: linkContext, action, onNext });
+  // The gateway of stage «г» answers the links in the view; an older one keeps them on their older routes.
+  const ownLinks = view.links !== undefined;
   useSheetKeyboard(body, open && phone);
 
   // The dialog opens again on its main view.
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setSub(null);
+    if (open) {
+      setSub(null);
+      setSeen([]);
+    }
   }
+
+  useEffect(() => (open ? warmLog() : undefined), [open]);
 
   useEffect(() => {
     if (!open || !focus || !body) return;
@@ -334,12 +500,25 @@ const ResourceShare = ({
     return () => clearTimeout(timer);
   }, [open, focus, body]);
 
-  const go = (next: TView | null) => {
-    action.clear();
-    setSub(next);
-    // A view opens at its top, wherever the main one was scrolled to.
-    body?.scrollTo?.({ top: 0 });
-  };
+  const { clear } = action;
+  const go = useCallback(
+    (next: TView | null) => {
+      clear();
+      setSub(next);
+      // A view opens at its top, wherever the main one was scrolled to.
+      body?.scrollTo?.({ top: 0 });
+    },
+    [clear, body],
+  );
+  const listScreen = useMemo(
+    () => ({ start: screen.start, fresh: screen.fresh }),
+    [screen.start, screen.fresh],
+  );
+  const names = useMemo(() => logNamesOf(view), [view]);
+  const covered = useCovered(sub !== null);
+  const stateOf = (v: TView): TSubState => (v === shown.value ? shown.state : IDLE);
+  const headOf = (v: TView): string =>
+    v === VIEW.link && screen.editing ? t('next.access.links.editTitle') : t(VIEW_TITLE[v]);
 
   return (
     <Frame
@@ -352,52 +531,66 @@ const ResourceShare = ({
     >
       <div className="hx-modal__body hx-acc-body" ref={setBody}>
         {manages ? (
-          <div className="hx-acc-views" data-sub={sub !== null}>
-            <div className="hx-acc-view hx-acc-view--main" inert={sub !== null}>
-              <ResourceAdd {...props} inputRef={field} />
-              <ResourceRequests {...props} />
-              <ResourcePeople {...props} me={me.k === 'ready' ? me.me.email : null} />
-              {links && (
-                <section className="hx-acc-sec" data-section="links">
-                  <h3 className="hx-acc-sec__title">{t('next.access.guestLinks')}</h3>
-                  <button type="button" className="hx-acc-row hx-acc-golinks" onClick={() => go(VIEW.links)}>
-                    <span className="hx-acc-av" aria-hidden="true">
-                      <Icon name="link" size="sm" />
-                    </span>
-                    <span className="hx-acc-row__who">
-                      <span className="hx-acc-row__nm">{t('next.access.guestLinksOpen')}</span>
-                      <span className="hx-acc-row__sub">{t('next.access.guestLinksLead')}</span>
-                    </span>
-                    <Icon name="chevron-right" size="sm" />
-                  </button>
-                </section>
-              )}
-              {publish && (
-                <PublishSection state={publish} onPush={phone ? () => go(VIEW.publish) : undefined} />
-              )}
+          <div className="hx-acc-views" data-sub={sub !== null} data-covered={covered}>
+            <div className="hx-acc-view hx-acc-view--main" aria-hidden={sub !== null || undefined}>
+              <Main
+                target={target}
+                view={view}
+                action={action}
+                onNext={onNext}
+                me={email}
+                phone={phone}
+                ownLinks={ownLinks}
+                legacy={links !== undefined}
+                linkContext={linkContext}
+                links={listScreen}
+                field={field}
+                extra={extra}
+                publish={publish}
+                onView={go}
+              />
             </div>
-            {shown.value && (
-              <div className="hx-acc-view hx-acc-view--sub" data-state={shown.state} inert={sub === null}>
-                <div className="hx-acc-back">
-                  <button
-                    type="button"
-                    className="hx-head-btn"
-                    aria-label={t('next.access.backView')}
-                    onClick={() => go(null)}
-                  >
-                    <Icon name="arrow-left" />
-                  </button>
-                  <h3 className="hx-acc-back__title">{t(VIEW_TITLE[shown.value])}</h3>
-                </div>
-                {shown.value === VIEW.log && <AccessLog project={target.id} kind={target.kind} />}
-                {shown.value === VIEW.transfer && <Transfer props={props} onDone={() => go(null)} />}
-                {shown.value === VIEW.links && links && <LegacyLinks links={links} />}
-                {shown.value === VIEW.publish && publish && <PublishForm state={publish} />}
+            {seen.map((v) => (
+              <div
+                key={v}
+                className="hx-acc-view hx-acc-view--sub"
+                data-state={stateOf(v)}
+                aria-hidden={sub !== v || undefined}
+              >
+                <Still still={sub !== v}>
+                  <div className="hx-acc-back">
+                    <button
+                      type="button"
+                      className="hx-head-btn"
+                      aria-label={t('next.access.backView')}
+                      onClick={() => go(null)}
+                    >
+                      <Icon name="arrow-left" />
+                    </button>
+                    <h3 className="hx-acc-back__title">{headOf(v)}</h3>
+                  </div>
+                  {v === VIEW.log && <AccessLog project={target.id} kind={target.kind} names={names} />}
+                  {v === VIEW.transfer && <Transfer props={props} onDone={() => go(null)} />}
+                  {v === VIEW.links && links && <LegacyLinks links={links} />}
+                  {v === VIEW.link && (
+                    <LinkScreen
+                      id={linkForm}
+                      screen={screen}
+                      ctx={linkContext}
+                      onSubmit={() =>
+                        void screen.submit().then((done) => {
+                          if (done) go(null);
+                        })
+                      }
+                    />
+                  )}
+                  {v === VIEW.publish && publish && <PublishForm state={publish} />}
+                </Still>
               </div>
-            )}
+            ))}
           </div>
         ) : (
-          <Looker props={props} address={address} />
+          <Looker props={props} address={address} askFirst={ask} />
         )}
         {action.error && (
           <p className="hx-create__err" role="alert">
@@ -405,17 +598,35 @@ const ResourceShare = ({
           </p>
         )}
       </div>
-      <div className="hx-modal__foot hx-acc-foot">
-        <div className="hx-acc-foot__left">
-          <button type="button" className="hx-btn" data-variant="ghost" data-size="sm" onClick={onCopyLink}>
+      {sub === VIEW.link ? (
+        <div className="hx-modal__foot hx-acc-foot hx-acc-foot--full">
+          <button
+            type="submit"
+            form={linkForm}
+            className="hx-btn"
+            data-variant="primary"
+            data-busy={action.busy === 'link-save'}
+            disabled={action.busy !== null}
+          >
             <Icon name="link" size="sm" />
-            <span>{t('next.access.copyLink')}</span>
+            <span>{screen.editing ? t('next.access.links.save') : t('next.access.links.create')}</span>
+            <span className="hx-gate__spin" aria-hidden="true" />
           </button>
         </div>
-        <button type="button" className="hx-btn" data-variant="primary" data-size="sm" onClick={onClose}>
-          {t('next.access.done')}
-        </button>
-      </div>
+      ) : (
+        <div className="hx-modal__foot hx-acc-foot">
+          <div className="hx-acc-foot__left">
+            <button type="button" className="hx-btn" data-variant="ghost" data-size="sm" onClick={onCopyLink}>
+              <Icon name="link" size="sm" />
+              <span>{t('next.access.copyLink')}</span>
+            </button>
+            {footExtra}
+          </div>
+          <button type="button" className="hx-btn" data-variant="primary" data-size="sm" onClick={onClose}>
+            {t('next.access.done')}
+          </button>
+        </div>
+      )}
     </Frame>
   );
 };

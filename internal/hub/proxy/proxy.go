@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -60,6 +61,18 @@ type Deps struct {
 	Log     *slog.Logger
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
+	// Design answers the design access API before a request would reach the machine; nil leaves it to the machine.
+	Design Interceptor
+	// Features says whether runtime.fleet is on for an organization (fleet.go); nil: off, the routes answer not found.
+	Features FeatureGate
+	// Workspace is the runtime's built page (web/dist): the hub serves it at /agents/ for the fleet (workspace.go). nil
+	// leaves /agents/ to the hub's page.
+	Workspace fs.FS
+}
+
+// Interceptor answers some requests of a signed-in person to a machine itself; false lets them through to it.
+type Interceptor interface {
+	ServeMachine(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine) bool
 }
 
 // Service is the runtime proxy.
@@ -73,6 +86,9 @@ type Service struct {
 	log     *slog.Logger
 	now     func() time.Time
 	acc     *machaccess.Checker
+	design  Interceptor
+	gate    FeatureGate
+	web     fs.FS
 
 	mu         sync.Mutex
 	transports map[string]*http.Transport
@@ -81,6 +97,7 @@ type Service struct {
 	authz      map[string]time.Time
 	access     map[string]time.Time
 	trust      map[string]time.Time
+	pages      map[string]workspaceConfig
 	tracked    map[string]map[uint64]context.CancelFunc
 	nextTrack  uint64
 }
@@ -99,9 +116,9 @@ type grantCall struct {
 // New makes the proxy.
 func New(d Deps) *Service {
 	s := &Service{
-		cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, tickets: d.Tickets, log: d.Log, now: d.Now,
+		cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, tickets: d.Tickets, log: d.Log, now: d.Now, design: d.Design, gate: d.Features, web: d.Workspace,
 		transports: map[string]*http.Transport{}, grants: map[string]grantEntry{}, calls: map[string]*grantCall{},
-		authz: map[string]time.Time{}, access: map[string]time.Time{}, trust: map[string]time.Time{}, tracked: map[string]map[uint64]context.CancelFunc{},
+		authz: map[string]time.Time{}, access: map[string]time.Time{}, trust: map[string]time.Time{}, pages: map[string]workspaceConfig{}, tracked: map[string]map[uint64]context.CancelFunc{},
 	}
 	if s.now == nil {
 		s.now = time.Now
@@ -118,6 +135,8 @@ func New(d Deps) *Service {
 func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("/m/", s)
 	mux.Handle("GET /api/machines/{machineId}/browser/ws", s.auth.Require(s.browserWS))
+	s.mountFleet(mux)
+	s.mountWorkspace(mux)
 }
 
 func (s *Service) browserWS(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
@@ -147,12 +166,20 @@ var (
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if id := s.cfg.MachineIDFromHost(r.Host); id != "" {
+		if previewPath(r.URL.Path, id) {
+			s.servePreview(w, r, id)
+			return
+		}
 		s.serveRuntimeHost(w, r, id)
 		return
 	}
 	id, ok := pathMachine(r.URL.Path)
 	if !ok {
 		s.page(w, r, http.StatusNotFound, "Не найдено", "Такой машины нет.")
+		return
+	}
+	if previewPath(r.URL.Path, id) && !s.cfg.SubdomainMode() {
+		s.servePreview(w, r, id)
 		return
 	}
 	if s.cfg.SubdomainMode() {
@@ -244,6 +271,12 @@ func (s *Service) trusted(ctx context.Context, m store.Machine) error {
 	if s.cfg.SubdomainMode() {
 		return nil
 	}
+	return s.trustedOnHub(ctx, m)
+}
+
+// trustedOnHub is the rule of path mode in either mode: what the machine answers runs on the hub's origin (the
+// workspace, workspace.go), so only a machine as trusted as the hub may answer.
+func (s *Service) trustedOnHub(ctx context.Context, m store.Machine) error {
 	key := m.ID + "/" + m.CreatedBy
 	s.mu.Lock()
 	until, ok := s.trust[key]
@@ -251,7 +284,7 @@ func (s *Service) trusted(ctx context.Context, m store.Machine) error {
 	if ok && s.now().Before(until) {
 		return nil
 	}
-	if err := s.auth.RequireTrustedMachine(ctx, m.CreatedBy); err != nil {
+	if err := s.auth.RequireTrustedOnHub(ctx, m); err != nil {
 		return err
 	}
 	s.mu.Lock()
@@ -314,6 +347,9 @@ func (s *Service) servePath(w http.ResponseWriter, r *http.Request, id string) {
 		s.logout(w, r, "")
 		return
 	}
+	if s.design != nil && s.design.ServeMachine(w, r, p.User, m) {
+		return
+	}
 	s.forward(w, r, p.User, m)
 }
 
@@ -361,6 +397,9 @@ func (s *Service) serveRuntimeHost(w http.ResponseWriter, r *http.Request, id st
 	}
 	if r.Method == http.MethodPost && r.URL.Path == "/m/"+id+"/api/auth/logout" {
 		s.logout(w, r, p.Session.TokenHash)
+		return
+	}
+	if s.design != nil && s.design.ServeMachine(w, r, p.User, m) {
 		return
 	}
 	s.forward(w, r, p.User, m)
@@ -520,6 +559,9 @@ func (s *Service) dropGrant(userID, machineID string) {
 	s.mu.Unlock()
 }
 
+// Transport is the machine's HTTP client over its tunnels, for the hub's own requests to it.
+func (s *Service) Transport(id string) http.RoundTripper { return s.transport(id) }
+
 // transport is the machine's HTTP client over tunnels. Connections are shared between the people opening the machine:
 // a request carries its own credentials, and nothing is kept on the connection between requests.
 func (s *Service) transport(id string) *http.Transport {
@@ -536,11 +578,11 @@ func (s *Service) transport(id string) *http.Transport {
 			}
 			dctx, cancel := context.WithTimeout(ctx, dialTimeout)
 			defer cancel()
-			tn, err := l.OpenTunnel(dctx)
+			c, err := l.OpenConn(dctx)
 			if err != nil {
 				return nil, err
 			}
-			return tn, nil
+			return c, nil
 		},
 		DisableCompression:  true,
 		MaxIdleConnsPerHost: 8,

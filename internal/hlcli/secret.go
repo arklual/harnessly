@@ -1,9 +1,9 @@
 package hlcli
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
+	"github.com/ly-solutions/harnessly/internal/secretmask"
 	"io"
 	"os"
 	"os/exec"
@@ -11,7 +11,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -21,7 +20,9 @@ import (
 
 // secretReasons are the refusals in words an agent can act on.
 var secretReasons = map[string]string{
-	"bad-name":     "a name is letters, digits, '.', '_' and '-' (64 at most), e.g. github-token",
+	"bad-origin":   "a site must be an HTTPS origin, or HTTP on localhost, 127.0.0.1 or [::1]",
+	"bad-project":  "project identifiers must be nonempty and have no surrounding spaces",
+	"bad-name":     "a name is letters, digits, '.', '_' and '-' (64 at most), e.g. github-token; a reference is local:NAME or vault:PATH#KEY",
 	"not-found":    "the safe has no secret by that name: ask the person for it with harnessly secret ask NAME --why \"...\"",
 	"key-lost":     "the safe's key is gone, its values cannot be read: ask for the secret again with --replace",
 	"rate-limited": "too many asks from this conversation in the last 10 minutes, wait a little",
@@ -29,6 +30,9 @@ var secretReasons = map[string]string{
 	"empty":        "the value is empty",
 	"too-large":    "the value is too large",
 	"failed":       "the runtime could not read its safe",
+	"denied":       "the safe's server refused this machine's login or this path: tell the person, do not retry",
+	"unavailable":  "the safe's server does not answer or is not set up right: tell the person, try again later",
+	"read-only":    "a vault: reference is read only: it is changed on the server, not through the safe",
 }
 
 const (
@@ -90,7 +94,14 @@ func (c *cli) secretList() error {
 			Name       string `json:"name"`
 			UpdatedAt  int64  `json:"updatedAt"`
 			LastUsedAt int64  `json:"lastUsedAt"`
+			Where      string `json:"where"`
 		} `json:"secrets"`
+		Store *struct {
+			Mode  string `json:"mode"`
+			Addr  string `json:"addr"`
+			Refs  bool   `json:"refs"`
+			Error string `json:"error"`
+		} `json:"store"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return err
@@ -101,8 +112,22 @@ func (c *cli) secretList() error {
 		}
 		return time.UnixMilli(ms).In(c.zone()).Format("2006-01-02 15:04")
 	}
+	if st := out.Store; st != nil {
+		switch {
+		case st.Error != "":
+			c.out("the safe is on a server that cannot be used: %s\n", st.Error)
+		case st.Refs:
+			c.out("the safe is on %s; vault:PATH#KEY references may be used\n", st.Addr)
+		default:
+			c.out("the safe is on %s\n", st.Addr)
+		}
+	}
 	for _, s := range out.Secrets {
-		c.out("%s\tput %s\tused %s\n", s.Name, stamp(s.UpdatedAt), stamp(s.LastUsedAt))
+		where := ""
+		if s.Where != "" {
+			where = "\t" + s.Where
+		}
+		c.out("%s\tput %s\tused %s%s\n", s.Name, stamp(s.UpdatedAt), stamp(s.LastUsedAt), where)
 	}
 	if len(out.Secrets) == 0 {
 		c.out("the safe is empty: ask the person for a secret with harnessly secret ask NAME --why \"...\"\n")
@@ -118,7 +143,7 @@ func (c *cli) zone() *time.Location {
 }
 
 func (c *cli) secretAsk(args []string) error {
-	name, why, replace, wait := "", "", false, secretAskWait
+	name, why, origin, replace, wait := "", "", "", false, secretAskWait
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -130,6 +155,14 @@ func (c *cli) secretAsk(args []string) error {
 			why = args[i]
 		case strings.HasPrefix(a, "--why="):
 			why = strings.TrimPrefix(a, "--why=")
+		case a == "--origin":
+			if i+1 >= len(args) {
+				return usageErr("--origin needs a site")
+			}
+			i++
+			origin = args[i]
+		case strings.HasPrefix(a, "--origin="):
+			origin = strings.TrimPrefix(a, "--origin=")
 		case a == "--replace":
 			replace = true
 		case a == "--wait" || strings.HasPrefix(a, "--wait="):
@@ -161,7 +194,7 @@ func (c *cli) secretAsk(args []string) error {
 	for {
 		step := min(time.Until(deadline), secretAskStep)
 		status, raw, err := c.call("POST", "/api/cli/secrets/ask", nil,
-			map[string]any{"session": c.session(), "name": name, "why": why, "replace": replace, "wait": max(step, 0).Seconds()})
+			map[string]any{"session": c.session(), "name": name, "why": why, "replace": replace, "origin": origin, "wait": max(step, 0).Seconds()})
 		if err != nil {
 			return err
 		}
@@ -363,61 +396,5 @@ func (c *cli) secretFile(args []string) error {
 	return nil
 }
 
-// masker writes through to w with every value replaced by a mark. It holds back only the end of what it was given that
-// could be the start of a value, so a value split between two writes is masked too, and output is not delayed otherwise.
-type masker struct {
-	w      io.Writer
-	values [][]byte
-	mu     sync.Mutex
-	held   []byte
-}
-
-var maskMark = []byte("••••••")
-
-// minMasked: shorter values are not masked (they would mangle ordinary output).
-const minMasked = 4
-
-func newMasker(w io.Writer, values []string) *masker {
-	m := &masker{w: w}
-	for _, v := range values {
-		if len(v) >= minMasked {
-			m.values = append(m.values, []byte(v))
-		}
-	}
-	// The longer first: a value that contains another is masked whole.
-	sort.Slice(m.values, func(i, j int) bool { return len(m.values[i]) > len(m.values[j]) })
-	return m
-}
-
-func (m *masker) Write(p []byte) (int, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	buf := append(m.held, p...)
-	for _, v := range m.values {
-		buf = bytes.ReplaceAll(buf, v, maskMark)
-	}
-	keep := 0
-	for _, v := range m.values {
-		for n := min(len(v)-1, len(buf)); n > keep; n-- {
-			if bytes.HasSuffix(buf, v[:n]) {
-				keep = n
-				break
-			}
-		}
-	}
-	m.held = append([]byte(nil), buf[len(buf)-keep:]...)
-	if _, err := m.w.Write(buf[:len(buf)-keep]); err != nil {
-		return 0, err
-	}
-	return len(p), nil
-}
-
-// Flush writes what was held back: the output ended, it was not a value.
-func (m *masker) Flush() {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if len(m.held) > 0 {
-		_, _ = m.w.Write(m.held)
-		m.held = nil
-	}
-}
+// newMasker masks the values in what is written to w (internal/secretmask).
+func newMasker(w io.Writer, values []string) *secretmask.Masker { return secretmask.New(w, values) }

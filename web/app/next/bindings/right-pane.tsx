@@ -22,6 +22,7 @@ import { heldTools, quietTools, toolOfRequest } from '@/next/features/pane/tools
 import { useChatMade } from '@/next/bindings/chat-made';
 import BrowserTab from '@/next/bindings/browser-tab';
 import { deliveredViewOf } from '@/next/features/pane/delivered-kind';
+import { crumbsOf } from '@/next/features/pane/crumbs';
 import { downloadHref, saveFrom } from '@/next/features/pane/download';
 import { useFolderUploads } from '@/next/legacy/folder-uploads';
 import FileMenu from '@/next/features/pane/file-menu';
@@ -62,7 +63,7 @@ import LazyView from '@/next/ui/lazy-view';
 import { CLIENT_ID } from '@/next/bindings/agent-terminal';
 import { pageText } from '@/next/bindings/outcome';
 import { closeTerminal, loadOpenTarget, loadTasks, loadTerminals, openTerminal } from '@/next/commands/pages';
-import { machineApi } from '@/next/core/net/machine';
+import { machineApi, runtimeSocket } from '@/next/core/net/machine';
 import { useLinkRestored } from '@/next/stores/connection';
 import { useBackground } from '@/next/stores/conversation';
 import { hasFeature, useMachines } from '@/next/stores/machines';
@@ -114,6 +115,7 @@ const openDesignFull = async (machine: MachineId, design: string, chat: ConvId) 
 const FilesView = later(() => import('@/next/features/pane/files-view'));
 const UploadsStrip = later(() => import('@/next/legacy/uploads-strip'));
 const DeliveredView = later(() => import('@/next/features/pane/delivered-view'));
+const AgentBrowserView = later(() => import('@/next/features/pane/agent-browser-view'));
 
 /** The launcher's tools in the design's order; one not named keeps its place after them. */
 const TOOL_ORDER = [
@@ -129,6 +131,7 @@ const TOOL_ORDER = [
   'terminal',
   'shell',
   'browser',
+  'agent-browser',
   'machine',
   'L:gitlab',
   'designly',
@@ -200,6 +203,13 @@ const tabInfo = (
       icon: 'files',
       name: (tab.file && tab.path.split('/').pop()) || t('next.pane.files'),
       sub: tab.path || t('next.pane.filesRoot'),
+    };
+  if (tab.kind === 'agent-browser')
+    return {
+      id: tab.id,
+      icon: 'agent-browser',
+      name: t('next.agentBrowser.name'),
+      sub: t('next.agentBrowser.hint'),
     };
   if (tab.kind === 'shell') return { id: tab.id, icon: 'terminal', name: t('next.pane.shell'), sub: machine };
   const at = tab.hist[tab.hi];
@@ -299,8 +309,6 @@ const FilesTab = ({
   tools: ReactNode;
 }) => {
   const [shown, setShown] = useState<IShownFile | null>(null);
-  // The editor's switch of the view goes into the head row too.
-  const [modeSlot, setModeSlot] = useState<HTMLElement | null>(null);
   // A zip, a picture, a PDF or a file to be saved is not read as text: the pane shows it its own way.
   const delivered = tab.file ? deliveredViewOf(tab.path) : null;
   // A new epoch is the disk's text read again over the editor's.
@@ -443,7 +451,6 @@ const FilesTab = ({
         readAsset={readAsset}
         compare={shownCompare}
         onCloseCompare={() => onChange({ ...tab, against: undefined })}
-        modeSlot={modeSlot}
         at={tab.at ?? null}
         onAsk={(quote, note) => {
           addQuote(conv.id, quote, note);
@@ -458,6 +465,11 @@ const FilesTab = ({
         machine={conv.machineId}
         path={tab.path.startsWith('/') ? tab.path : `${conv.cwd.replace(/\/+$/, '')}/${tab.path}`}
         view={delivered}
+        crumbs={crumbsOf(conv.cwd, tab.path, undefined, true)}
+        onCrumb={(path) =>
+          guard([tab.id], () => onChange({ ...tab, path, file: false, against: undefined, at: undefined }))
+        }
+        tools={tools}
       />
     );
   return (
@@ -468,7 +480,6 @@ const FilesTab = ({
       file={now?.file ?? null}
       editor={editor}
       tools={tools}
-      onModeSlot={setModeSlot}
       error={now?.error ?? null}
       opening={tab.file ? 'file' : 'folder'}
       onRetry={() => setEpoch((n) => n + 1)}
@@ -622,6 +633,17 @@ const PaneBody = (props: IPaneBodyProps) => {
       hint: t('next.pane.browserHint'),
       live: openCount(tabs, 'browser'),
     },
+    ...(hasFeature(conv.machineId, 'agent-browser')
+      ? [
+          {
+            id: 'agent-browser',
+            group: 'vm',
+            icon: 'agent-browser',
+            name: t('next.agentBrowser.name'),
+            hint: t('next.agentBrowser.hint'),
+          },
+        ]
+      : []),
     ...(machineTool
       ? [
           {
@@ -705,7 +727,7 @@ const PaneBody = (props: IPaneBodyProps) => {
       } else add({ id: nextId(), kind: 'subagent', focus: null });
       return;
     }
-    if (id === 'side' || id === 'plan' || id === 'files' || id === 'machine') {
+    if (id === 'side' || id === 'plan' || id === 'files' || id === 'machine' || id === 'agent-browser') {
       const have = tabs.find((x) => x.kind === id);
       if (have) setActive(have.id);
       else
@@ -827,15 +849,8 @@ const PaneBody = (props: IPaneBodyProps) => {
         </button>
       );
     }
-    // A file shown its own way (a picture, a PDF) keeps its controls on the bar over it; a text file has them in the
-    // folder's head row, beside the crumbs (fileTools).
-    if (tab?.kind !== 'files' || !tab.file || deliveredViewOf(tab.path) === null) return null;
-    return (
-      <>
-        {fileShare()}
-        {fileMenu(false)}
-      </>
-    );
+    // A file has its controls in its head row, beside the crumbs (fileTools).
+    return null;
   };
   /** «…» of the open file; `compare`: «Сравнить с git» (a text file). */
   const fileMenu = (compare: boolean) =>
@@ -868,9 +883,11 @@ const PaneBody = (props: IPaneBodyProps) => {
     isShareable(tab.path) && (
       <FileShareButton key={tab.path} machine={conv.machineId} conv={conv.id} path={tab.path} />
     );
-  /** The open text file's controls: download, share, «…», and «Сохранить» while there is something to save. */
+  /** The open file's controls: download, share, «…», and «Сохранить» while a text file has something to save. A file
+   *  shown its own way (a picture, a PDF) saves itself: its «…» has no «Сравнить с git». */
   const fileTools = () => {
-    if (!tab || tab.kind !== 'files' || !tab.file || deliveredViewOf(tab.path) !== null) return null;
+    if (!tab || tab.kind !== 'files' || !tab.file) return null;
+    const text = deliveredViewOf(tab.path) === null;
     const unsaved = edits.unsaved.has(tab.id) || (saveButton && edits.live?.saving === true);
     return (
       <>
@@ -886,8 +903,8 @@ const PaneBody = (props: IPaneBodyProps) => {
           </span>
         </a>
         {fileShare()}
-        {fileMenu(true)}
-        {saveButton && unsaved && (
+        {fileMenu(text)}
+        {text && saveButton && unsaved && (
           <Button variant="primary" size="sm" busy={edits.live?.saving} onClick={() => void edits.save()}>
             {t('next.editor.save')}
           </Button>
@@ -913,7 +930,7 @@ const PaneBody = (props: IPaneBodyProps) => {
         ...legacy.tabs,
       ]}
       tab={legacyTab?.id ?? tab?.id ?? TOOLS_TAB}
-      ownBar={tab?.kind === 'browser' || tab?.kind === 'designly'}
+      ownBar={tab?.kind === 'browser' || tab?.kind === 'agent-browser' || tab?.kind === 'designly'}
       maxed={props.maxed}
       onPick={(id) => {
         if (isLegacyTab(id)) legacy.pick(id);
@@ -1012,6 +1029,14 @@ const PaneBody = (props: IPaneBodyProps) => {
           url={machineApi(conv.machineId).ws(
             `/terminal?conversation=${encodeURIComponent(conv.id)}&terminal=${encodeURIComponent(tab.terminal)}&clientId=${CLIENT_ID}`,
           )}
+        />
+      )}
+      {tab?.kind === 'agent-browser' && (
+        <AgentBrowserView
+          key={`${conv.machineId}:${conv.id}:${tab.id}`}
+          machine={conv.machineId}
+          conv={conv.id}
+          url={runtimeSocket(`/api/agent-browser?conv=${encodeURIComponent(conv.id)}`, conv.machineId)}
         />
       )}
       {tab?.kind === 'browser' && (

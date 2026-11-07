@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/agentbrowser"
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/catalog"
 	"github.com/ly-solutions/harnessly/internal/convo"
@@ -88,6 +89,9 @@ func newV2Live(d deps, c *core) *v2Live {
 	}
 	version := env("AGENT_VERSION", agent.BuildVersion)
 	features := slices.Clone(v2Features)
+	if !agentbrowser.ConfigFromEnv(d.DataDir).Off {
+		features = append(features, wire.FeatureAgentBrowser)
+	}
 	if c.cfg.Term != nil && c.cfg.Tmux != nil {
 		features = append(features, wire.FeatureTerminal)
 	}
@@ -138,6 +142,9 @@ func newV2Live(d deps, c *core) *v2Live {
 	uploads := &wire.Uploads{Dir: filepath.Join(d.DataDir, "v2", "uploads"), Limits: wire.DefaultLimits}
 	ses := newV2Sessions(d.Home, func() map[string]string { return v.rt.AttachedSessions() })
 	publisher := autoOpenPublisher{hub: v.hub, watch: v.newPaneWatcher()}
+	if d.BrowserTools != nil {
+		publisher.browser = d.BrowserTools.Access
+	}
 	// The terminals are stopped by tmux and /proc; without tmux there is nothing to stop.
 	runtimeSettings := &wire.FileRuntimeSettings{Path: filepath.Join(d.DataDir, "v2", "runtime-settings.json")}
 	var terminals convo.Terminals
@@ -162,6 +169,7 @@ func newV2Live(d deps, c *core) *v2Live {
 		Terminals: terminals, IdleStop: func() time.Duration { return runtimeSettings.RuntimeSettings().IdleStop.After() },
 		TerminalOff: chatGuard.Off,
 		AppsOK:      appsOK(apps.Open(d.DataDir)),
+		AlwaysApps:  alwaysApps(apps.Open(d.DataDir)),
 		Rewinder:    v2Rewinder{c},
 		Window:      v2Window(&history.Stats{Dir: filepath.Join(d.DataDir, "session-stats")}),
 		AutoContinue: func() (bool, bool) {
@@ -212,11 +220,11 @@ func newV2Live(d deps, c *core) *v2Live {
 	handlers, _ := handlersFor(d)
 	// One index of each transcript serves the merge request links of a message and what the chat made.
 	chatSources := &sources.Route{Links: sourceLinks(), Home: d.Home}
-	v.srv.Made = v2Made{record: v.rt.Record, read: chatSources.ReadBudget, designs: func() madeDesigns {
+	v.srv.Made = v2Made{record: v.rt.Record, read: chatSources.ReadBudget, designs: func(ctx context.Context) madeDesigns {
 		if v.designly == nil {
 			return nil
 		}
-		return madeLibrary{d: v.designly}
+		return madeLibrary{d: v.designly, person: v.designly.personOf(ctx)}
 	}, task: madeTaskOf(handlers.S)}.Made
 	checker := newMRChecker(handlers.S)
 	open := v2Open{record: v.rt.Record, targets: panelTargets(), mrLinks: transcriptMRs(chatSources), mr: checker.lookup, projects: checker.projects, state: &mrState{}}
@@ -420,7 +428,7 @@ func (v *v2Live) layoutTabs() []convo.ImportTab {
 			if cwd == "" && len(ws.Directories) > 0 {
 				cwd = ws.Directories[0]
 			}
-			if it, ok := convo.TabFromLayout(t, cwd); ok {
+			if it, ok := convo.TabFromLayout(t, cwd, v.c.cfg.MetaKey); ok {
 				it.LaunchUltracode = v.c.tabLaunchedUltracode(t)
 				if it.Provider == wire.ProviderClaude && it.TranscriptPath != "" {
 					if h := v.heads.Read(it.TranscriptPath); h.Title != nil && *h.Title != "" {
@@ -686,13 +694,11 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 		}
 	}
 	if len(req.Apps) > 0 {
-		if req.Provider != wire.ProviderClaude {
-			return errors.New("apps run in Claude Code chats only")
-		}
 		if chosen == nil {
 			chosen = &agents.Launch{}
 		}
 		chosen.Apps = append([]string(nil), req.Apps...)
+		chosen.Conversation = req.ID
 	}
 	var files []string
 	if f, ok := l.promptFiles.Load(req.Cwd); ok {

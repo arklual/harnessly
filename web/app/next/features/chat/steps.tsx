@@ -22,6 +22,10 @@ import { parseAskCall } from '@/next/features/asks/parse';
 import { AskStep } from '@/next/features/asks/ask-step';
 import AppCard from '@/next/features/app-views/app-card';
 import { parseAppCard } from '@/next/features/app-views/card';
+import ChatWidget from '@/next/features/app-views/chat-widget';
+import CardOutput, { cardOutputPending } from '@/next/features/app-views/card-output';
+import { parseGuardDenial } from '@/next/features/app-views/guard-denial';
+import { parseWidgetRef } from '@/next/features/app-views/widgets';
 import Icon, { type TIconName } from '@/next/ui/icon';
 import { useSeen } from '@/next/ui/presence';
 import { plural, t } from '@/next/i18n';
@@ -57,13 +61,16 @@ const ToolStep = memo(({ entry }: { entry: ToolEntry }) => {
   const [open, setOpen] = useState(false);
   const seen = useSeen(open);
   const { icon, label } = toolView(entry.tool);
-  const has = Boolean(entry.output?.text);
+  const denial = entry.ok === false ? parseGuardDenial(entry.output?.text) : null;
+  const text = denial ? denial.reason : entry.output?.text;
+  const has = Boolean(text);
   let meta = '';
   if (entry.ok === null) meta = t('next.tool.running');
-  else if (entry.ok === false) meta = t('next.tool.failed');
+  else if (entry.ok === false && !denial) meta = t('next.tool.failed');
   return (
     <div
       className="hx-tool"
+      data-guarded={denial ? 'true' : undefined}
       data-ok={entry.ok === false ? 'false' : undefined}
       data-has={has || undefined}
       aria-expanded={open}
@@ -79,8 +86,20 @@ const ToolStep = memo(({ entry }: { entry: ToolEntry }) => {
         ) : (
           <Icon name={icon} size="sm" className="hx-tool__ico" />
         )}
-        <span className="hx-tool__label">{label}</span>
-        <code className="hx-tool__detail">{entry.summary}</code>
+        {denial ? (
+          <span className="hx-tool__label">
+            {t(denial.app ? 'next.tool.guarded' : 'next.tool.guardedChat', {
+              app: denial.app,
+              tool: label.toLowerCase(),
+              rule: denial.rule,
+            })}
+          </span>
+        ) : (
+          <>
+            <span className="hx-tool__label">{label}</span>
+            <code className="hx-tool__detail">{entry.summary}</code>
+          </>
+        )}
         <span className="hx-spacer" />
         {meta && <span className="hx-tool__meta">{meta}</span>}
       </button>
@@ -89,7 +108,7 @@ const ToolStep = memo(({ entry }: { entry: ToolEntry }) => {
           <div>
             {seen && (
               <div className="hx-tool__out">
-                {entry.output?.text.split('\n').map((line, index) => (
+                {text?.split('\n').map((line, index) => (
                   <div key={index} className="hx-cmd__ln">
                     {line}
                   </div>
@@ -256,6 +275,9 @@ const peerOutOf = (entry: ToolEntry) =>
 /** An app's card (MCP Apps) that a tool of the app's own server returned: drawn under its step, never folded away. */
 const appCardOf = (entry: ToolEntry) => parseAppCard(entry.tool, entry.output?.text ?? null);
 
+/** The widget a step showed (widget_show, widget_render or `harnessly widget`): drawn under its step, never folded away. */
+const widgetOf = (entry: ToolEntry) => parseWidgetRef(entry.tool, entry.summary, entry.output?.text ?? null);
+
 /** A question of the agent to a person (`harnessly ask`): its card, not a line among the tools. */
 const askCallOf = (entry: ToolEntry) => parseAskCall(entry.tool, entry.summary, entry.output?.text ?? null);
 
@@ -311,12 +333,20 @@ export const groupSteps = (rawSteps: Entry[], live: boolean): TStepNode[] => {
       !peerOutOf(entry) &&
       !askCallOf(entry) &&
       !imageEntryOf(entry) &&
-      !appCardOf(entry)
+      !appCardOf(entry) &&
+      !widgetOf(entry) &&
+      !cardOutputPending(entry)
     ) {
       run.push(entry);
       return;
     }
     flush(false);
+    // Deliveries of other agents that follow each other are one card with a count.
+    const prev = out.at(-1);
+    if (entry.t === 'peer' && prev?.kind === 'entry' && prev.entry.t === 'peer') {
+      prev.entry = { ...prev.entry, peers: [...prev.entry.peers, ...entry.peers] };
+      return;
+    }
     if (entry.t !== 'subagent') {
       out.push({ kind: 'entry', entry });
       return;
@@ -356,6 +386,21 @@ const Step = ({ entry, renderGate }: { entry: Entry; renderGate?: (permissionId:
       if (out) return <PeerOutStep out={out} />;
       const ask = askCallOf(entry);
       if (ask) return <AskStep call={ask} ran={entry.ok !== false} />;
+      const widget = widgetOf(entry);
+      if (widget)
+        return (
+          <>
+            <ToolOrImages entry={entry} />
+            <ChatWidget id={widget} />
+          </>
+        );
+      if (cardOutputPending(entry))
+        return (
+          <>
+            <ToolOrImages entry={entry} />
+            <CardOutput entry={entry} />
+          </>
+        );
       const card = appCardOf(entry);
       return card ? (
         <>

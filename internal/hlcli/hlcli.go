@@ -146,7 +146,7 @@ func (c *cli) run(args []string) error {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
-		case a == "--json":
+		case a == "--json" && !(len(rest) > 0 && rest[0] == "browser"):
 			c.json = true
 		case a == "-w" || a == "--workspace":
 			if i+1 >= len(args) {
@@ -203,22 +203,36 @@ func (c *cli) run(args []string) error {
 		return c.panel(rest)
 	case "deliver":
 		return c.deliver(rest)
+	case "browser":
+		return c.browser(rest)
 	case "status":
 		return c.status()
 	case "api-guide":
 		return c.apiGuide()
 	case "design":
 		return c.design(rest)
+	case "doctor":
+		return c.doctor(rest)
 	case "hook":
 		return c.hook(rest)
+	case "upgrade":
+		return c.upgrade(rest)
 	case "notify":
 		return c.notify(rest)
+	case "selftest":
+		return c.selftest(rest)
 	case "ask":
 		return c.ask(rest)
+	case "widget", "widgets":
+		return c.widget(rest)
 	case "peers", "peer":
 		return c.peers(rest)
 	case "secret", "secrets":
 		return c.secret(rest)
+	case "supervise":
+		return c.supervise(rest)
+	case "install":
+		return c.install(rest)
 	case "site", "sites":
 		return c.site(rest)
 	case "app", "apps":
@@ -229,10 +243,14 @@ func (c *cli) run(args []string) error {
 		return c.issues(rest)
 	case "issue":
 		return c.issue(rest)
+	case "mrs":
+		return c.mrs(rest)
 	case "pages":
 		return c.pages(rest)
 	case "page":
 		return c.page(rest)
+	case "docs", "doc":
+		return c.docs(rest)
 	}
 	return usageErr("unknown command %q", cmd)
 }

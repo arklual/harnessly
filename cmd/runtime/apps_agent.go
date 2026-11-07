@@ -23,6 +23,7 @@ var agentRefusedAppRoutes = [...]string{
 	"/api/cli/apps/install",
 	"/api/cli/apps/remove",
 	"/api/cli/apps/enable",
+	"/api/cli/apps/connect",
 	"/api/cli/apps/promote",
 	"/api/cli/apps/rollback",
 	"/api/cli/apps/follow",
@@ -77,6 +78,11 @@ func agentRouteAllowed(r *http.Request) bool {
 		return false
 	}
 	if slices.Contains(agentReadRoutes[:], path) {
+		return true
+	}
+	// The person's connections (harnessly connections | issues | issue | pages | page): reads through the runtime,
+	// which holds the tokens; nothing of them is changed by a GET.
+	if path == "/api/cli/connections" || strings.HasPrefix(path, "/api/cli/connections/") {
 		return true
 	}
 	// One tab's status, not what is on its screen (.../result) and not its browser.

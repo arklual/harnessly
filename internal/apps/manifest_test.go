@@ -13,7 +13,7 @@ const cashback = `{
   "harnessly": ">=0.17",
   "trust": "sandboxed",
   "targets": ["chat", "pane", "sinopia.site"],
-  "activation": { "on": ["manual", "command:/cashback", "view"], "openView": "main" },
+  "activation": { "on": ["manual", "command:/cashback"], "openView": "main" },
   "permissions": ["chat.prompt", "chat.card", "pane.open", "storage", "secrets:bank-token", "sinopia.read", "sinopia.write"],
   "network": { "connect": ["cashback-api.bank.example"] },
   "secrets": [{ "name": "bank-token", "description": "Токен API кешбэков банка" }],
@@ -40,7 +40,7 @@ const review = `{
   "harnessly": "^0.17",
   "trust": "declarative",
   "targets": ["chat"],
-  "activation": { "on": ["command:/review"] },
+  "activation": { "on": ["command:/mr-review"] },
   "permissions": [],
   "agent": { "instructions": "instructions.md", "skills": ["review-checklist"], "tools": { "deny": ["Edit", "Write", "Bash(git push*)"] } }
 }`
@@ -201,5 +201,23 @@ func TestFilePermissionMasks(t *testing.T) {
 	}
 	if ps := with("files.write:**"); len(ps.Errors()) != 0 || len(ps) == 0 {
 		t.Errorf("a write over the whole workspace is a warning: %v", ps)
+	}
+}
+
+func TestAgentsReadPermission(t *testing.T) {
+	with := func(perm string) Problems {
+		m, ps := ParseManifest([]byte(strings.Replace(review, `"permissions": []`, `"permissions": ["`+perm+`"]`, 1)))
+		if m == nil {
+			t.Fatalf("%s: %v", perm, ps)
+		}
+		return m.Check()
+	}
+	if ps := with("agents.read"); len(ps.Errors()) != 0 {
+		t.Errorf("agents.read is a right: %v", ps)
+	}
+	for _, bad := range []string{"agents.write", "agents.read:x"} {
+		if ps := with(bad); len(ps.Errors()) == 0 {
+			t.Errorf("%s passed", bad)
+		}
 	}
 }

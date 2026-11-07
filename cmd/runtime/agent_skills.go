@@ -109,12 +109,22 @@ func workspacePromptText(agentName string, integ integrations.Config) string {
 		"harnessly tab create -t codex-cli --prompt \"<the whole task>\"   # start another agent (claude-code | codex-cli | terminal)\n" +
 		"harnessly tab status <id>         # is it working or waiting\n" +
 		"harnessly tab result <id>         # what its screen shows: read its answer\n" +
+		"harnessly docs search <words>     # the documentation of harnessly and of this team: read it before guessing\n" +
+		"harnessly docs add <section/page> # write down what the docs lacked, when the person agrees: it shows on /help\n" +
 		"harnessly app docs                # how to write a plugin or an app: the guide, with examples\n" +
 		"harnessly --help                  # everything, with examples\n" +
 		"```\n\n")
 	b.WriteString("Show the person what they should look at: after you publish a document or draw a board, or when a dev server is running, " +
 		"`harnessly open` it. Start another agent only with `tab create --prompt`; a `claude` or `codex` command typed into a shell tab " +
 		"starts it without the workspace's hooks.\n\n")
+	if !strings.EqualFold(strings.TrimSpace(os.Getenv("RUNTIME_BROWSER")), "off") {
+		b.WriteString("## Browser\n\n")
+		b.WriteString("A Chrome of your own is already available, with or without the person's page: use `chrome_*` tools or " +
+			"`harnessly browser`. Any `browser_*` tools act in the tab the person has open in the right pane instead. " +
+			"Install nothing and never ask for passwords in chat. Take a `chrome_snapshot` before acting on elements. " +
+			"To sign in, use `chrome_fill_secret` for an existing safe entry; otherwise use `chrome_request_login`. " +
+			"If you ran JavaScript on a tab, use `chrome_open` to create a fresh tab before entering a secret.\n\n")
+	}
 	b.WriteString("## Handing files over\n\n")
 	b.WriteString("When the person asks you to send or collect a file (\"put it in a zip\", \"give me the docx\"), hand it over with " +
 		"`harnessly deliver <path>` (or the `deliver_file` tool): the chat gets a card that opens the file on the right and downloads it. " +

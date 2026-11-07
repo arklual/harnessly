@@ -17,7 +17,9 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/agentbrowser/provision"
 	"github.com/ly-solutions/harnessly/internal/apps"
+	"github.com/ly-solutions/harnessly/internal/basepkg"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/preflight"
 	"github.com/ly-solutions/harnessly/internal/selfupdate"
@@ -48,9 +50,11 @@ type machineCheck struct {
 
 // machineProbe is what the checks look at; a test puts its own in.
 type machineProbe struct {
-	GOOS    string
-	Home    string
-	DataDir string
+	// AgentBrowser inspects local readiness without starting a download.
+	AgentBrowser func(context.Context) machineCheck
+	GOOS         string
+	Home         string
+	DataDir      string
 	// BinDir is the folder of the runtime's binary.
 	BinDir string
 	Tools  func() preflight.Result
@@ -84,20 +88,18 @@ type machineProbe struct {
 	ReadFile func(string) ([]byte, error)
 }
 
-// pkgInstall is the command that installs a system package here.
-func (p machineProbe) pkgInstall(pkg string) string {
-	if p.GOOS == "darwin" {
-		return "brew install " + pkg
+// pkgInstall is the command that installs an item of the base package here (internal/basepkg: one list for the checks,
+// the root service and the card).
+func (p machineProbe) pkgInstall(id string) string {
+	it, ok := basepkg.ByID(id)
+	if !ok {
+		return ""
 	}
-	for _, m := range []struct{ bin, cmd string }{
-		{"apt-get", "sudo apt-get install -y "}, {"dnf", "sudo dnf install -y "}, {"yum", "sudo yum install -y "},
-		{"pacman", "sudo pacman -S --needed "}, {"zypper", "sudo zypper install -y "}, {"apk", "sudo apk add "},
-	} {
-		if _, err := p.LookPath(m.bin); err == nil {
-			return m.cmd + pkg
-		}
+	m := basepkg.Detect(p.LookPath, p.GOOS)
+	if m == "" {
+		m = basepkg.Apt
 	}
-	return "sudo apt-get install -y " + pkg
+	return basepkg.Command(m, []basepkg.Item{it})
 }
 
 // localBin is ~/.local/bin, where install.sh puts the programs of an install of the person's own account and where
@@ -321,6 +323,10 @@ func (p machineProbe) run(ctx context.Context) []machineCheck {
 		}
 	}
 
+	if p.AgentBrowser != nil {
+		add(p.AgentBrowser(ctx))
+	}
+
 	// Room on the disk of the data folder: 1 GiB, and the model that is still to come.
 	if free, ok := p.Free(p.DataDir); ok {
 		want := uint64(gib)
@@ -493,7 +499,8 @@ func newMachineProbe(d deps, self *selfupdate.Updater) machineProbe {
 	shell := tools.LoginShell()
 	dictation := newVoice(d.DataDir)
 	return machineProbe{
-		GOOS: runtime.GOOS, Home: d.Home, DataDir: d.DataDir, BinDir: binDir, User: name, Shell: shell,
+		AgentBrowser: func(ctx context.Context) machineCheck { return checkAgentBrowser(ctx, d.DataDir) },
+		GOOS:         runtime.GOOS, Home: d.Home, DataDir: d.DataDir, BinDir: binDir, User: name, Shell: shell,
 		Tools: tools.Runtime, ShellPath: tools.ShellPath, HasDecoder: dictation.HasDecoder, Voice: ownVoice(d.DataDir),
 		Update: self, Free: freeBytes, Reach: reach, GitEmail: func() string { return gitEmail(tools.ShellPath())() },
 		LookPath: exec.LookPath, Exists: pathExists, Invalidate: tools.Invalidate, ReadFile: os.ReadFile,
@@ -515,7 +522,12 @@ func machineCheckRoutes(d deps, self *selfupdate.Updater) []gate.Route {
 	answer := func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
-		peerJSON(w, http.StatusOK, map[string]any{"checks": probe.run(ctx)})
+		checks := probe.run(ctx)
+		// The self-test needs tmux: without it the tmux check already says what is wrong.
+		if d.Tmux != nil && tmuxReady(checks) {
+			checks = append(checks, newSelftest(d.Tmux).run(ctx)...)
+		}
+		peerJSON(w, http.StatusOK, map[string]any{"checks": checks})
 	}
 	return []gate.Route{
 		{
@@ -571,4 +583,77 @@ func machineCheckRoutes(d deps, self *selfupdate.Updater) []gate.Route {
 			}),
 		},
 	}
+}
+
+// tmuxReady: the tmux check is there and passed.
+func tmuxReady(checks []machineCheck) bool {
+	for _, c := range checks {
+		if c.ID == "tmux" {
+			return c.OK
+		}
+	}
+	return false
+}
+
+// chromeProbes keeps a probe's answer for a while: each probe starts a real Chrome, and the checks page is opened often.
+var chromeProbes struct {
+	sync.Mutex
+	key  string
+	at   time.Time
+	info provision.Inspection
+	err  error
+}
+
+const chromeProbeTTL = 5 * time.Minute
+
+func cachedChromeProbe(ctx context.Context, path, data string) (provision.Inspection, error) {
+	key := path + "\x00" + data + "\x00" + os.Getenv("RUNTIME_BROWSER_CHROME_ARGS") + "\x00" + os.Getenv("RUNTIME_BROWSER_MODE")
+	if st, err := os.Stat(path); err == nil {
+		key += "\x00" + st.ModTime().String()
+	}
+	chromeProbes.Lock()
+	defer chromeProbes.Unlock()
+	if chromeProbes.key == key && time.Since(chromeProbes.at) < chromeProbeTTL {
+		return chromeProbes.info, chromeProbes.err
+	}
+	info, err := provision.Probe(ctx, path, data)
+	if ctx.Err() == nil {
+		chromeProbes.key, chromeProbes.at, chromeProbes.info, chromeProbes.err = key, time.Now(), info, err
+	}
+	return info, err
+}
+
+func checkAgentBrowser(ctx context.Context, data string) machineCheck {
+	check := machineCheck{ID: "agent_browser", Title: "Agent browser", OK: true}
+	if strings.EqualFold(os.Getenv("RUNTIME_BROWSER"), "off") {
+		check.Detail = "Disabled by RUNTIME_BROWSER=off"
+		return check
+	}
+	if os.Getenv("RUNTIME_BROWSER_CDP") != "" {
+		check.Detail = "External CDP browser; display and sandbox are managed externally"
+		return check
+	}
+	cfg := provision.FromEnv(data)
+	path, snap, err := provision.Find(cfg)
+	if err == nil && path == "" && snap != "" {
+		path = snap
+	}
+	if err == nil && path == "" {
+		check.Detail = "Chrome for Testing will be downloaded and verified on first use; mode: " + provision.Mode(os.Getenv("RUNTIME_BROWSER_MODE")) + "; sandbox: not yet checked"
+		err = provision.DownloadSupport(cfg)
+	}
+	if err == nil && path != "" {
+		var info provision.Inspection
+		info, err = cachedChromeProbe(ctx, path, data)
+		check.Detail = fmt.Sprintf("%s; %s; mode: %s; sandbox: %s", path, info.Version, info.Mode, info.Sandbox)
+	}
+	if err != nil {
+		check.OK = false
+		check.Detail += "; " + err.Error()
+		var diagnostic *provision.Diagnostic
+		if errors.As(err, &diagnostic) {
+			check.FixCommand = diagnostic.Command
+		}
+	}
+	return check
 }

@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
@@ -33,19 +35,53 @@ const (
 	secretWaitMax = 55 * time.Second
 )
 
-// safe is the safe of a runtime: its store, the open asks and the short-lived files.
+// safe is the safe of a runtime: where it keeps the values (safe_backend.go), the open asks and the short-lived files.
 type safe struct {
-	store *secrets.Store
-	asks  *secrets.Asks
-	files *secrets.Files
+	store    *secrets.Safe
+	where    safeStore
+	asks     *secrets.Asks
+	files    *secrets.Files
+	identity func(string) secrets.Use
+}
+
+var (
+	storesMu sync.Mutex
+	stores   = map[string]*secrets.Store{}
+)
+
+// storeFor is the process's one store of a data folder's safe: the routes and the apps' launches share its lock, so a
+// reveal (which records the use) and a put never write the file over each other.
+func storeFor(dataDir, home string) *secrets.Store {
+	storesMu.Lock()
+	defer storesMu.Unlock()
+	if s := stores[dataDir]; s != nil {
+		return s
+	}
+	s := secrets.Open(filepath.Join(dataDir, "secrets"), secrets.DefaultKeyFile(os.Getenv, home))
+	stores[dataDir] = s
+	return s
 }
 
 func newSafe(d deps) *safe {
+	dir := filepath.Join(d.DataDir, "secrets")
+	store, where := newSafeBackend(os.Getenv, storeFor(d.DataDir, d.Home), dir, d.DataDir)
+	if where.Error != "" {
+		agent.Log("warn", "safe: the server safe cannot be used: "+where.Error)
+	}
 	return &safe{
-		store: secrets.Open(filepath.Join(d.DataDir, "secrets"), secrets.DefaultKeyFile(os.Getenv, d.Home)),
+		store: store,
+		where: where,
 		asks:  secrets.NewAsks(),
 		files: secrets.NewFiles(os.Getenv("RUNTIME_SECRETS_FILES_DIR")),
 	}
+}
+
+// listAnswer is the list of the page and the CLI; a safe on a server also says where it is.
+func (sf *safe) listAnswer(out map[string]any) map[string]any {
+	if sf.where.Mode != safeModeLocal {
+		out["store"] = sf.where
+	}
+	return out
 }
 
 func secretJSON(w http.ResponseWriter, status int, v any) {
@@ -70,8 +106,13 @@ func secretRefusal(w http.ResponseWriter, err error) {
 	switch reason {
 	case secrets.ReasonNotFound:
 		status = http.StatusNotFound
-	case secrets.ReasonKeyLost:
+	case secrets.ReasonKeyLost, secrets.ReasonReadOnly:
 		status = http.StatusConflict
+	case secrets.ReasonDenied:
+		status = http.StatusForbidden
+	case secrets.ReasonUnavailable:
+		status = http.StatusServiceUnavailable
+		agent.Log("warn", "safe: "+err.Error())
 	case secrets.ReasonRateLimited, secrets.ReasonTooMany:
 		status = http.StatusTooManyRequests
 	case secrets.ReasonFailed:
@@ -102,14 +143,58 @@ type cliSecret struct {
 	CreatedAt  int64  `json:"createdAt"`
 	UpdatedAt  int64  `json:"updatedAt"`
 	LastUsedAt int64  `json:"lastUsedAt"`
+	Where      string `json:"where,omitempty"`
 }
 
 func secretRoutes(d deps, c *core) []gate.Route {
 	sf := safeFor(d)
-	return sf.routes(d, func(session string) (string, string) { return convOf(c, session) })
+	sf.identity = func(id string) secrets.Use { return secretIdentity(c, id) }
+	callers := &callerCache{panes: c.cfg.Tmux, convOf: func(session string) string {
+		id, _ := convOf(c, session)
+		return id
+	}}
+	identity := func(r *http.Request, session string) secrets.Use {
+		actual, _ := callers.of(r)
+		if actual == "" {
+			return secrets.Use{}
+		}
+		// The connection names the chat; a session argument naming another chat is ignored rather than trusted, so
+		// cards and usage records never carry a chat the caller is not.
+		return secretIdentity(c, actual)
+	}
+	return sf.routes(d, func(session string) (string, string) { return convOf(c, session) }, identity)
 }
 
-func (sf *safe) routes(d deps, conv func(session string) (string, string)) []gate.Route {
+func secretIdentity(c *core, id string) secrets.Use {
+	v := c.v2.Load()
+	if v == nil {
+		return secrets.Use{}
+	}
+	rec, ok := v.rt.Record(id)
+	if !ok {
+		return secrets.Use{}
+	}
+	use := secrets.Use{Conv: id, Title: rec.Title}
+	if rec.ProjectID != nil {
+		use.Project = *rec.ProjectID
+	}
+	return use
+}
+
+func (sf *safe) routes(d deps, conv func(session string) (string, string), resolvers ...func(*http.Request, string) secrets.Use) []gate.Route {
+	identity := func(r *http.Request, session string) secrets.Use {
+		if len(resolvers) > 0 {
+			return resolvers[0](r, session)
+		}
+		return secrets.Use{}
+	}
+	useOf := func(r *http.Request, session string) secrets.Use {
+		use := identity(r, session)
+		if use.Conv == "" {
+			use.Conv, use.Title = conv(session)
+		}
+		return use
+	}
 	base, asksBase := platformAPI+"/secrets", platformAPI+"/secret-asks"
 	under := func(r *http.Request, p string) (string, bool) {
 		for _, prefix := range []string{p + "/", "/agents" + p + "/"} {
@@ -161,7 +246,7 @@ func (sf *safe) routes(d deps, conv func(session string) (string, string)) []gat
 			secretRefusal(w, err)
 			return
 		}
-		secretJSON(w, http.StatusOK, map[string]any{"secrets": views, "asks": sf.asks.Pending()})
+		secretJSON(w, http.StatusOK, sf.listAnswer(map[string]any{"secrets": views, "asks": sf.asks.Pending()}))
 	}
 
 	one := func(w http.ResponseWriter, r *http.Request) {
@@ -186,6 +271,21 @@ func (sf *safe) routes(d deps, conv func(session string) (string, string)) []gat
 			sf.asks.Fulfil(name)
 			agent.Log("info", "safe: secret put", agent.F{K: "name", V: name}, agent.F{K: "created", V: created})
 			secretJSON(w, http.StatusOK, map[string]any{"secret": v, "created": created})
+		case http.MethodPatch:
+			var b struct {
+				Origins  []string `json:"origins"`
+				Projects []string `json:"projects"`
+			}
+			if !readSecretBody(r, &b) {
+				badBody(w)
+				return
+			}
+			v, err := sf.store.Metadata(name, b.Origins, b.Projects)
+			if err != nil {
+				secretRefusal(w, err)
+				return
+			}
+			secretJSON(w, http.StatusOK, map[string]any{"secret": v})
 		case http.MethodDelete:
 			if err := sf.store.Remove(name); err != nil {
 				secretRefusal(w, err)
@@ -215,12 +315,54 @@ func (sf *safe) routes(d deps, conv func(session string) (string, string)) []gat
 			return
 		}
 		id, action, _ := strings.Cut(rest, "/")
-		if action != "decline" {
+		if action != "decline" && action != "grant" && action != "put" {
 			secretJSON(w, http.StatusNotFound, map[string]string{"error": "not-found"})
 			return
 		}
 		if r.Method != http.MethodPost {
 			notAllowed(w)
+			return
+		}
+		if action != "decline" {
+			a, ok := sf.asks.Get(id)
+			if !ok {
+				secretRefusal(w, &secrets.Refusal{Reason: secrets.ReasonNotFound})
+				return
+			}
+			if sf.identity != nil && a.Conv != "" {
+				current := sf.identity(a.Conv)
+				if current.Conv == "" || current.Project != a.Project {
+					sf.asks.Decline(id)
+					secretRefusal(w, &secrets.Refusal{Reason: secrets.ReasonNotFound})
+					return
+				}
+			}
+			var err error
+			if action == "grant" && a.NeedsGrant() {
+				if a.Grant {
+					err = sf.store.Grant(a.Name, a.Project, a.Origin)
+				} else {
+					err = sf.store.GrantOrigin(a.Name, a.Project, a.Origin)
+				}
+			} else if action == "put" && !a.NeedsGrant() {
+				var b struct {
+					Value string `json:"value"`
+				}
+				if !readSecretBody(r, &b) {
+					badBody(w)
+					return
+				}
+				_, _, err = sf.store.PutAsked(a, b.Value)
+			} else {
+				badBody(w)
+				return
+			}
+			if err != nil {
+				secretRefusal(w, err)
+				return
+			}
+			sf.asks.Ready(id)
+			secretJSON(w, http.StatusOK, map[string]any{"ready": id})
 			return
 		}
 		if !sf.asks.Decline(id) {
@@ -242,9 +384,12 @@ func (sf *safe) routes(d deps, conv func(session string) (string, string)) []gat
 		}
 		out := make([]cliSecret, 0, len(views))
 		for _, v := range views {
-			out = append(out, cliSecret{Name: v.Name, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, LastUsedAt: v.LastUsedAt})
+			if !v.Allowed(identity(r, "").Project) {
+				continue
+			}
+			out = append(out, cliSecret{Name: v.Name, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, LastUsedAt: v.LastUsedAt, Where: v.Where})
 		}
-		secretJSON(w, http.StatusOK, map[string]any{"secrets": out})
+		secretJSON(w, http.StatusOK, sf.listAnswer(map[string]any{"secrets": out}))
 	}
 
 	cliAsk := func(w http.ResponseWriter, r *http.Request) {
@@ -256,6 +401,7 @@ func (sf *safe) routes(d deps, conv func(session string) (string, string)) []gat
 			Name    string  `json:"name"`
 			Why     string  `json:"why"`
 			Replace bool    `json:"replace"`
+			Origin  string  `json:"origin"`
 			Wait    float64 `json:"wait"`
 		}
 		if !readSecretBody(r, &b) {
@@ -269,12 +415,28 @@ func (sf *safe) routes(d deps, conv func(session string) (string, string)) []gat
 		answer := func(status string) {
 			secretJSON(w, http.StatusOK, map[string]any{"name": b.Name, "status": status, "pageOpen": sf.asks.PageOpen()})
 		}
-		if !b.Replace && sf.store.Has(b.Name) {
+		if b.Origin != "" {
+			b.Origin = secrets.Origin(b.Origin)
+			if b.Origin == "" {
+				secretRefusal(w, &secrets.Refusal{Reason: "bad-origin"})
+				return
+			}
+		}
+		use := useOf(r, b.Session)
+		id, title := use.Conv, use.Title
+		existing, lookupErr := sf.store.Lookup(b.Name, use.Project)
+		if !b.Replace && lookupErr == nil && (b.Origin == "" || slices.Contains(existing.Origins, b.Origin)) {
 			answer(secrets.AskReady)
 			return
 		}
-		id, title := conv(b.Session)
-		a, state, err := sf.asks.Open(b.Name, b.Why, id, title, b.Replace)
+		grant := sf.store.Has(b.Name) && lookupErr != nil
+		originGrant := !b.Replace && lookupErr == nil && b.Origin != "" && !slices.Contains(existing.Origins, b.Origin)
+		if grant && use.Project == "" {
+			secretRefusal(w, &secrets.Refusal{Reason: secrets.ReasonNotFound})
+			return
+		}
+		a, state, err := sf.asks.OpenScoped(secrets.Ask{Name: b.Name, Why: b.Why, Conv: id, Title: title,
+			Replace: b.Replace, Origin: b.Origin, Project: use.Project, Grant: grant, OriginGrant: originGrant})
 		if err != nil {
 			secretRefusal(w, err)
 			return
@@ -282,6 +444,13 @@ func (sf *safe) routes(d deps, conv func(session string) (string, string)) []gat
 		if state == secrets.AskWaiting {
 			wait := min(time.Duration(b.Wait*float64(time.Second)), secretWaitMax)
 			state = sf.asks.Wait(r.Context(), a.ID, max(wait, 0))
+		}
+		if state == secrets.AskReady {
+			current := useOf(r, b.Session)
+			view, e := sf.store.Lookup(b.Name, current.Project)
+			if e != nil || current.Project != use.Project || b.Origin != "" && !slices.Contains(view.Origins, b.Origin) {
+				state = secrets.AskDeclined
+			}
 		}
 		agent.Log("info", "safe: ask", agent.F{K: "name", V: b.Name}, agent.F{K: "conv", V: id}, agent.F{K: "state", V: state})
 		answer(state)
@@ -300,13 +469,14 @@ func (sf *safe) routes(d deps, conv func(session string) (string, string)) []gat
 			return
 		}
 		for _, n := range b.Names {
-			if !secrets.ValidName(n) {
+			if !secrets.ValidRef(n) {
 				secretRefusal(w, &secrets.Refusal{Reason: secrets.ReasonBadName})
 				return
 			}
 		}
-		id, title := conv(b.Session)
-		values, err := sf.store.Reveal(b.Names, secrets.Use{Conv: id, Title: title})
+		use := useOf(r, b.Session)
+		id := use.Conv
+		values, err := sf.store.Reveal(b.Names, use)
 		if err != nil {
 			secretRefusal(w, err)
 			return
@@ -328,12 +498,13 @@ func (sf *safe) routes(d deps, conv func(session string) (string, string)) []gat
 			badBody(w)
 			return
 		}
-		if !secrets.ValidName(b.Name) {
+		if !secrets.ValidRef(b.Name) {
 			secretRefusal(w, &secrets.Refusal{Reason: secrets.ReasonBadName})
 			return
 		}
-		id, title := conv(b.Session)
-		values, err := sf.store.Reveal([]string{b.Name}, secrets.Use{Conv: id, Title: title})
+		use := useOf(r, b.Session)
+		id := use.Conv
+		values, err := sf.store.Reveal([]string{b.Name}, use)
 		if err != nil {
 			secretRefusal(w, err)
 			return
@@ -342,7 +513,7 @@ func (sf *safe) routes(d deps, conv func(session string) (string, string)) []gat
 		if ttl == 0 {
 			ttl = secrets.DefaultFileTTL
 		}
-		path, err := sf.files.Write(b.Name, values[b.Name], ttl)
+		path, err := sf.files.Write(secrets.FileName(b.Name), values[b.Name], ttl)
 		if err != nil {
 			secretRefusal(w, err)
 			return

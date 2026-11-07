@@ -7,6 +7,8 @@ import BetaSection from '@/next/features/settings/beta-section';
 import GeneralSection from '@/next/features/settings/general-section';
 import UpdateGroup from '@/next/features/settings/update-group';
 import ChecksGroup from '@/next/features/settings/checks-group';
+import BaseSkipped from '@/next/features/settings/base-skipped';
+import { askBaseSkip, loadBase, type IBaseItem } from '@/next/features/setup/api';
 import {
   browserChecks,
   fixMachineCheck,
@@ -15,6 +17,7 @@ import {
 } from '@/next/features/settings/machine-checks';
 import { applyMachineUpdate, loadUpdateInfo, type TUpdateInfo } from '@/next/features/update/machine-update';
 import { machineRows } from '@/next/features/settings/machines';
+import { ObjectActions } from '@/next/features/app-views/slot-pages';
 import MachinesSection from '@/next/features/settings/machines-section';
 import { loadRuntimeSettings, saveRuntimeSettings, signOut } from '@/next/features/settings/api';
 import { useEffect, useState } from 'react';
@@ -51,7 +54,7 @@ import {
 } from '@/next/stores/pane-sites';
 import PaneSitesGroup from '@/next/features/settings/pane-sites-group';
 import BrowserAgentGroup from '@/next/features/settings/browser-agent-group';
-import { setBrowserAgentAsk, setSiteDecision, useBrowserAgent } from '@/next/stores/browser-agent';
+import { setSiteBlocked, useBrowserAgent } from '@/next/stores/browser-agent';
 import { setFeedKind, useFeedKinds } from '@/next/stores/feed-kinds';
 import { useTheme } from '@/platform/theme';
 
@@ -176,6 +179,33 @@ const useMachineChecks = (machine: MachineId) => {
   return { checks, fixing, fix, copy };
 };
 
+/** The base package's skipped tools, read when the page opens. */
+const useBaseSkipped = (machine: MachineId) => {
+  const [read, setRead] = useState<{ machine: MachineId; items: readonly IBaseItem[] } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadBase(machine).then((res) => {
+      if (live && 'ok' in res) setRead({ machine, items: res.value.items });
+    });
+    return () => {
+      live = false;
+    };
+  }, [machine]);
+  const back = async (id: string) => {
+    setBusy(id);
+    const res = await askBaseSkip(machine, id, false);
+    setBusy(null);
+    if (!('ok' in res)) {
+      toast(t('next.settings.base.backFailed'), { tone: 'error' });
+      return;
+    }
+    setRead({ machine, items: res.value.items });
+    toast(t('next.settings.base.backed'));
+  };
+  return { items: read?.machine === machine ? read.items : [], busy, back };
+};
+
 /** «Оформление»: the theme and the palette are this browser's, the text size is the person's (pessimistic). */
 export const AppearancePage = ({ pending }: { pending: Pending }) => {
   const me = useMe();
@@ -216,6 +246,7 @@ export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
   const runtime = useRuntimeSettings(machine);
   const update = useUpdateInfo(machine);
   const machineChecks = useMachineChecks(machine);
+  const baseSkipped = useBaseSkipped(machine);
   const settings = me.k === 'ready' ? me.me.settings : DEFAULT_SETTINGS;
   const email = me.k === 'ready' ? me.me.email : null;
   const { run, pending: waiting } = pending;
@@ -238,10 +269,9 @@ export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
             onReset={resetPaneSites}
           />
           <BrowserAgentGroup
-            ask={browserAgent.ask}
-            sites={browserAgent.sites}
-            onAsk={setBrowserAgentAsk}
-            onForget={(host) => setSiteDecision(host, null)}
+            blocked={browserAgent.blocked}
+            onBlock={(host) => setSiteBlocked(host, true)}
+            onUnblock={(host) => setSiteBlocked(host, false)}
           />
         </>
       }
@@ -279,12 +309,19 @@ export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
         ) : null
       }
       checks={
-        <ChecksGroup
-          checks={machineChecks.checks}
-          fixing={machineChecks.fixing}
-          onCopy={machineChecks.copy}
-          onFix={(id) => void machineChecks.fix(id)}
-        />
+        <>
+          <ChecksGroup
+            checks={machineChecks.checks}
+            fixing={machineChecks.fixing}
+            onCopy={machineChecks.copy}
+            onFix={(id) => void machineChecks.fix(id)}
+          />
+          <BaseSkipped
+            items={baseSkipped.items}
+            busy={baseSkipped.busy}
+            onBack={(id) => void baseSkipped.back(id)}
+          />
+        </>
       }
       onSignOut={() => {
         void signOut(machine).then((res) => {
@@ -319,12 +356,21 @@ export const MachinesPage = ({ now, pending }: IMachinesPageProps) => {
       }
     : null;
   return (
-    <MachinesSection
-      rows={rows}
-      failed={failed}
-      busy={new Set(waiting.keys())}
-      onMakeMain={(id) => void run(id, t('next.settings.failed'), () => savePerson({ defaultMachine: id }))}
-    />
+    <>
+      <MachinesSection
+        rows={rows}
+        failed={failed}
+        busy={new Set(waiting.keys())}
+        onMakeMain={(id) => void run(id, t('next.settings.failed'), () => savePerson({ defaultMachine: id }))}
+      />
+      {(rows ?? []).map((row) => (
+        <ObjectActions
+          key={row.id}
+          machine={row.id}
+          object={{ kind: 'machine', id: row.id, name: row.name }}
+        />
+      ))}
+    </>
   );
 };
 

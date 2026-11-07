@@ -31,7 +31,38 @@ jobs:
       - run: go mod download
       - run: make fmt-check
       - run: make vet
+      # The runner has Chrome: the agent browser tests must run here, not skip (our GitLab runners have none).
       - run: make test-race
+        env:
+          HARNESSLY_REQUIRE_CHROME: "1"
+
+  # The server safe's client (internal/secrets/vaultkv) against both servers it promises to speak to, in dev mode:
+  # KV v1 and v2, a token and AppRole under a narrow policy. The rest of the suite uses a fake of the API.
+  vault-compat:
+    name: vault-compat ${{ matrix.server.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        server:
+          - { name: openbao, image: "openbao/openbao:2.3.1" }
+          - { name: vault, image: "hashicorp/vault:1.20.0" }
+    env:
+      GOFLAGS: -mod=readonly
+      VAULTKV_TEST_ADDR: http://127.0.0.1:8200
+      VAULTKV_TEST_ROOT_TOKEN: dev-root
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Start ${{ matrix.server.name }} in dev mode
+        run: |
+          docker run -d --name kv --cap-add=IPC_LOCK -p 8200:8200 "${{ matrix.server.image }}" \
+            server -dev -dev-root-token-id=dev-root -dev-listen-address=0.0.0.0:8200
+          for _ in $(seq 60); do curl -sf "$VAULTKV_TEST_ADDR/v1/sys/health" >/dev/null && exit 0; sleep 1; done
+          docker logs kv; exit 1
+      - run: go test -count=1 -run Real -v ./internal/secrets/vaultkv
 
   build:
     name: build ${{ matrix.goos }}/${{ matrix.goarch }}
@@ -160,10 +191,10 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         with:
           package_json_file: web/package.json
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -180,3 +211,41 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm build
       - run: tools/hub-e2e.sh
+
+  browser-install:
+    name: fresh browser install (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    env:
+      # The checkout belongs to another user than the container's root, so git refuses to answer for VCS stamping.
+      GOFLAGS: -buildvcs=false
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:24.04", "debian:12"]
+    steps:
+      - name: Bootstrap clean container
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq ca-certificates curl git tar make gcc libc6-dev python3 procps
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build and install this branch
+        run: |
+          mkdir -p /tmp/browser-release
+          go build -o /tmp/browser-release/runtime ./cmd/runtime
+          go build -o /tmp/browser-release/agent ./cmd/agent
+          go build -o /tmp/browser-release/harnessly ./cmd/harnessly
+          tar -czf /tmp/browser-release.tar.gz -C /tmp/browser-release runtime agent harnessly
+          sh install.sh --archive /tmp/browser-release.tar.gz --prefix /opt/browser-test --no-service
+          go test -c -o /tmp/browser-test ./internal/agentbrowser
+          useradd --create-home browser-test
+      - name: Download Chrome and capture a real frame
+        # Container kernels may deny user namespaces. This explicit choice matches Dockerfile, never host defaults.
+        env:
+          RUNTIME_BROWSER_CHROME_ARGS: --no-sandbox
+        run: |
+          su -s /bin/sh browser-test -c 'python3 tools/browser-install-smoke.py \
+            --runtime /opt/browser-test/bin/harnessly-runtime --test-binary /tmp/browser-test'

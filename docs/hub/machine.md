@@ -9,6 +9,7 @@ runtime through it. How the link, the operations and the files are specified is 
 - [Connect a machine](#connect-a-machine)
 - [Profiles](#profiles)
 - [What the hub can and cannot do to the machine](#what-the-hub-can-and-cannot-do-to-the-machine)
+- [Machine setup](#machine-setup)
 - [Files](#files)
 - [The local policy](#the-local-policy)
 - [The kill switch and the audit log](#the-kill-switch-and-the-audit-log)
@@ -113,10 +114,106 @@ What the agent does for the hub, always on the machine's side of the policy:
 - mints a session for a person the hub has signed in, and opens a tunnel from the hub to the runtime.
 
 What it does not do: it takes no command line from the hub, never lets the hub write a file or run a program of its
-choice outside the operations above, never touches an account other than its own, and never stores or logs a key or
+choice outside the operations above (the one exception is the [machine setup](#machine-setup): the scripts of the
+person's own organization's environment list, run by the person's runtime and only under the policy `setup`), never touches an account other than its own, and never stores or logs a key or
 secret anywhere but the 0600 env files. `env.deliver` takes only names that look like secrets (`…_TOKEN`, `…_KEY`,
 `…_PASSWORD`…) and refuses anything that would change how a shell, git, a pager, a package manager or an interpreter
 behaves, and every address (`…_URL`, `…_HOST`) ([api.md](api.md)).
+
+## Machine setup
+
+Besides what the chats load, the organization's environment list can say what the machine is to have: the forges' CLIs
+logged in (`access`), repositories cloned (`repo`) and Linux scripts run in order (`script`). What the items mean and
+the runs are in [environment.md](environment.md#machine-setup); this is who does it on the machine.
+
+- **The runtime does it, not the agent.** The agent is sandboxed by systemd on the managed profiles (the home is
+  read-only, its own folder the only place to write) and must not run a program of anyone's choosing. The runtime runs as
+  the person, holds the person's safe (`internal/secrets`) and already runs their commands. So the agent is the courier
+  and the runtime (`internal/envsetup`, started by `cmd/runtime`) does the work, one runner for each link folder
+  (`$AGENT_DATA_DIR`, `$AGENT_DATA_DIR/hub`, the folder of `AGENT_HUB_OBSERVE_FILE`).
+- **Hand-off by files** in the link folder, which survive a restart of either process: `environment.json` (the list the
+  agent holds) and `environment-requests/<runId>.json` (a run the hub asked for) go to the runtime;
+  `environment-setup.json` (the hash worked on, each item's status, the ledger of scripts run once) and
+  `environment-runs/<runId>.json` (a run as it stands, rewritten as steps move, kept 14 days) come back. The agent
+  turns the first into the items' status in `env.state` and the second into `env.run` events (re-sent for the last 24
+  hours after a connect).
+- **When.** A list the runtime has not worked on is applied within seconds (`apply`); `env.run` asks for `update`,
+  `check` (changes nothing) or `sandbox` (the list from scratch in a temporary home of its own, removed after the run; also inside bubblewrap
+  where a probe shows it works — many machines refuse unprivileged user namespaces, and then the run goes on without it and
+  says so in the log of every step). One run at a time. A run a crash cut short is marked «прервано
+  перезапуском» and the list is applied again, the ledger sparing what already ran once.
+- **Secrets.** A script gets the safe's secrets it names as variables (`npm-token` → `NPM_TOKEN`) and the output is
+  masked. A secret that is not in the safe opens the safe's ask on the person's page («Положить в сейф»); the run waits
+  and goes on once the secret is there.
+- **Policy `setup`** (on when the machine has no policy file; a policy file must say `setup = true`, a file without the key means off). The agent writes its decision into the link
+  folder (`environment-allow.json`, `{"setup": bool}`) and the runtime runs **nothing** (no apply, update, check or
+  sandbox) unless it says true; a missing file is a no. With it off, `env.run` answers `policy_denied`, `hello` does not
+  offer the feature `environment.setup` (so the hub sends no setup items) and the setup items are `pending` «настройка
+  машины выключена на этой машине (политика setup)». The kill switch turns it off too.
+- **Observe links are off by default.** The machine of a closed cluster is not the hub's to set up on the hub's say. The
+  operator opts in on the machine with `AGENT_HUB_SETUP=on` in the agent's environment; without it the observe link
+  gets no feature, `env.run` is `policy_denied`, and the runtime is told no. `RUNTIME_ENV_SETUP=off` in the runtime's
+  environment switches the runner off on the machine itself (the items then stay «машина ещё настраивается»).
+  The hub's safe is opt-in on an observe link the same way, with `AGENT_HUB_SAFE=on` ([safe.md](../safe.md)).
+- **Limits of what is promised.** Scripts run as the person with a minimal environment; they can do what the person can.
+  A script by address is fetched over https only (no redirect to http), a repository over https or ssh only. The sandbox
+  is for finding what a fresh machine lacks, not for containing a script: without bubblewrap nothing stops a script
+  from leaving the sandbox home. The runtime runs setup programs with lowered CPU and disk priority, one run at a time,
+  and clones only with 2 GiB free. A list that is not done (an error, a token missing) is tried again every 30 minutes.
+  The runtime's heartbeat `environment-runner.json` (every 30 s) tells the agent a setup is there to offer the feature.
+
+## Base package
+
+Some parts of harnessly need tools on the machine: chats need tmux, voice input needs ffmpeg and a speech model,
+design checks and exports need Chromium, PPTX needs LibreOffice and unzip, apps need bubblewrap. The base package is
+the list of them, built into harnessly (`internal/basepkg`). The same list feeds the machine checks, the
+«Настройка машины» card on the start page (its first stage, «Основа») and the installer.
+
+| Item | Without it |
+| --- | --- |
+| tmux, git, bash | chats, tabs, the terminal and repositories do not work |
+| curl, ssh, python3 | part of the setup scripts fails |
+| Node.js and npm | agents cannot be installed or started |
+| ffmpeg | no voice input, recording or video |
+| bubblewrap | apps (plugins) do not start |
+| jq, ripgrep | agents are slower with service answers and code search |
+| Chromium | no design checks, no PNG, PDF or MP4 export |
+| LibreOffice, unzip | no PPTX import or export |
+| speech model (`huggingface.co`, `github.com`) | no voice input |
+
+**Who installs it.**
+
+- `dir`: the installer adds `harnessly-basepkg.service` (root, oneshot), a daily `.timer` and a `.path` unit. The
+  service runs right after the machine connects, so nothing waits for the person's first visit. It runs
+  `harnessly-agent basepkg install`, which installs only the system packages of the list built into that binary. It
+  takes no commands from the hub or the runtime. From its inbox (`<data dir>/basepkg`, written by the runtime) it reads
+  only the ids the person skipped and a proxy address, and it writes its state to `/var/lib/harnessly-basepkg`.
+  `HARNESSLY_BASEPKG=0` at install leaves the service out.
+- `full`: nothing is installed as root. The card shows one command for the machine's package manager
+  (`sudo apt-get install …`), with «Скопировать команду» and «Пропустить».
+- `container`: the image carries the system tools.
+- The speech model is the runtime's own. It is fetched in the background a few minutes after start, when there is
+  room and the machine is not busy.
+
+**Care for the machine.** The service runs with `Nice=19` and the idle I/O class, installs one item at a time and
+restarts no service. An item is installed only when 2 GiB stay free after it (`waiting_disk` otherwise). Heavy items
+(Chromium, LibreOffice, the speech model) wait while the load is above twice the cores (`deferred`). A failure of one
+item never stops the others.
+
+**No network.** An item whose install failed on the network is `no_access`, with the address when the package
+manager names one. The card offers «Указать прокси» (an `http`, `https` or `socks5` address; a login and password go
+in the safe, never in the address) and «Пропустить». The service goes direct first and uses the proxy only after
+the direct way failed on the network; the package manager checks the packages' signatures either way. A skipped item is not offered again until the person brings it
+back under Settings → General.
+
+Runtime endpoints, all under the page's session:
+
+| Request | What it does |
+| --- | --- |
+| `GET /api/platform/basepkg` | the items and their status: `ok`, `missing`, `installing`, `no_access`, `waiting_disk`, `deferred`, `skipped`, `error` |
+| `POST /api/platform/basepkg/run` | install now (the service's request file and the speech model) |
+| `POST /api/platform/basepkg/skip` `{"id": "chrome", "skip": true}` | skip an item, or bring it back with `false` |
+| `POST /api/platform/basepkg/proxy` `{"url": "http://proxy:3128"}` | the proxy for the install; `""` removes it |
 
 ## Files
 
@@ -149,6 +246,8 @@ keys = true              # API keys and secrets delivered from the hub
 env = true               # environment variables delivered from the hub
 install = true           # installing Claude Code and Codex
 runtime_session = true   # the hub opening this machine's page for a person, and the tunnel it needs
+setup = true             # the environment list setting the machine up: logins, clones, scripts (env.run)
+peers = true             # messages from and to agents of other machines of the hub (peers.md)
 deny_routes = []         # route prefixes of the runtime to refuse, e.g. ["/api/terminal", "/api/fs/write"]
 ```
 
@@ -329,9 +428,28 @@ The hub's `machine` image holds `harnessly-agent` and `harnessly-runtime` in `/u
 | `AGENT_REGISTER_NAME` | the name in the hub |
 | `AGENT_REGISTER_WAIT` | seconds to keep trying while the hub or the code is not there yet (default 120) |
 | `MACHINE_RUNTIME_PORT`, `MACHINE_AGENT_PORT` | loopback ports (default 18022 and 18023); neither is published |
+| `HARNESSLY_SUPERVISE` | `1` runs the runtime and the agent under `harnessly supervise`: a program that ends is started again (waiting 1 s, 2 s, 4 s ... up to 30 s after quick failures), the reason is logged and noted in `supervisor.json` of the data folder, and the machine keeps its id in the hub. Default `0`: the container ends when either program does |
 | `AGENT_AUTH=hs256` | run the closed-cluster way, without registering |
 
 To apply a policy to a container machine, mount a file at `/etc/harnessly/policy.toml`.
+
+## Company network, a check before installing, closed networks
+
+Both installers (`install.sh` for a single machine, the hub's `/install` for a hub machine) take the same network options. Without them nothing changes.
+
+| Option | What it does |
+|---|---|
+| `--check` | Looks and changes nothing: the system, curl/tar, tmux and git, free disk, the port, the service manager, Docker, and whether the network works. A failure says what to give: `--ca-file` for a company CA, `--proxy` or `--mirror` for a closed network, `--offline` for none |
+| `--ca-file FILE` | The company CA. Every component gets `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO` and `REQUESTS_CA_BUNDLE`; the container profile mounts the file read-only |
+| `--proxy URL`, `--no-proxy LIST` | `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` for every component. `127.0.0.1`, `localhost` and `::1` (and the hub's host) always go direct |
+| `--mirror URL` | Release files from `URL/vX.Y.Z/…` (and `URL/latest.txt`) instead of github.com. `--npm-registry` and `--pip-index` set the package sources |
+| `--offline DIR` | Nothing is downloaded: the programs come from `DIR` (see below) |
+| `--docker external\|own\|auto` | Hub installer, container profile. `external` uses only a daemon that already runs; `own` and `auto` start a private `dockerd` under `~/.harnessly/docker` when none runs (root and `dockerd` are needed). A daemon that runs is never touched |
+| `--log FILE` | The step journal; by default `install.log` in the data folder (`~/.harnessly`) |
+
+`harnessly install` runs the single-machine installer with a check first and passes every option on. The settings are written once, into a marked block of `~/.config/harnessly/env` (and the `runtime.env` and `agent.env` of the hub installer); running the installer again replaces the block and updates in place.
+
+**Offline bundle.** On a machine with the internet, `scripts/make-offline-bundle.sh X.Y.Z [OUT] [linux_amd64 …]` downloads the release archives, checks them against `checksums.txt` and writes `harnessly-offline-X.Y.Z.tar`; `scripts/make-offline-bundle.sh --hub https://hub.example.com` makes the same from a hub (its `/install` and a copy of `/dl`). Copy the `.tar` over, unpack it and run `sh install.sh --offline .`. tmux and git are not in the bundle, and a hub machine still has to reach its hub to register. The bundle is a build output and is not committed.
 
 ## Upgrade, move and remove
 

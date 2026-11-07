@@ -864,6 +864,12 @@ type PeerNote struct {
 	// Model is the model that subagent was asked to run on, when it said.
 	Model *string `json:"model"`
 	MD    string  `json:"md"`
+	// Task is what a named teammate was started for (its Agent call's description); absent when the feed has no such call.
+	Task *string `json:"task,omitempty"`
+	// Opens is the id of the agent's own conversation the page can open beside the chat; absent when it has none.
+	Opens *string `json:"opens,omitempty"`
+	// Failed: the agent this note settles ended in a failure.
+	Failed bool `json:"failed,omitempty"`
 }
 
 // PeerNoteKind is what a peer note is.
@@ -2126,10 +2132,12 @@ const (
 	FeatureAutoContinue Feature = "auto-continue"
 	// FeatureMade: GET /api/v2/conversations/{id}/made lists what the chat made, opened or changed (docs, boards, designs).
 	FeatureMade Feature = "made"
+	// FeatureAgentBrowser exposes the conversation browser socket; it does not imply agent tools are installed.
+	FeatureAgentBrowser Feature = "agent-browser"
 )
 
 // Features is every Feature, in the schema's order.
-var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop, FeatureRewind, FeatureFork, FeatureHandoff, FeatureAutoContinue, FeatureMade}
+var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop, FeatureRewind, FeatureFork, FeatureHandoff, FeatureAutoContinue, FeatureMade, FeatureAgentBrowser}
 
 // Reach is whether the cluster hears a machine; standalone it is always online.
 type Reach string

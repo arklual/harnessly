@@ -43,6 +43,8 @@ import { notificationsFromChats } from '@/next/features/notifications/from-chats
 import { notificationsFromMachines } from '@/next/features/notifications/from-machines';
 import NotificationCenter from '@/next/features/notifications/notification-center';
 import NoticeStack from '@/next/features/notifications/notice-stack';
+import { BrowserProfileAskHost } from '@/next/bindings/browser-profile-asks';
+import { BrowserLoginAskHost } from '@/next/bindings/browser-login-asks';
 import { SecretAskHost } from '@/next/bindings/safe-asks';
 import { useNotices } from '@/next/bindings/notices';
 import { useNotify } from '@/next/stores/notices';
@@ -63,6 +65,7 @@ import ChatStage from '@/next/features/shell/chat-stage';
 import QuietChat from '@/next/bindings/quiet-chat';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
 import Greeting from '@/next/features/shell/greeting';
+import { MachineSetup } from '@/next/bindings/machine-setup';
 import HomeTools, { type IHomeTool } from '@/next/features/shell/home-tools';
 import { PeopleBlock } from '@/next/bindings/asks';
 import { useShellTabs, wantsNewTab } from '@/next/bindings/tabs';
@@ -85,12 +88,14 @@ import {
 } from '@/next/features/sidebar/types';
 import Icon from '@/next/ui/icon';
 import { useHubEntry } from '@/next/features/sidebar/hub-entry';
+import { useBeta } from '@/next/stores/beta';
 import LazyView from '@/next/ui/lazy-view';
 import { usePresentFlag } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
 import { goTo, HOME, ROUTE, useRoute, type TRoute } from '@/next/routes/routes';
 import AppsScreen from '@/next/bindings/apps';
 import SettingsScreen from '@/next/bindings/settings';
+import { BrandingHost } from '@/next/features/app-views/slot-pages';
 import DesignlyView from '@/next/bindings/designly';
 import { DESIGN_KIND } from '@/next/features/designly/designly-home';
 import { useWorkingDesigns } from '@/next/bindings/working-designs';
@@ -104,6 +109,9 @@ import { useAppUpdate } from '@/next/bindings/use-app-update';
 import { useRelease } from '@/next/bindings/use-release';
 import ReleaseNotice from '@/next/features/update/release-notice';
 import UpdateBanner from '@/next/features/update/update-banner';
+import LearnPage from '@/next/features/learn/learn-page';
+import LearnWelcome from '@/next/features/learn/learn-welcome';
+import TourOverlay from '@/next/features/tour/tour-overlay';
 import WhatsNew from '@/next/features/whats-new/whats-new';
 import { REFS_MAX, type Conversation, type ConvId } from '@/next/protocol/v2';
 import { chatRef } from '@/next/features/composer/chat-sources';
@@ -289,6 +297,9 @@ const Shell = ({ owner }: IShellProps) => {
   // The tabs over the window: a browser's, on a wide window, unless switched off in Settings.
   const phone = usePhone();
   const hubEntry = useHubEntry();
+  // «Hub first» (Settings → Beta): the runtime is a place to work with agents; Tasks, MR and Help are gone, Management
+  // lives in the hub.
+  const { hubFirst } = useBeta();
   const tabs = useShellTabs(useTabChats(), useTopTabs() && !phone);
   const name = (me.k === 'ready' ? me.me.name : null) ?? appConfig().people[login] ?? null;
 
@@ -311,6 +322,22 @@ const Shell = ({ owner }: IShellProps) => {
     const id = legacyChatId(window.location.search);
     if (id) goTo({ kind: ROUTE.chat, id }, { replace: true });
   }, []);
+
+  // With «Hub first» the retired screens' addresses lead home; Management goes to the hub (home when there is none).
+  const retired =
+    hubFirst &&
+    (route.kind === ROUTE.tasks ||
+      route.kind === ROUTE.help ||
+      route.kind === ROUTE.manage ||
+      route.kind === ROUTE.stats ||
+      route.kind === ROUTE.efficiency);
+  const managed =
+    route.kind === ROUTE.manage || route.kind === ROUTE.stats || route.kind === ROUTE.efficiency;
+  useEffect(() => {
+    if (!retired) return;
+    if (managed && hubEntry) window.location.replace(hubEntry);
+    else goTo(HOME, { replace: true });
+  }, [retired, managed, hubEntry]);
 
   // Switching chats, the open one leaves first (its thread fades up, 180 ms), then the next one comes in.
   const stageId = useLeaving(currentId, CHAT_LEAVE_MS);
@@ -472,7 +499,20 @@ const Shell = ({ owner }: IShellProps) => {
     setDrawerOpen(false);
   };
   const { resolvedTheme, setTheme } = useTheme();
+  const hubItem: readonly IMoreItem[] =
+    hubFirst && hubEntry
+      ? [
+          {
+            id: 'to-hub',
+            icon: 'layout-dashboard',
+            label: t('next.sidebar.hub'),
+            current: false,
+            onSelect: () => window.location.assign(hubEntry),
+          },
+        ]
+      : [];
   const profile: readonly IMoreItem[] = [
+    ...hubItem,
     {
       id: 'settings',
       icon: 'settings',
@@ -481,7 +521,7 @@ const Shell = ({ owner }: IShellProps) => {
       onSelect: () => openScreen({ kind: ROUTE.settings, section: null }),
     },
   ];
-  const more: readonly IMoreItem[] = [
+  const moreAll: readonly IMoreItem[] = [
     {
       id: 'tasks',
       icon: 'list-checks',
@@ -497,13 +537,26 @@ const Shell = ({ owner }: IShellProps) => {
       onSelect: () => openScreen({ kind: ROUTE.manage }),
     },
     {
+      id: 'learn',
+      icon: 'graduation-cap',
+      label: t('next.learn.title'),
+      current: route.kind === ROUTE.learn,
+      onSelect: () => openScreen({ kind: ROUTE.learn }),
+    },
+    {
       id: 'help',
       icon: 'book-open',
       label: t('next.sidebar.help'),
       current: route.kind === ROUTE.help,
-      onSelect: () => openScreen({ kind: ROUTE.help, page: null }),
+      onSelect: () => openScreen({ kind: ROUTE.help, section: null, page: null }),
     },
   ];
+  // «Hub first»: no Tasks and Help; Management is the hub's row (and only when this person has a hub).
+  const more: readonly IMoreItem[] = hubFirst
+    ? hubEntry
+      ? [{ ...moreAll[1]!, onSelect: () => window.location.assign(hubEntry), current: false }]
+      : []
+    : moreAll;
 
   // No machine runs the new runtime: nothing will load, the list is empty rather than a skeleton forever.
   const noV2 = boot.k === 'ready' && boot.machines.length === 0;
@@ -537,6 +590,12 @@ const Shell = ({ owner }: IShellProps) => {
     paneStrip,
     route.kind === ROUTE.site,
   );
+  // A full-screen design has no chat page around it: its chat opens links, files and cards in the pane beside it.
+  const designOpeners = {
+    onOpenRef: pane.openRef,
+    onOpenFile: pane.openFile,
+    onOpenOutput: pane.openOutput,
+  };
   const projectDialog = useProjectDialog(model.active, model.personSidebar);
   const projectSettings = useProjectSettingsDialog(model.active, model.personSidebar);
   const resumeDialog = useResumeDialog(model.active, machineName, now, (id) =>
@@ -692,16 +751,26 @@ const Shell = ({ owner }: IShellProps) => {
       else navigate(next);
     },
   });
+  const manageTool: IHomeTool =
+    hubFirst && hubEntry
+      ? {
+          id: 'manage',
+          icon: 'sliders-horizontal',
+          label: t('next.sidebar.manage'),
+          onOpen: (newTab) =>
+            newTab ? void window.open(hubEntry, '_blank', 'noopener') : window.location.assign(hubEntry),
+        }
+      : toolOf('manage', 'sliders-horizontal', t('next.sidebar.manage'), { kind: ROUTE.manage });
   const homeTools: readonly IHomeTool[] = [
     toolOf('designly', 'palette', t('next.sidebar.designly'), { kind: ROUTE.designly }),
-    toolOf('tasks', 'list-checks', t('next.sidebar.tasks'), { kind: ROUTE.tasks }),
+    ...(hubFirst ? [] : [toolOf('tasks', 'list-checks', t('next.sidebar.tasks'), { kind: ROUTE.tasks })]),
     {
       id: 'search',
       icon: 'search',
       label: t('next.sidebar.search'),
       onOpen: () => setSearchOpen(true),
     },
-    toolOf('manage', 'sliders-horizontal', t('next.sidebar.manage'), { kind: ROUTE.manage }),
+    ...(hubFirst && !hubEntry ? [] : [manageTool]),
     toolOf('settings', 'settings', t('next.shell.settings'), { kind: ROUTE.settings, section: null }),
   ];
 
@@ -783,11 +852,19 @@ const Shell = ({ owner }: IShellProps) => {
           hideAfterMs={notify.hideAfter * 1000}
         />
       )}
+      <BrowserProfileAskHost machine={boot.k === 'ready' ? model.active : null} />
+      <BrowserLoginAskHost
+        machine={boot.k === 'ready' ? model.active : null}
+        conv={currentId}
+        onOpen={openChat}
+      />
       <SecretAskHost machine={boot.k === 'ready' ? model.active : null} />
       <ToastHost />
       <UpdateBanner available={update.available} onReload={update.reload} onDismiss={update.dismiss} />
       <ReleaseNotice release={update.available ? null : release.release} onDismiss={release.dismiss} />
       <WhatsNew ready={boot.k === 'ready'} updating={update.available} />
+      <LearnWelcome fresh={boot.k === 'ready' && model.chats !== null && model.chats.length === 0} />
+      <TourOverlay />
       {keysHelp}
     </>
   );
@@ -827,6 +904,7 @@ const Shell = ({ owner }: IShellProps) => {
         route.kind !== ROUTE.tasks &&
         route.kind !== ROUTE.apps &&
         route.kind !== ROUTE.help &&
+        route.kind !== ROUTE.learn &&
         route.kind !== ROUTE.app &&
         route.kind !== ROUTE.appDoc &&
         route.kind !== ROUTE.settings && (
@@ -861,6 +939,12 @@ const Shell = ({ owner }: IShellProps) => {
           fromChat={screens.before === ROUTE.chat}
           onResume={resumeDialog.show}
           into={into}
+          setup={
+            <MachineSetup
+              machine={startOn}
+              onOpenSafe={() => openScreen({ kind: ROUTE.settings, section: 'safe' })}
+            />
+          }
           composer={(hello) => (
             <HomeComposer
               above={hello}
@@ -928,21 +1012,23 @@ const Shell = ({ owner }: IShellProps) => {
           initialKind={DESIGN_KIND.video}
         />
       )}
-      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.tasks && model.active && (
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.tasks && !hubFirst && model.active && (
         <AppsScreen key={model.active} machine={model.active} onOpenDrawer={() => setDrawerOpen(true)} />
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.apps && model.active && (
         <AppsListPage key={model.active} machine={model.active} onOpenDrawer={() => setDrawerOpen(true)} />
       )}
-      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.help && model.active && (
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.help && !hubFirst && model.active && (
         <HelpPage
           key={model.active}
           machine={model.active}
+          section={route.section}
           page={route.page}
           anchor={route.anchor ?? null}
           onOpenDrawer={() => setDrawerOpen(true)}
         />
       )}
+      {route.kind === ROUTE.learn && <LearnPage onOpenDrawer={() => setDrawerOpen(true)} />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.app && model.active && (
         <AppMainPage
           key={`${route.id}/${route.chat ?? ''}/${tabs.activeId}`}
@@ -965,6 +1051,7 @@ const Shell = ({ owner }: IShellProps) => {
           onOpenDrawer={() => setDrawerOpen(true)}
         />
       )}
+      {model.active && <BrandingHost machine={model.active} />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.settings && model.active && (
         <SettingsScreen
           key={model.active}
@@ -974,9 +1061,11 @@ const Shell = ({ owner }: IShellProps) => {
           onOpenDrawer={() => setDrawerOpen(true)}
         />
       )}
-      {route.kind === ROUTE.manage && <ManageScreen onOpen={navigate} />}
-      {route.kind === ROUTE.stats && <LegacyScreen screen={LEGACY_SCREEN.stats} onOpen={navigate} />}
-      {route.kind === ROUTE.efficiency && (
+      {!hubFirst && route.kind === ROUTE.manage && <ManageScreen onOpen={navigate} />}
+      {!hubFirst && route.kind === ROUTE.stats && (
+        <LegacyScreen screen={LEGACY_SCREEN.stats} onOpen={navigate} />
+      )}
+      {!hubFirst && route.kind === ROUTE.efficiency && (
         <LegacyScreen screen={LEGACY_SCREEN.efficiency} onOpen={navigate} />
       )}
       {route.kind === ROUTE.invite && <InviteAccept key={route.token} token={route.token} />}
@@ -995,6 +1084,7 @@ const Shell = ({ owner }: IShellProps) => {
                 goTo({ ...route, ...(edit ? { edit: true } : { edit: undefined }) }, { replace: true })
               }
               toolPane={pane.header}
+              open={designOpeners}
               onToggleMax={null}
               onOpenDrawer={() => setDrawerOpen(true)}
               onMissing={() => goTo({ kind: ROUTE.designly }, { replace: true })}

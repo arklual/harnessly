@@ -150,13 +150,15 @@ step "Build the hub, the agent and the runtime (static, no cgo)"
 mkdir -p "$T/bin"
 cd "$ROOT"
 export CGO_ENABLED=0
-go build -o "$T/bin/hub" ./cmd/hub
 go build -o "$T/bin/harnessly-agent" ./cmd/agent
 if [ -f web/dist/index.html ]; then
+	# The hub carries the runtime's page too: the fleet's workspace at /agents/ (runtime.fleet, docs/hub/api.md).
+	go build -tags webui -o "$T/bin/hub" ./cmd/hub
 	go build -tags webui -o "$T/bin/harnessly-runtime" ./cmd/runtime
 	HAVE_PAGE=1
 	ok "built with the runtime's page"
 else
+	go build -o "$T/bin/hub" ./cmd/hub
 	go build -o "$T/bin/harnessly-runtime" ./cmd/runtime
 	HAVE_PAGE=0
 	say "  note  web/dist is missing: the runtime has no page, so the page of the machine is not checked (pnpm build)"
@@ -192,6 +194,7 @@ mkdir -p "$T/hub"
 	export HUB_ORGS="${E2E_HUB_ORGS:-shadow}"
 	if [ -n "$DB_URL" ]; then export HUB_DATABASE_URL="$DB_URL"; fi
 	if [ -n "$WEB_DIR" ]; then export HUB_WEB_DIR="$WEB_DIR"; fi
+	if [ "$HAVE_PAGE" = 1 ]; then export HUB_FEATURES_FORCE=runtime.fleet; fi
 	exec "$T/bin/hub" serve
 ) >"$T/hub.log" 2>&1 &
 PIDS+=($!)
@@ -291,7 +294,7 @@ step "Run the machine's runtime and agent"
 (
 	export HOME="$MHOME" TMUX_TMPDIR="$T/tmux" AGENT_DATA_DIR="$MHOME/.harnessly" AGENT_POLICY_FILE="$MHOME/policy.toml"
 	export RUNTIME_GATE_LISTEN="127.0.0.1:$RT_PORT" RUNTIME_GATE_UPSTREAM='' RUNTIME_APP_BASE_PATH="$BASE" RUNTIME_HUB_URL="$HUB"
-	export RUNTIME_PREVIEW_LISTEN=off RUNTIME_WORKSPACE_DIR="$MHOME/work"
+	export RUNTIME_PREVIEW_MODE=path RUNTIME_WORKSPACE_DIR="$MHOME/work"
 	exec "$T/bin/harnessly-runtime"
 ) >"$T/runtime.log" 2>&1 &
 PIDS+=($!)
@@ -436,9 +439,76 @@ if [ "$HAVE_PAGE" = 1 ]; then
 	PAGE=$(curl -sS -o "$T/page.html" -w '%{http_code}' -b "$OWNER" -H 'Accept: text/html' "$HUB$BASE/")
 	expect "the machine's page is served" "$PAGE" 200
 	check "…it knows the hub (hubUrl in its config)" grep -q "hubUrl" "$T/page.html"
+
+	step "The fleet's workspace: the runtime's page from the hub at /agents/"
+	call "$OWNER" GET "/api/config"
+	expect "the hub says it serves the workspace" "$(j .workspace)" true
+	WS=$(curl -sS -o "$T/ws.html" -D "$T/wsh.txt" -w '%{http_code}' -b "$OWNER" -H 'Accept: text/html' "$HUB/agents/chats")
+	expect "a deep link of the workspace is the page" "$WS" 200
+	check "…based at /agents/" grep -q '<base href="/agents/" />' "$T/ws.html"
+	check "…with its API under /agents" grep -q '<meta name="api-base" content="/agents" />' "$T/ws.html"
+	check "…and the hub's address in its config" grep -q "hubUrl&#34;:&#34;$HUB" "$T/ws.html"
+	WS_ASSET=$(grep -o 'assets/[^"]*\.js' "$T/ws.html" | head -n 1)
+	WS_JS=$(curl -sS -o /dev/null -w '%{http_code}' -b "$OWNER" "$HUB/agents/$WS_ASSET")
+	expect "its script is served by the hub" "$WS_JS" 200
+	WS_ANON=$(curl -sS -o /dev/null -D "$T/wsa.txt" -w '%{http_code}' -H 'Accept: text/html' -H 'Sec-Fetch-Mode: navigate' "$HUB/agents/")
+	expect "without a session the workspace sends to the sign-in" "$WS_ANON" 302
+	check "…with the way back" grep -qi "^location: /signin?next=%2Fagents%2F" "$T/wsa.txt"
+	call "$OWNER" GET "/agents/api/v2/machines"
+	expect "the workspace lists the machine" "$(j '.[0].id')" "$MID"
+	call "$OWNER" GET "/agents/api/platform/bootstrap"
+	expect "the bootstrap comes from the home machine" "$CODE" 200
+	call "$OWNER" GET "/agents/api/platform/bootstrap?machine=$MID"
+	expect "…and from the machine named" "$CODE" 200
 fi
 SET_COOKIES=$(curl -sS -o /dev/null -D - -b "$OWNER" "$HUB$BASE/api/auth/setup" | grep -ci '^set-cookie:' || true)
 expect "no cookie of the runtime reaches the browser" "$SET_COOKIES" 0
+
+# --- the preview by path through the hub (one host, no subdomains: docs/deploy.md) -------------------------------
+
+step "The preview of a localhost server by path, through the hub"
+PV_PORT=$((RT_PORT + 30))
+mkdir -p "$T/devsite/api"
+printf '<!doctype html><base href="/"><script type="module" src="/app.js"></script><link rel="stylesheet" href="/a.css">' >"$T/devsite/index.html"
+printf 'import "/dep.js"; fetch("/api/x.json")' >"$T/devsite/app.js"
+printf 'body{background:url(/bg.png)}' >"$T/devsite/a.css"
+printf '{"dev":true}' >"$T/devsite/api/x.json"
+(cd "$T/devsite" && exec python3 -m http.server "$PV_PORT" --bind 127.0.0.1) >"$T/devsite.log" 2>&1 &
+PIDS+=($!)
+wait_for "the dev server answers" 20 curl -fsS -o /dev/null "http://127.0.0.1:$PV_PORT/" || die "no dev server"
+OPEN=$(curl -sS -o "$T/pv.json" -w '%{http_code}' -b "$OWNER" -X POST -H 'Content-Type: application/json' -H "Origin: $HUB" \
+	--data "{\"target\":{\"kind\":\"port\",\"port\":$PV_PORT},\"slot\":1,\"path\":\"/\"}" "$HUB$BASE/api/preview/open")
+expect "the page opens a slot by path" "$OPEN" 200
+expect "…it is a slot by path" "$(jq -r .byPath "$T/pv.json")" true
+PV=$(jq -r .origin "$T/pv.json")
+PVP=${PV#"$HUB"}
+check "…on the hub's own host, under the machine's path ($PVP)" bash -c "[[ '$PVP' =~ ^$BASE/__pv/1-[0-9a-f]{32}\$ ]]"
+# The frame is sandboxed (opaque origin): its requests carry neither the hub's session nor Origin of the hub.
+DOC=$(curl -sS -o "$T/pv.html" -D "$T/pvh.txt" -w '%{http_code}' -H 'Sec-Fetch-Dest: iframe' -H 'Sec-Fetch-Mode: navigate' "$PV/")
+expect "the document comes without the hub's session" "$DOC" 200
+check "…its root paths get the slot's prefix" grep -q "src=\"$PVP/app.js\"" "$T/pv.html"
+check "…<base href> too" grep -q "href=\"$PVP/\"" "$T/pv.html"
+if [[ $HUB == https://* ]]; then
+	check "…the bridge is in it" grep -q "$PVP/__tk/bridge.js" "$T/pv.html"
+else
+	say "  info  no bridge over plain http: the bridge talks only to an https parent"
+fi
+check "…sandboxed without allow-same-origin" bash -c "grep -i '^content-security-policy:.*sandbox' '$T/pvh.txt' | grep -vqi allow-same-origin"
+JS=$(curl -sS -o "$T/pv.js" -D "$T/pvjs.txt" -w '%{http_code}' -H 'Origin: null' -H 'Sec-Fetch-Mode: cors' -H 'Sec-Fetch-Site: cross-site' "$PV/app.js")
+expect "a module of the page loads from the opaque frame" "$JS" 200
+check "…its imports get the prefix" grep -q "$PVP/dep.js" "$T/pv.js"
+check "…CORS lets the opaque frame read it" grep -qi '^access-control-allow-origin: null' "$T/pvjs.txt"
+check "…the style's url() gets the prefix" bash -c "curl -fsS -H 'Origin: null' '$PV/a.css' | grep -q 'url($PVP/bg.png)'"
+expect "the page's fetch to its own API goes to the dev server" "$(curl -sS -H 'Origin: null' "$PV/api/x.json")" '{"dev":true}'
+BADKEY=$(curl -sS -H 'Origin: null' "$HUB$BASE/__pv/1-$(printf '0b%.0s' $(seq 16))/api/x.json")
+check "a made-up key reaches nothing of the dev server (it gets the way back)" bash -c "grep -q hl-preview-reload <<<'$BADKEY' && ! grep -q dev <<<'$BADKEY'"
+STATE=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Origin: null' -H 'Sec-Fetch-Site: cross-site' "$HUB$BASE/api/state")
+check "the runtime's API stays closed to the frame ($STATE)" bash -c "[ '$STATE' != 200 ]"
+SW=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Service-Worker: script' "$PV/app.js")
+expect "no service worker on the hub's origin" "$SW" 403
+BACK=$(curl -sS -o "$T/back.html" -w '%{http_code}' -H 'Sec-Fetch-Dest: iframe' -H 'Sec-Fetch-Site: cross-site' -H 'Sec-Fetch-Mode: navigate' "$HUB/users/7")
+expect "a reload of the frame past the prefix gets the way back" "$BACK" 200
+check "…it asks the pane to reopen the path" grep -q 'hl-preview-reload' "$T/back.html"
 
 # --- organizations: a space moves into one (HUB_ORGS=shadow, docs/hub/orgs.md) ------------------------------------
 
@@ -582,7 +652,7 @@ if [ -n "$SHOTS_DIR" ] && [ -n "$WEB_DIR" ]; then
 	(
 		export HOME="$SHOT_HOME" TMUX_TMPDIR="$T/tmux" AGENT_DATA_DIR="$SHOT_HOME/.harnessly" AGENT_POLICY_FILE="$SHOT_HOME/policy.toml"
 		export RUNTIME_GATE_LISTEN="127.0.0.1:$RT2" RUNTIME_GATE_UPSTREAM='' RUNTIME_APP_BASE_PATH="$BASE2" RUNTIME_HUB_URL="$HUB"
-		export RUNTIME_PREVIEW_LISTEN=off RUNTIME_WORKSPACE_DIR="$SHOT_HOME/work"
+		export RUNTIME_PREVIEW_MODE=path RUNTIME_WORKSPACE_DIR="$SHOT_HOME/work"
 		exec "$T/bin/harnessly-runtime"
 	) >"$T/runtime2.log" 2>&1 &
 	PIDS+=($!)

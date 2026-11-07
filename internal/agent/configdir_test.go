@@ -33,7 +33,7 @@ func TestRootsFollowTheCLIsEnvironment(t *testing.T) {
 		}
 		return cliDirs(home, noEnv, procs)
 	})
-	session := filepath.Join(claudeDir, "projects", "-home-coder-workspace-ticksly", "s.jsonl")
+	session := filepath.Join(claudeDir, "projects", "-home-coder-workspace-app", "s.jsonl")
 	rollout := filepath.Join(codexDir, "sessions", "2026", "11", "04", "r.jsonl")
 	writeFile(t, session, "{}\n")
 	writeFile(t, rollout, "{}\n")

@@ -38,6 +38,9 @@ A source holds the text or the address of the item and **nothing secret**. Whate
 | `mcp` | `transport` (`http`, `sse`, `stdio`), `url` (http or https, no login in it), `command`, `args` (≤ 32 strings), `secretRefs` (≤ 16 names of secrets, `[A-Za-z_][A-Za-z0-9_]*`; the machine looks them up by name) |
 | `repo` | `url` (https or ssh), `branch` |
 | `doc` | `url` (http or https), `text` (≤ 48 KiB) |
+| `plugin` | `marketplace` (GitHub `owner/repo` or an https git address), `plugin` (`name@marketplace`) — see «Recommended» |
+| `claude-settings` | `always`, `ifAbsent` (objects of Claude Code's settings), `claudeMd` (≤ 8 KiB) — see «Recommended» |
+| `app` | `from` (`repo`), `repo` (the item id of a `repo` of the list) or `repoUrl` (https) + `branch`, `path` (the app's folder in the repository, relative, no `..`) — see «Apps» |
 
 The whole source is at most 64 KiB. Names are up to 80 characters, hints up to 200, without control characters.
 
@@ -75,7 +78,7 @@ type EnvResponse = {
   // How far the list got: the screen's working machines (not revoked or disabled; of the team when `team` is set),
   // those that reported what they hold, those whose hash is the one the hub computes for them now.
   // A machine whose list is empty counts as current without a report: the hub sends no first empty list.
-  delivery: { machines: number; reported: number; current: number; lastAt: string | null };
+  delivery: { machines: number; reported: number; current: number; lastAt: string | null } | null;   // null past 200 working machines
 };
 type EnvLayer = {
   layer: 'org' | 'tenant' | 'team'; scopeId: string; tenantId: string;  // tenantId "" on the organization layer
@@ -147,6 +150,171 @@ pinned, off, canToggle}`. `canToggle` is false for a pinned item. Fixture: `fixt
 `{off: boolean}` (`space` may also be in the body) → 200 `MeItem`. 409 `locked` for a pinned item, 404 for an item the
 person does not have. Recorded in the audit trail only; it changes nothing of the organization.
 
+## Groups
+
+> **Important — read before you put a list together.** A list of more than about five repositories, or with anything
+> heavy or rarely used, goes into **groups**. Make **required** only what nobody of the team can work without; put the
+> rest into **optional** groups, and what most people do not need into optional groups that start **off**
+> (`defaultOn: false`). A machine gets an optional group only when its person has it on, so a team of thirty services
+> does not clone thirty repositories onto every laptop.
+
+- **Group** — a named group of one layer's entries: `id`, `name` (≤ 40 characters, unique in the layer), `hint`,
+  `required`, `defaultOn` (default true), `position`. An entry is in at most one group of its own layer (`groupId`;
+  `""` for none).
+- **Required**: the group's items are pinned — nobody below and no person can switch them off.
+- **Optional**: each person switches the group on or off for themselves in a tenant; with no choice it is `defaultOn`.
+  Items of a group that is off for the person are `off` in `GET /api/me/env` and are **not in the list of the machines
+  that are theirs** (`store.Machine.CreatedBy`), so nothing of them is cloned, run or loaded there. What a machine has
+  already set up stays (a folder may hold work); it is just no longer kept up.
+- An item put in by several layers takes the group of the highest layer that puts it in, as it takes the item.
+- Deleting a group leaves its entries in, without a group; the people's choices of it go.
+
+| Method and path | Who | Answer |
+| --- | --- | --- |
+| `POST /api/orgs/{org}/env/groups` `{layer, scopeId, name, hint?, required?, defaultOn?}` | managers of the layer | 201 `{group: GroupView}`; 409 `name_taken` |
+| `PATCH /api/orgs/{org}/env/groups/{groupId}` `{name?, hint?, required?, defaultOn?, position?}` | managers of the layer | 200 `{group}` |
+| `DELETE /api/orgs/{org}/env/groups/{groupId}` | managers of the layer | 204 |
+| `POST …/env/entries` and `PATCH …/env/entries/{entryId}` with `groupId` | managers of the layer | the group must be of the entry's layer (400 `invalid_request`, `details.field` `groupId`); `""` takes the entry out |
+| `PUT /api/me/env/groups/{groupId}?space=` `{on: boolean}` | the person | 200 `MeGroup`; 409 `locked` for a required group, 404 for a group none of their items is in |
+
+`GET /api/orgs/{org}/env` lists every layer's `groups: GroupView[]` and every row's `groupId`; `GET /api/me/env` has
+`groups: MeGroup[]` (`{id, name, hint, layer, required, on, canToggle, items}`, only groups the person has items in) and
+every item's `groupId`.
+
+Example — a team's code in groups, by the API:
+
+```sh
+curl -X POST $HUB/api/orgs/acme/env/groups -d '{"layer":"org","scopeId":"<org id>","name":"Основа","required":true}'
+curl -X POST $HUB/api/orgs/acme/env/groups -d '{"layer":"org","scopeId":"<org id>","name":"Бэкенд"}'
+curl -X POST $HUB/api/orgs/acme/env/groups -d '{"layer":"org","scopeId":"<org id>","name":"Аналитика","defaultOn":false}'
+curl -X PATCH $HUB/api/orgs/acme/env/entries/<entry id> -d '{"groupId":"<id of Бэкенд>"}'
+# a person switches «Аналитика» on for themselves
+curl -X PUT "$HUB/api/me/env/groups/<id of Аналитика>?space=product" -d '{"on":true}'
+```
+
+The same in an env-seed file (`hub env-seed --file`): `groups:` of an organization, and `group:` of an entry, by name.
+
+```yaml
+orgs:
+  - org: acme
+    groups:
+      - {layer: org, name: Основа, required: true}
+      - {layer: org, name: Бэкенд, hint: сервисы}
+      - {layer: org, name: Аналитика, defaultOn: false}
+    entries:
+      - {layer: org, item: Настройка машины, group: Основа}
+      - {layer: org, item: orders, group: Бэкенд}
+      - {layer: org, item: reports, group: Аналитика}
+```
+
+An entry without `group:` keeps the group it has; a group without `defaultOn:` keeps (or, new, gets) `true`.
+
+## Presets
+
+A **preset** is a named set of one layer's groups, for a person who does not want to switch groups one by one: they pick
+it, and its optional groups turn on while the layer's other optional groups turn off. Required groups are not touched.
+
+- **Preset** — `id`, `name` (≤ 40 characters, unique in the layer, compared without case), `hint`, `groupIds` (groups
+  of the same layer), `position`. Managers of the layer keep presets; a deleted group leaves the presets that held it.
+- Picking a preset is the person's own choice per optional group, the same as `PUT /api/me/env/groups/{groupId}`: each
+  change is in the audit log (`env.person.group`), and the person's machines get the new list at once.
+- **Active** — the person's current choice of the layer's optional groups (the ones they have items in) is exactly the
+  preset's.
+- A person sees only presets with at least one group they have items in.
+
+| Method and path | Who | Answer |
+| --- | --- | --- |
+| `POST /api/orgs/{org}/env/presets` `{layer, scopeId, name, hint?, groupIds?}` | managers of the layer | 201 `{preset: PresetView}`; 409 `name_taken`; 400 `invalid_request` with `details.field` `groupIds` for a group of another layer |
+| `PATCH /api/orgs/{org}/env/presets/{presetId}` `{name?, hint?, groupIds?, position?}` | managers of the layer | 200 `{preset}` |
+| `DELETE /api/orgs/{org}/env/presets/{presetId}` | managers of the layer | 204 |
+| `PUT /api/me/env/presets/{presetId}?space=` | the person | 200 `{presets: MePreset[], groups: MeGroup[]}` as they are now; 404 for a preset none of whose groups holds an item of the person |
+
+`GET /api/orgs/{org}/env` lists every layer's `presets: PresetView[]` (`{id, name, hint, groupIds, position}`);
+`GET /api/me/env` has `presets: MePreset[]` (`{id, name, hint, layer, groupIds, active}`).
+
+Example — presets over the groups above, by the API:
+
+```sh
+curl -X POST $HUB/api/orgs/acme/env/presets -d '{"layer":"org","scopeId":"<org id>","name":"Бэкендер","groupIds":["<id of Бэкенд>"]}'
+curl -X POST $HUB/api/orgs/acme/env/presets -d '{"layer":"org","scopeId":"<org id>","name":"Аналитик","hint":"отчёты без сервисов","groupIds":["<id of Аналитика>"]}'
+# a person picks «Аналитик»: Аналитика goes on, Бэкенд off
+curl -X PUT "$HUB/api/me/env/presets/<id of Аналитик>?space=product" -d '{}'
+```
+
+The same in an env-seed file: `presets:` of an organization, with the groups by name (they must be groups of the same
+layer, in `groups:` or already there). The file is idempotent; a preset without `hint:` keeps its hint.
+
+```yaml
+orgs:
+  - org: acme
+    presets:
+      - {layer: org, name: Бэкендер, groups: [Бэкенд]}
+      - {layer: org, name: Аналитик, hint: отчёты без сервисов, groups: [Аналитика]}
+```
+
+`--dry-run` prints `+ preset «…» in …` for a new preset and `~ preset «…» in … (groups)` for a changed one.
+
+## Recommended
+
+«Рекомендованное» is a group of the platform itself, in every organization with no setting up: plugins and settings of
+Claude Code an agent works better with, none of which the platform needs. It is **optional and off**: each person turns
+it on for themselves (in «Окружение» of the hub, or on their machine's settings), and then their machines put it in in
+the background, with the same setup runner as the rest; one item failing does not stop the others. Turned off again,
+the group stops being updated and **nothing is undone**: the plugins and settings it put in stay.
+
+| Item | Kind | What it brings |
+| --- | --- | --- |
+| Superpowers | `plugin` | the way of working: plan, tests, a check before handing in |
+| Context7 | `plugin` | up-to-date documentation of libraries |
+| Playwright | `plugin` | the agent opens pages and checks them in a browser |
+| Chrome DevTools | `plugin` | the network, the console and the speed of a page |
+| Экономные настройки Claude | `claude-settings` | subagents on Sonnet, sane Bash timeouts, the rules of economy in CLAUDE.md |
+
+The items, the entries (`builtin-entry-…`) and the group (`id: "recommended"`, `builtIn: true`) live in the code
+(`internal/hub/env/recommended.go`), not in the database: nobody changes or removes them in the hub (an entry shows
+`lockedReason: "built_in"`; a change of the group answers 409 `built_in`). An organization's admin may put entries of
+the organization's own into the group (a plugin of the team with its hooks, say). `HUB_ENV_RECOMMENDED=off` leaves the
+group out of every organization of the hub.
+
+**The two kinds.** Both are done by the machine's setup runner (`internal/envsetup/claude.go`) and go only to a machine
+whose hello has `environment.claude`, so an older agent never sees them. Both change the person's Claude Code, so only an
+organization's admin writes them (a team's or a tenant's item of these kinds is refused).
+
+- `plugin` — when the marketplace is not known on the machine, `claude plugin marketplace add <marketplace>`; then
+  `claude plugin install <plugin>`. A plugin already in place is left to Claude Code, which updates its plugins itself.
+  No `claude` on the machine: the step fails with that, and the rest go on.
+- `claude-settings` — in `~/.claude/settings.json`, the keys of `always` are set every time and the keys of `ifAbsent`
+  only where the person has none (`env` variable by variable); nothing else in the file changes, and a file that is not
+  JSON is left alone (the step fails). Only these keys are written — `env`, `model`, `effortLevel`,
+  `includeCoAuthoredBy`, `cleanupPeriodDays`, `subagentPromptCacheTtl`, `alwaysThinkingEnabled`, `outputStyle`,
+  `spinnerTipsEnabled` — and in `env` only `CLAUDE_CODE_SUBAGENT_MODEL`, `BASH_DEFAULT_TIMEOUT_MS`,
+  `BASH_MAX_TIMEOUT_MS`, `CLAUDE_CODE_MAX_OUTPUT_TOKENS`, `MAX_THINKING_TOKENS`, `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY`,
+  `DISABLE_ERROR_REPORTING`, `DISABLE_TELEMETRY`, `DISABLE_AUTOUPDATER` (`internal/hubproto/claude.go`): never hooks,
+  permissions, an API address or a key. `claudeMd` goes into `~/.claude/CLAUDE.md` between
+  `<!-- harnessly:<item id> -->` and `<!-- /harnessly:<item id> -->`: the block is rewritten in place, the rest of the
+  file is never touched. A file linked from elsewhere (dotfiles) is written where it really is.
+
+A check run says what would change and changes nothing; a sandbox run writes into the sandbox's own home.
+
+### Apps
+
+An `app` item puts a harnessly app (the folder with `harnessly/app.json`: a design system, presentation templates) on
+everyone the item reaches. Only an organization's admin writes one (a team's or a tenant's is refused, like `plugin`),
+and it goes only to a machine whose hello has `environment.apps` (`hubproto.FeatureEnvApps`).
+
+The machine's step comes after the repositories and before Claude's settings and the scripts
+(`internal/envsetup/app.go`): it takes the folder as a script from a repository is taken (a repository of the list, or a
+clone of `repoUrl` kept for the environment) and installs it in the app registry as an **environment install**
+(`internal/apps/envinstall.go`): a copy in `<data>/apps/env/<id>/<version>`, a record in `<data>/apps/env.json`. The same
+version from the same files is «уже стоит». A trusted app is never installed this way (the step fails).
+
+- The person cannot remove it. They can turn it off for themselves only when the item is not pinned (a pinned item, or
+  an item of a required group); a pinned one says so on «О приложении». Their own install of the same app wins.
+- After a full run on the machine itself (not a check, not a sandbox) the environment's apps whose items left the list
+  are taken off, the copy with them. Each hub link takes off only its own.
+- A new version in the repository comes with the next setup. Boards already made from the app's templates are not
+  changed; a strict template keeps them locked as before.
+
 ## Calls of the tools
 
 The usage feed ([usage.md](usage.md)) writes a `tool` record per session, UTC day, tool kind and tool name as the
@@ -193,16 +361,171 @@ more than one secret, is `pending` with the reason; a bad id or an unknown kind 
 plugin. The runtime passes `--plugin-dir` for every such folder that exists to each new Claude chat; the list reaches a
 running chat with its next start. The screen shows this as «Доехало до машин» and, per row, what did not go in.
 
+## Machine setup
+
+Besides what the chats load, a list can say what the **machine** is to have: repositories cloned, the forges' CLIs
+logged in, Linux scripts run in order. Machines are Linux only. Types: `internal/hubproto/envsetup.go`.
+
+### Kinds and their `source`
+
+| Kind | Keys |
+| --- | --- |
+| `repo` | `url`, `branch` (as before), `dir` (the folder on the machine: `~/…` or relative to the home; empty: `~/code/<name of the repository>`) |
+| `access` | `service` (`gitlab` or `github`), `host` (empty: `gitlab.com` / `github.com`), `secret` (the safe's name of the token; empty: `gitlab-token` / `github-token`) |
+| `script` | `from` (`text`, `repo`, `file`, `url`); `body` (the commands for `text`, the file's text for `file`, ≤ 48 KiB); `fileName` (for `file`); `repo` (the item id of a `repo` of the list, for `repo`), `repoUrl` + `branch` (a repository outside the list, cloned only to run the script); `path` (the file in the repository); `url` (for `url`, https only); `run` (how to start it, ≤ 4 KiB, lines run in order; empty: `bash <file>`); `rerun` (`once` or `check`); `check` (for `check`: a command, exit 0 means ready); `secrets` (≤ 16 names of the safe, `[A-Za-z0-9][A-Za-z0-9._-]{0,63}`) |
+
+A script that calls `brew` is refused (400, `details.field` `source.body` or `source.run`): the machines are Linux.
+
+### Order
+
+Scripts run in the order of the list: the organization's first, then the tenant's, then the team's, each layer in its
+editors' order (`env_entries.position`). `EnvItem.order` carries the place (1, 2, …) of a script; other kinds have none.
+A machine without the feature `environment.setup` (the agent offers it only when the policy `setup` allows, and on an
+observe link only with `AGENT_HUB_SETUP=on`) gets neither the order nor the `script` and `access` items (an older
+agent would refuse a list it cannot hash the same way).
+
+`PUT /api/orgs/{org}/env/order` `{layer, scopeId, entryIds: string[]}` → 200 `{entryIds}`: the scripts of a layer in
+their new order (all of the layer's script entries, each once). Manage of the layer. A changed order is a changed list.
+
+### What the machine does
+
+The agent keeps the list as before and the runtime (the person's process, with the safe) does the setup:
+
+1. **Access.** `glab auth status --hostname <host>` / `gh auth status --hostname <host>`; logged in: `ok`. Otherwise
+   the token from the safe (`secret`) logs the CLI in (`glab auth login --hostname <host> --stdin`, `gh auth login
+   --hostname <host> --with-token`), then `gh auth setup-git` / a git credential helper for the GitLab host so
+   `git clone` over https uses it. No token in the safe: `pending` «положите токен <name> в сейф», and the runtime opens
+   the safe's ask on the person's page. No CLI: `error` (a script of the list may install it; access is tried again
+   after the scripts).
+2. **Repositories.** The folder exists and is a clone of the same address: `ok` (never pulled, never reset: it may hold
+   the person's work). Missing: `git clone --branch <branch> <url> <dir>`. Exists and is something else: `error`.
+3. **Scripts**, in order. A script gets `HOME`, the safe's `secrets` as variables (`npm-token` → `$NPM_TOKEN`), its
+   folder as the working directory (the repository's for `repo`, a fresh temporary one otherwise), 15 minutes. `once`
+   runs on a machine once per source: a changed script runs again. `check` runs the check first and the script only
+   when it fails. A failed script stops the scripts after it (`pending` «ждёт, пока починят <name>»).
+4. Access and repositories that failed are tried once more after the scripts.
+
+Output goes to the run's log with the values of the secrets replaced by `••••••`, at most 16 KiB per step (the tail).
+
+### Runs
+
+A run is the machine doing the list: `apply` (the machine took a new list), `update` (asked: apply now, every
+script's check again), `check` (only look; nothing changes), `sandbox` (the whole list from scratch in a home of its
+own, a temporary folder with HOME, the XDG folders and the git config inside it, wrapped in bubblewrap too where the machine
+has a working one; the ledger and the setup file stay as they are, and each step's log opens with a line saying which). Agent ↔ hub:
+
+- `env.run` (hub → agent) `{runId, mode, items?, by?}` → `{runId, accepted: true}` at once. `items` only for `sandbox`
+  (a draft that is not saved). Whether a machine serves it, and the setup kinds at all, is the machine's own choice:
+  an own link follows the policy `setup` (a policy file without the key means off); an observe link serves `env.run`
+  and the setup kinds only when the machine's operator opts in with `AGENT_HUB_SETUP=on`. A machine that serves them
+  advertises `environment.setup` in `hello`, and only while its runtime's setup runner is alive (the runtime
+  heartbeats; the hub learns a change at the machine's next connect, and meanwhile the machine reports its setup
+  items as «настройщик машины не запущен»). `busy` for a runId the machine already has; runs of one runtime go one at a
+  time, a later request waits.
+- `env.run` (agent → hub, event) `{"event":"env.run","run":EnvRun}` when a step changes and at the end; the same
+  `runId` replaces. After a connect the agent sends the runs of the last 24 hours again; the hub upserts.
+- `env.state` keeps saying how each item went; for the setup kinds the status is the runtime's for the list held
+  (`pending` «машина ещё настраивается» until it worked on that list).
+
+Runs are kept 14 days on the machine and on the hub (`env_runs`). A run the hub holds as `running` that nothing has
+updated for 30 minutes is ended by the hub as `error` («машина не ответила»); the hub looks every 5 minutes. The hub
+keeps at most 30 runs of their own a machine starts per hour (`apply`), and at most 512 KiB of steps per run (the logs of
+the oldest steps are dropped first); a run beyond that is dropped. A run id is kept only for the machine it belongs to,
+and a run of the modes `update`, `check` and `sandbox` only if the hub asked that machine for it.
+
+### Endpoints
+
+| Method and path | Who | Answer |
+| --- | --- | --- |
+| `GET /api/orgs/{org}/env/runs?layer=&scopeId=&errors=1&limit=` | managers of the layer | `layer` and `scopeId` are required (400 `invalid_request` otherwise); `{runs: EnvRunRow[]}` of the machines the layer reaches, newest first, 14 days; `errors=1`: only runs with an error. A machine changes what it offers (the setup on or off) by calling the hub again |
+| `GET /api/orgs/{org}/env/runs/{runId}` | as above, or the machine's owner | `{run: EnvRunRow}` with `log` on every step |
+| `POST /api/orgs/{org}/env/try` `{layer, scopeId, draft?: {entryId?, kind, name, source}, machineId?}` | managers of the layer | 202 `{runId, machine: {id, name}}`: a sandbox run of the layer's list (a team: the team's list) with the draft added or put in place of `entryId`, on one of the asker's own online machines with `environment.setup` (`machineId` picks; none: 409 `no_machine`) |
+| `GET /api/me/env/machines?space=` | the person | `{machines: MeMachine[]}` |
+| `POST /api/me/env/run?space=` `{mode: 'update' \| 'check', machineId?}` | the person | 202 `{runs: {runId, machineId}[]}` — on every online machine of theirs in the tenant (or the one) |
+| `GET /api/me/env/runs?space=` | the person | `{runs: EnvRunRow[]}` of their machines |
+| `POST /api/orgs/{org}/env/apply` `{layer, scopeId, when: 'now' \| 'next'}` | managers of the layer | 200 `{machines, started, waiting}` — see «Apply on the machines» |
+
+```ts
+type EnvRunRow = { id: string; machine: { id: string; name: string }; person: { id: string; name: string };
+  mode: 'apply' | 'update' | 'check' | 'sandbox'; by: string | null; status: 'running' | 'ok' | 'error' | 'pending';
+  startedAt: string; finishedAt: string | null;
+  steps: { itemId: string; kind: Kind; name: string; status: string; message: string | null; exit: number | null;
+    ms: number; log?: string }[] };
+type MeMachine = { id: string; name: string; online: boolean; setup: boolean;   // setup: has environment.setup
+  team: { id: string; name: string } | null;   // the team whose list it holds
+  current: boolean;          // holds the list the hub computes for it now
+  failed: number;            // setup items in error or waiting for the person
+  lastRun: EnvRunRow | null };
+```
+
+`MeMachine.team` is `{id, name}` of the team whose list the machine holds (null: no team). `failed` counts the setup
+items in `error` and those `pending` with the ask «положите токен … в сейф». `GET /api/me/env` gets `outdated: boolean`
+(some machine of theirs in the tenant that serves the setup is not current or has a failed item; a machine with
+`setup: false` is not counted)
+and `machines: MeMachine[]`.
+
+### Apply on the machines
+
+«Применить на машинах» in the editor's head (managers of the layer only) asks every machine the layer reaches for an
+`update` run: the list and, with it, the base package (docs/hub/machine.md, «Base package»). Two choices:
+
+- **«Сейчас»** — a machine online with `environment.setup` runs at once (`started`); the others are marked and run when
+  they next connect (`waiting`).
+- **«При следующем запуске»** — nothing runs now: every machine is marked and runs when it next connects, so nobody's
+  work in progress is touched.
+
+The mark is one row per machine (`env_apply_pending`, the latest ask wins). When a marked machine connects, the hub
+sends its list first and asks for the run a few seconds later; the mark is taken off when the run is asked, and put
+back if the machine refused it. A disabled machine is not counted. The ask is in the layer's history as `env.apply`.
+
+### Who writes the catalog
+
+An organization admin writes any item. A tenant admin or a team lead creates items for their layer: `POST
+/api/orgs/{org}/catalog` takes `owner: {layer, scopeId}` (default the organization); the item is changed and archived
+by the managers of its owner layer and by organization admins. `CatalogItem` gets `owner: {layer, scopeId} | null`
+(null: the organization). The screen's «Редактор команды» is the team's lead.
+
+**Secrets and accesses are the organization admins'.** A script that takes `secrets` from the safe, and every `access`
+item, are allowed only in items of the organization (`owner` null): a team lead or a tenant admin could otherwise read
+the members' tokens through a script. `POST`/`PATCH /catalog` with an `owner` refuses them with 400, `details.field`
+`source.secrets` (or `kind` for an access): «Токены из сейфа и доступы подключает админ организации». The same holds for
+`hub env-seed` and for the drafts of `POST /env/try` (a draft of anybody but an organization admin, or of an owned
+item, with secrets or of the kind access, is refused).
+
+An item with an owner (`owner` not null) can be carried only by the entries of exactly that layer and scope: `POST
+/api/orgs/{org}/env/entries` refuses another one with 400 `itemId` («Этот пункт принадлежит другому слою — скопируйте
+его»), and the resolver skips such an entry. An item of the organization (`owner` null) goes into any layer. «Copy from
+another team» is a new item (`POST /catalog` with `owner`). Otherwise whoever edits a team's item could change what
+runs on the machines of wider layers.
+
+### Details of the answers
+
+- `POST /env/try`: `409 conflict` with `details.reason` `no_machine` when the asker has no online machine with
+  `environment.setup` (or the `machineId` is not one of them). The list sent is the layer's own with the draft; a new
+  draft script goes last. The run row is stored as `running` at once; the machine's `env.run` events replace it.
+- The hub keeps an `env.run` event only for a run of that machine: a run it asked for (`update`, `check`, `sandbox`) must
+  already have a row of the same machine, an `apply` run may be new; a run id held by another machine is dropped.
+- `POST /api/me/env/run` with no online machine: 409 `no_machine`. `MeMachine.current` is true when the machine reported
+  the hash the hub computes for it now (and for a machine whose list is empty, always).
+- Script `source.url` is https only. `repoUrl` and the repository's `url` are https or ssh (`ssh://git@host/…` is fine,
+  a password never is).
+- `hub env-seed --file env.yaml [--dry-run]` moves catalog items (`kind`, `name`, `hint`, `source`, `owner`) and entries
+  (`layer`, `tenant`, `team`, `item`, `pinned`, `disabled`, `audience`, `position`) of organizations named by slug, matched
+  by (kind, name) and (layer, scope, item); in a script `source.repo` may be the repository item's name. An item without a `hint` in the file keeps the hint it has.
+
 ## Storage
 
 Migration `0012_environment.sql`, additive only (SQLite and Postgres; the previous binary ignores the tables):
 `catalog_items`, `env_entries` (unique per organization, layer, scope and item), `env_person_off`, `env_state` (per
-machine: what was sent and what the agent reported), `tool_usage_day`.
+machine: what was sent and what the agent reported), `tool_usage_day`. Migration `0015_environment_setup.sql`:
+`env_entries.position`, `catalog_items.owner_layer` / `owner_scope`, `env_runs` (one row per run: machine, org, mode,
+status, the steps with their logs; removed after 14 days).
 
 ## Flags
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
+| `HUB_ENV_RECOMMENDED` | `on` | `off` leaves the platform's group «Рекомендованное» out of every organization (see «Recommended») |
 | `HUB_ENV_FEATURES` | empty | comma list of `env` (the layers, `/me/env`, the machines' lists), `catalog` (the catalog endpoints) or `all`; empty: both off, the endpoints answer `404 not_enabled`, no machine is sent anything |
 
 The endpoints also follow `HUB_ORGS`. Per-organization switches are not in the base yet (there is no `org_features`), so
@@ -213,7 +536,7 @@ the flag is for the whole hub. `HUB_USAGE_INGEST=on` is needed for the numbers.
 - A member's own additions from the catalog (not only switching off) have no storage.
 - Personal switches are not applied to a machine's list; machines get the team's list.
 - Tool names of sessions already in an agent's facts cache appear after their transcript is parsed again.
-- Codex chats do not get the list.
+- Codex chats do not get the list, nor «Рекомендованное» (Codex's `~/.codex/config.toml` is not written).
 - Turning the flag off leaves the machines with their last list.
 - The applied status is shown summed over the screen's machines; there is no per-machine view.
 - The flag is not in `GET /api/config`.

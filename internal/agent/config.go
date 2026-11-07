@@ -46,12 +46,17 @@ type Config struct {
 	DialAudience   string
 
 	// RuntimeAPI is the prefix of the runtime routes the agent calls: <prefix>/machines, <prefix>/automations/start…
-	RuntimeAPI       string
-	StateChangedPath string
-	StatusPath       string
-	SyncPath         string
+	RuntimeAPI string
+	// RuntimePlatformAPI is the prefix of the runtime's platform routes the agent relays the hub's design ops to:
+	// <prefix>/design/access, <prefix>/design/guest-token, <prefix>/design/notify.
+	RuntimePlatformAPI string
+	StateChangedPath   string
+	StatusPath         string
+	SyncPath           string
 	// V2Path is the runtime's v2 API (TCK-3194): <prefix>/replica, <prefix>/conversations/<id>/turns.
-	V2Path        string
+	V2Path string
+	// PeersPath is the runtime's API of messages between machines: <prefix>/inbox, <prefix>/directory.
+	PeersPath     string
 	RuntimeCookie string
 	// CLITokenHeaders carry the runtime's cli-token when the agent tells it a state file changed.
 	CLITokenHeaders []string
@@ -72,6 +77,9 @@ type Config struct {
 	// link (AGENT_HUB_OBSERVE_FILE, HRN-596); nil when there is none, or when the agent is a hub's machine already.
 	ObserveMachine     *MachineFile
 	ObserveMachineFile string
+	// ObserveSafe is AGENT_HUB_SAFE=on: the runtime may keep its safe on the hub of the observe link too (docs/safe.md,
+	// "The hub's safe"). A hub's own machine always may.
+	ObserveSafe bool
 	// PolicyFile is AGENT_POLICY_FILE ("": /etc/harnessly/policy.toml if there is one, else the account's).
 	PolicyFile string
 	// EnvDir holds the env files the agents' launches source; WorkDir is the folder whose disk the preflight reports.
@@ -191,12 +199,14 @@ func LoadConfig() (Config, error) {
 			return c, fmt.Errorf("AGENT_HUB_OBSERVE_FILE: %w", err)
 		}
 	}
+	c.ObserveSafe = env("AGENT_HUB_SAFE", "") == "on"
 	// A hub's runtime answers its API under its base path, so the routes the agent calls itself start with it.
 	base := ""
 	if c.Machine != nil {
 		base = c.Machine.RuntimeBasePath
 	}
 	c.RuntimeAPI = strings.TrimRight(env("AGENT_RUNTIME_API", base+"/api/agent"), "/")
+	c.RuntimePlatformAPI = strings.TrimRight(env("AGENT_RUNTIME_PLATFORM_API", base+"/api/platform"), "/")
 	c.StateChangedPath = env("AGENT_RUNTIME_STATE_CHANGED", c.RuntimeAPI+"/state-changed")
 	c.StatusPath = env("AGENT_RUNTIME_STATUS", base+"/api/status")
 	c.SyncPath = env("AGENT_RUNTIME_SYNC", base+"/api/sync")
@@ -204,6 +214,7 @@ func LoadConfig() (Config, error) {
 	c.EnvDir = env("AGENT_ENV_DIR", filepath.Join(c.DataDir, agents.EnvDirName))
 	c.WorkDir = env("AGENT_WORK_DIR", env("RUNTIME_WORKSPACE_DIR", home))
 	c.V2Path = strings.TrimRight(env("AGENT_RUNTIME_V2", base+"/api/v2"), "/")
+	c.PeersPath = strings.TrimRight(env("AGENT_RUNTIME_PEERS", base+"/api/peers"), "/")
 	c.RuntimeCookie = env("AGENT_RUNTIME_COOKIE", "session-token")
 	for _, h := range strings.Split(env("AGENT_RUNTIME_CLI_HEADERS", "x-cli-token"), ",") {
 		if h = strings.TrimSpace(h); h != "" {

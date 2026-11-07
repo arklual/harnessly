@@ -7,11 +7,13 @@
   const ROLES = /^(button|link|checkbox|radio|tab|menuitem|option|switch|combobox|textbox)$/;
   const ITEMS =
     'a[href],button,input:not([type="hidden"]),textarea,select,summary,[role]:not([role=""]),' +
-    '[contenteditable]:not([contenteditable="false"]),h1,h2,h3';
+    '[contenteditable]:not([contenteditable="false"]),h1,h2,h3,video,audio';
   const SECRET_NAME = /card|cvv|cvc|ccnum|cc-?num|cardnumber|(^|[^a-z])pan([^a-z]|$)/i;
   const SECRET_REFUSAL = 'This field takes a password or card details: the person types it themselves.';
   const MAX_ITEMS = 400;
   const MAX_CHARS = 24000;
+  const MAX_READ = 8000;
+  const EVENTS = /^(ended|playing|paused)$/;
   const refs = { byEl: new WeakMap(), byRef: new Map(), next: 1 };
 
   const clip = (value, max) => {
@@ -52,6 +54,7 @@
     const explicit = (attr(el, 'role') ?? '').trim().toLowerCase().split(/\s+/)[0];
     if (explicit && ROLES.test(explicit)) return explicit;
     if (tag === 'a') return 'link';
+    if (tag === 'video' || tag === 'audio') return tag;
     if (tag === 'button' || tag === 'summary') return 'button';
     if (tag === 'select') return 'combobox';
     if (tag === 'textarea') return 'textbox';
@@ -117,6 +120,7 @@
     const words = [];
     const tag = tagOf(el);
     const flag = (name) => attr(el, name)?.toLowerCase();
+    if (isMedia(el)) return mediaWords(el);
     if (el.disabled === true || flag('aria-disabled') === 'true') words.push('disabled');
     if (role === 'checkbox' || role === 'radio' || role === 'switch') {
       const checked = isInput(el) ? el.checked === true : flag('aria-checked') === 'true';
@@ -239,8 +243,77 @@
     return String(typeof text === 'string' ? text : (body.textContent ?? ''));
   };
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // A video or audio of the page: whether it plays, where it is and how long it is.
+  const isMedia = (el) => el instanceof HTMLMediaElement;
+  const seconds = (n) => (Number.isFinite(n) ? `${Math.round(n * 10) / 10}s` : '?');
+  const mediaWords = (el) => {
+    const words = [el.ended ? 'ended' : el.paused ? 'paused' : 'playing', `at=${seconds(el.currentTime)}`, `of=${seconds(el.duration)}`];
+    if (el.muted) words.push('muted');
+    if (el.loop) words.push('loop');
+    return words;
+  };
+  const area = (el) => {
+    const b = el.getBoundingClientRect();
+    return b.width * b.height;
+  };
+  const mediaShown = () => Array.from(document.querySelectorAll('video,audio')).filter((el) => visible(el) || !el.paused);
+  // The media an event is about: the ref given, else the one playing, else the biggest one shown.
+  const mediaOf = (ref) => {
+    if (ref) {
+      const found = resolve(ref);
+      if ('fail' in found) return found;
+      if (!isMedia(found.el)) return { fail: fail(`${ref} is not a video or audio: give the ref of one from the snapshot, or no ref.`) };
+      return found;
+    }
+    const shown = mediaShown();
+    const el = shown.find((item) => !item.paused && !item.ended) ?? shown.sort((a, b) => area(b) - area(a))[0];
+    return el ? { el } : { fail: fail('No video or audio is on the page.') };
+  };
+  const readPage = (act) => {
+    const lines = [`url: ${location.href}`, `title: ${clip(document.title, 200)}`];
+    for (const el of mediaShown()) lines.push(`- ${tagOf(el)} [${refOf(el)}] ${mediaWords(el).join(' ')}`);
+    let text;
+    if (act.ref) {
+      const found = resolve(act.ref);
+      if ('fail' in found) return found.fail;
+      const own = found.el.innerText;
+      text = String(typeof own === 'string' ? own : textOf(found.el));
+    } else {
+      text = pageText();
+    }
+    text = text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    lines.push('text:', text.length > MAX_READ ? `${text.slice(0, MAX_READ)}… (${text.length - MAX_READ} more characters)` : text || '(no text)');
+    return { ok: true, text: lines.join('\n') };
+  };
+  const waitEvent = async (act) => {
+    const event = String(act.event);
+    if (!EVENTS.test(event)) return fail('wait knows the events ended, playing and paused.');
+    const found = mediaOf(act.ref);
+    if ('fail' in found) return found.fail;
+    const el = found.el;
+    const what = `${tagOf(el)} [${refOf(el)}]`;
+    const limit = Math.min(act.ms || 25000, 25000);
+    let waited = 0;
+    let last = el.currentTime;
+    for (;;) {
+      const now = el.currentTime;
+      // A clip that loops, or that the page starts over, never ends: its jump back to the start counts as its end.
+      const over = el.ended === true || (last > 0.5 && now + 0.5 < last) || (Number.isFinite(el.duration) && el.duration > 0 && now >= el.duration - 0.05);
+      const met = event === 'ended' ? over : event === 'playing' ? !el.paused && !el.ended : el.paused;
+      if (met) {
+        const verb = event === 'ended' ? (el.ended ? 'has ended' : 'played to its end') : event === 'playing' ? 'is playing' : 'is paused';
+        return { ok: true, text: `the ${what} ${verb}: ${mediaWords(el).join(' ')}`, rect: box(el) };
+      }
+      if (waited >= limit) return fail(`The ${what} is not ${event} after ${limit} ms: ${mediaWords(el).join(' ')}. Call again to keep waiting.`);
+      last = now;
+      const step = Math.min(100, limit - waited);
+      await pause(step);
+      waited += step;
+    }
+  };
   const wait = async (act) => {
-    if (act.text === undefined && act.ms === undefined) return fail('wait needs text or ms.');
+    if (act.event !== undefined) return waitEvent(act);
+    if (act.text === undefined && act.ms === undefined) return fail('wait needs text, an event or ms.');
     if (act.text === undefined) {
       await pause(act.ms);
       return { ok: true, text: `waited ${act.ms} ms` };
@@ -368,6 +441,8 @@
       switch (act.op) {
         case 'snapshot':
           return { ok: true, text: snapshot() };
+        case 'read':
+          return readPage(act);
         case 'tools':
           return { ok: true, text: 'This page offers no tools of its own (WebMCP) in the live browser.' };
         case 'call':

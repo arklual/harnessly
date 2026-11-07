@@ -10,6 +10,7 @@ import LinkCard, { cardKindOf } from '@/next/features/chat/link-card';
 import MermaidBlock from '@/next/features/chat/mermaid-block';
 import { changeLinkLabel, docOfCode, splitRefs } from '@/next/features/chat/refs';
 import RefChip, { RefContext } from '@/next/features/chat/ref-chip';
+import { fileNameOf, isReportPath } from '@/next/features/chat/report-paths';
 import type { RefKind } from '@/next/features/chat/types';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
@@ -156,12 +157,12 @@ const components = {
 
 // A path in inline code (`/home/…/review.md`, `web/app/x.ts:12`): another agent's report names its files this way, and
 // there the path opens like a chip. The agent's own text keeps its code as code.
-const CODE_PATH = /^(?:~?\/)?(?:[\w@.-]+\/)+[\w@-]+(?:\.[\w-]+)+(?::\d+)?$/;
+// The chip says the file's name; the whole path is its hint.
 const withPaths = {
   ...components,
   code: ({ children }) => {
     const text = textOf(children);
-    if (CODE_PATH.test(text)) return <RefChip kind="file" label={text} />;
+    if (isReportPath(text)) return <RefChip kind="file" label={text} text={fileNameOf(text)} hint={text} />;
     return <code className="hx-md__code">{children}</code>;
   },
 } as Components;
@@ -195,6 +196,8 @@ export interface IGuideLinks {
   link: (href: string, children: ReactNode) => ReactNode;
   /** The id of a heading, so `#anchor` links reach it. */
   headingId: (text: string) => string;
+  /** A picture of the page (a chat shows none): the page says where it comes from. */
+  image?: (src: string, alt: string) => ReactNode;
 }
 
 const heading = (Tag: 'h1' | 'h2' | 'h3' | 'h4', guide: IGuideLinks) => {
@@ -208,6 +211,7 @@ const guideComponents = (guide: IGuideLinks): Components =>
   ({
     ...components,
     a: ({ href, children }) => guide.link(href ?? '', children),
+    img: ({ src, alt }) => (guide.image && typeof src === 'string' ? guide.image(src, alt ?? '') : null),
     h1: heading('h1', guide),
     h2: heading('h2', guide),
     h3: heading('h3', guide),

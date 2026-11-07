@@ -12,10 +12,16 @@ import (
 
 // KindCounts is a number per kind of item.
 type KindCounts struct {
-	Skill int `json:"skill"`
-	MCP   int `json:"mcp"`
-	Repo  int `json:"repo"`
-	Doc   int `json:"doc"`
+	Skill  int `json:"skill"`
+	MCP    int `json:"mcp"`
+	Repo   int `json:"repo"`
+	Doc    int `json:"doc"`
+	Script int `json:"script"`
+	Access int `json:"access"`
+	// Plugin and ClaudeSettings are left out while there are none (most organizations).
+	Plugin         int `json:"plugin,omitempty"`
+	ClaudeSettings int `json:"claude-settings,omitempty"`
+	App            int `json:"app,omitempty"`
 }
 
 func (c *KindCounts) add(kind string) {
@@ -28,6 +34,16 @@ func (c *KindCounts) add(kind string) {
 		c.Repo++
 	case store.CatalogDoc:
 		c.Doc++
+	case store.CatalogScript:
+		c.Script++
+	case store.CatalogAccess:
+		c.Access++
+	case store.CatalogPlugin:
+		c.Plugin++
+	case store.CatalogClaudeSettings:
+		c.ClaudeSettings++
+	case store.CatalogApp:
+		c.App++
 	}
 }
 
@@ -71,6 +87,8 @@ type EntryItem struct {
 	Unused       *bool        `json:"unused"`
 	// Delivery is what the machines holding the current list said about the item; nil: none of them reported it.
 	Delivery *ItemDelivery `json:"delivery"`
+	// GroupID is the group of the layer the entry is in; "" for none.
+	GroupID string `json:"groupId"`
 }
 
 // LayerView is one layer with its rows.
@@ -84,6 +102,9 @@ type LayerView struct {
 	CallsWeek *int64      `json:"callsWeek"`
 	Counts    KindCounts  `json:"counts"`
 	Items     []EntryItem `json:"items"`
+	Groups    []GroupView `json:"groups"`
+	// Presets are the named sets of the layer's groups.
+	Presets []PresetView `json:"presets"`
 }
 
 // TeamRef names a team an audience may list.
@@ -102,7 +123,8 @@ type Response struct {
 	// not: the list the environment is filled from.
 	Observed []ObservedTool `json:"observed"`
 	// Delivery is how many of the screen's machines hold the list.
-	Delivery Delivery `json:"delivery"`
+	// Null when the screen reaches more than maxDeliveryMachines machines.
+	Delivery *Delivery `json:"delivery"`
 }
 
 // ObservedTool is a skill or an MCP server the machines called: Name is as the chats name it (the skill, the MCP
@@ -170,11 +192,14 @@ const (
 	reasonPinnedOrg    = "pinned_by_org"
 	reasonPinnedTenant = "pinned_by_tenant"
 	reasonNoRights     = "no_rights"
+	reasonBuiltIn      = "built_in"
 )
 
 // lockedReason is why a person cannot change an entry: a layer above pinned the item, or they do not manage its layer.
 func lockedReason(canEdit bool, above string, e store.EnvEntry) *string {
 	switch {
+	case isBuiltInEntry(e.ID):
+		return strp(reasonBuiltIn)
 	case above == store.EnvLayerOrg || (!canEdit && e.Layer == store.EnvLayerOrg && e.Pinned):
 		return strp(reasonPinnedOrg)
 	case above == store.EnvLayerTenant || (!canEdit && e.Layer == store.EnvLayerTenant && e.Pinned):

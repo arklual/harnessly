@@ -3,10 +3,12 @@
 // site (a window or an edge) it is the usual chat — the same feed, field, picker, queue and states as anywhere; folded
 // over the site it is the island: the field, and over it the agent's last line with what it does now and «Стоп». A
 // design without a chat gets one with its first message, which is in the column from the moment it is sent.
+import { useTourFill } from '@/next/features/tour/use-tour-fill';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { interrupt, sendMessage } from '@/next/commands';
 import { uploadSrc } from '@/next/commands/uploads';
-import ChatView from '@/next/bindings/chat-view';
+import ChatView, { type TChatOpeners } from '@/next/bindings/chat-view';
+import { openFileInChat } from '@/next/bindings/open-file-in-chat';
 import { keepLayout, keptLayout } from '@/next/features/designly/site-layout';
 import type { IDockExtra } from '@/next/bindings/chat-dock';
 import { outgoingItem, useFeedItems } from '@/next/bindings/feed-items';
@@ -20,9 +22,9 @@ import {
   startDesignConv,
   useDesignConv,
   useDesignCreating,
-  useDesignSeen,
   type IDesignCreating,
 } from '@/next/bindings/design-conv';
+import { useDesignChatsFound } from '@/next/bindings/design-chats';
 import { hub, useConversationChannel } from '@/next/core/realtime/hub';
 import Feed from '@/next/features/chat/feed';
 import type { FeedItem } from '@/next/features/chat/types';
@@ -75,7 +77,7 @@ import { useConnection } from '@/next/stores/connection';
 import { useFeed, useNow } from '@/next/stores/conversation';
 import { useConversation, useConversationList } from '@/next/stores/conversations';
 import { clearDraft, setDraft, useDraft, type DraftKey } from '@/next/stores/drafts';
-import { limitsOf, useMachine } from '@/next/stores/machines';
+import { limitsOf, useMachine, useMachines } from '@/next/stores/machines';
 import { useEnterSends, useMe } from '@/next/stores/me';
 import { useMessage } from '@/next/stores/messages';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
@@ -229,6 +231,7 @@ const NewDesignChat = ({ machine, draftKey, creating, start, extra, onFirst }: I
     [draftKey, files],
   );
   const voice = useVoice(machine, text, onChange);
+  useTourFill(text, onChange);
   const limits = useAgentLimits(machine, limitsProviderOf(start.choice));
   const first = useMessage(creating?.clientId ?? null);
   const items = useMemo(() => (first ? [outgoingItem(first)] : []), [first]);
@@ -307,10 +310,11 @@ interface IDesignChatProps extends Omit<INewChatProps, 'draftKey'> {
   onOpenChat: () => void;
   /** A chat this one gave way to (another model, a fork) comes into the design's column. */
   onPickChat: (id: string) => void;
+  open?: TChatOpeners;
 }
 
 /** The open chat's body: the design's current chat as it is anywhere, or a new one for the design. */
-const DesignChat = ({ picked, designDraft, onOpenChat, onPickChat, ...rest }: IDesignChatProps) => {
+const DesignChat = ({ picked, designDraft, onOpenChat, onPickChat, open, ...rest }: IDesignChatProps) => {
   const { machine, creating, extra } = rest;
   const first = useMessage(creating?.clientId ?? null);
   const id = picked.k === DESIGN_CONV.conv ? (picked.id as ConvId) : null;
@@ -328,8 +332,10 @@ const DesignChat = ({ picked, designDraft, onOpenChat, onPickChat, ...rest }: ID
           machine={machine}
           onRetryLoad={() => hub.client(machine)?.reconnectNow()}
           onShowBackground={onOpenChat}
+          onOpenFile={(path) => openFileInChat(id, machine, path, onOpenChat)}
           dockExtra={extra}
           pendingItems={pendingItems}
+          {...open}
         />
       </ChatOpener.Provider>
     );
@@ -370,14 +376,16 @@ export interface IStageOptions {
   fromChat: string | null;
   /** The project's folder; null while the library loads. */
   dir: string | null;
-  /** The chats of other folders the machine found worked on the design (the library's `touchedBy`). */
-  touched: readonly string[];
+  /** The design's chats this machine has: started from it, then the ones that edited its files (`convs`, `touchedBy`). */
+  tied: readonly string[];
   title: string;
   /** The page on screen, its path on the library server: its notes are on it. */
   pageUrl: string;
   /** The library server's port; null while the library loads. */
   port: number | null;
   onOpenDrawer: () => void;
+  /** Where a link, a file or a card of the design's chat opens (the pane beside the design); without it they stay put. */
+  open?: TChatOpeners;
   /** The design's own page keeps where its chat stands; the right pane's copy has its own choice (pane-chat.ts). */
   keep?: boolean;
 }
@@ -388,20 +396,28 @@ export const useSiteStage = ({
   design,
   fromChat,
   dir,
-  touched,
+  tied,
   title,
   pageUrl,
   port,
   onOpenDrawer,
+  open,
   keep = false,
 }: IStageOptions): ISiteStage => {
   const key = designKey(machine, design);
   const current = useDesignConv(machine, design, fromChat);
   const { picked } = current;
-  const list = useConversationList(machine);
+  const machines = useMachines();
+  const machineNames = useMemo(
+    () => new Map((machines ?? []).map((v) => [v.machine.id as string, v.machine.name])),
+    [machines],
+  );
   const connection = useConnection(machine);
   const moveOn = useMoveEnabled(machine);
-  const seen = useDesignSeen(key);
+  // The chats of every machine: the switch lists the design's chats wherever they are (HRN-675).
+  const everywhere = useConversationList(null);
+  const [asked, setAsked] = useState(0);
+  const found = useDesignChatsFound(machine, design, tied, asked);
   // A pick in the switch: the chat on screen gives way, the next one comes in.
   const [epoch, setEpoch] = useState(0);
   const swap = useSwap(picked, epoch);
@@ -439,6 +455,7 @@ export const useSiteStage = ({
   const text = draft?.text ?? '';
   const setText = (value: string) =>
     setDraft(draftKey, { text: value, attachments: draft?.attachments ?? [] });
+  useTourFill(text, setText);
   const voice = useVoice(machine, text, setText);
 
   const [notes, setNotes] = useState<INote[]>([]);
@@ -491,6 +508,7 @@ export const useSiteStage = ({
     }
     return startDesignConv({
       machine,
+      design,
       key,
       dir,
       choice: start.choice,
@@ -598,14 +616,22 @@ export const useSiteStage = ({
     tools: pickTool,
   };
 
+  const rowsOf = designChats({ list: everywhere, found, fresh: creating?.conv ?? null });
   const pickChat = (id: string | null) => {
+    const row = id === null ? undefined : rowsOf.find((c) => c.id === id);
+    // A chat of another machine opens on its machine, in its own page: the design's column is this machine's.
+    if (row && row.machineId !== machine) {
+      goTo({ kind: ROUTE.chat, id: row.id });
+      return;
+    }
     current.pick(id);
     setEpoch((n) => n + 1);
   };
   const online = connection === undefined || connection.k === 'live';
-  const rows = designChats({ list, dir, seen, touched, current: convId }).map((c) => ({
+  const rows = rowsOf.map((c) => ({
     id: c.id,
     title: c.title,
+    machine: c.machineId === machine ? null : (machineNames.get(c.machineId) ?? c.machineId),
     status: chatStatusOf(c, online),
     at: c.lastActivityAt,
   }));
@@ -644,6 +670,7 @@ export const useSiteStage = ({
         title={conv?.title ?? (convId ? title : t('next.site.newDesignChat'))}
         rows={rows}
         onPick={pickChat}
+        onOpen={() => setAsked((n) => n + 1)}
       />
     ),
     swapping: swap.leaving,
@@ -771,6 +798,7 @@ export const useSiteStage = ({
         onFirst={sendFirst}
         onOpenChat={openChatPage}
         onPickChat={pickChat}
+        open={open}
       />
     ),
     chat: (
@@ -785,6 +813,7 @@ export const useSiteStage = ({
           onFirst={sendFirst}
           onOpenChat={openChatPage}
           onPickChat={pickChat}
+          open={open}
         />
       </SiteChat>
     ),

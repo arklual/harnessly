@@ -87,6 +87,31 @@ func (s Store) MachinesBySpace(ctx context.Context, spaceID string) ([]Machine, 
 	return out, rows.Err()
 }
 
+// MachinesByUser lists the machines of a space that a person made (registered with their code) and that are not revoked.
+func (s Store) MachinesByUser(ctx context.Context, spaceID, userID string) ([]Machine, error) {
+	rows, err := s.q.Query(ctx, `SELECT `+machineCols+` FROM machines WHERE space_id = ? AND created_by = ? AND revoked_at IS NULL ORDER BY created_at, id`, spaceID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Machine
+	for rows.Next() {
+		m, err := scanMachine(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// CountWorkingMachines is how many machines of a space are neither revoked nor switched off.
+func (s Store) CountWorkingMachines(ctx context.Context, spaceID string) (int, error) {
+	var n int
+	err := s.q.QueryRow(ctx, `SELECT COUNT(*) FROM machines WHERE space_id = ? AND revoked_at IS NULL AND disabled_at IS NULL`, spaceID).Scan(&n)
+	return n, err
+}
+
 // UnclaimedLocalMachine is the local machine that registered into no space yet, if any.
 func (s Store) UnclaimedLocalMachine(ctx context.Context) (Machine, error) {
 	return scanMachine(s.q.QueryRow(ctx, `SELECT `+machineCols+` FROM machines WHERE space_id IS NULL AND via = 'local' AND revoked_at IS NULL ORDER BY created_at DESC, id LIMIT 1`))
@@ -324,3 +349,29 @@ func (s Store) SetEnvNames(ctx context.Context, machineID string, names []string
 
 // IsNotFound says whether err is the "no such row" error.
 func IsNotFound(err error) bool { return errors.Is(err, sql.ErrNoRows) }
+
+// TrustMachine records that by accepted the machine's page running on the hub's own origin (HRN-762).
+func (s Store) TrustMachine(ctx context.Context, machineID, by string, at time.Time) error {
+	_, err := s.q.Exec(ctx, `INSERT INTO machine_trust (machine_id, trusted_by, trusted_at) VALUES (?, ?, ?)
+		ON CONFLICT (machine_id) DO UPDATE SET trusted_by = excluded.trusted_by, trusted_at = excluded.trusted_at`, machineID, by, Ms(at))
+	return err
+}
+
+// UntrustMachine takes the trust back; a machine that had none is not an error.
+func (s Store) UntrustMachine(ctx context.Context, machineID string) error {
+	_, err := s.q.Exec(ctx, `DELETE FROM machine_trust WHERE machine_id = ?`, machineID)
+	return err
+}
+
+// MachineTrust is who trusted the machine and when; ok is false for a machine nobody trusted.
+func (s Store) MachineTrust(ctx context.Context, machineID string) (by string, at time.Time, ok bool, err error) {
+	var ms int64
+	err = s.q.QueryRow(ctx, `SELECT trusted_by, trusted_at FROM machine_trust WHERE machine_id = ?`, machineID).Scan(&by, &ms)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", time.Time{}, false, nil
+	}
+	if err != nil {
+		return "", time.Time{}, false, err
+	}
+	return by, fromMs(ms), true, nil
+}

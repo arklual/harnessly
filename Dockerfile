@@ -89,12 +89,20 @@ RUN apt-get update \
 # ffmpeg. They are in the image by default; --build-arg DESIGN_TOOLS=0 leaves them out (about 400 MB less). The board
 # engine is never in the image: each machine fetches it with its owner's own account (docs/design-engine.md).
 ARG DESIGN_TOOLS=1
+# The render kit is pinned (HRN-744): deploy/renderkit/versions.env holds the version patterns of Chromium, ffmpeg and the
+# fonts, and the image installs exactly those (`apt-get install pkg=PATTERN`); a pattern that no longer matches fails
+# the build instead of silently drawing with another Chromium. `harnessly doctor render` is the check (docs/render-kit.md).
+COPY deploy/renderkit/versions.env /usr/share/harnessly/render-kit.env
 RUN if [ "$DESIGN_TOOLS" = 1 ]; then \
-      apt-get update \
-   && apt-get install -y --no-install-recommends chromium ffmpeg xvfb x11vnc websockify fonts-liberation fonts-noto-color-emoji \
+      . /usr/share/harnessly/render-kit.env \
+   && apt-get update \
+   && apt-get install -y --no-install-recommends "chromium=${RENDER_KIT_CHROMIUM}" "ffmpeg=${RENDER_KIT_FFMPEG}" \
+        "fonts-liberation=${RENDER_KIT_FONTS_LIBERATION}" "fonts-noto-color-emoji=${RENDER_KIT_FONTS_EMOJI}" xvfb x11vnc websockify \
    && rm -rf /var/lib/apt/lists/*; \
     fi
 # A container gives an unprivileged user no namespaces for Chromium's own sandbox: the container is the boundary.
+# The container explicitly disables Chrome sandboxing; the host installer never makes this choice.
+# The agent browser uses the packaged Chromium and Xvfb through a private debugging pipe.
 ENV RUNTIME_DESIGN_CHROME_ARGS=--no-sandbox \
     RUNTIME_BROWSER_CHROME_ARGS=--no-sandbox
 # --- end of design tools ---------------------------------------------------------------------------------------------
@@ -143,14 +151,15 @@ USER agent
 # four systems a machine can be, and the installer. /dl/manifest.json is made by the hub from the files it finds.
 FROM build AS build-hub
 ARG VERSION=dev
-# `pnpm build` of the web stage builds the hub page too (web/dist-hub): one install and one type check for both.
+# `pnpm build` of the web stage builds the hub page too (web/dist-hub): one install and one type check for both. The hub
+# carries the runtime's page as well (web/dist, the webui tag): the fleet's workspace at /agents/.
 COPY --from=web /src/web/dist-hub ./web/dist-hub
 # The hub and the four systems a machine can be build side by side: one after another they took four minutes.
 RUN set -e; \
     hubflags="-s -w -X github.com/ly-solutions/harnessly/internal/hub/buildinfo.Version=${VERSION}"; \
     ldflags="-s -w -X github.com/ly-solutions/harnessly/internal/agent.BuildVersion=${VERSION} -X github.com/ly-solutions/harnessly/internal/hlcli.Version=${VERSION}"; \
     mkdir -p /out/dist; \
-    go build -trimpath -tags hubui -ldflags "$hubflags" -o /out/hub ./cmd/hub & pids="$!"; \
+    go build -trimpath -tags "hubui webui" -ldflags "$hubflags" -o /out/hub ./cmd/hub & pids="$!"; \
     for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do \
       os=${target%/*}; arch=${target#*/}; \
       ( GOOS=$os GOARCH=$arch go build -trimpath -tags webui -ldflags "$ldflags" -o /out/dist/runtime-$os-$arch ./cmd/runtime \

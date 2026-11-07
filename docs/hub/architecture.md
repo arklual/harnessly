@@ -53,6 +53,7 @@ flowchart LR
 | --- | --- | --- |
 | hub | `cmd/hub`, `internal/hub/...` | accounts and sign-in, spaces and invites, machine registry, agent links, the runtime proxy, the installer and binaries, the hub UI's files |
 | hub UI | `web/app/hub`, built into `web/dist-hub`, embedded into the hub with the `hubui` tag | sign-in, the onboarding of the mockup «Инициализация», a space's home and settings |
+| workspace | the runtime's page (`web/dist`, the `webui` tag) served by the hub at `/agents/`, `internal/hub/proxy/workspace.go` | with `runtime.fleet`: one workspace for every machine the person may open; its API goes to `?machine=` or the home machine |
 | agent | `cmd/agent`, `internal/agent` | unchanged link protocol v1, plus protocol 2: registration, signed dial, preflight with disk and RAM, agent install, logins, provider checks, proxy, sealed keys, runtime sessions, local policy and kill switch |
 | runtime | `cmd/runtime` | unchanged; started by the installer under the base path `/m/<machine id>` with `RUNTIME_HUB_URL` set |
 | installer | `deploy/install/install.sh`, served by the hub at `/install` | downloads the binaries from the hub, sets up the profile, registers the machine, starts the services |
@@ -74,8 +75,9 @@ frames are protocol v1 as it is today (request with `id` → one response, event
 frames); protocol 2 only adds operations and events ([api.md, agent link](api.md#agent-link-protocol-2)).
 
 The hub keeps the links in memory, one per machine; a second connection of the same machine replaces the first
-(close code 4011). That makes the hub **one replica**, as the closed cluster's gateway is today. Several replicas need a
-link directory (who holds which machine) and a hop between replicas; that is after launch.
+(close code 4011). That makes the hub **one replica** by default. With `HUB_REPLICAS=on` the links get an owner, a lease
+and a fencing token in a directory in Postgres, and a request for a machine on another replica goes to its owner over an
+internal hop: [replicas.md](replicas.md).
 
 ### Reaching a runtime through the hub
 
@@ -125,7 +127,7 @@ person's cookie, so a compromised machine could act as the person in the hub. Tw
   `check-config` prints it, and the docs say so. The hub enforces the trust it asks for: in this mode `proxy.admit` and
   `GET /api/machines/<id>/open` refuse (403 `machine_untrusted`, with the explanation to set `HUB_RUNTIME_DOMAIN`) every
   machine whose creator (`machines.created_by`) is not an instance administrator, as `adminFor` computes it, however
-  open `HUB_SIGNUP` is. A member can make a space and a machine and invite an administrator in; without this the
+  open `HUB_SIGNUP` is, unless the owner of the machine's space has trusted it (`HUB_MACHINE_TRUST=on`, `machine_trust`). A member can make a space and a machine and invite an administrator in; without this the
   machine's script would act as that administrator on the hub's origin. It cannot be sandboxed: a `Content-Security-Policy: sandbox` without
   `allow-same-origin` gives the page an opaque origin, which sends no cookies, and the runtime would not work with it.
 
@@ -138,8 +140,11 @@ not the machine's), unless it is a GET/HEAD navigation of a whole page (`Sec-Fet
 page of another site cannot show a machine under its buttons. The sockets (`/ws`) are refused before the upgrade by the
 same check. Browsers without Fetch Metadata are left with the `Origin` check, which is the reason to give machines a registrable domain of their own.
 
-The runtime's preview slots (its extra ports) are not carried by the hub in this version: the installer sets
-`RUNTIME_PREVIEW_LISTEN=off`. Boards and artifacts integrations work as before when configured on the runtime.
+The runtime's preview goes by path behind the hub (the installer sets `RUNTIME_PREVIEW_MODE=path`):
+`/m/<machine>/__pv/<slot>-<key>/…`. The hub passes these paths without its session and its cross-site check, since the
+previewed page runs sandboxed on an opaque origin and sends neither; the key in the address, made by the runtime for a
+signed-in person's open, is what the runtime admits. Only the previewed target's own cookies (`__t_…`, scoped under the
+machine's `/__pv/`) travel, both ways. A frame that reloads past its prefix gets a page that asks the pane to reopen it. Boards and artifacts integrations work as before when configured on the runtime.
 
 ### Hub ↔ runtime, everything else
 
@@ -353,6 +358,6 @@ One binary, one schema. What changes is configuration:
 | SSH to private addresses | refused; `HUB_SSH_ALLOW_PRIVATE=on` allows | refused |
 | Container profile | when `HUB_CONTAINER_IMAGE` is set | when `HUB_CONTAINER_IMAGE` is set |
 
-Not in this version (named so nobody stubs them): conversation projection into the database, several hub replicas,
+Not in this version (named so nobody stubs them): conversation projection into the database,
 agent self-update (re-run the install command), Teleport, «Наша ВМ», signed release artefacts beyond SHA-256 over TLS,
 bubblewrap around agent launches, captcha, recovery codes, SAML/SCIM, Gemini.

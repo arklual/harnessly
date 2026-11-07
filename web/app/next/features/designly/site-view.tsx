@@ -1,6 +1,7 @@
 // An open design as the design draws it (.hx-site): a browser with the design's pages in tabs, its bar — history,
 // the address with the pages, the device and size, more — and the page itself in the chosen viewport, in a case when
 // the device has one. The page is the board on the machine's library server, opened in a preview slot of its own.
+import { tourSignal } from '@/next/stores/tour';
 import { ChatTerminalSlotContext } from '@/next/features/terminal/chat-terminal';
 import {
   pageDownloads,
@@ -156,7 +157,8 @@ export interface ISiteAccess {
   /** «Поделиться» for a person who manages, «Запросить правку» for one who may only look. */
   label: string;
   onOpen: () => void;
-  /** The person manages the project: a deck opens its own share popover instead of the dialog. */
+  /** A deck or a video opens its older share popover instead of the dialog: only where the gateway has no one dialog
+   *  (HRN-675, stage «д»). */
   manage?: boolean;
 }
 
@@ -177,12 +179,12 @@ export interface ISiteGuest {
 
 /** The switch between looking at the design and editing it, in the bar (the one place it stands on both sizes). */
 export interface ISiteMode {
-  /** What the screen is in: «Редактирование макета» while editing, «Макет» while looking. */
+  /** What the screen is in, said alone where there is no switch: «Редактирование макета» or «Макет». */
   state: string;
   editing: boolean;
-  /** The way to the other mode: «Редактировать» or «Запросить доступ» while looking (loud), «Просмотр» while
-      editing (quiet); null: there is none. */
-  action: { label: string; icon: string; onClick: () => void } | null;
+  /** The way to the other mode (the switch's other part); null: there is none, the mode is a label. ask: editing is
+      not allowed, its part asks for access. */
+  action: { onClick: () => void; ask: boolean } | null;
 }
 
 export interface ISiteViewProps {
@@ -439,6 +441,14 @@ const SiteView = ({
   const current = tabs.find((x) => x.id === tab) ?? tabs[0];
   const pagePath = current?.hist[current.hi] ?? null;
   const page = pages.find((p) => p.path === pagePath) ?? null;
+  // The hands-on tour waits for these (stores/tour.ts): the page, the device and the mode the person turned to.
+  useEffect(() => {
+    if (pagePath) tourSignal(`site:page:${pagePath}`);
+  }, [pagePath]);
+  useEffect(() => tourSignal(`site:device:${deviceId}`), [deviceId]);
+  useEffect(() => {
+    if (mode?.editing) tourSignal('site:edit');
+  }, [mode?.editing]);
   // The address reads the page and where it is; a site named by its own address shows it once.
   const addrName = page?.name ?? title;
   const addrPath = pagePath ? `${title}/${pagePath}` : title;

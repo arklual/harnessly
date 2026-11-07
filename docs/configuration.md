@@ -28,6 +28,7 @@ it stays with the previous runtime.
 | `AGENT_AUDIENCE`, `AGENT_DIAL_AUDIENCE` | `agent`, `ingest` | token audiences for each direction |
 | `RUNTIME_PORT`, `FILES_PORT` | `0` | the runtime's API and the disk service on loopback; `0` — not here |
 | `AGENT_RUNTIME_API` | `/api/agent` | prefix of the runtime routes the agent calls |
+| `AGENT_RUNTIME_PLATFORM_API` | `/api/platform` | prefix of the runtime platform routes a hub's design ops go to (`design/access`, `design/guest-token`) |
 | `AGENT_RUNTIME_STATUS`, `AGENT_RUNTIME_SYNC` | `/api/status`, `/api/sync` | the runtime's sockets |
 | `AGENT_RUNTIME_STATE_CHANGED` | `$AGENT_RUNTIME_API/state-changed` | where the runtime hears about a layout the cluster wrote |
 | `AGENT_RUNTIME_COOKIE` | `session-token` | session cookie name the runtime checks |
@@ -42,6 +43,9 @@ it stays with the previous runtime.
 | `AGENT_HUB_OBSERVE_FILE` | — | a closed cluster's agent that a hub should also see: the machine.json of that hub, registered into a folder of its own (`AGENT_MACHINE_FILE=$AGENT_DATA_DIR/hub/machine.json harnessly-agent register …`). The agent keeps its cluster link and dials the hub besides; the hub sees the machine, its agents, preflight and spend, under a policy that allows nothing else (no tunnel, keys, logins, installs or limits); it does take the environment list of the hub (skills, MCP servers, references) into its folder. No file yet: no link. Ignored when the agent is a hub's machine already |
 | `AGENT_POLICY_FILE` | `/etc/harnessly/policy.toml` if it exists, else `~/.config/harnessly/policy.toml` | the local policy the hub cannot change |
 | `AGENT_ENV_DIR` | `$AGENT_DATA_DIR/agent-env` | the env files agent launches source: keys, delivered secrets, the proxy (the runtime reads the same variable) |
+| `AGENT_RUNTIME_PEERS` | `<runtime base>/api/peers` | the runtime's inbox and directory of messages between machines ([hub/peers.md](hub/peers.md)) |
+| `AGENT_HUB_PEERS` | — | `on` lets an observe link (`AGENT_HUB_OBSERVE_FILE`) carry messages between machines; a hub's own machine follows the policy's `peers` |
+| `AGENT_HUB_DESIGN` | — | `on` lets an observe link keep the access to the machine's designs: the snapshot, the guest tokens and tunnels to the guest read of a shared design only ([hub/design-access.md](hub/design-access.md)) |
 | `AGENT_WORK_DIR` | `$RUNTIME_WORKSPACE_DIR`, else the home | the folder the agent's sign-in and status commands run in |
 
 Registered with a hub (`harnessly-agent register`), the agent dials it instead of a cluster: `AGENT_CLUSTER_URL` and
@@ -80,6 +84,7 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_API_GUIDE_FILE` | the CLI's API guide served at `/api/cli/api-guide` (default `runtime-static/api-guide.md` beside `RUNTIME_RELEASE_FILE`; no file: the previous runtime's) |
 | `RUNTIME_REACT_SCAN_FILE` | the render inspector script a developer's page may ask for at `/api/react-scan` (unset: none) |
 | `RUNTIME_LAYOUT_KEY` | the runtime config's field holding the workspace's column widths (default `layout`) |
+| `RUNTIME_PEER_RELAY_URL` | the relay of messages to other machines' agents: on a hub's machine its agent, `http://127.0.0.1:<AGENT_PORT>/peers` ([hub/peers.md](hub/peers.md)); unset: messages stay on this machine |
 | `RUNTIME_OWNER_EMAIL` | the owner of automations when the runtime config names none (`automationOwnerEmail`) |
 
 ### tmux, tabs and agents
@@ -141,6 +146,8 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_GITLAB_HOSTS`, `RUNTIME_TASK_KEY_RE`, `RUNTIME_TASK_EXAMPLES` | GitLab servers (comma-separated) and the tracker's task keys a pane tab may show; a `!12` in a chat opens a merge request only of these servers, which are asked with the tokens below whether it exists |
 | `RUNTIME_GITLAB_API_ORIGIN` | for tests: the origin the GitLab API is read from instead of `https://<host>` |
 | `RUNTIME_TRACKER_URL`, `RUNTIME_TRACKER_HOSTS`, `RUNTIME_TRACKER_KEYS` | the issue tracker's origin (also listed as the read-only connection `env-tracker`, see [connections](connections.md)), the hosts its issue links use (comma-separated) and its project keys (comma-separated; unset: the alternatives of `RUNTIME_TASK_KEY_RE` when it is the plain `^(KEY\|KEY)-…` form), by which the conversation sources tell issues apart |
+| `RUNTIME_APPS_INTERNAL_HOSTS`, `RUNTIME_APPS_CA_FILE` | the internal hosts the apps' MCP calls (a view's `hl.tools.call`, a Sinopia check) may reach besides public ones: names and `*.suffix`es, comma-separated, whose addresses may be private, loopback or shared and which may be plain `http://` (link-local stays closed); and a PEM file of the organization's root certificates added to the system's |
+| `RUNTIME_APPS_REQUIRE_WALL` | `1`: a chat with apps does not start where the operating system's wall around the apps cannot be made (no bubblewrap, user namespaces refused); the chat says why and the command that puts it right. Unset: the chat starts without the wall and says so |
 | `RUNTIME_ICON_USER_AGENT` | the User-Agent of site icon requests |
 | `RUNTIME_NOTIFY_BOT_TOKEN` | a self-hosted installation's own shared Telegram bot: the runtime reads its messages (a /start with the one-time code links the person's chat, /stop forgets it) and sends through it. Unset: the cloud's shared bot through the machine agent, if the cloud has one |
 | `RUNTIME_NOTIFY_OWN_BOTS` | bots of the person's own by token in Settings → Notifications: `auto` (default) only while there is no shared bot, `on` always, `off` never |
@@ -189,6 +196,8 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_DESIGN_CHROME` | the headless browser a check drives (unset: the usual places, then `chromium`, `google-chrome` and the like on `PATH`) |
 | `RUNTIME_DESIGN_CHROME_ARGS` | extra switches for that browser, space separated (the container image sets `--no-sandbox`) |
 | `RUNTIME_DESIGN_FFMPEG` | the ffmpeg of video exports and recordings (unset: `ffmpeg` on `PATH`) |
+| `RUNTIME_DESIGN_FFPROBE` | the ffprobe of `harnessly doctor render` (unset: next to ffmpeg, else `PATH`) |
+| `RUNTIME_DESIGN_READY_PROBE` | `1`: the design engine's `ready` in the API is the result of `harnessly doctor render` (cached), not "always true" ([render kit](render-kit.md)) |
 | `RUNTIME_CLI_NAME` | the command agents are told to run (`<cli> design check …`, the DevTools hints; default `harnessly`) |
 | `RUNTIME_DESIGN_TAG`, `RUNTIME_DESIGN_HISTORY_EMAIL` | what this runtime writes into shared places (the history's author and markers, a check's temporary profile; default `harnessly-design`) and the history's author address (default `design@localhost`) |
 | `RUNTIME_DESIGN_SHARED_DIR` | the team's shared library on the machines, named in the library's rules file (default `/srv/design`) |
@@ -211,6 +220,7 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_PREVIEW_SELF_IPS` | the machine's public addresses no interface carries (behind NAT), comma-separated |
 | `RUNTIME_PREVIEW_BRIDGE_FILE` | the page bridge script injected into previewed pages (unset: a standalone runtime takes `preview-bridge.js` of its web build, `RUNTIME_WEB_DIR` or the embedded one; a gate sends those requests to the previous runtime) |
 | `RUNTIME_PREVIEW_LISTEN` | standalone only: `host:port` of the first of the 8 preview slot listeners, the other 7 take the next ports (default: the gate's host and the 8 ports after its port, so `8023`–`8030` next to `8022`); `off` turns the preview off. See [the preview without a gateway](deploy.md#the-preview-without-a-gateway) |
+| `RUNTIME_PREVIEW_MODE` | standalone only: how the preview's slots are reached — `auto` (default: public origins when named, the slot ports for a plain-http page, else by path), `ports`, `origins`, or `path`: under `<base>/__pv/<slot>-<key>/` of the page's own origin, no extra names, ports or certificates. See [the preview without subdomains](deploy.md#the-preview-without-subdomains-one-host-one-certificate) |
 | `RUNTIME_PREVIEW_PUBLIC_ORIGINS` | standalone only: the 8 origins a reverse proxy serves the slots at, comma-separated, in slot order (`https://p1.example.com,...`); needed when the page is opened over https |
 | `RUNTIME_WORKTREES_ROOT` | the git worktrees folder whose dev servers the pane lists (default `~/.worktrees`) |
 
@@ -329,3 +339,52 @@ tab, issue and pull request links show as chips with their state.
 | `RUNTIME_GITHUB_HOST` | the web host, default `github.com`; for GitHub Enterprise its host (the API is then `https://<host>/api/v3`) |
 | `RUNTIME_GITHUB_API` | the REST API root when it is elsewhere |
 | `RUNTIME_GITHUB_REPOS` | repositories the page may read, `owner/repo` or `owner/*`, comma separated; empty allows any |
+
+### Agent browser
+
+The agent browser starts lazily with a project-specific profile, separate from the VNC browser.
+Its detached `browser-host` process keeps Chrome alive across runtime restarts. Managed
+profiles live in `<data>/agent-browser/profiles/<id>/chrome`; metadata and the bounded
+`host.log` live beside that directory. Private sockets live in `<data>/agent-browser/run`,
+with a private hashed directory under `/tmp` when the Unix socket path would be too long.
+The runtime service must use `KillMode=process` to preserve the host on restart.
+
+| Variable | Meaning |
+| --- | --- |
+| `RUNTIME_BROWSER` | `off` disables the agent browser; unset enables lazy startup |
+| `RUNTIME_BROWSER_CDP` | external Chrome HTTP debugging address, e.g. `http://127.0.0.1:9333`; uses a WebSocket attached profile without launching or stopping processes; unset uses the private host pipe |
+| `RUNTIME_BROWSER_CHROME` | optional Chrome executable; otherwise searches system Chrome/Chromium, macOS applications, then the pinned cache; downloads on first use. Snap is the last resort and must pass a private-pipe probe |
+| `RUNTIME_BROWSER_DOWNLOAD` | `off` forbids automatic downloads; system browsers and the verified installed cache remain usable |
+| `RUNTIME_BROWSER_CHROME_URL` | full archive URL for an internal mirror; the pinned SHA-256 is still mandatory |
+| `RUNTIME_BROWSER_MODE` | `auto` (default), `xvfb`, or `headless`; auto uses a private Xvfb when available, otherwise `--headless=new` |
+| `RUNTIME_BROWSER_CHROME_ARGS` | extra whitespace-separated Chrome arguments, also used by the VNC browser; managed agent profiles follow the Settings → Browser sandbox preference, and `--no-sandbox` here turns their sandbox off as well (the container image sets it) |
+| `RUNTIME_BROWSER_IDLE` | opt-in idle shutdown as a Go duration, e.g. `30m`; unset or `0` disables it. A profile with no viewers or calls stops and restores tabs on next use. Sites that keep you signed in only until the browser closes will ask you to sign in again. Idle shutdown is disabled by default |
+
+Profiles and machine-local project/chat permissions are stored atomically in
+`<data>/agent-browser/profiles.json` with mode `0600`. Each project gets its own managed profile on first use.
+Chats without a project use the existing `common` directory. Sharing requires a person to grant access through
+Settings → Browser, project settings, or a `chrome_request_profile` card. MCP and CLI share the same permission
+checks; `chrome_profiles` and `chrome_use_profile` never enumerate other projects' profile names.
+
+Settings → Browser can copy an existing Chrome user-data folder after its Chrome has stopped. Every import shows an explicit warning that cookies depending on a system key store may require signing in again;
+managed profiles use
+`--password-store=basic`. The sandbox switch is an explicit fallback for machines without a usable sandbox,
+affects new managed launches, and never changes the externally owned browser of an attached profile.
+
+### Browser preparation and diagnostics
+
+The runtime pins Chrome for Testing 157.0.8103.38 for Linux and macOS on amd64/arm64. Archives install atomically
+under `<data>/agent-browser/chrome/<version>/` after SHA-256 verification. Interrupted downloads restart from zero;
+profiles and runtime processes share a download lock. Old versions are removed only after their browser hosts exit;
+active hosts retain a shared lease on their Chrome resources.
+
+The first request starts preparation. Panels use `Manager.ReadyFor(ctx, conv)` before `InstanceFor`: `preparing` includes
+`progress` (0–100) and `hint`; retry in 20 seconds. The panel receives the same status until ready. Readiness `up` means
+the executable passed its pipe/renderer probe; a profile still starts through `InstanceFor`. A failed preparation
+reports `error` with a copyable `command`. After a system repair, `Ready` retries once 15 seconds have passed;
+`Manager.Retry(ctx)` or the panel socket command `{t:"browser.retry"}` retries immediately. No runtime restart is
+needed for system repairs. Changing the service environment still requires restarting the runtime.
+
+Settings → machine checks includes `agent_browser`: executable, version, Xvfb/headless and sandbox. Opening checks
+does not download Chrome. Missing Xvfb selects headless in `auto`; explicitly requesting `xvfb` requires it installed.
+`--no-sandbox` is never silently added. See [deployment](deploy.md#browser-sandbox) for sandbox remedies.

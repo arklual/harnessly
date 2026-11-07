@@ -31,8 +31,10 @@ type Act struct {
 	DY     int    `json:"dy"`
 	MS     int    `json:"ms"`
 	Submit bool   `json:"submit"`
-	Tool   string `json:"tool"`
-	Input  string `json:"input"`
+	// Event is what a wait is for on a video or audio: ended, playing or paused.
+	Event string `json:"event"`
+	Tool  string `json:"tool"`
+	Input string `json:"input"`
 	// Host is the site the person let the agent act on: a page that moved to another site since is not acted on.
 	Host string `json:"host"`
 	// x, y: the point of a hit check, the browser's own.
@@ -84,7 +86,12 @@ func actFail(id, text string) Acted { return Acted{ID: id, OK: false, Text: text
 
 // Act runs one action on the page and never fails loudly: a page that breaks it answers with words.
 func (t *Tab) Act(ctx context.Context, a Act) Acted {
-	ctx, cancel := context.WithTimeout(ctx, actTimeout)
+	timeout := actTimeout
+	if a.Op == "wait" && a.Event != "" {
+		// The end of a clip may be far off: such a wait has its own time on top.
+		timeout += time.Duration(a.MS) * time.Millisecond
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	before, _ := t.Info()
 	if why := offSite(before.URL, a.Host); why != "" {
@@ -99,7 +106,7 @@ func (t *Tab) Act(ctx context.Context, a Act) Acted {
 		return text
 	}
 	switch a.Op {
-	case "snapshot", "wait", "select", "locate", "tools", "call":
+	case "snapshot", "read", "wait", "select", "locate", "tools", "call":
 		r, err := t.script(ctx, a)
 		if err != nil {
 			return actFail(a.ID, err.Error())
@@ -350,6 +357,9 @@ func (t *Tab) script(ctx context.Context, a Act) (scriptResult, error) {
 	case "hit":
 		arg["x"], arg["y"] = a.x, a.y
 	case "wait":
+		if a.Event != "" {
+			arg["event"] = a.Event
+		}
 		if a.Text != "" {
 			arg["text"] = a.Text
 		}

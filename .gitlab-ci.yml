@@ -302,6 +302,122 @@ test:
     - tools/ci/shard-go.sh "$CI_NODE_INDEX" "$CI_NODE_TOTAL" > /tmp/pkgs
     - go test -race -count=1 $(cat /tmp/pkgs)
 
+# HRN-735: an external machine adapter, a separate process, survives the update of the hub from the merge request's base
+# (build N) to the tree under test (N+1), neither edited in between. Heavy (builds the hub twice), so one job.
+adapter-upgrade:
+  extends: .hl-go
+  stage: verify
+  variables:
+    GIT_DEPTH: "0" # build N is the base of the merge request
+  script:
+    - go mod download
+    - tools/ci/adapter-upgrade.sh
+
+# HRN-757: the acceptance of a public release. On a release tag only: a clean install of the hub (the previous tag is
+# build N, this tag is N+1) and of the example extension pack, sign-in, organization, machine, agent, the update and the
+# rollback (internal/hub/acceptance, docs/extensions/build-your-pack.md). Node 22 runs the pack's TypeScript adapters.
+acceptance-pack:
+  extends: .hl-go
+  stage: verify
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+    - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+  variables:
+    GIT_DEPTH: "0" # the previous release tag is build N
+    NODE_VERSION: "22.12.0"
+  script:
+    # .tar.gz, not .tar.xz: the Go image has no xz (the first tag pipeline, v0.16.147, died here)
+    - curl -sSfL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.gz" | tar -xz -C /tmp
+    - export PATH="/tmp/node-v${NODE_VERSION}-linux-x64/bin:$PATH"
+    - go mod download
+    - tools/ci/acceptance-pack.sh
+
+# The hub's files in a bucket, against a real MinIO (the `test` jobs skip these tests: no HUB_TEST_S3_ENDPOINT there).
+# The service runs next to the job on the cluster runner, so it answers on localhost. Pinned: bitnamilegacy keeps the
+# MinIO release 2025.5.24 on docker.io (minio/minio itself is no longer published there).
+minio-test:
+  extends: .hl-go
+  stage: verify
+  services:
+    - name: docker.io/bitnamilegacy/minio:2025.5.24
+      alias: minio
+  variables:
+    MINIO_ROOT_USER: hubtest
+    MINIO_ROOT_PASSWORD: hubtest-secret
+    HUB_TEST_S3_ENDPOINT: http://localhost:9000
+    HUB_TEST_S3_ACCESS_KEY: hubtest
+    HUB_TEST_S3_SECRET_KEY: hubtest-secret
+  script:
+    - go mod download
+    - for i in $(seq 1 60); do curl -sf "$HUB_TEST_S3_ENDPOINT/minio/health/live" >/dev/null && break; sleep 1; done
+    - curl -sf "$HUB_TEST_S3_ENDPOINT/minio/health/live" >/dev/null || { echo "MinIO did not come up"; exit 1; }
+    - go test -race -count=1 -run 'MinIO|TestHubFilesInS3|TestStorageMigrate' ./internal/sites/ ./internal/hub/api/ ./cmd/hub/
+
+# The hub's migrations against a real Postgres and two PgBouncers in transaction mode (HRN-738): the replicas that migrate
+# at once, the schema option, the checks after the migrations. `test` runs the same package without them (they skip).
+# The services share the job's network namespace on the k8s runners, so they are on localhost.
+hub-db:
+  extends: .hl-go
+  stage: verify
+  services:
+    - name: docker.io/library/postgres:17
+      alias: postgres
+      variables:
+        POSTGRES_PASSWORD: hubtest
+        POSTGRES_DB: hub
+    # Two PgBouncers: one that tracks search_path (track_extra_parameters, PgBouncer 1.22+) and one that ignores it.
+    - name: docker.io/edoburu/pgbouncer@sha256:8638aa563607256d3c7440437534195f1066a92b68015d89ae9d6b935b444a6d
+      alias: pgbouncer
+      entrypoint: [sh, -c]
+      command:
+        - |
+          printf '"postgres" "hubtest"\n' > /tmp/userlist.txt
+          mkini() { printf '[databases]\nhub = host=127.0.0.1 port=5432 auth_user=postgres\n[pgbouncer]\nlisten_addr = 0.0.0.0\nlisten_port = %s\nauth_file = /tmp/userlist.txt\nauth_type = scram-sha-256\npool_mode = transaction\nmax_client_conn = 200\ndefault_pool_size = 5\nignore_startup_parameters = %s\ntrack_extra_parameters = IntervalStyle, search_path\nunix_socket_dir =\n' "$1" "$2" > "/tmp/pgb-$1.ini"; }
+          mkini 6432 'extra_float_digits, search_path'
+          mkini 6433 extra_float_digits
+          /usr/bin/pgbouncer /tmp/pgb-6432.ini &
+          exec /usr/bin/pgbouncer /tmp/pgb-6433.ini
+  variables:
+    HUB_TEST_POSTGRES_URL: postgres://postgres:hubtest@localhost:5432/hub?sslmode=disable
+    HUB_TEST_PGBOUNCER_PLAIN_URL: postgres://postgres:hubtest@localhost:6432/hub?sslmode=disable
+    HUB_TEST_PGBOUNCER_URL: postgres://postgres:hubtest@localhost:6433/hub?sslmode=disable
+    FF_NETWORK_PER_BUILD: "0"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: [internal/hub/store/**/*, internal/hub/config/**/*, cmd/hub/**/*, .gitlab-ci.yml, go.mod]
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+  script:
+    - go mod download
+    - |
+      for i in $(seq 1 60); do (echo > /dev/tcp/localhost/5432) 2>/dev/null && (echo > /dev/tcp/localhost/6433) 2>/dev/null && break; sleep 1; done
+    - go test -count=1 -race ./internal/hub/store
+
+# The server safe's client against OpenBao and HashiCorp Vault in dev mode, as the public GitHub CI does (job
+# vault-compat): KV v1 and v2, a token, AppRole under a narrow policy. Only for a change of the safe.
+vault-compat:
+  extends: .hl-go
+  stage: verify
+  parallel:
+    matrix:
+      - KV_IMAGE: docker.io/openbao/openbao:2.3.1
+      - KV_IMAGE: docker.io/hashicorp/vault:1.20.0
+  services:
+    - name: $KV_IMAGE
+      alias: kv
+      command: [server, -dev, -dev-root-token-id=dev-root, -dev-listen-address=0.0.0.0:8200]
+  variables:
+    VAULTKV_TEST_ADDR: http://kv:8200
+    VAULTKV_TEST_ROOT_TOKEN: dev-root
+    SKIP_SETCAP: "true"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: [internal/secrets/**/*, cmd/runtime/safe_backend.go, .gitlab-ci.yml]
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+  script:
+    - go mod download
+    - for _ in $(seq 60); do curl -sf "$VAULTKV_TEST_ADDR/v1/sys/health" >/dev/null && break; sleep 1; done
+    - go test -count=1 -run Real -v ./internal/secrets/vaultkv
+
 # The same linter and version as the public GitHub CI (.github/workflows/lint.yml), so its main stays green.
 golangci:
   extends: .hl-go
@@ -345,6 +461,48 @@ oss-leak-check:
     - git branch -D oss/ci-check 2>/dev/null || true
     - OSS_BASE=HEAD OSS_BRANCH=oss/ci-check OSS_AUTHOR_NAME=ci OSS_AUTHOR_EMAIL=ci@example.com GITLEAKS=/tmp/gitleaks tools/oss-export.sh HEAD
 
+# Every server path the page calls has a route in the public hub or runtime, or is listed (with its capability and the
+# task that closes it) in tools/web-routes-known.json (HRN-737). Plain node, no install: it reads the sources.
+web-routes:
+  extends: .hl-job
+  stage: verify
+  image: docker.io/node:22-bookworm
+  cache: []
+  variables:
+    GIT_DEPTH: "1"
+  script:
+    - node tools/web-routes-check.mjs
+
+# The render kit on a Debian bookworm base like the image's (HRN-744): installs the pinned Chromium, ffmpeg and fonts from
+# deploy/renderkit/versions.env with the same apt command as the Dockerfile, and `harnessly doctor render` must draw a
+# real picture and a 2 s video. Not allowed to fail: a pin that no longer installs, or a Chromium that draws nothing,
+# is found here and not on a customer's machine.
+render-doctor:
+  extends: .hl-go
+  stage: verify
+  cache: []
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - deploy/renderkit/**/*
+        - deploy/install/**/*
+        - Dockerfile
+        - internal/design/**/*
+        - internal/hlcli/**/*
+        - .gitlab-ci.yml
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+  script:
+    - . deploy/renderkit/versions.env
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends "chromium=${RENDER_KIT_CHROMIUM}" "ffmpeg=${RENDER_KIT_FFMPEG}" "fonts-liberation=${RENDER_KIT_FONTS_LIBERATION}" "fonts-noto-color-emoji=${RENDER_KIT_FONTS_EMOJI}" >/dev/null
+    - go build -o /tmp/harnessly ./cmd/harnessly
+    # The container is the boundary: no user namespaces for Chromium's own sandbox (the image sets the same).
+    - RUNTIME_DESIGN_CHROME_ARGS=--no-sandbox /tmp/harnessly doctor render
+    - RUNTIME_DESIGN_CHROME_ARGS=--no-sandbox /tmp/harnessly doctor render --json | tee /tmp/doctor.json
+    - grep -q '"ok":true' /tmp/doctor.json
+    # The versions step must see no difference: the kit is what the pins say.
+    - '! grep -q RND-401 /tmp/doctor.json'
+
 # The web page, in jobs that run side by side (one job took ten to fourteen minutes: lint 134 s, types 58 s, tests 289 s).
 # The hub image builds the page itself; these keep a red page from reaching the candidate.
 web-eslint:
@@ -376,12 +534,140 @@ web-bench:
   script:
     - pnpm exec vitest run app/next/core/bench.test.tsx
 
+# The hub's journey in a browser on a real hub (Postgres), agent and runtime, one job per cell of the matrix (HRN-761):
+# cloud (machines at <id>.<domain>), selfhosted (invite-only signup, a fake OpenID Connect provider, path mode), installer
+# (the hub's defaults only) and dev (what the repository's own start gives). A failed step leaves its screenshot, the
+# trace and the logs of the hub, runtime and agent in the artifacts. The real installer (root, systemd) is not run here:
+# the agent registers with the code the hub gives, which is what the installer does underneath.
+hub-journey:
+  extends: .hl-job
+  stage: verify
+  image: docker.io/golang:1.26.5-bookworm
+  timeout: 30m
+  allow_failure: true # until the matrix has run clean on main for a while; then drop this line
+  parallel:
+    matrix:
+      - E2E_CELL: [cloud, selfhosted, installer, dev]
+  services:
+    - name: docker.io/postgres:16
+      alias: postgres
+      variables:
+        POSTGRES_PASSWORD: e2e
+        POSTGRES_DB: hubjourney
+  variables:
+    GOFLAGS: -mod=readonly
+    GOMODCACHE: $CI_PROJECT_DIR/.cache/mod
+    GOCACHE: $CI_PROJECT_DIR/.cache/build
+    E2E_DATABASE_URL: postgres://postgres:e2e@postgres:5432/hubjourney?sslmode=disable
+    E2E_LOGS_DIR: $CI_PROJECT_DIR/web/e2e-hub-results/logs
+    E2E_SHOTS_DIR: $CI_PROJECT_DIR/web/e2e-hub-results/shots/$E2E_CELL
+    PW_CHANNEL: chromium
+  # The pod has 8 GiB of local disk (a run filled it, 06.11): only the pnpm store is pulled, not the
+  # `go-1.26` cache (it holds the Go build cache and stalls on download), and the Go caches are dropped after the build.
+  cache:
+    - key: web-pnpm
+      paths: [.cache/pnpm/]
+      policy: pull
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends tmux git ca-certificates curl xz-utils >/dev/null
+    - curl -fsSL https://nodejs.org/dist/v22.14.0/node-v22.14.0-linux-x64.tar.xz | tar -xJ -C /usr/local --strip-components=1
+    - npm install -g pnpm@11.21.0 >/dev/null  # not corepack: the node tarball ships a corepack whose registry keys are out of date
+    - cd web
+    - pnpm config set store-dir "$CI_PROJECT_DIR/.cache/pnpm"
+    - pnpm install --frozen-lockfile --prefer-offline
+    - pnpm exec playwright install --with-deps chromium >/dev/null
+  script:
+    - pnpm build
+    - mkdir -p "$CI_PROJECT_DIR/.e2e-bin" && for p in hub agent runtime; do (cd "$CI_PROJECT_DIR" && CGO_ENABLED=0 go build -o ".e2e-bin/$p" "./cmd/$p"); done
+    - rm -rf "$CI_PROJECT_DIR/.cache/build" "$CI_PROJECT_DIR/.cache/mod" && df -h "$CI_PROJECT_DIR" | tail -1
+    - E2E_BIN_DIR="$CI_PROJECT_DIR/.e2e-bin" pnpm exec playwright test -c playwright.hub.config.ts journey.spec.ts
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - web/e2e-hub-results/
+      - web/e2e-hub-report/
+
+# The same browser, read-only, against the hubs that are up. The addresses and the test account's session come from
+# project variables (E2E_LIVE_HUBS, E2E_LIVE_COOKIE: masked, protected); without E2E_LIVE_HUBS the job does not run.
+hub-live-readonly:
+  extends: .hl-web
+  stage: verify
+  allow_failure: true
+  rules:
+    - if: '$E2E_LIVE_HUBS && $CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$E2E_LIVE_HUBS && $CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
+  variables:
+    PW_CHANNEL: chromium
+    E2E_SHOTS_DIR: $CI_PROJECT_DIR/web/e2e-hub-results/shots/live
+  script:
+    - pnpm exec playwright install --with-deps chromium >/dev/null
+    - pnpm exec playwright test -c playwright.hub.config.ts live.spec.ts
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - web/e2e-hub-results/
+
 # Types and the build of the bundles (`pnpm build` starts with tsc -b, so there is no separate typecheck job).
 web-build:
   extends: .hl-web
   stage: verify
   script:
     - pnpm build
+  # The page the smoke runtime (e2e-runtime) compiles in; one build serves both.
+  artifacts:
+    paths: [web/dist/]
+    expire_in: 1 day
+
+# The browser smoke of a merge request (HRN-793): a real runtime with the page compiled in and the stand-in agents, driven
+# by a subset of web/e2e/next.spec.ts (pnpm e2e:smoke: sign-in, first message, composer and queue, the agent's question,
+# the agent's terminal). The binaries are built in the Go image and only carried over, because the Playwright image has
+# no Go (and the Go image no browser).
+e2e-runtime:
+  extends: .hl-go
+  stage: verify
+  needs: [web-build]
+  script:
+    - test -f web/dist/index.html
+    - mkdir -p e2e-bin
+    - go build -tags webui -o e2e-bin/runtime ./cmd/runtime
+    - go build -o e2e-bin/harnessly ./cmd/harnessly
+  artifacts:
+    paths: [e2e-bin/]
+    expire_in: 1 day
+
+# The image is the Playwright version of web/package.json (its Chromium is the one that version drives); tmux and git are
+# what the runtime and the test fixtures call. A failure blocks the merge like any other check.
+e2e-smoke:
+  extends: .hl-job
+  stage: verify
+  needs: [e2e-runtime]
+  image: mcr.microsoft.com/playwright:v1.64.1-noble
+  timeout: 10m # the run is ~1 min; the rest is the image, apt and pnpm
+  cache:
+    key: web-pnpm
+    paths: [.cache/pnpm/]
+    policy: pull
+  variables:
+    CACHE_REQUEST_TIMEOUT: '2'
+    PW_CHANNEL: chromium
+    RUNTIME_BIN: $CI_PROJECT_DIR/e2e-bin/runtime
+    HARNESSLY_BIN: $CI_PROJECT_DIR/e2e-bin/harnessly
+    DEBIAN_FRONTEND: noninteractive
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends tmux git
+    - npm install -g pnpm@11.21.0 >/dev/null  # the Playwright image's Node has no corepack
+    - cd web
+    - pnpm config set store-dir "$CI_PROJECT_DIR/.cache/pnpm"
+    - pnpm install --frozen-lockfile --prefer-offline
+  script:
+    - pnpm e2e:smoke
+  artifacts:
+    when: on_failure
+    paths: [web/test-results/]
+    expire_in: 3 days
 
 # On a version tag the binaries are built with the web page compiled into the runtime (the webui tag) and published.
 # Both on the release runner (runner-5, protected refs only, TCK-3219): on the project runner a release build queued
@@ -438,8 +724,9 @@ build:
           "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/agent/${CI_COMMIT_TAG#v}/$(basename "$f")"
       done
     - echo "RUNTIME_VERSION=${CI_COMMIT_TAG#v}" > release.env
+  # Only the dotenv: the binaries live in the package registry. As job artifacts they were the latest artifacts of
+  # their tag ref, which GitLab keeps forever: ~190 MB on every tag, 15 GB on 05.11 (HRN-568).
   artifacts:
-    paths: [dist/]
     reports:
       dotenv: release.env
 
@@ -504,7 +791,8 @@ runtime-tag:
       next="v$major.$minor.$((patch + 1))"
       echo "releasing $next (previous $last) at $CI_COMMIT_SHA"
       if [ -n "${DRY_RUN:-}" ]; then echo "dry run: no tag"; exit 0; fi
-      notes="$(git log --no-merges --format='- %s (%h)' "$last..HEAD" | head -n 40)"
+      # --max-count, not | head: head closes the pipe and git dies of SIGPIPE under pipefail on a long release (v0.16.147).
+      notes="$(git log --no-merges --max-count=40 --format='- %s (%h)' "$last..HEAD")"
       body="$(mktemp)"
       code="$(curl --silent --show-error --output "$body" --write-out '%{http_code}' --header "$auth" --request POST \
         --data-urlencode "tag_name=$next" --data-urlencode "ref=$CI_COMMIT_SHA" --data-urlencode "name=Runtime $next" \

@@ -34,7 +34,11 @@ type Installed struct {
 	Previous string `json:"previous,omitempty"`
 	// Team: the install is the team's, made by an owner for everybody (see team.go); the person can turn it off for
 	// themselves (Muted), not remove it. Never written to installed.json.
-	Team        bool  `json:"team,omitempty"`
+	Team bool `json:"team,omitempty"`
+	// Env: the install is the environment's (see envinstall.go); Locked: its item is pinned, so it cannot be turned off.
+	// Never written to installed.json.
+	Env         bool  `json:"env,omitempty"`
+	Locked      bool  `json:"locked,omitempty"`
 	Muted       bool  `json:"muted,omitempty"`
 	InstalledAt int64 `json:"installedAt"`
 	UpdatedAt   int64 `json:"updatedAt"`
@@ -105,6 +109,8 @@ var (
 	ErrInvalid = errors.New("apps: the package has errors")
 	// ErrPluginName: another installed app has the same plugin name.
 	ErrPluginName = errors.New("apps: another installed app has the same plugin name")
+	// ErrCommandTaken: another installed app turns on by the same slash command.
+	ErrCommandTaken = errors.New("apps: another installed app has the same command")
 	// ErrHostVersion: the app does not work with this host's version.
 	ErrHostVersion = errors.New("apps: needs another harnessly version")
 )
@@ -163,7 +169,11 @@ func (r *Registry) ListAll() ([]Installed, error) {
 	if err != nil {
 		return nil, err
 	}
-	return r.mergeTeam(list)
+	withTeam, err := r.mergeTeam(list)
+	if err != nil {
+		return nil, err
+	}
+	return r.mergeEnv(withTeam)
 }
 
 // Get is one installed app.
@@ -198,6 +208,14 @@ type InstallOptions struct {
 // all the check found (warnings included); an install with errors is refused with ErrInvalid.
 func (r *Registry) Install(dir string, opt InstallOptions) (Installed, Problems, error) {
 	pkg, ps := LoadPackage(dir)
+	if pkg == nil {
+		// A manifest this host cannot read may ask for a newer one: say which.
+		if raw, err := os.ReadFile(filepath.Join(dir, ManifestPath)); err == nil {
+			if ok, wanted := HostAllows(raw, opt.HostVersion); !ok {
+				return Installed{}, ps, fmt.Errorf("%w: the app wants harnessly %s, this is %s (%s)", ErrHostVersion, wanted, opt.HostVersion, ps.Error())
+			}
+		}
+	}
 	if pkg == nil || len(ps.Errors()) > 0 {
 		return Installed{}, ps, ErrInvalid
 	}
@@ -216,7 +234,11 @@ func (r *Registry) Install(dir string, opt InstallOptions) (Installed, Problems,
 	if err != nil {
 		return Installed{}, ps, err
 	}
-	everyone, err := r.mergeTeam(list)
+	withTeam, err := r.mergeTeam(list)
+	if err != nil {
+		return Installed{}, ps, err
+	}
+	everyone, err := r.mergeEnv(withTeam)
 	if err != nil {
 		return Installed{}, ps, err
 	}
@@ -226,6 +248,15 @@ func (r *Registry) Install(dir string, opt InstallOptions) (Installed, Problems,
 	for _, other := range everyone {
 		if other.ID != m.ID && PluginName(other.ID) == PluginName(m.ID) {
 			return Installed{}, ps, fmt.Errorf("%w: %s and %s would be the same plugin %s", ErrPluginName, m.ID, other.ID, PluginName(m.ID))
+		}
+	}
+
+	// A slash command turns one app on: a second app with the same command is refused.
+	if cmd := m.Command(); cmd != "" {
+		for _, other := range everyone {
+			if other.ID != m.ID && other.Manifest != nil && other.Manifest.Command() == cmd {
+				return Installed{}, ps, fmt.Errorf("%w: %s is %s's", ErrCommandTaken, cmd, other.ID)
+			}
 		}
 	}
 
@@ -290,6 +321,9 @@ func (r *Registry) Remove(id string) error {
 	if !slices.ContainsFunc(list, func(a Installed) bool { return a.ID == id }) && r.teamHas(id) {
 		return ErrTeamApp
 	}
+	if !slices.ContainsFunc(list, func(a Installed) bool { return a.ID == id }) && r.envHas(id) {
+		return ErrEnvApp
+	}
 	for i, a := range list {
 		if a.ID != id {
 			continue
@@ -301,6 +335,7 @@ func (r *Registry) Remove(id string) error {
 		if !a.Dev {
 			_ = os.RemoveAll(filepath.Join(r.Root, "packages", a.ID))
 		}
+		r.dropConnectionGrants(id)
 		return nil
 	}
 	return ErrNotInstalled
@@ -412,7 +447,7 @@ func (r *Registry) Package(id string) (*Package, error) {
 	if err != nil {
 		return nil, err
 	}
-	pkg, ps := LoadPackage(a.Dir)
+	pkg, ps := CachedPackage(a.Dir)
 	if pkg == nil {
 		return nil, fmt.Errorf("apps: %s: %s", id, ps.Error())
 	}

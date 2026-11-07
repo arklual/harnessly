@@ -31,6 +31,7 @@ type Mail struct {
 	mu      sync.Mutex
 	codes   map[string]string
 	Invites []Invite
+	notices []Notice
 	// Fail makes sending an invitation fail.
 	Fail bool
 }
@@ -38,7 +39,24 @@ type Mail struct {
 // Invite is a mailed invitation.
 type Invite struct{ To, Inviter, Space, Link string }
 
+// Notice is a mailed notice about access.
+type Notice struct{ To, Subject, Body, Link string }
+
 func (m *Mail) Mode() string { return "smtp" }
+
+func (m *Mail) SendNotice(_ context.Context, to, subject, body, link string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.notices = append(m.notices, Notice{To: to, Subject: subject, Body: body, Link: link})
+	return true, nil
+}
+
+// Notices are the notices mailed so far.
+func (m *Mail) Notices() []Notice {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]Notice(nil), m.notices...)
+}
 
 func (m *Mail) SendCode(_ context.Context, to, code string, _ time.Duration) error {
 	m.mu.Lock()
@@ -100,6 +118,9 @@ type Stack struct {
 	URL string
 	// DistDir is the folder the hub serves binaries and the installer from.
 	DistDir string
+
+	options    api.Options
+	setHandler func(http.Handler)
 }
 
 type syncBuffer struct {
@@ -130,12 +151,24 @@ func WithOptions(f func(o *api.Options)) Option {
 	return func(_ map[string]string, o *api.Options) { f(o) }
 }
 
+// WithDB starts the hub on a database that is already open, the way a second replica joins the first one's.
+func WithDB(db *store.DB) Option {
+	return func(_ map[string]string, o *api.Options) { o.DB = db }
+}
+
 // New starts a hub. Its clock starts at the real time and moves only when a test advances it.
 func New(t *testing.T, opts ...Option) *Stack {
 	t.Helper()
 	s := &Stack{T: t, Mail: &Mail{}, Clock: &Clock{t: time.Now().UTC().Truncate(time.Second)}, Logs: &syncBuffer{}, DistDir: t.TempDir()}
+	var mu sync.RWMutex
 	var handler http.Handler
-	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handler.ServeHTTP(w, r) }))
+	s.setHandler = func(h http.Handler) { mu.Lock(); handler = h; mu.Unlock() }
+	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.RLock()
+		h := handler
+		mu.RUnlock()
+		h.ServeHTTP(w, r)
+	}))
 	t.Cleanup(s.Server.Close)
 	s.URL = s.Server.URL
 	// HUB_SMTP_URL stands for the stack's own mailer (s.Mail takes the place of the SMTP server): a hub on https or in the
@@ -146,22 +179,42 @@ func New(t *testing.T, opts ...Option) *Stack {
 	for _, opt := range opts {
 		opt(env, &o)
 	}
+	if env["HUB_REPLICAS"] == "on" && env["HUB_REPLICA_ADDR"] == "" {
+		env["HUB_REPLICA_ADDR"] = s.URL // the stack's own server is where the other replicas reach it
+	}
 	cfg, err := config.Load(func(k string) (string, bool) { v, ok := env[k]; return v, ok })
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.Cfg = cfg
-	db := openDB(t)
+	db := o.DB
+	if db == nil {
+		db = openDB(t)
+	}
 	s.DB = db
 	o.Config, o.DB = cfg, db
 	hub, err := api.New(o)
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.options = o
 	s.Hub = hub
-	handler = hub.Handler
-	t.Cleanup(hub.Shutdown)
+	s.setHandler(hub.Handler)
+	t.Cleanup(func() { s.Hub.Shutdown() })
 	return s
+}
+
+// Restart stops the hub and starts a new one on the same database, configuration and address: what a hub's process
+// keeps only in memory is gone, and every machine's link is dropped (an agent connects again with Connect).
+func (s *Stack) Restart() {
+	s.T.Helper()
+	s.Hub.Shutdown()
+	hub, err := api.New(s.options)
+	if err != nil {
+		s.T.Fatal(err)
+	}
+	s.Hub = hub
+	s.setHandler(hub.Handler)
 }
 
 // openDB is a SQLite file of its own. With HUB_TEST_POSTGRES_URL set it is a throwaway schema of that Postgres

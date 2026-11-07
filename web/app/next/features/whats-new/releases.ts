@@ -13,12 +13,141 @@ export interface IRelease {
 
 export const RELEASES = [
   {
-    id: '2026-11-05c',
-    items: [{ key: 'liveFallback', icon: 'refresh-cw' }],
+    id: '2026-11-06zg',
+    items: [
+      { key: 'learn', icon: 'graduation-cap' },
+      { key: 'demo', icon: 'palette' },
+      { key: 'fileHead', icon: 'file-text' },
+    ],
+  },
+  {
+    id: '2026-11-06zf',
+    items: [
+      { key: 'codexApps', icon: 'blocks' },
+      { key: 'appConnection', icon: 'link' },
+      { key: 'appJournal', icon: 'shield-question' },
+    ],
+  },
+  {
+    id: '2026-11-06ze',
+    items: [
+      { key: 'envApps', icon: 'layout-grid' },
+      { key: 'envForms', icon: 'blocks' },
+    ],
+  },
+  {
+    id: '2026-11-06zd',
+    items: [{ key: 'envPresets', icon: 'layers' }],
+  },
+  {
+    id: '2026-11-06zc',
+    items: [{ key: 'groupFolders', icon: 'folder' }],
+  },
+  {
+    id: '2026-11-06zb',
+    items: [{ key: 'basePackage', icon: 'layers' }],
+  },
+  {
+    id: '2026-11-06z',
+    items: [
+      { key: 'viewQuiet', icon: 'eye' },
+      { key: 'keyStep', icon: 'shield-check' },
+    ],
+  },
+  {
+    id: '2026-11-06y',
+    items: [{ key: 'recommended', icon: 'sparkles' }],
+  },
+  {
+    id: '2026-11-06x',
+    items: [
+      { key: 'envGroups', icon: 'folder' },
+      { key: 'envApply', icon: 'rotate-cw' },
+    ],
+  },
+  {
+    id: '2026-11-06w',
+    items: [
+      { key: 'chatWidgets', icon: 'layout-grid' },
+      { key: 'appsAlways', icon: 'blocks' },
+      { key: 'appsSafer', icon: 'shield-check' },
+    ],
+  },
+  {
+    id: '2026-11-06b',
+    items: [{ key: 'previewByPath', icon: 'shield-check' }],
+  },
+  {
+    id: '2026-11-06',
+    items: [
+      { key: 'docsLibrary', icon: 'book-open' },
+      { key: 'docsTeam', icon: 'folder-open' },
+      { key: 'docsAgents', icon: 'square-pen' },
+    ],
+  },
+  {
+    id: '2026-11-05r',
+    items: [
+      { key: 'setupCard', icon: 'laptop' },
+      { key: 'reposSkill', icon: 'folder-git' },
+    ],
+  },
+  {
+    id: '2026-11-05q',
+    items: [
+      { key: 'envScripts', icon: 'file-terminal' },
+      { key: 'envSandbox', icon: 'shield-check' },
+      { key: 'envMachine', icon: 'server' },
+    ],
+  },
+  {
+    id: '2026-11-05p',
+    items: [
+      { key: 'modeSwitch', icon: 'pencil' },
+      { key: 'shareSmooth', icon: 'gauge' },
+      { key: 'designLinks', icon: 'external-link' },
+      { key: 'agentFiles', icon: 'file-text' },
+    ],
+  },
+  {
+    id: '2026-11-05n',
+    items: [{ key: 'designChats', icon: 'messages-square' }],
+  },
+  {
+    id: '2026-11-05m',
+    items: [{ key: 'askAccess', icon: 'lock-keyhole' }],
+  },
+  {
+    id: '2026-11-05h',
+    items: [
+      { key: 'shareEverywhere', icon: 'share-2' },
+      { key: 'docLinks', icon: 'file-lock' },
+      { key: 'deckLinks', icon: 'presentation' },
+    ],
+  },
+  {
+    id: '2026-11-05g',
+    items: [{ key: 'castFast', icon: 'gauge' }],
+  },
+  {
+    id: '2026-11-05f',
+    items: [{ key: 'liveTools', icon: 'square-mouse-pointer' }],
+  },
+  {
+    id: '2026-11-05e',
+    items: [
+      { key: 'guestLinks', icon: 'link' },
+      { key: 'guestLinkSettings', icon: 'sliders-horizontal' },
+      { key: 'siteAddress', icon: 'globe' },
+    ],
+  },
+  {
+    id: '2026-11-05d',
+    items: [{ key: 'agentCards', icon: 'message-square-text' }],
   },
   {
     id: '2026-11-05b',
-    items: [{ key: 'liveTools', icon: 'square-mouse-pointer' }],
+    items: [{ key: 'noAsk', icon: 'square-dashed-mouse-pointer' }],
   },
   {
     id: '2026-11-05a',
@@ -47,6 +176,10 @@ export const RELEASES = [
       { key: 'quickOpen', icon: 'search' },
       { key: 'phoneFiles', icon: 'list-checks' },
     ],
+  },
+  {
+    id: '2026-11-04u',
+    items: [{ key: 'teleportApps', icon: 'log-in' }],
   },
   {
     id: '2026-11-04t',

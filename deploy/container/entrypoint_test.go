@@ -45,7 +45,7 @@ echo "$$" > "$here/runtime.pid"
 {
 	echo "BASE=$RUNTIME_APP_BASE_PATH"
 	echo "HUB=$RUNTIME_HUB_URL"
-	echo "LISTEN=$RUNTIME_GATE_LISTEN UPSTREAM=[$RUNTIME_GATE_UPSTREAM] PREVIEW=$RUNTIME_PREVIEW_LISTEN"
+	echo "LISTEN=$RUNTIME_GATE_LISTEN UPSTREAM=[$RUNTIME_GATE_UPSTREAM] PREVIEW=$RUNTIME_PREVIEW_MODE"
 	echo "WORK=$RUNTIME_WORKSPACE_DIR"
 } > "$here/runtime.env.out"
 if [ -f "$here/runtime.exit" ]; then
@@ -166,7 +166,7 @@ func TestEntrypointRunsBothAndEndsWithTheOneThatEnded(t *testing.T) {
 	}
 	rt := r.file("runtime.env.out")
 	for _, want := range []string{
-		"BASE=/m/abcdefghijklmnopqrst", "HUB=https://hub.example.com", "LISTEN=127.0.0.1:18022 UPSTREAM=[] PREVIEW=off",
+		"BASE=/m/abcdefghijklmnopqrst", "HUB=https://hub.example.com", "LISTEN=127.0.0.1:18022 UPSTREAM=[] PREVIEW=path",
 		"WORK=" + r.home + "/work",
 	} {
 		if !strings.Contains(rt, want) {
@@ -311,5 +311,27 @@ func TestEntrypointOddBasePathIsRefused(t *testing.T) {
 	cmd, out := r.start()
 	if got := r.wait(cmd, 10*time.Second); got != 1 || !strings.Contains(out.String(), "odd runtimeBasePath") {
 		t.Fatalf("status %d\n%s", got, out)
+	}
+}
+
+func TestEntrypointHandsBothToTheSupervisorWhenAsked(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.registered()
+	r.write("harnessly", "#!/bin/sh\necho \"$*|BASE=$RUNTIME_APP_BASE_PATH|PORT=$RUNTIME_PORT\" > \"$(dirname \"$0\")/supervise.out\"\n")
+	if err := os.Chmod(filepath.Join(r.bin, "harnessly"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd, out := r.start("HARNESSLY_SUPERVISE=1", "HARNESSLY_BIN="+filepath.Join(r.bin, "harnessly"))
+	if code := r.wait(cmd, 20*time.Second); code != 0 {
+		t.Fatalf("status %d\n%s", code, out)
+	}
+	want := "supervise --runtime " + filepath.Join(r.bin, "runtime") + " --agent " + filepath.Join(r.bin, "agent") +
+		"|BASE=/m/abcdefghijklmnopqrst|PORT=18022"
+	if got := strings.TrimSpace(r.file("supervise.out")); got != want {
+		t.Errorf("supervisor was run as %q, want %q", got, want)
+	}
+	if r.file("runtime.pid") != "" || r.file("agent.pid") != "" {
+		t.Error("the entrypoint started the programs itself")
 	}
 }

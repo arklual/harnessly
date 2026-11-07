@@ -60,12 +60,22 @@ func (a *Agent) handler(w http.ResponseWriter, r *http.Request) {
 		a.appsEventRoute(w, r)
 		return
 	}
+	if a.localToken != "" && r.Method == http.MethodPost && r.URL.RequestURI() == SafeRoute {
+		a.safeRoute(w, r)
+		return
+	}
 	if a.localToken != "" && r.Method == http.MethodPost && r.URL.RequestURI() == "/sites/session" {
 		a.sitesSessionRoute(w, r)
 		return
 	}
 	if a.localToken != "" && r.Method == http.MethodPost && (r.URL.RequestURI() == "/state/commit" || r.URL.RequestURI() == "/state/patch") {
 		a.stateRoute(w, r)
+		return
+	}
+	// The relay of this machine's runtime for messages between machines: authenticated by the runtime's relay token
+	// (signed with the pair's secret), not by agent.json.
+	if (r.Method == http.MethodPost && r.URL.RequestURI() == "/peers/send") || (r.Method == http.MethodGet && r.URL.RequestURI() == "/peers/directory") {
+		a.peersRoute(w, r)
 		return
 	}
 	switch {

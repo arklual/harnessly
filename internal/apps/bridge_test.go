@@ -27,6 +27,8 @@ func TestAuthorize(t *testing.T) {
 		{"harnessly/chat.card", "pane", nil, CodePermissionDenied},
 		{"harnessly/pane.open", "pane", nil, CodePermissionDenied},
 		{"harnessly/notify", "pane", nil, CodePermissionDenied},
+		{"harnessly/agents.list", "pane", nil, CodePermissionDenied},
+		{"harnessly/pane.open", "pane", map[string]any{"target": "chat:tab-1"}, CodePermissionDenied},
 		{"harnessly/storage.get", "pane", map[string]any{"scope": "install"}, ""},
 		{"harnessly/storage.set", "pane", map[string]any{"scope": "user"}, ""},
 		{"harnessly/storage.set", "pane", map[string]any{"scope": "space"}, CodePermissionDenied},
@@ -45,6 +47,23 @@ func TestAuthorize(t *testing.T) {
 		if got != c.code {
 			t.Errorf("%s %v: %q, want %q", c.method, c.params, got, c.code)
 		}
+	}
+	// agents.read gives the list of conversations; opening one needs it as well as pane.open.
+	agents := &Manifest{Targets: []string{TargetPane}, Permissions: []string{"agents.read"}}
+	if err := agents.Authorize("harnessly/agents.list", "pane", nil); err != nil {
+		t.Errorf("agents.list with agents.read: %v", err)
+	}
+	open := &Manifest{Targets: []string{TargetPane}, Permissions: []string{"pane.open"}}
+	if err := open.Authorize("harnessly/pane.open", "pane", map[string]any{"target": "app:a.b"}); err != nil {
+		t.Errorf("pane.open of an app: %v", err)
+	}
+	var denial *BridgeError
+	if err := open.Authorize("harnessly/pane.open", "pane", map[string]any{"target": "chat:tab-1"}); !errors.As(err, &denial) || denial.Code != CodePermissionDenied {
+		t.Errorf("pane.open of a chat without agents.read: %v", err)
+	}
+	both := &Manifest{Targets: []string{TargetPane}, Permissions: []string{"pane.open", "agents.read"}}
+	if err := both.Authorize("harnessly/pane.open", "pane", map[string]any{"target": "chat:tab-1"}); err != nil {
+		t.Errorf("pane.open of a chat with agents.read: %v", err)
 	}
 	// A call with no target is refused, not let through.
 	for _, method := range []string{"ui/initialize", "harnessly/storage.get", "tools/call"} {
@@ -120,7 +139,7 @@ func TestPublicOnlyIsTheDialersControl(t *testing.T) {
 	for addr, refused := range map[string]bool{
 		"127.0.0.1:443": true, "[::1]:443": true, "100.64.0.1:443": true, "93.184.216.34:443": false, "not-an-address": true,
 	} {
-		if err := publicOnly("tcp", addr, nil); (err != nil) != refused {
+		if err := dialControl(false)("tcp", addr, nil); (err != nil) != refused {
 			t.Errorf("%s: %v", addr, err)
 		}
 	}
@@ -163,7 +182,7 @@ func TestToolFailuresAreShortWords(t *testing.T) {
 func TestCallToolRefusesPlainHTTP(t *testing.T) {
 	_, err := CallTool(context.Background(), MCPServer{URL: "http://x.test/mcp"}, "t", nil)
 	var be *BridgeError
-	if !errors.As(err, &be) || be.Code != CodePolicyBlocked {
+	if !errors.As(err, &be) || be.Code != CodeHostNotAllowed {
 		t.Errorf("%v", err)
 	}
 	// A loopback https server is no public address: the call must not reach it.
