@@ -18,7 +18,8 @@ import (
 func TestAppHookRoute(t *testing.T) {
 	// A hook marks the agent's window on the app (appPages.Driving): a page tools of its own keeps it from the tests after.
 	shared := appPages
-	appPages = apps.NewPageTools()
+	pages := apps.NewPageTools()
+	appPages = pages
 	t.Cleanup(func() { appPages = shared })
 	call, conv := appRig(t)
 	conv.Apps = []string{"acme.demo"}
@@ -75,7 +76,7 @@ func TestAppHookRoute(t *testing.T) {
 				return
 			default:
 			}
-			for _, c := range appPages.Take("tab-1") {
+			for _, c := range pages.Take("tab-1") {
 				var got struct {
 					Tool  string
 					Input map[string]string
@@ -85,7 +86,7 @@ func TestAppHookRoute(t *testing.T) {
 				if got.Input["command"] == "git push" {
 					word = `{"decision":"deny","reason":"no pushes on Friday"}`
 				}
-				_ = appPages.Answer("tab-1", c.ID, apps.PageAnswer{Result: json.RawMessage(word)})
+				_ = pages.Answer("tab-1", c.ID, apps.PageAnswer{Result: json.RawMessage(word)})
 			}
 			time.Sleep(5 * time.Millisecond)
 		}
