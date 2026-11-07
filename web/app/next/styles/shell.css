@@ -268,6 +268,24 @@ html:has(.hx-app) body {
   position: absolute;
   bottom: calc(100% + 2px);
   left: 9px;
+  animation: hx-bell-to-rail var(--hx-side-dur) var(--hx-side-ease) 80ms backwards;
+}
+/* The bell jumps between the footer row and the rail, so it fades over the move instead of snapping:
+   each side has its own keyframes, so changing the side replays one. */
+.hx-app[data-side='open'] .hx-user__bell {
+  animation: hx-bell-to-row var(--hx-side-dur) var(--hx-side-ease) 80ms backwards;
+}
+@keyframes hx-bell-to-rail {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes hx-bell-to-row {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .hx-app {

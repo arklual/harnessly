@@ -1101,7 +1101,7 @@ const Sidebar = ({
           onClick={(event) => onNotifications(event.currentTarget)}
         >
           <Icon name="bell" />
-          {unread && <span className="hx-user__dot" />}
+          <span className="hx-user__dot" data-on={unread} aria-hidden />
         </button>
       </div>
       {railTip.tip}
