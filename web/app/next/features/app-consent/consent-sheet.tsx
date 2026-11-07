@@ -5,6 +5,7 @@
 import { useState } from 'react';
 import Icon from '@/next/ui/icon';
 import Sheet from '@/next/ui/sheet';
+import Tooltip from '@/next/ui/tooltip';
 import { Button } from '@/next/ui/button';
 import AccessList, { threatsOf } from '@/next/features/app-consent/access-list';
 import type { IAccess } from '@/next/features/app-views/api';
@@ -38,11 +39,11 @@ export interface IConsentSheetProps {
 export const remoteHostsOf = (access: readonly IAccess[]): string[] =>
   access.filter((a) => a.key.startsWith('frame:')).map((a) => a.key.slice('frame:'.length));
 
-/** A folder is named by its last two parts: the whole path does not fit the head and says nothing more. */
+/** A long folder is cut in the middle: its root (a home, /tmp) and its own name stay seen, the whole path is on hover. */
 export const sourceOf = (source: string): string => {
   if (!source.startsWith('/')) return source;
   const parts = source.split('/').filter((p) => p !== '');
-  return parts.length > 2 ? `…/${parts.slice(-2).join('/')}` : source;
+  return parts.length > 4 ? `/${parts.slice(0, 2).join('/')}/…/${parts.slice(-2).join('/')}` : source;
 };
 
 const ConsentSheet = ({
@@ -74,6 +75,7 @@ const ConsentSheet = ({
     app?.source ? t('next.consent.from', { source: sourceOf(app.source) }) : '',
     app?.dev ? t('next.consent.draft') : '',
   ].filter((s) => s !== '');
+  const line = <span>{meta.join(' · ')}</span>;
   return (
     <Sheet open={open} onClose={onClose ?? onCancel} label={app?.name ?? ''} className="hx-consent">
       {app && (
@@ -84,7 +86,11 @@ const ConsentSheet = ({
             </span>
             <span className="hx-consent__title">
               <strong>{update ? t('next.consent.updateTitle', { name: app.name }) : app.name}</strong>
-              <span>{meta.join(' · ')}</span>
+              {app.source && sourceOf(app.source) !== app.source ? (
+                <Tooltip label={app.source}>{line}</Tooltip>
+              ) : (
+                line
+              )}
             </span>
           </div>
           <div className="hx-consent__warn" role="note">
