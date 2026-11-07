@@ -86,7 +86,7 @@ const ChatIsland = ({
   );
 };
 
-const AppMainPage = ({ machine: screen, id, chat, onOpenDrawer }: IAppMainPageProps) => {
+const AppMainPage = ({ machine: screen, id, chat }: IAppMainPageProps) => {
   const conv = chat !== null && isConvId(chat) ? chat : null;
   const record = useConversation(conv);
   const answered = useConvsAnswered(record?.machineId ?? screen);
@@ -268,7 +268,6 @@ const AppMainPage = ({ machine: screen, id, chat, onOpenDrawer }: IAppMainPagePr
         float={layout.float}
         onPlacement={(placement, section) => place(withPlacement(layout, placement, section))}
         onFloat={(float) => place({ ...layout, float })}
-        onOpenDrawer={onOpenDrawer}
         menu={menu}
         stage={
           <AppFrame
