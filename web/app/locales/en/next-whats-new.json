@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-07h.longMessages.title": "Long messages reach the agent",
+  "next.whatsNew.2026-11-07h.longMessages.text": "A very long text goes to the agent as a file: the chat shows its start and the file with the whole message. The queue joins messages only up to a sane length, the rest follow one by one. A message the agent still does not take comes back to the queue marked at once instead of hanging «in the agent’s queue».",
   "next.whatsNew.2026-11-07g.kitFile.title": "A design system as one file",
   "next.whatsNew.2026-11-07g.kitFile.text": "In the design system picker press «Add a design system» and choose a file: every hash is checked, nothing is overwritten, and if that version is already there you see how it differs. Export a system to a file with design kit export.",
   "next.whatsNew.2026-11-07g.kitFonts.title": "Design system fonts in a deck",
