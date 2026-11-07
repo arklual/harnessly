@@ -452,6 +452,10 @@ export const callGit = async (
 };
 
 /** A command or a process of the app in the chat's folder (HRN-851); the runtime runs it inside the agent's wall. */
+/** The person turns an app's hook off (or on) on the machine: from the feed's line of its stop. */
+export const setHookOff = (m: MachineId, id: string, off: boolean): Promise<unknown> =>
+  runtimeJson(m, platformPath('/apps/hooks-off'), postJson({ id, off }));
+
 /** The agent's browser of the chat through an app (browser.read, browser.drive, HRN-852). */
 export const callBrowser = async (
   m: MachineId,

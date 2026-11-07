@@ -17,8 +17,8 @@ import (
 //	POST /api/cli/apps/hook          the guard of an agent's launch: {session, tool, input} → {deny, app, name, reason, context}
 //	POST <platform>/apps/hooks-off   the person's page: {id, off}, the feed's «Выключить хук»
 
-// hookInputMax bounds what of the call's input goes to the views.
-const hookInputMax = 32 << 10
+// hookInputMax bounds what of the call's input goes to the views (a page call carries 64 KiB with its wrapper).
+const hookInputMax = 60 << 10
 
 func appHookRoutes(d deps, reg *apps.Registry, chats appChats) []gate.Route {
 	hook := func(w http.ResponseWriter, r *http.Request) {
@@ -51,22 +51,27 @@ func appHookRoutes(d deps, reg *apps.Registry, chats appChats) []gate.Route {
 			secretJSON(w, http.StatusForbidden, map[string]string{"error": "not-on"})
 			return
 		}
+		// A call too big to show whole goes to the views marked cut, so they can stop it; a strict app is not asked and
+		// stops it, since it cannot judge what it does not see.
 		input := b.Input
-		if len(input) == 0 || len(input) > hookInputMax || !json.Valid(input) {
-			input = json.RawMessage(`{"cut":true}`)
+		cut := len(input) > hookInputMax || (len(input) > 0 && !json.Valid(input))
+		if len(input) == 0 || cut {
+			input = json.RawMessage(`{}`)
 		}
-		call, _ := json.Marshal(map[string]any{"tool": b.Tool, "input": input})
+		call, _ := json.Marshal(map[string]any{"tool": b.Tool, "input": input, "cut": cut})
 		var asks []apps.HookAsk
 		for _, id := range granted {
 			if !slices.Contains(rec.Apps, id) || reg.HooksOff(id) {
 				continue
 			}
 			app, err := reg.Get(id)
-			if err != nil || app.Manifest == nil || !app.Manifest.Allows("hooks.agent") {
+			// Off, muted or waiting for the person's word: the app hears nothing (its rights hold only once agreed to).
+			if err != nil || app.Manifest == nil || app.Off || app.Muted || app.NeedsConsent() || !app.Manifest.Allows("hooks.agent") {
 				continue
 			}
-			asks = append(asks, apps.HookAsk{App: id, Name: app.Manifest.Name, Strict: app.Manifest.Allows("hooks.strict"),
-				Live: appPages.Hooked(conv, id)})
+			strict := app.Manifest.Allows("hooks.strict")
+			asks = append(asks, apps.HookAsk{App: id, Name: app.Manifest.Name, Strict: strict,
+				Live: appPages.Hooked(conv, id) && !(cut && strict)})
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), apps.HookTimeout)
 		defer cancel()
@@ -89,6 +94,9 @@ func appHookRoutes(d deps, reg *apps.Registry, chats appChats) []gate.Route {
 		}
 		wg.Wait()
 		v := apps.MergeHooks(asks)
+		if cut && len(asks) > 0 {
+			_ = reg.Journal(asks[0].App, apps.JournalEntry{What: "hook.cut", Class: apps.ClassCritical, Chat: conv, OK: !v.Deny, Detail: b.Tool})
+		}
 		for _, id := range v.Silent {
 			_ = reg.Journal(id, apps.JournalEntry{What: "hook.silent", Class: apps.ClassCritical, Chat: conv, OK: true, Detail: b.Tool})
 		}

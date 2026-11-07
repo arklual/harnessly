@@ -189,6 +189,8 @@ export interface IBridgeHandlers {
   run?: (op: TRunOp, params: Record<string, unknown>) => Promise<unknown>;
   /** An app's own terminal (terminal.pty, HRN-852): the page holds its socket to the runtime. */
   terminal?: (params: IAppTerminalOpen, on: IAppTerminalEvents) => Promise<IAppTerminal>;
+  /** The view hears the agent's tool calls before they run (hooks.agent): reported with the page's tools. */
+  hooks?: (on: boolean) => void;
   /** The agent's browser of the chat (browser.read, browser.drive): a tool of the right's and its arguments. */
   browser?: (params: {
     right: 'browser.read' | 'browser.drive';
@@ -1013,6 +1015,20 @@ export class AppBridge {
           });
         }
         this.need('pageTools')(tools);
+        return {};
+      }
+      case 'harnessly/hooks.subscribe':
+        this.need('hooks')(true);
+        return {};
+      case 'harnessly/hooks.result': {
+        const id = str('id', 100);
+        if (this.agentCalls.delete(id)) this.agentAnswered = this.now();
+        const word = {
+          ...(p.decision === 'deny' ? { decision: 'deny' } : {}),
+          ...(typeof p.reason === 'string' && p.reason !== '' ? { reason: p.reason.slice(0, 1000) } : {}),
+          ...(typeof p.context === 'string' && p.context !== '' ? { context: p.context.slice(0, 4000) } : {}),
+        };
+        this.need('pageToolResult')(id, { result: word });
         return {};
       }
       case 'harnessly/tools.result': {

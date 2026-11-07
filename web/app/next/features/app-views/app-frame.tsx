@@ -337,6 +337,14 @@ const AppFrame = ({
                   args: shown,
                 }),
               ),
+            (id, call) => {
+              // The view decides in the agent's turn: its loud calls meanwhile are asked about, as a tool's are.
+              bridge.current?.agentCall(id);
+              bridge.current?.notify('harnessly/notifications/hook', {
+                id,
+                ...(typeof call === 'object' && call !== null ? call : {}),
+              });
+            },
           );
     let offFiles: (() => void) | null = null;
     const noChat = () => {
@@ -345,6 +353,7 @@ const AppFrame = ({
     const host: IBridgeHandlers = {
       pageTools: (tools) => (offer ? offer.tools(tools) : noChat()),
       pageToolResult: (id, answer) => offer?.result(id, answer),
+      hooks: (on) => (offer ? offer.hooks(on) : noChat()),
       publish: (data) => (offer ? offer.publish(data) : noChat()),
       // The runtime reads the app, the target and the chat from the session; none of them is sent again.
       tool: (name, args) => {

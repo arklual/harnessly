@@ -147,6 +147,26 @@ export async function connect(options = {}) {
     }
     request('harnessly/tools.result', body).catch(() => {});
   };
+  // The agent's tool calls a view hears before they run (hooks.agent): every fn has its word; the first stop wins and the
+  // contexts add up. A fn that throws or says nothing lets the call through.
+  const hookFns = new Set();
+  const runHook = async (p) => {
+    const id = p?.id;
+    if (typeof id !== 'string') return;
+    let deny = null;
+    const contexts = [];
+    for (const fn of [...hookFns]) {
+      try {
+        const word = await fn({ tool: p.tool, input: p.input ?? {}, cut: p.cut === true });
+        if (word?.decision === 'deny' && deny === null) deny = { decision: 'deny', reason: String(word.reason ?? '') };
+        else if (typeof word?.context === 'string' && word.context !== '') contexts.push(word.context);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    const body = deny ? { id, ...deny } : { id, context: contexts.join('\n') };
+    request('harnessly/hooks.result', body).catch(() => {});
+  };
   let seq = 0;
 
   const send = (message) => parent.postMessage({ jsonrpc: '2.0', ...message }, hostOrigin ?? '*');
@@ -231,6 +251,9 @@ export async function connect(options = {}) {
         break;
       case 'harnessly/notifications/tool-call':
         void runPageTool(m.params);
+        break;
+      case 'harnessly/notifications/hook':
+        void runHook(m.params);
         break;
       default:
         // A request the view does not know gets the standard answer, so the host does not wait.
@@ -450,6 +473,16 @@ export async function connect(options = {}) {
     // What the chat's terminals show, as text (terminal.read): [{ id, text }]; "agent" is the agent's own.
     read: ({ terminal = '', lines = 0 } = {}) =>
       request('harnessly/terminal.read', { terminal, lines }).then((r) => r.terminals),
+  };
+  // The agent's tool calls before they run (hooks.agent): fn({ tool, input }) answers { decision: 'deny', reason } to stop
+  // the call, { context } to add a line for the agent, or nothing. The promise gives the function that stops hearing.
+  hl.hooks = {
+    on: async (kind, fn) => {
+      if (kind !== 'tool') throw Object.assign(new Error(`no hook ${kind}: only 'tool'`), { code: 'invalid_params' });
+      hookFns.add(fn);
+      if (hookFns.size === 1) await request('harnessly/hooks.subscribe', {});
+      return () => hookFns.delete(fn);
+    },
   };
   // The agent's browser of the chat: look (browser.read: tabs, snapshot, screenshot, wait_for) and act (browser.drive:
   // open, navigate, close_tab, resize, click, hover, type, press_key, select, dialog), with the chrome_* tools' arguments.

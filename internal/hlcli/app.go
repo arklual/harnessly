@@ -433,7 +433,7 @@ func (c *cli) appGuard(policyPath string, codexInput bool) error {
 	// the chat's own permissions decide.
 	if hv, asked := c.askHooks(snap, call.Session, call.Tool, call.Input); asked {
 		if hv.Deny {
-			return answer("deny", hookMark(hv.Name)+hv.Reason)
+			return answer("deny", hookMark(hv.Name, hv.App)+hv.Reason)
 		}
 		if hv.Context != "" {
 			out, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
@@ -482,10 +482,12 @@ func (c *cli) askHooks(snap apps.Snapshot, agentSession, tool string, input map[
 	return v, true
 }
 
-// hookMark is the head of a hook's stop that the feed knows it by: the app's name and the rule "hook".
-func hookMark(name string) string {
+// hookMark is the head of a hook's stop that the feed knows it by: the app's name, the rule "hook" and the app's id,
+// which the feed's «Выключить хук» turns off.
+func hookMark(name, id string) string {
 	n, _ := json.Marshal(name)
-	return "[app-guard " + string(n) + ` "hook"] `
+	i, _ := json.Marshal(id)
+	return "[app-guard " + string(n) + ` "hook" ` + string(i) + "] "
 }
 
 // guardMark is the head of a refusal's reason that the feed knows it by (web: app-views/guard-denial.ts): the app's

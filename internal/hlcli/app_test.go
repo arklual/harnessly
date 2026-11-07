@@ -227,7 +227,7 @@ func TestAppGuardAsksHooks(t *testing.T) {
 		return out.String()
 	}
 	out := run(hooked, env)
-	if !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, "hook") || !strings.Contains(out, "no pushes on Friday") {
+	if !strings.Contains(out, `"permissionDecision":"deny"`) || !strings.Contains(out, `\"hook\" \"acme.watch\"]`) || !strings.Contains(out, "no pushes on Friday") {
 		t.Fatalf("a hook's stop: %s", out)
 	}
 	if len(asked) != 1 || asked[0]["tool"] != "Bash" || asked[0]["session"] != "hs-1" {

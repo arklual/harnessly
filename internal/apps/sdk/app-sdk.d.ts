@@ -160,6 +160,13 @@ export interface GitCommit {
   subject: string;
 }
 
+/** A hook's word on the agent's call (hl.hooks.on). */
+export interface HookWord {
+  decision?: 'deny';
+  reason?: string;
+  context?: string;
+}
+
 /** What a browser tool answered (hl.browser). */
 export interface BrowserResult {
   content: ({ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string })[];
@@ -308,6 +315,18 @@ export interface Harnessly {
    * through the shell) or `terminal.run:<mask>` (only what the mask matches, without the shell). Timeout in seconds:
    * 120 by default, 600 at most.
    */
+  /**
+   * The agent's tool calls before they run; needs `hooks.agent`. `fn` answers `{decision: 'deny', reason}` to stop the
+   * call, `{context}` to add a line for the agent, or nothing to let it through; it cannot change the call. No answer in
+   * 5 s lets the call through (with `hooks.strict` it stops it). The promise gives the function that stops hearing.
+   */
+  hooks: {
+    on(
+      kind: 'tool',
+      /** cut: the input was too big to send whole (60 KiB). */
+      fn: (call: { tool: string; input: Record<string, unknown>; cut: boolean }) => HookWord | void | Promise<HookWord | void>,
+    ): Promise<() => void>;
+  };
   /**
    * The agent's browser of the chat, through the agent's own tools: `read` needs `browser.read` (tabs, snapshot,
    * screenshot, wait_for), `drive` needs `browser.drive` (open, navigate, close_tab, resize, click, hover, type,
