@@ -24,7 +24,7 @@ func TestAppSecretsPutRoute(t *testing.T) {
 	raw, _ := os.ReadFile(filepath.Join(pkg, apps.ManifestPath))
 	var m map[string]any
 	_ = json.Unmarshal(raw, &m)
-	m["permissions"] = []string{"secrets:token", "secrets.write", "secrets.write:GITHUB_TOKEN"}
+	m["permissions"] = []string{"secrets:token", "secrets.write", "secrets.write:GITHUB_TOKEN", "secrets.write:SCOPED"}
 	m["secrets"] = []map[string]any{{"name": "token", "description": "Ключ сервиса", "optional": true}}
 	raw, _ = json.Marshal(m)
 	if err := os.WriteFile(filepath.Join(pkg, apps.ManifestPath), raw, 0o644); err != nil {
@@ -61,6 +61,16 @@ func TestAppSecretsPutRoute(t *testing.T) {
 	}
 	if code, body := put(`"name":"GITHUB_TOKEN","value":"shared-value-1234","shared":true`); code != http.StatusOK || !store.Has("GITHUB_TOKEN") {
 		t.Fatalf("shared: %d %s", code, body)
+	}
+	// A secret other projects alone may use is not replaced from this chat's.
+	if _, _, err := store.Put("SCOPED", "scoped-value-1234"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Metadata("SCOPED", nil, []string{"p-other"}); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := put(`"name":"SCOPED","value":"x1234567","shared":true`); code != http.StatusForbidden || !strings.Contains(body, "other projects") {
+		t.Fatalf("scoped: %d %s", code, body)
 	}
 	if code, body := put(`"name":"GITHUB_TOKEN","value":"","shared":true`); code != http.StatusBadRequest {
 		t.Fatalf("empty: %d %s", code, body)

@@ -321,6 +321,8 @@ them into the app's server calls as if the person had typed them in «О при�
 `hl.secrets.put(name, value, {shared: true})` replaces the person's secret of that name, the one the agent uses with
 `harnessly secret run`. It needs `secrets.write:<name>` for that very name (high: the install screen says the app can
 swap the agent's key); while the agent uses the view, the host asks the person and names the secret, not its value.
+The secret keeps its limits: one that only other projects may use is not replaced from this chat, and a new one is
+for the chat's project only.
 
 The answer is `{created}`; the journal records the name and whose it is, never the value.
 

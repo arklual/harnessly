@@ -19,8 +19,11 @@ import (
 //	                                                          the one the agent uses; while the agent uses the view only
 //	                                                          with the person's yes → {created}
 //
+// A shared secret keeps its limits: one other projects alone may use is not replaced from this chat's, and a new one is
+// for this chat's project only. The agent's waiting cards are the person's to answer: a put fulfils none of them.
+//
 // Neither the value nor anything of it reaches the journal or the log: only the name and whose it is.
-func appSecretRoutes(d deps, reg *apps.Registry, live appLive) []gate.Route {
+func appSecretRoutes(d deps, reg *apps.Registry, chats appChats, live appLive) []gate.Route {
 	put := func(w http.ResponseWriter, r *http.Request) {
 		if sameorigin.Refuse(w, r) {
 			return
@@ -84,9 +87,21 @@ func appSecretRoutes(d deps, reg *apps.Registry, live appLive) []gate.Route {
 		sf := safeFor(d)
 		var created bool
 		if b.Shared {
-			_, created, err = sf.store.Put(b.Name, b.Secret)
-			if err == nil {
-				sf.asks.Fulfil(b.Name)
+			rec, ok := chats.record(sess.Conversation)
+			if !ok {
+				journal(false)
+				refuse(&apps.BridgeError{Code: apps.CodeHostUnavailable, Message: "the chat is not on this machine"})
+				return
+			}
+			ask := secrets.Ask{Name: b.Name}
+			if rec.ProjectID != nil {
+				ask.Project = *rec.ProjectID
+			}
+			_, created, err = sf.store.PutAsked(ask, b.Secret)
+			if secrets.ReasonOf(err) == secrets.ReasonNotFound {
+				journal(false)
+				refuse(&apps.BridgeError{Code: apps.CodePermissionDenied, Message: "the secret " + clipDetail(b.Name) + " is for other projects than this chat's"})
+				return
 			}
 		} else {
 			created = !sf.store.Local.HasApp(sess.App, b.Name)
