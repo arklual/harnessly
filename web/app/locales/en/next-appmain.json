@@ -102,5 +102,8 @@
   "next.appslist.safe": "Safe mode",
   "next.appslist.safeHint": "New chats start without apps, except those the organization pinned",
   "next.appslist.safeOn": "Safe mode: new chats start without apps. Chats already open do not change.",
-  "next.appview.pageToolConfirm": "The chat's agent wants to run «{tool}» in the app: {action}\nArguments: {args}"
+  "next.appview.pageToolConfirm": "The chat's agent wants to run «{tool}» in the app: {action}\nArguments: {args}",
+  "next.appslist.debug": "Debug",
+  "next.appslist.debugHint": "The «Debug» section for any app: calls, errors of the window, storage. In this browser only",
+  "next.inspector.noHandshake": "the window did not connect in {s} s: its scripts did not load or did not call connect()"
 }

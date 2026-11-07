@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-07e.appsDebug.title": "Debug mode for apps",
+  "next.whatsNew.2026-11-07e.appsDebug.text": "A «Debug» switch in «Apps»: any app shows the calls it makes, why one was refused and the errors in its window.",
   "next.whatsNew.2026-11-07c.liveFallback.title": "A site the proxy could not load opens in the machine’s browser",
   "next.whatsNew.2026-11-07c.liveFallback.text": "When one of your own sites or stands does not answer the pane’s proxy (a reset, a timeout, a certificate), the tab switches to the machine’s real browser by itself and opens the same address. Nothing to toggle.",
   "next.whatsNew.2026-11-07b.uploadFiles.title": "Upload files to the machine",

@@ -43,6 +43,9 @@ import type { ConvId, MachineId } from '@/next/protocol/v2';
  * reach the slot's storage or another app's view. What it keeps goes through the bridge. (The view server's CSP says
  * the same, for a frame made some other way.)
  */
+/** How long a view has to make its handshake before the debug section says it did not. */
+const HANDSHAKE_WAIT_MS = 8000;
+
 export const APP_FRAME_SANDBOX = 'allow-scripts allow-forms allow-popups';
 /**
  * A view the app's own server hosts runs on that server's origin (its own sign-in and storage work), which is never the
@@ -370,6 +373,9 @@ const AppFrame = ({
     };
     // A remote view speaks from its own origin, and is answered only there.
     const remoteOrigin = remote && src !== null ? new URL(src).origin : null;
+    const key = logKey(app.id, chat);
+    host.debugLog = (level, text) =>
+      logCall(key, { method: `console.${level}`, permission: '', ok: false, message: text, at: Date.now() });
     const b = new AppBridge({
       frame: () => frame.contentWindow,
       origin: remoteOrigin ?? OPAQUE,
@@ -380,14 +386,27 @@ const AppFrame = ({
       hostVersion: HOST_VERSION,
       ...(nonce === null ? {} : { nonce }),
       onCall: (entry) => {
-        logCall(logKey(app.id, chat), entry);
+        logCall(key, entry);
         latest.current.onBridgeCall?.(entry);
       },
     });
     bridge.current = b;
     const onMessage = (event: MessageEvent) => void b.onMessage(event);
     window.addEventListener('message', onMessage);
+    // A view that never connects shows nothing of why: the debug section says so.
+    const watchdog = window.setTimeout(() => {
+      if (!b.ready && bridge.current === b)
+        logCall(key, {
+          method: 'ui/initialize',
+          permission: '',
+          ok: false,
+          code: 'host_unavailable',
+          message: t('next.inspector.noHandshake', { s: HANDSHAKE_WAIT_MS / 1000 }),
+          at: Date.now(),
+        });
+    }, HANDSHAKE_WAIT_MS);
     return () => {
+      window.clearTimeout(watchdog);
       window.removeEventListener('message', onMessage);
       b.dispose();
       bridge.current = null;

@@ -4,6 +4,7 @@
 export const METHOD_PERMISSION = {
   'ui/initialize': '',
   'ui/notifications/initialized': '',
+  'harnessly/debug.log': '',
   'ui/notifications/size-changed': '',
   'ui/open-link': '',
   'tools/call': '',

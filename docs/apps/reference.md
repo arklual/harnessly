@@ -66,6 +66,7 @@ Everything an app can use, from the one table the manifest check and the bridge 
 | --- | --- | --- | --- |
 | `ui/initialize` | — | — | The view's handshake: the host answers its context. |
 | `ui/notifications/initialized` | — | — | The view says it is ready. |
+| `harnessly/debug.log` | — | — | An error or console.error of the view (the SDK sends it), for the debug section of the app's inspector. |
 | `ui/notifications/size-changed` | — | `hl.resize(height)` | The view asks for a height. |
 | `ui/open-link` | — | — | Open an address in a new tab. |
 | `tools/call` | — | `hl.tools.call(name, args)` | Call a tool of the app's own MCP server. |

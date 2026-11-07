@@ -83,6 +83,7 @@ var surfacePermissions = []SurfacePermission{
 var surfaceMethods = []SurfaceMethod{
 	{Name: "ui/initialize", Doc: "The view's handshake: the host answers its context."},
 	{Name: "ui/notifications/initialized", Doc: "The view says it is ready."},
+	{Name: "harnessly/debug.log", Doc: "An error or console.error of the view (the SDK sends it), for the debug section of the app's inspector."},
 	{Name: "ui/notifications/size-changed", SDK: "hl.resize(height)", Doc: "The view asks for a height."},
 	{Name: "ui/open-link", Doc: "Open an address in a new tab."},
 	{Name: "tools/call", SDK: "hl.tools.call(name, args)", Doc: "Call a tool of the app's own MCP server."},
