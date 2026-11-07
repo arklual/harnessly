@@ -108,6 +108,7 @@ export type Member = {
 export type AuditAction =
   | 'org.create'
   | 'org.update'
+  | 'tenant.create'
   | 'tenant.move'
   | 'team.create'
   | 'team.update'

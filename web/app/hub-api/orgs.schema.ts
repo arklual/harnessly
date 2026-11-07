@@ -88,6 +88,7 @@ export const auditEvent = obj({
   action: lit(
     'org.create',
     'org.update',
+    'tenant.create',
     'tenant.move',
     'team.create',
     'team.update',
