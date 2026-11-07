@@ -35,8 +35,9 @@ func TestDeckRoutesAreRegistered(t *testing.T) {
 			t.Errorf("%s: %d JSON and %d body routes match, want one %s route", p, jsonHits, bodyHits, kind)
 		}
 	}
-	// The pictures of a design (design/image, design/image/file) are registered beside the deck's.
-	pictures := map[string]string{platformAPI + "/design/image": "json", platformAPI + "/design/image/file": "body"}
+	// The pictures of a design (design/image, design/image/file) and the kit transfer (design/kit/import, design/kit/export) are registered beside the deck's.
+	pictures := map[string]string{platformAPI + "/design/image": "json", platformAPI + "/design/image/file": "body",
+		platformAPI + "/design/kit/import": "body", platformAPI + "/design/kit/export": "body"}
 	for p, kind := range pictures {
 		r := httptest.NewRequest(http.MethodGet, p+"?artifact=acme", nil)
 		hits := 0
