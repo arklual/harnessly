@@ -1016,6 +1016,26 @@ const DesignlyHome = ({
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
+          {!trashOpen && (
+            <LibraryBar
+              filters={filters}
+              onFilters={setFilters}
+              systems={systems}
+              tools={
+                organizer
+                  ? {
+                      selecting,
+                      onNewFolder: newFolder,
+                      onSelect: () => (selecting ? stopSelecting() : setSelecting(true)),
+                      onTrash: () => {
+                        stopSelecting();
+                        setTrashOpen(true);
+                      },
+                    }
+                  : null
+              }
+            />
+          )}
           {compose && (
             <button type="button" className="hx-dl__new" tabIndex={-1} onClick={toTop}>
               <Icon name="plus" size="sm" />
@@ -1023,25 +1043,6 @@ const DesignlyHome = ({
             </button>
           )}
         </div>
-
-        {organizer && !trashOpen && (
-          <LibraryBar
-            filters={filters}
-            onFilters={setFilters}
-            systems={systems}
-            tools={{
-              selecting,
-              trashOpen,
-              onNewFolder: newFolder,
-              onSelect: () => (selecting ? stopSelecting() : setSelecting(true)),
-              onTrash: () => {
-                stopSelecting();
-                setTrashOpen(true);
-              },
-            }}
-          />
-        )}
-        {!organizer && <LibraryBar filters={filters} onFilters={setFilters} systems={systems} tools={null} />}
 
         {trashOpen && organizer && (
           <TrashView
