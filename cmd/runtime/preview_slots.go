@@ -606,12 +606,13 @@ func (s *previewSlots) slotHandler(slot int) http.Handler {
 			previewDeny(w, 401, previewExpiredText())
 			return
 		}
-		// A loopback slot's cookie is unpartitioned SameSite=None (see enter), so any site open in the browser could
+		// A loopback slot's cookie, and that of a slot of the page's own site, is unpartitioned SameSite=None (see enter), so any site open in the browser could
 		// send it with a plain <img> or <script> load, which carries no Origin and, from a sandbox, no Referer either.
 		// Only an app's view needs cross-site loads (its opaque-origin frame makes every load one), and the view server
 		// answers nothing without the session's token in the path but the SDK's own code: a person's dev server never
 		// gets a cross-site request through a loopback slot.
-		if s.public == nil && loopbackOrigin(own) && r.Header.Get("Sec-Fetch-Site") == "cross-site" && !sess.showsAppViews() {
+		unpartitioned := s.public == nil && loopbackOrigin(own) || sameSiteOrigins(sess.origin, sess.app)
+		if unpartitioned && r.Header.Get("Sec-Fetch-Site") == "cross-site" && !sess.showsAppViews() {
 			previewDeny(w, 403, locale.Pick("A request from another address", "Запрос с чужого адреса"))
 			return
 		}
