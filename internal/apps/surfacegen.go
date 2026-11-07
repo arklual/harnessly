@@ -183,7 +183,11 @@ func SurfaceReference() []byte {
 		if len(methods) > 0 {
 			cell = "`" + strings.Join(methods, "`, `") + "`"
 		}
-		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", name, p.Class, doc, cell)
+		class := p.Class
+		if p.ParamClass != "" {
+			class += ", " + p.ParamClass + " with " + p.Param
+		}
+		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", name, class, doc, cell)
 	}
 	b.WriteString("\n## Bridge methods\n\n| Method | Right | SDK | What it does |\n| --- | --- | --- | --- |\n")
 	for _, m := range surfaceMethods {

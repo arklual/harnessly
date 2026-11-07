@@ -16,6 +16,7 @@ export const METHOD_PERMISSION = {
   'harnessly/agents.list': 'agents.read',
   'harnessly/agents.run': 'agents.run',
   'harnessly/ai.complete': 'ai',
+  'harnessly/secrets.put': 'secrets.write',
   'harnessly/storage.get': 'storage',
   'harnessly/storage.set': 'storage',
   'harnessly/storage.delete': 'storage',
@@ -82,6 +83,7 @@ export const APP_PERMISSIONS = [
   'git.read',
   'events',
   'secrets',
+  'secrets.write',
   'terminal.run',
   'process',
   'terminal.pty',
@@ -119,6 +121,7 @@ export const PERMISSION_CLASS = {
   'git.read': 'medium',
   'events': 'medium',
   'secrets': 'high',
+  'secrets.write': 'medium',
   'terminal.run': 'high',
   'process': 'high',
   'terminal.pty': 'critical',
@@ -146,7 +149,7 @@ export const DEPRECATED_METHODS: Readonly<Record<string, string>> = {
 };
 
 /** The rights written with a value (files.read:<mask>, events:<kind>): held when any value is listed. */
-export const PARAM_PERMISSIONS: ReadonlySet<string> = new Set(['files.read', 'files.write', 'events', 'secrets', 'terminal.run', 'process']);
+export const PARAM_PERMISSIONS: ReadonlySet<string> = new Set(['files.read', 'files.write', 'events', 'secrets', 'secrets.write', 'terminal.run', 'process']);
 
 /** The versions of the bridge's protocol the host speaks; a view names its own in ui/initialize. */
 export const SDK_PROTOCOLS = [1, 2] as const;

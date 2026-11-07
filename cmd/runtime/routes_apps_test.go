@@ -21,6 +21,9 @@ import (
 // The rig's data folder and registry root, for the tests that issue agent tokens against it.
 var decRigDir, decRigRoot string
 
+// rigDeps are the deps of the last appRig, for a test that reads the safe behind the routes.
+var rigDeps deps
+
 // rigRoutes are the routes of the last appRig, for a test that needs a real server (a socket).
 var rigRoutes []gate.Route
 
@@ -36,7 +39,7 @@ func appRig(t *testing.T) (func(method, path, body string, h map[string]string) 
 	d := deps{DataDir: dir, Home: t.TempDir(), CLI: &gate.CLIToken{DataDir: dir, Headers: []string{"x-cli-token"}},
 		SessionOK: func(r *http.Request) bool { return r.Header.Get("X-Test-Session") == "yes" }}
 	reg := apps.Open(dir)
-	decRigDir, decRigRoot = dir, reg.Root
+	decRigDir, decRigRoot, rigDeps = dir, reg.Root, d
 	conv := &wire.Conversation{ID: "tab-1"}
 	chats := appChats{
 		ofSession: func(session string) string {

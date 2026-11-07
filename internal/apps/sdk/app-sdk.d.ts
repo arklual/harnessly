@@ -277,6 +277,14 @@ export interface Harnessly {
       options?: { system?: string; maxTokens?: number; model?: 'fast' | 'smart' },
     ): Promise<{ text: string; usd: number; spentToday: number; budget: number }>;
   };
+  /**
+   * Put a value into the safe; nothing gives it back to a view. By default the app's own secret (needs `secrets.write`
+   * and `secrets:<name>`), which the machine puts into its server calls; with `shared` the person's secret of that name,
+   * the one the agent uses (needs `secrets.write:<name>`, asked about while the agent uses the view).
+   */
+  secrets: {
+    put(name: string, value: string, options?: { shared?: boolean }): Promise<{ created: boolean }>;
+  };
   /** `app:<id>[/<view>]`, or `chat:<id>` to open a conversation from `agents.list` (needs `agents.read` as well). */
   pane: { open(target: string): Promise<void> };
   tools: {

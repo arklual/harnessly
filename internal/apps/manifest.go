@@ -475,6 +475,9 @@ func (m *Manifest) Check() Problems {
 		if name == "secrets" && !m.hasSecret(value) {
 			add(path, "the secret %q is not in secrets", value)
 		}
+		if name == "secrets.write" && !secretRe.MatchString(value) {
+			add(path, "secrets.write:%s: a secret name is letters, digits, '.', '_' and '-'", value)
+		}
 		if name == "events" && !slices.Contains(EventKinds, value) {
 			add(path, "events:%s: the kinds are %s", value, strings.Join(EventKinds, ", "))
 		}

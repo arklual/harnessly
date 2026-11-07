@@ -687,6 +687,7 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 	is := func(p string) func(*http.Request) bool { return func(r *http.Request) bool { return pathIs(r, p) } }
 	routes := append(appTerminalRoutes(d, reg, chats, live, workspaceOf), appBrowserRoutes(d, reg, live, workspaceOf)...)
 	routes = append(routes, appAIRoutes(d, reg, chats, live)...)
+	routes = append(routes, appSecretRoutes(d, reg, live)...)
 	return append(routes, []gate.Route{
 		{Match: is(platformAPI + "/apps/files"), Handler: files},
 		{Match: is("/agents" + platformAPI + "/apps/files"), Handler: files},

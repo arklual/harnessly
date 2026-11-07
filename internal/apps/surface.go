@@ -33,6 +33,9 @@ type SurfacePermission struct {
 	// Class is how much the right lets an app do (HRN-849): it orders the install screen and says how loud it is, it
 	// forbids nothing.
 	Class string `json:"class"`
+	// ParamClass is the class with a Param when it is not Class (secrets.write alone is the app's own keys, with a name
+	// the person's shared one).
+	ParamClass string `json:"paramClass,omitempty"`
 	// Label is what the install screen says, in the person's words; {param} stands for what follows ':'.
 	Label Text `json:"label"`
 	// Threat is the second sentence of a high or critical right: what it can do to the person.
@@ -128,6 +131,10 @@ var surfacePermissions = []SurfacePermission{
 	{Name: "secrets", Param: "<name>", Class: ClassHigh, Doc: "Have the machine put a secret the person typed into the app's server calls.",
 		Label:  Text{Ru: "Использовать секрет {param}", En: "Use the secret {param}"},
 		Threat: Text{Ru: "Сможет действовать от вашего имени там, куда ведёт этот ключ.", En: "It can act on your behalf wherever this key leads."}},
+	{Name: "secrets.write", Param: "<name>", Class: ClassMedium, ParamClass: ClassHigh, Doc: "Put a value into the safe, never read it back (hl.secrets.put). Alone: the app's own secrets, those it holds secrets:<name> for; with a name (secrets.write:GITHUB_TOKEN): that secret of the person's safe, the one the agent uses.",
+		Label:  Text{Ru: "Заменять секрет {param}", En: "Replace the secret {param}"},
+		Alone:  Text{Ru: "Сохранять свои ключи в сейф", En: "Keep its own keys in the safe"},
+		Threat: Text{Ru: "Сможет подменить ключ, которым пользуется агент.", En: "It can swap the key the agent uses."}},
 	{Name: "terminal.run", Param: "<command>", Class: ClassHigh,
 		Doc:   "Run a command in the chat's folder inside the agent's sandbox and get its exit code and output (hl.terminal.run). Alone: any command, through the shell; with a mask (terminal.run:npm test*, * is any run of characters but an option): only the commands it matches, without the shell; an option (a word starting with -) is matched only where the mask writes it.",
 		Label: Text{Ru: "Запускать команды {param} в папке чата", En: "Run the commands {param} in the chat's folder"},
@@ -207,6 +214,7 @@ var surfaceMethods = []SurfaceMethod{
 	{Name: "harnessly/agents.list", Permission: "agents.read", SDK: "hl.agents.list()", Doc: "The agents of the workspace."},
 	{Name: "harnessly/agents.run", Permission: "agents.run", SDK: "hl.agents.run(prompt, {title})", Doc: "Start a task in a new chat under this one: {id}. The person sees it in the sidebar; counts against budget.runsPerDay."},
 	{Name: "harnessly/ai.complete", Permission: "ai", SDK: "hl.ai.complete(prompt, {system, maxTokens, model})", Doc: "One answer of a model, no tools: {text, usd, spentToday, budget}. model is fast (default) or smart; refused as over_budget when the day's budget is spent."},
+	{Name: "harnessly/secrets.put", Permission: "secrets.write", SDK: "hl.secrets.put(name, value, {shared})", Doc: "Put a value into the safe: {created}. The app's own secret by default; shared: true puts the person's secret of that name (secrets.write:<name>). The value is never given back."},
 	{Name: "harnessly/storage.get", Permission: "storage", SDK: "hl.storage.<scope>.get(key)", Doc: "Read a key of the app's storage."},
 	{Name: "harnessly/storage.set", Permission: "storage", SDK: "hl.storage.<scope>.set(key, value, {ifVersion})", Doc: "Write a key; ifVersion writes only over that version."},
 	{Name: "harnessly/storage.delete", Permission: "storage", SDK: "hl.storage.<scope>.delete(key)", Doc: "Remove a key."},

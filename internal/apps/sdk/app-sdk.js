@@ -315,6 +315,10 @@ export async function connect(options = {}) {
     complete: (prompt, { system = '', maxTokens = 0, model = '' } = {}) =>
       request('harnessly/ai.complete', { prompt, system, maxTokens, model }),
   };
+  // A value into the safe, never read back (secrets.write): the app's own secret, or with shared the person's.
+  hl.secrets = {
+    put: (name, value, { shared = false } = {}) => request('harnessly/secrets.put', { name, value, shared }),
+  };
   hl.pane = { open: (target) => request('harnessly/pane.open', { target }) };
   hl.tools = { call: (name, args = {}) => request('tools/call', { name, arguments: args }) };
   // Tools of the page (right tools.page): the agent of the chat lists them with page_tools and calls one with page_call;

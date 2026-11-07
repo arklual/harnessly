@@ -83,10 +83,17 @@ func AccessOf(m *Manifest, pkg *Package) []Access {
 			n := BudgetOf(m).RunsPerDay
 			label = Text{Ru: "Запускать агента в новом чате — до " + timesRu(n) + " в день", En: "Start the agent in a new chat — up to " + timesEn(n) + " a day"}
 		}
+		class, threat := p.Class, p.Threat.with(param)
+		if param != "" && p.ParamClass != "" {
+			class = p.ParamClass
+		}
 		if param == "" && p.Alone.Ru != "" {
 			label = p.Alone
 		}
-		add(Access{Key: key, Code: right, Class: p.Class, Label: label, Threat: p.Threat.with(param)})
+		if !Loud(class) {
+			threat = Text{}
+		}
+		add(Access{Key: key, Code: right, Class: class, Label: label, Threat: threat})
 	}
 	for _, s := range m.Secrets {
 		add(secretAccess(s.Name))

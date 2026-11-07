@@ -206,6 +206,13 @@ export interface IBridgeHandlers {
     model: string;
     confirmed?: boolean;
   }) => Promise<unknown>;
+  /** A value into the safe, never read back: the app's own secret or, shared, the person's (secrets.write, HRN-861). */
+  secretsPut?: (params: {
+    name: string;
+    value: string;
+    shared: boolean;
+    confirmed?: boolean;
+  }) => Promise<unknown>;
   /** A task in a new chat under this one, within the app's budget (agents.run, HRN-853). */
   agentsRun?: (params: { prompt: string; title: string; confirmed?: boolean }) => Promise<unknown>;
   /** What the chat's terminals show (terminal.read). */
@@ -260,6 +267,8 @@ const bytesOf = (v: unknown): Uint8Array | null => {
 };
 
 const elevationDetail = (method: string, p: Record<string, unknown>): string | null => {
+  // The name of the secret, never its value.
+  if (method === 'harnessly/secrets.put') return typeof p.name === 'string' ? JSON.stringify(p.name) : null;
   if (method === 'harnessly/terminal.write') {
     const bytes = bytesOf(p.data);
     if (bytes === null) return null;
@@ -572,7 +581,7 @@ export class AppBridge {
       if (!UNMETERED.has(method) && this.limited())
         throw new BridgeError('rate_limited', 'at most 60 calls a second');
       this.authorize(method, need, params);
-      const asked = this.loudForAgent(method, need);
+      const asked = this.loudForAgent(method, need, params);
       if (asked) await this.elevation(method, params);
       const result = await this.run(method, params, asked);
       this.log(method, need, null);
@@ -656,9 +665,11 @@ export class AppBridge {
   }
 
   /** The agent does not get more through an app than the person allowed: a loud call in its turn is asked about. */
-  private loudForAgent(method: TBridgeMethod, need: string): boolean {
+  private loudForAgent(method: TBridgeMethod, need: string, params: Record<string, unknown>): boolean {
     if (need === '' || !Object.hasOwn(PERMISSION_CLASS, need)) return false;
-    const cls: string = PERMISSION_CLASS[need as keyof typeof PERMISSION_CLASS];
+    // secrets.write is the app's own keys; with a name, the person's secret the agent uses (surface.go ParamClass).
+    const shared = method === 'harnessly/secrets.put' && params.shared === true;
+    const cls: string = shared ? 'high' : PERMISSION_CLASS[need as keyof typeof PERMISSION_CLASS];
     if (cls !== 'high' && cls !== 'critical') return false;
     // Reading what the app's own processes print asks nothing: it changes nothing; nor do a terminal's size and end.
     if (
@@ -972,6 +983,15 @@ export class AppBridge {
           maxTokens:
             typeof p.maxTokens === 'number' && Number.isFinite(p.maxTokens) ? Math.floor(p.maxTokens) : 0,
           model: p.model === undefined || p.model === '' ? '' : str('model', 20),
+          ...yes,
+        });
+      case 'harnessly/secrets.put':
+        if (p.shared !== undefined && typeof p.shared !== 'boolean')
+          throw new BridgeError('invalid_params', 'shared is true or false');
+        return this.need('secretsPut')({
+          name: str('name', 64),
+          value: str('value', 65_536),
+          shared: p.shared === true,
           ...yes,
         });
       case 'harnessly/agents.run':

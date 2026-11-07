@@ -173,6 +173,7 @@ body { margin: 0; background: var(--t-bg); color: var(--t-text); font: 14px/1.45
 | `hl.hooks.on('tool', fn)` | `hooks.agent` | Hears each tool call of the agent before it runs: `fn({tool, input, cut})` answers `{decision: 'deny', reason}` or `{context}` |
 | `hl.ai.complete(prompt, {system, maxTokens, model})` | `ai` | One answer of a model, no tools: `{text, usd, spentToday, budget}`. See [The model and the agent](#the-model-and-the-agent) |
 | `hl.agents.run(prompt, {title})` | `agents.run` | A task in a new chat under this one: `{id}` |
+| `hl.secrets.put(name, value, {shared})` | `secrets.write[:<name>]` | Put a value into the safe, never read back: `{created}`. See [The safe](#the-safe) |
 | `hl.ui.confirm(text)` | none | A dialog titled with the app's real name. **Resolves a boolean.** Up to 500 characters; never times out |
 | `hl.ui.toast(text)` | none | A notice, up to 500 characters |
 | `hl.notify(text)` | `notify` | The same notice, up to 2000 characters |
@@ -304,6 +305,24 @@ against `runsPerDay`.
 
 While the agent uses the view, both ask the person in the host's dialog with the whole prompt. Every call goes into the
 app's journal with what it cost and what is left.
+
+## The safe
+
+```json
+"permissions": ["secrets:token", "secrets.write", "secrets.write:GITHUB_TOKEN"],
+"secrets": [{ "name": "token", "description": "The service's key", "optional": true }]
+```
+
+`hl.secrets.put(name, value)` puts a value into the person's safe; nothing gives it back to a view. With `secrets.write`
+(medium) an app keeps its own secrets, those it declares in `secrets` and holds `secrets:<name>` for: say the key a
+service gave it after the person signed in. They live apart from the person's, under the app's id, and the machine puts
+them into the app's server calls as if the person had typed them in «О приложении».
+
+`hl.secrets.put(name, value, {shared: true})` replaces the person's secret of that name, the one the agent uses with
+`harnessly secret run`. It needs `secrets.write:<name>` for that very name (high: the install screen says the app can
+swap the agent's key); while the agent uses the view, the host asks the person and names the secret, not its value.
+
+The answer is `{created}`; the journal records the name and whose it is, never the value.
 
 ## Cards in the chat
 

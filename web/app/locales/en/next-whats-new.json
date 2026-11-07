@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-07w.appSecrets.title": "Apps keep their keys in the safe",
+  "next.whatsNew.2026-11-07w.appSecrets.text": "After you sign in to a service, an app can save the key it got — no need to paste it into a form. It cannot read the key back.",
+  "next.whatsNew.2026-11-07w.appSecretsShared.title": "Your secrets are replaced only with your yes",
+  "next.whatsNew.2026-11-07w.appSecretsShared.text": "An app that asks to replace a secret of yours, such as GITHUB_TOKEN, says so at install, and asks you while the agent is using it.",
   "next.whatsNew.2026-11-07v.appAI.title": "Apps ask a model",
   "next.whatsNew.2026-11-07v.appAI.text": "An app can get an answer of a model — a summary or a draft — on your account, with no tools and no access to files.",
   "next.whatsNew.2026-11-07v.appAgentsRun.title": "An app gives the agent a task",

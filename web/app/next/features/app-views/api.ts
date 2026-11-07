@@ -482,6 +482,19 @@ export const callAI = async (
   }
 };
 
+/** A value into the safe, never read back (secrets.write, HRN-861): {created}. */
+export const callSecretsPut = async (
+  m: MachineId,
+  session: string,
+  params: { name: string; value: string; shared: boolean; confirmed?: boolean },
+): Promise<unknown> => {
+  try {
+    return await runtimeJson<unknown>(m, platformPath('/apps/secrets'), postJson({ ...params, session }));
+  } catch (e) {
+    throw asBridgeError(e);
+  }
+};
+
 /** A task in a new chat under the app's chat, within the app's budget of the day (agents.run, HRN-853). */
 export const callAgentsRun = async (
   m: MachineId,
