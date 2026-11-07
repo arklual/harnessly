@@ -218,6 +218,8 @@ func (p *PageTools) Call(ctx context.Context, conv, app, tool string, args json.
 	defer func() {
 		p.mu.Lock()
 		delete(p.calls, c.ID)
+		// However the call ends (an answer, a timeout, the agent gone), the view may still act on it a while.
+		p.answered[conv+"\x00"+app] = p.now()
 		p.mu.Unlock()
 	}()
 	ttl := p.CallTTL
@@ -276,9 +278,6 @@ func (p *PageTools) Answer(conv, id string, a PageAnswer) error {
 	}
 	p.mu.Lock()
 	c, ok := p.calls[id]
-	if ok && c.conv == conv {
-		p.answered[conv+"\x00"+c.App] = p.now()
-	}
 	p.mu.Unlock()
 	if !ok || c.conv != conv {
 		return ErrPageCallGone

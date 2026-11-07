@@ -476,7 +476,7 @@ func (m *Manifest) Check() Problems {
 		if name == "events" && !slices.Contains(EventKinds, value) {
 			add(path, "events:%s: the kinds are %s", value, strings.Join(EventKinds, ", "))
 		}
-		if name == "terminal.run" {
+		if name == "terminal.run" || name == "process" {
 			if why := CheckCommandMask(value); why != "" {
 				add(path, "the mask %q %s", value, why)
 			}

@@ -63,6 +63,8 @@ func TestManifestChecksCommandMasks(t *testing.T) {
 		{"terminal.run:npm test; rm *", false},
 		{"terminal.run:$(id)", false},
 		{"process", true},
+		{"process:npm run dev*", true},
+		{"process:npm run dev; id", false},
 	} {
 		m := &Manifest{Permissions: []string{tc.right}}
 		var bad Problems
@@ -124,6 +126,20 @@ func sandboxOrSkip(t *testing.T) (*Sandbox, string, string) {
 	if err := os.WriteFile(filepath.Join(data, "config.json"), []byte(`{"authPassword":"SECRET-config"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// Keys behind links: a folder of the shut list and a hidden file, each a link to somewhere outside the home.
+	elsewhere := t.TempDir()
+	if err := os.WriteFile(filepath.Join(elsewhere, "credentials"), []byte("SECRET-aws"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(elsewhere, "netrc"), []byte("SECRET-netrc"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, filepath.Join(home, ".aws")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(elsewhere, "netrc"), filepath.Join(home, ".netrc")); err != nil {
+		t.Fatal(err)
+	}
 	work := filepath.Join(home, "project")
 	if err := os.MkdirAll(work, 0o700); err != nil {
 		t.Fatal(err)
@@ -144,8 +160,8 @@ func TestSandboxRunsInTheAgentsWall(t *testing.T) {
 	box, work, root := sandboxOrSkip(t)
 	t.Setenv("GITLAB_TOKEN", "SECRET-env")
 	ctx := context.Background()
-	res, err := box.Run(ctx, work, []string{"sh", "-c", `echo hi > made.txt; pwd; cat ~/.ssh/id_ed25519 ~/.config/gh/hosts.yml ~/.git-credentials "$0" 2>&1; env | grep -c SECRET; touch "$1"/x 2>&1 || echo registry-refused; (sleep 30 &); exit 3`,
-		filepath.Join(filepath.Dir(root), "config.json"), root}, 10*time.Second)
+	res, err := box.Run(ctx, work, []string{"sh", "-c", `echo hi > made.txt; pwd; cat ~/.ssh/id_ed25519 ~/.config/gh/hosts.yml ~/.git-credentials ~/.aws/credentials ~/.netrc "$2" "$0" 2>&1; env | grep -c SECRET; touch "$1"/x 2>&1 || echo registry-refused; (sleep 30 &); exit 3`,
+		filepath.Join(filepath.Dir(root), "config.json"), root, filepath.Join(home(box), ".netrc")}, 10*time.Second)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,6 +192,8 @@ func TestSandboxRunsInTheAgentsWall(t *testing.T) {
 		t.Fatalf("the processor limit: %+v %v", res, err)
 	}
 }
+
+func home(box *Sandbox) string { return box.Home }
 
 func TestProcessesStartStopAndEndWithTheApp(t *testing.T) {
 	box, work, _ := sandboxOrSkip(t)

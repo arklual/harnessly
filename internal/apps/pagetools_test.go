@@ -64,6 +64,9 @@ func TestPageToolCallReachesTheViewAndBack(t *testing.T) {
 func TestPageCallTimesOutAndReportsAreChecked(t *testing.T) {
 	p := NewPageTools()
 	p.CallTTL = 20 * time.Millisecond
+	if err := p.Report("tab-c1", []PageReport{{App: "acme.run", Tools: []PageTool{{Name: "go"}}}}); err != nil {
+		t.Fatal(err)
+	}
 	_ = p.Report("tab-c1", []PageReport{{App: "acme.form", Tools: []PageTool{{Name: "fill"}}}})
 	if _, err := p.Call(context.Background(), "tab-c1", "acme.form", "fill", nil); !errors.Is(err, ErrPageCallTimeout) {
 		t.Fatalf("timeout: %v", err)
@@ -131,5 +134,16 @@ func TestPageToolsSayWhileTheAgentDrivesAnApp(t *testing.T) {
 	mu.Unlock()
 	if p.Driving("tab-c1", "acme.run") {
 		t.Fatal("long after the answer")
+	}
+	// A call that times out unanswered starts the window as well.
+	p.CallTTL = 20 * time.Millisecond
+	if err := p.Report("tab-c1", []PageReport{{App: "acme.run", Tools: []PageTool{{Name: "go"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Call(context.Background(), "tab-c1", "acme.run", "go", nil); err == nil {
+		t.Fatal("no answer, no result")
+	}
+	if !p.Driving("tab-c1", "acme.run") {
+		t.Fatal("a call that timed out is still the agent's for a while")
 	}
 }

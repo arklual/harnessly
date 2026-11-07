@@ -543,11 +543,12 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 			journal("preview.open", "localhost:"+strconv.Itoa(b.Port), true)
 			return http.StatusOK, map[string]any{"ok": true}
 		}
-		argv, err := app.Manifest.RunRightsOf().Argv(b.Command)
+		// A command and a process are each held to their own right: alone any command, with masks only theirs.
+		right := "terminal.run"
 		if b.Op == "start" {
-			// A process needs the right of its own; it is not held to terminal.run's masks, only to a line.
-			argv, err = apps.RunRights{Any: true}.Argv(b.Command)
+			right = "process"
 		}
+		argv, err := app.Manifest.RunRightsOf(right).Argv(b.Command)
 		if err != nil {
 			journal(strings.TrimPrefix(method, "harnessly/"), b.Command, false)
 			return refused(err)

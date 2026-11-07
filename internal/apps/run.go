@@ -78,14 +78,14 @@ type RunRights struct {
 	Masks []string
 }
 
-// RunRightsOf is the app's terminal.run.
-func (m *Manifest) RunRightsOf() RunRights {
+// RunRightsOf is what the app's right (terminal.run or process) lets it run.
+func (m *Manifest) RunRightsOf(right string) RunRights {
 	var r RunRights
 	for _, p := range m.Permissions {
-		if p == "terminal.run" {
+		if p == right {
 			r.Any = true
 		}
-		if mask, ok := strings.CutPrefix(p, "terminal.run:"); ok {
+		if mask, ok := strings.CutPrefix(p, right+":"); ok {
 			r.Masks = append(r.Masks, mask)
 		}
 	}
@@ -191,16 +191,19 @@ func (s *Sandbox) command(dir string, argv []string) (*exec.Cmd, error) {
 	}
 	extra := []string{"--unshare-pid", "--die-with-parent", "--new-session", "--chdir", dir}
 	if s.Home != "" {
+		// A link is shut where it leads too: ~/.ssh may be a link to a folder elsewhere, a key a link to a file.
 		for _, rel := range homeShut {
-			p := filepath.Join(s.Home, rel)
-			if info, err := os.Stat(p); err == nil && info.IsDir() && !within(p, dir) {
-				extra = append(extra, "--tmpfs", p)
+			for _, p := range pathAndTarget(filepath.Join(s.Home, rel)) {
+				if info, err := os.Stat(p); err == nil && info.IsDir() && !within(p, dir) {
+					extra = append(extra, "--tmpfs", p)
+				}
 			}
 		}
 		for _, rel := range homeHidden {
-			p := filepath.Join(s.Home, rel)
-			if info, err := os.Lstat(p); err == nil && info.Mode().IsRegular() {
-				extra = append(extra, "--ro-bind", os.DevNull, p)
+			for _, p := range pathAndTarget(filepath.Join(s.Home, rel)) {
+				if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() {
+					extra = append(extra, "--ro-bind", os.DevNull, p)
+				}
 			}
 		}
 	}
@@ -211,6 +214,16 @@ func (s *Sandbox) command(dir string, argv []string) (*exec.Cmd, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = 2 * time.Second
 	return cmd, nil
+}
+
+// pathAndTarget is where a path really leads: the path itself, or for a link (or a path under one) its target, which
+// is what has to be shut; the link then leads to the shut place. (A mount cannot sit on a link itself.)
+func pathAndTarget(p string) []string {
+	real, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return []string{p}
+	}
+	return []string{real}
 }
 
 // kill ends a started command and everything in its group; the wall's namespace of processes takes the rest with it.

@@ -165,7 +165,7 @@ body { margin: 0; background: var(--t-bg); color: var(--t-text); font: 14px/1.45
 | `hl.git.status()`, `hl.git.diff({path, staged, ref})`, `hl.git.log({limit})` | `git.read` | git of the chat's folder, read only, secrets left out |
 | `hl.events.on(kind, fn)` | `events:<kind>` | `turn`, `tool`, `message` of the chat |
 | `hl.terminal.run(command, {cwd, timeout})` | `terminal.run`, `terminal.run:<mask>` | A command in the agent's sandbox: `{code, output, cut, timedOut, ms}`. See [Commands and processes](#commands-and-processes) |
-| `hl.process.start/stop/list/output` | `process` | Long commands: a dev server, a watcher |
+| `hl.process.start/stop/list/output` | `process`, `process:<mask>` | Long commands: a dev server, a watcher |
 | `hl.preview.open(port, {path})` | `process` | `localhost:<port>` in the right pane's browser |
 | `hl.ui.confirm(text)` | none | A dialog titled with the app's real name. **Resolves a boolean.** Up to 500 characters; never times out |
 | `hl.ui.toast(text)` | none | A notice, up to 500 characters |
@@ -239,7 +239,7 @@ with no secret (PATH, HOME, the locale, `CI=1`), 1800 s of processor time, 120 s
 time, and 1 MiB of output. What it leaves behind dies with it. A machine that cannot make the sandbox (no bubblewrap,
 no user namespaces) runs nothing and answers `host_unavailable`.
 
-`hl.process.start` keeps a command running until `hl.process.stop`, until the app is turned off in the chat or loses
+`process` alone starts any command, `process:<mask>` only what its masks match, as above. `hl.process.start` keeps a command running until `hl.process.stop`, until the app is turned off in the chat or loses
 `process`, or until the runtime stops: 4 per app in a chat. `hl.process.output(id, {since})` gives what it printed from
 an offset and the next one; the machine keeps the last 256 KiB. `hl.preview.open(5173)` shows the port in the pane.
 
