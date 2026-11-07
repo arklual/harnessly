@@ -120,7 +120,7 @@ func TestMachineMoveKeepsIdentityAndRevokesAccess(t *testing.T) {
 		Plan   machines.MovePlan
 	}
 	r.JSON(&dry)
-	if !dry.DryRun || dry.Plan.Noop || dry.Plan.TeamCleared == nil || dry.Plan.TeamCleared.ID != c.team || len(dry.Plan.AccessRevoked) != 2 || !dry.Plan.Limit.OK {
+	if !dry.DryRun || dry.Plan.Noop || dry.Plan.TeamCleared == nil || dry.Plan.TeamCleared.ID != c.team || len(dry.Plan.AccessRevoked) != 2 {
 		t.Fatalf("plan = %+v", dry.Plan)
 	}
 	if got := c.row(t); got.SpaceID != c.tenant || got.TeamID != c.team || c.accessCount(t) != 2 {
@@ -187,24 +187,28 @@ func (c moveCase) team2(t *testing.T) string {
 	return c.acme.team(t, c.anna, c.otherTenant, "Продукт-1").ID
 }
 
-func TestMachineMoveLimit(t *testing.T) {
+// The hub caps spend, not machines: a move is never refused by how many machines the target has, and the plan names
+// the limit rules new spend will count against.
+func TestMachineMoveCountsAgainstTheTargetLimits(t *testing.T) {
 	c := newMove(t)
-	was := machines.MaxTenantMachines
-	machines.MaxTenantMachines = 1
-	t.Cleanup(func() { machines.MaxTenantMachines = was })
-	c.anna.Machine(c.otherTenant, nil)
+	for range 3 {
+		c.anna.Machine(c.otherTenant, nil)
+	}
+	if _, err := c.s.DB.S().PutLimitRule(t.Context(), store.LimitRule{OrgKey: c.org, ScopeKind: store.ScopeTenant,
+		ScopeID: c.otherTenant, Period: store.PeriodMonth, Unit: store.UnitMoney, Amount: 1000, SetBy: c.anna.ID}); err != nil {
+		t.Fatal(err)
+	}
 
 	r := c.move(c.anna, map[string]any{"tenantId": c.otherTenant, "dry_run": true})
 	var dry struct{ Plan machines.MovePlan }
 	r.JSON(&dry)
-	if r.Code != 200 || dry.Plan.Limit.OK || len(dry.Plan.Blockers) != 1 {
+	if r.Code != 200 || dry.Plan.Limits.ToRules != 1 || dry.Plan.Limits.FromRules != 0 {
 		t.Fatalf("dry run: %s", r)
 	}
-	r = c.move(c.anna, map[string]any{"tenantId": c.otherTenant})
-	if r.Code != 409 || r.Detail("reason") != "machine_limit" {
-		t.Fatalf("over the limit: %s", r)
+	if r = c.move(c.anna, map[string]any{"tenantId": c.otherTenant}); r.Code != 200 {
+		t.Fatalf("move: %s", r)
 	}
-	if got := c.row(t); got.SpaceID != c.tenant || got.TeamID != c.team || c.accessCount(t) != 2 {
-		t.Fatalf("a refused move changed it: %+v", got)
+	if got := c.row(t); got.SpaceID != c.otherTenant {
+		t.Fatalf("not moved: %+v", got)
 	}
 }

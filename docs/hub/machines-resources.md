@@ -106,8 +106,8 @@ machine**: a second request gets 409 `op_busy`.
 
 `POST /api/machines/{id}/move` `{ tenantId, teamId?, dry_run? }` (manage on both tenants). The row stays (id, key,
 `created_at`); `space_id` changes, the team is reset (or set to `teamId` of the target) and `machine_access` is cleared.
-`dry_run` answers `{ plan }` with who loses access, the target's machine count against the limit (500) and any blockers;
-a real move with a blocker answers 409 `machine_limit`. Moving to the same tenant is a no-op. See [orgs.md](orgs.md).
+`dry_run` answers `{ plan }` with who loses access and `limits` (`fromRules`, `toRules`: the limit rules of each tenant
+and its teams; new spend counts against the target's). The number of machines never blocks a move. Moving to the same tenant is a no-op. See [orgs.md](orgs.md).
 
 ### Restart
 

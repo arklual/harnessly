@@ -349,8 +349,7 @@ export const machinesMock = (ctx: MockCtx): MachinesApi => {
       teamCleared: null,
       teamAssigned: null,
       accessRevoked: revoked,
-      limit: { machines: 3, max: 500, ok: true },
-      blockers: [],
+      limits: { fromRules: 0, toRules: 1 },
       kept: ['id машины', 'ключ', 'история'],
     };
   };
@@ -476,7 +475,6 @@ export const machinesMock = (ctx: MockCtx): MachinesApi => {
       const m = get(id);
       need(m, true);
       const plan = movePlan(m, tenantId);
-      if (plan.blockers.length > 0) throw new OrgApiError('hub', plan.blockers.join(' '));
       await later(null, 500);
       store.delete(id);
       return plan;

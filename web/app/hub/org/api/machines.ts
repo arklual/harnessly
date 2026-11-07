@@ -194,9 +194,8 @@ export interface MovePlan {
   teamAssigned: string | null;
   /** Who loses access to the machine. */
   accessRevoked: string[];
-  limit: { machines: number; max: number; ok: boolean };
-  /** Why it cannot be done now; empty when it can. */
-  blockers: string[];
+  /** Spend limit rules of each tenant (and its teams): new spend counts against the target's. Machines are not capped. */
+  limits: { fromRules: number; toRules: number };
   /** What stays as it was (id, key, history). */
   kept: string[];
 }

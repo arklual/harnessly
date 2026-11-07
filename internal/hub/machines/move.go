@@ -14,11 +14,11 @@ import (
 // Moving a machine to another tenant (GitHub issue 28). The machine keeps its row: its id, key, runtime links and
 // history stay. What belongs to the old tenant does not follow: the team is reset (or set to a team of the target the
 // request names) and the per-person and per-team access list is cleared, so the machine is open to the target's members
-// as any new machine of it is. Both tenants are managed by the person; the target's size is checked.
-
-// MaxTenantMachines is how many live machines one tenant may hold; a move that would pass it is refused (409
-// machine_limit). A variable so that a test can lower it.
-var MaxTenantMachines = 500
+// as any new machine of it is. Both tenants are managed by the person.
+//
+// Limits: the hub caps spend, not the number of machines (docs/hub/limits.md), so a move is never refused by count.
+// Spend made after the move counts against the target tenant's limit rules; what was spent before stays in the old
+// tenant's history and its limits. The plan says how many rules each side has.
 
 // TenantRef is a tenant in a plan.
 type TenantRef struct {
@@ -27,11 +27,11 @@ type TenantRef struct {
 	OrgID string `json:"orgId"`
 }
 
-// MoveLimit is the target's machine quota in a plan.
-type MoveLimit struct {
-	Machines int  `json:"machines"`
-	Max      int  `json:"max"`
-	OK       bool `json:"ok"`
+// MoveLimits is what the move means for spend limits: the number of limit rules of the tenant (and its teams) on
+// each side. New spend counts against To's rules; past spend stays with From.
+type MoveLimits struct {
+	FromRules int `json:"fromRules"`
+	ToRules   int `json:"toRules"`
 }
 
 // MovePlan is what a move does (and, with dry_run, what it would do).
@@ -49,9 +49,7 @@ type MovePlan struct {
 	TeamAssigned *AccessView `json:"teamAssigned"`
 	// AccessRevoked are the entries of the old access list, all of which go.
 	AccessRevoked []AccessView `json:"accessRevoked"`
-	Limit         MoveLimit    `json:"limit"`
-	// Blockers are the reasons the move would be refused (409 on the real request).
-	Blockers []string `json:"blockers"`
+	Limits        MoveLimits   `json:"limits"`
 	// Kept lists what stays with the machine.
 	Kept []string `json:"kept"`
 }
@@ -92,9 +90,6 @@ func (s *Service) move(w http.ResponseWriter, r *http.Request, p *auth.Principal
 		if plan.Noop {
 			return nil
 		}
-		if len(plan.Blockers) > 0 {
-			return httpx.Conflict(plan.Blockers[0], blockerText[plan.Blockers[0]]).With("plan", plan)
-		}
 		return s.applyMove(ctx, st, p, m, plan, req)
 	})
 	if err != nil {
@@ -113,10 +108,6 @@ func (s *Service) move(w http.ResponseWriter, r *http.Request, p *auth.Principal
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"machine": h, "moved": !plan.Noop, "plan": plan})
 	return nil
-}
-
-var blockerText = map[string]string{
-	"machine_limit": "В целевом тенанте уже предельное число машин",
 }
 
 // planMove checks the rights in both tenants and builds the plan; it changes nothing.
@@ -153,7 +144,7 @@ func (s *Service) planMove(ctx context.Context, st store.Store, p *auth.Principa
 	plan.Machine.ID, plan.Machine.Name = m.ID, m.Name
 	plan.From = TenantRef{ID: from.ID, Name: from.Name, OrgID: from.OrgID}
 	plan.To = TenantRef{ID: to.ID, Name: to.Name, OrgID: to.OrgID}
-	plan.AccessRevoked, plan.Blockers = []AccessView{}, []string{}
+	plan.AccessRevoked = []AccessView{}
 	plan.Kept = []string{"machine_id", "key", "runtime_links", "history", "environment_values"}
 	if from.ID == to.ID {
 		plan.Noop = true
@@ -182,13 +173,11 @@ func (s *Service) planMove(ctx context.Context, st store.Store, p *auth.Principa
 		label, _ := lb.access(e.Kind, e.RefID)
 		plan.AccessRevoked = append(plan.AccessRevoked, AccessView{Kind: e.Kind, ID: e.RefID, Label: label})
 	}
-	have, err := st.MachinesBySpace(ctx, to.ID)
-	if err != nil {
+	if plan.Limits.FromRules, err = st.CountLimitRulesOfTenant(ctx, from.ID); err != nil {
 		return plan, m, err
 	}
-	plan.Limit = MoveLimit{Machines: len(have), Max: MaxTenantMachines, OK: len(have) < MaxTenantMachines}
-	if !plan.Limit.OK {
-		plan.Blockers = append(plan.Blockers, "machine_limit")
+	if plan.Limits.ToRules, err = st.CountLimitRulesOfTenant(ctx, to.ID); err != nil {
+		return plan, m, err
 	}
 	return plan, m, nil
 }

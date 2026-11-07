@@ -209,8 +209,12 @@ export const movePlanLines = (p: MovePlan): { text: string; bad?: boolean }[] =>
   if (p.accessRevoked.length > 0) {
     out.push({ text: `Доступ потеряют: ${p.accessRevoked.join(', ')}. Выдайте его заново в новом тенанте.` });
   }
-  out.push({ text: `В тенанте будет ${p.limit.machines + 1} из ${p.limit.max} машин.`, bad: !p.limit.ok });
-  for (const b of p.blockers) out.push({ text: b, bad: true });
+  out.push({
+    text:
+      p.limits.toRules > 0
+        ? `Новые траты пойдут в лимиты «${p.to.name}» (правил: ${p.limits.toRules}); прошлые останутся в истории «${p.from.name}».`
+        : `Новые траты пойдут в «${p.to.name}» — лимитов там нет; прошлые останутся в истории «${p.from.name}».`,
+  });
   if (p.kept.length > 0) out.push({ text: `Остаётся как было: ${p.kept.join(', ')}.` });
   return out;
 };
@@ -239,7 +243,7 @@ export const MoveDialog = ({
     if (id) void plan.run(id).then((r) => setShown(r));
   };
   const p = tenantId ? shown : undefined;
-  const blocked = !p || p.noop || p.blockers.length > 0 || !p.limit.ok;
+  const blocked = !p || p.noop;
   return (
     <Card
       open={open}

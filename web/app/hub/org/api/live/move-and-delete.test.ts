@@ -14,8 +14,7 @@ const wirePlan = {
   teamCleared: { kind: 'team', id: 't1', label: 'Продажи' },
   teamAssigned: null,
   accessRevoked: [{ kind: 'user', id: 'u1', label: 'Аня' }],
-  limit: { machines: 3, max: 500, ok: true },
-  blockers: null,
+  limits: { fromRules: 0, toRules: 2 },
   kept: ['id'],
 };
 
@@ -27,7 +26,11 @@ describe('moving a machine between tenants', () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/api/machines/m1/move');
     expect(JSON.parse(String(init.body))).toEqual({ tenantId: 'b', dry_run: true });
-    expect(plan).toMatchObject({ teamCleared: 'Продажи', accessRevoked: ['Аня'], blockers: [] });
+    expect(plan).toMatchObject({
+      teamCleared: 'Продажи',
+      accessRevoked: ['Аня'],
+      limits: { fromRules: 0, toRules: 2 },
+    });
   });
 
   it('moves without dry_run and shows the hub refusal as is', async () => {

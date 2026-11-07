@@ -187,11 +187,11 @@ interface WireResources {
 const money = (m: WireMoney | null | undefined) => (m ? { amount: m.amount, currency: m.currency } : null);
 
 type WireAccess = { label: string };
-type WireMovePlan = Omit<MovePlan, 'teamCleared' | 'teamAssigned' | 'accessRevoked' | 'blockers' | 'kept'> & {
+type WireMovePlan = Omit<MovePlan, 'teamCleared' | 'teamAssigned' | 'accessRevoked' | 'limits' | 'kept'> & {
   teamCleared: WireAccess | null;
   teamAssigned: WireAccess | null;
   accessRevoked: WireAccess[] | null;
-  blockers: string[] | null;
+  limits: MovePlan['limits'] | null;
   kept: string[] | null;
 };
 
@@ -202,8 +202,7 @@ const movePlanOf = ({ plan: p }: { plan: WireMovePlan }): MovePlan => ({
   teamCleared: p.teamCleared?.label ?? null,
   teamAssigned: p.teamAssigned?.label ?? null,
   accessRevoked: (p.accessRevoked ?? []).map((a) => a.label),
-  limit: p.limit,
-  blockers: p.blockers ?? [],
+  limits: p.limits ?? { fromRules: 0, toRules: 0 },
   kept: p.kept ?? [],
 });
 
