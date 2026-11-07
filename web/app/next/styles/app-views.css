@@ -107,3 +107,12 @@
   gap: var(--hx-space-2);
   padding: var(--hx-space-2) var(--hx-space-4);
 }
+
+/* The hidden views of the chat's background apps (features/app-views/background.tsx): running, never drawn. */
+.hx-appbg {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
