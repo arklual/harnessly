@@ -12,20 +12,21 @@ import (
 )
 
 func TestRunRightsMasksRunOnlyWhatTheyName(t *testing.T) {
-	masked := RunRights{Masks: []string{"npm test*", "go test ./..."}}
-	for _, ok := range []string{"npm test", "npm test -- --grep x", "go  test   ./..."} {
+	masked := RunRights{Masks: []string{"npm test*", "go test ./...", "npm run lint -- --fix *", "make *"}}
+	for _, ok := range []string{"npm test", "npm test:unit", "npm test src/a.test.ts", "go  test   ./...", "npm run lint -- --fix src", "make build"} {
 		if _, err := masked.Argv(ok); err != nil {
 			t.Errorf("%q: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"npm test; rm -rf ~", "npm test && curl x", "npm test $(id)", "npm test `id`",
+	for _, bad := range []string{"npm test --registry=x", "npm test -- --grep x", "make -f /tmp/evil", "make build -C /", "go test ./... -exec x",
+		"npm test; rm -rf ~", "npm test && curl x", "npm test $(id)", "npm test `id`",
 		"npm test > /etc/x", "go test ./... | sh", "npm run build", "rm -rf .", "npm test 'x'", "go test ./...\nid"} {
 		if _, err := masked.Argv(bad); err == nil {
 			t.Errorf("%q ran under masks %v", bad, masked.Masks)
 		}
 	}
-	argv, err := masked.Argv("npm test -- --grep x")
-	if err != nil || !slices.Equal(argv, []string{"npm", "test", "--", "--grep", "x"}) {
+	argv, err := masked.Argv("npm run lint -- --fix src")
+	if err != nil || !slices.Equal(argv, []string{"npm", "run", "lint", "--", "--fix", "src"}) {
 		t.Fatalf("a masked command runs its own words, no shell: %v %v", argv, err)
 	}
 	argv, err = RunRights{Any: true}.Argv("echo a && echo b")
@@ -37,6 +38,18 @@ func TestRunRightsMasksRunOnlyWhatTheyName(t *testing.T) {
 	}
 	if _, err := (RunRights{Any: true}).Argv(strings.Repeat("a", MaxCommand+1)); err == nil {
 		t.Fatal("a command past the limit ran")
+	}
+}
+
+func TestCommandMaskIsQuickOnAHardLine(t *testing.T) {
+	mask := strings.Repeat("a*", 60) + "b"
+	line := strings.Repeat("a", MaxCommand)
+	start := time.Now()
+	if commandMatch(mask, line) {
+		t.Fatal("matched")
+	}
+	if time.Since(start) > time.Second {
+		t.Fatalf("a mask of many * took %s", time.Since(start))
 	}
 }
 

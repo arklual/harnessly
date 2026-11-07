@@ -63,6 +63,8 @@ type bridgeBody struct {
 	ID      string `json:"id"`
 	Since   int64  `json:"since"`
 	Port    int    `json:"port"`
+	// Confirmed: the person said yes in the page's own dialog to a loud call made while the agent uses the view.
+	Confirmed bool `json:"confirmed"`
 	// The session's issue (POST .../apps/session) names these.
 	App          string `json:"app"`
 	View         string `json:"view"`
@@ -511,6 +513,12 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		appID, chat := sess.App, sess.Conversation
 		journal := func(what, detail string, ok bool) {
 			_ = reg.Journal(appID, apps.JournalEntry{What: what, Class: apps.ClassHigh, Chat: chat, OK: ok, Detail: detail})
+		}
+		// The agent gets no more through an app than the person allowed: while it uses the app's view, what changes
+		// something runs only with the person's yes, which the page asks in a dialog of its own.
+		if b.Op != "list" && b.Op != "output" && !b.Confirmed && appPages.Driving(chat, appID) {
+			journal(strings.TrimPrefix(method, "harnessly/"), "the agent: "+b.Command, false)
+			return refused(&apps.BridgeError{Code: apps.CodePermissionDenied, Message: "the agent is using the app: this needs the person's yes"})
 		}
 		switch b.Op {
 		case "list":

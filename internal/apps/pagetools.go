@@ -95,13 +95,19 @@ type PageTools struct {
 	mu    sync.Mutex
 	chats map[string]map[string]pageEntry
 	calls map[string]*openPageCall
+	// answered is when the last call of an app's view in a chat was answered, by chat and app.
+	answered map[string]time.Time
 	// Now and CallTTL are for tests.
 	Now     func() time.Time
 	CallTTL time.Duration
 }
 
+// AgentAfter is how long after a view answers the agent's call of its tool the view's loud calls still count as the
+// agent's (HRN-851): the page asks the person about them, and the runtime runs them only with the person's yes.
+const AgentAfter = 30 * time.Second
+
 func NewPageTools() *PageTools {
-	return &PageTools{chats: map[string]map[string]pageEntry{}, calls: map[string]*openPageCall{}}
+	return &PageTools{chats: map[string]map[string]pageEntry{}, calls: map[string]*openPageCall{}, answered: map[string]time.Time{}}
 }
 
 func (p *PageTools) now() time.Time {
@@ -230,6 +236,24 @@ func (p *PageTools) Call(ctx context.Context, conv, app, tool string, args json.
 	}
 }
 
+// Driving says whether the agent of a chat is using an app's view: a call of the view's tool waits, or was answered
+// less than AgentAfter ago.
+func (p *PageTools) Driving(conv, app string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, c := range p.calls {
+		if c.conv == conv && c.App == app {
+			return true
+		}
+	}
+	at, ok := p.answered[conv+"\x00"+app]
+	if ok && p.now().Sub(at) >= AgentAfter {
+		delete(p.answered, conv+"\x00"+app)
+		return false
+	}
+	return ok
+}
+
 // Take hands the page the calls of a chat nobody took yet; each goes out once.
 func (p *PageTools) Take(conv string) []PageCall {
 	p.mu.Lock()
@@ -252,6 +276,9 @@ func (p *PageTools) Answer(conv, id string, a PageAnswer) error {
 	}
 	p.mu.Lock()
 	c, ok := p.calls[id]
+	if ok && c.conv == conv {
+		p.answered[conv+"\x00"+c.App] = p.now()
+	}
 	p.mu.Unlock()
 	if !ok || c.conv != conv {
 		return ErrPageCallGone

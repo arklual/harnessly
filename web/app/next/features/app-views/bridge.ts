@@ -216,16 +216,24 @@ export type TGitOp = 'status' | 'diff' | 'log';
 export type TRunOp = 'run' | 'start' | 'stop' | 'list' | 'output' | 'preview';
 
 /** How long after the view answers an agent's call its high calls are still taken for the agent's. */
-export const AGENT_AFTER_MS = 3000;
+export const AGENT_AFTER_MS = 30_000;
 /** The longest an agent's call is held open for that. */
 const AGENT_CALL_MS = 60_000;
 
 /** What the person is asked about for a call the agent may have caused. */
-const elevationDetail = (method: string, p: Record<string, unknown>): string => {
-  if (typeof p.command === 'string') return p.command.slice(0, 500);
+/** The longest command the person is asked about: a longer one is refused rather than shown in part. */
+export const MAX_ELEVATED_COMMAND = 1500;
+
+/**
+ * What the person is asked about for a call the agent may have caused: the whole command, as a JSON string, so a line
+ * break or a control character shows as what it is. null when it cannot be shown whole: the call is then refused.
+ */
+const elevationDetail = (method: string, p: Record<string, unknown>): string | null => {
+  if (typeof p.command === 'string')
+    return p.command.length > MAX_ELEVATED_COMMAND ? null : JSON.stringify(p.command);
   if (typeof p.port === 'number')
-    return `localhost:${p.port}${typeof p.path === 'string' ? p.path.slice(0, 200) : ''}`;
-  if (typeof p.id === 'string') return p.id.slice(0, 100);
+    return `localhost:${p.port}${typeof p.path === 'string' ? JSON.stringify(p.path).slice(1, -1) : ''}`;
+  if (typeof p.id === 'string') return JSON.stringify(p.id);
   return method;
 };
 /** What events:<kind> names (internal/apps surface.go EventKinds). */
@@ -500,8 +508,9 @@ export class AppBridge {
     try {
       if (this.limited()) throw new BridgeError('rate_limited', 'at most 60 calls a second');
       this.authorize(method, need, params);
-      if (this.loudForAgent(method, need)) await this.elevation(method, params);
-      const result = await this.run(method, params);
+      const asked = this.loudForAgent(method, need);
+      if (asked) await this.elevation(method, params);
+      const result = await this.run(method, params, asked);
       this.log(method, need, null);
       // A deprecated method works as it did; the inspector says what replaces it.
       if (Object.hasOwn(DEPRECATED_METHODS, method))
@@ -599,7 +608,10 @@ export class AppBridge {
         'permission_denied',
         `${method} while the agent uses the view needs the person's yes`,
       );
-    if (!(await ask(method, elevationDetail(method, params))))
+    const detail = elevationDetail(method, params);
+    if (detail === null)
+      throw new BridgeError('permission_denied', 'the command is too long to show the person whole');
+    if (!(await ask(method, detail)))
       throw new BridgeError('permission_denied', 'the person did not allow it');
   }
 
@@ -623,7 +635,9 @@ export class AppBridge {
     return h as NonNullable<IBridgeHandlers[K]>;
   }
 
-  private async run(method: TBridgeMethod, p: Record<string, unknown>): Promise<unknown> {
+  /** `confirmed`: the person said yes to this call in the host's dialog (the runtime asks for it while the agent drives). */
+  private async run(method: TBridgeMethod, p: Record<string, unknown>, confirmed = false): Promise<unknown> {
+    const yes = confirmed ? { confirmed: true } : {};
     const str = (key: string, max = 100_000): string => {
       const v = p[key];
       if (typeof v !== 'string' || v === '' || v.length > max)
@@ -781,6 +795,7 @@ export class AppBridge {
         });
       case 'harnessly/terminal.run':
         return this.need('run')('run', {
+          ...yes,
           command: str('command', 4096),
           cwd: typeof p.cwd === 'string' ? p.cwd.slice(0, 4096) : '',
           timeout:
@@ -790,11 +805,12 @@ export class AppBridge {
         });
       case 'harnessly/process.start':
         return this.need('run')('start', {
+          ...yes,
           command: str('command', 4096),
           cwd: typeof p.cwd === 'string' ? p.cwd.slice(0, 4096) : '',
         });
       case 'harnessly/process.stop':
-        return this.need('run')('stop', { id: str('id', 100) });
+        return this.need('run')('stop', { ...yes, id: str('id', 100) });
       case 'harnessly/process.list':
         return this.need('run')('list', {});
       case 'harnessly/process.output':
@@ -809,7 +825,7 @@ export class AppBridge {
           throw new BridgeError('invalid_params', 'port is a local port from 1024 to 65535');
         const path = typeof p.path === 'string' && p.path.startsWith('/') ? p.path.slice(0, 2000) : '/';
         if (/\s/.test(path)) throw new BridgeError('invalid_params', 'path is a path of the address');
-        await this.need('run')('preview', { port });
+        await this.need('run')('preview', { ...yes, port });
         await this.need('previewOpen')(port, path);
         return {};
       }

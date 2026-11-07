@@ -129,7 +129,7 @@ var surfacePermissions = []SurfacePermission{
 		Label:  Text{Ru: "Использовать секрет {param}", En: "Use the secret {param}"},
 		Threat: Text{Ru: "Сможет действовать от вашего имени там, куда ведёт этот ключ.", En: "It can act on your behalf wherever this key leads."}},
 	{Name: "terminal.run", Param: "<command>", Class: ClassHigh,
-		Doc:   "Run a command in the chat's folder inside the agent's sandbox and get its exit code and output (hl.terminal.run). Alone: any command, through the shell; with a mask (terminal.run:npm test*, * is any run of characters): only the commands it matches, without the shell.",
+		Doc:   "Run a command in the chat's folder inside the agent's sandbox and get its exit code and output (hl.terminal.run). Alone: any command, through the shell; with a mask (terminal.run:npm test*, * is any run of characters but an option): only the commands it matches, without the shell; an option (a word starting with -) is matched only where the mask writes it.",
 		Label: Text{Ru: "Запускать команды {param} в папке чата", En: "Run the commands {param} in the chat's folder"},
 		Alone: Text{Ru: "Запускать любые команды в папке чата", En: "Run any command in the chat's folder"},
 		Threat: Text{Ru: "Команда работает с правами агента: может менять и удалять файлы проекта и ходить в сеть.",

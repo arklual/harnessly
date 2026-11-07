@@ -96,7 +96,7 @@ describe('commands and processes through the SDK', () => {
 
     bridge.agentCall('call-1');
     const refused = await hl.terminal.run('rm -rf .');
-    expect(elevate).toHaveBeenCalledWith('harnessly/terminal.run', 'rm -rf .');
+    expect(elevate).toHaveBeenCalledWith('harnessly/terminal.run', '"rm -rf ."');
     expect(hl.refused(refused)).toBe(true);
     expect(run).toHaveBeenCalledTimes(1);
     // Reading a process's output asks nothing.
@@ -105,7 +105,7 @@ describe('commands and processes through the SDK', () => {
 
     elevate.mockResolvedValueOnce(true);
     await hl.process.start('npm run dev');
-    expect(run).toHaveBeenCalledWith('start', { command: 'npm run dev', cwd: '' });
+    expect(run).toHaveBeenCalledWith('start', { confirmed: true, command: 'npm run dev', cwd: '' });
 
     // The view answers the agent's call: for a moment after it the calls are still taken for the agent's.
     bridge.notify('harnessly/notifications/tool-call', { id: 'call-1', name: 'noop', arguments: {} });
@@ -113,9 +113,20 @@ describe('commands and processes through the SDK', () => {
     expect(answered).toHaveBeenCalledWith('call-1', { result: { ok: true } });
     await hl.terminal.run('make deploy');
     expect(elevate).toHaveBeenCalledTimes(3);
-    t += 10_000;
+    t += 40_000;
     await hl.terminal.run('npm test');
     expect(elevate).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows a command whole, line breaks as they are, and refuses one too long to show', async () => {
+    const run = vi.fn(async () => ({ code: 0 }));
+    const elevate = vi.fn(async () => true);
+    const { hl, bridge } = await view(['terminal.run'], { run, elevate });
+    bridge.agentCall('call-1');
+    await hl.terminal.run('npm test\nrm -rf ~');
+    expect(elevate).toHaveBeenCalledWith('harnessly/terminal.run', '"npm test\\nrm -rf ~"');
+    expect(hl.refused(await hl.terminal.run(`npm test ${'x'.repeat(2000)}`))).toBe(true);
+    expect(run).toHaveBeenCalledTimes(1);
   });
 
   it('refuses a loud call in the agent turn when the host has no dialog', async () => {

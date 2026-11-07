@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 )
@@ -89,5 +90,46 @@ func TestPageReportFollowsRights(t *testing.T) {
 	both := PageReportAllowed(&Manifest{Permissions: []string{"tools.page", "context.publish"}}, r)
 	if len(both.Tools) != 1 || both.Context == nil {
 		t.Fatalf("rights: %+v", both)
+	}
+}
+
+// HRN-851: while the agent's call of a view's tool waits, and for AgentAfter after the view answers it, the app is the
+// agent's doing in that chat; another app or another chat is not.
+func TestPageToolsSayWhileTheAgentDrivesAnApp(t *testing.T) {
+	p := NewPageTools()
+	var mu sync.Mutex
+	now := time.Unix(1000, 0)
+	p.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	if err := p.Report("tab-c1", []PageReport{{App: "acme.run", Tools: []PageTool{{Name: "go"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if p.Driving("tab-c1", "acme.run") {
+		t.Fatal("no call yet")
+	}
+	done := make(chan struct{})
+	go func() {
+		_, _ = p.Call(context.Background(), "tab-c1", "acme.run", "go", nil)
+		close(done)
+	}()
+	var calls []PageCall
+	for i := 0; i < 200 && len(calls) == 0; i++ {
+		calls = p.Take("tab-c1")
+		time.Sleep(5 * time.Millisecond)
+	}
+	if len(calls) != 1 || !p.Driving("tab-c1", "acme.run") || p.Driving("tab-c1", "acme.other") || p.Driving("tab-c2", "acme.run") {
+		t.Fatal("a waiting call drives its app in its chat only")
+	}
+	if err := p.Answer("tab-c1", calls[0].ID, PageAnswer{Result: json.RawMessage(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if !p.Driving("tab-c1", "acme.run") {
+		t.Fatal("just answered: still the agent's")
+	}
+	mu.Lock()
+	now = now.Add(AgentAfter)
+	mu.Unlock()
+	if p.Driving("tab-c1", "acme.run") {
+		t.Fatal("long after the answer")
 	}
 }

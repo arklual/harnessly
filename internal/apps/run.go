@@ -129,27 +129,37 @@ func (r RunRights) Argv(command string) ([]string, error) {
 	return nil, denied("the command is not one of the app's terminal.run masks")
 }
 
-// commandMatch matches a whole command line against a mask where * is any run of characters.
+// commandMatch matches a whole command line against a mask where * is any run of characters, except an option: what a
+// * stands for holds no word that starts with '-' (npm test* matches npm test:unit, not npm test --registry=…). An
+// option the app needs is written in the mask itself (npm test -- --grep *).
 func commandMatch(mask, line string) bool {
 	parts := strings.Split(mask, "*")
-	if len(parts) == 1 {
-		return mask == line
-	}
 	if !strings.HasPrefix(line, parts[0]) {
 		return false
 	}
-	line = line[len(parts[0]):]
-	for i, p := range parts[1:] {
-		if i == len(parts)-2 {
-			return strings.HasSuffix(line, p)
+	// at[i]: the line up to i is matched by the parts so far. A * reaches from each such place up to the next option.
+	at := make([]bool, len(line)+1)
+	at[len(parts[0])] = true
+	for _, part := range parts[1:] {
+		next := make([]bool, len(line)+1)
+		reach := false
+		for i := 0; i <= len(line); i++ {
+			if i < len(line) && line[i] == '-' && (i == 0 || line[i-1] == ' ') {
+				// An option starts here: a * may end before it, not run over it.
+				if (reach || at[i]) && strings.HasPrefix(line[i:], part) {
+					next[i+len(part)] = true
+				}
+				reach = false
+				continue
+			}
+			reach = reach || at[i]
+			if reach && strings.HasPrefix(line[i:], part) {
+				next[i+len(part)] = true
+			}
 		}
-		j := strings.Index(line, p)
-		if j < 0 {
-			return false
-		}
-		line = line[j+len(p):]
+		at = next
 	}
-	return true
+	return at[len(line)]
 }
 
 // Sandbox is where an app's command runs: the agent's wall, around the chat's folder.
@@ -334,20 +344,27 @@ type Processes struct {
 	mu   sync.Mutex
 	byID map[string]*proc
 	next int
+	// starting are the places taken by starts not done yet, by app and chat; startingAll on the machine.
+	starting    map[string]int
+	startingAll int
 	// OnEnd hears a process that ended, for the journal.
 	OnEnd func(app, chat string, p Process)
 }
 
 // NewProcesses is a machine with no process.
-func NewProcesses() *Processes { return &Processes{byID: map[string]*proc{}} }
+func NewProcesses() *Processes {
+	return &Processes{byID: map[string]*proc{}, starting: map[string]int{}}
+}
 
 var errNoProcess = &BridgeError{Code: CodeInvalidParams, Message: "no such process of the app in this chat"}
 
 // Start starts argv in dir inside the wall for an app in a chat. alive is asked every few seconds: the process is
 // stopped when it says no (the app was turned off in the chat, switched off, or lost the right).
 func (ps *Processes) Start(s *Sandbox, app, chat, dir, command string, argv []string, alive func() bool) (Process, error) {
+	// The place is taken under the lock, before the start: two starts at once cannot both pass the limit.
+	key := app + "\x00" + chat
 	ps.mu.Lock()
-	n, all := 0, 0
+	n, all := ps.starting[key], ps.startingAll
 	for _, p := range ps.byID {
 		if p.Running {
 			all++
@@ -356,23 +373,45 @@ func (ps *Processes) Start(s *Sandbox, app, chat, dir, command string, argv []st
 			}
 		}
 	}
-	ps.mu.Unlock()
 	if n >= MaxAppProcesses {
+		ps.mu.Unlock()
 		return Process{}, &BridgeError{Code: CodeRateLimited, Message: "the app runs " + strconv.Itoa(MaxAppProcesses) + " processes in this chat already: stop one first"}
 	}
 	if all >= MaxProcesses {
+		ps.mu.Unlock()
 		return Process{}, &BridgeError{Code: CodeRateLimited, Message: "too many apps' processes run on this machine"}
 	}
-	cmd, err := s.command(dir, argv)
-	if err != nil {
-		return Process{}, err
+	ps.starting[key]++
+	ps.startingAll++
+	ps.mu.Unlock()
+	release := func() {
+		ps.starting[key]--
+		if ps.starting[key] == 0 {
+			delete(ps.starting, key)
+		}
+		ps.startingAll--
 	}
-	p := &proc{app: app, chat: chat, cmd: cmd, done: make(chan struct{})}
-	cmd.Stdout, cmd.Stderr = p, p
-	if err := cmd.Start(); err != nil {
-		return Process{}, &BridgeError{Code: CodeHostUnavailable, Message: "the process did not start", Detail: err.Error()}
+	cmd, err := s.command(dir, argv)
+	if err == nil {
+		p := &proc{app: app, chat: chat, cmd: cmd, done: make(chan struct{})}
+		cmd.Stdout, cmd.Stderr = p, p
+		if err = cmd.Start(); err != nil {
+			err = &BridgeError{Code: CodeHostUnavailable, Message: "the process did not start", Detail: err.Error()}
+		} else {
+			return ps.started(p, app, chat, command, release, alive), nil
+		}
 	}
 	ps.mu.Lock()
+	release()
+	ps.mu.Unlock()
+	return Process{}, err
+}
+
+// started registers a process that has started, in place of its reserved place, and follows it to its end.
+func (ps *Processes) started(p *proc, app, chat, command string, release func(), alive func() bool) Process {
+	cmd := p.cmd
+	ps.mu.Lock()
+	release()
 	ps.next++
 	p.Process = Process{ID: "p" + strconv.Itoa(ps.next), Command: command, StartedAt: time.Now().UnixMilli(), Running: true}
 	ps.byID[p.ID] = p
@@ -415,7 +454,7 @@ func (ps *Processes) Start(s *Sandbox, app, chat, dir, command string, argv []st
 			}
 		}
 	}()
-	return shown, nil
+	return shown
 }
 
 // forget drops the oldest ended processes of an app in a chat past keptProcesses; ps.mu is held.
