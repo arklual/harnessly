@@ -235,6 +235,14 @@ tools are gone within seconds, and a call it does not answer in a minute is refu
 the app is on in. A tool registered with `confirm: true` (or WebMCP's `annotations: { destructiveHint: true }`) runs
 only after the person agrees in a dialog of the page; a refusal comes back to the agent as the call's error.
 
+### Debug mode
+
+«Приложения» has a «Debug» switch, this browser's own. With it on, every app (not only a dev install) has the debug
+section in its «…» menu and in the right pane: the bridge calls with the reason of each refusal, the view's errors,
+`console.error` and `console.warn` lines and CSP blocks (the SDK sends them as `harnessly/debug.log`, also before the
+handshake), and a line when the view did not connect within 8 s, the usual sign that its scripts did not load. A view
+runs script files only: `harnessly app validate` warns of a `<script>` written into the page.
+
 ### Host calls beyond storage and tools
 
 These are done by the page, after the bridge has checked the call against `permissions` and `targets`:

@@ -442,6 +442,16 @@
 .hx-insp__calls tr[data-ok='false'] td:last-child {
   color: var(--hx-danger);
 }
+/* Why a call failed, or what the view logged: under the result, wrapped. */
+.hx-insp__calls td:last-child {
+  white-space: normal;
+}
+.hx-insp__msg {
+  display: block;
+  color: var(--hx-fg-3);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 .hx-insp__scope {
   display: flex;
   gap: var(--hx-space-3);
@@ -736,8 +746,15 @@
     transition: none;
   }
 }
-.hx-appslist__safe {
+.hx-appslist__switches {
   margin-inline-start: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: var(--hx-space-2) var(--hx-space-4);
+}
+.hx-appslist__safe {
   display: flex;
   flex-direction: column;
   align-items: flex-end;

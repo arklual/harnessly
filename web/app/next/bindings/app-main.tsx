@@ -32,6 +32,7 @@ import { useConversation, useConvsAnswered } from '@/next/stores/conversations';
 import { useTabTitle } from '@/next/stores/tabs';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
+import { useAppsDebug } from '@/next/features/app-views/debug-mode';
 
 interface IAppMainPageProps {
   /** The machine of the screen; the chat's own machine wins when the address names a chat. */
@@ -89,6 +90,7 @@ const AppMainPage = ({ machine: screen, id, chat, onOpenDrawer }: IAppMainPagePr
   const { list, error } = useInstalledApps(machine);
   const [layout, setLayout] = useState<IAppLayout>(readLayout);
   const [inspector, setInspector] = useState<'closed' | 'about' | 'debug'>('closed');
+  const debugMode = useAppsDebug();
   const [reload, setReload] = useState(0);
   const chatApps = useChatApps(machine, conv);
 
@@ -130,7 +132,7 @@ const AppMainPage = ({ machine: screen, id, chat, onOpenDrawer }: IAppMainPagePr
       label: t('next.appmain.about'),
       onSelect: () => setInspector((now) => (now === 'about' ? 'closed' : 'about')),
     },
-    ...(app.dev
+    ...(app.dev || debugMode
       ? [
           {
             id: 'debug',

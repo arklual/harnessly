@@ -11,6 +11,7 @@ import { APP_REASON, APP_STATE, type IInstalledApp } from '@/next/features/app-v
 import type { ITeamState } from '@/next/features/app-catalog/use-team';
 import { ROW_ACTION, rowsOf, type ICatalogRow } from '@/next/features/app-catalog/model';
 import { t } from '@/next/i18n';
+import { setAppsDebug, useAppsDebug } from '@/next/features/app-views/debug-mode';
 import '@/next/styles/app-main.css';
 
 export interface IAppsListProps {
@@ -128,6 +129,17 @@ const SafeSwitch = ({ on, onSet }: { on: boolean; onSet: (on: boolean) => Promis
         </p>
       )}
     </div>
+  );
+};
+
+/** The debug switch: this browser's, it opens the debug section of every app (calls, errors of the view, storage). */
+const DebugSwitch = () => {
+  const on = useAppsDebug();
+  return (
+    <label className="hx-appsheet__switch" title={t('next.appslist.debugHint')}>
+      <span>{t('next.appslist.debug')}</span>
+      <Switch label={t('next.appslist.debug')} checked={on} onChange={() => setAppsDebug(!on)} />
+    </label>
   );
 };
 
@@ -326,7 +338,10 @@ const AppsList = ({
           <Icon name="menu" />
         </button>
         <h1 className="hx-appslist__h1">{t('next.sidebar.apps')}</h1>
-        {safeMode !== undefined && onSafeMode && <SafeSwitch on={safeMode} onSet={onSafeMode} />}
+        <div className="hx-appslist__switches">
+          <DebugSwitch />
+          {safeMode !== undefined && onSafeMode && <SafeSwitch on={safeMode} onSet={onSafeMode} />}
+        </div>
       </div>
       {safeMode && <p className="hx-appslist__hint">{t('next.appslist.safeOn')}</p>}
       {body}
