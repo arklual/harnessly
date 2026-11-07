@@ -37,11 +37,41 @@
 .hx-appmain__menu {
   display: none;
 }
+/* The app's glyph, as on its card in the apps list, a step smaller. */
+.hx-appmain__tile {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--hx-radius-md);
+  background: var(--hx-accent-soft);
+  color: var(--hx-accent);
+}
 .hx-appmain__titles {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   min-width: 0;
-  margin-left: var(--hx-space-2);
+  margin-left: var(--hx-space-1);
+}
+/* Sinopia's chat switch, quiet under the name: the name is the largest thing on the page. */
+.hx-appmain__titles .hx-chatswitch {
+  max-width: 100%;
+}
+.hx-appmain__titles .hx-chatswitch__btn {
+  height: 22px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  font-weight: var(--hx-weight-medium);
+}
+.hx-appmain__titles .hx-chatswitch__btn:hover,
+.hx-appmain__titles .hx-chatswitch__btn[aria-expanded='true'] {
+  color: var(--hx-fg-1);
+}
+.hx-appmain__titles .hx-chatswitch__menu {
+  top: calc(100% + 6px);
+  z-index: 30;
 }
 .hx-appmain__title {
   margin: 0;
@@ -49,13 +79,6 @@
   font-size: var(--hx-text-xl);
   font-weight: var(--hx-weight-semibold);
   letter-spacing: -0.01em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.hx-appmain__sub {
-  overflow: hidden;
-  color: var(--hx-fg-3);
-  font-size: var(--hx-text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
