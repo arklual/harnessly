@@ -28,7 +28,7 @@ export interface ISinopiaWhere {
 const uiHandlers = (): IBridgeHandlers => ({
   toast: (text, options) => void toast(text, options),
   confirm: (text) => askConfirm(SINOPIA_NAME, text),
-  ...hostKeys(() => true),
+  ...hostKeys(() => true, true),
 });
 
 let ui: IBuiltinHl | null = null;
