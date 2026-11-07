@@ -13,8 +13,43 @@ export interface IRelease {
 
 export const RELEASES = [
   {
-    id: '2026-11-06zh',
+    id: '2026-11-07b',
     items: [{ key: 'liveFallback', icon: 'refresh-cw' }],
+  },
+  {
+    id: '2026-11-07a',
+    items: [
+      { key: 'lessonRing', icon: 'square-mouse-pointer' },
+      { key: 'lessonPick', icon: 'message-square-text' },
+    ],
+  },
+  {
+    id: '2026-11-06zl',
+    items: [{ key: 'appSafeMode', icon: 'shield-question' }],
+  },
+  {
+    id: '2026-11-06zk',
+    items: [{ key: 'appPrecheck', icon: 'shield-question' }],
+  },
+  {
+    id: '2026-11-06zj',
+    items: [{ key: 'appState', icon: 'shield-question' }],
+  },
+  {
+    id: '2026-11-06zi',
+    items: [
+      { key: 'pageTools', icon: 'blocks' },
+      { key: 'remoteViews', icon: 'link' },
+    ],
+  },
+  {
+    id: '2026-11-06zh',
+    items: [
+      { key: 'tabsTidy', icon: 'layers' },
+      { key: 'tabsFront', icon: 'shield-question' },
+      { key: 'appCatalog', icon: 'blocks' },
+      { key: 'appsInPlus', icon: 'layout-grid' },
+    ],
   },
   {
     id: '2026-11-06zg',

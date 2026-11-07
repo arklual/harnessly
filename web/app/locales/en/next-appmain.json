@@ -1,11 +1,9 @@
 {
-  "next.chatapps.label": "Apps of this chat",
-  "next.chatapps.off": "Turn «{name}» off in this chat",
   "next.chatapps.failed": "Could not change the chat's apps",
   "next.chatapps.loadFailed": "Could not load the apps",
-  "next.chatapps.none": "Nothing to turn on: every app that fits is already on",
+  "next.chatapps.none": "No apps that work in a chat",
   "next.chatapps.title": "App",
-  "next.chatapps.hint": "Turn on in this chat",
+  "next.chatapps.hint": "Turn on or off in this chat",
   "next.chatapps.all": "All apps",
   "next.sidebar.appsAll": "All apps",
   "next.appview.confirmNo": "Cancel",
@@ -83,6 +81,10 @@
   "next.appslist.team": "Team",
   "next.appslist.mine": "Mine",
   "next.appslist.off": "off",
+  "next.appslist.reason.secret": "needs a secret: {names}",
+  "next.appslist.reason.connection": "needs sign-in: {names}",
+  "next.appslist.reason.host": "needs another harnessly ({range})",
+  "next.appslist.reason.package": "cannot be opened — reinstall it",
   "next.appslist.details": "Details: {name}",
   "next.appslist.version": "Version {version}",
   "next.appslist.enabled": "On for me",
@@ -95,5 +97,10 @@
   "next.inspector.decision.ask": "asked",
   "next.appslist.env": "Organization",
   "next.appslist.envLocked": "The organization pinned this app: it cannot be turned off.",
-  "next.appslist.envFailed": "Could not switch it"
+  "next.appslist.envFailed": "Could not switch it",
+  "next.appslist.reason.safe": "does not start: safe mode is on",
+  "next.appslist.safe": "Safe mode",
+  "next.appslist.safeHint": "New chats start without apps, except those the organization pinned",
+  "next.appslist.safeOn": "Safe mode: new chats start without apps. Chats already open do not change.",
+  "next.appview.pageToolConfirm": "The chat's agent wants to run «{tool}» in the app: {action}\nArguments: {args}"
 }

@@ -332,9 +332,9 @@ const PlusMenu = ({
     <AppsPane
       apps={{
         ...apps,
-        onPick: (id) => {
+        onPick: (id, next) => {
           setOpen(false);
-          apps.onPick(id);
+          apps.onPick(id, next);
         },
         onAll: () => {
           setOpen(false);
