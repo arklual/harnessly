@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -155,6 +156,11 @@ func appAIRoutes(d deps, reg *apps.Registry, chats appChats, live appLive) []gat
 		if !ok {
 			st, out := bridgeRefused(&apps.BridgeError{Code: apps.CodeHostUnavailable, Message: "the chat is not on this machine"})
 			secretJSON(w, st, out)
+			return
+		}
+		// Only an app on in the chat starts work in its folder.
+		if !slices.Contains(rec.Apps, sess.App) {
+			secretJSON(w, http.StatusForbidden, map[string]string{"error": "not-on"})
 			return
 		}
 		budget := apps.BudgetOf(app.Manifest)

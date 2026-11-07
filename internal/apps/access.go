@@ -79,6 +79,10 @@ func AccessOf(m *Manifest, pkg *Package) []Access {
 			key += "@" + param
 		}
 		label := p.Label.with(param)
+		if p.Name == "agents.run" {
+			n := BudgetOf(m).RunsPerDay
+			label = Text{Ru: "Запускать агента в новом чате — до " + timesRu(n) + " в день", En: "Start the agent in a new chat — up to " + timesEn(n) + " a day"}
+		}
 		if param == "" && p.Alone.Ru != "" {
 			label = p.Alone
 		}
@@ -183,4 +187,19 @@ func NewAccess(next []Access, granted []string) []Access {
 		}
 	}
 	return out
+}
+
+// timesRu is «N раз» as Russian counts it after «до»: до 1 раза, до 3 раз, до 21 раза.
+func timesRu(n int) string {
+	if n%10 == 1 && n%100 != 11 {
+		return fmt.Sprint(n) + " раза"
+	}
+	return fmt.Sprint(n) + " раз"
+}
+
+func timesEn(n int) string {
+	if n == 1 {
+		return "once"
+	}
+	return fmt.Sprint(n) + " times"
 }

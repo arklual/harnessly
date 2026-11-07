@@ -63,10 +63,17 @@ func (m *Manifest) checkBudget(add func(path, format string, a ...any)) {
 	}
 }
 
-// Money writes an amount the way the install screen shows it: $0.50, $5.
+// Money writes an amount the way the install screen and the journal show it: $5, $0.50, $0.0006.
 func Money(usd float64) string {
-	s := fmt.Sprintf("%.2f", usd)
-	return "$" + strings.TrimSuffix(s, ".00")
+	s := strings.TrimRight(fmt.Sprintf("%.4f", usd), "0")
+	whole, cents, _ := strings.Cut(s, ".")
+	switch {
+	case cents == "":
+		return "$" + whole
+	case len(cents) == 1:
+		return "$" + whole + "." + cents + "0"
+	}
+	return "$" + s
 }
 
 // Spent is an app's spending of one day.

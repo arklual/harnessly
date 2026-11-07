@@ -36,6 +36,7 @@ func TestChargeAINeverGoesPastTheBudget(t *testing.T) {
 	// The prompt goes in on stdin, with no tools, a cap of money and of output.
 	args := seen[0]
 	if input != q.Prompt || slices.Contains(args, q.Prompt) || !slices.Contains(args, "--max-budget-usd") || outCap != "200" ||
+		!slices.Contains(args, "--strict-mcp-config") ||
 		args[slices.Index(args, "--tools")+1] != "" || args[slices.Index(args, "--model")+1] != "haiku" {
 		t.Fatalf("args %q stdin %q cap %q", args, input, outCap)
 	}
@@ -67,5 +68,27 @@ func TestAIRequestBounds(t *testing.T) {
 	q := AIRequest{Prompt: "x"}
 	if err := q.Check(); err != nil || q.Model != "fast" || q.MaxTokens != AIDefaultTokens {
 		t.Fatalf("defaults %+v %v", q, err)
+	}
+}
+
+func TestAIKeepsTheReservationWhenThePriceIsUnknown(t *testing.T) {
+	r := Open(t.TempDir())
+	b := Budget{USDPerDay: 0.05}
+	now := func() time.Time { return time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC) }
+	q := AIRequest{Prompt: "x", MaxTokens: 100}
+	_ = q.Check()
+	broken := func(context.Context, string, []string, []string, string) ([]byte, error) { return []byte("not json"), nil }
+	if _, _, err := r.ChargeAI(context.Background(), "acme.demo", b, broken, q, now); err == nil {
+		t.Fatal("an unreadable answer passed")
+	}
+	if s := r.SpentToday("acme.demo", now()); s.USD < q.Worst()-1e-9 {
+		t.Fatalf("charged %v, worst %v", s.USD, q.Worst())
+	}
+}
+
+func TestAIEnvKeepsNoSecrets(t *testing.T) {
+	got := aiEnv([]string{"PATH=/bin", "HOME=/h", "GITLAB_TOKEN=x", "ANTHROPIC_API_KEY=k", "RUNTIME_CLI_TOKEN=t"})
+	if strings.Join(got, " ") != "PATH=/bin HOME=/h ANTHROPIC_API_KEY=k" {
+		t.Fatalf("env %q", got)
 	}
 }

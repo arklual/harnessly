@@ -84,10 +84,11 @@ func (q AIRequest) Worst() float64 {
 	return float64(in)*m.InCeil + float64(q.MaxTokens)*m.OutCeil
 }
 
-// OverBudget is the refusal of a call the day's budget cannot pay for.
-func OverBudget(b Budget, spent float64) error {
-	return &BridgeError{Code: CodeQuotaExceeded, Message: fmt.Sprintf("the app's budget of the day is spent: %s of %s; it renews at 00:00 UTC",
-		Money(spent), Money(b.USDPerDay))}
+// OverBudget is the refusal of a call the day's budget cannot pay for: what is spent, and what the call may cost.
+func OverBudget(b Budget, spent, worst float64) error {
+	return &BridgeError{Code: CodeQuotaExceeded, Message: fmt.Sprintf(
+		"the app's budget of the day does not cover this call: %s of %s spent, the call may cost up to %s; it renews at 00:00 UTC",
+		Money(spent), Money(b.USDPerDay), Money(worst))}
 }
 
 // AIRun runs the model's program; tests put their own.
@@ -121,12 +122,13 @@ func CompleteAI(ctx context.Context, run AIRun, q AIRequest, capUSD float64) (AI
 	defer os.RemoveAll(dir)
 	ctx, cancel := context.WithTimeout(ctx, aiTimeout)
 	defer cancel()
+	// No tools, no MCP servers, no settings but the empty folder's: the model only answers.
 	args := []string{"-p", "--output-format", "json", "--no-session-persistence", "--setting-sources", "project",
-		"--tools", "", "--model", aiModels[q.Model].Alias, "--max-budget-usd", strconv.FormatFloat(capUSD, 'f', 4, 64)}
+		"--strict-mcp-config", "--tools", "", "--model", aiModels[q.Model].Alias, "--max-budget-usd", strconv.FormatFloat(capUSD, 'f', 4, 64)}
 	if q.System != "" {
 		args = append(args, "--system-prompt", q.System)
 	}
-	env := append(os.Environ(), "CLAUDE_CODE_MAX_OUTPUT_TOKENS="+strconv.Itoa(q.MaxTokens))
+	env := append(aiEnv(os.Environ()), "CLAUDE_CODE_MAX_OUTPUT_TOKENS="+strconv.Itoa(q.MaxTokens))
 	out, err := run(ctx, dir, args, env, q.Prompt)
 	if err != nil {
 		return AIAnswer{}, &BridgeError{Code: CodeHostUnavailable, Message: "the model did not answer", Detail: err.Error()}
@@ -147,6 +149,24 @@ func CompleteAI(ctx context.Context, run AIRun, q AIRequest, capUSD float64) (AI
 	return AIAnswer{Text: res.Result, USD: res.Cost}, nil
 }
 
+// aiEnv is what of the runtime's environment the model's program gets: where it lives and how it signs in, nothing of
+// the runtime's own secrets.
+func aiEnv(all []string) []string {
+	keep := []string{"PATH=", "HOME=", "USER=", "LOGNAME=", "LANG=", "LC_ALL=", "TMPDIR=", "XDG_CONFIG_HOME=", "XDG_DATA_HOME=",
+		"HTTP_PROXY=", "HTTPS_PROXY=", "NO_PROXY=", "http_proxy=", "https_proxy=", "no_proxy=", "SSL_CERT_FILE=", "NODE_EXTRA_CA_CERTS=",
+		"ANTHROPIC_", "CLAUDE_CONFIG_DIR=", "CLAUDE_CODE_USE_", "AWS_REGION=", "AWS_PROFILE=", "CLOUD_ML_REGION=", "ANTHROPIC_VERTEX_"}
+	var out []string
+	for _, kv := range all {
+		for _, k := range keep {
+			if strings.HasPrefix(kv, k) {
+				out = append(out, kv)
+				break
+			}
+		}
+	}
+	return out
+}
+
 // lastJSONLine is the last line of the output that holds an object (print mode may say something before it).
 func lastJSONLine(out []byte) []byte {
 	lines := bytes.Split(bytes.TrimSpace(out), []byte("\n"))
@@ -163,15 +183,21 @@ func (r *Registry) ChargeAI(ctx context.Context, id string, b Budget, run AIRun,
 	worst := q.Worst()
 	got, err := r.ReserveUSD(id, b, worst, now())
 	if err != nil {
-		return AIAnswer{}, r.SpentToday(id, now()), OverBudget(b, r.SpentToday(id, now()).USD)
+		spent := r.SpentToday(id, now())
+		return AIAnswer{}, spent, OverBudget(b, spent.USD, worst)
 	}
 	if got+1e-9 < worst {
 		_ = r.SettleUSD(id, got, 0, now())
 		// What is left cannot pay for the worst of this call: it is not made.
 		spent := r.SpentToday(id, now())
-		return AIAnswer{}, spent, OverBudget(b, spent.USD)
+		return AIAnswer{}, spent, OverBudget(b, spent.USD, worst)
 	}
 	ans, err := CompleteAI(ctx, run, q, got)
-	_ = r.SettleUSD(id, got, ans.USD, now())
+	cost := ans.USD
+	if err != nil && cost == 0 {
+		// The model's price is not known (no answer, or one that cannot be read): the day keeps the whole reservation.
+		cost = got
+	}
+	_ = r.SettleUSD(id, got, cost, now())
 	return ans, r.SpentToday(id, now()), err
 }

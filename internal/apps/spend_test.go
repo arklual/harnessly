@@ -19,8 +19,10 @@ func TestBudgetOfCapsAndDefaults(t *testing.T) {
 	if len(problems) != 2 {
 		t.Fatalf("checks: %v", problems)
 	}
-	if Money(0.5) != "$0.50" || Money(5) != "$5" {
-		t.Fatalf("money: %s %s", Money(0.5), Money(5))
+	for usd, want := range map[float64]string{0.5: "$0.50", 5: "$5", 0.00059899: "$0.0006", 0.01: "$0.01", 1.25: "$1.25", 0: "$0"} {
+		if got := Money(usd); got != want {
+			t.Errorf("Money(%v) = %s, want %s", usd, got, want)
+		}
 	}
 }
 
@@ -64,7 +66,15 @@ func TestAccessShowsTheBudget(t *testing.T) {
 	m := &Manifest{Permissions: []string{"ai", "agents.run"}, Budget: &Budget{USDPerDay: 2}}
 	got := AccessOf(m, nil)
 	if len(got) != 2 || got[0].Key != "perm:ai@$2" || got[0].Label.Ru != "Вызывать модель от вашего имени — до $2 в день" ||
-		got[1].Key != "perm:agents.run@3" {
+		got[1].Key != "perm:agents.run@3" || got[1].Label.Ru != "Запускать агента в новом чате — до 3 раз в день" {
 		t.Fatalf("access: %+v", got)
+	}
+}
+
+func TestTimesRu(t *testing.T) {
+	for n, want := range map[int]string{1: "1 раза", 3: "3 раз", 11: "11 раз", 20: "20 раз", 21: "21 раза"} {
+		if got := timesRu(n); got != want {
+			t.Errorf("%d: %s", n, got)
+		}
 	}
 }
