@@ -369,6 +369,15 @@ An app on in a chat can put three things into the chat itself, in `chat` of `app
 | `buttons[]` | Icons at the field; more than three of all apps go into one «⋯» menu | up to 3; `id` a-z0-9-; a `title`; `command` (one of `chat.commands`, it goes into the field) or `view` (a view with the `pane` target), one of the two |
 | `links[]` | A link alone in its paragraph of a message: the app's card stands under it, with `{"url": "<the link without its query and fragment>"}` in `hl.context.data` | up to 8; `match` is `https://<host>/<path>`, the host may start with `*.` (the host and its subdomains; not a whole zone like `*.co.uk`), the path may end with `*`, no path takes every path; `card` is one of `chat.cards` |
 
+### «@» in the field
+
+`"mentions": { "title": "Tasks", "tool": "tracker.find" }` in `chat` makes «@» ask the app as the person types: the
+machine calls that tool of the app's MCP server (from `.mcp.json`, with its secrets filled in by the machine) with
+`{"query": "<what is typed>"}` and lists the answer under `title`, beside the chat's files and chats. The tool answers
+`{"items": [{"label": "ABC-1 Payment form", "detail": "in progress", "insert": "ABC-1"}]}` — as `structuredContent` or
+as JSON in its first text content. Up to 8 items; `insert` goes into the field. The call has 2 s: a slower app, one that
+is off or waits for the person's consent is left out. The tool has to be quick and must not change anything.
+
 Search (⌘K) lists the commands of the apps on in the chat on screen and opens any installed app by its name: nothing to declare.
 An app's `icon` is a Lucide name the host draws; one it does not have shows nothing, so check it in the app's window first.
 

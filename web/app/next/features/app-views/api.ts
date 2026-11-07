@@ -88,6 +88,8 @@ export interface IInstalledApp {
   buttons?: IAppChatButton[];
   /** Addresses it shows a card for under a message (chat.links): https://<host>/<path>, `*.` and a trailing `*`. */
   links?: { match: string; card: string }[];
+  /** What «@» in the field finds in the app (chat.mentions): its tool answers what is typed. */
+  mentions?: { title: string; tool: string };
   /** On in every new Claude chat of the machine (`activation.on: ["always"]`, an app the person installed). */
   always?: boolean;
   /** What the app puts into the document editor; absent for an app that puts nothing. */
@@ -703,3 +705,30 @@ export const setAppConnection = (m: MachineId, id: string, name: string, on: boo
 
 export const removeAppSecret = (m: MachineId, id: string, name: string): Promise<IAppSetup> =>
   runtimeJson<IAppSetup>(m, platformPath('/apps/setup/secret'), postJson({ id, name, remove: true }));
+
+/** One find of an app for «@»: what the palette shows and what goes into the field. */
+export interface IAppMention {
+  label: string;
+  detail?: string;
+  insert: string;
+}
+
+export interface IAppMentionGroup {
+  app: string;
+  title: string;
+  items: IAppMention[];
+}
+
+/** What the apps on in the chat find for the words after «@»; an app that is slow or fails is simply not there. */
+export const findAppMentions = async (
+  m: MachineId,
+  conversation: string,
+  query: string,
+  signal: AbortSignal,
+): Promise<IAppMentionGroup[]> =>
+  (
+    await runtimeJson<{ groups: IAppMentionGroup[] }>(m, platformPath('/apps/mentions'), {
+      ...postJson({ conversation, query }),
+      signal,
+    })
+  ).groups;

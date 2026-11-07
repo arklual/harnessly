@@ -114,6 +114,13 @@ var contributionTable = []contributionReader{
 			}
 			return out
 		}},
+	{ContributionKind{Name: "chat.mention", Field: "chat.mentions", Doc: "What «@» in the chat's field finds in the app: a tool of its MCP server, asked with what is typed.", Targets: []string{TargetChat}},
+		func(m *Manifest) []Contribution {
+			if m.Chat == nil || m.Chat.Mentions == nil {
+				return nil
+			}
+			return []Contribution{{Kind: "chat.mention", ID: m.Chat.Mentions.Tool, Target: TargetChat, Spec: *m.Chat.Mentions}}
+		}},
 	{ContributionKind{Name: "agent", Field: "agent", Doc: "The agent profile: instructions, skills, MCP servers, tool rules, validators.",
 		Targets: []string{TargetChat, TargetPane, "sinopia.<kind>"}},
 		func(m *Manifest) []Contribution {

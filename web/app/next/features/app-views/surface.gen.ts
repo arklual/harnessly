@@ -195,6 +195,7 @@ export const CONTRIBUTION_KINDS = [
   'chat.starter',
   'chat.button',
   'chat.link',
+  'chat.mention',
   'agent',
   'branding',
   'sinopia.kind',

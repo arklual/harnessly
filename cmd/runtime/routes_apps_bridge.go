@@ -306,28 +306,7 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		if err := app.Manifest.Authorize("tools/call", sess.Target, nil); err != nil {
 			return refused(err)
 		}
-		pkg, err := reg.Package(sess.App)
-		if err != nil {
-			return refused(err)
-		}
-		server, name, err := pkg.CanCallTool(b.Name)
-		if err != nil {
-			return refused(err)
-		}
-		if decl := pkg.MCP[server]; decl.Connection != "" {
-			result, err := callConnectionTool(ctx, mcpFor(d), reg.ConnectionGranted(sess.App, decl.Connection), decl, name, b.Args)
-			if err != nil {
-				return refused(err)
-			}
-			return http.StatusOK, map[string]any{"result": result}
-		}
-		// The machine fills the app's secrets into the server's headers; the view never holds one. A server whose secret
-		// has no value is not called: the app waits for it.
-		srv, missing := pkg.MCP[server].Filled(revealApp(safeFor(d).store.Local, sess.App, pkg.MCP[server].Secrets()))
-		if len(missing) > 0 {
-			return refused(&apps.BridgeError{Code: apps.CodeHostUnavailable, Message: apps.ToolRefused, Detail: "the app waits for a secret"})
-		}
-		result, err := apps.CallTool(ctx, srv, name, b.Args)
+		result, err := callAppTool(ctx, d, reg, sess.App, b.Name, b.Args)
 		if err != nil {
 			return refused(err)
 		}
@@ -720,4 +699,26 @@ func revealApp(store *secrets.Store, app string, names []string) map[string]stri
 		}
 	}
 	return out
+}
+
+// callAppTool runs a tool (<server>.<tool>) of an app's own MCP server from the machine: a server through the person's
+// connection with that connection's grant, any other with the app's secrets the machine fills into its headers (the
+// page never holds one). A server whose secret has no value is not called: the app waits for it.
+func callAppTool(ctx context.Context, d deps, reg *apps.Registry, appID, tool string, args map[string]any) (json.RawMessage, error) {
+	pkg, err := reg.Package(appID)
+	if err != nil {
+		return nil, err
+	}
+	server, name, err := pkg.CanCallTool(tool)
+	if err != nil {
+		return nil, err
+	}
+	if decl := pkg.MCP[server]; decl.Connection != "" {
+		return callConnectionTool(ctx, mcpFor(d), reg.ConnectionGranted(appID, decl.Connection), decl, name, args)
+	}
+	srv, missing := pkg.MCP[server].Filled(revealApp(safeFor(d).store.Local, appID, pkg.MCP[server].Secrets()))
+	if len(missing) > 0 {
+		return nil, &apps.BridgeError{Code: apps.CodeHostUnavailable, Message: apps.ToolRefused, Detail: "the app waits for a secret"}
+	}
+	return apps.CallTool(ctx, srv, name, args)
 }

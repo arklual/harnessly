@@ -309,6 +309,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
     actions: slashActions,
     appCommands,
     onChat,
+    appMentions: (installedApps?.apps ?? []).some((a) => a.mentions && chatApps.on.includes(a.id)),
   });
   const cardSend = useRef<(() => boolean) | null>(null);
   // The marks sent from the pane's browser: chips in the field, in words after the text once the message goes.
