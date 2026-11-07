@@ -380,9 +380,7 @@ const DesignlySiteBody = ({
   const onFirstPage = opened !== null && path === opened.path && !entered;
   const mayShow = opened !== null;
   const plainSrc =
-    mayShow && opened.origin !== null && path !== null
-      ? slotBoardHref(opened.origin, id, path)
-      : null;
+    mayShow && opened.origin !== null && path !== null ? slotBoardHref(opened.origin, id, path) : null;
   const src = mayShow ? (onFirstPage ? opened.enterUrl : plainSrc) : null;
   const slotOrigin = opened?.origin ?? null;
   const slotError = opened?.error ?? null;

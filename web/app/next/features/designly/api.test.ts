@@ -25,6 +25,8 @@ describe('slotBoardHref', () => {
 
   it('keeps the prefix of a slot by path on the hub', () => {
     const slot = 'https://hub.example.org/m/abc/__pv/1-dfdda5399adc61a06ab6b5ceb2a09ab1';
-    expect(slotBoardHref(slot, 'relay-video', '04 b.dc.html?x=1')).toBe(`${slot}/a/relay-video/p/04%20b.dc.html?x=1`);
+    expect(slotBoardHref(slot, 'relay-video', '04 b.dc.html?x=1')).toBe(
+      `${slot}/a/relay-video/p/04%20b.dc.html?x=1`,
+    );
   });
 });
