@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-08f.apiSpend.title": "Claude API spend by the message field",
+  "next.whatsNew.2026-11-08f.apiSpend.text": "When Claude on the machine is paid by the API rather than a subscription, the chip shows what it cost today, by model, instead of limits. The day start is in Settings.",
   "next.whatsNew.2026-11-08e.machineCard.title": "All about the machine — in the chat's header",
   "next.whatsNew.2026-11-08e.machineCard.text": "Press the machine icon beside the chat's title: its load, what is wrong and the other machines to move to. The same on the new chat screen.",
   "next.whatsNew.2026-11-08d.journalWords.title": "The app journal speaks plainly",
