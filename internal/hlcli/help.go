@@ -43,6 +43,8 @@ TABS OF THIS WORKSPACE
   harnessly chat test ID|current [--off]
                                     mark a chat (current: the one this tab runs) as a test chat, hidden from the sidebar
                                     unless the person shows test chats; --off takes the mark off
+  harnessly chat delete ID          delete a chat this one delegated (the bin keeps it): frees its place
+                                    under the limit of delegated chats
   harnessly tab send TAB_ID TEXT... send text into a tab ("-" reads it from stdin)
   harnessly tab status TAB_ID       is it alive, what runs in it, is the agent working or waiting
   harnessly tab result TAB_ID       the tab's visible screen: read what a delegated agent answered
@@ -206,11 +208,17 @@ Exit codes: 0 done, 1 refused or failed (the reason is printed), 2 wrong usage.
 
 var commandHelp = map[string]string{
 	"chat": `harnessly chat test ID|current [--off]
+harnessly chat delete ID
 
 Marks a chat as a test chat: one made to check something, not for the person to read. The sidebar and the search leave
 it out (the person can show test chats; a chat that is open stays in view). "current" is the chat this tab runs; an id
 is the first column of "tab list". --off takes the mark off. Start a chat for a check with "tab create --prompt ... --test"
 (or delegate_task with test: true) and it is a test chat from the start.
+
+harnessly chat delete ID
+
+Deletes a chat this one delegated, as the sidebar's «Удалить» does (the bin keeps it). A finished delegated chat still
+counts towards the person's limit of delegated chats until it goes. Only a chat of this one, and not while it works.
 `,
 	"docs":         docsUsage,
 	"browser":      browserHelp,
