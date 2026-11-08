@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agentstate"
+	"github.com/ly-solutions/harnessly/internal/feed"
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/outbox"
 	"github.com/ly-solutions/harnessly/internal/terminalfailure"
@@ -244,6 +246,18 @@ func (r *Runtime) restore(f convFile) {
 	_ = r.on(a, func(c *conv, now time.Time) { c.restarted(now) }) // a fresh mailbox is not full
 }
 
+// restartLoads bounds how many actors read their transcript at once after a start: every chat reads its tail on its
+// first turn, and a hundred of them reading at once took the machine's every core and gigabytes of memory for minutes
+// (HRN-901). A quarter of the cores: two runtimes of a machine leave the rest to the chats themselves.
+var restartLoads = make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/4))
+
+// restartLoad is the feed's first read after a start, in its turn among the other chats.
+func restartLoad(fd *feed.Feed) feed.Update {
+	restartLoads <- struct{}{}
+	defer func() { <-restartLoads }()
+	return fd.Load()
+}
+
 // restarted: the actor's first turn after a start.
 func (c *conv) restarted(now time.Time) {
 	if p := c.rec.PendingModel; p != nil && p.Applying {
@@ -262,7 +276,7 @@ func (c *conv) restarted(now time.Time) {
 		c.input(agentstate.Input{K: agentstate.Restart}, now)
 	}
 	c.cutAtRestart(was, now)
-	c.feedUpdate(c.fd.Load(), false, now)
+	c.feedUpdate(restartLoad(c.fd), false, now)
 	for _, m := range c.box.Messages(now) {
 		if m.State.EntryID != nil {
 			c.fd.SetClientID(*m.State.EntryID, m.ClientID)
