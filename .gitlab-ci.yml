@@ -352,6 +352,8 @@ minio-test:
     - for i in $(seq 1 60); do curl -sf "$HUB_TEST_S3_ENDPOINT/minio/health/live" >/dev/null && break; sleep 1; done
     - curl -sf "$HUB_TEST_S3_ENDPOINT/minio/health/live" >/dev/null || { echo "MinIO did not come up"; exit 1; }
     - go test -race -count=1 -run 'MinIO|TestHubFilesInS3|TestStorageMigrate' ./internal/sites/ ./internal/hub/api/ ./cmd/hub/
+    # The store's contents in the bucket: every test of the package, on S3 where the rig has it (docs/hub/store.md).
+    - go test -race -count=1 ./internal/filestore/
 
 # The hub's migrations against a real Postgres and two PgBouncers in transaction mode (HRN-738): the replicas that migrate
 # at once, the schema option, the checks after the migrations. `test` runs the same package without them (they skip).
@@ -384,13 +386,15 @@ hub-db:
     FF_NETWORK_PER_BUILD: "0"
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      changes: [internal/hub/store/**/*, internal/hub/config/**/*, cmd/hub/**/*, .gitlab-ci.yml, go.mod]
+      changes: [internal/hub/store/**/*, internal/hub/config/**/*, internal/filestore/**/*, cmd/hub/**/*, .gitlab-ci.yml, go.mod]
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
   script:
     - go mod download
     - |
       for i in $(seq 1 60); do (echo > /dev/tcp/localhost/5432) 2>/dev/null && (echo > /dev/tcp/localhost/6433) 2>/dev/null && break; sleep 1; done
     - go test -count=1 -race ./internal/hub/store
+    # The store on Postgres: the revisions, the registry of rooms, the hub's tables beside it (docs/hub/store.md).
+    - go test -count=1 -race ./internal/filestore/
 
 # The server safe's client against OpenBao and HashiCorp Vault in dev mode, as the public GitHub CI does (job
 # vault-compat): KV v1 and v2, a token, AppRole under a narrow policy. Only for a change of the safe.
