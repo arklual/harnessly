@@ -177,7 +177,8 @@ export const connectBuiltin = (id: TBuiltinApp, opts: IBuiltinOptions): IBuiltin
       },
       modal: (props) => {
         const draw = opts.handlers.modal;
-        if (draw === undefined) throw new BridgeError('host_unavailable', 'the host draws no windows for this app');
+        if (draw === undefined)
+          throw new BridgeError('host_unavailable', 'the host draws no windows for this app');
         return draw(props);
       },
     },
