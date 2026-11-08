@@ -89,6 +89,7 @@ import { loadStageOf, type ILoadProgress } from '@/next/features/designly/site-l
 import { useSiteLoad } from '@/next/features/designly/use-site-load';
 import SiteTweaks from '@/next/features/designly/site-tweaks';
 import { PaneDock, ZoomControls } from '@/next/features/designly/site-dock';
+import PagePicker, { PICKER_PLACE } from '@/next/features/designly/page-picker';
 import { ZOOM_PILL, ZoomPill } from '@/next/features/designly/zoom-pill';
 import { showPill, usePillPrefs } from '@/next/features/designly/floating-pill';
 import { PHONE_PILL, PhonePill, usePhonePillHidden } from '@/next/features/designly/phone-pill';
@@ -1421,26 +1422,17 @@ const SiteView = ({
                     </span>
                   </button>
                   {pop.shownPop === POP.add && (
-                    <div className="hx-site-menu hx-site-menu--start" data-state={pop.state} role="menu">
-                      <div className="hx-dl-pop__label">{t('next.site.pages')}</div>
-                      {pages.map((p) => (
-                        <button
-                          key={p.path}
-                          type="button"
-                          role="menuitem"
-                          className="hx-option"
-                          onClick={() => {
-                            pop.close();
-                            onNewTab(p.path);
-                          }}
-                        >
-                          <span className="hx-option__text">
-                            <span className="hx-option__name">{p.name}</span>
-                            <span className="hx-option__desc">{p.path}</span>
-                          </span>
-                        </button>
-                      ))}
-                    </div>
+                    <PagePicker
+                      pages={pages}
+                      path={pagePath}
+                      state={pop.state}
+                      place={PICKER_PLACE.start}
+                      onGo={(to) => {
+                        pop.close();
+                        onNewTab(to);
+                      }}
+                      onClose={pop.close}
+                    />
                   )}
                 </div>
               </div>
@@ -1551,50 +1543,27 @@ const SiteView = ({
                 <span className="hx-browser__load" data-on={loading} />
               </button>
               {pop.shownPop === POP.pages && (
-                <div
-                  className="hx-site-menu hx-site-menu--center hx-sheet-phone"
-                  data-state={pop.state}
-                  role="menu"
-                >
-                  <SheetGrip />
-                  <div className="hx-dl-pop__label">{t('next.site.pages')}</div>
-                  {pages.map((p) => (
-                    <div key={p.path} className="hx-site-page">
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="hx-option"
-                        aria-selected={p.path === pagePath}
-                        onClick={() => {
+                <PagePicker
+                  pages={pages}
+                  path={pagePath}
+                  state={pop.state}
+                  place={PICKER_PLACE.center}
+                  onGo={(to) => {
+                    pop.close();
+                    onNavigate(to);
+                  }}
+                  onClose={pop.close}
+                  onSave={
+                    downloads
+                      ? (to, at) => {
+                          // The list leaves; the page's downloads open where its button was.
                           pop.close();
-                          onNavigate(p.path);
-                        }}
-                      >
-                        <span className="hx-option__text">
-                          <span className="hx-option__name">{p.name}</span>
-                          <span className="hx-option__desc">{p.path}</span>
-                        </span>
-                        <Icon name="check" size="sm" className="hx-option__check" />
-                      </button>
-                      {downloads && (
-                        <button
-                          type="button"
-                          className="hx-head-btn hx-site-page__dl"
-                          aria-label={t('next.download.pageOf', { name: p.name })}
-                          title={t('next.download.page')}
-                          onClick={(event) => {
-                            // The list leaves; the page's downloads open where its button was.
-                            const at = event.currentTarget.getBoundingClientRect();
-                            pop.close();
-                            setPageSaving({ path: p.path, x: at.right, y: at.bottom, open: true });
-                          }}
-                        >
-                          <Icon name="download" size="sm" />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                          setPageSaving({ path: to, x: at.right, y: at.bottom, open: true });
+                        }
+                      : undefined
+                  }
+                  saveLabel={(p) => t('next.download.pageOf', { name: p.name })}
+                />
               )}
             </div>
             {compact && stage && (
