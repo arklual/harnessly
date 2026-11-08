@@ -580,7 +580,7 @@
   root.appendChild(card);
   var boards = [];
   var paint = function () {};
-  // «Send to the chat» asks the host to put the error into the chat's field (`tk:board-error`); the card says it is there only
+  // «Send to the chat» asks the host to send the error to the design's chat (`tk:board-error`); the card says it is there only
   // when the host answers (`tk:board-error-ack`). Only a host with a chat offers it (`tk:board-chat {on}`); elsewhere the
   // card offers to copy the error.
   var chatHost = false;
@@ -654,7 +654,7 @@
     var focused = root.activeElement && card.contains(root.activeElement) ? root.activeElement.getAttribute('data-act') : null;
     card.textContent = '';
     card.appendChild(make('h2', {}, 'The board did not render'));
-    card.appendChild(make('p', {}, state === 'sent' ? 'The error is in the chat\'s field: send the message, and the agent will fix it.' : state === 'local' ? 'The error is in the design\'s own code, not in the panel: it fails the same way in Claude Design.' : 'The error is in the design\'s code. Send it to the chat, and the agent will find the cause and fix it.'));
+    card.appendChild(make('p', {}, state === 'sent' ? 'The error is sent to the chat: the agent is looking into it.' : state === 'local' ? 'The error is in the design\'s own code, not in the panel: it fails the same way in Claude Design.' : 'The error is in the design\'s code. Send it to the chat, and the agent will find the cause and fix it.'));
     card.appendChild(make('pre', {}, first.message + (first.stack ? '\n\n' + first.stack.split('\n').slice(0, 6).join('\n') : '')));
     var actions = make('div', { class: 'actions' });
     if (state === 'sent') actions.appendChild(make('span', { class: 'done', role: 'status' }, 'In the chat ✓'));

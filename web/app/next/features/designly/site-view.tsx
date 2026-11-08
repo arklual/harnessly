@@ -73,6 +73,7 @@ import {
   boardChat,
   boardErrorAck,
   boardErrorSink,
+  personIsActing,
   readBoardError,
   type IBoardErrorSink,
 } from '@/next/features/designly/board-error';
@@ -220,6 +221,11 @@ export interface ISiteViewProps {
   maxed: boolean;
   /** The chat beside the site and the field over it; without it the design is only looked at. */
   stage?: ISiteStage;
+  /**
+   * A board's error card sends its error to the design's chat: this takes it (and, looking at the design, switches to
+   * editing, opens the chat and sends). Absent: the card offers to copy only.
+   */
+  onBoardError?: (words: string) => void;
   /** Set when the design is shown in the right pane. */
   pane?: ISitePane;
   /** The right pane of the design's chat (browser, files, terminal), as beside a chat: its switch in the strip. */
@@ -306,7 +312,10 @@ export interface ISiteStage {
   /** The chat alone, without the window it stands in (a deck's panel hosts it); absent where the stage has no chat. */
   deckChat?: ReactNode;
   /** Sends a message on the person's behalf (a deck's «Короче», a layout change, «＋ слайд»). */
-  ask?: (text: string) => void;
+  ask?: (
+    text: string,
+  ) => void; /** Sends a board's error to the design's chat, opened where it is seen (a board's «Отправить в чат»). */
+  report?: (text: string) => void;
 }
 
 interface IMoreItem {
@@ -383,6 +392,7 @@ const SiteView = ({
   onToggleMax,
   maxed,
   stage,
+  onBoardError,
   pane,
   toolPane = null,
   access,
@@ -602,9 +612,11 @@ const SiteView = ({
   const latestStage = useRef(stage);
   // A board's error card sends its error to the chat's field (board-error.ts): once per error, for the board on screen.
   const boardErrors = useRef<IBoardErrorSink | null>(null);
+  const latestBoardError = useRef(onBoardError);
   const latestPagePath = useRef(pagePath);
   useEffect(() => {
     latestPagePath.current = pagePath;
+    latestBoardError.current = onBoardError;
   });
   /** A button on a picture of the page was pressed: the editor or the generator is open for it. */
   const [imageOpen, setImageOpen] = useState<IImageOpen | null>(null);
@@ -754,7 +766,7 @@ const SiteView = ({
     // The board's script picks blocks and wears the notes' looks for the stage, as the slot's bridge does.
     const toLib = () => {
       const now = latestStage.current;
-      frame.contentWindow?.postMessage(boardChat(!guest && now !== null), origin);
+      frame.contentWindow?.postMessage(boardChat(!guest && latestBoardError.current !== undefined), origin);
       if (!now) return;
       frame.contentWindow?.postMessage({ type: 'tk:pick', on: now.pick }, origin);
       frame.contentWindow?.postMessage({ type: 'tk:hold', on: now.hold === true }, origin);
@@ -772,9 +784,8 @@ const SiteView = ({
       if (!fromFrame(event, frame.contentWindow, origin)) return;
       const boardError = readBoardError(event.data);
       if (boardError) {
-        const stageNow = latestStage.current;
-        if (guest || !stageNow) return;
-        boardErrors.current ??= boardErrorSink((words) => latestStage.current?.onAttach(words));
+        if (guest || !latestBoardError.current || !personIsActing()) return;
+        boardErrors.current ??= boardErrorSink((words) => latestBoardError.current?.(words));
         if (boardErrors.current.take(boardError, latestPagePath.current ?? ''))
           frame.contentWindow?.postMessage(boardErrorAck(boardError), origin);
         return;
