@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-08d.journalWords.title": "The app journal speaks plainly",
+  "next.whatsNew.2026-11-08d.journalWords.text": "The app inspector now says «Ran a command», «Opened a terminal», «Stopped an action of the agent», «Wrote a secret into the safe» instead of codes.",
+  "next.whatsNew.2026-11-08d.trustInSkill.title": "The agent knows how to ask for rights",
+  "next.whatsNew.2026-11-08d.trustInSkill.text": "The apps skill explains trust circles and what the person sees at install: apps are written with the least access.",
   "next.whatsNew.2026-11-08c.setupSteps.title": "Machine setup steps can be pressed",
   "next.whatsNew.2026-11-08c.setupSteps.text": "A key a step waits for opens the safe; a failed step shows its error and «Retry».",
   "next.whatsNew.2026-11-08c.setupCompact.title": "A tidier «Not everything is set up» card",
