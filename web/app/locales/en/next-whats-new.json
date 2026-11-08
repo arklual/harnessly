@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-08e.codeAsk.title": "2FA and SMS codes, right in the panel",
+  "next.whatsNew.2026-11-08e.codeAsk.text": "When an agent needs a one-time code (npm publish, a bank sign-in), «Waiting for a code» appears under the subagents: what it is for and how long the agent still waits. The code never goes through the chat and is kept nowhere.",
+  "next.whatsNew.2026-11-08e.codeField.title": "Six cells, sent on the last digit",
+  "next.whatsNew.2026-11-08e.codeField.text": "Paste the code whole, or let the phone fill it from the SMS. The last digit sends it and the command starts with it at once. «Cancel» takes the ask off.",
   "next.whatsNew.2026-11-08d.journalWords.title": "The app journal speaks plainly",
   "next.whatsNew.2026-11-08d.journalWords.text": "The app inspector now says «Ran a command», «Opened a terminal», «Stopped an action of the agent», «Wrote a secret into the safe» instead of codes.",
   "next.whatsNew.2026-11-08d.trustInSkill.title": "The agent knows how to ask for rights",
