@@ -74,6 +74,8 @@ type hub struct {
 	relink chan struct{}
 	// setupSaid is what the last `hello` offered of the setup (setupOffered at that time).
 	setupSaid bool
+	// relinkWait is the settle timer of a relink asked for (relinkSoon); nil when none is waiting.
+	relinkWait *time.Timer
 
 	// Set by start.
 	ctx      context.Context
@@ -396,7 +398,7 @@ func (h *hub) linkDown(l *link) {
 // onPolicy: the policy file changed. The hub is told, and what was open under a wider policy is closed.
 func (h *hub) onPolicy(old, now hubproto.Policy) {
 	if h.writeSetupAllow() { // a narrowing reaches the runtime at once, not at the watcher's next look
-		h.setupChanged()
+		h.setupChanged(false)
 	}
 	h.audit.Record("policy.changed", true, map[string]any{"policy": now})
 	Log("info", "policy changed", F{"source", now.Source})
