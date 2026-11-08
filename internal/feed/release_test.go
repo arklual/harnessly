@@ -56,18 +56,19 @@ func view(f *Feed) string {
 func fmtAny(x any) string {
 	raw, _ := json.Marshal(x)
 	now := time.Now().UnixMilli()
-	text := durRe.ReplaceAllString(string(raw), `"durationMs":SINCE`) // a turn that ends NOW lasts until it
-	return msRe.ReplaceAllStringFunc(text, func(m string) string {
+	text := msRe.ReplaceAllStringFunc(string(raw), func(m string) string {
 		if v, err := strconv.ParseInt(m, 10, 64); err == nil && v > now-3600_000 && v < now+3600_000 {
 			return "NOW"
 		}
 		return m
 	})
+	// A turn that ends NOW lasts until the moment of the read.
+	return durRe.ReplaceAllString(text, `$1SINCE`)
 }
 
 var (
 	msRe  = regexp.MustCompile(`\b1\d{12}\b`)
-	durRe = regexp.MustCompile(`"durationMs":\d{10,}`)
+	durRe = regexp.MustCompile(`("endedAt":NOW,"durationMs":)\d+`)
 )
 
 // HRN-901: a released feed holds nothing read, answers a look's questions without reading, and any other read builds
