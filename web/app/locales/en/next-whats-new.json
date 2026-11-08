@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-09a.pagesList.title": "The design's page list scrolls",
+  "next.whatsNew.2026-11-09a.pagesList.text": "The page list in the viewer's address bar now scrolls, opens on the current page and has a search on top when there are many pages.",
   "next.whatsNew.2026-11-08g.designLoader.title": "Slides and pages — no blank screen",
   "next.whatsNew.2026-11-08g.designLoader.text": "While a slide or a page loads, you see it loading. It shows only once its fonts, pictures and videos are in.",
   "next.whatsNew.2026-11-08f.apiSpend.title": "Claude API spend by the message field",
