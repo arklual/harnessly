@@ -116,6 +116,8 @@ import '@/next/styles/site.css';
 import '@/next/styles/site-tools.css';
 import '@/next/styles/site-pane.css';
 
+/** A board that loaded but did not say it is drawn (a failed script) leaves the loader after this long, ms (HRN-900). */
+const DRAW_WAIT_MS = 8000;
 const POP_MS = 200;
 /** The pill under the page in the pane: a device keeps this much free under it (the pill, its gap and its margin). */
 const DOCK_ROOM = 64;
@@ -424,6 +426,10 @@ const SiteView = ({
   const [browserId, setBrowserId] = useState<string | null>(memory.initial.browser);
   const [bars, setBars] = useState<TBars>(BARS.full);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  // A board of the library says when it is drawn (tk:drawn, after lib-ready): its frame is loading until then (HRN-900).
+  const [libReadyFor, setLibReadyFor] = useState<string | null>(null);
+  const [drawnFor, setDrawnFor] = useState<string | null>(null);
+  const [drawGaveUp, setDrawGaveUp] = useState<string | null>(null);
   /** What the page of a frame said of its way (the bridge's progress); a frame of another page starts without. */
   const [progress, setProgress] = useState<(ILoadProgress & { key: string }) | null>(null);
   const [closing, setClosing] = useState<string | null>(null);
@@ -846,7 +852,12 @@ const SiteView = ({
           setImageOpen({ act: message.act, box: screenBoxOf(frame.getBoundingClientRect(), message.act) });
         return;
       }
+      if (message?.k === 'drawn') {
+        setDrawnFor(`${src}#${reloadKey}`);
+        return;
+      }
       if (message?.k === 'lib-ready') {
+        setLibReadyFor(`${src}#${reloadKey}`);
         hostTweaks();
         sendImages();
         // A board of the library follows the pinned blocks itself (its script, not the slot's bridge, which says hello).
@@ -1090,7 +1101,14 @@ const SiteView = ({
   // The wait is the whole way: the machine opens the page, then the frame loads it. A design with no board has nothing
   // to wait for; a page that has not loaded for too long is a failure, not a wait.
   const waiting = src === null && error === null && (tabs.length > 0 || title === '');
-  const pending = waiting || (src !== null && loadedFor !== frameKey);
+  // A board of the library is drawn only when its script says so; a page without it, at its load.
+  const drawing = libReadyFor === frameKey && drawnFor !== frameKey && drawGaveUp !== frameKey;
+  const pending = waiting || (src !== null && (loadedFor !== frameKey || drawing));
+  useEffect(() => {
+    if (loadedFor !== frameKey || !drawing) return;
+    const timer = setTimeout(() => setDrawGaveUp(frameKey), DRAW_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [loadedFor, frameKey, drawing]);
   const clock = useSiteLoad(`${tab}|${pagePath ?? ''}|${reloadKey}`, pending);
   const stalled = clock.stalled;
   const failed = error !== null || stalled;

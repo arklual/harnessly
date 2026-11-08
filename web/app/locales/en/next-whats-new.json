@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-08g.designLoader.title": "Slides and pages — no blank screen",
+  "next.whatsNew.2026-11-08g.designLoader.text": "While a slide or a page loads, you see it loading. It shows only once its fonts, pictures and videos are in.",
   "next.whatsNew.2026-11-08f.apiSpend.title": "Claude API spend by the message field",
   "next.whatsNew.2026-11-08f.apiSpend.text": "When Claude on the machine is paid by the API rather than a subscription, the chip shows what it cost today, by model, instead of limits. The day start is in Settings.",
   "next.whatsNew.2026-11-08e.machineCard.title": "All about the machine — in the chat's header",
