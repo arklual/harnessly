@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-09b.codeAsk.title": "2FA and SMS codes, right in the panel",
+  "next.whatsNew.2026-11-09b.codeAsk.text": "When an agent needs a one-time code (npm publish, a bank sign-in), «Waiting for a code» appears under the subagents: what it is for and how long the agent still waits. The code never goes through the chat and is kept nowhere.",
+  "next.whatsNew.2026-11-09b.codeField.title": "Six cells, sent on the last digit",
+  "next.whatsNew.2026-11-09b.codeField.text": "Paste the code whole, or let the phone fill it from the SMS. The last digit sends it and the command starts with it at once. «Cancel» takes the ask off.",
   "next.whatsNew.2026-11-09a.pagesList.title": "The design's page list scrolls",
   "next.whatsNew.2026-11-09a.pagesList.text": "The page list in the viewer's address bar now scrolls, opens on the current page and has a search on top when there are many pages.",
   "next.whatsNew.2026-11-08g.designLoader.title": "Slides and pages — no blank screen",
