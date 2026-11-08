@@ -561,6 +561,7 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
+	profileOnSignal(filepath.Join(cfg.DataDir, "debug"))
 	if err := run(ctx, cfg); err != nil {
 		fail(err)
 	}
