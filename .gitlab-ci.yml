@@ -73,7 +73,7 @@ include:
       publish_bundle: false
       # Что попадает в образ hub: код хаба, рантайма и агента, вшитые навыки, установщик и страница.
       # Чарт, документы и GitHub-воркфлоу выпуска не требуют.
-      runtime_paths_regex: '^(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum|Dockerfile|[.]gitlab-ci[.]yml)'
+      runtime_paths_regex: '^(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum|Dockerfile|[.]gitlab-ci[.]yml|tools/oss-public/)'
       verify_script:
         # Код проверяют задачи проекта verify, test и golangci (runner-4); второй прогон тех же тестов здесь стоял
         # на пути образа кандидата и съедал шесть минут. Здесь — только отпечаток бинарника хаба для бандла.
@@ -855,10 +855,51 @@ llm-platform-machines:
 # Образ хаба — цель hub Dockerfile, а не последняя (runtime): компонент candidate-image цель не выбирает.
 # Шим перед настоящим buildctl-daemonless.sh дописывает --opt target=hub; кэш и тег кандидата остаются
 # компонентными.
+# HRN-888: хаб — код публичной линии GitHub. Публичное дерево = внутреннее + заплатки tools/oss-public (их же
+# накладывает tools/oss-export.sh), поэтому образ собирается из дерева с теми же заплатками. В образе buildkit нет git:
+# заплатки накладывает отдельная задача и отдаёт изменённые файлы архивом, сборка распаковывает его поверх checkout.
+# Заплатка не легла — образ не собирается, как не идёт и экспорт.
+harnessly-hub-public-tree:
+  stage: verify
+  image: docker.io/golang:1.26.5-bookworm
+  tags: [ticksly-general-k8s]
+  interruptible: true
+  needs: []
+  script:
+    - |
+      set -eu
+      mkdir -p .ci
+      : > .ci/public-tree.deleted
+      for p in tools/oss-public/*.patch; do
+        [ -e "$p" ] || continue
+        git apply --binary "$p" || { echo "public patch $p no longer applies"; exit 1; }
+        echo "public patch $p applied"
+      done
+      git status --porcelain --untracked-files=all -- . ':!.ci' | awk '$1=="D"{print $2}' > .ci/public-tree.deleted
+      git status --porcelain --untracked-files=all -- . ':!.ci' | awk '$1!="D"{print $2}' > .ci/public-tree.files
+      tar -cf .ci/public-tree.tar -T .ci/public-tree.files
+      wc -l .ci/public-tree.files .ci/public-tree.deleted
+  artifacts:
+    expire_in: 1 day
+    paths:
+      - .ci/public-tree.tar
+      - .ci/public-tree.deleted
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+
 harnessly-hub-candidate-image-build:
   interruptible: true
+  needs:
+    - job: harnessly-hub-go-finalize
+      artifacts: true
+    - job: harnessly-hub-public-tree
+      artifacts: true
   before_script:
     - |
+      # HRN-888: дерево публичной линии (см. harnessly-hub-public-tree).
+      tar -xf .ci/public-tree.tar
+      while IFS= read -r f; do [ -n "$f" ] && rm -f "$f"; done < .ci/public-tree.deleted
+      if grep -rqs vizloom web/package.json; then echo "public tree still has vizloom"; exit 1; fi
       real="$(command -v buildctl-daemonless.sh)"
       mkdir -p "$CI_PROJECT_DIR/.ci/shim"
       printf '#!/bin/sh\nexec "%s" "$@" --opt target=hub\n' "$real" > "$CI_PROJECT_DIR/.ci/shim/buildctl-daemonless.sh"
