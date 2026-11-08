@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-08c.setupSteps.title": "Machine setup steps can be pressed",
+  "next.whatsNew.2026-11-08c.setupSteps.text": "A key a step waits for opens the safe; a failed step shows its error and «Retry».",
+  "next.whatsNew.2026-11-08c.setupCompact.title": "A tidier «Not everything is set up» card",
+  "next.whatsNew.2026-11-08c.setupCompact.text": "Stages fit one row and the picked one is highlighted. A long error takes one line, the whole of it behind «Details».",
   "next.whatsNew.2026-11-08b.demoFolder.title": "The Relay demo lives in the «Demo» folder",
   "next.whatsNew.2026-11-08b.demoFolder.text": "The learning projects sit in one «Demo» folder, in new libraries and old ones. «Bring back the demo projects» puts the deleted ones back there.",
   "next.whatsNew.2026-11-08b.tourWay.title": "Lessons lead to the project, button by button",
