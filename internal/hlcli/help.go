@@ -130,6 +130,9 @@ SECRETS (the safe of this machine: tokens and keys the person put in, outside th
   harnessly secret run --env VAR=NAME [--file VAR=NAME]... -- COMMAND ARGS...
                                     run a command with secrets in its environment (--file: VAR is the path of a
                                     temporary file with the value); the values are masked in its output
+  harnessly secret run --code VAR --why "npm publish vizloom" [--digits 6] [--wait 10m] -- COMMAND ARGS...
+                                    a one-time code (2FA, SMS, e-mail): the person types it in this chat's panel, the
+                                    command starts at once with it in VAR. Run it in the background: its end wakes you.
   harnessly secret file NAME [--ttl 15m]
                                     print the path of a short-lived file (0600) with the value, for a tool that wants
                                     a path. There is no command that prints a value.
@@ -290,8 +293,17 @@ commands by name. The person puts a secret in Settings → Safe, or on the card 
   harnessly secret run --env TOKEN=gitlab-token -- sh -c 'curl -sf -H "PRIVATE-TOKEN: $TOKEN" https://gitlab.example/api/v4/user'
   harnessly secret run --file KUBECONFIG=kubeconfig -- kubectl get pods
   harnessly secret file deploy-key --ttl 10m
+  harnessly secret run --code npm_config_otp --why "npm publish vizloom" -- npm publish
+  harnessly secret run --code OTP --why "sign in to the bank" --env TOKEN=bank-token -- sh -c 'tool login --otp "$OTP"'
 
-ask waits up to 100 seconds (--wait N, 0 to 600) and prints "ready: NAME", "waiting: ..." (run it again to keep
+run --code asks the person for a one-time code (2FA from an authenticator, a code from an SMS or an e-mail): the chat's
+panel shows «Ждут код» with your --why, the person types it, and the command starts that moment with the code in VAR,
+so a code that lives 30 seconds is still fresh. The code is never stored: it is in the runtime's memory until this run
+takes it, once. One run waits the whole time (--wait, 1m to 30m, 10m by default) and exits 1 with "cancelled" or
+"expired" without running the command; run it in the background so its end wakes you, and do not poll. --digits is
+4 to 8 (6 by default). Never ask for a code in the chat or in a "!" command.
+
+ask waits up to 100 seconds (--wait N, 0 to 1800; in the background, --wait 1800 waits the whole time) and prints "ready: NAME", "waiting: ..." (run it again to keep
 waiting), or exits 1 with "declined". An accessible name is ready at once, unless --replace or a new --origin needs approval.
 Use --origin https://site for a website; HTTP is allowed only on localhost, 127.0.0.1 and [::1].
 A project-scoped secret requires a verified connection from an allowed project.
