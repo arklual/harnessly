@@ -237,7 +237,9 @@ func (l *Link) follow(ctx context.Context, collection string, root func() string
 	for {
 		select {
 		case <-ctx.Done():
-			<-done
+			if err := <-done; err != nil {
+				l.log.Debug("store: sync stopped", "dir", dir, "err", err)
+			}
 			return false
 		case err := <-done:
 			if err != nil && ctx.Err() == nil {
@@ -249,7 +251,9 @@ func (l *Link) follow(ctx context.Context, collection string, root func() string
 			if now := root(); now != dir {
 				l.log.Info("store: the folder moved", "from", dir, "to", now)
 				stop()
-				<-done
+				if err := <-done; err != nil {
+					l.log.Debug("store: sync stopped", "dir", dir, "err", err)
+				}
 				return true
 			}
 		}

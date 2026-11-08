@@ -145,10 +145,11 @@ func waitWake(t *testing.T, ch <-chan struct{}, within time.Duration) bool {
 }
 
 func TestLongPollWakesAcrossReplicasByNotify(t *testing.T) {
-	r := pgRig(t)
+	// Before the rig: its replicas read the interval when they open, and put it back only once they are closed.
 	old := pgPollEvery
 	pgPollEvery = time.Hour // only LISTEN/NOTIFY can wake in this test
 	t.Cleanup(func() { pgPollEvery = old })
+	r := pgRig(t)
 	writer := r.replica(t, false)
 	reader := r.replica(t, false)
 	time.Sleep(500 * time.Millisecond) // LISTEN is up
@@ -160,10 +161,11 @@ func TestLongPollWakesAcrossReplicasByNotify(t *testing.T) {
 }
 
 func TestLongPollWakesAcrossReplicasByPollingWhenNotifyIsGone(t *testing.T) {
-	r := pgRig(t)
+	// Before the rig: its replicas read the interval when they open, and put it back only once they are closed.
 	old := pgPollEvery
 	pgPollEvery = 100 * time.Millisecond
 	t.Cleanup(func() { pgPollEvery = old })
+	r := pgRig(t)
 	writer := r.replica(t, true)
 	reader := r.replica(t, true) // no LISTEN connection at all
 	time.Sleep(300 * time.Millisecond)

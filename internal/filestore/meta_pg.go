@@ -38,10 +38,6 @@ type pgMeta struct {
 	wg   sync.WaitGroup
 }
 
-func openPostgresMeta(ctx context.Context, raw string) (*pgMeta, error) {
-	return openPostgresMetaOpts(ctx, raw, false, "")
-}
-
 func openPostgresMetaOpts(ctx context.Context, raw string, noListen bool, prefix string) (*pgMeta, error) {
 	if !validPrefix(prefix) {
 		return nil, fmt.Errorf("db prefix %q: lowercase letters, digits and underscores", prefix)
@@ -82,7 +78,7 @@ func (m *pgMeta) ddl(ctx context.Context, db *sql.DB, stmts string) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('design-sync-ddl', 0))`); err != nil {
 		return err
 	}
@@ -99,7 +95,7 @@ func (m *pgMeta) schemaOf(ctx context.Context, room string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('design-sync-ddl', 0))`); err != nil {
 		return "", err
 	}

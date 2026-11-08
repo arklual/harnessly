@@ -61,7 +61,9 @@ func staticToken(tok string) Token {
 }
 
 func (r *rig) agent(root, state, token, machine string) *Agent {
-	os.MkdirAll(root, 0o755)
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		r.t.Fatal(err)
+	}
 	a, err := New(Config{Root: root, StateDir: state, Store: NewClient(r.url, filestore.KindDesign, staticToken(token), nil), Machine: machine})
 	if err != nil {
 		r.t.Fatal(err)
@@ -74,13 +76,17 @@ func (r *rig) agent(root, state, token, machine string) *Agent {
 func write(t *testing.T, root, rel, body string) {
 	t.Helper()
 	p := filepath.Join(root, filepath.FromSlash(rel))
-	os.MkdirAll(filepath.Dir(p), 0o755)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	// Make sure a second write in the same test is seen as a change even on a coarse clock.
 	later := time.Now().Add(time.Duration(len(body)) * time.Millisecond)
-	os.Chtimes(p, later, later)
+	if err := os.Chtimes(p, later, later); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func read(t *testing.T, root, rel string) string {
@@ -348,7 +354,9 @@ func TestIncomingFileDoesNotFollowSymlinkedFolder(t *testing.T) {
 	outside := t.TempDir()
 	write(t, r.ra, "p/project/lib/x.js", "x")
 	must(t, r.a.SyncOnce(ctx))
-	os.MkdirAll(filepath.Join(r.rb, "p/project"), 0o755)
+	if err := os.MkdirAll(filepath.Join(r.rb, "p/project"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	must(t, os.Symlink(outside, filepath.Join(r.rb, "p/project/lib")))
 	_ = r.b.SyncOnce(ctx)
 	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
@@ -360,8 +368,8 @@ func TestLiveRunDeliversWithinTwoSeconds(t *testing.T) {
 	r := newRig(t)
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	go r.a.Run(runCtx)
-	go r.b.Run(runCtx)
+	go func() { _ = r.a.Run(runCtx) }()
+	go func() { _ = r.b.Run(runCtx) }()
 	time.Sleep(500 * time.Millisecond)
 	start := time.Now()
 	write(t, r.ra, "live/project/Доска.dc.html", "live edit")
@@ -405,7 +413,7 @@ func TestUnreadableFileIsQuarantinedAndQueueContinues(t *testing.T) {
 	// b holds a copy of the first file nobody may read (ACL mask --- on the real machine).
 	write(t, r.rb, "admin/stuck/a.dc.html", "local")
 	must(t, os.Chmod(filepath.Join(r.rb, "admin/stuck/a.dc.html"), 0))
-	t.Cleanup(func() { os.Chmod(filepath.Join(r.rb, "admin/stuck/a.dc.html"), 0o644) })
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(r.rb, "admin/stuck/a.dc.html"), 0o644) })
 	must(t, r.a.SyncOnce(ctx))
 
 	if _, err := r.b.Pull(ctx, 0); err != nil {
@@ -441,7 +449,7 @@ func TestQuarantineRetriedWhenRightsReturn(t *testing.T) {
 	stuck := filepath.Join(r.rb, "admin/stuck")
 	must(t, os.Chmod(filepath.Join(stuck, "a.dc.html"), 0))
 	must(t, os.Chmod(stuck, 0o500))
-	t.Cleanup(func() { os.Chmod(stuck, 0o755); os.Chmod(filepath.Join(stuck, "a.dc.html"), 0o644) })
+	t.Cleanup(func() { _ = os.Chmod(stuck, 0o755); _ = os.Chmod(filepath.Join(stuck, "a.dc.html"), 0o644) })
 	must(t, r.a.SyncOnce(ctx))
 	if _, err := r.b.Pull(ctx, 0); err != nil {
 		t.Fatal(err)
@@ -518,7 +526,7 @@ func TestKeptNameFailsOnAnUnreadableFolder(t *testing.T) {
 	if err := os.Chmod(dir, 0); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { os.Chmod(dir, 0o755) })
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 	done := make(chan error, 1)
 	go func() { _, err := r.a.claimKeptName(name); done <- err }()
 	select {

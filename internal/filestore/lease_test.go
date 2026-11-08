@@ -43,7 +43,7 @@ func TestLeaseRefreshKeepsSinceAndMovesEditOnlyOnEdit(t *testing.T) {
 	eachCombo(t, func(t *testing.T, r *rig) {
 		rm, ctx := leaseRoom(t, r), context.Background()
 		const t0 = int64(1_000_000)
-		rm.LeaseTake(ctx, LeaseRequest{Key: "k", Chat: "c1", Edit: true}, "m", t0)
+		_, _, _ = rm.LeaseTake(ctx, LeaseRequest{Key: "k", Chat: "c1", Edit: true}, "m", t0)
 		l, held, _ := rm.LeaseTake(ctx, LeaseRequest{Key: "k", Chat: "c1", Turn: "working"}, "m", t0+30_000)
 		if held || l.Since != t0 || l.Beat != t0+30_000 || l.Edit != t0 || l.Turn != "working" {
 			t.Fatalf("heartbeat: %+v held=%v", l, held)
@@ -59,7 +59,7 @@ func TestLeaseExpiresAfterTwoMinutesOfSilence(t *testing.T) {
 	eachCombo(t, func(t *testing.T, r *rig) {
 		rm, ctx := leaseRoom(t, r), context.Background()
 		const t0 = int64(1_000_000)
-		rm.LeaseTake(ctx, LeaseRequest{Key: "k", Chat: "c1"}, "m1", t0)
+		_, _, _ = rm.LeaseTake(ctx, LeaseRequest{Key: "k", Chat: "c1"}, "m1", t0)
 		if _, held, _ := rm.LeaseTake(ctx, LeaseRequest{Key: "k", Chat: "c2"}, "m2", t0+LeaseTTLMs-1); !held {
 			t.Fatal("still live just before the TTL")
 		}
@@ -74,7 +74,7 @@ func TestLeaseReleaseByOwnerAndForce(t *testing.T) {
 	eachCombo(t, func(t *testing.T, r *rig) {
 		rm, ctx := leaseRoom(t, r), context.Background()
 		const t0 = int64(1_000_000)
-		rm.LeaseTake(ctx, LeaseRequest{Key: "k", Chat: "c1"}, "m1", t0)
+		_, _, _ = rm.LeaseTake(ctx, LeaseRequest{Key: "k", Chat: "c1"}, "m1", t0)
 		if dropped, err := rm.LeaseDrop(ctx, LeaseRelease{Key: "k", Chat: "c2"}, "m2", t0+1); err != nil || dropped != nil {
 			t.Fatalf("a stranger cannot release: %+v %v", dropped, err)
 		}
@@ -85,7 +85,7 @@ func TestLeaseReleaseByOwnerAndForce(t *testing.T) {
 		if ls, _ := rm.Leases(ctx, t0+3); len(ls) != 0 {
 			t.Fatalf("leases = %+v", ls)
 		}
-		rm.LeaseTake(ctx, LeaseRequest{Key: "k", Chat: "c3"}, "m3", t0+4)
+		_, _, _ = rm.LeaseTake(ctx, LeaseRequest{Key: "k", Chat: "c3"}, "m3", t0+4)
 		if dropped, _ := rm.LeaseDrop(ctx, LeaseRelease{Key: "k", Chat: "c3"}, "m3", t0+5); dropped == nil {
 			t.Fatal("the owner releases its own lease")
 		}
@@ -96,8 +96,8 @@ func TestLeasesListsOnlyLiveOnes(t *testing.T) {
 	eachCombo(t, func(t *testing.T, r *rig) {
 		rm, ctx := leaseRoom(t, r), context.Background()
 		const t0 = int64(1_000_000)
-		rm.LeaseTake(ctx, LeaseRequest{Key: "a", Chat: "c1"}, "m", t0)
-		rm.LeaseTake(ctx, LeaseRequest{Key: "b", Chat: "c1"}, "m", t0+100_000)
+		_, _, _ = rm.LeaseTake(ctx, LeaseRequest{Key: "a", Chat: "c1"}, "m", t0)
+		_, _, _ = rm.LeaseTake(ctx, LeaseRequest{Key: "b", Chat: "c1"}, "m", t0+100_000)
 		ls, err := rm.Leases(ctx, t0+LeaseTTLMs+1)
 		if err != nil || len(ls) != 1 || ls[0].Key != "b" {
 			t.Fatalf("leases = %+v err=%v", ls, err)

@@ -192,7 +192,7 @@ func (s *sqlRoom) Apply(ctx context.Context, req CommitRequest, machine string, 
 	if err != nil {
 		return nil, false, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	counter, err := s.d.lockRoom(ctx, tx)
 	if err != nil {
 		return nil, false, err
@@ -258,7 +258,7 @@ func (s *sqlRoom) Changes(ctx context.Context, since int64, limit int) (Changes,
 	if err != nil {
 		return out, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	rows, err := tx.QueryContext(ctx, s.q(`SELECT `+entryColumns+` FROM files f JOIN history h ON h.rev = f.rev WHERE f.rev > ? ORDER BY f.rev LIMIT ?`), since, limit+1)
 	if err != nil {
 		return out, err
@@ -324,7 +324,7 @@ func (s *sqlRoom) inRoomTx(ctx context.Context, fn func(tx *sql.Tx) error) error
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if _, err := s.d.lockRoom(ctx, tx); err != nil {
 		return err
 	}
@@ -516,7 +516,7 @@ func (s *sqlRoom) PutGCMarks(ctx context.Context, add map[string]int64, drop []s
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	for sha, since := range add {
 		if _, err := tx.ExecContext(ctx, s.q(`INSERT INTO gc_marks (sha, since) VALUES (?, ?) ON CONFLICT (sha) DO NOTHING`), sha, since); err != nil {
 			return err

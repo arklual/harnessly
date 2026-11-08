@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"strings"
 	"sync"
 )
 
@@ -213,8 +212,3 @@ func (n *notifier) Broadcast() {
 }
 
 var errInvalidRoom = errors.New("not a valid room name")
-
-// roomPolicy is the policy a room name implies; stores built by hand may override it.
-func roomPolicy(room string) Policy { return PolicyFor(room) }
-
-func trimSlash(s string) string { return strings.TrimRight(s, "/") }
