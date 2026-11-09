@@ -21,6 +21,7 @@ export const RELEASES = [
       { key: 'kitEdit', icon: 'pencil' },
       { key: 'kitVersion', icon: 'layers' },
       { key: 'projectVersions', icon: 'history' },
+      { key: 'signedEverywhere', icon: 'shield-check' },
     ],
   },
   {

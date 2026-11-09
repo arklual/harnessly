@@ -11,6 +11,8 @@
   "next.whatsNew.2026-11-09z.kitVersion.text": "The kit's draft has «Publish version» with a number and what changed. Other projects stay on their version and quietly offer the new one: look, «Update» or «Stay».",
   "next.whatsNew.2026-11-09z.projectVersions.title": "Project history",
   "next.whatsNew.2026-11-09z.projectVersions.text": "«Versions» beside the mode: every edit by you and by the agent, named versions, open as it was, compare with now and restore — a restore can be undone too.",
+  "next.whatsNew.2026-11-09z.signedEverywhere.title": "App signatures reach the catalogs",
+  "next.whatsNew.2026-11-09z.signedEverywhere.text": "A signed package can be published to the team's and the public catalog straight from the file: the signature travels with it, and such an app installs in a closed network.",
   "next.whatsNew.2026-11-09w.island.title": "A notice that feels alive",
   "next.whatsNew.2026-11-09w.island.text": "The black plate opens smoothly, stacks up and follows your gestures: swipe it away, pull it open. A question you hid waits as a drop in the chat's right column.",
   "next.whatsNew.2026-11-09w.summary.title": "The turn in two lines",
