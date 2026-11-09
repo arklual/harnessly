@@ -252,6 +252,7 @@ func appRoutes(d deps, c *core) []gate.Route {
 	}
 	installLock(d, reg)
 	installShareGate(d, reg)
+	liveAppsOf.init(reg, c)
 	return append(appRouteList(d, reg, version, chats), chatRoutes(d, chats)...)
 }
 
@@ -839,6 +840,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 	routes = append(routes, appViewLogRoutes(d, reg)...)
 	routes = append(routes, appMentionRoutes(d, reg, chats)...)
 	routes = append(routes, appHookRoutes(d, reg, chats)...)
+	routes = append(routes, appLiveRoutes(d, reg, chats)...)
 	routes = append(routes, []gate.Route{
 		{Match: is(platformAPI + "/installed-apps"), Handler: http.HandlerFunc(page)},
 		{Match: is("/agents" + platformAPI + "/installed-apps"), Handler: http.HandlerFunc(page)},

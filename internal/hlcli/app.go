@@ -926,6 +926,46 @@ func (c *cli) appContext(policyPath string) error {
 	return nil
 }
 
+// appContextLive is the UserPromptSubmit hook of every Claude Code chat (HRN-975): when apps were turned on or off in
+// the chat since its agent started (or was last told), the runtime answers what the agent should know of them (their
+// tools, instructions and skills, or why one waits for the agent's next start), and it goes out as additionalContext.
+// Mostly the answer is empty and the hook prints nothing. It never blocks: a runtime that does not answer adds nothing.
+func (c *cli) appContextLive() error {
+	in := c.env.Stdin
+	if in == nil {
+		in = os.Stdin
+	}
+	raw, err := io.ReadAll(io.LimitReader(in, 4<<20))
+	if err != nil {
+		return nil
+	}
+	var ev struct {
+		Event string `json:"hook_event_name"`
+	}
+	if json.Unmarshal(raw, &ev) != nil || ev.Event != "UserPromptSubmit" {
+		return nil
+	}
+	session := c.session()
+	if session == "" {
+		return nil
+	}
+	status, body, err := c.call("POST", "/api/cli/apps/live-context", nil, map[string]any{"session": session})
+	if err != nil || status != 200 {
+		return nil
+	}
+	var r struct {
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(body, &r) != nil || strings.TrimSpace(r.Text) == "" {
+		return nil
+	}
+	out, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
+		"hookEventName": ev.Event, "additionalContext": r.Text,
+	}})
+	_, _ = c.env.Stdout.Write(append(out, '\n'))
+	return nil
+}
+
 // appValidateHook is the PostToolUse and Stop hook that runs the validators of the chat's apps (internal/apps validate.go):
 // a script that exits 2 fails the check, and its remark goes to the agent as {"decision":"block","reason":…}. Failures
 // in a row are counted per chat and validator in a file beside the snapshot; past maxRetries the hook lets go (a Stop

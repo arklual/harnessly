@@ -59,8 +59,18 @@ A target with nothing of the app in it is an error, and so is a contribution to 
 ## In a chat
 
 `harnessly app enable <id>` (or the chat's app list) turns an app on in a Claude Code chat; Codex chats get apps
-later. An agent at rest is stopped at once and the next message brings it back with the app; an agent at work keeps
-what it had until its terminal stops. The launch then gets:
+later.
+
+An app turned on while the chat's agent runs reaches it live when it needs nothing a launch alone gives (HRN-975):
+every Claude Code chat has the `harnessly-app` server from its start, quiet (no tools, no words) while no app is on;
+when one turns on, the server tells the client over its GET stream (`notifications/tools/list_changed`) and the agent's
+next turn has the app's tools, and its instructions and skill files from the live hook (`harnessly hook app-context
+--live` on UserPromptSubmit). Its slash commands come with the next start. An app that needs a launch (rules for the
+agent's tools, agent hooks, validators, context on activation, its own MCP servers, plugin parts such as `hooks/`), or
+any app where the deployment requires the wall (`RUNTIME_APPS_REQUIRE_WALL`) and the agent started without it, and
+turning off an app the agent started with: an agent at rest is stopped at once and the next message brings it back
+with the apps; an agent at work keeps what it had until its terminal stops, and the app's tools refuse with the reason
+meanwhile. A Codex chat always takes apps at its next start. A launch with apps gets:
 
 - the package as a Claude Code plugin (`--plugin-dir`): its skills, commands and `.mcp.json` servers;
 - the instructions files of all its apps in the system prompt, under `# Apps on in this chat` (at most 16 KB each; the chat's budget for all of them is 48 KB, about 12k tokens: an app that goes past it is still turned on, with a warning);
