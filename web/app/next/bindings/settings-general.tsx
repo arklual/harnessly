@@ -33,6 +33,7 @@ import {
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { bootNext, shutdownNext } from '@/next/boot';
 import { appConfig, saveLanguage, type TLanguage } from '@/platform/config';
+import { offeredLanguages } from '@/platform/languages';
 import { hasFeature, useMachines } from '@/next/stores/machines';
 import { useDeadline } from '@/next/ui/use-deadline';
 import {
@@ -279,6 +280,7 @@ export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
       }
       feedKinds={feedKinds}
       language={locale()}
+      languages={offeredLanguages(appConfig().features.languages)}
       onLanguage={changeLanguage}
       account={{ name, hint, canSignOut: password || hubUrl !== null }}
       idleStop={runtime.value?.idleStop ?? null}
