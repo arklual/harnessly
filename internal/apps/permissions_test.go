@@ -22,8 +22,8 @@ func permFiles() map[string]string {
 	return map[string]string{"instructions.md": "x", "ui/index.html": "<p>x</p>"}
 }
 
-// HRN-1022: with the permissions off an app installed by nobody's click works at once, its view's calls need no right
-// of the manifest, its rules for the agent's tools are not taken by a launch, and it goes live in a running chat.
+// HRN-1022: with the permissions off an app installed by nobody's click works at once, its view reaches what its
+// manifest lists and nothing more, its rules for the agent's tools are not taken by a launch, and it goes live in a running chat.
 func TestPermissionsOff(t *testing.T) {
 	permissionsOff(t)
 	pkg := writeApp(t, permManifest, permFiles())
@@ -38,8 +38,13 @@ func TestPermissionsOff(t *testing.T) {
 	if on, err := reg.List(); err != nil || len(on) != 1 {
 		t.Fatalf("the app runs: %v %v", on, err)
 	}
-	if err := pkg.Manifest.Authorize("harnessly/pane.open", TargetPane, map[string]any{"target": "chat:c1"}); err != nil {
-		t.Fatalf("a call needs no right of the manifest: %v", err)
+	if err := pkg.Manifest.Authorize("harnessly/storage.get", TargetPane, map[string]any{}); err != nil {
+		t.Fatalf("a right the manifest lists is held: %v", err)
+	}
+	// The rights a manifest lists still hold with the permissions off: pane.open is not in it.
+	if err := pkg.Manifest.Authorize("harnessly/pane.open", TargetPane, map[string]any{"target": "chat:c1"}); err == nil ||
+		!strings.Contains(err.Error(), "needs the permission") {
+		t.Fatalf("a right the manifest does not list is refused: %v", err)
 	}
 	if toolsOf(pkg.Manifest) != nil {
 		t.Fatal("a launch takes no rules for the agent's tools")
@@ -50,6 +55,11 @@ func TestPermissionsOff(t *testing.T) {
 	l := &Launcher{Registry: reg, RequireWall: true}
 	if words, err := l.wall([]string{"acme.cash"}, nil, false, nil); err != nil || words != "" {
 		t.Fatalf("no wall is required: %q %v", words, err)
+	}
+	// The switch writes no grant: with the permissions back on the install waits for the person.
+	SetPermissions(true)
+	if a, err := reg.Find("acme.cash"); err != nil || !a.NeedsConsent() {
+		t.Fatal("an install made with the permissions off waits once they are on")
 	}
 }
 
