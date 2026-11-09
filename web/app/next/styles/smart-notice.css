@@ -507,6 +507,9 @@
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.05);
   box-shadow: inset 0 0 0 1px var(--sn-line);
+  transition:
+    background 180ms var(--hx-ease-out),
+    box-shadow 180ms var(--hx-ease-out);
 }
 .hx-sn__input {
   flex: 1;
@@ -653,8 +656,15 @@
 
 /* The code's one real input lies over all its cells: the active cell shows the focus, the input never does. */
 .hx-sn .hx-otp__input:focus,
-.hx-sn .hx-otp__input:focus-visible {
+.hx-sn .hx-otp__input:focus-visible,
+.hx-sn .hx-sn__input:focus,
+.hx-sn .hx-sn__input:focus-visible {
   outline: none;
+}
+/* The card's field shows the focus as a whole, softly: a brighter edge and fill, never a ring around the text. */
+.hx-sn__field:focus-within {
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
 }
 .hx-sn :focus-visible {
   outline: 2px solid rgba(255, 255, 255, 0.85);
