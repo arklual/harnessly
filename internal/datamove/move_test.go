@@ -365,3 +365,30 @@ func TestTheSidebarIsDeliveredOnceAndAgainWhenItChanges(t *testing.T) {
 		t.Fatalf("an empty sidebar: %+v, sent %d", s, sent)
 	}
 }
+
+// An upload of today's runtime is <id><ext> (wire.uploadExt) beside <id>.json: it moves, not "gone" (HRN-982).
+func TestAnUploadWithAnExtensionMoves(t *testing.T) {
+	data, transcripts := oldInstall(t)
+	up := filepath.Join(data, "v2", "uploads")
+	write(t, filepath.Join(up, "up_3.png"), "png-3")
+	raw, _ := json.Marshal(map[string]string{"id": "up_3", "name": "shot.png", "kind": "image", "mime": "image/png"})
+	write(t, filepath.Join(up, "up_3.json"), string(raw))
+	write(t, filepath.Join(up, "up_4.md"), "notes")
+	raw, _ = json.Marshal(map[string]string{"id": "up_4", "name": "Транскрипт.md", "kind": "file", "mime": "text/markdown"})
+	write(t, filepath.Join(up, "up_4.json"), string(raw))
+	st := &fakeStore{blobs: map[string][]byte{}}
+	m := newMover(data, transcripts, st, &fakeJournal{})
+	m.pass(context.Background())
+	if s := m.Status(); s.Total != 6 || s.Verified != 6 || s.Failed != 0 {
+		t.Fatalf("status = %+v, want all six verified", s)
+	}
+	for _, body := range []string{"png-3", "notes"} {
+		found := false
+		for _, b := range st.blobs {
+			found = found || string(b) == body
+		}
+		if !found {
+			t.Fatalf("the store has no %q", body)
+		}
+	}
+}

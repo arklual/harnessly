@@ -67,6 +67,10 @@ The object was in the inventory and is not on the disk any more (an upload clean
 
 Fix: nothing to move; `harnessly migrate skip KIND/OBJECT`. The next inventory leaves it out by itself.
 
+Before skipping an upload, `ls <path>*`: an upload's bytes are `<id><ext>` (`up_X.png`) beside `<id>.json`. A runtime
+without the fix of HRN-982 looked for a bare `<id>` and called such uploads gone: those are not to be skipped — update
+the runtime and `harnessly migrate retry`. A skipped object is not moved again.
+
 ### MIG-HASH
 
 The bytes read do not hash to what the machine recorded for them: the file changed while it was read, or it is damaged.

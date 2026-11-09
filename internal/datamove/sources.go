@@ -47,9 +47,24 @@ func (u Uploads) List(ctx context.Context) ([]Item, error) {
 		if json.Unmarshal(raw, &ref) != nil || ref.ID == "" || ref.ID+".json" != filepath.Base(f) {
 			continue
 		}
-		out = append(out, Item{Kind: KindUploads, Object: ref.ID, Path: filepath.Join(u.Dir, ref.ID), Mime: ref.Mime, Name: ref.Name})
+		out = append(out, Item{Kind: KindUploads, Object: ref.ID, Path: u.blob(ref.ID), Mime: ref.Mime, Name: ref.Name})
 	}
 	return out, nil
+}
+
+// blob is the file that holds an upload's bytes: <id><ext> since uploads carry their type's extension (wire.uploadExt),
+// <id> for one from before. The bare name stands when neither is on the disk, so the move reports it gone.
+func (u Uploads) blob(id string) string {
+	bare := filepath.Join(u.Dir, id)
+	named, _ := filepath.Glob(bare + ".*")
+	for _, p := range named {
+		if !strings.HasSuffix(p, ".json") {
+			if fi, err := os.Lstat(p); err == nil && fi.Mode().IsRegular() {
+				return p
+			}
+		}
+	}
+	return bare
 }
 
 // Handoffs are the handoff and merge notes (internal/handoff): <dir>/drafts/… and <dir>/claimed/…, *.jsonl.
