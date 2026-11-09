@@ -494,6 +494,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	self := newSelfUpdater()
 	f.Add(updateRoutes(d, checker, checkOn, self)...)
 	f.Add(machineCheckRoutes(d, self)...)
+	f.Add(moveRoutes(d)...)
 	f.Add(selftestRoutes(d)...)
 	startKeeper(d)
 	f.Add(notifyBotRoutes(d)...)

@@ -220,7 +220,7 @@
   "next.greeting.resume": "Продолжить сессию из терминала",
   "next.chatStage.loading": "Загружаем чат",
   "next.chatStage.missing": "Такого чата нет",
-  "next.chatStage.missingNote": "Возможно, его удалили или его машина выключена.",
+  "next.chatStage.missingNote": "Возможно, его удалили, или он ещё загружается с машины в хаб: тогда он откроется здесь сам.",
   "next.chatStage.toHome": "На главную",
   "next.pane.label": "Панель",
   "next.modal.close": "Закрыть",

@@ -33,6 +33,11 @@ versions of the runtime after that: rolling back to an older version works, beca
 While the move runs, the web reads what is moved from the hub and the rest from the machine, as before. A person sees
 «переносим данные с машины X: 412 из 420».
 
+The move does not end with the old data: new objects keep going into the hub as they come. An upload is put into the
+store by the page that sends it, a file an agent hands over by the runtime when it hands it over, and a handoff note
+wakes the move as soon as it is written. Besides, the runtime takes a pass every 6 hours, starting 30 seconds after it
+starts (`RUNTIME_DATA_MOVE_DELAY`, a Go duration). `RUNTIME_DATA_MOVE=off` turns the move off on a machine.
+
 ## Commands
 
 Run them on the machine, in a harnessly tab (they talk to the runtime of that machine):

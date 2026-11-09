@@ -88,6 +88,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	handoffs, err := handoff.NewArtifactStore(d.DataDir)
 	if err != nil {
 		agent.Log("warn", "v2: handoff artifacts are unavailable", agent.F{K: "error", V: err.Error()})
+	} else {
+		handoffs.Written = wakeMove
 	}
 	version := env("AGENT_VERSION", agent.BuildVersion)
 	features := slices.Clone(v2Features)

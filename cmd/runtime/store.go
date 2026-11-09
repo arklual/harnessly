@@ -90,6 +90,8 @@ func (f *runtimeGate) startStore(ctx context.Context, cfg gate.Config) func() {
 	}
 	linked.Store(f.store)
 	stopApps := startAppsCenter(ctx, f.store, cfg.DataDir)
+	stopMove := f.startMove(ctx, f.store, cfg.DataDir)
+	stopApps = func(apps func()) func() { return func() { stopMove(); apps() } }(stopApps)
 	if f.store == nil || f.library == nil || !librarySynced() {
 		return stopApps
 	}

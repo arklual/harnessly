@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A runtime under a hub with a store moves by itself what an older version kept only on its disk (HRN-883,
+  `docs/migrations/0001-data-to-hub.md`): the pictures of its chats, the files its agents handed over (found by their
+  records in the transcripts, read at most 32 MB/s) and the handoff notes go into the store by sha256, each checked
+  there after the upload. The journal is kept on the disk (`<data>/migrations/`) and in the hub; a restart goes on
+  where it stopped, nothing on the disk is deleted. A failed upload is tried again by itself; a file that cannot be
+  read waits for `harnessly migrate retry|skip`. `harnessly migrate status|retry|skip|verify [--json]` read and steer
+  it; `RUNTIME_DATA_MOVE=off` turns it off.
 - The hub keeps the journal of the move of the machines' own data into its store (HRN-883, `docs/migrations`): one row
   per machine × kind × object with its state, error code and attempts (migration 0034). A machine reports with its
   store session (`POST /store/migration/v1/report`); a person who may open the machine reads how far it is and asks to
