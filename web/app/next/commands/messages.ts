@@ -133,7 +133,9 @@ async function submit(clientId: ClientId): Promise<void> {
   try {
     // HRN-879: what was attached while the machine was off is in the hub; the machine takes it before the message goes.
     // A message without them goes in the same frame, as before.
-    const attachments = anyKept(m.attachments) ? await takeKept(m.machineId, m.attachments) : [...m.attachments];
+    const attachments = anyKept(m.attachments)
+      ? await takeKept(m.machineId, m.attachments)
+      : [...m.attachments];
     if (!attachments) {
       scheduleResend(clientId);
       return;
