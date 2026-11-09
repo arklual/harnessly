@@ -1671,9 +1671,20 @@ func (c *conv) releaseQuietFeed(now time.Time) {
 	}
 }
 
-// wake is when the actor next has something to do by the clock, at most LookEvery away.
+// clockEvery is how often the clock turns for nothing in particular: every second for a chat that may move, as seldom as
+// it is looked at for one stopped or gone — 276 gone and 101 stopped chats of one account turning every second were a
+// CPU of the runtime (HRN-901). A deadline, a timer or a message still wakes it on time.
+func (c *conv) clockEvery() time.Duration {
+	switch c.rec.State.K {
+	case wire.StateStopped, wire.StateGone, wire.StateLaunchFailed:
+		return c.lookEvery()
+	}
+	return LookEvery
+}
+
+// wake is when the actor next has something to do by the clock, at most clockEvery away.
 func (c *conv) wake(now time.Time) time.Time {
-	next := now.Add(LookEvery)
+	next := now.Add(c.clockEvery())
 	consider := func(t time.Time) {
 		if !t.IsZero() && t.Before(next) {
 			next = t
