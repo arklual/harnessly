@@ -10,7 +10,7 @@ vi.mock('@/next/core/net/machine', () => ({
   machineApi: (m: string) => ({ http: (p: string) => `/m/${m}${p}` }),
 }));
 
-import { loadEntries, loadOlderTurns, loadOutput } from '@/next/commands/pages';
+import { loadEntries, loadOlderTurns, loadOutput, loadRewound, searchMessages } from '@/next/commands/pages';
 import { centralStore } from '@/next/stores/central';
 import { connectionStore } from '@/next/stores/connection';
 
@@ -138,5 +138,37 @@ describe('a chat history from the cluster copy', () => {
     const res = await loadOlderTurns('a', 'tab-1', 't0');
     expect('ok' in res).toBe(true);
     expect(urls()).toHaveLength(1);
+  });
+
+  it('searches the copy, and the machine only when the copy finds nothing and the machine is there', async () => {
+    keep();
+    connectionStore.set('a', { k: 'live' } as never);
+    const hit = { convId: 'tab-1', entryId: 'e1', turnId: 't1', at: 1, role: 'user', snippet: 'ёлка' };
+    net.getPage.mockResolvedValueOnce({ ok: true, value: { query: 'ёлка', hits: [hit], indexing: false } });
+    await searchMessages('a', 'ёлка', 30);
+    expect(urls()).toEqual([`/gw/history/search?q=${encodeURIComponent('ёлка')}&limit=30&machine=a`]);
+
+    net.getPage.mockReset();
+    net.getPage
+      .mockResolvedValueOnce({ ok: true, value: { query: 'x', hits: [], indexing: false } })
+      .mockResolvedValueOnce({ ok: true, value: { query: 'x', hits: [hit], indexing: false } });
+    await searchMessages('a', 'x', 30);
+    expect(urls()[1]).toBe('/m/a/search?q=x&limit=30');
+
+    net.getPage.mockReset();
+    keep(['a']);
+    net.getPage.mockResolvedValueOnce({ ok: true, value: { query: 'x', hits: [], indexing: false } });
+    await searchMessages('a', 'x', 30);
+    expect(urls()).toHaveLength(1);
+  });
+
+  it('reads the turns a rewind left behind from the copy, with the machine off too', async () => {
+    keep(['a']);
+    net.getPage.mockResolvedValueOnce({
+      ok: true,
+      value: { turns: [{ id: 't2' }], entries: [], beforeTurnId: null },
+    });
+    await loadRewound('a', 'tab-1', 0);
+    expect(urls()).toEqual(['/gw/history/conversations/tab-1/rewinds/0/turns']);
   });
 });

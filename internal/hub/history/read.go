@@ -113,7 +113,7 @@ func Read(ctx context.Context, db *store.DB, userID, conv string, machines []str
 		return Page{}, err
 	}
 	limit = min(max(limit, 1), PageTurnsMax)
-	q := `SELECT body, started_ms, turn_id FROM history_turns WHERE machine_id = ? AND conv_id = ?`
+	q := `SELECT body, started_ms, turn_id FROM history_turns WHERE machine_id = ? AND conv_id = ? AND left_after IS NULL`
 	args := []any{machine, conv}
 	if before != "" {
 		var started int64

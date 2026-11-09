@@ -121,13 +121,26 @@ export const loadRewindPlan = (
     limitsOf(m).cmdTimeoutMs,
   );
 
-/** The turns the conversation's rewind n (of its rewinds, oldest first) left behind, by their faces; not in the stores. */
-export const loadRewound = (m: MachineId, conv: ConvId, n: number): Promise<PageOutcome<TurnsPage>> =>
-  getPage(
+/**
+ * The turns the conversation's rewind n (of its rewinds, oldest first) left behind, by their faces; not in the stores.
+ * HRN-879: the cluster's copy keeps them (marked by the rewind's live feed_reset); the machine is asked only when the
+ * copy has not got them and the machine is there.
+ */
+export async function loadRewound(m: MachineId, conv: ConvId, n: number): Promise<PageOutcome<TurnsPage>> {
+  if (keepsHistory(m)) {
+    const central = await getPage(
+      gatewayPath(`/history/conversations/${enc(conv)}/rewinds/${n}/turns`),
+      parsePage.turns,
+      limitsOf(m).cmdTimeoutMs,
+    );
+    if (('ok' in central && central.value.turns.length > 0) || isMachineOff(m)) return central;
+  }
+  return getPage(
     machineApi(m).http(`/conversations/${enc(conv)}/rewinds/${n}/turns`),
     parsePage.turns,
     limitsOf(m).cmdTimeoutMs,
   );
+}
 
 /** The folders the machine offers for a new project. */
 export const loadDirs = (m: MachineId): Promise<PageOutcome<Dir[]>> =>
@@ -176,17 +189,30 @@ export const loadContext = (m: MachineId, conv: ConvId): Promise<PageOutcome<Con
     limitsOf(m).cmdTimeoutMs,
   );
 
-/** The messages of the machine's conversations that hold the words of the query. */
-export const searchMessages = (
+/**
+ * The messages of the machine's conversations that hold the words of the query. HRN-879: from the cluster's copy, so
+ * the search works with the machine off; the machine's own index answers when the copy finds nothing or fails.
+ */
+export async function searchMessages(
   m: MachineId,
   query: string,
   limit = 40,
-): Promise<PageOutcome<MessageSearch>> =>
-  getPage(
+): Promise<PageOutcome<MessageSearch>> {
+  if (keepsHistory(m)) {
+    const central = await getPage(
+      gatewayPath(`/history/search?q=${enc(query)}&limit=${limit}&machine=${enc(m)}`),
+      parsePage.search,
+      limitsOf(m).cmdTimeoutMs,
+    );
+    // Nothing found while the copy is still taking older chats: the machine's own index has them all.
+    if (('ok' in central && central.value.hits.length > 0) || isMachineOff(m)) return central;
+  }
+  return getPage(
     machineApi(m).http(`/search?q=${enc(query)}&limit=${limit}`),
     parsePage.search,
     limitsOf(m).cmdTimeoutMs,
   );
+}
 
 /** A chat cut to the size of a context block for another agent, and the whole of it written to a file on the machine. */
 export const loadChatDigest = (m: MachineId, conv: ConvId): Promise<PageOutcome<ChatDigest>> =>
