@@ -28,6 +28,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/envsetup"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/integrations"
+	"github.com/ly-solutions/harnessly/internal/journal"
 	"github.com/ly-solutions/harnessly/internal/limits"
 	"github.com/ly-solutions/harnessly/internal/preflight"
 	"github.com/ly-solutions/harnessly/internal/providers"
@@ -218,6 +219,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	if cfg.Standalone() {
 		ref.c.cfg.WorkspacePrompts = workspacePrompts()
 		ref.c.cfg.Telemetry = mismatchTelemetry(configFile)
+		exportJournal(journal.Default(), ref.c.cfg.Telemetry)
 	}
 
 	// A page session: the cookie the cluster gateway (or the machine agent) signs with the pair's secret.
@@ -507,6 +509,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(basepkgRoutes(d)...)
 	f.Add(connectionRoutes(d)...)
 	f.Add(mcpRoutes(d)...)
+	f.Add(journalRoutes(d)...)
 	f.Add(appRoutes(d, ref.c)...)
 	f.Add(v2Routes(d, ref.c)...)
 	if w := webConfigFromEnv(cfg.Standalone()); w != nil {
@@ -601,6 +604,10 @@ func run(ctx context.Context, cfg gate.Config) error {
 		defer alone.stop()
 		alone.files(port, nil)
 	}
+	// The journal first: the routes built next write to it (HRN-976).
+	if jl := openJournal(cfg.DataDir); jl != nil {
+		defer jl.Close()
+	}
 	f, err := build(cfg)
 	if err != nil {
 		_ = ln.Close()
@@ -626,6 +633,8 @@ func run(ctx context.Context, cfg gate.Config) error {
 	}
 	terms := f.terms
 	var confined http.Handler = confineAgentToken(&gate.CLIToken{DataDir: cfg.DataDir, Headers: strings.Split(env("RUNTIME_CLI_TOKEN_HEADERS", "x-cli-token"), ",")}, f)
+	// Every request of the runtime passes the journal (HRN-976): a failure, a change or a slow read is a line of it.
+	confined = journal.HTTP(confined, journal.HTTPOptions{Quiet: journalQuiet})
 	handler := confined
 	if cfg.Standalone() {
 		handler = standaloneSlots.mount(apiAlias(appBase(), confined))

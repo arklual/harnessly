@@ -6,6 +6,7 @@ package mcpserver
 import (
 	"context"
 	"strconv"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 )
@@ -39,6 +40,8 @@ type Server struct {
 	// Name is the name the server announces.
 	Name string
 	Sets []Toolset
+	// OnCall, when set, is told every tool call with how long it took and its result (the journal, HRN-976).
+	OnCall func(ctx context.Context, tool string, took time.Duration, result *jsvalue.Object)
 }
 
 func success(id, result any) *jsvalue.Object {
@@ -199,7 +202,12 @@ func (s *Server) call(ctx context.Context, id any, method string, params any) *j
 		if obj == nil {
 			obj = jsvalue.NewObject()
 		}
-		return success(id, set.Call(ctx, tool, obj))
+		start := time.Now()
+		result := set.Call(ctx, tool, obj)
+		if s.OnCall != nil {
+			s.OnCall(ctx, tool, time.Since(start), result)
+		}
+		return success(id, result)
 	}
 	return failure(id, rpcMethodNotFound, "Method not found: "+method)
 }
