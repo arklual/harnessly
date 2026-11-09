@@ -695,3 +695,27 @@ func TestStore(t *testing.T) {
 		t.Fatalf("off: %v %+v", err, c.Store)
 	}
 }
+
+func TestDesignImport(t *testing.T) {
+	m := map[string]string{"HUB_PUBLIC_URL": "http://localhost:8040", "HUB_DATA_DIR": t.TempDir()}
+	if c, err := Load(env(m)); err != nil || c.DesignImport.Mode != "" {
+		t.Fatalf("off by default: %v %+v", err, c.DesignImport)
+	}
+	m["HUB_DESIGN_IMPORT_GATEWAY"] = "apply"
+	if _, err := Load(env(m)); err == nil {
+		t.Fatal("apply without the gateway's database or a space")
+	}
+	m["HUB_DESIGN_IMPORT_GATEWAY_URL"] = "postgres://u:p@gateway/llm"
+	m["HUB_STORE_LEGACY_SPACE"] = "acme-team"
+	m["HUB_DESIGN_IMPORT_TEAMS"] = "acme=ge34, harnessly=ufpe"
+	m["HUB_DESIGN_IMPORT_MACHINES"] = "ann@example.org@vm-1=6kj6"
+	c, err := Load(env(m))
+	if err != nil || c.DesignImport.Mode != "apply" || c.DesignImport.Space != "acme-team" || c.DesignImport.Teams["harnessly"] != "ufpe" ||
+		c.DesignImport.Machines["ann@example.org@vm-1"] != "6kj6" {
+		t.Fatalf("apply: %v %+v", err, c.DesignImport)
+	}
+	m["HUB_DESIGN_IMPORT_GATEWAY"] = "yes"
+	if _, err := Load(env(m)); err == nil {
+		t.Fatal("an unknown mode")
+	}
+}

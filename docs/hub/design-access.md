@@ -50,12 +50,41 @@ in the agent's environment. The link then:
 The snapshot the hub keeps replaces the one in `design-access.json`, so the cluster must stop writing it for that machine
 before the switch is turned on.
 
+## Moving the access from a cluster's gateway
+
+A cluster whose gateway kept the designs' access (the platform's: `resources`, `resource_members`, the invites and the guest
+links) hands it to the hub in one step, for everyone: `hub design import-gateway`, or the same at the hub's start with
+`HUB_DESIGN_IMPORT_GATEWAY=dry-run|apply` as a release step. It reads the gateway's database and:
+
+- copies every project into the rows of the space whose library holds them (`HUB_DESIGN_IMPORT_SPACE`, else
+  `HUB_STORE_LEGACY_SPACE`), under its owner's machine of the space (the oldest; else `HUB_DESIGN_IMPORT_DEFAULT_MACHINE`
+  or the space's oldest machine): its people, its teams' grants (a gateway team is the hub team named in
+  `HUB_DESIGN_IMPORT_TEAMS`, else the `general` team of the space whose slug is the team's or `<team>-team`; a team the
+  hub lacks makes the project personal), the requests, the invites, the guest links with their views and comments. A
+  link's sealed address is the gateway's: the link keeps opening and cannot be copied again;
+- moves each project once: a `gateway_import` line of its log marks it, so a later start changes nothing and what was
+  changed in the hub since stays. A project the hub knows keeps its own row and gets only the rows it lacks, and one
+  whose owner was handed to the hub before is kept as it is;
+- finds the hub machine of every person × machine of the gateway (`runtimes`): the one machine of the space the person
+  made whose name is `<prefix><machine>` or starts with `<prefix><machine>-` or `<prefix><machine>.` (the prefix is
+  `HUB_DESIGN_IMPORT_MACHINE_PREFIX`, `--machine-prefix`; none by default), or the one named in
+  `HUB_DESIGN_IMPORT_MACHINES` (`person@example.com@runner-2=<id>`). A pair with none or with several is reported and
+  left with the gateway;
+- with `apply` and no project failed, hands the found pairs over: a row of `hub_design_machines` and the pair's
+  `hub-access` switch, after which the gateway stops writing the pair's `design-access.json`. A row or a switch that is
+  there already, one turned off on purpose included, is left as it is.
+
+A dry run does all of it in transactions it rolls back and writes nothing into the gateway. Both print the report:
+each project with what moved, each pair with its machine or why not. The agents of the handed pairs then need
+`AGENT_HUB_DESIGN=on`: until they get it they keep the last snapshot the gateway sent.
+
 ## Settings
 
 | Variable | Where | Meaning |
 | --- | --- | --- |
 | `HUB_DESIGN_SHARE_URL` | hub | Origin of the guest links, e.g. `https://share.example.com`. A DNS record and certificate for it pointing at the hub. Empty: links are off |
 | `HUB_DESIGN_PLATFORM_API` | hub | Platform prefix of the runtimes, default `/api/platform` |
+| `HUB_DESIGN_IMPORT_GATEWAY` | hub | `dry-run` or `apply`: the move from the gateway at start; with `HUB_DESIGN_IMPORT_GATEWAY_URL` (its Postgres), `_SPACE`, `_TEAMS`, `_MACHINES`, `_DEFAULT_MACHINE` |
 | `AGENT_RUNTIME_PLATFORM_API` | machine | Where the agent reaches the runtime's platform API (default `<runtime>/api/platform`) |
 
 The hub keeps only a hash of each link's token: a stolen database does not open the links.
