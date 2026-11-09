@@ -59,7 +59,7 @@ func IsRevert(title string) bool {
 // The denominator is every request the code host reports as merged, whoever created it and however: the form, a push
 // option or the host's API. It is never the requests sessions mention. Agents create and merge requests through the API,
 // no session notices them, and counting by what sessions saw made the money per request read several times too high
-// (the llm-platform scanner counted 120 requests in a week when 713 had merged, TCK-3074). A revert is not a delivered
+// (the old scanner counted 120 requests in a week when 713 had merged, TCK-3074). A revert is not a delivered
 // task: it is counted on its own and kept out of the denominator.
 func Compute(ctx context.Context, st store.Store, from, to time.Time, loc *time.Location, cost CostFn) (Summary, error) {
 	if loc == nil {
