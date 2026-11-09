@@ -17,7 +17,8 @@ export const CLASS_ORDER = [
 ] as const satisfies readonly TAccessClass[];
 
 /** A line in the page's language. */
-export const say = (text: IText | undefined): string => (text ? text[locale() === 'ru' ? 'ru' : 'en'] || text.en : '');
+export const say = (text: IText | undefined): string =>
+  text ? text[locale() === 'ru' ? 'ru' : 'en'] || text.en : '';
 
 /** Loud classes are shown with their threat and journal what they do. */
 export const isLoud = (c: TAccessClass): boolean => c === ACCESS_CLASS.critical || c === ACCESS_CLASS.high;

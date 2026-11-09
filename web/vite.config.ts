@@ -29,7 +29,11 @@ const dictionaries = (): Plugin => ({
           this.addWatchFile(LOCALES + dir + '/' + file);
           return JSON.parse(readFileSync(LOCALES + dir + '/' + file, 'utf8')) as Record<string, unknown>;
         });
-    const merged = Object.assign({}, ...read('en'), ...(lang === 'en' || !existsSync(LOCALES + lang) ? [] : read(lang)));
+    const merged = Object.assign(
+      {},
+      ...read('en'),
+      ...(lang === 'en' || !existsSync(LOCALES + lang) ? [] : read(lang)),
+    );
     return `export default JSON.parse(${JSON.stringify(JSON.stringify(merged))});`;
   },
   handleHotUpdate({ file, server }) {

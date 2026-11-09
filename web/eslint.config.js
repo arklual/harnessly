@@ -19,7 +19,8 @@ const newInterfaceImports = {
   patterns: [
     {
       regex: '^@/(?!next(/|$)|platform/(config|router|theme|head|languages)$)',
-      message: 'The new interface imports only @/next/* and @/platform/{config,router,theme,head,languages} (spec §6).',
+      message:
+        'The new interface imports only @/next/* and @/platform/{config,router,theme,head,languages} (spec §6).',
     },
     {
       group: ['@kit', '@kit/*'],
