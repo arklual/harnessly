@@ -14,7 +14,7 @@ import { uuidv7 } from '@/next/core/ids';
 import { batch } from '@/next/core/store';
 import { startMessageStatus } from '@/next/commands/message-status';
 import { runCommand, type OpHandle } from '@/next/commands/run';
-import { takeKept } from '@/next/commands/uploads';
+import { anyKept, takeKept } from '@/next/commands/uploads';
 import { connectionStore } from '@/next/stores/connection';
 import { limitsOf } from '@/next/stores/machines';
 import { conversationsStore } from '@/next/stores/conversations';
@@ -132,7 +132,8 @@ async function submit(clientId: ClientId): Promise<void> {
   inFlight.add(clientId);
   try {
     // HRN-879: what was attached while the machine was off is in the hub; the machine takes it before the message goes.
-    const attachments = await takeKept(m.machineId, m.attachments);
+    // A message without them goes in the same frame, as before.
+    const attachments = anyKept(m.attachments) ? await takeKept(m.machineId, m.attachments) : [...m.attachments];
     if (!attachments) {
       scheduleResend(clientId);
       return;
