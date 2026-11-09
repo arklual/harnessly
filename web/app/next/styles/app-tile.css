@@ -105,7 +105,32 @@ button.hx-appk__body {
 @media (max-width: 760px) {
   .hx-appk-grid {
     grid-template-columns: 1fr;
-    gap: var(--hx-space-3);
+    gap: var(--hx-space-2);
+  }
+  /* On the phone a card is a row: the glyph on the left, the name and what it does on the right. */
+  .hx-appk__body {
+    display: grid;
+    grid-template-columns: 40px minmax(0, 1fr);
+    column-gap: var(--hx-space-3);
+    align-items: center;
+    padding: var(--hx-space-3) var(--hx-space-4);
+  }
+  .hx-appk__tile {
+    grid-row: 1 / span 3;
+    width: 40px;
+    height: 40px;
+    margin-bottom: 0;
+    align-self: start;
+  }
+  .hx-appk__foot {
+    padding-top: 0;
+    margin-top: 0;
+  }
+  .hx-appk__action {
+    padding: 0 var(--hx-space-4) var(--hx-space-3) calc(40px + var(--hx-space-3) + var(--hx-space-4));
+  }
+  .hx-appk--skel {
+    min-height: 72px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

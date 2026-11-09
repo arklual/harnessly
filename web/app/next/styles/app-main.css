@@ -926,13 +926,29 @@
     max-width: none;
     margin-inline-start: 0;
   }
+  .hx-appslist .hx-appmain__menu {
+    display: grid;
+    place-items: center;
+    flex: none;
+  }
   .hx-appslist .hx-btn.hx-appslist__create {
     flex: none;
-    width: var(--h);
-    min-width: 0;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
     padding: 0;
     justify-content: center;
+    border: 0;
     border-radius: 50%;
+    background: none;
+    box-shadow: none;
+    color: var(--hx-fg-3);
+  }
+  .hx-appslist .hx-btn.hx-appslist__create:hover {
+    background: var(--hx-bg-hover);
+    color: var(--hx-fg-1);
+    box-shadow: none;
+    transform: none;
   }
   .hx-appslist__create .hx-btn__text {
     display: none;
