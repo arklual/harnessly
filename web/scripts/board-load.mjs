@@ -32,7 +32,9 @@ const cookie = flag('--cookie', '');
 const verbose = args.includes('--verbose');
 if (!url || (deck && urls.length < 2) || !Number.isInteger(runs) || runs < 1) {
   console.error('usage: node web/scripts/board-load.mjs <url> [--runs 3] [--cookie name=value]');
-  console.error('       node web/scripts/board-load.mjs --deck <slide-1 url> <slide-2 url> [--edit <file>] [--runs 3]');
+  console.error(
+    '       node web/scripts/board-load.mjs --deck <slide-1 url> <slide-2 url> [--edit <file>] [--runs 3]',
+  );
   process.exit(2);
 }
 

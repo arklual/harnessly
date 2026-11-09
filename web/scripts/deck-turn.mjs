@@ -19,7 +19,9 @@ const flag = (name, fallback) => {
   const i = args.indexOf(name);
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 };
-const [base, project] = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
+const [base, project] = args.filter(
+  (a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')),
+);
 const runs = Number(flag('--runs', '3'));
 const settle = Number(flag('--settle', '4000'));
 const editFile = flag('--edit', '');
@@ -28,7 +30,9 @@ const tunnel = args.includes('--tunnel');
 const PASSWORD = 'correct horse';
 const TIMEOUT_MS = 60_000;
 if (!/^https?:/.test(base ?? '') || !project || !Number.isInteger(runs) || runs < 1) {
-  console.error('usage: node web/scripts/deck-turn.mjs <runtime url> <project id> [--runs 3] [--edit <file>]');
+  console.error(
+    'usage: node web/scripts/deck-turn.mjs <runtime url> <project id> [--runs 3] [--edit <file>]',
+  );
   process.exit(2);
 }
 
@@ -68,7 +72,10 @@ const turn = async (page, key) => {
 
 const rows = [];
 for (let run = 0; run < runs; run++) {
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: process.env.CHROME_BIN || undefined,
+  });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   if (tunnel) {
@@ -84,7 +91,12 @@ for (let run = 0; run < runs; run++) {
   const started = Date.now();
   await page.goto(`${base}/`);
   const form = page.locator('[data-testid="setup-form"], [data-testid="signin-form"]').first();
-  if (await form.waitFor({ timeout: 15_000 }).then(() => true, () => false)) {
+  if (
+    await form.waitFor({ timeout: 15_000 }).then(
+      () => true,
+      () => false,
+    )
+  ) {
     await form.locator('input[name=password]').fill(PASSWORD);
     const confirm = form.locator('input[name=confirm]');
     if (await confirm.count()) await confirm.fill(PASSWORD);
@@ -97,7 +109,10 @@ for (let run = 0; run < runs; run++) {
   const open = Date.now() - opened;
   const news = page.getByRole('button', { name: 'Got it' });
   if (await news.isVisible().catch(() => false)) await news.click();
-  await page.locator('.hx-deck__stage').click({ position: { x: 4, y: 4 } }).catch(() => {});
+  await page
+    .locator('.hx-deck__stage')
+    .click({ position: { x: 4, y: 4 } })
+    .catch(() => {});
   void started;
 
   await page.waitForTimeout(settle);
