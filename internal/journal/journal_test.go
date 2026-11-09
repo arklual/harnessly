@@ -222,6 +222,7 @@ func TestToolsOwnKeepsTheCallerToItsChat(t *testing.T) {
 	j.Add(Entry{Level: Error, Source: SourceApp, Event: "resource", URL: "/a.js", App: "x.app", Chat: "mine", Trace: "v-1"})
 	j.Add(Entry{Level: Info, Source: SourceRuntime, Event: "http", URL: "/b", App: "x.app", Trace: "v-1"})
 	j.Add(Entry{Level: Error, Source: SourceApp, Event: "resource", URL: "/secret-of-other.js", App: "x.app", Chat: "other"})
+	j.Add(Entry{Level: Error, Source: SourceApp, Event: "resource", URL: "/secret-of-longer.js", App: "y.app", Chat: "mine-and-more"})
 	args := jsvalue.NewObject("chat", "other", "since", "5m")
 	text := func(o *jsvalue.Object) string {
 		return fmt.Sprint(o.Array("content")[0].(*jsvalue.Object).String("text"))
@@ -229,6 +230,13 @@ func TestToolsOwnKeepsTheCallerToItsChat(t *testing.T) {
 	out := text(Tools{J: j, Chat: "mine", Own: true}.Call(context.Background(), ToolName, args))
 	if !strings.Contains(out, "/a.js") || strings.Contains(out, "secret-of-other") || strings.Contains(out, "/b ") {
 		t.Errorf("own chat only:\n%s", out)
+	}
+	info := text(Tools{J: j, Chat: "mine", Own: true}.Call(context.Background(), ToolName, jsvalue.NewObject("level", "info", "since", "5m")))
+	if strings.Contains(info, "secret-of") {
+		t.Errorf("own chat only, not a chat it is the prefix of:\n%s", info)
+	}
+	if strings.Contains(out, "secret-of-longer") {
+		t.Errorf("a chain of a chat with this prefix:\n%s", out)
 	}
 	if r := (Tools{J: j, Own: true}).Call(context.Background(), ToolName, args); !r.Has("isError") {
 		t.Error("an unknown chat inside the wall got an answer")

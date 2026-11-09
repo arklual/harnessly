@@ -88,14 +88,26 @@ func (t Tools) Call(_ context.Context, _ string, args *jsvalue.Object) *jsvalue.
 	if f.Level == "" || f.Level == Error {
 		chains := t.J.Chains(f)
 		if t.Own {
-			for i := range chains {
-				chains[i].Lines = onlyChat(chains[i].Lines, f.Chat)
-				chains[i].Hints = hints(chains[i].Lines)
+			// Exactly this chat, not a chat it is the prefix of.
+			own := chains[:0:0]
+			for _, c := range chains {
+				c.Errors = onlyChat(c.Errors, f.Chat)
+				if len(c.Errors) == 0 {
+					continue
+				}
+				c.Lines = onlyChat(c.Lines, f.Chat)
+				c.Hints = hints(c.Lines)
+				own = append(own, c)
 			}
+			chains = own
 		}
 		text = FormatChains(chains)
 	} else {
-		text = FormatLines(t.J.Query(f))
+		lines := t.J.Query(f)
+		if t.Own {
+			lines = onlyChat(lines, f.Chat)
+		}
+		text = FormatLines(lines)
 	}
 	if d := t.J.Dropped(); d > 0 {
 		text += "\n(" + strconv.FormatInt(d, 10) + " lines were dropped since the runtime started: the journal was full)"
