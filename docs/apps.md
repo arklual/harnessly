@@ -119,7 +119,7 @@ are served; nothing else of the package is.
 
 ### `@harnessly/app-sdk`
 
-One dependency-free file the runtime serves to every view at `/__hl/app-sdk.js` as a classic script (the same code as an ES module is at `/__hl/app-sdk.mjs` and in the npm package `@harnessly/app-sdk`, for a bundler). Types: `/__hl/app-sdk.d.ts`:
+One dependency-free file the runtime serves to every view at `/__hl/app-sdk.js` as a classic script (the same code as an ES module is at `/__hl/app-sdk.mjs` and in the package `@harnessly/app-sdk`, for a bundler: it is not on npm, its source is `internal/apps/sdk` of [the repository](https://github.com/ly-solutions/harnessly); `scripts/app-sdk-package.sh` builds it into `dist/app-sdk-npm`, install it from that folder). Types: `/__hl/app-sdk.d.ts`:
 
 ```html
 <script src="/__hl/app-sdk.js"></script>           <!-- a classic script: window.harnessly -->
