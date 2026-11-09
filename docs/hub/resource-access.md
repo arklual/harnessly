@@ -35,6 +35,6 @@ Replies in a thread and resolve are part of documents already.
 
 ## Storage
 
-Migration `0038_resource_access.sql` adds only tables: `resource_access`, `resource_access_people`, `resource_access_teams`,
+Migration `0042_resource_access.sql` adds only tables: `resource_access`, `resource_access_people`, `resource_access_teams`,
 `resource_access_requests`, `resource_access_log`, `resource_guest_links`, `resource_guest_comments`, `doc_comment_mentions`.
 An older revision of the hub ignores them.
