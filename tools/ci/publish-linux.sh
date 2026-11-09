@@ -1,12 +1,13 @@
 #!/bin/sh
 # HRN-912. Publishes the linux-amd64 binaries of a release tag vX.Y.Z (agent, harnessly, runtime and their SHA256SUMS) to
-# the generic package agent/X.Y.Z, which the machines take (their pin checks exactly these four files, each
-# uploaded by a pipeline of this tag). Not rebuilt: the merge request pipeline of this very commit built them already
-# (release-linux job, tools/ci/release-linux.sh) with this very version. They are taken only when
-#   - a successful merge request pipeline ran on $CI_COMMIT_SHA (runtime-tag cut the tag only for such a SHA),
-#   - its release-linux artifacts name this commit and this version,
-#   - every binary says so itself: `go version -m` shows vcs.revision=$CI_COMMIT_SHA and linux/amd64, and the agent and the
-#     CLI answer this version.
+# the generic package agent/X.Y.Z, which the machines take (their pin checks exactly these four files, each uploaded by a
+# pipeline of this tag). Not rebuilt: the main pipeline of this very commit built them already (release-build, on the
+# release runner with the protected caches, as this job would), and runtime-tag named that job in the tag's message
+# (Build-Job). They are taken only when
+#   - the tag says so: it is protected, and only runtime-tag of the main pipeline writes it; Source-SHA is this commit,
+#   - the build job's own record (release.env) names this commit and this version,
+#   - every binary says so itself, read and never run: `go version -m` shows vcs.revision=$CI_COMMIT_SHA and
+#     linux/amd64, and the version string is linked in.
 # Anything else, or any step that fails, builds them here from the tag (the page first), as every release did before.
 #
 # usage: publish-linux.sh   (tag pipeline of vX.Y.Z)
@@ -14,23 +15,25 @@ set -eu
 
 version="${CI_COMMIT_TAG#v}"
 api="$CI_API_V4_URL/projects/$CI_PROJECT_ID"
-if [ -n "${RELEASE_GITLAB_TOKEN:-}" ]; then auth="PRIVATE-TOKEN: $RELEASE_GITLAB_TOKEN"; else auth="JOB-TOKEN: $CI_JOB_TOKEN"; fi
 out=dist
 rm -rf "$out" && mkdir -p "$out"
 
 reuse() {
-  pipelines="$(curl -fsS --header "$auth" "$api/pipelines?sha=$CI_COMMIT_SHA&source=merge_request_event&status=success&per_page=5")" || return 1
-  ref="$(printf '%s' "$pipelines" | grep -o '"ref":"refs/merge-requests/[0-9]*/head"' | head -n1 | sed 's/^"ref":"//; s/"$//')"
-  [ -n "$ref" ] || { echo "no successful merge request pipeline of $CI_COMMIT_SHA"; return 1; }
-  enc="$(printf '%s' "$ref" | sed 's#/#%2F#g')"
+  # The annotated tag itself, not only its commit.
+  git fetch --quiet --no-tags origin "+refs/tags/$CI_COMMIT_TAG:refs/tags/$CI_COMMIT_TAG" || true
+  message="$(git for-each-ref --format='%(contents)' "refs/tags/$CI_COMMIT_TAG")"
+  job="$(printf '%s\n' "$message" | sed -n 's/^[[:space:]]*Build-Job: *\([0-9][0-9]*\)[[:space:]]*$/\1/p' | head -n1)"
+  source_sha="$(printf '%s\n' "$message" | sed -n 's/^[[:space:]]*Source-SHA: *\([0-9a-f]\{40\}\)[[:space:]]*$/\1/p' | head -n1)"
+  [ -n "$job" ] || { echo "the tag names no release build"; return 1; }
+  [ "$source_sha" = "$CI_COMMIT_SHA" ] || { echo "the tag was cut for ${source_sha:-no commit}, not $CI_COMMIT_SHA"; return 1; }
   for f in release.env agent-linux-amd64 harnessly-linux-amd64 runtime-linux-amd64; do
-    curl -fsS --retry 2 --header "$auth" -o "$out/$f" "$api/jobs/artifacts/$enc/raw/dist-linux/$f?job=release-linux" \
-      || { echo "cannot fetch $f of release-linux on $ref"; return 1; }
+    curl -fsS --retry 2 --header "JOB-TOKEN: $CI_JOB_TOKEN" -o "$out/$f" "$api/jobs/$job/artifacts/dist-linux/$f" \
+      || { echo "cannot fetch $f of release-build job $job"; return 1; }
   done
   built_sha="$(sed -n 's/^RELEASE_SHA=//p' "$out/release.env")"
   built_version="$(sed -n 's/^RELEASE_VERSION=//p' "$out/release.env")"
-  [ "$built_sha" = "$CI_COMMIT_SHA" ] || { echo "release-linux of $ref built $built_sha, not $CI_COMMIT_SHA"; return 1; }
-  [ "$built_version" = "$version" ] || { echo "release-linux of $ref built version $built_version, not $version"; return 1; }
+  [ "$built_sha" = "$CI_COMMIT_SHA" ] || { echo "release-build job $job built $built_sha, not $CI_COMMIT_SHA"; return 1; }
+  [ "$built_version" = "$version" ] || { echo "release-build job $job built version $built_version, not $version"; return 1; }
   for bin in agent harnessly runtime; do
     info="$(go version -m "$out/$bin-linux-amd64")" || { echo "$bin-linux-amd64 is not a Go binary"; return 1; }
     printf '%s\n' "$info" | grep -Eq "^[[:space:]]+build[[:space:]]+vcs.revision=$CI_COMMIT_SHA\$" \
@@ -39,14 +42,11 @@ reuse() {
       || ! printf '%s\n' "$info" | grep -Eq '^[[:space:]]+build[[:space:]]+GOARCH=amd64$'; then
       echo "$bin-linux-amd64 is not linux/amd64"; return 1
     fi
+    # -trimpath keeps -ldflags out of the build info; the version is linked in as a string.
+    grep -aqF "$version" "$out/$bin-linux-amd64" || { echo "$bin-linux-amd64 does not carry $version"; return 1; }
   done
   chmod 0755 "$out"/*-linux-amd64
-  # -trimpath keeps -ldflags out of the build info: the version is what the binaries answer (the runtime has no such
-  # command; it is linked in the same loop and must carry the same string).
-  [ "$("$out/agent-linux-amd64" version)" = "$version" ] || { echo "agent-linux-amd64 is not version $version"; return 1; }
-  [ "$("$out/harnessly-linux-amd64" version)" = "harnessly $version" ] || { echo "harnessly-linux-amd64 is not version $version"; return 1; }
-  grep -aqF "$version" "$out/runtime-linux-amd64" || { echo "runtime-linux-amd64 does not carry $version"; return 1; }
-  echo "reusing the binaries release-linux built on $ref for $CI_COMMIT_SHA, version $version"
+  echo "reusing the binaries release-build job $job built for $CI_COMMIT_SHA, version $version"
 }
 
 if ! reuse; then

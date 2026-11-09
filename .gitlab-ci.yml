@@ -2,15 +2,17 @@
 #
 # The project's own pipeline (jobs without a prefix), each check run once (TCK-3219):
 #   MR          -> verify, test (four parts), golangci, gitleaks, web; security scans only for the paths each one reads.
-#                  `release-linux` builds the binaries the machines run (linux-amd64) with the version the tag will
-#                  have, so the tag publishes them instead of building them again (HRN-912)
+#                  `release-linux` builds the binaries the machines run (linux-amd64) as a release does, for the smoke
+#                  (HRN-912; never published: a merge request pipeline is not a protected context)
 #   merge main  -> no re-check: merges are fast-forward and need a green MR pipeline, so main's SHA is the one the MR
 #                  pipeline proved. `merge-queue-kick` has llm-platform's merge queue bring the next merge request up to
-#                  main at once, not on the next tick of its schedule (HRN-912). `runtime-tag` cuts the next patch tag vX.Y.Z when runtime paths changed since the
+#                  main at once, not on the next tick of its schedule (HRN-912). `release-web` + `release-build` build
+#                  the linux-amd64 binaries of the release runtime-tag is about to cut, on the release runner with the
+#                  protected caches, and runtime-tag names that job in the tag (HRN-912). `runtime-tag` cuts the next patch tag vX.Y.Z when runtime paths changed since the
 #                  last one, and only for a SHA with a successful MR pipeline (a direct push by a maintainer is not
 #                  released). Full security scans for the baseline.
-#   tag vX.Y.Z  -> only the release: `publish-linux` publishes the linux-amd64 agent / harnessly / runtime the merge request
-#                  pipeline of this commit built (or builds them, when its version guess was wrong) to this project's
+#   tag vX.Y.Z  -> only the release: `publish-linux` publishes the linux-amd64 agent / harnessly / runtime the main
+#                  pipeline of this commit built (or builds them, when it did not) to this project's
 #                  generic package registry as agent/<version>/<binary>-linux-amd64 with a SHA256SUMS file, and at once
 #                  `llm-platform-machines` hands the version to llm-platform, which pins it and rolls it out by itself
 #                  (llm-platform docs/ticksly/releases.md: the chain and its off switch). `release-cross` adds linux-arm64
@@ -647,29 +649,19 @@ web-build:
     expire_in: 1 day
 
 # The binaries the machines run, built on the merge request as a release builds them (HRN-912): linux-amd64 agent, harnessly
-# and runtime with the page compiled in, linked with the version runtime-tag will cut for this commit
-# (tools/ci/next-runtime-version.sh). The tag pipeline publishes these very files when its tag is that version on this
-# commit (publish-linux), so a merge reaches the machines without a second build. The browser smoke below runs them.
-# GIT_DEPTH 0: the version is counted from the newest release tag, which must be behind this commit.
+# and runtime with the page compiled in, -trimpath, stripped. The browser smoke below runs them. Never published: what
+# reaches the machines is built by the main pipeline of the merged commit (release-build), on the release runner with the
+# protected caches; a merge request pipeline and its caches are anybody's with a branch.
 release-linux:
   extends: .hl-go
   stage: verify
   needs: [web-build]
-  variables:
-    GIT_DEPTH: "0"
   script:
-    - test -f web/dist/index.html
-    - git fetch --tags --force --quiet origin
-    - |
-      next="$(tools/ci/next-runtime-version.sh)"
-      version="${next#v}"
-      [ -n "$version" ] || version="0.0.0-mr.$CI_COMMIT_SHORT_SHA"
-      echo "this commit would be released as ${next:-nothing}: building $version"
     - go test -tags webui -count=1 -run TestWebUIBuild ./cmd/runtime
-    - tools/ci/release-linux.sh dist-linux "$version"
+    - tools/ci/release-linux.sh dist-linux "0.0.0-mr.$CI_COMMIT_SHORT_SHA"
   artifacts:
     paths: [dist-linux/]
-    expire_in: 3 days
+    expire_in: 1 day
 
 # The image is the Playwright version of web/package.json (its Chromium is the one that version drives); tmux and git are
 # what the runtime and the test fixtures call. A failure blocks the merge like any other check.
@@ -702,9 +694,53 @@ e2e-smoke:
     paths: [web/test-results/]
     expire_in: 3 days
 
+# HRN-912. The release build on main, before the tag: the page, then the linux-amd64 agent, harnessly and runtime with the
+# version runtime-tag is about to cut (tools/ci/next-runtime-version.sh: the same rule), on the release runner (protected
+# refs only) with the protected caches, as the tag build always was. runtime-tag waits for it and writes its job into the
+# tag (Build-Job), so the tag pipeline publishes these files instead of building them again (publish-linux). Nothing to
+# release: no build. A failed build holds nothing back: runtime-tag cuts the tag anyway and the tag builds them itself.
+release-web:
+  extends: .hl-web
+  stage: build
+  tags: [ticksly-release]
+  interruptible: false
+  needs: []
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - pnpm build
+  artifacts:
+    paths: [web/dist/]
+    expire_in: 1 day
+
+release-build:
+  extends: .hl-go
+  stage: build
+  tags: [ticksly-release]
+  interruptible: false
+  needs: [release-web]
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  variables:
+    GIT_DEPTH: "0" # the version is counted from the newest release tag
+  script:
+    - git fetch --tags --force --quiet origin
+    - |
+      next="$(tools/ci/next-runtime-version.sh)"
+      if [ -z "$next" ]; then echo "no runtime release for $CI_COMMIT_SHA: nothing to build"; echo "RELEASE_BUILD_NONE=1" > build.env; exit 0; fi
+      echo "building ${next} for $CI_COMMIT_SHA"
+      go test -tags webui -count=1 -run TestWebUIBuild ./cmd/runtime
+      tools/ci/release-linux.sh dist-linux "${next#v}"
+      echo "RELEASE_BUILD_JOB=$CI_JOB_ID" > build.env
+  artifacts:
+    paths: [dist-linux/]
+    expire_in: 3 days
+    reports:
+      dotenv: build.env
+
 # On a version tag the binaries are published (HRN-912): the linux-amd64 ones the machines run first and at once
-# (publish-linux: the merge request pipeline of this commit built them with this version; tools/ci/publish-linux.sh checks
-# that and builds them here only when it is not so), then the other systems beside them, off the machines' path
+# (publish-linux: the main pipeline of this commit built them with this version, release-build; tools/ci/publish-linux.sh
+# checks that and builds them here only when it is not so), then the other systems beside them, off the machines' path
 # (release-cross, with the page from web-dist). All on the release runner (runner-5, protected refs only, TCK-3219): on the
 # project runner a release build queued behind every merge request's checks, 35 minutes and more on 28.10. Neither waits
 # for acceptance-pack (it ran in front of them as a stage, 1.5 to 19 minutes): the bridge to the machines does.
@@ -797,11 +833,16 @@ runtime-tag:
   image: docker.io/golang:1.26.5-bookworm
   tags: [ticksly-general-k8s]
   resource_group: harnessly-runtime-tag
-  dependencies: []
+  # HRN-912: right after the release build (its job goes into the tag), and whatever became of it.
+  needs:
+    - job: release-build
+      optional: true
+      artifacts: true
   variables:
     GIT_DEPTH: "0"
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: always
     # On a merge request the same steps without the tag: the next version it would cut and the API it needs.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       variables:
@@ -852,6 +893,7 @@ runtime-tag:
 
       Source-SHA: $CI_COMMIT_SHA
       Source-Pipeline: $CI_PIPELINE_ID
+      Build-Job: ${RELEASE_BUILD_JOB:-none}
       Previous: $last" \
         --data-urlencode "description=$notes" \
         "$api/releases")"
