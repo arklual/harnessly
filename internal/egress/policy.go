@@ -226,29 +226,18 @@ func RefusedHint(host string, addr netip.Addr, internalListed bool) string {
 }
 
 // Transport builds the transport for a call to host. Direct, it dials under direct (the control that checks the address
-// the name resolved to, at the dial). Through the proxy it dials the proxy, which the admin named and which may be on a
-// private address: only link-local addresses are refused there, and the proxy's own rules say what it reaches. TLS has
-// the policy's roots and certificate; Header is not touched.
+// the name resolved to, at the dial). Through the proxy it opens the tunnel itself (connect.go, HRN-968): the name is
+// resolved here, every address passes direct, and the CONNECT goes to the checked address; the proxy, which the admin
+// named and which may be on a private address, is dialed with only link-local addresses refused. TLS has the policy's
+// roots and certificate; Header is not touched.
 func (p *Policy) Transport(host string, direct func(network, address string, c syscall.RawConn) error) *http.Transport {
 	t := &http.Transport{
 		TLSClientConfig:       p.TLSConfig(),
 		ResponseHeaderTimeout: 60 * time.Second,
 		TLSHandshakeTimeout:   10 * time.Second,
 	}
-	control := direct
 	if proxy := p.ProxyFor(host); proxy != nil {
-		// The proxy dials by name and the name is resolved there, so the address cannot be checked here: but a host given
-		// as an IP address is judged by the same rule as a direct call (private and loopback only when listed, never
-		// link-local), so the proxy is no way round it. For a name, what the proxy reaches is the proxy's own rule.
-		t.Proxy = func(r *http.Request) (*url.URL, error) {
-			if ip, err := netip.ParseAddr(strings.Trim(r.URL.Hostname(), "[]")); err == nil {
-				if err := direct("tcp", net.JoinHostPort(ip.String(), "0"), nil); err != nil {
-					return nil, err
-				}
-			}
-			return proxy, nil
-		}
-		control = func(_, address string, _ syscall.RawConn) error {
+		control := func(_, address string, _ syscall.RawConn) error {
 			h, _, err := net.SplitHostPort(address)
 			if err != nil {
 				return err
@@ -258,8 +247,11 @@ func (p *Policy) Transport(host string, direct func(network, address string, c s
 			}
 			return nil
 		}
+		// No Proxy: the transport sees a plain connection (the tunnel) and does TLS to the host by its name over it.
+		t.DialContext = p.dialThrough(host, proxy, direct, control)
+		return t
 	}
-	t.DialContext = (&net.Dialer{Timeout: 10 * time.Second, Control: control}).DialContext
+	t.DialContext = (&net.Dialer{Timeout: 10 * time.Second, Control: direct}).DialContext
 	return t
 }
 
