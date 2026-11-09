@@ -131,6 +131,20 @@ not shipped with the runtime; without one a new project is refused (see [the boa
 new project gets `meta/` with the release new projects start on (`legacy` without releases); a template's own
 `meta/project.json` settings (release, kits, tailwind) are kept, its pages never are.
 
+## Component files are translated by the library
+
+A board's component file (`<x-import … from="lib/card.jsx">`: `.jsx`, `.tsx`, `.ts`, or a `.js` with exports) is
+translated by the library server, not in the browser. The built-in engine asks for `<file>?tkc=1`; the server answers
+with the code translated by esbuild (JSX into `React.createElement`, types dropped, exports as CommonJS), its first
+line saying how to run it (`/*tk-compiled:script*/` or `/*tk-compiled:cjs*/`). The translation is kept by the file's
+version, so an edit is the next request's new code and nothing else is redone. The page no longer fetches Babel
+standalone (3 MB) or runs it on every load.
+
+Nothing else changes for a board. A server that does not know the query (an older runtime, a plain static host), an
+engine that does not send it (the vendor's), a file with nothing to translate, and a file that does not compile all end
+in the source being sent as before and translated in the browser, where a syntax error is reported the way it always
+was. Guest links get the same answer through the public path.
+
 ## Speed
 
 How fast a board loads is measured, not guessed:

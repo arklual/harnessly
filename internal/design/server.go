@@ -45,7 +45,7 @@ const (
 )
 
 var (
-	compressible = map[string]bool{".js": true, ".mjs": true, ".jsx": true, ".css": true, ".json": true, ".svg": true, ".txt": true}
+	compressible = map[string]bool{".js": true, ".mjs": true, ".jsx": true, ".ts": true, ".tsx": true, ".css": true, ".json": true, ".svg": true, ".txt": true}
 	fontExt      = map[string]bool{".woff": true, ".woff2": true, ".ttf": true, ".otf": true}
 	imageExt     = map[string]bool{".png": true, ".jpg": true, ".jpeg": true, ".gif": true, ".webp": true, ".avif": true, ".ico": true, ".svg": true}
 )
@@ -56,6 +56,8 @@ type server struct {
 	ln   net.Listener
 	srv  *http.Server
 	gz   gzipCache
+	// compiled are the component files translated for the engine (compile.go).
+	compiled compileCache
 }
 
 // EnsureServer starts the library server on first use and returns its port; every caller gets the same one. The
@@ -713,6 +715,9 @@ func (l *Library) serveFileAs(w http.ResponseWriter, r *http.Request, q url.Valu
 	policy := cachePolicy(q, ext, FileVersion(st))
 	if readOnly {
 		policy = "no-cache"
+	}
+	if wantsCompiled(q, ext) && l.serveCompiled(w, r, file, st, policy, head) {
+		return
 	}
 	l.serveStatic(w, r, file, st, typ, ext, policy, head)
 }
