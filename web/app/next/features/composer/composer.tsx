@@ -32,6 +32,7 @@ import PlusMenu, {
 import type { IStash } from '@/next/features/composer/stash-list';
 import { RefChips, type IRefChip } from '@/next/features/chat/ref-chips';
 import { AnnotationChips } from '@/next/features/composer/annotation-chips';
+import { NoteChips, type INoteChip } from '@/next/ui/annotate/note-chips';
 import type { IAnnotation } from '@/next/features/pane/annotations';
 import { usePromptHistory } from '@/next/features/composer/prompt-history';
 import { useSlashPalette, type ISlashSource } from '@/next/features/composer/slash-palette';
@@ -149,6 +150,13 @@ export interface IComposerProps {
   notes?: readonly IAnnotation[];
   onEditNote?: (id: string, comment: string) => void;
   onRemoveNote?: (id: string) => void;
+  /** The annotations of the feed's words: a numbered chip each; a press on one brings its words into view. */
+  feedNotes?: readonly INoteChip[];
+  onEditFeedNote?: (id: string, comment: string) => void;
+  onRemoveFeedNote?: (id: string) => void;
+  onOpenFeedNote?: (id: string) => void;
+  /** Filled with the field's own send (Enter's), for a host's button that sends what the field holds. */
+  sendRef?: RefObject<(() => void) | null>;
   /** What «+» can attach besides files; without it only files, prompts and contexts. */
   attach?: IPlusAttach | null;
   /** Drafts put aside («Отложить черновик», ⌘⇧S); without it the field has no such thing. */
@@ -345,6 +353,7 @@ const Composer = (props: IComposerProps) => {
     (props.quotes?.length ?? 0) > 0 ||
     (props.refs?.length ?? 0) > 0 ||
     (props.notes?.length ?? 0) > 0 ||
+    (props.feedNotes?.length ?? 0) > 0 ||
     attachments.some((file) => file.status !== 'error');
   const canSend = hasContent && !tooLong && !failedFile;
   const working = mode === 'working';
@@ -378,6 +387,14 @@ const Composer = (props: IComposerProps) => {
   const submit = (sendMode: TSendMode) => {
     if (canSend) send(sendMode);
   };
+  const { sendRef } = props;
+  useEffect(() => {
+    if (!sendRef) return;
+    sendRef.current = () => submit('queue');
+    return () => {
+      sendRef.current = null;
+    };
+  });
 
   // The dictation counts every text it fixed in the field; «stop and send» goes once the next one is there. A recording
   // that ends otherwise (cancelled, failed, silent) sends nothing.
@@ -516,6 +533,14 @@ const Composer = (props: IComposerProps) => {
             </span>
           ))}
           {props.refs && <RefChips refs={props.refs} onRemove={props.onRemoveRef} />}
+          {props.feedNotes && props.onEditFeedNote && props.onRemoveFeedNote && (
+            <NoteChips
+              notes={props.feedNotes}
+              onEdit={props.onEditFeedNote}
+              onRemove={props.onRemoveFeedNote}
+              onOpen={props.onOpenFeedNote}
+            />
+          )}
           {props.notes && props.onEditNote && props.onRemoveNote && (
             <AnnotationChips notes={props.notes} onEdit={props.onEditNote} onRemove={props.onRemoveNote} />
           )}
