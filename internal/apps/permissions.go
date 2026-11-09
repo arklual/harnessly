@@ -9,8 +9,8 @@ import (
 // grant and no refusal for a right the manifest does not list, no tool rules of the apps for the agent (app-guard) and
 // no wall a deployment requires (RequireWall). The code of the permissions stays: on brings back everything as it was.
 //
-// It is off by default while the concept is being redone: Сергей took the risk on 09.11.2026 (few people use apps, and
-// the permissions kept installed apps from working). RUNTIME_APPS_PERMISSIONS=on turns them on.
+// It is off by default while the concept is being redone: the owner accepted the risk on 09.11.2026 (few people use
+// apps, and the permissions kept installed apps from working). RUNTIME_APPS_PERMISSIONS=on turns them on.
 
 // PermissionsEnv is the deployment's switch: "on" turns the apps' permissions on; anything else leaves them off.
 const PermissionsEnv = "RUNTIME_APPS_PERMISSIONS"
