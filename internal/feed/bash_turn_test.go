@@ -47,7 +47,7 @@ func TestABashModeLineBetweenTurnsOpensATurn(t *testing.T) {
 			answer = &es[i]
 		}
 	}
-	const line = "! cd ~/projects/gl-harnessly && source ~/.config/ticksly/github.env && " +
+	const line = "! cd ~/projects/gl-harnessly && source ~/.config/acme/github.env && " +
 		"git push github 9cbbf8044599223208aa9230653d643561e23f19:refs/tags/v0.16.196"
 	if user == nil || user.ID != turn.ID || user.Text != line {
 		t.Fatalf("the person's line: %+v", user)
