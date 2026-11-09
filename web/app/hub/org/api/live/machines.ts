@@ -302,7 +302,10 @@ export const liveMachines = (ctx: () => MachinesCtx): MachinesApi => {
     const [series, res] =
       tenantView || teamView
         ? await Promise.all([seriesOf(id), resourcesOf(id, machine)])
-        : [{ cpu: [], ram: [], disk: [] }, { plan: null, consoleUrl: null, providerError: null }];
+        : [
+            { cpu: [], ram: [], disk: [] },
+            { plan: null, consoleUrl: null, providerError: null },
+          ];
     return {
       machine,
       series,
