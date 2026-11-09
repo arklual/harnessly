@@ -60,6 +60,9 @@ INSTALLING A RELEASE
   harnessly upgrade plan|apply|rollback
                                     a signed release as one set: what changes and which extensions break (plan), replace,
                                     check and roll back the programs (apply). harnessly upgrade --help
+  harnessly fleet stage|activate|rollback|status|delta
+                                    a runtime release rolled out to this machine, off unless RUNTIME_UPDATE_MODE=fleet
+                                    (stage, switch with a health check and rollback, delta). harnessly fleet --help
 
 MACHINE
   harnessly selftest [--agent] [--claude PATH]
@@ -245,6 +248,7 @@ counts towards the person's limit of delegated chats until it goes. Only a chat 
 	"docs":         docsUsage,
 	"browser":      browserHelp,
 	"upgrade":      upgradeHelp,
+	"fleet":        fleetHelp,
 	"design video": videoHelp,
 	"open": `harnessly open <target>
 
