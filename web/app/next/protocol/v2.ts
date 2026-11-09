@@ -36,6 +36,7 @@ export const FEATURES = [
   'auto-continue',
   'made',
   'agent-browser',
+  'snapshot-after',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;

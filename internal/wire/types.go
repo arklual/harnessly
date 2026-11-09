@@ -2173,10 +2173,13 @@ const (
 	FeatureMade Feature = "made"
 	// FeatureAgentBrowser exposes the conversation browser socket; it does not imply agent tools are installed.
 	FeatureAgentBrowser Feature = "agent-browser"
+	// FeatureSnapshotAfter: a conversation's snapshot after an entry (SubFrame.AfterEntryID) carries every turn from that
+	// entry's own on as it is now, so a page drawn from elsewhere learns the turn's state (HRN-879).
+	FeatureSnapshotAfter Feature = "snapshot-after"
 )
 
 // Features is every Feature, in the schema's order.
-var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop, FeatureRewind, FeatureFork, FeatureHandoff, FeatureAutoContinue, FeatureMade, FeatureAgentBrowser}
+var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop, FeatureRewind, FeatureFork, FeatureHandoff, FeatureAutoContinue, FeatureMade, FeatureAgentBrowser, FeatureSnapshotAfter}
 
 // Reach is whether the cluster hears a machine; standalone it is always online.
 type Reach string

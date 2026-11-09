@@ -601,22 +601,37 @@ func (f *Feed) page(end, limit, full int) ([]wire.Turn, []wire.Entry, *string) {
 	return ts, es, before
 }
 
-// After is what follows an entry: the entries after it and the turns they touch. ok is false when the feed does not
-// have the entry.
+// After is what follows an entry: the entries after it, and every turn from the entry's own on, as they are now. The
+// turns go along whether or not an entry after the cursor touches them: a page that had the chat from elsewhere (the
+// cluster's copy, HRN-879) saw the entry's turn running, and has to learn that it ended, or that a new turn began
+// with nothing in it yet. ok is false when the feed does not have the entry.
 func (f *Feed) After(entryID string) (ts []wire.Turn, es []wire.Entry, ok bool) {
 	f.ensure()
 	i, has := f.b.byID[entryID]
 	if !has {
 		return nil, nil, false
 	}
-	ts, es = []wire.Turn{}, []wire.Entry{}
-	seen := map[string]bool{}
-	for _, e := range f.b.entries[i+1:] {
-		es = append(es, e)
-		if e.TurnID != nil && !seen[*e.TurnID] {
-			seen[*e.TurnID] = true
-			ts = append(ts, f.b.turns[f.b.byTurn[*e.TurnID]].rec)
+	es = append([]wire.Entry{}, f.b.entries[i+1:]...)
+	from := len(f.b.turns)
+	if id := f.b.entries[i].TurnID; id != nil {
+		if at, ok := f.b.byTurn[*id]; ok {
+			from = at
 		}
+	}
+	for _, e := range es {
+		if e.TurnID != nil {
+			if at, ok := f.b.byTurn[*e.TurnID]; ok && at < from {
+				from = at
+			}
+		}
+	}
+	// A loose entry with nothing after it: the newest turn still says whether the chat is at work.
+	if from == len(f.b.turns) && from > 0 {
+		from--
+	}
+	ts = make([]wire.Turn, 0, len(f.b.turns)-from)
+	for _, t := range f.b.turns[from:] {
+		ts = append(ts, t.rec)
 	}
 	return ts, es, true
 }
