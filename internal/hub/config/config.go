@@ -289,9 +289,9 @@ type StoreConfig struct {
 	PGPrefix    string
 	// Dir is the store's folder: its SQLite and, without a bucket, its blobs (HUB_STORE_DIR, default <data>/store).
 	Dir string
-	// S3 is the bucket of the contents when the hub keeps its files in one (HUB_STORAGE=s3): the hub's bucket under
-	// the prefix store/, or HUB_STORE_S3_BUCKET and HUB_STORE_S3_PREFIX for a bucket that holds a design-sync
-	// center's blobs already. Endpoint empty: blobs in Dir.
+	// S3 is the bucket of the contents: a bucket of the store's own (HUB_STORE_S3_ENDPOINT and its keys, a design-sync
+	// center's), else the hub's bucket when it keeps its files in one (HUB_STORAGE=s3) under the prefix store/ or
+	// HUB_STORE_S3_BUCKET and HUB_STORE_S3_PREFIX. Endpoint empty: blobs in Dir.
 	S3 SitesS3
 	// LegacySpace (HUB_STORE_LEGACY_SPACE, a space's slug) is the space whose collections are the rooms of a store
 	// that served one place (`design`, not `design-<space>`): how a design-sync center's library becomes a space's.
@@ -983,12 +983,24 @@ func (c *Config) loadStore(get func(string) string, def func(string, string) str
 	default:
 		c.Store.DatabaseURL = "sqlite://" + c.Store.Dir
 	}
-	if c.StorageS3() {
+	switch {
+	case get("HUB_STORE_S3_ENDPOINT") != "":
+		// A bucket of the store's own (a design-sync center's), with its own keys: the hub's other files stay where
+		// HUB_STORAGE keeps them.
+		c.Store.S3 = SitesS3{Endpoint: get("HUB_STORE_S3_ENDPOINT"), Region: get("HUB_STORE_S3_REGION"), Bucket: get("HUB_STORE_S3_BUCKET"),
+			Prefix: get("HUB_STORE_S3_PREFIX"), AccessKey: get("HUB_STORE_S3_ACCESS_KEY"), SecretKey: get("HUB_STORE_S3_SECRET_KEY")}
+		if c.Store.S3.Bucket == "" || c.Store.S3.AccessKey == "" || c.Store.S3.SecretKey == "" {
+			bad("HUB_STORE_S3_ENDPOINT needs HUB_STORE_S3_BUCKET, HUB_STORE_S3_ACCESS_KEY and HUB_STORE_S3_SECRET_KEY")
+		}
+		if u, err := url.Parse(c.Store.S3.Endpoint); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			bad("HUB_STORE_S3_ENDPOINT must be http(s)://host[:port]")
+		}
+	case c.StorageS3():
 		c.Store.S3 = c.S3
 		c.Store.S3.Prefix = def("HUB_STORE_S3_PREFIX", c.S3.Prefix+"store/")
 		c.Store.S3.Bucket = def("HUB_STORE_S3_BUCKET", c.S3.Bucket)
-	} else if get("HUB_STORE_S3_PREFIX") != "" || get("HUB_STORE_S3_BUCKET") != "" {
-		bad("HUB_STORE_S3_PREFIX and HUB_STORE_S3_BUCKET need HUB_STORAGE=s3: the store uses the hub's bucket and keys")
+	case get("HUB_STORE_S3_PREFIX") != "" || get("HUB_STORE_S3_BUCKET") != "":
+		bad("HUB_STORE_S3_PREFIX and HUB_STORE_S3_BUCKET need HUB_STORE_S3_ENDPOINT or HUB_STORAGE=s3")
 	}
 }
 
