@@ -207,6 +207,11 @@ func TestStatePut(t *testing.T) {
 	if res, err := s.Put("acme-"+OrganizerFile, `{"version":1}`, nil, "", false); err != nil || !res.Written {
 		t.Fatalf("the prefixed organizer: %+v %v", res, err)
 	}
+	for _, name := range []string{"../x-organizer.json", "a/b-organizer.json", "x-organizer.json.bak"} {
+		if IsOrganizerName(name) {
+			t.Fatalf("%q taken for the organizer", name)
+		}
+	}
 	if res := put(`{"stateVersion":5}`, 5, "", false); !res.Written {
 		t.Fatal("first copy of a layout not written")
 	}

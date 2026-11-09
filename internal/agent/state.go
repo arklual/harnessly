@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -37,10 +36,12 @@ func IsLayoutStateName(name string) bool {
 // deployment may name it with a prefix of its own (<brand>-organizer.json); IsOrganizerName takes both.
 const OrganizerFile = "organizer.json"
 
+// organizerName is the organizer's file name: plain, or with a deployment's prefix of letters and digits; one path
+// component only.
+var organizerName = regexp.MustCompile(`^([A-Za-z0-9_]+-)?organizer\.json$`)
+
 // IsOrganizerName: the organizer's file, under its plain name or a deployment's prefixed one.
-func IsOrganizerName(name string) bool {
-	return name == OrganizerFile || strings.HasSuffix(name, "-"+OrganizerFile)
-}
+func IsOrganizerName(name string) bool { return organizerName.MatchString(name) }
 
 // IsClusterOwnedName: files nothing on the machine writes but the cluster's own routes.
 func IsClusterOwnedName(name string) bool {
