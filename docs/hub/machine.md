@@ -564,3 +564,9 @@ for `~/.local/bin` in the shell's start file, and the hub's update of the machin
 
 Only the voice checks reach the network, and only when the model or the server binary is still to be downloaded: a
 `HEAD` request to `huggingface.co` and `github.com`, kept for ten minutes.
+
+## Disk tab (`/api/fs/*`)
+
+Off by default. Set `RUNTIME_DISK_ROOTS="Label=/abs/path;Other=/abs/other"` on the runtime to turn it on; GET `/api/capabilities` then reports `disk` as on. The id of a root is its label as a slug. Routes: `roots`, `list` (paged, 500 per page), `favorites` (GET/POST/DELETE, kept in `<data>/disk-favorites.json`), `download` (ranges supported), `mkdir`, and resumable `uploads` (create, `HEAD`/`PUT` with `Upload-Offset`, `complete`, `DELETE`; unfinished uploads sit in `<data>/disk-uploads/`).
+
+Only the named roots are reachable: a path with `..`, an absolute path, or a symbolic link that leads out of its root is refused with 403 (`internal/diskfs`).
