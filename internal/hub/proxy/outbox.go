@@ -51,6 +51,8 @@ const (
 	// outboxPass is how many waiting messages one pass looks at; outboxCall how long the machine has to answer one.
 	outboxPass = 200
 	outboxCall = 30 * time.Second
+	// outboxPassMax bounds one pass; what it did not reach waits for the next.
+	outboxPassMax = 2 * time.Minute
 )
 
 var (
@@ -372,6 +374,9 @@ func (s *Service) DeliverOutbox(ctx context.Context) int {
 		}
 		return 0
 	}
+	// A pass is bounded: a machine that takes each message to the last second does not hold up the hub's loop for long.
+	ctx, cancel := context.WithTimeout(ctx, outboxPassMax)
+	defer cancel()
 	var due []outboxDue
 	for _, machine := range machines {
 		rows, err := s.db.Query(ctx, `SELECT id, user_id, machine_id, send FROM offline_prompts WHERE state = 'queued' AND machine_id = ?
@@ -417,7 +422,7 @@ func (s *Service) DeliverOutbox(ctx context.Context) int {
 			delivered++
 		}
 		if state == "queued" {
-			down[d.machineID] = true
+			down[d.machineID] = true // the order of a machine's messages stays: the next one waits for the next pass
 		}
 		var errText any
 		if msg != "" {
@@ -484,8 +489,11 @@ func (s *Service) outboxHandOver(ctx context.Context, d outboxDue) (string, stri
 	req.RemoteAddr = "127.0.0.1:0"
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Harnessly-Device", "hub-outbox")
-	rec := &pageRecorder{header: http.Header{}, status: http.StatusOK}
+	rec := &pageRecorder{header: http.Header{}}
 	s.forward(rec, req, u, m)
+	if !rec.wrote || cctx.Err() != nil {
+		return "queued", "" // no answer in time: the next pass tries again
+	}
 	return outboxSettle(rec.status, rec.body.Bytes())
 }
 
