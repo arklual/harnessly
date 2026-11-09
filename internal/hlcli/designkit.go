@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,7 @@ harnessly design kit export <id> [--version V] [--out FILE] [--with-sources] [--
 harnessly design kit import <file-or-url> [--as-id ID] [--as-version V] [--dry-run] [--dir DIR] [--header 'Name: value']
 harnessly design kit search <id> <words…> [--theme T] [--version V] [--dir DIR]
 harnessly design kit show <id> <node> [--theme T] [--version V] [--dir DIR]
+harnessly design kit check <folder> [--json]
 
 A UI kit is installed once by version and boards load it from /kit/<id>/<version>/... instead of carrying a copy.
 
@@ -48,6 +50,9 @@ A UI kit is installed once by version and boards load it from /kit/<id>/<version
   search    find layouts, components, icons, colours of a kit's canvas by name, description, purpose, a colour's hex
             or a layout's number: the same index the kit screen's search (⌘K) uses. Prints node, kind, title, place.
   show      one node of the canvas (from search): its description, props, variants, slots, and how to call it.
+  check     check a kit folder before packing it (or a project's ds/<folder>/): its identity, the canvas fields,
+            tokens.json's shape, a card and a purpose for every component, the bundle's place and styles. Errors
+            make it exit 1. The contract: harnessly docs read agents/design-kits.
 
 The kits folder is --dir, else $RUNTIME_DESIGN_KITS_DIR, else design-kits in the runtime's data folder (the same
 default the runtime serves from).
@@ -78,6 +83,8 @@ func (c *cli) designKit(args []string) error {
 		return c.kitSearch(opt, pos)
 	case "show":
 		return c.kitShow(opt, pos)
+	case "check":
+		return c.kitCheck(opt, pos)
 	case "list", "ls":
 		if len(pos) != 0 {
 			return usageErr("design kit list takes no arguments, got %q", pos[0])
@@ -96,6 +103,7 @@ type kitOptions struct {
 	theme                         string
 	withSources, acceptRestricted bool
 	dryRun                        bool
+	json                          bool
 }
 
 func (c *cli) kitFlags(args []string) (kitOptions, []string, error) {
@@ -128,6 +136,8 @@ func (c *cli) kitFlags(args []string) (kitOptions, []string, error) {
 			o.acceptRestricted = true
 		case "dry-run":
 			o.dryRun = true
+		case "json":
+			o.json = true
 		case "version":
 			o.version, err = value()
 		case "out", "o":
@@ -442,6 +452,34 @@ func (c *cli) designLayouts(args []string) error {
 	}
 	for _, l := range list {
 		c.out("%s\t%s\t%s\t%s\n", l.Address(), l.Mode, l.Purpose, l.Name)
+	}
+	return nil
+}
+
+// kitCheck is "design kit check <folder>": designkit.Check, printed one problem a line, errors first.
+func (c *cli) kitCheck(opt kitOptions, pos []string) error {
+	if len(pos) != 1 {
+		return usageErr("design kit check takes one folder: harnessly design kit check ./dist/kit")
+	}
+	rep, err := designkit.Check(pos[0])
+	if err != nil {
+		return fail("%v", err)
+	}
+	if opt.json {
+		raw, _ := json.MarshalIndent(rep, "", "  ")
+		c.out("%s\n", raw)
+	} else {
+		probs := append([]designkit.Problem(nil), rep.Problems...)
+		sort.SliceStable(probs, func(i, j int) bool {
+			return probs[i].Level == designkit.LevelError && probs[j].Level != designkit.LevelError
+		})
+		for _, p := range probs {
+			c.out("%-7s %s: %s\n", p.Level, p.File, p.Message)
+		}
+		c.out("%d themes, %d components: %d errors, %d warnings\n", len(rep.Themes), rep.Components, rep.Errors(), len(rep.Problems)-rep.Errors())
+	}
+	if rep.Errors() > 0 {
+		return fail("the kit has %d errors", rep.Errors())
 	}
 	return nil
 }
