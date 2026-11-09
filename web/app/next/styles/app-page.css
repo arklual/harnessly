@@ -154,9 +154,9 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  aspect-ratio: 16 / 10;
-  min-height: 260px;
-  max-height: 460px;
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  max-height: 300px;
   overflow: hidden;
   border: 1px solid var(--hx-border);
   border-radius: var(--hx-radius-lg);
@@ -267,7 +267,7 @@
     height: 32px;
   }
   .hx-apppage__preview {
-    min-height: 220px;
+    min-height: 200px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

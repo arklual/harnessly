@@ -1,9 +1,18 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AppsList from '@/next/features/app-main/apps-list';
 import type { IInstalledApp } from '@/next/features/app-views/api';
 
+beforeEach(() => {
+  // jsdom has no matchMedia (the menu and the toast ask which frame they are in).
+  window.matchMedia = ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia;
+});
 afterEach(cleanup);
 
 const app = (over: Partial<IInstalledApp> = {}): IInstalledApp => ({

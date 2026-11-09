@@ -115,11 +115,6 @@ const AppPage = (props: IAppPageProps) => {
           <div className="hx-apppage__cols" data-solo={!hasMain || undefined}>
             {hasMain && (
               <div className="hx-apppage__main">
-                {props.preview !== null && (
-                  <section className="hx-apppage__preview" aria-label={t('next.apppage.preview')}>
-                    {props.preview}
-                  </section>
-                )}
                 {props.can.length > 0 && (
                   <section className="hx-apppage__sec">
                     <h2 className="hx-apppage__h2">{t('next.apppage.can')}</h2>
@@ -128,6 +123,11 @@ const AppPage = (props: IAppPageProps) => {
                         <li key={line}>{line}</li>
                       ))}
                     </ul>
+                  </section>
+                )}
+                {props.preview !== null && (
+                  <section className="hx-apppage__preview" aria-label={t('next.apppage.preview')}>
+                    {props.preview}
                   </section>
                 )}
               </div>
