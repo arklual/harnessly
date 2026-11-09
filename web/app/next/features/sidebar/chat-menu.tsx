@@ -2,6 +2,7 @@ import { Menu } from '@base-ui/react/menu';
 import { useState, type ReactElement } from 'react';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
+import { pointAnchor, type IMenuPoint } from '@/next/ui/context-menu';
 import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
 import type { IChatActions, ISidebarProject } from '@/next/features/sidebar/types';
 
@@ -56,6 +57,10 @@ export interface IChatMenuProps {
   defaultOpen?: boolean;
   side?: 'bottom' | 'top' | 'right';
   align?: 'start' | 'end';
+  /** Opened by a right click: the menu stands at that point, not at «…». */
+  at?: IMenuPoint | null;
+  /** The menu has gone (its exit played). */
+  onClosed?: () => void;
 }
 
 /**
@@ -92,6 +97,8 @@ const ChatMenu = ({
   defaultOpen = false,
   side = 'bottom',
   align = 'start',
+  at = null,
+  onClosed,
 }: IChatMenuProps) => {
   const [view, setView] = useState<TView>(VIEW.root);
   const menuActions = useMenuActions();
@@ -104,7 +111,9 @@ const ChatMenu = ({
       defaultOpen={defaultOpen}
       onOpenChange={(open) => onOpenChange?.(open)}
       onOpenChangeComplete={(open) => {
-        if (!open) setView(VIEW.root);
+        if (open) return;
+        setView(VIEW.root);
+        onClosed?.();
       }}
     >
       <Menu.Trigger render={trigger} />
@@ -113,9 +122,10 @@ const ChatMenu = ({
         className="hx-cmenu"
         label={t('next.rowMenu.label')}
         view={view}
-        side={side}
-        align={align}
-        sideOffset={6}
+        side={at ? 'bottom' : side}
+        align={at ? 'start' : align}
+        sideOffset={at ? 2 : 6}
+        anchor={at ? pointAnchor(at) : undefined}
       >
         {view === VIEW.root && (
           <>
