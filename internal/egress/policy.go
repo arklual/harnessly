@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -35,6 +36,18 @@ type Policy struct {
 	NoProxy []string
 	// ClientCert is the certificate sent when a server asks for one (mutual TLS); nil: none.
 	ClientCert *tls.Certificate
+	// Publishers are the keys app packages may be signed with; RequireSigned: an unsigned package, or one signed by none
+	// of them, is not installed (internal/apps/sign.go).
+	Publishers    []Publisher
+	RequireSigned bool
+}
+
+// WithClientCert is the policy with another client certificate: an app's own, for the calls to its own hosts only. The
+// policy of the process is not changed.
+func (p *Policy) WithClientCert(c *tls.Certificate) *Policy {
+	cp := *p
+	cp.ClientCert = c
+	return &cp
 }
 
 var current atomic.Pointer[Policy]
@@ -58,6 +71,7 @@ const (
 	EnvNoProxy       = "RUNTIME_APPS_NO_PROXY"
 	EnvClientCert    = "RUNTIME_APPS_CLIENT_CERT_FILE"
 	EnvClientKey     = "RUNTIME_APPS_CLIENT_KEY_FILE"
+	EnvRequireSigned = "RUNTIME_APPS_REQUIRE_SIGNED"
 )
 
 // FromEnv reads the machine's overrides: comma-separated internal hosts, a PEM file of roots added to the system's, the
@@ -66,6 +80,7 @@ func FromEnv(getenv func(string) string) (Policy, error) {
 	var p Policy
 	p.Internal = splitList(getenv(EnvInternalHosts))
 	p.NoProxy = splitList(getenv(EnvNoProxy))
+	p.RequireSigned = slices.Contains([]string{"1", "true", "on", "yes"}, strings.ToLower(strings.TrimSpace(getenv(EnvRequireSigned))))
 	var errs []string
 	if file := strings.TrimSpace(getenv(EnvCAFile)); file != "" {
 		pem, err := os.ReadFile(file)

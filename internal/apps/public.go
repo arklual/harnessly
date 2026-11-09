@@ -368,7 +368,7 @@ func (r *Registry) InstallFromPublic(id string, opt PublicInstallOptions) (Insta
 		}
 	}
 	defer os.RemoveAll(work)
-	pkg, err := unpackArchive(raw, id, e.Version, e.Sum, opt.HostVersion, filepath.Join(work, "pkg"))
+	pkg, err := unpackArchive(raw, id, e.Version, e.Sum, opt.HostVersion, filepath.Join(work, "pkg"), sigOf(r.publicArchive(id, e.Version)))
 	if errors.Is(err, ErrTrustedTeam) {
 		return Installed{}, nil, ErrTrustedPublic
 	}
@@ -475,7 +475,7 @@ func (r *Registry) ApplyPublic(s PublicSnapshot, host string, now time.Time) ([]
 		// The archive is judged by what is in it, not by what the entry says it is: the manifest decides the tier.
 		// Every field the person is shown comes from the verified archive, never from the snapshot's entry. The host is not
 		// asked here: an entry this host cannot run is still listed, and the install says so.
-		pkg, err := unpackArchive(raw, e.ID, e.Version, e.Sum, "", r.publicPackageDir(e.ID, e.Version))
+		pkg, err := unpackArchive(raw, e.ID, e.Version, e.Sum, "", r.publicPackageDir(e.ID, e.Version), nil)
 		if err != nil {
 			fail("%v", err)
 			continue

@@ -45,7 +45,7 @@ Put `network.json` into the hub's dist folder (`HUB_DIST_DIR`, `/opt/harnessly/d
 | `noProxy` | hosts that go direct: names, `.suffix`, `*.suffix`, IPs, CIDRs |
 
 The hub serves the file at `/dl/network.json` (no login, like the programs: no secrets in it) and refuses a file that is
-not valid. A machine reads it at start and every hour, keeps the last one in its data folder (`network-policy.json`),
+not valid. A machine reads it at start and every five minutes, keeps the last one in its data folder (`network-policy.json`),
 so a restart without the hub keeps the policy.
 
 **The machine's environment overrides it.** What the environment names replaces the hub's value of that setting; what it
@@ -57,6 +57,12 @@ leaves out stays from the hub:
 | `RUNTIME_APPS_CA_FILE` | the roots (a PEM file) |
 | `RUNTIME_APPS_PROXY`, `RUNTIME_APPS_NO_PROXY` | `proxy`, `noProxy` |
 | `RUNTIME_APPS_CLIENT_CERT_FILE`, `RUNTIME_APPS_CLIENT_KEY_FILE` | a client certificate for mutual TLS, sent when a server asks for one |
+
+**Edit it in the hub instead of a file.** An administrator of the installation opens **Account → Closed network**
+(`/network`) and fills a form: internal domains, root certificates, the proxy and its exceptions, the signature rule. The
+form checks what is typed and says which field is wrong and what to write; a policy with a mistake is not saved. Saving
+writes `network.json` in the dist folder (the same file as above) and the machines take it by themselves: they ask the hub
+every five minutes, no restart. The same is `GET`/`PUT /api/admin/network` for an administrator.
 
 `install.sh --ca-file`, `--proxy` and `--no-proxy` write these for the runtime next to `SSL_CERT_FILE` and
 `HTTPS_PROXY` for every component. Run again, the installer keeps the lines it does not write itself (your
@@ -108,9 +114,51 @@ gateway and its certificate must be reachable from the machine.
   puts a package into the team's catalog, `harnessly app install --team <id>` and the environment's `app` items give it
   to machines. Nothing is downloaded from outside.
 - **The public catalog needs the internet**; leave it unused.
-- **Moving a package across a gateway:** `harnessly app install ./folder` installs a folder as it is. Copy the folder
-  (a `tar` of it) through your gateway, unpack it on a machine of the closed network and install or publish it from there.
-  `harnessly app validate ./folder --strict` says before that what is wrong. Signing packages with your own key is not in
-  harnessly yet: check the archive by your gateway's own means.
-- **An app's backend** is your service (`.mcp.json` with `type: http`): list its host in `internalHosts`; your CA and, if
-  needed, a client certificate make the call mutual TLS.
+- **Moving a package across a gateway:** pack it into a file, carry the file, install it on the other side.
+  `harnessly app validate ./folder --strict` says before that what is wrong; `harnessly app pack ./folder` writes
+  `<id>-<version>.hlapp`; `harnessly app install ./file.hlapp` installs it. Sign the package so the other side knows whose
+  it is (below).
+- **An app's backend** is your service (`.mcp.json` with `type: http`): list its host in `internalHosts`; your CA gives
+  the trust, and the app's own client certificate makes the call mutual TLS (below).
+
+### A client certificate for one app
+
+A bank's backend often asks for a client certificate. Give it to the app that talks to that backend, not to the machine:
+
+```json
+{
+  "permissions": ["secrets:bank-mtls"],
+  "secrets": [{ "name": "bank-mtls", "description": "Client certificate and key for crm.example.corp, PEM" }],
+  "network": { "clientCert": { "secret": "bank-mtls", "hosts": ["crm.example.corp"] } }
+}
+```
+
+- The certificate and its key are one PEM in the app's secret `bank-mtls`: the person (or the administrator) pastes it at
+  install, it lives in the machine's safe and never in the manifest or the package.
+- It goes only to the hosts of this app's own MCP servers (`.mcp.json`); `hosts` narrows it to some of them. It is not sent
+  to any other host, and no other app gets it. The machine-wide certificate (`RUNTIME_APPS_CLIENT_CERT_FILE`) stays as it
+  was for the apps that name none.
+- No value yet, or not a certificate with its key: the app's calls wait with a word about it, they do not go out without.
+
+### Signing packages (`.hlapp`)
+
+A `.hlapp` is the package as one file; `FILE.hlapp.sig` beside it is the publisher's signature (ed25519 over the file's
+SHA-256).
+
+1. The publisher makes a key once: `harnessly app key --out key.txt` prints the **public key** and writes the private one
+   into `key.txt` (0600). Put it into the safe (`harnessly secret ask hlapp-signing-key`, paste the file) and delete the file.
+2. The publisher signs: `harnessly secret run --env HLAPP_SIGNING_KEY=hlapp-signing-key -- harnessly app pack ./app --sign
+   --publisher "Example Bank"`. The key is in the process only while it runs.
+3. The administrator adds the publisher's public key in **Closed network → App signing** (or `publishers` in
+   `network.json`: `{"name": "Example Bank", "key": "<base64>"}`) and switches **Require a signature** on
+   (`requireSigned`, or `RUNTIME_APPS_REQUIRE_SIGNED=1` on one machine).
+4. `harnessly app install ./app.hlapp` checks the signature first. A refusal says why, in words:
+   - unsigned: «пакет не подписан, а в этом контуре устанавливаются только подписанные приложения»;
+   - another publisher: «подпись не от доверенного издателя: пакет подписан «X» (ключ …), а в контуре доверяют другим
+     издателям — попросите администратора хаба добавить этот ключ»;
+   - changed after signing: «подпись не сходится с пакетом: пакет изменили после подписи» — always refused, signature
+     required or not.
+
+A package installed from a signed `.hlapp` keeps its signature when you publish it to the team's catalog, and the catalog
+carries it to the team's machines, which check it again. Where signatures are not required, an unsigned package installs as
+before. A folder installed for development (`harnessly app dev`) is the author's own work and is not checked.
