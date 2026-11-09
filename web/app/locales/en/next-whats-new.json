@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-09s.smartNotice.title": "Smart notice",
+  "next.whatsNew.2026-11-09s.smartNotice.text": "A question from an agent, a permission or a code comes as a black plate above the message field — answer right in it without opening the chat. «Waits», «urgent» and «done» now sound different.",
+  "next.whatsNew.2026-11-09s.gestures.title": "⌘J and gestures",
+  "next.whatsNew.2026-11-09s.gestures.text": "⌘J opens the notice, Esc folds it. Sweep it aside to hide it, pull it to open it, and long-press for its actions.",
+  "next.whatsNew.2026-11-09s.machine.title": "When the machine struggles",
+  "next.whatsNew.2026-11-09s.machine.text": "If the machine runs short of memory or processor, the notice tells what weighs on it most and lets you stop what is not needed.",
   "next.whatsNew.2026-11-09r.appStart.title": "An app that did not start says why",
   "next.whatsNew.2026-11-09r.appStart.text": "Instead of a white screen, a loader with the app's name; if the window does not connect in 8 seconds, a card with the reason: a file did not load, sign-in needed, waiting for permission. Try again, open the log or hand it to the agent.",
   "next.whatsNew.2026-11-09q.authorPath.title": "An app in 5 minutes",
