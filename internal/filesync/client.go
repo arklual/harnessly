@@ -263,3 +263,23 @@ func (c *Client) Snapshot(ctx context.Context, prefix string, at int64) (filesto
 	}
 	return out, json.NewDecoder(resp.Body).Decode(&out)
 }
+
+// TakeLease takes the lease on req.Key for this machine's req.Chat, or refreshes it; Held says someone else's live
+// lease is there (then Lease is theirs).
+func (c *Client) TakeLease(ctx context.Context, req filestore.LeaseRequest) (filestore.LeaseResponse, error) {
+	var out filestore.LeaseResponse
+	body, _ := json.Marshal(req)
+	resp, err := c.do(ctx, http.MethodPost, "/leases", body)
+	if err != nil {
+		return out, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusConflict {
+		return out, failure(resp)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return out, err
+	}
+	out.Held = out.Held || resp.StatusCode == http.StatusConflict
+	return out, nil
+}

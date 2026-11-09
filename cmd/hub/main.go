@@ -30,6 +30,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/api"
 	"github.com/ly-solutions/harnessly/internal/hub/buildinfo"
 	"github.com/ly-solutions/harnessly/internal/hub/config"
+	"github.com/ly-solutions/harnessly/internal/hub/designview"
 	"github.com/ly-solutions/harnessly/internal/hub/diag"
 	"github.com/ly-solutions/harnessly/internal/hub/mail"
 	"github.com/ly-solutions/harnessly/web"
@@ -161,6 +162,8 @@ func serve(ctx context.Context, cfg *config.Config, ready chan<- string, logOut 
 		}
 		mailer = mail.Log{Logger: log}
 	}
+	// HRN-881: design projects are read and edited through the hub's store (the API does not import the view).
+	api.DesignView = designview.Hub
 	hub, err := api.New(api.Options{Config: cfg, DB: db, Mailer: mailer, Log: log, UI: web.HubDist(), Workspace: web.Dist()})
 	if err != nil {
 		return err

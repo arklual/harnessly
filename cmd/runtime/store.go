@@ -179,6 +179,15 @@ func (s storeRevisions) Snapshot(ctx context.Context, prefix string, at int64) (
 	return revisionsOf(snap.Entries), err
 }
 
+// TakeLease is the store's short claim of a task one machine of the space does for all (design.RevisionLeases).
+func (s storeRevisions) TakeLease(ctx context.Context, key, chat string) (bool, error) {
+	out, err := s.c.TakeLease(ctx, filestore.LeaseRequest{Key: key, Chat: chat})
+	if err != nil {
+		return false, err
+	}
+	return !out.Held, nil
+}
+
 // revisionMax is the largest board read back from the history.
 const revisionMax = 64 << 20
 

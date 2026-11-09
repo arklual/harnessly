@@ -55,6 +55,9 @@ type Deps struct {
 	// machine's: its access rows are found under whichever machine of the space recorded it first, and a change of
 	// them reaches the snapshot of every machine of the space.
 	Shared bool
+	// View reads a project from the hub's store for a guest link (HRN-881, internal/hub/designview); nil asks the
+	// machine as before.
+	View Viewer
 }
 
 type Service struct {
@@ -70,6 +73,7 @@ type Service struct {
 	seal        *sealer
 	notice      Notice
 	shared      bool
+	view        Viewer
 
 	mu       sync.Mutex
 	serving  map[string]bool   // machines whose agent serves design-access
@@ -89,7 +93,7 @@ type dayCount struct {
 func New(d Deps) *Service {
 	s := &Service{
 		db: d.DB, reg: d.Reg, log: d.Log, now: d.Now, hubURL: strings.TrimRight(d.HubURL, "/"), platformAPI: d.PlatformAPI,
-		transport: d.Transport, seal: newSealer(d.LinkKey), notice: d.Notice, shared: d.Shared,
+		transport: d.Transport, seal: newSealer(d.LinkKey), notice: d.Notice, shared: d.Shared, view: d.View,
 		serving: map[string]bool{}, prefixes: map[string]string{}, timers: map[string]*time.Timer{},
 		events: map[string]*dayCount{}, tokens: map[string]cachedToken{}, budget: newBudget(),
 	}
@@ -278,12 +282,15 @@ func (s *Service) Run(ctx context.Context) {
 
 // ---- the page's API ---------------------------------------------------------------------------------------------
 
-// apiPath: <prefix>/design/access[/...], <prefix>/docs/people or the one access API <prefix>/access/{design/...,me,
+// apiPath: <prefix>/design/access[/...], <prefix>/design/store/<project>/... (team.go), <prefix>/docs/people or the one access API <prefix>/access/{design/...,me,
 // directory} under a platform prefix /api/<name>.
-var apiPath = regexp.MustCompile(`^(/api/[A-Za-z0-9_-]+)(/design/access(?:/.*)?|/docs/people|/access/(?:design(?:/.*)?|me|directory))$`)
+var apiPath = regexp.MustCompile(`^(/api/[A-Za-z0-9_-]+)(/design/access(?:/.*)?|/design/store/.+|/docs/people|/access/(?:design(?:/.*)?|me|directory))$`)
 
 // ServeMachine answers the design access API of a machine the person may open; anything else goes to the machine.
 func (s *Service) ServeMachine(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine) bool {
+	if s.serveEdit(w, r, u, m) {
+		return true
+	}
 	p := r.URL.EscapedPath()
 	p = strings.TrimPrefix(p, "/m/"+m.ID)
 	match := apiPath.FindStringSubmatch(p)
@@ -299,6 +306,10 @@ func (s *Service) ServeMachine(w http.ResponseWriter, r *http.Request, u store.U
 			return false
 		}
 		s.people(w, r, m)
+		return true
+	}
+	if sub, ok := strings.CutPrefix(rest, "/design/store/"); ok {
+		s.serveStore(w, r, u, m, sub)
 		return true
 	}
 	if strings.HasPrefix(rest, "/access/") {

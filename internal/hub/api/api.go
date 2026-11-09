@@ -149,6 +149,11 @@ type Hub struct {
 }
 
 // New builds the hub.
+// DesignView makes the store's view of design projects (designview.Hub): guest links and the team's reads and edits
+// through the hub with no machine. The hub's main sets it; this package does not import the view, whose design code
+// imports the agent, whose tests import this package. Nil: projects are read from the machines only.
+var DesignView func(st *storehub.Store, dataDir string, app fs.FS, log *slog.Logger) designaccess.Viewer
+
 func New(o Options) (*Hub, error) {
 	cfg, db := o.Config, o.DB
 	log := o.Log
@@ -347,6 +352,12 @@ func New(o Options) (*Hub, error) {
 	}
 	if h.Store != nil {
 		px.UseUploads(h.Store)
+		// HRN-881: guest links read their projects from the store, put into folders of the hub; no machine takes part.
+		if DesignView != nil {
+			if v := DesignView(h.Store, cfg.DataDir, o.Workspace, log); v != nil {
+				h.Design.UseView(v)
+			}
+		}
 	}
 
 	var page http.Handler

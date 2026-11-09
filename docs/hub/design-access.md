@@ -34,6 +34,43 @@ The share host is a separate origin so a guest page never runs next to the hub's
 (`hubproto.OpDesignPublicToken`) and fetches the project's public files with it; the hub never signs those tokens and a
 token opens only that project.
 
+A project in the hub's store (docs/hub/store.md) is read from the store instead, and no machine takes part: the hub
+puts the revision into a folder of its own (`<data>/design-view`: each blob read from the store once and linked into
+every revision that has it) and answers with the runtime's own code for a guest read. A live link shows the project's
+newest revision, a pinned one the store revision it was made at (`0000…<rev>` in hex); the owner's machine is asked
+only whether the apps allow a link, when it is on. `/s/<token>/version` is the version the link shows, and
+`/s/<token>/events` streams `event: rev` each time a live link's project gets a newer revision (the guest page loads
+the board again); a pinned link answers `204` there. The machine is still read for a project the store has nothing of
+yet, and for a link pinned to a version of git made before the move.
+A file of a link pinned to a store revision never changes, so the guest's browser keeps it for good
+(`Cache-Control: private, max-age=31536000, immutable`); the guest page's own assets are hashed and kept the same way.
+
+### The team's read and edit through the hub
+
+Under any machine of the space the person may open (it only names the space; it may be off, and so may the
+author's), `<platform api>/design/store/<project>/` reads and writes the project in the store with the person's role
+from the hub's tables: `head` (`{version, rev}`), `events` (the same stream as a live link), `index.json` and
+`f/<path>` (the boards at the newest revision, as a guest link reads them), and `PUT`/`DELETE file/<path>` for a file
+of the project's folder (an editor; `.owner.json` only by the owner) with `X-Store-Base`, the file's revision the edit
+was made on (`0` for a new file). A stale base answers `409 {"code":"conflict","rev":<the file's revision now>}`. The
+write is a revision of the store under the person's e-mail and the machine `hub`, and every machine of the space takes
+it as it takes any other's.
+
+### The editor's saves and the deck's PDF
+
+The deck and video editor's saves of a recorded project in the store go to the hub, whether the machine the page runs
+over is on or not: `deck` settings, notes, patch, comments and the PDF switch, `video` settings, scene, overlay and
+comments (`designview.EditRoutes`). The hub checks the role in its tables, runs the runtime's own handler on a working
+copy of the project as the store has it (`<data>/design-view/edit`), and commits what changed on top of the revisions it
+read; a file changed meanwhile answers `409 {"code":"conflict"}`. Reading the deck's or video's state stays the
+machine's while it is on (it knows the recordings and exports running there) and is the hub's when it is off. A
+recording, an export, the model's tidy of notes and a slide from a kit need a live process and stay the machine's.
+
+A deck's PDF for guests is built by any machine of the space whose person may edit the deck, one at a time: the one
+holding the store's lease `pdf/<project>` (two minutes, refreshed while it builds). Whether the PDF is behind is the
+store's newest revision of what it is made of against the revision written beside it (`.media/published/deck.pdf.rev`),
+not the files' times. The published files sync, so the hub serves the PDF to guests with every machine off.
+
 ## A machine of a closed cluster
 
 An observe link (`AGENT_HUB_OBSERVE_FILE`) changes nothing of its machine, so by default it refuses the design
