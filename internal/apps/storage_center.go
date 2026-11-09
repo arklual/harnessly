@@ -123,6 +123,11 @@ func (s *Storage) RunCenter(ctx context.Context, l HubLink) {
 			}
 		}()
 	}
+	if l.Registry != nil && person != "" {
+		go NewGuests(l.Registry, s).keepInCenter(ctx, c, person, func(err error) {
+			log.Warn("apps: the guest links not all put into the hub's store", "error", err)
+		})
+	}
 	s.follow(ctx, l, files, log)
 }
 

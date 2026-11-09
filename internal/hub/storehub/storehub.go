@@ -216,6 +216,29 @@ func (s *Store) DesignRoom(ctx context.Context, spaceID string) (*filestore.Stor
 	return s.srv.Room(ctx, s.Room(spaceID, filestore.KindDesign))
 }
 
+// AppsRoom is a space's apps collection as the hub reads it itself (HRN-898): the guest links it serves.
+func (s *Store) AppsRoom(ctx context.Context, spaceID string) (*filestore.Store, error) {
+	return s.srv.Room(ctx, s.Room(spaceID, filestore.KindApps))
+}
+
+// AppsSpaces are the spaces whose apps collection has a room.
+func (s *Store) AppsSpaces(ctx context.Context) ([]string, error) {
+	rooms, err := s.srv.Meta().Rooms(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, room := range rooms {
+		switch {
+		case room == filestore.KindApps && s.legacy != "":
+			out = append(out, s.legacy)
+		case strings.HasPrefix(room, filestore.KindApps+"-"):
+			out = append(out, strings.TrimPrefix(room, filestore.KindApps+"-"))
+		}
+	}
+	return out, nil
+}
+
 // Room is the room of a space's collection.
 func (s *Store) Room(spaceID, kind string) string {
 	if spaceID != "" && spaceID == s.legacy {
@@ -356,6 +379,8 @@ func PersonName(userID string) string {
 //   - storage/<app>/space/area.json: the space's;
 //   - team/state.json and team/archives/<app>/<version>.tgz, the team's apps: read by the space, written only by the
 //     machines of the space's owners;
+//   - guests/<person>/<hash>.json, a person's guest links: only their machines; bundles/<app>/<sum>.tgz, the packages
+//     the links show: the space's;
 //
 // and nothing else is written there. An area is no larger than its scope's limit.
 type appsRules struct {
@@ -374,6 +399,12 @@ func (a appsRules) may(p string, write bool) bool {
 	case parts[0] == "team":
 		ok := p == "team/state.json" || len(parts) == 4 && parts[1] == "archives" && appstore.ValidApp(parts[2]) && strings.HasSuffix(parts[3], ".tgz")
 		return ok && (!write || a.owner)
+	case parts[0] == "guests":
+		// A person's guest links (HRN-898): only their machines put them there; the hub reads them itself.
+		return len(parts) == 3 && a.person != "" && parts[1] == a.person && hex64(strings.TrimSuffix(parts[2], ".json")) && strings.HasSuffix(parts[2], ".json")
+	case parts[0] == "bundles":
+		// An app's package by the sum of its archive, which the hub checks before it serves a byte of it.
+		return len(parts) == 3 && appstore.ValidApp(parts[1]) && hex64(strings.TrimSuffix(parts[2], ".tgz")) && strings.HasSuffix(parts[2], ".tgz")
 	case parts[0] != "storage":
 		return !write
 	case len(parts) != 4 || !appstore.ValidApp(parts[1]) || !strings.HasSuffix(parts[3], ".json"):
@@ -400,6 +431,18 @@ func (a appsRules) may(p string, write bool) bool {
 		return g.See
 	}
 	return false
+}
+
+func hex64(v string) bool {
+	if len(v) != 64 {
+		return false
+	}
+	for _, c := range v {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // admits refuses an area larger than its scope allows (the runtime refuses it first; this is the hub's own word). The

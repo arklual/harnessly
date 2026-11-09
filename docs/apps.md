@@ -567,7 +567,12 @@ when the app is uninstalled. Only the token's hash is kept. The page itself carr
 
 The runtime answers these routes without a session (the token is the authority); how far a guest can reach the machine is
 the deployment's: through the hub's proxy a guest would need the hub session, so a public link is for a machine the
-guest can reach directly, or for the platform's gateway to relay. Data a guest sees beyond the link's storage comes from
+guest can reach directly, or for the platform's gateway to relay. Under a hub the link also opens at
+`<hub>/apps/guest/<token>/` with the machine off (HRN-898, `internal/hub/appsview`): the machine puts each live link
+into the space's `apps` collection (`guests/<person>/<hash>.json`, the token's hash, never the token) with the app's
+package (`bundles/<app>/<sum>.tgz`), every 15 seconds that the links changed, and takes out the ones that ended; the hub
+finds the link by the token's hash, checks the archive against its sum (never the trusted tier), and answers with the
+same guest code, the link's area being in the store already. Data a guest sees beyond the link's storage comes from
 the app's own server, through `network.connect` or a framed view.
 
 ### Evals

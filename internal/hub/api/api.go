@@ -149,6 +149,10 @@ type Hub struct {
 }
 
 // New builds the hub.
+// AppsView serves the apps' guest links from the store (appsview.Hub); the hub's main sets it, as DesignView. Nil: a
+// link opens only on the machine that made it.
+var AppsView func(st *storehub.Store, dataDir string, log *slog.Logger) http.Handler
+
 // DesignView makes the store's view of design projects (designview.Hub): guest links and the team's reads and edits
 // through the hub with no machine. The hub's main sets it; this package does not import the view, whose design code
 // imports the agent, whose tests import this package. Nil: projects are read from the machines only.
@@ -347,6 +351,7 @@ func New(o Options) (*Hub, error) {
 	if err := h.newSites(o); err != nil {
 		return nil, err
 	}
+	var appsView http.Handler
 	if err := h.newStore(o); err != nil {
 		return nil, err
 	}
@@ -357,6 +362,10 @@ func New(o Options) (*Hub, error) {
 			if v := DesignView(h.Store, cfg.DataDir, o.Workspace, log); v != nil {
 				h.Design.UseView(v)
 			}
+		}
+		// HRN-898: an app's guest link opens from the store, with the machine that made it off.
+		if AppsView != nil && appsView == nil {
+			appsView = AppsView(h.Store, cfg.DataDir, log)
 		}
 	}
 
@@ -426,6 +435,9 @@ func New(o Options) (*Hub, error) {
 		mux.Handle("POST /agent/peers/directory", httpx.Handler(h.peersDirectory))
 	}
 	notFound := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { httpx.WriteError(w, r, httpx.ErrNotFound) })
+	if appsView != nil {
+		mux.Handle("/apps/guest/", appsView) // apps.GuestPrefix
+	}
 	mux.Handle("/api/", notFound)
 	mux.Handle("/agent/", notFound)
 	mux.Handle("/dl/", notFound)

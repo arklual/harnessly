@@ -13,6 +13,7 @@ func TestAppsCollectionRules(t *testing.T) {
 	if me == "" || me == other || PersonName("") != "" || me != PersonName("user-1") {
 		t.Fatalf("names: %q %q", me, other)
 	}
+	const hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 	member := appsRules{person: me, view: map[string]Grant{"seen": {See: true}, "edited": {See: true, Edit: true}, "hidden": {}, "guest-hidden": {}}}
 	owner := member
 	owner.owner = true
@@ -36,6 +37,11 @@ func TestAppsCollectionRules(t *testing.T) {
 		"team/state.json":                                   {true, false},
 		"team/archives/acme.board/1.0.0.tgz":                {true, false},
 		"elsewhere/file.txt":                                {true, false},
+		"guests/" + me + "/" + hash + ".json":               {true, true},
+		"guests/" + other + "/" + hash + ".json":            {false, false},
+		"guests/" + me + "/not-a-hash.json":                 {false, false},
+		"bundles/acme.board/" + hash + ".tgz":               {true, true},
+		"bundles/acme.board/1.0.0.tgz":                      {false, false},
 	} {
 		if got := (want{member.sees(p), member.writes(p)}); got != w {
 			t.Errorf("member %s: %+v, want %+v", p, got, w)
