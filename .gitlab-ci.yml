@@ -387,6 +387,7 @@ test:
   script:
     - command -v unzip >/dev/null || (apt-get update -qq && apt-get install -y -qq --no-install-recommends unzip >/dev/null) || true
     - go mod download
+    - tools/ci/test-package-files.sh
     - tools/ci/affected-go.sh > /tmp/affected
     - tools/ci/shard-go.sh "$CI_NODE_INDEX" "$CI_NODE_TOTAL" /tmp/affected > /tmp/pkgs
     - if [ -s /tmp/pkgs ]; then go test -race -count=1 $(cat /tmp/pkgs); else echo "no package of this shard is affected"; fi
