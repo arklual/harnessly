@@ -94,8 +94,6 @@ type appView struct {
 	Granted []string `json:"granted"`
 	// Consent: the install waits for the person to agree to all of Access (a first install nobody clicked through).
 	Consent bool `json:"consent,omitempty"`
-	// PermissionsOff: the apps' permissions are off on this machine (HRN-1022), so the page shows no rights of the app.
-	PermissionsOff bool `json:"permissionsOff,omitempty"`
 	// AskedIn is the chat whose agent installed what waits for consent: its card shows there (HRN-915).
 	AskedIn string `json:"askedIn,omitempty"`
 	// Pending is a newer version that reaches more and waits for the person's word; its Access is only what it adds.
@@ -200,17 +198,13 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 	}
 	v.InstructionsBytes = apps.InstructionsBytes(a)
 	// What the install reaches now: a dev install's folder as it is, where its consent is read from too (HRN-913).
-	if apps.PermissionsOn() {
-		v.Access = a.AccessNow()
-		v.Granted = a.GrantedKeys()
-	} else {
-		v.PermissionsOff = true
-	}
+	v.Access = a.AccessNow()
+	v.Granted = a.GrantedKeys()
 	v.Consent, v.Off, v.Source = a.NeedsConsent(), a.Off, a.Source
 	if a.WaitsConsent() {
 		v.AskedIn = a.AskedIn
 	}
-	if p := a.Pending; p != nil && apps.PermissionsOn() {
+	if p := a.Pending; p != nil {
 		next, _ := apps.CachedPackage(p.Dir)
 		granted := apps.AccessKeys(v.Access)
 		if a.Grant != nil {
@@ -351,7 +345,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 			return
 		}
 		appViewPort.Store(int64(port))
-		secretJSON(w, http.StatusOK, map[string]any{"apps": views, "viewPort": port, "agentWalled": agentWalled(reg.Root), "slots": slots, "safeMode": reg.SafeMode(), "permissionsOff": !apps.PermissionsOn()})
+		secretJSON(w, http.StatusOK, map[string]any{"apps": views, "viewPort": port, "agentWalled": agentWalled(reg.Root), "slots": slots, "safeMode": reg.SafeMode()})
 	}
 
 	// safeMode turns every app but the environment's pinned ones off for the chats that start from now (HRN-700). The

@@ -277,16 +277,14 @@ func withToken(srv map[string]any, token string) {
 // and the log says so at every such launch (see boundary.go for why it is not refused), unless the deployment requires
 // the wall (RequireWall): then the launch fails with the reason and the fix.
 func (l *Launcher) wall(ids []string, protected []string, hideCredentials bool, own []string) (string, error) {
-	// With the apps' permissions off (HRN-1022) no wall is required: a launch without it starts, as on any machine.
-	required := l.RequireWall && PermissionsOn()
 	if l.Boundary == nil {
-		if required {
+		if l.RequireWall {
 			return "", ErrWallRequired{Cause: errors.New("this runtime has no wall")}
 		}
 		return "", nil
 	}
 	if err := l.Boundary.Ready(l.Registry.Root); err != nil {
-		if required {
+		if l.RequireWall {
 			return "", ErrWallRequired{Cause: err}
 		}
 		jsonlog.Log("warn", "apps: the agent of a chat with apps starts without the operating system's wall around the apps",
@@ -396,10 +394,8 @@ func (l *Launcher) guardCommand() string {
 	return "harnessly hook app-guard"
 }
 
-// With the apps' permissions off (HRN-1022) a launch takes none: the guard, which runs apart and reads only the
-// snapshot, then holds no tool, and the chat's own permissions decide.
 func toolsOf(m *Manifest) *ToolPolicy {
-	if m.Agent == nil || !PermissionsOn() {
+	if m.Agent == nil {
 		return nil
 	}
 	return m.Agent.Tools

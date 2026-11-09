@@ -27,7 +27,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/hub/api"
 	"github.com/ly-solutions/harnessly/internal/hub/appsview"
 	"github.com/ly-solutions/harnessly/internal/hub/buildinfo"
@@ -49,10 +48,6 @@ func main() {
 // run is main without the process around it: the arguments, the environment and the output are passed in, and the
 // exit code is returned.
 func run(ctx context.Context, args []string, lookup func(string) (string, bool), stdout, stderr io.Writer) int {
-	// The apps' permissions, off unless RUNTIME_APPS_PERMISSIONS=on (HRN-1022): the hub serves the apps of a space too.
-	if v, _ := lookup(apps.PermissionsEnv); v == "on" {
-		apps.SetPermissions(true)
-	}
 	cmd := "serve"
 	if len(args) > 0 {
 		cmd, args = args[0], args[1:]

@@ -136,8 +136,6 @@ const AppAboutPage = ({
   }
 
   const waiting = app !== null && waitsConsent(app);
-  // HRN-1022: with the machine's permissions off there are no rights to show and no install screen.
-  const permissionsOff = list?.permissionsOff === true;
   const sheet = ask && (
     <ConsentSheet
       open={asking}
@@ -267,33 +265,31 @@ const AppAboutPage = ({
           preview={preview}
           can={abilitiesOf(app)}
           rights={
-            permissionsOff ? null : (
-              <>
-                {app.pending !== undefined && <ConsentBlock app={app} />}
-                <Rights
-                  access={app.access}
-                  permissions={app.permissions}
-                  revoke={
-                    !app.env && !row && app.granted
-                      ? {
-                          granted: app.granted,
-                          onRevoke: async (key) => {
-                            await revokeAccess(machine, app.id, key);
-                            onChanged();
-                          },
-                        }
-                      : undefined
-                  }
-                />
-                {app.mcpServers.length > 0 && (
-                  <ul className="hx-apppage__chips">
-                    {app.mcpServers.map((s) => (
-                      <li key={s}>{s}</li>
-                    ))}
-                  </ul>
-                )}
-              </>
-            )
+            <>
+              {app.pending !== undefined && <ConsentBlock app={app} />}
+              <Rights
+                access={app.access}
+                permissions={app.permissions}
+                revoke={
+                  !app.env && !row && app.granted
+                    ? {
+                        granted: app.granted,
+                        onRevoke: async (key) => {
+                          await revokeAccess(machine, app.id, key);
+                          onChanged();
+                        },
+                      }
+                    : undefined
+                }
+              />
+              {app.mcpServers.length > 0 && (
+                <ul className="hx-apppage__chips">
+                  {app.mcpServers.map((s) => (
+                    <li key={s}>{s}</li>
+                  ))}
+                </ul>
+              )}
+            </>
           }
           manage={manage}
           journal={app.dev ? <Journal machine={machine} app={app.id} /> : null}
@@ -321,15 +317,13 @@ const AppAboutPage = ({
         variant="primary"
         busy={catalog.busy === entry.id}
         onClick={() =>
-          permissionsOff && offered
-            ? void catalog.install(offered)
-            : askFor({
-                id: entry.id,
-                entry: offered ?? undefined,
-                app: { name: entry.name, version: entry.version, source: t('next.apppublic.title') },
-                access: offered ? accessOfEntry(offered) : [],
-                update: false,
-              })
+          askFor({
+            id: entry.id,
+            entry: offered ?? undefined,
+            app: { name: entry.name, version: entry.version, source: t('next.apppublic.title') },
+            access: offered ? accessOfEntry(offered) : [],
+            update: false,
+          })
         }
       >
         {t('next.apppublic.install')}
@@ -350,16 +344,14 @@ const AppAboutPage = ({
         preview={null}
         can={[]}
         rights={
-          permissionsOff && !failure ? null : (
-            <>
-              {!permissionsOff && <Rights access={entry.check?.access} permissions={entry.permissions} />}
-              {failure && (
-                <p className="hx-appteam__fail" role="alert">
-                  {failure}
-                </p>
-              )}
-            </>
-          )
+          <>
+            <Rights access={entry.check?.access} permissions={entry.permissions} />
+            {failure && (
+              <p className="hx-appteam__fail" role="alert">
+                {failure}
+              </p>
+            )}
+          </>
         }
         manage={null}
         journal={null}

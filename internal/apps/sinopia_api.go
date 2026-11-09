@@ -313,7 +313,7 @@ func (c SinopiaCall) Call(method string, p map[string]any) (any, error) {
 	if !m.HasTarget("sinopia." + doc.Kind) {
 		return nil, &BridgeError{Code: CodeNotInTarget, Message: "the app does not work in a " + doc.Kind + " document"}
 	}
-	if !m.Holds(need) {
+	if !m.Allows(need) {
 		return nil, denied("%s needs the permission %s", method, need)
 	}
 	switch method {
