@@ -60,7 +60,12 @@ const CODES: readonly string[] = [
 ];
 
 /** The codes of a refused sign-in: the card of a view that did not start offers «Войти» on the first two. */
-export const AUTH_CODES: readonly TBridgeCode[] = ['auth_required', 'auth_expired', 'auth_denied', 'idp_unreachable'];
+export const AUTH_CODES: readonly TBridgeCode[] = [
+  'auth_required',
+  'auth_expired',
+  'auth_denied',
+  'idp_unreachable',
+];
 
 /** Where a refused sign-in is mended (internal/apps/bridge.go SignIn): a connection, or an app's own server. */
 export interface ISignInHint {
