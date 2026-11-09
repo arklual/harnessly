@@ -1051,6 +1051,8 @@ func (r *Runtime) route(device string, cmd wire.Command, finish func(wire.CmdRes
 		return r.on(a, func(c *conv, now time.Time) { c.bgStop(m, finish, now) })
 	case wire.ConversationRetitleCmd:
 		return r.on(a, func(c *conv, now time.Time) { c.retitle(finish, now) })
+	case wire.ConversationSummarizeCmd:
+		return r.on(a, func(c *conv, now time.Time) { finish(c.summarize(m.TurnID, now)) })
 	case wire.TerminalStopCmd:
 		return r.on(a, func(c *conv, now time.Time) {
 			if c.deletedAt != 0 {
@@ -1128,6 +1130,8 @@ func convOf(cmd wire.Command) string {
 	case wire.GoalCmd:
 		return m.ID
 	case wire.ConversationRetitleCmd:
+		return m.ID
+	case wire.ConversationSummarizeCmd:
 		return m.ID
 	case wire.RewindCmd:
 		return m.ID
