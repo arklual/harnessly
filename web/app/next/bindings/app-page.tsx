@@ -6,7 +6,7 @@ import AppPage, { abilitiesOf } from '@/next/features/app-main/app-page';
 import { EnvSwitch, OwnSwitch } from '@/next/features/app-main/app-switches';
 import { reasonOf, waitsConsent } from '@/next/features/app-main/apps-list';
 import { activeApps } from '@/next/features/app-main/chat-apps';
-import AccessList from '@/next/features/app-consent/access-list';
+import AccessList, { type IRevoke } from '@/next/features/app-consent/access-list';
 import ConsentBlock from '@/next/features/app-consent/consent-block';
 import ConsentSheet, { type IConsentApp } from '@/next/features/app-consent/consent-sheet';
 import AppFrame from '@/next/features/app-views/app-frame';
@@ -15,6 +15,7 @@ import {
   APP_STATE,
   consentApp,
   declineApp,
+  revokeAccess,
   switchApp,
   useInstalledApps,
   type IAccess,
@@ -45,8 +46,17 @@ const accessOfEntry = (entry: IPublicEntry): IAccess[] =>
   entry.check?.access ??
   entry.permissions.map((p) => ({ key: `perm:${p}`, code: p, class: 'medium', label: { ru: p, en: p } }));
 
-const Rights = ({ access, permissions }: { access?: readonly IAccess[]; permissions: readonly string[] }) => {
-  if (access) return <AccessList access={access} />;
+const Rights = ({
+  access,
+  permissions,
+  revoke,
+}: {
+  access?: readonly IAccess[];
+  permissions: readonly string[];
+  /** HRN-965: every access the app is given can be taken back alone. */
+  revoke?: IRevoke;
+}) => {
+  if (access) return <AccessList access={access} revoke={revoke} />;
   if (permissions.length === 0) return <p className="hx-apppage__none">{t('next.inspector.noRights')}</p>;
   return (
     <ul className="hx-apppage__chips">
@@ -257,7 +267,21 @@ const AppAboutPage = ({
           rights={
             <>
               {app.pending !== undefined && <ConsentBlock app={app} />}
-              <Rights access={app.access} permissions={app.permissions} />
+              <Rights
+                access={app.access}
+                permissions={app.permissions}
+                revoke={
+                  !app.env && !row && app.granted
+                    ? {
+                        granted: app.granted,
+                        onRevoke: async (key) => {
+                          await revokeAccess(machine, app.id, key);
+                          onChanged();
+                        },
+                      }
+                    : undefined
+                }
+              />
               {app.mcpServers.length > 0 && (
                 <ul className="hx-apppage__chips">
                   {app.mcpServers.map((s) => (

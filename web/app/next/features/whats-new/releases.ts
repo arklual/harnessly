@@ -17,6 +17,9 @@ export const RELEASES = [
     items: [
       { key: 'appConsentHere', icon: 'shield-check' },
       { key: 'appRevoke', icon: 'ban' },
+    ],
+  },
+  {
     id: '2026-11-09v',
     items: [
       { key: 'kitThemes', icon: 'palette' },
