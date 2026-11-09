@@ -84,7 +84,6 @@
   "next.appslist.reason.connection": "needs sign-in: {names}",
   "next.appslist.reason.host": "needs another harnessly ({range})",
   "next.appslist.reason.package": "cannot be opened — reinstall it",
-  "next.appslist.details": "Details: {name}",
   "next.appslist.version": "Version {version}",
   "next.appslist.enabled": "On for me",
   "next.appslist.servers": "Servers",
@@ -169,5 +168,13 @@
   "next.apptile.chat": "chat",
   "next.apptile.pane": "panel",
   "next.apptile.app": "own screen",
-  "next.apptile.sinopia": "Sinopia"
+  "next.apptile.sinopia": "Sinopia",
+  "next.apppage.open": "Open",
+  "next.apppage.preview": "What it looks like",
+  "next.apppage.can": "What it can do",
+  "next.apppage.by": "by {by}",
+  "next.apppage.mentions": "Finds its own things with «@»: {title}",
+  "next.apppage.missing": "There is no such app on your machine or in the catalogs.",
+  "next.apppage.tab.about": "Overview",
+  "next.apppage.tab.journal": "Journal"
 }

@@ -22,11 +22,14 @@ const PublicCatalog = ({
   catalog,
   installed,
   limit,
+  onOpen,
 }: {
   catalog: IPublicState;
   installed: readonly string[];
   /** Shows only this many (the empty page offers a few). */
   limit?: number;
+  /** A card opens the page of the app. */
+  onOpen?: (id: string) => void;
 }) => {
   const { entries, error, busy, failure, install } = catalog;
   // The row that shows its rights, waiting for the person's word.
@@ -59,6 +62,7 @@ const PublicCatalog = ({
                 name={entry.name}
                 line={entry.description}
                 note={refusalOf(entry.check)}
+                onOpen={onOpen && (() => onOpen(entry.id))}
                 action={
                   refusalOf(entry.check) === null && (
                     <Button size="sm" disabled={busy !== null} onClick={() => setAsking(entry.id)}>

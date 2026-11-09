@@ -17,6 +17,7 @@ export const RELEASES = [
     items: [
       { key: 'appsGrid', icon: 'layout-grid' },
       { key: 'appsCreate', icon: 'sparkles' },
+      { key: 'appPage', icon: 'app-window' },
     ],
   },
   {

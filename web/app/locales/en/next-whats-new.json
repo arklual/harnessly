@@ -567,5 +567,7 @@
   "next.whatsNew.2026-11-09t.appsGrid.title": "Apps in a tidy grid",
   "next.whatsNew.2026-11-09t.appsGrid.text": "Cards with an icon and a note on where the app works. One search over all the catalogs sits at the top; debug and safe mode are in the «…» menu.",
   "next.whatsNew.2026-11-09t.appsCreate.title": "Create an app in one click",
-  "next.whatsNew.2026-11-09t.appsCreate.text": "A new chat opens where the agent helps you write the app."
+  "next.whatsNew.2026-11-09t.appsCreate.text": "A new chat opens where the agent helps you write the app.",
+  "next.whatsNew.2026-11-09t.appPage.title": "The app's page",
+  "next.whatsNew.2026-11-09t.appPage.text": "What it does, what it may do, a live preview and «Open» or «Install» — on one page."
 }

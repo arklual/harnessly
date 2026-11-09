@@ -86,14 +86,6 @@ button.hx-appk__body {
 .hx-appk__action {
   padding: 0 var(--hx-space-5) var(--hx-space-4);
 }
-.hx-appk .hx-appcard__more {
-  position: absolute;
-  top: var(--hx-space-2);
-  right: var(--hx-space-2);
-}
-.hx-appk:has(.hx-appcard__more) :is(.hx-appk__name, .hx-appk__line) {
-  padding-inline-end: var(--hx-space-6, 28px);
-}
 .hx-appk--skel {
   min-height: 156px;
   border-style: dashed;

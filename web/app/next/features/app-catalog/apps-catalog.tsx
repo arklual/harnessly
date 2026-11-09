@@ -26,9 +26,11 @@ interface IAppsCatalogProps {
   query?: string;
   /** Shows only this many (the empty page offers a few). */
   limit?: number;
+  /** A card opens the page of the app. */
+  onOpen?: (id: string) => void;
 }
 
-const AppsCatalog = ({ team, query = '', limit }: IAppsCatalogProps) => {
+const AppsCatalog = ({ team, query = '', limit, onOpen }: IAppsCatalogProps) => {
   const { info, error, busy, failure, act } = team;
   if (error) return <p className="hx-appteam__none">{error}</p>;
   // Nothing to show before it loads, and for a machine in no team.
@@ -50,6 +52,7 @@ const AppsCatalog = ({ team, query = '', limit }: IAppsCatalogProps) => {
             line={row.entry.description}
             note={!row.entry.installed ? (refusalOf(row.entry.check) ?? secretsOf(row.entry.check)) : null}
             muted={row.muted}
+            onOpen={onOpen && (() => onOpen(row.entry.id))}
             action={
               row.action !== null && (
                 <Button

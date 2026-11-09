@@ -84,7 +84,6 @@
   "next.appslist.reason.connection": "ждёт вход: {names}",
   "next.appslist.reason.host": "нужна другая версия harnessly ({range})",
   "next.appslist.reason.package": "не открывается — переустановите",
-  "next.appslist.details": "Подробности: {name}",
   "next.appslist.version": "Версия {version}",
   "next.appslist.enabled": "Включено у меня",
   "next.appslist.servers": "Серверы",
@@ -169,5 +168,13 @@
   "next.apptile.chat": "чат",
   "next.apptile.pane": "панель",
   "next.apptile.app": "свой экран",
-  "next.apptile.sinopia": "Sinopia"
+  "next.apptile.sinopia": "Sinopia",
+  "next.apppage.open": "Открыть",
+  "next.apppage.preview": "Как выглядит",
+  "next.apppage.can": "Что умеет",
+  "next.apppage.by": "автор: {by}",
+  "next.apppage.mentions": "Находит своё по «@»: {title}",
+  "next.apppage.missing": "Такого приложения нет ни у вас, ни в каталогах.",
+  "next.apppage.tab.about": "Обзор",
+  "next.apppage.tab.journal": "Журнал"
 }
