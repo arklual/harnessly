@@ -99,18 +99,35 @@ interface IConsentAskCardProps {
  */
 export const ARM_MS = 800;
 
-/** Whether the card's «Разрешить» takes a press yet: off for ARM_MS after `key` (the app and version) shows. */
+/**
+ * Whether the card's «Разрешить» takes a press yet: off for ARM_MS after `key` (the app, its version and what it gets)
+ * shows, and again after the page was hidden (a press that lands when the person comes back must wait too). A blur of
+ * the window is not counted: a press in the app's own window blurs the page, and the person's next press on the bar
+ * would then always miss.
+ */
 const useArmed = (key: string) => {
   const [armed, setArmed] = useState<string | null>(null);
   useEffect(() => {
-    const timer = setTimeout(() => setArmed(key), ARM_MS);
-    return () => clearTimeout(timer);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      setArmed(null);
+      if (!document.hidden) timer = setTimeout(() => setArmed(key), ARM_MS);
+    };
+    arm();
+    document.addEventListener('visibilitychange', arm);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', arm);
+    };
   }, [key]);
   return armed === key;
 };
 
 export const ConsentAskCard = ({ machine, ask, variant, onLater, closing = false }: IConsentAskCardProps) => {
-  const armed = useArmed(`${ask.app.id}@${ask.version}`);
+  const armed = useArmed(
+    `${ask.app.id}@${ask.version}:${ask.update ? 'update' : 'install'}:${ask.access.map((a) => a.key).join(',')}`,
+  );
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [details, setDetails] = useState(false);
@@ -158,7 +175,7 @@ export const ConsentAskCard = ({ machine, ask, variant, onLater, closing = false
             {t('next.consentAsk.later')}
           </Button>
         )}
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDetails(true)}>
+        <Button size="sm" variant="ghost" disabled={busy || !armed} onClick={() => setDetails(true)}>
           {t('next.consentAsk.details')}
         </Button>
         <Button
