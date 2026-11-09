@@ -33,6 +33,8 @@ type Viewer interface {
 	Serve(w http.ResponseWriter, r *http.Request, spaceID, project string, at int64, segs, pages []string, pinned bool) error
 	// Write commits a file of the project through the hub (designview.View.Write).
 	Write(ctx context.Context, spaceID, project, rel string, base int64, data []byte, author string) (designview.Written, error)
+	// Edit saves an edit of the deck or video editor through the hub (designview.View.Edit).
+	Edit(ctx context.Context, spaceID, project, author, route string, r *http.Request) (design.Answer, error)
 }
 
 // UseView makes guest links read their projects from the store; it is set once, before the hub serves.

@@ -276,3 +276,79 @@ func TestDesignTeamEditsTheStoreThroughTheHubWithTheMachineOff(t *testing.T) {
 		t.Fatalf("a closed project read: %s", r)
 	}
 }
+
+// HRN-881: the deck editor saves through the hub with the machine off: the settings are a store revision under the
+// person, the hub's read of the deck shows them, a change another machine made meanwhile is kept, and a viewer of the
+// project may not save.
+func TestDesignDeckEditsSaveThroughTheHubWithTheMachineOff(t *testing.T) {
+	s := hubtest.New(t, hubtest.Env("HUB_DESIGN_SHARE_URL", "http://"+shareHost))
+	if s.Hub.Store == nil {
+		t.Skip("the hub runs without a store")
+	}
+	owner := s.SignIn("owner@example.com")
+	mate := s.SignIn("mate@example.com")
+	space, _ := owner.NewSpace("Studio")
+	owner.Join(space, mate)
+	a, _ := designMachine(t, s, owner, space)
+	created(a, "shop", "owner@example.com")
+	s.Eventually("the project recorded", func() bool { r, ok := snapshotFor(a, "owner@example.com", "shop"); return ok && r == "owner" })
+
+	ctx := context.Background()
+	room, err := s.Hub.Store.DesignRoom(ctx, space)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := func(path, body string) int64 {
+		t.Helper()
+		sum := sha256.Sum256([]byte(body))
+		sha := hex.EncodeToString(sum[:])
+		if err := room.PutBlob(ctx, sha, bytes.NewReader([]byte(body))); err != nil {
+			t.Fatal(err)
+		}
+		var base int64
+		if cur, err := room.Current(ctx, path); err == nil && cur != nil {
+			base = cur.Rev
+		}
+		e, conflict, err := room.Commit(ctx, filestore.CommitRequest{Path: path, Base: base, Sha: sha, Size: int64(len(body)), Author: "owner"}, "vm-owner")
+		if err != nil || conflict {
+			t.Fatalf("commit %s: %v %v", path, err, conflict)
+		}
+		return e.Rev
+	}
+	put("shop/project/Main.dc.html", `<html><body>slide</body></html>`)
+	if r := owner.Do("PUT", "/m/"+a.MachineID+"/api/platform/access/design/shop/team", map[string]any{"role": "edit"}); r.Code != 200 {
+		t.Fatalf("the team made editors: %s", r)
+	}
+	a.Close()
+	s.Eventually("the machine offline", func() bool { return s.Hub.Registry.Get(a.MachineID) == nil })
+
+	deck := "/m/" + a.MachineID + "/api/platform/design/deck"
+	before, _ := room.HistoryUnder(ctx, "shop/", 1)
+	r := mate.Do("PUT", deck+"/settings", map[string]any{"artifact": "shop", "settings": map[string]any{"script": true}})
+	if r.Code != 200 || !strings.Contains(string(r.Body), `"script":true`) {
+		t.Fatalf("the settings saved through the hub: %s", r)
+	}
+	after, _ := room.HistoryUnder(ctx, "shop/", 1)
+	if len(after) == 0 || after[0].Rev <= before[0].Rev || after[0].Author != "mate@example.com" || after[0].Machine != "hub" {
+		t.Fatalf("the edit's revision: %+v", after)
+	}
+	if r := owner.Do("GET", deck+"?artifact=shop", nil); r.Code != 200 || !strings.Contains(string(r.Body), `"script":true`) {
+		t.Fatalf("the hub's read of the deck: %s", r)
+	}
+
+	// Another machine changes a board meanwhile; the next save keeps it.
+	put("shop/project/Main.dc.html", `<html><body>from a machine</body></html>`)
+	if r := mate.Do("PUT", deck+"/settings", map[string]any{"artifact": "shop", "settings": map[string]any{"script": false}}); r.Code != 200 {
+		t.Fatalf("the second save: %s", r)
+	}
+	if cur, err := room.Current(ctx, "shop/project/Main.dc.html"); err != nil || cur.Author != "owner" {
+		t.Fatalf("the board another machine wrote was overwritten: %+v %v", cur, err)
+	}
+
+	if r := owner.Do("PUT", "/m/"+a.MachineID+"/api/platform/access/design/shop/team", map[string]any{"role": "view"}); r.Code != 200 {
+		t.Fatalf("the team made viewers: %s", r)
+	}
+	if r := mate.Do("PUT", deck+"/settings", map[string]any{"artifact": "shop", "settings": map[string]any{"script": true}}); r.Code != 403 {
+		t.Fatalf("a viewer saves: %s", r)
+	}
+}

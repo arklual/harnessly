@@ -57,6 +57,7 @@ type View struct {
 	mu    sync.Mutex
 	snaps map[string]*snap
 	order []string // oldest first
+	edits map[string]*workspace
 }
 
 type snap struct {
@@ -91,6 +92,7 @@ func New(o Options) *View {
 	}
 	// The folders of a previous run are not this run's: they go, and with them the contents nothing links.
 	_ = os.RemoveAll(filepath.Join(o.Dir, "rev"))
+	_ = os.RemoveAll(filepath.Join(o.Dir, "edit"))
 	v := &View{o: o, snaps: map[string]*snap{}}
 	go v.pruneBlobs()
 	return v
@@ -194,6 +196,7 @@ func (v *View) fill(s *snap, spaceID, project string, at int64) {
 	lib := design.New(design.Config{
 		LibraryDir: s.base,
 		DataDir:    filepath.Join(v.o.Dir, "data"),
+		Passive:    true,
 		// The folder is the hub's own, written from the store's contents only: no one else's links or files in it.
 		ShareProbe: func(string) design.ShareFSReport { return design.ShareFSReport{OK: true, At: time.Now()} },
 	})

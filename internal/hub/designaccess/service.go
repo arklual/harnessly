@@ -288,6 +288,9 @@ var apiPath = regexp.MustCompile(`^(/api/[A-Za-z0-9_-]+)(/design/access(?:/.*)?|
 
 // ServeMachine answers the design access API of a machine the person may open; anything else goes to the machine.
 func (s *Service) ServeMachine(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine) bool {
+	if s.serveEdit(w, r, u, m) {
+		return true
+	}
 	p := r.URL.EscapedPath()
 	p = strings.TrimPrefix(p, "/m/"+m.ID)
 	match := apiPath.FindStringSubmatch(p)
