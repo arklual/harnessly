@@ -26,6 +26,9 @@ const props = (apps: IInstalledApp[] | null, extra: Partial<Parameters<typeof Ap
   onOpen: vi.fn(),
   onOpenDrawer: vi.fn(),
   onHelp: vi.fn(),
+  onCreate: vi.fn(),
+  query: '',
+  onQuery: vi.fn(),
   ...extra,
 });
 

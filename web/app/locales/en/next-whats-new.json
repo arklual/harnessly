@@ -563,5 +563,9 @@
   "next.whatsNew.2026-11-09k.kitCanvas.title": "A kit on one canvas",
   "next.whatsNew.2026-11-09k.kitCanvas.text": "Every kit in the library has its own screen: a tree on the left, all components, layouts and icons on one canvas, search on ⌘K. On the right: parameters with a live preview, how to call it, insert into a board and send to chat.",
   "next.whatsNew.2026-11-09k.kitInProject.title": "A project knows its kit",
-  "next.whatsNew.2026-11-09k.kitInProject.text": "The project bar shows the kit and its version, a slide from the kit has «Open in the kit» and «Show the layout», and the kit shows where each layout is used."
+  "next.whatsNew.2026-11-09k.kitInProject.text": "The project bar shows the kit and its version, a slide from the kit has «Open in the kit» and «Show the layout», and the kit shows where each layout is used.",
+  "next.whatsNew.2026-11-09t.appsGrid.title": "Apps in a tidy grid",
+  "next.whatsNew.2026-11-09t.appsGrid.text": "Cards with an icon and a note on where the app works. One search over all the catalogs sits at the top; debug and safe mode are in the «…» menu.",
+  "next.whatsNew.2026-11-09t.appsCreate.title": "Create an app in one click",
+  "next.whatsNew.2026-11-09t.appsCreate.text": "A new chat opens where the agent helps you write the app."
 }

@@ -1,7 +1,14 @@
 // The installed apps, /apps: a grid of cards, each opens the app as the main thing, in the chat it was last on in (or
-// alone). A card shows the app's state; its «details» button opens a side sheet with the version, the rights the app
-// has and the switch of a team app (or of the organization's environment app). With no apps there is an empty state and the catalog under it.
+// alone). A card says in words where the app works and, only when the person has to act, what is missing; its «details»
+// button opens a side sheet with the version, the rights the app has and the switch of a team app (or of the
+// organization's environment app). The header holds the search over all the catalogs and «Создать приложение»; the
+// debug and safe mode switches sit in its «…» menu. With no apps there is an empty state and a few catalog apps under it.
 import { useState, type ReactNode } from 'react';
+import { Menu } from '@base-ui/react/menu';
+import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
+import AppTile, { whereOf } from '@/next/features/app-catalog/app-tile';
+import { matches } from '@/next/features/app-catalog/apps-catalog';
+import { toast } from '@/next/ui/toast';
 import Icon from '@/next/ui/icon';
 import Sheet from '@/next/ui/sheet';
 import Switch from '@/next/ui/switch';
@@ -25,6 +32,13 @@ export interface IAppsListProps {
   onOpenDrawer: () => void;
   /** «How to write an app»: the documentation. */
   onHelp: () => void;
+  /** «Создать приложение»: a new chat with the agent and the skill of apps. */
+  onCreate: () => void;
+  /** The header's search over the apps and the catalogs; the catalogs under the list read the same words. */
+  query: string;
+  onQuery: (query: string) => void;
+  /** The catalogs have something for the search: «nothing found» is not said then. */
+  elsewhere?: boolean;
   /** The team's apps and the person's switches of them; absent for a machine in no team. */
   team?: ITeamState;
   /** Under the list: the catalogs. */
@@ -67,12 +81,6 @@ export const reasonOf = (app: Pick<IInstalledApp, 'state' | 'reason' | 'detail'>
     default:
       return null;
   }
-};
-
-const stateOf = (app: IInstalledApp, row: ICatalogRow | null): string => {
-  if (app.dev) return t('next.appslist.dev');
-  if (app.env) return t('next.appslist.env');
-  return row ? t('next.appslist.team') : t('next.appslist.mine');
 };
 
 /** The switch of the environment's app: a pinned one cannot be turned off, and says so. */
@@ -158,44 +166,70 @@ const OwnSwitch = ({
   );
 };
 
-/** The safe mode switch of the list's header. */
-const SafeSwitch = ({ on, onSet }: { on: boolean; onSet: (on: boolean) => Promise<void> }) => {
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const toggle = async () => {
-    setBusy(true);
-    setFailure(null);
+/** The header's «…»: the switches for the people who build apps, out of the way. */
+const MoreMenu = ({
+  safeMode,
+  onSafeMode,
+  onHelp,
+}: {
+  onHelp: () => void;
+  safeMode?: boolean;
+  onSafeMode?: (on: boolean) => Promise<void>;
+}) => {
+  const actions = useMenuActions();
+  const debug = useAppsDebug();
+  const safe = async (on: boolean) => {
     try {
-      await onSet(!on);
+      await onSafeMode?.(on);
     } catch (err) {
-      setFailure(err instanceof Error ? err.message : t('next.appslist.envFailed'));
-    } finally {
-      setBusy(false);
+      toast(err instanceof Error ? err.message : t('next.appslist.envFailed'), { tone: 'error' });
     }
   };
   return (
-    <div className="hx-appslist__safe">
-      <label className="hx-appsheet__switch" title={t('next.appslist.safeHint')}>
-        <span>{t('next.appslist.safe')}</span>
-        <Switch label={t('next.appslist.safe')} checked={on} disabled={busy} onChange={() => void toggle()} />
-      </label>
-      {failure && (
-        <p className="hx-appteam__fail" role="alert">
-          {failure}
-        </p>
-      )}
-    </div>
-  );
-};
-
-/** The debug switch: this browser's, it opens the debug section of every app (calls, errors of the view, storage). */
-const DebugSwitch = () => {
-  const on = useAppsDebug();
-  return (
-    <label className="hx-appsheet__switch" title={t('next.appslist.debugHint')}>
-      <span>{t('next.appslist.debug')}</span>
-      <Switch label={t('next.appslist.debug')} checked={on} onChange={() => setAppsDebug(!on)} />
-    </label>
+    <Menu.Root actionsRef={actions}>
+      <Menu.Trigger className="hx-head-btn hx-appslist__more" aria-label={t('next.appslist.more')}>
+        <Icon name="ellipsis" />
+      </Menu.Trigger>
+      <MenuPanel
+        actions={actions}
+        className="hx-cmenu hx-cmenu--switch"
+        label={t('next.appslist.more')}
+        side="bottom"
+        align="end"
+        sideOffset={6}
+      >
+        <Menu.CheckboxItem
+          className="hx-cmenu__item hx-cmenu__item--two"
+          checked={debug}
+          closeOnClick={false}
+          onCheckedChange={(on) => setAppsDebug(on)}
+        >
+          <span className="hx-cmenu__txt">
+            {t('next.appslist.debug')}
+            <span className="hx-cmenu__hint">{t('next.appslist.debugHint')}</span>
+          </span>
+          <Switch label={t('next.appslist.debug')} checked={debug} onChange={() => undefined} />
+        </Menu.CheckboxItem>
+        <Menu.Item className="hx-cmenu__item" onClick={onHelp}>
+          <Icon name="book-open" size="sm" />
+          <span className="hx-cmenu__txt">{t('next.appslist.help')}</span>
+        </Menu.Item>
+        {safeMode !== undefined && onSafeMode && (
+          <Menu.CheckboxItem
+            className="hx-cmenu__item hx-cmenu__item--two"
+            checked={safeMode}
+            closeOnClick={false}
+            onCheckedChange={(on) => void safe(on)}
+          >
+            <span className="hx-cmenu__txt">
+              {t('next.appslist.safe')}
+              <span className="hx-cmenu__hint">{t('next.appslist.safeHint')}</span>
+            </span>
+            <Switch label={t('next.appslist.safe')} checked={safeMode} onChange={() => undefined} />
+          </Menu.CheckboxItem>
+        )}
+      </MenuPanel>
+    </Menu.Root>
   );
 };
 
@@ -216,29 +250,25 @@ const AppCard = ({
   onOpen: () => void;
   onDetails: () => void;
 }) => (
-  <div className="hx-appcard" data-muted={row?.muted || app.muted || app.off || undefined}>
-    <button type="button" className="hx-appcard__open" onClick={onOpen}>
-      <span className="hx-appcard__tile">
-        <Icon name={app.icon || 'layout-grid'} />
-      </span>
-      <span className="hx-appcard__name">{app.name}</span>
-      {app.description && <span className="hx-appcard__desc">{app.description}</span>}
-      <span className="hx-appcard__state">
-        {stateOf(app, row)}
-        {(row?.muted || app.muted || app.off) && ` · ${t('next.appslist.off')}`}
-        {app.pending !== undefined && ` · ${t('next.consent.reviewUpdate')}`}
-        {reasonOf(app) !== null && ` · ${reasonOf(app)}`}
-      </span>
-    </button>
-    <RoundButton
-      icon="info"
-      size="sm"
-      variant="ghost"
-      className="hx-appcard__more"
-      label={t('next.appslist.details', { name: app.name })}
-      onClick={onDetails}
-    />
-  </div>
+  <AppTile
+    icon={app.icon}
+    name={app.name}
+    line={app.description}
+    where={whereOf(app.targets)}
+    note={app.pending !== undefined ? t('next.consent.reviewUpdate') : reasonOf(app)}
+    muted={row?.muted || app.muted || app.off}
+    onOpen={onOpen}
+    corner={
+      <RoundButton
+        icon="info"
+        size="sm"
+        variant="ghost"
+        className="hx-appcard__more"
+        label={t('next.appslist.details', { name: app.name })}
+        onClick={onDetails}
+      />
+    }
+  />
 );
 
 const AppDetails = ({
@@ -364,6 +394,10 @@ const AppsList = ({
   onOpen,
   onOpenDrawer,
   onHelp,
+  onCreate,
+  query,
+  onQuery,
+  elsewhere = false,
   team,
   footer,
   onEnvMute,
@@ -385,40 +419,51 @@ const AppsList = ({
     setClosing(reviewed);
     setReview(null);
   };
+  const found = (apps ?? []).filter((a) => matches(query, a.name, a.description));
+  const searching = query.trim() !== '';
   let body = null;
   if (error) body = <p className="hx-appslist__none">{error}</p>;
   else if (apps === null) {
     body = (
-      <div className="hx-appgrid" aria-busy="true">
+      <div className="hx-appk-grid" aria-busy="true">
         {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="hx-appcard hx-appcard--skel" />
+          <Skeleton key={i} className="hx-appk hx-appk--skel" />
         ))}
       </div>
     );
   } else if (apps.length === 0) {
     body = (
       <div className="hx-appslist__empty">
-        <span className="hx-appcard__tile">
-          <Icon name="layout-grid" />
-        </span>
-        <p className="hx-appslist__none">{t('next.appslist.none')}</p>
-        <p className="hx-appslist__hint">{t('next.appslist.catalog')}</p>
+        <h2 className="hx-appslist__lead">{t('next.appslist.none')}</h2>
+        <p className="hx-appslist__hint">{t('next.appslist.noneHint')}</p>
+        <Button icon="book-open" onClick={onHelp}>
+          {t('next.appslist.howOwn')}
+        </Button>
+        <details className="hx-appslist__dev">
+          <summary>{t('next.appslist.devHint')}</summary>
+          <code>harnessly app install ./app</code>
+        </details>
       </div>
     );
-  } else {
+  } else if (found.length > 0) {
     body = (
-      <div className="hx-appgrid">
-        {apps.map((app) => (
-          <AppCard
-            key={app.id}
-            app={app}
-            row={teamRow(team, app)}
-            onOpen={() => (app.consent && onConsent ? setReview(app.id) : onOpen(app))}
-            onDetails={() => setDetails(app.id)}
-          />
-        ))}
-      </div>
+      <section className="hx-appsec hx-appsec--first" aria-label={t('next.appslist.mine')}>
+        <h2 className="hx-appsec__h2">{t('next.appslist.mine')}</h2>
+        <div className="hx-appk-grid">
+          {found.map((app) => (
+            <AppCard
+              key={app.id}
+              app={app}
+              row={teamRow(team, app)}
+              onOpen={() => (app.consent && onConsent ? setReview(app.id) : onOpen(app))}
+              onDetails={() => setDetails(app.id)}
+            />
+          ))}
+        </div>
+      </section>
     );
+  } else if (searching && !elsewhere) {
+    body = <p className="hx-appslist__none">{t('next.appslist.nothing', { query: query.trim() })}</p>;
   }
   return (
     <div className="hx-appslist">
@@ -432,17 +477,29 @@ const AppsList = ({
           <Icon name="menu" />
         </button>
         <h1 className="hx-appslist__h1">{t('next.sidebar.apps')}</h1>
-        <div className="hx-appslist__switches">
-          <DebugSwitch />
-          {safeMode !== undefined && onSafeMode && <SafeSwitch on={safeMode} onSet={onSafeMode} />}
-        </div>
+        <label className="hx-appslist__search">
+          <Icon name="search" size="sm" />
+          <input
+            type="search"
+            value={query}
+            placeholder={t('next.appslist.search')}
+            aria-label={t('next.appslist.search')}
+            onChange={(e) => onQuery(e.target.value)}
+          />
+        </label>
+        <Button
+          variant="primary"
+          icon="plus"
+          className="hx-appslist__create"
+          aria-label={t('next.appslist.create')}
+          onClick={onCreate}
+        >
+          {t('next.appslist.create')}
+        </Button>
+        <MoreMenu safeMode={safeMode} onSafeMode={onSafeMode} onHelp={onHelp} />
       </div>
-      {safeMode && <p className="hx-appslist__hint">{t('next.appslist.safeOn')}</p>}
+      {safeMode && <p className="hx-appslist__hint hx-appslist__safe-on">{t('next.appslist.safeOn')}</p>}
       {body}
-      <button type="button" className="hx-appslist__help" onClick={onHelp}>
-        <Icon name="book-open" size="sm" />
-        {t('next.appslist.help')}
-      </button>
       {footer}
       <AppDetails
         app={shown}

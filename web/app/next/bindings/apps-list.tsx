@@ -19,10 +19,16 @@ import AppsList from '@/next/features/app-main/apps-list';
 import type { MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { useConversationList } from '@/next/stores/conversations';
+import { NEW_CHAT, setDraftText } from '@/next/stores/drafts';
+import { matches } from '@/next/features/app-catalog/apps-catalog';
+import { rowsOf } from '@/next/features/app-catalog/model';
+import { t } from '@/next/i18n';
 
 const AppsListPage = ({ machine, onOpenDrawer }: { machine: MachineId; onOpenDrawer: () => void }) => {
   // The team's apps are in the list too: a change of the team's catalog reads the list again.
   const [reload, setReload] = useState(0);
+  // The header's search: the installed apps and both catalogs read it.
+  const [query, setQuery] = useState('');
   const { list, error } = useInstalledApps(machine, reload);
   const onChanged = () => setReload((n) => n + 1);
   const team = useTeam(machine, onChanged);
@@ -49,12 +55,30 @@ const AppsListPage = ({ machine, onOpenDrawer }: { machine: MachineId; onOpenDra
     await switchApp(machine, app.id, on);
     onChanged();
   };
+  // «Создать приложение»: a new chat whose field already asks the agent to use the skill of apps.
+  const create = () => {
+    setDraftText(NEW_CHAT, t('next.appslist.createDraft'));
+    goTo({ kind: ROUTE.home });
+  };
   const open = (app: IInstalledApp) => {
     const chat = activeApps(chats ?? [], [app])[0]?.chat;
     goTo({ kind: ROUTE.app, id: app.id, ...(chat ? { chat } : {}) });
   };
+  const mine = list?.apps ?? null;
+  const starter = mine !== null && mine.length === 0 && query.trim() === '';
+  const teamHits = team.info && team.info.space !== '' ? rowsOf(team.info) : [];
+  const elsewhere =
+    teamHits.some((r) => !r.entry.installed && matches(query, r.entry.name, r.entry.description)) ||
+    (catalog.entries ?? []).some((e) => !(mine ?? []).some((a) => a.id === e.id));
   return (
     <AppsList
+      query={query}
+      onQuery={(q) => {
+        setQuery(q);
+        catalog.setQuery(q);
+      }}
+      elsewhere={elsewhere}
+      onCreate={create}
       apps={list?.apps ?? null}
       error={error}
       onOpen={open}
@@ -69,8 +93,12 @@ const AppsListPage = ({ machine, onOpenDrawer }: { machine: MachineId; onOpenDra
       onSafeMode={safe}
       footer={
         <>
-          <AppsCatalog team={team} />
-          <PublicCatalog catalog={catalog} installed={(list?.apps ?? []).map((a) => a.id)} />
+          <AppsCatalog team={team} query={query} limit={starter ? 3 : undefined} />
+          <PublicCatalog
+            catalog={catalog}
+            installed={(list?.apps ?? []).map((a) => a.id)}
+            limit={starter ? 3 : undefined}
+          />
         </>
       }
     />
