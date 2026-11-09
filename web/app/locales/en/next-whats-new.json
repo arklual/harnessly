@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-09l.appStart.title": "An app that did not start says why",
+  "next.whatsNew.2026-11-09l.appStart.text": "Instead of a white screen, a loader with the app's name; if the window does not connect in 8 seconds, a card with the reason: a file did not load, sign-in needed, waiting for permission. Try again, open the log or hand it to the agent.",
   "next.whatsNew.2026-11-09c.bashLine.title": "Commands with «!» stay in the chat",
   "next.whatsNew.2026-11-09c.bashLine.text": "A command you run with «!» stays in the feed with its output and the agent's reply, after a reload too.",
   "next.whatsNew.2026-11-09c.stoppedTurn.title": "A stopped turn stays",

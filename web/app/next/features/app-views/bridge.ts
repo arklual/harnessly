@@ -354,6 +354,8 @@ export interface IBridgeOptions {
   context: IViewContext;
   handlers: IBridgeHandlers;
   hostVersion: string;
+  /** The view said it is ready (ui/notifications/initialized): the frame is up, whatever its `load` said. */
+  onReady?: () => void;
   /**
    * What the view's document presents in ui/initialize: the view server writes the session's nonce into its own pages,
    * so a document the frame navigated to (another page, another origin) cannot. Absent for a view at the app's own
@@ -821,6 +823,7 @@ export class AppBridge {
       }
       case 'ui/notifications/initialized':
         this.initialized = true;
+        this.opts.onReady?.();
         return undefined;
       case 'ui/notifications/size-changed': {
         const h = p.height;
