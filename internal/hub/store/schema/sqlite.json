@@ -4174,7 +4174,8 @@
       ],
       "primaryKey": [
         "machine_id",
-        "upload_id"
+        "upload_id",
+        "owner_id"
       ]
     },
     "usage_calls": {

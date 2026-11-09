@@ -166,7 +166,11 @@ func (c *core) layoutRoutes(f *gate.Gate, d deps) []gate.Route {
 	access := workspaceAccess(d)
 	deps.Browser = c.browserTool(d)
 	deps.Deliver = func(path, title string) (delivery.Info, *delivery.Refusal) {
-		return delivery.Describe(access, path, title)
+		info, refusal := delivery.Describe(access, path, title)
+		if refusal == nil {
+			keepDelivered(info)
+		}
+		return info, refusal
 	}
 	// "open design <id|path|title>" names a design of this machine's library.
 	deps.Targets.DesignRef = designAPI(d).L.RefOf

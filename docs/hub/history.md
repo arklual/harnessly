@@ -40,3 +40,18 @@ SQLite and Postgres; migration `0028_history.sql`.
 
 Only chats of machines the person may open and that the person owns are served. Older hubs answer these paths from the
 home machine; a newer agent with an older hub sends nothing (the hub never asks).
+
+## Attachments
+
+What a person attaches goes to the machine as before (the agent needs the copy there), and the page puts the same bytes
+into the space's `uploads` collection of the hub's store by their sha256 and names them with the machine's upload id
+(`PUT uploads/blobs/<sha256>`, then `PUT uploads/refs/<up_…>`; table `upload_refs`, migration `0029_upload_refs.sql`).
+A ref is the person's own: what one person names never decides what another reads. The chat reads
+`GET uploads/files/<up_…>` from the hub, and an upload the hub has not got from the machine (a 307).
+
+A file the agent hands over (`deliver_file`, `harnessly deliver`) is put by the runtime of a hub's machine into the
+space's `files` collection by its sha256, up to 64 MB, in the background. The chat's card saves it from
+`GET uploads/delivered/<sha256>?path=&type=&name=&download=1`; one the hub has not got is redirected to the machine's
+own `file-preview` of the path, where the machine checks the person again.
+
+The page is told whether to do this by `centralUploads` in its settings (true when the hub has a store).

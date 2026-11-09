@@ -1,10 +1,15 @@
 package proxy_test
 
 import (
+	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/ly-solutions/harnessly/internal/filestore"
 )
 
 // HRN-879: what a person attaches is put into the hub's store by its sha256 and named by the machine's upload id; the
@@ -55,5 +60,43 @@ func TestWorkspaceKeepsTheChatsUploadsInTheHub(t *testing.T) {
 	// The page is told to put uploads into the hub.
 	if r := w.owner.Do("GET", "/agents/", nil, navigate...); !strings.Contains(string(r.Body), "&#34;centralUploads&#34;:true") {
 		t.Errorf("the page is not told: %s", r.Body)
+	}
+}
+
+// HRN-879: a file the agent handed over is put by the machine into its space's `files` collection; the chat's card reads
+// it from the hub, and one the hub has not got from the machine's own preview of the path.
+func TestWorkspaceReadsTheHandedOverFilesFromTheHub(t *testing.T) {
+	w := setupWorkspace(t, fleetOn)
+	pdf := []byte("%PDF-1.7 a report")
+	sum := sha256.Sum256(pdf)
+	sha := hex.EncodeToString(sum[:])
+	m, err := w.s.DB.S().MachineByID(context.Background(), w.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.s.Hub.Store.PutBlob(context.Background(), m.SpaceID, filestore.KindFiles, sha, bytes.NewReader(pdf)); err != nil {
+		t.Fatal(err)
+	}
+	base := "/agents/api/acme/uploads/delivered/"
+	q := "?machine=" + w.home + "&type=application/pdf&name=" + url.QueryEscape("отчёт.pdf") + "&path=/home/u/report.pdf"
+	r := w.owner.Do("GET", base+sha+q, nil)
+	if r.Code != 200 || string(r.Body) != string(pdf) || r.Header.Get("Content-Type") != "application/pdf" || !strings.HasPrefix(r.Header.Get("Content-Disposition"), "inline") {
+		t.Fatalf("the file from the hub: %s %v", r, r.Header)
+	}
+	if r := w.owner.Do("GET", base+sha+q+"&download=1", nil); r.Code != 200 || !strings.HasPrefix(r.Header.Get("Content-Disposition"), "attachment") {
+		t.Errorf("a download: %s %v", r, r.Header)
+	}
+	// Not in the hub: the machine's preview of the path.
+	other := strings.Repeat("a", 64)
+	want := "/agents/api/acme/file-preview?machine=" + w.home + "&path=%2Fhome%2Fu%2Freport.pdf"
+	if r := w.owner.Do("GET", base+other+q, nil); r.Code != 307 || r.Header.Get("Location") != want {
+		t.Errorf("a file the hub has not got: %s %v", r, r.Header)
+	}
+	if r := w.owner.Do("GET", base+other+"?machine="+w.home, nil); r.Code != 404 {
+		t.Errorf("without a path: %s", r)
+	}
+	// Another space's machine does not read this space's files.
+	if r := w.owner.Do("GET", base+sha+"?machine="+w.other+"&type=application/pdf", nil); r.Code == 200 {
+		t.Errorf("read through another space: %s", r)
 	}
 }

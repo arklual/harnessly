@@ -29,8 +29,13 @@ import (
 //	GET  <platform api>/uploads/blobs/<sha256>?machine=<id>&type=   the bytes
 //	PUT  <platform api>/uploads/refs/<upload id>?machine=<id>       {sha256, mime, name, size}: what the machine's upload is
 //	GET  <platform api>/uploads/files/<upload id>?machine=<id>      the upload from the hub, else a redirect to the machine
+//	GET  <platform api>/uploads/delivered/<sha256>?machine=<id>&type=&name=&path=[&download=1]
+//	                                                                a file the agent handed over, which the machine put
+//	                                                                into the space's `files` collection; else a redirect
+//	                                                                to the machine's file-preview of the path
 //
-// The person must be one who may open the machine; a blob is read only within the machine's space.
+// The person must be one who may open the machine; a blob is read only within the machine's space, and a ref only by
+// the person who named it (a chat is its owner's, so is what its pictures are).
 
 // Uploads is the store's side the workspace needs (storehub.Store).
 type Uploads interface {
@@ -53,7 +58,7 @@ func (s *Service) uploadsStore() Uploads {
 }
 
 var (
-	uploadsPath = regexp.MustCompile(`^/api/[A-Za-z0-9_-]+/uploads/(blobs|refs|files)/([A-Za-z0-9_.-]{1,128})$`)
+	uploadsPath = regexp.MustCompile(`^/api/[A-Za-z0-9_-]+/uploads/(blobs|refs|files|delivered)/([A-Za-z0-9_.-]{1,128})$`)
 	uploadID    = regexp.MustCompile(`^up_[A-Z2-7]{4,64}$`)
 	// inlineTypes are shown in the page as they are; anything else is a download, so nothing put here runs on the hub's
 	// origin.
@@ -109,7 +114,7 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 		}
 		w.WriteHeader(http.StatusNoContent)
 	case kind == "blobs" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
-		s.sendBlob(w, r, u, m, name, r.URL.Query().Get("type"), r.URL.Query().Get("name"))
+		s.sendBlob(w, r, u, m, filestore.KindUploads, name, r.URL.Query().Get("type"), r.URL.Query().Get("name"))
 	case kind == "refs" && r.Method == http.MethodPut:
 		var ref uploadRef
 		if !uploadID.MatchString(name) || json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&ref) != nil || !filestore.ValidSha(ref.Sha256) || ref.Size < 0 {
@@ -122,7 +127,7 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 			return
 		}
 		if _, err := s.db.Exec(ctx, `INSERT INTO upload_refs (machine_id, upload_id, owner_id, sha256, mime, name, size, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (machine_id, upload_id) DO NOTHING`,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (machine_id, upload_id, owner_id) DO NOTHING`,
 			m.ID, name, p.User.ID, ref.Sha256, clip(ref.Mime, 128), clip(ref.Name, 255), ref.Size, store.Ms(s.now())); err != nil {
 			s.fail(w, r, err)
 			return
@@ -134,11 +139,11 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 			return
 		}
 		var ref uploadRef
-		err := s.db.QueryRow(ctx, `SELECT sha256, mime, name, size FROM upload_refs WHERE machine_id = ? AND upload_id = ?`, m.ID, name).
+		err := s.db.QueryRow(ctx, `SELECT sha256, mime, name, size FROM upload_refs WHERE machine_id = ? AND upload_id = ? AND owner_id = ?`, m.ID, name, p.User.ID).
 			Scan(&ref.Sha256, &ref.Mime, &ref.Name, &ref.Size)
 		if err == nil {
 			if ok, _ := u.HasBlob(ctx, m.SpaceID, filestore.KindUploads, ref.Sha256); ok {
-				s.sendBlob(w, r, u, m, ref.Sha256, ref.Mime, ref.Name)
+				s.sendBlob(w, r, u, m, filestore.KindUploads, ref.Sha256, ref.Mime, ref.Name)
 				return
 			}
 		}
@@ -146,17 +151,51 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 		target := s.cfg.BasePath + workspaceBase + "/api/v2/uploads/" + url.PathEscape(name) + "?machine=" + url.QueryEscape(m.ID)
 		w.Header().Set("Cache-Control", "no-store")
 		http.Redirect(w, r, target, http.StatusTemporaryRedirect)
+	case kind == "delivered" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+		q := r.URL.Query()
+		if ok, _ := u.HasBlob(ctx, m.SpaceID, filestore.KindFiles, name); ok && filestore.ValidSha(name) {
+			kind := q.Get("type")
+			if q.Get("download") == "1" {
+				kind = "" // a download is never shown in the page
+			}
+			s.sendBlob(w, r, u, m, filestore.KindFiles, name, kind, q.Get("name"))
+			return
+		}
+		// Not in the hub (older, too big, or put while it was away): the machine's own preview of the file, where the
+		// machine decides again whether the person may read it.
+		path := q.Get("path")
+		if !strings.HasPrefix(path, "/") || len(path) > 4096 {
+			httpx.WriteError(w, r, httpx.ErrNotFound)
+			return
+		}
+		target := url.Values{}
+		if q.Get("download") == "1" {
+			target.Set("download", "1")
+		}
+		target.Set("path", path)
+		target.Set("machine", m.ID)
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, s.cfg.BasePath+workspaceBase+platformOf(rest)+"/file-preview?"+target.Encode(), http.StatusTemporaryRedirect)
 	default:
 		httpx.WriteError(w, r, httpx.ErrNotFound)
 	}
 }
 
-func (s *Service) sendBlob(w http.ResponseWriter, r *http.Request, u Uploads, m store.Machine, sha, kind, name string) {
+// platformOf is the platform api prefix of a workspace path (/api/acme).
+func platformOf(rest string) string {
+	parts := strings.SplitN(rest, "/", 4)
+	if len(parts) < 3 {
+		return ""
+	}
+	return "/" + parts[1] + "/" + parts[2]
+}
+
+func (s *Service) sendBlob(w http.ResponseWriter, r *http.Request, u Uploads, m store.Machine, collection, sha, kind, name string) {
 	if !filestore.ValidSha(sha) {
 		httpx.WriteError(w, r, httpx.ErrNotFound)
 		return
 	}
-	rc, err := u.OpenBlob(r.Context(), m.SpaceID, filestore.KindUploads, sha)
+	rc, err := u.OpenBlob(r.Context(), m.SpaceID, collection, sha)
 	if errors.Is(err, os.ErrNotExist) {
 		httpx.WriteError(w, r, httpx.ErrNotFound)
 		return
