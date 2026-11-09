@@ -661,11 +661,11 @@ func TestStore(t *testing.T) {
 	}
 	// A center's own bucket and keys: the hub's files stay on its disk.
 	own := map[string]string{"HUB_STORE_S3_ENDPOINT": "https://s3.ru-3.storage.selcloud.ru", "HUB_STORE_S3_REGION": "ru-3",
-		"HUB_STORE_S3_BUCKET": "ticksly-docs-boards", "HUB_STORE_S3_ACCESS_KEY": "ak", "HUB_STORE_S3_SECRET_KEY": "sk"}
+		"HUB_STORE_S3_BUCKET": "acme-docs-boards", "HUB_STORE_S3_ACCESS_KEY": "ak", "HUB_STORE_S3_SECRET_KEY": "sk"}
 	for k, v := range own {
 		m[k] = v
 	}
-	if c, err = Load(env(m)); err != nil || c.StorageS3() || c.SitesS3.Endpoint != "" || c.Store.S3.Bucket != "ticksly-docs-boards" ||
+	if c, err = Load(env(m)); err != nil || c.StorageS3() || c.SitesS3.Endpoint != "" || c.Store.S3.Bucket != "acme-docs-boards" ||
 		c.Store.S3.Prefix != "design-blobs/" || c.Store.S3.Region != "ru-3" || c.Store.S3.SecretKey != "sk" {
 		t.Fatalf("the store's own bucket: %v %+v", err, c.Store.S3)
 	}
