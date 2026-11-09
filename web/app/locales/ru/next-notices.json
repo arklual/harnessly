@@ -97,5 +97,10 @@
   "next.smart.menu.mute.wait": "Без звука для вопросов",
   "next.smart.menu.mute.urgent": "Без звука для срочного",
   "next.smart.menu.mute.done": "Без звука для готового",
-  "next.smart.menu.settings": "Настройки уведомлений"
+  "next.smart.menu.settings": "Настройки уведомлений",
+  "next.smart.drops.title": "Ждут ответа",
+  "next.smart.drops.more": "Что спрашивает",
+  "next.smart.drops.less": "Свернуть",
+  "next.smart.reply": "Написать агенту",
+  "next.smart.history.reply": "Написали агенту: {text}"
 }
