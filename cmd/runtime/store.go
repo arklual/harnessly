@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/delivery"
 	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/filestore"
@@ -88,8 +89,9 @@ func (f *runtimeGate) startStore(ctx context.Context, cfg gate.Config) func() {
 		return func() {}
 	}
 	linked.Store(f.store)
+	stopApps := startAppsCenter(ctx, f.store, cfg.DataDir)
 	if f.store == nil || f.library == nil || !librarySynced() {
-		return func() {}
+		return stopApps
 	}
 	// Under a hub the store is the center: the library's history is its revisions, the machine on or off.
 	if f.store.Kind() == storelink.KindHub && f.revisions != nil {
@@ -104,7 +106,42 @@ func (f *runtimeGate) startStore(ctx context.Context, cfg gate.Config) func() {
 	return func() {
 		stop()
 		<-done
+		stopApps()
 		f.store.Close()
+	}
+}
+
+// startAppsCenter keeps the apps' user, space, chat and doc areas and the team's apps in the hub's store (HRN-898):
+// the same on every machine of the space and there with this one off. Only under a hub; on a machine of its own they
+// stay on its disk.
+func startAppsCenter(ctx context.Context, l *storelink.Link, dataDir string) func() {
+	if l == nil || l.Kind() != storelink.KindHub {
+		return func() {}
+	}
+	run, stop := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		var person string
+		for {
+			p, err := l.Person(run)
+			if err == nil {
+				person = p
+				break
+			}
+			agent.Log("warn", "apps: no store session yet, the storage stays on the machine", agent.F{K: "error", V: err.Error()})
+			select {
+			case <-run.Done():
+				return
+			case <-time.After(30 * time.Second):
+			}
+		}
+		apps.OpenStorage(dataDir).RunCenter(run, apps.HubLink{Client: l.Client(filestore.KindApps), Person: person,
+			Registry: apps.Open(dataDir), Host: env("AGENT_VERSION", agent.BuildVersion), Log: slog.Default()})
+	}()
+	return func() {
+		stop()
+		<-done
 	}
 }
 

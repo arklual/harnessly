@@ -75,6 +75,7 @@ type Link struct {
 	log      *slog.Logger
 
 	machine  *Machine
+	sess     *sessions
 	embedded *filestore.Server
 	shared   func(dir string) bool
 	told     sync.Map
@@ -136,6 +137,7 @@ func Open(o Options) (*Link, error) {
 		l.machine = o.Machine
 		l.base = base + "/store"
 		s := &sessions{hc: hc, machine: *o.Machine, now: now}
+		l.sess = s
 		l.token = s.token
 		l.stateKey = "hub-" + short(base+"\x00"+o.Machine.ID)
 	case KindEmbedded:
@@ -152,6 +154,20 @@ func Open(o Options) (*Link, error) {
 	}
 	log.Info("store: linked", "kind", kind, "why", why)
 	return l, nil
+}
+
+// Person is the name the hub gives this machine's person in the apps collection (hubproto.StoreSession.Person); ""
+// for a store inside the runtime or a hub that names nobody.
+func (l *Link) Person(ctx context.Context) (string, error) {
+	if l.sess == nil {
+		return "", nil
+	}
+	if _, err := l.sess.token(ctx, false); err != nil {
+		return "", err
+	}
+	l.sess.mu.Lock()
+	defer l.sess.mu.Unlock()
+	return l.sess.cur.Person, nil
 }
 
 // Kind is KindHub or KindEmbedded.

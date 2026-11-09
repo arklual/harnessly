@@ -84,6 +84,9 @@ func (l GuestLink) Live(now time.Time) bool { return !l.Revoked && now.UnixMilli
 type Guests struct {
 	reg     *Registry
 	storage *Storage
+	// lookup, when set, finds a link and its app by the token's hash instead of this machine's list: the hub's own
+	// serving of a link from the store (HRN-898, NewGuestsFrom).
+	lookup func(hash string) (GuestLink, Installed, error)
 	// Now is the clock; nil is the real one.
 	Now func() time.Time
 	// OnCreate and OnRevoke are told, without blocking, of a link made and of a link ended (revoked, or its app
@@ -96,6 +99,16 @@ type Guests struct {
 
 // NewGuests is the links of a registry; the storage is where the links' areas are.
 func NewGuests(reg *Registry, storage *Storage) *Guests { return &Guests{reg: reg, storage: storage} }
+
+// NewGuestsFrom serves links that lookup finds by the token's hash (with the app they show, unpacked somewhere), the
+// links' areas in storage: the hub answers a link from the store this way with the machine that made it off. It makes
+// no links of its own.
+func NewGuestsFrom(lookup func(hash string) (GuestLink, Installed, error), storage *Storage) *Guests {
+	return &Guests{lookup: lookup, storage: storage}
+}
+
+// GuestHash is the hash a link keeps of its token.
+func GuestHash(token string) string { return hashToken(token) }
 
 func (g *Guests) now() time.Time {
 	if g.Now != nil {
@@ -334,13 +347,33 @@ func (g *Guests) Resolve(token string) (GuestLink, Installed, error) {
 		return GuestLink{}, Installed{}, ErrGuestGone
 	}
 	h := hashToken(token)
+	now := g.now()
+	check := func(l GuestLink, app Installed) (GuestLink, Installed, error) {
+		if l.Hash != h || !l.Live(now) || app.ID != l.App || app.Manifest == nil || (!l.Check && !app.Manifest.HasTarget(TargetApp)) {
+			return GuestLink{}, Installed{}, ErrGuestGone
+		}
+		if _, ok := l.viewOf(app.Manifest); !ok {
+			return GuestLink{}, Installed{}, ErrGuestGone
+		}
+		return l, app, nil
+	}
+	if g.lookup != nil {
+		l, app, err := g.lookup(h)
+		if err != nil {
+			return GuestLink{}, Installed{}, err
+		}
+		// A check's link is for the machine's own browser: never served from the store.
+		if l.Check {
+			return GuestLink{}, Installed{}, ErrGuestGone
+		}
+		return check(l, app)
+	}
 	g.mu.Lock()
 	list, err := g.read()
 	g.mu.Unlock()
 	if err != nil {
 		return GuestLink{}, Installed{}, err
 	}
-	now := g.now()
 	for _, l := range list {
 		if l.Hash != h {
 			continue
@@ -353,13 +386,10 @@ func (g *Guests) Resolve(token string) (GuestLink, Installed, error) {
 			find = g.reg.Find
 		}
 		app, err := find(l.App)
-		if err != nil || app.Manifest == nil || (!l.Check && !app.Manifest.HasTarget(TargetApp)) {
+		if err != nil {
 			return GuestLink{}, Installed{}, ErrGuestGone
 		}
-		if _, ok := l.viewOf(app.Manifest); !ok {
-			return GuestLink{}, Installed{}, ErrGuestGone
-		}
-		return l, app, nil
+		return check(l, app)
 	}
 	return GuestLink{}, Installed{}, ErrGuestGone
 }

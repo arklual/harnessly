@@ -41,6 +41,8 @@ type Access struct {
 	Scope string
 	// Committed, when set, hears every revision the caller's commit made, before the answer goes back.
 	Committed func(ctx context.Context, e Entry)
+	// Admits, when set, judges a commit whole (its path and size) after Writes; an error refuses it with 403.
+	Admits func(req CommitRequest) error
 }
 
 func (a Access) sees(p string) bool { return a.Sees == nil || a.Sees(p) }
@@ -261,6 +263,12 @@ func (s *Server) commit(w http.ResponseWriter, r *http.Request, c caller) {
 	if !c.acc.writes(req.Path) {
 		http.Error(w, "this caller may not change "+req.Path, http.StatusForbidden)
 		return
+	}
+	if c.acc.Admits != nil {
+		if err := c.acc.Admits(req); err != nil {
+			http.Error(w, err.Error(), http.StatusForbidden)
+			return
+		}
 	}
 	e, conflict, err := c.store.Commit(r.Context(), req, c.member)
 	switch {
