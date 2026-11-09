@@ -21,7 +21,7 @@ func TestAppEnableSaysConsentWaits(t *testing.T) {
 func TestAppDevSaysWhereToConsent(t *testing.T) {
 	f := newFake(t)
 	r := f.run(t, "", "app", "dev", t.TempDir())
-	if r.code != 0 || !strings.Contains(r.out, "consent in harnessly's page") || !strings.Contains(r.out, "«Приложения» → example.app → «Посмотреть доступы»") || strings.Contains(r.out, "app allow") {
+	if r.code != 0 || !strings.Contains(r.out, "«Разрешить» in this chat") || !strings.Contains(r.out, "«Приложения» → example.app → «Посмотреть доступы»") || strings.Contains(r.out, "app allow") {
 		t.Fatalf("dev: %d %q %q", r.code, r.out, r.errs)
 	}
 }
