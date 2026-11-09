@@ -39,16 +39,14 @@ import type { IHeaderGoal } from '@/next/features/header/goal-dialog';
 import { settled } from '@/next/bindings/outcome';
 import { BackgroundButton, TerminalButton } from '@/next/features/header/header-buttons';
 import { ChatTerminalContext, ChatTerminalSlotContext } from '@/next/features/terminal/chat-terminal';
-import { notificationsFromChats } from '@/next/features/notifications/from-chats';
-import { notificationsFromMachines } from '@/next/features/notifications/from-machines';
-import { notificationsFromHistory } from '@/next/features/notifications/from-history';
 import NotificationCenter from '@/next/features/notifications/notification-center';
+import { readOpened, useNotificationCenter } from '@/next/bindings/notification-center';
 import { BrowserProfileAskHost } from '@/next/bindings/browser-profile-asks';
 import { BrowserLoginAskHost } from '@/next/bindings/browser-login-asks';
 import { SecretAskHost } from '@/next/bindings/safe-asks';
 import { useNotices } from '@/next/bindings/notices';
 import SmartNoticeHost from '@/next/bindings/smart-notice';
-import { setHistoryPerson, useHistory } from '@/next/stores/notice-history';
+import { setHistoryPerson } from '@/next/stores/notice-history';
 import { CHAT_SCOPES, messageGroups, recentChats, searchChats } from '@/next/features/search/search-chats';
 import { APP_ROW, appSearchGroup } from '@/next/features/search/app-rows';
 import { useInstalledApps } from '@/next/features/app-views/api';
@@ -478,7 +476,6 @@ const Shell = ({ owner }: IShellProps) => {
     onOpenChat: openChat,
   });
   setHistoryPerson(owner || 'local');
-  const history = useHistory();
 
   const chat = useMemo(
     () => (currentId === null ? null : (model.chats?.find((item) => item.id === currentId) ?? null)),
@@ -488,16 +485,16 @@ const Shell = ({ owner }: IShellProps) => {
     () => (chat?.parentId ? (model.chats?.find((item) => item.id === chat.parentId) ?? null) : null),
     [chat, model.chats],
   );
-  const notificationItems = useMemo(() => {
-    const fromChats = notificationsFromChats(model.chats);
-    return (
-      fromChats && [
-        ...notificationsFromMachines(model.machineNotices),
-        ...fromChats,
-        ...notificationsFromHistory(history),
-      ]
-    );
-  }, [model.chats, model.machineNotices, history]);
+  const center = useNotificationCenter({
+    person: owner || 'local',
+    chats: model.chats,
+    machineNotices: model.machineNotices,
+    onOpenChat: (id) => {
+      setNotifications(null);
+      openChat(id);
+    },
+  });
+  const notificationItems = center.items;
   const [machineReveal, setMachineReveal] = useState(0);
   const unread = notificationItems?.some((item) => item.unread) ?? false;
   const messages = useMessageSearch(model.active, query, searchOpen);
@@ -850,7 +847,12 @@ const Shell = ({ owner }: IShellProps) => {
         failed={listFailed}
         now={now}
         onClose={() => setNotifications(null)}
+        onRead={center.onRead}
+        onRemove={center.onRemove}
+        onReadAll={center.onReadAll}
+        renderWait={center.renderWait}
         onOpenItem={(item) => {
+          readOpened(item);
           setNotifications(null);
           if (item.chatId) openChat(item.chatId);
           else setMachineReveal((n) => n + 1);
