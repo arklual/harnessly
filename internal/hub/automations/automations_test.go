@@ -113,7 +113,9 @@ func TestClaimAndResult(t *testing.T) {
 func TestClaimSkipsQuietRule(t *testing.T) {
 	s := newSvc(t, time.Date(2026, 1, 5, 22, 0, 0, 0, time.UTC))
 	r := rule(t, s, "a", Limits{})
-	s.queueRun(context.Background(), r, "f", json.RawMessage(`{}`))
+	if _, err := s.queueRun(context.Background(), r, "f", json.RawMessage(`{}`)); err != nil {
+		t.Fatal(err)
+	}
 	if _, _, _, err := s.claim(context.Background()); err != store.ErrNotFound {
 		t.Fatalf("quiet rule claimed: %v", err)
 	}
