@@ -2,11 +2,17 @@
 // by `?hub=mock` (a gallery, tests); otherwise a configured hub is asked, and without one the screen runs on the local
 // report alone, as it always did.
 import { appConfig } from '@/platform/config';
-import type { KpisResponse, MeSessionsResponse, MeUsageResponse } from '@/hub-api/analytics';
-import { kpisResponse, meSessionsResponse, meUsageResponse } from '@/hub-api/analytics.schema';
-import type { MeLimitsResponse } from '@/hub-api/limits';
-import { meLimitsResponse } from '@/hub-api/limits.schema';
-import type { Schema } from '@/hub-api/schema';
+import {
+  type Check,
+  type KpisResponse,
+  type MeLimitsResponse,
+  type MeSessionsResponse,
+  type MeUsageResponse,
+  kpisWire,
+  meLimitsWire,
+  meSessionsWire,
+  meUsageWire,
+} from '@/next/features/manage/wire';
 import type { HubMe, MeKpis, MeLimit, MeLimits, MeSessions, MeUsage } from '@/next/features/manage/hub-types';
 import { t } from '@/next/i18n';
 import { mockHub } from '@/next/features/manage/mock';
@@ -28,7 +34,12 @@ export interface ManageHub {
 }
 
 /** 404 and 501: the hub does not serve the person's endpoints (organizations are off, an older hub). */
-const call = async <T>(base: string, path: string, schema: Schema<T> | null, init?: RequestInit): Promise<T> => {
+const call = async <T>(
+  base: string,
+  path: string,
+  schema: Check<T> | null,
+  init?: RequestInit,
+): Promise<T> => {
   let res: Response;
   try {
     res = await fetch(`${base}${path}`, { credentials: 'include', ...init });
@@ -119,10 +130,10 @@ export const mapKpis = (wire: KpisResponse, currency: MeUsageResponse['currency'
 export const liveHub = (base: string): ManageHub => ({
   load: async () => {
     const [limits, usage, sessions, kpis] = await Promise.all([
-      call<MeLimitsResponse>(base, '/api/me/limits', meLimitsResponse),
-      call<MeUsageResponse>(base, '/api/me/usage', meUsageResponse),
-      call<MeSessionsResponse>(base, '/api/me/sessions', meSessionsResponse),
-      call<KpisResponse>(base, '/api/me/kpis', kpisResponse),
+      call<MeLimitsResponse>(base, '/api/me/limits', meLimitsWire),
+      call<MeUsageResponse>(base, '/api/me/usage', meUsageWire),
+      call<MeSessionsResponse>(base, '/api/me/sessions', meSessionsWire),
+      call<KpisResponse>(base, '/api/me/kpis', kpisWire),
     ]);
     return {
       limits: mapLimits(limits, usage),

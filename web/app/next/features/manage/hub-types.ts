@@ -1,5 +1,5 @@
 // What the Manage screen needs from the hub, already in display money. The hub's own answers (`/api/me/limits`,
-// `/usage`, `/sessions`, `/kpis`) are typed in `@/hub-api` and mapped into these shapes by `api.ts`; nothing here is a
+// `/usage`, `/sessions`, `/kpis`) are read by `wire.ts` and mapped into these shapes by `api.ts`; nothing here is a
 // wire type. Times are RFC 3339 UTC strings, money is in the organization's display currency.
 
 /** An ISO 4217 code as the hub sends it (`currency.code`). */
