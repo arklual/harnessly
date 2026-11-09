@@ -54,7 +54,7 @@ func TestAPersonsProfileIsOneRoomOfTheirMachinesOnly(t *testing.T) {
 		"vm-no": {ID: "vm-no", Name: "vm-no", SpaceID: "sp1"},
 	}, emails: map[string]string{"usergey": "Sergey@Example.org", "uroma": "roma@example.org"}}
 	cfg := &config.Config{}
-	cfg.Store.ProfileRooms = map[string]string{"sergey@example.org": "profile-sergey"}
+	cfg.Store.ProfileRooms = map[string]string{"usergey": "profile-sergey"}
 	next := ""
 	st, err := Open(ctx, Options{Config: cfg, DB: db, Key: []byte("0123456789abcdef0123456789abcdef"), Meta: meta, Blobs: blobs,
 		Admit: func(*http.Request) (store.Machine, error) { return db.fakeMachines[next], nil },

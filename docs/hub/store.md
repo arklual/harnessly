@@ -131,14 +131,14 @@ The store reuses the hub's database and bucket settings and has none of its own 
 | `HUB_STORE_S3_BUCKET` | `HUB_S3_BUCKET` | another bucket of the same S3 for the blobs |
 | `HUB_STORE_S3_PREFIX` | `<HUB_S3_PREFIX>store/` | where in the bucket the blobs are; a blob is `<prefix>rooms/<room>/blobs/<sha[:2]>/<sha>` |
 | `HUB_STORE_LEGACY_SPACE` | not set | a space's slug: its library is the room `design` itself, the one a design-sync center kept |
-| `HUB_STORE_PROFILE_ROOMS` | not set | `person@example.org=profile-sergey,<user id>=profile-rsk`: the rooms a design-sync center kept people's Claude profiles in; the person's machines sync those instead of `profile-<user id>` |
+| `HUB_STORE_PROFILE_ROOMS` | not set | `<user id>=profile-sergey,<user id>=profile-rsk`: the rooms a design-sync center kept people's Claude profiles in, bound by user id (not by email, which an account may merely claim); the person's machines sync those instead of `profile-<user id>` |
 
 `hub check-config` prints where the store is.
 
 ## The Claude profile
 
 A person's Claude Code profile is a collection of its own, `profile`, and one room per person whatever space the
-machine is in: `profile-<user id>`, or the design-sync room `HUB_STORE_PROFILE_ROOMS` names for them. Only the
+machine is in: `profile-<user id>`, or the design-sync room `HUB_STORE_PROFILE_ROOMS` binds to their user id. Only the
 machines the person made open it; a machine nobody made opens none. The room holds `~/.claude/settings.json`,
 `CLAUDE.md`, `keybindings.json` and the `skills`, `agents`, `commands`, `rules`, `output-styles` and `hooks` folders;
 never a secret: `.gitconfig`, glab's config and `~/.config/ticksly` stay out (the hub refuses them), as do files that

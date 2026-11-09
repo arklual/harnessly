@@ -318,9 +318,9 @@ type StoreConfig struct {
 	// LegacySpace (HUB_STORE_LEGACY_SPACE, a space's slug) is the space whose collections are the rooms of a store
 	// that served one place (`design`, not `design-<space>`): how a design-sync center's library becomes a space's.
 	LegacySpace string
-	// ProfileRooms (HUB_STORE_PROFILE_ROOMS=person@example.org=profile-sergey,<user id>=profile-rsk) are the rooms a
-	// design-sync center kept people's Claude profiles in, by the person's email or id: their machines sync those
-	// rooms instead of profile-<user id> (HRN-883). Keys are lower case.
+	// ProfileRooms (HUB_STORE_PROFILE_ROOMS=<user id>=profile-sergey,…) are the rooms a design-sync center kept people's
+	// Claude profiles in, bound to the person's user id (never an email: an account may claim one it does not own):
+	// their machines sync those rooms instead of profile-<user id> (HRN-883).
 	ProfileRooms map[string]string
 }
 
@@ -1063,10 +1063,10 @@ func (c *Config) loadStore(get func(string) string, def func(string, string) str
 			at := strings.LastIndex(pair, "=")
 			who, room := "", ""
 			if at > 0 {
-				who, room = strings.ToLower(strings.TrimSpace(pair[:at])), strings.TrimSpace(pair[at+1:])
+				who, room = strings.TrimSpace(pair[:at]), strings.TrimSpace(pair[at+1:])
 			}
-			if who == "" || !strings.HasPrefix(room, "profile-") || !validRoomName(room) {
-				bad("HUB_STORE_PROFILE_ROOMS must be <email or user id>=profile-<name>,…")
+			if who == "" || strings.Contains(who, "@") || !strings.HasPrefix(room, "profile-") || !validRoomName(room) {
+				bad("HUB_STORE_PROFILE_ROOMS must be <user id>=profile-<name>,…")
 				break
 			}
 			c.Store.ProfileRooms[who] = room
