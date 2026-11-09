@@ -1458,5 +1458,7 @@
   "next.nc.manyQuestions": "Several questions — answer in the chat",
   "next.nc.history.answer": "Answer: {text}",
   "next.nc.history.allowed": "Allowed",
-  "next.nc.history.denied": "Denied"
+  "next.nc.history.denied": "Denied",
+  "next.nc.showWhole": "Show it whole",
+  "next.nc.seeWhole": "A long command — open it to allow"
 }

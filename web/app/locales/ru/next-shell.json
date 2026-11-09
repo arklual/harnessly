@@ -1522,5 +1522,7 @@
   "next.nc.manyQuestions": "Несколько вопросов — ответить в чате",
   "next.nc.history.answer": "Ответ: {text}",
   "next.nc.history.allowed": "Разрешено",
-  "next.nc.history.denied": "Запрещено"
+  "next.nc.history.denied": "Запрещено",
+  "next.nc.showWhole": "Показать целиком",
+  "next.nc.seeWhole": "Команда длинная — раскройте её, чтобы разрешить"
 }

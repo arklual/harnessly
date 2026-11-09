@@ -100,10 +100,9 @@ const WaitBinding = ({ conv, item, open, onToggle, onOpenChat }: IWaitBindingPro
     }
     if (!permission) return { k: 'loading' };
     if (permission.kind !== 'tool') return { k: 'plain', text: t('next.nc.waitsPlan') };
-    return {
-      k: 'permission',
-      command: permission.command ?? permission.tool ?? t('next.nc.waitsPermission'),
-    };
+    // Only a command shown in full is allowed here; anything else is decided in the chat, with all it says.
+    if (!permission.command) return { k: 'plain', text: permission.tool ?? t('next.nc.waitsPermission') };
+    return { k: 'permission', command: permission.command };
   }, [status, question, permission]);
 
   const remember = (text: string, icon: string) =>

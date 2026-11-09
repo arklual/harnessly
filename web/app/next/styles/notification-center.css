@@ -451,11 +451,18 @@
 .hx-nc__btn[data-busy] {
   opacity: 0.7;
 }
-.hx-nc__cmd {
+.hx-nc__cmd-text {
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+.hx-nc__cmd {
+  display: block;
+  width: 100%;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
   margin-top: 6px;
   padding: 8px 10px;
   border-radius: 12px;
@@ -473,6 +480,20 @@
   flex-direction: column;
   gap: 6px;
   margin-top: 6px;
+}
+/* Opened: the whole command, scrolled inside when it is long. */
+.hx-nc__cmd[data-full] {
+  max-height: 240px;
+  overflow: auto;
+}
+.hx-nc__cmd[data-full] .hx-nc__cmd-text {
+  display: block;
+  overflow: visible;
+}
+.hx-nc__cmd-hint {
+  margin-top: 4px;
+  font-size: var(--hx-text-xs);
+  color: var(--nc-fg3);
 }
 /* The open question comes in from below out of a light blur, line after line. */
 .hx-nc__wait > * {

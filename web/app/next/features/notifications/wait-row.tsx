@@ -27,6 +27,19 @@ const WaitRow = ({ detail, open, onToggle, onOpenChat, onChoose, onText, onDecid
   const { pending, run } = usePendingList();
   const [text, setText] = useState('');
   const waitRef = useRef<HTMLDivElement>(null);
+  const cmdRef = useRef<HTMLSpanElement>(null);
+  // A command is allowed only once it is seen whole: cut to three lines, «Разрешить» waits until it is opened.
+  const [full, setFull] = useState(false);
+  const [clamped, setClamped] = useState(false);
+  const command = detail.k === 'permission' ? detail.command : null;
+  useEffect(() => {
+    const el = cmdRef.current;
+    if (!el || full) return;
+    const measure = () => setClamped(el.scrollHeight > el.clientHeight + 1);
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [command, full]);
   const asking = open && detail.k === 'question';
   // Opened, the question takes the focus (its first option): 1–9 answer, Esc folds; and it is scrolled into sight.
   useEffect(() => {
@@ -48,13 +61,25 @@ const WaitRow = ({ detail, open, onToggle, onOpenChat, onChoose, onText, onDecid
   if (detail.k === 'permission')
     return (
       <>
-        <code className="hx-nc__cmd">{detail.command}</code>
+        <button
+          type="button"
+          className="hx-nc__cmd"
+          data-full={full || undefined}
+          aria-expanded={full}
+          title={full ? undefined : t('next.nc.showWhole')}
+          onClick={() => setFull((was) => !was)}
+        >
+          <span ref={cmdRef} className="hx-nc__cmd-text">
+            {detail.command}
+          </span>
+        </button>
+        {clamped && !full && <span className="hx-nc__cmd-hint">{t('next.nc.seeWhole')}</span>}
         <span className="hx-nc__acts">
           <button
             type="button"
             className="hx-nc__btn"
             data-busy={pending.has('allow') || undefined}
-            disabled={busy || !onDecide}
+            disabled={busy || !onDecide || (clamped && !full)}
             onClick={() => onDecide && void run('allow', failed, () => onDecide(true))}
           >
             {t('next.nc.allow')}

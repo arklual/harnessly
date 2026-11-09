@@ -144,7 +144,11 @@ const DETAILS: Record<string, TWaitDetail> = {
     text: 'Какой вариант шапки оставить на главной?',
     options: ['Тёмная, с фото зёрен', 'Светлая, только логотип', 'Как в макете'],
   },
-  w2: { k: 'permission', command: 'npm publish --access public' },
+  w2: {
+    k: 'permission',
+    command:
+      'npm publish --access public && git tag v2.4.0 && git push origin v2.4.0 && curl -X POST https://hooks.example.com/release -d \'{"version":"2.4.0","channel":"stable"}\' && rm -rf dist/.cache',
+  },
   w3: { k: 'plain', text: 'Ждёт утверждения плана: 6 шагов, начиная с бэкапа' },
 };
 
