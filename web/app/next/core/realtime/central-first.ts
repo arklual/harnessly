@@ -4,14 +4,22 @@
 
 import { noteLastEntry, resumeOf } from '@/next/core/realtime/cursors';
 import { isMachineOff, keepsHistory, loadCentralChat } from '@/next/stores/central';
+import { hasFeature } from '@/next/stores/machines';
 import type { Channel, ConvId, MachineId } from '@/next/protocol/v2';
 
 /** How long the machine's channel waits for the copy: past it, the machine sends its whole snapshot as before. */
 export const CENTRAL_FIRST_MS = 3_000;
 
-/** Whether the machine's channel of the chat waits for the copy: it keeps the machine's chats, the page nothing of it. */
+/**
+ * Whether the machine's channel of the chat waits for the copy: it keeps the machine's chats, the page nothing of it,
+ * and the machine's snapshot after an entry carries the turns from that entry's on (snapshot-after). An older runtime
+ * sends only the turns later entries touch: a turn the copy saw running would stay running on the page, so such a
+ * machine sends its whole snapshot as before.
+ */
 export function waitsForCentral(m: MachineId, conv: ConvId): boolean {
-  return keepsHistory(m) && !resumeOf(m, `conv:${conv}` as Channel).lastEntryId;
+  return (
+    keepsHistory(m) && hasFeature(m, 'snapshot-after') && !resumeOf(m, `conv:${conv}` as Channel).lastEntryId
+  );
 }
 
 /**
@@ -19,7 +27,11 @@ export function waitsForCentral(m: MachineId, conv: ConvId): boolean {
  * machine's channel goes on from. A copy that does not answer in time, has nothing, or a machine that is off notes
  * nothing: the channel then asks for the whole snapshot.
  */
-export async function noteCentralCursor(m: MachineId, conv: ConvId, waitMs = CENTRAL_FIRST_MS): Promise<void> {
+export async function noteCentralCursor(
+  m: MachineId,
+  conv: ConvId,
+  waitMs = CENTRAL_FIRST_MS,
+): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), waitMs);

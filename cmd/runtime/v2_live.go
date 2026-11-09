@@ -124,6 +124,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	features = append(features, wire.FeatureAutoContinue)
 	// What a chat made (docs, boards, designs) is read off its transcript: GET .../made.
 	features = append(features, wire.FeatureMade)
+	// A snapshot after an entry carries the turns from that entry's on: the page may open a chat from the cluster's copy.
+	features = append(features, wire.FeatureSnapshotAfter)
 	// Dictation is announced when this machine is set up for it at start: ffmpeg and the recognition service's socket.
 	var dictation *voice.Server
 	if dv := newVoice(d.DataDir); dv.Available() {

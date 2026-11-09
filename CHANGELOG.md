@@ -11,6 +11,8 @@ All notable changes to this project are documented here. The format follows
 - A chat opened on a machine that is on, whose chats the cluster keeps, is drawn from the cluster's copy, and the
   machine's channel is asked after it from the copy's newest entry (a snapshot "after"), not for its whole tail; past
   3 s without the copy it is asked as before. The copy's newest page is asked once for the feed and the channel (HRN-879).
+  The snapshot after an entry carries every turn from that entry's own on, as it is now, so the turn's state (running or
+  idle) reaches the page whatever the cursor; only a runtime that says so (feature `snapshot-after`) is asked that way.
 - A chat backfilled to the cluster brings the steps of every turn, not only of its newest three: a walk reads pages
   of 20 turns with their steps (`…/turns?steps=all`). A folded turn the copy holds fewer steps of than the turn counts
   (chats backfilled before) is asked from the machine when it is there; it opened with its answer only (HRN-879).

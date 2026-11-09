@@ -116,7 +116,11 @@ export function loadCentralChat(
   const q = new URLSearchParams({ limit: String(limit) });
   if (before) q.set('before', before);
   const read = () =>
-    getPage(gatewayPath(`/history/conversations/${encodeURIComponent(conv)}?${q}`), parseCentral.chat, TIMEOUT_MS);
+    getPage(
+      gatewayPath(`/history/conversations/${encodeURIComponent(conv)}?${q}`),
+      parseCentral.chat,
+      TIMEOUT_MS,
+    );
   if (before || limit !== 33) return read();
   // The chat's newest page is asked by its feed and by its machine channel at once (HRN-879): one request serves both.
   const have = newestInFlight.get(conv);

@@ -14,13 +14,28 @@ import { noteCentralCursor, waitsForCentral } from '@/next/core/realtime/central
 import { forgetResume, noteLastEntry, resumeOf } from '@/next/core/realtime/cursors';
 import { centralStore, loadCentralChat } from '@/next/stores/central';
 import { connectionStore } from '@/next/stores/connection';
+import { machinesStore } from '@/next/stores/machines';
 
 const keep = (off: string[] = []) =>
-  centralStore.set({ enabled: true, off: new Set(off), moved: new Set(), names: new Map(), on: new Set(['a']) });
+  centralStore.set({
+    enabled: true,
+    off: new Set(off),
+    moved: new Set(),
+    names: new Map(),
+    on: new Set(['a']),
+  });
 const entry = (id: string) => ({ t: 'say', id, turnId: 't1', at: 1, rev: 1, text: 'x' });
 const chat = (ids: string[]) => ({
   ok: true,
-  value: { turns: [], entries: ids.map(entry), beforeTurnId: null, conversation: {}, machineId: 'a', machine: 'online', complete: true },
+  value: {
+    turns: [],
+    entries: ids.map(entry),
+    beforeTurnId: null,
+    conversation: {},
+    machineId: 'a',
+    machine: 'online',
+    complete: true,
+  },
 });
 
 describe('the machine channel of a chat the copy keeps', () => {
@@ -28,6 +43,7 @@ describe('the machine channel of a chat the copy keeps', () => {
     net.getPage.mockReset();
     forgetResume('a', 'conv:tab-1');
     for (const m of [...connectionStore.keys()]) connectionStore.delete(m);
+    machinesStore.set('a', { features: ['snapshot-after'] } as never);
   });
 
   it('goes on from the copy newest entry', async () => {
@@ -37,6 +53,12 @@ describe('the machine channel of a chat the copy keeps', () => {
     net.getPage.mockResolvedValue(chat(['c:e1#0', 'c:e2#0', 'live:x']));
     await noteCentralCursor('a', 'tab-1');
     expect(resumeOf('a', 'conv:tab-1').lastEntryId).toBe('c:e2#0');
+    expect(waitsForCentral('a', 'tab-1')).toBe(false);
+  });
+
+  it('does not wait for a runtime whose snapshot after an entry leaves out the turns it does not touch', () => {
+    keep();
+    machinesStore.set('a', { features: [] } as never);
     expect(waitsForCentral('a', 'tab-1')).toBe(false);
   });
 
