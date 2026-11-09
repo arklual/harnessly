@@ -221,6 +221,9 @@ export interface IKitLink {
 export const fetchKitCards = async (m: MachineId, signal?: AbortSignal): Promise<IKitCard[]> =>
   (await runtimeJson<{ kits: IKitCard[] }>(m, platformPath('/design/kit/canvases'), { signal })).kits;
 
+/** The first open of a theme makes its atlases inside the request, which a busy machine may take a minute over. */
+const KIT_CANVAS_TIMEOUT_MS = 120_000;
+
 export const fetchKitCanvas = (
   m: MachineId,
   kit: string,
@@ -231,7 +234,12 @@ export const fetchKitCanvas = (
   const q = new URLSearchParams({ kit });
   if (version) q.set('version', version);
   if (theme) q.set('theme', theme);
-  return runtimeJson<IKitCanvas>(m, platformPath(`/design/kit/canvas?${q.toString()}`), { signal });
+  return runtimeJson<IKitCanvas>(
+    m,
+    platformPath(`/design/kit/canvas?${q.toString()}`),
+    { signal },
+    KIT_CANVAS_TIMEOUT_MS,
+  );
 };
 
 /** A file of the version, by its path in the version (the theme's base joined in by the caller). */
@@ -270,7 +278,7 @@ export interface IKitShelfCard {
 
 /** The shelf's cards: a kit of several themes shows each theme with its own cover, so what it holds is seen at once. */
 export const shelfCards = (cards: readonly IKitCard[]): IKitShelfCard[] =>
-  cards.flatMap((c) => {
+  cards.flatMap((c): IKitShelfCard[] => {
     const themes = c.themeCards ?? [];
     if (themes.length < 2)
       return [
