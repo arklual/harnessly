@@ -51,6 +51,9 @@ func (s Scope) PerOwner() bool { return s == ScopeChat || s == ScopeDoc }
 // Known tells a scope from a text that is not one.
 func (s Scope) Known() bool { _, ok := Limit[s]; return ok }
 
+// MaxAreaBytes is the largest area of any scope.
+const MaxAreaBytes = 10 << 20
+
 // MaxKeyBytes is the longest key.
 const MaxKeyBytes = 256
 
@@ -67,7 +70,9 @@ var (
 	ErrMoved = errors.New("apps: the area changed under the write")
 
 	ownerRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
-	appRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39}$`)
+	// nameRe is an area's file name: an owner, or under a hub a person's name before a chat's ("<person>.<chat>").
+	nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$`)
+	appRe  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39}$`)
 )
 
 // ConflictError is the refusal of a write whose ifVersion is not the key's version; Current is the version it has.
@@ -97,9 +102,10 @@ func CheckKey(key string) error {
 }
 
 // Path is where an area's file is, relative to the storage's root: <app>/<scope>/<name>.json. name is the chat or
-// document for a scope per owner, and "area" (or, in the hub's store, the person's name) for the others.
+// document for a scope per owner, and "area" for the others; in the hub's store a user area is named by the person
+// and a chat's by the person and the chat (<person>.<chat>), so the hub shows them only to that person's machines.
 func Path(app string, scope Scope, name string) (string, error) {
-	if !ValidApp(app) || !scope.Known() || !ownerRe.MatchString(name) {
+	if !ValidApp(app) || !scope.Known() || !nameRe.MatchString(name) {
 		return "", ErrArgs
 	}
 	return app + "/" + string(scope) + "/" + name + ".json", nil

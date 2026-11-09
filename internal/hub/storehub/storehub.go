@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/appstore"
 	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/hub/config"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
@@ -329,7 +330,9 @@ func (s *Store) authorize(r *http.Request, coll string) (filestore.Access, error
 		}
 	}
 	if coll == filestore.KindApps {
-		acc.Sees = appsSees(PersonName(m.CreatedBy))
+		if err := s.appsFilter(r.Context(), m, &acc); err != nil {
+			return filestore.Access{}, err
+		}
 	}
 	return acc, nil
 }
@@ -344,16 +347,97 @@ func PersonName(userID string) string {
 	return "p-" + hex.EncodeToString(sum[:16])
 }
 
-// appsSees keeps a machine to its own person's user areas (storage/<app>/user/<name>.json) in the apps collection; the
-// space's, chats' and documents' areas and everything else of the collection are the whole space's.
-func appsSees(person string) func(string) bool {
-	return func(p string) bool {
-		parts := strings.Split(p, "/")
-		if len(parts) == 4 && parts[0] == "storage" && parts[2] == "user" {
-			return person != "" && parts[3] == person+".json"
-		}
-		return true
+// appsRules are what a machine may read and write of its space's apps collection (HRN-898):
+//
+//   - storage/<app>/user/<person>.json, a person's user area: only their machines;
+//   - storage/<app>/chat/<person>.<chat>.json, a chat's area: only the machines of the person whose chat it is;
+//   - storage/<app>/doc/<project>.json, a document's area: as the design project (seen by who may see it, written by
+//     who may edit it); a project the hub has no row for, and a guest link's area (guest-<id>), are the space's;
+//   - storage/<app>/space/area.json: the space's;
+//   - team/state.json and team/archives/<app>/<version>.tgz, the team's apps: read by the space, written only by the
+//     machines of the space's owners;
+//
+// and nothing else is written there. An area is no larger than its scope's limit.
+type appsRules struct {
+	person string
+	view   map[string]Grant
+	owner  bool
+}
+
+func (a appsRules) sees(p string) bool { return a.may(p, false) }
+
+func (a appsRules) writes(p string) bool { return a.may(p, true) }
+
+func (a appsRules) may(p string, write bool) bool {
+	parts := strings.Split(p, "/")
+	switch {
+	case parts[0] == "team":
+		ok := p == "team/state.json" || len(parts) == 4 && parts[1] == "archives" && appstore.ValidApp(parts[2]) && strings.HasSuffix(parts[3], ".tgz")
+		return ok && (!write || a.owner)
+	case parts[0] != "storage":
+		return !write
+	case len(parts) != 4 || !appstore.ValidApp(parts[1]) || !strings.HasSuffix(parts[3], ".json"):
+		return false
 	}
+	name := strings.TrimSuffix(parts[3], ".json")
+	switch appstore.Scope(parts[2]) {
+	case appstore.ScopeUser:
+		return a.person != "" && name == a.person
+	case appstore.ScopeChat:
+		return a.person != "" && strings.HasPrefix(name, a.person+".")
+	case appstore.ScopeSpace:
+		return name == "area"
+	case appstore.ScopeDoc:
+		if strings.HasPrefix(name, "guest-") {
+			return true
+		}
+		g, known := a.view[name]
+		if !known {
+			return true
+		}
+		if write {
+			return g.Edit
+		}
+		return g.See
+	}
+	return false
+}
+
+// admits refuses an area larger than its scope allows (the runtime refuses it first; this is the hub's own word).
+func (a appsRules) admits(req filestore.CommitRequest) error {
+	parts := strings.Split(req.Path, "/")
+	if req.Deleted || parts[0] != "storage" || len(parts) != 4 {
+		return nil
+	}
+	if limit := appstore.Limit[appstore.Scope(parts[2])]; req.Size > int64(limit) {
+		return fmt.Errorf("%s is over its scope's limit of %d bytes", req.Path, limit)
+	}
+	return nil
+}
+
+// roles is the part of the hub's tables that says a person's role in a space.
+type roles interface {
+	Role(ctx context.Context, spaceID, userID string) (string, error)
+}
+
+func (s *Store) appsFilter(ctx context.Context, m store.Machine, acc *filestore.Access) error {
+	rules := appsRules{person: PersonName(m.CreatedBy)}
+	if s.design != nil {
+		view, _, err := s.view(ctx, m)
+		if err != nil {
+			return err
+		}
+		rules.view = view
+	}
+	if rr, ok := s.db.(roles); ok && m.CreatedBy != "" {
+		role, err := rr.Role(ctx, m.SpaceID, m.CreatedBy)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		rules.owner = role == store.RoleOwner
+	}
+	acc.Sees, acc.Writes, acc.Admits = rules.sees, rules.writes, rules.admits
+	return nil
 }
 
 // filter limits a machine to the design projects its person has a role in (HRN-880): the files of another person's

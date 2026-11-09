@@ -169,8 +169,8 @@ themselves (`form-action 'self'`) and nowhere else.
 
 On a machine of its own, per app, under `<data>/apps/storage/<id>/<scope>/`. Under a hub only `install` stays there:
 `user`, `space`, `chat` and `doc` (a guest link's area too) are in the space's `apps` collection of the hub's store, at
-`storage/<id>/<scope>/<name>.json` (`internal/appstore`), the same on every machine of the space and there with the
-machines off. The user area is named by the person (the hub's store session names them), and only that person's
+`storage/<id>/<scope>/<name>.json` (`internal/appstore`; a chat's area is `<person>.<chat>`, a document's goes as its design project), the same on every machine of the space and there with the
+machines off. The user and chat areas are named by the person (the hub's store session names them), and only that person's
 machines see it. When the runtime first links to the hub it moves its local areas there: every key the store's area
 has never had goes in, a key both have keeps the store's value, nothing on the disk is deleted, and
 `<data>/apps/storage/.moved-to-hub.json` records per area what happened (`moved`, `same`, `skipped` for a user area

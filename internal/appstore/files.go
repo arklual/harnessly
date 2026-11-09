@@ -129,7 +129,7 @@ func RoomFiles(r Room, machine, author string) Files {
 				return nil, err
 			}
 			defer rc.Close()
-			return io.ReadAll(io.LimitReader(rc, filestore.MaxFileSize+1))
+			return io.ReadAll(io.LimitReader(rc, MaxAreaBytes+1))
 		},
 		put: func(ctx context.Context, sha string, data []byte) error {
 			return r.PutBlob(ctx, sha, bytes.NewReader(data))
@@ -166,6 +166,9 @@ func (s *storeFiles) Read(ctx context.Context, rel string) ([]byte, int64, error
 	}
 	if e.Deleted {
 		return nil, e.Rev, nil
+	}
+	if e.Size > MaxAreaBytes {
+		return nil, 0, errors.New("apps: the store's area is larger than any area may be")
 	}
 	s.mu.Lock()
 	raw, ok := s.cache[e.Sha]

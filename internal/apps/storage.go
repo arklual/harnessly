@@ -161,9 +161,13 @@ func (s *Storage) where(app string, scope Scope, owner string) (appstore.Files, 
 		name = owner
 	}
 	c := s.centerOf()
-	if c != nil && scope != ScopeInstall && (scope != ScopeUser || c.Person != "") {
-		if scope == ScopeUser {
+	personal := scope == ScopeUser || scope == ScopeChat
+	if c != nil && scope != ScopeInstall && (!personal || c.Person != "") {
+		switch scope {
+		case ScopeUser:
 			name = c.Person
+		case ScopeChat:
+			name = c.Person + "." + owner
 		}
 		rel, err := appstore.Path(app, scope, name)
 		// The store's revisions keep two machines' writes apart; a lock of this process would only queue the views.
@@ -363,9 +367,21 @@ func (s *Storage) NoticeCenter(rel string, raw []byte, quiet bool) {
 		return
 	}
 	s.centerMu.Lock()
-	if s.center == nil || scope == ScopeUser && name != s.center.Person {
+	c := s.center
+	owner := ""
+	switch {
+	case c == nil, scope == ScopeUser && name != c.Person:
 		s.centerMu.Unlock()
 		return
+	case scope == ScopeChat:
+		var mine bool
+		owner, mine = strings.CutPrefix(name, c.Person+".")
+		if !mine || c.Person == "" {
+			s.centerMu.Unlock()
+			return
+		}
+	case scope == ScopeDoc:
+		owner = name
 	}
 	if s.seen == nil {
 		s.seen = map[string]map[string]int64{}
@@ -379,10 +395,6 @@ func (s *Storage) NoticeCenter(rel string, raw []byte, quiet bool) {
 	s.centerMu.Unlock()
 	if quiet {
 		return
-	}
-	owner := ""
-	if scope.PerOwner() {
-		owner = name
 	}
 	var keys []string
 	for k, n := range now {

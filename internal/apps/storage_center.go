@@ -43,7 +43,7 @@ type Moved struct {
 	// Sha is the local file's sha256 when it was moved.
 	Sha string `json:"sha"`
 	// Status: "moved" (the keys the store lacked are there now), "same" (the store had them all), "skipped" (a user
-	// area with no person to name it: it stays on the machine), "failed".
+	// or chat area with no person to name it: it stays on the machine), "failed".
 	Status string `json:"status"`
 	Keys   int    `json:"keys,omitempty"`
 	Error  string `json:"error,omitempty"`
@@ -195,11 +195,13 @@ func (s *Storage) localAreas() ([]string, error) {
 func (s *Storage) moveArea(ctx context.Context, files appstore.Files, rel string, data []byte, person string) Moved {
 	parts := strings.Split(rel, "/")
 	app, scope, name := parts[0], Scope(parts[1]), strings.TrimSuffix(parts[2], ".json")
-	if scope == ScopeUser {
-		if person == "" {
-			return Moved{Status: "skipped"}
-		}
+	switch {
+	case (scope == ScopeUser || scope == ScopeChat) && person == "":
+		return Moved{Status: "skipped"}
+	case scope == ScopeUser:
 		name = person
+	case scope == ScopeChat:
+		name = person + "." + name
 	}
 	to, err := appstore.Path(app, scope, name)
 	if err != nil {

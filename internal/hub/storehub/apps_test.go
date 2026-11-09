@@ -1,27 +1,57 @@
 package storehub
 
-import "testing"
+import (
+	"testing"
 
-// HRN-898: in the apps collection a machine sees its own person's user areas and nobody else's; the space's, chats'
-// and documents' areas are the whole space's.
-func TestAppsCollectionKeepsUserAreasToTheirPerson(t *testing.T) {
+	"github.com/ly-solutions/harnessly/internal/filestore"
+)
+
+// HRN-898: in the apps collection a machine sees its own person's user and chat areas and nobody else's, a document's
+// area goes as the design project, the team's apps are written only by an owner's machine, and nothing else is written.
+func TestAppsCollectionRules(t *testing.T) {
 	me, other := PersonName("user-1"), PersonName("user-2")
 	if me == "" || me == other || PersonName("") != "" || me != PersonName("user-1") {
 		t.Fatalf("names: %q %q", me, other)
 	}
-	sees := appsSees(me)
-	for p, want := range map[string]bool{
-		"storage/acme.board/user/" + me + ".json":    true,
-		"storage/acme.board/user/" + other + ".json": false,
-		"storage/acme.board/space/area.json":         true,
-		"storage/acme.board/doc/guest-1.json":        true,
-		"bundles/acme.board/manifest.json":           true,
+	member := appsRules{person: me, view: map[string]Grant{"seen": {See: true}, "edited": {See: true, Edit: true}, "hidden": {}}}
+	owner := member
+	owner.owner = true
+	type want struct{ sees, writes bool }
+	for p, w := range map[string]want{
+		"storage/acme.board/user/" + me + ".json":           {true, true},
+		"storage/acme.board/user/" + other + ".json":        {false, false},
+		"storage/acme.board/chat/" + me + ".chat-1.json":    {true, true},
+		"storage/acme.board/chat/" + other + ".chat-1.json": {false, false},
+		"storage/acme.board/chat/chat-1.json":               {false, false},
+		"storage/acme.board/space/area.json":                {true, true},
+		"storage/acme.board/space/other.json":               {false, false},
+		"storage/acme.board/doc/seen.json":                  {true, false},
+		"storage/acme.board/doc/edited.json":                {true, true},
+		"storage/acme.board/doc/hidden.json":                {false, false},
+		"storage/acme.board/doc/unrecorded.json":            {true, true},
+		"storage/acme.board/doc/guest-abc.json":             {true, true},
+		"storage/acme.board/install/area.json":              {false, false},
+		"storage/not-an-app/space/area.json":                {false, false},
+		"team/state.json":                                   {true, false},
+		"team/archives/acme.board/1.0.0.tgz":                {true, false},
+		"elsewhere/file.txt":                                {true, false},
 	} {
-		if got := sees(p); got != want {
-			t.Errorf("sees(%s) = %v, want %v", p, got, want)
+		if got := (want{member.sees(p), member.writes(p)}); got != w {
+			t.Errorf("member %s: %+v, want %+v", p, got, w)
 		}
 	}
-	if appsSees("")("storage/acme.board/user/" + me + ".json") {
+	if !owner.writes("team/state.json") || !owner.writes("team/archives/acme.board/1.0.0.tgz") || owner.writes("team/other.json") {
+		t.Error("an owner's machine and the team's files")
+	}
+	if (appsRules{}).sees("storage/acme.board/user/" + me + ".json") {
 		t.Error("a machine nobody made sees a person's user area")
+	}
+	big := filestore.CommitRequest{Path: "storage/acme.board/doc/edited.json", Size: 100<<10 + 1}
+	if member.admits(big) == nil {
+		t.Error("an area over its scope's limit is admitted")
+	}
+	big.Size = 100 << 10
+	if member.admits(big) != nil {
+		t.Error("an area at its scope's limit is refused")
 	}
 }
