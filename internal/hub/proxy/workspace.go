@@ -139,6 +139,10 @@ func (s *Service) workspaceAPI(w http.ResponseWriter, r *http.Request, p *auth.P
 		s.serveUploads(w, r, p, rest)
 		return
 	}
+	if outboxPath.MatchString(rest) {
+		s.serveOutbox(w, r, p)
+		return
+	}
 	if s.history && historyPath.MatchString(rest) {
 		s.serveHistory(w, r, p, rest)
 		return

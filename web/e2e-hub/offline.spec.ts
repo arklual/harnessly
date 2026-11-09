@@ -22,6 +22,8 @@ test.skip(cell !== 'dev', 'the machine-off chat is checked in the dev cell only'
 let stack: Stack;
 let page: Page;
 let machineId = '';
+/** Where the page reads the hub's list of chats (…/history/conversations), seen in hubList. */
+let listUrl = '';
 
 test.beforeAll(async () => {
   test.setTimeout(600_000);
@@ -74,7 +76,9 @@ async function hubList(): Promise<{ conversations: { id: string; title?: string 
       { timeout: 30_000 },
     );
     await page.goto(`${stack.hub}/agents/`);
-    list = (await (await answered).json()) as typeof list;
+    const res = await answered;
+    listUrl = res.url();
+    list = (await res.json()) as typeof list;
   }).toPass({ timeout: 120_000 });
   return list;
 }
@@ -113,10 +117,45 @@ test('2. a chat is made while the machine is on, and the hub keeps it', async ()
   await expect(page.getByText('Fake agent reply: hello from the machine').first()).toBeVisible({
     timeout: 90_000,
   });
+  // A tool whose output is past the 4 KB an event carries (HRN-879).
+  await box.fill('bigoutput please');
+  await box.press('Enter');
+  await expect(page.getByText('Fake agent reply: bigoutput please').first()).toBeVisible({
+    timeout: 90_000,
+  });
   // The agent sends the chat to the hub on its own beat: the copy has it before the machine goes.
   await expect
     .poll(async () => (await hubList()).conversations.length, { timeout: 90_000, intervals: [2_000] })
     .toBeGreaterThan(0);
+  // …and the tool's whole output, read from the runtime apart from the stream.
+  let seen = '';
+  await expect
+    .poll(
+      async () => {
+        const { conversations } = await api<{ conversations: { id: string }[] }>('get', listUrl);
+        seen = `${conversations.length} chats`;
+        for (const c of conversations) {
+          const chat = await api<{ entries: { id: string; t: string; output?: { truncated: unknown } }[] }>(
+            'get',
+            `${listUrl}/${encodeURIComponent(c.id)}`,
+          );
+          const tools = chat.entries.filter((x) => x.t === 'tool');
+          seen += `; ${c.id}: ${tools.length} tools, ${JSON.stringify(tools.map((x) => x.output?.truncated ?? null))}`;
+          for (const e of tools.filter((x) => x.output?.truncated)) {
+            const whole = await api<{ output: { text: string; truncated: unknown } }>(
+              'get',
+              `${listUrl}/${encodeURIComponent(c.id)}/entries/${encodeURIComponent(e.id)}/output`,
+            );
+            seen += ` whole ${whole.output.text.length} ${JSON.stringify(whole.output.truncated)}`;
+            if (whole.output.text.includes('END-OF-BIG-OUTPUT')) return true;
+          }
+        }
+        console.log(`the hub's copy: ${seen}`);
+        return false;
+      },
+      { timeout: 90_000, intervals: [2_000] },
+    )
+    .toBe(true);
   await shot(page, 'on');
 });
 
@@ -173,6 +212,25 @@ test('4. the machine is off: the list and the whole chat open from the hub, a me
   });
   await expect(page.getByText(/откроется, когда машина|когда машина ответит/i)).toHaveCount(0);
   await shot(page, 'off-chat');
+
+  // A tool's output past 4 KB opens whole: «show all» reads the rest from the hub, not from the machine.
+  await expect(page.getByText('Fake agent reply: bigoutput please').first()).toBeVisible({ timeout: 30_000 });
+  // The turn's steps are folded under «Worked … · N actions».
+  await page
+    .getByText(/\d+ (actions|действ)/)
+    .last()
+    .click();
+  await page.locator('.hx-tool__head', { hasText: 'cat big.log' }).last().click();
+  await expect(page.getByText(/Показано \d+ из \d+|Showing \d+ of \d+/).first()).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByText('END-OF-BIG-OUTPUT')).toHaveCount(0);
+  await page
+    .getByRole('button', { name: /Показать всё|Show all/ })
+    .last()
+    .click();
+  await expect(page.getByText('END-OF-BIG-OUTPUT').first()).toBeVisible({ timeout: 15_000 });
+  await shot(page, 'off-whole-output');
 
   // A message to the machine that is off is kept and waits for it: it is on screen, not lost.
   const box = page.getByRole('textbox').last();

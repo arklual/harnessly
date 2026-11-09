@@ -208,6 +208,8 @@
   "next.tool.run": "Запустил",
   "next.tool.running": "выполняется…",
   "next.tool.search": "Искал",
+  "next.tool.showAll": "Показать всё",
+  "next.tool.showAllFailed": "Не открылось — ещё раз",
   "next.tool.truncated": "Показано {shown} из {total}",
   "next.tool.web": "Открыл",
   "next.turnEnd.actionFailed": "не получилось, попробуйте ещё раз",

@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The search over the chats, the sidebar's projects and favorites, and the turns a rewind left behind open from the
+  cluster's and the hub's copy, with the machine off too: the hub serves `…/history/search`, `…/history/sidebar` (one
+  document per person, written on its revision) and `…/history/conversations/<id>/rewinds/<n>/turns`, as the gateway
+  does. A rewind's live `feed_reset` marks the turns it left behind, so the copy's feed no longer shows them; an undone
+  rewind brings them back (HRN-879).
+- The hub keeps the messages written to a machine that is off, like the cluster's gateway (`…/offline-prompts`): they
+  outlive the tab, show on the person's other devices, and the hub hands each one to the machine as the page's own send
+  command once it is back, in order and once per opId (HRN-879).
 - A message written to a machine that is off waits in the cluster's gateway too, as the very send command the page
   sends the machine: it outlives the tab, shows on the person's other devices and goes by itself when the machine is
   back; the machine takes one opId once, so the agent gets it once whoever comes first. A hub without the gateway's

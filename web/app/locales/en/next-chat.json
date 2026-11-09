@@ -206,6 +206,8 @@
   "next.tool.run": "Ran",
   "next.tool.running": "running…",
   "next.tool.search": "Searched",
+  "next.tool.showAll": "Show all",
+  "next.tool.showAllFailed": "Did not open — try again",
   "next.tool.truncated": "Showing {shown} of {total}",
   "next.tool.web": "Opened",
   "next.turnEnd.actionFailed": "did not work, try again",
