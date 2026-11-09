@@ -531,7 +531,10 @@
   "next.settings.hubEnv.footFixed": "These were given by your organization. The agent takes the list on this machine by itself; change it in the hub.",
   "next.settings.hubEnv.failed": "Could not switch it",
   "next.move.moving": "Moving the data of {machine} into the hub: {moved} of {total}",
-  "next.move.stopped": "The move from {machine} stopped: {n} objects failed ({moved} of {total} in the hub)",
+  "next.move.stopped": {
+    "one": "The move from {machine} stopped: {n} object failed ({moved} of {total} in the hub)",
+    "other": "The move from {machine} stopped: {n} objects failed ({moved} of {total} in the hub)"
+  },
   "next.move.more": "and {n} more",
   "next.move.retry": "Retry",
   "next.move.agent": "Continue with an agent",

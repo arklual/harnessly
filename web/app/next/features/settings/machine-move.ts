@@ -3,7 +3,7 @@
 // person can do: try again, or hand it to an agent on that machine with a brief.
 import { getPage, sendBody } from '@/next/core/net/http';
 import { platformPath, runtimePath } from '@/next/core/net/machine';
-import { t } from '@/next/i18n';
+import { plural, t } from '@/next/i18n';
 import type { MachineId } from '@/next/protocol/v2';
 
 const TIMEOUT_MS = 15_000;
@@ -100,7 +100,7 @@ export const moveStopped = (m: IMachineMove): boolean => m.failed > m.retrying &
 export const moveLine = (m: IMachineMove | null, machine: string): string | null => {
   if (m === null || m.total === 0 || moveDone(m)) return null;
   const moved = m.verified + m.skipped;
-  if (moveStopped(m)) return t('next.move.stopped', { machine, n: m.failed, moved, total: m.total });
+  if (moveStopped(m)) return plural(m.failed, 'next.move.stopped', { machine, moved, total: m.total });
   return t('next.move.moving', { machine, moved, total: m.total });
 };
 

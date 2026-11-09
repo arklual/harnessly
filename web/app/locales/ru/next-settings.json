@@ -533,7 +533,12 @@
   "next.settings.hubEnv.footFixed": "Это выдали в организации. Агент берёт список на этой машине сам; изменить его можно в хабе.",
   "next.settings.hubEnv.failed": "Не удалось переключить",
   "next.move.moving": "Переносим данные с машины {machine} в хаб: {moved} из {total}",
-  "next.move.stopped": "Перенос с машины {machine} остановился: {n} объектов с ошибками ({moved} из {total} в хабе)",
+  "next.move.stopped": {
+    "one": "Перенос с машины {machine} остановился: {n} объект с ошибкой ({moved} из {total} в хабе)",
+    "few": "Перенос с машины {machine} остановился: {n} объекта с ошибками ({moved} из {total} в хабе)",
+    "many": "Перенос с машины {machine} остановился: {n} объектов с ошибками ({moved} из {total} в хабе)",
+    "other": "Перенос с машины {machine} остановился: {n} объекта с ошибками ({moved} из {total} в хабе)"
+  },
   "next.move.more": "и ещё {n}",
   "next.move.retry": "Повторить",
   "next.move.agent": "Продолжить с агентом",
