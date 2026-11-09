@@ -203,6 +203,10 @@ func TestStatePut(t *testing.T) {
 	if raw, err := os.ReadFile(filepath.Join(dir, OrganizerFile)); err != nil || !strings.Contains(string(raw), "chat:abcdefgh") {
 		t.Fatalf("the organizer on disk: %s %v", raw, err)
 	}
+	// A deployment's own name for it (<brand>-organizer.json) is the cluster's as well.
+	if res, err := s.Put("acme-"+OrganizerFile, `{"version":1}`, nil, "", false); err != nil || !res.Written {
+		t.Fatalf("the prefixed organizer: %+v %v", res, err)
+	}
 	if res := put(`{"stateVersion":5}`, 5, "", false); !res.Written {
 		t.Fatal("first copy of a layout not written")
 	}
