@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -290,7 +291,7 @@ func (m *Mover) due(k string) bool {
 		return false
 	case r.State == hubproto.MigrationVerified:
 		// Bytes that changed on the disk since are another object of the same name: moved again.
-		fi, err := os.Stat(r.Path)
+		fi, err := os.Lstat(r.Path)
 		return err == nil && (fi.Size() != r.Size || fi.ModTime().UnixMilli() != r.MTime) && r.Kind != "files"
 	case r.State == hubproto.MigrationFailed:
 		return r.Retry || transient(r.Code)
@@ -319,25 +320,26 @@ func (m *Mover) move(ctx context.Context, it Item) {
 
 // put moves one object and checks it: the code of what failed, "" when the store has it.
 func (m *Mover) put(ctx context.Context, it Item) (sha string, size, mtime int64, code string, err error) {
-	fi, err := os.Stat(it.Path)
+	fi, err := os.Lstat(it.Path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return "", 0, 0, CodeGone, fmt.Errorf("%s is not on the disk any more", it.Path)
 	case err != nil:
 		return "", 0, 0, CodeRead, err
-	case fi.IsDir():
-		return "", 0, 0, CodeRead, fmt.Errorf("%s is a folder", it.Path)
+	case !fi.Mode().IsRegular():
+		// A link is not followed: what moves is the file the record names, not where a link leads now.
+		return "", 0, 0, CodeRead, fmt.Errorf("%s is not a regular file", it.Path)
 	case fi.Size() > m.o.MaxBytes:
-		return "", 0, 0, CodeTooBig, fmt.Errorf("%d bytes, the store takes at most %d", fi.Size(), m.o.MaxBytes)
+		return "", 0, 0, CodeTooBig, fmt.Errorf("bigger than the store takes (%d MiB)", m.o.MaxBytes>>20)
 	}
-	data, err := os.ReadFile(it.Path)
+	data, err := readSame(it.Path, fi, m.o.MaxBytes)
 	if err != nil {
 		return "", 0, 0, CodeRead, err
 	}
 	sum := sha256.Sum256(data)
 	sha = hex.EncodeToString(sum[:])
 	if it.Sha256 != "" && it.Sha256 != sha {
-		return "", 0, 0, CodeHash, fmt.Errorf("the bytes hash to %s, the machine recorded %s", sha[:12], it.Sha256[:min(12, len(it.Sha256))])
+		return "", 0, 0, CodeHash, errors.New("the bytes on the disk are not the ones the machine recorded")
 	}
 	size, mtime = int64(len(data)), fi.ModTime().UnixMilli()
 	has, err := m.o.Target.HasBlob(ctx, it.Kind, sha)
@@ -358,6 +360,24 @@ func (m *Mover) put(ctx context.Context, it Item) (sha string, size, mtime int64
 		return "", 0, 0, CodeVerify, errors.New("the store answered the upload and then did not have the blob")
 	}
 	return sha, size, mtime, "", nil
+}
+
+// readSame reads the file Lstat saw, and only it: a file swapped for a link (or another file) between the look and the
+// open is refused.
+func readSame(path string, seen fs.FileInfo, max int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !os.SameFile(fi, seen) || !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s changed while it was opened", path)
+	}
+	return io.ReadAll(io.LimitReader(f, max+1))
 }
 
 func storeCode(err error, otherwise string) string {

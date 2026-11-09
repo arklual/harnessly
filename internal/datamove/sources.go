@@ -100,6 +100,11 @@ type scanned struct {
 
 func (*Delivered) Kind() string { return KindFiles }
 
+var (
+	toolResult = []byte(`"tool_result"`)
+	callOutput = []byte(`"function_call_output"`)
+)
+
 // scanRate is how many bytes of transcripts a second the inventory reads at most.
 const scanRate = 32 << 20
 
@@ -178,7 +183,9 @@ func scanTranscript(path string) ([]Item, error) {
 			}
 			line = whole
 		}
-		if bytes.Contains(line, host) {
+		// Only what a tool answered: the record `harnessly deliver` writes comes back as the result of its call
+		// (Claude's tool_result, Codex's function_call_output); a link a person or an agent typed is not one.
+		if bytes.Contains(line, host) && (bytes.Contains(line, toolResult) || bytes.Contains(line, callOutput)) {
 			text := strings.ReplaceAll(string(line), `\u0026`, "&")
 			for _, link := range deliveredRe.FindAllString(text, -1) {
 				i, ok := delivery.ParseLink(link)

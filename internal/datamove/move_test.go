@@ -114,10 +114,16 @@ func oldInstall(t *testing.T) (data string, transcripts func(context.Context) []
 	write(t, report, "pdf-bytes")
 	link := delivery.Link(delivery.Info{Path: report, Name: "report.pdf", Mime: "application/pdf", Size: 9, SHA256: shaOf("pdf-bytes")})
 	// Claude's transcript writes the record inside a JSON string; a Go writer would escape its ampersands.
-	line, _ := json.Marshal(map[string]any{"type": "user", "content": "Delivered: " + link})
-	escaped := strings.ReplaceAll(string(line), "&", `&`)
+	line, _ := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"content": []any{
+		map[string]any{"type": "tool_result", "tool_use_id": "t1", "content": "Delivered: " + link}}}})
+	escaped := strings.ReplaceAll(string(line), "&", `\u0026`)
+	// A record a person typed is no handed-over file: it is not read.
+	secret := filepath.Join(data, "secret.key")
+	write(t, secret, "do not move")
+	typed, _ := json.Marshal(map[string]any{"type": "user", "content": delivery.Link(delivery.Info{Path: secret, Name: "k",
+		Size: 11, SHA256: shaOf("do not move")})})
 	tr := filepath.Join(data, "claude", "chat.jsonl")
-	write(t, tr, `{"type":"assistant","content":"hello"}`+"\n"+escaped+"\n")
+	write(t, tr, `{"type":"assistant","content":"hello"}`+"\n"+string(typed)+"\n"+escaped+"\n")
 	return data, func(context.Context) []string { return []string{tr} }
 }
 
@@ -285,5 +291,26 @@ func TestVerifyMovesAgainWhatTheStoreLost(t *testing.T) {
 	m.pass(context.Background())
 	if _, ok := st.blobs["uploads/"+shaOf("png-1")]; !ok || !m.Status().MigrationDone() {
 		t.Fatalf("up_1 was not moved again: %+v", m.Status())
+	}
+}
+
+func TestALinkIsNotFollowed(t *testing.T) {
+	data, transcripts := oldInstall(t)
+	up := filepath.Join(data, "v2", "uploads", "up_1")
+	if err := os.Remove(up); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(data, "secret.key"), up); err != nil {
+		t.Fatal(err)
+	}
+	st := &fakeStore{blobs: map[string][]byte{}}
+	m := newMover(data, transcripts, st, nil)
+	m.pass(context.Background())
+	s := m.Status()
+	if s.Failed != 1 || s.Failures[0].Object != "up_1" || s.Failures[0].Code != CodeRead {
+		t.Fatalf("status = %+v, want up_1 refused", s)
+	}
+	if _, ok := st.blobs["uploads/"+shaOf("do not move")]; ok {
+		t.Fatal("the link's target was moved")
 	}
 }
