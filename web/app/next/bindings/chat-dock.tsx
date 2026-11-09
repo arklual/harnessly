@@ -8,7 +8,9 @@ import {
   removeQuote,
   useQuotes,
   withQuotes,
+  editQuote,
 } from '@/next/stores/quotes';
+import { FeedNotesBar, showFeedNote, useFeedNoteChips } from '@/next/features/chat/selbar';
 import { useContextWindow } from '@/next/bindings/use-context-window';
 import { useAgentLimits } from '@/next/bindings/use-limits';
 import { limitsProviderOf } from '@/next/features/limits/model';
@@ -171,6 +173,9 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
   const uploads = useUploads(machine, conv, files);
   const stash = useFieldStash(conv);
   const quotes = useQuotes(conv);
+  // The annotations of the feed's words: numbered chips of their own, the bar «Аннотирование · N» over the field.
+  const feedChips = useFeedNoteChips(conv);
+  const sendRef = useRef<(() => void) | null>(null);
   // The notes made on a design in the pane beside this chat ride in its field like quotes and go with the message.
   const designNotes = useDesignNotes(conv);
   const fileChip = useFileSelectionChip(conv);
@@ -488,6 +493,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
 
   return (
     <>
+      <FeedNotesBar conv={conv} count={feedChips.length} onSend={() => sendRef.current?.()} />
       <ConnectionBanner
         connection={machineOff ? undefined : connection}
         machineName={machineName}
@@ -571,18 +577,25 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
         notes={notes}
         onEditNote={(id, comment) => editDraftAnnotation(conv, id, comment)}
         onRemoveNote={(id) => removeDraftAnnotation(conv, id)}
+        feedNotes={feedChips}
+        onEditFeedNote={(id, comment) => editQuote(conv, id, comment)}
+        onRemoveFeedNote={(id) => removeQuote(conv, id)}
+        onOpenFeedNote={(id) => showFeedNote(conv, id)}
+        sendRef={sendRef}
         attach={attach}
         stash={stash}
         takes={voice.onMic ? takes : null}
         apps={plusApps}
         acceptsChats
         quotes={[
-          ...quotes.map((q) => ({
-            id: q.id,
-            label: quoteLabel(q),
-            title: quoteTitle(q),
-            remark: q.note !== null,
-          })),
+          ...quotes
+            .filter((q) => q.anchor === undefined)
+            .map((q) => ({
+              id: q.id,
+              label: quoteLabel(q),
+              title: quoteTitle(q),
+              remark: q.note !== null,
+            })),
           ...carried.map((note, i) => ({
             id: `${CARRIED_PREFIX}${i}`,
             label: [`#${i + 1}`, note.page, note.comment || note.element].filter(Boolean).join(' '),
