@@ -109,3 +109,9 @@ is answered as a conflict, and the machine keeps its own copy in `.conflicts`); 
 draft is a project of the library and syncs there. Staging folders and every hidden name stay on their machine.
 Access is the store's: a live session of a machine of the space. Kits with a restricted license (a corporate font) sync
 to the space's machines too; leaving the space still goes through `--accept-restricted`.
+
+Limit: immutability is per file. A machine of the space can still add a *new* file under an existing version (the room
+cannot tell it from a file of a version still being uploaded), and a version arrives file by file, so a half-synced
+version is visible for a while. Sealing a version as one unit (a manifest committed last, checked before the version
+counts as installed) would change the contract of the kits folder and is not part of this stage. The writers are
+machines of one space, as for the library.
