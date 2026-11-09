@@ -91,7 +91,11 @@ const clearShift = (el: HTMLElement | null) => {
   el.style.removeProperty('--sn-dy');
 };
 
-const finishGesture = (el: HTMLElement | null, now: ILatest, end: Omit<IGestureEnd, 'width' | 'edge' | 'open'>) => {
+const finishGesture = (
+  el: HTMLElement | null,
+  now: ILatest,
+  end: Omit<IGestureEnd, 'width' | 'edge' | 'open'>,
+) => {
   const width = el?.querySelector<HTMLElement>('.hx-sn__shape')?.offsetWidth ?? 320;
   const result = settleGesture({ ...end, width, edge: now.edge, open: now.open });
   if (result === GESTURE.hide && el) {
@@ -115,7 +119,6 @@ interface IGestureOptions extends ILatest {
   /** The plate is drawn: the wheel is listened to from then on. */
   present: boolean;
 }
-
 
 interface IDrag {
   id: number;

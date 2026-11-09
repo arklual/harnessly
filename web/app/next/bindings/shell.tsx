@@ -490,7 +490,13 @@ const Shell = ({ owner }: IShellProps) => {
   );
   const notificationItems = useMemo(() => {
     const fromChats = notificationsFromChats(model.chats);
-    return fromChats && [...notificationsFromMachines(model.machineNotices), ...fromChats, ...notificationsFromHistory(history)];
+    return (
+      fromChats && [
+        ...notificationsFromMachines(model.machineNotices),
+        ...fromChats,
+        ...notificationsFromHistory(history),
+      ]
+    );
   }, [model.chats, model.machineNotices, history]);
   const [machineReveal, setMachineReveal] = useState(0);
   const unread = notificationItems?.some((item) => item.unread) ?? false;
@@ -919,7 +925,9 @@ const Shell = ({ owner }: IShellProps) => {
         onOpenCenter={() => {
           // The bell over the chat, or the one of the side menu when no chat is open.
           const header = document.querySelector<HTMLElement>('.hx-header__bell');
-          const side = document.querySelector<HTMLElement>(`[aria-label="${t('next.sidebar.notifications')}"]`);
+          const side = document.querySelector<HTMLElement>(
+            `[aria-label="${t('next.sidebar.notifications')}"]`,
+          );
           if (header) toggleNotifications(header, 'bottom');
           else if (side) toggleNotifications(side, 'right');
         }}

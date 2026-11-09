@@ -3,7 +3,12 @@ import { itemsOfCodes, itemsOfMachines, machineDetail, orderItems } from '@/next
 import { SMART_KIND, type ISmartItem } from '@/next/features/smart-notice/smart-notice';
 import type { MachineProc, MachineStats } from '@/next/protocol/v2';
 
-const item = (key: string, kind: ISmartItem['kind'], at: number, until: number | null = null): ISmartItem => ({
+const item = (
+  key: string,
+  kind: ISmartItem['kind'],
+  at: number,
+  until: number | null = null,
+): ISmartItem => ({
   key,
   kind,
   chatId: null,
@@ -14,7 +19,13 @@ const item = (key: string, kind: ISmartItem['kind'], at: number, until: number |
   until,
 });
 
-const proc = (pid: number, kind: MachineProc['kind'], cpu: number, rss: number, guard = false): MachineProc => ({
+const proc = (
+  pid: number,
+  kind: MachineProc['kind'],
+  cpu: number,
+  rss: number,
+  guard = false,
+): MachineProc => ({
   pid,
   startTime: `${pid}`,
   name: `p${pid}`,
@@ -75,9 +86,20 @@ describe('itemsOfCodes', () => {
 describe('itemsOfMachines', () => {
   it('makes a machine in the red an item of its own', () => {
     const [m] = itemsOfMachines([
-      { id: 'vm', name: 'Моя ВМ', since: 7, alert: { key: 'vm:mem', icon: 'memory-stick', text: '', metric: 'mem' } },
+      {
+        id: 'vm',
+        name: 'Моя ВМ',
+        since: 7,
+        alert: { key: 'vm:mem', icon: 'memory-stick', text: '', metric: 'mem' },
+      },
     ]);
-    expect(m).toMatchObject({ key: 'machine:vm:mem', kind: SMART_KIND.machine, title: 'Моя ВМ', at: 7, chatId: null });
+    expect(m).toMatchObject({
+      key: 'machine:vm:mem',
+      kind: SMART_KIND.machine,
+      title: 'Моя ВМ',
+      at: 7,
+      chatId: null,
+    });
   });
 });
 

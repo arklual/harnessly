@@ -154,8 +154,19 @@ const RING_R = 16.5;
 const RING_LEN = 2 * Math.PI * RING_R;
 
 /** The kind's icon in a round chip; a code has a ring around it that runs down to its deadline. */
-const Chip = ({ item, now, large, sent }: { item: ISmartItem; now: number; large?: boolean; sent: boolean }) => {
-  const left = item.until === null ? null : Math.max(0, Math.min(1, (item.until - now) / (item.until - item.at)));
+const Chip = ({
+  item,
+  now,
+  large,
+  sent,
+}: {
+  item: ISmartItem;
+  now: number;
+  large?: boolean;
+  sent: boolean;
+}) => {
+  const left =
+    item.until === null ? null : Math.max(0, Math.min(1, (item.until - now) / (item.until - item.at)));
   return (
     <span className="hx-sn__chip" data-large={large || undefined} data-sent={sent || undefined}>
       <Icon name={sent ? 'check' : item.icon} size="sm" />
@@ -239,7 +250,12 @@ const Body = ({
             disabled={busy}
             onChange={(event) => setWords(event.target.value)}
           />
-          <button type="submit" className="hx-sn__send" disabled={busy || words.trim() === ''} aria-label={t('next.smart.send')}>
+          <button
+            type="submit"
+            className="hx-sn__send"
+            disabled={busy || words.trim() === ''}
+            aria-label={t('next.smart.send')}
+          >
             <Icon name="arrow-up" size="sm" />
           </button>
         </form>
@@ -250,10 +266,22 @@ const Body = ({
       <>
         <pre className="hx-sn__cmd">{detail.command}</pre>
         <div className="hx-sn__row">
-          <button type="button" className="hx-sn__btn" data-sn-action disabled={busy} onClick={() => run(() => onDecide(item, true))}>
+          <button
+            type="button"
+            className="hx-sn__btn"
+            data-sn-action
+            disabled={busy}
+            onClick={() => run(() => onDecide(item, true))}
+          >
             {t('next.smart.allow')}
           </button>
-          <button type="button" className="hx-sn__btn" data-tone="soft" disabled={busy} onClick={() => run(() => onDecide(item, false))}>
+          <button
+            type="button"
+            className="hx-sn__btn"
+            data-tone="soft"
+            disabled={busy}
+            onClick={() => run(() => onDecide(item, false))}
+          >
             {t('next.smart.deny')}
           </button>
         </div>
@@ -291,7 +319,13 @@ const Body = ({
         </div>
         {note && <p className="hx-sn__note">{note}</p>}
         <div className="hx-sn__row">
-          <button type="button" className="hx-sn__btn" data-tone="soft" disabled={busy} onClick={() => run(() => onCancelCode(item))}>
+          <button
+            type="button"
+            className="hx-sn__btn"
+            data-tone="soft"
+            disabled={busy}
+            onClick={() => run(() => onCancelCode(item))}
+          >
             {t('next.smart.cancel')}
           </button>
         </div>
@@ -336,7 +370,11 @@ const Body = ({
 
 /** Keeps --sn-w and --sn-h at the size of what the shape holds, so the one shape (and the plates under it) grows and
  *  shrinks to it. */
-const useFitShape = (frame: RefObject<HTMLDivElement | null>, body: RefObject<HTMLDivElement | null>, key: string) => {
+const useFitShape = (
+  frame: RefObject<HTMLDivElement | null>,
+  body: RefObject<HTMLDivElement | null>,
+  key: string,
+) => {
   useLayoutEffect(() => {
     const host = frame.current;
     const inner = body.current;
@@ -427,7 +465,9 @@ const SmartNotice = ({
   // The menu takes the focus when it opens; a press outside it puts it away.
   useEffect(() => {
     if (!menuOn) return;
-    const frame = requestAnimationFrame(() => menuEl.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus());
+    const frame = requestAnimationFrame(() =>
+      menuEl.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(),
+    );
     const away = (event: PointerEvent) => {
       if (menuEl.current && !menuEl.current.contains(event.target as Node)) setMenuOn(false);
     };
@@ -591,13 +631,23 @@ const SmartNotice = ({
           data-state={menu.state === PRESENCE.closing ? 'closing' : 'open'}
         >
           {shown.chatId !== null && (
-            <button type="button" role="menuitem" className="hx-sn__item" onClick={act(() => onOpenChat(shown))}>
+            <button
+              type="button"
+              role="menuitem"
+              className="hx-sn__item"
+              onClick={act(() => onOpenChat(shown))}
+            >
               <Icon name="external-link" size="sm" />
               {t('next.smart.openChat')}
             </button>
           )}
           {shown.kind === SMART_KIND.machine && (
-            <button type="button" role="menuitem" className="hx-sn__item" onClick={act(() => onOpenMachine(shown))}>
+            <button
+              type="button"
+              role="menuitem"
+              className="hx-sn__item"
+              onClick={act(() => onOpenMachine(shown))}
+            >
               <Icon name="gauge" size="sm" />
               {t('next.smart.machine.open')}
             </button>
@@ -619,9 +669,11 @@ const SmartNotice = ({
         </div>
       )}
       {folded &&
-        others.slice(0, PEEKS).map((item, i) => (
-          <span key={item.key} className="hx-sn__plate" data-depth={i + 1} aria-hidden="true" />
-        ))}
+        others
+          .slice(0, PEEKS)
+          .map((item, i) => (
+            <span key={item.key} className="hx-sn__plate" data-depth={i + 1} aria-hidden="true" />
+          ))}
       <div ref={shape} className="hx-sn__shape">
         <div ref={body} className="hx-sn__body" key={folded ? `f:${announcing}` : `o:${shown.key}`}>
           {folded && !announcing && (
@@ -633,7 +685,12 @@ const SmartNotice = ({
           )}
           {folded && announcing && (
             <div className="hx-sn__ann">
-              <button type="button" className="hx-sn__ann-main" aria-expanded={false} onClick={() => onOpen(true)}>
+              <button
+                type="button"
+                className="hx-sn__ann-main"
+                aria-expanded={false}
+                onClick={() => onOpen(true)}
+              >
                 <Chip item={shown} now={now} large sent={isSent} />
                 <span className="hx-sn__lines">
                   <b className="hx-sn__title">{shown.title}</b>
@@ -644,7 +701,9 @@ const SmartNotice = ({
                 type="button"
                 className="hx-sn__btn"
                 onClick={() =>
-                  WAITING_KINDS.has(shown.kind) || shown.kind === SMART_KIND.machine ? onOpen(true) : onOpenChat(shown)
+                  WAITING_KINDS.has(shown.kind) || shown.kind === SMART_KIND.machine
+                    ? onOpen(true)
+                    : onOpenChat(shown)
                 }
               >
                 {t(ACTION[shown.kind])}
@@ -675,7 +734,12 @@ const SmartNotice = ({
                   <button type="button" className="hx-sn__link" onClick={hide}>
                     {t('next.smart.machine.later')}
                   </button>
-                  <button type="button" className="hx-sn__btn" data-sn-action onClick={() => onOpenMachine(shown)}>
+                  <button
+                    type="button"
+                    className="hx-sn__btn"
+                    data-sn-action
+                    onClick={() => onOpenMachine(shown)}
+                  >
                     {t('next.smart.machine.open')}
                   </button>
                 </div>

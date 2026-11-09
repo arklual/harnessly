@@ -1,8 +1,5 @@
 // What was done from the smart notice, as rows of the notification centre: read, under what is done.
-import {
-  NOTIFICATION_KIND,
-  type INotification,
-} from '@/next/features/notifications/notification-center';
+import { NOTIFICATION_KIND, type INotification } from '@/next/features/notifications/notification-center';
 import type { IHistoryEntry } from '@/next/stores/notice-history';
 
 export const notificationsFromHistory = (history: readonly IHistoryEntry[]): readonly INotification[] =>

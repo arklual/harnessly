@@ -84,8 +84,17 @@ export const itemsOfNotices = (
   open: boolean,
 ): ISmartItem[] =>
   notices.flatMap((n): ISmartItem[] => {
-    const base = { key: n.key, chatId: n.chatId, icon: n.icon, title: n.title, text: n.text, at: n.at, until: null };
-    if (n.chatId === SAMPLE_CHAT) return now - n.at < ANNOUNCE_MS ? [{ ...base, kind: SMART_KIND.done, chatId: null }] : [];
+    const base = {
+      key: n.key,
+      chatId: n.chatId,
+      icon: n.icon,
+      title: n.title,
+      text: n.text,
+      at: n.at,
+      until: null,
+    };
+    if (n.chatId === SAMPLE_CHAT)
+      return now - n.at < ANNOUNCE_MS ? [{ ...base, kind: SMART_KIND.done, chatId: null }] : [];
     if (n.kind === 'waiting') {
       const gate = convs.get(n.chatId)?.gate;
       return gate ? [{ ...base, kind: GATE_KIND[gate.kind] }] : [];
@@ -225,7 +234,10 @@ const useFieldAnchor = (on: boolean, key: string): { x: number; bottom: number }
       const box = field?.getBoundingClientRect();
       const next =
         box && box.width > 0
-          ? { x: Math.round(box.left + box.width / 2), bottom: Math.round(window.innerHeight - box.top + OVER_FIELD_PX) }
+          ? {
+              x: Math.round(box.left + box.width / 2),
+              bottom: Math.round(window.innerHeight - box.top + OVER_FIELD_PX),
+            }
           : null;
       setAnchor((was) => (was?.x === next?.x && was?.bottom === next?.bottom ? was : next));
     };
@@ -298,7 +310,10 @@ const SmartNoticeHost = ({
   );
   const main = items.find((item) => item.key === mainKey) ?? items[0] ?? null;
   const conv = main?.chatId ? (byId.get(main.chatId) ?? null) : null;
-  const sick = main?.kind === SMART_KIND.machine ? (machineNotices.find((n) => main.key === `machine:${n.alert.key}`) ?? null) : null;
+  const sick =
+    main?.kind === SMART_KIND.machine
+      ? (machineNotices.find((n) => main.key === `machine:${n.alert.key}`) ?? null)
+      : null;
   const stats = useMachineStats(open && sick ? sick.id : null);
 
   // Nothing left: the card folds, so the next one comes as a line (adjusted while rendering, as React advises).
@@ -328,13 +343,15 @@ const SmartNoticeHost = ({
     sickHeard.current = keys;
     if (before === null || document.visibilityState !== 'visible' || !settings.cards) return;
     const fresh = machineNotices.find((n) => !before.has(n.alert.key));
-    if (fresh && soundOn(settings, 'urgent') && firstToPing(`machine:${fresh.alert.key}`)) playSound('urgent');
+    if (fresh && soundOn(settings, 'urgent') && firstToPing(`machine:${fresh.alert.key}`))
+      playSound('urgent');
   }, [machineNotices, settings]);
 
   // The open card's question or permission: the chat's channel, held while the card shows it.
-  const needsGate = open && conv !== null && (main?.kind === SMART_KIND.question || main?.kind === SMART_KIND.permission);
-  useConversationChannel(needsGate ? conv.machineId : null, needsGate ? (conv.id) : null);
-  const gates = useGates(needsGate ? (conv.id) : null);
+  const needsGate =
+    open && conv !== null && (main?.kind === SMART_KIND.question || main?.kind === SMART_KIND.permission);
+  useConversationChannel(needsGate ? conv.machineId : null, needsGate ? conv.id : null);
+  const gates = useGates(needsGate ? conv.id : null);
   const gate = useMemo(() => openGates(gates), [gates]);
   const question = gate.questions[0] ?? null;
   const permission = gate.permissions[0] ?? null;
@@ -365,7 +382,14 @@ const SmartNoticeHost = ({
 
   const remember = useCallback(
     (item: ISmartItem, text: string, icon: string) =>
-      addHistory({ key: `${item.key}:done`, chatId: item.chatId, icon, title: item.title, text, at: Date.now() }),
+      addHistory({
+        key: `${item.key}:done`,
+        chatId: item.chatId,
+        icon,
+        title: item.title,
+        text,
+        at: Date.now(),
+      }),
     [],
   );
 
@@ -389,7 +413,11 @@ const SmartNoticeHost = ({
     const option = permission.options.find((o) => o.scope === (allow ? 'once' : 'deny'));
     if (!option) return;
     await settled(decidePermission(conv.machineId, conv.id, permission.id, option.id));
-    remember(item, t(allow ? 'next.smart.history.allowed' : 'next.smart.history.denied'), allow ? 'check' : 'ban');
+    remember(
+      item,
+      t(allow ? 'next.smart.history.allowed' : 'next.smart.history.denied'),
+      allow ? 'check' : 'ban',
+    );
   };
 
   const askOf = (item: ISmartItem) => codes.asks.find((a) => `code:${a.id}` === item.key) ?? null;

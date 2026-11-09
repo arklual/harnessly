@@ -63,7 +63,11 @@ const SAMPLES: Record<TSample, Omit<ISmartItem, 'key' | 'at' | 'until'> & { deta
     icon: 'key-round',
     title: 'Публикация пакета',
     text: 'Нужен код',
-    detail: { k: 'code', why: 'Код из приложения-аутентификатора: npm просит его, чтобы выпустить новую версию.', digits: 6 },
+    detail: {
+      k: 'code',
+      why: 'Код из приложения-аутентификатора: npm просит его, чтобы выпустить новую версию.',
+      digits: 6,
+    },
   },
   machine: {
     kind: SMART_KIND.machine,
@@ -77,7 +81,13 @@ const SAMPLES: Record<TSample, Omit<ISmartItem, 'key' | 'at' | 'until'> & { deta
       level: 0.92,
       heavy: [
         { key: 'agents', icon: 'messages-square', name: 'Агенты', text: '3 чата работают', stoppable: false },
-        { key: 'vite', icon: 'square-terminal', name: 'vite', text: 'сборка или дев-сервер', stoppable: true },
+        {
+          key: 'vite',
+          icon: 'square-terminal',
+          name: 'vite',
+          text: 'сборка или дев-сервер',
+          stoppable: true,
+        },
         { key: 'chrome', icon: 'app-window', name: 'chrome', text: 'программа', stoppable: true },
       ],
     },
@@ -100,7 +110,16 @@ const SAMPLES: Record<TSample, Omit<ISmartItem, 'key' | 'at' | 'until'> & { deta
   },
 };
 
-const RANK: Record<TSmartKind, number> = { code: 0, permission: 1, machine: 2, question: 2, plan: 2, failed: 3, limit: 3, done: 4 };
+const RANK: Record<TSmartKind, number> = {
+  code: 0,
+  permission: 1,
+  machine: 2,
+  question: 2,
+  plan: 2,
+  failed: 3,
+  limit: 3,
+  done: 4,
+};
 
 let seq = 0;
 
@@ -160,7 +179,13 @@ const Gallery = () => {
     <div className="hx-root hx-ng" data-testid="gallery">
       <div className="hx-ng__row">
         {(Object.keys(SAMPLES) as TSample[]).map((sample) => (
-          <button key={sample} type="button" className="hx-ng__btn" data-testid={`fire-${sample}`} onClick={() => fire(sample)}>
+          <button
+            key={sample}
+            type="button"
+            className="hx-ng__btn"
+            data-testid={`fire-${sample}`}
+            onClick={() => fire(sample)}
+          >
             {sample}
           </button>
         ))}
@@ -185,7 +210,9 @@ const Gallery = () => {
         onOpen={setOpen}
         onMain={setMainKey}
         onOpenChat={(item) => toast(item.title, { description: 'open chat' })}
-        onAnswer={(item, answer) => settle(item, 'text' in answer ? answer.text : `choice ${answer.choice + 1}`)}
+        onAnswer={(item, answer) =>
+          settle(item, 'text' in answer ? answer.text : `choice ${answer.choice + 1}`)
+        }
         onDecide={(item, allow) => settle(item, allow ? 'allowed' : 'denied')}
         onCode={async (item, code) => {
           await new Promise((resolve) => setTimeout(resolve, 400));
