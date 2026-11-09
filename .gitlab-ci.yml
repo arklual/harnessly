@@ -678,6 +678,22 @@ hub-journey:
       - web/e2e-hub-results/
       - web/e2e-hub-report/
 
+# HRN-924: the npm package @harnessly/app-sdk (types and the ES module of the app SDK), built from internal/apps/sdk. A
+# button on a version tag: it publishes nothing until someone presses it, and needs NPM_TOKEN (masked, protected) in the
+# project's variables. Locally: scripts/app-sdk-package.sh builds the same folder.
+app-sdk-npm:
+  extends: .hl-job
+  stage: release
+  image: docker.io/node:22-bookworm
+  allow_failure: true
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+[.][0-9]+[.][0-9]+$/ && $NPM_TOKEN'
+      when: manual
+  script:
+    - sh scripts/app-sdk-package.sh dist/app-sdk-npm "${CI_COMMIT_TAG#v}"
+    - printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$HOME/.npmrc"
+    - npm publish dist/app-sdk-npm --access public
+
 # The same browser, read-only, against the hubs that are up. The addresses and the test account's session come from
 # project variables (E2E_LIVE_HUBS, E2E_LIVE_COOKIE: masked, protected); without E2E_LIVE_HUBS the job does not run.
 hub-live-readonly:

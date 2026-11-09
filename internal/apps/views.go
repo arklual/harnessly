@@ -330,6 +330,10 @@ func (s *ViewServer) Handler() http.Handler {
 			size = int64(len(page))
 		}
 		h := w.Header()
+		// Not for the page itself: its nonce is the bridge's check.
+		if !strings.HasPrefix(ct, "text/html") {
+			openCORS(h)
+		}
 		h.Set("Content-Type", contentType(full))
 		h.Set("Content-Security-Policy", app.Manifest.ViewCSP())
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -430,8 +434,16 @@ func sdkFile(name string) ([]byte, string, bool) {
 	return nil, "", false
 }
 
+// openCORS lets the opaque origin of a view's frame read what it loads in CORS mode: module scripts (a bundler's
+// output), fetch of its own files, fonts. No credentials: what guards a file is the view session's token in its path.
+func openCORS(h http.Header) {
+	h.Set("Access-Control-Allow-Origin", "*")
+	h.Set("Cross-Origin-Resource-Policy", "cross-origin")
+}
+
 func serveBytes(w http.ResponseWriter, r *http.Request, typ string, body []byte) {
 	h := w.Header()
+	openCORS(h)
 	h.Set("Content-Type", typ)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cache-Control", "no-cache")
