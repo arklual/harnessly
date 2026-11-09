@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The machine's own projects and favorites go into its person's sidebar on the hub by the move (HRN-883, kind
+  `sidebar`, `POST /store/migration/v1/sidebar`): merged as the page merges a machine, without the page open; the
+  journal counts it verified once the sidebar lists the machine. A hub with its history off keeps it skipped
+  (`MIG-NOT-KEPT`) and is asked again each pass.
 - A runtime under a hub with a store moves by itself what an older version kept only on its disk (HRN-883,
   `docs/migrations/0001-data-to-hub.md`): the pictures of its chats, the files its agents handed over (found by their
   records in the transcripts, read at most 32 MB/s) and the handoff notes go into the store by sha256, each checked

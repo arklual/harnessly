@@ -122,7 +122,8 @@ func (m *Mover) Verify(ctx context.Context) (Verified, error) {
 	m.mu.Lock()
 	var check []*record
 	for _, r := range m.sorted() {
-		if r.State == hubproto.MigrationVerified {
+		// The sidebar is no blob: the hub checks it itself on each report.
+		if r.State == hubproto.MigrationVerified && r.Kind != KindSidebar {
 			check = append(check, &record{Kind: r.Kind, Object: r.Object, Sha256: r.Sha256})
 		}
 	}

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/delivery"
+	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
 
 // Kinds of the move: the store collections the objects go to (filestore.KindUploads, KindFiles, KindHandoff).
@@ -198,4 +199,40 @@ func scanTranscript(path string) ([]Item, error) {
 			return out, nil
 		}
 	}
+}
+
+// KindSidebar is the machine's sidebar (hubproto.MigrationSidebarKind): its projects and favorites, merged into its
+// person's sidebar on the hub, once and then whenever a project is new.
+const KindSidebar = hubproto.MigrationSidebarKind
+
+// Sidebar is the machine's projects and favorites. Read returns them (nil: nothing to merge); Send merges them into the
+// person's sidebar and says whether the hub lists the machine as merged (ErrNotKept: the hub keeps no sidebar).
+type Sidebar struct {
+	Read func(ctx context.Context) (*hubproto.MigrationSidebar, error)
+	Send func(ctx context.Context, side hubproto.MigrationSidebar) (bool, error)
+}
+
+func (Sidebar) Kind() string { return KindSidebar }
+
+func (s Sidebar) List(ctx context.Context) ([]Item, error) {
+	side, err := s.Read(ctx)
+	if err != nil || side == nil {
+		return nil, err
+	}
+	if len(side.Projects) == 0 && (side.Favorites == nil || len(side.Favorites.Groups) == 0 && len(side.Favorites.Loose) == 0) {
+		return nil, nil
+	}
+	data, err := json.Marshal(side)
+	if err != nil {
+		return nil, err
+	}
+	send := *side
+	return []Item{{Kind: KindSidebar, Object: hubproto.MigrationSidebarObject, Name: "sidebar", Data: data,
+		Deliver: func(ctx context.Context, _ []byte) error {
+			merged, err := s.Send(ctx, send)
+			if err == nil && !merged {
+				err = errors.New("the hub took the sidebar and does not list the machine as merged")
+			}
+			return err
+		}}}, nil
 }

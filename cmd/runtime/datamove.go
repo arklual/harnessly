@@ -99,6 +99,7 @@ func (f *runtimeGate) startMove(ctx context.Context, l *storelink.Link, dataDir 
 			datamove.Uploads{Dir: filepath.Join(dataDir, "v2", "uploads")},
 			datamove.Handoffs{Dir: filepath.Join(dataDir, "v2", "handoffs")},
 			&datamove.Delivered{Transcripts: f.transcripts},
+			datamove.Sidebar{Read: f.sidebar, Send: hubSidebar{l}.send},
 		},
 		Target: storeTarget{l}, Journal: hubJournal{l}, MaxBytes: deliveredMax, Log: slog.Default(),
 	})
@@ -141,6 +142,43 @@ func (f *runtimeGate) transcripts(ctx context.Context) []string {
 		}
 	}
 	return out
+}
+
+// errNoRuntime: the chats are not up yet; the sidebar waits for the next pass.
+var errNoRuntime = errors.New("the runtime's chats are not up yet")
+
+// sidebar is this machine's projects and favorites, as its own sidebar keeps them, to merge into its person's on the hub.
+func (f *runtimeGate) sidebar(ctx context.Context) (*hubproto.MigrationSidebar, error) {
+	rt := peerLocal{c: f.core.running()}.rt()
+	if rt == nil {
+		return nil, errNoRuntime
+	}
+	snap, err := rt.Conversations(ctx)
+	if err != nil {
+		return nil, err
+	}
+	side := &hubproto.MigrationSidebar{Projects: make([]hubproto.MigrationProject, 0, len(snap.Projects))}
+	for _, p := range snap.Projects {
+		side.Projects = append(side.Projects, hubproto.MigrationProject{ID: p.ID, Name: p.Name, CreatedAt: p.CreatedAt})
+	}
+	if fv := snap.Favorites; fv != nil {
+		side.Favorites = &hubproto.MigrationFavorites{Groups: make([]hubproto.MigrationFavGroup, 0, len(fv.Groups)), Loose: fv.Loose}
+		for _, g := range fv.Groups {
+			side.Favorites.Groups = append(side.Favorites.Groups, hubproto.MigrationFavGroup{ID: g.ID, Name: g.Name, Chats: g.Chats})
+		}
+	}
+	return side, nil
+}
+
+// hubSidebar is the person's sidebar on the hub.
+type hubSidebar struct{ l *storelink.Link }
+
+func (h hubSidebar) send(ctx context.Context, side hubproto.MigrationSidebar) (bool, error) {
+	ans, err := h.l.Sidebar(ctx, side)
+	if errors.Is(err, storelink.ErrNoSidebar) {
+		return false, datamove.ErrNotKept
+	}
+	return ans.Merged, moveErr(err)
 }
 
 // moveAnswer is the status of the move, or that there is none and why.

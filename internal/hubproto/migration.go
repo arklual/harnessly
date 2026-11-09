@@ -106,3 +106,45 @@ type MigrationStatus struct {
 func (s MigrationStatus) MigrationDone() bool {
 	return s.Total > 0 && s.Verified+s.Skipped >= s.Total && s.Failed == 0 && s.Pending == 0
 }
+
+// The machine's sidebar (HRN-883): its projects and its favorites go into its person's sidebar on the hub, merged as
+// the page merges a machine (a project joins the profile's of its name, the favorites once). The object is one, of
+// MigrationSidebarKind, named MigrationSidebarObject; its sha256 is that of the body sent, and the hub counts it
+// verified once the person's sidebar lists the machine as merged. A hub that keeps no sidebar answers 404.
+//
+//	POST <MigrationPath>/sidebar   MigrationSidebar → MigrationSidebarAnswer
+const (
+	MigrationSidebarKind   = "sidebar"
+	MigrationSidebarObject = "organizer"
+)
+
+// MigrationSidebar is a machine's own projects and favorites.
+type MigrationSidebar struct {
+	Projects  []MigrationProject  `json:"projects"`
+	Favorites *MigrationFavorites `json:"favorites,omitempty"`
+}
+
+// MigrationProject is a project as the machine has it.
+type MigrationProject struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+// MigrationFavorites is the machine's favorites: the groups, then the loose ones.
+type MigrationFavorites struct {
+	Groups []MigrationFavGroup `json:"groups"`
+	Loose  []string            `json:"loose"`
+}
+
+// MigrationFavGroup is a named group of favorites.
+type MigrationFavGroup struct {
+	ID    string   `json:"id"`
+	Name  string   `json:"name"`
+	Chats []string `json:"chats"`
+}
+
+// MigrationSidebarAnswer: Merged is the person's sidebar listing the machine as merged.
+type MigrationSidebarAnswer struct {
+	Merged bool `json:"merged"`
+}

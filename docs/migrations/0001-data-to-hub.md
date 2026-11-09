@@ -12,6 +12,7 @@ and the «Продолжить с агентом» button of a failed move opens
 | `uploads` | `<data>/v2/uploads/<id>`: pictures and files people put into chats | The space's `uploads` collection, the blob by its sha256; `upload_refs` binds the upload id to it for the machine's person |
 | `files` | Files the agents handed over (`harnessly deliver`), found by their records in the chats' transcripts | The space's `files` collection, by sha256 |
 | `handoff` | `<data>/v2/handoffs/…`: handoff and merge notes, 24 h | The space's `handoff` collection, by sha256 |
+| `sidebar` | The machine's projects and favorites (one object, `organizer`) | The person's sidebar (`history_sidebars`), merged as the page merges a machine: a project joins the profile's project of the same name or becomes its own, the favorites' groups join by name, the loose ones go after the loose; the favorites once per machine, a new project whenever it appears. Sent with `POST /store/migration/v1/sidebar`; `verified` once the sidebar lists the machine in `merged` |
 
 Two kinds of data reach the hub by their own way and are not counted here: the Sinopia library (the library sync keeps
 it in the space's `design` collection, `docs/hub/store.md`) and the chats (the machine's agent copies them into the
@@ -92,6 +93,13 @@ The upload was answered, and then the store said it does not have the blob under
 
 Fix: `harnessly migrate retry`. If it repeats, the hub's bucket loses writes: `hub doctor`, then the bucket's own
 console; do not skip such objects, the hub is what is wrong.
+
+### MIG-NOT-KEPT
+
+The hub keeps no place for the object: a sidebar on a hub with its history off (`HUB_HISTORY=off`) or of an older
+version. The object is `skipped`, so the move is over without it, and the runtime asks again on each pass.
+
+Fix: nothing on the machine. Turn the hub's history on, or update the hub; the next pass merges the sidebar.
 
 ### MIG-SESSION
 
