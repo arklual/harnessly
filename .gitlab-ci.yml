@@ -213,17 +213,15 @@ harnessly-hub-gitops-production:
   # slot, and filled its disk, OPS-320) and not one per go.sum (a changed lockfile started every job cold). The jobs
   # only read it: saving it cost them up to three minutes each (30.10.2026, verify: 187 s of 567 s). `go-cache` below
   # refreshes it on main and nightly; Go trims build cache entries unused for 5 days.
-  # HRN-912: two archives, the modules and the builds, so a job that compiles nothing of it takes only the modules: every
-  # job pulled the whole of it from S3 at once (08.11: 2 to 6 minutes, minio-test lost 6 to three timeouts and then
-  # compiled cold).
+  # HRN-912: the modules only. The build cache (1.7 GB unpacked) saved a test shard about two minutes when it came quickly,
+  # but one download in five took 3.5 to 8.5 minutes (19 of 89 in the merge request pipelines of 09.11), whichever job it
+  # hit: the jobs that pulled it at the same moment crawled together on two nodes of the spb cluster (16530: verify, test
+  # 4/4, minio-test, vault-compat 11 minutes each), whose CPU sits at 80-90% and one of whose disks at 99%. Cold, a job
+  # compiles only its own packages, and no job waits on a download it cannot cut short.
   cache:
     - &hl-go-mod
       key: go-mod-1.26
       paths: [.cache/mod/]
-      policy: pull
-    - &hl-go-build
-      key: go-build-1.26
-      paths: [.cache/build/]
       policy: pull
 
 .hl-web:
@@ -241,12 +239,10 @@ harnessly-hub-gitops-production:
     - pnpm config set store-dir "$CI_PROJECT_DIR/.cache/pnpm"
     - pnpm install --frozen-lockfile --prefer-offline
 
-# Refreshes the shared caches on main and nightly, in the background of the release: compiles the whole tree and the
-# race detector's build of it (what `test` links), downloads the pnpm store. Not a check.
-# HRN-912: from an empty cache (policy push), not on top of the last one: pulled and grown again, the archive passed the
-# pod's 8 GiB of local disk (every go-cache since 08.11 died of it, so the cache was never refreshed), and every check
-# job pulled a few GB of it from S3 at once — 2.5 to 6.5 minutes of a merge request pipeline, and the stalls the retries
-# below are for. Built fresh it holds only what this tree needs; darwin is not in it (only nightly and release-cross).
+# Refreshes the shared module cache on main and nightly, in the background of the release. Not a check.
+# HRN-912: from an empty cache (policy push), not on top of the last one, so it holds only what this tree needs. Not on a
+# merge request: run there, it rewrote the archive the checks of the same pipeline were reading, and they got
+# "409 Conflict" and ran without it (16530: test 1/4, 3/4, hub-db). A change of the key is warmed by main after the merge.
 go-cache:
   extends: .hl-go
   stage: metrics # the last stage and no needs: starts at once, and the release stage does not wait for it
@@ -254,21 +250,14 @@ go-cache:
   interruptible: false
   allow_failure: true
   resource_group: harnessly-go-cache
-  timeout: 30m # compiles the whole tree twice
   cache:
     - { <<: *hl-go-mod, policy: push }
-    - { <<: *hl-go-build, policy: push }
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
-    # The change that moves the cache key warms the new one itself.
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      changes: [.gitlab-ci.yml]
   script:
     - go mod download
-    - go build ./...
-    - go test -race -count=1 -run '^$' ./...
-    - du -sh .cache/mod .cache/build || true
+    - du -sh .cache/mod || true
 
 web-cache:
   extends: .hl-web
@@ -314,7 +303,6 @@ release-linux:
   extends: .hl-go
   stage: verify
   needs: [web-build]
-  cache: [*hl-go-mod] # -trimpath: none of the shared build cache applies, so only the modules
   script:
     - go test -tags webui -count=1 -run TestWebUIBuild ./cmd/runtime
     - tools/ci/release-linux.sh dist-linux "0.0.0-mr.$CI_COMMIT_SHORT_SHA"
@@ -654,7 +642,7 @@ hub-journey:
     E2E_SHOTS_DIR: $CI_PROJECT_DIR/web/e2e-hub-results/shots/$E2E_CELL
     PW_CHANNEL: chromium
   # The pod has 8 GiB of local disk (a run filled it, 06.11): only the pnpm store is pulled, not the
-  # Go build cache (`go-build-1.26`, it stalls on download), and the Go caches are dropped after the build.
+  # Go caches, and they are dropped after the build.
   cache:
     - key: web-pnpm
       paths: [.cache/pnpm/]
