@@ -405,6 +405,7 @@ requests and pictures with nothing visible. Errors exit 1: do not pack. Each pro
 | `variant.id` | warning | every variant has an id |
 | `sample.undeclared` | error | a sample, a variant or an element sets only props its component declares |
 | `sample.not-passed` | warning | a sample sets no prop the live preview never passes (handlers, styles, links, dashed names), unless it is required |
+| `sample.enum` | error | a sample sets an enum prop only to one of its values |
 | `sample.required` | error | every required prop has a value in the sample or the first variant |
 | `sample.depth` | error | elements nest at most 12 deep (lists and objects between them do not count) |
 | `element.function` | error | a function value is {"$fn": ""} (does nothing) or {"$fn": "<field>"} (returns its argument's field) |

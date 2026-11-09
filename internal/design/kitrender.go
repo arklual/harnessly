@@ -82,6 +82,19 @@ const kitMeasure = `(() => {
   return JSON.stringify(n ? { n, x: x1, y: y1, w: x2 - x1, h: y2 - y1 } : { n: 0 });
 })()`
 
+// kitSettle resolves when the page's finite animations have finished (3 s at most) and two frames have been drawn.
+const kitSettle = `(async () => {
+  const end = Date.now() + 3000;
+  for (;;) {
+    const running = document.getAnimations().filter((a) => a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime !== Infinity);
+    if (!running.length || Date.now() > end) break;
+    await Promise.race([Promise.allSettled(running.map((a) => a.finished)), new Promise((r) => setTimeout(r, Math.max(0, end - Date.now())))]);
+  }
+  await new Promise((r) => setTimeout(r, 150));
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  return true;
+})()`
+
 type kitRenderJob struct {
 	theme, folder, node, id string
 	layout                  bool
@@ -343,6 +356,14 @@ func renderKitJob(cdp *cdpPipe, session string, j kitRenderJob, root string, sho
 	}
 	if box.N == 0 {
 		return done(statusBlank)
+	}
+	// Overlays and lists animate in: a picture taken mid-way is a half-transparent dialog. Wait for the finite
+	// animations of the page (spinners run forever and are left), then measure again.
+	if _, err := cdp.send("Runtime.evaluate", map[string]any{"expression": kitSettle, "awaitPromise": true, "returnByValue": true}, session); err == nil {
+		if res, err := cdp.send("Runtime.evaluate", map[string]any{"expression": kitMeasure, "returnByValue": true}, session); err == nil {
+			r, _ := res["result"].(map[string]any)
+			_ = json.Unmarshal([]byte(jsStringOr(r["value"])), &box)
+		}
 	}
 	if shots {
 		params := map[string]any{"format": "png"}

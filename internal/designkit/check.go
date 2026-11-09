@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -762,11 +763,20 @@ func (k *checker) keywords(mf, where string, raw json.RawMessage) {
 // (PreviewProp) are said out loud instead of vanishing from the picture.
 func (k *checker) values(mf, where, from string, c checkComponent, props map[string]any, all map[string]checkComponent) {
 	declared, required := map[string]bool{}, map[string]bool{}
+	enums := map[string][]string{}
 	for _, p := range c.Props {
 		declared[p.Name] = true
 		required[p.Name] = p.Required
+		if p.Type == "enum" {
+			enums[p.Name] = p.Values
+		}
 	}
 	for name, v := range props {
+		if values, isEnum := enums[name]; isEnum {
+			if str, ok := v.(string); ok && !slices.Contains(values, str) {
+				k.add("sample.enum", mf, "%s: %s sets %s to %q, which is not one of its values %v: the component draws its default or nothing", where, from, name, str, values)
+			}
+		}
 		switch {
 		case !declared[name]:
 			k.add("sample.undeclared", mf, "%s: %s sets %q, which is not in props: the live preview passes only declared props, so it is dropped (declare it, children too)", where, from, name)

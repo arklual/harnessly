@@ -46,6 +46,7 @@ var Rules = []Rule{
 	{"variant.id", LevelWarning, "every variant has an id"},
 	{"sample.undeclared", LevelError, "a sample, a variant or an element sets only props its component declares"},
 	{"sample.not-passed", LevelWarning, "a sample sets no prop the live preview never passes (handlers, styles, links, dashed names), unless it is required"},
+	{"sample.enum", LevelError, "a sample sets an enum prop only to one of its values"},
 	{"sample.required", LevelError, "every required prop has a value in the sample or the first variant"},
 	{"sample.depth", LevelError, "elements nest at most 12 deep (lists and objects between them do not count)"},
 	{"element.function", LevelError, `a function value is {"$fn": ""} (does nothing) or {"$fn": "<field>"} (returns its argument's field)`},
