@@ -1,15 +1,20 @@
 # harnessly: two pipelines in one file, kept apart by job name and by ref.
 #
 # The project's own pipeline (jobs without a prefix), each check run once (TCK-3219):
-#   MR          -> verify, test (three parts), golangci, gitleaks, web; security scans only for the paths each one reads
+#   MR          -> verify, test (four parts), golangci, gitleaks, web; security scans only for the paths each one reads.
+#                  `release-linux` builds the binaries the machines run (linux-amd64) with the version the tag will
+#                  have, so the tag publishes them instead of building them again (HRN-912)
 #   merge main  -> no re-check: merges are fast-forward and need a green MR pipeline, so main's SHA is the one the MR
-#                  pipeline proved. `runtime-tag` cuts the next patch tag vX.Y.Z when runtime paths changed since the
+#                  pipeline proved. `merge-queue-kick` has llm-platform's merge queue bring the next merge request up to
+#                  main at once, not on the next tick of its schedule (HRN-912). `runtime-tag` cuts the next patch tag vX.Y.Z when runtime paths changed since the
 #                  last one, and only for a SHA with a successful MR pipeline (a direct push by a maintainer is not
 #                  released). Full security scans for the baseline.
-#   tag vX.Y.Z  -> only the release: web-dist + build publish the agent / harnessly / runtime binaries to this project's
-#                  generic package registry as agent/<version>/<binary>-<os>-<arch> with a SHA256SUMS file, then
+#   tag vX.Y.Z  -> only the release: `publish-linux` publishes the linux-amd64 agent / harnessly / runtime the merge request
+#                  pipeline of this commit built (or builds them, when its version guess was wrong) to this project's
+#                  generic package registry as agent/<version>/<binary>-linux-amd64 with a SHA256SUMS file, and at once
 #                  `llm-platform-machines` hands the version to llm-platform, which pins it and rolls it out by itself
-#                  (llm-platform docs/ticksly/releases.md: the chain and its off switch)
+#                  (llm-platform docs/ticksly/releases.md: the chain and its off switch). `release-cross` adds linux-arm64
+#                  and darwin-arm64 (SHA256SUMS.cross) beside it, off the machines' path (HRN-912)
 #   schedule    -> nightly: every check and every security scan on main (catches what a direct push skipped)
 # All of it runs on the cluster runner (ticksly-general-k8s), as the hub jobs do: the docker runner's queue was the
 # pipeline's length. Image, tags, cache and variables live in the hidden jobs `.hl-job` and `.hl-go`, not in
@@ -226,8 +231,12 @@ harnessly-hub-gitops-production:
     - pnpm config set store-dir "$CI_PROJECT_DIR/.cache/pnpm"
     - pnpm install --frozen-lockfile --prefer-offline
 
-# Refreshes the shared caches on main and nightly, in the background of the release: compiles the whole tree for the
-# race detector (what `test` links) and for darwin (what `build-cross` does), downloads the pnpm store. Not a check.
+# Refreshes the shared caches on main and nightly, in the background of the release: compiles the whole tree and the
+# race detector's build of it (what `test` links), downloads the pnpm store. Not a check.
+# HRN-912: from an empty cache (policy push), not on top of the last one: pulled and grown again, the archive passed the
+# pod's 8 GiB of local disk (every go-cache since 08.11 died of it, so the cache was never refreshed), and every check
+# job pulled a few GB of it from S3 at once — 2.5 to 6.5 minutes of a merge request pipeline, and the stalls the retries
+# below are for. Built fresh it holds only what this tree needs; darwin is not in it (only nightly and release-cross).
 go-cache:
   extends: .hl-go
   stage: metrics # the last stage and no needs: starts at once, and the release stage does not wait for it
@@ -239,7 +248,7 @@ go-cache:
   cache:
     key: go-1.26
     paths: [.cache/]
-    policy: pull-push
+    policy: push
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
@@ -250,7 +259,7 @@ go-cache:
     - go mod download
     - go build ./...
     - go test -race -count=1 -run '^$' ./...
-    - GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/...
+    - du -sh .cache/mod .cache/build || true
 
 web-cache:
   extends: .hl-web
@@ -268,8 +277,11 @@ web-cache:
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes: [.gitlab-ci.yml]
+  # HRN-912: the store is content-addressed and only grows; pruned to what the lockfile needs before it is saved (the
+  # check jobs pull it all at once, up to 6.5 minutes of a merge request pipeline on 08.11).
   script:
-    - echo "pnpm store is warm"
+    - pnpm store prune
+    - du -sh "$CI_PROJECT_DIR/.cache/pnpm" || true
 
 # Formatting and vet. The darwin build is its own job: it compiles the whole tree again, and the two ran one after the
 # other (50 s + 128 s).
@@ -281,9 +293,13 @@ verify:
     - test -z "$(gofmt -l cmd internal)"
     - go vet ./...
 
+# HRN-912: nightly only. A merge request builds what the machines run (release-linux); darwin compiled the whole tree
+# again for 4.5 minutes after up to 6.5 minutes of cache, on every merge request. The release builds it (release-cross).
 build-cross:
   extends: .hl-go
   stage: verify
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
   script:
     - go mod download
     - GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/...
@@ -509,23 +525,21 @@ render-doctor:
 
 # The web page, in jobs that run side by side (one job took ten to fourteen minutes: lint 134 s, types 58 s, tests 289 s).
 # The hub image builds the page itself; these keep a red page from reaching the candidate.
-web-eslint:
+# eslint and prettier in one job (HRN-912): each took a minute and a half, most of it the pnpm store and the install.
+web-lint:
   extends: .hl-web
   stage: verify
   script:
     - pnpm exec eslint .
-
-web-prettier:
-  extends: .hl-web
-  stage: verify
-  script:
     - pnpm exec prettier --check .
 
-# Vitest in four parts by file. The 50 ms budgets of bench.test.tsx measure the runner, not the code: they run nightly.
+# Vitest in two parts by file. The 50 ms budgets of bench.test.tsx measure the runner, not the code: they run nightly.
+# HRN-912: a part runs its tests in 41 s; four parts were four pulls of the pnpm store at once (one took 6.5 minutes of
+# its 11.7) and four installs of a minute each.
 web-test:
   extends: .hl-web
   stage: verify
-  parallel: 4
+  parallel: 2
   script:
     - pnpm exec vitest run --shard="$CI_NODE_INDEX/$CI_NODE_TOTAL" --exclude '**/bench.test.tsx'
 
@@ -632,29 +646,37 @@ web-build:
     paths: [web/dist/]
     expire_in: 1 day
 
-# The browser smoke of a merge request (HRN-793): a real runtime with the page compiled in and the stand-in agents, driven
-# by a subset of web/e2e/next.spec.ts (pnpm e2e:smoke: sign-in, first message, composer and queue, the agent's question,
-# the agent's terminal). The binaries are built in the Go image and only carried over, because the Playwright image has
-# no Go (and the Go image no browser).
-e2e-runtime:
+# The binaries the machines run, built on the merge request as a release builds them (HRN-912): linux-amd64 agent, harnessly
+# and runtime with the page compiled in, linked with the version runtime-tag will cut for this commit
+# (tools/ci/next-runtime-version.sh). The tag pipeline publishes these very files when its tag is that version on this
+# commit (publish-linux), so a merge reaches the machines without a second build. The browser smoke below runs them.
+# GIT_DEPTH 0: the version is counted from the newest release tag, which must be behind this commit.
+release-linux:
   extends: .hl-go
   stage: verify
   needs: [web-build]
+  variables:
+    GIT_DEPTH: "0"
   script:
     - test -f web/dist/index.html
-    - mkdir -p e2e-bin
-    - go build -tags webui -o e2e-bin/runtime ./cmd/runtime
-    - go build -o e2e-bin/harnessly ./cmd/harnessly
+    - git fetch --tags --force --quiet origin
+    - |
+      next="$(tools/ci/next-runtime-version.sh)"
+      version="${next#v}"
+      [ -n "$version" ] || version="0.0.0-mr.$CI_COMMIT_SHORT_SHA"
+      echo "this commit would be released as ${next:-nothing}: building $version"
+    - go test -tags webui -count=1 -run TestWebUIBuild ./cmd/runtime
+    - tools/ci/release-linux.sh dist-linux "$version"
   artifacts:
-    paths: [e2e-bin/]
-    expire_in: 1 day
+    paths: [dist-linux/]
+    expire_in: 3 days
 
 # The image is the Playwright version of web/package.json (its Chromium is the one that version drives); tmux and git are
 # what the runtime and the test fixtures call. A failure blocks the merge like any other check.
 e2e-smoke:
   extends: .hl-job
   stage: verify
-  needs: [e2e-runtime]
+  needs: [release-linux]
   image: mcr.microsoft.com/playwright:v1.64.1-noble
   timeout: 10m # the run is ~1 min; the rest is the image, apt and pnpm
   cache:
@@ -664,8 +686,8 @@ e2e-smoke:
   variables:
     CACHE_REQUEST_TIMEOUT: '2'
     PW_CHANNEL: chromium
-    RUNTIME_BIN: $CI_PROJECT_DIR/e2e-bin/runtime
-    HARNESSLY_BIN: $CI_PROJECT_DIR/e2e-bin/harnessly
+    RUNTIME_BIN: $CI_PROJECT_DIR/dist-linux/runtime-linux-amd64
+    HARNESSLY_BIN: $CI_PROJECT_DIR/dist-linux/harnessly-linux-amd64
     DEBIAN_FRONTEND: noninteractive
   before_script:
     - apt-get update -qq && apt-get install -y -qq --no-install-recommends tmux git
@@ -680,14 +702,38 @@ e2e-smoke:
     paths: [web/test-results/]
     expire_in: 3 days
 
-# On a version tag the binaries are built with the web page compiled into the runtime (the webui tag) and published.
-# Both on the release runner (runner-5, protected refs only, TCK-3219): on the project runner a release build queued
-# behind every merge request's checks, 35 minutes and more on 28.10.
+# On a version tag the binaries are published (HRN-912): the linux-amd64 ones the machines run first and at once
+# (publish-linux: the merge request pipeline of this commit built them with this version; tools/ci/publish-linux.sh checks
+# that and builds them here only when it is not so), then the other systems beside them, off the machines' path
+# (release-cross, with the page from web-dist). All on the release runner (runner-5, protected refs only, TCK-3219): on the
+# project runner a release build queued behind every merge request's checks, 35 minutes and more on 28.10. Neither waits
+# for acceptance-pack (it ran in front of them as a stage, 1.5 to 19 minutes): the bridge to the machines does.
+publish-linux:
+  extends: .hl-go
+  stage: build
+  tags: [ticksly-release]
+  interruptible: false
+  needs: []
+  # No Go cache: taking the merge request's binaries needs none, and a rebuild (rare) is better cold than late.
+  cache: []
+  timeout: 20m # a rebuild installs node and builds the page first
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+  script:
+    - tools/ci/publish-linux.sh
+    - echo "RUNTIME_VERSION=${CI_COMMIT_TAG#v}" > release.env
+  # Only the dotenv: the binaries live in the package registry. As job artifacts they were the latest artifacts of
+  # their tag ref, which GitLab keeps forever: ~190 MB on every tag, 15 GB on 05.11 (HRN-568).
+  artifacts:
+    reports:
+      dotenv: release.env
+
 web-dist:
   extends: .hl-job
   stage: build
   tags: [ticksly-release]
   interruptible: false
+  needs: []
   rules:
     - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
   image: docker.io/node:22-bookworm
@@ -705,7 +751,9 @@ web-dist:
     paths: [web/dist/]
     expire_in: 1 day
 
-build:
+# linux-arm64 and darwin-arm64 of the same release, with a list of their own (SHA256SUMS.cross): SHA256SUMS stays the
+# linux-amd64 list the machines take, and nothing waits for this job.
+release-cross:
   extends: .hl-go
   stage: build
   tags: [ticksly-release]
@@ -715,10 +763,9 @@ build:
   needs: [web-dist]
   script:
     - test -f web/dist/index.html
-    - go test -tags webui -count=1 -run TestWebUIBuild ./cmd/runtime
     - mkdir -p dist
     - |
-      for target in linux/amd64 linux/arm64 darwin/arm64; do
+      for target in linux/arm64 darwin/arm64; do
         os=${target%/*}; arch=${target#*/}
         for bin in agent harnessly runtime; do
           tags=""
@@ -728,18 +775,12 @@ build:
             -o "dist/$bin-$os-$arch" ./cmd/$bin
         done
       done
-    - (cd dist && sha256sum agent-* harnessly-* runtime-* > SHA256SUMS)
+    - (cd dist && sha256sum agent-* harnessly-* runtime-* > SHA256SUMS.cross)
     - |
       for f in dist/*; do
         curl --fail --silent --show-error --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "$f" \
           "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/agent/${CI_COMMIT_TAG#v}/$(basename "$f")"
       done
-    - echo "RUNTIME_VERSION=${CI_COMMIT_TAG#v}" > release.env
-  # Only the dotenv: the binaries live in the package registry. As job artifacts they were the latest artifacts of
-  # their tag ref, which GitLab keeps forever: ~190 MB on every tag, 15 GB on 05.11 (HRN-568).
-  artifacts:
-    reports:
-      dotenv: release.env
 
 # The next runtime release, cut on main: a patch tag vX.Y.Z when the runtime paths changed since the latest one. The tag
 # starts the tag pipeline above. Only a SHA a merge request pipeline passed: merges are fast-forward, so a merged MR's
@@ -847,8 +888,11 @@ runtime-tag:
 # (llm-platform docs/ticksly/releases.md). The bridge runs as the user of the tag pipeline.
 llm-platform-machines:
   stage: deploy
+  # HRN-912: the machines' binaries and the acceptance of the release, not the other systems (release-cross).
   needs:
-    - job: build
+    - job: publish-linux
+      artifacts: false
+    - job: acceptance-pack
       artifacts: false
   rules:
     - if: '$LLM_PLATFORM_TRIGGER == "true" && $CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
@@ -859,6 +903,23 @@ llm-platform-machines:
     project: harnessly/llm-platform
     branch: main
     strategy: depend
+    forward:
+      pipeline_variables: false
+
+# HRN-912. llm-platform's merge queue brings the next merge request of either project up to main right after a merge,
+# not on the next tick of its schedule (every 10 minutes): a pipeline of llm-platform on main with MERGE_QUEUE_KICK runs
+# only its job llm-platform-queue-kick (merge-queue.sh with the bot's tokens; it starts no tag pipeline). Does not wait.
+merge-queue-kick:
+  stage: verify
+  needs: []
+  allow_failure: true # the schedule still runs the queue
+  rules:
+    - if: '$LLM_PLATFORM_TRIGGER == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  variables:
+    MERGE_QUEUE_KICK: harnessly
+  trigger:
+    project: harnessly/llm-platform
+    branch: main
     forward:
       pipeline_variables: false
 
