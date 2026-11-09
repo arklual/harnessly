@@ -50,9 +50,14 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 	if err != nil {
 		return err
 	}
-	p, _, err := t.effective(project)
+	p, stored, err := t.effective(project)
 	if err != nil {
 		return err
+	}
+	// Only a project the hub has a row for: an unrecorded one is still the machines' (its owner file has not reached
+	// the store), and a write through the hub would fill its folder before the owner file can record it.
+	if !stored {
+		return fail("not_found", "Проект не найден")
 	}
 	f, err := t.fold(p, u.Email)
 	if err != nil {
@@ -85,13 +90,13 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 			if file != "" {
 				return fail("not_found", "Маршрут не найден")
 			}
-			return s.view.Serve(w, r, m.SpaceID, project, head, nil, nil, false)
+			return s.view.Serve(isolated(w), r, m.SpaceID, project, head, nil, nil, false)
 		case "f":
 			segs, ok := segments(file)
 			if !ok || strings.HasPrefix(segs[0], "__") && segs[0] != "__guest" && segs[0] != "__vendor" {
 				return fail("not_found", "Файл не найден")
 			}
-			return s.view.Serve(w, r, m.SpaceID, project, head, segs, nil, false)
+			return s.view.Serve(isolated(w), r, m.SpaceID, project, head, segs, nil, false)
 		}
 		return fail("not_found", "Маршрут не найден")
 	}
@@ -145,4 +150,42 @@ func (s *Service) storeWrite(w http.ResponseWriter, r *http.Request, u store.Use
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"rev": out.Rev, "version": out.Head})
 	return nil
+}
+
+// isolated answers a file of the store on the hub's own origin as an inert one: a board's scripts run, if at all, in
+// a sandbox of an opaque origin (no cookies, no storage, no calls with the person's session), and nothing is sniffed
+// into another type.
+func isolated(w http.ResponseWriter) http.ResponseWriter { return &isolatedWriter{ResponseWriter: w} }
+
+type isolatedWriter struct {
+	http.ResponseWriter
+	done bool
+}
+
+func (i *isolatedWriter) WriteHeader(code int) {
+	if !i.done {
+		i.done = true
+		h := i.Header()
+		h.Set("Content-Type", safeType(h.Get("Content-Type")))
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", "sandbox allow-scripts allow-popups allow-forms allow-modals; frame-ancestors 'self'")
+		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		if h.Get("Cache-Control") == "" {
+			h.Set("Cache-Control", "private, no-cache")
+		}
+	}
+	i.ResponseWriter.WriteHeader(code)
+}
+
+func (i *isolatedWriter) Write(b []byte) (int, error) {
+	if !i.done {
+		i.WriteHeader(http.StatusOK)
+	}
+	return i.ResponseWriter.Write(b)
+}
+
+func (i *isolatedWriter) Flush() {
+	if f, ok := i.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
 }

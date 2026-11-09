@@ -208,6 +208,15 @@ func TestDesignTeamEditsTheStoreThroughTheHubWithTheMachineOff(t *testing.T) {
 	if r := mate.Do("GET", base+"/f/Main.dc.html", nil); r.Code != 200 || !strings.Contains(string(r.Body), "store v1") {
 		t.Fatalf("the mate reads the board: %s", r)
 	}
+	if r := mate.Do("GET", base+"/f/Main.dc.html", nil); !strings.HasPrefix(r.Header.Get("Content-Security-Policy"), "sandbox") ||
+		strings.Contains(r.Header.Get("Content-Security-Policy"), "allow-same-origin") || r.Header.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("a board on the hub's origin is not sandboxed: %v", r.Header)
+	}
+	// A project the hub has no row for stays the machines': nothing of it through the hub.
+	put("ghost/project/Main.dc.html", `<html>ghost</html>`)
+	if r := mate.Do("PUT", "/m/"+a.MachineID+"/api/platform/design/store/ghost/file/project/x.html", "x", "X-Store-Base", "0"); r.Code != 404 {
+		t.Fatalf("a write into an unrecorded project: %s", r)
+	}
 
 	file := base + "/file/project/Main.dc.html"
 	var w struct{ Rev, Version int64 }
