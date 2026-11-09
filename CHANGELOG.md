@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A space owner's sidebar no longer merges the chats of every machine of the space: the list, the search and the page's
+  first machine are the person's own machines; an administered machine is named under `others` and shows its own list
+  only when picked. `POST /api/machines/{id}/owner` hands a machine registered by an admin to the member it is for,
+  with its copied chats (#57, HRN-890).
 - The agent asks the runtime for its chat list again (after 30 s, doubling up to 5 min) while none came: a runtime
   too busy to make the list in its budget answered nothing, and the backfill to the cluster waited for the next link
   — chats stayed not caught up for an hour and more on a loaded machine (HRN-879).
