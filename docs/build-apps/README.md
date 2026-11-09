@@ -91,6 +91,8 @@ flowchart TD
 6. [Debugging](06-debugging.md): the development loop, what is picked up when, limits, every error code.
 7. [Sharing](07-sharing.md): versions, channels, the team's catalog, the public catalog, links, evals as a gate.
 8. [A worked example](08-worked-example.md): `standup` from start to finish.
+9. [Compatibility](09-compatibility.md): what stays stable across updates.
+10. [Sign-in](10-auth.md): who calls your backend — the platform token, corporate SSO, OAuth, and every refused sign-in.
 
 The [reference](../apps.md) has every field and every call.
 

@@ -720,9 +720,13 @@ func callAppTool(ctx context.Context, d deps, reg *apps.Registry, appID, tool st
 	if decl := pkg.MCP[server]; decl.Connection != "" {
 		return callConnectionTool(ctx, mcpFor(d), reg.ConnectionGranted(appID, decl.Connection), decl, name, args)
 	}
-	srv, missing := pkg.MCP[server].Filled(revealApp(safeFor(d).store.Local, appID, pkg.MCP[server].Secrets()))
+	decl := pkg.MCP[server]
+	srv, missing := decl.Filled(revealApp(safeFor(d).store.Local, appID, decl.Secrets()))
 	if len(missing) > 0 {
 		return nil, &apps.BridgeError{Code: apps.CodeHostUnavailable, Message: apps.ToolRefused, Detail: "the app waits for a secret"}
 	}
-	return apps.CallTool(ctx, srv, name, args)
+	if decl.Auth != nil && decl.Auth.Type == apps.AuthOAuth {
+		return callAppOAuthTool(ctx, mcpFor(d), appID, server, decl, srv, name, args)
+	}
+	return callWithAppToken(ctx, appTokensOf(d), appID, server, decl, srv, name, args)
 }

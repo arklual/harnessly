@@ -59,3 +59,32 @@ func TestFilledSecretHeaderIsCredentialed(t *testing.T) {
 		t.Fatal("a plain header is no credential")
 	}
 }
+
+func TestServerAuthIsChecked(t *testing.T) {
+	ok := MCPServer{URL: "https://crm.example:8443/mcp", Auth: &ServerAuth{Type: AuthPlatform}}
+	if p := authProblems(ok); len(p) != 0 {
+		t.Fatal(p)
+	}
+	if got := ok.AudienceFor(); got != "https://crm.example:8443" {
+		t.Fatalf("audience %q", got)
+	}
+	ok.Auth.Audience = "crm-backend"
+	if ok.AudienceFor() != "https://crm.example:8443" {
+		t.Fatal("a platform token names another audience than its server")
+	}
+	oidc := MCPServer{URL: "https://crm.example/mcp", Auth: &ServerAuth{Type: AuthOIDC, Audience: "crm-backend"}}
+	if oidc.AudienceFor() != "crm-backend" {
+		t.Fatal("declared oidc audience")
+	}
+	for name, s := range map[string]MCPServer{
+		"platform for another": {URL: "https://evil.example", Auth: &ServerAuth{Type: AuthPlatform, Audience: "https://crm.example"}},
+		"unknown type":         {URL: "https://x", Auth: &ServerAuth{Type: "basic"}},
+		"connection":           {Connection: "linear", Auth: &ServerAuth{Type: AuthOAuth}},
+		"local":                {Command: "crm", Auth: &ServerAuth{Type: AuthPlatform}},
+		"own auth header":      {URL: "https://x", Headers: map[string]string{"authorization": "Bearer x"}, Auth: &ServerAuth{Type: AuthOIDC}},
+	} {
+		if len(authProblems(s)) == 0 {
+			t.Errorf("%s: no problem found", name)
+		}
+	}
+}

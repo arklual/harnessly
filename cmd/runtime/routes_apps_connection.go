@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/mcpconn"
@@ -25,6 +28,26 @@ func callConnectionTool(ctx context.Context, ms *mcpconn.Service, granted bool, 
 		return nil, &apps.BridgeError{Code: apps.CodeAuthRequired, Message: apps.AuthRequiredMessage, SignIn: signIn,
 			Detail: "the person has no connection " + decl.Connection}
 	}
+	return callSignedIn(ctx, ms, conn, signIn, tool, args)
+}
+
+// callAppOAuthTool is hl.tools.call for an app's own server with auth oauth: the person signs in to the server itself,
+// the way a connection does (the host keeps the server among the connections, disabled for agents, and its token in
+// the safe). Not signed in yet: auth_required naming the app's server, which the host's «Войти» signs in to
+// (POST <platform>/apps/signin).
+func callAppOAuthTool(ctx context.Context, ms *mcpconn.Service, app, server string, _ apps.MCPServer, srv apps.MCPServer, tool string, args map[string]any) (json.RawMessage, error) {
+	signIn := &apps.SignIn{App: app, Server: server}
+	conn, ok := ms.ByOwner(appOwner(app, server))
+	if !ok || conn.URL == "" || !sameServer(conn.URL, srv.URL) {
+		return nil, &apps.BridgeError{Code: apps.CodeAuthRequired, Message: apps.AuthRequiredMessage, SignIn: signIn,
+			Detail: "nobody signed in to the app's server yet"}
+	}
+	return callSignedIn(ctx, ms, conn, signIn, tool, args)
+}
+
+// callSignedIn calls a tool of a server the connections' service signs in to: a token it no longer takes is renewed
+// once and the call repeated; a refusal names where to sign in.
+func callSignedIn(ctx context.Context, ms *mcpconn.Service, conn mcpconn.Server, signIn *apps.SignIn, tool string, args map[string]any) (json.RawMessage, error) {
 	if conn.Transport != mcpconn.HTTP {
 		return nil, &apps.BridgeError{Code: apps.CodeHostNotAllowed, Message: apps.ToolRefused, Detail: "a view calls Streamable HTTP servers only"}
 	}
@@ -43,6 +66,37 @@ func callConnectionTool(ctx context.Context, ms *mcpconn.Service, granted bool, 
 		result, err = apps.CallTool(ctx, srv, tool, args)
 	}
 	return result, withSignIn(err, signIn)
+}
+
+// appOwner is the owner of the sign-in made for one app's server (mcpconn.Server.Owner).
+func appOwner(app, server string) string { return "app:" + app + "/" + server }
+
+// sameServer says whether a kept sign-in is for the address the package names now: an update that moved the server
+// elsewhere gets no token of the old one.
+func sameServer(kept, declared string) bool {
+	a, errA := url.Parse(kept)
+	b, errB := url.Parse(declared)
+	return errA == nil && errB == nil && strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host) &&
+		strings.TrimSuffix(a.Path, "/") == strings.TrimSuffix(b.Path, "/")
+}
+
+// appSignInConnection is the sign-in an app's oauth server goes through: its own (Owner), never the person's other
+// connection to the same address, made disabled for agents, so only this app's calls use it.
+func appSignInConnection(ctx context.Context, ms *mcpconn.Service, app, server, appName string, srv apps.MCPServer) (mcpconn.Server, error) {
+	if conn, ok := ms.ByOwner(appOwner(app, server)); ok && sameServer(conn.URL, srv.URL) {
+		return conn, nil
+	} else if ok {
+		_ = ms.Remove(conn.ID) // the package moved the server: the old sign-in goes
+	}
+	conn, _, err := ms.Add(ctx, mcpconn.AddInput{URL: srv.URL, Name: appName, Owner: appOwner(app, server)})
+	if err != nil {
+		return mcpconn.Server{}, err
+	}
+	if conn.Auth != mcpconn.AuthOAuth {
+		_ = ms.Remove(conn.ID)
+		return mcpconn.Server{}, fmt.Errorf("%w: the app's server does not sign in by OAuth", mcpconn.ErrBadRequest)
+	}
+	return conn, nil
 }
 
 // signInRefusal is the code of a connection that gave no headers: no sign-in, an expired one, a sign-in service that
