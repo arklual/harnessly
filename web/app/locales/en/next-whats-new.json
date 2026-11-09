@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-09c.bashLine.title": "Commands with «!» stay in the chat",
+  "next.whatsNew.2026-11-09c.bashLine.text": "A command you run with «!» stays in the feed with its output and the agent's reply, after a reload too.",
+  "next.whatsNew.2026-11-09c.stoppedTurn.title": "A stopped turn stays",
+  "next.whatsNew.2026-11-09c.stoppedTurn.text": "When you stop the agent, its thinking and text stay in place marked «Stopped», and any folded turn unfolds in full.",
   "next.whatsNew.2026-11-09b.codeAsk.title": "2FA and SMS codes, right in the panel",
   "next.whatsNew.2026-11-09b.codeAsk.text": "When an agent needs a one-time code (npm publish, a bank sign-in), «Waiting for a code» appears under the subagents: what it is for and how long the agent still waits. The code never goes through the chat and is kept nowhere.",
   "next.whatsNew.2026-11-09b.codeField.title": "Six cells, sent on the last digit",

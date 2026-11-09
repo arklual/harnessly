@@ -65,11 +65,17 @@ const CodeBlock = ({ lang, text }: { lang: string; text: string }) => {
   return (
     <div className="hx-code" data-collapsed={long ? String(!open) : undefined}>
       <div className="hx-code__head">
-        <span>{lang || t('next.code.text')}</span>
+        <span className="hx-code__lang">{lang || t('next.code.text')}</span>
         <span className="hx-spacer" />
-        <button type="button" className="hx-code__copy" data-copied={copied || undefined} onClick={copy}>
+        <button
+          type="button"
+          className="hx-code__copy"
+          data-copied={copied || undefined}
+          aria-label={copied ? t('next.code.copied') : t('next.code.copy')}
+          onClick={copy}
+        >
           <Icon name={copied ? 'check' : 'copy'} size="sm" />
-          {copied ? t('next.code.copied') : t('next.code.copy')}
+          <span className="hx-code__copy-text">{copied ? t('next.code.copied') : t('next.code.copy')}</span>
         </button>
       </div>
       <div className="hx-code__body">
