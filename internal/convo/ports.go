@@ -278,6 +278,11 @@ type Deps struct {
 	// It answers the id of the first that is not, or "". nil: no app can be turned on (refused{unsupported}).
 	AppsOK func(ids []string) string
 
+	// AppsLive says whether the running agent of a conversation takes its apps changed to ids as it runs (HRN-975): the
+	// tools of the apps it did not start with come to it live, their words on its next turn. false (or nil) stops an
+	// agent at rest, and the next message brings it back with the apps.
+	AppsLive func(rec wire.Conversation, ids []string) bool
+
 	// AlwaysApps are the apps a new chat starts with: the installed ones that ask to be on in every chat. nil or
 	// empty: a new chat has none.
 	AlwaysApps func() []string

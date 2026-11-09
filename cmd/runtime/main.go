@@ -475,6 +475,8 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	liveBrowser := newLiveBrowser(d)
 	defer liveBrowser.Close()
 	f.Add(liveBrowserRoutes(d, liveBrowser)...)
+	// Before the JSON routes: the GET stream of the apps' MCP server shares the MCP route's path (HRN-975).
+	f.Add(appToolStreamRoutes(d)...)
 	for _, group := range routeGroups {
 		f.Add(f.AsRoutes(group(d)...)...)
 	}
