@@ -577,7 +577,7 @@ func run(ctx context.Context, cfg gate.Config) error {
 	var alone *standalone
 	standaloneSlots = nil
 	if cfg.Standalone() {
-		standaloneSlots = listenPreviewSlots(cfg.Listen, portOf(cfg.Listen))
+		standaloneSlots = listenPreviewSlots(cfg.Listen, portOf(cfg.Listen), cfg.DataDir)
 		if portOf(cfg.Listen) == 0 {
 			cfg.Listen = ln.Addr().String()
 		}
