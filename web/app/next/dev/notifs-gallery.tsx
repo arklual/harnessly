@@ -515,7 +515,7 @@ const Gallery = () => {
           const typed = typeof value === 'string' ? value : (value as { text?: unknown }).text;
           if (typeof typed === 'string' && looksSecret(typed)) return SLOT_ANSWER.secret;
           const item = live.find((i) => i.sample === notice.id);
-          if (item) void settle(item, JSON.stringify(value));
+          if (item) void settle(item, `Ответили: ${notice.title}`);
           return SLOT_ANSWER.ok;
         }}
         onSlotDismiss={async (notice) => {
