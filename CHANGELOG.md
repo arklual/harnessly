@@ -34,6 +34,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A person's Claude profile syncs through the hub's store (HRN-883, `RUNTIME_PROFILE_SYNC=hub`, `docs/hub/store.md`):
+  one room per person (`profile-<user id>`, or design-sync's room by `HUB_STORE_PROFILE_ROOMS`), sealed on the machine
+  with the room key the hub's safe keeps; design-sync's key is taken over from its identity once. Secrets never go in:
+  `.gitconfig`, glab's config, `~/.config/ticksly` and the settings' token-like environment variables stay on the
+  machine. The runtime installs the plugins the settings enable, as design-sync's profile agents did.
 - The search over the chats, the sidebar's projects and favorites, and the turns a rewind left behind open from the
   cluster's and the hub's copy, with the machine off too: the hub serves `…/history/search`, `…/history/sidebar` (one
   document per person, written on its revision) and `…/history/conversations/<id>/rewinds/<n>/turns`, as the gateway

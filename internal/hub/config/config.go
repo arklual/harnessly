@@ -318,6 +318,10 @@ type StoreConfig struct {
 	// LegacySpace (HUB_STORE_LEGACY_SPACE, a space's slug) is the space whose collections are the rooms of a store
 	// that served one place (`design`, not `design-<space>`): how a design-sync center's library becomes a space's.
 	LegacySpace string
+	// ProfileRooms (HUB_STORE_PROFILE_ROOMS=person@example.org=profile-sergey,<user id>=profile-rsk) are the rooms a
+	// design-sync center kept people's Claude profiles in, by the person's email or id: their machines sync those
+	// rooms instead of profile-<user id> (HRN-883). Keys are lower case.
+	ProfileRooms map[string]string
 }
 
 // StorageS3 says the hub keeps its files in an S3-compatible bucket (HUB_STORAGE=s3), not in its data folder.
@@ -1028,6 +1032,19 @@ func ParsePairs(raw string) (map[string]string, error) {
 	return out, nil
 }
 
+// validRoomName is a store room's name (filestore.ValidRoom): lowercase letters, digits, dashes, at most 64.
+func validRoomName(room string) bool {
+	if room == "" || len(room) > 64 {
+		return false
+	}
+	for _, c := range room {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
 // loadStore reads HUB_STORE_*: the store reuses the hub's database and bucket unless told otherwise.
 func (c *Config) loadStore(get func(string) string, def func(string, string) string, bad func(string, ...any)) {
 	switch strings.ToLower(def("HUB_STORE", "on")) {
@@ -1039,6 +1056,22 @@ func (c *Config) loadStore(get func(string) string, def func(string, string) str
 	}
 	c.Store.Dir = def("HUB_STORE_DIR", filepath.Join(c.DataDir, "store"))
 	c.Store.LegacySpace = strings.TrimSpace(get("HUB_STORE_LEGACY_SPACE"))
+	if raw := strings.TrimSpace(get("HUB_STORE_PROFILE_ROOMS")); raw != "" {
+		c.Store.ProfileRooms = map[string]string{}
+		for _, pair := range strings.Split(raw, ",") {
+			pair = strings.TrimSpace(pair)
+			at := strings.LastIndex(pair, "=")
+			who, room := "", ""
+			if at > 0 {
+				who, room = strings.ToLower(strings.TrimSpace(pair[:at])), strings.TrimSpace(pair[at+1:])
+			}
+			if who == "" || !strings.HasPrefix(room, "profile-") || !validRoomName(room) {
+				bad("HUB_STORE_PROFILE_ROOMS must be <email or user id>=profile-<name>,…")
+				break
+			}
+			c.Store.ProfileRooms[who] = room
+		}
+	}
 	switch raw := get("HUB_STORE_DATABASE_URL"); {
 	case raw != "":
 		c.Store.DatabaseURL = raw

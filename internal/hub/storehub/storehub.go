@@ -71,6 +71,8 @@ type Store struct {
 	log    *slog.Logger
 	now    func() time.Time
 	legacy string // the space id whose rooms are bare kinds; "" for none
+	// profileRooms are design-sync's profile rooms by a person's email or id (config.Store.ProfileRooms).
+	profileRooms map[string]string
 
 	design Design
 
@@ -116,7 +118,7 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 		return nil, errors.New("store: no session key")
 	}
 	s := &Store{key: o.Key, db: o.DB, admit: o.Admit, log: o.Log, now: o.Now, machines: map[string]cachedMachine{},
-		design: o.Design, views: map[string]cachedView{}}
+		design: o.Design, views: map[string]cachedView{}, profileRooms: cfg.Store.ProfileRooms}
 	if s.log == nil {
 		s.log = slog.Default()
 	}
@@ -347,6 +349,13 @@ func (s *Store) authorize(r *http.Request, coll string) (filestore.Access, error
 		return filestore.Access{}, filestore.ErrUnauthorized
 	}
 	acc := filestore.Access{Member: memberName(m), Room: s.Room(spaceID, coll)}
+	if coll == filestore.KindProfile {
+		room, err := s.ProfileRoom(r.Context(), m.CreatedBy)
+		if err != nil {
+			return filestore.Access{}, err
+		}
+		acc.Room = room
+	}
 	if coll == filestore.KindDesign && s.design != nil {
 		if err := s.filter(r.Context(), m, &acc); err != nil {
 			return filestore.Access{}, err
@@ -358,6 +367,39 @@ func (s *Store) authorize(r *http.Request, coll string) (filestore.Access, error
 		}
 	}
 	return acc, nil
+}
+
+// users finds a person (the hub's store.Store); the store needs it only to read HUB_STORE_PROFILE_ROOMS by email.
+type users interface {
+	UserByID(ctx context.Context, id string) (store.User, error)
+}
+
+// ProfileRoom is the room of a person's Claude profile (HRN-883): one per person, whatever space the machine is in,
+// so only that person's machines open it. A design-sync center's room the configuration names for the person (by
+// email or id, HUB_STORE_PROFILE_ROOMS) is kept; anyone else's is profile-<user id>. A machine nobody made has none.
+func (s *Store) ProfileRoom(ctx context.Context, userID string) (string, error) {
+	if userID == "" {
+		return "", filestore.ErrForbidden
+	}
+	if room, ok := s.profileRooms[strings.ToLower(userID)]; ok {
+		return room, nil
+	}
+	if len(s.profileRooms) > 0 {
+		if u, ok := s.db.(users); ok {
+			usr, err := u.UserByID(ctx, userID)
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				return "", err
+			}
+			if room, ok := s.profileRooms[strings.ToLower(strings.TrimSpace(usr.Email))]; ok && usr.Email != "" {
+				return room, nil
+			}
+		}
+	}
+	room := filestore.KindProfile + "-" + userID
+	if !filestore.ValidRoom(room) {
+		return "", filestore.ErrForbidden
+	}
+	return room, nil
 }
 
 // PersonName is the name of a person's user areas in the apps collection: not their id, which a file name would show

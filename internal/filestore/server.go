@@ -151,6 +151,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET "+prefix+"/leases", s.room(s.leases))
 	mux.HandleFunc("POST "+prefix+"/leases", s.room(s.leaseTake))
 	mux.HandleFunc("POST "+prefix+"/leases/release", s.room(s.leaseRelease))
+	mux.HandleFunc("GET "+prefix+"/keys", s.room(s.keys))
 	return mux
 }
 
@@ -439,6 +440,36 @@ func (s *Server) snapshot(w http.ResponseWriter, r *http.Request, c caller) {
 }
 
 // leases lists the live leases of the room.
+// keys lists the room key as wrapped for each member of a profile room (design-sync's machines, HRN-883): a machine of
+// the person that still has a design-sync identity opens the one wrapped for it and keeps the key in the hub's safe.
+// Each is sealed to its member's age identity, so the list gives nothing to anyone else.
+func (s *Server) keys(w http.ResponseWriter, r *http.Request, c caller) {
+	if r.PathValue("collection") != KindProfile {
+		http.NotFound(w, r)
+		return
+	}
+	ms, err := c.store.meta.Members(r.Context())
+	if err != nil {
+		http.Error(w, "cannot read members", http.StatusInternalServerError)
+		return
+	}
+	out := WrappedKeys{Keys: []WrappedKey{}}
+	for _, m := range ms {
+		if !m.HasKey {
+			continue
+		}
+		k, err := c.store.meta.Key(r.Context(), m.Name)
+		if err != nil {
+			http.Error(w, "cannot read keys", http.StatusInternalServerError)
+			return
+		}
+		if k != "" {
+			out.Keys = append(out.Keys, WrappedKey{Member: m.Name, Wrapped: k})
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 func (s *Server) leases(w http.ResponseWriter, r *http.Request, c caller) {
 	ls, err := c.store.meta.Leases(r.Context(), time.Now().UnixMilli())
 	if err != nil {
