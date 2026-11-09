@@ -168,6 +168,8 @@ func ApplyBackfill(ctx context.Context, db *store.DB, o Owner, f hubproto.Histor
 }
 
 func applyEvent(ctx context.Context, q store.Q, o Owner, ch string, raw json.RawMessage, seq int64, now time.Time) error {
+	// Nothing is stored with a secret in it: the gateway's rules, before anything is read from the event (redact.go).
+	raw, _ = RedactSecrets(raw)
 	e, ok := object(raw)
 	if !ok {
 		return nil

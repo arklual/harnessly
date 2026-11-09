@@ -24,6 +24,12 @@ Nothing is sent before the hub's `history.start`. The owner of what a machine se
 never anything a frame says. `HUB_HISTORY=off` switches it off: the hub subscribes to nothing and the workspace asks the
 home machine, as before.
 
+## Secrets
+
+Nothing is stored with a secret in it: every event is cut with the rules of the cluster's gateway
+(llm-platform `src/lib/efficiency/redact-line.ts`) before it is read — the same token shapes, the same placeholders
+(`[скрыто: <kind>]`), the same order (`internal/hub/history/redact.go`, its test holds the gateway's cases).
+
 ## Tables
 
 `history_conversations` (a chat per machine: its record, revision, the cursor of its walk), `history_turns`,
