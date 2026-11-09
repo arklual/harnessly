@@ -54,4 +54,49 @@ first. A file that changes while the pack is written fails the export instead of
 Importing the same pack again changes nothing: the library remembers (`<library>/.pack-imports.json`) which project a
 pack's project became, even after it was edited here. Nothing goes out to the network.
 
-Not in this stage: buttons in the interface, taking a folder of projects as a unit, a pack in the hub's shared storage.
+Not in this stage: buttons in the interface, taking a folder of projects as a unit, a pack in the hub's shared storage. The pack carries no `.owner.json` (a hidden file stays out), so an imported project has no recorded owner.
+
+## Перенос на другой инстанс
+
+Пошагово, для человека. Старый инстанс — тот, где проекты; новый — куда их переносят (в том числе в закрытой сети).
+
+1. **Выгрузить** на старом (папки по умолчанию подходят, если не заданы иные):
+   `harnessly design pack export <проект> [<проект> …] --out portable.tar.gz`
+   (`--all` — вся библиотека; `--kit <id>[@версия]` — кит отдельно). Команда печатает проекты, киты и sha256 пакета.
+   Если у кита есть файлы с ограниченной лицензией (корпоративный шрифт), она назовёт их и остановится: запустить ещё раз
+   с `--accept-restricted`, когда это разрешено.
+2. **Перенести файл** любым разрешённым способом (флешка, внутренняя шара). Это один файл; открывать его не нужно.
+3. **Проверить** на новом, ничего не записывая:
+   `harnessly design pack import portable.tar.gz --dry-run`
+   Отчёт: каждый кит — `added`, `unchanged` или `conflict`; каждый проект — `added`, `renamed` (id занят, будет `id-2`)
+   или `unchanged`; предупреждения (проект на ките, которого нет ни в пакете, ни здесь).
+4. **Загрузить**: `harnessly design pack import portable.tar.gz`. Повторная загрузка того же файла ничего не меняет.
+5. Если рантайм на новом инстансе уже запущен, проект появится в библиотеке сам (папка библиотеки читается с диска);
+   киты читаются из папки китов при открытии проекта.
+
+Папки: `--library DIR` и `--kits DIR`, иначе `$RUNTIME_DESIGN_LIBRARY_DIR` (или `design-artifacts` в
+`$RUNTIME_WORKSPACE_DIR`) и `$RUNTIME_DESIGN_KITS_DIR` (или `design-kits` в папке данных).
+
+### Конфликт версии кита
+
+`conflict` значит: версия кита с этим id уже стоит на новом инстансе с другим содержимым, а версия не меняется.
+Импорт отказывается целиком и ничего не пишет; отчёт говорит, сколько файлов добавлено, изменено и убрано. Что делать:
+
+- обычно правильно **выпустить кит новой версией** на старом инстансе (`design kit` — версия растёт, проект
+  перезакрепляется) и выгрузить пакет заново;
+- если нужны обе копии, поставить кит из пакета под другим id: достать его из пакета (`tar -xzf portable.tar.gz
+  kits/<id>/<версия>.kit.tar.gz`) и `harnessly design kit import <файл> --as-id <новый-id>`, затем закрепить проект на нём;
+- версию на новом инстансе молча заменять нельзя: проекты, закреплённые на ней, поменяют вид.
+
+### Запасной путь (без `pack`)
+
+Работает на любой версии, где есть `kit export|import`; `pack` его заменяет. Проверено: «Весь проект» и «ZIP проекта»
+для этого **не годятся** — импорт архива «Весь проект» отказывается («в проекте нет досок `*.dc.html`»), а «ZIP проекта»
+теряет `meta/`: закрепление на ките, id страниц, заметки.
+
+1. Кит, на старом: `harnessly design kit export <id> --version <V> --out kit.tar.gz`.
+2. Кит, на новом: `harnessly design kit import kit.tar.gz` (родителей из `requires` ставить первыми).
+3. Проект, на старом: `tar -C <библиотека> -czf p.tgz --exclude='.*' <id>`.
+4. Проект, на новом: `tar -C <библиотека> -xzf p.tgz`. Если такой id уже занят, сначала переименовать папку в архиве
+   или распаковать во временную папку и переложить. Закрепление, id страниц и заметки живут в `meta/`, поэтому
+   папка копируется целиком.
