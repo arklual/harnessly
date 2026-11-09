@@ -86,6 +86,7 @@ import { usePhone } from '@/next/ui/use-media';
 import Sidebar from '@/next/features/sidebar/sidebar';
 import { useSidebarApps } from '@/next/bindings/use-sidebar-apps';
 import AppMainPage from '@/next/bindings/app-main';
+import AppAboutPage from '@/next/bindings/app-page';
 import AppDocPage from '@/next/bindings/app-doc';
 import AppsListPage from '@/next/bindings/apps-list';
 import HelpPage from '@/next/bindings/help';
@@ -990,6 +991,7 @@ const Shell = ({ owner }: IShellProps) => {
         route.kind !== ROUTE.help &&
         route.kind !== ROUTE.learn &&
         route.kind !== ROUTE.app &&
+        route.kind !== ROUTE.appAbout &&
         route.kind !== ROUTE.appDoc &&
         route.kind !== ROUTE.kit &&
         route.kind !== ROUTE.settings && (
@@ -1115,6 +1117,14 @@ const Shell = ({ owner }: IShellProps) => {
         />
       )}
       {route.kind === ROUTE.learn && <LearnPage onOpenDrawer={() => setDrawerOpen(true)} />}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.appAbout && model.active && (
+        <AppAboutPage
+          key={`${model.active}/${route.id}`}
+          machine={model.active}
+          id={route.id}
+          onOpenDrawer={() => setDrawerOpen(true)}
+        />
+      )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.app && model.active && (
         <AppMainPage
           key={`${route.id}/${route.chat ?? ''}/${tabs.activeId}`}
