@@ -2,6 +2,8 @@ package proxy
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -107,12 +109,20 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 			httpx.WriteError(w, r, httpx.Invalid("sha256", "64 hex digits"))
 			return
 		}
-		if err := u.PutBlob(ctx, m.SpaceID, filestore.KindUploads, name, http.MaxBytesReader(w, r.Body, filestore.MaxFileSize)); err != nil {
+		// The bytes are hashed here, all of them, whether the store had them already or not: only bytes that hash to the
+		// name make the person their owner.
+		h := sha256.New()
+		body := io.TeeReader(http.MaxBytesReader(w, r.Body, filestore.MaxFileSize), h)
+		if err := u.PutBlob(ctx, m.SpaceID, filestore.KindUploads, name, body); err != nil {
 			if errors.Is(err, filestore.ErrBadRequest) {
 				httpx.WriteError(w, r, httpx.Invalid("body", "the bytes do not hash to the name, or are too big"))
 				return
 			}
 			s.fail(w, r, err)
+			return
+		}
+		if _, err := io.Copy(io.Discard, body); err != nil || hex.EncodeToString(h.Sum(nil)) != name {
+			httpx.WriteError(w, r, httpx.Invalid("body", "the bytes do not hash to the name, or are too big"))
 			return
 		}
 		if _, err := s.db.Exec(ctx, `INSERT INTO upload_owners (machine_id, sha256, owner_id, created_at) VALUES (?, ?, ?, ?)

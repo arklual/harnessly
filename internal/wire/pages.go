@@ -70,8 +70,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.Cmd(w, r, Op(strings.TrimPrefix(p, "cmd/")))
 	case p == "uploads":
 		s.Upload(w, r)
-	case p == "uploads/from-store":
-		s.UploadFromStore(w, r)
 	case strings.HasPrefix(p, "uploads/"):
 		rest := strings.TrimPrefix(p, "uploads/")
 		id, action, _ := strings.Cut(rest, "/")
@@ -405,8 +403,6 @@ func (s *Server) page(w http.ResponseWriter, r *http.Request, parts []string) {
 type Uploads struct {
 	Dir    string
 	Limits Limits
-	// FromStore reads an upload the page put into the hub's store (uploads_store.go); nil without a hub's store.
-	FromStore StoreFetcher
 
 	mu    sync.Mutex
 	busy  map[string]bool

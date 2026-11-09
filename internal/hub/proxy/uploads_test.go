@@ -65,6 +65,10 @@ func TestWorkspaceKeepsTheChatsUploadsInTheHub(t *testing.T) {
 	home, _ := w.s.DB.S().MachineByID(context.Background(), w.home)
 	member := w.s.SignIn("member@example.com")
 	w.owner.Join(home.SpaceID, member)
+	// Naming the owner's hash with other bytes makes nobody an owner of it.
+	if r := member.Do("PUT", base+"blobs/"+sha+q, []byte("other bytes")); r.Code == 204 {
+		t.Errorf("a member claims the owner's bytes with other ones: %s", r)
+	}
 	if r := member.Do("GET", base+"blobs/"+sha+q+"&type=image/png", nil); r.Code == 200 {
 		t.Errorf("a member reads the owner's upload by its hash: %s", r)
 	}

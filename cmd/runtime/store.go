@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"io"
 	"log/slog"
 	"os"
 	"strings"
@@ -14,11 +13,9 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/delivery"
-	"github.com/ly-solutions/harnessly/internal/filesync"
 	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/storelink"
-	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
 // storeOptions are what the runtime knows of where its store is (RUNTIME_STORE, docs/hub/store.md): a hub's machine
@@ -105,16 +102,3 @@ func keepDelivered(info delivery.Info) {
 	}()
 }
 
-// fromStore reads an upload the page put into the hub's store while the machine was off (HRN-879): the machine takes
-// its copy from its space's `uploads` collection when the queued message goes.
-func fromStore(ctx context.Context, sha string, w io.Writer) error {
-	l := linked.Load()
-	if l == nil || l.Kind() != storelink.KindHub {
-		return wire.ErrNoStoreBlob
-	}
-	err := l.Client(filestore.KindUploads).GetBlob(ctx, sha, w)
-	if errors.Is(err, filesync.ErrNoBlob) {
-		return wire.ErrNoStoreBlob
-	}
-	return err
-}

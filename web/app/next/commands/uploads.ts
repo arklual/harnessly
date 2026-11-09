@@ -112,9 +112,9 @@ export async function keepInHub(
 }
 
 /**
- * The attachments as the machine knows them: one kept in the hub is taken by the machine from there (the same bytes
- * answer the same upload, so asking again is safe) and named in the hub as the machine's upload. null when the machine
- * could not take one now: the message waits and goes again.
+ * The attachments as the machine knows them: one kept in the hub is read from there (the hub gives it only to the
+ * person who put it) and uploaded to the machine as any other file, which names it in the hub too. null when that
+ * cannot be done now: the message waits and goes again.
  */
 export async function takeKept(m: MachineId, attachments: readonly AttachmentRef[]): Promise<AttachmentRef[] | null> {
   const out: AttachmentRef[] = [];
@@ -125,24 +125,12 @@ export async function takeKept(m: MachineId, attachments: readonly AttachmentRef
       continue;
     }
     try {
-      const res = await fetch(machineApi(m).http('/uploads/from-store'), {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', [DEVICE_HEADER]: deviceId() },
-        body: JSON.stringify({ sha256: sha, name: a.name, type: a.mime }),
-      });
+      const res = await fetch(`${gatewayPath(`/uploads/blobs/${sha}`)}?machine=${encodeURIComponent(m)}`, { credentials: 'same-origin' });
       if (!res.ok) return null;
-      const ref = parsePage.upload(await res.json());
-      const id = UPLOAD_ID.exec(ref.id)?.[1];
-      if (id) {
-        void fetch(`${gatewayPath(`/uploads/refs/${id}`)}?machine=${encodeURIComponent(m)}`, {
-          method: 'PUT',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sha256: sha, mime: ref.mime, name: ref.name, size: 0 }),
-        }).catch(() => undefined);
-      }
-      out.push(ref);
+      const file = new File([await res.blob()], a.name, { type: a.mime });
+      const sent = await uploadFile(m, file, () => undefined);
+      if (!sent.ok) return null;
+      out.push(sent.ref);
     } catch {
       return null;
     }

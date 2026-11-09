@@ -62,30 +62,20 @@ describe('the chat uploads in the hub', () => {
     expect(calls).toEqual([]);
   });
 
-  it('keeps a file of a machine that is off in the hub, and the machine takes it when it is back', async () => {
+  it('keeps a file of a machine that is off in the hub, and gives the machine its copy when it is back', async () => {
     const file = Object.assign(new Blob(['abc'], { type: 'image/png' }), { name: 'a.png' });
     const kept = await keepInHub('m-1' as never, file, () => undefined);
     expect(kept).toEqual({ ok: true, ref: { id: `hub:${SHA_OF_ABC}`, name: 'a.png', kind: 'image', mime: 'image/png' } });
     expect(uploadSrc('m-1' as never, { id: `hub:${SHA_OF_ABC}`, mime: 'image/png' })).toBe(
       `/api/acme/uploads/blobs/${SHA_OF_ABC}?machine=m-1&type=image%2Fpng`,
     );
-    calls = [];
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
-      calls.push({ url, method: init.method ?? 'GET', body: init.body });
-      if (url.includes('/from-store')) {
-        return new Response(JSON.stringify({ id: 'up_ABCDEFGHIJKLMNOP', name: 'a.png', kind: 'image', mime: 'image/png' }), { status: 200 });
-      }
-      return new Response(null, { status: 204 });
-    }));
-    const other = { id: 'up_QRSTUVWXYZ234567', name: 'b.txt', kind: 'file', mime: 'text/plain' } as const;
-    const taken = await takeKept('m-1' as never, [kept.ok ? kept.ref : (null as never), other]);
-    expect(taken?.map((a) => a.id)).toEqual(['up_ABCDEFGHIJKLMNOP', 'up_QRSTUVWXYZ234567']);
-    expect(calls[0].url).toBe('/api/v2/uploads/from-store?machine=m-1');
-    expect(JSON.parse(calls[0].body as string)).toEqual({ sha256: SHA_OF_ABC, name: 'a.png', type: 'image/png' });
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`PUT /api/acme/uploads/blobs/${SHA_OF_ABC}?machine=m-1`]);
   });
 
-  it('holds the message while the machine cannot take the file', async () => {
+  it('holds the message while the hub cannot give the file back', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 502 })));
     expect(await takeKept('m-1' as never, [{ id: `hub:${SHA_OF_ABC}`, name: 'a.png', kind: 'image', mime: 'image/png' }])).toBeNull();
+    const plain = { id: 'up_QRSTUVWXYZ234567', name: 'b.txt', kind: 'file', mime: 'text/plain' } as const;
+    expect(await takeKept('m-1' as never, [plain])).toEqual([plain]);
   });
 });
