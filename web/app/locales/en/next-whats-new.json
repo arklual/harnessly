@@ -541,5 +541,9 @@
   "next.whatsNew.2026-11-07za.machinePick.title": "Switch machines even when one is down",
   "next.whatsNew.2026-11-07za.machinePick.text": "A new chat starts on the first machine that answers, and the model and machine picker stays in the field. When none answers, the field says so.",
   "next.whatsNew.2026-11-07za.machineStatus.title": "The machine's status is always in the chat header",
-  "next.whatsNew.2026-11-07za.machineStatus.text": "Its icon shows even when all is well: hover it for the name and state."
+  "next.whatsNew.2026-11-07za.machineStatus.text": "Its icon shows even when all is well: hover it for the name and state.",
+  "next.whatsNew.2026-11-09k.kitCanvas.title": "A kit on one canvas",
+  "next.whatsNew.2026-11-09k.kitCanvas.text": "Every kit in the library has its own screen: a tree on the left, all components, layouts and icons on one canvas, search on ⌘K. On the right: parameters with a live preview, how to call it, insert into a board and send to chat.",
+  "next.whatsNew.2026-11-09k.kitInProject.title": "A project knows its kit",
+  "next.whatsNew.2026-11-09k.kitInProject.text": "The project bar shows the kit and its version, a slide from the kit has «Open in the kit» and «Show the layout», and the kit shows where each layout is used."
 }
