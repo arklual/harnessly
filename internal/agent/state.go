@@ -32,9 +32,13 @@ func IsLayoutStateName(name string) bool {
 	return name == "workspaces.json" || layoutStateName.MatchString(name)
 }
 
+// OrganizerFile is the person's pins and projects: the cluster's too (HRN-882), changed while the machine is off.
+const OrganizerFile = "ticksly-organizer.json"
+
 // IsClusterOwnedName: files nothing on the machine writes but the cluster's own routes.
 func IsClusterOwnedName(name string) bool {
-	return name == "quick-prompts.json" || name == "sidebar-items.json" || name == "keybindings.json" || messageHistoryName.MatchString(name)
+	return name == "quick-prompts.json" || name == "sidebar-items.json" || name == "keybindings.json" || name == OrganizerFile ||
+		messageHistoryName.MatchString(name)
 }
 
 const stateDebounce = 30 * time.Millisecond
