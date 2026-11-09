@@ -5,7 +5,8 @@
 // `IUploadSession`, so «Повторить» goes on from the bytes the machine has. XHR, because only it reports how much of a
 // chunk has left.
 import { deviceId } from '@/next/core/device';
-import { machineApi } from '@/next/core/net/machine';
+import { gatewayPath, machineApi } from '@/next/core/net/machine';
+import { appConfig } from '@/platform/config';
 import {
   DEVICE_HEADER,
   parsePage,
@@ -22,8 +23,41 @@ export const uploadSrc = (m: MachineId, item: { id: string }): string | null => 
   // A picture pasted into the agent's own terminal lives in the transcript itself.
   if (item.id.startsWith('data:image/')) return item.id;
   const id = UPLOAD_ID.exec(item.id)?.[1];
-  return id ? machineApi(m).http(`/uploads/${id}`) : null;
+  if (!id) return null;
+  // HRN-879: under a hub the upload is read from the hub's store (it sends the machine's copy on for older ones).
+  if (appConfig().centralUploads) return `${gatewayPath(`/uploads/files/${id}`)}?machine=${encodeURIComponent(m)}`;
+  return machineApi(m).http(`/uploads/${id}`);
 };
+
+/** The largest file the page hashes and puts into the hub's store: a hash needs the whole file in memory. */
+export const MIRROR_MAX_BYTES = 64 * 1024 * 1024;
+
+const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/**
+ * HRN-879. Puts what the machine took into the hub's store as well: the bytes under their sha256, then which upload of
+ * the machine they are. The chat then reads it from the hub, with the machine off too. Best effort: a failure leaves the
+ * upload on the machine only, as before, and is not the person's to see.
+ */
+export async function mirrorUpload(m: MachineId, file: Blob, ref: AttachmentRef): Promise<boolean> {
+  const id = UPLOAD_ID.exec(ref.id)?.[1];
+  if (!appConfig().centralUploads || !id || file.size > MIRROR_MAX_BYTES || typeof crypto === 'undefined' || !crypto.subtle) return false;
+  try {
+    const sha = hex(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+    const q = `?machine=${encodeURIComponent(m)}`;
+    const put = await fetch(`${gatewayPath(`/uploads/blobs/${sha}`)}${q}`, { method: 'PUT', body: file, credentials: 'same-origin' });
+    if (!put.ok) return false;
+    const named = await fetch(`${gatewayPath(`/uploads/refs/${id}`)}${q}`, {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sha256: sha, mime: ref.mime, name: ref.name, size: file.size }),
+    });
+    return named.ok;
+  } catch {
+    return false;
+  }
+}
 
 export const UPLOAD_FAILURE = {
   network: 'network',
@@ -265,6 +299,7 @@ export async function uploadFile(
       try {
         const ref = parsePage.upload(closed.body);
         session.id = null;
+        void mirrorUpload(m, file, ref);
         return { ok: true, ref };
       } catch {
         return { ok: false, code: UPLOAD_FAILURE.http };

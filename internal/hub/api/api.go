@@ -331,6 +331,9 @@ func New(o Options) (*Hub, error) {
 	if err := h.newStore(o); err != nil {
 		return nil, err
 	}
+	if h.Store != nil {
+		px.UseUploads(h.Store)
+	}
 
 	var page http.Handler
 	switch {

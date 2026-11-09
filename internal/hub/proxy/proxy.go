@@ -93,6 +93,7 @@ type Service struct {
 	gate    FeatureGate
 	web     fs.FS
 	history bool
+	uploads Uploads
 
 	mu         sync.Mutex
 	transports map[string]*http.Transport
