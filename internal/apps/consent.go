@@ -226,3 +226,56 @@ func (r *Registry) SetOff(id string, off bool) error {
 	list[i].Off = off
 	return r.write(list)
 }
+
+// LiveManifest is the manifest the install runs now: a dev install's folder as it is (the author edits it after the
+// install, and NeedsConsent reads it from there), any other install the manifest it was installed with. A dev folder
+// that cannot be read leaves the installed one.
+func (a Installed) LiveManifest() *Manifest {
+	if a.Dev {
+		if pkg, _ := CachedPackage(a.Dir); pkg != nil && pkg.Manifest != nil {
+			return pkg.Manifest
+		}
+	}
+	return a.Manifest
+}
+
+// AccessNow is everything the install reaches now, as the install screen lists it: what a click on it grants. It is
+// read from where NeedsConsent reads, so the screen never shows less than the consent asks for (HRN-913).
+func (a Installed) AccessNow() []Access {
+	pkg, _ := CachedPackage(a.Dir)
+	return AccessOf(a.LiveManifest(), pkg)
+}
+
+// WaitingAccess is what waits for the person's word: what an install kept off reaches beyond what was granted, or
+// what a waiting update adds; empty when nothing waits.
+func (a Installed) WaitingAccess() []Access {
+	switch {
+	case a.NeedsConsent():
+		granted := []string{}
+		if a.Grant != nil {
+			granted = a.Grant.Keys
+		} else if a.Dev && a.Wants != nil {
+			granted = a.Wants
+		}
+		return NewAccess(a.AccessNow(), granted)
+	case a.Pending != nil:
+		next, _ := CachedPackage(a.Pending.Dir)
+		return NewAccess(AccessOf(a.Pending.LiveManifest(), next), a.granted())
+	}
+	return []Access{}
+}
+
+// AccessCodes are the codes of a list, as the manifest writes them: what a line of the CLI names.
+func AccessCodes(list []Access) []string {
+	out := make([]string, 0, len(list))
+	for _, x := range list {
+		out = append(out, x.Code)
+	}
+	return out
+}
+
+// ConsentWhere says where the person gives the word an app waits for: only a click of theirs in the host's page, since
+// the CLI is every agent's too (HRN-849).
+func ConsentWhere(id string) string {
+	return "the person agrees in harnessly's page: «Приложения» → " + id + " → «Посмотреть доступы»"
+}

@@ -57,5 +57,8 @@
   "next.consentAsk.more": "{list} и ещё {n}",
   "next.consentAsk.allow": "Разрешить",
   "next.consentAsk.details": "Подробнее",
-  "next.consentAsk.later": "Не сейчас"
+  "next.consentAsk.later": "Не сейчас",
+  "next.consent.waitsTitle": "Ждёт вашего согласия на доступы",
+  "next.consent.updateWaits": "Версия {version} ждёт согласия на новые доступы",
+  "next.consent.whereHint": "Согласиться можно в «Приложениях»: карточка приложения → «Посмотреть доступы»."
 }

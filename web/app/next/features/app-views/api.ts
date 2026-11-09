@@ -175,6 +175,21 @@ export const consentApp = (
 export const declineApp = (m: MachineId, id: string): Promise<{ removed: boolean }> =>
   runtimeJson<{ removed: boolean }>(m, platformPath('/apps/decline'), postJson({ id }));
 
+/** One line a view reported (HRN-913): its console, an exception, a failed bridge call. */
+export interface IViewLogLine {
+  at: number;
+  level: 'error' | 'warn' | 'bridge';
+  text: string;
+}
+
+/** Hands what a view reported to the machine, where `harnessly app logs` and the runtime's log read it. */
+export const reportViewLog = (
+  m: MachineId,
+  id: string,
+  view: string,
+  lines: readonly IViewLogLine[],
+): Promise<unknown> => runtimeJson(m, platformPath('/apps/view-log'), postJson({ id, view, lines }));
+
 /** The switch of an app: off, it starts nowhere and its views' calls are refused at once. */
 export const switchApp = (m: MachineId, id: string, on: boolean): Promise<unknown> =>
   runtimeJson(m, platformPath('/apps/switch'), postJson({ id, on }));

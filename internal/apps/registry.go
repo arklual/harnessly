@@ -203,6 +203,20 @@ func (r *Registry) Get(id string) (Installed, error) {
 	return Installed{}, ErrNotInstalled
 }
 
+// Find is one installed app whatever its state: turned off, or waiting for the person's consent (Get skips those).
+func (r *Registry) Find(id string) (Installed, error) {
+	all, err := r.ListAll()
+	if err != nil {
+		return Installed{}, err
+	}
+	for _, a := range all {
+		if a.ID == id {
+			return a, nil
+		}
+	}
+	return Installed{}, ErrNotInstalled
+}
+
 // InstallOptions say how to install.
 type InstallOptions struct {
 	// Dev points the install at the folder instead of copying it.
@@ -540,6 +554,34 @@ func (r *Registry) PaneRef(text string) string {
 		if contains(v.Targets, TargetPane) {
 			return id + "/" + v.ID
 		}
+	}
+	return ""
+}
+
+// PaneWhyNot says why an app the text names opens no pane view, when the reason is the app's own state and not a wrong
+// name: it waits for the person's consent (with what it waits for and where to give it), or the person turned it off.
+// "" when the app is not installed or the reason is the view itself.
+func (r *Registry) PaneWhyNot(text string) string {
+	id, _, _ := strings.Cut(text, "/")
+	all, err := r.ListAll()
+	if err != nil {
+		return ""
+	}
+	for _, a := range all {
+		if a.ID != id {
+			continue
+		}
+		switch {
+		case a.NeedsConsent():
+			what := strings.Join(AccessCodes(a.WaitingAccess()), ", ")
+			if what == "" {
+				what = "what it reaches"
+			}
+			return id + " waits for the person's consent to its access: " + what + "; " + ConsentWhere(id)
+		case a.Off || a.Muted:
+			return id + " is turned off by the person: «Приложения» → " + id + " → «Включено»"
+		}
+		return ""
 	}
 	return ""
 }

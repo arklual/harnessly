@@ -299,3 +299,22 @@
     animation-duration: 1ms;
   }
 }
+/* The waiting access of an installed app, with «Разрешить» and «Отклонить» under it (HRN-913): in the card's details
+   and, centred, on the app's own page in place of its view. */
+.hx-consentblock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-3);
+}
+.hx-consentblock__h {
+  margin: 0;
+  color: var(--hx-fg-1);
+  font-size: var(--hx-text-md);
+  font-weight: var(--hx-weight-semibold);
+}
+.hx-consentblock--page {
+  width: min(520px, 100%);
+  margin: var(--hx-space-6) auto;
+  padding: var(--hx-space-5);
+  box-sizing: border-box;
+}

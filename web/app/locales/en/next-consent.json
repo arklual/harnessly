@@ -57,5 +57,8 @@
   "next.consentAsk.more": "{list} and {n} more",
   "next.consentAsk.allow": "Allow",
   "next.consentAsk.details": "Details",
-  "next.consentAsk.later": "Not now"
+  "next.consentAsk.later": "Not now",
+  "next.consent.waitsTitle": "Waits for your consent to its access",
+  "next.consent.updateWaits": "Version {version} waits for consent to new access",
+  "next.consent.whereHint": "You agree in Apps: the app's card → «Review access»."
 }
