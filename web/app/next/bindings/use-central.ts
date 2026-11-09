@@ -4,7 +4,8 @@ import { useEffect } from 'react';
 import { adoptParkedMessages } from '@/next/commands/messages';
 import { batch } from '@/next/core/store';
 import { pageClock } from '@/next/core/clock';
-import { applyConvSnapshot, importCentralFeed } from '@/next/stores/conversation';
+import { applyConvSnapshot, feedStore, importCentralFeed } from '@/next/stores/conversation';
+import { forgetResume } from '@/next/core/realtime/cursors';
 import {
   isMachineOff,
   keepsHistory,
@@ -54,6 +55,12 @@ export function useCentralFeed(machine: MachineId, conv: ConvId): boolean {
       batch(() => {
         // A machine that is off: the copy is the chat, stopped, with nothing queued on the machine.
         if (isMachineOff(machine)) {
+          // GitHub #35. The copy may not have the chat yet (a new one, a machine the cluster still names offline while
+          // the link only stalled): it does not wipe what the machine itself drew.
+          if (turns.length === 0 && entries.length === 0 && feedStore.get(conv)?.loaded) {
+            void adoptParkedMessages(machine, conv);
+            return;
+          }
           applyConvSnapshot(
             conv,
             machine,
@@ -71,6 +78,9 @@ export function useCentralFeed(machine: MachineId, conv: ConvId): boolean {
             },
             pageClock().now(),
           );
+          // The feed is the copy's now, not the machine's: the machine's next snapshot is a whole one, not the frames
+          // after a cursor of a feed that is no longer here (and that the chat cache would keep across F5).
+          forgetResume(machine, `conv:${conv}`);
           // What waits in the cluster for this machine (written on another device, or before a tab was closed).
           void adoptParkedMessages(machine, conv);
           return;
