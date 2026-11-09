@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-09k.appSignIn.title": "Apps say when a sign-in is needed",
+  "next.whatsNew.2026-11-09k.appSignIn.text": "When an app's server wants a sign-in, the app no longer fails with a bare «error»: it says whether to sign in, sign in again or ask for access, and names the connection to sign in to. The agent reads the same.",
   "next.whatsNew.2026-11-09c.bashLine.title": "Commands with «!» stay in the chat",
   "next.whatsNew.2026-11-09c.bashLine.text": "A command you run with «!» stays in the feed with its output and the agent's reply, after a reload too.",
   "next.whatsNew.2026-11-09c.stoppedTurn.title": "A stopped turn stays",

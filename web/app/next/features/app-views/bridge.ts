@@ -34,7 +34,11 @@ export type TBridgeCode =
   | 'host_unavailable'
   | 'invalid_params'
   | 'conflict'
-  | 'quota_exceeded';
+  | 'quota_exceeded'
+  | 'auth_required'
+  | 'auth_expired'
+  | 'auth_denied'
+  | 'idp_unreachable';
 
 const CODES: readonly string[] = [
   'permission_denied',
@@ -49,7 +53,29 @@ const CODES: readonly string[] = [
   'invalid_params',
   'conflict',
   'quota_exceeded',
+  'auth_required',
+  'auth_expired',
+  'auth_denied',
+  'idp_unreachable',
 ];
+
+/** The codes of a refused sign-in: the card of a view that did not start offers «Войти» on the first two. */
+export const AUTH_CODES: readonly TBridgeCode[] = ['auth_required', 'auth_expired', 'auth_denied', 'idp_unreachable'];
+
+/** Where a refused sign-in is mended (internal/apps/bridge.go SignIn): a connection, or an app's own server. */
+export interface ISignInHint {
+  connection?: string;
+  app?: string;
+  server?: string;
+}
+
+export const readSignIn = (v: unknown): ISignInHint | undefined => {
+  if (typeof v !== 'object' || v === null) return undefined;
+  const o = v as Record<string, unknown>;
+  const out: ISignInHint = {};
+  for (const k of ['connection', 'app', 'server'] as const) if (typeof o[k] === 'string') out[k] = o[k];
+  return Object.keys(out).length > 0 ? out : undefined;
+};
 
 /** A refusal or failure with the code a view sees as HarnesslyError.code. */
 export class BridgeError extends Error {

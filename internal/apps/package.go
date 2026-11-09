@@ -55,6 +55,9 @@ type MCPServer struct {
 	// catalog entry of that id: the address and the sign-in are the connection's, so a server with it names no url,
 	// headers or command. Nobody's token is in the package.
 	Connection string `json:"connection,omitempty"`
+	// Credentialed: the headers carry a credential (a secret the install keeps, a connection's token, the platform's
+	// token). A 401 to such a call is an expired sign-in, not a missing one. Set by the host, never read from a package.
+	Credentialed bool `json:"-"`
 }
 
 // connectionProblems is what is wrong with a server that names a connection: it is a remote one (http or sse) whose
