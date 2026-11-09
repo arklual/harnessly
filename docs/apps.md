@@ -502,7 +502,8 @@ Under a hub the team also travels through the space's `apps` collection of the h
 the platform: a machine whose team changed writes it to `team/state.json` (the catalog and the installs, no role) and
 the packages' archives to `team/archives/<id>/<version>.tgz`; every machine of the space applies the team it reads there
 as it applies the platform's snapshot (the newer `at` wins, every archive checked against its sum), with its own
-person's role (`member` when nobody told it one). An app installed for the space thus reaches a machine that was off or
+person's role, and only if it was told it is in that space (the store carries the apps, never the membership; a team
+dated more than five minutes ahead is refused). An app installed for the space thus reaches a machine that was off or
 joins later, whichever machine installed it. Only the machines of the space's owners (the hub's roles) may write the
 team's files; a team older than the store's is not written over it.
 

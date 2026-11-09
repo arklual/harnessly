@@ -126,6 +126,9 @@ func (r *Registry) PublishTeam(ctx context.Context, c TeamClient) error {
 	return errors.New("apps: the team in the store kept changing under the write")
 }
 
+// teamClockSkew is how far ahead of this machine's clock a team in the store may be.
+const teamClockSkew = 5 * time.Minute
+
 // maxStoredTeam bounds the team's file (the archives are not in it).
 const maxStoredTeam = 4 << 20
 
@@ -155,14 +158,16 @@ func (r *Registry) ApplyStoredTeam(ctx context.Context, c TeamClient, e filestor
 	if err != nil {
 		return nil, err
 	}
-	role := mine.Role
-	if role == "" {
-		role = RoleMember
+	// The store carries the team's apps, never the membership: a machine applies only the team of the space it was
+	// told it is in (the platform, or `harnessly app team set`), with its own role, and no team from the future,
+	// which would hold every later snapshot off as stale.
+	switch {
+	case mine.Space == "" || st.Space != mine.Space:
+		return nil, fmt.Errorf("apps: the store's team is of space %q, this machine is in %q", st.Space, mine.Space)
+	case st.At > now.Add(teamClockSkew).UnixMilli():
+		return nil, fmt.Errorf("apps: the store's team is from the future (%d)", st.At)
 	}
-	snap := TeamSnapshot{Space: st.Space, Role: role, At: st.At, Catalog: []SnapshotEntry{}, Installs: []SnapshotInstall{}}
-	if st.Space == "" {
-		snap.Role = ""
-	}
+	snap := TeamSnapshot{Space: mine.Space, Role: mine.Role, At: st.At, Catalog: []SnapshotEntry{}, Installs: []SnapshotInstall{}}
 	fetch := func(id, version string) ([]byte, error) {
 		if version == "" || statErr(r.catalogArchive(id, version)) == nil {
 			return nil, nil
