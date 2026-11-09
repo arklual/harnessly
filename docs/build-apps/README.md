@@ -93,6 +93,7 @@ flowchart TD
 8. [A worked example](08-worked-example.md): `standup` from start to finish.
 9. [Compatibility](09-compatibility.md): what stays stable across updates.
 10. [Sign-in](10-auth.md): who calls your backend — the platform token, corporate SSO, OAuth, and every refused sign-in.
+11. [Notices](11-notices.md): ask the person in the smart notice — choice, confirm, field, code, a view of your own; never secrets.
 
 The [reference](../apps.md) has every field and every call.
 
