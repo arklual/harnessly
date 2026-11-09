@@ -72,6 +72,7 @@ func TestDesignGuestLinksReadTheStoreWithTheMachineOff(t *testing.T) {
 	}
 	live := link(map[string]any{"rights": "view", "pages": []string{"Main.dc.html"}})
 	pinned := link(map[string]any{"rights": "view", "version": "pinned"})
+	whole := link(map[string]any{"rights": "view", "view": map[string]any{"pdf": true}})
 
 	// The author's machine goes off.
 	a.Close()
@@ -91,6 +92,11 @@ func TestDesignGuestLinksReadTheStoreWithTheMachineOff(t *testing.T) {
 	}
 	if r := open(pinned + "/f/Main.dc.html"); r.Code != 200 || !strings.Contains(string(r.Body), "store v1") {
 		t.Fatalf("pinned page with the machine off: %s", r)
+	}
+	// The deck's PDF a machine published reached the store: a guest downloads it with the machine off.
+	put("shop/.media/published/deck.pdf", "%PDF-1.4 from the store")
+	if r := open(whole + "/m/deck.pdf"); r.Code != 200 || !strings.Contains(string(r.Body), "from the store") {
+		t.Fatalf("the deck's PDF with the machine off: %s", r)
 	}
 
 	// The project changes in the store (a teammate's machine, the editor through the hub): the live link follows.

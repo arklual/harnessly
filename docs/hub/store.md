@@ -14,7 +14,7 @@ Every space has its own collections; a machine reaches only the ones of the spac
 
 | Collection | What it holds |
 | --- | --- |
-| `design` | the Sinopia library: projects, boards, artifacts. Hidden files do not sync, except a project's `.owner.json` and the shelves in `.folders/` |
+| `design` | the Sinopia library: projects, boards, artifacts. Hidden files do not sync, except a project's `.owner.json`, the shelves in `.folders/`, a project's published files for guests (`.media/published/<file>`: the deck's PDF, a video's MP4) and its PDF mark (`.media/pdf-auto`) |
 | `uploads` | files people put into a chat, pictures and attachments |
 | `files` | any other file an agent or a person keeps |
 | `handoff` | what one machine passes to another |

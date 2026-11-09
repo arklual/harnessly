@@ -56,6 +56,21 @@ was made on (`0` for a new file). A stale base answers `409 {"code":"conflict","
 write is a revision of the store under the person's e-mail and the machine `hub`, and every machine of the space takes
 it as it takes any other's.
 
+### The editor's saves and the deck's PDF
+
+The deck and video editor's saves of a recorded project in the store go to the hub, whether the machine the page runs
+over is on or not: `deck` settings, notes, patch, comments and the PDF switch, `video` settings, scene, overlay and
+comments (`designview.EditRoutes`). The hub checks the role in its tables, runs the runtime's own handler on a working
+copy of the project as the store has it (`<data>/design-view/edit`), and commits what changed on top of the revisions it
+read; a file changed meanwhile answers `409 {"code":"conflict"}`. Reading the deck's or video's state stays the
+machine's while it is on (it knows the recordings and exports running there) and is the hub's when it is off. A
+recording, an export, the model's tidy of notes and a slide from a kit need a live process and stay the machine's.
+
+A deck's PDF for guests is built by any machine of the space whose person may edit the deck, one at a time: the one
+holding the store's lease `pdf/<project>` (two minutes, refreshed while it builds). Whether the PDF is behind is the
+store's newest revision of what it is made of against the revision written beside it (`.media/published/deck.pdf.rev`),
+not the files' times. The published files sync, so the hub serves the PDF to guests with every machine off.
+
 ## A machine of a closed cluster
 
 An observe link (`AGENT_HUB_OBSERVE_FILE`) changes nothing of its machine, so by default it refuses the design

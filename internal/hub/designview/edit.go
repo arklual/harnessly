@@ -32,6 +32,7 @@ var EditRoutes = map[string]func(*design.API, *http.Request) design.Answer{
 	"deck/notes":     (*design.API).DeckNotes,
 	"deck/patch":     (*design.API).DeckPatch,
 	"deck/comments":  (*design.API).DeckComments,
+	"deck/pdf":       (*design.API).DeckPdf,
 	"video":          (*design.API).Video,
 	"video/settings": (*design.API).VideoSettings,
 	"video/scene":    (*design.API).VideoScene,

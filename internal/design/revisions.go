@@ -42,6 +42,14 @@ type Revisions interface {
 	Read(ctx context.Context, sha string) ([]byte, error)
 }
 
+// RevisionLeases is a store that keeps short claims too (HRN-881): a task one machine of the space does for all, as
+// the PDF of a deck, is done by the one that holds its lease. The lease lapses by itself when its holder stops
+// refreshing it.
+type RevisionLeases interface {
+	// TakeLease takes or refreshes the lease on key for chat: true when this machine holds it now.
+	TakeLease(ctx context.Context, key, chat string) (bool, error)
+}
+
 type revisionsBox struct{ r Revisions }
 
 // UseRevisions makes the store's revisions the library's history; nil goes back to the git history.
