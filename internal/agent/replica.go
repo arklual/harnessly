@@ -40,6 +40,11 @@ const (
 	// backfill of the cluster waited for the next link (an hour and more on a loaded machine, HRN-879).
 	replicaConvsWait    = 30 * time.Second
 	replicaConvsWaitMax = 5 * time.Minute
+	// replicaRetryWait is how long a chat whose page the runtime did not give waits before its backfill goes on from
+	// where it stopped, doubled up to replicaRetryWaitMax: a backfill runs when a link starts, and a chat cut by one
+	// busy answer stayed behind until the next link (HRN-879).
+	replicaRetryWait    = time.Minute
+	replicaRetryWaitMax = 15 * time.Minute
 )
 
 // evV2Events carries events `fromSeq`.. of one channel of one epoch.
@@ -88,6 +93,7 @@ type replica struct {
 	output    func(conv, entry string) (json.RawMessage, error)
 	pause     time.Duration
 	convsWait time.Duration // the first wait for the chat list (replicaConvsWait)
+	retryWait time.Duration // the first wait before a cut chat's backfill goes on (replicaRetryWait)
 
 	// The tool outputs the cluster's copy gets whole (replica_outputs.go).
 	outQ    chan outputJob
@@ -117,6 +123,7 @@ func newReplica(a *Agent) *replica {
 		askConvs:  func() {},
 		pause:     replicaPause,
 		convsWait: replicaConvsWait,
+		retryWait: replicaRetryWait,
 		chans:     map[string]*replicaChan{},
 		outQ:      make(chan outputJob, outputQueue),
 		outSeen:   map[string]int64{},
@@ -363,37 +370,54 @@ func (r *replica) current(generation int) bool {
 // backfill reads the pages of turns of the chats the cluster lacks and hands them over as `feed_reset` events, one chat at
 // a time with a pause between: the machine is somebody's working machine.
 func (r *replica) backfill(generation int, jobs []backfillJob) {
-	for _, job := range jobs {
+	wait := r.retryWait
+	for {
+		var cut []backfillJob
+		for _, job := range jobs {
+			if !r.current(generation) {
+				return
+			}
+			if rest := r.backfillChat(generation, job); rest != nil {
+				cut = append(cut, *rest)
+			}
+			time.Sleep(r.pause)
+		}
+		if len(cut) == 0 || wait <= 0 {
+			return
+		}
+		// The chats whose page did not come go on from where they stopped, a while later, while this backfill is the current one.
+		time.Sleep(wait)
 		if !r.current(generation) {
 			return
 		}
-		r.backfillChat(generation, job)
-		time.Sleep(r.pause)
+		Log("info", "backfill goes on with the chats a page stopped", F{"chats", strconv.Itoa(len(cut))})
+		jobs, wait = cut, min(wait*2, replicaRetryWaitMax)
 	}
 }
 
-func (r *replica) backfillChat(generation int, job backfillJob) {
+// backfillChat reads one chat's pages; what is left of it when the runtime did not give a page (nil when nothing is).
+func (r *replica) backfillChat(generation int, job backfillJob) *backfillJob {
 	ch := "conv:" + job.id
 	before := job.from
 	for page := 0; page < job.pages; page++ {
 		raw, err := r.pages(job.id, before, 100)
 		if err != nil {
 			Log("warn", "chat page not read for the cluster", F{"conv", job.id}, F{"error", err.Error()})
-			return
+			return &backfillJob{id: job.id, from: before, pages: job.pages - page, walk: job.walk}
 		}
 		var p struct {
 			Turns        []json.RawMessage `json:"turns"`
 			BeforeTurnID *string           `json:"beforeTurnId"`
 		}
 		if json.Unmarshal(raw, &p) != nil {
-			return
+			return nil
 		}
 		ev, ok := feedReset(raw)
 		if ok && job.walk {
 			ev, ok = markWalk(ev, before)
 		}
 		if !ok || !r.current(generation) {
-			return
+			return nil
 		}
 		r.emit(evV2Backfill{Event: "v2.backfill", Ch: ch, Events: []json.RawMessage{ev}})
 		r.noteOutputs(ch, raw)
@@ -402,11 +426,12 @@ func (r *replica) backfillChat(generation int, job backfillJob) {
 			r.backfillSteps(generation, job.id, p.Turns)
 		}
 		if p.BeforeTurnID == nil || *p.BeforeTurnID == "" || *p.BeforeTurnID == before {
-			return
+			return nil
 		}
 		before = *p.BeforeTurnID
 		time.Sleep(r.pause)
 	}
+	return nil
 }
 
 // markWalk says on a page of a walk where it was read from: the cluster moves the chat's cursor from `from` to the page's
