@@ -90,8 +90,8 @@ func TestAPersonsProfileIsOneRoomOfTheirMachinesOnly(t *testing.T) {
 		codec := &filesync.ProfileCodec{Home: home, LocalKeys: filesync.DefaultLocalKeys}
 		codec.SetKey(key)
 		ag, err := filesync.New(filesync.Config{Root: home, StateDir: filepath.Join(home, ".state"), Store: c, Machine: "m",
-			Policy: filestore.Profile{}, Codec: codec, TmpDir: ".local/state/ticksly-sync/tmp",
-			ConflictDir: ".local/state/ticksly-sync/conflicts"})
+			Policy: filestore.Profile{}, Codec: codec, TmpDir: ".local/state/profile-sync/tmp",
+			ConflictDir: ".local/state/profile-sync/conflicts"})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -64,12 +64,13 @@ func TestTheRoomKeyComesFromTheSafeOrFromDesignSync(t *testing.T) {
 	home := t.TempDir()
 	id, _ := age.GenerateX25519Identity()
 	other, _ := age.GenerateX25519Identity()
-	file := filepath.Join(home, ".local", "state", "ticksly-sync", "agent-sergey", "identity.age")
+	state := filepath.Join(home, ".local", "state", "profile-sync")
+	file := filepath.Join(state, "agent-sergey", "identity.age")
 	_ = os.MkdirAll(filepath.Dir(file), 0o700)
 	if err := os.WriteFile(file, []byte(id.String()+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	ids := Identities(home)
+	ids := Identities(state)
 	if len(ids) != 1 {
 		t.Fatalf("identities = %v", ids)
 	}

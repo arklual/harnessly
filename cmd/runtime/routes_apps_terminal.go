@@ -119,7 +119,7 @@ func appTerminalRoutes(d deps, reg *apps.Registry, chats appChats, live appLive,
 				return false
 			}
 			now, err := reg.Get(appID)
-			return err == nil && now.Manifest != nil && now.Manifest.Allows("terminal.pty")
+			return err == nil && now.Manifest != nil && now.Manifest.Holds("terminal.pty")
 		}, func(code int) { journal("terminal.close", strconv.Itoa(code), true) })
 	}
 

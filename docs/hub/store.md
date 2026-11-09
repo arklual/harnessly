@@ -141,14 +141,15 @@ A person's Claude Code profile is a collection of its own, `profile`, and one ro
 machine is in: `profile-<user id>`, or the design-sync room `HUB_STORE_PROFILE_ROOMS` binds to their user id. Only the
 machines the person made open it; a machine nobody made opens none. The room holds `~/.claude/settings.json`,
 `CLAUDE.md`, `keybindings.json` and the `skills`, `agents`, `commands`, `rules`, `output-styles` and `hooks` folders;
-never a secret: `.gitconfig`, glab's config and `~/.config/ticksly` stay out (the hub refuses them), as do files that
+never a secret: `.gitconfig`, glab's config and the `RUNTIME_SECRET_CONFIG_DIRS` folders stay out (`.config` is never
+walked), as do files that
 look like keys (`.env`, `*.pem`, `*.key`), and the settings' environment variables named or valued like a token stay on
 each machine. Secrets go through the hub's safe.
 
 The contents are sealed on the machine (XChaCha20-Poly1305, the path bound in) with the room key, which the hub's safe
 keeps in the person's folder as `profile-room-key`: the hub's store never sees a profile in clear. A design-sync room
 keeps its key: the first machine of the person that still has design-sync's identity
-(`~/.local/state/ticksly-sync/agent-*/identity.age`) opens the key wrapped for it (`GET …/collections/profile/keys`)
+(`agent-*/identity.age` in the folder `RUNTIME_PROFILE_STATE_DIR` names) opens the key wrapped for it (`GET …/collections/profile/keys`)
 and puts it in the safe; a room nobody keyed and that holds nothing gets a new key.
 
 A runtime syncs the profile with `RUNTIME_PROFILE_SYNC=hub` (the machine's profile sets it with `profileSync: hub`, and

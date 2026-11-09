@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -16,6 +17,11 @@ import (
 type Options struct {
 	Home      string
 	Workspace string
+	// State is the HOME-relative folder of the sync's state, design-sync's identities and the reload mark
+	// ("" = storelink.DefaultProfileState).
+	State string
+	// LocalKeys are settings keys that stay on the machine besides filesync.DefaultLocalKeys ("env.MY_ROOT").
+	LocalKeys []string
 	// Claude is the CLI the plugins are installed with ("" = claude on PATH).
 	Claude string
 	// Safe is the hub's safe, the person's secrets under Folder.
@@ -35,10 +41,14 @@ func Run(ctx context.Context, o Options) {
 	if err := o.Link.Ready(ctx, 10*time.Minute); err != nil {
 		return
 	}
+	if o.State == "" {
+		o.State = storelink.DefaultProfileState
+	}
+	state := filepath.Join(o.Home, o.State)
 	room := o.Link.Client(filestore.KindProfile)
 	var key []byte
 	for told := false; key == nil; {
-		k, err := Key(ctx, o.Safe, o.Folder, room, Identities(o.Home))
+		k, err := Key(ctx, o.Safe, o.Folder, room, Identities(state))
 		switch {
 		case err == nil:
 			key = k
@@ -58,7 +68,7 @@ func Run(ctx context.Context, o Options) {
 		}
 	}
 	codec := &filesync.ProfileCodec{Home: strings.TrimRight(o.Home, "/"), Workspace: strings.TrimRight(o.Workspace, "/"),
-		LocalKeys: filesync.DefaultLocalKeys}
+		LocalKeys: append(append([]string(nil), filesync.DefaultLocalKeys...), o.LocalKeys...)}
 	codec.SetKey(key)
 	rec := &Reconciler{Home: o.Home, Claude: o.Claude, Log: log.With("part", "plugins")}
 	kick := make(chan struct{}, 1)
@@ -70,7 +80,7 @@ func Run(ctx context.Context, o Options) {
 			default:
 			}
 		case strings.HasPrefix(rel, ".claude/skills/"), strings.HasPrefix(rel, ".claude/agents/"), strings.HasPrefix(rel, ".claude/commands/"):
-			_ = Mark(o.Home, false, true)
+			_ = Mark(state, false, true)
 		}
 	}
 	go func() {
@@ -91,12 +101,12 @@ func Run(ctx context.Context, o Options) {
 				log.Warn("plugins", "err", err)
 			}
 			if changed {
-				_ = Mark(o.Home, true, false)
+				_ = Mark(state, true, false)
 			}
 		}
 	}()
 	log.Info("the profile syncs through the hub")
-	o.Link.SyncProfile(ctx, storelink.Profile{Home: o.Home, Codec: codec, OnApplied: onApplied})
+	o.Link.SyncProfile(ctx, storelink.Profile{Home: o.Home, State: o.State, Codec: codec, OnApplied: onApplied})
 }
 
 func sleep(ctx context.Context, d time.Duration) bool {

@@ -177,12 +177,12 @@ func (r *Reconciler) Reconcile(ctx context.Context) (bool, error) {
 }
 
 // Mark tells the platform that plugins or skills changed (TCK-3071): it reloads them in idle Claude tabs. The file
-// is `$HOME/.local/state/ticksly-sync/claude-reload.json`, `{"plugins": ms, "skills": ms}`, written atomically.
-func Mark(home string, plugins, skills bool) error {
+// is claude-reload.json in the profile's state folder (dir, absolute), `{"plugins": ms, "skills": ms}`, written
+// atomically.
+func Mark(dir string, plugins, skills bool) error {
 	if !plugins && !skills {
 		return nil
 	}
-	dir := filepath.Join(home, ".local", "state", "ticksly-sync")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}

@@ -19,20 +19,21 @@ func settingsOf(t *testing.T, b []byte) map[string]any {
 // HRN-883: the profile's settings leave the machine without its secrets and its machine-only keys, sealed with the
 // room key; what comes down keeps the machine's own secrets and never takes one from the room.
 func TestTheProfileCodecKeepsSecretsOnTheMachine(t *testing.T) {
-	p := &ProfileCodec{Home: "/home/coder", Workspace: "/home/coder/workspace/ticksly", LocalKeys: DefaultLocalKeys}
+	p := &ProfileCodec{Home: "/home/coder", Workspace: "/home/coder/workspace/proj",
+		LocalKeys: append(append([]string(nil), DefaultLocalKeys...), "env.MY_ROOT")}
 	if p.Ready() {
 		t.Fatal("ready without a key")
 	}
 	p.SetKey(bytes.Repeat([]byte{7}, RoomKeySize))
 	local := []byte(`{"model":"opus","statusLine":{"command":"/home/coder/bin/s"},"env":{"GITLAB_TOKEN":"x","MY_VAR":"glpat-abc",` +
-		`"EDITOR":"vim","TICKSLY_WORKSPACE":"/home/coder/workspace/ticksly"},"permissions":{"additionalDirectories":["/home/coder/workspace/ticksly/a"]}}`)
+		`"EDITOR":"vim","MY_ROOT":"/home/coder/workspace/proj"},"permissions":{"additionalDirectories":["/home/coder/workspace/proj/a"]}}`)
 	c := p.Canonical(".claude/settings.json", local)
 	doc := settingsOf(t, c)
 	env, _ := doc["env"].(map[string]any)
-	if _, ok := env["GITLAB_TOKEN"]; ok || env["MY_VAR"] != nil || env["EDITOR"] != "vim" || doc["statusLine"] != nil {
+	if _, ok := env["GITLAB_TOKEN"]; ok || env["MY_VAR"] != nil || env["EDITOR"] != "vim" || env["MY_ROOT"] != nil || doc["statusLine"] != nil {
 		t.Fatalf("canonical = %s", c)
 	}
-	if !strings.Contains(string(c), "@@TICKSLY_WORKSPACE@@/a") {
+	if !strings.Contains(string(c), "@@WORKSPACE@@/a") {
 		t.Fatalf("a machine path left: %s", c)
 	}
 	// Down on another machine: its own token stays, the room's old secret is not taken.
