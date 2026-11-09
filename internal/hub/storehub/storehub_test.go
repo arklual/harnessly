@@ -195,14 +195,14 @@ func TestTheStoreFiltersTheDesignLibraryByRole(t *testing.T) {
 	}
 }
 
-func TestLookAlikeFoldersAreCaught(t *testing.T) {
-	for _, p := range []string{"\u212Aopen/x", "\u017Fecret/x", "o\u212Apen/x"} {
-		if !posesAsASCII(p) {
-			t.Fatalf("%q passes for an ASCII folder", p)
+func TestNonASCIIFoldersAreNotWritten(t *testing.T) {
+	for _, p := range []string{"\u212Aopen/x", "\u017Fecret/x", "o\u200Dpen/x", "проект/x"} {
+		if !foreignFolder(p) {
+			t.Fatalf("%q is written", p)
 		}
 	}
-	for _, p := range []string{"open/x", "проект/x", ".folders/x"} {
-		if posesAsASCII(p) {
+	for _, p := range []string{"open/x", ".folders/x", "a-1/project/b.html"} {
+		if foreignFolder(p) {
 			t.Fatalf("%q refused", p)
 		}
 	}

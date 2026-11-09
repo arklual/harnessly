@@ -22,8 +22,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/hub/config"
@@ -345,7 +343,7 @@ func (s *Store) filter(ctx context.Context, m store.Machine, acc *filestore.Acce
 		return !known || g.See
 	}
 	acc.Writes = func(p string) bool {
-		if posesAsASCII(p) {
+		if foreignFolder(p) {
 			return false
 		}
 		id, ok := projectOf(p)
@@ -471,25 +469,12 @@ func projectOf(p string) (string, bool) {
 // projectIDRe is a Sinopia project id as the runtime makes it (design.IsLibraryID).
 var projectIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
-// posesAsASCII: the path's first folder is not ASCII but has a letter whose case variants include an ASCII one (the
-// Kelvin sign is a «k», the long s an «s»), so it could pass for another project's folder where case is ignored. No
-// machine writes one; a folder in another script (Cyrillic) has no such letter and is written as before.
-func posesAsASCII(p string) bool {
+// foreignFolder: the path's first folder is not plain ASCII. Project ids are ASCII (projectIDRe), and a folder with
+// another letter could pass for a project's where case is folded or code points are ignored (the Kelvin sign is a «k»,
+// a joiner disappears), so the store takes no write into one: it fails closed rather than guessing look-alikes.
+func foreignFolder(p string) bool {
 	id, _, _ := strings.Cut(p, "/")
-	if isASCII(id) {
-		return false
-	}
-	for _, r := range id {
-		if r < utf8.RuneSelf {
-			continue
-		}
-		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
-			if f < utf8.RuneSelf {
-				return true
-			}
-		}
-	}
-	return false
+	return !isASCII(id)
 }
 
 func isASCII(v string) bool {
