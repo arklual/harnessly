@@ -13,9 +13,9 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/designaccess"
 )
 
-const designUsage = `usage: hub design import-gateway [--dry-run] [--from postgres://…] [--space slug] [--teams ticksly=<id>,…] [--machines person@x.ru@runner-2=<id>,…] [--default-machine id]
+const designUsage = `usage: hub design import-gateway [--dry-run] [--from postgres://…] [--space slug] [--teams team=<id>,…] [--machines person@example.org@vm-1=<id>,…] [--machine-prefix p-] [--default-machine id]
 
-Moves the designs' access from the gateway of llm-platform into the hub (HRN-880, docs/hub/design-access.md): each project
+Moves the designs' access from a cluster's gateway into the hub (HRN-880, docs/hub/design-access.md): each project
 once, keeping what the hub has, then hands every person × machine the hub found to the hub. The flags default to
 HUB_DESIGN_IMPORT_*; the hub also runs it at start when HUB_DESIGN_IMPORT_GATEWAY=dry-run|apply.
 `
@@ -34,6 +34,7 @@ func runDesign(ctx context.Context, args []string, lookup func(string) (string, 
 	teams := fs.String("teams", "", "gateway team=hub team id, comma-separated (HUB_DESIGN_IMPORT_TEAMS)")
 	machines := fs.String("machines", "", "person@machine=hub machine id, comma-separated (HUB_DESIGN_IMPORT_MACHINES)")
 	fallback := fs.String("default-machine", "", "the machine of a project whose owner has none in the space")
+	prefix := fs.String("machine-prefix", "", "what the hub machines' names put before a gateway machine's (HUB_DESIGN_IMPORT_MACHINE_PREFIX)")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
@@ -54,7 +55,7 @@ func runDesign(ctx context.Context, args []string, lookup func(string) (string, 
 	for _, v := range []struct {
 		dst *string
 		val string
-	}{{&d.URL, *from}, {&d.Space, *space}, {&d.DefaultMachine, *fallback}} {
+	}{{&d.URL, *from}, {&d.Space, *space}, {&d.DefaultMachine, *fallback}, {&d.MachinePrefix, *prefix}} {
 		if v.val != "" {
 			*v.dst = v.val
 		}
@@ -103,7 +104,7 @@ func runDesign(ctx context.Context, args []string, lookup func(string) (string, 
 
 func moveDesigns(ctx context.Context, svc *designaccess.Service, d config.DesignImportConfig) (designaccess.ImportReport, int, error) {
 	return svc.MoveFromGateway(ctx, d.URL, designaccess.ImportOptions{
-		Space: d.Space, Teams: d.Teams, Machines: d.Machines, DefaultMachine: d.DefaultMachine,
+		Space: d.Space, Teams: d.Teams, Machines: d.Machines, MachinePrefix: d.MachinePrefix, DefaultMachine: d.DefaultMachine,
 		DryRun: d.Mode != "apply", By: "hub-import",
 	})
 }

@@ -12,7 +12,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
 
-// HRN-880. The access to the designs moves from the gateway of llm-platform to the hub, for everyone at once and not by
+// HRN-880. The access to the designs moves from a cluster's gateway to the hub, for everyone at once and not by
 // hand: ImportGateway copies what the gateway's database says (the projects, their people and teams, the requests, the
 // invites and the guest links with their views and comments) into the hub's rows of a space, and links each person ×
 // machine of the gateway to the person's machine of the hub, so the gateway hands their designs' access over.
@@ -24,7 +24,7 @@ import (
 // GatewayData is what the gateway's database holds of the designs' access.
 type GatewayData struct {
 	Projects []GwProject
-	// Runtimes are the gateway's person × machine pairs (its machine ids: runner-2, dev-department).
+	// Runtimes are the gateway's person × machine pairs (its machine ids: vm-1, vm-2).
 	Runtimes []GwPair
 	// Linked are the pairs the gateway already hands to the hub: "person|machine" → the hub's machine id.
 	Linked map[string]string
@@ -98,11 +98,13 @@ type GwComment struct {
 type ImportOptions struct {
 	// Space is the slug of the hub's space whose library holds the designs (HUB_STORE_LEGACY_SPACE).
 	Space string
-	// Teams map a gateway team (resources.home_team: ticksly, harnessly) to a hub team id. A team not named here is the
+	// Teams map a gateway team (resources.home_team) to a hub team id. A team not named here is the
 	// «general» team of the space whose slug is the team's or <team>-team.
 	Teams map[string]string
-	// Machines name the hub machine of a gateway pair, "person@example.com@runner-2" → id, where its name does not say it.
+	// Machines name the hub machine of a gateway pair, "person@example.com@vm-1" → id, where its name does not say it.
 	Machines map[string]string
+	// MachinePrefix is what the hub machines' names put before a gateway machine's ("" for none).
+	MachinePrefix string
 	// DefaultMachine holds the rows of a project whose owner has no machine in the space; empty is the space's oldest.
 	DefaultMachine string
 	DryRun         bool
@@ -152,7 +154,7 @@ func (r ImportReport) Failed() bool {
 // Summary is the report in a few lines, as the command prints it.
 func (r ImportReport) Summary() string { return r.summary(func(v string) string { return v }) }
 
-// LogSummary is Summary with the addresses masked (s…@ticksly.ru), for the server's log.
+// LogSummary is Summary with the addresses masked (a…@example.org), for the server's log.
 func (r ImportReport) LogSummary() string { return r.summary(maskEmail) }
 
 func maskEmail(v string) string {
@@ -285,7 +287,7 @@ func (s *Service) ImportGateway(ctx context.Context, data GatewayData, opt Impor
 		rep.Projects = append(rep.Projects, pr)
 	}
 
-	rep.Pairs = planPairs(data, machines, opt.Machines)
+	rep.Pairs = planPairs(data, machines, opt.Machines, opt.MachinePrefix)
 	return rep, nil
 }
 
@@ -540,8 +542,8 @@ func (s *Service) gatewayTeams(ctx context.Context, spaceID string, projects []G
 }
 
 // planPairs finds the hub machine of every gateway pair: one named in Machines, else the one machine of the space its
-// person made whose name is ticksly-<machine>, or starts with ticksly-<machine>- or ticksly-<machine>. .
-func planPairs(data GatewayData, machines []spaceMachine, named map[string]string) []PairLink {
+// person made whose name is <prefix><machine>, or starts with <prefix><machine>- or <prefix><machine>. .
+func planPairs(data GatewayData, machines []spaceMachine, named map[string]string, prefix string) []PairLink {
 	runtimes := append([]GwPair(nil), data.Runtimes...)
 	sort.Slice(runtimes, func(i, j int) bool {
 		return pairKey(runtimes[i].Person, runtimes[i].Machine) < pairKey(runtimes[j].Person, runtimes[j].Machine)
@@ -568,7 +570,7 @@ func planPairs(data GatewayData, machines []spaceMachine, named map[string]strin
 				continue
 			}
 		} else {
-			base := "ticksly-" + strings.ToLower(r.Machine)
+			base := strings.ToLower(prefix + r.Machine)
 			var found []string
 			for _, m := range machines {
 				name := strings.ToLower(m.Name)

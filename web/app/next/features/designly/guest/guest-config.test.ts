@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { boardUrl, eventsUrlOf, readGuestConfig, sharedView } from '@/next/features/designly/guest/guest-config';
+import {
+  boardUrl,
+  eventsUrlOf,
+  readGuestConfig,
+  sharedView,
+} from '@/next/features/designly/guest/guest-config';
 
 afterEach(() => {
   document.body.innerHTML = '';
