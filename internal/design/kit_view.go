@@ -136,7 +136,7 @@ func playBoard(c *designkit.Canvas, folder, dir string, q url.Values) (string, b
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		if !propNameRe.MatchString(k) || k == "component-from-global-scope" {
+		if !safePropName(k) {
 			continue
 		}
 		switch v := props[k].(type) {
@@ -153,4 +153,14 @@ func playBoard(c *designkit.Canvas, folder, dir string, q url.Values) (string, b
 	data, _ := json.Marshal(vals)
 	b.WriteString("<script type=\"text/x-dc\" data-dc-script data-props='{}'>\nclass Component extends DCLogic {\n  renderVals() { return " + string(data) + "; }\n}\n</script>\n</body>\n</html>\n")
 	return b.String(), true
+}
+
+// safePropName keeps a prop that can only be data: never an event handler (on…), a style or focus attribute, or
+// the component's own address — the query string must not be able to run script on the page.
+func safePropName(k string) bool {
+	if !propNameRe.MatchString(k) || k == "component-from-global-scope" {
+		return false
+	}
+	l := strings.ToLower(k)
+	return !strings.HasPrefix(l, "on") && l != "style" && l != "autofocus" && l != "tabindex" && l != "is" && l != "slot"
 }
