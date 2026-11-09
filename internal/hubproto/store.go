@@ -32,6 +32,10 @@ type StoreSession struct {
 	Path string `json:"path"`
 	// Collections are the kinds this machine may open.
 	Collections []string `json:"collections"`
+	// Person names the machine's person in the apps collection (HRN-898): their user areas are
+	// storage/<app>/user/<Person>.json, which no other person's machine sees. "" from a hub that names nobody (an
+	// older one, or a machine nobody made): the user areas stay on the machine.
+	Person string `json:"person,omitempty"`
 }
 
 // SignStore makes the Authorization header value of the request for a store session.
