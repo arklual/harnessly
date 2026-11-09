@@ -299,6 +299,10 @@ func (s *Service) machineSettings(r *http.Request, u store.User, m store.Machine
 		return workspaceConfig{}, false
 	}
 	got, ok := s.askSettings(r, u, m)
+	if !ok && r.Context().Err() != nil {
+		// The page's own request went away: that says nothing of the machine.
+		return had, had.config != nil
+	}
 	if !ok {
 		// Not asked again for a while; what it gave before stands in.
 		miss := workspaceConfig{config: had.config, platformAPI: had.platformAPI, until: s.now().Add(workspaceMissTTL), missed: true}
@@ -321,7 +325,8 @@ func (s *Service) keepSettings(id string, c workspaceConfig) {
 
 // askSettings reads the settings from the machine's own index.html, waiting for it at most workspaceSettingsWait.
 func (s *Service) askSettings(r *http.Request, u store.User, m store.Machine) (workspaceConfig, bool) {
-	ctx, cancel := context.WithTimeout(r.Context(), workspaceSettingsWait)
+	// The wait is the machine's alone: a page that goes away meanwhile does not make it look hung.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), workspaceSettingsWait)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "/m/"+m.ID+"/", nil)
 	if err != nil {
