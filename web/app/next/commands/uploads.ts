@@ -25,14 +25,16 @@ export const uploadSrc = (m: MachineId, item: { id: string }): string | null => 
   const id = UPLOAD_ID.exec(item.id)?.[1];
   if (!id) return null;
   // HRN-879: under a hub the upload is read from the hub's store (it sends the machine's copy on for older ones).
-  if (appConfig().centralUploads) return `${gatewayPath(`/uploads/files/${id}`)}?machine=${encodeURIComponent(m)}`;
+  if (appConfig().centralUploads)
+    return `${gatewayPath(`/uploads/files/${id}`)}?machine=${encodeURIComponent(m)}`;
   return machineApi(m).http(`/uploads/${id}`);
 };
 
 /** The largest file the page hashes and puts into the hub's store: a hash needs the whole file in memory. */
 export const MIRROR_MAX_BYTES = 64 * 1024 * 1024;
 
-const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const hex = (buf: ArrayBuffer) =>
+  [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /**
  * HRN-879. Puts what the machine took into the hub's store as well: the bytes under their sha256, then which upload of
@@ -41,11 +43,22 @@ const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString
  */
 export async function mirrorUpload(m: MachineId, file: Blob, ref: AttachmentRef): Promise<boolean> {
   const id = UPLOAD_ID.exec(ref.id)?.[1];
-  if (!appConfig().centralUploads || !id || file.size > MIRROR_MAX_BYTES || typeof crypto === 'undefined' || !crypto.subtle) return false;
+  if (
+    !appConfig().centralUploads ||
+    !id ||
+    file.size > MIRROR_MAX_BYTES ||
+    typeof crypto === 'undefined' ||
+    !crypto.subtle
+  )
+    return false;
   try {
     const sha = hex(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
     const q = `?machine=${encodeURIComponent(m)}`;
-    const put = await fetch(`${gatewayPath(`/uploads/blobs/${sha}`)}${q}`, { method: 'PUT', body: file, credentials: 'same-origin' });
+    const put = await fetch(`${gatewayPath(`/uploads/blobs/${sha}`)}${q}`, {
+      method: 'PUT',
+      body: file,
+      credentials: 'same-origin',
+    });
     if (!put.ok) return false;
     const named = await fetch(`${gatewayPath(`/uploads/refs/${id}`)}${q}`, {
       method: 'PUT',

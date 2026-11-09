@@ -7,7 +7,12 @@ vi.mock('@/platform/config', () => ({ appConfig: () => config, platformApi: () =
 
 import { mirrorUpload, uploadSrc } from '@/next/commands/uploads';
 
-const ref = { id: '/home/u/.harnessly/uploads/up_ABCDEFGH.png', name: 'a.png', kind: 'image', mime: 'image/png' } as const;
+const ref = {
+  id: '/home/u/.harnessly/uploads/up_ABCDEFGH.png',
+  name: 'a.png',
+  kind: 'image',
+  mime: 'image/png',
+} as const;
 const SHA_OF_ABC = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
 
 describe('the chat uploads in the hub', () => {
@@ -15,10 +20,13 @@ describe('the chat uploads in the hub', () => {
   beforeEach(() => {
     config.centralUploads = true;
     calls = [];
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
-      calls.push({ url, method: init.method ?? 'GET', body: init.body });
-      return new Response(null, { status: 204 });
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        calls.push({ url, method: init.method ?? 'GET', body: init.body });
+        return new Response(null, { status: 204 });
+      }),
+    );
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -34,11 +42,21 @@ describe('the chat uploads in the hub', () => {
       `PUT /api/acme/uploads/blobs/${SHA_OF_ABC}?machine=m-1`,
       'PUT /api/acme/uploads/refs/up_ABCDEFGH?machine=m-1',
     ]);
-    expect(JSON.parse(calls[1].body as string)).toEqual({ sha256: SHA_OF_ABC, mime: 'image/png', name: 'a.png', size: 3 });
+    expect(JSON.parse(calls[1].body as string)).toEqual({
+      sha256: SHA_OF_ABC,
+      mime: 'image/png',
+      name: 'a.png',
+      size: 3,
+    });
   });
 
   it('puts nothing anywhere but under a hub, and nothing that is not a machine upload', async () => {
-    expect(await mirrorUpload('m-1' as never, new Blob(['abc']), { ...ref, id: 'data:image/png;base64,AAAA' } as never)).toBe(false);
+    expect(
+      await mirrorUpload('m-1' as never, new Blob(['abc']), {
+        ...ref,
+        id: 'data:image/png;base64,AAAA',
+      } as never),
+    ).toBe(false);
     config.centralUploads = false;
     expect(await mirrorUpload('m-1' as never, new Blob(['abc']), ref as never)).toBe(false);
     expect(calls).toEqual([]);

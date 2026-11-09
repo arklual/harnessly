@@ -20,7 +20,12 @@ const SHA256 = /^[0-9a-f]{64}$/;
 
 /** A handed-over file from the hub's store, by its sha256 (HRN-879): it reads with the machine off, and the hub sends
  *  one it has not got to the machine's preview of the path. null when there is no store to read it from. */
-const keptUrl = (m: MachineId, path: string, file: IKeptFile | undefined, download: boolean): string | null => {
+const keptUrl = (
+  m: MachineId,
+  path: string,
+  file: IKeptFile | undefined,
+  download: boolean,
+): string | null => {
   if (!appConfig().centralUploads || !file?.sha256 || !SHA256.test(file.sha256)) return null;
   const q = new URLSearchParams({ machine: m, path });
   if (file.mime) q.set('type', file.mime);
