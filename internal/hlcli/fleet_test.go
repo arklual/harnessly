@@ -66,8 +66,17 @@ func TestFleetCommandStageActivateDelta(t *testing.T) {
 		t.Fatalf("delta: %d %s", code, e)
 	}
 	dsha := out[strings.LastIndex(out, " ")+1 : len(out)-1]
-	// A delta against a commit the machine does not run: exit 3, nothing staged.
-	code, _, _ = runFleet(t, env, "stage", "--version", "1.1.0", "--tarball", delta, "--sha256", dsha, "--delta-base", strings.Repeat("c", 40))
+	// A delta against a commit the machine does not run: exit 3, nothing staged. Stage takes the tarball it is given
+	// away either way, so the refused one is a copy.
+	raw, err := os.ReadFile(delta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), "other.tgz")
+	if err := os.WriteFile(other, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, _, _ = runFleet(t, env, "stage", "--version", "1.1.0", "--tarball", other, "--sha256", dsha, "--delta-base", strings.Repeat("c", 40))
 	if code != 3 {
 		t.Fatalf("a delta of another base must exit 3, got %d", code)
 	}

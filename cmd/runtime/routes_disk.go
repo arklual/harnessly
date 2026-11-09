@@ -62,6 +62,3 @@ func diskBodyRoutes(d deps) []gate.BodyRoute {
 		{Slice: "fswrite", Match: at(false), Serve: serve},
 	}
 }
-
-// diskPaths names the routes in one place for the route check (tools/web-routes-check.mjs) and the docs.
-var diskPaths = []string{"/api/fs/roots", "/api/fs/list", "/api/fs/favorites", "/api/fs/download", "/api/fs/mkdir", "/api/fs/uploads"}

@@ -114,7 +114,7 @@ func (c *cli) fleet(args []string) error {
 	switch sub {
 	case "status":
 		st := fl.Status()
-		if asJSON {
+		if asJSON || c.json { // the global --json is taken before the subcommand sees it
 			raw, _ := json.Marshal(st)
 			c.out("%s\n", raw)
 			return nil

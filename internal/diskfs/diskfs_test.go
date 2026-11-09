@@ -21,10 +21,18 @@ func setup(t *testing.T) (*Server, string, string) {
 			t.Fatal(err)
 		}
 	}
-	os.WriteFile(filepath.Join(root, "docs", "a.txt"), []byte("hello"), 0o644)
-	os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("secret"), 0o644)
-	os.Symlink(outside, filepath.Join(root, "escape"))
-	os.Symlink(filepath.Join(outside, "secret.txt"), filepath.Join(root, "docs", "leak.txt"))
+	if err := os.WriteFile(filepath.Join(root, "docs", "a.txt"), []byte("hello"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("secret"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "escape")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "secret.txt"), filepath.Join(root, "docs", "leak.txt")); err != nil {
+		t.Fatal(err)
+	}
 	s := New(Config{Roots: []Root{{ID: "main", Label: "Main", Path: root}}, StateDir: filepath.Join(tmp, "state"), ChunkSize: 4})
 	return s, root, outside
 }
@@ -97,7 +105,9 @@ func TestListDownloadMkdirAndFavorites(t *testing.T) {
 	var page struct {
 		Entries []entry `json:"entries"`
 	}
-	json.Unmarshal(w.Body.Bytes(), &page)
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
 	if w.Code != 200 || len(page.Entries) != 2 || page.Entries[0].Name != "a.txt" || page.Entries[1].Kind != "link" {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -130,7 +140,9 @@ func TestResumableUpload(t *testing.T) {
 		UploadID string `json:"uploadId"`
 		Name     string `json:"name"`
 	}
-	json.Unmarshal(w.Body.Bytes(), &created)
+	if err := json.Unmarshal(w.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
 	if w.Code != 201 || created.Name != "a (1).txt" {
 		t.Fatalf("create %d %s", w.Code, w.Body)
 	}
