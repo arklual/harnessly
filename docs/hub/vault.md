@@ -20,7 +20,7 @@ old one until nothing is sealed with it.
 
 ## What is stored
 
-Migration `0037_vault.sql` adds `vault_entries` (AES-256-GCM ciphertext as base64 text, the key id, the owner,
+Migration `0039_vault.sql` adds `vault_entries` (AES-256-GCM ciphertext as base64 text, the key id, the owner,
 `shared`), `vault_grants` (an agent tab the person allowed to use an entry, for 8 hours) and `vault_audit` (who, which
 entry and site, what and how it ended; never a value). The associated data binds a secret to its id, scope (owner or
 shared), site and login, so a row moved or edited by hand no longer opens. The migration only adds tables: a revision

@@ -224,6 +224,13 @@ type Config struct {
 	// Docs (HUB_DOCS=on) switches on the documents and boards side: the hub answers <platform api>/docs and the agents'
 	// doc.publish / doc.acl (docs/hub/docs.md). Off: nothing of it is served and the page says so.
 	Docs bool
+	// Automations (HUB_AUTOMATIONS=on) switches on the automations: rules that turn an outside event into a conversation on
+	// the owner's machine (docs/hub/automations.md). AutomationsSecret (HUB_AUTOMATIONS_SECRET) is what the sender of an
+	// event puts in X-Automation-Secret; without it the event door stays shut. AutomationsPortEnv (HUB_AUTOMATIONS_PORT_ENV,
+	// default AGENT_REPORT_PORT) is the variable the started conversation finds its machine agent's port in.
+	Automations        bool
+	AutomationsSecret  string
+	AutomationsPortEnv string
 	// ArtifactsURL and ArtifactsToken (HUB_ARTIFACTS_URL, HUB_ARTIFACTS_TOKEN) reach the documents service with an editor
 	// token. BoardsURL and BoardsToken (HUB_BOARDS_URL, HUB_BOARDS_TOKEN) reach the boards service. A document needs the
 	// first pair, boards need the second; either may be missing and the page then says which one.
@@ -610,6 +617,14 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	default:
 		bad("HUB_DOCS must be on or off")
 	}
+	switch strings.ToLower(def("HUB_AUTOMATIONS", "off")) {
+	case "on", "true", "1", "yes":
+		c.Automations = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_AUTOMATIONS must be on or off")
+	}
+	c.AutomationsSecret, c.AutomationsPortEnv = get("HUB_AUTOMATIONS_SECRET"), def("HUB_AUTOMATIONS_PORT_ENV", "AGENT_REPORT_PORT")
 	c.ArtifactsURL, c.ArtifactsToken = strings.TrimRight(get("HUB_ARTIFACTS_URL"), "/"), get("HUB_ARTIFACTS_TOKEN")
 	c.BoardsURL, c.BoardsToken = strings.TrimRight(get("HUB_BOARDS_URL"), "/"), get("HUB_BOARDS_TOKEN")
 	for _, u := range []struct{ name, v string }{{"HUB_ARTIFACTS_URL", c.ArtifactsURL}, {"HUB_BOARDS_URL", c.BoardsURL}} {
