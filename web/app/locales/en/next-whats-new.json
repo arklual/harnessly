@@ -563,5 +563,9 @@
   "next.whatsNew.2026-11-09k.kitCanvas.title": "A kit on one canvas",
   "next.whatsNew.2026-11-09k.kitCanvas.text": "Every kit in the library has its own screen: a tree on the left, all components, layouts and icons on one canvas, search on ⌘K. On the right: parameters with a live preview, how to call it, insert into a board and send to chat.",
   "next.whatsNew.2026-11-09k.kitInProject.title": "A project knows its kit",
-  "next.whatsNew.2026-11-09k.kitInProject.text": "The project bar shows the kit and its version, a slide from the kit has «Open in the kit» and «Show the layout», and the kit shows where each layout is used."
+  "next.whatsNew.2026-11-09k.kitInProject.text": "The project bar shows the kit and its version, a slide from the kit has «Open in the kit» and «Show the layout», and the kit shows where each layout is used.",
+  "next.whatsNew.2026-11-09t.kitThemes.title": "A kit's themes as their own cards",
+  "next.whatsNew.2026-11-09t.kitThemes.text": "In the library a kit of several themes shows each theme as a card with its cover. Slide templates stand apart from the template's guide, and a master's empty layouts are shown as they are.",
+  "next.whatsNew.2026-11-09t.kitFields.title": "Template fields in plain words",
+  "next.whatsNew.2026-11-09t.kitFields.text": "A kit slide's panel names its fields «Title», «Subtitle», «Text», «Picture» instead of keys; while a theme loads the screen shows its outline, not a black void."
 }
