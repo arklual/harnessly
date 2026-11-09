@@ -3052,6 +3052,94 @@
         }
       ]
     },
+    "offline_prompts": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "tab_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "client_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "text",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "send",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "state",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "error",
+          "type": "TEXT"
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "changed_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "offline_prompts_client",
+          "unique": true,
+          "columns": [
+            "user_id",
+            "machine_id",
+            "client_id"
+          ]
+        },
+        {
+          "name": "offline_prompts_state",
+          "columns": [
+            "state",
+            "created_at"
+          ]
+        },
+        {
+          "name": "offline_prompts_tab",
+          "columns": [
+            "user_id",
+            "machine_id",
+            "tab_id",
+            "created_at"
+          ]
+        }
+      ]
+    },
     "org_changes": {
       "columns": [
         {
