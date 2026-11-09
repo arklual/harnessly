@@ -8,7 +8,7 @@ import (
 // The apps' permissions can be switched off (HRN-1022): an installed app works, with no consent screen and no grant,
 // no tool rules of the apps for the agent (app-guard) and no wall a deployment requires (RequireWall), and the pages
 // show no rights. The rights a manifest lists still hold: an app's view reaches only what its manifest asks for
-// (Сергей, 09.11). The code of the permissions stays: on brings back everything as it was.
+// (decided 09.11). The code of the permissions stays: on brings back everything as it was.
 //
 // It is off by default while the concept is being redone: the owner accepted the risk on 09.11.2026 (few people use
 // apps, and the permissions kept installed apps from working). RUNTIME_APPS_PERMISSIONS=on turns them on.

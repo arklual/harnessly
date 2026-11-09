@@ -118,7 +118,7 @@ All of these are optional; a kit without them passes `kit check` as before. Each
 | component | `status` | `stable`, `new` or `deprecated`. |
 | component | `replacedBy` | the component that replaces a `deprecated` one. |
 | `kit` | `kind` | `app`, `site`, `slides` or `video`. |
-| `kit` | `extends` | `<id>@<range>`: the kit this one builds on, e.g. `ticksly-ds@^0.16.0` (`^`, `~`, `>=`, `<`, exact). |
+| `kit` | `extends` | `<id>@<range>`: the kit this one builds on, e.g. `base-kit@^1.2.0` (`^`, `~`, `>=`, `<`, exact). |
 | `kit` | `omitted` | what the kit leaves out on purpose: `tokens`, `examples`, `docs`, `patterns`, `templates`. An omitted part counts as done in the readiness. |
 | token | `var` | the CSS custom property the token is published as, `--like-this`. |
 
