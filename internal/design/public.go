@@ -619,7 +619,14 @@ func (a *API) servePublic(w http.ResponseWriter, r *http.Request, project string
 		}
 		return
 	}
-	if !a.L.servePublicStatic(w, r, f, st, file, typ, strings.ToLower(extname(file)), publicCachePolicy(r, FileVersion(st)), head) {
+	ext := strings.ToLower(extname(file))
+	policy := publicCachePolicy(r, FileVersion(st))
+	// A guest's engine asks for a component file translated, as the owner's does (compile.go).
+	if wantsCompiled(r.URL.Query(), ext) && st.Size() <= PublicFileLimit &&
+		a.L.serveCompiledFrom(w, r, "public-open\n"+file, file, st, policy, head, func() ([]byte, error) { return readPublicFile(f, PublicFileLimit) }) {
+		return
+	}
+	if !a.L.servePublicStatic(w, r, f, st, file, typ, ext, policy, head) {
 		publicText(w, 404, "Not found")
 	}
 }
