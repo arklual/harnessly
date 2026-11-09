@@ -154,3 +154,11 @@ func VerifyArchive(archive []byte, sig *Signature, policy *egress.Policy) (Verif
 	}
 	return Verified{Publisher: sig.Publisher}, nil
 }
+
+// SignaturesRequired says whether this deployment installs signed packages only.
+func SignaturesRequired() bool { return currentNetwork().RequireSigned }
+
+// DevUnsignedWarning is what an install for development says where signatures are required: the folder is not checked
+// (the author's own work), and that is a conscious exception, written in the app's journal.
+const DevUnsignedWarning = "в этом контуре приложения ставятся только с подписью издателя, а установка для разработки (dev) подпись не проверяет: " +
+	"это исключение для автора, оно записано в журнал приложения. Для обычной установки подпишите пакет: harnessly app pack --sign"

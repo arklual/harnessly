@@ -90,7 +90,7 @@ Makes a publisher's key pair. Prints the public key (give it to the admin of the
 publishers) and writes the private one into FILE (0600), to put in the safe (harnessly secret ask hlapp-signing-key) and
 delete. The private key is never printed.
 `,
-	"publish": `harnessly app publish [DIR] --channel dev|beta|stable [--team]
+	"publish": `harnessly app publish [DIR|FILE.hlapp] --channel dev|beta|stable [--team]
 
 Publishes a new, immutable version on a channel. --team: also to the team's catalog.
 `,

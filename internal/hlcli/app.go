@@ -271,8 +271,13 @@ func (c *cli) appInstall(args []string, dev bool) error {
 		WaitsConsent bool `json:"waitsConsent"`
 		// ConsentPolicy: the organization's rule «Не спрашивать разрешений» gave the app its rights (HRN-915).
 		ConsentPolicy bool `json:"consentPolicy"`
+		// Warning: said in words, e.g. a dev install where signatures are required.
+		Warning string `json:"warning"`
 	}
 	_ = json.Unmarshal(raw, &out)
+	if out.Warning != "" && !c.json {
+		fmt.Fprintf(c.env.Stderr, "warning: %s\n", out.Warning)
+	}
 	if c.json {
 		c.printRaw(raw)
 	} else {

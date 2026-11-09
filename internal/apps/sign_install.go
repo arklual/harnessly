@@ -50,3 +50,39 @@ func (r *Registry) publishedArchive(id, version, dir string) ([]byte, string, er
 	}
 	return Pack(dir)
 }
+
+// PublishArchive publishes a .hlapp on a channel, the signature checked first as for an install. On stable the published
+// version is the archive itself, so the signature is kept with it and travels to the team's catalog (PublishToTeam) and
+// to the public one (PublishPublic). A pre-release channel rewrites the version in the manifest, which the signature
+// does not cover: that version is published unsigned.
+func (r *Registry) PublishArchive(raw []byte, sig *Signature, ch Channel, opt PublishOptions) (PublishedVersion, Problems, Verified, error) {
+	ver, err := VerifyArchive(raw, sig, currentNetwork())
+	if err != nil {
+		return PublishedVersion{}, nil, ver, err
+	}
+	tmpRoot := filepath.Join(r.Root, "tmp")
+	if err := os.MkdirAll(tmpRoot, 0o755); err != nil {
+		return PublishedVersion{}, nil, ver, err
+	}
+	work, err := os.MkdirTemp(tmpRoot, "hlapp-")
+	if err != nil {
+		return PublishedVersion{}, nil, ver, err
+	}
+	defer os.RemoveAll(work)
+	dir := filepath.Join(work, "pkg")
+	if err := Unpack(raw, dir); err != nil {
+		return PublishedVersion{}, nil, ver, err
+	}
+	pkg, _ := LoadPackage(dir)
+	pv, ps, err := r.Publish(dir, ch, opt)
+	if err != nil {
+		return pv, ps, ver, err
+	}
+	if sig != nil && pkg != nil && pkg.Manifest.Version == pv.Version {
+		kept := r.VersionDir(pv.ID, pv.Version) + ".hlapp"
+		if err := writeFileAtomic(kept, raw); err == nil {
+			keepSig(kept, raw, sig)
+		}
+	}
+	return pv, ps, ver, nil
+}

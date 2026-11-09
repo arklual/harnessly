@@ -203,13 +203,14 @@ func (r *Registry) PublishPublic(id, version, by string, now time.Time) (PublicE
 	if failed := publishChecks(pkg, ps); len(failed) > 0 {
 		return PublicEntry{}, fmt.Errorf("%w: %s", ErrPublishChecks, strings.Join(failed, "; "))
 	}
-	raw, sum, err := Pack(pkg.Dir)
+	raw, sum, err := r.publishedArchive(id, version, pkg.Dir)
 	if err != nil {
 		return PublicEntry{}, err
 	}
 	if err := writeFileAtomic(r.publicArchive(id, version), raw); err != nil {
 		return PublicEntry{}, err
 	}
+	keepSig(r.publicArchive(id, version), raw, r.versionSig(id, version))
 	m := pkg.Manifest
 	e := PublicEntry{CatalogEntry: CatalogEntry{
 		ID: id, Channel: string(ChannelStable), Version: version, Name: m.Name, Description: m.Description, Trust: m.Trust,
@@ -393,6 +394,8 @@ type PublicSnapshot struct {
 type PublicSnapshotEntry struct {
 	PublicEntry
 	Archive []byte `json:"archive,omitempty"`
+	// Signature is the publisher's signature of the archive, when it has one (HRN-966).
+	Signature *Signature `json:"signature,omitempty"`
 }
 
 // Snapshot is this machine's public entries with their archives, for the platform to review and send on.
@@ -409,7 +412,7 @@ func (r *Registry) PublicSnapshot() (PublicSnapshot, error) {
 		if err != nil {
 			return PublicSnapshot{}, err
 		}
-		out.Entries = append(out.Entries, PublicSnapshotEntry{PublicEntry: e, Archive: raw})
+		out.Entries = append(out.Entries, PublicSnapshotEntry{PublicEntry: e, Archive: raw, Signature: sigOf(r.publicArchive(e.ID, e.Version))})
 	}
 	return out, nil
 }
@@ -485,6 +488,9 @@ func (r *Registry) ApplyPublic(s PublicSnapshot, host string, now time.Time) ([]
 		if err := writeFileAtomic(r.publicArchive(e.ID, e.Version), raw); err != nil {
 			fail("%v", err)
 			continue
+		}
+		if se.Archive != nil {
+			keepSig(r.publicArchive(e.ID, e.Version), raw, se.Signature)
 		}
 		next.Entries = append(next.Entries, e)
 	}
