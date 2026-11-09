@@ -101,17 +101,17 @@ func TestPlayBoardBuildsElementsOfTheKitOnly(t *testing.T) {
 	}}}}
 	q := url.Values{}
 	q.Set("c", "Tooltip")
-	q.Set("p", `{"content":"Copied","children":{"$c":"Button","props":{"variant":"primary","onClick":"alert(1)","evil":"x"},"children":["Copy",{"$c":"Script"}]}}`)
+	q.Set("p", `{"content":"Copied","children":{"$c":"Button","props":{"variant":"primary","onClick":"alert(1)","evil":"x"},"children":["Copy",{"$c":"Script"},{"$fn":"id"},{"$fn":"x;alert(2)"}]}}`)
 	page, ok := playBoard(c, "", t.TempDir(), q)
 	if !ok {
 		t.Fatal("no board")
 	}
-	for _, want := range []string{`children="{{children}}"`, `"$c":"Button"`, `"variant":"primary"`, `React.createElement(C, props, ...kids)`, `window["Kit"]`} {
+	for _, want := range []string{`children="{{children}}"`, `"$c":"Button"`, `"variant":"primary"`, `React.createElement(C, props, ...kids)`, `window["Kit"]`, `{"$fn":"id"}`} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("no %q in:\n%s", want, page)
 		}
 	}
-	for _, bad := range []string{"alert(1)", "evil", `"Script"`} {
+	for _, bad := range []string{"alert(1)", "alert(2)", "evil", `"Script"`} {
 		if strings.Contains(page, bad) {
 			t.Fatalf("the board carries %q:\n%s", bad, page)
 		}

@@ -15,8 +15,27 @@ import (
 // or a list of them. One spelling for every kit: the check, the preview and the docs read this const.
 const ElementKey = "$c"
 
-// maxElementDepth bounds how deep elements nest in one value: a preview, not a page.
-const maxElementDepth = 8
+// maxElementDepth bounds how deep elements nest in one value (elements only: lists and objects between them do not
+// count): a preview, not a page.
+const maxElementDepth = 12
+
+// FunctionKey marks a prop value that is a function: {"$fn": ""} does nothing, {"$fn": "id"} returns its argument's
+// field id (a row's key, an item's label). JSON cannot carry code; this is enough for a required callback or accessor
+// to let a component draw (DataTable's rowKey, a list's getLabel).
+const FunctionKey = "$fn"
+
+// FunctionValue reads v as a function value: the field it returns, "" for one that does nothing.
+func FunctionValue(v any) (field string, ok bool) {
+	m, isMap := v.(map[string]any)
+	if !isMap || len(m) != 1 {
+		return "", false
+	}
+	field, ok = m[FunctionKey].(string)
+	if ok && field != "" && !previewPropRe.MatchString(field) {
+		return "", false
+	}
+	return field, ok
+}
 
 var previewPropRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9]{0,40}$`)
 
@@ -83,10 +102,16 @@ func (c *Canvas) cleanValue(v any, depth int) any {
 	case []any:
 		out := make([]any, 0, len(x))
 		for _, e := range x {
-			out = append(out, c.cleanValue(e, depth+1))
+			out = append(out, c.cleanValue(e, depth))
 		}
 		return out
 	case map[string]any:
+		if field, ok := FunctionValue(x); ok {
+			return map[string]any{FunctionKey: field}
+		}
+		if _, bad := x[FunctionKey]; bad {
+			return nil
+		}
 		if id, props, children, ok := Element(x); ok {
 			comp := c.Component(id)
 			if !ElementID(id) || comp == nil {
@@ -113,7 +138,7 @@ func (c *Canvas) cleanValue(v any, depth int) any {
 		}
 		out := make(map[string]any, len(x))
 		for k, e := range x {
-			out[k] = c.cleanValue(e, depth+1)
+			out[k] = c.cleanValue(e, depth)
 		}
 		return out
 	}

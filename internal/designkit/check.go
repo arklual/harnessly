@@ -339,7 +339,7 @@ func (k *checker) component(folder, mf, where, id string, c checkComponent, desc
 			}
 		}
 		for _, p := range c.Props {
-			if p.Required && !shown[p.Name] && p.Type != "function" && PreviewProp(p.Name) {
+			if p.Required && !shown[p.Name] && PreviewProp(p.Name) {
 				k.add("sample.required", mf, "%s: required prop %q is in neither the sample nor the first variant: the preview and its picture draw it without (give it a value; an element is {\"%s\": \"Comp\", \"props\": {…}})", where, p.Name, ElementKey)
 			}
 		}
@@ -785,16 +785,22 @@ func (k *checker) elements(mf, where, at string, v any, all map[string]checkComp
 	switch x := v.(type) {
 	case []any:
 		for i, e := range x {
-			k.elements(mf, where, fmt.Sprintf("%s[%d]", at, i), e, all, depth+1)
+			k.elements(mf, where, fmt.Sprintf("%s[%d]", at, i), e, all, depth)
 		}
 	case map[string]any:
+		if _, fn := x[FunctionKey]; fn {
+			if _, ok := FunctionValue(x); !ok {
+				k.add("element.function", mf, "%s: %s: a function is {\"%s\": \"\"} or {\"%s\": \"<field>\"} and nothing else", where, at, FunctionKey, FunctionKey)
+			}
+			return
+		}
 		id, props, children, ok := Element(x)
 		if !ok {
 			if _, bad := x[ElementKey]; bad {
 				k.add("element.id", mf, "%s: %s: %q must be a component's id", where, at, ElementKey)
 			}
 			for key, e := range x {
-				k.elements(mf, where, at+"."+key, e, all, depth+1)
+				k.elements(mf, where, at+"."+key, e, all, depth)
 			}
 			return
 		}

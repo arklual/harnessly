@@ -92,6 +92,7 @@ func TestCheckNamesEachBrokenPart(t *testing.T) {
 		{"no consuming", "README.md", "## Consuming", "## Usage", LevelWarning, "Consuming"},
 		{"element of nothing", "design-system.json", `"sample": { "children": "Save" }`, `"sample": { "children": { "$c": "Nope" } }`, LevelError, "not a component of the kit"},
 		{"element prop undeclared", "design-system.json", `"sample": { "children": "Save" }`, `"sample": { "children": { "$c": "Link", "props": { "to": "/x" } } }`, LevelError, `sets "to", which is not in props`},
+		{"bad function", "design-system.json", `"sample": { "children": "Save" }`, `"sample": { "children": { "$fn": "a.b" } }`, LevelError, "a function is"},
 		{"element name not a string", "design-system.json", `"sample": { "children": "Save" }`, `"sample": { "children": { "$c": 1 } }`, LevelError, "must be a component's id"},
 		{"required missing", "design-system.json", `"variants": [ { "id": "primary", "name": "Primary", "props": { "variant": "primary", "children": "Save" } } ],
           "sample": { "children": "Save" },`, `"variants": [ { "id": "primary", "name": "Primary", "props": { "variant": "primary" } } ],

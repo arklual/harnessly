@@ -241,6 +241,7 @@ func playBoard(c *designkit.Canvas, folder, dir string, q url.Values) (string, b
 const elementReviver = `    const h = (v, key) => {
       if (Array.isArray(v)) return v.map((x, i) => h(x, i));
       if (!v || typeof v !== "object") return v;
+      if (typeof v.$fn === "string") return v.$fn ? (x) => (x == null ? undefined : x[v.$fn]) : () => undefined;
       if (typeof v.$c !== "string") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, h(x)]));
       const C = v.$c.split(".").reduce((o, k) => (o ? o[k] : undefined), ns);
       if (!C) return null;

@@ -164,9 +164,13 @@ The kit screen's live preview (`/kitv/<id>/<version>/<theme>/_play.dc.html?c=<Co
    without it.
 4. A value that is another component of the kit is an **element**:
    `{"$c": "Button", "props": {"variant": "secondary"}, "children": "Sold"}`. `children` is a value, an element or a
-   list of them; elements nest up to 8 deep; the element's props follow rule 3. This is how a tooltip gets its trigger,
-   a dialog its parts, a button its icon (`{"$c": "Icon", "props": {"name": "plus"}}`).
-5. An overlay (dialog, popover, menu) draws only when open: give it a controlled `open` (or `defaultOpen`) in the
+   list of them; elements nest up to 12 deep (lists and objects between them do not count); the element's props follow
+   rule 3. This is how a tooltip gets its trigger, a dialog its parts, a button its icon
+   (`{"$c": "Icon", "props": {"name": "plus"}}`).
+5. A value that must be a function is `{"$fn": ""}` (does nothing) or `{"$fn": "id"}` (returns its argument's `id`):
+   enough for a required callback or accessor (a table's `rowKey`, a list's `getLabel`). A render prop that must return
+   elements cannot be written; such a component gets no sample.
+6. An overlay (dialog, popover, menu) draws only when open: give it a controlled `open` (or `defaultOpen`) in the
    sample, and the trigger as an element.
 
 A compound component's sample is where its parts get their picture: Dialog's sample opens it with `DialogHeader`,
@@ -402,7 +406,8 @@ requests and pictures with nothing visible. Errors exit 1: do not pack. Each pro
 | `sample.undeclared` | error | a sample, a variant or an element sets only props its component declares |
 | `sample.not-passed` | warning | a sample sets no prop the live preview never passes (handlers, styles, links, dashed names), unless it is required |
 | `sample.required` | error | every required prop has a value in the sample or the first variant |
-| `sample.depth` | error | elements nest at most 8 deep |
+| `sample.depth` | error | elements nest at most 12 deep (lists and objects between them do not count) |
+| `element.function` | error | a function value is {"$fn": ""} (does nothing) or {"$fn": "<field>"} (returns its argument's field) |
 | `element.id` | error | an element's "$c" is a component id |
 | `element.unknown` | error | an element names a component of the kit |
 | `part.shape` | error | part is "provider", the parent's id or {"of": parent} |
