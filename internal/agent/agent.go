@@ -445,7 +445,13 @@ func (a *Agent) handle(l *link, req map[string]json.RawMessage) (any, func(), er
 		enabled, _ := field[bool](req, "enabled")
 		cursors, _ := field[map[string]cursor](req, "cursors")
 		known, _ := field[map[string]int64](req, "known")
-		a.replica.start(enabled, cursors, known)
+		// HRN-879: a cluster that keeps where each chat's backfill stopped names the chats it does not hold whole; an
+		// older one sends no `pending`, and its chats are backfilled as before.
+		pending, ok := field[map[string]string](req, "pending")
+		if ok && pending == nil {
+			pending = map[string]string{}
+		}
+		a.replica.start(enabled, cursors, known, pending)
 		return map[string]bool{"ok": true}, nil, nil
 	case "v2.ack":
 		ch, _ := field[string](req, "ch")
