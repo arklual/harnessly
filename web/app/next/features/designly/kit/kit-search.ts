@@ -15,6 +15,7 @@ export const queryTerms = (q: string): string[] =>
     .filter((t) => t !== '');
 
 /** Endings cut off a term, longest first (index.go's stemEndings); a stem keeps at least STEM_MIN letters. */
+// prettier-ignore
 const STEM_ENDINGS = [
   'ированием', 'ирование', 'ирования', 'ованием', 'ование', 'ования', 'ениями', 'ениям', 'ением', 'ениях',
   'ение', 'ения', 'ений', 'ению', 'ании', 'ание', 'ания', 'аниям', 'ться', 'иями', 'ями', 'ами', 'ого', 'его',
