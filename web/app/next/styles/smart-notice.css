@@ -925,9 +925,18 @@
 
 /* The black shape flying between the notice and a drop (features/smart-notice/fly.ts). */
 .hx-sn-fly {
+  --sn-bg: #000;
+  --sn-fg: #fff;
+  --sn-fg2: rgba(255, 255, 255, 0.64);
+  --sn-fg3: rgba(255, 255, 255, 0.44);
+  --sn-fill: rgba(255, 255, 255, 0.08);
+  --sn-fill2: rgba(255, 255, 255, 0.14);
+  --sn-line: rgba(255, 255, 255, 0.08);
   position: fixed;
   z-index: 191;
+  overflow: hidden;
   background: #000;
+  color: #fff;
   pointer-events: none;
 }
 /* The notice coming out of a drop: the flight draws it, the plate shows when it lands (where it already stands, so

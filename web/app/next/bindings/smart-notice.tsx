@@ -37,7 +37,7 @@ import { useConversationList } from '@/next/stores/conversations';
 import { addHistory, setHistoryPerson } from '@/next/stores/notice-history';
 import { SAMPLE_CHAT, setNotify, useNotify, type INotice } from '@/next/stores/notices';
 import { setDrops, takeDropBack, useDropBack, type IDrop } from '@/next/stores/smart-drops';
-import { fly } from '@/next/features/smart-notice/fly';
+import { fly, snap } from '@/next/features/smart-notice/fly';
 import { toast } from '@/next/ui/toast';
 
 /** The newest of what waits tells what came this long in two lines, then folds into the line. */
@@ -366,9 +366,13 @@ const SmartNoticeHost = ({
 
   // A drop pressed: the card grows out of it, open (adjusted while rendering, as React advises).
   const back = useDropBack();
-  const [arrive, setArrive] = useState<{ key: string; from: DOMRect | null } | null>(null);
+  const [arrive, setArrive] = useState<{
+    key: string;
+    from: DOMRect | null;
+    view: HTMLElement | null;
+  } | null>(null);
   if (back !== null && arrive?.key !== back.key) {
-    setArrive({ key: back.key, from: back.from });
+    setArrive({ key: back.key, from: back.from, view: back.view });
     setHidden((was) => {
       const next = new Set(was);
       next.delete(back.key);
@@ -389,9 +393,10 @@ const SmartNoticeHost = ({
           setArrive(null);
           return;
         }
-        void fly({ rect: arrive.from, radius: 22 }, { rect: body.getBoundingClientRect(), radius: 28 }).then(
-          () => setArrive(null),
-        );
+        void fly(
+          { rect: arrive.from, radius: 22, view: arrive.view },
+          { rect: body.getBoundingClientRect(), radius: 28, view: snap(body) },
+        ).then(() => setArrive(null));
       });
     });
     return () => cancelAnimationFrame(frame);
@@ -569,6 +574,8 @@ const SmartNoticeHost = ({
   };
 
   const onHide = (item: ISmartItem, from: DOMRect | null) => {
+    // What it shows now, before it goes: the flight carries it into the drop.
+    const view = from ? snap(document.querySelector('.hx-sn .hx-sn__body:not([data-ghost])')) : null;
     setHidden((was) => new Set(was).add(item.key));
     // News put away is gone; what waits goes into its drop, flowing there when it was put away by hand.
     if (!from || !WAITS.has(item.kind)) return;
@@ -576,8 +583,12 @@ const SmartNoticeHost = ({
       requestAnimationFrame(() => {
         const drop = document.querySelector<HTMLElement>(`[data-drop-key="${CSS.escape(item.key)}"]`);
         if (!drop) return;
+        const to = snap(drop);
         drop.dataset.arriving = '';
-        void fly({ rect: from, radius: 24 }, { rect: drop.getBoundingClientRect(), radius: 22 }).then(() => {
+        void fly(
+          { rect: from, radius: 24, view },
+          { rect: drop.getBoundingClientRect(), radius: 22, view: to },
+        ).then(() => {
           delete drop.dataset.arriving;
         });
       }),

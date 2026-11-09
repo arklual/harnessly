@@ -16,6 +16,7 @@ export interface IDrop {
 export interface IDropBack {
   key: string;
   from: DOMRect | null;
+  view: HTMLElement | null;
   at: number;
 }
 
@@ -57,8 +58,8 @@ export const useDrops = (): readonly IDrop[] =>
   );
 
 /** A drop pressed: the notice takes it back, open. */
-export const askDropBack = (key: string, from: DOMRect | null) => {
-  back = { key, from, at: Date.now() };
+export const askDropBack = (key: string, from: DOMRect | null, view: HTMLElement | null) => {
+  back = { key, from, view, at: Date.now() };
   emit();
 };
 

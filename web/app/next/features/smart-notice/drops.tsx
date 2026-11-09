@@ -7,31 +7,24 @@ import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
 import { usePresentFlag, PRESENCE } from '@/next/ui/presence';
 import type { IDrop } from '@/next/stores/smart-drops';
+import { snap } from './fly';
 import { Chip } from './smart-notice';
 
 const OPEN_MS = 420;
 
-const Drop = ({
-  drop,
-  now,
-  onBack,
-}: {
-  drop: IDrop;
-  now: number;
-  onBack: (key: string, from: DOMRect | null) => void;
-}) => {
+/** A drop pressed: its key, where it stands and a copy of what it shows (for the flight back into the notice). */
+type TBack = (key: string, from: DOMRect | null, view: HTMLElement | null) => void;
+
+const Drop = ({ drop, now, onBack }: { drop: IDrop; now: number; onBack: TBack }) => {
   const [open, setOpen] = useState(false);
   const more = usePresentFlag(open, OPEN_MS);
   const el = useRef<HTMLLIElement | null>(null);
   const { item, what } = drop;
+  const back = () => onBack(item.key, el.current?.getBoundingClientRect() ?? null, snap(el.current));
   return (
     <li ref={el} className="hx-drop" data-drop-key={item.key} data-open={open || undefined}>
       <div className="hx-drop__line">
-        <button
-          type="button"
-          className="hx-drop__main"
-          onClick={() => onBack(item.key, el.current?.getBoundingClientRect() ?? null)}
-        >
+        <button type="button" className="hx-drop__main" onClick={back}>
           <Chip item={item} now={now} sent={false} />
           <span className="hx-drop__lines">
             <b className="hx-drop__title">{item.title}</b>
@@ -58,11 +51,7 @@ const Drop = ({
           {more.mounted && what !== null && (
             <>
               <p className="hx-drop__what">{what}</p>
-              <button
-                type="button"
-                className="hx-drop__answer"
-                onClick={() => onBack(item.key, el.current?.getBoundingClientRect() ?? null)}
-              >
+              <button type="button" className="hx-drop__answer" onClick={back}>
                 {t('next.smart.answer')}
               </button>
             </>
@@ -73,15 +62,7 @@ const Drop = ({
   );
 };
 
-const Drops = ({
-  drops,
-  now,
-  onBack,
-}: {
-  drops: readonly IDrop[];
-  now: number;
-  onBack: (key: string, from: DOMRect | null) => void;
-}) => {
+const Drops = ({ drops, now, onBack }: { drops: readonly IDrop[]; now: number; onBack: TBack }) => {
   if (drops.length === 0) return null;
   return (
     <section className="hx-drops" aria-label={t('next.smart.drops.title')}>

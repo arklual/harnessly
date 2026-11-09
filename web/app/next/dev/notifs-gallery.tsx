@@ -21,7 +21,7 @@ import { pinLocale, type TLang } from '@/next/i18n';
 import { NOTICE_PLACES, type TNoticePlace } from '@/next/stores/notices';
 import { ToastHost, toast } from '@/next/ui/toast';
 import Drops from '@/next/features/smart-notice/drops';
-import { fly } from '@/next/features/smart-notice/fly';
+import { fly, snap } from '@/next/features/smart-notice/fly';
 import '@/next/styles/tokens.css';
 import '@/next/styles/motion.css';
 import '@/next/styles/icons.css';
@@ -233,18 +233,23 @@ const Gallery = () => {
       drop(item.key);
       return;
     }
+    const view = from ? snap(document.querySelector('.hx-sn .hx-sn__body:not([data-ghost])')) : null;
     setHidden((was) => new Set(was).add(item.key));
     if (!from) return;
     twoFrames(() => {
       const el = document.querySelector<HTMLElement>(`[data-drop-key="${CSS.escape(item.key)}"]`);
       if (!el) return;
+      const to = snap(el);
       el.dataset.arriving = '';
-      void fly({ rect: from, radius: 24 }, { rect: el.getBoundingClientRect(), radius: 22 }).then(() => {
+      void fly(
+        { rect: from, radius: 24, view },
+        { rect: el.getBoundingClientRect(), radius: 22, view: to },
+      ).then(() => {
         delete el.dataset.arriving;
       });
     });
   };
-  const backItem = (key: string, from: DOMRect | null) => {
+  const backItem = (key: string, from: DOMRect | null, view: HTMLElement | null) => {
     setHidden((was) => {
       const next = new Set(was);
       next.delete(key);
@@ -260,9 +265,10 @@ const Gallery = () => {
         setArriving(false);
         return;
       }
-      void fly({ rect: from, radius: 22 }, { rect: body.getBoundingClientRect(), radius: 28 }).then(() =>
-        setArriving(false),
-      );
+      void fly(
+        { rect: from, radius: 22, view },
+        { rect: body.getBoundingClientRect(), radius: 28, view: snap(body) },
+      ).then(() => setArriving(false));
     });
   };
   const main = live.find((i) => i.key === mainKey) ?? live[0] ?? null;
