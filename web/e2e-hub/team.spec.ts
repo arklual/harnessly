@@ -26,7 +26,12 @@ interface Row {
 const rows: Row[] = [];
 const record = (r: Row) => {
   rows.push(r);
-  test.info().annotations.push({ type: r.ok ? 'ok' : 'FAIL', description: `${r.who} · ${r.screen} · ${r.action}${r.detail ? ` — ${r.detail}` : ''}` });
+  test
+    .info()
+    .annotations.push({
+      type: r.ok ? 'ok' : 'FAIL',
+      description: `${r.who} · ${r.screen} · ${r.action}${r.detail ? ` — ${r.detail}` : ''}`,
+    });
 };
 
 test.describe.configure({ mode: 'serial' });
@@ -138,9 +143,19 @@ test('1. the owner signs up, makes the organization and connects a machine', asy
   });
   machineId = (await stack.registerMachine({ code: reg.code, name: 'team-box' })).machineId;
   await expect
-    .poll(async () => (await api<{ machine: { status: string } }>(owner.page, 'GET', `/api/machines/${machineId}`)).machine.status, { timeout: 60_000 })
+    .poll(
+      async () =>
+        (await api<{ machine: { status: string } }>(owner.page, 'GET', `/api/machines/${machineId}`)).machine
+          .status,
+      { timeout: 60_000 },
+    )
     .toBe('online');
-  record({ who: 'owner', screen: 'signup → org/new → machine code', action: 'organization, team, machine online', ok: true });
+  record({
+    who: 'owner',
+    screen: 'signup → org/new → machine code',
+    action: 'organization, team, machine online',
+    ok: true,
+  });
 });
 
 /** Accepts an invitation link as a new person; returns them signed in. */
@@ -157,22 +172,118 @@ async function accept(browser: Browser, name: string, email: string, link: strin
   return p;
 }
 
-test('2. people join: by a team link, by a tenant link; one is made a lead', async ({ browser }) => {
-  const teamLink = await api<{ invite: { url: string } }>(owner.page, 'POST', `/api/spaces/${spaceId}/invites/link`, {
-    maxUses: 5,
-    teamId,
+/** The owner invites through «Команды» → «Пригласить»: by mail (the cell has no mail, so the sheet shows the link) or by a link. */
+async function inviteFromScreen(how: 'mail' | 'link', team: string | null, email?: string): Promise<string> {
+  const pg = owner.page;
+  drain(owner);
+  await pg.goto(at('teams'));
+  await pg.getByRole('button', { name: 'Пригласить' }).first().click();
+  const sheet = pg
+    .getByRole('dialog', { name: 'Пригласить в тенант' })
+    .or(pg.locator('.md').filter({ hasText: 'Пригласить в тенант' }))
+    .first();
+  await sheet.waitFor();
+  const teamGroup = sheet.getByRole('radiogroup', { name: 'Команда' });
+  if (await teamGroup.isVisible().catch(() => false))
+    await teamGroup.getByRole('radio', { name: team ?? 'Без команды' }).click();
+  if (how === 'mail') {
+    await sheet.getByLabel('Почта коллеги').fill(email!);
+    await sheet.getByRole('button', { name: 'Отправить' }).click();
+  } else {
+    await sheet.getByRole('button', { name: 'Создать ссылку' }).click();
+  }
+  const link = sheet.getByLabel('Ссылка');
+  const shown = await link.waitFor({ timeout: 15_000 }).then(
+    () => true,
+    () => false,
+  );
+  const url = shown ? await link.inputValue() : '';
+  await shot(pg, `owner-invite-${how}-${email ?? 'link'}`);
+  record({
+    who: 'owner',
+    screen: 'teams → Пригласить',
+    action:
+      how === 'mail'
+        ? `по почте ${email}${team ? ` в «${team}»` : ''}`
+        : `ссылка${team ? ` в «${team}»` : ''}`,
+    ok: shown,
+    detail: shown ? undefined : drain(owner) || 'ссылки нет в окне',
   });
-  member = await accept(browser, 'member', 'member@example.com', teamLink.invite.url);
-  lead = await accept(browser, 'lead', 'lead@example.com', teamLink.invite.url);
-  const plainLink = await api<{ invite: { url: string } }>(owner.page, 'POST', `/api/spaces/${spaceId}/invites/link`, {
-    maxUses: 1,
-  });
-  plain = await accept(browser, 'plain', 'plain@example.com', plainLink.invite.url);
+  await pg.keyboard.press('Escape');
+  return url;
+}
 
-  const people = await api<{ members: { userId: string }[] }>(owner.page, 'GET', `/api/orgs/${slug}/scopes/team/${teamId}/members`);
+test('2. people join through the screen: by mail into the team, by a link without a team; one is made a lead', async ({
+  browser,
+}) => {
+  member = await accept(
+    browser,
+    'member',
+    'member@example.com',
+    await inviteFromScreen('mail', 'Core', 'member@example.com'),
+  );
+  lead = await accept(
+    browser,
+    'lead',
+    'lead@example.com',
+    await inviteFromScreen('mail', 'Core', 'lead@example.com'),
+  );
+  plain = await accept(browser, 'plain', 'plain@example.com', await inviteFromScreen('link', null));
+
+  const people = await api<{ members: { userId: string }[] }>(
+    owner.page,
+    'GET',
+    `/api/orgs/${slug}/scopes/team/${teamId}/members`,
+  );
   const inTeam = people.members.map((m) => m.userId);
-  record({ who: 'owner', screen: 'invite link with a team', action: 'the joined people are in the team', ok: inTeam.includes(member.id) && inTeam.includes(lead.id), detail: `team members: ${inTeam.length}` });
-  await api(owner.page, 'PUT', `/api/orgs/${slug}/grants`, { userId: lead.id, scope: { kind: 'team', id: teamId }, role: 'lead', granted: true });
+  record({
+    who: 'owner',
+    screen: 'teams',
+    action: 'приглашённые в «Core» в команде',
+    ok: inTeam.includes(member.id) && inTeam.includes(lead.id),
+    detail: `в команде: ${inTeam.length}`,
+  });
+
+  // The lead is made through the person's card: «Лид команды» → «Сохранить».
+  drain(owner);
+  await owner.page.goto(`${at('teams')}?p=${lead.id}`);
+  const roles = owner.page
+    .getByRole('radiogroup')
+    .filter({ has: owner.page.getByRole('radio', { name: 'Лид команды' }) });
+  await roles.getByRole('radio', { name: 'Лид команды' }).click();
+  await owner.page.getByRole('button', { name: 'Сохранить' }).click();
+  const made = await expect
+    .poll(
+      async () => {
+        const m = await api<{ members: { userId: string; grants?: { role: string }[] }[] }>(
+          owner.page,
+          'GET',
+          `/api/orgs/${slug}/scopes/team/${teamId}/members`,
+        );
+        return m.members.some((x) => x.userId === lead.id && (x.grants ?? []).some((g) => g.role === 'lead'));
+      },
+      { timeout: 15_000 },
+    )
+    .toBe(true)
+    .then(
+      () => true,
+      () => false,
+    );
+  await shot(owner.page, 'owner-make-lead');
+  record({
+    who: 'owner',
+    screen: 'teams → карточка человека',
+    action: 'Лид команды → Сохранить',
+    ok: made,
+    detail: made ? undefined : drain(owner) || 'роль не появилась',
+  });
+  if (!made)
+    await api(owner.page, 'PUT', `/api/orgs/${slug}/grants`, {
+      userId: lead.id,
+      scope: { kind: 'team', id: teamId },
+      role: 'lead',
+      granted: true,
+    });
 });
 
 const SECTIONS: Record<string, string[]> = {
@@ -193,7 +304,13 @@ test('3. every person walks every screen of their menu', async () => {
       const refused = /Не удалось|Это выше вашего уровня|Ошибка|forbidden/i.exec(text)?.[0];
       const errs = drain(p);
       await shot(p.page, `${p.name}-${s}`);
-      record({ who: p.name, screen: s, action: 'open', ok: !errs && !refused, detail: [refused && `on screen: «${refused}»`, errs].filter(Boolean).join(' | ') || undefined });
+      record({
+        who: p.name,
+        screen: s,
+        action: 'open',
+        ok: !errs && !refused,
+        detail: [refused && `on screen: «${refused}»`, errs].filter(Boolean).join(' | ') || undefined,
+      });
     }
   }
 });
@@ -201,41 +318,95 @@ test('3. every person walks every screen of their menu', async () => {
 test('4. who sees the machine in «Машины»', async () => {
   for (const p of [owner, lead, member, plain]) {
     await p.page.goto(at('machines'));
-    const seen = await p.page.getByText('team-box').first().isVisible({ timeout: 15_000 }).catch(() => false);
-    record({ who: p.name, screen: 'machines', action: 'sees team-box', ok: seen, detail: seen ? undefined : drain(p) || 'not on the screen' });
+    const seen = await p.page
+      .getByText('team-box')
+      .first()
+      .isVisible({ timeout: 15_000 })
+      .catch(() => false);
+    record({
+      who: p.name,
+      screen: 'machines',
+      action: 'sees team-box',
+      ok: seen,
+      detail: seen ? undefined : drain(p) || 'not on the screen',
+    });
   }
 });
 
 /** Opens the machine from the machines screen and sends a message in a new chat. */
 async function openAndWrite(p: Person) {
   await p.page.goto(at('machines'));
-  await p.page.getByText('team-box').first().click().catch(() => {});
+  await p.page
+    .getByText('team-box')
+    .first()
+    .click()
+    .catch(() => {});
   const trust = p.page.getByRole('button', { name: 'Доверять машине' });
   if (await trust.isVisible().catch(() => false)) await trust.click();
-  const open = p.page.getByRole('button', { name: /^Открыть/ }).or(p.page.getByRole('link', { name: /^Открыть/ }));
-  if (!(await open.first().isVisible({ timeout: 10_000 }).catch(() => false))) {
-    record({ who: p.name, screen: 'machines', action: 'button «Открыть»', ok: false, detail: drain(p) || 'no button' });
+  const open = p.page
+    .getByRole('button', { name: /^Открыть/ })
+    .or(p.page.getByRole('link', { name: /^Открыть/ }));
+  if (
+    !(await open
+      .first()
+      .isVisible({ timeout: 10_000 })
+      .catch(() => false))
+  ) {
+    record({
+      who: p.name,
+      screen: 'machines',
+      action: 'button «Открыть»',
+      ok: false,
+      detail: drain(p) || 'no button',
+    });
     return;
   }
-  const popup = p.page.context().waitForEvent('page', { timeout: 8_000 }).catch(() => null);
+  const popup = p.page
+    .context()
+    .waitForEvent('page', { timeout: 8_000 })
+    .catch(() => null);
   await open.first().dispatchEvent('click');
   const rt = (await popup) ?? p.page;
   await rt.waitForLoadState('domcontentloaded');
   rt.on('response', (r) => {
-    if (r.status() >= 400) p.errors.push(`runtime ${r.request().method()} ${new URL(r.url()).pathname} → ${r.status()}`);
+    if (r.status() >= 400)
+      p.errors.push(`runtime ${r.request().method()} ${new URL(r.url()).pathname} → ${r.status()}`);
   });
   const want = stack.cell.runtimeDomain ? `${machineId}.${stack.cell.runtimeDomain}` : `/m/${machineId}/`;
-  const opened = await expect.poll(() => rt.url(), { timeout: 30_000 }).toContain(want).then(() => true, () => false);
-  record({ who: p.name, screen: 'machines', action: 'button «Открыть» → runtime', ok: opened, detail: opened ? undefined : `${rt.url()} ${drain(p)}` });
+  const opened = await expect
+    .poll(() => rt.url(), { timeout: 30_000 })
+    .toContain(want)
+    .then(
+      () => true,
+      () => false,
+    );
+  record({
+    who: p.name,
+    screen: 'machines',
+    action: 'button «Открыть» → runtime',
+    ok: opened,
+    detail: opened ? undefined : `${rt.url()} ${drain(p)}`,
+  });
   if (!opened) return;
   const chat = rt.getByRole('button', { name: /new chat|новый чат/i }).first();
   const ready = await expect(async () => {
     if (!(await chat.isVisible())) await rt.reload();
     await expect(chat).toBeVisible({ timeout: 5_000 });
-  }).toPass({ timeout: 90_000 }).then(() => true, () => false);
+  })
+    .toPass({ timeout: 90_000 })
+    .then(
+      () => true,
+      () => false,
+    );
   if (!ready) {
     await shot(rt, `${p.name}-runtime-no-chat`);
-    record({ who: p.name, screen: 'runtime', action: 'button «Новый чат» visible', ok: false, detail: drain(p) });
+    record({
+      who: p.name,
+      screen: 'runtime',
+      action: 'button «Новый чат» visible',
+      ok: false,
+      detail: drain(p),
+    });
     return;
   }
   await chat.click();
@@ -243,15 +414,32 @@ async function openAndWrite(p: Person) {
   const editable = await box.isEditable({ timeout: 10_000 }).catch(() => false);
   if (!editable) {
     await shot(rt, `${p.name}-runtime-readonly`);
-    record({ who: p.name, screen: 'runtime', action: 'type into the composer', ok: false, detail: `composer not editable ${drain(p)}` });
+    record({
+      who: p.name,
+      screen: 'runtime',
+      action: 'type into the composer',
+      ok: false,
+      detail: `composer not editable ${drain(p)}`,
+    });
     return;
   }
   const words = `hello from ${p.name}`;
   await box.fill(words);
   await box.press('Enter');
-  const sent = await expect(rt.locator('body')).toContainText(words, { timeout: 60_000 }).then(() => true, () => false);
+  const sent = await expect(rt.locator('body'))
+    .toContainText(words, { timeout: 60_000 })
+    .then(
+      () => true,
+      () => false,
+    );
   await shot(rt, `${p.name}-runtime-chat`);
-  record({ who: p.name, screen: 'runtime', action: 'send a message', ok: sent && !p.errors.length, detail: drain(p) || undefined });
+  record({
+    who: p.name,
+    screen: 'runtime',
+    action: 'send a message',
+    ok: sent && !p.errors.length,
+    detail: drain(p) || undefined,
+  });
   if (rt !== p.page) await rt.close();
 }
 
@@ -263,8 +451,17 @@ test('5. the owner, the lead and the member open the machine and write in it', a
 test('6. the machine shared with the team only: the plain member loses it, the team keeps it', async () => {
   await api(owner.page, 'PATCH', `/api/machines/${machineId}`, { access: [{ kind: 'team', id: teamId }] });
   for (const p of [member, plain]) {
-    const r = await p.page.evaluate(async (id) => (await fetch(`/api/machines/${id}/open`)).status, machineId);
-    record({ who: p.name, screen: 'api', action: 'open a team-only machine', ok: p === member ? r === 200 : true, detail: `status ${r}` });
+    const r = await p.page.evaluate(
+      async (id) => (await fetch(`/api/machines/${id}/open`)).status,
+      machineId,
+    );
+    record({
+      who: p.name,
+      screen: 'api',
+      action: 'open a team-only machine',
+      ok: p === member ? r === 200 : true,
+      detail: `status ${r}`,
+    });
   }
   await api(owner.page, 'PATCH', `/api/machines/${machineId}`, { access: [] });
 });
@@ -272,6 +469,9 @@ test('6. the machine shared with the team only: the plain member loses it, the t
 test('7. the result', async () => {
   const bad = rows.filter((r) => !r.ok);
   console.log(`\n${rows.length} checks, ${bad.length} failed`);
-  for (const r of rows) console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${r.who} · ${r.screen} · ${r.action}${r.detail ? ` — ${r.detail}` : ''}`);
+  for (const r of rows)
+    console.log(
+      `${r.ok ? 'ok  ' : 'FAIL'} ${r.who} · ${r.screen} · ${r.action}${r.detail ? ` — ${r.detail}` : ''}`,
+    );
   expect(bad.map((r) => `${r.who} · ${r.screen} · ${r.action} — ${r.detail ?? ''}`)).toEqual([]);
 });
