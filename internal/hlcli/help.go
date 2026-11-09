@@ -123,6 +123,12 @@ APPS (an app is a Claude Code plugin plus harnessly/app.json: instructions, skil
   harnessly app eval [DIR] [--runs N] [--case NAME] [--threshold 0.8] [--no-baseline] [--no-judge]
                                     run evals/*.json on a real agent; exits 1 under the threshold
 
+NOTICES (ask the person in the smart notice, the black plate at the top of their screen)
+  harnessly notice ask --title TEXT -o OPTION -o OPTION [--own] | --kind confirm [--danger] | --kind field
+                                    a choice, a yes/no or a short text; waits and prints {status, value}; exit 4 when
+                                    not answered. Never passwords, keys or sign-ins (refused): those go through SECRETS
+  harnessly notice show --kind status|progress --title TEXT [--progress 0..1] | update ID | close ID
+
 SECRETS (the safe of this machine: tokens and keys the person put in, outside the chat)
   harnessly secret list             the names in the safe and when each was put and last used (never a value)
   harnessly secret ask NAME --why "what it is for" [--replace]
@@ -454,6 +460,31 @@ the person's own, where those are allowed: its name as the list prints it (any c
 is ever on your side; the message is the bot's, not yours, so write it to the person: short, what happened and what is
 needed from them. Follow the person's instruction of when to write, and never send routine progress. At most 20
 messages a minute; 16000 characters at most.
+`,
+	"notice": `harnessly notice ask --kind choice|confirm|field --title TEXT [--text TEXT] [options] [--timeout D] [--no-wait]
+harnessly notice show --kind status|progress --title TEXT [--text TEXT] [--progress 0..1]
+harnessly notice update ID [--progress 0..1] [--title TEXT] [--text TEXT] | close ID | wait ID
+
+  harnessly notice ask --title "Куда выкатить сборку 482?" -o "На стенд" -o "В тест" -o "Никуда" --own
+  harnessly notice ask --kind confirm --title "Удалить 3 старые таблицы?" --text "orders_tmp, orders_bak" --danger --yes "Удалить"
+  harnessly notice ask --kind field --title "Тема рассылки" --placeholder "Весна 2027"
+  id=$(harnessly notice show --kind progress --title "Собираю сборку 482" --progress 0) ; harnessly notice update $id --progress 0.6
+
+The question appears in the person's smart notice (the black plate at the top) labelled with this chat's name, and the
+command waits (10 minutes by default, --timeout up to a day) and prints JSON {status, value}: status answered,
+dismissed (they said no or closed it), timeout or muted (they turned this chat's notices off); not answered exits 4.
+A choice answers {choice, option} or {text} for own words (--own), a confirm true/false, a field its text.
+Hiding the plate is not an answer: the question waits as a drop in the chat's column.
+
+Kinds: choice (2 to 6 options, -o each, up to 80 characters; the person picks with a click or a digit key), confirm
+(--yes/--no name the buttons, --danger for what cannot be undone: red, never the default), field (--placeholder, one
+line). status goes by itself after a few seconds; progress stays until close or its timeout. A one-time code
+never comes to you here: "harnessly secret run --code" puts it straight into the command that needs it.
+
+Never ask for a password, a key, a token or a sign-in here: there is no such field, and the machine refuses a title or
+an answer that looks like one. For a secret run "harnessly secret ask NAME --why …"; for a site sign-in use the
+browser's sign-in. Ask only for a decision the work cannot go on without: at most 5 new notices a minute per chat,
+one shown per chat at a time (the rest wait their turn), the same question asked again joins the open one.
 `,
 	"ask": `harnessly ask [approve] --to NAME [--bot BOT] [--option TEXT]... [--details TEXT] [--link URL] [--timeout D] QUESTION...
 harnessly ask people | list | wait ID | status ID | cancel ID

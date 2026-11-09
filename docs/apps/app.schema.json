@@ -127,6 +127,10 @@
             "description": "Run a view of the app hidden in the page while the app is on in a chat, without the person opening it: its hooks and events work in every such chat."
           },
           {
+            "const": "notices",
+            "description": "Ask the person in the smart notice (a choice, a confirm, a short field, code cells, a view of its own) and show a status or a progress there (hl.notice). Never passwords, keys or sign-ins: those go through the safe."
+          },
+          {
             "const": "notify",
             "description": "Show the person a notification."
           },

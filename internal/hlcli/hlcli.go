@@ -228,6 +228,8 @@ func (c *cli) run(args []string) error {
 		return c.selftest(rest)
 	case "ask":
 		return c.ask(rest)
+	case "notice", "notices":
+		return c.notice(rest)
 	case "widget", "widgets":
 		return c.widget(rest)
 	case "peers", "peer":

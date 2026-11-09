@@ -578,6 +578,14 @@ export async function connect(options = {}) {
     boards: { add: (options) => sinopia('boards.add', options) },
   };
   hl.notify = (text) => request('harnessly/notify', { text }).then(() => undefined);
+  /** The smart notice's slot: ask the person (choice, confirm, field, code, custom) or show a status or progress.
+   *  Never a password, a key or a sign-in: refused (the safe and the site sign-in are for those). */
+  hl.notice = {
+    ask: (spec) => request('harnessly/notice.ask', spec),
+    show: (spec) => request('harnessly/notice.show', spec),
+    update: (id, change = {}) => request('harnessly/notice.update', { id, ...change }).then(() => undefined),
+    close: (id) => request('harnessly/notice.close', { id }).then(() => undefined),
+  };
   /** Tells the host the content's height (a card in the feed is as tall as its view asks). */
   hl.resize = (height) => notify('ui/notifications/size-changed', { height: Math.ceil(height) });
   hl.close = () => window.removeEventListener('message', onMessage);
