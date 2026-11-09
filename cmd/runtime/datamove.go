@@ -65,8 +65,23 @@ func (j hubJournal) Report(ctx context.Context, rep hubproto.MigrationReport) (h
 	return ans, err
 }
 
-// moveDelay lets the runtime settle after a start before the move reads the disk.
+// moveDelay lets the runtime settle after a start before the move reads the disk (RUNTIME_DATA_MOVE_DELAY, a Go
+// duration: the browser tests start it at once).
 var moveDelay = 30 * time.Second
+
+func moveDelayOf() time.Duration {
+	if d, err := time.ParseDuration(strings.TrimSpace(os.Getenv("RUNTIME_DATA_MOVE_DELAY"))); err == nil && d >= 0 {
+		return d
+	}
+	return moveDelay
+}
+
+// wakeMove has the move take a pass now (a handoff note was just written): nothing when there is no move.
+func wakeMove() {
+	if m := moving.Load(); m != nil {
+		m.Wake()
+	}
+}
 
 // startMove starts the move under a hub's store, unless RUNTIME_DATA_MOVE=off.
 func (f *runtimeGate) startMove(ctx context.Context, l *storelink.Link, dataDir string) func() {
@@ -98,7 +113,7 @@ func (f *runtimeGate) startMove(ctx context.Context, l *storelink.Link, dataDir 
 		select {
 		case <-run.Done():
 			return
-		case <-time.After(moveDelay):
+		case <-time.After(moveDelayOf()):
 		}
 		m.Run(run)
 	}()
