@@ -942,7 +942,9 @@ const Shell = ({ owner }: IShellProps) => {
 
   const headerMachine = {
     card: model.machine,
-    others: model.otherMachines,
+    // Every other machine of the person, also where the chats of all machines are one list (HRN-906): the header's
+    // card is where a machine is picked and its state seen, so it lists them all with their health.
+    others: model.startMachines.filter((m) => m.id !== model.machine?.id),
     onPick: pickMachine,
     onManage: () => openScreen({ kind: ROUTE.settings, section: 'machines' }),
     reveal: machineReveal,
