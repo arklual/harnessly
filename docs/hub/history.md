@@ -62,4 +62,16 @@ own `file-preview` of the path, where the machine checks the person again. The c
 the hub serves a file only when one of the person's own chats on that machine shows its sha256; anything else gets the
 same redirect.
 
+Bytes are read by their hash only by the person who put them (`upload_owners`, migration `0030_upload_owners.sql`),
+and a ref names only bytes of one's own: the collections are the space's machines', not the person's.
+
+**A machine that is off.** What is attached goes into the hub only, as `hub:<sha256>`; the message waits in the outbox,
+and when the machine is back the page asks it to take its copy (`POST /api/v2/uploads/from-store {sha256, name,
+type}`: the runtime reads the space's `uploads` collection, checks the hash, keeps it as any other upload; the id comes
+from the hash, so asking again is safe) before the message goes, then names the upload in the hub.
+
+**The pane.** A file the pane opens while the machine is not live is read from
+`GET uploads/delivered/by-path?machine=&path=`: the person's own turns say which handed-over file is at that path; any
+other is sent on to the machine.
+
 The page is told whether to do this by `centralUploads` in its settings (true when the hub has a store).

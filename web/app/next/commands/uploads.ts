@@ -19,9 +19,14 @@ import {
 const UPLOAD_ID = /(?:^|\/)(up_[A-Z2-7]+)(?:\.[a-z0-9]{1,8})?$/;
 
 /** Where the picture of an attachment is on its machine; null for one the runtime did not take as an upload. */
-export const uploadSrc = (m: MachineId, item: { id: string }): string | null => {
+export const uploadSrc = (m: MachineId, item: { id: string; mime?: string }): string | null => {
   // A picture pasted into the agent's own terminal lives in the transcript itself.
   if (item.id.startsWith('data:image/')) return item.id;
+  const kept = keptSha(item.id);
+  if (kept) {
+    const type = item.mime ? `&type=${encodeURIComponent(item.mime)}` : '';
+    return `${gatewayPath(`/uploads/blobs/${kept}`)}?machine=${encodeURIComponent(m)}${type}`;
+  }
   const id = UPLOAD_ID.exec(item.id)?.[1];
   if (!id) return null;
   // HRN-879: under a hub the upload is read from the hub's store (it sends the machine's copy on for older ones).
@@ -70,6 +75,79 @@ export async function mirrorUpload(m: MachineId, file: Blob, ref: AttachmentRef)
   } catch {
     return false;
   }
+}
+
+/**
+ * HRN-879. An attachment put into the hub while its machine was off: `hub:<sha256>`. The message waits in the outbox,
+ * and when the machine is back it takes its copy from the hub (takeKept) before the message goes.
+ */
+const KEPT = /^hub:([0-9a-f]{64})$/;
+export const keptSha = (id: string): string | null => KEPT.exec(id)?.[1] ?? null;
+
+const IMAGE_MIMES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
+/** Puts a file into the hub's store for a machine that is off; the attachment names it by its hash. */
+export async function keepInHub(
+  m: MachineId,
+  file: Blob & { name?: string },
+  onProgress: (done: number, total: number) => void,
+): Promise<UploadOutcome> {
+  if (file.size > MIRROR_MAX_BYTES) return { ok: false, code: UPLOAD_FAILURE.tooLarge };
+  if (typeof crypto === 'undefined' || !crypto.subtle) return { ok: false, code: UPLOAD_FAILURE.network };
+  const name = file.name || `paste-${Date.now()}.${file.type.split('/')[1] || 'bin'}`;
+  const mime = file.type || 'application/octet-stream';
+  try {
+    const sha = hex(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
+    const put = await fetch(`${gatewayPath(`/uploads/blobs/${sha}`)}?machine=${encodeURIComponent(m)}`, {
+      method: 'PUT',
+      body: file,
+      credentials: 'same-origin',
+    });
+    if (!put.ok) return { ok: false, code: UPLOAD_FAILURE.http };
+    onProgress(file.size, file.size);
+    return { ok: true, ref: { id: `hub:${sha}`, name, kind: IMAGE_MIMES.has(mime) ? 'image' : 'file', mime } };
+  } catch {
+    return { ok: false, code: UPLOAD_FAILURE.network };
+  }
+}
+
+/**
+ * The attachments as the machine knows them: one kept in the hub is taken by the machine from there (the same bytes
+ * answer the same upload, so asking again is safe) and named in the hub as the machine's upload. null when the machine
+ * could not take one now: the message waits and goes again.
+ */
+export async function takeKept(m: MachineId, attachments: readonly AttachmentRef[]): Promise<AttachmentRef[] | null> {
+  const out: AttachmentRef[] = [];
+  for (const a of attachments) {
+    const sha = keptSha(a.id);
+    if (!sha) {
+      out.push(a);
+      continue;
+    }
+    try {
+      const res = await fetch(machineApi(m).http('/uploads/from-store'), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', [DEVICE_HEADER]: deviceId() },
+        body: JSON.stringify({ sha256: sha, name: a.name, type: a.mime }),
+      });
+      if (!res.ok) return null;
+      const ref = parsePage.upload(await res.json());
+      const id = UPLOAD_ID.exec(ref.id)?.[1];
+      if (id) {
+        void fetch(`${gatewayPath(`/uploads/refs/${id}`)}?machine=${encodeURIComponent(m)}`, {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sha256: sha, mime: ref.mime, name: ref.name, size: 0 }),
+        }).catch(() => undefined);
+      }
+      out.push(ref);
+    } catch {
+      return null;
+    }
+  }
+  return out;
 }
 
 export const UPLOAD_FAILURE = {

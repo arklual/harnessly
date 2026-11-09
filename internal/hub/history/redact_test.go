@@ -61,4 +61,10 @@ func TestSecretsAreCutAsTheGatewayCutsThem(t *testing.T) {
 	if _, found := RedactSecrets(raw); len(found) != 0 {
 		t.Errorf("a longer run was cut: %v", found)
 	}
+
+	// An escape in the JSON hides nothing.
+	escaped := json.RawMessage(`{"text":"\u0042earer ` + strings.Repeat("Z", 30) + `"}`)
+	if out, found := RedactSecrets(escaped); found["bearer"] != 1 || strings.Contains(string(out), strings.Repeat("Z", 30)) {
+		t.Errorf("an escaped token stayed: %s", out)
+	}
 }

@@ -61,6 +61,16 @@ func TestWorkspaceKeepsTheChatsUploadsInTheHub(t *testing.T) {
 	if r := stranger.Do("PUT", base+"blobs/"+sha+q, png); r.Code == 204 {
 		t.Errorf("a stranger writes into the machine's space: %s", r)
 	}
+	// Somebody else of the space reads none of it by its hash, and names no upload with it.
+	home, _ := w.s.DB.S().MachineByID(context.Background(), w.home)
+	member := w.s.SignIn("member@example.com")
+	w.owner.Join(home.SpaceID, member)
+	if r := member.Do("GET", base+"blobs/"+sha+q+"&type=image/png", nil); r.Code == 200 {
+		t.Errorf("a member reads the owner's upload by its hash: %s", r)
+	}
+	if r := member.Do("PUT", base+"refs/up_CCCCCCCC"+q, map[string]any{"sha256": sha, "mime": "image/png", "name": "a.png", "size": len(png)}); r.Code == 204 {
+		t.Errorf("a member names an upload with the owner's bytes: %s", r)
+	}
 	// The page is told to put uploads into the hub.
 	if r := w.owner.Do("GET", "/agents/", nil, navigate...); !strings.Contains(string(r.Body), "&#34;centralUploads&#34;:true") {
 		t.Errorf("the page is not told: %s", r.Body)
@@ -88,7 +98,7 @@ func TestWorkspaceReadsTheHandedOverFilesFromTheHub(t *testing.T) {
 		t.Fatalf("a file no chat of the person shows: %s", r)
 	}
 	turn := `{"type":"feed_reset","turns":[{"id":"c:t1#0","startedAt":1,"endedAt":2,"status":"done","outputs":[` +
-		`{"kind":"delivery","op":"created","title":"отчёт.pdf","ref":"/home/u/report.pdf","sha256":"` + sha + `"}]}],` +
+		`{"kind":"delivery","op":"created","title":"отчёт.pdf","ref":"/home/u/report.pdf","mime":"application/pdf","sha256":"` + sha + `"}]}],` +
 		`"entries":[],"beforeTurnId":null}`
 	if err := history.ApplyBackfill(context.Background(), w.s.DB, history.Owner{MachineID: w.home, UserID: w.owner.ID},
 		hubproto.HistoryBackfill{Ch: "conv:tab-a", Events: []json.RawMessage{json.RawMessage(turn)}}, time.Now()); err != nil {
@@ -98,6 +108,13 @@ func TestWorkspaceReadsTheHandedOverFilesFromTheHub(t *testing.T) {
 	r := w.owner.Do("GET", base+sha+q, nil)
 	if r.Code != 200 || string(r.Body) != string(pdf) || r.Header.Get("Content-Type") != "application/pdf" || !strings.HasPrefix(r.Header.Get("Content-Disposition"), "inline") {
 		t.Fatalf("the file from the hub: %s %v", r, r.Header)
+	}
+	// The pane, by the path alone.
+	if r := w.owner.Do("GET", base+"by-path?machine="+w.home+"&path=/home/u/report.pdf", nil); r.Code != 200 || string(r.Body) != string(pdf) || r.Header.Get("Content-Type") != "application/pdf" {
+		t.Errorf("by path: %s %v", r, r.Header)
+	}
+	if r := w.owner.Do("GET", base+"by-path?machine="+w.home+"&path=/home/u/other.pdf", nil); r.Code != 307 {
+		t.Errorf("a path no turn names: %s", r)
 	}
 	if r := w.owner.Do("GET", base+sha+q+"&download=1", nil); r.Code != 200 || !strings.HasPrefix(r.Header.Get("Content-Disposition"), "attachment") {
 		t.Errorf("a download: %s %v", r, r.Header)

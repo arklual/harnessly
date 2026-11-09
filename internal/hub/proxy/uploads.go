@@ -34,6 +34,8 @@ import (
 //	                                                                a file the agent handed over, which the machine put
 //	                                                                into the space's `files` collection; else a redirect
 //	                                                                to the machine's file-preview of the path
+//	GET  <platform api>/uploads/delivered/by-path?machine=<id>&path=   the same, found by its path in the person's turns
+//	                                                                (the pane opens a handed-over file by its path)
 //
 // The person must be one who may open the machine; a blob is read only within the machine's space, and a ref only by
 // the person who named it (a chat is its owner's, so is what its pictures are).
@@ -113,8 +115,18 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 			s.fail(w, r, err)
 			return
 		}
+		if _, err := s.db.Exec(ctx, `INSERT INTO upload_owners (machine_id, sha256, owner_id, created_at) VALUES (?, ?, ?, ?)
+			ON CONFLICT (machine_id, sha256, owner_id) DO NOTHING`, m.ID, name, p.User.ID, store.Ms(s.now())); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 	case kind == "blobs" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+		// Only bytes the person put: the collection is the space's machines', not the person's.
+		if !s.ownsUpload(ctx, m.ID, p.User.ID, name) {
+			httpx.WriteError(w, r, httpx.ErrNotFound)
+			return
+		}
 		s.sendBlob(w, r, u, m, filestore.KindUploads, name, r.URL.Query().Get("type"), r.URL.Query().Get("name"))
 	case kind == "refs" && r.Method == http.MethodPut:
 		var ref uploadRef
@@ -123,7 +135,7 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 			return
 		}
 		// Only what is in the store already may be named: a ref never points at bytes the hub has not checked.
-		if ok, err := u.HasBlob(ctx, m.SpaceID, filestore.KindUploads, ref.Sha256); err != nil || !ok {
+		if ok, err := u.HasBlob(ctx, m.SpaceID, filestore.KindUploads, ref.Sha256); err != nil || !ok || !s.ownsUpload(ctx, m.ID, p.User.ID, ref.Sha256) {
 			httpx.WriteError(w, r, httpx.Invalid("sha256", "put the blob first"))
 			return
 		}
@@ -154,15 +166,22 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 		http.Redirect(w, r, target, http.StatusTemporaryRedirect)
 	case kind == "delivered" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
 		q := r.URL.Query()
+		sha, typ, title := name, q.Get("type"), q.Get("name")
+		// by-path: the pane opens a handed-over file by its path; the person's own turns say which bytes it is.
+		if name == "by-path" {
+			sha = ""
+			if f, ok, _ := history.DeliveredAt(ctx, s.db, p.User.ID, m.ID, q.Get("path")); ok {
+				sha, typ, title = f.Sha256, f.Mime, f.Name
+			}
+		}
 		// Only a file the person's own chats show: the collection is the space's machines', not the person's. Anything
 		// else is the machine's to answer, the same way as a file the hub has not got.
-		mine, _ := history.Delivered(ctx, s.db, p.User.ID, m.ID, name)
-		if ok, _ := u.HasBlob(ctx, m.SpaceID, filestore.KindFiles, name); mine && ok {
-			kind := q.Get("type")
+		mine, _ := history.Delivered(ctx, s.db, p.User.ID, m.ID, sha)
+		if ok, _ := u.HasBlob(ctx, m.SpaceID, filestore.KindFiles, sha); mine && ok {
 			if q.Get("download") == "1" {
-				kind = "" // a download is never shown in the page
+				typ = "" // a download is never shown in the page
 			}
-			s.sendBlob(w, r, u, m, filestore.KindFiles, name, kind, q.Get("name"))
+			s.sendBlob(w, r, u, m, filestore.KindFiles, sha, typ, title)
 			return
 		}
 		// Not in the hub (older, too big, or put while it was away): the machine's own preview of the file, where the
@@ -183,6 +202,12 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 	default:
 		httpx.WriteError(w, r, httpx.ErrNotFound)
 	}
+}
+
+// ownsUpload tells whether the person put these bytes into the machine's space.
+func (s *Service) ownsUpload(ctx context.Context, machine, user, sha string) bool {
+	var one int
+	return s.db.QueryRow(ctx, `SELECT 1 FROM upload_owners WHERE machine_id = ? AND sha256 = ? AND owner_id = ?`, machine, sha, user).Scan(&one) == nil
 }
 
 // platformOf is the platform api prefix of a workspace path (/api/acme).

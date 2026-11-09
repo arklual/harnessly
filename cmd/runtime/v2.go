@@ -63,7 +63,7 @@ func v2Server(d deps, hub *wire.Hub, svc wire.Service, machine wire.MachineSourc
 	}
 	return &wire.Server{
 		Hub: hub, Service: svc, Machine: machine, Ops: wire.NewOpLog(opsFile),
-		Uploads:  &wire.Uploads{Dir: filepath.Join(d.DataDir, "v2", "uploads"), Limits: wire.DefaultLimits},
+		Uploads:  &wire.Uploads{Dir: filepath.Join(d.DataDir, "v2", "uploads"), Limits: wire.DefaultLimits, FromStore: fromStore},
 		Me:       &wire.FileMe{Path: filepath.Join(d.DataDir, "v2", "me.json"), Name: os.Getenv("RUNTIME_OWNER_NAME")},
 		Dirs:     func(ctx context.Context) ([]wire.Dir, error) { return v2Dirs(ctx, d.WorkspaceRoot) },
 		Version:  env("AGENT_VERSION", agent.BuildVersion),

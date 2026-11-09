@@ -81,7 +81,7 @@ func jsRe(pattern string, ignoreCase bool) *regexp2.Regexp {
 		opt |= regexp2.IgnoreCase
 	}
 	re := regexp2.MustCompile(b.String(), opt)
-	re.MatchTimeout = time.Second
+	re.MatchTimeout = ruleTimeout
 	return re
 }
 
@@ -112,9 +112,23 @@ var secretPrefilter = regexp.MustCompile(withSpace(
 
 func secretPlaceholder(kind string) string { return "[скрыто: " + kind + "]" }
 
-func redactString(v string, found map[string]int) string {
+const (
+	// ruleTimeout bounds one rule on one string; eventBudget all the rules on all the strings of an event. What runs out
+	// of time is hidden whole: the copy fails closed, never with a secret left in it.
+	ruleTimeout = 250 * time.Millisecond
+	eventBudget = 2 * time.Second
+	frameBudget = 10 * time.Second
+	// timedOut is the kind of a string hidden whole for want of time.
+	timedOut = "timeout"
+)
+
+func redactString(v string, found map[string]int, deadline time.Time) string {
 	out := v
 	for _, rule := range secretRules {
+		if time.Now().After(deadline) {
+			found[timedOut]++
+			return secretPlaceholder(timedOut)
+		}
 		next, err := rule.re.ReplaceFunc(out, func(m regexp2.Match) string {
 			found[rule.kind]++
 			if rule.keep {
@@ -124,28 +138,31 @@ func redactString(v string, found map[string]int) string {
 			}
 			return secretPlaceholder(rule.kind)
 		}, -1, -1)
-		if err == nil { // a rule that ran out of time leaves the text to the next
-			out = next
+		if err != nil { // a rule that ran out of time: the string is not stored at all
+			found[timedOut]++
+			return secretPlaceholder(timedOut)
 		}
+		out = next
 	}
 	return out
 }
 
-func redactWalk(v any, found map[string]int) any {
+func redactWalk(v any, found map[string]int, deadline time.Time) any {
 	switch t := v.(type) {
 	case string:
+		// On the decoded string: an escape in the JSON (\u0042earer) hides nothing from the rules.
 		if secretPrefilter.MatchString(t) {
-			return redactString(t, found)
+			return redactString(t, found, deadline)
 		}
 		return t
 	case []any:
 		for i := range t {
-			t[i] = redactWalk(t[i], found)
+			t[i] = redactWalk(t[i], found, deadline)
 		}
 		return t
 	case map[string]any:
 		for k, item := range t {
-			t[k] = redactWalk(item, found)
+			t[k] = redactWalk(item, found, deadline)
 		}
 		return t
 	}
@@ -155,17 +172,39 @@ func redactWalk(v any, found map[string]int) any {
 // RedactSecrets is the event with the secrets cut out of its strings, and which kinds were cut how many times; the
 // event as it came when there is nothing to cut.
 func RedactSecrets(raw json.RawMessage) (json.RawMessage, map[string]int) {
-	found := map[string]int{}
-	if !secretPrefilter.Match(raw) {
-		return raw, found
+	return redactWithin(raw, time.Now().Add(eventBudget))
+}
+
+// redactEvents redacts a frame's events, ahead of the transaction that stores them, within frameBudget in all: past
+// it, every string a rule could match is hidden whole (the prefilter itself is linear).
+func redactEvents(events []json.RawMessage) []json.RawMessage {
+	out := make([]json.RawMessage, len(events))
+	frame := time.Now().Add(frameBudget)
+	for i, ev := range events {
+		out[i], _ = redactWithin(ev, minTime(time.Now().Add(eventBudget), frame))
 	}
+	return out
+}
+
+func minTime(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+
+func redactWithin(raw json.RawMessage, deadline time.Time) (json.RawMessage, map[string]int) {
+	found := map[string]int{}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var v any
 	if dec.Decode(&v) != nil {
-		return json.RawMessage(redactString(string(raw), found)), found
+		if !secretPrefilter.Match(raw) {
+			return raw, found
+		}
+		return json.RawMessage(redactString(string(raw), found, deadline)), found
 	}
-	v = redactWalk(v, found)
+	v = redactWalk(v, found, deadline)
 	if len(found) == 0 {
 		return raw, found
 	}
@@ -173,7 +212,7 @@ func RedactSecrets(raw json.RawMessage) (json.RawMessage, map[string]int) {
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
 	if enc.Encode(v) != nil {
-		return raw, map[string]int{}
+		return json.RawMessage(`{}`), map[string]int{timedOut: 1}
 	}
 	return json.RawMessage(bytes.TrimRight(b.Bytes(), "\n")), found
 }
