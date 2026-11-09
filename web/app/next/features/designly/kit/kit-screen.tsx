@@ -2,7 +2,7 @@
 // with the kit's sections laid out by themselves, the panel of what is selected on the right, the search on ⌘K. A
 // template is a stack on the canvas; «Раскрыть» goes inside it to its grid of layouts by sections, a layout opens
 // alone and large with ← →. The screen knows nothing of the machine: the binding gives it the canvas and the ways out.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type {
   IAtlas,
   IKitCanvas,
@@ -49,7 +49,14 @@ export interface IKitScreenProps {
   onInsert: (deck: string, layout: IKitLayout) => Promise<void>;
   onOpenAsProject: (template: string) => Promise<void>;
   onOpenBoard: (project: string, board: string) => void;
+  /** The head's tools of the editing mode (HRN-903): «Редактировать», «Опубликовать версию», «Только просмотр». */
+  tools?: ReactNode;
+  /** The draft's chat, docked on the left while the kit is edited (HRN-903). */
+  chat?: ReactNode;
 }
+
+/** The kit's draft stands where a version goes (HRN-903): its live pages carry the canvas's moment, so an edit shows. */
+const DRAFT_VERSION = 'draft';
 
 /** The default names of the canvas's sections and foundation groups. */
 export const sectionTitles = (): Record<string, string> => ({
@@ -172,16 +179,23 @@ const KitScreen = (p: IKitScreenProps) => {
     return () => window.removeEventListener('keydown', onKey, true);
   }, []);
 
+  const fresh = useCallback(
+    (src: string) =>
+      canvas.version === DRAFT_VERSION
+        ? `${src}${src.includes('?') ? '&' : '?'}at=${canvas.preparedAt}`
+        : src,
+    [canvas],
+  );
   const layoutLive = useCallback(
     (l: IKitLayout, component: string | undefined): string | null => {
       if (!p.liveOrigin) return null;
       const base = p.liveOrigin.replace(/\/+$/, '');
       if (l.board?.startsWith('_harnessly/layouts/') && l.board.endsWith('.dc.html'))
-        return base + kitViewPath(canvas, l.board.slice('_harnessly/layouts/'.length));
-      if (component) return base + kitPlayPath(canvas, component, l.props ?? {}, l.scripts ?? []);
+        return fresh(base + kitViewPath(canvas, l.board.slice('_harnessly/layouts/'.length)));
+      if (component) return fresh(base + kitPlayPath(canvas, component, l.props ?? {}, l.scripts ?? []));
       return null;
     },
-    [p.liveOrigin, canvas],
+    [p.liveOrigin, canvas, fresh],
   );
 
   const liveSrc = useCallback(
@@ -197,16 +211,16 @@ const KitScreen = (p: IKitScreenProps) => {
         n.kind === NODE.component &&
         (n.component.preview !== undefined || n.component.sample !== undefined)
       )
-        return (
+        return fresh(
           p.liveOrigin.replace(/\/+$/, '') +
-          kitPlayPath(canvas, n.component.id, {
-            ...(n.component.sample ?? {}),
-            ...(n.component.variants[0]?.props ?? {}),
-          })
+            kitPlayPath(canvas, n.component.id, {
+              ...(n.component.sample ?? {}),
+              ...(n.component.variants[0]?.props ?? {}),
+            }),
         );
       return null;
     },
-    [canvas, p.liveOrigin, layoutLive],
+    [canvas, p.liveOrigin, layoutLive, fresh],
   );
 
   const liveWidth = useCallback(
@@ -216,8 +230,10 @@ const KitScreen = (p: IKitScreenProps) => {
 
   const playSrc = useCallback(
     (component: string, props: Record<string, TPropValue>, scripts: readonly string[] = []) =>
-      p.liveOrigin ? p.liveOrigin.replace(/\/+$/, '') + kitPlayPath(canvas, component, props, scripts) : null,
-    [p.liveOrigin, canvas],
+      p.liveOrigin
+        ? fresh(p.liveOrigin.replace(/\/+$/, '') + kitPlayPath(canvas, component, props, scripts))
+        : null,
+    [p.liveOrigin, canvas, fresh],
   );
 
   const node = selected ? findNode(canvas, selected) : null;
@@ -230,7 +246,7 @@ const KitScreen = (p: IKitScreenProps) => {
   const themes = canvas.themes;
 
   return (
-    <div className="hx-kit" data-side={sideOpen || undefined}>
+    <div className="hx-kit" data-side={sideOpen || undefined} data-chat={p.chat ? '' : undefined}>
       <header className="hx-kit__head">
         <RoundButton
           icon="arrow-left"
@@ -251,7 +267,9 @@ const KitScreen = (p: IKitScreenProps) => {
           <button type="button" className="hx-kit__crumb" data-root onClick={backToMain}>
             {canvas.title}
           </button>
-          <span className="hx-kit__ver">{canvas.version}</span>
+          <span className="hx-kit__ver">
+            {canvas.version === DRAFT_VERSION ? t('next.versions.kit.draft') : canvas.version}
+          </span>
           {viewTemplate && (
             <>
               <span className="hx-kit__sep">›</span>
@@ -274,12 +292,14 @@ const KitScreen = (p: IKitScreenProps) => {
             onChange={p.onTheme}
           />
         )}
+        {p.tools}
         <button type="button" className="hx-kit__search" onClick={() => setSearchOpen(true)}>
           <span>{t('next.kit.search.open')}</span>
           <kbd>⌘K</kbd>
         </button>
       </header>
       <div className="hx-kit__body">
+        {p.chat}
         <nav className="hx-kit__side" aria-label={t('next.kit.tree')}>
           <KitTree
             tree={tree}

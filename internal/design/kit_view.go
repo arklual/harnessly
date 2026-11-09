@@ -33,6 +33,9 @@ func (l *Library) serveKitView(w http.ResponseWriter, r *http.Request, q url.Val
 	}
 	dir := l.KitsDir()
 	id, version, theme, rest := segments[0], segments[1], segments[2], segments[3:]
+	if l.refuseKitDraft(w, id, version, head) {
+		return
+	}
 	var folder string
 	found := false
 	for _, t := range designkit.Themes(dir, id, version) {
@@ -65,7 +68,11 @@ func (l *Library) serveKitView(w http.ResponseWriter, r *http.Request, q url.Val
 			sendHTML(w, 400, l.notFoundPage(), head)
 			return
 		}
-		send(w, 200, "text/html; charset=utf-8", []byte(board), head, "Cache-Control", kitImmutable)
+		cache := kitImmutable
+		if version == designkit.DraftVersion {
+			cache = "no-cache"
+		}
+		send(w, 200, "text/html; charset=utf-8", []byte(board), head, "Cache-Control", cache)
 		return
 	case len(rest) == 1 && strings.HasSuffix(rest[0], ".dc.html"):
 		l.serveKitFile(w, r, designkit.Resolve(dir, id, version, themeSegs("_harnessly", "layouts", rest[0])), head)
@@ -88,7 +95,7 @@ func (l *Library) serveKitFile(w http.ResponseWriter, r *http.Request, file stri
 		sendHTML(w, 404, l.notFoundPage(), head)
 		return
 	}
-	l.serveStatic(w, r, file, st, typ, ext, kitImmutable, head)
+	l.serveStatic(w, r, file, st, typ, ext, l.kitCache(file), head)
 }
 
 // declaredProps are the prop names the kit declares for component comp: its own props and those its templates' layouts

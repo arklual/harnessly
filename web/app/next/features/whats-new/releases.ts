@@ -17,6 +17,10 @@ export const RELEASES = [
     items: [
       { key: 'oneMenu', icon: 'menu' },
       { key: 'rightClick', icon: 'square-mouse-pointer' },
+      { key: 'kitChat', icon: 'message-square' },
+      { key: 'kitEdit', icon: 'pencil' },
+      { key: 'kitVersion', icon: 'layers' },
+      { key: 'projectVersions', icon: 'history' },
     ],
   },
   {

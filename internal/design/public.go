@@ -606,7 +606,7 @@ func (a *API) servePublic(w http.ResponseWriter, r *http.Request, project string
 			return
 		}
 		prefix := strings.Repeat("../", len(segments)-1)
-		versioned := withAssetVersions(jscompat.DecodeUTF8(src), filepath.Dir(file), root, lib.engineSwap(project), nil)
+		versioned := withAssetVersionsOf(jscompat.DecodeUTF8(src), filepath.Dir(file), root, lib.engineSwap(project), lib.kitMissing(project, root), nil)
 		body := []byte(withGuestClient(versioned, project, prefix+PublicGuestDir+"/client.js", prefix+PublicVendorDir+"/"))
 		if len(body) > PublicFileLimit {
 			publicText(w, 404, "Not found")
@@ -659,6 +659,11 @@ func (a *API) openPublic(lib *Library, project string, segments []string) (*os.F
 	rel := filepath.Join(append([]string{project, ProjectDirname}, segments...)...)
 	f, err := openBeneath(library, rel)
 	if err != nil {
+		// a kit's file of a project pinned to a kit (kitpin.go)
+		if kit := lib.kitFile(project, segments); kit != "" {
+			f, st, ok := openRegular(kit)
+			return f, st, kit, ok
+		}
 		return nil, nil, "", false
 	}
 	st, err := f.Stat()
