@@ -76,6 +76,8 @@ const PANE_OUTSIDE_SLOT = 5;
 const SLOT_FRESH_MS = 11 * 60 * 60 * 1000;
 /** The waits before each new read of the library for a project the gateway says is the person's (about 15 s in all). */
 const RETRY_STEPS_MS = [500, 1000, 2000, 4000, 4000, 4000];
+/** How often a project not in the store yet is looked for while its card is shown. */
+const AWAY_POLL_MS = 15_000;
 
 interface IProject {
   design: IDesign;
@@ -307,18 +309,17 @@ const DesignlySiteBody = ({
   useEffect(() => {
     if (!missing || !granted) return;
     const step = RETRY_STEPS_MS[retries.current];
-    if (step === undefined) {
-      setExhausted(true);
-      return;
-    }
+    // After the waits the project is still on its way to the store: the card says so and the library is read again
+    // now and then, so the project opens by itself when it arrives.
+    if (step === undefined) setExhausted(true);
     const timer = setTimeout(() => {
       retries.current += 1;
       setAttempt((n) => n + 1);
-    }, step);
+    }, step ?? AWAY_POLL_MS);
     return () => clearTimeout(timer);
   }, [missing, granted, attempt]);
   // A project the gateway gives the person no place in, and no gateway at all, lead back to the library. One they have a
-  // place in but their library does not have after the waits stays on its own card (ProjectAway): it is somewhere else.
+  // place in but their library does not have after the waits stays on its own card (ProjectAway): not in the store yet.
   useEffect(() => {
     if (missing && gate.state.k !== ACCESS.loading && !turnedAway && !granted) onMissing();
     // onMissing is the host's; a new one each render must not run it again.
@@ -657,7 +658,7 @@ const DesignlySiteBody = ({
     );
   }
   if (missing && project === null && granted && exhausted) {
-    return <ProjectAway ownerName={gated?.ownerName ?? ''} onRetry={lookAgain} onBack={back} />;
+    return <ProjectAway ownerName={gated?.ownerName ?? ''} onBack={back} />;
   }
 
   // «Опубликовать как сайт» lives in «Поделиться» (HRN-675), where a manager edits a site design.
