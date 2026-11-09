@@ -514,6 +514,16 @@ dated more than five minutes ahead is refused). An app installed for the space t
 joins later, whichever machine installed it. Only the machines of the space's owners (the hub's roles) may write the
 team's files; a team older than the store's is not written over it.
 
+With every machine of the space off, an app installed for the space still opens for its members at the hub:
+`<hub>/apps/space/<space id>/<app id>/` (`internal/hub/appsview`, `apps.Members`). The hub checks the session and the
+person's role in the space, unpacks the pinned package from `team/archives/` (checked against its sum) and serves the
+view the way a guest link is served: a page of its own with the view in a sandboxed frame (the app's CSP, an opaque
+origin, never the hub's), and of the bridge only the storage: `hl.storage.user` (the person's own area, the same one
+their machines use) and `hl.storage.space`, both in the store; a write of the space's area needs
+`storage.space.write`, as on a machine. The chat, the agent, the app's tools and its MCP backend need a machine and
+are refused with `permission_denied`. `<hub>/apps/<id>` leads there when none of the person's machines in the space
+is online; `GET /api/spaces/{spaceId}/apps` lists the space's apps and their page at the hub.
+
 - `harnessly app publish --team` (or `app team publish <id> <version> --channel C`) puts a published version in the
   catalog, one entry per app and channel, with the version before it kept for a rollback. Any member may; there is no review,
   the owner who installs an app answers for it.

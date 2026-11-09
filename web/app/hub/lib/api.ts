@@ -25,6 +25,7 @@ import type {
   SiteDeploy,
   SiteToken,
   Space,
+  SpaceApp,
   SpaceRef,
   User,
   Login,
@@ -248,6 +249,8 @@ export const createApi = (fetcher: Fetcher = (input, init) => fetch(input, init)
       update: (id: string, patchBody: { name?: string; onboardingStep?: OnboardingStep }) =>
         patch<{ space: Space }>(`/api/spaces/${enc(id)}`, patchBody),
       members: (id: string) => get<{ members: Member[] }>(`/api/spaces/${enc(id)}/members`),
+      /** The apps installed for the space, from the hub's store: they open at the hub with every machine off. */
+      apps: (id: string) => get<{ apps: SpaceApp[] }>(`/api/spaces/${enc(id)}/apps`),
       setRole: (id: string, userId: string, role: Role) =>
         patch<{ member: Member }>(`/api/spaces/${enc(id)}/members/${enc(userId)}`, { role }),
       removeMember: (id: string, userId: string) => del(`/api/spaces/${enc(id)}/members/${enc(userId)}`),
