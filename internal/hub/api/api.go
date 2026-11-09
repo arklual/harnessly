@@ -148,16 +148,16 @@ type Hub struct {
 	limiter *ratelimit.Limiter
 }
 
-// New builds the hub.
-// AppsView serves the apps' guest links from the store (appsview.Hub); the hub's main sets it, as DesignView. Nil: a
-// link opens only on the machine that made it.
-var AppsView func(st *storehub.Store, dataDir string, log *slog.Logger) http.Handler
+// AppsView serves the apps from the store (appsview.Hub): guest links, and a space's apps to its members with every
+// machine off; the hub's main sets it, as DesignView. Nil: an app opens only on a machine.
+var AppsView func(st *storehub.Store, dataDir string, log *slog.Logger) storehub.AppsViewer
 
 // DesignView makes the store's view of design projects (designview.Hub): guest links and the team's reads and edits
 // through the hub with no machine. The hub's main sets it; this package does not import the view, whose design code
 // imports the agent, whose tests import this package. Nil: projects are read from the machines only.
 var DesignView func(st *storehub.Store, dataDir string, app fs.FS, log *slog.Logger) designaccess.Viewer
 
+// New builds the hub.
 func New(o Options) (*Hub, error) {
 	cfg, db := o.Config, o.DB
 	log := o.Log
@@ -351,7 +351,7 @@ func New(o Options) (*Hub, error) {
 	if err := h.newSites(o); err != nil {
 		return nil, err
 	}
-	var appsView http.Handler
+	var appsView storehub.AppsViewer
 	if err := h.newStore(o); err != nil {
 		return nil, err
 	}
@@ -436,7 +436,9 @@ func New(o Options) (*Hub, error) {
 	}
 	notFound := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { httpx.WriteError(w, r, httpx.ErrNotFound) })
 	if appsView != nil {
-		mux.Handle("/apps/guest/", appsView) // apps.GuestPrefix
+		mux.Handle("/apps/guest/", appsView)                   // apps.GuestPrefix
+		mux.HandleFunc("/apps/space/", h.appsMember(appsView)) // apps.MemberPrefix
+		h.Spaces.Sub().Handle("GET /api/spaces/{spaceId}/apps", h.Auth.Require(h.spaceApps(appsView)))
 	}
 	mux.Handle("/api/", notFound)
 	mux.Handle("/agent/", notFound)

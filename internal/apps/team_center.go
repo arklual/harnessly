@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/filestore"
@@ -207,4 +208,46 @@ func (r *Registry) ApplyStoredTeam(ctx context.Context, c TeamClient, e filestor
 		return problems, nil
 	}
 	return append(problems, more...), err
+}
+
+// TeamArchivePath is where the store keeps the package of an app's version.
+func TeamArchivePath(id, version string) string { return teamArchivePath(id, version) }
+
+// MaxTeamState bounds the team's file a reader takes.
+const MaxTeamState = maxStoredTeam
+
+// TeamApp is an app installed for a space, as the store's team has it: the pinned version and its archive's sum, and
+// what the catalog says of it.
+type TeamApp struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Version string   `json:"version"`
+	Sum     string   `json:"-"`
+	Targets []string `json:"targets"`
+}
+
+// TeamInstalls is the apps installed for the space in the store's team (TeamStateFile's bytes), sorted by id.
+func TeamInstalls(raw []byte) ([]TeamApp, error) {
+	var st storedTeam
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return nil, err
+	}
+	names := map[string]CatalogEntry{}
+	for _, e := range st.Catalog {
+		names[e.ID] = e
+	}
+	out := []TeamApp{}
+	for _, i := range st.Installs {
+		if !idRe.MatchString(i.ID) || !semverRe.MatchString(i.Version) || i.Sum == "" {
+			continue
+		}
+		e := names[i.ID]
+		name := e.Name
+		if name == "" {
+			name = i.ID
+		}
+		out = append(out, TeamApp{ID: i.ID, Name: name, Version: i.Version, Sum: i.Sum, Targets: e.Targets})
+	}
+	sort.Slice(out, func(a, b int) bool { return out[a].ID < out[b].ID })
+	return out, nil
 }
