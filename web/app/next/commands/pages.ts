@@ -2,7 +2,7 @@
 // full output. Each merges into the stores by id, so what is on screen keeps its place.
 
 import { gatewayPath } from '@/next/core/net/machine';
-import { isMachineOff, loadCentralChat } from '@/next/stores/central';
+import { isMachineOff, keepsHistory, loadCentralChat } from '@/next/stores/central';
 import { getPage, sendBody, sendPage, type PageOutcome } from '@/next/core/net/http';
 import { machineApi } from '@/next/core/net/machine';
 import { batch } from '@/next/core/store';
@@ -39,13 +39,18 @@ export async function loadOlderTurns(
   before: TurnId,
   limit = 20,
 ): Promise<PageOutcome<true>> {
-  // A machine that is off: the older turns come from the cluster's copy.
-  if (isMachineOff(m)) {
+  // HRN-879: the older turns come from the cluster's copy whenever it keeps the machine's chats, on or off; the
+  // machine is asked only for a chat the copy does not have yet, and only when it is there to answer.
+  if (keepsHistory(m)) {
     const central = await loadCentralChat(conv, before, limit);
-    if (!('ok' in central)) return central;
-    const { turns, entries, beforeTurnId } = central.value;
-    batch(() => applyOlderTurns(conv, turns, entries, beforeTurnId));
-    return { ok: true, value: true };
+    // A page past what the copy keeps of a chat it does not hold whole yet: the rest is the machine's, when it is there.
+    const pastCopy = 'ok' in central && central.value.turns.length === 0 && central.value.complete === false;
+    if ('ok' in central && !(pastCopy && !isMachineOff(m))) {
+      const { turns, entries, beforeTurnId } = central.value;
+      batch(() => applyOlderTurns(conv, turns, entries, beforeTurnId));
+      return { ok: true, value: true };
+    }
+    if (!('ok' in central) && isMachineOff(m)) return central;
   }
   const url = machineApi(m).http(`/conversations/${enc(conv)}/turns?before=${enc(before)}&limit=${limit}`);
   const res = await getPage(url, parsePage.turns, limitsOf(m).cmdTimeoutMs);
@@ -55,9 +60,21 @@ export async function loadOlderTurns(
 }
 
 export async function loadEntries(m: MachineId, conv: ConvId, turn: TurnId): Promise<PageOutcome<true>> {
-  const url = isMachineOff(m)
-    ? gatewayPath(`/history/conversations/${enc(conv)}/turns/${enc(turn)}/entries`)
-    : machineApi(m).http(`/conversations/${enc(conv)}/turns/${enc(turn)}/entries`);
+  // HRN-879: a turn's steps from the cluster's copy first; a turn the copy has no steps of yet (the one under way) is
+  // the machine's to tell, when it is there.
+  if (keepsHistory(m)) {
+    const central = await getPage(
+      gatewayPath(`/history/conversations/${enc(conv)}/turns/${enc(turn)}/entries`),
+      parsePage.entries,
+      limitsOf(m).cmdTimeoutMs,
+    );
+    if ('ok' in central && (central.value.entries.length > 0 || isMachineOff(m))) {
+      batch(() => applyTurnEntries(conv, central.value.turnId, central.value.entries));
+      return { ok: true, value: true };
+    }
+    if (!('ok' in central) && isMachineOff(m)) return central;
+  }
+  const url = machineApi(m).http(`/conversations/${enc(conv)}/turns/${enc(turn)}/entries`);
   const res = await getPage(url, parsePage.entries, limitsOf(m).cmdTimeoutMs);
   if (!('ok' in res)) return res;
   batch(() => applyTurnEntries(conv, res.value.turnId, res.value.entries));
