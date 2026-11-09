@@ -43,8 +43,12 @@ export interface IResultGroup {
   entries: IIndexEntry[];
 }
 
-/** Results by kind in a fixed order, each group keeping the rank inside it. */
-export const groupResults = (hits: readonly IIndexEntry[]): IResultGroup[] =>
-  RESULT_KINDS.map((kind) => ({ kind, entries: hits.filter((h) => h.kind === kind) })).filter(
-    (g) => g.entries.length > 0,
-  );
+/** Results by kind, the kind of the best hit first (Enter takes the best hit), each group keeping the rank inside it. */
+export const groupResults = (hits: readonly IIndexEntry[]): IResultGroup[] => {
+  const known = new Set<string>(RESULT_KINDS);
+  const order: TResultKind[] = [];
+  for (const h of hits) {
+    if (known.has(h.kind) && !order.includes(h.kind as TResultKind)) order.push(h.kind as TResultKind);
+  }
+  return order.map((kind) => ({ kind, entries: hits.filter((h) => h.kind === kind) }));
+};

@@ -192,7 +192,10 @@ const KitScreen = (p: IKitScreenProps) => {
         const cover = n.template.sections.flatMap((s) => s.layouts).find((l) => l.id === n.template.cover);
         return cover ? layoutLive(cover, n.template.component) : null;
       }
-      if (n.kind === NODE.component && n.component.preview !== undefined)
+      if (
+        n.kind === NODE.component &&
+        (n.component.preview !== undefined || n.component.sample !== undefined)
+      )
         return (
           p.liveOrigin.replace(/\/+$/, '') +
           kitPlayPath(canvas, n.component.id, {

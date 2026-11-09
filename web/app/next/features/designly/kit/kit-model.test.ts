@@ -23,7 +23,12 @@ const canvas: IKitCanvas = {
   themes: [{ id: 'sun', title: 'Sun' }],
   namespace: 'Acme',
   base: 'sun',
-  sections: [],
+  sections: [
+    { id: 'foundation', title: '' },
+    { id: 'components', title: '' },
+    { id: 'templates', title: '' },
+    { id: 'assets', title: '' },
+  ],
   modes: null,
   colors: [{ id: 'sky', name: 'sky', values: { '': '#3388ff' } }],
   type: null,
@@ -166,5 +171,12 @@ describe('the kit canvas model', () => {
     expect(boardNode(link, 'slides/01.dc.html')).toBe('layout:deck/cover');
     expect(boardNode(link, 'slides/02.dc.html')).toBeNull();
     expect(boardNode(null, 'slides/01.dc.html')).toBeNull();
+  });
+});
+
+describe('the kit search groups', () => {
+  it('puts the kind of the best hit first', () => {
+    const groups = groupResults(searchIndex(canvas.index ?? [], 'star'));
+    expect(groups[0]?.kind).toBe('asset');
   });
 });

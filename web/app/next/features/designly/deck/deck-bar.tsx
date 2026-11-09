@@ -155,6 +155,7 @@ const DeckBar = (p: IDeckBarProps) => {
           </>
         )}
       </div>
+      {(edit || link) && p.kit}
       <span className="hx-deck-grow" />
       {edit && (
         <>
@@ -190,7 +191,6 @@ const DeckBar = (p: IDeckBarProps) => {
             onClick={p.onRec}
           />
           {download}
-          {p.kit}
           <BarButton
             k="share"
             icon="link"
