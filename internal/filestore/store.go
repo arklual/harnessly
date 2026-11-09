@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -139,6 +140,24 @@ func (s *Store) Changes(ctx context.Context, since int64, limit int) (Changes, e
 }
 
 // History lists the revisions of one path, newest first.
+// Snapshot is a folder (prefix ends in "/") as it was at revision at, without the paths deleted by then.
+func (s *Store) Snapshot(ctx context.Context, prefix string, at int64) (Snapshot, error) {
+	out := Snapshot{At: at, Entries: []Entry{}}
+	if !strings.HasSuffix(prefix, "/") || !SafeRel(strings.TrimSuffix(prefix, "/")) || at <= 0 {
+		return out, ErrBadRequest
+	}
+	es, err := s.meta.Snapshot(ctx, prefix, at)
+	if err != nil {
+		return out, err
+	}
+	for _, e := range es {
+		if !e.Deleted && s.policy.Synced(e.Path) {
+			out.Entries = append(out.Entries, e)
+		}
+	}
+	return out, nil
+}
+
 func (s *Store) History(ctx context.Context, path string, limit int) ([]Entry, error) {
 	return s.meta.History(ctx, path, limit)
 }

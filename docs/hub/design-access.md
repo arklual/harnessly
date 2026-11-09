@@ -17,6 +17,13 @@ pages) to someone without an account. The hub keeps these records; the machine's
 The page's API stays where it was: `/m/<id><platform api>/design/access/...` answered by the hub, with the same request
 and response shapes as before. The hub checks that the person may open the machine first, as for every machine path.
 
+## A library in the hub's store
+
+With the hub's store on (`HUB_STORE`, [store](store.md)) a project is the space's, not one machine's: its rows are
+found under whichever machine of the space recorded it, the access dialog of any machine of the space changes the same
+rows, and every machine of the space gets the snapshot again after a change. The store gives a machine only the projects
+its person has a role in and takes its writes only to those they may edit.
+
 ## Guest links
 
 A link is `https://<HUB_DESIGN_SHARE_URL host>/s/<token>`. It shows the whole project or chosen pages (matched by page

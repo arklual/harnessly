@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -23,20 +24,53 @@ import (
 // keeps a store inside itself.
 func storeOptions(cfg gate.Config) (storelink.Options, error) {
 	o := storelink.Options{DataDir: cfg.DataDir, Mode: strings.ToLower(env("RUNTIME_STORE", storelink.ModeAuto)),
-		Paired: os.Getenv("AGENT_SECRET_FILE") != "" || os.Getenv("AGENT_CLUSTER_URL") != "", Name: os.Getenv("RUNTIME_STORE_MACHINE")}
+		Paired: os.Getenv("AGENT_SECRET_FILE") != "" || os.Getenv("AGENT_CLUSTER_URL") != "", Name: os.Getenv("RUNTIME_STORE_MACHINE"),
+		Shared: sharedLibrary}
 	switch o.Mode {
 	case storelink.ModeAuto, storelink.ModeHub, storelink.ModeEmbedded, storelink.ModeOff:
 	default:
 		return o, errors.New("RUNTIME_STORE must be auto, hub, embedded or off")
 	}
-	m, err := agent.LoadMachine(env("AGENT_MACHINE_FILE", agent.DefaultMachineFile(cfg.DataDir)))
-	switch {
-	case err == nil:
-		o.Machine = &storelink.Machine{ID: m.MachineID, DialURL: m.DialURL, Key: m.SigningKey()}
-	case !errors.Is(err, os.ErrNotExist):
-		return o, err
+	for _, file := range machineFiles(cfg.DataDir) {
+		m, err := agent.LoadMachine(file)
+		switch {
+		case err == nil:
+			o.Machine = &storelink.Machine{ID: m.MachineID, DialURL: m.DialURL, Key: m.SigningKey()}
+			return o, nil
+		case !errors.Is(err, os.ErrNotExist):
+			return o, err
+		}
 	}
 	return o, nil
+}
+
+// machineFiles are where the runtime's hub machine may be named, in order: its own machine.json (a hub's machine), then
+// the observe link of an agent that also serves a cluster (AGENT_HUB_OBSERVE_FILE, `<data>/hub/machine.json`): such
+// a runtime is a hub's machine as well, and its library syncs with that hub's store (HRN-880), not a store of its own.
+func machineFiles(dataDir string) []string {
+	if f := os.Getenv("AGENT_MACHINE_FILE"); f != "" {
+		return []string{f}
+	}
+	files := []string{agent.DefaultMachineFile(dataDir)}
+	if f := os.Getenv("AGENT_HUB_OBSERVE_FILE"); f != "" {
+		files = append(files, f)
+	}
+	return append(files, filepath.Join(dataDir, "hub", "machine.json"))
+}
+
+// sharedLibrary tells whether a folder is the team's library several runtimes of the machine read
+// (RUNTIME_DESIGN_SHARED_DIR) rather than this runtime's own.
+func sharedLibrary(dir string) bool {
+	shared := os.Getenv("RUNTIME_DESIGN_SHARED_DIR")
+	if shared == "" {
+		return false
+	}
+	a, errA := filepath.EvalSymlinks(dir)
+	b, errB := filepath.EvalSymlinks(shared)
+	if errA != nil || errB != nil {
+		return filepath.Clean(dir) == filepath.Clean(shared)
+	}
+	return a == b
 }
 
 // startStore links the runtime to its store and keeps the Sinopia library in step with it until ctx ends. A store

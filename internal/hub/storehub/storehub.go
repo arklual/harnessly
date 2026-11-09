@@ -9,12 +9,14 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,6 +44,20 @@ type Machines interface {
 // Admit checks a machine's signed request for a session (link.Dialer.AdmitStore).
 type Admit func(r *http.Request) (store.Machine, error)
 
+// Grant is what a machine may do with one recorded design project: see it (its files come to the machine), edit it.
+type Grant struct{ See, Edit bool }
+
+// Design is the hub's design access as the store needs it (HRN-880): a machine's copy of its space's library holds only
+// the projects its person has a role in, and takes writes only to those they may edit; a project's owner file reaching
+// the store records the project if the hub has no row for it yet.
+type Design interface {
+	StoreView(ctx context.Context, m store.Machine) (map[string]Grant, error)
+	RecordFromStore(ctx context.Context, m store.Machine, project string, ownerFile []byte) (bool, error)
+}
+
+// viewCache is how long a machine's view of the library is kept before it is read again.
+const viewCache = 15 * time.Second
+
 // Store is the hub's store.
 type Store struct {
 	srv    *filestore.Server
@@ -54,8 +70,17 @@ type Store struct {
 	now    func() time.Time
 	legacy string // the space id whose rooms are bare kinds; "" for none
 
+	design Design
+
 	mu       sync.Mutex
 	machines map[string]cachedMachine
+	views    map[string]cachedView
+}
+
+type cachedView struct {
+	v     map[string]Grant
+	scope string
+	at    time.Time
 }
 
 type cachedMachine struct {
@@ -75,6 +100,8 @@ type Options struct {
 	// Meta and Blobs replace the configured drivers (tests); the Store does not close them.
 	Meta  filestore.MetaStore
 	Blobs filestore.BlobStore
+	// Design filters the design collection by the projects' access; nil: every machine of a space sees all of it.
+	Design Design
 }
 
 // Open opens the configured drivers. Nil, nil when the store is off.
@@ -86,7 +113,8 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 	if len(o.Key) < 16 {
 		return nil, errors.New("store: no session key")
 	}
-	s := &Store{key: o.Key, db: o.DB, admit: o.Admit, log: o.Log, now: o.Now, machines: map[string]cachedMachine{}}
+	s := &Store{key: o.Key, db: o.DB, admit: o.Admit, log: o.Log, now: o.Now, machines: map[string]cachedMachine{},
+		design: o.Design, views: map[string]cachedView{}}
 	if s.log == nil {
 		s.log = slog.Default()
 	}
@@ -287,7 +315,129 @@ func (s *Store) authorize(r *http.Request, coll string) (filestore.Access, error
 	if m.RevokedAt != nil || m.DisabledAt != nil || m.SpaceID != spaceID {
 		return filestore.Access{}, filestore.ErrUnauthorized
 	}
-	return filestore.Access{Member: memberName(m), Room: s.Room(spaceID, coll)}, nil
+	acc := filestore.Access{Member: memberName(m), Room: s.Room(spaceID, coll)}
+	if coll == filestore.KindDesign && s.design != nil {
+		if err := s.filter(r.Context(), m, &acc); err != nil {
+			return filestore.Access{}, err
+		}
+	}
+	return acc, nil
+}
+
+// filter limits a machine to the design projects its person has a role in (HRN-880): the files of another person's
+// project never reach a machine that has nothing to do with it, and a write to a project the person may not edit is
+// refused. Paths outside a project folder (the shelves under .folders) and projects the hub has no row for are open.
+func (s *Store) filter(ctx context.Context, m store.Machine, acc *filestore.Access) error {
+	view, scope, err := s.view(ctx, m)
+	if err != nil {
+		return err
+	}
+	acc.Scope = scope
+	acc.Sees = func(p string) bool {
+		id, ok := projectOf(p)
+		if !ok {
+			return true
+		}
+		g, known := view[id]
+		return !known || g.See
+	}
+	acc.Writes = func(p string) bool {
+		id, ok := projectOf(p)
+		if !ok {
+			return true
+		}
+		g, known := view[id]
+		return !known || g.Edit
+	}
+	room := acc.Room
+	acc.Committed = func(ctx context.Context, e filestore.Entry) {
+		id, ok := projectOf(e.Path)
+		if !ok || e.Deleted || e.Path != id+"/"+filestore.OwnerFile {
+			return
+		}
+		if _, known := view[id]; known {
+			return
+		}
+		s.record(ctx, m, room, id, e.Sha)
+	}
+	return nil
+}
+
+// record makes the hub's row for a project whose owner file just reached the store, and forgets the space's views so
+// the other machines stop seeing a personal project at once.
+func (s *Store) record(ctx context.Context, m store.Machine, room, project, sha string) {
+	rs, err := s.srv.Room(ctx, room)
+	if err != nil {
+		return
+	}
+	f, err := rs.OpenBlob(ctx, sha)
+	if err != nil {
+		s.log.Warn("store: an owner file not read", "project", project, "err", err)
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(f, 8<<10))
+	f.Close()
+	if err != nil {
+		return
+	}
+	done, err := s.design.RecordFromStore(ctx, m, project, data)
+	if err != nil {
+		s.log.Warn("store: a project not recorded", "project", project, "machine", m.ID, "err", err)
+		return
+	}
+	if done {
+		s.log.Info("store: project recorded from its owner file", "project", project, "machine", m.ID)
+		s.forgetViews(m.SpaceID)
+	}
+}
+
+// view is the machine's design view (cached for a little while) and its scope: a name of what it hides and what it
+// may not edit, which changes whenever that does.
+func (s *Store) view(ctx context.Context, m store.Machine) (map[string]Grant, string, error) {
+	s.mu.Lock()
+	c, ok := s.views[m.ID]
+	s.mu.Unlock()
+	if ok && s.now().Sub(c.at) < viewCache {
+		return c.v, c.scope, nil
+	}
+	v, err := s.design.StoreView(ctx, m)
+	if err != nil {
+		return nil, "", err
+	}
+	ids := make([]string, 0, len(v))
+	for id, g := range v {
+		if !g.See || !g.Edit {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	h := sha256.New()
+	_, _ = h.Write([]byte("design-view/v1\x00"))
+	for _, id := range ids {
+		g := v[id]
+		fmt.Fprintf(h, "%s:%t:%t\n", id, g.See, g.Edit)
+	}
+	scope := "v1." + hex.EncodeToString(h.Sum(nil)[:12])
+	s.mu.Lock()
+	s.views[m.ID] = cachedView{v: v, scope: scope, at: s.now()}
+	s.mu.Unlock()
+	return v, scope, nil
+}
+
+// forgetViews drops the cached views of a space's machines (all of them: the cache is small).
+func (s *Store) forgetViews(string) {
+	s.mu.Lock()
+	s.views = map[string]cachedView{}
+	s.mu.Unlock()
+}
+
+// projectOf is the project folder a library path is in; false for a path at the top (the shelves).
+func projectOf(p string) (string, bool) {
+	id, rest, ok := strings.Cut(p, "/")
+	if !ok || rest == "" || strings.HasPrefix(id, ".") {
+		return "", false
+	}
+	return id, true
 }
 
 // memberName is how a machine is written into the revisions: its name, else its id.

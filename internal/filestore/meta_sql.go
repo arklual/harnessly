@@ -314,6 +314,25 @@ func (s *sqlRoom) History(ctx context.Context, path string, limit int) ([]Entry,
 	return out, rows.Err()
 }
 
+// Snapshot reads the folder as it was at a revision: per path, the newest revision not newer than at.
+func (s *sqlRoom) Snapshot(ctx context.Context, prefix string, at int64) ([]Entry, error) {
+	rows, err := s.db.QueryContext(ctx, s.q(`SELECT `+entryColumns+` FROM history h WHERE substr(h.path, 1, ?) = ?
+  AND h.rev = (SELECT MAX(h2.rev) FROM history h2 WHERE h2.path = h.path AND h2.rev <= ?) ORDER BY h.path`), len(prefix), prefix, at)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Entry{}
+	for rows.Next() {
+		e, err := scanEntry(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *e)
+	}
+	return out, rows.Err()
+}
+
 // inRoomTx runs fn in a transaction that holds the room's write lock.
 func (s *sqlRoom) inRoomTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	if err := s.mu.lock(ctx); err != nil {

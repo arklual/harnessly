@@ -51,6 +51,10 @@ type Deps struct {
 	LinkKey []byte
 	// Notice mails a person about access to a project (a request, a decision); nil sends nothing.
 	Notice Notice
+	// Shared: the hub's store keeps every space's design library (HRN-880), so a project is the space's, not one
+	// machine's: its access rows are found under whichever machine of the space recorded it first, and a change of
+	// them reaches the snapshot of every machine of the space.
+	Shared bool
 }
 
 type Service struct {
@@ -65,6 +69,7 @@ type Service struct {
 	transport   func(id string) http.RoundTripper
 	seal        *sealer
 	notice      Notice
+	shared      bool
 
 	mu       sync.Mutex
 	serving  map[string]bool   // machines whose agent serves design-access
@@ -84,7 +89,7 @@ type dayCount struct {
 func New(d Deps) *Service {
 	s := &Service{
 		db: d.DB, reg: d.Reg, log: d.Log, now: d.Now, hubURL: strings.TrimRight(d.HubURL, "/"), platformAPI: d.PlatformAPI,
-		transport: d.Transport, seal: newSealer(d.LinkKey), notice: d.Notice,
+		transport: d.Transport, seal: newSealer(d.LinkKey), notice: d.Notice, shared: d.Shared,
 		serving: map[string]bool{}, prefixes: map[string]string{}, timers: map[string]*time.Timer{},
 		events: map[string]*dayCount{}, tokens: map[string]cachedToken{}, budget: newBudget(),
 	}
@@ -150,7 +155,37 @@ func (s *Service) Event(m store.Machine, e hubproto.DesignEvent) {
 	if err != nil {
 		s.log.Warn("design event not recorded", "machine", m.ID, "kind", e.Kind, "error", err)
 	}
-	s.kick(m.ID)
+	s.kickSpace(ctx, m)
+}
+
+// kickSpace sends the new snapshot to the machine, and with a shared library to every machine of its space: the
+// project's rows count on each of them.
+func (s *Service) kickSpace(ctx context.Context, m store.Machine) {
+	if !s.shared || m.SpaceID == "" {
+		s.kick(m.ID)
+		return
+	}
+	for _, id := range s.spaceMachines(ctx, m.SpaceID) {
+		s.kick(id)
+	}
+}
+
+// spaceMachines are the machines of a space that are not revoked.
+func (s *Service) spaceMachines(ctx context.Context, spaceID string) []string {
+	rows, err := s.db.S().Q().Query(ctx, `SELECT id FROM machines WHERE space_id = ? AND revoked_at IS NULL ORDER BY id`, spaceID)
+	if err != nil {
+		s.log.Warn("design: the space's machines not read", "space", spaceID, "error", err)
+		return nil
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 // eventPerson: the address the owner file names, when that person may open the machine; otherwise the machine's

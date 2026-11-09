@@ -43,7 +43,27 @@ A collection is a room of the store named `<collection>-<space id>`.
 | `GET`, `POST leases`, `POST leases/release` | who edits which board now |
 | `GET health` | the store answers |
 
+| `GET snapshot?prefix=<folder>/&at=<rev>` | a folder as it was at a revision: the newest revision of each path not newer than `at` |
+
 A blob read by its hash is the same bytes forever: it is served with `ETag` and an immutable cache.
+
+## Who gets which project
+
+The `design` collection is the space's library, but a machine gets only the projects its person — the one its runtime
+runs for — has a role in ([design access](design-access.md)): the files of a personal project never reach a machine of
+someone with no role in it. A project the hub has no row for (made before access existed, a kit) is open to all.
+
+- `changes`, `current`, `history` and `snapshot` leave out what the machine does not see; `changes` names that in
+  `scope`. When the scope changes (a role given or taken), the machine reads the room again from the start: a project it
+  was given arrives whole; the files of one it lost are removed when they were not edited there (an edit stays). A
+  library several runtimes of one machine share (`RUNTIME_DESIGN_SHARED_DIR`) keeps them, since another runtime's
+  person may still have a role.
+- A write to a project the person may only view, or has no role in, is refused (`403`); the runtime does not send that
+  file again until it changes, and a newer revision from the hub puts the local edit aside instead of losing it.
+- A project's `.owner.json` reaching the store before the hub knows the project records it, as the runtime's `design`
+  event would: the person the file names owns it when they may open the machine that sent it, otherwise the machine's
+  person. Its rows then count on every machine of the space, whichever machine recorded it.
+- One runtime of a machine syncs a folder at a time (`<folder>/.store-sync.lock`); the others wait.
 
 ## A write on a stale copy
 
@@ -59,7 +79,7 @@ own, `<project>-variant-…`.
 
 | Value | What happens |
 | --- | --- |
-| `auto` (default) | a hub's machine (`machine.json` in the data folder) syncs with its hub's store; a runtime paired with a cluster's agent (`AGENT_SECRET_FILE` or `AGENT_CLUSTER_URL`) leaves its data as it is; a runtime on its own keeps a store inside |
+| `auto` (default) | a hub's machine syncs with its hub's store: `machine.json` in the data folder, or the observe link of an agent that also serves a cluster (`AGENT_HUB_OBSERVE_FILE`, `<data folder>/hub/machine.json`); a runtime paired with a cluster's agent and no hub leaves its data as it is; a runtime on its own keeps a store inside |
 | `hub` | only the hub's store; a machine that is not a hub's syncs nothing |
 | `embedded` | the store inside the process, whatever else there is |
 | `off` | nothing syncs |
