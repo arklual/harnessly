@@ -1182,18 +1182,21 @@
     scale: 0.6;
   }
 }
+/* A drop on the 8pt grid: a 56px capsule, the 32px chip set in it concentrically (12px on every side), 12px from the chip
+   to the text, and the chevron as far from the right edge as the chip is from the left. */
 .hx-drop__line {
   display: flex;
   align-items: center;
-  min-height: 44px;
+  min-height: 56px;
 }
 .hx-drop__main {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  align-self: stretch;
   min-width: 0;
-  padding: 4px 4px 4px 4px;
+  padding: 0 0 0 12px;
   border: 0;
   background: transparent;
   color: inherit;
@@ -1204,7 +1207,18 @@
 .hx-drop__lines {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   min-width: 0;
+}
+.hx-drop .hx-sn__chip {
+  width: 32px;
+  height: 32px;
+}
+/* The timer ring stays inside the chip here, so it keeps the same 12px from the capsule's edge. */
+.hx-drop .hx-sn__ring {
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 .hx-drop__title,
 .hx-drop__text {
@@ -1215,18 +1229,20 @@
 .hx-drop__title {
   font-size: var(--hx-text-sm);
   font-weight: 600;
+  line-height: 18px;
 }
 .hx-drop__text {
   color: var(--sn-fg2);
   font-size: var(--hx-text-xs);
+  line-height: 16px;
 }
 .hx-drop__more {
   display: grid;
   flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  margin-right: 4px;
+  width: 32px;
+  height: 32px;
+  margin: 0 12px 0 8px;
   border: 0;
   border-radius: 50%;
   background: transparent;
@@ -1259,7 +1275,7 @@
 }
 .hx-drop__what {
   margin: 0;
-  padding: 2px 16px 10px 50px;
+  padding: 0 16px 12px 56px;
   color: var(--sn-fg2);
   font-size: var(--hx-text-sm);
   line-height: 1.45;
@@ -1272,7 +1288,7 @@
   transition-delay: 80ms;
 }
 .hx-drop__answer {
-  margin: 0 12px 12px 50px;
+  margin: 0 12px 12px 56px;
   padding: 7px 14px;
   border: 0;
   border-radius: 999px;
