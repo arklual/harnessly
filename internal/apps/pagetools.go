@@ -339,10 +339,10 @@ func PageApp(id string, enabled []string, reg *Registry) *Manifest {
 
 // PageReportAllowed keeps of a report what the app may offer: tools need tools.page, the context context.publish.
 func PageReportAllowed(m *Manifest, r PageReport) PageReport {
-	if !m.Allows("tools.page") {
+	if !m.Holds("tools.page") {
 		r.Tools = nil
 	}
-	if !m.Allows("context.publish") {
+	if !m.Holds("context.publish") {
 		r.Context = nil
 	}
 	if !m.Allows("hooks.agent") {

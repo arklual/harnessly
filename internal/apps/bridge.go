@@ -129,17 +129,17 @@ func (m *Manifest) Authorize(method, target string, params map[string]any) error
 	if !m.HasTarget(target) {
 		return &BridgeError{Code: CodeNotInTarget, Message: "the app does not work in " + target}
 	}
-	if !m.Allows(need) {
+	if !m.Holds(need) {
 		return denied("%s needs the permission %s", method, need)
 	}
 	if scope, _ := params["scope"].(string); scope == string(ScopeSpace) && (method == "harnessly/storage.set" || method == "harnessly/storage.delete") {
-		if !m.Allows("storage.space.write") {
+		if !m.Holds("storage.space.write") {
 			return denied("%s on the space needs the permission storage.space.write", method)
 		}
 	}
 	// Opening a conversation (chat:<id>) shows the person's chats, which is what agents.read is for.
 	if method == "harnessly/pane.open" {
-		if target, _ := params["target"].(string); strings.HasPrefix(target, "chat:") && !m.Allows("agents.read") {
+		if target, _ := params["target"].(string); strings.HasPrefix(target, "chat:") && !m.Holds("agents.read") {
 			return denied("%s of %s needs the permission agents.read", method, "chat:<id>")
 		}
 	}

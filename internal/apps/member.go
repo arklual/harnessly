@@ -118,7 +118,7 @@ func (ms *Members) storageCall(w http.ResponseWriter, r *http.Request, m Member,
 		guestRefusal(w, http.StatusForbidden, CodePermissionDenied, "not from this page")
 		return
 	}
-	if !app.Manifest.Allows("storage") {
+	if !app.Manifest.Holds("storage") {
 		guestRefusal(w, http.StatusForbidden, CodePermissionDenied, "the app does not ask for the storage right")
 		return
 	}
@@ -132,7 +132,7 @@ func (ms *Members) storageCall(w http.ResponseWriter, r *http.Request, m Member,
 		return
 	}
 	// The bridge's own rule: a write of the space's area needs storage.space.write.
-	if scope == ScopeSpace && (b.Op == "set" || b.Op == "delete") && !app.Manifest.Allows("storage.space.write") {
+	if scope == ScopeSpace && (b.Op == "set" || b.Op == "delete") && !app.Manifest.Holds("storage.space.write") {
 		guestRefusal(w, http.StatusForbidden, CodePermissionDenied, "a write of the space's area needs the permission storage.space.write")
 		return
 	}

@@ -58,7 +58,7 @@ func (l *liveApps) refusal(app string, launched []string) string {
 	if err != nil || pkg.Manifest == nil {
 		return app + " is not installed"
 	}
-	if l.requireWall && len(launched) == 0 {
+	if l.requireWall && apps.PermissionsOn() && len(launched) == 0 {
 		// A launch with apps has the wall or does not start (Launcher.RequireWall); one without them has none.
 		return apps.WallRefusal(pkg.Manifest.Name)
 	}

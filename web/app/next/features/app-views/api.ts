@@ -119,6 +119,8 @@ export interface IInstalledApp {
   granted?: string[];
   /** The install waits for the person to agree to all of `access`. */
   consent?: boolean;
+  /** The apps' permissions are off on the machine (HRN-1022): no rights, no install screen. */
+  permissionsOff?: boolean;
   /** The chat whose agent installed what waits for consent: its card shows there (HRN-915). */
   askedIn?: string;
   /** A newer version that reaches more waits for the person's word; its `access` is only what it adds. */
@@ -238,6 +240,8 @@ export interface IInstalledApps {
   slots?: boolean;
   /** Safe mode: new chats start with only the apps the organization pinned. */
   safeMode?: boolean;
+  /** The apps' permissions are off on the machine (HRN-1022): an install needs no word of the person. */
+  permissionsOff?: boolean;
 }
 
 /** Turns safe mode on or off (POST /apps/safe-mode); chats already running keep their apps. */
