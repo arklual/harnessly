@@ -14,7 +14,9 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/delivery"
+	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/filestore"
+	"github.com/ly-solutions/harnessly/internal/filesync"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/storelink"
 )
@@ -89,6 +91,10 @@ func (f *runtimeGate) startStore(ctx context.Context, cfg gate.Config) func() {
 	if f.store == nil || f.library == nil {
 		return func() {}
 	}
+	// Under a hub the store is the center: the library's history is its revisions, the machine on or off.
+	if f.store.Kind() == storelink.KindHub && f.revisions != nil {
+		f.revisions(storeRevisions{c: f.store.Client(filestore.KindDesign)})
+	}
 	run, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
@@ -134,4 +140,51 @@ func keepDelivered(info delivery.Info) {
 			agent.Log("info", "a handed-over file is not in the hub's store", agent.F{K: "error", V: err.Error()})
 		}
 	}()
+}
+
+// storeRevisions is the design collection's history in the hub's store as the Sinopia library reads it.
+type storeRevisions struct{ c *filesync.Client }
+
+func revisionsOf(es []filestore.Entry) []design.Revision {
+	out := make([]design.Revision, 0, len(es))
+	for _, e := range es {
+		out = append(out, design.Revision{Rev: e.Rev, Path: e.Path, Sha: e.Sha, Author: e.Author, Machine: e.Machine, At: e.At, Deleted: e.Deleted})
+	}
+	return out
+}
+
+func (s storeRevisions) History(ctx context.Context, path string) ([]design.Revision, error) {
+	es, err := s.c.History(ctx, path)
+	return revisionsOf(es), err
+}
+
+func (s storeRevisions) HistoryUnder(ctx context.Context, prefix string, limit int) ([]design.Revision, error) {
+	es, err := s.c.HistoryUnder(ctx, prefix, limit)
+	return revisionsOf(es), err
+}
+
+func (s storeRevisions) Snapshot(ctx context.Context, prefix string, at int64) ([]design.Revision, error) {
+	snap, err := s.c.Snapshot(ctx, prefix, at)
+	return revisionsOf(snap.Entries), err
+}
+
+// revisionMax is the largest board read back from the history.
+const revisionMax = 64 << 20
+
+func (s storeRevisions) Read(ctx context.Context, sha string) ([]byte, error) {
+	var buf limitedBuffer
+	if err := s.c.GetBlob(ctx, sha, &buf); err != nil {
+		return nil, err
+	}
+	return buf.b, nil
+}
+
+type limitedBuffer struct{ b []byte }
+
+func (l *limitedBuffer) Write(p []byte) (int, error) {
+	if len(l.b)+len(p) > revisionMax {
+		return 0, errors.New("a version too big to read back")
+	}
+	l.b = append(l.b, p...)
+	return len(p), nil
 }

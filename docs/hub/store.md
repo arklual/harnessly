@@ -63,7 +63,26 @@ someone with no role in it. A project the hub has no row for (made before access
 - A project's `.owner.json` reaching the store before the hub knows the project records it, as the runtime's `design`
   event would: the person the file names owns it when they may open the machine that sent it, otherwise the machine's
   person. Its rows then count on every machine of the space, whichever machine recorded it.
+- An owner file records a project only when nothing under its folder, in any letter case, came from another machine,
+  and only from a machine whose name is unique in the space (revisions carry the machine's name). Later writes to a
+  recorded project's `.owner.json` need its owner.
 - One runtime of a machine syncs a folder at a time (`<folder>/.store-sync.lock`); the others wait.
+
+## History, versions and pins
+
+Under a hub the Sinopia library has no git history beside it: a board's versions, the return to one and the version a
+guest link is pinned to are the `design` collection's revisions in the center, whichever machine made them and whether
+the owner's machine is on (`internal/design/revisions.go`).
+
+- A version id is the revision number as 40 hex digits (`%040x`), so the hub's and the gateway's links and `--at` take it
+  like a commit; a version pinned in git before keeps opening from the old repository while it is there.
+- `history?prefix=<project>/` lists a project's newest revisions; `snapshot?prefix=&at=` is the project as it was at a
+  revision, which a pinned guest link is unpacked from.
+- Returning to a version writes its contents over the board; the sync sends them as a new revision, so the history only
+  grows.
+- In the store's library an owner file without a person makes no one its owner by the Unix user (every machine may run
+  as the same one): the hub's record of the project decides.
+- An embedded store or no store keeps the git history as before.
 
 ## A write on a stale copy
 
