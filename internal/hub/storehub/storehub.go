@@ -235,7 +235,7 @@ func (s *Store) session(w http.ResponseWriter, r *http.Request) error {
 	s.remember(m)
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.WriteJSON(w, http.StatusOK, hubproto.StoreSession{Token: s.sign(m.ID, m.SpaceID, exp), ExpiresAt: httpx.Time(exp),
-		Path: hubproto.StoreAPIPath, Collections: filestore.Kinds})
+		Path: hubproto.StoreAPIPath, Collections: filestore.Kinds, Person: PersonName(m.CreatedBy)})
 	return nil
 }
 
@@ -328,7 +328,32 @@ func (s *Store) authorize(r *http.Request, coll string) (filestore.Access, error
 			return filestore.Access{}, err
 		}
 	}
+	if coll == filestore.KindApps {
+		acc.Sees = appsSees(PersonName(m.CreatedBy))
+	}
 	return acc, nil
+}
+
+// PersonName is the name of a person's user areas in the apps collection: not their id, which a file name would show
+// every machine of the space, and the same on every hub of theirs. "" for nobody.
+func PersonName(userID string) string {
+	if userID == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("harnessly-apps-person/v1\x00" + userID))
+	return "p-" + hex.EncodeToString(sum[:16])
+}
+
+// appsSees keeps a machine to its own person's user areas (storage/<app>/user/<name>.json) in the apps collection; the
+// space's, chats' and documents' areas and everything else of the collection are the whole space's.
+func appsSees(person string) func(string) bool {
+	return func(p string) bool {
+		parts := strings.Split(p, "/")
+		if len(parts) == 4 && parts[0] == "storage" && parts[2] == "user" {
+			return person != "" && parts[3] == person+".json"
+		}
+		return true
+	}
 }
 
 // filter limits a machine to the design projects its person has a role in (HRN-880): the files of another person's

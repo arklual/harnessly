@@ -167,10 +167,18 @@ themselves (`form-action 'self'`) and nowhere else.
 
 ### Storage
 
-Per app, under `<data>/apps/storage/<id>/<scope>/`. An area of scope `chat` is the chat the view is mounted in (the
+On a machine of its own, per app, under `<data>/apps/storage/<id>/<scope>/`. Under a hub only `install` stays there:
+`user`, `space`, `chat` and `doc` (a guest link's area too) are in the space's `apps` collection of the hub's store, at
+`storage/<id>/<scope>/<name>.json` (`internal/appstore`), the same on every machine of the space and there with the
+machines off. The user area is named by the person (the hub's store session names them), and only that person's
+machines see it. When the runtime first links to the hub it moves its local areas there: every key the store's area
+has never had goes in, a key both have keeps the store's value, nothing on the disk is deleted, and
+`<data>/apps/storage/.moved-to-hub.json` records per area what happened (`moved`, `same`, `skipped` for a user area
+when the hub names nobody, `failed` with the error, tried again at the next start). Another machine's write reaches the
+views as a change of the key, as a write on this machine does. An area of scope `chat` is the chat the view is mounted in (the
 runtime reads it from the view's session, a call cannot name another); `doc` is refused until a view is bound to a
 document. Limits: `install` 5 MB, `user` 1 MB, `chat` 256 KB per chat and 20 MB over all chats, `space` 10 MB, `doc` 100
-KB per document and 20 MB in all. A write past a limit is refused whole, with the code `quota_exceeded`.
+KB per document and 20 MB in all (under a hub, all of the space's chats and documents). A write past a limit is refused whole, with the code `quota_exceeded`.
 
 Each key has a version, kept beside its value in the area's file under the reserved key `__hl_versions` (a key cannot have that name): a counter that goes up with every
 write or delete and never repeats, 0 for a key never written or kept before versions. `get` answers the value and its version; a `set` with `ifVersion` is made only if the key is
