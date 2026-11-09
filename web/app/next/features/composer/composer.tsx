@@ -32,7 +32,7 @@ import PlusMenu, {
 import type { IStash } from '@/next/features/composer/stash-list';
 import { RefChips, type IRefChip } from '@/next/features/chat/ref-chips';
 import { AnnotationChips } from '@/next/features/composer/annotation-chips';
-import { NoteChips, type INoteChip } from '@/next/ui/annotate/note-chips';
+import { NoteChips, type INoteChip } from '@/next/ui/notes/note-chips';
 import type { IAnnotation } from '@/next/features/pane/annotations';
 import { usePromptHistory } from '@/next/features/composer/prompt-history';
 import { useSlashPalette, type ISlashSource } from '@/next/features/composer/slash-palette';

@@ -1,4 +1,4 @@
-// Annotations of the agent's answers, in the language of the pane's browser (ui/annotate/notes.tsx). Picked words get
+// Annotations of the agent's answers, in the language of the pane's browser (ui/notes/notes.tsx). Picked words get
 // one compact button over them, «Annotate»; a press puts a numbered mark at the end of the words, keeps them marked
 // (the CSS highlight hx-feed-note) and opens the row of the comment beside the mark: Enter puts the annotation into the
 // field as its own chip, Esc or a press elsewhere takes a fresh mark back. The marks stand while their annotations are
@@ -20,18 +20,18 @@ import {
   useQuotes,
 } from '@/next/stores/quotes';
 import { revealMessage } from '@/next/stores/reveal';
-import AnnotatePill from '@/next/ui/annotate/annotate';
-import { clipQuote } from '@/next/ui/annotate/parts';
-import type { INoteChip } from '@/next/ui/annotate/note-chips';
+import AnnotatePill from '@/next/ui/notes/pill';
+import type { INoteChip } from '@/next/ui/notes/note-chips';
 import {
+  clipQuote,
   NOTE_OUT_MS,
   NOTE_ROW_H,
   NOTE_ROW_W,
   NoteBar,
   NoteBarButton,
   NoteMark,
-} from '@/next/ui/annotate/notes';
-import type { IAnnotateSpot } from '@/next/ui/annotate/place';
+} from '@/next/ui/notes/notes';
+import type { IAnnotateSpot } from '@/next/ui/notes/place';
 import { useLeavingList } from '@/next/ui/presence';
 import '@/next/styles/feed-notes.css';
 
@@ -76,7 +76,7 @@ const pickedNow = (): IPicked | null => {
   if (
     text.length < 2 ||
     !el?.closest('.hx-thread') ||
-    el.closest('.hx-msg-user, textarea, input, .hx-annot, .hx-fnotes')
+    el.closest('.hx-msg-user, textarea, input, .hx-note__pill, .hx-fnotes')
   )
     return null;
   const anchor = anchorOf(range);
@@ -207,7 +207,7 @@ const SelBar = ({ conv }: ISelBarProps) => {
     const look = () => setPicked(pickedNow());
     const up = (event: Event) => {
       if (event instanceof globalThis.KeyboardEvent && !event.shiftKey) return;
-      if ((event.target as Element | null)?.closest?.('.hx-annot, .hx-fnotes')) return;
+      if ((event.target as Element | null)?.closest?.('.hx-note__pill, .hx-fnotes')) return;
       window.setTimeout(look, 0);
     };
     const changed = () => {

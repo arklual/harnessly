@@ -1,9 +1,9 @@
-// The marks sent from the pane's browser, as chips in the field's row (ui/annotate/note-chips.tsx): the card over a chip
+// The marks sent from the pane's browser, as chips in the field's row (ui/notes/note-chips.tsx): the card over a chip
 // says where the mark is — the page, the element, the component.
 import { useMemo } from 'react';
 import { annotationName, type IAnnotation } from '@/next/features/pane/annotations';
 import { t } from '@/next/i18n';
-import { NoteChips, type INoteChip } from '@/next/ui/annotate/note-chips';
+import { NoteChips, type INoteChip } from '@/next/ui/notes/note-chips';
 
 export interface IAnnotationChipsProps {
   notes: readonly IAnnotation[];

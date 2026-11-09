@@ -1,13 +1,13 @@
 // The compact button over picked words, «Annotate»: it stands over the words (under them when there is no room above or
 // on a touch screen, whose own menu is over them), never leaves the screen, and leaves with an animation. A press is the
-// host's: it puts a numbered mark on the words and opens the row of its comment (ui/annotate/notes.tsx). It knows
+// host's: it puts a numbered mark on the words and opens the row of its comment (ui/notes/notes.tsx). It knows
 // nothing of where the words come from.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
-import { placeAnnotate, type IAnnotatePlaced, type IAnnotateSpot } from '@/next/ui/annotate/place';
+import { placeAnnotate, type IAnnotatePlaced, type IAnnotateSpot } from '@/next/ui/notes/place';
 import { usePresence } from '@/next/ui/presence';
-import '@/next/styles/annotate.css';
+import '@/next/styles/notes-shared.css';
 
 export const ANNOTATE_EXIT_MS = 160;
 const PILL_H = 32;
@@ -71,10 +71,10 @@ const Pill = ({
   }, [state, onDismiss]);
 
   return (
-    <div ref={root} className="hx-annot" data-state={state} data-side={side}>
+    <div ref={root} className="hx-note__pill" data-state={state} data-side={side}>
       <button
         type="button"
-        className="hx-annot__pillbtn"
+        className="hx-note__pillbtn"
         // The press must not take the picked words' selection away.
         onPointerDown={(event) => event.preventDefault()}
         onClick={onPress}

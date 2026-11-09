@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import AnnotatePill, { ANNOTATE_EXIT_MS } from '@/next/ui/annotate/annotate';
-import type { IAnnotateSpot } from '@/next/ui/annotate/place';
+import AnnotatePill, { ANNOTATE_EXIT_MS } from '@/next/ui/notes/pill';
+import type { IAnnotateSpot } from '@/next/ui/notes/place';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -20,8 +20,8 @@ const setup = (target: IAnnotateSpot | null) => {
   return { ...handlers, view };
 };
 
-const box = () => document.querySelector('.hx-annot');
-const button = () => document.querySelector('.hx-annot__pillbtn') as Element;
+const box = () => document.querySelector('.hx-note__pill');
+const button = () => document.querySelector('.hx-note__pillbtn') as Element;
 
 describe('AnnotatePill', () => {
   it('shows nothing without a target', () => {

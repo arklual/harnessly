@@ -5,14 +5,7 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { fixedPin, placePin, type IAnchorStore } from '@/next/features/designly/note-anchor';
 import { annotationName, numberOf, type IAnnotation } from '@/next/features/pane/annotations';
-import {
-  NOTE_OUT_MS,
-  NOTE_ROW_H,
-  NOTE_ROW_W,
-  NoteBar,
-  NoteBarButton,
-  NoteMark,
-} from '@/next/ui/annotate/notes';
+import { NOTE_OUT_MS, NOTE_ROW_H, NOTE_ROW_W, NoteBar, NoteBarButton, NoteMark } from '@/next/ui/notes/notes';
 import { useLeavingList } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
 

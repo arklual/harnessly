@@ -1,4 +1,4 @@
-/* The numbered annotations (ui/annotate/notes.tsx), the same in the pane's browser and in the chat's feed: a mark at
+/* The numbered annotations (ui/notes/notes.tsx), the same in the pane's browser and in the chat's feed: a mark at
    its --x, --y in the host's layer, the numbered dot, the row of its comment beside it, the bar «Аннотирование · N».
    The host's layer (tab-annotations.css, feed-notes.css) says where the marks and the bar stand. */
 /* Its place is a transform of the CSS variables (the compositor moves it; nothing is laid out per scroll). */
@@ -292,5 +292,77 @@
   to {
     opacity: 0;
     transform: translateY(6px);
+  }
+}
+/* The compact button over picked words (ui/notes/pill.tsx). */
+.hx-note__pill {
+  position: fixed;
+  left: var(--ax-pill);
+  top: var(--ay);
+  z-index: 60;
+  box-sizing: border-box;
+  height: 32px;
+  overflow: hidden;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+  color: var(--hx-fg-1);
+  translate: 0 0;
+  transform-origin: 50% 100%;
+  animation: hx-note-pill-in 180ms var(--hx-ease-out) backwards;
+}
+.hx-note__pill[data-side='above'] {
+  translate: 0 -100%;
+}
+.hx-note__pill[data-side='below'] {
+  transform-origin: 50% 0;
+}
+.hx-note__pill[data-state='closing'] {
+  animation: hx-note-pill-out 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+@keyframes hx-note-pill-in {
+  from {
+    opacity: 0;
+    scale: 0.92;
+  }
+}
+@keyframes hx-note-pill-out {
+  to {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+.hx-note__pillbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  font-weight: var(--hx-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--hx-dur-xs);
+}
+.hx-note__pillbtn:hover {
+  background: var(--hx-bg-hover);
+}
+.hx-note__pillbtn:focus-visible {
+  outline: 2px solid var(--hx-focus);
+  outline-offset: -2px;
+}
+.hx-note__pillbtn .hx-icon {
+  color: var(--hx-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-note__pill,
+  .hx-note__pill[data-state='closing'] {
+    animation-duration: 1ms;
   }
 }

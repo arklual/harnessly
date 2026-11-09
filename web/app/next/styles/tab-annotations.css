@@ -1,6 +1,6 @@
 /* The annotations of a browser tab (features/pane/annotation-layer.tsx): numbered marks over the page, the row of a
-   comment beside a mark, the floating bar at the page's foot; the marks and the bar themselves are ui/annotate/notes.tsx
-   (annotate-notes.css). A mark's place is its --x, --y in the page's place. */
+   comment beside a mark, the floating bar at the page's foot; the marks and the bar themselves are ui/notes/notes.tsx
+   (notes-shared.css). A mark's place is its --x, --y in the page's place. */
 .hx-tann {
   position: absolute;
   inset: 0;

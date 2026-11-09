@@ -7,9 +7,13 @@ import { useState, type ReactNode, type Ref } from 'react';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
 import { PRESENCE, usePresence, usePresentFlag } from '@/next/ui/presence';
-import '@/next/styles/annotate-notes.css';
+import '@/next/styles/notes-shared.css';
 
-/** The comment row's exit and the bar's, as long as hx-note-pop-out / hx-note-bar-out in annotate-notes.css. */
+/** Words cut to a length, with an ellipsis. */
+export const clipQuote = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1).trim()}…` : text;
+
+/** The comment row's exit and the bar's, as long as hx-note-pop-out / hx-note-bar-out in notes-shared.css. */
 export const NOTE_OUT_MS = 160;
 /** A row that would run past these edges opens on the other side of its dot. */
 export const NOTE_ROW_W = 280;
