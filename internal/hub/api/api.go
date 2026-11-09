@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
+	"github.com/ly-solutions/harnessly/internal/hub/automations"
 	"github.com/ly-solutions/harnessly/internal/hub/buildinfo"
 	"github.com/ly-solutions/harnessly/internal/hub/config"
 	"github.com/ly-solutions/harnessly/internal/hub/designaccess"
@@ -121,6 +122,8 @@ type Hub struct {
 	Proxy   *proxy.Service
 	// Docs is the documents and boards of the installation (HUB_DOCS).
 	Docs *docs.Service
+	// Automations is the rules and runs of the installation (HUB_AUTOMATIONS).
+	Automations *automations.Service
 	// Design is who may see and change a machine's designs, and the guest links to them.
 	Design   *designaccess.Service
 	Dist     *dist.Handler
@@ -314,6 +317,7 @@ func New(o Options) (*Hub, error) {
 		LinkKey: linkKey, Notice: notice, Shared: !cfg.Store.Off,
 	})
 	h.Docs = docs.New(docs.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry})
+	h.Automations = automations.New(automations.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry})
 	var historySink machines.HistorySink
 	if cfg.History {
 		h.History = history.New(history.Deps{DB: db, Reg: h.Registry, Log: log, Now: o.Now})
@@ -322,7 +326,7 @@ func New(o Options) (*Hub, error) {
 	h.Machines = machines.New(machines.Deps{
 		Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Limiter: o.Limiter, Log: log, Now: o.Now,
 		OnRevoked: func(machineID string) { px.Forget(machineID) }, Usage: usageSink, Budget: budgetSink, Env: envSink,
-		Provider: prov, Features: machineFeatures, Publisher: o.Publisher, Design: h.Design, Docs: h.Docs,
+		Provider: prov, Features: machineFeatures, Publisher: o.Publisher, Design: h.Design, Docs: h.Docs, Automations: h.Automations,
 		History: historySink,
 	})
 	h.Analytics.UseMachines(h.Machines)
@@ -394,6 +398,7 @@ func New(o Options) (*Hub, error) {
 	h.Env.Mount(mux)
 	h.Machines.Mount(mux)
 	h.Docs.Mount(mux)
+	h.Automations.Mount(mux)
 	if h.SSH != nil {
 		h.SSH.Mount(h.Spaces.Sub())
 	} else {
@@ -509,6 +514,7 @@ func (h *Hub) Run(ctx context.Context) {
 	go h.Design.Run(ctx)
 	go h.Proxy.RunOutbox(ctx) // messages written to a machine that was off, handed over once it is back
 	go h.Docs.Run(ctx)        // comments not yet handed to their conversations
+	go h.Automations.Run(ctx) // queued automation runs, started on their owners' machines (HUB_AUTOMATIONS)
 	if h.Ext != nil {
 		go h.Ext.Run(ctx, ext.CheckEvery)
 	}
