@@ -107,7 +107,12 @@ APPS (an app is a Claude Code plugin plus harnessly/app.json: instructions, skil
                                     the person agrees that the app uses their connection (Settings → Connections), or takes it back
   harnessly app explain ID          why the app is on or off here, layer by layer: machine, team, consent, setup,
                                     activation, this chat, the wall, its views' errors; ✗ marks what keeps it off
-  harnessly app logs ID [--limit N] what its views reported: console errors, exceptions, failed bridge calls
+  harnessly app logs ID [--follow] [--since 10m] [--limit N] [--json]
+                                    the app's log: what its views reported (console errors, exceptions, failed bridge
+                                    calls) and what the host refused (files, backend calls, a load that did not finish)
+  harnessly app check ID --open [--view V]
+                                    opens the view in a browser of this machine, waits for its handshake and says how it
+                                    loaded, with every error; exit 1 when it did not load cleanly
   harnessly app publish [DIR] --channel dev|beta|stable [--team]
                                     publish a new, immutable version on a channel (--team: also to the team's catalog)
   harnessly app promote VERSION --channel beta|stable | rollback --channel C | channels [ID]
@@ -131,7 +136,7 @@ SECRETS (the safe of this machine: tokens and keys the person put in, outside th
   harnessly secret run --env VAR=NAME [--file VAR=NAME]... -- COMMAND ARGS...
                                     run a command with secrets in its environment (--file: VAR is the path of a
                                     temporary file with the value); the values are masked in its output
-  harnessly secret run --code VAR --why "npm publish vizloom" [--digits 6] [--wait 10m] -- COMMAND ARGS...
+  harnessly secret run --code VAR --why "npm publish my-package" [--digits 6] [--wait 10m] -- COMMAND ARGS...
                                     a one-time code (2FA, SMS, e-mail): the person types it in this chat's panel, the
                                     command starts at once with it in VAR. Run it in the background: its end wakes you.
   harnessly secret file NAME [--ttl 15m]
@@ -268,9 +273,10 @@ Run it again after you change the file, to hand over the new version.
 `,
 	"app": `harnessly app <subcommand> [--help]
 
-Subcommands: docs, catalog, sdk, new, validate (check), install, dev, list, remove, enable, disable, connect, explain, logs,
+Subcommands: docs, catalog, sdk, new, validate (check), install, dev, list, remove, enable, disable, connect, explain, logs, check,
 publish, promote, rollback, channels, update, share, shares, unshare, team, public, eval, mock-mcp.
 harnessly app <subcommand> --help says what each takes. New here: harnessly app docs, the first chapter.
+  harnessly app check ID --open [--view V]   open the view in the machine's browser, say how it loaded (exit 1 on failure)
 
 An app is a package: a Claude Code plugin (instructions.md, skills/, commands/, .mcp.json) plus the manifest
 harnessly/app.json that says where it works (targets: chat, pane, app, sinopia.<kind>), what it may do (permissions)
@@ -284,7 +290,8 @@ and what the agent of a chat gets while it is on (agent: instructions, skills, m
   harnessly app enable acme.cashback    # in the chat this tab runs
   harnessly app list --json
   harnessly app explain example.app     # why it is on or off, layer by layer
-  harnessly app logs example.app        # what its views reported: console errors, exceptions, failed calls
+  harnessly app logs example.app -f     # the app's log, new lines as they come (add --since 10m, --json)
+  harnessly app check example.app --open  # open the view in a headless browser, get the load's verdict
 
 An app with any right waits for the person's consent after app dev or app install from the CLI: only the person's click
 in harnessly's page gives it («Приложения» → the app → «Посмотреть доступы»); no command does, since agents run the CLI
@@ -311,7 +318,7 @@ commands by name. The person puts a secret in Settings → Safe, or on the card 
   harnessly secret run --env TOKEN=gitlab-token -- sh -c 'curl -sf -H "PRIVATE-TOKEN: $TOKEN" https://gitlab.example/api/v4/user'
   harnessly secret run --file KUBECONFIG=kubeconfig -- kubectl get pods
   harnessly secret file deploy-key --ttl 10m
-  harnessly secret run --code npm_config_otp --why "npm publish vizloom" -- npm publish
+  harnessly secret run --code npm_config_otp --why "npm publish my-package" -- npm publish
   harnessly secret run --code OTP --why "sign in to the bank" --env TOKEN=bank-token -- sh -c 'tool login --otp "$OTP"'
 
 run --code asks the person for a one-time code (2FA from an authenticator, a code from an SMS or an e-mail): the chat's
