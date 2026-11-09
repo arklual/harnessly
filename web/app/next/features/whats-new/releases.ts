@@ -13,15 +13,20 @@ export interface IRelease {
 
 export const RELEASES = [
   {
-    id: '2026-11-09z',
+    id: '2026-11-09za',
     items: [
-      { key: 'oneMenu', icon: 'menu' },
-      { key: 'rightClick', icon: 'square-mouse-pointer' },
       { key: 'kitChat', icon: 'message-square' },
       { key: 'kitEdit', icon: 'pencil' },
       { key: 'kitVersion', icon: 'layers' },
       { key: 'projectVersions', icon: 'history' },
       { key: 'signedEverywhere', icon: 'shield-check' },
+    ],
+  },
+  {
+    id: '2026-11-09z',
+    items: [
+      { key: 'oneMenu', icon: 'menu' },
+      { key: 'rightClick', icon: 'square-mouse-pointer' },
     ],
   },
   {
