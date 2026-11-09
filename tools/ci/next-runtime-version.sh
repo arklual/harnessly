@@ -1,10 +1,10 @@
 #!/bin/sh
 # HRN-912. Prints the runtime release `runtime-tag` (.gitlab-ci.yml) would cut for HEAD once it is on main: the next patch
 # vX.Y.Z after the newest release tag, or nothing when HEAD would not be released (no runtime path changed since that tag)
-# or cannot be told (that tag is not behind HEAD: the merge request is behind main, the merge queue rebases it).
-# The merge request pipeline builds the linux-amd64 binaries with this version, and the tag pipeline takes them only when
-# its tag is exactly this version on exactly this commit (tools/ci/publish-linux.sh); a wrong guess costs a rebuild there,
-# never a wrong binary. Keep the rule in step with runtime-tag.
+# or cannot be told (that tag is not behind HEAD).
+# The main pipeline (release-build) builds the linux-amd64 binaries with this version, and the tag pipeline takes them only
+# when they carry exactly its version and commit (tools/ci/publish-linux.sh); a wrong guess costs a rebuild there, never a
+# wrong binary. Keep the rule in step with runtime-tag.
 #
 # usage: next-runtime-version.sh   (in a clone with the release tags)
 set -eu

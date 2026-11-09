@@ -698,12 +698,14 @@ e2e-smoke:
 # version runtime-tag is about to cut (tools/ci/next-runtime-version.sh: the same rule), on the release runner (protected
 # refs only) with the protected caches, as the tag build always was. runtime-tag waits for it and writes its job into the
 # tag (Build-Job), so the tag pipeline publishes these files instead of building them again (publish-linux). Nothing to
-# release: no build. A failed build holds nothing back: runtime-tag cuts the tag anyway and the tag builds them itself.
+# release: no build. A failed build holds nothing back (allow_failure): runtime-tag cuts the tag anyway, after the checks of
+# main as always, and the tag builds them itself.
 release-web:
   extends: .hl-web
   stage: build
   tags: [ticksly-release]
   interruptible: false
+  allow_failure: true
   needs: []
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -718,6 +720,7 @@ release-build:
   stage: build
   tags: [ticksly-release]
   interruptible: false
+  allow_failure: true
   needs: [release-web]
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -833,16 +836,12 @@ runtime-tag:
   image: docker.io/golang:1.26.5-bookworm
   tags: [ticksly-general-k8s]
   resource_group: harnessly-runtime-tag
-  # HRN-912: right after the release build (its job goes into the tag), and whatever became of it.
-  needs:
-    - job: release-build
-      optional: true
-      artifacts: true
+  # No needs: after every job of the earlier stages, as always, so a failed check on main still holds the tag back. The
+  # release build is one of them (allow_failure), and its build.env names its job for the tag (Build-Job).
   variables:
     GIT_DEPTH: "0"
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-      when: always
     # On a merge request the same steps without the tag: the next version it would cut and the API it needs.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       variables:
