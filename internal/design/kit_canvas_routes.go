@@ -29,6 +29,36 @@ type KitCard struct {
 	CoverTheme string `json:"coverTheme"`
 	Layouts    int    `json:"layouts"`
 	Assets     int    `json:"assets"`
+	// ThemeCards is a card per theme (a kit of several brands shows each on the shelf), in the kit's order.
+	ThemeCards []KitThemeCard `json:"themeCards"`
+}
+
+// KitThemeCard is a theme of a kit on the shelf: its cover (a path in the version) and how many templates it holds.
+type KitThemeCard struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	Cover   string `json:"cover"`
+	Layouts int    `json:"layouts"`
+}
+
+// themeCard counts a theme's templates (its guide and its empty master layouts are not) and takes the first template's
+// cover.
+func themeCard(c *designkit.Canvas, title string) KitThemeCard {
+	tc := KitThemeCard{ID: c.Theme, Title: title}
+	for _, t := range c.Templates {
+		if t.Section != designkit.SectionTemplates || t.Blank {
+			continue
+		}
+		for _, s := range t.Sections {
+			for _, l := range s.Layouts {
+				tc.Layouts++
+				if tc.Cover == "" && l.ID == t.Cover && l.Thumb != "" {
+					tc.Cover = joinBase(c.Base, l.Thumb)
+				}
+			}
+		}
+	}
+	return tc
 }
 
 func (a *API) kitGet(r *http.Request) (Answer, bool) {
@@ -71,6 +101,16 @@ func KitCards(dir string) []KitCard {
 		}
 		for _, g := range c.Assets {
 			card.Assets += len(g.Items)
+		}
+		card.ThemeCards = []KitThemeCard{}
+		for _, th := range c.Themes {
+			tc := c
+			if th.ID != c.Theme {
+				if tc, err = designkit.ReadCanvas(dir, k.ID, v, th.ID); err != nil {
+					continue
+				}
+			}
+			card.ThemeCards = append(card.ThemeCards, themeCard(tc, th.Title))
 		}
 		out = append(out, card)
 	}

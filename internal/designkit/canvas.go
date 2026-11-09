@@ -13,6 +13,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -23,9 +24,15 @@ const (
 	SectionComponents = "components"
 	SectionTemplates  = "templates"
 	SectionAssets     = "assets"
+	// SectionReference holds a template's own guide (how to use it, palettes, icon libraries): shown apart from the
+	// templates so they stay clean.
+	SectionReference = "reference"
 )
 
-var sectionOrder = []string{SectionFoundation, SectionComponents, SectionTemplates, SectionAssets}
+// hexColor is the only form of colour a kit may give an asset's background.
+var hexColor = regexp.MustCompile(`^#[0-9A-Fa-f]{3,8}$`)
+
+var sectionOrder = []string{SectionFoundation, SectionComponents, SectionTemplates, SectionAssets, SectionReference}
 
 // ErrNoCanvas: the theme does not describe a canvas (an older kit), or the kit, version or theme is not there.
 var ErrNoCanvas = errors.New("the kit has no canvas")
@@ -118,6 +125,8 @@ type Asset struct {
 	Name   string `json:"name"`
 	File   string `json:"file"`
 	Dark   string `json:"dark,omitempty"`
+	// Bg is the colour the asset is meant to sit on (a white logo on a dark one), "" for any.
+	Bg string `json:"bg,omitempty"`
 	// Cell is the asset's place in its group's atlas, -1 when the atlas does not hold it (a vector file).
 	Cell int `json:"cell"`
 }
@@ -146,8 +155,10 @@ type AssetGroup struct {
 
 // Slot is what an agent fills in a layout: a text (with the sample the template shows), an image, a chart.
 type Slot struct {
-	Key    string `json:"key"`
-	Kind   string `json:"kind"`
+	Key  string `json:"key"`
+	Kind string `json:"kind"`
+	// Label is what the field is called to a person («Заголовок», «Картинка 2»); "" falls back to the key.
+	Label  string `json:"label,omitempty"`
 	Sample string `json:"sample,omitempty"`
 }
 
@@ -179,8 +190,12 @@ type TemplateSection struct {
 
 // Template is a template (a deck's master): its sections of layouts.
 type Template struct {
-	ID          string            `json:"id"`
-	NodeID      string            `json:"node"`
+	ID     string `json:"id"`
+	NodeID string `json:"node"`
+	// Section is the tree section the template lives in: templates, or reference for a template's guide.
+	Section string `json:"section"`
+	// Blank: its layouts are a master's empty layouts (background and placeholders), not counted as templates.
+	Blank       bool              `json:"blank,omitempty"`
 	Title       string            `json:"title"`
 	Kind        string            `json:"kind"`
 	Aspect      [2]int            `json:"aspect"`
@@ -256,6 +271,8 @@ type rawManifest struct {
 	} `json:"assetGroups"`
 	Templates []struct {
 		ID          string `json:"id"`
+		Section     string `json:"section"`
+		Blank       bool   `json:"blank"`
 		Title       string `json:"title"`
 		Kind        string `json:"kind"`
 		Aspect      []int  `json:"aspect"`
@@ -386,8 +403,10 @@ func readSections(c *Canvas, m *rawManifest) {
 	has := map[string]bool{
 		SectionFoundation: len(c.Colors)+len(c.Type)+len(c.Tokens) > 0,
 		SectionComponents: len(c.Groups) > 0,
-		SectionTemplates:  len(c.Templates) > 0,
 		SectionAssets:     len(c.Assets) > 0,
+	}
+	for _, t := range c.Templates {
+		has[t.Section] = true
 	}
 	for _, id := range sectionOrder {
 		if !has[id] {
@@ -575,6 +594,9 @@ func readAssets(c *Canvas, m *rawManifest) {
 			Component: g.Component, Prop: g.Prop}
 		for _, a := range g.Items {
 			a.File, a.Dark = cleanRel(a.File), cleanRel(a.Dark)
+			if !hexColor.MatchString(a.Bg) {
+				a.Bg = ""
+			}
 			if a.Name == "" || a.File == "" {
 				continue
 			}
@@ -605,8 +627,11 @@ func readTemplates(c *Canvas, m *rawManifest, dir, id, version string) {
 		if t.ID == "" {
 			continue
 		}
-		out := Template{ID: t.ID, NodeID: "template:" + t.ID, Title: firstNonEmpty(t.Title, t.ID), Kind: firstNonEmpty(t.Kind, "slides"),
-			Aspect: [2]int{16, 9}, Component: t.Component, Cover: t.Cover, Description: t.Description}
+		out := Template{ID: t.ID, NodeID: "template:" + t.ID, Section: SectionTemplates, Blank: t.Blank, Title: firstNonEmpty(t.Title, t.ID),
+			Kind: firstNonEmpty(t.Kind, "slides"), Aspect: [2]int{16, 9}, Component: t.Component, Cover: t.Cover, Description: t.Description}
+		if t.Section == SectionReference {
+			out.Section = SectionReference
+		}
 		if len(t.Aspect) == 2 && t.Aspect[0] > 0 && t.Aspect[1] > 0 {
 			out.Aspect = [2]int{t.Aspect[0], t.Aspect[1]}
 		}

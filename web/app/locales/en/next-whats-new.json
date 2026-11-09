@@ -573,5 +573,9 @@
   "next.whatsNew.2026-11-09u.appsCreate.title": "Create an app in one click",
   "next.whatsNew.2026-11-09u.appsCreate.text": "A new chat opens where the agent helps you write the app.",
   "next.whatsNew.2026-11-09u.appPage.title": "The app's page",
-  "next.whatsNew.2026-11-09u.appPage.text": "What it does, what it may do, a live preview and «Open» or «Install» — on one page."
+  "next.whatsNew.2026-11-09u.appPage.text": "What it does, what it may do, a live preview and «Open» or «Install» — on one page.",
+  "next.whatsNew.2026-11-09v.kitThemes.title": "A kit's themes as their own cards",
+  "next.whatsNew.2026-11-09v.kitThemes.text": "In the library a kit of several themes shows each theme as a card with its cover. Slide templates stand apart from the template's guide, and a master's empty layouts are shown as they are.",
+  "next.whatsNew.2026-11-09v.kitFields.title": "Template fields in plain words",
+  "next.whatsNew.2026-11-09v.kitFields.text": "A kit slide's panel names its fields «Title», «Subtitle», «Text», «Picture» instead of keys; while a theme loads the screen shows its outline, not a black void."
 }
