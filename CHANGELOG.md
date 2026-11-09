@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The agent asks the runtime for its chat list again (after 30 s, doubling up to 5 min) while none came: a runtime
+  too busy to make the list in its budget answered nothing, and the backfill to the cluster waited for the next link
+  — chats stayed not caught up for an hour and more on a loaded machine (HRN-879).
 - The agent gives a page of a long chat 90 s to come whole from the runtime (it was 15 s: the first page of a chat with a
   transcript of tens of megabytes could be cut there, and its backfill stopped on it); a cut answer is logged as
   cut, not as «runtime answered 200» (HRN-879).
