@@ -26,6 +26,24 @@ reuse() {
   source_sha="$(printf '%s\n' "$message" | sed -n 's/^[[:space:]]*Source-SHA: *\([0-9a-f]\{40\}\)[[:space:]]*$/\1/p' | head -n1)"
   [ -n "$job" ] || { echo "the tag names no release build"; return 1; }
   [ "$source_sha" = "$CI_COMMIT_SHA" ] || { echo "the tag was cut for ${source_sha:-no commit}, not $CI_COMMIT_SHA"; return 1; }
+  # Any developer's pipeline may write to the package registry with its job token, so the staged files are trusted only
+  # when every one of them came from the pipeline of the release-build job the protected tag names (and from no other).
+  [ -n "${RELEASE_GITLAB_TOKEN:-}" ] || { echo "no RELEASE_GITLAB_TOKEN: cannot tell who staged the files"; return 1; }
+  job_pipeline="$(curl -fsS --header "PRIVATE-TOKEN: $RELEASE_GITLAB_TOKEN" "$api/jobs/$job" | sed -n 's/.*"pipeline":{"id":\([0-9][0-9]*\).*/\1/p')"
+  [ -n "$job_pipeline" ] || { echo "cannot read the pipeline of release-build job $job"; return 1; }
+  package="$(curl -fsS --header "PRIVATE-TOKEN: $RELEASE_GITLAB_TOKEN" "$api/packages?package_name=agent-build&package_version=$CI_COMMIT_SHA")" \
+    || { echo "cannot list the package agent-build/$CI_COMMIT_SHA"; return 1; }
+  package_id="$(printf '%s' "$package" | sed -n 's/^\[{"id":\([0-9][0-9]*\).*/\1/p')"
+  [ -n "$package_id" ] || { echo "no package agent-build/$CI_COMMIT_SHA"; return 1; }
+  files="$(curl -fsS --header "PRIVATE-TOKEN: $RELEASE_GITLAB_TOKEN" "$api/packages/$package_id/package_files?per_page=100")" \
+    || { echo "cannot list the files of package $package_id"; return 1; }
+  for f in release.env agent-linux-amd64 harnessly-linux-amd64 runtime-linux-amd64; do
+    printf '%s' "$files" | grep -q "\"file_name\":\"$f\"" || { echo "package $package_id has no $f"; return 1; }
+  done
+  # Every file (and every re-upload of one) carries the pipeline that wrote it.
+  pipelines="$(printf '%s' "$files" | grep -o '"pipelines":\[[^]]*\]' | grep -o '"id":[0-9][0-9]*' | sort -u | tr '\n' ' ')"
+  [ "$pipelines" = "\"id\":$job_pipeline " ] || { echo "package $package_id was written by other pipelines ($pipelines), not only by $job_pipeline"; return 1; }
+  [ "$(printf '%s' "$files" | grep -o '"file_name"' | wc -l)" -eq 4 ] || { echo "package $package_id holds other files than the four of release-build"; return 1; }
   for f in release.env agent-linux-amd64 harnessly-linux-amd64 runtime-linux-amd64; do
     curl -fsS --retry 2 --header "JOB-TOKEN: $CI_JOB_TOKEN" -o "$out/$f" "$api/packages/generic/agent-build/$CI_COMMIT_SHA/$f" \
       || { echo "cannot fetch $f of release-build job $job from the package agent-build/$CI_COMMIT_SHA"; return 1; }
