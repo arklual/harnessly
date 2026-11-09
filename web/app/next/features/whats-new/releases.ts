@@ -13,6 +13,10 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-09w',
+    items: [
+      { key: 'appConsentHere', icon: 'shield-check' },
+      { key: 'appRevoke', icon: 'ban' },
     id: '2026-11-09v',
     items: [
       { key: 'kitThemes', icon: 'palette' },

@@ -90,6 +90,8 @@ type appView struct {
 	UpdatedAt   int64  `json:"updatedAt"`
 	// Access is everything the app reaches, from the most dangerous, in the person's words (HRN-849).
 	Access []apps.Access `json:"access"`
+	// Granted are the keys of Access the app is given now: each of them can be taken back alone (HRN-965).
+	Granted []string `json:"granted"`
 	// Consent: the install waits for the person to agree to all of Access (a first install nobody clicked through).
 	Consent bool `json:"consent,omitempty"`
 	// AskedIn is the chat whose agent installed what waits for consent: its card shows there (HRN-915).
@@ -197,6 +199,7 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 	v.InstructionsBytes = apps.InstructionsBytes(a)
 	// What the install reaches now: a dev install's folder as it is, where its consent is read from too (HRN-913).
 	v.Access = a.AccessNow()
+	v.Granted = a.GrantedKeys()
 	v.Consent, v.Off, v.Source = a.NeedsConsent(), a.Off, a.Source
 	if a.WaitsConsent() {
 		v.AskedIn = a.AskedIn
