@@ -56,7 +56,7 @@
   transform: scale(0.94);
 }
 /* A mark with no word yet is hollow: it asks for one. */
-.hx-note__mark[data-empty] .hx-note__dot {
+.hx-note__dot[data-empty] {
   background: #fff;
   color: oklch(0.55 0.19 262);
   box-shadow:
@@ -68,7 +68,7 @@
   display: block;
   animation: hx-note-num 200ms var(--hx-ease-out) backwards;
 }
-.hx-note__mark[data-editing] .hx-note__dot {
+.hx-note__dot[data-active] {
   box-shadow:
     0 0 0 3px oklch(0.55 0.19 262 / 0.3),
     0 1px 4px rgb(0 0 0 / 0.35);
@@ -93,7 +93,8 @@
   top: 16px;
   left: -14px;
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: 4px;
   width: 280px;
   padding: 6px;
@@ -124,8 +125,13 @@
 .hx-note__input {
   flex: 1 1 0;
   min-width: 0;
-  height: 28px;
-  padding: 0 8px;
+  min-height: 28px;
+  max-height: 96px;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  resize: none;
+  overflow-y: auto;
+  line-height: 16px;
   border: 1px solid var(--hx-border);
   border-radius: 8px;
   background: var(--hx-bg-window);
@@ -162,6 +168,29 @@
 .hx-note__btn[data-primary] {
   background: var(--hx-accent);
   color: #fff;
+}
+.hx-note__btn[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+.hx-note__btn[aria-busy='true'] {
+  cursor: progress;
+}
+/* What the host unfolds under the line takes the row's whole width. */
+.hx-note__more {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+/* A dot that only shows its number: in a row, in a list. */
+.hx-note__dot[data-static] {
+  position: static;
+  flex: none;
+  align-self: center;
+  margin: 0 2px;
+  border-width: 0;
+  box-shadow: none;
+  cursor: default;
+  animation: none;
 }
 /* The bar: its title, the tools, «Отправить». Where it stands is the host's. */
 .hx-note__bar {
@@ -365,4 +394,7 @@
   .hx-note__pill[data-state='closing'] {
     animation-duration: 1ms;
   }
+}
+.hx-note__dot[data-static]:hover {
+  transform: none;
 }

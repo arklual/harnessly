@@ -32,6 +32,15 @@ export interface INoteChip {
   facts: readonly INoteChipFact[];
 }
 
+/** One kind of annotations in the field (the feed's words, a design's blocks): numbered 1, 2, 3… like their marks. */
+export interface INoteChipGroup {
+  key: string;
+  notes: readonly INoteChip[];
+  onEdit: (id: string, comment: string) => void;
+  onRemove: (id: string) => void;
+  onOpen?: (id: string) => void;
+}
+
 export interface INoteChipsProps {
   notes: readonly INoteChip[];
   onEdit: (id: string, comment: string) => void;
