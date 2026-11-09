@@ -129,8 +129,9 @@ const AppsListGallery = () => {
   const { query: params } = useRouter();
   const dark = params.theme === 'dark';
   pinLocale(params.lang === 'en' ? 'en' : 'ru');
-  const state = params.state ?? 'full';
-  const [q, setQ] = useState(params.q ?? '');
+  const first = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
+  const state = first(params.state) ?? 'full';
+  const [q, setQ] = useState(first(params.q) ?? '');
   const portal = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const root = document.documentElement;
