@@ -130,7 +130,7 @@ func TestTransportCAClientCertAndProxy(t *testing.T) {
 		connects = append(connects, r.Host)
 		dst, err := net.Dial("tcp", r.Host)
 		if err != nil {
-			http.Error(w, err.Error(), 502)
+			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
 		w.WriteHeader(200)
