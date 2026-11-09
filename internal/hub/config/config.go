@@ -250,6 +250,9 @@ type Config struct {
 	// (HUB_VAULT_SHARED_MEMBERS, HUB_VAULT_SHARED_EDITORS, comma-separated emails) say who sees and who changes the
 	// shared entries.
 	VaultKeys, VaultSharedMembers, VaultSharedEditors string
+	// VoiceTakes (HUB_VOICE_TAKES=on) keeps the people's dictation recordings in the hub (docs/hub/voice-takes.md);
+	// off, the default: <platform api>/voice/takes answers 404 and the takes stay in the browser.
+	VoiceTakes bool
 	// Peers (HUB_PEERS=on) lets the machines' agents exchange messages between their chats through the hub
 	// (docs/hub/peers.md); off: POST /agent/peers/* answer 404.
 	Peers bool
@@ -673,6 +676,13 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case "off", "false", "0", "no":
 	default:
 		bad("HUB_HISTORY must be on or off")
+	}
+	switch strings.ToLower(def("HUB_VOICE_TAKES", "off")) {
+	case "on", "true", "1", "yes":
+		c.VoiceTakes = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_VOICE_TAKES must be on or off")
 	}
 	switch strings.ToLower(def("HUB_USAGE_INGEST", "off")) {
 	case "on", "true", "1", "yes":
