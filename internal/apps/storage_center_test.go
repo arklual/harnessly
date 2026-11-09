@@ -238,7 +238,7 @@ func TestStorageHearsTheOtherMachinesWrites(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		b.RunCenter(ctx, center("b", "p-1"), "p-1", nil)
+		b.RunCenter(ctx, HubLink{Client: center("b", "p-1"), Person: "p-1"})
 	}()
 	deadline := time.Now().Add(5 * time.Second)
 	for b.centerOf() == nil && time.Now().Before(deadline) {

@@ -27,10 +27,23 @@ import (
 // the areas (MovedFile) says per area what was moved, so a restart goes on from there and an area moved before is
 // moved again only if its file changed since.
 
-// CenterClient is the store's API the storage speaks under a hub (filesync.Client).
+// CenterClient is the store's API the apps speak under a hub (filesync.Client).
 type CenterClient interface {
 	appstore.Client
 	Changes(ctx context.Context, since int64, wait time.Duration) (filestore.Changes, error)
+	Put(ctx context.Context, path string, data []byte, author string) (filestore.Entry, error)
+}
+
+// HubLink is what the apps keep in the hub's store: the storage's areas, and the team's apps when Registry is set.
+type HubLink struct {
+	Client CenterClient
+	// Person names the person's user and chat areas ("" keeps them on the machine).
+	Person   string
+	Registry *Registry
+	// Host is the runtime's version, which a team's package is checked against.
+	Host string
+	Log  *slog.Logger
+	Now  func() time.Time
 }
 
 // MovedFile is the move's journal, under the storage's root.
@@ -53,13 +66,19 @@ type Moved struct {
 // centerRetry is how long the storage waits before it asks a store that did not answer again.
 var centerRetry = 30 * time.Second
 
-// RunCenter keeps the storage's areas in the hub's store until ctx ends: it moves the local areas, switches the
-// storage to the store, and follows the store's changes. person is the name of the person's user areas ("" keeps them
-// on the machine). It returns when ctx ends; the storage stays on the store.
-func (s *Storage) RunCenter(ctx context.Context, c CenterClient, person string, log *slog.Logger) {
+// RunCenter keeps the apps in the hub's store until ctx ends: it moves the local areas, switches the storage to the
+// store, writes this machine's team there and writes it again whenever it changes here, and follows the store's
+// changes (the areas' keys to the views, the team to the registry). It returns when ctx ends; the storage stays on
+// the store.
+func (s *Storage) RunCenter(ctx context.Context, l HubLink) {
+	log := l.Log
 	if log == nil {
 		log = slog.Default()
 	}
+	if l.Now == nil {
+		l.Now = time.Now
+	}
+	c, person := l.Client, l.Person
 	files := appstore.ClientFiles(c, "app-storage")
 	for {
 		moved, failed, err := s.MoveToCenter(ctx, files, person)
@@ -75,11 +94,42 @@ func (s *Storage) RunCenter(ctx context.Context, c CenterClient, person string, 
 		}
 	}
 	s.UseCenter(&Center{Files: files, Person: person})
-	s.follow(ctx, c, files, log)
+	if l.Registry != nil {
+		publish := make(chan struct{}, 1)
+		l.Registry.OnTeamChange(func() {
+			select {
+			case publish <- struct{}{}:
+			default:
+			}
+		})
+		publish <- struct{}{}
+		go func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-publish:
+				}
+				for ctx.Err() == nil {
+					err := l.Registry.PublishTeam(ctx, c)
+					if err == nil {
+						break
+					}
+					log.Warn("apps: the team not written to the hub's store", "error", err)
+					if !wait(ctx, centerRetry) {
+						return
+					}
+				}
+			}
+		}()
+	}
+	s.follow(ctx, l, files, log)
 }
 
-// follow tells the views of the store's changes to the areas: quietly for what was there when it started.
-func (s *Storage) follow(ctx context.Context, c CenterClient, files appstore.Files, log *slog.Logger) {
+// follow tells the views of the store's changes to the areas (quietly for what was there when it started) and applies
+// the team the store has.
+func (s *Storage) follow(ctx context.Context, l HubLink, files appstore.Files, log *slog.Logger) {
+	c := l.Client
 	since, quiet := int64(0), true
 	for ctx.Err() == nil {
 		hold := 25 * time.Second
@@ -97,6 +147,13 @@ func (s *Storage) follow(ctx context.Context, c CenterClient, files appstore.Fil
 			continue
 		}
 		for _, e := range ch.Entries {
+			if e.Path == TeamStateFile && l.Registry != nil {
+				problems, err := l.Registry.ApplyStoredTeam(ctx, c, e, l.Host, l.Now())
+				if err != nil || len(problems) > 0 {
+					log.Warn("apps: the team from the hub's store not applied whole", "problems", problems, "error", err)
+				}
+				continue
+			}
 			rel, ok := strings.CutPrefix(e.Path, appstore.StorePrefix)
 			if !ok {
 				continue

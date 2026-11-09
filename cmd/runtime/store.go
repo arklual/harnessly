@@ -111,8 +111,9 @@ func (f *runtimeGate) startStore(ctx context.Context, cfg gate.Config) func() {
 	}
 }
 
-// startAppsCenter keeps the apps' user, space, chat and doc areas in the hub's store (HRN-898): the same on every
-// machine of the space and there with this one off. Only under a hub; on a machine of its own they stay on its disk.
+// startAppsCenter keeps the apps' user, space, chat and doc areas and the team's apps in the hub's store (HRN-898):
+// the same on every machine of the space and there with this one off. Only under a hub; on a machine of its own they
+// stay on its disk.
 func startAppsCenter(ctx context.Context, l *storelink.Link, dataDir string) func() {
 	if l == nil || l.Kind() != storelink.KindHub {
 		return func() {}
@@ -135,7 +136,8 @@ func startAppsCenter(ctx context.Context, l *storelink.Link, dataDir string) fun
 			case <-time.After(30 * time.Second):
 			}
 		}
-		apps.OpenStorage(dataDir).RunCenter(run, l.Client(filestore.KindApps), person, slog.Default())
+		apps.OpenStorage(dataDir).RunCenter(run, apps.HubLink{Client: l.Client(filestore.KindApps), Person: person,
+			Registry: apps.Open(dataDir), Host: env("AGENT_VERSION", agent.BuildVersion), Log: slog.Default()})
 	}()
 	return func() {
 		stop()

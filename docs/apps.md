@@ -498,6 +498,14 @@ installs) to `<apps>/team.json`, the way `design.access` does for the design lib
 from a machine (the one an owner installed on) for the platform to send to the others. A machine without the platform
 is told by hand: `harnessly app team set <space> owner|member`.
 
+Under a hub the team also travels through the space's `apps` collection of the hub's store (HRN-898), with or without
+the platform: a machine whose team changed writes it to `team/state.json` (the catalog and the installs, no role) and
+the packages' archives to `team/archives/<id>/<version>.tgz`; every machine of the space applies the team it reads there
+as it applies the platform's snapshot (the newer `at` wins, every archive checked against its sum), with its own
+person's role (`member` when nobody told it one). An app installed for the space thus reaches a machine that was off or
+joins later, whichever machine installed it. Only the machines of the space's owners (the hub's roles) may write the
+team's files; a team older than the store's is not written over it.
+
 - `harnessly app publish --team` (or `app team publish <id> <version> --channel C`) puts a published version in the
   catalog, one entry per app and channel, with the version before it kept for a rollback. Any member may; there is no review,
   the owner who installs an app answers for it.
