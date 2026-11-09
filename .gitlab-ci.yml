@@ -700,12 +700,17 @@ hub-live-readonly:
     paths:
       - web/e2e-hub-results/
 
+# The hub's release tag (component semantic-release) takes nothing from this pipeline (dependencies: [], the candidate's
+# record is in the bucket, from the merge request): not after the whole verify stage of main (hub-journey, 21 minutes).
+harnessly-hub-semantic-release-tag:
+  needs: []
+
 # HRN-912. The release build on main, before the tag: the page, then the linux-amd64 agent, harnessly and runtime with the
 # version runtime-tag is about to cut (tools/ci/next-runtime-version.sh: the same rule), on the release runner (protected
 # refs only) with the protected caches, as the tag build always was. runtime-tag waits for it and writes its job into the
 # tag (Build-Job), so the tag pipeline publishes these files instead of building them again (publish-linux). Nothing to
-# release: no build. A failed build holds nothing back (allow_failure): runtime-tag cuts the tag anyway, after the checks of
-# main as always, and the tag builds them itself.
+# release: no build. A failed build holds nothing back (allow_failure): runtime-tag cuts the tag anyway and the tag
+# builds them itself.
 release-web:
   extends: .hl-web
   stage: build
@@ -842,8 +847,13 @@ runtime-tag:
   image: docker.io/golang:1.26.5-bookworm
   tags: [ticksly-general-k8s]
   resource_group: harnessly-runtime-tag
-  # No needs: after every job of the earlier stages, as always, so a failed check on main still holds the tag back. The
-  # release build is one of them (allow_failure), and its build.env names its job for the tag (Build-Job).
+  # HRN-912: only the release build (its build.env names its job for the tag, Build-Job; allow_failure, so a failed build
+  # does not hold the tag), not the whole verify stage of main (hub-journey alone is 21 minutes there). The checks of
+  # this very commit ran on its merge request: main is fast-forward only.
+  needs:
+    - job: release-build
+      optional: true
+      artifacts: true
   variables:
     GIT_DEPTH: "0"
   rules:
