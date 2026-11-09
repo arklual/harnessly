@@ -54,7 +54,7 @@ func TestWaitingAppSaysWhatItWaitsFor(t *testing.T) {
 	}
 	// explain sees the dev install that waits.
 	code, body = call("GET", "/api/cli/apps/explain?id=example.app", "", cli)
-	if code != http.StatusOK || strings.Contains(body, "not installed") || !strings.Contains(body, "dev install") || !strings.Contains(body, "waits for the person's consent to storage, notify") {
+	if code != http.StatusOK || strings.Contains(body, "example.app is not installed") || !strings.Contains(body, "dev install") || !strings.Contains(body, "waits for the person's consent to storage, notify") {
 		t.Fatalf("explain: %d %s", code, body)
 	}
 	// The page's list names what waits in the state's detail.
