@@ -526,7 +526,7 @@ func (c *conv) endTurn(id string, st wire.TurnStatus, failure *wire.TurnFailure,
 	}
 	var limit *feed.Limit
 	if id != "" && id != c.terminalFailureTurn {
-		st, failure, limit = c.limitEnd(id, st, failure)
+		st, failure, limit = c.limitEnd(id, st, failure, now)
 	}
 	if limit != nil {
 		// Paused before the effects wake the queue: what waits goes after the reset, not into the refusal.
@@ -645,6 +645,9 @@ func (c *conv) read(now time.Time) {
 		c.quietSince = time.Time{}
 	}
 	c.feedUpdate(u, true, now)
+	if len(u.Steps) > 0 {
+		c.lateLimit(now)
+	}
 	c.handable.Store(c.probe.HandOver || c.handOverTool())
 }
 
