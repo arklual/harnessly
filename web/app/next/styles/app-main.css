@@ -942,7 +942,7 @@
     border-radius: 50%;
     background: none;
     box-shadow: none;
-    color: var(--hx-fg-3);
+    color: var(--hx-fg-1);
   }
   .hx-appslist .hx-btn.hx-appslist__create:hover {
     background: var(--hx-bg-hover);
@@ -952,6 +952,10 @@
   }
   .hx-appslist__create .hx-btn__text {
     display: none;
+  }
+  .hx-appslist__create .hx-icon {
+    width: var(--hx-icon-md);
+    height: var(--hx-icon-md);
   }
   .hx-appslist .hx-appsec--first {
     margin-top: var(--hx-space-4);
