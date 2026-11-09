@@ -256,6 +256,10 @@ type Config struct {
 	// DesignShareURL (HUB_DESIGN_SHARE_URL) is the origin of the guest links to designs (docs/hub/design-access.md); it
 	// must be an origin of its own, not the hub's and not a machine's. Empty: links to designs are off.
 	DesignShareURL string
+	// AppsGuestURL (HUB_APPS_GUEST_URL) is the origin of the guest links to apps (docs/hub/apps-guest-host.md): it serves
+	// /apps/guest/<token>/ and nothing else, so a guest's view never runs next to the hub's session. Empty: the links
+	// are served on the hub's own origin, as before.
+	AppsGuestURL string
 	// DesignPlatformAPI (HUB_DESIGN_PLATFORM_API) is the runtime's platform prefix the design page calls, /api/platform
 	// by default; the hub learns a machine's own prefix from its page's first request.
 	DesignPlatformAPI string
@@ -685,6 +689,17 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			bad("HUB_DESIGN_SHARE_URL must not be the hub's own origin")
 		}
 		c.DesignShareURL = strings.TrimRight(u, "/")
+	}
+	if u := get("HUB_APPS_GUEST_URL"); u != "" {
+		pu, err := url.Parse(u)
+		if err != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Host == "" || (pu.Path != "" && pu.Path != "/") {
+			bad("HUB_APPS_GUEST_URL must be an http(s) origin")
+		} else if hu, err := url.Parse(c.PublicURL); err == nil && strings.EqualFold(hu.Host, pu.Host) {
+			bad("HUB_APPS_GUEST_URL must not be the hub's own origin")
+		} else if du, err := url.Parse(c.DesignShareURL); c.DesignShareURL != "" && err == nil && strings.EqualFold(du.Host, pu.Host) {
+			bad("HUB_APPS_GUEST_URL must not be the design share origin")
+		}
+		c.AppsGuestURL = strings.TrimRight(u, "/")
 	}
 	c.DesignPlatformAPI = "/api/platform"
 	if p := get("HUB_DESIGN_PLATFORM_API"); p != "" {
