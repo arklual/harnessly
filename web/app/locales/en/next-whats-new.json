@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-09r.appStart.title": "An app that did not start says why",
+  "next.whatsNew.2026-11-09r.appStart.text": "Instead of a white screen, a loader with the app's name; if the window does not connect in 8 seconds, a card with the reason: a file did not load, sign-in needed, waiting for permission. Try again, open the log or hand it to the agent.",
   "next.whatsNew.2026-11-09q.authorPath.title": "An app in 5 minutes",
   "next.whatsNew.2026-11-09q.authorPath.text": "harnessly app new now writes a view in the look of Harnessly with loading and error states, and the vite template builds a React view. Module scripts, fetch and fonts of a view's own files no longer come back 401. Every harnessly app command has --help, and the first chapter of the guide takes you from zero to a working view.",
   "next.whatsNew.2026-11-09p.appSignIn.title": "Apps say when a sign-in is needed",
