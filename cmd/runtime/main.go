@@ -425,6 +425,9 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	envNoSandbox := provision.EnvNoSandbox()
 	browserConfig.NoSandbox = func() bool { return envNoSandbox || browserProfiles.NoSandbox() }
 	agentBrowser := agentbrowser.New(browserConfig)
+	// Hosts left by the previous runtime: of another build they are replaced on the next use, with RUNTIME_BROWSER=off
+	// they are closed now.
+	go agentBrowser.Sweep(context.Background())
 	browserAccess.Manager = agentBrowser
 	d.BrowserTools = &browsertools.Service{Manager: agentBrowser, Access: browserAccess}
 	configureBrowserSecrets(d, ref.c)

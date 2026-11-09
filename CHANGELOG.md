@@ -246,6 +246,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The agent's Chrome is held to rules (HRN-774): it goes out only through an egress proxy shared with the pane's live
+  browser, which refuses private networks, link-local and the machine's own addresses (by the address a name resolves
+  to) and on `localhost` opens only the machine's dev servers, never the runtime's port; `file:`, `chrome:`,
+  `javascript:` and `data:` pages are refused. It closes after 3 minutes idle by default and keeps session cookies
+  across, runs at most 3 per machine (`RUNTIME_BROWSER_MAX_HOSTS`) with 8 tabs each (`RUNTIME_BROWSER_MAX_TABS`, also
+  the renderer bound) under `nice 10`, downloads into its profile up to 100 MiB a file
+  (`RUNTIME_BROWSER_DOWNLOAD_LIMIT`), is replaced after an update (build in `Host.hello`) and closed by
+  `RUNTIME_BROWSER=off`. See `docs/configuration.md`.
 - A runtime that listens beyond loopback and has no password and no `INIT_PASSWORD` makes a one-time initial password at
   start and prints it once (`Initial password: …`), so the first visitor of a public host can no longer choose the
   password. `RUNTIME_GENERATE_INIT_PASSWORD=1|0` forces it on or off; a runtime on `127.0.0.1` behaves as before.
