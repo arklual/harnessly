@@ -125,6 +125,10 @@ func (s *Service) workspaceAPI(w http.ResponseWriter, r *http.Request, p *auth.P
 		s.fleetCall(w, clone, p.User, true)
 		return
 	}
+	if s.history && historyPath.MatchString(rest) {
+		s.serveHistory(w, r, p, rest)
+		return
+	}
 	q := r.URL.Query()
 	id := q.Get("machine")
 	if id == "" || id == "local" {

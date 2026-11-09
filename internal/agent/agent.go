@@ -653,6 +653,10 @@ func (a *Agent) runHub(ctx context.Context) error {
 		return err
 	}
 	defer a.hub.stop()
+	if a.hub.historyServed() {
+		// HRN-879: the chats go to the hub; nothing is sent before the hub's history.start says it keeps them.
+		a.startReplica(ctx)
+	}
 	// Run does not return before the dial loop has: a late write of agent-link.json or the audit log after stop would
 	// leave files behind (and a temp folder of a test that cannot be removed).
 	dialed := make(chan struct{})

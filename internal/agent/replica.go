@@ -94,7 +94,12 @@ type replica struct {
 
 func newReplica(a *Agent) *replica {
 	return &replica{
-		emit:      func(ev any) { a.broadcast(ev) },
+		emit: func(ev any) {
+			a.broadcast(ev)
+			if a.hub != nil && !a.hub.observe {
+				a.hub.emitHistory(ev) // HRN-879: a hub keeps the chats as a cluster does
+			}
+		},
 		connected: a.connected,
 		askConvs:  func() {},
 		pause:     replicaPause,
