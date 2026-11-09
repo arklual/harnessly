@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The home screen's machine setup card takes clicks again: it sat in the greeting, which lets the pointer through to
+  the composer, and inherited that, so its stages, «Подробнее», «Повторить» and the safe step did nothing. The card and
+  the into-project chip take the pointer while shown; a card fading out lets it through again. A browser test presses
+  each with the mouse (GitHub #59, HRN-890).
 - The agent asks the runtime for its chat list again (after 30 s, doubling up to 5 min) while none came: a runtime
   too busy to make the list in its budget answered nothing, and the backfill to the cluster waited for the next link
   — chats stayed not caught up for an hour and more on a loaded machine (HRN-879).
