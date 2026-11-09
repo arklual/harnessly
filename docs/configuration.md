@@ -265,9 +265,6 @@ These apply when `RUNTIME_GATE_UPSTREAM` is empty and the runtime does the start
 | `RUNTIME_TELEMETRY_PROPERTIES`, `RUNTIME_TELEMETRY_ANONYMOUS_ID`, `RUNTIME_TELEMETRY_MISMATCH_EVENT` | the properties every event starts with (a JSON object), who the events are about without an owner e-mail (default `runtime`), the event's name (default `platform_status_mismatch`) |
 | `RUNTIME_JOURNAL`, `RUNTIME_JOURNAL_DAYS`, `RUNTIME_JOURNAL_EXPORT` | the machine's journal of the page, the runtime, app views and tool calls (`harnessly logs`): `off` keeps none; how many days it is kept (1–7, default 3); `telemetry` also sends its warnings and errors to the telemetry endpoint above (unset: it stays on the machine, the default) |
 | `RUNTIME_PLUGIN_RELOAD_MARK` | the plugin reconciler's mark file (`{"plugins": ms, "skills": ms}`); unset: no reloads |
-| `RUNTIME_PROFILE_SYNC` | `hub`: the person's Claude profile (`~/.claude` settings, CLAUDE.md, skills, agents, commands, rules, hooks) syncs through their room in the hub's store, sealed with the room key the hub's safe keeps (`profile-room-key`), and the plugins the settings enable are installed here (`docs/hub/store.md`, «The Claude profile»); unset: design-sync's profile agents keep it |
-| `RUNTIME_PROFILE_WORKSPACE` | the workspace the profile's paths are written against (else `RUNTIME_WORKSPACE`, else `TICKSLY_WORKSPACE`) |
-| `RUNTIME_PROFILE_CLAUDE` | the `claude` CLI the profile's plugins are installed with (else `claude` on `PATH`) |
 
 ### Web page
 

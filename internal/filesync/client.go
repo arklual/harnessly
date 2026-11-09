@@ -174,20 +174,6 @@ func (c *Client) Changes(ctx context.Context, since int64, wait time.Duration) (
 	return out, err
 }
 
-// Keys is the room key of a profile room as wrapped for each member that has it.
-func (c *Client) Keys(ctx context.Context) ([]filestore.WrappedKey, error) {
-	resp, err := c.do(ctx, http.MethodGet, "/keys", nil)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, failure(resp)
-	}
-	var out filestore.WrappedKeys
-	return out.Keys, json.NewDecoder(resp.Body).Decode(&out)
-}
-
 // Current is the latest revision of a path, nil when the path never existed.
 func (c *Client) Current(ctx context.Context, path string) (*filestore.Entry, error) {
 	resp, err := c.do(ctx, http.MethodGet, "/current?"+url.Values{"path": {path}}.Encode(), nil)

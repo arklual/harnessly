@@ -128,8 +128,3 @@ type LeaseRelease struct {
 type Leases struct {
 	Leases []Lease `json:"leases"`
 }
-
-// WrappedKeys is the room key of a profile room as wrapped for each of its members (GET …/keys).
-type WrappedKeys struct {
-	Keys []WrappedKey `json:"keys"`
-}
