@@ -96,6 +96,7 @@ type replica struct {
 	cursors    map[string]cursor
 	known      map[string]int64
 	pending    map[string]string // nil: the cluster keeps no backfill cursors (an older one)
+	steps      map[string]string // the chats held whole without the steps of every turn, by their steps cursor
 	generation int               // a new `v2.start` or a new runtime epoch starts a new backfill; the old one stops
 }
 
@@ -118,9 +119,15 @@ func newReplica(a *Agent) *replica {
 
 // start is `v2.start`: the switch, where the cluster's copy stands per channel, and the revision of each chat it holds.
 func (r *replica) start(enabled bool, cursors map[string]cursor, known map[string]int64, pending map[string]string) {
+	r.startWith(enabled, cursors, known, pending, nil)
+}
+
+// startWith is start with `v2.start.steps`: the chats the cluster holds whole but not with the steps of every turn,
+// each with where their steps walk stands (HRN-879).
+func (r *replica) startWith(enabled bool, cursors map[string]cursor, known map[string]int64, pending, steps map[string]string) {
 	r.mu.Lock()
 	r.enabled = enabled
-	r.cursors, r.known, r.pending = cursors, known, pending
+	r.cursors, r.known, r.pending, r.steps = cursors, known, pending, steps
 	r.generation++
 	r.chans = map[string]*replicaChan{}
 	r.mu.Unlock()
@@ -250,7 +257,7 @@ func (r *replica) flushLocked(ch string, c *replicaChan) {
 func (r *replica) convs(records []json.RawMessage) {
 	r.mu.Lock()
 	generation := r.generation
-	known, pending := r.known, r.pending
+	known, pending, steps := r.known, r.pending, r.steps
 	enabled := r.enabled
 	r.mu.Unlock()
 	if !enabled || !r.connected() {
@@ -289,11 +296,14 @@ func (r *replica) convs(records []json.RawMessage) {
 		jobs = append(jobs, newest...)
 	} else {
 		// The changed chats' newest pages first (cheap, and what people open), then the walks: the chats the cluster has
-		// never seen, then the ones whose backfill stopped part way.
-		var newest, fresh, rest []backfillJob
+		// never seen, then the ones whose backfill stopped part way, last the chats held whole that lack steps.
+		var newest, fresh, rest, stepWalks []backfillJob
 		for _, h := range heads {
 			rev, seen := known[h.ID]
 			from, open := pending[h.ID]
+			if stepsFrom, ok := steps[h.ID]; ok && seen && !open {
+				stepWalks = append(stepWalks, backfillJob{id: h.ID, from: stepsFrom, pages: replicaWalkPages, walk: true, steps: true})
+			}
 			switch {
 			case !seen:
 				fresh = append(fresh, backfillJob{id: h.ID, pages: replicaWalkPages, walk: true})
@@ -306,7 +316,7 @@ func (r *replica) convs(records []json.RawMessage) {
 				newest = append(newest, backfillJob{id: h.ID, pages: 1})
 			}
 		}
-		jobs = append(append(newest, fresh...), rest...)
+		jobs = append(append(append(newest, fresh...), rest...), stepWalks...)
 	}
 	go r.backfill(generation, jobs)
 }
@@ -318,6 +328,7 @@ type backfillJob struct {
 	from  string
 	pages int
 	walk  bool
+	steps bool // a walk for the steps of a chat held whole: its pages move the steps cursor, not the history's
 }
 
 func (r *replica) current(generation int) bool {
@@ -360,7 +371,7 @@ func (r *replica) backfillChat(generation int, job backfillJob) {
 		}
 		ev, ok := feedReset(raw)
 		if ok && job.walk {
-			ev, ok = markWalk(ev, before)
+			ev, ok = markWalk(ev, job.steps, before)
 		}
 		if !ok || !r.current(generation) {
 			return
@@ -381,13 +392,17 @@ func (r *replica) backfillChat(generation int, job backfillJob) {
 
 // markWalk says on a page of a walk where it was read from: the cluster moves the chat's cursor from `from` to the page's
 // `beforeTurnId`, and a page with none is the chat's first.
-func markWalk(ev json.RawMessage, from string) (json.RawMessage, bool) {
+func markWalk(ev json.RawMessage, steps bool, from string) (json.RawMessage, bool) {
 	var p map[string]json.RawMessage
 	if json.Unmarshal(ev, &p) != nil {
 		return nil, false
 	}
 	mark, _ := json.Marshal(map[string]string{"from": from})
-	p["history"] = mark
+	key := "history"
+	if steps {
+		key = "steps" // a steps walk of a chat held whole moves the cluster's steps cursor (HRN-879)
+	}
+	p[key] = mark
 	out, err := json.Marshal(p)
 	return out, err == nil
 }

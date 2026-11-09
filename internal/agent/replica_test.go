@@ -421,3 +421,55 @@ func TestReplicaWalksAskForTheStepsOfEveryTurn(t *testing.T) {
 		t.Errorf("the newest page of a changed chat asks %+v", a)
 	}
 }
+
+// HRN-879: a chat the cluster holds whole without the steps of every turn (`v2.start.steps`) is walked again from its
+// steps cursor with the steps of every turn, after the other walks, and its pages move the steps cursor, not the
+// history's; a chat still walked for its history is not walked for its steps apart.
+func TestReplicaWalksTheStepsOfAChatHeldWholeByTheirCursor(t *testing.T) {
+	g := newReplicaRig(t)
+	g.r.hello("ep-1")
+	g.pages["tab-whole"] = []string{
+		`{"turns":[{"id":"c:w0#0"}],"entries":[],"beforeTurnId":"b1"}`,
+		`{"turns":[{"id":"c:w1#0"}],"entries":[],"beforeTurnId":null}`,
+	}
+	g.pages["tab-open"] = []string{`{"turns":[{"id":"c:o0#0"}],"entries":[],"beforeTurnId":null}`}
+	type ask struct {
+		conv, before string
+		steps        bool
+	}
+	var asked []ask
+	plain := g.r.pages
+	g.r.pages = func(conv, before string, limit int, steps bool) (json.RawMessage, error) {
+		g.mu.Lock()
+		asked = append(asked, ask{conv, before, steps})
+		g.mu.Unlock()
+		return plain(conv, before, limit, steps)
+	}
+	g.r.startWith(true, nil, map[string]int64{"tab-whole": 3, "tab-open": 2},
+		map[string]string{"tab-open": ""}, map[string]string{"tab-whole": "b1", "tab-open": ""})
+	g.r.convs([]json.RawMessage{raw(`{"id":"tab-whole","rev":3}`), raw(`{"id":"tab-open","rev":2}`)})
+	g.until(func() bool { g.mu.Lock(); defer g.mu.Unlock(); return len(asked) >= 2 })
+	time.Sleep(50 * time.Millisecond)
+	g.mu.Lock()
+	got := fmt.Sprint(asked)
+	g.mu.Unlock()
+	if want := fmt.Sprint([]ask{{"tab-open", "", true}, {"tab-whole", "b1", true}}); got != want {
+		t.Fatalf("pages asked %s, want %s", got, want)
+	}
+	var marks []string
+	for _, b := range g.backfills() {
+		for _, e := range b.Events {
+			var m map[string]json.RawMessage
+			if json.Unmarshal(e, &m) == nil && string(m["type"]) == `"feed_reset"` && len(m["turns"]) > 2 {
+				marks = append(marks, b.Ch+" history="+string(m["history"])+" steps="+string(m["steps"]))
+			}
+		}
+	}
+	want := []string{
+		`conv:tab-open history={"from":""} steps=`,
+		`conv:tab-whole history= steps={"from":"b1"}`,
+	}
+	if fmt.Sprint(marks) != fmt.Sprint(want) {
+		t.Errorf("marks %q, want %q", marks, want)
+	}
+}
