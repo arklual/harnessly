@@ -93,7 +93,10 @@ export async function refreshCentral(): Promise<void> {
       for (const c of list) {
         const have = conversationsStore.get(c.id);
         if (have && have.lastActivityAt > c.lastActivityAt) continue;
-        conversationsStore.set(c.id, stopped ? asOffline(c) : c);
+        // The copy only draws the chat until the machine speaks: at rev 0 any word of the machine (its list, a state
+        // change) replaces it, whatever rev the copy kept (a runtime that started over counts from 1 again).
+        const copy = { ...c, rev: 0 };
+        conversationsStore.set(c.id, stopped ? asOffline(copy) : copy);
       }
       if (!convsLoadedStore.has(machine)) convsCachedStore.set(machine, true);
     }
