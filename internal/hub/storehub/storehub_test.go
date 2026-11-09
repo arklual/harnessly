@@ -32,16 +32,6 @@ func (f fakeMachines) MachineByID(_ context.Context, id string) (store.Machine, 
 	return m, nil
 }
 
-func (f fakeMachines) MachinesBySpace(_ context.Context, space string) ([]store.Machine, error) {
-	var out []store.Machine
-	for _, m := range f {
-		if m.SpaceID == space {
-			out = append(out, m)
-		}
-	}
-	return out, nil
-}
-
 func (f fakeMachines) SpaceBySlug(context.Context, string) (store.Space, error) {
 	return store.Space{}, store.ErrNotFound
 }
@@ -159,12 +149,20 @@ func TestTheStoreFiltersTheDesignLibraryByRole(t *testing.T) {
 	if err := put(mate, "Secret/project/Main.dc.html", "sneak"); !errors.Is(err, filesync.ErrRefused) {
 		t.Fatalf("a write under another case of a closed project: %v", err)
 	}
+	// A folder that lower-cases to another project's (the Kelvin sign is a «k») is not written.
+	if err := put(mate, "\u212Aopen/project/Main.dc.html", "x"); !errors.Is(err, filesync.ErrRefused) {
+		t.Fatalf("a write under a look-alike of a project folder: %v", err)
+	}
 	// An owner file written into a project others filled takes nothing over.
 	if err := put(mate, "open/.owner.json", `{"v":2,"user":"x","name":"Mate","person":"mate@example.com","private":true}`); err != nil {
 		t.Fatal(err)
 	}
+	// Nor does one over the owner's own files from that machine: only a folder holding nothing else is new.
+	if err := put(owner, "open/.owner.json", `{"v":2,"user":"x","name":"Owner","person":"owner@example.com","private":true}`); err != nil {
+		t.Fatal(err)
+	}
 	if len(design.recorded) != 0 {
-		t.Fatalf("an owner file over another machine's files recorded the project: %v", design.recorded)
+		t.Fatalf("an owner file over a filled folder recorded the project: %v", design.recorded)
 	}
 
 	// A new project: its owner file reaches the store first and the hub records it; the mate's machine stops seeing it.
