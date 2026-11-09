@@ -86,7 +86,7 @@ func (f *runtimeGate) startStore(ctx context.Context, cfg gate.Config) func() {
 		return func() {}
 	}
 	linked.Store(f.store)
-	if f.store == nil || f.library == nil {
+	if f.store == nil || f.library == nil || !librarySynced() {
 		return func() {}
 	}
 	run, stop := context.WithCancel(ctx)
@@ -100,6 +100,17 @@ func (f *runtimeGate) startStore(ctx context.Context, cfg gate.Config) func() {
 		<-done
 		f.store.Close()
 	}
+}
+
+// librarySynced: the Sinopia library syncs with the store unless RUNTIME_STORE_LIBRARY=off, which a machine whose
+// library another sync still keeps (the design-sync agent of a team's /srv) sets until that one is retired: two syncs of
+// one folder never run side by side. The store stays linked for the rest (the files the agent hands over).
+func librarySynced() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("RUNTIME_STORE_LIBRARY"))) {
+	case "off", "false", "0", "no":
+		return false
+	}
+	return true
 }
 
 // linked is the runtime's store link for what is put into it outside a route's own deps (the files the agent hands over).

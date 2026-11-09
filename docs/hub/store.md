@@ -63,7 +63,9 @@ someone with no role in it. A project the hub has no row for (made before access
 - A project's `.owner.json` reaching the store before the hub knows the project records it, as the runtime's `design`
   event would: the person the file names owns it when they may open the machine that sent it, otherwise the machine's
   person. Its rows then count on every machine of the space, whichever machine recorded it.
-- One runtime of a machine syncs a folder at a time (`<folder>/.store-sync.lock`); the others wait.
+- One runtime of a machine syncs a folder at a time (`<folder>/.store-sync.lock`); the others wait. A library the
+  runtimes of several people share (`RUNTIME_DESIGN_SHARED_DIR`) is synced by each of them with its own person's
+  projects (a lock of its own per runtime): the folder holds what any of the machine's people has a role in.
 
 ## A write on a stale copy
 
@@ -83,6 +85,10 @@ own, `<project>-variant-…`.
 | `hub` | only the hub's store; a machine that is not a hub's syncs nothing |
 | `embedded` | the store inside the process, whatever else there is |
 | `off` | nothing syncs |
+
+`RUNTIME_STORE_LIBRARY=off` keeps the store linked but leaves the Sinopia library out of it (and its history in git):
+for a machine whose library another sync still keeps, such as the design-sync agent of a team's `/srv`, until that one
+is retired, so two syncs of one folder never run side by side.
 
 The store inside the runtime lives in `<data folder>/store`; what the sync knows of each folder is in
 `<data folder>/store-sync`. The library folder can move (another workspace): it is synced from where it is now.
