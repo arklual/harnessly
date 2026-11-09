@@ -152,11 +152,10 @@ func newV2Live(d deps, c *core) *v2Live {
 		terminals = newV2Stopper(v, c.cfg.Tmux)
 	}
 	// The search index is a cache of the transcripts: one that cannot be opened leaves the runtime without message search.
-	index, err := msgindex.Open(filepath.Join(d.DataDir, "v2", "search"))
-	if err != nil {
+	// It is read behind the start (it holds every transcript's text, hundreds of megabytes on a busy machine).
+	index := msgindex.OpenLater(filepath.Join(d.DataDir, "v2", "search"), func(err error) {
 		agent.Log("warn", "v2: message search is off", agent.F{K: "error", V: err.Error()})
-		index = nil
-	}
+	})
 	var digest func(ctx context.Context, conv string, budget int) (wire.ChatDigest, error)
 	if index != nil {
 		digest = func(ctx context.Context, conv string, budget int) (wire.ChatDigest, error) {

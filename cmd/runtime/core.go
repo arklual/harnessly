@@ -234,7 +234,9 @@ func (c *core) start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cancel = cancel
 	c.mu.Unlock()
-	if err := c.store.Init(); err != nil {
+	// The layouts' files first; their tmux sessions, which a reboot took and a hundred tabs need seconds to start again,
+	// come once the page's channel is up (below).
+	if err := c.store.InitLayouts(); err != nil {
 		agent.Log("warn", "core: layout init failed", agent.F{K: "err", V: err.Error()})
 	}
 	if c.cfg.Standalone {
@@ -297,6 +299,10 @@ func (c *core) start() {
 		v := newV2Live(*c.v2d, c)
 		v.start(ctx)
 		c.v2.Store(v)
+	}
+	// The keeper scans the tabs once their sessions are there again.
+	if err := c.store.RestoreSessions(); err != nil {
+		agent.Log("warn", "core: layout init failed", agent.F{K: "err", V: err.Error()})
 	}
 	m.Start(ctx)
 	go c.runLimits(ctx, m)
