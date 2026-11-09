@@ -67,6 +67,8 @@ import '@/next/styles/side-chat.css';
 import '@/next/styles/editor.css';
 import '@/next/styles/apps.css';
 import '@/next/styles/app-main.css';
+import '@/next/styles/app-tile.css';
+import '@/next/styles/app-page.css';
 import '@/next/styles/app-catalog.css';
 import '@/next/styles/app-doc.css';
 import '@/next/styles/app-consent.css';

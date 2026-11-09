@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { IKitCanvas } from '@/next/features/designly/kit/kit-api';
+import { shelfCards, type IKitCanvas } from '@/next/features/designly/kit/kit-api';
 import { callOf, findNode, NODE } from '@/next/features/designly/kit/kit-node';
 import { groupResults, searchIndex } from '@/next/features/designly/kit/kit-search';
 import { pathTo, treeOf, visibleRows } from '@/next/features/designly/kit/kit-tree';
@@ -27,6 +27,7 @@ const canvas: IKitCanvas = {
     { id: 'foundation', title: '' },
     { id: 'components', title: '' },
     { id: 'templates', title: '' },
+    { id: 'reference', title: '' },
     { id: 'assets', title: '' },
   ],
   modes: null,
@@ -96,6 +97,22 @@ const canvas: IKitCanvas = {
         },
       ],
     },
+    {
+      id: 'guide',
+      node: 'template:guide',
+      section: 'reference',
+      title: 'How to use',
+      kind: 'slides',
+      aspect: [16, 9],
+      sections: [
+        {
+          id: 'how',
+          node: 'tsection:guide/how',
+          title: 'How',
+          layouts: [{ id: 'how1', node: 'layout:guide/how1', name: 'Guides', slots: [], cell: -1 }],
+        },
+      ],
+    },
   ],
   index: [
     { node: 'component:Badge', kind: 'component', title: 'Badge', path: 'Basics', words: 'badge label' },
@@ -116,6 +133,7 @@ const titles = {
   components: 'Components',
   templates: 'Templates',
   assets: 'Assets',
+  reference: 'Guide',
   colors: 'Colours',
   type: 'Typography',
   tokens: 'Tokens',
@@ -146,6 +164,39 @@ describe('the kit canvas model', () => {
     expect(viewOfNode('layout:deck/list')).toEqual({ kind: VIEW.template, id: 'deck' });
     const deck = buildWorld(canvas, { kind: VIEW.template, id: 'deck' }, titles, null);
     expect(rectOf(deck, 'layout:deck/list')).not.toBeNull();
+  });
+
+  it("keeps a template's guide in its own section, apart from the templates", () => {
+    const tree = treeOf(canvas, titles);
+    const templates = tree.find((n) => n.node === 'section:templates');
+    const guide = tree.find((n) => n.node === 'section:reference');
+    expect(templates?.children?.map((c) => c.node)).toEqual(['template:deck']);
+    expect(guide?.children?.map((c) => c.node)).toEqual(['template:guide']);
+    const main = buildWorld(canvas, MAIN_VIEW, titles, null);
+    expect(rectOf(main, 'template:guide')).not.toBeNull();
+  });
+
+  it('shows a kit of several themes on the shelf as a card per theme', () => {
+    const base = { id: 'acme-cards', title: 'Acme Cards', version: '1.2.0', versions: ['1.2.0'], themes: [] };
+    const one = shelfCards([{ ...base, cover: 'sun/c.jpg', coverTheme: 'sun', layouts: 3, assets: 2 }]);
+    expect(one.map((c) => [c.title, c.theme])).toEqual([['Acme Cards', null]]);
+    const many = shelfCards([
+      {
+        ...base,
+        cover: '',
+        coverTheme: 'sun',
+        layouts: 5,
+        assets: 0,
+        themeCards: [
+          { id: 'sun', title: 'Sun', cover: 'sun/c.jpg', layouts: 3 },
+          { id: 'moon', title: 'Moon', cover: 'moon/c.jpg', layouts: 2 },
+        ],
+      },
+    ]);
+    expect(many.map((c) => [c.title, c.theme, c.kitTitle, c.layouts])).toEqual([
+      ['Sun', 'sun', 'Acme Cards', 3],
+      ['Moon', 'moon', 'Acme Cards', 2],
+    ]);
   });
 
   it('builds a tree that opens down to a picked node', () => {

@@ -57,6 +57,7 @@ export const sectionTitles = (): Record<string, string> => ({
   components: t('next.kit.section.components'),
   templates: t('next.kit.section.templates'),
   assets: t('next.kit.section.assets'),
+  reference: t('next.kit.section.reference'),
   colors: t('next.kit.section.colors'),
   type: t('next.kit.section.type'),
   tokens: t('next.kit.section.tokens'),

@@ -6,6 +6,7 @@ package dist
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/egress"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 )
 
@@ -55,6 +57,7 @@ func (h *Handler) Mount(mux *http.ServeMux) {
 	mux.Handle("GET /dl/manifest.json", httpx.Handler(h.manifest))
 	mux.Handle("GET /dl/release.json", httpx.Handler(h.releaseFile("release.json", "application/json")))
 	mux.Handle("GET /dl/release.json.sig", httpx.Handler(h.releaseFile("release.json.sig", "application/json")))
+	mux.Handle("GET /dl/network.json", httpx.Handler(h.network))
 	mux.Handle("GET /dl/{name}", httpx.Handler(h.binary))
 }
 
@@ -177,6 +180,28 @@ func (h *Handler) binary(w http.ResponseWriter, r *http.Request) error {
 
 // releaseFile serves the signed release manifest (internal/release) and its signature when the folder holds them: the
 // files are made and signed by the release, never by the hub. /dl/manifest.json is unchanged.
+// network serves the deployment's network policy (network.json of the folder: internal hosts, the company's roots, the
+// proxy; internal/egress.Wire) to the machines, which take it on their own. No file, no policy (404): a hub of the open
+// internet has none. A file that is not a valid policy is refused at once, not passed to the machines.
+func (h *Handler) network(w http.ResponseWriter, r *http.Request) error {
+	body, err := os.ReadFile(filepath.Join(h.Dir, "network.json"))
+	if err != nil {
+		return httpx.New(http.StatusNotFound, "not_found", "На этом хабе нет политики контура")
+	}
+	var wire egress.Wire
+	if err := json.Unmarshal(body, &wire); err != nil {
+		return httpx.New(http.StatusInternalServerError, "bad_network_policy", "network.json не читается: "+err.Error())
+	}
+	if err := wire.Validate(); err != nil {
+		return httpx.New(http.StatusInternalServerError, "bad_network_policy", "network.json: "+err.Error())
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(body)
+	return nil
+}
+
 func (h *Handler) releaseFile(name, ctype string) func(http.ResponseWriter, *http.Request) error {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		body, err := os.ReadFile(filepath.Join(h.Dir, name))
