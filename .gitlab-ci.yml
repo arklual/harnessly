@@ -1056,7 +1056,9 @@ harnessly-hub-candidate-image-build:
       if grep -rqs vizloom web/package.json; then echo "public tree still has vizloom"; exit 1; fi
       real="$(command -v buildctl-daemonless.sh)"
       mkdir -p "$CI_PROJECT_DIR/.ci/shim"
-      printf '#!/bin/sh\nexec "%s" "$@" --opt target=hub\n' "$real" > "$CI_PROJECT_DIR/.ci/shim/buildctl-daemonless.sh"
+      # The release's number comes after the merge (the image is promoted, not rebuilt): the hub says dev-<commit> until
+      # the deployment's HUB_VERSION names it (internal/hub/buildinfo).
+      printf '#!/bin/sh\nexec "%s" "$@" --opt target=hub --opt build-arg:VERSION=dev-%s\n' "$real" "$CI_COMMIT_SHORT_SHA" > "$CI_PROJECT_DIR/.ci/shim/buildctl-daemonless.sh"
       chmod +x "$CI_PROJECT_DIR/.ci/shim/buildctl-daemonless.sh"
       export PATH="$CI_PROJECT_DIR/.ci/shim:$PATH"
 

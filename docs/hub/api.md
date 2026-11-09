@@ -932,6 +932,7 @@ requests already carry the base path and pass the route filter unchanged, `X-For
 | `HUB_TERMS_URL` | | shown under the sign-up |
 | `HUB_WEB_DIR` | | serve the UI from this folder instead of the embedded files (development) |
 | `HUB_LOG_LEVEL` | `info` | |
+| `HUB_VERSION` | none | The release the hub says it is (`/healthz`, `/api/config`, the machines' manifest) when the binary was linked as a development build (`dev`, `dev-<commit>`): the deployment sets it from the image's tag |
 
 Secrets (`*_SECRET`, `HUB_SMTP_URL`, `HUB_DATABASE_URL`, `HUB_SECRET_KEY`) may also be given as `<NAME>_FILE` pointing to a file.
 
