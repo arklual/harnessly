@@ -1351,11 +1351,11 @@ func (r *Runtime) create(m wire.ConversationCreateCmd) wire.CmdResult {
 
 // onProfile is the model a conversation starts with: model, with the profile on it when one is named. The profile has to
 // be one the machine knows, run through the CLI of the provider and have a key saved; the model and its effort have to
-// be ones the profile lists (ultracode stays Claude's own). Without a profile the model must not be one a profile owns:
-// a conversation on the CLI's own account asking for a vendor's model would run on the wrong account.
+// be ones the profile lists (ultracode stays Claude's own). Without a profile the model must not be a vendor's only (a
+// profile of this CLI owns it and the CLI's own account does not list it): it would run on the wrong account.
 func (r *Runtime) onProfile(p wire.Provider, model *wire.Model, profile string) (*wire.Model, wire.RefuseCode) {
 	if profile == "" {
-		if model != nil && r.d.Profiles != nil && r.d.Profiles.OwnsModel(model.ID) {
+		if model != nil && r.d.vendorOnly(p, model.ID) {
 			return nil, wire.RefuseOptionUnknown
 		}
 		return model, ""
