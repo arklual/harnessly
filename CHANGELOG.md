@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Personal settings (`/api/v2/me`, `/api/v2/me/settings`) are kept by the hub per signed-in user, with their own
+  revision and the account's e-mail and name; they were forwarded to one runtime's single settings file, so users who
+  shared a runtime overwrote each other's settings, including the main machine. The hub answers them on every route
+  (the fleet, the workspace, a machine's own address), also with the machines off, and refuses a main machine the user
+  may not open. A runtime's old settings file is not copied into any account; a runtime on its own is unchanged
+  (GitHub #61, HRN-890).
 - The agent asks the runtime for its chat list again (after 30 s, doubling up to 5 min) while none came: a runtime
   too busy to make the list in its budget answered nothing, and the backfill to the cluster waited for the next link
   — chats stayed not caught up for an hour and more on a loaded machine (HRN-879).
