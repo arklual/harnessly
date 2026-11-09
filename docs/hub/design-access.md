@@ -52,7 +52,7 @@ before the switch is turned on.
 
 ## Moving the access from a cluster's gateway
 
-A cluster whose gateway kept the designs' access (llm-platform: `resources`, `resource_members`, the invites and the guest
+A cluster whose gateway kept the designs' access (the platform's: `resources`, `resource_members`, the invites and the guest
 links) hands it to the hub in one step, for everyone: `hub design import-gateway`, or the same at the hub's start with
 `HUB_DESIGN_IMPORT_GATEWAY=dry-run|apply` as a release step. It reads the gateway's database and:
 
@@ -66,7 +66,8 @@ links) hands it to the hub in one step, for everyone: `hub design import-gateway
   changed in the hub since stays. A project the hub knows keeps its own row and gets only the rows it lacks, and one
   whose owner was handed to the hub before is kept as it is;
 - finds the hub machine of every person × machine of the gateway (`runtimes`): the one machine of the space the person
-  made whose name is `ticksly-<machine>` or starts with `ticksly-<machine>-` or `ticksly-<machine>.`, or the one named in
+  made whose name is `<prefix><machine>` or starts with `<prefix><machine>-` or `<prefix><machine>.` (the prefix is
+  `HUB_DESIGN_IMPORT_MACHINE_PREFIX`, `--machine-prefix`; none by default), or the one named in
   `HUB_DESIGN_IMPORT_MACHINES` (`person@example.com@runner-2=<id>`). A pair with none or with several is reported and
   left with the gateway;
 - with `apply` and no project failed, hands the found pairs over: a row of `hub_design_machines` and the pair's

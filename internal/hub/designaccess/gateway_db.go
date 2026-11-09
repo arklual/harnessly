@@ -8,7 +8,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib" // the gateway's database is Postgres
 )
 
-// GatewayDB is the gateway's (llm-platform's) Postgres: read for the designs' access, written only for the pairs it
+// GatewayDB is the gateway's Postgres: read for the designs' access, written only for the pairs it
 // hands to the hub (hub_design_machines and the «hub-access» switch of each pair).
 type GatewayDB struct{ db *sql.DB }
 
@@ -37,7 +37,7 @@ func (g *GatewayDB) Read(ctx context.Context) (GatewayData, error) {
 	if err != nil {
 		return GatewayData{}, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	data := GatewayData{Linked: map[string]string{}, Off: map[string]bool{}}
 	byID := map[string]*GwProject{}
 	each := func(query string, scan func(*sql.Rows) error) error {
@@ -208,7 +208,7 @@ func (g *GatewayDB) Read(ctx context.Context) (GatewayData, error) {
 	return data, nil
 }
 
-// gatewaySwitch is the gateway's rollout switch that hands a pair's designs' access to the hub (llm-platform HRN-756).
+// gatewaySwitch is the gateway's rollout switch that hands a pair's designs' access to the hub (HRN-756).
 const gatewaySwitch = "hub-access"
 
 // Link hands the report's linked pairs to the hub: a row of hub_design_machines each, and the pair's switch on unless it
@@ -222,7 +222,7 @@ func (g *GatewayDB) Link(ctx context.Context, rep ImportReport, by string) (int,
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	n := 0
 	for _, l := range rep.Pairs {
 		if l.Outcome != "linked" && l.Outcome != "off" {

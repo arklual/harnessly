@@ -661,11 +661,11 @@ func TestStore(t *testing.T) {
 	}
 	// A center's own bucket and keys: the hub's files stay on its disk.
 	own := map[string]string{"HUB_STORE_S3_ENDPOINT": "https://s3.ru-3.storage.selcloud.ru", "HUB_STORE_S3_REGION": "ru-3",
-		"HUB_STORE_S3_BUCKET": "ticksly-docs-boards", "HUB_STORE_S3_ACCESS_KEY": "ak", "HUB_STORE_S3_SECRET_KEY": "sk"}
+		"HUB_STORE_S3_BUCKET": "acme-docs-boards", "HUB_STORE_S3_ACCESS_KEY": "ak", "HUB_STORE_S3_SECRET_KEY": "sk"}
 	for k, v := range own {
 		m[k] = v
 	}
-	if c, err = Load(env(m)); err != nil || c.StorageS3() || c.SitesS3.Endpoint != "" || c.Store.S3.Bucket != "ticksly-docs-boards" ||
+	if c, err = Load(env(m)); err != nil || c.StorageS3() || c.SitesS3.Endpoint != "" || c.Store.S3.Bucket != "acme-docs-boards" ||
 		c.Store.S3.Prefix != "design-blobs/" || c.Store.S3.Region != "ru-3" || c.Store.S3.SecretKey != "sk" {
 		t.Fatalf("the store's own bucket: %v %+v", err, c.Store.S3)
 	}
@@ -706,12 +706,12 @@ func TestDesignImport(t *testing.T) {
 		t.Fatal("apply without the gateway's database or a space")
 	}
 	m["HUB_DESIGN_IMPORT_GATEWAY_URL"] = "postgres://u:p@gateway/llm"
-	m["HUB_STORE_LEGACY_SPACE"] = "ticksly-team"
-	m["HUB_DESIGN_IMPORT_TEAMS"] = "ticksly=ge34, harnessly=ufpe"
-	m["HUB_DESIGN_IMPORT_MACHINES"] = "se@ticksly.ru@runner-2=6kj6"
+	m["HUB_STORE_LEGACY_SPACE"] = "acme-team"
+	m["HUB_DESIGN_IMPORT_TEAMS"] = "acme=ge34, harnessly=ufpe"
+	m["HUB_DESIGN_IMPORT_MACHINES"] = "ann@example.org@vm-1=6kj6"
 	c, err := Load(env(m))
-	if err != nil || c.DesignImport.Mode != "apply" || c.DesignImport.Space != "ticksly-team" || c.DesignImport.Teams["harnessly"] != "ufpe" ||
-		c.DesignImport.Machines["se@ticksly.ru@runner-2"] != "6kj6" {
+	if err != nil || c.DesignImport.Mode != "apply" || c.DesignImport.Space != "acme-team" || c.DesignImport.Teams["harnessly"] != "ufpe" ||
+		c.DesignImport.Machines["ann@example.org@vm-1"] != "6kj6" {
 		t.Fatalf("apply: %v %+v", err, c.DesignImport)
 	}
 	m["HUB_DESIGN_IMPORT_GATEWAY"] = "yes"
