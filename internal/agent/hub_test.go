@@ -1172,6 +1172,46 @@ func TestHubModeReadsNoTranscripts(t *testing.T) {
 	}
 }
 
+// HRN-879: a hub's own machine offers its chats; nothing goes before the hub's history.start, and then the replica's
+// frames reach the hub link that asked for them under protocol 2's names.
+func TestHubModeSendsTheChatsOnceTheHubKeepsThem(t *testing.T) {
+	r := startHubAgent(t, rigOptions{})
+	c := r.connect()
+	hello := decode[hubproto.Hello](t, c.mustCall("hello", nil))
+	if !contains(hello.Features, hubproto.FeatureHistory) {
+		t.Fatalf("a hub's machine with a runtime does not offer its chats: %v", hello.Features)
+	}
+	c.mustCall(hubproto.OpLinkSubscribe, map[string]any{"events": []string{hubproto.EventHistoryEvents, hubproto.EventHistoryBackfill}})
+	rep := r.agent.replica
+	rep.hello("ep-1")
+	rep.event("convs", 1, json.RawMessage(`{"type":"conversation_upsert","conv":{"id":"tab-a","rev":1}}`))
+	time.Sleep(200 * time.Millisecond)
+	c.mu.Lock()
+	for _, ev := range c.events {
+		if strings.HasPrefix(string(ev["event"]), `"history.`) {
+			t.Errorf("a chat went before history.start: %s", ev["event"])
+		}
+	}
+	c.mu.Unlock()
+	c.mustCall(hubproto.OpHistoryStart, map[string]any{"enabled": true, "cursors": map[string]any{}, "known": map[string]any{}, "pending": map[string]any{}})
+	rep.hello("ep-1")
+	rep.event("convs", 1, json.RawMessage(`{"type":"conversation_upsert","conv":{"id":"tab-a","rev":1}}`))
+	ev, _ := c.waitEvent(hubproto.EventHistoryEvents, 0, 10*time.Second)
+	if ev == nil {
+		t.Fatal("no history.events")
+	}
+	if string(ev["ch"]) != `"convs"` || string(ev["fromSeq"]) != "1" || string(ev["epoch"]) != `"ep-1"` {
+		t.Errorf("history.events %v", ev)
+	}
+	c.mustCall(hubproto.OpHistoryAck, map[string]any{"ch": "convs", "epoch": "ep-1", "ackSeq": 1})
+	rep.mu.Lock()
+	acked := rep.chans["convs"].acked
+	rep.mu.Unlock()
+	if acked != 1 {
+		t.Errorf("the hub's ack was not taken: %d", acked)
+	}
+}
+
 func TestHubObserveLinkSeesTheMachineAndChangesNothing(t *testing.T) {
 	t.Setenv(designOptIn, "")
 	r := startHubAgent(t, rigOptions{observe: true})
