@@ -162,8 +162,11 @@ export type TNoticePlace = (typeof NOTICE_PLACES)[number];
 export const NOTICE_SOUNDS = ['wait', 'urgent', 'done'] as const;
 export type TNoticeSound = (typeof NOTICE_SOUNDS)[number];
 
-/** The version of the saved switches: before 2 the default place was the top right corner, saved with everything. */
-const NOTIFY_VERSION = 2;
+/** The version of the saved switches: before 2 the default place was the top right corner, saved with everything;
+ *  before 3 the smart notice could be turned off in Settings (the switch is gone: «Что показывать» says what comes). */
+const NOTIFY_VERSION = 3;
+
+const versionOf = (s: Record<string, unknown>): number => (typeof s.v === 'number' ? s.v : 1);
 
 export interface INotifySettings {
   /** Which events make a notice. */
@@ -190,7 +193,7 @@ export const DEFAULT_NOTIFY: INotifySettings = {
 const savedPlace = (s: Record<string, unknown>): TNoticePlace => {
   const place = NOTICE_PLACES.find((one) => one === s.place);
   // The old default was saved as if chosen: it moves to the new one; a place picked by hand stays.
-  if (!place || (s.v !== NOTIFY_VERSION && place === 'top-right')) return DEFAULT_NOTIFY.place;
+  if (!place || (versionOf(s) < 2 && place === 'top-right')) return DEFAULT_NOTIFY.place;
   return place;
 };
 
@@ -218,7 +221,8 @@ export const parseNotify = (raw: string | null): INotifySettings => {
       sound: typeof s.sound === 'boolean' ? s.sound : DEFAULT_NOTIFY.sound,
       sounds,
       system: typeof s.system === 'boolean' ? s.system : DEFAULT_NOTIFY.system,
-      cards: typeof s.cards === 'boolean' ? s.cards : DEFAULT_NOTIFY.cards,
+      // Settings no longer turn the smart notice off: one turned off before comes back, or it could never be turned on.
+      cards: versionOf(s) >= 3 && typeof s.cards === 'boolean' ? s.cards : DEFAULT_NOTIFY.cards,
       place: savedPlace(s),
     };
   } catch {
