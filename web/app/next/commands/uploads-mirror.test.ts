@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const config = vi.hoisted(() => ({ centralUploads: true, platformApi: '/api/acme' }));
 vi.mock('@/platform/config', () => ({ appConfig: () => config, platformApi: () => config.platformApi }));
 
-import { mirrorUpload, uploadSrc } from '@/next/commands/uploads';
+import { keepInHub, mirrorUpload, takeKept, uploadSrc } from '@/next/commands/uploads';
 
 const ref = {
   id: '/home/u/.harnessly/uploads/up_ABCDEFGH.png',
@@ -60,5 +60,34 @@ describe('the chat uploads in the hub', () => {
     config.centralUploads = false;
     expect(await mirrorUpload('m-1' as never, new Blob(['abc']), ref as never)).toBe(false);
     expect(calls).toEqual([]);
+  });
+
+  it('keeps a file of a machine that is off in the hub, and gives the machine its copy when it is back', async () => {
+    const file = Object.assign(new Blob(['abc'], { type: 'image/png' }), { name: 'a.png' });
+    const kept = await keepInHub('m-1' as never, file, () => undefined);
+    expect(kept).toEqual({
+      ok: true,
+      ref: { id: `hub:${SHA_OF_ABC}`, name: 'a.png', kind: 'image', mime: 'image/png' },
+    });
+    expect(uploadSrc('m-1' as never, { id: `hub:${SHA_OF_ABC}`, mime: 'image/png' })).toBe(
+      `/api/acme/uploads/blobs/${SHA_OF_ABC}?machine=m-1&type=image%2Fpng`,
+    );
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
+      `PUT /api/acme/uploads/blobs/${SHA_OF_ABC}?machine=m-1`,
+    ]);
+  });
+
+  it('holds the message while the hub cannot give the file back', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 502 })),
+    );
+    expect(
+      await takeKept('m-1' as never, [
+        { id: `hub:${SHA_OF_ABC}`, name: 'a.png', kind: 'image', mime: 'image/png' },
+      ]),
+    ).toBeNull();
+    const plain = { id: 'up_QRSTUVWXYZ234567', name: 'b.txt', kind: 'file', mime: 'text/plain' } as const;
+    expect(await takeKept('m-1' as never, [plain])).toEqual([plain]);
   });
 });

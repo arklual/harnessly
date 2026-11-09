@@ -2,13 +2,20 @@
 // reads it. The runtime's file-preview route serves all of it, under the same rules as the viewer's own files.
 import { gatewayPath, platformPath, runtimePath } from '@/next/core/net/machine';
 import { appConfig } from '@/platform/config';
+import { connectionStore } from '@/next/stores/connection';
 export { DELIVERED_VIEW, deliveredViewOf, type DeliveredView } from '@/next/features/pane/delivered-kind';
 import type { MachineId } from '@/next/protocol/v2';
 
 const route = (m: MachineId, query: string) => runtimePath(platformPath(`/file-preview?${query}`), m);
 const enc = encodeURIComponent;
 
-export const previewUrl = (m: MachineId, path: string) => route(m, `path=${enc(path)}`);
+/** The file for the pane. A machine that is not live has the hub answer instead (HRN-879): a file the agent handed
+ *  over in the person's chat is read from the hub's store by its path; anything else is sent on to the machine. */
+export const previewUrl = (m: MachineId, path: string) => {
+  if (appConfig().centralUploads && connectionStore.get(m)?.k !== 'live')
+    return `${gatewayPath('/uploads/delivered/by-path')}?${new URLSearchParams({ machine: m, path }).toString()}`;
+  return route(m, `path=${enc(path)}`);
+};
 /** What the platform read of a handed-over file: under a hub the machine put its bytes into the hub's store by it. */
 export interface IKeptFile {
   sha256?: string;

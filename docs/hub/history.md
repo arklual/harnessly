@@ -24,6 +24,12 @@ Nothing is sent before the hub's `history.start`. The owner of what a machine se
 never anything a frame says. `HUB_HISTORY=off` switches it off: the hub subscribes to nothing and the workspace asks the
 home machine, as before.
 
+## Secrets
+
+Nothing is stored with a secret in it: every event is cut with the rules of the cluster's gateway
+(llm-platform `src/lib/efficiency/redact-line.ts`) before it is read — the same token shapes, the same placeholders
+(`[скрыто: <kind>]`), the same order (`internal/hub/history/redact.go`, its test holds the gateway's cases).
+
 ## Tables
 
 `history_conversations` (a chat per machine: its record, revision, the cursor of its walk), `history_turns`,
@@ -55,5 +61,18 @@ space's `files` collection by its sha256, up to 64 MB, in the background. The ch
 own `file-preview` of the path, where the machine checks the person again. The collection is the space's machines', so
 the hub serves a file only when one of the person's own chats on that machine shows its sha256; anything else gets the
 same redirect.
+
+Bytes are read by their hash only by the person who put them (the hub hashes every body itself, also when it has the
+bytes already) (`upload_owners`, migration `0030_upload_owners.sql`),
+and a ref names only bytes of one's own: the collections are the space's machines', not the person's.
+
+**A machine that is off.** What is attached goes into the hub only, as `hub:<sha256>`; the message waits in the outbox,
+and when the machine is back the page reads the bytes from the hub (which gives them only to the person who put them)
+and uploads them to the machine as any other file, before the message goes. The machine never reads the space's
+collection for a person: what it would read there is not checked against who asks.
+
+**The pane.** A file the pane opens while the machine is not live is read from
+`GET uploads/delivered/by-path?machine=&path=`: the person's own turns say which handed-over file is at that path; any
+other is sent on to the machine.
 
 The page is told whether to do this by `centralUploads` in its settings (true when the hub has a store).

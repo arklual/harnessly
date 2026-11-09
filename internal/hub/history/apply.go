@@ -106,6 +106,8 @@ func ApplyFrame(ctx context.Context, db *store.DB, o Owner, f hubproto.HistoryEv
 	if !replicated(f.Ch) || f.Epoch == "" || f.FromSeq < 1 || len(f.Events) > hubproto.HistoryFrameMax {
 		return FrameResult{}, ErrBadFrame
 	}
+	// Nothing is stored with a secret in it: the gateway's rules, before the transaction (redact.go).
+	f.Events = redactEvents(f.Events)
 	var res FrameResult
 	err := db.Tx(ctx, func(s store.Store) error {
 		q := s.Q()
@@ -157,6 +159,7 @@ func ApplyBackfill(ctx context.Context, db *store.DB, o Owner, f hubproto.Histor
 	if !replicated(f.Ch) || len(f.Events) > hubproto.HistoryFrameMax {
 		return ErrBadFrame
 	}
+	f.Events = redactEvents(f.Events)
 	return db.Tx(ctx, func(s store.Store) error {
 		for _, ev := range f.Events {
 			if err := applyEvent(ctx, s.Q(), o, f.Ch, ev, 0, now); err != nil {

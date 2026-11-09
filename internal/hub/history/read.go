@@ -256,3 +256,50 @@ func Delivered(ctx context.Context, db *store.DB, userID, machineID, sha string)
 	}
 	return err == nil, err
 }
+
+// DeliveredFile is a file handed over in a chat as its turn names it.
+type DeliveredFile struct {
+	Sha256 string
+	Mime   string
+	Name   string
+}
+
+// deliveredScan is how many of the person's newest turns with a handed-over file a lookup by path reads.
+const deliveredScan = 500
+
+// DeliveredAt is the newest file handed over at this path in one of the person's chats on the machine; ok false when
+// none of them names it. The pane opens a handed-over file by its path, and reads it from the hub with the machine off.
+func DeliveredAt(ctx context.Context, db *store.DB, userID, machineID, path string) (DeliveredFile, bool, error) {
+	rows, err := db.Query(ctx, `SELECT t.body FROM history_turns t JOIN history_conversations c ON c.machine_id = t.machine_id AND c.conv_id = t.conv_id
+		WHERE t.machine_id = ? AND c.owner_id = ? AND c.deleted_at IS NULL AND t.body LIKE ? ORDER BY t.started_ms DESC LIMIT ?`,
+		machineID, userID, `%"delivery"%`, deliveredScan)
+	if err != nil {
+		return DeliveredFile{}, false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var body string
+		if err := rows.Scan(&body); err != nil {
+			return DeliveredFile{}, false, err
+		}
+		var turn struct {
+			Outputs []struct {
+				Kind   string `json:"kind"`
+				Ref    string `json:"ref"`
+				Name   string `json:"name"`
+				Mime   string `json:"mime"`
+				Sha256 string `json:"sha256"`
+			} `json:"outputs"`
+		}
+		if json.Unmarshal([]byte(body), &turn) != nil {
+			continue
+		}
+		for i := len(turn.Outputs) - 1; i >= 0; i-- {
+			o := turn.Outputs[i]
+			if o.Kind == "delivery" && o.Ref == path && len(o.Sha256) == 64 {
+				return DeliveredFile{Sha256: o.Sha256, Mime: o.Mime, Name: o.Name}, true, nil
+			}
+		}
+	}
+	return DeliveredFile{}, false, rows.Err()
+}
