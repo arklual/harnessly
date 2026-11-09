@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The hub's store waits out a bucket busy with the same blob (409 OperationAborted, «a conflicting conditional
+  operation is currently in progress»: two machines putting the same file at once) and finds the blob there or puts it
+  again; it answered 500, and the machine's sync of that file failed (HRN-878).
 - A chat backfilled to the cluster brings the steps of every turn, not only of its newest three: a walk reads pages
   of 20 turns with their steps (`…/turns?steps=all`). A folded turn the copy holds fewer steps of than the turn counts
   (chats backfilled before) is asked from the machine when it is there; it opened with its answer only (HRN-879).
