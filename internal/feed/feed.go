@@ -407,6 +407,22 @@ func (f *Feed) EndTurn(id string, st wire.TurnStatus, failure *wire.TurnFailure,
 	return f.b.turns[i].rec, true
 }
 
+// Refail names again why a failed turn failed: its last lines came after it ended (Claude fires StopFailure before its
+// refusal is on the transcript). The record as it is now; false when the turn did not fail.
+func (f *Feed) Refail(id string, failure *wire.TurnFailure) (wire.Turn, bool) {
+	f.ensure()
+	i, ok := f.b.byTurn[id]
+	if !ok || f.b.turns[i].rec.Status != wire.TurnFailed {
+		return wire.Turn{}, false
+	}
+	if e, ok := f.ends[id]; ok {
+		e.failure = failure
+		f.ends[id] = e
+	}
+	f.b.turns[i].rec.Failure = failure
+	return f.b.turns[i].rec, true
+}
+
 func (f *Feed) end(id string, e end) {
 	i, ok := f.b.byTurn[id]
 	if !ok {
