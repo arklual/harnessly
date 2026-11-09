@@ -110,3 +110,27 @@ func (s Store) PutEffPulse(ctx context.Context, userID, week string, speed, qual
 		userID, week, speed, quality, friction, now)
 	return err
 }
+
+// EffPulseAnswer is one stored week of a person's pulse.
+type EffPulseAnswer struct {
+	Week                     string
+	Speed, Quality, Friction int
+}
+
+// EffPulsesOf lists the person's own answers, newest week first, at most limit.
+func (s Store) EffPulsesOf(ctx context.Context, userID string, limit int) ([]EffPulseAnswer, error) {
+	rows, err := s.q.Query(ctx, `SELECT week, speed, quality, friction FROM eff_pulse WHERE user_id = ? ORDER BY week DESC LIMIT ?`, userID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []EffPulseAnswer
+	for rows.Next() {
+		var a EffPulseAnswer
+		if err := rows.Scan(&a.Week, &a.Speed, &a.Quality, &a.Friction); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}

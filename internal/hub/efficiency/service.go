@@ -25,6 +25,8 @@ type Service struct {
 // Mount registers the endpoints.
 func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("GET /api/orgs/{org}/efficiency/summary", s.Gate(s.summary))
+	mux.Handle("GET /api/orgs/{org}/efficiency/pulse", s.Gate(s.pulseGet))
+	mux.Handle("POST /api/orgs/{org}/efficiency/pulse", s.Gate(s.pulsePut))
 }
 
 func (s *Service) summary(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
@@ -64,7 +66,13 @@ func (s *Service) summary(w http.ResponseWriter, r *http.Request, p *auth.Princi
 	if !to.After(from) || to.Sub(from) > maxSpan {
 		return httpx.Invalid("from", "Период от одного до 92 дней")
 	}
-	sum, err := Compute(ctx, st, from, to, loc, s.Cost)
+	cost := s.Cost
+	if cost == nil {
+		if cost, err = RollupCost(ctx, st, o.ID, from, to, loc); err != nil {
+			return err
+		}
+	}
+	sum, err := Compute(ctx, st, from, to, loc, cost)
 	if err != nil {
 		return err
 	}
