@@ -9,7 +9,7 @@ import (
 // machine — settings, skills, agents, commands, rules, their CLAUDE.md — and nothing that belongs to the machine (the
 // subscription login, account state, transcripts, caches, plugin installs: each machine installs the plugins the
 // settings enable) or that is a secret. Tokens and logins (.gitconfig with its credential helpers, glab's config,
-// ~/.config/ticksly) never go into the store: they live in the hub's safe (docs/safe.md), and the settings' secret
+// ~/.config/<app>) never go into the store: they live in the hub's safe (docs/safe.md), and the settings' secret
 // environment variables stay on the machine (filesync.ProfileCodec).
 type Profile struct{}
 
@@ -32,7 +32,7 @@ var profileTrees = []string{
 
 // ProfileSecretPaths are paths design-sync's profile synced and the store's profile never does: secrets, which the hub's
 // safe keeps. A revision of one of them in an old room stays there and never reaches a machine again.
-var ProfileSecretPaths = []string{".gitconfig", ".config/glab-cli/", ".config/ticksly/"}
+var ProfileSecretPaths = []string{".gitconfig", ".config/glab-cli/", ".config/acme/"} // and every RUNTIME_SECRET_CONFIG_DIRS folder: .config is never walked
 
 // secretName is a file name inside a tree that holds a secret by its look: never synced.
 func secretName(name string) bool {

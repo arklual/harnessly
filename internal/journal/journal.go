@@ -155,11 +155,10 @@ func (j *Journal) Close() {
 func hourFile(t time.Time) string { return t.UTC().Format("2006010215") + ".jsonl" }
 
 type hourState struct {
-	name  string
-	f     *os.File
-	w     *bufio.Writer
-	size  int64
-	limit bool
+	name string
+	f    *os.File
+	w    *bufio.Writer
+	size int64
 }
 
 func (j *Journal) run() {

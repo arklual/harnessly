@@ -14,15 +14,15 @@ func TestTheProfileSyncsNoSecret(t *testing.T) {
 			t.Errorf("%s does not sync", rel)
 		}
 	}
-	for _, rel := range []string{".gitconfig", ".config/glab-cli/config.yml", ".config/ticksly/github.env",
-		".config/ticksly/runtime.json", ".claude/.credentials.json", ".claude/skills/a/.env", ".claude/hooks/deploy.pem",
+	for _, rel := range []string{".gitconfig", ".config/glab-cli/config.yml", ".config/acme/github.env",
+		".config/acme/runtime.json", ".claude/.credentials.json", ".claude/skills/a/.env", ".claude/hooks/deploy.pem",
 		".claude/skills/synced/x/SKILL.md", ".claude/projects/a.jsonl", ".bashrc", ".claude/skills/a/node_modules/x.js",
 		".ssh/id_ed25519"} {
 		if p.Synced(rel) {
 			t.Errorf("%s syncs", rel)
 		}
 	}
-	for _, dir := range []string{".config", ".config/ticksly", ".ssh", ".claude/projects"} {
+	for _, dir := range []string{".config", ".config/acme", ".ssh", ".claude/projects"} {
 		if !p.SkippedDir(dir) {
 			t.Errorf("%s is walked", dir)
 		}

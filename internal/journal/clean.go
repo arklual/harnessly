@@ -54,7 +54,7 @@ func CleanURL(raw string) string {
 		s = s[:i]
 	}
 	if scheme, rest, ok := strings.Cut(s, "://"); ok {
-		if at := strings.Index(rest, "@"); at >= 0 && (strings.Index(rest, "/") < 0 || at < strings.Index(rest, "/")) {
+		if at := strings.Index(rest, "@"); at >= 0 && (!strings.Contains(rest, "/") || at < strings.Index(rest, "/")) {
 			rest = rest[at+1:]
 		}
 		s = scheme + "://" + rest
