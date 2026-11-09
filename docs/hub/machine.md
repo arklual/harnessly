@@ -500,6 +500,8 @@ machine answers `ownerId` in `GET /api/machines/{id}`.
   Updates shows the state and has «Update now». `RUNTIME_AUTO_UPDATE=0` in `runtime.env` leaves it to the button. The
   `dir` profile (`/usr/local/bin`, read-only to the services) and a container cannot update themselves: Settings shows
   the command below.
+- **Fleet mode** (`RUNTIME_UPDATE_MODE=fleet`, off by default): a machine that takes whole releases from a rollout
+  (stage, switch with a health check, rollback, deltas) instead of the hourly pull: [fleet-rollout.md](fleet-rollout.md).
 - **Upgrade by hand**: `curl -fsSL https://hub.example.com/install | sh -s -- --update` (`sudo sh` for `dir`): no code,
   the profile it was installed with, the same machine. Running the install command again works too. It
   replaces the programs, keeps the policy, the ports and the machine, and restarts the services. A machine that is

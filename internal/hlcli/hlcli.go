@@ -224,6 +224,8 @@ func (c *cli) run(args []string) error {
 		return c.hook(rest)
 	case "upgrade":
 		return c.upgrade(rest)
+	case "fleet":
+		return c.fleet(rest)
 	case "notify":
 		return c.notify(rest)
 	case "selftest":
