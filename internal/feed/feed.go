@@ -623,6 +623,16 @@ func (f *Feed) After(entryID string) (ts []wire.Turn, es []wire.Entry, ok bool) 
 // hold now (a cursor kept from before the runtime restarted, older than the tail it read) is looked for there too,
 // so a walk through the chat goes on from where it stopped (HRN-879).
 func (f *Feed) Turns(before string, limit int) (wire.TurnsPage, bool) {
+	return f.turns(before, limit, false)
+}
+
+// TurnsWithSteps is the page Turns gives with the steps of every turn in it, not only of the newest: what the
+// cluster's copy is backfilled from, so a folded turn opens from the copy too (HRN-879).
+func (f *Feed) TurnsWithSteps(before string, limit int) (wire.TurnsPage, bool) {
+	return f.turns(before, limit, true)
+}
+
+func (f *Feed) turns(before string, limit int, steps bool) (wire.TurnsPage, bool) {
 	f.ensure()
 	end := len(f.b.turns)
 	if before != "" {
@@ -645,7 +655,11 @@ func (f *Feed) Turns(before string, limit int) (wire.TurnsPage, bool) {
 			end = f.b.byTurn[before]
 		}
 	}
-	ts, es, cursor := f.page(end, limit, 0)
+	full := 0
+	if steps {
+		full = limit
+	}
+	ts, es, cursor := f.page(end, limit, full)
 	return wire.TurnsPage{Turns: ts, Entries: es, BeforeTurnID: cursor}, true
 }
 
