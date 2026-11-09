@@ -440,12 +440,12 @@ const SmartNotice = ({
 
   // A new plate grows from the strip on the next frame; a plate that leaves shrinks back into it.
   useEffect(() => {
-    if (!showing) {
-      setEntered(false);
-      return;
-    }
+    if (!showing) return;
     const frame = requestAnimationFrame(() => setEntered(true));
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      setEntered(false);
+    };
   }, [showing]);
 
   // The middle of the bottom edge follows the field of the chat.
@@ -462,13 +462,14 @@ const SmartNotice = ({
   }, [anchor, showing]);
 
   // Opened from the keyboard, the card's first action takes the focus.
+  const shownKey = shown?.key ?? null;
   useEffect(() => {
     if (!open || !focusOnOpen) return;
     const frame = requestAnimationFrame(() =>
       shape.current?.querySelector<HTMLElement>('[data-sn-action], input, button')?.focus(),
     );
     return () => cancelAnimationFrame(frame);
-  }, [open, focusOnOpen, shown?.key, detail.k]);
+  }, [open, focusOnOpen, shownKey, detail.k]);
 
   // A press outside the open card folds it.
   useEffect(() => {

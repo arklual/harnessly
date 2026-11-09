@@ -104,18 +104,34 @@ const RANK: Record<TSmartKind, number> = { code: 0, permission: 1, machine: 2, q
 
 let seq = 0;
 
+type TGalleryItem = ISmartItem & { sample: TSample };
+
+const made = (sample: TSample): TGalleryItem => {
+  seq += 1;
+  const at = Date.now();
+  const { detail: _, ...rest } = SAMPLES[sample];
+  return { ...rest, sample, key: `${sample}:${seq}`, at, until: sample === 'code' ? at + 120_000 : null };
+};
+
+const byRank = (list: readonly TGalleryItem[]) => [...list].sort((a, b) => RANK[a.kind] - RANK[b.kind]);
+
+/** What the page starts with: `&set=pile` a code, a question and a permission, `&set=one` a question. */
+const firstItems = (): readonly TGalleryItem[] => {
+  const set = params.get('set');
+  if (set === 'pile') return byRank((['question', 'permission', 'code'] as const).map(made));
+  if (set === 'one') return [made('question')];
+  return [];
+};
+
 const Gallery = () => {
-  const [items, setItems] = useState<readonly (ISmartItem & { sample: TSample })[]>([]);
+  const [items, setItems] = useState<readonly TGalleryItem[]>(firstItems);
   const [open, setOpen] = useState(params.get('open') === '1');
   const [mainKey, setMainKey] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   const fire = (sample: TSample) => {
-    seq += 1;
-    const at = Date.now();
-    const { detail: _, ...rest } = SAMPLES[sample];
-    const item = { ...rest, sample, key: `${sample}:${seq}`, at, until: sample === 'code' ? at + 120_000 : null };
-    setItems((was) => [...was, item].sort((a, b) => RANK[a.kind] - RANK[b.kind]));
+    const item = made(sample);
+    setItems((was) => byRank([...was, item]));
     if (sample === 'code' || sample === 'permission' || sample === 'machine') playSound('urgent');
     if (sample === 'question') playSound('wait');
   };
@@ -132,11 +148,6 @@ const Gallery = () => {
     return () => clearInterval(timer);
   }, []);
   useEffect(() => unlockSound(), []);
-  useEffect(() => {
-    const set = params.get('set');
-    if (set === 'pile') (['question', 'permission', 'code'] as const).forEach(fire);
-    if (set === 'one') fire('question');
-  }, []);
 
   const main = items.find((i) => i.key === mainKey) ?? items[0] ?? null;
   const settle = async (item: ISmartItem, said: string) => {

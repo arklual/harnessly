@@ -207,7 +207,6 @@ const useTick = (on: boolean): number => {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!on) return;
-    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), TICK_MS);
     return () => clearInterval(timer);
   }, [on]);
@@ -220,10 +219,7 @@ const FIELD = '.hx-composer';
 const useFieldAnchor = (on: boolean, key: string): { x: number; bottom: number } | null => {
   const [anchor, setAnchor] = useState<{ x: number; bottom: number } | null>(null);
   useLayoutEffect(() => {
-    if (!on) {
-      setAnchor(null);
-      return;
-    }
+    if (!on) return;
     const measure = () => {
       const field = document.querySelector<HTMLElement>(FIELD);
       const box = field?.getBoundingClientRect();
@@ -233,16 +229,17 @@ const useFieldAnchor = (on: boolean, key: string): { x: number; bottom: number }
           : null;
       setAnchor((was) => (was?.x === next?.x && was?.bottom === next?.bottom ? was : next));
     };
-    measure();
+    const first = requestAnimationFrame(measure);
     // The field grows with its text and moves with the panes: a cheap look every half second keeps up with all of it.
     const timer = setInterval(measure, 500);
     window.addEventListener('resize', measure);
     return () => {
+      cancelAnimationFrame(first);
       clearInterval(timer);
       window.removeEventListener('resize', measure);
     };
   }, [on, key]);
-  return anchor;
+  return on ? anchor : null;
 };
 
 const focusField = () => {
@@ -304,10 +301,13 @@ const SmartNoticeHost = ({
   const sick = main?.kind === SMART_KIND.machine ? (machineNotices.find((n) => main.key === `machine:${n.alert.key}`) ?? null) : null;
   const stats = useMachineStats(open && sick ? sick.id : null);
 
-  // Nothing left: the card folds, so the next one comes as a line.
-  useEffect(() => {
-    if (items.length === 0) setOpen(false);
-  }, [items.length]);
+  // Nothing left: the card folds, so the next one comes as a line (adjusted while rendering, as React advises).
+  const empty = items.length === 0;
+  const [wasEmpty, setWasEmpty] = useState(empty);
+  if (empty !== wasEmpty) {
+    setWasEmpty(empty);
+    if (empty) setOpen(false);
+  }
 
   // A new code is a sound of «waits now» (a chat's question or permission sounds with its notice).
   const heard = useRef<ReadonlySet<string> | null>(null);
