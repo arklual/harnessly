@@ -240,6 +240,7 @@ export const PAUSE_REASONS = [
   'agent-gone',
   'limited',
   'needs-target',
+  'resume-blocked',
 ] as const;
 export type PauseReason = (typeof PAUSE_REASONS)[number];
 export const GATE_KINDS = ['question', 'permission', 'plan'] as const;

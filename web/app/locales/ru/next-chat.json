@@ -177,6 +177,7 @@
   "next.queue.pausedBusy": "машина перегружена · агент не запустился",
   "next.queue.pausedGone": "агента нет",
   "next.queue.pausedTarget": "ждёт выбора другой модели",
+  "next.queue.pausedBlocked": "терминал занят другой программой · освободите его и продолжите отправку",
   "next.queue.moveFailed": "Не получилось поменять порядок",
   "next.queue.reorder": "Перетащить, чтобы поменять порядок",
   "next.queue.remove": "Убрать из очереди",

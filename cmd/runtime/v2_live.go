@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/browseract"
 	"github.com/ly-solutions/harnessly/internal/fileplace"
@@ -847,6 +848,8 @@ func (l *v2Launcher) Resume(conv wire.Conversation) error {
 	switch got := c.resumeForQueue(tab); got {
 	case prompts.ResumeResumed, prompts.ResumeRunning:
 		return nil
+	case prompts.ResumeBusyShell:
+		return fmt.Errorf("not resumed: %w", convo.ErrResumeBlocked)
 	default:
 		return errors.New("not resumed: " + got)
 	}
