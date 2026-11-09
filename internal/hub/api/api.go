@@ -149,6 +149,15 @@ type Hub struct {
 }
 
 // New builds the hub.
+// AppsView serves the apps' guest links from the store (appsview.Hub); the hub's main sets it, as DesignView. Nil: a
+// link opens only on the machine that made it.
+var AppsView func(st *storehub.Store, dataDir string, log *slog.Logger) http.Handler
+
+// DesignView makes the store's view of design projects (designview.Hub): guest links and the team's reads and edits
+// through the hub with no machine. The hub's main sets it; this package does not import the view, whose design code
+// imports the agent, whose tests import this package. Nil: projects are read from the machines only.
+var DesignView func(st *storehub.Store, dataDir string, app fs.FS, log *slog.Logger) designaccess.Viewer
+
 func New(o Options) (*Hub, error) {
 	cfg, db := o.Config, o.DB
 	log := o.Log
@@ -302,7 +311,7 @@ func New(o Options) (*Hub, error) {
 	h.Design = designaccess.New(designaccess.Deps{
 		DB: db, Reg: h.Registry, Log: log, Now: o.Now, HubURL: cfg.PublicURL, ShareURL: cfg.DesignShareURL,
 		PlatformAPI: cfg.DesignPlatformAPI, Transport: func(id string) http.RoundTripper { return px.Transport(id) },
-		LinkKey: linkKey, Notice: notice,
+		LinkKey: linkKey, Notice: notice, Shared: !cfg.Store.Off,
 	})
 	h.Docs = docs.New(docs.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry})
 	var historySink machines.HistorySink
@@ -342,11 +351,22 @@ func New(o Options) (*Hub, error) {
 	if err := h.newSites(o); err != nil {
 		return nil, err
 	}
+	var appsView http.Handler
 	if err := h.newStore(o); err != nil {
 		return nil, err
 	}
 	if h.Store != nil {
 		px.UseUploads(h.Store)
+		// HRN-881: guest links read their projects from the store, put into folders of the hub; no machine takes part.
+		if DesignView != nil {
+			if v := DesignView(h.Store, cfg.DataDir, o.Workspace, log); v != nil {
+				h.Design.UseView(v)
+			}
+		}
+		// HRN-898: an app's guest link opens from the store, with the machine that made it off.
+		if AppsView != nil && appsView == nil {
+			appsView = AppsView(h.Store, cfg.DataDir, log)
+		}
 	}
 
 	var page http.Handler
@@ -415,6 +435,9 @@ func New(o Options) (*Hub, error) {
 		mux.Handle("POST /agent/peers/directory", httpx.Handler(h.peersDirectory))
 	}
 	notFound := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { httpx.WriteError(w, r, httpx.ErrNotFound) })
+	if appsView != nil {
+		mux.Handle("/apps/guest/", appsView) // apps.GuestPrefix
+	}
 	mux.Handle("/api/", notFound)
 	mux.Handle("/agent/", notFound)
 	mux.Handle("/dl/", notFound)

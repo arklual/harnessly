@@ -1435,5 +1435,30 @@
   "next.designly.trashed": {
     "one": "{n} project in the trash",
     "other": "{n} projects in the trash"
-  }
+  },
+  "next.nc.waiting": "Waiting for you",
+  "next.nc.machine": "Machine",
+  "next.nc.failed": "Broke",
+  "next.nc.done": "Done",
+  "next.nc.answer": "Answer",
+  "next.nc.allow": "Allow",
+  "next.nc.deny": "Deny",
+  "next.nc.openChat": "Open chat",
+  "next.nc.ownAnswer": "Your answer",
+  "next.nc.send": "Send",
+  "next.nc.answerFailed": "The answer did not go",
+  "next.nc.markRead": "Mark read",
+  "next.nc.remove": "Remove",
+  "next.nc.clear": "Clear",
+  "next.nc.showMore": "Show more",
+  "next.nc.waitsAnswer": "Waits for an answer",
+  "next.nc.waitsPlan": "Waits for the plan to be approved",
+  "next.nc.waitsPermission": "Asks for permission",
+  "next.nc.turnFailed": "The turn failed",
+  "next.nc.manyQuestions": "Several questions — answer in the chat",
+  "next.nc.history.answer": "Answer: {text}",
+  "next.nc.history.allowed": "Allowed",
+  "next.nc.history.denied": "Denied",
+  "next.nc.showWhole": "Show it whole",
+  "next.nc.seeWhole": "A long command — open it to allow"
 }

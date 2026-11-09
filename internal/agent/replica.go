@@ -28,12 +28,13 @@ import (
 // cluster moves the cursor and, on the page with no older turn, marks the chat whole. A walk cut short (the link went,
 // the runtime restarted) goes on from the cursor next time. A cluster without `pending` gets the old backfill.
 const (
-	replicaBuffer    = 5000 // events kept per channel while the cluster has not stored them
-	replicaInflight  = 2000 // events sent per channel that the cluster has not acknowledged
-	replicaBatch     = 200  // events in one frame
-	replicaConvBatch = 100  // chat records in one backfill frame
-	replicaPages     = 40   // pages of turns read for a chat the cluster has never seen (a cluster without cursors)
-	replicaWalkPages = 2000 // pages of one chat walked in one go by its cursor: 200 000 turns, a guard against a loop
+	replicaBuffer    = 5000  // events kept per channel while the cluster has not stored them
+	replicaInflight  = 2000  // events sent per channel that the cluster has not acknowledged
+	replicaBatch     = 200   // events in one frame
+	replicaConvBatch = 100   // chat records in one backfill frame
+	replicaPages     = 40    // pages of turns read for a chat the cluster has never seen (a cluster without cursors)
+	replicaWalkPages = 10000 // pages of one chat walked in one go by its cursor: 200 000 turns, a guard against a loop
+	replicaWalkTurns = 20    // turns in a page of a walk: it carries the steps of each, so the copy opens a folded turn
 	replicaPause     = 150 * time.Millisecond
 )
 
@@ -78,7 +79,7 @@ type replica struct {
 	emit      func(any)
 	connected func() bool
 	askConvs  func()
-	pages     func(conv, before string, limit int) (json.RawMessage, error)
+	pages     func(conv, before string, limit int, steps bool) (json.RawMessage, error)
 	entries   func(conv, turn string) (json.RawMessage, error)
 	output    func(conv, entry string) (json.RawMessage, error)
 	pause     time.Duration
@@ -340,8 +341,12 @@ func (r *replica) backfill(generation int, jobs []backfillJob) {
 func (r *replica) backfillChat(generation int, job backfillJob) {
 	ch := "conv:" + job.id
 	before := job.from
+	limit := 100
+	if job.walk {
+		limit = replicaWalkTurns
+	}
 	for page := 0; page < job.pages; page++ {
-		raw, err := r.pages(job.id, before, 100)
+		raw, err := r.pages(job.id, before, limit, job.walk)
 		if err != nil {
 			Log("warn", "chat page not read for the cluster", F{"conv", job.id}, F{"error", err.Error()})
 			return
@@ -432,10 +437,13 @@ func feedReset(page json.RawMessage) (json.RawMessage, bool) {
 func (a *Agent) startReplica(ctx context.Context) {
 	r := a.replica
 	r.askConvs = func() { a.replicaSend(`{"k":"convs"}`) }
-	r.pages = func(conv, before string, limit int) (json.RawMessage, error) {
+	r.pages = func(conv, before string, limit int, steps bool) (json.RawMessage, error) {
 		q := url.Values{"limit": {strconv.Itoa(limit)}}
 		if before != "" {
 			q.Set("before", before)
+		}
+		if steps {
+			q.Set("steps", "all")
 		}
 		return a.runtimeGet(a.cfg.V2Path + "/conversations/" + url.PathEscape(conv) + "/turns?" + q.Encode())
 	}
@@ -538,9 +546,14 @@ func (r *replica) frame(data []byte) {
 	}
 }
 
+// runtimePageTO is how long a page of the runtime may take to read: the first page of a long chat makes the runtime
+// read its whole transcript (tens of megabytes), which can take longer than a command's runtimeCallTO; a page cut there
+// stopped the chat's backfill (HRN-879).
+const runtimePageTO = 90 * time.Second
+
 // runtimeGet reads a page of the runtime over loopback, as a page would with its session.
 func (a *Agent) runtimeGet(path string) (json.RawMessage, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), runtimeCallTO)
+	ctx, cancel := context.WithTimeout(context.Background(), runtimePageTO)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.runtimeURL(path), nil)
 	if err != nil {
@@ -552,9 +565,16 @@ func (a *Agent) runtimeGet(path string) (json.RawMessage, error) {
 		return nil, err
 	}
 	defer res.Body.Close()
-	out, _ := io.ReadAll(io.LimitReader(res.Body, relayReadLimit))
-	if res.StatusCode != http.StatusOK || !json.Valid(out) {
+	out, err := io.ReadAll(io.LimitReader(res.Body, relayReadLimit))
+	if err != nil {
+		// Not «answered 200»: the answer was cut (the deadline, the runtime went away), and that is what the log says.
+		return nil, fmt.Errorf("runtime answer not read whole (%d bytes): %w", len(out), err)
+	}
+	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("runtime answered %d", res.StatusCode)
+	}
+	if !json.Valid(out) {
+		return nil, fmt.Errorf("runtime answered %d with %d bytes that are not JSON", res.StatusCode, len(out))
 	}
 	return out, nil
 }

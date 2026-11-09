@@ -14,7 +14,7 @@
   "next.consent.class.critical": "Dangerous",
   "next.consent.class.high": "Important",
   "next.consent.class.medium": "Regular",
-  "next.consent.class.low": "Harmless",
+  "next.consent.class.low": "No risk",
   "next.consent.review": "Review access",
   "next.consent.reviewUpdate": "An update waits for consent",
   "next.consent.waits": "waits for your consent",

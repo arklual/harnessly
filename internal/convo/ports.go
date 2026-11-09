@@ -220,6 +220,9 @@ type Deps struct {
 	// Titler names a conversation from its first message and the agent's first answer, for an agent that wrote no title
 	// of its own (Codex, or Claude before it did); nil never names one, and the first message stays the title.
 	Titler func(p wire.Provider, firstMessage, firstAnswer string) (string, error)
+	// Summarizer writes a few lines on what the agent did in a turn, from the person's message and the agent's replies
+	// (never the tools' input or output); nil writes none, and the notification keeps the start of the answer.
+	Summarizer func(p wire.Provider, message string, replies []string) (string, error)
 	// Worktree makes a git worktree for a conversation and returns its folder; nil: a git worktree off the HEAD of the
 	// repository the folder is in (a folder that is none is used as it is).
 	Worktree func(cwd, name string) (string, error)

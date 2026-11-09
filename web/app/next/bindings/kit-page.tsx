@@ -27,7 +27,7 @@ import { useTabTitle } from '@/next/stores/tabs';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE, routePath, type TRoute } from '@/next/routes/routes';
 import LoadFailed from '@/next/ui/load-failed';
-import Spinner from '@/next/ui/spinner';
+import KitSkeleton from '@/next/features/designly/kit/kit-skeleton';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
 import '@/next/styles/kit.css';
@@ -187,12 +187,7 @@ const KitPage = ({ machine, route }: IKitPageProps) => {
 
   const enter = useMemo(() => slot?.enterUrl ?? null, [slot]);
 
-  if (load.k === 'loading')
-    return (
-      <div className="hx-kit hx-kit--wait" role="status" aria-label={t('next.kit.loading')}>
-        <Spinner />
-      </div>
-    );
+  if (load.k === 'loading') return <KitSkeleton />;
   if (load.k === 'failed')
     return (
       <div className="hx-kit hx-kit--wait">

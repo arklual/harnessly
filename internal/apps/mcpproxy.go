@@ -4,19 +4,16 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
-	"time"
 )
 
-// mcpProxyTransport is the transport of the proxy's calls to host: no proxy, the address checked at the dial — a public
+// mcpProxyTransport is the transport of the proxy's calls to host: the proxy of the deployment if it has one, else the address checked at the dial — a public
 // one, or any but link-local for an internal host the deployment lists (netpolicy.go) — and the organization's roots.
 // A test swaps it.
 var mcpProxyTransport = func(host string) http.RoundTripper {
 	network := currentNetwork()
-	return &http.Transport{Proxy: nil, TLSClientConfig: network.tlsConfig(), ResponseHeaderTimeout: 60 * time.Second,
-		DialContext: (&net.Dialer{Timeout: 10 * time.Second, Control: dialControl(network.IsInternal(host))}).DialContext}
+	return network.Transport(host, dialControl(host, network.IsInternal(host)))
 }
 
 // ProxyMCP forwards one request of an agent's MCP client to the app's real remote server, with the headers of the package

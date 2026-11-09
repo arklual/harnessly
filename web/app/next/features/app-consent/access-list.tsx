@@ -4,6 +4,7 @@
 import Tooltip from '@/next/ui/tooltip';
 import { ACCESS_CLASS, type IAccess, type IText, type TAccessClass } from '@/next/features/app-views/api';
 import { locale, t } from '@/next/i18n';
+import '@/next/styles/app-consent.css';
 
 /** The classes from the most dangerous: the order of the groups. */
 export const CLASS_ORDER = [

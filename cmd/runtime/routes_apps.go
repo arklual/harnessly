@@ -15,6 +15,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/apps"
+	"github.com/ly-solutions/harnessly/internal/egress"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/jsonlog"
 	"github.com/ly-solutions/harnessly/internal/mcpconn"
@@ -222,7 +223,12 @@ func appRoutes(d deps, c *core) []gate.Route {
 	if err != nil {
 		jsonlog.Log("warn", "apps: the network of the apps' calls", jsonlog.F{K: "error", V: err.Error()})
 	}
+	// The hub carries the deployment's policy (internal hosts, roots, proxy); what this machine's environment names wins.
+	// The hub's part is kept in the data folder, so a restart without the hub has it (internal/egress).
 	apps.SetNetwork(network)
+	egress.Keep(context.Background(), os.Getenv("RUNTIME_HUB_URL"), d.DataDir, network, func(msg string, err error) {
+		jsonlog.Log("warn", "apps: "+msg, jsonlog.F{K: "error", V: err.Error()})
+	})
 	version := env("AGENT_VERSION", agent.BuildVersion)
 	chats := appChats{
 		ofSession: func(session string) string { id, _ := convOf(c, session); return id },
