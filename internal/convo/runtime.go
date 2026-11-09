@@ -329,6 +329,7 @@ func (r *Runtime) loop(a *actor) {
 	// and a look before it would take the history for news (a turn a resumed session left open would be running).
 	told := false
 	looked := next // when the clock last looked
+	spun := false  // the last turn left its clock due: said once in the log, not at every slowed turn
 	for {
 		now := r.d.Clock.Now()
 		wake := c.wake(now)
@@ -355,6 +356,22 @@ func (r *Runtime) loop(a *actor) {
 			c.tick(now)
 			c.save(now, false)
 			a.publish()
+			if w := c.wake(r.d.Clock.Now()); !w.After(now) {
+				// The turn did not move the time it woke for: something holds it that the clock does not (HRN-969). The
+				// next turn waits a little rather than none — a time of the actor that never moves would be a core.
+				if !spun {
+					r.d.Log.Warn("conversation clock due again right after its turn; slowed", "conv", c.rec.ID)
+				}
+				spun = true
+				select {
+				case <-r.d.Clock.After(spinPause):
+				case <-a.stop:
+					c.save(r.d.Clock.Now(), true)
+					return
+				}
+			} else {
+				spun = false
+			}
 		case <-a.stop:
 			c.save(r.d.Clock.Now(), true)
 			return
@@ -386,6 +403,10 @@ func (r *Runtime) on(a *actor, f func(c *conv, now time.Time)) error {
 		return ErrBusy
 	}
 }
+
+// spinPause is how long an actor waits when its clock is due again right after a turn: a deadline nothing moves
+// costs four turns a second, not a core (HRN-969).
+const spinPause = 250 * time.Millisecond
 
 // MailWait is how long a message that needs no answer waits for room in a full mailbox before it is dropped.
 var MailWait = 5 * time.Second
