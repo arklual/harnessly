@@ -175,6 +175,7 @@
   "next.queue.pausedBusy": "the machine is overloaded · the agent did not start",
   "next.queue.pausedGone": "the agent is gone",
   "next.queue.pausedTarget": "waiting for another target",
+  "next.queue.pausedBlocked": "the terminal is busy with another program · free it and continue sending",
   "next.queue.moveFailed": "Could not change the order",
   "next.queue.reorder": "Drag to change the order",
   "next.queue.remove": "Remove from the queue",
