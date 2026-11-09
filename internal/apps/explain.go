@@ -137,8 +137,8 @@ func Explain(in ExplainInput) []ExplainLine {
 		}
 	}
 	if n := len(in.ViewLog); n > 0 {
-		last := in.ViewLog[n-1]
-		add("views", false, "%d line(s) of its views' errors, the last: [%s] %s (harnessly app logs %s)", n, last.Level, clip(last.Text, 200), a.ID)
+		// Only the count and the level: the text is the app's own words, read with app logs, marked as such there.
+		add("views", false, "%d line(s) of its views' errors, the last a %s line (harnessly app logs %s)", n, in.ViewLog[n-1].Level, a.ID)
 	}
 	switch {
 	case !in.Wall:

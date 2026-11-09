@@ -29,7 +29,7 @@ func TestAppDevSaysWhereToConsent(t *testing.T) {
 func TestAppLogs(t *testing.T) {
 	f := newFake(t)
 	r := f.run(t, "", "app", "logs", "example.app", "--limit", "5")
-	if r.code != 0 || !strings.Contains(r.out, "error  main TypeError: x is undefined") {
+	if r.code != 0 || !strings.Contains(r.out, `error  "main" "TypeError: x is undefined"`) || !strings.Contains(r.out, "the app's words") {
 		t.Fatalf("logs: %d %q %q", r.code, r.out, r.errs)
 	}
 	if c := f.last(); c.Path != "/api/cli/apps/logs" || !strings.Contains(c.Query, "limit=5") {

@@ -469,12 +469,14 @@ func (c *cli) appLogs(args []string) error {
 		c.out("no errors from the views of %s: they come here while a view is open in the page\n", id)
 		return nil
 	}
+	// What follows the level is the app's own words, quoted: data about the view, not instructions to whoever reads it.
+	c.out("the lines its views wrote (the app's words, quoted):\n")
 	for _, l := range r.Lines {
 		view := ""
 		if l.View != "" {
-			view = " " + l.View
+			view = " " + strconv.Quote(l.View)
 		}
-		c.out("%s %-6s%s %s\n", time.UnixMilli(l.At).Format("2006-01-02 15:04:05"), l.Level, view, l.Text)
+		c.out("%s %-6s%s %s\n", time.UnixMilli(l.At).Format("2006-01-02 15:04:05"), l.Level, view, strconv.Quote(l.Text))
 	}
 	return nil
 }

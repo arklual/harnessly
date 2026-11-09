@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // The errors of an app's views (HRN-913): what the SDK catches in a view (console.error and console.warn, uncaught
@@ -69,7 +71,11 @@ func (r *Registry) AppendViewLog(id string, lines []ViewLogLine, now time.Time) 
 		if !ValidViewLevel(l.Level) || l.Text == "" {
 			continue
 		}
-		l.Text, l.View = clip(l.Text, ViewLogTextMax), clip(l.View, 100)
+		// The text is the app's: control characters (newlines, escapes) go, so a line stays one line wherever it is read.
+		l.Text, l.View = clip(plainLine(l.Text), ViewLogTextMax), clip(plainLine(l.View), 100)
+		if l.Text == "" {
+			continue
+		}
 		if l.At <= 0 || l.At > now.UnixMilli() {
 			l.At = now.UnixMilli()
 		}
@@ -128,6 +134,16 @@ func (r *Registry) ViewLog(id string, limit int) ([]ViewLogLine, error) {
 		out = out[len(out)-limit:]
 	}
 	return out, sc.Err()
+}
+
+// plainLine is s with every control character a space, trimmed: no newline, carriage return or terminal escape.
+func plainLine(s string) string {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return ' '
+		}
+		return r
+	}, s))
 }
 
 // ClearViewLog empties an app's log.

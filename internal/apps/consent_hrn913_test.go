@@ -92,7 +92,7 @@ func TestPaneWhyNotAndExplainSeeWaitingDev(t *testing.T) {
 			t.Fatalf("explain does not see the dev install: %s", text)
 		}
 	}
-	for _, want := range []string{"as a dev install", "consent waits for the person's consent to ai", "the person agrees in harnessly's page", "views 1 line(s)", "boom", "harnessly app logs example.wait"} {
+	for _, want := range []string{"as a dev install", "consent waits for the person's consent to ai", "the person agrees in harnessly's page", "views 1 line(s)", "the last a error line", "harnessly app logs example.wait"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("explain lacks %q:\n%s", want, text)
 		}
@@ -131,6 +131,11 @@ func TestViewLogBounded(t *testing.T) {
 	}
 	if _, err := r.AppendViewLog("../x", batch, now); err == nil {
 		t.Fatal("a bad id is refused")
+	}
+	// The app's text stays one line: no newline, carriage return or terminal escape survives.
+	kept, _ = r.AppendViewLog("example.log", []ViewLogLine{{Level: ViewLogError, Text: "a\nb\r\x1b[31mc\u2028d"}, {Level: ViewLogError, Text: "\n\t"}}, now)
+	if len(kept) != 1 || kept[0].Text != "a b  [31mc d" {
+		t.Fatalf("control characters: %+v", kept)
 	}
 	if err := r.ClearViewLog("example.log"); err != nil {
 		t.Fatal(err)
