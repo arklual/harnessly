@@ -137,3 +137,57 @@ func TestCollectorKeepsOverlapAndUpserts(t *testing.T) {
 		t.Fatalf("%+v", f)
 	}
 }
+
+// The money of a day is the list price of the organization's calls in usage_rollup_hour; a day with no calls stays null.
+func TestRollupCostFeedsSummary(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "hub.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	st := db.S()
+	h := func(s string) int64 { x, _ := time.Parse(time.RFC3339, s); return x.UnixMilli() }
+	for _, r := range []struct {
+		org, hour string
+		calls     int
+		micros    int64
+	}{
+		{"o1", "2026-11-08T10:00:00Z", 3, 20_000_000},
+		{"o1", "2026-11-08T15:00:00Z", 1, 10_000_000},
+		{"o2", "2026-11-08T10:00:00Z", 9, 99_000_000},
+	} {
+		if _, err := db.Exec(ctx, `INSERT INTO usage_rollup_hour (org_key, hour, calls, list_cost_micros) VALUES (?, ?, ?, ?)`,
+			r.org, h(r.hour), r.calls, r.micros); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+	c := &Collector{Store: st, Code: fakeHost{[]MR{
+		mr(1, "feat: a", "2026-11-08T10:00:00Z"),
+		mr(2, "feat: b", "2026-11-08T11:00:00Z"),
+		mr(3, "feat: c", "2026-11-09T09:00:00Z"),
+	}}, Now: func() time.Time { return now }}
+	if !c.Once(ctx) {
+		t.Fatal("pass failed")
+	}
+	from := time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC)
+	to := from.AddDate(0, 0, 2)
+	cost, err := RollupCost(ctx, st, "o1", from, to, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Compute(ctx, st, from, to, time.UTC, cost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Days[0].CostUSD == nil || *got.Days[0].CostUSD != 30 || got.Days[0].USDPerMR == nil || *got.Days[0].USDPerMR != 15 {
+		t.Fatalf("day 1: %+v", got.Days[0])
+	}
+	if got.Days[1].CostUSD != nil || got.Days[1].USDPerMR != nil {
+		t.Fatalf("a day without calls must stay null: %+v", got.Days[1])
+	}
+	if got.Totals.CostUSD == nil || *got.Totals.CostUSD != 30 || got.Totals.USDPerMR == nil || *got.Totals.USDPerMR != 10 {
+		t.Fatalf("totals: %+v", got.Totals)
+	}
+}
