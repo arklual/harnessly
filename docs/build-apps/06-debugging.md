@@ -128,7 +128,7 @@ The view gets only the runtime's error word. The longer reason is in the runtime
 
 | You see | Because |
 | --- | --- |
-| The view's own `fetch('data.json')` or font is 401 | The opaque origin sends no cookie with CORS-mode loads: use a classic script that sets a global |
+| A script, `fetch('data.json')` or a font of the view is 401 | The address starts with `/`, so it leaves out the session in the page's path: make it relative (`./data.json`; a bundler: base `./`). On a host older than 0.16.198 only classic scripts load |
 | Edits to permissions change nothing | Run `app dev` again |
 | The app opens nothing after a right was added | It waits for the person's consent: `app explain <id>` names what; the person agrees in «Приложения» |
 | The agent says the tool is missing | It started before the edit: restart it. Then check `.mcp.json`, and for an eval that the case mocks that server |

@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-09h.authorPath.title": "An app in 5 minutes",
+  "next.whatsNew.2026-11-09h.authorPath.text": "harnessly app new now writes a view in the look of Harnessly with loading and error states, and the vite template builds a React view. Module scripts, fetch and fonts of a view's own files no longer come back 401. Every harnessly app command has --help, and the first chapter of the guide takes you from zero to a working view.",
   "next.whatsNew.2026-11-09c.bashLine.title": "Commands with «!» stay in the chat",
   "next.whatsNew.2026-11-09c.bashLine.text": "A command you run with «!» stays in the feed with its output and the agent's reply, after a reload too.",
   "next.whatsNew.2026-11-09c.stoppedTurn.title": "A stopped turn stays",

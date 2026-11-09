@@ -82,6 +82,7 @@ flowchart TD
 
 ## The pages
 
+0. [From zero to a working view in 5 minutes](00-five-minutes.md): `app new`, `dev`, the first view, and the Vite + React recipe.
 1. [Your first plugin](01-first-plugin.md): the package, the manifest, instructions, skills, commands, tool rules.
 2. [Views](02-views.md): UI in the pane, cards, a full screen, the SDK, theme tokens, storage, files.
 3. [Backend](03-backend.md): what can run where, and which way to choose. There is no host-run server.

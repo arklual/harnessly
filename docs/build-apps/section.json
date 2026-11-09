@@ -4,6 +4,7 @@
   "order": 70,
   "pages": [
     "README.md",
+    "00-five-minutes.md",
     "01-first-plugin.md",
     "02-views.md",
     "03-backend.md",
