@@ -87,8 +87,12 @@ func bridgeRefused(err error) (int, any) {
 		if be.Code == apps.CodeInvalidParams {
 			status = http.StatusBadRequest
 		}
-		if be.Code == apps.CodeHostUnavailable {
+		if be.Code == apps.CodeHostUnavailable || be.Code == apps.CodeIdPUnreachable {
 			status = http.StatusBadGateway
+		}
+		// A refused sign-in stays a 403: a 401 is the page's own session, which the page answers by signing out.
+		if be.SignIn != nil {
+			return status, map[string]any{"error": be.Code, "message": be.Message, "signIn": be.SignIn}
 		}
 		return status, map[string]string{"error": be.Code, "message": be.Message}
 	case errors.Is(err, apps.ErrNotInstalled):

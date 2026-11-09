@@ -14,6 +14,7 @@ import type {
 import {
   BridgeError,
   isBridgeCode,
+  readSignIn,
   type TFilesOp,
   type TGitOp,
   type TRunOp,
@@ -246,10 +247,15 @@ const asBridgeError = (e: unknown): BridgeError => {
     // A conflict says the version the key has now, which the view needs to read it again and decide.
     const body = typeof e.body === 'object' && e.body !== null ? (e.body as Record<string, unknown>) : {};
     const text = typeof body.message === 'string' ? body.message : e.message;
+    const signIn = readSignIn(body.signIn);
+    const extra = {
+      ...(typeof body.version === 'number' ? { version: body.version } : {}),
+      ...(signIn ? { signIn } : {}),
+    };
     return new BridgeError(
       isBridgeCode(e.message) ? e.message : 'host_unavailable',
       text,
-      typeof body.version === 'number' ? { version: body.version } : undefined,
+      Object.keys(extra).length > 0 ? extra : undefined,
     );
   }
   return new BridgeError('host_unavailable', e instanceof Error ? e.message : undefined);

@@ -10,6 +10,7 @@ package mcpconn
 
 import (
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -114,6 +115,9 @@ var (
 	ErrSignInRequired = errors.New("signin-required")
 	// ErrOAuthFailed: the authorization server refused the sign-in or answered something unexpected.
 	ErrOAuthFailed = errors.New("oauth-failed")
+	// ErrSignInExpired is an ErrSignInRequired of a person who was signed in: the token ran out with no refresh, or the
+	// identity provider refused the refresh.
+	ErrSignInExpired = fmt.Errorf("%w: the sign-in expired", ErrSignInRequired)
 )
 
 // Reason is the short word for an error.

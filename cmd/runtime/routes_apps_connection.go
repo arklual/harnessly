@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/mcpconn"
@@ -17,30 +16,59 @@ import (
 // function: the view gets the result, the app's package and the agent never see them. A person without the connection,
 // or not signed in, leaves the app «ждёт вход»: the call is refused, not failed.
 func callConnectionTool(ctx context.Context, ms *mcpconn.Service, granted bool, decl apps.MCPServer, tool string, args map[string]any) (json.RawMessage, error) {
+	if !granted {
+		return nil, &apps.BridgeError{Code: apps.CodeHostUnavailable, Message: apps.ToolRefused, Detail: "the app waits for a connection the person has not agreed to for it: " + decl.Connection}
+	}
+	signIn := &apps.SignIn{Connection: decl.Connection}
 	conn, ok := ms.ByCatalog(decl.Connection)
-	if !granted || !ok {
-		return nil, &apps.BridgeError{Code: apps.CodeHostUnavailable, Message: apps.ToolRefused, Detail: "the app waits for a connection (not made, not signed in, or not agreed to for this app): " + decl.Connection}
+	if !ok {
+		return nil, &apps.BridgeError{Code: apps.CodeAuthRequired, Message: apps.AuthRequiredMessage, SignIn: signIn,
+			Detail: "the person has no connection " + decl.Connection}
 	}
 	if conn.Transport != mcpconn.HTTP {
 		return nil, &apps.BridgeError{Code: apps.CodeHostNotAllowed, Message: apps.ToolRefused, Detail: "a view calls Streamable HTTP servers only"}
 	}
 	header, err := ms.Authorize(ctx, conn.ID)
 	if err != nil {
-		return nil, signInRefusal(err)
+		return nil, signInRefusal(err, signIn)
 	}
-	result, err := apps.CallTool(ctx, apps.MCPServer{URL: conn.URL, Headers: flatHeaders(header)}, tool, args)
+	srv := apps.MCPServer{URL: conn.URL, Headers: flatHeaders(header), Credentialed: conn.Auth != mcpconn.AuthNone}
+	result, err := apps.CallTool(ctx, srv, tool, args)
 	var be *apps.BridgeError
-	if errors.As(err, &be) && strings.Contains(be.Detail, "answered 401") && conn.Auth != mcpconn.AuthNone {
+	if errors.As(err, &be) && be.Code == apps.CodeAuthExpired && conn.Auth != mcpconn.AuthNone {
 		if header, err = ms.Reauthorize(ctx, conn.ID); err != nil {
-			return nil, signInRefusal(err)
+			return nil, signInRefusal(err, signIn)
 		}
-		return apps.CallTool(ctx, apps.MCPServer{URL: conn.URL, Headers: flatHeaders(header)}, tool, args)
+		srv.Headers = flatHeaders(header)
+		result, err = apps.CallTool(ctx, srv, tool, args)
 	}
-	return result, err
+	return result, withSignIn(err, signIn)
 }
 
-func signInRefusal(err error) error {
-	return &apps.BridgeError{Code: apps.CodeHostUnavailable, Message: apps.ToolRefused, Detail: "the connection needs a sign-in: " + mcpconn.Reason(err)}
+// signInRefusal is the code of a connection that gave no headers: no sign-in, an expired one, a sign-in service that
+// did not answer, a refusal of the identity provider.
+func signInRefusal(err error, signIn *apps.SignIn) error {
+	detail := "the connection gave no sign-in: " + err.Error()
+	switch {
+	case errors.Is(err, mcpconn.ErrSignInExpired):
+		return &apps.BridgeError{Code: apps.CodeAuthExpired, Message: apps.AuthExpiredMessage, SignIn: signIn, Detail: detail}
+	case errors.Is(err, mcpconn.ErrSignInRequired):
+		return &apps.BridgeError{Code: apps.CodeAuthRequired, Message: apps.AuthRequiredMessage, SignIn: signIn, Detail: detail}
+	case errors.Is(err, mcpconn.ErrDenied), errors.Is(err, mcpconn.ErrOAuthFailed):
+		return &apps.BridgeError{Code: apps.CodeAuthDenied, Message: apps.AuthDeniedMessage, Detail: detail}
+	case errors.Is(err, mcpconn.ErrUnreachable):
+		return &apps.BridgeError{Code: apps.CodeIdPUnreachable, Message: apps.IdPUnreachableMessage, Detail: detail}
+	}
+	return &apps.BridgeError{Code: apps.CodeHostUnavailable, Message: apps.ToolRefused, Detail: detail}
+}
+
+// withSignIn names the connection on a refusal a new sign-in mends.
+func withSignIn(err error, signIn *apps.SignIn) error {
+	var be *apps.BridgeError
+	if errors.As(err, &be) && (be.Code == apps.CodeAuthRequired || be.Code == apps.CodeAuthExpired) && be.SignIn == nil {
+		be.SignIn = signIn
+	}
+	return err
 }
 
 func flatHeaders(h http.Header) map[string]string {
