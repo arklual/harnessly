@@ -47,3 +47,15 @@ func SignStore(priv ed25519.PrivateKey, machineID string, now time.Time, host st
 func VerifyStore(pub ed25519.PublicKey, a DialAuth, host string, now time.Time) error {
 	return verifyHeader(StoreDomain, pub, a, host, now)
 }
+
+// SpaceApp is an app installed for a space as the hub lists it from the store (GET /api/spaces/{id}/apps, HRN-898):
+// the hub serves its view to the space's members at Path with every machine off.
+type SpaceApp struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Version string   `json:"version"`
+	Targets []string `json:"targets"`
+	// Path is the app's page at the hub (/apps/space/<space id>/<app id>/); empty for an app without a view for the app
+	// target.
+	Path string `json:"path,omitempty"`
+}

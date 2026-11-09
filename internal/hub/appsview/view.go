@@ -80,7 +80,7 @@ func New(o Options) *View {
 }
 
 // Hub is the view over the hub's store, as the hub's API takes it (api.AppsView).
-func Hub(st *storehub.Store, dataDir string, log *slog.Logger) http.Handler {
+func Hub(st *storehub.Store, dataDir string, log *slog.Logger) storehub.AppsViewer {
 	v := New(Options{Rooms: st, Dir: filepath.Join(dataDir, "apps-view"), Log: log})
 	if v == nil {
 		return nil

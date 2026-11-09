@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The agent asks the runtime for its chat list again (after 30 s, doubling up to 5 min) while none came: a runtime
+  too busy to make the list in its budget answered nothing, and the backfill to the cluster waited for the next link
+  — chats stayed not caught up for an hour and more on a loaded machine (HRN-879).
+- A chat whose backfill a busy runtime cut (a page not given) goes on from where it stopped a minute later, the wait
+  doubling up to 15 min, while the link stays; it waited for the next link (HRN-879).
 - A chat backfilled to the cluster brings the steps of every turn, not only of its newest three: a walk reads pages
   of 20 turns with their steps (`…/turns?steps=all`). A folded turn the copy holds fewer steps of than the turn counts
   (chats backfilled before) is asked from the machine when it is there; it opened with its answer only (HRN-879).

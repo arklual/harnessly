@@ -90,6 +90,8 @@ type appView struct {
 	UpdatedAt   int64  `json:"updatedAt"`
 	// Access is everything the app reaches, from the most dangerous, in the person's words (HRN-849).
 	Access []apps.Access `json:"access"`
+	// Granted are the keys of Access the app is given now: each of them can be taken back alone (HRN-965).
+	Granted []string `json:"granted"`
 	// Consent: the install waits for the person to agree to all of Access (a first install nobody clicked through).
 	Consent bool `json:"consent,omitempty"`
 	// AskedIn is the chat whose agent installed what waits for consent: its card shows there (HRN-915).
@@ -197,6 +199,7 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 	v.InstructionsBytes = apps.InstructionsBytes(a)
 	// What the install reaches now: a dev install's folder as it is, where its consent is read from too (HRN-913).
 	v.Access = a.AccessNow()
+	v.Granted = a.GrantedKeys()
 	v.Consent, v.Off, v.Source = a.NeedsConsent(), a.Off, a.Source
 	if a.WaitsConsent() {
 		v.AskedIn = a.AskedIn
@@ -438,11 +441,15 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		}
 		var b struct {
 			Dir string `json:"dir"`
-			Dev bool   `json:"dev"`
+			// Archive is a .hlapp to install instead of a folder (absolute path); Sig the path of its signature, none:
+			// <archive>.sig when that file is there (HRN-966).
+			Archive string `json:"archive"`
+			Sig     string `json:"sig"`
+			Dev     bool   `json:"dev"`
 			// Session is the CLI's tab: the chat whose agent installs, where the consent card shows (HRN-915).
 			Session string `json:"session"`
 		}
-		if !readSecretBody(r, &b) || !strings.HasPrefix(b.Dir, "/") {
+		if !readSecretBody(r, &b) || !strings.HasPrefix(b.Dir, "/") && !strings.HasPrefix(b.Archive, "/") {
 			secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
 			return
 		}
@@ -451,7 +458,24 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		if b.Session != "" && chats.ofSession != nil {
 			askedIn = chats.ofSession(b.Session)
 		}
-		got, problems, err := reg.Install(b.Dir, apps.InstallOptions{Dev: b.Dev, HostVersion: version, Consent: apps.ConsentAsk, AskedIn: askedIn})
+		opt := apps.InstallOptions{Dev: b.Dev, HostVersion: version, Consent: apps.ConsentAsk, AskedIn: askedIn}
+		var got apps.Installed
+		var problems apps.Problems
+		var err error
+		if b.Archive != "" {
+			var signed apps.Verified
+			got, problems, signed, err = installHlapp(reg, b.Archive, b.Sig, opt)
+			if errors.Is(err, apps.ErrUnsigned) || errors.Is(err, apps.ErrUntrustedKey) || errors.Is(err, apps.ErrBadSignature) {
+				agent.Log("warn", "apps: install refused by the signature rule", agent.F{K: "error", V: err.Error()})
+				secretJSON(w, http.StatusForbidden, map[string]any{"error": "signature", "message": err.Error()})
+				return
+			}
+			if err == nil && signed.Signed {
+				_ = reg.Journal(got.ID, apps.JournalEntry{What: "install.signed", Class: apps.ClassHigh, OK: true, Detail: signed.Publisher})
+			}
+		} else {
+			got, problems, err = reg.Install(b.Dir, opt)
+		}
 		if problems == nil {
 			problems = apps.Problems{}
 		}
