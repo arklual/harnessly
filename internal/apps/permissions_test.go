@@ -51,6 +51,11 @@ func TestPermissionsOff(t *testing.T) {
 	if words, err := l.wall([]string{"acme.cash"}, nil, false, nil); err != nil || words != "" {
 		t.Fatalf("no wall is required: %q %v", words, err)
 	}
+	// The switch writes no grant: with the permissions back on the install waits for the person.
+	SetPermissions(true)
+	if a, err := reg.Find("acme.cash"); err != nil || !a.NeedsConsent() {
+		t.Fatal("an install made with the permissions off waits once they are on")
+	}
 }
 
 // The same with the permissions on: the person's word, the manifest's rights, the rules and the required wall hold.
