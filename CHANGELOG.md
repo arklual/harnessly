@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Heavy checks share the machine: launchers named `go`, `vitest`, `playwright`, `tsc`, `eslint` and `npx` on the agents'
+  `PATH` run builds, tests, type checks and linters through `harnessly heavy`, which gives them one of the machine's
+  few slots (by its cores), runs them gently and, when the machine stays busy, tells the agent to go on without the check
+  (exit 75). `harnessly heavy stats` counts the calls that waited and were refused; the workspace prompt asks agents
+  to check once, at the end, only what they changed (`RUNTIME_HEAVY_LAUNCHERS`, HRN-939).
 - The fleet's workspace on a standalone hub (`runtime.fleet`): the hub carries the runtime's page and serves it at
   `/agents/` with the home machine's settings; `/agents/api/v2/…` is the fleet, every other API call goes to
   `?machine=<id>` or the home machine, so Sinopia and the platform API work across machines too. The hub page's

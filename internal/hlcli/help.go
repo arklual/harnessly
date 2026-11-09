@@ -138,6 +138,13 @@ SECRETS (the safe of this machine: tokens and keys the person put in, outside th
                                     print the path of a short-lived file (0600) with the value, for a tool that wants
                                     a path. There is no command that prints a value.
 
+HEAVY CHECKS (the machine is shared with other agents and people's chats)
+  harnessly heavy --help            go build/test, vitest, playwright, tsc and eslint wait for one of the machine's
+                                    few slots; "the machine is busy" (exit 75) means go on without the check or
+                                    leave it to CI, not run it again
+  harnessly heavy stats [--since 24h] [--json]
+                                    how many heavy checks ran, waited for a slot, were refused
+
 TRACKERS AND WIKIS (the person's Jira, Confluence, YouTrack, Linear, GitLab, GitHub…, connected in Settings → Connections)
   harnessly connections             what is connected: id, product, name, address, capabilities, state, primary
   harnessly issues [--conn ID] [--mine] [--open] [--project KEY] [--limit N] [TEXT...]
