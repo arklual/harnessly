@@ -256,8 +256,12 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     `--permission-mode plan|default|bypassPermissions` and `fastMode` in its `--settings`, Codex with sandbox and
     approval flags and `service_tier`. A running Claude takes them like ultracode: `/fast on|off`, then shift+tab round
     its footer for plan↔ask; a change with bypass on either side, or from a chat that never said its mode, stops the
-    terminal and resumes the agent on its session in the new mode. Fast on a model without it or on a vendor profile is
-    `refused{option-unknown}`; Codex chats keep their modes until they are resumed.
+    terminal and resumes the agent on its session in the new mode. Fast on a model without it is
+    `refused{option-unknown}`; Codex chats keep their modes until they are resumed. A vendor profile offers fast on the
+    models its proxy has a fast tier for: the gpt profile's, by Codex's model cache. There nothing is typed: each request
+    of the chat names its tmux pane (`ANTHROPIC_CUSTOM_HEADERS`, `Version: harnessly-pane/…`, which CLIProxyAPI passes
+    on), and the runtime's GPT relay takes the header off and, while the pane's tab keeps `launch.fast`, sends
+    `service_tier: "priority"` as the Codex CLI does; the change holds from the next request, without a restart.
 
 ## Background, closing, projects
 

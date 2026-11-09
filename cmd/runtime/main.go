@@ -303,6 +303,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	}
 	if ref.c.agents != nil && ref.c.agents.gpt != nil {
 		// The relay the GPT proxy talks to: only that proxy, which holds this runtime's secret of it.
+		ref.c.agents.gpt.FastPane = ref.c.gptFastPane(&paneSessions{})
 		gptRelay := ref.c.agents.gpt.Relay()
 		routes = append(routes, gate.Route{
 			Match:   func(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, providers.GPTRelayPath+"/") },

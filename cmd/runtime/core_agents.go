@@ -111,7 +111,11 @@ func skipPermissions(configFile string) func() bool {
 func newCoreAgents(c coreAgentsConfig) *coreAgents {
 	profiles := &providers.Store{Dir: filepath.Join(c.DataDir, "providers"), Logins: profileLogins(c.Home)}
 	loadExtraProfiles(profiles)
+	options := catalog.LaunchConfig{ClaudeDir: c.ClaudeDir, CodexDir: c.CodexDir, RuntimeConfig: c.ConfigFile, DefaultsKey: c.DefaultsKey}
 	gpt := gptProxy(c, profiles)
+	if gpt != nil {
+		gpt.FastTier = codexFastTier(options)
+	}
 	profiles.Switches = map[string]providers.Switch{}
 	if gpt != nil {
 		profiles.Switches["gpt"] = gpt
@@ -147,7 +151,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 		router:     router,
 		checker:    preflight.New(c.Home),
 		envDir:     c.EnvDir,
-		options:    catalog.LaunchConfig{ClaudeDir: c.ClaudeDir, CodexDir: c.CodexDir, RuntimeConfig: c.ConfigFile, DefaultsKey: c.DefaultsKey},
+		options:    options,
 		claude: claude.LaunchConfig{
 			HooksPath:     filepath.Join(c.DataDir, "hooks.json"),
 			MCPConfigPath: filepath.Join(c.DataDir, "preview-mcp.json"),
