@@ -14,6 +14,9 @@ All notable changes to this project are documented here. The format follows
 - A chat's backfill to the cluster goes on from its cursor after the runtime restarts: a page asked before a turn
   older than the tail the runtime holds now reads the transcript back to that turn; it answered 404, and the chat's
   backfill stopped there for good (HRN-879).
+- The runtime's read back to an old backfill cursor builds the chat's feed again only when what it read has doubled,
+  not after each 4 MB of the transcript: a walk deep into a transcript of 100 MB was quadratic and held the chat's
+  actor for minutes (HRN-879).
 
 ### Added
 

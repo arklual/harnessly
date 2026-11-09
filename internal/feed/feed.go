@@ -143,6 +143,8 @@ type Feed struct {
 	// rel is what the feed keeps while released (release.go); uses counts its reads beyond a look's summary.
 	rel  *releasedFeed
 	uses int
+	// builds counts the builds over all raws (rebuild): each costs the whole feed read.
+	builds int
 }
 
 type raw struct {
@@ -231,6 +233,7 @@ func (f *Feed) Poll() Update {
 
 // rebuild builds the feed over the raws read, with what the runtime set on it.
 func (f *Feed) rebuild() Update {
+	f.builds++
 	f.b = newBuilder(f.conv, f.provider)
 	f.b.vendor = f.vendor
 	var u Update
@@ -626,15 +629,10 @@ func (f *Feed) Turns(before string, limit int) (wire.TurnsPage, bool) {
 	f.ensure()
 	end := len(f.b.turns)
 	if before != "" {
-		i, ok := f.b.byTurn[before]
-		for !ok && f.more {
-			f.older()
-			i, ok = f.b.byTurn[before]
-		}
-		if !ok {
+		if _, ok := f.b.byTurn[before]; !ok && !f.reach(before) {
 			return wire.TurnsPage{}, false
 		}
-		end = i
+		end = f.b.byTurn[before]
 	}
 	for end < limit && f.more {
 		if f.older() == 0 && !f.more {
@@ -647,6 +645,50 @@ func (f *Feed) Turns(before string, limit int) (wire.TurnsPage, bool) {
 	}
 	ts, es, cursor := f.page(end, limit, 0)
 	return wire.TurnsPage{Turns: ts, Entries: es, BeforeTurnID: cursor}, true
+}
+
+// reach reads what precedes the feed until it holds the turn; whether it does. The older windows are gathered as read
+// and the feed is built again only when what it holds has doubled: a build per window made the walk to a cursor deep
+// in a transcript of 100 MB quadratic, on the chat's actor (HRN-879).
+func (f *Feed) reach(turn string) bool {
+	var read [][]raw // newest window first
+	n, built := 0, len(f.raws)
+	add := func() {
+		if n == 0 {
+			return
+		}
+		raws := make([]raw, 0, n+len(f.raws))
+		for i := len(read) - 1; i >= 0; i-- {
+			raws = append(raws, read[i]...)
+		}
+		f.raws = append(raws, f.raws...)
+		read, n = nil, 0
+		f.rebuild()
+		built = len(f.raws)
+	}
+	for f.more {
+		c := f.before()
+		if len(c.Entries) == 0 {
+			f.more = false
+			break
+		}
+		window := make([]raw, len(c.Entries))
+		for i, o := range c.Entries {
+			window[i] = raw{o, -1}
+		}
+		read, n = append(read, window), n+len(window)
+		f.start, f.more = c.StartByteOffset, c.HasMore
+		if n < built && f.more {
+			continue
+		}
+		add()
+		if _, ok := f.b.byTurn[turn]; ok {
+			return true
+		}
+	}
+	add()
+	_, ok := f.b.byTurn[turn]
+	return ok
 }
 
 // older reads the page of the transcript before what the feed holds and builds the feed again over both; the
