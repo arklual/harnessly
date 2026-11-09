@@ -86,6 +86,5 @@ With `harnessly.connect({protocol: 2})`, a refusal comes back as a value (`hl.re
 3. **There is no server run by the host.** `hl.tools.call` reaches only a public `https://` MCP server. A local `command` server needs `trust: trusted`, serves the agent only, and shares data with a view through workspace files. Read the page `backend` before choosing.
 4. **`allow` rules grant nothing** and `Edit` does not cover `Write`. Manifest `secrets` are for the app's server: the person types
    them in «О приложении» and the machine fills `${secret:name}` into `.mcp.json` headers; nothing reads them back.
-5. **Who calls the backend:** `"auth": {"type": "platform"}` on a server in `.mcp.json` makes the host send a short JWT of the person (check it by the hub's `/.well-known/jwks.json`, your own `aud`); `oidc` sends the company SSO token, `oauth` signs the person in to the server. A refused sign-in reaches the view as `auth_required`, `auth_expired`, `auth_denied` or `idp_unreachable`, with `error.signIn` saying where to sign in: tell the person, never ask for a token. Page `auth`.
 
 Say what you checked and what you could not. A view's look needs a browser: ask the person to look, or use a guest link with Playwright (page `debugging`).
