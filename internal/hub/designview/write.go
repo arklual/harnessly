@@ -12,6 +12,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/filestore"
+	"github.com/ly-solutions/harnessly/internal/hub/designaccess"
 )
 
 // Writer is a space's design collection as the hub writes it: a hand edit of a board made in Sinopia lands in the
@@ -26,19 +27,15 @@ type Writer interface {
 // HubMachine is the machine a revision made through the hub is recorded under.
 const HubMachine = "hub"
 
+// The errors and the outcome of a write are designaccess's, which takes them through its Viewer.
 var (
-	// ErrConflict is a write made on top of a revision that is not the file's newest one.
-	ErrConflict = errors.New("designview: the file changed since its base revision")
-	// ErrBadPath is a path outside the project, or one the store does not keep.
-	ErrBadPath = errors.New("designview: not a file of the project")
-	// ErrReadOnly is a store the hub only reads.
-	ErrReadOnly = errors.New("designview: the store is not writable here")
+	ErrConflict = designaccess.ErrConflict
+	ErrBadPath  = designaccess.ErrBadPath
+	ErrReadOnly = designaccess.ErrReadOnly
 )
 
 // Written is the outcome of a write: the file's revision now, and the project's newest one.
-type Written struct {
-	Rev, Head int64
-}
+type Written = designaccess.Written
 
 // Write commits a file of the project (rel under its folder) on top of base, the file's revision the editor read (0
 // for a new file); data nil deletes it. A stale base is ErrConflict with the file's current revision in Written.Rev.

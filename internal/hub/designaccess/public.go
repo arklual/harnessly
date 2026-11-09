@@ -19,9 +19,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/storerev"
 )
 
 // The guest links: /s/<token> on the share host. The hub judges the link by its row, asks the machine for a short
@@ -758,7 +758,7 @@ func (s *Service) guestFile(w http.ResponseWriter, r *http.Request, g guestReq) 
 // that never change (HRN-881), so they are kept for good; anything else for a moment, as before.
 func guestCache(g guestReq, other string) string {
 	if g.l.Version == "pinned" {
-		if _, ok := design.StoreRevOf(g.scope().Rev); ok {
+		if _, ok := storerev.Of(g.scope().Rev); ok {
 			return "private, max-age=31536000, immutable"
 		}
 	}

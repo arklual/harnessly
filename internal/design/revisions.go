@@ -5,15 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"os"
 	"path"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/locale"
+	"github.com/ly-solutions/harnessly/internal/storerev"
 )
 
 // The history of a library that syncs with a store (HRN-880) is the store's revisions, kept in the center: every
@@ -68,24 +67,13 @@ func (l *Library) revisions() Revisions {
 	return nil
 }
 
-// storeRevZeros leads the id of a store revision: 40 hex digits like a git commit, so every place that takes a version
-// (the hub's and the gateway's links, --at) takes it as it is, and no git commit starts with so many zeros.
-const storeRevZeros = "000000000000000000000000"
-
-// StoreRevID is the version id of a store revision.
-func StoreRevID(rev int64) string { return fmt.Sprintf("%040x", rev) }
+// StoreRevID is the version id of a store revision (storerev.ID).
+func StoreRevID(rev int64) string { return storerev.ID(rev) }
 
 // StoreRevOf reads a version id made by StoreRevID: the store's revision, false for a version of git.
-func StoreRevOf(id string) (int64, bool) { return storeRevOf(id) }
+func StoreRevOf(id string) (int64, bool) { return storerev.Of(id) }
 
-// storeRevOf reads a version id made by StoreRevID.
-func storeRevOf(id string) (int64, bool) {
-	if len(id) != 40 || !strings.HasPrefix(id, storeRevZeros) {
-		return 0, false
-	}
-	n, err := strconv.ParseInt(id[len(storeRevZeros):], 16, 64)
-	return n, err == nil && n > 0
-}
+func storeRevOf(id string) (int64, bool) { return storerev.Of(id) }
 
 const revisionsTimeout = 20 * time.Second
 

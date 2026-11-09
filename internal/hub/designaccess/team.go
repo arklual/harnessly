@@ -7,10 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/filestore"
-	"github.com/ly-solutions/harnessly/internal/hub/designview"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/storerev"
 )
 
 // HRN-881. The team's own read and write of a project in the store, through the hub: the person's role is the hub's
@@ -41,7 +40,7 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 		return fail("not_found", "Хранилище дизайнов не подключено")
 	}
 	project, sub, _ := strings.Cut(strings.Trim(rest, "/"), "/")
-	if !projectIDRe.MatchString(project) || !design.IsLibraryID(project) {
+	if !projectIDRe.MatchString(project) {
 		return fail("not_found", "Проект не найден")
 	}
 	section, file, _ := strings.Cut(sub, "/")
@@ -81,7 +80,7 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 		}
 		switch section {
 		case "head":
-			writeJSON(w, http.StatusOK, map[string]any{"version": head, "rev": design.StoreRevID(head)})
+			writeJSON(w, http.StatusOK, map[string]any{"version": head, "rev": storerev.ID(head)})
 			return nil
 		case "events":
 			s.streamRevs(w, r, m.SpaceID, project, head)
@@ -138,12 +137,12 @@ func (s *Service) storeWrite(w http.ResponseWriter, r *http.Request, u store.Use
 	}
 	out, err := s.view.Write(r.Context(), m.SpaceID, project, rel, base, data, normEmail(u.Email))
 	switch {
-	case errors.Is(err, designview.ErrConflict):
+	case errors.Is(err, ErrConflict):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "Файл уже изменили: прочитайте его заново", "code": "conflict", "rev": out.Rev})
 		return nil
-	case errors.Is(err, designview.ErrBadPath):
+	case errors.Is(err, ErrBadPath):
 		return fail("bad_request", "Этот файл в хранилище не хранится")
-	case errors.Is(err, designview.ErrReadOnly):
+	case errors.Is(err, ErrReadOnly):
 		return fail("unavailable", "Хранилище сейчас только для чтения")
 	case err != nil:
 		return err

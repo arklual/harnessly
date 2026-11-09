@@ -9,12 +9,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/ly-solutions/harnessly/internal/gate"
-	"github.com/ly-solutions/harnessly/internal/hub/designview"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
 
-// HRN-881. The editor's saves of a deck or a video (<platform api>/design/{deck,video}[/...], designview.EditRoutes)
+// HRN-881. The editor's saves of a deck or a video (<platform api>/design/{deck,video}[/...], EditRoutes)
 // are the hub's when the project is recorded and in the store: the hub checks the person's role in its own tables and
 // saves the edit as a revision, whether or not the machine the page runs over is on. A read of the deck's or the
 // video's state stays the machine's while it is on (it knows the recordings and the exports that run there); with the
@@ -44,7 +42,7 @@ func (s *Service) serveEdit(w http.ResponseWriter, r *http.Request, u store.User
 		return false
 	}
 	match := editPath.FindStringSubmatch(strings.TrimPrefix(r.URL.EscapedPath(), "/m/"+m.ID))
-	if match == nil || designview.EditRoutes[match[1]] == nil {
+	if match == nil || !EditRoutes[match[1]] {
 		return false
 	}
 	route := match[1]
@@ -102,15 +100,13 @@ func (s *Service) serveEdit(w http.ResponseWriter, r *http.Request, u store.User
 	}
 	in := r.Clone(ctx)
 	in.Body = io.NopCloser(bytes.NewReader(raw))
-	ans, err := s.view.Edit(ctx, m.SpaceID, project, normEmail(u.Email), route, in)
+	err = s.view.Edit(ctx, w, in, m.SpaceID, project, normEmail(u.Email), route)
 	switch {
-	case errors.Is(err, designview.ErrConflict):
+	case errors.Is(err, ErrConflict):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "Проект только что изменили: обновите его и повторите правку", "code": "conflict"})
 	case err != nil:
 		s.log.Warn("design: an edit not saved through the hub", "project", project, "route", route, "error", err)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Правка не сохранилась: попробуйте ещё раз", "code": "unavailable"})
-	default:
-		gate.WriteJSON(w, ans.Status, ans.Body, ans.Header)
 	}
 	return true
 }

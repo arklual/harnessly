@@ -12,10 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ly-solutions/harnessly/internal/design"
-	"github.com/ly-solutions/harnessly/internal/hub/designview"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/storerev"
 )
 
 // HRN-881. A guest link reads its project from the hub's store, not from the author's machine: the hub puts the
@@ -32,9 +31,10 @@ type Viewer interface {
 	// Serve answers a public read of the project at a revision.
 	Serve(w http.ResponseWriter, r *http.Request, spaceID, project string, at int64, segs, pages []string, pinned bool) error
 	// Write commits a file of the project through the hub (designview.View.Write).
-	Write(ctx context.Context, spaceID, project, rel string, base int64, data []byte, author string) (designview.Written, error)
-	// Edit saves an edit of the deck or video editor through the hub (designview.View.Edit).
-	Edit(ctx context.Context, spaceID, project, author, route string, r *http.Request) (design.Answer, error)
+	Write(ctx context.Context, spaceID, project, rel string, base int64, data []byte, author string) (Written, error)
+	// Edit saves an edit of the deck or video editor through the hub and writes the editor's answer to w
+	// (designview.View.Edit); an error comes before anything is written.
+	Edit(ctx context.Context, w http.ResponseWriter, r *http.Request, spaceID, project, author, route string) error
 }
 
 // UseView makes guest links read their projects from the store; it is set once, before the hub serves.
@@ -47,7 +47,7 @@ func (s *Service) storeRev(ctx context.Context, m store.Machine, req hubproto.De
 		return 0, false, nil
 	}
 	if req.Rev != "" {
-		n, ok := design.StoreRevOf(req.Rev)
+		n, ok := storerev.Of(req.Rev)
 		return n, ok, nil
 	}
 	head, err := s.view.Head(ctx, m.SpaceID, req.Project)
@@ -121,7 +121,7 @@ func (s *Service) pinFromStore(ctx context.Context, m store.Machine, req hubprot
 	if segs[0] == "__rev" {
 		body, _ = json.Marshal(struct {
 			Rev string `json:"rev"`
-		}{design.StoreRevID(head)})
+		}{storerev.ID(head)})
 	}
 	h := http.Header{}
 	h.Set("Content-Type", "application/json; charset=utf-8")
@@ -211,7 +211,7 @@ func (s *Service) guestVersion(w http.ResponseWriter, r *http.Request, g guestRe
 	if !ok {
 		return gNoProject
 	}
-	guestJSON(w, 200, map[string]any{"version": at, "rev": design.StoreRevID(at), "pinned": g.l.Version == "pinned"})
+	guestJSON(w, 200, map[string]any{"version": at, "rev": storerev.ID(at), "pinned": g.l.Version == "pinned"})
 	return nil
 }
 

@@ -17,6 +17,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/filestore"
+	"github.com/ly-solutions/harnessly/internal/gate"
 )
 
 // HRN-881. A hand edit made in Sinopia's editor of a deck or a video (its settings, a slide's notes, an element moved
@@ -55,10 +56,21 @@ type wsFile struct {
 	mtime time.Time
 }
 
-// Edit runs an edit route on the project's working copy and commits what it changed. A file changed in the store
-// since the copy was read makes the whole edit ErrConflict (the files committed before it stay; the editor reads the
-// project again). The answer is the handler's.
-func (v *View) Edit(ctx context.Context, spaceID, project, author, route string, r *http.Request) (design.Answer, error) {
+// Edit runs an edit route through EditAnswer and writes the handler's answer to w; an error comes before anything is
+// written (designaccess.Viewer).
+func (v *View) Edit(ctx context.Context, w http.ResponseWriter, r *http.Request, spaceID, project, author, route string) error {
+	ans, err := v.EditAnswer(ctx, spaceID, project, author, route, r)
+	if err != nil {
+		return err
+	}
+	gate.WriteJSON(w, ans.Status, ans.Body, ans.Header)
+	return nil
+}
+
+// EditAnswer runs an edit route on the project's working copy and commits what it changed. A file changed in the
+// store since the copy was read makes the whole edit ErrConflict (the files committed before it stay; the editor reads
+// the project again). The answer is the handler's.
+func (v *View) EditAnswer(ctx context.Context, spaceID, project, author, route string, r *http.Request) (design.Answer, error) {
 	handler := EditRoutes[route]
 	if handler == nil || !design.IsLibraryID(project) || strings.ContainsAny(spaceID, "/\\.") {
 		return design.Answer{}, ErrBadPath
