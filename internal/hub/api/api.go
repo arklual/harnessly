@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -330,7 +331,13 @@ func New(o Options) (*Hub, error) {
 		LinkKey: linkKey, Notice: notice, Shared: !cfg.Store.Off,
 	})
 	h.Efficiency = &efficiency.Service{DB: db, Gate: h.Orgs.Gate, Features: h.Features, Now: o.Now}
-	h.Docs = docs.New(docs.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry})
+	h.Docs = docs.New(docs.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry, Notice: func(ctx context.Context, to, subject, body, link string) error {
+		if n, ok := o.Mailer.(mail.Noticer); ok {
+			_, err := n.SendNotice(ctx, to, subject, body, link)
+			return err
+		}
+		return nil
+	}})
 	h.Automations = automations.New(automations.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry})
 	var historySink machines.HistorySink
 	if cfg.History {
@@ -493,9 +500,24 @@ func New(o Options) (*Hub, error) {
 	mux.Handle("/", page)
 
 	csrf := h.Auth.CSRF(mux)
+	// A separate origin for the guests of apps (HUB_APPS_GUEST_URL): it serves the guest links and nothing of the hub.
+	guestHost := ""
+	if u, err := url.Parse(cfg.AppsGuestURL); err == nil && cfg.AppsGuestURL != "" {
+		guestHost = strings.ToLower(u.Host)
+	}
+	isGuestHost := func(host string) bool { return guestHost != "" && strings.EqualFold(host, guestHost) }
 	shares := h.Design.Public()
 	routed := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case isGuestHost(r.Host):
+			if appsView == nil || !strings.HasPrefix(r.URL.Path, "/apps/guest/") {
+				httpx.WriteError(w, r, httpx.ErrNotFound)
+				return
+			}
+			appsView.ServeHTTP(w, r)
+		case guestHost != "" && strings.HasPrefix(r.URL.Path, "/apps/guest/"):
+			// With a host of their own the guest links are not served next to the hub's session.
+			httpx.WriteError(w, r, httpx.ErrNotFound)
 		case h.Design.IsShareHost(r.Host):
 			// A guest link runs on its own origin: the page of one project and nothing of the hub.
 			shares.ServeHTTP(w, r)
@@ -517,7 +539,7 @@ func New(o Options) (*Hub, error) {
 	})
 	secured := securityHeaders(cfg.Secure, routed)
 	guarded := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if (h.Sites != nil && h.Sites.IsSiteHost(r.Host)) || h.Design.IsShareHost(r.Host) {
+		if (h.Sites != nil && h.Sites.IsSiteHost(r.Host)) || h.Design.IsShareHost(r.Host) || isGuestHost(r.Host) {
 			// A published page sets its own headers; the hub's (frame ban, referrer policy) are for the hub's pages.
 			routed.ServeHTTP(w, r)
 			return

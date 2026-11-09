@@ -30,20 +30,31 @@ type SourceState struct {
 }
 
 // Summary is the answer of the summary endpoint.
+//
+// The fields scope, metrics, fixes, changes and scannedAt (and sessions, readingShare in totals) are what the screen's
+// types/efficiency.ts IEffSummary reads, so the screen needs no adapter. The hub has no transcript scanner yet: fixes and
+// changes are empty and sessions is 0 until one feeds them.
 type Summary struct {
-	From    string        `json:"from"`
-	To      string        `json:"to"`
-	Days    []Day         `json:"days"`
-	Totals  Totals        `json:"totals"`
-	Sources []SourceState `json:"sources"`
+	Scope     string        `json:"scope"`
+	From      string        `json:"from"`
+	To        string        `json:"to"` // the last day of the period, inclusive
+	Days      []Day         `json:"days"`
+	Totals    Totals        `json:"totals"`
+	Metrics   []Metric      `json:"metrics"`
+	Fixes     []struct{}    `json:"fixes"`
+	Changes   []struct{}    `json:"changes"`
+	ScannedAt *string       `json:"scannedAt"`
+	Sources   []SourceState `json:"sources"`
 }
 
 // Totals are the sums over the period.
 type Totals struct {
-	MRs      int      `json:"mrs"`
-	Reverts  int      `json:"reverts"`
-	CostUSD  *float64 `json:"costUsd"`
-	USDPerMR *float64 `json:"usdPerMr"`
+	MRs          int      `json:"mrs"`
+	Reverts      int      `json:"reverts"`
+	CostUSD      *float64 `json:"costUsd"`
+	USDPerMR     *float64 `json:"usdPerMr"`
+	Sessions     int      `json:"sessions"`
+	ReadingShare *float64 `json:"readingShare"`
 }
 
 // CostFn gives the cost in US dollars of the work done on a day (YYYY-MM-DD in loc), false when it is not known.
@@ -59,7 +70,7 @@ func IsRevert(title string) bool {
 // The denominator is every request the code host reports as merged, whoever created it and however: the form, a push
 // option or the host's API. It is never the requests sessions mention. Agents create and merge requests through the API,
 // no session notices them, and counting by what sessions saw made the money per request read several times too high
-// (the old scanner counted 120 requests in a week when 713 had merged, TCK-3074). A revert is not a delivered
+// (an earlier scanner counted 120 requests in a week when 713 had merged). A revert is not a delivered
 // task: it is counted on its own and kept out of the denominator.
 func Compute(ctx context.Context, st store.Store, from, to time.Time, loc *time.Location, cost CostFn) (Summary, error) {
 	if loc == nil {
@@ -93,7 +104,8 @@ func Compute(ctx context.Context, st store.Store, from, to time.Time, loc *time.
 			d.MRs++
 		}
 	}
-	out := Summary{From: from.In(loc).Format("2006-01-02"), To: to.In(loc).Format("2006-01-02"), Days: make([]Day, 0, len(order))}
+	out := Summary{Scope: "team", From: from.In(loc).Format("2006-01-02"), To: to.In(loc).AddDate(0, 0, -1).Format("2006-01-02"),
+		Fixes: []struct{}{}, Changes: []struct{}{}, Days: make([]Day, 0, len(order))}
 	var costSum float64
 	costKnown := false
 	for _, k := range order {
@@ -127,7 +139,19 @@ func Compute(ctx context.Context, st store.Store, from, to time.Time, loc *time.
 		}
 		out.Sources = append(out.Sources, x)
 	}
+	out.Metrics = metrics(out.Days)
+	for _, s := range out.Sources {
+		if s.OKAt != nil && (out.ScannedAt == nil || *s.OKAt > latestMs(*out.ScannedAt)) {
+			v := time.UnixMilli(*s.OKAt).UTC().Format(time.RFC3339)
+			out.ScannedAt = &v
+		}
+	}
 	return out, nil
+}
+
+func latestMs(rfc string) int64 {
+	t, _ := time.Parse(time.RFC3339, rfc)
+	return t.UnixMilli()
 }
 
 func ratio(cost float64, n int) *float64 {
