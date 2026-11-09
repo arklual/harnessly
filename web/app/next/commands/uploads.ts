@@ -119,6 +119,11 @@ export async function keepInHub(
  * person who put it) and uploaded to the machine as any other file, which names it in the hub too. null when that
  * cannot be done now: the message waits and goes again.
  */
+/** Whether any attachment is kept in the hub: only then does a message wait for takeKept before it goes. */
+export function anyKept(attachments: readonly AttachmentRef[]): boolean {
+  return attachments.some((a) => keptSha(a.id));
+}
+
 export async function takeKept(
   m: MachineId,
   attachments: readonly AttachmentRef[],

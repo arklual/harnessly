@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The cases of the gateway's own test (llm-platform tests/unit/lib/efficiency-redact-line.test.ts): the hub cuts what the
+// The cases of the gateway's own test (its redact-line test): the hub cuts what the
 // cluster cuts, into the same placeholders.
 func TestSecretsAreCutAsTheGatewayCutsThem(t *testing.T) {
 	jwt := strings.Join([]string{"eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiJ4eHh4eHh4eHgifQ", "c2lnbmF0dXJlc2lnbmF0dXJl"}, ".")

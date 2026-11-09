@@ -13,7 +13,7 @@ import (
 )
 
 // Secrets are cut out of a chat before the hub stores it, with the rules the cluster's gateway cuts them with
-// (llm-platform src/lib/efficiency/redact-line.ts, TCK-2527): the same token shapes, the same placeholders, the same
+// (the gateway's line redaction, TCK-2527): the same token shapes, the same placeholders, the same
 // order, read with JavaScript's meaning. Only exact token shapes, no entropy rule, which would also eat screenshots and
 // thinking signatures. Every string of the event is redacted on its own, so an escaped quote stays one.
 
