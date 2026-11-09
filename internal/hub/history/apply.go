@@ -365,6 +365,7 @@ func storeEntry(ctx context.Context, q store.Q, o Owner, conv string, raw json.R
 		turn = t
 	}
 	rev, _ := num(x["rev"])
+	raw = keepLonger(ctx, q, o, conv, id, rev, x, raw)
 	_, err := q.Exec(ctx, `INSERT INTO history_entries (machine_id, conv_id, entry_id, turn_id, at_ms, rev, kind, ord, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (machine_id, conv_id, entry_id) DO UPDATE SET turn_id = excluded.turn_id, at_ms = excluded.at_ms, rev = excluded.rev,
 			kind = excluded.kind, body = excluded.body

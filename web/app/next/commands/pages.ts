@@ -87,11 +87,25 @@ export async function loadOutput(
   conv: ConvId,
   entry: EntryId,
 ): Promise<PageOutcome<OutputPage>> {
+  const put = (page: OutputPage) =>
+    entryStore.patch(key(conv, entry), (e) => (e && e.t === 'tool' ? { ...e, output: page.output } : e));
+  // HRN-879: the cluster's copy keeps a tool's whole output (the agent sends it apart from the stream). The machine is
+  // asked only for what the copy does not have whole yet (a tool that has just ended), and only when it is there.
+  if (keepsHistory(m)) {
+    const central = await getPage(
+      gatewayPath(`/history/conversations/${enc(conv)}/entries/${enc(entry)}/output`),
+      parsePage.output,
+      limitsOf(m).cmdTimeoutMs,
+    );
+    if ('ok' in central && (central.value.output.truncated === null || isMachineOff(m))) {
+      put(central.value);
+      return central;
+    }
+    if (!('ok' in central) && isMachineOff(m)) return central;
+  }
   const url = machineApi(m).http(`/conversations/${enc(conv)}/entries/${enc(entry)}/output`);
   const res = await getPage(url, parsePage.output, limitsOf(m).cmdTimeoutMs);
-  if ('ok' in res) {
-    entryStore.patch(key(conv, entry), (e) => (e && e.t === 'tool' ? { ...e, output: res.value.output } : e));
-  }
+  if ('ok' in res) put(res.value);
   return res;
 }
 

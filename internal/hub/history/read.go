@@ -217,7 +217,7 @@ func entries(ctx context.Context, db *store.DB, machine, conv string, full, face
 		if err := rows.Scan(&body); err != nil {
 			return nil, err
 		}
-		out = append(out, json.RawMessage(body))
+		out = append(out, pageEntry(json.RawMessage(body)))
 	}
 	return out, rows.Err()
 }
@@ -240,7 +240,7 @@ func TurnEntries(ctx context.Context, db *store.DB, userID, conv, turn string, m
 		if err := rows.Scan(&body); err != nil {
 			return "", nil, err
 		}
-		out = append(out, json.RawMessage(body))
+		out = append(out, pageEntry(json.RawMessage(body)))
 	}
 	return machine, out, rows.Err()
 }

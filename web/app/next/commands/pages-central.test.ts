@@ -10,7 +10,7 @@ vi.mock('@/next/core/net/machine', () => ({
   machineApi: (m: string) => ({ http: (p: string) => `/m/${m}${p}` }),
 }));
 
-import { loadEntries, loadOlderTurns } from '@/next/commands/pages';
+import { loadEntries, loadOlderTurns, loadOutput } from '@/next/commands/pages';
 import { centralStore } from '@/next/stores/central';
 import { connectionStore } from '@/next/stores/connection';
 
@@ -102,6 +102,34 @@ describe('a chat history from the cluster copy', () => {
       .mockResolvedValueOnce({ ok: true, value: { turns: [], entries: [], beforeTurnId: null } });
     await loadOlderTurns('a', 'tab-1', 't0');
     expect(urls()[1]).toBe('/m/a/conversations/tab-1/turns?before=t0&limit=20');
+  });
+
+  it('reads a tool whole output from the copy, and from the machine only what the copy has not whole yet', async () => {
+    keep();
+    connectionStore.set('a', { k: 'live' } as never);
+    const whole = { entryId: 'e1', output: { text: 'all of it', truncated: null } };
+    net.getPage.mockResolvedValueOnce({ ok: true, value: whole });
+    expect(await loadOutput('a', 'tab-1', 'e1')).toEqual({ ok: true, value: whole });
+    expect(urls()).toEqual(['/gw/history/conversations/tab-1/entries/e1/output']);
+
+    net.getPage.mockReset();
+    const head = { entryId: 'e2', output: { text: 'the head', truncated: { shown: 8, total: 9000 } } };
+    net.getPage
+      .mockResolvedValueOnce({ ok: true, value: head })
+      .mockResolvedValueOnce({ ok: true, value: whole });
+    await loadOutput('a', 'tab-1', 'e2');
+    expect(urls()).toEqual([
+      '/gw/history/conversations/tab-1/entries/e2/output',
+      '/m/a/conversations/tab-1/entries/e2/output',
+    ]);
+
+    // The machine is off: what the copy has is all there is, and the machine is not asked.
+    keep(['a']);
+    connectionStore.set('a', { k: 'stale' } as never);
+    net.getPage.mockReset();
+    net.getPage.mockResolvedValueOnce({ ok: true, value: head });
+    expect(await loadOutput('a', 'tab-1', 'e2')).toEqual({ ok: true, value: head });
+    expect(urls()).toHaveLength(1);
   });
 
   it('ends the feed at what the copy keeps while the machine is off', async () => {
