@@ -233,7 +233,7 @@ func (p *Policy) Transport(host string, direct func(network, address string, c s
 			return nil
 		}
 		// No Proxy: the transport sees a plain connection (the tunnel) and does TLS to the host by its name over it.
-		t.DialContext = p.dialThrough(proxy, direct, control)
+		t.DialContext = p.dialThrough(host, proxy, direct, control)
 		return t
 	}
 	t.DialContext = (&net.Dialer{Timeout: 10 * time.Second, Control: direct}).DialContext

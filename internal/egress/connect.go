@@ -21,7 +21,7 @@ import (
 // was judged. Now the machine resolves the name itself, every address it gets must pass the direct rule, and the tunnel
 // (CONNECT) is opened to the checked address, so what the proxy reaches is what was judged. A host the admin listed as
 // internal that the machine cannot resolve (the company's names may be known to the proxy alone) still goes to the
-// proxy by name: the admin listed it. A host written as a number in any form but the canonical one (2130706433,
+// proxy by name: the admin listed it; only the host the transport was built for, not a name met on the way. A host written as a number in any form but the canonical one (2130706433,
 // 0x7f.1, 0177.0.0.1, 127.1) is refused: a resolver may read it as an address.
 
 // lookupIP resolves a name; a test swaps it.
@@ -47,8 +47,10 @@ func numericHost(host string) bool {
 }
 
 // tunnelTarget is the address the tunnel is opened to: the canonical address of an address literal, the checked
-// address of a name, or the name of an internal host the machine cannot resolve. Every address passes direct.
-func (p *Policy) tunnelTarget(ctx context.Context, host, port string, direct func(network, address string, c syscall.RawConn) error) (string, error) {
+// address of a name, or the name of an internal host the machine cannot resolve. Every address passes direct. internal
+// is the host the transport (and its direct rule) was built for, when the admin listed it as internal: only that name
+// may go to the proxy unresolved.
+func (p *Policy) tunnelTarget(ctx context.Context, host, port, internal string, direct func(network, address string, c syscall.RawConn) error) (string, error) {
 	host = strings.TrimSuffix(strings.Trim(host, "[]"), ".")
 	if ip, err := netip.ParseAddr(host); err == nil {
 		if err := direct("tcp", net.JoinHostPort(ip.String(), port), nil); err != nil {
@@ -61,7 +63,7 @@ func (p *Policy) tunnelTarget(ctx context.Context, host, port string, direct fun
 	}
 	addrs, err := lookupIP(ctx, host)
 	if err != nil || len(addrs) == 0 {
-		if p.IsInternal(host) {
+		if internal != "" && strings.EqualFold(host, internal) {
 			return net.JoinHostPort(host, port), nil
 		}
 		if err == nil {
@@ -80,15 +82,20 @@ func (p *Policy) tunnelTarget(ctx context.Context, host, port string, direct fun
 // connectTimeout bounds the proxy's answer to a CONNECT.
 const connectTimeout = 30 * time.Second
 
-// dialThrough opens a tunnel through proxy to the checked target of addr. The proxy itself is dialed under control.
-func (p *Policy) dialThrough(proxy *url.URL, direct, control func(network, address string, c syscall.RawConn) error) func(ctx context.Context, network, addr string) (net.Conn, error) {
+// dialThrough opens a tunnel through proxy to the checked target of addr, for a transport built for host. The proxy
+// itself is dialed under control.
+func (p *Policy) dialThrough(host string, proxy *url.URL, direct, control func(network, address string, c syscall.RawConn) error) func(ctx context.Context, network, addr string) (net.Conn, error) {
 	dialer := &net.Dialer{Timeout: 10 * time.Second, Control: control}
+	internal := ""
+	if p.IsInternal(host) {
+		internal = strings.TrimSuffix(host, ".")
+	}
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
-		host, port, err := net.SplitHostPort(addr)
+		name, port, err := net.SplitHostPort(addr)
 		if err != nil {
 			return nil, err
 		}
-		target, err := p.tunnelTarget(ctx, host, port, direct)
+		target, err := p.tunnelTarget(ctx, name, port, internal, direct)
 		if err != nil {
 			return nil, err
 		}

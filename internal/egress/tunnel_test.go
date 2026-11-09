@@ -147,7 +147,7 @@ func TestANumericHostMustBeACanonicalAddress(t *testing.T) {
 	asked := resolveAs(t, nil)
 	p := Policy{}
 	for _, host := range []string{"2130706433", "0x7f.1", "127.1", "0177.0.0.1", "0x7f000001", "0X7F.0.0.1", "169.254.169.254.", "a.0x10"} {
-		target, err := p.tunnelTarget(context.Background(), host, "80", publicOnly)
+		target, err := p.tunnelTarget(context.Background(), host, "80", "", publicOnly)
 		if host == "169.254.169.254." {
 			// The canonical form with a trailing dot is an address: judged, refused by the rule.
 			if err == nil || errors.Is(err, ErrNumericHost) {
@@ -174,11 +174,23 @@ func TestANumericHostMustBeACanonicalAddress(t *testing.T) {
 func TestAnInternalNameUnknownHereGoesToTheProxyByName(t *testing.T) {
 	resolveAs(t, nil)
 	p := Policy{Internal: []string{"*.example.corp"}}
-	target, err := p.tunnelTarget(context.Background(), "crm.example.corp", "443", publicOnly)
+	target, err := p.tunnelTarget(context.Background(), "crm.example.corp", "443", "crm.example.corp", publicOnly)
 	if err != nil || target != "crm.example.corp:443" {
 		t.Fatalf("%q %v", target, err)
 	}
-	if target, err := p.tunnelTarget(context.Background(), "crm.example.com", "443", publicOnly); err == nil {
+	if target, err := p.tunnelTarget(context.Background(), "crm.example.com", "443", "crm.example.corp", publicOnly); err == nil {
 		t.Fatalf("an unlisted name unknown here: %q", target)
+	}
+	// Another internal name met on a transport built for a public host is not let through by name.
+	pu, connects := tunnelProxy(t)
+	p.Proxy = pu
+	c := &http.Client{Transport: p.Transport("api.example.com", publicOnly), Timeout: 5 * time.Second}
+	if _, err := c.Get("http://crm.example.corp/"); err == nil || len(connects()) != 0 {
+		t.Fatalf("an internal name on a public host's transport: %v %v", err, connects())
+	}
+	c = &http.Client{Transport: p.Transport("crm.example.corp", publicOnly), Timeout: 5 * time.Second}
+	_, _ = c.Get("http://crm.example.corp/")
+	if got := connects(); len(got) != 1 || got[0] != "crm.example.corp:80" {
+		t.Fatalf("the listed host goes by name: %v", got)
 	}
 }
