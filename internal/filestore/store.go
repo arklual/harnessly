@@ -120,6 +120,18 @@ func (s *Store) Commit(ctx context.Context, req CommitRequest, machine string) (
 			return nil, false, ErrNoBlob
 		}
 	}
+	// A policy of files that never change (a published kit version): what is there is not overwritten or deleted. The
+	// first write of a path is still decided under the room lock (a stale base), so two machines racing for it cannot
+	// both win.
+	if im, ok := s.policy.(Immutable); ok && im.Immutable() {
+		cur, err := s.meta.Current(ctx, req.Path)
+		if err != nil {
+			return nil, false, err
+		}
+		if cur != nil && !cur.Deleted && (req.Deleted || req.Sha != cur.Sha || req.Exec != cur.Exec) {
+			return cur, true, nil
+		}
+	}
 	// Checked again under the room lock: a collector may have deleted the blob since the check above.
 	verify := func(ctx context.Context) error {
 		ok, err := s.HasBlob(ctx, req.Sha)

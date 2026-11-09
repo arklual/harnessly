@@ -477,3 +477,18 @@ func TestPackRefusesAProjectWhoseHashIsNotItsFilesAndBadKitNames(t *testing.T) {
 		}
 	}
 }
+
+// A pack carries no .owner.json: the project becomes the importer's, as one they made.
+func TestPackImportRecordsTheImporterAsOwner(t *testing.T) {
+	a, ids := packSource(t)
+	pack := exportPack(t, a, PackExportOptions{Projects: ids})
+	b := emptyLibrary(t)
+	if _, err := b.PackImport(bytes.NewReader(pack), PackImportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		if _, ok := b.ReadOwner(id); !ok {
+			t.Errorf("%s has no owner after the import", id)
+		}
+	}
+}

@@ -110,9 +110,17 @@ func (f *runtimeGate) startStore(ctx context.Context, cfg gate.Config) func() {
 		defer close(done)
 		f.store.SyncFolder(run, filestore.KindDesign, f.library)
 	}()
+	kitsDone := make(chan struct{})
+	go func() {
+		defer close(kitsDone)
+		if f.kits != nil {
+			f.store.SyncFolder(run, filestore.KindKits, f.kits)
+		}
+	}()
 	return func() {
 		stop()
 		<-done
+		<-kitsDone
 		stopApps()
 		f.store.Close()
 	}

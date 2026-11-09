@@ -54,7 +54,7 @@ first. A file that changes while the pack is written fails the export instead of
 Importing the same pack again changes nothing: the library remembers (`<library>/.pack-imports.json`) which project a
 pack's project became, even after it was edited here. Nothing goes out to the network.
 
-Not in this stage: buttons in the interface, taking a folder of projects as a unit, a pack in the hub's shared storage. The pack carries no `.owner.json` (a hidden file stays out), so an imported project has no recorded owner.
+Not in this stage: buttons in the interface, taking a folder of projects as a unit, a pack in the hub's shared storage. The pack carries no `.owner.json` (a hidden file stays out), so the import writes one: the importer owns what it brought, as a project they made.
 
 ## Перенос на другой инстанс
 
@@ -100,3 +100,12 @@ Not in this stage: buttons in the interface, taking a folder of projects as a un
 4. Проект, на новом: `tar -C <библиотека> -xzf p.tgz`. Если такой id уже занят, сначала переименовать папку в архиве
    или распаковать во временную папку и переложить. Закрепление, id страниц и заметки живут в `meta/`, поэтому
    папка копируется целиком.
+
+## Kits between the machines of one instance (HRN-1021)
+
+Under a hub the kits folder syncs like the library does, as the `kits` collection of the space: `<kit id>/<version>/<file>`.
+A published version is immutable: a file already in the room is not overwritten and not deleted (a different write
+is answered as a conflict, and the machine keeps its own copy in `.conflicts`); the same bytes again are no news. A
+draft is a project of the library and syncs there. Staging folders and every hidden name stay on their machine.
+Access is the store's: a live session of a machine of the space. Kits with a restricted license (a corporate font) sync
+to the space's machines too; leaving the space still goes through `--accept-restricted`.
