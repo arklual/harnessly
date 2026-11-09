@@ -1252,7 +1252,17 @@
 .hx-code__copy[data-copied='true'] {
   color: var(--c-ok);
 }
+/* The hint names the button only where its word is hidden. */
+.hx-code .hx-code__copy > .hx-tip {
+  display: none;
+}
 @container hx-code (max-width: 260px) {
+  .hx-code__copy {
+    padding: 0 var(--hx-space-2);
+  }
+  .hx-code .hx-code__copy > .hx-tip {
+    display: inline-flex;
+  }
   .hx-code__copy-text {
     position: absolute;
     width: 1px;
