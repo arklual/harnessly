@@ -1,6 +1,7 @@
 // The typed client of the hub's HTTP API (docs/hub/api.md). One function per endpoint; every call answers the JSON
 // the contract names or throws an ApiError carrying the contract's error code. The screens decide by `code`, never by
 // the message.
+import type { NetworkPolicy } from './network';
 import type {
   AgentStatus,
   Config,
@@ -182,6 +183,14 @@ export const createApi = (fetcher: Fetcher = (input, init) => fetch(input, init)
 
   return {
     config: () => get<Config>('/api/config'),
+
+    /** The administrator's: the closed network's policy the machines take from the hub (docs/self-host/closed-network.md). */
+    admin: {
+      network: {
+        get: () => get<NetworkPolicy>('/api/admin/network'),
+        put: (policy: NetworkPolicy) => put<NetworkPolicy>('/api/admin/network', policy),
+      },
+    },
 
     sites: {
       list: (space: string) => get<{ sites: Site[] }>(`/api/sites/${enc(space)}`),

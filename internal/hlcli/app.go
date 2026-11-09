@@ -45,6 +45,10 @@ func (c *cli) app(args []string) error {
 			return c.appInstallShared(args)
 		}
 		return c.appInstall(args, false)
+	case "pack":
+		return c.appPack(args)
+	case "key":
+		return c.appKey(args)
 	case "publish":
 		return c.appPublish(args)
 	case "promote":
@@ -230,19 +234,31 @@ type cliApp struct {
 }
 
 func (c *cli) appInstall(args []string, dev bool) error {
-	dir := ""
-	for _, a := range args {
+	dir, sigFile := "", ""
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		switch {
+		case a == "--sig":
+			if i+1 >= len(args) {
+				return usageErr("--sig needs a file")
+			}
+			i++
+			sigFile = c.absPath(args[i])
 		case strings.HasPrefix(a, "-"):
 			return usageErr("unknown flag %s", a)
 		case dir == "":
 			dir = a
 		default:
-			return usageErr("install takes one folder")
+			return usageErr("install takes one folder or one .hlapp")
 		}
 	}
 	dir = c.appDir(dir)
-	status, raw, err := c.call("POST", "/api/cli/apps/install", nil, map[string]any{"dir": dir, "dev": dev, "session": c.hookSession()})
+	body := map[string]any{"dir": dir, "dev": dev, "session": c.hookSession()}
+	if strings.HasSuffix(dir, ".hlapp") {
+		// A package file: the runtime checks its signature (<file>.sig, or --sig) under the deployment's policy.
+		body = map[string]any{"archive": dir, "sig": sigFile, "dev": dev, "session": c.hookSession()}
+	}
+	status, raw, err := c.call("POST", "/api/cli/apps/install", nil, body)
 	if err != nil {
 		return err
 	}
@@ -268,6 +284,8 @@ func (c *cli) appInstall(args []string, dev bool) error {
 	case status == 422:
 		return fail("not installed: the package has errors (harnessly app validate %s)", dir)
 	case status == 409:
+		return fail("not installed: %s", out.Message)
+	case status == 403 && out.Error == "signature":
 		return fail("not installed: %s", out.Message)
 	case status >= 300:
 		return apiError(status, raw)
