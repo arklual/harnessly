@@ -873,3 +873,11 @@ button.hx-kit__crumb:hover {
     opacity: 0;
   }
 }
+
+/* The deck's bar is full of its own controls: below this width the chip would squeeze the project's name to nothing,
+   so it steps aside there (the slide's «Из кита» line still leads to the kit). */
+@container (max-width: 1240px) {
+  .hx-deck__bar .hx-kit-chip {
+    display: none;
+  }
+}
