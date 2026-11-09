@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A message written to a machine that is off waits in the cluster's gateway too, as the very send command the page
+  sends the machine: it outlives the tab, shows on the person's other devices and goes by itself when the machine is
+  back; the machine takes one opId once, so the agent gets it once whoever comes first. A hub without the gateway's
+  queue keeps the page's own outbox, as before (HRN-879).
 - Heavy checks share the machine: launchers named `go`, `vitest`, `playwright`, `tsc`, `eslint`, `npx`, `npm` and `pnpm` on the agents'
   `PATH` run builds, tests, type checks and linters through `harnessly heavy`, which gives them one of the machine's
   few slots (by its cores), runs them gently and, when the machine stays busy, tells the agent to go on without the check
