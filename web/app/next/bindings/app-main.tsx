@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import AppAsks from '@/next/features/app-views/asks';
 import AppFrame from '@/next/features/app-views/app-frame';
 import { useInstalledApps } from '@/next/features/app-views/api';
+import ConsentBlock from '@/next/features/app-consent/consent-block';
 import AppInspector from '@/next/features/app-views/inspector';
 import { onOpenAppTab } from '@/next/features/app-views/open';
 import { parseAppTarget } from '@/next/features/app-views/target';
@@ -132,6 +133,8 @@ const AppMainPage = ({ machine: screen, id, chat }: IAppMainPageProps) => {
   if (list === null || (conv !== null && record === undefined && !answered))
     return <div className="hx-appview__wait" aria-busy="true" />;
   if (!app) return <p className="hx-appview__error">{t('next.appmain.gone')}</p>;
+  // An app that waits for the person's consent runs nothing: its page says what it waits for and where to agree.
+  if (app.consent) return <ConsentBlock className="hx-consentblock--page" app={app} />;
   if (!view) return <p className="hx-appview__error">{t('next.appmain.noScreen')}</p>;
 
   const onChat = record !== undefined && conv !== null;

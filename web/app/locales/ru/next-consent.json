@@ -51,5 +51,8 @@
   "next.journal.what.ai": "Вызвана модель",
   "next.journal.what.agents.run": "Запущен агент в новом чате",
   "next.journal.what.secrets.put": "Записан секрет в сейф",
-  "next.inspector.deprecated": "Устаревшее"
+  "next.inspector.deprecated": "Устаревшее",
+  "next.consent.waitsTitle": "Ждёт вашего согласия на доступы",
+  "next.consent.updateWaits": "Версия {version} ждёт согласия на новые доступы",
+  "next.consent.whereHint": "Согласиться можно в «Приложениях»: карточка приложения → «Посмотреть доступы»."
 }

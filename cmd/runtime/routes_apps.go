@@ -192,8 +192,8 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 		}
 	}
 	v.InstructionsBytes = apps.InstructionsBytes(a)
-	pkg, _ := apps.CachedPackage(a.Dir)
-	v.Access = apps.AccessOf(a.Manifest, pkg)
+	// What the install reaches now: a dev install's folder as it is, where its consent is read from too (HRN-913).
+	v.Access = a.AccessNow()
 	v.Consent, v.Off, v.Source = a.NeedsConsent(), a.Off, a.Source
 	if p := a.Pending; p != nil {
 		next, _ := apps.CachedPackage(p.Dir)
@@ -637,6 +637,12 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 			secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
 			return
 		}
+		// An app that waits for the person's consent cannot be turned on in a chat: the answer says what it waits for and
+		// where the person gives the word (HRN-913).
+		if a, err := reg.Find(b.ID); b.On && err == nil && a.NeedsConsent() {
+			secretJSON(w, http.StatusConflict, map[string]any{"error": "consent", "access": apps.AccessCodes(a.WaitingAccess()), "where": apps.ConsentWhere(b.ID)})
+			return
+		}
 		conv := chats.ofSession(b.Session)
 		if conv == "" {
 			secretJSON(w, http.StatusNotFound, map[string]string{"error": "no-chat"})
@@ -697,8 +703,10 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 			return
 		}
 		in := apps.ExplainInput{ID: id, HostVersion: version}
-		if a, err := reg.Get(id); err == nil {
+		// Every install, a dev one that waits for consent and one turned off too: explain says why it is off (HRN-913).
+		if a, err := reg.Find(id); err == nil {
 			in.App = &a
+			in.ViewLog, _ = reg.ViewLog(id, apps.ViewLogMax)
 			if a.Manifest != nil && len(a.Manifest.Secrets) > 0 {
 				store := safeFor(d).store.Local // an app's secrets stay in the file
 				in.Waiting = a.Manifest.WaitingFor(func(name string) bool { return store.HasApp(a.ID, name) })
@@ -734,6 +742,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 	routes = append(routes, appPublicRoutes(d, reg, version)...)
 	routes = append(routes, appShareRoutes(d, reg, guests, version)...)
 	routes = append(routes, appConsentRoutes(d, reg)...)
+	routes = append(routes, appViewLogRoutes(d, reg)...)
 	routes = append(routes, appMentionRoutes(d, reg, chats)...)
 	routes = append(routes, appHookRoutes(d, reg, chats)...)
 	routes = append(routes, []gate.Route{

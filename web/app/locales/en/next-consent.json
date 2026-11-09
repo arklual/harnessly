@@ -51,5 +51,8 @@
   "next.journal.what.ai": "Called a model",
   "next.journal.what.agents.run": "Started an agent in a new chat",
   "next.journal.what.secrets.put": "Wrote a secret into the safe",
-  "next.inspector.deprecated": "Deprecated"
+  "next.inspector.deprecated": "Deprecated",
+  "next.consent.waitsTitle": "Waits for your consent to its access",
+  "next.consent.updateWaits": "Version {version} waits for consent to new access",
+  "next.consent.whereHint": "You agree in Apps: the app's card → «Review access»."
 }
