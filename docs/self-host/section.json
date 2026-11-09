@@ -12,6 +12,7 @@
     "../hub/deploy.md",
     "../hub/machine.md",
     "../hub/store.md",
+    "../migrations/0001-data-to-hub.md",
     "../hub/environment.md",
     "../safe.md",
     "../connections.md",
