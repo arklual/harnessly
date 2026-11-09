@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The agent gives a page of a long chat 90 s to come whole from the runtime (it was 15 s: the first page of a chat with a
+  transcript of tens of megabytes could be cut there, and its backfill stopped on it); a cut answer is logged as
+  cut, not as «runtime answered 200» (HRN-879).
+
 ### Added
 
 - The search over the chats, the sidebar's projects and favorites, and the turns a rewind left behind open from the

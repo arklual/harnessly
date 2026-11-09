@@ -538,9 +538,14 @@ func (r *replica) frame(data []byte) {
 	}
 }
 
+// runtimePageTO is how long a page of the runtime may take to read: the first page of a long chat makes the runtime
+// read its whole transcript (tens of megabytes), which can take longer than a command's runtimeCallTO; a page cut there
+// stopped the chat's backfill (HRN-879).
+const runtimePageTO = 90 * time.Second
+
 // runtimeGet reads a page of the runtime over loopback, as a page would with its session.
 func (a *Agent) runtimeGet(path string) (json.RawMessage, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), runtimeCallTO)
+	ctx, cancel := context.WithTimeout(context.Background(), runtimePageTO)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.runtimeURL(path), nil)
 	if err != nil {
@@ -552,9 +557,16 @@ func (a *Agent) runtimeGet(path string) (json.RawMessage, error) {
 		return nil, err
 	}
 	defer res.Body.Close()
-	out, _ := io.ReadAll(io.LimitReader(res.Body, relayReadLimit))
-	if res.StatusCode != http.StatusOK || !json.Valid(out) {
+	out, err := io.ReadAll(io.LimitReader(res.Body, relayReadLimit))
+	if err != nil {
+		// Not «answered 200»: the answer was cut (the deadline, the runtime went away), and that is what the log says.
+		return nil, fmt.Errorf("runtime answer not read whole (%d bytes): %w", len(out), err)
+	}
+	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("runtime answered %d", res.StatusCode)
+	}
+	if !json.Valid(out) {
+		return nil, fmt.Errorf("runtime answered %d with %d bytes that are not JSON", res.StatusCode, len(out))
 	}
 	return out, nil
 }
