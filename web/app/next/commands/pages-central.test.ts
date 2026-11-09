@@ -157,6 +157,7 @@ describe('a chat history from the cluster copy', () => {
 
     net.getPage.mockReset();
     keep(['a']);
+    connectionStore.set('a', { k: 'stale' } as never);
     net.getPage.mockResolvedValueOnce({ ok: true, value: { query: 'x', hits: [], indexing: false } });
     await searchMessages('a', 'x', 30);
     expect(urls()).toHaveLength(1);
