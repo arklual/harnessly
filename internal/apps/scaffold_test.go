@@ -56,9 +56,9 @@ func TestScaffoldViteBuildsIntoUI(t *testing.T) {
 			t.Errorf("vite.config.ts lacks %q", want)
 		}
 	}
-	m, _ := os.ReadFile(filepath.Join(dir, ManifestPath))
-	if !strings.Contains(string(m), ">="+ViteTemplateVersion) {
-		t.Errorf("the manifest does not ask for %s:\n%s", ViteTemplateVersion, m)
+	pkg, _ := LoadPackage(dir)
+	if pkg == nil || pkg.Manifest.Harnessly != ">="+ViteTemplateVersion {
+		t.Errorf("the manifest does not ask for %s: %+v", ViteTemplateVersion, pkg)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "src/app-sdk.d.ts")); err != nil {
 		t.Error(err)
