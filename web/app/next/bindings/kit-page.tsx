@@ -23,7 +23,7 @@ import type { IDeckChoice } from '@/next/features/designly/kit/kit-panel';
 import { fetchLibrary } from '@/next/features/designly/api';
 import { addDeckSlide } from '@/next/features/designly/deck/api';
 import { openPreview } from '@/next/core/net/preview';
-import { slotLeases } from '@/next/features/pane/slot-lease';
+import { LIBRARY_PAGE_SLOT, slotLeases } from '@/next/features/pane/slot-lease';
 import { draftText, NEW_CHAT, setDraftText, type DraftKey } from '@/next/stores/drafts';
 import { useTabTitle } from '@/next/stores/tabs';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
@@ -37,7 +37,7 @@ import '@/next/styles/kit.css';
 type TKitRoute = Extract<TRoute, { kind: typeof ROUTE.kit }>;
 
 /** The design page's slot: the kit and a design show the same library server, so they never fight over it. */
-const PAGE_SLOT = 1;
+const PAGE_SLOT = LIBRARY_PAGE_SLOT;
 
 interface IKitPageProps {
   machine: MachineId;
