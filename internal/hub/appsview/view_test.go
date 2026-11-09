@@ -84,8 +84,17 @@ func TestGuestLinkOpensFromTheStoreWithTheMachineOff(t *testing.T) {
 	if w := do(http.MethodGet, base, ""); w.Code != 200 || !strings.Contains(w.Body.String(), `src="acme.demo/ui/index.html"`) {
 		t.Fatalf("page: %d %s", w.Code, w.Body.String())
 	}
-	if w := do(http.MethodGet, base+"acme.demo/ui/app.js", ""); w.Code != 200 || !strings.Contains(w.Body.String(), "export {}") {
-		t.Fatalf("the view's file: %d %s", w.Code, w.Body.String())
+	// The app's own bytes run on an opaque origin even when opened directly, never on the hub's (the app's CSP is
+	// a sandbox without allow-same-origin).
+	for _, f := range []string{"acme.demo/ui/app.js", "acme.demo/ui/index.html"} {
+		w := do(http.MethodGet, base+f, "")
+		csp := w.Header().Get("Content-Security-Policy")
+		if w.Code != 200 || !strings.Contains(csp, "sandbox allow-scripts") || strings.Contains(csp, "allow-same-origin") || w.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Fatalf("the view's file %s: %d csp=%q", f, w.Code, csp)
+		}
+	}
+	if w := do(http.MethodGet, base+"acme.demo/ui/app.js", ""); !strings.Contains(w.Body.String(), "export {}") {
+		t.Fatalf("the view's file: %s", w.Body.String())
 	}
 	if w := do(http.MethodPost, base+"__guest/storage", `{"op":"set","key":"k","value":1}`); w.Code != 200 {
 		t.Fatalf("storage set: %d %s", w.Code, w.Body.String())
