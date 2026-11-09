@@ -19,6 +19,7 @@ import { DoneScreen } from './screens/done';
 import { HomeScreen } from './screens/home';
 import { InviteScreen } from './screens/invite';
 import { MachinesScreen } from './screens/machines';
+import { NetworkScreen } from './screens/network';
 import { NewSpaceScreen } from './screens/new-space';
 import { NewSiteScreen, SiteScreen, useSitesOn } from './screens/sites';
 import { SpaceProvider, useSpace } from './screens/space';
@@ -39,6 +40,7 @@ const ROUTES = [
   '/invite/:token',
   '/new',
   '/settings',
+  '/network',
   '/browser/:machineId',
   '/s/:slug',
   '/s/:slug/settings',
@@ -337,6 +339,7 @@ const Routes = () => {
     );
   }
   if (route === '/settings') return <AccountScreen />;
+  if (route === '/network') return <NetworkScreen />;
   if (route === '/apps/:app') return <AppRedirect app={params.app ?? ''} search={search} />;
   if (route === '/browser/:machineId') return <BrowserScreen machineId={params.machineId ?? ''} />;
   if (route === '/o/:org' || route === '/o/:org/:scope' || route === '/o/:org/:scope/:section') {

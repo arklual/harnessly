@@ -46,7 +46,13 @@ func ProxyMCP(w http.ResponseWriter, r *http.Request, srv MCPServer, values map[
 	for k, v := range filled.Headers {
 		req.Header.Set(k, v)
 	}
-	client := &http.Client{Transport: mcpProxyTransport(u.Hostname()), CheckRedirect: noRedirects}
+	transport := mcpProxyTransport(u.Hostname())
+	if filled.ClientCert != nil {
+		// The app's own certificate, to this server only (network.clientCert).
+		network := currentNetwork().WithClientCert(filled.ClientCert)
+		transport = network.Transport(u.Hostname(), dialControl(u.Hostname(), network.IsInternal(u.Hostname())))
+	}
+	client := &http.Client{Transport: transport, CheckRedirect: noRedirects}
 	resp, err := client.Do(req)
 	if err != nil {
 		status := http.StatusBadGateway

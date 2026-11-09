@@ -384,6 +384,9 @@ func New(o Options) (*Hub, error) {
 	}
 	h.Relay.Mount(mux)
 	h.Dist.Mount(mux)
+	h.Dist.MountAdmin(mux, func(f func(http.ResponseWriter, *http.Request, bool) error) httpx.Handler {
+		return h.Auth.Require(func(w http.ResponseWriter, r *http.Request, p *auth.Principal) error { return f(w, r, p.Admin) })
+	})
 	h.Proxy.Mount(mux)
 	if h.Sites != nil {
 		h.Sites.Mount(mux)

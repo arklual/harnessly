@@ -27,6 +27,9 @@ func CallTool(ctx context.Context, srv MCPServer, tool string, args map[string]a
 		return nil, &BridgeError{Code: CodeHostNotAllowed, Message: ToolRefused, Detail: "the MCP server has no address"}
 	}
 	network := currentNetwork()
+	if srv.ClientCert != nil {
+		network = network.WithClientCert(srv.ClientCert)
+	}
 	internal := network.IsInternal(u.Hostname())
 	if u.Scheme != "https" && (u.Scheme != "http" || !internal) {
 		return nil, &BridgeError{Code: CodeHostNotAllowed, Message: ToolRefused,
