@@ -332,15 +332,13 @@ func (s *sqlRoom) HistoryUnder(ctx context.Context, prefix string, limit int) ([
 	return out, rows.Err()
 }
 
-// WrittenByOthers tells whether any revision under a prefix, whatever the case of its path, came from another member.
-func (s *sqlRoom) WrittenByOthers(ctx context.Context, prefix, member string) (bool, error) {
-	var one int
-	err := s.db.QueryRowContext(ctx, s.q(`SELECT 1 FROM history WHERE lower(substr(path, 1, ?)) = ? AND machine <> ? LIMIT 1`),
-		len(prefix), strings.ToLower(prefix), member).Scan(&one)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
-	}
-	return err == nil, err
+// CountUnder counts the revisions under a prefix whatever the ASCII case of its path, up to limit. SQL's lower() folds
+// ASCII only, so the prefix must be ASCII for the count to be whole.
+func (s *sqlRoom) CountUnder(ctx context.Context, prefix string, limit int) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, s.q(`SELECT COUNT(*) FROM (SELECT 1 FROM history WHERE lower(substr(path, 1, ?)) = ? LIMIT ?) c`),
+		len(prefix), strings.ToLower(prefix), limit).Scan(&n)
+	return n, err
 }
 
 // Snapshot reads the folder as it was at a revision: per path, the newest revision not newer than at.

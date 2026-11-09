@@ -147,12 +147,21 @@ func (s *Store) HistoryUnder(ctx context.Context, prefix string, limit int) ([]E
 	return s.meta.HistoryUnder(ctx, prefix, limit)
 }
 
-// WrittenByOthers tells whether a path under a folder, in any letter case, has a revision from another member.
-func (s *Store) WrittenByOthers(ctx context.Context, prefix, member string) (bool, error) {
-	if !strings.HasSuffix(prefix, "/") || !SafeRel(strings.TrimSuffix(prefix, "/")) {
-		return false, ErrBadRequest
+// CountUnder counts the revisions under an ASCII folder in any letter case, up to limit.
+func (s *Store) CountUnder(ctx context.Context, prefix string, limit int) (int, error) {
+	if !strings.HasSuffix(prefix, "/") || !SafeRel(strings.TrimSuffix(prefix, "/")) || !isASCII(prefix) {
+		return 0, ErrBadRequest
 	}
-	return s.meta.WrittenByOthers(ctx, prefix, member)
+	return s.meta.CountUnder(ctx, prefix, limit)
+}
+
+func isASCII(v string) bool {
+	for i := 0; i < len(v); i++ {
+		if v[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
 // Snapshot is a folder (prefix ends in "/") as it was at revision at, without the paths deleted by then.

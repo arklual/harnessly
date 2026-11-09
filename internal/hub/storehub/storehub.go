@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -39,7 +40,6 @@ const machineCache = 30 * time.Second
 type Machines interface {
 	MachineByID(ctx context.Context, id string) (store.Machine, error)
 	SpaceBySlug(ctx context.Context, slug string) (store.Space, error)
-	MachinesBySpace(ctx context.Context, spaceID string) ([]store.Machine, error)
 }
 
 // Admit checks a machine's signed request for a session (link.Dialer.AdmitStore).
@@ -343,6 +343,9 @@ func (s *Store) filter(ctx context.Context, m store.Machine, acc *filestore.Acce
 		return !known || g.See
 	}
 	acc.Writes = func(p string) bool {
+		if posesAsASCII(p) {
+			return false
+		}
 		id, ok := projectOf(p)
 		if !ok {
 			return true
@@ -379,24 +382,16 @@ func (s *Store) record(ctx context.Context, m store.Machine, room, project, sha 
 	if err != nil {
 		return
 	}
-	// Only a new project is recorded from its owner file: one whose every revision so far came from this machine. An
-	// owner file written into a folder others already filled (a kit, a project made before access) takes nothing over.
-	// Revisions carry the machine's name, so a name another machine of the space shares proves nothing: such a
-	// machine records no project from the store.
-	mates, err := s.db.MachinesBySpace(ctx, m.SpaceID)
-	if err != nil {
+	// Only a new project is recorded from its owner file: one whose folder, in any letter case, holds nothing but this
+	// owner file. An owner file written into a folder already filled (a kit, a project made before access, someone
+	// else's) takes nothing over; who wrote the files does not enter into it, so a machine's name proves nothing.
+	if !projectIDRe.MatchString(project) {
 		return
 	}
-	for _, o := range mates {
-		if o.ID != m.ID && strings.EqualFold(memberName(o), memberName(m)) {
-			s.log.Warn("store: a machine whose name is not unique in the space records no project", "project", project, "machine", m.ID)
-			return
-		}
-	}
-	others, err := rs.WrittenByOthers(ctx, project+"/", memberName(m))
-	if err != nil || others {
-		if others {
-			s.log.Warn("store: an owner file over others' files does not record the project", "project", project, "machine", m.ID)
+	n, err := rs.CountUnder(ctx, project+"/", 2)
+	if err != nil || n != 1 {
+		if n > 1 {
+			s.log.Warn("store: an owner file over a filled folder does not record the project", "project", project, "machine", m.ID)
 		}
 		return
 	}
@@ -469,6 +464,28 @@ func projectOf(p string) (string, bool) {
 		return "", false
 	}
 	return strings.ToLower(id), true
+}
+
+// projectIDRe is a Sinopia project id as the runtime makes it (design.IsLibraryID).
+var projectIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+
+// posesAsASCII: the path's first folder is not ASCII but lower-cases to ASCII (the Kelvin sign is a «k»), so it would
+// pass for another project's folder where case is ignored. No machine writes one.
+func posesAsASCII(p string) bool {
+	id, _, _ := strings.Cut(p, "/")
+	if id == "" || isASCII(id) {
+		return false
+	}
+	return isASCII(strings.ToLower(id))
+}
+
+func isASCII(v string) bool {
+	for i := 0; i < len(v); i++ {
+		if v[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
 // memberName is how a machine is written into the revisions: its name, else its id.
