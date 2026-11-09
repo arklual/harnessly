@@ -62,8 +62,11 @@ leaves out stays from the hub:
 `HTTPS_PROXY` for every component. Run again, the installer keeps the lines it does not write itself (your
 `RUNTIME_PREVIEW_DOMAIN`, `RUNTIME_APPS_INTERNAL_HOSTS`).
 
-Through a proxy, the proxy decides what it reaches: the machine checks the address of a direct call, not the name behind
-a proxy. A call refused by the policy says so: «домен `crm.example.corp` не в политике контура — попросите
+An app's call through the proxy is judged as a direct one: the machine resolves the name itself, every address it gets
+must pass the policy, and the tunnel (`CONNECT`) goes to the checked address, not to the name. An internal domain the
+machine cannot resolve (known to the proxy alone) goes to the proxy by name. A host written as a number in any form but
+the canonical one (`2130706433`, `0x7f.1`, `127.1`) is refused. The proxy gets `CONNECT` for `http://` calls too. A call
+refused by the policy says so: «домен `crm.example.corp` не в политике контура — попросите
 администратора добавить его во внутренние домены» (the bridge's answer has a `hint`).
 
 ## DNS for the preview
