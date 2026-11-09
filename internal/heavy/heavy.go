@@ -377,36 +377,63 @@ func acquire(dir string, n int, wait time.Duration, env Env, busy func()) (int, 
 
 var errBusy = errors.New("no free slot")
 
-// ensureDir makes the slots' folder writable by every user of the machine, as /tmp is.
+// ensureDir makes the slots' folder writable by every user of the machine, as /tmp is. A folder that is there already
+// must be a real folder (not a link), owned by root or by this user, or sticky and open to all like /tmp: anything
+// else may be another user's trap, and the slots are not used.
 func ensureDir(dir string) error {
-	if st, err := os.Stat(dir); err == nil {
-		if !st.IsDir() {
-			return fmt.Errorf("%s is not a folder", dir)
+	st, err := os.Lstat(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
 		}
-		return nil
+		if err := os.Chmod(dir, os.ModeSticky|0o777); err != nil {
+			return err
+		}
+		st, err = os.Lstat(dir)
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err != nil {
 		return err
 	}
-	return os.Chmod(dir, os.ModeSticky|0o777)
+	if !st.IsDir() {
+		return fmt.Errorf("%s is not a folder", dir)
+	}
+	if sys, ok := st.Sys().(*syscall.Stat_t); ok {
+		owner := int(sys.Uid)
+		if owner != 0 && owner != os.Getuid() && (st.Mode()&os.ModeSticky == 0 || st.Mode().Perm() != 0o777) {
+			return fmt.Errorf("%s belongs to another user and is not a sticky folder open to all", dir)
+		}
+	}
+	return nil
 }
 
 // openShared opens a file of the shared folder, making it (readable and writable by all) when it is not there. An
 // existing file is opened without O_CREAT: in a sticky folder the kernel refuses O_CREAT on another user's file
-// (fs.protected_regular).
+// (fs.protected_regular). A link is never followed, and only a regular file is used.
 func openShared(path string, flag int) (*os.File, error) {
-	f, err := os.OpenFile(path, flag, 0)
+	f, err := openRegular(path, flag)
 	if err == nil || !errors.Is(err, os.ErrNotExist) {
 		return f, err
 	}
-	nf, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	nf, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o666)
 	if err == nil {
 		_ = nf.Chmod(0o666)
 		nf.Close()
 	} else if !errors.Is(err, os.ErrExist) {
 		return nil, err
 	}
-	return os.OpenFile(path, flag, 0)
+	return openRegular(path, flag)
+}
+
+func openRegular(path string, flag int) (*os.File, error) {
+	f, err := os.OpenFile(path, flag|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() {
+		f.Close()
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	return f, nil
 }
 
 // gentle puts the tool under nice and ionice when the machine has them.
@@ -531,17 +558,17 @@ func isLauncher(p string) bool {
 // record appends one heavy call to <dir>/events: unix time, tool, ran|waited|refused, milliseconds waited. The file is
 // started over past 1 MiB.
 func record(dir string, now time.Time, tool, outcome string, waited time.Duration) {
-	path := filepath.Join(dir, "events")
-	if st, err := os.Stat(path); err == nil && st.Size() > maxEvents {
-		if f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0); err == nil {
-			f.Close()
-		}
+	if ensureDir(dir) != nil {
+		return
 	}
-	f, err := openShared(path, os.O_WRONLY|os.O_APPEND)
+	f, err := openShared(filepath.Join(dir, "events"), os.O_WRONLY|os.O_APPEND)
 	if err != nil {
 		return
 	}
 	defer f.Close()
+	if st, err := f.Stat(); err == nil && st.Size() > maxEvents {
+		_ = f.Truncate(0)
+	}
 	fmt.Fprintf(f, "%d %s %s %d\n", now.Unix(), tool, outcome, waited.Milliseconds())
 }
 

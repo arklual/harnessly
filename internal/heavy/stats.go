@@ -3,6 +3,7 @@ package heavy
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -30,8 +31,8 @@ type Stats struct {
 // ReadStats counts the events at or after since.
 func ReadStats(dir string, since time.Time) (Stats, error) {
 	st := Stats{Dir: dir, Since: since.UTC().Format(time.RFC3339), ByTool: map[string]int{}}
-	f, err := os.Open(filepath.Join(dir, "events"))
-	if os.IsNotExist(err) {
+	f, err := openRegular(filepath.Join(dir, "events"), os.O_RDONLY)
+	if errors.Is(err, os.ErrNotExist) {
 		return st, nil
 	}
 	if err != nil {

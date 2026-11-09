@@ -282,3 +282,34 @@ func TestStatsCommand(t *testing.T) {
 		t.Errorf("json %q", f.stdout.String())
 	}
 }
+
+func TestALinkInTheSharedFolderIsNeverFollowed(t *testing.T) {
+	f := newFixture(t)
+	if err := ensureDir(f.slots); err != nil {
+		t.Fatal(err)
+	}
+	victim := filepath.Join(t.TempDir(), "victim")
+	if err := os.WriteFile(victim, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, filepath.Join(f.slots, "events")); err != nil {
+		t.Fatal(err)
+	}
+	if code := f.run("go", "test", "./..."); code != 0 {
+		t.Fatalf("exit %d: %s", code, f.stderr.String())
+	}
+	if got, _ := os.ReadFile(victim); string(got) != "keep" {
+		t.Errorf("the link's target was written: %q", got)
+	}
+}
+
+func TestALinkedFolderIsNotUsedForSlots(t *testing.T) {
+	root := t.TempDir()
+	real := filepath.Join(root, "real")
+	_ = os.MkdirAll(real, 0o755)
+	link := filepath.Join(root, "link")
+	_ = os.Symlink(real, link)
+	if err := ensureDir(link); err == nil {
+		t.Error("a link was taken for the slots' folder")
+	}
+}
