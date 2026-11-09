@@ -981,8 +981,52 @@
   min-height: 64px;
   padding: 10px 16px;
 }
-.hx-mrow + .hx-mrow {
+.hx-mrow + .hx-mrow,
+.hx-mrow-wrap + .hx-mrow-wrap {
   border-top: 1px solid var(--hx-border);
+}
+/* HRN-883: the move of the machine's data into the hub, under its row. */
+.hx-mmove {
+  display: grid;
+  gap: 6px;
+  margin: 0 16px 12px 64px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-xs);
+  animation: hx-set-in 240ms var(--hx-ease-out) backwards;
+}
+.hx-mmove[data-stopped='true'] {
+  background: color-mix(in oklch, var(--hx-danger) 8%, transparent);
+}
+.hx-mmove__line {
+  color: var(--hx-fg-1);
+  font-size: var(--hx-text-sm);
+}
+.hx-mmove__codes,
+.hx-mmove__obj {
+  font-family: var(--hx-font-mono);
+}
+.hx-mmove__list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--hx-fg-3);
+  overflow-wrap: anywhere;
+}
+.hx-mmove__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+@media (max-width: 640px) {
+  .hx-mmove {
+    margin-left: 16px;
+  }
 }
 .hx-mrow__ic {
   position: relative;

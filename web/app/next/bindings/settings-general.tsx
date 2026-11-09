@@ -6,6 +6,7 @@ import AppsSection from '@/next/features/settings/apps-section';
 import BetaSection from '@/next/features/settings/beta-section';
 import GeneralSection from '@/next/features/settings/general-section';
 import UpdateGroup from '@/next/features/settings/update-group';
+import MachineMoveCard from '@/next/bindings/machine-move-card';
 import ChecksGroup from '@/next/features/settings/checks-group';
 import BaseSkipped from '@/next/features/settings/base-skipped';
 import { askBaseSkip, loadBase, type IBaseItem } from '@/next/features/setup/api';
@@ -364,6 +365,7 @@ export const MachinesPage = ({ now, pending }: IMachinesPageProps) => {
         failed={failed}
         busy={new Set(waiting.keys())}
         onMakeMain={(id) => void run(id, t('next.settings.failed'), () => savePerson({ defaultMachine: id }))}
+        below={(row) => <MachineMoveCard machine={row.id} name={row.name} online={row.online} />}
       />
       {(rows ?? []).map((row) => (
         <ObjectActions
