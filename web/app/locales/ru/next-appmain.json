@@ -142,6 +142,7 @@
   "next.appfail.reason.server": "Сервер приложения не отвечает",
   "next.appfail.reason.serverWhy": "Сервер приложения не отвечает: {detail}",
   "next.appfail.reason.silent": "Окно открылось, но не подключилось: его скрипты не загрузились или не запустились",
+  "next.appfail.reason.silentWhy": "Окно не подключилось: {detail}",
   "next.appfail.reason.waiting.consent": "Ждёт разрешения",
   "next.appfail.reason.waiting.secret": "Ждёт секрет",
   "next.appfail.reason.waiting.connection": "Ждёт подключения",

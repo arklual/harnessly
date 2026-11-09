@@ -133,6 +133,7 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 				return
 			}
 			status, out := handle(r.Context(), b)
+			journalBridgeCall(r.Context(), views, b, status, out)
 			secretJSON(w, status, out)
 		}
 	}
