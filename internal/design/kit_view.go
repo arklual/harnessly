@@ -90,6 +90,24 @@ func (l *Library) serveKitFile(w http.ResponseWriter, r *http.Request, file stri
 	l.serveStatic(w, r, file, st, typ, ext, kitImmutable, head)
 }
 
+// propAllowed is a prop the board may write as an attribute: a name of its own shape, never an event handler (on*), a
+// style, a focus or a link of the page — the props come from the address, and a link must not run a script in the
+// kit's view (HRN-897).
+func propAllowed(k string) bool {
+	if !propNameRe.MatchString(k) || k == "component-from-global-scope" {
+		return false
+	}
+	l := strings.ToLower(k)
+	if strings.HasPrefix(l, "on") {
+		return false
+	}
+	switch l {
+	case "style", "autofocus", "tabindex", "href", "src", "srcdoc", "action", "formaction", "is", "slot":
+		return false
+	}
+	return true
+}
+
 // playBoard is a board that draws component c of the canvas with props p (JSON): plain values as attributes, the rest
 // through the board's values. Scripts s (paths of the theme) load before it, the way a layout's board loads its own.
 func playBoard(c *designkit.Canvas, folder, dir string, q url.Values) (string, bool) {
@@ -136,7 +154,7 @@ func playBoard(c *designkit.Canvas, folder, dir string, q url.Values) (string, b
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		if !propNameRe.MatchString(k) || k == "component-from-global-scope" {
+		if !propAllowed(k) {
 			continue
 		}
 		switch v := props[k].(type) {
