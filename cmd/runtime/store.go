@@ -91,7 +91,9 @@ func (f *runtimeGate) startStore(ctx context.Context, cfg gate.Config) func() {
 	linked.Store(f.store)
 	stopAppsCenter := startAppsCenter(ctx, f.store, cfg.DataDir)
 	stopProfile := startProfileSync(ctx, f.store, cfg.DataDir)
+	stopMove := f.startMove(ctx, f.store, cfg.DataDir)
 	stopApps := func() {
+		stopMove()
 		stopProfile()
 		stopAppsCenter()
 	}

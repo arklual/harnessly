@@ -36,6 +36,7 @@ export const FEATURES = [
   'auto-continue',
   'made',
   'agent-browser',
+  'snapshot-after',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
@@ -421,6 +422,9 @@ export interface Machine {
   health?: MachineHealth;
   /** Only from a hub that serves the fleet (runtime.fleet): the organization the machine belongs to. */
   orgName?: string;
+  /** From a hub that serves the fleet: false for a machine the person reaches only as an administrator (#57). Its
+   *  chats stay out of the person's list; it opens when picked. Absent: the person's own. */
+  mine?: boolean;
 }
 /** Level is the worst of issues; issues are worst first, then disk, mem, cpu, and empty when ok. */
 export interface MachineHealth {
@@ -1178,11 +1182,17 @@ export interface LegacyTab {
 }
 /** The tab of the right pane a chip or a link opens in (GET /api/v2/conversations/{id}/open): a tracker task, a
  *  GitLab merge request or commit, a published document or board, any other site in the browser. */
-export const OPEN_TABS = ['task', 'gitlab', 'artifacts', 'browser'] as const;
+export const OPEN_TABS = ['task', 'gitlab', 'artifacts', 'browser', 'link'] as const;
+/** Why a `link` answer opens nothing: the connection's sign-in was refused (`connect`), or the provider cannot be
+ *  shown inside a page (`embed`). The target is then the original address. */
+export const OPEN_REASONS = ['connect', 'embed'] as const;
+export type OpenReason = (typeof OPEN_REASONS)[number];
 export type OpenTab = (typeof OPEN_TABS)[number];
 export interface OpenTarget {
   tab: OpenTab;
   target: string;
+  /** Only on the `link` tab: what the person has to do instead. */
+  reason?: OpenReason;
   /** Present when the ref fits several places (`!12` in two projects): the best first, which is tab and target. */
   choices?: OpenChoice[];
 }
@@ -2026,7 +2036,11 @@ export type CentralState = (typeof CENTRAL_STATES)[number];
 export interface CentralList {
   /** false: the copy is off for this person (nothing is stored, nothing is served). */
   enabled: boolean;
+  /** The person's own machines: only their chats join the person's list (#57). */
   machines: { id: MachineId; name: string; state: CentralState }[];
+  /** The machines the person reaches as an administrator: named and stated, never in the person's list (#57; absent
+   *  from an older gateway). */
+  others?: { id: MachineId; name: string; state: CentralState }[];
   conversations: Conversation[];
   /** The chats continued on another machine: the source is held and the target goes on (absent from an older gateway). */
   moved?: CentralMove[];
@@ -2656,6 +2670,7 @@ const openChoice: Decoder<OpenChoice> = object({
 const openTarget: Decoder<OpenTarget> = object(
   { tab: oneOf(OPEN_TABS), target: id },
   {
+    reason: oneOf(OPEN_REASONS),
     choices: (v, p) => {
       const choices = array(openChoice)(v, p);
       return choices.length >= 2 ? choices : fail(p, 'fewer than 2 choices');
@@ -3410,7 +3425,10 @@ const centralList: Decoder<CentralList> = object(
     machines: array(object({ id, name: str, state: centralState })),
     conversations: array(conversation),
   },
-  { moved: array(object({ machineId: id, convId, toMachineId: id, toConvId: convId })) },
+  {
+    moved: array(object({ machineId: id, convId, toMachineId: id, toConvId: convId })),
+    others: array(object({ id, name: str, state: centralState })),
+  },
 );
 const centralChat: Decoder<CentralChat> = object(
   {

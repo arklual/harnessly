@@ -282,7 +282,7 @@ func (s *Service) trusted(ctx context.Context, m store.Machine) error {
 // trustedOnHub is the rule of path mode in either mode: what the machine answers runs on the hub's origin (the
 // workspace, workspace.go), so only a machine as trusted as the hub may answer.
 func (s *Service) trustedOnHub(ctx context.Context, m store.Machine) error {
-	key := m.ID + "/" + m.CreatedBy
+	key := m.ID + "/" + m.Connector()
 	s.mu.Lock()
 	until, ok := s.trust[key]
 	s.mu.Unlock()
@@ -352,6 +352,10 @@ func (s *Service) servePath(w http.ResponseWriter, r *http.Request, id string) {
 		s.logout(w, r, "")
 		return
 	}
+	if me, settings := machineMePath(r.URL.Path, id); me {
+		s.serveMe(w, r, p.User, settings)
+		return
+	}
 	if s.design != nil && s.design.ServeMachine(w, r, p.User, m) {
 		return
 	}
@@ -402,6 +406,10 @@ func (s *Service) serveRuntimeHost(w http.ResponseWriter, r *http.Request, id st
 	}
 	if r.Method == http.MethodPost && r.URL.Path == "/m/"+id+"/api/auth/logout" {
 		s.logout(w, r, p.Session.TokenHash)
+		return
+	}
+	if me, settings := machineMePath(r.URL.Path, id); me {
+		s.serveMe(w, r, p.User, settings)
 		return
 	}
 	if s.design != nil && s.design.ServeMachine(w, r, p.User, m) {

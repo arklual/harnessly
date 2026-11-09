@@ -107,9 +107,6 @@ func TestInstallArchiveChecksTheSignatureUnderThePolicy(t *testing.T) {
 	if err != nil || got.ID != "acme.demo" || !v.Signed {
 		t.Fatalf("signed: %+v %v", got, err)
 	}
-	if kept := r.versionSig("acme.demo", "1.0.0"); kept == nil || kept.Signature != sig.Signature {
-		t.Fatalf("the signature stays beside the version: %+v", kept)
-	}
 }
 
 func TestTheTeamCatalogCarriesTheSignatureOn(t *testing.T) {
@@ -119,10 +116,8 @@ func TestTheTeamCatalogCarriesTheSignatureOn(t *testing.T) {
 	if err := owner.SetTeam("sp1", RoleOwner, teamNow); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := owner.InstallArchive(raw, &sig, InstallOptions{HostVersion: TemplateVersion}); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := owner.Publish(dir, ChannelStable, PublishOptions{}); err != nil {
+	_ = dir
+	if _, _, _, err := owner.PublishArchive(raw, &sig, ChannelStable, PublishOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	e, err := owner.PublishToTeam("acme.demo", "1.0.0", ChannelStable, "ann@team.test", TemplateVersion, teamNow)

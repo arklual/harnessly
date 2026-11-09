@@ -159,6 +159,14 @@ SHA-256).
    - changed after signing: «подпись не сходится с пакетом: пакет изменили после подписи» — always refused, signature
      required or not.
 
-A package installed from a signed `.hlapp` keeps its signature when you publish it to the team's catalog, and the catalog
-carries it to the team's machines, which check it again. Where signatures are not required, an unsigned package installs as
-before. A folder installed for development (`harnessly app dev`) is the author's own work and is not checked.
+A signed `.hlapp` can be published straight from the file: `harnessly app publish ./app.hlapp --channel stable --team`
+checks the signature and keeps it with the version; the team's catalog and the public catalog carry it on, and the machines
+that receive the app check it again. Only `stable` keeps it: a pre-release channel rewrites the version in the manifest,
+which the signature does not cover, so such a version is published unsigned. Where signatures are not required, an
+unsigned package installs as before.
+
+Where signatures are required, **no** install path skips the check: a folder (`harnessly app install ./folder`), a
+channel (`--channel`, following a channel), the team's catalog, the public catalog and the environment's apps are all
+refused unless the package is a signed `.hlapp` of a trusted publisher. A folder installed for development (`harnessly app dev`) is the author's own work and is not checked. Where signatures are
+required the command says so in words and writes `install.dev-unsigned` in the app's journal: the exception is conscious
+and visible.

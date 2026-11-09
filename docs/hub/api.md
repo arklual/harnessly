@@ -248,6 +248,7 @@ off. A choice made by this process is seen at once, one made by another replica 
 | `machine.resources` | editing a machine's resources and showing their price |
 | `runtime.fleet` | one runtime for all of a person's machines, «Fleet» below |
 | `secrets.vault` | the hub's safe: the machines keep their secrets on the hub's Vault-compatible server ([../safe.md](../safe.md#the-hubs-safe)) |
+| `efficiency` | the «Эффективность» figures: `GET /api/orgs/{org}/efficiency/summary` (merged requests per day from the code host, money per merged request, state of each source). The collector reads the merge request source (`HUB_MR_SOURCE_GITLAB_*`) hourly and runs when the instance turns the flag on for everyone (`HUB_FEATURES_DEFAULT=efficiency`) or forces it. Money per request divides by every request the host reports merged, not by those sessions mention |
 
 | Method, path | Who | Request | Response |
 | --- | --- | --- | --- |
@@ -318,7 +319,8 @@ these routes answer 404 `not_enabled` (the proxy: 404 `not_found`).
 | `GET /api/me/machines` | signed in | `{machines: [{id, name, host, online, status, lastSeenAt, orgId, orgName, tenantId, tenant}]}` |
 | `GET /api/v2/machines` | signed in | the same list as the runtime's `Machine[]` (`reach`, `lastSeenAt`, `orgName`, `tenant`) |
 | `ANY /api/v2/…?machine=<id>` | signed in | the runtime's own `/api/v2/…` on that machine through its agent tunnel; sockets too |
-| `GET /api/v2/{me,search,vault,push}` | signed in | no machine named: the person's first machine that is on answers |
+| `GET /api/v2/me`, `PATCH /api/v2/me/settings` | signed in | the hub's own, never sent to a machine, whatever `?machine=` says (also `/agents/api/v2/me…` and `/m/<id>/api/v2/me…`): the signed-in user's settings, kept by the hub per user with their own revision; `email` and `name` are the account's. A new account has the default settings at revision 1. Answers as a runtime's: `{r: accepted, me}`, `conflict` (409) on a stale `rev`, `bad-request` (400) on a patch that is not settings or a `defaultMachine` the user may not open. A main machine is a preference, not access: it is checked when saved, and every call to a machine is checked again |
+| `GET /api/v2/{search,vault,push}` | signed in | no machine named: the person's first machine that is on answers |
 
 A machine is listed and proxied by the one rule of `/m/<id>/…`: the person is in its tenant (or manages the organization),
 the access list of the machine lets them in (`HUB_ACCESS_ENFORCE`), and in path mode the machine is trusted. Anything
@@ -408,10 +410,10 @@ All of these relay one agent operation and answer 502/504 per [errors](#errors) 
 
 | Method, path | Request | Response | Agent op |
 | --- | --- | --- | --- |
-| `GET /api/machines/{id}/agents?refresh=1` | | `{ agents: AgentStatus[] }` (cached without `refresh`) | `agents.status` |
+| `GET /api/machines/{id}/agents?refresh=1` | | `{ agents: AgentStatus[], clis: CLIStatus[] }` (cached without `refresh`; `clis` are the machine's [other CLIs](machine.md#cli-sign-in)) | `agents.status` |
 | `POST /api/machines/{id}/agents/{provider}/install` | `{ from?: 'provider' }` | 202 `{ jobId }` | `agents.install` |
 | `POST /api/machines/{id}/agents/{provider}/check` | `{ proxyUrl?: string }` (check through this proxy without saving it) | `{ check: ProviderCheck }` (timeout 30 s) | `provider.check` |
-| `POST /api/machines/{id}/agents/{provider}/login` | `{ method: 'link' \| 'console' }` | 202 `{ login: Login }` (state `starting`); 409 `conflict` (`login_running`) | `login.start` |
+| `POST /api/machines/{id}/agents/{provider}/login` | `{ method: 'link' \| 'console' }` | 202 `{ login: Login }` (state `starting`); 409 `conflict` (`login_running`). `{provider}` may be the id of a CLI the machine reported, with `console` only (400 otherwise); an id it did not report is 404 | `login.start` |
 | `POST /api/machines/{id}/logins/{loginId}/code` | `{ code }` | 204 | `login.code` |
 | `DELETE /api/machines/{id}/logins/{loginId}` | | 204 | `login.cancel` |
 | `POST /api/machines/{id}/agents/{provider}/key` | `{ envelope: Envelope }` | `{ check: KeyCheck }` | `key.deliver` |
@@ -932,6 +934,7 @@ requests already carry the base path and pass the route filter unchanged, `X-For
 | `HUB_TERMS_URL` | | shown under the sign-up |
 | `HUB_WEB_DIR` | | serve the UI from this folder instead of the embedded files (development) |
 | `HUB_LOG_LEVEL` | `info` | |
+| `HUB_VERSION` | none | The release the hub says it is (`/healthz`, `/api/config`, the machines' manifest) when the binary was linked as a development build (`dev`, `dev-<commit>`): the deployment sets it from the image's tag |
 
 Secrets (`*_SECRET`, `HUB_SMTP_URL`, `HUB_DATABASE_URL`, `HUB_SECRET_KEY`) may also be given as `<NAME>_FILE` pointing to a file.
 

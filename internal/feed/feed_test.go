@@ -279,6 +279,31 @@ func TestAfterAnEntry(t *testing.T) {
 	}
 }
 
+// HRN-879: after the newest entry nothing is new, yet the newest turn comes as it is now: a page drawn from the
+// cluster's copy saw it running and has to learn it ended.
+func TestAfterTheNewestEntryTheTurnStillComes(t *testing.T) {
+	path := write(t, conversation(3))
+	f := New("c1", wire.ProviderClaude, &ClaudeSource{Path: path})
+	f.Load()
+	last := f.b.entries[len(f.b.entries)-1]
+	ts, es, ok := f.After(last.ID)
+	if !ok || len(es) != 0 || len(ts) != 1 || last.TurnID == nil || ts[0].ID != *last.TurnID {
+		t.Fatalf("after the newest entry: ok=%v %d entries %v turns", ok, len(es), ts)
+	}
+	// From the middle: the cursor's own turn and every later one, oldest first.
+	var mid wire.Entry
+	for _, e := range f.b.entries {
+		if e.TurnID != nil && *e.TurnID == f.b.turns[1].rec.ID {
+			mid = e
+			break
+		}
+	}
+	ts, _, _ = f.After(mid.ID)
+	if len(ts) != 2 || ts[0].ID != f.b.turns[1].rec.ID || ts[1].ID != f.b.turns[2].rec.ID {
+		t.Fatalf("after an entry of the second turn: %v", ts)
+	}
+}
+
 // A poll reports the entries it added with their turn's counters, the turn it opened and the tool entry its result
 // updated.
 func TestPollReportsWhatChanged(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/designaccess"
 	"github.com/ly-solutions/harnessly/internal/hub/dist"
 	"github.com/ly-solutions/harnessly/internal/hub/docs"
+	"github.com/ly-solutions/harnessly/internal/hub/efficiency"
 	"github.com/ly-solutions/harnessly/internal/hub/env"
 	"github.com/ly-solutions/harnessly/internal/hub/events"
 	"github.com/ly-solutions/harnessly/internal/hub/ext"
@@ -33,6 +35,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/link"
 	"github.com/ly-solutions/harnessly/internal/hub/machines"
 	"github.com/ly-solutions/harnessly/internal/hub/mail"
+	"github.com/ly-solutions/harnessly/internal/hub/migration"
 	"github.com/ly-solutions/harnessly/internal/hub/mrsource"
 	"github.com/ly-solutions/harnessly/internal/hub/orgs"
 	"github.com/ly-solutions/harnessly/internal/hub/provider"
@@ -121,6 +124,8 @@ type Hub struct {
 	Proxy   *proxy.Service
 	// Docs is the documents and boards of the installation (HUB_DOCS).
 	Docs *docs.Service
+	// Efficiency serves the figures of the «Эффективность» screen behind the organization flag (HRN-972).
+	Efficiency *efficiency.Service
 	// Design is who may see and change a machine's designs, and the guest links to them.
 	Design   *designaccess.Service
 	Dist     *dist.Handler
@@ -141,6 +146,9 @@ type Hub struct {
 	appTokens *appTokens
 	// Store keeps the spaces' collections the machines sync with (docs/hub/store.md); nil when HUB_STORE=off.
 	Store *storehub.Store
+	// Migration is the journal of the move of the machines' data into the store (docs/migrations, HRN-883); nil with
+	// the store off.
+	Migration *migration.Service
 
 	cfg     *config.Config
 	db      *store.DB
@@ -313,6 +321,7 @@ func New(o Options) (*Hub, error) {
 		PlatformAPI: cfg.DesignPlatformAPI, Transport: func(id string) http.RoundTripper { return px.Transport(id) },
 		LinkKey: linkKey, Notice: notice, Shared: !cfg.Store.Off,
 	})
+	h.Efficiency = &efficiency.Service{DB: db, Gate: h.Orgs.Gate, Features: h.Features, Now: o.Now}
 	h.Docs = docs.New(docs.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry})
 	var historySink machines.HistorySink
 	if cfg.History {
@@ -357,6 +366,15 @@ func New(o Options) (*Hub, error) {
 	}
 	if h.Store != nil {
 		px.UseUploads(h.Store)
+		h.Migration = migration.NewService(migration.New(h.db, o.Now), h.Auth, h.Store.SessionMachine, h.mayOpenMachine,
+			h.mayChangeMachine, h.Store)
+		if h.History != nil {
+			now := o.Now
+			if now == nil {
+				now = time.Now
+			}
+			h.Migration.UseSidebars(h.db, func() int64 { return now().UnixMilli() })
+		}
 		// HRN-881: guest links read their projects from the store, put into folders of the hub; no machine takes part.
 		if DesignView != nil {
 			if v := DesignView(h.Store, cfg.DataDir, o.Workspace, log); v != nil {
@@ -394,6 +412,7 @@ func New(o Options) (*Hub, error) {
 	h.Env.Mount(mux)
 	h.Machines.Mount(mux)
 	h.Docs.Mount(mux)
+	h.Efficiency.Mount(mux)
 	if h.SSH != nil {
 		h.SSH.Mount(h.Spaces.Sub())
 	} else {
@@ -422,6 +441,7 @@ func New(o Options) (*Hub, error) {
 	}
 	if h.Store != nil {
 		h.Store.Mount(mux)
+		h.Migration.Mount(mux)
 	}
 	if c := h.Registry.Cluster(); c != nil {
 		mux.Handle("/internal/replica/v1/", c.Handler())
@@ -436,6 +456,11 @@ func New(o Options) (*Hub, error) {
 	if h.cfg.Peers {
 		mux.Handle("POST /agent/peers/send", httpx.Handler(h.peersSend))
 		mux.Handle("POST /agent/peers/directory", httpx.Handler(h.peersDirectory))
+	}
+	// A person's agent memory for all of the person's machines (docs/hub/memory-sync.md): off unless HUB_MEMORY_SYNC=on.
+	if h.cfg.Memory {
+		mux.Handle("POST "+hubproto.MemoryPullPath, httpx.Handler(h.memoryPull))
+		mux.Handle("POST "+hubproto.MemoryPutPath, httpx.Handler(h.memoryPut))
 	}
 	notFound := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { httpx.WriteError(w, r, httpx.ErrNotFound) })
 	if appsView != nil {
@@ -514,6 +539,9 @@ func (h *Hub) Run(ctx context.Context) {
 	}
 	if h.Sites != nil {
 		go h.Sites.Run(ctx)
+	}
+	if c := h.efficiencyCollector(); c != nil {
+		go c.Run(ctx)
 	}
 	if p := mrsource.New(h.cfg.MRSourceURL, h.cfg.MRSourceGroups, h.cfg.MRSourceToken, h.db.S(), h.log); p != nil {
 		go p.Run(ctx)
@@ -605,4 +633,18 @@ func (g anyGate) On(ctx context.Context, orgID, name string) bool {
 		}
 	}
 	return false
+}
+
+// efficiencyCollector reads the sources of the «Эффективность» screen. It uses the merge request source of the hub
+// (HUB_MR_SOURCE_GITLAB_*) and runs only when the instance turns the flag on for everyone or forces it (HUB_FEATURES_*);
+// nothing is collected for a hub that does not show the screen. Nil when there is nothing to do.
+func (h *Hub) efficiencyCollector() *efficiency.Collector {
+	if !slices.Contains(h.Features.Instance(), features.Efficiency) {
+		return nil
+	}
+	gl := efficiency.NewGitLab(h.cfg.MRSourceURL, h.cfg.MRSourceGroups, h.cfg.MRSourceToken)
+	if gl == nil {
+		return nil
+	}
+	return &efficiency.Collector{Store: h.db.S(), Code: gl, Log: h.log, Now: time.Now}
 }

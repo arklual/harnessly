@@ -272,7 +272,7 @@ func (c *conv) restarted(now time.Time) {
 		c.input(agentstate.Input{K: agentstate.Restart}, now)
 	}
 	c.cutAtRestart(was, now)
-	c.feedUpdate(c.fd.Load(), false, now)
+	c.feedUpdate(c.fd.Load(), false, now) // bounded with the others by r.restartLoads around restarted (HRN-901)
 	for _, m := range c.box.Messages(now) {
 		if m.State.EntryID != nil {
 			c.fd.SetClientID(*m.State.EntryID, m.ClientID)

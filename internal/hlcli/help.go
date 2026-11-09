@@ -56,6 +56,11 @@ OTHER AGENTS (this machine and the fleet's other machines)
                                     or exits 1 with "refused: <reason> — <why>". The other agent reads it as a
                                     <peer-message> with your machine, owner and chat, and answers by building the same command from its ref.
 
+YOUR MEMORY ON ALL YOUR MACHINES (opt-in, docs/hub/memory-sync.md)
+  harnessly memory [status]         the last sync of your Claude Code memory through the hub, conflicts and errors
+  harnessly memory sync [--cwd DIR | --all]  sync the project in DIR (the current folder) or every project synced before;
+                                    a conflict keeps both versions (<name>.conflict-<version>.md beside the note)
+
 INSTALLING A RELEASE
   harnessly upgrade plan|apply|rollback
                                     a signed release as one set: what changes and which extensions break (plan), replace,
@@ -172,6 +177,12 @@ ASK A PERSON (through the same bots; the person sets who and where in Settings �
   harnessly ask approve --to NAME [--link URL] [--details TEXT] WHAT...
                                     an approval with buttons: exit 0 approved, 3 changes requested or only a comment
   harnessly ask wait|status|cancel ask_…   wait again, show the replies (new ones marked), call it off
+
+THIS MACHINE'S DATA IN THE HUB
+  harnessly migrate status [--json]           the move of this machine's data into the hub: how far, what failed
+  harnessly migrate retry [KIND/OBJECT...]    try the failed objects again ("help migrate")
+  harnessly migrate skip KIND/OBJECT...       leave objects on the machine only
+  harnessly migrate verify                    ask the hub again for every moved object
 
 DESIGN PROJECTS
   harnessly doctor render [--json]            draw a real picture and a 2 s video here and read them back ("help doctor")
@@ -396,6 +407,7 @@ Show or hide the whole right pane for the person.
 What you asked the pane for in the last day (and whether the person has seen it) and, when their page is open, which
 tabs the pane has and which is in front.
 `,
+	"migrate": migrateHelp,
 	"design": `harnessly design page list|create|rename|remove, harnessly design notes get|set, harnessly design migrate
 
 A design project with meta/ keeps one file per page, meta/pages/<id>.json, under a permanent id (a ULID); its
@@ -448,6 +460,17 @@ REF is <machine>/<conversation id> as the list prints it (a bare conversation id
 as <peer-message person=… machine=… chat=… ref=…>…</peer-message>: build the answer yourself from its ref, as
 "harnessly peers send <ref> …"; the envelope carries no command to copy. The
 other side decides who may write to it (Settings → Machines → «Связь между агентами»); a refusal says why.
+`,
+	"memory": `harnessly memory [status] | harnessly memory sync [--cwd DIR | --all]
+
+  harnessly memory
+  harnessly memory sync
+  harnessly memory sync --cwd ~/src/app
+
+Only Claude Code's memory notes sync (<projects>/<entry>/memory/*.md), under the project's git remote, through the hub of
+this machine, to the other machines of the same person. A Claude conversation syncs its project before it starts. A
+note changed on two machines keeps both: the other version lands beside it as <name>.conflict-<version>.md; merge them
+and delete the copy. A failure leaves the local notes as they were; run sync again.
 `,
 	"notify": `harnessly notify [list] | harnessly notify send [--bot NAME] [--silent] TEXT...
 

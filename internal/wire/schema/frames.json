@@ -15,7 +15,7 @@
       "enum": [
         "queue", "steer", "questions", "permissions", "background", "model", "voice", "files", "checkpoints",
         "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move", "apps-hub", "terminal-stop", "rewind", "fork", "handoff",
-        "auto-continue", "made", "agent-browser"
+        "auto-continue", "made", "agent-browser", "snapshot-after"
       ]
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
@@ -1152,7 +1152,7 @@
         "cwd": {"type": "string"}
       }
     },
-    "OpenTab": {"enum": ["task", "gitlab", "artifacts", "browser"]},
+    "OpenTab": {"enum": ["task", "gitlab", "artifacts", "browser", "link"]},
     "OpenChoice": {
       "type": "object",
       "required": ["tab", "target", "label", "detail"],
@@ -1171,7 +1171,8 @@
       "properties": {
         "tab": {"$ref": "#/$defs/OpenTab"},
         "target": {"type": "string", "minLength": 1},
-        "choices": {"type": "array", "minItems": 2, "maxItems": 8, "items": {"$ref": "#/$defs/OpenChoice"}}
+        "choices": {"type": "array", "minItems": 2, "maxItems": 8, "items": {"$ref": "#/$defs/OpenChoice"}},
+        "reason": {"enum": ["connect", "embed"]}
       }
     },
     "OpenedRefs": {

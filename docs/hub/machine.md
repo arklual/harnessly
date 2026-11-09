@@ -414,6 +414,25 @@ variables.
   `::1`) and only a port a process of that console listens on; once per console; the console belongs to the first
   signed-in person who opened it, anyone else is refused (403); the address is never logged and the listener's answer
   isn't sent back, only its status.
+- <a id="cli-sign-in"></a>**Other CLIs (GitHub #58).** A machine signs in more CLIs than the agents the same console
+  way. They are described in `cli-logins.json` of the agent's data folder, or in the file `AGENT_CLI_LOGINS_FILE`
+  names; an organization's extension pack writes it, and the agent reads it on each use (no restart, no hub setting):
+
+  ```json
+  [{"id": "example-cli", "label": "Example CLI", "login": ["example-cli", "login"],
+    "status": ["example-cli", "whoami"], "timeout": 600}]
+  ```
+
+  `id`: lower-case letters, digits and dashes, 2 to 32, not `claude`, `codex` or `gemini`. `label`: up to 60
+  characters. `login` and `status`: a command as arguments (up to 32, no line breaks), run as they are, nothing from the
+  browser is added. `timeout`: seconds a sign-in may take (900 when absent, at most 3600). Up to 16 CLIs; a wrong entry
+  is skipped and noted once in the audit log (`cli-logins.load`). Both commands run with the machine's `all.env` and
+  `<id>.env`, `BROWSER=echo` and no display, so the CLI prints its address in the console instead of opening a
+  browser nobody sees. `status` exits 0 when signed in; its output is thrown away (it may print a token); a missing
+  command reads as not installed. The agent reports each CLI next to the agents (`kind: "cli"`, `label`, `installed`,
+  `login`), the hub keeps the list per machine, and «Агенты» shows it under «Входы в CLI». The sign-in is the console
+  above and nothing else: the hub starts it only for an id the machine reported (404 otherwise), only by `console`
+  (400), only for a space owner (403); the loopback callback goes through the console page, once, for its owner only.
 - **API key.** Sealed in the browser to the machine's X25519 key, opened here, checked with the provider (a models-list
   request), stored in `claude.env` or `codex.env`. A key already exported on the machine is checked in place.
 - **Proxy.** `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` in an env file, for all agents or for one. A `socks5://` proxy gets
@@ -457,6 +476,20 @@ Both installers (`install.sh` for a single machine, the hub's `/install` for a h
 `harnessly install` runs the single-machine installer with a check first and passes every option on. The settings are written once, into a marked block of `~/.config/harnessly/env` (and the `runtime.env` and `agent.env` of the hub installer); running the installer again replaces the block and updates in place.
 
 **Offline bundle.** On a machine with the internet, `scripts/make-offline-bundle.sh X.Y.Z [OUT] [linux_amd64 …]` downloads the release archives, checks them against `checksums.txt` and writes `harnessly-offline-X.Y.Z.tar`; `scripts/make-offline-bundle.sh --hub https://hub.example.com` makes the same from a hub (its `/install` and a copy of `/dl`). Copy the `.tar` over, unpack it and run `sh install.sh --offline .`. tmux and git are not in the bundle, and a hub machine still has to reach its hub to register. The bundle is a build output and is not committed.
+
+## Personal and administered machines
+
+A machine is personal: its owner is the person who registered it, and its chats, history copy, memory and agent
+sign-ins are theirs. A space owner sees every machine of the space in the inventory and may write to it, but its chats
+do not join the owner's sidebar or search; the page opens on a machine of the person's own.
+
+A machine registered by an admin for somebody else is handed over with `POST /api/machines/{id}/owner`
+(`{"userId": "…", "history": "move"|"keep"}`), for a space owner only and to a member of the machine's space. By
+default the chats the machine already copied to the hub move to the new owner; `keep` leaves them with the previous
+one. The machine's link reconnects so that new chats land with the new owner, and the change is written to the audit
+log (`machine_owner_changed`). The machine stays as trusted as it was: on a hub without `HUB_RUNTIME_DOMAIN` the
+rule «an administrator connected it» is asked of who connected it (`machines.connected_by`), not of the new owner. The
+machine answers `ownerId` in `GET /api/machines/{id}`.
 
 ## Upgrade, move and remove
 

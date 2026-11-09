@@ -4,6 +4,7 @@
 import type { NetworkPolicy } from './network';
 import type {
   AgentStatus,
+  CLIStatus,
   Config,
   Envelope,
   Invite,
@@ -265,7 +266,7 @@ export const createApi = (fetcher: Fetcher = (input, init) => fetch(input, init)
       removeMember: (id: string, userId: string) => del(`/api/spaces/${enc(id)}/members/${enc(userId)}`),
       /** A role other than member (a co-owner) goes only when asked, so the old body stays as it was. */
       invite: (id: string, emails: string[], role: Role = 'member', teamId?: string) =>
-        post<{ invites: Invite[] }>(`/api/spaces/${enc(id)}/invites`, {
+        post<{ invites: Invite[]; joined?: string[] }>(`/api/spaces/${enc(id)}/invites`, {
           emails,
           ...(role === 'member' ? {} : { role }),
           ...(teamId ? { teamId } : {}),
@@ -332,7 +333,7 @@ export const createApi = (fetcher: Fetcher = (input, init) => fetch(input, init)
 
     agents: {
       list: (id: string, refresh = false) =>
-        get<{ agents: AgentStatus[] }>(`/api/machines/${enc(id)}/agents`, {
+        get<{ agents: AgentStatus[]; clis?: CLIStatus[] }>(`/api/machines/${enc(id)}/agents`, {
           refresh: refresh ? 1 : undefined,
         }),
       install: (id: string, provider: Provider, from?: 'provider') =>
@@ -342,8 +343,8 @@ export const createApi = (fetcher: Fetcher = (input, init) => fetch(input, init)
           `/api/machines/${enc(id)}/agents/${provider}/check`,
           proxyUrl ? { proxyUrl } : {},
         ),
-      login: (id: string, provider: Provider, method: 'link' | 'console') =>
-        post<{ login: Login }>(`/api/machines/${enc(id)}/agents/${provider}/login`, { method }),
+      login: (id: string, provider: string, method: 'link' | 'console') =>
+        post<{ login: Login }>(`/api/machines/${enc(id)}/agents/${enc(provider)}/login`, { method }),
       loginCode: (id: string, loginId: string, code: string) =>
         post<void>(`/api/machines/${enc(id)}/logins/${enc(loginId)}/code`, { code }),
       loginCancel: (id: string, loginId: string) => del(`/api/machines/${enc(id)}/logins/${enc(loginId)}`),

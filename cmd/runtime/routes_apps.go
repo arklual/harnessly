@@ -465,16 +465,16 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		if b.Archive != "" {
 			var signed apps.Verified
 			got, problems, signed, err = installHlapp(reg, b.Archive, b.Sig, opt)
-			if errors.Is(err, apps.ErrUnsigned) || errors.Is(err, apps.ErrUntrustedKey) || errors.Is(err, apps.ErrBadSignature) {
-				agent.Log("warn", "apps: install refused by the signature rule", agent.F{K: "error", V: err.Error()})
-				secretJSON(w, http.StatusForbidden, map[string]any{"error": "signature", "message": err.Error()})
-				return
-			}
 			if err == nil && signed.Signed {
 				_ = reg.Journal(got.ID, apps.JournalEntry{What: "install.signed", Class: apps.ClassHigh, OK: true, Detail: signed.Publisher})
 			}
 		} else {
 			got, problems, err = reg.Install(b.Dir, opt)
+		}
+		if errors.Is(err, apps.ErrUnsigned) || errors.Is(err, apps.ErrUntrustedKey) || errors.Is(err, apps.ErrBadSignature) {
+			agent.Log("warn", "apps: install refused by the signature rule", agent.F{K: "error", V: err.Error()})
+			secretJSON(w, http.StatusForbidden, map[string]any{"error": "signature", "message": err.Error()})
+			return
 		}
 		if problems == nil {
 			problems = apps.Problems{}
@@ -507,8 +507,13 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 			}
 			_ = reg.Journal(got.ID, apps.JournalEntry{What: "consent.waits", Class: apps.ClassHigh, OK: true, Detail: detail})
 		}
+		warning := ""
+		if b.Dev && b.Archive == "" && apps.SignaturesRequired() {
+			warning = apps.DevUnsignedWarning
+			_ = reg.Journal(got.ID, apps.JournalEntry{What: "install.dev-unsigned", Class: apps.ClassHigh, OK: true, Detail: "signature not checked: " + got.Version})
+		}
 		byPolicy := !got.WaitsConsent() && got.Grant != nil && got.Grant.Policy
-		secretJSON(w, http.StatusOK, map[string]any{"app": viewOfApp(got, true), "problems": problems, "waitsConsent": got.WaitsConsent(), "consentPolicy": byPolicy})
+		secretJSON(w, http.StatusOK, map[string]any{"app": viewOfApp(got, true), "problems": problems, "waitsConsent": got.WaitsConsent(), "consentPolicy": byPolicy, "warning": warning})
 	}
 
 	remove := func(w http.ResponseWriter, r *http.Request) {

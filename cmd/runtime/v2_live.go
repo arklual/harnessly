@@ -88,6 +88,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	handoffs, err := handoff.NewArtifactStore(d.DataDir)
 	if err != nil {
 		agent.Log("warn", "v2: handoff artifacts are unavailable", agent.F{K: "error", V: err.Error()})
+	} else {
+		handoffs.Written = wakeMove
 	}
 	version := env("AGENT_VERSION", agent.BuildVersion)
 	features := slices.Clone(v2Features)
@@ -124,6 +126,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	features = append(features, wire.FeatureAutoContinue)
 	// What a chat made (docs, boards, designs) is read off its transcript: GET .../made.
 	features = append(features, wire.FeatureMade)
+	// A snapshot after an entry carries the turns from that entry's on: the page may open a chat from the cluster's copy.
+	features = append(features, wire.FeatureSnapshotAfter)
 	// Dictation is announced when this machine is set up for it at start: ffmpeg and the recognition service's socket.
 	var dictation *voice.Server
 	if dv := newVoice(d.DataDir); dv.Available() {
@@ -233,7 +237,9 @@ func newV2Live(d deps, c *core) *v2Live {
 		return madeLibrary{d: v.designly, person: v.designly.personOf(ctx)}
 	}, task: madeTaskOf(handlers.S)}.Made
 	checker := newMRChecker(handlers.S)
-	open := v2Open{record: v.rt.Record, targets: panelTargets(), mrLinks: transcriptMRs(chatSources), mr: checker.lookup, projects: checker.projects, state: &mrState{}}
+	targets := panelTargets()
+	targets.Resolve = linkResolver(connectionsFor(d), docsProviderOf(), targets)
+	open := v2Open{record: v.rt.Record, targets: targets, mrLinks: transcriptMRs(chatSources), mr: checker.lookup, projects: checker.projects, state: &mrState{}}
 	v.srv.Open = open.Open
 	v.srv.OpenAll = open.OpenAll
 	v.srv.AgentSettings = newV2AgentSettings(d)

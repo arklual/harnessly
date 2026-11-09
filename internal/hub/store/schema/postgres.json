@@ -1598,6 +1598,121 @@
         }
       ]
     },
+    "eff_pulse": {
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "week",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "speed",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "quality",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "friction",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "answered_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "user_id",
+        "week"
+      ]
+    },
+    "eff_source_facts": {
+      "columns": [
+        {
+          "name": "source",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "fact_key",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "data",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "collected_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "source",
+        "fact_key"
+      ],
+      "indexes": [
+        {
+          "name": "eff_source_facts_at",
+          "columns": [
+            "source",
+            "at"
+          ]
+        }
+      ]
+    },
+    "eff_source_state": {
+      "columns": [
+        {
+          "name": "source",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "collected_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "ok",
+          "type": "boolean",
+          "notNull": true
+        },
+        {
+          "name": "error",
+          "type": "text"
+        },
+        {
+          "name": "ok_at",
+          "type": "bigint"
+        },
+        {
+          "name": "facts",
+          "type": "integer",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "source"
+      ]
+    },
     "env_entries": {
       "columns": [
         {
@@ -2946,6 +3061,10 @@
         {
           "name": "disabled_at",
           "type": "bigint"
+        },
+        {
+          "name": "connected_by",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -3002,6 +3121,55 @@
         }
       ]
     },
+    "memory_notes": {
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "project",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "deleted",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "user_id",
+        "project",
+        "name"
+      ]
+    },
     "merged_mrs": {
       "columns": [
         {
@@ -3050,6 +3218,128 @@
             "merged_at"
           ]
         }
+      ]
+    },
+    "migration_objects": {
+      "columns": [
+        {
+          "name": "machine_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "migration",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "object",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "sha256",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "size",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "code",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "error",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "attempts",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "asked",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "changed_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "machine_id",
+        "migration",
+        "kind",
+        "object"
+      ],
+      "indexes": [
+        {
+          "name": "migration_objects_state",
+          "columns": [
+            "machine_id",
+            "migration",
+            "state"
+          ]
+        }
+      ]
+    },
+    "migration_runs": {
+      "columns": [
+        {
+          "name": "machine_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "migration",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "total",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "started_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "changed_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "finished_at",
+          "type": "bigint"
+        }
+      ],
+      "primaryKey": [
+        "machine_id",
+        "migration"
       ]
     },
     "offline_prompts": {
@@ -3473,6 +3763,33 @@
             "credential_id"
           ]
         }
+      ]
+    },
+    "person_settings": {
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "settings",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "rev",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "user_id"
       ]
     },
     "prices": {

@@ -25,7 +25,8 @@ export interface CentralView {
   moved: ReadonlySet<string>;
   /** The person's machines by the cluster's names, for a chat of a machine the page has no record of. */
   names: ReadonlyMap<MachineId, string>;
-  /** The machines the copy is on for: only their chats join the one list (their moves are the ones known). */
+  /** The person's own machines the copy is on for: only their chats join the one list (their moves are the ones
+   *  known). A machine the person reaches as an administrator is never here (#57). */
   on: ReadonlySet<MachineId>;
 }
 
@@ -71,14 +72,16 @@ export const asOffline = (c: Conversation): Conversation => ({
 export async function refreshCentral(): Promise<void> {
   const res = await getPage(gatewayPath('/history/conversations'), parseCentral.list, TIMEOUT_MS);
   if (!('ok' in res)) return;
-  const { enabled, machines, conversations, moved = [] } = res.value;
-  const off = new Set(machines.filter((m) => m.state === 'offline').map((m) => m.id));
+  const { enabled, machines, conversations, moved = [], others = [] } = res.value;
+  // #57: the machines the person administers are named and stated, but only the person's own are `on`.
+  const named = [...machines, ...others];
+  const off = new Set(named.filter((m) => m.state === 'offline').map((m) => m.id));
   batch(() => {
     centralStore.set({
       enabled,
       off,
       moved: new Set(moved.map((m) => movedKey(m.machineId, m.convId))),
-      names: new Map(machines.map((m) => [m.id, m.name])),
+      names: new Map(named.map((m) => [m.id, m.name])),
       on: new Set(machines.map((m) => m.id)),
     });
     if (!enabled) return;
@@ -93,7 +96,10 @@ export async function refreshCentral(): Promise<void> {
       for (const c of list) {
         const have = conversationsStore.get(c.id);
         if (have && have.lastActivityAt > c.lastActivityAt) continue;
-        conversationsStore.set(c.id, stopped ? asOffline(c) : c);
+        // The copy only draws the chat until the machine speaks: at rev 0 any word of the machine (its list, a state
+        // change) replaces it, whatever rev the copy kept (a runtime that started over counts from 1 again).
+        const copy = { ...c, rev: 0 };
+        conversationsStore.set(c.id, stopped ? asOffline(copy) : copy);
       }
       if (!convsLoadedStore.has(machine)) convsCachedStore.set(machine, true);
     }
@@ -115,9 +121,19 @@ export function loadCentralChat(
 ): Promise<PageOutcome<CentralChat>> {
   const q = new URLSearchParams({ limit: String(limit) });
   if (before) q.set('before', before);
-  return getPage(
-    gatewayPath(`/history/conversations/${encodeURIComponent(conv)}?${q}`),
-    parseCentral.chat,
-    TIMEOUT_MS,
-  );
+  const read = () =>
+    getPage(
+      gatewayPath(`/history/conversations/${encodeURIComponent(conv)}?${q}`),
+      parseCentral.chat,
+      TIMEOUT_MS,
+    );
+  if (before || limit !== 33) return read();
+  // The chat's newest page is asked by its feed and by its machine channel at once (HRN-879): one request serves both.
+  const have = newestInFlight.get(conv);
+  if (have) return have;
+  const p = read().finally(() => newestInFlight.delete(conv));
+  newestInFlight.set(conv, p);
+  return p;
 }
+
+const newestInFlight = new Map<string, Promise<PageOutcome<CentralChat>>>();

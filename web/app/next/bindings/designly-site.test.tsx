@@ -43,6 +43,11 @@ vi.mock('@/next/features/designly/access/api', async (original) => ({
   ...(await original<typeof import('@/next/features/designly/access/api')>()),
   fetchAccess: () => Promise.resolve(gateway),
 }));
+// A project without a kit: the kit's band asks nothing of the runtime the slot calls are counted on.
+vi.mock('@/next/features/designly/versions/versions-api', async (original) => ({
+  ...(await original<typeof import('@/next/features/designly/versions/versions-api')>()),
+  fetchProjectKit: () => Promise.resolve({ pin: null, update: null }),
+}));
 vi.mock('@/next/features/designly/site-view', () => ({
   default: (props: {
     src: string | null;

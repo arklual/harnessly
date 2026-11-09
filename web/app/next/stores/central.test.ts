@@ -47,6 +47,24 @@ describe('central history', () => {
     for (const m of [...convsLoadedStore.keys()]) convsLoadedStore.delete(m);
   });
 
+  it('names the machines the person administers but keeps their chats out of the list (#57)', async () => {
+    page.getPage.mockResolvedValue({
+      ok: true,
+      value: {
+        enabled: true,
+        machines: [{ id: 'mine', name: 'Mine', state: 'online' }],
+        others: [{ id: 'theirs', name: 'Theirs', state: 'offline' }],
+        conversations: [chat('tab-1', 'mine', 5)],
+      },
+    });
+    await refreshCentral();
+    const c = centralStore.get();
+    expect([...c.on]).toEqual(['mine']);
+    expect(c.names.get('theirs')).toBe('Theirs');
+    expect(isMachineOff('theirs')).toBe(true);
+    expect(keepsHistory('theirs')).toBe(false);
+  });
+
   it('shows a chat of an off machine as stopped and not resumable', () => {
     const c = asOffline(chat('tab-1', 'a', 5));
     expect(c.state).toEqual({ k: 'stopped', since: 5, resumable: false });
@@ -73,6 +91,18 @@ describe('central history', () => {
     expect(conversationsStore.get('tab-2')?.state.k).toBe('idle');
     expect(convsCachedStore.has('b')).toBe(true);
     expect(isMachineOff('b')).toBe(false);
+  });
+
+  it('draws at rev 0, so the machine word replaces the copy whatever rev it kept', async () => {
+    connectionStore.set('b', { k: 'connecting' } as never);
+    answer(
+      true,
+      [],
+      [{ ...chat('tab-2', 'b', 6), rev: 99, state: { k: 'working' } } as unknown as Conversation],
+    );
+    await refreshCentral();
+    expect(conversationsStore.get('tab-2')?.rev).toBe(0);
+    expect(conversationsStore.get('tab-2')?.state.k).toBe('working');
   });
 
   it('leaves a machine with a live link to itself', async () => {
