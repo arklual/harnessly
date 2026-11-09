@@ -13,7 +13,16 @@ import '@/next/styles/header.css';
 import '@/next/styles/tabs.css';
 
 import { createPortal } from 'react-dom';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from 'react';
 import { appConfig } from '@/platform/config';
 import { useTheme } from '@/platform/theme';
 import { useAgentTerminal } from '@/next/bindings/agent-terminal';

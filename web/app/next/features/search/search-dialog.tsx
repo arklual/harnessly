@@ -148,7 +148,11 @@ const SearchDialog = ({
       <Dialog.Portal container={container}>
         <div className="hx-srch">
           <Dialog.Backdrop className="hx-srch__scrim" />
-          <Dialog.Popup className="hx-srch__box" aria-label={words?.title ?? t('next.search.title')} initialFocus={inputRef}>
+          <Dialog.Popup
+            className="hx-srch__box"
+            aria-label={words?.title ?? t('next.search.title')}
+            initialFocus={inputRef}
+          >
             <label className="hx-srch__field">
               <Icon name="search" />
               <input

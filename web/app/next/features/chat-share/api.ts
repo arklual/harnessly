@@ -18,7 +18,12 @@ export interface ISnapshotOptions {
   economics: boolean;
 }
 
-export const DEFAULT_OPTIONS: ISnapshotOptions = { tools: 'summary', thinking: false, diffs: false, economics: false };
+export const DEFAULT_OPTIONS: ISnapshotOptions = {
+  tools: 'summary',
+  thinking: false,
+  diffs: false,
+  economics: false,
+};
 
 export interface IDraft {
   id: string;
@@ -56,7 +61,8 @@ export const readDraft = (v: unknown): IDraft => {
   const o = record(v, 'answer');
   const d = record(o.draft, 'draft');
   if (typeof d.id !== 'string') throw new Error('draft');
-  const report = typeof d.report === 'object' && d.report !== null ? (d.report as Record<string, unknown>) : {};
+  const report =
+    typeof d.report === 'object' && d.report !== null ? (d.report as Record<string, unknown>) : {};
   return {
     id: d.id,
     title: typeof d.title === 'string' ? d.title : '',
@@ -78,7 +84,9 @@ export const readShare = (v: unknown): IShare => {
 };
 
 const failure = (res: { r: string; code?: string; status?: number | null }): string =>
-  (res.r === 'failed' && res.status === 404) || res.code === 'not-found' ? 'unavailable' : (res.code ?? res.r);
+  (res.r === 'failed' && res.status === 404) || res.code === 'not-found'
+    ? 'unavailable'
+    : (res.code ?? res.r);
 
 /** Captures the chat's snapshot: its draft, with the secrets hidden. */
 export async function captureSnapshot(
@@ -96,7 +104,13 @@ export async function publishShare(
   draftId: string,
   expiresInDays: TExpiryDays,
 ): Promise<TShareAnswer<IShare>> {
-  const res = await sendBody('POST', path(machine, '/shares'), { draftId, expiresInDays }, readShare, TIMEOUT_MS);
+  const res = await sendBody(
+    'POST',
+    path(machine, '/shares'),
+    { draftId, expiresInDays },
+    readShare,
+    TIMEOUT_MS,
+  );
   return 'ok' in res ? { ok: res.value } : { error: failure(res) };
 }
 
@@ -115,7 +129,12 @@ export async function listShares(machine: MachineId, tabId: string): Promise<ISh
 
 /** Turns a link off: its content goes at once. */
 export async function revokeShare(machine: MachineId, id: string): Promise<boolean> {
-  const res = await sendPage('DELETE', path(machine, `/shares/${encodeURIComponent(id)}`), () => true, TIMEOUT_MS);
+  const res = await sendPage(
+    'DELETE',
+    path(machine, `/shares/${encodeURIComponent(id)}`),
+    () => true,
+    TIMEOUT_MS,
+  );
   return 'ok' in res;
 }
 

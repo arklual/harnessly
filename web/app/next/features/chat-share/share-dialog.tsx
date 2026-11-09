@@ -35,7 +35,9 @@ const ShareForm = ({ share, onClose }: { share: IChatShare; onClose: () => void 
   const [error, setError] = useState<string | null>(null);
 
   const say = (code: string) =>
-    setError(code === 'unavailable' ? t('next.chatShare.unavailable') : t('next.chatShare.failed', { why: code }));
+    setError(
+      code === 'unavailable' ? t('next.chatShare.unavailable') : t('next.chatShare.failed', { why: code }),
+    );
 
   const capture = async () => {
     setBusy(true);
@@ -103,7 +105,11 @@ const ShareForm = ({ share, onClose }: { share: IChatShare; onClose: () => void 
         {draft && !link && (
           <label className="hx-create__f">
             <span className="hx-create__l">{t('next.chatShare.days')}</span>
-            <select value={days} disabled={busy} onChange={(e) => setDays(Number(e.target.value) as TExpiryDays)}>
+            <select
+              value={days}
+              disabled={busy}
+              onChange={(e) => setDays(Number(e.target.value) as TExpiryDays)}
+            >
               {EXPIRY_DAYS.map((d) => (
                 <option key={d} value={d}>
                   {t('next.chatShare.daysN', { n: d })}
@@ -114,7 +120,12 @@ const ShareForm = ({ share, onClose }: { share: IChatShare; onClose: () => void 
         )}
         {link && (
           <p>
-            <input readOnly value={link.url} aria-label={t('next.chatShare.link')} onFocus={(e) => e.target.select()} />{' '}
+            <input
+              readOnly
+              value={link.url}
+              aria-label={t('next.chatShare.link')}
+              onFocus={(e) => e.target.select()}
+            />{' '}
             <button type="button" className="hx-btn" onClick={() => copy(link.url)}>
               {t('next.chatShare.copy')}
             </button>
@@ -131,11 +142,23 @@ const ShareForm = ({ share, onClose }: { share: IChatShare; onClose: () => void 
         <button type="button" className="hx-btn" data-variant="ghost" onClick={onClose}>
           {t('next.chatShare.close')}
         </button>
-        <button type="button" className="hx-btn" data-busy={busy} disabled={busy} onClick={() => void capture()}>
+        <button
+          type="button"
+          className="hx-btn"
+          data-busy={busy}
+          disabled={busy}
+          onClick={() => void capture()}
+        >
           {draft ? t('next.chatShare.recapture') : t('next.chatShare.capture')}
         </button>
         {draft && !link && (
-          <button type="button" className="hx-btn" data-variant="primary" disabled={busy} onClick={() => void publish()}>
+          <button
+            type="button"
+            className="hx-btn"
+            data-variant="primary"
+            disabled={busy}
+            onClick={() => void publish()}
+          >
             {t('next.chatShare.publish')}
           </button>
         )}
@@ -144,8 +167,22 @@ const ShareForm = ({ share, onClose }: { share: IChatShare; onClose: () => void 
   );
 };
 
-const ChatShareDialog = ({ open, share, onClose }: { open: boolean; share: IChatShare; onClose: () => void }) => (
-  <Modal open={open} onClose={onClose} title={t('next.chatShare.title')} lead={t('next.chatShare.lead')} boxClass="hx-create">
+const ChatShareDialog = ({
+  open,
+  share,
+  onClose,
+}: {
+  open: boolean;
+  share: IChatShare;
+  onClose: () => void;
+}) => (
+  <Modal
+    open={open}
+    onClose={onClose}
+    title={t('next.chatShare.title')}
+    lead={t('next.chatShare.lead')}
+    boxClass="hx-create"
+  >
     <ShareForm share={share} onClose={onClose} />
   </Modal>
 );
