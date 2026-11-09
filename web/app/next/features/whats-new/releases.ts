@@ -13,6 +13,10 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-09e',
+    items: [{ key: 'sinopiaNotes', icon: 'square-dashed-mouse-pointer' }],
+  },
+  {
     id: '2026-11-09d',
     items: [
       { key: 'feedNotes', icon: 'message-square-text' },

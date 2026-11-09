@@ -26,6 +26,7 @@ import { RewindActions, type IRewindActions } from '@/next/features/chat/rewind'
 import { DelegatedChats } from '@/next/features/chat/delegation';
 import type { Conversation } from '@/next/protocol/v2';
 import SelBar, { FeedNotesBar, showFeedNote, useFeedNoteChips } from '@/next/features/chat/selbar';
+import type { INoteChipGroup } from '@/next/ui/notes/note-chips';
 import { ChatLinks, type IChatLinks } from '@/next/features/chat/handoff';
 import HandoffSheet, { SHEET_MODE, type TSheetMode } from '@/next/features/chat/handoff-sheet';
 import type {
@@ -1815,6 +1816,15 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
   const feedChips = useFeedNoteChips(CONV);
   const feedQuotes = useQuotes(CONV);
   const feedSend = useRef<(() => void) | null>(null);
+  const noteGroups: INoteChipGroup[] = [
+    {
+      key: 'feed',
+      notes: feedChips,
+      onEdit: (id, comment) => editQuote(CONV, id, comment),
+      onRemove: (id) => removeQuote(CONV, id),
+      onOpen: (id) => showFeedNote(CONV, id),
+    },
+  ];
   const send = () => {
     // The feed's annotations lead the message as quotes, as in a chat.
     const text = withQuotes(feedQuotes, draft.trim());
@@ -1951,10 +1961,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
         value={draft}
         onChange={setDraft}
         onSubmit={send}
-        feedNotes={feedChips}
-        onEditFeedNote={(id, comment) => editQuote(CONV, id, comment)}
-        onRemoveFeedNote={(id) => removeQuote(CONV, id)}
-        onOpenFeedNote={(id) => showFeedNote(CONV, id)}
+        noteGroups={noteGroups}
         sendRef={feedSend}
         mode={scene.mode ?? 'idle'}
         placeholder={scene.limited ? limitPlaceholder(scene.limited, startedAt) : undefined}

@@ -545,5 +545,7 @@
   "next.whatsNew.2026-11-09d.feedNotes.title": "Numbered annotations in the agent’s answers",
   "next.whatsNew.2026-11-09d.feedNotes.text": "Select text in an answer and press «Annotate»: the words get a number and a short comment row. Mark as many places as you need in different answers — each goes into the field as its own chip, and a press on the chip takes you back to the words.",
   "next.whatsNew.2026-11-09d.feedNotesSend.title": "Send them all in one message",
-  "next.whatsNew.2026-11-09d.feedNotesSend.text": "Over the field, «Annotating · N»: «Send all» goes as one message with the quotes and comments, «Clear» takes the marks away."
+  "next.whatsNew.2026-11-09d.feedNotesSend.text": "Over the field, «Annotating · N»: «Send all» goes as one message with the quotes and comments, «Clear» takes the marks away.",
+  "next.whatsNew.2026-11-09e.sinopiaNotes.title": "Sinopia edits speak the same language",
+  "next.whatsNew.2026-11-09e.sinopiaNotes.text": "A number on the block, a short comment row beside it, «Annotating · N» at the foot of the page, and each edit as its own chip in the field. The block’s settings, voice and picture stay in the row."
 }
