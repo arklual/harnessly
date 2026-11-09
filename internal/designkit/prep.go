@@ -21,17 +21,21 @@ import (
 	"time"
 )
 
-const prepSchema = 1
+const prepSchema = 2
 
 // The atlases' cells: icons are small squares, other pictures larger ones, a template's layouts keep its aspect.
 const (
-	iconCell     = 48
-	imageCell    = 192
-	layoutCellW  = 192
-	iconCols     = 32
-	imageCols    = 8
-	layoutCols   = 12
-	maxSourceLen = 24 << 20
+	iconCell    = 48
+	imageCell   = 192
+	layoutCellW = 192
+	iconCols    = 32
+	imageCols   = 8
+	layoutCols  = 12
+	// A component's picture keeps the canvas tile's aspect (560×340 in kit-world.ts) at half its size.
+	componentCellW = 280
+	componentCellH = 170
+	componentCols  = 12
+	maxSourceLen   = 24 << 20
 )
 
 type prepAtlas struct {
@@ -44,6 +48,8 @@ type prepIndex struct {
 	At        int64                `json:"at"`
 	Assets    map[string]prepAtlas `json:"assets"`
 	Templates map[string]prepAtlas `json:"templates"`
+	// Components holds an atlas per component group, by the group's id.
+	Components map[string]prepAtlas `json:"components,omitempty"`
 }
 
 var prepLocks sync.Map
@@ -214,6 +220,20 @@ func applyPrep(c *Canvas, idx *prepIndex) {
 		for i := range g.Items {
 			if cell, ok := pa.Cells[g.Items[i].Name]; ok {
 				g.Items[i].Cell = cell
+			}
+		}
+	}
+	for gi := range c.Groups {
+		g := &c.Groups[gi]
+		pa, ok := idx.Components[g.ID]
+		if !ok {
+			continue
+		}
+		a := pa.Atlas
+		g.Atlas = &a
+		for i := range g.Components {
+			if cell, ok := pa.Cells[g.Components[i].ID]; ok {
+				g.Components[i].Cell = cell
 			}
 		}
 	}
@@ -438,6 +458,28 @@ func makePrep(dir string, c *Canvas, out string) (*prepIndex, error) {
 			return nil, err
 		}
 		idx.Templates[t.ID] = prepAtlas{Atlas{File: name, CellW: cw, CellH: ch, Cols: min(layoutCols, len(cells)), Count: len(cells)}, cells}
+	}
+	idx.Components = map[string]prepAtlas{}
+	for gi, g := range c.Groups {
+		var src []cellSource
+		for _, k := range g.Components {
+			if k.Thumb != "" {
+				src = append(src, cellSource{k.ID, themeFile(dir, c, k.Thumb)})
+			}
+		}
+		if len(src) == 0 {
+			continue
+		}
+		img, cells := drawAtlas(src, componentCellW, componentCellH, componentCols, false)
+		if img == nil {
+			continue
+		}
+		name := fmt.Sprintf("components-%d.png", gi)
+		if err := writeImage(filepath.Join(tmp, name), img, false); err != nil {
+			return nil, err
+		}
+		idx.Components[g.ID] = prepAtlas{Atlas{File: name, CellW: componentCellW, CellH: componentCellH,
+			Cols: min(componentCols, len(cells)), Count: len(cells)}, cells}
 	}
 	raw, _ := json.Marshal(idx)
 	if err := os.WriteFile(filepath.Join(tmp, "prep.json"), raw, 0o644); err != nil {

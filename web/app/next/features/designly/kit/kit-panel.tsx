@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { IKitCanvas, IKitLink, TPropValue } from '@/next/features/designly/kit/kit-api';
 import { callOf, nameOf, NODE, placeOf, type TNode } from '@/next/features/designly/kit/kit-node';
-import { layoutCount } from '@/next/features/designly/kit/kit-world';
+import { drawsLive, layoutCount } from '@/next/features/designly/kit/kit-world';
 import { Button } from '@/next/ui/button';
 import Popover from '@/next/ui/popover';
 import Segmented from '@/next/ui/segmented';
@@ -42,6 +42,10 @@ interface IKitPanelProps {
 }
 
 const DEBOUNCE_MS = 400;
+
+/** The components that are parts of this one (TableRow of Table): they have no tile, the parent's panel names them. */
+const partsOf = (canvas: IKitCanvas, id: string): string[] =>
+  (canvas.groups ?? []).flatMap((g) => g.components.filter((k) => k.part === id).map((k) => k.name));
 
 const useDebounced = <T,>(value: T, ms: number): T => {
   const [v, setV] = useState(value);
@@ -126,7 +130,7 @@ const KitPanel = (p: IKitPanelProps) => {
   );
 
   let preview: string | null = null;
-  if (node.kind === NODE.component && node.component.preview !== undefined)
+  if (node.kind === NODE.component && drawsLive(node.component))
     preview = p.playSrc(node.component.id, { ...(node.component.sample ?? {}), ...shownProps });
   if (node.kind === NODE.layout && node.template.component)
     preview = p.playSrc(
@@ -150,6 +154,11 @@ const KitPanel = (p: IKitPanelProps) => {
       <Section title={t('next.kit.panel.overview')}>
         {node.kind === NODE.component && node.component.description && (
           <p className="hx-kit-panel__text">{node.component.description}</p>
+        )}
+        {node.kind === NODE.component && partsOf(p.canvas, node.component.id).length > 0 && (
+          <p className="hx-kit-panel__text">
+            {t('next.kit.panel.parts')}: {partsOf(p.canvas, node.component.id).join(' · ')}
+          </p>
         )}
         {node.kind === NODE.layout && (
           <>

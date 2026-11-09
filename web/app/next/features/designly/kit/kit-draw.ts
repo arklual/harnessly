@@ -402,7 +402,11 @@ const drawCell = (
     return;
   }
   if (it.kind === ITEM.component && it.samples && drawSamples(ctx, d, it.samples, x, y, w, h)) return;
-  if (it.kind === ITEM.token || it.kind === ITEM.component) {
+  // A component with a picture (its thumb, or its cell of the group's atlas) is drawn as that picture below.
+  if (
+    it.kind === ITEM.token ||
+    (it.kind === ITEM.component && it.file === undefined && it.atlas === undefined)
+  ) {
     const px = Math.min(18, Math.max(0, (it.kind === ITEM.component ? 28 : 20) * cam.s));
     if (px >= 6) {
       ctx.font = `600 ${px}px ${pal.font}`;

@@ -199,6 +199,9 @@ DESIGN PROJECTS
                                     save a slide's speaker notes (the text from a file or stdin)
   harnessly design kit install ID VERSION TARBALL|URL    install a UI kit version for boards ("help design kit")
   harnessly design kit list                              the installed kits
+  harnessly design kit init FOLDER --id ID --namespace NS  start a kit that already passes the check
+  harnessly design kit check FOLDER [--render]           check a kit before packing it ("design kit --help"; contract: docs read agents/design-kits)
+  harnessly design kit render FOLDER [--shots]           draw every component in Chrome; --shots writes the canvas pictures
   harnessly design timeline DESIGN [--from T] [--to T] [--around T --window 30s]
                                     what happened in the person's preview of the design: pages, clicks, scrolling,
                                     tweaks, console, slow requests, long tasks, dropped frames (default: last 5 minutes)
@@ -209,6 +212,9 @@ DESIGN PROJECTS
                                     give every project of a library its meta/ (pages with ids); board files untouched
   harnessly design kit install ID VERSION TARBALL|URL    install a UI kit version for boards ("design kit --help")
   harnessly design kit list                              the installed kits
+  harnessly design kit init FOLDER --id ID --namespace NS  start a kit that already passes the check
+  harnessly design kit check FOLDER [--render]           check a kit before packing it ("design kit --help"; contract: docs read agents/design-kits)
+  harnessly design kit render FOLDER [--shots]           draw every component in Chrome; --shots writes the canvas pictures
   harnessly design engine fetch     fetch the board engine with your own Claude account ("design engine --help")
   harnessly design engine status    what this machine has for designs: engine, browser, ffmpeg
   harnessly design video get <project>        a video: scenes with start, length, transition, moments, open comments

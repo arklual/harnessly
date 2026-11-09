@@ -6,9 +6,27 @@ import {
   TEMPLATE_SECTIONS,
   templatesIn,
   type IKitCanvas,
+  type IKitComponent,
   type IKitLayout,
   type IKitTemplate,
+  type TPropValue,
 } from '@/next/features/designly/kit/kit-api';
+
+/** A component's part that only provides context and draws nothing (designkit.PartProvider). */
+export const PART_PROVIDER = 'provider';
+
+/** Whether the live preview can draw a component: it has a sample or a variant and is not a provider (`preview` is
+ * an optional hint of older kits). The same props `harnessly design kit render` draws its picture with. */
+export function drawsLive(c: IKitComponent): boolean {
+  return (
+    c.part !== PART_PROVIDER && (c.preview !== undefined || c.sample !== undefined || c.variants.length > 0)
+  );
+}
+
+/** The props a component is drawn with by default: its sample with the first variant over it. */
+export function liveProps(c: IKitComponent): Record<string, TPropValue> {
+  return { ...(c.sample ?? {}), ...(c.variants[0]?.props ?? {}) };
+}
 
 export const ITEM = {
   color: 'color',
@@ -251,25 +269,46 @@ const mainSections = (c: IKitCanvas, titles: TSectionTitles, mode: string | null
     if (groups.length > 0) out.push({ node: 'section:foundation', title: named('foundation'), groups });
   }
   if (has('components')) {
-    const groups = (c.groups ?? []).map<IGroupSpec>((g) => ({
-      node: `cgroup:${g.id}`,
-      title: g.title,
+    // A part of another component (TableRow of Table) is no tile of its own: its parent's panel lists it. A provider
+    // draws nothing, so the providers go together into one group at the end instead of empty tiles among the rest.
+    // A component that draws the items of an asset group (Icon over the icons) shows a few of them as its samples.
+    const samplesOf = (k: IKitComponent): Pick<IWorldItem, 'samples'> => {
+      const source = (c.assets ?? []).find((a) => a.component === k.name || a.component === k.id);
+      const cells = (source?.items ?? [])
+        .map((a) => a.cell)
+        .filter((n) => n >= 0)
+        .slice(0, SAMPLE_CELLS);
+      return source && cells.length > 0 ? { samples: { atlas: `a:${source.id}`, cells } } : {};
+    };
+    const tile = (k: IKitComponent): IWorldItem => ({
+      node: k.node,
       kind: ITEM.component,
-      items: g.components.map((k) => {
-        const source = (c.assets ?? []).find((a) => a.component === k.name || a.component === k.id);
-        const cells = (source?.items ?? [])
-          .map((a) => a.cell)
-          .filter((n) => n >= 0)
-          .slice(0, SAMPLE_CELLS);
-        return {
-          node: k.node,
-          kind: ITEM.component,
-          label: k.name,
-          ...(k.variants.length > 0 ? { sub: k.variants.map((v) => v.name).join(' · ') } : {}),
-          ...(source && cells.length > 0 ? { samples: { atlas: `a:${source.id}`, cells } } : {}),
-        };
-      }),
-    }));
+      label: k.name,
+      ...(k.variants.length > 0 ? { sub: k.variants.map((v) => v.name).join(' · ') } : {}),
+      ...(k.thumb ? { file: k.thumb } : {}),
+      ...samplesOf(k),
+    });
+    const groups = (c.groups ?? [])
+      .map<IGroupSpec>((g) => ({
+        node: `cgroup:${g.id}`,
+        title: g.title,
+        kind: ITEM.component,
+        items: g.components
+          .filter((k) => !k.part)
+          .map((k) => ({
+            ...tile(k),
+            ...(g.atlas && k.cell >= 0 ? { atlas: `c:${g.id}`, cell: k.cell } : {}),
+          })),
+      }))
+      .filter((g) => g.items.length > 0);
+    const providers = (c.groups ?? []).flatMap((g) => g.components.filter((k) => k.part === PART_PROVIDER));
+    if (providers.length > 0)
+      groups.push({
+        node: 'cgroup:_providers',
+        title: titles.providers ?? 'providers',
+        kind: ITEM.component,
+        items: providers.map(tile),
+      });
     if (groups.length > 0) out.push({ node: 'section:components', title: named('components'), groups });
   }
   for (const sid of TEMPLATE_SECTIONS) {

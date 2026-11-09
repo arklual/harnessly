@@ -19,7 +19,9 @@ import KitSingle from '@/next/features/designly/kit/kit-single';
 import KitTree, { treeOf } from '@/next/features/designly/kit/kit-tree';
 import {
   buildWorld,
+  drawsLive,
   ITEM,
+  liveProps,
   MAIN_VIEW,
   sameView,
   VIEW,
@@ -68,6 +70,7 @@ export const sectionTitles = (): Record<string, string> => ({
   colors: t('next.kit.section.colors'),
   type: t('next.kit.section.type'),
   tokens: t('next.kit.section.tokens'),
+  providers: t('next.kit.section.providers'),
 });
 
 const LIVE_W = { layout: 1280, component: 800 } as const;
@@ -98,6 +101,8 @@ const KitScreen = (p: IKitScreenProps) => {
       if (g.atlas) m.set(`a:${g.id}`, { atlas: g.atlas, url: p.prepUrl(g.atlas.file) });
     for (const tp of canvas.templates ?? [])
       if (tp.atlas) m.set(`t:${tp.id}`, { atlas: tp.atlas, url: p.prepUrl(tp.atlas.file) });
+    for (const g of canvas.groups ?? [])
+      if (g.atlas) m.set(`c:${g.id}`, { atlas: g.atlas, url: p.prepUrl(g.atlas.file) });
     return m;
   }, [canvas, p]);
 
@@ -207,16 +212,9 @@ const KitScreen = (p: IKitScreenProps) => {
         const cover = n.template.sections.flatMap((s) => s.layouts).find((l) => l.id === n.template.cover);
         return cover ? layoutLive(cover, n.template.component) : null;
       }
-      if (
-        n.kind === NODE.component &&
-        (n.component.preview !== undefined || n.component.sample !== undefined)
-      )
+      if (n.kind === NODE.component && drawsLive(n.component))
         return fresh(
-          p.liveOrigin.replace(/\/+$/, '') +
-            kitPlayPath(canvas, n.component.id, {
-              ...(n.component.sample ?? {}),
-              ...(n.component.variants[0]?.props ?? {}),
-            }),
+          p.liveOrigin.replace(/\/+$/, '') + kitPlayPath(canvas, n.component.id, liveProps(n.component)),
         );
       return null;
     },
