@@ -16,11 +16,25 @@ import { centralStore, loadCentralChat } from '@/next/stores/central';
 import { connectionStore } from '@/next/stores/connection';
 
 const keep = (off: string[] = []) =>
-  centralStore.set({ enabled: true, off: new Set(off), moved: new Set(), names: new Map(), on: new Set(['a']) });
+  centralStore.set({
+    enabled: true,
+    off: new Set(off),
+    moved: new Set(),
+    names: new Map(),
+    on: new Set(['a']),
+  });
 const entry = (id: string) => ({ t: 'say', id, turnId: 't1', at: 1, rev: 1, text: 'x' });
 const chat = (ids: string[]) => ({
   ok: true,
-  value: { turns: [], entries: ids.map(entry), beforeTurnId: null, conversation: {}, machineId: 'a', machine: 'online', complete: true },
+  value: {
+    turns: [],
+    entries: ids.map(entry),
+    beforeTurnId: null,
+    conversation: {},
+    machineId: 'a',
+    machine: 'online',
+    complete: true,
+  },
 });
 
 describe('the machine channel of a chat the copy keeps', () => {

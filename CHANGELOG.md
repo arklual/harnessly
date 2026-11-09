@@ -13,7 +13,7 @@ All notable changes to this project are documented here. The format follows
   — chats stayed not caught up for an hour and more on a loaded machine (HRN-879).
 - A chat whose backfill a busy runtime cut (a page not given) goes on from where it stopped a minute later, the wait
   doubling up to 15 min, while the link stays; it waited for the next link (HRN-879).
-- The chats the cluster holds whole without the steps of every turn (`v2.start.steps`, llm-platform migration 0054) are
+- The chats the cluster holds whole without the steps of every turn (`v2.start.steps`, the cluster's migration 0054) are
   walked again from their steps cursor with all the steps, after the other walks; their pages carry `steps.from` and
   move only that cursor (HRN-879).
 - A chat opened on a machine that is on, whose chats the cluster keeps, is drawn from the cluster's copy, and the

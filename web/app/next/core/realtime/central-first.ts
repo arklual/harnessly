@@ -19,7 +19,11 @@ export function waitsForCentral(m: MachineId, conv: ConvId): boolean {
  * machine's channel goes on from. A copy that does not answer in time, has nothing, or a machine that is off notes
  * nothing: the channel then asks for the whole snapshot.
  */
-export async function noteCentralCursor(m: MachineId, conv: ConvId, waitMs = CENTRAL_FIRST_MS): Promise<void> {
+export async function noteCentralCursor(
+  m: MachineId,
+  conv: ConvId,
+  waitMs = CENTRAL_FIRST_MS,
+): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), waitMs);
