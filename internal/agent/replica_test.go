@@ -27,7 +27,7 @@ func newReplicaRig(t *testing.T) *replicaRig {
 		pause:     time.Millisecond,
 		chans:     map[string]*replicaChan{},
 	}
-	g.r.pages = func(conv, before string, limit int) (json.RawMessage, error) {
+	g.r.pages = func(conv, before string, limit int, steps bool) (json.RawMessage, error) {
 		list := g.pages[conv]
 		if len(list) == 0 {
 			return nil, fmt.Errorf("no such chat")
@@ -420,7 +420,7 @@ func TestReplicaGoesOnWithAWalkAPageStopped(t *testing.T) {
 	plain := g.r.pages
 	failures := 2
 	var asked []string
-	g.r.pages = func(conv, before string, limit int) (json.RawMessage, error) {
+	g.r.pages = func(conv, before string, limit int, steps bool) (json.RawMessage, error) {
 		g.mu.Lock()
 		asked = append(asked, before)
 		fail := before == "b1" && failures > 0
@@ -431,7 +431,7 @@ func TestReplicaGoesOnWithAWalkAPageStopped(t *testing.T) {
 		if fail {
 			return nil, fmt.Errorf("runtime answered 503")
 		}
-		return plain(conv, before, limit)
+		return plain(conv, before, limit, steps)
 	}
 	g.r.start(true, nil, map[string]int64{}, map[string]string{})
 	g.r.convs([]json.RawMessage{raw(`{"id":"tab-1","rev":1}`)})
@@ -444,5 +444,41 @@ func TestReplicaGoesOnWithAWalkAPageStopped(t *testing.T) {
 	defer g.mu.Unlock()
 	if want := []string{"", "b1", "b1", "b1", "b2"}; fmt.Sprint(asked) != fmt.Sprint(want) {
 		t.Errorf("pages asked %q, want %q", asked, want)
+	}
+}
+
+// HRN-879: a walk reads pages of replicaWalkTurns turns with the steps of each (`steps=all`), so the copy opens a
+// folded turn of a backfilled chat without the machine; the newest page of a changed chat stays the plain page.
+func TestReplicaWalksAskForTheStepsOfEveryTurn(t *testing.T) {
+	g := newReplicaRig(t)
+	g.r.hello("ep-1")
+	g.pages["tab-walk"] = []string{`{"turns":[{"id":"c:a#0"}],"entries":[],"beforeTurnId":null}`}
+	g.pages["tab-changed"] = []string{`{"turns":[{"id":"c:b#0"}],"entries":[],"beforeTurnId":null}`}
+	type ask struct {
+		limit int
+		steps bool
+	}
+	asked := map[string][]ask{}
+	plain := g.r.pages
+	g.r.pages = func(conv, before string, limit int, steps bool) (json.RawMessage, error) {
+		g.mu.Lock()
+		asked[conv] = append(asked[conv], ask{limit, steps})
+		g.mu.Unlock()
+		return plain(conv, before, limit, steps)
+	}
+	g.r.start(true, nil, map[string]int64{"tab-changed": 1}, map[string]string{})
+	g.r.convs([]json.RawMessage{raw(`{"id":"tab-walk","rev":1}`), raw(`{"id":"tab-changed","rev":2}`)})
+	g.until(func() bool {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		return len(asked["tab-walk"]) > 0 && len(asked["tab-changed"]) > 0
+	})
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if a := asked["tab-walk"][0]; a.limit != replicaWalkTurns || !a.steps {
+		t.Errorf("a walk asks %+v", a)
+	}
+	if a := asked["tab-changed"][0]; a.limit != 100 || a.steps {
+		t.Errorf("the newest page of a changed chat asks %+v", a)
 	}
 }

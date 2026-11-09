@@ -143,6 +143,8 @@ type Feed struct {
 	// rel is what the feed keeps while released (release.go); uses counts its reads beyond a look's summary.
 	rel  *releasedFeed
 	uses int
+	// builds counts the builds over all raws (rebuild): each costs the whole feed read.
+	builds int
 }
 
 type raw struct {
@@ -231,6 +233,7 @@ func (f *Feed) Poll() Update {
 
 // rebuild builds the feed over the raws read, with what the runtime set on it.
 func (f *Feed) rebuild() Update {
+	f.builds++
 	f.b = newBuilder(f.conv, f.provider)
 	f.b.vendor = f.vendor
 	var u Update
@@ -623,18 +626,23 @@ func (f *Feed) After(entryID string) (ts []wire.Turn, es []wire.Entry, ok bool) 
 // hold now (a cursor kept from before the runtime restarted, older than the tail it read) is looked for there too,
 // so a walk through the chat goes on from where it stopped (HRN-879).
 func (f *Feed) Turns(before string, limit int) (wire.TurnsPage, bool) {
+	return f.turns(before, limit, false)
+}
+
+// TurnsWithSteps is the page Turns gives with the steps of every turn in it, not only of the newest: what the
+// cluster's copy is backfilled from, so a folded turn opens from the copy too (HRN-879).
+func (f *Feed) TurnsWithSteps(before string, limit int) (wire.TurnsPage, bool) {
+	return f.turns(before, limit, true)
+}
+
+func (f *Feed) turns(before string, limit int, steps bool) (wire.TurnsPage, bool) {
 	f.ensure()
 	end := len(f.b.turns)
 	if before != "" {
-		i, ok := f.b.byTurn[before]
-		for !ok && f.more {
-			f.older()
-			i, ok = f.b.byTurn[before]
-		}
-		if !ok {
+		if _, ok := f.b.byTurn[before]; !ok && !f.reach(before) {
 			return wire.TurnsPage{}, false
 		}
-		end = i
+		end = f.b.byTurn[before]
 	}
 	for end < limit && f.more {
 		if f.older() == 0 && !f.more {
@@ -645,8 +653,56 @@ func (f *Feed) Turns(before string, limit int) (wire.TurnsPage, bool) {
 			end = f.b.byTurn[before]
 		}
 	}
-	ts, es, cursor := f.page(end, limit, 0)
+	full := 0
+	if steps {
+		full = limit
+	}
+	ts, es, cursor := f.page(end, limit, full)
 	return wire.TurnsPage{Turns: ts, Entries: es, BeforeTurnID: cursor}, true
+}
+
+// reach reads what precedes the feed until it holds the turn; whether it does. The older windows are gathered as read
+// and the feed is built again only when what it holds has doubled: a build per window made the walk to a cursor deep
+// in a transcript of 100 MB quadratic, on the chat's actor (HRN-879).
+func (f *Feed) reach(turn string) bool {
+	var read [][]raw // newest window first
+	n, built := 0, len(f.raws)
+	add := func() {
+		if n == 0 {
+			return
+		}
+		raws := make([]raw, 0, n+len(f.raws))
+		for i := len(read) - 1; i >= 0; i-- {
+			raws = append(raws, read[i]...)
+		}
+		f.raws = append(raws, f.raws...)
+		read, n = nil, 0
+		f.rebuild()
+		built = len(f.raws)
+	}
+	for f.more {
+		c := f.before()
+		if len(c.Entries) == 0 {
+			f.more = false
+			break
+		}
+		window := make([]raw, len(c.Entries))
+		for i, o := range c.Entries {
+			window[i] = raw{o, -1}
+		}
+		read, n = append(read, window), n+len(window)
+		f.start, f.more = c.StartByteOffset, c.HasMore
+		if n < built && f.more {
+			continue
+		}
+		add()
+		if _, ok := f.b.byTurn[turn]; ok {
+			return true
+		}
+	}
+	add()
+	_, ok := f.b.byTurn[turn]
+	return ok
 }
 
 // older reads the page of the transcript before what the feed holds and builds the feed again over both; the

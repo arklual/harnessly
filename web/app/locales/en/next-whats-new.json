@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-09w.island.title": "A notice that feels alive",
+  "next.whatsNew.2026-11-09w.island.text": "The black plate opens smoothly, stacks up and follows your gestures: swipe it away, pull it open. A question you hid waits as a drop in the chat's right column.",
+  "next.whatsNew.2026-11-09w.summary.title": "The turn in two lines",
+  "next.whatsNew.2026-11-09w.summary.text": "When an agent finishes, the «Done» notice says briefly what it did and has a field to answer right away. Place, sounds and what to show are in the notification settings.",
+  "next.whatsNew.2026-11-09w.center.title": "A notification centre that says something",
+  "next.whatsNew.2026-11-09w.center.text": "The bell at the bottom left opens a black panel: what waits for you, what broke and what is done, one row per chat. Instead of «New reply» — the start of the agent's answer and the chat's whole name.",
   "next.whatsNew.2026-11-09t.appLog.title": "The app's log: what broke is visible to the agent",
   "next.whatsNew.2026-11-09t.appLog.text": "`harnessly app logs` shows a view's errors, refused files and backend failures; it is always written, dev installs included.",
   "next.whatsNew.2026-11-09t.appCheck.title": "Check a load with one command",

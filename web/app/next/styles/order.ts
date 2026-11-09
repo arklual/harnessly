@@ -88,6 +88,7 @@ import '@/next/styles/code-field.css';
 import '@/next/styles/project-access.css';
 import '@/next/styles/connections.css';
 import '@/next/styles/smart-notice.css';
+import '@/next/styles/notification-center.css';
 import '@/next/styles/whats-new.css';
 import '@/next/styles/learn.css';
 import '@/next/styles/tour.css';

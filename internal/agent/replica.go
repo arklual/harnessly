@@ -28,12 +28,13 @@ import (
 // cluster moves the cursor and, on the page with no older turn, marks the chat whole. A walk cut short (the link went,
 // the runtime restarted) goes on from the cursor next time. A cluster without `pending` gets the old backfill.
 const (
-	replicaBuffer    = 5000 // events kept per channel while the cluster has not stored them
-	replicaInflight  = 2000 // events sent per channel that the cluster has not acknowledged
-	replicaBatch     = 200  // events in one frame
-	replicaConvBatch = 100  // chat records in one backfill frame
-	replicaPages     = 40   // pages of turns read for a chat the cluster has never seen (a cluster without cursors)
-	replicaWalkPages = 2000 // pages of one chat walked in one go by its cursor: 200 000 turns, a guard against a loop
+	replicaBuffer    = 5000  // events kept per channel while the cluster has not stored them
+	replicaInflight  = 2000  // events sent per channel that the cluster has not acknowledged
+	replicaBatch     = 200   // events in one frame
+	replicaConvBatch = 100   // chat records in one backfill frame
+	replicaPages     = 40    // pages of turns read for a chat the cluster has never seen (a cluster without cursors)
+	replicaWalkPages = 10000 // pages of one chat walked in one go by its cursor: 200 000 turns, a guard against a loop
+	replicaWalkTurns = 20    // turns in a page of a walk: it carries the steps of each, so the copy opens a folded turn
 	replicaPause     = 150 * time.Millisecond
 	// replicaConvsWait is how long the agent waits for the runtime's chat list before it asks again, doubled up to
 	// replicaConvsWaitMax: a runtime too busy to make the list in its budget only logs it and answers nothing, and the
@@ -88,7 +89,7 @@ type replica struct {
 	emit      func(any)
 	connected func() bool
 	askConvs  func()
-	pages     func(conv, before string, limit int) (json.RawMessage, error)
+	pages     func(conv, before string, limit int, steps bool) (json.RawMessage, error)
 	entries   func(conv, turn string) (json.RawMessage, error)
 	output    func(conv, entry string) (json.RawMessage, error)
 	pause     time.Duration
@@ -399,8 +400,12 @@ func (r *replica) backfill(generation int, jobs []backfillJob) {
 func (r *replica) backfillChat(generation int, job backfillJob) *backfillJob {
 	ch := "conv:" + job.id
 	before := job.from
+	limit := 100
+	if job.walk {
+		limit = replicaWalkTurns
+	}
 	for page := 0; page < job.pages; page++ {
-		raw, err := r.pages(job.id, before, 100)
+		raw, err := r.pages(job.id, before, limit, job.walk)
 		if err != nil {
 			Log("warn", "chat page not read for the cluster", F{"conv", job.id}, F{"error", err.Error()})
 			return &backfillJob{id: job.id, from: before, pages: job.pages - page, walk: job.walk}
@@ -492,10 +497,13 @@ func feedReset(page json.RawMessage) (json.RawMessage, bool) {
 func (a *Agent) startReplica(ctx context.Context) {
 	r := a.replica
 	r.askConvs = func() { a.replicaSend(`{"k":"convs"}`) }
-	r.pages = func(conv, before string, limit int) (json.RawMessage, error) {
+	r.pages = func(conv, before string, limit int, steps bool) (json.RawMessage, error) {
 		q := url.Values{"limit": {strconv.Itoa(limit)}}
 		if before != "" {
 			q.Set("before", before)
+		}
+		if steps {
+			q.Set("steps", "all")
 		}
 		return a.runtimeGet(a.cfg.V2Path + "/conversations/" + url.PathEscape(conv) + "/turns?" + q.Encode())
 	}
