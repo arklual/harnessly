@@ -129,11 +129,11 @@ func importDesignsAtStart(ctx context.Context, cfg *config.Config, svc *designac
 		rep, linked, err := moveDesigns(ctx, svc, cfg.DesignImport)
 		if err == nil && !rep.Failed() {
 			log.Info("design access moved from the gateway", "mode", cfg.DesignImport.Mode, "pairs", linked,
-				"report", strings.TrimSpace(rep.Summary()))
+				"report", strings.TrimSpace(rep.LogSummary()))
 			return
 		}
 		log.Error("design access not moved from the gateway", "mode", cfg.DesignImport.Mode, "attempt", attempt, "error", err,
-			"report", strings.TrimSpace(rep.Summary()))
+			"report", strings.TrimSpace(rep.LogSummary()))
 		select {
 		case <-ctx.Done():
 			return

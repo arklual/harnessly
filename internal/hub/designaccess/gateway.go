@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -124,7 +125,9 @@ type ProjectImport struct {
 	// hub knew it and its owner was moved before: nothing added), done (this import ran before), skipped, failed.
 	Outcome                                          string
 	Members, Teams, Requests, Invites, Links, Extras int
-	Reason                                           string
+	// Refused counts the gateway's rows the hub would not take as it is (an unknown role, «owner» in a grant): left out.
+	Refused int
+	Reason  string
 }
 
 type PairLink struct {
@@ -146,8 +149,21 @@ func (r ImportReport) Failed() bool {
 	return false
 }
 
-// Summary is the report in a few lines, as the log and the command print it.
-func (r ImportReport) Summary() string {
+// Summary is the report in a few lines, as the command prints it.
+func (r ImportReport) Summary() string { return r.summary(func(v string) string { return v }) }
+
+// LogSummary is Summary with the addresses masked (s…@ticksly.ru), for the server's log.
+func (r ImportReport) LogSummary() string { return r.summary(maskEmail) }
+
+func maskEmail(v string) string {
+	at := strings.LastIndexByte(v, '@')
+	if at <= 0 {
+		return v
+	}
+	return v[:1] + "…" + v[at:]
+}
+
+func (r ImportReport) summary(who func(string) string) string {
 	var b strings.Builder
 	mode := "apply"
 	if r.DryRun {
@@ -160,11 +176,11 @@ func (r ImportReport) Summary() string {
 	fmt.Fprintf(&b, "design access from the gateway into space %s (%s): %d projects: %d imported, %d merged, %d kept, %d moved before, %d skipped, %d failed\n",
 		r.Space, mode, len(r.Projects), count["imported"], count["merged"], count["kept"], count["done"], count["skipped"], count["failed"])
 	for _, p := range r.Projects {
-		fmt.Fprintf(&b, "  project %-24s %-8s owner=%s machine=%s members=%d teams=%d requests=%d invites=%d links=%d views+comments=%d %s\n",
-			p.ID, p.Outcome, p.Owner, p.Machine, p.Members, p.Teams, p.Requests, p.Invites, p.Links, p.Extras, p.Reason)
+		fmt.Fprintf(&b, "  project %-24s %-8s owner=%s machine=%s members=%d teams=%d requests=%d invites=%d links=%d views+comments=%d refused=%d %s\n",
+			p.ID, p.Outcome, who(p.Owner), p.Machine, p.Members, p.Teams, p.Requests, p.Invites, p.Links, p.Extras, p.Refused, p.Reason)
 	}
 	for _, l := range r.Pairs {
-		fmt.Fprintf(&b, "  pair %s × %s → %s: %s %s\n", l.Person, l.Machine, orDash(l.HubMachine), l.Outcome, l.Reason)
+		fmt.Fprintf(&b, "  pair %s × %s → %s: %s %s\n", who(l.Person), l.Machine, orDash(l.HubMachine), l.Outcome, l.Reason)
 	}
 	for _, n := range r.Notes {
 		fmt.Fprintf(&b, "  note: %s\n", n)
@@ -305,7 +321,7 @@ func (t *txn) importProject(spaceID string, p GwProject, teams map[string]string
 	if have != nil {
 		pr.Outcome = "merged"
 		if have.Owner != owner {
-			pr.Reason = "the hub's owner " + orDash(have.Owner) + " is kept"
+			pr.Reason = "the hub's owner " + orDash(maskEmail(have.Owner)) + " is kept"
 		}
 	} else {
 		pr.Outcome = "imported"
@@ -333,7 +349,11 @@ func (t *txn) importProject(spaceID string, p GwProject, teams map[string]string
 	}
 	for _, m := range p.Members {
 		email := normEmail(m.Email)
-		if email == "" || email == owner || rank(m.Role) < 0 || m.Role == roleOwner {
+		if email == owner {
+			continue
+		}
+		if email == "" || !grantable(m.Role) {
+			pr.Refused++
 			continue
 		}
 		ok, err := added(t.q.Exec(t.ctx, `INSERT INTO design_members (machine_id, project_id, person_email, role, granted_by, granted_at, expires_at, via_invite)
@@ -347,7 +367,11 @@ func (t *txn) importProject(spaceID string, p GwProject, teams map[string]string
 	}
 	for _, g := range p.Teams {
 		team := teams[g.Team]
-		if team == "" || rank(g.Role) < 0 {
+		if team == "" {
+			continue
+		}
+		if !grantable(g.Role) {
+			pr.Refused++
 			continue
 		}
 		ok, err := added(t.q.Exec(t.ctx, `INSERT INTO design_team_grants (machine_id, project_id, team_id, role, can_share, granted_by, granted_at, expires_at)
@@ -360,6 +384,10 @@ func (t *txn) importProject(spaceID string, p GwProject, teams map[string]string
 		}
 	}
 	for _, r := range p.Requests {
+		if !grantable(r.Level) || !uuidRe.MatchString(r.ID) {
+			pr.Refused++
+			continue
+		}
 		ok, err := added(t.q.Exec(t.ctx, `INSERT INTO design_requests (id, machine_id, project_id, person_email, level, message, status, decided_by, decided_at, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`, r.ID, key, p.ID, normEmail(r.Email), r.Level, r.Message, r.Status, r.DecidedBy, r.DecidedAt, r.CreatedAt))
 		if err != nil {
@@ -370,6 +398,10 @@ func (t *txn) importProject(spaceID string, p GwProject, teams map[string]string
 		}
 	}
 	for _, v := range p.Invites {
+		if !grantable(v.Role) || !hexToken.MatchString(v.TokenHash) {
+			pr.Refused++
+			continue
+		}
 		ok, err := added(t.q.Exec(t.ctx, `INSERT INTO design_invites (id, machine_id, project_id, token_hash, title, role, role_ttl_ms, expires_at, max_uses, uses, revoked_at, created_by, created_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`, v.ID, key, p.ID, v.TokenHash, v.Title, v.Role, v.RoleTTL, v.ExpiresAt, v.MaxUses, v.Uses, v.RevokedAt, v.CreatedBy, v.CreatedAt))
 		if err != nil {
@@ -383,6 +415,10 @@ func (t *txn) importProject(spaceID string, p GwProject, teams map[string]string
 		version := l.Version
 		if version == "" {
 			version = "latest"
+		}
+		if (l.Rights != roleView && l.Rights != roleComment) || (version != "latest" && version != "pinned") || !hexToken.MatchString(l.TokenHash) {
+			pr.Refused++
+			continue
 		}
 		// The gateway's sealed address is its own key's: the hub cannot open it, so the link is kept without one (it opens
 		// as before; it cannot be copied again, a new link can).
@@ -416,6 +452,12 @@ func (t *txn) importProject(spaceID string, p GwProject, teams map[string]string
 	})
 }
 
+// grantable is a role a person, a team or an invite may be given: not «owner», which only the project's row says.
+func grantable(role string) bool { return rank(role) >= 0 && role != roleOwner }
+
+// hexToken is a token's hash as both the gateway and the hub keep it: sha256, hex.
+var hexToken = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
 func logActor(by string) string {
 	if by == "" {
 		return "hub"
@@ -447,8 +489,9 @@ func (s *Service) spaceMachineRows(ctx context.Context, spaceID string) ([]space
 	return out, rows.Err()
 }
 
-// gatewayTeams maps every gateway team the projects name to a hub team: a named one, else the «general» team of the
-// space whose slug is the team's or <team>-team.
+// gatewayTeams maps every gateway team the projects name to a hub team: the one named (by the operator, so it may be a
+// team of another space of the hub), else a team of the target space itself: the one whose slug is the gateway team's,
+// or the «general» team when the space's slug is the team's or <team>-team. Nothing else of the hub is looked at.
 func (s *Service) gatewayTeams(ctx context.Context, spaceID string, projects []GwProject, named map[string]string) (map[string]string, []string, error) {
 	want := map[string]bool{}
 	for _, p := range projects {
@@ -462,6 +505,10 @@ func (s *Service) gatewayTeams(ctx context.Context, spaceID string, projects []G
 	out := map[string]string{}
 	var notes []string
 	q := s.db.S().Q()
+	var spaceSlug string
+	if err := q.QueryRow(ctx, `SELECT slug FROM spaces WHERE id = ?`, spaceID).Scan(&spaceSlug); err != nil {
+		return nil, nil, err
+	}
 	for _, team := range sortedKeys(want) {
 		if id := named[team]; id != "" {
 			var n int
@@ -474,11 +521,14 @@ func (s *Service) gatewayTeams(ctx context.Context, spaceID string, projects []G
 			out[team] = id
 			continue
 		}
+		slug := team
+		if spaceSlug == team || spaceSlug == team+"-team" {
+			slug = "general"
+		}
 		var id string
-		err := q.QueryRow(ctx, `SELECT t.id FROM teams t JOIN spaces s ON s.id = t.space_id WHERE s.slug IN (?, ?) AND t.slug = 'general' ORDER BY s.slug LIMIT 1`,
-			team, team+"-team").Scan(&id)
+		err := q.QueryRow(ctx, `SELECT id FROM teams WHERE space_id = ? AND slug = ?`, spaceID, slug).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
-			notes = append(notes, "gateway team "+team+" has no hub team: its projects are personal, its grants are left out")
+			notes = append(notes, "gateway team "+team+" has no team in the space (name one in HUB_DESIGN_IMPORT_TEAMS): its projects are personal, its grants are left out")
 			continue
 		}
 		if err != nil {

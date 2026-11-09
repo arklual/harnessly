@@ -21,7 +21,8 @@ func gatewayFixture(r *spaceRig) GatewayData {
 	return GatewayData{
 		Projects: []GwProject{
 			{ID: "fresh", Owner: r.ownerU.Email, OwnerName: "Owner", HomeTeam: "team", TeamLevel: roleView, Title: "Fresh", CreatedAt: 1,
-				Members:  []GwMember{{Email: r.mateU.Email, Role: roleEdit, GrantedBy: r.ownerU.Email, GrantedAt: 2}, {Email: r.ownerU.Email, Role: roleOwner}},
+				Members: []GwMember{{Email: r.mateU.Email, Role: roleEdit, GrantedBy: r.ownerU.Email, GrantedAt: 2}, {Email: r.ownerU.Email, Role: roleOwner},
+					{Email: r.strangeU.Email, Role: roleOwner}},
 				Teams:    []GwTeamGrant{{Team: "team", Role: roleComment, GrantedBy: r.ownerU.Email, GrantedAt: 2}},
 				Requests: []GwRequest{{ID: "22222222-2222-4222-8222-222222222222", Email: r.strangeU.Email, Level: roleView, Status: "open", CreatedAt: 3}},
 				Invites:  []GwInvite{{ID: "33333333-3333-4333-8333-333333333333", TokenHash: strings.Repeat("b", 64), Role: roleView, ExpiresAt: 9e12, CreatedBy: r.ownerU.Email, CreatedAt: 3}},
@@ -84,8 +85,11 @@ func TestGatewayImportMovesOnceAndKeepsTheHubs(t *testing.T) {
 	for _, p := range dry.Projects {
 		got[p.ID] = p
 	}
-	if f := got["fresh"]; f.Outcome != "imported" || f.Members != 1 || f.Teams != 1 || f.Requests != 1 || f.Invites != 1 || f.Links != 1 || f.Extras != 2 || f.Machine != r.owner.ID {
+	if f := got["fresh"]; f.Outcome != "imported" || f.Members != 1 || f.Teams != 1 || f.Requests != 1 || f.Invites != 1 || f.Links != 1 || f.Extras != 2 || (f.Machine != r.owner.ID && f.Machine != runner.ID && f.Machine != devOwner.ID) {
 		t.Fatalf("dry run of a new project: %+v", f)
+	}
+	if got["fresh"].Refused != 1 {
+		t.Fatalf("a grant of «owner» taken: %+v", got["fresh"])
 	}
 	if got["known"].Outcome != "merged" || got["known"].Members != 1 || got["theirs"].Outcome != "kept" || got["theirs"].Members != 0 ||
 		got["Not An Id"].Outcome != "skipped" || got["solo"].Outcome != "imported" {
@@ -170,4 +174,29 @@ func mustProject(t *testing.T, tx *txn, id string) *project {
 		t.Fatal(err)
 	}
 	return p
+}
+
+func TestGatewayTeamsStayInTheSpaceUnlessNamed(t *testing.T) {
+	ctx := context.Background()
+	r := newSpaceRig(t, true)
+	st := r.db.S()
+	other := store.Space{Slug: "ticksly", Name: "Other", CreatedBy: r.ownerU.ID}
+	if err := st.CreateSpace(ctx, &other); err != nil {
+		t.Fatal(err)
+	}
+	foreign := store.Team{SpaceID: other.ID, Slug: "general", Name: "General"}
+	if err := st.CreateTeam(ctx, &foreign); err != nil {
+		t.Fatal(err)
+	}
+	projects := []GwProject{{ID: "p", HomeTeam: "ticksly"}}
+	got, notes, err := r.svc.gatewayTeams(ctx, r.owner.SpaceID, projects, nil)
+	if err != nil || got["ticksly"] != "" || len(notes) != 1 {
+		t.Fatalf("a team of another space taken by its slug: %v %v %v", got, notes, err)
+	}
+	if got, _, err := r.svc.gatewayTeams(ctx, r.owner.SpaceID, projects, map[string]string{"ticksly": foreign.ID}); err != nil || got["ticksly"] != foreign.ID {
+		t.Fatalf("a named team: %v %v", got, err)
+	}
+	if maskEmail("se.chernyshev@ticksly.ru") != "s…@ticksly.ru" {
+		t.Fatal(maskEmail("se.chernyshev@ticksly.ru"))
+	}
 }
