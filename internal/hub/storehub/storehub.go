@@ -39,13 +39,14 @@ const machineCache = 30 * time.Second
 type Machines interface {
 	MachineByID(ctx context.Context, id string) (store.Machine, error)
 	SpaceBySlug(ctx context.Context, slug string) (store.Space, error)
+	MachinesBySpace(ctx context.Context, spaceID string) ([]store.Machine, error)
 }
 
 // Admit checks a machine's signed request for a session (link.Dialer.AdmitStore).
 type Admit func(r *http.Request) (store.Machine, error)
 
 // Grant is what a machine may do with one recorded design project: see it (its files come to the machine), edit it.
-type Grant struct{ See, Edit bool }
+type Grant struct{ See, Edit, Own bool }
 
 // Design is the hub's design access as the store needs it (HRN-880): a machine's copy of its space's library holds only
 // the projects its person has a role in, and takes writes only to those they may edit; a project's owner file reaching
@@ -347,11 +348,19 @@ func (s *Store) filter(ctx context.Context, m store.Machine, acc *filestore.Acce
 			return true
 		}
 		g, known := view[id]
-		return !known || g.Edit
+		if !known {
+			return true
+		}
+		// Who owns a recorded project is the hub's word; its owner file changes only with the owner.
+		if strings.EqualFold(p, id+"/"+filestore.OwnerFile) {
+			return g.Own
+		}
+		return g.Edit
 	}
 	room := acc.Room
 	acc.Committed = func(ctx context.Context, e filestore.Entry) {
 		id, ok := projectOf(e.Path)
+		// Only a real project id records a project (lower case, as the hub keeps it).
 		if !ok || e.Deleted || e.Path != id+"/"+filestore.OwnerFile {
 			return
 		}
@@ -368,6 +377,27 @@ func (s *Store) filter(ctx context.Context, m store.Machine, acc *filestore.Acce
 func (s *Store) record(ctx context.Context, m store.Machine, room, project, sha string) {
 	rs, err := s.srv.Room(ctx, room)
 	if err != nil {
+		return
+	}
+	// Only a new project is recorded from its owner file: one whose every revision so far came from this machine. An
+	// owner file written into a folder others already filled (a kit, a project made before access) takes nothing over.
+	// Revisions carry the machine's name, so a name another machine of the space shares proves nothing: such a
+	// machine records no project from the store.
+	mates, err := s.db.MachinesBySpace(ctx, m.SpaceID)
+	if err != nil {
+		return
+	}
+	for _, o := range mates {
+		if o.ID != m.ID && strings.EqualFold(memberName(o), memberName(m)) {
+			s.log.Warn("store: a machine whose name is not unique in the space records no project", "project", project, "machine", m.ID)
+			return
+		}
+	}
+	others, err := rs.WrittenByOthers(ctx, project+"/", memberName(m))
+	if err != nil || others {
+		if others {
+			s.log.Warn("store: an owner file over others' files does not record the project", "project", project, "machine", m.ID)
+		}
 		return
 	}
 	f, err := rs.OpenBlob(ctx, sha)
@@ -432,12 +462,13 @@ func (s *Store) forgetViews(string) {
 }
 
 // projectOf is the project folder a library path is in; false for a path at the top (the shelves).
+// The id is lower case, as the hub keeps it: on a filesystem that ignores case, `Secret/` is the folder `secret/`.
 func projectOf(p string) (string, bool) {
 	id, rest, ok := strings.Cut(p, "/")
 	if !ok || rest == "" || strings.HasPrefix(id, ".") {
 		return "", false
 	}
-	return id, true
+	return strings.ToLower(id), true
 }
 
 // memberName is how a machine is written into the revisions: its name, else its id.

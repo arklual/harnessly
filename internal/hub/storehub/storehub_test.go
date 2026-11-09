@@ -32,6 +32,16 @@ func (f fakeMachines) MachineByID(_ context.Context, id string) (store.Machine, 
 	return m, nil
 }
 
+func (f fakeMachines) MachinesBySpace(_ context.Context, space string) ([]store.Machine, error) {
+	var out []store.Machine
+	for _, m := range f {
+		if m.SpaceID == space {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
 func (f fakeMachines) SpaceBySlug(context.Context, string) (store.Space, error) {
 	return store.Space{}, store.ErrNotFound
 }
@@ -65,7 +75,7 @@ func (d *fakeDesign) RecordFromStore(_ context.Context, m store.Machine, project
 		if d.view[id] == nil {
 			d.view[id] = map[string]Grant{}
 		}
-		d.view[id][project] = Grant{See: id == m.ID, Edit: id == m.ID}
+		d.view[id][project] = Grant{See: id == m.ID, Edit: id == m.ID, Own: id == m.ID}
 	}
 	return true, nil
 }
@@ -88,7 +98,7 @@ func TestTheStoreFiltersTheDesignLibraryByRole(t *testing.T) {
 		"mate":  {ID: "mate", Name: "vm-mate", SpaceID: "sp1"},
 	}
 	design := &fakeDesign{view: map[string]map[string]Grant{
-		"owner": {"secret": {See: true, Edit: true}},
+		"owner": {"secret": {See: true, Edit: true, Own: true}},
 		"mate":  {"secret": {See: false}},
 	}}
 	next := "owner"
@@ -145,6 +155,18 @@ func TestTheStoreFiltersTheDesignLibraryByRole(t *testing.T) {
 		t.Fatalf("a write to a project the person has no role in: %v", err)
 	}
 
+	// Case does not get around the filter: on a filesystem that ignores it, Secret/ is secret/.
+	if err := put(mate, "Secret/project/Main.dc.html", "sneak"); !errors.Is(err, filesync.ErrRefused) {
+		t.Fatalf("a write under another case of a closed project: %v", err)
+	}
+	// An owner file written into a project others filled takes nothing over.
+	if err := put(mate, "open/.owner.json", `{"v":2,"user":"x","name":"Mate","person":"mate@example.com","private":true}`); err != nil {
+		t.Fatal(err)
+	}
+	if len(design.recorded) != 0 {
+		t.Fatalf("an owner file over another machine's files recorded the project: %v", design.recorded)
+	}
+
 	// A new project: its owner file reaches the store first and the hub records it; the mate's machine stops seeing it.
 	ownerFile := `{"v":2,"user":"coder","name":"Owner","person":"owner@example.com","private":true}`
 	if err := put(owner, "fresh/.owner.json", ownerFile); err != nil {
@@ -172,5 +194,14 @@ func TestTheStoreFiltersTheDesignLibraryByRole(t *testing.T) {
 	snap, err := owner.Snapshot(ctx, "secret/", ch2.Rev)
 	if err != nil || len(snap.Entries) != 1 || snap.Entries[0].Sha != hex.EncodeToString(sum[:]) {
 		t.Fatalf("snapshot %+v %v", snap, err)
+	}
+}
+
+func TestProjectOfIsCaseFolded(t *testing.T) {
+	if id, ok := projectOf("P/project/x.html"); !ok || id != "p" {
+		t.Fatalf("projectOf: %q %v", id, ok)
+	}
+	if _, ok := projectOf(".folders/abc.json"); ok {
+		t.Fatal("a shelf counted as a project")
 	}
 }

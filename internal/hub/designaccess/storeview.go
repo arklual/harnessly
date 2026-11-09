@@ -11,6 +11,8 @@ import (
 // (its files come to the machine) and edit it (the machine's writes to it are taken).
 type StoreGrant struct {
 	See, Edit bool
+	// Own: the machine's person owns the project; only then may the machine change its owner file.
+	Own bool
 }
 
 // StoreView is the store's filter for a machine: per recorded project of its space, what the machine's person — the
@@ -38,6 +40,7 @@ func (s *Service) StoreView(ctx context.Context, m store.Machine) (map[string]St
 			}
 			g.See = f.Role != ""
 			g.Edit = rank(f.Role) >= rank(roleEdit)
+			g.Own = f.Role == roleOwner
 		}
 		out[p.ID] = g
 	}

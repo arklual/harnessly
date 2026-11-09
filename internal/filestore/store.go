@@ -139,7 +139,22 @@ func (s *Store) Changes(ctx context.Context, since int64, limit int) (Changes, e
 	return s.meta.Changes(ctx, since, limit)
 }
 
-// History lists the revisions of one path, newest first.
+// HistoryUnder is the revisions under a folder (prefix ends in "/"; "" for the whole room), newest first.
+func (s *Store) HistoryUnder(ctx context.Context, prefix string, limit int) ([]Entry, error) {
+	if prefix != "" && (!strings.HasSuffix(prefix, "/") || !SafeRel(strings.TrimSuffix(prefix, "/"))) {
+		return nil, ErrBadRequest
+	}
+	return s.meta.HistoryUnder(ctx, prefix, limit)
+}
+
+// WrittenByOthers tells whether a path under a folder, in any letter case, has a revision from another member.
+func (s *Store) WrittenByOthers(ctx context.Context, prefix, member string) (bool, error) {
+	if !strings.HasSuffix(prefix, "/") || !SafeRel(strings.TrimSuffix(prefix, "/")) {
+		return false, ErrBadRequest
+	}
+	return s.meta.WrittenByOthers(ctx, prefix, member)
+}
+
 // Snapshot is a folder (prefix ends in "/") as it was at revision at, without the paths deleted by then.
 func (s *Store) Snapshot(ctx context.Context, prefix string, at int64) (Snapshot, error) {
 	out := Snapshot{At: at, Entries: []Entry{}}
@@ -158,6 +173,7 @@ func (s *Store) Snapshot(ctx context.Context, prefix string, at int64) (Snapshot
 	return out, nil
 }
 
+// History lists the revisions of one path, newest first.
 func (s *Store) History(ctx context.Context, path string, limit int) ([]Entry, error) {
 	return s.meta.History(ctx, path, limit)
 }

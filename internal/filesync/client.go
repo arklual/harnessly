@@ -234,6 +234,21 @@ func (c *Client) History(ctx context.Context, path string) ([]filestore.Entry, e
 	return out, json.NewDecoder(resp.Body).Decode(&out)
 }
 
+// HistoryUnder is the newest revisions of the paths under a folder (prefix ends in "/"; "" for the whole collection).
+func (c *Client) HistoryUnder(ctx context.Context, prefix string, limit int) ([]filestore.Entry, error) {
+	q := url.Values{"prefix": {prefix}, "limit": {strconv.Itoa(limit)}}
+	resp, err := c.do(ctx, http.MethodGet, "/history?"+q.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, failure(resp)
+	}
+	var out []filestore.Entry
+	return out, json.NewDecoder(resp.Body).Decode(&out)
+}
+
 // Snapshot is a folder (prefix ends in "/") as it was at a revision.
 func (c *Client) Snapshot(ctx context.Context, prefix string, at int64) (filestore.Snapshot, error) {
 	var out filestore.Snapshot

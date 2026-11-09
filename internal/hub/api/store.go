@@ -47,7 +47,7 @@ func (v designView) StoreView(ctx context.Context, m store.Machine) (map[string]
 	}
 	out := make(map[string]storehub.Grant, len(view))
 	for id, g := range view {
-		out[id] = storehub.Grant{See: g.See, Edit: g.Edit}
+		out[id] = storehub.Grant{See: g.See, Edit: g.Edit, Own: g.Own}
 	}
 	return out, nil
 }

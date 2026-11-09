@@ -360,6 +360,10 @@ func (s *Server) current(w http.ResponseWriter, r *http.Request, c caller) {
 }
 
 func (s *Server) history(w http.ResponseWriter, r *http.Request, c caller) {
+	if q := r.URL.Query(); q.Has("prefix") {
+		s.historyUnder(w, r, c, q.Get("prefix"))
+		return
+	}
 	p := r.URL.Query().Get("path")
 	if !c.store.policy.Synced(p) {
 		http.Error(w, "bad path", http.StatusBadRequest)
@@ -375,6 +379,30 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request, c caller) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// historyUnder is ?prefix=<folder>/ (or "" for the room): the newest revisions of the paths under it, up to ?limit.
+func (s *Server) historyUnder(w http.ResponseWriter, r *http.Request, c caller, prefix string) {
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	out, err := c.store.HistoryUnder(r.Context(), prefix, limit)
+	if errors.Is(err, ErrBadRequest) {
+		http.Error(w, "prefix must be a folder ending in /", http.StatusBadRequest)
+		return
+	}
+	if err != nil {
+		http.Error(w, "cannot read", http.StatusInternalServerError)
+		return
+	}
+	kept := out[:0:0]
+	for _, e := range out {
+		if c.acc.sees(e.Path) {
+			kept = append(kept, e)
+		}
+	}
+	writeJSON(w, http.StatusOK, kept)
 }
 
 // snapshot is a folder as it was at a revision (?prefix=<folder>/&at=<rev>): what a design's history shows and what
