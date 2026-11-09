@@ -55,6 +55,9 @@ type Deps struct {
 	// machine's: its access rows are found under whichever machine of the space recorded it first, and a change of
 	// them reaches the snapshot of every machine of the space.
 	Shared bool
+	// View reads a project from the hub's store for a guest link (HRN-881, internal/hub/designview); nil asks the
+	// machine as before.
+	View Viewer
 }
 
 type Service struct {
@@ -70,6 +73,7 @@ type Service struct {
 	seal        *sealer
 	notice      Notice
 	shared      bool
+	view        Viewer
 
 	mu       sync.Mutex
 	serving  map[string]bool   // machines whose agent serves design-access
@@ -89,7 +93,7 @@ type dayCount struct {
 func New(d Deps) *Service {
 	s := &Service{
 		db: d.DB, reg: d.Reg, log: d.Log, now: d.Now, hubURL: strings.TrimRight(d.HubURL, "/"), platformAPI: d.PlatformAPI,
-		transport: d.Transport, seal: newSealer(d.LinkKey), notice: d.Notice, shared: d.Shared,
+		transport: d.Transport, seal: newSealer(d.LinkKey), notice: d.Notice, shared: d.Shared, view: d.View,
 		serving: map[string]bool{}, prefixes: map[string]string{}, timers: map[string]*time.Timer{},
 		events: map[string]*dayCount{}, tokens: map[string]cachedToken{}, budget: newBudget(),
 	}

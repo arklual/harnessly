@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/buildinfo"
 	"github.com/ly-solutions/harnessly/internal/hub/config"
 	"github.com/ly-solutions/harnessly/internal/hub/designaccess"
+	"github.com/ly-solutions/harnessly/internal/hub/designview"
 	"github.com/ly-solutions/harnessly/internal/hub/dist"
 	"github.com/ly-solutions/harnessly/internal/hub/docs"
 	"github.com/ly-solutions/harnessly/internal/hub/env"
@@ -347,6 +349,12 @@ func New(o Options) (*Hub, error) {
 	}
 	if h.Store != nil {
 		px.UseUploads(h.Store)
+		// HRN-881: guest links read their projects from the store, put into folders of the hub; no machine takes part.
+		st := h.Store
+		h.Design.UseView(designview.New(designview.Options{
+			Rooms: func(ctx context.Context, spaceID string) (designview.Room, error) { return st.DesignRoom(ctx, spaceID) },
+			Dir:   filepath.Join(cfg.DataDir, "design-view"), GuestApp: o.Workspace, Log: log,
+		}))
 	}
 
 	var page http.Handler

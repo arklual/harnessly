@@ -67,6 +67,9 @@ const storeRevZeros = "000000000000000000000000"
 // StoreRevID is the version id of a store revision.
 func StoreRevID(rev int64) string { return fmt.Sprintf("%040x", rev) }
 
+// StoreRevOf reads a version id made by StoreRevID: the store's revision, false for a version of git.
+func StoreRevOf(id string) (int64, bool) { return storeRevOf(id) }
+
 // storeRevOf reads a version id made by StoreRevID.
 func storeRevOf(id string) (int64, bool) {
 	if len(id) != 40 || !strings.HasPrefix(id, storeRevZeros) {

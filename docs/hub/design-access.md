@@ -34,6 +34,15 @@ The share host is a separate origin so a guest page never runs next to the hub's
 (`hubproto.OpDesignPublicToken`) and fetches the project's public files with it; the hub never signs those tokens and a
 token opens only that project.
 
+A project in the hub's store (docs/hub/store.md) is read from the store instead, and no machine takes part: the hub
+puts the revision into a folder of its own (`<data>/design-view`: each blob read from the store once and linked into
+every revision that has it) and answers with the runtime's own code for a guest read. A live link shows the project's
+newest revision, a pinned one the store revision it was made at (`0000…<rev>` in hex); the owner's machine is asked
+only whether the apps allow a link, when it is on. `/s/<token>/version` is the version the link shows, and
+`/s/<token>/events` streams `event: rev` each time a live link's project gets a newer revision (the guest page loads
+the board again); a pinned link answers `204` there. The machine is still read for a project the store has nothing of
+yet, and for a link pinned to a version of git made before the move.
+
 ## A machine of a closed cluster
 
 An observe link (`AGENT_HUB_OBSERVE_FILE`) changes nothing of its machine, so by default it refuses the design

@@ -48,7 +48,7 @@ const (
 )
 
 var (
-	guestRoute = regexp.MustCompile(`^/s/([^/]+)(?:/(index\.json|comments|seen|m/(video\.mp4|video-9x16\.mp4|deck\.pdf)|f/(.+)|app/(.+))|/)?$`)
+	guestRoute = regexp.MustCompile(`^/s/([^/]+)(?:/(index\.json|comments|seen|version|events|m/(video\.mp4|video-9x16\.mp4|deck\.pdf)|f/(.+)|app/(.+))|/)?$`)
 	rangeRe    = regexp.MustCompile(`^bytes=\d*-\d*(?:\s*,\s*\d*-\d*){0,7}$`)
 	scriptRe   = regexp.MustCompile(`(?is)<script\b([^>]*)>(.*?)</script\s*>`)
 	srcAttrRe  = regexp.MustCompile(`(?i)(?:^|\s)src\s*=`)
@@ -142,8 +142,17 @@ func (s *Service) guestToken(ctx context.Context, machine string, req hubproto.D
 // errRuntime is the machine answering what the hub did not ask for: a guest gets «the owner's machine is unavailable».
 var errRuntime = errors.New("machine answer out of scope")
 
-// fetch reads design-public/<project>/<sub> of the machine with a token of the given scope.
+// fetch reads design-public/<project>/<sub>: from the hub's store when it has the project (HRN-881), else from the
+// machine with a token of the given scope.
 func (s *Service) fetch(ctx context.Context, machine string, req hubproto.DesignPublicTokenRequest, segs []string, r *http.Request, pass ...string) (*http.Response, error) {
+	if res, done, err := s.fromStore(ctx, machine, req, segs, r, pass); done {
+		return res, err
+	}
+	return s.machineFetch(ctx, machine, req, segs, r, pass...)
+}
+
+// machineFetch reads design-public/<project>/<sub> of the machine through its tunnel.
+func (s *Service) machineFetch(ctx context.Context, machine string, req hubproto.DesignPublicTokenRequest, segs []string, r *http.Request, pass ...string) (*http.Response, error) {
 	tok, err := s.guestToken(ctx, machine, req)
 	if err != nil {
 		return nil, err
@@ -358,7 +367,7 @@ func (s *Service) serveGuest(w http.ResponseWriter, r *http.Request) {
 	case g.app != "":
 		g.section = "app"
 	}
-	g.asJSON = g.section == "comments" || g.section == "seen" || g.section == "index.json"
+	g.asJSON = g.section == "comments" || g.section == "seen" || g.section == "index.json" || g.section == "version" || g.section == "events"
 	allow := "GET"
 	switch g.section {
 	case "comments":
@@ -462,6 +471,10 @@ func (s *Service) serveGuest(w http.ResponseWriter, r *http.Request) {
 		err = s.guestApp(w, r, g)
 	case "m":
 		err = s.guestMedia(w, r, g)
+	case "version":
+		err = s.guestVersion(w, r, g)
+	case "events":
+		err = s.guestEvents(w, r, g)
 	case "comments":
 		err = s.guestComments(w, r, g, t)
 	case "seen":

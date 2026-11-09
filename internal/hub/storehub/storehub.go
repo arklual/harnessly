@@ -209,6 +209,12 @@ func (s *Store) PutBlob(ctx context.Context, spaceID, kind, sha string, r io.Rea
 	return s.blobs.Put(ctx, s.Room(spaceID, kind), sha, r)
 }
 
+// DesignRoom is a space's design collection as the hub reads it itself (HRN-881): the views of the projects that no
+// machine serves.
+func (s *Store) DesignRoom(ctx context.Context, spaceID string) (*filestore.Store, error) {
+	return s.srv.Room(ctx, s.Room(spaceID, filestore.KindDesign))
+}
+
 // Room is the room of a space's collection.
 func (s *Store) Room(spaceID, kind string) string {
 	if spaceID != "" && spaceID == s.legacy {
