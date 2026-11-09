@@ -5,11 +5,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/filestore"
+	"github.com/ly-solutions/harnessly/internal/hub/history"
+	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
 
 // HRN-879: what a person attaches is put into the hub's store by its sha256 and named by the machine's upload id; the
@@ -78,7 +82,19 @@ func TestWorkspaceReadsTheHandedOverFilesFromTheHub(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := "/agents/api/acme/uploads/delivered/"
-	q := "?machine=" + w.home + "&type=application/pdf&name=" + url.QueryEscape("отчёт.pdf") + "&path=/home/u/report.pdf"
+	q := "?machine=" + w.home + "&type=application/pdf&path=/home/u/report.pdf"
+	// In the store, but in none of the person's chats: the machine answers, as for a file the hub has not got.
+	if r := w.owner.Do("GET", base+sha+q, nil); r.Code != 307 {
+		t.Fatalf("a file no chat of the person shows: %s", r)
+	}
+	turn := `{"type":"feed_reset","turns":[{"id":"c:t1#0","startedAt":1,"endedAt":2,"status":"done","outputs":[` +
+		`{"kind":"delivery","op":"created","title":"отчёт.pdf","ref":"/home/u/report.pdf","sha256":"` + sha + `"}]}],` +
+		`"entries":[],"beforeTurnId":null}`
+	if err := history.ApplyBackfill(context.Background(), w.s.DB, history.Owner{MachineID: w.home, UserID: w.owner.ID},
+		hubproto.HistoryBackfill{Ch: "conv:tab-a", Events: []json.RawMessage{json.RawMessage(turn)}}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	q = "?machine=" + w.home + "&type=application/pdf&name=" + url.QueryEscape("отчёт.pdf") + "&path=/home/u/report.pdf"
 	r := w.owner.Do("GET", base+sha+q, nil)
 	if r.Code != 200 || string(r.Body) != string(pdf) || r.Header.Get("Content-Type") != "application/pdf" || !strings.HasPrefix(r.Header.Get("Content-Disposition"), "inline") {
 		t.Fatalf("the file from the hub: %s %v", r, r.Header)

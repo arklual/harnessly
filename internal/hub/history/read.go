@@ -239,3 +239,20 @@ func TurnEntries(ctx context.Context, db *store.DB, userID, conv, turn string, m
 	}
 	return machine, out, rows.Err()
 }
+
+// Delivered tells whether a file with this sha256 was handed over in one of the person's chats on the machine, as the
+// hub's copy has it: the space's `files` collection is the machines', and a person reads from it only what their own
+// chats show them.
+func Delivered(ctx context.Context, db *store.DB, userID, machineID, sha string) (bool, error) {
+	if len(sha) != 64 || strings.Trim(sha, "0123456789abcdef") != "" {
+		return false, nil
+	}
+	var one int
+	err := db.QueryRow(ctx, `SELECT 1 FROM history_turns t JOIN history_conversations c ON c.machine_id = t.machine_id AND c.conv_id = t.conv_id
+		WHERE t.machine_id = ? AND c.owner_id = ? AND c.deleted_at IS NULL AND t.body LIKE ? LIMIT 1`,
+		machineID, userID, `%"sha256":"`+sha+`"%`).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}

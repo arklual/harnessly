@@ -16,6 +16,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
+	"github.com/ly-solutions/harnessly/internal/hub/history"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
@@ -153,7 +154,10 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 		http.Redirect(w, r, target, http.StatusTemporaryRedirect)
 	case kind == "delivered" && (r.Method == http.MethodGet || r.Method == http.MethodHead):
 		q := r.URL.Query()
-		if ok, _ := u.HasBlob(ctx, m.SpaceID, filestore.KindFiles, name); ok && filestore.ValidSha(name) {
+		// Only a file the person's own chats show: the collection is the space's machines', not the person's. Anything
+		// else is the machine's to answer, the same way as a file the hub has not got.
+		mine, _ := history.Delivered(ctx, s.db, p.User.ID, m.ID, name)
+		if ok, _ := u.HasBlob(ctx, m.SpaceID, filestore.KindFiles, name); mine && ok {
 			kind := q.Get("type")
 			if q.Get("download") == "1" {
 				kind = "" // a download is never shown in the page

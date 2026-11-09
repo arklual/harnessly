@@ -52,6 +52,8 @@ A ref is the person's own: what one person names never decides what another read
 A file the agent hands over (`deliver_file`, `harnessly deliver`) is put by the runtime of a hub's machine into the
 space's `files` collection by its sha256, up to 64 MB, in the background. The chat's card saves it from
 `GET uploads/delivered/<sha256>?path=&type=&name=&download=1`; one the hub has not got is redirected to the machine's
-own `file-preview` of the path, where the machine checks the person again.
+own `file-preview` of the path, where the machine checks the person again. The collection is the space's machines', so
+the hub serves a file only when one of the person's own chats on that machine shows its sha256; anything else gets the
+same redirect.
 
 The page is told whether to do this by `centralUploads` in its settings (true when the hub has a store).
