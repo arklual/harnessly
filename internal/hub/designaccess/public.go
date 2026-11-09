@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
@@ -748,9 +749,20 @@ func (s *Service) guestFile(w http.ResponseWriter, r *http.Request, g guestReq) 
 	h.Set("Content-Type", safeType(res.Header.Get("Content-Type")))
 	h.Set("Content-Security-Policy", "sandbox allow-scripts allow-popups allow-forms allow-modals; default-src 'self' https: data: blob: 'unsafe-inline' 'unsafe-eval'; frame-ancestors "+s.shareURL)
 	h.Set("Access-Control-Allow-Origin", "*")
-	h.Set("Cache-Control", "private, max-age=30")
+	h.Set("Cache-Control", guestCache(g, "private, max-age=30"))
 	passEncoding(h, res)
 	return copyBody(w, res, maxFile, false)
+}
+
+// guestCache is how long a guest's browser keeps a file of the link: a link pinned to a store revision reads contents
+// that never change (HRN-881), so they are kept for good; anything else for a moment, as before.
+func guestCache(g guestReq, other string) string {
+	if g.l.Version == "pinned" {
+		if _, ok := design.StoreRevOf(g.scope().Rev); ok {
+			return "private, max-age=31536000, immutable"
+		}
+	}
+	return other
 }
 
 func (s *Service) guestApp(w http.ResponseWriter, r *http.Request, g guestReq) error {
@@ -816,7 +828,7 @@ func (s *Service) guestMedia(w http.ResponseWriter, r *http.Request, g guestReq)
 	h.Set("Accept-Ranges", "bytes")
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Content-Security-Policy", "default-src 'none'")
-	h.Set("Cache-Control", "private, max-age=60")
+	h.Set("Cache-Control", guestCache(g, "private, max-age=60"))
 	if g.media == "deck.pdf" {
 		h.Set("Content-Disposition", `inline; filename="deck.pdf"`)
 	}

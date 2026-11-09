@@ -42,6 +42,19 @@ only whether the apps allow a link, when it is on. `/s/<token>/version` is the v
 `/s/<token>/events` streams `event: rev` each time a live link's project gets a newer revision (the guest page loads
 the board again); a pinned link answers `204` there. The machine is still read for a project the store has nothing of
 yet, and for a link pinned to a version of git made before the move.
+A file of a link pinned to a store revision never changes, so the guest's browser keeps it for good
+(`Cache-Control: private, max-age=31536000, immutable`); the guest page's own assets are hashed and kept the same way.
+
+### The team's read and edit through the hub
+
+Under any machine of the space the person may open (it only names the space; it may be off, and so may the
+author's), `<platform api>/design/store/<project>/` reads and writes the project in the store with the person's role
+from the hub's tables: `head` (`{version, rev}`), `events` (the same stream as a live link), `index.json` and
+`f/<path>` (the boards at the newest revision, as a guest link reads them), and `PUT`/`DELETE file/<path>` for a file
+of the project's folder (an editor; `.owner.json` only by the owner) with `X-Store-Base`, the file's revision the edit
+was made on (`0` for a new file). A stale base answers `409 {"code":"conflict","rev":<the file's revision now>}`. The
+write is a revision of the store under the person's e-mail and the machine `hub`, and every machine of the space takes
+it as it takes any other's.
 
 ## A machine of a closed cluster
 

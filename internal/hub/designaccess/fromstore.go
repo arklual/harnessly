@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/design"
+	"github.com/ly-solutions/harnessly/internal/hub/designview"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
@@ -30,6 +31,8 @@ type Viewer interface {
 	Wait(ctx context.Context, spaceID, project string, since int64) (int64, error)
 	// Serve answers a public read of the project at a revision.
 	Serve(w http.ResponseWriter, r *http.Request, spaceID, project string, at int64, segs, pages []string, pinned bool) error
+	// Write commits a file of the project through the hub (designview.View.Write).
+	Write(ctx context.Context, spaceID, project, rel string, base int64, data []byte, author string) (designview.Written, error)
 }
 
 // UseView makes guest links read their projects from the store; it is set once, before the hub serves.
@@ -223,6 +226,13 @@ func (s *Service) guestEvents(w http.ResponseWriter, r *http.Request, g guestReq
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
+	s.streamRevs(w, r, g.m.SpaceID, g.l.Project, head)
+	return nil
+}
+
+// streamRevs is the stream «the project is at revision N» from head on: one event at once, one more each time the
+// store has a newer revision, for a few minutes, then a hint to come back.
+func (s *Service) streamRevs(w http.ResponseWriter, r *http.Request, spaceID, project string, head int64) {
 	flusher, _ := w.(http.Flusher)
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream; charset=utf-8")
@@ -239,23 +249,23 @@ func (s *Service) guestEvents(w http.ResponseWriter, r *http.Request, g guestReq
 		return true
 	}
 	if !send(head) {
-		return nil
+		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), eventsFor)
 	defer cancel()
 	for {
-		next, err := s.view.Wait(ctx, g.m.SpaceID, g.l.Project, head)
+		next, err := s.view.Wait(ctx, spaceID, project, head)
 		if err != nil && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
-			return nil
+			return
 		}
 		if ctx.Err() != nil {
 			_, _ = fmt.Fprint(w, "retry: 2000\n\n")
-			return nil
+			return
 		}
 		if next > head {
 			head = next
 			if !send(head) {
-				return nil
+				return
 			}
 		}
 	}

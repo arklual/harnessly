@@ -154,3 +154,116 @@ func TestDesignGuestLinksReadTheStoreWithTheMachineOff(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// HRN-881: the team reads and edits a project of the store through the hub with the author's machine off: the role is
+// the hub's, a write on a stale revision is refused with the file's revision now, a viewer and a non-owner touching
+// the owner file are refused, and the edit is the project's next revision, under the person who made it.
+func TestDesignTeamEditsTheStoreThroughTheHubWithTheMachineOff(t *testing.T) {
+	s := hubtest.New(t, hubtest.Env("HUB_DESIGN_SHARE_URL", "http://"+shareHost))
+	if s.Hub.Store == nil {
+		t.Skip("the hub runs without a store")
+	}
+	owner := s.SignIn("owner@example.com")
+	mate := s.SignIn("mate@example.com")
+	space, _ := owner.NewSpace("Studio")
+	owner.Join(space, mate)
+	a, _ := designMachine(t, s, owner, space)
+	created(a, "shop", "owner@example.com")
+	s.Eventually("the project recorded", func() bool { r, ok := snapshotFor(a, "owner@example.com", "shop"); return ok && r == "owner" })
+
+	ctx := context.Background()
+	room, err := s.Hub.Store.DesignRoom(ctx, space)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put := func(path, body string) int64 {
+		t.Helper()
+		sum := sha256.Sum256([]byte(body))
+		sha := hex.EncodeToString(sum[:])
+		if err := room.PutBlob(ctx, sha, bytes.NewReader([]byte(body))); err != nil {
+			t.Fatal(err)
+		}
+		e, conflict, err := room.Commit(ctx, filestore.CommitRequest{Path: path, Sha: sha, Size: int64(len(body)), Author: "owner"}, "vm-owner")
+		if err != nil || conflict {
+			t.Fatalf("commit %s: %v %v", path, err, conflict)
+		}
+		return e.Rev
+	}
+	v1 := put("shop/project/Main.dc.html", `<html><body>store v1</body></html>`)
+
+	team := "/m/" + a.MachineID + "/api/platform/access/design/shop/team"
+	if r := owner.Do("PUT", team, map[string]any{"role": "edit"}); r.Code != 200 {
+		t.Fatalf("the team made editors: %s", r)
+	}
+	a.Close()
+	s.Eventually("the machine offline", func() bool { return s.Hub.Registry.Get(a.MachineID) == nil })
+
+	base := "/m/" + a.MachineID + "/api/platform/design/store/shop"
+	var head struct{ Version int64 }
+	if r := mate.Do("GET", base+"/head", nil); r.Code != 200 {
+		t.Fatalf("head: %s", r)
+	} else if r.JSON(&head); head.Version != v1 {
+		t.Fatalf("head %d, want %d", head.Version, v1)
+	}
+	if r := mate.Do("GET", base+"/f/Main.dc.html", nil); r.Code != 200 || !strings.Contains(string(r.Body), "store v1") {
+		t.Fatalf("the mate reads the board: %s", r)
+	}
+
+	file := base + "/file/project/Main.dc.html"
+	var w struct{ Rev, Version int64 }
+	r := mate.Do("PUT", file, `<html><body>mate's edit</body></html>`, "X-Store-Base", itoa(v1))
+	if r.Code != 200 {
+		t.Fatalf("the mate's edit: %s", r)
+	}
+	r.JSON(&w)
+	if w.Rev <= v1 || w.Version != w.Rev {
+		t.Fatalf("the edit's revision %+v after %d", w, v1)
+	}
+	if r := owner.Do("GET", base+"/f/Main.dc.html", nil); r.Code != 200 || !strings.Contains(string(r.Body), "mate's edit") {
+		t.Fatalf("the owner reads the mate's edit: %s", r)
+	}
+	es, err := room.HistoryUnder(ctx, "shop/", 1)
+	if err != nil || len(es) == 0 || es[0].Author != "mate@example.com" || es[0].Machine != "hub" {
+		t.Fatalf("the revision's author: %+v %v", es, err)
+	}
+
+	// A write made on the revision before: refused, with the file's revision now.
+	var c struct {
+		Code string
+		Rev  int64
+	}
+	r = owner.Do("PUT", file, `<html><body>stale</body></html>`, "X-Store-Base", itoa(v1))
+	if r.Code != 409 {
+		t.Fatalf("a stale write: %s", r)
+	}
+	if r.JSON(&c); c.Code != "conflict" || c.Rev != w.Rev {
+		t.Fatalf("the conflict says %+v, want rev %d", c, w.Rev)
+	}
+	if r := mate.Do("PUT", file, "x", "X-Store-Base", "nope"); r.Code != 400 {
+		t.Fatalf("a write without a base: %s", r)
+	}
+	if r := mate.Do("PUT", base+"/file/.owner.json", `{"person":"mate@example.com"}`, "X-Store-Base", "0"); r.Code != 403 {
+		t.Fatalf("an editor writes the owner file: %s", r)
+	}
+	if r := mate.Do("PUT", base+"/file/..%2Fother%2Fx.html", "x", "X-Store-Base", "0"); r.Code < 400 {
+		t.Fatalf("a write outside the project: %s", r)
+	}
+
+	// The team made viewers: the mate reads and may not write.
+	if r := owner.Do("PUT", team, map[string]any{"role": "view"}); r.Code != 200 {
+		t.Fatalf("the team made viewers: %s", r)
+	}
+	if r := mate.Do("PUT", file, "x", "X-Store-Base", itoa(w.Rev)); r.Code != 403 {
+		t.Fatalf("a viewer writes: %s", r)
+	}
+	if r := mate.Do("GET", base+"/index.json", nil); r.Code != 200 || !strings.Contains(string(r.Body), "Main.dc.html") {
+		t.Fatalf("a viewer reads the boards: %s", r)
+	}
+	// Closed to the team: the project is not there for the mate.
+	if r := owner.Do("PUT", team, map[string]any{"role": nil}); r.Code != 200 {
+		t.Fatalf("the project closed to the team: %s", r)
+	}
+	if r := mate.Do("GET", base+"/head", nil); r.Code != 404 {
+		t.Fatalf("a closed project read: %s", r)
+	}
+}
