@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CELLS, startStack, type CellName, type Stack } from './stack';
@@ -91,14 +91,30 @@ interface Person {
   page: Page;
   id: string;
   errors: string[];
+  /** What a machine's own page asks of the hub's workspace and gets 404 for (see CENTRAL_ONLY). */
+  central: Set<string>;
 }
+
+/**
+ * The chat history and the move of a chat are the hub's, served on the workspace's way in only: a machine's own
+ * page runs the machine's code (its own origin in the cloud), so the hub does not hand it the person's history of
+ * every machine. Its 404 there is the answer the page expects, not a failure.
+ */
+const CENTRAL_ONLY =
+  /^\/m\/[^/]+\/api\/(platform|v2)\/(history\/(conversations|sidebar)$|chat-move\/status$)/;
+
+/** Puts a failed request of a person's page among the errors, or among the central-only answers. */
+const noteFailed = (p: Person, method: string, path: string, search: string, status: number) => {
+  if (status === 404 && CENTRAL_ONLY.test(path)) p.central.add(path.replace(/^\/m\/[^/]+/, ''));
+  else p.errors.push(`${method} ${path}${search} → ${status}`);
+};
 async function person(browser: Browser, name: string, email: string): Promise<Person> {
   const page = await (await browser.newContext()).newPage();
-  const p: Person = { name, email, page, id: '', errors: [] };
+  const p: Person = { name, email, page, id: '', errors: [], central: new Set() };
   page.on('response', (r) => {
     const u = new URL(r.url());
     if (r.status() >= 400 && (u.pathname.startsWith('/api/') || u.pathname.startsWith('/m/')))
-      p.errors.push(`${r.request().method()} ${u.pathname}${u.search} → ${r.status()}`);
+      noteFailed(p, r.request().method(), u.pathname, u.search, r.status());
   });
   page.on('pageerror', (e) => p.errors.push(`pageerror: ${e.message.slice(0, 200)}`));
   return p;
@@ -312,21 +328,26 @@ test('3. every person walks every screen of their menu', async () => {
   }
 });
 
+/** Whether the element shows up within ms (isVisible does not wait, whatever its timeout says). */
+const shows = (l: Locator, ms: number) =>
+  l.waitFor({ state: 'visible', timeout: ms }).then(
+    () => true,
+    () => false,
+  );
+
 /** The machines screen as a flat list: grouped by team, a machine sits inside a folded group. */
 async function machinesList(page: Page) {
   await page.goto(at('machines'));
+  // A member's screen has no switch: it waits for the list or the switch, whichever comes.
   const flat = page.getByRole('radio', { name: 'Списком' });
-  if (await flat.isVisible({ timeout: 10_000 }).catch(() => false)) await flat.click();
+  await shows(flat.or(page.getByText('team-box')).first(), 15_000);
+  if (await flat.isVisible()) await flat.click();
 }
 
 test('4. who sees the machine in «Машины»', async () => {
   for (const p of [owner, lead, member, plain]) {
     await machinesList(p.page);
-    const seen = await p.page
-      .getByText('team-box')
-      .first()
-      .isVisible({ timeout: 15_000 })
-      .catch(() => false);
+    const seen = await shows(p.page.getByText('team-box').first(), 15_000);
     record({
       who: p.name,
       screen: 'machines',
@@ -350,12 +371,7 @@ async function openAndWrite(p: Person) {
   const open = p.page
     .getByRole('button', { name: /^Открыть/ })
     .or(p.page.getByRole('link', { name: /^Открыть/ }));
-  if (
-    !(await open
-      .first()
-      .isVisible({ timeout: 10_000 })
-      .catch(() => false))
-  ) {
+  if (!(await shows(open.first(), 10_000))) {
     record({
       who: p.name,
       screen: 'machines',
@@ -373,8 +389,10 @@ async function openAndWrite(p: Person) {
   const rt = (await popup) ?? p.page;
   await rt.waitForLoadState('domcontentloaded');
   rt.on('response', (r) => {
-    if (r.status() >= 400)
-      p.errors.push(`runtime ${r.request().method()} ${new URL(r.url()).pathname} → ${r.status()}`);
+    if (r.status() >= 400) {
+      const u = new URL(r.url());
+      noteFailed(p, `runtime ${r.request().method()}`, u.pathname, '', r.status());
+    }
   });
   const want = stack.cell.runtimeDomain ? `${machineId}.${stack.cell.runtimeDomain}` : `/m/${machineId}/`;
   const opened = await expect
@@ -442,8 +460,17 @@ async function openAndWrite(p: Person) {
     screen: 'runtime',
     action: 'send a message',
     ok: sent && !p.errors.length,
-    detail: drain(p) || undefined,
+    detail: drain(p) || (sent ? undefined : 'the message did not show up'),
   });
+  if (p.central.size)
+    record({
+      who: p.name,
+      screen: 'runtime',
+      action: 'history and chat move: only through the workspace',
+      ok: true,
+      detail: `404 by design: ${[...p.central].sort().join(', ')}`,
+    });
+  p.central.clear();
   if (rt !== p.page) await rt.close();
 }
 
@@ -453,6 +480,8 @@ test('5. the owner, the lead and the member open the machine and write in it', a
 });
 
 test('6. the machine shared with the team only: the plain member loses it, the team keeps it', async () => {
+  // In the cloud a machine opens on its own domain: the pages come back to the hub first.
+  for (const p of [owner, member, plain]) await p.page.goto(at('machines'));
   await api(owner.page, 'PATCH', `/api/machines/${machineId}`, { access: [{ kind: 'team', id: teamId }] });
   for (const p of [member, plain]) {
     const r = await p.page.evaluate(

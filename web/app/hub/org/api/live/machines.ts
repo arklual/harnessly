@@ -281,11 +281,17 @@ export const liveMachines = (ctx: () => MachinesCtx): MachinesApi => {
       .get<{ members: Member[] }>(orgPath(c.org, `/scopes/tenant/${found.tenantId}/members`))
       .then((r) => r.members)
       .catch((e: unknown) => {
-        // A lead may read only their team; the people to pick from are then the team's.
-        if (e instanceof OrgApiError && e.code === 'forbidden' && found.teamId) {
+        // A lead may read only their team; the people to pick from are then the team's. A tenant's machine outside
+        // their team is one they only use: nobody to pick.
+        if (e instanceof OrgApiError && e.code === 'forbidden') {
+          if (!found.teamId) return [];
           return http
             .get<{ members: Member[] }>(orgPath(c.org, `/scopes/team/${found.teamId}/members`))
-            .then((r) => r.members);
+            .then((r) => r.members)
+            .catch((e2: unknown) => {
+              if (e2 instanceof OrgApiError && e2.code === 'forbidden') return [];
+              throw e2;
+            });
         }
         throw e;
       });
