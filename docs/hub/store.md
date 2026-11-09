@@ -63,9 +63,9 @@ someone with no role in it. A project the hub has no row for (made before access
 - A project's `.owner.json` reaching the store before the hub knows the project records it, as the runtime's `design`
   event would: the person the file names owns it when they may open the machine that sent it, otherwise the machine's
   person. Its rows then count on every machine of the space, whichever machine recorded it.
-- An owner file records a project only when nothing under its folder, in any letter case, came from another machine,
-  and only from a machine whose name is unique in the space (revisions carry the machine's name). Later writes to a
-  recorded project's `.owner.json` need its owner.
+- An owner file records a project only when its folder, in any letter case, holds nothing else yet: an owner file over
+  a filled folder takes nothing over. Later writes to a recorded project's `.owner.json` need its owner; a folder that
+  lower-cases to another project's (a look-alike letter such as the Kelvin sign) is not written.
 - One runtime of a machine syncs a folder at a time (`<folder>/.store-sync.lock`); the others wait.
 
 ## History, versions and pins
