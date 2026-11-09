@@ -313,7 +313,13 @@ func New(o Options) (*Hub, error) {
 		PlatformAPI: cfg.DesignPlatformAPI, Transport: func(id string) http.RoundTripper { return px.Transport(id) },
 		LinkKey: linkKey, Notice: notice, Shared: !cfg.Store.Off,
 	})
-	h.Docs = docs.New(docs.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry})
+	h.Docs = docs.New(docs.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry, Notice: func(ctx context.Context, to, subject, body, link string) error {
+		if n, ok := o.Mailer.(mail.Noticer); ok {
+			_, err := n.SendNotice(ctx, to, subject, body, link)
+			return err
+		}
+		return nil
+	}})
 	var historySink machines.HistorySink
 	if cfg.History {
 		h.History = history.New(history.Deps{DB: db, Reg: h.Registry, Log: log, Now: o.Now})

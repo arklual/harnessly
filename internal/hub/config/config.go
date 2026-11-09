@@ -224,6 +224,9 @@ type Config struct {
 	// Docs (HUB_DOCS=on) switches on the documents and boards side: the hub answers <platform api>/docs and the agents'
 	// doc.publish / doc.acl (docs/hub/docs.md). Off: nothing of it is served and the page says so.
 	Docs bool
+	// ResourceAccess (HUB_RESOURCE_ACCESS=on) puts access to documents on the shared model of access to a resource
+	// (docs/hub/resource-access.md): people, teams, guest links, requests and a log. Off: doc_meta.team_level as before.
+	ResourceAccess bool
 	// ArtifactsURL and ArtifactsToken (HUB_ARTIFACTS_URL, HUB_ARTIFACTS_TOKEN) reach the documents service with an editor
 	// token. BoardsURL and BoardsToken (HUB_BOARDS_URL, HUB_BOARDS_TOKEN) reach the boards service. A document needs the
 	// first pair, boards need the second; either may be missing and the page then says which one.
@@ -594,6 +597,13 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case OrgsOff, OrgsShadow, OrgsOn:
 	default:
 		bad("HUB_ORGS must be off, shadow or on, got %q", c.Orgs)
+	}
+	switch strings.ToLower(def("HUB_RESOURCE_ACCESS", "off")) {
+	case "on", "true", "1", "yes":
+		c.ResourceAccess = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_RESOURCE_ACCESS must be on or off")
 	}
 	switch strings.ToLower(def("HUB_DOCS", "off")) {
 	case "on", "true", "1", "yes":
