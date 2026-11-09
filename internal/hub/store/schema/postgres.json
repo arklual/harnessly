@@ -3755,6 +3755,50 @@
         }
       ]
     },
+    "rollout_switches": {
+      "columns": [
+        {
+          "name": "feature",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "person_email",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "enabled",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "note",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "updated_by",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "feature",
+        "person_email",
+        "machine_id"
+      ]
+    },
     "schema_migrations": {
       "columns": [
         {
