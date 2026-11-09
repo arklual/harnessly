@@ -11,6 +11,9 @@ All notable changes to this project are documented here. The format follows
 - The agent gives a page of a long chat 90 s to come whole from the runtime (it was 15 s: the first page of a chat with a
   transcript of tens of megabytes could be cut there, and its backfill stopped on it); a cut answer is logged as
   cut, not as «runtime answered 200» (HRN-879).
+- A chat's backfill to the cluster goes on from its cursor after the runtime restarts: a page asked before a turn
+  older than the tail the runtime holds now reads the transcript back to that turn; it answered 404, and the chat's
+  backfill stopped there for good (HRN-879).
 
 ### Added
 
