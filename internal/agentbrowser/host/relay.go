@@ -59,22 +59,68 @@ func refusal(id json.RawMessage, message string) []byte {
 }
 
 // screen is the relay's own answer to a client's command, or nil to pass it to Chrome. A page is opened only at an
-// address AllowedNavigation lets through; Host.hello is answered here.
-func (r *relay) screen(id json.RawMessage, method string, params json.RawMessage) []byte {
-	switch method {
-	case HelloMethod:
-		raw, _ := json.Marshal(map[string]any{"id": id, "result": map[string]string{"build": r.build}})
-		return raw
-	case "Page.navigate", "Target.createTarget":
-		var p struct {
-			URL *string `json:"url"`
+// address AllowedNavigation lets through; nothing a client sends turns the egress, the download rule or a page's
+// access to the protocol off; Host.hello is answered here.
+//
+// The params of a screened command go on as the relay read them (rewritten): with a key given twice, Chrome gets the
+// value that was checked.
+func (r *relay) screen(id json.RawMessage, method string, raw json.RawMessage) (answer, rewritten []byte) {
+	if method == HelloMethod {
+		answer, _ = json.Marshal(map[string]any{"id": id, "result": map[string]string{"build": r.build}})
+		return answer, nil
+	}
+	if refused[method] {
+		return refusal(id, method+" is not available in the agent's browser"), nil
+	}
+	if !screened[method] {
+		return nil, nil
+	}
+	var params map[string]json.RawMessage
+	if len(raw) > 0 && json.Unmarshal(raw, &params) != nil {
+		return refusal(id, "invalid params"), nil
+	}
+	// Chrome reads keys as written; a key only a case apart could be read by one parser and not the other.
+	seen := map[string]bool{}
+	for k := range params {
+		lower := strings.ToLower(k)
+		if seen[lower] {
+			return refusal(id, "duplicate parameter "+k), nil
 		}
-		_ = json.Unmarshal(params, &p)
-		if p.URL != nil && *p.URL != "" && !AllowedNavigation(*p.URL) {
-			return refusal(id, "URL refused: the agent's browser opens http(s) addresses and about:blank only")
+		seen[lower] = true
+	}
+	switch method {
+	case "Page.navigate", "Target.createTarget":
+		for k, v := range params {
+			if !strings.EqualFold(k, "url") {
+				continue
+			}
+			var u string
+			if k != "url" || json.Unmarshal(v, &u) != nil || u != "" && !AllowedNavigation(u) {
+				return refusal(id, "URL refused: the agent's browser opens http(s) addresses and about:blank only"), nil
+			}
+		}
+	case "Target.createBrowserContext":
+		for k := range params {
+			if strings.HasPrefix(strings.ToLower(k), "proxy") {
+				return refusal(id, "a browser context of the agent's browser keeps its egress"), nil
+			}
 		}
 	}
-	return nil
+	if params == nil {
+		return nil, nil
+	}
+	rewritten, _ = json.Marshal(params)
+	return nil, rewritten
+}
+
+// screened are the commands whose params the relay reads.
+var screened = map[string]bool{"Page.navigate": true, "Target.createTarget": true, "Target.createBrowserContext": true}
+
+// refused are the commands no client may send: a page talking to the protocol, a session around the relay's
+// screening (the non-flat mode), the download rule set by the host.
+var refused = map[string]bool{
+	"Target.sendMessageToTarget": true, "Target.exposeDevToolsProtocol": true,
+	"Browser.setDownloadBehavior": true, "Page.setDownloadBehavior": true,
 }
 
 // allocate gives a request the relay's next wire ID; r.mu is held.
@@ -217,7 +263,11 @@ func (r *relay) replace(conn net.Conn) {
 			}
 			var method string
 			_ = json.Unmarshal(msg["method"], &method)
-			if answer := r.screen(msg["id"], method, msg["params"]); answer != nil {
+			answer, params := r.screen(msg["id"], method, msg["params"])
+			if params != nil {
+				msg["params"] = params
+			}
+			if answer != nil {
 				select {
 				case c.frames <- answer:
 					continue

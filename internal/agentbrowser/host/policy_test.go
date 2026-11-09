@@ -139,23 +139,30 @@ func TestRelayAnswersHelloAndRefusesDangerousPages(t *testing.T) {
 		`{"id":9,"method":"Target.createTarget","params":{"url":"chrome://settings"}}`,
 		`{"id":10,"method":"Page.navigate","sessionId":"s","params":{"url":"javascript:alert(1)"}}`,
 		`{"id":11,"method":"Page.navigate","sessionId":"s","params":{"url":"data:text/html,x"}}`,
+		// One parser reads URL, the other url.
+		`{"id":13,"method":"Page.navigate","sessionId":"s","params":{"url":"file:///etc/passwd","URL":"https://example.org/"}}`,
+		`{"id":14,"method":"Page.navigate","sessionId":"s","params":{"Url":"file:///etc/passwd"}}`,
+		// Around the screening: a non-flat session, the page's own protocol, the egress, the download rule.
+		`{"id":15,"method":"Target.sendMessageToTarget","params":{"message":"{\"id\":1,\"method\":\"Page.navigate\",\"params\":{\"url\":\"file:///\"}}"}}`,
+		`{"id":16,"method":"Target.exposeDevToolsProtocol","params":{"targetId":"t"}}`,
+		`{"id":17,"method":"Target.createBrowserContext","params":{"proxyServer":"direct://"}}`,
+		`{"id":18,"method":"Browser.setDownloadBehavior","params":{"behavior":"allow","downloadPath":"/home"}}`,
 	} {
 		if got := ask(raw); got["error"] == nil || got["result"] != nil {
 			t.Fatalf("%s passed: %v", raw, got)
 		}
 	}
 	// Nothing of that reached Chrome: the first thing it reads is the next allowed command.
-	if err := peer.Write(ctx, []byte(`{"id":12,"method":"Page.navigate","sessionId":"s","params":{"url":"https://example.org/"}}`)); err != nil {
+	if err := peer.Write(ctx, []byte(`{"id":12,"method":"Page.navigate","sessionId":"s","params":{"url":"file:///etc/passwd","url":"https://example.org/"}}`)); err != nil {
 		t.Fatal(err)
 	}
 	b, err := cdp.NewStream(chromeSide).Read(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var seen struct {
-		Method string `json:"method"`
-	}
-	if err = json.Unmarshal(b, &seen); err != nil || seen.Method != "Page.navigate" || !json.Valid(b) {
+	// A key given twice reaches Chrome once, with the value that was checked: Go's map keeps the last one.
+	if !strings.Contains(string(b), `"method":"Page.navigate"`) || strings.Count(string(b), `"url"`) != 1 ||
+		strings.Contains(string(b), "file:") {
 		t.Fatalf("chrome read %s", b)
 	}
 }

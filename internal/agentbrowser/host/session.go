@@ -114,8 +114,11 @@ func (k *sessionKeeper) restore(ctx context.Context) error {
 // DefaultDownloadLimit is the largest file a page may download unless the runtime says otherwise.
 const DefaultDownloadLimit = 100 << 20
 
-// downloadsTotal is how many files of the limit the downloads folder holds before a new download is refused.
+// downloadsTotal is how many files of the limit the downloads folder holds, the downloads under way included.
 const downloadsTotal = 5
+
+// downloadsAtOnce is how many downloads may be under way at once.
+const downloadsAtOnce = 3
 
 var downloadGUID = regexp.MustCompile(`^[0-9A-Za-z-]{1,64}$`)
 
@@ -125,6 +128,9 @@ type downloads struct {
 	dir   string
 	limit int64
 	relay *relay
+
+	mu     sync.Mutex
+	active map[string]bool
 }
 
 func (d *downloads) setup(ctx context.Context) error {
@@ -150,17 +156,40 @@ func (d *downloads) event(method string, params json.RawMessage) {
 	if json.Unmarshal(params, &p) != nil || !downloadGUID.MatchString(p.GUID) {
 		return
 	}
+	d.mu.Lock()
+	if d.active == nil {
+		d.active = map[string]bool{}
+	}
+	crowded := false
 	switch {
-	case method == "Browser.downloadWillBegin" && d.used() >= d.limit*downloadsTotal:
+	case method == "Browser.downloadWillBegin":
+		crowded = len(d.active) >= downloadsAtOnce
+		if !crowded {
+			d.active[p.GUID] = true
+		}
+	case p.State == "completed" || p.State == "canceled":
+		delete(d.active, p.GUID)
+	}
+	d.mu.Unlock()
+	switch {
+	case crowded:
 		d.cancel(p.GUID)
-	case method == "Browser.downloadProgress" && (p.Total > float64(d.limit) || p.Received > float64(d.limit)):
+	case method == "Browser.downloadWillBegin" && d.used() >= d.limit*downloadsTotal:
 		d.cancel(p.GUID)
 	case method == "Browser.downloadProgress" && p.State == "canceled":
 		_ = os.Remove(filepath.Join(d.dir, p.GUID))
+	case method == "Browser.downloadProgress" && (p.Total > float64(d.limit) || p.Received > float64(d.limit)):
+		d.cancel(p.GUID)
+	// The files under way are on disk as they grow: together they stay within the folder's bound.
+	case method == "Browser.downloadProgress" && p.State == "inProgress" && d.used() > d.limit*downloadsTotal:
+		d.cancel(p.GUID)
 	}
 }
 
 func (d *downloads) cancel(guid string) {
+	d.mu.Lock()
+	delete(d.active, guid)
+	d.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_, _ = d.relay.call(ctx, "Browser.cancelDownload", map[string]any{"guid": guid})
