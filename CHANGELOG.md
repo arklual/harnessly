@@ -29,6 +29,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The hub says its release instead of `dev`: the image of a merge request, promoted to the release without a rebuild, carries `dev-<commit>`, and `HUB_VERSION` (the Helm chart sets it from the image's tag) names the release.
 - The agent asks the runtime for its chat list again (after 30 s, doubling up to 5 min) while none came: a runtime
   too busy to make the list in its budget answered nothing, and the backfill to the cluster waited for the next link
   — chats stayed not caught up for an hour and more on a loaded machine (HRN-879).
