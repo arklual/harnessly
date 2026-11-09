@@ -44,6 +44,8 @@ export interface INoticesSectionProps {
   /** The key that opens the smart notice as this keyboard writes it; null when the person took it away. */
   noticeKey: string | null;
   onShow: (show: TNoticeShow, on: boolean) => void;
+  /** A finished turn comes with a few lines on what was done, from the cheapest model. */
+  onSummary: (on: boolean) => void;
   onSound: (on: boolean) => void;
   onSoundOf: (sound: TNoticeSound, on: boolean) => void;
   /** Plays a sound once, to hear it. */
@@ -156,6 +158,7 @@ const NoticesSection = ({
   permission,
   noticeKey,
   onShow,
+  onSummary,
   onSound,
   onSoundOf,
   onListen,
@@ -182,6 +185,12 @@ const NoticesSection = ({
           onChange={(on) => onShow(show, on)}
         />
       ))}
+      <SwitchRow
+        label={t('next.notices.settings.summary')}
+        hint={t('next.notices.settings.summary.hint')}
+        on={settings.summary}
+        onChange={onSummary}
+      />
     </Group>
     <Group title={t('next.notices.settings.sounds')}>
       <SwitchRow label={t('next.notices.settings.sound')} on={settings.sound} onChange={onSound} />

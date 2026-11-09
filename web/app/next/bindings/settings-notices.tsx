@@ -38,6 +38,7 @@ export const NoticesPage = () => {
       onShow={(show, on) =>
         setNotify({ kinds: show === 'broken' ? { failed: on, limit: on } : { [show]: on } })
       }
+      onSummary={(summary) => setNotify({ summary })}
       onSound={(sound) => setNotify({ sound })}
       onSoundOf={(sound, on) => setNotify({ sounds: { [sound]: on } })}
       onListen={playSound}

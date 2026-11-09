@@ -118,7 +118,7 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 		return c.goal(m, now)
 	case wire.LimitCmd:
 		return c.limitCmd(m, now)
-	case wire.ModelCmd, wire.BgStopCmd, wire.TerminalStopCmd, wire.ConversationRetitleCmd:
+	case wire.ModelCmd, wire.BgStopCmd, wire.TerminalStopCmd, wire.ConversationRetitleCmd, wire.ConversationSummarizeCmd:
 		// The runtime routes these to model, bgStop and stopTerminal, which answer when the work is done.
 		return wire.Refused(wire.RefuseUnsupported)
 	}

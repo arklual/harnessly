@@ -30,6 +30,12 @@ export interface INotice {
   /** What happened, in a line: the question waits, the answer's start, why it failed. */
   text: string;
   at: number;
+  /**
+   * A finished turn's summary (HRN-957): 2–4 lines of plain text, one per line («\n» between them), on what the agent
+   * did — the cheap model's, or Claude's own recap written after the turn. Absent until it comes, and when Settings
+   * turn summaries off; `text` stays the answer's start either way.
+   */
+  summary?: string;
 }
 
 /** The chat of the sample notice Settings → Notifications shows: it has no chat to open. */
@@ -50,6 +56,7 @@ const isNotice = (raw: unknown): raw is INotice => {
     typeof n.text === 'string' &&
     typeof n.icon === 'string' &&
     typeof n.at === 'number' &&
+    (n.summary === undefined || typeof n.summary === 'string') &&
     (NOTICE_KINDS as readonly unknown[]).includes(n.kind)
   );
 };
@@ -121,6 +128,13 @@ export const dropNotices = (drop: (notice: INotice) => boolean): void => {
   if (kept.length !== current.length) write(kept);
 };
 
+/** Puts a finished turn's summary on its notice, if the notice is still there. */
+export const setNoticeSummary = (key: string, summary: string): void => {
+  const current = noticesSnapshot();
+  if (!current.some((n) => n.key === key && n.summary !== summary)) return;
+  write(current.map((n) => (n.key === key ? { ...n, summary } : n)));
+};
+
 export const dismissNotice = (key: string): void => dropNotices((n) => n.key === key);
 export const clearChatNotices = (chatId: string): void => dropNotices((n) => n.chatId === chatId);
 export const dismissAllNotices = (): void => write([]);
@@ -179,6 +193,8 @@ export interface INotifySettings {
   /** The smart notice in the window; off, a notice only counts in the tab's title and sounds. */
   cards: boolean;
   place: TNoticePlace;
+  /** A finished turn comes with a few lines on what was done, from the cheapest model (HRN-957). */
+  summary: boolean;
 }
 
 export const DEFAULT_NOTIFY: INotifySettings = {
@@ -188,6 +204,7 @@ export const DEFAULT_NOTIFY: INotifySettings = {
   system: false,
   cards: true,
   place: 'bottom-center',
+  summary: true,
 } as const;
 
 const savedPlace = (s: Record<string, unknown>): TNoticePlace => {
@@ -224,6 +241,7 @@ export const parseNotify = (raw: string | null): INotifySettings => {
       // Settings no longer turn the smart notice off: one turned off before comes back, or it could never be turned on.
       cards: versionOf(s) >= 3 && typeof s.cards === 'boolean' ? s.cards : DEFAULT_NOTIFY.cards,
       place: savedPlace(s),
+      summary: typeof s.summary === 'boolean' ? s.summary : DEFAULT_NOTIFY.summary,
     };
   } catch {
     return DEFAULT_NOTIFY;

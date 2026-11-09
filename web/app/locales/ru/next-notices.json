@@ -101,5 +101,7 @@
   "next.notices.settings.key": "Клавиша",
   "next.notices.settings.key.open": "Раскрыть уведомление",
   "next.notices.settings.key.open.hint": "Когда ничего не ждёт — открывает историю",
-  "next.notices.settings.key.none": "Не задана"
+  "next.notices.settings.key.none": "Не задана",
+  "next.notices.settings.summary": "Итог хода",
+  "next.notices.settings.summary.hint": "2–4 строки о сделанном. Пишет самая дешёвая модель, расход — в тратах машины"
 }

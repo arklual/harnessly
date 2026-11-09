@@ -47,6 +47,7 @@ import { BrowserProfileAskHost } from '@/next/bindings/browser-profile-asks';
 import { BrowserLoginAskHost } from '@/next/bindings/browser-login-asks';
 import { SecretAskHost } from '@/next/bindings/safe-asks';
 import { useNotices } from '@/next/bindings/notices';
+import { useTurnSummaries } from '@/next/bindings/turn-summary';
 import SmartNoticeHost from '@/next/bindings/smart-notice';
 import { setHistoryPerson, useHistory } from '@/next/stores/notice-history';
 import { CHAT_SCOPES, messageGroups, recentChats, searchChats } from '@/next/features/search/search-chats';
@@ -477,6 +478,7 @@ const Shell = ({ owner }: IShellProps) => {
     currentId: besideId ?? currentId,
     onOpenChat: openChat,
   });
+  useTurnSummaries();
   setHistoryPerson(owner || 'local');
   const history = useHistory();
 

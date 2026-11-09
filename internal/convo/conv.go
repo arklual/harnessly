@@ -201,6 +201,10 @@ type conv struct {
 	titleDueAt time.Time
 	titling    bool
 	titleTried bool
+	// summarized is the turn whose summary was asked of the model (one call a turn, whoever asks again); summary is
+	// the recap it made, which the transcript's own recaps do not push out while it is the newer.
+	summarized string
+	summary    *wire.Recap
 
 	deletedAt wire.Ms
 
@@ -256,6 +260,8 @@ func ms(t time.Time) wire.Ms { return t.UnixMilli() }
 
 func newConv(d *Deps, rec wire.Conversation) *conv {
 	c := &conv{d: d, rec: rec, gates: map[string]*gate{}}
+	// A recap the record kept may be a turn's summary: the transcript's older recaps do not push it out after a restart.
+	c.summary = rec.Recap
 	c.box = outbox.New(rec.ID, d.Limits, d.Log)
 	c.box.Transcript = func(offset int64, at wire.Ms, text string) (string, bool) { return c.fd.FindUserText(offset, at, text) }
 	c.openFeed()
