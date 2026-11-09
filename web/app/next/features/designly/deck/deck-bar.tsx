@@ -35,6 +35,8 @@ export interface IDeckBarProps {
   playBlocked: string | null;
   /** Absent: the person may not share this deck. */
   onShare?: () => void;
+  /** The kit's chip (HRN-897), before the share button. */
+  kit?: ReactNode;
   shareOn: boolean;
   onMore: () => void;
   moreOn: boolean;
@@ -188,6 +190,7 @@ const DeckBar = (p: IDeckBarProps) => {
             onClick={p.onRec}
           />
           {download}
+          {p.kit}
           <BarButton
             k="share"
             icon="link"
