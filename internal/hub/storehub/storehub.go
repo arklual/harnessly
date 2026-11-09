@@ -352,7 +352,7 @@ func PersonName(userID string) string {
 //   - storage/<app>/user/<person>.json, a person's user area: only their machines;
 //   - storage/<app>/chat/<person>.<chat>.json, a chat's area: only the machines of the person whose chat it is;
 //   - storage/<app>/doc/<project>.json, a document's area: as the design project (seen by who may see it, written by
-//     who may edit it); a project the hub has no row for, and a guest link's area (guest-<id>), are the space's;
+//     who may edit it); any other name (a project the hub has no row for, a guest link's area) is the space's;
 //   - storage/<app>/space/area.json: the space's;
 //   - team/state.json and team/archives/<app>/<version>.tgz, the team's apps: read by the space, written only by the
 //     machines of the space's owners;
@@ -388,9 +388,8 @@ func (a appsRules) may(p string, write bool) bool {
 	case appstore.ScopeSpace:
 		return name == "area"
 	case appstore.ScopeDoc:
-		if strings.HasPrefix(name, "guest-") {
-			return true
-		}
+		// A guest link's area (guest-<id>) is no project the hub has a row for, so it is the space's; a name that
+		// is a recorded project's goes as the project whatever it looks like.
 		g, known := a.view[name]
 		if !known {
 			return true
@@ -403,7 +402,9 @@ func (a appsRules) may(p string, write bool) bool {
 	return false
 }
 
-// admits refuses an area larger than its scope allows (the runtime refuses it first; this is the hub's own word).
+// admits refuses an area larger than its scope allows (the runtime refuses it first; this is the hub's own word). The
+// size is the one the commit names: a blob larger than it says hashes to its sha only whole, and every reader of an
+// area reads at most appstore.MaxAreaBytes of it, so such an area is refused when read, not served.
 func (a appsRules) admits(req filestore.CommitRequest) error {
 	parts := strings.Split(req.Path, "/")
 	if req.Deleted || parts[0] != "storage" || len(parts) != 4 {

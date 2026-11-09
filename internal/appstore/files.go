@@ -105,9 +105,9 @@ func ClientFiles(c Client, author string) Files {
 	return &storeFiles{author: author,
 		current: c.Current,
 		blob: func(ctx context.Context, sha string) ([]byte, error) {
-			var b bytes.Buffer
+			b := capped{max: MaxAreaBytes}
 			err := c.GetBlob(ctx, sha, &b)
-			return b.Bytes(), err
+			return b.buf.Bytes(), err
 		},
 		put: c.PutBlob,
 		commit: func(ctx context.Context, req filestore.CommitRequest) (bool, error) {
@@ -140,6 +140,19 @@ func RoomFiles(r Room, machine, author string) Files {
 		},
 		snapshot: r.Snapshot,
 	}
+}
+
+// capped takes at most max bytes and refuses the rest.
+type capped struct {
+	buf bytes.Buffer
+	max int
+}
+
+func (c *capped) Write(p []byte) (int, error) {
+	if c.buf.Len()+len(p) > c.max {
+		return 0, errors.New("apps: the store's area is larger than any area may be")
+	}
+	return c.buf.Write(p)
 }
 
 type storeFiles struct {

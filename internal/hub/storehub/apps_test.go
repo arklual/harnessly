@@ -13,7 +13,7 @@ func TestAppsCollectionRules(t *testing.T) {
 	if me == "" || me == other || PersonName("") != "" || me != PersonName("user-1") {
 		t.Fatalf("names: %q %q", me, other)
 	}
-	member := appsRules{person: me, view: map[string]Grant{"seen": {See: true}, "edited": {See: true, Edit: true}, "hidden": {}}}
+	member := appsRules{person: me, view: map[string]Grant{"seen": {See: true}, "edited": {See: true, Edit: true}, "hidden": {}, "guest-hidden": {}}}
 	owner := member
 	owner.owner = true
 	type want struct{ sees, writes bool }
@@ -30,6 +30,7 @@ func TestAppsCollectionRules(t *testing.T) {
 		"storage/acme.board/doc/hidden.json":                {false, false},
 		"storage/acme.board/doc/unrecorded.json":            {true, true},
 		"storage/acme.board/doc/guest-abc.json":             {true, true},
+		"storage/acme.board/doc/guest-hidden.json":          {false, false},
 		"storage/acme.board/install/area.json":              {false, false},
 		"storage/not-an-app/space/area.json":                {false, false},
 		"team/state.json":                                   {true, false},
