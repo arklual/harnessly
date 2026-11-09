@@ -331,7 +331,13 @@ func New(o Options) (*Hub, error) {
 		LinkKey: linkKey, Notice: notice, Shared: !cfg.Store.Off,
 	})
 	h.Efficiency = &efficiency.Service{DB: db, Gate: h.Orgs.Gate, Features: h.Features, Now: o.Now}
-	h.Docs = docs.New(docs.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry})
+	h.Docs = docs.New(docs.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry, Notice: func(ctx context.Context, to, subject, body, link string) error {
+		if n, ok := o.Mailer.(mail.Noticer); ok {
+			_, err := n.SendNotice(ctx, to, subject, body, link)
+			return err
+		}
+		return nil
+	}})
 	h.Automations = automations.New(automations.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry})
 	var historySink machines.HistorySink
 	if cfg.History {

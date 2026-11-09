@@ -15,7 +15,9 @@ func TestAppsGuestHostServesOnlyGuestLinks(t *testing.T) {
 		t.Skip("the hub runs without a store")
 	}
 	b := s.Browser()
-	ended := func(r hubtest.Resp) bool { return r.Code == 404 && strings.Contains(string(r.Body), "This link has ended.") }
+	ended := func(r hubtest.Resp) bool {
+		return r.Code == 404 && strings.Contains(string(r.Body), "This link has ended.")
+	}
 
 	if r := b.DoAt(s.URL, guest, "GET", "/apps/guest/unknown/", nil); !ended(r) {
 		t.Errorf("a link on the guest host goes to the guest view: %s", r)
