@@ -262,7 +262,7 @@ func appMCPProxyRoute(d deps, reg *apps.Registry) gate.Route {
 					deny(w, http.StatusBadGateway, "unavailable")
 					return
 				}
-				if signed, err = withClientCert(store, id, pkg.Manifest, signed); err != nil {
+				if signed, err = withClientCert(store, id, *pkg.Manifest, signed); err != nil {
 					deny(w, http.StatusConflict, "waiting-certificate")
 					return
 				}
@@ -280,7 +280,7 @@ func appMCPProxyRoute(d deps, reg *apps.Registry) gate.Route {
 					values[n] = v[n]
 				}
 			}
-			if srv, err = withClientCert(store, id, pkg.Manifest, srv); err != nil {
+			if srv, err = withClientCert(store, id, *pkg.Manifest, srv); err != nil {
 				deny(w, http.StatusConflict, "waiting-certificate")
 				return
 			}

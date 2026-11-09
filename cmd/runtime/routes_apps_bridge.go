@@ -762,7 +762,7 @@ func callAppToolRaw(ctx context.Context, d deps, reg *apps.Registry, appID, tool
 	if len(missing) > 0 {
 		return nil, &apps.BridgeError{Code: apps.CodeHostUnavailable, Message: apps.ToolRefused, Detail: "the app waits for a secret"}
 	}
-	if srv, err = withClientCert(safeFor(d).store.Local, appID, pkg.Manifest, srv); err != nil {
+	if srv, err = withClientCert(safeFor(d).store.Local, appID, *pkg.Manifest, srv); err != nil {
 		return nil, err
 	}
 	if decl.Auth != nil && decl.Auth.Type == apps.AuthOAuth {

@@ -105,7 +105,8 @@ export const checkForm = (f: NetworkForm): NetworkProblem[] => {
   const pem = f.caPem.trim();
   if (pem) {
     if (pem.includes('PRIVATE KEY')) ps.push({ field: 'caPem', key: 'network.err.caKey' });
-    else if (!pem.includes('-----BEGIN CERTIFICATE-----')) ps.push({ field: 'caPem', key: 'network.err.caPem' });
+    else if (!pem.includes('-----BEGIN CERTIFICATE-----'))
+      ps.push({ field: 'caPem', key: 'network.err.caPem' });
   }
   if (f.proxy.trim() && !validProxy(f.proxy.trim())) ps.push({ field: 'proxy', key: 'network.err.proxy' });
   for (const e of splitList(f.noProxy)) {
@@ -123,11 +124,19 @@ export const checkForm = (f: NetworkForm): NetworkProblem[] => {
     else if (keys.has(key)) ps.push({ field: 'publishers', key: 'network.err.pubTwice', value: name });
     else keys.add(key);
   }
-  if (f.requireSigned && keys.size === 0) ps.push({ field: 'requireSigned', key: 'network.err.noPublishers' });
+  if (f.requireSigned && keys.size === 0)
+    ps.push({ field: 'requireSigned', key: 'network.err.noPublishers' });
   return ps;
 };
 
-const FIELDS: readonly string[] = ['internalHosts', 'caPem', 'proxy', 'noProxy', 'publishers', 'requireSigned'];
+const FIELDS: readonly string[] = [
+  'internalHosts',
+  'caPem',
+  'proxy',
+  'noProxy',
+  'publishers',
+  'requireSigned',
+];
 
 /** The hub's 422 (`details.problems`) as problems of fields. */
 export const problemsOf = (details: Record<string, unknown>): NetworkProblem[] => {

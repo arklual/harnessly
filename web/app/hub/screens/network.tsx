@@ -96,7 +96,8 @@ const NetworkForms = () => {
       setSaved(back);
       setDone(true);
     } catch (e) {
-      if (isApiError(e, 'invalid_request') && problemsOf(e.details).length > 0) setProblems(problemsOf(e.details));
+      if (isApiError(e, 'invalid_request') && problemsOf(e.details).length > 0)
+        setProblems(problemsOf(e.details));
       else setError(errorText(e));
     } finally {
       setBusy(false);
@@ -180,7 +181,9 @@ const NetworkForms = () => {
           ]}
           onChange={(v) => change({ requireSigned: v === 'on' })}
         />
-        {messageOf(problems, 'requireSigned') && <Msg tone="danger">{messageOf(problems, 'requireSigned')}</Msg>}
+        {messageOf(problems, 'requireSigned') && (
+          <Msg tone="danger">{messageOf(problems, 'requireSigned')}</Msg>
+        )}
         <div className="hub-net__pubs">
           {form.publishers.map((p, i) => (
             <div key={i} className="hub-net__pub">
