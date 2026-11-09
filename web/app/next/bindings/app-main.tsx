@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import AppAsks from '@/next/features/app-views/asks';
 import AppFrame from '@/next/features/app-views/app-frame';
+import { ConsentStage } from '@/next/features/app-consent/consent-ask';
 import { useInstalledApps } from '@/next/features/app-views/api';
 import AppInspector from '@/next/features/app-views/inspector';
 import { onOpenAppTab } from '@/next/features/app-views/open';
@@ -270,15 +271,17 @@ const AppMainPage = ({ machine: screen, id, chat }: IAppMainPageProps) => {
         onFloat={(float) => place({ ...layout, float })}
         menu={menu}
         stage={
-          <AppFrame
-            machine={machine}
-            app={app}
-            view={view}
-            target={target}
-            viewPort={list.viewPort}
-            conversation={onChat ? conv : null}
-            reloadToken={reload}
-          />
+          <ConsentStage machine={machine} app={app}>
+            <AppFrame
+              machine={machine}
+              app={app}
+              view={view}
+              target={target}
+              viewPort={list.viewPort}
+              conversation={onChat ? conv : null}
+              reloadToken={reload}
+            />
+          </ConsentStage>
         }
         chat={
           onChat ? (

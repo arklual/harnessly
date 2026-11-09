@@ -51,5 +51,11 @@
   "next.journal.what.ai": "Called a model",
   "next.journal.what.agents.run": "Started an agent in a new chat",
   "next.journal.what.secrets.put": "Wrote a secret into the safe",
-  "next.inspector.deprecated": "Deprecated"
+  "next.inspector.deprecated": "Deprecated",
+  "next.consentAsk.title": "«{name}» asks for access",
+  "next.consentAsk.updateTitle": "A new version of «{name}» asks for more access",
+  "next.consentAsk.more": "{list} and {n} more",
+  "next.consentAsk.allow": "Allow",
+  "next.consentAsk.details": "Details",
+  "next.consentAsk.later": "Not now"
 }

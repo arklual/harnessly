@@ -51,5 +51,11 @@
   "next.journal.what.ai": "Вызвана модель",
   "next.journal.what.agents.run": "Запущен агент в новом чате",
   "next.journal.what.secrets.put": "Записан секрет в сейф",
-  "next.inspector.deprecated": "Устаревшее"
+  "next.inspector.deprecated": "Устаревшее",
+  "next.consentAsk.title": "«{name}» просит доступ",
+  "next.consentAsk.updateTitle": "Новая версия «{name}» просит больше доступа",
+  "next.consentAsk.more": "{list} и ещё {n}",
+  "next.consentAsk.allow": "Разрешить",
+  "next.consentAsk.details": "Подробнее",
+  "next.consentAsk.later": "Не сейчас"
 }
