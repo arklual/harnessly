@@ -23,7 +23,7 @@ const KitSingle = ({ template, layout, fileUrl, liveSrc, onMove, onClose }: IKit
   const open = useMemo(() => (template && layout ? { template, layout } : null), [template, layout]);
   const shown = usePresence(open, EXIT_MS);
   const [ready, setReady] = useState<string | null>(null);
-  const list = shown.value ? templateLayouts(shown.value.template) : [];
+  const list = useMemo(() => (shown.value ? templateLayouts(shown.value.template) : []), [shown.value]);
   const i = list.findIndex((l) => l.id === shown.value?.layout);
   const cur = list[i];
 
@@ -51,7 +51,12 @@ const KitSingle = ({ template, layout, fileUrl, liveSrc, onMove, onClose }: IKit
   const prev = list[i - 1];
   const next = list[i + 1];
   return (
-    <div className="hx-kit-single" data-state={shown.state === PRESENCE.closing ? 'closing' : 'open'} role="dialog" aria-label={cur.name}>
+    <div
+      className="hx-kit-single"
+      data-state={shown.state === PRESENCE.closing ? 'closing' : 'open'}
+      role="dialog"
+      aria-label={cur.name}
+    >
       <div
         className="hx-kit-single__stage"
         ref={(el) => {
@@ -72,13 +77,31 @@ const KitSingle = ({ template, layout, fileUrl, liveSrc, onMove, onClose }: IKit
         )}
       </div>
       <div className="hx-kit-single__bar">
-        <RoundButton icon="arrow-left" label={t('next.kit.single.prev')} keys={['←']} disabled={!prev} onClick={() => prev && onMove(prev.node)} />
+        <RoundButton
+          icon="arrow-left"
+          label={t('next.kit.single.prev')}
+          keys={['←']}
+          disabled={!prev}
+          onClick={() => prev && onMove(prev.node)}
+        />
         <span className="hx-kit-single__name">{cur.name}</span>
         <span className="hx-kit-single__pos">
           {i + 1} / {list.length}
         </span>
-        <RoundButton icon="arrow-right" label={t('next.kit.single.next')} keys={['→']} disabled={!next} onClick={() => next && onMove(next.node)} />
-        <RoundButton icon="layout-grid" label={t('next.kit.single.grid')} keys={['Esc']} variant="ghost" onClick={onClose} />
+        <RoundButton
+          icon="arrow-right"
+          label={t('next.kit.single.next')}
+          keys={['→']}
+          disabled={!next}
+          onClick={() => next && onMove(next.node)}
+        />
+        <RoundButton
+          icon="layout-grid"
+          label={t('next.kit.single.grid')}
+          keys={['Esc']}
+          variant="ghost"
+          onClick={onClose}
+        />
       </div>
     </div>
   );

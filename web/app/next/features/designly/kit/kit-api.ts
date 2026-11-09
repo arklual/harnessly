@@ -236,7 +236,11 @@ export const themeFileUrl = (m: MachineId, c: Pick<IKitCanvas, 'kit' | 'version'
   kitFileUrl(m, c.kit, c.version, c.base ? `${c.base}/${rel}` : rel);
 
 /** A prepared atlas of the canvas's theme. */
-export const prepUrl = (m: MachineId, c: Pick<IKitCanvas, 'kit' | 'version' | 'theme' | 'preparedAt'>, file: string) =>
+export const prepUrl = (
+  m: MachineId,
+  c: Pick<IKitCanvas, 'kit' | 'version' | 'theme' | 'preparedAt'>,
+  file: string,
+) =>
   runtimePath(
     platformPath(
       `/design/kit/file?kit=${encodeURIComponent(c.kit)}&version=${encodeURIComponent(c.version)}&theme=${encodeURIComponent(c.theme)}&prep=${encodeURIComponent(file)}&at=${c.preparedAt}`,
@@ -259,7 +263,11 @@ export const fetchKitUsage = async (m: MachineId, kit: string, signal?: AbortSig
     )
   ).projects;
 
-export const fetchKitLink = async (m: MachineId, artifact: string, signal?: AbortSignal): Promise<IKitLink | null> =>
+export const fetchKitLink = async (
+  m: MachineId,
+  artifact: string,
+  signal?: AbortSignal,
+): Promise<IKitLink | null> =>
   (
     await runtimeJson<{ link: IKitLink | null }>(
       m,

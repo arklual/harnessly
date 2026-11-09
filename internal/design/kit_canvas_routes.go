@@ -136,9 +136,12 @@ func (a *API) KitFile(w http.ResponseWriter, r *http.Request) {
 	} else if rel := QueryString(r, "path"); rel != "" && !strings.Contains(rel, "\\") {
 		file = designkit.Resolve(dir, id, version, strings.Split(strings.TrimPrefix(rel, "/"), "/"))
 	}
+	// Only pictures and fonts: this answer comes from the app's own origin, so a kit's page or script is never served
+	// here (the live pages go through the preview slot, /kitv/), and an SVG is sandboxed.
 	typ := ""
-	if file != "" {
-		typ = kitContentType(filepath.Ext(file))
+	ext := strings.ToLower(filepath.Ext(file))
+	if file != "" && (imageExt[ext] || fontExt[ext]) {
+		typ = kitContentType(ext)
 	}
 	st, err := os.Stat(file)
 	if file == "" || typ == "" || err != nil {
@@ -146,7 +149,9 @@ func (a *API) KitFile(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	a.L.serveStatic(w, r, file, st, typ, strings.ToLower(filepath.Ext(file)), kitImmutable, r.Method == http.MethodHead)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+	a.L.serveStatic(w, r, file, st, typ, ext, kitImmutable, r.Method == http.MethodHead)
 }
 
 // KitProject is POST {kit, version, theme, template} (a session): the template as a project of boards, one page per

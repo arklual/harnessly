@@ -3,7 +3,14 @@ import type { IKitCanvas } from '@/next/features/designly/kit/kit-api';
 import { callOf, findNode, NODE } from '@/next/features/designly/kit/kit-node';
 import { groupResults, searchIndex } from '@/next/features/designly/kit/kit-search';
 import { pathTo, treeOf, visibleRows } from '@/next/features/designly/kit/kit-tree';
-import { buildWorld, itemAt, MAIN_VIEW, rectOf, VIEW, viewOfNode } from '@/next/features/designly/kit/kit-world';
+import {
+  buildWorld,
+  itemAt,
+  MAIN_VIEW,
+  rectOf,
+  VIEW,
+  viewOfNode,
+} from '@/next/features/designly/kit/kit-world';
 import { boardNode } from '@/next/features/designly/kit/use-kit-link';
 
 // An invented kit: one component, two icons, a template of two sections.
@@ -65,7 +72,16 @@ const canvas: IKitCanvas = {
           id: 'covers',
           node: 'tsection:deck/covers',
           title: 'Covers',
-          layouts: [{ id: 'cover', node: 'layout:deck/cover', name: 'Cover', props: { layout: 'c1' }, slots: [], cell: 0 }],
+          layouts: [
+            {
+              id: 'cover',
+              node: 'layout:deck/cover',
+              name: 'Cover',
+              props: { layout: 'c1' },
+              slots: [],
+              cell: 0,
+            },
+          ],
         },
         {
           id: 'content',
@@ -79,7 +95,13 @@ const canvas: IKitCanvas = {
   index: [
     { node: 'component:Badge', kind: 'component', title: 'Badge', path: 'Basics', words: 'badge label' },
     { node: 'asset:icons/star', kind: 'asset', title: 'star', path: 'Icons', words: 'star' },
-    { node: 'layout:deck/list', kind: 'layout', title: 'List of points', path: 'Deck › Content', words: 'list points' },
+    {
+      node: 'layout:deck/list',
+      kind: 'layout',
+      title: 'List of points',
+      path: 'Deck › Content',
+      words: 'list points',
+    },
   ],
   preparedAt: 1,
 };

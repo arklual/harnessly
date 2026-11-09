@@ -55,8 +55,8 @@ const KitPage = ({ machine, route }: IKitPageProps) => {
   const [port, setPort] = useState<number | null>(null);
 
   useEffect(() => {
+    // The shell keys this page by the kit, version and theme; only «Повторить» asks again here, and it shows the wait.
     const ac = new AbortController();
-    setLoad({ k: 'loading' });
     fetchKitCanvas(machine, route.id, route.version ?? null, route.theme ?? null, ac.signal).then(
       (canvas) => setLoad({ k: 'ready', canvas }),
       (failure: Error) => {
@@ -97,11 +97,18 @@ const KitPage = ({ machine, route }: IKitPageProps) => {
     };
   }, [machine, port, canvas]);
 
-  const fileUrl = useCallback((rel: string) => (canvas ? themeFileUrl(machine, canvas, rel) : ''), [machine, canvas]);
-  const prep = useCallback((file: string) => (canvas ? prepUrl(machine, canvas, file) : ''), [machine, canvas]);
+  const fileUrl = useCallback(
+    (rel: string) => (canvas ? themeFileUrl(machine, canvas, rel) : ''),
+    [machine, canvas],
+  );
+  const prep = useCallback(
+    (file: string) => (canvas ? prepUrl(machine, canvas, file) : ''),
+    [machine, canvas],
+  );
 
   const onNode = useCallback(
-    (node: string | null) => goTo({ ...route, ...(node ? { node } : { node: undefined }) }, { replace: true }),
+    (node: string | null) =>
+      goTo({ ...route, ...(node ? { node } : { node: undefined }) }, { replace: true }),
     [route],
   );
 
@@ -109,7 +116,9 @@ const KitPage = ({ machine, route }: IKitPageProps) => {
     navigator.clipboard
       ?.writeText(text)
       .then(() => toast(t('next.kit.copied')))
-      .catch((failure: Error) => toast(t('next.kit.copyFailed'), { tone: 'error', description: failure.message }));
+      .catch((failure: Error) =>
+        toast(t('next.kit.copyFailed'), { tone: 'error', description: failure.message }),
+      );
   }, []);
 
   const sendToChat = useCallback(
@@ -123,7 +132,12 @@ const KitPage = ({ machine, route }: IKitPageProps) => {
       const text = chatTextOf(
         canvas,
         n,
-        { kit: t('next.kit.chat.kit'), call: t('next.kit.chat.call'), slots: t('next.kit.chat.slots'), link: t('next.kit.chat.link') },
+        {
+          kit: t('next.kit.chat.kit'),
+          call: t('next.kit.chat.call'),
+          slots: t('next.kit.chat.slots'),
+          link: t('next.kit.chat.link'),
+        },
         link,
         extra,
       );
@@ -157,7 +171,12 @@ const KitPage = ({ machine, route }: IKitPageProps) => {
     async (template: string) => {
       if (!canvas) return;
       try {
-        const made = await openKitProject(machine, { kit: canvas.kit, version: canvas.version, theme: canvas.theme, template });
+        const made = await openKitProject(machine, {
+          kit: canvas.kit,
+          version: canvas.version,
+          theme: canvas.theme,
+          template,
+        });
         goTo({ kind: ROUTE.site, id: made.id });
       } catch (failure) {
         toast(t('next.kit.projectFailed'), { tone: 'error', description: (failure as Error).message });
@@ -177,7 +196,14 @@ const KitPage = ({ machine, route }: IKitPageProps) => {
   if (load.k === 'failed')
     return (
       <div className="hx-kit hx-kit--wait">
-        <LoadFailed reason={load.message} size="page" onRetry={() => setAttempt((n) => n + 1)} />
+        <LoadFailed
+          reason={load.message}
+          size="page"
+          onRetry={() => {
+            setLoad({ k: 'loading' });
+            setAttempt((n) => n + 1);
+          }}
+        />
       </div>
     );
   return (
@@ -191,7 +217,18 @@ const KitPage = ({ machine, route }: IKitPageProps) => {
         usage={usage}
         decks={decks}
         onBack={() => goTo({ kind: ROUTE.designly })}
-        onTheme={(theme) => goTo({ kind: ROUTE.kit, id: route.id, ...(route.version ? { version: route.version } : {}), theme, ...(route.chat ? { chat: route.chat } : {}) }, { replace: true })}
+        onTheme={(theme) =>
+          goTo(
+            {
+              kind: ROUTE.kit,
+              id: route.id,
+              ...(route.version ? { version: route.version } : {}),
+              theme,
+              ...(route.chat ? { chat: route.chat } : {}),
+            },
+            { replace: true },
+          )
+        }
         onNode={onNode}
         onCopy={copy}
         onSendToChat={sendToChat}

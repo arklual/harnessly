@@ -38,12 +38,14 @@ export type TNode =
 
 export const findNode = (c: IKitCanvas, node: string): TNode | null => {
   for (const group of c.groups ?? [])
-    for (const component of group.components) if (component.node === node) return { kind: NODE.component, component, group };
+    for (const component of group.components)
+      if (component.node === node) return { kind: NODE.component, component, group };
   for (const template of c.templates ?? []) {
     if (template.node === node) return { kind: NODE.template, template };
     for (const section of template.sections) {
       if (section.node === node) return { kind: NODE.tsection, template, section };
-      for (const layout of section.layouts) if (layout.node === node) return { kind: NODE.layout, layout, template, section };
+      for (const layout of section.layouts)
+        if (layout.node === node) return { kind: NODE.layout, layout, template, section };
     }
   }
   for (const group of c.assets ?? [])
@@ -146,7 +148,9 @@ export const chatTextOf = (
   if (call) lines.push(`${words.call}: ${call}`);
   if (n.kind === NODE.layout) {
     if (n.layout.address) lines.push(`layout: ${n.layout.address}`);
-    const slots = n.layout.slots.map((s) => (s.sample ? `${s.key} (${s.kind}): ${s.sample}` : `${s.key} (${s.kind})`));
+    const slots = n.layout.slots.map((s) =>
+      s.sample ? `${s.key} (${s.kind}): ${s.sample}` : `${s.key} (${s.kind})`,
+    );
     if (slots.length > 0) lines.push(`${words.slots}: ${slots.join('; ')}`);
   }
   lines.push(`${words.link}: ${link}`);

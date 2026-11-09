@@ -115,18 +115,29 @@ const gridOf = (kind: TItem, template?: IKitTemplate): IGridSpec => {
 const blockSize = (b: Pick<IBlock, 'cols' | 'cellW' | 'cellH' | 'gap' | 'captionH'>, n: number) => {
   const cols = Math.max(1, Math.min(b.cols, n));
   const rows = Math.ceil(n / cols);
-  return { w: cols * b.cellW + (cols - 1) * b.gap, h: rows * (b.cellH + b.captionH) + Math.max(0, rows - 1) * b.gap };
+  return {
+    w: cols * b.cellW + (cols - 1) * b.gap,
+    h: rows * (b.cellH + b.captionH) + Math.max(0, rows - 1) * b.gap,
+  };
 };
 
 /** The place of the i-th cell of a block (the picture, without its caption). */
 export const cellRect = (b: IBlock, i: number): IRect => {
   const col = i % b.cols;
   const row = Math.floor(i / b.cols);
-  return { x: b.x + col * (b.cellW + b.gap), y: b.y + row * (b.cellH + b.captionH + b.gap), w: b.cellW, h: b.cellH };
+  return {
+    x: b.x + col * (b.cellW + b.gap),
+    y: b.y + row * (b.cellH + b.captionH + b.gap),
+    w: b.cellW,
+    h: b.cellH,
+  };
 };
 
 /** The cells of a block a rectangle of the world sees: the range of indices, empty when none. */
-export const visibleCells = (b: IBlock, view: IRect): { from: number; to: number; c0: number; c1: number } | null => {
+export const visibleCells = (
+  b: IBlock,
+  view: IRect,
+): { from: number; to: number; c0: number; c1: number } | null => {
   const stepX = b.cellW + b.gap;
   const stepY = b.cellH + b.captionH + b.gap;
   const rows = Math.ceil(b.items.length / b.cols);
@@ -320,15 +331,40 @@ const place = (sections: ISectionSpec[]): IWorld => {
       const titled = g.title !== '';
       const by = gy + (titled ? GROUP_TITLE : 0);
       const size = blockSize(spec, g.items.length);
-      const block: IBlock = { id: g.node, x: PAD, y: by, ...spec, cols: Math.min(spec.cols, Math.max(1, g.items.length)), items: g.items };
+      const block: IBlock = {
+        id: g.node,
+        x: PAD,
+        y: by,
+        ...spec,
+        cols: Math.min(spec.cols, Math.max(1, g.items.length)),
+        items: g.items,
+      };
       blocks.push(block);
       if (titled)
-        frames.push({ node: g.node, title: g.title, depth: 1, ...(g.count ? { count: g.count } : {}), x: PAD, y: gy, w: size.w, h: by - gy + size.h });
+        frames.push({
+          node: g.node,
+          title: g.title,
+          depth: 1,
+          ...(g.count ? { count: g.count } : {}),
+          x: PAD,
+          y: gy,
+          w: size.w,
+          h: by - gy + size.h,
+        });
       w = Math.max(w, size.w);
       gy = by + size.h + GROUP_GAP;
     }
     const h = gy - GROUP_GAP + PAD - top;
-    frames.push({ node: s.node, title: s.title, depth: 0, ...(s.count ? { count: s.count } : {}), x: 0, y: top, w: w + PAD * 2, h });
+    frames.push({
+      node: s.node,
+      title: s.title,
+      depth: 0,
+      ...(s.count ? { count: s.count } : {}),
+      x: 0,
+      y: top,
+      w: w + PAD * 2,
+      h,
+    });
     maxW = Math.max(maxW, w + PAD * 2);
     y = top + h + SECTION_GAP;
   }
@@ -338,7 +374,12 @@ const place = (sections: ISectionSpec[]): IWorld => {
 };
 
 /** The world of a view: the kit with its templates as stacks, or one template's grid by its sections. */
-export const buildWorld = (c: IKitCanvas, view: TView, titles: TSectionTitles, mode: string | null): IWorld => {
+export const buildWorld = (
+  c: IKitCanvas,
+  view: TView,
+  titles: TSectionTitles,
+  mode: string | null,
+): IWorld => {
   if (view.kind === VIEW.template) {
     const t = (c.templates ?? []).find((x) => x.id === view.id);
     if (t) return place(templateSections(t));
@@ -387,7 +428,8 @@ export const itemAt = (w: IWorld, x: number, y: number): IWorldItem | null => {
 export const frameAt = (w: IWorld, x: number, y: number): IFrame | null => {
   let found: IFrame | null = null;
   for (const f of w.frames)
-    if (x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h && (!found || f.depth > found.depth)) found = f;
+    if (x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h && (!found || f.depth > found.depth))
+      found = f;
   return found;
 };
 

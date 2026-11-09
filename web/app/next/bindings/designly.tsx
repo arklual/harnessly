@@ -353,7 +353,15 @@ const DesignlyView = ({ machine, machines = null, initialKind }: IDesignlyViewPr
         onRestoreDemo={onRestoreDemo}
         onOpen={(id) => goTo(appDocIds.has(id) ? { kind: ROUTE.appDoc, id } : { kind: ROUTE.site, id })}
         onRetry={onRetry}
-        kits={kitCards ? { cards: kitCards, cover: (k) => kitCover(machine, k), onOpen: (id) => goTo({ kind: ROUTE.kit, id }) } : undefined}
+        kits={
+          kitCards
+            ? {
+                cards: kitCards,
+                cover: (k) => kitCover(machine, k),
+                onOpen: (id) => goTo({ kind: ROUTE.kit, id }),
+              }
+            : undefined
+        }
         compose={{
           machine,
           initialKind,

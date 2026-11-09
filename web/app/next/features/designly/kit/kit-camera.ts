@@ -18,7 +18,11 @@ export const zoomAround = (c: ICamera, at: { x: number; y: number }, factor: num
   return { s, x: at.x - (at.x - c.x) * k, y: at.y - (at.y - c.y) * k };
 };
 
-export const panCamera = (c: ICamera, dx: number, dy: number): ICamera => ({ s: c.s, x: c.x + dx, y: c.y + dy });
+export const panCamera = (c: ICamera, dx: number, dy: number): ICamera => ({
+  s: c.s,
+  x: c.x + dx,
+  y: c.y + dy,
+});
 
 /** The camera that shows a rectangle of the world whole in an area, centred, with a margin; never above `max`. */
 export const fitRect = (r: IRect, area: { w: number; h: number }, margin = 48, max = 1.5): ICamera => {
@@ -36,7 +40,10 @@ export const viewRect = (c: ICamera, area: { w: number; h: number }): IRect => (
   h: area.h / c.s,
 });
 
-export const toWorld = (c: ICamera, p: { x: number; y: number }) => ({ x: (p.x - c.x) / c.s, y: (p.y - c.y) / c.s });
+export const toWorld = (c: ICamera, p: { x: number; y: number }) => ({
+  x: (p.x - c.x) / c.s,
+  y: (p.y - c.y) / c.s,
+});
 
 /** A step between two cameras: the scale moves evenly in its logarithm, the point at the centre follows it. */
 export const lerpCamera = (a: ICamera, b: ICamera, t: number, area: { w: number; h: number }): ICamera => {

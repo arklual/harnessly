@@ -2,7 +2,14 @@
 // (a grid knows its visible range at once). Far away a cell is its piece of the group's atlas (one picture for the
 // whole group), closer its own picture, loaded as it comes into view, a few at a time; near cells get a live page
 // over the canvas (kit-live.tsx), which this leaves room for.
-import { cellRect, ITEM, visibleCells, type IBlock, type IWorld, type IWorldItem } from '@/next/features/designly/kit/kit-world';
+import {
+  cellRect,
+  ITEM,
+  visibleCells,
+  type IBlock,
+  type IWorld,
+  type IWorldItem,
+} from '@/next/features/designly/kit/kit-world';
 import { lodOf, LOD, viewRect, type ICamera } from '@/next/features/designly/kit/kit-camera';
 import type { IAtlas } from '@/next/features/designly/kit/kit-api';
 
@@ -342,7 +349,11 @@ const drawCell = (
       ctx.font = `${it.font.weight} ${px}px ${it.font.family}`;
       ctx.fillStyle = pal.title;
       ctx.textBaseline = 'middle';
-      ctx.fillText(ellipsize(ctx, 'Аа Бб Вв — съешь же ещё этих мягких булок', w - 24 * cam.s), x + 16 * cam.s, y + h / 2);
+      ctx.fillText(
+        ellipsize(ctx, 'Аа Бб Вв — съешь же ещё этих мягких булок', w - 24 * cam.s),
+        x + 16 * cam.s,
+        y + h / 2,
+      );
     }
     return;
   }
@@ -352,7 +363,11 @@ const drawCell = (
       ctx.font = `600 ${px}px ${pal.font}`;
       ctx.fillStyle = pal.caption;
       ctx.textBaseline = 'middle';
-      ctx.fillText(ellipsize(ctx, it.kind === ITEM.component ? `<${it.label}/>` : (it.sub ?? ''), w - 16), x + 12 * cam.s, y + h / 2);
+      ctx.fillText(
+        ellipsize(ctx, it.kind === ITEM.component ? `<${it.label}/>` : (it.sub ?? ''), w - 16),
+        x + 12 * cam.s,
+        y + h / 2,
+      );
     }
     return;
   }

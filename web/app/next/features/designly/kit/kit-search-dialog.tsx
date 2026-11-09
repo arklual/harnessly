@@ -71,7 +71,11 @@ const KitSearchDialog = ({ open, index, onPick, onClose }: IKitSearchDialogProps
       <Dialog.Portal container={container}>
         <div className="hx-srch">
           <Dialog.Backdrop className="hx-srch__scrim" />
-          <Dialog.Popup className="hx-srch__box" aria-label={t('next.kit.search.title')} initialFocus={inputRef}>
+          <Dialog.Popup
+            className="hx-srch__box"
+            aria-label={t('next.kit.search.title')}
+            initialFocus={inputRef}
+          >
             <label className="hx-srch__field">
               <Icon name="search" />
               <input
@@ -88,9 +92,19 @@ const KitSearchDialog = ({ open, index, onPick, onClose }: IKitSearchDialogProps
               />
               <Dialog.Close className="hx-srch__cancel">{t('next.kit.search.cancel')}</Dialog.Close>
             </label>
-            <div className="hx-srch__list" ref={listRef} role="listbox" aria-label={t('next.kit.search.results')}>
+            <div
+              className="hx-srch__list"
+              ref={listRef}
+              role="listbox"
+              aria-label={t('next.kit.search.results')}
+            >
               {groups.map((g) => (
-                <div key={g.kind} className="hx-srch__group" role="group" aria-label={t(`next.kit.kind.${g.kind}`)}>
+                <div
+                  key={g.kind}
+                  className="hx-srch__group"
+                  role="group"
+                  aria-label={t(`next.kit.kind.${g.kind}`)}
+                >
                   <div className="hx-srch__label">{t(`next.kit.kind.${g.kind}`)}</div>
                   {g.entries.map((e) => {
                     const mine = n++;

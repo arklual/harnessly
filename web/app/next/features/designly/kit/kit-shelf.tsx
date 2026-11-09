@@ -28,7 +28,9 @@ const KitShelf = ({ cards, cover, onOpen }: IKitShelf) => {
                 <span className="hx-kit-shelf__shot">{src && <img src={src} alt="" loading="lazy" />}</span>
                 <span className="hx-kit-shelf__title">{card.title}</span>
                 <span className="hx-kit-shelf__meta">
-                  {card.layouts > 0 ? plural(card.layouts, 'next.kit.panel.layouts', { n: card.layouts }) : `v${card.version}`}
+                  {card.layouts > 0
+                    ? plural(card.layouts, 'next.kit.panel.layouts', { n: card.layouts })
+                    : `v${card.version}`}
                 </span>
               </button>
             </li>

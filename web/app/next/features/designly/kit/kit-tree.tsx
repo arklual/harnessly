@@ -38,13 +38,28 @@ export const treeOf = (c: IKitCanvas, titles: TSectionTitles): ITreeNode[] => {
       const children: ITreeNode[] = [];
       const colors = c.colors ?? [];
       if (colors.length > 0)
-        children.push({ node: 'group:colors', label: titles.colors ?? 'colors', ...counted(colors.length), children: colors.map((x) => ({ node: x.id, label: x.name })) });
+        children.push({
+          node: 'group:colors',
+          label: titles.colors ?? 'colors',
+          ...counted(colors.length),
+          children: colors.map((x) => ({ node: x.id, label: x.name })),
+        });
       const type = c.type ?? [];
       if (type.length > 0)
-        children.push({ node: 'group:type', label: titles.type ?? 'type', ...counted(type.length), children: type.map((x) => ({ node: x.id, label: `${x.group} · ${x.name}` })) });
+        children.push({
+          node: 'group:type',
+          label: titles.type ?? 'type',
+          ...counted(type.length),
+          children: type.map((x) => ({ node: x.id, label: `${x.group} · ${x.name}` })),
+        });
       const tokens = c.tokens ?? [];
       if (tokens.length > 0)
-        children.push({ node: 'group:tokens', label: titles.tokens ?? 'tokens', ...counted(tokens.length), children: tokens.map((x) => ({ node: x.id, label: x.name })) });
+        children.push({
+          node: 'group:tokens',
+          label: titles.tokens ?? 'tokens',
+          ...counted(tokens.length),
+          children: tokens.map((x) => ({ node: x.id, label: x.name })),
+        });
       out.push({ node: 'section:foundation', label: named('foundation'), children });
     } else if (s.id === 'components') {
       out.push({
@@ -95,7 +110,14 @@ export const visibleRows = (tree: readonly ITreeNode[], open: ReadonlySet<string
     for (const n of nodes) {
       const branch = (n.children?.length ?? 0) > 0;
       const isOpen = branch && open.has(n.node);
-      rows.push({ node: n.node, label: n.label, depth, branch, open: isOpen, ...(n.count ? { count: n.count } : {}) });
+      rows.push({
+        node: n.node,
+        label: n.label,
+        depth,
+        branch,
+        open: isOpen,
+        ...(n.count ? { count: n.count } : {}),
+      });
       if (isOpen && n.children) walk(n.children, depth + 1);
     }
   };
@@ -127,13 +149,13 @@ const KitTree = ({ tree, selected, onSelect, label }: IKitTreeProps) => {
   const listRef = useRef<HTMLDivElement | null>(null);
   const [scroll, setScroll] = useState({ top: 0, h: 600 });
 
-  // A node selected elsewhere opens its branches.
-  useEffect(() => {
-    if (!selected) return;
-    const path = pathTo(tree, selected);
-    if (!path || path.every((p) => open.has(p))) return;
-    setOpen((prev) => new Set([...prev, ...path]));
-  }, [selected, tree, open]);
+  // A node selected elsewhere opens its branches (state adjusted during render when the selection changes).
+  const [openedFor, setOpenedFor] = useState<string | null>(null);
+  if (selected !== openedFor) {
+    setOpenedFor(selected);
+    const path = selected ? pathTo(tree, selected) : null;
+    if (path && !path.every((p) => open.has(p))) setOpen(new Set([...open, ...path]));
+  }
 
   const rows = useMemo(() => visibleRows(tree, open), [tree, open]);
 
@@ -191,7 +213,11 @@ const KitTree = ({ tree, selected, onSelect, label }: IKitTreeProps) => {
 
   return (
     <div ref={listRef} className="hx-kit-tree" role="tree" aria-label={label} tabIndex={0} onKeyDown={onKey}>
-      <div className="hx-kit-tree__space" data-rows={rows.length} ref={(el) => el?.style.setProperty('--rows', String(rows.length))}>
+      <div
+        className="hx-kit-tree__space"
+        data-rows={rows.length}
+        ref={(el) => el?.style.setProperty('--rows', String(rows.length))}
+      >
         {rows.slice(from, to).map((r, k) => (
           <div
             key={r.node}

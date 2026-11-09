@@ -3,7 +3,15 @@
 // ⇧2 the selection, ⌘0 too fits all. A click selects, a double click focuses a section, opens a template's stack, or a
 // layout's single view. The camera lives in a ref and the canvas redraws once a frame; React renders only what the
 // controls read. A few cells shown near get a live page over the canvas (a pool of frames), the rest stay pictures.
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Ref,
+} from 'react';
 import {
   fitRect,
   lerpCamera,
@@ -12,8 +20,21 @@ import {
   zoomAround,
   type ICamera,
 } from '@/next/features/designly/kit/kit-camera';
-import { drawWorld, PictureCache, readPalette, type INearCell, type IPalette } from '@/next/features/designly/kit/kit-draw';
-import { frameAt, itemAt, rectOf, type IRect, type IWorld, type IWorldItem } from '@/next/features/designly/kit/kit-world';
+import {
+  drawWorld,
+  PictureCache,
+  readPalette,
+  type INearCell,
+  type IPalette,
+} from '@/next/features/designly/kit/kit-draw';
+import {
+  frameAt,
+  itemAt,
+  rectOf,
+  type IRect,
+  type IWorld,
+  type IWorldItem,
+} from '@/next/features/designly/kit/kit-world';
 import type { IAtlas } from '@/next/features/designly/kit/kit-api';
 import { wheelFactor } from '@/next/features/designly/site-zoom';
 
@@ -76,7 +97,14 @@ const KitCanvas = ({
 
   // What the frame reads, kept current without restarting anything.
   const now = useRef({ world, selected, fileUrl, atlases, liveSrc, liveWidth, onZoom, loaded, live });
-  now.current = { world, selected, fileUrl, atlases, liveSrc, liveWidth, onZoom, loaded, live };
+  useLayoutEffect(() => {
+    now.current = { world, selected, fileUrl, atlases, liveSrc, liveWidth, onZoom, loaded, live };
+  });
+  // The frame is drawn by the latest draw; the picture cache and the input ask for one through schedule.
+  const drawRef = useRef<() => void>(() => undefined);
+  const schedule = useCallback(() => {
+    if (frame.current === 0) frame.current = requestAnimationFrame(() => drawRef.current());
+  }, []);
 
   const placeLive = useCallback((near: INearCell[]) => {
     for (const [node, el] of liveEls.current) {
@@ -123,17 +151,23 @@ const KitCanvas = ({
       .sort((a, b) => Number(b.node === n.selected) - Number(a.node === n.selected) || b.w - a.w)
       .slice(0, MAX_LIVE)
       .map((c) => c.node);
-    if (want.join('|') !== n.live.join('|')) setLive(want);
+    if (want.join('|') !== n.live.join('|')) {
+      setLive(want);
+      // A live page that left the pool is no longer counted as drawn.
+      setLoaded((prev) => {
+        const next = new Set([...prev].filter((node) => want.includes(node)));
+        return next.size === prev.size ? prev : next;
+      });
+    }
     placeLive(near);
     const pct = Math.round(cam.current.s * 100);
     if (pct !== lastPct.current) {
       lastPct.current = pct;
       n.onZoom(pct);
     }
-  }, [placeLive]);
-
-  const schedule = useCallback(() => {
-    if (frame.current === 0) frame.current = requestAnimationFrame(draw);
+  }, [placeLive, schedule]);
+  useLayoutEffect(() => {
+    drawRef.current = draw;
   }, [draw]);
 
   const setCamera = useCallback(
@@ -175,7 +209,8 @@ const KitCanvas = ({
   );
 
   const flyToRect = useCallback(
-    (r: IRect, smooth: boolean) => flyCamera(fitRect({ x: r.x, y: r.y - 48, w: r.w, h: r.h + 56 }, size.current, 56, 1.2), smooth),
+    (r: IRect, smooth: boolean) =>
+      flyCamera(fitRect({ x: r.x, y: r.y - 48, w: r.w, h: r.h + 56 }, size.current, 56, 1.2), smooth),
     [flyCamera],
   );
 
@@ -189,7 +224,8 @@ const KitCanvas = ({
         return true;
       },
       fitAll,
-      zoomBy: (factor) => setCamera(zoomAround(cam.current, { x: size.current.w / 2, y: size.current.h / 2 }, factor)),
+      zoomBy: (factor) =>
+        setCamera(zoomAround(cam.current, { x: size.current.w / 2, y: size.current.h / 2 }, factor)),
     }),
     [fitAll, flyToRect, setCamera],
   );
@@ -282,7 +318,9 @@ const KitCanvas = ({
           const [a, b] = [...pointers.values()];
           if (a && b) {
             const d = Math.hypot(a.x - b.x, a.y - b.y);
-            setCamera(zoomAround(cam.current, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, d / Math.max(1, pinch.d)));
+            setCamera(
+              zoomAround(cam.current, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, d / Math.max(1, pinch.d)),
+            );
             pinch = { d };
           }
           return;
@@ -380,14 +418,6 @@ const KitCanvas = ({
       window.removeEventListener('keyup', onKey);
     };
   }, [fitAll, flyToRect, onOpen, onSelect, schedule, setCamera]);
-
-  // A live page that left the pool is no longer counted as drawn.
-  useEffect(() => {
-    setLoaded((prev) => {
-      const next = new Set([...prev].filter((n) => live.includes(n)));
-      return next.size === prev.size ? prev : next;
-    });
-  }, [live]);
 
   return (
     <div ref={areaRef} className="hx-kit-canvas" data-panning={panning || undefined} tabIndex={-1}>

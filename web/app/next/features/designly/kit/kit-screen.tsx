@@ -3,7 +3,13 @@
 // template is a stack on the canvas; «Раскрыть» goes inside it to its grid of layouts by sections, a layout opens
 // alone and large with ← →. The screen knows nothing of the machine: the binding gives it the canvas and the ways out.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { IAtlas, IKitCanvas, IKitLayout, IKitLink, TPropValue } from '@/next/features/designly/kit/kit-api';
+import type {
+  IAtlas,
+  IKitCanvas,
+  IKitLayout,
+  IKitLink,
+  TPropValue,
+} from '@/next/features/designly/kit/kit-api';
 import { kitPlayPath, kitViewPath } from '@/next/features/designly/kit/kit-api';
 import KitCanvas, { type IKitCanvasHandle } from '@/next/features/designly/kit/kit-canvas';
 import { findNode, NODE } from '@/next/features/designly/kit/kit-node';
@@ -60,7 +66,7 @@ const LIVE_W = { layout: 1280, component: 800 } as const;
 
 const KitScreen = (p: IKitScreenProps) => {
   const { canvas } = p;
-  const titles = useMemo(sectionTitles, []);
+  const titles = useMemo(() => sectionTitles(), []);
   const startView = p.startNode ? viewOfNode(p.startNode) : MAIN_VIEW;
   const [view, setView] = useState<TView>(startView);
   const [selected, setSelected] = useState<string | null>(p.startNode);
@@ -69,7 +75,9 @@ const KitScreen = (p: IKitScreenProps) => {
   const [pct, setPct] = useState(0);
   const [sideOpen, setSideOpen] = useState(true);
   const canvasRef = useRef<IKitCanvasHandle | null>(null);
-  const pendingFly = useRef<{ node: string; smooth: boolean } | null>(p.startNode ? { node: p.startNode, smooth: false } : null);
+  const pendingFly = useRef<{ node: string; smooth: boolean } | null>(
+    p.startNode ? { node: p.startNode, smooth: false } : null,
+  );
   const mode = canvas.modes?.[0] ?? null;
 
   const world = useMemo(() => buildWorld(canvas, view, titles, mode), [canvas, view, titles, mode]);
@@ -78,8 +86,10 @@ const KitScreen = (p: IKitScreenProps) => {
 
   const atlases = useMemo(() => {
     const m = new Map<string, { atlas: IAtlas; url: string }>();
-    for (const g of canvas.assets ?? []) if (g.atlas) m.set(`a:${g.id}`, { atlas: g.atlas, url: p.prepUrl(g.atlas.file) });
-    for (const tp of canvas.templates ?? []) if (tp.atlas) m.set(`t:${tp.id}`, { atlas: tp.atlas, url: p.prepUrl(tp.atlas.file) });
+    for (const g of canvas.assets ?? [])
+      if (g.atlas) m.set(`a:${g.id}`, { atlas: g.atlas, url: p.prepUrl(g.atlas.file) });
+    for (const tp of canvas.templates ?? [])
+      if (tp.atlas) m.set(`t:${tp.id}`, { atlas: tp.atlas, url: p.prepUrl(tp.atlas.file) });
     return m;
   }, [canvas, p]);
 
@@ -185,14 +195,20 @@ const KitScreen = (p: IKitScreenProps) => {
       if (n.kind === NODE.component && n.component.preview !== undefined)
         return (
           p.liveOrigin.replace(/\/+$/, '') +
-          kitPlayPath(canvas, n.component.id, { ...(n.component.sample ?? {}), ...(n.component.variants[0]?.props ?? {}) })
+          kitPlayPath(canvas, n.component.id, {
+            ...(n.component.sample ?? {}),
+            ...(n.component.variants[0]?.props ?? {}),
+          })
         );
       return null;
     },
     [canvas, p.liveOrigin, layoutLive],
   );
 
-  const liveWidth = useCallback((node: string) => (node.startsWith('component:') ? LIVE_W.component : LIVE_W.layout), []);
+  const liveWidth = useCallback(
+    (node: string) => (node.startsWith('component:') ? LIVE_W.component : LIVE_W.layout),
+    [],
+  );
 
   const playSrc = useCallback(
     (component: string, props: Record<string, TPropValue>, scripts: readonly string[] = []) =>
@@ -202,14 +218,23 @@ const KitScreen = (p: IKitScreenProps) => {
 
   const node = selected ? findNode(canvas, selected) : null;
   const frame = !node && selected ? world.frames.find((f) => f.node === selected) : undefined;
-  const singleTemplate = single ? (canvas.templates ?? []).find((x) => x.id === single.template) ?? null : null;
-  const viewTemplate = view.kind === VIEW.template ? (canvas.templates ?? []).find((x) => x.id === view.id) : undefined;
+  const singleTemplate = single
+    ? ((canvas.templates ?? []).find((x) => x.id === single.template) ?? null)
+    : null;
+  const viewTemplate =
+    view.kind === VIEW.template ? (canvas.templates ?? []).find((x) => x.id === view.id) : undefined;
   const themes = canvas.themes;
 
   return (
     <div className="hx-kit" data-side={sideOpen || undefined}>
       <header className="hx-kit__head">
-        <RoundButton icon="arrow-left" label={t('next.kit.back')} variant="ghost" size="sm" onClick={p.onBack} />
+        <RoundButton
+          icon="arrow-left"
+          label={t('next.kit.back')}
+          variant="ghost"
+          size="sm"
+          onClick={p.onBack}
+        />
         <RoundButton
           icon="panel-left"
           label={t('next.kit.tree')}
@@ -252,7 +277,12 @@ const KitScreen = (p: IKitScreenProps) => {
       </header>
       <div className="hx-kit__body">
         <nav className="hx-kit__side" aria-label={t('next.kit.tree')}>
-          <KitTree tree={tree} selected={selected} onSelect={(n) => select(n, true)} label={t('next.kit.tree')} />
+          <KitTree
+            tree={tree}
+            selected={selected}
+            onSelect={(n) => select(n, true)}
+            label={t('next.kit.tree')}
+          />
         </nav>
         <main className="hx-kit__main">
           <KitCanvas
@@ -269,11 +299,30 @@ const KitScreen = (p: IKitScreenProps) => {
             onZoom={setPct}
           />
           <div className="hx-kit__zoom">
-            <RoundButton icon="minus" label={t('next.kit.zoomOut')} keys={['⌘', '−']} size="sm" variant="ghost" onClick={() => canvasRef.current?.zoomBy(0.8)} />
-            <button type="button" className="hx-kit__pct" onClick={() => canvasRef.current?.fitAll()} aria-label={t('next.kit.fit')}>
+            <RoundButton
+              icon="minus"
+              label={t('next.kit.zoomOut')}
+              keys={['⌘', '−']}
+              size="sm"
+              variant="ghost"
+              onClick={() => canvasRef.current?.zoomBy(0.8)}
+            />
+            <button
+              type="button"
+              className="hx-kit__pct"
+              onClick={() => canvasRef.current?.fitAll()}
+              aria-label={t('next.kit.fit')}
+            >
               {pct}%
             </button>
-            <RoundButton icon="plus" label={t('next.kit.zoomIn')} keys={['⌘', '+']} size="sm" variant="ghost" onClick={() => canvasRef.current?.zoomBy(1.25)} />
+            <RoundButton
+              icon="plus"
+              label={t('next.kit.zoomIn')}
+              keys={['⌘', '+']}
+              size="sm"
+              variant="ghost"
+              onClick={() => canvasRef.current?.zoomBy(1.25)}
+            />
           </div>
           <KitSingle
             template={singleTemplate}
@@ -295,7 +344,11 @@ const KitScreen = (p: IKitScreenProps) => {
         <KitPanel
           canvas={canvas}
           node={node}
-          frame={frame ? { title: frame.title, ...(frame.count !== undefined ? { count: frame.count } : {}) } : null}
+          frame={
+            frame
+              ? { title: frame.title, ...(frame.count !== undefined ? { count: frame.count } : {}) }
+              : null
+          }
           titles={titles}
           fileUrl={p.fileUrl}
           playSrc={playSrc}

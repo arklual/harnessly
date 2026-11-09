@@ -998,11 +998,24 @@ const DeckView = (props: IDeckViewProps) => {
                 key={kitNode}
                 link={props.kitLink}
                 node={kitNode}
-                shotUrl={(path) => kitFileUrl(machine, props.kitLink?.kit ?? '', props.kitLink?.version || props.kitLink?.latest || '', path)}
+                shotUrl={(path) =>
+                  kitFileUrl(
+                    machine,
+                    props.kitLink?.kit ?? '',
+                    props.kitLink?.version || props.kitLink?.latest || '',
+                    path,
+                  )
+                }
                 onOpen={(node) => {
                   const link = props.kitLink;
                   if (!link) return;
-                  goTo({ kind: ROUTE.kit, id: link.kit, theme: link.theme, node, ...(link.version ? { version: link.version } : {}) });
+                  goTo({
+                    kind: ROUTE.kit,
+                    id: link.kit,
+                    theme: link.theme,
+                    node,
+                    ...(link.version ? { version: link.version } : {}),
+                  });
                 }}
               />
             )}

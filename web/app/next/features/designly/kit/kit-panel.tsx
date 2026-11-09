@@ -24,7 +24,11 @@ interface IKitPanelProps {
   titles: Record<string, string>;
   fileUrl: (rel: string) => string;
   /** A component drawn live with props, null while the preview slot opens. */
-  playSrc: (component: string, props: Record<string, TPropValue>, scripts?: readonly string[]) => string | null;
+  playSrc: (
+    component: string,
+    props: Record<string, TPropValue>,
+    scripts?: readonly string[],
+  ) => string | null;
   usage: IKitLink[] | null;
   decks: IDeckChoice[] | null;
   onCopy: (text: string) => void;
@@ -108,7 +112,11 @@ const KitPanel = (p: IKitPanelProps) => {
   if (node.kind === NODE.component && node.component.preview !== undefined)
     preview = p.playSrc(node.component.id, { ...(node.component.sample ?? {}), ...shownProps });
   if (node.kind === NODE.layout && node.template.component)
-    preview = p.playSrc(node.template.component, { ...(node.layout.props ?? {}), ...shownProps }, node.layout.scripts ?? []);
+    preview = p.playSrc(
+      node.template.component,
+      { ...(node.layout.props ?? {}), ...shownProps },
+      node.layout.scripts ?? [],
+    );
 
   const run = (what: string, fn: () => Promise<void>) => {
     setBusy(what);
@@ -130,7 +138,11 @@ const KitPanel = (p: IKitPanelProps) => {
           <>
             {node.layout.purpose && <p className="hx-kit-panel__text">{node.layout.purpose}</p>}
             {node.layout.thumb && (
-              <button type="button" className="hx-kit-panel__shot" onClick={() => p.onOpenSingle(node.layout.node)}>
+              <button
+                type="button"
+                className="hx-kit-panel__shot"
+                onClick={() => p.onOpenSingle(node.layout.node)}
+              >
                 <img src={p.fileUrl(node.layout.thumb)} alt={node.layout.name} loading="lazy" />
               </button>
             )}
@@ -143,7 +155,11 @@ const KitPanel = (p: IKitPanelProps) => {
           </p>
         )}
         {node.kind === NODE.tsection && (
-          <p className="hx-kit-panel__text">{plural(node.section.layouts.length, 'next.kit.panel.layouts', { n: node.section.layouts.length })}</p>
+          <p className="hx-kit-panel__text">
+            {plural(node.section.layouts.length, 'next.kit.panel.layouts', {
+              n: node.section.layouts.length,
+            })}
+          </p>
         )}
         {node.kind === NODE.color && (
           <ul className="hx-kit-panel__swatches">
@@ -178,7 +194,10 @@ const KitPanel = (p: IKitPanelProps) => {
           </p>
         )}
         {node.kind === NODE.asset && (
-          <div className="hx-kit-panel__asset" data-dark={(mode === 'dark' && node.asset.dark !== undefined) || undefined}>
+          <div
+            className="hx-kit-panel__asset"
+            data-dark={(mode === 'dark' && node.asset.dark !== undefined) || undefined}
+          >
             <img
               src={p.fileUrl(mode === 'dark' && node.asset.dark ? node.asset.dark : node.asset.file)}
               alt={node.asset.name}
@@ -187,7 +206,9 @@ const KitPanel = (p: IKitPanelProps) => {
         )}
       </Section>
 
-      {(node.kind === NODE.component || node.kind === NODE.layout || (node.kind === NODE.asset && node.asset.dark)) && (
+      {(node.kind === NODE.component ||
+        node.kind === NODE.layout ||
+        (node.kind === NODE.asset && node.asset.dark)) && (
         <Section title={t('next.kit.panel.params')}>
           {node.kind === NODE.asset && (
             <Segmented
@@ -203,7 +224,11 @@ const KitPanel = (p: IKitPanelProps) => {
           {node.kind === NODE.component && node.component.variants.length > 0 && (
             <Segmented
               label={t('next.kit.panel.variant')}
-              value={node.component.variants.find((v) => JSON.stringify(v.props ?? {}) === JSON.stringify(pick(extra, v.props)))?.id ?? ''}
+              value={
+                node.component.variants.find(
+                  (v) => JSON.stringify(v.props ?? {}) === JSON.stringify(pick(extra, v.props)),
+                )?.id ?? ''
+              }
               options={node.component.variants.map((v) => ({ value: v.id, label: v.name }))}
               onChange={(id) => {
                 const v = node.component.variants.find((x) => x.id === id);
@@ -228,7 +253,9 @@ const KitPanel = (p: IKitPanelProps) => {
                         aria-label={prop.name}
                       />
                     ) : (
-                      <span className="hx-kit-props__type">{prop.values ? prop.values.join(' | ') : prop.type}</span>
+                      <span className="hx-kit-props__type">
+                        {prop.values ? prop.values.join(' | ') : prop.type}
+                      </span>
                     )}
                     {prop.description && <small>{prop.description}</small>}
                   </dd>
@@ -253,7 +280,9 @@ const KitPanel = (p: IKitPanelProps) => {
                         aria-label={slot.key}
                       />
                     ) : (
-                      <span className="hx-kit-props__type">{t(`next.kit.slot.${slot.kind === 'image' ? 'image' : 'chart'}`)}</span>
+                      <span className="hx-kit-props__type">
+                        {t(`next.kit.slot.${slot.kind === 'image' ? 'image' : 'chart'}`)}
+                      </span>
                     )}
                   </dd>
                 </div>
@@ -282,7 +311,9 @@ const KitPanel = (p: IKitPanelProps) => {
       {(node.kind === NODE.layout || node.kind === NODE.component || node.kind === NODE.asset) && (
         <Section title={t('next.kit.panel.used')}>
           {p.usage === null && <p className="hx-kit-panel__muted">{t('next.kit.panel.usedLoading')}</p>}
-          {p.usage !== null && uses.length === 0 && <p className="hx-kit-panel__muted">{t('next.kit.panel.usedNone')}</p>}
+          {p.usage !== null && uses.length === 0 && (
+            <p className="hx-kit-panel__muted">{t('next.kit.panel.usedNone')}</p>
+          )}
           {uses.length > 0 && (
             <ul className="hx-kit-uses">
               {uses.map((u) => (
@@ -301,7 +332,12 @@ const KitPanel = (p: IKitPanelProps) => {
       <footer className="hx-kit-panel__actions">
         {node.kind === NODE.template && (
           <>
-            <Button variant="primary" size="sm" icon="layout-grid" onClick={() => p.onOpenTemplate(node.template.id)}>
+            <Button
+              variant="primary"
+              size="sm"
+              icon="layout-grid"
+              onClick={() => p.onOpenTemplate(node.template.id)}
+            >
               {t('next.kit.panel.expand')}
             </Button>
             <Button
@@ -329,7 +365,9 @@ const KitPanel = (p: IKitPanelProps) => {
           >
             <p className="hx-kit-insert__title">{t('next.kit.panel.insertWhere')}</p>
             {p.decks === null && <p className="hx-kit-panel__muted">{t('next.kit.panel.usedLoading')}</p>}
-            {p.decks !== null && p.decks.length === 0 && <p className="hx-kit-panel__muted">{t('next.kit.panel.noDecks')}</p>}
+            {p.decks !== null && p.decks.length === 0 && (
+              <p className="hx-kit-panel__muted">{t('next.kit.panel.noDecks')}</p>
+            )}
             <ul className="hx-kit-insert__list">
               {(p.decks ?? []).map((d) => (
                 <li key={d.id}>
