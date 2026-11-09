@@ -238,6 +238,13 @@ export interface IInstalledApps {
 export const setSafeMode = (m: MachineId, on: boolean): Promise<unknown> =>
   runtimeJson(m, platformPath('/apps/safe-mode'), postJson({ on }));
 
+/**
+ * «Войти» of an app whose server signs in by OAuth (auth: oauth, error.signIn {app, server}): the connection the sign-in
+ * goes through (POST /apps/signin). The page then runs the connections' own sign-in for that id in a top-level popup.
+ */
+export const appSignInConnection = (m: MachineId, app: string, server: string): Promise<{ connection: string }> =>
+  runtimeJson<{ connection: string }>(m, platformPath('/apps/signin'), postJson({ app, server }));
+
 export const loadInstalledApps = (m: MachineId): Promise<IInstalledApps> =>
   runtimeJson<IInstalledApps>(m, platformPath('/installed-apps'));
 

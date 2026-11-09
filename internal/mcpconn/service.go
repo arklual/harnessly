@@ -213,6 +213,24 @@ func authStart(srv Server) *AuthStart {
 	return a
 }
 
+// ByURL is the server kept for the address (the same address Add would find), if any.
+func (s *Service) ByURL(raw string) (Server, bool) {
+	canon, _, err := canonical(raw)
+	if err != nil {
+		return Server{}, false
+	}
+	list, err := s.List()
+	if err != nil {
+		return Server{}, false
+	}
+	for _, srv := range list {
+		if srv.URL == canon {
+			return srv, true
+		}
+	}
+	return Server{}, false
+}
+
 // Add probes a server and keeps it. A server without auth (or with the header given) is checked at once; an OAuth one
 // is kept in state "signin" and AuthStart says so. A typed header that the server refuses is ErrDenied and nothing is
 // kept. Adding a URL that is already connected answers that server.
