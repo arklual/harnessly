@@ -91,3 +91,29 @@ func TestKitViewServesARootThemeUnderTheKitID(t *testing.T) {
 		}
 	}
 }
+
+// An element value ({"$c": …}) reaches the page as data the reviver turns into the kit's component; what the kit does
+// not have, and props its component does not declare or the preview never passes, do not reach it at all.
+func TestPlayBoardBuildsElementsOfTheKitOnly(t *testing.T) {
+	c := &designkit.Canvas{Namespace: "Kit", Groups: []designkit.ComponentGroup{{ID: "g", Components: []designkit.Component{
+		{ID: "Tooltip", Name: "Tooltip", Props: []designkit.Prop{{Name: "content"}, {Name: "children"}}},
+		{ID: "Button", Name: "Button", Props: []designkit.Prop{{Name: "variant"}, {Name: "onClick"}, {Name: "children"}}},
+	}}}}
+	q := url.Values{}
+	q.Set("c", "Tooltip")
+	q.Set("p", `{"content":"Copied","children":{"$c":"Button","props":{"variant":"primary","onClick":"alert(1)","evil":"x"},"children":["Copy",{"$c":"Script"}]}}`)
+	page, ok := playBoard(c, "", t.TempDir(), q)
+	if !ok {
+		t.Fatal("no board")
+	}
+	for _, want := range []string{`children="{{children}}"`, `"$c":"Button"`, `"variant":"primary"`, `React.createElement(C, props, ...kids)`, `window["Kit"]`} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("no %q in:\n%s", want, page)
+		}
+	}
+	for _, bad := range []string{"alert(1)", "evil", `"Script"`} {
+		if strings.Contains(page, bad) {
+			t.Fatalf("the board carries %q:\n%s", bad, page)
+		}
+	}
+}

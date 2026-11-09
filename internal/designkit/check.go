@@ -144,13 +144,16 @@ type manifest struct {
 }
 
 type checkComponent struct {
-	ID          string         `json:"id"`
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	Props       []Prop         `json:"props"`
-	Variants    []Variant      `json:"variants"`
-	Sample      map[string]any `json:"sample"`
-	Preview     string         `json:"preview"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Props       []Prop          `json:"props"`
+	Variants    []Variant       `json:"variants"`
+	Sample      map[string]any  `json:"sample"`
+	Preview     string          `json:"preview"`
+	Thumb       string          `json:"thumb"`
+	Part        json.RawMessage `json:"part"`
+	Keywords    json.RawMessage `json:"keywords"`
 }
 
 func (k *checker) theme(folder string) {
@@ -248,6 +251,12 @@ func (k *checker) groups(folder, mf string, raw json.RawMessage) int {
 	}
 	seen := map[string]bool{}
 	descs := map[string]string{}
+	all := map[string]checkComponent{}
+	for _, g := range groups {
+		for _, c := range g.Components {
+			all[firstNonEmpty(c.ID, c.Name)] = c
+		}
+	}
 	n := 0
 	for gi, g := range groups {
 		if g.ID == "" {
@@ -266,13 +275,13 @@ func (k *checker) groups(folder, mf string, raw json.RawMessage) int {
 				k.add(LevelError, mf, "%s: listed twice", where)
 			}
 			seen[id] = true
-			k.component(folder, mf, where, id, c, descs)
+			k.component(folder, mf, where, id, c, descs, all)
 		}
 	}
 	return n
 }
 
-func (k *checker) component(folder, mf, where, id string, c checkComponent, descs map[string]string) {
+func (k *checker) component(folder, mf, where, id string, c checkComponent, descs map[string]string, all map[string]checkComponent) {
 	desc := strings.TrimSpace(c.Description)
 	switch {
 	case desc == "":
@@ -299,33 +308,45 @@ func (k *checker) component(folder, mf, where, id string, c checkComponent, desc
 			k.add(LevelWarning, mf, "%s.%s: no description: what it changes on screen", where, p.Name)
 		}
 	}
-	declared := map[string]bool{}
-	for _, p := range c.Props {
-		declared[p.Name] = true
+	part := k.part(mf, where, id, c.Part, all)
+	k.keywords(mf, where, c.Keywords)
+	if c.Thumb != "" && !k.exists(path.Join(folder, c.Thumb)) {
+		k.add(LevelError, mf, "%s: thumb %s is not in the kit (harnessly design kit render <folder> --shots writes it)", where, c.Thumb)
 	}
-	undeclared := func(from string, props map[string]any) {
-		for name := range props {
-			if !declared[name] {
-				k.add(LevelError, mf, "%s: %s sets %q, which is not in props: the live preview passes only declared props, so it is dropped (declare it, children too)", where, from, name)
-			}
-		}
-	}
-	undeclared("sample", c.Sample)
+	k.values(mf, where, "sample", c, c.Sample, all)
 	for _, v := range c.Variants {
 		if v.ID == "" {
 			k.add(LevelWarning, mf, "%s: a variant has no id: the screen cannot offer it", where)
 		}
-		undeclared("variant "+v.ID, v.Props)
+		k.values(mf, where, "variant "+v.ID, c, v.Props, all)
 	}
-	if c.Preview != "" {
-		if !k.exists(path.Join(folder, c.Preview)) {
-			k.add(LevelError, mf, "%s: preview %s is not in the kit", where, c.Preview)
+	// The preview and the picture draw the sample with the first variant over it (kitrender.go): a required prop
+	// missing from both is a component drawn without what it cannot do without.
+	if part == "" && (len(c.Sample) > 0 || len(c.Variants) > 0) {
+		shown := map[string]bool{}
+		for name := range c.Sample {
+			shown[name] = true
 		}
-		if !playableRe.MatchString(id) {
-			k.add(LevelWarning, mf, "%s: the live preview draws only one-word components; %s shows no live preview", where, id)
+		if len(c.Variants) > 0 {
+			for name := range c.Variants[0].Props {
+				shown[name] = true
+			}
 		}
-	} else if len(c.Variants) == 0 && len(c.Sample) == 0 {
-		k.add(LevelWarning, mf, "%s: no preview, variants or sample: the canvas shows it as a name only", where)
+		for _, p := range c.Props {
+			if p.Required && !shown[p.Name] && p.Type != "function" && PreviewProp(p.Name) {
+				k.add(LevelError, mf, "%s: required prop %q is in neither the sample nor the first variant: the preview and its picture draw it without (give it a value; an element is {\"%s\": \"Comp\", \"props\": {…}})", where, p.Name, ElementKey)
+			}
+		}
+	}
+	if c.Preview != "" && !k.exists(path.Join(folder, c.Preview)) {
+		k.add(LevelError, mf, "%s: preview %s is not in the kit (the field is optional: the screen draws the sample)", where, c.Preview)
+	}
+	switch {
+	case part != "":
+	case !playableRe.MatchString(id) && (len(c.Sample) > 0 || len(c.Variants) > 0):
+		k.add(LevelWarning, mf, "%s: the live preview draws only one-word components; %s shows no live preview (make it a part of its parent and show it in the parent's sample)", where, id)
+	case len(c.Variants) == 0 && len(c.Sample) == 0:
+		k.add(LevelWarning, mf, "%s: no sample or variants: the canvas shows it as a name only (or mark it a part: \"part\": \"<Parent>\" or \"provider\")", where)
 	}
 
 	card := path.Join(folder, "components", strings.ReplaceAll(id, ".", "/"), "README.md")
@@ -691,4 +712,125 @@ func Identity(root string) (id, version string, err error) {
 		}
 	}
 	return "", "", fmt.Errorf(`%s has no kit record: "kit": {"id": …, "version": …}`, ManifestFile)
+}
+
+// part reads a component's "part": "" for a component of its own, PartProvider, or the parent's id. A part is shown in
+// its parent's panel and drawn by the parent's sample; a provider sits in the Service group with no picture.
+func (k *checker) part(mf, where, id string, raw json.RawMessage, all map[string]checkComponent) string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	of := partOf(raw)
+	switch {
+	case of == "":
+		k.add(LevelError, mf, "%s: part must be \"provider\", the parent's id (\"Table\") or {\"of\": \"Table\"}", where)
+	case of == PartProvider:
+	case of == id:
+		k.add(LevelError, mf, "%s: a part of itself", where)
+	default:
+		parent, ok := all[of]
+		switch {
+		case !ok:
+			k.add(LevelError, mf, "%s: part of %q, which is not a component of the kit", where, of)
+		case partOf(parent.Part) != "":
+			k.add(LevelError, mf, "%s: part of %q, which is itself a part: name the top component", where, of)
+		case !mentions(parent.Sample, id) && !variantsMention(parent.Variants, id):
+			k.add(LevelWarning, mf, "%s: part of %s, but %s's sample and variants never use it: the parent's picture is the only one it gets", where, of, of)
+		}
+	}
+	return of
+}
+
+func (k *checker) keywords(mf, where string, raw json.RawMessage) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return
+	}
+	var words []string
+	if err := json.Unmarshal(raw, &words); err != nil {
+		k.add(LevelError, mf, "%s: keywords must be a list of strings — the words a person would search by", where)
+	}
+}
+
+// values checks the props a sample or a variant sets, element values inside them too: every name is declared by the
+// component it is passed to, every element names a component of the kit, and names the live preview never passes
+// (PreviewProp) are said out loud instead of vanishing from the picture.
+func (k *checker) values(mf, where, from string, c checkComponent, props map[string]any, all map[string]checkComponent) {
+	declared, required := map[string]bool{}, map[string]bool{}
+	for _, p := range c.Props {
+		declared[p.Name] = true
+		required[p.Name] = p.Required
+	}
+	for name, v := range props {
+		switch {
+		case !declared[name]:
+			k.add(LevelError, mf, "%s: %s sets %q, which is not in props: the live preview passes only declared props, so it is dropped (declare it, children too)", where, from, name)
+		case !PreviewProp(name) && !required[name]:
+			k.add(LevelWarning, mf, "%s: %s sets %q, which the live preview never passes (handlers, styles, links, dashed names): the picture draws without it", where, from, name)
+		}
+		k.elements(mf, where, from+"."+name, v, all, 0)
+	}
+}
+
+func (k *checker) elements(mf, where, at string, v any, all map[string]checkComponent, depth int) {
+	if depth > maxElementDepth {
+		k.add(LevelError, mf, "%s: %s nests elements deeper than %d", where, at, maxElementDepth)
+		return
+	}
+	switch x := v.(type) {
+	case []any:
+		for i, e := range x {
+			k.elements(mf, where, fmt.Sprintf("%s[%d]", at, i), e, all, depth+1)
+		}
+	case map[string]any:
+		id, props, children, ok := Element(x)
+		if !ok {
+			if _, bad := x[ElementKey]; bad {
+				k.add(LevelError, mf, "%s: %s: %q must be a component's id", where, at, ElementKey)
+			}
+			for key, e := range x {
+				k.elements(mf, where, at+"."+key, e, all, depth+1)
+			}
+			return
+		}
+		comp, known := all[id]
+		if !known {
+			k.add(LevelError, mf, "%s: %s is an element of %q, which is not a component of the kit", where, at, id)
+			return
+		}
+		k.values(mf, where, at+" ("+id+")", comp, props, all)
+		if children != nil {
+			k.elements(mf, where, at+".children", children, all, depth+1)
+		}
+	}
+}
+
+// mentions tells whether value v holds an element of component id anywhere inside.
+func mentions(v any, id string) bool {
+	switch x := v.(type) {
+	case []any:
+		for _, e := range x {
+			if mentions(e, id) {
+				return true
+			}
+		}
+	case map[string]any:
+		if name, _, _, ok := Element(x); ok && name == id {
+			return true
+		}
+		for _, e := range x {
+			if mentions(e, id) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func variantsMention(vs []Variant, id string) bool {
+	for _, v := range vs {
+		if mentions(v.Props, id) {
+			return true
+		}
+	}
+	return false
 }

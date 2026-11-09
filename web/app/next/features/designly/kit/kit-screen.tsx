@@ -19,7 +19,9 @@ import KitSingle from '@/next/features/designly/kit/kit-single';
 import KitTree, { treeOf } from '@/next/features/designly/kit/kit-tree';
 import {
   buildWorld,
+  drawsLive,
   ITEM,
+  liveProps,
   MAIN_VIEW,
   sameView,
   VIEW,
@@ -195,17 +197,8 @@ const KitScreen = (p: IKitScreenProps) => {
         const cover = n.template.sections.flatMap((s) => s.layouts).find((l) => l.id === n.template.cover);
         return cover ? layoutLive(cover, n.template.component) : null;
       }
-      if (
-        n.kind === NODE.component &&
-        (n.component.preview !== undefined || n.component.sample !== undefined)
-      )
-        return (
-          p.liveOrigin.replace(/\/+$/, '') +
-          kitPlayPath(canvas, n.component.id, {
-            ...(n.component.sample ?? {}),
-            ...(n.component.variants[0]?.props ?? {}),
-          })
-        );
+      if (n.kind === NODE.component && drawsLive(n.component))
+        return p.liveOrigin.replace(/\/+$/, '') + kitPlayPath(canvas, n.component.id, liveProps(n.component));
       return null;
     },
     [canvas, p.liveOrigin, layoutLive],

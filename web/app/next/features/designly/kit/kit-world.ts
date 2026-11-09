@@ -2,10 +2,29 @@
 // cells laid out by itself (nothing is moved by hand). The main view shows the kit with each template as a stack; a
 // template's own view is its grid of layouts by its sections. Pure: the screen draws what this answers, and finds a
 // node's place, the cells a viewport sees, and the tree's rows here.
-import type { IKitCanvas, IKitComponent, IKitLayout, IKitTemplate } from '@/next/features/designly/kit/kit-api';
+import type {
+  IKitCanvas,
+  IKitComponent,
+  IKitLayout,
+  IKitTemplate,
+  TPropValue,
+} from '@/next/features/designly/kit/kit-api';
 
 /** A component's part that only provides context and draws nothing (designkit.PartProvider). */
 export const PART_PROVIDER = 'provider';
+
+/** Whether the live preview can draw a component: it has a sample or a variant and is not a provider (`preview` is
+ * an optional hint of older kits). The same props `harnessly design kit render` draws its picture with. */
+export function drawsLive(c: IKitComponent): boolean {
+  return (
+    c.part !== PART_PROVIDER && (c.preview !== undefined || c.sample !== undefined || c.variants.length > 0)
+  );
+}
+
+/** The props a component is drawn with by default: its sample with the first variant over it. */
+export function liveProps(c: IKitComponent): Record<string, TPropValue> {
+  return { ...(c.sample ?? {}), ...(c.variants[0]?.props ?? {}) };
+}
 
 export const ITEM = {
   color: 'color',
@@ -258,12 +277,20 @@ const mainSections = (c: IKitCanvas, titles: TSectionTitles, mode: string | null
         kind: ITEM.component,
         items: g.components
           .filter((k) => !k.part)
-          .map((k) => ({ ...tile(k), ...(g.atlas && k.cell >= 0 ? { atlas: `c:${g.id}`, cell: k.cell } : {}) })),
+          .map((k) => ({
+            ...tile(k),
+            ...(g.atlas && k.cell >= 0 ? { atlas: `c:${g.id}`, cell: k.cell } : {}),
+          })),
       }))
       .filter((g) => g.items.length > 0);
     const providers = (c.groups ?? []).flatMap((g) => g.components.filter((k) => k.part === PART_PROVIDER));
     if (providers.length > 0)
-      groups.push({ node: 'cgroup:_providers', title: titles.providers ?? 'providers', kind: ITEM.component, items: providers.map(tile) });
+      groups.push({
+        node: 'cgroup:_providers',
+        title: titles.providers ?? 'providers',
+        kind: ITEM.component,
+        items: providers.map(tile),
+      });
     if (groups.length > 0) out.push({ node: 'section:components', title: named('components'), groups });
   }
   if (has('templates')) {

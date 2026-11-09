@@ -14,15 +14,15 @@ import (
 	"path"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/designkit"
 )
 
 var (
-	propNameRe  = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9-]{0,40}$`)
-	plainPropRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9]{0,40}$`)
-	compNameRe  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,62}$`)
+	propNameRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9-]{0,40}$`)
+	compNameRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,62}$`)
 )
 
 // withResources puts the runtime's React, ReactDOM and Babel map (vendor.go) before a kit page's engine, the way a
@@ -149,22 +149,10 @@ func declaredProps(c *designkit.Canvas, comp string) map[string]bool {
 	return out
 }
 
-// propAllowed is a prop the board may write as an attribute: one the kit declares, of a plain name (letters and digits,
-// no dash the engine would turn into another name), never a handler or a loader whatever the kit says.
+// propAllowed is a prop the board may write as an attribute: one the kit declares and designkit.PreviewProp allows
+// (a plain name, never a handler or a loader whatever the kit says).
 func propAllowed(k string, declared map[string]bool) bool {
-	if !declared[k] || !plainPropRe.MatchString(k) {
-		return false
-	}
-	l := strings.ToLower(k)
-	if strings.HasPrefix(l, "on") || strings.HasPrefix(l, "style") || strings.HasPrefix(l, "sc") {
-		return false
-	}
-	switch l {
-	case "from", "ref", "key", "class", "classname", "is", "slot", "src", "srcdoc", "href", "action", "formaction",
-		"autofocus", "tabindex", "dangerouslysetinnerhtml":
-		return false
-	}
-	return true
+	return declared[k] && designkit.PreviewProp(k)
 }
 
 // playBoard is a board that draws component c of the canvas with props p (JSON): plain values as attributes, the rest
@@ -225,7 +213,7 @@ func playBoard(c *designkit.Canvas, folder, dir string, q url.Values) (string, b
 		if !propAllowed(k, declared) || !safePropName(k) {
 			continue
 		}
-		switch v := props[k].(type) {
+		switch v := c.CleanValue(props[k]).(type) {
 		case string:
 			b.WriteString(" " + k + "=\"" + html.EscapeString(v) + "\"")
 		case nil:
@@ -241,9 +229,23 @@ func playBoard(c *designkit.Canvas, folder, dir string, q url.Values) (string, b
 	b.WriteString("</main>\n</x-dc>\n")
 	// json.Marshal escapes <, > and &: the values cannot close the script.
 	data, _ := json.Marshal(vals)
-	b.WriteString("<script type=\"text/x-dc\" data-dc-script data-props='{}'>\nclass Component extends DCLogic {\n  renderVals() { return " + string(data) + "; }\n}\n</script>\n</body>\n</html>\n")
+	b.WriteString("<script type=\"text/x-dc\" data-dc-script data-props='{}'>\nclass Component extends DCLogic {\n  renderVals() {\n    const ns = window[" + strconv.Quote(c.Namespace) + "];\n" + elementReviver + "    return h(" + string(data) + ");\n  }\n}\n</script>\n</body>\n</html>\n")
 	return b.String(), true
 }
+
+// elementReviver is the play page's h(v): designkit.ElementKey values become React elements of the namespace's
+// components (CleanValue let through only the kit's own), each in a list keyed by its place so React stays quiet.
+const elementReviver = `    const h = (v, key) => {
+      if (Array.isArray(v)) return v.map((x, i) => h(x, i));
+      if (!v || typeof v !== "object") return v;
+      if (typeof v.$c !== "string") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, h(x)]));
+      const C = v.$c.split(".").reduce((o, k) => (o ? o[k] : undefined), ns);
+      if (!C) return null;
+      const props = Object.assign({}, h(v.props || {}), key === undefined ? {} : { key });
+      const kids = v.children === undefined ? [] : Array.isArray(v.children) ? v.children.map((x) => h(x)) : [h(v.children)];
+      return React.createElement(C, props, ...kids);
+    };
+`
 
 // safePropName keeps a prop that can only be data: never an event handler (on…), a style or focus attribute, or
 // the component's own address — the query string must not be able to run script on the page.

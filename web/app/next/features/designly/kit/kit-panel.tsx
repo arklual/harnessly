@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { IKitCanvas, IKitLink, TPropValue } from '@/next/features/designly/kit/kit-api';
 import { callOf, nameOf, NODE, placeOf, type TNode } from '@/next/features/designly/kit/kit-node';
-import { layoutCount } from '@/next/features/designly/kit/kit-world';
+import { drawsLive, layoutCount } from '@/next/features/designly/kit/kit-world';
 import { Button } from '@/next/ui/button';
 import Popover from '@/next/ui/popover';
 import Segmented from '@/next/ui/segmented';
@@ -113,7 +113,7 @@ const KitPanel = (p: IKitPanelProps) => {
   );
 
   let preview: string | null = null;
-  if (node.kind === NODE.component && node.component.preview !== undefined)
+  if (node.kind === NODE.component && drawsLive(node.component))
     preview = p.playSrc(node.component.id, { ...(node.component.sample ?? {}), ...shownProps });
   if (node.kind === NODE.layout && node.template.component)
     preview = p.playSrc(

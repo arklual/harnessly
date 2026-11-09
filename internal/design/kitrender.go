@@ -16,6 +16,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -362,8 +363,18 @@ func renderKitJob(cdp *cdpPipe, session string, j kitRenderJob, root string, sho
 		if j.layout {
 			kind = "layouts"
 		}
+		// The id comes from the kit's own index: it names a file only when it is a plain name, and the file stays
+		// inside the kit's folder whatever the theme's folder says.
+		if !kitThumbNameRe.MatchString(j.id) || strings.Contains(j.id, "..") {
+			push(fmt.Sprintf("id %q cannot name a picture file", j.id))
+			return done(statusError)
+		}
 		rel := path.Join("_harnessly", "thumbs", kind, j.id+".png")
 		file := filepath.Join(root, filepath.FromSlash(j.folder), filepath.FromSlash(rel))
+		if back, err := filepath.Rel(root, file); err != nil || back == ".." || strings.HasPrefix(back, ".."+string(filepath.Separator)) {
+			push(fmt.Sprintf("picture %s would land outside the kit", rel))
+			return done(statusError)
+		}
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 			push(err.Error())
 			return done(statusError)
@@ -376,6 +387,9 @@ func renderKitJob(cdp *cdpPipe, session string, j kitRenderJob, root string, sho
 	}
 	return done(statusOK)
 }
+
+// kitThumbNameRe is an id that may name a picture file: a component's (Button, Dialog.Body) or a layout's.
+var kitThumbNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 
 // writeKitThumbs puts the pictures that were taken into each theme's design-system.json: a component's and a layout's
 // "thumb". The rest of the file is kept as it is, its keys sorted (Go's encoding of a map).

@@ -90,6 +90,18 @@ func TestCheckNamesEachBrokenPart(t *testing.T) {
 		{"module", "components/bundle.js", "(function () {", "import React from 'react';\n(function () {", LevelError, "classic script"},
 		{"undeclared sample prop", "design-system.json", `"sample": { "href": "#", "children": "Open the event" }`, `"sample": { "href": "#", "label": "Open" }`, LevelError, "not in props"},
 		{"no consuming", "README.md", "## Consuming", "## Usage", LevelWarning, "Consuming"},
+		{"element of nothing", "design-system.json", `"sample": { "children": "Save" }`, `"sample": { "children": { "$c": "Nope" } }`, LevelError, "not a component of the kit"},
+		{"element prop undeclared", "design-system.json", `"sample": { "children": "Save" }`, `"sample": { "children": { "$c": "Link", "props": { "to": "/x" } } }`, LevelError, `sets "to", which is not in props`},
+		{"element name not a string", "design-system.json", `"sample": { "children": "Save" }`, `"sample": { "children": { "$c": 1 } }`, LevelError, "must be a component's id"},
+		{"required missing", "design-system.json", `"variants": [ { "id": "primary", "name": "Primary", "props": { "variant": "primary", "children": "Save" } } ],
+          "sample": { "children": "Save" },`, `"variants": [ { "id": "primary", "name": "Primary", "props": { "variant": "primary" } } ],
+          "sample": { "disabled": true },`, LevelError, `required prop "children"`},
+		{"handler in sample", "design-system.json", `"sample": { "children": "Save" }`, `"sample": { "children": "Save", "onClick": "x" }`, LevelError, "not in props"},
+		{"part of nothing", "design-system.json", `"sample": { "href": "#", "children": "Open the event" } }`, `"sample": { "href": "#", "children": "Open the event" }, "part": "Card" }`, LevelError, "not a component of the kit"},
+		{"part never shown", "design-system.json", `"sample": { "href": "#", "children": "Open the event" } }`, `"sample": { "href": "#", "children": "Open the event" }, "part": "Button" }`, LevelWarning, "never use it"},
+		{"part bad shape", "design-system.json", `"sample": { "href": "#", "children": "Open the event" } }`, `"sample": { "href": "#", "children": "Open the event" }, "part": 3 }`, LevelError, "part must be"},
+		{"keywords not a list", "design-system.json", `"sample": { "href": "#", "children": "Open the event" } }`, `"sample": { "href": "#", "children": "Open the event" }, "keywords": "link url" }`, LevelError, "keywords must be a list"},
+		{"thumb missing", "design-system.json", `"sample": { "href": "#", "children": "Open the event" } }`, `"sample": { "href": "#", "children": "Open the event" }, "thumb": "_harnessly/thumbs/components/Link.png" }`, LevelError, "thumb _harnessly"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
