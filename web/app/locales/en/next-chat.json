@@ -277,7 +277,7 @@
   "next.picker.permissionLabel": "Permissions",
   "next.picker.permission.plan": "Plan",
   "next.picker.permission.ask": "Ask",
-  "next.picker.permission.bypass": "Don't ask",
+  "next.picker.permission.bypass": "Auto",
   "next.picker.permissionHint.plan": "Plans first, edits once approved",
   "next.picker.permissionHint.ask": "Asks before edits and commands",
   "next.picker.permissionHint.bypass": "Does everything without asking",
