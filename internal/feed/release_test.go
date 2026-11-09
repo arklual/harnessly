@@ -190,3 +190,29 @@ func firstDiff(want, got string) string {
 	lo := max(0, i-150)
 	return fmt.Sprintf("at %d:\n want …%s\n got  …%s", i, want[lo:min(len(want), i+150)], got[lo:min(len(got), i+150)])
 }
+
+// The actor's own looks on the clock (the pictures a chat names) must not keep an idle chat's transcript in memory:
+// Held neither reads a released feed again nor counts a use (HRN-901).
+func TestHeldLeavesAReleasedFeedAlone(t *testing.T) {
+	path := write(t, conversation(3))
+	f := New("c1", wire.ProviderClaude, &ClaudeSource{Path: path})
+	f.Load()
+	endOpen(f)
+	uses := f.Uses()
+	n := 0
+	if !f.Held(func(wire.Entry) { n++ }) || n == 0 {
+		t.Fatalf("held feed gave %d messages", n)
+	}
+	if f.Uses() != uses {
+		t.Fatalf("Held counted a use: %d → %d", uses, f.Uses())
+	}
+	if !f.Release() {
+		t.Fatal("not released")
+	}
+	if f.Held(func(wire.Entry) { t.Fatal("a released feed gave a message") }) {
+		t.Fatal("Held said a released feed holds its messages")
+	}
+	if !f.Released() || f.Uses() != uses {
+		t.Fatalf("Held read the feed again: released %v, uses %d → %d", f.Released(), uses, f.Uses())
+	}
+}
