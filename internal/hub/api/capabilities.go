@@ -18,6 +18,7 @@ var flagSettings = map[string]string{
 	features.Catalog:          "catalog",
 	features.MachineResources: "machine.resources",
 	features.OrgEvents:        "org.events",
+	features.Efficiency:       "efficiency",
 }
 
 // capabilitiesDoc is what this hub does, in the one shape the web reads (internal/capabilities). The organizations'
