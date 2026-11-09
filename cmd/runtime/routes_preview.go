@@ -536,7 +536,9 @@ func (s *previewSet) serveMCP(d deps, r *http.Request) (int, any, http.Header) {
 	// every tool call with how long it took (HRN-976).
 	ctx, _ := journal.WithScope(r.Context(), r.Header.Get(journal.TraceHeader), "")
 	r = r.WithContext(ctx)
-	srv := &mcpserver.Server{Name: s.mcpName, Sets: []mcpserver.Toolset{s.mcp, journalTools{}}}
+	// An agent inside the wall reads only its own chat's lines; the person's agents, the whole journal.
+	_, walled := d.CLI.AgentOf(r)
+	srv := &mcpserver.Server{Name: s.mcpName, Sets: []mcpserver.Toolset{s.mcp, journalTools{own: walled}}}
 	server := s.mcpName
 	if r.URL.Query().Get("server") == apps.HostServer {
 		server = apps.HostServer

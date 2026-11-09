@@ -19,7 +19,7 @@ action of the page, through the runtime, into an app's view and its tool calls),
 before it, and what follows from them. --level warn or info lists the lines themselves (info: every line).
 
   harnessly logs                         errors of the last 30 minutes with their chains
-  harnessly logs --app ticksly.cashback  only one app's
+  harnessly logs --app example.shop  only one app's
   harnessly logs --trace v-1a2b3c        one action, every line of it
   harnessly logs --level info --since 5m every line of the last five minutes
   harnessly logs --level info -f         every new line as it comes

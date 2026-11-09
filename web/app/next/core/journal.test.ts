@@ -27,10 +27,16 @@ describe('the page journal (HRN-976)', () => {
     expect(cleanUrl('/agents/api/platform/apps/session?token=abc#x')).toBe(
       '/agents/api/platform/apps/session',
     );
-    expect(cleanUrl('/aBcDeFgHiJkLmNoPqRsT123/ticksly.cashback/__hl/bridge-shim.js')).toBe(
-      '/…/ticksly.cashback/__hl/bridge-shim.js',
+    expect(cleanUrl('/aBcDeFgHiJkLmNoPqRsT123/example.shop/__hl/bridge-shim.js')).toBe(
+      '/…/example.shop/__hl/bridge-shim.js',
     );
     expect(cleanUrl('https://slot.example/a/b.js?x=1')).toBe('https://slot.example/a/b.js');
+    expect(cleanUrl('/RMSpaEcMVbGiK_zZSsyskZ-KcEKwlq/x.app/__hl/app-sdk.js')).toBe(
+      '/…/x.app/__hl/app-sdk.js',
+    );
+    expect(cleanUrl('/api/platform/conversation-history-sidebar')).toBe(
+      '/api/platform/conversation-history-sidebar',
+    );
   });
 
   it('gathers lines per machine, drops a repeat and what is past the queue', () => {

@@ -195,14 +195,17 @@ func journalRoutes(d deps) []gate.Route {
 }
 
 // journalTools is the journal's tool of the agents' MCP server, told the calling chat when the connection named it.
-type journalTools struct{}
+type journalTools struct {
+	// own: the caller is an agent inside the wall, kept to its own chat's lines.
+	own bool
+}
 
 func (journalTools) Instructions() string { return journal.Tools{}.Instructions() }
 func (journalTools) Tools() []any         { return journal.Tools{}.Tools() }
 func (journalTools) Has(name string) bool { return name == journal.ToolName }
-func (journalTools) Call(ctx context.Context, name string, args *jsvalue.Object) *jsvalue.Object {
+func (t journalTools) Call(ctx context.Context, name string, args *jsvalue.Object) *jsvalue.Object {
 	_, chat, _ := journal.ScopeOf(ctx).Of()
-	return journal.Tools{J: journal.Default(), Chat: chat}.Call(ctx, name, args)
+	return journal.Tools{J: journal.Default(), Chat: chat, Own: t.own}.Call(ctx, name, args)
 }
 
 // journalToolCall writes down an agent's tool call: the tool, the chat, how long it took and, when it failed, the

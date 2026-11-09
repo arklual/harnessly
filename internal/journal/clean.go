@@ -59,7 +59,7 @@ func CleanURL(raw string) string {
 	}
 	parts := strings.Split(s, "/")
 	for i, p := range parts {
-		if tokenSegment.MatchString(p) && strings.ContainsAny(p, "0123456789") {
+		if tokenSegment.MatchString(p) && randomLooking(p) {
 			parts[i] = "…"
 		}
 	}
@@ -114,4 +114,11 @@ func clean(e Entry, now time.Time) Entry {
 		e.Dur = 0
 	}
 	return e
+}
+
+// randomLooking is a segment that reads as a key rather than a word: a digit in it, or both cases (a session's token in
+// base64url without a digit is still mixed-case), never a lowercase-hyphenated name such as "conversation-history".
+func randomLooking(s string) bool {
+	return strings.ContainsAny(s, "0123456789") ||
+		strings.ContainsAny(s, "abcdefghijklmnopqrstuvwxyz") && strings.ContainsAny(s, "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 }

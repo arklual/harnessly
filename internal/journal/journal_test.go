@@ -1,6 +1,8 @@
 package journal
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -8,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ly-solutions/harnessly/internal/jsvalue"
 )
 
 func open(t *testing.T) *Journal {
@@ -201,5 +205,35 @@ func TestReasonNamesTheFirstFailedFile(t *testing.T) {
 	j.Add(Entry{Level: Error, Source: SourceApp, Event: "preview.request", URL: "/t/__hl/app-sdk.js", Text: "blocked", App: "x.app", Trace: "v-2"})
 	if r := j.Reason("x.app", "", time.Now().Add(-time.Minute)); !strings.Contains(r, "bridge-shim.js") {
 		t.Fatalf("reason = %q, want the first file of the attempt", r)
+	}
+}
+
+func TestCleanURLHidesATokenWithoutADigit(t *testing.T) {
+	if u := CleanURL("/RMSpaEcMVbGiK_zZSsyskZ-KcEKwlq/x.app/__hl/app-sdk.js"); u != "/…/x.app/__hl/app-sdk.js" {
+		t.Errorf("a mixed-case token: %q", u)
+	}
+	if u := CleanURL("/api/platform/conversation-history-sidebar"); u != "/api/platform/conversation-history-sidebar" {
+		t.Errorf("a hyphenated name is not a token: %q", u)
+	}
+}
+
+func TestToolsOwnKeepsTheCallerToItsChat(t *testing.T) {
+	j := open(t)
+	j.Add(Entry{Level: Error, Source: SourceApp, Event: "resource", URL: "/a.js", App: "x.app", Chat: "mine", Trace: "v-1"})
+	j.Add(Entry{Level: Info, Source: SourceRuntime, Event: "http", URL: "/b", App: "x.app", Trace: "v-1"})
+	j.Add(Entry{Level: Error, Source: SourceApp, Event: "resource", URL: "/secret-of-other.js", App: "x.app", Chat: "other"})
+	args := jsvalue.NewObject("chat", "other", "since", "5m")
+	text := func(o *jsvalue.Object) string {
+		return fmt.Sprint(o.Array("content")[0].(*jsvalue.Object).String("text"))
+	}
+	out := text(Tools{J: j, Chat: "mine", Own: true}.Call(context.Background(), ToolName, args))
+	if !strings.Contains(out, "/a.js") || strings.Contains(out, "secret-of-other") || strings.Contains(out, "/b ") {
+		t.Errorf("own chat only:\n%s", out)
+	}
+	if r := (Tools{J: j, Own: true}).Call(context.Background(), ToolName, args); !r.Has("isError") {
+		t.Error("an unknown chat inside the wall got an answer")
+	}
+	if out := text(Tools{J: j}.Call(context.Background(), ToolName, args)); !strings.Contains(out, "secret-of-other") {
+		t.Errorf("the person's agent reads any chat:\n%s", out)
 	}
 }

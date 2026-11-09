@@ -3,7 +3,7 @@
 // with its chain and its cause: the card says it, and the agent reads it without the person's DevTools. A view whose
 // SDK the preview's DevTools block is the same, told by the runtime itself.
 //
-// JOURNAL_APP_DIR and JOURNAL_APP_ID check another app (ticksly.cashback on a team machine); by default a tiny app made
+// JOURNAL_APP_DIR and JOURNAL_APP_ID check another app (an app of a team machine); by default a tiny app made
 // here. Output of the CLI goes to JOURNAL_OUT when set.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';

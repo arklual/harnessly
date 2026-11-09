@@ -67,6 +67,9 @@ export const newTrace = (prefix = 't-'): string => {
 };
 
 /** The path of an address with no query, no fragment and no token-like part. */
+/** A path segment that reads as a key rather than a word: a digit in it, or both cases. */
+const randomLooking = (p: string): boolean => /\d/.test(p) || (/[a-z]/.test(p) && /[A-Z]/.test(p));
+
 export const cleanUrl = (raw: string): string => {
   let path = raw;
   try {
@@ -78,7 +81,7 @@ export const cleanUrl = (raw: string): string => {
   }
   return path
     .split('/')
-    .map((p) => (/^[A-Za-z0-9_-]{20,}$/.test(p) && /\d/.test(p) ? '…' : p))
+    .map((p) => (/^[A-Za-z0-9_-]{20,}$/.test(p) && randomLooking(p) ? '…' : p))
     .join('/')
     .slice(0, 300);
 };
