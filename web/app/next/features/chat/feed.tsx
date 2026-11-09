@@ -142,7 +142,7 @@ export interface IFeedProps extends THandlers {
   /** Which kinds of what a turn made get a card (Settings); everything but the plain files when not given. */
   shown?: TShownKinds;
   /** Where a file the agent handed over is saved from. */
-  downloadUrl?: (path: string) => string;
+  downloadUrl?: (path: string, output?: TurnOutput) => string;
   /** The chat the chips ask where a merge request opens; without it they ask nothing. */
   /** What stands over the bottom of the feed: questions, queue, composer. */
   dock?: ReactNode;
@@ -627,7 +627,7 @@ const Feed = (props: IFeedProps) => {
       shown,
       onOpen: (output) => latest.current.onOpenOutput?.(output),
       onOpenFile: (path) => latest.current.onOpenFile?.(path),
-      downloadUrl: (path) => latest.current.downloadUrl?.(path) ?? '',
+      downloadUrl: (path, output) => latest.current.downloadUrl?.(path, output) ?? '',
       onShareFile: canShare ? (path) => latest.current.onShareFile?.(path) : undefined,
     }),
     [shown, canShare],

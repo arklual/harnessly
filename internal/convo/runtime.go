@@ -50,6 +50,9 @@ type Runtime struct {
 	drafts      draftBook
 	draftsDirty bool
 
+	// restartLoads holds a place for each conversation reading its transcript at the start.
+	restartLoads chan struct{}
+
 	// reapMu keeps one sweep at a time; idle is what the sweeps saw of the chats idle so far (reap.go).
 	reapMu sync.Mutex
 	idle   map[string]*idleTrack
@@ -112,7 +115,7 @@ func New(d Deps) *Runtime {
 		d.Log = nopLog{}
 	}
 	return &Runtime{d: d, epoch: newID(), actors: map[string]*actor{}, bySession: map[string]string{}, ops: map[string]opRecord{}, drafts: draftBook{},
-		inflight: map[string]chan struct{}{}, stop: make(chan struct{})}
+		inflight: map[string]chan struct{}{}, stop: make(chan struct{}), restartLoads: make(chan struct{}, restartLoads)}
 }
 
 // NewInline is a runtime whose actors run on the caller's goroutine (tests).
@@ -241,7 +244,14 @@ func (r *Runtime) restore(f convFile) {
 		c.addGate(&gate{p: &p})
 	}
 	a := r.add(c)
-	_ = r.on(a, func(c *conv, now time.Time) { c.restarted(now) }) // a fresh mailbox is not full
+	_ = r.on(a, func(c *conv, now time.Time) { // a fresh mailbox is not full
+		// Every conversation reads its transcript's tail at a start: a few at a time, and each lets go of it after, so
+		// a machine of hundreds of chats does not hold them all at once (HRN-901: 10 GB at a start, 3 GB after).
+		r.restartLoads <- struct{}{}
+		defer func() { <-r.restartLoads }()
+		c.restarted(now)
+		c.fd.Release()
+	})
 }
 
 // restarted: the actor's first turn after a start.

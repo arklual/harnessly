@@ -549,6 +549,13 @@ hub-journey:
   image: docker.io/golang:1.26.5-bookworm
   timeout: 30m
   allow_failure: true # until the matrix has run clean on main for a while; then drop this line
+  # HRN-912: 21 minutes on every merge request and tag for a job that cannot fail a merge kept each release waiting. It
+  # runs after the merge on main and nightly; on a merge request it is a button.
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: manual
   parallel:
     matrix:
       - E2E_CELL: [cloud, selfhosted, installer, dev]
