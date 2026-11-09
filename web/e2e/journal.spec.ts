@@ -172,19 +172,22 @@ test('3. the preview DevTools block /__hl/: the runtime names the file and the b
     }),
   ) as { slots?: { slot: string }[] } | { slot: string }[];
   const list = Array.isArray(slots) ? slots : (slots.slots ?? []);
-  for (const s of list)
-    execFileSync('curl', [
-      '-s',
-      '-X',
-      'PATCH',
-      '-H',
-      `x-cli-token: ${readCLIToken()}`,
-      '-H',
-      'Content-Type: application/json',
-      '--data',
-      JSON.stringify({ blockedAdd: ['*/__hl/*'] }),
-      `${rt.url}/api/cli/preview/settings?slot=${encodeURIComponent(s.slot)}`,
-    ]);
+  const block = (change: Record<string, string[]>) =>
+    list.forEach((s) =>
+      execFileSync('curl', [
+        '-s',
+        '-X',
+        'PATCH',
+        '-H',
+        `x-cli-token: ${readCLIToken()}`,
+        '-H',
+        'Content-Type: application/json',
+        '--data',
+        JSON.stringify(change),
+        `${rt.url}/api/cli/preview/settings?slot=${encodeURIComponent(s.slot)}`,
+      ]),
+    );
+  block({ blockedAdd: ['*/__hl/*'] });
   const since = new Date().toISOString();
   await openApp();
   // Whichever SDK file the block stopped first, the card names it and the block.
@@ -197,6 +200,50 @@ test('3. the preview DevTools block /__hl/: the runtime names the file and the b
   const out = harnessly('logs', '--since', since);
   note('preview block: harnessly logs (errors with chains)', out);
   expect(out).toMatch(/__hl\/(bridge-shim|app-sdk)\.js.*(DevTools)/);
+  block({ blockedRemove: ['*/__hl/*'] });
 });
 
+// The frame's first request: its address carries the mount's trace, by path or on a slot's origin.
+const frameAddress = (url: URL) => url.searchParams.has('__hl_trace');
+
 const readCLIToken = (): string => readFileSync(join(rt.home, '.harnessly', 'cli-token'), 'utf8').trim();
+
+test('4. a gateway that answers the view page itself: the machine saw nothing, the page says so', async () => {
+  await page.route(frameAddress, (route) => route.fulfill({ status: 401, body: 'sign in' }));
+  const since = new Date().toISOString();
+  await openApp();
+  // A frame of the page's origin (a slot by path) is asked again and its status read; another origin's is not.
+  const card = page.getByText(
+    /answered the view's page 401: the request never reached the machine|never saw the request of the view's page/,
+  );
+  await expect(card.first()).toBeVisible({ timeout: 25_000 });
+  note('card', await card.first().innerText());
+  await expect
+    .poll(() => harnessly('logs', '--since', since), { timeout: 20_000 })
+    .toContain('frame.gateway');
+  const out = harnessly('logs', '--since', since);
+  note('foreign gateway: harnessly logs', out);
+  expect(out).toMatch(/frame\.load \S+ \d+ms/);
+  expect(out).toContain('frame.gateway');
+  expect(out).toContain(appId);
+  await page.unroute(frameAddress);
+});
+
+test('5. a gateway of ours that refuses the view page tells the card why, with its status', async () => {
+  // As the hub and the preview gateway answer a frame they refuse: a page that tells the page above.
+  const told =
+    '<!doctype html><script>parent.postMessage({hlViewError:{kind:"refused",status:401,code:"gateway-no-session",' +
+    'text:"the gateway did not let the view in: open the preview again",src:""}},"*")</script>';
+  await page.route(frameAddress, (route) =>
+    route.fulfill({ status: 401, contentType: 'text/html', body: told }),
+  );
+  const since = new Date().toISOString();
+  await openApp();
+  const card = page.getByText(/the gateway did not let the view in/);
+  await expect(card.first()).toBeVisible({ timeout: 20_000 });
+  await expect.poll(() => harnessly('logs', '--since', since), { timeout: 20_000 }).toContain('view.refused');
+  const out = harnessly('logs', '--since', since);
+  note('our gateway: harnessly logs', out);
+  expect(out).toMatch(/view\.refused .*→ 401|→ 401.*view\.refused|view\.refused/);
+  await page.unroute(frameAddress);
+});

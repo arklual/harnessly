@@ -182,7 +182,7 @@ func journalRoutes(d deps) []gate.Route {
 		if since <= 0 || time.Since(time.UnixMilli(since)) > time.Hour {
 			since = time.Now().Add(-time.Minute).UnixMilli()
 		}
-		secretJSON(w, http.StatusOK, map[string]string{"reason": journal.Default().Reason(q.Get("app"), q.Get("chat"), time.UnixMilli(since))})
+		secretJSON(w, http.StatusOK, map[string]string{"reason": journal.Default().Reason(q.Get("app"), q.Get("chat"), q.Get("trace"), time.UnixMilli(since))})
 	}
 
 	return []gate.Route{

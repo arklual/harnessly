@@ -295,11 +295,22 @@ func itoa(n int) string {
 
 // Reason is the most telling known cause of a view's failure: the last error line of the app (and chat, when one is
 // named) since the moment given, as one short phrase, "" when none is known. A visible error carries it.
-func (j *Journal) Reason(app, chat string, since time.Time) string {
+func (j *Journal) Reason(app, chat, trace string, since time.Time) string {
 	if j == nil || app == "" {
 		return ""
 	}
 	lines := j.Query(Filter{Since: since, App: app, Chat: chat, Limit: 200})
+	// One mount's lines when the page names it, and those of no trace (a request the runtime could not tie to a mount):
+	// an earlier view of the same app is another story.
+	if trace != "" {
+		own := lines[:0:0]
+		for _, e := range lines {
+			if e.Trace == trace || e.Trace == "" {
+				own = append(own, e)
+			}
+		}
+		lines = own
+	}
 	// The latest failed attempt, told by its first error: the file that failed first is the cause, the rest follow it.
 	cause := func(e Entry) bool { return e.Level == Error && e.Event != "ui.initialize" && Describe(e) != "" }
 	for i := len(lines) - 1; i >= 0; i-- {

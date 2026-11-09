@@ -38,7 +38,13 @@ import AppFail from '@/next/features/app-views/app-fail';
 import { logCall, logKey } from '@/next/features/app-views/bridge-log';
 import { bridgeLine, consoleLine, queueViewLog } from '@/next/features/app-views/view-log-report';
 import { cleanUrl, followTrace, journal, newTrace } from '@/next/core/journal';
-import { journalReason, journalSource } from '@/next/features/app-views/view-journal';
+import {
+  frameReason,
+  journalReason,
+  journalSource,
+  withTraceParam,
+  type IFrameSeen,
+} from '@/next/features/app-views/view-journal';
 import {
   FAIL_REASON,
   HANDSHAKE_WAIT_MS,
@@ -335,7 +341,14 @@ const AppFrame = ({
             SESSION_WAIT_MS,
             slow,
           );
-          if (live) setOpened({ key, src: o.enterUrl, session: made.session, nonce: made.nonce });
+          // The address carries the mount's trace: a gateway in front of the machine logs a refusal with it.
+          if (live)
+            setOpened({
+              key,
+              src: withTraceParam(o.enterUrl, mount.trace),
+              session: made.session,
+              nonce: made.nonce,
+            });
         })
         .catch(failError);
     } else failText(t('next.appview.noEntry'));
@@ -404,6 +417,49 @@ const AppFrame = ({
     }, RENEW_MS);
     return () => window.clearInterval(timer);
   }, [machine, session]);
+
+  // What the page sees of the frame itself (HRN-976): when its first document loaded, and a refusal of the page's own
+  // policy. When the machine never saw the view's request, these are what the card can tell.
+  const frameSeen = useRef<IFrameSeen | null>(null);
+  useEffect(() => {
+    if (!frame || src === null) return;
+    const seenNow: IFrameSeen = { src, at: Date.now(), loadedAt: null, csp: null };
+    frameSeen.current = seenNow;
+    const mount = mountOf(key);
+    const tags = { app: app.id, view: view.id, trace: mount.trace, ...(chat === null ? {} : { chat }) };
+    const onLoad = () => {
+      if (seenNow.loadedAt !== null) return;
+      seenNow.loadedAt = Date.now();
+      journal(
+        {
+          level: 'info',
+          src: journalSource(app.id),
+          ev: 'frame.load',
+          url: cleanUrl(seenNow.src),
+          dur: seenNow.loadedAt - seenNow.at,
+          ...tags,
+        },
+        machine,
+      );
+    };
+    let origin = '';
+    try {
+      origin = new URL(src, window.location.href).origin;
+    } catch {
+      origin = '';
+    }
+    const onCsp = (e: SecurityPolicyViolationEvent) => {
+      if (origin === '' || !e.blockedURI.startsWith(origin)) return;
+      if (!/^(frame-src|child-src|default-src)/.test(e.effectiveDirective)) return;
+      seenNow.csp = e.effectiveDirective;
+    };
+    frame.addEventListener('load', onLoad);
+    document.addEventListener('securitypolicyviolation', onCsp);
+    return () => {
+      frame.removeEventListener('load', onLoad);
+      document.removeEventListener('securitypolicyviolation', onCsp);
+    };
+  }, [frame, src, machine, app.id, view.id, chat, key, mountOf]);
 
   // The first document the frame loads is the view; any later load is a navigation, which ends the bridge. It is kept
   // apart from the bridge's effect so that a bridge made afresh later does not take the navigated page for the first.
@@ -631,37 +687,56 @@ const AppFrame = ({
     const watchdog = window.setTimeout(() => {
       if (b.ready || bridge.current !== b) return;
       const known = seen.current?.key === mount.key ? seen.current.failure.detail : '';
-      void (known === '' ? journalReason(machine, app.id, chat, mount.at) : Promise.resolve(known)).then(
-        (why) => {
-          if (b.ready || bridge.current !== b) return;
-          const base = `ui/initialize — host_unavailable: no handshake in ${HANDSHAKE_WAIT_MS / 1000} s`;
-          const message =
-            t('next.inspector.noHandshake', { s: HANDSHAKE_WAIT_MS / 1000 }) +
-            (why === '' ? '' : ` — ${why}`);
-          logCall(key, {
-            method: 'ui/initialize',
-            permission: '',
-            ok: false,
-            code: 'host_unavailable',
-            message,
-            at: Date.now(),
-          });
-          report({ level: 'bridge', text: why === '' ? base : `${base} — ${why}`, at: Date.now() });
+      const asked =
+        known === '' ? journalReason(machine, app.id, chat, mount.at, mount.trace) : Promise.resolve(known);
+      // The machine saw nothing of the view: the page says what it saw of the frame (a gateway, its own policy).
+      const told = asked.then(async (why) => {
+        if (why !== '' || b.ready || bridge.current !== b) return why;
+        const shownFrame = frameSeen.current;
+        const r = await frameReason(shownFrame, mount.trace);
+        if (r.text !== '')
           journal(
             {
               level: 'error',
               src: jsrc,
-              ev: 'ui.initialize',
-              text: why === '' ? base : `${base} — ${why}`,
-              dur: Date.now() - mount.at,
+              ev: 'frame.gateway',
+              url: cleanUrl(shownFrame?.src ?? ''),
+              text: r.text,
+              ...(r.status === undefined ? {} : { status: r.status }),
               ...tags,
             },
             machine,
           );
-          if (why !== '' && known === '')
-            send({ k: 'session-failed', failure: { reason: FAIL_REASON.silent, detail: why } });
-        },
-      );
+        return r.text;
+      });
+      void told.then((why) => {
+        if (b.ready || bridge.current !== b) return;
+        const base = `ui/initialize — host_unavailable: no handshake in ${HANDSHAKE_WAIT_MS / 1000} s`;
+        const message =
+          t('next.inspector.noHandshake', { s: HANDSHAKE_WAIT_MS / 1000 }) + (why === '' ? '' : ` — ${why}`);
+        logCall(key, {
+          method: 'ui/initialize',
+          permission: '',
+          ok: false,
+          code: 'host_unavailable',
+          message,
+          at: Date.now(),
+        });
+        report({ level: 'bridge', text: why === '' ? base : `${base} — ${why}`, at: Date.now() });
+        journal(
+          {
+            level: 'error',
+            src: jsrc,
+            ev: 'ui.initialize',
+            text: why === '' ? base : `${base} — ${why}`,
+            dur: Date.now() - mount.at,
+            ...tags,
+          },
+          machine,
+        );
+        if (why !== '' && known === '')
+          send({ k: 'session-failed', failure: { reason: FAIL_REASON.silent, detail: why } });
+      });
     }, HANDSHAKE_WAIT_MS);
     return () => {
       window.clearTimeout(watchdog);

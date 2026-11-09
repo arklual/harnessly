@@ -81,7 +81,11 @@ export const cleanUrl = (raw: string): string => {
   }
   return path
     .split('/')
-    .map((p) => (/^[A-Za-z0-9_-]{20,}$/.test(p) && randomLooking(p) ? '…' : p))
+    .map((p) =>
+      (/^[A-Za-z0-9_-]{20,}$/.test(p) || /^[A-Za-z0-9_-]+\.[A-Za-z0-9_.-]{39,}$/.test(p)) && randomLooking(p)
+        ? '…'
+        : p,
+    )
     .join('/')
     .slice(0, 300);
 };
