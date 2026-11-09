@@ -84,7 +84,7 @@ const SAMPLES: Record<TSample, Omit<ISmartItem, 'key' | 'at' | 'until'> & { deta
     kind: SMART_KIND.machine,
     chatId: null,
     icon: 'hard-drive',
-    title: 'ticksly-dev-department',
+    title: 'dev-machine',
     text: 'Машина не справляется',
     detail: {
       k: 'machine',
