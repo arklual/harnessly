@@ -296,7 +296,7 @@ func (l *Library) serveLibrary(w http.ResponseWriter, r *http.Request, port int)
 		w.WriteHeader(204)
 		return
 	case scriptPath:
-		send(w, 200, "text/javascript; charset=utf-8", []byte(l.clientScript()), head, "Cache-Control", "public, max-age=300")
+		serveLibScript(w, r, l.clientScript(), immutable, "public, max-age=300", head)
 		return
 	case videoRuntimePath:
 		send(w, 200, "text/javascript; charset=utf-8", []byte(l.text("video-runtime.js")), head, "Cache-Control", "public, max-age=300")
@@ -478,7 +478,12 @@ func withClient(source, id string) string { return withClientOf(source, id, fals
 // withClientOf is withClient that, for a board of a video project, also puts the scene's runtime in, before the board's
 // engine: the runtime replaces the clock before any script of the board runs.
 func withClientOf(source, id string, video bool) string {
-	tag := resourcesScript() + `<script data-artifact="` + id + `" src="` + scriptPath + `"></script>`
+	return withClientAt(source, id, video, scriptPath)
+}
+
+// withClientAt is withClientOf with the board script at src (its address with a version, Library.clientSrc).
+func withClientAt(source, id string, video bool, src string) string {
+	tag := resourcesScript() + `<script data-artifact="` + id + `" src="` + src + `"></script>`
 	if video {
 		tag += `<script src="` + videoRuntimePath + `"></script>`
 	}
@@ -715,10 +720,10 @@ func (l *Library) serveFileAs(w http.ResponseWriter, r *http.Request, q url.Valu
 		}
 		versioned := withAssetVersionsOf(jscompat.DecodeUTF8(src), filepath.Dir(file), root, l.engineSwap(id), missing, l.hashed)
 		if readOnly {
-			send(w, 200, typ, []byte(withReadOnlyClient(versioned, id)), head)
+			send(w, 200, typ, []byte(withReadOnlyClient(versioned, id, l.clientSrc())), head)
 			return
 		}
-		send(w, 200, typ, []byte(withClientOf(versioned, id, l.IsVideo(id))), head)
+		send(w, 200, typ, []byte(withClientAt(versioned, id, l.IsVideo(id), l.clientSrc())), head)
 		return
 	}
 	st, err := os.Stat(file)
@@ -737,9 +742,9 @@ func (l *Library) serveFileAs(w http.ResponseWriter, r *http.Request, q url.Valu
 }
 
 // withReadOnlyClient is withClient with the board script in guest mode: the page shows, follows nothing and edits
-// nothing.
-func withReadOnlyClient(source, id string) string {
-	tag := resourcesScript() + `<script data-artifact="` + id + `" data-guest="1" src="` + scriptPath + `"></script>`
+// nothing. src is the board script's address with its version (Library.clientSrc).
+func withReadOnlyClient(source, id, src string) string {
+	tag := resourcesScript() + `<script data-artifact="` + id + `" data-guest="1" src="` + src + `"></script>`
 	if m := headTag.FindString(source); m != "" {
 		return strings.Replace(source, m, m+tag, 1)
 	}

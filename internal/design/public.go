@@ -489,16 +489,7 @@ func (a *API) servePublic(w http.ResponseWriter, r *http.Request, project string
 		return
 	case PublicGuestDir:
 		if len(segments) == 2 && segments[1] == "client.js" {
-			body := []byte(a.L.clientScript())
-			h := w.Header()
-			h.Set("Content-Type", "text/javascript; charset=utf-8")
-			h.Set("Content-Length", strconv.Itoa(len(body)))
-			h.Set("Cache-Control", "private, max-age=300")
-			h.Set("X-Content-Type-Options", "nosniff")
-			w.WriteHeader(200)
-			if !head {
-				_, _ = w.Write(body)
-			}
+			serveLibScript(w, r, a.L.clientScript(), "", "private, max-age=300", head)
 			return
 		}
 		publicText(w, 404, "Not found")
