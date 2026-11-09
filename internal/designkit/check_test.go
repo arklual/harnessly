@@ -184,3 +184,20 @@ func TestGlobalRuleKeepsLayeredAndScopedRules(t *testing.T) {
 		}
 	}
 }
+
+// The kit `kit init` writes passes the check with nothing to say: an agent starts from a valid kit.
+func TestInitPassesTheCheck(t *testing.T) {
+	for _, source := range []string{"draft", "library"} {
+		dir := filepath.Join(t.TempDir(), "kit")
+		if _, err := Init(dir, InitOptions{ID: "acme-ui", Namespace: "Acme", Title: "Acme UI", Source: source}); err != nil {
+			t.Fatal(err)
+		}
+		rep := check(t, dir)
+		if len(rep.Problems) != 0 || rep.Components != 5 {
+			t.Fatalf("%s: %d components, problems %+v", source, rep.Components, rep.Problems)
+		}
+		if _, err := Init(dir, InitOptions{ID: "acme-ui", Namespace: "Acme", Source: "draft"}); err == nil {
+			t.Fatal("init wrote over a kit")
+		}
+	}
+}

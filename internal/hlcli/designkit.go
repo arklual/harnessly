@@ -52,6 +52,11 @@ A UI kit is installed once by version and boards load it from /kit/<id>/<version
   search    find layouts, components, icons, colours of a kit's canvas by name, description, purpose, a colour's hex
             or a layout's number: the same index the kit screen's search (⌘K) uses. Prints node, kind, title, place.
   show      one node of the canvas (from search): its description, props, variants, slots, and how to call it.
+  init      start a kit in an empty <folder>: --id acme-ui --namespace Acme [--title "Acme UI"] [--source draft|library].
+            It writes every file a kit needs — design-system.json, README.md with the Consuming section, tokens.json
+            and tokens.css (light and dark), components/bundle.js and bundle.css, a card per component — with a
+            provider (Root), a plain component (Button) and a compound one (Card with its parts). It passes check;
+            replace the components with yours and check after each change.
   check     check a kit folder before packing it (or a project's ds/<folder>/): its identity, the canvas fields,
             tokens.json's shape, a card and a purpose for every component, the bundle's place and styles. Errors
             make it exit 1. --render also draws every component and layout (see render). The contract:
@@ -68,7 +73,7 @@ default the runtime serves from).
 // designKit is "design kit ..."; args are what follows "kit".
 func (c *cli) designKit(args []string) error {
 	if len(args) == 0 {
-		return usageErr("design kit takes: install|list|export|import|search|show")
+		return usageErr("design kit takes: init|check|render|install|list|export|import|search|show")
 	}
 	if args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
 		c.out("%s", kitHelp)
@@ -90,6 +95,8 @@ func (c *cli) designKit(args []string) error {
 		return c.kitSearch(opt, pos)
 	case "show":
 		return c.kitShow(opt, pos)
+	case "init":
+		return c.kitInit(opt, pos)
 	case "check":
 		return c.kitCheck(opt, pos)
 	case "render":
@@ -115,6 +122,7 @@ type kitOptions struct {
 	json                          bool
 	render, shots                 bool
 	only                          string
+	id, namespace, title, source  string
 }
 
 func (c *cli) kitFlags(args []string) (kitOptions, []string, error) {
@@ -155,6 +163,14 @@ func (c *cli) kitFlags(args []string) (kitOptions, []string, error) {
 			o.shots = true
 		case "only":
 			o.only, err = value()
+		case "id":
+			o.id, err = value()
+		case "namespace":
+			o.namespace, err = value()
+		case "title":
+			o.title, err = value()
+		case "source":
+			o.source, err = value()
 		case "version":
 			o.version, err = value()
 		case "out", "o":
@@ -500,7 +516,7 @@ func (c *cli) kitCheck(opt kitOptions, pos []string) error {
 			return probs[i].Level == designkit.LevelError && probs[j].Level != designkit.LevelError
 		})
 		for _, p := range probs {
-			c.out("%-7s %s: %s\n", p.Level, p.File, p.Message)
+			c.out("%-7s [%s] %s: %s\n", p.Level, p.Rule, p.File, p.Message)
 		}
 		c.out("%d themes, %d components: %d errors, %d warnings\n", len(rep.Themes), rep.Components, rep.Errors(), len(rep.Problems)-rep.Errors())
 	}
@@ -563,12 +579,32 @@ func renderProblems(items []design.KitRenderItem) []designkit.Problem {
 		switch it.Status {
 		case "ok":
 		case "blank":
-			out = append(out, designkit.Problem{Level: designkit.LevelError, File: it.Theme + " " + it.Node,
+			out = append(out, designkit.Problem{Rule: "render.blank", Level: designkit.LevelError, File: it.Theme + " " + it.Node,
 				Message: "draws nothing with its sample and first variant: give it a sample that shows it, or mark it \"part\" (of its parent) or \"provider\""})
 		default:
-			out = append(out, designkit.Problem{Level: designkit.LevelError, File: it.Theme + " " + it.Node,
+			out = append(out, designkit.Problem{Rule: "render.error", Level: designkit.LevelError, File: it.Theme + " " + it.Node,
 				Message: "does not render: " + strings.Join(it.Errors, " | ")})
 		}
 	}
 	return out
+}
+
+// kitInit is "design kit init <folder>": a new kit that passes the check, to replace piece by piece.
+func (c *cli) kitInit(opt kitOptions, pos []string) error {
+	if len(pos) != 1 || opt.id == "" || opt.namespace == "" {
+		return usageErr("design kit init <folder> --id <id> --namespace <Namespace> [--title <title>] [--source draft|library]")
+	}
+	source := opt.source
+	if source == "" {
+		source = "draft"
+	}
+	wrote, err := designkit.Init(pos[0], designkit.InitOptions{ID: opt.id, Namespace: opt.namespace, Title: opt.title, Source: source})
+	if err != nil {
+		return err
+	}
+	for _, f := range wrote {
+		c.out("%s\n", filepath.Join(pos[0], f))
+	}
+	c.out("\nA %s kit %s in %s. Next: harnessly docs read agents/design-kits; replace the components; harnessly design kit check %s --render\n", source, opt.id, pos[0], pos[0])
+	return nil
 }

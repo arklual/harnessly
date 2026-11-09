@@ -194,13 +194,16 @@ func playBoard(c *designkit.Canvas, folder, dir string, q url.Values) (string, b
 			b.WriteString("<script src=\"" + html.EscapeString(ds+rel) + "\"></script>\n")
 		}
 	}
-	b.WriteString("</head>\n<body>\n<x-dc>\n<helmet>\n<style>html,body{margin:0;background:transparent}.board{margin:0}</style>\n</helmet>\n<main class=\"board\">")
+	b.WriteString("</head>\n<body>\n<x-dc>\n<helmet>\n<style>html,body{margin:0;background:transparent}.board{margin:0}.kit-subject{display:contents}</style>\n</helmet>\n<main class=\"board\">")
 	// A kit whose components need its provider (kit.root: theme, tokens, portals) gets the component inside it, the way
 	// every board on the kit wraps its content.
 	root := c.Root != "" && c.Root != comp && compNameRe.MatchString(c.Root)
 	if root {
 		b.WriteString("<x-import component-from-global-scope=\"" + c.Namespace + "." + c.Root + "\">")
 	}
+	// The component sits in a marker of no box of its own: `kit render` measures what is drawn without the root's
+	// wrappers around it (their background spans the page), portals included.
+	b.WriteString("<div class=\"kit-subject\" data-kit-subject=\"\">")
 	b.WriteString("<x-import component-from-global-scope=\"" + c.Namespace + "." + comp + "\"")
 	vals := map[string]any{}
 	declared := declaredProps(c, comp)
@@ -222,7 +225,7 @@ func playBoard(c *designkit.Canvas, folder, dir string, q url.Values) (string, b
 			b.WriteString(" " + k + "=\"{{" + k + "}}\"")
 		}
 	}
-	b.WriteString("></x-import>")
+	b.WriteString("></x-import></div>")
 	if root {
 		b.WriteString("</x-import>")
 	}

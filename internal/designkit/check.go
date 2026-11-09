@@ -24,6 +24,7 @@ const (
 
 // Problem is one finding of Check: the file it is about (slash path from the checked folder) and what is wrong.
 type Problem struct {
+	Rule    string `json:"rule"`
 	Level   string `json:"level"`
 	File    string `json:"file"`
 	Message string `json:"message"`
@@ -68,8 +69,13 @@ type checker struct {
 	rep  *CheckReport
 }
 
-func (k *checker) add(level, file, format string, args ...any) {
-	k.rep.Problems = append(k.rep.Problems, Problem{Level: level, File: file, Message: fmt.Sprintf(format, args...)})
+// add reports a problem of rule id (rules.go): the registry gives its level.
+func (k *checker) add(id, file, format string, args ...any) {
+	r, ok := RuleOf(id)
+	if !ok {
+		panic("designkit: no rule " + id)
+	}
+	k.rep.Problems = append(k.rep.Problems, Problem{Rule: id, Level: r.Level, File: file, Message: fmt.Sprintf(format, args...)})
 }
 
 func (k *checker) exists(rel string) bool {
@@ -99,23 +105,23 @@ func Check(root string) (*CheckReport, error) {
 	if raw, ok := k.read("kit.json"); ok {
 		var kf kitFile
 		if err := json.Unmarshal(raw, &kf); err != nil {
-			k.add(LevelError, "kit.json", "not valid JSON: %v", err)
+			k.add("kitjson.json", "kit.json", "not valid JSON: %v", err)
 		}
 		for i, t := range kf.Themes {
 			folder := cleanRel(t.Folder)
 			switch {
 			case !ValidID(t.ID):
-				k.add(LevelError, "kit.json", "themes[%d]: id %q must be lower case letters, digits and -", i, t.ID)
+				k.add("kitjson.theme", "kit.json", "themes[%d]: id %q must be lower case letters, digits and -", i, t.ID)
 			case folder == "":
-				k.add(LevelError, "kit.json", "themes[%d] (%s): folder %q is not a path inside the kit", i, t.ID, t.Folder)
+				k.add("kitjson.theme", "kit.json", "themes[%d] (%s): folder %q is not a path inside the kit", i, t.ID, t.Folder)
 			case !k.exists(path.Join(folder, ManifestFile)):
-				k.add(LevelError, "kit.json", "themes[%d] (%s): %s has no %s", i, t.ID, folder, ManifestFile)
+				k.add("kitjson.theme", "kit.json", "themes[%d] (%s): %s has no %s", i, t.ID, folder, ManifestFile)
 			default:
 				folders[t.ID] = folder
 			}
 		}
 		if len(kf.Themes) == 0 {
-			k.add(LevelError, "kit.json", "lists no themes: drop kit.json for a kit with one theme")
+			k.add("kitjson.empty", "kit.json", "lists no themes: drop kit.json for a kit with one theme")
 		}
 	} else {
 		folders["default"] = ""
@@ -161,33 +167,33 @@ func (k *checker) theme(folder string) {
 	mf := at(ManifestFile)
 	raw, ok := k.read(mf)
 	if !ok {
-		k.add(LevelError, mf, "missing: it is the kit's index")
+		k.add("index.missing", mf, "missing: it is the kit's index")
 		return
 	}
 	var m manifest
 	if err := json.Unmarshal(raw, &m); err != nil {
-		k.add(LevelError, mf, "not valid JSON: %v", err)
+		k.add("index.json", mf, "not valid JSON: %v", err)
 		return
 	}
 	var all map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &all)
 	k.identity(mf, all)
 	if strings.TrimSpace(m.Title) == "" {
-		k.add(LevelWarning, mf, "no title: the kit screen shows the id instead")
+		k.add("index.title", mf, "no title: the kit screen shows the id instead")
 	}
 	if !namespaceRe.MatchString(m.Namespace) {
-		k.add(LevelError, mf, "namespace %q is not a JavaScript name: boards write <Namespace>.<Component>", m.Namespace)
+		k.add("index.namespace", mf, "namespace %q is not a JavaScript name: boards write <Namespace>.<Component>", m.Namespace)
 	}
 	for id := range m.Sections {
 		if id != SectionFoundation && id != SectionComponents && id != SectionTemplates && id != SectionAssets {
-			k.add(LevelWarning, mf, "sections.%s: the tree has only foundation, components, templates and assets; this one is not shown", id)
+			k.add("index.section", mf, "sections.%s: the tree has only foundation, components, templates and assets; this one is not shown", id)
 		}
 	}
 
 	if !k.exists(at("README.md")) {
-		k.add(LevelError, at("README.md"), "missing: every agent that uses the kit starts there")
+		k.add("readme.missing", at("README.md"), "missing: every agent that uses the kit starts there")
 	} else if body, _ := k.read(at("README.md")); !regexp.MustCompile(`(?im)^#+\s*consuming`).Match(body) {
-		k.add(LevelWarning, at("README.md"), "no Consuming section: the namespace, the files a board loads in order, the root component, the index")
+		k.add("readme.consuming", at("README.md"), "no Consuming section: the namespace, the files a board loads in order, the root component, the index")
 	}
 	k.tokens(folder)
 
@@ -196,7 +202,7 @@ func (k *checker) theme(folder string) {
 	k.assets(folder, mf, m.AssetGroups)
 	k.templates(folder, mf, m.Templates)
 	if comps == 0 && len(m.AssetGroups) == 0 && len(m.Templates) == 0 {
-		k.add(LevelWarning, mf, "no groups, assetGroups or templates: the kit screen has no canvas for this theme")
+		k.add("index.empty", mf, "no groups, assetGroups or templates: the kit screen has no canvas for this theme")
 	}
 	if comps > 0 {
 		k.bundle(folder, m.Namespace)
@@ -217,17 +223,17 @@ func (k *checker) identity(mf string, all map[string]json.RawMessage) {
 		}
 		found = true
 		if !ValidID(own.ID) {
-			k.add(LevelError, mf, "%s.id %q: lower case letters, digits and -, 63 at most", name, own.ID)
+			k.add("identity.id", mf, "%s.id %q: lower case letters, digits and -, 63 at most", name, own.ID)
 		}
 		if !ValidVersion(own.Version) {
-			k.add(LevelError, mf, "%s.version %q: major.minor.patch", name, own.Version)
+			k.add("identity.version", mf, "%s.version %q: major.minor.patch", name, own.Version)
 		}
 		if own.Source != "" && own.Source != "library" && own.Source != "draft" {
-			k.add(LevelWarning, mf, "%s.source %q: library or draft", name, own.Source)
+			k.add("identity.source", mf, "%s.source %q: library or draft", name, own.Source)
 		}
 	}
 	if !found {
-		k.add(LevelError, mf, `no kit record: add "kit": {"id": "<id>", "version": "<x.y.z>", "source": "library|draft"}`)
+		k.add("identity.missing", mf, `no kit record: add "kit": {"id": "<id>", "version": "<x.y.z>", "source": "library|draft"}`)
 	}
 }
 
@@ -237,7 +243,7 @@ func (k *checker) groups(folder, mf string, raw json.RawMessage) int {
 	}
 	var names []string
 	if json.Unmarshal(raw, &names) == nil && len(names) > 0 {
-		k.add(LevelError, mf, "groups is a list of names (a claude.ai design system's asset groups); a kit's groups are component groups: [{id, title, components: […]}]")
+		k.add("groups.names", mf, "groups is a list of names (a claude.ai design system's asset groups); a kit's groups are component groups: [{id, title, components: […]}]")
 		return 0
 	}
 	var groups []struct {
@@ -246,7 +252,7 @@ func (k *checker) groups(folder, mf string, raw json.RawMessage) int {
 		Components []checkComponent `json:"components"`
 	}
 	if err := json.Unmarshal(raw, &groups); err != nil {
-		k.add(LevelError, mf, "groups: %v (expected [{id, title, components: […]}])", err)
+		k.add("groups.shape", mf, "groups: %v (expected [{id, title, components: […]}])", err)
 		return 0
 	}
 	seen := map[string]bool{}
@@ -260,7 +266,7 @@ func (k *checker) groups(folder, mf string, raw json.RawMessage) int {
 	n := 0
 	for gi, g := range groups {
 		if g.ID == "" {
-			k.add(LevelError, mf, "groups[%d] has no id: the screen skips it", gi)
+			k.add("groups.id", mf, "groups[%d] has no id: the screen skips it", gi)
 			continue
 		}
 		for _, c := range g.Components {
@@ -268,11 +274,11 @@ func (k *checker) groups(folder, mf string, raw json.RawMessage) int {
 			id := firstNonEmpty(c.ID, c.Name)
 			where := fmt.Sprintf("groups.%s.%s", g.ID, id)
 			if !compIDRe.MatchString(id) {
-				k.add(LevelError, mf, "%s: id %q must be the export's name in the namespace (Button, Field.TextInput)", where, id)
+				k.add("component.id", mf, "%s: id %q must be the export's name in the namespace (Button, Field.TextInput)", where, id)
 				continue
 			}
 			if seen[id] {
-				k.add(LevelError, mf, "%s: listed twice", where)
+				k.add("component.twice", mf, "%s: listed twice", where)
 			}
 			seen[id] = true
 			k.component(folder, mf, where, id, c, descs, all)
@@ -285,38 +291,38 @@ func (k *checker) component(folder, mf, where, id string, c checkComponent, desc
 	desc := strings.TrimSpace(c.Description)
 	switch {
 	case desc == "":
-		k.add(LevelError, mf, "%s: no description — say what it is for and when to take it; agents choose by it", where)
+		k.add("component.description", mf, "%s: no description — say what it is for and when to take it; agents choose by it", where)
 	case len(strings.Fields(desc)) < 5:
-		k.add(LevelWarning, mf, "%s: description %q is too short to choose by: what it is for and when to take it", where, desc)
+		k.add("component.description-short", mf, "%s: description %q is too short to choose by: what it is for and when to take it", where, desc)
 	}
 	if desc != "" {
 		key := strings.ToLower(desc)
 		if other, dup := descs[key]; dup {
-			k.add(LevelWarning, mf, "%s: same description as %s: an agent cannot tell them apart", where, other)
+			k.add("component.description-same", mf, "%s: same description as %s: an agent cannot tell them apart", where, other)
 		}
 		descs[key] = id
 	}
 	for _, p := range c.Props {
 		switch {
 		case p.Name == "":
-			k.add(LevelError, mf, "%s: a prop has no name", where)
+			k.add("prop.name", mf, "%s: a prop has no name", where)
 		case !propTypes[p.Type]:
-			k.add(LevelError, mf, "%s.%s: type %q is not one of enum, boolean, number, string, color, token, node, function, object, array", where, p.Name, p.Type)
+			k.add("prop.type", mf, "%s.%s: type %q is not one of enum, boolean, number, string, color, token, node, function, object, array", where, p.Name, p.Type)
 		case p.Type == "enum" && len(p.Values) == 0:
-			k.add(LevelError, mf, "%s.%s: an enum needs its values", where, p.Name)
+			k.add("prop.enum", mf, "%s.%s: an enum needs its values", where, p.Name)
 		case strings.TrimSpace(p.Description) == "" && p.Name != "children":
-			k.add(LevelWarning, mf, "%s.%s: no description: what it changes on screen", where, p.Name)
+			k.add("prop.description", mf, "%s.%s: no description: what it changes on screen", where, p.Name)
 		}
 	}
 	part := k.part(mf, where, id, c.Part, all)
 	k.keywords(mf, where, c.Keywords)
 	if c.Thumb != "" && !k.exists(path.Join(folder, c.Thumb)) {
-		k.add(LevelError, mf, "%s: thumb %s is not in the kit (harnessly design kit render <folder> --shots writes it)", where, c.Thumb)
+		k.add("component.thumb", mf, "%s: thumb %s is not in the kit (harnessly design kit render <folder> --shots writes it)", where, c.Thumb)
 	}
 	k.values(mf, where, "sample", c, c.Sample, all)
 	for _, v := range c.Variants {
 		if v.ID == "" {
-			k.add(LevelWarning, mf, "%s: a variant has no id: the screen cannot offer it", where)
+			k.add("variant.id", mf, "%s: a variant has no id: the screen cannot offer it", where)
 		}
 		k.values(mf, where, "variant "+v.ID, c, v.Props, all)
 	}
@@ -334,39 +340,39 @@ func (k *checker) component(folder, mf, where, id string, c checkComponent, desc
 		}
 		for _, p := range c.Props {
 			if p.Required && !shown[p.Name] && p.Type != "function" && PreviewProp(p.Name) {
-				k.add(LevelError, mf, "%s: required prop %q is in neither the sample nor the first variant: the preview and its picture draw it without (give it a value; an element is {\"%s\": \"Comp\", \"props\": {…}})", where, p.Name, ElementKey)
+				k.add("sample.required", mf, "%s: required prop %q is in neither the sample nor the first variant: the preview and its picture draw it without (give it a value; an element is {\"%s\": \"Comp\", \"props\": {…}})", where, p.Name, ElementKey)
 			}
 		}
 	}
 	if c.Preview != "" && !k.exists(path.Join(folder, c.Preview)) {
-		k.add(LevelError, mf, "%s: preview %s is not in the kit (the field is optional: the screen draws the sample)", where, c.Preview)
+		k.add("component.preview", mf, "%s: preview %s is not in the kit (the field is optional: the screen draws the sample)", where, c.Preview)
 	}
 	switch {
 	case part != "":
 	case !playableRe.MatchString(id) && (len(c.Sample) > 0 || len(c.Variants) > 0):
-		k.add(LevelWarning, mf, "%s: the live preview draws only one-word components; %s shows no live preview (make it a part of its parent and show it in the parent's sample)", where, id)
+		k.add("component.dotted", mf, "%s: the live preview draws only one-word components; %s shows no live preview (make it a part of its parent and show it in the parent's sample)", where, id)
 	case len(c.Variants) == 0 && len(c.Sample) == 0:
-		k.add(LevelWarning, mf, "%s: no sample or variants: the canvas shows it as a name only (or mark it a part: \"part\": \"<Parent>\" or \"provider\")", where)
+		k.add("component.no-sample", mf, "%s: no sample or variants: the canvas shows it as a name only (or mark it a part: \"part\": \"<Parent>\" or \"provider\")", where)
 	}
 
 	card := path.Join(folder, "components", strings.ReplaceAll(id, ".", "/"), "README.md")
 	body, ok := k.read(card)
 	if !ok {
-		k.add(LevelError, card, "missing: the component's card (what it is for, when to use, when not, props, example)")
+		k.add("card.missing", card, "missing: the component's card (what it is for, when to use, when not, props, example)")
 		return
 	}
 	text := string(body)
 	first := cardSummary(text)
 	if first == "" {
-		k.add(LevelError, card, "no summary: the first sentence after the title says what the component is for")
+		k.add("card.summary", card, "no summary: the first sentence after the title says what the component is for")
 	} else if desc != "" && normalize(sentence(first)) != normalize(sentence(desc)) {
-		k.add(LevelWarning, card, "first sentence %q differs from its description in %s %q", sentence(first), ManifestFile, sentence(desc))
+		k.add("card.summary-differs", card, "first sentence %q differs from its description in %s %q", sentence(first), ManifestFile, sentence(desc))
 	}
 	if !regexp.MustCompile(`(?im)^#+\s*(when not|когда не)`).MatchString(text) {
-		k.add(LevelWarning, card, "no «When not to use»: name what to take instead, so look-alikes are told apart")
+		k.add("card.when-not", card, "no «When not to use»: name what to take instead, so look-alikes are told apart")
 	}
 	if !strings.Contains(text, "component-from-global-scope") {
-		k.add(LevelWarning, card, "no example: the <x-import component-from-global-scope=…> markup a board copies")
+		k.add("card.example", card, "no example: the <x-import component-from-global-scope=…> markup a board copies")
 	}
 }
 
@@ -412,16 +418,16 @@ func (k *checker) assets(folder, mf string, raw json.RawMessage) {
 		Items []Asset `json:"items"`
 	}
 	if err := json.Unmarshal(raw, &groups); err != nil {
-		k.add(LevelError, mf, "assetGroups: %v (expected {id: {title, kind, items: [{name, file}]}})", err)
+		k.add("assets.shape", mf, "assetGroups: %v (expected {id: {title, kind, items: [{name, file}]}})", err)
 		return
 	}
 	for id, g := range groups {
 		if len(g.Items) == 0 {
-			k.add(LevelError, mf, "assetGroups.%s has no items (a claude.ai design system keeps uploads under files; a kit lists {name, file})", id)
+			k.add("assets.items", mf, "assetGroups.%s has no items (a claude.ai design system keeps uploads under files; a kit lists {name, file})", id)
 			continue
 		}
 		if g.Kind != "" && g.Kind != "icon" && g.Kind != "image" && g.Kind != "logo" {
-			k.add(LevelWarning, mf, "assetGroups.%s.kind %q: icon, image or logo", id, g.Kind)
+			k.add("assets.kind", mf, "assetGroups.%s.kind %q: icon, image or logo", id, g.Kind)
 		}
 		missing := 0
 		for _, a := range g.Items {
@@ -430,7 +436,7 @@ func (k *checker) assets(folder, mf string, raw json.RawMessage) {
 			}
 		}
 		if missing > 0 {
-			k.add(LevelError, mf, "assetGroups.%s: %d of %d items have no name or a file that is not in the kit", id, missing, len(g.Items))
+			k.add("assets.files", mf, "assetGroups.%s: %d of %d items have no name or a file that is not in the kit", id, missing, len(g.Items))
 		}
 	}
 }
@@ -447,12 +453,12 @@ func (k *checker) templates(folder, mf string, raw json.RawMessage) {
 		} `json:"sections"`
 	}
 	if err := json.Unmarshal(raw, &ts); err != nil {
-		k.add(LevelError, mf, "templates: %v", err)
+		k.add("templates.shape", mf, "templates: %v", err)
 		return
 	}
 	for _, t := range ts {
 		if t.ID == "" {
-			k.add(LevelError, mf, "a template has no id: the screen skips it")
+			k.add("templates.id", mf, "a template has no id: the screen skips it")
 			continue
 		}
 		layouts := 0
@@ -461,24 +467,24 @@ func (k *checker) templates(folder, mf string, raw json.RawMessage) {
 				layouts++
 				where := fmt.Sprintf("templates.%s.%s.%s", t.ID, s.ID, l.ID)
 				if l.ID == "" {
-					k.add(LevelError, mf, "templates.%s.%s: a layout has no id", t.ID, s.ID)
+					k.add("layout.id", mf, "templates.%s.%s: a layout has no id", t.ID, s.ID)
 					continue
 				}
 				if strings.TrimSpace(l.Purpose) == "" {
-					k.add(LevelWarning, mf, "%s: no purpose: the search and an agent pick a layout by it", where)
+					k.add("layout.purpose", mf, "%s: no purpose: the search and an agent pick a layout by it", where)
 				}
 				for _, f := range []string{l.Board, l.Thumb} {
 					if f != "" && !k.exists(path.Join(folder, f)) {
-						k.add(LevelError, mf, "%s: %s is not in the kit", where, f)
+						k.add("layout.file", mf, "%s: %s is not in the kit", where, f)
 					}
 				}
 				if l.Thumb == "" {
-					k.add(LevelWarning, mf, "%s: no thumb: the canvas shows an empty frame", where)
+					k.add("layout.thumb", mf, "%s: no thumb: the canvas shows an empty frame", where)
 				}
 			}
 		}
 		if layouts == 0 {
-			k.add(LevelError, mf, "templates.%s has no layouts: the screen skips it", t.ID)
+			k.add("templates.empty", mf, "templates.%s has no layouts: the screen skips it", t.ID)
 		}
 	}
 }
@@ -487,16 +493,16 @@ func (k *checker) tokens(folder string) {
 	tf := path.Join(folder, "tokens.json")
 	raw, ok := k.read(tf)
 	if !ok {
-		k.add(LevelError, tf, "missing: the foundation (colours, type, spacing, radius) is read from it")
+		k.add("tokens.missing", tf, "missing: the foundation (colours, type, spacing, radius) is read from it")
 		return
 	}
 	var all map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &all); err != nil {
-		k.add(LevelError, tf, "not valid JSON: %v", err)
+		k.add("tokens.json", tf, "not valid JSON: %v", err)
 		return
 	}
 	if strings.Contains(string(raw), `"$value"`) {
-		k.add(LevelError, tf, "a name→$value map (W3C/DTCG): the readers take only lists, {\"tokens\": [{name, value, usage}]}")
+		k.add("tokens.dtcg", tf, "a name→$value map (W3C/DTCG): the readers take only lists, {\"tokens\": [{name, value, usage}]}")
 	}
 	names := map[string]string{}
 	noUsage := 0
@@ -516,7 +522,7 @@ func (k *checker) tokens(folder string) {
 			} `json:"tokens"`
 		}
 		if json.Unmarshal(body, &list) != nil || list.Tokens == nil {
-			k.add(LevelError, tf, "%s is not {\"tokens\": [{name, value, usage}]}: the readers show it empty", family)
+			k.add("tokens.family", tf, "%s is not {\"tokens\": [{name, value, usage}]}: the readers show it empty", family)
 			continue
 		}
 		if family == "color" {
@@ -526,11 +532,11 @@ func (k *checker) tokens(folder string) {
 		}
 		for _, t := range list.Tokens {
 			if !tokenNameRe.MatchString(t.Name) {
-				k.add(LevelError, tf, "%s: token name %q: letters, digits, _ . -, no spaces or /", family, t.Name)
+				k.add("tokens.name", tf, "%s: token name %q: letters, digits, _ . -, no spaces or /", family, t.Name)
 				continue
 			}
 			if prev, dup := names[t.Name]; dup {
-				k.add(LevelError, tf, "%s: %s is also in %s; a name is used once across families", family, t.Name, prev)
+				k.add("tokens.duplicate", tf, "%s: %s is also in %s; a name is used once across families", family, t.Name, prev)
 			}
 			names[t.Name] = family
 			if strings.TrimSpace(t.Usage) == "" {
@@ -542,7 +548,7 @@ func (k *checker) tokens(folder string) {
 		}
 	}
 	if noUsage > 0 {
-		k.add(LevelWarning, tf, "%d tokens have no usage: an agent chooses a token by it", noUsage)
+		k.add("tokens.usage", tf, "%d tokens have no usage: an agent chooses a token by it", noUsage)
 	}
 	var typ struct {
 		Fonts []struct {
@@ -552,7 +558,7 @@ func (k *checker) tokens(folder string) {
 	if body, ok := all["type"]; ok && json.Unmarshal(body, &typ) == nil {
 		for _, f := range typ.Fonts {
 			if f.File != "" && !k.exists(path.Join(folder, f.File)) {
-				k.add(LevelError, tf, "type.fonts: %s is not in the kit", f.File)
+				k.add("tokens.font", tf, "type.fonts: %s is not in the kit", f.File)
 			}
 		}
 	}
@@ -563,14 +569,14 @@ func (k *checker) color(tf, name string, raw json.RawMessage, modes []string) {
 	if json.Unmarshal(raw, &values) != nil {
 		var s string
 		if json.Unmarshal(raw, &s) != nil {
-			k.add(LevelError, tf, "color %s: value is neither a string nor {mode: value}", name)
+			k.add("tokens.color-shape", tf, "color %s: value is neither a string nor {mode: value}", name)
 			return
 		}
 		values[""] = s
 	} else {
 		for _, m := range modes {
 			if _, ok := values[m]; !ok {
-				k.add(LevelWarning, tf, "color %s has no %s value: it inherits the first mode's", name, m)
+				k.add("tokens.mode", tf, "color %s has no %s value: it inherits the first mode's", name, m)
 			}
 		}
 	}
@@ -584,7 +590,7 @@ func (k *checker) color(tf, name string, raw json.RawMessage, modes []string) {
 			if mode != "" {
 				label += " (" + mode + ")"
 			}
-			k.add(LevelError, tf, "color %s: %q is dropped by the readers — resolve it to hex, rgb(), hsl() or oklch() at build time", label, v)
+			k.add("tokens.color-value", tf, "color %s: %q is dropped by the readers — resolve it to hex, rgb(), hsl() or oklch() at build time", label, v)
 		}
 	}
 }
@@ -594,33 +600,33 @@ func (k *checker) bundle(folder, namespace string) {
 	body, ok := k.read(js)
 	if !ok {
 		if k.exists(path.Join(folder, "bundle.js")) {
-			k.add(LevelError, js, "missing: the bundle is at bundle.js; boards and the live preview load components/bundle.js")
+			k.add("bundle.at-root", js, "missing: the bundle is at bundle.js; boards and the live preview load components/bundle.js")
 		} else {
-			k.add(LevelError, js, "missing: the kit lists components, the script that defines them is components/bundle.js")
+			k.add("bundle.missing", js, "missing: the kit lists components, the script that defines them is components/bundle.js")
 		}
 		return
 	}
 	text := string(body)
 	if strings.Contains(strings.ToLower(text), "</script") {
-		k.add(LevelError, js, "contains </script: it cannot be inlined into a board")
+		k.add("bundle.script-tag", js, "contains </script: it cannot be inlined into a board")
 	}
 	if namespace != "" && !strings.Contains(text, namespace) {
-		k.add(LevelWarning, js, "never names %s: it should assign window.%s", namespace, namespace)
+		k.add("bundle.namespace", js, "never names %s: it should assign window.%s", namespace, namespace)
 	}
 	if ownReactRe.MatchString(text) {
-		k.add(LevelError, js, "carries its own React: map react and react-dom to window.React / window.ReactDOM, the board supplies them")
+		k.add("bundle.own-react", js, "carries its own React: map react and react-dom to window.React / window.ReactDOM, the board supplies them")
 	}
 	if regexp.MustCompile(`(?m)^\s*(import|export)\s`).MatchString(text) {
-		k.add(LevelError, js, "is a module (import/export): it must be one classic script")
+		k.add("bundle.module", js, "is a module (import/export): it must be one classic script")
 	}
 	css := path.Join(folder, "components", "bundle.css")
 	style, ok := k.read(css)
 	if !ok {
-		k.add(LevelWarning, css, "missing: components without their styles")
+		k.add("css.missing", css, "missing: components without their styles")
 		return
 	}
 	if sel := globalRule(string(style)); sel != "" {
-		k.add(LevelError, css, "%q outside @layer restyles every board that loads the kit: put the kit's rules in @layer kit-<id>", sel)
+		k.add("css.global", css, "%q outside @layer restyles every board that loads the kit: put the kit's rules in @layer kit-<id>", sel)
 	}
 }
 
@@ -723,19 +729,19 @@ func (k *checker) part(mf, where, id string, raw json.RawMessage, all map[string
 	of := partOf(raw)
 	switch {
 	case of == "":
-		k.add(LevelError, mf, "%s: part must be \"provider\", the parent's id (\"Table\") or {\"of\": \"Table\"}", where)
+		k.add("part.shape", mf, "%s: part must be \"provider\", the parent's id (\"Table\") or {\"of\": \"Table\"}", where)
 	case of == PartProvider:
 	case of == id:
-		k.add(LevelError, mf, "%s: a part of itself", where)
+		k.add("part.self", mf, "%s: a part of itself", where)
 	default:
 		parent, ok := all[of]
 		switch {
 		case !ok:
-			k.add(LevelError, mf, "%s: part of %q, which is not a component of the kit", where, of)
+			k.add("part.parent", mf, "%s: part of %q, which is not a component of the kit", where, of)
 		case partOf(parent.Part) != "":
-			k.add(LevelError, mf, "%s: part of %q, which is itself a part: name the top component", where, of)
+			k.add("part.nested", mf, "%s: part of %q, which is itself a part: name the top component", where, of)
 		case !mentions(parent.Sample, id) && !variantsMention(parent.Variants, id):
-			k.add(LevelWarning, mf, "%s: part of %s, but %s's sample and variants never use it: the parent's picture is the only one it gets", where, of, of)
+			k.add("part.unused", mf, "%s: part of %s, but %s's sample and variants never use it: the parent's picture is the only one it gets", where, of, of)
 		}
 	}
 	return of
@@ -747,7 +753,7 @@ func (k *checker) keywords(mf, where string, raw json.RawMessage) {
 	}
 	var words []string
 	if err := json.Unmarshal(raw, &words); err != nil {
-		k.add(LevelError, mf, "%s: keywords must be a list of strings — the words a person would search by", where)
+		k.add("keywords.shape", mf, "%s: keywords must be a list of strings — the words a person would search by", where)
 	}
 }
 
@@ -763,9 +769,9 @@ func (k *checker) values(mf, where, from string, c checkComponent, props map[str
 	for name, v := range props {
 		switch {
 		case !declared[name]:
-			k.add(LevelError, mf, "%s: %s sets %q, which is not in props: the live preview passes only declared props, so it is dropped (declare it, children too)", where, from, name)
+			k.add("sample.undeclared", mf, "%s: %s sets %q, which is not in props: the live preview passes only declared props, so it is dropped (declare it, children too)", where, from, name)
 		case !PreviewProp(name) && !required[name]:
-			k.add(LevelWarning, mf, "%s: %s sets %q, which the live preview never passes (handlers, styles, links, dashed names): the picture draws without it", where, from, name)
+			k.add("sample.not-passed", mf, "%s: %s sets %q, which the live preview never passes (handlers, styles, links, dashed names): the picture draws without it", where, from, name)
 		}
 		k.elements(mf, where, from+"."+name, v, all, 0)
 	}
@@ -773,7 +779,7 @@ func (k *checker) values(mf, where, from string, c checkComponent, props map[str
 
 func (k *checker) elements(mf, where, at string, v any, all map[string]checkComponent, depth int) {
 	if depth > maxElementDepth {
-		k.add(LevelError, mf, "%s: %s nests elements deeper than %d", where, at, maxElementDepth)
+		k.add("sample.depth", mf, "%s: %s nests elements deeper than %d", where, at, maxElementDepth)
 		return
 	}
 	switch x := v.(type) {
@@ -785,7 +791,7 @@ func (k *checker) elements(mf, where, at string, v any, all map[string]checkComp
 		id, props, children, ok := Element(x)
 		if !ok {
 			if _, bad := x[ElementKey]; bad {
-				k.add(LevelError, mf, "%s: %s: %q must be a component's id", where, at, ElementKey)
+				k.add("element.id", mf, "%s: %s: %q must be a component's id", where, at, ElementKey)
 			}
 			for key, e := range x {
 				k.elements(mf, where, at+"."+key, e, all, depth+1)
@@ -794,7 +800,7 @@ func (k *checker) elements(mf, where, at string, v any, all map[string]checkComp
 		}
 		comp, known := all[id]
 		if !known {
-			k.add(LevelError, mf, "%s: %s is an element of %q, which is not a component of the kit", where, at, id)
+			k.add("element.unknown", mf, "%s: %s is an element of %q, which is not a component of the kit", where, at, id)
 			return
 		}
 		k.values(mf, where, at+" ("+id+")", comp, props, all)

@@ -59,7 +59,7 @@ func TestPlayBoardLoadsTokensAndWrapsInTheRoot(t *testing.T) {
 		t.Fatal("no board")
 	}
 	for _, want := range []string{`href="ds/acme-ui/components/bundle.css"`, `src="ds/acme-ui/components/bundle.js"`,
-		`<x-import component-from-global-scope="Acme.AcmeRoot"><x-import component-from-global-scope="Acme.Button"`} {
+		`<x-import component-from-global-scope="Acme.AcmeRoot"><div class="kit-subject" data-kit-subject=""><x-import component-from-global-scope="Acme.Button"`} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("no %s in:\n%s", want, page)
 		}

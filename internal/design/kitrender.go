@@ -68,8 +68,11 @@ const kitMeasure = `(() => {
     if (s.backgroundImage !== 'none' || s.boxShadow !== 'none') return true;
     return ['Top', 'Right', 'Bottom', 'Left'].some((d) => parseFloat(s['border' + d + 'Width']) > 0 && s['border' + d + 'Style'] !== 'none');
   };
+  const subject = document.querySelector('[data-kit-subject]');
   for (const el of document.body.querySelectorAll('*')) {
     if (/^(SCRIPT|STYLE|HELMET|TEMPLATE|LINK|META)$/i.test(el.tagName)) continue;
+    // The kit's root and the page around the component: their box is the page's, not the component's.
+    if (subject && el.contains(subject)) continue;
     const s = getComputedStyle(el);
     if (s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) === 0) continue;
     const b = el.getBoundingClientRect();
