@@ -24,8 +24,10 @@ var (
 	longToken = regexp.MustCompile(`[A-Za-z0-9_\-+=]{32,}`)
 	// Well-known key prefixes.
 	knownKey = regexp.MustCompile(`\b(sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|glpat-[A-Za-z0-9_-]{8,}|xox[abpr]-[A-Za-z0-9-]{8,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9._-]+)`)
-	// A path segment that is a session's token: long, of a token's alphabet.
-	tokenSegment = regexp.MustCompile(`^[A-Za-z0-9_-]{20,}$`)
+	// A path segment that is a session's token: long, of a token's alphabet; a signed one (a JWT, a gateway's carried
+	// session) has dots and is longer still.
+	tokenSegment  = regexp.MustCompile(`^[A-Za-z0-9_-]{20,}$`)
+	signedSegment = regexp.MustCompile(`^[A-Za-z0-9_-]+\.[A-Za-z0-9_.-]{39,}$`)
 )
 
 // Redact hides what looks like a secret in a text: key=value pairs of secret names, bearer tokens, known key prefixes
@@ -59,7 +61,7 @@ func CleanURL(raw string) string {
 	}
 	parts := strings.Split(s, "/")
 	for i, p := range parts {
-		if tokenSegment.MatchString(p) && randomLooking(p) {
+		if (tokenSegment.MatchString(p) || signedSegment.MatchString(p)) && randomLooking(p) {
 			parts[i] = "…"
 		}
 	}

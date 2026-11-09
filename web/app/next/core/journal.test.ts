@@ -34,6 +34,9 @@ describe('the page journal (HRN-976)', () => {
     expect(cleanUrl('/RMSpaEcMVbGiK_zZSsyskZ-KcEKwlq/x.app/__hl/app-sdk.js')).toBe(
       '/…/x.app/__hl/app-sdk.js',
     );
+    expect(
+      cleanUrl('/__tk/s/eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJlc2lnbmF0dXJl/v/ui/index.html'),
+    ).toBe('/__tk/s/…/v/ui/index.html');
     expect(cleanUrl('/api/platform/conversation-history-sidebar')).toBe(
       '/api/platform/conversation-history-sidebar',
     );

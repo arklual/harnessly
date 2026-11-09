@@ -57,7 +57,7 @@ func TestWriteQueryAndChain(t *testing.T) {
 			t.Errorf("chains text lacks %q:\n%s", want, text)
 		}
 	}
-	if r := j.Reason("x.app", "c1", now.Add(-time.Minute)); !strings.Contains(r, "bridge-shim.js") || !strings.Contains(r, "401") {
+	if r := j.Reason("x.app", "c1", "", now.Add(-time.Minute)); !strings.Contains(r, "bridge-shim.js") || !strings.Contains(r, "401") {
 		t.Errorf("reason = %q", r)
 	}
 }
@@ -65,12 +65,12 @@ func TestWriteQueryAndChain(t *testing.T) {
 func TestReasonFromServedLines(t *testing.T) {
 	j := open(t)
 	j.Add(Entry{Level: Info, Source: SourceApp, Event: "view.page", URL: "/index.html", App: "x.app"})
-	r := j.Reason("x.app", "", time.Now().Add(-time.Minute))
+	r := j.Reason("x.app", "", "", time.Now().Add(-time.Minute))
 	if !strings.Contains(r, "bridge-shim.js") {
 		t.Fatalf("a page with no shim: reason = %q", r)
 	}
 	j.Add(Entry{Level: Info, Source: SourceApp, Event: "view.sdk", URL: "/__hl/bridge-shim.js", App: "x.app"})
-	if r := j.Reason("x.app", "", time.Now().Add(-time.Minute)); !strings.Contains(r, "harnessly.connect") {
+	if r := j.Reason("x.app", "", "", time.Now().Add(-time.Minute)); !strings.Contains(r, "harnessly.connect") {
 		t.Fatalf("a page and a shim: reason = %q", r)
 	}
 }
@@ -203,7 +203,7 @@ func TestReasonNamesTheFirstFailedFile(t *testing.T) {
 	j := open(t)
 	j.Add(Entry{Level: Error, Source: SourceApp, Event: "preview.request", URL: "/t/__hl/bridge-shim.js", Text: "blocked", App: "x.app", Trace: "v-2"})
 	j.Add(Entry{Level: Error, Source: SourceApp, Event: "preview.request", URL: "/t/__hl/app-sdk.js", Text: "blocked", App: "x.app", Trace: "v-2"})
-	if r := j.Reason("x.app", "", time.Now().Add(-time.Minute)); !strings.Contains(r, "bridge-shim.js") {
+	if r := j.Reason("x.app", "", "", time.Now().Add(-time.Minute)); !strings.Contains(r, "bridge-shim.js") {
 		t.Fatalf("reason = %q, want the first file of the attempt", r)
 	}
 }
@@ -211,6 +211,12 @@ func TestReasonNamesTheFirstFailedFile(t *testing.T) {
 func TestCleanURLHidesATokenWithoutADigit(t *testing.T) {
 	if u := CleanURL("/RMSpaEcMVbGiK_zZSsyskZ-KcEKwlq/x.app/__hl/app-sdk.js"); u != "/…/x.app/__hl/app-sdk.js" {
 		t.Errorf("a mixed-case token: %q", u)
+	}
+	if u := CleanURL("/__tk/s/eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJlc2lnbmF0dXJl/v/ui/index.html"); u != "/__tk/s/…/v/ui/index.html" {
+		t.Errorf("a gateway's carried session: %q", u)
+	}
+	if u := CleanURL("/x/example.shop/__hl/bridge-shim.js"); u != "/x/example.shop/__hl/bridge-shim.js" {
+		t.Errorf("an app id is not a token: %q", u)
 	}
 	if u := CleanURL("/api/platform/conversation-history-sidebar"); u != "/api/platform/conversation-history-sidebar" {
 		t.Errorf("a hyphenated name is not a token: %q", u)
@@ -243,5 +249,16 @@ func TestToolsOwnKeepsTheCallerToItsChat(t *testing.T) {
 	}
 	if out := text(Tools{J: j}.Call(context.Background(), ToolName, args)); !strings.Contains(out, "secret-of-other") {
 		t.Errorf("the person's agent reads any chat:\n%s", out)
+	}
+}
+
+func TestReasonOfOneMount(t *testing.T) {
+	j := open(t)
+	j.Add(Entry{Level: Error, Source: SourceApp, Event: "preview.request", URL: "/t/__hl/app-sdk.js", Text: "blocked", App: "x.app", Trace: "v-old"})
+	if r := j.Reason("x.app", "", "v-new", time.Now().Add(-time.Minute)); r != "" {
+		t.Errorf("an earlier mount's cause: %q", r)
+	}
+	if r := j.Reason("x.app", "", "v-old", time.Now().Add(-time.Minute)); !strings.Contains(r, "app-sdk.js") {
+		t.Errorf("its own mount: %q", r)
 	}
 }
