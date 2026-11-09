@@ -11,7 +11,6 @@ import usePendingList from '@/next/ui/use-pending-list';
 import { formatAgo } from '@/next/i18n/format';
 import { groupNotifications, type INotificationGroup } from '@/next/features/notifications/group';
 import { LEAVE_MS, useFlip, useSwipe } from '@/next/features/notifications/motion';
-import '@/next/styles/notification-center.css';
 import {
   NOTIFICATION_KIND,
   type INotification,
