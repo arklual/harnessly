@@ -275,6 +275,8 @@ var surfaceTools = []SurfaceTool{
 	{Name: "data_get", Doc: "Read what the app keeps for this chat under a key."},
 	{Name: "data_set", Doc: "Write what the app keeps for this chat under a key."},
 	{Name: "settings_get", Doc: "Read the app's settings."},
+	{Name: "logs", Doc: "Read the app's log: what its views reported and what the host refused."},
+	{Name: "check", Doc: "Open an app's view in a headless browser of the machine and judge how it loaded."},
 	{Name: "ask", Doc: "Put a choice to the person in the app's view and wait for the answer."},
 	{Name: "widget_show", Doc: "Show an app's chat view in the feed with the data given."},
 	{Name: "widget_render", Doc: "Draw a widget written on the spot in the feed."},

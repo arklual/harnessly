@@ -20,7 +20,7 @@ import (
 // owner's install or uninstall, a publish, a rollback) writes the team (TeamStateFile) and the packages' archives
 // (team/archives/<id>/<version>.tgz, by their sha256); every machine applies the team it reads there as it applies the
 // platform's snapshot (ApplyTeam: the newer At wins, archives checked against their sums), keeping its own person's
-// role. On a hub that also relays the platform's snapshot (ai.ticksly.ru) the two meet in ApplyTeam.
+// role. On a hub that also relays the platform's snapshot the two meet in ApplyTeam.
 
 // TeamStateFile is the team in the apps collection.
 const TeamStateFile = "team/state.json"

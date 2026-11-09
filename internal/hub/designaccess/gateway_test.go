@@ -61,10 +61,10 @@ func TestGatewayImportMovesOnceAndKeepsTheHubs(t *testing.T) {
 		}
 		return m
 	}
-	runner := mk("ticksly-runner-2-owner", "k4", r.ownerU)
-	devOwner := mk("ticksly-dev-department-owner", "k5", r.ownerU)
-	mk("ticksly-dev-department-a", "k6", r.mateU)
-	mk("ticksly-dev-department.b", "k7", r.mateU)
+	runner := mk("acme-runner-2-owner", "k4", r.ownerU)
+	devOwner := mk("acme-dev-department-owner", "k5", r.ownerU)
+	mk("acme-dev-department-a", "k6", r.mateU)
+	mk("acme-dev-department.b", "k7", r.mateU)
 	// The hub knows two projects already: the mate's, recorded by its machine, and the stranger's, moved before.
 	for _, p := range []struct {
 		m     store.Machine
@@ -75,7 +75,7 @@ func TestGatewayImportMovesOnceAndKeepsTheHubs(t *testing.T) {
 		}
 	}
 	data := gatewayFixture(r)
-	opt := ImportOptions{Space: "team", By: "test", DryRun: true}
+	opt := ImportOptions{Space: "team", By: "test", DryRun: true, MachinePrefix: "acme-"}
 
 	dry, err := r.svc.ImportGateway(ctx, data, opt)
 	if err != nil {
@@ -180,7 +180,7 @@ func TestGatewayTeamsStayInTheSpaceUnlessNamed(t *testing.T) {
 	ctx := context.Background()
 	r := newSpaceRig(t, true)
 	st := r.db.S()
-	other := store.Space{Slug: "ticksly", Name: "Other", CreatedBy: r.ownerU.ID}
+	other := store.Space{Slug: "acme", Name: "Other", CreatedBy: r.ownerU.ID}
 	if err := st.CreateSpace(ctx, &other); err != nil {
 		t.Fatal(err)
 	}
@@ -188,15 +188,15 @@ func TestGatewayTeamsStayInTheSpaceUnlessNamed(t *testing.T) {
 	if err := st.CreateTeam(ctx, &foreign); err != nil {
 		t.Fatal(err)
 	}
-	projects := []GwProject{{ID: "p", HomeTeam: "ticksly"}}
+	projects := []GwProject{{ID: "p", HomeTeam: "acme"}}
 	got, notes, err := r.svc.gatewayTeams(ctx, r.owner.SpaceID, projects, nil)
-	if err != nil || got["ticksly"] != "" || len(notes) != 1 {
+	if err != nil || got["acme"] != "" || len(notes) != 1 {
 		t.Fatalf("a team of another space taken by its slug: %v %v %v", got, notes, err)
 	}
-	if got, _, err := r.svc.gatewayTeams(ctx, r.owner.SpaceID, projects, map[string]string{"ticksly": foreign.ID}); err != nil || got["ticksly"] != foreign.ID {
+	if got, _, err := r.svc.gatewayTeams(ctx, r.owner.SpaceID, projects, map[string]string{"acme": foreign.ID}); err != nil || got["acme"] != foreign.ID {
 		t.Fatalf("a named team: %v %v", got, err)
 	}
-	if maskEmail("se.chernyshev@ticksly.ru") != "s…@ticksly.ru" {
-		t.Fatal(maskEmail("se.chernyshev@ticksly.ru"))
+	if maskEmail("ann.lee@example.org") != "a…@example.org" {
+		t.Fatal(maskEmail("ann.lee@example.org"))
 	}
 }

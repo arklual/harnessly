@@ -181,7 +181,7 @@ type Config struct {
 	// Store (internal/filestore, docs/hub/store.md): the revisions and contents of the spaces' collections, which the
 	// machines sync with. On unless HUB_STORE=off.
 	Store StoreConfig
-	// DesignImport moves the designs' access from the gateway of llm-platform into the hub at start (HRN-880,
+	// DesignImport moves the designs' access from a cluster's gateway into the hub at start (HRN-880,
 	// docs/hub/design-access.md): HUB_DESIGN_IMPORT_GATEWAY=dry-run|apply.
 	DesignImport DesignImportConfig
 	// FleetSites lets a fleet gateway mint narrow publishing sessions without registering its machines in the hub.
@@ -291,10 +291,13 @@ type DesignImportConfig struct {
 	URL string
 	// Space is the slug of the space whose library holds the designs (HUB_DESIGN_IMPORT_SPACE, else HUB_STORE_LEGACY_SPACE).
 	Space string
-	// Teams map a gateway team to a hub team id (HUB_DESIGN_IMPORT_TEAMS=ticksly=<id>,harnessly=<id>).
+	// Teams map a gateway team to a hub team id (HUB_DESIGN_IMPORT_TEAMS=team=<id>,other=<id>).
 	Teams map[string]string
-	// Machines name the hub machine of a gateway pair (HUB_DESIGN_IMPORT_MACHINES=person@x.ru@runner-2=<id>,…).
+	// Machines name the hub machine of a gateway pair (HUB_DESIGN_IMPORT_MACHINES=person@example.org@vm-1=<id>,…).
 	Machines map[string]string
+	// MachinePrefix is what the names of the hub's machines put before a gateway machine's
+	// (HUB_DESIGN_IMPORT_MACHINE_PREFIX): a pair's hub machine is <prefix><machine>, or starts with it and «-» or «.».
+	MachinePrefix string
 	// DefaultMachine holds a project whose owner has no machine in the space (HUB_DESIGN_IMPORT_DEFAULT_MACHINE).
 	DefaultMachine string
 }
@@ -1005,6 +1008,7 @@ func (c *Config) loadDesignImport(get func(string) string, bad func(string, ...a
 		bad("HUB_DESIGN_IMPORT_MACHINES: %v", err)
 	}
 	d.DefaultMachine = strings.TrimSpace(get("HUB_DESIGN_IMPORT_DEFAULT_MACHINE"))
+	d.MachinePrefix = strings.ToLower(strings.TrimSpace(get("HUB_DESIGN_IMPORT_MACHINE_PREFIX")))
 }
 
 // ParsePairs reads «a=b,c=d»: the key is everything before the last «=».
