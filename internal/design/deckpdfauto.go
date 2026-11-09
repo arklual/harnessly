@@ -67,6 +67,10 @@ type deckStoreRevAt struct {
 // deckPdfRevFile holds the store revision the published PDF was built from.
 const deckPdfRevFile = DeckPublishedDir + "/deck.pdf.rev"
 
+// deckPdfLeaseKey leads the lease of a deck's PDF: ":" is in no project id, so no board's lease ("<project>/<board>")
+// is ever this one, and the board leases' list skips it.
+const deckPdfLeaseKey = "task:pdf/"
+
 // deckPdfLeaseRefresh is how often a machine building a PDF says it still does (the lease lapses after two minutes).
 const deckPdfLeaseRefresh = 30 * time.Second
 
@@ -175,7 +179,11 @@ func (l *Library) deckPdfLease(id string) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	got, err := ls.TakeLease(ctx, "pdf/"+id, l.deckPdfMe()+"/pdf")
+	me := l.deckPdfMe()
+	if me == "" {
+		return false
+	}
+	got, err := ls.TakeLease(ctx, deckPdfLeaseKey+id, me+"/pdf")
 	return err == nil && got
 }
 

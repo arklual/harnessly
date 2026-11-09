@@ -35,14 +35,18 @@ var layoutFile = regexp.MustCompile(`^\.folders/[0-9a-f]{32}\.json$`)
 // the mark that a deck's PDF is kept for guests (`<project>/.media/pdf-auto`), so any machine of the space may build it.
 const MediaDir = ".media"
 
+// publishedNames are the files a runtime publishes for guests: only these sync, never another name put there.
+var publishedNames = map[string]bool{
+	"deck.pdf": true, "deck.pdf.rev": true, "chapters.json": true, "video.json": true, "video.mp4": true, "video-9x16.mp4": true,
+}
+
 // publishedFile: a published file or the PDF mark of a project (parts of a path that passed the general checks).
 func publishedFile(parts []string) bool {
 	switch {
 	case len(parts) == 3 && parts[1] == MediaDir && parts[2] == "pdf-auto":
 		return true
 	case len(parts) == 4 && parts[1] == MediaDir && parts[2] == "published":
-		name := parts[3]
-		return name != "" && !strings.HasPrefix(name, ".") && !scratch.MatchString(name)
+		return publishedNames[parts[3]]
 	}
 	return false
 }
