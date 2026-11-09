@@ -38,7 +38,12 @@ export interface IVersionsPanelProps {
 }
 
 const timeOf = (at: number) =>
-  new Date(at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  new Date(at).toLocaleString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 
 const useHistory = (machine: MachineId, id: string, on: boolean) => {
   const [history, setHistory] = useState<IProjectHistory | null>(null);
@@ -54,7 +59,8 @@ const useHistory = (machine: MachineId, id: string, on: boolean) => {
           setError(null);
         },
         (failure: unknown) => {
-          if (!now.signal.aborted) setError(failure instanceof Error ? failure.message : t('next.versions.failed'));
+          if (!now.signal.aborted)
+            setError(failure instanceof Error ? failure.message : t('next.versions.failed'));
         },
       );
     void read();
@@ -90,7 +96,8 @@ const Compare = ({ machine, id, origin, point, page }: ICompareProps) => {
         setBoard(d.boards.find((b) => b.kind !== 'added')?.path ?? null);
       },
       (failure: unknown) => {
-        if (!now.signal.aborted) setError(failure instanceof Error ? failure.message : t('next.versions.failed'));
+        if (!now.signal.aborted)
+          setError(failure instanceof Error ? failure.message : t('next.versions.failed'));
       },
     );
     return () => now.abort();
@@ -98,7 +105,9 @@ const Compare = ({ machine, id, origin, point, page }: ICompareProps) => {
   if (error !== null) return <div className="hx-versions__error">{error}</div>;
   if (diff === null) return <div className="hx-versions__muted">{t('next.versions.comparing')}</div>;
   const kitMoved =
-    diff.kitThen !== null && diff.kitNow !== null && (diff.kitThen.version !== diff.kitNow.version || diff.kitNow.draft);
+    diff.kitThen !== null &&
+    diff.kitNow !== null &&
+    (diff.kitThen.version !== diff.kitNow.version || diff.kitNow.draft);
   const shown = board ?? page;
   return (
     <div className="hx-versions__compare">
@@ -124,9 +133,13 @@ const Compare = ({ machine, id, origin, point, page }: ICompareProps) => {
           ))}
         </ul>
       )}
-      {diff.other > 0 && <div className="hx-versions__muted">{plural(diff.other, 'next.versions.otherFiles')}</div>}
+      {diff.other > 0 && (
+        <div className="hx-versions__muted">{plural(diff.other, 'next.versions.otherFiles')}</div>
+      )}
       {kitMoved && diff.kitThen && (
-        <div className="hx-versions__muted">{t('next.versions.kitThen', { version: diff.kitThen.version })}</div>
+        <div className="hx-versions__muted">
+          {t('next.versions.kitThen', { version: diff.kitThen.version })}
+        </div>
       )}
       {origin !== null && shown !== null && (
         <div className="hx-versions__pair">
@@ -147,7 +160,16 @@ const Compare = ({ machine, id, origin, point, page }: ICompareProps) => {
   );
 };
 
-const VersionsPanel = ({ open, onClose, machine, id, origin, page, mayEdit, onRestored }: IVersionsPanelProps) => {
+const VersionsPanel = ({
+  open,
+  onClose,
+  machine,
+  id,
+  origin,
+  page,
+  mayEdit,
+  onRestored,
+}: IVersionsPanelProps) => {
   const presence = usePresence(open ? id : null, EXIT_MS);
   const { history, error, reload } = useHistory(machine, id, open);
   const [name, setName] = useState('');
@@ -187,7 +209,11 @@ const VersionsPanel = ({ open, onClose, machine, id, origin, page, mayEdit, onRe
   const points = history?.points ?? [];
 
   return (
-    <aside className="hx-sinopia__panel hx-versions" data-state={presence.state} aria-label={t('next.versions.title')}>
+    <aside
+      className="hx-sinopia__panel hx-versions"
+      data-state={presence.state}
+      aria-label={t('next.versions.title')}
+    >
       <div className="hx-sinopia__head">
         <span className="hx-sinopia__title">{t('next.versions.title')}</span>
         <button type="button" className="hx-head-btn" aria-label={t('next.versions.close')} onClick={onClose}>
@@ -260,11 +286,15 @@ const VersionsPanel = ({ open, onClose, machine, id, origin, page, mayEdit, onRe
             ) : (
               <div className="hx-versions__meta">{t('next.versions.current')}</div>
             )}
-            {comparing === p.id && <Compare machine={machine} id={id} origin={origin} point={p} page={page} />}
+            {comparing === p.id && (
+              <Compare machine={machine} id={id} origin={origin} point={p} page={page} />
+            )}
           </li>
         ))}
       </ol>
-      {history !== null && points.length === 0 && <div className="hx-versions__muted">{t('next.versions.empty')}</div>}
+      {history !== null && points.length === 0 && (
+        <div className="hx-versions__muted">{t('next.versions.empty')}</div>
+      )}
     </aside>
   );
 };

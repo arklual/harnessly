@@ -292,7 +292,7 @@ const KitBand = ({
     );
   }
   const pin = kit.pin;
-  if (pin === null) return null;
+  if (!pin) return null;
 
   // On the draft for now.
   if (pin.draft) {

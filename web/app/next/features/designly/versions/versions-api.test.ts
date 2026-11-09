@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { KIT_PART, kitPreviewHref, nextVersion, versionPageHref } from '@/next/features/designly/versions/versions-api';
+import {
+  KIT_PART,
+  kitPreviewHref,
+  nextVersion,
+  versionPageHref,
+} from '@/next/features/designly/versions/versions-api';
 
 describe('versions-api', () => {
   it('counts the next version as the runtime does', () => {
