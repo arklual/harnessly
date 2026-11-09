@@ -47,7 +47,7 @@ const lerpTint = (d: number): number => {
 export const stackLook = (d: number, height: number, page: number): IStackLook => {
   if (d <= 0) {
     const a = Math.min(1, -d);
-    return { toEdge: page * -d, scale: 1, opacity: 1 - a, tint: 0, content: 1 };
+    return { toEdge: 0 - page * d, scale: 1, opacity: 1 - a, tint: 0, content: 1 };
   }
   return {
     toEdge: -peek(d, height),
