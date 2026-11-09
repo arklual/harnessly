@@ -27,8 +27,9 @@ reuse() {
   [ -n "$job" ] || { echo "the tag names no release build"; return 1; }
   [ "$source_sha" = "$CI_COMMIT_SHA" ] || { echo "the tag was cut for ${source_sha:-no commit}, not $CI_COMMIT_SHA"; return 1; }
   for f in release.env agent-linux-amd64 harnessly-linux-amd64 runtime-linux-amd64; do
-    curl -fsS --retry 2 --header "JOB-TOKEN: $CI_JOB_TOKEN" -o "$out/$f" "$api/jobs/$job/artifacts/dist-linux/$f" \
-      || { echo "cannot fetch $f of release-build job $job"; return 1; }
+    code="$(curl -sS --retry 2 --header "JOB-TOKEN: $CI_JOB_TOKEN" -o "$out/$f" -w '%{http_code}' \
+      "$api/jobs/$job/artifacts/dist-linux/$f" || true)"
+    [ "$code" = 200 ] || { echo "cannot fetch $f of release-build job $job: HTTP $code $(head -c 300 "$out/$f" 2>/dev/null)"; return 1; }
   done
   built_sha="$(sed -n 's/^RELEASE_SHA=//p' "$out/release.env")"
   built_version="$(sed -n 's/^RELEASE_VERSION=//p' "$out/release.env")"
@@ -53,7 +54,7 @@ if ! reuse; then
   echo "building the linux-amd64 binaries of $CI_COMMIT_TAG here"
   rm -rf "$out" && mkdir -p "$out"
   if [ ! -f web/dist/index.html ]; then
-    node_version=22.12.0
+    node_version=22.20.0
     # .tar.gz, not .tar.xz: the Go image has no xz.
     curl -sSfL "https://nodejs.org/dist/v${node_version}/node-v${node_version}-linux-x64.tar.gz" | tar -xz -C /tmp
     PATH="/tmp/node-v${node_version}-linux-x64/bin:$PATH"
