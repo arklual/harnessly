@@ -619,12 +619,18 @@ func (f *Feed) After(entryID string) (ts []wire.Turn, es []wire.Entry, ok bool) 
 }
 
 // Turns is the page of turns before a turn ("" from the end), at most limit, oldest first, with their answer
-// entries. Older turns than the feed holds are read from the transcript first.
+// entries. Older turns than the feed holds are read from the transcript first: a turn named that the feed does not
+// hold now (a cursor kept from before the runtime restarted, older than the tail it read) is looked for there too,
+// so a walk through the chat goes on from where it stopped (HRN-879).
 func (f *Feed) Turns(before string, limit int) (wire.TurnsPage, bool) {
 	f.ensure()
 	end := len(f.b.turns)
 	if before != "" {
 		i, ok := f.b.byTurn[before]
+		for !ok && f.more {
+			f.older()
+			i, ok = f.b.byTurn[before]
+		}
 		if !ok {
 			return wire.TurnsPage{}, false
 		}

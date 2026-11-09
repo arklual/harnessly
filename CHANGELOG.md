@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A chat's backfill to the cluster goes on from its cursor after the runtime restarts: a page asked before a turn
+  older than the tail the runtime holds now reads the transcript back to that turn; it answered 404, and the chat's
+  backfill stopped there for good (HRN-879).
+
 ### Added
 
 - The search over the chats, the sidebar's projects and favorites, and the turns a rewind left behind open from the
