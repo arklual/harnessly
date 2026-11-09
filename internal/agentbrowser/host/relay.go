@@ -99,12 +99,6 @@ func (r *relay) screen(id json.RawMessage, method string, raw json.RawMessage) (
 				return refusal(id, "URL refused: the agent's browser opens http(s) addresses and about:blank only"), nil
 			}
 		}
-	case "Target.createBrowserContext":
-		for k := range params {
-			if strings.HasPrefix(strings.ToLower(k), "proxy") {
-				return refusal(id, "a browser context of the agent's browser keeps its egress"), nil
-			}
-		}
 	}
 	if params == nil {
 		return nil, nil
@@ -114,13 +108,14 @@ func (r *relay) screen(id json.RawMessage, method string, raw json.RawMessage) (
 }
 
 // screened are the commands whose params the relay reads.
-var screened = map[string]bool{"Page.navigate": true, "Target.createTarget": true, "Target.createBrowserContext": true}
+var screened = map[string]bool{"Page.navigate": true, "Target.createTarget": true}
 
 // refused are the commands no client may send: a page talking to the protocol, a session around the relay's
-// screening (the non-flat mode), the download rule set by the host.
+// screening (the non-flat mode), the download rule set by the host, a browser context (its own proxy, its own
+// downloads; the runtime uses the default one).
 var refused = map[string]bool{
 	"Target.sendMessageToTarget": true, "Target.exposeDevToolsProtocol": true,
-	"Browser.setDownloadBehavior": true, "Page.setDownloadBehavior": true,
+	"Browser.setDownloadBehavior": true, "Page.setDownloadBehavior": true, "Target.createBrowserContext": true,
 }
 
 // allocate gives a request the relay's next wire ID; r.mu is held.
