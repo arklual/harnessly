@@ -16,9 +16,6 @@ All notable changes to this project are documented here. The format follows
 - The chats the cluster holds whole without the steps of every turn (`v2.start.steps`, the cluster's migration 0054) are
   walked again from their steps cursor with all the steps, after the other walks; their pages carry `steps.from` and
   move only that cursor (HRN-879).
-- A chat opened on a machine that is on, whose chats the cluster keeps, is drawn from the cluster's copy, and the
-  machine's channel is asked after it from the copy's newest entry (a snapshot "after"), not for its whole tail; past
-  3 s without the copy it is asked as before. The copy's newest page is asked once for the feed and the channel (HRN-879).
 - The hub's store waits out a bucket busy with the same blob (409 OperationAborted, «a conflicting conditional
   operation is currently in progress»: two machines putting the same file at once) and finds the blob there or puts it
   again; it answered 500, and the machine's sync of that file failed (HRN-878).
