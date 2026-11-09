@@ -20,6 +20,7 @@ import (
 //	GET <platform api>/history/conversations                            the list, which machines are on, the chats
 //	GET <platform api>/history/conversations/<id>?before=&limit=        a page of a chat, oldest turn first
 //	GET <platform api>/history/conversations/<id>/turns/<turn>/entries  the steps of one folded turn
+//	GET <platform api>/history/conversations/<id>/entries/<entry>/output the whole output of a tool (HRN-879)
 //
 // The person is the session's; only chats of machines they may open and that they own are served.
 
@@ -119,6 +120,19 @@ func (s *Service) serveHistory(w http.ResponseWriter, r *http.Request, p *auth.P
 			return
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"turnId": parts[2], "entries": entries})
+	case len(parts) == 4 && parts[1] == "entries" && parts[3] == "output" && turnID.MatchString(parts[2]):
+		page, err := history.EntryOutput(ctx, s.db, p.User.ID, parts[0], parts[2], ids)
+		if errors.Is(err, history.ErrNotFound) {
+			httpx.WriteError(w, r, httpx.ErrNotFound)
+			return
+		}
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(page)
 	default:
 		httpx.WriteError(w, r, httpx.ErrNotFound)
 	}

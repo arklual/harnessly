@@ -1,6 +1,7 @@
 // TCK-3194. The two hooks that read the cluster's copy of the chats: the list (mounted once in the shell) and one open
 // chat's feed, whatever its machine does (mounted in the chat view).
 import { useEffect } from 'react';
+import { adoptParkedMessages } from '@/next/commands/messages';
 import { batch } from '@/next/core/store';
 import { pageClock } from '@/next/core/clock';
 import { applyConvSnapshot, importCentralFeed } from '@/next/stores/conversation';
@@ -70,6 +71,8 @@ export function useCentralFeed(machine: MachineId, conv: ConvId): boolean {
             },
             pageClock().now(),
           );
+          // What waits in the cluster for this machine (written on another device, or before a tab was closed).
+          void adoptParkedMessages(machine, conv);
           return;
         }
         importCentralFeed(conv, machine, { turns, entries, beforeTurnId });

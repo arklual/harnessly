@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A message written to a machine that is off waits in the cluster's gateway too, as the very send command the page
+  sends the machine: it outlives the tab, shows on the person's other devices and goes by itself when the machine is
+  back; the machine takes one opId once, so the agent gets it once whoever comes first. A hub without the gateway's
+  queue keeps the page's own outbox, as before (HRN-879).
+- A tool's whole output is in the cluster's and the hub's copy: the agent reads it from the runtime apart from the
+  stream (up to 1 MiB) for every tool it sees cut, pages keep carrying its first 4 KB, and «show all» reads it from
+  `…/history/conversations/<id>/entries/<entry>/output` — with the machine off too (HRN-879).
 - Heavy checks share the machine: launchers named `go`, `vitest`, `playwright`, `tsc`, `eslint`, `npx`, `npm` and `pnpm` on the agents'
   `PATH` run builds, tests, type checks and linters through `harnessly heavy`, which gives them one of the machine's
   few slots (by its cores), runs them gently and, when the machine stays busy, tells the agent to go on without the check
@@ -272,6 +279,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A fresh device opening `/agents/` while the home machine's runtime hangs (its agent keeping the link) no longer stays
+  blank for up to 30 s: the hub waits on that machine's page settings at most 2 s and not again for 30 s, the person's
+  other machine that is on answers for them meanwhile, and the page draws the machines without waiting for its
+  `me` past 3 s (HRN-879).
 - A chat opens whole while its machine is starting, hung or switched off: the feed, older turns and a turn's steps are
   read from the hub's (the cluster's) copy first, not only once the machine is called offline; the machine answers
   only for what the copy does not have yet. A chat the copy does not hold back to its first turn says so (`complete`),
