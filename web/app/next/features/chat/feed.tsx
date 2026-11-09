@@ -35,7 +35,7 @@ import {
 import type { TurnOutput } from '@/next/features/chat/types';
 import NowBlock from '@/next/features/chat/now';
 import WaitingLine from '@/next/features/chat/waiting';
-import TurnView, { type ITurnHandlers } from '@/next/features/chat/turn';
+import TurnView, { openByDefault, type ITurnHandlers } from '@/next/features/chat/turn';
 import type { FeedDensity, FeedItem, Ms, RefInfo, RefKind } from '@/next/features/chat/types';
 import AutoLine from '@/next/features/chat/auto-line';
 import ClearedLine from '@/next/features/chat/cleared-line';
@@ -688,7 +688,7 @@ const Feed = (props: IFeedProps) => {
                     <Row
                       key={rowKey(item)}
                       item={item}
-                      open={item.kind === 'turn' && (density === 'full') !== toggled.has(item.key)}
+                      open={item.kind === 'turn' && openByDefault(item, density) !== toggled.has(item.key)}
                       enter={isNew(item, enterAfter)}
                       offline={offline}
                       machineName={machineName}

@@ -14,7 +14,12 @@ export interface IRelease {
 export const RELEASES = [
   {
     id: '2026-11-09c',
-    items: [{ key: 'previewPathAssets', icon: 'palette' }],
+    items: [
+      { key: 'bashLine', icon: 'square-terminal' },
+      { key: 'stoppedTurn', icon: 'circle-stop' },
+      { key: 'appConsent', icon: 'shield-check' },
+      { key: 'previewPathAssets', icon: 'palette' },
+    ],
   },
   {
     id: '2026-11-09b',
