@@ -314,3 +314,54 @@ func TestALinkIsNotFollowed(t *testing.T) {
 		t.Fatal("the link's target was moved")
 	}
 }
+
+// HRN-883: the machine's sidebar goes to the hub once, and again only when it changes; a hub that keeps none leaves it
+// skipped and asked again each pass; Verify does not ask the store for it.
+func TestTheSidebarIsDeliveredOnceAndAgainWhenItChanges(t *testing.T) {
+	data := t.TempDir()
+	side := &hubproto.MigrationSidebar{Projects: []hubproto.MigrationProject{{ID: "p1", Name: "Работа", CreatedAt: 1}}}
+	sent, kept := 0, false
+	src := Sidebar{
+		Read: func(context.Context) (*hubproto.MigrationSidebar, error) { return side, nil },
+		Send: func(_ context.Context, got hubproto.MigrationSidebar) (bool, error) {
+			sent++
+			if !kept {
+				return false, ErrNotKept
+			}
+			return len(got.Projects) > 0, nil
+		},
+	}
+	st, j := &fakeStore{blobs: map[string][]byte{}}, &fakeJournal{}
+	m := New(Options{Version: "0.17.0", StateFile: filepath.Join(data, "m.json"), Target: st, Journal: j, Sources: []Source{src},
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	m.pass(context.Background())
+	if o := j.last(KindSidebar, hubproto.MigrationSidebarObject); sent != 1 || o == nil || o.State != hubproto.MigrationSkipped ||
+		o.Code != CodeNotKept || !m.Status().MigrationDone() {
+		t.Fatalf("a hub without a sidebar: sent %d, told %+v", sent, o)
+	}
+	kept = true
+	m.pass(context.Background())
+	if o := j.last(KindSidebar, hubproto.MigrationSidebarObject); sent != 2 || o.State != hubproto.MigrationVerified || o.Sha256 == "" {
+		t.Fatalf("delivered: sent %d, told %+v", sent, o)
+	}
+	m.pass(context.Background())
+	if sent != 2 {
+		t.Fatalf("an unchanged sidebar sent again: %d", sent)
+	}
+	side.Projects = append(side.Projects, hubproto.MigrationProject{ID: "p2", Name: "Новый", CreatedAt: 2})
+	m.pass(context.Background())
+	if sent != 3 {
+		t.Fatalf("a new project not sent: %d", sent)
+	}
+	if v, err := m.Verify(context.Background()); err != nil || v.Checked != 0 {
+		t.Fatalf("verify asked the store of the sidebar: %+v %v", v, err)
+	}
+	// A machine with nothing in its sidebar has nothing to merge.
+	empty := New(Options{Version: "0.17.0", StateFile: filepath.Join(data, "e.json"), Target: st, Sources: []Source{Sidebar{
+		Read: func(context.Context) (*hubproto.MigrationSidebar, error) { return &hubproto.MigrationSidebar{}, nil },
+		Send: src.Send}}, Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	empty.pass(context.Background())
+	if s := empty.Status(); s.Total != 0 || sent != 3 {
+		t.Fatalf("an empty sidebar: %+v, sent %d", s, sent)
+	}
+}

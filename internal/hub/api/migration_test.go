@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -126,4 +127,87 @@ func must(t *testing.T, r hubtest.Resp) hubtest.Resp {
 		t.Fatalf("%d %s", r.Code, r.Body)
 	}
 	return r
+}
+
+// HRN-883: a machine merges its projects and favorites into its person's sidebar with its store session; the journal
+// counts the object verified only once the sidebar lists the machine; a hub without history answers 404.
+func TestAMachineMergesItsSidebarIntoItsPersons(t *testing.T) {
+	s := hubtest.New(t)
+	owner := s.SignIn("owner@example.com")
+	space, _ := owner.NewSpace("Acme")
+	a := owner.Machine(space, nil)
+	side := hubproto.MigrationSidebar{
+		Projects:  []hubproto.MigrationProject{{ID: "proj-1", Name: "Работа", CreatedAt: 1}},
+		Favorites: &hubproto.MigrationFavorites{Groups: []hubproto.MigrationFavGroup{{ID: "fg-abcd", Name: "Важное", Chats: []string{"tab-a"}}}, Loose: []string{"tab-b"}},
+	}
+	if r := s.Browser().Do("POST", hubproto.MigrationPath+"/sidebar", side); r.Code != http.StatusUnauthorized {
+		t.Fatalf("a sidebar without a session: %s", r)
+	}
+	sess, err := storelink.RequestSession(context.Background(), http.DefaultClient,
+		storelink.Machine{ID: a.MachineID, DialURL: dialURL(s), Key: a.Priv}, s.Clock.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bearer := "Bearer " + sess.Token
+	obj := hubproto.MigrationObject{Kind: hubproto.MigrationSidebarKind, Object: hubproto.MigrationSidebarObject,
+		Sha256: strings.Repeat("ab", 32), State: hubproto.MigrationVerified}
+	rep := hubproto.MigrationReport{Migration: "0001-data-to-hub", Version: "0.17.0", Total: 1, Objects: []hubproto.MigrationObject{obj}}
+	// Called verified before the merge: the hub does not believe it.
+	must(t, s.Browser().Do("POST", hubproto.MigrationPath+"/report", rep, "Authorization", bearer))
+	var st hubproto.MigrationStatus
+	must(t, owner.Do("GET", "/api/machines/"+a.MachineID+"/migration", nil)).JSON(&st)
+	if st.Failed != 1 || st.Failures[0].Code != "MIG-VERIFY" {
+		t.Fatalf("status before the merge = %+v", st)
+	}
+	for range 2 {
+		var ans hubproto.MigrationSidebarAnswer
+		must(t, s.Browser().Do("POST", hubproto.MigrationPath+"/sidebar", side, "Authorization", bearer)).JSON(&ans)
+		if !ans.Merged {
+			t.Fatalf("answer = %+v", ans)
+		}
+	}
+	var got struct {
+		Rev int
+		Doc struct {
+			Projects []struct {
+				Name    string
+				Members []struct{ MachineID, ProjectID string }
+			}
+			Favorites struct {
+				Groups []struct{ Name string }
+				Loose  []string
+			}
+			Merged []string
+		}
+	}
+	var raw string
+	if err := s.DB.S().Q().QueryRow(context.Background(), `SELECT rev, doc FROM history_sidebars`).Scan(&got.Rev, &raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(raw), &got.Doc); err != nil {
+		t.Fatal(err)
+	}
+	d := got.Doc
+	if got.Rev != 1 || len(d.Projects) != 1 || d.Projects[0].Members[0].MachineID != a.MachineID || len(d.Favorites.Groups) != 1 ||
+		len(d.Favorites.Loose) != 1 || len(d.Merged) != 1 || d.Merged[0] != a.MachineID {
+		t.Fatalf("sidebar = %+v", got)
+	}
+	must(t, s.Browser().Do("POST", hubproto.MigrationPath+"/report", rep, "Authorization", bearer))
+	must(t, owner.Do("GET", "/api/machines/"+a.MachineID+"/migration", nil)).JSON(&st)
+	if st.Verified != 1 || st.Failed != 0 {
+		t.Fatalf("status after the merge = %+v", st)
+	}
+
+	off := hubtest.New(t, hubtest.Env("HUB_HISTORY", "off"))
+	o := off.SignIn("owner@example.com")
+	sp, _ := o.NewSpace("Acme")
+	b := o.Machine(sp, nil)
+	sb, err := storelink.RequestSession(context.Background(), http.DefaultClient,
+		storelink.Machine{ID: b.MachineID, DialURL: dialURL(off), Key: b.Priv}, off.Clock.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := off.Browser().Do("POST", hubproto.MigrationPath+"/sidebar", side, "Authorization", "Bearer "+sb.Token); r.Code != http.StatusNotFound {
+		t.Fatalf("a hub without history: %s", r)
+	}
 }

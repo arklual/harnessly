@@ -35,7 +35,12 @@ const (
 	CodePut     = "MIG-PUT"
 	CodeVerify  = "MIG-VERIFY"
 	CodeSession = "MIG-SESSION"
+	// CodeNotKept: the hub keeps no place for the object (a sidebar on a hub without history); tried again each pass.
+	CodeNotKept = "MIG-NOT-KEPT"
 )
+
+// ErrNotKept is a hub that keeps no place for a delivered object (CodeNotKept).
+var ErrNotKept = errors.New("the hub keeps no place for it")
 
 // transient codes are tried again by themselves; the others wait for a person (retry or skip).
 func transient(code string) bool { return code == CodePut || code == CodeVerify || code == CodeSession }
@@ -49,6 +54,10 @@ type Item struct {
 	Sha256 string
 	Mime   string
 	Name   string
+	// Deliver, when set, is an object that is no file: Data goes to the hub by Deliver instead of into a store
+	// collection, and is delivered again whenever it changes (the machine's sidebar).
+	Data    []byte
+	Deliver func(ctx context.Context, data []byte) error
 }
 
 // Source lists the objects of one kind.
@@ -203,7 +212,7 @@ func (m *Mover) pass(ctx context.Context) time.Duration {
 		if ctx.Err() != nil {
 			break
 		}
-		if !m.due(key(it.Kind, it.Object)) {
+		if !m.due(it) {
 			continue
 		}
 		m.move(ctx, it)
@@ -282,13 +291,17 @@ func (m *Mover) take(items []Item) {
 }
 
 // due: the object is to be moved in this pass.
-func (m *Mover) due(k string) bool {
+func (m *Mover) due(it Item) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	r := m.st.Records[k]
+	r := m.st.Records[key(it.Kind, it.Object)]
 	switch {
-	case r == nil || r.State == hubproto.MigrationSkipped:
+	case r == nil:
 		return false
+	case r.State == hubproto.MigrationSkipped:
+		return it.Deliver != nil && r.Code == CodeNotKept
+	case r.State == hubproto.MigrationVerified && it.Deliver != nil:
+		return sumOf(it.Data) != r.Sha256
 	case r.State == hubproto.MigrationVerified:
 		// Bytes that changed on the disk since are another object of the same name: moved again.
 		fi, err := os.Lstat(r.Path)
@@ -308,6 +321,10 @@ func (m *Mover) move(ctx context.Context, it Item) {
 		return
 	}
 	r.Dirty, r.Retry, r.At = true, false, m.o.Now().UnixMilli()
+	if code == CodeNotKept {
+		r.State, r.Code, r.Error = hubproto.MigrationSkipped, code, err.Error()
+		return
+	}
 	if code != "" {
 		r.State, r.Code, r.Error = hubproto.MigrationFailed, code, err.Error()
 		r.Attempts++
@@ -320,6 +337,9 @@ func (m *Mover) move(ctx context.Context, it Item) {
 
 // put moves one object and checks it: the code of what failed, "" when the store has it.
 func (m *Mover) put(ctx context.Context, it Item) (sha string, size, mtime int64, code string, err error) {
+	if it.Deliver != nil {
+		return m.deliver(ctx, it)
+	}
 	fi, err := os.Lstat(it.Path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -360,6 +380,25 @@ func (m *Mover) put(ctx context.Context, it Item) (sha string, size, mtime int64
 		return "", 0, 0, CodeVerify, errors.New("the store answered the upload and then did not have the blob")
 	}
 	return sha, size, mtime, "", nil
+}
+
+func sumOf(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+// deliver hands an object that is no file to the hub.
+func (m *Mover) deliver(ctx context.Context, it Item) (sha string, size, mtime int64, code string, err error) {
+	if int64(len(it.Data)) > m.o.MaxBytes {
+		return "", 0, 0, CodeTooBig, fmt.Errorf("bigger than the hub takes (%d MiB)", m.o.MaxBytes>>20)
+	}
+	switch err := it.Deliver(ctx, it.Data); {
+	case errors.Is(err, ErrNotKept):
+		return "", 0, 0, CodeNotKept, err
+	case err != nil:
+		return "", 0, 0, storeCode(err, CodePut), err
+	}
+	return sumOf(it.Data), int64(len(it.Data)), 0, "", nil
 }
 
 // readSame reads the file Lstat saw, and only it: a file swapped for a link (or another file) between the look and the
