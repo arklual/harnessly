@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A chat backfilled to the cluster brings the steps of every turn, not only of its newest three: a walk reads pages
+  of 20 turns with their steps (`…/turns?steps=all`). A folded turn the copy holds fewer steps of than the turn counts
+  (chats backfilled before) is asked from the machine when it is there; it opened with its answer only (HRN-879).
 - The agent gives a page of a long chat 90 s to come whole from the runtime (it was 15 s: the first page of a chat with a
   transcript of tens of megabytes could be cut there, and its backfill stopped on it); a cut answer is logged as
   cut, not as «runtime answered 200» (HRN-879).

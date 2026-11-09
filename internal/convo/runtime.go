@@ -788,6 +788,21 @@ func (r *Runtime) Turns(ctx context.Context, id, beforeTurnID string, limit int)
 	})
 }
 
+// TurnsWithSteps is Turns with the steps of every turn of the page (wire.StepsPager).
+func (r *Runtime) TurnsWithSteps(ctx context.Context, id, beforeTurnID string, limit int) (wire.TurnsPage, error) {
+	if limit < 1 {
+		limit = wire.TurnsPageDefault
+	}
+	limit = min(limit, wire.TurnsPageMax)
+	return live(r, ctx, id, func(c *conv, now time.Time) (wire.TurnsPage, error) {
+		p, ok := c.fd.TurnsWithSteps(beforeTurnID, limit)
+		if !ok {
+			return wire.TurnsPage{}, ErrNotFound
+		}
+		return p, nil
+	})
+}
+
 func (r *Runtime) TurnEntries(ctx context.Context, id, turnID string) (wire.EntriesPage, error) {
 	return live(r, ctx, id, func(c *conv, now time.Time) (wire.EntriesPage, error) {
 		p, ok := c.fd.TurnEntries(turnID)

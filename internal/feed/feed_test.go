@@ -619,3 +619,41 @@ func TestTheWalkToAnOldCursorBuildsTheFeedFewTimes(t *testing.T) {
 		t.Error("a turn the transcript has not got is found")
 	}
 }
+
+// A page with steps carries the steps of every turn in it; the plain page only those of its newest (HRN-879).
+func TestAPageWithStepsCarriesTheStepsOfEveryTurn(t *testing.T) {
+	path := write(t, conversation(5))
+	f := New("c1", wire.ProviderClaude, &ClaudeSource{Path: path})
+	f.Load()
+	plain, ok := f.Turns("", 100)
+	if !ok || len(plain.Turns) != 5 {
+		t.Fatalf("plain: %d %v", len(plain.Turns), ok)
+	}
+	with, ok := f.TurnsWithSteps("", 100)
+	if !ok || len(with.Turns) != 5 {
+		t.Fatalf("with steps: %d %v", len(with.Turns), ok)
+	}
+	perTurn := func(p wire.TurnsPage) map[string]int {
+		n := map[string]int{}
+		for _, e := range p.Entries {
+			if e.TurnID != nil {
+				n[*e.TurnID]++
+			}
+		}
+		return n
+	}
+	full := perTurn(with)[with.Turns[0].ID]
+	if full < 3 {
+		t.Fatalf("the oldest turn with its steps has %d entries", full)
+	}
+	for i, n := range perTurn(with) {
+		if n != full {
+			t.Errorf("turn %s of the page with steps has %d entries, not %d", i, n, full)
+		}
+	}
+	for i, n := range perTurn(plain) {
+		if n >= full {
+			t.Errorf("turn %s of the plain page has %d entries: the test proves nothing", i, n)
+		}
+	}
+}
