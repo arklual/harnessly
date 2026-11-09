@@ -27,8 +27,8 @@ reuse() {
   [ -n "$job" ] || { echo "the tag names no release build"; return 1; }
   [ "$source_sha" = "$CI_COMMIT_SHA" ] || { echo "the tag was cut for ${source_sha:-no commit}, not $CI_COMMIT_SHA"; return 1; }
   for f in release.env agent-linux-amd64 harnessly-linux-amd64 runtime-linux-amd64; do
-    curl -fsS --retry 2 --header "JOB-TOKEN: $CI_JOB_TOKEN" -o "$out/$f" "$api/jobs/$job/artifacts/dist-linux/$f" \
-      || { echo "cannot fetch $f of release-build job $job"; return 1; }
+    curl -fsS --retry 2 --header "JOB-TOKEN: $CI_JOB_TOKEN" -o "$out/$f" "$api/packages/generic/agent-build/$CI_COMMIT_SHA/$f" \
+      || { echo "cannot fetch $f of release-build job $job from the package agent-build/$CI_COMMIT_SHA"; return 1; }
   done
   built_sha="$(sed -n 's/^RELEASE_SHA=//p' "$out/release.env")"
   built_version="$(sed -n 's/^RELEASE_VERSION=//p' "$out/release.env")"
@@ -53,7 +53,7 @@ if ! reuse; then
   echo "building the linux-amd64 binaries of $CI_COMMIT_TAG here"
   rm -rf "$out" && mkdir -p "$out"
   if [ ! -f web/dist/index.html ]; then
-    node_version=22.12.0
+    node_version=22.14.0 # pnpm 11 wants >=22.13; same as acceptance-pack
     # .tar.gz, not .tar.xz: the Go image has no xz.
     curl -sSfL "https://nodejs.org/dist/v${node_version}/node-v${node_version}-linux-x64.tar.gz" | tar -xz -C /tmp
     PATH="/tmp/node-v${node_version}-linux-x64/bin:$PATH"
@@ -72,3 +72,12 @@ for f in agent-linux-amd64 harnessly-linux-amd64 runtime-linux-amd64 SHA256SUMS;
     "$api/packages/generic/agent/$version/$f" >/dev/null
 done
 echo "published agent/$version: agent, harnessly and runtime for linux-amd64"
+
+# The staging copy of release-build is not needed any more; best effort (a job token cannot delete packages).
+if [ -n "${RELEASE_GITLAB_TOKEN:-}" ]; then
+  staged="$(curl -fsS --header "PRIVATE-TOKEN: $RELEASE_GITLAB_TOKEN" "$api/packages?package_name=agent-build&package_version=$CI_COMMIT_SHA" \
+    | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p' | head -n1)" || staged=""
+  if [ -n "$staged" ]; then
+    curl -fsS --request DELETE --header "PRIVATE-TOKEN: $RELEASE_GITLAB_TOKEN" "$api/packages/$staged" >/dev/null || echo "cannot delete agent-build/$CI_COMMIT_SHA"
+  fi
+fi
