@@ -77,6 +77,9 @@ const kitMeasure = `(() => {
     if (s.display === 'none' || s.visibility === 'hidden' || Number(s.opacity) === 0) continue;
     const b = el.getBoundingClientRect();
     if (b.width < 1 || b.height < 1 || !own(el, s)) continue;
+    // A dialog's backdrop covers the whole page: the picture is the dialog, not the page behind it.
+    if ((s.position === 'fixed' || s.position === 'absolute') && b.width >= innerWidth * 0.9 && b.height >= innerHeight * 0.9 &&
+        ![...el.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim() !== '')) continue;
     n++; x1 = Math.min(x1, b.left); y1 = Math.min(y1, b.top); x2 = Math.max(x2, b.right); y2 = Math.max(y2, b.bottom);
   }
   return JSON.stringify(n ? { n, x: x1, y: y1, w: x2 - x1, h: y2 - y1 } : { n: 0 });
@@ -366,19 +369,34 @@ func renderKitJob(cdp *cdpPipe, session string, j kitRenderJob, root string, sho
 		}
 	}
 	if shots {
-		params := map[string]any{"format": "png"}
-		if !j.layout {
-			pad := float64(kitRenderPadding)
-			x, y := max(0, box.X-pad), max(0, box.Y-pad)
-			params["clip"] = map[string]any{"x": x, "y": y, "width": min(box.W+2*pad, float64(j.width)-x),
-				"height": min(box.H+2*pad, float64(j.height)-y), "scale": 1}
+		// Script-driven animations (a dialog fading in by requestAnimationFrame) are not in getAnimations(): the
+		// picture is taken when two frames 200 ms apart are the same, 4 s at most.
+		var data string
+		for deadline := time.Now().Add(4 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+			if res, err := cdp.send("Runtime.evaluate", map[string]any{"expression": kitMeasure, "returnByValue": true}, session); err == nil {
+				r, _ := res["result"].(map[string]any)
+				_ = json.Unmarshal([]byte(jsStringOr(r["value"])), &box)
+			}
+			params := map[string]any{"format": "png"}
+			if !j.layout && box.N > 0 {
+				pad := float64(kitRenderPadding)
+				x, y := max(0, box.X-pad), max(0, box.Y-pad)
+				params["clip"] = map[string]any{"x": x, "y": y, "width": min(box.W+2*pad, float64(j.width)-x),
+					"height": min(box.H+2*pad, float64(j.height)-y), "scale": 1}
+			}
+			pic, err := cdp.send("Page.captureScreenshot", params, session)
+			if err != nil {
+				push(err.Error())
+				return done(statusError)
+			}
+			next := jsStringOr(pic["data"])
+			if next == data || time.Now().After(deadline) {
+				data = next
+				break
+			}
+			data = next
 		}
-		pic, err := cdp.send("Page.captureScreenshot", params, session)
-		if err != nil {
-			push(err.Error())
-			return done(statusError)
-		}
-		raw, err := base64.StdEncoding.DecodeString(jsStringOr(pic["data"]))
+		raw, err := base64.StdEncoding.DecodeString(data)
 		if err != nil {
 			push(err.Error())
 			return done(statusError)
