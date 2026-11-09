@@ -20,7 +20,8 @@
           "preview": "components/Button/preview.html" },
         { "id": "Link", "name": "Link",
           "description": "Text that leads to another page or place; it navigates, it does not act.",
-          "props": [ { "name": "href", "type": "string", "required": true, "description": "where it leads" } ],
+          "props": [ { "name": "href", "type": "string", "required": true, "description": "where it leads" },
+                     { "name": "children", "type": "node", "required": true } ],
           "sample": { "href": "#", "children": "Open the event" } }
       ] }
   ]

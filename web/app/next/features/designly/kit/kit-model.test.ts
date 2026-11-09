@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import type { IKitCanvas } from '@/next/features/designly/kit/kit-api';
+import type { IIndexEntry, IKitCanvas } from '@/next/features/designly/kit/kit-api';
 import { callOf, findNode, NODE } from '@/next/features/designly/kit/kit-node';
 import { groupResults, searchIndex } from '@/next/features/designly/kit/kit-search';
 import { pathTo, treeOf, visibleRows } from '@/next/features/designly/kit/kit-tree';
@@ -46,6 +48,7 @@ const canvas: IKitCanvas = {
           props: [{ name: 'text', type: 'string', required: true }],
           variants: [],
           sample: { text: 'New' },
+          cell: -1,
         },
       ],
     },
@@ -179,4 +182,19 @@ describe('the kit search groups', () => {
     const groups = groupResults(searchIndex(canvas.index ?? [], 'star'));
     expect(groups[0]?.kind).toBe('asset');
   });
+});
+
+// The same cases the agent's search runs (internal/designkit/index_test.go): the two searches never drift apart.
+describe('kit search cases shared with the runtime', () => {
+  const raw = readFileSync(
+    fileURLToPath(new URL('../../../../../../internal/designkit/testdata/search-cases.json', import.meta.url)),
+    'utf8',
+  );
+  const file = JSON.parse(raw) as { index: IIndexEntry[]; cases: { q: string; want: string[] }[] };
+  for (const c of file.cases)
+    it(`finds «${c.q}»`, () => {
+      const got = searchIndex(file.index, c.q, 0).map((e) => e.node);
+      if (c.want.length === 0) expect(got).toEqual([]);
+      else expect(got.slice(0, c.want.length)).toEqual(c.want);
+    });
 });

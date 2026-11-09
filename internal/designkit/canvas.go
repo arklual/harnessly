@@ -103,13 +103,26 @@ type Component struct {
 	Variants    []Variant      `json:"variants"`
 	Sample      map[string]any `json:"sample,omitempty"`
 	Preview     string         `json:"preview,omitempty"`
+	// Thumb is the component's picture (a path in the theme), drawn on the canvas when it is not live; Cell is its place
+	// in the group's atlas, -1 without one.
+	Thumb string `json:"thumb,omitempty"`
+	Cell  int    `json:"cell"`
+	// Part is what the component is a part of: another component's id (TableRow of Table), or PartProvider for a
+	// provider that draws nothing itself. A part is not a tile of the canvas; it shows in its parent's panel.
+	Part string `json:"part,omitempty"`
+	// Keywords are the words people look for it by besides its name and description (synonyms, tasks).
+	Keywords []string `json:"keywords,omitempty"`
 }
+
+// PartProvider marks a component that only provides context (a theme, a store) and draws nothing.
+const PartProvider = "provider"
 
 // ComponentGroup is a group of components.
 type ComponentGroup struct {
 	ID         string      `json:"id"`
 	Title      string      `json:"title"`
 	Components []Component `json:"components"`
+	Atlas      *Atlas      `json:"atlas,omitempty"`
 }
 
 // Asset is a named file of an asset group, relative to the theme's folder; Dark is its variant for the dark mode.
@@ -239,13 +252,16 @@ type rawManifest struct {
 		ID         string `json:"id"`
 		Title      string `json:"title"`
 		Components []struct {
-			ID          string         `json:"id"`
-			Name        string         `json:"name"`
-			Description string         `json:"description"`
-			Props       []Prop         `json:"props"`
-			Variants    []Variant      `json:"variants"`
-			Sample      map[string]any `json:"sample"`
-			Preview     string         `json:"preview"`
+			ID          string          `json:"id"`
+			Name        string          `json:"name"`
+			Description string          `json:"description"`
+			Props       []Prop          `json:"props"`
+			Variants    []Variant       `json:"variants"`
+			Sample      map[string]any  `json:"sample"`
+			Preview     string          `json:"preview"`
+			Thumb       string          `json:"thumb"`
+			Part        json.RawMessage `json:"part"`
+			Keywords    []string        `json:"keywords"`
 		} `json:"components"`
 	} `json:"groups"`
 	AssetGroups map[string]struct {
@@ -543,7 +559,8 @@ func readComponents(c *Canvas, m *rawManifest) {
 				continue
 			}
 			comp := Component{ID: id, NodeID: "component:" + id, Name: firstNonEmpty(k.Name, id), Description: k.Description,
-				Props: k.Props, Variants: k.Variants, Sample: k.Sample, Preview: cleanRel(k.Preview)}
+				Props: k.Props, Variants: k.Variants, Sample: k.Sample, Preview: cleanRel(k.Preview), Thumb: cleanRel(k.Thumb),
+				Cell: -1, Part: partOf(k.Part), Keywords: k.Keywords}
 			if comp.Props == nil {
 				comp.Props = []Prop{}
 			}
@@ -687,6 +704,24 @@ func kitRoot(manifest []byte) string {
 			root = root[i+1:]
 		}
 		return root
+	}
+	return ""
+}
+
+// partOf reads a component's part: "provider", a parent's id, or {"of": "<id>"}; "" when it is a component of its own.
+func partOf(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return strings.TrimSpace(s)
+	}
+	var o struct {
+		Of string `json:"of"`
+	}
+	if json.Unmarshal(raw, &o) == nil {
+		return strings.TrimSpace(o.Of)
 	}
 	return ""
 }

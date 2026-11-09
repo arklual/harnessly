@@ -88,6 +88,7 @@ func TestCheckNamesEachBrokenPart(t *testing.T) {
 		{"global css", "components/bundle.css", ":root {", "html, body { margin: 0 }\n:root {", LevelError, "outside @layer"},
 		{"own react", "components/bundle.js", "var h", "var __SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED = {}; var h", LevelError, "its own React"},
 		{"module", "components/bundle.js", "(function () {", "import React from 'react';\n(function () {", LevelError, "classic script"},
+		{"undeclared sample prop", "design-system.json", `"sample": { "href": "#", "children": "Open the event" }`, `"sample": { "href": "#", "label": "Open" }`, LevelError, "not in props"},
 		{"no consuming", "README.md", "## Consuming", "## Usage", LevelWarning, "Consuming"},
 	}
 	for _, tc := range cases {

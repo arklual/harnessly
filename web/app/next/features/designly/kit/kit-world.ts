@@ -2,7 +2,10 @@
 // cells laid out by itself (nothing is moved by hand). The main view shows the kit with each template as a stack; a
 // template's own view is its grid of layouts by its sections. Pure: the screen draws what this answers, and finds a
 // node's place, the cells a viewport sees, and the tree's rows here.
-import type { IKitCanvas, IKitLayout, IKitTemplate } from '@/next/features/designly/kit/kit-api';
+import type { IKitCanvas, IKitComponent, IKitLayout, IKitTemplate } from '@/next/features/designly/kit/kit-api';
+
+/** A component's part that only provides context and draws nothing (designkit.PartProvider). */
+export const PART_PROVIDER = 'provider';
 
 export const ITEM = {
   color: 'color',
@@ -239,17 +242,28 @@ const mainSections = (c: IKitCanvas, titles: TSectionTitles, mode: string | null
     if (groups.length > 0) out.push({ node: 'section:foundation', title: named('foundation'), groups });
   }
   if (has('components')) {
-    const groups = (c.groups ?? []).map<IGroupSpec>((g) => ({
-      node: `cgroup:${g.id}`,
-      title: g.title,
+    // A part of another component (TableRow of Table) is no tile of its own: its parent's panel lists it. A provider
+    // draws nothing, so the providers go together into one group at the end instead of empty tiles among the rest.
+    const tile = (k: IKitComponent): IWorldItem => ({
+      node: k.node,
       kind: ITEM.component,
-      items: g.components.map((k) => ({
-        node: k.node,
+      label: k.name,
+      ...(k.variants.length > 0 ? { sub: k.variants.map((v) => v.name).join(' · ') } : {}),
+      ...(k.thumb ? { file: k.thumb } : {}),
+    });
+    const groups = (c.groups ?? [])
+      .map<IGroupSpec>((g) => ({
+        node: `cgroup:${g.id}`,
+        title: g.title,
         kind: ITEM.component,
-        label: k.name,
-        ...(k.variants.length > 0 ? { sub: k.variants.map((v) => v.name).join(' · ') } : {}),
-      })),
-    }));
+        items: g.components
+          .filter((k) => !k.part)
+          .map((k) => ({ ...tile(k), ...(g.atlas && k.cell >= 0 ? { atlas: `c:${g.id}`, cell: k.cell } : {}) })),
+      }))
+      .filter((g) => g.items.length > 0);
+    const providers = (c.groups ?? []).flatMap((g) => g.components.filter((k) => k.part === PART_PROVIDER));
+    if (providers.length > 0)
+      groups.push({ node: 'cgroup:_providers', title: titles.providers ?? 'providers', kind: ITEM.component, items: providers.map(tile) });
     if (groups.length > 0) out.push({ node: 'section:components', title: named('components'), groups });
   }
   if (has('templates')) {

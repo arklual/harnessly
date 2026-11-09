@@ -35,6 +35,8 @@
   "next.kit.section.components": "Компоненты",
   "next.kit.section.templates": "Шаблоны",
   "next.kit.section.assets": "Ассеты",
+  "next.kit.section.providers": "Служебные",
+  "next.kit.panel.parts": "Части",
   "next.kit.section.colors": "Цвета",
   "next.kit.section.type": "Типографика",
   "next.kit.section.tokens": "Токены",

@@ -43,6 +43,10 @@ interface IKitPanelProps {
 
 const DEBOUNCE_MS = 400;
 
+/** The components that are parts of this one (TableRow of Table): they have no tile, the parent's panel names them. */
+const partsOf = (canvas: IKitCanvas, id: string): string[] =>
+  (canvas.groups ?? []).flatMap((g) => g.components.filter((k) => k.part === id).map((k) => k.name));
+
 const useDebounced = <T,>(value: T, ms: number): T => {
   const [v, setV] = useState(value);
   useEffect(() => {
@@ -133,6 +137,11 @@ const KitPanel = (p: IKitPanelProps) => {
       <Section title={t('next.kit.panel.overview')}>
         {node.kind === NODE.component && node.component.description && (
           <p className="hx-kit-panel__text">{node.component.description}</p>
+        )}
+        {node.kind === NODE.component && partsOf(p.canvas, node.component.id).length > 0 && (
+          <p className="hx-kit-panel__text">
+            {t('next.kit.panel.parts')}: {partsOf(p.canvas, node.component.id).join(' · ')}
+          </p>
         )}
         {node.kind === NODE.layout && (
           <>

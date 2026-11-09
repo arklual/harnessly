@@ -299,10 +299,23 @@ func (k *checker) component(folder, mf, where, id string, c checkComponent, desc
 			k.add(LevelWarning, mf, "%s.%s: no description: what it changes on screen", where, p.Name)
 		}
 	}
+	declared := map[string]bool{}
+	for _, p := range c.Props {
+		declared[p.Name] = true
+	}
+	undeclared := func(from string, props map[string]any) {
+		for name := range props {
+			if !declared[name] {
+				k.add(LevelError, mf, "%s: %s sets %q, which is not in props: the live preview passes only declared props, so it is dropped (declare it, children too)", where, from, name)
+			}
+		}
+	}
+	undeclared("sample", c.Sample)
 	for _, v := range c.Variants {
 		if v.ID == "" {
 			k.add(LevelWarning, mf, "%s: a variant has no id: the screen cannot offer it", where)
 		}
+		undeclared("variant "+v.ID, v.Props)
 	}
 	if c.Preview != "" {
 		if !k.exists(path.Join(folder, c.Preview)) {
@@ -638,4 +651,44 @@ func globalRule(css string) string {
 		}
 	}
 	return ""
+}
+
+// Identity is the kit's id and version as its folder records them: the kit record of design-system.json at the root,
+// or of the first theme kit.json names. Install checks an archive against the same record.
+func Identity(root string) (id, version string, err error) {
+	manifest := filepath.Join(root, ManifestFile)
+	if raw, rerr := readLimited(filepath.Join(root, "kit.json"), 1<<20); rerr == nil {
+		var kf kitFile
+		if json.Unmarshal(raw, &kf) == nil && len(kf.Themes) > 0 {
+			if folder := cleanRel(kf.Themes[0].Folder); folder != "" {
+				manifest = filepath.Join(root, filepath.FromSlash(folder), ManifestFile)
+			}
+		}
+	}
+	raw, err := readLimited(manifest, 32<<20)
+	if err != nil {
+		return "", "", fmt.Errorf("no %s: %w", ManifestFile, err)
+	}
+	var all map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &all); err != nil {
+		return "", "", fmt.Errorf("%s: %w", ManifestFile, err)
+	}
+	names := make([]string, 0, len(all))
+	for n := range all {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		var own struct {
+			ID      string `json:"id"`
+			Version string `json:"version"`
+		}
+		if json.Unmarshal(all[n], &own) == nil && own.ID != "" && own.Version != "" {
+			if !ValidID(own.ID) || !ValidVersion(own.Version) {
+				return "", "", fmt.Errorf("%s: the kit record's id %q or version %q is not valid", ManifestFile, own.ID, own.Version)
+			}
+			return own.ID, own.Version, nil
+		}
+	}
+	return "", "", fmt.Errorf(`%s has no kit record: "kit": {"id": …, "version": …}`, ManifestFile)
 }

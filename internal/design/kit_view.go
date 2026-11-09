@@ -25,6 +25,15 @@ var (
 	compNameRe  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,62}$`)
 )
 
+// withResources puts the runtime's React, ReactDOM and Babel map (vendor.go) before a kit page's engine, the way a
+// project's board gets it: the kit screen then draws without unpkg.com, on a machine that cannot reach it too.
+func withResources(source string) string {
+	if m := headTag.FindString(source); m != "" {
+		return strings.Replace(source, m, m+resourcesScript(), 1)
+	}
+	return resourcesScript() + source
+}
+
 // kitThemeFolder is the folder name a theme has on a board, ds/<name>/: its own folder's name, or the kit's id for a
 // kit that is one theme at the root of its version (path.Base("") would give "." and ds/./ addresses no file).
 func kitThemeFolder(folder, kitID string) string {
@@ -74,10 +83,16 @@ func (l *Library) serveKitView(w http.ResponseWriter, r *http.Request, q url.Val
 			sendHTML(w, 400, l.notFoundPage(), head)
 			return
 		}
-		send(w, 200, "text/html; charset=utf-8", []byte(board), head, "Cache-Control", kitImmutable)
+		send(w, 200, "text/html; charset=utf-8", []byte(withResources(board)), head, "Cache-Control", kitImmutable)
 		return
 	case len(rest) == 1 && strings.HasSuffix(rest[0], ".dc.html"):
-		l.serveKitFile(w, r, designkit.Resolve(dir, id, version, themeSegs("_harnessly", "layouts", rest[0])), head)
+		file := designkit.Resolve(dir, id, version, themeSegs("_harnessly", "layouts", rest[0]))
+		src, err := readFileLimited(file, 16<<20)
+		if file == "" || err != nil {
+			sendHTML(w, 404, l.notFoundPage(), head)
+			return
+		}
+		send(w, 200, "text/html; charset=utf-8", []byte(withResources(string(src))), head, "Cache-Control", kitImmutable)
 		return
 	case len(rest) >= 3 && rest[0] == "ds" && rest[1] == kitThemeFolder(folder, id):
 		l.serveKitFile(w, r, designkit.Resolve(dir, id, version, themeSegs(rest[2:]...)), head)

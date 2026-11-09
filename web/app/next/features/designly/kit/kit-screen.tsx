@@ -60,6 +60,7 @@ export const sectionTitles = (): Record<string, string> => ({
   colors: t('next.kit.section.colors'),
   type: t('next.kit.section.type'),
   tokens: t('next.kit.section.tokens'),
+  providers: t('next.kit.section.providers'),
 });
 
 const LIVE_W = { layout: 1280, component: 800 } as const;
@@ -90,6 +91,8 @@ const KitScreen = (p: IKitScreenProps) => {
       if (g.atlas) m.set(`a:${g.id}`, { atlas: g.atlas, url: p.prepUrl(g.atlas.file) });
     for (const tp of canvas.templates ?? [])
       if (tp.atlas) m.set(`t:${tp.id}`, { atlas: tp.atlas, url: p.prepUrl(tp.atlas.file) });
+    for (const g of canvas.groups ?? [])
+      if (g.atlas) m.set(`c:${g.id}`, { atlas: g.atlas, url: p.prepUrl(g.atlas.file) });
     return m;
   }, [canvas, p]);
 

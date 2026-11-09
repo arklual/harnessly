@@ -74,12 +74,20 @@ export interface IKitComponent {
   variants: IKitVariant[];
   sample?: Record<string, TPropValue>;
   preview?: string;
+  /** Its picture in the theme, drawn when it is not live; `cell` is its place in the group's atlas, -1 without one. */
+  thumb?: string;
+  cell: number;
+  /** What it is a part of: a parent component's id, or 'provider' for one that draws nothing itself. */
+  part?: string;
+  keywords?: string[];
 }
 
 export interface IKitComponentGroup {
   id: string;
   title: string;
   components: IKitComponent[];
+  /** The components' pictures, one sheet per group. */
+  atlas?: IAtlas;
 }
 
 export interface IAtlas {
