@@ -761,6 +761,13 @@ release-build:
       echo "building ${next} for $CI_COMMIT_SHA"
       go test -tags webui -count=1 -run TestWebUIBuild ./cmd/runtime
       tools/ci/release-linux.sh dist-linux "${next#v}"
+      # The tag pipeline's job token cannot read this job's artifacts (HRN-949): the package registry it can.
+      # A failed upload holds nothing back: publish-linux then builds them itself.
+      for f in release.env agent-linux-amd64 harnessly-linux-amd64 runtime-linux-amd64; do
+        curl --fail --silent --show-error --retry 2 --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "dist-linux/$f" \
+          "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/agent-build/$CI_COMMIT_SHA/$f" >/dev/null \
+          || { echo "cannot stage $f"; exit 1; }
+      done
       echo "RELEASE_BUILD_JOB=$CI_JOB_ID" > build.env
   artifacts:
     paths: [dist-linux/]
