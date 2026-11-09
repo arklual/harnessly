@@ -101,6 +101,13 @@ func hexOnly(w string) bool {
 	return true
 }
 
+// viewActive is what a custom view may not hold besides layout and buttons: code, a field, a form, a frame, a link out.
+var viewActive = regexp.MustCompile(`(?i)(<\s*(script|style|input|textarea|select|form|iframe|frame|object|embed|link|meta|base|a|svg|math|template)[\s/>]|\son[a-z]+\s*=|javascript:)`)
+
+// ViewIsActive tells a custom view that holds code, a field, a form, a frame or a link: a view is plain layout and
+// buttons that answer with data-answer, and the page draws nothing else.
+func ViewIsActive(html string) bool { return viewActive.MatchString(html) }
+
 // HasPasswordField tells a custom view that brings a password input of its own.
 func HasPasswordField(html string) bool { return passwordField.MatchString(html) }
 

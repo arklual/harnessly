@@ -2,9 +2,9 @@
 // a status, a progress, a choice, a confirmation, a one-line field, code cells or a view of its own. The machine
 // (internal/noticeslot) checks the description and the answer; the page draws only these ready elements.
 //
-// Never a password, a key or a sign-in: no kind has a password field, a view of its own loses any password input, and a
-// typed text that looks like a key stays here with a pointer to the safe.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+// Never a password, a key or a sign-in: no kind has a password field, a view of its own is plain layout and buttons (no
+// field, no script, no link), and a typed text that looks like a key stays here with a pointer to the safe.
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
 import CodeField, { CODE_FIELD, type TCodeFieldState } from '@/next/ui/code-field';
@@ -78,70 +78,98 @@ export const slotWaits = (kind: TSlotKind): boolean =>
 export const sourceLabel = (s: ISlotSource): string =>
   t(s.kind === SLOT_SOURCE.app ? 'next.smart.slot.fromApp' : 'next.smart.slot.fromAgent');
 
-/** The tokens a view of its own is drawn with, and the small kit of classes built on them; nothing else reaches it. */
-const VIEW_KIT = `
-:root{--ink-bg:#000;--ink-fg:#fff;--ink-fg2:rgba(255,255,255,.64);--ink-fg3:rgba(255,255,255,.44);
---ink-fill:rgba(255,255,255,.08);--ink-fill2:rgba(255,255,255,.14);--ink-line:rgba(255,255,255,.08);
---ink-danger:#ff6b6b;--ink-radius:12px;--ink-radius-lg:16px;--ink-gap:8px;
---ink-font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;color-scheme:dark}
-*{box-sizing:border-box;font-family:var(--ink-font)!important}
-html,body{margin:0;background:transparent;color:var(--ink-fg);font-size:13px;line-height:1.4}
-input[type=password],[autocomplete$=password]{display:none!important}
-.ink-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:var(--ink-gap)}
-.ink-row{display:flex;gap:var(--ink-gap);align-items:center;flex-wrap:wrap}
-.ink-end{justify-content:flex-end;margin-top:var(--ink-gap)}
-.ink-tile{border:0;border-radius:var(--ink-radius);background:var(--ink-fill2);color:var(--ink-fg2);min-height:64px;
-padding:10px;display:grid;place-items:center;cursor:pointer;font-size:12px}
-.ink-tile[data-on]{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.7);color:var(--ink-fg)}
-.ink-btn{border:0;border-radius:999px;background:var(--ink-fg);color:var(--ink-bg);padding:7px 14px;font-weight:600;cursor:pointer}
-.ink-btn[data-tone=soft]{background:var(--ink-fill2);color:var(--ink-fg)}
-.ink-text{color:var(--ink-fg2)}.ink-muted{color:var(--ink-fg3);font-size:12px}
-.ink-panel{border-radius:var(--ink-radius-lg);background:var(--ink-fill);padding:12px}
-`;
+/** What a view of its own may hold: plain text, layout and buttons. No script, no style, no link, no frame and no
+ *  field of any kind — a view cannot ask for a password, go to another page or run code; a field is the field kind. */
+const VIEW_TAGS: ReadonlySet<string> = new Set([
+  'div',
+  'span',
+  'p',
+  'b',
+  'strong',
+  'i',
+  'em',
+  'small',
+  'br',
+  'hr',
+  'ul',
+  'ol',
+  'li',
+  'h3',
+  'h4',
+  'button',
+  'img',
+]);
+const VIEW_ATTRS: ReadonlySet<string> = new Set([
+  'class',
+  'data-answer',
+  'data-on',
+  'data-tone',
+  'alt',
+  'aria-label',
+  'title',
+]);
+const VIEW_IMAGE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 
-/** Builds the sandboxed document of a view of its own: its styles and inline styles go, the kit and the answer bridge
- *  come in; nothing loads from outside (the policy forbids every address). */
-const viewDocument = (view: string): string => {
-  const doc = new DOMParser().parseFromString(`<body>${view}</body>`, 'text/html');
-  for (const el of doc.querySelectorAll('style, link, meta, base, iframe, object, embed, form')) el.remove();
-  for (const el of doc.querySelectorAll('[style]')) el.removeAttribute('style');
-  for (const el of doc.querySelectorAll('input')) {
-    if (el.type === 'password' || (el.getAttribute('autocomplete') ?? '').endsWith('password')) el.remove();
-  }
-  const policy =
-    "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src 'none'";
-  const bridge =
-    "window.notice={answer:function(v){parent.postMessage({type:'harnessly/notice.answer',value:v},'*')}};" +
-    "new ResizeObserver(function(){parent.postMessage({type:'harnessly/notice.size',height:document.documentElement.scrollHeight},'*')}).observe(document.documentElement);";
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><style>${VIEW_KIT}</style></head><body>${doc.body.innerHTML}<script>${bridge}</script></body></html>`;
+/** Copies the allowed part of a view into this page's document: other tags leave only their text (a script or a
+ *  style leaves nothing), other attributes and classes outside the kit (ink-*) are dropped. */
+const viewNodes = (view: string): Node[] => {
+  const parsed = new DOMParser().parseFromString(`<body>${view}</body>`, 'text/html').body;
+  const copy = (node: Node): Node[] => {
+    if (node.nodeType === Node.TEXT_NODE) return [document.createTextNode(node.textContent ?? '')];
+    if (!(node instanceof Element)) return [];
+    const tag = node.tagName.toLowerCase();
+    if (tag === 'script' || tag === 'style' || tag === 'template') return [];
+    const kids = [...node.childNodes].flatMap(copy);
+    if (!VIEW_TAGS.has(tag)) return kids;
+    const el = document.createElement(tag);
+    for (const { name, value } of [...node.attributes]) {
+      if (!VIEW_ATTRS.has(name)) continue;
+      if (name === 'class') {
+        const kit = value.split(/\s+/).filter((c) => c.startsWith('ink-'));
+        if (kit.length > 0) el.className = kit.join(' ');
+        continue;
+      }
+      el.setAttribute(name, value.slice(0, 2000));
+    }
+    if (tag === 'img') {
+      const src = node.getAttribute('src') ?? '';
+      if (!VIEW_IMAGE.test(src)) return [];
+      el.setAttribute('src', src);
+    }
+    if (tag === 'button') el.setAttribute('type', 'button');
+    el.append(...kids);
+    return [el];
+  };
+  return [...parsed.childNodes].flatMap(copy);
 };
 
-const VIEW_MAX_H = 320;
+/** What a pressed button answers: its data-answer as JSON, or as the text it is. */
+const answerOf = (raw: string): unknown => {
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return raw;
+  }
+};
 
-/** A view of its own: a sandbox (scripts, no origin, no forms, no navigation) that answers with notice.answer(value). */
+/** A view of its own, drawn in the plate with its tokens and kit (styles/smart-notice.css .hx-sn__view); a button
+ *  with data-answer answers. */
 const SlotView = ({ view, onAnswer }: { view: string; onAnswer: (value: unknown) => void }) => {
-  const frame = useRef<HTMLIFrameElement | null>(null);
-  const [height, setHeight] = useState(120);
-  const [doc] = useState(() => viewDocument(view));
-  useEffect(() => {
-    const on = (event: MessageEvent) => {
-      if (!frame.current || event.source !== frame.current.contentWindow) return;
-      const data = event.data as { type?: unknown; value?: unknown; height?: unknown };
-      if (data.type === 'harnessly/notice.size' && typeof data.height === 'number')
-        setHeight(Math.max(40, Math.min(VIEW_MAX_H, Math.ceil(data.height))));
-      if (data.type === 'harnessly/notice.answer') onAnswer(data.value);
-    };
-    window.addEventListener('message', on);
-    return () => window.removeEventListener('message', on);
-  }, [onAnswer]);
+  const box = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    box.current?.replaceChildren(...viewNodes(view));
+  }, [view]);
   return (
-    <iframe
-      ref={frame}
+    <div
+      ref={box}
       className="hx-sn__view"
-      title={t('next.smart.slot.view')}
-      sandbox="allow-scripts"
-      srcDoc={doc}
-      height={height}
+      role="group"
+      aria-label={t('next.smart.slot.view')}
+      onClick={(event) => {
+        const pressed = (event.target as Element).closest('[data-answer]');
+        if (pressed && box.current?.contains(pressed))
+          onAnswer(answerOf(pressed.getAttribute('data-answer') ?? ''));
+      }}
     />
   );
 };

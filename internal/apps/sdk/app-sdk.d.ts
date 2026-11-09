@@ -452,9 +452,9 @@ declare global {
 
 /**
  * What the smart notice shows. A choice: 2 to 6 options (own adds a line for own words); a confirm: yes/no, danger for
- * what cannot be undone; a field: one line of text; a code: 4 to 8 digit cells (a confirmation code from a mail or an
- * authenticator app); a custom view: an HTML fragment drawn in a sandbox with the plate's tokens and kit only (its
- * <style> and style attributes are dropped), answering with notice.answer(value); a status goes by itself in a few
+ * what cannot be undone; a field: one line of text; a code: 4 to 8 digit cells (a confirmation code from a mail or a
+ * device pairing, never a sign-in code); a custom view: an HTML fragment of layout and buttons drawn with the plate's
+ * tokens and kit (no script, handler, field, form, frame or link; a button answers with its data-answer); a status goes by itself in a few
  * seconds; a progress stays until close. There is no password field and never will be: a title, a view or an answer that
  * asks for or looks like a password, a key or a sign-in is refused (no-secrets / looks-like-key). Use the safe.
  */
@@ -475,7 +475,7 @@ export interface NoticeSpec {
   digits?: number;
   /** 0 to 1; omit while unknown. */
   progress?: number;
-  /** custom: the view, up to 16 KB. */
+  /** custom: the view, up to 16 KB: layout and buttons (a button with data-answer answers it, JSON or text). */
   view?: string;
   /** How long it waits, seconds: 600 by default, a day at most. */
   timeoutSec?: number;

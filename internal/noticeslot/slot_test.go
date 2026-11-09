@@ -47,15 +47,25 @@ func TestCheckRefusesSecretsAndPasswordFields(t *testing.T) {
 			t.Errorf("%+v: want ErrSecret, got %v", c, err)
 		}
 	}
-	ok := Spec{Kind: KindField, Title: "Тема рассылки"}
-	if err := Check(&ok); err != nil {
-		t.Fatal(err)
+	for _, ok := range []Spec{
+		{Kind: KindField, Title: "Тема рассылки"},
+		{Kind: KindCustom, Title: "Обложка", View: `<div class="ink-grid"><button class="ink-tile" data-answer='{"cover":"dark"}'>Тёмная</button></div>`},
+	} {
+		if err := Check(&ok); err != nil {
+			t.Fatalf("%+v: %v", ok, err)
+		}
 	}
 	bad := []Spec{
 		{Kind: "secret-field", Title: "x"},
 		{Kind: KindChoice, Title: "x", Options: []string{"one"}},
 		{Kind: KindCode, Title: "x", Digits: 12},
 		{Kind: KindChoice, Title: ""},
+		{Kind: KindCustom, Title: "x", View: `<button onclick="go()">Да</button>`},
+		{Kind: KindCustom, Title: "x", View: `<scr` + `ipt>fetch('/')</script>`},
+		{Kind: KindCustom, Title: "x", View: `<input name="q">`},
+		{Kind: KindCustom, Title: "x", View: `<form><button>Да</button></form>`},
+		{Kind: KindCustom, Title: "x", View: `<iframe src="https://example.com"></iframe>`},
+		{Kind: KindCustom, Title: "x", View: `<a href="https://example.com">Да</a>`},
 	}
 	for _, c := range bad {
 		if err := Check(&c); !errors.Is(err, ErrArgs) {

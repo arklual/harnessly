@@ -17,6 +17,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"sort"
 	"strings"
@@ -85,7 +86,7 @@ type Spec struct {
 	Digits int `json:"digits,omitempty"`
 	// Progress is a progress's share done, 0…1; nil while it is not known.
 	Progress *float64 `json:"progress,omitempty"`
-	// View is a view of its own: an HTML fragment drawn in a sandbox with the plate's tokens only.
+	// View is a view of its own: an HTML fragment of layout and buttons (data-answer), drawn with the plate's tokens and kit.
 	View string `json:"view,omitempty"`
 	// TimeoutSec is how long it waits; 0 for the default, at most a day.
 	TimeoutSec int `json:"timeoutSec,omitempty"`
@@ -244,6 +245,9 @@ func Check(sp *Spec) error {
 		}
 		if HasPasswordField(sp.View) {
 			return ErrSecret
+		}
+		if ViewIsActive(sp.View) {
+			return fmt.Errorf("%w: a custom view is layout and buttons with data-answer: no script, handler, field, form, frame or link", ErrArgs)
 		}
 	}
 	// Only what the kind uses travels to the page.

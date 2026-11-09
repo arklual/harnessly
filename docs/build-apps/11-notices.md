@@ -23,7 +23,7 @@ manifest, or «Агент · <chat title>». What you send is only the text unde
 | `confirm` | what will happen, yes and no (`danger: true` for what cannot be undone) | `true` / `false` | before an irreversible step |
 | `field` | one line of text (`placeholder`) | the text | a name, a title, a short comment |
 | `code` | 4–8 digit cells (`digits`) — apps only | the digits | a confirmation code (a mail confirming a subscription, a device pairing) — never a sign-in code |
-| `custom` | your own HTML, up to 420×320 | what your view answers | when the ready elements are not enough |
+| `custom` (apps only) | your own layout and buttons, up to 420×320 | the pressed button's `data-answer` | when the ready elements are not enough |
 
 ```js
 // In a view (the app's manifest lists "notices" in permissions)
@@ -59,8 +59,18 @@ back to it.
 ## Style: tokens and the kit
 
 The ready kinds are drawn by harnessly in the plate's own style, the same springs, stack and drop as everything else.
-A `custom` view is drawn in a sandbox (scripts only: no origin, no forms, no network, no fonts) inside the plate, and
-gets only these:
+A `custom` view is drawn right in the plate, and it is description only: layout, text and buttons. There is no script,
+no handler, no field, no form, no frame and no link in it — a view cannot run code, ask for anything typed or take the
+person to another page. A view that brings one is refused (`bad-notice`), and the page draws only the allowed part.
+
+What a view may hold:
+
+- tags: `div`, `span`, `p`, `b`, `strong`, `i`, `em`, `small`, `br`, `hr`, `ul`, `ol`, `li`, `h3`, `h4`, `button`,
+  `img` (`src` only as `data:image/png|jpeg|webp|gif;base64,…`);
+- attributes: `class` (the kit's `ink-*` classes only), `data-answer`, `data-on`, `data-tone`, `alt`, `aria-label`,
+  `title`.
+
+A button with `data-answer` answers: its value as JSON, or as text when it is not JSON. The view gets these tokens:
 
 | Token | What it is |
 |---|---|
@@ -70,25 +80,26 @@ gets only these:
 | `--ink-line` | a hairline |
 | `--ink-danger` | what cannot be undone |
 | `--ink-radius`, `--ink-radius-lg`, `--ink-gap` | corners and spacing |
-| `--ink-font` | the system font (forced on everything) |
 
-and the kit built on them: `.ink-grid`, `.ink-row`, `.ink-end`, `.ink-tile` (`data-on` for the chosen one), `.ink-btn`
-(`data-tone="soft"`), `.ink-panel`, `.ink-text`, `.ink-muted`. Your `<style>` blocks, `style` attributes, links and
-frames are dropped: a custom view looks like the plate or it does not show.
+and the kit built on them: `.ink-grid`, `.ink-row`, `.ink-end`, `.ink-tile` (`data-on` for the marked one), `.ink-btn`
+(`data-tone="soft"` or `"danger"`), `.ink-panel`, `.ink-text`, `.ink-muted`. Your `<style>` blocks, `style` attributes
+and other classes are dropped: a custom view looks like the plate or it does not show.
 
 ```js
-await hl.notice.ask({
+const r = await hl.notice.ask({
   kind: 'custom',
   title: 'Какую обложку взять?',
   view: `
     <div class="ink-grid">
-      <button class="ink-tile" data-on onclick="notice.answer('dark')">Тёмная</button>
-      <button class="ink-tile" onclick="notice.answer('light')">Светлая</button>
-    </div>`,
+      <button class="ink-tile" data-answer='{"cover":"dark"}'>Тёмная</button>
+      <button class="ink-tile" data-answer='{"cover":"light"}'>Светлая</button>
+    </div>
+    <p class="ink-muted">Обложка встанет на все письма рассылки.</p>`,
 });
+// r.value → {cover: 'dark'}
 ```
 
-Inside the view, `notice.answer(value)` answers (any JSON); the plate grows to the view's height, 320 px at most.
+The plate grows to the view's height, 320 px at most. An agent cannot send a custom view: it has the ready kinds.
 
 ## Never: passwords, keys, sign-ins
 
@@ -96,7 +107,8 @@ The slot does not ask for secrets, and there is no way to make it:
 
 - no kind has a password field, and none will;
 - a `field` or `code` worded as a password, a key, a token or a sign-in is refused (`no-secrets`);
-- a `custom` view that brings a password input is refused, and any such input is removed before it is drawn;
+- a `custom` view has no field at all: one that brings an input, a form, a script or a link is refused, and the page
+  draws none of them;
 - a text the person types that looks like a key (`sk-…`, `ghp_…`, a JWT, a private key, a long random word) is not sent:
   the plate tells them to put it in the safe, and the machine refuses it again (`looks-like-key`);
 - an agent never gets a one-time code through the slot: `harnessly secret run --code` puts it straight into the command

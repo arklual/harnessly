@@ -80,14 +80,11 @@ const MIGRATION: ISlotSource = { kind: 'agent', id: 'tab-b', name: 'Миграц
 const PUBLISH: ISlotSource = { kind: 'agent', id: 'tab-c', name: 'Публикация пакета' };
 
 const COVERS = `<div class="ink-grid">
-  <button class="ink-tile" data-on onclick="pick(this,'dark')">Тёмная</button>
-  <button class="ink-tile" onclick="pick(this,'light')">Светлая</button>
-  <button class="ink-tile" onclick="pick(this,'photo')">Фото</button>
+  <button class="ink-tile" data-answer='{"cover":"dark"}'>Тёмная</button>
+  <button class="ink-tile" data-answer='{"cover":"light"}'>Светлая</button>
+  <button class="ink-tile" data-answer='{"cover":"photo"}'>Фото</button>
 </div>
-<div class="ink-row ink-end">
-  <button class="ink-btn" onclick="notice.answer({cover: chosen})">Взять</button>
-</div>
-<script>var chosen='dark';function pick(el,v){chosen=v;document.querySelectorAll('.ink-tile').forEach(function(t){t.removeAttribute('data-on')});el.setAttribute('data-on','')}</script>`;
+<p class="ink-muted">Обложка встанет на все письма рассылки.</p>`;
 
 const slotSample = (
   id: TSlotSample,
