@@ -115,6 +115,7 @@ type Library struct {
 	osUser   func() string
 	hashed   *hashIndex
 	pinned   pinnedState
+	kitPins  kitPinState
 	// revs is the store's history when the library syncs with one (revisions.go); nil keeps the git history.
 	revs      atomic.Pointer[revisionsBox]
 	pinMu     sync.Mutex
@@ -270,7 +271,8 @@ func (l *Library) ResolveProjectFile(ref string, segments []string) string {
 	}
 	real, err := filepath.EvalSymlinks(requested)
 	if err != nil {
-		return ""
+		// ds/<mount>/... of a project pinned to a kit comes from the kit's version (kitpin.go).
+		return l.kitFile(ref, segments)
 	}
 	realDir, err := filepath.EvalSymlinks(dir)
 	if err != nil {

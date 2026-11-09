@@ -149,6 +149,9 @@ func (a *API) KitCanvas(r *http.Request) Answer {
 	dir := a.L.KitsDir()
 	id := QueryString(r, "kit")
 	version := newestVersion(dir, id, QueryString(r, "version"))
+	if !a.draftGate(r, id, version) {
+		return JSON(r, http.StatusNotFound, errorBody(locale.Pick("The kit has no draft", "У кита нет черновика")), noStore())
+	}
 	c, err := designkit.ReadCanvas(dir, id, version, QueryString(r, "theme"))
 	if errors.Is(err, designkit.ErrNoCanvas) {
 		return JSON(r, http.StatusNotFound, errorBody(locale.Pick("The kit has no canvas", "У кита нет холста")), noStore())
@@ -171,6 +174,9 @@ func (a *API) KitFile(w http.ResponseWriter, r *http.Request) {
 	dir := a.L.KitsDir()
 	id, version := QueryString(r, "kit"), QueryString(r, "version")
 	var file string
+	if !a.draftGate(r, id, version) {
+		version = ""
+	}
 	if prep := QueryString(r, "prep"); prep != "" {
 		file = designkit.PreparedFile(dir, id, version, QueryString(r, "theme"), prep)
 	} else if rel := QueryString(r, "path"); rel != "" && !strings.Contains(rel, "\\") {
@@ -191,7 +197,7 @@ func (a *API) KitFile(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
-	a.L.serveStatic(w, r, file, st, typ, ext, kitImmutable, r.Method == http.MethodHead)
+	a.L.serveStatic(w, r, file, st, typ, ext, a.L.kitCache(file), r.Method == http.MethodHead)
 }
 
 // KitProject is POST {kit, version, theme, template} (a session): the template as a project of boards, one page per

@@ -1,4 +1,12 @@
 {
+  "next.whatsNew.2026-11-09z.kitChat.title": "A chat right on the kit screen",
+  "next.whatsNew.2026-11-09z.kitChat.text": "«Edit» opens the kit's draft with the agent's chat beside the canvas. The picked template, token or component goes with the message, edits show at once, and «Publish version» makes a new one. The kit's maker can make it view only for everyone.",
+  "next.whatsNew.2026-11-09z.kitEdit.title": "Edit the kit right from a design",
+  "next.whatsNew.2026-11-09z.kitEdit.text": "«Edit in kit» over a deck or a prototype opens the kit's draft, and the design shows every edit at once — no reload, no release.",
+  "next.whatsNew.2026-11-09z.kitVersion.title": "Kit versions and «Version is out»",
+  "next.whatsNew.2026-11-09z.kitVersion.text": "The kit's draft has «Publish version» with a number and what changed. Other projects stay on their version and quietly offer the new one: look, «Update» or «Stay».",
+  "next.whatsNew.2026-11-09z.projectVersions.title": "Project history",
+  "next.whatsNew.2026-11-09z.projectVersions.text": "«Versions» beside the mode: every edit by you and by the agent, named versions, open as it was, compare with now and restore — a restore can be undone too.",
   "next.whatsNew.2026-11-09w.island.title": "A notice that feels alive",
   "next.whatsNew.2026-11-09w.island.text": "The black plate opens smoothly, stacks up and follows your gestures: swipe it away, pull it open. A question you hid waits as a drop in the chat's right column.",
   "next.whatsNew.2026-11-09w.summary.title": "The turn in two lines",
