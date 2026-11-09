@@ -211,7 +211,7 @@ func (c *cli) appInstall(args []string, dev bool) error {
 		}
 	}
 	dir = c.appDir(dir)
-	status, raw, err := c.call("POST", "/api/cli/apps/install", nil, map[string]any{"dir": dir, "dev": dev})
+	status, raw, err := c.call("POST", "/api/cli/apps/install", nil, map[string]any{"dir": dir, "dev": dev, "session": c.hookSession()})
 	if err != nil {
 		return err
 	}
@@ -246,7 +246,7 @@ func (c *cli) appInstall(args []string, dev bool) error {
 		}
 		if out.WaitsConsent {
 			// The CLI is every agent's too: what an app may do is agreed to only by a click in the page.
-			c.out("%s %s: it waits for the person's consent. Ask them to open «Приложения» in harnessly and look through what it gets (the app is off, or keeps its previous version, until they agree)\n", how, out.App.ID)
+			c.out("%s %s: it waits for the person's consent: they see a card with what it gets and «Разрешить» in this chat, in its right pane and over the app when they open it (the app is off, or keeps its previous version, until they agree; you cannot agree for them)\n", how, out.App.ID)
 			return nil
 		}
 		c.out("%s %s %s\nturn it on in this chat: harnessly app enable %s\n", how, out.App.ID, out.App.Version, out.App.ID)

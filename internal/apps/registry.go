@@ -53,6 +53,9 @@ type Installed struct {
 	Pending *Installed `json:"pending,omitempty"`
 	// Off: the person turned the app off (the switch of its card); it starts nowhere until it is turned on.
 	Off bool `json:"off,omitempty"`
+	// AskedIn is the chat whose agent installed or updated the app last (HRN-915): its consent card shows there and in
+	// that chat's right pane. "" for an install from outside a chat.
+	AskedIn string `json:"askedIn,omitempty"`
 }
 
 type registryBody struct {
@@ -217,6 +220,8 @@ type InstallOptions struct {
 	Consent ConsentFrom
 	// Granted are the keys the install screen listed, with ConsentGiven; nil grants all the package reaches.
 	Granted []string
+	// AskedIn is the chat the install was made from (HRN-915); "" keeps the chat an earlier install was made from.
+	AskedIn string
 }
 
 // Install checks the package in dir and installs it, replacing an installed version of the same app. The problems are
@@ -312,6 +317,10 @@ func (r *Registry) Install(dir string, opt InstallOptions) (Installed, Problems,
 	}
 	entry := Installed{ID: m.ID, Version: m.Version, Dir: target, Source: source, Dev: opt.Dev, Channel: opt.Channel, InstalledAt: at, UpdatedAt: at, Manifest: m, Wants: wants}
 	entry.Grant = grantFor(opt.Consent, old, wants, at)
+	entry.AskedIn = opt.AskedIn
+	if entry.AskedIn == "" && old != nil {
+		entry.AskedIn = old.AskedIn
+	}
 	if opt.Consent == ConsentGiven && opt.Granted != nil {
 		entry.Grant.Keys = slices.Clone(opt.Granted)
 	}
@@ -321,6 +330,9 @@ func (r *Registry) Install(dir string, opt InstallOptions) (Installed, Problems,
 		}
 		entry.Grant = nil
 		old.Pending = &entry
+		if opt.AskedIn != "" {
+			old.AskedIn = opt.AskedIn
+		}
 		if err := r.write(list); err != nil {
 			return Installed{}, ps, err
 		}
