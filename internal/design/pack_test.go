@@ -379,7 +379,11 @@ func TestPackLeavesOutServiceFilesCredentialsAndAgentInstructions(t *testing.T) 
 		list = append(list, designkit.ExportFile{Path: n, Size: int64(len(b)), SHA256: sum})
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Path < list[j].Path })
-	manifest := `{"format":"sinopia-pack","schema":1,"projects":[{"id":"foreign","title":"Foreign","files":1,"bytes":1,"sha256":"x"}],"kits":[],"files":[`
+	var own []designkit.ExportFile
+	for _, f := range list {
+		own = append(own, designkit.ExportFile{Path: strings.TrimPrefix(f.Path, "projects/foreign/"), Size: f.Size, SHA256: f.SHA256})
+	}
+	manifest := `{"format":"sinopia-pack","schema":1,"projects":[{"id":"foreign","title":"Foreign","files":1,"bytes":1,"sha256":"` + packTreeSum(own) + `"}],"kits":[],"files":[`
 	for i, f := range list {
 		if i > 0 {
 			manifest += ","
@@ -453,3 +457,23 @@ func sha256hex(s string) string {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+func TestPackRefusesAProjectWhoseHashIsNotItsFilesAndBadKitNames(t *testing.T) {
+	a, ids := packSource(t)
+	pack := exportPack(t, a, PackExportOptions{Projects: ids[:1]})
+	forged := repack(t, pack, func(name string, body []byte) []byte {
+		if name == PackManifestName {
+			return []byte(strings.Replace(string(body), `"sha256": "`, `"sha256": "0`, 1))
+		}
+		return nil
+	})
+	b := emptyLibrary(t)
+	if _, err := b.PackImport(bytes.NewReader(forged), PackImportOptions{}); err == nil {
+		t.Fatal("a manifest with a forged hash was accepted")
+	}
+	for _, bad := range []string{"draft", "../x", "Acme DS", "acme-ds@draft", "acme-ds@../1"} {
+		if _, err := a.PackExport(context.Background(), PackExportOptions{Kits: []string{bad}}, io.Discard); err == nil {
+			t.Errorf("kit %q was packed", bad)
+		}
+	}
+}
