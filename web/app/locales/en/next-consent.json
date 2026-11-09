@@ -25,6 +25,7 @@
   "next.journal.none": "The app has done nothing dangerous yet",
   "next.journal.what.consent": "You agreed to the access",
   "next.journal.what.consent.waits": "Waits for consent",
+  "next.journal.what.consent.policy": "Rights given by the organization's rule",
   "next.journal.what.declined": "You declined the update",
   "next.journal.what.off": "Turned off",
   "next.journal.what.on": "Turned on",

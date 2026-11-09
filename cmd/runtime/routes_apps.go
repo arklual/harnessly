@@ -430,7 +430,8 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 			}
 			_ = reg.Journal(got.ID, apps.JournalEntry{What: "consent.waits", Class: apps.ClassHigh, OK: true, Detail: detail})
 		}
-		secretJSON(w, http.StatusOK, map[string]any{"app": viewOfApp(got, true), "problems": problems, "waitsConsent": got.WaitsConsent()})
+		byPolicy := !got.WaitsConsent() && got.Grant != nil && got.Grant.Policy
+		secretJSON(w, http.StatusOK, map[string]any{"app": viewOfApp(got, true), "problems": problems, "waitsConsent": got.WaitsConsent(), "consentPolicy": byPolicy})
 	}
 
 	remove := func(w http.ResponseWriter, r *http.Request) {

@@ -71,6 +71,8 @@ type Registry struct {
 	onTeamChange func()
 	// onPublicChange is told, without blocking, that this machine put an app in the public catalog.
 	onPublicChange func()
+	// consentPolicy says whether the organization's rule gives apps their rights without asking (consent.go).
+	consentPolicy func() bool
 }
 
 // OnPublicChange sets what is called after PublishPublic. It is not called for a list applied from the platform.
@@ -264,6 +266,9 @@ func (r *Registry) Install(dir string, opt InstallOptions) (Installed, Problems,
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if opt.Consent == ConsentAsk && r.policyOnLocked() {
+		opt.Consent = ConsentPolicy // the organization's rule stands for the person's word (consent.go)
+	}
 	list, err := r.read()
 	if err != nil {
 		return Installed{}, ps, err
@@ -325,6 +330,9 @@ func (r *Registry) Install(dir string, opt InstallOptions) (Installed, Problems,
 	}
 
 	at := now().UnixMilli()
+	if opt.Consent == ConsentPolicy && len(wants) > 0 && (old == nil || old.WaitsConsent() || !covered(wants, old.granted())) {
+		_ = r.Journal(m.ID, JournalEntry{At: at, What: JournalConsentPolicy, Class: ClassHigh, OK: true, Detail: m.Version})
+	}
 	source := pkg.Dir
 	if opt.Source != "" {
 		source = opt.Source
