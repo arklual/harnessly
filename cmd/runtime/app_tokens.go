@@ -66,11 +66,14 @@ func newAppTokenSource(hub hubTokens, dataDir string) *appTokenSource {
 
 // Token is the token of kind (apps.AuthPlatform, apps.AuthOIDC) for app's server and audience; fresh skips the cache
 // (the backend refused the cached one). A refusal is a *apps.BridgeError with the code a view and the agent read.
-func (s *appTokenSource) Token(kind, app, server, audience, scope string, fresh bool) (string, error) {
-	if audience == "" {
+func (s *appTokenSource) Token(kind, app, server, origin, audience, scope string, fresh bool) (string, error) {
+	if kind == apps.AuthPlatform {
+		audience = origin
+	}
+	if audience == "" || origin == "" {
 		return "", &apps.BridgeError{Code: apps.CodeInvalidParams, Message: "the server has no audience for its token: give auth.audience or a url"}
 	}
-	key := kind + "\x00" + app + "\x00" + server + "\x00" + audience + "\x00" + scope
+	key := kind + "\x00" + app + "\x00" + server + "\x00" + origin + "\x00" + audience + "\x00" + scope
 	now := s.now()
 	s.mu.Lock()
 	if t, ok := s.cache[key]; ok && !fresh && t.ExpiresAt.After(now.Add(appTokenSkew)) {
@@ -85,7 +88,7 @@ func (s *appTokenSource) Token(kind, app, server, audience, scope string, fresh 
 	if noHub {
 		tok, err = s.mintLocal(kind, app, server, audience)
 	} else {
-		tok, err = s.hub.Token(hubproto.AppTokenRequest{Kind: kind, App: app, Server: server, Audience: audience, Scope: scope})
+		tok, err = s.hub.Token(hubproto.AppTokenRequest{Kind: kind, App: app, Server: server, Audience: audience, Origin: origin, Scope: scope})
 		var te *agent.AppTokenError
 		if errors.As(err, &te) && te.Code == agent.AppTokenNoHub {
 			s.mu.Lock()
@@ -157,7 +160,8 @@ func withAppToken(ctx context.Context, tokens *appTokenSource, app, server strin
 	if a == nil || (a.Type != apps.AuthPlatform && a.Type != apps.AuthOIDC) {
 		return srv, nil
 	}
-	tok, err := tokens.Token(a.Type, app, server, decl.AudienceFor(), a.Scope, fresh)
+	// The token is for the address the call goes to: srv.URL is where the host sends it.
+	tok, err := tokens.Token(a.Type, app, server, srv.Origin(), decl.AudienceFor(), a.Scope, fresh)
 	if err != nil {
 		return srv, err
 	}

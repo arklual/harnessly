@@ -404,7 +404,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		if pkg.Manifest != nil && pkg.Manifest.Name != "" {
 			name = pkg.Manifest.Name
 		}
-		conn, err := appSignInConnection(r.Context(), mcpFor(d), name, decl)
+		conn, err := appSignInConnection(r.Context(), mcpFor(d), b.App, b.Server, name, decl)
 		if err != nil {
 			agent.Log("warn", "apps: sign-in to an app's server", agent.F{K: "app", V: b.App}, agent.F{K: "error", V: err.Error()})
 			secretJSON(w, http.StatusBadGateway, map[string]string{"error": mcpconn.Reason(err)})

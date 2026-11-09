@@ -1105,6 +1105,9 @@ type AppToken struct {
 	Exchange         apptoken.ExchangeConfig
 	ExchangeAudience string
 	ExchangeScope    string
+	// ExchangeAudiences are the provider audiences the hub exchanges for, each with the origin of the backend it may be
+	// sent to (HUB_APP_TOKEN_EXCHANGE_AUDIENCES=aud=https://host,…): an app gets no exchange for anything else.
+	ExchangeAudiences map[string]string
 }
 
 // On says whether the hub mints tokens.
@@ -1138,4 +1141,20 @@ func (c *Config) loadAppToken(get func(string) string, def func(string, string) 
 	c.AppToken.Exchange = x
 	c.AppToken.ExchangeAudience = def("HUB_APP_TOKEN_EXCHANGE_AUDIENCE", x.ClientID)
 	c.AppToken.ExchangeScope = get("HUB_APP_TOKEN_EXCHANGE_SCOPE")
+	c.AppToken.ExchangeAudiences = map[string]string{}
+	for _, pair := range strings.Split(get("HUB_APP_TOKEN_EXCHANGE_AUDIENCES"), ",") {
+		if pair = strings.TrimSpace(pair); pair == "" {
+			continue
+		}
+		aud, origin, ok := strings.Cut(pair, "=")
+		u, err := url.Parse(origin)
+		if !ok || aud == "" || err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.Path != "" {
+			bad("HUB_APP_TOKEN_EXCHANGE_AUDIENCES: %q is not audience=https://host[:port]", pair)
+			continue
+		}
+		c.AppToken.ExchangeAudiences[aud] = strings.ToLower(u.Scheme + "://" + u.Host)
+	}
+	if len(c.AppToken.ExchangeAudiences) == 0 {
+		bad("HUB_APP_TOKEN_EXCHANGE_URL needs HUB_APP_TOKEN_EXCHANGE_AUDIENCES: the audiences apps may get, each with its backend")
+	}
 }

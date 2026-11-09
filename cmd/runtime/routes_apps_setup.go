@@ -235,8 +235,8 @@ func appMCPProxyRoute(d deps, reg *apps.Registry) gate.Route {
 			}
 			if has && srv.Command == "" && srv.Auth != nil && srv.Auth.Type == apps.AuthOAuth {
 				// The app's own server the person signed in to by OAuth (auth: oauth): the connections' proxy signs the call.
-				conn, ok := ms.ByURL(srv.URL)
-				if !ok {
+				conn, ok := ms.ByOwner(appOwner(id, server))
+				if !ok || !sameServer(conn.URL, srv.URL) {
 					deny(w, http.StatusConflict, "signin-required")
 					return
 				}

@@ -22,14 +22,16 @@ kind, and the agent's MCP client does not either: the host adds the token to the
     "crm": {
       "type": "http",
       "url": "https://crm.internal.example/mcp",
-      "auth": { "type": "platform", "audience": "https://crm.internal.example" }
+      "auth": { "type": "platform" }
     }
   }
 }
 ```
 
-`audience` is optional: the server's origin (`https://host[:port]`) when left out. `scope` is passed to the identity
-provider for `oidc` and `oauth`. A server with `auth` (other than `secret`) carries no `Authorization` header of its own;
+A platform token's `aud` is always the server's own origin (`https://host[:port]`): an app cannot ask a token for
+another backend and have it sent to its own address. For `oidc`, `audience` names the identity provider's audience of
+your backend (the origin when left out), and the hub exchanges only the audiences its admin listed for that origin.
+`scope` is passed to the identity provider for `oidc` and `oauth`. A server with `auth` (other than `secret`) carries no `Authorization` header of its own;
 `harnessly app check` says so.
 
 ## The platform token
@@ -123,6 +125,7 @@ The hub's admin sets it up:
 | `HUB_APP_TOKEN_EXCHANGE_URL` | The provider's token endpoint |
 | `HUB_APP_TOKEN_EXCHANGE_CLIENT_ID`, `HUB_APP_TOKEN_EXCHANGE_CLIENT_SECRET` | The hub's client there (HTTP Basic) |
 | `HUB_APP_TOKEN_EXCHANGE_AUDIENCE` | The `aud` of the platform token the provider is handed; the client id when empty |
+| `HUB_APP_TOKEN_EXCHANGE_AUDIENCES` | Required. `audience=https://backend[:port]`, comma-separated: which provider audience may be sent to which backend. Anything else is refused (`auth_denied`) before the provider is asked |
 | `HUB_APP_TOKEN_EXCHANGE_SCOPE` | A scope asked by default |
 | `HUB_APP_TOKEN_EXCHANGE_SUBJECT_TOKEN_TYPE` | `urn:ietf:params:oauth:token-type:jwt` when empty |
 
@@ -145,7 +148,8 @@ remove the old one after 10 minutes.
 
 With `"auth": {"type": "oauth"}` the person signs in to your server itself, the way a connection does: the host finds
 the server's authorization server (MCP authorization), registers itself as a client, runs the code flow with PKCE in a
-top-level popup, and keeps the token in the safe. The sign-in shows in Settings → Connections, where the person can
+top-level popup, and keeps the token in the safe. The sign-in is the app's own: a connection the person made to the same
+address is never used for it, and it is used for nothing but this app's server. It shows in Settings → Connections, where the person can
 sign out; it is off for the person's other agents, which reach the server only through the app. Until the person signs
 in, calls answer `auth_required` with `error.signIn = {app, server}`, and the host offers «Войти».
 
@@ -165,6 +169,7 @@ The server's own words and its `WWW-Authenticate` stay in the machine's log, nev
 ## Rules the host keeps
 
 - No token reaches a view, the agent's context or a log: the host adds it to the request it makes.
-- A platform token lives 5 minutes (at most 10) and names one backend in `aud`; a backend must refuse any other.
+- A platform token lives 5 minutes (at most 10) and names in `aud` the server it is sent to; a backend must refuse any
+  other. A provider's token goes only to the backend the hub's admin listed for its audience.
 - A call that is refused is not repeated more than once with a fresh token.
 - The keys and the exchange client are the hub's; a machine holds none of them.

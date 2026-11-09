@@ -42,7 +42,10 @@ type AppTokenRequest struct {
 	App      string `json:"app"`
 	Server   string `json:"server,omitempty"`
 	Audience string `json:"audience"`
-	Scope    string `json:"scope,omitempty"`
+	// Origin is the origin of the server the token is sent to. A platform token's audience is it; an oidc audience must
+	// be one the hub's admin allowed for it.
+	Origin string `json:"origin"`
+	Scope  string `json:"scope,omitempty"`
 }
 
 // AppTokenAnswer is the token sealed to the machine, and when it expires (unix seconds).

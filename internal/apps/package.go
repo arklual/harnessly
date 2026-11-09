@@ -76,8 +76,10 @@ const (
 	AuthSecret = "secret"
 )
 
-// ServerAuth is how the host signs the person in to an app's remote server. Audience is the aud of a platform or oidc
-// token, the server's origin (https://host[:port]) when empty; Scope is asked of the provider for oidc and oauth. The
+// ServerAuth is how the host signs the person in to an app's remote server. A platform token's aud is always the
+// server's origin (https://host[:port]): an app cannot ask a token for another backend and send it to its own address.
+// Audience names the identity provider's audience for oidc, which the hub's admin must have allowed for that origin
+// (HUB_APP_TOKEN_EXCHANGE_AUDIENCES); the origin when empty. Scope is asked of the provider for oidc and oauth. The
 // view never sees a token of any kind: the host adds it to the calls it makes for the view and the agent.
 type ServerAuth struct {
 	Type     string `json:"type"`
@@ -85,11 +87,16 @@ type ServerAuth struct {
 	Scope    string `json:"scope,omitempty"`
 }
 
-// AudienceFor is the audience of the server's token: the declared one, or the origin of its url.
+// AudienceFor is the audience of the server's token: the origin of its url, or for oidc the declared one.
 func (s MCPServer) AudienceFor() string {
-	if s.Auth != nil && s.Auth.Audience != "" {
+	if s.Auth != nil && s.Auth.Type == AuthOIDC && s.Auth.Audience != "" {
 		return s.Auth.Audience
 	}
+	return s.Origin()
+}
+
+// Origin is the origin (scheme://host[:port]) of the server's url; "" for a server without one.
+func (s MCPServer) Origin() string {
 	u, err := url.Parse(s.URL)
 	if err != nil || u.Host == "" {
 		return ""
@@ -114,6 +121,9 @@ func authProblems(s MCPServer) []string {
 	}
 	if s.Command != "" || s.URL == "" {
 		out = append(out, "auth is for a remote server (url)")
+	}
+	if a.Type == AuthPlatform && a.Audience != "" && a.Audience != s.Origin() {
+		out = append(out, "a platform token's audience is the server's own origin ("+s.Origin()+"): drop auth.audience")
 	}
 	if a.Type != AuthSecret {
 		for k := range s.Headers {

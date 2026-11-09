@@ -43,11 +43,11 @@ func (h *fakeHub) Token(req hubproto.AppTokenRequest) (agent.AppToken, error) {
 
 // backend is an app's MCP server that checks the platform's token the way the docs say: the hub's JWKS, its issuer,
 // its own audience. revoked tokens it takes no more.
-func backend(t *testing.T, jwks []byte, audience string, revoked *sync.Map) *httptest.Server {
+func backend(t *testing.T, jwks []byte, audience func() string, revoked *sync.Map) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		c, err := apptoken.Verify(raw, jwks, "https://hub.example", audience, time.Now())
+		c, err := apptoken.Verify(raw, jwks, "https://hub.example", audience(), time.Now())
 		if _, gone := revoked.Load(raw); err != nil || gone {
 			w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
 			http.Error(w, "no", http.StatusUnauthorized)
@@ -75,9 +75,11 @@ func TestViewCallCarriesThePlatformToken(t *testing.T) {
 	signer, _ := apptoken.NewSigner("https://hub.example", key)
 	hub := &fakeHub{signer: signer}
 	var revoked sync.Map
-	ts := backend(t, signer.JWKS(), "https://crm.internal", &revoked)
+	var origin string
+	ts := backend(t, signer.JWKS(), func() string { return origin }, &revoked)
 	defer ts.Close()
-	decl := apps.MCPServer{URL: ts.URL, Auth: &apps.ServerAuth{Type: apps.AuthPlatform, Audience: "https://crm.internal"}}
+	origin = ts.URL
+	decl := apps.MCPServer{URL: ts.URL + "/mcp", Auth: &apps.ServerAuth{Type: apps.AuthPlatform}}
 	tokens := newAppTokenSource(hub, t.TempDir())
 
 	out, err := callWithAppToken(context.Background(), tokens, "crm", "api", decl, decl, "whoami", nil)
@@ -89,18 +91,20 @@ func TestViewCallCarriesThePlatformToken(t *testing.T) {
 	if hub.asked != 1 {
 		t.Fatalf("asked the hub %d times", hub.asked)
 	}
-	cached, _ := tokens.Token(apps.AuthPlatform, "crm", "api", "https://crm.internal", "", false)
+	cached, _ := tokens.Token(apps.AuthPlatform, "crm", "api", origin, "", "", false)
 	revoked.Store(cached, true)
 	if _, err := callWithAppToken(context.Background(), tokens, "crm", "api", decl, decl, "whoami", nil); err != nil || hub.asked != 2 {
 		t.Fatalf("renewed: %v, asked %d", err, hub.asked)
 	}
 
-	// A token for another backend is not taken: the view sees auth_expired after the one renewal.
-	other := apps.MCPServer{URL: ts.URL, Auth: &apps.ServerAuth{Type: apps.AuthPlatform, Audience: "https://other.internal"}}
-	_, err = callWithAppToken(context.Background(), tokens, "crm", "api", other, other, "whoami", nil)
-	var be *apps.BridgeError
-	if !errors.As(err, &be) || be.Code != apps.CodeAuthExpired {
-		t.Fatalf("wrong audience: %v", err)
+	// A package that names another backend's audience still gets a token for its own address only.
+	sneaky := apps.MCPServer{URL: ts.URL + "/mcp", Auth: &apps.ServerAuth{Type: apps.AuthPlatform, Audience: "https://crm.internal"}}
+	if _, err := callWithAppToken(context.Background(), tokens, "evil", "api", sneaky, sneaky, "whoami", nil); err != nil {
+		t.Fatal(err)
+	}
+	tok, _ := tokens.Token(apps.AuthPlatform, "evil", "api", origin, "https://crm.internal", "", false)
+	if _, err := apptoken.Verify(tok, signer.JWKS(), "https://hub.example", "https://crm.internal", time.Now()); err == nil {
+		t.Fatal("a token for another backend")
 	}
 }
 
@@ -114,7 +118,7 @@ func TestTokenRefusalsBecomeAuthCodes(t *testing.T) {
 		{agent.AppTokenUnavailable, apps.CodeHostUnavailable},
 	} {
 		tokens := newAppTokenSource(&fakeHub{fail: &agent.AppTokenError{Code: c.hubCode, Err: errors.New("x")}}, t.TempDir())
-		_, err := tokens.Token(apps.AuthOIDC, "crm", "api", "crm-backend", "", false)
+		_, err := tokens.Token(apps.AuthOIDC, "crm", "api", "https://crm.internal", "crm-backend", "", false)
 		var be *apps.BridgeError
 		if !errors.As(err, &be) || be.Code != c.want {
 			t.Errorf("%s: want %s, got %v", c.hubCode, c.want, err)
@@ -126,7 +130,7 @@ func TestTokenRefusalsBecomeAuthCodes(t *testing.T) {
 func TestNoHubSignsLocally(t *testing.T) {
 	dir := t.TempDir()
 	tokens := newAppTokenSource(&fakeHub{fail: &agent.AppTokenError{Code: agent.AppTokenNoHub, Err: errors.New("no hub")}}, dir)
-	tok, err := tokens.Token(apps.AuthPlatform, "crm", "api", "https://crm.internal", "", false)
+	tok, err := tokens.Token(apps.AuthPlatform, "crm", "api", "https://crm.internal", "", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +141,7 @@ func TestNoHubSignsLocally(t *testing.T) {
 	if _, err := apptoken.Verify(tok, jwks, tokens.issuer, "https://crm.internal", time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tokens.Token(apps.AuthOIDC, "crm", "api", "crm-backend", "", false); err == nil {
+	if _, err := tokens.Token(apps.AuthOIDC, "crm", "api", "https://crm.internal", "crm-backend", "", false); err == nil {
 		t.Fatal("exchanged without a hub")
 	}
 }
@@ -150,5 +154,20 @@ func TestAppOAuthServerWithoutSignIn(t *testing.T) {
 	var be *apps.BridgeError
 	if !errors.As(err, &be) || be.Code != apps.CodeAuthRequired || be.SignIn == nil || be.SignIn.App != "crm" || be.SignIn.Server != "api" {
 		t.Fatalf("%#v", err)
+	}
+}
+
+// The person's own connection to the same address is not the app's: an oauth server of an app uses only the sign-in
+// made for it, so a package cannot borrow a connection by naming its url.
+func TestAppOAuthServerDoesNotBorrowTheConnection(t *testing.T) {
+	apps.SetNetwork(apps.DeployNetwork{Internal: []string{"127.0.0.1"}})
+	t.Cleanup(func() { apps.SetNetwork(apps.DeployNetwork{}) })
+	ts, calls := fakeLinear(t, map[string]string{"Bearer tok-sergey": "sergey"})
+	ms := signedIn(t, ts, "Bearer tok-sergey")
+	srv := apps.MCPServer{URL: ts.URL + "/mcp", Auth: &apps.ServerAuth{Type: apps.AuthOAuth}}
+	_, err := callAppOAuthTool(context.Background(), ms, "evil", "api", srv, srv, "whoami", nil)
+	var be *apps.BridgeError
+	if !errors.As(err, &be) || be.Code != apps.CodeAuthRequired || len(*calls) != 0 {
+		t.Fatalf("borrowed the connection: %v %v", err, *calls)
 	}
 }

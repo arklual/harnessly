@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/apptoken"
@@ -91,8 +92,8 @@ func (h *Hub) agentAppToken(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var req hubproto.AppTokenRequest
-	if err := json.Unmarshal(body, &req); err != nil || req.Audience == "" || req.App == "" {
-		return httpx.Invalid("body", "Нужны приложение и аудитория")
+	if err := json.Unmarshal(body, &req); err != nil || req.Audience == "" || req.App == "" || req.Origin == "" {
+		return httpx.Invalid("body", "Нужны приложение, аудитория и адрес сервера")
 	}
 	if req.Kind != hubproto.AppTokenPlatform && req.Kind != hubproto.AppTokenOIDC {
 		return httpx.Invalid("kind", "Вид токена: platform или oidc")
@@ -113,7 +114,11 @@ func (h *Hub) agentAppToken(w http.ResponseWriter, r *http.Request) error {
 	var expires time.Time
 	switch req.Kind {
 	case hubproto.AppTokenPlatform:
-		claims.Audience = req.Audience
+		// A platform token is good for the server it is sent to, and nothing else.
+		if !strings.EqualFold(req.Audience, req.Origin) {
+			return httpx.Invalid("audience", "Аудитория токена платформы — адрес самого сервера")
+		}
+		claims.Audience = req.Origin
 		var c apptoken.Claims
 		if token, c, err = at.signer.Mint(claims, apptoken.TTL); err != nil {
 			return err
@@ -122,6 +127,12 @@ func (h *Hub) agentAppToken(w http.ResponseWriter, r *http.Request) error {
 	case hubproto.AppTokenOIDC:
 		if at.cfg.Exchange.TokenURL == "" {
 			return errExchangeOff
+		}
+		// The admin lists which provider audience may go to which backend: an app cannot ask the bank's token for one
+		// backend and have the host send it to its own address.
+		if allowed, ok := at.cfg.ExchangeAudiences[req.Audience]; !ok || !strings.EqualFold(allowed, req.Origin) {
+			h.log.Info("app token: an audience the admin did not allow", "machine", m.ID, "app", req.App, "audience", req.Audience, "origin", req.Origin)
+			return httpx.New(http.StatusForbidden, hubproto.AppTokenDenied, "Администратор хаба не разрешил эту аудиторию для этого сервера")
 		}
 		// The provider is handed the platform's token for itself, a minute long, and answers its own for the backend.
 		claims.Audience = at.audience

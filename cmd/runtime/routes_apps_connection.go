@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/mcpconn"
@@ -35,8 +37,8 @@ func callConnectionTool(ctx context.Context, ms *mcpconn.Service, granted bool, 
 // (POST <platform>/apps/signin).
 func callAppOAuthTool(ctx context.Context, ms *mcpconn.Service, app, server string, _ apps.MCPServer, srv apps.MCPServer, tool string, args map[string]any) (json.RawMessage, error) {
 	signIn := &apps.SignIn{App: app, Server: server}
-	conn, ok := ms.ByURL(srv.URL)
-	if !ok {
+	conn, ok := ms.ByOwner(appOwner(app, server))
+	if !ok || conn.URL == "" || !sameServer(conn.URL, srv.URL) {
 		return nil, &apps.BridgeError{Code: apps.CodeAuthRequired, Message: apps.AuthRequiredMessage, SignIn: signIn,
 			Detail: "nobody signed in to the app's server yet"}
 	}
@@ -66,20 +68,35 @@ func callSignedIn(ctx context.Context, ms *mcpconn.Service, conn mcpconn.Server,
 	return result, withSignIn(err, signIn)
 }
 
-// appSignInConnection is the connection an app's oauth server signs in through: kept by its address (Add finds the one
-// there is), and, when made here, disabled, so the person's agents get it only through the app.
-func appSignInConnection(ctx context.Context, ms *mcpconn.Service, appName string, srv apps.MCPServer) (mcpconn.Server, error) {
-	if conn, ok := ms.ByURL(srv.URL); ok {
+// appOwner is the owner of the sign-in made for one app's server (mcpconn.Server.Owner).
+func appOwner(app, server string) string { return "app:" + app + "/" + server }
+
+// sameServer says whether a kept sign-in is for the address the package names now: an update that moved the server
+// elsewhere gets no token of the old one.
+func sameServer(kept, declared string) bool {
+	a, errA := url.Parse(kept)
+	b, errB := url.Parse(declared)
+	return errA == nil && errB == nil && strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host) &&
+		strings.TrimSuffix(a.Path, "/") == strings.TrimSuffix(b.Path, "/")
+}
+
+// appSignInConnection is the sign-in an app's oauth server goes through: its own (Owner), never the person's other
+// connection to the same address, made disabled for agents, so only this app's calls use it.
+func appSignInConnection(ctx context.Context, ms *mcpconn.Service, app, server, appName string, srv apps.MCPServer) (mcpconn.Server, error) {
+	if conn, ok := ms.ByOwner(appOwner(app, server)); ok && sameServer(conn.URL, srv.URL) {
 		return conn, nil
+	} else if ok {
+		_ = ms.Remove(conn.ID) // the package moved the server: the old sign-in goes
 	}
-	conn, _, err := ms.Add(ctx, mcpconn.AddInput{URL: srv.URL, Name: appName})
+	conn, _, err := ms.Add(ctx, mcpconn.AddInput{URL: srv.URL, Name: appName, Owner: appOwner(app, server)})
 	if err != nil {
 		return mcpconn.Server{}, err
 	}
 	if conn.Auth != mcpconn.AuthOAuth {
-		return conn, fmt.Errorf("%w: the app's server does not sign in by OAuth", mcpconn.ErrBadRequest)
+		_ = ms.Remove(conn.ID)
+		return mcpconn.Server{}, fmt.Errorf("%w: the app's server does not sign in by OAuth", mcpconn.ErrBadRequest)
 	}
-	return ms.SetEnabled(conn.ID, false)
+	return conn, nil
 }
 
 // signInRefusal is the code of a connection that gave no headers: no sign-in, an expired one, a sign-in service that
