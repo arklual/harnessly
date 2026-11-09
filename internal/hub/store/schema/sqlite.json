@@ -5225,6 +5225,188 @@
           ]
         }
       ]
+    },
+    "vault_audit": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "person_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "entry_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "origin",
+          "type": "TEXT"
+        },
+        {
+          "name": "action",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "actor",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "agent_key",
+          "type": "TEXT"
+        },
+        {
+          "name": "outcome",
+          "type": "TEXT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "vault_audit_person",
+          "columns": [
+            "person_id",
+            "at"
+          ]
+        }
+      ]
+    },
+    "vault_entries": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "owner_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "shared",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "origin",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "login",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "label",
+          "type": "TEXT"
+        },
+        {
+          "name": "key_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "nonce",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "secret",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "last_used_at",
+          "type": "BIGINT"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "vault_entries_origin",
+          "columns": [
+            "origin"
+          ]
+        },
+        {
+          "name": "vault_entries_personal",
+          "unique": true,
+          "columns": [
+            "owner_id",
+            "origin",
+            "login"
+          ]
+        },
+        {
+          "name": "vault_entries_shared",
+          "unique": true,
+          "columns": [
+            "origin",
+            "login"
+          ]
+        }
+      ]
+    },
+    "vault_grants": {
+      "columns": [
+        {
+          "name": "entry_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "person_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "agent_key",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "granted_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "expires_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "entry_id",
+        "person_id",
+        "agent_key"
+      ]
     }
   }
 }

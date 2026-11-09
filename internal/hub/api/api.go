@@ -50,6 +50,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/switches"
 	"github.com/ly-solutions/harnessly/internal/hub/ticket"
 	"github.com/ly-solutions/harnessly/internal/hub/usage"
+	"github.com/ly-solutions/harnessly/internal/hub/vaultsvc"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/secrets"
 	"github.com/ly-solutions/harnessly/internal/secrets/vaultkv"
@@ -367,6 +368,14 @@ func New(o Options) (*Hub, error) {
 	var appsView storehub.AppsViewer
 	if err := h.newStore(o); err != nil {
 		return nil, err
+	}
+	if cfg.VaultKeys != "" {
+		// The hub's central password safe (docs/hub/vault.md); without HUB_VAULT_KEYS the page's /vault calls go to a machine as before.
+		if kr, err := vaultsvc.ParseKeys(cfg.VaultKeys); err != nil {
+			log.Warn("the password safe is off: HUB_VAULT_KEYS is not valid", "error", err)
+		} else {
+			px.UseVault(vaultsvc.New(db, vaultsvc.Config{Keyring: kr, SharedMembers: vaultsvc.Emails(cfg.VaultSharedMembers), SharedEditors: vaultsvc.Emails(cfg.VaultSharedEditors)}, log, o.Now))
+		}
 	}
 	if h.Store != nil {
 		px.UseUploads(h.Store)
