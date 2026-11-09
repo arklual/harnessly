@@ -328,25 +328,11 @@ func (s *Store) machine(ctx context.Context, id string) (store.Machine, error) {
 
 // authorize is the store's Authorizer: a live session of a machine that is still in the space it names.
 func (s *Store) authorize(r *http.Request, coll string) (filestore.Access, error) {
-	tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok {
-		return filestore.Access{}, filestore.ErrUnauthorized
-	}
-	machineID, spaceID, ok := s.verify(tok)
-	if !ok {
-		return filestore.Access{}, filestore.ErrUnauthorized
-	}
-	m, err := s.machine(r.Context(), machineID)
-	if errors.Is(err, store.ErrNotFound) {
-		return filestore.Access{}, filestore.ErrUnauthorized
-	}
+	m, err := s.sessionMachine(r)
 	if err != nil {
 		return filestore.Access{}, err
 	}
-	if m.RevokedAt != nil || m.DisabledAt != nil || m.SpaceID != spaceID {
-		return filestore.Access{}, filestore.ErrUnauthorized
-	}
-	acc := filestore.Access{Member: memberName(m), Room: s.Room(spaceID, coll)}
+	acc := filestore.Access{Member: memberName(m), Room: s.Room(m.SpaceID, coll)}
 	if coll == filestore.KindDesign && s.design != nil {
 		if err := s.filter(r.Context(), m, &acc); err != nil {
 			return filestore.Access{}, err
@@ -358,6 +344,42 @@ func (s *Store) authorize(r *http.Request, coll string) (filestore.Access, error
 		}
 	}
 	return acc, nil
+}
+
+// sessionMachine is the machine of a live store session that is still in the space the session names.
+func (s *Store) sessionMachine(r *http.Request) (store.Machine, error) {
+	tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		return store.Machine{}, filestore.ErrUnauthorized
+	}
+	machineID, spaceID, ok := s.verify(tok)
+	if !ok {
+		return store.Machine{}, filestore.ErrUnauthorized
+	}
+	m, err := s.machine(r.Context(), machineID)
+	if errors.Is(err, store.ErrNotFound) {
+		return store.Machine{}, filestore.ErrUnauthorized
+	}
+	if err != nil {
+		return store.Machine{}, err
+	}
+	if m.RevokedAt != nil || m.DisabledAt != nil || m.SpaceID != spaceID {
+		return store.Machine{}, filestore.ErrUnauthorized
+	}
+	return m, nil
+}
+
+// SessionMachine is the machine whose live store session the request carries, and the person who made it (the journal
+// of the move of its data, internal/hub/migration): 401 without one.
+func (s *Store) SessionMachine(r *http.Request) (machineID, ownerID string, err error) {
+	m, err := s.sessionMachine(r)
+	if errors.Is(err, filestore.ErrUnauthorized) {
+		return "", "", httpx.New(http.StatusUnauthorized, "unauthorized", "Нет сессии store")
+	}
+	if err != nil {
+		return "", "", err
+	}
+	return m.ID, m.CreatedBy, nil
 }
 
 // PersonName is the name of a person's user areas in the apps collection: not their id, which a file name would show

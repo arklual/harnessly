@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The hub keeps the journal of the move of the machines' own data into its store (HRN-883, `docs/migrations`): one row
+  per machine × kind × object with its state, error code and attempts (migration 0034). A machine reports with its
+  store session (`POST /store/migration/v1/report`); a person who may open the machine reads how far it is and asks to
+  retry or skip the failed objects (`/api/machines/<id>/migration`, `…/retry`, `…/skip`). A verified upload becomes its
+  person's in the hub, as one the page put there. `hub doctor` lists every machine's move and, for each failed code,
+  its cause and fix from `docs/migrations/0001-data-to-hub.md`, which the binary carries (`harnessly docs`, self-host).
+  The capability `migration` says the hub has the journal.
+
 ### Fixed
 
 - A chat backfilled to the cluster brings the steps of every turn, not only of its newest three: a walk reads pages

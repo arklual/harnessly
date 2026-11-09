@@ -3052,6 +3052,128 @@
         }
       ]
     },
+    "migration_objects": {
+      "columns": [
+        {
+          "name": "machine_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "migration",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "object",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "sha256",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "size",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "code",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "error",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "attempts",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "asked",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "changed_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "machine_id",
+        "migration",
+        "kind",
+        "object"
+      ],
+      "indexes": [
+        {
+          "name": "migration_objects_state",
+          "columns": [
+            "machine_id",
+            "migration",
+            "state"
+          ]
+        }
+      ]
+    },
+    "migration_runs": {
+      "columns": [
+        {
+          "name": "machine_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "migration",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "version",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "total",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "started_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "changed_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "finished_at",
+          "type": "bigint"
+        }
+      ],
+      "primaryKey": [
+        "machine_id",
+        "migration"
+      ]
+    },
     "offline_prompts": {
       "columns": [
         {

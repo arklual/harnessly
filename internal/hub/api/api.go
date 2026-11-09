@@ -33,6 +33,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/link"
 	"github.com/ly-solutions/harnessly/internal/hub/machines"
 	"github.com/ly-solutions/harnessly/internal/hub/mail"
+	"github.com/ly-solutions/harnessly/internal/hub/migration"
 	"github.com/ly-solutions/harnessly/internal/hub/mrsource"
 	"github.com/ly-solutions/harnessly/internal/hub/orgs"
 	"github.com/ly-solutions/harnessly/internal/hub/provider"
@@ -141,6 +142,9 @@ type Hub struct {
 	appTokens *appTokens
 	// Store keeps the spaces' collections the machines sync with (docs/hub/store.md); nil when HUB_STORE=off.
 	Store *storehub.Store
+	// Migration is the journal of the move of the machines' data into the store (docs/migrations, HRN-883); nil with
+	// the store off.
+	Migration *migration.Service
 
 	cfg     *config.Config
 	db      *store.DB
@@ -357,6 +361,7 @@ func New(o Options) (*Hub, error) {
 	}
 	if h.Store != nil {
 		px.UseUploads(h.Store)
+		h.Migration = migration.NewService(migration.New(h.db, o.Now), h.Auth, h.Store.SessionMachine, h.mayOpenMachine)
 		// HRN-881: guest links read their projects from the store, put into folders of the hub; no machine takes part.
 		if DesignView != nil {
 			if v := DesignView(h.Store, cfg.DataDir, o.Workspace, log); v != nil {
@@ -419,6 +424,7 @@ func New(o Options) (*Hub, error) {
 	}
 	if h.Store != nil {
 		h.Store.Mount(mux)
+		h.Migration.Mount(mux)
 	}
 	if c := h.Registry.Cluster(); c != nil {
 		mux.Handle("/internal/replica/v1/", c.Handler())
