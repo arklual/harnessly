@@ -287,7 +287,7 @@ const SmartNoticeHost = ({
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const now = useTick(notices.length > 0 || codes.asks.length > 0 || machineNotices.length > 0);
 
-  const byId = useMemo(() => new Map((convs ?? []).map((c) => [c.id, c])), [convs]);
+  const byId = useMemo(() => new Map<string, Conversation>((convs ?? []).map((c) => [c.id, c])), [convs]);
   const items = useMemo(
     () =>
       settings.cards
