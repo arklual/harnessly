@@ -26,12 +26,10 @@ interface Row {
 const rows: Row[] = [];
 const record = (r: Row) => {
   rows.push(r);
-  test
-    .info()
-    .annotations.push({
-      type: r.ok ? 'ok' : 'FAIL',
-      description: `${r.who} · ${r.screen} · ${r.action}${r.detail ? ` — ${r.detail}` : ''}`,
-    });
+  test.info().annotations.push({
+    type: r.ok ? 'ok' : 'FAIL',
+    description: `${r.who} · ${r.screen} · ${r.action}${r.detail ? ` — ${r.detail}` : ''}`,
+  });
 };
 
 test.describe.configure({ mode: 'serial' });
