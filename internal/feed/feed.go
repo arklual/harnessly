@@ -317,6 +317,20 @@ func (f *Feed) Entry(id string) (wire.Entry, bool) {
 // Messages calls fn with each of the person's messages and the agent's answers (user and say entries), oldest first.
 func (f *Feed) Messages(fn func(wire.Entry)) {
 	f.ensure()
+	f.held(fn)
+}
+
+// Held is Messages over what the feed holds now, without reading a released feed again or counting a use: a look the
+// actor makes by itself on the clock must not keep an idle chat's transcript in memory (HRN-901). False when released.
+func (f *Feed) Held(fn func(wire.Entry)) bool {
+	if f.rel != nil {
+		return false
+	}
+	f.held(fn)
+	return true
+}
+
+func (f *Feed) held(fn func(wire.Entry)) {
 	for _, e := range f.b.entries {
 		if e.T == wire.EntryUser || e.T == wire.EntrySay {
 			fn(e)
