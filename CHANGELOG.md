@@ -259,6 +259,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A restart no longer loses the runtime's `RUNTIME_*` settings (HRN-914). `install.sh` keeps the `RUNTIME_*` variables
+  it was given in `~/.config/harnessly/env` (before, only the first start, which inherited them from the installer's
+  shell, had them) and passes them to the launchd job; the hub machine's installer keeps the lines added to
+  `runtime.env` and `agent.env` instead of rewriting the files. `RUNTIME_PREVIEW_DOMAIN` (and `RUNTIME_PREVIEW_ID`)
+  name the preview slots' origins `https://s<n>-<id>.<domain>` when no explicit list is given, the same on every start.
+  `harnessly doctor preview` and the machine check `preview_dns` say when those names do not resolve (NXDOMAIN).
 - A new Sinopia project takes a brief of up to 20,000 characters, not 4,000: a dictated brief ran past the old bound
   and the person saw a bare «brief: too long». A longer one is refused in their words, with a hint to attach the text as
   a file (HRN-866).
