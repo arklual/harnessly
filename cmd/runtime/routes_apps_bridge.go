@@ -94,7 +94,11 @@ func bridgeRefused(err error) (int, any) {
 		if be.SignIn != nil {
 			return status, map[string]any{"error": be.Code, "message": be.Message, "signIn": be.SignIn}
 		}
-		return status, map[string]string{"error": be.Code, "message": be.Message}
+		body := map[string]string{"error": be.Code, "message": be.Message}
+		if be.Hint != "" {
+			body["hint"] = be.Hint
+		}
+		return status, body
 	case errors.Is(err, apps.ErrNotInstalled):
 		return http.StatusNotFound, map[string]string{"error": "not-found"}
 	case errors.Is(err, apps.ErrUnknownMethod), errors.Is(err, apps.ErrStorageArgs):

@@ -4,6 +4,7 @@
   "order": 60,
   "pages": [
     "README.md",
+    "closed-network.md",
     "own-docs.md",
     "../getting-started.md",
     "../deploy.md",
