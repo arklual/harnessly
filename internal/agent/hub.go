@@ -432,7 +432,8 @@ func (h *hub) hello() hubproto.Hello {
 	if h.usage != nil {
 		features = append(features, hubproto.FeatureUsage)
 	}
-	features = append(features, hubproto.FeatureEnvironment)
+	// The organization's rule for apps rides on env.set; the runtime reads it from the list's file (HRN-915).
+	features = append(features, hubproto.FeatureEnvironment, hubproto.FeatureEnvAppsConsent)
 	// The runtime ships in the same release and does the setup; an own link takes it only under the policy's `setup`.
 	offered := h.setupOffered()
 	if offered {

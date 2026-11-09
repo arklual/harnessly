@@ -3043,6 +3043,10 @@
           "name": "created_at",
           "type": "BIGINT",
           "notNull": true
+        },
+        {
+          "name": "apps_consent",
+          "type": "TEXT"
         }
       ],
       "primaryKey": [
