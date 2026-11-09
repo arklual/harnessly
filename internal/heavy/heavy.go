@@ -31,7 +31,7 @@ import (
 const ExitBusy = 75
 
 // Tools are the names harnessly puts a launcher under.
-var Tools = []string{"go", "vitest", "playwright", "tsc", "eslint", "npx"}
+var Tools = []string{"go", "vitest", "playwright", "tsc", "eslint", "npx", "npm", "pnpm"}
 
 // Marker is in every launcher harnessly writes; a file carrying it is never taken for the real tool.
 const Marker = "harnessly heavy"
@@ -293,9 +293,11 @@ func Heavy(tool string, args []string) bool {
 		}
 		return false
 	case "vitest", "tsc", "eslint":
-		return true
+		return !watching(args)
 	case "playwright":
 		return len(args) > 0 && args[0] == "test"
+	case "npm", "pnpm":
+		return npmCall(tool, args)
 	case "npx":
 		for i := 0; i < len(args); i++ {
 			a := args[i]
@@ -326,6 +328,72 @@ func Heavy(tool string, args []string) bool {
 }
 
 // onlyInfo is a call that asks for a version or the help.
+// watching is a call that keeps running (vitest watch, tsc -w): it would hold a slot for good, so it takes none.
+func watching(args []string) bool {
+	for _, a := range args {
+		switch a {
+		case "--watch", "-w", "watch", "dev", "--watchAll":
+			return true
+		}
+	}
+	return false
+}
+
+// heavyScripts are the package scripts that take a slot under npm and pnpm: test, test:unit, lint, build:web…
+var heavyScripts = map[string]bool{"test": true, "vitest": true, "playwright": true, "tsc": true, "eslint": true,
+	"lint": true, "build": true, "check": true}
+
+func heavyScript(name string) bool {
+	base, _, _ := strings.Cut(name, ":")
+	return heavyScripts[base]
+}
+
+// npmCall is `npm …` and `pnpm …`: a script of the list (npm test, npm run lint, pnpm build) or a tool of the list
+// (npm exec vitest, pnpm dlx tsc, pnpm vitest).
+func npmCall(tool string, args []string) bool {
+	valued := map[string]bool{"--prefix": true, "-w": true, "--workspace": true, "-C": true, "--dir": true, "--filter": true,
+		"-F": true, "--loglevel": true}
+	var words []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			words = append(words, args[i+1:]...)
+			break
+		}
+		if valued[a] {
+			i++
+			continue
+		}
+		if strings.HasPrefix(a, "-") {
+			continue
+		}
+		words = append(words, args[i:]...)
+		break
+	}
+	if len(words) == 0 {
+		return false
+	}
+	rest := words[1:]
+	switch words[0] {
+	case "test", "t", "tst":
+		return !watching(rest)
+	case "run", "run-script", "rum", "urn":
+		for i, a := range rest {
+			if a == "--" || !strings.HasPrefix(a, "-") {
+				if a == "--" {
+					return false
+				}
+				return heavyScript(a) && !watching(rest[i+1:])
+			}
+		}
+		return false
+	case "exec", "x", "dlx":
+		return Heavy("npx", rest)
+	}
+	// pnpm runs a script or a local tool by its bare name.
+	return tool == "pnpm" && heavyScript(words[0]) && !watching(rest)
+}
+
 func onlyInfo(args []string) bool {
 	if len(args) == 0 {
 		return false
@@ -619,9 +687,9 @@ func record(dir string, now time.Time, tool, outcome string, waited time.Duratio
 const HelpText = `harnessly heavy — heavy checks share the machine
 
 The machine is shared: other agents and people's chats run on it. harnessly puts launchers named go, vitest,
-playwright, tsc, eslint and npx on your PATH. A light call (go env, go list, tsc --version) runs at once. A heavy
-one (go build/test/vet/install, vitest, playwright test, tsc, eslint, npx of those) takes one of the machine's
-few slots, runs gently (nice, ionice, GOMAXPROCS=2, -p=2), and waits when they are all taken.
+playwright, tsc, eslint, npx, npm and pnpm on your PATH. A light call (go env, npm install, tsc --version) runs at
+once. A heavy one (go build/test/vet/install, vitest, playwright test, tsc, eslint, npx of those, npm test, npm run
+lint/build/check) takes one of the machine's few slots, runs gently (nice, ionice, GOMAXPROCS=2, -p=2), and waits when they are all taken.
 
 When it says the machine is busy (exit 75), do not run the command again: go on without the check, or leave
 the full run to CI. Check in one batch at the end of a task, and only the package or test you changed.
