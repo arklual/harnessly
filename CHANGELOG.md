@@ -34,6 +34,12 @@ All notable changes to this project are documented here. The format follows
   first machine are the person's own machines; an administered machine is named under `others` and shows its own list
   only when picked. `POST /api/machines/{id}/owner` hands a machine registered by an admin to the member it is for,
   with its copied chats (#57, HRN-890).
+- A link of a connection or of the documents provider opens natively before the remote browser is considered: an issue
+  in the task tab through its own connection (two trackers with one key on different hosts no longer mix; the key keeps
+  its case and hyphens), a wiki page in a safe reader, a document or board by the provider's embed address. A
+  documents adapter may declare the new `resolve` capability to tell documents from boards; one without it behaves as
+  before. A refused sign-in shows a "Connect" action and an unembeddable provider "Open original link", never a
+  silently started Chrome. Click, context menu and `harnessly open` agree (GitHub #60, HRN-890).
 - The agent asks the runtime for its chat list again (after 30 s, doubling up to 5 min) while none came: a runtime
   too busy to make the list in its budget answered nothing, and the backfill to the cluster waited for the next link
   — chats stayed not caught up for an hour and more on a loaded machine (HRN-879).
