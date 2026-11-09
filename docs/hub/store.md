@@ -102,6 +102,7 @@ The store reuses the hub's database and bucket settings and has none of its own 
 | `HUB_STORE` | `on` | `off`: no store, no capability, no routes; machines keep their data as before |
 | `HUB_STORE_DIR` | `<HUB_DATA_DIR>/store` | the SQLite databases and, without S3, the blobs |
 | `HUB_STORE_DATABASE_URL` | the hub's database | another database for the revisions, `sqlite:///folder` or `postgres://…`. A Postgres named here is read in the layout of a design-sync center (`ds_rooms`, `r_*`) |
+| `HUB_STORE_S3_ENDPOINT` | not set | a bucket of the store's own, with `HUB_STORE_S3_REGION`, `HUB_STORE_S3_BUCKET`, `HUB_STORE_S3_PREFIX`, `HUB_STORE_S3_ACCESS_KEY`, `HUB_STORE_S3_SECRET_KEY` (path style): a design-sync center's blobs, while the hub's other files stay on its disk |
 | `HUB_STORE_S3_BUCKET` | `HUB_S3_BUCKET` | another bucket of the same S3 for the blobs |
 | `HUB_STORE_S3_PREFIX` | `<HUB_S3_PREFIX>store/` | where in the bucket the blobs are; a blob is `<prefix>rooms/<room>/blobs/<sha[:2]>/<sha>` |
 | `HUB_STORE_LEGACY_SPACE` | not set | a space's slug: its library is the room `design` itself, the one a design-sync center kept |
@@ -111,8 +112,9 @@ The store reuses the hub's database and bucket settings and has none of its own 
 ## An existing design-sync center
 
 A hub opens the database and the bucket of a design-sync center as they are, without moving a file: point
-`HUB_STORE_DATABASE_URL` at its Postgres, `HUB_STORE_S3_BUCKET` and `HUB_STORE_S3_PREFIX` at its blobs, and name the
-space whose library it was in `HUB_STORE_LEGACY_SPACE`. The center keeps working beside the hub; the leases of its rooms
+`HUB_STORE_DATABASE_URL` at its Postgres, `HUB_STORE_S3_*` at its blobs (`HUB_STORE_S3_ENDPOINT` and the center's keys
+when the hub keeps its own files on disk), and name the space whose library it was in `HUB_STORE_LEGACY_SPACE`. The
+schema (`ds_rooms`, `r_*`, the same tables and the `design_sync` notify channel) and the blob keys are design-sync 0.7's. The center keeps working beside the hub; the leases of its rooms
 are the same. The center's own tokens and members are not read: a machine reaches the store with its hub key.
 
 ## Backup, collection, moving
