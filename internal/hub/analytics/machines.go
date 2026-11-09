@@ -35,6 +35,11 @@ func (s *Service) machinesList(w http.ResponseWriter, r *http.Request, p *auth.P
 	ctx := r.Context()
 	st := s.db.S()
 	x, err := s.orgScope(ctx, st, p, r, authz.View)
+	if isForbiddenScope(err) {
+		// A member without a role sees the machines of the tenants they are in that are open to them: the list of
+		// the member's own screen (the access list below still hides the rest).
+		x, err = s.memberScope(ctx, st, p, r)
+	}
 	if err != nil {
 		return err
 	}

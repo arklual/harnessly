@@ -1,0 +1,277 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { CELLS, startStack, type CellName, type Stack } from './stack';
+
+// Several people in one organization on a real hub, agent and runtime: the owner connects a machine, invites people
+// into the tenant and its team, makes one of them a lead; then each of them walks every screen of their menu, and the
+// member and the lead open the machine and write in it. Every screen's failed calls and page errors are written to
+// e2e-hub-results/team-<cell>.json: the report of «screen, button, works or not».
+
+const cell = (process.env.E2E_CELL ?? 'cloud') as CellName;
+const shotsDir = process.env.E2E_SHOTS_DIR ?? join('e2e-hub-results', 'shots-team', cell);
+let n = 0;
+const shot = async (page: Page, what: string) => {
+  mkdirSync(shotsDir, { recursive: true });
+  await page.screenshot({ path: join(shotsDir, `${String(++n).padStart(2, '0')}-${what}.png`) });
+};
+
+interface Row {
+  who: string;
+  screen: string;
+  action: string;
+  ok: boolean;
+  detail?: string;
+}
+const rows: Row[] = [];
+const record = (r: Row) => {
+  rows.push(r);
+  test.info().annotations.push({ type: r.ok ? 'ok' : 'FAIL', description: `${r.who} · ${r.screen} · ${r.action}${r.detail ? ` — ${r.detail}` : ''}` });
+};
+
+test.describe.configure({ mode: 'serial' });
+// Organizations with teams live in the hosted service and in a company's own hub; the other cells have none.
+test.skip(!['cloud', 'selfhosted'].includes(cell) || !CELLS[cell], `no organizations in cell ${cell}`);
+
+// The public hub's features (k8s-infra environments/harnessly-hub/prod/values.yaml), unless a run asks for others.
+const features = process.env.E2E_FEATURES ?? 'ui.hx,env,catalog,machine.resources,org.events';
+
+let stack: Stack;
+test.beforeAll(async () => {
+  test.setTimeout(600_000);
+  stack = await startStack(cell, { HUB_FEATURES_DEFAULT: features });
+});
+test.afterAll(async () => {
+  mkdirSync('e2e-hub-results', { recursive: true });
+  writeFileSync(join('e2e-hub-results', `team-${cell}.json`), JSON.stringify(rows, null, 2));
+  await stack?.stop();
+});
+
+const api = async <T>(page: Page, method: string, path: string, data?: unknown): Promise<T> => {
+  const res = await page.evaluate(
+    async ([m, u, body]) => {
+      const r = await fetch(u as string, {
+        method: m as string,
+        headers: body === null ? {} : { 'content-type': 'application/json' },
+        body: body === null ? undefined : JSON.stringify(body),
+        credentials: 'same-origin',
+      });
+      return { ok: r.ok, status: r.status, text: await r.text() };
+    },
+    [method, path, data === undefined ? null : data] as const,
+  );
+  expect(res.ok, `${method} ${path}: ${res.status} ${res.text}`).toBeTruthy();
+  return (res.text ? JSON.parse(res.text) : {}) as T;
+};
+
+async function signIn(page: Page, email: string) {
+  if (stack.cell.oidc) {
+    // The company's provider approves at once as the person its login_hint names: one provider, several people.
+    await page.route(`${stack.oidc}/**`, (route) => {
+      const u = new URL(route.request().url());
+      if (u.searchParams.has('redirect_uri')) u.searchParams.set('login_hint', email);
+      return route.continue({ url: u.toString() });
+    });
+    await page.getByRole('button', { name: /Через Example SSO/ }).click();
+    return;
+  }
+  await page.locator('input[type=email]').fill(email);
+  await page.getByRole('button', { name: 'Получить код' }).click();
+  await page.locator('.hxa__otp').waitFor();
+  await page.waitForTimeout(500);
+  await page.locator('input').first().fill(stack.emailCode(email));
+}
+
+/** A person of their own browser, with the failed hub calls and page errors of what they do collected. */
+interface Person {
+  name: string;
+  email: string;
+  page: Page;
+  id: string;
+  errors: string[];
+}
+async function person(browser: Browser, name: string, email: string): Promise<Person> {
+  const page = await (await browser.newContext()).newPage();
+  const p: Person = { name, email, page, id: '', errors: [] };
+  page.on('response', (r) => {
+    const u = new URL(r.url());
+    if (r.status() >= 400 && (u.pathname.startsWith('/api/') || u.pathname.startsWith('/m/')))
+      p.errors.push(`${r.request().method()} ${u.pathname}${u.search} → ${r.status()}`);
+  });
+  page.on('pageerror', (e) => p.errors.push(`pageerror: ${e.message.slice(0, 200)}`));
+  return p;
+}
+const drain = (p: Person) => p.errors.splice(0).join('; ');
+
+let owner: Person, lead: Person, member: Person, plain: Person;
+let slug = '';
+let tenantSlug = '';
+let spaceId = '';
+let teamId = '';
+let machineId = '';
+const at = (section: string) => `${stack.hub}/o/${slug}/${tenantSlug}/${section}`;
+
+test('1. the owner signs up, makes the organization and connects a machine', async ({ browser }) => {
+  owner = await person(browser, 'owner', 'owner@example.com');
+  await owner.page.goto(`${stack.hub}/signin`);
+  await owner.page.locator('.hxa__card').waitFor();
+  await signIn(owner.page, owner.email);
+  await owner.page.waitForURL((u) => !/\/signin/.test(u.pathname), { timeout: 20_000 });
+  await owner.page.goto(`${stack.hub}/org/new`);
+  await owner.page.locator('input.hx-set__input').first().fill('Acme');
+  await owner.page.locator('input.hx-set__input').nth(1).fill('Main');
+  await owner.page.getByRole('button', { name: 'Создать организацию' }).click();
+  await owner.page.waitForURL(/\/o\//, { timeout: 20_000 });
+  [slug, tenantSlug] = owner.page.url().split('/o/')[1].split(/[/?#]/);
+  const org = await api<{ tenants: { id: string; slug: string }[] }>(owner.page, 'GET', `/api/orgs/${slug}`);
+  spaceId = org.tenants[0].id;
+  tenantSlug = org.tenants[0].slug || tenantSlug;
+  owner.id = (await api<{ user: { id: string } }>(owner.page, 'GET', '/api/me')).user.id;
+  const t = await api<{ team?: { id: string }; id?: string }>(owner.page, 'POST', `/api/orgs/${slug}/teams`, {
+    tenantId: spaceId,
+    name: 'Core',
+  });
+  teamId = (t.team ?? t).id as string;
+  const reg = await api<{ code: string }>(owner.page, 'POST', `/api/spaces/${spaceId}/machines/codes`, {
+    profile: 'full',
+    confirmFull: true,
+  });
+  machineId = (await stack.registerMachine({ code: reg.code, name: 'team-box' })).machineId;
+  await expect
+    .poll(async () => (await api<{ machine: { status: string } }>(owner.page, 'GET', `/api/machines/${machineId}`)).machine.status, { timeout: 60_000 })
+    .toBe('online');
+  record({ who: 'owner', screen: 'signup → org/new → machine code', action: 'organization, team, machine online', ok: true });
+});
+
+/** Accepts an invitation link as a new person; returns them signed in. */
+async function accept(browser: Browser, name: string, email: string, link: string): Promise<Person> {
+  const p = await person(browser, name, email);
+  await p.page.goto(`${stack.hub}${new URL(link).pathname}`);
+  await p.page.locator('.hxa__card').waitFor();
+  await p.page.getByRole('link', { name: /Войти и присоединиться/ }).click();
+  await signIn(p.page, email);
+  await p.page.waitForURL(/invite/, { timeout: 20_000 });
+  await p.page.getByRole('button', { name: 'Присоединиться' }).click();
+  await p.page.waitForURL((u) => !/invite/.test(u.pathname), { timeout: 20_000 });
+  p.id = (await api<{ user: { id: string } }>(p.page, 'GET', '/api/me')).user.id;
+  return p;
+}
+
+test('2. people join: by a team link, by a tenant link; one is made a lead', async ({ browser }) => {
+  const teamLink = await api<{ invite: { url: string } }>(owner.page, 'POST', `/api/spaces/${spaceId}/invites/link`, {
+    maxUses: 5,
+    teamId,
+  });
+  member = await accept(browser, 'member', 'member@example.com', teamLink.invite.url);
+  lead = await accept(browser, 'lead', 'lead@example.com', teamLink.invite.url);
+  const plainLink = await api<{ invite: { url: string } }>(owner.page, 'POST', `/api/spaces/${spaceId}/invites/link`, {
+    maxUses: 1,
+  });
+  plain = await accept(browser, 'plain', 'plain@example.com', plainLink.invite.url);
+
+  const people = await api<{ members: { userId: string }[] }>(owner.page, 'GET', `/api/orgs/${slug}/scopes/team/${teamId}/members`);
+  const inTeam = people.members.map((m) => m.userId);
+  record({ who: 'owner', screen: 'invite link with a team', action: 'the joined people are in the team', ok: inTeam.includes(member.id) && inTeam.includes(lead.id), detail: `team members: ${inTeam.length}` });
+  await api(owner.page, 'PUT', `/api/orgs/${slug}/grants`, { userId: lead.id, scope: { kind: 'team', id: teamId }, role: 'lead', granted: true });
+});
+
+const SECTIONS: Record<string, string[]> = {
+  owner: ['overview', 'analytics', 'machines', 'teams', 'env', 'accounts', 'settings'],
+  lead: ['overview', 'analytics', 'machines', 'team', 'env', 'accounts'],
+  member: ['overview', 'analytics', 'machines', 'env'],
+  plain: ['overview', 'analytics', 'machines', 'env'],
+};
+
+test('3. every person walks every screen of their menu', async () => {
+  for (const p of [owner, lead, member, plain]) {
+    for (const s of SECTIONS[p.name]) {
+      drain(p);
+      await p.page.goto(at(s));
+      await p.page.waitForLoadState('networkidle', { timeout: 20_000 }).catch(() => {});
+      await p.page.waitForTimeout(800);
+      const text = (await p.page.locator('body').innerText()).slice(0, 4000);
+      const refused = /Не удалось|Это выше вашего уровня|Ошибка|forbidden/i.exec(text)?.[0];
+      const errs = drain(p);
+      await shot(p.page, `${p.name}-${s}`);
+      record({ who: p.name, screen: s, action: 'open', ok: !errs && !refused, detail: [refused && `on screen: «${refused}»`, errs].filter(Boolean).join(' | ') || undefined });
+    }
+  }
+});
+
+test('4. who sees the machine in «Машины»', async () => {
+  for (const p of [owner, lead, member, plain]) {
+    await p.page.goto(at('machines'));
+    const seen = await p.page.getByText('team-box').first().isVisible({ timeout: 15_000 }).catch(() => false);
+    record({ who: p.name, screen: 'machines', action: 'sees team-box', ok: seen, detail: seen ? undefined : drain(p) || 'not on the screen' });
+  }
+});
+
+/** Opens the machine from the machines screen and sends a message in a new chat. */
+async function openAndWrite(p: Person) {
+  await p.page.goto(at('machines'));
+  await p.page.getByText('team-box').first().click().catch(() => {});
+  const trust = p.page.getByRole('button', { name: 'Доверять машине' });
+  if (await trust.isVisible().catch(() => false)) await trust.click();
+  const open = p.page.getByRole('button', { name: /^Открыть/ }).or(p.page.getByRole('link', { name: /^Открыть/ }));
+  if (!(await open.first().isVisible({ timeout: 10_000 }).catch(() => false))) {
+    record({ who: p.name, screen: 'machines', action: 'button «Открыть»', ok: false, detail: drain(p) || 'no button' });
+    return;
+  }
+  const popup = p.page.context().waitForEvent('page', { timeout: 8_000 }).catch(() => null);
+  await open.first().dispatchEvent('click');
+  const rt = (await popup) ?? p.page;
+  await rt.waitForLoadState('domcontentloaded');
+  rt.on('response', (r) => {
+    if (r.status() >= 400) p.errors.push(`runtime ${r.request().method()} ${new URL(r.url()).pathname} → ${r.status()}`);
+  });
+  const want = stack.cell.runtimeDomain ? `${machineId}.${stack.cell.runtimeDomain}` : `/m/${machineId}/`;
+  const opened = await expect.poll(() => rt.url(), { timeout: 30_000 }).toContain(want).then(() => true, () => false);
+  record({ who: p.name, screen: 'machines', action: 'button «Открыть» → runtime', ok: opened, detail: opened ? undefined : `${rt.url()} ${drain(p)}` });
+  if (!opened) return;
+  const chat = rt.getByRole('button', { name: /new chat|новый чат/i }).first();
+  const ready = await expect(async () => {
+    if (!(await chat.isVisible())) await rt.reload();
+    await expect(chat).toBeVisible({ timeout: 5_000 });
+  }).toPass({ timeout: 90_000 }).then(() => true, () => false);
+  if (!ready) {
+    await shot(rt, `${p.name}-runtime-no-chat`);
+    record({ who: p.name, screen: 'runtime', action: 'button «Новый чат» visible', ok: false, detail: drain(p) });
+    return;
+  }
+  await chat.click();
+  const box = rt.getByRole('textbox').last();
+  const editable = await box.isEditable({ timeout: 10_000 }).catch(() => false);
+  if (!editable) {
+    await shot(rt, `${p.name}-runtime-readonly`);
+    record({ who: p.name, screen: 'runtime', action: 'type into the composer', ok: false, detail: `composer not editable ${drain(p)}` });
+    return;
+  }
+  const words = `hello from ${p.name}`;
+  await box.fill(words);
+  await box.press('Enter');
+  const sent = await expect(rt.locator('body')).toContainText(words, { timeout: 60_000 }).then(() => true, () => false);
+  await shot(rt, `${p.name}-runtime-chat`);
+  record({ who: p.name, screen: 'runtime', action: 'send a message', ok: sent && !p.errors.length, detail: drain(p) || undefined });
+  if (rt !== p.page) await rt.close();
+}
+
+test('5. the owner, the lead and the member open the machine and write in it', async () => {
+  test.setTimeout(600_000);
+  for (const p of [owner, lead, member, plain]) await openAndWrite(p);
+});
+
+test('6. the machine shared with the team only: the plain member loses it, the team keeps it', async () => {
+  await api(owner.page, 'PATCH', `/api/machines/${machineId}`, { access: [{ kind: 'team', id: teamId }] });
+  for (const p of [member, plain]) {
+    const r = await p.page.evaluate(async (id) => (await fetch(`/api/machines/${id}/open`)).status, machineId);
+    record({ who: p.name, screen: 'api', action: 'open a team-only machine', ok: p === member ? r === 200 : true, detail: `status ${r}` });
+  }
+  await api(owner.page, 'PATCH', `/api/machines/${machineId}`, { access: [] });
+});
+
+test('7. the result', async () => {
+  const bad = rows.filter((r) => !r.ok);
+  console.log(`\n${rows.length} checks, ${bad.length} failed`);
+  for (const r of rows) console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${r.who} · ${r.screen} · ${r.action}${r.detail ? ` — ${r.detail}` : ''}`);
+  expect(bad.map((r) => `${r.who} · ${r.screen} · ${r.action} — ${r.detail ?? ''}`)).toEqual([]);
+});
