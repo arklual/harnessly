@@ -70,21 +70,21 @@ func TestSlotOriginsNone(t *testing.T) {
 
 // The machine check fails on a slot name that does not resolve and passes a name of another address (a proxy there).
 func TestPreviewDNSMachineCheck(t *testing.T) {
-	ok := previewDNSCheck([]preview.OriginCheck{{Host: "s1-a.pv.example.com", State: preview.OriginElsewhere}})
+	ok := previewDNSCheck([]preview.OriginCheck{{Host: "s1-a.preview.example.com", State: preview.OriginElsewhere}})
 	if !ok.OK || ok.ID != "preview_dns" {
 		t.Fatalf("%+v", ok)
 	}
 	bad := previewDNSCheck([]preview.OriginCheck{
-		{Host: "s1-a.pv.example.com", State: preview.OriginOK},
-		{Host: "s2-a.pv.example.com", State: preview.OriginNotFound},
+		{Host: "s1-a.preview.example.com", State: preview.OriginOK},
+		{Host: "s2-a.preview.example.com", State: preview.OriginNotFound},
 	})
-	if bad.OK || !strings.Contains(bad.Detail, "s2-a.pv.example.com") || strings.Contains(bad.Detail, "s1-a") ||
+	if bad.OK || !strings.Contains(bad.Detail, "s2-a.preview.example.com") || strings.Contains(bad.Detail, "s1-a") ||
 		bad.FixCommand != "harnessly doctor preview" {
 		t.Fatalf("%+v", bad)
 	}
-	p := machineProbe{PreviewOrigins: func() []string { return []string{"https://s1-a.pv.example.com"} },
+	p := machineProbe{PreviewOrigins: func() []string { return []string{"https://s1-a.preview.example.com"} },
 		PreviewDNS: func(context.Context, []string) []preview.OriginCheck {
-			return []preview.OriginCheck{{Host: "s1-a.pv.example.com", State: preview.OriginNotFound}}
+			return []preview.OriginCheck{{Host: "s1-a.preview.example.com", State: preview.OriginNotFound}}
 		}}
 	if got := p.previewCheck(context.Background()); got == nil || got.OK {
 		t.Fatalf("%+v", got)

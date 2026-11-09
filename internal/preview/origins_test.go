@@ -23,7 +23,7 @@ func TestNormalizeDomain(t *testing.T) {
 			t.Errorf("NormalizeDomain(%q) = %q, %v; want %q", in, got, err, want)
 		}
 	}
-	for _, bad := range []string{"", "localhost", "a..b", "-x.example.com", "pv.example.com:443", "pv.exa_mple.com"} {
+	for _, bad := range []string{"", "localhost", "a..b", "-x.example.com", "preview.example.com:443", "pv.exa_mple.com"} {
 		if got, err := NormalizeDomain(bad); err == nil {
 			t.Errorf("NormalizeDomain(%q) = %q, want an error", bad, got)
 		}
@@ -65,7 +65,7 @@ func TestPreviewIDSurvivesRestart(t *testing.T) {
 	if err != nil || second != first {
 		t.Fatalf("second start: %q %v, first %q", second, err, first)
 	}
-	if !reflect.DeepEqual(DomainOrigins("pv.example.com", first, 8), DomainOrigins("pv.example.com", second, 8)) {
+	if !reflect.DeepEqual(DomainOrigins("preview.example.com", first, 8), DomainOrigins("preview.example.com", second, 8)) {
 		t.Fatal("the origins changed")
 	}
 	if err := os.WriteFile(filepath.Join(dir, PreviewIDFile), []byte("NOT VALID\n"), 0o600); err != nil {
@@ -79,19 +79,19 @@ func TestPreviewIDSurvivesRestart(t *testing.T) {
 func TestCheckOrigins(t *testing.T) {
 	lookup := func(_ context.Context, host string) ([]string, error) {
 		switch host {
-		case "s1-a.pv.example.com":
+		case "s1-a.preview.example.com":
 			return []string{"203.0.113.5"}, nil
-		case "s2-a.pv.example.com":
+		case "s2-a.preview.example.com":
 			return []string{"198.51.100.7"}, nil
-		case "s3-a.pv.example.com":
+		case "s3-a.preview.example.com":
 			return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
 		}
 		return nil, &net.DNSError{Err: "i/o timeout", Name: host, IsTimeout: true}
 	}
 	self := map[string]bool{"203.0.113.5": true}
 	got := CheckOrigins(context.Background(), []string{
-		"https://s1-a.pv.example.com", "https://s2-a.pv.example.com", "https://s3-a.pv.example.com",
-		"https://s4-a.pv.example.com", "http://127.0.0.1:8023",
+		"https://s1-a.preview.example.com", "https://s2-a.preview.example.com", "https://s3-a.preview.example.com",
+		"https://s4-a.preview.example.com", "http://127.0.0.1:8023",
 	}, lookup, self)
 	states := make([]string, len(got))
 	for i, c := range got {
