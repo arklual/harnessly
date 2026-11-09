@@ -44,6 +44,7 @@ import {
   type IPickerAgent,
 } from '@/next/features/composer/agents';
 import type { IModelPickerProps } from '@/next/features/composer/model-picker';
+import { rememberModes } from '@/next/features/composer/start-choice';
 import Composer, { type IComposerQuote, type TSendMode } from '@/next/features/composer/composer';
 import { formatAnnotation, renumberBlock, withAnnotations } from '@/next/features/designly/annotation';
 import {
@@ -453,7 +454,12 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
     if (choice.model === null) return;
     setModelBusy(true);
     try {
-      const handle = setModel(machine, conv, choice.model, choice.effort, choice.ultracode);
+      const handle = setModel(machine, conv, choice.model, choice.effort, choice.ultracode, {
+        fast: choice.fast === true,
+        permission: choice.permission ?? null,
+      });
+      // The modes are the person's way of working: the next new chat starts in them too.
+      rememberModes(choice);
       const st = handle ? await handle.done : null;
       // The agent kept its model, or the model has no such mode: said in words of the switch, the pill stays true.
       if (st?.k === 'failed') {
@@ -476,6 +482,9 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
   // that waits shows only on the switch, said as waiting (the record's pendingModel), until the agent confirms it.
   const wanted = record?.pendingModel ?? record?.model;
   const ultracodeAsked = record?.pendingModel ? record.pendingModel.ultracode === true : null;
+  // The fast and permission modes are shown as the agent last ran them too, an ask that waits only on its control.
+  const fastAsked = record?.pendingModel ? record.pendingModel.fast === true : null;
+  const permissionAsked = record?.pendingModel?.permission ?? null;
 
   return (
     <>
@@ -537,8 +546,12 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
                   model: wanted?.id ?? null,
                   effort: wanted?.effort ?? null,
                   ultracode: record.model?.ultracode === true,
+                  fast: record.model?.fast === true,
+                  permission: record.model?.permission ?? null,
                 },
                 ultracodeAsked,
+                fastAsked,
+                permissionAsked,
                 busy: modelBusy,
                 blocked: modelBlocked(agent),
                 agents: [agent],
