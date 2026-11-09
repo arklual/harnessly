@@ -580,3 +580,17 @@ func (s *Scanner) Listener(port int) (*devtools.Listener, error) {
 	}
 	return nil, errors.New("no listener")
 }
+
+// DevServers are the ports a page of this machine may be opened from by the agent's browser: the listeners of this
+// user's own processes (ss names no other user's), less the platform's own (internalCommands, the hidden ports and
+// those of processes platform says are its own). Like List, it is what the person could open in the pane.
+func DevServers(out string, platform func(pid int) bool, hidden map[int]bool) map[int]bool {
+	ports := map[int]bool{}
+	for _, s := range ParseSockets(out) {
+		if !s.HasPID || internalCommands[s.Command] || hidden[s.Port] || (platform != nil && platform(s.PID)) {
+			continue
+		}
+		ports[s.Port] = true
+	}
+	return ports
+}
