@@ -69,17 +69,17 @@ a proxy. A call refused by the policy says so: «домен `crm.example.corp` �
 ## DNS for the preview
 
 The preview of a dev server goes by path on the page's own address (one name, one certificate; nothing to add to DNS):
-a runtime behind the hub does this by itself. For slots on their own names set a domain:
+a runtime behind the hub does this by itself. For slots on their own names set a domain, and the runtime makes the eight
+addresses `https://s1-<id>.<domain>` … `s8-<id>.<domain>` from it, the same after every restart:
 
 ```sh
 RUNTIME_PREVIEW_DOMAIN=pv.example.corp
-RUNTIME_PREVIEW_HOST_ID=m1          # optional: s1-m1.pv.example.corp … s8-m1.pv.example.corp
+RUNTIME_PREVIEW_ID=m1               # optional: the machine's id by default
 ```
 
-The runtime makes the eight addresses from it (`https://s1[-<id>].<domain>` … `s8`); `RUNTIME_PREVIEW_PUBLIC_ORIGINS`, when
-set, wins. DNS: one wildcard record, `*.pv.example.corp` → the machine (or your reverse proxy in front of ports
-`8023`–`8030`, see [Deploy](../deploy.md)), and a wildcard certificate. «Проверка машины» says when a domain is set but
-the addresses are empty, and when the first slot's name does not resolve, with the record to add.
+DNS: one wildcard record, `*.pv.example.corp` → the machine (or your reverse proxy in front of ports `8023`–`8030`),
+and a wildcard certificate; details in [Deploy](../deploy.md). `harnessly doctor preview` and the machine check
+«preview_dns» say when a slot's name does not resolve, with the record to add.
 
 ## Company CA
 

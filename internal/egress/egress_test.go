@@ -143,7 +143,12 @@ func TestTransportCAClientCertAndProxy(t *testing.T) {
 	pu, _ := url.Parse(proxy.URL)
 	deny := func(_, _ string, _ syscall.RawConn) error { return net.ErrClosed }
 	p := Policy{Roots: roots, ClientCert: &clientCert, Proxy: pu}
+	// An address literal is judged by the direct rule even through a proxy: refused, the proxy is not asked.
 	c := &http.Client{Transport: p.Transport("crm.example.corp", deny), Timeout: 5 * time.Second}
+	if _, err := c.Get(srv.URL); err == nil || len(connects) != 0 {
+		t.Fatalf("a refused address literal went to the proxy: %v %v", err, connects)
+	}
+	c = &http.Client{Transport: p.Transport("crm.example.corp", allow), Timeout: 5 * time.Second}
 	// The host name is not resolvable here: the proxy would; the request goes to the server by its address instead.
 	res, err := c.Get(srv.URL)
 	if err != nil {

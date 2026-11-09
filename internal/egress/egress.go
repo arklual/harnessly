@@ -221,7 +221,17 @@ func (p *Policy) Transport(host string, direct func(network, address string, c s
 	}
 	control := direct
 	if proxy := p.ProxyFor(host); proxy != nil {
-		t.Proxy = http.ProxyURL(proxy)
+		// The proxy dials by name and the name is resolved there, so the address cannot be checked here: but a host given
+		// as an IP address is judged by the same rule as a direct call (private and loopback only when listed, never
+		// link-local), so the proxy is no way round it. For a name, what the proxy reaches is the proxy's own rule.
+		t.Proxy = func(r *http.Request) (*url.URL, error) {
+			if ip, err := netip.ParseAddr(strings.Trim(r.URL.Hostname(), "[]")); err == nil {
+				if err := direct("tcp", net.JoinHostPort(ip.String(), "0"), nil); err != nil {
+					return nil, err
+				}
+			}
+			return proxy, nil
+		}
 		control = func(_, address string, _ syscall.RawConn) error {
 			h, _, err := net.SplitHostPort(address)
 			if err != nil {
