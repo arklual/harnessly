@@ -265,7 +265,7 @@ export const createApi = (fetcher: Fetcher = (input, init) => fetch(input, init)
       removeMember: (id: string, userId: string) => del(`/api/spaces/${enc(id)}/members/${enc(userId)}`),
       /** A role other than member (a co-owner) goes only when asked, so the old body stays as it was. */
       invite: (id: string, emails: string[], role: Role = 'member', teamId?: string) =>
-        post<{ invites: Invite[] }>(`/api/spaces/${enc(id)}/invites`, {
+        post<{ invites: Invite[]; joined?: string[] }>(`/api/spaces/${enc(id)}/invites`, {
           emails,
           ...(role === 'member' ? {} : { role }),
           ...(teamId ? { teamId } : {}),

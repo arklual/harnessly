@@ -69,12 +69,11 @@ const api = async <T>(page: Page, method: string, path: string, data?: unknown):
 
 async function signIn(page: Page, email: string) {
   if (stack.cell.oidc) {
-    // The company's provider approves at once as the person its login_hint names: one provider, several people.
-    await page.route(`${stack.oidc}/**`, (route) => {
-      const u = new URL(route.request().url());
-      if (u.searchParams.has('redirect_uri')) u.searchParams.set('login_hint', email);
-      return route.continue({ url: u.toString() });
-    });
+    // The company's provider approves at once as the person its cookie names: one provider, several people, each in a
+    // browser of their own. (A route that adds login_hint misses the authorize request: it comes by a redirect.)
+    await page
+      .context()
+      .addCookies([{ name: 'fake_oidc_email', value: encodeURIComponent(email), url: stack.oidc }]);
     await page.getByRole('button', { name: /Через Example SSO/ }).click();
     return;
   }
@@ -313,9 +312,16 @@ test('3. every person walks every screen of their menu', async () => {
   }
 });
 
+/** The machines screen as a flat list: grouped by team, a machine sits inside a folded group. */
+async function machinesList(page: Page) {
+  await page.goto(at('machines'));
+  const flat = page.getByRole('radio', { name: 'Списком' });
+  if (await flat.isVisible({ timeout: 10_000 }).catch(() => false)) await flat.click();
+}
+
 test('4. who sees the machine in «Машины»', async () => {
   for (const p of [owner, lead, member, plain]) {
-    await p.page.goto(at('machines'));
+    await machinesList(p.page);
     const seen = await p.page
       .getByText('team-box')
       .first()
@@ -333,11 +339,11 @@ test('4. who sees the machine in «Машины»', async () => {
 
 /** Opens the machine from the machines screen and sends a message in a new chat. */
 async function openAndWrite(p: Person) {
-  await p.page.goto(at('machines'));
+  await machinesList(p.page);
   await p.page
     .getByText('team-box')
     .first()
-    .click()
+    .click({ timeout: 15_000 })
     .catch(() => {});
   const trust = p.page.getByRole('button', { name: 'Доверять машине' });
   if (await trust.isVisible().catch(() => false)) await trust.click();
