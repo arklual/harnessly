@@ -251,4 +251,3 @@ func clip(v string, n int) string {
 	}
 	return cut
 }
-
