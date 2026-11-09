@@ -523,7 +523,7 @@ func (t HostTools) pageCall(ctx context.Context, a Installed, args *jsvalue.Obje
 	if t.Pages == nil {
 		return refuse("this host has no page tools")
 	}
-	if !a.Manifest.Allows("tools.page") {
+	if !a.Manifest.Holds("tools.page") {
 		return refuse(a.ID + " does not offer page tools (no tools.page right)")
 	}
 	v, _ := args.Get("tool")

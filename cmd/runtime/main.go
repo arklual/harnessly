@@ -574,6 +574,8 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
+	// The apps' permissions, off unless RUNTIME_APPS_PERMISSIONS=on (HRN-1022, internal/apps permissions.go).
+	apps.PermissionsFromEnv()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	profileOnSignal(filepath.Join(cfg.DataDir, "debug"))
