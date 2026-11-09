@@ -583,5 +583,9 @@
   "next.whatsNew.2026-11-09v.kitThemes.title": "A kit's themes as their own cards",
   "next.whatsNew.2026-11-09v.kitThemes.text": "In the library a kit of several themes shows each theme as a card with its cover. Slide templates stand apart from the template's guide, and a master's empty layouts are shown as they are.",
   "next.whatsNew.2026-11-09v.kitFields.title": "Template fields in plain words",
-  "next.whatsNew.2026-11-09v.kitFields.text": "A kit slide's panel names its fields «Title», «Subtitle», «Text», «Picture» instead of keys; while a theme loads the screen shows its outline, not a black void."
+  "next.whatsNew.2026-11-09v.kitFields.text": "A kit slide's panel names its fields «Title», «Subtitle», «Text», «Picture» instead of keys; while a theme loads the screen shows its outline, not a black void.",
+  "next.whatsNew.2026-11-09y.appConsentHere.title": "Allow right in the app’s card",
+  "next.whatsNew.2026-11-09y.appConsentHere.text": "When an app waits for your consent to its access, the «didn’t start» card lists what it asks for and has an «Allow» button. After it, the app starts by itself.",
+  "next.whatsNew.2026-11-09y.appRevoke.title": "Take access back one by one",
+  "next.whatsNew.2026-11-09y.appRevoke.text": "In the app’s details every granted access has «Revoke». The rest stays as it was, and the app waits for your word until you allow it again."
 }
