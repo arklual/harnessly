@@ -267,7 +267,9 @@ These apply when `RUNTIME_GATE_UPSTREAM` is empty and the runtime does the start
 | `RUNTIME_JOURNAL`, `RUNTIME_JOURNAL_DAYS`, `RUNTIME_JOURNAL_EXPORT` | the machine's journal of the page, the runtime, app views and tool calls (`harnessly logs`): `off` keeps none; how many days it is kept (1–7, default 3); `telemetry` also sends its warnings and errors to the telemetry endpoint above (unset: it stays on the machine, the default) |
 | `RUNTIME_PLUGIN_RELOAD_MARK` | the plugin reconciler's mark file (`{"plugins": ms, "skills": ms}`); unset: no reloads |
 | `RUNTIME_PROFILE_SYNC` | `hub`: the person's Claude profile (`~/.claude` settings, CLAUDE.md, skills, agents, commands, rules, hooks) syncs through their room in the hub's store, sealed with the room key the hub's safe keeps (`profile-room-key`), and the plugins the settings enable are installed here (`docs/hub/store.md`, «The Claude profile»); unset: design-sync's profile agents keep it |
-| `RUNTIME_PROFILE_WORKSPACE` | the workspace the profile's paths are written against (else `RUNTIME_WORKSPACE`, else `TICKSLY_WORKSPACE`) |
+| `RUNTIME_PROFILE_WORKSPACE` | the workspace the profile's paths are written against (else `RUNTIME_WORKSPACE`) |
+| `RUNTIME_PROFILE_STATE_DIR` | the HOME-relative folder of the profile sync's staging, lost edits and lock, design-sync's identities (`agent-*/identity.age`) and the reload mark (`claude-reload.json`); default `.local/state/profile-sync` |
+| `RUNTIME_PROFILE_LOCAL_KEYS` | `settings.json` keys that stay on the machine besides hooks, the status line and the API helpers, dotted for nested ones (`env.MY_ROOT`), comma-separated |
 | `RUNTIME_PROFILE_CLAUDE` | the `claude` CLI the profile's plugins are installed with (else `claude` on `PATH`) |
 
 ### Web page

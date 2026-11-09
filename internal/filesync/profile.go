@@ -24,15 +24,15 @@ import (
 type ProfileCodec struct {
 	Home      string
 	Workspace string
-	// LocalKeys are settings.json keys (dotted for nested ones, "env.TICKSLY_WORKSPACE") that stay on the machine.
+	// LocalKeys are settings.json keys (dotted for nested ones, "env.MY_ROOT") that stay on the machine.
 	LocalKeys []string
 	key       []byte
 }
 
-// DefaultLocalKeys: hooks and the status line call this machine's integrations, the workspace and API helpers are this
-// machine's paths and logins.
+// DefaultLocalKeys: hooks and the status line call this machine's integrations, the API helpers are this machine's
+// logins. A deployment adds the env variables that hold its own paths (RUNTIME_PROFILE_LOCAL_KEYS).
 var DefaultLocalKeys = []string{"hooks", "statusLine", "apiKeyHelper", "awsAuthRefresh", "awsCredentialExport",
-	"env.TICKSLY_WORKSPACE", "env.TICKSLY_ROOT", "env.CCGUI_CLI_LOGIN_AUTHORIZED"}
+	"env.CCGUI_CLI_LOGIN_AUTHORIZED"}
 
 // secretEnv is the name of an environment variable that carries a secret by its look.
 var secretEnv = regexp.MustCompile(`(?i)(TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIAL|AUTH|COOKIE|SESSION|_KEY$|^KEY$|_PAT$|DSN$)`)
@@ -62,10 +62,10 @@ func (p *ProfileCodec) Ready() bool { return len(p.key) == RoomKeySize }
 
 func isText(b []byte) bool { return utf8.Valid(b) && !bytes.ContainsRune(b, 0) }
 
-// Placeholders stand for this machine's paths in canonical contents (design-sync's, unchanged: the rooms hold them).
+// Placeholders stand for this machine's paths in canonical contents.
 const (
-	homeMark      = "@@TICKSLY_HOME@@"
-	workspaceMark = "@@TICKSLY_WORKSPACE@@"
+	homeMark      = "@@HOME@@"
+	workspaceMark = "@@WORKSPACE@@"
 )
 
 const profileSettings = ".claude/settings.json"

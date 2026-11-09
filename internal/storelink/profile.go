@@ -14,13 +14,17 @@ import (
 // Profile is how a person's Claude profile syncs with its room in the hub (HRN-883, filestore.Profile): HOME is the
 // folder, the codec seals with the room key, OnApplied hears every file another machine brought.
 type Profile struct {
-	Home      string
+	Home string
+	// State is the HOME-relative folder the sync keeps its staging, the edits that lost and its lock in: never synced
+	// ("" = DefaultProfileState).
+	State     string
 	Codec     *filesync.ProfileCodec
 	OnApplied func(rel string)
 }
 
-// profileState is where the profile's sync keeps its staging, the edits that lost and its lock: never synced.
-const profileState = ".local/state/ticksly-sync"
+// DefaultProfileState is the profile sync's state folder under HOME when the runtime names none
+// (RUNTIME_PROFILE_STATE_DIR).
+const DefaultProfileState = ".local/state/profile-sync"
 
 // SyncProfile keeps the person's profile in step with its room until ctx ends. One runtime of the machine syncs a
 // HOME at a time; the others wait.
@@ -48,7 +52,11 @@ func (l *Link) SyncProfile(ctx context.Context, p Profile) {
 }
 
 func (l *Link) syncProfileOnce(ctx context.Context, p Profile) error {
-	state := filepath.Join(p.Home, profileState)
+	rel := p.State
+	if rel == "" {
+		rel = DefaultProfileState
+	}
+	state := filepath.Join(p.Home, rel)
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		return err
 	}
@@ -59,7 +67,7 @@ func (l *Link) syncProfileOnce(ctx context.Context, p Profile) error {
 	defer unlock()
 	a, err := filesync.New(filesync.Config{Root: p.Home, StateDir: filepath.Join(l.dataDir, "store-sync", l.stateKey, "profile-"+short(p.Home)),
 		Store: l.Client(filestore.KindProfile), Machine: l.name, Policy: filestore.Profile{}, Codec: p.Codec,
-		TmpDir: profileState + "/tmp", ConflictDir: profileState + "/conflicts", OnApplied: p.OnApplied, Log: l.log})
+		TmpDir: rel + "/tmp", ConflictDir: rel + "/conflicts", OnApplied: p.OnApplied, Log: l.log})
 	if err != nil {
 		return err
 	}

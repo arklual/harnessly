@@ -131,9 +131,9 @@ func unwrapWith(wrapped, file string) ([]byte, error) {
 	return k, nil
 }
 
-// Identities are design-sync's identities on this machine for home: its profile agents kept them in
-// ~/.local/state/ticksly-sync/agent-<person>/identity.age.
-func Identities(home string) []string {
-	out, _ := filepath.Glob(filepath.Join(home, ".local", "state", "ticksly-sync", "agent-*", "identity.age"))
+// Identities are design-sync's identities on this machine: its profile agents kept them in the profile's state folder
+// (state, absolute), as agent-<person>/identity.age.
+func Identities(state string) []string {
+	out, _ := filepath.Glob(filepath.Join(state, "agent-*", "identity.age"))
 	return out
 }
