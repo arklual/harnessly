@@ -140,6 +140,20 @@ export async function startStack(name: CellName, extraEnv: Record<string, string
   const root = mkdtempSync(join(tmpdir(), `hub-journey-${name}-`));
   const procs: ChildProcess[] = [];
   const machineProcs: ChildProcess[] = [];
+  // The runtime's tmux server outlives the runtime (its agents' panes): it is let go by its socket, in its own dir.
+  const machineTmux: { dir: string; socket: string }[] = [];
+  const tmuxSocket = (port: number) => `hs-journey-${process.pid}-${port}`;
+  const killMachineTmux = () => {
+    for (const t of machineTmux.splice(0))
+      try {
+        execFileSync('tmux', ['-L', t.socket, 'kill-server'], {
+          stdio: 'ignore',
+          env: { ...process.env, TMUX_TMPDIR: t.dir },
+        });
+      } catch {
+        /* gone */
+      }
+  };
   const spawnLogged = (cmd: string, args: string[], env: Record<string, string>, log: string) => {
     const fd = openSync(log, 'a');
     const p = spawn(cmd, args, { env, stdio: ['ignore', fd, fd], detached: true });
@@ -272,6 +286,7 @@ export async function startStack(name: CellName, extraEnv: Record<string, string
       runtimeBasePath: string;
     };
     const [rt, ag] = [await freePort(), await freePort()];
+    machineTmux.push({ dir: tmux, socket: tmuxSocket(rt) });
     machineProcs.push(
       spawnLogged(
         runtimeBin,
@@ -287,7 +302,7 @@ export async function startStack(name: CellName, extraEnv: Record<string, string
           RUNTIME_WEB_DIR: resolve(repo, 'web', 'dist'),
           RUNTIME_CLAUDE_LAUNCHER: join(home, 'bin', 'claude'),
           RUNTIME_LOCALE: 'en',
-          RUNTIME_TMUX_SOCKET: `hs-journey-${process.pid}-${rt}`,
+          RUNTIME_TMUX_SOCKET: tmuxSocket(rt),
         },
         logs.runtime,
       ),
@@ -311,6 +326,7 @@ export async function startStack(name: CellName, extraEnv: Record<string, string
         } catch {
           /* gone */
         }
+    killMachineTmux();
     await new Promise((r) => setTimeout(r, 500));
   };
 
@@ -335,6 +351,7 @@ export async function startStack(name: CellName, extraEnv: Record<string, string
     } catch {
       /* none */
     }
+    killMachineTmux();
     // The logs stay for the CI artifacts (E2E_KEEP=1, or E2E_LOGS_DIR to copy them out).
     if (process.env.E2E_LOGS_DIR) {
       mkdirSync(process.env.E2E_LOGS_DIR, { recursive: true });
