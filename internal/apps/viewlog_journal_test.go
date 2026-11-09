@@ -57,7 +57,7 @@ func countText(reg *Registry, text string) int {
 	return n
 }
 
-func TestJudge(t *testing.T) {
+func TestJudgeLoad(t *testing.T) {
 	ok := Judge("a", "main", []ViewLogLine{{At: 1000, Level: ViewLogLoad, Text: "check page opened"}, {At: 1090, Level: ViewLogLoad, Text: "handshake ok after 90 ms"}})
 	if !ok.OK() || ok.Ms != 90 || ok.Errors != 0 {
 		t.Fatalf("clean load: %+v", ok)

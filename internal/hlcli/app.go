@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -34,6 +35,10 @@ func (c *cli) app(args []string) error {
 	case "new":
 		return c.appNew(args)
 	case "validate", "check":
+		// `check ID --open` is the load check of HRN-920; without --open `check` is still `validate`.
+		if sub == "check" && slices.Contains(args, "--open") {
+			return c.appCheck(args)
+		}
 		return c.appValidate(args)
 	case "install":
 		if sharedInstall(args) {
@@ -80,8 +85,6 @@ func (c *cli) app(args []string) error {
 		return c.appExplain(args)
 	case "logs":
 		return c.appLogs(args)
-	case "check":
-		return c.appCheck(args)
 	}
 	return usageErr("app takes %s (harnessly app --help)", appSubNames)
 }
@@ -623,7 +626,7 @@ func (c *cli) appCheck(args []string) error {
 	if status >= 300 {
 		return apiError(status, raw)
 	}
-	var r apps.CheckResult
+	var r apps.LoadCheck
 	if err := json.Unmarshal(raw, &r); err != nil {
 		return fail("the runtime's answer is not readable: %v", err)
 	}
@@ -638,7 +641,7 @@ func (c *cli) appCheck(args []string) error {
 	return nil
 }
 
-func (c *cli) printCheck(r apps.CheckResult) {
+func (c *cli) printCheck(r apps.LoadCheck) {
 	switch r.State {
 	case apps.CheckOK:
 		c.out("ok: %s loaded, the handshake took %d ms\n", r.App, r.Ms)

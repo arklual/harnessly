@@ -25,24 +25,24 @@ var errNoBrowser = errors.New("this machine has no browser to open the view in (
 
 // runAppCheck opens an app's view in the machine's own browser through a short link, waits for the handshake and
 // answers how the load went (HRN-920). An app that waits for consent or is off is answered as it is, with no browser.
-func runAppCheck(ctx context.Context, d deps, reg *apps.Registry, guests *apps.Guests, id, view string) (apps.CheckResult, error) {
+func runAppCheck(ctx context.Context, d deps, reg *apps.Registry, guests *apps.Guests, id, view string) (apps.LoadCheck, error) {
 	a, err := reg.Find(id)
 	if err != nil {
-		return apps.CheckResult{}, err
+		return apps.LoadCheck{}, err
 	}
 	switch {
 	case a.NeedsConsent():
-		return apps.CheckResult{App: id, View: view, State: apps.CheckWaiting, Lines: []apps.ViewLogLine{},
+		return apps.LoadCheck{App: id, View: view, State: apps.CheckWaiting, Lines: []apps.ViewLogLine{},
 			Problem: "waits for the person's consent to " + strings.Join(apps.AccessCodes(a.WaitingAccess()), ", ") + ": " + apps.ConsentWhere(id)}, nil
 	case a.Off || a.Muted:
-		return apps.CheckResult{App: id, View: view, State: apps.CheckOff, Lines: []apps.ViewLogLine{}, Problem: "the app is turned off"}, nil
+		return apps.LoadCheck{App: id, View: view, State: apps.CheckOff, Lines: []apps.ViewLogLine{}, Problem: "the app is turned off"}, nil
 	}
 	if d.BrowserTools == nil || d.BrowserTools.Manager == nil || !d.BrowserTools.Manager.Enabled() {
-		return apps.CheckResult{}, errNoBrowser
+		return apps.LoadCheck{}, errNoBrowser
 	}
 	token, link, err := guests.CreateCheck(id, view)
 	if err != nil {
-		return apps.CheckResult{}, err
+		return apps.LoadCheck{}, err
 	}
 	defer func() { _ = guests.Revoke(link.ID) }()
 	port := d.RuntimePort
@@ -53,12 +53,12 @@ func runAppCheck(ctx context.Context, d deps, reg *apps.Registry, guests *apps.G
 	defer cancel()
 	inst, err := d.BrowserTools.Manager.InstanceFor(ctx, checkConv)
 	if err != nil {
-		return apps.CheckResult{}, fmt.Errorf("%w: %v", errNoBrowser, err)
+		return apps.LoadCheck{}, fmt.Errorf("%w: %v", errNoBrowser, err)
 	}
 	start := time.Now().UnixMilli()
 	tab, err := inst.NewTab(ctx, checkConv, "agent", fmt.Sprintf("http://127.0.0.1:%d%s%s/", port, apps.GuestPrefix, token))
 	if err != nil {
-		return apps.CheckResult{}, fmt.Errorf("the view could not be opened: %w", err)
+		return apps.LoadCheck{}, fmt.Errorf("the view could not be opened: %w", err)
 	}
 	defer func() { _ = inst.CloseTab(context.WithoutCancel(ctx), tab.ID) }()
 	deadline := time.Now().Add(checkWait)
@@ -66,7 +66,7 @@ func runAppCheck(ctx context.Context, d deps, reg *apps.Registry, guests *apps.G
 	for time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():
-			return apps.CheckResult{}, ctx.Err()
+			return apps.LoadCheck{}, ctx.Err()
 		case <-time.After(150 * time.Millisecond):
 		}
 		lines, _ := reg.ViewLogSince(id, start, 0)

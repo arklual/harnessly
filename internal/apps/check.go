@@ -2,9 +2,9 @@ package apps
 
 import "strings"
 
-// CheckResult is what `harnessly app check` and the agent's app_check tool answer (HRN-920): did the app's view load in
+// LoadCheck is what `harnessly app check` and the agent's app_check tool answer (HRN-920): did the app's view load in
 // a browser of the machine, how long its handshake took, and every line the load wrote to the app's log.
-type CheckResult struct {
+type LoadCheck struct {
 	App  string `json:"app"`
 	View string `json:"view,omitempty"`
 	// State is ok (the handshake came and nothing failed), failed (a failure line, or no handshake), waiting (the app
@@ -27,11 +27,11 @@ const (
 )
 
 // OK says whether the view loaded cleanly.
-func (c CheckResult) OK() bool { return c.State == CheckOK }
+func (c LoadCheck) OK() bool { return c.State == CheckOK }
 
 // Judge fills a result from the lines a load wrote (those since its start): the handshake, the time, the failures.
-func Judge(app, view string, lines []ViewLogLine) CheckResult {
-	r := CheckResult{App: app, View: view, State: CheckOK, Lines: lines}
+func Judge(app, view string, lines []ViewLogLine) LoadCheck {
+	r := LoadCheck{App: app, View: view, State: CheckOK, Lines: lines}
 	if r.Lines == nil {
 		r.Lines = []ViewLogLine{}
 	}

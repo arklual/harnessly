@@ -29,7 +29,7 @@ func TestAppLogsSinceAndCheckRoutes(t *testing.T) {
 	if code, got := call("POST", platformAPI+"/apps/view-log", second, page); code != http.StatusOK {
 		t.Fatalf("report: %d %s", code, got)
 	}
-	code, got := call("GET", "/api/cli/apps/logs?id=example.app&since="+itoa(mid), "", cli)
+	code, got := call("GET", "/api/cli/apps/logs?id=example.app&since="+strconv.FormatInt(mid, 10), "", cli)
 	if code != http.StatusOK || strings.Contains(got, "first") || !strings.Contains(got, "second") {
 		t.Fatalf("since: %d %s", code, got)
 	}
@@ -53,5 +53,3 @@ func TestAppLogsSinceAndCheckRoutes(t *testing.T) {
 		t.Fatalf("check of a waiting app: %d %s", code, got)
 	}
 }
-
-func itoa(n int64) string { return strconv.FormatInt(n, 10) }

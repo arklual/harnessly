@@ -35,7 +35,7 @@ type HostTools struct {
 	// Widgets keep what the agent shows in the chat's feed; nil refuses the widget tools.
 	Widgets *Widgets
 	// Check opens an app's view in a browser of the machine and judges the load (app_check); nil refuses the tool.
-	Check func(ctx context.Context, app, view string) (CheckResult, error)
+	Check func(ctx context.Context, app, view string) (LoadCheck, error)
 	// WidgetChanged tells the chat's pages that a widget of the chat was shown or changed; may be nil.
 	WidgetChanged func(conv string)
 }

@@ -145,13 +145,10 @@ func TestAppCheck(t *testing.T) {
 	if r.code != 1 || !strings.Contains(r.out, `"ReferenceError: nope"`) || !strings.Contains(r.out, "failed: example.broken") {
 		t.Fatalf("check failed: %d %q %q", r.code, r.out, r.errs)
 	}
-	if r := f.run(t, "", "--json", "app", "check", "example.broken", "--open"); r.code != 1 || !strings.Contains(r.out, `"state":"failed"`) {
+	if r := f.run(t, "", "--json", "app", "check", "example.broken", "--open"); r.code != 1 || !strings.Contains(r.out, `"state": "failed"`) {
 		t.Fatalf("check --json: %d %q", r.code, r.out)
 	}
 	if r := f.run(t, "", "app", "check", "example.nobrowser", "--open"); r.code == 0 || !strings.Contains(r.errs, "no browser") {
 		t.Fatalf("no browser: %d %q", r.code, r.errs)
-	}
-	if r := f.run(t, "", "app", "check", "example.app"); r.code == 0 || !strings.Contains(r.errs, "--open") {
-		t.Fatalf("check needs --open: %d %q", r.code, r.errs)
 	}
 }
