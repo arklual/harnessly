@@ -118,19 +118,17 @@ export function useUploads(machine: MachineId | null, key: DraftKey, draftFiles:
       const road = offline
         ? keepInHub(machine, file, (sent) => progressOf(id, sent, mark))
         : uploadFile(machine, file, (sent) => progressOf(id, sent, mark), abort.signal, session);
-      void road.then(
-        (outcome) => {
-          controllers.current.delete(id);
-          if (outcome.ok) {
-            setLocal((rows) => rows.filter((r) => r.id !== id));
-            sessions.current.delete(id);
-            const have = draftsStore.get(key) ?? { text: '', attachments: [] };
-            setDraft(key, { ...have, attachments: [...have.attachments, outcome.ref] });
-          } else if (outcome.code !== UPLOAD_FAILURE.aborted) {
-            fail(id, failureText(outcome));
-          }
-        },
-      );
+      void road.then((outcome) => {
+        controllers.current.delete(id);
+        if (outcome.ok) {
+          setLocal((rows) => rows.filter((r) => r.id !== id));
+          sessions.current.delete(id);
+          const have = draftsStore.get(key) ?? { text: '', attachments: [] };
+          setDraft(key, { ...have, attachments: [...have.attachments, outcome.ref] });
+        } else if (outcome.code !== UPLOAD_FAILURE.aborted) {
+          fail(id, failureText(outcome));
+        }
+      });
     },
     [machine, key, fail, progressOf, rowSession],
   );

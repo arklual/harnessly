@@ -105,7 +105,10 @@ export async function keepInHub(
     });
     if (!put.ok) return { ok: false, code: UPLOAD_FAILURE.http };
     onProgress(file.size, file.size);
-    return { ok: true, ref: { id: `hub:${sha}`, name, kind: IMAGE_MIMES.has(mime) ? 'image' : 'file', mime } };
+    return {
+      ok: true,
+      ref: { id: `hub:${sha}`, name, kind: IMAGE_MIMES.has(mime) ? 'image' : 'file', mime },
+    };
   } catch {
     return { ok: false, code: UPLOAD_FAILURE.network };
   }
@@ -116,7 +119,10 @@ export async function keepInHub(
  * person who put it) and uploaded to the machine as any other file, which names it in the hub too. null when that
  * cannot be done now: the message waits and goes again.
  */
-export async function takeKept(m: MachineId, attachments: readonly AttachmentRef[]): Promise<AttachmentRef[] | null> {
+export async function takeKept(
+  m: MachineId,
+  attachments: readonly AttachmentRef[],
+): Promise<AttachmentRef[] | null> {
   const out: AttachmentRef[] = [];
   for (const a of attachments) {
     const sha = keptSha(a.id);
@@ -125,7 +131,9 @@ export async function takeKept(m: MachineId, attachments: readonly AttachmentRef
       continue;
     }
     try {
-      const res = await fetch(`${gatewayPath(`/uploads/blobs/${sha}`)}?machine=${encodeURIComponent(m)}`, { credentials: 'same-origin' });
+      const res = await fetch(`${gatewayPath(`/uploads/blobs/${sha}`)}?machine=${encodeURIComponent(m)}`, {
+        credentials: 'same-origin',
+      });
       if (!res.ok) return null;
       const file = new File([await res.blob()], a.name, { type: a.mime });
       const sent = await uploadFile(m, file, () => undefined);

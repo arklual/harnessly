@@ -37,7 +37,9 @@ describe('a handed-over file', () => {
 
   it('is shown in the pane from the hub while the machine is not live', () => {
     connectionStore.set('m-1' as never, { k: 'live' } as never);
-    expect(previewUrl('m-1' as never, '/home/u/report.pdf')).toBe('/api/acme/file-preview?path=%2Fhome%2Fu%2Freport.pdf&machine=m-1');
+    expect(previewUrl('m-1' as never, '/home/u/report.pdf')).toBe(
+      '/api/acme/file-preview?path=%2Fhome%2Fu%2Freport.pdf&machine=m-1',
+    );
     connectionStore.set('m-1' as never, { k: 'offline' } as never);
     expect(previewUrl('m-1' as never, '/home/u/report.pdf')).toBe(
       '/api/acme/uploads/delivered/by-path?machine=m-1&path=%2Fhome%2Fu%2Freport.pdf',
