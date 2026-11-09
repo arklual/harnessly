@@ -25,6 +25,7 @@
   "next.journal.none": "Приложение пока не делало ничего опасного",
   "next.journal.what.consent": "Вы согласились на доступы",
   "next.journal.what.consent.waits": "Ждёт согласия",
+  "next.journal.what.consent.policy": "Права выданы по правилу организации",
   "next.journal.what.declined": "Вы отказались от обновления",
   "next.journal.what.off": "Выключено",
   "next.journal.what.on": "Включено",

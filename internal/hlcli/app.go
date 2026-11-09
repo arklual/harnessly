@@ -222,6 +222,8 @@ func (c *cli) appInstall(args []string, dev bool) error {
 		App      cliApp        `json:"app"`
 		// WaitsConsent: what the app reaches waits for the person's click on the install screen (HRN-849).
 		WaitsConsent bool `json:"waitsConsent"`
+		// ConsentPolicy: the organization's rule «Не спрашивать разрешений» gave the app its rights (HRN-915).
+		ConsentPolicy bool `json:"consentPolicy"`
 	}
 	_ = json.Unmarshal(raw, &out)
 	if c.json {
@@ -250,6 +252,9 @@ func (c *cli) appInstall(args []string, dev bool) error {
 			return nil
 		}
 		c.out("%s %s %s\nturn it on in this chat: harnessly app enable %s\n", how, out.App.ID, out.App.Version, out.App.ID)
+		if out.ConsentPolicy {
+			c.out("its rights were given by the organization's rule «Не спрашивать разрешений», without asking the person\n")
+		}
 	}
 	return nil
 }
