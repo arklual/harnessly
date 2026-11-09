@@ -3,6 +3,7 @@ package design
 import (
 	"errors"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -144,5 +145,31 @@ func TestTheKitsDraftOnTheLibraryServerIsClosedLikeItsProject(t *testing.T) {
 	}
 	if w := boardGet(l, "/kit/acme-ds/1.0.0/themes/plain/button.css"); w.Code != http.StatusOK {
 		t.Fatalf("a published version is closed with the draft: %d", w.Code)
+	}
+}
+
+// A theme folder of a kit that is a link out of the kit is not served, exported or published.
+func TestAKitThemeThatLinksOutOfTheKitIsNotUsed(t *testing.T) {
+	l, _ := kitLibrary(t)
+	if err := l.SetKitPin("admin", &KitPin{ID: "acme-ds", Version: "1.0.0", Mounts: []string{"plain"}}); err != nil {
+		t.Fatal(err)
+	}
+	if l.kitFile("admin", []string{"ds", "plain", "button.css"}) == "" || l.KitMountDirs("admin")["plain"] == "" {
+		t.Fatal("the kit's own theme is not used")
+	}
+	outside := t.TempDir()
+	writeFile(t, filepath.Join(outside, "button.css"), "secret")
+	theme := filepath.Join(l.KitsDir(), "acme-ds", "1.0.0", "themes", "plain")
+	if err := os.RemoveAll(theme); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, theme); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.kitFile("admin", []string{"ds", "plain", "button.css"}); got != "" {
+		t.Fatalf("a file out of the kit is served: %s", got)
+	}
+	if dirs := l.KitMountDirs("admin"); dirs["plain"] != "" {
+		t.Fatalf("a folder out of the kit goes with an export: %v", dirs)
 	}
 }

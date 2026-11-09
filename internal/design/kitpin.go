@@ -207,12 +207,8 @@ func (l *Library) mountFile(project string, pin KitPin, root string, segments []
 	if !pin.mounts(mount) {
 		return ""
 	}
-	base := designkit.MountOf(root, pin.ID, mount)
-	if base == "" {
-		return ""
-	}
-	realBase, err := filepath.EvalSymlinks(base)
-	if err != nil {
+	realBase := mountInside(root, designkit.MountOf(root, pin.ID, mount))
+	if realBase == "" {
 		return ""
 	}
 	real, err := filepath.EvalSymlinks(filepath.Join(append([]string{realBase}, segments[2:]...)...))
@@ -257,11 +253,28 @@ func (l *Library) KitMountDirs(project string) map[string]string {
 		names = designkit.Mounts(root, pin.ID)
 	}
 	for _, m := range names {
-		if dir := designkit.MountOf(root, pin.ID, m); dir != "" {
+		if dir := mountInside(root, designkit.MountOf(root, pin.ID, m)); dir != "" {
 			out[m] = dir
 		}
 	}
 	return out
+}
+
+// mountInside is a theme folder of a kit by its real path, when that path is inside the kit's own: a folder that is a
+// link out of the kit is not served, exported or published.
+func mountInside(root, dir string) string {
+	if root == "" || dir == "" {
+		return ""
+	}
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return ""
+	}
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil || !strings.HasPrefix(real, realRoot+string(filepath.Separator)) {
+		return ""
+	}
+	return real
 }
 
 // KitPinError is a refusal of a pin change worded for the person.

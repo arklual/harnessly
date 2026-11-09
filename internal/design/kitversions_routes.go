@@ -189,6 +189,14 @@ func (a *API) ProjectKitRoute(r *http.Request) Answer {
 	var err error
 	switch action {
 	case "edit":
+		// A draft that is there is joined only by who may edit it, as «Редактировать» on the kit's screen.
+		if pin, ok := a.L.KitPinOf(id); ok {
+			if d, ok := a.L.KitDraft(pin.ID); ok {
+				if gated := a.gate(r, d.Project, RoleEdit); gated != nil {
+					return *gated
+				}
+			}
+		}
 		_, err = a.L.EditKitFrom(id)
 	case "use":
 		_, err = a.L.UseKitVersion(id, version, false)
