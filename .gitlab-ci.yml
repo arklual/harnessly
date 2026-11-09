@@ -213,10 +213,18 @@ harnessly-hub-gitops-production:
   # slot, and filled its disk, OPS-320) and not one per go.sum (a changed lockfile started every job cold). The jobs
   # only read it: saving it cost them up to three minutes each (30.10.2026, verify: 187 s of 567 s). `go-cache` below
   # refreshes it on main and nightly; Go trims build cache entries unused for 5 days.
+  # HRN-912: two archives, the modules and the builds, so a job that compiles nothing of it takes only the modules: every
+  # job pulled the whole of it from S3 at once (08.11: 2 to 6 minutes, minio-test lost 6 to three timeouts and then
+  # compiled cold).
   cache:
-    key: go-1.26
-    paths: [.cache/]
-    policy: pull
+    - &hl-go-mod
+      key: go-mod-1.26
+      paths: [.cache/mod/]
+      policy: pull
+    - &hl-go-build
+      key: go-build-1.26
+      paths: [.cache/build/]
+      policy: pull
 
 .hl-web:
   extends: .hl-job
@@ -248,9 +256,8 @@ go-cache:
   resource_group: harnessly-go-cache
   timeout: 30m # compiles the whole tree twice
   cache:
-    key: go-1.26
-    paths: [.cache/]
-    policy: push
+    - { <<: *hl-go-mod, policy: push }
+    - { <<: *hl-go-build, policy: push }
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
@@ -285,6 +292,67 @@ web-cache:
     - pnpm store prune
     - du -sh "$CI_PROJECT_DIR/.cache/pnpm" || true
 
+# HRN-912: the longest chain of a merge request (page → binaries → browser smoke) comes first in this file: the shared
+# runner takes the oldest pending job and the jobs are created in file order, so it queued behind every check (web-build
+# 3.8 minutes in the queue, median of 15 pipelines).
+# Types and the build of the bundles (`pnpm build` starts with tsc -b, so there is no separate typecheck job).
+web-build:
+  extends: .hl-web
+  stage: verify
+  script:
+    - pnpm build
+  # The page the smoke runtime (e2e-runtime) compiles in; one build serves both.
+  artifacts:
+    paths: [web/dist/]
+    expire_in: 1 day
+
+# The binaries the machines run, built on the merge request as a release builds them (HRN-912): linux-amd64 agent, harnessly
+# and runtime with the page compiled in, -trimpath, stripped. The browser smoke below runs them. Never published: what
+# reaches the machines is built by the main pipeline of the merged commit (release-build), on the release runner with the
+# protected caches; a merge request pipeline and its caches are anybody's with a branch.
+release-linux:
+  extends: .hl-go
+  stage: verify
+  needs: [web-build]
+  cache: [*hl-go-mod] # -trimpath: none of the shared build cache applies, so only the modules
+  script:
+    - go test -tags webui -count=1 -run TestWebUIBuild ./cmd/runtime
+    - tools/ci/release-linux.sh dist-linux "0.0.0-mr.$CI_COMMIT_SHORT_SHA"
+  artifacts:
+    paths: [dist-linux/]
+    expire_in: 1 day
+
+# The image is the Playwright version of web/package.json (its Chromium is the one that version drives); tmux and git are
+# what the runtime and the test fixtures call. A failure blocks the merge like any other check.
+e2e-smoke:
+  extends: .hl-job
+  stage: verify
+  needs: [release-linux]
+  image: mcr.microsoft.com/playwright:v1.64.1-noble
+  timeout: 10m # the run is ~1 min; the rest is the image, apt and pnpm
+  cache:
+    key: web-pnpm
+    paths: [.cache/pnpm/]
+    policy: pull
+  variables:
+    CACHE_REQUEST_TIMEOUT: '2'
+    PW_CHANNEL: chromium
+    RUNTIME_BIN: $CI_PROJECT_DIR/dist-linux/runtime-linux-amd64
+    HARNESSLY_BIN: $CI_PROJECT_DIR/dist-linux/harnessly-linux-amd64
+    DEBIAN_FRONTEND: noninteractive
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends tmux git
+    - npm install -g pnpm@11.21.0 >/dev/null  # the Playwright image's Node has no corepack
+    - cd web
+    - pnpm config set store-dir "$CI_PROJECT_DIR/.cache/pnpm"
+    - pnpm install --frozen-lockfile --prefer-offline
+  script:
+    - pnpm e2e:smoke
+  artifacts:
+    when: on_failure
+    paths: [web/test-results/]
+    expire_in: 3 days
+
 # Formatting and vet. The darwin build is its own job: it compiles the whole tree again, and the two ran one after the
 # other (50 s + 128 s).
 verify:
@@ -309,6 +377,8 @@ build-cross:
 # The tests with the race detector, split over four jobs by package: a job gets two CPUs on the project's runners, and one
 # job for all of them took fourteen minutes. tools/ci/shard-go.sh deals the packages out by their weight
 # (tools/ci/go-test-weights.txt), the heaviest first; round-robin left one job a minute longer than the rest.
+# HRN-912: a merge request that changes only Go code tests the packages whose test binaries hold the change
+# (tools/ci/affected-go.sh: 1 of 204 for a test of cmd/runtime, 40 for internal/agent); anything else, all of them.
 # unzip: the design import tests unpack real archives with it (they skip without it).
 test:
   extends: .hl-go
@@ -317,8 +387,9 @@ test:
   script:
     - command -v unzip >/dev/null || (apt-get update -qq && apt-get install -y -qq --no-install-recommends unzip >/dev/null) || true
     - go mod download
-    - tools/ci/shard-go.sh "$CI_NODE_INDEX" "$CI_NODE_TOTAL" > /tmp/pkgs
-    - go test -race -count=1 $(cat /tmp/pkgs)
+    - tools/ci/affected-go.sh > /tmp/affected
+    - tools/ci/shard-go.sh "$CI_NODE_INDEX" "$CI_NODE_TOTAL" /tmp/affected > /tmp/pkgs
+    - if [ -s /tmp/pkgs ]; then go test -race -count=1 $(cat /tmp/pkgs); else echo "no package of this shard is affected"; fi
 
 # HRN-735: an external machine adapter, a separate process, survives the update of the hub from the merge request's base
 # (build N) to the tree under test (N+1), neither edited in between. Heavy (builds the hub twice), so one job.
@@ -483,18 +554,6 @@ oss-leak-check:
     - git branch -D oss/ci-check 2>/dev/null || true
     - OSS_BASE=HEAD OSS_BRANCH=oss/ci-check OSS_AUTHOR_NAME=ci OSS_AUTHOR_EMAIL=ci@example.com GITLEAKS=/tmp/gitleaks tools/oss-export.sh HEAD
 
-# Every server path the page calls has a route in the public hub or runtime, or is listed (with its capability and the
-# task that closes it) in tools/web-routes-known.json (HRN-737). Plain node, no install: it reads the sources.
-web-routes:
-  extends: .hl-job
-  stage: verify
-  image: docker.io/node:22-bookworm
-  cache: []
-  variables:
-    GIT_DEPTH: "1"
-  script:
-    - node tools/web-routes-check.mjs
-
 # The render kit on a Debian bookworm base like the image's (HRN-744): installs the pinned Chromium, ffmpeg and fonts from
 # deploy/renderkit/versions.env with the same apt command as the Dockerfile, and `harnessly doctor render` must draw a
 # real picture and a 2 s video. Not allowed to fail: a pin that no longer installs, or a Chromium that draws nothing,
@@ -502,16 +561,16 @@ web-routes:
 render-doctor:
   extends: .hl-go
   stage: verify
-  cache: []
+  cache: [*hl-go-mod]
   rules:
+    # HRN-912: on a merge request for the kit itself (the pins, the image, the installer): 11 minutes of apt, Chromium
+    # and a cold build. A change of the drawing code (internal/design, internal/hlcli) is the unit tests' on the merge
+    # request and this job's nightly.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes:
         - deploy/renderkit/**/*
         - deploy/install/**/*
         - Dockerfile
-        - internal/design/**/*
-        - internal/hlcli/**/*
-        - .gitlab-ci.yml
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
   script:
     - . deploy/renderkit/versions.env
@@ -528,10 +587,14 @@ render-doctor:
 # The web page, in jobs that run side by side (one job took ten to fourteen minutes: lint 134 s, types 58 s, tests 289 s).
 # The hub image builds the page itself; these keep a red page from reaching the candidate.
 # eslint and prettier in one job (HRN-912): each took a minute and a half, most of it the pnpm store and the install.
+# And the routes: every server path the page calls has a route in the public hub or runtime, or is listed (with its
+# capability and the task that closes it) in tools/web-routes-known.json (HRN-737); it was a job of its own, a pod and
+# up to 1.7 minutes in the queue for 25 s of node.
 web-lint:
   extends: .hl-web
   stage: verify
   script:
+    - (cd .. && node tools/web-routes-check.mjs)
     - pnpm exec eslint .
     - pnpm exec prettier --check .
 
@@ -590,7 +653,7 @@ hub-journey:
     E2E_SHOTS_DIR: $CI_PROJECT_DIR/web/e2e-hub-results/shots/$E2E_CELL
     PW_CHANNEL: chromium
   # The pod has 8 GiB of local disk (a run filled it, 06.11): only the pnpm store is pulled, not the
-  # `go-1.26` cache (it holds the Go build cache and stalls on download), and the Go caches are dropped after the build.
+  # Go build cache (`go-build-1.26`, it stalls on download), and the Go caches are dropped after the build.
   cache:
     - key: web-pnpm
       paths: [.cache/pnpm/]
@@ -636,63 +699,6 @@ hub-live-readonly:
     expire_in: 14 days
     paths:
       - web/e2e-hub-results/
-
-# Types and the build of the bundles (`pnpm build` starts with tsc -b, so there is no separate typecheck job).
-web-build:
-  extends: .hl-web
-  stage: verify
-  script:
-    - pnpm build
-  # The page the smoke runtime (e2e-runtime) compiles in; one build serves both.
-  artifacts:
-    paths: [web/dist/]
-    expire_in: 1 day
-
-# The binaries the machines run, built on the merge request as a release builds them (HRN-912): linux-amd64 agent, harnessly
-# and runtime with the page compiled in, -trimpath, stripped. The browser smoke below runs them. Never published: what
-# reaches the machines is built by the main pipeline of the merged commit (release-build), on the release runner with the
-# protected caches; a merge request pipeline and its caches are anybody's with a branch.
-release-linux:
-  extends: .hl-go
-  stage: verify
-  needs: [web-build]
-  script:
-    - go test -tags webui -count=1 -run TestWebUIBuild ./cmd/runtime
-    - tools/ci/release-linux.sh dist-linux "0.0.0-mr.$CI_COMMIT_SHORT_SHA"
-  artifacts:
-    paths: [dist-linux/]
-    expire_in: 1 day
-
-# The image is the Playwright version of web/package.json (its Chromium is the one that version drives); tmux and git are
-# what the runtime and the test fixtures call. A failure blocks the merge like any other check.
-e2e-smoke:
-  extends: .hl-job
-  stage: verify
-  needs: [release-linux]
-  image: mcr.microsoft.com/playwright:v1.64.1-noble
-  timeout: 10m # the run is ~1 min; the rest is the image, apt and pnpm
-  cache:
-    key: web-pnpm
-    paths: [.cache/pnpm/]
-    policy: pull
-  variables:
-    CACHE_REQUEST_TIMEOUT: '2'
-    PW_CHANNEL: chromium
-    RUNTIME_BIN: $CI_PROJECT_DIR/dist-linux/runtime-linux-amd64
-    HARNESSLY_BIN: $CI_PROJECT_DIR/dist-linux/harnessly-linux-amd64
-    DEBIAN_FRONTEND: noninteractive
-  before_script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends tmux git
-    - npm install -g pnpm@11.21.0 >/dev/null  # the Playwright image's Node has no corepack
-    - cd web
-    - pnpm config set store-dir "$CI_PROJECT_DIR/.cache/pnpm"
-    - pnpm install --frozen-lockfile --prefer-offline
-  script:
-    - pnpm e2e:smoke
-  artifacts:
-    when: on_failure
-    paths: [web/test-results/]
-    expire_in: 3 days
 
 # HRN-912. The release build on main, before the tag: the page, then the linux-amd64 agent, harnessly and runtime with the
 # version runtime-tag is about to cut (tools/ci/next-runtime-version.sh: the same rule), on the release runner (protected
