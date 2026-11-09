@@ -9,7 +9,8 @@ import { clockOf, dayOf, hubMoney, hubMoneyShort, stamp } from '@/next/features/
 afterEach(() => vi.unstubAllGlobals());
 
 const dir = join(__dirname, 'fixtures');
-const read = (set: string, name: string): unknown => JSON.parse(readFileSync(join(dir, set, `${name}.json`), 'utf8'));
+const read = (set: string, name: string): unknown =>
+  JSON.parse(readFileSync(join(dir, set, `${name}.json`), 'utf8'));
 
 const serve = (set: string) =>
   vi.fn(async (url: string) => {
