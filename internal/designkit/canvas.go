@@ -200,6 +200,8 @@ type Canvas struct {
 	Theme     string        `json:"theme"`
 	Themes    []CanvasTheme `json:"themes"`
 	Namespace string        `json:"namespace"`
+	// Root is the provider component every board on the kit wraps its content in (the kit record's root), "" for none.
+	Root string `json:"root,omitempty"`
 	// Base is the theme's folder in the version (slash path, "" for a kit that is one theme).
 	Base       string           `json:"base"`
 	Sections   []CanvasSection  `json:"sections"`
@@ -371,6 +373,7 @@ func ReadCanvas(dir, id, version, theme string) (*Canvas, error) {
 		}
 		c.Themes = append(c.Themes, CanvasTheme{ID: t.ID, Title: firstNonEmpty(title, t.ID)})
 	}
+	c.Root = kitRoot(raw)
 	if tokens, err := readThemeFile(dir, id, version, th.Folder, "tokens.json"); err == nil {
 		readFoundation(c, tokens)
 	}
@@ -650,4 +653,40 @@ func readTemplates(c *Canvas, m *rawManifest, dir, id, version string) {
 		}
 		c.Templates = append(c.Templates, out)
 	}
+}
+
+// kitRoot is the root component the kit's own record names: the top-level member with an id and a version (the one
+// install checks), its "root". A namespaced value (Acme.AcmeRoot) is taken by its last part.
+func kitRoot(manifest []byte) string {
+	var all map[string]json.RawMessage
+	if json.Unmarshal(manifest, &all) != nil {
+		return ""
+	}
+	names := make([]string, 0, len(all))
+	for name := range all {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		var own struct {
+			ID      string `json:"id"`
+			Version string `json:"version"`
+			Root    any    `json:"root"`
+		}
+		if json.Unmarshal(all[name], &own) != nil || own.ID == "" || own.Version == "" {
+			continue
+		}
+		root := ""
+		switch v := own.Root.(type) {
+		case string:
+			root = v
+		case map[string]any:
+			root, _ = v["component"].(string)
+		}
+		if i := strings.LastIndex(root, "."); i >= 0 {
+			root = root[i+1:]
+		}
+		return root
+	}
+	return ""
 }

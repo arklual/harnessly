@@ -25,6 +25,15 @@ var (
 	compNameRe  = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,62}$`)
 )
 
+// kitThemeFolder is the folder name a theme has on a board, ds/<name>/: its own folder's name, or the kit's id for a
+// kit that is one theme at the root of its version (path.Base("") would give "." and ds/./ addresses no file).
+func kitThemeFolder(folder, kitID string) string {
+	if folder == "" {
+		return kitID
+	}
+	return path.Base(folder)
+}
+
 // serveKitView answers /kitv/<id>/<version>/<theme>/<path>; segments are ["<id>", "<version>", "<theme>", path...].
 func (l *Library) serveKitView(w http.ResponseWriter, r *http.Request, q url.Values, segments []string, head bool) {
 	if len(segments) < 4 {
@@ -70,7 +79,7 @@ func (l *Library) serveKitView(w http.ResponseWriter, r *http.Request, q url.Val
 	case len(rest) == 1 && strings.HasSuffix(rest[0], ".dc.html"):
 		l.serveKitFile(w, r, designkit.Resolve(dir, id, version, themeSegs("_harnessly", "layouts", rest[0])), head)
 		return
-	case len(rest) >= 3 && rest[0] == "ds" && rest[1] == path.Base(folder):
+	case len(rest) >= 3 && rest[0] == "ds" && rest[1] == kitThemeFolder(folder, id):
 		l.serveKitFile(w, r, designkit.Resolve(dir, id, version, themeSegs(rest[2:]...)), head)
 		return
 	}
@@ -156,7 +165,7 @@ func playBoard(c *designkit.Canvas, folder, dir string, q url.Values) (string, b
 			return "", false
 		}
 	}
-	ds := "ds/" + path.Base(folder) + "/"
+	ds := "ds/" + kitThemeFolder(folder, c.Kit) + "/"
 	exists := func(rel string) bool {
 		segs := strings.Split(rel, "/")
 		if folder != "" {
@@ -167,7 +176,9 @@ func playBoard(c *designkit.Canvas, folder, dir string, q url.Values) (string, b
 	var b strings.Builder
 	b.WriteString("<!doctype html>\n<html lang=\"ru\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
 	b.WriteString("<script src=\"./support.js\"></script>\n")
-	for _, css := range []string{"fonts.css", "components/bundle.css"} {
+	// The theme's tokens first (components and the board's own markup read their variables), then its fonts and the
+	// components' styles: the same files, in the same order, a board on the kit loads.
+	for _, css := range []string{"tokens.css", "fonts.css", "components/bundle.css"} {
 		if exists(css) {
 			b.WriteString("<link rel=\"stylesheet\" href=\"" + html.EscapeString(ds+css) + "\">\n")
 		}
@@ -181,6 +192,12 @@ func playBoard(c *designkit.Canvas, folder, dir string, q url.Values) (string, b
 		}
 	}
 	b.WriteString("</head>\n<body>\n<x-dc>\n<helmet>\n<style>html,body{margin:0;background:transparent}.board{margin:0}</style>\n</helmet>\n<main class=\"board\">")
+	// A kit whose components need its provider (kit.root: theme, tokens, portals) gets the component inside it, the way
+	// every board on the kit wraps its content.
+	root := c.Root != "" && c.Root != comp && compNameRe.MatchString(c.Root)
+	if root {
+		b.WriteString("<x-import component-from-global-scope=\"" + c.Namespace + "." + c.Root + "\">")
+	}
 	b.WriteString("<x-import component-from-global-scope=\"" + c.Namespace + "." + comp + "\"")
 	vals := map[string]any{}
 	declared := declaredProps(c, comp)
@@ -202,7 +219,11 @@ func playBoard(c *designkit.Canvas, folder, dir string, q url.Values) (string, b
 			b.WriteString(" " + k + "=\"{{" + k + "}}\"")
 		}
 	}
-	b.WriteString("></x-import></main>\n</x-dc>\n")
+	b.WriteString("></x-import>")
+	if root {
+		b.WriteString("</x-import>")
+	}
+	b.WriteString("</main>\n</x-dc>\n")
 	// json.Marshal escapes <, > and &: the values cannot close the script.
 	data, _ := json.Marshal(vals)
 	b.WriteString("<script type=\"text/x-dc\" data-dc-script data-props='{}'>\nclass Component extends DCLogic {\n  renderVals() { return " + string(data) + "; }\n}\n</script>\n</body>\n</html>\n")

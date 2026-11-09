@@ -1,7 +1,10 @@
 package design
 
 import (
+	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -29,5 +32,62 @@ func TestPlayBoardWritesNoHandlerFromTheAddress(t *testing.T) {
 	}
 	if !strings.Contains(page, ` label="ok"`) || !strings.Contains(page, ` size="{{size}}"`) {
 		t.Fatalf("the board lost its props:\n%s", page)
+	}
+}
+
+// The live preview loads what a board on the kit loads (tokens first) and wraps the component in the kit's root.
+func TestPlayBoardLoadsTokensAndWrapsInTheRoot(t *testing.T) {
+	dir := t.TempDir()
+	src := "../designkit/testdata/check/ok"
+	ver := filepath.Join(dir, "acme-ui", "1.0.0")
+	if err := os.MkdirAll(filepath.Dir(ver), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	abs, _ := filepath.Abs(src)
+	if err := os.Symlink(abs, ver); err != nil {
+		t.Fatal(err)
+	}
+	c, err := designkit.ReadCanvas(dir, "acme-ui", "1.0.0", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Root = "AcmeRoot"
+	q := url.Values{}
+	q.Set("c", "Button")
+	page, ok := playBoard(c, "", dir, q)
+	if !ok {
+		t.Fatal("no board")
+	}
+	for _, want := range []string{`href="ds/acme-ui/components/bundle.css"`, `src="ds/acme-ui/components/bundle.js"`,
+		`<x-import component-from-global-scope="Acme.AcmeRoot"><x-import component-from-global-scope="Acme.Button"`} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("no %s in:\n%s", want, page)
+		}
+	}
+	if strings.Contains(page, "ds/./") {
+		t.Fatalf("a root theme addressed as ds/./:\n%s", page)
+	}
+}
+
+// A kit that is one theme at the root of its version serves its files under ds/<kit id>/ (path.Base("") was ".").
+func TestKitViewServesARootThemeUnderTheKitID(t *testing.T) {
+	dir := t.TempDir()
+	ver := filepath.Join(dir, "acme-ui", "1.0.0")
+	if err := os.MkdirAll(filepath.Dir(ver), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	abs, _ := filepath.Abs("../designkit/testdata/check/ok")
+	if err := os.Symlink(abs, ver); err != nil {
+		t.Fatal(err)
+	}
+	l := New(Config{LibraryDir: t.TempDir(), KitsDir: dir, Texts: Texts{Tag: "test-design", CLI: "acme"}})
+	for path, code := range map[string]int{"ds/acme-ui/components/bundle.js": 200, "ds/acme-ui/tokens.json": 200, "ds/./components/bundle.js": 404} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", "/kitv/acme-ui/1.0.0/default/"+path, nil)
+		segs := append([]string{"acme-ui", "1.0.0", "default"}, strings.Split(path, "/")...)
+		l.serveKitView(rec, req, url.Values{}, segs, false)
+		if rec.Code != code {
+			t.Errorf("%s: %d, want %d", path, rec.Code, code)
+		}
 	}
 }
