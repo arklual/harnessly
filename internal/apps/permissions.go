@@ -5,9 +5,10 @@ import (
 	"sync/atomic"
 )
 
-// The apps' permissions as a whole can be switched off (HRN-1022): an installed app works, with no consent screen, no
-// grant and no refusal for a right the manifest does not list, no tool rules of the apps for the agent (app-guard) and
-// no wall a deployment requires (RequireWall). The code of the permissions stays: on brings back everything as it was.
+// The apps' permissions can be switched off (HRN-1022): an installed app works, with no consent screen and no grant,
+// no tool rules of the apps for the agent (app-guard) and no wall a deployment requires (RequireWall), and the pages
+// show no rights. The rights a manifest lists still hold: an app's view reaches only what its manifest asks for
+// (Сергей, 09.11). The code of the permissions stays: on brings back everything as it was.
 //
 // It is off by default while the concept is being redone: Сергей took the risk on 09.11.2026 (few people use apps, and
 // the permissions kept installed apps from working). RUNTIME_APPS_PERMISSIONS=on turns them on.
@@ -26,6 +27,3 @@ func PermissionsOn() bool { return permissionsOn.Load() }
 
 // PermissionsFromEnv sets the switch from PermissionsEnv.
 func PermissionsFromEnv() { SetPermissions(os.Getenv(PermissionsEnv) == "on") }
-
-// Holds says whether the app may use a right: with the permissions off, every right; on, the ones its manifest lists.
-func (m *Manifest) Holds(permission string) bool { return !PermissionsOn() || m.Allows(permission) }

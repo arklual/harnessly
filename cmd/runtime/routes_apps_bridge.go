@@ -415,7 +415,7 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 					return false
 				}
 				now, err := reg.Get(appID)
-				return err == nil && now.Manifest != nil && now.Manifest.Holds("files.watch")
+				return err == nil && now.Manifest != nil && now.Manifest.Allows("files.watch")
 			}
 			if err := watches.Start(token, scope, alive); err != nil {
 				return refused(err)
@@ -554,7 +554,7 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 					return false
 				}
 				now, err := reg.Get(appID)
-				return err == nil && now.Manifest != nil && now.Manifest.Holds("process")
+				return err == nil && now.Manifest != nil && now.Manifest.Allows("process")
 			}
 			got, err := procs.Start(box, appID, chat, dir, b.Command, argv, alive)
 			journal("process.start", b.Command, err == nil)
