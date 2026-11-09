@@ -728,6 +728,174 @@
         }
       ]
     },
+    "automation_rules": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "owner_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "trigger",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "prompt_template",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "model",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "limits",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "enabled",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "automation_rules_owner_name",
+          "unique": true,
+          "columns": [
+            "owner_id",
+            "name"
+          ]
+        }
+      ]
+    },
+    "automation_runs": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "rule_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "fingerprint",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "event_payload",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "conversation_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "machine_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "bug_issue_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "mr_url",
+          "type": "TEXT"
+        },
+        {
+          "name": "summary",
+          "type": "TEXT"
+        },
+        {
+          "name": "result_token_hash",
+          "type": "TEXT"
+        },
+        {
+          "name": "error",
+          "type": "TEXT"
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "dispatched_at",
+          "type": "BIGINT"
+        },
+        {
+          "name": "finished_at",
+          "type": "BIGINT"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "automation_runs_fingerprint",
+          "unique": true,
+          "columns": [
+            "rule_id",
+            "fingerprint"
+          ]
+        },
+        {
+          "name": "automation_runs_rule",
+          "columns": [
+            "rule_id",
+            "created_at"
+          ]
+        },
+        {
+          "name": "automation_runs_status",
+          "columns": [
+            "status",
+            "created_at"
+          ]
+        }
+      ]
+    },
     "catalog_items": {
       "columns": [
         {
