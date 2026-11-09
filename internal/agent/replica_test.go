@@ -385,3 +385,64 @@ func TestReplicaStopsAWalkWhenTheLinkGoes(t *testing.T) {
 		t.Fatalf("the walk went on with no link: %d then %d", n, len(g.backfills()))
 	}
 }
+
+// HRN-879: a runtime that could not make its chat list in its budget answers nothing; the agent asks again, waiting
+// longer each time, until the list comes, and stops then: the backfill no longer waits for the next link.
+func TestReplicaAsksForTheChatListAgainUntilItComes(t *testing.T) {
+	g := newReplicaRig(t)
+	g.r.convsWait = 5 * time.Millisecond
+	asked := 0
+	g.r.askConvs = func() { g.mu.Lock(); asked++; g.mu.Unlock() }
+	count := func() int { g.mu.Lock(); defer g.mu.Unlock(); return asked }
+	g.r.hello("ep-1")
+	g.r.start(true, nil, map[string]int64{}, map[string]string{})
+	g.until(func() bool { return count() >= 3 })
+	g.r.convs([]json.RawMessage{raw(`{"id":"tab-1","rev":1}`)})
+	time.Sleep(200 * time.Millisecond) // the waits doubled past 5 ms: one more ask may have been under way
+	settled := count()
+	time.Sleep(400 * time.Millisecond)
+	if n := count(); n != settled {
+		t.Errorf("asked %d more times after the list came", n-settled)
+	}
+}
+
+// HRN-879: a walk the runtime cut (a busy answer) goes on a while later from the page it stopped at, while the link
+// stays: it waited for the next link before.
+func TestReplicaGoesOnWithAWalkAPageStopped(t *testing.T) {
+	g := newReplicaRig(t)
+	g.r.retryWait = 5 * time.Millisecond
+	g.r.hello("ep-1")
+	g.pages["tab-1"] = []string{
+		`{"turns":[{"id":"c:a0#0"}],"entries":[],"beforeTurnId":"b1"}`,
+		`{"turns":[{"id":"c:a1#0"}],"entries":[],"beforeTurnId":"b2"}`,
+		`{"turns":[{"id":"c:a2#0"}],"entries":[],"beforeTurnId":null}`,
+	}
+	plain := g.r.pages
+	failures := 2
+	var asked []string
+	g.r.pages = func(conv, before string, limit int) (json.RawMessage, error) {
+		g.mu.Lock()
+		asked = append(asked, before)
+		fail := before == "b1" && failures > 0
+		if fail {
+			failures--
+		}
+		g.mu.Unlock()
+		if fail {
+			return nil, fmt.Errorf("runtime answered 503")
+		}
+		return plain(conv, before, limit)
+	}
+	g.r.start(true, nil, map[string]int64{}, map[string]string{})
+	g.r.convs([]json.RawMessage{raw(`{"id":"tab-1","rev":1}`)})
+	g.until(func() bool {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		return len(asked) > 0 && asked[len(asked)-1] == "b2"
+	})
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if want := []string{"", "b1", "b1", "b1", "b2"}; fmt.Sprint(asked) != fmt.Sprint(want) {
+		t.Errorf("pages asked %q, want %q", asked, want)
+	}
+}
