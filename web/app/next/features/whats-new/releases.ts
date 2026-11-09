@@ -13,6 +13,13 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-09z',
+    items: [
+      { key: 'oneMenu', icon: 'menu' },
+      { key: 'rightClick', icon: 'square-mouse-pointer' },
+    ],
+  },
+  {
     id: '2026-11-09y',
     items: [
       { key: 'appConsentHere', icon: 'shield-check' },

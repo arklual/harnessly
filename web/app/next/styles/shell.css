@@ -1354,17 +1354,10 @@ html:has(.hx-app) body {
   z-index: 100;
 }
 
-/* Base UI places the menu and the notification centre: the positioner holds the place, the popup only draws. */
-.hx-cmenu-pos,
+/* Base UI places the notification centre (the menus: menu.css): the positioner holds the place, the popup only draws. */
 .hx-notif-pos {
   z-index: 120;
   outline: 0;
-}
-.hx-cmenu-pos > .hx-cmenu {
-  position: relative;
-  top: auto;
-  left: auto;
-  transform-origin: var(--transform-origin);
 }
 
 /* The dialogs' parts close on Base UI's ending state instead of the prototype's data-state. */

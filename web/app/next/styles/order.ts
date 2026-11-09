@@ -73,6 +73,7 @@ import '@/next/styles/app-catalog.css';
 import '@/next/styles/app-doc.css';
 import '@/next/styles/app-consent.css';
 import '@/next/styles/help.css';
+import '@/next/styles/menu.css';
 import '@/next/styles/sidebar.css';
 import '@/next/styles/tabs.css';
 import '@/next/styles/health.css';
