@@ -232,7 +232,14 @@ func (l *Library) PackExport(ctx context.Context, opt PackExportOptions, w io.Wr
 	data := map[string]projectData{}
 	wanted := map[PackKitRef]bool{}
 	var order []PackKitRef
+	var refErr error
 	want := func(r PackKitRef) {
+		if !designkit.ValidID(r.ID) || !designkit.ValidVersion(r.Version) {
+			if refErr == nil {
+				refErr = fmt.Errorf("%q %q is not a kit version (id: lower case letters, digits, dashes; version: major.minor.patch)", r.ID, r.Version)
+			}
+			return
+		}
 		if !wanted[r] {
 			wanted[r] = true
 			order = append(order, r)
@@ -267,6 +274,9 @@ func (l *Library) PackExport(ctx context.Context, opt PackExportOptions, w io.Wr
 		}
 		m.Projects = append(m.Projects, pr)
 	}
+	if refErr != nil {
+		return nil, refErr
+	}
 	for _, k := range opt.Kits {
 		id, version, _ := strings.Cut(k, "@")
 		if version == "" {
@@ -276,6 +286,9 @@ func (l *Library) PackExport(ctx context.Context, opt PackExportOptions, w io.Wr
 			return nil, fmt.Errorf("the kit %q is not installed here", id)
 		}
 		want(PackKitRef{id, version})
+	}
+	if refErr != nil {
+		return nil, refErr
 	}
 
 	// The kits, each as its own export, with the kits they require.
@@ -298,6 +311,9 @@ func (l *Library) PackExport(ctx context.Context, opt PackExportOptions, w io.Wr
 		}
 		for _, r := range km.Requires {
 			want(PackKitRef{r.ID, r.Version})
+		}
+		if refErr != nil {
+			return nil, fmt.Errorf("the kit %s %s requires %w", ref.ID, ref.Version, refErr)
 		}
 		file, err := os.CreateTemp(tmp, "kit-*")
 		if err != nil {
@@ -614,9 +630,21 @@ func readPack(dir string) (*PackManifest, error) {
 		}
 		return nil, packErr("the pack holds files the manifest does not list: %s", strings.Join(extra, ", "))
 	}
+	byProject := map[string][]designkit.ExportFile{}
+	for _, f := range m.Files {
+		if rest, ok := strings.CutPrefix(f.Path, packProjectsDir+"/"); ok {
+			id, rel, _ := strings.Cut(rest, "/")
+			byProject[id] = append(byProject[id], designkit.ExportFile{Path: rel, Size: f.Size, SHA256: f.SHA256})
+		}
+	}
 	for _, p := range m.Projects {
 		if !IsLibraryID(p.ID) {
 			return nil, packErr("the pack names a project with an invalid id %q", p.ID)
+		}
+		files := byProject[p.ID]
+		sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
+		if len(files) == 0 || packTreeSum(files) != p.SHA256 {
+			return nil, packErr("the project %s does not match its hash in the manifest: the pack was changed", p.ID)
 		}
 	}
 	for _, k := range m.Kits {
@@ -827,7 +855,7 @@ func (l *Library) PackImport(src io.Reader, opt PackImportOptions) (PackImportRe
 			bytes += f.Size
 		}
 		res.Projects = append(res.Projects, PackProjectResult{ID: pr.ID, As: pl.as, Status: status, Files: len(kept), Bytes: bytes, Kit: pr.Kit})
-		if pr.Kit != nil && !inPack[*pr.Kit] && Resolve2(l.KitsDir(), *pr.Kit) == "" {
+		if pr.Kit != nil && !inPack[*pr.Kit] && kitInstalled(l.KitsDir(), *pr.Kit) == "" {
 			res.Warnings = append(res.Warnings, fmt.Sprintf("project %s is pinned to the kit %s %s, which is neither in the pack nor installed here: it will not draw until the kit is installed", pr.ID, pr.Kit.ID, pr.Kit.Version))
 		}
 		plan = append(plan, pl)
@@ -889,5 +917,7 @@ func (l *Library) PackImport(src io.Reader, opt PackImportOptions) (PackImportRe
 	return res, nil
 }
 
-// Resolve2 is the folder of an installed kit version, "" when it is not installed.
-func Resolve2(dir string, r PackKitRef) string { return designkit.Resolve(dir, r.ID, r.Version, nil) }
+// kitInstalled is the folder of an installed kit version, "" when it is not installed.
+func kitInstalled(dir string, r PackKitRef) string {
+	return designkit.Resolve(dir, r.ID, r.Version, nil)
+}
