@@ -251,7 +251,7 @@ func (s *ViewServer) Handler() http.Handler {
 			return
 		}
 		if !s.hostOK(r.Host) {
-			refuse( viewRefusal{Status: http.StatusForbidden, Code: "host", Reason: "Адрес не принадлежит серверу видов."})
+			refuse(viewRefusal{Status: http.StatusForbidden, Code: "host", Reason: "Адрес не принадлежит серверу видов."})
 			return
 		}
 		switch r.URL.Path {
@@ -286,24 +286,24 @@ func (s *ViewServer) Handler() http.Handler {
 				serveBytes(w, r, typ, body)
 				return
 			}
-			refuse( viewRefusal{Status: http.StatusNotFound, Code: "sdk-file", App: sess.App, View: sess.View, Path: "__hl/" + name,
+			refuse(viewRefusal{Status: http.StatusNotFound, Code: "sdk-file", App: sess.App, View: sess.View, Path: "__hl/" + name,
 				Reason: "Нет такого файла SDK: " + name + "."})
 			return
 		}
 		id, rel, ok := strings.Cut(rest, "/")
 		if !live {
 			// The token is the session's secret: it is never written to the log, only that there was none.
-			refuse( viewRefusal{Status: http.StatusNotFound, Code: "no-session", Path: rest,
+			refuse(viewRefusal{Status: http.StatusNotFound, Code: "no-session", Path: rest,
 				Reason: "Сессия вида закончилась или не выдавалась: откройте вид заново."})
 			return
 		}
 		if !ok || id != sess.App || !idRe.MatchString(id) {
-			refuse( viewRefusal{Status: http.StatusNotFound, Code: "other-app", App: sess.App, View: sess.View, Path: rest,
+			refuse(viewRefusal{Status: http.StatusNotFound, Code: "other-app", App: sess.App, View: sess.View, Path: rest,
 				Reason: "Эта сессия не открывает файлы другого приложения."})
 			return
 		}
 		missing := func(why string) {
-			refuse( viewRefusal{Status: http.StatusNotFound, Code: "no-file", App: id, View: sess.View, Path: rel,
+			refuse(viewRefusal{Status: http.StatusNotFound, Code: "no-file", App: id, View: sess.View, Path: rel,
 				Reason: "Не загрузился файл " + rel + ": " + why})
 		}
 		if id == WidgetsApp {
@@ -312,7 +312,7 @@ func (s *ViewServer) Handler() http.Handler {
 		}
 		app, err := s.reg.Get(id)
 		if err != nil || app.Manifest == nil {
-			refuse( viewRefusal{Status: http.StatusNotFound, Code: "no-app", App: id, View: sess.View, Path: rel,
+			refuse(viewRefusal{Status: http.StatusNotFound, Code: "no-app", App: id, View: sess.View, Path: rel,
 				Reason: "Приложение не установлено или выключено."})
 			return
 		}
