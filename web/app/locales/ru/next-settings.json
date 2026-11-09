@@ -531,5 +531,9 @@
   "next.settings.hubEnv.status.pending": "ожидает машину",
   "next.settings.hubEnv.foot": "Закреплённое выключить нельзя. Остальное вы выключаете для себя: другим участникам команды оно остаётся.",
   "next.settings.hubEnv.footFixed": "Это выдали в организации. Агент берёт список на этой машине сам; изменить его можно в хабе.",
-  "next.settings.hubEnv.failed": "Не удалось переключить"
+  "next.settings.hubEnv.failed": "Не удалось переключить",
+  "next.settings.beta.chatNav": "Навигатор по диалогу и ⌘1..9",
+  "next.settings.beta.chatNav.hint": "⌘⌥J открывает список промптов и субагентов чата, ⌘1..9 открывают чаты списка по номеру",
+  "next.settings.beta.chatShare": "Поделиться диалогом",
+  "next.settings.beta.chatShare.hint": "В меню чата появится «Поделиться»: снимок без секретов, ссылка, выгрузка в Markdown и HTML"
 }

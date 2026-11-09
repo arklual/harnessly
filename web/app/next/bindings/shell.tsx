@@ -13,7 +13,7 @@ import '@/next/styles/header.css';
 import '@/next/styles/tabs.css';
 
 import { createPortal } from 'react-dom';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { appConfig } from '@/platform/config';
 import { useTheme } from '@/platform/theme';
 import { useAgentTerminal } from '@/next/bindings/agent-terminal';
@@ -165,6 +165,7 @@ const useLeaving = (value: string | null, ms: number): string | null => {
 };
 /** Longer than the search dialog's slowest exit (styles/shell.css: the scrim 180 ms, the box 160 ms). */
 const SEARCH_EXIT_MS = 260;
+const ChatNavigator = lazy(() => import('@/next/bindings/chat-navigator'));
 const loadSearchDialog = () => import('@/next/features/search/search-dialog');
 
 /** A chat named by the address that the list does not have yet (a tab started a second ago) is waited for this long. */
@@ -462,6 +463,7 @@ const Shell = ({ owner }: IShellProps) => {
     () => (model.chats === null ? null : withoutTestChats(model.chats, showTests, currentId)),
     [model.chats, showTests, currentId],
   );
+  const [navigatorOpen, setNavigatorOpen] = useState(false);
   const keysHelp = useShellKeys({
     chats: shownChats,
     currentId,
@@ -469,6 +471,7 @@ const Shell = ({ owner }: IShellProps) => {
     openChat,
     toggleSearch: () => setSearchOpen((current) => !current),
     toggleRail,
+    toggleNavigator: () => setNavigatorOpen((current) => !current && currentId !== null),
   });
 
   // The chat in sight, the open one or the one beside an app's page: its replies are no news.
@@ -861,6 +864,11 @@ const Shell = ({ owner }: IShellProps) => {
           else setMachineReveal((n) => n + 1);
         }}
       />
+      {navigatorOpen && currentId && isConvId(currentId) && (
+        <Suspense fallback={null}>
+          <ChatNavigator open conv={currentId} onClose={() => setNavigatorOpen(false)} />
+        </Suspense>
+      )}
       {search.mounted && (
         <LazyView
           load={loadSearchDialog}
@@ -963,6 +971,9 @@ const Shell = ({ owner }: IShellProps) => {
         }
       : null;
 
+  const { chatShare } = useBeta();
+  const headerShare = chatShare && record ? { machine: record.machineId, tabId: record.id } : null;
+
   const headerMachine = {
     card: model.machine,
     // Every other machine of the person, also where the chats of all machines are one list (HRN-906): the header's
@@ -1011,6 +1022,7 @@ const Shell = ({ owner }: IShellProps) => {
             terminal={term.header}
             background={bg.header}
             goal={headerGoal}
+            share={headerShare}
             parent={
               parentChat
                 ? { title: parentChat.title, onOpen: () => navigate({ kind: ROUTE.chat, id: parentChat.id }) }

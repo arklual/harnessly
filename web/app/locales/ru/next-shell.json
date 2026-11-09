@@ -1524,5 +1524,9 @@
   "next.nc.history.allowed": "Разрешено",
   "next.nc.history.denied": "Запрещено",
   "next.nc.showWhole": "Показать целиком",
-  "next.nc.seeWhole": "Команда длинная — раскройте её, чтобы разрешить"
+  "next.nc.seeWhole": "Команда длинная — раскройте её, чтобы разрешить",
+  "next.navigator.title": "Навигатор по диалогу",
+  "next.navigator.placeholder": "Найти промпт или субагента",
+  "next.navigator.prompts": "Мои промпты",
+  "next.navigator.agents": "Субагенты"
 }

@@ -52,6 +52,8 @@ export interface IChatMenuProps {
   machine?: string;
   /** «Цель…»: the header's menu of a Claude chat opens the goal's dialog. */
   onGoal?: () => void;
+  /** «Поделиться…» (beta «chatShare»): the header's menu opens the sharing dialog. */
+  onShare?: () => void;
   onOpenChange?: (open: boolean) => void;
   /** Mounted already open: a row mounts its menu on the first press of «…». */
   defaultOpen?: boolean;
@@ -92,6 +94,7 @@ const ChatMenu = ({
   onMoveVm,
   machine,
   onGoal,
+  onShare,
   onRetitle,
   onOpenChange,
   defaultOpen = false,
@@ -188,6 +191,12 @@ const ChatMenu = ({
                 <span className="hx-cmenu__txt">{t('next.rowMenu.goal')}</span>
               </Menu.Item>
             )}
+            {onShare && (
+              <Menu.Item className="hx-cmenu__item" onClick={onShare}>
+                <Icon name="share" size="sm" />
+                <span className="hx-cmenu__txt">{t('next.rowMenu.share')}</span>
+              </Menu.Item>
+            )}
             {actions.onPin && !grouping && (
               <Menu.Item className="hx-cmenu__item" onClick={onPin}>
                 <Icon name={pinned ? 'pin-off' : 'pin'} size="sm" />
@@ -233,7 +242,7 @@ const ChatMenu = ({
             )}
             {onCopyLink && (
               <Menu.Item className="hx-cmenu__item" onClick={onCopyLink}>
-                <Icon name="link" size="sm" />
+                <Icon name="share" size="sm" />
                 <span className="hx-cmenu__txt">{t('next.rowMenu.copyLink')}</span>
               </Menu.Item>
             )}

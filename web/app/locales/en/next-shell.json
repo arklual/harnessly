@@ -1460,5 +1460,9 @@
   "next.nc.history.allowed": "Allowed",
   "next.nc.history.denied": "Denied",
   "next.nc.showWhole": "Show it whole",
-  "next.nc.seeWhole": "A long command — open it to allow"
+  "next.nc.seeWhole": "A long command — open it to allow",
+  "next.navigator.title": "Chat navigator",
+  "next.navigator.placeholder": "Find a prompt or a subagent",
+  "next.navigator.prompts": "My prompts",
+  "next.navigator.agents": "Subagents"
 }
