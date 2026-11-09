@@ -14,6 +14,7 @@ import {
   callSecretsPut,
   callBrowser,
   callSettings,
+  callNotice,
   callSinopia,
   callStorage,
   callTool,
@@ -450,6 +451,10 @@ const AppFrame = ({
       settings: () => {
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
         return callSettings(machine, session);
+      },
+      notice: (op, params) => {
+        if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
+        return callNotice(machine, session, op, params);
       },
       files: (op, path, text) => {
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');

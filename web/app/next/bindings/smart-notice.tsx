@@ -10,6 +10,19 @@
 // put away by hand (not thrown), the black shape flows into the drop, and pressed, out of it back into the card.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useCodeAsks } from '@/next/bindings/code-asks';
+import {
+  SLOT_ANSWER,
+  slotIcon,
+  slotWaits,
+  type ISlotNotice,
+  type TSlotAnswer,
+} from '@/next/features/smart-notice/slot-body';
+import {
+  answerSlot,
+  dismissSlot,
+  muteSlotSource,
+  useSlotNotices,
+} from '@/next/features/smart-notice/slot-api';
 import { firstToPing, soundOn } from '@/next/bindings/notices';
 import { settled } from '@/next/bindings/outcome';
 import { answerQuestion, decidePermission, sendMessage } from '@/next/commands';
@@ -55,6 +68,7 @@ const WAITS: ReadonlySet<TSmartKind> = new Set([
   SMART_KIND.question,
   SMART_KIND.plan,
   SMART_KIND.machine,
+  SMART_KIND.ask,
 ]);
 /** How far over the field of the chat the plate stands, px. */
 const OVER_FIELD_PX = 12;
@@ -68,9 +82,11 @@ const RANK: Record<TSmartKind, number> = {
   machine: 2,
   question: 2,
   plan: 2,
+  ask: 2,
   failed: 3,
   limit: 3,
   done: 4,
+  info: 4,
 };
 
 export const orderItems = (items: readonly ISmartItem[]): ISmartItem[] =>
@@ -81,6 +97,20 @@ export const orderItems = (items: readonly ISmartItem[]): ISmartItem[] =>
     if (RANK[a.kind] <= RANK[SMART_KIND.question]) return a.at - b.at;
     return b.at - a.at;
   });
+
+/** What apps and agents show through the open slot: titled by who asks, with what they ask in the line. */
+export const itemsOfSlot = (notices: readonly ISlotNotice[]): ISmartItem[] =>
+  notices.map((n) => ({
+    key: `slot:${n.id}`,
+    kind: slotWaits(n.kind) ? SMART_KIND.ask : SMART_KIND.info,
+    chatId: n.conversation || null,
+    icon: slotIcon(n),
+    title: n.source.name,
+    text: n.title,
+    at: n.createdAt,
+    until: null,
+    source: n.source,
+  }));
 
 const GATE_KIND: Record<NonNullable<Conversation['gate']>['kind'], TSmartKind> = {
   question: SMART_KIND.question,
@@ -316,11 +346,14 @@ const SmartNoticeHost = ({
   const settings = useNotify();
   const convs = useConversationList(null);
   const codes = useCodeAsks(machine);
+  const slot = useSlotNotices(machine);
   const [open, setOpen] = useState(false);
   const [mainKey, setMainKey] = useState<string | null>(null);
   const [byKeys, setByKeys] = useState(false);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  const now = useTick(notices.length > 0 || codes.asks.length > 0 || machineNotices.length > 0);
+  const now = useTick(
+    notices.length > 0 || codes.asks.length > 0 || machineNotices.length > 0 || slot.notices.length > 0,
+  );
   // Held: the pointer or the focus is on the plate; then a little longer after it leaves.
   const [held, setHeld] = useState(false);
   const [graceUntil, setGraceUntil] = useState(0);
@@ -337,10 +370,11 @@ const SmartNoticeHost = ({
         ? orderItems([
             ...itemsOfCodes(codes.asks, codes.skew),
             ...itemsOfMachines(machineNotices),
+            ...itemsOfSlot(slot.notices),
             ...itemsOfNotices(notices, byId, now, keep),
           ])
         : [],
-    [settings.cards, codes.asks, codes.skew, machineNotices, notices, byId, now, keep],
+    [settings.cards, codes.asks, codes.skew, machineNotices, slot.notices, notices, byId, now, keep],
   );
   const items = useMemo(() => all.filter((item) => !hidden.has(item.key)), [all, hidden]);
 
@@ -428,6 +462,17 @@ const SmartNoticeHost = ({
     if (fresh && soundOn(settings, 'urgent') && firstToPing(`code:${fresh.id}`)) playSound('urgent');
   }, [codes.asks, settings]);
 
+  // An app's or an agent's new question sounds as «waits», once.
+  const slotHeard = useRef<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    const asks = slot.notices.filter((n) => slotWaits(n.kind));
+    const before = slotHeard.current;
+    slotHeard.current = new Set(asks.map((n) => n.id));
+    if (before === null || document.visibilityState !== 'visible' || !settings.cards) return;
+    const fresh = asks.find((n) => !before.has(n.id));
+    if (fresh && soundOn(settings, 'wait') && firstToPing(`slot:${fresh.id}`)) playSound('wait');
+  }, [slot.notices, settings]);
+
   // A machine going into the red sounds as urgent, once.
   const sickHeard = useRef<ReadonlySet<string> | null>(null);
   useEffect(() => {
@@ -451,6 +496,10 @@ const SmartNoticeHost = ({
 
   const detail = useMemo((): TSmartDetail => {
     if (!main) return { k: 'plain' };
+    if (main.kind === SMART_KIND.ask || main.kind === SMART_KIND.info) {
+      const notice = slot.notices.find((n) => `slot:${n.id}` === main.key);
+      return notice ? { k: 'slot', notice } : { k: 'plain' };
+    }
     if (main.kind === SMART_KIND.code) {
       const ask = codes.asks.find((a) => `code:${a.id}` === main.key);
       return ask ? { k: 'code', why: ask.why, digits: ask.digits } : { k: 'plain' };
@@ -471,7 +520,7 @@ const SmartNoticeHost = ({
     if (main.kind === SMART_KIND.done)
       return { k: 'done', summary: main.summary ?? null, canReply: conv !== null };
     return { k: 'plain' };
-  }, [main, codes.asks, question, permission, sick, stats, conv]);
+  }, [main, slot.notices, codes.asks, question, permission, sick, stats, conv]);
 
   const anchor = useFieldAnchor(settings.place === 'bottom-center' && items.length > 0, currentId ?? '');
 
@@ -506,6 +555,36 @@ const SmartNoticeHost = ({
     // It folds into «sent» for a moment, then goes.
     setGraceUntil(Date.now() + SENT_SHOW_MS);
     window.setTimeout(() => setHidden((was) => new Set(was).add(item.key)), SENT_SHOW_MS);
+  };
+
+  // An answer to an app or an agent: the machine checks it; a text that looks like a key stays here.
+  const onSlot = async (notice: ISlotNotice, value: unknown): Promise<TSlotAnswer> => {
+    if (!machine) return SLOT_ANSWER.failed;
+    const took = await answerSlot(machine, notice.id, value);
+    if (took === SLOT_ANSWER.ok) {
+      slot.drop(notice.id);
+      const item = itemsOfSlot([notice])[0];
+      if (item) remember(item, t('next.smart.history.answer', { text: notice.title }), 'check');
+    }
+    if (took === SLOT_ANSWER.failed) toast(t('next.smart.slot.failed'), { tone: 'error' });
+    return took;
+  };
+  const onSlotDismiss = async (notice: ISlotNotice) => {
+    if (!machine) return;
+    await settled(dismissSlot(machine, notice.id));
+    slot.drop(notice.id);
+  };
+  const onMuteSource = (item: ISmartItem) => {
+    const source = item.source;
+    if (!machine || !source) return;
+    void muteSlotSource(machine, source, true).then(
+      () => {
+        for (const n of slot.notices)
+          if (n.source.kind === source.kind && n.source.id === source.id) slot.drop(n.id);
+        toast(t('next.smart.slot.muted', { name: source.name }));
+      },
+      () => toast(t('next.smart.slot.failed'), { tone: 'error' }),
+    );
   };
 
   const onAnswer = async (item: ISmartItem, answer: { choice: number } | { text: string }) => {
@@ -640,6 +719,9 @@ const SmartNoticeHost = ({
         if (of) onOpenMachine(of.id);
       }}
       onHide={onHide}
+      onSlot={onSlot}
+      onSlotDismiss={onSlotDismiss}
+      onMuteSource={onMuteSource}
       onMute={(sound) => {
         setNotify({ sounds: { [sound]: false } });
         toast(t('next.smart.muted'), { description: t(`next.notices.settings.sound.${sound}`) });

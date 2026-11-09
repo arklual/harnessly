@@ -210,6 +210,8 @@ export interface IBridgeHandlers {
   /** The person's conversations on this machine: who and in what state, never what was said. */
   agents?: () => Promise<readonly object[]>;
   notify?: (text: string) => Promise<void>;
+  /** The smart notice's open slot (hl.notice): the runtime reads the app and the chat from the view's session. */
+  notice?: (op: 'ask' | 'show' | 'update' | 'close', params: Record<string, unknown>) => Promise<unknown>;
   /** A file of the chat's workspace; the runtime judges the path against the app's masks and answers for it. */
   files?: (op: 'read' | 'write', path: string, text?: string) => Promise<string | undefined>;
   /** The workspace beyond one file (HRN-850): a folder, a search, the start and end of a watch. */
@@ -926,6 +928,19 @@ export class AppBridge {
       case 'harnessly/notify':
         await this.need('notify')(str('text', 2000));
         return {};
+      case 'harnessly/notice.ask':
+        return this.need('notice')('ask', { spec: p });
+      case 'harnessly/notice.show':
+        return this.need('notice')('show', { spec: p });
+      case 'harnessly/notice.update':
+        return this.need('notice')('update', {
+          id: str('id', 64),
+          progress: typeof p.progress === 'number' ? p.progress : undefined,
+          title: typeof p.title === 'string' ? p.title : undefined,
+          text: typeof p.text === 'string' ? p.text : undefined,
+        });
+      case 'harnessly/notice.close':
+        return this.need('notice')('close', { id: str('id', 64) });
       case 'harnessly/files.read':
         return { text: await this.need('files')('read', str('path', 4096)) };
       case 'harnessly/files.write': {

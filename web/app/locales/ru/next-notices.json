@@ -102,5 +102,16 @@
   "next.smart.drops.more": "Что спрашивает",
   "next.smart.drops.less": "Свернуть",
   "next.smart.reply": "Написать агенту",
-  "next.smart.history.reply": "Написали агенту: {text}"
+  "next.smart.history.reply": "Написали агенту: {text}",
+  "next.smart.look": "Посмотреть",
+  "next.smart.slot.fromApp": "Приложение",
+  "next.smart.slot.fromAgent": "Агент",
+  "next.smart.slot.yes": "Да",
+  "next.smart.slot.no": "Нет",
+  "next.smart.slot.field": "Ответ",
+  "next.smart.slot.view": "Вид приложения",
+  "next.smart.slot.secret": "Похоже на ключ. Ключи сюда не вводят — положите его в сейф.",
+  "next.smart.slot.muteSource": "Не показывать от «{name}»",
+  "next.smart.slot.muted": "Уведомления от «{name}» выключены",
+  "next.smart.slot.failed": "Не отправилось"
 }
