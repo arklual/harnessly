@@ -55,6 +55,8 @@ type coreAgents struct {
 	// alwaysApps are the installed apps on in every new chat (apps.go); a tab started here gets them as a chat started
 	// from the page does. nil: none.
 	alwaysApps func() []string
+	// claudeAuth is how Claude Code signs in now (usagefeed.Identity's AuthMode: subscription, api_key or ""); nil: unknown.
+	claudeAuth func() string
 	// envDir holds the env files a machine agent keeps (keys, secrets, proxy): the CLIs' launch lines source them first
 	// (agents.EnvSourcePrefix); "" or no files, nothing is added.
 	envDir string
@@ -151,6 +153,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 		router:     router,
 		checker:    preflight.New(c.Home),
 		envDir:     c.EnvDir,
+		claudeAuth: claudeAuthOf(c.Home, c.EnvDir),
 		options:    options,
 		claude: claude.LaunchConfig{
 			HooksPath:     filepath.Join(c.DataDir, "hooks.json"),

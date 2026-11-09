@@ -1,10 +1,13 @@
 package main
 
 import (
+	"os"
 	"sync"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/agentnet"
 	"github.com/ly-solutions/harnessly/internal/catalog"
+	"github.com/ly-solutions/harnessly/internal/usagefeed"
 )
 
 // The fast mode of a GPT chat through Claude Code (HRN-945): the GPT relay asks the ChatGPT backend for the fast tier
@@ -71,4 +74,29 @@ func (c *core) gptFastPane(panes *paneSessions) func(pane, socket string) bool {
 		}
 		return false
 	}
+}
+
+// claudeAuthOf reads how Claude Code signs in, as a chat would start it: the machine agent's env files over the
+// runtime's environment, then Claude's own settings and sign-in (usagefeed.Local, the source the hub's limits name the
+// account by). It is read at each call, so a key added or a sign-in made shows at once.
+func claudeAuthOf(home, envDir string) func() string {
+	var env *agentnet.EnvDir
+	if envDir != "" {
+		env = agentnet.NewEnvDir(envDir)
+	}
+	local := usagefeed.Local{Home: home, Getenv: func(provider, name string) string {
+		if env != nil {
+			if v := env.Merged(provider)[name]; v != "" {
+				return v
+			}
+		}
+		return os.Getenv(name)
+	}}
+	return func() string { return local.Identity("claude").AuthMode }
+}
+
+// claudeOnKey: Claude Code runs on an API key (or a token of another gateway), where its /fast is offered; on a
+// claude.ai subscription, or signed in nowhere, it is not.
+func (a *coreAgents) claudeOnKey() bool {
+	return a != nil && a.claudeAuth != nil && a.claudeAuth() == "api_key"
 }

@@ -325,8 +325,9 @@ func (c *core) v2Models(p wire.Provider) []wire.AgentModel {
 		}
 		// Claude's catalog lists ultracode among the levels --effort takes; on the wire it is a mode of its own.
 		am.Ultracode = p == wire.ProviderClaude && slices.Contains(m.Efforts, string(wire.EffortUltracode))
-		// Claude Code's /fast runs on Opus only; Codex says which of its models have the fast tier.
-		am.Fast = m.Fast || p == wire.ProviderClaude && strings.Contains(m.ID, "opus")
+		// Claude Code's /fast runs on Opus only, and only on an API key: a claude.ai subscription has none (HRN-945).
+		// Codex says which of its models have the fast tier.
+		am.Fast = m.Fast || p == wire.ProviderClaude && strings.Contains(m.ID, "opus") && c.agents.claudeOnKey()
 		if def := v2DefaultEffort(p, m, opts); def != nil && slices.Contains(am.Efforts, *def) {
 			am.DefaultEffort = def
 		}
