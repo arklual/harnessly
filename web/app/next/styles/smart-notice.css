@@ -1265,10 +1265,18 @@
 .hx-sn-drop__main:focus-visible {
   outline: none;
 }
-.hx-sn-drop:has(.hx-sn-drop__main:focus-visible) {
-  box-shadow:
-    0 6px 18px rgba(0, 0, 0, 0.18),
-    0 0 0 3px var(--hx-focus);
+/* The ring is drawn by the button over the whole capsule, not by :has() on the capsule: a :has() on focus costs every
+   keystroke on the page (has-cost.test.ts). */
+.hx-sn-drop {
+  position: relative;
+}
+.hx-sn-drop__main:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 22px;
+  box-shadow: 0 0 0 3px var(--hx-focus);
+  pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .hx-sn-drop {
