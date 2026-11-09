@@ -271,7 +271,7 @@ func TestTheHubsAsksAreTakenAndAnOlderHubIsSaid(t *testing.T) {
 		t.Fatalf("status = %+v, want up_1 skipped by the hub's ask", s)
 	}
 	j.err = ErrNoJournal
-	m.Verify(context.Background())
+	_, _ = m.Verify(context.Background()) // the journal is gone: Verify fails, the status says why
 	m.pass(context.Background())
 	if s := m.Status(); !strings.Contains(s.Hub, "older version") {
 		t.Fatalf("hub = %q", s.Hub)
