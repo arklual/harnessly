@@ -1636,6 +1636,121 @@
         }
       ]
     },
+    "eff_pulse": {
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "week",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "speed",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "quality",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "friction",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "answered_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "user_id",
+        "week"
+      ]
+    },
+    "eff_source_facts": {
+      "columns": [
+        {
+          "name": "source",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "fact_key",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "data",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "collected_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "source",
+        "fact_key"
+      ],
+      "indexes": [
+        {
+          "name": "eff_source_facts_at",
+          "columns": [
+            "source",
+            "at"
+          ]
+        }
+      ]
+    },
+    "eff_source_state": {
+      "columns": [
+        {
+          "name": "source",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "collected_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "ok",
+          "type": "BOOLEAN",
+          "notNull": true
+        },
+        {
+          "name": "error",
+          "type": "TEXT"
+        },
+        {
+          "name": "ok_at",
+          "type": "BIGINT"
+        },
+        {
+          "name": "facts",
+          "type": "INTEGER",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "source"
+      ]
+    },
     "env_apply_pending": {
       "columns": [
         {

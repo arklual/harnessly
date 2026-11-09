@@ -1598,6 +1598,121 @@
         }
       ]
     },
+    "eff_pulse": {
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "week",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "speed",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "quality",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "friction",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "answered_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "user_id",
+        "week"
+      ]
+    },
+    "eff_source_facts": {
+      "columns": [
+        {
+          "name": "source",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "fact_key",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "data",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "collected_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "source",
+        "fact_key"
+      ],
+      "indexes": [
+        {
+          "name": "eff_source_facts_at",
+          "columns": [
+            "source",
+            "at"
+          ]
+        }
+      ]
+    },
+    "eff_source_state": {
+      "columns": [
+        {
+          "name": "source",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "collected_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "ok",
+          "type": "boolean",
+          "notNull": true
+        },
+        {
+          "name": "error",
+          "type": "text"
+        },
+        {
+          "name": "ok_at",
+          "type": "bigint"
+        },
+        {
+          "name": "facts",
+          "type": "integer",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "source"
+      ]
+    },
     "env_entries": {
       "columns": [
         {
