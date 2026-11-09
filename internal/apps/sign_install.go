@@ -1,14 +1,17 @@
 package apps
 
 import (
+	"bytes"
+	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 )
 
 // InstallArchive installs a .hlapp: the archive's signature is checked under the deployment's policy first (VerifyArchive:
 // a signature that does not match is always refused, a missing or untrusted one when the deployment requires signatures),
-// then the archive is unpacked into a folder of its own and installed from it like any package. The archive and its
-// signature are kept beside the installed version, so the team catalog can carry the signature on.
+// then the archive is unpacked into a folder of its own and installed from it like any package.
 func (r *Registry) InstallArchive(raw []byte, sig *Signature, opt InstallOptions) (Installed, Problems, Verified, error) {
 	ver, err := VerifyArchive(raw, sig, currentNetwork())
 	if err != nil {
@@ -31,24 +34,66 @@ func (r *Registry) InstallArchive(raw []byte, sig *Signature, opt InstallOptions
 	if err != nil {
 		return got, ps, ver, err
 	}
-	// The archive stays beside the version it installed; its signature too (sigOf(<dir>.hlapp)).
-	kept := r.VersionDir(got.ID, got.Version) + ".hlapp"
-	if err := writeFileAtomic(kept, raw); err == nil {
-		keepSig(kept, raw, sig)
-	}
 	return got, ps, ver, nil
 }
 
-// publishedArchive is the archive a team catalog takes of an installed version: the signed .hlapp the version came from
-// when it has one, else the pack of its folder.
+// publishedArchive is the archive a catalog takes of a published version: the signed .hlapp the version was published
+// from (PublishArchive) when the folder still holds exactly its files, else the pack of the folder. What the checks
+// looked at (the folder) is what is published: a kept archive that differs from it is not used.
 func (r *Registry) publishedArchive(id, version, dir string) ([]byte, string, error) {
 	kept := r.VersionDir(id, version) + ".hlapp"
 	if sig := sigOf(kept); sig != nil {
-		if raw, err := os.ReadFile(kept); err == nil && ArchiveSum(raw) == sig.SHA256 {
+		if raw, err := os.ReadFile(kept); err == nil && ArchiveSum(raw) == sig.SHA256 && sameTree(raw, dir) {
 			return raw, sig.SHA256, nil
 		}
 	}
 	return Pack(dir)
+}
+
+// sameTree says whether the archive holds exactly the files of dir, byte for byte (the manifest as JSON, since publishing
+// writes it again).
+func sameTree(raw []byte, dir string) bool {
+	tmp, err := os.MkdirTemp("", "hlapp-cmp-")
+	if err != nil {
+		return false
+	}
+	defer os.RemoveAll(tmp)
+	if Unpack(raw, tmp) != nil {
+		return false
+	}
+	files := func(root string) (map[string][]byte, bool) {
+		out := map[string][]byte{}
+		err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			rel, _ := filepath.Rel(root, p)
+			b, err := os.ReadFile(p)
+			out[filepath.ToSlash(rel)] = b
+			return err
+		})
+		return out, err == nil
+	}
+	a, ok1 := files(tmp)
+	b, ok2 := files(dir)
+	if !ok1 || !ok2 || len(a) != len(b) {
+		return false
+	}
+	for name, ab := range a {
+		bb, ok := b[name]
+		if !ok {
+			return false
+		}
+		if name == ManifestPath {
+			var x, y any
+			if json.Unmarshal(ab, &x) != nil || json.Unmarshal(bb, &y) != nil || !reflect.DeepEqual(x, y) {
+				return false
+			}
+		} else if !bytes.Equal(ab, bb) {
+			return false
+		}
+	}
+	return true
 }
 
 // PublishArchive publishes a .hlapp on a channel, the signature checked first as for an install. On stable the published

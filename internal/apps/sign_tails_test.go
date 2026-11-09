@@ -2,6 +2,8 @@ package apps
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/ly-solutions/harnessly/internal/egress"
@@ -100,5 +102,25 @@ func TestPublicCatalogCarriesTheSignature(t *testing.T) {
 	}
 	if _, _, err := bare.InstallFromPublic("acme.demo", PublicInstallOptions{HostVersion: TemplateVersion, Sum: e.Sum}); !errors.Is(err, ErrUnsigned) {
 		t.Fatalf("an entry without a signature is refused: %v", err)
+	}
+}
+
+// What the checks looked at is what is published: a kept archive that differs from the published folder is not used.
+func TestPublishedArchiveMustMatchTheFolder(t *testing.T) {
+	raw, sig, _ := signedPublicPackage(t)
+	r := newRegistry(t)
+	pv, _, _, err := r.PublishArchive(raw, &sig, ChannelStable, PublishOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, sum, err := r.publishedArchive("acme.demo", "1.0.0", pv.Dir); err != nil || sum != sig.SHA256 || ArchiveSum(got) != sig.SHA256 {
+		t.Fatalf("the folder is the archive: %v", err)
+	}
+	// The folder changed after publishing (or a kept archive of another folder stands beside it): the pack of the folder.
+	if err := os.WriteFile(filepath.Join(pv.Dir, "extra.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, sum, err := r.publishedArchive("acme.demo", "1.0.0", pv.Dir); err != nil || sum == sig.SHA256 {
+		t.Fatalf("a different folder is not published as the signed archive: %v", err)
 	}
 }
