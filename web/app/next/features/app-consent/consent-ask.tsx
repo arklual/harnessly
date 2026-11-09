@@ -92,7 +92,25 @@ interface IConsentAskCardProps {
   closing?: boolean;
 }
 
+/**
+ * How long «Разрешить» stays off after a card shows or changes. The bar stands over the app's window (an update's
+ * running version), so an app could time a press of its own to land on a bar that has just appeared; a press must
+ * come after the person could see what it agrees to.
+ */
+export const ARM_MS = 800;
+
+/** Whether the card's «Разрешить» takes a press yet: off for ARM_MS after `key` (the app and version) shows. */
+const useArmed = (key: string) => {
+  const [armed, setArmed] = useState<string | null>(null);
+  useEffect(() => {
+    const timer = setTimeout(() => setArmed(key), ARM_MS);
+    return () => clearTimeout(timer);
+  }, [key]);
+  return armed === key;
+};
+
 export const ConsentAskCard = ({ machine, ask, variant, onLater, closing = false }: IConsentAskCardProps) => {
+  const armed = useArmed(`${ask.app.id}@${ask.version}`);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [details, setDetails] = useState(false);
@@ -143,7 +161,13 @@ export const ConsentAskCard = ({ machine, ask, variant, onLater, closing = false
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => setDetails(true)}>
           {t('next.consentAsk.details')}
         </Button>
-        <Button size="sm" variant="primary" busy={busy} onClick={() => void allow()}>
+        <Button
+          size="sm"
+          variant="primary"
+          busy={busy}
+          disabled={!armed || closing}
+          onClick={() => void allow()}
+        >
           {t('next.consentAsk.allow')}
         </Button>
       </div>
