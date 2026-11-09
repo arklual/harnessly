@@ -369,6 +369,11 @@ func (r *Registry) InstallFromPublic(id string, opt PublicInstallOptions) (Insta
 		}
 	}
 	defer os.RemoveAll(work)
+	// The signature is checked whatever the host version says (an empty one skips only the host's range check).
+	verified, err := VerifyArchive(raw, sigOf(r.publicArchive(id, e.Version)), currentNetwork())
+	if err != nil {
+		return Installed{}, nil, fmt.Errorf("%s %s: %w", id, e.Version, err)
+	}
 	pkg, err := unpackArchive(raw, id, e.Version, e.Sum, opt.HostVersion, filepath.Join(work, "pkg"), sigOf(r.publicArchive(id, e.Version)))
 	if errors.Is(err, ErrTrustedTeam) {
 		return Installed{}, nil, ErrTrustedPublic
@@ -380,7 +385,7 @@ func (r *Registry) InstallFromPublic(id string, opt PublicInstallOptions) (Insta
 	if pkg.Manifest.Trust != e.Trust || !sameSet(pkg.Manifest.Permissions, e.Permissions) {
 		return Installed{}, nil, fmt.Errorf("%w: %s asks for other rights than were shown", ErrPublicChanged, id)
 	}
-	return r.Install(pkg.Dir, InstallOptions{HostVersion: opt.HostVersion, Source: r.publicPackageDir(id, e.Version), Consent: opt.Consent, Granted: opt.Granted})
+	return r.Install(pkg.Dir, InstallOptions{HostVersion: opt.HostVersion, Source: r.publicPackageDir(id, e.Version), Consent: opt.Consent, Granted: opt.Granted, Signed: verified.Signed})
 }
 
 // PublicSnapshot is what the platform sends a machine: the reviewed list with the archives, or what a machine sends the

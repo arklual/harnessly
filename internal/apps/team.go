@@ -352,6 +352,10 @@ func (r *Registry) unpackVerified(id, version, sum, host string) (*Package, erro
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s %s is not in this machine's catalog", ErrNotInCatalog, id, version)
 	}
+	// An install from the catalog is checked whatever the host version says (an empty one skips only the range check).
+	if _, err := VerifyArchive(raw, sigOf(r.catalogArchive(id, version)), currentNetwork()); err != nil {
+		return nil, fmt.Errorf("%s %s: %w", id, version, err)
+	}
 	return unpackArchive(raw, id, version, sum, host, r.teamPackageDir(id, version), sigOf(r.catalogArchive(id, version)))
 }
 

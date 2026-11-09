@@ -30,6 +30,7 @@ func (r *Registry) InstallArchive(raw []byte, sig *Signature, opt InstallOptions
 	if err := Unpack(raw, dir); err != nil {
 		return Installed{}, nil, ver, err
 	}
+	opt.Signed = ver.Signed
 	got, ps, err := r.Install(dir, opt)
 	if err != nil {
 		return got, ps, ver, err
@@ -130,4 +131,17 @@ func (r *Registry) PublishArchive(raw []byte, sig *Signature, ch Channel, opt Pu
 		}
 	}
 	return pv, ps, ver, nil
+}
+
+// versionSigned says whether a published version is, byte for byte, an archive a trusted publisher signed (PublishArchive
+// kept it), so that installing it from its channel is installing the signed package.
+func (r *Registry) versionSigned(id, version string) bool {
+	kept := r.VersionDir(id, version) + ".hlapp"
+	sig := sigOf(kept)
+	raw, err := os.ReadFile(kept)
+	if sig == nil || err != nil || !sameTree(raw, r.VersionDir(id, version)) {
+		return false
+	}
+	v, err := VerifyArchive(raw, sig, currentNetwork())
+	return err == nil && v.Signed
 }

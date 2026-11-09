@@ -120,3 +120,24 @@ func TestAppsDevInstallWarnsWhereSignaturesAreRequired(t *testing.T) {
 		t.Fatalf("the journal remembers the exception: %+v", lines)
 	}
 }
+
+// Where signatures are required a folder install over the CLI is refused in words (the fail-open of HRN-966); only the
+// explicit dev install passes.
+func TestAppsFolderInstallRefusedWhereSignaturesAreRequired(t *testing.T) {
+	call, _ := appRig(t)
+	reg := apps.Open(decRigDir)
+	cli := map[string]string{"x-cli-token": "tok"}
+	apps.SetNetwork(apps.DeployNetwork{RequireSigned: true})
+	t.Cleanup(func() { apps.SetNetwork(apps.DeployNetwork{}) })
+	code, body := call("POST", "/api/cli/apps/install", `{"dir":"`+pkgDir(t, "storage", "notify")+`"}`, cli)
+	if code != http.StatusForbidden || !strings.Contains(body, `"error":"signature"`) || !strings.Contains(body, "подпис") {
+		t.Fatalf("a folder install is refused: %d %s", code, body)
+	}
+	if list, _ := reg.List(); len(list) != 0 {
+		t.Fatalf("nothing installed: %+v", list)
+	}
+	code, body = call("POST", "/api/cli/apps/install", `{"dir":"`+pkgDir(t, "storage", "notify")+`","dev":true}`, cli)
+	if code != http.StatusOK {
+		t.Fatalf("the dev install is the exception: %d %s", code, body)
+	}
+}

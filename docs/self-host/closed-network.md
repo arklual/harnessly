@@ -162,6 +162,8 @@ that receive the app check it again. Only `stable` keeps it: a pre-release chann
 which the signature does not cover, so such a version is published unsigned. Where signatures are not required, an
 unsigned package installs as before.
 
-A folder installed for development (`harnessly app dev`) is the author's own work and is not checked. Where signatures are
+Where signatures are required, **no** install path skips the check: a folder (`harnessly app install ./folder`), a
+channel (`--channel`, following a channel), the team's catalog, the public catalog and the environment's apps are all
+refused unless the package is a signed `.hlapp` of a trusted publisher. A folder installed for development (`harnessly app dev`) is the author's own work and is not checked. Where signatures are
 required the command says so in words and writes `install.dev-unsigned` in the app's journal: the exception is conscious
 and visible.

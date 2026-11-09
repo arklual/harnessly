@@ -239,6 +239,9 @@ type InstallOptions struct {
 	Granted []string
 	// AskedIn is the chat the install was made from (HRN-915); "" keeps the chat an earlier install was made from.
 	AskedIn string
+	// Signed: the package's signature was checked and is a trusted publisher's (VerifyArchive). Only the paths that hold a
+	// signature set it; where the deployment requires signatures an install without it is refused unless it is Dev.
+	Signed bool
 }
 
 // Install checks the package in dir and installs it, replacing an installed version of the same app. The problems are
@@ -259,6 +262,11 @@ func (r *Registry) Install(dir string, opt InstallOptions) (Installed, Problems,
 	m := pkg.Manifest
 	if rng, err := ParseRange(m.Harnessly); err == nil && !rng.Allows(opt.HostVersion) {
 		return Installed{}, ps, fmt.Errorf("%w: %s wants harnessly %s, this is %s", ErrHostVersion, m.ID, m.Harnessly, opt.HostVersion)
+	}
+	// Where signatures are required nothing unsigned is installed here, whichever path brought it; a development install
+	// (the author's own folder) is the one exception, and the caller writes it in the journal.
+	if SignaturesRequired() && !opt.Dev && !opt.Signed {
+		return Installed{}, ps, refuseUnsigned(m.ID)
 	}
 	now := time.Now
 	if opt.Now != nil {

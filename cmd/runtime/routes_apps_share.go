@@ -59,6 +59,9 @@ func shareRefused(w http.ResponseWriter, err error) {
 		{apps.ErrGuestGone, "not-found", http.StatusNotFound},
 		{apps.ErrGuestLimit, "too-many", http.StatusConflict},
 		{apps.ErrArchive, "archive", http.StatusUnprocessableEntity},
+		{apps.ErrUnsigned, "signature", http.StatusForbidden},
+		{apps.ErrUntrustedKey, "signature", http.StatusForbidden},
+		{apps.ErrBadSignature, "signature", http.StatusForbidden},
 	} {
 		if errors.Is(err, r.err) {
 			code, status = r.code, r.status
