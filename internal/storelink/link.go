@@ -277,13 +277,20 @@ const lockName = ".store-sync.lock"
 var errBusy = errors.New("another runtime of this machine syncs the folder")
 
 func (l *Link) syncOnce(ctx context.Context, collection, dir string) error {
-	unlock, err := lockFolder(dir)
+	// A library several people's runtimes share (a team machine's /srv) is synced by each of them, every one with its
+	// person's projects: the folder holds what any of them has a role in, and nothing is removed from it. The lock then
+	// only keeps one runtime from syncing it twice. Any other folder is synced by one runtime of the machine at a time.
+	shared := l.shared != nil && l.shared(dir)
+	name := lockName
+	if shared {
+		name = ".store-sync-" + short(l.stateKey) + ".lock"
+	}
+	unlock, err := lockFolder(dir, name)
 	if err != nil {
 		l.busyOnce(dir)
 		return err
 	}
 	defer unlock()
-	shared := l.shared != nil && l.shared(dir)
 	state := filepath.Join(l.dataDir, "store-sync", l.stateKey, collection+"-"+short(dir))
 	a, err := filesync.New(filesync.Config{Root: dir, StateDir: state, Store: l.Client(collection), Machine: l.name,
 		Policy: filestore.PolicyFor(collection), Log: l.log, KeepUnseen: shared})

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -194,5 +195,53 @@ func TestScopeRoleTakenRemovesTheCopyAndGivenBringsItWhole(t *testing.T) {
 	}
 	if got := read(t, mateRoot, "secret/project/Main.dc.html"); got != "viewer edit" {
 		t.Fatalf("a local edit was lost when the role was taken: %q", got)
+	}
+}
+
+// A team machine's library is shared by the runtimes of several people: each syncs it with its own person's projects
+// and removes nothing, so the folder holds what any of them has a role in.
+func TestSharedFolderHoldsWhatAnyOfItsPeopleSees(t *testing.T) {
+	r := newScopeRig(t)
+	dir := t.TempDir()
+	owner, ownerRoot := r.machine(dir, tokenOwner, "vm-owner")
+	r.set("vm-owner", "secret", "edit")
+	r.set("vm-owner", "theirs", "none")
+	r.set("vm-mate", "secret", "none")
+	r.set("vm-mate", "theirs", "edit")
+	r.set("vm-stranger", "secret", "none")
+	r.set("vm-stranger", "theirs", "none")
+	write(t, ownerRoot, "secret/project/Main.dc.html", "s")
+	syncNow(t, owner)
+	mateHome, mateRoot := r.machine(dir, tokenMate, "vm-mate-home")
+	write(t, mateRoot, "theirs/project/Main.dc.html", "t")
+	syncNow(t, mateHome)
+
+	shared := filepath.Join(dir, "srv")
+	must(t, os.MkdirAll(shared, 0o755))
+	team := func(token, name string) *Agent {
+		a, err := New(Config{Root: shared, StateDir: filepath.Join(dir, name+"-state"),
+			Store: NewClient(r.url, filestore.KindDesign, staticToken(token), nil), Machine: name, KeepUnseen: true})
+		must(t, err)
+		t.Cleanup(a.Close)
+		return a
+	}
+	a, b := team(tokenOwner, "team-a"), team(tokenMate, "team-b")
+	for range 2 {
+		syncNow(t, a)
+		syncNow(t, b)
+	}
+	if got := read(t, shared, "secret/project/Main.dc.html"); got != "s" {
+		t.Fatalf("the owner's project on the team machine: %q", got)
+	}
+	if got := read(t, shared, "theirs/project/Main.dc.html"); got != "t" {
+		t.Fatalf("the mate's project on the team machine: %q", got)
+	}
+	// Each runtime meets the other's project in the folder and leaves it be: nothing is pushed in its name.
+	stranger, strangerRoot := r.machine(dir, tokenStranger, "vm-stranger")
+	syncNow(t, stranger)
+	for _, p := range []string{"secret/project/Main.dc.html", "theirs/project/Main.dc.html"} {
+		if got := read(t, strangerRoot, p); got != "<missing>" {
+			t.Fatalf("%s reached a machine without a role: %q", p, got)
+		}
 	}
 }
