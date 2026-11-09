@@ -148,6 +148,10 @@ func (s *Service) workspaceAPI(w http.ResponseWriter, r *http.Request, p *auth.P
 		s.serveOutbox(w, r, p)
 		return
 	}
+	if s.voiceTakes && voiceTakesPath.MatchString(rest) {
+		s.serveVoiceTakes(w, r, p, rest)
+		return
+	}
 	if s.history && historyPath.MatchString(rest) {
 		s.serveHistory(w, r, p, rest)
 		return
