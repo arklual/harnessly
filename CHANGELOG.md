@@ -264,6 +264,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A chat opens whole while its machine is starting, hung or switched off: the feed, older turns and a turn's steps are
+  read from the hub's (the cluster's) copy first, not only once the machine is called offline; the machine answers
+  only for what the copy does not have yet. A chat the copy does not hold back to its first turn says so (`complete`),
+  so its oldest page asks the machine for the rest instead of ending the feed early (HRN-879).
 - A restart no longer loses the runtime's `RUNTIME_*` settings (HRN-914). `install.sh` keeps the `RUNTIME_*` variables
   it was given in `~/.config/harnessly/env` (before, only the first start, which inherited them from the installer's
   shell, had them) and passes them to the launchd job; the hub machine's installer keeps the lines added to
