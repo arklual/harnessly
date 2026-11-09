@@ -96,10 +96,10 @@ type Service struct {
 	gate    FeatureGate
 	web     fs.FS
 	history bool
+	uploads Uploads
+	vault   *vaultsvc.Service
 	// voiceTakes: HUB_VOICE_TAKES.
 	voiceTakes bool
-	uploads    Uploads
-	vault      *vaultsvc.Service
 
 	mu         sync.Mutex
 	transports map[string]*http.Transport
