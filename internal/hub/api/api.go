@@ -361,7 +361,8 @@ func New(o Options) (*Hub, error) {
 	}
 	if h.Store != nil {
 		px.UseUploads(h.Store)
-		h.Migration = migration.NewService(migration.New(h.db, o.Now), h.Auth, h.Store.SessionMachine, h.mayOpenMachine)
+		h.Migration = migration.NewService(migration.New(h.db, o.Now), h.Auth, h.Store.SessionMachine, h.mayOpenMachine,
+			h.mayChangeMachine, h.Store)
 		// HRN-881: guest links read their projects from the store, put into folders of the hub; no machine takes part.
 		if DesignView != nil {
 			if v := DesignView(h.Store, cfg.DataDir, o.Workspace, log); v != nil {

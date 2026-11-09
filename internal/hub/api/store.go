@@ -74,3 +74,19 @@ func (h *Hub) mayOpenMachine(r *http.Request, p *auth.Principal, machineID strin
 	}
 	return nil
 }
+
+// mayChangeMachine checks the person may change what the machine does: its own person, or an owner of its space.
+func (h *Hub) mayChangeMachine(r *http.Request, p *auth.Principal, machineID string) error {
+	m, err := h.Machines.Authorize(r.Context(), p.User.ID, machineID, false)
+	if err != nil {
+		return err
+	}
+	if !h.Machines.Visible(r.Context(), p.User.ID, m) {
+		return httpx.ErrNotFound
+	}
+	if m.CreatedBy == p.User.ID {
+		return nil
+	}
+	_, err = h.Machines.Authorize(r.Context(), p.User.ID, machineID, true)
+	return err
+}

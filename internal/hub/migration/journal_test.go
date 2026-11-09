@@ -148,10 +148,13 @@ func TestMachinesKeepJournalsOfTheirOwn(t *testing.T) {
 func TestABadReportIsRefused(t *testing.T) {
 	j := openJournal(t)
 	for name, rep := range map[string]hubproto.MigrationReport{
-		"no id":     {Total: 1},
-		"bad id":    {Migration: "../x", Total: 1},
-		"no kind":   {Migration: move, Objects: []hubproto.MigrationObject{{Object: "x", State: hubproto.MigrationPending}}},
-		"bad state": {Migration: move, Objects: []hubproto.MigrationObject{{Kind: "files", Object: "x", State: "lost"}}},
+		"no id":      {Total: 1},
+		"bad id":     {Migration: "../x", Total: 1},
+		"no kind":    {Migration: move, Objects: []hubproto.MigrationObject{{Object: "x", State: hubproto.MigrationPending}}},
+		"bad state":  {Migration: move, Objects: []hubproto.MigrationObject{{Kind: "files", Object: "x", State: "lost"}}},
+		"bad code":   {Migration: move, Objects: []hubproto.MigrationObject{{Kind: "files", Object: "x", State: "failed", Code: "\x1b[2J"}}},
+		"bad kind":   {Migration: move, Objects: []hubproto.MigrationObject{{Kind: "Files\n", Object: "x", State: "failed"}}},
+		"bad object": {Migration: move, Objects: []hubproto.MigrationObject{{Kind: "files", Object: "x\x1b", State: "failed"}}},
 	} {
 		if _, err := j.Report(context.Background(), "m1", "", rep); err == nil {
 			t.Errorf("%s: taken", name)

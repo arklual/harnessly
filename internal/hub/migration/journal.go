@@ -72,6 +72,45 @@ func validState(s string) bool {
 	return false
 }
 
+// printable drops the control characters of what a machine wrote (an escape sequence must not reach the terminal of
+// `hub doctor`, nor the page).
+func printable(s string) string {
+	if strings.IndexFunc(s, func(r rune) bool { return r < 0x20 || r >= 0x7f && r <= 0x9f }) < 0 {
+		return s
+	}
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r >= 0x7f && r <= 0x9f {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// validCode is an error code as the pages of the moves write them: MIG-READ.
+func validCode(s string) bool {
+	if len(s) > codeMax {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+func validKind(s string) bool {
+	if s == "" || len(s) > kindMax {
+		return false
+	}
+	for _, r := range s {
+		if !(r >= 'a' && r <= 'z' || r == '-') {
+			return false
+		}
+	}
+	return true
+}
+
 func clip(s string, n int) string {
 	if len(s) <= n {
 		return s
@@ -90,7 +129,8 @@ func check(rep hubproto.MigrationReport) error {
 		return fmt.Errorf("%w: total or too many objects", ErrBadReport)
 	}
 	for _, o := range rep.Objects {
-		if o.Kind == "" || len(o.Kind) > kindMax || o.Object == "" || len(o.Object) > objectMax || !validState(o.State) {
+		if !validKind(o.Kind) || o.Object == "" || len(o.Object) > objectMax || printable(o.Object) != o.Object ||
+			!validState(o.State) || !validCode(o.Code) {
 			return fmt.Errorf("%w: object %q of %q", ErrBadReport, clip(o.Object, 80), clip(o.Kind, 40))
 		}
 	}
@@ -156,7 +196,7 @@ func put(ctx context.Context, q store.Q, machineID, migration string, o hubproto
 	if o.Attempts > attempts {
 		attempts = o.Attempts
 	}
-	code, msg := clip(o.Code, codeMax), clip(o.Error, errorMax)
+	code, msg := o.Code, clip(printable(o.Error), errorMax)
 	if next != hubproto.MigrationFailed && next != hubproto.MigrationSkipped {
 		code, msg = "", ""
 	}
@@ -166,7 +206,7 @@ func put(ctx context.Context, q store.Q, machineID, migration string, o hubproto
 		ON CONFLICT (machine_id, migration, kind, object) DO UPDATE SET sha256 = excluded.sha256, size = excluded.size,
 			state = excluded.state, code = excluded.code, error = excluded.error, attempts = excluded.attempts, asked = '',
 			changed_at = excluded.changed_at`,
-		machineID, migration, o.Kind, o.Object, clip(o.Sha256, 64), o.Size, next, code, msg, attempts, now)
+		machineID, migration, o.Kind, o.Object, clip(printable(o.Sha256), 64), o.Size, next, code, msg, attempts, now)
 	return err
 }
 
@@ -182,7 +222,7 @@ func bindUpload(ctx context.Context, q store.Q, machineID, ownerID string, o hub
 	}
 	_, err := q.Exec(ctx, `INSERT INTO upload_refs (machine_id, upload_id, owner_id, sha256, mime, name, size, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (machine_id, upload_id, owner_id) DO NOTHING`,
-		machineID, o.Object, ownerID, o.Sha256, clip(o.Mime, 128), clip(o.Name, 255), o.Size, now)
+		machineID, o.Object, ownerID, o.Sha256, clip(printable(o.Mime), 128), clip(printable(o.Name), 255), o.Size, now)
 	return err
 }
 

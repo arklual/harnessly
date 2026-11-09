@@ -27,6 +27,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/hub/config"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
+	"github.com/ly-solutions/harnessly/internal/hub/migration"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
@@ -369,17 +370,17 @@ func (s *Store) sessionMachine(r *http.Request) (store.Machine, error) {
 	return m, nil
 }
 
-// SessionMachine is the machine whose live store session the request carries, and the person who made it (the journal
-// of the move of its data, internal/hub/migration): 401 without one.
-func (s *Store) SessionMachine(r *http.Request) (machineID, ownerID string, err error) {
+// SessionMachine is the machine whose live store session the request carries, its space and the person who made it
+// (the journal of the move of its data, internal/hub/migration): 401 without one.
+func (s *Store) SessionMachine(r *http.Request) (migration.Session, error) {
 	m, err := s.sessionMachine(r)
 	if errors.Is(err, filestore.ErrUnauthorized) {
-		return "", "", httpx.New(http.StatusUnauthorized, "unauthorized", "Нет сессии store")
+		return migration.Session{}, httpx.New(http.StatusUnauthorized, "unauthorized", "Нет сессии store")
 	}
 	if err != nil {
-		return "", "", err
+		return migration.Session{}, err
 	}
-	return m.ID, m.CreatedBy, nil
+	return migration.Session{MachineID: m.ID, SpaceID: m.SpaceID, OwnerID: m.CreatedBy}, nil
 }
 
 // PersonName is the name of a person's user areas in the apps collection: not their id, which a file name would show
