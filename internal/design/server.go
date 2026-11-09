@@ -74,16 +74,28 @@ func (l *Library) EnsureServer() (int, error) {
 	if s.ln != nil {
 		return s.port, nil
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(l.cfg.Port))
-	if err != nil {
+	// The port the last run ended up on comes first (HRN-994): the preferred one is often taken (another runtime of the
+	// machine has it), the server then takes any free port, and a port that changes with every start sends a page that
+	// outlived the restart, with the library read it keeps, to a server that is gone («Сервер на порту N не отвечает»
+	// until the page is loaded again). The preferred port after it, then any free one.
+	var ln net.Listener
+	var err error
+	for i, want := range []int{l.rememberedPort(), l.cfg.Port, 0} {
+		if want == 0 && i < 2 {
+			continue
+		}
+		if ln, err = net.Listen("tcp", "127.0.0.1:"+strconv.Itoa(want)); err == nil {
+			break
+		}
 		if !errors.Is(err, syscall.EADDRINUSE) {
 			return 0, err
 		}
-		if ln, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
-			return 0, err
-		}
+	}
+	if ln == nil {
+		return 0, err
 	}
 	s.ln, s.port = ln, ln.Addr().(*net.TCPAddr).Port
+	l.rememberPort(s.port)
 	s.srv = &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { l.serveLibrary(w, r, s.port) }),
 		ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = s.srv.Serve(ln) }()
@@ -119,6 +131,8 @@ func (l *Library) StopServer() {
 	l.mu.Unlock()
 	if s != nil && s.srv != nil {
 		_ = s.srv.Close()
+		// Serve may not have taken the listener yet when it is closed at once: the port is let go either way.
+		_ = s.ln.Close()
 	}
 	l.bgStarts.Wait()
 	l.StopBackground()
@@ -920,4 +934,37 @@ func (l *Library) goneBoardRedirect(ref string, segments []string) (string, bool
 		return "/a/" + EncodeURIComponent(ref) + "/", true
 	}
 	return BoardHref(ref, a.Boards[0].Path), true
+}
+
+// ServerPortFile is where the library server keeps the port it listened on, in the data directory.
+const ServerPortFile = "design-port"
+
+// rememberedPort is the port the last run's server ended up on, while the preferred port is the one it was started
+// with; 0 when there is none (a first run, another preferred port, no data directory).
+func (l *Library) rememberedPort() int {
+	if l.cfg.DataDir == "" {
+		return 0
+	}
+	raw, err := os.ReadFile(filepath.Join(l.cfg.DataDir, ServerPortFile))
+	if err != nil {
+		return 0
+	}
+	f := strings.Fields(string(raw))
+	if len(f) != 2 || f[0] != strconv.Itoa(l.cfg.Port) {
+		return 0
+	}
+	n, err := strconv.Atoi(f[1])
+	if err != nil || n < 1024 || n > 65535 {
+		return 0
+	}
+	return n
+}
+
+// rememberPort keeps the port for the next start; a failure only means the next start takes any free port.
+func (l *Library) rememberPort(port int) {
+	if l.cfg.DataDir == "" || port == l.rememberedPort() {
+		return
+	}
+	_ = os.MkdirAll(l.cfg.DataDir, 0o700)
+	_ = os.WriteFile(filepath.Join(l.cfg.DataDir, ServerPortFile), []byte(strconv.Itoa(l.cfg.Port)+" "+strconv.Itoa(port)+"\n"), 0o600)
 }
