@@ -34,3 +34,11 @@ this process is seen at once, one made by another replica within that time. A ta
 `switches.Static` is a fixed gate for tests of other packages.
 
 The instance's own domains and keys never belong in the rows or the code: they come from the configuration.
+
+## API
+
+Only an administrator of the installation (a switch belongs to the installation, not to an organization):
+
+- `GET /api/admin/switches[?prefix=…]` → `{"switches": [{feature, person, machine, enabled, note, updatedBy, updatedAt}]}`
+- `PUT /api/admin/switches` with `{feature, person?, machine?, enabled, note?}` → 204 (empty person or machine is `*`)
+- `DELETE /api/admin/switches?feature=…&person=…&machine=…` → 204

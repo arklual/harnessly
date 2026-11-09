@@ -45,6 +45,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/sshinstall"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hub/storehub"
+	"github.com/ly-solutions/harnessly/internal/hub/switches"
 	"github.com/ly-solutions/harnessly/internal/hub/ticket"
 	"github.com/ly-solutions/harnessly/internal/hub/usage"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
@@ -109,6 +110,8 @@ type Hub struct {
 	Env *env.Service
 	// Features are the organizations' flags.
 	Features *features.Store
+	// Switches are the rollout switches by person and machine.
+	Switches *switches.Store
 	Machines *machines.Service
 	// Ingest pulls the machines' spend facts; nil unless HUB_USAGE_INGEST=on.
 	Ingest *ingest.Service
@@ -204,6 +207,7 @@ func New(o Options) (*Hub, error) {
 	}
 	rb := &rates.Book{DB: db, URL: cfg.RatesURL, Client: o.HTTPClient, Log: log, Now: o.Now}
 	h.Features = features.New(db, cfg.Features, o.Now)
+	h.Switches = switches.New(db, o.Now)
 	if kv := o.SafeKV; kv != nil || cfg.SafeVault != nil {
 		if kv == nil {
 			c, err := vaultkv.New(*cfg.SafeVault)
@@ -413,6 +417,7 @@ func New(o Options) (*Hub, error) {
 	h.Dist.MountAdmin(mux, func(f func(http.ResponseWriter, *http.Request, bool) error) httpx.Handler {
 		return h.Auth.Require(func(w http.ResponseWriter, r *http.Request, p *auth.Principal) error { return f(w, r, p.Admin) })
 	})
+	h.mountSwitches(mux)
 	h.Proxy.Mount(mux)
 	if h.Sites != nil {
 		h.Sites.Mount(mux)
