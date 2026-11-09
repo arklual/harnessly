@@ -181,6 +181,9 @@ type Config struct {
 	// Store (internal/filestore, docs/hub/store.md): the revisions and contents of the spaces' collections, which the
 	// machines sync with. On unless HUB_STORE=off.
 	Store StoreConfig
+	// DesignImport moves the designs' access from the gateway of llm-platform into the hub at start (HRN-880,
+	// docs/hub/design-access.md): HUB_DESIGN_IMPORT_GATEWAY=dry-run|apply.
+	DesignImport DesignImportConfig
 	// FleetSites lets a fleet gateway mint narrow publishing sessions without registering its machines in the hub.
 	FleetSitesSecret string
 	FleetSitesSpace  string
@@ -280,6 +283,22 @@ type Features struct {
 type SitesS3 struct{ Endpoint, Region, Bucket, Prefix, AccessKey, SecretKey string }
 
 // StoreConfig is where the store keeps its revisions and contents.
+// DesignImportConfig is the move of the designs' access from the gateway, run as a release step at start.
+type DesignImportConfig struct {
+	// Mode: "" (off), dry-run (the report only) or apply.
+	Mode string
+	// URL is the gateway's Postgres (HUB_DESIGN_IMPORT_GATEWAY_URL).
+	URL string
+	// Space is the slug of the space whose library holds the designs (HUB_DESIGN_IMPORT_SPACE, else HUB_STORE_LEGACY_SPACE).
+	Space string
+	// Teams map a gateway team to a hub team id (HUB_DESIGN_IMPORT_TEAMS=ticksly=<id>,harnessly=<id>).
+	Teams map[string]string
+	// Machines name the hub machine of a gateway pair (HUB_DESIGN_IMPORT_MACHINES=person@x.ru@runner-2=<id>,…).
+	Machines map[string]string
+	// DefaultMachine holds a project whose owner has no machine in the space (HUB_DESIGN_IMPORT_DEFAULT_MACHINE).
+	DefaultMachine string
+}
+
 type StoreConfig struct {
 	Off bool
 	// DatabaseURL is the store's metadata: sqlite:///folder or postgres://… . Set by HUB_STORE_DATABASE_URL, it is a
@@ -955,6 +974,56 @@ func (c *Config) loadSafe(lookup func(string) (string, bool), bad func(string, .
 	c.SafeRefPrefixes = vaultkv.SplitPrefixes(plain("HUB_SECRETS_REF_PREFIXES"))
 }
 
+// loadDesignImport reads HUB_DESIGN_IMPORT_*.
+func (c *Config) loadDesignImport(get func(string) string, bad func(string, ...any)) {
+	d := &c.DesignImport
+	switch mode := strings.ToLower(strings.TrimSpace(get("HUB_DESIGN_IMPORT_GATEWAY"))); mode {
+	case "", "off":
+		return
+	case "dry-run", "apply":
+		d.Mode = mode
+	default:
+		bad("HUB_DESIGN_IMPORT_GATEWAY must be off, dry-run or apply")
+		return
+	}
+	d.URL = strings.TrimSpace(get("HUB_DESIGN_IMPORT_GATEWAY_URL"))
+	if u, err := url.Parse(d.URL); d.URL == "" || err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		bad("HUB_DESIGN_IMPORT_GATEWAY_URL must be the gateway's postgres://… when HUB_DESIGN_IMPORT_GATEWAY is on")
+	}
+	d.Space = strings.TrimSpace(get("HUB_DESIGN_IMPORT_SPACE"))
+	if d.Space == "" {
+		d.Space = c.Store.LegacySpace
+	}
+	if d.Space == "" {
+		bad("HUB_DESIGN_IMPORT_SPACE (or HUB_STORE_LEGACY_SPACE) names the space the designs go to")
+	}
+	var err error
+	if d.Teams, err = ParsePairs(get("HUB_DESIGN_IMPORT_TEAMS")); err != nil {
+		bad("HUB_DESIGN_IMPORT_TEAMS: %v", err)
+	}
+	if d.Machines, err = ParsePairs(get("HUB_DESIGN_IMPORT_MACHINES")); err != nil {
+		bad("HUB_DESIGN_IMPORT_MACHINES: %v", err)
+	}
+	d.DefaultMachine = strings.TrimSpace(get("HUB_DESIGN_IMPORT_DEFAULT_MACHINE"))
+}
+
+// ParsePairs reads «a=b,c=d»: the key is everything before the last «=».
+func ParsePairs(raw string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		i := strings.LastIndexByte(part, '=')
+		if i <= 0 || i == len(part)-1 {
+			return nil, fmt.Errorf("%q is not key=value", part)
+		}
+		out[strings.TrimSpace(part[:i])] = strings.TrimSpace(part[i+1:])
+	}
+	return out, nil
+}
+
 // loadStore reads HUB_STORE_*: the store reuses the hub's database and bucket unless told otherwise.
 func (c *Config) loadStore(get func(string) string, def func(string, string) string, bad func(string, ...any)) {
 	switch strings.ToLower(def("HUB_STORE", "on")) {
@@ -1044,6 +1113,7 @@ func (c *Config) loadSites(get func(string) string, def func(string, string) str
 		c.SitesS3.Prefix = c.S3.Prefix + "sites/"
 	}
 	c.loadStore(get, def, bad)
+	c.loadDesignImport(get, bad)
 	c.loadAppToken(get, def, bad)
 	if c.SitesAbuseURL != "" {
 		if u, err := url.Parse(c.SitesAbuseURL); err != nil || (u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "mailto") {
