@@ -400,3 +400,7 @@ func (c *listingCache) refs(watching bool, compute func() []string) []string {
 	c.mu.Unlock()
 	return refs
 }
+
+// Refresh drops what the listing remembers of the folder: files were put in or taken out of it by someone other than the
+// library (the hub bringing a project up to a new revision, HRN-1004), and the watcher may not have said so yet.
+func (l *Library) Refresh() { l.listing.invalidateAll() }
