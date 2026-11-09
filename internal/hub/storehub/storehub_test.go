@@ -195,6 +195,19 @@ func TestTheStoreFiltersTheDesignLibraryByRole(t *testing.T) {
 	}
 }
 
+func TestLookAlikeFoldersAreCaught(t *testing.T) {
+	for _, p := range []string{"\u212Aopen/x", "\u017Fecret/x", "o\u212Apen/x"} {
+		if !posesAsASCII(p) {
+			t.Fatalf("%q passes for an ASCII folder", p)
+		}
+	}
+	for _, p := range []string{"open/x", "проект/x", ".folders/x"} {
+		if posesAsASCII(p) {
+			t.Fatalf("%q refused", p)
+		}
+	}
+}
+
 func TestProjectOfIsCaseFolded(t *testing.T) {
 	if id, ok := projectOf("P/project/x.html"); !ok || id != "p" {
 		t.Fatalf("projectOf: %q %v", id, ok)
