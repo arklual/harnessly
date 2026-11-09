@@ -128,7 +128,7 @@ test('3. the runtime hangs while its agent is on: the chat still opens whole fro
   stack.hangRuntime(true);
   try {
     await anotherDevice(browser);
-    // The cluster's gateway calls a machine off only after 45 s without its beats (ai.ticksly.ru); the hub knows
+    // The cluster's gateway calls a machine off only after 45 s without its beats; the hub knows
     // sooner. The list says «online» here as the gateway would in that window: the page must not wait on the machine.
     await page.route(/\/history\/conversations$/, async (route) => {
       const res = await route.fetch();

@@ -128,7 +128,7 @@ func TestChromeEgressDownloadsAndIdle(t *testing.T) {
 
 	t.Run("machine_ports_and_private_networks", func(t *testing.T) {
 		for _, target := range []string{secret.URL, "http://localhost:" + portOfURL(t, secret.URL),
-			"http://10.255.255.1/", "http://169.254.169.254/latest/meta-data/"} {
+			"http://10.0.0.1/", "http://169.254.169.254/latest/meta-data/"} {
 			got := awaitString(t, i, tab.ID, `fetch(`+strconv.Quote(target)+`).then(r => r.status + ":" + r.statusText).then(s => s, e => "error")`)
 			if strings.HasPrefix(got, "200") {
 				t.Fatalf("page fetched %s: %s", target, got)

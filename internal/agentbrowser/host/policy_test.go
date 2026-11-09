@@ -39,7 +39,7 @@ func TestGateHoldsTheAgentBrowserToPublicAddressesAndDevServers(t *testing.T) {
 		"intranet.test": {"10.1.2.3"},
 		"metadata.test": {"169.254.169.254"},
 		"mixed.test":    {"93.184.215.14", "192.168.1.10"},
-		"gitlab.office": {"10.8.0.5"},
+		"gitlab.office": {"10.0.0.5"},
 		"self.test":     {"203.0.113.7"},
 	}, 5173)
 	for _, tt := range []struct {
@@ -50,7 +50,7 @@ func TestGateHoldsTheAgentBrowserToPublicAddressesAndDevServers(t *testing.T) {
 		{"app.localhost", "5173", "localhost"},
 		{"127.0.0.1", "5173", "127.0.0.1"},
 		{"::1", "5173", "::1"},
-		{"gitlab.office", "443", "10.8.0.5"},
+		{"gitlab.office", "443", "10.0.0.5"},
 	} {
 		if addr, why := g.resolve(tt.host, tt.port); addr != tt.addr || why != "" {
 			t.Errorf("%s:%s: %q %q, want %q", tt.host, tt.port, addr, why, tt.addr)
