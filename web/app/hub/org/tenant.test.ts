@@ -175,6 +175,23 @@ describe('machine codes', () => {
   });
 });
 
+describe('the machine next to the hub', () => {
+  it('takes it into the tenant with one call to the space endpoint', async () => {
+    const { calls, api } = hub(() =>
+      json({ machine: { id: 'm9', name: 'Эта машина', status: 'online', via: 'local' } }),
+    );
+    expect(await api.claimLocalMachine('sp 1')).toEqual({ id: 'm9', name: 'Эта машина', status: 'online' });
+    expect(calls).toEqual([{ method: 'POST', url: '/api/spaces/sp%201/machines/local', body: {} }]);
+  });
+
+  it('says that somebody took it already', async () => {
+    const { api } = hub(() => json({ error: 'not_found', message: '' }, 404));
+    const e = await api.claimLocalMachine('sp1').catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(OrgApiError);
+    expect(orgErrorText(e)).toMatch(/уже подключили/);
+  });
+});
+
 describe('invitations', () => {
   it('invites by email, by link, lists and revokes', async () => {
     const { calls, api } = hub(({ method, url }) => {
