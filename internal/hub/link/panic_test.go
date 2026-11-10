@@ -25,8 +25,7 @@ func TestPanicInAnEventHandlerDoesNotEndTheLink(t *testing.T) {
 	h := newTestHub(t)
 	h.dialer.Hooks.Event = func(_ *Link, _ store.Machine, ev Event) {
 		if ev.Name == "bad" {
-			var report map[string]int
-			report["x"] = 1 // a nil map: the panic of a handler that trusted the frame
+			panic("a handler that trusted the frame")
 		}
 		h.events <- ev
 	}

@@ -35,8 +35,7 @@ func TestGoKeepsTheProcessAndRunsDefers(t *testing.T) {
 	wg.Add(1)
 	Go("worker", func() {
 		defer wg.Done()
-		var m map[string]int
-		m["x"] = 1
+		panic("odd input")
 	})
 	wg.Wait()
 }
@@ -55,8 +54,7 @@ func TestRunReturnsAfterAPanic(t *testing.T) {
 	ran := false
 	Run("test", func() {
 		ran = true
-		var m map[string]int
-		m["x"] = 1
+		panic("odd input")
 	})
 	if !ran {
 		t.Fatal("fn did not run")

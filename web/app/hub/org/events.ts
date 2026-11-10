@@ -37,7 +37,9 @@ export interface FollowOptions {
 const CLOSED = 2;
 
 const browserSource = (url: string): OrgSource | null =>
-  typeof EventSource === 'undefined' ? null : new EventSource(url, { withCredentials: true });
+  typeof EventSource === 'undefined'
+    ? null
+    : (new EventSource(url, { withCredentials: true }) as unknown as OrgSource);
 
 /** Follows the stream until the returned function is called. */
 export function followOrgEvents(o: FollowOptions): () => void {
