@@ -59,6 +59,11 @@ spec:
             - name: http
               containerPort: 8040
               protocol: TCP
+            {{- if include "hub.multi" . }}
+            - name: replica
+              containerPort: 8041
+              protocol: TCP
+            {{- end }}
           env:
             # The release the hub says it is: the image's tag (internal/hub/buildinfo).
             - name: HUB_VERSION
@@ -226,8 +231,10 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: status.podIP
+            - name: HUB_REPLICA_LISTEN
+              value: "0.0.0.0:8041"
             - name: HUB_REPLICA_ADDR
-              value: "http://$(POD_IP):8040"
+              value: "http://$(POD_IP):8041"
             - name: HUB_REPLICA_ID
               valueFrom:
                 fieldRef:

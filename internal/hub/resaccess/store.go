@@ -222,8 +222,11 @@ func (t *txn) teamGrants(ref Ref) ([]teamGrant, error) {
 }
 
 // foldFor is a person's access to a resource now.
-func (t *txn) foldFor(r resource, people []member, grants []teamGrant, email string) (folded, error) {
-	email = normEmail(email)
+func (t *txn) foldFor(r resource, people []member, grants []teamGrant, a Actor) (folded, error) {
+	email := normEmail(a.Email)
+	if a.Outside && r.HomeTeam == "" {
+		r.TeamLevel = levelNone
+	}
 	person, err := t.w.person(email)
 	if err != nil {
 		return folded{}, err

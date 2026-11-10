@@ -91,8 +91,11 @@ type Config struct {
 	// Replicas turns on several hub replicas (HUB_REPLICAS=on, docs/hub/replicas.md): machine links get a lease and a
 	// fencing token in the database and a request reaches the replica that holds the link. ReplicaID names this replica
 	// (random when empty), ReplicaAddr is where the other replicas reach it, ReplicaSecret is shared by all of them.
+	// ReplicaListen is the address the replicas' hop is served at (HUB_REPLICA_LISTEN): a listener of its own, which
+	// only the replicas should reach; the hub's public listener does not serve the hop.
 	Replicas                              bool
 	ReplicaID, ReplicaAddr, ReplicaSecret string
+	ReplicaListen                         string
 
 	Listen string
 	// PublicURL is the address people open the hub at, without a trailing slash. It may carry a path
@@ -611,9 +614,13 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		bad("HUB_REPLICAS must be on or off")
 	}
 	c.ReplicaID, c.ReplicaAddr, c.ReplicaSecret = def("HUB_REPLICA_ID", ""), strings.TrimRight(def("HUB_REPLICA_ADDR", ""), "/"), def("HUB_REPLICA_SECRET", "")
+	c.ReplicaListen = def("HUB_REPLICA_LISTEN", "0.0.0.0:8041")
 	if c.Replicas {
 		if u, err := url.Parse(c.ReplicaAddr); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			bad("HUB_REPLICAS=on needs HUB_REPLICA_ADDR, the address the other replicas reach this one at (http://<pod ip>:8040)")
+			bad("HUB_REPLICAS=on needs HUB_REPLICA_ADDR, the address the other replicas reach this one's HUB_REPLICA_LISTEN at (http://<pod ip>:8041)")
+		}
+		if c.ReplicaListen == c.Listen {
+			bad("HUB_REPLICA_LISTEN must not be HUB_LISTEN: the replicas talk on a listener of their own, closed to everybody else")
 		}
 		if len(c.ReplicaSecret) < 16 {
 			bad("HUB_REPLICAS=on needs HUB_REPLICA_SECRET of at least 16 characters, the same on every replica")

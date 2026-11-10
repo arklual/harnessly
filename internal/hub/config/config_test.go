@@ -594,10 +594,14 @@ func TestReplicas(t *testing.T) {
 	if err != nil || !c.Replicas || c.ReplicaAddr != "http://10.0.0.5:8040" {
 		t.Fatalf("on: %+v %v", c, err)
 	}
+	if c.ReplicaListen != "0.0.0.0:8041" {
+		t.Errorf("the replicas' listener by default: %q", c.ReplicaListen)
+	}
 	for name, m := range map[string]map[string]string{
 		"no address":   with("HUB_REPLICAS", "on", "HUB_REPLICA_SECRET", "secretsecretsecret"),
 		"short secret": with("HUB_REPLICAS", "on", "HUB_REPLICA_ADDR", "http://10.0.0.5:8040", "HUB_REPLICA_SECRET", "short"),
 		"bad value":    with("HUB_REPLICAS", "maybe"),
+		"one listener": with("HUB_REPLICAS", "on", "HUB_REPLICA_ADDR", "http://10.0.0.5:8041", "HUB_REPLICA_SECRET", "secretsecretsecret", "HUB_LISTEN", "0.0.0.0:8041"),
 	} {
 		if _, err := Load(env(m)); err == nil {
 			t.Errorf("%s: want an error", name)

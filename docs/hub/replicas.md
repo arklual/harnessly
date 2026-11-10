@@ -52,17 +52,22 @@ own answers and errors intact.
 | variable | |
 |---|---|
 | `HUB_REPLICAS` | `on` / `off` (default `off`) |
-| `HUB_REPLICA_ADDR` | required with the flag: where the other replicas reach this one, e.g. `http://10.0.0.5:8040` |
+| `HUB_REPLICA_LISTEN` | where this replica serves the others, a listener of its own (default `0.0.0.0:8041`); must not be `HUB_LISTEN` |
+| `HUB_REPLICA_ADDR` | required with the flag: where the other replicas reach that listener, e.g. `http://10.0.0.5:8041` |
 | `HUB_REPLICA_SECRET` | required with the flag, at least 16 characters, the same on every replica |
 | `HUB_REPLICA_ID` | optional name of the replica (random by default) |
 
 The replicas need Postgres (`HUB_DATABASE_URL`): SQLite is a file of one process. They also need the same
-`HUB_SECRET_KEY` (the stored SSH keys are sealed with it) and the same configuration. Keep `/internal/replica/` off the
-public ingress (the secret is the second lock, not the first).
+`HUB_SECRET_KEY` (the stored SSH keys are sealed with it) and the same configuration. The replicas talk at
+`/internal/replica/` on `HUB_REPLICA_LISTEN` only: the public listener answers 404 there. Let nothing but the replicas
+reach that port (a NetworkPolicy, a firewall): the network is the first lock. The second is a signature on every
+request, an HMAC with `HUB_REPLICA_SECRET` over the method, the path, the time and the body, so the secret itself does
+not travel and a request kept for more than half a minute is refused. All replicas must run a build that signs: do not
+roll from an older one with the flag on.
 
 The Helm chart does all of it: with `database.postgres.enabled` or `database.external` and `replicaCount` above 1 (the
 default is 2) it sets `strategy: RollingUpdate` with `maxUnavailable: 0`, passes the pod IP and a secret it generates
-once, and leaves the data volume out. Without a shared database it stays one replica with `Recreate`, as before.
+once, opens the replicas' port on a Service of its own with a NetworkPolicy for the hub's pods only, and leaves the data volume out. Without a shared database it stays one replica with `Recreate`, as before.
 
 ## What is still in the process
 

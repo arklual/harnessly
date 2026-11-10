@@ -15,6 +15,9 @@ type Actor struct {
 	Email string
 	Name  string
 	Admin bool
+	// Outside says the person is of none of the resource's organizations, as the caller knows them: the level a
+	// resource without a home team gives "the team" does not reach them. Shares by name and team grants still do.
+	Outside bool
 }
 
 // Info is what the caller knows about a resource the model has no row for yet: its owner, as the kind's own records have it.
@@ -61,7 +64,7 @@ func (s *Service) Role(ctx context.Context, ref Ref, a Actor) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	f, err := t.foldFor(r, people, grants, a.Email)
+	f, err := t.foldFor(r, people, grants, a)
 	if err != nil {
 		return "", err
 	}
@@ -84,7 +87,7 @@ func (t *txn) view(ref Ref, a Actor, info Info) (map[string]any, error) {
 	if r.Owner == "" && info.Owner != "" {
 		r.Owner, r.OwnerName = normEmail(info.Owner), info.OwnerName
 	}
-	f, err := t.foldFor(r, people, grants, a.Email)
+	f, err := t.foldFor(r, people, grants, a)
 	if err != nil {
 		return nil, err
 	}
