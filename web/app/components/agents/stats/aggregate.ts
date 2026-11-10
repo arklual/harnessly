@@ -145,7 +145,17 @@ export const mergeTeam = (team: ITeamUsage): ITeamData => {
   const ordered = [...people].sort(
     (a, b) => personColorIndex(a, 9) - personColorIndex(b, 9) || a.localeCompare(b),
   );
-  return { viewer: team.viewer, people: ordered, days, facts, sessions, unavailable, collecting, latestDay, missing };
+  return {
+    viewer: team.viewer,
+    people: ordered,
+    days,
+    facts,
+    sessions,
+    unavailable,
+    collecting,
+    latestDay,
+    missing,
+  };
 };
 
 // --- dates (report days are Moscow calendar days) ---
