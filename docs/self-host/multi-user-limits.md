@@ -28,9 +28,12 @@ them needs an action on a single-person machine.
 
 ## A team behind a hub
 
-- **The hub runs as one replica.** The connections of the machines and the open streams of the pages live in the hub's
-  process, so there is no rolling update: upgrading the hub interrupts every page and every machine for about half a
-  minute, and they reconnect by themselves. Upgrade outside working hours, and not more often than you need.
+- **One replica unless the hub is on Postgres.** The connections of the machines and the open streams of the pages
+  live in the hub's process. With the SQLite file there is one replica and no rolling update: upgrading the hub
+  interrupts every page and every machine for about half a minute, and they reconnect by themselves. On Postgres the
+  chart can run two replicas and replace them in turn ([Running a hub](../hub/deploy.md)); the machines of the replica
+  being stopped call again within seconds. Upgrade outside working hours all the same, and not more often than you
+  need.
 - **The hub is a single point.** While it is down, nobody reaches a machine through it; the agents on the machines keep
   working. Back up its database and its secret key ([Running a hub](../hub/deploy.md)), and prefer Postgres to the
   SQLite file for a team.
