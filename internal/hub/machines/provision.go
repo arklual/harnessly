@@ -58,6 +58,7 @@ func (s *Service) reportConflicts() {
 
 var (
 	errNoServer    = httpx.New(http.StatusNotFound, "server_not_found", "У этого пространства нет такого сервера у провайдера")
+	errServerLimit = httpx.New(http.StatusConflict, "server_limit", "У этого пространства уже много серверов у провайдера")
 	errServerTaken = httpx.New(http.StatusConflict, "server_attached", "Этот сервер уже привязан к другой машине")
 )
 
@@ -100,6 +101,12 @@ func (s *Service) provision(w http.ResponseWriter, r *http.Request, p *auth.Prin
 	spaceID := r.PathValue("spaceId")
 	if err := s.spaces.Owner(ctx, p.User.ID, spaceID); err != nil {
 		return err
+	}
+	// A server costs money at the provider from the moment it is asked for: the space's count is looked at first.
+	if n, err := s.db.S().CountProviderServers(ctx, spaceID); err != nil {
+		return err
+	} else if n >= s.cfg.MaxServers() {
+		return errServerLimit
 	}
 	_, code, err := s.IssueCode(ctx, spaceID, p.User.ID, string(hubproto.ProfileDir))
 	if err != nil {

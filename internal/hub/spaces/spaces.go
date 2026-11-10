@@ -4,6 +4,7 @@ package spaces
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -23,10 +24,6 @@ import (
 )
 
 const (
-	// maxOwnedSpaces is how many spaces one person may own; a guard against a script filling the database.
-	maxOwnedSpaces = 20
-	// MaxOwned is maxOwnedSpaces for the other ways a space is made (a tenant of an organization).
-	MaxOwned     = maxOwnedSpaces
 	maxNameRunes = 60
 )
 
@@ -240,7 +237,7 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request, p *auth.Princip
 	}
 	if n, err := s.db.S().CountOwnedSpaces(ctx, p.User.ID); err != nil {
 		return err
-	} else if n >= maxOwnedSpaces {
+	} else if n >= s.cfg.MaxSpaces() {
 		return httpx.Conflict("space_limit", "У вас уже много пространств")
 	}
 	sp := store.Space{Name: name, CreatedBy: p.User.ID, CreatedAt: s.now().UTC()}
@@ -249,7 +246,12 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request, p *auth.Princip
 	for n := 1; ; n++ {
 		sp.Slug = slugCandidate(base, n)
 		sp.ID = ""
-		err := s.db.Tx(ctx, func(st store.Store) error { return st.CreateSpace(ctx, &sp) })
+		err := s.db.Tx(ctx, func(st store.Store) error {
+			if err := st.CreateSpace(ctx, &sp); err != nil {
+				return err
+			}
+			return s.journal(ctx, st, sp.ID, p.User.ID, "member.add", p.User.ID, "", store.RoleOwner)
+		})
 		if err == nil {
 			break
 		}
@@ -366,6 +368,35 @@ func (s *Service) members(w http.ResponseWriter, r *http.Request, p *auth.Princi
 	return nil
 }
 
+// lockMembers makes the transaction the only one deciding who is in the space: the count of owners it reads is the one
+// it changes, whatever else is asked for at the same moment.
+func lockMembers(ctx context.Context, st store.Store, spaceID string) error {
+	ok, err := st.LockSpace(ctx, spaceID)
+	if err == nil && !ok {
+		return httpx.ErrNotFound
+	}
+	return err
+}
+
+// journal writes a change of who is in the space, or in what role, into the journal of changes; it is called in the
+// transaction that makes the change, so there is no change without its line and no line without its change. was and
+// now are the person's role before and after ("" for not a member).
+func (s *Service) journal(ctx context.Context, st store.Store, spaceID, actor, action, userID, was, now string) error {
+	sp, err := st.SpaceByID(ctx, spaceID)
+	if err != nil {
+		return err
+	}
+	role := func(r string) string {
+		if r == "" {
+			return ""
+		}
+		b, _ := json.Marshal(map[string]string{"tenantRole": r})
+		return string(b)
+	}
+	return st.AddAudit(ctx, &store.AuditEvent{OrgID: sp.OrgID, SpaceID: sp.ID, ActorID: actor, ScopeKind: store.ScopeTenant, ScopeID: sp.ID,
+		Action: action, TargetKind: "user", TargetID: userID, Before: role(was), After: role(now), Self: actor == userID, At: s.now().UTC()})
+}
+
 var errLastOwner = httpx.Conflict("last_owner", "В пространстве должен остаться хотя бы один владелец")
 
 func (s *Service) setRole(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
@@ -383,6 +414,9 @@ func (s *Service) setRole(w http.ResponseWriter, r *http.Request, p *auth.Princi
 	}
 	var m store.Member
 	err := s.db.Tx(ctx, func(st store.Store) error {
+		if err := lockMembers(ctx, st, spaceID); err != nil {
+			return err
+		}
 		cur, err := st.MemberByUser(ctx, spaceID, userID)
 		if errors.Is(err, store.ErrNotFound) {
 			return httpx.ErrNotFound
@@ -400,9 +434,13 @@ func (s *Service) setRole(w http.ResponseWriter, r *http.Request, p *auth.Princi
 		if err := st.SetRole(ctx, spaceID, userID, req.Role); err != nil {
 			return err
 		}
+		was := cur.Role
 		cur.Role = req.Role
 		m = cur
-		return nil
+		if was == req.Role {
+			return nil
+		}
+		return s.journal(ctx, st, spaceID, p.User.ID, "member.role", userID, was, req.Role)
 	})
 	if err != nil {
 		return err
@@ -428,6 +466,9 @@ func (s *Service) removeMember(w http.ResponseWriter, r *http.Request, p *auth.P
 	}
 	var machines []store.Machine
 	err = s.db.Tx(ctx, func(st store.Store) error {
+		if err := lockMembers(ctx, st, spaceID); err != nil {
+			return err
+		}
 		cur, err := st.MemberByUser(ctx, spaceID, userID)
 		if errors.Is(err, store.ErrNotFound) {
 			return httpx.ErrNotFound
@@ -447,8 +488,10 @@ func (s *Service) removeMember(w http.ResponseWriter, r *http.Request, p *auth.P
 		}
 		// The machines the person registered are theirs: they leave with the person. A machine the space wants to
 		// keep is given to another member first (the machine's owner is changed), and is then not among these.
-		machines, err = st.RevokeMachinesOf(ctx, spaceID, userID, s.now().UTC())
-		return err
+		if machines, err = st.RevokeMachinesOf(ctx, spaceID, userID, s.now().UTC()); err != nil {
+			return err
+		}
+		return s.journal(ctx, st, spaceID, p.User.ID, "member.remove", userID, cur.Role, "")
 	})
 	if err != nil {
 		return err

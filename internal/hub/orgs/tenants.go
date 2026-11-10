@@ -59,7 +59,7 @@ func (s *Service) createTenant(w http.ResponseWriter, r *http.Request, p *auth.P
 	}
 	if n, err := st.CountOwnedSpaces(ctx, p.User.ID); err != nil {
 		return err
-	} else if n >= spaces.MaxOwned {
+	} else if n >= s.cfg.MaxSpaces() {
 		return httpx.Conflict("space_limit", "У вас уже много пространств")
 	}
 	now := s.now().UTC()

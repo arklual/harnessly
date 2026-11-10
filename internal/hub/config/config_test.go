@@ -777,3 +777,30 @@ func TestCloudNeedsIsolation(t *testing.T) {
 		t.Errorf("self-hosted with none: %v %v", err, c)
 	}
 }
+
+func TestQuotas(t *testing.T) {
+	base := map[string]string{"HUB_PUBLIC_URL": "http://localhost:8040"}
+	c, err := Load(env(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.MaxSpaces() != DefaultMaxSpaces || c.MaxOrgs() != DefaultMaxOrgs || c.MaxServers() != DefaultMaxServers {
+		t.Errorf("defaults: %+v", c.Quotas)
+	}
+	var none *Config
+	if none.MaxSpaces() != DefaultMaxSpaces || none.MaxOrgs() != DefaultMaxOrgs || none.MaxServers() != DefaultMaxServers {
+		t.Error("a hub without a configuration has the defaults")
+	}
+	base["HUB_MAX_SPACES_PER_PERSON"], base["HUB_MAX_ORGS_PER_PERSON"], base["HUB_MAX_SERVERS_PER_SPACE"] = "3", "4", "5"
+	if c, err = Load(env(base)); err != nil || c.MaxSpaces() != 3 || c.MaxOrgs() != 4 || c.MaxServers() != 5 {
+		t.Errorf("set: %v %+v", err, c)
+	}
+	for _, name := range []string{"HUB_MAX_SPACES_PER_PERSON", "HUB_MAX_ORGS_PER_PERSON", "HUB_MAX_SERVERS_PER_SPACE"} {
+		for _, v := range []string{"0", "-1", "many"} {
+			m := map[string]string{"HUB_PUBLIC_URL": "http://localhost:8040", name: v}
+			if _, err := Load(env(m)); err == nil || !strings.Contains(err.Error(), name) {
+				t.Errorf("%s=%q: %v", name, v, err)
+			}
+		}
+	}
+}

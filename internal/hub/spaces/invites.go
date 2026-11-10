@@ -468,6 +468,9 @@ func (s *Service) acceptInvite(w http.ResponseWriter, r *http.Request, p *auth.P
 		if err := tx.AddMember(ctx, sp.ID, p.User.ID, iv.Role); err != nil {
 			return err
 		}
+		if err := s.journal(ctx, tx, sp.ID, iv.CreatedBy, "member.add", p.User.ID, "", iv.Role); err != nil {
+			return err
+		}
 		return addToInviteTeam(ctx, tx, iv.ID, sp.ID, p.User.ID, now)
 	})
 	if store.IsUnique(err) {
