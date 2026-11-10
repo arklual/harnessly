@@ -226,6 +226,27 @@ func (s Store) RevokeMachine(ctx context.Context, id string, at time.Time) (bool
 	return true, s.DeleteMachineSessions(ctx, id)
 }
 
+// RevokeMachinesOf revokes the machines of a space that the person registered: the machine is theirs, and a space they
+// are no longer in sends it nothing and takes nothing from it. It returns the machines it revoked, as they were. Call
+// it in a transaction.
+func (s Store) RevokeMachinesOf(ctx context.Context, spaceID, userID string, at time.Time) ([]Machine, error) {
+	ms, err := s.MachinesByUser(ctx, spaceID, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := ms[:0]
+	for _, m := range ms {
+		ok, err := s.RevokeMachine(ctx, m.ID, at)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
 // RegCode is a one-time machine registration code (only its hash is kept).
 type RegCode struct {
 	CodeHash  string

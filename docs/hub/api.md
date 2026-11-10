@@ -142,6 +142,8 @@ type SignedIn = { user: User; isNew: boolean; next: string }; // next: '/new' (n
 | `GET /api/auth/oauth/{provider}/start?intent=signin\|signup\|link&next=/path` | | 302 to the provider; sets a short cookie bound to the state (`__Host-hl_oauth`, Path=/, on https; `hl_oauth` without https) | 422 `provider_off` (as a redirect to `/signin?error=provider_off`) |
 | `GET /api/auth/oauth/{provider}/callback` | provider's `code`, `state` | 302 to `next` (default `/new` or `/s/<slug>`), session cookie set | 302 to `/signin?error=<code>` with `account_exists`, `expired`, `signup_closed`, `oauth_failed` |
 | `POST /api/auth/logout` | `{}` | 204, cookie cleared | |
+| `POST /api/auth/logout/all` | `{}` | 204, cookie cleared: every session of the person ends, on every device and on the machines they had open | 401 |
+| `PUT /api/admin/users/{userId}/disabled` | `{ disabled: boolean }` | `{ disabled }`: an administrator of the installation switches an account off or back on. A switched-off account loses every session at once and cannot sign in (403 `account_disabled`); its rows stay | 404 for anyone else; 409 `own_account` |
 
 `{provider}` is `github`, `yandex` or `oidc-<id>` for each id in `HUB_OIDC_PROVIDERS`. The callback URL to register
 with a provider is `<HUB_PUBLIC_URL>/api/auth/oauth/<provider>/callback`. `intent=link` requires a session and links the
@@ -179,8 +181,8 @@ pass the provider's signed token in a header and the person needs no hub sign-in
 | `PATCH /api/me` | `{ name }` | 200 `{ user }` |
 | `POST /api/me/passkeys/begin` | `{}` | 200 `{ challengeId, publicKey }` (`PublicKeyCredentialCreationOptions`, resident key required) |
 | `POST /api/me/passkeys/finish` | `{ challengeId, credential, name }` | 200 `{ passkey: Passkey }` |
-| `DELETE /api/me/passkeys/{id}` | | 204; 409 `conflict` (`last_method`) |
-| `DELETE /api/me/identities/{provider}` | | 204; 409 `conflict` (`last_method`) |
+| `DELETE /api/me/passkeys/{id}` | | 204; 409 `conflict` (`last_method`). The person's other sessions end: only the one that removed the passkey stays |
+| `DELETE /api/me/identities/{provider}` | | 204; 409 `conflict` (`last_method`). The person's other sessions end |
 
 `type Passkey = { id: string; name: string; createdAt: string; lastUsedAt: string | null }`
 
@@ -198,7 +200,7 @@ The person's numbers are described in [analytics.md](analytics.md#the-person-api
 | `GET /api/spaces/{spaceId}/members` | member | | `{ members: { userId, email, name, role, joinedAt }[] }` |
 | `GET /api/spaces/{spaceId}/apps` | member | | `{ apps: { id, name, version, targets, path? }[] }`: the apps installed for the space, from the store; `path` is the app's page at the hub (`/apps/space/{spaceId}/{appId}/`, a member's session; without one a GET leads to the sign-in), served with every machine off (docs/apps.md) |
 | `PATCH /api/spaces/{spaceId}/members/{userId}` | owner | `{ role }` | `{ member }`; 409 `last_owner` |
-| `DELETE /api/spaces/{spaceId}/members/{userId}` | owner, or self | | 204; 409 `last_owner` |
+| `DELETE /api/spaces/{spaceId}/members/{userId}` | owner, or self | | 204; 409 `last_owner`. In one transaction the person loses the membership, their roles on the space and its teams, their places in the teams, their lines in the access lists of its machines, the limits set for them there, their roles and requests in its documents, and the sessions they opened on its machines; the machines they registered in the space are revoked (to keep one, give it to another member first: `POST /api/machines/{machineId}/owner`) |
 | `POST /api/spaces/{spaceId}/invites` | owner | `{ emails: string[], role?: "member" \| "owner", teamId?: string }` (≤ 20; `role` is what the invitee becomes, member by default; `teamId` is a team of this space the invitee joins on accepting, else 400 `invalid_request`; `GET /api/invites/{token}` then also says `teamName`) | 201 `{ invites: Invite[] }` |
 | `POST /api/spaces/{spaceId}/invites/link` | owner | `{ maxUses?: number, days?: 1..7, teamId?: string }` | 201 `{ invite: Invite }`; returns the current active link invite if one exists and the body is empty (a link that names a team is always a new one) |
 | `GET /api/spaces/{spaceId}/invites` | owner | | `{ invites: Invite[] }` (active ones; `url` absent: only hashes are kept) |

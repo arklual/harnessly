@@ -45,6 +45,9 @@ type Deps struct {
 	Now func() time.Time
 	// OnMemberGone runs after a person left or was removed from a space: whatever they had open there must end.
 	OnMemberGone func(spaceID, userID string)
+	// OnMachineGone runs for every machine that was revoked because the person who registered it left the space: its
+	// link closes and the space is told.
+	OnMachineGone func(m store.Machine)
 	// OrgEvents is the bus of the organizations' live stream: it hears of every change of members and invitations, and
 	// ends the streams of a person who left or whose role changed. nil: there is none.
 	OrgEvents events.OrgBus
@@ -54,17 +57,18 @@ type Deps struct {
 
 // Service is the spaces side of the hub.
 type Service struct {
-	cfg    *config.Config
-	db     *store.DB
-	auth   *auth.Service
-	mailer mail.Mailer
-	events *events.Broker
-	lim    *ratelimit.Limiter
-	log    *slog.Logger
-	now    func() time.Time
-	gone   func(spaceID, userID string)
-	orgBus events.OrgBus
-	people func(userID string)
+	cfg         *config.Config
+	db          *store.DB
+	auth        *auth.Service
+	mailer      mail.Mailer
+	events      *events.Broker
+	lim         *ratelimit.Limiter
+	log         *slog.Logger
+	now         func() time.Time
+	gone        func(spaceID, userID string)
+	machineGone func(m store.Machine)
+	orgBus      events.OrgBus
+	people      func(userID string)
 
 	// linkURLs remembers, in memory only, the address of each link invitation this process made, so that the owner
 	// asking again gets the same address. The database keeps hashes only; after a restart the address is gone.
@@ -76,7 +80,7 @@ type Service struct {
 
 // New makes the service.
 func New(d Deps) *Service {
-	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, mailer: d.Mailer, events: d.Events, lim: d.Limiter, log: d.Log, now: d.Now, gone: d.OnMemberGone, orgBus: d.OrgEvents, people: d.OnPeople, linkURLs: map[string]string{}, sub: http.NewServeMux()}
+	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, mailer: d.Mailer, events: d.Events, lim: d.Limiter, log: d.Log, now: d.Now, gone: d.OnMemberGone, machineGone: d.OnMachineGone, orgBus: d.OrgEvents, people: d.OnPeople, linkURLs: map[string]string{}, sub: http.NewServeMux()}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -422,6 +426,7 @@ func (s *Service) removeMember(w http.ResponseWriter, r *http.Request, p *auth.P
 	if userID != p.User.ID && role != store.RoleOwner {
 		return httpx.New(http.StatusForbidden, "forbidden", "Это может только владелец пространства")
 	}
+	var machines []store.Machine
 	err = s.db.Tx(ctx, func(st store.Store) error {
 		cur, err := st.MemberByUser(ctx, spaceID, userID)
 		if errors.Is(err, store.ErrNotFound) {
@@ -437,7 +442,13 @@ func (s *Service) removeMember(w http.ResponseWriter, r *http.Request, p *auth.P
 				return errLastOwner
 			}
 		}
-		return st.RemoveMember(ctx, spaceID, userID)
+		if err := st.RemoveMember(ctx, spaceID, userID); err != nil {
+			return err
+		}
+		// The machines the person registered are theirs: they leave with the person. A machine the space wants to
+		// keep is given to another member first (the machine's owner is changed), and is then not among these.
+		machines, err = st.RevokeMachinesOf(ctx, spaceID, userID, s.now().UTC())
+		return err
 	})
 	if err != nil {
 		return err
@@ -446,6 +457,12 @@ func (s *Service) removeMember(w http.ResponseWriter, r *http.Request, p *auth.P
 	s.events.Kick(spaceID, userID)
 	if s.gone != nil {
 		s.gone(spaceID, userID)
+	}
+	for _, m := range machines {
+		s.auth.Audit(ctx, p.User.ID, "machine_revoked", r, m.ID+" member_removed")
+		if s.machineGone != nil {
+			s.machineGone(m)
+		}
 	}
 	s.events.PublishJSON(spaceID, "members", struct{}{}, false)
 	s.peopleChanged(ctx, spaceID, events.KindMembers, userID, true)
