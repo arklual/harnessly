@@ -15,6 +15,7 @@ import { PRESENCE, usePresence, usePresentFlag } from '@/next/ui/presence';
 import type { TNoticePlace, TNoticeSound } from '@/next/stores/notices';
 import useGestures, { rise } from './use-gestures';
 import { STACK_DEPTH } from './pager';
+import { NOTICE_ACTION, NOTICE_INPUT, noteInput, noticeEvent } from './metrics';
 import { RecordingTime, RecordingWave } from '@/next/features/composer/recording';
 import type { Recording } from '@/next/features/composer/types';
 
@@ -116,6 +117,8 @@ export interface ISmartNoticeProps {
   /** Takes the item off the plate (swept aside, «Скрыть», ⌫): the chat still waits, the centre keeps its row. */
   /** Put away: `from` is where the plate stood when it was put away by hand (null when thrown off by a gesture). */
   onHide: (item: ISmartItem, from: DOMRect | null) => void;
+  /** «Закрыть все»: everything on the plate at once (what waits into its drops, news gone), with «Вернуть». */
+  onCloseAll: () => void;
   onMute: (sound: TNoticeSound) => void;
   onSettings: () => void;
   /** A plate is new for this long: it tells what came in two lines with its main button. */
@@ -580,6 +583,7 @@ const SmartNotice = ({
   onStop,
   onOpenMachine,
   onHide,
+  onCloseAll,
   onMute,
   onSettings,
   announceMs,
@@ -623,7 +627,10 @@ const SmartNotice = ({
     if (!shown) return;
     const at = items.findIndex((item) => item.key === shown.key);
     const next = items[(at + dir + items.length) % items.length];
-    if (next && next.key !== shown.key) onMain(next.key);
+    if (next && next.key !== shown.key) {
+      onMain(next.key);
+      noticeEvent(NOTICE_ACTION.paged, { kind: next.kind, stack: items.length, place });
+    }
   };
   const hide = (thrown = false) => {
     if (!shown) return;
@@ -633,6 +640,12 @@ const SmartNotice = ({
     // By hand, the plate goes as the shape flows away: the next one rises, the last one goes out at once.
     if (!thrown && others.length > 0) rise(host.current, 1);
     if (!thrown && others.length === 0 && host.current) host.current.dataset.gone = '';
+    noticeEvent(WAITING_KINDS.has(shown.kind) ? NOTICE_ACTION.dropped : NOTICE_ACTION.closed, {
+      kind: shown.kind,
+      stack: items.length,
+      place,
+      ms: Date.now() - shown.at,
+    });
     onHide(shown, from);
   };
   const gestures = useGestures({
@@ -651,6 +664,30 @@ const SmartNotice = ({
     },
     onMenu: () => setMenuOn(true),
     onStep: step,
+  });
+
+  const openChat = (item: ISmartItem) => {
+    noticeEvent(NOTICE_ACTION.chatOpened, { kind: item.kind, stack: items.length, place });
+    onOpenChat(item);
+  };
+
+  // The metrics: each item once when it comes on the plate, the card each time it opens.
+  const seenKeys = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const seen = (seenKeys.current ??= new Set());
+    for (const item of items) {
+      if (seen.has(item.key)) continue;
+      seen.add(item.key);
+      noticeEvent(NOTICE_ACTION.shown, { kind: item.kind, stack: items.length, place });
+    }
+  }, [items, place]);
+  // Once per opening, not per item chosen inside the open card.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const on = open && shown !== null;
+    if (on && !wasOpen.current && shown)
+      noticeEvent(NOTICE_ACTION.opened, { kind: shown.kind, ms: Date.now() - shown.at, place });
+    wasOpen.current = on;
   });
 
   // The menu takes the focus when it opens; a press outside it puts it away.
@@ -740,8 +777,15 @@ const SmartNotice = ({
 
   const run = (work: () => Promise<void>) => {
     setBusy(true);
+    const item = shown;
     void work()
       .then(() => {
+        noticeEvent(NOTICE_ACTION.answered, {
+          kind: item.kind,
+          stack: items.length,
+          place,
+          ms: Date.now() - item.at,
+        });
         const key = shown.key;
         setSent((was) => new Set(was).add(key));
         onOpen(false);
@@ -760,6 +804,7 @@ const SmartNotice = ({
   };
 
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    noteInput(NOTICE_INPUT.keys);
     if (event.key === 'Escape' && menuOn) {
       event.preventDefault();
       setMenuOn(false);
@@ -785,6 +830,12 @@ const SmartNotice = ({
     if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
       event.preventDefault();
       setMenuOn(true);
+      return;
+    }
+    if ((event.key === 'Delete' || event.key === 'Backspace') && event.shiftKey) {
+      event.preventDefault();
+      onCloseAll();
+      returnFocus();
       return;
     }
     if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -861,7 +912,7 @@ const SmartNotice = ({
               type="button"
               role="menuitem"
               className="hx-sn__item"
-              onClick={act(() => onOpenChat(shown))}
+              onClick={act(() => openChat(shown))}
             >
               <Icon name="external-link" size="sm" />
               {t('next.smart.openChat')}
@@ -968,17 +1019,11 @@ const SmartNotice = ({
                     <span className="hx-sn__text">{shown.text}</span>
                   </span>
                 </button>
-                <button
-                  type="button"
-                  className="hx-sn__btn"
-                  onClick={() =>
-                    WAITING_KINDS.has(shown.kind) || shown.kind === SMART_KIND.machine
-                      ? onOpen(true)
-                      : onOpenChat(shown)
-                  }
-                >
-                  {t(ACTION[shown.kind])}
-                </button>
+                {(WAITING_KINDS.has(shown.kind) || shown.kind === SMART_KIND.machine) && (
+                  <button type="button" className="hx-sn__btn" onClick={() => onOpen(true)}>
+                    {t(ACTION[shown.kind])}
+                  </button>
+                )}
               </div>
             )}
             {!folded && (
@@ -1019,9 +1064,16 @@ const SmartNotice = ({
                 )}
                 {shown.chatId !== null && (
                   <div className="hx-sn__foot">
-                    <button type="button" className="hx-sn__link" onClick={() => onOpenChat(shown)}>
+                    <button type="button" className="hx-sn__link" onClick={() => openChat(shown)}>
                       {t('next.smart.openChat')}
                       <Icon name="arrow-up-right" size="sm" />
+                    </button>
+                  </div>
+                )}
+                {others.length > 0 && (
+                  <div className="hx-sn__others-head">
+                    <button type="button" className="hx-sn__link" onClick={onCloseAll}>
+                      {t('next.smart.closeAll')}
                     </button>
                   </div>
                 )}
@@ -1043,6 +1095,18 @@ const SmartNotice = ({
             )}
           </div>
         </div>
+        {folded && (
+          <button
+            type="button"
+            className="hx-sn__x"
+            data-all={others.length > 0 || undefined}
+            aria-label={others.length > 0 ? t('next.smart.closeAll') : t('next.smart.close')}
+            onClick={() => (others.length > 0 ? onCloseAll() : hide())}
+          >
+            <Icon name="x" size="sm" />
+            {others.length > 0 && <span className="hx-sn__x-all">{t('next.smart.closeAll')}</span>}
+          </button>
+        )}
       </div>
     </div>
   );
