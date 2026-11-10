@@ -84,7 +84,7 @@ func (f *factsDB) save(order []string, files map[string]*cachedFile) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	up, err := tx.Prepare(`INSERT INTO facts (name, pos, size, mtime_ms, facts) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(name) DO UPDATE SET pos = excluded.pos, size = excluded.size, mtime_ms = excluded.mtime_ms, facts = excluded.facts`)
 	if err != nil {
