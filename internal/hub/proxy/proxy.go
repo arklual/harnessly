@@ -36,6 +36,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
 	"github.com/ly-solutions/harnessly/internal/webstatic"
+	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
 const (
@@ -121,6 +122,9 @@ type Service struct {
 	// inflight counts the requests each person holds to each machine (deadline.go).
 	inflight  map[string]int
 	nextTrack uint64
+
+	// legacy: when the machines of a person without settings of their own were last asked for the old ones.
+	legacy map[string]time.Time
 }
 
 type grantEntry struct {
@@ -139,7 +143,7 @@ func New(d Deps) *Service {
 	s := &Service{
 		cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, tickets: d.Tickets, log: d.Log, now: d.Now, design: d.Design, gate: d.Features, web: d.Workspace, history: d.History, voiceTakes: d.VoiceTakes, fleetBus: d.Fleet,
 		transports: map[string]*http.Transport{}, grants: map[string]grantEntry{}, calls: map[string]*grantCall{},
-		authz: map[string]time.Time{}, access: map[string]time.Time{}, trust: map[string]time.Time{}, pages: map[string]workspaceConfig{}, asks: map[string]cardAsk{}, tracked: map[string]map[uint64]context.CancelFunc{},
+		authz: map[string]time.Time{}, access: map[string]time.Time{}, trust: map[string]time.Time{}, pages: map[string]workspaceConfig{}, asks: map[string]cardAsk{}, legacy: map[string]time.Time{}, tracked: map[string]map[uint64]context.CancelFunc{},
 	}
 	if s.now == nil {
 		s.now = time.Now
@@ -676,7 +680,10 @@ func runtimeCookie(g hubproto.SessionGrant) string { return g.CookieName + "=" +
 
 func (s *Service) forward(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine) {
 	if s.reg.Get(m.ID) == nil {
-		s.offline(w, r)
+		// The machine's own settings are read from the hub's copy while it is away.
+		if !s.serveSettingsCopy(w, r, m.ID) {
+			s.offline(w, r)
+		}
 		return
 	}
 	leave, ok := s.enter(u.ID, m.ID)
@@ -685,6 +692,12 @@ func (s *Service) forward(w http.ResponseWriter, r *http.Request, u store.User, 
 		return
 	}
 	defer leave()
+	if machineSettingsDoc(r, m.ID) {
+		tee := &usageTee{ResponseWriter: w}
+		defer s.keepMachineSettings(r.Context(), m.ID, r, tee)
+		w = tee
+	}
+	person := s.personHeader(r, u, m.ID)
 	g, err := s.grant(r.Context(), u, m)
 	if err != nil {
 		s.upstreamFailed(w, r, err)
@@ -709,6 +722,11 @@ func (s *Service) forward(w http.ResponseWriter, r *http.Request, u store.User, 
 			h.Del("Authorization")
 			h.Del("Proxy-Authorization")
 			h.Set("Cookie", runtimeCookie(g))
+			// The person's settings a runtime works by are the hub's word, never the browser's.
+			h.Del(wire.PersonHeader)
+			if person != "" {
+				h.Set(wire.PersonHeader, person)
+			}
 			h.Set("X-Forwarded-Host", pr.In.Host)
 			h.Set("X-Forwarded-Proto", map[bool]string{true: "https", false: "http"}[secure])
 			h.Set("X-Forwarded-For", clientIP)

@@ -2656,6 +2656,14 @@
         {
           "name": "usage_at",
           "type": "bigint"
+        },
+        {
+          "name": "settings",
+          "type": "text"
+        },
+        {
+          "name": "settings_at",
+          "type": "bigint"
         }
       ],
       "primaryKey": [
