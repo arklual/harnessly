@@ -83,6 +83,10 @@ type v2Live struct {
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
 	attached map[string]attachedAs // only the sync loop touches it
+	// ses finds an agent's session by its id; finding are the conversations whose session is being looked up now
+	// (v2_transcript.go).
+	ses     *v2Sessions
+	finding sync.Map
 	heads   launch.Headlines // the transcripts' titles, as Legacy reads them
 }
 
@@ -156,6 +160,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.starter = &v2Launcher{v: v}
 	uploads := &wire.Uploads{Dir: filepath.Join(d.DataDir, "v2", "uploads"), Limits: wire.DefaultLimits}
 	ses := newV2Sessions(d.Home, func() map[string]string { return v.rt.AttachedSessions() })
+	v.ses = ses
 	publisher := autoOpenPublisher{hub: v.hub, watch: v.newPaneWatcher()}
 	if d.BrowserTools != nil {
 		publisher.browser = d.BrowserTools.Access
@@ -656,6 +661,7 @@ func (v *v2Live) hook(session string, ev agents.Event) {
 		v.asked()
 		return
 	}
+	v.follow(id, session, ev.AgentSession, "")
 	_ = v.rt.Hook(id, convo.Hook{Kind: string(ev.Kind), Notification: ev.NotificationType, PromptHash: ev.PromptHash})
 }
 

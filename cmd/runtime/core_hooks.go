@@ -76,7 +76,12 @@ func (k keeperRef) HandleProviderEvent(p, s string, ev agents.Event, at *float64
 
 func (k keeperRef) ApplyHookMeta(p, s string, meta status.HookMeta) (string, string, bool) {
 	if m := k.c.manager(); m != nil {
-		return m.ApplyHookMeta(p, s, meta)
+		tab, state, ok := m.ApplyHookMeta(p, s, meta)
+		// The chat of the session follows the transcript the hook named.
+		if v := k.c.v2.Load(); ok && v != nil && meta.SessionID != nil && meta.JSONLPath != nil {
+			v.followSession(s, meta.SessionID.Value(), meta.JSONLPath.Value())
+		}
+		return tab, state, ok
 	}
 	return "", "", false
 }

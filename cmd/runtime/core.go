@@ -275,6 +275,7 @@ func (c *core) start() {
 			ms, ok := svc.EnterClock().Take(session)
 			return float64(ms), ok
 		},
+		ChatSession:      c.chatOwns,
 		TurnEnd:          c.turnEnd,
 		AgentLaunched:    c.reload.launched,
 		AskFolderTrust:   env("RUNTIME_FOLDER_TRUST", "") == "ask",
