@@ -38,6 +38,13 @@ import (
 // hubMode says a hub carries this runtime.
 func hubMode() bool { return strings.TrimSpace(os.Getenv("RUNTIME_HUB_URL")) != "" }
 
+// hubAnalytics: the personal statistics come from the hub (RUNTIME_HUB_ANALYTICS=on) and the runtime keeps no usage
+// report of its own. It needs a hub to ask, so it is off on a runtime no hub carries. The machine agent keeps
+// writing the facts the hub pulls.
+func hubAnalytics() bool {
+	return hubMode() && strings.EqualFold(strings.TrimSpace(os.Getenv("RUNTIME_HUB_ANALYTICS")), "on")
+}
+
 // chatGuard is the chat's view of the machine's terminal policy, shared by the prompt service, the conversations and
 // the route the machine agent tells it by. A runtime a hub carries starts with the terminal off, until told otherwise.
 var chatGuard = chatguard.New(hubMode())
