@@ -154,7 +154,10 @@ func startAppsCenter(ctx context.Context, l *storelink.Link, dataDir string) fun
 				person = p
 				break
 			}
-			agent.Log("warn", "apps: no store session yet, the storage stays on the machine", agent.F{K: "error", V: err.Error()})
+			// A machine that is not in a space yet is told once, by the store link; the apps wait for the connection.
+			if !errors.Is(err, storelink.ErrNotConnected) {
+				agent.Log("warn", "apps: no store session yet, the storage stays on the machine", agent.F{K: "error", V: err.Error()})
+			}
 			select {
 			case <-run.Done():
 				return

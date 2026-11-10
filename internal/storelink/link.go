@@ -137,7 +137,7 @@ func Open(o Options) (*Link, error) {
 		}
 		l.machine = o.Machine
 		l.base = base + "/store"
-		s := &sessions{hc: hc, machine: *o.Machine, now: now}
+		s := &sessions{hc: hc, machine: *o.Machine, now: now, log: log}
 		l.sess = s
 		l.token = s.token
 		l.stateKey = "hub-" + short(base+"\x00"+o.Machine.ID)
@@ -223,6 +223,16 @@ func (l *Link) Ready(ctx context.Context, recheck time.Duration) error {
 	for {
 		err := HubHasStore(ctx, l.hc, base)
 		if err == nil {
+			// The store is there; a machine that is not in a space of the hub has no session to use it with. It waits
+			// for the connection (the session's own pauses) instead of every loop failing on its own timer.
+			for l.sess != nil {
+				if _, serr := l.sess.token(ctx, false); !errors.Is(serr, ErrNotConnected) {
+					return nil
+				}
+				if !sleep(ctx, max(l.sess.retryIn(), time.Second)) {
+					return ctx.Err()
+				}
+			}
 			return nil
 		}
 		if errors.Is(err, errNoStore) {
