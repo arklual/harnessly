@@ -30,6 +30,8 @@ type liveApps struct {
 	mu sync.Mutex
 	// told are the apps each chat's agent was told of by the live hook, by conversation.
 	told map[string][]string
+	// windows are the blocks of the open app windows each chat's agent was told of, by conversation and app.
+	windows map[string]map[string]string
 }
 
 var liveAppsOf = &liveApps{}
@@ -141,6 +143,37 @@ func (l *liveApps) notice(rec wire.Conversation) string {
 	return apps.LiveNotice(on, waiting, off)
 }
 
+// windowNotice is the live hook's text of the chat's open app windows (HRN-1025): the block of each window that is new
+// or changed since the agent was last told, and the windows closed since. It remembers what it told.
+func (l *liveApps) windowNotice(conv string, briefs []apps.WindowBriefOf) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.windows == nil {
+		l.windows = map[string]map[string]string{}
+	}
+	told := l.windows[conv]
+	now := map[string]string{}
+	var blocks, closed []string
+	for _, b := range briefs {
+		now[b.App] = b.Text
+		if told[b.App] != b.Text {
+			blocks = append(blocks, b.Text)
+		}
+	}
+	for app := range told {
+		if _, open := now[app]; !open {
+			closed = append(closed, l.name(app))
+		}
+	}
+	sort.Strings(closed)
+	if len(now) == 0 {
+		delete(l.windows, conv)
+	} else {
+		l.windows[conv] = now
+	}
+	return apps.WindowNotice(blocks, closed)
+}
+
 func (l *liveApps) name(id string) string {
 	if a, err := l.reg.Get(id); err == nil && a.Manifest != nil && a.Manifest.Name != "" {
 		return a.Manifest.Name + " (" + id + ")"
@@ -149,7 +182,7 @@ func (l *liveApps) name(id string) string {
 }
 
 // appLiveRoutes: POST /api/cli/apps/live-context {session} is the live hook's question (harnessly hook app-context
-// --live): {"text": …}, empty when the chat's apps did not change since the agent was last told.
+// --live): {"text": …}, empty when neither the chat's apps nor their open windows changed since the agent was last told.
 func appLiveRoutes(d deps, reg *apps.Registry, chats appChats) []gate.Route {
 	live := func(w http.ResponseWriter, r *http.Request) {
 		if d.CLI == nil || !d.CLI.OK(r) {
@@ -180,7 +213,15 @@ func appLiveRoutes(d deps, reg *apps.Registry, chats appChats) []gate.Route {
 			secretJSON(w, http.StatusOK, map[string]string{"text": ""})
 			return
 		}
-		secretJSON(w, http.StatusOK, map[string]string{"text": liveAppsOf.notice(rec)})
+		// The apps turned on or off since the agent was told, then the open windows of the apps on now.
+		windows := apps.HostTools{Conv: rec.ID, Registry: reg, Pages: appPages, Enabled: func() []string { return rec.Apps }}.WindowBriefs()
+		var parts []string
+		for _, text := range []string{liveAppsOf.notice(rec), liveAppsOf.windowNotice(rec.ID, windows)} {
+			if text != "" {
+				parts = append(parts, text)
+			}
+		}
+		secretJSON(w, http.StatusOK, map[string]string{"text": strings.Join(parts, "\n\n")})
 	}
 	return []gate.Route{{Match: func(r *http.Request) bool { return pathIs(r, "/api/cli/apps/live-context") }, Handler: http.HandlerFunc(live)}}
 }
