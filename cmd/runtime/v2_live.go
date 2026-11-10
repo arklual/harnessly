@@ -649,7 +649,7 @@ func (v *v2Live) hook(session string, ev agents.Event) {
 		v.asked()
 		return
 	}
-	_ = v.rt.Hook(id, convo.Hook{Kind: string(ev.Kind), Notification: ev.NotificationType})
+	_ = v.rt.Hook(id, convo.Hook{Kind: string(ev.Kind), Notification: ev.NotificationType, PromptHash: ev.PromptHash})
 }
 
 // permissionRequest holds a Claude PermissionRequest for the conversation of a tmux session, and answers with the hook's

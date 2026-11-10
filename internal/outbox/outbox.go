@@ -135,6 +135,13 @@ type Record struct {
 	ClearLooks int     `json:"clearLooks,omitempty"`
 	// EntryID is the transcript entry the message was accepted as, "" while none is known.
 	EntryID string `json:"entryId,omitempty"`
+	// Send numbers the try that typed the message, in the order the box typed (0: never typed). Two messages with the
+	// same words are two sends: each prompt-submit hook confirms one of them, the oldest not yet confirmed. HookSend is
+	// the send a hook confirmed.
+	Send     int64 `json:"send,omitempty"`
+	HookSend int64 `json:"hookSend,omitempty"`
+	// Retyped: the one retype the box makes by itself for a send nobody confirmed is spent (HookConfirms).
+	Retyped bool `json:"retyped,omitempty"`
 }
 
 // Job is one try to type a message, for the actor to run under the pane lock.
@@ -177,7 +184,24 @@ type Box struct {
 	// typed once is looked for there before it is typed again, and a retry or a restart asks it rather than taking the
 	// first user entry for the message: the transcript, not a timeout, says whether the agent has it.
 	Transcript FindText
+	// HookConfirms: the agent's prompt-submit hook names the prompt it took (ConfirmsByHook). A typed message is then
+	// delivered only by that hook or by its entry in the transcript; a box that no longer shows it proves nothing, and
+	// the box types it again by itself once, and only when neither came within ConfirmWindow. False is the path of an
+	// agent without such a hook, as it was: the screen decides, and a text stuck in the box is typed again.
+	HookConfirms bool
+	// sends is the number of the last send.
+	sends int64
 }
+
+// ConfirmWindow is how long a typed message waits for the agent's word — its hook or its transcript entry — before
+// the box may type it again. The hook is a program the agent starts at the Enter and that delivers within a second or
+// leaves its event in a spool read every 5 s; on a machine loaded several times over its cores both take seconds, and a
+// retype sooner than they can come is a second copy of the message.
+const ConfirmWindow = wire.ConfirmDeadline * time.Millisecond
+
+// ConfirmsByHook says whether a provider's prompt-submit hook names the prompt the agent took. Claude's does; Codex
+// has no such hook, and its messages go the way they went before.
+func ConfirmsByHook(p wire.Provider) bool { return p == wire.ProviderClaude }
 
 // FindText looks for the user entry of a message with this text at or after offset (or, read without its offset,
 // written at or after typedAt).
@@ -415,6 +439,7 @@ func (b *Box) Retry(clientID string, find Find, now time.Time) (Change, wire.Ref
 		}
 	}
 	r.Message.Attempts++
+	r.Retyped = false
 	r.Tries, r.NextTry, r.Blocked, r.BlockedSince, r.WaitSince, r.EndedAt = 0, 0, 0, 0, now.UnixMilli(), 0
 	b.items = append([]string{clientID}, b.items...)
 	b.rev++

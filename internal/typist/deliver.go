@@ -44,7 +44,9 @@ type Message struct {
 type Outcome string
 
 const (
-	// Sent: the text left the input box (or the screen could not be read to say otherwise) — not yet accepted.
+	// Sent: the text left the input box (or the screen could not be read to say otherwise) — not yet accepted. An
+	// empty box is not delivery: the agent's prompt-submit hook or the message's entry in the transcript is, and the
+	// caller waits for one of them.
 	Sent Outcome = "sent"
 	// Wait: no input line or a working agent; nothing was typed.
 	Wait Outcome = "wait"

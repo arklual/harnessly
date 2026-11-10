@@ -16,13 +16,15 @@ type State struct {
 	Paused  *wire.QueuePause `json:"paused"`
 	Rev     int64            `json:"rev"`
 	Flight  string           `json:"flight"`
+	// Sends is the number of the last send (Record.Send).
+	Sends int64 `json:"sends,omitempty"`
 	// Gone are the ids of the messages let go and when they ended (GoneKept).
 	Gone map[string]wire.Ms `json:"gone,omitempty"`
 }
 
 // State is the box to write.
 func (b *Box) State() State {
-	st := State{Items: slices.Clone(b.items), Paused: b.paused, Rev: b.rev, Flight: b.flight, Gone: maps.Clone(b.gone)}
+	st := State{Items: slices.Clone(b.items), Paused: b.paused, Rev: b.rev, Flight: b.flight, Gone: maps.Clone(b.gone), Sends: b.sends}
 	for _, r := range b.sorted() {
 		st.Records = append(st.Records, *r)
 	}
@@ -45,6 +47,10 @@ func (b *Box) Restore(st State) {
 		}
 	}
 	b.paused, b.rev, b.flight = st.Paused, max(st.Rev, 1), ""
+	b.sends = st.Sends
+	for _, r := range b.recs {
+		b.sends = max(b.sends, r.Send)
+	}
 	b.gone = map[string]wire.Ms{}
 	maps.Copy(b.gone, st.Gone)
 }

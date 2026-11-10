@@ -578,6 +578,8 @@ type Hook struct {
 	Notification string
 	// Failure is what a stop-failure says went wrong.
 	Failure wire.TurnFailureCode
+	// PromptHash of a prompt-submit names the prompt the agent took, "" when the hook did not say.
+	PromptHash string
 }
 
 // Hook feeds a hook to its conversation: the transcript is read first, so the entry the hook is about is there.
@@ -594,6 +596,8 @@ func (r *Runtime) Hook(id string, h Hook) error {
 			in.K = agentstate.SessionStart
 		case "prompt-submit":
 			in.K = agentstate.PromptSubmit
+			c.promptHash = h.PromptHash
+			defer func() { c.promptHash = "" }()
 		case "stop":
 			in = c.stopInput("")
 		case "stop-failure":
