@@ -1,7 +1,9 @@
 package convo
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -153,6 +155,9 @@ type conv struct {
 	stateGen           int
 	lookAt             time.Time
 	pumping, pumpAgain bool
+	// inputOff: the structured channel failed this conversation, and its messages are typed from now on. inputTurns: the
+	// channel is live and tells the ends of the turns itself, so the agent's stop hook is not counted a second time.
+	inputOff, inputTurns bool
 	// busyGate: keys of a dialog are on their way; nothing else types meanwhile.
 	busyGate bool
 	// stoppingTerm: the terminal is being stopped off the actor (reap.go).
@@ -1595,6 +1600,69 @@ func (c *conv) pumpWith(pane typist.Pane, look *typist.Screen, now time.Time) {
 	// The chord is pressed only while the tool still runs: the text takes a moment to type, and a tool that ended
 	// meanwhile leaves the model writing, which the chord would cut short.
 	job.Message.HandOverOK = c.handable.Load
+	if c.structured(job) {
+		c.sendStructured(job, pane)
+		return
+	}
+	c.typeJob(job, pane, now)
+}
+
+// structured: the job goes over the agent's structured channel. A line the agent's terminal reads as a command of its
+// own («/compact», «! ls») is typed there, as is a try that only presses Enter or clears the box.
+func (c *conv) structured(job *outbox.Job) bool {
+	m := job.Message
+	return c.d.Input != nil && !c.inputOff && c.rec.Provider == wire.ProviderCodex && !m.EnterOnly && !m.ClearOnly &&
+		!m.Wipe && !commandLine(m.Text)
+}
+
+func commandLine(text string) bool {
+	t := strings.TrimLeft(text, " \t\r\n")
+	return t != "" && (t[0] == '/' || t[0] == '!')
+}
+
+// inputSendLimit is how long one hand-over on the structured channel may take, its connecting included.
+const inputSendLimit = 20 * time.Second
+
+// sendStructured hands the job over the structured channel. Delivered: the message is accepted at once, by the
+// channel's word. Uncertain: it waits in input for the transcript, as a typed message does, and is not sent again.
+// Failed for sure: the conversation goes back to typing, and this very job is typed now.
+func (c *conv) sendStructured(job *outbox.Job, pane typist.Pane) {
+	c.typing = true
+	rec, in := c.rec, c.d.Input
+	msg := InputMessage{ClientID: job.ClientID, Text: job.Message.Text, Images: job.Message.Images, Steer: job.Message.Steer}
+	c.spawn(func() any {
+		ctx, cancel := context.WithTimeout(context.Background(), inputSendLimit)
+		defer cancel()
+		if err := in.Send(ctx, rec, msg); err != nil {
+			return err
+		}
+		return true
+	}, func(r any) {
+		c.typing = false
+		now := c.d.Clock.Now()
+		err, failed := r.(error)
+		switch {
+		case r == true:
+			c.inputTurns = true
+			c.change(c.box.Typed(job.ClientID, typist.Result{Outcome: typist.Sent, Typed: true}, now), now)
+			c.change(c.box.Delivered(job.ClientID, c.rec.State.TurnID, now), now)
+		case failed && errors.Is(err, ErrInputUncertain):
+			c.d.Log.Warn("structured input did not confirm the message; waiting for the transcript", "conv", c.rec.ID, "clientId", job.ClientID)
+			c.change(c.box.Typed(job.ClientID, typist.Result{Outcome: typist.Sent, Typed: true}, now), now)
+		default:
+			// Nothing reached the agent: the same job is typed, and the conversation stays with the terminal.
+			c.inputOff, c.inputTurns = true, false
+			c.d.Log.Warn("structured input failed; the conversation types in the terminal", "conv", c.rec.ID, "err", fmt.Sprint(r))
+			c.typeJob(job, pane, now)
+			return
+		}
+		c.read(now)
+		c.pump(now)
+	})
+}
+
+// typeJob types the job into the agent's terminal.
+func (c *conv) typeJob(job *outbox.Job, pane typist.Pane, now time.Time) {
 	if pane == nil {
 		c.change(c.box.Typed(job.ClientID, typist.Result{Outcome: typist.Failed}, now), now)
 		return

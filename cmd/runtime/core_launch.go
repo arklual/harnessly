@@ -236,6 +236,7 @@ func (c *core) launchRoutes(f *gate.Gate, d deps, isMachineAgent func(*http.Requ
 			}
 			return c.agents.CodexArgs(ws, resume, l)
 		},
+		CodexInput: c.agents != nil && c.agents.codexInput != nil,
 		CodexForkArgs: func(ws, session string, l *agents.Launch) (codex.Start, error) {
 			if c.agents == nil {
 				return codex.Start{}, errCoreOff

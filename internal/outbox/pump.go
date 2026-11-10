@@ -580,6 +580,24 @@ func (b *Box) PromptSubmittedAs(hash string, turn *string, working bool, now tim
 	return ch
 }
 
+// Delivered: the agent's structured channel says it has this very message, named by its client id. It is accepted
+// without an entry (the transcript gives it one when it is read) and joins the running turn when it was steered. No
+// hook is waited for, and none that comes later confirms this send a second time.
+func (b *Box) Delivered(clientID string, turn *string, now time.Time) Change {
+	var ch Change
+	r := b.recs[clientID]
+	if r == nil {
+		return ch
+	}
+	if k := r.Message.State.K; k != wire.MsgTyping && k != wire.MsgInInput {
+		return ch
+	}
+	r.HookSend = r.Send
+	b.accept(&ch, r, nil, now)
+	b.join(&ch, r, turn, now)
+	return ch
+}
+
 // hooked: the agent's prompt-submit hook came for this send — while it was typed (Submitted) or by its hash.
 func (r *Record) hooked() bool { return r.Submitted || r.Send > 0 && r.HookSend == r.Send }
 
