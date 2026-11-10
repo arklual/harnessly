@@ -93,11 +93,16 @@ func newCounted(t *testing.T) *counted {
 
 func (c *counted) agent(t *testing.T, group func(string) string) (*Agent, string) {
 	t.Helper()
+	return c.agentAs(t, tokenA, group)
+}
+
+func (c *counted) agentAs(t *testing.T, token string, group func(string) string) (*Agent, string) {
+	t.Helper()
 	dir := t.TempDir()
 	root := filepath.Join(dir, "root")
 	must(t, os.MkdirAll(root, 0o755))
-	a, err := New(Config{Root: root, StateDir: filepath.Join(dir, "state"), Machine: "vm-a", RefusalGroup: group,
-		Store: NewClient(c.url, filestore.KindDesign, staticToken(tokenA), nil)})
+	a, err := New(Config{Root: root, StateDir: filepath.Join(dir, "state"), Machine: machines[token], RefusalGroup: group,
+		Store: NewClient(c.url, filestore.KindDesign, staticToken(token), nil)})
 	must(t, err)
 	a.now = func() time.Time { return time.Date(2026, 10, 18, 21, 41, 0, 0, time.UTC) }
 	t.Cleanup(a.Close)
@@ -248,5 +253,81 @@ func TestPutStartsFromTheRevisionItLastSaw(t *testing.T) {
 	must(t, err)
 	if third.Rev <= second.Rev || c.n("commit Conflict") != 1 {
 		t.Fatalf("an unknown path: rev %d, %d conflicts; want one", third.Rev, c.n("commit Conflict"))
+	}
+}
+
+func TestContentsTheFolderHoldsAreNotDownloadedAndAQuietFolderAsksNothing(t *testing.T) {
+	c := newCounted(t)
+	a, ra := c.agent(t, nil)
+	b, rb := c.agentAs(t, tokenB, nil)
+	// Two versions of a kit share most of their files.
+	files := map[string]string{
+		"kit/v1/tokens.css": "tokens", "kit/v1/button.js": "button", "kit/v1/readme.md": "one",
+		"kit/v2/tokens.css": "tokens", "kit/v2/button.js": "button", "kit/v2/readme.md": "two",
+		"kit/v3/tokens.css": "tokens", "kit/v3/button.js": "button", "kit/v3/readme.md": "two",
+	}
+	for rel, body := range files {
+		write(t, ra, rel, body)
+	}
+	must(t, a.SyncOnce(ctx))
+	if c.n("commit OK") != len(files) || c.n("PUT blob") != 4 {
+		t.Fatalf("the sender: %v; want %d commits and 4 uploads", c.hits, len(files))
+	}
+	must(t, b.SyncOnce(ctx))
+	for rel, body := range files {
+		if got := read(t, rb, rel); got != body {
+			t.Fatalf("%s on the other machine: %q, want %q", rel, got, body)
+		}
+	}
+	// Four different contents are four downloads, however many files hold them.
+	if c.n("GET blob") != 4 {
+		t.Fatalf("%d downloads for 4 different contents", c.n("GET blob"))
+	}
+	// A copy edited on the machine is not taken for the contents it once had.
+	write(t, rb, "kit/v1/readme.md", "one, edited here and not sent")
+	write(t, ra, "kit/v4/readme.md", "one")
+	must(t, a.ScanAll(ctx))
+	_, err := b.Pull(ctx, 0)
+	must(t, err)
+	if got := read(t, rb, "kit/v4/readme.md"); got != "one" || c.n("GET blob") != 5 {
+		t.Fatalf("after the local copy was edited: %q, %d downloads; want the contents downloaded once more", got, c.n("GET blob"))
+	}
+
+	// At rest: full scans and pulls on both machines write nothing, upload nothing and download nothing.
+	// (The edit made above is sent and reaches the first machine before the count starts.)
+	must(t, b.ScanAll(ctx))
+	must(t, a.SyncOnce(ctx))
+	quiet := map[string]int{}
+	for _, k := range []string{"POST commit", "PUT blob", "GET blob", "HEAD blob", "POST missing"} {
+		quiet[k] = c.n(k)
+	}
+	for range 3 {
+		must(t, a.SyncOnce(ctx))
+		must(t, b.SyncOnce(ctx))
+		must(t, a.ScanAll(ctx))
+		must(t, b.ScanAll(ctx))
+	}
+	for k, was := range quiet {
+		if got := c.n(k); got != was {
+			t.Errorf("at rest %s went from %d to %d", k, was, got)
+		}
+	}
+}
+
+func TestAStoppedScanLeavesTheFolderToTheNextOne(t *testing.T) {
+	c := newCounted(t)
+	a, root := c.agent(t, nil)
+	for _, name := range []string{"a", "b", "c"} {
+		write(t, root, "admin/project/"+name+".dc.html", "<x-dc>"+name+"</x-dc>")
+	}
+	stopped, cancel := context.WithCancel(ctx)
+	cancel()
+	_ = a.ScanAll(stopped)
+	if c.n("POST commit") != 0 || c.n("HEAD blob") != 0 || c.n("POST missing") != 0 {
+		t.Fatalf("a stopped scan asked the store: %v", c.hits)
+	}
+	must(t, a.ScanAll(ctx))
+	if c.n("commit OK") != 3 {
+		t.Fatalf("the next scan: %v", c.hits)
 	}
 }

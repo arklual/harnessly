@@ -251,6 +251,10 @@ func (a *Agent) scanDir(ctx context.Context, rel string) error {
 	var batch []*outgoing
 	held := 0
 	err := fs.WalkDir(a.root.FS(), rel, func(p string, d fs.DirEntry, err error) error {
+		if ctx.Err() != nil {
+			// The sync is stopping: the rest of the folder is left to the next scan instead of failing file by file.
+			return fs.SkipAll
+		}
 		if err != nil {
 			return nil
 		}
@@ -469,6 +473,9 @@ func (a *Agent) keepBase(rel string, canon []byte) error {
 
 // fetch downloads and opens a revision's canonical contents.
 func (a *Agent) fetch(ctx context.Context, e filestore.Entry) ([]byte, error) {
+	if canon, ok := a.localCopy(e); ok {
+		return canon, nil
+	}
 	var buf bytes.Buffer
 	if err := a.hub.GetBlob(ctx, e.Sha, &limitWriter{w: &buf, n: filestore.MaxFileSize + 1024}); err != nil {
 		return nil, err
@@ -484,6 +491,39 @@ func (a *Agent) fetch(ctx context.Context, e filestore.Entry) ([]byte, error) {
 		return nil, fmt.Errorf("contents of %s rev %d do not match their fingerprint", e.Path, e.Rev)
 	}
 	return canon, nil
+}
+
+// localCopy finds a revision's contents in the folder itself: another file the agent knows with the same fingerprint
+// (the same file under another kit version, a copy, a rename) that has not been edited since. Such a revision is not
+// downloaded. The contents are read and their fingerprint checked again, so a file that changed behind the agent's
+// back is never taken for them.
+func (a *Agent) localCopy(e filestore.Entry) ([]byte, bool) {
+	tag := e.Tag
+	if tag == "" {
+		tag = e.Sha
+	}
+	paths, err := a.state.withSha(tag, 4)
+	if err != nil {
+		return nil, false
+	}
+	for _, p := range paths {
+		k, err := a.state.get(p)
+		if err != nil || k == nil || k.Deleted {
+			continue
+		}
+		fi, err := a.root.Lstat(p)
+		if err != nil || !fi.Mode().IsRegular() || k.Size != fi.Size() || k.Mtime != mtime(fi) {
+			continue
+		}
+		data, _, err := a.readRegular(p)
+		if err != nil {
+			continue
+		}
+		if canon := a.codec.Canonical(p, data); a.codec.Tag(canon) == tag {
+			return canon, true
+		}
+	}
+	return nil, false
 }
 
 type limitWriter struct {
