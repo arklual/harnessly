@@ -40,15 +40,18 @@ const (
 )
 
 type keeper struct {
-	d       deps
-	run     sync.Mutex // one test at a time: they share the machine with people
-	mu      sync.Mutex
-	state   string // pending | pass | fail
-	checks  []machineCheck
-	judged  map[string]bool // Claude versions this runtime gave a verdict on
-	current string          // the current Claude's version as last tried
-	lastAt  time.Time       // the current Claude's last try
-	alerted map[string]time.Time
+	d   deps
+	run sync.Mutex // one test at a time: they share the machine with people
+	// agentRun is held by the agent's scenario from before it waits for run: a second one does not start over it.
+	agentRun    sync.Mutex
+	cancelAgent context.CancelFunc // cuts the running scenario short (the runtime stops)
+	mu          sync.Mutex
+	state       string // pending | pass | fail
+	checks      []machineCheck
+	judged      map[string]bool // Claude versions this runtime gave a verdict on
+	current     string          // the current Claude's version as last tried
+	lastAt      time.Time       // the current Claude's last try
+	alerted     map[string]time.Time
 	// updater's places; empty: no managed Claude on this machine, no gate
 	statePath, requests string
 	store               string // the folder of the installed copies, claude-<version>
@@ -151,11 +154,8 @@ func (k *keeper) agentOn(binary string) []machineCheck {
 	if err != nil {
 		return []machineCheck{{ID: "agent_question", Detail: err.Error()}}
 	}
-	k.run.Lock()
-	defer k.run.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
-	defer cancel()
-	return a.run(ctx)
+	checks, _ := k.agentOnce(context.Background(), true, a.run)
+	return checks
 }
 
 // updaterState is what the keeper reads of claude-update.py's state file.
@@ -313,6 +313,8 @@ func startKeeper(d deps) {
 	k.statePath = env("CLAUDE_UPDATE_STATE", "/var/lib/harnessly/claude-update/state.json")
 	k.requests = env("CLAUDE_UPDATE_REQUESTS", "/run/harnessly-claude-update")
 	k.store = env("CLAUDE_UPDATE_STORE", "/opt/harnessly-profile/bin")
+	// Before any test of this run: what a runtime stopped in the middle of one left behind.
+	k.sweep("start")
 	go func() {
 		time.Sleep(selftestAfterBoot)
 		for {
