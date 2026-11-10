@@ -143,7 +143,7 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `harnessly/events.subscribe` | `events` | `hl.events.on(kind, fn)` | Hear the chat's events of the kinds the app holds events:<kind> for: harnessly/notifications/event {kind, at, …}. |
 | `harnessly/tools.register` | `tools.page` | `hl.tools.register(tool, run)` | Offer the view's tools to the agent; the whole list each time. |
 | `harnessly/tools.result` | `tools.page` | — | The view's answer to an agent's call of its tool (the SDK sends it). |
-| `harnessly/context.publish` | `context.publish` | `hl.publish(data)` | What the view shows, for the agent to read with page_tools. |
+| `harnessly/context.publish` | `context.publish` | `hl.publish(data)` | What the view shows, for the agent to read: it is in the agent's context on its next turn. |
 | `harnessly/ui.toast` | — | `hl.ui.toast(text, {tone, description})` | A short message at the bottom of the page; tone info, success, warning or error, and a second line. |
 | `harnessly/ui.confirm` | — | `hl.ui.confirm(text)` | A yes/no question in the host's own dialog. |
 | `harnessly/keys.on` | — | `hl.keys.on(scope, handlers)` | Run the host's shortcut commands of a screen (deck, video, site, pictures, files) while the view is up, on the keys the person set for them: harnessly/notifications/key {command, chord}. |
@@ -178,8 +178,8 @@ The server `harnessly-app`, in a chat with apps on. The last ones are the builti
 | `ask` | Put a choice to the person in the app's view and wait for the answer. |
 | `widget_show` | Show an app's chat view in the feed with the data given. |
 | `widget_render` | Draw a widget written on the spot in the feed. |
-| `page_tools` | The tools and the context the open views of the chat's apps offer from the page. |
-| `page_call` | Call a tool an open view offers; the view runs it in the person's page. |
+| `page_tools` | The tools and the context the open views of the chat's apps offer from the page. Each tool is also a tool of its own, <app id with _ for .>__<tool>. |
+| `page_call` | Call a tool an open view offers; the view runs it in the person's page. The same as calling the tool by its own name. |
 | `catalog` | The places, rights, methods and contribution kinds an app can use. |
 | `sinopia_document` | The Sinopia document: its kind, title, boards and revision. Of of `harnessly.sinopia`. |
 | `sinopia_selection` | The elements the person picked in the editor now. Of of `harnessly.sinopia`. |
