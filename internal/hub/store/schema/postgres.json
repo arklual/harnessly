@@ -3410,6 +3410,84 @@
         "migration"
       ]
     },
+    "offline_chats": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "user_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "client_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "text",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "create_cmd",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "error",
+          "type": "text"
+        },
+        {
+          "name": "conv_id",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "changed_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "offline_chats_client",
+          "unique": true,
+          "columns": [
+            "user_id",
+            "client_id"
+          ]
+        },
+        {
+          "name": "offline_chats_state",
+          "columns": [
+            "state",
+            "machine_id",
+            "created_at"
+          ]
+        }
+      ]
+    },
     "offline_prompts": {
       "columns": [
         {

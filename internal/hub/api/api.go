@@ -573,9 +573,10 @@ func (h *Hub) Run(ctx context.Context) {
 	}
 	go h.Analytics.RunLive(ctx, h.OrgEvents.Active)
 	go h.Design.Run(ctx)
-	go h.Proxy.RunOutbox(ctx) // messages written to a machine that was off, handed over once it is back
-	go h.Docs.Run(ctx)        // comments not yet handed to their conversations
-	go h.Automations.Run(ctx) // queued automation runs, started on their owners' machines (HUB_AUTOMATIONS)
+	go h.Proxy.RunOutbox(ctx)      // messages written to a machine that was off, handed over once it is back
+	go h.Proxy.RunOutboxChats(ctx) // new chats started while no machine answered, made once their machine is back
+	go h.Docs.Run(ctx)             // comments not yet handed to their conversations
+	go h.Automations.Run(ctx)      // queued automation runs, started on their owners' machines (HUB_AUTOMATIONS)
 	if h.Ext != nil {
 		go h.Ext.Run(ctx, ext.CheckEvery)
 	}
