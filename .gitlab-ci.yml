@@ -44,7 +44,15 @@ workflow:
     # of every other project, the private ci-cd components included. The old project bot stays in the rule.
     - if: '$CI_COMMIT_TAG && $CI_PIPELINE_SOURCE == "push" && $GITLAB_USER_LOGIN =~ /^(project_79_bot_.*|ticksly-bot)$/'
       when: never
+    # HRN-1028: a newer push to a merge request cancels the interruptible jobs of the older pipeline. GitLab's default
+    # cancels the older pipeline only while none of its jobs without `interruptible` has started (16840: web-cache had,
+    # and the pipeline went on to build the hub image for a replaced commit). 79 of 600 merge request pipelines
+    # (06-10.11) were still running 3 minutes after a newer one replaced them, on a cluster runner whose nodes wait on
+    # their disks (INFRA-514) and where 141 jobs hit their timeout in 12 hours. Only on merge requests: on main every
+    # pipeline counts.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      auto_cancel:
+        on_new_commit: interruptible
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
     - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
