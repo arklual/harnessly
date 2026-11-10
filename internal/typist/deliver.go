@@ -72,7 +72,9 @@ type Result struct {
 	AsPath bool
 	// Wiped: the box held text not of ours, and the person's word cleared it (Message.Wipe).
 	Wiped bool
-	Err   error
+	// Slow: the terminal did not answer in ProbeLimit, and the try ended before its first key (Wait).
+	Slow bool
+	Err  error
 }
 
 const (
@@ -182,6 +184,13 @@ func Decide(m Message, s Screen, provider wire.Provider) Plan {
 // the person's answer in words, decides whether it may type now, and types what the box does not hold yet. The caller
 // holds the pane's lock.
 func Type(m Message, provider wire.Provider, p Pane, c Clock) Result {
+	if pr, ok := p.(Prober); ok {
+		if err := pr.Responsive(); err != nil {
+			// The terminal answers too slowly for the waits between the keys to mean anything: nothing is typed, and
+			// the message stays where it was for a later try.
+			return Result{Outcome: Wait, Slow: true, Err: &SlowError{Cause: err}}
+		}
+	}
 	view := Look(p, provider)
 	res := Result{Before: view}
 	if m.ClearOnly {

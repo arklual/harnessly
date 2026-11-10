@@ -40,6 +40,8 @@ const (
 	// A screen that said "wait" (busy, no input line) while the agent says it is free — the last turn's spinner is still
 	// drawn for a moment, the input box is redrawn — is looked at again soon: every waitQuick for the first quickLooks
 	// looks, so a send to a free agent is typed a few polls after the screen frees; past them, every waitAgain.
+	// slowPause: a terminal that did not answer in time for a try is asked again this much later.
+	slowPause  = 5 * time.Second
 	waitQuick  = 100 * time.Millisecond
 	quickLooks = 40
 	waitAgain  = 1500 * time.Millisecond

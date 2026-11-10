@@ -411,6 +411,14 @@ func (b *Box) Typed(clientID string, res typist.Result, now time.Time) Change {
 		r.NextTry = ms(now) + min(retryBase<<(r.Blocked-1), blockedMax).Milliseconds()
 	default:
 		r.NextTry = ms(now) + r.waitFor().Milliseconds()
+		if res.Slow {
+			// The terminal answers too slowly to type into: the message keeps its place and is tried after a pause.
+			r.NextTry = ms(now) + slowPause.Milliseconds()
+			if b.log != nil {
+				b.log.Warn("terminal too slow to type into; the message stays queued", "conversationId", b.conv,
+					"clientId", clientID, "nextMs", slowPause.Milliseconds(), "err", errText(res.Err))
+			}
+		}
 	}
 	if enterOnly {
 		// The restart's own text is no longer in the box: whether it went in is the transcript's to say; a try that

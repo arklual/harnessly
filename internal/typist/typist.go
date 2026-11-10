@@ -1,7 +1,8 @@
 // Package typist types into an agent's tmux pane: it reads the screen before any key, decides whether a message may
 // go in now, pastes its pictures and its text, presses Enter and watches the text leave the input box. It owns the
 // pane lock, one per pane for the whole process, that every writer of a pane takes — v2's outbox and Legacy alike —
-// so two of them never type into the same box.
+// so two of them never type into the same box. A hold has a term and a wait for it has one too (panelock.go): Write is
+// the way in for everything that is not a message.
 //
 // The package keeps no state of messages: it answers what one try did, and the caller decides what comes next. It
 // reaches tmux only through Pane, so the tests run on screens from testdata and a fake clock.
@@ -75,7 +76,7 @@ func paneLock(pane string) *sync.Mutex {
 func Lock(pane string) (unlock func()) {
 	l := paneLock(pane)
 	l.Lock()
-	return onceUnlock(l)
+	return leased(pane, onceUnlock(l))
 }
 
 // TryLock takes the pane's lock when nobody holds it; ok false otherwise, and nothing is held.
@@ -84,7 +85,7 @@ func TryLock(pane string) (unlock func(), ok bool) {
 	if !l.TryLock() {
 		return func() {}, false
 	}
-	return onceUnlock(l), true
+	return leased(pane, onceUnlock(l)), true
 }
 
 func onceUnlock(l *sync.Mutex) func() {

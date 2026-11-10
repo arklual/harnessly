@@ -82,6 +82,22 @@ func (t *Tmux) sendKeysInPlace(name string, args ...string) error {
 	return r.err
 }
 
+// ProbeTimeout is how long the server may take to answer before keys are typed into a pane.
+const ProbeTimeout = 2 * time.Second
+
+// Responsive asks the session's server a question that costs it nothing and says whether the answer came in
+// ProbeTimeout: a *SlowError when it did not. Keys typed into a server this slow arrive apart, later than the waits
+// between them, so a writer asks first and types later. A session that is gone is not slow: the write says so itself.
+func (t *Tmux) Responsive(name string) error {
+	start := time.Now()
+	r := t.on(name, "display-message", "-p", "-t", name, "#{pane_id}")
+	took := max(r.took, time.Since(start))
+	if r.timedOut || took > ProbeTimeout {
+		return &SlowError{Command: "display-message", After: took}
+	}
+	return nil
+}
+
 // ExitCopyMode leaves copy mode in the session's pane, so typed text reaches the program and not the scrollback.
 func (t *Tmux) ExitCopyMode(name string) { t.on(name, "copy-mode", "-q", "-t", name) }
 
