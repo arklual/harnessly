@@ -7,7 +7,7 @@ import (
 )
 
 func TestKitsPolicySyncsOnlyVersionFolders(t *testing.T) {
-	ok := []string{"acme-ds/1.0.0/design-system.json", "acme-ds/1.2.3-rc.1/themes/x/tokens.json", "a/0.0.1/fonts/T-Sans.woff2"}
+	ok := []string{"acme-ds/1.0.0/design-system.json", "acme-ds/1.2.3-rc.1/themes/x/tokens.json", "a/0.0.1/fonts/Inter.woff2"}
 	bad := []string{"acme-ds/1.0.0", "acme-ds/design-system.json", "Acme/1.0.0/a.json", "acme-ds/draft/a.json", "acme-ds/1.0/a.json",
 		".1.0.0.prep/acme/a.json", "acme-ds/.1.0.1.prep/a.json", "acme-ds/1.0.0/.git/config", "acme-ds/1.0.0/CLAUDE.md",
 		"acme-ds/1.0.0/a.json~", "acme-ds/1.0.0/../x", "/acme-ds/1.0.0/a.json", "acme-ds/1.0.0/node_modules/x.js"}
