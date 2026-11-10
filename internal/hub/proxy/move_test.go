@@ -361,3 +361,93 @@ func TestChatResumeNeverCrossesToAnotherPersonsMachine(t *testing.T) {
 		}
 	}
 }
+
+// HRN-1115: a chat of a machine that is off can be continued from the web: the status offers the menu, the targets
+// are the person's own machines that are up, and nobody is asked about the source.
+func TestChatResumeTargetsOfAMachineThatIsOff(t *testing.T) {
+	f := moveSetup(t, resumeOn)
+	f.sourceOff(t)
+	status := "/api/v2/chat-move/status?machine=" + f.id + "&conv=tab-src"
+	var st struct{ Enabled bool }
+	if r := f.owner.Do("GET", status, nil); r.Code != 200 {
+		t.Fatalf("status: %s", r)
+	} else {
+		r.JSON(&st)
+	}
+	if !st.Enabled {
+		t.Errorf("status of the source that is off: not offered")
+	}
+	var out struct {
+		Source struct {
+			OK, Offline, FromSnapshot, Busy, Dirty bool
+		} `json:"source"`
+		Targets []struct {
+			MachineID string
+			OK        bool
+		} `json:"targets"`
+	}
+	r := f.owner.Do("GET", "/api/v2/chat-move/targets?machine="+f.id+"&conv=tab-src", nil)
+	if r.Code != 200 {
+		t.Fatalf("targets: %s", r)
+	}
+	r.JSON(&out)
+	if !out.Source.OK || !out.Source.Offline || !out.Source.FromSnapshot || out.Source.Busy || out.Source.Dirty {
+		t.Errorf("source: %s", r)
+	}
+	if len(out.Targets) != 1 || out.Targets[0].MachineID != f.dstID || !out.Targets[0].OK {
+		t.Errorf("targets: %s", r)
+	}
+	if got := f.dst.steps(); got != "preflight" {
+		t.Errorf("the target was asked %q", got)
+	}
+	if got := f.src.steps(); got != "" {
+		t.Errorf("the source was asked %q", got)
+	}
+}
+
+func TestChatResumeTargetsStayRefusedWithoutTheFlag(t *testing.T) {
+	f := moveSetup(t)
+	f.sourceOff(t)
+	var st struct{ Enabled bool }
+	f.owner.Do("GET", "/api/v2/chat-move/status?machine="+f.id+"&conv=tab-src", nil).JSON(&st)
+	if st.Enabled {
+		t.Errorf("status offers the menu without the flag")
+	}
+	if r := f.owner.Do("GET", "/api/v2/chat-move/targets?machine="+f.id+"&conv=tab-src", nil); r.Code != http.StatusConflict || !strings.Contains(string(r.Body), "machine_offline") {
+		t.Errorf("targets: %s", r)
+	}
+}
+
+// A machine of another person, even in a space the person is let into, gets no menu and no targets; a machine of the
+// person offers only their own machines as targets.
+func TestChatResumeTargetsNeverCrossToAnotherPerson(t *testing.T) {
+	f := moveSetup(t, resumeOn)
+	guest := f.s.SignIn("guest@example.com")
+	guestSpace, _ := guest.NewSpace("Гостевая")
+	guest.Join(guestSpace, f.owner)
+	theirs := newMoveRuntime()
+	guest.Machine(guestSpace, theirs)
+	off := guest.Machine(guestSpace, newMoveRuntime())
+	off.Close()
+	var st struct{ Enabled bool }
+	f.owner.Do("GET", "/api/v2/chat-move/status?machine="+off.MachineID+"&conv=tab-src", nil).JSON(&st)
+	if st.Enabled {
+		t.Errorf("the menu is offered for someone else's machine")
+	}
+	if r := f.owner.Do("GET", "/api/v2/chat-move/targets?machine="+off.MachineID+"&conv=tab-src", nil); r.Code == 200 {
+		t.Errorf("targets of someone else's machine: %s", r)
+	}
+	f.sourceOff(t)
+	var out struct {
+		Targets []struct{ MachineID string } `json:"targets"`
+	}
+	f.owner.Do("GET", "/api/v2/chat-move/targets?machine="+f.id+"&conv=tab-src", nil).JSON(&out)
+	for _, x := range out.Targets {
+		if x.MachineID != f.dstID {
+			t.Errorf("a machine that is not the person's: %s", x.MachineID)
+		}
+	}
+	if got := theirs.steps(); got != "" {
+		t.Errorf("the guest's machine was asked %q", got)
+	}
+}

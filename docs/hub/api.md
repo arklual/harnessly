@@ -248,6 +248,7 @@ off. A choice made by this process is seen at once, one made by another replica 
 | `machine.resources` | editing a machine's resources and showing their price |
 | `runtime.fleet` | one runtime for all of a person's machines, «Fleet» below |
 | `chat.resume` | a chat of a machine that is off goes on on another machine of the same person from its snapshot in the hub's store ([resume.md](resume.md)); with `runtime.fleet` |
+| `machine.seats` | the machines screen shows the machines of one server (one hostname within a tenant, a Linux user per person) as one server with the people's seats; the server's load, disk and hardware are shown once. Only the screen changes: the machines, their API and the actions on them stay as they are |
 | `secrets.vault` | the hub's safe: the machines keep their secrets on the hub's Vault-compatible server ([../safe.md](../safe.md#the-hubs-safe)) |
 | `efficiency` | the «Эффективность» figures: `GET /api/orgs/{org}/efficiency/summary` (merged requests per day from the code host, money per merged request from `usage_rollup_hour` at list prices, state of each source; the body also carries `metrics` in the shape of the screen's `IEffSummary`) and the person's own weekly pulse, `GET`/`POST /api/orgs/{org}/efficiency/pulse` (`speed`, `quality`, `friction` 1..5, one row per person and week, read only by the author). The collector reads the merge request source (`HUB_MR_SOURCE_GITLAB_*`) hourly and runs when the instance turns the flag on for everyone (`HUB_FEATURES_DEFAULT=efficiency`) or forces it. Money per request divides by every request the host reports merged, not by those sessions mention |
 
@@ -374,7 +375,11 @@ import is discarded and the chat stays where it was.
 
 With `chat.resume` on for both machines' organizations, a move from a machine that is off between two machines the
 person made goes on from the chat's snapshot instead of answering `machine_offline`: the hub asks only the target, the
-answer adds `fromSnapshot: true`, and the source is not sealed ([resume.md](resume.md)).
+answer adds `fromSnapshot: true`, and the source is not sealed ([resume.md](resume.md)). The web asks for the choices
+first: with the source off and the flag on for its organization (machine made by the person), `status` answers
+`{enabled: true, moved: null, offline: true}` and `targets` answers `source: {ok: true, project: false, dirty: false,
+busy: false, offline: true, fromSnapshot: true}` with only the person's own machines that are up; without the flag or
+for someone else's machine `targets` answers 409 `machine_offline` / 404 as before.
 
 ### Machines
 
