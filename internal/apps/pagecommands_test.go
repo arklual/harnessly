@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -381,5 +382,54 @@ func TestRepeatedCallFindsItsCommand(t *testing.T) {
 	}
 	if calls := pages.Take("tab-1"); len(calls) != 0 {
 		t.Fatalf("a lost repeat made a command: %+v", calls)
+	}
+}
+
+// A command whose caller is gone is not handed to a page; the caller has PageCallOrphan to come back with its key.
+func TestCommandOfACallerThatLeftDoesNotRun(t *testing.T) {
+	r := newCommandRig(t)
+	ctx, cut := context.WithCancel(context.Background())
+	first := r.call(ctx, "key-9")
+	got := r.taken("page-a")
+	cut()
+	if e := ended(t, first); !errors.Is(e.err, context.Canceled) {
+		t.Fatalf("the call: %+v", e)
+	}
+	// The page asks to run it: not now.
+	if _, dead, err := r.pages.Ack("tab-1", got.ID, "page-a"); err != nil || !dead {
+		t.Fatalf("ack of a command nobody waits for: dead=%v %v", dead, err)
+	}
+	r.now = r.now.Add(PageCallResend + time.Second)
+	r.none("page-a")
+	if s := r.status(got.ID); s != CommandSent {
+		t.Fatalf("within the grace: %s", s)
+	}
+	r.now = r.now.Add(PageCallOrphan)
+	r.none("page-a")
+	if s := r.status(got.ID); s != CommandCanceled {
+		t.Fatalf("after the grace: %s", s)
+	}
+	if _, dead, _ := r.pages.Ack("tab-1", got.ID, "page-a"); !dead {
+		t.Fatal("a canceled command was acknowledged as live")
+	}
+	if err := r.pages.Answer("tab-1", got.ID, PageAnswer{Result: json.RawMessage(`{}`)}); !errors.Is(err, ErrPageCallDead) {
+		t.Fatalf("an answer to a canceled command: %v", err)
+	}
+}
+
+func TestJournalIsTheOwnersAlone(t *testing.T) {
+	r := newCommandRig(t)
+	ctx, cut := context.WithCancel(context.Background())
+	defer cut()
+	r.call(ctx, "key-m")
+	r.taken("page-a")
+	for _, name := range []string{r.path, r.path + "-wal", r.path + "-shm"} {
+		st, err := os.Stat(name)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || st.Mode().Perm() != 0o600 {
+			t.Fatalf("%s: %v %v", name, st.Mode().Perm(), err)
+		}
 	}
 }

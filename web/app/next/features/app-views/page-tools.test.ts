@@ -137,7 +137,12 @@ describe('a call is a command the page runs once (HRN-1117)', () => {
 
   it('does not run a command the runtime calls dead', async () => {
     vi.stubGlobal('window', globalThis);
-    sent.handed.set('chat-dead', { ack: true, dead: true, lostAnswers: 0, calls: [[], [{ id: 'd1', ...fill }]] });
+    sent.handed.set('chat-dead', {
+      ack: true,
+      dead: true,
+      lostAnswers: 0,
+      calls: [[], [{ id: 'd1', ...fill }]],
+    });
     const invoke = vi.fn();
     const offer = pageOffer('m1' as MachineId, 'chat-dead' as ConvId, 'f1', 'acme.a', invoke, () =>
       Promise.resolve(true),

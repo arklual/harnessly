@@ -116,8 +116,8 @@ func appPageRoutes(d deps, reg *apps.Registry, pages *apps.PageTools, chats appC
 		}
 		secretJSON(w, http.StatusOK, map[string]any{"calls": pages.TakeBy(conv, page, q.Get("ack") == "1" && page != ""), "ack": true})
 	}
-	// ack: the page has the command and is about to run it. {status, dead}: dead means the command is over (its term
-	// ran out, the agent was told so) and the page must not run it.
+	// ack: the page has the command and is about to run it. {status, dead}: dead means the page must not run it: the
+	// command is over (its term ran out, the agent was told so), or nobody waits for its answer now.
 	ack := func(w http.ResponseWriter, r *http.Request) {
 		if !guard(http.MethodPost, w, r) {
 			return

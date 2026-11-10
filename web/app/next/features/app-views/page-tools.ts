@@ -296,7 +296,9 @@ const start = (chat: IChat): (() => void) => {
     }
     runtimeJson<{ calls: IPageCall[]; ack?: boolean }>(
       chat.machine,
-      platformPath(`/apps/page-calls?conversation=${encodeURIComponent(chat.conversation)}&page=${PAGE_ID}&ack=1`),
+      platformPath(
+        `/apps/page-calls?conversation=${encodeURIComponent(chat.conversation)}&page=${PAGE_ID}&ack=1`,
+      ),
     ).then(
       (r) => {
         chat.acks = r.ack === true;
@@ -321,7 +323,10 @@ const chatFor = (machine: MachineId, conversation: ConvId): IChat => {
   const key = chatKey(machine, conversation);
   let chat = chats.get(key);
   if (!chat) {
-    chat = { machine, conversation, offers: new Map(),
+    chat = {
+      machine,
+      conversation,
+      offers: new Map(),
       waiting: new Map(),
       acks: false,
       running: new Set(),

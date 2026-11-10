@@ -49,6 +49,10 @@ const (
 	PageCallReack = 15 * time.Second
 	// PageGone is how long a page that took a command must be silent before another page of the chat is given it.
 	PageGone = 5 * time.Second
+	// PageCallOrphan is how long a command nobody waits for is kept for its caller to come back with the same key (the
+	// proxy repeats a call it lost at once). Until the caller is back the command is not handed to a page; after this
+	// long it is canceled: an agent that was stopped, or was told its call was lost, does not have it run later.
+	PageCallOrphan = 10 * time.Second
 	// PageCommandsKept is how long a command that is over is remembered: for the proxy's repeat of the call, and for a
 	// page that still holds it.
 	PageCommandsKept = 10 * time.Minute
@@ -105,6 +109,16 @@ func openCommandLog(path string) (*commandLog, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
+	// The journal holds what agents asked windows to do, arguments and answers: it is the owner's alone from its first
+	// byte. SQLite gives its -wal and -shm files the mode of the file they belong to.
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	_ = f.Close()
+	if err := os.Chmod(path, 0o600); err != nil {
+		return nil, err
+	}
 	db, err := sql.Open("sqlite", "file:"+filepath.ToSlash(path)+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)")
 	if err != nil {
 		return nil, err
@@ -115,7 +129,12 @@ func openCommandLog(path string) (*commandLog, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	_ = os.Chmod(path, 0o600)
+	for _, side := range []string{"-wal", "-shm"} {
+		if err := os.Chmod(path+side, 0o600); err != nil && !os.IsNotExist(err) {
+			_ = db.Close()
+			return nil, err
+		}
+	}
 	return &commandLog{db: db}, nil
 }
 

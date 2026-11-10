@@ -101,7 +101,16 @@ type openCommand struct {
 	PageCommand
 	hook bool
 	over chan struct{}
+	// waiters are the callers waiting for the command's end now; left is when the last of them went, in ms.
+	waiters int
+	left    int64
 }
+
+// orphan says nobody waits for the command's end; the lock is held.
+func (c *openCommand) orphan() bool { return c.waiters == 0 }
+
+// ms0 is a duration in the journal's milliseconds.
+func ms0(d time.Duration) int64 { return d.Milliseconds() }
 
 // PageTools is the page tools of the machine, by chat and app.
 type PageTools struct {
@@ -259,6 +268,8 @@ func (p *PageTools) OpenCommands(path string) error {
 		case ms(now) >= c.Expires:
 			p.end(c, CommandExpired, nil, "its term ran out while the runtime was away")
 		default:
+			// Its caller went with the runtime that was: it has PageCallOrphan to come back with its key.
+			c.left = ms(now)
 			logCommand(&c.PageCommand, "", "taken up after a restart of the runtime")
 		}
 	}
@@ -320,8 +331,15 @@ func (p *PageTools) end(c *openCommand, status string, result json.RawMessage, w
 func (p *PageTools) expire(conv string) {
 	now := ms(p.now())
 	for _, c := range p.cmds {
-		if c.Conv == conv && !CommandOver(c.Status) && now >= c.Expires {
+		if c.Conv != conv || CommandOver(c.Status) {
+			continue
+		}
+		switch {
+		case now >= c.Expires:
 			p.end(c, CommandExpired, nil, "the window did not answer within its term")
+		case c.orphan() && c.Status != CommandAcked && now-c.left >= ms0(PageCallOrphan):
+			// A window that has the command answers for it; one that has not will not get it.
+			p.end(c, CommandCanceled, nil, "the caller left and did not come back")
 		}
 	}
 }
@@ -470,6 +488,17 @@ func (p *PageTools) put(ctx context.Context, pc PageCall, conv string, ttl time.
 // wait waits for a command's end and says how it ended. The caller that leaves cancels a command it gave no key for;
 // one with a key is left to its term, for the caller's proxy asks again after a restart of the runtime.
 func (p *PageTools) wait(ctx context.Context, c *openCommand) (PageAnswer, error) {
+	p.mu.Lock()
+	c.waiters++
+	c.left = 0
+	p.mu.Unlock()
+	defer func() {
+		p.mu.Lock()
+		if c.waiters--; c.waiters == 0 {
+			c.left = ms(p.now())
+		}
+		p.mu.Unlock()
+	}()
 	timer := time.NewTimer(time.UnixMilli(c.Expires).Sub(p.now()))
 	defer timer.Stop()
 	select {
@@ -580,6 +609,11 @@ func (p *PageTools) TakeBy(conv, page string, acks bool) []PageCall {
 		if c.Conv != conv || CommandOver(c.Status) {
 			continue
 		}
+		// A command whose caller is gone waits for the caller to come back: nobody would hear its answer, and the
+		// agent may have been stopped.
+		if c.orphan() {
+			continue
+		}
 		note := ""
 		switch c.Status {
 		case CommandQueued:
@@ -632,10 +666,9 @@ func (p *PageTools) Ack(conv, id, page string) (status string, dead bool, err er
 	if !ok || c.Conv != conv {
 		return "", true, ErrPageCallGone
 	}
-	if !CommandOver(c.Status) && ms(p.now()) >= c.Expires {
-		p.end(c, CommandExpired, nil, "the window did not answer within its term")
-	}
-	if CommandOver(c.Status) {
+	p.expire(conv)
+	// Over, or its caller is gone: not to be run now. A caller that comes back has it handed out again.
+	if CommandOver(c.Status) || c.orphan() {
 		return c.Status, true, nil
 	}
 	c.Page = page
