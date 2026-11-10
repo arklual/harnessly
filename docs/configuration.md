@@ -94,6 +94,7 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | --- | --- |
 | `AGENT_ENV_DIR` | the machine agent's env files (default `$AGENT_DATA_DIR/agent-env`): every Claude and Codex launch line, resume and the runtime's own side-chat and title calls get the variables in `all.env` and the provider's file |
 | `RUNTIME_TMUX_SOCKET`, `RUNTIME_TMUX_LEGACY_SOCKET` | the runtime's tmux servers (`-L`; default `harnessly`, no legacy one) |
+| `RUNTIME_TMUX_EVENTS` | `0` makes the runtime ask tmux for its panes with a command a second instead of following the servers' events over one `tmux -C` client (the default; needs tmux 3.2+, older ones are polled) |
 | `RUNTIME_SESSION_PREFIX`, `RUNTIME_LEGACY_SESSION_PREFIX` | tab session name prefixes (default `hs-`); a legacy one may live on either server |
 | `RUNTIME_TMUX_CONF` | the tmux.conf a new tmux server reads and is re-read after each new session (set but empty: tmux defaults; unset: none in front of the previous runtime, and standalone `tmux.conf` in the data directory, written with the status bar off when missing) |
 | `RUNTIME_PANE_BIN_DIR` | folder put first on a new pane shell's `PATH` (pane-side wrappers; default `RUNTIME_AGENT_BIN_DIR` while the [agent skills](integrations.md#agent-skills) are on). Debian-style login shells rebuild `PATH` from `/etc/profile`, which keeps `~/.local/bin` when it exists but drops this folder |

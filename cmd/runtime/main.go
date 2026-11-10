@@ -637,6 +637,7 @@ func run(ctx context.Context, cfg gate.Config) error {
 		standaloneSlots.close()
 		return err
 	}
+	defer watchTmux(ctx, f.tmux).Stop()
 	defer f.browser.Close()
 	defer f.agentBrowser.Close()
 	defer f.core.c.v2d.BrowserTools.Close()
