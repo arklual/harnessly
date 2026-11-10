@@ -197,7 +197,9 @@ describe('continue on another machine', () => {
 
   it('a machine that is off: says the chat goes on from the snapshot, files are optional', async () => {
     const { onMove } = open(async () =>
-      data({ source: { ok: true, project: false, dirty: false, busy: false, offline: true, fromSnapshot: true } }),
+      data({
+        source: { ok: true, project: false, dirty: false, busy: false, offline: true, fromSnapshot: true },
+      }),
     );
     await screen.findByRole('radio', { name: /Roma VM/ });
     expect(screen.getByText(/last saved snapshot.*uncommitted changes.*stay on that machine/)).toBeTruthy();
