@@ -487,11 +487,21 @@ func (b *Box) Cancel(clientID string, now time.Time) (Change, wire.RefuseCode) {
 		return resync(r), ""
 	case r.Message.State.K != wire.MsgQueued && r.Message.State.K != wire.MsgFailed:
 		return ch, wire.RefuseTooLate
+	case b.awaited(r, now):
+		// Typed, and the agent's word on it may still come: it cannot be taken back as if it had never been sent.
+		return ch, wire.RefuseTooLate
 	}
 	b.dropItem(clientID)
 	b.set(&ch, r, wire.MessageState{K: wire.MsgCancelled, By: wire.CancelledByUser}, now)
 	ch.add(wire.QueueChangedEv{Queue: b.Queue()})
 	return ch, ""
+}
+
+// awaited: the message was typed, nobody confirmed it, and it stands in the line only for the window in which the
+// agent's hook or its transcript entry may still come (HookConfirms) before the one retype.
+func (b *Box) awaited(r *Record, now time.Time) bool {
+	return b.HookConfirms && r.Message.State.K == wire.MsgQueued && r.Send > 0 && r.Retyped && !r.Stalled &&
+		r.NextTry > now.UnixMilli()
 }
 
 // takeBack remembers the cancel of a message the box has not seen, at most CancelMax of them (the oldest go first).
