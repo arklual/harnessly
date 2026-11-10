@@ -779,6 +779,15 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		// An app over the chat's budget is still on: the answer says so, and the person decides what to take off.
 		answer := map[string]any{"conversation": conv, "apps": next}
 		if b.On {
+			// Whether the agent that runs has the app now or with its next start, and why (HRN-1114): the command says
+			// which, and does not send the person to restart an agent that already has the tools.
+			live := liveAppsOf.changeIsLive(rec, next)
+			answer["live"] = live
+			if !live && rec.Provider == wire.ProviderClaude {
+				if why := liveAppsOf.refusal(b.ID, liveAppsOf.startedWith(rec.Session)); why != "" {
+					answer["waits"] = why
+				}
+			}
 			total := 0
 			for _, id := range next {
 				if a, err := reg.Get(id); err == nil {

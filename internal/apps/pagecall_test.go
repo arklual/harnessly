@@ -241,3 +241,26 @@ func TestArgIssues(t *testing.T) {
 		t.Errorf("a tool with no schema takes anything: %v", got)
 	}
 }
+
+// With no window of the app connected, page_call says so in words and what to do, with a tool named or not: an empty
+// list would be a refusal that says nothing (HRN-1114).
+func TestPageCallSaysTheWindowIsNotConnected(t *testing.T) {
+	enabled := []string{"acme.form"}
+	h, pages := windowRig(t, &enabled)
+	pages.ToolWait = 50 * time.Millisecond
+	for _, kv := range [][]any{{"app", "acme.form"}, {}, {"app", "acme.form", "tool", "fill"}} {
+		text, bad := call(t, h, "page_call", kv...)
+		for _, want := range []string{"the window of acme.form is not connected", "not open in the right pane", "not open in a browser", "`open` tool"} {
+			if !bad || !strings.Contains(text, want) {
+				t.Fatalf("%v: the answer lacks %q: %q", kv, want, text)
+			}
+		}
+	}
+	// A window that is connected and offers nothing yet is another matter: the list, not the refusal.
+	if err := pages.Report("tab-1", []PageReport{{App: "acme.form", Context: json.RawMessage(`{"screen":{"title":"Пусто"}}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	if text, bad := call(t, h, "page_call", "app", "acme.form"); bad || !strings.Contains(text, `"app":"acme.form"`) {
+		t.Fatalf("a connected window: %q", text)
+	}
+}

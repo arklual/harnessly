@@ -396,16 +396,34 @@ func (c *cli) appEnable(args []string, on bool) error {
 	if on {
 		var r struct {
 			Warnings []string `json:"warnings"`
+			Live     *bool    `json:"live"`
+			Waits    string   `json:"waits"`
 		}
 		_ = json.Unmarshal(raw, &r)
 		for _, w := range r.Warnings {
 			c.out("warning: %s\n", w)
 		}
-		c.out("%s is on in this chat; the agent gets it when it starts next\n", id)
+		c.out("%s\n", appEnabledWords(id, r.Live, r.Waits))
 	} else {
 		c.out("%s is off in this chat\n", id)
 	}
 	return nil
+}
+
+// appEnabledWords is what `app enable` says of an app turned on: what the agent that runs has at once and what comes
+// only with its next start (HRN-1114). live is the runtime's word (nil from a runtime that does not say), waits its
+// reason when the app cannot go live.
+func appEnabledWords(id string, live *bool, waits string) string {
+	switch {
+	case live != nil && *live:
+		return id + " is on in this chat. A running agent has it now, with no restart: the app's tools and the tools of its open window at once, " +
+			"its instructions and skills with the agent's next turn. Only its slash commands wait for the agent's next start."
+	case waits != "":
+		return id + " is on in this chat, and the agent gets it only when it starts next: " + waits
+	case live != nil:
+		return id + " is on in this chat; the agent gets it when it starts next (an agent at rest is stopped, and the next message starts it with the app)"
+	}
+	return id + " is on in this chat; a running Claude Code agent gets its tools at once, any other agent when it starts next"
 }
 
 // appExplain says why an app is on or off, layer by layer: the machine, the team, its setup, how it turns on, the chat of
