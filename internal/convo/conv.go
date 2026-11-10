@@ -221,13 +221,17 @@ type conv struct {
 	flushedAt            time.Time
 	dirty                bool
 	savedAt              time.Time
+	// saveFails counts the writes that failed in a row, saveRetryAt is when a write that failed inline is tried again.
+	saveFails   int
+	saveRetryAt time.Time
 
 	// mark is the first seq published on the conv channel during a command, markConvs on convs.
 	mark, markConvs int64
 	seq, seqConvs   int64
 
-	// spawn runs work off the actor and gives its result back on it.
+	// spawn runs work off the actor and gives its result back on it; jobs counts the work that has not come back.
 	spawn func(work func() any, done func(any))
+	jobs  int
 }
 
 // gate is an open or recent question or permission.

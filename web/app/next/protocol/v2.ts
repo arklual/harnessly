@@ -1340,6 +1340,7 @@ export interface Conversation {
   pendingModel?: PendingModel; // a model change that waits for the agent; absent when none does
   modelLog?: ModelSwitch[]; // the changes applied, oldest first (the last 20); absent when there were none
   terminalStop?: TerminalStop; // the terminal was stopped and the agent is not up again; absent otherwise
+  notSavedSince?: number; // since when the runtime fails to write the chat to its disk (ms); absent while it is saved
   terminalFailure?: TerminalFailure; // the last turn cannot be retried on this target; the person chooses another
   rewinds?: RewindMark[]; // the rewinds to an earlier message, oldest first (the last 10); absent when there were none
   origin?: Origin; // the conversation this one was forked or handed off from; absent for one started anew
@@ -2845,6 +2846,7 @@ const conversation: Decoder<Conversation> = object(
     bgAgents: int,
     bgWait,
     terminalStop,
+    notSavedSince: ms,
     terminalFailure,
     rewinds: array(rewindMark),
     origin,

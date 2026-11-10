@@ -26,7 +26,7 @@ type State struct {
 
 // State is the box to write.
 func (b *Box) State() State {
-st := State{Items: slices.Clone(b.items), Paused: b.paused, Rev: b.rev, Flight: b.flight, Gone: maps.Clone(b.gone),
+	st := State{Items: slices.Clone(b.items), Paused: b.paused, Rev: b.rev, Flight: b.flight, Gone: maps.Clone(b.gone),
 		Cancelled: maps.Clone(b.cancelled), Sends: b.sends}
 	for _, r := range b.sorted() {
 		st.Records = append(st.Records, *r)

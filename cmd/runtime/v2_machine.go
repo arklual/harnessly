@@ -173,6 +173,24 @@ func (m *v2Tmux) Pane(session string) typist.Pane {
 	return chatguard.Guarded(v2Pane{tm: m.tm, session: session, term: m.term, tall: &m.tall}, m.guard, func() string { return m.tm.PaneCurrentCommand(session) })
 }
 
+var _ convo.SessionForgetter = (*v2Tmux)(nil)
+
+// ForgetSession drops what the looks kept of a session nobody looks at any more: its last probe and its last tall
+// capture. The next look of it, if one ever comes, starts as a first look does.
+func (m *v2Tmux) ForgetSession(session string) {
+	m.mu.Lock()
+	delete(m.doubt, session)
+	m.mu.Unlock()
+	m.ForgetScreen(session)
+}
+
+// ForgetScreen drops the tall capture kept of a session whose terminal ended.
+func (m *v2Tmux) ForgetScreen(session string) {
+	m.tall.mu.Lock()
+	delete(m.tall.last, session)
+	m.tall.mu.Unlock()
+}
+
 // Probe: what runs in the session. A look that says "no session" or "a shell" is reported only when the previous look
 // said so too; the first is reported as the agent still running. Looks that read one snapshot are one look: a pane that
 // was a shell a moment ago (the launch line is not typed yet) must not be read twice from the same snapshot and taken

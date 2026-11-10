@@ -124,6 +124,9 @@ func (c *conv) terminalStopped(by wire.TerminalStopBy, idle time.Duration, freed
 		ts.IdleMs = max(idle.Milliseconds(), 1)
 	}
 	c.rec.TerminalStop = ts
+	if f, ok := c.d.Machine.(SessionForgetter); ok {
+		f.ForgetScreen(c.rec.Session)
+	}
 	c.touch()
 	c.flush(now, true)
 	c.save(now, true)
@@ -421,7 +424,9 @@ func (r *Runtime) Reap() []string {
 func (r *Runtime) reapOne(id string, after time.Duration) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), reapAsk)
 	var v reapView
-	err := r.call(ctx, id, func(c *conv, now time.Time) { v = c.reapView(now) })
+	// The sweep asks the actor the conversation has: it is no use of the conversation, and wakes none that is parked.
+	a := r.loaded(id)
+	err := r.callOn(ctx, a, func(c *conv, now time.Time) { v = c.reapView(now) })
 	cancel()
 	terms := r.d.Terminals
 	if err != nil || v.reason != "" || !terms.Owned(v.session) || terms.Watched(id, v.session) {
@@ -457,7 +462,7 @@ func (r *Runtime) reapOne(id string, after time.Duration) bool {
 	}
 	delete(r.idle, id)
 	started := false
-	_ = r.call(context.Background(), id, func(c *conv, now time.Time) {
+	_ = r.callOn(context.Background(), a, func(c *conv, now time.Time) {
 		// The state may have moved since the view: the actor asks again before it stops anything.
 		if c.notIdle(now) != "" {
 			return
@@ -481,6 +486,7 @@ func (r *Runtime) reaper() {
 			return
 		case <-r.d.Clock.After(ReapEvery):
 			r.Reap()
+			r.Unload()
 		}
 	}
 }

@@ -771,3 +771,8 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     and extends the agent's wait to 120 s from now; `done` and `failed` end the action with `text`. A chat has one action
     in flight, and at most 120 a minute. Both are same-origin only. A runtime that serves it leaves `PaneAct` set; without
     it the route is a 404.
+69. **A chat that is not saved.** The runtime writes a conversation to its disk after every change. When the write
+    fails several times in a row (a full or read-only disk), the record carries `notSavedSince` (epoch ms) and goes out
+    as a `conversation_upsert` on `convs`: the messages the person sends are held in memory only, and a restart of the
+    runtime would lose them. The runtime goes on trying with a pause that grows; the first write that succeeds takes
+    the field off the record. The field is never written to the disk itself.

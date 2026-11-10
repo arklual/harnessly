@@ -243,6 +243,13 @@ func (r *Reader) Forget(transcript string) {
 	}
 }
 
+// Cursors is how many files (transcripts and their subagents') the reader keeps a cursor of.
+func (r *Reader) Cursors() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.cursors)
+}
+
 func subDir(transcript string) string {
 	return filepath.Join(strings.TrimSuffix(transcript, ".jsonl"), "subagents")
 }
