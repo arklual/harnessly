@@ -49,6 +49,11 @@
       "name": "chat.resume",
       "enabled": false,
       "forced": false
+    },
+    {
+      "name": "machine.seats",
+      "enabled": false,
+      "forced": false
     }
   ]
 }
