@@ -9,6 +9,7 @@ import SiteView, {
   type ISitePage,
   type ISiteTab,
 } from '@/next/features/designly/site-view';
+import { usePackExport } from '@/next/features/designly/pack-dialogs';
 import { ACCESS, useProjectAccess } from '@/next/features/designly/access/use-access';
 import { ROLE, claimOwnership, fetchAccess } from '@/next/features/designly/access/api';
 import ShareDialog from '@/next/features/designly/access/share-dialog';
@@ -186,6 +187,8 @@ const DesignlySiteBody = ({
   const [loadError, setLoadError] = useState<string | null>(null);
   // The kit the project is made from (HRN-897): its chip on the bar, «Из кита» on a picked element, «Показать макет».
   const kitLink = useKitLink(machine, id);
+  // «Перенести на другой инстанс» in the downloads' menu (HRN-1021).
+  const packOut = usePackExport(machine);
   // The design's own tabs and their history belong to the window's tab, in a pane to the chat beside it: switching
   // back finds the same page.
   const paneConv = pane?.conv ?? null;
@@ -858,7 +861,9 @@ const DesignlySiteBody = ({
       kit={kitChip}
       devtools={viewing ? undefined : { machine, slot: slotOrigin, artifact: id }}
       images={!viewing && mayEdit && project ? { machine, artifact: id } : undefined}
-      downloads={project ? { machine, artifact: id, archives: mayEdit } : undefined}
+      downloads={
+        project ? { machine, artifact: id, archives: mayEdit, transfer: () => packOut.start([id]) } : undefined
+      }
       memoryKey={id}
     />
   );
@@ -914,6 +919,7 @@ const DesignlySiteBody = ({
       >
         {kindView()}
       </SinopiaStage>
+      {packOut.dialog}
       {gated !== null && oneDialog !== null && (
         <ResourceShare
           open={shareOpen}

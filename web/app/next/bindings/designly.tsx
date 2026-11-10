@@ -209,7 +209,7 @@ interface IDesignlyLibraryProps {
 /** The library alone, for the right pane: its chat is the field that starts a design, so there is none here. */
 export const DesignlyLibrary = ({ machine, onOpen }: IDesignlyLibraryProps) => {
   // The documents of the types apps add are listed here as in the whole library; opening one is the pane's to tell.
-  const { cards, error, now, onPin, onDelete, onRestoreDemo, onRetry, organizer } = useDesignLibrary(
+  const { cards, error, now, load, onPin, onDelete, onRestoreDemo, onRetry, organizer } = useDesignLibrary(
     machine,
     true,
   );
@@ -224,6 +224,7 @@ export const DesignlyLibrary = ({ machine, onOpen }: IDesignlyLibraryProps) => {
       onRestoreDemo={onRestoreDemo}
       onOpen={onOpen}
       onRetry={onRetry}
+      pack={{ machine, onImported: () => void load() }}
       compose={null}
     />
   );
@@ -353,6 +354,13 @@ const DesignlyView = ({ machine, machines = null, initialKind }: IDesignlyViewPr
         onRestoreDemo={onRestoreDemo}
         onOpen={(id) => goTo(appDocIds.has(id) ? { kind: ROUTE.appDoc, id } : { kind: ROUTE.site, id })}
         onRetry={onRetry}
+        pack={{
+          machine,
+          onImported: () => {
+            void load();
+            setKitsAdded((n) => n + 1);
+          },
+        }}
         kits={
           kitCards
             ? {
