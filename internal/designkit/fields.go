@@ -27,12 +27,11 @@ var (
 
 // kitRecord is the members of the kit record the new checks read.
 type kitFields struct {
-	ID       string          `json:"id"`
-	Version  string          `json:"version"`
-	Kind     json.RawMessage `json:"kind"`
-	Extends  json.RawMessage `json:"extends"`
-	Omitted  json.RawMessage `json:"omitted"`
-	hasField bool
+	ID      string          `json:"id"`
+	Version string          `json:"version"`
+	Kind    json.RawMessage `json:"kind"`
+	Extends json.RawMessage `json:"extends"`
+	Omitted json.RawMessage `json:"omitted"`
 }
 
 // recordFields checks kind, extends and omitted of a kit record and returns the sections it leaves out.
