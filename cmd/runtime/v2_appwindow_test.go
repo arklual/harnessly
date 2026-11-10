@@ -55,22 +55,26 @@ func TestLiveWindowNotice(t *testing.T) {
 	block := func(text string) []apps.WindowBriefOf {
 		return []apps.WindowBriefOf{{App: "acme.cash", Name: "Кэшбэк", Text: text}}
 	}
-	if first := l.windowNotice("c1", block("## Open window: Кэшбэк (acme.cash)\nstep 1")); !strings.Contains(first, "# Open app windows") || !strings.Contains(first, "step 1") {
+	if first := l.windowNotice("c1", block("## Open window: Кэшбэк (acme.cash)\nstep 1"), false); !strings.Contains(first, "# Open app windows") || !strings.Contains(first, "step 1") {
 		t.Fatalf("first: %q", first)
 	}
-	if again := l.windowNotice("c1", block("## Open window: Кэшбэк (acme.cash)\nstep 1")); again != "" {
+	// HRN-1045: a service turn is told what changed but spends nothing.
+	if service := l.windowNotice("c1", block("## Open window: Кэшбэк (acme.cash)\nstep 1b"), true); !strings.Contains(service, "step 1b") {
+		t.Fatalf("service turn: %q", service)
+	}
+	if again := l.windowNotice("c1", block("## Open window: Кэшбэк (acme.cash)\nstep 1"), false); again != "" {
 		t.Fatalf("told once: %q", again)
 	}
-	if other := l.windowNotice("c2", block("## Open window: Кэшбэк (acme.cash)\nstep 1")); other == "" {
+	if other := l.windowNotice("c2", block("## Open window: Кэшбэк (acme.cash)\nstep 1"), false); other == "" {
 		t.Fatal("another chat is told of its own window")
 	}
-	if changed := l.windowNotice("c1", block("## Open window: Кэшбэк (acme.cash)\nstep 2")); !strings.Contains(changed, "step 2") {
+	if changed := l.windowNotice("c1", block("## Open window: Кэшбэк (acme.cash)\nstep 2"), false); !strings.Contains(changed, "step 2") {
 		t.Fatalf("changed: %q", changed)
 	}
-	if closed := l.windowNotice("c1", nil); !strings.Contains(closed, "# Closed app windows") || !strings.Contains(closed, "Кэшбэк (acme.cash)") {
+	if closed := l.windowNotice("c1", nil, false); !strings.Contains(closed, "# Closed app windows") || !strings.Contains(closed, "Кэшбэк (acme.cash)") {
 		t.Fatalf("closed: %q", closed)
 	}
-	if quiet := l.windowNotice("c1", nil); quiet != "" {
+	if quiet := l.windowNotice("c1", nil, false); quiet != "" {
 		t.Fatalf("a closed window is told once: %q", quiet)
 	}
 }
