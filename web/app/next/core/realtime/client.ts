@@ -170,11 +170,15 @@ export class RealtimeClient {
   }
 
   stop(): void {
+    if (this.stopped) return;
     this.stopped = true;
     for (const u of this.unlisten) u();
     this.unlisten = [];
     this.clearTimers();
     this.drop();
+    // The socket is closed on purpose and nothing opens it until start(): the page must not count the machine as
+    // on the line.
+    this.setConn({ k: 'offline', retryAt: Number.POSITIVE_INFINITY, cause: 'paused' });
     this.settleWaiters(() => true, 'gone');
   }
 
@@ -212,6 +216,15 @@ export class RealtimeClient {
 
   isSubscribed(ch: Channel): boolean {
     return this.subs.has(ch);
+  }
+
+  /** Asks for a held channel's snapshot again, whole (its state is doubted, not its events). */
+  resnapshot(ch: Channel): void {
+    const sub = this.subs.get(ch);
+    if (!sub || (this.conn.k !== 'live' && this.conn.k !== 'stale')) return;
+    sub.cursor = null;
+    sub.resyncing = false;
+    this.sendSub(ch);
   }
 
   /** Resolves once the channel has shown seq (the effect of a command), or when it cannot any more. */

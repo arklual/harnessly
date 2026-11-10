@@ -5,10 +5,16 @@
 // catches up instead of putting an older field back. A draft from elsewhere replaces the field only while the field is
 // pristine; a field changed here keeps what it has and its next write wins. A machine whose runtime does not announce
 // `drafts` keeps them on this device only, and nothing says so.
+//
+// A refusal as stale normally ends with the other device's draft arriving on the convs channel. When none arrives (the
+// machine lost its newer revision: a restart before its saver ran, or the draft fell out of the ones it keeps), the
+// page asks for the machine's whole list again and takes what the machine has as the base, keeping the field: what the
+// person typed is written again as the machine's next revision.
 
 import { pageClock } from '@/next/core/clock';
 import { batch } from '@/next/core/store';
 import { forgetOp, runCommand } from '@/next/commands/run';
+import { hub } from '@/next/core/realtime/hub';
 import {
   DRAFT_ATTACHMENTS_MAX,
   DRAFT_NEW,
@@ -32,6 +38,10 @@ import { activeMachineStore, hasFeature, machinesStore } from '@/next/stores/mac
 
 /** From the last change of a field to its write: the machine gets about one write a second while the person types. */
 export const CLOUD_DELAY_MS = 700;
+/** How long a field refused as stale waits for the machine's current draft before it asks for the machine's list. */
+export const BEHIND_MS = 4000;
+/** The longest such wait, when the machine keeps refusing. */
+export const BEHIND_MAX_MS = 60_000;
 /** A write that did not get through (no network, a timeout) is tried again after this long. */
 export const CLOUD_RETRY_MS = 5000;
 
@@ -43,6 +53,10 @@ interface IKeyState {
   again: boolean;
   /** Refused as stale: the next write waits for the machine's current draft (an event or a snapshot). */
   behind: boolean;
+  /** Ends the wait of `behind`. */
+  behindTimer: unknown;
+  /** Refusals as stale in a row: each waits twice as long as the one before. */
+  conflicts: number;
   /** A field the machine refused for good (not about timing): it is not sent again until the field changes. */
   refused: string | null;
 }
@@ -55,7 +69,15 @@ const states = new Map<DraftKey, IKeyState>();
 const stateOf = (k: DraftKey): IKeyState => {
   let st = states.get(k);
   if (!st) {
-    st = { timer: null, busy: false, again: false, behind: false, refused: null };
+    st = {
+      timer: null,
+      busy: false,
+      again: false,
+      behind: false,
+      behindTimer: null,
+      conflicts: 0,
+      refused: null,
+    };
     states.set(k, st);
   }
   return st;
@@ -106,6 +128,38 @@ function schedule(k: DraftKey, delay = CLOUD_DELAY_MS): void {
   }, delay);
 }
 
+function clearBehind(st: IKeyState): void {
+  st.behind = false;
+  pageClock().clearTimeout(st.behindTimer);
+  st.behindTimer = null;
+}
+
+/**
+ * The machine refused the write as stale. Its current draft is awaited on the convs channel; when none comes in time,
+ * the machine's whole list is asked for (it is what rebases a field the machine fell behind of), and the write is
+ * tried again whatever came.
+ */
+function waitForMachine(k: DraftKey, m: MachineId): void {
+  const st = stateOf(k);
+  const clock = pageClock();
+  st.behind = true;
+  st.conflicts += 1;
+  clock.clearTimeout(st.behindTimer);
+  const wait = Math.min(BEHIND_MAX_MS, BEHIND_MS * 2 ** (st.conflicts - 1));
+  st.behindTimer = clock.setTimeout(() => {
+    st.behindTimer = null;
+    if (!st.behind) return;
+    hub.client(m)?.resnapshot('convs');
+    // Without an answer the flag does not hold the field for good: the next wait is longer.
+    st.behindTimer = clock.setTimeout(() => {
+      st.behindTimer = null;
+      if (!st.behind) return;
+      st.behind = false;
+      schedule(k, 0);
+    }, wait);
+  }, wait);
+}
+
 async function push(k: DraftKey): Promise<void> {
   const st = stateOf(k);
   if (st.busy) {
@@ -129,12 +183,13 @@ async function push(k: DraftKey): Promise<void> {
   forgetOp(handle.opId);
   st.busy = false;
   if (end.k === 'done') {
+    st.conflicts = 0;
     const base = draftBaseStore.get(k);
     if (!base || base.rev < write.rev) draftBaseStore.set(k, write);
   } else if (end.failure.r === 'refused' && end.failure.code === 'conflict') {
     // Another device wrote first. Its draft is on the convs channel; it may already be here.
     const base = draftBaseStore.get(k);
-    if (!base || base.rev < write.rev) st.behind = true;
+    if (!base || base.rev < write.rev) waitForMachine(k, m);
     else st.again = true;
   } else if (end.failure.r === 'refused') {
     // The machine will not keep this draft (a refusal that is not about timing): it stays on this device.
@@ -164,7 +219,7 @@ export function applyRemoteDraft(machine: MachineId, d: Draft): void {
   if (judged === REMOTE.ignore) return;
   // This page's own write coming back moves the base only: the field keeps what it has now (cleared by a send).
   const verdict = judged === REMOTE.take && isOwnEcho(k, d) ? REMOTE.keep : judged;
-  st.behind = false;
+  clearBehind(st);
   const differs = !sameField(local, remote);
   batch(() => {
     // The base first: the field's change that follows is then already in step and writes nothing.
@@ -183,7 +238,36 @@ export function applyRemoteDraft(machine: MachineId, d: Draft): void {
 /** The machine's drafts from its convs snapshot; then every field of it that changed here goes out. */
 export function applyRemoteDrafts(machine: MachineId, list: readonly Draft[]): void {
   for (const d of list) applyRemoteDraft(machine, d);
+  const rebased = rebase(machine, list);
   resync(machine);
+  // A field that waited for the machine has waited long enough: it goes now.
+  for (const k of rebased) if (nextWrite(fieldNow(k), draftBaseStore.get(k))) schedule(k, 0);
+}
+
+/**
+ * The machine's whole list against the bases of this device: a base the machine is behind of (it lost the revision, or
+ * does not keep the draft any more) would have every write refused for good. The machine's revision becomes the base
+ * and the field stays as it is, so what it holds goes out as the machine's next revision. Returns the rebased fields.
+ */
+function rebase(machine: MachineId, list: readonly Draft[]): DraftKey[] {
+  const rebased: DraftKey[] = [];
+  if (!syncs(machine)) return rebased;
+  const remote = new Map(list.map((d) => [keyOf(d.key), d]));
+  batch(() => {
+    for (const k of [...draftBaseStore.keys()].filter(synced)) {
+      const base = draftBaseStore.get(k);
+      const st = stateOf(k);
+      // A write on its way moves the base itself when it is answered.
+      if (!base || st.busy || machineOf(k) !== machine) continue;
+      const d = remote.get(k);
+      if (d && d.rev >= base.rev) continue;
+      if (d) draftBaseStore.set(k, { ...fieldOf(d), rev: d.rev });
+      else draftBaseStore.delete(k);
+      clearBehind(st);
+      rebased.push(k);
+    }
+  });
+  return rebased;
 }
 
 /** Every field of the machine that is ahead of its base is written (the machine came back, or now keeps drafts). */
@@ -207,7 +291,10 @@ export function startDraftSync(): () => void {
     unDrafts();
     unMachines();
     const clock = pageClock();
-    for (const st of states.values()) clock.clearTimeout(st.timer);
+    for (const st of states.values()) {
+      clock.clearTimeout(st.timer);
+      clock.clearTimeout(st.behindTimer);
+    }
     states.clear();
     sentWrites.clear();
   };
