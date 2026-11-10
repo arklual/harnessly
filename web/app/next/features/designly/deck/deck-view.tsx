@@ -799,6 +799,21 @@ const DeckView = (props: IDeckViewProps) => {
     if (mode !== null) post({ type: 'tk:deck', on: true, mode });
     if (playing) post({ type: 'tk:deck-step', n: playStep });
   };
+  // The boards of the slides next to the one on screen are loaded ahead (HRN-994), once their slides are drawn; a
+  // recording takes the processor for itself. A board loaded ahead is told the mode, so that it says when it is drawn.
+  const aheadSrcs =
+    hold === null && screen !== DECK_SCREEN.rec
+      ? [index - 1, index + 1].flatMap((i) => {
+          const board = boards[i];
+          // A page the agent has not drawn yet (as the stage's own placeholder reads it) is not loaded ahead.
+          if (!board || deck?.slides.find((s) => s.path === board.path)?.blank === true) return [];
+          const address = props.frameSrc(board.path);
+          return address === null ? [] : [address];
+        })
+      : [];
+  const tellAhead = (frame: HTMLIFrameElement, address: string) => {
+    if (mode !== null) postDeck(frame, address, { type: 'tk:deck', on: true, mode });
+  };
   // The board is the stage's width shrunk to the stage: its buttons are told the scale again whenever the stage is resized.
   useEffect(() => {
     const frame = frameRef.current;
@@ -989,6 +1004,9 @@ const DeckView = (props: IDeckViewProps) => {
         n={n}
         hold={hold}
         frameRef={frameRef}
+        ahead={aheadSrcs}
+        onAhead={tellAhead}
+        onReady={(ready) => onBoard({ k: 'ready', ...ready })}
         onLoad={tellMode}
         painted={painted}
         error={props.slotError}
