@@ -13,6 +13,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/link"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // A person's comment on a document goes to the conversation the document was published from (docs.bound) by the op
@@ -208,11 +209,11 @@ func (s *Service) Deliver(commentID string) {
 	if s.links == nil {
 		return
 	}
-	go func() {
+	safego.Go("docs Deliver", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), deliverTimeout+10*time.Second)
 		defer cancel()
 		s.deliver(ctx, commentID, false)
-	}()
+	})
 }
 
 // Run tries the comments not yet handed over again every minute until ctx ends, and gives up on those older than a day.

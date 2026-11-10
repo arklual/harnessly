@@ -22,6 +22,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // Several replicas of the hub (HUB_REPLICAS=on, docs/hub/replicas.md).
@@ -137,7 +138,7 @@ func (c *Cluster) acquire(r *Registry, l *Link) {
 		return
 	}
 	l.owner, l.fence = c.ID, fence
-	go c.renew(l)
+	safego.Go("link renew", func() { c.renew(l) })
 }
 
 // renew keeps the lease while the link lives; a lost lease, or one that could not be renewed for a whole TTL, ends the
@@ -410,8 +411,8 @@ func (c *Cluster) serveTunnel(w http.ResponseWriter, r *http.Request) {
 	ws := websocket.NetConn(context.Background(), conn, websocket.MessageBinary)
 	done := make(chan struct{}, 2)
 	pipe := func(dst io.Writer, src io.Reader) { _, _ = io.Copy(dst, src); done <- struct{}{} }
-	go pipe(ws, tn)
-	go pipe(tn, ws)
+	safego.Go("link pipe", func() { pipe(ws, tn) })
+	safego.Go("link pipe", func() { pipe(tn, ws) })
 	<-done
 	_ = tn.Close()
 	_ = ws.Close()

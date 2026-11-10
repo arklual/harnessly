@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -123,7 +124,7 @@ func (s *Service) refreshCards(host string, u store.User, list []FleetMachine) {
 		}
 		s.mu.Unlock()
 		if due {
-			go s.askCard(host, u, f.ID)
+			safego.Go("proxy askCard", func() { s.askCard(host, u, f.ID) })
 		}
 	}
 }

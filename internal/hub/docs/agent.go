@@ -10,6 +10,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/link"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // Reply is what the hub answers an agent's doc.publish or doc.acl: the agent turns it into the tool result.
@@ -204,13 +205,13 @@ func (s *Service) machineEvent(m store.Machine, ev link.Event) {
 func (s *Service) Event(l *link.Link, m store.Machine, ev link.Event) {
 	switch ev.Name {
 	case hubproto.EventDocBound, hubproto.EventDocReply:
-		go s.machineEvent(m, ev)
+		safego.Go("docs machineEvent", func() { s.machineEvent(m, ev) })
 		return
 	case hubproto.EventDocPublish, hubproto.EventDocACL:
 	default:
 		return
 	}
-	go func() {
+	safego.Go("docs Event", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Second)
 		defer cancel()
 		rid, rep, ok := s.Handle(ctx, Who{MachineID: m.ID, OwnerID: m.CreatedBy}, ev.Name, ev.Raw)
@@ -220,5 +221,5 @@ func (s *Service) Event(l *link.Link, m store.Machine, ev link.Event) {
 		if _, err := l.Call(ctx, "doc.result", map[string]any{"requestId": rid, "status": rep.Status, "body": rep.Body}); err != nil {
 			s.log.Warn("doc.result not delivered", "machine", m.ID, "error", err)
 		}
-	}()
+	})
 }

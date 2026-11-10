@@ -17,6 +17,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hub/usage"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // Stream is the name of the outbox in ingest_cursors.
@@ -99,7 +100,7 @@ func (s *Service) Trigger(machineID string) {
 	}
 	s.running[machineID] = true
 	s.wg.Add(1)
-	go s.loop(machineID)
+	safego.Go("ingest loop", func() { s.loop(machineID) })
 }
 
 func (s *Service) loop(machineID string) {

@@ -24,6 +24,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/link"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // Linker reaches a machine.
@@ -384,7 +385,7 @@ func (s *Service) Event(m store.Machine, ev link.Event) {
 	if json.Unmarshal(ev.Raw, &e) != nil || e.RunID == "" || e.ResultToken == "" {
 		return
 	}
-	go func() {
+	safego.Go("automations Event", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		// What the conversation wrote is kept only when it looks like what it should be.
@@ -402,5 +403,5 @@ func (s *Service) Event(m store.Machine, ev link.Event) {
 		if err := s.recordResult(ctx, e.RunID, e.ResultToken, e.Summary, e.BugIssueID, e.MRURL); err != nil {
 			s.log.Warn("automation report not taken", "machine", m.ID, "run", e.RunID, "error", err)
 		}
-	}()
+	})
 }

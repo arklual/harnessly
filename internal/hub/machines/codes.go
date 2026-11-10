@@ -20,6 +20,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 const (
@@ -247,13 +248,13 @@ func (s *Service) register(w http.ResponseWriter, r *http.Request) error {
 		s.Publish(ctx, m)
 	}
 	if code.Local {
-		go func() {
+		safego.Go("machines register", func() {
 			bg, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
 			if err := s.renewLocal(bg); err != nil {
 				s.log.Warn("local registration code not renewed", "error", err)
 			}
-		}()
+		})
 	}
 	httpx.WriteJSON(w, http.StatusCreated, res)
 	return nil

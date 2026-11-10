@@ -54,6 +54,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/usage"
 	"github.com/ly-solutions/harnessly/internal/hub/vaultsvc"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/secrets"
 	"github.com/ly-solutions/harnessly/internal/secrets/vaultkv"
 	"github.com/ly-solutions/harnessly/internal/sites"
@@ -271,7 +272,7 @@ func New(o Options) (*Hub, error) {
 		}
 		// Calls that came before their model had a price get it now; in the background, so a long backlog does not hold
 		// the start.
-		go func() {
+		safego.Go("price stored calls", func() {
 			pctx, pcancel := context.WithTimeout(context.Background(), 10*time.Minute)
 			defer pcancel()
 			if n, err := usage.PriceUnpriced(pctx, db.S()); err != nil {
@@ -279,7 +280,7 @@ func New(o Options) (*Hub, error) {
 			} else if n > 0 {
 				log.Info("stored calls priced", "calls", n)
 			}
-		}()
+		})
 		h.Ingest = ingest.New(ingest.Deps{DB: db, Reg: h.Registry, Log: log, Now: o.Now})
 		usageSink = h.Ingest
 	}
@@ -567,29 +568,34 @@ func (h *Hub) readyz(w http.ResponseWriter, r *http.Request) {
 // Run does the hub's background work until ctx ends: the local machine's registration code, and the sweeping of what
 // expired (sessions, challenges, tickets, remembered nonces).
 func (h *Hub) Run(ctx context.Context) {
-	go h.Machines.RunLocalCode(ctx)
+	safego.Go("local machine code", func() { h.Machines.RunLocalCode(ctx) })
 	if h.Machines.Enabled() {
-		go h.runMachineOps(ctx)
+		safego.Go("machine operations", func() { h.runMachineOps(ctx) })
 	}
-	go h.Analytics.RunLive(ctx, h.OrgEvents.Active)
-	go h.Design.Run(ctx)
-	go h.Proxy.RunOutbox(ctx)      // messages written to a machine that was off, handed over once it is back
-	go h.Proxy.RunOutboxChats(ctx) // new chats started while no machine answered, made once their machine is back
-	go h.Docs.Run(ctx)             // comments not yet handed to their conversations
-	go h.Automations.Run(ctx)      // queued automation runs, started on their owners' machines (HUB_AUTOMATIONS)
+	safego.Go("live analytics", func() { h.Analytics.RunLive(ctx, h.OrgEvents.Active) })
+	safego.Go("design", func() { h.Design.Run(ctx) })
+	// messages written to a machine that was off, handed over once it is back
+	safego.Go("outbox", func() { h.Proxy.RunOutbox(ctx) })
+	// new chats started while no machine answered, made once their machine is back
+	safego.Go("outbox chats", func() { h.Proxy.RunOutboxChats(ctx) })
+	// comments not yet handed to their conversations
+	safego.Go("docs", func() { h.Docs.Run(ctx) })
+	// queued automation runs, started on their owners' machines (HUB_AUTOMATIONS)
+	safego.Go("automations", func() { h.Automations.Run(ctx) })
 	if h.Ext != nil {
-		go h.Ext.Run(ctx, ext.CheckEvery)
+		safego.Go("extensions", func() { h.Ext.Run(ctx, ext.CheckEvery) })
 	}
 	if h.Sites != nil {
-		go h.Sites.Run(ctx)
+		safego.Go("sites", func() { h.Sites.Run(ctx) })
 	}
 	if c := h.efficiencyCollector(); c != nil {
-		go c.Run(ctx)
+		safego.Go("efficiency collector", func() { c.Run(ctx) })
 	}
 	if p := mrsource.New(h.cfg.MRSourceURL, h.cfg.MRSourceGroups, h.cfg.MRSourceToken, h.db.S(), h.log); p != nil {
-		go p.Run(ctx)
+		safego.Go("merge request source", func() { p.Run(ctx) })
 	}
-	go func() { _, _ = h.Dist.Manifest() }() // warm the sums of the binaries before the first machine asks
+	// warm the sums of the binaries before the first machine asks
+	safego.Go("dist manifest", func() { _, _ = h.Dist.Manifest() })
 	tick := time.NewTicker(10 * time.Minute)
 	defer tick.Stop()
 	for {

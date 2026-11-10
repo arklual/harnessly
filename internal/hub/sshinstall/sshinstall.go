@@ -45,6 +45,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/spaces"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 const (
@@ -318,11 +319,11 @@ func (s *Service) start(w http.ResponseWriter, r *http.Request, p *auth.Principa
 
 	j := newJob(store.RandomHex(16))
 	s.wg.Add(1)
-	go func() {
+	safego.Go("sshinstall start", func() {
 		defer s.wg.Done()
 		defer func() { <-s.slots }()
 		(&run{s: s, j: j, t: t, spaceID: spaceID, userID: p.User.ID, signer: signer, code: code, codeHash: rc.CodeHash}).do()
-	}()
+	})
 	httpx.WriteJSON(w, http.StatusAccepted, map[string]string{"jobId": j.ID})
 	return nil
 }
@@ -649,7 +650,7 @@ func execute(ctx context.Context, client *ssh.Client, cmd string, limit time.Dur
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- sess.Run(cmd) }()
+	safego.Go("sshinstall execute", func() { done <- sess.Run(cmd) })
 	select {
 	case err := <-done:
 		var exit *ssh.ExitError

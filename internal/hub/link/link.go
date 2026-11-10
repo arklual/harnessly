@@ -18,11 +18,13 @@ import (
 	"os"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
 
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 const (
@@ -38,6 +40,11 @@ const (
 	tunnelID        = 16
 	// tunnelWriteChunk is how much of a write goes into one frame.
 	tunnelWriteChunk = 32 * 1024
+	// eventQueue is how many events of an agent wait for the hub; bulkQueue is the same for the bulk ones.
+	eventQueue = 256
+	bulkQueue  = 256
+	// bulkLostEvery is how often, at most, the hub is told that bulk events were dropped.
+	bulkLostEvery = time.Minute
 	// maxTunnelQueue is how much a tunnel holds for a reader that is slow. Past it the tunnel is cut: the link is shared
 	// with every other tunnel of the machine, and holding its reading back would hold them all.
 	maxTunnelQueue = 16 << 20
@@ -88,6 +95,15 @@ type Link struct {
 	tunnels map[string]*Tunnel
 
 	onEvent chan Event
+	// onBulk holds the events Bulk names. They have a queue and a goroutine of their own, so that a flood of them (a
+	// machine sending the history of its chats) neither delays the other events nor ends the link: a bulk event that
+	// finds the queue full is dropped, and BulkLost is told once the queue is taken.
+	onBulk   chan Event
+	bulkLost atomic.Bool
+	// Bulk says which events are bulk; BulkLost is called, off the reading goroutine and not more often than
+	// bulkLostEvery, after some were dropped. Set both before Serve; nil Bulk: no event is bulk.
+	Bulk     func(name string) bool
+	BulkLost func()
 
 	// owner and fence are the directory entry of the link in a cluster (cluster.go); remote is set on a stand-in for a
 	// link another replica holds.
@@ -105,7 +121,7 @@ func New(conn *websocket.Conn, machineID string, log *slog.Logger) *Link {
 	return &Link{
 		MachineID: machineID, ConnectedAt: time.Now().UTC(), conn: conn, log: log,
 		control: make(chan []byte, controlQueue), data: make(chan []byte, dataQueue), done: make(chan struct{}),
-		pending: map[uint64]chan reply{}, tunnels: map[string]*Tunnel{}, onEvent: make(chan Event, 256),
+		pending: map[uint64]chan reply{}, tunnels: map[string]*Tunnel{}, onEvent: make(chan Event, eventQueue), onBulk: make(chan Event, bulkQueue),
 		pingEvery: pingEvery, pingTimeout: pingTimeout,
 	}
 }
@@ -137,36 +153,69 @@ func (l *Link) Close(code websocket.StatusCode, reason string) {
 		l.closeCode = code
 		l.mu.Unlock()
 		close(l.done)
-		go func() { _ = l.conn.Close(code, reason) }()
+		safego.Go("link Close", func() { _ = l.conn.Close(code, reason) })
 	})
 }
 
 // Serve runs the link: it writes, pings and reads until the link ends, and returns the reason. Events are handed to
-// onEvent one by one in the order they came, off the reading goroutine.
+// onEvent one by one in the order they came, off the reading goroutine; the bulk ones (Bulk) likewise among
+// themselves, apart from the rest. A panic in onEvent loses that event only.
 func (l *Link) Serve(ctx context.Context, onEvent func(Event)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	go l.writer()
-	go l.heartbeat(ctx)
+	safego.Go("link writer", l.writer)
+	safego.Go("link heartbeat", func() { l.heartbeat(ctx) })
+	handle := func(ev Event) {
+		if onEvent != nil {
+			safego.Run("link event "+ev.Name, func() { onEvent(ev) })
+		}
+	}
 	evDone := make(chan struct{})
-	go func() {
+	safego.Go("link Serve", func() {
 		defer close(evDone)
 		for {
 			select {
 			case ev := <-l.onEvent:
-				if onEvent != nil {
-					onEvent(ev)
-				}
+				handle(ev)
 			case <-l.done:
 				return
 			}
 		}
-	}()
+	})
+	bulkDone := make(chan struct{})
+	safego.Go("link bulk events", func() {
+		defer close(bulkDone)
+		l.serveBulk(handle)
+	})
 	err := l.read(ctx)
 	l.Close(websocket.StatusNormalClosure, "")
 	l.fail()
 	<-evDone
+	<-bulkDone
 	return err
+}
+
+// serveBulk hands the bulk events over, and says that some were dropped once those that were queued are taken.
+func (l *Link) serveBulk(handle func(Event)) {
+	check := time.NewTicker(bulkLostEvery / 4)
+	defer check.Stop()
+	var told time.Time
+	for {
+		select {
+		case ev := <-l.onBulk:
+			handle(ev)
+		case <-check.C:
+		case <-l.done:
+			return
+		}
+		if len(l.onBulk) == 0 && l.bulkLost.Load() && time.Since(told) >= bulkLostEvery {
+			l.bulkLost.Store(false)
+			told = time.Now()
+			if l.BulkLost != nil {
+				safego.Run("link bulk lost", l.BulkLost)
+			}
+		}
+	}
 }
 
 func (l *Link) writer() {
@@ -249,6 +298,16 @@ func (l *Link) read(ctx context.Context) error {
 			continue
 		}
 		if head.Event != "" && len(head.ID) == 0 {
+			if l.Bulk != nil && l.Bulk(head.Event) {
+				select {
+				case l.onBulk <- Event{Name: head.Event, Raw: data}:
+				default:
+					if !l.bulkLost.Swap(true) {
+						l.log.Warn("agent bulk events are behind, dropping them", "machine", l.MachineID, "event", head.Event)
+					}
+				}
+				continue
+			}
 			select {
 			case l.onEvent <- Event{Name: head.Event, Raw: data}:
 			default:

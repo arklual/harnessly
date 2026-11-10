@@ -17,6 +17,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/features"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // A chat moves between two machines of one person (flag runtime.fleet). The move itself is the runtime's own
@@ -275,10 +276,10 @@ func (s *Service) moveTargets(w http.ResponseWriter, r *http.Request, u store.Us
 	var wg sync.WaitGroup
 	for i, f := range rest {
 		wg.Add(1)
-		go func() {
+		safego.Go("proxy moveTargets", func() {
 			defer wg.Done()
 			targets[i] = s.probeTarget(ctx, u, f, d.Project)
-		}()
+		})
 	}
 	wg.Wait()
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"source": source, "targets": targets})

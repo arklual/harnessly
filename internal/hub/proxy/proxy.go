@@ -111,7 +111,9 @@ type Service struct {
 	pages      map[string]workspaceConfig
 	asks       map[string]cardAsk
 	tracked    map[string]map[uint64]context.CancelFunc
-	nextTrack  uint64
+	// inflight counts the requests each person holds to each machine (deadline.go).
+	inflight  map[string]int
+	nextTrack uint64
 }
 
 type grantEntry struct {
@@ -670,6 +672,12 @@ func (s *Service) forward(w http.ResponseWriter, r *http.Request, u store.User, 
 		s.offline(w, r)
 		return
 	}
+	leave, ok := s.enter(u.ID, m.ID)
+	if !ok {
+		s.upstreamFailed(w, r, errCrowded)
+		return
+	}
+	defer leave()
 	g, err := s.grant(r.Context(), u, m)
 	if err != nil {
 		s.upstreamFailed(w, r, err)
@@ -698,7 +706,7 @@ func (s *Service) forward(w http.ResponseWriter, r *http.Request, u store.User, 
 			h.Set("X-Forwarded-Proto", map[bool]string{true: "https", false: "http"}[secure])
 			h.Set("X-Forwarded-For", clientIP)
 		},
-		Transport:     s.transport(m.ID),
+		Transport:     headerDeadline{s.transport(m.ID)},
 		FlushInterval: -1,
 		ModifyResponse: func(res *http.Response) error {
 			// The runtime's cookies are the hub's business: none of them reaches the browser. In path mode a cookie from
@@ -742,6 +750,14 @@ func (s *Service) upstreamFailed(w http.ResponseWriter, r *http.Request, err err
 	case errors.As(err, &he) && he.Code == "machine_policy", errors.As(err, &ae) && ae.Code == hubproto.CodePolicyDenied:
 		s.reply(w, r, http.StatusForbidden, "machine_policy", "Запрещено настройками машины",
 			"Владелец машины выключил открытие этой машины из harnessly в её настройках (policy.toml).")
+	case crowded(err):
+		// 503 with Retry-After: the page shows the text and asks again later instead of at once.
+		w.Header().Set("Retry-After", "5")
+		s.reply(w, r, http.StatusServiceUnavailable, "machine_busy", "Машина перегружена",
+			"К машине открыто слишком много запросов сразу. Закройте лишние вкладки или подождите немного.")
+	case errors.Is(err, errHeaderWait):
+		s.log.Info("machine did not start answering in time", "path", httpx.SafePath(r.URL.Path))
+		s.reply(w, r, http.StatusGatewayTimeout, "machine_timeout", "Машина не ответила вовремя", "Попробуйте ещё раз через минуту.")
 	default:
 		s.log.Info("machine did not take the request", "path", httpx.SafePath(r.URL.Path), "error", err)
 		s.reply(w, r, http.StatusBadGateway, "machine_error", "Машина не отвечает", "Попробуйте ещё раз через минуту.")

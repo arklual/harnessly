@@ -25,6 +25,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/machines"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 const (
@@ -297,13 +298,13 @@ func (s *Service) check(w http.ResponseWriter, r *http.Request, p *auth.Principa
 
 // refreshLater brings the stored statuses up to date without making the person wait.
 func (s *Service) refreshLater(m store.Machine) {
-	go func() {
+	safego.Go("relay refreshLater", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), refreshTimeout)
 		defer cancel()
 		if _, err := s.machines.RefreshAgents(ctx, m); err != nil {
 			s.log.Debug("agent statuses not refreshed", "machine", m.ID, "error", err)
 		}
-	}()
+	})
 }
 
 func (s *Service) loginStart(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // Spec registers one adapter. It is what the hub's extensions file lists (HUB_EXTENSIONS_FILE, a JSON array).
@@ -176,7 +178,7 @@ func (r *Registry) Check(ctx context.Context) {
 	r.mu.Unlock()
 	for _, e := range list {
 		wg.Add(1)
-		go func() {
+		safego.Go("ext Check", func() {
 			defer wg.Done()
 			d, err := e.client.Describe(ctx, e.spec.Protocol)
 			r.mu.Lock()
@@ -195,7 +197,7 @@ func (r *Registry) Check(ctx context.Context) {
 				}
 				e.st.Error = err.Error()
 			}
-		}()
+		})
 	}
 	wg.Wait()
 }

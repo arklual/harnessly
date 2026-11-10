@@ -14,6 +14,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // Messages between agents of different machines (docs/hub/peers.md). A machine proves itself with its own key; the hub
@@ -213,7 +214,7 @@ func (h *Hub) peersDirectory(w http.ResponseWriter, r *http.Request) error {
 	var wg sync.WaitGroup
 	for _, m := range targets {
 		wg.Add(1)
-		go func() {
+		safego.Go("api peersDirectory", func() {
 			defer wg.Done()
 			l := h.Registry.Get(m.ID)
 			if l == nil {
@@ -232,7 +233,7 @@ func (h *Hub) peersDirectory(w http.ResponseWriter, r *http.Request) error {
 					out.Chats = append(out.Chats, peerChat(c, m))
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	sort.Slice(out.Chats, func(i, j int) bool {
