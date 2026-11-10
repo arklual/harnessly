@@ -186,6 +186,9 @@ func TestMigrationsAreAdditive(t *testing.T) {
 	moves := map[string]*regexp.Regexp{
 		// Fills the column the migration adds.
 		"0046_resource_space.sql": regexp.MustCompile(`(?is)^UPDATE \w+ SET space_id = `),
+		// Fills the tables the migration creates, and takes the tie to a server off the machines that named a server
+		// another machine had first (they are kept in machine_resource_conflicts): the unique index needs it.
+		"0047_provider_servers.sql": regexp.MustCompile(`(?is)^(INSERT INTO (machine_resource_conflicts|provider_servers) |UPDATE machine_resources SET external_id = '' WHERE machine_id IN \(SELECT machine_id FROM machine_resource_conflicts\))`),
 	}
 	entries, err := migrationFiles.ReadDir("migrations")
 	if err != nil {

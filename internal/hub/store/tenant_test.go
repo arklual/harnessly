@@ -22,7 +22,7 @@ var noSpace = map[string]string{
 	// A machine, whose row names the space.
 	"machine_access": "machine", "machine_budgets": "machine", "machine_cards": "machine", "machine_env": "machine",
 	"machine_hw": "machine", "machine_links": "machine", "machine_managed": "machine", "machine_metrics_5m": "machine",
-	"machine_ops": "machine", "machine_resources": "machine", "machine_trust": "machine", "agent_connections": "machine",
+	"machine_ops": "machine", "machine_resources": "machine", "machine_resource_conflicts": "machine", "machine_trust": "machine", "agent_connections": "machine",
 	"migration_objects": "machine", "migration_runs": "machine", "env_state": "machine", "offline_chats": "machine",
 	"offline_prompts": "machine", "history_conversations": "machine", "history_cursors": "machine", "history_entries": "machine",
 	"history_sidebars": "machine", "history_turns": "machine", "memory_notes": "machine", "voice_takes": "machine",

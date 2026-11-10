@@ -3405,6 +3405,38 @@
         }
       ]
     },
+    "machine_resource_conflicts": {
+      "columns": [
+        {
+          "name": "machine_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "provider",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "external_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "kept_machine_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "noted_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "machine_id"
+      ]
+    },
     "machine_resources": {
       "columns": [
         {
@@ -3461,6 +3493,16 @@
       ],
       "primaryKey": [
         "machine_id"
+      ],
+      "indexes": [
+        {
+          "name": "machine_resources_external",
+          "unique": true,
+          "columns": [
+            "provider",
+            "external_id"
+          ]
+        }
       ]
     },
     "machine_trust": {
@@ -4449,6 +4491,129 @@
         "provider",
         "model_pattern",
         "effective_from"
+      ]
+    },
+    "provider_ops": {
+      "columns": [
+        {
+          "name": "provider",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "op_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "created_by",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "provider",
+        "op_id"
+      ],
+      "indexes": [
+        {
+          "name": "provider_ops_space",
+          "columns": [
+            "space_id",
+            "created_at"
+          ]
+        }
+      ]
+    },
+    "provider_servers": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "provider",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "external_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "op_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "created_by",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "provider_servers_external",
+          "unique": true,
+          "columns": [
+            "provider",
+            "external_id"
+          ]
+        },
+        {
+          "name": "provider_servers_op",
+          "columns": [
+            "provider",
+            "op_id"
+          ]
+        },
+        {
+          "name": "provider_servers_space",
+          "columns": [
+            "space_id",
+            "created_at"
+          ]
+        }
       ]
     },
     "registration_codes": {
