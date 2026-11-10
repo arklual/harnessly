@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/cliversion"
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 )
 
@@ -47,6 +48,8 @@ type Claude struct {
 	Version    *string `json:"version"`
 	BinaryPath *string `json:"binaryPath"`
 	LoggedIn   bool    `json:"loggedIn"`
+	// Unchecked: the runtime's screen reading was not checked against this version (cliversion's table).
+	Unchecked bool `json:"unchecked,omitempty"`
 }
 
 type Codex struct {
@@ -325,10 +328,24 @@ func exists(p string) bool {
 	return err == nil
 }
 
+// cliVersion is what an agent's CLI prints for --version. The CLI is started once per binary: the answer is kept
+// while the file the name resolves to along path stays the same (cliversion.Of), so a preflight — the page asks one
+// every half a minute, and every launch reads it — does not start a CLI each time.
+func (c *Checker) cliVersion(name, path string) (string, error) {
+	bin, err := lookPath(name, path)
+	if err != nil {
+		return "", err
+	}
+	return cliversion.Of(bin, func() (string, error) { return run(name, c.withPath(path), path, "--version") })
+}
+
 func (c *Checker) claude(path string) Claude {
 	var r Claude
-	if out, err := run("claude", c.withPath(path), path, "--version"); err == nil {
+	if out, err := c.cliVersion("claude", path); err == nil {
 		r.Installed, r.Version = true, Version(out)
+		if r.Version != nil {
+			r.Unchecked = cliversion.Note(cliversion.Claude, *r.Version) == cliversion.Unchecked
+		}
 	}
 	if !r.Installed {
 		if dir := filepath.Join(c.Home, ".local", "bin"); exists(filepath.Join(dir, "claude")) {
@@ -355,11 +372,14 @@ func (c *Checker) codexStatus(path string) Codex {
 
 func (c *Checker) probeCodex(path string) Codex {
 	env := c.withPath(path)
-	out, err := run("codex", env, path, "--version")
+	out, err := c.cliVersion("codex", path)
 	if err != nil {
 		return Codex{}
 	}
 	r := Codex{Installed: true, Version: Version(out), LoggedIn: true}
+	if r.Version != nil {
+		cliversion.Note(cliversion.Codex, *r.Version)
+	}
 	if _, err := run("codex", env, path, "login", "status"); err != nil && !errors.Is(err, errTimedOut) {
 		r.LoggedIn = false
 	}

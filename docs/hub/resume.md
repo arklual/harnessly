@@ -73,8 +73,28 @@ An older hub does not list `resume` in the store's collections: a newer runtime 
 again every ten minutes. An older runtime never asks for the collection, and a newer hub never asks it for `resume`
 unless the flag is on; then it answers 404 and the move says so.
 
+## From the web (HRN-1115)
+
+A chat of a machine that is off is in the workspace from the hub's history; its menu has «Продолжить на другой ВМ» when
+the machine was made by the person looking at it and its organization has `chat.resume`. With the source off:
+
+- `GET /api/v2/chat-move/status` answers `{enabled, moved: null, offline: true}`; `enabled` is that rule and nothing
+  more.
+- `GET /api/v2/chat-move/targets` does not ask the source. `source` is `{ok: true, project: false, dirty: false,
+  busy: false, offline: true, fromSnapshot: true}` (nothing is known of its folder), `targets` are only the person's
+  machines that are up and for which the continuation is allowed (made by the person, `chat.resume` on in their
+  organization), each probed with `preflight` as before. Without the flag, or for a machine of another person, the
+  answer stays `409 machine_offline` / `404`.
+- The move itself is `POST /api/v2/chat-move`, as above.
+
+The dialog says that the chat goes on from the last saved snapshot and that uncommitted changes of the folder stay on the
+machine that is off. The switch «без локальных файлов» is offered but not required: whether the repository and the commit
+are on the target is learned by the target when it imports.
+
+The hub still never reads or hands out a snapshot: the web gets no content of it, only the list of targets.
+
 ## Not yet
 
-- The move dialog still lists targets only while the source is on; continuing from a snapshot is reached through the
-  move with the source off.
+- A chat that has no snapshot (the machine never ran it with `RUNTIME_CHAT_RESUME=hub`) is offered all the same; the
+  target answers `no_snapshot` and the dialog shows it.
 - Uncommitted changes of the source stay on it; the chat goes on at the last commit the snapshot names.

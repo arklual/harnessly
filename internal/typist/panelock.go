@@ -250,7 +250,7 @@ type Binder interface {
 	Bind(held context.Context) Pane
 }
 
-// TypeHeld is Type under the pane's lock: it takes the lock, binds the pane's keys to the hold and types. A hold that
+// TypeHeld is TypeChecked (Type, or its cautious form for an unchecked CLI version) under the pane's lock: it takes the lock, binds the pane's keys to the hold and types. A hold that
 // ended under the try (the person's Stop took the pane, or its term passed) ends the try there: nothing more is typed,
 // and the result says Lost — the message was not delivered by this try and keeps its place.
 func TypeHeld(lock string, m Message, provider wire.Provider, p Pane, c Clock) Result {
@@ -262,7 +262,7 @@ func TypeHeld(lock string, m Message, provider wire.Provider, p Pane, c Clock) R
 	if b, ok := p.(Binder); ok {
 		p = b.Bind(held)
 	}
-	res := Type(m, provider, guard(held, p), c)
+	res := TypeChecked(m, provider, guard(held, p), c)
 	if held.Err() != nil {
 		res.Lost, res.Err = true, context.Cause(held)
 		if res.Outcome == Sent || res.Outcome == Stuck {

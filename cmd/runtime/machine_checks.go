@@ -566,7 +566,7 @@ func machineCheckRoutes(d deps, self *selfupdate.Updater) []gate.Route {
 		checks := probe.run(ctx)
 		// The self-test needs tmux: without it the tmux check already says what is wrong.
 		if d.Tmux != nil && tmuxReady(checks) {
-			checks = append(checks, newSelftest(d.Tmux).run(ctx)...)
+			checks = append(checks, withScreenChecks(newSelftest(d.Tmux).run(ctx))...)
 		}
 		peerJSON(w, http.StatusOK, map[string]any{"checks": checks})
 	}

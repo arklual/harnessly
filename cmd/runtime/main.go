@@ -689,6 +689,7 @@ func run(ctx context.Context, cfg gate.Config) error {
 	case <-ctx.Done():
 		agent.Log("info", "shutting down")
 		f.LogCounts()
+		selfKeeper.stop()
 		terms.Shutdown()
 		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
