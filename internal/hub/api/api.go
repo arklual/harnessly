@@ -106,6 +106,9 @@ type Options struct {
 // Hub is the assembled hub.
 type Hub struct {
 	Handler http.Handler
+	// Internal serves what the hub's replicas say to one another (HUB_REPLICAS); nil without them. It gets a listener
+	// of its own (HUB_REPLICA_LISTEN) and is never mounted on Handler.
+	Internal http.Handler
 
 	Auth      *auth.Service
 	Spaces    *spaces.Service
@@ -197,7 +200,9 @@ func New(o Options) (*Hub, error) {
 		if id == "" {
 			id = link.NewID()
 		}
-		h.Registry.SetCluster(&link.Cluster{DB: db, ID: id, Addr: cfg.ReplicaAddr, Secret: cfg.ReplicaSecret, Log: log})
+		c := &link.Cluster{DB: db, ID: id, Addr: cfg.ReplicaAddr, Secret: cfg.ReplicaSecret, Log: log}
+		h.Registry.SetCluster(c)
+		h.Internal = recoverer(log, c.Handler())
 	}
 	h.Auth, err = auth.New(auth.Deps{Config: cfg, DB: db, Mailer: o.Mailer, Limiter: o.Limiter, Log: log, Now: o.Now, HTTPClient: o.HTTPClient, Endpoints: o.Endpoints})
 	if err != nil {
@@ -469,9 +474,8 @@ func New(o Options) (*Hub, error) {
 		h.Store.Mount(mux)
 		h.Migration.Mount(mux)
 	}
-	if c := h.Registry.Cluster(); c != nil {
-		mux.Handle("/internal/replica/v1/", c.Handler())
-	}
+	// Nothing under /internal/ is for the outside: the replicas' hop has a listener of its own (Internal).
+	mux.Handle("/internal/", http.NotFoundHandler())
 	mux.Handle("GET /agent/v1", h.Dialer)
 	mux.Handle("POST "+hubproto.SecretsPath, httpx.Handler(h.agentSecrets))
 	mux.Handle("POST "+hubproto.AppTokenPath, httpx.Handler(h.agentAppToken))

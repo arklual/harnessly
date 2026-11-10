@@ -227,6 +227,11 @@ service:
   port: 80
   annotations: {}
 
+networkPolicy:
+  # -- With several replicas: a NetworkPolicy that lets only the hub's own pods reach the port the replicas talk on
+  # (8041); the public port stays open as the cluster has it. Needs a network plugin that enforces policies.
+  enabled: true
+
 ingress:
   enabled: false
   className: ""

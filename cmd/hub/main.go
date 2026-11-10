@@ -210,12 +210,30 @@ func serve(ctx context.Context, cfg *config.Config, ready chan<- string, logOut 
 		ready <- ln.Addr().String()
 	}
 
-	failed := make(chan error, 1)
+	failed := make(chan error, 2)
 	go func() {
 		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 			failed <- err
 		}
 	}()
+	// The replicas' hop is served apart from everything a browser or a machine reaches.
+	if hub.Internal != nil {
+		iln, err := net.Listen("tcp", cfg.ReplicaListen)
+		if err != nil {
+			_ = srv.Close()
+			return &diag.Problem{Code: diag.PortBusy, What: "listening on " + cfg.ReplicaListen, Err: err,
+				Fix: "another process holds the port, or the user may not use it: change HUB_REPLICA_LISTEN or stop the other one (`ss -ltnp`)"}
+		}
+		internal := &http.Server{Handler: hub.Internal, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
+			ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn)}
+		defer func() { _ = internal.Close() }()
+		log.Info("replica hop listening", "listen", iln.Addr().String())
+		go func() {
+			if err := internal.Serve(iln); !errors.Is(err, http.ErrServerClosed) {
+				failed <- err
+			}
+		}()
+	}
 	select {
 	case err := <-failed:
 		return err
