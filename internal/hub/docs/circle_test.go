@@ -40,6 +40,7 @@ func circleRig(t *testing.T, shared, single bool) (*Service, map[string]*auth.Pr
 	for _, n := range []string{"author", "mate", "stranger", "admin"} {
 		u := &store.User{Email: n + "@example.com", Name: n}
 		must(st.CreateUser(ctx, u))
+		must(st.CreateIdentity(ctx, &store.Identity{UserID: u.ID, Provider: "email", Subject: u.Email, Email: u.Email, EmailVerified: true}))
 		who[n] = &auth.Principal{User: *u, Admin: n == "admin"}
 	}
 	ours := &store.Space{Slug: "ours", Name: "Ours", CreatedBy: who["author"].User.ID}

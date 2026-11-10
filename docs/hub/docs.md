@@ -42,9 +42,12 @@ the organizations of its owner, until its owner publishes it from a machine agai
 a condition on the space, and a machine does not publish over a document of another space;
 people of other organizations get nothing from the team level, only what a share by name or a guest link gives. A
 board, and a document the hub has no record of, is viewable by the people of its author's organizations, when the
-author the service names is the address of a person of the hub. What nothing ties to an organization is viewable by
+author the service names is an address a person of the hub has proved (an account that merely signs in under the
+address, with a provider that does not vouch for it, is not the author). What nothing ties to an organization is viewable by
 everybody of the hub's only organization; on a hub with several it is closed to all but its author and the
 administrators, and the hub's log names such documents once at the start, so that an administrator shares them.
+`GET <platform api>/docs/people?q=` finds the people to name in a comment: among those the person shares a space with
+(an administrator of the installation finds anybody), by two characters or more, 120 searches a minute per person.
 Agent visibility maps to levels: `private` none, `team` or `view` view, `comment`, `edit`, and
 `public` view with a public link.
 

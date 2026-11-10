@@ -24,7 +24,8 @@ func (s *Service) actorOf(ctx context.Context, m *meta, author string, p *auth.P
 	if c == nil {
 		c = s.circleOf(p)
 	}
-	return resaccess.Actor{Email: p.User.Email, Name: p.User.Name, Admin: p.Admin, Outside: !p.Admin && !c.holds(ctx, m, author)}
+	return resaccess.Actor{UserID: p.User.ID, Email: p.User.Email, Name: p.User.Name, Verified: c.proved(ctx), Admin: p.Admin,
+		Outside: !p.Admin && !c.holds(ctx, m, author)}
 }
 
 // refOf names a document for the shared model, in the space the hub has it in.
@@ -71,7 +72,7 @@ func (s *Service) mountAccess(mux *http.ServeMux) {
 
 func (s *Service) aclRoute(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
 	slug := r.PathValue("slug")
-	m, elsewhere, err := s.meta(r.Context(), slug, s.reachOf(p))
+	m, elsewhere, err := s.meta(r.Context(), slug, s.reachOf(r.Context(), p))
 	if err != nil {
 		return err
 	}

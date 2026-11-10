@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
 	"github.com/ly-solutions/harnessly/internal/hub/resaccess"
@@ -97,25 +98,37 @@ func reachMachine(spaceID string) reach {
 }
 
 // reachPerson is the spaces of the person's organizations, and beyond them only the documents that name the person:
-// their own, and those shared with them or with a team of theirs.
-func reachPerson(userID, email string) reach {
+// their own, and those shared with them (or with an address they have proved) or with a team of theirs.
+func reachPerson(userID, email string, proved []string) reach {
 	email = strings.ToLower(strings.TrimSpace(email))
+	named, addrs := "g.user_id = ?", []any{userID}
+	if len(proved) > 0 {
+		named = "(g.user_id = ? OR (g.user_id IS NULL AND g.email IN (" + strings.TrimSuffix(strings.Repeat("?,", len(proved)), ",") + ")))"
+		for _, v := range proved {
+			addrs = append(addrs, v)
+		}
+	}
+	args := append([]any{userID, userID, email}, addrs...)
 	return reach{cond: `(space_id IS NULL
 		OR space_id IN (SELECT s.id FROM spaces s WHERE s.id IN (SELECT space_id FROM memberships WHERE user_id = ?)
 			OR s.org_id IN (SELECT s2.org_id FROM spaces s2 JOIN memberships m2 ON m2.space_id = s2.id WHERE m2.user_id = ? AND s2.org_id <> ''))
 		OR lower(owner_email) = ?
 		OR EXISTS (SELECT 1 FROM resource_access_people g WHERE g.kind = 'doc' AND g.id = doc_meta.slug
-			AND COALESCE(g.space_id, '') = COALESCE(doc_meta.space_id, '') AND g.email = ?)
+			AND COALESCE(g.space_id, '') = COALESCE(doc_meta.space_id, '') AND ` + named + `)
 		OR EXISTS (SELECT 1 FROM resource_access_teams g JOIN team_members tm ON tm.team_id = g.team_id WHERE g.kind = 'doc'
 			AND g.id = doc_meta.slug AND COALESCE(g.space_id, '') = COALESCE(doc_meta.space_id, '') AND tm.user_id = ?))`,
-		args: []any{userID, userID, email, email, userID}}
+		args: append(args, userID)}
 }
 
-func (s *Service) reachOf(p *auth.Principal) reach {
+func (s *Service) reachOf(ctx context.Context, p *auth.Principal) reach {
 	if p.Admin {
 		return reachAll()
 	}
-	return reachPerson(p.User.ID, p.User.Email)
+	proved, err := s.db.S().VerifiedEmails(ctx, p.User.ID)
+	if err != nil {
+		s.log.Warn("addresses of a person not read", "error", err)
+	}
+	return reachPerson(p.User.ID, p.User.Email, proved)
 }
 
 const metaCols = `slug, COALESCE(space_id, ''), owner_email, owner_name, machine_id, source_path, title, team_level, created_at, updated_at`
@@ -386,16 +399,32 @@ type person struct {
 	Initial string `json:"initial"`
 }
 
-// people finds the people of the installation whose name or address starts with q.
-func (s *Service) people(ctx context.Context, q string) ([]person, error) {
-	like := strings.ToLower(strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(q))) + "%"
-	rows, err := s.db.S().Q().Query(ctx, `SELECT email, name FROM users WHERE lower(email) LIKE ? ESCAPE '\' OR lower(name) LIKE ? ESCAPE '\'
-		ORDER BY name, email LIMIT 8`, like, like)
+// A search of people needs two characters at least, and a person makes so many a minute.
+const (
+	peopleMinQuery  = 2
+	peoplePerMinute = 120
+)
+
+// people finds, among the people the person shares a space with, those whose name or address starts with q. An
+// administrator of the installation finds anybody.
+func (s *Service) people(ctx context.Context, p *auth.Principal, q string) ([]person, error) {
+	out := []person{}
+	q = strings.TrimSpace(q)
+	if utf8.RuneCountInString(q) < peopleMinQuery {
+		return out, nil
+	}
+	like := strings.ToLower(strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q)) + "%"
+	query := `SELECT email, name FROM users WHERE (lower(email) LIKE ? ESCAPE '\' OR lower(name) LIKE ? ESCAPE '\')`
+	args := []any{like, like}
+	if !p.Admin {
+		query += ` AND id IN (SELECT theirs.user_id FROM memberships mine JOIN memberships theirs ON theirs.space_id = mine.space_id WHERE mine.user_id = ?)`
+		args = append(args, p.User.ID)
+	}
+	rows, err := s.db.S().Q().Query(ctx, query+` ORDER BY name, email LIMIT 8`, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := []person{}
 	for rows.Next() {
 		var email, name string
 		if err := rows.Scan(&email, &name); err != nil {

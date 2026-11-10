@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -454,4 +455,46 @@ func (s Store) AuthEventsByUser(ctx context.Context, userID string, limit int) (
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// VerifiedEmails lists the addresses the person has proved (an identity whose provider vouches for the address), in
+// lower case. An address another person has proved too stands for neither of them and is left out.
+func (s Store) VerifiedEmails(ctx context.Context, userID string) ([]string, error) {
+	rows, err := s.q.Query(ctx, `SELECT DISTINCT lower(email) FROM identities WHERE user_id = ? AND email_verified = 1 AND email <> ''
+		AND NOT EXISTS (SELECT 1 FROM identities o WHERE o.email_verified = 1 AND lower(o.email) = lower(identities.email) AND o.user_id <> identities.user_id)
+		ORDER BY 1`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var e string
+		if err := rows.Scan(&e); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// UserIDByVerifiedEmail is the one person who has proved the address, or "" when nobody has or several have.
+func (s Store) UserIDByVerifiedEmail(ctx context.Context, email string) (string, error) {
+	rows, err := s.q.Query(ctx, `SELECT DISTINCT user_id FROM identities WHERE email_verified = 1 AND lower(email) = ? LIMIT 2`, strings.ToLower(strings.TrimSpace(email)))
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return "", err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil || len(ids) != 1 {
+		return "", err
+	}
+	return ids[0], nil
 }

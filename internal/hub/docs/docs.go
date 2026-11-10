@@ -17,6 +17,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
 	"github.com/ly-solutions/harnessly/internal/hub/config"
+	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
 	"github.com/ly-solutions/harnessly/internal/hub/resaccess"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
@@ -51,6 +52,8 @@ type Service struct {
 	// access is the shared model of access to a resource (HUB_RESOURCE_ACCESS); nil keeps doc_meta.team_level.
 	access *resaccess.Service
 	notice Notice
+	// lim holds the people search of one person to a pace.
+	lim *ratelimit.Limiter
 }
 
 // Notice mails a short notice to a person (a mention); nil keeps the hub silent.
@@ -61,6 +64,7 @@ func New(d Deps) *Service {
 	if s.now == nil {
 		s.now = time.Now
 	}
+	s.lim = ratelimit.New().WithClock(func() time.Time { return s.now() })
 	if d.Config.ResourceAccess {
 		s.access = resaccess.New(d.DB, s.now, d.Config.PublicURL)
 		s.access.Notify = func(ctx context.Context, to, subject, body string) {

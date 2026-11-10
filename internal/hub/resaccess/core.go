@@ -112,7 +112,9 @@ type resource struct {
 }
 
 type member struct {
-	Email     string
+	Email string
+	// UserID is the person who holds the role; "" for an invitation to the address that nobody has taken yet.
+	UserID    string
 	Role      string
 	GrantedBy string
 	GrantedAt time.Time

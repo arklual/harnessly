@@ -4405,6 +4405,10 @@
         {
           "name": "space_id",
           "type": "text"
+        },
+        {
+          "name": "user_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -4423,6 +4427,14 @@
           "name": "resource_access_people_space",
           "columns": [
             "space_id",
+            "kind",
+            "id"
+          ]
+        },
+        {
+          "name": "resource_access_people_user",
+          "columns": [
+            "user_id",
             "kind",
             "id"
           ]
@@ -4482,6 +4494,10 @@
         },
         {
           "name": "space_id",
+          "type": "text"
+        },
+        {
+          "name": "user_id",
           "type": "text"
         }
       ],

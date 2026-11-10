@@ -114,7 +114,7 @@ func TestMigrationPutsDocumentsInTheirSpace(t *testing.T) {
 				}
 			}
 			// Out of reach is closed, not unrecorded.
-			if m, elsewhere, err := s.meta(ctx, "by-machine", s.reachOf(who["south"])); err != nil || m != nil || !elsewhere {
+			if m, elsewhere, err := s.meta(ctx, "by-machine", s.reachOf(ctx, who["south"])); err != nil || m != nil || !elsewhere {
 				t.Errorf("a document of another space: %+v, elsewhere %v, %v", m, elsewhere, err)
 			}
 		})
