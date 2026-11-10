@@ -119,7 +119,7 @@ const useConversationSources = (
   }, []);
 
   const local = useMemo(
-    () => ({ links: fedLinks ?? collectArtifacts(entries), workPaths: collectWorkPaths(entries, cwd) }),
+    () => ({ links: fedLinks ? [...fedLinks] : collectArtifacts(entries), workPaths: collectWorkPaths(entries, cwd) }),
     [entries, cwd, fedLinks],
   );
   const server = key ? (loaded?.key === key ? loaded.value : (cache.get(key) ?? null)) : null;

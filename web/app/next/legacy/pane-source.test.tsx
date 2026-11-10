@@ -7,6 +7,7 @@ import { collectPeerMessages, collectViewableFiles, collectWorkPaths } from '@/l
 import type { ITab } from '@/types/terminal';
 import { paneEntries, paneLinks } from '@/next/legacy/pane-feed';
 import { PaneSource } from '@/next/legacy/pane-source';
+import { setScheduler } from '@/next/core/store';
 import { applyPane, paneStore, setPane } from '@/next/stores/conversation';
 import type { Conversation, Pane } from '@/next/protocol/v2';
 
@@ -35,7 +36,7 @@ vi.mock('@/runtime/socket', () => ({
 
 const CONV = 'tab-one';
 const SESSION = 'hs-ws-pane-tab-one';
-const conv = { id: CONV, provider: 'claude', machineId: 'm1' } as Conversation;
+const conv = { id: CONV, provider: 'claude', machineId: 'm1' } as unknown as Conversation;
 const tab: ITab = {
   id: 'tab-one',
   sessionName: SESSION,
@@ -59,6 +60,7 @@ const published = () => useTimelineSnapshotStore.getState().bySession[SESSION];
 
 describe('what the right pane reads of a conversation', () => {
   beforeEach(() => {
+    setScheduler('sync');
     sockets.made = [];
     paneStore.delete(CONV);
     useTimelineSnapshotStore.setState({ bySession: {} });

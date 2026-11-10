@@ -199,7 +199,7 @@ func (t *Tunnel) push(b []byte) {
 		t.mu.Unlock()
 		return
 	}
-	fits := true
+	var fits bool
 	if t.flow == flowOn {
 		if fits = n <= t.credit; fits {
 			t.credit -= n

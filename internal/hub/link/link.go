@@ -40,7 +40,8 @@ const (
 	frameClose byte = 2
 	// frameWindow goes to an agent that keeps to a tunnel's window: four bytes, how many more it may send.
 	frameWindow byte = 3
-	tunnelID         = 16
+
+	tunnelID = 16
 	// tunnelWriteChunk is how much of a write goes into one frame.
 	tunnelWriteChunk = 32 * 1024
 	// eventQueue is how many events of an agent wait for the hub; bulkQueue is the same for the bulk ones.

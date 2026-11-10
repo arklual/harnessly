@@ -34,7 +34,6 @@ func TestAdoptPlacesLooseDocumentsInASpace(t *testing.T) {
 		}
 		return n
 	}
-	before, sawBefore := records(), seen(t, s, who["mate"])
 	slugs := func(rep adoptReport) string {
 		var out []string
 		for _, d := range rep.Adopted {
@@ -67,7 +66,7 @@ func TestAdoptPlacesLooseDocumentsInASpace(t *testing.T) {
 	if got := seen(t, s, who["mate"]); strings.Contains(","+got+",", ",anon,") {
 		t.Fatalf("a board was placed by an address nobody proved: %s", got)
 	}
-	before, sawBefore = records(), seen(t, s, who["mate"])
+	before, sawBefore := records(), seen(t, s, who["mate"])
 	rep, err = s.adopt(ctx, ours, []string{"Agent"}, false)
 	if err != nil || rep.Applied || slugs(rep) != "anon" || rep.LeftCount != 0 {
 		t.Fatalf("the dry run: %+v %v", rep, err)
