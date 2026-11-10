@@ -85,8 +85,9 @@ func TestPoolSharesObjectsBetweenTabs(t *testing.T) {
 	if reason != "" {
 		t.Fatal(reason)
 	}
-	if n := looseObjects(t, b.Dir); n != 1 {
-		t.Errorf("tab-b wrote %d objects for a folder already in the pool, want 1 (its commit)", n)
+	// Its commit at most: taken within the second of tab-a's, it is the same object and the pool has it too.
+	if n := looseObjects(t, b.Dir); n > 1 {
+		t.Errorf("tab-b wrote %d objects for a folder already in the pool, want its commit at most", n)
 	}
 
 	// The rewind still works over objects that live in the pool.
