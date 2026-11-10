@@ -304,3 +304,56 @@ func TestMembershipOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestAGrantNeedsMembership(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	s := w.a.S
+	t1, ta := Scope{store.ScopeTenant, w.t1}, Scope{store.ScopeTeam, w.ta}
+	can := func(who string, sc Scope) string {
+		_, err := w.a.Can(ctx, Principal{UserID: w.users[who]}, Check{Action: Manage, Scope: sc})
+		return code(err)
+	}
+	if got := can("ta", t1); got != "ok" {
+		t.Fatalf("a tenant admin who is a member: %s", got)
+	}
+	if got := can("la", ta); got != "ok" {
+		t.Fatalf("a team lead who is a member: %s", got)
+	}
+	// The grants are put back after the removal: a grant that outlived the membership is what must give nothing.
+	for _, who := range []string{"ta", "la"} {
+		if err := s.RemoveMember(ctx, w.t1, w.users[who]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	left, err := s.GrantsOfUser(ctx, w.users["ta"])
+	if err != nil || len(left) != 0 {
+		t.Fatalf("removal leaves the tenant's grants: %+v %v", left, err)
+	}
+	left, err = s.GrantsOfUser(ctx, w.users["la"])
+	if err != nil || len(left) != 0 {
+		t.Fatalf("removal leaves the team's grants: %+v %v", left, err)
+	}
+	if teams, err := s.TeamsOfUser(ctx, w.users["la"]); err != nil || len(teams) != 0 {
+		t.Fatalf("removal leaves the team places: %+v %v", teams, err)
+	}
+	if _, err := s.Grant(ctx, store.RoleGrant{UserID: w.users["ta"], ScopeKind: store.ScopeTenant, ScopeID: w.t1, Role: store.RoleAdmin}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Grant(ctx, store.RoleGrant{UserID: w.users["la"], ScopeKind: store.ScopeTeam, ScopeID: w.ta, Role: store.RoleLead}); err != nil {
+		t.Fatal(err)
+	}
+	if got := can("ta", t1); got != "forbidden_scope/tenant_admin" {
+		t.Errorf("a tenant grant without membership: %s", got)
+	}
+	if got := can("ta", ta); got == "ok" {
+		t.Errorf("a tenant grant without membership manages a team: %s", got)
+	}
+	if got := can("la", ta); got == "ok" {
+		t.Errorf("a team grant without membership: %s", got)
+	}
+	// An administrator of the organization manages its tenants from above, as before.
+	if got := can("oa", t1); got != "ok" {
+		t.Errorf("an organization admin: %s", got)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
 	"github.com/ly-solutions/harnessly/internal/hub/config"
 	"github.com/ly-solutions/harnessly/internal/hub/events"
+	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
@@ -702,6 +704,61 @@ func TestMemberCanLeaveAndOwnerCanRemove(t *testing.T) {
 	owner.do("GET", "/api/spaces/"+sp.ID+"/members", nil).into(&ms)
 	if len(ms.Members) != 1 {
 		t.Errorf("members: %+v", ms.Members)
+	}
+}
+
+func TestRemovedMemberKeepsNothingOfTheSpace(t *testing.T) {
+	e := newEnv(t, "HUB_ORGS", "on")
+	ctx := context.Background()
+	owner, a := e.signIn("owner@example.com"), e.signIn("a@example.com")
+	sp := owner.newSpace("Команда")
+	join(t, e, owner, a, sp.ID)
+	st := e.db.S()
+	team := &store.Team{SpaceID: sp.ID, Slug: "core", Name: "Core"}
+	if err := st.CreateTeam(ctx, team); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AddTeamMember(ctx, team.ID, a.id, true, e.clock()); err != nil {
+		t.Fatal(err)
+	}
+	admin := store.RoleGrant{UserID: a.id, ScopeKind: store.ScopeTenant, ScopeID: sp.ID, Role: store.RoleAdmin}
+	lead := store.RoleGrant{UserID: a.id, ScopeKind: store.ScopeTeam, ScopeID: team.ID, Role: store.RoleLead}
+	for _, g := range []store.RoleGrant{admin, lead} {
+		if _, err := st.Grant(ctx, g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.svc.Owner(ctx, a.id, sp.ID); err != nil {
+		t.Fatalf("a tenant admin who is a member manages the space: %v", err)
+	}
+
+	if r := owner.do("DELETE", "/api/spaces/"+sp.ID+"/members/"+a.id, nil); r.Code != 204 {
+		t.Fatalf("remove: %d %s", r.Code, r.Body)
+	}
+	if left, err := st.GrantsOfUser(ctx, a.id); err != nil || len(left) != 0 {
+		t.Errorf("grants left after the removal: %+v %v", left, err)
+	}
+	if left, err := st.TeamsOfUser(ctx, a.id); err != nil || len(left) != 0 {
+		t.Errorf("team places left after the removal: %+v %v", left, err)
+	}
+	// A grant that outlives the membership all the same (written by an older build, or by hand) gives nothing: neither
+	// the space's management nor Access, which is what the machines' proxy asks before it opens a machine.
+	for _, g := range []store.RoleGrant{admin, lead} {
+		if _, err := st.Grant(ctx, g); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if role, err := e.svc.Access(ctx, a.id, sp.ID); !errors.Is(err, httpx.ErrForbidden) {
+		t.Errorf("access with a grant and no membership: %q %v", role, err)
+	}
+	if err := e.svc.Owner(ctx, a.id, sp.ID); err == nil {
+		t.Error("a grant without membership manages the space")
+	}
+	if r := a.do("PATCH", "/api/spaces/"+sp.ID, map[string]string{"name": "Чужое"}); r.Code != 403 {
+		t.Errorf("patch with a grant and no membership: %d", r.Code)
+	}
+	if r := a.do("GET", "/api/spaces/"+sp.ID+"/members", nil); r.Code != 403 {
+		t.Errorf("members with a grant and no membership: %d", r.Code)
 	}
 }
 

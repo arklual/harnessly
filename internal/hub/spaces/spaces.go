@@ -142,7 +142,8 @@ func (s *Service) Authz() authz.Authz {
 
 // Access is the person's role in the space. A person who is not in it, and an id that is not a space at all, both get
 // the same forbidden: ids are not a way to learn which spaces exist. Someone who manages the space from above (an admin
-// of its organization) has the owner's rights in it without being a member.
+// of its organization) has the owner's rights in it without being a member; a role on the space itself or on its
+// teams gives nothing to a person who is not a member (authz).
 func (s *Service) Access(ctx context.Context, userID, spaceID string) (string, error) {
 	role, err := s.db.S().Role(ctx, spaceID, userID)
 	if err != nil {
