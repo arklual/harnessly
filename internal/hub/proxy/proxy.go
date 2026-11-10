@@ -104,6 +104,9 @@ type Service struct {
 	history bool
 	uploads Uploads
 	vault   *vaultsvc.Service
+	// docs answers the workspace's documents under docsPrefix (UseDocs); nil: the machines answer.
+	docs       http.Handler
+	docsPrefix string
 	// voiceTakes: HUB_VOICE_TAKES.
 	voiceTakes bool
 	fleetBus   *events.FleetBus
