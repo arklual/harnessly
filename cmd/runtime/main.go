@@ -216,7 +216,8 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 			MCPPath: env("RUNTIME_MCP_PATH", "/api/cli/preview/mcp"), ScriptDataDirs: scriptDirs,
 			TokenHeaders: cli.Headers, SkillsPluginDir: skillsPluginDir(cfg.DataDir), PassServiceEnv: integ.Enabled(),
 			SafePrompt:            true,
-			CodexContainerSandbox: env("RUNTIME_CODEX_SANDBOX", "codex") == "container"}),
+			CodexContainerSandbox: env("RUNTIME_CODEX_SANDBOX", "codex") == "container",
+			CodexAppServer:        os.Getenv("RUNTIME_CODEX_APPSERVER")}),
 		Launch:     launchConfigFromEnv(home, cfg.DataDir),
 		Timeline:   timelineConfigFromEnv(cfg.DataDir),
 		Standalone: cfg.Standalone()})

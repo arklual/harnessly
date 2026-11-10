@@ -726,6 +726,10 @@ func (r *Runtime) Hook(id string, h Hook) error {
 			c.promptHash = h.PromptHash
 			defer func() { c.promptHash = "" }()
 		case "stop":
+			if c.inputTurns {
+				// The structured channel tells this conversation's turn ends, each once.
+				return
+			}
 			in = c.stopInput("")
 		case "stop-failure":
 			in.K, in.TurnFailure = agentstate.StopFailure, h.Failure
@@ -754,6 +758,35 @@ func (r *Runtime) Hook(id string, h Hook) error {
 		}
 		c.observe(now)
 	})
+}
+
+// InputTurnEnded is the end of a turn as the conversation's structured channel tells it: failed says the turn ended on
+// an error, detail what the agent said of it.
+func (r *Runtime) InputTurnEnded(id string, failed bool, detail string) error {
+	a := r.actor(id)
+	if a == nil {
+		return ErrNotFound
+	}
+	return r.on(a, func(c *conv, now time.Time) {
+		if !c.inputTurns {
+			return
+		}
+		c.read(now)
+		in := c.stopInput("")
+		if failed {
+			in = agentstate.Input{K: agentstate.StopFailure, TurnFailure: wire.TurnFailedUnknown, TurnDetail: detail}
+		}
+		c.input(in, now)
+		c.observe(now)
+	})
+}
+
+// InputLost: the conversation's structured channel ended. The turn ends are the hooks' to tell again; the next message
+// tries the channel anew.
+func (r *Runtime) InputLost(id string) {
+	if a := r.loaded(id); a != nil {
+		_ = r.on(a, func(c *conv, _ time.Time) { c.inputTurns = false })
+	}
 }
 
 // LaunchStep, LaunchReady and LaunchFailed are what the launcher reports of a conversation it starts.

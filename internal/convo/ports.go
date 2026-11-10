@@ -2,6 +2,7 @@ package convo
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/feed"
@@ -80,6 +81,26 @@ type Profiles interface {
 	// Window is the context window of a model of the profile, in tokens; 0 when the profile or the model is not known.
 	Window(profile, model string) int
 }
+
+// Input is the agents' structured channel: a message handed over it is a record with the client's id, and the agent's
+// own protocol says it has it — nothing is typed and no screen is read. Send returns nil once the agent has the
+// message. ErrInputUncertain: it may have it, and only the transcript can say. Any other error: it does not, and the
+// message is typed in the terminal as before.
+type Input interface {
+	Send(ctx context.Context, conv wire.Conversation, m InputMessage) error
+}
+
+// InputMessage is a message for Input: ClientID is the message's own id, the same at every try.
+type InputMessage struct {
+	ClientID string
+	Text     string
+	Images   []string
+	// Steer puts the message into the turn that runs.
+	Steer bool
+}
+
+// ErrInputUncertain: the channel broke after the message was written, and the agent does not show it.
+var ErrInputUncertain = errors.New("the agent's channel did not say whether it took the message")
 
 // Launcher starts agents. Its calls return at once; the steps, the ready and the failure come back through
 // Runtime.Launch*.
@@ -229,7 +250,9 @@ type Deps struct {
 	Publisher    Publisher
 	Machine      Machine
 	Launcher     Launcher
-	Uploads      Uploads
+	// Input is the structured channel some conversations take their messages through; nil types every message.
+	Input   Input
+	Uploads Uploads
 	// Refs names the designs a message points at; nil refuses a design reference (unsupported), the other kinds need none.
 	Refs  Refs
 	Clock Clock

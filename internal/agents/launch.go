@@ -40,6 +40,9 @@ type Launch struct {
 	// kept on the tab: the apps' launch records it in the launch's own folder (internal/apps), where the guard's journal
 	// reads which chat a launch belongs to. Empty when the runtime does not know the chat at that point.
 	Conversation string `json:"-"`
+	// Input is the chat whose structured input channel this launch may start (Codex's app-server beside the terminal).
+	// The runtime sets it for a new chat when that channel is on; "" starts the agent as ever. Not kept with the tab.
+	Input string `json:"-"`
 }
 
 // AppIDRe: an app id goes into file names and the launch line, so it stays this strict (internal/apps checks the same).
