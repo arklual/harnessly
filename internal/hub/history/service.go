@@ -9,6 +9,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // Caller asks a machine's agent for an op (link.Registry).
@@ -63,7 +64,7 @@ func (s *Service) Connected(m store.Machine, features []string) {
 	if !slices.Contains(features, hubproto.FeatureHistory) || m.CreatedBy == "" {
 		return
 	}
-	go func() {
+	safego.Go("history start", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 		defer cancel()
 		st, err := Start(ctx, s.db, m.ID)
@@ -77,7 +78,7 @@ func (s *Service) Connected(m store.Machine, features []string) {
 		}
 		s.log.Info("history: the agent was told where the copy stands", "machine", m.ID, "channels", len(st.Cursors),
 			"chats", len(st.Known), "pending", len(st.Pending))
-	}()
+	})
 }
 
 func owner(m store.Machine) Owner { return Owner{MachineID: m.ID, UserID: m.CreatedBy} }

@@ -12,6 +12,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/link"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 const (
@@ -235,7 +236,7 @@ func (s *Service) onEvent(l *link.Link, m store.Machine, ev link.Event) {
 	case hubproto.EventDesign:
 		var e struct{ Design hubproto.DesignEvent }
 		if s.design != nil && json.Unmarshal(ev.Raw, &e) == nil {
-			go s.design.Event(m, e.Design)
+			safego.Go("machines Event", func() { s.design.Event(m, e.Design) })
 		}
 	case hubproto.EventDocPublish, hubproto.EventDocACL, hubproto.EventDocBound, hubproto.EventDocReply:
 		if s.docs != nil {

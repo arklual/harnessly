@@ -13,6 +13,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/filestore"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // live is a project kept between its revisions (HRN-1004): one folder and one library per (space, project), brought up
@@ -81,7 +82,7 @@ func (v *View) liveOf(spaceID, project string, at int64) *live {
 	if l == nil {
 		l = &live{key: key, ready: make(chan struct{}), base: filepath.Join(v.o.Dir, "live", spaceID, project)}
 		v.lives[key] = l
-		go v.fillLive(l, spaceID, project, at)
+		safego.Go("designview fillLive", func() { v.fillLive(l, spaceID, project, at) })
 	}
 	for i, k := range v.liveOrder {
 		if k == key {
@@ -101,7 +102,7 @@ func (v *View) liveOf(spaceID, project string, at int64) *live {
 	}
 	v.mu.Unlock()
 	for _, o := range out {
-		go v.dropLive(o)
+		safego.Go("designview dropLive", func() { v.dropLive(o) })
 	}
 	return l
 }
@@ -239,10 +240,10 @@ func (v *View) advance(ctx context.Context, l *live, spaceID, project string, at
 	fail := func(err error) error {
 		l.dead = true
 		v.forget(l)
-		go func() {
+		safego.Go("designview advance", func() {
 			l.api.L.StopWatching()
 			_ = os.RemoveAll(l.base)
-		}()
+		})
 		return err
 	}
 	for rel, blob := range blobs {

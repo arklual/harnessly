@@ -8,6 +8,8 @@ import (
 	"os"
 	"sync"
 	"time"
+
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // Tunnel is a TCP connection from the agent to the runtime on the machine, carried over the link. It is a net.Conn, so
@@ -197,11 +199,11 @@ func (t *Tunnel) sendClose() {
 	frame := make([]byte, 1+tunnelID)
 	frame[0] = frameClose
 	copy(frame[1:], t.id[:])
-	go func() {
+	safego.Go("link sendClose", func() {
 		timeout := time.NewTimer(5 * time.Second)
 		defer timeout.Stop()
 		_ = t.l.sendBinary(frame, nil, timeout.C)
-	}()
+	})
 }
 
 // Close ends the tunnel and tells the agent. It does not wait.

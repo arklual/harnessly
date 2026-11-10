@@ -23,6 +23,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 const (
@@ -137,31 +138,34 @@ func (l *Link) Close(code websocket.StatusCode, reason string) {
 		l.closeCode = code
 		l.mu.Unlock()
 		close(l.done)
-		go func() { _ = l.conn.Close(code, reason) }()
+		safego.Go("link Close", func() { _ = l.conn.Close(code, reason) })
 	})
 }
 
 // Serve runs the link: it writes, pings and reads until the link ends, and returns the reason. Events are handed to
-// onEvent one by one in the order they came, off the reading goroutine.
+// onEvent one by one in the order they came, off the reading goroutine. A panic in onEvent loses that event only.
 func (l *Link) Serve(ctx context.Context, onEvent func(Event)) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	go l.writer()
-	go l.heartbeat(ctx)
+	safego.Go("link writer", l.writer)
+	safego.Go("link heartbeat", func() { l.heartbeat(ctx) })
+	handle := func(ev Event) {
+		if onEvent != nil {
+			safego.Run("link event "+ev.Name, func() { onEvent(ev) })
+		}
+	}
 	evDone := make(chan struct{})
-	go func() {
+	safego.Go("link Serve", func() {
 		defer close(evDone)
 		for {
 			select {
 			case ev := <-l.onEvent:
-				if onEvent != nil {
-					onEvent(ev)
-				}
+				handle(ev)
 			case <-l.done:
 				return
 			}
 		}
-	}()
+	})
 	err := l.read(ctx)
 	l.Close(websocket.StatusNormalClosure, "")
 	l.fail()

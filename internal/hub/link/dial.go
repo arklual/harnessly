@@ -18,6 +18,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 var (
@@ -189,10 +190,10 @@ func (d *Dialer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	d.log().Info("agent linked", "machine", m.ID, "version", l.AgentVersion)
 	if d.Hooks.Connected != nil {
 		d.serving.Add(1)
-		go func() {
+		safego.Go("link connected", func() {
 			defer d.serving.Done()
 			d.Hooks.Connected(l, m)
-		}()
+		})
 	}
 	err = l.Serve(context.Background(), func(ev Event) {
 		if d.Hooks.Event != nil {
