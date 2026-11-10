@@ -83,7 +83,7 @@ type v2Live struct {
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
 	attached map[string]attachedAs // only the sync loop touches it
-	heads    launch.Headlines      // the transcripts' titles, as Legacy reads them
+	heads   launch.Headlines // the transcripts' titles, as Legacy reads them
 }
 
 type attachedAs struct{ transcript, agentSession string }
@@ -162,6 +162,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	}
 	// The terminals are stopped by tmux and /proc; without tmux there is nothing to stop.
 	runtimeSettings := &wire.FileRuntimeSettings{Path: filepath.Join(d.DataDir, "v2", "runtime-settings.json")}
+	idleFloor, pressureFloor := sleepFloors(c.cfg.Hooks.Sleep)
 	var terminals convo.Terminals
 	if c.cfg.Tmux != nil {
 		terminals = newV2Stopper(v, c.cfg.Tmux)
@@ -182,7 +183,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.rt = convo.New(convo.Deps{Moves: moveStore, Index: index, Digest: digest, ExportDir: filepath.Join(d.DataDir, "v2", "chat-exports"), AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter, Handoffs: handoffs,
 		Uploads: v2Uploads{uploads}, Refs: v2Refs{v}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg, flows: &workflows.Reader{}}, Meta: &sessionmeta.Reader{}, Shots: &shots.Reader{}, PictureRoots: []string{shots.ScratchRoot(), uploadsDir(d), uploads.Dir, imagesDir(d), codexImagesDir(d)}, Titler: titler.Title, Summarizer: newV2Summarizer(titler, filepath.Join(d.DataDir, "v2", "turn-summaries")).Summarize, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot,
 		Terminals: terminals, IdleStop: func() time.Duration { return runtimeSettings.RuntimeSettings().IdleStop.After() },
-		MemoryShort: memoryShort, PressureStop: pressureStop(c.cfg.Hooks.Sleep), LegacyLife: !sessionOwnerOn(os.Getenv),
+		IdleFloor: idleFloor, MemoryShort: memoryShort, PressureStop: pressureFloor, LegacyLife: !sessionOwnerOn(os.Getenv),
 		TerminalOff: chatGuard.Off,
 		AppsOK:      appsOK(apps.Open(d.DataDir)),
 		AppsLive:    liveAppsOf.changeIsLive,

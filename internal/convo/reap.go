@@ -148,6 +148,9 @@ type reapView struct {
 	provider wire.Provider
 	screen   string
 	since    time.Time
+	// worked is the newest of what the person and the agent did (a prompt, a line of the transcript, a turn's
+	// end): what the floor counts from. Unlike since it does not move when the runtime restarts or the chat is read.
+	worked time.Time
 }
 
 func (c *conv) reapView(now time.Time) reapView {
@@ -162,6 +165,14 @@ func (c *conv) reapView(now time.Time) reapView {
 	}
 	if t := c.rec.LastTurn; t != nil && t.EndedAt != nil && time.UnixMilli(*t.EndedAt).After(v.since) {
 		v.since = time.UnixMilli(*t.EndedAt)
+	}
+	for _, at := range []wire.Ms{c.rec.LastActivityAt, c.rec.LastPromptAt} {
+		if t := time.UnixMilli(at); at != 0 && t.After(v.worked) {
+			v.worked = t
+		}
+	}
+	if t := c.rec.LastTurn; t != nil && t.EndedAt != nil && time.UnixMilli(*t.EndedAt).After(v.worked) {
+		v.worked = time.UnixMilli(*t.EndedAt)
 	}
 	v.reason = c.notIdle(now)
 	return v
@@ -337,11 +348,13 @@ func treeActivity(s PaneSample, provider wire.Provider) treeLook {
 
 // idleTrack is what the sweep remembers of a chat it saw idle: since when, and the sample to compare the next with.
 type idleTrack struct {
-	since  time.Time
-	at     time.Time
-	agent  int
-	cpu    map[int]time.Duration
-	screen uint64
+	since time.Time
+	// unwatched is when the chat was last seen with nobody having it open: the setting's window counts from there.
+	unwatched time.Time
+	at        time.Time
+	agent     int
+	cpu       map[int]time.Duration
+	screen    uint64
 }
 
 func screenKey(s string) uint64 {
@@ -384,8 +397,8 @@ func quietBetween(prev *idleTrack, look treeLook, elapsed time.Duration) bool {
 func (r *Runtime) Reap() []string {
 	r.reapMu.Lock()
 	defer r.reapMu.Unlock()
-	after := r.idleAfter()
-	if after <= 0 || r.d.Terminals == nil {
+	after, floor := r.idleWindows()
+	if after <= 0 && floor <= 0 || r.d.Terminals == nil {
 		r.idle = nil
 		return nil
 	}
@@ -401,7 +414,7 @@ func (r *Runtime) Reap() []string {
 		}
 		id := last.rec.ID
 		seen[id] = true
-		if r.reapOne(id, after) {
+		if r.reapOne(id, after, floor) {
 			stopped = append(stopped, id)
 		}
 	}
@@ -413,8 +426,9 @@ func (r *Runtime) Reap() []string {
 	return stopped
 }
 
-// reapOne samples one chat and stops its terminal when it has stood idle for after.
-func (r *Runtime) reapOne(id string, after time.Duration) bool {
+// reapOne samples one chat and stops its terminal when it has stood idle for after with nobody having it open, or
+// shows no activity for floor (idleWindows).
+func (r *Runtime) reapOne(id string, after, floor time.Duration) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), reapAsk)
 	var v reapView
 	// The sweep asks the actor the conversation has: it is no use of the conversation, and wakes none that is parked.
@@ -422,7 +436,14 @@ func (r *Runtime) reapOne(id string, after time.Duration) bool {
 	err := r.callOn(ctx, a, func(c *conv, now time.Time) { v = c.reapView(now) })
 	cancel()
 	terms := r.d.Terminals
-	if err != nil || v.reason != "" || !terms.Owned(v.session) || terms.Watched(id, v.session) {
+	if err != nil || v.reason != "" || !terms.Owned(v.session) {
+		delete(r.idle, id)
+		return false
+	}
+	// The floor is the tabs' old sleep, which knew Claude only.
+	floored := floor > 0 && v.provider == wire.ProviderClaude
+	watched := terms.Watched(id, v.session)
+	if (watched || after <= 0) && !floored {
 		delete(r.idle, id)
 		return false
 	}
@@ -439,8 +460,9 @@ func (r *Runtime) reapOne(id string, after time.Duration) bool {
 	now := r.d.Clock.Now()
 	key := screenKey(v.screen)
 	t := r.idle[id]
-	if t == nil {
-		t = &idleTrack{since: now}
+	first := t == nil
+	if first {
+		t = &idleTrack{since: now, unwatched: now}
 		r.idle[id] = t
 	} else if t.agent != look.agent || t.screen != key || !quietBetween(t, look, now.Sub(t.at)) {
 		t.since = now
@@ -448,10 +470,21 @@ func (r *Runtime) reapOne(id string, after time.Duration) bool {
 	if v.since.After(t.since) {
 		t.since = v.since
 	}
+	if watched {
+		t.unwatched = now
+	}
+	if t.unwatched.Before(t.since) {
+		t.unwatched = t.since
+	}
+	quiet := !first && t.since.Before(now) // at rest at two sweeps running
 	t.at, t.agent, t.cpu, t.screen = now, look.agent, look.cpu, key
 	idle := now.Sub(t.since)
-	if idle < after {
-		return false
+	if after <= 0 || watched || now.Sub(t.unwatched) < after {
+		// Not the setting's: the floor counts from the record's last activity, which a restart of the runtime
+		// does not move, and wants the tree at rest at this sweep and the one before.
+		if idle = now.Sub(v.worked); !floored || !quiet || v.worked.IsZero() || idle < floor {
+			return false
+		}
 	}
 	delete(r.idle, id)
 	started := false

@@ -20,7 +20,7 @@ import (
 //	              the runtime went down (cutAtRestart, restartDue);
 //	warm ↔ hot    the agent's own turns (agentstate);
 //	warm → cold   the stop of the terminal (stopTerminal): by the person, or by the sweep once the chat stood idle
-//	              for the window (Reap), which is shorter while the machine is short of memory;
+//	              for one of its windows (Reap, idleWindows);
 //	hot → cold    the person's forced stop, and the agent seen gone (seeing).
 //
 // Everything else that makes, ends or resumes tmux sessions asks the owner instead of deciding for a chat: the
@@ -131,20 +131,28 @@ func (c *conv) startUpDue(now time.Time) {
 // and a machine that came back with twenty chats at work must not start twenty at the same moment.
 const startResumes = 4
 
-// --- the idle window ---
+// --- the idle windows ---
 
-// idleAfter is the window a chat must stand idle for before its terminal is stopped: the runtime's setting, or the
-// shorter window of a machine short of memory, which holds even when the setting is off. 0 never stops.
-func (r *Runtime) idleAfter() time.Duration {
-	var after time.Duration
+// idleWindows are the two windows of the idle stop. setting is the runtime's: a chat nobody has open is stopped once
+// it stood idle that long; 0 never. floor is the threshold the sleep of idle agent tabs kept for every chat before
+// the chats had an owner, and keeps here: a Claude chat whose record shows no activity for that long is stopped
+// whatever the setting says and whoever has it open — an agent nobody wrote to for hours is memory the machine's
+// other chats need. While the machine is short of memory the floor is the shorter pressure window. 0 for no floor,
+// always with Deps.LegacyLife (the tabs' sleep does it).
+func (r *Runtime) idleWindows() (setting, floor time.Duration) {
 	if r.d.IdleStop != nil {
-		after = r.d.IdleStop()
+		setting = r.d.IdleStop()
 	}
-	if r.d.LegacyLife || r.d.MemoryShort == nil || r.d.PressureStop == nil {
-		return after
+	if r.d.LegacyLife {
+		return setting, 0
 	}
-	if short := r.d.PressureStop(); short > 0 && (after <= 0 || short < after) && r.d.MemoryShort() {
-		return short
+	if r.d.IdleFloor != nil {
+		floor = max(r.d.IdleFloor(), 0)
 	}
-	return after
+	if r.d.MemoryShort != nil && r.d.PressureStop != nil {
+		if p := r.d.PressureStop(); p > 0 && (floor == 0 || p < floor) && r.d.MemoryShort() {
+			floor = p
+		}
+	}
+	return setting, floor
 }

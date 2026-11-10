@@ -29,10 +29,11 @@ func memoryShort() bool {
 	return ok && r < sleep.PressureRatio
 }
 
-// pressureStop reads the idle window of a machine short of memory from the variable the tabs' sleep reads it from,
-// at every sweep.
-func pressureStop(names sleep.EnvNames) func() time.Duration {
-	return func() time.Duration {
-		return time.Duration(sleep.ReadConfig(os.Getenv, names).PressureIdleMs) * time.Millisecond
-	}
+// sleepFloors read, at every sweep, the thresholds the tabs' sleep is set with, which hold for the chats too: after
+// how long without activity an agent is stopped whatever the idle-stop setting says, and the shorter threshold of a
+// machine short of memory.
+func sleepFloors(names sleep.EnvNames) (idle, pressure func() time.Duration) {
+	ms := func(v float64) time.Duration { return time.Duration(v) * time.Millisecond }
+	return func() time.Duration { return ms(sleep.ReadConfig(os.Getenv, names).IdleMs) },
+		func() time.Duration { return ms(sleep.ReadConfig(os.Getenv, names).PressureIdleMs) }
 }

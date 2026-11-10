@@ -280,32 +280,65 @@ func TestOwnsSession(t *testing.T) {
 	}
 }
 
-// A machine short of memory stops idle terminals after the short window, also with the idle stop off; with memory
-// to spare the setting alone counts.
-func TestMemoryPressureShortensTheIdleWindow(t *testing.T) {
+// The floor the tabs' sleep kept for every chat holds under the owner: a Claude chat with no activity for six hours
+// is stopped with the idle stop off and with a page holding it open, a machine short of memory stops it after the
+// short window, and with neither the setting alone counts. Codex has no floor, as it had no sleep.
+func TestIdleFloorHoldsWhateverTheSetting(t *testing.T) {
+	const floor, pressure = 6 * time.Hour, 20 * time.Minute
 	for _, tc := range []struct {
-		name    string
-		setting time.Duration
-		short   bool
-		want    time.Duration // 0: never within four hours
+		name     string
+		setting  time.Duration
+		floor    time.Duration
+		short    bool
+		watched  bool
+		provider wire.Provider
+		legacy   bool
+		want     time.Duration // 0: never within eight hours
 	}{
-		{"pressure, setting 2h", 2 * time.Hour, true, 20 * time.Minute},
-		{"pressure, setting off", 0, true, 20 * time.Minute},
-		{"no pressure, setting 2h", 2 * time.Hour, false, 2 * time.Hour},
-		{"no pressure, setting off", 0, false, 0},
+		{"setting off", 0, floor, false, false, wire.ProviderClaude, false, floor},
+		{"setting off, a page open", 0, floor, false, true, wire.ProviderClaude, false, floor},
+		{"setting 2h, a page open", 2 * time.Hour, floor, false, true, wire.ProviderClaude, false, floor},
+		{"setting 2h, nobody", 2 * time.Hour, floor, false, false, wire.ProviderClaude, false, 2 * time.Hour},
+		{"setting off, codex", 0, floor, false, false, wire.ProviderCodex, false, 0},
+		{"setting off, no floor", 0, 0, false, false, wire.ProviderClaude, false, 0},
+		{"pressure, setting off", 0, floor, true, false, wire.ProviderClaude, false, pressure},
+		{"pressure, setting 2h, a page open", 2 * time.Hour, floor, true, true, wire.ProviderClaude, false, pressure},
+		{"pressure, no floor", 0, 0, true, false, wire.ProviderClaude, false, pressure},
+		{"the tabs' keepers own the sessions", 0, floor, true, false, wire.ProviderClaude, true, 0},
 	} {
-		r := &reapRig{rig: newRig(t), terms: &fakeTerms{owned: true, tree: idleTree()}, log: &fakeLog{}, after: tc.setting}
+		r := &reapRig{rig: newRig(t), terms: &fakeTerms{owned: true, watched: tc.watched, tree: idleTree()}, log: &fakeLog{}, after: tc.setting}
 		r.terms.onStop = func() { r.machine.probes["s1"] = Probe{} }
 		r.rt = NewInline(Deps{MachineID: "m1", Publisher: r.pub, Machine: r.machine, Launcher: r.launcher, Clock: r.clock,
 			Store: NewStore(filepath.Join(r.dir, "v2")), Limits: wire.DefaultLimits, Log: r.log, Terminals: r.terms,
-			IdleStop: func() time.Duration { return r.after }, MemoryShort: func() bool { return tc.short },
-			PressureStop: func() time.Duration { return 20 * time.Minute }})
-		r.open()
-		r.settle(wire.StateReady)
-		took := r.sweeps(4*time.Hour, nil)
-		if tc.want == 0 && took != 0 || tc.want != 0 && (took < tc.want || took > tc.want+2*ReapEvery) {
+			IdleStop: func() time.Duration { return r.after }, IdleFloor: func() time.Duration { return tc.floor },
+			MemoryShort: func() bool { return tc.short }, PressureStop: func() time.Duration { return pressure },
+			LegacyLife: tc.legacy})
+		r.rt.Import([]ImportTab{{ID: r.id, Session: "s1", Title: "work", Provider: tc.provider, Cwd: "/w", TranscriptPath: r.path}}, nil)
+		for range 30 {
+			r.tick(time.Second)
+		}
+		took := r.sweeps(8*time.Hour, nil)
+		if tc.want == 0 && took != 0 || tc.want != 0 && (took < tc.want-time.Minute || took > tc.want+2*ReapEvery) {
 			t.Errorf("%s: stopped after %v, want %v", tc.name, took, tc.want)
 		}
+	}
+}
+
+// The floor counts from the record's last activity, which a restart of the runtime does not move: a chat quiet for
+// hours before the restart is stopped at the second sweep after it, not a whole window later.
+func TestIdleFloorSurvivesARestart(t *testing.T) {
+	r := newReapRig(t)
+	deps := func() *Runtime {
+		return NewInline(Deps{MachineID: "m1", Publisher: r.pub, Machine: r.machine, Launcher: r.launcher, Clock: r.clock,
+			Store: NewStore(filepath.Join(r.dir, "v2")), Limits: wire.DefaultLimits, Log: r.log, Terminals: r.terms,
+			IdleFloor: func() time.Duration { return 6 * time.Hour }})
+	}
+	r.rt.Stop()
+	r.clock.Sleep(7 * time.Hour)
+	r.rt = deps()
+	r.restart0()
+	if took := r.sweeps(time.Hour, nil); took == 0 || took > 3*ReapEvery {
+		t.Fatalf("stopped after %v, want within three sweeps of the start", took)
 	}
 }
 

@@ -284,9 +284,11 @@ type Deps struct {
 	// IdleStop is after how long without work a chat's terminal is stopped by itself, read at every sweep; nil or 0
 	// never.
 	IdleStop func() time.Duration
-	// MemoryShort says the machine is short of memory now, and PressureStop is the idle window that holds while it
-	// is (0: none): an idle chat's terminal is then stopped after the shorter of the two windows, also with IdleStop
-	// off. Either nil: only IdleStop counts.
+	// IdleFloor is after how long without activity a Claude chat's terminal is stopped whatever IdleStop says and
+	// whoever has the chat open, read at every sweep (life.go, idleWindows); nil or 0: no floor.
+	IdleFloor func() time.Duration
+	// MemoryShort says the machine is short of memory now, and PressureStop is the floor that holds while it is
+	// (0: none). Either nil: memory changes nothing.
 	MemoryShort  func() bool
 	PressureStop func() time.Duration
 	// LegacyLife gives the chats' sessions back to the keepers of the agent tabs (life.go): the tabs' idle sleep and
