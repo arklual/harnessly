@@ -17,23 +17,24 @@ import (
 
 // With HUB_RESOURCE_ACCESS a document's access is the shared model of access to a resource (internal/hub/resaccess):
 // people, teams, guest links, requests and a log. A document without a row there is open as doc_meta says, so turning
-// the flag on changes nothing until a manager changes who has access.
+// the flag on changes nothing until a manager changes who has access. Its team level reaches the people of the
+// document's organizations only (see circle).
 
-func (s *Service) actorOf(p *auth.Principal) resaccess.Actor {
-	return resaccess.Actor{Email: p.User.Email, Name: p.User.Name, Admin: p.Admin}
+func (s *Service) actorOf(ctx context.Context, m *meta, p *auth.Principal, c *circle) resaccess.Actor {
+	if c == nil {
+		c = s.circleOf(p)
+	}
+	return resaccess.Actor{Email: p.User.Email, Name: p.User.Name, Admin: p.Admin, Outside: !p.Admin && !c.holds(ctx, m)}
 }
 
 // accessRank is the person's rank on a document by the shared model.
-func (s *Service) accessRank(ctx context.Context, m *meta, p *auth.Principal) int {
+func (s *Service) accessRank(ctx context.Context, slug string, m *meta, p *auth.Principal, c *circle) int {
 	if p.Admin {
 		return rankManage
 	}
-	if m == nil {
-		return levelRank[levelView]
-	}
-	role, err := s.access.Role(ctx, resaccess.Ref{Kind: resaccess.KindDoc, ID: m.Slug}, s.actorOf(p))
+	role, err := s.access.Role(ctx, resaccess.Ref{Kind: resaccess.KindDoc, ID: slug}, s.actorOf(ctx, m, p, c))
 	if err != nil {
-		s.log.Warn("document access not read", "slug", m.Slug, "error", err)
+		s.log.Warn("document access not read", "slug", slug, "error", err)
 		return 0
 	}
 	switch role {
@@ -90,7 +91,7 @@ func (s *Service) aclRoute(w http.ResponseWriter, r *http.Request, p *auth.Princ
 			rest = append(rest, v)
 		}
 	}
-	s.access.Serve(w, r, s.actorOf(p), resaccess.Ref{Kind: resaccess.KindDoc, ID: slug}, rest, info, func(v any) (string, error) {
+	s.access.Serve(w, r, s.actorOf(r.Context(), m, p, nil), resaccess.Ref{Kind: resaccess.KindDoc, ID: slug}, rest, info, func(v any) (string, error) {
 		if v == nil {
 			return "", nil
 		}

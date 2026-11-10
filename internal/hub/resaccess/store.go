@@ -82,7 +82,12 @@ func (t *txn) legacy(ref Ref) (resource, []member, []teamGrant, error) {
 	case KindDoc:
 		var level string
 		err := t.q.QueryRow(t.ctx, `SELECT owner_email, owner_name, team_level, title FROM doc_meta WHERE slug = ?`, ref.ID).Scan(&r.Owner, &r.OwnerName, &level, &r.Title)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, sql.ErrNoRows) {
+			// A document nobody recorded has no owner and no team to be open to.
+			r.TeamLevel = levelNone
+			return r, nil, nil, nil
+		}
+		if err != nil {
 			return r, nil, nil, err
 		}
 		if err == nil && teamLevels[level] {
@@ -222,8 +227,11 @@ func (t *txn) teamGrants(ref Ref) ([]teamGrant, error) {
 }
 
 // foldFor is a person's access to a resource now.
-func (t *txn) foldFor(r resource, people []member, grants []teamGrant, email string) (folded, error) {
-	email = normEmail(email)
+func (t *txn) foldFor(r resource, people []member, grants []teamGrant, a Actor) (folded, error) {
+	email := normEmail(a.Email)
+	if a.Outside && r.HomeTeam == "" {
+		r.TeamLevel = levelNone
+	}
 	person, err := t.w.person(email)
 	if err != nil {
 		return folded{}, err

@@ -117,22 +117,25 @@ func (s *Service) notConfigured() map[string]any {
 	return map[string]any{"error": st.Text, "code": "docs_not_configured", "reason": st.Reason}
 }
 
-// Who may do what. The owner and the administrators of the installation manage a document; everybody else signed in
-// gets what its team level says. A document the hub never saw (published straight to the documents service) is open
-// to read for every signed-in person.
+// Who may do what. The owner and the administrators of the installation manage a document; the people of the
+// document's organizations (see circle) get what its team level says. A document the hub never saw (published
+// straight to the documents service) has no owner and no team: it is closed until somebody is given access by name.
 const (
 	rankManage = 4
 )
 
-func (s *Service) rank(ctx context.Context, m *meta, p *auth.Principal) int {
+func (s *Service) rank(ctx context.Context, slug string, m *meta, p *auth.Principal, c *circle) int {
+	if c == nil {
+		c = s.circleOf(p)
+	}
 	if s.access != nil {
-		return s.accessRank(ctx, m, p)
+		return s.accessRank(ctx, slug, m, p, c)
 	}
 	if p.Admin || (m != nil && m.OwnerEmail != "" && strings.EqualFold(m.OwnerEmail, p.User.Email)) {
 		return rankManage
 	}
-	if m == nil {
-		return levelRank[levelView]
+	if !c.holds(ctx, m) {
+		return 0
 	}
 	return levelRank[m.TeamLevel]
 }

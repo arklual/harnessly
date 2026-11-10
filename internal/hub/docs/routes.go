@@ -233,12 +233,13 @@ func (s *Service) summaries(ctx context.Context, p *auth.Principal, only string)
 		return nil, err
 	}
 	out := []summary{}
+	c := s.circleOf(p)
 	for _, it := range items {
 		var mp *meta
 		if m, ok := metas[it.slug]; ok {
 			mp = &m
 		}
-		if s.rank(ctx, mp, p) < levelRank[levelView] {
+		if s.rank(ctx, it.slug, mp, p, c) < levelRank[levelView] {
 			continue
 		}
 		sm := summary{Slug: it.slug, Kind: it.kind, Title: it.title, URL: it.url, OpenThreads: open[it.slug], Unread: unread[it.slug], LastActivityAt: it.updated}
@@ -292,8 +293,8 @@ func (s *Service) open(r *http.Request, p *auth.Principal, need int) (summary, *
 	if err != nil {
 		return summary{}, nil, err
 	}
-	if s.rank(r.Context(), m, p) < need {
-		if s.rank(r.Context(), m, p) < levelRank[levelView] {
+	if rank := s.rank(r.Context(), slug, m, p, nil); rank < need {
+		if rank < levelRank[levelView] {
 			return summary{}, nil, errNoAccess
 		}
 		return summary{}, nil, errNoComment
@@ -593,7 +594,7 @@ func (s *Service) source(w http.ResponseWriter, r *http.Request, p *auth.Princip
 	if err != nil {
 		return err
 	}
-	can := s.rank(r.Context(), m, p) >= levelRank[levelEdit]
+	can := s.rank(r.Context(), doc.Slug, m, p, nil) >= levelRank[levelEdit]
 	if doc.Kind == "board" {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"mode": nil, "markdown": nil, "version": 0, "canEdit": false})
 		return nil

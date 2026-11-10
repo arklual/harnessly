@@ -33,9 +33,11 @@ without an image, a service of yours without its token).
 
 ## Rights
 
-The owner of a document (the person whose machine published it) and the hub's administrators can do everything. Others
-get the level the owner gave the team: none, view, comment or edit. A document the hub has no record of is viewable by
-everyone signed in. Agent visibility maps to levels: `private` none, `team` or `view` view, `comment`, `edit`, and
+The owner of a document (the person whose machine published it) and the hub's administrators can do everything. The people
+of the document's organization get the level the owner gave the team: none, view, comment or edit. The organization is
+the one of the machine that published the document, or, when the hub does not know the machine, those of its owner;
+people of other organizations get nothing from the team level, only what a share by name or a guest link gives. A
+document the hub has no record of is closed to everybody but the administrators until one of them shares it. Agent visibility maps to levels: `private` none, `team` or `view` view, `comment`, `edit`, and
 `public` view with a public link.
 
 ## Comments reach the conversation
