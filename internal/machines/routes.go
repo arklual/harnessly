@@ -64,6 +64,10 @@ type Health struct {
 	Alive func() bool
 	// Selftest is the machine's self-test: pending, pass or fail (HRN-795); nil leaves it out.
 	Selftest func() string
+	// Chats says how far the chats are after a start, for a rollout that restarts one runtime at a time: starting (the
+	// conversations are not loaded, nothing is served yet), restoring (they are served while the start's work still
+	// runs) or ready. Nil, or an empty answer, leaves it out.
+	Chats func() string
 }
 
 type service struct {
@@ -265,6 +269,11 @@ func (s *service) health(r *http.Request, _ any) (int, any, http.Header) {
 	}
 	if s.cfg.Health.Selftest != nil {
 		o.Set("selftest", s.cfg.Health.Selftest())
+	}
+	if s.cfg.Health.Chats != nil {
+		if st := s.cfg.Health.Chats(); st != "" {
+			o.Set("chats", st)
+		}
 	}
 	return answer(r, 200, o, nil)
 }

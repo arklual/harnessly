@@ -37,13 +37,20 @@ from: <root>/releases/<version>-<sha12>, with <root>/current pointing at the act
   --out FILE        delta: where to write it; --head COMMIT the commit the tarball was packed from; --parts a,b the
                     parts (default $RUNTIME_FLEET_PARTS, then bin and the release file)
   --json            status as JSON
+  --force           activate: now, whatever the machine's window says (RUNTIME_FLEET_MIN_GAP). Without it an
+                    activation that comes too soon after the last one exits 4 with nothing changed
 
 The services' restart and health check come from RUNTIME_FLEET_RESTART and RUNTIME_FLEET_HEALTH_URL
-(RUNTIME_FLEET_KEEP, RUNTIME_FLEET_PARTS, RUNTIME_FLEET_HEALTH_TIMEOUT), see docs/hub/fleet-rollout.md.
+(RUNTIME_FLEET_KEEP, RUNTIME_FLEET_PARTS, RUNTIME_FLEET_HEALTH_TIMEOUT). With RUNTIME_FLEET_SERVICES the services are
+restarted one at a time, each after the one before serves the release and its chats are back, see
+docs/hub/fleet-rollout.md.
 `
 
 // exitFleetDelta is the exit code of a delta the running release does not match.
 const exitFleetDelta = 3
+
+// exitFleetTooSoon is the exit code of an activation the machine's window (RUNTIME_FLEET_MIN_GAP) put off.
+const exitFleetTooSoon = 4
 
 func (c *cli) fleet(args []string) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
@@ -59,7 +66,7 @@ func (c *cli) fleet(args []string) error {
 	fs := flag.NewFlagSet("fleet "+sub, flag.ContinueOnError)
 	fs.SetOutput(c.env.Stderr)
 	var root, version, tarball, sha, base, out, head, parts string
-	var asJSON bool
+	var asJSON, force bool
 	fs.StringVar(&root, "root", "", "")
 	fs.StringVar(&version, "version", "", "")
 	fs.StringVar(&tarball, "tarball", "", "")
@@ -69,6 +76,7 @@ func (c *cli) fleet(args []string) error {
 	fs.StringVar(&head, "head", "", "")
 	fs.StringVar(&parts, "parts", "", "")
 	fs.BoolVar(&asJSON, "json", false, "")
+	fs.BoolVar(&force, "force", false, "")
 	if err := fs.Parse(args); err != nil {
 		return usageErr("fleet %s: %v", sub, err)
 	}
@@ -139,7 +147,13 @@ func (c *cli) fleet(args []string) error {
 		if version == "" || sha == "" {
 			return usageErr("fleet activate needs --version and --sha256")
 		}
-		return fl.Activate(ctx, version, sha)
+		fl.Force = force
+		err := fl.Activate(ctx, version, sha)
+		if errors.Is(err, selfupdate.ErrTooSoon) {
+			fmt.Fprintln(c.env.Stderr, "harnessly: "+err.Error()+": nothing changed, --force activates it now")
+			return exitCode(exitFleetTooSoon)
+		}
+		return err
 	default: // rollback
 		return fl.Rollback(ctx)
 	}

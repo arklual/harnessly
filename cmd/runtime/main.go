@@ -476,7 +476,12 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		go ref.c.start()
 	}
 	f.Add(hubRoutes(d)...)
-	f.Add(f.AsRoutes(machineSliceRoutes(d, cfg.Listen, cfg.Upstream, pusher, hooks)...)...)
+	f.Add(f.AsRoutes(machineSliceRoutes(d, cfg.Listen, cfg.Upstream, pusher, hooks, func() string {
+		if !f.SliceOn("core") {
+			return ""
+		}
+		return ref.c.chatsState()
+	})...)...)
 	f.Add(voiceRoutes(d)...)
 	liveBrowser := newLiveBrowser(d)
 	defer liveBrowser.Close()
@@ -500,7 +505,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(peerRoutes(d, ref.c)...)
 	f.Add(memoryRoutes(d)...)
 	checker, checkOn := newUpdateChecker(cfg.Standalone())
-	self := newSelfUpdater()
+	self := newSelfUpdater(cfg.DataDir)
 	f.Add(updateRoutes(d, checker, checkOn, self)...)
 	f.Add(machineCheckRoutes(d, self)...)
 	f.Add(moveRoutes(d)...)

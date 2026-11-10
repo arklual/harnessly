@@ -276,3 +276,25 @@ func TestUsageCacheSurvivesARestart(t *testing.T) {
 		t.Fatalf("%+v", tr)
 	}
 }
+
+// The health tells a rollout how far the chats are; a runtime that does not say leaves the field out.
+func TestHealthReportsTheChats(t *testing.T) {
+	state := "starting"
+	data := t.TempDir()
+	f := goldenGate(t, Config{PlatformAPI: "/api/platform", DataDir: data, Push: push.New(push.Config{Dir: data}),
+		SessionOK:  func(*http.Request) bool { return true },
+		APIRefusal: func(*http.Request) (int, any, http.Header, bool) { return 0, nil, nil, false },
+		Health: Health{App: "harnessly", FallbackVersion: "0.0.0-development", Alive: func() bool { return true },
+			Chats: func() string { return state }}})
+	for _, want := range []string{"starting", "restoring", "ready"} {
+		state = want
+		if code, _, body := serve(f, "GET", "/agents/api/health", nil); code != 200 ||
+			body != `{"app":"harnessly","version":"0.0.0-development","commit":null,"chats":"`+want+`"}` {
+			t.Fatalf("%s: %d %s", want, code, body)
+		}
+	}
+	state = ""
+	if _, _, body := serve(f, "GET", "/agents/api/health", nil); body != `{"app":"harnessly","version":"0.0.0-development","commit":null}` {
+		t.Fatalf("no state: %s", body)
+	}
+}

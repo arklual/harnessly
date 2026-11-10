@@ -499,7 +499,10 @@ machine answers `ownerId` in `GET /api/machines/{id}`.
   command) with the hub's `/dl/manifest.json` two minutes after a start and then every hour. Where it may write the
   folder they are in (the `full` profile, `~/.local/bin`) it downloads what differs, checks it against the manifest's
   SHA-256, puts it in place with a rename and restarts; tmux and the agents in it keep working. Settings → General →
-  Updates shows the state and has «Update now». `RUNTIME_AUTO_UPDATE=0` in `runtime.env` leaves it to the button. The
+  Updates shows the state and has «Update now». `RUNTIME_AUTO_UPDATE=0` in `runtime.env` leaves it to the button.
+  After an update the machine does not update itself again for a day (`RUNTIME_UPDATE_MIN_GAP`, `24h`; `0` for no
+  window): every update restarts the runtime, and a hub that releases several times a day would restart each machine
+  as often. «Update now» and the command are not held back. The
   `dir` profile (`/usr/local/bin`, read-only to the services) and a container cannot update themselves: Settings shows
   the command below.
 - **Fleet mode** (`RUNTIME_UPDATE_MODE=fleet`, off by default): a machine that takes whole releases from a rollout
