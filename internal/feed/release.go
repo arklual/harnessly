@@ -106,7 +106,7 @@ func (f *Feed) pollReleased() (Update, bool) {
 	}
 	f.ensure()
 	f.size = inc.NewOffset - int64(len(inc.PendingBuffer))
-	var u Update
+	u := Update{Read: inc.NewEntries}
 	for _, o := range inc.NewEntries {
 		f.raws = append(f.raws, raw{o, from})
 		f.apply(&u, f.b.add(o, from))

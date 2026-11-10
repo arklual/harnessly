@@ -189,6 +189,8 @@ type conv struct {
 	// bgOpened: a person asked for this chat's snapshot, so its ended subagents are worth reading even when its agent is
 	// not running; bgDeadRead: they were, once, since the agent stopped.
 	bgOpened, bgDeadRead bool
+	// pane is what the page's right pane reads of the conversation, nil until a page asked for its snapshot (pane.go).
+	pane *paneFeed
 
 	// metaReading is a read of the transcript's word on the effort and the goal off the actor, metaAt when the last
 	// began; launchUltracode: the tab was started on ultracode (a Legacy tab's launch), which the transcript never says.
@@ -737,6 +739,7 @@ func (c *conv) feedUpdate(u feed.Update, live bool, now time.Time) {
 // feedUpdateOf: live says whether the entries may be our messages on their way (the user entries go to the outbox);
 // past, that the update is a transcript read as a whole, whose turns that are over open nothing and end nothing now.
 func (c *conv) feedUpdateOf(u feed.Update, live, past bool, now time.Time) {
+	defer c.paneRead(u)
 	c.promptsOf(u)
 	c.indexUpdate(u)
 	// The user entries first: an entry that is our message goes out carrying its client id.
@@ -1806,7 +1809,7 @@ func (c *conv) snapshot(now time.Time) wire.ConvSnapshot {
 	ts, es, before := c.fd.Snapshot(snapshotTurns)
 	return wire.ConvSnapshot{Turns: ts, Entries: es, BeforeTurnID: before, Queue: c.box.Queue(), Messages: c.box.Messages(now),
 		Questions: c.questions(), Permissions: c.permissions(), Background: c.background(), Shots: slices.Clone(c.shots), Pictures: slices.Clone(c.pics.list), Now: c.nowVal,
-		Agent: c.stamp()}
+		Agent: c.stamp(), Pane: c.paneSnapshot()}
 }
 
 func itoa(n int64) string {

@@ -1730,6 +1730,40 @@ export interface Picture {
   id: string;
   text: string;
 }
+/**
+ * What the tools of the right pane read of a conversation, gathered by its runtime from the read of the transcript
+ * that makes the feed (README 71). On a snapshot it is whole: the links newest first, the newest items oldest first.
+ * On `queue_changed` it is what a read added: `items` go after the ones held, `links` (when sent) take the place of
+ * the list held, and `reset` puts both in the place of everything held. `count` moves whenever the chat did.
+ */
+export interface Pane {
+  count: number;
+  reset?: boolean;
+  links?: PaneLink[];
+  items?: PaneItem[];
+}
+/** A link of the agent's answers; `kind` as the pane names links (artifact, mr, issue, web…), open-ended. */
+export interface PaneLink {
+  url: string;
+  label: string | null;
+  at: Ms;
+  count: number;
+  kind: string;
+}
+/** A line of the transcript with only what a tool of the pane reads; `k` is open-ended, an unknown one is left out. */
+export interface PaneItem {
+  id: string;
+  k: string;
+  at: Ms;
+  tool?: string;
+  use?: string;
+  path?: string;
+  text?: string;
+  cwd?: string;
+  files?: string[];
+  images?: string[];
+  peer?: { to: string; text: string };
+}
 export interface Now {
   turnId: TurnId;
   thought: string | null;
@@ -1806,6 +1840,7 @@ export interface ConvSnapshot {
   pictures?: Picture[]; // named in the messages, the latest last, at most 60; absent when none
   now: Now | null;
   agent?: AgentStamp; // the agent state as the snapshot was taken; absent from a runtime that does not stamp it
+  pane?: Pane; // what the right pane reads of the chat; absent from a runtime that does not gather it
 }
 /**
  * A conversation's agent state with its version, as the conversation's own channel carries it. `rev` is the record's
@@ -1862,7 +1897,8 @@ export type ConvEvent =
   | { type: 'turn_failed'; turn: Turn }
   | { type: 'quota_exhausted'; failure: TerminalFailure }
   // agent: the agent state that changed with it (the channel has no event of its own for the state)
-  | { type: 'queue_changed'; queue: Queue; agent?: AgentStamp }
+  // pane: what a read of the transcript added for the right pane (it has no event of its own either)
+  | { type: 'queue_changed'; queue: Queue; agent?: AgentStamp; pane?: Pane }
   | { type: 'prompt_state'; clientId: ClientId; state: MessageState; rev: number }
   | { type: 'message_upsert'; message: Message }
   | { type: 'background_upsert'; task: BackgroundTask }
@@ -3108,6 +3144,24 @@ const backgroundTask: Decoder<BackgroundTask> = object(
 );
 const shot: Decoder<Shot> = object({ id, name: str, at: ms }, { agent: str });
 const picture: Decoder<Picture> = object({ id, text: str });
+const paneLink: Decoder<PaneLink> = object({ url: id, label: nullable(str), at: ms, count: int, kind: id });
+const paneItem: Decoder<PaneItem> = object(
+  { id, k: id, at: ms },
+  {
+    tool: str,
+    use: str,
+    path: str,
+    text: str,
+    cwd: str,
+    files: array(str),
+    images: array(str),
+    peer: object({ to: str, text: str }),
+  },
+);
+const pane: Decoder<Pane> = object(
+  { count: int },
+  { reset: bool, links: array(paneLink), items: array(paneItem) },
+);
 const nowShape = {
   turnId,
   thought: nullable(str),
@@ -3149,7 +3203,7 @@ const convSnapshot: Decoder<ConvSnapshot> = object(
     background: array(backgroundTask),
     now: nullable(now),
   },
-  { shots: array(shot), pictures: array(picture), agent: agentStamp },
+  { shots: array(shot), pictures: array(picture), agent: agentStamp, pane },
 );
 
 const finishedTurn: Decoder<Turn> = (v, p) => {
@@ -3208,7 +3262,7 @@ const machineEvent: Decoder<MachineEvent> = variants('type', machineEventKinds, 
 });
 const convsEvent: Decoder<ConvsEvent> = variants('type', convsEventKinds);
 const convEvent: Decoder<ConvEvent> = variants('type', convEventKinds, undefined, {
-  queue_changed: { agent: agentStamp },
+  queue_changed: { agent: agentStamp, pane },
 });
 
 const subShape = object(

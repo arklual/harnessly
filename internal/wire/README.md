@@ -786,3 +786,25 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     count alike: within an epoch the page keeps the state of the higher rev, whichever channel brought it, and a stamp
     of another epoch than the welcome's is not applied. A stamp never moves the rev the page holds the record at: the
     record's other fields come only by `convs`. A runtime that sends no `agent` is read as before.
+71. **What the right pane reads of a chat.** The tools of the page's right pane (links and documents, the files and
+    pictures the chat worked with, its words with other agents, its subagents) read `pane`, which the runtime gathers
+    from the same read of the transcript that makes the feed; the page opens no other socket on the conversation for
+    them. A `conv:<id>` snapshot carries `pane: {count, links, items}` whole: the links of the agent's answers in what
+    the feed has read, newest first (at most 200; `{url, label, at, count, kind}`, `kind` as the pane names links:
+    artifact, claude-artifact, mr, issue, gitlab, github, web), and the newest items, oldest first (at most 128, fewer
+    when they weigh more than 48 KiB). An item is a line of the transcript with only what a tool of the pane reads:
+    `{id, k, at}` and, by `k`: `tool` (a call that names a file, runs a shell command, sends files, writes to another
+    agent or starts a subagent: `tool`, `use`, `path`, `text` its one-line summary, `files`, `peer {to, text}`),
+    `result` (the result of a subagent's call: `use`), `notice` (a background task's notice), `user` (a message with
+    pictures, `images`, or other agents' words or uploads in its `text`), `answer` (an answer that embeds pictures:
+    `text` is its Markdown), `patch` (`files`) and `exec` (`text` the command, `cwd`). A text is cut at 16 KiB. A
+    picture the transcript carries whole (`data:`) is not sent. After the snapshot, what a read added rides
+    `queue_changed` as `pane: {count, reset?, links?, items?}` beside the queue as it is (the channel has no event of
+    its own for it, and a page that does not read the field takes the event as the queue it holds, as with `agent`):
+    `items` go after the ones the page holds, `links` (only when the list changed) take the place of its list, and
+    `reset: true` (the transcript was read anew, or one read made more items than a snapshot holds) puts `links` and
+    `items` in the place of everything it holds. `count` is how many lines the read has taken so far and moves with
+    every read that found something: the page takes it as «the chat moved» for what it asks elsewhere. A conversation
+    starts gathering when a page first asks for its snapshot. A runtime that does not gather it (an older one, or
+    `RUNTIME_PANE_FEED=0`) sends no `pane`; only then does the page read the conversation for its pane by itself, over
+    the Legacy timeline socket. No feature names it: a snapshot with `pane` is the sign.

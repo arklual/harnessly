@@ -2225,7 +2225,54 @@
         "shots": {"type": "array", "maxItems": 30, "items": {"$ref": "#/$defs/Shot"}},
         "pictures": {"type": "array", "maxItems": 60, "items": {"$ref": "#/$defs/Picture"}},
         "now": {"oneOf": [{"$ref": "#/$defs/Now"}, {"type": "null"}]},
-        "agent": {"$ref": "#/$defs/AgentStamp"}
+        "agent": {"$ref": "#/$defs/AgentStamp"},
+        "pane": {"$ref": "#/$defs/Pane"}
+      }
+    },
+    "Pane": {
+      "type": "object",
+      "required": ["count"],
+      "additionalProperties": false,
+      "properties": {
+        "count": {"type": "integer", "minimum": 0},
+        "reset": {"type": "boolean"},
+        "links": {"type": "array", "maxItems": 200, "items": {"$ref": "#/$defs/PaneLink"}},
+        "items": {"type": "array", "maxItems": 128, "items": {"$ref": "#/$defs/PaneItem"}}
+      }
+    },
+    "PaneLink": {
+      "type": "object",
+      "required": ["url", "label", "at", "count", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "url": {"type": "string", "minLength": 1},
+        "label": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "at": {"type": "integer", "minimum": 0},
+        "count": {"type": "integer", "minimum": 0},
+        "kind": {"type": "string", "minLength": 1}
+      }
+    },
+    "PaneItem": {
+      "type": "object",
+      "required": ["id", "k", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "k": {"type": "string", "minLength": 1},
+        "at": {"type": "integer", "minimum": 0},
+        "tool": {"type": "string"},
+        "use": {"type": "string"},
+        "path": {"type": "string"},
+        "text": {"type": "string"},
+        "cwd": {"type": "string"},
+        "files": {"type": "array", "items": {"type": "string"}},
+        "images": {"type": "array", "items": {"type": "string"}},
+        "peer": {
+          "type": "object",
+          "required": ["to", "text"],
+          "additionalProperties": false,
+          "properties": {"to": {"type": "string"}, "text": {"type": "string"}}
+        }
       }
     },
     "AgentStamp": {
@@ -2426,7 +2473,8 @@
           "properties": {
             "type": {"const": "queue_changed"},
             "queue": {"$ref": "#/$defs/Queue"},
-            "agent": {"$ref": "#/$defs/AgentStamp"}
+            "agent": {"$ref": "#/$defs/AgentStamp"},
+            "pane": {"$ref": "#/$defs/Pane"}
           }
         },
         {

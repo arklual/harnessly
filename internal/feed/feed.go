@@ -201,6 +201,11 @@ type Update struct {
 	// Events are all of the above as the conversation's channel takes them, in the transcript's order: turn_started,
 	// step, entry_update, and turn_finished of a turn the transcript ended.
 	Events []wire.Event
+	// Read are the source entries the read took, in the transcript's order, for what is gathered from the same read
+	// beside the feed. Whole says they are all the feed holds now (a first read, a transcript read anew), not what
+	// it gained.
+	Read  []*jsvalue.Object
+	Whole bool
 }
 
 // Feed is one conversation's feed. Not safe for concurrent use: the conversation's actor owns it.
@@ -289,7 +294,9 @@ func (f *Feed) loadFrom(c transcript.Chunk) Update {
 	for _, o := range c.Entries {
 		f.raws = append(f.raws, raw{o, -1})
 	}
-	return f.rebuild()
+	u := f.rebuild()
+	u.Read, u.Whole = c.Entries, true
+	return u
 }
 
 // Poll reads what the transcript gained since the last read. The entries' offset is where the read began: their
@@ -309,12 +316,26 @@ func (f *Feed) Poll() Update {
 		return f.Load()
 	}
 	f.size = inc.NewOffset - int64(len(inc.PendingBuffer))
-	var u Update
+	u := Update{Read: inc.NewEntries}
 	for _, o := range inc.NewEntries {
 		f.raws = append(f.raws, raw{o, from})
 		f.apply(&u, f.b.add(o, from))
 	}
 	return u
+}
+
+// Sources are the source entries the feed holds, oldest first: what its reads took, for what starts to be gathered
+// beside the feed after them. Nothing is read from the transcript beyond what a released feed takes back.
+func (f *Feed) Sources() []*jsvalue.Object {
+	if !f.loaded {
+		return nil
+	}
+	f.ensure()
+	out := make([]*jsvalue.Object, len(f.raws))
+	for i, r := range f.raws {
+		out[i] = r.o
+	}
+	return out
 }
 
 // rebuild builds the feed over the raws read, with what the runtime set on it.
