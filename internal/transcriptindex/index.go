@@ -287,7 +287,13 @@ func (s *Sub) Sync(force bool) (st State, partial bool) {
 		tally.Stat()
 		ix.looks.Add(1)
 		if err != nil {
-			ix.reset(f, "gone")
+			if f.ino != 0 {
+				ix.reset(f, "gone")
+			} else {
+				// A file the index never saw is not one that went away: its readers ask again and again while it is
+				// not there, and that is neither counted nor logged.
+				f.forget()
+			}
 			return Gone, false
 		}
 		ino := inode(info)
@@ -311,13 +317,18 @@ func (s *Sub) Sync(force bool) (st State, partial bool) {
 // reset loses every subscriber of a file that is not the one they read: each reads its own start again.
 func (ix *Index) reset(f *file, why string) {
 	ix.resets.Add(1)
+	f.forget()
+	if ix.o.Warn != nil {
+		ix.o.Warn("transcript index: file starts over, its readers read it themselves", "path", f.path, "why", why, "resets", ix.resets.Load())
+	}
+}
+
+// forget loses the file's subscribers and what the index knew of the file. The caller holds f.mu.
+func (f *file) forget() {
 	for _, s := range f.subs {
 		s.lost = true
 	}
 	f.seated, f.offset, f.ino, f.size, f.tail, f.statBy = false, 0, 0, 0, 0, nil
-	if ix.o.Warn != nil {
-		ix.o.Warn("transcript index: file starts over, its readers read it themselves", "path", f.path, "why", why, "resets", ix.resets.Load())
-	}
 }
 
 func (ix *Index) lose(s *Sub, why string, n *atomic.Int64) {

@@ -216,6 +216,40 @@ func TestACutOrReplacedFileLosesItsReaders(t *testing.T) {
 	}
 }
 
+// A transcript that is not there yet is asked for again and again by its readers: that is not a file that went away,
+// so it is not counted. A file that was there and went away is counted once.
+func TestAFileThatWasNeverThereIsNotCounted(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	warned := 0
+	ix := New(Options{Fresh: -1, Warn: func(string, ...any) { warned++ }})
+	var c collector
+	s := ix.Subscribe(path, "c", &c)
+	for i := 0; i < 3; i++ {
+		s.Seat(0, 0)
+		if st, _ := s.Sync(false); st != Gone {
+			t.Fatalf("a file that is not there: %v", st)
+		}
+	}
+	if n := ix.Counters().Resets; n != 0 || warned != 0 {
+		t.Fatalf("resets %d, warned %d", n, warned)
+	}
+	appendTo(t, path, line("user", 0))
+	s.Seat(0, 0)
+	if st, _ := s.Sync(false); st != Fresh || len(c.got) != 1 {
+		t.Fatalf("once it is there: %v %v", st, c.got)
+	}
+	os.Remove(path)
+	for i := 0; i < 3; i++ {
+		if st, _ := s.Sync(false); st != Gone && st != Lost {
+			t.Fatalf("a removed file: %v", st)
+		}
+		s.Seat(0, 0)
+	}
+	if n := ix.Counters().Resets; n != 1 || warned != 1 {
+		t.Fatalf("after it went away: resets %d, warned %d", n, warned)
+	}
+}
+
 // A reader that seats before the index's place is read to from there; the others are not handed a line twice.
 func TestAReaderBehindIsReadToFromItsPlace(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s.jsonl")
