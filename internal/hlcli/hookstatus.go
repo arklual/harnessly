@@ -11,6 +11,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/hookspool"
 	"github.com/ly-solutions/harnessly/internal/safego"
+	"github.com/ly-solutions/harnessly/internal/screen"
 )
 
 const (
@@ -29,6 +30,7 @@ func (c *cli) hookStatus(event string) {
 	var in struct {
 		SessionID        string `json:"session_id"`
 		NotificationType string `json:"notification_type"`
+		Prompt           string `json:"prompt"`
 	}
 	_ = json.Unmarshal(c.hookInput(), &in)
 	now := time.Now
@@ -46,6 +48,11 @@ func (c *cli) hookStatus(event string) {
 	}
 	if event == "notification" && in.NotificationType != "" {
 		body["notificationType"] = in.NotificationType
+	}
+	if hash := screen.MessageHash(in.Prompt); event == "prompt-submit" && hash != "" {
+		// Which prompt the agent took, not its words: the queue confirms the message it typed by this, and a prompt the
+		// person typed in the terminal is not taken for it.
+		body["promptHash"] = hash
 	}
 	if id := hookspool.NewID(); id != "" && session != "" {
 		body["id"] = id

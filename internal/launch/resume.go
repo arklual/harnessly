@@ -1,6 +1,7 @@
 package launch
 
 import (
+	"context"
 	"strings"
 	"sync"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/sleep"
 	"github.com/ly-solutions/harnessly/internal/state"
+	"github.com/ly-solutions/harnessly/internal/typist"
 )
 
 // ResumeTmux is what the startup resume asks of tmux.
@@ -206,7 +208,10 @@ func (s *Starter) sendResume(rc ResumeConfig, t Target) bool {
 	}
 	line, err := s.cfg.Lines.Resume(t.Provider, t.SessionID, t.WorkspaceID, t.Launch)
 	if err == nil {
-		err = rc.Tmux.SendKeysSeparated(t.TmuxSession, agents.ForAnyShell(s.envSource(t.Provider)+line))
+		// The outbox may be typing a queued message into the same pane: the line waits for the pane like any writer.
+		err = typist.Write(context.Background(), rc.Tmux, t.TmuxSession, func(context.Context) error {
+			return rc.Tmux.SendKeysSeparated(t.TmuxSession, agents.ForAnyShell(s.envSource(t.Provider)+line))
+		})
 	}
 	if err != nil {
 		s.log(rc, "error", "resume failed", "session", t.TmuxSession, "err", err.Error())

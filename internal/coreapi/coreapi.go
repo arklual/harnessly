@@ -282,6 +282,7 @@ func (c *Config) ApplyClaudeHook(f map[string]any) {
 		firedAt = &at
 	}
 	ev.AgentSession, _ = f["agentSessionId"].(string)
+	ev.PromptHash, _ = f["promptHash"].(string)
 	c.Keeper.HandleProviderEvent(claude.ProviderID, session, ev, firedAt)
 }
 

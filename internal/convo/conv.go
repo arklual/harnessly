@@ -91,7 +91,9 @@ type conv struct {
 	d           *Deps
 	rec         wire.Conversation
 	box         *outbox.Box
-	fd          *feed.Feed
+	// promptHash is the prompt the prompt-submit hook being applied names, "" outside one or when it named none.
+	promptHash string
+	fd         *feed.Feed
 	// fdUses and fdUsedAt are the feed's reads as last seen and when they last grew (releaseQuietFeed).
 	fdUses   int
 	fdUsedAt time.Time
@@ -274,6 +276,7 @@ func newConv(d *Deps, rec wire.Conversation) *conv {
 	c.summary = rec.Recap
 	c.box = outbox.New(rec.ID, d.Limits, d.Log)
 	c.box.Transcript = func(offset int64, at wire.Ms, text string) (string, bool) { return c.fd.FindUserText(offset, at, text) }
+	c.box.HookConfirms = outbox.ConfirmsByHook(rec.Provider)
 	c.openFeed()
 	return c
 }
@@ -480,7 +483,7 @@ func (c *conv) effects(effects []agentstate.Effect, before wire.AgentState, now 
 		case agentstate.PauseQueue:
 			c.change(c.box.Pause(e.Pause, now), now)
 		case agentstate.PromptSubmitted:
-			c.change(c.box.PromptSubmitted(c.rec.State.TurnID, before.K == wire.StateWorking, now), now)
+			c.change(c.box.PromptSubmittedAs(c.promptHash, c.rec.State.TurnID, before.K == wire.StateWorking, now), now)
 		case agentstate.TurnStarted:
 			c.terminalFailureTurn = ""
 			c.terminalFailures = terminalfailure.NewDetector()
@@ -1573,9 +1576,7 @@ func (c *conv) pumpWith(pane typist.Pane, look *typist.Screen, now time.Time) {
 	c.typing = true
 	session, provider, clock := c.rec.Session, c.rec.Provider, c.d.Clock
 	c.spawn(func() any {
-		unlock := typist.Lock(session)
-		defer unlock()
-		return typist.Type(job.Message, provider, pane, clock)
+		return typist.TypeHeld(session, job.Message, provider, pane, clock)
 	}, func(r any) {
 		c.typing = false
 		now := c.d.Clock.Now()

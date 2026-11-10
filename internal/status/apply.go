@@ -1,6 +1,7 @@
 package status
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/history"
 	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/sockets"
+	"github.com/ly-solutions/harnessly/internal/typist"
 )
 
 type applyOpts struct {
@@ -642,7 +644,8 @@ func (m *Manager) Interrupt(tabID string) bool {
 	if session == "" {
 		return false
 	}
-	_ = m.d.Tmux.SendRawKeys(session, "Escape")
+	// Stop does not wait behind a message being typed: the pane is taken from its writer.
+	_ = typist.WriteNow(session, func(context.Context) error { return m.d.Tmux.SendRawKeys(session, "Escape") })
 	m.Interrupted(session)
 	return true
 }

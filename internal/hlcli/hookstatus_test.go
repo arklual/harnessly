@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/ly-solutions/harnessly/internal/hookspool"
+	"github.com/ly-solutions/harnessly/internal/screen"
 )
 
 func runHook(t *testing.T, env map[string]string, session, stdin string, args ...string) result {
@@ -77,5 +78,27 @@ func TestStatusHookDeliversWhatItWrote(t *testing.T) {
 	if sent["event"] != "notification" || sent["session"] != "hs-pane" || sent["notificationType"] != "permission_prompt" ||
 		sent["agentSessionId"] != "s-1" || sent["id"] != kept["id"] || sent["at"] != kept["at"] {
 		t.Fatalf("sent %v, kept %v", sent, kept)
+	}
+}
+
+// The prompt-submit event names the prompt the agent took by its hash, never by its words; other events name none.
+func TestStatusHookNamesThePromptByItsHash(t *testing.T) {
+	dir := t.TempDir()
+	env := map[string]string{"HARNESSLY_DATA_DIR": dir, "HARNESSLY_SESSION": "hs-tab"}
+	runHook(t, env, "", `{"session_id":"s-1","prompt":"[Image #1] проверь  логи\n"}`, "hook", "status", "prompt-submit")
+	runHook(t, env, "", `{"session_id":"s-1","prompt":"проверь логи"}`, "hook", "status", "stop")
+	events := spoolEvents(t, dir)
+	if len(events) != 2 {
+		t.Fatalf("%v", events)
+	}
+	if hash, _ := events[0]["promptHash"].(string); hash == "" || hash != screen.MessageHash("проверь логи") {
+		t.Fatalf("prompt-submit: %v", events[0])
+	}
+	if _, has := events[1]["promptHash"]; has {
+		t.Fatalf("stop names a prompt: %v", events[1])
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, hookspool.File))
+	if strings.Contains(string(raw), "логи") {
+		t.Fatalf("the spool holds the prompt's words: %s", raw)
 	}
 }

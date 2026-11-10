@@ -27,6 +27,14 @@ import (
 // the machine channel's record. None of it is on the actors' path: the actors ask for it off their goroutines, and
 // the machine channel answers from what it holds.
 
+func init() {
+	// A writer that held a pane past its term lost it: the journal says which pane, for the hang behind it is a fault.
+	typist.OnExpired = func(pane string, held time.Duration) {
+		agent.Log("warn", "v2: a pane's lock was let go for a writer that held it too long", agent.F{K: "session", V: pane},
+			agent.F{K: "heldMs", V: held.Milliseconds()})
+	}
+}
+
 // v2Pane is an agent pane in tmux, typed into the way the Legacy queue types.
 type v2Pane struct {
 	tm      *tmux.Tmux
@@ -34,14 +42,32 @@ type v2Pane struct {
 	// term and tall read a cut dialog with the page's terminal attached; nil term never does.
 	term tmux.Terminal
 	tall *tallCaptures
+	// held is the hold of the pane's lock the keys are bound to (Bind); nil types with no hold.
+	held context.Context
+}
+
+// Bind is the pane for one writer's hold: its keys end with the hold (typist.Binder).
+func (p v2Pane) Bind(held context.Context) typist.Pane {
+	p.held = held
+	return p
+}
+
+func (p v2Pane) keys() tmux.Keys {
+	if p.held == nil {
+		return p.tm.With(context.Background())
+	}
+	return p.tm.With(p.held)
 }
 
 func (p v2Pane) CaptureStyled() (string, bool) { return p.tm.CaptureStyled(p.session) }
 func (p v2Pane) Capture() (string, bool)       { return p.tm.Capture(p.session) }
-func (p v2Pane) Paste(text string) error       { return p.tm.SendBracketedPasteOnly(p.session, text) }
-func (p v2Pane) TypeLine(text string) error    { return p.tm.SendLiteralThenEnter(p.session, text) }
-func (p v2Pane) TypeOnly(text string) error    { return p.tm.SendLiteral(p.session, text) }
-func (p v2Pane) Keys(keys ...string) error     { return p.tm.SendKeySequence(p.session, keys...) }
+func (p v2Pane) Paste(text string) error       { return p.keys().SendBracketedPasteOnly(p.session, text) }
+func (p v2Pane) TypeLine(text string) error    { return p.keys().SendLiteralThenEnter(p.session, text) }
+func (p v2Pane) TypeOnly(text string) error    { return p.keys().SendLiteral(p.session, text) }
+func (p v2Pane) Keys(keys ...string) error     { return p.keys().SendKeySequence(p.session, keys...) }
+
+// Responsive is asked by the typist before the first key of a try (typist.Prober).
+func (p v2Pane) Responsive() error { return p.tm.Responsive(p.session) }
 
 // A permission dialog that does not fit its window gets this much: at 197 columns of command, about 50 lines of it.
 const (
