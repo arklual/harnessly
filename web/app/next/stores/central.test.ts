@@ -13,6 +13,7 @@ import {
   keepsHistory,
   movedKey,
   refreshCentral,
+  remergeCentral,
 } from '@/next/stores/central';
 import { connectionStore } from '@/next/stores/connection';
 import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
@@ -195,6 +196,30 @@ describe('central history', () => {
     // A link that changed asks for the held list to be merged anew.
     await refreshCentral(true);
     expect(conversationsStore.get('tab-1')?.state.k).toBe('stopped');
+  });
+
+  it('draws the list again over stores that were emptied after it came', async () => {
+    // No tag: the list is drawn again whether the cluster names its lists or not.
+    answer(true, ['a'], [chat('tab-1', 'a', 5)]);
+    await refreshCentral();
+    expect(conversationsStore.get('tab-1')?.state.k).toBe('stopped');
+
+    // me names the person on a device that kept nothing of them: the stores are emptied.
+    conversationsStore.delete('tab-1');
+    convsCachedStore.delete('a');
+    remergeCentral();
+    expect(conversationsStore.get('tab-1')?.state.k).toBe('stopped');
+    expect(convsCachedStore.has('a')).toBe(true);
+    expect(page.getPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws nothing again once the list is forgotten', async () => {
+    answer(true, ['a'], [chat('tab-1', 'a', 5)]);
+    await refreshCentral();
+    conversationsStore.delete('tab-1');
+    forgetCentralList();
+    remergeCentral();
+    expect(conversationsStore.has('tab-1')).toBe(false);
   });
 
   it('asks for the whole list again after an answer without a tag', async () => {

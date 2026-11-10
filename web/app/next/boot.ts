@@ -23,6 +23,7 @@ import {
   type MeSource,
   type MeState,
 } from '@/next/stores/me';
+import { forgetCentralList, remergeCentral } from '@/next/stores/central';
 import { connectionStore } from '@/next/stores/connection';
 import { machinesStore, mergeMachines, putMachines, type FleetMachine } from '@/next/stores/machines';
 import { seedLimits } from '@/next/bindings/use-limits';
@@ -160,6 +161,8 @@ const signOut = (me: MeState): BootState => {
   persistence?.stop();
   persistence = null;
   clearPersonData();
+  // The list was this person's: whoever signs in next is not shown it.
+  forgetCentralList();
   meStore.set(me);
   return set({ k: 'signed-out' });
 };
@@ -176,6 +179,8 @@ async function adopt(me: Extract<MeState, { k: 'ready' }>, openKV: (person: stri
     meStore.set(me);
     persistence = startPersistence(openKV(person), { person });
     await withinCacheWait(persistence.ready);
+    // The hub's list of the chats may have come before me did: it is drawn again over the emptied stores.
+    remergeCentral();
   }
   writeHint(person);
   stopOutbox = startOutbox();
