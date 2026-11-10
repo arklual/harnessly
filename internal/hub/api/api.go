@@ -37,6 +37,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/link"
 	"github.com/ly-solutions/harnessly/internal/hub/machines"
 	"github.com/ly-solutions/harnessly/internal/hub/mail"
+	"github.com/ly-solutions/harnessly/internal/hub/metrics"
 	"github.com/ly-solutions/harnessly/internal/hub/migration"
 	"github.com/ly-solutions/harnessly/internal/hub/mrsource"
 	"github.com/ly-solutions/harnessly/internal/hub/orgs"
@@ -110,6 +111,9 @@ type Hub struct {
 	// Internal serves what the hub's replicas say to one another (HUB_REPLICAS); nil without them. It gets a listener
 	// of its own (HUB_REPLICA_LISTEN) and is never mounted on Handler.
 	Internal http.Handler
+	// Metrics serves the hub's numbers at /metrics in the Prometheus text format, unauthenticated. It gets a listener
+	// of its own (HUB_METRICS_LISTEN) and is never mounted on Handler.
+	Metrics http.Handler
 
 	Auth      *auth.Service
 	Spaces    *spaces.Service
@@ -564,7 +568,33 @@ func New(o Options) (*Hub, error) {
 		secured.ServeHTTP(w, r)
 	})
 	h.Handler = underBase(cfg.BasePath, recoverer(log, accessLog(log, h.Auth.ClientIP, guarded)))
+	h.Metrics = recoverer(log, metrics.Handler(h.collectMetrics))
 	return h, nil
+}
+
+// collectMetrics writes the gauges read from the hub's state at the moment of a scrape.
+func (h *Hub) collectMetrics(w *metrics.Writer) {
+	st := h.Registry.Stats()
+	w.Gauge("links", "Agent links this hub process holds.", float64(st.Links))
+	w.Gauge("tunnels_open", "Tunnels to machines open over the links.", float64(st.Tunnels))
+	w.Gauge("machine_calls_pending", "Requests to agents waiting for an answer.", float64(st.Calls))
+	const queueHelp = "Events of machines read and not handled yet, by queue (bulk: frames of the chats' history)."
+	w.Gauge("link_event_queue_length", queueHelp, float64(st.Events), "queue", "events")
+	w.Gauge("link_event_queue_length", queueHelp, float64(st.Bulk), "queue", "bulk")
+	const oldestHelp = "Age of the oldest event of machines read and not handled yet, by queue, in seconds."
+	w.Gauge("link_event_queue_oldest_seconds", oldestHelp, st.OldestEvent.Seconds(), "queue", "events")
+	w.Gauge("link_event_queue_oldest_seconds", oldestHelp, st.OldestBulk.Seconds(), "queue", "bulk")
+	// The frames of the chats' history are the bulk queue: its oldest frame is how far the hub's copy is behind what
+	// it was sent.
+	w.Gauge("history_lag_seconds", "Age of the oldest history frame the hub has read and not stored yet, in seconds.", st.OldestBulk.Seconds())
+	var usageLag time.Duration
+	var usageWaiting int
+	if h.Ingest != nil {
+		usageLag, usageWaiting = h.Ingest.Lag()
+	}
+	w.Gauge("usage_lag_seconds", "Longest wait of a machine's spend the hub was told of and has not stored yet, in seconds.", usageLag.Seconds())
+	w.Gauge("usage_machines_waiting", "Machines whose spend the hub was told of and has not stored yet.", float64(usageWaiting))
+	w.Counter("background_panics_total", "Panics of background work held since the hub started.", float64(safego.Panics()))
 }
 
 func (h *Hub) healthz(w http.ResponseWriter, r *http.Request) {

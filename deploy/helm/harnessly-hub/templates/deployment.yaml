@@ -31,6 +31,12 @@ spec:
         {{- if not .Values.existingSecret }}
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
         {{- end }}
+        {{- if .Values.metrics.enabled }}
+        # The convention of a Prometheus that finds pods by annotation; one that uses ServiceMonitors ignores them.
+        prometheus.io/scrape: "true"
+        prometheus.io/port: {{ .Values.metrics.port | quote }}
+        prometheus.io/path: /metrics
+        {{- end }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -62,6 +68,11 @@ spec:
             {{- if include "hub.multi" . }}
             - name: replica
               containerPort: 8041
+              protocol: TCP
+            {{- end }}
+            {{- if .Values.metrics.enabled }}
+            - name: metrics
+              containerPort: {{ .Values.metrics.port }}
               protocol: TCP
             {{- end }}
           env:
@@ -222,6 +233,11 @@ spec:
                   key: password
             - name: HUB_DATABASE_URL
               value: "postgres://harnessly:$(POSTGRES_PASSWORD)@{{ include "hub.postgresName" . }}:5432/harnessly?sslmode=disable"
+            {{- end }}
+            {{- if .Values.metrics.enabled }}
+            # A listener of its own: /metrics is served without sign-in and is on no Service and no Ingress.
+            - name: HUB_METRICS_LISTEN
+              value: "0.0.0.0:{{ .Values.metrics.port }}"
             {{- end }}
             {{- if include "hub.multi" . }}
             - name: HUB_REPLICAS

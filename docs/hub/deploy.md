@@ -189,6 +189,7 @@ secret; it exits with 2 and every problem it found when the settings are wrong. 
 | --- | --- | --- |
 | `HUB_PUBLIC_URL` | — (required) | The address people use, `http(s)://host[:port][/path]`. What providers call back, what machines dial, what cookies are bound to. `https` makes cookies `Secure` and `__Host-` prefixed (`__Secure-` under a path). A path means the hub sits under it behind a proxy: [proxy.md](proxy.md) |
 | `HUB_LISTEN` | `0.0.0.0:8040` | Where the hub listens |
+| `HUB_METRICS_LISTEN` | empty (`0.0.0.0:8042` in the chart) | Where `/metrics` is served in the Prometheus text format (`harnessly_hub_*`: agent links, tunnels, event queues, the lag of the chats' copy and of the spend, requests by route group and status class, held panics). A listener of its own, never `HUB_LISTEN`: the numbers are served without sign-in, so let only the collector reach the port. Empty: no metrics |
 | `HUB_DATA_DIR` | `/var/lib/harnessly-hub` | The SQLite file and, unless `HUB_SECRET_KEY` is set, `secret_key`: what the spaces' SSH keys are sealed with |
 | `HUB_DATABASE_URL` | SQLite in the data folder | `sqlite:///path` or `postgres://user:pass@host/db` |
 | `HUB_DB_SCHEMA` | not set | Postgres schema for the hub's tables instead of `public` ([migrations](migrations.md)) |
