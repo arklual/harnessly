@@ -185,6 +185,12 @@ func (s *Service) moveStatus(w http.ResponseWriter, r *http.Request, u store.Use
 		writeMoveFail(w, failBadReq)
 		return
 	}
+	if s.reg.Get(src.m.ID) == nil {
+		// A machine that is off remembers nothing, but its chat can still go on from the snapshot (HRN-1115): the menu is
+		// offered where the person could continue it at all, the targets then say where.
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"enabled": s.resumeFrom(r.Context(), u, src), "moved": nil, "offline": true})
+		return
+	}
 	var st struct {
 		Moved *struct {
 			MachineID      string `json:"machineId"`
@@ -239,6 +245,10 @@ func (s *Service) moveTargets(w http.ResponseWriter, r *http.Request, u store.Us
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), moveProbeTime)
 	defer cancel()
+	if s.reg.Get(src.m.ID) == nil {
+		s.moveResumeTargets(ctx, w, r, u, src)
+		return
+	}
 	var d struct {
 		Project    *json.RawMessage `json:"project"`
 		Clean      bool             `json:"clean"`
@@ -282,6 +292,52 @@ func (s *Service) moveTargets(w http.ResponseWriter, r *http.Request, u store.Us
 	}
 	wg.Wait()
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"source": source, "targets": targets})
+}
+
+// moveResumeTargets is where the chat of a machine that is off can go on from its snapshot (flag chat.resume,
+// HRN-1115): the person's own machines that are up and for which resumeOn would say yes. The source is not asked (it
+// does not answer), so its fields are only what is known: nothing about its folder. A source the snapshot is not the
+// person's, or without the flag, is refused as it always was.
+func (s *Service) moveResumeTargets(ctx context.Context, w http.ResponseWriter, r *http.Request, u store.User, src moveSide) {
+	if !s.resumeFrom(ctx, u, src) {
+		writeMoveFail(w, offlineFail(src.m))
+		return
+	}
+	list, err := s.fleet(ctx, u.ID, false)
+	if err != nil {
+		if errors.Is(err, errFleetOff) {
+			writeMoveFail(w, failOff)
+			return
+		}
+		s.fail(w, r, err)
+		return
+	}
+	var rest []moveSide
+	var names []FleetMachine
+	for _, f := range list {
+		if f.ID == src.m.ID || !f.Online {
+			continue
+		}
+		dst, fail := s.moveAdmit(ctx, u.ID, f.ID, failNoRight)
+		if fail != nil || !s.resumeOn(ctx, u, src, dst) {
+			continue
+		}
+		rest, names = append(rest, dst), append(names, f)
+	}
+	targets := make([]moveTarget, len(rest))
+	var wg sync.WaitGroup
+	for i := range rest {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			targets[i] = s.probeTarget(ctx, u, names[i], nil)
+		}()
+	}
+	wg.Wait()
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"source":  map[string]any{"ok": true, "project": false, "dirty": false, "busy": false, "offline": true, "fromSnapshot": true},
+		"targets": targets,
+	})
 }
 
 // probeTarget asks a machine of the fleet what it would need to take the chat.
@@ -428,10 +484,13 @@ func (s *Service) moveRun(w http.ResponseWriter, r *http.Request, u store.User) 
 // chat.resume, HRN-1040): only between two machines of the person themselves. A machine the person merely
 // administers is never a side: its snapshots are another person's.
 func (s *Service) resumeOn(ctx context.Context, u store.User, src, dst moveSide) bool {
-	if s.gate == nil || u.ID == "" || src.m.CreatedBy != u.ID || dst.m.CreatedBy != u.ID {
-		return false
-	}
-	return s.gate.On(ctx, store.OrgKey(src.sp), features.ChatResume) && s.gate.On(ctx, store.OrgKey(dst.sp), features.ChatResume)
+	return s.resumeFrom(ctx, u, src) && dst.m.CreatedBy == u.ID && s.gate.On(ctx, store.OrgKey(dst.sp), features.ChatResume)
+}
+
+// resumeFrom says whether the person may continue chats of this machine from its snapshots at all: the machine is
+// theirs and its organization has the flag.
+func (s *Service) resumeFrom(ctx context.Context, u store.User, src moveSide) bool {
+	return s.gate != nil && u.ID != "" && src.m.CreatedBy == u.ID && s.gate.On(ctx, store.OrgKey(src.sp), features.ChatResume)
 }
 
 // moveResume continues the chat on the target from the snapshot its machine left in the person's resume room. The

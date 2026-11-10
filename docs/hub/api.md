@@ -372,7 +372,11 @@ import is discarded and the chat stays where it was.
 
 With `chat.resume` on for both machines' organizations, a move from a machine that is off between two machines the
 person made goes on from the chat's snapshot instead of answering `machine_offline`: the hub asks only the target, the
-answer adds `fromSnapshot: true`, and the source is not sealed ([resume.md](resume.md)).
+answer adds `fromSnapshot: true`, and the source is not sealed ([resume.md](resume.md)). The web asks for the choices
+first: with the source off and the flag on for its organization (machine made by the person), `status` answers
+`{enabled: true, moved: null, offline: true}` and `targets` answers `source: {ok: true, project: false, dirty: false,
+busy: false, offline: true, fromSnapshot: true}` with only the person's own machines that are up; without the flag or
+for someone else's machine `targets` answers 409 `machine_offline` / 404 as before.
 
 ### Machines
 
