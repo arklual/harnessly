@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const page = vi.hoisted(() => ({ getPage: vi.fn() }));
-vi.mock('@/next/core/net/http', () => ({ getPage: page.getPage }));
+// The list is asked by a conditional GET; the fake answers both kinds of request.
+vi.mock('@/next/core/net/http', () => ({ getPage: page.getPage, getPageIfChanged: page.getPage }));
 vi.mock('@/next/core/net/machine', () => ({ gatewayPath: (p: string) => `/agents/api/x${p}` }));
 
 import {
   asOffline,
   centralStore,
+  forgetCentralList,
   isMachineOff,
   keepsHistory,
   movedKey,
@@ -40,6 +42,7 @@ const answer = (enabled: boolean, off: string[], conversations: Conversation[]) 
 describe('central history', () => {
   beforeEach(() => {
     page.getPage.mockReset();
+    forgetCentralList();
     centralStore.set({ enabled: false, off: new Set(), moved: new Set(), names: new Map(), on: new Set() });
     for (const id of [...conversationsStore.keys()]) conversationsStore.delete(id);
     for (const m of [...connectionStore.keys()]) connectionStore.delete(m);
@@ -166,5 +169,41 @@ describe('central history', () => {
     answer(false, [], []);
     await refreshCentral();
     expect(keepsHistory('a')).toBe(false);
+  });
+
+  it('names the list it holds and applies nothing when the cluster says it has not changed', async () => {
+    page.getPage.mockResolvedValue({
+      ok: true,
+      tag: 'W/"v1"',
+      value: {
+        enabled: true,
+        machines: [{ id: 'a', name: 'a', state: 'offline' }],
+        conversations: [chat('tab-1', 'a', 5)],
+      },
+    });
+    await refreshCentral();
+    expect(page.getPage.mock.calls[0]?.[3]).toBeNull();
+    expect(conversationsStore.get('tab-1')?.state.k).toBe('stopped');
+
+    // The page changes the chat; an unchanged list does not put the copy back over it.
+    conversationsStore.delete('tab-1');
+    page.getPage.mockResolvedValue({ same: true });
+    await refreshCentral();
+    expect(page.getPage.mock.calls[1]?.[3]).toBe('W/"v1"');
+    expect(conversationsStore.has('tab-1')).toBe(false);
+
+    // A link that changed asks for the held list to be merged anew.
+    await refreshCentral(true);
+    expect(conversationsStore.get('tab-1')?.state.k).toBe('stopped');
+  });
+
+  it('asks for the whole list again after an answer without a tag', async () => {
+    const value = { enabled: true, machines: [], conversations: [] };
+    page.getPage.mockResolvedValue({ ok: true, tag: 'W/"v1"', value });
+    await refreshCentral();
+    page.getPage.mockResolvedValue({ ok: true, tag: null, value });
+    await refreshCentral();
+    await refreshCentral();
+    expect(page.getPage.mock.calls.map((c) => c[3])).toEqual([null, 'W/"v1"', null]);
   });
 });
