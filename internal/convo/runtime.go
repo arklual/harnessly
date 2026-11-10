@@ -247,10 +247,16 @@ func (r *Runtime) restore(f convFile) {
 		p := f.Permissions[i]
 		c.addGate(&gate{p: &p})
 	}
+	atRest := c.wakeAtRest(f.Rest)
 	a := r.add(c)
 	_ = r.on(a, func(c *conv, now time.Time) { // a fresh mailbox is not full
-		// Every conversation reads its transcript's tail at a start: a few at a time, and each lets go of it after, so
-		// a machine of hundreds of chats does not hold them all at once (HRN-901: 10 GB at a start, 3 GB after).
+		if atRest {
+			// A stopped conversation whose transcript did not change reads nothing: it holds no place of the few.
+			c.restarted(now)
+			return
+		}
+		// Any other conversation reads its transcript's tail at a start: a few at a time, and each lets go of it after,
+		// so a machine of hundreds of chats does not hold them all at once (HRN-901: 10 GB at a start, 3 GB after).
 		r.restartLoads <- struct{}{}
 		defer func() { <-r.restartLoads }()
 		c.restarted(now)
@@ -276,10 +282,13 @@ func (c *conv) restarted(now time.Time) {
 		c.input(agentstate.Input{K: agentstate.Restart}, now)
 	}
 	c.cutAtRestart(was, now)
-	c.feedUpdate(c.fd.Load(), false, now) // bounded with the others by r.restartLoads around restarted (HRN-901)
-	for _, m := range c.box.Messages(now) {
-		if m.State.EntryID != nil {
-			c.fd.SetClientID(*m.State.EntryID, m.ClientID)
+	if !c.unread {
+		// A conversation that came back at rest (wakeAtRest) has its feed where it stood, with the client ids it held.
+		c.feedUpdate(c.fd.Load(), false, now) // bounded with the others by r.restartLoads around restarted (HRN-901)
+		for _, m := range c.box.Messages(now) {
+			if m.State.EntryID != nil {
+				c.fd.SetClientID(*m.State.EntryID, m.ClientID)
+			}
 		}
 	}
 	var look *typist.Screen
@@ -730,7 +739,7 @@ func (c *conv) file() convFile {
 	return convFile{Conv: c.rec, Session: c.rec.Session, TranscriptPath: c.rec.TranscriptPath,
 		AgentSessionID: c.rec.AgentSessionID, HandoffArtifact: c.handoffArtifact,
 		HandoffArtifactClientID: c.handoffArtifactClientID, Outbox: c.box.State(), Questions: c.questions(), Permissions: c.permissions(),
-		DeletedAt: c.deletedAt, Rewinds: c.rewinds, Left: c.left}
+		DeletedAt: c.deletedAt, Rewinds: c.rewinds, Left: c.left, Rest: c.rest()}
 }
 
 // save writes the conversation when it changed, at most every SaveEvery; a conversation deleted longer than

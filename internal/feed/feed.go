@@ -36,6 +36,15 @@ type windowed interface {
 	BeforeWindow(beforeByte, window int64, max int) transcript.Chunk
 }
 
+// seated is a Source whose place for Since can be written down and set again without a read: what lets a feed at rest
+// come back after a restart of the runtime with its transcript unread (Restore).
+type seated interface {
+	// AtRest says Since from the source's place needs nothing the source holds beyond that place.
+	AtRest() bool
+	// Seat sets where Since goes on from.
+	Seat(offset int64)
+}
+
 // ClaudeSource reads a Claude Code transcript.
 type ClaudeSource struct {
 	Path    string
@@ -64,6 +73,14 @@ func (s *ClaudeSource) BeforeWindow(beforeByte, window int64, max int) transcrip
 	return transcript.ReadBeforeBytes(s.Path, beforeByte, window, max)
 }
 
+// AtRest says a read that starts at the source's place with nothing held reads what this one would.
+func (s *ClaudeSource) AtRest() bool { return s.pending == "" && !s.carry.Open() }
+
+// Seat makes Since go on from offset with nothing held.
+func (s *ClaudeSource) Seat(offset int64) {
+	s.offset, s.pending, s.carry = offset, "", transcript.Carry{}
+}
+
 func (s *ClaudeSource) Since() transcript.Incremental {
 	inc := transcript.ParseIncrementalCarry(s.Path, s.offset, s.pending, s.carry)
 	s.offset, s.pending, s.carry = inc.NewOffset, inc.PendingBuffer, inc.Carry
@@ -90,6 +107,10 @@ func (s *CodexSource) Before(beforeByte int64, max int) transcript.Chunk {
 }
 
 func (s *CodexSource) Since() transcript.Incremental { return s.parser().ParseIncremental() }
+
+func (s *CodexSource) AtRest() bool { return s.p != nil && s.p.AtRest() }
+
+func (s *CodexSource) Seat(offset int64) { s.parser().Seat(offset) }
 
 // TailEntries is how many timeline entries the first read takes from the end at most; older ones come page by page.
 const TailEntries = 2000

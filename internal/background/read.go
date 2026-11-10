@@ -134,14 +134,21 @@ func (r *Reader) advance(path string, c *cursor) ([]Task, []Ended) {
 		start = bytes.IndexByte(chunk, '\n') + 1 // the tail starts inside a line
 	}
 	complete := bytes.LastIndexByte(chunk, '\n') + 1
-	if complete > start {
-		var lines []string
-		for _, l := range strings.Split(strings.ToValidUTF8(string(chunk[start:complete]), "�"), "\n") {
-			if l != "" {
-				lines = append(lines, l)
-			}
+	// One line at a time: the chunk is megabytes, and a copy of it as text, another made valid and a slice of its
+	// lines were three more of them held at once for every transcript read cold.
+	one := make([]string, 1)
+	for rest := chunk[start:max(start, complete)]; len(rest) > 0; {
+		line := rest
+		if i := bytes.IndexByte(rest, '\n'); i >= 0 {
+			line, rest = rest[:i], rest[i+1:]
+		} else {
+			rest = nil
 		}
-		c.scan.lines(lines, now)
+		if len(line) == 0 {
+			continue
+		}
+		one[0] = strings.ToValidUTF8(string(line), "�")
+		c.scan.lines(one, now)
 	}
 	c.offset += int64(complete)
 	c.mtime, c.size = st.ModTime(), st.Size()

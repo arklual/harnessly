@@ -29,6 +29,11 @@ func (c *conv) watchMeta(now time.Time) {
 	if c.metaReading || now.Sub(c.metaAt) < metaEvery {
 		return
 	}
+	if c.asleep() {
+		// The record holds what the transcript said when the conversation stopped; the pictures are read when a page
+		// opens it.
+		return
+	}
 	c.metaReading, c.metaAt = true, now
 	meta, pics, path := c.d.Meta, c.d.Shots, c.rec.TranscriptPath
 	// A conversation at rest whose transcript and subagents folder did not change has nothing new to say. Every

@@ -416,7 +416,14 @@ func readSame(path string, seen fs.FileInfo, max int64) ([]byte, error) {
 	if !os.SameFile(fi, seen) || !fi.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s changed while it was opened", path)
 	}
-	return io.ReadAll(io.LimitReader(f, max+1))
+	// One buffer of the file's size, a byte more than may be kept: a file over the limit, or one that grew since the
+	// look, still shows as such. ReadAll would grow its buffer by copying it, several times for megabytes.
+	buf := make([]byte, min(fi.Size(), max)+1)
+	n, err := io.ReadFull(f, buf)
+	if err == io.EOF || err == io.ErrUnexpectedEOF {
+		err = nil
+	}
+	return buf[:n], err
 }
 
 func storeCode(err error, otherwise string) string {

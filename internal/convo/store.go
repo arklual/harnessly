@@ -56,6 +56,8 @@ type convFile struct {
 	DeletedAt               wire.Ms           `json:"deletedAt"`
 	Rewinds                 []rewindRec       `json:"rewinds,omitempty"`
 	Left                    []string          `json:"left,omitempty"`
+	// Rest is what a conversation at rest read out of its transcript, tied to the file (rest.go).
+	Rest *restFile `json:"rest,omitempty"`
 }
 
 func (s *Store) convPath(id string) string { return filepath.Join(s.dir, "convs", id+".json") }

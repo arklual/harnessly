@@ -120,13 +120,14 @@ func (s *Starter) ResumeTargets(rc ResumeConfig) []Target {
 			if sid == "" {
 				continue
 			}
-			var last *float64
-			if rc.LastActivity != nil {
-				last = rc.LastActivity(provider, sid)
-			}
 			cliState := tab.String("cliState")
 			if st, ok := remembered[tab.String("id")]; ok {
 				cliState = st
+			}
+			// The last activity is read off the transcript: only for a tab it can decide for.
+			var last *float64
+			if rc.LastActivity != nil && sleep.ResumeNeedsActivity(cliState, rc.Sleep) {
+				last = rc.LastActivity(provider, sid)
 			}
 			if !sleep.ShouldResumeAtStartup(cliState, last, now, rc.Sleep) {
 				skipped++

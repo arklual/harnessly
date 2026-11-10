@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
@@ -33,8 +34,77 @@ var aiTitleRe = regexp.MustCompile(`"type":"ai-title","aiTitle":"((?:[^"\\]|\\.)
 
 // Headlines reads transcript headlines, each file's bytes once: a call reads only what was appended since the last.
 type Headlines struct {
-	mu    sync.Mutex
-	cache map[string]headlineScan
+	// File, when set, keeps the headlines over a restart of the runtime: a transcript whose headline is known and
+	// that did not grow is not read again by the first list after a start.
+	File string
+
+	mu      sync.Mutex
+	cache   map[string]headlineScan
+	loaded  bool
+	dirty   bool
+	savedAt time.Time
+}
+
+// headlinesSaveEvery is how often, at most, the headlines are written to File.
+const headlinesSaveEvery = 5 * time.Second
+
+// keptHeadline is a headline as File holds it.
+type keptHeadline struct {
+	Scanned      int64    `json:"scanned"`
+	Title        *string  `json:"title,omitempty"`
+	LastPromptAt *float64 `json:"lastPromptAt,omitempty"`
+}
+
+// load reads File once. Called with the lock held.
+func (h *Headlines) load() {
+	if h.loaded {
+		return
+	}
+	h.loaded = true
+	if h.cache == nil {
+		h.cache = map[string]headlineScan{}
+	}
+	if h.File == "" {
+		return
+	}
+	raw, err := os.ReadFile(h.File)
+	if err != nil {
+		return
+	}
+	var kept map[string]keptHeadline
+	if json.Unmarshal(raw, &kept) != nil {
+		return
+	}
+	for path, k := range kept {
+		h.cache[path] = headlineScan{scanned: k.Scanned, Headline: Headline{Title: k.Title, LastPromptAt: k.LastPromptAt}}
+	}
+}
+
+// save writes File when the headlines changed, at most every headlinesSaveEvery. Called with the lock held.
+func (h *Headlines) save(force bool) {
+	if h.File == "" || !h.dirty || !force && time.Since(h.savedAt) < headlinesSaveEvery {
+		return
+	}
+	kept := make(map[string]keptHeadline, len(h.cache))
+	for path, s := range h.cache {
+		kept[path] = keptHeadline{Scanned: s.scanned, Title: s.Title, LastPromptAt: s.LastPromptAt}
+	}
+	h.dirty, h.savedAt = false, time.Now()
+	raw, err := json.Marshal(kept)
+	if err != nil {
+		return
+	}
+	tmp := h.File + ".tmp"
+	if os.WriteFile(tmp, raw, 0o600) == nil {
+		_ = os.Rename(tmp, h.File)
+	}
+}
+
+// Flush writes the headlines read so far to File.
+func (h *Headlines) Flush() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.save(true)
 }
 
 var harnessNotices = []string{"[Cross-session idle notice]", "[Cross-session delivery notice]", "Another Claude session sent a message:"}
@@ -169,10 +239,9 @@ func (h *Headlines) Read(path string) Headline {
 	}
 	size := st.Size()
 	h.mu.Lock()
-	if h.cache == nil {
-		h.cache = map[string]headlineScan{}
-	}
+	h.load()
 	prev := h.cache[path]
+	h.save(false)
 	h.mu.Unlock()
 	if size < prev.scanned {
 		prev = headlineScan{}
@@ -229,6 +298,8 @@ func (h *Headlines) Read(path string) Headline {
 	out := Headline{Title: or(newer.Title, prev.Title), LastPromptAt: or(newer.LastPromptAt, prev.LastPromptAt)}
 	h.mu.Lock()
 	h.cache[path] = headlineScan{scanned: max(scannedTo, prev.scanned), Headline: out}
+	h.dirty = true
+	h.save(false)
 	h.mu.Unlock()
 	return out
 }

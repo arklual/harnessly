@@ -38,6 +38,16 @@ func (p *CodexParser) Path() string { return p.path }
 // Offset is where the next incremental read starts.
 func (p *CodexParser) Offset() int64 { return p.lastOffset }
 
+// AtRest says the parser holds nothing the lines after its offset depend on: no line half written, no call still
+// running.
+func (p *CodexParser) AtRest() bool { return p.pending == "" && len(p.state.inFlight) == 0 }
+
+// Seat makes the next incremental read start at offset with nothing held, as a parser that was at rest there.
+func (p *CodexParser) Seat(offset int64) {
+	p.Reset()
+	p.lastOffset = offset
+}
+
 func (p *CodexParser) Reset() {
 	p.lastOffset = 0
 	p.pending = ""

@@ -183,6 +183,12 @@ func newResumeConfig(home string, tm launch.ResumeTmux, installed func(string) (
 			if path == "" {
 				return nil
 			}
+			if st, err := os.Stat(path); err == nil && rules.ResumeRecentMs > 0 {
+				// No line of a transcript is newer than its file: one not written within the window is not read.
+				if ms := float64(st.ModTime().UnixNano()) / 1e6; float64(time.Now().UnixMilli())-ms >= rules.ResumeRecentMs {
+					return &ms
+				}
+			}
 			return activity.At(path)
 		},
 		Sleep:     rules,
@@ -220,7 +226,7 @@ func (c *core) launchRoutes(f *gate.Gate, d deps, isMachineAgent func(*http.Requ
 		deps.Agents = nil
 	}
 	l := &layoutapi.Launch{
-		Starter: c.launcher, Inbox: c.inbox, Headlines: &launch.Headlines{}, MachineAgent: isMachineAgent,
+		Starter: c.launcher, Inbox: c.inbox, Headlines: &launch.Headlines{File: filepath.Join(c.cfg.DataDir, "headlines.json")}, MachineAgent: isMachineAgent,
 		SessionCreated: func(s string) int64 { return c.cfg.Tmux.PaneDetail(s).SessionCreated },
 		CodexArgs: func(ws, resume string, l *agents.Launch) (codex.Start, error) {
 			if c.agents == nil {
