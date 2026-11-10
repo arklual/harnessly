@@ -28,11 +28,13 @@ import (
 	"github.com/ly-solutions/harnessly/internal/envsetup"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/integrations"
+	"github.com/ly-solutions/harnessly/internal/journal"
 	"github.com/ly-solutions/harnessly/internal/limits"
 	"github.com/ly-solutions/harnessly/internal/preflight"
 	"github.com/ly-solutions/harnessly/internal/providers"
 	"github.com/ly-solutions/harnessly/internal/selfupdate"
 	"github.com/ly-solutions/harnessly/internal/storelink"
+	"github.com/ly-solutions/harnessly/internal/telemetry"
 	"github.com/ly-solutions/harnessly/internal/terminal"
 	"github.com/ly-solutions/harnessly/internal/tmux"
 	"github.com/ly-solutions/harnessly/internal/updatecheck"
@@ -134,6 +136,8 @@ type runtimeGate struct {
 	envSetup []*envsetup.Runner
 	// library is the folder of the Sinopia library, store the store it syncs with (nil: none, docs/hub/store.md).
 	library func() string
+	// kits is the folder of the UI kits (published versions), synced with the store's kits collection (HRN-1021).
+	kits func() string
 	// revisions makes the store's revisions the Sinopia library's history (HRN-880).
 	revisions func(design.Revisions)
 	store     *storelink.Link
@@ -218,6 +222,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	if cfg.Standalone() {
 		ref.c.cfg.WorkspacePrompts = workspacePrompts()
 		ref.c.cfg.Telemetry = mismatchTelemetry(configFile)
+		exportJournal(journal.Default(), ref.c.cfg.Telemetry)
 	}
 
 	// A page session: the cookie the cluster gateway (or the machine agent) signs with the pair's secret.
@@ -511,6 +516,8 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(basepkgRoutes(d)...)
 	f.Add(connectionRoutes(d)...)
 	f.Add(mcpRoutes(d)...)
+	f.Add(journalRoutes(d)...)
+	f.Add(uiEventRoutes(d, func() *telemetry.Queue { return ref.c.cfg.Telemetry })...)
 	f.Add(appRoutes(d, ref.c)...)
 	f.Add(v2Routes(d, ref.c)...)
 	if w := webConfigFromEnv(cfg.Standalone()); w != nil {
@@ -526,6 +533,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	}
 	rg := &runtimeGate{Gate: f, terms: terms, browser: remoteBrowser, agentBrowser: agentBrowser, core: ref, tmux: tm, home: home, self: self,
 		envSetup: setupRunners, library: func() string { return designAPI(d).L.Root() },
+		kits:      func() string { return designAPI(d).L.KitsDir() },
 		revisions: func(r design.Revisions) { designAPI(d).L.UseRevisions(r) }}
 	if checkOn {
 		rg.update = checker
@@ -574,6 +582,8 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
+	// The apps' permissions, off unless RUNTIME_APPS_PERMISSIONS=on (HRN-1022, internal/apps permissions.go).
+	apps.PermissionsFromEnv()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	profileOnSignal(filepath.Join(cfg.DataDir, "debug"))
@@ -605,6 +615,10 @@ func run(ctx context.Context, cfg gate.Config) error {
 		defer alone.stop()
 		alone.files(port, nil)
 	}
+	// The journal first: the routes built next write to it (HRN-976).
+	if jl := openJournal(cfg.DataDir); jl != nil {
+		defer jl.Close()
+	}
 	f, err := build(cfg)
 	if err != nil {
 		_ = ln.Close()
@@ -630,6 +644,8 @@ func run(ctx context.Context, cfg gate.Config) error {
 	}
 	terms := f.terms
 	var confined http.Handler = confineAgentToken(&gate.CLIToken{DataDir: cfg.DataDir, Headers: strings.Split(env("RUNTIME_CLI_TOKEN_HEADERS", "x-cli-token"), ",")}, f)
+	// Every request of the runtime passes the journal (HRN-976): a failure, a change or a slow read is a line of it.
+	confined = journal.HTTP(confined, journal.HTTPOptions{Quiet: journalQuiet})
 	handler := confined
 	if cfg.Standalone() {
 		handler = standaloneSlots.mount(apiAlias(appBase(), confined))

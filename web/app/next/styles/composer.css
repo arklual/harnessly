@@ -1003,6 +1003,15 @@
   font-size: var(--hx-text-sm);
   color: var(--hx-fg-2);
 }
+/* Who wrote a row that is not the person's: another agent's machine and chat, quieter than the words after it. */
+.hx-queue__from {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 6px;
+  color: var(--hx-fg-3);
+  vertical-align: bottom;
+}
 .hx-queue__note {
   flex: 0 1 auto;
   min-width: 0;

@@ -2630,6 +2630,38 @@
         "machine_id"
       ]
     },
+    "machine_cards": {
+      "columns": [
+        {
+          "name": "machine_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "runtime",
+          "type": "text"
+        },
+        {
+          "name": "agents",
+          "type": "text"
+        },
+        {
+          "name": "agents_at",
+          "type": "bigint"
+        },
+        {
+          "name": "usage",
+          "type": "text"
+        },
+        {
+          "name": "usage_at",
+          "type": "bigint"
+        }
+      ],
+      "primaryKey": [
+        "machine_id"
+      ]
+    },
     "machine_env": {
       "columns": [
         {

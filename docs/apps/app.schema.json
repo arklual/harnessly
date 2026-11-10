@@ -132,11 +132,11 @@
           },
           {
             "const": "tools.page",
-            "description": "Offer tools from the view's page that the agent of the chat calls (hl.tools.register, navigator.modelContext.registerTool)."
+            "description": "Offer tools from the view's page that the agent of the chat calls (hl.tools.register, hl.state, hl.action, navigator.modelContext.registerTool)."
           },
           {
             "const": "context.publish",
-            "description": "Publish what the view shows for the agent of the chat to read (hl.publish)."
+            "description": "Publish what the view shows for the agent of the chat to read (hl.publish, hl.state, hl.screen)."
           },
           {
             "const": "sinopia.read",

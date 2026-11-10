@@ -6,6 +6,9 @@ import type { Feature, Limits, Machine, MachineId } from '@/next/protocol/v2';
 
 export interface MachineView {
   machine: Machine;
+  /** HRN-1036: the hub listed the machine as on with a runtime that did not answer a moment ago; gone with its own
+   *  welcome. */
+  hangs?: true;
   /** v2: the runtime speaks proto 2; outdated: /api/v2/hello is missing or older; unknown: not asked yet. */
   runtime: 'unknown' | 'v2' | 'outdated';
   epoch: string | null;
@@ -36,13 +39,22 @@ export const activeMachineStore = createStore<MachineId | null>(null);
  */
 export const homeMachineStore = createStore<MachineId | null>(null);
 
-export function putMachines(list: Machine[]): void {
-  for (const m of list) {
-    machinesStore.patch(m.id, (prev) =>
-      prev
+/**
+ * A machine of the fleet's list. From a hub (HRN-1036) its agents are what the machine last said of them, whatever it
+ * does now, with its features and its agents' limits (`usage`, the platform's …/machines `limits`); `hangs`: it is on
+ * but its runtime did not answer a moment ago.
+ */
+export type FleetMachine = Machine & { hangs?: boolean; features?: Feature[]; usage?: unknown };
+
+export function putMachines(list: FleetMachine[]): void {
+  for (const { hangs, features, usage: _usage, ...m } of list) {
+    machinesStore.patch(m.id, (prev) => {
+      const { hangs: _was, ...view }: MachineView = prev
         ? { ...prev, machine: m }
-        : { machine: m, runtime: 'unknown', epoch: null, features: [], limits: null },
-    );
+        : { machine: m, runtime: 'unknown', epoch: null, features: features ?? [], limits: null };
+      // A machine that has said welcome on this page answers for itself.
+      return hangs && view.epoch === null ? { ...view, hangs: true } : view;
+    });
   }
   machineOrderStore.set(list.map((m) => m.id));
 }

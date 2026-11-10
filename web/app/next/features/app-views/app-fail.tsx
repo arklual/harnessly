@@ -27,6 +27,8 @@ export const failureText = (failure: IFailure): string => {
   const { reason, detail } = failure;
   if (reason === FAIL_REASON.waiting) return t(`next.appfail.reason.waiting.${waitingKind(detail)}`);
   if (reason === FAIL_REASON.server && detail !== '') return t('next.appfail.reason.serverWhy', { detail });
+  // A view that never connected, with the cause the machine's journal knows (HRN-976).
+  if (reason === FAIL_REASON.silent && detail !== '') return t('next.appfail.reason.silentWhy', { detail });
   if (reason === FAIL_REASON.silent || reason === FAIL_REASON.auth || reason === FAIL_REASON.server)
     return t(`next.appfail.reason.${reason}`);
   return t(`next.appfail.reason.${reason}`, { detail });

@@ -31,7 +31,7 @@ import {
   type IDesignLibrary,
 } from '@/next/features/designly/api';
 import { openPreview, slotNonce } from '@/next/core/net/preview';
-import { slotLeases } from '@/next/features/pane/slot-lease';
+import { LIBRARY_PAGE_SLOT, LIBRARY_PANE_SLOT, slotLeases } from '@/next/features/pane/slot-lease';
 import type { IStageOptions } from '@/next/bindings/site-stage';
 import type { TChatOpeners } from '@/next/bindings/chat-view';
 import { usePaneChatStage, useSiteOnlyStage, type IStageWithChat } from '@/next/bindings/pane-stage';
@@ -73,10 +73,10 @@ import {
 
 const NO_BOARDS: readonly ISinopiaBoard[] = [];
 const NO_NODES: readonly ISelectedNode[] = [];
-const PAGE_SLOT = 1;
+const PAGE_SLOT = LIBRARY_PAGE_SLOT;
 const OUTSIDE_SLOT = 2;
 /** In the pane the chat's own browser tabs take the first slots of ports (3 is theirs): the pane's design takes these. */
-const PANE_PAGE_SLOT = 4;
+const PANE_PAGE_SLOT = LIBRARY_PANE_SLOT;
 const PANE_OUTSIDE_SLOT = 5;
 /**
  * The slot's cookie lives 12 hours (previewSlotTTL), and an expired one answers with a bare 401 page the host cannot

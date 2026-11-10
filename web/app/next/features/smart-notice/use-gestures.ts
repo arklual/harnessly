@@ -1,13 +1,22 @@
 // The smart notice under a finger, a mouse and a trackpad. Only the front plate moves: while a gesture leads, it
 // follows one to one (the shift goes into --sn-dx/--sn-dy on the host and moves the shape, nothing re-renders); let
 // go, it settles. Sideways it leaves (with the speed it was thrown at) or springs back, and the next plate of the stack
-// rises into its place. Up and down the direction decides by the first pixels and stays: on a folded stack it pages
-// (the front plate goes back, the next comes forward); on one plate, away from its edge opens it and back towards it
-// folds it (an open card into the line, an announcement into the line too; it never hides). A long press (or the
-// right button) opens the menu of actions. On a trackpad two fingers sideways sweep the front plate aside, a pinch out
-// opens and a pinch in folds, the wheel over the stack pages it. Every gesture has its key too (smart-notice.tsx):
-// ⌘J and Esc, ⌫, ↑ ↓, ⇧F10.
-import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+// rises into its place. Up and down the direction decides by the first pixels and stays: on a folded stack it pages,
+// the whole stack following the finger one to one and springing on when let go (pager.ts, HRN-985); on one plate,
+// away from its edge opens it and back towards it folds it (an open card into the line, an announcement into the line
+// too; it never hides). A long press (or the right button) opens the menu of actions. On a trackpad two fingers
+// sideways sweep the front plate aside, up and down they page the stack as a finger does; a pinch out opens and a pinch
+// in folds; a mouse wheel's click pages by one. Every gesture has its key too (smart-notice.tsx): ⌘J and Esc, ⌫, ↑ ↓,
+// ⇧F10.
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from 'react';
+import { StackPager, isWheelNotch } from './pager';
+import { NOTICE_INPUT, gestureEvent, noteInput } from './metrics';
 
 export const GESTURE = {
   hide: 'hide',
@@ -46,9 +55,11 @@ const PAGE_PX = 28;
 const FLICK = 0.45;
 const LONG_PRESS_MS = 500;
 const WHEEL_IDLE_MS = 120;
+/** Wheel events closer than this are one gesture (a trackpad's momentum included). */
+const WHEEL_SEQ_MS = 220;
+/** A mouse wheel's clicks closer than this are one turn: it pages one plate. */
+const NOTCH_TURN_MS = 260;
 const PINCH_PX = 24;
-const STEP_PX = 40;
-const STEP_GAP_MS = 420;
 /** The longest and the shortest a thrown plate takes to leave, ms. */
 const FLING_MAX_MS = 380;
 const FLING_MIN_MS = 160;
@@ -171,6 +182,8 @@ interface IGestureOptions extends ILatest {
   host: RefObject<HTMLElement | null>;
   /** The plate is drawn: the wheel is listened to from then on. */
   present: boolean;
+  /** The front plate's key: when it changes after a page, the stack's position moves with it (pager.ts). */
+  frontKey: string | null;
 }
 
 interface IDrag {
@@ -184,16 +197,71 @@ interface IDrag {
   vy: number;
   axis: 'x' | 'y' | null;
   long: number | null;
+  /** The stack is paged by this finger (pager.ts); `caught` it was moving when the finger came down. */
+  paging: boolean;
+  caught: boolean;
+  /** Where the finger was when paging began, px. */
+  py: number;
 }
+
+/** The stack's pager, made on the first gesture (never while rendering) and kept. */
+const stackOf = (
+  ref: { current: StackPager | null },
+  host: RefObject<HTMLElement | null>,
+  latest: RefObject<ILatest>,
+): StackPager => {
+  ref.current ??= new StackPager({
+    host: () => host.current,
+    onStep: (dir) => latest.current.onStep(dir),
+    onFrames: gestureEvent,
+  });
+  return ref.current;
+};
 
 /** Where a press does not start a gesture: text to type into or select. */
 const isField = (target: EventTarget | null): boolean =>
   target instanceof Element && target.closest('input, textarea, pre, .hx-otp, .hx-sn__reply') !== null;
 
+/** Whether `node` (or one of its parents up to `stop`) scrolls itself by `dy`/`dx` from where it is. */
+const canScroll = (node: Element | null, stop: Element | null, dx: number, dy: number): boolean => {
+  for (let el = node; el && el !== stop; el = el.parentElement) {
+    const style = getComputedStyle(el);
+    if (dy !== 0 && /(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight) {
+      const top = el.scrollTop;
+      if ((dy < 0 && top > 0) || (dy > 0 && top + el.clientHeight < el.scrollHeight - 1)) return true;
+    }
+    if (dx !== 0 && /(auto|scroll)/.test(style.overflowX) && el.scrollWidth > el.clientWidth) {
+      const left = el.scrollLeft;
+      if ((dx < 0 && left > 0) || (dx > 0 && left + el.clientWidth < el.scrollWidth - 1)) return true;
+    }
+  }
+  return false;
+};
+
+/** The nearest of `from` and its parents that scrolls by `dy`. */
+const scrollerOf = (from: Element | null, dy: number): Element | null => {
+  for (let el = from; el; el = el.parentElement) {
+    if (canScroll(el, el.parentElement, 0, dy)) return el;
+  }
+  return null;
+};
+
+/** What scrolls under the plate by `dy` (the chat's feed): under the pointer, or just past the plate's edge when it
+ *  stands over a header; it gets the wheel the plate stands on. */
+const scrollerUnder = (host: Element, x: number, y: number, dy: number): Element | null => {
+  const below = (px: number, py: number) =>
+    document.elementsFromPoint(px, py).find((n) => !host.contains(n)) ?? null;
+  const shape = host.querySelector('.hx-sn__body:not([data-ghost])')?.getBoundingClientRect();
+  return (
+    scrollerOf(below(x, y), dy) ??
+    (shape ? (scrollerOf(below(x, shape.bottom + 24), dy) ?? scrollerOf(below(x, shape.top - 24), dy)) : null)
+  );
+};
+
 /** The speed, smoothed: a finger lifted after a pause throws nothing. */
 const SMOOTH = 0.6;
 
-const useGestures = ({ host, present, ...options }: IGestureOptions) => {
+const useGestures = ({ host, present, frontKey, ...options }: IGestureOptions) => {
   const drag = useRef<IDrag | null>(null);
   /** A gesture ran: the click that ends it does nothing. */
   const swallow = useRef(false);
@@ -201,6 +269,16 @@ const useGestures = ({ host, present, ...options }: IGestureOptions) => {
   useEffect(() => {
     latest.current = options;
   });
+  const pagerRef = useRef<StackPager | null>(null);
+  const stack = () => stackOf(pagerRef, host, latest);
+  // React has drawn the plate the stack paged to: its position moves with it in the same frame.
+  useLayoutEffect(() => pagerRef.current?.rebase(), [frontKey]);
+  // Opened, or nothing left to page: the stack is the stylesheet's again.
+  const pageable = options.stacked && !options.open;
+  useLayoutEffect(() => {
+    if (!pageable) pagerRef.current?.reset();
+  }, [pageable]);
+  useEffect(() => () => pagerRef.current?.reset(), []);
 
   const stopLong = () => {
     const d = drag.current;
@@ -209,6 +287,9 @@ const useGestures = ({ host, present, ...options }: IGestureOptions) => {
   };
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    noteInput(
+      event.pointerType === 'touch' || event.pointerType === 'pen' ? NOTICE_INPUT.touch : NOTICE_INPUT.mouse,
+    );
     if (latest.current.off || event.button !== 0 || isField(event.target)) return;
     if (host.current?.dataset.fling !== undefined) return;
     swallow.current = false;
@@ -232,7 +313,16 @@ const useGestures = ({ host, present, ...options }: IGestureOptions) => {
       vy: 0,
       axis: null,
       long,
+      paging: false,
+      caught: false,
+      py: event.clientY,
     };
+    // A touch stops the stack where it is moving, as a finger stops a flicked list.
+    if (stack().active && latest.current.stacked && !latest.current.open) {
+      stack().grab();
+      drag.current.caught = true;
+      swallow.current = true;
+    }
   };
 
   const onPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
@@ -253,6 +343,19 @@ const useGestures = ({ host, present, ...options }: IGestureOptions) => {
       d.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
       swallow.current = true;
       event.currentTarget.setPointerCapture(event.pointerId);
+      const now = latest.current;
+      if (d.axis === 'y' && now.stacked && !now.open) {
+        // Paging: the stack follows from here on, one to one, without the slop's jump.
+        if (!d.caught) stack().grab();
+        d.paging = true;
+        d.py = d.y;
+      } else if (d.caught) {
+        stack().release(0);
+      }
+    }
+    if (d.paging) {
+      stack().drag(d.y - d.py);
+      return;
     }
     showShift(host.current, latest.current, dx, dy, d.axis);
   };
@@ -262,9 +365,13 @@ const useGestures = ({ host, present, ...options }: IGestureOptions) => {
     if (!d || d.id !== event.pointerId) return;
     stopLong();
     drag.current = null;
-    if (d.axis === null) return;
     // A finger that stood still before it lifted throws nothing.
     const still = event.timeStamp - d.t > 80;
+    if (d.paging || (d.caught && d.axis === null)) {
+      stack().release(d.paging && !still ? d.vy : 0);
+      return;
+    }
+    if (d.axis === null) return;
     const x = d.axis === 'x';
     finishGesture(host.current, latest.current, {
       dx: x ? d.x - d.x0 : 0,
@@ -276,8 +383,10 @@ const useGestures = ({ host, present, ...options }: IGestureOptions) => {
 
   const onPointerCancel = () => {
     stopLong();
+    const d = drag.current;
     drag.current = null;
-    clearShift(host.current);
+    if (d?.paging || d?.caught) stack().release(0);
+    else clearShift(host.current);
   };
 
   /** The click that ends a gesture (or a long press) does not press the button under it. */
@@ -304,11 +413,49 @@ const useGestures = ({ host, present, ...options }: IGestureOptions) => {
     let vx = 0;
     let lastT = 0;
     let pinch = 0;
-    let step = 0;
-    let lastStep = 0;
     let idle: number | null = null;
+    /** A trackpad paging the stack: up and down to the end of the gesture, even if it drifts sideways. */
+    let paging = false;
+    let pv = 0;
+    let pt = 0;
+    /** The last mouse wheel click: the clicks of one turn page one plate. */
+    let notchAt = -Infinity;
+    /** Where the gesture now running began: over the plate, or over the page (then the page keeps it). */
+    let seqAt = -Infinity;
+    let seqOver = false;
+    /** Where a gesture begun over the page was: what it scrolls there keeps scrolling where it passes over the plate. */
+    let seqFrom: Element | null = null;
+    const watch = (event: WheelEvent) => {
+      if (event.timeStamp - seqAt > WHEEL_SEQ_MS) {
+        seqOver = event.target instanceof Node && el.contains(event.target);
+        seqFrom = !seqOver && event.target instanceof Element ? event.target : null;
+      }
+      seqAt = event.timeStamp;
+    };
+    /** The wheel the plate stands on goes to what scrolls under it: the feed never loses its scroll to the plate. */
+    const pass = (event: WheelEvent) => {
+      if (canScroll(event.target as Element, el, event.deltaX, event.deltaY)) return;
+      const scroller =
+        scrollerOf(seqFrom, event.deltaY) ?? scrollerUnder(el, event.clientX, event.clientY, event.deltaY);
+      if (!scroller) return;
+      event.preventDefault();
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? scroller.clientHeight : 1;
+      scroller.scrollBy({ top: event.deltaY * unit, left: 0, behavior: 'instant' });
+    };
+    const endPaging = () => {
+      idle = null;
+      paging = false;
+      // The trackpad's own momentum has already moved it; what speed is left carries it to a plate.
+      stackOf(pagerRef, host, latest).release(pv);
+      pv = 0;
+    };
     const wheel = (event: WheelEvent) => {
       const now = latest.current;
+      if (!seqOver) {
+        // Begun over the feed, the gesture is the feed's, even where it passes over the plate.
+        pass(event);
+        return;
+      }
       if (now.off || el.dataset.fling !== undefined) return;
       if (event.ctrlKey) {
         // A pinch: out opens, in folds.
@@ -323,10 +470,11 @@ const useGestures = ({ host, present, ...options }: IGestureOptions) => {
         }
         return;
       }
-      if (Math.abs(event.deltaX) > Math.abs(event.deltaY) || dx !== 0) {
+      if (!paging && (Math.abs(event.deltaX) > Math.abs(event.deltaY) || dx !== 0)) {
         // Two fingers sideways: the front plate goes with them, one to one, and is thrown or springs back when they
         // stop (the trackpad's own momentum keeps sending deltas a while, so the speed is real).
         event.preventDefault();
+        noteInput(NOTICE_INPUT.trackpad);
         const dt = Math.max(1, event.timeStamp - lastT);
         lastT = event.timeStamp;
         vx = vx * 0.4 + (-event.deltaX / dt) * 0.6;
@@ -343,24 +491,48 @@ const useGestures = ({ host, present, ...options }: IGestureOptions) => {
         }, WHEEL_IDLE_MS);
         return;
       }
-      if (now.open || !now.stacked) return;
+      if (now.open || !now.stacked) {
+        // Nothing to page: the scroll is the feed's (or the open card's own list's).
+        pass(event);
+        return;
+      }
       event.preventDefault();
-      step += event.deltaY;
-      if (Math.abs(step) < STEP_PX || event.timeStamp - lastStep < STEP_GAP_MS) return;
-      lastStep = event.timeStamp;
-      const dir = step > 0 ? 1 : -1;
-      step = 0;
-      rise(el, dir);
-      now.onStep(dir);
+      // What it scrolls goes as the fingers do (natural scrolling): a delta of +y moves it up the screen.
+      const dy = -event.deltaY;
+      if (isWheelNotch(event)) {
+        // A mouse wheel clicks: one plate per turn, by the spring; the clicks that follow within a moment are the same
+        // turn.
+        noteInput(NOTICE_INPUT.mouse);
+        const fresh = event.timeStamp - notchAt > NOTCH_TURN_MS;
+        notchAt = event.timeStamp;
+        if (fresh) stackOf(pagerRef, host, latest).click(dy);
+        return;
+      }
+      // A trackpad: the stack follows the deltas one to one, one plate at most (momentum included); the end of the
+      // gesture is a pause in them.
+      noteInput(NOTICE_INPUT.trackpad);
+      const dt = Math.max(1, event.timeStamp - pt);
+      pt = event.timeStamp;
+      pv = paging ? pv * 0.5 + (dy / dt) * 0.5 : 0;
+      if (!paging) stackOf(pagerRef, host, latest).begin();
+      paging = true;
+      stackOf(pagerRef, host, latest).nudge(dy);
+      if (idle !== null) window.clearTimeout(idle);
+      idle = window.setTimeout(endPaging, WHEEL_IDLE_MS);
     };
+    window.addEventListener('wheel', watch, { capture: true, passive: true });
     el.addEventListener('wheel', wheel, { passive: false });
     return () => {
+      window.removeEventListener('wheel', watch, { capture: true });
       el.removeEventListener('wheel', wheel);
       if (idle !== null) window.clearTimeout(idle);
     };
   }, [host, present]);
 
-  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClickCapture, onContextMenu };
+  /** Pages the stack by one plate, animated (a key, a plate pressed). */
+  const page = (dir: 1 | -1) => stack().step(dir);
+
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClickCapture, onContextMenu, page };
 };
 
 export default useGestures;

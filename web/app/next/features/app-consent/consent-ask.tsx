@@ -277,7 +277,9 @@ export const ConsentStage = ({ machine, app, children }: IConsentStageProps) => 
   // While the list says it waits, the light read says whether it still does (agreed in the chat, or elsewhere).
   const waiting = useConsentApps(machine, listed !== null, true);
   const now = waiting === null ? app : (waiting.find((a) => a.id === app.id) ?? null);
-  const ask = now === null ? null : consentAskOf(now);
+  // One ask per answer, not per render: usePresence takes a new object for a new ask and sets its state again, so a
+  // fresh object each render looped (React #301, a blank /apps/<id> while the app waits, HRN-976).
+  const ask = useMemo(() => (now === null ? null : consentAskOf(now)), [now]);
   // Agreed somewhere else: the installed list is read again once, so the window starts here without a reload.
   const told = useRef<string | null>(null);
   const gone = listed !== null && waiting !== null && ask === null;

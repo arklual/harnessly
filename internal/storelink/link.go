@@ -308,8 +308,14 @@ func (l *Link) syncOnce(ctx context.Context, collection, dir string) error {
 	}
 	defer unlock()
 	state := filepath.Join(l.dataDir, "store-sync", l.stateKey, collection+"-"+short(dir))
-	a, err := filesync.New(filesync.Config{Root: dir, StateDir: state, Store: l.Client(collection), Machine: l.name,
-		Policy: filestore.PolicyFor(collection), Log: l.log, KeepUnseen: shared})
+	cfg := filesync.Config{Root: dir, StateDir: state, Store: l.Client(collection), Machine: l.name,
+		Policy: filestore.PolicyFor(collection), Log: l.log, KeepUnseen: shared}
+	if collection == filestore.KindKits {
+		// A kit version is not a board: a local file that lost to the room's goes aside, not into the library's
+		// by-revision notices (HRN-1021).
+		cfg.ConflictDir = ".conflicts"
+	}
+	a, err := filesync.New(cfg)
 	if err != nil {
 		return err
 	}

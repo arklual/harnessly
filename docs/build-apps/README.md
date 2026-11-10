@@ -93,6 +93,7 @@ flowchart TD
 8. [A worked example](08-worked-example.md): `standup` from start to finish.
 9. [Compatibility](09-compatibility.md): what stays stable across updates.
 10. [Sign-in](10-auth.md): who calls your backend — the platform token, corporate SSO, OAuth, and every refused sign-in.
+11. [An existing site](11-existing-site.md): the agent drives your admin panel — the loader line, state, action, screen, the answer and its issues.
 
 The [reference](../apps.md) has every field and every call.
 

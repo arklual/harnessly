@@ -14,6 +14,8 @@ import Icon from '@/next/ui/icon';
 import { PRESENCE, usePresence, usePresentFlag } from '@/next/ui/presence';
 import type { TNoticePlace, TNoticeSound } from '@/next/stores/notices';
 import useGestures, { rise } from './use-gestures';
+import { STACK_DEPTH } from './pager';
+import { NOTICE_ACTION, NOTICE_INPUT, noteInput, noticeEvent } from './metrics';
 import { RecordingTime, RecordingWave } from '@/next/features/composer/recording';
 import type { Recording } from '@/next/features/composer/types';
 
@@ -115,6 +117,8 @@ export interface ISmartNoticeProps {
   /** Takes the item off the plate (swept aside, «Скрыть», ⌫): the chat still waits, the centre keeps its row. */
   /** Put away: `from` is where the plate stood when it was put away by hand (null when thrown off by a gesture). */
   onHide: (item: ISmartItem, from: DOMRect | null) => void;
+  /** «Закрыть все»: everything on the plate at once (what waits into its drops, news gone), with «Вернуть». */
+  onCloseAll: () => void;
   onMute: (sound: TNoticeSound) => void;
   onSettings: () => void;
   /** A plate is new for this long: it tells what came in two lines with its main button. */
@@ -141,8 +145,6 @@ const FOLD_MS = 600;
 const GHOST_MS = 240;
 /** A sent answer shows its check this long at most; the plate leaves sooner, once the agent takes the answer. */
 const SENT_HOLD_MS = 6000;
-/** The folded plate shows this many plates under the front one. */
-const PEEKS = 2;
 
 const ACTION: Record<TSmartKind, string> = {
   code: 'next.smart.enterCode',
@@ -552,6 +554,17 @@ const useGhost = (
   }, [ghosts, body, key]);
 };
 
+/** What a plate of the stack shows while paging brings it to the front (pager.ts fades it in): the line it will be. */
+const Peek = ({ item, now, sent }: { item: ISmartItem; now: number; sent: boolean }) => (
+  <span className="hx-sn__peek" aria-hidden="true">
+    <span className="hx-sn__pill">
+      <Chip item={item} now={now} sent={sent} />
+      <b className="hx-sn__title">{item.title}</b>
+      <span className="hx-sn__text">{sent ? t(SENT_TEXT[item.kind]) : item.text}</span>
+    </span>
+  </span>
+);
+
 const SmartNotice = ({
   items,
   mainKey,
@@ -570,6 +583,7 @@ const SmartNotice = ({
   onStop,
   onOpenMachine,
   onHide,
+  onCloseAll,
   onMute,
   onSettings,
   announceMs,
@@ -613,7 +627,10 @@ const SmartNotice = ({
     if (!shown) return;
     const at = items.findIndex((item) => item.key === shown.key);
     const next = items[(at + dir + items.length) % items.length];
-    if (next && next.key !== shown.key) onMain(next.key);
+    if (next && next.key !== shown.key) {
+      onMain(next.key);
+      noticeEvent(NOTICE_ACTION.paged, { kind: next.kind, stack: items.length, place });
+    }
   };
   const hide = (thrown = false) => {
     if (!shown) return;
@@ -623,11 +640,18 @@ const SmartNotice = ({
     // By hand, the plate goes as the shape flows away: the next one rises, the last one goes out at once.
     if (!thrown && others.length > 0) rise(host.current, 1);
     if (!thrown && others.length === 0 && host.current) host.current.dataset.gone = '';
+    noticeEvent(WAITING_KINDS.has(shown.kind) ? NOTICE_ACTION.dropped : NOTICE_ACTION.closed, {
+      kind: shown.kind,
+      stack: items.length,
+      place,
+      ms: Date.now() - shown.at,
+    });
     onHide(shown, from);
   };
   const gestures = useGestures({
     host,
     present: showing,
+    frontKey: shown?.key ?? null,
     edge: place.startsWith('top') ? 'top' : 'bottom',
     open,
     off: busy,
@@ -640,6 +664,30 @@ const SmartNotice = ({
     },
     onMenu: () => setMenuOn(true),
     onStep: step,
+  });
+
+  const openChat = (item: ISmartItem) => {
+    noticeEvent(NOTICE_ACTION.chatOpened, { kind: item.kind, stack: items.length, place });
+    onOpenChat(item);
+  };
+
+  // The metrics: each item once when it comes on the plate, the card each time it opens.
+  const seenKeys = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const seen = (seenKeys.current ??= new Set());
+    for (const item of items) {
+      if (seen.has(item.key)) continue;
+      seen.add(item.key);
+      noticeEvent(NOTICE_ACTION.shown, { kind: item.kind, stack: items.length, place });
+    }
+  }, [items, place]);
+  // Once per opening, not per item chosen inside the open card.
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const on = open && shown !== null;
+    if (on && !wasOpen.current && shown)
+      noticeEvent(NOTICE_ACTION.opened, { kind: shown.kind, ms: Date.now() - shown.at, place });
+    wasOpen.current = on;
   });
 
   // The menu takes the focus when it opens; a press outside it puts it away.
@@ -729,8 +777,15 @@ const SmartNotice = ({
 
   const run = (work: () => Promise<void>) => {
     setBusy(true);
+    const item = shown;
     void work()
       .then(() => {
+        noticeEvent(NOTICE_ACTION.answered, {
+          kind: item.kind,
+          stack: items.length,
+          place,
+          ms: Date.now() - item.at,
+        });
         const key = shown.key;
         setSent((was) => new Set(was).add(key));
         onOpen(false);
@@ -749,6 +804,7 @@ const SmartNotice = ({
   };
 
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    noteInput(NOTICE_INPUT.keys);
     if (event.key === 'Escape' && menuOn) {
       event.preventDefault();
       setMenuOn(false);
@@ -776,6 +832,12 @@ const SmartNotice = ({
       setMenuOn(true);
       return;
     }
+    if ((event.key === 'Delete' || event.key === 'Backspace') && event.shiftKey) {
+      event.preventDefault();
+      onCloseAll();
+      returnFocus();
+      return;
+    }
     if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
       hide();
@@ -785,8 +847,8 @@ const SmartNotice = ({
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       const dir = event.key === 'ArrowDown' ? 1 : -1;
-      if (!open && others.length > 0) rise(host.current, dir);
-      step(dir);
+      if (!open && others.length > 0) gestures.page(dir);
+      else step(dir);
       return;
     }
     if (!open || detail.k !== 'question') return;
@@ -850,7 +912,7 @@ const SmartNotice = ({
               type="button"
               role="menuitem"
               className="hx-sn__item"
-              onClick={act(() => onOpenChat(shown))}
+              onClick={act(() => openChat(shown))}
             >
               <Icon name="external-link" size="sm" />
               {t('next.smart.openChat')}
@@ -884,19 +946,51 @@ const SmartNotice = ({
         </div>
       )}
       <div className="hx-sn__lift">
-        {others.slice(0, PEEKS).map((item, i) => (
+        {others.slice(0, STACK_DEPTH).map((item, i) => (
           <span
             key={item.key}
             className="hx-sn__plate"
             data-depth={i + 1}
             aria-hidden="true"
             onClick={() => {
-              rise(host.current, 1);
-              onMain(item.key);
+              for (let n = 0; n <= i; n++) gestures.page(1);
             }}
-          />
+          >
+            <i className="hx-sn__tint" />
+            {i === 0 && folded && <Peek item={item} now={now} sent={sent.has(item.key)} />}
+          </span>
         ))}
+        {/* Unseen at rest: the one that comes forward from behind the stack, and the one before the front plate,
+            which a page back brings in from the edge (pager.ts). An <i>, so span:last-of-type stays the last seen. */}
+        {others.length > STACK_DEPTH && (
+          <i
+            key={others[STACK_DEPTH].key}
+            className="hx-sn__plate"
+            data-depth={STACK_DEPTH + 1}
+            aria-hidden="true"
+          >
+            <i className="hx-sn__tint" />
+          </i>
+        )}
+        {others.length > 0 && (
+          <i
+            key={`before:${others[others.length - 1].key}`}
+            className="hx-sn__plate"
+            data-depth={-1}
+            aria-hidden="true"
+          >
+            <i className="hx-sn__tint" />
+            {folded && (
+              <Peek
+                item={others[others.length - 1]}
+                now={now}
+                sent={sent.has(others[others.length - 1].key)}
+              />
+            )}
+          </i>
+        )}
         <div ref={shape} className="hx-sn__shape">
+          <i className="hx-sn__tint" aria-hidden="true" />
           <div ref={ghosts} className="hx-sn__ghosts" aria-hidden="true" />
           <div ref={body} className="hx-sn__body" key={bodyKey}>
             {folded && !announcing && (
@@ -925,17 +1019,11 @@ const SmartNotice = ({
                     <span className="hx-sn__text">{shown.text}</span>
                   </span>
                 </button>
-                <button
-                  type="button"
-                  className="hx-sn__btn"
-                  onClick={() =>
-                    WAITING_KINDS.has(shown.kind) || shown.kind === SMART_KIND.machine
-                      ? onOpen(true)
-                      : onOpenChat(shown)
-                  }
-                >
-                  {t(ACTION[shown.kind])}
-                </button>
+                {(WAITING_KINDS.has(shown.kind) || shown.kind === SMART_KIND.machine) && (
+                  <button type="button" className="hx-sn__btn" onClick={() => onOpen(true)}>
+                    {t(ACTION[shown.kind])}
+                  </button>
+                )}
               </div>
             )}
             {!folded && (
@@ -976,9 +1064,16 @@ const SmartNotice = ({
                 )}
                 {shown.chatId !== null && (
                   <div className="hx-sn__foot">
-                    <button type="button" className="hx-sn__link" onClick={() => onOpenChat(shown)}>
+                    <button type="button" className="hx-sn__link" onClick={() => openChat(shown)}>
                       {t('next.smart.openChat')}
                       <Icon name="arrow-up-right" size="sm" />
+                    </button>
+                  </div>
+                )}
+                {others.length > 0 && (
+                  <div className="hx-sn__others-head">
+                    <button type="button" className="hx-sn__link" onClick={onCloseAll}>
+                      {t('next.smart.closeAll')}
                     </button>
                   </div>
                 )}
@@ -1000,6 +1095,18 @@ const SmartNotice = ({
             )}
           </div>
         </div>
+        {folded && (
+          <button
+            type="button"
+            className="hx-sn__x"
+            data-all={others.length > 0 || undefined}
+            aria-label={others.length > 0 ? t('next.smart.closeAll') : t('next.smart.close')}
+            onClick={() => (others.length > 0 ? onCloseAll() : hide())}
+          >
+            <Icon name="x" size="sm" />
+            {others.length > 0 && <span className="hx-sn__x-all">{t('next.smart.closeAll')}</span>}
+          </button>
+        )}
       </div>
     </div>
   );

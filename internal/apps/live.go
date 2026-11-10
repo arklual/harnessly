@@ -27,7 +27,8 @@ func LaunchNeeds(pkg *Package) string {
 	m := pkg.Manifest
 	var needs []string
 	if ag := m.Agent; ag != nil {
-		if t := ag.Tools; t != nil && len(t.Allow)+len(t.Deny)+len(t.Confirm) > 0 {
+		// The rules hold only with the apps' permissions on (HRN-1022, policy.go Decide).
+		if t := ag.Tools; t != nil && len(t.Allow)+len(t.Deny)+len(t.Confirm) > 0 && PermissionsOn() {
 			needs = append(needs, "rules for the agent's tools")
 		}
 		if len(ag.Validators) > 0 {

@@ -264,6 +264,8 @@ func (c *cli) run(args []string) error {
 		return c.page(rest)
 	case "docs", "doc":
 		return c.docs(rest)
+	case "logs", "log", "journal":
+		return c.logs(rest)
 	}
 	return usageErr("unknown command %q", cmd)
 }

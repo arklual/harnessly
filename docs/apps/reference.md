@@ -79,8 +79,8 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `hooks.strict` | critical | Strict mode of hooks.agent: a call the app's view did not answer in time, or with no view open, is stopped instead of let through. | — |
 | `background` | critical | Run a view of the app hidden in the page while the app is on in a chat, without the person opening it: its hooks and events work in every such chat. | — |
 | `notify` | low | Show the person a notification. | `harnessly/notify` |
-| `tools.page` | medium | Offer tools from the view's page that the agent of the chat calls (hl.tools.register, navigator.modelContext.registerTool). | `harnessly/tools.register`, `harnessly/tools.result` |
-| `context.publish` | medium | Publish what the view shows for the agent of the chat to read (hl.publish). | `harnessly/context.publish` |
+| `tools.page` | medium | Offer tools from the view's page that the agent of the chat calls (hl.tools.register, hl.state, hl.action, navigator.modelContext.registerTool). | `harnessly/tools.register`, `harnessly/tools.result` |
+| `context.publish` | medium | Publish what the view shows for the agent of the chat to read (hl.publish, hl.state, hl.screen). | `harnessly/context.publish` |
 | `sinopia.read` | medium | Read the Sinopia document the view is shown in. | `harnessly/sinopia.document`, `harnessly/sinopia.fields`, `harnessly/sinopia.mark`, `harnessly/sinopia.node`, `harnessly/sinopia.query`, `harnessly/sinopia.selection` |
 | `sinopia.write` | medium | Change the Sinopia document: patches, fields, new boards. | `harnessly/sinopia.boards.add`, `harnessly/sinopia.patch`, `harnessly/sinopia.setFields` |
 | `sinopia.comment` | low | Comment on the Sinopia document. | `harnessly/sinopia.comment` |
@@ -141,9 +141,9 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `harnessly/terminal.close` | `terminal.pty` | `terminal.close()` | End the shell of a terminal and everything it started. |
 | `harnessly/terminal.read` | `terminal.read` | `hl.terminal.read({terminal, lines})` | What the chat's terminals show, as text: {terminals: [{id, text}]}; id "agent" is the agent's own, the others the chat's shells; lines of history, 200 by default, 2000 at most. |
 | `harnessly/events.subscribe` | `events` | `hl.events.on(kind, fn)` | Hear the chat's events of the kinds the app holds events:<kind> for: harnessly/notifications/event {kind, at, …}. |
-| `harnessly/tools.register` | `tools.page` | `hl.tools.register(tool, run)` | Offer the view's tools to the agent; the whole list each time. |
+| `harnessly/tools.register` | `tools.page` | `hl.tools.register(tool, run), hl.state(name, options), hl.action(name, options)` | Offer the view's tools to the agent; the whole list each time. hl.state offers <name>_set (a patch in, {ok, value, issues} out), hl.action a tool of its own name ({ok, result, issues}; one that mutates asks the person first). |
 | `harnessly/tools.result` | `tools.page` | — | The view's answer to an agent's call of its tool (the SDK sends it). |
-| `harnessly/context.publish` | `context.publish` | `hl.publish(data)` | What the view shows, for the agent to read with page_tools. |
+| `harnessly/context.publish` | `context.publish` | `hl.publish(data), hl.state(name, options), hl.screen(options)` | What the view shows, for the agent to read: it is in the agent's context on its next turn. With a state or a screen it is {screen, states} and the view's own data goes under data. |
 | `harnessly/ui.toast` | — | `hl.ui.toast(text, {tone, description})` | A short message at the bottom of the page; tone info, success, warning or error, and a second line. |
 | `harnessly/ui.confirm` | — | `hl.ui.confirm(text)` | A yes/no question in the host's own dialog. |
 | `harnessly/keys.on` | — | `hl.keys.on(scope, handlers)` | Run the host's shortcut commands of a screen (deck, video, site, pictures, files) while the view is up, on the keys the person set for them: harnessly/notifications/key {command, chord}. |
@@ -178,8 +178,8 @@ The server `harnessly-app`, in a chat with apps on. The last ones are the builti
 | `ask` | Put a choice to the person in the app's view and wait for the answer. |
 | `widget_show` | Show an app's chat view in the feed with the data given. |
 | `widget_render` | Draw a widget written on the spot in the feed. |
-| `page_tools` | The tools and the context the open views of the chat's apps offer from the page. |
-| `page_call` | Call a tool an open view offers; the view runs it in the person's page. |
+| `page_tools` | The tools and the context the open views of the chat's apps offer from the page. Each tool is also a tool of its own, <app id with _ for .>__<tool>. |
+| `page_call` | Call a tool an open view offers; the view runs it in the person's page. The same as calling the tool by its own name. |
 | `catalog` | The places, rights, methods and contribution kinds an app can use. |
 | `sinopia_document` | The Sinopia document: its kind, title, boards and revision. Of of `harnessly.sinopia`. |
 | `sinopia_selection` | The elements the person picked in the editor now. Of of `harnessly.sinopia`. |

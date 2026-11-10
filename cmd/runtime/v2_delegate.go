@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"github.com/ly-solutions/harnessly/internal/journal"
 	"net"
 	"net/http"
 	"net/netip"
@@ -262,6 +263,13 @@ type cachedCaller struct {
 const callerKept = 30 * time.Second
 
 func (c *callerCache) of(r *http.Request) (string, string) {
+	conv, why := c.lookup(r)
+	// The journal's line of this request learns the chat (HRN-976).
+	journal.SetChat(r.Context(), conv)
+	return conv, why
+}
+
+func (c *callerCache) lookup(r *http.Request) (string, string) {
 	if c.panes == nil {
 		return "", "this machine runs no terminals, so no chat's agent can be told by its connection"
 	}

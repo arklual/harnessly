@@ -164,6 +164,11 @@ func (a Installed) wants() (keys []string, ok bool) {
 
 // NeedsConsent: the install reaches what the person did not agree to, so it is kept off.
 func (a Installed) NeedsConsent() bool {
+	if !PermissionsOn() {
+		// The permissions are off (HRN-1022): an installed app works. No grant is written for it, so with the
+		// permissions back on what it reaches waits for the person as before.
+		return false
+	}
 	if a.Grant == nil && !(a.Dev && a.Wants != nil) {
 		// Installed before consent (or by the host itself): it keeps its rights.
 		return false

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/agents"
+	"github.com/ly-solutions/harnessly/internal/journal"
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -426,7 +427,44 @@ func (c LaunchConfig) flagsAndWrap(workspaceID string, launch *agents.Launch, pr
 		return "", "", err
 	}
 	parts = append(parts, flags...)
+	journalLaunch(launch, c.MCPConfigPath, apps.RuntimeMCPConfig, apps.MCPConfig, extraMCP)
 	return strings.Join(parts, " "), strings.TrimSpace(lineEnv + " " + apps.Env + " " + apps.Wrap), nil
+}
+
+// journalLaunch writes down an agent's launch with the MCP servers it is given, by their names (HRN-976): an agent
+// that misses a tool reads in the journal whether it got the server at all.
+func journalLaunch(launch *agents.Launch, configs ...string) {
+	var names []string
+	for _, p := range configs {
+		p = strings.Trim(strings.TrimSpace(p), "'\"")
+		if p == "" {
+			continue
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			names = append(names, filepath.Base(p)+"(unreadable)")
+			continue
+		}
+		var cfg struct {
+			MCPServers map[string]json.RawMessage `json:"mcpServers"`
+		}
+		if json.Unmarshal(raw, &cfg) != nil {
+			continue
+		}
+		for name := range cfg.MCPServers {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	e := journal.Entry{Level: journal.Info, Source: journal.SourceAgent, Event: "agent.launch", Tool: "claude",
+		Text: "mcp: " + strings.Join(names, ", ")}
+	if launch != nil {
+		e.Chat = launch.Conversation
+		if len(launch.Apps) > 0 {
+			e.Text += "; apps: " + strings.Join(launch.Apps, ", ")
+		}
+	}
+	journal.Add(e)
 }
 
 // profileLineEnv is a profile launcher that adds words to a chat's launch-line environment: sh words, the pane's
