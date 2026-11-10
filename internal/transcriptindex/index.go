@@ -74,6 +74,9 @@ type Options struct {
 type Counters struct {
 	Files int // transcripts with a subscriber
 	Subs  int // subscriptions
+	// Looks counts the stats of transcripts, Opens the times a transcript was opened to read what it gained, Bytes
+	// what was read; all since the runtime started.
+	Looks, Opens, Bytes int64
 	// Overflows counts the subscribers lost because they could not take a batch; Gaps, those whose place the index
 	// could not read from; Resets, the files found replaced, cut or gone.
 	Overflows, Gaps, Resets int64
@@ -86,6 +89,7 @@ type Index struct {
 	files map[string]*file
 
 	overflows, gaps, resets atomic.Int64
+	looks, opens, bytes     atomic.Int64
 }
 
 // New is an index with no file.
@@ -104,7 +108,8 @@ func New(o Options) *Index {
 
 // Counters is the index's numbers now.
 func (ix *Index) Counters() Counters {
-	c := Counters{Overflows: ix.overflows.Load(), Gaps: ix.gaps.Load(), Resets: ix.resets.Load()}
+	c := Counters{Overflows: ix.overflows.Load(), Gaps: ix.gaps.Load(), Resets: ix.resets.Load(),
+		Looks: ix.looks.Load(), Opens: ix.opens.Load(), Bytes: ix.bytes.Load()}
 	ix.mu.Lock()
 	defer ix.mu.Unlock()
 	c.Files = len(ix.files)
@@ -144,6 +149,8 @@ type Sub struct {
 	// next is the start of the first line the subscriber has not been handed; guarded by f.mu, as the flags are.
 	next                 int64
 	seated, lost, closed bool
+	// passive: the subscriber does not keep the file followed; it is closed with the file's last other subscriber.
+	passive bool
 }
 
 // Subscribe adds a subscriber of the transcript. It is handed nothing until it seats itself (Seat).
@@ -160,6 +167,35 @@ func (ix *Index) Subscribe(path, name string, sink Sink) *Sub {
 	f.subs = append(f.subs, s)
 	f.mu.Unlock()
 	return s
+}
+
+// subscribePassive adds a subscriber to a transcript that is already followed, and none (nil) to one that is not: a
+// passive subscriber rides on the reads made for the others and ends with the last of them.
+func (ix *Index) subscribePassive(path, name string, sink Sink) *Sub {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	f := ix.files[path]
+	if f == nil {
+		return nil
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.followed() {
+		return nil
+	}
+	s := &Sub{ix: ix, f: f, name: name, sink: sink, passive: true}
+	f.subs = append(f.subs, s)
+	return s
+}
+
+// followed says the file has a subscriber that keeps it. Called with f.mu held.
+func (f *file) followed() bool {
+	for _, s := range f.subs {
+		if !s.passive {
+			return true
+		}
+	}
+	return false
 }
 
 // Close ends the subscription. A file without subscribers is forgotten whole.
@@ -180,18 +216,30 @@ func (s *Sub) Close() {
 	if f.statBy == s {
 		f.statBy = nil
 	}
-	empty := len(f.subs) == 0
+	empty := !f.followed()
 	f.mu.Unlock()
 	if !empty {
 		return
 	}
 	s.ix.mu.Lock()
 	f.mu.Lock()
-	if len(f.subs) == 0 && s.ix.files[f.path] == f {
+	if !f.followed() && s.ix.files[f.path] == f {
+		// Nobody keeps the file: those who only rode along end here too.
+		for _, p := range f.subs {
+			p.closed = true
+		}
+		f.subs, f.statBy = nil, nil
 		delete(s.ix.files, f.path)
 	}
 	f.mu.Unlock()
 	s.ix.mu.Unlock()
+}
+
+// Closed says the subscription has ended: by Close, or with the file's last subscriber that kept it.
+func (s *Sub) Closed() bool {
+	s.f.mu.Lock()
+	defer s.f.mu.Unlock()
+	return s.closed
 }
 
 // Seat says the subscriber has read the file up to offset, the start of a line, itself: the lines from there on are
@@ -209,6 +257,11 @@ func (s *Sub) Seat(offset int64, ino uint64) {
 	}
 	if ino != 0 {
 		f.ino = ino
+	}
+	if s.passive && f.seated && offset < f.offset {
+		// The index does not read a stretch again for a reader that only rides along: it reads that stretch itself.
+		s.seated = false
+		return
 	}
 	s.next, s.seated, s.lost = offset, true, false
 	if !f.seated || offset < f.offset {
@@ -232,6 +285,7 @@ func (s *Sub) Sync(force bool) (st State, partial bool) {
 	if force || f.statBy == nil || f.statBy == s || ix.o.Fresh < 0 || now.Sub(f.statAt) >= ix.o.Fresh {
 		info, err := os.Stat(f.path)
 		tally.Stat()
+		ix.looks.Add(1)
 		if err != nil {
 			ix.reset(f, "gone")
 			return Gone, false
@@ -295,6 +349,7 @@ func (ix *Index) read(f *file) {
 	}
 	fh, err := os.Open(f.path)
 	tally.Open()
+	ix.opens.Add(1)
 	if err != nil {
 		return
 	}
@@ -308,6 +363,7 @@ func (ix *Index) read(f *file) {
 		}
 		got, _ := fh.ReadAt(buf[:n], f.offset)
 		tally.Read(got)
+		ix.bytes.Add(int64(got))
 		complete := bytes.LastIndexByte(buf[:got], '\n') + 1
 		if complete == 0 {
 			if int64(got) < n || f.offset+n >= f.size {
@@ -331,6 +387,16 @@ func (ix *Index) hand(s *Sub, blk *span) {
 	to := blk.base + int64(len(blk.data))
 	switch {
 	case !s.seated || s.lost || to <= s.next:
+		return
+	case s.passive:
+		// A reader that only rides along is not lost, counted or logged: where it cannot be served in order it
+		// stands aside until it seats again.
+		if blk.base > s.next || blk.base < s.next && blk.data[s.next-blk.base-1] != '\n' ||
+			!s.sink.Lines(&Batch{Path: blk.path, From: s.next, To: to, blk: blk}) {
+			s.seated = false
+			return
+		}
+		s.next = to
 		return
 	case blk.base > s.next:
 		ix.lose(s, "its place is before what the index reads", &ix.gaps)

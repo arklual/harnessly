@@ -276,3 +276,82 @@ func TestNothingIsKeptOfAFileWithoutReaders(t *testing.T) {
 		t.Fatalf("a closed reader cost %+v, got %v", cost, c.got)
 	}
 }
+
+// A reader that reads when asked rides on the reads made for a live conversation: it gets the lines the file gained
+// without opening it, never makes the index follow a file, holds a bounded stretch for a bounded time, and ends with
+// the file's last other reader.
+func TestAFollowerRidesAlong(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	appendTo(t, path, line("user", 0))
+	now := time.Unix(1000, 0)
+	var warned int
+	ix := New(Options{Fresh: -1, Now: func() time.Time { return now }, Warn: func(string, ...any) { warned++ }})
+	fo := ix.Follower("list", 64)
+	size := func() int64 { st, _ := os.Stat(path); return st.Size() }
+
+	fo.Seat(path, size())
+	if _, _, ok := fo.Take(path, size()); ok || fo.Places() != 0 || ix.Counters().Files != 0 {
+		t.Fatalf("a file nobody follows was followed for the reader: %+v", ix.Counters())
+	}
+	var live collector
+	s := ix.Subscribe(path, "live", &live)
+	s.Seat(size(), 0)
+	at := size()
+	fo.Seat(path, at)
+	if data, partial, ok := fo.Take(path, at); !ok || partial || len(data) != 0 {
+		t.Fatalf("a file at rest: %q %v %v", data, partial, ok)
+	}
+	appendTo(t, path, line("assistant", 1)+`{"type":"us`)
+	s.Sync(false)
+	before := tally.Now()
+	data, partial, ok := fo.Take(path, at)
+	if cost := tally.Now().Sub(before); !ok || !partial || string(data) != line("assistant", 1) || cost.Opens != 0 {
+		t.Fatalf("take %q partial %v ok %v cost %+v", data, partial, ok, cost)
+	}
+	at += int64(len(data))
+	// A place that is not the follower's own is not answered.
+	if _, _, ok := fo.Take(path, at-1); ok {
+		t.Fatal("a take from another place was answered")
+	}
+	appendTo(t, path, `er","n":2}`+"\n")
+	fo.Seat(path, size())
+	at = size()
+	// More than it holds: the place is given up quietly, and taken again by a seat.
+	for i := 0; i < 5; i++ {
+		appendTo(t, path, line("assistant", i))
+	}
+	s.Sync(false)
+	if _, _, ok := fo.Take(path, at); ok || fo.Places() != 0 {
+		t.Fatal("lines that did not fit were answered")
+	}
+	fo.Seat(path, size())
+	at = size()
+	// A reader that does not come back holds nothing.
+	now = now.Add(DefaultFollowIdle + time.Second)
+	appendTo(t, path, line("user", 9))
+	s.Sync(false)
+	fo.mu.Lock()
+	held := len(fo.places[path].buf)
+	fo.mu.Unlock()
+	if _, _, ok := fo.Take(path, at); ok || held != 0 {
+		t.Fatalf("an idle reader was kept %d bytes", held)
+	}
+	if n := ix.Counters(); n.Overflows != 0 || n.Gaps != 0 || warned != 0 {
+		t.Fatalf("a follower's ordinary course was counted or logged: %+v, %d warnings", n, warned)
+	}
+	// The last reader that keeps the file ends the follower's place with it.
+	fo.Seat(path, size())
+	s.Close()
+	if n := ix.Counters(); n.Files != 0 || n.Subs != 0 {
+		t.Fatalf("a follower kept the file: %+v", n)
+	}
+	if _, _, ok := fo.Take(path, size()); ok || fo.Places() != 0 {
+		t.Fatal("a place outlived its file")
+	}
+	var nobody *Follower
+	nobody.Seat(path, 0)
+	nobody.Forget(path)
+	if _, _, ok := nobody.Take(path, 0); ok || (*Index)(nil).Follower("x", 0) != nil {
+		t.Fatal("a nil follower answered")
+	}
+}

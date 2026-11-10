@@ -143,7 +143,7 @@ func (c *core) transcriptRoutes(f *gate.Gate, d deps) []gate.Route {
 	authorized := func(r *http.Request) bool { return token(r) || d.SessionOK(r) }
 	src := &sources.Route{Links: sourceLinks(), Home: d.Home, Authorized: authorized, SessionOK: d.SessionOK,
 		Codex: transcript.CodexOptions{ImageURL: transcript.NewCodexImageURL(c.cfg.Timeline.UploadsDir, c.cfg.Timeline.AppBase)}}
-	counts := &messagecounts.Route{Home: d.Home, Authorized: authorized}
+	counts := &messagecounts.Route{Home: d.Home, Authorized: authorized, Lines: c.transcripts.Follower("message-counts", 0)}
 	// With the hub's analytics on, no collector is built or kept fresh: the report is not served from here.
 	usageAnswer := hubAnalyticsUsage(authorized)
 	if !hubAnalytics() {
