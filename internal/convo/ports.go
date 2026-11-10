@@ -9,6 +9,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/msgindex"
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
 	"github.com/ly-solutions/harnessly/internal/shots"
+	"github.com/ly-solutions/harnessly/internal/sources"
 	"github.com/ly-solutions/harnessly/internal/typist"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -258,6 +259,9 @@ type Deps struct {
 	// PictureRoots are the folders, besides a conversation's own, a picture its messages name may be shown from (Claude's
 	// scratchpads, the uploads); nil shows none, the conversation's folder included.
 	PictureRoots []string
+	// PaneLinks names the services whose links the right pane tells apart. With it a conversation's snapshot and
+	// channel carry what the pane reads of it (wire.Pane); nil sends none, and the page reads it by itself.
+	PaneLinks *sources.Links
 	// Models are the models an agent CLI takes; nil knows none, and the model command then trusts the id's shape.
 	Models func(p wire.Provider) []wire.AgentModel
 	// Profiles are the backend profiles (Kimi, GLM, Grok) a conversation may run on; nil knows none, and a conversation

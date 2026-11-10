@@ -15,6 +15,7 @@ import {
   applyNow,
   applyPermission,
   applyQuestion,
+  applyPane,
   applyQueue,
   applyStep,
   applyTurn,
@@ -24,6 +25,7 @@ import {
   removeBackground,
   resetFeed,
   setShots,
+  setPane,
   setPictures,
 } from '@/next/stores/conversation';
 import { noteSnapshotStamp, noteStamp } from '@/next/stores/chat-state';
@@ -237,6 +239,7 @@ export function applyConvEvent(machine: MachineId, conv: ConvId, e: ConvEvent): 
       applyQueue(conv, e.queue);
       // The agent state of the chat's own channel: a stamp of a runtime that is gone says nothing of this one.
       if (e.agent) noteStamp(conv, e.agent, e.agent.epoch === epochOf(machine));
+      if (e.pane) applyPane(conv, e.pane);
       return;
     case 'prompt_state':
       applyPromptState(conv, machine, e.clientId, e.state, e.rev);
@@ -311,6 +314,8 @@ export const storeSink: Sink = {
     // Before the feed: what it draws of a live turn goes by the state the snapshot was taken at.
     noteSnapshotStamp(conv, s.data.agent, s.data.agent?.epoch === epochOf(machine));
     applyConvSnapshot(conv, machine, s.mode, s.data, pageClock().now());
+    // The machine's own snapshot says whether its runtime gathers the pane's data; the cluster's copy says nothing.
+    setPane(conv, s.data.pane);
     for (const m of s.data.messages) applyMessage(machine, m);
     forgetEndedElsewhere(conv, machine, new Set(s.data.messages.map((m) => m.clientId)));
     const last = [...s.data.entries].reverse().find((e) => !e.id.startsWith('live:'));
