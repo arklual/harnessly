@@ -137,6 +137,7 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_SECRETS_FILES_DIR` | where `harnessly secret file` writes its short-lived files (default `/dev/shm`, else the system temp folder; a `harnessly-safe-<uid>` folder inside) |
 | `RUNTIME_DATA_DIR_LABEL` | how messages name the data folder (default `~/` and its path under the home) |
 | `RUNTIME_CHECKPOINT_NAMESPACE`, `RUNTIME_CHECKPOINT_TMP_TAG` | the turn checkpoints' git refs (`refs/<ns>/checkpoints/`, `refs/<ns>/saved/`) and author (`<ns>@localhost`), default `harnessly`; and the tag of the files a rewind stages (`<file>.<tag>-<hex>.tmp`, default `hs`) |
+| `RUNTIME_CHECKPOINT_POOL` | `on` keeps one object store per working folder (`checkpoints/pool-<folder>`), which the checkpoint repositories of its tabs borrow from through git alternates and hand their packed objects to once an hour; the repositories that exist are swept once after a start. Default `off`: a repository per tab with loose objects. A runtime without the setting still reads the repositories made with it |
 
 ### Links and external services
 
