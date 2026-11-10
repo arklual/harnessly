@@ -79,8 +79,7 @@ export const picturesStore = createKeyedStore<ConvId, Picture[]>();
  * conversation's channel; `fed: false`: the runtime of this connection sends none, and the pane reads the conversation
  * by itself. Absent until the conversation's snapshot of this page has come.
  */
-export type PaneView =
-  { fed: true; count: number; links: PaneLink[]; items: PaneItem[] } | { fed: false };
+export type PaneView = { fed: true; count: number; links: PaneLink[]; items: PaneItem[] } | { fed: false };
 export const paneStore = createKeyedStore<ConvId, PaneView>();
 export const usePane = (conv: ConvId | null): PaneView | undefined => useKey(paneStore, conv);
 /** How many items of the pane a page keeps: a long day of work, not the whole life of a chat. */
@@ -370,7 +369,9 @@ export function setPictures(conv: ConvId, pictures: Picture[]): void {
 export function setPane(conv: ConvId, pane: Pane | undefined): void {
   paneStore.set(
     conv,
-    pane ? { fed: true, count: pane.count, links: pane.links ?? [], items: pane.items ?? [] } : { fed: false },
+    pane
+      ? { fed: true, count: pane.count, links: pane.links ?? [], items: pane.items ?? [] }
+      : { fed: false },
   );
 }
 

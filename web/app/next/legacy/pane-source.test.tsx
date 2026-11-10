@@ -44,14 +44,29 @@ const tab: ITab = {
   order: 0,
   cwd: '/w',
   panelType: 'claude-code',
-  agentState: { providerId: 'claude', sessionId: 's-1', jsonlPath: '/h/.claude/projects/w/s-1.jsonl', summary: null },
+  agentState: {
+    providerId: 'claude',
+    sessionId: 's-1',
+    jsonlPath: '/h/.claude/projects/w/s-1.jsonl',
+    summary: null,
+  },
 };
 
 const pane: Pane = {
   count: 40,
-  links: [{ url: 'https://docs.example.com/a/report-x1', label: 'The report', at: 30, count: 2, kind: 'artifact' }],
+  links: [
+    { url: 'https://docs.example.com/a/report-x1', label: 'The report', at: 30, count: 2, kind: 'artifact' },
+  ],
   items: [
-    { id: 't1', k: 'tool', at: 10, tool: 'Write', use: 'w1', path: '/w/report.md', text: 'Create /w/report.md' },
+    {
+      id: 't1',
+      k: 'tool',
+      at: 10,
+      tool: 'Write',
+      use: 'w1',
+      path: '/w/report.md',
+      text: 'Create /w/report.md',
+    },
     { id: 't2', k: 'tool', at: 20, tool: 'SendMessage', use: 's1', peer: { to: 'scout', text: 'go on' } },
   ],
 };
@@ -182,8 +197,8 @@ describe('the pane items as the entries the contents read', () => {
   });
 
   it('names the group of a link as the pane does', () => {
-    expect(paneLinks([{ url: 'https://x.example/y', label: null, at: 1, count: 1, kind: 'web' }])[0].group).toBe(
-      'other',
-    );
+    expect(
+      paneLinks([{ url: 'https://x.example/y', label: null, at: 1, count: 1, kind: 'web' }])[0].group,
+    ).toBe('other');
   });
 });

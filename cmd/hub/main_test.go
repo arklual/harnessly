@@ -113,7 +113,8 @@ func TestHubWithoutSMTPOnHTTPSIsRefused(t *testing.T) {
 // that unless the operator says HUB_ALLOW_SAME_SITE_RUNTIME=1, and check-config shows the warning either way.
 func TestSameSiteRuntimeDomain(t *testing.T) {
 	vars := map[string]string{"HUB_PUBLIC_URL": "https://app.harnessly.ru", "HUB_DATA_DIR": t.TempDir(), "HUB_SMTP_URL": "smtps://mail.example.com",
-		"HUB_RUNTIME_DOMAIN": "run.harnessly.ru", "HUB_EDITION": "cloud"}
+		"HUB_RUNTIME_DOMAIN": "run.harnessly.ru", "HUB_EDITION": "cloud",
+		"HUB_ORGS": "on", "HUB_ACCESS_ENFORCE": "on", "HUB_RESOURCE_ACCESS": "on"}
 	var out, errOut bytes.Buffer
 	if code := run(context.Background(), []string{"check-config"}, env(vars), &out, &errOut); code != 2 || !strings.Contains(errOut.String(), "one registrable domain") {
 		t.Fatalf("the cloud on one site: code %d, err %q", code, errOut.String())

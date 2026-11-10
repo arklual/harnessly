@@ -48,6 +48,8 @@ export const CELLS: Record<CellName, Cell> = {
       HUB_EDITION: 'cloud',
       HUB_SIGNUP: 'open',
       HUB_ORGS: 'on',
+      HUB_ACCESS_ENFORCE: 'on',
+      HUB_RESOURCE_ACCESS: 'on',
       HUB_FEATURES_DEFAULT: 'ui.hx',
       HUB_RUNTIME_DOMAIN: 'run.test',
       HUB_ALLOW_SAME_SITE_RUNTIME: '0',
