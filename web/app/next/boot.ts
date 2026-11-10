@@ -22,7 +22,8 @@ import {
   type MeSource,
   type MeState,
 } from '@/next/stores/me';
-import { machinesStore, putMachines } from '@/next/stores/machines';
+import { machinesStore, putMachines, type FleetMachine } from '@/next/stores/machines';
+import { seedLimits } from '@/next/bindings/use-limits';
 import { parsePage, type Machine, type MachineId } from '@/next/protocol/v2';
 
 /** IndexedDB gets this long to give back the cached chats before the network starts. */
@@ -52,15 +53,15 @@ const STARTING_RETRY_MS = 1000;
 
 async function loadMachines(
   gone: () => boolean = () => false,
-): Promise<Machine[] | 'signed-out' | { code: 'timeout' | 'network' | 'http' }> {
-  let res = await getPage(clusterApi('/machines'), (v) => v as Machine[], 10000);
+): Promise<FleetMachine[] | 'signed-out' | { code: 'timeout' | 'network' | 'http' }> {
+  let res = await getPage(clusterApi('/machines'), (v) => v as FleetMachine[], 10000);
   // A standalone runtime answers 503 ({r:'refused',code:'timeout'}) while its core starts: the kept list is drawn
   // meanwhile, and the machines are asked again until it answers.
   const starting = (r: typeof res) =>
     !('ok' in r) && (r.r === 'refused' ? r.code === 'timeout' : r.code === 'http' && r.status === 503);
   while (starting(res) && !gone()) {
     await new Promise((resolve) => setTimeout(resolve, STARTING_RETRY_MS));
-    res = await getPage(clusterApi('/machines'), (v) => v as Machine[], 10000);
+    res = await getPage(clusterApi('/machines'), (v) => v as FleetMachine[], 10000);
   }
   if ('ok' in res) return Array.isArray(res.value) ? res.value : [LOCAL];
   // Standalone, or a gateway before stage E: no fleet list, the runtime that served the page is the one machine.
@@ -80,7 +81,10 @@ async function checkRuntime(m: MachineId): Promise<boolean> {
   machinesStore.patch(m, (v) => {
     if (!v) return v;
     if (outdated) return { ...v, runtime: 'outdated' };
-    return 'ok' in res ? { ...v, runtime: 'v2' } : v;
+    if (!('ok' in res)) return v;
+    // The runtime answered: whatever the hub said of it hanging is over.
+    const { hangs: _hangs, ...answered } = v;
+    return { ...answered, runtime: 'v2' };
   });
   return !outdated;
 }
@@ -268,7 +272,11 @@ export function bootNext(o: BootOptions = {}): Promise<BootState> {
     if (gone()) return bootStore.get();
     if (machines === 'signed-out') return set({ k: 'signed-out' });
     if (!Array.isArray(machines)) return set({ k: 'failed', code: machines.code });
-    batch(() => putMachines(machines));
+    batch(() => {
+      putMachines(machines);
+      // HRN-1036: the limits the hub remembers draw before any machine answers.
+      for (const m of machines) if (m.usage !== undefined) seedLimits(m.id, m.usage);
+    });
     if (o.hub) hub.configure(o.hub);
     // Every machine's socket opens at once; /hello is asked of each on its own, behind them. Waiting for every
     // machine's answer held the page up to 10 s on one machine that was off (HRN-902).

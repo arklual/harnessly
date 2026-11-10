@@ -202,6 +202,14 @@ func (s *Service) workspaceAPI(w http.ResponseWriter, r *http.Request, p *auth.P
 	u := url.URL{Path: workspaceBase + rest, RawQuery: q.Encode()}
 	clone.URL = &u
 	clone.RequestURI = ""
+	if r.Method == http.MethodGet && platformMachines.MatchString(rest) {
+		// HRN-1036: what is left of the agents' subscriptions is kept as it passes, for the page to draw before any
+		// machine answers.
+		tee := &usageTee{ResponseWriter: w}
+		s.forward(tee, clone, p.User, m)
+		s.keepUsage(r.Context(), m.ID, tee)
+		return
+	}
 	s.forward(w, clone, p.User, m)
 }
 

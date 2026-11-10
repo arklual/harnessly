@@ -34,6 +34,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/providers"
 	"github.com/ly-solutions/harnessly/internal/selfupdate"
 	"github.com/ly-solutions/harnessly/internal/storelink"
+	"github.com/ly-solutions/harnessly/internal/telemetry"
 	"github.com/ly-solutions/harnessly/internal/terminal"
 	"github.com/ly-solutions/harnessly/internal/tmux"
 	"github.com/ly-solutions/harnessly/internal/updatecheck"
@@ -135,6 +136,8 @@ type runtimeGate struct {
 	envSetup []*envsetup.Runner
 	// library is the folder of the Sinopia library, store the store it syncs with (nil: none, docs/hub/store.md).
 	library func() string
+	// kits is the folder of the UI kits (published versions), synced with the store's kits collection (HRN-1021).
+	kits func() string
 	// revisions makes the store's revisions the Sinopia library's history (HRN-880).
 	revisions func(design.Revisions)
 	store     *storelink.Link
@@ -514,6 +517,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(connectionRoutes(d)...)
 	f.Add(mcpRoutes(d)...)
 	f.Add(journalRoutes(d)...)
+	f.Add(uiEventRoutes(d, func() *telemetry.Queue { return ref.c.cfg.Telemetry })...)
 	f.Add(appRoutes(d, ref.c)...)
 	f.Add(v2Routes(d, ref.c)...)
 	if w := webConfigFromEnv(cfg.Standalone()); w != nil {
@@ -529,6 +533,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	}
 	rg := &runtimeGate{Gate: f, terms: terms, browser: remoteBrowser, agentBrowser: agentBrowser, core: ref, tmux: tm, home: home, self: self,
 		envSetup: setupRunners, library: func() string { return designAPI(d).L.Root() },
+		kits:      func() string { return designAPI(d).L.KitsDir() },
 		revisions: func(r design.Revisions) { designAPI(d).L.UseRevisions(r) }}
 	if checkOn {
 		rg.update = checker
