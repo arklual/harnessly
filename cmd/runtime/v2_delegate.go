@@ -151,7 +151,7 @@ func (v *v2Live) serveDelegation(done <-chan struct{}) {
 		if rec, ok := v.rt.Record(id); ok {
 			browser.Cwd = rec.Cwd
 		}
-		return toolsets{t, hand, pics, video, place, browser, browse}
+		return toolsets{t, hand, pics, video, design.KitTools{L: video.L}, place, browser, browse}
 	}
 	set := previewOf(v.d)
 	set.agentTools.Store(&tools)

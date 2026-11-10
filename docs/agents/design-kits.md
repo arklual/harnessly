@@ -354,6 +354,13 @@ import { Button } from '@acme/ui';                                   ← library
 - The example is board markup, as a board writes it.
 - A part's card names its parent; the parent's card shows the whole compound.
 
+Optional sections, each its own `##` heading, are read by `kit show`, `kit_component` and the screen's panel; the check
+does not require them (the rules below stay as they are): `Examples` (several examples, as `Example`), `Content` (what
+the text in it should say), `Accessibility`, `States`, `Status` (a note on maturity). **Used with** is not written: it
+is computed from the kit's samples and the layouts' boards. A preset has no card of its own; it reads its target's.
+The sections, the answers of the `kit_*` tools and the order an agent reads in are in
+[design-kit-mcp.md](design-kit-mcp.md).
+
 The kit's `README.md` ends with **Consuming**: the namespace, the files a board loads in order, the root, and the
 **index** — one line per component, `Name — description`, by group, parts indented under their parent.
 
@@ -508,7 +515,7 @@ tar -czf acme-ui-1.4.0.tar.gz -C <folder> .
 harnessly design kit install acme-ui 1.4.0 acme-ui-1.4.0.tar.gz    # or an https address, --header for a login
 harnessly design kit list
 harnessly design kit search acme-ui confirm deletion               # the kit screen's search
-harnessly design kit show acme-ui component:ConfirmDialog          # description, props, variants, how to call it
+harnessly design kit show acme-ui component:ConfirmDialog          # description, props, variants, card, how to call it (what kit_component answers)
 ```
 
 A version is installed once and never changes; a fix is a new version. A board loads it from
