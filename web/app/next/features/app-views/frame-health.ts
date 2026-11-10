@@ -184,4 +184,6 @@ export const failureOfViewError = (m: IViewErrorMessage, appId: string): IFailur
  * threw or an app that waits would fail the same way again.
  */
 export const autoRetryable = (failure: IFailure): boolean =>
-  failure.reason === FAIL_REASON.silent || failure.reason === FAIL_REASON.server || failure.reason === FAIL_REASON.file;
+  failure.reason === FAIL_REASON.silent ||
+  failure.reason === FAIL_REASON.server ||
+  failure.reason === FAIL_REASON.file;

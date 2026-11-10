@@ -924,7 +924,8 @@ const AppFrame = ({
   }, [context]);
 
   let skeletonText = t('next.appfail.loading', { name: app.name });
-  if (retrying || (autoTries > 0 && state.k === 'loading')) skeletonText = t('next.appfail.retrying', { name: app.name });
+  if (retrying || (autoTries > 0 && state.k === 'loading'))
+    skeletonText = t('next.appfail.retrying', { name: app.name });
   else if (slowKey === key) skeletonText = t('next.appfail.slow', { name: app.name });
 
   // `load` is not «up»: a 404 page loads too. The frame is shown once the view says it is ready; until then the skeleton

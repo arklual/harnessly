@@ -160,7 +160,7 @@ func (l *liveApps) notice(rec wire.Conversation, service bool) string {
 	return strings.Join(parts, "\n\n")
 }
 
-// open are the views of apps mounted beside a chat, in words: "Кэшбэк (ticksly.cashback): view main in the pane".
+// open are the views of apps mounted beside a chat, in words: "Кэшбэк (acme.cashback): view main in the pane".
 func (l *liveApps) open(conv string) []string {
 	sessions := appViewSessions.Load()
 	if sessions == nil {

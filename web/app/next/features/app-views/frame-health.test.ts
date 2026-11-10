@@ -147,7 +147,13 @@ describe('a failure that may pass is tried again once (HRN-991)', () => {
     expect(autoRetryable(f(FAIL_REASON.silent))).toBe(true);
     expect(autoRetryable(f(FAIL_REASON.server))).toBe(true);
     expect(autoRetryable(f(FAIL_REASON.file))).toBe(true);
-    for (const r of [FAIL_REASON.refused, FAIL_REASON.auth, FAIL_REASON.csp, FAIL_REASON.script, FAIL_REASON.waiting])
+    for (const r of [
+      FAIL_REASON.refused,
+      FAIL_REASON.auth,
+      FAIL_REASON.csp,
+      FAIL_REASON.script,
+      FAIL_REASON.waiting,
+    ])
       expect(autoRetryable(f(r))).toBe(false);
   });
 });
