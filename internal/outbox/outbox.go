@@ -10,6 +10,7 @@ package outbox
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -284,6 +285,8 @@ type Draft struct {
 // lost on the way): accepted, nothing new, and its whole record goes out again so the page that sent it takes its true
 // state. The id of a message forgotten long ago is too-late: it was delivered, and is never typed a second time. A
 // refusal names its code.
+//
+// A message of the line takes its place by when the page made it (place), not by when it arrived.
 func (b *Box) Send(d Draft, agent wire.AgentState, now time.Time) (Change, wire.RefuseCode) {
 	var ch Change
 	if r, ok := b.recs[d.ClientID]; ok {
@@ -315,12 +318,53 @@ func (b *Box) Send(d Draft, agent wire.AgentState, now time.Time) (Change, wire.
 		b.gather(&ch, r, now)
 		b.pushUrgent(d.ClientID, d.Mode)
 	} else {
-		b.items = append(b.items, d.ClientID)
+		at := len(b.items)
+		if d.Auto == "" {
+			at = b.place(d.ClientID)
+		}
+		if at < len(b.items) {
+			// The lists of messages are ordered by CreatedAt, then by client id: it stands before the one it goes ahead of.
+			r.Message.CreatedAt = min(ms, b.recs[b.items[at]].Message.CreatedAt)
+		}
+		b.items = slices.Insert(b.items, at, d.ClientID)
 	}
 	b.rev++
 	ch.add(wire.MessageUpsertEv{Message: r.Message})
 	ch.add(wire.QueueChangedEv{Queue: b.Queue()})
 	return ch, ""
+}
+
+// madeAt is when the page made a message, by its client id: a UUIDv7 opens with the page's clock in ms (48 bits).
+// False for any other id.
+func madeAt(id string) (int64, bool) {
+	if len(id) != 36 || id[8] != '-' || id[13] != '-' || id[14] != '7' || id[18] != '-' || id[23] != '-' {
+		return 0, false
+	}
+	v, err := strconv.ParseInt(id[:8]+id[9:13], 16, 64)
+	return v, err == nil
+}
+
+// place is where a new message of the line goes: after everything, or — when it was made before messages that still
+// wait their turn and came ahead of it (its own send was late on the road) — before them, so the agent gets the
+// person's messages in the order they were written. It never goes ahead of a message that is urgent, the launch's
+// first, stalled, sent again by the person, written by the runtime, or whose id says nothing of its time: those keep
+// the place they have, and a message with such an id goes last, as it came.
+func (b *Box) place(id string) int {
+	at := len(b.items)
+	made, ok := madeAt(id)
+	if !ok {
+		return at
+	}
+	for at > 0 {
+		p := b.recs[b.items[at-1]]
+		was, ok := madeAt(p.Message.ClientID)
+		if !ok || was <= made || p.Message.Mode != wire.ModeQueue || p.Message.Auto != "" || p.Message.Attempts > 0 ||
+			p.First || p.Carried || p.Stalled {
+			break
+		}
+		at--
+	}
+	return at
 }
 
 // urgency orders the modes at the head of the line: a steer goes into the running turn, so it is not held up by a "now"
