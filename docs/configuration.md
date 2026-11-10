@@ -259,7 +259,7 @@ These apply when `RUNTIME_GATE_UPSTREAM` is empty and the runtime does the start
 
 | Variable | Meaning |
 | --- | --- |
-| `RUNTIME_LOCK_FILE` | the single-instance lock, a path or a name in the data directory (default `runtime.lock`) |
+| `RUNTIME_LOCK_FILE` | the single-instance lock, a path or a name in the data directory (default `runtime.lock`). It names the running process and its port; the lock itself is an exclusive `flock` on `<file>.flock` beside it, held while the process lives |
 | `RUNTIME_MCP_ALLOW` | the permissions the hook settings grant, comma-separated (default `mcp__$RUNTIME_MCP_SERVER`) |
 | `RUNTIME_PROMPT_EDITOR_TITLE` | the name the prompt editor script's comment gives it |
 | `RUNTIME_WORKSPACE_PROMPTS_FILE` | the agents' per-workspace prompts, `{"claude": …, "codex": …}` with `{{workspaceId}}` (default the release's `runtime-static/workspace-prompts.json`; none: the built-in prompts, which tell both agents about the `harnessly` command and, when configured, the `artifacts` and `boards` commands) |
