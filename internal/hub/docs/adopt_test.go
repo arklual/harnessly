@@ -38,7 +38,7 @@ func TestAdoptPlacesLooseDocumentsInASpace(t *testing.T) {
 	slugs := func(rep adoptReport) string {
 		var out []string
 		for _, d := range rep.Adopted {
-			out = append(out, d.Slug+":"+d.By)
+			out = append(out, d.Slug)
 		}
 		return strings.Join(out, ",")
 	}
@@ -46,12 +46,13 @@ func TestAdoptPlacesLooseDocumentsInASpace(t *testing.T) {
 	if _, err := s.adopt(ctx, "nosuchspace", nil, true); !errors.Is(err, httpx.ErrNotFound) {
 		t.Errorf("a space that is not there: %v", err)
 	}
-	// nothing names a member of the space: nothing to place, both are left
+	// no author is listed: nothing to place, both are left
 	rep, err := s.adopt(ctx, ours, nil, true)
-	if err != nil || rep.Applied || len(rep.Adopted) != 0 || rep.LeftCount != 2 || len(rep.Left) != 2 || rep.Left[0].Author != "" || rep.Left[1].Author != "agent" {
+	if err != nil || rep.Applied || len(rep.Adopted) != 0 || rep.LeftCount != 2 || len(rep.Left) != 2 || rep.Left[0].Author != "" || rep.Left[1].Author != "agent" || rep.Left[1].Member {
 		t.Fatalf("nobody's documents: %+v %v", rep, err)
 	}
-	// the board's author goes by the account address of a member who has not proved it
+	// the board's author goes by the account address of a member who has not proved it: the report says so, and
+	// the board is not placed until the administrator lists the author
 	u := &store.User{Email: "agent"}
 	if err := st.CreateUser(ctx, u); err != nil {
 		t.Fatal(err)
@@ -59,16 +60,24 @@ func TestAdoptPlacesLooseDocumentsInASpace(t *testing.T) {
 	if err := st.AddMember(ctx, ours, u.ID, store.RoleMember); err != nil {
 		t.Fatal(err)
 	}
-	rep, err = s.adopt(ctx, ours, []string{""}, false)
-	if err != nil || rep.Applied || slugs(rep) != "loose:listed,anon:member" || rep.LeftCount != 0 {
+	rep, err = s.adopt(ctx, ours, []string{""}, true)
+	if err != nil || !rep.Applied || slugs(rep) != "loose" || rep.LeftCount != 1 || rep.Left[0].Author != "agent" || !rep.Left[0].Member {
+		t.Fatalf("an unproved address is a hint only: %+v %v", rep, err)
+	}
+	if got := seen(t, s, who["mate"]); strings.Contains(","+got+",", ",anon,") {
+		t.Fatalf("a board was placed by an address nobody proved: %s", got)
+	}
+	before, sawBefore = records(), seen(t, s, who["mate"])
+	rep, err = s.adopt(ctx, ours, []string{"Agent"}, false)
+	if err != nil || rep.Applied || slugs(rep) != "anon" || rep.LeftCount != 0 {
 		t.Fatalf("the dry run: %+v %v", rep, err)
 	}
 	if records() != before || seen(t, s, who["mate"]) != sawBefore {
 		t.Errorf("the dry run wrote something: %d records, the mate sees %s", records(), seen(t, s, who["mate"]))
 	}
 
-	rep, err = s.adopt(ctx, ours, []string{""}, true)
-	if err != nil || !rep.Applied || slugs(rep) != "loose:listed,anon:member" {
+	rep, err = s.adopt(ctx, ours, []string{"Agent"}, true)
+	if err != nil || !rep.Applied || slugs(rep) != "anon" {
 		t.Fatalf("placing: %+v %v", rep, err)
 	}
 	for _, slug := range []string{"loose", "anon"} {

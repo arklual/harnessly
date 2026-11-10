@@ -32,11 +32,12 @@ moves the hub's own records, and these have none.
 { "spaceId": "<space>", "authors": ["", "Display Name"], "apply": false }
 ```
 
-It takes the documents whose owner or named author goes by the account address of a member of the space, and those
-whose author is in `authors` exactly as the services name it (`""` is a document that names nobody). Without
-`"apply": true` it is a dry run: nothing is written. The answer is `{ spaceId, applied, adopted: [{ slug, kind,
-author, by: "member" | "listed" }], left: [{ author, count }], leftCount }`; `left` is what still belongs to no
-organization, counted by author, to decide what to list next. A placed document the hub had no record of stays
+It takes the documents whose author is in `authors` exactly as the services name it (`""` is a document that names
+nobody), and no others: an author's name is something somebody typed, so the hub does not place a document on its own
+guess. Without `"apply": true` it is a dry run: nothing is written. The answer is `{ spaceId, applied, adopted:
+[{ slug, kind, author }], left: [{ author, count, member }], leftCount }`; `left` is what still belongs to no
+organization, counted by author, to decide what to list next, and `member` says the author goes by the account
+address of a member of the space (a hint: the address is not proved to be theirs). A placed document the hub had no record of stays
 readable by the people of its space, as it was meant to be, and has no owner; a document that already has a space is
 never moved.
 

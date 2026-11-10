@@ -15,15 +15,15 @@ import (
 
 // Placing documents in a space by hand. A document or a board that nothing ties to an organization (the ones the
 // start of the hub counts: no record with a space, no machine, no author the hub can tell) stays closed to everybody
-// but its author and the administrators. An administrator of the installation places such documents in a space: the
-// ones whose owner or named author goes by the account address of a member of that space, and the ones whose author
-// the administrator lists. Nothing is placed without being asked for: the answer without apply is the same report,
-// with nothing written.
+// but its author and the administrators. An administrator of the installation places such documents in a space by
+// listing their authors. The hub places nothing on its own guess: an author's name is something somebody typed, so
+// that it equals the account address of a member proves nothing, and is only said in the report as a hint. The
+// answer without apply is the same report, with nothing written.
 
 type adoptRequest struct {
 	SpaceID string `json:"spaceId"`
 	// Authors are authors as the documents and boards services name them (an address, a display name, "" for a
-	// document that names nobody): their documents are placed too, on the administrator's word.
+	// document that names nobody): their documents are placed, on the administrator's word.
 	Authors []string `json:"authors"`
 	Apply   bool     `json:"apply"`
 }
@@ -32,13 +32,14 @@ type adoptedDoc struct {
 	Slug   string `json:"slug"`
 	Kind   string `json:"kind"`
 	Author string `json:"author"`
-	// By is why the document is placed: "member" (its owner or author is a member of the space) or "listed".
-	By string `json:"by"`
 }
 
 type leftAuthor struct {
 	Author string `json:"author"`
 	Count  int    `json:"count"`
+	// Member says the author goes by the account address of a member of the space. The address is not proved to be
+	// theirs: it is a hint for the administrator, who lists the author to place the documents.
+	Member bool `json:"member"`
 }
 
 type adoptReport struct {
@@ -84,8 +85,8 @@ func slugsOf(list []adoptedDoc, max int) []string {
 	return out
 }
 
-// adopt reports which documents that belong to no organization would be placed in the space, and with apply places
-// them. A placed document gets a record in the space; one the hub had no record of keeps what it gave before to the
+// adopt reports which documents that belong to no organization the listed authors made, and with apply places them
+// in the space. A placed document gets a record in the space; one the hub had no record of keeps what it gave before to the
 // people of its organization (they may read it) and still has no owner. A record that is already in a space is never
 // moved.
 func (s *Service) adopt(ctx context.Context, spaceID string, authors []string, apply bool) (adoptReport, error) {
@@ -149,23 +150,16 @@ func (s *Service) adopt(ctx context.Context, spaceID string, authors []string, a
 		if mp != nil && mp.OwnerEmail != "" {
 			who = norm(mp.OwnerEmail)
 		}
-		by := ""
-		switch {
-		case who != "" && member[who]:
-			by = "member"
-		case listed[who] || listed[norm(it.author)]:
-			by = "listed"
-		}
-		if by == "" {
+		if !listed[who] && !listed[norm(it.author)] {
 			left[who]++
 			rep.LeftCount++
 			continue
 		}
 		take = append(take, it)
-		rep.Adopted = append(rep.Adopted, adoptedDoc{Slug: it.slug, Kind: it.kind, Author: it.author, By: by})
+		rep.Adopted = append(rep.Adopted, adoptedDoc{Slug: it.slug, Kind: it.kind, Author: it.author})
 	}
 	for a, n := range left {
-		rep.Left = append(rep.Left, leftAuthor{Author: a, Count: n})
+		rep.Left = append(rep.Left, leftAuthor{Author: a, Count: n, Member: a != "" && member[a]})
 	}
 	sort.Slice(rep.Left, func(i, j int) bool {
 		if rep.Left[i].Count != rep.Left[j].Count {
