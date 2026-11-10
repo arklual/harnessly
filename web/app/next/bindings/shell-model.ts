@@ -54,7 +54,11 @@ import type {
   Project,
 } from '@/next/protocol/v2';
 import { connectionStore, useConnection } from '@/next/stores/connection';
-import { byActivity, conversationsStore, useConversationList } from '@/next/stores/conversations';
+import {
+  conversationsByActivity,
+  conversationsStore,
+  useConversationList,
+} from '@/next/stores/conversations';
 import { sameItems, useAll } from '@/next/core/store';
 import {
   homeMachineStore,
@@ -317,7 +321,7 @@ export const isEmptyChat = (
  * machine's chats; the tabs read them all, or a tab of another machine would lose its status on a switch.)
  */
 /** Every machine's chats, newest first. */
-const useEveryChat = () => useAll(conversationsStore, (s) => [...s.values()].sort(byActivity), sameItems);
+const useEveryChat = () => useAll(conversationsStore, conversationsByActivity, sameItems);
 
 /** The machines whose link is live, sorted (a stable list for the memos). */
 const useLiveMachines = () =>
