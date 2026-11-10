@@ -834,7 +834,9 @@
    "body": null,
    "at": null,
    "status": 200,
-   "answerHeaders": {},
+   "answerHeaders": {
+    "cache-control": "no-store"
+   },
    "answer": ""
   },
   {
