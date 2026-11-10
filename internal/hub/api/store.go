@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
+	"github.com/ly-solutions/harnessly/internal/hub/config"
 	"github.com/ly-solutions/harnessly/internal/hub/designaccess"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/resaccess"
@@ -62,6 +63,14 @@ func (v designView) RecordFromStore(ctx context.Context, m store.Machine, projec
 		return false, nil
 	}
 	return v.d.RecordFromStore(ctx, m, project, ownerFile)
+}
+
+// kitAccess is the access model for UI kits, when resource access is on (HRN-1029).
+func kitAccess(cfg *config.Config, db *store.DB, o Options) *resaccess.Service {
+	if !cfg.ResourceAccess {
+		return nil
+	}
+	return resaccess.New(db, o.Now, cfg.PublicURL)
 }
 
 // storeKits hands the store the kits' access (HRN-1029), when resource access is on: without it the kits collection is open

@@ -122,7 +122,7 @@ func (s *Store) kitsFilter(ctx context.Context, m store.Machine, acc *filestore.
 		}
 		// A seal that says the version was on the owner's machine before kits were shared opens the kit to the team, for
 		// viewing, if the owner has not shared it yet.
-		rc, err := s.blobs.Open(ctx, room, e.Sha)
+		rc, err := s.reader.Open(ctx, room, e.Sha)
 		if err != nil {
 			return
 		}

@@ -63,9 +63,11 @@ const viewCache = 15 * time.Second
 
 // Store is the hub's store.
 type Store struct {
-	srv    *filestore.Server
-	meta   filestore.MetaStore
-	blobs  filestore.BlobStore
+	srv   *filestore.Server
+	meta  filestore.MetaStore
+	blobs filestore.BlobStore
+	// reader opens contents in every mode, also when the driver is lent by a test and blobs is cleared.
+	reader filestore.BlobStore
 	key    []byte
 	db     Machines
 	admit  Admit
@@ -150,6 +152,7 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 		s.legacy = sp.ID
 	}
 	s.srv = filestore.NewServer(s.meta, s.blobs, s.authorize)
+	s.reader = s.blobs
 	if !owned {
 		s.meta, s.blobs = nil, nil
 	}
