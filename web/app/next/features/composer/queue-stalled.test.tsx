@@ -62,7 +62,7 @@ describe('Queue row of a message another agent sent', () => {
         clientId: 'peer-pm_1',
         text: '<peer-message id="pm_1" person="roman" machine="dev-department" chat="Релиз хаба" ref="dev-department/tab-abc">\nпроверь миграции\n</peer-message>',
         attachments: [],
-        state: { k: 'queued', position: 2, reason: 'agent-busy', wait: null },
+        state: { k: 'queued', position: 2, reason: 'agent-busy' },
       },
     ]);
     expect(screen.getByText('проверь миграции')).toBeTruthy();
