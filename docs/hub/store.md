@@ -37,6 +37,7 @@ A collection is a room of the store named `<collection>-<space id>`.
 | Method and path | What it does |
 | --- | --- |
 | `HEAD`, `GET`, `PUT blobs/<sha256>` | a blob: is it there, read it, put it (the body must hash to its name) |
+| `POST blobs/missing` | `{shas: […]}` (at most 500): which of these blobs the collection does not hold, `{missing: […]}`. One request before a batch of uploads instead of a `HEAD` for each; the caller is judged as for `HEAD` |
 | `POST commit` | a new revision of a path on top of the revision the writer started from (`base`); a stale base answers `409` with the current revision |
 | `GET changes?since=<rev>&wait=<s>` | every path changed after a revision; with `wait`, held until something changes (a long poll) |
 | `GET current?path=<p>` | the newest revision of a path |

@@ -333,6 +333,9 @@ func (l *Link) syncOnce(ctx context.Context, collection, dir string) error {
 	state := filepath.Join(l.dataDir, "store-sync", l.stateKey, collection+"-"+short(dir))
 	cfg := filesync.Config{Root: dir, StateDir: state, Store: l.Client(collection), Machine: l.name,
 		Policy: filestore.PolicyFor(collection), Log: l.log, KeepUnseen: shared}
+	if collection == filestore.KindDesign {
+		cfg.RefusalGroup = designRefusalGroup
+	}
 	if collection == filestore.KindKits {
 		// A kit version is not a board: a local file that lost to the room's goes aside, not into the library's
 		// by-revision notices (HRN-1021).
@@ -344,6 +347,26 @@ func (l *Link) syncOnce(ctx context.Context, collection, dir string) error {
 	}
 	defer a.Close()
 	return a.Run(ctx)
+}
+
+// designRefusalGroup names the paths of the design library the store refuses together: a write is judged by the
+// role in its project (the first folder), so one refused file of a project speaks for the rest of it. The owner file
+// is judged on its own, and so is what lies outside a project; a folder whose name is not plain ASCII takes no
+// write at all.
+func designRefusalGroup(rel string) string {
+	id, rest, ok := strings.Cut(rel, "/")
+	if !ok || rest == "" {
+		return ""
+	}
+	for i := 0; i < len(id); i++ {
+		if id[i] >= 0x80 {
+			return "folder:" + id
+		}
+	}
+	if strings.HasPrefix(id, ".") || strings.EqualFold(rest, filestore.OwnerFile) {
+		return ""
+	}
+	return "project:" + strings.ToLower(id)
 }
 
 // busyOnce says once per folder that another runtime syncs it.

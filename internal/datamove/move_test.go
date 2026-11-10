@@ -392,3 +392,54 @@ func TestAnUploadWithAnExtensionMoves(t *testing.T) {
 		}
 	}
 }
+
+// batchStore is a store that also answers for many blobs at once, and counts both kinds of look.
+type batchStore struct {
+	fakeStore
+	looks, batches int
+}
+
+func (s *batchStore) HasBlob(ctx context.Context, kind, sha string) (bool, error) {
+	s.mu.Lock()
+	s.looks++
+	s.mu.Unlock()
+	return s.fakeStore.HasBlob(ctx, kind, sha)
+}
+
+func (s *batchStore) MissingBlobs(_ context.Context, kind string, shas []string) (map[string]bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.batches++
+	missing := map[string]bool{}
+	for _, sha := range shas {
+		if _, ok := s.blobs[kind+"/"+sha]; !ok {
+			missing[sha] = true
+		}
+	}
+	return missing, nil
+}
+
+func TestVerifyAsksTheStoreOncePerKind(t *testing.T) {
+	data, transcripts := oldInstall(t)
+	st := &batchStore{fakeStore: fakeStore{blobs: map[string][]byte{}}}
+	m := newMover(data, transcripts, &st.fakeStore, nil)
+	m.o.Target = st
+	m.pass(context.Background())
+	if !m.Status().MigrationDone() {
+		t.Fatalf("the move: %+v", m.Status())
+	}
+	delete(st.blobs, "uploads/"+shaOf("png-1"))
+	st.looks, st.batches = 0, 0
+	v, err := m.Verify(context.Background())
+	if err != nil || v.Checked != 4 || len(v.Missing) != 1 || v.Missing[0].Object != "up_1" {
+		t.Fatalf("verify = %+v, %v", v, err)
+	}
+	// The two uploads are one request; a kind with one object is asked about as before.
+	if st.batches != 1 || st.looks != 2 {
+		t.Fatalf("%d batch looks and %d single ones; want 1 and 2", st.batches, st.looks)
+	}
+	m.pass(context.Background())
+	if _, ok := st.blobs["uploads/"+shaOf("png-1")]; !ok || !m.Status().MigrationDone() {
+		t.Fatalf("up_1 was not moved again: %+v", m.Status())
+	}
+}
