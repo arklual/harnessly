@@ -145,14 +145,16 @@ func (e paneError) Error() string { return string(e) }
 
 const errNoPane = paneError("the chat has no pane")
 
-// noAppTools is the server of an agent the runtime could not place in a chat: it offers nothing (every Claude Code chat
-// has the server, HRN-975, and one with no app on must cost nothing), and refuses a call by name with the reason.
+// noAppTools is the server of an agent the runtime could not place in a chat: it offers the one tool that is always
+// there (HRN-1113: an agent placed a moment later must not depend on hearing that the tools changed) and nothing else
+// (every Claude Code chat has the server, HRN-975, and one with no app on costs that one tool), and refuses a call by
+// name with the reason.
 type noAppTools struct{ why string }
 
 var _ mcpserver.Toolset = noAppTools{}
 
 func (noAppTools) Instructions() string { return "" }
-func (noAppTools) Tools() []any         { return []any{} }
+func (noAppTools) Tools() []any         { return []any{apps.PageCallTool()} }
 func (noAppTools) Has(name string) bool { return apps.HostTools{}.Has(name) }
 func (n noAppTools) Call(context.Context, string, *jsvalue.Object) *jsvalue.Object {
 	return mcpserver.TextResult("refused: "+n.why, true)

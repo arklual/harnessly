@@ -12,14 +12,20 @@ import (
 // the values of the states the window published, and the window's tools by the exact names the agent calls them by.
 // The hook prints a block the first time and again only when it changed.
 
-// MaxWindowBrief is the most one app's block may take.
-const MaxWindowBrief = 1536
+// MaxWindowBrief is the most one app's block may take. It was 1536 while the block gave the tools' names only; with
+// the arguments' names beside them (HRN-1113: the agent calls a tool from the block alone, with no tools/list of the
+// window behind it) a form of twenty fields takes about 400 bytes for its tool and as much for its value, and a window
+// has several tools.
+const MaxWindowBrief = 2560
 
 const (
-	windowBriefToolsRoom = 900
-	windowBriefDesc      = 80
-	windowBriefValue     = 200
-	windowBriefPrompt    = 400
+	windowBriefToolsRoom = 1700
+	// windowBriefArgs and windowBriefArg: how many arguments of a tool the block names, and how long a name may be.
+	windowBriefArgs   = 24
+	windowBriefArg    = 32
+	windowBriefDesc   = 80
+	windowBriefValue  = 200
+	windowBriefPrompt = 400
 )
 
 // windowContext is the context a window publishes through the SDK's screen and state primitives:
@@ -84,11 +90,40 @@ func clipBytes(s string, n int) string {
 	return s[:cut] + mark
 }
 
-func windowToolLines(tools []WindowTool, withDesc bool) string {
+// windowToolArgs are a tool's arguments as the block names them: "(amount*, note)", the required ones first and
+// starred; "()" for a tool that takes none or says none.
+func windowToolArgs(schema json.RawMessage) string {
+	names, required := toolArgNames(schema)
+	parts := make([]string, 0, len(names))
+	for i, n := range names {
+		if i == windowBriefArgs {
+			parts = append(parts, fmt.Sprintf("… %d more", len(names)-i))
+			break
+		}
+		n = oneLine(n, windowBriefArg)
+		if i < required {
+			n += "*"
+		}
+		parts = append(parts, n)
+	}
+	return "(" + strings.Join(parts, ", ") + ")"
+}
+
+// The detail of the tools' lines, from the fullest to the names alone.
+const (
+	windowLinesFull = iota
+	windowLinesArgs
+	windowLinesNames
+)
+
+func windowToolLines(tools []WindowTool, detail int) string {
 	var b strings.Builder
 	for _, w := range tools {
 		b.WriteString("- " + HostToolName(w.Name))
-		if desc := oneLine(w.Description, windowBriefDesc); withDesc && desc != "" {
+		if detail != windowLinesNames {
+			b.WriteString(windowToolArgs(w.InputSchema))
+		}
+		if desc := oneLine(w.Description, windowBriefDesc); detail == windowLinesFull && desc != "" {
 			b.WriteString(": " + desc)
 		}
 		if w.Confirm {
@@ -99,17 +134,27 @@ func windowToolLines(tools []WindowTool, withDesc bool) string {
 	return b.String()
 }
 
+// windowToolsHead says how the tools below are called. The second way is the one that does not depend on the agent
+// having heard that the server's tools changed (HRN-1113).
+func windowToolsHead(app string) string {
+	return "Tools of the window, with their arguments (* is required). Call a tool by its exact name. If that name is not " +
+		"among your tools, call " + HostToolName("page_call") + ` with {"app": "` + app + `", "tool": "<that name>", "arguments": {…}}` +
+		": it runs the same tool. No ToolSearch, no page_tools.\n"
+}
+
 // WindowBrief is the block of one app's open window: name is the app's name, r its window's report with what its
 // rights open, tools the report's tools under their names in the host's server. At most MaxWindowBrief bytes.
 func WindowBrief(name string, r PageReport, tools []WindowTool) string {
 	head := fmt.Sprintf("## Open window: %s (%s)\n", oneLine(name, windowBriefDesc), r.App)
 	tail := ""
 	if len(tools) > 0 {
-		lines := windowToolLines(tools, true)
-		if len(lines) > windowBriefToolsRoom {
-			lines = windowToolLines(tools, false)
+		lines := ""
+		for _, detail := range []int{windowLinesFull, windowLinesArgs, windowLinesNames} {
+			if lines = windowToolLines(tools, detail); len(lines) <= windowBriefToolsRoom {
+				break
+			}
 		}
-		tail = "Tools of the window (call them by these exact names; no ToolSearch, no page_tools):\n" + lines
+		tail = windowToolsHead(r.App) + lines
 	}
 	room := MaxWindowBrief - len(head) - len(tail)
 	var mid strings.Builder

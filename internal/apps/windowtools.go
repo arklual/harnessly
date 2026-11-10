@@ -181,6 +181,25 @@ func (t HostTools) windowCall(ctx context.Context, name string, args *jsvalue.Ob
 	if t.Pages == nil {
 		return refuse("this host has no page tools")
 	}
+	w, got := t.awaitWindowTool(ctx, func(w WindowTool) bool { return w.Name == name })
+	switch got {
+	case windowToolCut:
+		return refuse("the call was cut off")
+	case windowToolAbsent:
+		return refuse(t.windowMissing(name))
+	}
+	return t.windowRun(ctx, w, args)
+}
+
+const (
+	windowToolFound = iota
+	windowToolAbsent
+	windowToolCut
+)
+
+// awaitWindowTool is the first tool of the chat's open windows that is the one asked for, waited for as long as a
+// call waits for a window (WindowToolWait): the one wait of a tool called by its own name and of page_call.
+func (t HostTools) awaitWindowTool(ctx context.Context, is func(WindowTool) bool) (WindowTool, int) {
 	wait := t.Pages.ToolWait
 	if wait == 0 {
 		wait = WindowToolWait
@@ -191,15 +210,15 @@ func (t HostTools) windowCall(ctx context.Context, name string, args *jsvalue.Ob
 	defer look.Stop()
 	for {
 		for _, w := range t.WindowTools() {
-			if w.Name == name {
-				return t.windowRun(ctx, w, args)
+			if is(w) {
+				return w, windowToolFound
 			}
 		}
 		select {
 		case <-ctx.Done():
-			return refuse("the call was cut off")
+			return WindowTool{}, windowToolCut
 		case <-deadline.C:
-			return refuse(t.windowMissing(name))
+			return WindowTool{}, windowToolAbsent
 		case <-look.C:
 		}
 	}
@@ -223,7 +242,7 @@ func (t HostTools) windowRun(ctx context.Context, w WindowTool, args *jsvalue.Ob
 	if args != nil {
 		raw = json.RawMessage(jsvalue.Stringify(args, ""))
 	}
-	return t.pageCallTool(ctx, a, w.Tool(), raw)
+	return t.pageCallTool(ctx, a, w.PageTool, raw)
 }
 
 // Tool is the tool's name in its window.

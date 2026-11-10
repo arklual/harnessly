@@ -230,7 +230,7 @@ func TestWindowBrief(t *testing.T) {
 	for _, want := range []string{
 		"## Open window: Форма (acme.form)", "Screen: Новое мероприятие (/events/new)", "On this screen: Сначала уточни дату и площадку.",
 		`- form = {"title":"Концерт","price":500} (Поля формы)`, "- step = 2",
-		"- mcp__harnessly-app__acme_form__fill: Fill the form", "- mcp__harnessly-app__acme_form__save: Save it (the person is asked first)",
+		"- mcp__harnessly-app__acme_form__fill(): Fill the form", "- mcp__harnessly-app__acme_form__save(): Save it (the person is asked first)",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("the block lacks %q:\n%s", want, text)

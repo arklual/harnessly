@@ -153,7 +153,8 @@ func str(desc string) *jsvalue.Object {
 
 func (t HostTools) Tools() []any {
 	if t.quiet() {
-		return []any{}
+		// The one tool a chat has from its start, whatever turns on later (HRN-1113).
+		return []any{PageCallTool()}
 	}
 	app := str("The app's id; omit when only one app is on in this chat.")
 	tool := func(name, desc string, props *jsvalue.Object, required ...any) any {
@@ -205,14 +206,27 @@ func (t HostTools) Tools() []any {
 			"navigator.modelContext.registerTool), and what each view published for you to read (hl.publish). A view that is "+
 			"closed offers nothing: open it with `open` first. Answers [{app, tools: [{name, description, inputSchema}], context}].",
 			jsvalue.NewObject("app", str("Only this app's; omit for every app on in this chat."))),
-		tool("page_call", "Call a tool a view of an app offers from the page (see page_tools). The view runs it in the person's page "+
-			"and its answer comes back, or a refusal in words when the view is closed or does not answer within a minute.",
-			jsvalue.NewObject("app", app, "tool", str("The tool's name, as page_tools gives it."),
-				"arguments", jsvalue.NewObject("type", "object", "description", "The tool's arguments, by its inputSchema.")), "tool"),
+		PageCallTool(),
 		tool("catalog", "What an app can use, from the table the manifest check reads: targets, contribution kinds, rights, "+
 			"the bridge methods each right opens and these tools. Ask it instead of guessing names when you write or fix an app.",
 			jsvalue.NewObject("section", str("targets, contributions, permissions, methods or tools; omit for all."))),
 	}, builtinToolList()...), t.windowToolDefs()...)
+}
+
+// PageCallTool is the definition of page_call, the tool of the host's server that is always there and always loaded: a
+// running agent learns of an app turned on, or of a window opened, from the block of its turn, and may not have heard
+// that the server's tools changed. It is the one tool a chat with no app on pays for.
+func PageCallTool() any {
+	return jsvalue.NewObject("name", "page_call",
+		"description", "Run a tool of an app's open window by its name; this tool is always here. The «Open window» block of your turn "+
+			"lists every window's tools with their arguments. When a tool listed there is not among your tools under its own name, "+
+			"call it here with the app, that name and the arguments. A window that is still loading is waited for; a call with "+
+			"wrong arguments comes back with the tool's schema. Without `tool` it answers what the window offers and its state.",
+		"inputSchema", jsvalue.NewObject("type", "object", "properties", jsvalue.NewObject(
+			"app", jsvalue.NewObject("type", "string", "description", "The app's id; omit when only one app is on in this chat."),
+			"tool", jsvalue.NewObject("type", "string", "description", "The tool's name as the «Open window» block gives it, whole or without the app before it."),
+			"arguments", jsvalue.NewObject("type", "object", "description", "The tool's arguments.")), "required", []any{}),
+		"_meta", jsvalue.NewObject("anthropic/alwaysLoad", true))
 }
 
 func (HostTools) Has(name string) bool {
@@ -523,6 +537,10 @@ func (t HostTools) pageTools(args *jsvalue.Object) *jsvalue.Object {
 	return mcpserver.TextResult(string(raw), false)
 }
 
+// pageCall is the tool that is always there (HRN-1113): a window's tool by its name. A window's tools are tools of
+// their own too (windowtools.go), but those reach a running agent only when it hears that the server's tools changed;
+// this one it has from its start, and the block of its turn (windowcontext.go) gives it the names and the arguments. The
+// tool is waited for as a tool called by its own name is. With no tool named it answers what the window offers.
 func (t HostTools) pageCall(ctx context.Context, a Installed, args *jsvalue.Object) *jsvalue.Object {
 	if t.Pages == nil {
 		return refuse("this host has no page tools")
@@ -532,6 +550,9 @@ func (t HostTools) pageCall(ctx context.Context, a Installed, args *jsvalue.Obje
 	}
 	v, _ := args.Get("tool")
 	tool, _ := v.(string)
+	if tool == "" {
+		return t.pageTools(jsvalue.NewObject("app", a.ID))
+	}
 	var raw json.RawMessage
 	if v, ok := args.Get("arguments"); ok && v != nil {
 		b, err := json.Marshal(v)
@@ -540,18 +561,51 @@ func (t HostTools) pageCall(ctx context.Context, a Installed, args *jsvalue.Obje
 		}
 		raw = b
 	}
-	return t.pageCallTool(ctx, a, tool, raw)
+	// The name as the window has it, or as the block of the turn and tools/list spell it.
+	w, got := t.awaitWindowTool(ctx, func(w WindowTool) bool {
+		return w.App == a.ID && (w.Tool() == tool || w.Name == tool || HostToolName(w.Name) == tool)
+	})
+	switch got {
+	case windowToolCut:
+		return refuse("the call was cut off")
+	case windowToolAbsent:
+		return refuse(t.pageToolMissing(a.ID, tool))
+	}
+	return t.pageCallTool(ctx, a, w.PageTool, raw)
+}
+
+// pageToolMissing says why page_call found no such tool: the app's window is not open, or it is and offers others.
+func (t HostTools) pageToolMissing(app, tool string) string {
+	reports := t.windowReports()
+	if !slices.ContainsFunc(reports, func(r PageReport) bool { return r.App == app }) {
+		return "no open view of " + app + " offers " + tool + ": open the app's view (open) and call it again"
+	}
+	var have []string
+	for _, w := range WindowTools(reports) {
+		if w.App == app {
+			have = append(have, w.Tool()+windowToolArgs(w.InputSchema))
+		}
+	}
+	if len(have) == 0 {
+		return "the window of " + app + " is open, but it has registered no tools yet (asked for " + tool + ")"
+	}
+	return "the window of " + app + " is open, but it offers no tool " + tool + "; it offers: " + strings.Join(have, ", ")
 }
 
 // pageCallTool takes a call to the view's window and brings its answer back: the one way of page_call and of a window
-// tool called by its own name.
-func (t HostTools) pageCallTool(ctx context.Context, a Installed, tool string, raw json.RawMessage) *jsvalue.Object {
-	answer, err := t.Pages.Call(ctx, t.Conv, a.ID, tool, raw)
+// tool called by its own name. Arguments that surely do not follow the tool's schema do not go to the window, and
+// whatever refuses them, the host or the window, the answer carries the schema: the next call can be right.
+func (t HostTools) pageCallTool(ctx context.Context, a Installed, tool PageTool, raw json.RawMessage) *jsvalue.Object {
+	if issues := argIssues(tool.InputSchema, raw); len(issues) > 0 {
+		return refuse(strings.TrimSpace("the arguments do not fit " + tool.Name + ": " + strings.Join(issues, "; ") + ". " +
+			schemaHint(tool.Name, tool.InputSchema)))
+	}
+	answer, err := t.Pages.Call(ctx, t.Conv, a.ID, tool.Name, raw)
 	switch {
 	case errors.Is(err, ErrPageToolArgs):
 		return refuse("the arguments are too large or not JSON")
 	case errors.Is(err, ErrPageToolGone):
-		return refuse("no open view of " + a.ID + " offers " + tool + ": open the app's view (open) and list page_tools again")
+		return refuse("no open view of " + a.ID + " offers " + tool.Name + ": open the app's view (open) and call it again")
 	case errors.Is(err, ErrPageCallBusy):
 		return refuse("too many page calls wait in this chat")
 	case errors.Is(err, ErrPageCallTimeout):
@@ -559,7 +613,7 @@ func (t HostTools) pageCallTool(ctx context.Context, a Installed, tool string, r
 	case err != nil:
 		return refuse("the call was cut off")
 	case answer.Error != "":
-		return mcpserver.TextResult(answer.Error, true)
+		return mcpserver.TextResult(strings.TrimSpace(answer.Error+"\n\n"+schemaHint(tool.Name, tool.InputSchema)), true)
 	}
 	if len(answer.Result) == 0 {
 		return mcpserver.TextResult("null", false)

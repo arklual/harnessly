@@ -281,7 +281,7 @@ var surfaceTools = []SurfaceTool{
 	{Name: "widget_show", Doc: "Show an app's chat view in the feed with the data given."},
 	{Name: "widget_render", Doc: "Draw a widget written on the spot in the feed."},
 	{Name: "page_tools", Doc: "The tools and the context the open views of the chat's apps offer from the page. Each tool is also a tool of its own, <app id with _ for .>__<tool>."},
-	{Name: "page_call", Doc: "Call a tool an open view offers; the view runs it in the person's page. The same as calling the tool by its own name."},
+	{Name: "page_call", Doc: "Call a tool an open view offers, by its name; the view runs it in the person's page. The same as calling the tool by its own name, and always there: an agent that has not heard of the window's own tools calls them here, by the block of its turn. Waits for a window that loads; wrong arguments come back with the tool's schema."},
 	{Name: "catalog", Doc: "The places, rights, methods and contribution kinds an app can use."},
 }
 

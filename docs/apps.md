@@ -268,7 +268,7 @@ it is open and has no such tool (with the ones it has). Tools go only to the age
 window the person opens in the pane of a chat turns the app on in that chat; the manifest's rights and the person's
 consent hold as before. The first time a person opens an app's window in a chat, an agent at rest is given one turn to
 say in a line or two what it can do there (an event of the app, not the person's words; `RUNTIME_APP_OPEN_EVENT=0`
-turns it off). The older `page_tools` (the list, with what each view published) and `page_call` still work. A tool registered with `confirm: true` (or WebMCP's `annotations: { destructiveHint: true }`) runs
+turns it off). `page_call` is the way that is always there: it is in the agent's tools from its start, and the block of the turn names every tool of the window with its arguments, so an agent that has not heard that the server's tools changed (it started before the app was on) calls `page_call {app, tool, arguments}` and the same tool runs. A call whose arguments do not fit the tool's schema comes back with that schema. The older `page_tools` (the list, with what each view published) still works. A tool registered with `confirm: true` (or WebMCP's `annotations: { destructiveHint: true }`) runs
 only after the person agrees in a dialog of the page; a refusal comes back to the agent as the call's error.
 
 ### Debug mode

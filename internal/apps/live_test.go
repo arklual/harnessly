@@ -9,13 +9,15 @@ import (
 	"testing"
 
 	"github.com/ly-solutions/harnessly/internal/appmcp"
+	"github.com/ly-solutions/harnessly/internal/jsvalue"
 )
 
 // A chat with no app on has the server all the same (HRN-975): it offers nothing and says nothing, so it costs the agent
 // nothing; an app turned on brings the tools.
 func TestHostToolsQuietWithoutApps(t *testing.T) {
 	none, _ := hostRig(t, nil)
-	if got := none.Tools(); len(got) != 0 {
+	// One tool is there from the start, whatever turns on later (HRN-1113).
+	if got := none.Tools(); len(got) != 1 || !strings.Contains(string(jsvalue.Stringify(got[0], "")), `"name":"page_call"`) {
 		t.Fatalf("tools of a chat without apps: %d", len(got))
 	}
 	if got := none.Instructions(); got != "" {
