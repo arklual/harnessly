@@ -131,9 +131,6 @@ func Resolve(ctx context.Context, st store.Store, p *auth.Principal, ref string)
 	if err != nil {
 		return store.Org{}, err
 	}
-	if p.Admin {
-		return o, nil
-	}
 	mine, err := st.OrgsForUser(ctx, p.User.ID)
 	if err != nil {
 		return store.Org{}, err
@@ -142,6 +139,13 @@ func Resolve(ctx context.Context, st store.Store, p *auth.Principal, ref string)
 		if m.ID == o.ID {
 			return o, nil
 		}
+	}
+	if p.Admin {
+		// An administrator of the installation with nothing in the organization: the entry is written into its journal.
+		if err := authz.New(st).NoteOperator(ctx, p.User.ID, authz.Scope{Kind: store.ScopeOrg, ID: o.ID}, "operator.open", store.ScopeOrg, o.ID); err != nil {
+			return store.Org{}, err
+		}
+		return o, nil
 	}
 	return store.Org{}, httpx.ErrNotFound
 }

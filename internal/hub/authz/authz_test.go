@@ -357,3 +357,59 @@ func TestAGrantNeedsMembership(t *testing.T) {
 		t.Errorf("an organization admin: %s", got)
 	}
 }
+
+// An administrator of the installation who uses that role on a scope they hold nothing in leaves a line in its
+// journal, once per action; a person who manages the scope by a role of their own leaves none.
+func TestOperatorAccessIsInTheJournal(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	tenant := Scope{Kind: store.ScopeTenant, ID: w.x}
+	lines := func() []store.AuditEvent {
+		t.Helper()
+		out, err := w.a.S.Audit(ctx, store.AuditFilter{SpaceID: w.x})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if _, err := w.a.Can(ctx, Principal{UserID: w.users["xo"], InstanceAdmin: true}, Check{Action: View, Scope: tenant}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.a.Can(ctx, Principal{UserID: w.users["inst"]}, Check{Action: View, Scope: tenant}); err == nil {
+		t.Fatal("a stranger views the tenant")
+	}
+	if got := lines(); len(got) != 0 {
+		t.Fatalf("the owner, or a refused stranger, left a line: %+v", got)
+	}
+	inst := Principal{UserID: w.users["inst"], InstanceAdmin: true}
+	for range 3 {
+		if _, err := w.a.Can(ctx, inst, Check{Action: View, Scope: tenant}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := w.a.Can(ctx, inst, Check{Action: Manage, Scope: tenant}); err != nil {
+		t.Fatal(err)
+	}
+	got := lines()
+	if len(got) != 2 {
+		t.Fatalf("lines: %+v", got)
+	}
+	actions := map[string]bool{}
+	for _, e := range got {
+		actions[e.Action] = true
+		if e.ActorID != w.users["inst"] || e.ScopeKind != store.ScopeTenant || e.ScopeID != w.x || e.TargetID != w.x {
+			t.Errorf("line %+v", e)
+		}
+	}
+	if !actions["operator.view"] || !actions["operator.manage"] {
+		t.Errorf("actions %v", actions)
+	}
+	// A team of an organization's tenant: the line names the organization, the tenant and the team.
+	if _, err := w.a.Can(ctx, inst, Check{Action: View, Scope: Scope{Kind: store.ScopeTeam, ID: w.ta}}); err != nil {
+		t.Fatal(err)
+	}
+	team, err := w.a.S.Audit(ctx, store.AuditFilter{TeamID: w.ta})
+	if err != nil || len(team) != 1 || team[0].OrgID != w.o || team[0].SpaceID != w.t1 {
+		t.Fatalf("team line: %+v %v", team, err)
+	}
+}

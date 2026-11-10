@@ -104,6 +104,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 
 	s.sub.Handle("GET /api/spaces/{spaceId}", s.auth.Require(s.get))
 	s.sub.Handle("PATCH /api/spaces/{spaceId}", s.auth.Require(s.patch))
+	s.sub.Handle("POST /api/spaces/{spaceId}/delete", s.auth.Require(s.deleteSpace))
 	s.sub.Handle("GET /api/spaces/{spaceId}/members", s.auth.Require(s.members))
 	s.sub.Handle("PATCH /api/spaces/{spaceId}/members/{userId}", s.auth.Require(s.setRole))
 	s.sub.Handle("DELETE /api/spaces/{spaceId}/members/{userId}", s.auth.Require(s.removeMember))
