@@ -54,29 +54,29 @@ func (s *Service) fleetOn(ctx context.Context, sp store.Space) bool {
 	return s.gate != nil && s.gate.On(ctx, store.OrgKey(sp), features.RuntimeFleet)
 }
 
-// fleet is every machine the person may open now, across the organizations, oldest first within a tenant. onHub keeps
-// only the machines that may answer on the hub's own origin (the workspace, workspace.go), in either mode.
-func (s *Service) fleet(ctx context.Context, userID string, onHub bool) ([]FleetMachine, error) {
+// fleetSpaces is every space the person may see machines of: the ones they are a member of and, for a person who
+// manages an organization from above, its tenants they reach without being a member. With them, the organizations'
+// names by id.
+func (s *Service) fleetSpaces(ctx context.Context, userID string) (map[string]store.Space, map[string]string, error) {
 	st := s.db.S()
 	byID := map[string]store.Space{}
 	mine, err := st.SpacesByUser(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for _, x := range mine {
 		byID[x.ID] = x.Space
 	}
 	orgs, err := st.OrgsForUser(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	orgName := map[string]string{}
 	for _, o := range orgs {
 		orgName[o.ID] = o.Name
-		// A person who manages an organization from above reaches its tenants without being a member of them.
 		sps, err := st.SpacesByOrg(ctx, o.ID)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, sp := range sps {
 			if _, seen := byID[sp.ID]; seen {
@@ -86,6 +86,59 @@ func (s *Service) fleet(ctx context.Context, userID string, onHub bool) ([]Fleet
 				byID[sp.ID] = sp
 			}
 		}
+	}
+	return byID, orgName, nil
+}
+
+// fleetEvents is the workspace page's live channel (GET /api/v2/machines/events, events.FleetBus): it says when the
+// answer of GET /api/v2/machines may have changed, and nothing else. Without the flag for any of the person's spaces
+// there is no fleet and no stream, as with the list.
+func (s *Service) fleetEvents(w http.ResponseWriter, r *http.Request, u store.User) {
+	watched := func(ctx context.Context) ([]string, error) {
+		byID, _, err := s.fleetSpaces(ctx, u.ID)
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]string, 0, len(byID))
+		for id := range byID {
+			ids = append(ids, id)
+		}
+		return ids, nil
+	}
+	if s.fleetBus == nil {
+		httpx.WriteError(w, r, httpx.ErrNotFound)
+		return
+	}
+	byID, _, err := s.fleetSpaces(r.Context(), u.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	on := false
+	ids := make([]string, 0, len(byID))
+	for id, sp := range byID {
+		ids = append(ids, id)
+		on = on || s.fleetOn(r.Context(), sp)
+	}
+	if !on {
+		httpx.WriteError(w, r, errFleetOff)
+		return
+	}
+	sub := s.fleetBus.Subscribe(u.ID, ids)
+	if sub == nil {
+		httpx.WriteError(w, r, httpx.New(http.StatusServiceUnavailable, "unavailable", "Сервер перезапускается"))
+		return
+	}
+	s.fleetBus.Serve(w, r, sub, watched)
+}
+
+// fleet is every machine the person may open now, across the organizations, oldest first within a tenant. onHub keeps
+// only the machines that may answer on the hub's own origin (the workspace, workspace.go), in either mode.
+func (s *Service) fleet(ctx context.Context, userID string, onHub bool) ([]FleetMachine, error) {
+	st := s.db.S()
+	byID, orgName, err := s.fleetSpaces(ctx, userID)
+	if err != nil {
+		return nil, err
 	}
 	spaces := make([]store.Space, 0, len(byID))
 	for _, sp := range byID {
@@ -321,6 +374,14 @@ func (s *Service) fleetCall(w http.ResponseWriter, r *http.Request, u store.User
 	}
 	q := r.URL.Query()
 	id := q.Get("machine")
+	if r.URL.Path == "/api/v2/machines/events" && id == "" {
+		if r.Method != http.MethodGet {
+			httpx.WriteError(w, r, httpx.ErrNotFound)
+			return
+		}
+		s.fleetEvents(w, r, u)
+		return
+	}
 	if r.URL.Path == "/api/v2/machines" && id == "" {
 		if r.Method != http.MethodGet {
 			httpx.WriteError(w, r, httpx.ErrNotFound)

@@ -190,6 +190,19 @@ func (s Store) UpdateMachineHello(ctx context.Context, m Machine) error {
 	return err
 }
 
+// RekeyMachine gives a machine that registered again its new keys and what it said of itself, under the id it had;
+// false when the machine is removed or switched off.
+func (s Store) RekeyMachine(ctx context.Context, m Machine) (bool, error) {
+	res, err := s.q.Exec(ctx, `UPDATE machines SET hostname = ?, os = ?, arch = ?, unix_user = ?, profile = ?, via = ?, key_pub = ?, enc_pub = ?, agent_version = ?
+		WHERE id = ? AND revoked_at IS NULL AND disabled_at IS NULL`,
+		m.Hostname, m.OS, m.Arch, m.UnixUser, m.Profile, m.Via, m.KeyPub, m.EncPub, m.AgentVersion, m.ID)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
 func (s Store) UpdateMachineInfo(ctx context.Context, id, info string) error {
 	_, err := s.q.Exec(ctx, `UPDATE machines SET info = ? WHERE id = ?`, info, id)
 	return err

@@ -510,7 +510,10 @@ machine answers `ownerId` in `GET /api/machines/{id}`.
   registered with this hub (a `machine.json` of the same hub and profile) stays one machine in the hub: nothing is sent
   to the hub and no second record appears. A running agent, tmux and what is in it survive the runtime's restart.
 - **Move or re-register** a machine: run the install command with a new code and `--re-register` (or
-  `harnessly-agent register --force …` and a restart). The old record stays in the hub until you remove it there.
+  `harnessly-agent register --force …` and a restart). A machine that registers again in the space it is in keeps its
+  id, its name and its chats: it proves to the hub, with the key in its `machine.json`, that it is the same machine, and
+  gets new keys. Registered into another space, without its `machine.json`, or after it was removed or switched off in
+  the hub, it is a new machine, and the old record stays in the hub until you remove it there.
 - **Remove**: `curl -fsSL https://hub.example.com/install | sudo sh -s -- --uninstall` (`sudo` for `dir` only; add
   `--profile P` to pick one when several are installed, `--dry-run` to see the plan). It first asks the hub to forget the
   machine (`harnessly-agent unlink`, signed with the machine's own key, so the machine disappears from the hub's list and

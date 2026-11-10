@@ -319,6 +319,7 @@ these routes answer 404 `not_enabled` (the proxy: 404 `not_found`).
 | --- | --- | --- |
 | `GET /api/me/machines` | signed in | `{machines: [{id, name, host, online, status, lastSeenAt, orgId, orgName, tenantId, tenant}]}` |
 | `GET /api/v2/machines` | signed in | the same list as the runtime's `Machine[]` (`reach`, `lastSeenAt`, `orgName`, `tenant`) |
+| `GET /api/v2/machines/events` | signed in | `text/event-stream`: `event: fleet`, `data: {}` when the answer of `GET /api/v2/machines` may have changed for this person (a machine of a space they see was added, removed, renamed, switched on or off, or went on or off line; they joined or left a space, or their role changed). It carries nothing else: the page reads the list again. A comment line every 20 seconds keeps it open. The bus is one process's: with several replicas a page hears only the changes made on its own replica, and reads the list when its tab comes back into view |
 | `ANY /api/v2/…?machine=<id>` | signed in | the runtime's own `/api/v2/…` on that machine through its agent tunnel; sockets too |
 | `GET /api/v2/me`, `PATCH /api/v2/me/settings` | signed in | the hub's own, never sent to a machine, whatever `?machine=` says (also `/agents/api/v2/me…` and `/m/<id>/api/v2/me…`): the signed-in user's settings, kept by the hub per user with their own revision; `email` and `name` are the account's. A new account has the default settings at revision 1. Answers as a runtime's: `{r: accepted, me}`, `conflict` (409) on a stale `rev`, `bad-request` (400) on a patch that is not settings or a `defaultMachine` the user may not open. A main machine is a preference, not access: it is checked when saved, and every call to a machine is checked again |
 | `GET /api/v2/{search,vault,push}` | signed in | no machine named: the person's first machine that is on answers |
@@ -454,7 +455,7 @@ HTML page «Машина не на связи» with status 502.
 | `GET /install` | | `text/x-shellscript`: `deploy/install/install.sh` (from `HUB_DIST_DIR`) with `HARNESSLY_HUB_URL` set to the public URL and, when `HUB_CONTAINER_IMAGE` is set, `HARNESSLY_IMAGE` set to it, on the lines right after the shebang |
 | `GET /dl/manifest.json` | | `{ version, files: { "<name>": { sha256, size } } }`, names `runtime-<os>-<arch>`, `agent-<os>-<arch>` for linux/darwin × amd64/arm64 |
 | `GET /dl/{name}` | | the binary (`application/octet-stream`), from `HUB_DIST_DIR` |
-| `POST /agent/register` | `RegisterRequest` | 201 `RegisterResponse`; 410 `expired`, 400, 429 |
+| `POST /agent/register` | `RegisterRequest` | 201 `RegisterResponse` (200 when the machine kept its id, below); 410 `expired`, 400, 429 |
 | `GET /agent/v1` | WebSocket upgrade with the signed `Authorization` header | 101; 401 bad signature/unknown key/old time/replayed nonce; 403 revoked (`forbidden` with `details.reason: "revoked"`; only this, or the close code 4010, stops the agent dialing: a 403 without it, as a proxy may answer, is retried with the usual backoff); 426 agent older than `HUB_MIN_AGENT_VERSION` |
 | `POST /agent/peers/send`, `POST /agent/peers/directory` | signed like the dial, under `harnessly-agent-peers-v1` | messages between machines, [peers.md](peers.md); 404 unless `HUB_PEERS=on` |
 | `DELETE /agent/v1` | the machine removes itself: an `Authorization` header made like the dial's, signed under the domain `harnessly-agent-unlink-v1` (a dial's signature does not do) | 204 (revoked as `DELETE /api/machines/{id}` does: link closed with 4010, `machineRemoved` event); 401 bad signature/unknown key/old time/replayed nonce; 403 already revoked |
@@ -467,6 +468,12 @@ type RegisterRequest = {
   hostname: string; os: 'linux' | 'darwin'; arch: 'amd64' | 'arm64'; unixUser: string;
   profile: Profile; via: 'command' | 'ssh' | 'local' | 'container';
   agentVersion: string;
+  // A machine that registers again over a registration it holds: its id there, and an Ed25519 signature (base64 std)
+  // by that registration's key of "harnessly/reregister/v1\n<machineId>\n<hex sha256 of code>\n<publicKey>". When the
+  // machine is in the code's space, is neither removed nor switched off, and the signature is by the key the hub
+  // holds for it, the machine keeps its id, name and place and gets the new keys (200, its open link is closed).
+  // Anything else registers a new machine (201), as without the claim.
+  previous?: { machineId: string; proof: string };
 };
 type RegisterResponse = {
   machineId: string;
