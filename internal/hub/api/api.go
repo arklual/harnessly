@@ -210,7 +210,7 @@ func New(o Options) (*Hub, error) {
 	if cfg.TunnelMemory > 0 {
 		link.SetTunnelMemory(cfg.TunnelMemory)
 	}
-	h := &Hub{cfg: cfg, db: db, log: log, limiter: o.Limiter, Registry: link.NewRegistry(), Events: events.NewBroker(), Tickets: ticket.New(o.Now)}
+	h := &Hub{cfg: cfg, db: db, log: log, limiter: o.Limiter, Registry: link.NewRegistry(), Events: events.NewBroker(), Tickets: ticket.NewShared(db, o.Now)}
 	if cfg.Replicas {
 		id := cfg.ReplicaID
 		if id == "" {

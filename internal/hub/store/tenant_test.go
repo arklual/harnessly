@@ -15,6 +15,7 @@ var noSpace = map[string]string{
 	// A person, in whatever space they are.
 	"users": "person", "identities": "person", "passkeys": "person", "sessions": "person", "person_settings": "person",
 	"env_person_group": "person", "env_person_off": "person", "role_grants": "person",
+	"entry_tickets": "person",
 	// An organization, or a child of a row that names its space.
 	"orgs": "organization", "org_changes": "organization", "org_features": "organization", "org_signals": "organization",
 	"team_members": "team", "invite_team": "invite", "invite_uses": "invite", "limit_rules": "scope",
