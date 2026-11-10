@@ -155,6 +155,8 @@ the runs are in [environment.md](environment.md#machine-setup); this is who does
   gets no feature, `env.run` is `policy_denied`, and the runtime is told no. `RUNTIME_ENV_SETUP=off` in the runtime's
   environment switches the runner off on the machine itself (the items then stay «машина ещё настраивается»).
   The hub's safe is opt-in on an observe link the same way, with `AGENT_HUB_SAFE=on` ([safe.md](../safe.md)).
+  So are the machine's chats, with `AGENT_HUB_HISTORY=on`: the hub gets a copy of them beside the cluster's, which
+  keeps its own ([history.md](history.md)).
 - **Limits of what is promised.** Scripts run as the person with a minimal environment; they can do what the person can.
   A script by address is fetched over https only (no redirect to http), a repository over https or ssh only. The sandbox
   is for finding what a fresh machine lacks, not for containing a script: without bubblewrap nothing stops a script
