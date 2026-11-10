@@ -20,6 +20,9 @@ var (
 // looksLikeColor is whether a CSS value is a colour a kit can hold.
 func looksLikeColor(v string) bool {
 	v = strings.TrimSpace(v)
+	if unsafeCSS(v) {
+		return false
+	}
 	return hexRe.MatchString(v) || colorFnRe.MatchString(v)
 }
 
@@ -202,7 +205,7 @@ func dimensionRaw(raw json.RawMessage) (string, bool) {
 func dtcgColorAny(v any) (string, bool) {
 	switch x := v.(type) {
 	case string:
-		return x, x != ""
+		return x, x != "" && !unsafeCSS(x)
 	case map[string]any:
 		alpha := 1.0
 		if a, ok := x["alpha"].(float64); ok {
@@ -279,4 +282,22 @@ func zeroLen(s string) bool {
 	}
 	f, err := strconv.ParseFloat(s, 64)
 	return err == nil && f == 0
+}
+
+// unsafeCSS is whether a value could end its declaration or rule when written into a stylesheet.
+func unsafeCSS(v string) bool {
+	return strings.ContainsAny(v, ";{}<>\n\r") || strings.Contains(v, "/*") || strings.Contains(v, "*/")
+}
+
+// safeModeID makes a mode id fit for a selector and a JS string.
+func safeModeID(id string) string {
+	var b strings.Builder
+	for _, r := range id {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('-')
+		}
+	}
+	return b.String()
 }

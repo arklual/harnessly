@@ -36,9 +36,9 @@ func (k KitInfo) fontVar(key string) string { return k.prefix() + "font-" + key 
 // modeSelector is the selector a mode's values live under.
 func modeSelector(i int, id string) string {
 	if i == 0 {
-		return fmt.Sprintf(`:root, [data-theme="%s"]`, id)
+		return fmt.Sprintf(`:root, [data-theme="%s"]`, safeModeID(id))
 	}
-	return fmt.Sprintf(`[data-theme="%s"]`, id)
+	return fmt.Sprintf(`[data-theme="%s"]`, safeModeID(id))
 }
 
 // cssValue is a token value as CSS: an alias {name} becomes var(--its-variable).
@@ -59,6 +59,10 @@ func ExportCSS(t *Tokens, info KitInfo) ([]byte, *Report) {
 	modes := t.Modes()
 	blocks := make([][]string, len(modes))
 	line := func(name, value, usage string) string {
+		if unsafeCSS(value) || unsafeCSS(name) {
+			rep.notCarried("%s: its value or name holds ; { } < > or a comment mark, which would break the stylesheet: skipped", name)
+			return "  /* " + "skipped" + " */"
+		}
 		s := fmt.Sprintf("  %s: %s;", name, value)
 		if usage != "" {
 			s += " /* " + strings.ReplaceAll(usage, "*/", "* /") + " */"
@@ -184,7 +188,7 @@ func ExportTailwind(t *Tokens, info KitInfo, v4 bool) ([]byte, *Report) {
 			if i == 0 {
 				continue
 			}
-			fmt.Fprintf(&b, "@custom-variant %s (&:where([data-theme=\"%s\"], [data-theme=\"%s\"] *));\n", m.ID, m.ID, m.ID)
+			fmt.Fprintf(&b, "@custom-variant %s (&:where([data-theme=\"%s\"], [data-theme=\"%s\"] *));\n", safeModeID(m.ID), safeModeID(m.ID), safeModeID(m.ID))
 		}
 		b.Write(css)
 		b.WriteString("@theme inline {\n")
@@ -229,7 +233,7 @@ func ExportTailwind(t *Tokens, info KitInfo, v4 bool) ([]byte, *Report) {
 	b.WriteString("module.exports = {\n")
 	for i, m := range modes {
 		if i == 1 {
-			fmt.Fprintf(&b, "  darkMode: ['selector', '[data-theme=\"%s\"]'],\n", m.ID)
+			fmt.Fprintf(&b, "  darkMode: ['selector', %s],\n", jsKey(`[data-theme="`+safeModeID(m.ID)+`"]`))
 		}
 	}
 	b.WriteString("  theme: {\n    extend: {\n")
