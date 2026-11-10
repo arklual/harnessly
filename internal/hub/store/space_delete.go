@@ -151,6 +151,7 @@ var SpaceCascade = []SpaceCascadeStep{
 // keptOnSpaceDelete lists the tables a space's deletion leaves alone, each with why.
 var keptOnSpaceDelete = map[string]string{
 	"schema_migrations": "installation", "currency_rates": "installation", "prices": "installation",
+	"job_leases":      "installation: which replica does a background job",
 	"auth_challenges": "installation", "auth_events": "installation: the record of the deletion itself is here",
 	"users": "person", "identities": "person", "passkeys": "person", "person_settings": "person",
 	"orgs":             "the organization outlives its spaces",

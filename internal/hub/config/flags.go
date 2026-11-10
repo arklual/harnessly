@@ -107,6 +107,7 @@ var Flags = []Flag{
 	{Name: "HUB_ENV_FEATURES", Owner: "environment", Temporary: true, RemoveAfter: "2027-03-01"},
 	{Name: "HUB_ENV_RECOMMENDED", Owner: "environment"},
 	{Name: "HUB_HISTORY", Owner: "history", Temporary: true, RemoveAfter: "2027-03-01"},
+	{Name: "HUB_HISTORY_DELETED_DAYS", Owner: "history"},
 	{Name: "HUB_LIMITS_ENFORCE", Owner: "limits", Temporary: true, RemoveAfter: "2027-03-01"},
 	{Name: "HUB_AGENT_URL", Owner: "link"},
 	{Name: "HUB_DRAIN_LINKS", Owner: "link"},
