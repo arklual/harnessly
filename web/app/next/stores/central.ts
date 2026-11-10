@@ -73,22 +73,9 @@ export const asOffline = (c: Conversation): Conversation => ({
 /** The list as the cluster last gave it, with its entity tag: an answer that nothing changed carries no body. */
 let held: { tag: string; value: CentralList } | null = null;
 
-/** The list as it was last applied, tagged or not: what a page that emptied its stores draws again. */
-let shown: CentralList | null = null;
-
 /** Forgets the held list: the next request asks for the whole one. */
 export function forgetCentralList(): void {
   held = null;
-  shown = null;
-}
-
-/**
- * Merges the list the cluster last gave into the page's stores again. The stores are emptied once me names the person
- * on a device that kept nothing of them, and the list may have come before that: the chats of machines that are off
- * then stayed away until the next request, with nothing else to draw them.
- */
-export function remergeCentral(): void {
-  if (shown) applyCentral(shown);
 }
 
 /**
@@ -108,7 +95,6 @@ export async function refreshCentral(remerge = false): Promise<void> {
   }
   if (!('ok' in res)) return;
   held = res.tag ? { tag: res.tag, value: res.value } : null;
-  shown = res.value;
   applyCentral(res.value);
 }
 

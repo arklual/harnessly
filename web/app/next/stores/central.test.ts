@@ -13,7 +13,6 @@ import {
   keepsHistory,
   movedKey,
   refreshCentral,
-  remergeCentral,
 } from '@/next/stores/central';
 import { connectionStore } from '@/next/stores/connection';
 import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
@@ -198,28 +197,25 @@ describe('central history', () => {
     expect(conversationsStore.get('tab-1')?.state.k).toBe('stopped');
   });
 
-  it('draws the list again over stores that were emptied after it came', async () => {
-    // No tag: the list is drawn again whether the cluster names its lists or not.
-    answer(true, ['a'], [chat('tab-1', 'a', 5)]);
+  it('asks for the whole list and draws it again once the held one is forgotten', async () => {
+    const value = {
+      enabled: true,
+      machines: [{ id: 'a', name: 'a', state: 'offline' }],
+      conversations: [chat('tab-1', 'a', 5)],
+    };
+    page.getPage.mockResolvedValue({ ok: true, tag: 'W/"v1"', value });
     await refreshCentral();
     expect(conversationsStore.get('tab-1')?.state.k).toBe('stopped');
 
-    // me names the person on a device that kept nothing of them: the stores are emptied.
+    // me names the person on a device that kept nothing of them: the stores are emptied, the held list forgotten.
     conversationsStore.delete('tab-1');
     convsCachedStore.delete('a');
-    remergeCentral();
+    forgetCentralList();
+    await refreshCentral();
+    // No tag is named, so the cluster answers with the list itself, and it is drawn.
+    expect(page.getPage.mock.calls[1]?.[3]).toBeNull();
     expect(conversationsStore.get('tab-1')?.state.k).toBe('stopped');
     expect(convsCachedStore.has('a')).toBe(true);
-    expect(page.getPage).toHaveBeenCalledTimes(1);
-  });
-
-  it('draws nothing again once the list is forgotten', async () => {
-    answer(true, ['a'], [chat('tab-1', 'a', 5)]);
-    await refreshCentral();
-    conversationsStore.delete('tab-1');
-    forgetCentralList();
-    remergeCentral();
-    expect(conversationsStore.has('tab-1')).toBe(false);
   });
 
   it('asks for the whole list again after an answer without a tag', async () => {

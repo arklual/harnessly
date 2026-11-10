@@ -23,7 +23,7 @@ import {
   type MeSource,
   type MeState,
 } from '@/next/stores/me';
-import { forgetCentralList, remergeCentral } from '@/next/stores/central';
+import { forgetCentralList, refreshCentral } from '@/next/stores/central';
 import { connectionStore } from '@/next/stores/connection';
 import { machinesStore, mergeMachines, putMachines, type FleetMachine } from '@/next/stores/machines';
 import { seedLimits } from '@/next/bindings/use-limits';
@@ -179,8 +179,11 @@ async function adopt(me: Extract<MeState, { k: 'ready' }>, openKV: (person: stri
     meStore.set(me);
     persistence = startPersistence(openKV(person), { person });
     await withinCacheWait(persistence.ready);
-    // The hub's list of the chats may have come before me did: it is drawn again over the emptied stores.
-    remergeCentral();
+    // The hub's list of the chats is asked alongside me and may have come first: it went with the emptied stores,
+    // and with every machine off nothing else draws the chats. It is asked anew, as the person me named, never put
+    // back from what the page held.
+    forgetCentralList();
+    void refreshCentral();
   }
   writeHint(person);
   stopOutbox = startOutbox();
