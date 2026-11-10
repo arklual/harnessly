@@ -144,6 +144,9 @@ func (s *Service) workspaceAPI(w http.ResponseWriter, r *http.Request, p *auth.P
 		v.Serve(w, r, vaultsvc.Person{ID: p.User.ID, Email: p.User.Email}, vaultPath.ReplaceAllString(rest, ""))
 		return
 	}
+	if s.serveDocs(w, r, rest) {
+		return
+	}
 	if outboxPath.MatchString(rest) {
 		s.serveOutbox(w, r, p)
 		return
