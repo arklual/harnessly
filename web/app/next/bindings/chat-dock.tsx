@@ -122,6 +122,7 @@ const rowOf = (m: MessageView): QueueRow => ({
   steer: m.mode === 'steer',
   ahead: m.mode === 'now',
   handed: isHanded(m),
+  cancelling: m.cancelling === true,
 });
 
 /**

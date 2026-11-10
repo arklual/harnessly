@@ -680,6 +680,11 @@ func (b *Box) Tick(now time.Time) Change {
 			delete(b.gone, id)
 		}
 	}
+	for id, at := range b.cancelled {
+		if t-at > CancelKept.Milliseconds() {
+			delete(b.cancelled, id)
+		}
+	}
 	return ch
 }
 

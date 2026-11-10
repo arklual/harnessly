@@ -9,7 +9,7 @@ platform API (`internal/hub/proxy/outbox.go`):
 |---|---|
 | `POST offline-prompts?machine=<id>` `{tabId, text, send}` | `201 {item}`; the same `clientId` again returns the kept item |
 | `GET offline-prompts?machine=<id>&tab=<tab>` | `{items}`, oldest first; delivered ones stay listed 10 more minutes |
-| `DELETE offline-prompts?machine=<id>&client=<clientId>` (or `&id=`) | `{item}`; only `queued`/`failed` can be taken back, else `409` |
+| `DELETE offline-prompts?machine=<id>&client=<clientId>` (or `&id=`) | `{item, outcome}`: `cancelled` — it waited (`queued`/`failed`) and is gone, the hub never hands it over; `delivered` — the machine has it, the row stays. `409 {code: "sending"}` while the hub hands it over (ask again), `404` when the hub keeps no such message |
 
 `send` is the page's own v2 send command (`opId` = `clientId`, `conversationId` = `tabId`, no attachments); anything else
 is `400 bad-send`. At most 20 waiting messages per chat and 200 per machine (waiting and failed); delivered and failed items go after a day. Only the owner sees or removes their items.

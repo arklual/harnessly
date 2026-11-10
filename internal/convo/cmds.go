@@ -39,6 +39,10 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 		return c.send(m, now)
 	case wire.CancelCmd:
 		ch, code := c.box.Cancel(m.ClientID, now)
+		if code == wire.RefuseNotFound {
+			// The box may have noted the cancel of a message it has not seen yet: the note is kept with the conversation.
+			c.dirty = true
+		}
 		return c.result(ch, code, wire.ResultAccepted, now)
 	case wire.RetryCmd:
 		ch, code := c.box.Retry(m.ClientID, c.fd.FindUser, now)
@@ -229,6 +233,10 @@ func (c *conv) send(m wire.SendCmd, now time.Time) wire.CmdResult {
 		return wire.Refused(wire.RefuseForbidden)
 	}
 	d := outbox.Draft{ClientID: m.ClientID, Text: m.Text, Mode: m.Mode, Kind: m.Kind, Attachments: []wire.AttachmentRef{}}
+	if ch, ok := c.box.TakenBack(d, now); ok {
+		// The person took the message back before it came: it is shown as cancelled, and the agent is not woken for it.
+		return c.result(ch, "", wire.ResultAccepted, now)
+	}
 	var items []attach.Item
 	if len(m.AttachmentIDs) > 0 {
 		if c.d.Uploads == nil {
