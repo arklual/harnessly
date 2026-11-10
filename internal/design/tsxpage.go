@@ -392,6 +392,12 @@ func (l *Library) buildPageBoard(project, name string) (board []byte, inputs []s
 	if err != nil || !st.Mode().IsRegular() {
 		return nil, nil, pageErrorf("there is no pages/%s%s in the project", "в проекте нет pages/%s%s", name, pageSrcExt)
 	}
+	realDir, derr := filepath.EvalSymlinks(projectDir)
+	realSrc, serr := filepath.EvalSymlinks(src)
+	if derr != nil || serr != nil || !insideProject(realDir, realSrc) {
+		return nil, nil, pageErrorf("pages/%s%s leaves the project", "pages/%s%s выходит из проекта", name, pageSrcExt)
+	}
+	src = realSrc
 	if st.Size() > pageMaxSource {
 		return nil, nil, pageErrorf("pages/%s%s is too large", "pages/%s%s слишком большой", name, pageSrcExt)
 	}
