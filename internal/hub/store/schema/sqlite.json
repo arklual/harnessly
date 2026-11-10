@@ -866,6 +866,14 @@
         {
           "name": "finished_at",
           "type": "BIGINT"
+        },
+        {
+          "name": "lease_until",
+          "type": "BIGINT"
+        },
+        {
+          "name": "attempts",
+          "type": "INTEGER"
         }
       ],
       "primaryKey": [
@@ -5825,6 +5833,61 @@
             "org_key",
             "provider",
             "msg_key"
+          ]
+        }
+      ]
+    },
+    "usage_quarantine": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "epoch",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "seq",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "reason",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "record",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "usage_quarantine_created",
+          "columns": [
+            "created_at"
           ]
         }
       ]

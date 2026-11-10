@@ -609,6 +609,29 @@ func (h *Hub) collectMetrics(w *metrics.Writer) {
 	}
 	w.Gauge("usage_lag_seconds", "Longest wait of a machine's spend the hub was told of and has not stored yet, in seconds.", usageLag.Seconds())
 	w.Gauge("usage_machines_waiting", "Machines whose spend the hub was told of and has not stored yet.", float64(usageWaiting))
+	// The hub's own queues, read from the database at the scrape: how much waits and for how long.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	now := time.Now()
+	queue := func(name, rowsHelp, ageHelp string, read func(context.Context) (store.QueueStat, error)) {
+		st, err := read(ctx)
+		if err != nil {
+			return
+		}
+		var age float64
+		if st.OldestMs > 0 {
+			age = max(0, now.Sub(time.UnixMilli(st.OldestMs)).Seconds())
+		}
+		w.Gauge(name+"_rows", rowsHelp, float64(st.Rows))
+		w.Gauge(name+"_oldest_seconds", ageHelp, age)
+	}
+	q := h.db.S()
+	queue("usage_quarantine", "Records of machines' spend set aside because the hub could not read or store them.",
+		"Age of the oldest record of spend set aside, in seconds.", q.UsageQuarantineStat)
+	queue("offline_prompts_waiting", "Messages written to machines that were off and not handed over yet.",
+		"Age of the oldest message that waits for its machine, in seconds.", q.OfflinePromptsStat)
+	queue("automation_runs_queued", "Automation runs that wait to be started on a machine.",
+		"Age of the oldest automation run that waits to be started, in seconds.", q.AutomationRunsStat)
 	w.Counter("background_panics_total", "Panics of background work held since the hub started.", float64(safego.Panics()))
 }
 
