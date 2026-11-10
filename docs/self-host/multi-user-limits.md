@@ -41,8 +41,9 @@ them needs an action on a single-person machine.
 - **The hub's copy of a conversation may lag.** The machine holds the conversation; the hub keeps a copy to show it
   when the machine is off. After a break of the link the copy catches up, and for a short time it may miss the end of
   the last turn.
-- **Little to monitor from outside.** The hub answers a health check and writes logs; it has no metrics endpoint yet.
-  Keep its logs somewhere that outlives the container.
+- **Monitoring is opt-in.** The hub answers a health check and writes logs; its numbers (links of the machines, queues,
+  the lag of the chats' copy) are served only when `HUB_METRICS_LISTEN` is set ([Running a hub](../hub/deploy.md)).
+  Collect them, and keep the logs somewhere that outlives the container.
 - **One version for everybody.** The machines take the programs their hub serves, so upgrading the hub upgrades every
   machine within the hour (each not more often than `RUNTIME_UPDATE_MIN_GAP`). There is no per-team or per-machine
   version behind one hub.
