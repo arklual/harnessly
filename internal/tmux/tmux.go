@@ -155,11 +155,6 @@ func (t *Tmux) tmux(socket string, args ...string) result {
 // on runs a command for a session on the server it lives on.
 func (t *Tmux) on(name string, args ...string) result { return t.tmux(t.SocketOf(name), args...) }
 
-// onWrite is on for a command a person waits on: it gets writeTimeout.
-func (t *Tmux) onWrite(name string, args ...string) result {
-	return t.runWrite("", "tmux", append([]string{"-u", "-L", t.SocketOf(name)}, args...)...)
-}
-
 // Command runs any other tmux command on the server the session lives on and returns what it printed.
 func (t *Tmux) Command(session string, args ...string) (string, error) {
 	r := t.on(session, args...)
