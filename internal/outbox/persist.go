@@ -20,11 +20,14 @@ type State struct {
 	Sends int64 `json:"sends,omitempty"`
 	// Gone are the ids of the messages let go and when they ended (GoneKept).
 	Gone map[string]wire.Ms `json:"gone,omitempty"`
+	// Cancelled are the ids of the messages cancelled before the box saw them, and when (CancelKept).
+	Cancelled map[string]wire.Ms `json:"cancelled,omitempty"`
 }
 
 // State is the box to write.
 func (b *Box) State() State {
-	st := State{Items: slices.Clone(b.items), Paused: b.paused, Rev: b.rev, Flight: b.flight, Gone: maps.Clone(b.gone), Sends: b.sends}
+st := State{Items: slices.Clone(b.items), Paused: b.paused, Rev: b.rev, Flight: b.flight, Gone: maps.Clone(b.gone),
+		Cancelled: maps.Clone(b.cancelled), Sends: b.sends}
 	for _, r := range b.sorted() {
 		st.Records = append(st.Records, *r)
 	}
@@ -53,6 +56,8 @@ func (b *Box) Restore(st State) {
 	}
 	b.gone = map[string]wire.Ms{}
 	maps.Copy(b.gone, st.Gone)
+	b.cancelled = map[string]wire.Ms{}
+	maps.Copy(b.cancelled, st.Cancelled)
 }
 
 // LegacyItem is a message of Legacy's prompt-queue.json.

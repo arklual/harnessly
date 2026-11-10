@@ -41,7 +41,9 @@ func TestHeadlinesAreKeptOverARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	fh, _ := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
-	fh.WriteString(prompt("2026-10-02T10:00:00.000Z", "second"))
+	if _, err := fh.WriteString(prompt("2026-10-02T10:00:00.000Z", "second")); err != nil {
+		t.Fatal(err)
+	}
 	fh.Close()
 	grown := (&Headlines{File: file}).Read(path)
 	if grown.LastPromptAt == nil || *grown.LastPromptAt <= *want.LastPromptAt || grown.Title == nil || *grown.Title != "Named" {

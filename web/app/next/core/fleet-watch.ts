@@ -46,7 +46,9 @@ export interface FleetWatch {
 const CLOSED = 2;
 
 const browserSource = (url: string): FleetSource | null =>
-  typeof EventSource === 'undefined' ? null : new EventSource(url, { withCredentials: true });
+  typeof EventSource === 'undefined'
+    ? null
+    : (new EventSource(url, { withCredentials: true }) as unknown as FleetSource);
 
 export function watchFleet(o: FleetWatchOptions): FleetWatch {
   const doc = o.doc === undefined ? (typeof document === 'undefined' ? null : document) : o.doc;

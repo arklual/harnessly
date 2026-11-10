@@ -11,9 +11,9 @@ func TestHubBackoffIsFullJitterInADoublingWindow(t *testing.T) {
 	for range 7 {
 		got = append(got, b.next().Round(time.Second))
 	}
-	want := []time.Duration{1, 2, 4, 8, 16, 30, 30}
+	want := []int{1, 2, 4, 8, 16, 30, 30}
 	for i, w := range want {
-		if got[i] != w*time.Second {
+		if got[i] != time.Duration(w)*time.Second {
 			t.Fatalf("top of the windows = %v, want %v s", got, want)
 		}
 	}

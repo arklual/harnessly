@@ -949,6 +949,19 @@ func (r *Runtime) Context(ctx context.Context, id string) (wire.ConvContext, err
 	})
 }
 
+// sendLost: a send was answered «I have it», and the conversation knows nothing of that message now — not waiting, not
+// ended, not let go: its record was lost after the answer was kept (the runtime stopped between the two writes). The
+// same send is then done again instead of being answered from memory, so the person's Повторить with the same clientId
+// brings the message back; a message the conversation knows is never queued twice.
+func (r *Runtime) sendLost(ctx context.Context, cmd wire.Command, res wire.CmdResult) bool {
+	m, ok := cmd.(wire.SendCmd)
+	if !ok || res.R == wire.ResultRefused {
+		return false
+	}
+	st, err := r.MessageStatus(ctx, m.ConversationID, []string{m.ClientID})
+	return err == nil && len(st.Messages) == 1 && st.Messages[0].K == wire.StatusUnknown
+}
+
 // MessageStatus is the conversation's word on its messages by their client ids, one per id in order: known (the record
 // and where a typed message went), unknown, or expired (its record let go long ago).
 func (r *Runtime) MessageStatus(ctx context.Context, id string, ids []string) (wire.MessageStatuses, error) {
@@ -1030,6 +1043,15 @@ func (r *Runtime) Do(ctx context.Context, device string, cmd wire.Command) wire.
 			r.opsMu.Unlock()
 			if op.Hash != hash {
 				return wire.Refused(wire.RefuseConflict)
+			}
+			if r.sendLost(ctx, cmd, op.Result) {
+				r.opsMu.Lock()
+				if cur, ok := r.ops[key]; ok && cur.At == op.At {
+					delete(r.ops, key)
+					r.opsDirty = true
+				}
+				r.opsMu.Unlock()
+				continue
 			}
 			return op.Result
 		}

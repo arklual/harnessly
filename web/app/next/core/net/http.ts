@@ -83,9 +83,7 @@ export const getPage = <T>(url: string, read: (v: unknown) => T, timeoutMs: numb
 
 /** What a conditional GET brings: the page with its entity tag, or word that the copy the caller holds still stands. */
 export type FreshOutcome<T> =
-  | { same: true }
-  | { ok: true; value: T; tag: string | null }
-  | Exclude<PageOutcome<T>, { ok: true }>;
+  { same: true } | { ok: true; value: T; tag: string | null } | Exclude<PageOutcome<T>, { ok: true }>;
 
 /**
  * GET of a page the caller may hold already: `tag` is the entity tag of the held copy (null for none), sent as

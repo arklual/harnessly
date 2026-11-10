@@ -3,8 +3,12 @@ import { appFetch } from '@/lib/app-path';
 import { t } from '@/lib/i18n';
 import type { ITeamUsage } from '@/lib/hl-usage/types';
 
-/** The runtime's usage report (`/api/platform/stats`), asked again every five minutes (ten seconds while it collects). */
-export const useTeamUsage = (skip = false) => {
+/**
+ * The runtime's usage report (`/api/platform/stats`), asked again every five minutes (ten seconds while it collects).
+ * With `hubBase` (RUNTIME_HUB_ANALYTICS: the runtime counts nothing) the report is the hub's, `<hub>/api/me/stats`, in the
+ * same shape.
+ */
+export const useTeamUsage = (skip = false, hubBase: string | null = null) => {
   const [team, setTeam] = useState<ITeamUsage | null>(null);
   const [error, setError] = useState('');
   const [requested, setRequested] = useState(0);
@@ -16,7 +20,9 @@ export const useTeamUsage = (skip = false) => {
     let cancelled = false;
     const load = async () => {
       try {
-        const res = await appFetch('/api/platform/stats');
+        const res = hubBase
+          ? await fetch(`${hubBase}/api/me/stats`, { credentials: 'include' })
+          : await appFetch('/api/platform/stats');
         if (!res.ok)
           throw new Error(
             res.status === 403 ? t('stats.statsView.errorNoAccess') : t('stats.statsView.errorLoad'),
@@ -35,7 +41,7 @@ export const useTeamUsage = (skip = false) => {
     return () => {
       cancelled = true;
     };
-  }, [requested, skip]);
+  }, [requested, skip, hubBase]);
 
   const reload = useCallback(() => setRequested((count) => count + 1), []);
 

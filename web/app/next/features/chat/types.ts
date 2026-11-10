@@ -203,6 +203,8 @@ export interface Message {
   handed?: boolean;
   /** Submitting, and the last try got no answer from the machine (or the machine said it is not there): it waits. */
   waitsMachine?: boolean;
+  /** Taken back, and nobody has confirmed it yet: it may still reach the agent. */
+  cancelling?: boolean;
   /** failed{refused}: the runtime's code (a key of next.refuse.*), for the reason under the bubble. */
   refusal?: string | null;
   /** failed{refused} for a cause that may have passed: the same words can be sent again as a new message. */

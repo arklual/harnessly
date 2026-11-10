@@ -45,6 +45,8 @@ export interface QueueRow {
   ahead?: boolean;
   /** Typed in, and the agent has not read it yet: it reads it after its current step. */
   handed?: boolean;
+  /** Taken back, and nobody has confirmed it yet: it may still reach the agent. */
+  cancelling?: boolean;
 }
 
 /** A one-line notice over the field: the machine stopped answering, or the subscription's limit ran out. */

@@ -93,6 +93,20 @@ func (s *Service) guard(fn func(w http.ResponseWriter, r *http.Request, p *auth.
 	})
 }
 
+// Handler answers the documents' routes alone, for the workspace (/agents/api/…) to hand them over; nil when the hub
+// keeps no documents (HUB_DOCS off). Prefix is where those routes live.
+func (s *Service) Handler() http.Handler {
+	if !s.cfg.Docs {
+		return nil
+	}
+	mux := http.NewServeMux()
+	s.Mount(mux)
+	return mux
+}
+
+// Prefix is the documents' own path: <platform api>/docs.
+func (s *Service) Prefix() string { return strings.TrimSuffix(s.prefix, "/docs") }
+
 // Mount adds the routes under the platform API prefix.
 func (s *Service) Mount(mux *http.ServeMux) {
 	p := s.prefix

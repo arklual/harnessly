@@ -164,6 +164,7 @@ const messageOf = (m: MessageView, handed: boolean): Message => ({
   state: m.state,
   handed,
   waitsMachine: m.issue !== null,
+  cancelling: m.cancelling === true,
   refusal: m.refused,
   resendable: m.state.k === 'failed' && isPassingRefusal(m.refused),
 });
