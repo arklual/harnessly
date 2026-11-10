@@ -379,13 +379,6 @@ func quietBetween(prev *idleTrack, look treeLook, elapsed time.Duration) bool {
 	return float64(agent) <= agentCPUShare*float64(elapsed) && float64(rest) <= helperCPUShare*float64(elapsed)
 }
 
-func (r *Runtime) idleAfter() time.Duration {
-	if r.d.IdleStop == nil {
-		return 0
-	}
-	return r.d.IdleStop()
-}
-
 // Reap is one sweep: it stops the terminals of the chats that stood idle for the whole window and returns their ids
 // (the stops finish off the sweep's goroutine; the inline runtime of a test has finished them on return).
 func (r *Runtime) Reap() []string {

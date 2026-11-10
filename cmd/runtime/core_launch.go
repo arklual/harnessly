@@ -157,7 +157,9 @@ func (c *core) resumeConfig() launch.ResumeConfig {
 		}
 		return r.Claude.Installed, r.Claude.BinaryPath != nil
 	}
-	return newResumeConfig(c.cfg.Home, c.cfg.Tmux, installed, sleep.ReadConfig(os.Getenv, c.cfg.Hooks.Sleep), time.Now)
+	rc := newResumeConfig(c.cfg.Home, c.cfg.Tmux, installed, sleep.ReadConfig(os.Getenv, c.cfg.Hooks.Sleep), time.Now)
+	rc.Owned = c.chatOwns
+	return rc
 }
 
 func newResumeConfig(home string, tm launch.ResumeTmux, installed func(string) (bool, bool), rules sleep.Config, now func() time.Time) launch.ResumeConfig {

@@ -363,7 +363,12 @@ func writeAnswer(w http.ResponseWriter, status int, v any, h http.Header) {
 }
 
 // sleepTabs is the keeper as the idle sleep reads it.
-type sleepTabs struct{ m func() *status.Manager }
+type sleepTabs struct {
+	m func() *status.Manager
+	// owned: the tab's session is a chat's, which the conversations stop themselves (convo's idle stop): the sleep
+	// never sees it.
+	owned func(session string) bool
+}
 
 func (s sleepTabs) AgentTabs() []sleep.Tab {
 	m := s.m()
@@ -372,6 +377,9 @@ func (s sleepTabs) AgentTabs() []sleep.Tab {
 	}
 	var out []sleep.Tab
 	for _, a := range m.AgentSources() {
+		if s.owned != nil && s.owned(a.TmuxSession) {
+			continue
+		}
 		t := sleep.Tab{TabID: a.TabID, PanelType: a.PanelType, Provider: a.Provider, CliState: a.CliState, TmuxSession: a.TmuxSession,
 			JSONLPath: a.Transcript, AgentSessionID: a.AgentSessionID, LastEventName: a.LastEventName}
 		if a.LastEventAt != nil {
@@ -388,7 +396,7 @@ func (s sleepTabs) Current(tabID string) (sleep.Tab, bool) {
 		return sleep.Tab{}, false
 	}
 	info, ok := m.Tab(tabID)
-	if !ok {
+	if !ok || s.owned != nil && s.owned(info.TmuxSession) {
 		return sleep.Tab{}, false
 	}
 	return sleep.Tab{TabID: tabID, PanelType: info.PanelType, Provider: info.Provider, CliState: info.CliState, TmuxSession: info.TmuxSession,
@@ -398,7 +406,7 @@ func (s sleepTabs) Current(tabID string) (sleep.Tab, bool) {
 // newSleeper is the idle sleep over the keeper m gives once the core runs.
 func (c *core) newSleeper(m func() *status.Manager) *sleep.Sleeper {
 	return &sleep.Sleeper{
-		Tabs:       sleepTabs{m},
+		Tabs:       sleepTabs{m: m, owned: c.chatOwns},
 		Panes:      c.cfg.Tmux,
 		Claude:     c.claude,
 		Activity:   &claude.ActivityReader{},

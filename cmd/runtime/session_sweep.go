@@ -60,7 +60,10 @@ type sessionSweep struct {
 	tabs func() (tabs map[string]sweepTab, workspaces map[string]bool)
 	// chat is the conversation that holds the session as its agent's, hasChat whether a conversation of that id lives;
 	// ready is false while the conversations are not loaded (nothing is judged then).
-	chat    func(session string) (sweepChat, bool)
+	chat func(session string) (sweepChat, bool)
+	// spare asks the owner of a chat's session whether it may be ended; owned false (or nil) for a session whose
+	// life the conversations do not decide, which is judged by its tab and its chat as below.
+	spare   func(session string) (spare, owned bool)
 	hasChat func(convID string) bool
 	ready   func() bool
 	// children are the processes under a pane's shell.
@@ -112,6 +115,13 @@ func newSessionSweep(c *core) *sessionSweep {
 			}
 			return sweepChat{state: rec.State.K, queued: rec.Queue.Count}, true
 		},
+		spare: func(session string) (bool, bool) {
+			v := c.v2.Load()
+			if v == nil {
+				return false, false
+			}
+			return v.rt.SessionSpare(session)
+		},
 		hasChat: func(id string) bool {
 			v := c.v2.Load()
 			return v != nil && v.rt.Has(id)
@@ -145,6 +155,15 @@ func (s *sessionSweep) run(ctx context.Context) {
 
 // unused is why nobody needs the session ("" when someone does, or may): a stopped chat's, or an orphan's.
 func (s *sessionSweep) unused(name string, tabs map[string]sweepTab, workspaces map[string]bool) string {
+	if s.spare != nil {
+		// A chat's session is its owner's to call spare; the sweep only ends what holds a bare shell nobody uses.
+		if spare, owned := s.spare(name); owned {
+			if spare {
+				return "stopped chat"
+			}
+			return ""
+		}
+	}
 	stopped := func() (string, bool) {
 		chat, ok := s.chat(name)
 		if !ok {

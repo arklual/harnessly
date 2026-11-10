@@ -32,6 +32,9 @@ type ResumeConfig struct {
 	// LastActivity is when a conversation last moved (epoch ms), nil when unknown.
 	LastActivity func(provider, sessionID string) *float64
 	Sleep        sleep.Config
+	// Owned says the tab's tmux session is a chat's, whose owner resumes it itself (convo): such a tab is no target.
+	// nil: no tab is.
+	Owned func(tmuxSession string) bool
 	// ChildPIDs and Cmdline read the processes under a pane.
 	ChildPIDs func(pid int) []int
 	Cmdline   func(pid int) (string, bool)
@@ -85,7 +88,7 @@ func (s *Starter) ResumeTargets(rc ResumeConfig) []Target {
 	remembered := s.startStates
 	s.startStates = nil
 	s.mu.Unlock()
-	skipped := 0
+	skipped, owned := 0, 0
 	type pre struct{ installed, found bool }
 	preflights := map[string]pre{}
 	for _, v := range s.cfg.Store.Workspaces().Array("workspaces") {
@@ -122,6 +125,10 @@ func (s *Starter) ResumeTargets(rc ResumeConfig) []Target {
 			if sid == "" {
 				continue
 			}
+			if rc.Owned != nil && rc.Owned(tab.String("sessionName")) {
+				owned++
+				continue
+			}
 			cliState := tab.String("cliState")
 			if st, ok := remembered[tab.String("id")]; ok {
 				cliState = st
@@ -141,6 +148,9 @@ func (s *Starter) ResumeTargets(rc ResumeConfig) []Target {
 	}
 	if skipped > 0 {
 		s.log(rc, "info", "quiet agent tabs left asleep; their next prompt resumes them", "count", skipped)
+	}
+	if owned > 0 {
+		s.log(rc, "info", "agent tabs of chats left to the chats, which resume their own agents", "count", owned)
 	}
 	return targets
 }

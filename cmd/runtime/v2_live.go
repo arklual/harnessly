@@ -182,6 +182,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.rt = convo.New(convo.Deps{Moves: moveStore, Index: index, Digest: digest, ExportDir: filepath.Join(d.DataDir, "v2", "chat-exports"), AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter, Handoffs: handoffs,
 		Uploads: v2Uploads{uploads}, Refs: v2Refs{v}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg, flows: &workflows.Reader{}}, Meta: &sessionmeta.Reader{}, Shots: &shots.Reader{}, PictureRoots: []string{shots.ScratchRoot(), uploadsDir(d), uploads.Dir, imagesDir(d), codexImagesDir(d)}, Titler: titler.Title, Summarizer: newV2Summarizer(titler, filepath.Join(d.DataDir, "v2", "turn-summaries")).Summarize, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot,
 		Terminals: terminals, IdleStop: func() time.Duration { return runtimeSettings.RuntimeSettings().IdleStop.After() },
+		MemoryShort: memoryShort, PressureStop: pressureStop(c.cfg.Hooks.Sleep), LegacyLife: !sessionOwnerOn(os.Getenv),
 		TerminalOff: chatGuard.Off,
 		AppsOK:      appsOK(apps.Open(d.DataDir)),
 		AppsLive:    liveAppsOf.changeIsLive,
@@ -432,6 +433,9 @@ func (v *v2Live) start(ctx context.Context) {
 	v.wg.Add(2)
 	safego.Go("delegation", func() { defer v.wg.Done(); v.serveDelegation(ctx.Done()) })
 	safego.Go("app tools", func() { defer v.wg.Done(); v.serveAppTools(ctx.Done()) })
+	if !sessionOwnerOn(os.Getenv) {
+		agent.Log("info", "v2: the chats' sessions are left to the agent tabs' keepers ("+sessionOwnerEnv+"=0)")
+	}
 	agent.Log("info", "v2 started")
 }
 

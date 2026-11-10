@@ -138,6 +138,9 @@ func (s *Store) checkWorkspace(ws *jsvalue.Object, sessions []string) error {
 		if p, _ := t.Get("panelType"); p == webBrowser {
 			continue
 		}
+		if s.cfg.SessionOwned != nil && s.cfg.SessionOwned(t.String("sessionName")) {
+			continue
+		}
 		if !present[t.String("sessionName")] && isAgentPanel(t) && agentWasUp(t) {
 			cwd := t.String("cwd")
 			if cwd == "" {

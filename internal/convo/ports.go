@@ -220,12 +220,14 @@ type Logger interface {
 // Deps is what a Runtime is built on.
 type Deps struct {
 	// epoch is the runtime's, set by New: a conversation stamps its agent state with it.
-	epoch     string
-	MachineID string
-	Publisher Publisher
-	Machine   Machine
-	Launcher  Launcher
-	Uploads   Uploads
+	epoch string
+	// startResumes holds a place for each chat resuming its agent after a start (life.go), set by New.
+	startResumes chan struct{}
+	MachineID    string
+	Publisher    Publisher
+	Machine      Machine
+	Launcher     Launcher
+	Uploads      Uploads
 	// Refs names the designs a message points at; nil refuses a design reference (unsupported), the other kinds need none.
 	Refs  Refs
 	Clock Clock
@@ -282,6 +284,14 @@ type Deps struct {
 	// IdleStop is after how long without work a chat's terminal is stopped by itself, read at every sweep; nil or 0
 	// never.
 	IdleStop func() time.Duration
+	// MemoryShort says the machine is short of memory now, and PressureStop is the idle window that holds while it
+	// is (0: none): an idle chat's terminal is then stopped after the shorter of the two windows, also with IdleStop
+	// off. Either nil: only IdleStop counts.
+	MemoryShort  func() bool
+	PressureStop func() time.Duration
+	// LegacyLife gives the chats' sessions back to the keepers of the agent tabs (life.go): the tabs' idle sleep and
+	// startup resume act on chats too, and the layouts restore their sessions at a start.
+	LegacyLife bool
 	// Rewinder binds a rewound chat to its new session and keeps the folder's snapshots; nil (or no Terminals): rewind
 	// is refused{unsupported}.
 	Rewinder Rewinder

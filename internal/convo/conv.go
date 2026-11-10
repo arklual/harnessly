@@ -169,6 +169,12 @@ type conv struct {
 	// stoppedAtRestart: the agent had exited when the runtime went down, and nothing has been seen of it since (the
 	// state is unknown until a look); resumableAtRestart is what its stopped state said of a session to resume.
 	stoppedAtRestart, resumableAtRestart bool
+	// startUp: the agent was hot when the runtime went down and is not running now, so the chat resumes it once a
+	// look has found it cold; startGate: that resume takes one of the few places of a start (life.go).
+	startUp, startGate bool
+	// coldAtRestart: the agent was up when the runtime went down and has a session to resume on; the first look
+	// after the start that finds no tmux session makes the chat a stopped, resumable one instead of a lost one.
+	coldAtRestart bool
 	// limitLine is the line of a usage limit on Codex's screen last taken for a hold: the same line seen again is old.
 	limitLine string
 	// terminalFailureTurn is the turn whose terminal provider failure already ended and interrupted it: the transcript
@@ -1018,7 +1024,16 @@ func (c *conv) lostTmux() bool {
 func (c *conv) seeing(s seen, now time.Time) {
 	defer c.restartDue(now)
 	c.probe = s.probe
+	cold := c.coldAtRestart && !c.probe.Session
+	c.coldAtRestart = false
 	switch {
+	case cold && c.rec.TerminalStop == nil:
+		// The session did not outlive the runtime (a reboot), and nobody makes one for a chat that may never be
+		// written to again: the chat is cold, and its owner resumes it (life.go).
+		if c.rec.State.K != wire.StateStarting {
+			c.input(agentstate.Input{K: agentstate.Shell, Resumable: true}, now)
+		}
+		return
 	case !c.probe.Session && c.rec.TerminalStop != nil:
 		// The terminal was stopped on purpose: no session is what a stopped chat has, and its agent resumes on the next
 		// message (the resume makes the session again).
@@ -1607,6 +1622,13 @@ var ErrResumeBlocked = errors.New("the tab's terminal is busy")
 func (c *conv) resume(now time.Time) {
 	if c.d.Launcher == nil {
 		return
+	}
+	// Whoever resumes the chat first after a start has done what the start owed it.
+	c.startUp = false
+	if c.startGate && c.d.startResumes != nil {
+		c.startGate = false
+		c.d.startResumes <- struct{}{}
+		defer func() { <-c.d.startResumes }()
 	}
 	if err := c.d.Launcher.Resume(c.rec); err != nil {
 		c.d.Log.Warn("resume failed", "conv", c.rec.ID, "err", err)
