@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/hub/httpx"
+	"github.com/ly-solutions/harnessly/internal/hub/metrics"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hub/usage"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
@@ -57,10 +59,12 @@ type Service struct {
 	mu      sync.Mutex
 	running map[string]bool // machine → a pull is running
 	again   map[string]bool // machine → triggered while running
+	// waiting is since when a machine has had spend the hub was told of and has not stored yet.
+	waiting map[string]time.Time
 }
 
 func New(d Deps) *Service {
-	s := &Service{db: d.DB, reg: d.Reg, log: d.Log, now: d.Now, timeout: d.Timeout, running: map[string]bool{}, again: map[string]bool{}}
+	s := &Service{db: d.DB, reg: d.Reg, log: d.Log, now: d.Now, timeout: d.Timeout, running: map[string]bool{}, again: map[string]bool{}, waiting: map[string]time.Time{}}
 	if s.log == nil {
 		s.log = slog.Default()
 	}
@@ -94,6 +98,9 @@ func (s *Service) Trigger(machineID string) {
 	if s.ctx.Err() != nil {
 		return
 	}
+	if _, ok := s.waiting[machineID]; !ok {
+		s.waiting[machineID] = s.now()
+	}
 	if s.running[machineID] {
 		s.again[machineID] = true
 		return
@@ -106,10 +113,13 @@ func (s *Service) Trigger(machineID string) {
 func (s *Service) loop(machineID string) {
 	defer s.wg.Done()
 	for {
-		if err := s.Pull(s.ctx, machineID); err != nil && s.ctx.Err() == nil {
+		err := s.Pull(s.ctx, machineID)
+		if err != nil && s.ctx.Err() == nil {
+			metrics.UsagePullErrors.Inc()
 			s.log.Warn("usage not pulled", "machine", machineID, "error", err)
 		}
 		s.mu.Lock()
+		s.pulled(machineID, err)
 		if !s.again[machineID] || s.ctx.Err() != nil {
 			delete(s.running, machineID)
 			delete(s.again, machineID)
@@ -119,6 +129,33 @@ func (s *Service) loop(machineID string) {
 		delete(s.again, machineID)
 		s.mu.Unlock()
 	}
+}
+
+// pulled keeps the machine's wait after a pull; s.mu is held. A pull that emptied the outbox ends the wait, and a
+// trigger that came during it starts a new one. A machine that went away ends it too: its spend is out of the hub's
+// reach until it dials again, which triggers a pull. Any other failure leaves the wait running.
+func (s *Service) pulled(machineID string, err error) {
+	var he *httpx.Error
+	switch {
+	case err == nil && s.again[machineID]:
+		s.waiting[machineID] = s.now()
+	case err == nil, errors.As(err, &he) && he.Code == "machine_offline":
+		delete(s.waiting, machineID)
+	}
+}
+
+// Lag is how long the spend the hub knows of and has not stored has waited, the longest wait among the machines, and
+// how many machines wait.
+func (s *Service) Lag() (oldest time.Duration, machines int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	for _, since := range s.waiting {
+		if d := now.Sub(since); d > oldest {
+			oldest = d
+		}
+	}
+	return oldest, len(s.waiting)
 }
 
 // Pull reads the machine's outbox until it is empty: each batch is stored in one transaction, then acked.

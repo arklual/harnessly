@@ -29,6 +29,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/link"
 	"github.com/ly-solutions/harnessly/internal/hub/machaccess"
+	"github.com/ly-solutions/harnessly/internal/hub/metrics"
 	"github.com/ly-solutions/harnessly/internal/hub/spaces"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hub/ticket"
@@ -779,6 +780,7 @@ func (s *Service) offline(w http.ResponseWriter, r *http.Request) {
 // reply is a page for a browser that navigates, JSON for everything else.
 func (s *Service) reply(w http.ResponseWriter, r *http.Request, status int, code, title, text string) {
 	if isNavigation(r) && strings.Contains(r.Header.Get("Accept"), "text/html") {
+		metrics.CountErrorCode(code) // WriteError counts the other answers
 		s.page(w, r, status, title, text)
 		return
 	}

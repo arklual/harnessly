@@ -96,6 +96,9 @@ type Config struct {
 	Replicas                              bool
 	ReplicaID, ReplicaAddr, ReplicaSecret string
 	ReplicaListen                         string
+	// MetricsListen is the address /metrics is served at in the Prometheus text format (HUB_METRICS_LISTEN), a listener
+	// of its own: the numbers are served to whoever reaches it, so it is never the hub's public one. Empty: no metrics.
+	MetricsListen string
 
 	Listen string
 	// PublicURL is the address people open the hub at, without a trailing slash. It may carry a path
@@ -624,6 +627,15 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		}
 		if len(c.ReplicaSecret) < 16 {
 			bad("HUB_REPLICAS=on needs HUB_REPLICA_SECRET of at least 16 characters, the same on every replica")
+		}
+	}
+	c.MetricsListen = def("HUB_METRICS_LISTEN", "")
+	if c.MetricsListen != "" {
+		if _, _, err := net.SplitHostPort(c.MetricsListen); err != nil {
+			bad("HUB_METRICS_LISTEN must be host:port (0.0.0.0:8042), or empty for no metrics")
+		}
+		if c.MetricsListen == c.Listen || (c.Replicas && c.MetricsListen == c.ReplicaListen) {
+			bad("HUB_METRICS_LISTEN must be a listener of its own, not HUB_LISTEN or HUB_REPLICA_LISTEN: /metrics is served without sign-in")
 		}
 	}
 	switch c.Orgs = strings.ToLower(def("HUB_ORGS", OrgsOff)); c.Orgs {

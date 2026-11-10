@@ -107,6 +107,8 @@ func TestLoadErrors(t *testing.T) {
 		"mr source bad url":   {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_MR_SOURCE_GITLAB_URL": "git.example.com"}, "HUB_MR_SOURCE_GITLAB_URL"},
 		"machine trust":       {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_MACHINE_TRUST": "maybe"}, "HUB_MACHINE_TRUST"},
 		"oidc email trusted":  {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_OIDC_EMAIL_TRUSTED": "maybe"}, "HUB_OIDC_EMAIL_TRUSTED"},
+		"metrics listen":      {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_METRICS_LISTEN": "8042"}, "HUB_METRICS_LISTEN"},
+		"metrics on public":   {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_LISTEN": "0.0.0.0:8040", "HUB_METRICS_LISTEN": "0.0.0.0:8040"}, "HUB_METRICS_LISTEN"},
 		"missing file":        {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_SMTP_URL_FILE": "/nonexistent/x"}, "HUB_SMTP_URL_FILE"},
 	} {
 		_, err := Load(env(tc.env))

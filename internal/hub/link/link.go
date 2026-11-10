@@ -23,6 +23,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/ly-solutions/harnessly/internal/hub/metrics"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/safego"
 )
@@ -64,6 +65,8 @@ type Event struct {
 	Name string
 	// Raw is the whole frame, for the consumer to read the fields of its event from.
 	Raw json.RawMessage
+	// at is when the hub read the frame.
+	at time.Time
 }
 
 type reply struct {
@@ -100,6 +103,10 @@ type Link struct {
 	// finds the queue full is dropped, and BulkLost is told once the queue is taken.
 	onBulk   chan Event
 	bulkLost atomic.Bool
+	// eventHead and bulkHead are when the oldest event of each queue that is not handled yet was read (unix
+	// nanoseconds); 0 while nothing waits. registered: the registry took the link, so its end is counted.
+	eventHead, bulkHead atomic.Int64
+	registered          atomic.Bool
 	// Bulk says which events are bulk; BulkLost is called, off the reading goroutine and not more often than
 	// bulkLostEvery, after some were dropped. Set both before Serve; nil Bulk: no event is bulk.
 	Bulk     func(name string) bool
@@ -153,6 +160,9 @@ func (l *Link) Close(code websocket.StatusCode, reason string) {
 		l.closeCode = code
 		l.mu.Unlock()
 		close(l.done)
+		if l.registered.Load() {
+			metrics.LinkDisconnects.Inc()
+		}
 		safego.Go("link Close", func() { _ = l.conn.Close(code, reason) })
 	})
 }
@@ -176,7 +186,7 @@ func (l *Link) Serve(ctx context.Context, onEvent func(Event)) error {
 		for {
 			select {
 			case ev := <-l.onEvent:
-				handle(ev)
+				taken(&l.eventHead, l.onEvent, ev, handle)
 			case <-l.done:
 				return
 			}
@@ -195,6 +205,15 @@ func (l *Link) Serve(ctx context.Context, onEvent func(Event)) error {
 	return err
 }
 
+// taken hands a queued event over and keeps head at the oldest event that is not handled yet.
+func taken(head *atomic.Int64, queue chan Event, ev Event, handle func(Event)) {
+	head.Store(ev.at.UnixNano())
+	handle(ev)
+	if len(queue) == 0 {
+		head.Store(0)
+	}
+}
+
 // serveBulk hands the bulk events over, and says that some were dropped once those that were queued are taken.
 func (l *Link) serveBulk(handle func(Event)) {
 	check := time.NewTicker(bulkLostEvery / 4)
@@ -203,7 +222,7 @@ func (l *Link) serveBulk(handle func(Event)) {
 	for {
 		select {
 		case ev := <-l.onBulk:
-			handle(ev)
+			taken(&l.bulkHead, l.onBulk, ev, handle)
 		case <-check.C:
 		case <-l.done:
 			return
@@ -300,8 +319,9 @@ func (l *Link) read(ctx context.Context) error {
 		if head.Event != "" && len(head.ID) == 0 {
 			if l.Bulk != nil && l.Bulk(head.Event) {
 				select {
-				case l.onBulk <- Event{Name: head.Event, Raw: data}:
+				case l.onBulk <- Event{Name: head.Event, Raw: data, at: time.Now()}:
 				default:
+					metrics.EventsDropped.Inc()
 					if !l.bulkLost.Swap(true) {
 						l.log.Warn("agent bulk events are behind, dropping them", "machine", l.MachineID, "event", head.Event)
 					}
@@ -309,8 +329,9 @@ func (l *Link) read(ctx context.Context) error {
 				continue
 			}
 			select {
-			case l.onEvent <- Event{Name: head.Event, Raw: data}:
+			case l.onEvent <- Event{Name: head.Event, Raw: data, at: time.Now()}:
 			default:
+				metrics.LinksStuck.Inc()
 				// Nobody is taking events: the link is stuck, and the agent redials into a clean state.
 				l.log.Warn("agent events are not being taken, closing the link", "machine", l.MachineID)
 				l.Close(websocket.StatusTryAgainLater, "events stuck")
@@ -484,6 +505,15 @@ func (l *Link) dropTunnel(id string) {
 	l.mu.Lock()
 	delete(l.tunnels, id)
 	l.mu.Unlock()
+}
+
+// load is what the link holds at this moment: open tunnels, calls waiting for an answer, queued events and when the
+// oldest unhandled event of each queue was read (0: none).
+func (l *Link) load() (tunnels, calls, events, bulk int, eventHead, bulkHead int64) {
+	l.mu.Lock()
+	tunnels, calls = len(l.tunnels), len(l.pending)
+	l.mu.Unlock()
+	return tunnels, calls, len(l.onEvent), len(l.onBulk), l.eventHead.Load(), l.bulkHead.Load()
 }
 
 // Tunnels is how many tunnels are open; for tests and diagnostics.

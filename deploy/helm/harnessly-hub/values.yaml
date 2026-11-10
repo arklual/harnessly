@@ -232,6 +232,17 @@ networkPolicy:
   # (8041); the public port stays open as the cluster has it. Needs a network plugin that enforces policies.
   enabled: true
 
+metrics:
+  # -- Serve the hub's numbers in the Prometheus text format at /metrics, on a port of its own that is on no Service
+  # and no Ingress, and annotate the pods (prometheus.io/scrape, port, path) for a collector that finds pods by
+  # annotation. The numbers are counts only (links, queues, requests by route group), without names or addresses,
+  # and are served without sign-in to whoever reaches the port inside the cluster.
+  enabled: true
+  port: 8042
+  # -- Who may reach the port when the NetworkPolicy above is on: a list of NetworkPolicy peers, for example
+  # [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}}]. Empty: any pod of the cluster.
+  from: []
+
 ingress:
   enabled: false
   className: ""

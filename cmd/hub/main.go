@@ -210,7 +210,7 @@ func serve(ctx context.Context, cfg *config.Config, ready chan<- string, logOut 
 		ready <- ln.Addr().String()
 	}
 
-	failed := make(chan error, 2)
+	failed := make(chan error, 3)
 	go func() {
 		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 			failed <- err
@@ -230,6 +230,24 @@ func serve(ctx context.Context, cfg *config.Config, ready chan<- string, logOut 
 		log.Info("replica hop listening", "listen", iln.Addr().String())
 		go func() {
 			if err := internal.Serve(iln); !errors.Is(err, http.ErrServerClosed) {
+				failed <- err
+			}
+		}()
+	}
+	// The numbers are served apart as well: they are open to whoever reaches the listener.
+	if cfg.MetricsListen != "" {
+		mln, err := net.Listen("tcp", cfg.MetricsListen)
+		if err != nil {
+			_ = srv.Close()
+			return &diag.Problem{Code: diag.PortBusy, What: "listening on " + cfg.MetricsListen, Err: err,
+				Fix: "another process holds the port, or the user may not use it: change HUB_METRICS_LISTEN or stop the other one (`ss -ltnp`)"}
+		}
+		ms := &http.Server{Handler: hub.Metrics, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
+			WriteTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute, ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn)}
+		defer func() { _ = ms.Close() }()
+		log.Info("metrics listening", "listen", mln.Addr().String())
+		go func() {
+			if err := ms.Serve(mln); !errors.Is(err, http.ErrServerClosed) {
 				failed <- err
 			}
 		}()

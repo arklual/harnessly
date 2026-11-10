@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/ly-solutions/harnessly/internal/hub/metrics"
 )
 
 // Event is one thing that happened in a space.
@@ -111,6 +113,7 @@ func (b *Broker) Publish(spaceID string, e Event) {
 		select {
 		case s.ch <- e:
 		default:
+			metrics.StreamsDropped.Inc()
 			delete(b.subs[spaceID], s)
 			s.close()
 		}
