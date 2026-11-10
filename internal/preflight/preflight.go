@@ -380,10 +380,30 @@ func (c *Checker) claudeStatus(path string) Claude {
 }
 
 // claudeLoggedIn asks the CLI itself whether it holds a sign-in (a subscription, a key, a cloud provider): it exits 0
-// when it does. A probe that ran out of time proves nothing, so it counts as signed in.
+// when it does. A probe that ran out of time proves nothing, so it counts as signed in. So does a home that keeps
+// credentials or names its own endpoint or key in the CLI's settings: the runtime gives those to the chat, not to this
+// probe, and a machine that worked must not lose its agent to a stricter check.
 func (c *Checker) claudeLoggedIn(path string) bool {
 	_, err := run("claude", c.withPath(path), path, "auth", "status")
-	return err == nil || errors.Is(err, errTimedOut)
+	return err == nil || errors.Is(err, errTimedOut) || c.claudeConfigured()
+}
+
+// claudeConfigured reports whether the home holds a sign-in of the CLI or settings that bring one.
+func (c *Checker) claudeConfigured() bool {
+	dir := filepath.Join(c.Home, ".claude")
+	if exists(filepath.Join(dir, ".credentials.json")) {
+		return true
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+	if err != nil {
+		return false
+	}
+	for _, name := range []string{"ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "apiKeyHelper"} {
+		if strings.Contains(string(raw), `"`+name+`"`) {
+			return true
+		}
+	}
+	return false
 }
 
 // codexStatus is kept for a minute on its own, as the previous runtime kept it.

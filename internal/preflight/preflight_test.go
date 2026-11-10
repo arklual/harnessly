@@ -161,3 +161,29 @@ func TestClaudeLogin(t *testing.T) {
 		}
 	}
 }
+
+// A home that worked before the CLI was asked keeps its agent: its key or endpoint reaches the chat, not the probe.
+func TestClaudeLoginKeepsAConfiguredHome(t *testing.T) {
+	bin := t.TempDir()
+	script(t, bin, "claude", `if [ "$1" = auth ]; then exit 1; fi; echo "2.1.0 (Claude Code)"`)
+	for name, tc := range map[string]struct {
+		file, body string
+		want       bool
+	}{
+		"credentials":  {".credentials.json", `{}`, true},
+		"own endpoint": {"settings.json", `{"env":{"ANTHROPIC_BASE_URL":"https://example.com"}}`, true},
+		"plain":        {"settings.json", `{"theme":"dark"}`, false},
+	} {
+		home := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, ".claude", tc.file), []byte(tc.body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c := &Checker{Home: home, Env: []string{"PATH=" + bin + ":/usr/bin:/bin", "HOME=" + home}}
+		if got := c.claudeProbe(c.getenv("PATH")); !got.Installed || got.LoggedIn != tc.want {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
