@@ -120,7 +120,7 @@ type Config = {
   profiles: { dir: true; container: boolean; full: true };
   runtimeMode: 'path' | 'subdomain';
   termsUrl: string | null;            // HUB_TERMS_URL; the sign-up line about terms shows only when set
-  orgs: 'off' | 'shadow' | 'on';      // HUB_ORGS: how far organizations are switched on (docs/hub/orgs.md)
+  orgs: 'off' | 'on';                 // HUB_ORGS: whether organizations are switched on (docs/hub/orgs.md)
   features: string[];                 // flags the instance itself has on for every organization (see «Feature flags»)
 };
 ```
@@ -933,7 +933,7 @@ requests already carry the base path and pass the route filter unchanged, `X-For
 | `HUB_SSH` | `on` | `off` hides «по SSH» |
 | `HUB_SSH_ALLOW_PRIVATE` | `off` | `on` lets the SSH way reach private, loopback and link-local addresses (self-hosted only; the cloud edition ignores it) |
 | `HUB_SECRET_KEY` | | at least 32 characters: seals the spaces' SSH keys; empty: a `secret_key` file in `HUB_DATA_DIR` |
-| `HUB_ORGS` | `off` | organizations, tenants and teams ([orgs.md](orgs.md)): `off` — the schema is there, the hub behaves as before; `shadow` — the new endpoints answer instance administrators only (checking, `hub seed`); `on` — everyone |
+| `HUB_ORGS` | `off` | organizations, tenants and teams ([orgs.md](orgs.md)): `off` — the schema is there, the hub behaves as before; `on` — everyone. Any other value, the former `shadow` included, stops the hub at start |
 | `HUB_ENV_FEATURES` | | environment and catalog ([environment.md](environment.md)): `env`, `catalog` (comma separated) or `all`; empty — off, the endpoints answer 404 `not_enabled` and no machine gets a list. Needs `HUB_ORGS` other than `off`; tool numbers need `HUB_USAGE_INGEST=on` |
 | `HUB_HISTORY` | `on` | the people's chats in the hub ([history.md](history.md)): the machines' agents send their chat list and feeds, and the workspace reads them from here while a machine is off; `off`: the hub takes no chat and the workspace asks the home machine |
 | `HUB_VOICE_TAKES` | `off` | the people's dictation recordings («Записи» of the composer) kept in the hub ([voice-takes.md](voice-takes.md)); off: `voice/takes` answers 404 and the takes stay in the browser |

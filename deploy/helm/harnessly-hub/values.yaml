@@ -78,7 +78,7 @@ signup: invite
 # the ingress is on (the chart refuses to render otherwise): empty would make the first account to arrive the
 # administrator, and with the ingress that can be anyone on the internet.
 adminEmails: []
-# -- Organizations (HUB_ORGS: off, shadow or on). On for a new installation: sign in, make an organization with its first
+# -- Organizations (HUB_ORGS: off or on). On for a new installation: sign in, make an organization with its first
 # tenant, invite people, connect a machine.
 orgs: "on"
 # -- Flags that are on for every organization that has not chosen (HUB_FEATURES_DEFAULT): ui.hx is the new interface.

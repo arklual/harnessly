@@ -766,7 +766,7 @@ func TestCloudNeedsIsolation(t *testing.T) {
 		t.Fatalf("the cloud with all three on: %v %v", err, c)
 	}
 	for name, value := range map[string][]string{
-		"HUB_ORGS":            {"", "off", "shadow"},
+		"HUB_ORGS":            {"", "off"},
 		"HUB_ACCESS_ENFORCE":  {"", "off", "warn"},
 		"HUB_RESOURCE_ACCESS": {"", "off"},
 	} {

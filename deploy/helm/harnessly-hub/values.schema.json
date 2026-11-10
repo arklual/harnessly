@@ -50,7 +50,7 @@
     },
     "signup": { "enum": ["open", "invite"] },
     "adminEmails": { "type": "array", "items": { "type": "string", "pattern": "^[^@\\s,]+@[^@\\s,]+$" } },
-    "orgs": { "enum": ["off", "shadow", "on"] },
+    "orgs": { "enum": ["off", "on"] },
     "featuresDefault": { "type": "array", "items": { "type": "string" } },
     "machineTrust": { "type": "boolean" },
     "oidcEmailTrusted": { "type": "boolean" },

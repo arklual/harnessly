@@ -470,8 +470,7 @@ As built (HRN-590):
   `null` until one has been read.
 - `parallelism` takes each session's span from start to end (the working intervals stay on the machine).
 - `/api/me/sessions` pages newest first: `next` is the start of the page's last session, sent back as `before`.
-- The endpoints follow `HUB_ORGS` like the rest of the organizations' API (404 when off, instance admins only in
-  `shadow`).
+- The endpoints follow `HUB_ORGS` like the rest of the organizations' API (404 when off).
 
 As built (HRN-613): the organization's `…/overview`, `…/spend`, `…/kpis`, `…/changes` and `…/waste`, and the rate.
 
@@ -510,7 +509,7 @@ As built (HRN-613, machines):
   `not_implemented` («Перезапуск ВМ пока недоступен») while the organization's `machine.resources` feature is off; with
   it on, `vm` is `machine`: a reboot through the provider (422 `not_supported` without one), and `when: 'drain'` is
   accepted. The answer then also carries `op`, and the restart is a stored operation ([machines-resources.md](machines-resources.md#operations)).
-- All of it follows `HUB_ORGS` (404 when off, instance administrators only in `shadow`).
+- All of it follows `HUB_ORGS` (404 when off).
 
 - **Rate.** The organization's `currency` (default `RUB`) is shown at the Central Bank's rate on the 1st of the period's
   first month, read once from `HUB_RATES_URL` (default `https://www.cbr.ru/scripts/XML_daily.asp`, `off` never fetches)

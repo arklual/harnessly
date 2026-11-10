@@ -23,7 +23,7 @@ Production settings (all in the values file, none in the image):
 | `HUB_RUNTIME_DOMAIN` | `run.harnessly.ru` (same site as the hub, see [the residual risk](#the-machines-domain-is-on-the-hubs-site)) |
 | `HUB_ALLOW_SAME_SITE_RUNTIME` | `"1"`: without it the hub refuses to start with this runtime domain in the cloud edition |
 | `HUB_EDITION` | `cloud` |
-| `HUB_ORGS` | `on`: the cloud edition does not start with `off` or `shadow` |
+| `HUB_ORGS` | `on`: the cloud edition does not start with `off` |
 | `HUB_ACCESS_ENFORCE` | `on`: the cloud edition does not start with `off` or `warn` |
 | `HUB_RESOURCE_ACCESS` | `on`: the cloud edition does not start without it |
 | `HUB_SIGNUP` | `invite` |
