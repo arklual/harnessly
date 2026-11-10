@@ -196,8 +196,12 @@ func (c LaunchConfig) runtimeArgs(workspaceID, verb, session string, launch *age
 		if err := agents.CheckLaunch(launch); err != nil {
 			return Start{}, false, err
 		}
+		launch = agents.WithLaunchableApps(launch, c.Apps)
+	}
+	if launch != nil && len(launch.Apps) > 0 {
 		if apps, err = c.Apps.Codex(launch.Conversation, launch.Apps); err != nil {
-			return Start{}, false, err
+			// As for Claude: the chat starts without its apps rather than not at all (HRN-991).
+			launch, apps = agents.WithoutApps(launch, c.Apps, err), agents.CodexApps{}
 		}
 	}
 	var hookArgs []string

@@ -54,6 +54,10 @@ import {
   failureOfViewError,
   keepTelling,
   nextFrameState,
+  autoRetryable,
+  AUTO_RETRY_MAX,
+  AUTO_RETRY_MS,
+  SLOW_HINT_MS,
   viewErrorOf,
   watchHandshake,
   withTimeout,
@@ -212,6 +216,11 @@ const AppFrame = ({
   const [opened, setOpened] = useState<IOpened | null>(null);
   const [height, setHeight] = useState(MIN_HEIGHT * 3);
   const [reload, setReload] = useState(0);
+  // The view's own tries again after a failure that may pass (frame-health.ts autoRetryable); a manual retry starts
+  // the count anew (HRN-991).
+  const [autoTries, setAutoTries] = useState(0);
+  // The key of the mount that has waited longer than SLOW_HINT_MS: the skeleton then says so.
+  const [slowKey, setSlowKey] = useState('');
   // Is the view up? Only the handshake says so (frame-health.ts): the frame's `load` also fires for a 404 page.
   const [health, setHealth] = useState<{ key: string; state: TFrameState }>({ key: '', state: LOADING });
   // The most telling thing the view said about its failure before it was up; the timeout then says it.
@@ -782,6 +791,24 @@ const AppFrame = ({
     return () => watch.cancel();
   }, [waiting, send, src]);
 
+  // Slower than usual: the skeleton says so before anything has failed.
+  useEffect(() => {
+    if (state.k !== 'loading') return;
+    const id = setTimeout(() => setSlowKey(key), SLOW_HINT_MS);
+    return () => clearTimeout(id);
+  }, [state.k, key]);
+
+  // A failure that may pass is tried again once, under the skeleton, before the card (HRN-991).
+  const retrying = state.k === 'failed' && autoTries < AUTO_RETRY_MAX && autoRetryable(state.failure);
+  useEffect(() => {
+    if (!retrying) return;
+    const id = setTimeout(() => {
+      setAutoTries((n) => n + 1);
+      setReload((n) => n + 1);
+    }, AUTO_RETRY_MS);
+    return () => clearTimeout(id);
+  }, [retrying]);
+
   // What the view says before the SDK is up (the shim of every page, or the server's page of refusal): a file that did
   // not load, an exception, a blocked request. It goes to the journal, and the most telling of it is the card's reason.
   useEffect(() => {
@@ -896,6 +923,10 @@ const AppFrame = ({
     return () => cancelAnimationFrame(id);
   }, [context]);
 
+  let skeletonText = t('next.appfail.loading', { name: app.name });
+  if (retrying || (autoTries > 0 && state.k === 'loading')) skeletonText = t('next.appfail.retrying', { name: app.name });
+  else if (slowKey === key) skeletonText = t('next.appfail.slow', { name: app.name });
+
   // `load` is not «up»: a 404 page loads too. The frame is shown once the view says it is ready; until then the skeleton
   // is over it, and when it did not start the card takes its place (the frame stays, hidden, in case it connects late).
   return (
@@ -912,22 +943,30 @@ const AppFrame = ({
         data-fit={fit || undefined}
         height={fit ? height : undefined}
       />
-      {state.k !== 'failed' && (
-        <div className="hx-appview__skeleton" data-state={state.k} aria-hidden={state.k === 'ready'}>
+      {(state.k !== 'failed' || retrying) && (
+        <div
+          className="hx-appview__skeleton"
+          data-state={retrying ? 'loading' : state.k}
+          aria-hidden={state.k === 'ready'}
+          aria-busy={state.k !== 'ready'}
+        >
           <Icon name={app.icon || 'layout-grid'} />
-          <span className="hx-appview__skeleton-name">{t('next.appfail.loading', { name: app.name })}</span>
+          <span className="hx-appview__skeleton-name">{skeletonText}</span>
           <span className="hx-appview__skeleton-bar" />
           <span className="hx-appview__skeleton-bar" />
         </div>
       )}
-      {state.k === 'failed' && (
+      {state.k === 'failed' && !retrying && (
         <AppFail
           machine={machine}
           app={app}
           failure={state.failure}
           logKey={logKey(app.id, chat)}
           conversation={conversation}
-          onRetry={() => setReload((n) => n + 1)}
+          onRetry={() => {
+            setAutoTries(0);
+            setReload((n) => n + 1);
+          }}
         />
       )}
     </div>
