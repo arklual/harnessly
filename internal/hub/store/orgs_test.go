@@ -185,12 +185,12 @@ func exerciseOrgs(t *testing.T, db *DB) {
 func TestMigrationsAreAdditive(t *testing.T) {
 	moves := map[string]*regexp.Regexp{
 		// Fills the column the migration adds.
-		"0046_resource_space.sql": regexp.MustCompile(`(?is)^UPDATE \w+ SET space_id = `),
+		"0047_resource_space.sql": regexp.MustCompile(`(?is)^UPDATE \w+ SET space_id = `),
 		// Fills the tables the migration creates, and takes the tie to a server off the machines that named a server
 		// another machine had first (they are kept in machine_resource_conflicts): the unique index needs it.
 		// Fills the columns the migration adds.
-		"0048_access_by_person.sql": regexp.MustCompile(`(?is)^UPDATE resource_access_(people|requests) SET user_id = `),
-		"0047_provider_servers.sql": regexp.MustCompile(`(?is)^(INSERT INTO (machine_resource_conflicts|provider_servers) |UPDATE machine_resources SET external_id = '' WHERE machine_id IN \(SELECT machine_id FROM machine_resource_conflicts\))`),
+		"0049_access_by_person.sql": regexp.MustCompile(`(?is)^UPDATE resource_access_(people|requests) SET user_id = `),
+		"0048_provider_servers.sql": regexp.MustCompile(`(?is)^(INSERT INTO (machine_resource_conflicts|provider_servers) |UPDATE machine_resources SET external_id = '' WHERE machine_id IN \(SELECT machine_id FROM machine_resource_conflicts\))`),
 	}
 	entries, err := migrationFiles.ReadDir("migrations")
 	if err != nil {

@@ -147,7 +147,7 @@ func TestAnAddressTwoPeopleProvedIsNobodys(t *testing.T) {
 func TestMigrationTurnsAddressRolesIntoInvitations(t *testing.T) {
 	ctx := context.Background()
 	url := "sqlite://" + filepath.Join(t.TempDir(), "hub.db")
-	old, err := store.OpenWith(ctx, url, store.Options{Last: 47})
+	old, err := store.OpenWith(ctx, url, store.Options{Last: 48})
 	if err != nil {
 		t.Fatal(err)
 	}

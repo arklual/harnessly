@@ -11,7 +11,7 @@ import (
 func TestMigrationKeepsOneMachinePerServer(t *testing.T) {
 	ctx := context.Background()
 	url := "sqlite://" + filepath.Join(t.TempDir(), "hub.db")
-	old, err := OpenWith(ctx, url, Options{Last: 46})
+	old, err := OpenWith(ctx, url, Options{Last: 47})
 	if err != nil {
 		t.Fatal(err)
 	}

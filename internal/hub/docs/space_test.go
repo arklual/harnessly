@@ -18,7 +18,7 @@ import (
 )
 
 // lastBeforeSpaces is the last migration of a database whose documents had no space yet.
-const lastBeforeSpaces = 45
+const lastBeforeSpaces = 46
 
 // A database filled before documents had a space: after the migration a document is in the space of its machine or of
 // its owner's only space, the people of another space do not see it, and the documents whose space cannot be told are
