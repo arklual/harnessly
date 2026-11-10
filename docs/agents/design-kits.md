@@ -364,6 +364,49 @@ The sections, the answers of the `kit_*` tools and the order an agent reads in a
 The kit's `README.md` ends with **Consuming**: the namespace, the files a board loads in order, the root, and the
 **index** — one line per component, `Name — description`, by group, parts indented under their parent.
 
+## A kit on a kit
+
+`kit.extends` (`"acme-ui@^1.0.0"`: a kit id and a version range) makes a kit the **child** of a base kit. The child holds
+only its differences; the rest is the base's, read from the newest installed version the range allows. One brand can
+then serve slides and application pages: foundation → brand → a kit for the kind of work. A child can be as small as three
+files — `design-system.json` (with `extends`), `README.md`, `tokens.json` with the tokens it changes.
+
+```json
+{ "kit": { "id": "acme-brand", "version": "1.0.0", "source": "library", "extends": "acme-ui@^1.0.0" } }
+```
+
+What the child gets:
+
+| Part | Rule |
+| --- | --- |
+| Tokens | the base's, a token of the child replacing the base's of the same name; new ones are added. `tokenPrefix` and `root` are the base's unless the child sets its own |
+| Components | the base's, a component of the child replacing the base's of its id (a preset too); new ones are added to the group of the same id, else to a group of their own |
+| Templates | the base's, a template of the child replacing the base's of its id |
+| Not inherited yet | assets (icons, logos, pictures) and the pictures of inherited components and layouts: the kit screen draws inherited components live |
+
+**Files.** A page loads the kits of the chain in order, the outermost base first, the child last: each one's `tokens.css`,
+`fonts.css`, `components/bundle.css`, then each one's `components/bundle.js`. So the child's variables and styles overrule
+the base's by the cascade, and its bundle runs after the base's. A component the child **replaces** is assigned by its
+bundle into the base's namespace (`window.Acme.Button = Button`), so a board written on the base draws the replacement
+too; a component the child **adds** lives in its own namespace (`window.AcmeBrand`). The assembled kit tells each
+component's namespace (`ns`), and `call` and `sampleJsx` use it.
+
+**Source.** In `kit show`, search and the `kit_*` tools every inherited token and component says where it comes from
+(`from`: `acme-ui@1.0.0`), a replacing one says what it replaces (`overrides`); the index marks inherited components
+`←acme-ui`. A card of an inherited component is read from the base.
+
+**Which base.** The version is chosen when the child's version is installed or published (or the first time it is read) and
+kept in `<kits>/<id>/.<version>.base.json`: a published child shows the same after the base gets a newer release, and
+needs that base version installed (`extends.missing` otherwise). A new child version takes the newest base that fits.
+`kit export` and `design pack` list the base as a requirement and carry it. A project is pinned to the child; its boards
+find the base's files under `ds/<base theme>/`. A draft kit follows the newest base.
+
+**Check.** `kit check` (and `kit_check`) needs the kits folder to find the base (`--dir`, the runtime's by default). It
+checks the child as assembled: a preset, part or sample element may name an inherited component. A component that
+replaces the base's must keep its contract, so a board written on the base still draws: every prop of the base stays with
+its type, an enum keeps all its values, what the child adds is optional (`extends.override`). The chain is at most three
+bases deep and has no loop. `kit render` draws the child with its bases when they are installed.
+
 ## Bundle rules
 
 - `components/bundle.js` is one classic script (IIFE) that assigns `window.<Namespace>`: no `import`, no network, no
@@ -429,6 +472,11 @@ requests and pictures with nothing visible. Errors exit 1: do not pack. Each pro
 | `identity.source` | warning | source is library or draft |
 | `identity.kind` | error | the kit record's kind, when set, is app, site, slides or video |
 | `identity.extends` | error | extends, when set, is <id>@<range> with a valid id and version range |
+| `extends.missing` | error | the base kit named by extends is installed |
+| `extends.version` | error | an installed version of the base kit satisfies the range |
+| `extends.cycle` | error | the chain of bases does not lead back to the kit |
+| `extends.depth` | error | the chain of bases is at most three kits long |
+| `extends.override` | error | a component that replaces the base's keeps its props: it may add optional props and enum values, not drop, retype or require |
 | `identity.omitted` | error | omitted, when set, lists only tokens, examples, docs, patterns, templates |
 | `code.shape` | error | a component's code, when set, is {import, export} with plain strings |
 | `preset.shape` | error | a component's preset, when set, is {of, props} |

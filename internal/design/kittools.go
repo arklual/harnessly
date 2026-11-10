@@ -157,7 +157,7 @@ func (t KitTools) Call(ctx context.Context, name string, args *jsvalue.Object) *
 		if root == "" {
 			return kitFail("kit %s %s has no files here", kit, v)
 		}
-		rep, err := designkit.Check(root)
+		rep, err := designkit.CheckIn(root, t.L.KitsDir())
 		if err != nil {
 			return kitFail("%v", err)
 		}

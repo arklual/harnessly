@@ -330,6 +330,8 @@ func commit(dir, id, version, root string, res Result, force bool) (Result, erro
 	if err := os.WriteFile(metaFile(dir, id, version), append(meta, '\n'), 0o644); err != nil {
 		return Result{}, err
 	}
+	// A kit on a kit keeps the base version it was published with (extends.go).
+	PinBase(dir, id, version)
 	return res, nil
 }
 

@@ -22,8 +22,12 @@ func kitToolsLibrary(t *testing.T) *Library {
 
 func installKitFixture(t *testing.T, kits, id, version string) {
 	t.Helper()
-	src, _ := filepath.Abs("../designkit/testdata/kit/acme-ui")
-	dst := filepath.Join(kits, id, version)
+	copyKitFixture(t, "../designkit/testdata/kit/acme-ui", filepath.Join(kits, id, version))
+}
+
+func copyKitFixture(t *testing.T, from, dst string) {
+	t.Helper()
+	src, _ := filepath.Abs(from)
 	err := filepath.Walk(src, func(p string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err

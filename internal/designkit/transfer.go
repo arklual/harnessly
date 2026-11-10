@@ -213,6 +213,16 @@ func BuildManifest(dir, id, version string, opt ExportOptions) (*Manifest, error
 		now = opt.Now
 	}
 	rec := readKitRecord(root)
+	// The base of a kit on a kit travels with it: the version it was published with is required.
+	for _, t := range Themes(dir, id, version) {
+		if raw, err := readThemeFile(dir, id, version, t.Folder, ManifestFile); err == nil {
+			if ex, ok := ExtendsOf(raw); ok {
+				if v, info := ResolveBase(dir, id, version, ex, []string{id}); info.Error == "" && !slices.Contains(rec.Requires, Require{ID: ex.Kit, Version: v}) {
+					rec.Requires = append(rec.Requires, Require{ID: ex.Kit, Version: v})
+				}
+			}
+		}
+	}
 	m := &Manifest{Schema: exportSchema, ID: id, Version: version, ExportedAt: now().UTC().Format(time.RFC3339),
 		Upstream: rec.Upstream.Tested, Requires: rec.Requires, Restricted: restrictedFiles(rec, files),
 		WithSources: opt.WithSources, Files: files, SHA256: treeSum(files)}

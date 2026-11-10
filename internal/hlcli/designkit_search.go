@@ -81,7 +81,7 @@ func findNode(cv *designkit.Canvas, node string) *kitNode {
 	for _, g := range cv.Groups {
 		for _, k := range g.Components {
 			if k.NodeID == node {
-				n.Kind, n.Value, n.Call = designkit.KindComponent, k, xImport(cv.Namespace, k.ID, k.Sample)
+				n.Kind, n.Value, n.Call = designkit.KindComponent, k, xImport(cv.NamespaceOf(&k), k.ID, k.Sample)
 				return n
 			}
 		}
