@@ -124,6 +124,8 @@ type core struct {
 	// is built from (set by main before the core starts).
 	v2  atomic.Pointer[v2Live]
 	v2d *deps
+	// started: start has brought everything up, the agents that ran before the restart included (chats_ready.go).
+	started atomic.Bool
 
 	mu      sync.Mutex
 	m       *status.Manager
@@ -322,6 +324,7 @@ func (c *core) start() {
 	if c.resumeAtStart.CompareAndSwap(true, false) && c.agents != nil {
 		c.agents.AutoResume()
 	}
+	c.started.Store(true)
 }
 
 func (c *core) runLimits(ctx context.Context, m *status.Manager) {
@@ -342,6 +345,7 @@ func (c *core) stop() {
 	cancel, svc := c.cancel, c.prompts
 	c.m, c.cancel, c.prompts, c.sleeper = nil, nil, nil, nil
 	c.mu.Unlock()
+	c.started.Store(false)
 	if v := c.v2.Swap(nil); v != nil {
 		v.stop()
 	}

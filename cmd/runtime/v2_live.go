@@ -78,6 +78,7 @@ type v2Live struct {
 	profiles *providers.Store
 
 	ready    atomic.Bool
+	settled  atomic.Bool // the first take-over of the tabs and projects is done (chats_ready.go)
 	kick     chan struct{}
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
@@ -417,6 +418,7 @@ func (v *v2Live) start(ctx context.Context) {
 			agent.Log("info", "v2: Legacy tabs became conversations", agent.F{K: "count", V: n})
 		}
 		v.importProjects()
+		v.settled.Store(true)
 		v.syncLoop(ctx)
 	})
 	if v.designly != nil {
