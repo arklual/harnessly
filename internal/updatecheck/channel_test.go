@@ -235,3 +235,21 @@ func TestStableChannelDefaultsToTheProjectsPointer(t *testing.T) {
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The address of a mirror may carry its credentials: a note shows it without them.
+func TestNoteShowsNoCredentialsOfTheMirror(t *testing.T) {
+	s := newSource(t, "")
+	withSecret := strings.Replace(s.URL, "http://", "http://reader:s3cret@", 1) + "/stable.json?token=t0ken"
+	c := &Checker{Current: "0.16.100", Channel: ChannelStable, StableURL: withSecret}
+	if err := c.Check(context.Background()); !errors.Is(err, ErrNoStable) {
+		t.Fatalf("err %v", err)
+	}
+	note := c.Status().Note
+	if strings.Contains(note, "s3cret") || strings.Contains(note, "reader") || strings.Contains(note, "t0ken") ||
+		!strings.Contains(note, s.URL+"/stable.json yet") {
+		t.Fatalf("note %q", note)
+	}
+	if got := shownURL("::not a url"); got != "the configured address" {
+		t.Fatalf("an address that does not parse is shown as %q", got)
+	}
+}

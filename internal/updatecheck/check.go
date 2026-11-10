@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	neturl "net/url"
 	"strings"
 	"sync"
 	"time"
@@ -167,14 +168,14 @@ func (c *Checker) checkStable(ctx context.Context, cur Version) error {
 		return nil
 	case http.StatusOK:
 	case http.StatusNotFound:
-		c.keep(Status{Note: "No stable release is named at " + url + " yet, so this installation stays on its version. RUNTIME_UPDATE_CHANNEL=latest follows every release."}, "")
+		c.keep(Status{Note: "No stable release is named at " + shownURL(url) + " yet, so this installation stays on its version. RUNTIME_UPDATE_CHANNEL=latest follows every release."}, "")
 		return ErrNoStable
 	default:
 		return fmt.Errorf("stable pointer: status %d", code)
 	}
 	p, err := ParsePointer(body)
 	if err != nil {
-		c.keep(Status{Note: "The stable pointer at " + url + " is not one this version reads, so this installation stays on its version."}, "")
+		c.keep(Status{Note: "The stable pointer at " + shownURL(url) + " is not one this version reads, so this installation stays on its version."}, "")
 		return err
 	}
 	stable, _ := Parse(p.Version)
@@ -220,6 +221,17 @@ func (c *Checker) fetch(ctx context.Context, url, accept string) (body []byte, e
 		return nil, "", 0, err
 	}
 	return body, resp.Header.Get("ETag"), resp.StatusCode, nil
+}
+
+// shownURL is an address as a note may show it: without the user, the password and the query, which may hold a
+// mirror's credentials.
+func shownURL(raw string) string {
+	u, err := neturl.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "the configured address"
+	}
+	u.User, u.RawQuery, u.Fragment = nil, "", ""
+	return u.String()
 }
 
 // safeURL keeps only an https address: the page links to it.
