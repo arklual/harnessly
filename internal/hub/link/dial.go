@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -76,6 +77,8 @@ type Dialer struct {
 	serving  sync.WaitGroup
 	stopMu   sync.Mutex
 	stopping bool
+	// refusing is set by Refuse: new dials are answered 409 while the links already taken go on.
+	refusing atomic.Bool
 }
 
 // enter counts a link about to be served; false once the dialer is closing.
@@ -163,6 +166,10 @@ func (d *Dialer) Sweep() {
 }
 
 func (d *Dialer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if d.refusing.Load() && !d.closing() {
+		http.Error(w, "hub draining", http.StatusConflict)
+		return
+	}
 	if !d.enter() {
 		http.Error(w, "hub stopping", http.StatusServiceUnavailable)
 		return

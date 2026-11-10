@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hub/hubtest"
 )
@@ -331,5 +332,55 @@ func TestOutboxAMachineThatStaysOffDoesNotHoldUpAnother(t *testing.T) {
 	}
 	if n := s.Hub.Proxy.DeliverOutbox(t.Context()); n != 1 || len(rtA.got()) != 1 {
 		t.Fatalf("delivered %d, a got %v", n, rtA.got())
+	}
+}
+
+// A machine that is slow to take a message holds up only its own messages: another machine gets its own meanwhile, in
+// the order they were written.
+func TestOutboxASlowMachineDoesNotHoldUpAnother(t *testing.T) {
+	s := hubtest.New(t, withWorkspace, fleetOn)
+	owner := s.SignIn("owner@example.com")
+	space, _ := owner.NewSpace("Команда")
+	holding, release := make(chan struct{}, 1), make(chan struct{})
+	slowRT := &sendRuntime{answer: `{"r":"accepted"}`, hold: func() { holding <- struct{}{}; <-release }}
+	fastRT := &sendRuntime{answer: `{"r":"accepted"}`}
+	slow := owner.Machine(space, slowRT.handler())
+	fast := owner.Machine(space, fastRT.handler())
+	post := func(machine, client, text string) {
+		t.Helper()
+		if r := owner.Do("POST", "/agents/api/platform/offline-prompts?machine="+machine, queueBody(client, "tab-1", text)); r.Code != 201 {
+			t.Fatalf("post %s: %s", client, r)
+		}
+	}
+	post(slow.MachineID, "s-1", "медленной")
+	post(fast.MachineID, "f-1", "первое")
+	post(fast.MachineID, "f-2", "второе")
+
+	passed := make(chan int, 1)
+	go func() { passed <- s.Hub.Proxy.DeliverOutbox(context.Background()) }()
+	select {
+	case <-holding:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the slow machine was not given its message")
+	}
+	// The slow machine still holds its message, and the other one has both of its own.
+	s.Eventually("the fast machine to get both messages", func() bool { return len(fastRT.got()) == 2 })
+	got := fastRT.got()
+	if !strings.Contains(got[0], "первое") || !strings.Contains(got[1], "второе") {
+		t.Errorf("the fast machine's messages out of order: %v", got)
+	}
+	select {
+	case n := <-passed:
+		t.Fatalf("the pass ended with %d while the slow machine held its message", n)
+	default:
+	}
+	close(release)
+	select {
+	case n := <-passed:
+		if n != 3 {
+			t.Errorf("delivered %d, want 3", n)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the pass did not end")
 	}
 }

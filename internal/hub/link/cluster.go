@@ -44,6 +44,9 @@ import (
 // DefaultLeaseTTL is how long a lease lasts without a renewal.
 const DefaultLeaseTTL = 15 * time.Second
 
+// acquireAttempts is how many times a fresh link's entry in the directory is tried before the link is given up.
+const acquireAttempts = 3
+
 const (
 	replicaPrefix = "/internal/replica/v1/"
 	lookupFresh   = time.Second
@@ -128,12 +131,22 @@ func (l *Link) Remote() bool { return l.remote != nil }
 
 // acquire takes the directory entry of l's machine and starts renewing it.
 func (c *Cluster) acquire(r *Registry, l *Link) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	fence, err := c.DB.S().AcquireLink(ctx, l.MachineID, c.ID, c.Addr, c.now(), c.ttl())
+	var fence int64
+	var err error
+	for attempt := 1; attempt <= acquireAttempts; attempt++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		fence, err = c.DB.S().AcquireLink(ctx, l.MachineID, c.ID, c.Addr, c.now(), c.ttl())
+		cancel()
+		if err == nil || l.Closed() {
+			break
+		}
+		time.Sleep(time.Duration(attempt) * 100 * time.Millisecond)
+	}
 	if err != nil {
-		// The link still works here, only other replicas cannot find it, and its writes are not guarded.
-		c.log().Warn("link not entered in the directory", "machine", l.MachineID, "error", err)
+		// A link the directory does not know cannot be found by the other replicas, and its writes are not guarded:
+		// it is ended, and the agent dials again.
+		c.log().Warn("link not entered in the directory, closing it", "machine", l.MachineID, "error", err)
+		l.Close(websocket.StatusTryAgainLater, "link directory unavailable")
 		return
 	}
 	l.owner, l.fence = c.ID, fence

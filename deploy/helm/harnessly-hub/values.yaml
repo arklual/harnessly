@@ -8,6 +8,26 @@
 # without a database both are ignored and the hub runs as one replica, as before.
 replicaCount: 2
 
+strategy:
+  # -- How the Deployment replaces its pods. Empty: RollingUpdate (maxUnavailable 0) with several replicas on a shared
+  # Postgres, Recreate otherwise. RollingUpdate asked for on the SQLite file or with one replica is refused: two pods
+  # must never open one file, and a single replica has nowhere to move its machines.
+  type: ""
+  # -- Pods above replicaCount while rolling.
+  maxSurge: 1
+
+# With several replicas a pod told to stop first answers «not ready» and keeps serving (settleSeconds, so the
+# Service and the ingress stop sending it requests), then asks its machines to dial again one at a time, spread over
+# linksSeconds with a random pause, so they do not reach the other replica as a herd. What is left of
+# terminationGracePeriodSeconds is for the requests under way. A single replica stops at once: there is nowhere to go.
+drain:
+  settleSeconds: 5
+  linksSeconds: 10
+
+# -- A preStop hook of the hub's container, as Kubernetes writes it (for example {sleep: {seconds: 5}} on 1.30+).
+# The hub drains by itself on SIGTERM, so none is needed; the hook's time counts against the grace as well.
+preStop: {}
+
 image:
   # -- Image repository. Build the `hub` target of the Dockerfile; the image carries the binaries machines download.
   repository: ghcr.io/ly-solutions/harnessly-hub
@@ -313,9 +333,20 @@ readinessProbe:
   timeoutSeconds: 4
   failureThreshold: 3
 
-# -- Seconds the pod has to end its streams and agent links on a stop (the hub needs up to 20).
+# -- Seconds the pod has to stop. One replica needs up to 20; several replicas need more than drain.settleSeconds +
+# drain.linksSeconds + 5 (the chart refuses less) and get the rest for the requests under way.
 terminationGracePeriodSeconds: 30
 
 nodeSelector: {}
 tolerations: []
+# -- The pod's affinity, as Kubernetes writes it. When set it replaces the rules of antiAffinity below.
 affinity: {}
+
+antiAffinity:
+  # -- Keep the hub's pods apart from each other (several replicas) and from the pod of the bundled Postgres
+  # (database.postgres.enabled), so losing a node does not take both. Nothing is added for one replica on SQLite.
+  enabled: true
+  # -- false: a preference, so a cluster of one node still schedules. true: a pod that cannot be kept apart stays
+  # Pending.
+  required: false
+  topologyKey: kubernetes.io/hostname

@@ -48,6 +48,8 @@ type Broker struct {
 	closed bool
 	gate   func(ctx context.Context, userID, machineID string) bool
 	tap    func(spaceID string, e Event)
+	// out, when set, gets what this process published, for the other replicas (Relay).
+	out func(relayMsg)
 }
 
 // SetTap sets a listener that hears every event published to any space, after the streams were given it and outside
@@ -105,6 +107,12 @@ func (b *Broker) Unsubscribe(s *Sub) {
 
 // Publish sends an event to the space's streams; it never waits for a slow one.
 func (b *Broker) Publish(spaceID string, e Event) {
+	b.publish(spaceID, e, true)
+}
+
+// publish delivers to this process's streams. own says the event happened here: then the tap hears it and the other
+// replicas are told; an event taken from another replica only reaches the streams.
+func (b *Broker) publish(spaceID string, e Event, own bool) {
 	b.mu.Lock()
 	for s := range b.subs[spaceID] {
 		if e.OwnersOnly && !s.owner {
@@ -118,10 +126,16 @@ func (b *Broker) Publish(spaceID string, e Event) {
 			s.close()
 		}
 	}
-	tap := b.tap
+	tap, out := b.tap, b.out
 	b.mu.Unlock()
+	if !own {
+		return
+	}
 	if tap != nil {
 		tap(spaceID, e)
+	}
+	if out != nil {
+		out(relayMsg{Bus: relaySpace, Key: spaceID, Name: e.Name, Data: e.Data, OwnersOnly: e.OwnersOnly, Machine: e.MachineID})
 	}
 }
 
@@ -146,6 +160,16 @@ func (b *Broker) PublishMachine(spaceID, machineID, name string, data any, owner
 // Kick ends the streams of a user in a space (they left, were removed, or their role changed): the page reconnects
 // and is told again what it may see.
 func (b *Broker) Kick(spaceID, userID string) {
+	b.kick(spaceID, userID)
+	b.mu.Lock()
+	out := b.out
+	b.mu.Unlock()
+	if out != nil {
+		out(relayMsg{Bus: relaySpaceKick, Key: spaceID, User: userID})
+	}
+}
+
+func (b *Broker) kick(spaceID, userID string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for s := range b.subs[spaceID] {

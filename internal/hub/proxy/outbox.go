@@ -11,12 +11,15 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // The message queue of a machine that is off (docs/hub/offline-prompts.md, HRN-879): what a person writes to it waits in
@@ -57,6 +60,8 @@ const (
 	outboxCall = 30 * time.Second
 	// outboxPassMax bounds one pass; what it did not reach waits for the next.
 	outboxPassMax = 2 * time.Minute
+	// outboxParallel is how many machines are handed their messages at once.
+	outboxParallel = 8
 )
 
 var (
@@ -381,8 +386,8 @@ type outboxDue struct {
 	send                  []byte
 }
 
-// DeliverOutbox is one pass: the messages of connected machines, oldest first, one at a time, stopping for a machine
-// that did not take its message so the order of its messages stays. It returns how many were delivered.
+// DeliverOutbox is one pass: the messages of connected machines, every machine's own oldest first and one at a time,
+// the machines side by side. It returns how many were delivered.
 func (s *Service) DeliverOutbox(ctx context.Context) int {
 	now := s.now()
 	if _, err := s.db.Exec(ctx, `UPDATE offline_prompts SET state = 'queued', changed_at = ? WHERE state = 'sending' AND changed_at < ?`,
@@ -407,7 +412,10 @@ func (s *Service) DeliverOutbox(ctx context.Context) int {
 	// A pass is bounded: a machine that takes each message to the last second does not hold up the hub's loop for long.
 	ctx, cancel := context.WithTimeout(ctx, outboxPassMax)
 	defer cancel()
-	var due []outboxDue
+	// Each machine has a line of its own, handed over in order by a routine of its own: a machine that is slow to
+	// take a message holds up only its own line. The routines share outboxParallel slots, so a hub with many machines
+	// back at once does not open a tunnel to all of them together.
+	lines := make([][]outboxDue, 0, len(machines))
 	for _, machine := range machines {
 		rows, err := s.db.Query(ctx, `SELECT id, user_id, machine_id, send FROM offline_prompts WHERE state = 'queued' AND machine_id = ?
 			ORDER BY created_at, id LIMIT ?`, machine, outboxPass)
@@ -417,28 +425,48 @@ func (s *Service) DeliverOutbox(ctx context.Context) int {
 			}
 			return 0
 		}
+		var line []outboxDue
 		for rows.Next() {
 			var d outboxDue
 			var send string
 			if rows.Scan(&d.id, &d.userID, &d.machineID, &send) == nil {
 				d.send = []byte(send)
-				due = append(due, d)
+				line = append(line, d)
 			}
 		}
 		_ = rows.Close()
+		if len(line) > 0 {
+			lines = append(lines, line)
+		}
 	}
-	down := map[string]bool{}
+	var delivered atomic.Int64
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, outboxParallel)
+	for _, line := range lines {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			select {
+			case slots <- struct{}{}:
+			case <-ctx.Done():
+				return
+			}
+			defer func() { <-slots }()
+			safego.Run("outbox line", func() { delivered.Add(int64(s.deliverLine(ctx, line))) })
+		}()
+	}
+	wg.Wait()
+	return int(delivered.Load())
+}
+
+// deliverLine hands over the messages of one machine, oldest first, one at a time, and stops at the first the machine
+// did not take, so the order of its messages (and with it the order inside each chat) stays. It returns how many were
+// delivered.
+func (s *Service) deliverLine(ctx context.Context, line []outboxDue) int {
 	delivered := 0
-	for _, d := range due {
-		if ctx.Err() != nil {
+	for _, d := range line {
+		if ctx.Err() != nil || s.reg.Get(d.machineID) == nil {
 			break
-		}
-		if down[d.machineID] {
-			continue
-		}
-		if s.reg.Get(d.machineID) == nil {
-			down[d.machineID] = true
-			continue
 		}
 		res, err := s.db.Exec(ctx, `UPDATE offline_prompts SET state = 'sending', changed_at = ? WHERE id = ? AND state = 'queued'`, store.Ms(s.now()), d.id)
 		if err != nil {
@@ -451,9 +479,6 @@ func (s *Service) DeliverOutbox(ctx context.Context) int {
 		if state == "delivered" {
 			delivered++
 		}
-		if state == "queued" {
-			down[d.machineID] = true // the order of a machine's messages stays: the next one waits for the next pass
-		}
 		var errText any
 		if msg != "" {
 			errText = msg
@@ -461,6 +486,9 @@ func (s *Service) DeliverOutbox(ctx context.Context) int {
 		if _, err := s.db.Exec(context.WithoutCancel(ctx), `UPDATE offline_prompts SET state = ?, error = ?, changed_at = ? WHERE id = ?`,
 			state, errText, store.Ms(s.now()), d.id); err != nil {
 			s.log.Warn("offline prompts: the outcome is not kept", "id", d.id, "err", err)
+		}
+		if state == "queued" {
+			break // the next message of this machine waits for the next pass
 		}
 	}
 	return delivered

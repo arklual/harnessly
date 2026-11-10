@@ -16,13 +16,14 @@ import (
 // A stream is told when a machine of a space it watches changed (TouchSpace) or when its person's own place changed:
 // they joined or left a space, or their role did (TouchUser), after which the spaces it watches are asked again.
 //
-// The bus lives in this process, like Broker and MemoryBus: a hub of several replicas tells only the pages connected
-// to the replica where the change was made, and the others learn of it when their tab comes back into view. A shared
-// channel (PostgreSQL LISTEN/NOTIFY) belongs behind these three methods when replicas are turned on.
+// The bus lives in this process, like Broker and MemoryBus; with several replicas a Relay passes what one of them
+// tells its streams to the streams of the others.
 type FleetBus struct {
 	mu     sync.Mutex
 	subs   map[*FleetSub]struct{}
 	closed bool
+	// out, when set, gets what this process told its streams, for the other replicas (Relay).
+	out func(relayMsg)
 }
 
 // FleetSub is one open fleet stream.
@@ -80,6 +81,12 @@ func (b *FleetBus) Unsubscribe(s *FleetSub) {
 
 // TouchSpace tells the streams that watch a space that a machine of it was added, removed or changed. It never waits.
 func (b *FleetBus) TouchSpace(spaceID string) {
+	if out := b.touchSpace(spaceID); out != nil {
+		out(relayMsg{Bus: relayFleetSpace, Key: spaceID})
+	}
+}
+
+func (b *FleetBus) touchSpace(spaceID string) func(relayMsg) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for s := range b.subs {
@@ -87,11 +94,18 @@ func (b *FleetBus) TouchSpace(spaceID string) {
 			s.poke()
 		}
 	}
+	return b.out
 }
 
 // TouchUser tells a person's streams that the spaces they may see changed: the stream asks for them again before it
 // tells the page.
 func (b *FleetBus) TouchUser(userID string) {
+	if out := b.touchUser(userID); out != nil {
+		out(relayMsg{Bus: relayFleetUser, User: userID})
+	}
+}
+
+func (b *FleetBus) touchUser(userID string) func(relayMsg) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for s := range b.subs {
@@ -100,6 +114,7 @@ func (b *FleetBus) TouchUser(userID string) {
 			s.poke()
 		}
 	}
+	return b.out
 }
 
 // Close ends every stream and refuses new ones.
