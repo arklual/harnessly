@@ -31,7 +31,7 @@ them needs an action on a single-person machine.
 - **One replica unless the hub is on Postgres.** The connections of the machines and the open streams of the pages
   live in the hub's process. With the SQLite file there is one replica and no rolling update: upgrading the hub
   interrupts every page and every machine for about half a minute, and they reconnect by themselves. On Postgres the
-  chart can run two replicas and replace them in turn ([Running a hub](../hub/deploy.md)); the machines of the replica
+  chart can run two replicas and replace them in turn ([Several replicas](../hub/replicas.md)); the machines of the replica
   being stopped call again within seconds. Upgrade outside working hours all the same, and not more often than you
   need.
 - **The hub is a single point.** While it is down, nobody reaches a machine through it; the agents on the machines keep
