@@ -1,6 +1,7 @@
 package outbox
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -87,5 +88,77 @@ func TestALineOfOtherIdsKeepsTheOrderOfArrival(t *testing.T) {
 	u.send(made1, "earlier", wire.ModeQueue)
 	if got := u.box.Queue().Items; !reflect.DeepEqual(got, []string{made3, made1, made2}) {
 		t.Fatalf("queue %v", got)
+	}
+}
+
+// The cancel came before the send (the send was late on the road, or waited in a hub): the message is not queued and
+// not typed, every page sees it cancelled, and the same send again gets the same record.
+func TestACancelBeforeTheSendKeepsItOutOfTheLine(t *testing.T) {
+	r := newRig(t, tui(t, "claude-idle-placeholder.ansi.txt"), wire.StateIdle)
+	r.leaves()
+	ch, code := r.box.Cancel(made1, r.clock.Now())
+	r.record(ch)
+	if code != wire.RefuseNotFound || len(ch.Events) != 0 {
+		t.Fatalf("%s %v", code, ch.Events)
+	}
+	if code := r.send(made1, "taken back", wire.ModeQueue); code != "" {
+		t.Fatal(code)
+	}
+	if st := r.state(made1); st.K != wire.MsgCancelled || st.By != wire.CancelledByUser {
+		t.Fatalf("%+v", st)
+	}
+	up, ok := r.events[len(r.events)-1].(wire.MessageUpsertEv)
+	if !ok || up.Message.State.K != wire.MsgCancelled || up.Message.Text != "taken back" {
+		t.Fatalf("%+v", r.events)
+	}
+	if len(r.box.Queue().Items) != 0 {
+		t.Fatalf("queue %v", r.box.Queue().Items)
+	}
+	r.pump()
+	if r.jobs != 0 || len(r.typed()) != 0 {
+		t.Fatalf("typed %v", r.typed())
+	}
+	if code := r.send(made1, "taken back", wire.ModeQueue); code != "" || r.state(made1).K != wire.MsgCancelled {
+		t.Fatalf("%s %+v", code, r.state(made1))
+	}
+	// Another message is queued as ever.
+	if code := r.send(made2, "goes", wire.ModeQueue); code != "" || r.state(made2).K != wire.MsgQueued {
+		t.Fatalf("%s %+v", code, r.state(made2))
+	}
+}
+
+// The note of a cancel is written with the box, has a term and a bound; the cancel of a message delivered long ago is
+// not noted at all.
+func TestTheNoteOfACancelIsKeptForATermAndBounded(t *testing.T) {
+	r := newRig(t, tui(t, "claude-busy-spinner.ansi.txt"), wire.StateWorking)
+	r.box.Cancel(made1, r.clock.Now())
+	b := New("tab-1", wire.DefaultLimits, nil)
+	b.Restore(r.box.State())
+	ch, code := b.Send(Draft{ClientID: made1, Text: "taken back", Mode: wire.ModeQueue, Kind: wire.KindPrompt}, r.agent.State, r.clock.Now())
+	if m, _ := b.Message(made1); code != "" || len(ch.Events) != 1 || m.State.K != wire.MsgCancelled {
+		t.Fatalf("%s %+v", code, m)
+	}
+
+	r.box.Cancel(made2, r.clock.Now())
+	r.clock.Sleep(CancelKept + time.Minute)
+	r.record(r.box.Tick(r.clock.Now()))
+	if code := r.send(made2, "after the term", wire.ModeQueue); code != "" || r.state(made2).K != wire.MsgQueued {
+		t.Fatalf("%s %+v", code, r.state(made2))
+	}
+
+	for i := range CancelMax + 10 {
+		r.box.takeBack(fmt.Sprintf("x-%d", i), wire.Ms(i+1))
+	}
+	if len(r.box.cancelled) != CancelMax {
+		t.Fatalf("%d notes", len(r.box.cancelled))
+	}
+
+	r.box.forget("long-ago", r.clock.Now().UnixMilli())
+	r.box.Cancel("long-ago", r.clock.Now())
+	if _, noted := r.box.cancelled["long-ago"]; noted {
+		t.Fatal("the cancel of a delivered message was noted")
+	}
+	if code := r.send("long-ago", "again", wire.ModeQueue); code != wire.RefuseTooLate {
+		t.Fatal(code)
 	}
 }

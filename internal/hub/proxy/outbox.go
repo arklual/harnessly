@@ -25,7 +25,11 @@ import (
 //
 //	POST   <platform api>/offline-prompts?machine=<id>            {tabId, text, send}  → 201 {item}
 //	GET    <platform api>/offline-prompts?machine=<id>&tab=<tab>                       → {items}
-//	DELETE <platform api>/offline-prompts?machine=<id>&client=<clientId> (or &id=<item id>) → {item}
+//	DELETE <platform api>/offline-prompts?machine=<id>&client=<clientId> (or &id=<item id>) → {item, outcome}
+//
+// Taking a message back has one outcome: "cancelled" (it waited here and is gone: the machine never gets it from the
+// hub) or "delivered" (the machine has it; it is the machine's to cancel now). While the hub is handing it over the
+// answer is 409 with code "sending" — ask again; a message the hub does not keep is 404.
 //
 // `send` is the page's own v2 send command; the hub gives the machine exactly that body, so a page that sends it again
 // by itself gets the same answer (one opId).
@@ -230,20 +234,34 @@ func (s *Service) serveOutbox(w http.ResponseWriter, r *http.Request, p *auth.Pr
 		if c := q.Get("client"); c != "" {
 			col, val = "client_id", c
 		}
-		item, err := s.outboxRemove(ctx, p.User.ID, m.ID, col, val)
+		item, outcome, err := s.outboxRemove(ctx, p.User.ID, m.ID, col, val)
 		if errors.Is(err, store.ErrNotFound) {
-			outboxError(w, http.StatusConflict, "Сообщение уже уходит или ушло", "")
+			outboxError(w, http.StatusNotFound, "Такого сообщения в очереди нет", "not-found")
+			return
+		}
+		if errors.Is(err, errOutboxSending) {
+			outboxError(w, http.StatusConflict, "Сообщение уходит на машину", "sending")
 			return
 		}
 		if err != nil {
 			s.fail(w, r, err)
 			return
 		}
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"item": item})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"item": item, "outcome": outcome})
 	}
 }
 
-var errOutboxFull = errors.New("proxy: the machine's queue is full")
+var (
+	errOutboxFull = errors.New("proxy: the machine's queue is full")
+	// errOutboxSending: the message is being handed to the machine just now; what became of it is known after that.
+	errOutboxSending = errors.New("proxy: the message is being handed over")
+)
+
+// The outcomes of taking a message back.
+const (
+	outboxCancelled = "cancelled"
+	outboxDelivered = "delivered"
+)
 
 func (s *Service) outboxList(ctx context.Context, userID, machine, tab string) ([]outboxItem, error) {
 	rows, err := s.db.Query(ctx, `SELECT `+outboxCols+` FROM offline_prompts
@@ -310,24 +328,36 @@ func (s *Service) outboxAdd(ctx context.Context, userID, machine, tab, text, cli
 	return s.outboxByClient(ctx, userID, machine, client)
 }
 
-// outboxRemove takes back a message still waiting: one being handed over may already be on the machine.
-func (s *Service) outboxRemove(ctx context.Context, userID, machine, col, val string) (outboxItem, error) {
+// outboxRemove takes back a message, with one outcome. A message still waiting (or failed) is deleted: cancelled, the
+// hub never hands it over — the delete and the pass that takes a message into delivery both move the row only from
+// 'queued', so one of them wins. A delivered one stays as it is: delivered. One being handed over has no outcome yet
+// (errOutboxSending): the pass ends it as delivered, or puts it back to wait, and the caller asks again.
+func (s *Service) outboxRemove(ctx context.Context, userID, machine, col, val string) (outboxItem, string, error) {
 	if col != "id" && col != "client_id" {
-		return outboxItem{}, store.ErrNotFound
+		return outboxItem{}, "", store.ErrNotFound
 	}
-	it, err := scanOutbox(s.db.QueryRow(ctx, `SELECT `+outboxCols+` FROM offline_prompts WHERE `+col+` = ? AND user_id = ? AND machine_id = ? AND state IN ('queued', 'failed')`,
-		val, userID, machine))
-	if err != nil {
-		return outboxItem{}, err
+	// The pass may take the message between the look and the delete: then the look is taken again.
+	for range 2 {
+		it, err := scanOutbox(s.db.QueryRow(ctx, `SELECT `+outboxCols+` FROM offline_prompts WHERE `+col+` = ? AND user_id = ? AND machine_id = ?`,
+			val, userID, machine))
+		if err != nil {
+			return outboxItem{}, "", err
+		}
+		switch it.State {
+		case "delivered":
+			return it, outboxDelivered, nil
+		case "sending":
+			return outboxItem{}, "", errOutboxSending
+		}
+		res, err := s.db.Exec(ctx, `DELETE FROM offline_prompts WHERE id = ? AND state IN ('queued', 'failed')`, it.ID)
+		if err != nil {
+			return outboxItem{}, "", err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			return it, outboxCancelled, nil
+		}
 	}
-	res, err := s.db.Exec(ctx, `DELETE FROM offline_prompts WHERE id = ? AND state IN ('queued', 'failed')`, it.ID)
-	if err != nil {
-		return outboxItem{}, err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return outboxItem{}, store.ErrNotFound
-	}
-	return it, nil
+	return outboxItem{}, "", errOutboxSending
 }
 
 // ---- delivery ----
