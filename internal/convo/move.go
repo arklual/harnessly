@@ -141,3 +141,14 @@ func (r *Runtime) MoveDelete(id string) {
 	force := true
 	r.Do(context.Background(), "", wire.ConversationDeleteCmd{OpID: "move-discard-" + id, ID: id, Force: &force})
 }
+
+// MoveIDs are the conversations of the runtime, read without waking any (the resume snapshots look at them, HRN-1040).
+func (r *Runtime) MoveIDs() []string {
+	var out []string
+	for _, a := range r.all() {
+		if v := a.last.Load(); v != nil && !v.deleted {
+			out = append(out, v.rec.ID)
+		}
+	}
+	return out
+}

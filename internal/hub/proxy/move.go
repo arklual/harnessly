@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/hub/features"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
@@ -361,6 +362,10 @@ func (s *Service) moveRun(w http.ResponseWriter, r *http.Request, u store.User) 
 		return
 	}
 	if s.reg.Get(src.m.ID) == nil {
+		if s.resumeOn(ctx, u, src, dst) {
+			s.moveResume(w, r, u, src, dst, req)
+			return
+		}
 		writeMoveFail(w, offlineFail(src.m))
 		return
 	}
@@ -416,5 +421,34 @@ func (s *Service) moveRun(w http.ResponseWriter, r *http.Request, u store.User) 
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{
 		"targetMachineId": dst.m.ID, "targetName": dst.m.Name, "convId": imp.ConversationID,
+	})
+}
+
+// resumeOn says whether a chat of a machine that is off may go on on another from its resume snapshot (flag
+// chat.resume, HRN-1040): only between two machines of the person themselves. A machine the person merely
+// administers is never a side: its snapshots are another person's.
+func (s *Service) resumeOn(ctx context.Context, u store.User, src, dst moveSide) bool {
+	if s.gate == nil || u.ID == "" || src.m.CreatedBy != u.ID || dst.m.CreatedBy != u.ID {
+		return false
+	}
+	return s.gate.On(ctx, store.OrgKey(src.sp), features.ChatResume) && s.gate.On(ctx, store.OrgKey(dst.sp), features.ChatResume)
+}
+
+// moveResume continues the chat on the target from the snapshot its machine left in the person's resume room. The
+// target reads the room and the person's key itself; the hub passes neither. The source, off, is not sealed: when it
+// is back, its copy of the chat is still there as it was.
+func (s *Service) moveResume(w http.ResponseWriter, r *http.Request, u store.User, src, dst moveSide, req moveRequest) {
+	var imp struct {
+		ConversationID string `json:"conversationId"`
+	}
+	if fail := s.moveCall(r.Context(), u, dst.m, "resume", map[string]any{
+		"sourceMachine": src.m.ID, "conversationId": req.ConvID, "provider": req.Provider, "profile": req.Profile,
+		"model": map[string]string{"id": req.Model.ID, "effort": req.Model.Effort}, "withoutFiles": req.WithoutFiles,
+	}, &imp); fail != nil {
+		writeMoveFail(w, fail)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"targetMachineId": dst.m.ID, "targetName": dst.m.Name, "convId": imp.ConversationID, "fromSnapshot": true,
 	})
 }

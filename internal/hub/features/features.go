@@ -37,10 +37,13 @@ const (
 	SecretsVault = "secrets.vault"
 	// Efficiency is the «Эффективность» screen's figures: GET /api/orgs/{org}/efficiency/summary (HRN-972).
 	Efficiency = "efficiency"
+	// ChatResume is continuing a chat on another machine of the person while the one it ran on is off, from the resume
+	// snapshot its machine left in the hub's store after each turn (HRN-1040, docs/hub/resume.md).
+	ChatResume = "chat.resume"
 )
 
 // Known are the flag names in the order they are shown.
-var Known = []string{UIHX, Env, Catalog, MachineResources, OrgEvents, UIHXLive, RuntimeFleet, SecretsVault, Efficiency}
+var Known = []string{UIHX, Env, Catalog, MachineResources, OrgEvents, UIHXLive, RuntimeFleet, SecretsVault, Efficiency, ChatResume}
 
 // IsKnown says that name is a flag of the hub.
 func IsKnown(name string) bool { return slices.Contains(Known, name) }

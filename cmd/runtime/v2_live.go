@@ -22,6 +22,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agentbrowser"
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/catalog"
+	"github.com/ly-solutions/harnessly/internal/chatmove"
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/delegation"
 	"github.com/ly-solutions/harnessly/internal/design"
@@ -70,6 +71,8 @@ type v2Live struct {
 	designly   *v2Designly  // nil when the core cannot start agents
 	// delegation is the agents' delegation of chats to other agents (v2_delegate.go).
 	delegation *delegation.Service
+	// resume is the move service when the chats' resume snapshots are on (chat_resume.go, HRN-1040), else nil.
+	resume *chatmove.Service
 	// profiles keeps the keys of the backend profiles (Kimi, GLM, Grok) in <DataDir>/providers.
 	profiles *providers.Store
 
@@ -208,6 +211,9 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.SideChat = sc.Serve
 	if c.launcher != nil && c.agents != nil {
 		if svc := newV2Move(d, v.rt, v.machine, moveStore); svc != nil {
+			if svc.Resume = newChatResume(d); svc.Resume != nil {
+				v.resume = svc
+			}
 			v.srv.Move = svc.Handler()
 		}
 	}
@@ -415,6 +421,10 @@ func (v *v2Live) start(ctx context.Context) {
 	if v.designly != nil {
 		v.wg.Add(1)
 		go func() { defer v.wg.Done(); v.designly.backfill(ctx) }()
+	}
+	if v.resume != nil {
+		v.wg.Add(1)
+		go func() { defer v.wg.Done(); runChatResume(ctx, v.resume, v.rt.MoveIDs, v.d.DataDir) }()
 	}
 	v.wg.Add(2)
 	go func() { defer v.wg.Done(); v.serveDelegation(ctx.Done()) }()

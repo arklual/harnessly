@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -168,6 +169,28 @@ func (l *Link) Person(ctx context.Context) (string, error) {
 	l.sess.mu.Lock()
 	defer l.sess.mu.Unlock()
 	return l.sess.cur.Person, nil
+}
+
+// MachineID is the hub's id of this machine, "" for a store inside the process.
+func (l *Link) MachineID() string {
+	if l.machine == nil {
+		return ""
+	}
+	return l.machine.ID
+}
+
+// Serves says whether the hub opens a collection to this machine (hubproto.StoreSession.Collections): an older hub
+// does not know the newer kinds. A store inside the process serves every kind it knows.
+func (l *Link) Serves(ctx context.Context, collection string) (bool, error) {
+	if l.sess == nil {
+		return filestore.KnownKind(collection), nil
+	}
+	if _, err := l.sess.token(ctx, false); err != nil {
+		return false, err
+	}
+	l.sess.mu.Lock()
+	defer l.sess.mu.Unlock()
+	return slices.Contains(l.sess.cur.Collections, collection), nil
 }
 
 // Kind is KindHub or KindEmbedded.
