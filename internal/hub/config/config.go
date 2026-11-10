@@ -24,9 +24,8 @@ import (
 )
 
 const (
-	OrgsOff    = "off"
-	OrgsShadow = "shadow"
-	OrgsOn     = "on"
+	OrgsOff = "off"
+	OrgsOn  = "on"
 
 	EditionSelfHosted = "self-hosted"
 	EditionCloud      = "cloud"
@@ -227,8 +226,8 @@ type Config struct {
 	// the data folder.
 	SecretKey       string
 	MinAgentVersion string
-	// Orgs (HUB_ORGS) is how far organizations are switched on: OrgsOff (the schema is there, the hub behaves as before),
-	// OrgsShadow (the new endpoints answer instance administrators only: checking and seeding), OrgsOn (everyone).
+	// Orgs (HUB_ORGS) says whether organizations are switched on: OrgsOff (the schema is there, their endpoints answer
+	// nobody) or OrgsOn (everyone, by their rights).
 	Orgs string
 	// MachineTrust (HUB_MACHINE_TRUST=on) lets an owner of a space trust a machine to run on the hub's own origin when
 	// the hub has no HUB_RUNTIME_DOMAIN (HRN-762); off: only machines an instance administrator connected open there.
@@ -681,9 +680,11 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		}
 	}
 	switch c.Orgs = strings.ToLower(def("HUB_ORGS", OrgsOff)); c.Orgs {
-	case OrgsOff, OrgsShadow, OrgsOn:
+	case OrgsOff, OrgsOn:
+	case "shadow":
+		bad("HUB_ORGS=shadow is no longer a value: set on (organizations for everyone) or off")
 	default:
-		bad("HUB_ORGS must be off, shadow or on, got %q", c.Orgs)
+		bad("HUB_ORGS must be off or on, got %q", c.Orgs)
 	}
 	switch strings.ToLower(def("HUB_RESOURCE_ACCESS", "off")) {
 	case "on", "true", "1", "yes":

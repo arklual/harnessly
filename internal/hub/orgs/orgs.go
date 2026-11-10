@@ -88,16 +88,10 @@ func New(d Deps) *Service {
 // Handler is an endpoint of the organizations: it runs for a signed-in person the flag lets in.
 type Handler func(w http.ResponseWriter, r *http.Request, p *auth.Principal) error
 
-// Gate wraps an endpoint in the session check and HUB_ORGS: off or (shadow and not an instance administrator) is 404.
+// Gate wraps an endpoint in the session check and HUB_ORGS: off is 404.
 func (s *Service) Gate(h Handler) httpx.Handler {
 	return s.auth.Require(func(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-		switch s.cfg.Orgs {
-		case config.OrgsOn:
-		case config.OrgsShadow:
-			if !p.Admin {
-				return httpx.ErrNotFound
-			}
-		default:
+		if s.cfg.Orgs != config.OrgsOn {
 			return httpx.ErrNotFound
 		}
 		return h(w, r, p)
@@ -185,13 +179,7 @@ type spaceRef struct {
 func (s *Service) list(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
 	ctx := r.Context()
 	st := s.db.S()
-	var all []store.Org
-	var err error
-	if p.Admin && s.cfg.Orgs == config.OrgsShadow {
-		all, err = st.AllOrgs(ctx)
-	} else {
-		all, err = st.OrgsForUser(ctx, p.User.ID)
-	}
+	all, err := st.OrgsForUser(ctx, p.User.ID)
 	if err != nil {
 		return err
 	}

@@ -353,6 +353,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- `HUB_ORGS` is `off` or `on` (HRN-1107): the value `shadow` (instance administrators only) is gone, and a hub that
+  still has it in its environment stops at start and says which values to set. Every variable the hub reads is in one
+  registry (`internal/hub/config/flags.go`) with the area that owns it; a temporary switch carries the day it is due to
+  be removed, and the tests fail on a variable that is read and not registered.
 - The agent's Chrome is held to rules (HRN-774): it goes out only through an egress proxy shared with the pane's live
   browser, which refuses private networks, link-local and the machine's own addresses (by the address a name resolves
   to) and on `localhost` opens only the machine's dev servers, never the runtime's port; `file:`, `chrome:`,

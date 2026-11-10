@@ -90,7 +90,7 @@ export const CELLS: Record<CellName, Cell> = {
     signup: 'open',
     env: () => ({
       HUB_SIGNUP: 'open',
-      HUB_ORGS: 'shadow',
+      HUB_ORGS: 'off',
       HUB_FEATURES_DEFAULT: 'ui.hx',
       HUB_MACHINE_TRUST: 'on',
     }),

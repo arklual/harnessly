@@ -71,7 +71,6 @@ describe('the old space address of a tenant', () => {
   it('keeps the old screens when organizations are off, the route has no new place or the hub fails', async () => {
     const l = lookup({ tenants: { acme: ['product'] } });
     expect(await orgTargetFor(config('off'), '/s/:slug', 'product', undefined, l)).toBeNull();
-    expect(await orgTargetFor(config('shadow'), '/s/:slug', 'product', undefined, l)).toBeNull();
     expect(await orgTargetFor(config('on'), '/s/:slug/sites/new', 'product', undefined, l)).toBeNull();
     expect(await orgTargetFor(config('on'), '/s/:slug/setup/:step', 'product', 'agents', l)).toBeNull();
     expect(
