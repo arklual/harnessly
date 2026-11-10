@@ -3088,6 +3088,14 @@
         {
           "name": "usage_at",
           "type": "BIGINT"
+        },
+        {
+          "name": "settings",
+          "type": "TEXT"
+        },
+        {
+          "name": "settings_at",
+          "type": "BIGINT"
         }
       ],
       "primaryKey": [
