@@ -499,6 +499,10 @@ func sameSite(a, b string) bool {
 var oidcID = regexp.MustCompile(`^[a-z0-9]+$`)
 var domainName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$|^localhost$`)
 
+// machineBinDays is how many days a machine's runtime keeps a deleted chat restorable (convo.DeletedKept). The hub's
+// copy of a deleted chat must live at least as long, so the two are changed together.
+const machineBinDays = 7
+
 // Load reads the configuration through lookup (os.LookupEnv in the binary) and reports every problem at once.
 func Load(lookup func(string) (string, bool)) (*Config, error) {
 	var problems []string
@@ -743,10 +747,14 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	}
 	c.HistoryDeletedKeep = 30 * 24 * time.Hour
 	if v := def("HUB_HISTORY_DELETED_DAYS", ""); v != "" {
-		if days, err := strconv.Atoi(v); err == nil && days >= 0 && days <= 36500 {
-			c.HistoryDeletedKeep = time.Duration(days) * 24 * time.Hour
-		} else {
+		days, err := strconv.Atoi(v)
+		switch {
+		case err != nil || days < 0 || days > 36500:
 			bad("HUB_HISTORY_DELETED_DAYS must be a whole number of days, 0 to keep the copies of deleted chats for good")
+		case days > 0 && days < machineBinDays:
+			bad("HUB_HISTORY_DELETED_DAYS must be 0 or at least %d: a machine keeps a deleted chat in its bin for %d days, and a chat restored from the bin must find its copy in the hub", machineBinDays, machineBinDays)
+		default:
+			c.HistoryDeletedKeep = time.Duration(days) * 24 * time.Hour
 		}
 	}
 	switch strings.ToLower(def("HUB_VOICE_TAKES", "off")) {

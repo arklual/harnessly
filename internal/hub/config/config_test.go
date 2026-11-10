@@ -826,7 +826,7 @@ func TestQuotas(t *testing.T) {
 
 func TestHistoryDeletedKeep(t *testing.T) {
 	base := map[string]string{"HUB_PUBLIC_URL": "https://hub.example.com", "HUB_SMTP_URL": "smtp://mail.example.com"}
-	for value, want := range map[string]time.Duration{"": 30 * 24 * time.Hour, "7": 7 * 24 * time.Hour, "0": 0} {
+	for value, want := range map[string]time.Duration{"": 30 * 24 * time.Hour, "7": 7 * 24 * time.Hour, "90": 90 * 24 * time.Hour, "0": 0} {
 		vars := map[string]string{"HUB_HISTORY_DELETED_DAYS": value}
 		for k, v := range base {
 			vars[k] = v
@@ -836,7 +836,7 @@ func TestHistoryDeletedKeep(t *testing.T) {
 			t.Errorf("HUB_HISTORY_DELETED_DAYS=%q: %v %v, want %v", value, c.HistoryDeletedKeep, err, want)
 		}
 	}
-	for _, value := range []string{"-1", "a month", "1.5"} {
+	for _, value := range []string{"-1", "a month", "1.5", "1", "6"} {
 		vars := map[string]string{"HUB_HISTORY_DELETED_DAYS": value}
 		for k, v := range base {
 			vars[k] = v
