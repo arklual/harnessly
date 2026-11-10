@@ -1,4 +1,12 @@
 {
+  "next.whatsNew.2026-11-10s.resumeAtOnce.title": "A working chat goes on at once after a restart",
+  "next.whatsNew.2026-11-10s.resumeAtOnce.text": "After an update or a restart of the machine, a chat that was in the middle of a turn resumes its agent at once, without a wait. Stopped chats stay stopped until your message.",
+  "next.whatsNew.2026-11-10s.lighterChats.title": "An open chat reads the agent's history once",
+  "next.whatsNew.2026-11-10s.lighterChats.text": "The feed, the right pane and the chat's counters take new lines of the history from one reading, not each from its own. The machine works less for every open chat.",
+  "next.whatsNew.2026-11-10s.bigAnswers.title": "Large answers of a machine arrive whole",
+  "next.whatsNew.2026-11-10s.bigAnswers.text": "The hub passes a machine's answer in portions, as the page reads it: a file of tens of megabytes is no longer cut on a slow connection.",
+  "next.whatsNew.2026-11-10s.leaveSpace.title": "A person who leaves loses access at once",
+  "next.whatsNew.2026-11-10s.leaveSpace.text": "When a member is removed from a space, their access, teams and sessions are closed in one operation. The last administrator cannot be removed, and every change of membership goes to the journal.",
   "next.whatsNew.2026-11-10r.deliverySure.title": "A message reaches the agent for sure",
   "next.whatsNew.2026-11-10r.deliverySure.text": "The machine checks that the agent really took your text, not only that it was typed into the terminal. “Stop” works at once, even while other messages wait in the queue.",
   "next.whatsNew.2026-11-10r.oneStatus.title": "A chat's status comes from one place",

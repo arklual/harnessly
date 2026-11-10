@@ -13,6 +13,15 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-10s',
+    items: [
+      { key: 'resumeAtOnce', icon: 'play' },
+      { key: 'lighterChats', icon: 'history' },
+      { key: 'bigAnswers', icon: 'server' },
+      { key: 'leaveSpace', icon: 'shield-check' },
+    ],
+  },
+  {
     id: '2026-11-10r',
     items: [
       { key: 'deliverySure', icon: 'send' },
