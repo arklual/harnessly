@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/net/publicsuffix"
 
@@ -99,6 +100,12 @@ type Config struct {
 	// MetricsListen is the address /metrics is served at in the Prometheus text format (HUB_METRICS_LISTEN), a listener
 	// of its own: the numbers are served to whoever reaches it, so it is never the hub's public one. Empty: no metrics.
 	MetricsListen string
+	// ShutdownGrace (HUB_SHUTDOWN_GRACE) is how long a stop may take in all; it must fit the time the process is given
+	// to stop (a pod's terminationGracePeriodSeconds). DrainSettle (HUB_DRAIN_SETTLE) is how long a stopping hub stays
+	// not ready and serving before it touches a link, so the balancer stops sending it requests; DrainLinks
+	// (HUB_DRAIN_LINKS) the window its machines are asked to dial again over, one at a time. Both are 0 for a single
+	// process, which stops at once as there is nowhere to dial; with HUB_REPLICAS=on they default to 5 s and 10 s.
+	ShutdownGrace, DrainSettle, DrainLinks time.Duration
 
 	Listen string
 	// PublicURL is the address people open the hub at, without a trailing slash. It may carry a path
@@ -628,6 +635,27 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		if len(c.ReplicaSecret) < 16 {
 			bad("HUB_REPLICAS=on needs HUB_REPLICA_SECRET of at least 16 characters, the same on every replica")
 		}
+	}
+	span := func(name string, d time.Duration) time.Duration {
+		v := def(name, "")
+		if v == "" {
+			return d
+		}
+		got, err := time.ParseDuration(v)
+		if err != nil || got < 0 {
+			bad("%s must be a duration (5s, 1m)", name)
+			return d
+		}
+		return got
+	}
+	settle, window := time.Duration(0), time.Duration(0)
+	if c.Replicas {
+		settle, window = 5*time.Second, 10*time.Second
+	}
+	c.ShutdownGrace = span("HUB_SHUTDOWN_GRACE", 20*time.Second)
+	c.DrainSettle, c.DrainLinks = span("HUB_DRAIN_SETTLE", settle), span("HUB_DRAIN_LINKS", window)
+	if c.DrainSettle+c.DrainLinks >= c.ShutdownGrace {
+		bad("HUB_DRAIN_SETTLE and HUB_DRAIN_LINKS together must be shorter than HUB_SHUTDOWN_GRACE: the requests under way need the rest")
 	}
 	c.MetricsListen = def("HUB_METRICS_LISTEN", "")
 	if c.MetricsListen != "" {

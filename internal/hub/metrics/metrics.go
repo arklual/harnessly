@@ -38,6 +38,13 @@ var (
 	UsagePullErrors Counter
 	// AgentLinkUnavailable is the 503 answered to an agent that dialed /agent/v1.
 	AgentLinkUnavailable Counter
+	// EventsRelayed is the events this replica passed to the streams of the others; EventsRelayDropped those it could
+	// not pass (too long for a notification, or its queue was full); EventsRelayReceived those it took from the others.
+	EventsRelayed, EventsRelayDropped, EventsRelayReceived Counter
+	// UsageQuarantined is the records of machines' spend this hub could not read and set aside.
+	UsageQuarantined Counter
+	// AutomationsRequeued is the automation runs put back in the queue: their start did not finish in time or failed.
+	AutomationsRequeued Counter
 )
 
 // CountErrorCode counts an answered error by its code; codes the hub does not count are ignored.
@@ -174,6 +181,11 @@ func Write(out io.Writer, collectors ...Collector) error {
 	w.Counter("machine_busy_total", "Answers 503 machine_busy: too many requests to a machine at once.", float64(MachineBusy.Value()))
 	w.Counter("usage_pull_errors_total", "Pulls of a machine's spend that failed.", float64(UsagePullErrors.Value()))
 	w.Counter("agent_link_unavailable_total", "Answers 503 to an agent dialing /agent/v1.", float64(AgentLinkUnavailable.Value()))
+	w.Counter("events_relayed_total", "Events passed to the event streams of the other replicas.", float64(EventsRelayed.Value()))
+	w.Counter("events_relay_dropped_total", "Events not passed to the other replicas: too long for a notification, or the queue was full.", float64(EventsRelayDropped.Value()))
+	w.Counter("events_relay_received_total", "Events taken from the other replicas.", float64(EventsRelayReceived.Value()))
+	w.Counter("usage_quarantined_total", "Records of machines' spend the hub could not read and set aside.", float64(UsageQuarantined.Value()))
+	w.Counter("automation_runs_requeued_total", "Automation runs put back in the queue because their start did not finish.", float64(AutomationsRequeued.Value()))
 	for g := range httpRequests {
 		for c := range httpRequests[g] {
 			w.Counter("http_requests_total", "Requests answered, by the group of the route and the class of the status.",

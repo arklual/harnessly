@@ -35,6 +35,19 @@ func TestHealth(t *testing.T) {
 	}
 }
 
+// A hub being stopped says it is not ready and stays alive, so it leaves the rotation and is not restarted.
+func TestDrainingHubIsNotReadyButAlive(t *testing.T) {
+	s := hubtest.New(t)
+	b := s.Browser()
+	s.Hub.BeginDrain()
+	if r := b.Do("GET", "/readyz", nil); r.Code != 503 || !strings.Contains(string(r.Body), `"draining":true`) {
+		t.Errorf("readyz of a draining hub: %s", r)
+	}
+	if r := b.Do("GET", "/healthz", nil); r.Code != 200 {
+		t.Errorf("healthz of a draining hub: %s", r)
+	}
+}
+
 type configView struct {
 	Version     string
 	PublicURL   string

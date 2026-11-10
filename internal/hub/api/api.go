@@ -15,6 +15,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
@@ -172,6 +173,11 @@ type Hub struct {
 	db      *store.DB
 	log     *slog.Logger
 	limiter *ratelimit.Limiter
+
+	// relay passes this replica's events to the other replicas' streams; nil for a single process.
+	relay *events.Relay
+	// draining is set once the hub is being stopped: it answers that it is not ready while it still serves.
+	draining atomic.Bool
 }
 
 // AppsView serves the apps from the store (appsview.Hub): guest links, and a space's apps to its members with every
@@ -216,8 +222,17 @@ func New(o Options) (*Hub, error) {
 		return nil, err
 	}
 	var px *proxy.Service
-	h.OrgEvents = events.NewMemoryBus(o.Now)
+	orgBus := events.NewMemoryBus(o.Now)
+	h.OrgEvents = orgBus
 	h.Fleet = events.NewFleetBus()
+	if c := h.Registry.Cluster(); c != nil {
+		// What one replica tells its event streams reaches the streams open on the others.
+		if db.CanListen() {
+			h.relay = events.NewRelay(c.ID, db, h.Events, h.Fleet, orgBus, log)
+		} else {
+			log.Warn("HUB_REPLICAS=on without a database connection that can LISTEN (a pooler in transaction mode needs HUB_DB_MIGRATE_URL): a person's event stream hears only the replica it is open on")
+		}
+	}
 	// The workspace page follows the machines of the spaces its person may see: every event of a machine in a space
 	// tells the pages that watch the space to read their list again.
 	h.Events.SetTap(func(spaceID string, e events.Event) {
@@ -602,6 +617,10 @@ func (h *Hub) healthz(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Hub) readyz(w http.ResponseWriter, r *http.Request) {
+	if h.draining.Load() {
+		httpx.WriteJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "draining": true})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 	if err := h.db.Ping(ctx); err != nil {
@@ -617,6 +636,9 @@ func (h *Hub) Run(ctx context.Context) {
 	safego.Go("local machine code", func() { h.Machines.RunLocalCode(ctx) })
 	if h.Machines.Enabled() {
 		safego.Go("machine operations", func() { h.runMachineOps(ctx) })
+	}
+	if h.relay != nil {
+		safego.Go("events relay", func() { h.relay.Run(ctx) })
 	}
 	safego.Go("live analytics", func() { h.Analytics.RunLive(ctx, h.OrgEvents.Active) })
 	safego.Go("design", func() { h.Design.Run(ctx) })
@@ -691,6 +713,22 @@ func newProvider(cfg *config.Config) (provider.Provider, error) {
 		return nil, fmt.Errorf("provider: %w", err)
 	}
 	return p, nil
+}
+
+// BeginDrain takes the hub out of rotation without stopping it: /readyz answers 503 (and /healthz stays 200, so the
+// process is not restarted), and a machine that dials is turned away to dial again. Requests and the links already
+// taken go on.
+func (h *Hub) BeginDrain() {
+	h.draining.Store(true)
+	if h.Dialer != nil {
+		h.Dialer.Refuse()
+	}
+}
+
+// DrainLinks asks the machines linked to this process to dial again, one at a time over window, and returns how many
+// it asked.
+func (h *Hub) DrainLinks(ctx context.Context, window time.Duration) int {
+	return h.Registry.Drain(ctx, window)
 }
 
 // Shutdown ends the open event streams, agent links and SSH installs, which would otherwise hold the server from stopping.
