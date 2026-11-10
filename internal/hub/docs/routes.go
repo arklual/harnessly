@@ -115,6 +115,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	p := s.prefix
 	mux.Handle("GET "+p+"/_status", http.HandlerFunc(s.status))
 	mux.Handle("GET "+p, s.guard(s.list))
+	mux.Handle("POST "+p+"/_adopt", s.guard(s.adoptRoute))
 	mux.Handle("GET "+p+"/people", s.guard(s.peopleRoute))
 	mux.Handle("GET "+p+"/{slug}", s.guard(s.detail))
 	mux.Handle("POST "+p+"/{slug}/threads", s.guard(s.newThread))
