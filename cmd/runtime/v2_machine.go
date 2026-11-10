@@ -116,6 +116,14 @@ type v2Tmux struct {
 type doubt struct {
 	noSession, shell bool
 	gen              uint64
+	// sure: the shell was confirmed by a listing of its own, see freshPanes.
+	sure bool
+}
+
+// freshPanes is a tmux whose ReadAllPanes may answer from what its servers' events last said; ReadAllPanesNow lists
+// the panes at this moment, and is false when there is nothing newer to say.
+type freshPanes interface {
+	ReadAllPanesNow() (map[string]tmux.PaneInfo, bool)
 }
 
 // probeTmux is what a look asks tmux.
@@ -208,8 +216,20 @@ func (m *v2Tmux) Probe(session string) convo.Probe {
 		// The same snapshot again is the same look: the first sight of the shell is not confirmed by it.
 		return convo.Probe{Session: true, Foreground: true}
 	}
+	if shell && prev.shell && !prev.sure {
+		// Two looks of servers followed by events may be one listing read twice: before the agent is taken for
+		// exited, the panes are listed once more.
+		if f, can := m.prober().(freshPanes); can {
+			if now, listed := f.ReadAllPanesNow(); listed && !tmux.SafeShells[now[session].Command] {
+				m.mu.Lock()
+				m.doubt[session] = doubt{gen: gen}
+				m.mu.Unlock()
+				return convo.Probe{Session: true, Foreground: true}
+			}
+		}
+	}
 	m.mu.Lock()
-	m.doubt[session] = doubt{noSession: !has, shell: shell, gen: gen}
+	m.doubt[session] = doubt{noSession: !has, shell: shell, gen: gen, sure: shell && prev.shell}
 	m.mu.Unlock()
 	switch {
 	case !has && !prev.noSession:

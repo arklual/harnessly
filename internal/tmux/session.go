@@ -152,6 +152,7 @@ func (t *Tmux) CreateSession(name string, cols, rows int, cwd string) error {
 	if t.legacyName(name) {
 		t.remember(name, socket)
 	}
+	t.watchSoon(socket)
 	// The server has the config already unless the file changed since it last read it: one stat instead of a second
 	// tmux process for every session.
 	if stamp := t.configStamp(); stamp == "" || t.appliedStamp(socket) != stamp {
