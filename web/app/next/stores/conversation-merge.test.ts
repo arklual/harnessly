@@ -177,9 +177,10 @@ describe('the one rule of the conversation list', () => {
   });
 });
 
-const stamp = (k: string, rev: number, epoch = 'e1') => ({ state: { k }, rev, epoch }) as unknown as AgentStamp;
+const stamp = (k: string, rev: number, epoch = 'e1') =>
+  ({ state: { k }, rev, epoch }) as unknown as AgentStamp;
 
-describe('the agent state of the chat\'s own channel', () => {
+describe("the agent state of the chat's own channel", () => {
   beforeEach(() => {
     setScheduler('sync');
     for (const id of [...conversationsStore.keys()]) removeConversation(id);
@@ -265,10 +266,7 @@ describe('the agent state of the chat\'s own channel', () => {
   it('the copy that knows of later activity drops the stamp with the record', () => {
     mergeConversation(chat({ rev: 5, lastActivityAt: 100 }), fromLive('e1'));
     mergeAgentState(ID, stamp('working', 8));
-    mergeConversation(
-      chat({ rev: 2, lastActivityAt: 200, state: { k: 'stopped' } as never }),
-      FROM_CENTRAL,
-    );
+    mergeConversation(chat({ rev: 2, lastActivityAt: 200, state: { k: 'stopped' } as never }), FROM_CENTRAL);
     expect(held().state.k).toBe('stopped');
     expect(stateVersionOf(held())).toEqual({ epoch: null, rev: 2 });
   });

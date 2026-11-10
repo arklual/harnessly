@@ -177,7 +177,11 @@ describe('one state of a chat for the list, the tab and the feed', () => {
   it('the snapshot of the chat brings its state before the list has heard of it', () => {
     start();
     noteSnapshotStamp(ID, stamp('working', 2), true);
-    expect(readings()).toMatchObject({ list: CHAT_STATUS.thinking, tab: CHAT_STATUS.thinking, feed: 'working' });
+    expect(readings()).toMatchObject({
+      list: CHAT_STATUS.thinking,
+      tab: CHAT_STATUS.thinking,
+      feed: 'working',
+    });
     // The record waits at its own rev for the list's word of its other fields.
     expect(readings().record.rev).toBe(1);
     expect(isStamped(ID)).toBe(true);

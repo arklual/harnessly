@@ -157,7 +157,8 @@ export interface IFeedProps extends THandlers {
  * turn's prompt in place, with no row leaving and another coming in.
  */
 /** A turn the agent is in now: live in the feed, and not over by the chat's state. */
-const runs = (item: FeedItem): boolean => item.kind === 'turn' && item.turn.status === 'live' && !item.settled;
+const runs = (item: FeedItem): boolean =>
+  item.kind === 'turn' && item.turn.status === 'live' && !item.settled;
 
 const rowKey = (item: FeedItem): string =>
   item.kind === 'turn' && item.prompt?.clientId ? item.prompt.clientId : item.key;
@@ -718,13 +719,11 @@ const Feed = (props: IFeedProps) => {
                       <WaitingLine agents={waiting.agents} onOpen={waiting.onOpen} />
                     </div>
                   )}
-                  {!items.some(runs) &&
-                    !waiting &&
-                    workingSince !== null && (
-                      <div className="hx-msg" data-kind="turn">
-                        <NowBlock now={null} startedAt={workingSince} wait={null} machineName={machineName} />
-                      </div>
-                    )}
+                  {!items.some(runs) && !waiting && workingSince !== null && (
+                    <div className="hx-msg" data-kind="turn">
+                      <NowBlock now={null} startedAt={workingSince} wait={null} machineName={machineName} />
+                    </div>
+                  )}
                   {goalReached !== null && (
                     <div className="hx-turnwrap">
                       <GoalNote text={goalReached.text} onContinue={goalReached.onContinue} />
