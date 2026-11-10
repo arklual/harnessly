@@ -26,6 +26,7 @@ import type { ILibraryLayout } from '@/next/features/designly/api';
 import { useLinkRestored } from '@/next/stores/connection';
 import { useConversationList } from '@/next/stores/conversations';
 import { bindDesignConv } from '@/next/bindings/design-conv';
+import { startQuietPoll } from '@/next/bindings/quiet-poll';
 import { designKey } from '@/next/features/designly/design-conv';
 import type { Conversation, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
@@ -126,7 +127,9 @@ const useDesignLibrary = (machine: MachineId, withAppDocs = false) => {
     (signal?: AbortSignal) =>
       fetchLibrary(machine, signal).then(
         async (library) => {
-          if (withAppDocs) setAppDocs(await loadKindDocs(machine).catch(() => []));
+          const docs = withAppDocs ? await loadKindDocs(machine).catch(() => []) : null;
+          if (signal?.aborted) return;
+          if (docs) setAppDocs(docs);
           loaded.current = true;
           setDesigns(library.designs);
           setError(null);
@@ -151,8 +154,7 @@ const useDesignLibrary = (machine: MachineId, withAppDocs = false) => {
   const drawing = designs?.some((d) => isDrawing(d, working)) ?? false;
   useEffect(() => {
     if (!drawing) return;
-    const timer = setInterval(() => void load(), DRAWING_POLL_MS);
-    return () => clearInterval(timer);
+    return startQuietPoll(load, DRAWING_POLL_MS);
   }, [drawing, load]);
 
   const forget = useCallback((ids: string[]) => {
