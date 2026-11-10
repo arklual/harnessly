@@ -6,10 +6,16 @@
 // folder of the SDK's major version, and this file loads the shim and the SDK from the same folder, replays what the
 // site called meanwhile and connects.
 //
-// It also works as the only script (<script src=".../loader.js">): then it makes the stand-in itself.
+// The fragment is not a proof: any page that frames the site can write it. So the line also names the origins of the
+// Harnessly pages the site trusts, and only a handshake answered from one of them reaches the shim. A parent of another
+// origin gets no port: it reads no state and calls no tool, whatever the site's frame-ancestors says.
+//
+// It also works as the only script (<script src=".../loader.js" data-hosts="https://harnessly.example">): then it
+// makes the stand-in itself.
 (function () {
   'use strict';
-  var base = document.currentScript.src.replace(/\/[^/]*$/, '');
+  var script = document.currentScript;
+  var base = script.src.replace(/\/[^/]*$/, '');
   var KINDS = ['state', 'action', 'screen'];
 
   // The same stand-in the inline line makes: a call is kept in q (inside Harnessly) and its handle works once replayed.
@@ -35,7 +41,8 @@
         };
       };
     };
-    return { q: q, nonce: found && found[1], state: keep('state'), action: keep('action'), screen: keep('screen') };
+    var hosts = (script.getAttribute('data-hosts') || '').split(/\s+/).filter(Boolean);
+    return { q: q, hosts: hosts, nonce: found && found[1], state: keep('state'), action: keep('action'), screen: keep('screen') };
   };
 
   var stub = window.harnessly;
@@ -45,6 +52,23 @@
   }
   // Outside Harnessly: the stand-in stays, nothing else is loaded.
   if (!stub.q) return;
+
+  // Only the Harnessly pages the site named are a host. This listener is on the window before the shim's, so an answer
+  // of any other parent stops here and the shim never takes its port.
+  var hosts = stub.hosts || [];
+  if (hosts.length === 0) {
+    stub.q = null;
+    console.warn('harnessly: the loader line names no Harnessly origin, so nothing is loaded');
+    return;
+  }
+  var framedBy = window.parent;
+  window.addEventListener(
+    'message',
+    function (e) {
+      if (e.source === framedBy && hosts.indexOf(e.origin) === -1) e.stopImmediatePropagation();
+    },
+    true,
+  );
 
   // The shim reads the nonce from <meta name="hl-nonce">; the site's router may have rewritten the address by now, so
   // the nonce the stand-in took at the start is what it gets. It leaves the address, as the shim would take it out.

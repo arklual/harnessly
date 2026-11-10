@@ -75,8 +75,12 @@ func TestSDKFilesCarryTheLoader(t *testing.T) {
 	if strings.Contains(line, "\n") {
 		t.Error("the loader line is one line")
 	}
-	if !strings.Contains(line, "'https://HARNESSLY_HOST"+strings.TrimSuffix(SDKVersionedPrefix, "/")+"'") || !strings.Contains(line, "'/loader.js'") {
+	if !strings.Contains(line, "'https://HARNESSLY_VIEWS"+strings.TrimSuffix(SDKVersionedPrefix, "/")+"'") || !strings.Contains(line, "'/loader.js'") {
 		t.Errorf("the loader line names another folder than %s", SDKVersionedPrefix)
+	}
+	// The line names the Harnessly origins the site trusts, and the loader answers no other parent.
+	if !strings.HasSuffix(line, ",['https://HARNESSLY_HOST']);") || !bytes.Contains(loaderJS, []byte("hosts.indexOf(e.origin) === -1")) {
+		t.Error("the loader does not check the origin of the page that frames the site")
 	}
 	for _, page := range []string{"build-apps/11-existing-site.md", "ru/build-apps/11-existing-site.md"} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "docs", filepath.FromSlash(page)))

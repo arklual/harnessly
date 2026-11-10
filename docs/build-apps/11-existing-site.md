@@ -38,7 +38,7 @@ Its sign-in cookie is a third-party one inside a frame: check the sign-in in Saf
 One inline line in the `<head>` of the panel's shell, before the framework's scripts:
 
 ```html
-<script>(function(w,d,b){var m=w.parent!==w&&/(?:^#|&)hl-nonce=([\w-]+)/.exec(location.hash),q=m?[]:null,f=function(k){return function(){var c={k:k,a:arguments};q&&q.push(c);return{unregister:function(){c.off=1;c.h&&c.h.unregister()},refresh:function(){c.h&&c.h.refresh()},clear:function(){c.off=1;c.h&&c.h.clear()}}}};w.harnessly={q:q,nonce:m&&m[1],state:f('state'),action:f('action'),screen:f('screen')};if(m){var s=d.createElement('script');s.src=b+'/loader.js';d.head.appendChild(s)}})(window,document,'https://HARNESSLY_HOST/__hl/v1');</script>
+<script>(function(w,d,b,h){var m=w.parent!==w&&/(?:^#|&)hl-nonce=([\w-]+)/.exec(location.hash),q=m?[]:null,f=function(k){return function(){var c={k:k,a:arguments};q&&q.push(c);return{unregister:function(){c.off=1;c.h&&c.h.unregister()},refresh:function(){c.h&&c.h.refresh()},clear:function(){c.off=1;c.h&&c.h.clear()}}}};w.harnessly={q:q,hosts:h,nonce:m&&m[1],state:f('state'),action:f('action'),screen:f('screen')};if(m){var s=d.createElement('script');s.src=b+'/loader.js';d.head.appendChild(s)}})(window,document,'https://HARNESSLY_VIEWS/__hl/v1',['https://HARNESSLY_HOST']);</script>
 ```
 
 What it does:
@@ -50,7 +50,7 @@ What it does:
   `app-sdk.classic.js` from the same folder, replays what the panel called meanwhile and connects. Calls made before the
   SDK is there are kept in their order; a handle dropped meanwhile is not replayed.
 
-Replace `https://HARNESSLY_HOST/__hl/v1` with the folder the files are in. Two ways:
+Replace `https://HARNESSLY_VIEWS/__hl/v1` with the folder the files are in. Two ways:
 
 - **Your own copy** (works everywhere): `harnessly app sdk ./public/hl` writes `loader.js`, `bridge-shim.js`,
   `app-sdk.classic.js`, `loader-inline.js` and the types; the line names `https://admin.acme.example/hl`. Run it again
@@ -60,6 +60,12 @@ Replace `https://HARNESSLY_HOST/__hl/v1` with the folder the files are in. Two w
 
 The address is written by you in the line, never taken from the page's address: the fragment only says «inside», it
 cannot say where to load a script from. Allow the folder in the panel's `script-src` if it has a CSP.
+
+**Whom the panel trusts.** Replace `https://HARNESSLY_HOST` at the end of the line with the origin of your Harnessly's
+page; there may be several. The fragment in the address is not a proof: any page that frames the panel can write it.
+So the loader lets a handshake through only from the origins you named, and a foreign page reads no state and calls no
+tool in your user's session. Without the list the loader loads nothing. Keep `frame-ancestors` too: it is the second
+line.
 
 The nonce is taken out of the address at once. A full reload of the frame has no nonce, so the page is «outside» until
 the view is opened again; navigation inside a single-page app keeps the connection.

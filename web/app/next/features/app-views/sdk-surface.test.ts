@@ -4,11 +4,14 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it, vi } from 'vitest';
 import { AppBridge, type IBridgeHandlers, type IViewContext } from '@/next/features/app-views/bridge';
-import { classicSdk, FrameRig, NONCE, settle, SHIM_SRC, SLOT } from '@/next/features/app-views/frame-rig';
+import { classicSdk, FrameRig, HOST, NONCE, settle, SHIM_SRC, SLOT } from '@/next/features/app-views/frame-rig';
 
 const sdkDir = new URL('../../../../../internal/apps/sdk/', import.meta.url);
 const LOADER_SRC = readFileSync(new URL('loader.js', sdkDir), 'utf8');
-const INLINE_SRC = readFileSync(new URL('loader-inline.js', sdkDir), 'utf8');
+const INLINE_RAW = readFileSync(new URL('loader-inline.js', sdkDir), 'utf8');
+/** The line as a site pastes it: with the origin of the Harnessly page it trusts. */
+const inlineFor = (host: string) => INLINE_RAW.replace("['https://HARNESSLY_HOST']", `['${host}']`);
+const INLINE_SRC = inlineFor(HOST);
 
 const context: IViewContext = {
   app: { id: 'acme.admin', version: '1' },
@@ -412,9 +415,9 @@ describe('the loader of a site that exists already', () => {
     const loaded: string[] = [];
     await runAppended(dom, loaded);
     expect(loaded).toEqual([
-      'https://HARNESSLY_HOST/__hl/v1/loader.js',
-      'https://HARNESSLY_HOST/__hl/v1/bridge-shim.js',
-      'https://HARNESSLY_HOST/__hl/v1/app-sdk.classic.js',
+      'https://HARNESSLY_VIEWS/__hl/v1/loader.js',
+      'https://HARNESSLY_VIEWS/__hl/v1/bridge-shim.js',
+      'https://HARNESSLY_VIEWS/__hl/v1/app-sdk.classic.js',
     ]);
     // The nonce went to the shim through the meta and left the address; the rest of the address stays.
     expect(dom.window.location.href).toBe('https://admin.example.org/events?id=4#tab');
@@ -430,5 +433,29 @@ describe('the loader of a site that exists already', () => {
     stub.action('later', { mutates: false, run: () => null });
     await settle();
     expect(seen.tools.map((t) => t.name).sort()).toEqual(['event_set', 'later']);
+  });
+
+  it('gives a page of another origin that frames the site no state and no tool', async () => {
+    // The page in the rig answers as HOST; the site trusts another Harnessly.
+    const { r, seen } = host();
+    const dom = site(`https://admin.example.org/events#hl-nonce=${NONCE}`, r.hostWindow);
+    r.current = dom;
+    dom.window.eval(inlineFor('https://harnessly.example.org'));
+    const stub = (dom.window as unknown as { harnessly: ISdk }).harnessly;
+    stub.state('event', { get: () => ({ card: '4111' }), set: () => undefined });
+    stub.action('refund', { run: () => null });
+    await runAppended(dom, []);
+    await settle(60);
+    expect(seen.tools).toEqual([]);
+    expect(seen.published).toEqual([]);
+  });
+
+  it('loads nothing when the line names no Harnessly origin', async () => {
+    const { r } = host();
+    const dom = site(`https://admin.example.org/events#hl-nonce=${NONCE}`, r.hostWindow);
+    dom.window.eval(INLINE_RAW.replace("['https://HARNESSLY_HOST']", '[]'));
+    const loaded: string[] = [];
+    await runAppended(dom, loaded);
+    expect(loaded).toEqual(['https://HARNESSLY_VIEWS/__hl/v1/loader.js']);
   });
 });

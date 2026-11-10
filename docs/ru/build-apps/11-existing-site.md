@@ -37,7 +37,7 @@
 Одна инлайн-строка в `<head>` шелла админки, до скриптов фреймворка:
 
 ```html
-<script>(function(w,d,b){var m=w.parent!==w&&/(?:^#|&)hl-nonce=([\w-]+)/.exec(location.hash),q=m?[]:null,f=function(k){return function(){var c={k:k,a:arguments};q&&q.push(c);return{unregister:function(){c.off=1;c.h&&c.h.unregister()},refresh:function(){c.h&&c.h.refresh()},clear:function(){c.off=1;c.h&&c.h.clear()}}}};w.harnessly={q:q,nonce:m&&m[1],state:f('state'),action:f('action'),screen:f('screen')};if(m){var s=d.createElement('script');s.src=b+'/loader.js';d.head.appendChild(s)}})(window,document,'https://HARNESSLY_HOST/__hl/v1');</script>
+<script>(function(w,d,b,h){var m=w.parent!==w&&/(?:^#|&)hl-nonce=([\w-]+)/.exec(location.hash),q=m?[]:null,f=function(k){return function(){var c={k:k,a:arguments};q&&q.push(c);return{unregister:function(){c.off=1;c.h&&c.h.unregister()},refresh:function(){c.h&&c.h.refresh()},clear:function(){c.off=1;c.h&&c.h.clear()}}}};w.harnessly={q:q,hosts:h,nonce:m&&m[1],state:f('state'),action:f('action'),screen:f('screen')};if(m){var s=d.createElement('script');s.src=b+'/loader.js';d.head.appendChild(s)}})(window,document,'https://HARNESSLY_VIEWS/__hl/v1',['https://HARNESSLY_HOST']);</script>
 ```
 
 Что она делает:
@@ -49,7 +49,7 @@
   `app-sdk.classic.js`, проигрывает вызовы, сделанные админкой за это время, и подключается. Вызовы до загрузки SDK
   сохраняются по порядку; handle, который за это время сняли, не проигрывается.
 
-Замените `https://HARNESSLY_HOST/__hl/v1` на папку, где лежат файлы. Два способа:
+Замените `https://HARNESSLY_VIEWS/__hl/v1` на папку, где лежат файлы. Два способа:
 
 - **Своя копия** (работает везде): `harnessly app sdk ./public/hl` пишет `loader.js`, `bridge-shim.js`,
   `app-sdk.classic.js`, `loader-inline.js` и типы; в строке — `https://admin.acme.example/hl`. Повторяйте команду при
@@ -59,6 +59,12 @@
 
 Адрес пишете вы в самой строке, он никогда не берётся из адреса страницы: фрагмент говорит только «внутри», назвать
 источник скрипта он не может. Если у админки есть CSP, разрешите эту папку в `script-src`.
+
+**Кому админка доверяет.** Замените `https://HARNESSLY_HOST` в конце строки на адрес (origin) страницы вашего Harnessly;
+адресов может быть несколько. Фрагмент в адресе — не доказательство: его может написать любая страница, которая возьмёт
+админку во фрейм. Поэтому загрузчик пропускает рукопожатие только от названных адресов, и чужая страница не прочитает
+ни одного состояния и не вызовет ни одного тула сессией вашего пользователя. Без этого списка загрузчик ничего не
+грузит. `frame-ancestors` оставьте тоже: это вторая линия.
 
 Нонс сразу убирается из адреса. У полной перезагрузки фрейма нонса нет, поэтому страница «снаружи», пока окно не
 откроют заново; переходы внутри одностраничного приложения связь сохраняют.
