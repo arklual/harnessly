@@ -2,6 +2,7 @@ package apps
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -84,6 +85,41 @@ func LiveBrief(a Installed) (string, error) {
 	}
 	b.WriteString(skillList(a))
 	return strings.TrimSpace(b.String()), nil
+}
+
+// LiveLine is one app in the short context of every person's turn (HRN-1045): its name and where its instructions and
+// skills are.
+func LiveLine(a Installed) string {
+	line := "- " + a.Manifest.Name + " (" + a.ID + ")"
+	var parts []string
+	if ag := a.Manifest.Agent; ag != nil {
+		if ag.Instructions != "" {
+			parts = append(parts, "instructions "+filepath.Join(a.Dir, ag.Instructions))
+		}
+		for _, s := range ag.Skills {
+			parts = append(parts, "skill "+s+" "+filepath.Join(a.Dir, "skills", s, "SKILL.md"))
+		}
+	}
+	if len(parts) > 0 {
+		line += ": " + strings.Join(parts, "; ")
+	}
+	return line
+}
+
+// LiveContext is the short context of every person's turn while apps are on in the chat (HRN-1045): which apps, where
+// their words are, their tools and what of them is open beside the chat. lines are LiveLine's; "" with no app.
+func LiveContext(lines, open []string) string {
+	if len(lines) == 0 && len(open) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("# Apps on in this chat\n\nTheir tools are the mcp__harnessly-app__* tools: name the app in each call, and " +
+		"load them with ToolSearch if they are deferred. Before you act for an app, follow its instructions and skills.\n\n")
+	b.WriteString(strings.Join(lines, "\n"))
+	if len(open) > 0 {
+		b.WriteString("\n\nOpen beside this chat: " + strings.Join(open, ", ") + ".")
+	}
+	return b.String()
 }
 
 // LiveNotice is the additionalContext of the agent's next turn after apps were turned on or off in its chat; "" when
