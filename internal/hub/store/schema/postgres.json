@@ -2492,6 +2492,33 @@
         }
       ]
     },
+    "job_leases": {
+      "columns": [
+        {
+          "name": "name",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "holder",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "lease_until",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "name"
+      ]
+    },
     "limit_rules": {
       "columns": [
         {

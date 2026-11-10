@@ -263,6 +263,9 @@ type Config struct {
 	// History (HUB_HISTORY, on by default) keeps the people's chats in the hub (docs/hub/history.md): the machines'
 	// agents send their runtime's chat list and feeds, and the workspace reads them from here while a machine is off.
 	History bool
+	// HistoryDeletedKeep (HUB_HISTORY_DELETED_DAYS, 30 by default) is how long the hub keeps its copy of a chat after
+	// the chat was deleted on its machine; then the copy is removed with its turns. 0 keeps the copies for good.
+	HistoryDeletedKeep time.Duration
 	// VaultKeys (HUB_VAULT_KEYS="v2:<base64 32 bytes>,v1:<base64>", the first one current) turns on the hub's central
 	// password safe (docs/hub/vault.md); empty: the safe is off. VaultSharedMembers and VaultSharedEditors
 	// (HUB_VAULT_SHARED_MEMBERS, HUB_VAULT_SHARED_EDITORS, comma-separated emails) say who sees and who changes the
@@ -737,6 +740,14 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case "off", "false", "0", "no":
 	default:
 		bad("HUB_HISTORY must be on or off")
+	}
+	c.HistoryDeletedKeep = 30 * 24 * time.Hour
+	if v := def("HUB_HISTORY_DELETED_DAYS", ""); v != "" {
+		if days, err := strconv.Atoi(v); err == nil && days >= 0 && days <= 36500 {
+			c.HistoryDeletedKeep = time.Duration(days) * 24 * time.Hour
+		} else {
+			bad("HUB_HISTORY_DELETED_DAYS must be a whole number of days, 0 to keep the copies of deleted chats for good")
+		}
 	}
 	switch strings.ToLower(def("HUB_VOICE_TAKES", "off")) {
 	case "on", "true", "1", "yes":
