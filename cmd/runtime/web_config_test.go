@@ -123,3 +123,15 @@ func TestPageConfigHubAnalytics(t *testing.T) {
 		t.Error("flag on without a hub: on")
 	}
 }
+
+// Without RUNTIME_LOCALE the page config names no language, so the page takes the browser's.
+func TestPageConfigLocaleEmptyUntilSet(t *testing.T) {
+	t.Setenv("RUNTIME_LOCALE", "")
+	if got := pageConfigFromEnv().Locale; got != "" {
+		t.Fatalf("locale %q, want empty", got)
+	}
+	t.Setenv("RUNTIME_LOCALE", " ru ")
+	if got := pageConfigFromEnv().Locale; got != "ru" {
+		t.Fatalf("locale %q, want ru", got)
+	}
+}

@@ -201,3 +201,43 @@ func TestAnUnchangedChatListIsAnsweredByItsTag(t *testing.T) {
 		return r.Code == 200 && strings.Contains(r.String(), `"offline"`) && r.Header.Get("ETag") != tag
 	})
 }
+
+// HRN-1122: a machine's own page (/m/<id>/…) asks the hub for the chats and for where a chat went, under the machine's
+// base. The runtime beside it has neither route; on a clean installation (a hub and one machine, no gateway) that was a
+// 404 on the list, the sidebar and the move status, and the chats of the hub were never read there.
+func TestMachinePageReadsTheChatsFromTheHub(t *testing.T) {
+	s := hubtest.New(t, withWorkspace, fleetOn)
+	owner := s.SignIn("owner@example.com")
+	space, _ := owner.NewSpace("Команда")
+	a := s.NewAgent(pageRuntime("Acme"))
+	a.Hello.Features = append(slices.Clone(a.Hello.Features), hubproto.FeatureHistory)
+	if r := a.Register(owner.NewCode(space, "dir"), hubproto.ProfileDir, hubproto.ViaCommand); r.Code != http.StatusCreated {
+		t.Fatalf("register: %s", r)
+	}
+	a.Connect()
+	waitFor(t, func() bool { return len(a.Calls(hubproto.OpHistoryStart)) == 1 })
+	a.Emit(map[string]any{"event": hubproto.EventHistoryEvents, "ch": "convs", "epoch": "ep-1", "fromSeq": 1,
+		"events": []json.RawMessage{json.RawMessage(`{"type":"conversation_upsert","conv":{"id":"tab-a","rev":1,"title":"Отчёт","lastPromptAt":5,"machineId":"local"}}`)}})
+
+	base := "/m/" + a.MachineID
+	var list struct {
+		Enabled       bool `json:"enabled"`
+		Conversations []struct{ ID string }
+	}
+	waitFor(t, func() bool {
+		r := owner.Do("GET", base+"/api/platform/history/conversations", nil)
+		list.Conversations = nil
+		r.JSON(&list)
+		return r.Code == 200 && len(list.Conversations) == 1
+	})
+	if !list.Enabled || list.Conversations[0].ID != "tab-a" {
+		t.Errorf("list %+v", list)
+	}
+	if r := owner.Do("GET", base+"/api/platform/history/sidebar", nil); r.Code != 200 {
+		t.Errorf("sidebar: %s", r)
+	}
+	// The status of a move is the hub's too, not the runtime's 404.
+	if r := owner.Do("GET", base+"/api/v2/chat-move/status?machine="+a.MachineID+"&conv=tab-a", nil); r.Code == 404 {
+		t.Errorf("chat-move status: %s", r)
+	}
+}

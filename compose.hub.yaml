@@ -10,6 +10,9 @@
 #
 #   docker compose -f compose.hub.yaml logs hub | grep "DEV email code"
 #
+# Documents are off here: they need the artifacts service. Add it with the overlay and a DOCS_TOKEN in .env
+# (docs/hub/docs.md):  docker compose -f compose.hub.yaml -f compose.docs.yaml up -d --build
+#
 # On a server with a real name set HUB_PUBLIC_URL (https, TLS in front: docs/hub/deploy.md) and a mail server; see
 # .env.hub.example for every setting. The hub's port is bound to 127.0.0.1: a reverse proxy on the host publishes it.
 #

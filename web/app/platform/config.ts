@@ -1,4 +1,4 @@
-import { parseLanguage, type TLanguage } from '@/platform/languages';
+import { browserLanguage, parseLanguage, type TLanguage } from '@/platform/languages';
 
 // Where the page lives and what the runtime it talks to calls things. The runtime writes these into
 // <meta name="hl-config"> when it serves index.html; development falls back to the defaults.
@@ -138,10 +138,17 @@ export const appConfig = (): IAppConfig => {
     ...DEFAULTS,
     ...read,
     features: { ...DEFAULTS.features, ...(read.features ?? {}) },
-    // The person's own choice (Settings → General) wins over the installation's language.
+    // The person's own choice (Settings → General) wins; then the language the installation set (RUNTIME_LOCALE, empty
+    // while it is not set); then the browser's.
     locale:
       (typeof document !== 'undefined' ? savedLanguage(extraLanguages) : null) ??
       parseLanguage(read.locale, extraLanguages) ??
+      (typeof navigator !== 'undefined'
+        ? browserLanguage(
+            navigator.languages?.length ? navigator.languages : [navigator.language ?? ''],
+            extraLanguages,
+          )
+        : null) ??
       'en',
     copy: read.copy ?? {},
     basePath: (read.basePath ?? baseHref ?? DEFAULTS.basePath).replace(/\/+$/, ''),

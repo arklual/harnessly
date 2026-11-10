@@ -47,7 +47,9 @@ type Claude struct {
 	Installed  bool    `json:"installed"`
 	Version    *string `json:"version"`
 	BinaryPath *string `json:"binaryPath"`
-	LoggedIn   bool    `json:"loggedIn"`
+	// LoggedIn is what `claude auth status` says (exit 0); a probe that ran out of time counts as signed in, as it
+	// does not prove the opposite. A ~/.claude folder says nothing: the CLI makes it on its first start, signed in or not.
+	LoggedIn bool `json:"loggedIn"`
 	// Unchecked: the runtime's screen reading was not checked against this version (cliversion's table).
 	Unchecked bool `json:"unchecked,omitempty"`
 }
@@ -85,6 +87,10 @@ type Checker struct {
 	codexMu sync.Mutex
 	codex   *Codex
 	codexAt time.Time
+
+	claudeMu sync.Mutex
+	claude   *Claude
+	claudeAt time.Time
 }
 
 func New(home string) *Checker { return &Checker{Home: home, Env: os.Environ()} }
@@ -123,6 +129,9 @@ func (c *Checker) Invalidate() {
 	c.codexMu.Lock()
 	c.codex = nil
 	c.codexMu.Unlock()
+	c.claudeMu.Lock()
+	c.claude = nil
+	c.claudeMu.Unlock()
 }
 
 func (c *Checker) check() Result {
@@ -136,7 +145,7 @@ func (c *Checker) check() Result {
 		r.Tmux = Tmux{Tool: t, Compatible: tmuxCompatible(t)}
 	}()
 	go func() { defer wg.Done(); r.Git = c.tool(path, "git", "--version") }()
-	go func() { defer wg.Done(); r.Claude = c.claude(path) }()
+	go func() { defer wg.Done(); r.Claude = c.claudeStatus(path) }()
 	go func() { defer wg.Done(); r.Codex = c.codexStatus(path) }()
 	wg.Wait()
 	return r
@@ -339,7 +348,7 @@ func (c *Checker) cliVersion(name, path string) (string, error) {
 	return cliversion.Of(bin, func() (string, error) { return run(name, c.withPath(path), path, "--version") })
 }
 
-func (c *Checker) claude(path string) Claude {
+func (c *Checker) claudeProbe(path string) Claude {
 	var r Claude
 	if out, err := c.cliVersion("claude", path); err == nil {
 		r.Installed, r.Version = true, Version(out)
@@ -352,10 +361,49 @@ func (c *Checker) claude(path string) Claude {
 			r.BinaryPath = &dir
 		}
 	}
-	if r.Installed || r.BinaryPath != nil {
-		r.LoggedIn = exists(filepath.Join(c.Home, ".claude"))
+	if r.Installed {
+		r.LoggedIn = c.claudeLoggedIn(path)
 	}
 	return r
+}
+
+// claudeStatus is kept for a minute on its own, like Codex's: it starts the CLI, which may reach for the network.
+func (c *Checker) claudeStatus(path string) Claude {
+	c.claudeMu.Lock()
+	defer c.claudeMu.Unlock()
+	if c.claude != nil && time.Since(c.claudeAt) < codexTTL {
+		return *c.claude
+	}
+	r := c.claudeProbe(path)
+	c.claude, c.claudeAt = &r, time.Now()
+	return r
+}
+
+// claudeLoggedIn asks the CLI itself whether it holds a sign-in (a subscription, a key, a cloud provider): it exits 0
+// when it does. A probe that ran out of time proves nothing, so it counts as signed in. So does a home that keeps
+// credentials or names its own endpoint or key in the CLI's settings: the runtime gives those to the chat, not to this
+// probe, and a machine that worked must not lose its agent to a stricter check.
+func (c *Checker) claudeLoggedIn(path string) bool {
+	_, err := run("claude", c.withPath(path), path, "auth", "status")
+	return err == nil || errors.Is(err, errTimedOut) || c.claudeConfigured()
+}
+
+// claudeConfigured reports whether the home holds a sign-in of the CLI or settings that bring one.
+func (c *Checker) claudeConfigured() bool {
+	dir := filepath.Join(c.Home, ".claude")
+	if exists(filepath.Join(dir, ".credentials.json")) {
+		return true
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+	if err != nil {
+		return false
+	}
+	for _, name := range []string{"ANTHROPIC_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "apiKeyHelper"} {
+		if strings.Contains(string(raw), `"`+name+`"`) {
+			return true
+		}
+	}
+	return false
 }
 
 // codexStatus is kept for a minute on its own, as the previous runtime kept it.

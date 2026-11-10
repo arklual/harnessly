@@ -84,6 +84,8 @@ const PANE_OUTSIDE_SLOT = 5;
 const SLOT_FRESH_MS = 11 * 60 * 60 * 1000;
 /** What the entering frame loads: the slot's cookie is set on the ticket's redirect, whatever the page behind it is. */
 const ENTER_PATH = '/favicon.ico';
+/** How long the entering frame is waited for before the page's frames load anyway. */
+const ENTER_WAIT_MS = 2500;
 /** The waits before each new read of the library for a project the gateway says is the person's (about 15 s in all). */
 const RETRY_STEPS_MS = [500, 1000, 2000, 4000, 4000, 4000];
 /** How often a project not in the store yet is looked for while its card is shown. */
@@ -394,6 +396,14 @@ const DesignlySiteBody = ({
   // moment it was created again (the stage remounting, a layout restored) or later than that minute. A frame of its own
   // enters the slot once, and every frame of the page loads the plain addresses after it.
   const entering = opened !== null && opened.enterUrl !== null && enteredKey !== opened.key;
+  // A frame whose answer never fires load (a 204 of an older runtime, a blocked frame) must not keep the design a
+  // skeleton for ever: the ticket is spent by the request itself, so after a short wait the page goes on without it.
+  const enteringKey = entering ? opened.key : null;
+  useEffect(() => {
+    if (enteringKey === null) return;
+    const timer = window.setTimeout(() => setEnteredKey(enteringKey), ENTER_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [enteringKey]);
   const mayShow = opened !== null && !entering;
   const plainSrc =
     mayShow && opened.origin !== null && path !== null ? slotBoardHref(opened.origin, id, path) : null;

@@ -165,6 +165,17 @@ describe('DesignlySite page switch', () => {
     expect(src()).toBe(`${ORIGIN}/a/d1/p/a.html`);
   });
 
+  it('shows the page when the entering frame never loads', async () => {
+    mount();
+    await act(async () => {});
+    expect(src()).toBe('');
+    // A 204 fires no load in a browser: the page must not stay a skeleton for it.
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(enterSrc()).toBeNull();
+    expect(src()).toBe(`${ORIGIN}/a/d1/p/a.html`);
+  });
   it('reopens the slot when another opening took it', async () => {
     mount();
     await act(async () => {});
@@ -355,7 +366,8 @@ describe('DesignlySite project not in the library', () => {
     shown = library;
     await pass(4000);
     expect(missing).not.toHaveBeenCalled();
-    expect(enterSrc()).toBe(`${ORIGIN}/enter?t=1`);
+    // The slot is being entered, or (the entering frame waited out) the page is already shown.
+    expect(enterSrc() === `${ORIGIN}/enter?t=1` || src() === `${ORIGIN}/a/d1/p/a.html`).toBe(true);
   });
 
   // TCK-3206: the wait shows the design's frame with its loader, never an empty screen.
@@ -387,7 +399,7 @@ describe('DesignlySite project not in the library', () => {
     shown = library;
     await pass(16_000);
     expect(away()).toBeNull();
-    expect(enterSrc()).toBe(`${ORIGIN}/enter?t=1`);
+    expect(enterSrc() === `${ORIGIN}/enter?t=1` || src() === `${ORIGIN}/a/d1/p/a.html`).toBe(true);
   });
 
   it('leaves at once where the gateway knows no role of its own', async () => {

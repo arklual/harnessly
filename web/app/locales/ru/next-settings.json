@@ -413,7 +413,7 @@
   "next.settings.checks.agent_cli": "Нет ни Claude Code, ни Codex",
   "next.settings.checks.agent_cli.hint": "Поставьте хотя бы одного агента. Codex ставится так:",
   "next.settings.checks.git_identity": "git не знает, от чьего имени коммитить",
-  "next.settings.checks.git_identity.hint": "Без имени и почты агент не сможет сделать коммит",
+  "next.settings.checks.git_identity.hint": "Без имени и почты агент не сможет сделать коммит. Кнопка запишет в общие настройки git имя и почту, с которыми вы вошли; иначе выполните команду.",
   "next.settings.checks.local_bin_path": "~/.local/bin не в PATH",
   "next.settings.checks.local_bin_path.hint": "Там команды harnessly и claude: в новом терминале они будут «command not found». Строка добавится в файл:",
   "next.settings.checks.cli": "Нет команды harnessly",

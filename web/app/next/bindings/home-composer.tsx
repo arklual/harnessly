@@ -52,6 +52,10 @@ import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
 
 const NO_MACHINES = { kind: 'noMachines' } as const satisfies DockNotice;
+const SIGN_IN = {
+  kind: 'signIn',
+  onOpen: () => goTo({ kind: ROUTE.settings, section: 'accounts' }),
+} as const satisfies DockNotice;
 
 /** The folder a new conversation starts in: where the machine's latest one works, else the machine's default one. */
 export const startFolder = (
@@ -126,7 +130,7 @@ const HomeComposer = ({
   }, []);
   const defaultCwd = useDefaultCwd(machine);
   const cwd = machine ? startFolder(conversations, machine, defaultCwd ?? null) : null;
-  const { choice, agents, onPick } = useStartChoice(machine);
+  const { choice, agents, onPick, signIn } = useStartChoice(machine);
   // Several models for one prompt (a beta function): the pill's choice and its companions.
   const { multiModel } = useBeta();
   const [more, setMore] = useState<IModelChoice[]>([]);
@@ -233,6 +237,8 @@ const HomeComposer = ({
       toast(t('next.composer.uploadingWait'), { tone: 'info' });
       return;
     }
+    // The bar over the field says what to do: a chat started on a signed-out agent would only wait for it.
+    if (signIn) return;
     setCreating(true);
     if (choice) rememberChoice(choice);
     const on = machine;
@@ -345,6 +351,7 @@ const HomeComposer = ({
     uploads,
     onCreated,
     choice,
+    signIn,
     companions,
     conversations,
     read,
@@ -410,7 +417,7 @@ const HomeComposer = ({
       <div className="hx-dock" data-creating={creating || undefined}>
         {above}
         <div className="hx-enter" data-enter="up" data-eb="520" data-ed="700">
-          <DockBar notice={voiceNotice ?? (allMachinesOff ? NO_MACHINES : null)} />
+          <DockBar notice={voiceNotice ?? (allMachinesOff ? NO_MACHINES : signIn ? SIGN_IN : null)} />
           <Composer
             enterSends={enterSends}
             value={text}

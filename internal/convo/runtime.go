@@ -1007,28 +1007,45 @@ func (r *Runtime) Conversations(ctx context.Context) (wire.ConvsSnapshot, error)
 		}
 	}
 	r.mu.Unlock()
-	for _, a := range actors {
-		wait, cancel := context.WithTimeout(ctx, listWait)
+	// Every actor is asked at once and the whole list waits listWait, not each actor in turn: with hundreds of
+	// conversations a few dozen busy ones (reading a long transcript) made the list take as many quarters of a second,
+	// longer than the page waits for it (HRN-1124). A busy one is listed by the record it published last.
+	views := make([]*recView, len(actors))
+	wait, cancel := context.WithTimeout(ctx, listWait)
+	ask := func(i int, a *actor) {
 		v, err := liveOn(r, wait, a, func(c *conv, now time.Time) (recView, error) { return recView{rec: c.rec}, nil })
-		cancel()
-		switch {
-		case errors.Is(err, ErrNotFound):
-			// Deleted, or parked a moment ago: the record it left is the answer.
-			last := a.last.Load()
-			if last == nil || last.deleted {
-				continue
-			}
-			v = *last
-		case err != nil && ctx.Err() != nil:
-			return wire.ConvsSnapshot{}, ctx.Err()
-		case err != nil:
-			last := a.last.Load()
-			if last.deleted {
-				continue
-			}
-			v = *last
+		if err == nil {
+			views[i] = &v
+			return
 		}
-		out = append(out, v.rec)
+		// Deleted, parked a moment ago, or busy: the record it left is the answer.
+		if last := a.last.Load(); last != nil && !last.deleted {
+			views[i] = last
+		}
+	}
+	if r.inline {
+		for i, a := range actors {
+			ask(i, a)
+		}
+	} else {
+		var wg sync.WaitGroup
+		for i, a := range actors {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				ask(i, a)
+			}()
+		}
+		wg.Wait()
+	}
+	cancel()
+	if err := ctx.Err(); err != nil {
+		return wire.ConvsSnapshot{}, err
+	}
+	for _, v := range views {
+		if v != nil {
+			out = append(out, v.rec)
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Pinned != out[j].Pinned {

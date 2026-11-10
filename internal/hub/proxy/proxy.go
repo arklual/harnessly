@@ -380,6 +380,9 @@ func (s *Service) servePath(w http.ResponseWriter, r *http.Request, id string) {
 		s.serveMe(w, r, p.User, settings)
 		return
 	}
+	if s.serveMachineHub(w, r, p, id) {
+		return
+	}
 	if s.design != nil && s.design.ServeMachine(w, r, p.User, m) {
 		return
 	}
@@ -434,6 +437,9 @@ func (s *Service) serveRuntimeHost(w http.ResponseWriter, r *http.Request, id st
 	}
 	if me, settings := machineMePath(r.URL.Path, id); me {
 		s.serveMe(w, r, p.User, settings)
+		return
+	}
+	if s.serveMachineHub(w, r, p, id) {
 		return
 	}
 	if s.design != nil && s.design.ServeMachine(w, r, p.User, m) {

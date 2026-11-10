@@ -8,6 +8,22 @@ both with one bearer token. Agents publish with `doc.publish` and change access 
 It is off by default (`HUB_DOCS=off`). A hub without it is complete: the document screens say "not set up" and name the
 missing setting, and an agent's publish gets the same answer instead of a 404.
 
+## On a clean install
+
+`compose.hub.yaml` alone starts a hub and no documents: the feature needs the **artifacts** service, which is a program of
+its own with its own image and storage, not part of the hub, so the hub's compose file cannot switch it on by itself.
+By hand there are two things, and the overlay does both:
+
+1. a token in `.env`: `DOCS_TOKEN` (16 characters or more; the default in the file is for a trial on one host only);
+2. the overlay in the command: `docker compose -f compose.hub.yaml -f compose.docs.yaml up -d --build`. It sets
+   `HUB_DOCS=on`, `HUB_ARTIFACTS_URL` and `HUB_ARTIFACTS_TOKEN` on the hub and starts the artifacts service. There is
+   no published artifacts image yet, so the first start builds it from its repository: the host needs Docker's build and
+   access to that repository.
+
+Nothing else is needed for documents; boards stay optional (see below). Until then the page of a document shows the
+hub's own sentence, which names the missing setting (`HUB_DOCS`, `HUB_ARTIFACTS_URL` or `HUB_ARTIFACTS_TOKEN`), and
+`GET /api/platform/docs/_status` says the same without signing in.
+
 ## Settings
 
 | Variable | Meaning |

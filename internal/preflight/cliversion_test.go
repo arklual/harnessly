@@ -12,7 +12,8 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
 
-// machineWith is a checker whose login PATH holds tmux, git and a claude that counts its starts and prints version.
+// machineWith is a checker whose login PATH holds tmux, git and a claude that counts its starts (the sign-in probe
+// is not one) and prints version.
 func machineWith(t *testing.T, version string) (c *Checker, bin, starts string) {
 	t.Helper()
 	cliversion.Reset()
@@ -27,7 +28,7 @@ func machineWith(t *testing.T, version string) (c *Checker, bin, starts string) 
 	script(t, bin, "tmux", `echo "tmux 3.4"`)
 	script(t, bin, "git", `echo "git version 2.43.0"`)
 	script(t, bin, "node", `echo "v22.1.0"`)
-	script(t, bin, "claude", `echo x >> "`+starts+`"; echo "`+version+` (Claude Code)"`)
+	script(t, bin, "claude", `[ "$1" = auth ] && exit 0; echo x >> "`+starts+`"; echo "`+version+` (Claude Code)"`)
 	return &Checker{Home: home, Env: []string{"PATH=/nowhere", "HOME=" + home}, Shell: shell}, bin, starts
 }
 
@@ -49,7 +50,7 @@ func TestTheCLIIsStartedOncePerBinary(t *testing.T) {
 		t.Fatalf("claude --version ran %d times for one binary, want 1", n)
 	}
 	// An update puts another file there: read again, once.
-	script(t, bin, "claude", `echo x >> "`+starts+`"; echo "99.0.1 (Claude Code) updated"`)
+	script(t, bin, "claude", `[ "$1" = auth ] && exit 0; echo x >> "`+starts+`"; echo "99.0.1 (Claude Code) updated"`)
 	later := time.Now().Add(time.Hour)
 	_ = os.Chtimes(filepath.Join(bin, "claude"), later, later)
 	for i := 0; i < 2; i++ {
