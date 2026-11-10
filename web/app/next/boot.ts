@@ -24,6 +24,7 @@ import {
 } from '@/next/stores/me';
 import { machinesStore, putMachines, type FleetMachine } from '@/next/stores/machines';
 import { seedLimits } from '@/next/bindings/use-limits';
+import { queuedChatsStore, watchQueuedChats } from '@/next/commands/queued-chats';
 import { parsePage, type Machine, type MachineId } from '@/next/protocol/v2';
 
 /** IndexedDB gets this long to give back the cached chats before the network starts. */
@@ -129,6 +130,7 @@ let generation = 0;
 let persistence: Persistence | null = null;
 let stopOutbox: (() => void) | null = null;
 let stopDraftSync: (() => void) | null = null;
+let stopQueuedChats: (() => void) | null = null;
 let stopJournal: (() => void) | null = null;
 
 const flushOnHide = () => void persistence?.flushNow();
@@ -172,6 +174,9 @@ async function adopt(me: Extract<MeState, { k: 'ready' }>, openKV: (person: stri
   writeHint(person);
   stopOutbox = startOutbox();
   stopDraftSync = startDraftSync();
+  // HRN-1036: the person's new chats that wait in the hub for a machine, on every device of theirs.
+  stopQueuedChats?.();
+  stopQueuedChats = watchQueuedChats();
 }
 
 /** me is asked again after 1, 2, 4… up to 30 s, and at once when the browser is back online. */
@@ -323,6 +328,9 @@ export async function shutdownNext(): Promise<void> {
   stopOutbox = null;
   stopDraftSync?.();
   stopDraftSync = null;
+  stopQueuedChats?.();
+  stopQueuedChats = null;
+  queuedChatsStore.set(null);
   stopJournal?.();
   stopJournal = null;
   if (typeof window !== 'undefined') {

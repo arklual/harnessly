@@ -22,6 +22,8 @@ import {
 } from '@/next/commands';
 import { failureText, settled } from '@/next/bindings/outcome';
 import { LINK, startCandidateOf, type IStartCandidate, type Link } from '@/next/bindings/start-machine';
+import { cancelQueuedChat, queuedItemOf, useQueuedChats } from '@/next/commands/queued-chats';
+import { queuedRows } from '@/next/features/queued-chat/rows';
 import type { IMachineNotice } from '@/next/features/notifications/from-machines';
 import { hub } from '@/next/core/realtime/hub';
 import { chatStatusOf, statusNoteOf } from '@/next/features/sidebar/status';
@@ -255,6 +257,8 @@ const copyText = async (text: string) => {
 };
 
 const machineOfChat = (id: string): MachineId => {
+  // A chat that waits in the hub has no machine's record yet (HRN-1036).
+  if (queuedItemOf(id) !== null) throw new Error(t('next.queuedChat.notYet'));
   const record = [...conversationsStore.values()].find((c) => c.id === id);
   if (!record) throw new Error(t('next.refuse.not-found'));
   return record.machineId;
@@ -461,6 +465,8 @@ export function useShellModel(): IShellModel {
   const linkDown = connection?.k === 'stale' || connection?.k === 'offline';
   const down = useDownMachines();
 
+  // HRN-1036: the new chats that wait in the hub for their machine stand first.
+  const queued = useQueuedChats();
   const chats = useMemo<readonly ISidebarChat[] | null>(() => {
     if (!convs) return null;
     const away = new Set(down);
@@ -475,7 +481,8 @@ export function useShellModel(): IShellModel {
       if (projectIndex) return chatProjectOf(projectIndex, c.machineId, c.projectId);
       return c.machineId === here ? c.projectId : null;
     };
-    return convs.map((c) => {
+    const waitingRows = queuedRows(queued ?? [], (m) => (several ? nameOf(m) : null));
+    const machineRows = convs.map((c) => {
       const features = views.get(c.machineId)?.features ?? [];
       const canStop = features.includes('terminal-stop');
       const canFork = features.includes('fork');
@@ -514,7 +521,8 @@ export function useShellModel(): IShellModel {
         canMoveVm: moveOn.has(c.machineId) && c.lastTurn !== null,
       };
     });
-  }, [convs, here, linkDown, down, machines, central.names, moveOn, projectIndex]);
+    return [...waitingRows, ...machineRows];
+  }, [convs, here, linkDown, down, machines, central.names, moveOn, projectIndex, queued]);
   const machineFavorites = useFavorites(here);
   const favorites = shared ? shared.favorites : machineFavorites;
   const listedProjects = useProjects(here);
@@ -626,7 +634,11 @@ export function useShellModel(): IShellModel {
           sharedOn && projectId !== null ? await machineProjectOf(projectId, machine) : projectId;
         await settled(moveConversation(machine, chat(id), target));
       },
-      onDelete: (id) => settled(deleteConversation(machineOfChat(id), id as Conversation['id'])),
+      onDelete: async (id) => {
+        const waiting = queuedItemOf(id);
+        if (waiting === null) return settled(deleteConversation(machineOfChat(id), id as Conversation['id']));
+        if (!(await cancelQueuedChat(waiting))) throw new Error(t('next.queuedChat.cancelFailed'));
+      },
       // The person confirmed in the menu, which says that work going on stops too.
       onStopTerminal: (id) => settled(stopTerminal(machineOfChat(id), id as Conversation['id'], true)),
       onCopyLink: (id) => copyText(chatUrl(id)),
