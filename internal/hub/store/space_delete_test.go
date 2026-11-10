@@ -2,66 +2,79 @@ package store
 
 import (
 	"context"
-	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 )
 
+// onEachDatabase runs a test on SQLite and, where HUB_TEST_POSTGRES_URL names one, on Postgres. The tables are read
+// from the migrated database itself, not from the snapshots of the repository.
+func onEachDatabase(t *testing.T, fn func(t *testing.T, db *DB, schema Schema)) {
+	for name, open := range map[string]func(*testing.T) *DB{"sqlite": openTest, "postgres": openPostgres} {
+		t.Run(name, func(t *testing.T) {
+			db := open(t)
+			schema, err := IntrospectSchema(context.Background(), db, db.Driver())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(schema.Tables) == 0 {
+				t.Fatal("the migrated database shows no tables")
+			}
+			fn(t, db, schema)
+		})
+	}
+}
+
 // Every table is either deleted with its space or says why it is kept, and a table with a space_id is always deleted.
 func TestSpaceDeleteNamesEveryTable(t *testing.T) {
-	inCascade, known := map[string]bool{}, map[string]bool{}
+	inCascade := map[string]bool{}
 	for _, step := range SpaceCascade {
 		if inCascade[step.Table] {
 			t.Errorf("%s is in the cascade twice", step.Table)
 		}
 		inCascade[step.Table] = true
 	}
-	for _, driver := range []Driver{SQLite, Postgres} {
-		s, err := ExpectedSchema(driver)
-		if err != nil {
-			t.Fatal(err)
-		}
+	onEachDatabase(t, func(t *testing.T, _ *DB, s Schema) {
 		var missing []string
 		for name, tbl := range s.Tables {
 			_, kept := keptOnSpaceDelete[name]
 			if kept && inCascade[name] {
-				t.Errorf("%s: %s is both deleted with a space and kept", driver, name)
+				t.Errorf("%s is both deleted with a space and kept", name)
 			}
 			if !kept && !inCascade[name] {
 				missing = append(missing, name)
 			}
 			for _, c := range tbl.Columns {
 				if c.Name == "space_id" && !inCascade[name] {
-					t.Errorf("%s: %s has a space_id and is not deleted with its space", driver, name)
+					t.Errorf("%s has a space_id and is not deleted with its space", name)
 				}
 			}
 		}
 		sort.Strings(missing)
 		if len(missing) > 0 {
-			t.Errorf("%s: tables a space's deletion does not know: %v. Add a step to SpaceCascade, or a line to keptOnSpaceDelete that says why the rows stay", driver, missing)
+			t.Errorf("tables a space's deletion does not know: %v. Add a step to SpaceCascade, or a line to keptOnSpaceDelete that says why the rows stay", missing)
 		}
-		for name := range s.Tables {
-			known[name] = true
+		for name := range inCascade {
+			if _, ok := s.Tables[name]; !ok {
+				t.Errorf("the cascade names %s, which is not a table of this database", name)
+			}
 		}
-	}
-	// The snapshots of the two dialects do not list the same tables, so a step must name a table of either.
-	for name := range inCascade {
-		if !known[name] {
-			t.Errorf("the cascade names %s, which is not a table", name)
+		for name := range keptOnSpaceDelete {
+			if _, ok := s.Tables[name]; !ok {
+				t.Errorf("%s is listed as kept and is not a table of this database", name)
+			}
 		}
-	}
+	})
 }
 
 // A deleted space leaves no row behind in any table of the cascade, and takes nothing of another space.
 func TestDeleteSpaceDataLeavesNoRow(t *testing.T) {
+	onEachDatabase(t, deleteSpaceDataLeavesNoRow)
+}
+
+func deleteSpaceDataLeavesNoRow(t *testing.T, db *DB, schema Schema) {
 	ctx := context.Background()
-	db, err := Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "hub.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
 	s := db.S()
 	now := time.Now().UTC()
 	must := func(err error) {
@@ -76,8 +89,6 @@ func TestDeleteSpaceDataLeavesNoRow(t *testing.T) {
 		must(s.q.QueryRow(ctx, q, args...).Scan(&n))
 		return n
 	}
-	schema, err := ExpectedSchema(SQLite)
-	must(err)
 	counts := func() map[string]int {
 		out := map[string]int{}
 		for name := range schema.Tables {
@@ -100,7 +111,7 @@ func TestDeleteSpaceDataLeavesNoRow(t *testing.T) {
 	keptMachine := &Machine{SpaceID: kept.ID, Name: "desk", KeyPub: "south-desk", CreatedBy: owner.ID}
 	must(s.CreateMachine(ctx, keptMachine))
 	must(s.SetMachineAccess(ctx, keptMachine.ID, []MachineAccessEntry{{Kind: AccessUser, RefID: guest.ID}}, now))
-	_, err = s.Grant(ctx, RoleGrant{UserID: guest.ID, ScopeKind: ScopeTenant, ScopeID: kept.ID, Role: "admin", GrantedBy: owner.ID})
+	_, err := s.Grant(ctx, RoleGrant{UserID: guest.ID, ScopeKind: ScopeTenant, ScopeID: kept.ID, Role: "admin", GrantedBy: owner.ID})
 	must(err)
 	must(s.AddAudit(ctx, &AuditEvent{SpaceID: kept.ID, ActorID: owner.ID, ScopeKind: ScopeTenant, ScopeID: kept.ID, Action: "member.add", TargetKind: "user", TargetID: guest.ID}))
 	for _, q := range []string{
@@ -120,11 +131,27 @@ func TestDeleteSpaceDataLeavesNoRow(t *testing.T) {
 	userish := map[string]bool{"user_id": true, "created_by": true, "owner_id": true, "actor_id": true, "granted_by": true, "set_by": true,
 		"updated_by": true, "decided_by": true, "author_id": true, "addressee_id": true, "person_id": true, "created_by_id": true,
 		"connected_by": true, "delivered_by": true, "owner_user_id": true}
+	var named func(table string, c Column) (any, bool)
 	refs := map[string]string{"machine_id": "machines-id", "team_id": "teams-id", "invite_id": "invites-id", "site_id": "sites-id",
 		"thread_id": "doc_threads-id", "comment_id": "doc_comments-id", "account_id": "accounts-id", "rule_id": "automation_rules-id",
 		"item_id": "catalog_items-id", "slug": "north-doc", "org_key": "space:" + gone.ID, "scope_kind": "tenant", "scope_id": gone.ID,
 		"layer": "tenant", "owner_layer": "tenant", "owner_scope": gone.ID, "scope": gone.ID, "space_id": gone.ID, "space": gone.Slug}
 	value := func(table string, c Column) (any, bool) {
+		v, ok := named(table, c)
+		if !ok {
+			return nil, false
+		}
+		// A name that usually holds an id is a number or a flag in some tables: the column's type decides.
+		typ := strings.ToUpper(c.Type)
+		if _, isText := v.(string); isText && !strings.Contains(typ, "TEXT") && !strings.Contains(typ, "CHAR") {
+			if strings.Contains(typ, "BOOL") {
+				return true, true
+			}
+			return 1, true
+		}
+		return v, true
+	}
+	named = func(table string, c Column) (any, bool) {
 		switch {
 		case c.Name == "id":
 			return table + "-id", true
@@ -143,7 +170,9 @@ func TestDeleteSpaceDataLeavesNoRow(t *testing.T) {
 		}
 		typ := strings.ToUpper(c.Type)
 		switch {
-		case strings.Contains(typ, "INT"), strings.Contains(typ, "BOOL"), strings.Contains(typ, "REAL"), strings.Contains(typ, "DOUBLE"), strings.Contains(typ, "NUM"):
+		case strings.Contains(typ, "BOOL"):
+			return true, true
+		case strings.Contains(typ, "INT"), strings.Contains(typ, "REAL"), strings.Contains(typ, "DOUBLE"), strings.Contains(typ, "NUM"):
 			return 1, true
 		case strings.Contains(typ, "BLOB"), strings.Contains(typ, "BYTEA"):
 			return []byte{1}, true
@@ -204,12 +233,11 @@ func TestDeleteSpaceDataLeavesNoRow(t *testing.T) {
 
 // A read by an administrator of the installation is written once per window, however often it repeats.
 func TestOperatorReadCollapses(t *testing.T) {
+	onEachDatabase(t, operatorReadCollapses)
+}
+
+func operatorReadCollapses(t *testing.T, db *DB, _ Schema) {
 	ctx := context.Background()
-	db, err := Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "hub.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
 	s := db.S()
 	at := time.Now().UTC()
 	line := func(at time.Time, target string) bool {
