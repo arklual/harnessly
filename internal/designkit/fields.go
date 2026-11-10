@@ -32,7 +32,6 @@ type kitFields struct {
 	Kind     json.RawMessage `json:"kind"`
 	Extends  json.RawMessage `json:"extends"`
 	Omitted  json.RawMessage `json:"omitted"`
-	hasField bool
 }
 
 // recordFields checks kind, extends and omitted of a kit record and returns the sections it leaves out.
