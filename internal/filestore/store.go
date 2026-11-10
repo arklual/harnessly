@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strings"
 	"sync"
@@ -258,8 +259,29 @@ func (s *Store) sealCheck(ctx context.Context, req CommitRequest) error {
 		if sealed || req.Deleted {
 			return nil // a second seal is the same bytes (a no-op) or a conflict, by the rule above
 		}
-		if _, err := s.readSeal(ctx, req.Sha); err != nil {
+		doc, err := s.readSeal(ctx, req.Sha)
+		if err != nil {
 			return fmt.Errorf("%w: %v", ErrSealed, err)
+		}
+		// A seal closes the version over what is already there: every file the room holds in it must be listed, with
+		// those bytes. (A file that lands between this check and the seal is harmless: the readers take a version as its
+		// seal lists it and ignore the rest.)
+		listed := make(map[string]KitSealedFile, len(doc.Files))
+		for _, f := range doc.Files {
+			listed[f.Path] = f
+		}
+		have, err := s.meta.Snapshot(ctx, prefix, math.MaxInt64>>1)
+		if err != nil {
+			return err
+		}
+		for _, e := range have {
+			rel := strings.TrimPrefix(e.Path, prefix)
+			if e.Deleted || rel == KitSealFile {
+				continue
+			}
+			if f, ok := listed[rel]; !ok || f.Size != e.Size || f.SHA256 != e.Sha {
+				return fmt.Errorf("%w: %s is in the room but not as the seal lists it", ErrSealed, e.Path)
+			}
 		}
 		return nil
 	}
@@ -279,7 +301,7 @@ func (s *Store) sealCheck(ctx context.Context, req CommitRequest) error {
 	}
 	rel := strings.TrimPrefix(req.Path, prefix)
 	for _, f := range doc.Files {
-		if f.Path == rel && !req.Deleted && f.Size == req.Size && (f.SHA256 == req.Sha || f.SHA256 == req.Tag) {
+		if f.Path == rel && !req.Deleted && f.Size == req.Size && f.SHA256 == req.Sha {
 			return nil
 		}
 	}

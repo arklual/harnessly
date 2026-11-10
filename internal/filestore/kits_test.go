@@ -116,6 +116,13 @@ func TestKitSealClosesTheVersionToUnlistedFiles(t *testing.T) {
 		if _, c := write(t, s, "acme/1.0.0/tokens.json", 1, "changed"); !c {
 			t.Error("a sealed file was changed")
 		}
+		// a seal over files already in the room closes it only if it lists them as they are
+		write(t, s, "other/1.0.0/a.json", 0, "a")
+		write(t, s, "other/1.0.0/b.json", 0, "b")
+		partial, _ := sealOf(t, map[string]string{"a.json": "a"}) // b.json is in the room and not listed
+		if _, _, err := s.Commit(bg, CommitRequest{Path: "other/1.0.0/" + KitSealFile, Sha: put(t, s, partial), Tag: sum([]byte(partial)), Size: int64(len(partial)), Author: "t"}, "m1"); !errors.Is(err, ErrSealed) {
+			t.Errorf("a seal that leaves a file of the room out: %v", err)
+		}
 		// a seal that is not one
 		if _, _, err := s.Commit(bg, CommitRequest{Path: "acme/2.0.0/" + KitSealFile, Sha: sha, Tag: sha, Size: 5, Author: "t"}, "m1"); !errors.Is(err, ErrSealed) {
 			t.Errorf("a seal that is not a seal: %v", err)
