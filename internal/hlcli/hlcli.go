@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/appmcp"
 	"github.com/ly-solutions/harnessly/internal/heavy"
 	"github.com/ly-solutions/harnessly/internal/panel"
 )
@@ -266,6 +267,8 @@ func (c *cli) run(args []string) error {
 		return c.docs(rest)
 	case "logs", "log", "journal":
 		return c.logs(rest)
+	case appmcp.Command:
+		return c.appMCP(rest)
 	}
 	return usageErr("unknown command %q", cmd)
 }
