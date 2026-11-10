@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hub/hubtest"
+	"github.com/ly-solutions/harnessly/internal/hub/proxy"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
 
@@ -140,4 +142,62 @@ func waitFor(t *testing.T, ok func() bool) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+// A list that has not changed is answered by its tag alone, without reading the chats; a chat that changes, or a
+// machine that goes off, makes the next answer a full one with a new tag.
+func TestAnUnchangedChatListIsAnsweredByItsTag(t *testing.T) {
+	reads := proxy.CountChatListReads(t)
+	s := hubtest.New(t, withWorkspace, fleetOn)
+	owner := s.SignIn("owner@example.com")
+	space, _ := owner.NewSpace("Команда")
+	a := s.NewAgent(pageRuntime("Acme"))
+	a.Hello.Features = append(slices.Clone(a.Hello.Features), hubproto.FeatureHistory)
+	if r := a.Register(owner.NewCode(space, "dir"), hubproto.ProfileDir, hubproto.ViaCommand); r.Code != http.StatusCreated {
+		t.Fatalf("register: %s", r)
+	}
+	a.Connect()
+	upsert := func(seq, rev int) {
+		t.Helper()
+		conv := `{"id":"tab-a","rev":` + strconv.Itoa(rev) + `,"title":"Отчёт","lastPromptAt":5,"machineId":"local"}`
+		a.Emit(map[string]any{"event": hubproto.EventHistoryEvents, "ch": "convs", "epoch": "ep-1", "fromSeq": seq,
+			"events": []json.RawMessage{json.RawMessage(`{"type":"conversation_upsert","conv":` + conv + `}`)}})
+		waitFor(t, func() bool { return len(a.Calls(hubproto.OpHistoryAck)) == seq })
+	}
+	const list = "/agents/api/acme/history/conversations"
+	upsert(1, 1)
+
+	first := owner.Do("GET", list, nil)
+	tag := first.Header.Get("ETag")
+	if first.Code != 200 || !strings.HasPrefix(tag, `W/"`) || !strings.Contains(first.String(), "tab-a") {
+		t.Fatalf("first: %s, tag %q", first, tag)
+	}
+	before := reads.Load()
+	// A proxy that compresses may hand the tag back among others; the comparison is weak.
+	for _, sent := range []string{tag, strings.TrimPrefix(tag, "W/"), `"other", ` + tag} {
+		r := owner.Do("GET", list, nil, "If-None-Match", sent)
+		if r.Code != http.StatusNotModified || len(r.Body) != 0 || r.Header.Get("ETag") != tag {
+			t.Errorf("If-None-Match %s: %d, %d bytes, tag %q", sent, r.Code, len(r.Body), r.Header.Get("ETag"))
+		}
+	}
+	if got := reads.Load(); got != before {
+		t.Errorf("an unchanged list read the chats %d times", got-before)
+	}
+	if r := owner.Do("GET", list, nil, "If-None-Match", `W/"stale"`); r.Code != 200 || r.Header.Get("ETag") != tag {
+		t.Errorf("a stale tag: %d %q", r.Code, r.Header.Get("ETag"))
+	}
+
+	upsert(2, 2)
+	changed := owner.Do("GET", list, nil, "If-None-Match", tag)
+	if changed.Code != 200 || changed.Header.Get("ETag") == tag || !strings.Contains(changed.String(), `"rev":2`) {
+		t.Fatalf("after a change: %s, tag %q", changed, changed.Header.Get("ETag"))
+	}
+	tag = changed.Header.Get("ETag")
+
+	// The answer names which machines are on: a machine that goes off is a change too.
+	a.Close()
+	waitFor(t, func() bool {
+		r := owner.Do("GET", list, nil, "If-None-Match", tag)
+		return r.Code == 200 && strings.Contains(r.String(), `"offline"`) && r.Header.Get("ETag") != tag
+	})
 }

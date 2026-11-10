@@ -18,6 +18,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hub/vaultsvc"
+	"github.com/ly-solutions/harnessly/internal/webstatic"
 )
 
 // The workspace is the runtime's own page served by the hub at /agents/ (flag runtime.fleet): one interface for every
@@ -233,13 +234,7 @@ func (s *Service) workspacePage(w http.ResponseWriter, r *http.Request, u store.
 	frameHeaders(h)
 	name := strings.TrimPrefix(path.Clean("/"+rest), "/")
 	if name != "" && name != "index.html" {
-		if st, err := fs.Stat(s.web, name); err == nil && st.Mode().IsRegular() {
-			if strings.HasPrefix(name, "assets/") {
-				h.Set("Cache-Control", "public, max-age=31536000, immutable")
-			} else {
-				h.Set("Cache-Control", "no-cache")
-			}
-			http.ServeFileFS(w, r, s.web, name)
+		if s.static.Serve(w, r, s.web, name) {
 			return
 		}
 		// An app's page carries its id, and ids are dotted (harnessly.cashback): not a file.
@@ -255,10 +250,7 @@ func (s *Service) workspacePage(w http.ResponseWriter, r *http.Request, u store.
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-cache")
-	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		_, _ = w.Write(raw)
-	}
+	webstatic.WriteBody(w, r, raw, nil)
 }
 
 // workspaceIndex is index.html with the hub's base, the workspace's API prefix and the home machine's settings.

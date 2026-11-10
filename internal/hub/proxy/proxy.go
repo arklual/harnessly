@@ -35,6 +35,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/vaultsvc"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
+	"github.com/ly-solutions/harnessly/internal/webstatic"
 )
 
 const (
@@ -98,6 +99,8 @@ type Service struct {
 	design  Interceptor
 	gate    FeatureGate
 	web     fs.FS
+	// static keeps the tags and gzipped copies of the workspace page's files.
+	static  webstatic.Cache
 	history bool
 	uploads Uploads
 	vault   *vaultsvc.Service

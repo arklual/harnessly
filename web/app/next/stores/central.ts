@@ -3,12 +3,13 @@
 // copy never overrides it.
 import { batch, createStore, useStore } from '@/next/core/store';
 import { gatewayPath } from '@/next/core/net/machine';
-import { getPage, type PageOutcome } from '@/next/core/net/http';
+import { getPage, getPageIfChanged, type PageOutcome } from '@/next/core/net/http';
 import { connectionStore } from '@/next/stores/connection';
 import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
 import {
   parseCentral,
   type CentralChat,
+  type CentralList,
   type Conversation,
   type MachineId,
   type Ms,
@@ -69,10 +70,36 @@ export const asOffline = (c: Conversation): Conversation => ({
   gate: null,
 });
 
-export async function refreshCentral(): Promise<void> {
-  const res = await getPage(gatewayPath('/history/conversations'), parseCentral.list, TIMEOUT_MS);
+/** The list as the cluster last gave it, with its entity tag: an answer that nothing changed carries no body. */
+let held: { tag: string; value: CentralList } | null = null;
+
+/** Forgets the held list: the next request asks for the whole one. */
+export function forgetCentralList(): void {
+  held = null;
+}
+
+/**
+ * Asks the cluster for the list, naming the one held. A list that has not changed is not applied again, unless
+ * `remerge`: what the list is merged with on the page (the links) has changed, so the held one is merged anew.
+ */
+export async function refreshCentral(remerge = false): Promise<void> {
+  const res = await getPageIfChanged(
+    gatewayPath('/history/conversations'),
+    parseCentral.list,
+    TIMEOUT_MS,
+    held?.tag ?? null,
+  );
+  if ('same' in res) {
+    if (remerge && held) applyCentral(held.value);
+    return;
+  }
   if (!('ok' in res)) return;
-  const { enabled, machines, conversations, moved = [], others = [] } = res.value;
+  held = res.tag ? { tag: res.tag, value: res.value } : null;
+  applyCentral(res.value);
+}
+
+function applyCentral(list: CentralList): void {
+  const { enabled, machines, conversations, moved = [], others = [] } = list;
   // #57: the machines the person administers are named and stated, but only the person's own are `on`.
   const named = [...machines, ...others];
   const off = new Set(named.filter((m) => m.state === 'offline').map((m) => m.id));
