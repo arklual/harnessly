@@ -91,8 +91,7 @@ type MigrationStatus struct {
 	Pending  int64 `json:"pending"`
 	Failed   int64 `json:"failed"`
 	Skipped  int64 `json:"skipped"`
-	// Retrying is how many failed objects will be tried again: asked by a person, or a transient failure (MIG-PUT,
-	// MIG-VERIFY, MIG-SESSION) in its first attempts.
+	// Retrying is how many failed objects a person asked to try again that the machine has not tried yet.
 	Retrying   int64  `json:"retrying,omitempty"`
 	StartedAt  string `json:"startedAt,omitempty"`
 	ChangedAt  string `json:"changedAt,omitempty"`
