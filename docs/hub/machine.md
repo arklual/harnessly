@@ -470,7 +470,7 @@ Both installers (`install.sh` for a single machine, the hub's `/install` for a h
 | `--check` | Looks and changes nothing: the system, curl/tar, tmux and git, free disk, the port, the service manager, Docker, and whether the network works. A failure says what to give: `--ca-file` for a company CA, `--proxy` or `--mirror` for a closed network, `--offline` for none |
 | `--ca-file FILE` | The company CA. Every component gets `SSL_CERT_FILE`, `NODE_EXTRA_CA_CERTS`, `CURL_CA_BUNDLE`, `GIT_SSL_CAINFO` and `REQUESTS_CA_BUNDLE`; the container profile mounts the file read-only |
 | `--proxy URL`, `--no-proxy LIST` | `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` for every component. `127.0.0.1`, `localhost` and `::1` (and the hub's host) always go direct |
-| `--mirror URL` | Release files from `URL/vX.Y.Z/…` (and `URL/latest.txt`) instead of github.com. `--npm-registry` and `--pip-index` set the package sources |
+| `--mirror URL` | Release files from `URL/vX.Y.Z/…` (and `URL/latest.txt`, `URL/stable.json` for the [stable channel](../self-host/update-channels.md)) instead of github.com. `--npm-registry` and `--pip-index` set the package sources |
 | `--offline DIR` | Nothing is downloaded: the programs come from `DIR` (see below) |
 | `--docker external\|own\|auto` | Hub installer, container profile. `external` uses only a daemon that already runs; `own` and `auto` start a private `dockerd` under `~/.harnessly/docker` when none runs (root and `dockerd` are needed). A daemon that runs is never touched |
 | `--log FILE` | The step journal; by default `install.log` in the data folder (`~/.harnessly`) |
