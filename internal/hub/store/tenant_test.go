@@ -11,7 +11,7 @@ import (
 var noSpace = map[string]string{
 	// The installation itself.
 	"schema_migrations": "installation", "rollout_switches": "installation", "currency_rates": "installation", "prices": "installation",
-	"auth_challenges": "installation", "auth_events": "installation", "ingest_cursors": "installation",
+	"auth_challenges": "installation", "auth_events": "installation", "ingest_cursors": "installation", "job_leases": "installation",
 	// A person, in whatever space they are.
 	"users": "person", "identities": "person", "passkeys": "person", "sessions": "person", "person_settings": "person",
 	"env_person_group": "person", "env_person_off": "person", "role_grants": "person",

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func env(m map[string]string) func(string) (string, bool) {
@@ -819,6 +820,29 @@ func TestQuotas(t *testing.T) {
 			if _, err := Load(env(m)); err == nil || !strings.Contains(err.Error(), name) {
 				t.Errorf("%s=%q: %v", name, v, err)
 			}
+		}
+	}
+}
+
+func TestHistoryDeletedKeep(t *testing.T) {
+	base := map[string]string{"HUB_PUBLIC_URL": "https://hub.example.com", "HUB_SMTP_URL": "smtp://mail.example.com"}
+	for value, want := range map[string]time.Duration{"": 30 * 24 * time.Hour, "7": 7 * 24 * time.Hour, "90": 90 * 24 * time.Hour, "0": 0} {
+		vars := map[string]string{"HUB_HISTORY_DELETED_DAYS": value}
+		for k, v := range base {
+			vars[k] = v
+		}
+		c, err := Load(env(vars))
+		if err != nil || c.HistoryDeletedKeep != want {
+			t.Errorf("HUB_HISTORY_DELETED_DAYS=%q: %v %v, want %v", value, c.HistoryDeletedKeep, err, want)
+		}
+	}
+	for _, value := range []string{"-1", "a month", "1.5", "1", "6"} {
+		vars := map[string]string{"HUB_HISTORY_DELETED_DAYS": value}
+		for k, v := range base {
+			vars[k] = v
+		}
+		if _, err := Load(env(vars)); err == nil {
+			t.Errorf("HUB_HISTORY_DELETED_DAYS=%q was taken", value)
 		}
 	}
 }

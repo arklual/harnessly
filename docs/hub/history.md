@@ -24,6 +24,24 @@ Nothing is sent before the hub's `history.start`. The owner of what a machine se
 never anything a frame says. `HUB_HISTORY=off` switches it off: the hub subscribes to nothing and the workspace asks the
 home machine, as before.
 
+## A chat deleted on its machine
+
+The machine owns its chats and the hub's rows are a copy ([data-owners.md](data-owners.md)). When a chat is deleted on
+the machine, the runtime's `conversation_removed` marks the copy (`history_conversations.deleted_at`): the chat leaves
+the list, the feed and the search at once, and its rows stay for `HUB_HISTORY_DELETED_DAYS` (30 by default; `0` keeps
+them for good). After that a background sweep removes the chat's entries and turns, then its row and the cursor of its
+channel. A chat that is not marked is never touched, and a chat the machine sends again loses the mark.
+
+The sweep is gentle on purpose, the first pass over an old database included: a statement removes at most 500 rows,
+statements are 200 ms apart, and a pass stops at 20 000 rows or 50 chats; passes are ten minutes apart, the first one
+two minutes after the start. With several replicas one of them holds the job (`job_leases`, the lease outlives the
+time between passes) and the others skip their passes until it stops coming. `harnessly_hub_history_chats_purged_total`,
+`harnessly_hub_history_rows_purged_total` and `harnessly_hub_history_purge_errors_total` show it.
+
+The mark comes only from the live event. A delete the hub never got as an event (the runtime restarted before the hub
+had read its `convs` channel that far) leaves the copy unmarked and listed until the chat list is reconciled; that
+reconciliation is not built yet.
+
 ## A machine the hub only observes
 
 A machine run by a closed cluster is linked to the hub as an observer and keeps handing its chats to the cluster. The

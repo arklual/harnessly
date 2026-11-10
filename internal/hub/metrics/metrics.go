@@ -45,6 +45,9 @@ var (
 	UsageQuarantined Counter
 	// AutomationsRequeued is the automation runs put back in the queue: their start did not finish in time or failed.
 	AutomationsRequeued Counter
+	// HistoryChatsPurged is the copies of chats deleted on their machines that this replica removed after their term;
+	// HistoryRowsPurged the turns and entries removed with them; HistoryPurgeErrors the passes that failed.
+	HistoryChatsPurged, HistoryRowsPurged, HistoryPurgeErrors Counter
 )
 
 // CountErrorCode counts an answered error by its code; codes the hub does not count are ignored.
@@ -192,6 +195,9 @@ func Write(out io.Writer, collectors ...Collector) error {
 	w.Counter("events_relay_received_total", "Events taken from the other replicas.", float64(EventsRelayReceived.Value()))
 	w.Counter("usage_quarantined_total", "Records of machines' spend the hub could not read and set aside.", float64(UsageQuarantined.Value()))
 	w.Counter("automation_runs_requeued_total", "Automation runs put back in the queue because their start did not finish.", float64(AutomationsRequeued.Value()))
+	w.Counter("history_chats_purged_total", "Copies of chats deleted on their machines removed after their term.", float64(HistoryChatsPurged.Value()))
+	w.Counter("history_rows_purged_total", "Turns and entries removed with the copies of deleted chats.", float64(HistoryRowsPurged.Value()))
+	w.Counter("history_purge_errors_total", "Passes of the removal of deleted chats that failed.", float64(HistoryPurgeErrors.Value()))
 	for g := range httpRequests {
 		for c := range httpRequests[g] {
 			w.Counter("http_requests_total", "Requests answered, by the group of the route and the class of the status.",

@@ -131,6 +131,8 @@ type Hub struct {
 	Ingest *ingest.Service
 	// History keeps the people's chats (HUB_HISTORY); nil when it is off.
 	History *history.Service
+	// historySweep removes the copies of chats deleted on their machines after their term; nil: nothing is removed.
+	historySweep *history.Sweeper
 	// Limits sends the machines their limit lists; nil while HUB_LIMITS_ENFORCE=off.
 	Limits *limits.Pusher
 	// EnvPush sends the machines their environment lists; nil without a feature on.
@@ -388,6 +390,9 @@ func New(o Options) (*Hub, error) {
 	if cfg.History {
 		h.History = history.New(history.Deps{DB: db, Reg: h.Registry, Log: log, Now: o.Now})
 		historySink = h.History
+		if cfg.HistoryDeletedKeep > 0 {
+			h.historySweep = history.NewSweeper(history.SweepDeps{DB: db, Log: log, Now: o.Now, Keep: cfg.HistoryDeletedKeep})
+		}
 	}
 	h.Machines = machines.New(machines.Deps{
 		Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Limiter: o.Limiter, Log: log, Now: o.Now,
@@ -699,6 +704,10 @@ func (h *Hub) Run(ctx context.Context) {
 	safego.Go("outbox chats", func() { h.Proxy.RunOutboxChats(ctx) })
 	// comments not yet handed to their conversations
 	safego.Go("docs", func() { h.Docs.Run(ctx) })
+	if h.historySweep != nil {
+		// the copies of chats deleted on their machines, removed after their term (HUB_HISTORY_DELETED_DAYS)
+		safego.Go("history sweep", func() { h.historySweep.Run(ctx) })
+	}
 	// queued automation runs, started on their owners' machines (HUB_AUTOMATIONS)
 	safego.Go("automations", func() { h.Automations.Run(ctx) })
 	if h.Ext != nil {
