@@ -468,8 +468,7 @@ describe('a stale queued row of a message that was delivered', () => {
 
 describe('what the page remembers of its commands', () => {
   it('forgets a command ten minutes after it ended; one still on its way and a recent one stay', async () => {
-    const { rt, m } = await openChat();
-    rt.handlers.set('conversation.rename', () => ({ r: 'accepted', ch: 'convs', seq: 0 }));
+    const { m } = await openChat();
     const old = runCommand(m, 'conversation.rename', { id: CONV, title: 'Раз' });
     expect((await finish(old)).k).toBe('done');
     expect(opsStore.get(old.opId)?.k).toBe('done');

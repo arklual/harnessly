@@ -12,7 +12,7 @@ const SERVER_TTL_MS = 60_000;
 const host = (visible = true, focused = true) => {
   const state = { visible, focused };
   const win = new EventTarget();
-  const doc = new EventTarget() as IVisibilityHost['document'];
+  const doc = new EventTarget() as unknown as EventTarget & IVisibilityHost['document'];
   Object.defineProperty(doc, 'visibilityState', { get: () => (state.visible ? 'visible' : 'hidden') });
   Object.defineProperty(doc, 'hasFocus', { value: () => state.focused });
   return { state, window: win, document: doc };

@@ -219,11 +219,11 @@ describe('drafts on the machine', () => {
     const { writes } = await start();
     setDraftText(CONV, 'ухожу');
     flushDrafts();
-    await settle();
+    await vi.advanceTimersByTimeAsync(50);
     expect(writes.map((w) => w.text)).toEqual(['ухожу']);
     setDraftText(CONV, 'ухожу совсем');
     flushDrafts();
-    await settle();
+    await vi.advanceTimersByTimeAsync(50);
     expect(writes.map((w) => w.text)).toEqual(['ухожу', 'ухожу совсем']);
   });
 

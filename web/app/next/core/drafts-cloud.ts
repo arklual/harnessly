@@ -257,11 +257,13 @@ export function applyRemoteDraft(machine: MachineId, d: Draft): void {
 
 /** The machine's drafts from its convs snapshot; then every field of it that changed here goes out. */
 export function applyRemoteDrafts(machine: MachineId, list: readonly Draft[]): void {
+  const waited = [...states].filter(([, st]) => st.behind).map(([k]) => k);
   for (const d of list) applyRemoteDraft(machine, d);
   const rebased = rebase(machine, list);
   resync(machine);
   // A field that waited for the machine has waited long enough: it goes now.
-  for (const k of rebased) if (nextWrite(fieldNow(k), draftBaseStore.get(k))) schedule(k, 0);
+  for (const k of new Set([...waited, ...rebased]))
+    if (!stateOf(k).behind && nextWrite(fieldNow(k), draftBaseStore.get(k))) schedule(k, 0);
 }
 
 /**
