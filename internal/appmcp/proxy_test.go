@@ -373,30 +373,117 @@ func TestRuntimeAwayIsSaidInWords(t *testing.T) {
 	a.quiet(200 * time.Millisecond)
 }
 
-// A call the runtime took and did not answer (it restarted meanwhile) is not sent again: the agent is told its result
-// is unknown.
-func TestLostCallIsNotRepeated(t *testing.T) {
-	var calls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls.Add(1)
-		_, _ = io.ReadAll(r.Body)
-		conn, _, err := w.(http.Hijacker).Hijack()
-		if err == nil {
+// dropper is a runtime that takes the first drops tool calls and ends their connections with no answer, as a runtime
+// that restarts under a call does; keys says whether it knows the calls' keys.
+type dropper struct {
+	mu     sync.Mutex
+	drops  int
+	keys   bool
+	calls  []http.Header
+	probes int
+}
+
+func (d *dropper) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	raw, _ := io.ReadAll(r.Body)
+	var req struct {
+		ID     any    `json:"id"`
+		Method string `json:"method"`
+	}
+	_ = json.Unmarshal(raw, &req)
+	d.mu.Lock()
+	drop := false
+	if req.Method == "tools/call" {
+		d.calls = append(d.calls, r.Header.Clone())
+		drop = len(d.calls) <= d.drops
+	} else {
+		d.probes++
+	}
+	keys := d.keys
+	d.mu.Unlock()
+	if drop {
+		if conn, _, err := w.(http.Hijacker).Hijack(); err == nil {
 			_ = conn.Close()
 		}
-	}))
+		return
+	}
+	if keys {
+		w.Header().Set(KeysHeader, "1")
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": map[string]any{"echo": req.Method}})
+}
+
+const toolCall = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"x"}}`
+
+// A call the runtime took and did not answer (it restarted meanwhile) is made again with the same key, marked as a
+// repeat, once the runtime that is back says it knows the keys: the runtime finds the command and runs nothing twice.
+func TestLostCallIsRepeatedWithItsKey(t *testing.T) {
+	d := &dropper{drops: 1, keys: true}
+	srv := httptest.NewServer(d)
 	defer srv.Close()
 	p := proxyTo(srv.URL)
-	p.Wait = time.Second
+	p.Wait = 2 * time.Second
 	a := start(t, p)
-	a.send(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"x"}}`)
+	a.send(toolCall)
 	got := a.next()
-	res, _ := got["result"].(map[string]any)
-	if res == nil || res["isError"] != true || !strings.Contains(res["content"].([]any)[0].(map[string]any)["text"].(string), "may or may not have been done") {
+	if res, _ := got["result"].(map[string]any); res == nil || res["echo"] != "tools/call" {
 		t.Fatalf("answer: %v", got)
 	}
-	if n := calls.Load(); n != 1 {
-		t.Fatalf("the call was sent %d times", n)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.calls) != 2 || d.probes != 1 {
+		t.Fatalf("calls %d, probes %d", len(d.calls), d.probes)
+	}
+	key := d.calls[0].Get(KeyHeader)
+	if len(key) != 32 || d.calls[1].Get(KeyHeader) != key || d.calls[0].Get(RepeatHeader) != "" || d.calls[1].Get(RepeatHeader) != "1" {
+		t.Fatalf("headers: %v / %v", d.calls[0], d.calls[1])
+	}
+}
+
+// Two calls have two keys.
+func TestEveryCallHasItsOwnKey(t *testing.T) {
+	d := &dropper{keys: true}
+	srv := httptest.NewServer(d)
+	defer srv.Close()
+	a := start(t, proxyTo(srv.URL))
+	a.send(toolCall)
+	a.next()
+	a.send(toolCall)
+	a.next()
+	a.send(`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`)
+	a.next()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.calls) != 2 || d.calls[0].Get(KeyHeader) == d.calls[1].Get(KeyHeader) || d.probes != 1 {
+		t.Fatalf("calls: %v, others %d", d.calls, d.probes)
+	}
+}
+
+// A runtime that does not know the keys (an older one) is not asked twice: the agent is told the call's result is
+// unknown. So is it when the runtime does not come back within the wait.
+func TestLostCallIsNotRepeatedWithoutKeys(t *testing.T) {
+	for _, d := range []*dropper{{drops: 1, keys: false}, {drops: 1000, keys: true}} {
+		srv := httptest.NewServer(d)
+		p := proxyTo(srv.URL)
+		p.Wait = 300 * time.Millisecond
+		a := start(t, p)
+		a.send(toolCall)
+		got := a.next()
+		res, _ := got["result"].(map[string]any)
+		if res == nil || res["isError"] != true || !strings.Contains(res["content"].([]any)[0].(map[string]any)["text"].(string), "may or may not have been done") {
+			t.Fatalf("answer: %v", got)
+		}
+		d.mu.Lock()
+		if !d.keys && len(d.calls) != 1 {
+			t.Fatalf("the call was sent %d times to a runtime that knows no keys", len(d.calls))
+		}
+		for _, h := range d.calls[1:] {
+			if h.Get(RepeatHeader) != "1" {
+				t.Fatalf("a repeat without its mark: %v", h)
+			}
+		}
+		d.mu.Unlock()
+		srv.Close()
 	}
 }
 

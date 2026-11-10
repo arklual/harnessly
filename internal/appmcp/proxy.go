@@ -14,6 +14,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +32,17 @@ import (
 const (
 	EnvURL     = "HARNESSLY_APP_MCP_URL"
 	EnvHeaders = "HARNESSLY_APP_MCP_HEADERS"
+)
+
+// The headers of a tool call's idempotency (HRN-1117). The proxy gives every tools/call a key of its own (KeyHeader).
+// The runtime keeps a window's command under that key, so the same call made again finds its command and its answer
+// and makes no second one. A call is made again only when its answer was lost with the connection (the runtime
+// restarted), only to a runtime that says it knows the keys (KeysHeader on its answers), and marked RepeatHeader: the
+// runtime then runs nothing a second time, it answers from its journal or says the answer is lost.
+const (
+	KeyHeader    = "X-Harnessly-Call-Key"
+	RepeatHeader = "X-Harnessly-Call-Repeat"
+	KeysHeader   = "X-Harnessly-Call-Keys"
 )
 
 // Command is the harnessly subcommand that runs the proxy.
@@ -154,7 +167,13 @@ func (e envelope) asks() bool { return len(e.ID) > 0 && string(e.ID) != "null" &
 func (p *Proxy) handle(ctx context.Context, msg []byte, wg *sync.WaitGroup) {
 	var env envelope
 	_ = json.Unmarshal(msg, &env)
-	answers, err := p.post(ctx, msg)
+	key := ""
+	if env.Method == "tools/call" && env.asks() {
+		raw := make([]byte, 16)
+		_, _ = rand.Read(raw)
+		key = hex.EncodeToString(raw)
+	}
+	answers, err := p.post(ctx, msg, key)
 	if ctx.Err() != nil {
 		return
 	}
@@ -195,34 +214,77 @@ func (e errAway) Error() string {
 type errLost struct{ err error }
 
 func (e errLost) Error() string {
+	if inner, ok := e.err.(errLost); ok {
+		return inner.Error()
+	}
 	return fmt.Sprintf("harnessly's runtime restarted while this call was running (%v), so its answer is lost and the "+
 		"call may or may not have been done. Check what it changed before repeating it.", e.err)
 }
 
+// The ways one try of a request ends without an answer.
+const (
+	tryFailed  = iota // an answer that is a refusal: asking again changes nothing
+	tryNotSent        // the request did not reach the runtime: asking again repeats nothing
+	tryLost           // the request reached the runtime and the connection ended before the answer
+)
+
 // post sends one message and returns the JSON-RPC messages of the answer (none for a notification). A runtime that
-// cannot be reached, or answers 502-504 as a gate in front of a starting one does, is asked again until Wait is over;
-// a request that was sent and then lost is not sent twice: a tool call may not be repeatable.
-func (p *Proxy) post(ctx context.Context, msg []byte) ([][]byte, error) {
+// cannot be reached, or answers 502-504 as a gate in front of a starting one does, is asked again until Wait is over.
+// A request that was sent and then lost is not sent twice as it is: a tool call may not be repeatable. A tool call
+// (key is its idempotency key) is made again marked as a repeat, when the runtime that came back knows the keys.
+func (p *Proxy) post(ctx context.Context, msg []byte, key string) ([][]byte, error) {
 	wait, retry := orDefault(p.Wait, DefaultWait), orDefault(p.Retry, DefaultRetry)
 	start := time.Now()
+	var lost error
 	for {
-		answers, again, err := p.postOnce(ctx, msg)
+		how := tryNotSent
+		var err error
+		var answers [][]byte
+		if lost != nil {
+			// The first try may have run: only a runtime that knows the keys is asked again.
+			var knows bool
+			if knows, how, err = p.knowsKeys(ctx); err == nil && !knows {
+				return nil, errLost{lost}
+			}
+		}
 		if err == nil {
-			return answers, nil
+			if answers, _, how, err = p.postOnce(ctx, msg, key, lost != nil); err == nil {
+				return answers, nil
+			}
 		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if !again {
+		switch {
+		case how == tryFailed:
 			return nil, err
+		case how == tryLost && key == "":
+			return nil, err
+		case how == tryLost && lost == nil:
+			// The runtime went away under the call: the wait for it starts now.
+			lost, start = err, time.Now()
 		}
 		if time.Since(start)+retry > wait {
+			if lost != nil {
+				return nil, errLost{lost}
+			}
 			return nil, errAway{waited: time.Since(start), last: err}
 		}
 		if !sleep(ctx, retry) {
 			return nil, ctx.Err()
 		}
 	}
+}
+
+var probe = []byte(`{"jsonrpc":"2.0","id":"harnessly-app-mcp","method":"ping"}`)
+
+// knowsKeys asks the runtime that is there now whether it keeps tool calls by their keys.
+func (p *Proxy) knowsKeys(ctx context.Context) (bool, int, error) {
+	_, header, how, err := p.postOnce(ctx, probe, "", false)
+	if err != nil {
+		return false, how, err
+	}
+	return header.Get(KeysHeader) != "", tryFailed, nil
 }
 
 func (p *Proxy) request(ctx context.Context, method string, body []byte) (*http.Request, error) {
@@ -246,45 +308,52 @@ func (p *Proxy) request(ctx context.Context, method string, body []byte) (*http.
 	return req, nil
 }
 
-func (p *Proxy) postOnce(ctx context.Context, msg []byte) (answers [][]byte, again bool, err error) {
+func (p *Proxy) postOnce(ctx context.Context, msg []byte, key string, repeat bool) (answers [][]byte, header http.Header, how int, err error) {
 	req, err := p.request(ctx, http.MethodPost, msg)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, tryFailed, err
+	}
+	if key != "" {
+		req.Header.Set(KeyHeader, key)
+		if repeat {
+			req.Header.Set(RepeatHeader, "1")
+		}
 	}
 	res, err := p.client().Do(req)
 	if err != nil {
 		if notSent(err) {
-			return nil, true, err
+			return nil, nil, tryNotSent, err
 		}
-		return nil, false, errLost{err}
+		return nil, nil, tryLost, errLost{err}
 	}
 	defer res.Body.Close()
+	header = res.Header
 	switch {
 	case res.StatusCode == http.StatusBadGateway || res.StatusCode == http.StatusServiceUnavailable || res.StatusCode == http.StatusGatewayTimeout:
-		return nil, true, fmt.Errorf("the runtime answered %d", res.StatusCode)
+		return nil, header, tryNotSent, fmt.Errorf("the runtime answered %d", res.StatusCode)
 	case res.StatusCode == http.StatusAccepted || res.StatusCode == http.StatusNoContent:
-		return nil, false, nil
+		return nil, header, tryFailed, nil
 	}
 	if strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream") {
 		err := readEvents(res.Body, func(data []byte) { answers = append(answers, data) })
 		if len(answers) == 0 && err != nil {
-			return nil, false, errLost{err}
+			return nil, header, tryLost, errLost{err}
 		}
-		return answers, false, nil
+		return answers, header, tryFailed, nil
 	}
 	body, err := io.ReadAll(res.Body)
 	if err != nil {
-		return nil, false, errLost{err}
+		return nil, header, tryLost, errLost{err}
 	}
 	var line bytes.Buffer
 	if json.Compact(&line, body) != nil {
 		// Not JSON-RPC: a refusal of the runtime's gate (403 with its own body), which the agent reads as words.
-		return nil, false, fmt.Errorf("the runtime answered %d: %s", res.StatusCode, clip(string(bytes.TrimSpace(body)), 300))
+		return nil, header, tryFailed, fmt.Errorf("the runtime answered %d: %s", res.StatusCode, clip(string(bytes.TrimSpace(body)), 300))
 	}
 	if res.StatusCode >= 400 && !bytes.Contains(line.Bytes(), []byte(`"jsonrpc"`)) {
-		return nil, false, fmt.Errorf("the runtime answered %d: %s", res.StatusCode, clip(line.String(), 300))
+		return nil, header, tryFailed, fmt.Errorf("the runtime answered %d: %s", res.StatusCode, clip(line.String(), 300))
 	}
-	return [][]byte{line.Bytes()}, false, nil
+	return [][]byte{line.Bytes()}, header, tryFailed, nil
 }
 
 // notSent: the request never left this process (nothing listens, the dial timed out), so asking again repeats nothing.

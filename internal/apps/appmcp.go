@@ -161,6 +161,10 @@ func (a AppMCP) Has(name string) bool {
 }
 
 func (a AppMCP) Call(ctx context.Context, name string, args *jsvalue.Object) *jsvalue.Object {
+	// A call repeated after its answer was lost is not sent to the app's server a second time (HRN-1117).
+	if CallRepeats(ctx) {
+		return refuse(LostCall)
+	}
 	t, ok := a.find(ctx, name)
 	if !ok || a.CallServer == nil {
 		return mcpserver.TextResult("refused: the tool "+name+" is not offered in this chat (its app is off, or its server did not list it)", true)
