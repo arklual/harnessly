@@ -41,6 +41,9 @@ type KitSeal struct {
 	Schema int             `json:"schema"`
 	Files  []KitSealedFile `json:"files"`
 	SHA256 string          `json:"sha256"`
+	// Legacy: the version was on the machine before seals existed (HRN-1029: a kit that was there before kits were shared
+	// opens to the team for viewing, once, when its owner's machine puts it in the room).
+	Legacy bool `json:"legacy,omitempty"`
 }
 
 // NewKitSeal builds a seal over files (sorted by path here).

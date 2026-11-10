@@ -112,11 +112,14 @@ func sealHash(p string) (string, int64, error) {
 }
 
 // WriteSeal seals the version in root.
-func WriteSeal(id, version, root string) error {
+func WriteSeal(id, version, root string) error { return writeSeal(id, version, root, false) }
+
+func writeSeal(id, version, root string, legacy bool) error {
 	seal, err := BuildSeal(id, version, root)
 	if err != nil {
 		return err
 	}
+	seal.Legacy = legacy
 	raw, _ := json.MarshalIndent(seal, "", " ")
 	tmp := filepath.Join(root, "."+SealFile+".tmp")
 	if err := os.WriteFile(tmp, append(raw, '\n'), 0o644); err != nil {
@@ -141,7 +144,7 @@ func SealLegacy(dir string) (int, error) {
 			if _, err := os.Stat(filepath.Join(root, SealFile)); err == nil {
 				continue
 			}
-			if err := WriteSeal(k.ID, v.Version, root); err != nil {
+			if err := writeSeal(k.ID, v.Version, root, true); err != nil {
 				return n, err
 			}
 			n++

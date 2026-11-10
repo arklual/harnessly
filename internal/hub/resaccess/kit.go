@@ -128,3 +128,28 @@ func (s *Service) KitView(ctx context.Context, spaceID, email string) (map[strin
 	}
 	return out, nil
 }
+
+// OpenLegacyKit lets the team view a kit its owner has just claimed and not shared: nothing has been granted, the team
+// level is still «none». A kit that was shared in any way is left as the owner made it.
+func (s *Service) OpenLegacyKit(ctx context.Context, spaceID, kit, email string) error {
+	ref := KitRef(spaceID, kit)
+	email = normEmail(email)
+	return s.write(ctx, func(t *txn) error {
+		r, err := t.stored(ref, true)
+		if err != nil || r == nil || r.Owner != email || r.TeamLevel != levelNone {
+			return err
+		}
+		var n int
+		if err := t.q.QueryRow(t.ctx, `SELECT COUNT(*) FROM resource_access_people WHERE kind = ? AND id = ?`, ref.Kind, ref.ID).Scan(&n); err != nil || n > 0 {
+			return err
+		}
+		if err := t.q.QueryRow(t.ctx, `SELECT COUNT(*) FROM resource_access_teams WHERE kind = ? AND id = ?`, ref.Kind, ref.ID).Scan(&n); err != nil || n > 0 {
+			return err
+		}
+		var logged int
+		if err := t.q.QueryRow(t.ctx, `SELECT COUNT(*) FROM resource_access_log WHERE kind = ? AND id = ? AND action <> 'claim'`, ref.Kind, ref.ID).Scan(&logged); err != nil || logged > 0 {
+			return err // the owner has already changed something: it is theirs now
+		}
+		return t.setTeam(ref, email, roleView)
+	})
+}
