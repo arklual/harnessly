@@ -82,12 +82,7 @@ func (t *txn) legacy(ref Ref) (resource, []member, []teamGrant, error) {
 	case KindDoc:
 		var level string
 		err := t.q.QueryRow(t.ctx, `SELECT owner_email, owner_name, team_level, title FROM doc_meta WHERE slug = ?`, ref.ID).Scan(&r.Owner, &r.OwnerName, &level, &r.Title)
-		if errors.Is(err, sql.ErrNoRows) {
-			// A document nobody recorded has no owner and no team to be open to.
-			r.TeamLevel = levelNone
-			return r, nil, nil, nil
-		}
-		if err != nil {
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return r, nil, nil, err
 		}
 		if err == nil && teamLevels[level] {

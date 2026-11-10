@@ -217,6 +217,7 @@ func (s *Service) Deliver(commentID string) {
 
 // Run tries the comments not yet handed over again every minute until ctx ends, and gives up on those older than a day.
 func (s *Service) Run(ctx context.Context) {
+	s.reportLoose(ctx)
 	if s.links == nil {
 		return
 	}

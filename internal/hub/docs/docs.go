@@ -118,24 +118,28 @@ func (s *Service) notConfigured() map[string]any {
 }
 
 // Who may do what. The owner and the administrators of the installation manage a document; the people of the
-// document's organizations (see circle) get what its team level says. A document the hub never saw (published
-// straight to the documents service) has no owner and no team: it is closed until somebody is given access by name.
+// document's organizations (see circle) get what its team level says. A document the hub never saw (a board, or one
+// published straight to the documents service) has no owner; the people of its organizations may read it. author is
+// who the service says made such a document.
 const (
 	rankManage = 4
 )
 
-func (s *Service) rank(ctx context.Context, slug string, m *meta, p *auth.Principal, c *circle) int {
+func (s *Service) rank(ctx context.Context, slug string, m *meta, author string, p *auth.Principal, c *circle) int {
 	if c == nil {
 		c = s.circleOf(p)
 	}
 	if s.access != nil {
-		return s.accessRank(ctx, slug, m, p, c)
+		return s.accessRank(ctx, slug, m, author, p, c)
 	}
 	if p.Admin || (m != nil && m.OwnerEmail != "" && strings.EqualFold(m.OwnerEmail, p.User.Email)) {
 		return rankManage
 	}
-	if !c.holds(ctx, m) {
+	if !c.holds(ctx, m, author) {
 		return 0
+	}
+	if m == nil {
+		return levelRank[levelView]
 	}
 	return levelRank[m.TeamLevel]
 }

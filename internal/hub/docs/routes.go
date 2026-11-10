@@ -158,12 +158,15 @@ type summary struct {
 	OpenThreads    int     `json:"openThreads"`
 	Unread         int     `json:"unread"`
 	LastActivityAt string  `json:"lastActivityAt"`
+	// author is who the documents or boards service says made it; it places a document the hub has no record of.
+	author string
 }
 
 type board struct {
 	Slug      string `json:"slug"`
 	Title     string `json:"title"`
 	URL       string `json:"url"`
+	Author    string `json:"author"`
 	UpdatedAt any    `json:"updatedAt"`
 }
 
@@ -199,7 +202,7 @@ func (s *Service) contentPath(slug string) string {
 
 func (s *Service) summaries(ctx context.Context, p *auth.Principal, only string) ([]summary, error) {
 	type item struct {
-		slug, kind, title, url, updated string
+		slug, kind, title, url, updated, author string
 	}
 	var items []item
 	arts, err := s.art.list(ctx)
@@ -208,7 +211,7 @@ func (s *Service) summaries(ctx context.Context, p *auth.Principal, only string)
 	}
 	for _, a := range arts {
 		if only == "" || only == a.Slug {
-			items = append(items, item{a.Slug, "artifact", a.Title, s.contentPath(a.Slug), a.UpdatedAt})
+			items = append(items, item{a.Slug, "artifact", a.Title, s.contentPath(a.Slug), a.UpdatedAt, a.Author})
 		}
 	}
 	if bs, err := s.boards(ctx); err != nil {
@@ -216,7 +219,7 @@ func (s *Service) summaries(ctx context.Context, p *auth.Principal, only string)
 	} else {
 		for _, b := range bs {
 			if only == "" || only == b.Slug {
-				items = append(items, item{b.Slug, "board", b.Title, b.URL, timeOf(b.UpdatedAt)})
+				items = append(items, item{b.Slug, "board", b.Title, b.URL, timeOf(b.UpdatedAt), b.Author})
 			}
 		}
 	}
@@ -239,10 +242,10 @@ func (s *Service) summaries(ctx context.Context, p *auth.Principal, only string)
 		if m, ok := metas[it.slug]; ok {
 			mp = &m
 		}
-		if s.rank(ctx, it.slug, mp, p, c) < levelRank[levelView] {
+		if s.rank(ctx, it.slug, mp, it.author, p, c) < levelRank[levelView] {
 			continue
 		}
-		sm := summary{Slug: it.slug, Kind: it.kind, Title: it.title, URL: it.url, OpenThreads: open[it.slug], Unread: unread[it.slug], LastActivityAt: it.updated}
+		sm := summary{author: it.author, Slug: it.slug, Kind: it.kind, Title: it.title, URL: it.url, OpenThreads: open[it.slug], Unread: unread[it.slug], LastActivityAt: it.updated}
 		if mp != nil {
 			sm.Bound = mp.MachineID != ""
 			sm.Owner = &author{Kind: "person", Email: mp.OwnerEmail, Name: firstNonEmpty(mp.OwnerName, mp.OwnerEmail)}
@@ -293,7 +296,22 @@ func (s *Service) open(r *http.Request, p *auth.Principal, need int) (summary, *
 	if err != nil {
 		return summary{}, nil, err
 	}
-	if rank := s.rank(r.Context(), slug, m, p, nil); rank < need {
+	if m == nil {
+		// Who may read a document the hub has no record of depends on its author, whom only the list names; the list
+		// leaves out what the person may not read, so a closed document and a missing one look the same.
+		list, err := s.summaries(r.Context(), p, slug)
+		if err != nil {
+			return summary{}, nil, err
+		}
+		if len(list) == 0 {
+			return summary{}, nil, errNoDoc
+		}
+		if s.rank(r.Context(), slug, nil, list[0].author, p, nil) < need {
+			return summary{}, nil, errNoComment
+		}
+		return list[0], nil, nil
+	}
+	if rank := s.rank(r.Context(), slug, m, "", p, nil); rank < need {
 		if rank < levelRank[levelView] {
 			return summary{}, nil, errNoAccess
 		}
@@ -594,7 +612,7 @@ func (s *Service) source(w http.ResponseWriter, r *http.Request, p *auth.Princip
 	if err != nil {
 		return err
 	}
-	can := s.rank(r.Context(), doc.Slug, m, p, nil) >= levelRank[levelEdit]
+	can := s.rank(r.Context(), doc.Slug, m, doc.author, p, nil) >= levelRank[levelEdit]
 	if doc.Kind == "board" {
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"mode": nil, "markdown": nil, "version": 0, "canEdit": false})
 		return nil

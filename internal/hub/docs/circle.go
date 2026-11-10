@@ -9,8 +9,9 @@ import (
 )
 
 // A document has no space of its own, so whose team it belongs to is read from what the hub does know: the space of
-// the machine that published it, and when there is none, the spaces of its owner. The team level of a document
-// reaches only the people of those organizations; a share by name and a guest link reach whoever they name.
+// the machine that published it, and when there is none, the spaces of its owner or of the author the documents
+// service names. The team level of a document reaches only the people of those organizations; a share by name and a
+// guest link reach whoever they name.
 
 // circle answers, for one signed-in person and one request, whether a document is of their organizations. It keeps
 // what it read.
@@ -19,6 +20,8 @@ type circle struct {
 	p     *auth.Principal
 	mine  map[string]bool
 	homes map[string]map[string]bool
+	// orgs is how many organizations the installation has; 0 until counted, -1 when unknown.
+	orgs int
 }
 
 func (s *Service) circleOf(p *auth.Principal) *circle {
@@ -49,21 +52,10 @@ func (c *circle) ofUser(ctx context.Context, userID string) map[string]bool {
 	return out
 }
 
-// home is the organizations a document belongs to.
-func (c *circle) home(ctx context.Context, m *meta) map[string]bool {
-	if m.MachineID != "" {
-		if h, ok := c.homes["m:"+m.MachineID]; ok {
-			return h
-		}
-		if mc, err := c.s.db.S().MachineByID(ctx, m.MachineID); err == nil && mc.SpaceID != "" {
-			if sp, err := c.s.db.S().SpaceByID(ctx, mc.SpaceID); err == nil {
-				h := map[string]bool{orgKey(sp): true}
-				c.homes["m:"+m.MachineID] = h
-				return h
-			}
-		}
-	}
-	owner := strings.ToLower(strings.TrimSpace(m.OwnerEmail))
+// ofOwner is the organizations of the person with this address; none for an address the hub does not know (a board's
+// author is often a display name).
+func (c *circle) ofOwner(ctx context.Context, email string) map[string]bool {
+	owner := strings.ToLower(strings.TrimSpace(email))
 	if owner == "" {
 		return nil
 	}
@@ -78,18 +70,119 @@ func (c *circle) home(ctx context.Context, m *meta) map[string]bool {
 	return h
 }
 
-// holds reports whether the document is of an organization the person is a member of.
-func (c *circle) holds(ctx context.Context, m *meta) bool {
+// home is the organizations a document belongs to. A document the hub has a record of belongs to the machine's, or
+// else to its owner's; one it has no record of (m is nil: a board, a document published straight to the documents
+// service) to those of the author the service names.
+func (c *circle) home(ctx context.Context, m *meta, author string) map[string]bool {
 	if m == nil {
-		return false
+		return c.ofOwner(ctx, author)
+	}
+	if m.MachineID != "" {
+		if h, ok := c.homes["m:"+m.MachineID]; ok {
+			return h
+		}
+		if mc, err := c.s.db.S().MachineByID(ctx, m.MachineID); err == nil && mc.SpaceID != "" {
+			if sp, err := c.s.db.S().SpaceByID(ctx, mc.SpaceID); err == nil {
+				h := map[string]bool{orgKey(sp): true}
+				c.homes["m:"+m.MachineID] = h
+				return h
+			}
+		}
+	}
+	return c.ofOwner(ctx, m.OwnerEmail)
+}
+
+// single reports whether the installation is one organization (or one space without any): there a document that
+// nothing ties to an organization can only be that organization's.
+func (c *circle) single(ctx context.Context) bool {
+	if c.orgs == 0 {
+		c.orgs = -1
+		var n int
+		err := c.s.db.S().Q().QueryRow(ctx, `SELECT COUNT(DISTINCT COALESCE(NULLIF(org_id, ''), 'space:' || id)) FROM spaces`).Scan(&n)
+		if err != nil {
+			c.s.log.Warn("organizations not counted", "error", err)
+		} else if n > 0 {
+			c.orgs = n
+		}
+	}
+	return c.orgs == 1
+}
+
+// holds reports whether the document is of an organization the person is a member of. A document that nothing ties to
+// an organization is everybody's where there is one organization, and nobody's but its author's where there are more.
+func (c *circle) holds(ctx context.Context, m *meta, author string) bool {
+	if m == nil && author != "" && strings.EqualFold(strings.TrimSpace(author), c.p.User.Email) {
+		return true
 	}
 	if c.mine == nil {
 		c.mine = c.ofUser(ctx, c.p.User.ID)
 	}
-	for k := range c.home(ctx, m) {
+	if len(c.mine) == 0 {
+		return false
+	}
+	home := c.home(ctx, m, author)
+	if len(home) == 0 {
+		return c.single(ctx)
+	}
+	for k := range home {
 		if c.mine[k] {
 			return true
 		}
 	}
 	return false
+}
+
+// reportLoose says once, at the start, how many documents of an installation with several organizations nothing ties
+// to one: they are closed to everybody but their author and the administrators until somebody shares them by name.
+func (s *Service) reportLoose(ctx context.Context) {
+	if !s.Status().Documents {
+		return
+	}
+	c := s.circleOf(nil)
+	if c.single(ctx) || c.orgs < 0 {
+		return
+	}
+	type item struct{ slug, author string }
+	var items []item
+	arts, err := s.art.list(ctx)
+	if err != nil {
+		s.log.Warn("documents not listed at the start", "error", err)
+		return
+	}
+	for _, a := range arts {
+		items = append(items, item{a.Slug, a.Author})
+	}
+	if bs, err := s.boards(ctx); err == nil {
+		for _, b := range bs {
+			items = append(items, item{b.Slug, b.Author})
+		}
+	}
+	slugs := make([]string, len(items))
+	for i, it := range items {
+		slugs[i] = it.slug
+	}
+	metas, err := s.metas(ctx, slugs)
+	if err != nil {
+		s.log.Warn("documents not read at the start", "error", err)
+		return
+	}
+	var loose []string
+	for _, it := range items {
+		var mp *meta
+		if m, ok := metas[it.slug]; ok {
+			mp = &m
+		}
+		if len(c.home(ctx, mp, it.author)) == 0 {
+			loose = append(loose, it.slug)
+		}
+	}
+	if len(loose) == 0 {
+		return
+	}
+	shown := loose
+	if len(shown) > 50 {
+		shown = shown[:50]
+	}
+	s.log.Warn("documents and boards that belong to no organization are closed to everybody but their author and the administrators: share them by name",
+		"count", len(loose), "slugs", strings.Join(shown, " "))
 }
