@@ -180,8 +180,13 @@ func exerciseOrgs(t *testing.T, db *DB) {
 }
 
 // TestMigrationsAreAdditive guards what lets the previous binary run on a migrated database: from 0004 on a migration
-// only creates tables and indexes and adds nullable columns.
+// only creates tables and indexes and adds nullable columns. A migration that also moves data is listed in moves with
+// the statements it may run: each of them leaves what the previous binary reads as it was.
 func TestMigrationsAreAdditive(t *testing.T) {
+	moves := map[string]*regexp.Regexp{
+		// Fills the column the migration adds.
+		"0046_resource_space.sql": regexp.MustCompile(`(?is)^UPDATE \w+ SET space_id = `),
+	}
 	entries, err := migrationFiles.ReadDir("migrations")
 	if err != nil {
 		t.Fatal(err)
@@ -197,6 +202,9 @@ func TestMigrationsAreAdditive(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, stmt := range splitStatements(string(body)) {
+			if move := moves[e.Name()]; move != nil && move.MatchString(stmt) {
+				continue
+			}
 			if !allowed.MatchString(stmt) || notNull.MatchString(stmt) {
 				t.Errorf("%s: not additive: %.80s", e.Name(), stmt)
 			}

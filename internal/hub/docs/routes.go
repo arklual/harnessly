@@ -227,7 +227,7 @@ func (s *Service) summaries(ctx context.Context, p *auth.Principal, only string)
 	for i, it := range items {
 		slugs[i] = it.slug
 	}
-	metas, err := s.metas(ctx, slugs)
+	metas, elsewhere, err := s.metas(ctx, slugs, s.reachOf(p))
 	if err != nil {
 		return nil, err
 	}
@@ -238,6 +238,9 @@ func (s *Service) summaries(ctx context.Context, p *auth.Principal, only string)
 	out := []summary{}
 	c := s.circleOf(p)
 	for _, it := range items {
+		if elsewhere[it.slug] {
+			continue
+		}
 		var mp *meta
 		if m, ok := metas[it.slug]; ok {
 			mp = &m
@@ -292,9 +295,12 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request, p *auth.Principal
 // open finds a document and the person's rank on it.
 func (s *Service) open(r *http.Request, p *auth.Principal, need int) (summary, *meta, error) {
 	slug := r.PathValue("slug")
-	m, err := s.meta(r.Context(), slug)
+	m, elsewhere, err := s.meta(r.Context(), slug, s.reachOf(p))
 	if err != nil {
 		return summary{}, nil, err
+	}
+	if elsewhere {
+		return summary{}, nil, errNoAccess
 	}
 	if m == nil {
 		// Who may read a document the hub has no record of depends on its author, whom only the list names; the list
@@ -630,7 +636,7 @@ func (s *Service) source(w http.ResponseWriter, r *http.Request, p *auth.Princip
 }
 
 func (s *Service) saveSource(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	doc, _, err := s.open(r, p, levelRank[levelEdit])
+	doc, m, err := s.open(r, p, levelRank[levelEdit])
 	if err != nil {
 		return err
 	}
@@ -649,13 +655,15 @@ func (s *Service) saveSource(w http.ResponseWriter, r *http.Request, p *auth.Pri
 	if err != nil {
 		return err
 	}
-	s.touch(r.Context(), doc.Slug)
+	if m != nil {
+		s.touch(r.Context(), m)
+	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"version": out.Version.N})
 	return nil
 }
 
-func (s *Service) touch(ctx context.Context, slug string) {
-	if _, err := s.db.S().Q().Exec(ctx, `UPDATE doc_meta SET updated_at = ? WHERE slug = ?`, s.now().UnixMilli(), slug); err != nil {
+func (s *Service) touch(ctx context.Context, m *meta) {
+	if _, err := s.db.S().Q().Exec(ctx, `UPDATE doc_meta SET updated_at = ? WHERE slug = ? AND COALESCE(space_id, '') = ?`, s.now().UnixMilli(), m.Slug, m.SpaceID); err != nil {
 		s.log.Warn("doc_meta touch failed", "error", err)
 	}
 }

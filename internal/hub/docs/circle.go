@@ -8,9 +8,9 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 )
 
-// A document has no space of its own, so whose team it belongs to is read from what the hub does know: the space of
-// the machine that published it, and when there is none, the spaces of its owner or of the author the documents
-// service names. The team level of a document reaches only the people of those organizations; a share by name and a
+// A document belongs to the space its record names. One whose record names none (it was published before records had
+// a space, and nothing told which) belongs where what the hub does know puts it: the space of the machine that
+// published it, and when there is none, the spaces of its owner or of the author the documents service names. The team level of a document reaches only the people of those organizations; a share by name and a
 // guest link reach whoever they name.
 
 // circle answers, for one signed-in person and one request, whether a document is of their organizations. It keeps
@@ -76,6 +76,18 @@ func (c *circle) ofOwner(ctx context.Context, email string) map[string]bool {
 func (c *circle) home(ctx context.Context, m *meta, author string) map[string]bool {
 	if m == nil {
 		return c.ofOwner(ctx, author)
+	}
+	if m.SpaceID != "" {
+		if h, ok := c.homes["s:"+m.SpaceID]; ok {
+			return h
+		}
+		// A space that is gone keeps its key, which nobody is a member of.
+		h := map[string]bool{"space:" + m.SpaceID: true}
+		if sp, err := c.s.db.S().SpaceByID(ctx, m.SpaceID); err == nil {
+			h = map[string]bool{orgKey(sp): true}
+		}
+		c.homes["s:"+m.SpaceID] = h
+		return h
 	}
 	if m.MachineID != "" {
 		if h, ok := c.homes["m:"+m.MachineID]; ok {
@@ -161,7 +173,7 @@ func (s *Service) reportLoose(ctx context.Context) {
 	for i, it := range items {
 		slugs[i] = it.slug
 	}
-	metas, err := s.metas(ctx, slugs)
+	metas, _, err := s.metas(ctx, slugs, reachAll())
 	if err != nil {
 		s.log.Warn("documents not read at the start", "error", err)
 		return

@@ -20,6 +20,10 @@ A resource is `(kind, id)`: `doc` with the document's slug, `design` with `<mach
 A resource without a row in `resource_access` is open as the kind's own records say (`doc_meta`, `design_*`). The first change by
 a manager writes the row and copies those records (`ensure`), so nothing is lost and old records keep being read.
 
+Every row of the model names the space of its resource (`space_id`, empty for a resource no space is known for), and every
+query reads and writes within it: the rows of one space never answer for a resource of another. A guest link's token is the
+one key that finds a row without its space, and the link then names it.
+
 ## Documents
 
 With the flag on, the document routes ask this model for the person's rank, and these appear under `<platform api>/docs`:

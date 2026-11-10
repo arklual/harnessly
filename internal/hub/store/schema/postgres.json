@@ -1545,10 +1545,24 @@
           "name": "updated_at",
           "type": "bigint",
           "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
         "slug"
+      ],
+      "indexes": [
+        {
+          "name": "doc_meta_space_slug",
+          "unique": true,
+          "columns": [
+            "space_id",
+            "slug"
+          ]
+        }
       ]
     },
     "doc_reads": {
@@ -4099,6 +4113,10 @@
           "name": "updated_at",
           "type": "bigint",
           "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -4110,6 +4128,14 @@
           "name": "resource_access_owner",
           "columns": [
             "owner_email"
+          ]
+        },
+        {
+          "name": "resource_access_space",
+          "columns": [
+            "space_id",
+            "kind",
+            "id"
           ]
         }
       ]
@@ -4155,6 +4181,10 @@
           "name": "created_at",
           "type": "bigint",
           "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -4206,6 +4236,10 @@
         {
           "name": "expires_at",
           "type": "bigint"
+        },
+        {
+          "name": "space_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -4218,6 +4252,14 @@
           "name": "resource_access_people_email",
           "columns": [
             "email"
+          ]
+        },
+        {
+          "name": "resource_access_people_space",
+          "columns": [
+            "space_id",
+            "kind",
+            "id"
           ]
         }
       ]
@@ -4272,6 +4314,10 @@
           "name": "created_at",
           "type": "bigint",
           "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -4328,6 +4374,10 @@
         {
           "name": "expires_at",
           "type": "bigint"
+        },
+        {
+          "name": "space_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -4453,6 +4503,10 @@
         {
           "name": "revoked_at",
           "type": "bigint"
+        },
+        {
+          "name": "space_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -4462,6 +4516,14 @@
         {
           "name": "resource_guest_links_res",
           "columns": [
+            "kind",
+            "id"
+          ]
+        },
+        {
+          "name": "resource_guest_links_space",
+          "columns": [
+            "space_id",
             "kind",
             "id"
           ]

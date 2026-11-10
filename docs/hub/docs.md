@@ -34,8 +34,12 @@ without an image, a service of yours without its token).
 ## Rights
 
 The owner of a document (the person whose machine published it) and the hub's administrators can do everything. The people
-of the document's organization get the level the owner gave the team: none, view, comment or edit. The organization is
-the one of the machine that published the document, or, when the hub does not know the machine, those of its owner;
+of the document's organization get the level the owner gave the team: none, view, comment or edit. A document's record
+names its space (`doc_meta.space_id`): the space of the machine that published it. The organization is the one of that
+space; a record from before records named a space, whose space could not be told (no machine, and an owner in no space
+or in several), names none and goes by the machine that published it or, when the hub does not know the machine, by
+the organizations of its owner, until its owner publishes it from a machine again. Every query of the records carries
+a condition on the space, and a machine does not publish over a document of another space;
 people of other organizations get nothing from the team level, only what a share by name or a guest link gives. A
 board, and a document the hub has no record of, is viewable by the people of its author's organizations, when the
 author the service names is the address of a person of the hub. What nothing ties to an organization is viewable by
