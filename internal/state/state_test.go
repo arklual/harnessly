@@ -802,3 +802,45 @@ func TestRestoreSessionsLeavesStoppedChatsWithoutASession(t *testing.T) {
 		t.Fatalf("second start: %v, calls %v", err, r.tm.calls)
 	}
 }
+
+// A tab whose session is a chat's gets none at a start, whatever its agent was doing: the chat's owner makes it when
+// the chat needs it.
+func TestRestoreSessionsLeavesOwnedSessionsToTheirOwner(t *testing.T) {
+	r := newRig(t)
+	if err := r.s.InitLayouts(); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := r.s.CreateWorkspace(r.home, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := ws.String("id")
+	prefix := "tk-" + id + "-pane-a-tab-"
+	tab := func(name string) string {
+		return string(jsvalue.Stringify(jsvalue.NewObject("id", "tab-"+name, "sessionName", prefix+name, "name", "", "order", 0,
+			"cwd", r.home, "panelType", "claude-code", "cliState", "busy"), ""))
+	}
+	r.writeLayout(id, `{"root":{"type":"pane","id":"pane-a","tabs":[`+tab("chat")+","+tab("tab")+`],"activeTabId":"tab-chat"},"activePaneId":"pane-a","updatedAt":"x"}`)
+	r.s.LayoutChangedByCluster(id)
+	for s := range r.tm.sessions {
+		delete(r.tm.sessions, s)
+	}
+	r.tm.calls = nil
+	r.s.cfg.SessionOwned = func(session string) bool { return session == prefix+"chat" }
+
+	if err := r.s.RestoreSessions(); err != nil {
+		t.Fatal(err)
+	}
+	var made []string
+	for _, c := range r.tm.calls {
+		if c[0] == "create" {
+			made = append(made, c[1].(string))
+		}
+	}
+	if want := []string{prefix + "tab"}; !reflect.DeepEqual(made, want) {
+		t.Fatalf("sessions made for %v, want %v", made, want)
+	}
+	if got := len(AllTabs(r.s.Layout(id))); got != 2 {
+		t.Fatalf("%d tabs left of 2", got)
+	}
+}

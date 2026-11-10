@@ -82,3 +82,35 @@ func TestResumeTargetsReadNoActivityTheyDoNotNeed(t *testing.T) {
 		t.Fatalf("with a window, the activity read was %v, want the idle tab's only", asked)
 	}
 }
+
+// A tab whose session is a chat's is no target, whatever its state: the chat resumes its own agent.
+func TestResumeTargetsLeaveChatsToTheirOwner(t *testing.T) {
+	data := t.TempDir()
+	write := func(name, body string) {
+		p := filepath.Join(data, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tab := func(id string) string {
+		return `{"id":"` + id + `","sessionName":"s-` + id + `","name":"Claude Code","order":0,"cwd":"/x","panelType":"claude-code",` +
+			`"agentState":{"providerId":"claude","sessionId":"sid-` + id + `","jsonlPath":null,"summary":null},` +
+			`"claudeSessionId":"sid-` + id + `","cliState":"busy","lastEventName":null}`
+	}
+	write("workspaces.json", `{"workspaces":[{"id":"ws-a","name":"A","directories":["/x"]}],"groups":[]}`)
+	write("workspaces/ws-a/layout.json", `{"root":{"type":"pane","id":"pane-a","tabs":[`+tab("chat")+","+tab("tab")+
+		`],"activeTabId":"chat"},"activePaneId":"pane-a"}`)
+	s := New(Config{Store: state.New(state.Config{DataDir: data})})
+	rc := ResumeConfig{Installed: func(string) (bool, bool) { return true, true }, Sleep: sleep.Config{},
+		Owned: func(session string) bool { return session == "s-chat" }}
+	if got := s.ResumeTargets(rc); len(got) != 1 || got[0].TabID != "tab" {
+		t.Fatalf("targets %+v, want the tab that is no chat", got)
+	}
+	rc.Owned = nil
+	if got := s.ResumeTargets(rc); len(got) != 2 {
+		t.Fatalf("without an owner: targets %+v, want both", got)
+	}
+}

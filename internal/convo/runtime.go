@@ -128,6 +128,7 @@ func New(d Deps) *Runtime {
 		d.Log = nopLog{}
 	}
 	d.epoch = newID()
+	d.startResumes = make(chan struct{}, startResumes)
 	return &Runtime{d: d, epoch: d.epoch, actors: map[string]*actor{}, parked: map[string]*recView{}, bySession: map[string]string{}, ops: map[string]opRecord{}, drafts: draftBook{},
 		inflight: map[string]chan struct{}{}, stop: make(chan struct{}), restartLoads: make(chan struct{}, restartLoads)}
 }

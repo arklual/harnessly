@@ -250,3 +250,27 @@ func TestPaneOwed(t *testing.T) {
 		t.Fatal("a pane made for a session that is not a stopped chat's tab")
 	}
 }
+
+// A chat's session is its owner's to call spare: the sweep ends it when the owner says so and leaves it when the
+// owner does not, whatever the tab's own state says.
+func TestSweepAsksTheOwnerOfAChatsSession(t *testing.T) {
+	r := newSweepRig()
+	spare := map[string]bool{}
+	r.s.spare = func(session string) (bool, bool) {
+		s, owned := spare[session]
+		return s, owned
+	}
+	// Cold by its owner while its tab still reads busy: ended.
+	cold := r.stoppedChat("cold")
+	r.tabs[cold] = sweepTab{agent: true, cliState: "busy"}
+	spare[cold] = true
+	// Stopped by its tab and its record, but the owner has a use for it (a resume on its way): kept.
+	kept := r.stoppedChat("kept")
+	spare[kept] = false
+	// No chat: judged by its tab as before.
+	tab := r.stoppedChat("tab")
+	delete(r.chats, tab)
+	if got := r.pass(15 * time.Minute); !reflect.DeepEqual(got, []string{cold, tab}) {
+		t.Fatalf("ended %v, want %v", got, []string{cold, tab})
+	}
+}

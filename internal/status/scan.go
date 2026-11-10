@@ -408,7 +408,10 @@ func (m *Manager) pollTab(st *scannedTab, now float64) {
 	m.mu.Lock()
 	existing := m.tabs[tab.ID]
 	m.mu.Unlock()
-	md := m.readMetadata(st.pane, p, tab)
+	md := emptyMetadata()
+	if existing == nil || m.d.ChatSession == nil || !m.d.ChatSession(tab.SessionName) {
+		md = m.readMetadata(st.pane, p, tab)
+	}
 
 	if existing == nil {
 		state := persistedState(tab)

@@ -146,7 +146,7 @@ func newCore(cfg coreConfig) *core {
 		transcripts: transcripts,
 		claude:      claude.NewDetector(cfg.Home)}
 	c.store = state.New(state.Config{DataDir: cfg.DataDir, Tmux: state.FromTmux(cfg.Tmux), Broadcast: syncBroadcaster{c.sync},
-		Reconciler: reconciler{c}, Prompts: layoutPrompts{c}, AgentTokenHeader: cfg.AgentHeader, MetaKey: cfg.MetaKey, Home: cfg.Home})
+		Reconciler: reconciler{c}, Prompts: layoutPrompts{c}, SessionOwned: c.chatOwns, AgentTokenHeader: cfg.AgentHeader, MetaKey: cfg.MetaKey, Home: cfg.Home})
 	publish := func(e *jsvalue.Object) { c.sync.Broadcast(e) }
 	c.panel = panel.NewBridge(publish, c.sync.Hub.Count)
 	c.vault = vault.NewBridge(publish, c.sync.Hub.Count)
@@ -280,6 +280,7 @@ func (c *core) start() {
 			ms, ok := svc.EnterClock().Take(session)
 			return float64(ms), ok
 		},
+		ChatSession:      c.chatOwns,
 		TurnEnd:          c.turnEnd,
 		AgentLaunched:    c.reload.launched,
 		AskFolderTrust:   env("RUNTIME_FOLDER_TRUST", "") == "ask",
