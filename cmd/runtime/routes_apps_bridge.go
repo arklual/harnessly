@@ -771,10 +771,41 @@ func callAppToolRaw(ctx context.Context, d deps, reg *apps.Registry, appID, tool
 	if err != nil {
 		return nil, err
 	}
-	if decl := pkg.MCP[server]; decl.Connection != "" {
-		return callConnectionTool(ctx, mcpFor(d), reg.ConnectionGranted(appID, decl.Connection), decl, name, args)
+	return appServerDo(ctx, d, reg, appID, server, toolOp(name, args))
+}
+
+// mcpOp is one request to an app's server once the host signed it: a tools/call, a tools/list.
+type mcpOp func(ctx context.Context, srv apps.MCPServer) (json.RawMessage, error)
+
+func toolOp(tool string, args map[string]any) mcpOp {
+	return func(ctx context.Context, srv apps.MCPServer) (json.RawMessage, error) {
+		return apps.CallTool(ctx, srv, tool, args)
 	}
-	decl := pkg.MCP[server]
+}
+
+func listOp(ctx context.Context, srv apps.MCPServer) (json.RawMessage, error) {
+	tools, err := apps.ListTools(ctx, srv)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(tools)
+}
+
+// appServerDo sends op to a server of an app's package from the machine, signed the way the server asks: through the
+// person's connection with that connection's grant, with the app's secrets the machine fills into its headers, with
+// the person's sign-in to the server, or with the platform's token.
+func appServerDo(ctx context.Context, d deps, reg *apps.Registry, appID, server string, op mcpOp) (json.RawMessage, error) {
+	pkg, err := reg.Package(appID)
+	if err != nil {
+		return nil, err
+	}
+	decl, ok := pkg.MCP[server]
+	if !ok {
+		return nil, &apps.BridgeError{Code: apps.CodePolicyBlocked, Message: "the app has no MCP server " + server}
+	}
+	if decl.Connection != "" {
+		return connectionDo(ctx, mcpFor(d), reg.ConnectionGranted(appID, decl.Connection), decl, op)
+	}
 	srv, missing := decl.Filled(revealApp(safeFor(d).store.Local, appID, decl.Secrets()))
 	if len(missing) > 0 {
 		return nil, &apps.BridgeError{Code: apps.CodeHostUnavailable, Message: apps.ToolRefused, Detail: "the app waits for a secret"}
@@ -783,7 +814,7 @@ func callAppToolRaw(ctx context.Context, d deps, reg *apps.Registry, appID, tool
 		return nil, err
 	}
 	if decl.Auth != nil && decl.Auth.Type == apps.AuthOAuth {
-		return callAppOAuthTool(ctx, mcpFor(d), appID, server, decl, srv, name, args)
+		return appOAuthDo(ctx, mcpFor(d), appID, server, srv, op)
 	}
-	return callWithAppToken(ctx, appTokensOf(d), appID, server, decl, srv, name, args)
+	return withAppTokenDo(ctx, appTokensOf(d), appID, server, decl, srv, op)
 }

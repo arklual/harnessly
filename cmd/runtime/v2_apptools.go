@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"slices"
 
 	"github.com/ly-solutions/harnessly/internal/apps"
+	"github.com/ly-solutions/harnessly/internal/journal"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/mcpserver"
 	"github.com/ly-solutions/harnessly/internal/panel"
@@ -61,10 +64,62 @@ func (v *v2Live) serveAppTools(done <-chan struct{}) {
 			},
 		}
 	}
+	remote := v.appMCPTools(reg, callers)
 	set := previewOf(v.d)
 	set.appTools.Store(&tools)
 	defer set.appTools.CompareAndSwap(&tools, nil)
+	set.appMCP.Store(&remote)
+	defer set.appMCP.CompareAndSwap(&remote, nil)
 	<-done
+}
+
+// appMCPTools are the harnessly-app server's tools of the apps' own remote MCP servers (HRN-986): for the apps on in the
+// calling chat that its agent did not start with and can use as it runs, each server's tools under the app's name, called
+// from the machine with the host's credentials for the server. What a server refused or failed goes to the journal and
+// to the app's log.
+func (v *v2Live) appMCPTools(reg *apps.Registry, callers *callerCache) func(*http.Request) mcpserver.Toolset {
+	cache := apps.NewRemoteTools()
+	return func(r *http.Request) mcpserver.Toolset {
+		conv, _ := callers.of(r)
+		if conv == "" {
+			return nil
+		}
+		return appMCPFor(v.d, reg, cache, func() []string {
+			rec, _ := v.rt.Record(conv)
+			launched := liveAppsOf.startedWith(rec.Session)
+			var out []string
+			for _, id := range rec.Apps {
+				if !slices.Contains(launched, id) && liveAppsOf.refusal(id, launched) == "" {
+					out = append(out, id)
+				}
+			}
+			return out
+		})
+	}
+}
+
+// appMCPFor is the proxy of the remote servers of the apps on: each reached with the host's credentials for it.
+func appMCPFor(d deps, reg *apps.Registry, cache *apps.RemoteTools, on func() []string) apps.AppMCP {
+	return apps.AppMCP{
+		Package: reg.Package, Cache: cache, Apps: on,
+		ListServer: func(ctx context.Context, app, server string) ([]apps.RemoteTool, error) {
+			raw, err := appServerDo(ctx, d, reg, app, server, listOp)
+			if err != nil {
+				return nil, err
+			}
+			var tools []apps.RemoteTool
+			return tools, json.Unmarshal(raw, &tools)
+		},
+		CallServer: func(ctx context.Context, app, server, tool string, args map[string]any) (json.RawMessage, error) {
+			return appServerDo(ctx, d, reg, app, server, toolOp(tool, args))
+		},
+		Failed: func(ctx context.Context, app, what string, err error) {
+			why := toolFailure(err)
+			reg.LogEventOnce(app, "", apps.ViewLogMCP, clip(what, 120)+" — "+why)
+			journal.Add(journal.Fill(ctx, journal.Entry{Level: journal.Error, Source: journal.SourceRuntime,
+				Event: "mcp.proxy", App: app, Tool: clip(what, 120), Text: why}))
+		},
+	}
 }
 
 // openAppTab asks the pane of the conversation's tab to open an app's tab, as `harnessly open app:<id>` does.

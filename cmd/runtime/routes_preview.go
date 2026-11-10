@@ -56,11 +56,14 @@ type previewSet struct {
 	// appTools are the host's tools for the agent of a chat with apps: their own server, harnessly-app, which the launch
 	// adds to such a chat (?server=harnessly-app on this endpoint); nil before the conversations run.
 	appTools atomic.Pointer[func(*http.Request) mcpserver.Toolset]
-	scanner  *ports.Scanner
-	logs     *devtools.ServerLogs
-	proxy    *preview.Proxy
-	cfg      preview.Config
-	search   ports.Searcher
+	// appMCP are the tools of the remote MCP servers of the apps turned on after the chat's agent started, which the
+	// harnessly-app server proxies (HRN-986, internal/apps appmcp.go).
+	appMCP  atomic.Pointer[func(*http.Request) mcpserver.Toolset]
+	scanner *ports.Scanner
+	logs    *devtools.ServerLogs
+	proxy   *preview.Proxy
+	cfg     preview.Config
+	search  ports.Searcher
 }
 
 var (
@@ -545,6 +548,11 @@ func (s *previewSet) serveMCP(d deps, r *http.Request) (int, any, http.Header) {
 		// Its tools follow the apps on in the chat; the GET stream says when they change (v2_applive.go).
 		srv = &mcpserver.Server{Name: apps.HostServer, ListChanged: true}
 		if more := s.appTools.Load(); more != nil {
+			if set := (*more)(r); set != nil {
+				srv.Sets = append(srv.Sets, set)
+			}
+		}
+		if more := s.appMCP.Load(); more != nil {
 			if set := (*more)(r); set != nil {
 				srv.Sets = append(srv.Sets, set)
 			}

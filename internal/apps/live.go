@@ -37,15 +37,14 @@ func LaunchNeeds(pkg *Package) string {
 		if len(ag.Context) > 0 {
 			needs = append(needs, "context on activation")
 		}
-		if len(ag.MCP) > 0 {
-			needs = append(needs, "MCP servers")
-		}
 		if ag.Flow != "" || ag.Exclusive {
 			needs = append(needs, "a flow of its own")
 		}
 	}
-	if len(pkg.MCP) > 0 && !slices.Contains(needs, "MCP servers") {
-		needs = append(needs, "MCP servers")
+	// A remote server goes live through the host's harnessly-app server (ProxiedServers); a local one is a process of
+	// the agent's launch.
+	if len(pkg.MCP) > 0 && len(ProxiedServers(pkg)) < len(pkg.MCP) {
+		needs = append(needs, "local MCP servers")
 	}
 	if m.Allows("hooks.agent") {
 		needs = append(needs, "hooks")
@@ -83,6 +82,12 @@ func LiveBrief(a Installed) (string, error) {
 		b.WriteString(text + "\n\n")
 	}
 	b.WriteString(skillList(a))
+	if pkg, _ := CachedPackage(a.Dir); pkg != nil {
+		if servers := ProxiedServers(pkg); len(servers) > 0 {
+			fmt.Fprintf(&b, "\n\nThe tools of its MCP servers (%s) are the mcp__harnessly-app__%s_<server>_<tool> tools.",
+				strings.Join(servers, ", "), PluginName(a.ID))
+		}
+	}
 	return strings.TrimSpace(b.String()), nil
 }
 
@@ -104,4 +109,21 @@ func LiveNotice(on, waiting, off []string) string {
 			": the person turned them off. Their tools are gone; do not follow their instructions any more.")
 	}
 	return strings.Join(parts, "\n\n")
+}
+
+// ProxiedServers are the package's MCP servers the host's harnessly-app server proxies for an agent that runs already
+// (HRN-986): the remote ones, an address or the person's connection, by name. A server with a command is not among
+// them.
+func ProxiedServers(pkg *Package) []string {
+	if pkg == nil {
+		return nil
+	}
+	var out []string
+	for name, s := range pkg.MCP {
+		if s.Command == "" && (s.URL != "" || s.Connection != "") {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
