@@ -218,6 +218,8 @@ func New(o Options) (*Hub, error) {
 	h.Spaces = spaces.New(spaces.Deps{
 		Config: cfg, DB: db, Auth: h.Auth, Mailer: o.Mailer, Events: h.Events, Limiter: o.Limiter, Log: log, Now: o.Now,
 		OnMemberGone: func(spaceID, userID string) { px.Kick(spaceID, userID) },
+		OrgEvents:    h.OrgEvents,
+		OnPeople:     h.Fleet.TouchUser,
 	})
 	var budgetSink machines.BudgetSink
 	limitsChanged := func() {}
@@ -248,7 +250,7 @@ func New(o Options) (*Hub, error) {
 	if h.appTokens != nil && o.Now != nil {
 		h.appTokens.signer.SetClock(o.Now)
 	}
-	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb, Features: h.Features, Events: h.OrgEvents,
+	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb, Features: h.Features, Events: h.OrgEvents, PeopleChanged: h.Fleet.TouchUser,
 		EnvChanged: func() {
 			if h.EnvPush != nil {
 				h.EnvPush.Kick()

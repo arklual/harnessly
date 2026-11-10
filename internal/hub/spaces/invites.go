@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
+	"github.com/ly-solutions/harnessly/internal/hub/events"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
@@ -179,6 +180,11 @@ func (s *Service) inviteByEmail(w http.ResponseWriter, r *http.Request, p *auth.
 	}
 	s.auth.Audit(ctx, p.User.ID, "invite_created", r, spaceID+" email x"+strconv.Itoa(len(out)))
 	s.events.PublishJSON(spaceID, "members", struct{}{}, false)
+	s.peopleChanged(ctx, spaceID, events.KindInvites, "", false)
+	if len(joined) > 0 {
+		// People who were in the space already went straight into the team.
+		s.peopleChanged(ctx, spaceID, events.KindMembers, "", false)
+	}
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"invites": out, "joined": joined})
 	return nil
 }
@@ -256,6 +262,7 @@ func (s *Service) inviteByLink(w http.ResponseWriter, r *http.Request, p *auth.P
 	s.rememberURL(iv.ID, link)
 	s.auth.Audit(ctx, p.User.ID, "invite_created", r, spaceID+" link")
 	s.events.PublishJSON(spaceID, "members", struct{}{}, false)
+	s.peopleChanged(ctx, spaceID, events.KindInvites, "", false)
 	v := inviteView(iv)
 	v.URL = link
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"invite": v})
@@ -336,6 +343,7 @@ func (s *Service) revokeInvite(w http.ResponseWriter, r *http.Request, p *auth.P
 	s.forgetURL(id)
 	s.auth.Audit(ctx, p.User.ID, "invite_revoked", r, spaceID+" "+id)
 	s.events.PublishJSON(spaceID, "members", struct{}{}, false)
+	s.peopleChanged(ctx, spaceID, events.KindInvites, "", false)
 	httpx.NoContent(w)
 	return nil
 }
@@ -472,6 +480,8 @@ func (s *Service) acceptInvite(w http.ResponseWriter, r *http.Request, p *auth.P
 	}
 	s.auth.Audit(ctx, p.User.ID, "invite_accepted", r, sp.ID+" "+iv.ID)
 	s.events.PublishJSON(sp.ID, "members", struct{}{}, false)
+	s.peopleChanged(ctx, sp.ID, events.KindInvites, "", false)
+	s.peopleChanged(ctx, sp.ID, events.KindMembers, p.User.ID, false)
 	httpx.WriteJSON(w, http.StatusOK, ref(iv.Role))
 	return nil
 }
@@ -515,6 +525,8 @@ func (s *Service) joinInviteTeam(r *http.Request, p *auth.Principal, iv store.In
 		return err
 	}
 	s.events.PublishJSON(spaceID, "members", struct{}{}, false)
+	s.peopleChanged(r.Context(), spaceID, events.KindInvites, "", false)
+	s.peopleChanged(r.Context(), spaceID, events.KindMembers, p.User.ID, false)
 	return nil
 }
 

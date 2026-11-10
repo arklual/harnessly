@@ -138,3 +138,45 @@ func TestFleetStreamTellsOfMachinesAddedRenamedAndRemoved(t *testing.T) {
 		t.Error("a stranger's page was told of another space's machines")
 	}
 }
+
+func TestFleetStreamFollowsThePersonIntoAndOutOfASpace(t *testing.T) {
+	settleFast(t)
+	f := setup(t, fleetOn)
+	bus := f.s.Hub.Fleet
+	guest := f.s.SignIn("guest@example.com")
+	guest.NewSpace("Своя")
+	page := openFleetStream(t, guest, "/api/v2/machines/events")
+	waitFleetStreams(t, bus, guest.ID, 1)
+
+	// Joining a space tells the page, and from then on the machines of that space do.
+	f.owner.Join(f.spaceID, guest)
+	if !page.told() {
+		t.Fatal("the person joined a space: their page was not told")
+	}
+	for !page.quiet() {
+	}
+	if r := f.owner.Do("PATCH", "/api/machines/"+f.id, map[string]any{"name": "Общая"}); r.Code >= 300 {
+		t.Fatal(r)
+	}
+	if !page.told() {
+		t.Fatal("a machine of the space the person joined: their page was not told")
+	}
+	for !page.quiet() {
+	}
+
+	// Removed from the space: the page is told (its list no longer has the machines), and hears no more of them.
+	if r := f.owner.Do("DELETE", "/api/spaces/"+f.spaceID+"/members/"+guest.ID, nil); r.Code != http.StatusNoContent {
+		t.Fatal(r)
+	}
+	if !page.told() {
+		t.Fatal("the person was removed from a space: their page was not told")
+	}
+	for !page.quiet() {
+	}
+	if r := f.owner.Do("PATCH", "/api/machines/"+f.id, map[string]any{"name": "Закрытая"}); r.Code >= 300 {
+		t.Fatal(r)
+	}
+	if !page.quiet() {
+		t.Error("a removed member's page still hears of the space's machines")
+	}
+}

@@ -49,6 +49,8 @@ type Deps struct {
 	Events events.OrgBus
 	// EnvChanged runs after a setting the machines' environment lists carry changed (the rule for apps); nil: nothing.
 	EnvChanged func()
+	// PeopleChanged runs after a person's team or role changed: what they may see is different; nil: nothing.
+	PeopleChanged func(userID string)
 }
 
 // Service is the organizations side of the hub.
@@ -62,6 +64,7 @@ type Service struct {
 
 	onLimits func()
 	onEnv    func()
+	onPeople func(userID string)
 	rates    *rates.Book
 	features *features.Store
 	bus      events.OrgBus
@@ -69,7 +72,7 @@ type Service struct {
 
 // New makes the service.
 func New(d Deps) *Service {
-	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, lim: d.Limiter, log: d.Log, now: d.Now, onLimits: d.LimitsChanged, onEnv: d.EnvChanged, rates: d.Rates, features: d.Features, bus: d.Events}
+	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, lim: d.Limiter, log: d.Log, now: d.Now, onLimits: d.LimitsChanged, onEnv: d.EnvChanged, onPeople: d.PeopleChanged, rates: d.Rates, features: d.Features, bus: d.Events}
 	if s.now == nil {
 		s.now = time.Now
 	}

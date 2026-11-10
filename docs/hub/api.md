@@ -291,6 +291,8 @@ organization 404, a person with no part in the tenant 403.
 | `usage.tick` | `{ spendToday: Money, tokensToday, activeNow, chatsNow }` | every 10 seconds, and only while somebody listens to the scope; the organization's numbers to its administrators, a tenant's to its leads on the tenant stream only |
 | `signal.new` | `{ signal: Signal }` | a signal was opened: to the leads of its tenant and administrators, and to the person it is addressed to |
 | `limit.request` | `{ signalId, userId, name, scope: { kind, id } }` | a person asked for a higher limit: to those who may raise it |
+| `members.changed` | `{ spaceId? }` | somebody joined or left a tenant or a team, or a role was given, taken or changed: to every member of the organization, on its stream and on the tenant's |
+| `invites.changed` | `{ spaceId }` | an invitation was made, accepted or revoked: to the same streams |
 | `resync` | `{}` | the stream lost events; refetch |
 
 `spendToday` is the money the organization's accounts paid since midnight of its zone (`Money`, [analytics.md](analytics.md#money-and-periods)),
