@@ -644,7 +644,8 @@ func (m *Manager) Interrupt(tabID string) bool {
 	if session == "" {
 		return false
 	}
-	_ = typist.Write(context.Background(), m.d.Tmux, session, func() error { return m.d.Tmux.SendRawKeys(session, "Escape") })
+	// Stop does not wait behind a message being typed: the pane is taken from its writer.
+	_ = typist.WriteNow(session, func(context.Context) error { return m.d.Tmux.SendRawKeys(session, "Escape") })
 	m.Interrupted(session)
 	return true
 }

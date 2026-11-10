@@ -591,7 +591,8 @@ func (c *conv) interrupt(m wire.InterruptCmd, now time.Time) wire.CmdResult {
 	}
 	session, clock := c.rec.Session, c.d.Clock
 	c.spawn(func() any {
-		unlock := typist.Lock(session)
+		// Stop does not wait behind a message being typed: the pane is taken from its writer, whose try ends there.
+		_, unlock := typist.Preempt(session)
 		defer unlock()
 		return typist.Interrupt(pane, clock)
 	}, func(r any) {

@@ -42,6 +42,7 @@ var fakeNames = Names{Socket: "main", LegacySocket: "old", Prefix: "nw-", Legacy
 func (f *fakeTmux) tmux(cfg Config) *Tmux {
 	t := NewConfig(cfg)
 	t.run = f.run
+	t.runCtx = nil
 	t.runWrite = func(dir, program string, args ...string) result {
 		r := f.run(dir, program, args...)
 		f.mu.Lock()

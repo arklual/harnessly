@@ -1576,9 +1576,7 @@ func (c *conv) pumpWith(pane typist.Pane, look *typist.Screen, now time.Time) {
 	c.typing = true
 	session, provider, clock := c.rec.Session, c.rec.Provider, c.d.Clock
 	c.spawn(func() any {
-		unlock := typist.Lock(session)
-		defer unlock()
-		return typist.Type(job.Message, provider, pane, clock)
+		return typist.TypeHeld(session, job.Message, provider, pane, clock)
 	}, func(r any) {
 		c.typing = false
 		now := c.d.Clock.Now()

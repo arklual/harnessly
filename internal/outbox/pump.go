@@ -402,6 +402,17 @@ func (b *Box) Typed(clientID string, res typist.Result, now time.Time) Change {
 			b.accept(&ch, r, nil, now)
 			return ch
 		}
+		if res.Lost {
+			// The pane was taken from the try (the person's Stop, the hold's term): not a failure of the message. It
+			// keeps the head of the line and is not delivered; if its Enter did go in, the hook or the transcript says so
+			// before it is typed again.
+			r.NextTry = ms(now) + retryBase.Milliseconds()
+			if b.log != nil {
+				b.log.Info("typing cut short; the message stays first in the queue", "conversationId", b.conv,
+					"clientId", clientID, "typed", res.Typed, "err", errText(res.Err))
+			}
+			break
+		}
 		r.Tries++
 		r.Message.Attempts++
 		if r.Tries >= MaxTries {

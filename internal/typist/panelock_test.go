@@ -100,7 +100,7 @@ func TestAWaiterIsToldThePaneIsBusy(t *testing.T) {
 		t.Errorf("the waiter hung for %s", waited)
 	}
 	wrote := false
-	if err := Write(context.Background(), nil, "term-test-busy", func() error { wrote = true; return nil }); !errors.As(err, &busy) || wrote {
+	if err := Write(context.Background(), nil, "term-test-busy", func(context.Context) error { wrote = true; return nil }); !errors.As(err, &busy) || wrote {
 		t.Fatalf("Write into a held pane: err %v, wrote %v", err, wrote)
 	}
 }
@@ -113,15 +113,15 @@ func (s slowServer) Responsive(string) error { return s.err }
 func TestNothingIsWrittenIntoASlowTerminal(t *testing.T) {
 	slow := errors.New("tmux display-message did not answer in 2.4s")
 	wrote := 0
-	err := Write(context.Background(), slowServer{slow}, "term-test-slow", func() error { wrote++; return nil })
+	err := Write(context.Background(), slowServer{slow}, "term-test-slow", func(context.Context) error { wrote++; return nil })
 	if !IsSlow(err) || !errors.Is(err, slow) || wrote != 0 {
 		t.Fatalf("err %v, wrote %d", err, wrote)
 	}
-	if err := Write(context.Background(), slowServer{}, "term-test-slow", func() error { wrote++; return nil }); err != nil || wrote != 1 {
+	if err := Write(context.Background(), slowServer{}, "term-test-slow", func(context.Context) error { wrote++; return nil }); err != nil || wrote != 1 {
 		t.Fatalf("a terminal that answers in time: err %v, wrote %d", err, wrote)
 	}
 	// Under the lock: the write holds the pane while it runs.
-	_ = Write(context.Background(), nil, "term-test-slow", func() error {
+	_ = Write(context.Background(), nil, "term-test-slow", func(context.Context) error {
 		if _, ok := TryLock("term-test-slow"); ok {
 			t.Error("the write ran without the pane's lock")
 		}
@@ -171,7 +171,7 @@ var callerHolds = map[string]string{
 }
 
 // Every key that reaches a pane is typed by a writer that holds the pane's lock: a function that calls one of tmux's
-// key senders takes the lock in its own body (Write, Lock, LockContext, TryLock, or the prompts' hold), or is named
+// key senders takes the lock in its own body (Write, WriteNow, Hold, Preempt, TypeHeld, Lock, or the prompts' hold), or is named
 // in callerHolds with the reason its caller does.
 func TestNoKeysReachAPaneOutsideItsLock(t *testing.T) {
 	root := filepath.Join("..", "..")
@@ -213,7 +213,7 @@ func TestNoKeysReachAPaneOutsideItsLock(t *testing.T) {
 						keys = keys || paneKeys[f.Sel.Name]
 						if x, ok := f.X.(*ast.Ident); ok && x.Name == "typist" {
 							switch f.Sel.Name {
-							case "Write", "Lock", "LockContext", "TryLock":
+							case "Write", "WriteNow", "Hold", "Preempt", "TypeHeld", "Lock", "LockContext", "TryLock":
 								locked = true
 							}
 						}

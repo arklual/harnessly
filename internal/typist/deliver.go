@@ -76,6 +76,9 @@ type Result struct {
 	Wiped bool
 	// Slow: the terminal did not answer in ProbeLimit, and the try ended before its first key (Wait).
 	Slow bool
+	// Lost: the try's hold of the pane ended under it (TypeHeld): it stopped where it was, and whatever it typed is
+	// not a delivery.
+	Lost bool
 	Err  error
 }
 

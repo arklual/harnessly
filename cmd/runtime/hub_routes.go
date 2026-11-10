@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -293,7 +294,7 @@ func (c *hubConsole) open(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	time.Sleep(c.ready)
-	if err := typist.Write(r.Context(), c.tm, name, func() error { return c.tm.SendLiteralThenEnter(name, command) }); err != nil {
+	if err := typist.Write(r.Context(), c.tm, name, func(held context.Context) error { return c.tm.With(held).SendLiteralThenEnter(name, command) }); err != nil {
 		c.tm.KillSession(name)
 		errReply(w, http.StatusInternalServerError, "The command could not be typed.")
 		return
@@ -380,15 +381,16 @@ func (c *hubConsole) keys(w http.ResponseWriter, r *http.Request, name string) {
 	}
 	// The text and its keys go in as one writer of the pane: nothing else types between them.
 	textFailed := false
-	err := typist.Write(r.Context(), c.tm, name, func() error {
+	err := typist.Write(r.Context(), c.tm, name, func(held context.Context) error {
+		keys := c.tm.With(held)
 		if body.Text != "" {
-			if err := c.tm.SendLiteral(name, body.Text); err != nil {
+			if err := keys.SendLiteral(name, body.Text); err != nil {
 				textFailed = true
 				return err
 			}
 		}
 		for _, k := range body.Keys {
-			if err := c.tm.SendRawKeys(name, k); err != nil {
+			if err := keys.SendRawKeys(name, k); err != nil {
 				return err
 			}
 		}

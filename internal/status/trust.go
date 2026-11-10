@@ -53,7 +53,8 @@ func (m *Manager) acceptTrust(tabID, session, pane string) bool {
 	}
 	m.trustNext[tabID] = now + wait
 	m.mu.Unlock()
-	err := typist.Write(context.Background(), m.d.Tmux, session, func() error {
+	// The agent does not start until the dialog is answered: the answer does not wait for the pane.
+	err := typist.WriteNow(session, func(context.Context) error {
 		for _, key := range keys {
 			if err := m.d.Tmux.SendRawKeys(session, key); err != nil {
 				return err

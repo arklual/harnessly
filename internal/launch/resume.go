@@ -209,7 +209,7 @@ func (s *Starter) sendResume(rc ResumeConfig, t Target) bool {
 	line, err := s.cfg.Lines.Resume(t.Provider, t.SessionID, t.WorkspaceID, t.Launch)
 	if err == nil {
 		// The outbox may be typing a queued message into the same pane: the line waits for the pane like any writer.
-		err = typist.Write(context.Background(), rc.Tmux, t.TmuxSession, func() error {
+		err = typist.Write(context.Background(), rc.Tmux, t.TmuxSession, func(context.Context) error {
 			return rc.Tmux.SendKeysSeparated(t.TmuxSession, agents.ForAnyShell(s.envSource(t.Provider)+line))
 		})
 	}

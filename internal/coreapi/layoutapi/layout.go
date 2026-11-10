@@ -171,7 +171,7 @@ func (a *api) resumeLater(p state.Provider, sessionID, wsID string, tab *jsvalue
 	time.AfterFunc(a.d.ShellReady, func() {
 		line, err := a.d.Agents.ResumeLine(string(p), sessionID, wsID, launch)
 		if err == nil {
-			err = typist.Write(context.Background(), a.d.Tmux, tab.String("sessionName"), func() error { return a.d.Tmux.SendKeys(tab.String("sessionName"), line) })
+			err = typist.Write(context.Background(), a.d.Tmux, tab.String("sessionName"), func(context.Context) error { return a.d.Tmux.SendKeys(tab.String("sessionName"), line) })
 		}
 		if err != nil {
 			agent.Log("warn", "resume sendKeys failed", agent.F{K: "error", V: err.Error()})

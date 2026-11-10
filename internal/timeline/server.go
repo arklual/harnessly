@@ -613,7 +613,7 @@ func (s *Server) resume(cn *conn, id, tmuxSession string) {
 		fail(err)
 		return
 	}
-	if err := typist.Write(context.Background(), s.d.Tmux, tmuxSession, func() error { return s.d.Tmux.SendKeys(tmuxSession, line) }); err != nil {
+	if err := typist.Write(context.Background(), s.d.Tmux, tmuxSession, func(context.Context) error { return s.d.Tmux.SendKeys(tmuxSession, line) }); err != nil {
 		fail(err)
 		return
 	}
