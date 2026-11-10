@@ -79,7 +79,11 @@ func TestSealLegacyKeepsOldVersionsVisible(t *testing.T) {
 	if len(List(dir)) != 1 {
 		t.Fatal("a version without a seal appeared")
 	}
-	if n, _ := SealLegacy(dir); n != 1 {
-		t.Logf("a second pass seals what is there now (%d)", n) // by design only the runtime's start calls it
+	// A later start finds the mark and leaves the folder alone: the arriving version is not sealed as a legacy one.
+	if n, err := SealLegacy(dir); n != 0 || err != nil {
+		t.Fatalf("a second pass sealed %d: %v", n, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "new", "1.0.0", SealFile)); err == nil {
+		t.Fatal("the arriving version got a seal")
 	}
 }

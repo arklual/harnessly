@@ -296,3 +296,25 @@ func TestWorkspaceDoesNotWaitOnAHomeMachineThatHangs(t *testing.T) {
 		t.Errorf("the person's own calls go to the machine that answers: %s", r)
 	}
 }
+
+// The workspace's documents are the hub's own: no machine answers them, and the page may frame what comes back.
+func TestWorkspaceDocumentsAreAnsweredByTheHub(t *testing.T) {
+	w := setupWorkspace(t, fleetOn, hubtest.Env("HUB_DOCS", "on"))
+	r := w.owner.Do("GET", "/agents/api/platform/docs/_status", nil)
+	if r.Code != 200 || strings.HasPrefix(string(r.Body), w.homeName+" ") || !strings.Contains(string(r.Body), `"enabled":true`) {
+		t.Fatalf("the hub answers the documents' status: %s", r)
+	}
+	if got := r.Header.Get("X-Frame-Options"); got != "" {
+		t.Errorf("a document under the workspace may be framed by it, got X-Frame-Options %q", got)
+	}
+	if r := w.owner.Do("GET", "/agents/api/platform/docsx", nil); r.Code != 200 || !strings.HasPrefix(string(r.Body), w.homeName+" ") {
+		t.Errorf("another path still goes to the machine: %s", r)
+	}
+}
+
+func TestWorkspaceDocumentsStayWithTheMachineWhenTheHubKeepsNone(t *testing.T) {
+	w := setupWorkspace(t, fleetOn)
+	if r := w.owner.Do("GET", "/agents/api/platform/docs/_status", nil); r.Code != 200 || !strings.HasPrefix(string(r.Body), w.homeName+" ") {
+		t.Errorf("without HUB_DOCS the machine answers: %s", r)
+	}
+}
