@@ -309,6 +309,9 @@ func (c *conv) limitOnScreen(plain string, now time.Time) {
 // cutAtRestart: the runtime came back to a conversation that was at work when it went down. Its agent still running
 // (tmux outlived the runtime) goes on by itself; one that is not was cut short, and goes on once it is back.
 func (c *conv) cutAtRestart(was wire.AgentState, now time.Time) {
+	// A chat that was stopped is not cut short; it is remembered as stopped for the look that finds it without a
+	// session (see seeing).
+	c.stoppedAtRestart, c.resumableAtRestart = was.K == wire.StateStopped, was.K == wire.StateStopped && was.Resumable
 	if was.K != wire.StateWorking || c.rec.Session == "" || c.d.Machine == nil {
 		return
 	}

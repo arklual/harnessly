@@ -300,13 +300,17 @@ func (c *core) start() {
 		v.start(ctx)
 		c.v2.Store(v)
 	}
-	// The keeper scans the tabs once their sessions are there again.
+	// The keeper scans the tabs once the sessions of the agents that were up are there again; a stopped chat has none
+	// until something needs it.
 	if err := c.store.RestoreSessions(); err != nil {
 		agent.Log("warn", "core: layout init failed", agent.F{K: "err", V: err.Error()})
 	}
 	m.Start(ctx)
 	go c.runLimits(ctx, m)
 	go sleeper.Run(ctx, 0, sleepReport)
+	if c.cfg.Tmux != nil {
+		go newSessionSweep(c).run(ctx)
+	}
 	if c.reload != nil {
 		go c.reload.run(ctx, m, svc)
 	}
