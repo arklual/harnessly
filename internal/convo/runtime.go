@@ -560,8 +560,17 @@ func (r *Runtime) callOn(ctx context.Context, a *actor, f func(c *conv, now time
 		return r.on(a, f)
 	}
 	done := make(chan struct{})
+	// taken: the actor began the turn (1), or the caller gave the message up before it did (2).
+	var taken atomic.Int32
+	turn := func() {
+		if !taken.CompareAndSwap(0, 1) {
+			return
+		}
+		f(a.c, r.d.Clock.Now())
+		close(done)
+	}
 	select {
-	case a.mail <- func() { f(a.c, r.d.Clock.Now()); close(done) }:
+	case a.mail <- turn:
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-a.stop:
@@ -573,14 +582,13 @@ func (r *Runtime) callOn(ctx context.Context, a *actor, f func(c *conv, now time
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-a.stop:
-		// The actor ended with the message in its mail (the runtime stops, or the conversation was parked); the turn
-		// that took it, if one did, has said so first.
-		select {
-		case <-done:
-			return nil
-		default:
+		// The actor ends (the runtime stops, or the conversation was parked). A turn it has begun is waited for, as
+		// before; one still in the mail is taken back, so it never runs beside the caller that was told it did not.
+		if taken.CompareAndSwap(0, 2) {
 			return ErrNotFound
 		}
+		<-done
+		return nil
 	}
 }
 

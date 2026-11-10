@@ -354,3 +354,43 @@ func TestParkOnGoroutines(t *testing.T) {
 		t.Fatalf("after the reads: loaded %d, parked %d, state %s", rt.Loaded(), rt.Parked(), state())
 	}
 }
+
+// What turns by the clock or lists every conversation leaves a parked one parked: the sweeps, the lists, the
+// take-over of the Legacy tabs (which names every tab at every pass) and marking everything read.
+func TestTimersAndListsDoNotWakeAParkedConversation(t *testing.T) {
+	r := newUnloadRig(t)
+	r.stopAndRest()
+	if got := r.rt.Unload(); len(got) != 1 {
+		t.Fatalf("parked %v (kept by: %s)", got, r.why())
+	}
+	rec := r.listedRecord()
+	tab := ImportTab{ID: r.id, Session: "s1", Title: rec.Title, Provider: wire.ProviderClaude, Cwd: "/w", TranscriptPath: r.path}
+	projects := []LegacyProject{{ID: "legacy-p1", Name: "work"}}
+	for pass := range 30 {
+		r.tick(ReapEvery)
+		r.rt.Reap()
+		r.rt.Unload()
+		r.rt.RetitleImported(tab)
+		r.rt.Import([]ImportTab{tab}, nil)
+		r.rt.ImportProjects(projects, map[string]string{r.id: "legacy-p1"}) // its folder is not there: never placed
+		r.listed()
+		r.rt.Record(r.id)
+		r.rt.Has(r.id)
+		r.rt.Transcripts()
+		r.rt.AttachedSessions()
+		r.rt.MoveIDs()
+		r.rt.Busy()
+		r.rt.ConvOfSession("s1")
+		r.rt.TerminalOutput("s1", []byte("noise"))
+		r.do(wire.SeenCmd{OpID: "seen-" + itoa(int64(pass)), ConversationID: wire.SeenAll, UpTo: ms(r.clock.Now())})
+		if r.rt.Loaded() != 0 || r.rt.Parked() != 1 {
+			t.Fatalf("pass %d: loaded %d, parked %d", pass, r.rt.Loaded(), r.rt.Parked())
+		}
+	}
+	// A title the agent wrote meanwhile is a change: that does wake it, once.
+	tab.Title = "named by the agent"
+	r.rt.RetitleImported(tab)
+	if after := r.listedRecord(); after.TitleSource == wire.TitleFromAgent && (r.rt.Loaded() != 1 || after.Title != tab.Title) {
+		t.Fatalf("a new title: loaded %d, title %q", r.rt.Loaded(), after.Title)
+	}
+}
