@@ -339,6 +339,13 @@ func (r *Reader) Forget(path string) {
 	r.mu.Unlock()
 }
 
+// Cursors is how many transcripts the reader keeps a cursor of.
+func (r *Reader) Cursors() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.cursors)
+}
+
 // Read is what the transcript says now. Reads of one transcript take turns.
 func (r *Reader) Read(path string) Info {
 	r.mu.Lock()
