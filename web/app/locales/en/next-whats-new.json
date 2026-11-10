@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-10q.messagesInOrder.title": "Messages arrive in order",
+  "next.whatsNew.2026-11-10q.messagesInOrder.text": "Several messages in a row reach the agent in the order you wrote them. A cancelled message never reaches the agent: until the cancel is confirmed it shows “Cancelling…”.",
+  "next.whatsNew.2026-11-10q.fleetLive.title": "Machines and people update by themselves",
+  "next.whatsNew.2026-11-10q.fleetLive.text": "A machine that was added, switched on or renamed shows up in an open tab without a reload. Changes to the team and to invitations appear at once too.",
+  "next.whatsNew.2026-11-10q.lighterMachine.title": "The machine spends less on itself",
+  "next.whatsNew.2026-11-10q.lighterMachine.text": "Stopped chats no longer keep a terminal open and are not read again on every update, and the lists of decks and designs are not polled for nothing. Working agents get more of the machine.",
   "next.whatsNew.2026-11-10p.slidesInstant.title": "Slides turn at once",
   "next.whatsNew.2026-11-10p.slidesInstant.text": "The slides next to the one you are on load ahead of time, so the next one opens with no wait. A deck opened by a link also catches up faster after an edit.",
   "next.whatsNew.2026-11-10p.kitsEverywhere.title": "A kit reaches all your machines",
