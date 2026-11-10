@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/gate"
+	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/push"
 )
 
@@ -204,6 +205,25 @@ func serve(f http.Handler, method, url string, h map[string]string) (int, http.H
 	f.ServeHTTP(rec, req)
 	b, _ := io.ReadAll(rec.Result().Body)
 	return rec.Code, rec.Result().Header, string(b)
+}
+
+// The health probe carries what following the transcripts costs when the runtime counts it, and nothing of it when
+// it does not.
+func TestHealthCarriesTheTranscriptNumbers(t *testing.T) {
+	data := t.TempDir()
+	var numbers any
+	f := goldenGate(t, Config{PlatformAPI: "/api/platform", DataDir: data, Push: push.New(push.Config{Dir: data}),
+		SessionOK:  func(*http.Request) bool { return true },
+		APIRefusal: func(*http.Request) (int, any, http.Header, bool) { return 0, nil, nil, false },
+		Health:     Health{App: "harnessly", FallbackVersion: "0.0.0-development", Transcripts: func() any { return numbers }}})
+	if code, _, body := serve(f, "GET", "/api/health", nil); code != 200 || body != `{"app":"harnessly","version":"0.0.0-development","commit":null}` {
+		t.Fatalf("%d %s", code, body)
+	}
+	numbers = jsvalue.NewObject("files", 2)
+	if code, _, body := serve(f, "GET", "/api/health", nil); code != 200 ||
+		body != `{"app":"harnessly","version":"0.0.0-development","commit":null,"transcripts":{"files":2}}` {
+		t.Fatalf("%d %s", code, body)
+	}
 }
 
 // The routes that need the previous runtime alive, a manifest file or a configured push are left to the previous

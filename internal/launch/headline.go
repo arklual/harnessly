@@ -12,6 +12,8 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
+	"github.com/ly-solutions/harnessly/internal/transcriptindex"
+	"github.com/ly-solutions/harnessly/internal/transcriptindex/tally"
 )
 
 // Headline is a transcript's last AI title and when the person last typed a prompt (epoch ms); nil when not found.
@@ -37,6 +39,9 @@ type Headlines struct {
 	// File, when set, keeps the headlines over a restart of the runtime: a transcript whose headline is known and
 	// that did not grow is not read again by the first list after a start.
 	File string
+	// Lines, when set, gives what a transcript a conversation is live on gained, read once for all its readers, so
+	// such a transcript is not opened for its headline; nil reads every transcript from the file.
+	Lines *transcriptindex.Follower
 
 	mu      sync.Mutex
 	cache   map[string]headlineScan
@@ -233,6 +238,9 @@ func or[T any](a, b *T) *T {
 // (Codex writes no titles, so only a prompt is looked for there); the last line, perhaps still being written, waits for
 // the next call.
 func (h *Headlines) Read(path string) Headline {
+	if out, ok := h.readFollowed(path); ok {
+		return out
+	}
 	st, err := os.Stat(path)
 	if err != nil {
 		return Headline{}
@@ -251,6 +259,7 @@ func (h *Headlines) Read(path string) Headline {
 	}
 	floor := max(prev.scanned, size-headlineMaxChunk)
 	f, err := os.Open(path)
+	tally.Open()
 	if err != nil {
 		return Headline{}
 	}
@@ -301,5 +310,39 @@ func (h *Headlines) Read(path string) Headline {
 	h.dirty = true
 	h.save(false)
 	h.mu.Unlock()
+	if scannedTo > floor || floor == prev.scanned {
+		// The headline is read up to the end of a whole line: the lines after it may come from the shared read.
+		h.Lines.Seat(path, max(scannedTo, prev.scanned))
+	}
 	return out
+}
+
+// readFollowed is Read of a transcript whose new lines the shared read holds: the headline known so far, moved on by
+// the whole lines the transcript gained, without the file being opened. false leaves the read to the file.
+func (h *Headlines) readFollowed(path string) (Headline, bool) {
+	if h.Lines == nil {
+		return Headline{}, false
+	}
+	h.mu.Lock()
+	h.load()
+	prev, known := h.cache[path]
+	h.mu.Unlock()
+	if !known || prev.scanned == 0 {
+		return Headline{}, false
+	}
+	data, _, ok := h.Lines.Take(path, prev.scanned)
+	if !ok {
+		return Headline{}, false
+	}
+	out := prev.Headline
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(data) > 0 {
+		newer := scanLines(strings.ToValidUTF8(string(data), "\uFFFD"), Headline{})
+		out = Headline{Title: or(newer.Title, prev.Title), LastPromptAt: or(newer.LastPromptAt, prev.LastPromptAt)}
+		h.cache[path] = headlineScan{scanned: prev.scanned + int64(len(data)), Headline: out}
+		h.dirty = true
+	}
+	h.save(false)
+	return out, true
 }

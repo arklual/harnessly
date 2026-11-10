@@ -75,6 +75,9 @@ func (c *conv) forget(session bool) {
 		if f, ok := c.d.Background.(TranscriptForgetter); ok {
 			f.Forget(c.rec)
 		}
+		if c.fd != nil {
+			c.fd.Close()
+		}
 	}
 	if !session {
 		return

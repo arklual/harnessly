@@ -68,6 +68,9 @@ type Health struct {
 	// conversations are not loaded, nothing is served yet), restoring (they are served while the start's work still
 	// runs) or ready. Nil, or an empty answer, leaves it out.
 	Chats func() string
+	// Transcripts is what following the agents' transcripts costs the runtime, as numbers; nil, or a nil answer,
+	// leaves it out.
+	Transcripts func() any
 }
 
 type service struct {
@@ -272,6 +275,11 @@ func (s *service) health(r *http.Request, _ any) (int, any, http.Header) {
 	if s.cfg.Health.Chats != nil {
 		if st := s.cfg.Health.Chats(); st != "" {
 			o.Set("chats", st)
+		}
+	}
+	if s.cfg.Health.Transcripts != nil {
+		if t := s.cfg.Health.Transcripts(); t != nil {
+			o.Set("transcripts", t)
 		}
 	}
 	return answer(r, 200, o, nil)

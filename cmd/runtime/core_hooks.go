@@ -401,7 +401,7 @@ func (c *core) newSleeper(m func() *status.Manager) *sleep.Sleeper {
 		Tabs:       sleepTabs{m},
 		Panes:      c.cfg.Tmux,
 		Claude:     c.claude,
-		Activity:   &claude.ActivityReader{},
+		Activity:   &claude.ActivityReader{Lines: c.transcripts.Follower("sleep-activity", 0)},
 		Background: c.bg,
 		Getenv:     os.Getenv,
 		Env:        c.cfg.Hooks.Sleep,
