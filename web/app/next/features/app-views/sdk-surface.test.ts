@@ -4,13 +4,26 @@ import { readFileSync } from 'node:fs';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it, vi } from 'vitest';
 import { AppBridge, type IBridgeHandlers, type IViewContext } from '@/next/features/app-views/bridge';
-import { classicSdk, FrameRig, HOST, NONCE, settle, SHIM_SRC, SLOT } from '@/next/features/app-views/frame-rig';
+import {
+  classicSdk,
+  FrameRig,
+  HOST,
+  NONCE,
+  settle as rest,
+  SHIM_SRC,
+  SLOT,
+} from '@/next/features/app-views/frame-rig';
+
+/** Long enough for a registration and its publication to cross the bridge on a busy runner. */
+const settle = (ms = 150) => rest(ms);
 
 const sdkDir = new URL('../../../../../internal/apps/sdk/', import.meta.url);
 const LOADER_SRC = readFileSync(new URL('loader.js', sdkDir), 'utf8');
 const INLINE_RAW = readFileSync(new URL('loader-inline.js', sdkDir), 'utf8');
 /** The line as a site pastes it: with the origin of the Harnessly page it trusts. */
-const inlineFor = (host: string) => INLINE_RAW.replace("['https://HARNESSLY_HOST']", `['${host}']`);
+const VIEWS = 'https://views.example.org/__hl/v1';
+const INLINE_AT = INLINE_RAW.replace('https://HARNESSLY_VIEWS/__hl/v1', VIEWS);
+const inlineFor = (host: string) => INLINE_AT.replace("['https://HARNESSLY_HOST']", `['${host}']`);
 const INLINE_SRC = inlineFor(HOST);
 
 const context: IViewContext = {
@@ -73,7 +86,7 @@ const host = (permissions = ['tools.page', 'context.publish']) => {
     const id = `call-${++calls}`;
     r.bridge.agentCall(id);
     r.bridge.notify('harnessly/notifications/tool-call', { id, name, arguments: args });
-    await settle();
+    await vi.waitFor(() => expect(seen.answers.has(id)).toBe(true), { timeout: 3000 });
     return (seen.answers.get(id) as { result: Record<string, unknown> }).result;
   };
   const last = () => seen.published[seen.published.length - 1] as Record<string, unknown>;
@@ -117,7 +130,7 @@ describe('hl.state, hl.action, hl.screen', () => {
       set: f.patch,
       rules,
     });
-    await settle();
+    await vi.waitFor(() => expect(seen.published.length).toBeGreaterThan(0));
     expect(last()).toEqual({
       screen: { title: 'New event', route: '/events/new', prompt: 'Ask the date first.' },
       states: {
@@ -146,15 +159,13 @@ describe('hl.state, hl.action, hl.screen', () => {
       get: f.get,
       set: (patch: Record<string, unknown>) => {
         f.patch(patch);
-        return [
-          { field: 'price', message: 'The price cannot be negative' },
-          'The form is not complete',
-        ];
+        return [{ field: 'price', message: 'The price cannot be negative' }, 'The form is not complete'];
       },
-      check: (value: { title: string }) => [
-        { field: 'title', message: 'No capitals', rule: 'title-case', source: 'form' },
-        { field: 'discount', level: 'warn', message: 'Tell the person' },
-      ].filter((i) => i.level === 'warn' || value.title === value.title.toUpperCase()),
+      check: (value: { title: string }) =>
+        [
+          { field: 'title', message: 'No capitals', rule: 'title-case', source: 'form' },
+          { field: 'discount', level: 'warn', message: 'Tell the person' },
+        ].filter((i) => i.level === 'warn' || value.title === value.title.toUpperCase()),
     });
     await settle();
     const answer = await call('event_set', { title: 'CONCERT', price: -5 });
@@ -170,14 +181,21 @@ describe('hl.state, hl.action, hl.screen', () => {
       ] satisfies IIssue[],
     });
     // The value is republished after the set.
-    expect((last().states as Record<string, { value: unknown }>).event.value).toEqual({ title: 'CONCERT', price: -5 });
+    expect((last().states as Record<string, { value: unknown }>).event.value).toEqual({
+      title: 'CONCERT',
+      price: -5,
+    });
   });
 
   it('is ok with warnings alone, and turns a throw of set into an issue', async () => {
     const { sdk, call } = await view();
     await sdk.connect();
     const f = form({ a: 1 });
-    sdk.state('soft', { get: f.get, set: f.patch, check: () => ({ issues: [{ level: 'warn', message: 'careful' }] }) });
+    sdk.state('soft', {
+      get: f.get,
+      set: f.patch,
+      check: () => ({ issues: [{ level: 'warn', message: 'careful' }] }),
+    });
     sdk.state('hard', {
       get: f.get,
       set: () => {
@@ -185,7 +203,11 @@ describe('hl.state, hl.action, hl.screen', () => {
       },
     });
     await settle();
-    expect(await call('soft_set', { a: 2 })).toMatchObject({ ok: true, value: { a: 2 }, issues: [{ level: 'warn' }] });
+    expect(await call('soft_set', { a: 2 })).toMatchObject({
+      ok: true,
+      value: { a: 2 },
+      issues: [{ level: 'warn' }],
+    });
     expect(await call('hard_set', { a: 3 })).toEqual({
       ok: false,
       value: { a: 2 },
@@ -207,7 +229,7 @@ describe('hl.state, hl.action, hl.screen', () => {
     quiet.patch({ n: 5 });
     await settle(100);
     expect(seen.published.length).toBe(before);
-    await settle(350);
+    await settle(500);
     // One publication for the burst; it reads every state as it is now.
     expect(seen.published.length).toBe(before + 1);
     expect(last().states).toMatchObject({ live: { value: { n: 2 } }, quiet: { value: { n: 5 } } });
@@ -240,7 +262,11 @@ describe('hl.state, hl.action, hl.screen', () => {
     expect(last()).toEqual({ rows: 3 });
     const screen = sdk.screen({ title: 'List', route: '/list', prompt: '' });
     await settle();
-    expect(last()).toEqual({ screen: { title: 'List', route: '/list', prompt: '' }, states: {}, data: { rows: 3 } });
+    expect(last()).toEqual({
+      screen: { title: 'List', route: '/list', prompt: '' },
+      states: {},
+      data: { rows: 3 },
+    });
     await hl.publish({ rows: 4 });
     expect(last()).toMatchObject({ screen: { title: 'List' }, data: { rows: 4 } });
     // A replaced screen's clear does nothing; the last one's takes the screen back.
@@ -274,7 +300,10 @@ describe('hl.state, hl.action, hl.screen', () => {
     await sdk.connect();
     const ran = vi.fn();
     sdk.action('done', { confirm: false, run: (args: { id: number }) => ({ id: args.id }) });
-    sdk.action('warned', { confirm: false, run: () => ({ result: 7, issues: [{ level: 'warn', message: 'slow' }] }) });
+    sdk.action('warned', {
+      confirm: false,
+      run: () => ({ result: 7, issues: [{ level: 'warn', message: 'slow' }] }),
+    });
     sdk.action('refused', {
       confirm: false,
       run: () => {
@@ -285,7 +314,11 @@ describe('hl.state, hl.action, hl.screen', () => {
       confirm: false,
       run: () => ({ issues: [{ source: 'form', field: 'date', message: 'The date is in the past' }] }),
     });
-    sdk.action('ruled', { confirm: false, check: () => [{ message: 'Not on Friday', rule: 'no-friday' }], run: ran });
+    sdk.action('ruled', {
+      confirm: false,
+      check: () => [{ message: 'Not on Friday', rule: 'no-friday' }],
+      run: ran,
+    });
     await settle();
     expect(await call('done', { id: 4 })).toEqual({ ok: true, result: { id: 4 }, issues: [] });
     expect(await call('warned')).toEqual({
@@ -329,7 +362,10 @@ describe('hl.state, hl.action, hl.screen', () => {
   });
 
   it('does nothing outside Harnessly and refuses a bad name at once', async () => {
-    const dom = new JSDOM('<html><head></head><body></body></html>', { runScripts: 'outside-only', url: `${SLOT}/page` });
+    const dom = new JSDOM('<html><head></head><body></body></html>', {
+      runScripts: 'outside-only',
+      url: `${SLOT}/page`,
+    });
     dom.window.eval(classicSdk());
     const sdk = (dom.window as unknown as { harnessly: ISdk }).harnessly;
     const f = form({ n: 1 });
@@ -373,7 +409,8 @@ describe('the loader of a site that exists already', () => {
       pretendToBeVisual: true,
       url,
     });
-    if (parent) Object.defineProperty(dom.window, 'parent', { value: parent, writable: true, configurable: true });
+    if (parent)
+      Object.defineProperty(dom.window, 'parent', { value: parent, writable: true, configurable: true });
     return dom;
   };
 
@@ -414,17 +451,20 @@ describe('the loader of a site that exists already', () => {
 
     const loaded: string[] = [];
     await runAppended(dom, loaded);
-    expect(loaded).toEqual([
-      'https://HARNESSLY_VIEWS/__hl/v1/loader.js',
-      'https://HARNESSLY_VIEWS/__hl/v1/bridge-shim.js',
-      'https://HARNESSLY_VIEWS/__hl/v1/app-sdk.classic.js',
-    ]);
+    expect(loaded).toEqual([`${VIEWS}/loader.js`, `${VIEWS}/bridge-shim.js`, `${VIEWS}/app-sdk.classic.js`]);
     // The nonce went to the shim through the meta and left the address; the rest of the address stays.
     expect(dom.window.location.href).toBe('https://admin.example.org/events?id=4#tab');
     await settle(60);
     expect(seen.tools.map((t) => t.name).sort()).toEqual(['event_save', 'event_set']);
-    expect(last()).toMatchObject({ screen: { title: 'New event' }, states: { event: { value: { title: '' } } } });
-    expect(await call('event_set', { title: 'Jazz' })).toEqual({ ok: true, value: { title: 'Jazz' }, issues: [] });
+    expect(last()).toMatchObject({
+      screen: { title: 'New event' },
+      states: { event: { value: { title: '' } } },
+    });
+    expect(await call('event_set', { title: 'Jazz' })).toEqual({
+      ok: true,
+      value: { title: 'Jazz' },
+      issues: [],
+    });
     // A handle the site got from the stand-in works on the real registration.
     save.unregister();
     await settle();
@@ -453,9 +493,9 @@ describe('the loader of a site that exists already', () => {
   it('loads nothing when the line names no Harnessly origin', async () => {
     const { r } = host();
     const dom = site(`https://admin.example.org/events#hl-nonce=${NONCE}`, r.hostWindow);
-    dom.window.eval(INLINE_RAW.replace("['https://HARNESSLY_HOST']", '[]'));
+    dom.window.eval(INLINE_AT.replace("['https://HARNESSLY_HOST']", '[]'));
     const loaded: string[] = [];
     await runAppended(dom, loaded);
-    expect(loaded).toEqual(['https://HARNESSLY_VIEWS/__hl/v1/loader.js']);
+    expect(loaded).toEqual([`${VIEWS}/loader.js`]);
   });
 });

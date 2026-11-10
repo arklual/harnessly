@@ -160,10 +160,12 @@ const issuesIn = (out) => {
   if (out !== null && typeof out === 'object' && Array.isArray(out.issues)) return out.issues;
   return [];
 };
+// An error's words; one thrown in another frame of the site is no instance of this window's Error.
+const wordsOf = (e) => (typeof e?.message === 'string' ? e.message : String(e));
 // What a throw says: the issues it carries, or one issue with its message.
 const issuesThrown = (e) => {
   if (Array.isArray(e?.issues)) return e.issues;
-  return [{ source: e?.source, field: e?.field, message: e instanceof Error ? e.message : String(e) }];
+  return [{ source: e?.source, field: e?.field, message: wordsOf(e) }];
 };
 // Runs fn and adds every issue it returned or threw; answers what fn returned (undefined when it threw).
 const gather = async (issues, fn, fallback, forced) => {
@@ -183,7 +185,7 @@ const describeTool = (lead, def) => {
   const rules = def.rules.length > 0 ? `\nRules:${rulesText(def.rules)}` : '';
   return `${lead}${rules}`.slice(0, TOOL_DESCRIPTION_MAX);
 };
-const warnSurface = (what, e) => console.warn(`harnessly: ${what}: ${e instanceof Error ? e.message : String(e)}`);
+const warnSurface = (what, e) => console.warn(`harnessly: ${what}: ${wordsOf(e)}`);
 
 const readState = async (def) => {
   try {

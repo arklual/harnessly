@@ -76,8 +76,9 @@
   meta.name = 'hl-nonce';
   meta.content = stub.nonce;
   document.head.appendChild(meta);
-  var rest = location.hash.replace(/(?:^#|&)hl-nonce=[A-Za-z0-9_-]+/, '').replace(/^&/, '');
-  if (rest !== location.hash.replace(/^#/, '')) {
+  var hash = location.hash.replace(/^#/, '');
+  var rest = hash.replace(/(?:^|&)hl-nonce=[A-Za-z0-9_-]+/, '').replace(/^&/, '');
+  if (rest !== hash) {
     try {
       history.replaceState(history.state, '', location.pathname + location.search + (rest ? '#' + rest : ''));
     } catch (e) {
