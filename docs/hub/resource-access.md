@@ -20,6 +20,15 @@ A resource is `(kind, id)`: `doc` with the document's slug, `design` with `<mach
 A resource without a row in `resource_access` is open as the kind's own records say (`doc_meta`, `design_*`). The first change by
 a manager writes the row and copies those records (`ensure`), so nothing is lost and old records keep being read.
 
+A role given to a person is held by their account (`resource_access_people.user_id`). A role given to an address is an
+invitation (a row without `user_id`, shown with `pending`): it gives nothing to an account that merely signs in under the
+address, and becomes the role of the person who has proved the address (an identity whose provider vouches for it) the first
+time they open the resource. A request is answered to the account that asked.
+
+Every row of the model names the space of its resource (`space_id`, empty for a resource no space is known for), and every
+query reads and writes within it: the rows of one space never answer for a resource of another. A guest link's token is the
+one key that finds a row without its space, and the link then names it.
+
 ## Documents
 
 With the flag on, the document routes ask this model for the person's rank, and these appear under `<platform api>/docs`:

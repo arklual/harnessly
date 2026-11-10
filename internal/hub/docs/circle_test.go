@@ -40,6 +40,7 @@ func circleRig(t *testing.T, shared, single bool) (*Service, map[string]*auth.Pr
 	for _, n := range []string{"author", "mate", "stranger", "admin"} {
 		u := &store.User{Email: n + "@example.com", Name: n}
 		must(st.CreateUser(ctx, u))
+		must(st.CreateIdentity(ctx, &store.Identity{UserID: u.ID, Provider: "email", Subject: u.Email, Email: u.Email, EmailVerified: true}))
 		who[n] = &auth.Principal{User: *u, Admin: n == "admin"}
 	}
 	ours := &store.Space{Slug: "ours", Name: "Ours", CreatedBy: who["author"].User.ID}
@@ -109,7 +110,7 @@ func TestTeamLevelReachesTheDocumentsOrganizationOnly(t *testing.T) {
 			}
 			authors := map[string]string{"sketch": "Author@example.com", "wall": "author@example.com", "anon": "agent"}
 			rank := func(person, slug string) int {
-				m, err := s.meta(ctx, slug)
+				m, _, err := s.meta(ctx, slug, reachAll())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -179,7 +180,7 @@ func TestAShareByNameReachesAStranger(t *testing.T) {
 	if got := seen(t, s, who["stranger"]); got != "private,loose" {
 		t.Errorf("a stranger with two shares lists %q", got)
 	}
-	m, _ := s.meta(ctx, "private")
+	m, _, _ := s.meta(ctx, "private", reachAll())
 	if got := s.rank(ctx, "private", m, "", who["stranger"], nil); got != levelRank[levelComment] {
 		t.Errorf("the share gives rank %d", got)
 	}

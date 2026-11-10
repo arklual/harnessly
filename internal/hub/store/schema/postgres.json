@@ -1545,10 +1545,24 @@
           "name": "updated_at",
           "type": "bigint",
           "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
         "slug"
+      ],
+      "indexes": [
+        {
+          "name": "doc_meta_space_slug",
+          "unique": true,
+          "columns": [
+            "space_id",
+            "slug"
+          ]
+        }
       ]
     },
     "doc_reads": {
@@ -2967,6 +2981,38 @@
         }
       ]
     },
+    "machine_resource_conflicts": {
+      "columns": [
+        {
+          "name": "machine_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "provider",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "external_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "kept_machine_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "noted_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "machine_id"
+      ]
+    },
     "machine_resources": {
       "columns": [
         {
@@ -3023,6 +3069,16 @@
       ],
       "primaryKey": [
         "machine_id"
+      ],
+      "indexes": [
+        {
+          "name": "machine_resources_external",
+          "unique": true,
+          "columns": [
+            "provider",
+            "external_id"
+          ]
+        }
       ]
     },
     "machine_trust": {
@@ -4013,6 +4069,129 @@
         "effective_from"
       ]
     },
+    "provider_ops": {
+      "columns": [
+        {
+          "name": "provider",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "op_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_by",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "provider",
+        "op_id"
+      ],
+      "indexes": [
+        {
+          "name": "provider_ops_space",
+          "columns": [
+            "space_id",
+            "created_at"
+          ]
+        }
+      ]
+    },
+    "provider_servers": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "provider",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "external_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "op_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_by",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "provider_servers_external",
+          "unique": true,
+          "columns": [
+            "provider",
+            "external_id"
+          ]
+        },
+        {
+          "name": "provider_servers_op",
+          "columns": [
+            "provider",
+            "op_id"
+          ]
+        },
+        {
+          "name": "provider_servers_space",
+          "columns": [
+            "space_id",
+            "created_at"
+          ]
+        }
+      ]
+    },
     "registration_codes": {
       "columns": [
         {
@@ -4107,6 +4286,10 @@
           "name": "updated_at",
           "type": "bigint",
           "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -4118,6 +4301,14 @@
           "name": "resource_access_owner",
           "columns": [
             "owner_email"
+          ]
+        },
+        {
+          "name": "resource_access_space",
+          "columns": [
+            "space_id",
+            "kind",
+            "id"
           ]
         }
       ]
@@ -4163,6 +4354,10 @@
           "name": "created_at",
           "type": "bigint",
           "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -4214,6 +4409,14 @@
         {
           "name": "expires_at",
           "type": "bigint"
+        },
+        {
+          "name": "space_id",
+          "type": "text"
+        },
+        {
+          "name": "user_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -4226,6 +4429,22 @@
           "name": "resource_access_people_email",
           "columns": [
             "email"
+          ]
+        },
+        {
+          "name": "resource_access_people_space",
+          "columns": [
+            "space_id",
+            "kind",
+            "id"
+          ]
+        },
+        {
+          "name": "resource_access_people_user",
+          "columns": [
+            "user_id",
+            "kind",
+            "id"
           ]
         }
       ]
@@ -4280,6 +4499,14 @@
           "name": "created_at",
           "type": "bigint",
           "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "text"
+        },
+        {
+          "name": "user_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -4336,6 +4563,10 @@
         {
           "name": "expires_at",
           "type": "bigint"
+        },
+        {
+          "name": "space_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -4461,6 +4692,10 @@
         {
           "name": "revoked_at",
           "type": "bigint"
+        },
+        {
+          "name": "space_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -4470,6 +4705,14 @@
         {
           "name": "resource_guest_links_res",
           "columns": [
+            "kind",
+            "id"
+          ]
+        },
+        {
+          "name": "resource_guest_links_space",
+          "columns": [
+            "space_id",
             "kind",
             "id"
           ]

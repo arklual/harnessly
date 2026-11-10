@@ -34,13 +34,20 @@ without an image, a service of yours without its token).
 ## Rights
 
 The owner of a document (the person whose machine published it) and the hub's administrators can do everything. The people
-of the document's organization get the level the owner gave the team: none, view, comment or edit. The organization is
-the one of the machine that published the document, or, when the hub does not know the machine, those of its owner;
+of the document's organization get the level the owner gave the team: none, view, comment or edit. A document's record
+names its space (`doc_meta.space_id`): the space of the machine that published it. The organization is the one of that
+space; a record from before records named a space, whose space could not be told (no machine, and an owner in no space
+or in several), names none and goes by the machine that published it or, when the hub does not know the machine, by
+the organizations of its owner, until its owner publishes it from a machine again. Every query of the records carries
+a condition on the space, and a machine does not publish over a document of another space;
 people of other organizations get nothing from the team level, only what a share by name or a guest link gives. A
 board, and a document the hub has no record of, is viewable by the people of its author's organizations, when the
-author the service names is the address of a person of the hub. What nothing ties to an organization is viewable by
+author the service names is an address a person of the hub has proved (an account that merely signs in under the
+address, with a provider that does not vouch for it, is not the author). What nothing ties to an organization is viewable by
 everybody of the hub's only organization; on a hub with several it is closed to all but its author and the
 administrators, and the hub's log names such documents once at the start, so that an administrator shares them.
+`GET <platform api>/docs/people?q=` finds the people to name in a comment: among those the person shares a space with
+(an administrator of the installation finds anybody), by two characters or more, 120 searches a minute per person.
 Agent visibility maps to levels: `private` none, `team` or `view` view, `comment`, `edit`, and
 `public` view with a public link.
 
