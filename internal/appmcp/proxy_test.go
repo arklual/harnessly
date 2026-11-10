@@ -45,7 +45,10 @@ func start(t *testing.T, p *Proxy) *agent {
 	t.Cleanup(func() {
 		_ = inW.Close()
 		select {
-		case <-a.done:
+		case err := <-a.done:
+			if err != nil {
+				t.Errorf("the proxy ended with %v", err)
+			}
 		case <-time.After(5 * time.Second):
 			t.Error("the proxy did not end when its input closed")
 		}
