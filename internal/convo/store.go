@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/outbox"
+	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -69,7 +70,7 @@ func (s *Store) Async(onErr func(path string, err error)) {
 	}
 	s.async, s.onErr = true, onErr
 	s.queued, s.kick, s.quit = map[string][]byte{}, make(chan struct{}, 1), make(chan struct{})
-	go s.writer(s.kick, s.quit)
+	safego.Go("convo store writer", func() { s.writer(s.kick, s.quit) })
 }
 
 func (s *Store) writer(kick, quit chan struct{}) {

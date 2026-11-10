@@ -13,6 +13,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/ly-solutions/harnessly/internal/jsonlog"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // Service is what the protocol asks of the conversations: convo.Service, which imports this package, has exactly
@@ -222,7 +223,7 @@ func (c *client) enqueueLocked(frames ...[]byte) {
 	}
 	if c.queued > maxBacklog {
 		c.closed = true
-		go c.kill(closeSlow, "too far behind")
+		safego.Go("wire socket kill", func() { c.kill(closeSlow, "too far behind") })
 		return
 	}
 	select {
@@ -258,7 +259,7 @@ func (c *client) kill(code websocket.StatusCode, reason string) {
 		c.closed = true
 		c.mu.Unlock()
 		close(c.done)
-		go func() { _ = c.ws.Close(code, reason) }()
+		safego.Go("wire socket close", func() { _ = c.ws.Close(code, reason) })
 	})
 }
 
@@ -338,10 +339,10 @@ func (s *Server) Socket(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	c := &client{ws: ws, caps: CapsOf(r), subs: map[Channel]*subscription{}, wake: make(chan struct{}, 1), done: make(chan struct{}),
 		ops: make(chan func(), 4*MaxSubs)}
-	go func() {
+	safego.Go("wire socket done", func() {
 		<-c.done
 		cancel()
-	}()
+	})
 	s.Hub.attach(c)
 	defer func() {
 		// The socket is closed first, and its worker is waited for: an operation of the queue that ran after the detach
@@ -352,13 +353,22 @@ func (s *Server) Socket(w http.ResponseWriter, r *http.Request) {
 		}
 		s.Hub.detach(c)
 	}()
-	go c.writer(ctx)
+	// A writer or a worker that died leaves a socket that says nothing: it is closed, and the page connects again.
+	safego.Go("wire socket writer", func() {
+		if !safego.Run("wire socket writer", func() { c.writer(ctx) }) {
+			c.kill(websocket.StatusInternalError, "internal error")
+		}
+	})
 
 	if !s.hello(ctx, c) {
 		return
 	}
 	c.workerDone = make(chan struct{})
-	go c.worker()
+	safego.Go("wire socket worker", func() {
+		if !safego.Run("wire socket worker", c.worker) {
+			c.kill(websocket.StatusInternalError, "internal error")
+		}
+	})
 	for {
 		rctx, rcancel := context.WithTimeout(ctx, time.Duration(socketIdle.Load()))
 		typ, b, err := ws.Read(rctx)

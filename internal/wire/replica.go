@@ -10,6 +10,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/ly-solutions/harnessly/internal/jsonlog"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // The replica socket (TCK-3194): GET /api/v2/replica, read by the machine agent next door over loopback, on the page's
@@ -76,7 +77,7 @@ func (s *Server) Replica(w http.ResponseWriter, r *http.Request) {
 	stop := s.Hub.Tap(func(ch Channel, seq int64, frame []byte) { push(item{ch: ch, seq: seq, frame: frame}) }, finish)
 	defer stop()
 
-	go func() {
+	safego.Go("wire replica writer", func() {
 		defer cancel()
 		for {
 			var out []byte
@@ -106,7 +107,7 @@ func (s *Server) Replica(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-	}()
+	})
 
 	for {
 		rctx, rcancel := context.WithTimeout(ctx, replicaIdle)
@@ -128,7 +129,7 @@ func (s *Server) Replica(w http.ResponseWriter, r *http.Request) {
 		case "ping":
 			own([]byte(`{"k":"pong"}`))
 		case "convs":
-			go s.replicaConvs(ctx, own)
+			safego.Go("wire replica convs", func() { s.replicaConvs(ctx, own) })
 		}
 	}
 }

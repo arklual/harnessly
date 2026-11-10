@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -21,6 +22,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agentstate"
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/outbox"
+	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/terminalfailure"
 	"github.com/ly-solutions/harnessly/internal/typist"
 	"github.com/ly-solutions/harnessly/internal/wire"
@@ -86,6 +88,8 @@ type actor struct {
 	// last is the record as the actor left it after its latest turn: what a list answers with when the actor is too
 	// busy to be asked (a read that stalls on a loaded disk), so a sidebar never waits behind one conversation.
 	last atomic.Pointer[recView]
+	// told: the actor took its first message; kept here so a loop that starts again after a panic goes on looking.
+	told bool
 }
 
 type recView struct {
@@ -179,11 +183,11 @@ func (r *Runtime) Start(ctx context.Context) error {
 			s.Async(func(path string, err error) { r.d.Log.Warn("conversation not saved", "path", path, "err", err) })
 		}
 		r.wg.Add(2)
-		go r.opsSaver()
-		go r.reaper()
+		r.keep("convo ops saver", r.opsSaver)
+		r.keep("convo reaper", r.reaper)
 		if r.d.Index != nil {
 			r.wg.Add(1)
-			go r.indexer()
+			r.keep("convo indexer", r.indexer)
 		}
 	}
 	return errors.Join(errs...)
@@ -298,13 +302,19 @@ func (r *Runtime) add(c *conv) *actor {
 		c.spawn = func(work func() any, done func(any)) { r.pending = append(r.pending, job{work, done}) }
 	} else {
 		c.spawn = func(work func() any, done func(any)) {
-			go func() {
-				res := work()
+			id := c.rec.ID
+			safego.Go("conversation "+id+" work", func() {
+				var res any
+				if p := safego.Try("conversation "+id+" work", func() { res = work() }); p != nil {
+					// The work is lost, not the chat: its end is still told, with nothing read, so what waits on it goes on.
+					r.d.Log.Warn("conversation work panicked", "conv", id, "panic", fmt.Sprint(p.Value), "stack", string(p.Stack))
+					res = nil
+				}
 				select {
 				case a.mail <- func() { done(res) }:
 				case <-a.stop:
 				}
-			}()
+			})
 		}
 	}
 	r.mu.Lock()
@@ -315,31 +325,87 @@ func (r *Runtime) add(c *conv) *actor {
 	r.mu.Unlock()
 	if !r.inline {
 		r.wg.Add(1)
-		go r.loop(a)
+		safego.Go("conversation "+c.rec.ID, func() { r.supervise(a) })
 	}
 	return a
 }
 
+// keep runs one of the runtime's loops, which ends with wg.Done; a loop that panicked starts again after a pause that
+// grows, so one bad turn of it does not end the saving or the sweeping for good.
+func (r *Runtime) keep(name string, loop func()) {
+	safego.Go(name, func() {
+		for pause := time.Second; !safego.Run(name, loop); pause = min(2*pause, time.Minute) {
+			select {
+			case <-r.stop:
+				return
+			case <-time.After(pause):
+			}
+			r.wg.Add(1)
+		}
+	})
+}
+
+// ActorRestartAfter is how long an actor that panicked waits before it runs again; the wait doubles with every panic
+// in a row, up to ActorRestartMax.
+var (
+	ActorRestartAfter = 5 * time.Second
+	ActorRestartMax   = 5 * time.Minute
+)
+
+// supervise runs the actor's loop and holds its panics: a line of a transcript or a screen the code did not expect
+// stops one conversation for a while, never the runtime with every conversation of the profile. The conversation
+// goes unknown, as after a restart of the runtime — the page shows that, and the first look of the actor's next run
+// finds what its agent really does.
+func (r *Runtime) supervise(a *actor) {
+	defer r.wg.Done()
+	c := a.c
+	pause, last := ActorRestartAfter, time.Time{}
+	for {
+		name := "conversation " + c.rec.ID
+		p := safego.Try(name, func() { r.loop(a) })
+		if p == nil {
+			return
+		}
+		if time.Since(last) > 2*ActorRestartMax {
+			pause = ActorRestartAfter // the panics before were long ago: not a row of them
+		}
+		last = time.Now()
+		r.d.Log.Warn("conversation actor panicked; it starts again after a pause", "conv", c.rec.ID, "pause", pause.String(),
+			"panic", fmt.Sprint(p.Value), "stack", string(p.Stack))
+		safego.Run(name, func() {
+			now := r.d.Clock.Now()
+			c.input(agentstate.Input{K: agentstate.Restart}, now)
+			c.flush(now, true)
+			a.publish()
+		})
+		select {
+		case <-r.d.Clock.After(pause):
+		case <-a.stop:
+			safego.Run(name, func() { c.save(r.d.Clock.Now(), true) })
+			return
+		}
+		pause = min(2*pause, ActorRestartMax)
+	}
+}
+
 // loop is one actor: its mail in order, its clock, a look and a read every LookEvery.
 func (r *Runtime) loop(a *actor) {
-	defer r.wg.Done()
 	c := a.c
 	next := r.d.Clock.Now()
 	// The actor looks only after its first message, the one its maker sends: that one reads the transcript as history,
 	// and a look before it would take the history for news (a turn a resumed session left open would be running).
-	told := false
 	looked := next // when the clock last looked
 	spun := false  // the last turn left its clock due: said once in the log, not at every slowed turn
 	for {
 		now := r.d.Clock.Now()
 		wake := c.wake(now)
-		if told && next.Before(wake) {
+		if a.told && next.Before(wake) {
 			wake = next
 		}
 		select {
 		case f := <-a.mail:
 			f()
-			told = true
+			a.told = true
 			a.publish()
 			// The message may have changed the pace (a launch or resume makes the agent starting): the next look is
 			// due by the new one, not one the state before set (10 s for a stopped chat).
@@ -348,7 +414,7 @@ func (r *Runtime) loop(a *actor) {
 			}
 		case <-r.d.Clock.After(wake.Sub(now)):
 			now = r.d.Clock.Now()
-			if told && !now.Before(next) {
+			if a.told && !now.Before(next) {
 				c.read(now)
 				c.observe(now)
 				looked, next = now, now.Add(c.lookEvery())
@@ -991,7 +1057,7 @@ func (r *Runtime) Do(ctx context.Context, device string, cmd wire.Command) wire.
 	if r.inline {
 		run()
 	} else {
-		go run()
+		safego.Go("convo command", func() { run() })
 	}
 	select {
 	case res := <-result:

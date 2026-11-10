@@ -17,6 +17,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/machines"
 	"github.com/ly-solutions/harnessly/internal/preflight"
+	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/tmux"
 	"github.com/ly-solutions/harnessly/internal/typist"
 	"github.com/ly-solutions/harnessly/internal/wire"
@@ -306,7 +307,7 @@ func (m *liveMachine) Subscribe(load bool, fn func(wire.Event)) (cancel func()) 
 	m.mu.Unlock()
 	stop := make(chan struct{})
 	if load {
-		go func() {
+		safego.Go("machine load", func() {
 			t := time.NewTicker(2 * time.Second)
 			defer t.Stop()
 			for {
@@ -317,7 +318,7 @@ func (m *liveMachine) Subscribe(load bool, fn func(wire.Event)) (cancel func()) 
 					fn(wire.MachineLoadEv{Load: m.readLoad()})
 				}
 			}
-		}()
+		})
 	}
 	var once sync.Once
 	return func() {
@@ -473,7 +474,7 @@ func (m *liveMachine) modelsOf(p wire.Provider) []wire.AgentModel {
 func (m *liveMachine) run(ctx context.Context) {
 	var wg sync.WaitGroup
 	wg.Add(1)
-	go func() {
+	safego.Go("machine health", func() {
 		defer wg.Done()
 		m.judgeHealth()
 		t := time.NewTicker(machines.HealthEvery)
@@ -486,7 +487,7 @@ func (m *liveMachine) run(ctx context.Context) {
 				m.judgeHealth()
 			}
 		}
-	}()
+	})
 	defer wg.Wait()
 	m.refresh()
 	t := time.NewTicker(30 * time.Second)

@@ -6,6 +6,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/paneauto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -54,7 +55,7 @@ func (p autoOpenPublisher) Publish(ch wire.Channel, e wire.Event) int64 {
 	}
 	if conv, ok := ch.ConvID(); ok {
 		// Off the actor: the watcher reads the design library and writes the intents.
-		go p.watch.Entry(conv, entry)
+		safego.Go("pane watch entry", func() { p.watch.Entry(conv, entry) })
 	}
 	return seq
 }
