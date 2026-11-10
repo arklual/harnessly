@@ -127,3 +127,20 @@ func (s *Service) streamFilter(ctx context.Context, st store.Store, p *auth.Prin
 	}
 	return f, nil
 }
+
+// peopleChanged tells the organization's open pages that the people of a tenant (spaceID, "" for the organization as a
+// whole) changed, and the workspace pages of the person it happened to that their machines may have. lost says the
+// person's role changed: the organization's streams they hold were opened with the old one and are ended, so the
+// reconnect is given what the new one allows.
+func (s *Service) peopleChanged(orgID, spaceID, userID string, lost bool) {
+	if s.onPeople != nil && userID != "" {
+		s.onPeople(userID)
+	}
+	if s.bus == nil {
+		return
+	}
+	events.PublishPeople(s.bus, orgID, events.KindMembers, spaceID)
+	if lost && userID != "" {
+		s.bus.Kick(orgID, userID)
+	}
+}

@@ -7,6 +7,7 @@ import { pageClock } from '@/next/core/clock';
 import { getPage } from '@/next/core/net/http';
 import { clusterApi, machineApi } from '@/next/core/net/machine';
 import { startDraftSync } from '@/next/core/drafts-cloud';
+import { watchFleet, type FleetSource, type FleetWatch } from '@/next/core/fleet-watch';
 import { startJournal } from '@/next/core/journal';
 import { dbNameOf, idbKV, startPersistence, type KV, type Persistence } from '@/next/core/persist';
 import { hub, type HubOptions } from '@/next/core/realtime/hub';
@@ -22,7 +23,8 @@ import {
   type MeSource,
   type MeState,
 } from '@/next/stores/me';
-import { machinesStore, putMachines, type FleetMachine } from '@/next/stores/machines';
+import { connectionStore } from '@/next/stores/connection';
+import { machinesStore, mergeMachines, putMachines, type FleetMachine } from '@/next/stores/machines';
 import { seedLimits } from '@/next/bindings/use-limits';
 import { queuedChatsStore, watchQueuedChats } from '@/next/commands/queued-chats';
 import { parsePage, type Machine, type MachineId } from '@/next/protocol/v2';
@@ -103,6 +105,8 @@ export interface BootOptions {
   hub?: HubOptions;
   /** Whose data to draw before me answers; by default what this browser kept last. */
   lastPerson?: string | null;
+  /** Opens the hub's fleet stream; by default an EventSource. */
+  fleetSource?: (url: string) => FleetSource | null;
 }
 
 /** Who this browser last served: its chats and drafts may draw before the network says who is signed in now. */
@@ -132,6 +136,8 @@ let stopOutbox: (() => void) | null = null;
 let stopDraftSync: (() => void) | null = null;
 let stopQueuedChats: (() => void) | null = null;
 let stopJournal: (() => void) | null = null;
+let fleetWatch: FleetWatch | null = null;
+let stopFleetNudge: (() => void) | null = null;
 
 const flushOnHide = () => void persistence?.flushNow();
 // A phone puts a page in the background and may end it there without a pagehide: what was typed is written as the
@@ -296,9 +302,123 @@ export function bootNext(o: BootOptions = {}): Promise<BootState> {
         dropOutdated(m.id, preferred);
       });
     }
+    if (fromHub(machines)) followFleet(o.fleetSource);
     return set({ k: 'ready', machines: all });
   })();
   return booted;
+}
+
+/**
+ * The list is a hub's, not a runtime's own record of itself: a hub says of every machine whose it is (`mine`), and
+ * only a hub can list no machine at all. A runtime on its own is one machine for the life of the page, so there is
+ * nothing to follow and no stream to ask it for.
+ */
+const fromHub = (list: readonly FleetMachine[]): boolean =>
+  list.length === 0 || list.some((m) => m.mine !== undefined);
+
+/** Follows the hub's fleet stream, and opens it again when a machine's socket comes back: the hub answers again. */
+function followFleet(source?: (url: string) => FleetSource | null): void {
+  stopFollowingFleet();
+  const watch = watchFleet({
+    url: clusterApi('/machines/events'),
+    refresh: () => void refreshFleet(),
+    source,
+  });
+  fleetWatch = watch;
+  stopFleetNudge = connectionStore.subscribeAll((changed) => {
+    for (const m of changed) if (connectionStore.get(m)?.k === 'live') return watch.nudge();
+  });
+}
+
+function stopFollowingFleet(): void {
+  fleetWatch?.stop();
+  fleetWatch = null;
+  stopFleetNudge?.();
+  stopFleetNudge = null;
+}
+
+let fleetReading = false;
+let fleetAgain = false;
+
+/**
+ * Reads the person's machines again and brings the open page to the answer: one reading at a time, and a request that
+ * comes during one is one more reading after it. A reading that fails changes nothing: the list the page has stays.
+ */
+export async function refreshFleet(): Promise<void> {
+  if (fleetReading) {
+    fleetAgain = true;
+    return;
+  }
+  const mine = generation;
+  fleetReading = true;
+  try {
+    do {
+      fleetAgain = false;
+      const res = await getPage(clusterApi('/machines'), (v) => v as FleetMachine[], 10000);
+      if (mine !== generation) return;
+      if ('ok' in res && Array.isArray(res.value)) applyFleet(res.value);
+    } while (fleetAgain && mine === generation);
+  } finally {
+    fleetReading = false;
+  }
+}
+
+/**
+ * The difference between the machines the page holds and a new reading of the list. A machine that is new gets its
+ * socket (and its /hello behind it); one that is gone has its socket closed and leaves the list; one that was renamed
+ * shows its new name. The machines the page already has keep their sockets and everything those said.
+ */
+export function applyFleet(list: FleetMachine[]): void {
+  const st = bootStore.get();
+  if (st.k !== 'ready') return;
+  const mine = generation;
+  const me = meStore.get();
+  const preferred = me.k === 'ready' ? me.me.settings.defaultMachine : null;
+  const listed = new Set(list.map((m) => m.id));
+  const had = new Set(st.machines);
+  const outdated = (m: MachineId) => machinesStore.get(m)?.runtime === 'outdated';
+  // A machine the page left as an older runtime is asked again below, and joins when it answers v2.
+  const added = list.filter((m) => !had.has(m.id) && !outdated(m.id));
+  const again = list.filter((m) => !had.has(m.id) && outdated(m.id));
+  const removed = st.machines.filter((m) => !listed.has(m));
+  const machines = [...st.machines.filter((m) => listed.has(m)), ...added.map((m) => m.id)];
+  const next = pickActive(
+    list.filter((m) => machines.includes(m.id)),
+    preferred,
+  );
+  batch(() => {
+    const forgotten = [...machinesStore.keys()].filter((m) => !listed.has(m));
+    mergeMachines(list, (m) => connectionStore.get(m)?.k === 'live');
+    for (const m of added) if (m.usage !== undefined) seedLimits(m.id, m.usage);
+    for (const m of removed) hub.drop(m, next);
+    for (const m of forgotten) machinesStore.delete(m);
+    for (const m of added) hub.add(m.id, next);
+    if (added.length > 0 || removed.length > 0) set({ k: 'ready', machines });
+  });
+  for (const m of added) {
+    if (m.reach === 'unreachable') continue;
+    void checkRuntime(m.id).then((v2) => {
+      if (!v2 && mine === generation) dropOutdated(m.id, preferred);
+    });
+  }
+  for (const m of again) {
+    if (m.reach === 'unreachable') continue;
+    void checkRuntime(m.id).then(() => {
+      if (mine === generation && machinesStore.get(m.id)?.runtime === 'v2') joinFleet(m.id, preferred);
+    });
+  }
+}
+
+/** A machine that answered v2 after the page had left it as an older runtime joins the v2 machines. */
+function joinFleet(m: MachineId, preferred: MachineId | null): void {
+  const st = bootStore.get();
+  if (st.k !== 'ready' || st.machines.includes(m)) return;
+  const machines = [...st.machines, m];
+  batch(() => {
+    const views = machines.map((id) => machinesStore.get(id)?.machine ?? ({ id } as Machine));
+    hub.add(m, pickActive(views, preferred));
+    set({ k: 'ready', machines });
+  });
 }
 
 /** The machine the page opens on: the person's pick, else the first of their own (#57: not one they only administer),
@@ -333,6 +453,8 @@ export async function shutdownNext(): Promise<void> {
   queuedChatsStore.set(null);
   stopJournal?.();
   stopJournal = null;
+  stopFollowingFleet();
+  fleetAgain = false;
   if (typeof window !== 'undefined') {
     window.removeEventListener('pagehide', flushOnHide);
     document.removeEventListener('visibilitychange', flushOnHidden);

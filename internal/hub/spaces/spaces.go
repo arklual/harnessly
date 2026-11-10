@@ -45,6 +45,11 @@ type Deps struct {
 	Now func() time.Time
 	// OnMemberGone runs after a person left or was removed from a space: whatever they had open there must end.
 	OnMemberGone func(spaceID, userID string)
+	// OrgEvents is the bus of the organizations' live stream: it hears of every change of members and invitations, and
+	// ends the streams of a person who left or whose role changed. nil: there is none.
+	OrgEvents events.OrgBus
+	// OnPeople runs after a person joined or left a space or their role in it changed: what they may see is different.
+	OnPeople func(userID string)
 }
 
 // Service is the spaces side of the hub.
@@ -58,6 +63,8 @@ type Service struct {
 	log    *slog.Logger
 	now    func() time.Time
 	gone   func(spaceID, userID string)
+	orgBus events.OrgBus
+	people func(userID string)
 
 	// linkURLs remembers, in memory only, the address of each link invitation this process made, so that the owner
 	// asking again gets the same address. The database keeps hashes only; after a restart the address is gone.
@@ -69,7 +76,7 @@ type Service struct {
 
 // New makes the service.
 func New(d Deps) *Service {
-	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, mailer: d.Mailer, events: d.Events, lim: d.Limiter, log: d.Log, now: d.Now, gone: d.OnMemberGone, linkURLs: map[string]string{}, sub: http.NewServeMux()}
+	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, mailer: d.Mailer, events: d.Events, lim: d.Limiter, log: d.Log, now: d.Now, gone: d.OnMemberGone, orgBus: d.OrgEvents, people: d.OnPeople, linkURLs: map[string]string{}, sub: http.NewServeMux()}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -400,6 +407,7 @@ func (s *Service) setRole(w http.ResponseWriter, r *http.Request, p *auth.Princi
 	// The person's open streams were opened with the old role: they reconnect and are given what the new one allows.
 	s.events.Kick(spaceID, userID)
 	s.events.PublishJSON(spaceID, "members", struct{}{}, false)
+	s.peopleChanged(ctx, spaceID, events.KindMembers, userID, true)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"member": memberView(m)})
 	return nil
 }
@@ -440,6 +448,7 @@ func (s *Service) removeMember(w http.ResponseWriter, r *http.Request, p *auth.P
 		s.gone(spaceID, userID)
 	}
 	s.events.PublishJSON(spaceID, "members", struct{}{}, false)
+	s.peopleChanged(ctx, spaceID, events.KindMembers, userID, true)
 	httpx.NoContent(w)
 	return nil
 }

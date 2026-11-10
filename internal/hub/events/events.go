@@ -45,6 +45,15 @@ type Broker struct {
 	subs   map[string]map[*Sub]struct{}
 	closed bool
 	gate   func(ctx context.Context, userID, machineID string) bool
+	tap    func(spaceID string, e Event)
+}
+
+// SetTap sets a listener that hears every event published to any space, after the streams were given it and outside
+// the broker's lock: how another channel of the hub (the fleet stream) follows what the spaces are told.
+func (b *Broker) SetTap(tap func(spaceID string, e Event)) {
+	b.mu.Lock()
+	b.tap = tap
+	b.mu.Unlock()
 }
 
 // SetMachineGate sets the rule that decides, per event and per stream at delivery time, whether a person may see a
@@ -95,7 +104,6 @@ func (b *Broker) Unsubscribe(s *Sub) {
 // Publish sends an event to the space's streams; it never waits for a slow one.
 func (b *Broker) Publish(spaceID string, e Event) {
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	for s := range b.subs[spaceID] {
 		if e.OwnersOnly && !s.owner {
 			continue
@@ -106,6 +114,11 @@ func (b *Broker) Publish(spaceID string, e Event) {
 			delete(b.subs[spaceID], s)
 			s.close()
 		}
+	}
+	tap := b.tap
+	b.mu.Unlock()
+	if tap != nil {
+		tap(spaceID, e)
 	}
 }
 

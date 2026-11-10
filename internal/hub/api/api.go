@@ -147,7 +147,9 @@ type Hub struct {
 	Events   *events.Broker
 	// OrgEvents is the bus of the organizations' live stream (GET /api/orgs/{org}/events).
 	OrgEvents *events.MemoryBus
-	Tickets   *ticket.Store
+	// Fleet is the bus of the workspace page's live channel (GET /api/v2/machines/events).
+	Fleet   *events.FleetBus
+	Tickets *ticket.Store
 	// Sites is the published-sites module; nil when HARNESSLY_SITES is off.
 	Sites *sites.Service
 	// Ext is the registry of the extension adapters (docs/hub/extensions.md); nil unless HUB_EXTENSIONS=on.
@@ -210,9 +212,20 @@ func New(o Options) (*Hub, error) {
 		return nil, err
 	}
 	var px *proxy.Service
+	h.OrgEvents = events.NewMemoryBus(o.Now)
+	h.Fleet = events.NewFleetBus()
+	// The workspace page follows the machines of the spaces its person may see: every event of a machine in a space
+	// tells the pages that watch the space to read their list again.
+	h.Events.SetTap(func(spaceID string, e events.Event) {
+		if e.Name == "machine" || e.Name == "machineRemoved" {
+			h.Fleet.TouchSpace(spaceID)
+		}
+	})
 	h.Spaces = spaces.New(spaces.Deps{
 		Config: cfg, DB: db, Auth: h.Auth, Mailer: o.Mailer, Events: h.Events, Limiter: o.Limiter, Log: log, Now: o.Now,
 		OnMemberGone: func(spaceID, userID string) { px.Kick(spaceID, userID) },
+		OrgEvents:    h.OrgEvents,
+		OnPeople:     h.Fleet.TouchUser,
 	})
 	var budgetSink machines.BudgetSink
 	limitsChanged := func() {}
@@ -243,8 +256,7 @@ func New(o Options) (*Hub, error) {
 	if h.appTokens != nil && o.Now != nil {
 		h.appTokens.signer.SetClock(o.Now)
 	}
-	h.OrgEvents = events.NewMemoryBus(o.Now)
-	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb, Features: h.Features, Events: h.OrgEvents,
+	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb, Features: h.Features, Events: h.OrgEvents, PeopleChanged: h.Fleet.TouchUser,
 		EnvChanged: func() {
 			if h.EnvPush != nil {
 				h.EnvPush.Kick()
@@ -360,7 +372,7 @@ func New(o Options) (*Hub, error) {
 	h.Analytics.UseEvents(h.OrgEvents)
 	h.Analytics.UseFeatures(h.Features)
 	h.Relay = relay.New(relay.Deps{Auth: h.Auth, DB: db, Machines: h.Machines, Reg: h.Registry, Log: log, Now: o.Now, Timeout: o.AgentTimeout})
-	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now, Design: h.Design, Features: h.Features, Workspace: o.Workspace, History: cfg.History, VoiceTakes: cfg.VoiceTakes})
+	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now, Design: h.Design, Features: h.Features, Workspace: o.Workspace, History: cfg.History, VoiceTakes: cfg.VoiceTakes, Fleet: h.Fleet})
 	h.Proxy = px
 	h.Dist = dist.New(cfg.DistDir, cfg.AgentURL, buildinfo.Version, cfg.ContainerImage)
 	if cfg.SSH {
@@ -656,6 +668,7 @@ func (h *Hub) Shutdown() {
 	defer h.Store.Close()
 	h.Events.Close()
 	h.OrgEvents.Close()
+	h.Fleet.Close()
 	// Before the services the links' routines call (usage, environment): the dialer ends the links and waits for them.
 	if h.Dialer != nil {
 		h.Dialer.Close()
