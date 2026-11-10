@@ -38,6 +38,16 @@ import { addHistory, setHistoryPerson } from '@/next/stores/notice-history';
 import { SAMPLE_CHAT, setNotify, useNotify, type INotice } from '@/next/stores/notices';
 import { setDrops, takeDropBack, useDropBack, type IDrop } from '@/next/stores/smart-drops';
 import { fly, snap } from '@/next/features/smart-notice/fly';
+import { KIND_RANK, useFront, useKeptNews } from '@/next/features/smart-notice/flow';
+import {
+  NOTICE_ACTION,
+  batchSender,
+  noticeEvent,
+  setNoticeSink,
+  type IUiEvent,
+} from '@/next/features/smart-notice/metrics';
+import { platformPath } from '@/next/core/net/machine';
+import { postJson, runtimeJson } from '@/next/core/net/runtime-json';
 import { toast } from '@/next/ui/toast';
 
 /** The newest of what waits tells what came this long in two lines, then folds into the line. */
@@ -62,16 +72,7 @@ const TICK_MS = 1000;
 
 /** The order on the stack: what waits now first (a code by its deadline), then what waits for an answer (the longest
  *  waiting first), then what broke, then what is ready (the newest first). */
-const RANK: Record<TSmartKind, number> = {
-  code: 0,
-  permission: 1,
-  machine: 2,
-  question: 2,
-  plan: 2,
-  failed: 3,
-  limit: 3,
-  done: 4,
-};
+const RANK = KIND_RANK;
 
 export const orderItems = (items: readonly ISmartItem[]): ISmartItem[] =>
   [...items].sort((a, b) => {
@@ -100,13 +101,13 @@ const summaryOf = (n: INotice): string | null => {
   return typeof said === 'string' && said.trim() !== '' ? said : null;
 };
 
-/** The notices as items: what waits while its chat's gate is open, the rest while it is news, or while `keep` (the card
- *  is open or the plate is held). */
+/** The notices as items: what waits while its chat's gate is open, the rest while it is news, or while it is `kept` (it
+ *  was on the plate when the card opened or the plate was held: what had gone does not come back). */
 export const itemsOfNotices = (
   notices: readonly INotice[],
   convs: ReadonlyMap<string, Conversation>,
   now: number,
-  keep: boolean,
+  kept: ReadonlySet<string>,
 ): ISmartItem[] =>
   notices.flatMap((n): ISmartItem[] => {
     const base = {
@@ -120,12 +121,14 @@ export const itemsOfNotices = (
       until: null,
     };
     if (n.chatId === SAMPLE_CHAT)
-      return keep || now - n.at < NEWS_MS ? [{ ...base, kind: SMART_KIND.done, chatId: null }] : [];
+      return kept.has(n.key) || now - n.at < NEWS_MS
+        ? [{ ...base, kind: SMART_KIND.done, chatId: null }]
+        : [];
     if (n.kind === 'waiting') {
       const gate = convs.get(n.chatId)?.gate;
       return gate ? [{ ...base, kind: GATE_KIND[gate.kind] }] : [];
     }
-    return keep || now - n.at < NEWS_MS ? [{ ...base, kind: NOTICE_KIND_OF[n.kind] }] : [];
+    return kept.has(n.key) || now - n.at < NEWS_MS ? [{ ...base, kind: NOTICE_KIND_OF[n.kind] }] : [];
   });
 
 /** The machine's codes as items; `skew` is the machine's clock minus this page's. */
@@ -329,6 +332,9 @@ const SmartNoticeHost = ({
     if (!on) setGraceUntil(Date.now() + HOLD_GRACE_MS);
   }, []);
   const keep = open || held || now < graceUntil;
+  const kept = useKeptNews(keep, () =>
+    notices.filter((n) => n.kind !== 'waiting' && now - n.at < NEWS_MS).map((n) => n.key),
+  );
 
   const byId = useMemo(() => new Map<string, Conversation>((convs ?? []).map((c) => [c.id, c])), [convs]);
   const all = useMemo(
@@ -337,10 +343,10 @@ const SmartNoticeHost = ({
         ? orderItems([
             ...itemsOfCodes(codes.asks, codes.skew),
             ...(settings.machine ? itemsOfMachines(machineNotices) : []),
-            ...itemsOfNotices(notices, byId, now, keep),
+            ...itemsOfNotices(notices, byId, now, kept),
           ])
         : [],
-    [settings.cards, settings.machine, codes.asks, codes.skew, machineNotices, notices, byId, now, keep],
+    [settings.cards, settings.machine, codes.asks, codes.skew, machineNotices, notices, byId, now, kept],
   );
   const items = useMemo(() => all.filter((item) => !hidden.has(item.key)), [all, hidden]);
 
@@ -401,7 +407,7 @@ const SmartNoticeHost = ({
     });
     return () => cancelAnimationFrame(frame);
   }, [arrive]);
-  const main = items.find((item) => item.key === mainKey) ?? items[0] ?? null;
+  const main = useFront(items, mainKey, setMainKey, open || held);
   const conv = main?.chatId ? (byId.get(main.chatId) ?? null) : null;
   const sick =
     main?.kind === SMART_KIND.machine
@@ -596,6 +602,39 @@ const SmartNoticeHost = ({
     );
   };
 
+  // «Закрыть все»: what waits goes into its drops, news goes; «Вернуть» puts it all back as it was.
+  const onCloseAll = () => {
+    if (items.length === 0) return;
+    const was = hidden;
+    const gone = items;
+    setOpen(false);
+    setHidden(new Set([...was, ...gone.map((item) => item.key)]));
+    noticeEvent(NOTICE_ACTION.closedAll, { count: gone.length, stack: gone.length, place: settings.place });
+    toast(t('next.smart.closedAll'), {
+      description: gone.some((item) => WAITS.has(item.kind)) ? t('next.smart.closedAllWaits') : undefined,
+      action: {
+        label: t('next.smart.restore'),
+        onClick: () => {
+          setHidden(was);
+          noticeEvent(NOTICE_ACTION.restored, { count: gone.length });
+        },
+      },
+    });
+  };
+
+  // The events go to the machine in batches, and from there to the team's metrics.
+  useEffect(() => {
+    if (!machine) return;
+    const sender = batchSender((events: IUiEvent[]) =>
+      runtimeJson<object>(machine, platformPath('/ui-events'), postJson({ events })),
+    );
+    setNoticeSink(sender.send);
+    return () => {
+      setNoticeSink(null);
+      sender.stop();
+    };
+  }, [machine]);
+
   useKeys(KEY_SCOPE.global, {
     'global.notice': () => {
       if (items.length === 0) {
@@ -641,6 +680,7 @@ const SmartNoticeHost = ({
         if (of) onOpenMachine(of.id);
       }}
       onHide={onHide}
+      onCloseAll={onCloseAll}
       onMute={(sound) => {
         setNotify({ sounds: { [sound]: false } });
         toast(t('next.smart.muted'), { description: t(`next.notices.settings.sound.${sound}`) });
