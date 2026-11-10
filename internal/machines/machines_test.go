@@ -298,3 +298,57 @@ func TestHealthReportsTheChats(t *testing.T) {
 		t.Fatalf("no state: %s", body)
 	}
 }
+
+// A runtime a rollout left running answers with the release its file names now, not the one it started with.
+func TestHealthFollowsTheReleaseFile(t *testing.T) {
+	data := t.TempDir()
+	for _, v := range []string{"1.0.0", "1.1.0"} {
+		dir := filepath.Join(data, v)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "release.json"), []byte(`{"version":"`+v+`","commit":"c`+v+`"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	current := filepath.Join(data, "current")
+	point := func(v string) {
+		t.Helper()
+		_ = os.Remove(current + ".new")
+		if err := os.Symlink(filepath.Join(data, v), current+".new"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(current+".new", current); err != nil {
+			t.Fatal(err)
+		}
+	}
+	point("1.0.0")
+	f := goldenGate(t, Config{PlatformAPI: "/api/platform", DataDir: data, Push: push.New(push.Config{Dir: data}),
+		SessionOK:  func(*http.Request) bool { return true },
+		APIRefusal: func(*http.Request) (int, any, http.Header, bool) { return 0, nil, nil, false },
+		Health: Health{App: "harnessly", FallbackVersion: "0.0.0-development", Alive: func() bool { return true },
+			ReleaseFile: filepath.Join(current, "release.json")}})
+	health := func() string {
+		t.Helper()
+		_, _, body := serve(f, "GET", "/agents/api/health", nil)
+		return body
+	}
+	if got := health(); got != `{"app":"harnessly","version":"1.0.0","commit":"c1.0.0"}` {
+		t.Fatalf("at the start: %s", got)
+	}
+	point("1.1.0")
+	if got := health(); got != `{"app":"harnessly","version":"1.1.0","commit":"c1.1.0"}` {
+		t.Fatalf("after the switch: %s", got)
+	}
+	// The file gone for a moment (between two releases): the last answer stands.
+	if err := os.Remove(current); err != nil {
+		t.Fatal(err)
+	}
+	if got := health(); got != `{"app":"harnessly","version":"1.1.0","commit":"c1.1.0"}` {
+		t.Fatalf("without the file: %s", got)
+	}
+	point("1.0.0")
+	if got := health(); got != `{"app":"harnessly","version":"1.0.0","commit":"c1.0.0"}` {
+		t.Fatalf("after the way back: %s", got)
+	}
+}
