@@ -910,7 +910,7 @@ requests already carry the base path and pass the route filter unchanged, `X-For
 | `HUB_DB_MIGRATE_URL` | not set | direct `postgres://` URL for the migrations when `HUB_DATABASE_URL` goes through a pooler |
 | `HUB_DB_CHECK` | `warn` | `warn`, `strict` (refuse to start on a database newer than the binary or on schema drift; exit 70/71/72/73) or `off` |
 | `HUB_DATA_DIR` | `/var/lib/harnessly-hub` | SQLite file, the `secret_key` file (unless `HUB_SECRET_KEY` is set) |
-| `HUB_EDITION` | `self-hosted` | or `cloud` (needs `HUB_RUNTIME_DOMAIN`; no SSH to private addresses) |
+| `HUB_EDITION` | `self-hosted` | or `cloud` (needs `HUB_RUNTIME_DOMAIN`, `HUB_ORGS=on`, `HUB_ACCESS_ENFORCE=on` and `HUB_RESOURCE_ACCESS=on`; no SSH to private addresses) |
 | `HUB_SIGNUP` | `open` (Helm chart: `invite`) | or `invite` |
 | `HUB_ADMIN_EMAILS` | | comma-separated; an address counts when its owner proved it; empty = the first account is the admin, if it proved its email |
 | `HUB_TRUSTED_PROXIES` | `127.0.0.1/32,::1/128` (compose: the network's gateway; Helm: none) | CIDRs whose `X-Forwarded-For`/`-Proto` are believed: as exact as the proxy |

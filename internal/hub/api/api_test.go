@@ -135,7 +135,7 @@ func TestConfigFollowsTheSettings(t *testing.T) {
 	}
 
 	// The cloud runs no generic OIDC (docs/hub/architecture.md, OSS and cloud).
-	cloud := hubtest.New(t, append(oidc, hubtest.Env("HUB_EDITION", "cloud"), hubtest.Env("HUB_RUNTIME_DOMAIN", "m.example.test"))...)
+	cloud := hubtest.New(t, append(oidc, hubtest.Cloud("m.example.test"))...)
 	if c := config(t, cloud); c.Edition != "cloud" || len(c.Auth.OIDC) != 0 {
 		t.Errorf("cloud config = %+v", c)
 	}

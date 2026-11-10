@@ -1032,7 +1032,7 @@ func TestNoLocalMachineWithoutTheSetting(t *testing.T) {
 
 func TestCloudHasNoLocalMachine(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "code")
-	f := setup(t, hubtest.Env("HUB_EDITION", "cloud"), hubtest.Env("HUB_RUNTIME_DOMAIN", "m.example.test"), hubtest.Env("HUB_LOCAL_CODE_FILE", file))
+	f := setup(t, hubtest.Cloud("m.example.test"), hubtest.Env("HUB_LOCAL_CODE_FILE", file))
 	if err := f.s.Hub.Machines.EnsureLocalCode(context.Background()); err != nil {
 		t.Fatal(err)
 	}

@@ -1014,6 +1014,24 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		// script, and on the hub's origin it would act with the signed-in person's session.
 		bad("HUB_EDITION=cloud needs HUB_RUNTIME_DOMAIN: machines of strangers must not run on the hub's origin")
 	}
+	// The three switches that keep one organization's people, machines and documents from another's.
+	for _, f := range []struct {
+		name string
+		on   bool
+		off  string
+	}{
+		{"HUB_ORGS", c.Orgs == OrgsOn, "roles and organizations are not asked: every member of a space is treated alike"},
+		{"HUB_ACCESS_ENFORCE", c.Machines.AccessEnforce == AccessOn, "a machine's access list is not kept: every member of its space opens it"},
+		{"HUB_RESOURCE_ACCESS", c.ResourceAccess, "documents are not on the shared access model"},
+	} {
+		switch {
+		case f.on:
+		case c.Edition == EditionCloud:
+			bad("HUB_EDITION=cloud needs %s=on: %s", f.name, f.off)
+		default:
+			c.Warnings = append(c.Warnings, f.name+" is not on: "+f.off+" (the cloud edition does not start without it)")
+		}
+	}
 	if g := get("HUB_LOCAL_CODE_GROUP"); g != "" {
 		if gid, err := strconv.Atoi(g); err == nil && gid >= 0 {
 			c.LocalCodeGID = gid

@@ -233,7 +233,7 @@ secret; it exits with 2 and every problem it found when the settings are wrong. 
 | `HUB_DIST_DIR` | `/opt/harnessly/dist` | What machines download: [`install.sh`, `runtime-<os>-<arch>`, `agent-<os>-<arch>`](#what-machines-download) |
 | `HUB_MIN_AGENT_VERSION` | any | Refuse agents older than this version |
 | `HUB_TRUSTED_PROXIES` | `127.0.0.1/32,::1/128` (compose: the gateway of the hub's network; Helm: none) | Addresses believed about `X-Forwarded-For`, as exact as the proxy's own: a wide range lets whatever sits in it pick the address every limit counts it by |
-| `HUB_EDITION` | `self-hosted` | `cloud` is the hosted service: no OIDC, no local machine, no SSH to private addresses, and `HUB_RUNTIME_DOMAIN` is required |
+| `HUB_EDITION` | `self-hosted` | `cloud` is the hosted service: no OIDC, no local machine, no SSH to private addresses, and `HUB_RUNTIME_DOMAIN` is required. The edition is only what this variable says: nothing else (a domain, a database) makes a hub the cloud one. The cloud edition does not start unless `HUB_ORGS=on`, `HUB_ACCESS_ENFORCE=on` and `HUB_RESOURCE_ACCESS=on` (`shadow` and `warn` are not `on`); a self-hosted hub starts without them and logs a warning for each |
 | `HUB_TERMS_URL` | none | A link shown at sign-in, when set |
 | `HUB_WEB_DIR` | built in | A built `dist-hub` folder to serve instead of the embedded page (development) |
 | `HUB_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |

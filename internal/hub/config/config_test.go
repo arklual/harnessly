@@ -68,6 +68,7 @@ func TestLoadOIDCAndCloud(t *testing.T) {
 		t.Errorf("oidc: %+v", c.OIDC)
 	}
 	base["HUB_EDITION"] = "cloud"
+	base["HUB_ORGS"], base["HUB_ACCESS_ENFORCE"], base["HUB_RESOURCE_ACCESS"] = "on", "on", "on"
 	base["HUB_LOCAL_CODE_FILE"] = "/tmp/code"
 	// The cloud runs machines of people who do not trust each other: each on an origin of its own, or not at all.
 	if _, err := Load(env(base)); err == nil || !strings.Contains(err.Error(), "HUB_RUNTIME_DOMAIN") {
@@ -226,7 +227,8 @@ func TestMailInTheLogIsRefusedWhereTheLogIsShared(t *testing.T) {
 
 func TestRuntimeDomainOfItsOwn(t *testing.T) {
 	load := func(hub, runtime string, extra ...string) (*Config, error) {
-		m := map[string]string{"HUB_PUBLIC_URL": hub, "HUB_RUNTIME_DOMAIN": runtime, "HUB_SMTP_URL": "smtp://mail.example.com"}
+		m := map[string]string{"HUB_PUBLIC_URL": hub, "HUB_RUNTIME_DOMAIN": runtime, "HUB_SMTP_URL": "smtp://mail.example.com",
+			"HUB_ORGS": "on", "HUB_ACCESS_ENFORCE": "on", "HUB_RESOURCE_ACCESS": "on"}
 		for i := 0; i+1 < len(extra); i += 2 {
 			m[extra[i]] = extra[i+1]
 		}
@@ -286,7 +288,8 @@ func TestRuntimeDomainOfItsOwn(t *testing.T) {
 
 func TestSitesConfig(t *testing.T) {
 	load := func(hub string, kv ...string) (*Config, error) {
-		m := map[string]string{"HUB_PUBLIC_URL": hub, "HUB_SMTP_URL": "smtp://mail.example.com"}
+		m := map[string]string{"HUB_PUBLIC_URL": hub, "HUB_SMTP_URL": "smtp://mail.example.com",
+			"HUB_ORGS": "on", "HUB_ACCESS_ENFORCE": "on", "HUB_RESOURCE_ACCESS": "on"}
 		for i := 0; i+1 < len(kv); i += 2 {
 			m[kv[i]] = kv[i+1]
 		}
@@ -723,5 +726,54 @@ func TestDesignImport(t *testing.T) {
 	m["HUB_DESIGN_IMPORT_GATEWAY"] = "yes"
 	if _, err := Load(env(m)); err == nil {
 		t.Fatal("an unknown mode")
+	}
+}
+
+// The cloud edition does not start unless organizations, machine access lists and document access are all on; a
+// self-hosted hub starts and says what is off.
+func TestCloudNeedsIsolation(t *testing.T) {
+	on := map[string]string{"HUB_ORGS": "on", "HUB_ACCESS_ENFORCE": "on", "HUB_RESOURCE_ACCESS": "on"}
+	load := func(edition string, change func(m map[string]string)) (*Config, error) {
+		m := map[string]string{"HUB_PUBLIC_URL": "https://hub.example.com", "HUB_SMTP_URL": "smtp://mail.example.com",
+			"HUB_RUNTIME_DOMAIN": "m.example.net", "HUB_EDITION": edition}
+		for k, v := range on {
+			m[k] = v
+		}
+		if change != nil {
+			change(m)
+		}
+		return Load(env(m))
+	}
+	if c, err := load(EditionCloud, nil); err != nil || len(c.Warnings) != 0 {
+		t.Fatalf("the cloud with all three on: %v %v", err, c)
+	}
+	for name, value := range map[string][]string{
+		"HUB_ORGS":            {"", "off", "shadow"},
+		"HUB_ACCESS_ENFORCE":  {"", "off", "warn"},
+		"HUB_RESOURCE_ACCESS": {"", "off"},
+	} {
+		for _, v := range value {
+			change := func(m map[string]string) {
+				if m[name] = v; v == "" {
+					delete(m, name)
+				}
+			}
+			if _, err := load(EditionCloud, change); err == nil || !strings.Contains(err.Error(), "HUB_EDITION=cloud needs "+name+"=on") {
+				t.Errorf("the cloud with %s=%q: %v", name, v, err)
+			}
+			c, err := load(EditionSelfHosted, change)
+			if err != nil || len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], name+" is not on") {
+				t.Errorf("self-hosted with %s=%q: %v %v", name, v, err, c)
+			}
+		}
+	}
+	// a self-hosted hub with none of them starts, with a warning for each
+	c, err := load(EditionSelfHosted, func(m map[string]string) {
+		for k := range on {
+			delete(m, k)
+		}
+	})
+	if err != nil || len(c.Warnings) != 3 {
+		t.Errorf("self-hosted with none: %v %v", err, c)
 	}
 }
