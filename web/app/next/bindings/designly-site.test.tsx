@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import type { MachineId } from '@/next/protocol/v2';
@@ -110,6 +110,14 @@ const mount = (onMissing: () => void = () => undefined) =>
     />,
   );
 const src = () => screen.getByTestId('src').textContent;
+// The frame that spends the ticket (never seen); the page's own frame waits for it.
+const enterSrc = () => document.querySelector('.hx-kit-enter')?.getAttribute('src') ?? null;
+const enterFrame = async () => {
+  await act(async () => {
+    const frame = document.querySelector('.hx-kit-enter');
+    if (frame) fireEvent.load(frame);
+  });
+};
 const click = async (name: string) => {
   await act(async () => {
     screen.getByText(name).click();
@@ -144,7 +152,11 @@ describe('DesignlySite page switch', () => {
   it('opens the slot once for two pages', async () => {
     mount();
     await act(async () => {});
-    expect(src()).toBe(`${ORIGIN}/enter?t=1`);
+    expect(enterSrc()).toBe(`${ORIGIN}/enter?t=1`);
+    expect(src()).toBe('');
+    await enterFrame();
+    expect(enterSrc()).toBeNull();
+    expect(src()).toBe(`${ORIGIN}/a/d1/p/a.html`);
     await click('b');
     expect(open).toHaveBeenCalledTimes(1);
     expect(src()).toBe(`${ORIGIN}/a/d1/p/b.html`);
@@ -163,8 +175,8 @@ describe('DesignlySite page switch', () => {
     await click('b');
     await act(async () => {});
     expect(open).toHaveBeenCalledTimes(3);
-    expect(open.mock.calls[2][1]).toBe('/a/d1/p/b.html');
-    expect(src()).toBe(`${ORIGIN}/enter?t=3`);
+    expect(open.mock.calls[2][1]).toBe('/favicon.ico');
+    expect(enterSrc()).toBe(`${ORIGIN}/enter?t=3`);
   });
 
   it('reopens the slot when another window stamped it', async () => {
@@ -174,7 +186,7 @@ describe('DesignlySite page switch', () => {
     await click('b');
     await act(async () => {});
     expect(open).toHaveBeenCalledTimes(2);
-    expect(src()).toBe(`${ORIGIN}/enter?t=2`);
+    expect(enterSrc()).toBe(`${ORIGIN}/enter?t=2`);
   });
 
   it('reopens the slot when an older panel opened it', async () => {
@@ -186,7 +198,7 @@ describe('DesignlySite page switch', () => {
     await click('b');
     await act(async () => {});
     expect(open).toHaveBeenCalledTimes(2);
-    expect(src()).toBe(`${ORIGIN}/enter?t=2`);
+    expect(enterSrc()).toBe(`${ORIGIN}/enter?t=2`);
   });
 
   it('reopens the slot when an older panel opened it without a machine', async () => {
@@ -211,6 +223,7 @@ describe('DesignlySite page switch', () => {
   it('keeps the slot when only another slot number was opened', async () => {
     mount();
     await act(async () => {});
+    await enterFrame();
     await act(async () => {
       await openPreview(M, { kind: 'port', port: 5200 }, 3, '/');
     });
@@ -226,8 +239,41 @@ describe('DesignlySite page switch', () => {
     await click('b');
     await act(async () => {});
     expect(open).toHaveBeenCalledTimes(2);
-    expect(open.mock.calls[1][1]).toBe('/a/d1/p/b.html');
-    expect(src()).toBe(`${ORIGIN}/enter?t=2`);
+    expect(open.mock.calls[1][1]).toBe('/favicon.ico');
+    expect(enterSrc()).toBe(`${ORIGIN}/enter?t=2`);
+  });
+
+  // HRN-1038: a chat leaves and comes back from the sidebar: the design mounts again on the pages it was left on. The
+  // ticket of the new opening is spent by the entering frame alone; a frame of the page never carries it, so a page
+  // frame created again (the stage remounting, a layout restored) cannot meet a spent ticket.
+  it('enters a fresh slot when the chat comes back, and shows its page on the plain address', async () => {
+    const view = mount();
+    await act(async () => {});
+    await enterFrame();
+    await click('b');
+    expect(src()).toBe(`${ORIGIN}/a/d1/p/b.html`);
+    view.unmount();
+    mount();
+    await act(async () => {});
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(enterSrc()).toBe(`${ORIGIN}/enter?t=2`);
+    expect(src()).toBe('');
+    await enterFrame();
+    expect(src()).not.toContain('/enter');
+    expect(enterSrc()).toBeNull();
+  });
+
+  it('never gives the ticket address to the page frame, before or after entering', async () => {
+    mount();
+    const seen = new Set<string>();
+    for (let i = 0; i < 3; i += 1) {
+      await act(async () => {});
+      seen.add(src() ?? '');
+    }
+    await enterFrame();
+    await click('b');
+    seen.add(src() ?? '');
+    expect([...seen].some((address) => address.includes('/enter'))).toBe(false);
   });
 
   it('reload asks for a fresh slot', async () => {
@@ -236,7 +282,7 @@ describe('DesignlySite page switch', () => {
     await click('reload');
     await act(async () => {});
     expect(open).toHaveBeenCalledTimes(2);
-    expect(src()).toBe(`${ORIGIN}/enter?t=2`);
+    expect(enterSrc()).toBe(`${ORIGIN}/enter?t=2`);
   });
 });
 
@@ -309,7 +355,7 @@ describe('DesignlySite project not in the library', () => {
     shown = library;
     await pass(4000);
     expect(missing).not.toHaveBeenCalled();
-    expect(src()).toBe(`${ORIGIN}/enter?t=1`);
+    expect(enterSrc()).toBe(`${ORIGIN}/enter?t=1`);
   });
 
   // TCK-3206: the wait shows the design's frame with its loader, never an empty screen.
@@ -341,7 +387,7 @@ describe('DesignlySite project not in the library', () => {
     shown = library;
     await pass(16_000);
     expect(away()).toBeNull();
-    expect(src()).toBe(`${ORIGIN}/enter?t=1`);
+    expect(enterSrc()).toBe(`${ORIGIN}/enter?t=1`);
   });
 
   it('leaves at once where the gateway knows no role of its own', async () => {

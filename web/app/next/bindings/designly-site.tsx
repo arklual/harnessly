@@ -82,6 +82,8 @@ const PANE_OUTSIDE_SLOT = 5;
  * read across origins. An hour short of the end the slot counts as stale at the next page switch.
  */
 const SLOT_FRESH_MS = 11 * 60 * 60 * 1000;
+/** What the entering frame loads: the slot's cookie is set on the ticket's redirect, whatever the page behind it is. */
+const ENTER_PATH = '/favicon.ico';
 /** The waits before each new read of the library for a project the gateway says is the person's (about 15 s in all). */
 const RETRY_STEPS_MS = [500, 1000, 2000, 4000, 4000, 4000];
 /** How often a project not in the store yet is looked for while its card is shown. */
@@ -203,8 +205,7 @@ const DesignlySiteBody = ({
     /** The opening's stamp (core/net/preview): another opening of the slot number changes the stored one. */
     nonce: string | null;
     openedAt: number;
-    /** The page the slot was opened for: its ticket address is good for the first frame only. */
-    path: string;
+    /** The ticket address: spent once by the frame that only enters the slot (never by a frame of the page). */
     enterUrl: string | null;
     /** The slot's origin: the key of the runtime's DevTools record of the page. */
     origin: string | null;
@@ -213,8 +214,8 @@ const DesignlySiteBody = ({
   const [reloadKey, setReloadKey] = useState(0);
   /** Bumped when a stale slot is to be opened anew on a page switch. */
   const [reopen, setReopen] = useState(0);
-  /** Set once the frame has left the ticket address: that address is spent, the slot's plain ones are used. */
-  const [entered, setEntered] = useState(false);
+  /** The opening (its key) whose ticket the entering frame has spent: from then on the slot's plain addresses work. */
+  const [enteredKey, setEnteredKey] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   // The library has no such project: for a person the gateway turns away that is the card, otherwise the way back.
   const [missing, setMissing] = useState(false);
@@ -389,14 +390,14 @@ const DesignlySiteBody = ({
 
   const slotKey = `${port}|${reloadKey}|${reopen}`;
   const opened = slot?.key === slotKey ? slot : null;
-  // The frame has left the ticket address: it is spent, the pages after it use the slot's plain ones. Set while
-  // rendering, once: the next render has `entered` true and the condition false.
-  if (opened !== null && path !== opened.path && !entered) setEntered(true);
-  const onFirstPage = opened !== null && path === opened.path && !entered;
-  const mayShow = opened !== null;
+  // The ticket is single-use and lives a minute: a frame of the page that carried it would meet «Откройте превью» the
+  // moment it was created again (the stage remounting, a layout restored) or later than that minute. A frame of its own
+  // enters the slot once, and every frame of the page loads the plain addresses after it.
+  const entering = opened !== null && opened.enterUrl !== null && enteredKey !== opened.key;
+  const mayShow = opened !== null && !entering;
   const plainSrc =
     mayShow && opened.origin !== null && path !== null ? slotBoardHref(opened.origin, id, path) : null;
-  const src = mayShow ? (onFirstPage ? opened.enterUrl : plainSrc) : null;
+  const src = mayShow ? plainSrc : null;
   const slotOrigin = opened?.origin ?? null;
   const slotError = opened?.error ?? null;
   const gated = gate.state.k === ACCESS.ready ? gate.state.access : null;
@@ -477,15 +478,13 @@ const DesignlySiteBody = ({
     if (port === null || first === null) return;
     let live = true;
     const key = `${port}|${reloadKey}|${reopen}`;
-    setEntered(false);
-    openPreview(machine, { kind: 'port', port }, pageSlot, boardHref(id, first)).then(
+    openPreview(machine, { kind: 'port', port }, pageSlot, ENTER_PATH).then(
       (slotOpened) => {
         if (!live) return;
         setSlot({
           key,
           nonce: slotOpened.nonce,
           openedAt: Date.now(),
-          path: first,
           enterUrl: slotOpened.enterUrl,
           origin: slotOpened.origin,
           error: null,
@@ -497,7 +496,6 @@ const DesignlySiteBody = ({
           key,
           nonce: null,
           openedAt: Date.now(),
-          path: first,
           enterUrl: null,
           origin: null,
           error: failure.message,
@@ -902,6 +900,16 @@ const DesignlySiteBody = ({
 
   return (
     <>
+      {entering && opened !== null && (
+        <iframe
+          className="hx-kit-enter"
+          src={opened.enterUrl ?? undefined}
+          title=""
+          aria-hidden="true"
+          tabIndex={-1}
+          onLoad={() => setEnteredKey(opened.key)}
+        />
+      )}
       <SinopiaStage
         machine={machine}
         kind={project?.design.kind ?? null}
