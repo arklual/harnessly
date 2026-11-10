@@ -75,12 +75,19 @@ func WindowTools(reports []PageReport) []WindowTool {
 		}
 	}
 	var out []WindowTool
+	named := map[string]bool{}
 	for _, r := range reports {
 		for _, t := range r.Tools {
 			name := windowLongName(r.App, t.Name)
 			if len(name) > MaxWindowToolName || taken[name] > 1 {
 				name = windowShortName(r.App, t.Name)
 			}
+			// One name is one tool: a second tool that comes to a name already given (two hashes that met) is left out,
+			// so a call never reaches another tool than the one listed.
+			if named[name] {
+				continue
+			}
+			named[name] = true
 			out = append(out, WindowTool{Name: name, App: r.App, PageTool: t})
 		}
 	}

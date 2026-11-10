@@ -117,7 +117,8 @@ func WindowBrief(name string, r PageReport, tools []WindowTool) string {
 	switch {
 	case len(r.Context) == 0:
 	case !shaped:
-		mid.WriteString("Published by the window: " + string(r.Context) + "\n")
+		// One line, as every other word of the app here: what it published cannot start a line of its own in the block.
+		mid.WriteString("Published by the window: " + strings.Join(strings.Fields(string(r.Context)), " ") + "\n")
 	default:
 		if s := c.Screen; s != nil {
 			line := "Screen: " + oneLine(s.Title, windowBriefDesc)
