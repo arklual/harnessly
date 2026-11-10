@@ -629,6 +629,11 @@ func lineStart(f *os.File, offset int64) int64 {
 }
 
 // parseClaude reads content, which lies in the file as at says.
+// MaxLineBytes is the longest transcript line that is parsed. A line is decoded into a tree several times its size,
+// so one written without bound (a tool's output gone wrong) is counted as an error and left out, as a line that is
+// not JSON is; the largest lines agents write, pictures in a tool's result, are a few megabytes.
+var MaxLineBytes = 64 << 20
+
 func parseClaude(content string, at textAt) claudeResult {
 	var r claudeResult
 	var raws []claudeRaw
@@ -639,6 +644,10 @@ func parseClaude(content string, at textAt) claudeResult {
 			pos += at.firstLine + 1
 		} else {
 			pos += int64(len(line)) + 1
+		}
+		if len(line) > MaxLineBytes {
+			r.errorCount++
+			continue
 		}
 		if jscompat.Trim(line) == "" {
 			continue

@@ -36,6 +36,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/preflight"
 	"github.com/ly-solutions/harnessly/internal/prompts"
 	"github.com/ly-solutions/harnessly/internal/providers"
+	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
 	"github.com/ly-solutions/harnessly/internal/shots"
 	"github.com/ly-solutions/harnessly/internal/sources"
@@ -265,7 +266,7 @@ func newV2Live(d deps, c *core) *v2Live {
 		v.srv.Logins = v2Logins(d.Home, cachedPath(c.agents.checker.ShellPath), func(wire.Provider) {
 			// The account changed: the next look at the CLIs is a fresh one, and the page hears it.
 			c.agents.checker.Invalidate()
-			go v.machine.refresh()
+			safego.Go("machine refresh", func() { v.machine.refresh() })
 		})
 	}
 	v.srv.Context = v.rt.Context
@@ -409,26 +410,26 @@ func (v *v2Live) start(ctx context.Context) {
 	}
 	v.ready.Store(true)
 	v.wg.Add(2)
-	go func() { defer v.wg.Done(); v.machine.run(ctx) }()
-	go func() {
+	safego.Go("machine run", func() { defer v.wg.Done(); v.machine.run(ctx) })
+	safego.Go("v2 sync loop", func() {
 		defer v.wg.Done()
 		if n := v.importTabs(); n > 0 {
 			agent.Log("info", "v2: Legacy tabs became conversations", agent.F{K: "count", V: n})
 		}
 		v.importProjects()
 		v.syncLoop(ctx)
-	}()
+	})
 	if v.designly != nil {
 		v.wg.Add(1)
-		go func() { defer v.wg.Done(); v.designly.backfill(ctx) }()
+		safego.Go("designly backfill", func() { defer v.wg.Done(); v.designly.backfill(ctx) })
 	}
 	if v.resume != nil {
 		v.wg.Add(1)
-		go func() { defer v.wg.Done(); runChatResume(ctx, v.resume, v.rt.MoveIDs, v.d.DataDir) }()
+		safego.Go("chat resume", func() { defer v.wg.Done(); runChatResume(ctx, v.resume, v.rt.MoveIDs, v.d.DataDir) })
 	}
 	v.wg.Add(2)
-	go func() { defer v.wg.Done(); v.serveDelegation(ctx.Done()) }()
-	go func() { defer v.wg.Done(); v.serveAppTools(ctx.Done()) }()
+	safego.Go("delegation", func() { defer v.wg.Done(); v.serveDelegation(ctx.Done()) })
+	safego.Go("app tools", func() { defer v.wg.Done(); v.serveAppTools(ctx.Done()) })
 	agent.Log("info", "v2 started")
 }
 
@@ -475,12 +476,12 @@ func (v *v2Live) layoutTabs() []convo.ImportTab {
 		}
 		titled.Add(1)
 		slots <- struct{}{}
-		go func() {
+		safego.Go("session titles", func() {
 			defer func() { <-slots; titled.Done() }()
 			if h := v.heads.Read(it.TranscriptPath); h.Title != nil && *h.Title != "" {
 				it.Title = *h.Title
 			}
-		}()
+		})
 	}
 	titled.Wait()
 	return out
@@ -774,10 +775,10 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 		return errors.New(reason)
 	}
 	l.starting.Add(1)
-	go func() {
+	safego.Go("agent launch", func() {
 		defer l.starting.Add(-1)
 		l.start(req, chosen, files)
-	}()
+	})
 	return nil
 }
 

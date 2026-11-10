@@ -182,6 +182,8 @@ type conv struct {
 	bgAt      time.Time
 	// bgWake is when the agent's scheduled wakeup comes, as the last read saw it; 0 when none is pending.
 	bgWake wire.Ms
+	// unread: the conversation came back from a restart at rest, its transcript not read (rest.go).
+	unread bool
 	// bgOpened: a person asked for this chat's snapshot, so its ended subagents are worth reading even when its agent is
 	// not running; bgDeadRead: they were, once, since the agent stopped.
 	bgOpened, bgDeadRead bool

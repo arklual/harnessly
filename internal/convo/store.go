@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/outbox"
+	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -55,6 +56,8 @@ type convFile struct {
 	DeletedAt               wire.Ms           `json:"deletedAt"`
 	Rewinds                 []rewindRec       `json:"rewinds,omitempty"`
 	Left                    []string          `json:"left,omitempty"`
+	// Rest is what a conversation at rest read out of its transcript, tied to the file (rest.go).
+	Rest *restFile `json:"rest,omitempty"`
 }
 
 func (s *Store) convPath(id string) string { return filepath.Join(s.dir, "convs", id+".json") }
@@ -69,7 +72,7 @@ func (s *Store) Async(onErr func(path string, err error)) {
 	}
 	s.async, s.onErr = true, onErr
 	s.queued, s.kick, s.quit = map[string][]byte{}, make(chan struct{}, 1), make(chan struct{})
-	go s.writer(s.kick, s.quit)
+	safego.Go("convo store writer", func() { s.writer(s.kick, s.quit) })
 }
 
 func (s *Store) writer(kick, quit chan struct{}) {
