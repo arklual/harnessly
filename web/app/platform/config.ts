@@ -144,7 +144,10 @@ export const appConfig = (): IAppConfig => {
       (typeof document !== 'undefined' ? savedLanguage(extraLanguages) : null) ??
       parseLanguage(read.locale, extraLanguages) ??
       (typeof navigator !== 'undefined'
-        ? browserLanguage(navigator.languages?.length ? navigator.languages : [navigator.language ?? ''], extraLanguages)
+        ? browserLanguage(
+            navigator.languages?.length ? navigator.languages : [navigator.language ?? ''],
+            extraLanguages,
+          )
         : null) ??
       'en',
     copy: read.copy ?? {},

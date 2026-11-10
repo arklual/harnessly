@@ -143,7 +143,10 @@ describe('the setup card', () => {
       );
       expect(missing!.items.map((it) => it.name)).toEqual(['git']);
       expect(missing!.done).toBe(true);
-      const there = withBase(null, base([b('libreoffice', 'ok', { optional: true }), b('git', 'ok')], { done: true }));
+      const there = withBase(
+        null,
+        base([b('libreoffice', 'ok', { optional: true }), b('git', 'ok')], { done: true }),
+      );
       expect(there!.items.map((it) => it.name)).toEqual(['libreoffice', 'git']);
     });
   });

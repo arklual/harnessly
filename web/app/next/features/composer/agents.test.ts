@@ -1,6 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { pinLocale } from '@/next/i18n';
-import { effortLabel, modelName, modelOf, removedKeyOf, signInNeeded, unavailableNote, type IPickerAgent } from './agents';
+import {
+  effortLabel,
+  modelName,
+  modelOf,
+  removedKeyOf,
+  signInNeeded,
+  unavailableNote,
+  type IPickerAgent,
+} from './agents';
 
 beforeAll(() => pinLocale('en'));
 

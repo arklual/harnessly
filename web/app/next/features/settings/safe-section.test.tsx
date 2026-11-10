@@ -509,9 +509,21 @@ describe('value request copy', () => {
 describe('where the safe says its values are', () => {
   it.each([
     ['en', null, 'Values are kept encrypted on this machine only, not in the hub, and never come back here.'],
-    ['ru', null, 'Значения хранятся в зашифрованном виде только на этой машине, не в хабе, и сюда не возвращаются.'],
-    ['en', { mode: 'hub', addr: '', error: '' }, "Values are kept in the hub's safe, not on this machine, and never come back here."],
-    ['en', { mode: 'vault', addr: 'https://bao.example.com', error: '' }, 'Values are kept on the server https://bao.example.com, not on this machine, and never come back here.'],
+    [
+      'ru',
+      null,
+      'Значения хранятся в зашифрованном виде только на этой машине, не в хабе, и сюда не возвращаются.',
+    ],
+    [
+      'en',
+      { mode: 'hub', addr: '', error: '' },
+      "Values are kept in the hub's safe, not on this machine, and never come back here.",
+    ],
+    [
+      'en',
+      { mode: 'vault', addr: 'https://bao.example.com', error: '' },
+      'Values are kept on the server https://bao.example.com, not on this machine, and never come back here.',
+    ],
   ] as const)('%s: %j', (locale, store, start) => {
     pinLocale(locale);
     try {
