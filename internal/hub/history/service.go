@@ -2,9 +2,12 @@ package history
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hub/store"
@@ -34,13 +37,21 @@ type Service struct {
 	reg Caller
 	log *slog.Logger
 	now func() time.Time
+	// apply stores a frame of live events (ApplyFrame).
+	apply func(ctx context.Context, db *store.DB, o Owner, f hubproto.HistoryEvents, now time.Time) (FrameResult, error)
+
+	mu       sync.Mutex
+	unstored map[string]int // machine → the frames in a row the hub could not store
 }
 
 const callTimeout = 15 * time.Second
 
+// lagWarn is how many frames of a machine in a row may fail before the log says the copy is behind as an error.
+const lagWarn = 5
+
 // New builds the service.
 func New(d Deps) *Service {
-	s := &Service{db: d.DB, reg: d.Reg, log: d.Log, now: d.Now}
+	s := &Service{db: d.DB, reg: d.Reg, log: d.Log, now: d.Now, apply: ApplyFrame, unstored: map[string]int{}}
 	if s.log == nil {
 		s.log = slog.Default()
 	}
@@ -105,11 +116,14 @@ func (s *Service) Live(ctx context.Context, m store.Machine, raw json.RawMessage
 	if json.Unmarshal(raw, &f) != nil {
 		return
 	}
-	res, err := ApplyFrame(ctx, s.db, owner(m), f, s.now())
+	res, err := s.apply(ctx, s.db, owner(m), f, s.now())
 	if err != nil {
-		s.log.Warn("history: frame not stored", "machine", m.ID, "ch", f.Ch, "error", err)
+		s.notStored(ctx, m, f, err)
 		return
 	}
+	s.mu.Lock()
+	delete(s.unstored, m.ID)
+	s.mu.Unlock()
 	// In order on the link's event loop: an ack overtaken by an older one would make the agent send again what is stored.
 	ack := hubproto.HistoryAck{Ch: f.Ch, Epoch: res.Epoch, AckSeq: res.AckSeq, Gap: res.Gap}
 	if _, err := s.reg.Do(ctx, m.ID, hubproto.OpHistoryAck, ack, callTimeout); err != nil {
@@ -128,5 +142,52 @@ func (s *Service) Backfill(ctx context.Context, m store.Machine, raw json.RawMes
 	}
 	if err := ApplyBackfill(ctx, s.db, owner(m), f, s.now()); err != nil {
 		s.log.Warn("history: backfill not stored", "machine", m.ID, "ch", f.Ch, "error", err)
+	}
+}
+
+// Lag is how many frames of a machine in a row the hub could not store: the copy of its chats is behind by at least
+// that much until a frame is stored again.
+func (s *Service) Lag(machineID string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.unstored[machineID]
+}
+
+// notStored answers a frame that was not stored with where its channel stands and a gap, so the agent sends from
+// there again (it paces a repeated refusal itself). A frame that can never be stored gets no answer.
+func (s *Service) notStored(ctx context.Context, m store.Machine, f hubproto.HistoryEvents, cause error) {
+	s.mu.Lock()
+	s.unstored[m.ID]++
+	behind := s.unstored[m.ID]
+	s.mu.Unlock()
+	level := slog.LevelWarn
+	if behind >= lagWarn {
+		level = slog.LevelError
+	}
+	s.log.Log(ctx, level, "history: frame not stored", "machine", m.ID, "ch", f.Ch, "fromSeq", f.FromSeq,
+		"events", len(f.Events), "unstoredFrames", behind, "error", cause)
+	if errors.Is(cause, ErrBadFrame) {
+		return
+	}
+	// The frame's own time may be what ran out.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), callTimeout)
+	defer cancel()
+	// Without a cursor of this epoch nothing of the frame's run is stored: the agent sends the frame itself again.
+	ack := hubproto.HistoryAck{Ch: f.Ch, Epoch: f.Epoch, AckSeq: f.FromSeq - 1, Gap: true}
+	var epoch string
+	var seq int64
+	err := s.db.Tx(ctx, func(st store.Store) error {
+		return st.Q().QueryRow(ctx, `SELECT epoch, seq FROM history_cursors WHERE machine_id = ? AND ch = ?`, m.ID, f.Ch).Scan(&epoch, &seq)
+	})
+	switch {
+	case err == nil && epoch == f.Epoch:
+		ack.AckSeq = seq
+	case err != nil && !errors.Is(err, sql.ErrNoRows):
+		// Where the copy stands is not known either: the agent's own timer sends again.
+		s.log.Warn("history: cursor not read after a frame was not stored", "machine", m.ID, "ch", f.Ch, "error", err)
+		return
+	}
+	if _, err := s.reg.Do(ctx, m.ID, hubproto.OpHistoryAck, ack, callTimeout); err != nil {
+		s.log.Info("history: ack not taken", "machine", m.ID, "ch", f.Ch, "error", err)
 	}
 }
