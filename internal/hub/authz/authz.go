@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
@@ -211,6 +212,9 @@ func (a Authz) Can(ctx context.Context, p Principal, c Check) (Decision, error) 
 	}
 	if p.InstanceAdmin && lvl < 0 {
 		lvl = 0 // an instance administrator manages everything from the top; the self rules still hold
+		if err := a.noteOperator(ctx, p.UserID, chain, "operator."+string(c.Action), c.Scope.Kind, c.Scope.ID); err != nil {
+			return Decision{}, err
+		}
 	}
 	self := c.Target != "" && c.Target == p.UserID
 
@@ -397,4 +401,35 @@ func (a Authz) CapabilitiesAt(ctx context.Context, p Principal, s Scope) (Capabi
 		c.Needs.SetLimit = &n
 	}
 	return c, nil
+}
+
+// OperatorWindow is how long the same use of the installation administrator's role stays one line of the journal.
+const OperatorWindow = time.Hour
+
+// NoteOperator writes into the journal of the scope that an administrator of the installation, who holds no place in
+// it, reached it or something in it (target): who, where and what, never the content. Repeats within OperatorWindow
+// are one line.
+func (a Authz) NoteOperator(ctx context.Context, userID string, s Scope, action, targetKind, targetID string) error {
+	chain, err := a.Chain(ctx, s)
+	if err != nil {
+		return err
+	}
+	return a.noteOperator(ctx, userID, chain, action, targetKind, targetID)
+}
+
+func (a Authz) noteOperator(ctx context.Context, userID string, chain []Scope, action, targetKind, targetID string) error {
+	at := chain[len(chain)-1]
+	e := &store.AuditEvent{ActorID: userID, ScopeKind: at.Kind, ScopeID: at.ID, Action: action, TargetKind: targetKind, TargetID: targetID, At: time.Now().UTC()}
+	for _, s := range chain {
+		switch s.Kind {
+		case store.ScopeOrg:
+			e.OrgID = s.ID
+		case store.ScopeTenant:
+			e.SpaceID = s.ID
+		case store.ScopeTeam:
+			e.TeamID = s.ID
+		}
+	}
+	_, err := a.S.AddOperatorRead(ctx, e, e.At.Add(-OperatorWindow))
+	return err
 }

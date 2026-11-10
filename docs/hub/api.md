@@ -197,6 +197,7 @@ The person's numbers are described in [analytics.md](analytics.md#the-person-api
 | `GET /api/spaces/{spaceId}` | member | | `{ space: Space }` |
 | `GET /api/spaces/by-slug/{slug}` | member | | `{ space: Space }` |
 | `PATCH /api/spaces/{spaceId}` | owner | `{ name?, onboardingStep? }` | `{ space: Space }` |
+| `POST /api/spaces/{spaceId}/delete` | owner, or an instance administrator | `{ confirm: string, withMembers?: boolean }`: `confirm` is the space's name, exactly | 200 `{ deleted: true, removed: { [table]: rows } }`. Deletes the space with everything in it, in one transaction: documents and their comments, access rows and guest links, designs, sites, machines with their history, uploads, usage and sessions, provider accounts, limits, roles, environment settings, teams, invitations, memberships and the space's own journal. The list is `store.SpaceCascade`; a table that is in neither it nor the list of kept tables fails the tests. 400 `invalid` (`confirm`) when the name does not match; 409 `space_has_members` (`details.members`, `details.withoutOtherSpace`) when other people are in the space and `withMembers` is not `true`. With it they lose the space as if each had been removed: their streams end, what they had open on its machines closes, and a person for whom it was the only space stays signed in with no space, like an account that has not joined one. The machines' links are closed and their keys are gone with their rows. The organization stays, with its administrators, also when this was its last space. Servers rented from a provider are not given back. The deletion's line (`tenant.purge`: who, the space's name and slug, the ids of its members, the counts) is kept in the organization's journal, and `space_purged` in the installation's sign-in journal. Content-addressed site blobs and files outside the database (uploads on disk or in object storage) are not removed by this call |
 | `GET /api/spaces/{spaceId}/members` | member | | `{ members: { userId, email, name, role, joinedAt }[] }` |
 | `GET /api/spaces/{spaceId}/apps` | member | | `{ apps: { id, name, version, targets, path? }[] }`: the apps installed for the space, from the store; `path` is the app's page at the hub (`/apps/space/{spaceId}/{appId}/`, a member's session; without one a GET leads to the sign-in), served with every machine off (docs/apps.md) |
 | `PATCH /api/spaces/{spaceId}/members/{userId}` | owner | `{ role }` | `{ member }`; 409 `last_owner`. Every change of who is in a space or in what role (a space made, an invitation accepted, a role changed, a person removed or gone) is one transaction that also writes its line into the journal of changes (`member.add`, `member.role`, `member.remove`); two changes asked for at once are decided one after the other, so a space never loses its last owner |
@@ -216,6 +217,15 @@ type Invite = {
   maxUses: number | null; uses: number; expiresAt: string; createdAt: string;
 };
 ```
+
+**An instance administrator in a space they are not in.** An administrator of the installation (`HUB_ADMIN_EMAILS`)
+passes the rights checks of every organization, tenant and team. When that role is what let them through, the hub
+writes a line into the journal of the scope they reached: `operator.open` (an organization they have nothing in was
+opened), `operator.view`, `operator.manage`, `operator.money` and the other checked actions (a tenant or a team), and
+`operator.read` with `targetKind: "doc"` (a document of a space they are not a member of was opened). A line says who,
+which scope and what, never the content; the same line is written once an hour however often it repeats. A member of
+the space, or a person who manages it by a role of their own, leaves no such line. The request fails when the line
+cannot be written.
 
 ### Space events (SSE)
 

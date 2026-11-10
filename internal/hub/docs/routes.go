@@ -341,6 +341,9 @@ func (s *Service) open(r *http.Request, p *auth.Principal, need int) (summary, *
 		}
 		return summary{}, nil, errNoComment
 	}
+	if err := s.noteOperator(r.Context(), p, slug, m); err != nil {
+		return summary{}, nil, err
+	}
 	list, err := s.summaries(r.Context(), p, slug)
 	if err != nil {
 		return summary{}, nil, err
