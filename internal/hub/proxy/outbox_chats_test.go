@@ -2,6 +2,7 @@ package proxy_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"sync"
@@ -237,5 +238,27 @@ func TestOutboxChatsRefusals(t *testing.T) {
 	stranger := s.SignIn("stranger@example.com")
 	if r := stranger.Do("POST", base, chatQueueBody("c-9", "чужая")); r.Code != 403 && r.Code != 404 {
 		t.Errorf("a stranger's chat: %s", r)
+	}
+}
+
+// Chats waiting for machines that stay off do not hold up the chats of a machine that is back, however many there are.
+func TestOutboxChatsOfAMachineThatIsOffDoNotStarveOthers(t *testing.T) {
+	s := hubtest.New(t, withWorkspace, fleetOn)
+	owner := s.SignIn("owner@example.com")
+	space, _ := owner.NewSpace("Команда")
+	rt := &createRuntime{answer: `{"r":"accepted","ch":"convs","seq":3,"rev":null,"id":"tab-new1","code":""}`}
+	a := owner.Machine(space, rt.handler())
+	for i := range 250 {
+		if _, err := s.DB.Exec(t.Context(), `INSERT INTO offline_chats (id, user_id, machine_id, client_id, text, create_cmd, state,
+			created_at, changed_at) VALUES (?, ?, 'machine-off', ?, 'x', '{}', 'queued', ?, ?)`,
+			fmt.Sprintf("old-%d", i), fmt.Sprintf("someone-%d", i), fmt.Sprintf("c-%d", i), i+1, i+1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r := owner.Do("POST", "/agents/api/platform/offline-chats?machine="+a.MachineID, chatQueueBody("c-new", "сделай отчёт")); r.Code != 201 {
+		t.Fatalf("post: %s", r)
+	}
+	if n := s.Hub.Proxy.DeliverOutboxChats(t.Context()); n != 1 || len(rt.got()) != 1 {
+		t.Fatalf("made %d, machine got %v", n, rt.got())
 	}
 }

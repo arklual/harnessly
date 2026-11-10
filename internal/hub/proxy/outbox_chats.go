@@ -336,24 +336,14 @@ func (s *Service) DeliverOutboxChats(ctx context.Context) int {
 	}
 	ctx, cancel := context.WithTimeout(ctx, outboxPassMax)
 	defer cancel()
-	rows, err := s.db.Query(ctx, `SELECT id, user_id, machine_id, create_cmd FROM offline_chats WHERE state = 'queued'
-		ORDER BY created_at, id LIMIT ?`, outboxPass)
+	// Per connected machine: chats of machines that stay off never fill a pass and hold up those of a machine that is back.
+	due, err := s.outboxChatsDue(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
 			s.log.Warn("offline chats: the queue is unreadable", "err", err)
 		}
 		return 0
 	}
-	var due []outboxChatDue
-	for rows.Next() {
-		var d outboxChatDue
-		var create string
-		if rows.Scan(&d.id, &d.userID, &d.machineID, &create) == nil {
-			d.create = []byte(create)
-			due = append(due, d)
-		}
-	}
-	_ = rows.Close()
 	down := map[string]bool{}
 	made := 0
 	for _, d := range due {
@@ -459,4 +449,42 @@ func outboxChatSettle(status int, body []byte) (string, string, string) {
 		return "queued", "", ""
 	}
 	return "failed", "Машина не создала чат (" + http.StatusText(status) + ")", ""
+}
+
+// outboxChatsDue are the waiting chats of the machines connected to this hub or its pair, oldest first per machine.
+func (s *Service) outboxChatsDue(ctx context.Context) ([]outboxChatDue, error) {
+	rows, err := s.db.Query(ctx, `SELECT DISTINCT machine_id FROM offline_chats WHERE state = 'queued'`)
+	if err != nil {
+		return nil, err
+	}
+	var on []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		if s.reg.Get(id) != nil {
+			on = append(on, id)
+		}
+	}
+	_ = rows.Close()
+	var due []outboxChatDue
+	for _, machine := range on {
+		rows, err := s.db.Query(ctx, `SELECT id, user_id, machine_id, create_cmd FROM offline_chats WHERE state = 'queued' AND machine_id = ?
+			ORDER BY created_at, id LIMIT ?`, machine, outboxPass)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var d outboxChatDue
+			var create string
+			if rows.Scan(&d.id, &d.userID, &d.machineID, &create) == nil {
+				d.create = []byte(create)
+				due = append(due, d)
+			}
+		}
+		_ = rows.Close()
+	}
+	return due, nil
 }
