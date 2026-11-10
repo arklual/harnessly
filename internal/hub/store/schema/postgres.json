@@ -1763,6 +1763,58 @@
         "source"
       ]
     },
+    "entry_tickets": {
+      "columns": [
+        {
+          "name": "token_hash",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "user_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "scope",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "issued_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "expires_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "used_at",
+          "type": "bigint"
+        }
+      ],
+      "primaryKey": [
+        "token_hash"
+      ],
+      "indexes": [
+        {
+          "name": "entry_tickets_issued",
+          "columns": [
+            "issued_at"
+          ]
+        },
+        {
+          "name": "entry_tickets_person",
+          "columns": [
+            "user_id",
+            "scope",
+            "issued_at"
+          ]
+        }
+      ]
+    },
     "env_entries": {
       "columns": [
         {

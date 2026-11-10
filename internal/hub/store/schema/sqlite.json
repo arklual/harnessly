@@ -1977,6 +1977,58 @@
         "source"
       ]
     },
+    "entry_tickets": {
+      "columns": [
+        {
+          "name": "token_hash",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "user_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "scope",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "issued_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "expires_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "used_at",
+          "type": "BIGINT"
+        }
+      ],
+      "primaryKey": [
+        "token_hash"
+      ],
+      "indexes": [
+        {
+          "name": "entry_tickets_issued",
+          "columns": [
+            "issued_at"
+          ]
+        },
+        {
+          "name": "entry_tickets_person",
+          "columns": [
+            "user_id",
+            "scope",
+            "issued_at"
+          ]
+        }
+      ]
+    },
     "env_apply_pending": {
       "columns": [
         {
