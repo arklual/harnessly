@@ -1570,3 +1570,45 @@ func TestAgentSettingsPages(t *testing.T) {
 		}
 	}
 }
+
+// The library's list carries its fingerprint: asked again with it, an unchanged list is a 304 with no body, and a list
+// that changed is sent whole with a new fingerprint.
+func TestDesignlyLibraryIsRevalidated(t *testing.T) {
+	g := newRig(t, time.Hour)
+	ask := func(etag string) (*http.Response, []byte) {
+		t.Helper()
+		req, _ := http.NewRequest("GET", g.http.URL+"/api/v2/designly/library", nil)
+		req.Header.Set(wire.DeviceHeader, "dev-test")
+		if etag != "" {
+			req.Header.Set("If-None-Match", etag)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		raw, _ := io.ReadAll(res.Body)
+		return res, raw
+	}
+	first, body := ask("")
+	etag := first.Header.Get("ETag")
+	if first.StatusCode != 200 || etag == "" || len(body) == 0 || first.Header.Get("Cache-Control") != "private, no-cache" {
+		t.Fatalf("first: %d etag %q cache %q", first.StatusCode, etag, first.Header.Get("Cache-Control"))
+	}
+	again, body := ask(etag)
+	if again.StatusCode != http.StatusNotModified || len(body) != 0 || again.Header.Get("ETag") != etag {
+		t.Fatalf("unchanged: %d, %d bytes, etag %q", again.StatusCode, len(body), again.Header.Get("ETag"))
+	}
+	if weak, _ := ask("W/" + etag); weak.StatusCode != http.StatusNotModified {
+		t.Fatalf("a weak tag of the same answer: %d", weak.StatusCode)
+	}
+
+	create := wire.DesignlyCreate{Title: "Сайт для пекарни", Brief: "Главная и меню", Kind: wire.DesignSite, Provider: wire.ProviderClaude}
+	if code := g.do("POST", "/api/v2/designly/create", create, nil); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	changed, body := ask(etag)
+	if changed.StatusCode != 200 || len(body) == 0 || changed.Header.Get("ETag") == etag {
+		t.Fatalf("changed: %d, %d bytes, etag %q", changed.StatusCode, len(body), changed.Header.Get("ETag"))
+	}
+}
