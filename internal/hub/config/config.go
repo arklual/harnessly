@@ -247,6 +247,8 @@ type Config struct {
 	Automations        bool
 	AutomationsSecret  string
 	AutomationsPortEnv string
+	// Quotas are the ceilings on what one person or one space may create.
+	Quotas Quotas
 	// ResourceAccess (HUB_RESOURCE_ACCESS=on) puts access to documents on the shared model of access to a resource
 	// (docs/hub/resource-access.md): people, teams, guest links, requests and a log. Off: doc_meta.team_level as before.
 	ResourceAccess bool
@@ -1026,6 +1028,42 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		// script, and on the hub's origin it would act with the signed-in person's session.
 		bad("HUB_EDITION=cloud needs HUB_RUNTIME_DOMAIN: machines of strangers must not run on the hub's origin")
 	}
+	for _, q := range []struct {
+		name string
+		to   *int
+		def  int
+	}{
+		{"HUB_MAX_SPACES_PER_PERSON", &c.Quotas.Spaces, DefaultMaxSpaces},
+		{"HUB_MAX_ORGS_PER_PERSON", &c.Quotas.Orgs, DefaultMaxOrgs},
+		{"HUB_MAX_SERVERS_PER_SPACE", &c.Quotas.Servers, DefaultMaxServers},
+	} {
+		*q.to = q.def
+		if v := get(q.name); v != "" {
+			if n, err := strconv.Atoi(v); err == nil && n > 0 {
+				*q.to = n
+			} else {
+				bad("%s must be a whole number above zero, got %q", q.name, v)
+			}
+		}
+	}
+	// The three switches that keep one organization's people, machines and documents from another's.
+	for _, f := range []struct {
+		name string
+		on   bool
+		off  string
+	}{
+		{"HUB_ORGS", c.Orgs == OrgsOn, "roles and organizations are not asked: every member of a space is treated alike"},
+		{"HUB_ACCESS_ENFORCE", c.Machines.AccessEnforce == AccessOn, "a machine's access list is not kept: every member of its space opens it"},
+		{"HUB_RESOURCE_ACCESS", c.ResourceAccess, "documents are not on the shared access model"},
+	} {
+		switch {
+		case f.on:
+		case c.Edition == EditionCloud:
+			bad("HUB_EDITION=cloud needs %s=on: %s", f.name, f.off)
+		default:
+			c.Warnings = append(c.Warnings, f.name+" is not on: "+f.off+" (the cloud edition does not start without it)")
+		}
+	}
 	if g := get("HUB_LOCAL_CODE_GROUP"); g != "" {
 		if gid, err := strconv.Atoi(g); err == nil && gid >= 0 {
 			c.LocalCodeGID = gid
@@ -1401,4 +1439,44 @@ func (c *Config) loadAppToken(get func(string) string, def func(string, string) 
 	if len(c.AppToken.ExchangeAudiences) == 0 {
 		bad("HUB_APP_TOKEN_EXCHANGE_URL needs HUB_APP_TOKEN_EXCHANGE_AUDIENCES: the audiences apps may get, each with its backend")
 	}
+}
+
+// Quotas are how much may be created: generous enough that people at work never meet them, low enough that a script
+// with one account does not fill the database or the provider's bill.
+type Quotas struct {
+	// Spaces (HUB_MAX_SPACES_PER_PERSON) is how many spaces one person may own.
+	Spaces int
+	// Orgs (HUB_MAX_ORGS_PER_PERSON) is how many organizations one person may have created.
+	Orgs int
+	// Servers (HUB_MAX_SERVERS_PER_SPACE) is how many servers a space may have asked the provider for.
+	Servers int
+}
+
+// The quotas of a hub that sets none.
+const (
+	DefaultMaxSpaces  = 20
+	DefaultMaxOrgs    = 10
+	DefaultMaxServers = 50
+)
+
+// MaxSpaces, MaxOrgs and MaxServers are the quotas in force; a hub built without a configuration has the defaults.
+func (c *Config) MaxSpaces() int {
+	if c == nil || c.Quotas.Spaces <= 0 {
+		return DefaultMaxSpaces
+	}
+	return c.Quotas.Spaces
+}
+
+func (c *Config) MaxOrgs() int {
+	if c == nil || c.Quotas.Orgs <= 0 {
+		return DefaultMaxOrgs
+	}
+	return c.Quotas.Orgs
+}
+
+func (c *Config) MaxServers() int {
+	if c == nil || c.Quotas.Servers <= 0 {
+		return DefaultMaxServers
+	}
+	return c.Quotas.Servers
 }

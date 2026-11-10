@@ -3,6 +3,7 @@ package machines_test
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 
@@ -129,5 +130,29 @@ func TestProviderServersStayWithTheirSpace(t *testing.T) {
 	}
 	if r := south.Do("GET", "/api/machines/"+sm.MachineID+"/provider/ops/"+made.Op, nil); r.Code == 200 {
 		t.Errorf("the creation of another space's server is read through a machine: %s", r)
+	}
+}
+
+// A space asks the provider for no more servers than the hub's setting; the provider is not asked for the one over.
+func TestServerCapIsConfigured(t *testing.T) {
+	c := &cloud{}
+	s := hubtest.New(t, hubtest.Env("HUB_PROVIDER_PROTOCOL", "v1"), hubtest.Env("HUB_MAX_SERVERS_PER_SPACE", "1"),
+		hubtest.WithOptions(func(o *api.Options) { o.Provider = c }))
+	north, south := s.SignIn("north@example.com"), s.SignIn("south@example.com")
+	northID, _ := north.NewSpace("North")
+	southID, _ := south.NewSpace("South")
+	if r := north.Do("POST", "/api/spaces/"+northID+"/machines/provision", map[string]any{"name": "one"}); r.Code != 202 {
+		t.Fatalf("the first server: %s", r)
+	}
+	if r := north.Do("POST", "/api/spaces/"+northID+"/machines/provision", map[string]any{"name": "two"}); r.Code != 409 || !strings.Contains(string(r.Body), "server_limit") {
+		t.Errorf("a server over the cap: %s", r)
+	}
+	if r := south.Do("POST", "/api/spaces/"+southID+"/machines/provision", map[string]any{"name": "one"}); r.Code != 202 {
+		t.Errorf("another space's first server: %s", r)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.made != 2 {
+		t.Errorf("the provider made %d servers, want 2", c.made)
 	}
 }

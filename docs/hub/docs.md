@@ -18,6 +18,29 @@ missing setting, and an agent's publish gets the same answer instead of a 404.
 
 `GET /api/platform/docs/_status` tells what is set up and why not, without signing anything.
 
+### Documents that belong to no organization
+
+On a hub with several organizations, a document or a board that nothing ties to one is closed to everybody but its
+author and the administrators, and the hub says how many there are when it starts. It is one the hub has no record of
+in a space (it was published straight to the documents service, or it is a board) whose named author is not an
+address a member of some space has proved. The migration that gave documents a space could not place these: it
+moves the hub's own records, and these have none.
+
+`POST /api/platform/docs/_adopt` (an administrator of the installation; 404 for anyone else) places them in a space:
+
+```json
+{ "spaceId": "<space>", "authors": ["", "Display Name"], "apply": false }
+```
+
+It takes the documents whose author is in `authors` exactly as the services name it (`""` is a document that names
+nobody), and no others: an author's name is something somebody typed, so the hub does not place a document on its own
+guess. Without `"apply": true` it is a dry run: nothing is written. The answer is `{ spaceId, applied, adopted:
+[{ slug, kind, author }], left: [{ author, count, member }], leftCount }`; `left` is what still belongs to no
+organization, counted by author, to decide what to list next, and `member` says the author goes by the account
+address of a member of the space (a hint: the address is not proved to be theirs). A placed document the hub had no record of stays
+readable by the people of its space, as it was meant to be, and has no owner; a document that already has a space is
+never moved.
+
 ## Run it
 
 - **docker compose:** `docker compose -f compose.hub.yaml -f compose.docs.yaml up -d --build` adds the artifacts service

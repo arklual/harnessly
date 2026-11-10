@@ -5807,6 +5807,10 @@
         {
           "name": "last_login_at",
           "type": "bigint"
+        },
+        {
+          "name": "disabled_at",
+          "type": "bigint"
         }
       ],
       "primaryKey": [

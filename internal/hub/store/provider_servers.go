@@ -119,3 +119,10 @@ func (s Store) ResourceConflicts(ctx context.Context) ([]ResourceConflict, error
 	}
 	return out, rows.Err()
 }
+
+// CountProviderServers is how many servers the space asked a provider for or tied to itself.
+func (s Store) CountProviderServers(ctx context.Context, spaceID string) (int, error) {
+	var n int
+	err := s.q.QueryRow(ctx, `SELECT COUNT(*) FROM provider_servers WHERE space_id = ?`, spaceID).Scan(&n)
+	return n, err
+}

@@ -149,6 +149,15 @@ type Option func(env map[string]string, o *api.Options)
 // Env sets a configuration variable.
 func Env(k, v string) Option { return func(env map[string]string, _ *api.Options) { env[k] = v } }
 
+// Cloud is the cloud edition with what it does not start without: machines on a domain of their own, and
+// organizations, machine access lists and document access on.
+func Cloud(runtimeDomain string) Option {
+	return func(env map[string]string, _ *api.Options) {
+		env["HUB_EDITION"], env["HUB_RUNTIME_DOMAIN"] = "cloud", runtimeDomain
+		env["HUB_ORGS"], env["HUB_ACCESS_ENFORCE"], env["HUB_RESOURCE_ACCESS"] = "on", "on", "on"
+	}
+}
+
 // WithOptions changes the options the hub is built with.
 func WithOptions(f func(o *api.Options)) Option {
 	return func(_ map[string]string, o *api.Options) { f(o) }

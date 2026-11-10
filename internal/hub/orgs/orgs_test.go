@@ -2,6 +2,7 @@ package orgs_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/ly-solutions/harnessly/internal/hub/hubtest"
@@ -251,4 +252,17 @@ func TestCreateMakesTheFirstTenant(t *testing.T) {
 	if v := create(t, anna, "Gamma"); len(v.Tenants) != 0 {
 		t.Errorf("without tenantName an organization has tenants: %+v", v.Tenants)
 	}
+}
+
+// The number of organizations one person may create is the hub's setting.
+func TestOrgCapIsConfigured(t *testing.T) {
+	s := hubtest.New(t, hubtest.Env("HUB_ORGS", "on"), hubtest.Env("HUB_MAX_ORGS_PER_PERSON", "2"))
+	anna := s.SignIn("anna@example.com")
+	create(t, anna, "First")
+	create(t, anna, "Second")
+	if r := anna.Do("POST", "/api/orgs", map[string]any{"name": "Third", "spaceIds": []string{}}); r.Code != http.StatusConflict || !strings.Contains(string(r.Body), "org_limit") {
+		t.Errorf("over the configured cap: %s", r)
+	}
+	// another person's count is their own
+	create(t, s.SignIn("boris@example.com"), "Fourth")
 }

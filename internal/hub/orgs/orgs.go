@@ -259,6 +259,11 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request, p *auth.Princip
 	if ok, retry := s.lim.Allow("org:"+p.User.ID, 10, time.Hour); !ok {
 		return httpx.RateLimited(ratelimit.RetrySeconds(retry))
 	}
+	if n, err := s.db.S().CountOrgsBy(ctx, p.User.ID); err != nil {
+		return err
+	} else if n >= s.cfg.MaxOrgs() {
+		return httpx.Conflict("org_limit", "У вас уже много организаций")
+	}
 	now := s.now().UTC()
 	var o store.Org
 	// A taken slug is a unique violation that spoils the transaction; the whole of it is tried again with the next one.

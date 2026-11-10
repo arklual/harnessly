@@ -36,7 +36,8 @@ const (
 
 // peerSender is who the hub says a machine's message comes from. The person the machine names is believed as the site
 // session believes it (siteSession): they registered the machine, or opened it through the hub lately, and are still
-// members of its space. Otherwise it is the person who registered the machine; with none, the machine cannot send.
+// members of its space. Otherwise it is the person who registered the machine, while they are a member of its space and
+// their account works; with none, the machine cannot send.
 func (h *Hub) peerSender(ctx context.Context, m store.Machine, claimed string) (hubproto.PeerSender, bool) {
 	s := hubproto.PeerSender{Machine: hubproto.PeerRefPrefix + m.ID, MachineName: m.Name}
 	person := func(u store.User) hubproto.PeerSender {
@@ -44,7 +45,7 @@ func (h *Hub) peerSender(ctx context.Context, m store.Machine, claimed string) (
 		return s
 	}
 	if email := strings.ToLower(strings.TrimSpace(claimed)); email != "" {
-		if u, err := h.db.S().UserByEmail(ctx, email); err == nil && (u.ID == m.CreatedBy || h.Tickets.OpenedRecently(u.ID, m.ID)) {
+		if u, err := h.db.S().UserByEmail(ctx, email); err == nil && u.DisabledAt == nil && (u.ID == m.CreatedBy || h.Tickets.OpenedRecently(u.ID, m.ID)) {
 			if role, err := h.db.S().Role(ctx, m.SpaceID, u.ID); err == nil && role != "" {
 				return person(u), true
 			}
@@ -54,7 +55,10 @@ func (h *Hub) peerSender(ctx context.Context, m store.Machine, claimed string) (
 		return s, false
 	}
 	u, err := h.db.S().UserByID(ctx, m.CreatedBy)
-	if err != nil || u.Email == "" {
+	if err != nil || u.Email == "" || u.DisabledAt != nil {
+		return s, false
+	}
+	if role, err := h.db.S().Role(ctx, m.SpaceID, u.ID); err != nil || role == "" {
 		return s, false
 	}
 	return person(u), true

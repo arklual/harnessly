@@ -90,7 +90,8 @@ machineTrust: true
 # through such a provider become the administrator when adminEmails is empty. Only for a provider you run or trust.
 oidcEmailTrusted: false
 # -- self-hosted or cloud (HUB_EDITION). The cloud edition runs no OpenID Connect and no local machine, needs
-# runtimeDomain, and never lets the SSH way reach a private address.
+# runtimeDomain, and never lets the SSH way reach a private address. It does not start unless orgs is "on" and
+# extraEnv sets HUB_ACCESS_ENFORCE=on and HUB_RESOURCE_ACCESS=on.
 edition: self-hosted
 # -- Sign in with a passkey (HUB_PASSKEY). Needs a domain name in publicUrl.
 passkey: true

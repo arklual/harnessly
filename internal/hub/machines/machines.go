@@ -523,6 +523,12 @@ func (s *Service) revokeMachine(ctx context.Context, m store.Machine) error {
 	if _, err := s.db.S().RevokeMachine(ctx, m.ID, s.now().UTC()); err != nil {
 		return err
 	}
+	s.Revoked(m)
+	return nil
+}
+
+// Revoked is what follows a machine's revocation in the database: its link closes, and the space is told.
+func (s *Service) Revoked(m store.Machine) {
 	s.reg.Revoke(m.ID)
 	if s.revoked != nil {
 		s.revoked(m.ID)
@@ -530,7 +536,6 @@ func (s *Service) revokeMachine(ctx context.Context, m store.Machine) error {
 	if m.SpaceID != "" {
 		s.events.PublishJSON(m.SpaceID, "machineRemoved", map[string]string{"machineId": m.ID}, false)
 	}
-	return nil
 }
 
 // validRuntimePath says whether p is a path inside the machine's runtime: /m/<id> or /m/<id>/…, with an optional

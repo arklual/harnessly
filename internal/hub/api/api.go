@@ -246,8 +246,13 @@ func New(o Options) (*Hub, error) {
 	h.Spaces = spaces.New(spaces.Deps{
 		Config: cfg, DB: db, Auth: h.Auth, Mailer: o.Mailer, Events: h.Events, Limiter: o.Limiter, Log: log, Now: o.Now,
 		OnMemberGone: func(spaceID, userID string) { px.Kick(spaceID, userID) },
-		OrgEvents:    h.OrgEvents,
-		OnPeople:     h.Fleet.TouchUser,
+		OnMachineGone: func(m store.Machine) {
+			if h.Machines != nil {
+				h.Machines.Revoked(m)
+			}
+		},
+		OrgEvents: h.OrgEvents,
+		OnPeople:  h.Fleet.TouchUser,
 	})
 	var budgetSink machines.BudgetSink
 	limitsChanged := func() {}
@@ -395,6 +400,19 @@ func New(o Options) (*Hub, error) {
 	h.Analytics.UseFeatures(h.Features)
 	h.Relay = relay.New(relay.Deps{Auth: h.Auth, DB: db, Machines: h.Machines, Reg: h.Registry, Log: log, Now: o.Now, Timeout: o.AgentTimeout})
 	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now, Design: h.Design, Features: h.Features, Workspace: o.Workspace, History: cfg.History, VoiceTakes: cfg.VoiceTakes, Fleet: h.Fleet})
+	// A person whose sessions were all ended at once holds nothing open: neither the live streams of their spaces nor
+	// what they had open on the machines.
+	h.Auth.OnSessionsEnded(func(userID string) {
+		spaces, err := db.S().SpacesByUser(context.Background(), userID)
+		if err != nil {
+			log.Warn("open streams not ended", "user", userID, "error", err)
+			return
+		}
+		for _, sp := range spaces {
+			h.Events.Kick(sp.ID, userID)
+			px.Kick(sp.ID, userID)
+		}
+	})
 	// The workspace's documents are the hub's own: no machine has to be up to open one.
 	px.UseDocs(h.Docs.Handler(), h.Docs.Prefix())
 	h.Proxy = px

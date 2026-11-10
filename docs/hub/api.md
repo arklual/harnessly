@@ -142,6 +142,8 @@ type SignedIn = { user: User; isNew: boolean; next: string }; // next: '/new' (n
 | `GET /api/auth/oauth/{provider}/start?intent=signin\|signup\|link&next=/path` | | 302 to the provider; sets a short cookie bound to the state (`__Host-hl_oauth`, Path=/, on https; `hl_oauth` without https) | 422 `provider_off` (as a redirect to `/signin?error=provider_off`) |
 | `GET /api/auth/oauth/{provider}/callback` | provider's `code`, `state` | 302 to `next` (default `/new` or `/s/<slug>`), session cookie set | 302 to `/signin?error=<code>` with `account_exists`, `expired`, `signup_closed`, `oauth_failed` |
 | `POST /api/auth/logout` | `{}` | 204, cookie cleared | |
+| `POST /api/auth/logout/all` | `{}` | 204, cookie cleared: every session of the person ends, on every device and on the machines they had open | 401 |
+| `PUT /api/admin/users/{userId}/disabled` | `{ disabled: boolean }` | `{ disabled }`: an administrator of the installation switches an account off or back on. A switched-off account loses every session at once and cannot sign in (403 `account_disabled`); its rows stay | 404 for anyone else; 409 `own_account` |
 
 `{provider}` is `github`, `yandex` or `oidc-<id>` for each id in `HUB_OIDC_PROVIDERS`. The callback URL to register
 with a provider is `<HUB_PUBLIC_URL>/api/auth/oauth/<provider>/callback`. `intent=link` requires a session and links the
@@ -179,8 +181,8 @@ pass the provider's signed token in a header and the person needs no hub sign-in
 | `PATCH /api/me` | `{ name }` | 200 `{ user }` |
 | `POST /api/me/passkeys/begin` | `{}` | 200 `{ challengeId, publicKey }` (`PublicKeyCredentialCreationOptions`, resident key required) |
 | `POST /api/me/passkeys/finish` | `{ challengeId, credential, name }` | 200 `{ passkey: Passkey }` |
-| `DELETE /api/me/passkeys/{id}` | | 204; 409 `conflict` (`last_method`) |
-| `DELETE /api/me/identities/{provider}` | | 204; 409 `conflict` (`last_method`) |
+| `DELETE /api/me/passkeys/{id}` | | 204; 409 `conflict` (`last_method`). The person's other sessions end: only the one that removed the passkey stays |
+| `DELETE /api/me/identities/{provider}` | | 204; 409 `conflict` (`last_method`). The person's other sessions end |
 
 `type Passkey = { id: string; name: string; createdAt: string; lastUsedAt: string | null }`
 
@@ -197,8 +199,8 @@ The person's numbers are described in [analytics.md](analytics.md#the-person-api
 | `PATCH /api/spaces/{spaceId}` | owner | `{ name?, onboardingStep? }` | `{ space: Space }` |
 | `GET /api/spaces/{spaceId}/members` | member | | `{ members: { userId, email, name, role, joinedAt }[] }` |
 | `GET /api/spaces/{spaceId}/apps` | member | | `{ apps: { id, name, version, targets, path? }[] }`: the apps installed for the space, from the store; `path` is the app's page at the hub (`/apps/space/{spaceId}/{appId}/`, a member's session; without one a GET leads to the sign-in), served with every machine off (docs/apps.md) |
-| `PATCH /api/spaces/{spaceId}/members/{userId}` | owner | `{ role }` | `{ member }`; 409 `last_owner` |
-| `DELETE /api/spaces/{spaceId}/members/{userId}` | owner, or self | | 204; 409 `last_owner` |
+| `PATCH /api/spaces/{spaceId}/members/{userId}` | owner | `{ role }` | `{ member }`; 409 `last_owner`. Every change of who is in a space or in what role (a space made, an invitation accepted, a role changed, a person removed or gone) is one transaction that also writes its line into the journal of changes (`member.add`, `member.role`, `member.remove`); two changes asked for at once are decided one after the other, so a space never loses its last owner |
+| `DELETE /api/spaces/{spaceId}/members/{userId}` | owner, or self | | 204; 409 `last_owner`. In one transaction the person loses the membership, their roles on the space and its teams, their places in the teams, their lines in the access lists of its machines, the limits set for them there, their roles and requests in its documents, and the sessions they opened on its machines; the machines they registered in the space are revoked (to keep one, give it to another member first: `POST /api/machines/{machineId}/owner`) |
 | `POST /api/spaces/{spaceId}/invites` | owner | `{ emails: string[], role?: "member" \| "owner", teamId?: string }` (≤ 20; `role` is what the invitee becomes, member by default; `teamId` is a team of this space the invitee joins on accepting, else 400 `invalid_request`; `GET /api/invites/{token}` then also says `teamName`) | 201 `{ invites: Invite[] }` |
 | `POST /api/spaces/{spaceId}/invites/link` | owner | `{ maxUses?: number, days?: 1..7, teamId?: string }` | 201 `{ invite: Invite }`; returns the current active link invite if one exists and the body is empty (a link that names a team is always a new one) |
 | `GET /api/spaces/{spaceId}/invites` | owner | | `{ invites: Invite[] }` (active ones; `url` absent: only hashes are kept) |
@@ -908,7 +910,7 @@ requests already carry the base path and pass the route filter unchanged, `X-For
 | `HUB_DB_MIGRATE_URL` | not set | direct `postgres://` URL for the migrations when `HUB_DATABASE_URL` goes through a pooler |
 | `HUB_DB_CHECK` | `warn` | `warn`, `strict` (refuse to start on a database newer than the binary or on schema drift; exit 70/71/72/73) or `off` |
 | `HUB_DATA_DIR` | `/var/lib/harnessly-hub` | SQLite file, the `secret_key` file (unless `HUB_SECRET_KEY` is set) |
-| `HUB_EDITION` | `self-hosted` | or `cloud` (needs `HUB_RUNTIME_DOMAIN`; no SSH to private addresses) |
+| `HUB_EDITION` | `self-hosted` | or `cloud` (needs `HUB_RUNTIME_DOMAIN`, `HUB_ORGS=on`, `HUB_ACCESS_ENFORCE=on` and `HUB_RESOURCE_ACCESS=on`; no SSH to private addresses) |
 | `HUB_SIGNUP` | `open` (Helm chart: `invite`) | or `invite` |
 | `HUB_ADMIN_EMAILS` | | comma-separated; an address counts when its owner proved it; empty = the first account is the admin, if it proved its email |
 | `HUB_TRUSTED_PROXIES` | `127.0.0.1/32,::1/128` (compose: the network's gateway; Helm: none) | CIDRs whose `X-Forwarded-For`/`-Proto` are believed: as exact as the proxy |

@@ -16,19 +16,21 @@ type User struct {
 	IsAdmin     bool
 	CreatedAt   time.Time
 	LastLoginAt *time.Time
+	// DisabledAt is when the account was switched off: it signs in nowhere and holds no session. nil: it works.
+	DisabledAt *time.Time
 }
 
-const userCols = `id, email, name, is_admin, created_at, last_login_at`
+const userCols = `id, email, name, is_admin, created_at, last_login_at, disabled_at`
 
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
 	var admin int
 	var created int64
-	var last sql.NullInt64
-	if err := row.Scan(&u.ID, &u.Email, &u.Name, &admin, &created, &last); err != nil {
+	var last, disabled sql.NullInt64
+	if err := row.Scan(&u.ID, &u.Email, &u.Name, &admin, &created, &last, &disabled); err != nil {
 		return User{}, err
 	}
-	u.IsAdmin, u.CreatedAt, u.LastLoginAt = admin != 0, fromMs(created), fromNullMs(last)
+	u.IsAdmin, u.CreatedAt, u.LastLoginAt, u.DisabledAt = admin != 0, fromMs(created), fromNullMs(last), fromNullMs(disabled)
 	return u, nil
 }
 
@@ -314,6 +316,35 @@ func (s Store) DeleteUserSessions(ctx context.Context, userID, kind string) erro
 	}
 	_, err := s.q.Exec(ctx, `DELETE FROM sessions WHERE user_id = ? AND kind = ?`, userID, kind)
 	return err
+}
+
+// DeleteOtherSessions ends every session of a user except the one with the hash keep ("" keeps none).
+func (s Store) DeleteOtherSessions(ctx context.Context, userID, keep string) error {
+	_, err := s.q.Exec(ctx, `DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?`, userID, keep)
+	return err
+}
+
+// DisableUser switches an account off at the moment at and ends every session it holds; false when there is no such
+// account or it is off already. Call it in a transaction.
+func (s Store) DisableUser(ctx context.Context, userID string, at time.Time) (bool, error) {
+	res, err := s.q.Exec(ctx, `UPDATE users SET disabled_at = ? WHERE id = ? AND disabled_at IS NULL`, Ms(at), userID)
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
+	}
+	return true, s.DeleteUserSessions(ctx, userID, "")
+}
+
+// EnableUser switches an account back on; false when it was not off.
+func (s Store) EnableUser(ctx context.Context, userID string) (bool, error) {
+	res, err := s.q.Exec(ctx, `UPDATE users SET disabled_at = NULL WHERE id = ? AND disabled_at IS NOT NULL`, userID)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
 }
 
 // DeleteMachineSessions ends the runtime-origin sessions of a machine.
