@@ -64,6 +64,19 @@ func (s *Service) Connected(m store.Machine, features []string) {
 	if !slices.Contains(features, hubproto.FeatureHistory) || m.CreatedBy == "" {
 		return
 	}
+	s.start(m)
+}
+
+// Resync tells the agent again where the copy stands, after frames of it were dropped on the way in: the agent sends
+// from the cursors what the hub did not store, as on a fresh link. Only a machine that sends frames is told.
+func (s *Service) Resync(m store.Machine) {
+	if m.CreatedBy == "" {
+		return
+	}
+	s.start(m)
+}
+
+func (s *Service) start(m store.Machine) {
 	safego.Go("history start", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 		defer cancel()

@@ -44,6 +44,9 @@ type Hooks struct {
 	Connected func(l *Link, m store.Machine)
 	// Event runs for each event the agent sends, in order.
 	Event func(l *Link, m store.Machine, ev Event)
+	// Bulk names the events that may be dropped when the hub is behind (Link.Bulk); BulkLost runs after some were.
+	Bulk     func(name string) bool
+	BulkLost func(l *Link, m store.Machine)
 	// Unlink runs when a machine asked, signed with its own key, to be removed (DELETE /agent/v1): the hub revokes it.
 	Unlink func(r *http.Request, m store.Machine) error
 	// Disconnected runs when the link ends; current says it was still the machine's link (not replaced by a newer one).
@@ -181,6 +184,10 @@ func (d *Dialer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.log().Info("agent speaks an old protocol, closing", "machine", m.ID, "protocol", protocol)
 		_ = conn.Close(websocket.StatusCode(hubproto.CloseProtocolOld), "protocol 2 required")
 		return
+	}
+	l.Bulk = d.Hooks.Bulk
+	if d.Hooks.BulkLost != nil {
+		l.BulkLost = func() { d.Hooks.BulkLost(l, m) }
 	}
 	d.Reg.Add(l)
 	if d.closing() {
