@@ -1884,7 +1884,12 @@ export type Connection =
   | { k: 'connecting'; attempt: number }
   | { k: 'live'; since: Ms }
   | { k: 'stale'; since: Ms }
-  | { k: 'offline'; retryAt: Ms; cause: 'network' | 'machine-unreachable' | 'unauthorized' | 'proto' };
+  | {
+      k: 'offline';
+      retryAt: Ms;
+      /** paused: the page closed the socket itself (a machine it does not look at, in a hidden tab). */
+      cause: 'network' | 'machine-unreachable' | 'unauthorized' | 'proto' | 'paused';
+    };
 
 // ---- commands: POST /api/v2/cmd/<op>
 

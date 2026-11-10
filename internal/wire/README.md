@@ -204,7 +204,9 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     the repeat gets the stored result (24 h, 5000 ops, kept in `<data>/v2/ops.json`). The same opId with another
     body is `refused{conflict}`. A command past `cmdBudgetMs` is `refused{timeout}` and is not stored, so a retry
     runs again.
-30. **Socket.** `hello` within 10 s or the socket closes; ping every 15 s, a socket silent for 35 s closes; at most
+30. **Socket.** `hello` within 10 s or the socket closes; ping every 15 s, a socket silent for 90 s closes, and the
+    runtime sends a pong of its own (`t` 0) every 15 s to a page it has not heard from, which the page answers with a
+    ping (a hidden tab's timers are stretched by the browser, a frame's handler is not); at most
     64 channels; a client 8 MB behind is closed with 1008. Each channel keeps 2000 events or 5 minutes for resume
     (`RingSize`, `RingAge`); a cursor of another epoch or past the ring gets a snapshot.
 31. **Budgets.** `FitConvs` keeps the convs snapshot within 72 KB per 100 conversations (snippets, then titles,

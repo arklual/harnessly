@@ -28,6 +28,7 @@ import {
   messagesStore,
 } from '@/next/stores/messages';
 import { opsStore } from '@/next/stores/ops';
+import { OP_KEPT_MS } from '@/next/commands/run';
 import type {
   ClientFrame,
   ConvEvent,
@@ -462,6 +463,26 @@ describe('a stale queued row of a message that was delivered', () => {
     const st = await finish(cancelMessage(id)!);
     expect(st.k).toBe('failed');
     expect(msg(id).state.k).toBe('queued');
+  });
+});
+
+describe('what the page remembers of its commands', () => {
+  it('forgets a command ten minutes after it ended; one still on its way and a recent one stay', async () => {
+    const { m } = await openChat();
+    const old = runCommand(m, 'conversation.rename', { id: CONV, title: 'Раз' });
+    expect((await finish(old)).k).toBe('done');
+    expect(opsStore.get(old.opId)?.k).toBe('done');
+    // Still within its time: a retry finds it.
+    await vi.advanceTimersByTimeAsync(OP_KEPT_MS - 60_000);
+    runCommand(m, 'conversation.rename', { id: CONV, title: 'Полтора' });
+    expect(opsStore.has(old.opId)).toBe(true);
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    // The next command is what looks through the ended ones.
+    const fresh = runCommand(m, 'conversation.rename', { id: CONV, title: 'Два' });
+    expect(opsStore.has(old.opId)).toBe(false);
+    expect(retryCommand(old.opId)).toBeNull();
+    await finish(fresh);
+    expect(retryCommand(fresh.opId)).not.toBeNull();
   });
 });
 
