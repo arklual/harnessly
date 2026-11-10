@@ -89,6 +89,7 @@ type openTasks struct {
 }
 
 func (o *openTasks) set(t Task) {
+	t = ownTask(t)
 	if _, has := o.tasks[t.ID]; !has {
 		o.order = append(o.order, t.ID)
 	}
@@ -106,6 +107,16 @@ func (o *openTasks) del(id string) {
 			break
 		}
 	}
+}
+
+// ownTask copies the strings of t so that none of them pins the transcript text it was cut from.
+func ownTask(t Task) Task {
+	t.ID, t.Label, t.RunID, t.ToolUseID = strings.Clone(t.ID), strings.Clone(t.Label), strings.Clone(t.RunID), strings.Clone(t.ToolUseID)
+	if t.Output != nil {
+		o := strings.Clone(*t.Output)
+		t.Output = &o
+	}
+	return t
 }
 
 // scan is what a transcript has said so far about its background work, fed line by line as it grows.
@@ -178,6 +189,9 @@ func or(a, b any) any {
 
 // finish closes a task the transcript says is over; an agent is remembered with how and when it ended.
 func (s *scan) finish(id, status string, at float64) {
+	// id and status are cut out of a transcript line that can be megabytes; a scan lives as long as its tab, so it
+	// must not keep the line alive through them.
+	id, status = strings.Clone(id), strings.Clone(status)
 	if t, has := s.open.tasks[id]; has && (t.Kind == Agent || t.Kind == Workflow) {
 		s.ended = append(s.ended, Ended{Task: t, Status: status, EndedAt: Ms(at)})
 		if len(s.ended) > endedKeep {
