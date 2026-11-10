@@ -21,6 +21,7 @@ import {
   renameFavGroup,
 } from '@/next/commands';
 import { failureText, settled } from '@/next/bindings/outcome';
+import { LINK, startCandidateOf, type IStartCandidate, type Link } from '@/next/bindings/start-machine';
 import type { IMachineNotice } from '@/next/features/notifications/from-machines';
 import { hub } from '@/next/core/realtime/hub';
 import { chatStatusOf, statusNoteOf } from '@/next/features/sidebar/status';
@@ -314,6 +315,10 @@ export const isEmptyChat = (
 /** Every machine's chats, newest first. */
 const useEveryChat = () => useAll(conversationsStore, (s) => [...s.values()].sort(byActivity), sameItems);
 
+/** The machines whose link is live, sorted (a stable list for the memos). */
+const useLiveMachines = () =>
+  useAll(connectionStore, (s) => [...s.keys()].filter((m) => s.get(m)?.k === 'live').sort(), sameItems);
+
 /** The machines whose link is down, sorted (a stable list for the memos). */
 const useDownMachines = () =>
   useAll(
@@ -406,6 +411,8 @@ export interface IShellModel {
   otherMachines: readonly IMachineChoice[];
   /** Every machine a new chat may start on, the default one first (TCK-3194). */
   startMachines: readonly IMachineChoice[];
+  /** The same machines as the start of a new chat weighs them (HRN-1036). */
+  startCandidates: readonly IStartCandidate[];
   /** The projects and the favorites are the person's, kept by the cluster (TCK-3194). */
   personSidebar: boolean;
   /** The machines about to fail their work, the open one first, for the notification centre. */
@@ -533,13 +540,26 @@ export function useShellModel(): IShellModel {
     () => (unified ? [] : (machines ?? []).filter((v) => v.machine.id !== here).map(choiceOf)),
     [unified, machines, here],
   );
-  const startMachines = useMemo(
-    () =>
-      [
-        ...(machines ?? []).filter((v) => v.machine.id === here),
-        ...(machines ?? []).filter((v) => v.machine.id !== here),
-      ].map(choiceOf),
+  const startViews = useMemo(
+    () => [
+      ...(machines ?? []).filter((v) => v.machine.id === here),
+      ...(machines ?? []).filter((v) => v.machine.id !== here),
+    ],
     [machines, here],
+  );
+  const startMachines = useMemo(() => startViews.map(choiceOf), [startViews]);
+  // HRN-1036: which of them answers now, for the machine a new chat starts on.
+  const liveMachines = useLiveMachines();
+  const startCandidates = useMemo(
+    () =>
+      startViews.map((v, i) => {
+        const id = v.machine.id;
+        let link: Link = LINK.unknown;
+        if (liveMachines.includes(id)) link = LINK.live;
+        else if (down.includes(id)) link = LINK.down;
+        return startCandidateOf(v, link, startMachines[i].off);
+      }),
+    [startViews, startMachines, liveMachines, down],
   );
   const machineNotices = useMemo(
     () =>
@@ -642,6 +662,7 @@ export function useShellModel(): IShellModel {
     machine,
     otherMachines,
     startMachines,
+    startCandidates,
     personSidebar: sharedOn,
     machineNotices,
     actions,
