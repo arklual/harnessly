@@ -294,6 +294,27 @@ describe('central history', () => {
     expect(conversationsStore.get('tab-1')?.state.k).toBe('stopped');
   });
 
+  it('asks for the whole list and draws it again once the held one is forgotten', async () => {
+    const value = {
+      enabled: true,
+      machines: [{ id: 'a', name: 'a', state: 'offline' }],
+      conversations: [chat('tab-1', 'a', 5)],
+    };
+    page.getPage.mockResolvedValue({ ok: true, tag: 'W/"v1"', value });
+    await refreshCentral();
+    expect(conversationsStore.get('tab-1')?.state.k).toBe('stopped');
+
+    // me names the person on a device that kept nothing of them: the stores are emptied, the held list forgotten.
+    conversationsStore.delete('tab-1');
+    convsCachedStore.delete('a');
+    forgetCentralList();
+    await refreshCentral();
+    // No tag is named, so the cluster answers with the list itself, and it is drawn.
+    expect(page.getPage.mock.calls[1]?.[3]).toBeNull();
+    expect(conversationsStore.get('tab-1')?.state.k).toBe('stopped');
+    expect(convsCachedStore.has('a')).toBe(true);
+  });
+
   it('asks for the whole list again after an answer without a tag', async () => {
     const value = { enabled: true, machines: [], conversations: [] };
     page.getPage.mockResolvedValue({ ok: true, tag: 'W/"v1"', value });
