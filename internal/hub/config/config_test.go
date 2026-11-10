@@ -725,3 +725,21 @@ func TestDesignImport(t *testing.T) {
 		t.Fatal("an unknown mode")
 	}
 }
+
+func TestTunnelMemory(t *testing.T) {
+	base := map[string]string{"HUB_PUBLIC_URL": "https://hub.example.com", "HUB_SMTP_URL": "smtp://mail.example.com"}
+	c, err := Load(env(base))
+	if err != nil || c.TunnelMemory != 256<<20 {
+		t.Fatalf("default: %d %v", c.TunnelMemory, err)
+	}
+	base["HUB_TUNNEL_MEMORY_MB"] = "64"
+	if c, err = Load(env(base)); err != nil || c.TunnelMemory != 64<<20 {
+		t.Fatalf("set: %d %v", c.TunnelMemory, err)
+	}
+	for _, v := range []string{"0", "-5", "lots"} {
+		base["HUB_TUNNEL_MEMORY_MB"] = v
+		if _, err := Load(env(base)); err == nil || !strings.Contains(err.Error(), "HUB_TUNNEL_MEMORY_MB") {
+			t.Errorf("%q: %v", v, err)
+		}
+	}
+}

@@ -294,7 +294,7 @@ func TestMetricsAreServedApartFromThePublicListener(t *testing.T) {
 	data := t.TempDir()
 	cfg, err := config.Load(env(map[string]string{
 		"HUB_PUBLIC_URL": "http://127.0.0.1:18599", "HUB_LISTEN": "127.0.0.1:0", "HUB_DATA_DIR": data, "HUB_PASSKEY": "off",
-		"HUB_DIST_DIR": filepath.Join(data, "dist"), "HUB_METRICS_LISTEN": metricsAddr,
+		"HUB_DIST_DIR": filepath.Join(data, "dist"), "HUB_METRICS_LISTEN": metricsAddr, "HUB_TUNNEL_MEMORY_MB": "64",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -340,6 +340,8 @@ func TestMetricsAreServedApartFromThePublicListener(t *testing.T) {
 	for _, want := range []string{
 		"# TYPE harnessly_hub_links gauge", "harnessly_hub_links 0\n", "harnessly_hub_history_lag_seconds 0\n",
 		"harnessly_hub_usage_lag_seconds 0\n", "# TYPE harnessly_hub_background_panics_total counter",
+		"harnessly_hub_tunnel_memory_bytes 0\n", "harnessly_hub_tunnel_memory_limit_bytes 6.7108864e+07\n",
+		"# TYPE harnessly_hub_tunnels_refused_total counter", "# TYPE harnessly_hub_tunnels_cut_total counter",
 		`harnessly_hub_http_requests_total{route="health",class="2xx"} `,
 	} {
 		if !strings.Contains(body, want) {

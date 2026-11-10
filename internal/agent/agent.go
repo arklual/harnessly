@@ -308,7 +308,7 @@ func (a *Agent) handle(l *link, req map[string]json.RawMessage) (any, func(), er
 		if err != nil {
 			return nil, nil, err
 		}
-		return map[string]bool{"opened": true}, start, nil
+		return tunnelOpened(spec), start, nil
 	case "hello":
 		return a.hello, nil, nil
 	case "transcripts.list":

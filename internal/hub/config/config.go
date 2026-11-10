@@ -106,6 +106,9 @@ type Config struct {
 	// (HUB_DRAIN_LINKS) the window its machines are asked to dial again over, one at a time. Both are 0 for a single
 	// process, which stops at once as there is nowhere to dial; with HUB_REPLICAS=on they default to 5 s and 10 s.
 	ShutdownGrace, DrainSettle, DrainLinks time.Duration
+	// TunnelMemory (HUB_TUNNEL_MEMORY_MB, in bytes here) is how much of the machines' answers the tunnels of this process
+	// hold together for readers that have not taken them yet. With it full no new tunnel is opened.
+	TunnelMemory int64
 
 	Listen string
 	// PublicURL is the address people open the hub at, without a trailing slash. It may carry a path
@@ -656,6 +659,15 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	c.DrainSettle, c.DrainLinks = span("HUB_DRAIN_SETTLE", settle), span("HUB_DRAIN_LINKS", window)
 	if c.DrainSettle+c.DrainLinks >= c.ShutdownGrace {
 		bad("HUB_DRAIN_SETTLE and HUB_DRAIN_LINKS together must be shorter than HUB_SHUTDOWN_GRACE: the requests under way need the rest")
+	}
+	c.TunnelMemory = 256 << 20
+	if v := def("HUB_TUNNEL_MEMORY_MB", ""); v != "" {
+		mb, err := strconv.Atoi(v)
+		if err != nil || mb < 1 || mb > 1<<20 {
+			bad("HUB_TUNNEL_MEMORY_MB must be a number of megabytes, 1 or more")
+		} else {
+			c.TunnelMemory = int64(mb) << 20
+		}
 	}
 	c.MetricsListen = def("HUB_METRICS_LISTEN", "")
 	if c.MetricsListen != "" {

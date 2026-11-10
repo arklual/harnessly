@@ -38,7 +38,9 @@ const (
 
 	frameData  byte = 1
 	frameClose byte = 2
-	tunnelID        = 16
+	// frameWindow goes to an agent that keeps to a tunnel's window: four bytes, how many more it may send.
+	frameWindow byte = 3
+	tunnelID         = 16
 	// tunnelWriteChunk is how much of a write goes into one frame.
 	tunnelWriteChunk = 32 * 1024
 	// eventQueue is how many events of an agent wait for the hub; bulkQueue is the same for the bulk ones.
@@ -46,8 +48,9 @@ const (
 	bulkQueue  = 256
 	// bulkLostEvery is how often, at most, the hub is told that bulk events were dropped.
 	bulkLostEvery = time.Minute
-	// maxTunnelQueue is how much a tunnel holds for a reader that is slow. Past it the tunnel is cut: the link is shared
-	// with every other tunnel of the machine, and holding its reading back would hold them all.
+	// maxTunnelQueue is how much a tunnel holds for a reader that is slow when its agent knows no window (tunnel.go).
+	// Past it the tunnel is cut: the link is shared with every other tunnel of the machine, and holding its reading back
+	// would hold them all.
 	maxTunnelQueue = 16 << 20
 )
 
