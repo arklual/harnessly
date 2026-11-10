@@ -541,3 +541,48 @@ func (l *Launcher) agentEnv(tokenFile string) string {
 	}
 	return env + ` HARNESSLY_SESSION="$(tmux display-message -p '#{session_name}' 2>/dev/null)"`
 }
+
+var (
+	_ agents.LaunchableApps = (*Launcher)(nil)
+	_ agents.AppsDropper    = (*Launcher)(nil)
+)
+
+// Launchable splits ids into the apps a chat's agent can be given now and the others with why: an app uninstalled
+// since it was turned on, one that is not for a chat, one whose instructions do not read. The chat starts with the
+// first, so one broken app does not keep it from starting (HRN-991).
+func (l *Launcher) Launchable(ids []string) ([]string, map[string]error) {
+	var ok []string
+	bad := map[string]error{}
+	for _, id := range ids {
+		a, err := l.Registry.Get(id)
+		switch {
+		case err != nil:
+			bad[id] = err
+		case a.Manifest == nil || !a.Manifest.HasTarget(TargetChat):
+			bad[id] = fmt.Errorf("app %s does not work in a chat", id)
+		default:
+			if _, err := instructions(a); err != nil {
+				bad[id] = fmt.Errorf("its instructions: %w", err)
+				continue
+			}
+			ok = append(ok, id)
+		}
+	}
+	return ok, bad
+}
+
+// AppsDropped puts in each app's log, and the machine's, that a chat started without it and why: `harnessly app logs`
+// and the app's card say it, where before the chat did not start at all (HRN-991).
+func (l *Launcher) AppsDropped(conversation string, ids []string, why error) {
+	text := "the chat started without the app: " + why.Error()
+	if conversation != "" {
+		text = "the chat " + conversation + " started without the app: " + why.Error()
+	}
+	for _, id := range ids {
+		if l.Registry != nil {
+			l.Registry.LogEvent(id, "", ViewLogWarn, clip(text, 400))
+		}
+	}
+	jsonlog.Log("warn", "apps: a chat starts without its apps", jsonlog.F{K: "conversation", V: conversation},
+		jsonlog.F{K: "apps", V: strings.Join(ids, ",")}, jsonlog.F{K: "error", V: why.Error()})
+}

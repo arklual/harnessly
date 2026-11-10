@@ -118,6 +118,58 @@ type ClaudeApps struct {
 	Retoken func(mcpConfigPath string) (string, error)
 }
 
+// LaunchableApps says which of a launch's apps can be readied for an agent now (installed, for a chat, its files
+// readable) and why each other one cannot. A launch goes on with the ones that can (HRN-991).
+type LaunchableApps interface {
+	Launchable(ids []string) (ok []string, bad map[string]error)
+}
+
+// AppsDropper is told of the apps a chat starts without, and why: the app's log and the machine's journal say so.
+type AppsDropper interface {
+	AppsDropped(conversation string, ids []string, why error)
+}
+
+// WithLaunchableApps is the launch with only the apps that can be readied; the others are reported to the launcher
+// and left out, so one broken app does not keep the chat from starting (HRN-991).
+func WithLaunchableApps(l *Launch, apps AppLauncher) *Launch {
+	if l == nil || len(l.Apps) == 0 {
+		return l
+	}
+	check, ok := apps.(LaunchableApps)
+	if !ok {
+		return l
+	}
+	kept, bad := check.Launchable(l.Apps)
+	if len(bad) == 0 {
+		return l
+	}
+	if d, ok := apps.(AppsDropper); ok {
+		for _, id := range l.Apps {
+			if why, isBad := bad[id]; isBad {
+				d.AppsDropped(l.Conversation, []string{id}, why)
+			}
+		}
+	}
+	out := *l
+	out.Apps = kept
+	return &out
+}
+
+// WithoutApps is the launch with none of its apps: what readied them failed (the guard did not answer, the wall or the
+// token could not be made), and the chat starts all the same, plain, rather than not at all. The launcher is told why;
+// the apps can be turned on again in the running chat (HRN-991).
+func WithoutApps(l *Launch, apps AppLauncher, why error) *Launch {
+	if l == nil || len(l.Apps) == 0 {
+		return l
+	}
+	if d, ok := apps.(AppsDropper); ok {
+		d.AppsDropped(l.Conversation, l.Apps, why)
+	}
+	out := *l
+	out.Apps = nil
+	return &out
+}
+
 // ErrNoApps: a launch names apps and this machine has none.
 var ErrNoApps = errors.New("Apps are not available on this machine")
 
