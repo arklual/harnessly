@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/cliversion"
 )
 
 // The keeper of the self-test (HRN-795): when the tests run, what the machine is told, and the Claude Code gate.
@@ -57,6 +58,8 @@ type keeper struct {
 	// runTerminal runs the terminal's self-test once, sleep waits before it is tried again; nil: the real ones.
 	runTerminal func() []machineCheck
 	sleep       func(time.Duration)
+	// readScreens reads the reference screens and returns the misread ones; nil: the typist's.
+	readScreens func() []string
 }
 
 var selfKeeper = &keeper{state: "pending", judged: map[string]bool{}, alerted: map[string]time.Time{}}
@@ -99,13 +102,21 @@ func (k *keeper) alert(key, text string) {
 // terminalOnce runs the terminal's self-test once.
 func (k *keeper) terminalOnce() []machineCheck {
 	if k.runTerminal != nil {
-		return k.runTerminal()
+		return k.screens(k.runTerminal())
 	}
 	k.run.Lock()
 	defer k.run.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	return newSelftest(k.d.Tmux).run(ctx)
+	return k.screens(newSelftest(k.d.Tmux).run(ctx))
+}
+
+// screens adds the screen's part of the self-test to the terminal's.
+func (k *keeper) screens(checks []machineCheck) []machineCheck {
+	if k.readScreens != nil {
+		return append(checks, screenChecks(k.readScreens(), cliversion.Seen())...)
+	}
+	return withScreenChecks(checks)
 }
 
 func (k *keeper) terminal() {
@@ -292,6 +303,7 @@ func versionLess(a, b string) bool {
 
 // startKeeper starts the self-test's loops; the Claude gate only where claude-update.py keeps its state.
 func startKeeper(d deps) {
+	watchCLIVersions(d)
 	if d.Tmux == nil {
 		return
 	}
