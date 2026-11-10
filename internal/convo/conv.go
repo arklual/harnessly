@@ -164,6 +164,9 @@ type conv struct {
 	// restartAt is when the runtime came back.
 	restartCut, restartSent bool
 	restartAt               time.Time
+	// stoppedAtRestart: the agent had exited when the runtime went down, and nothing has been seen of it since (the
+	// state is unknown until a look); resumableAtRestart is what its stopped state said of a session to resume.
+	stoppedAtRestart, resumableAtRestart bool
 	// limitLine is the line of a usage limit on Codex's screen last taken for a hold: the same line seen again is old.
 	limitLine string
 	// terminalFailureTurn is the turn whose terminal provider failure already ended and interrupted it: the transcript
@@ -397,6 +400,9 @@ func (c *conv) input(in agentstate.Input, now time.Time) {
 	st, effects := agentstate.Next(before, in)
 	if !reflect.DeepEqual(st, before) {
 		c.rec.State = st
+		if st.K != wire.StateUnknown {
+			c.stoppedAtRestart = false
+		}
 		c.rec.Rev++
 		c.stateGen++
 		c.stateDirty, c.dirty = true, true
@@ -995,6 +1001,12 @@ func (c *conv) seeing(s seen, now time.Time) {
 		if c.rec.State.K != wire.StateStarting {
 			c.input(agentstate.Input{K: agentstate.Shell, Resumable: true}, now)
 		}
+		return
+	case !c.probe.Session && (c.rec.State.K == wire.StateStopped || c.rec.State.K == wire.StateUnknown && c.stoppedAtRestart):
+		// A chat whose agent had exited keeps no session either (the runtime starts none for it, and ends the one that
+		// held only a shell): it stays the stopped chat it was, also through a restart of the runtime, and is resumed
+		// by its next message like the one above.
+		c.input(agentstate.Input{K: agentstate.Shell, Resumable: c.rec.State.Resumable || c.resumableAtRestart || c.rec.AgentSessionID != ""}, now)
 		return
 	case !c.probe.Session:
 		if c.rec.State.K != wire.StateStarting {

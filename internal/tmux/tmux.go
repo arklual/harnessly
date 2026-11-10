@@ -82,6 +82,8 @@ type Tmux struct {
 	mu sync.Mutex
 	// legacy remembers which server a legacy-named session was last seen on.
 	legacy map[string]string
+	// applied is the config file as each server last read it (see configStamp).
+	applied map[string]string
 }
 
 // New runs commands on the named servers; sessions it creates start with tmux's defaults and the process environment.
@@ -98,7 +100,7 @@ func NewConfig(cfg Config) *Tmux {
 	if cfg.Home == "" {
 		cfg.Home = "/"
 	}
-	return &Tmux{cfg: cfg, run: timedRunner(cmdTimeout), runWrite: timedRunner(writeTimeout), sleep: time.Sleep, legacy: map[string]string{}}
+	return &Tmux{cfg: cfg, run: timedRunner(cmdTimeout), runWrite: timedRunner(writeTimeout), sleep: time.Sleep, legacy: map[string]string{}, applied: map[string]string{}}
 }
 
 // Names are the servers and prefixes this Tmux works with.

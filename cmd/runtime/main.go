@@ -30,6 +30,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/integrations"
 	"github.com/ly-solutions/harnessly/internal/journal"
 	"github.com/ly-solutions/harnessly/internal/limits"
+	"github.com/ly-solutions/harnessly/internal/memlimit"
 	"github.com/ly-solutions/harnessly/internal/preflight"
 	"github.com/ly-solutions/harnessly/internal/providers"
 	"github.com/ly-solutions/harnessly/internal/selfupdate"
@@ -571,6 +572,11 @@ func runtimePort(cfg gate.Config) int {
 	return portOf(cfg.Upstream)
 }
 
+// runtimeMemory is the runtime's soft memory limit: what it keeps is a fraction of what reading transcripts and
+// screens throws away, and a machine full of agents has no memory to lend to garbage. A forty-eighth of the machine
+// (half a gigabyte of 24), never under 384 MiB nor over 2 GiB, and under a unit's cap when the unit has one.
+var runtimeMemory = memlimit.Policy{CapShare: 0.7, MachineDiv: 48, Min: 384 << 20, Max: 2 << 30}
+
 func main() {
 	if ran, err := subcommand(os.Args[1:]); ran {
 		if err != nil {
@@ -578,6 +584,7 @@ func main() {
 		}
 		return
 	}
+	memlimit.Apply(runtimeMemory)
 	cfg, err := gate.LoadConfig()
 	if err != nil {
 		fail(err)
