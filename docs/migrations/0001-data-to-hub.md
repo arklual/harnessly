@@ -65,7 +65,7 @@ Fix: give the runtime's user read access (`ls -l` the path from `harnessly migra
 
 The object was in the inventory and is not on the disk any more (an upload cleaned up, a handoff note expired).
 
-Fix: nothing to move; `harnessly migrate skip KIND/OBJECT`. The next inventory leaves it out by itself.
+The runtime skips it by itself (state `skipped`, the code kept) and moves it once its file is on the disk again.
 
 Before skipping an upload, `ls <path>*`: an upload's bytes are `<id><ext>` (`up_X.png`) beside `<id>.json`. A runtime
 without the fix of HRN-982 looked for a bare `<id>` and called such uploads gone: those are not to be skipped — update
@@ -82,12 +82,14 @@ and `harnessly migrate skip` it.
 
 The object is bigger than the store takes (64 MiB for a file of a chat).
 
-Fix: none in the store. It stays on the machine and opens while the machine is on: `harnessly migrate skip` it.
+The runtime skips it by itself (state `skipped`, the code kept): it stays on the machine and opens while the machine is
+on. It is moved if it becomes small enough.
 
 ### MIG-PUT
 
 The hub did not take the upload: the network, the hub, or its bucket failed (HTTP 5xx, a timeout, a busy key).
 
+The runtime tries it again by itself with a backoff; for the first 5 attempts it counts as `retrying`, not as a stop.
 Fix: `harnessly migrate retry` after a while. If it keeps failing, on the hub: `hub doctor` (its `s3` check), the hub's
 log around the time of `changedAt`.
 

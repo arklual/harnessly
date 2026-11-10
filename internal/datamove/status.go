@@ -40,7 +40,7 @@ func (m *Mover) statusLocked() hubproto.MigrationStatus {
 			st.Skipped++
 		case hubproto.MigrationFailed:
 			st.Failed++
-			if r.Retry {
+			if r.Retry || (transient(r.Code) && r.Attempts < quietAttempts) {
 				st.Retrying++
 			}
 			if len(st.Failures) < hubproto.MigrationFailuresMax {

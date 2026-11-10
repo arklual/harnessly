@@ -45,6 +45,14 @@ var ErrNotKept = errors.New("the hub keeps no place for it")
 // transient codes are tried again by themselves; the others wait for a person (retry or skip).
 func transient(code string) bool { return code == CodePut || code == CodeVerify || code == CodeSession }
 
+// settled codes have nothing to move (the object left the disk, or the store does not take its size): such an object
+// is skipped by itself, keeping its code, and moved again once the disk says otherwise (see due).
+func settled(code string) bool { return code == CodeGone || code == CodeTooBig }
+
+// quietAttempts: a transient failure is shown as «tried again» for this many attempts (about half an hour of backoff),
+// and only then as a stop that wants a person.
+const quietAttempts = 5
+
 // Item is one object of the machine's data.
 type Item struct {
 	Kind   string
@@ -298,6 +306,10 @@ func (m *Mover) due(it Item) bool {
 	switch {
 	case r == nil:
 		return false
+	case r.State == hubproto.MigrationSkipped && settled(r.Code) && it.Deliver == nil:
+		// Skipped by itself: moved again when the file is back, or now fits the store.
+		fi, err := os.Lstat(it.Path)
+		return err == nil && fi.Mode().IsRegular() && (r.Code == CodeGone || fi.Size() <= m.o.MaxBytes)
 	case r.State == hubproto.MigrationSkipped:
 		return it.Deliver != nil && r.Code == CodeNotKept
 	case r.State == hubproto.MigrationVerified && it.Deliver != nil:
@@ -321,8 +333,11 @@ func (m *Mover) move(ctx context.Context, it Item) {
 		return
 	}
 	r.Dirty, r.Retry, r.At = true, false, m.o.Now().UnixMilli()
-	if code == CodeNotKept {
+	if code == CodeNotKept || settled(code) {
 		r.State, r.Code, r.Error = hubproto.MigrationSkipped, code, err.Error()
+		if code != CodeNotKept {
+			m.o.Log.Info("move: skipped by itself", "kind", it.Kind, "object", it.Object, "code", code, "err", err)
+		}
 		return
 	}
 	if code != "" {

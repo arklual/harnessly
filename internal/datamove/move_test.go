@@ -392,3 +392,44 @@ func TestAnUploadWithAnExtensionMoves(t *testing.T) {
 		}
 	}
 }
+
+func TestNothingToMoveIsSkippedByItselfAndMovedWhenItIsBack(t *testing.T) {
+	data, transcripts := oldInstall(t)
+	up := filepath.Join(data, "v2", "uploads")
+	if err := os.Remove(filepath.Join(up, "up_1")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(up, "up_2"), strings.Repeat("x", 64))
+	st := &fakeStore{blobs: map[string][]byte{}}
+	m := newMover(data, transcripts, st, &fakeJournal{})
+	m.o.MaxBytes = 32
+	m.pass(context.Background())
+	s := m.Status()
+	if s.Failed != 0 || s.Skipped != 2 || !s.MigrationDone() {
+		t.Fatalf("status = %+v, want the gone and the too big skipped by themselves", s)
+	}
+	write(t, filepath.Join(up, "up_1.png"), "png-1")
+	write(t, filepath.Join(up, "up_2"), "small")
+	m.pass(context.Background())
+	if s := m.Status(); s.Skipped != 0 || s.Verified != 4 {
+		t.Fatalf("status = %+v, want both moved once they are back and fit", s)
+	}
+}
+
+func TestATransientFailureIsNotAStopUntilItKeepsFailing(t *testing.T) {
+	data, transcripts := oldInstall(t)
+	st := &fakeStore{blobs: map[string][]byte{}, fail: errors.New("503 from the hub")}
+	m := newMover(data, transcripts, st, &fakeJournal{})
+	m.pass(context.Background())
+	if s := m.Status(); s.Failed != 1 || s.Retrying != 1 {
+		t.Fatalf("status = %+v, want MIG-PUT counted as tried again", s)
+	}
+	for _, r := range m.st.Records {
+		if r.State == hubproto.MigrationFailed {
+			r.Attempts = quietAttempts
+		}
+	}
+	if s := m.Status(); s.Retrying != 0 {
+		t.Fatalf("status = %+v, want a stop after %d attempts", s, quietAttempts)
+	}
+}
