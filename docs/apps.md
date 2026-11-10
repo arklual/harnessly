@@ -229,7 +229,8 @@ never sees it), hands the view a nonce in the address's fragment (`#hl-nonce=…
 answers only that origin and that frame. The view serves the SDK itself: `harnessly app sdk ./public/hl` writes
 `bridge-shim.js` (load it first in the page: it reads and removes the nonce and makes the handshake) and `app-sdk.js`.
 A navigation inside the frame ends the bridge, as for a package view: sign the person in before the view's page, or in
-a popup.
+a popup. A site that exists already (an admin panel) takes the loader line instead and tells the agent its forms and
+actions with `state`, `action` and `screen`: see [An existing site](build-apps/11-existing-site.md).
 
 ### Tools of the page for the agent
 
