@@ -31,6 +31,7 @@ import {
   convsLoadedStore,
   byActivity,
 } from '@/next/stores/conversations';
+import { FROM_CACHE, mergeConversation } from '@/next/stores/conversation-merge';
 import { draftsStore, emptyDraft, type Draft, type DraftKey } from '@/next/stores/drafts';
 import { stashStore, type StashItem } from '@/next/stores/stash';
 import { draftBaseStore, type DraftBase } from '@/next/stores/draft-sync';
@@ -485,7 +486,7 @@ function exportLists(): CachedList[] {
 function importList(list: CachedList): void {
   const { machineId } = list;
   if (convsLoadedStore.has(machineId) || !Array.isArray(list.conversations)) return;
-  for (const c of list.conversations) if (!conversationsStore.has(c.id)) conversationsStore.set(c.id, c);
+  for (const c of list.conversations) mergeConversation(c, FROM_CACHE);
   for (const p of list.projects) {
     const key = projectKey(machineId, p.id);
     if (!projectsStore.has(key)) projectsStore.set(key, { ...p, machineId });

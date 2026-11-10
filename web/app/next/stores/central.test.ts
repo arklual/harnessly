@@ -16,6 +16,13 @@ import {
 } from '@/next/stores/central';
 import { connectionStore } from '@/next/stores/connection';
 import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
+import {
+  fromLive,
+  fromSnapshot,
+  mergeConversation,
+  originOf,
+  SOURCE,
+} from '@/next/stores/conversation-merge';
 import type { Conversation } from '@/next/protocol/v2';
 
 const chat = (id: string, machineId: string, at: number) =>
@@ -106,6 +113,96 @@ describe('central history', () => {
     await refreshCentral();
     expect(conversationsStore.get('tab-2')?.rev).toBe(0);
     expect(conversationsStore.get('tab-2')?.state.k).toBe('working');
+  });
+
+  it('does not lay a copy with the same time over what the machine said', async () => {
+    // The machine's link is not live yet, so its chats are still drawn from the copy.
+    connectionStore.set('b', { k: 'connecting' } as never);
+    const live = mergeConversation(
+      { ...chat('tab-2', 'b', 6), rev: 4, state: { k: 'working' } } as unknown as Conversation,
+      fromLive('e1'),
+    );
+    answer(true, [], [chat('tab-2', 'b', 6)]);
+    await refreshCentral();
+    expect(conversationsStore.get('tab-2')).toBe(live);
+    // A copy that knows of later activity is taken.
+    answer(true, [], [chat('tab-2', 'b', 7)]);
+    await refreshCentral();
+    expect(conversationsStore.get('tab-2')?.lastActivityAt).toBe(7);
+    expect(originOf(conversationsStore.get('tab-2')!).src).toBe(SOURCE.central);
+  });
+
+  it('draws a chat of an off machine stopped but keeps what the machine said of it', async () => {
+    mergeConversation(
+      {
+        ...chat('tab-1', 'a', 5),
+        rev: 4,
+        title: 'renamed live',
+        state: { k: 'working' },
+      } as unknown as Conversation,
+      fromLive('e1'),
+    );
+    answer(true, ['a'], [chat('tab-1', 'a', 5)]);
+    await refreshCentral();
+    const shown = conversationsStore.get('tab-1')!;
+    expect(shown.title).toBe('renamed live');
+    expect(shown.state).toEqual({ k: 'stopped', since: 5, resumable: false });
+    // The stopped look is the page's: the machine's list replaces it when the machine is back, at the same rev.
+    expect(originOf(shown)).toEqual({ src: SOURCE.live, epoch: 'e1', veiled: true });
+    mergeConversation(
+      { ...chat('tab-9', 'a', 5), id: 'tab-1', rev: 4, title: 'machine is back' } as unknown as Conversation,
+      fromSnapshot('e1'),
+    );
+    expect(conversationsStore.get('tab-1')?.state.k).toBe('idle');
+    answer(true, ['a'], [chat('tab-1', 'a', 5)]);
+    await refreshCentral();
+    // The same list merged anew changes nothing.
+    await refreshCentral(true);
+    expect(conversationsStore.get('tab-1')).toMatchObject({
+      title: 'machine is back',
+      state: { k: 'stopped' },
+    });
+  });
+
+  it('drops the answer to a request that is no longer the last one', async () => {
+    connectionStore.set('b', { k: 'connecting' } as never);
+    const list = (conversations: Conversation[]) => ({
+      ok: true,
+      value: { enabled: true, machines: [{ id: 'b', name: 'b', state: 'online' }], conversations },
+    });
+    let answerFirst: (v: unknown) => void = () => {};
+    page.getPage.mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)));
+    page.getPage.mockResolvedValueOnce(list([chat('tab-new', 'b', 9)]));
+    const first = refreshCentral();
+    await refreshCentral();
+    expect(conversationsStore.has('tab-new')).toBe(true);
+    // The earlier request answers late, with the list as it was before.
+    answerFirst(list([chat('tab-old', 'b', 3), { ...chat('tab-new', 'b', 9), title: 'stale' }]));
+    await first;
+    expect(conversationsStore.has('tab-old')).toBe(false);
+    expect(conversationsStore.get('tab-new')?.title).toBe('tab-new');
+  });
+
+  it('merges anew when the request that asked for it was overtaken', async () => {
+    page.getPage.mockResolvedValue({
+      ok: true,
+      tag: 'W/"v1"',
+      value: {
+        enabled: true,
+        machines: [{ id: 'a', name: 'a', state: 'offline' }],
+        conversations: [chat('tab-1', 'a', 5)],
+      },
+    });
+    await refreshCentral();
+    conversationsStore.delete('tab-1');
+    let answerFirst: (v: unknown) => void = () => {};
+    page.getPage.mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)));
+    page.getPage.mockResolvedValueOnce({ same: true });
+    const first = refreshCentral(true);
+    await refreshCentral();
+    answerFirst({ same: true });
+    await first;
+    expect(conversationsStore.get('tab-1')?.state.k).toBe('stopped');
   });
 
   it('leaves a machine with a live link to itself', async () => {
