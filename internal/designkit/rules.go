@@ -45,6 +45,7 @@ var Rules = []Rule{
 	{"component.description", LevelError, "every component has a description: what it is for"},
 	{"component.description-short", LevelWarning, "a description has five words or more"},
 	{"component.description-same", LevelWarning, "no two components share a description"},
+	{"component.todo", LevelWarning, "a component imported as a draft lists what a person still writes in todo; the list is empty when it is done"},
 	{"component.thumb", LevelError, "a component's thumb is a file of the kit"},
 	{"component.preview", LevelError, "a component's preview, when set, is a file of the kit"},
 	{"component.dotted", LevelWarning, "a component drawn live has a one-word id (a dotted one is a part)"},

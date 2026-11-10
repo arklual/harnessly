@@ -173,6 +173,7 @@ type checkComponent struct {
 	Preset      json.RawMessage `json:"preset"`
 	Status      json.RawMessage `json:"status"`
 	ReplacedBy  json.RawMessage `json:"replacedBy"`
+	Todo        []string        `json:"todo"`
 }
 
 func (k *checker) theme(folder string) {
@@ -320,6 +321,9 @@ func (k *checker) component(folder, mf, where, id string, c checkComponent, desc
 			k.add("component.description-same", mf, "%s: same description as %s: an agent cannot tell them apart", where, other)
 		}
 		descs[key] = id
+	}
+	if len(c.Todo) > 0 {
+		k.add("component.todo", mf, "%s: still to write (from an import): %s; delete the todo when it is done", where, strings.Join(c.Todo, "; "))
 	}
 	for _, p := range c.Props {
 		switch {
