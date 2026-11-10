@@ -520,6 +520,15 @@ Russian and English endings off (`удаления` finds `удаление`, `b
 half of the words match, and ranks by how many matched, the title first. A word the kit never uses finds nothing — put
 it in `keywords`.
 
+## A page as a module
+
+A board can also be written as `pages/<name>.tsx`: a React module that imports the kit's components by `kit.package` (and
+the subpaths its components' `code.import` name), takes its data from `pages/<name>.fixtures.ts` and exports the page as
+default. The library builds `<name>.dc.html` from it (`harnessly design page build <project>`), a board that is closed to
+direct edits; the same `.tsx` is what goes into the product. The rules (what may be imported, fixtures, the check, going
+back) are in [design-pages.md](../design-pages.md#pages-written-as-modules-hrn-1012). A component an agent wants on a
+page must have `code` in the kit's index, or the page cannot import it.
+
 ## Not done yet
 
 - Projects do not yet record their kits (`meta.kits` is kept but not read): a board names the kit's files itself

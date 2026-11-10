@@ -131,6 +131,65 @@ not shipped with the runtime; without one a new project is refused (see [the boa
 new project gets `meta/` with the release new projects start on (`legacy` without releases); a template's own
 `meta/project.json` settings (release, kits, tailwind) are kept, its pages never are.
 
+## Pages written as modules (HRN-1012)
+
+A page can be written as an ordinary React module and have the library build its board. The module is the source; the
+board `<name>.dc.html` is the result, drawn by the same engine as any board. The same `.tsx` file is the one that goes
+into the product, so a page is never translated by hand between the mockup and the code.
+
+```
+project/
+  pages/home.tsx             the page: imports from the kit, default export is the page's component
+  pages/home.fixtures.ts     its data (any module next to it; the page imports it)
+  components/title.tsx       views shared by pages (any folder of the project)
+  home.dc.html               BUILT from pages/home.tsx: do not edit
+```
+
+```tsx
+import { Root, Button } from "@acme/ui";
+import { events } from "./home.fixtures";
+
+export default function Home() {
+  return (
+    <Root>
+      {events.map((e) => <Button key={e.id}>{e.name}</Button>)}
+    </Root>
+  );
+}
+```
+
+**What a page may import.** Everything else is a build error that names the import and says what is allowed.
+
+- The project's kit package (`kit.package` in the kit's `design-system.json`, e.g. `@acme/ui`), and any subpath that a
+  component's `code.import` names (`@acme/ui/chip`). A name is imported as the component's `code.export`; the build
+  maps it to the kit's browser bundle (`window.<Namespace>.<Component id>`), which the board loads from the kit version the
+  project is pinned to (`meta/project.json` `kit`). A name the kit does not export fails with the list of those it does.
+- `react` (the engine's React). JSX needs no import.
+- Relative files of the project: `.ts .tsx .js .jsx .json`, with or without the extension, or a folder's `index`. Not
+  the kit's files under `ds/`, not styles or images (the kit's CSS is loaded by the board), nothing outside the project.
+- No other package. A page that needs an icon or a chart takes it from the kit.
+
+**Fixtures** are plain modules (`<name>.fixtures.ts`): the page imports its data from there, and in the product the same
+import points at the real data source. Keep the data out of the component.
+
+**The board.** `harnessly design page build <project> [page]` builds `pages/<name>.tsx` into `<name>.dc.html` (all the
+pages of the project without a name). The runtime also rebuilds a board a moment after any code file of the project
+changes. The build is a function of the page's files, the kit version and the builder: the same inputs give the same
+bytes, and the result is kept by the files' versions, so a change that touches no input rebuilds nothing. A board made
+by hand under the same name is never overwritten: the build says so and stops. The board starts with
+`<!-- tk-page: generated from pages/<name>.tsx (in:<hash>) -->`; that line is what marks it as built.
+
+**Read-only board.** A built board is closed to edits in the board itself (an agent's write, the Document API): the
+refusal names the source. Change the `.tsx` (or its fixtures) and the board follows. Editing a built board on the canvas
+is not carried back into the source yet.
+
+**Check.** `harnessly design page check <project>` says, without writing, whether every module has a board that is
+current (exit code 1 when not), and `design check` (the board check) lists the same under `sources`.
+
+**Going back.** Delete `pages/<name>.tsx`: the board stays as it is and is an ordinary board again, open to edits (its
+first line may stay). Boards written in the old format (`from=`, JSX component files) keep working beside modules; nothing
+here changes how they load, and the engine is the same one, so rolling the engine back needs no change to a page.
+
 ## Component files are translated by the library
 
 A board's component file (`<x-import … from="lib/card.jsx">`: `.jsx`, `.tsx`, `.ts`, or a `.js` with exports) is

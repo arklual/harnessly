@@ -101,6 +101,7 @@ func (l *Library) EnsureServer() (int, error) {
 	go func() { _ = s.srv.Serve(ln) }()
 	_ = l.EnsureGuide()
 	go l.WatchModes()
+	go l.WatchPages()
 	l.bgStarts.Add(1)
 	go func() {
 		defer l.bgStarts.Done()

@@ -2,6 +2,7 @@ package hlcli
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -81,7 +82,7 @@ type pageAnswer struct {
 
 func (c *cli) designPage(args []string) error {
 	if len(args) == 0 {
-		return usageErr("design page needs a subcommand: list, create, rename, remove")
+		return usageErr("design page needs a subcommand: list, create, rename, remove, build, check")
 	}
 	sub, rest := args[0], args[1:]
 	switch sub {
@@ -173,8 +174,101 @@ func (c *cli) designPage(args []string) error {
 			return usageErr("design page remove <project> <page>")
 		}
 		return c.pageCommand(map[string]any{"action": "remove", "project": f.pos[0], "page": f.pos[1]}, "Removed page %s %q (%s): the files are in the library's .trash/\n")
+	case "build":
+		f, err := parseFlags(rest, nil)
+		if err != nil {
+			return err
+		}
+		if len(f.pos) < 1 || len(f.pos) > 2 {
+			return usageErr("design page build <project> [page]")
+		}
+		body := map[string]any{"action": "build", "project": f.pos[0]}
+		if len(f.pos) == 2 {
+			body["page"] = f.pos[1]
+		}
+		return c.pageBuild(body)
+	case "check":
+		f, err := parseFlags(rest, nil)
+		if err != nil {
+			return err
+		}
+		if len(f.pos) != 1 {
+			return usageErr("design page check <project>")
+		}
+		return c.pageCheck(f.pos[0])
 	}
 	return usageErr("unknown design page command %q", sub)
+}
+
+// pageBuild builds the boards of a project's page modules (pages/<name>.tsx); a page that does not build fails the
+// command, after the others were built.
+func (c *cli) pageBuild(body map[string]any) error {
+	raw, err := c.request(http.MethodPost, designPagesPath, nil, body)
+	if err != nil {
+		return err
+	}
+	var out struct {
+		Pages []design.PageBuild `json:"pages"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return err
+	}
+	failed := 0
+	if c.json {
+		c.printRaw(raw)
+	} else if len(out.Pages) == 0 {
+		c.out("No page modules: pages/<name>.tsx in the project.\n")
+	}
+	for _, p := range out.Pages {
+		if p.Status == "error" {
+			failed++
+		}
+		if c.json {
+			continue
+		}
+		switch p.Status {
+		case "built":
+			c.out("built\t%s -> %s\n", p.Source, p.Board)
+		case "current":
+			c.out("current\t%s -> %s\n", p.Source, p.Board)
+		default:
+			c.out("error\t%s\n%s\n", p.Source, p.Error)
+		}
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d page(s) did not build", failed)
+	}
+	return nil
+}
+
+// pageCheck says whether every page module's board is current; it writes nothing.
+func (c *cli) pageCheck(project string) error {
+	raw, err := c.request(http.MethodPost, designPagesPath, nil, map[string]any{"action": "check", "project": project})
+	if err != nil {
+		return err
+	}
+	if c.json {
+		c.printRaw(raw)
+	}
+	var out struct {
+		OK       bool                       `json:"ok"`
+		Problems []design.PageSourceProblem `json:"problems"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return err
+	}
+	if !c.json {
+		if out.OK {
+			c.out("ok: every page module has its current board\n")
+		}
+		for _, p := range out.Problems {
+			c.out("%s\t%s\n", p.Source, p.Message)
+		}
+	}
+	if !out.OK {
+		return fmt.Errorf("%d page(s) out of date", len(out.Problems))
+	}
+	return nil
 }
 
 func (c *cli) pageCommand(body map[string]any, format string) error {

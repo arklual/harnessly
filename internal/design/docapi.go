@@ -720,6 +720,9 @@ func (l *Library) DocPatch(project string, ops []DocOp, who DocActor, now time.T
 		if err := l.checkBoardLock(r.w.page, r.next); err != nil {
 			return DocPatched{}, err
 		}
+		if reason := l.BuiltBoardReason(project, r.w.page.File); reason != "" {
+			return DocPatched{}, docErr(DocErrLocked, reason, reason)
+		}
 	}
 	if len(results) > 0 {
 		runtime := ""
