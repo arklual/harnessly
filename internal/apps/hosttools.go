@@ -59,14 +59,14 @@ func (t HostTools) sinopiaOpen() bool {
 	return ok
 }
 
-// Offering is what the server's tools follow: the apps on in the chat and whether a Sinopia document is open beside
-// it. The GET stream tells the client of a change of it (notifications/tools/list_changed).
+// Offering is what the server's tools follow: the apps on in the chat, whether a Sinopia document is open beside it
+// and the tools the open windows of the apps offer (windowtools.go). The GET stream tells the client of a change of it (notifications/tools/list_changed).
 func (t HostTools) Offering() string {
 	var apps []string
 	if t.Enabled != nil {
 		apps = t.Enabled()
 	}
-	return strings.Join(apps, ",") + "|" + strconv.FormatBool(t.sinopiaOpen())
+	return strings.Join(apps, ",") + "|" + strconv.FormatBool(t.sinopiaOpen()) + "|" + t.windowOffering()
 }
 
 var _ mcpserver.Toolset = HostTools{}
@@ -160,7 +160,7 @@ func (t HostTools) Tools() []any {
 		return jsvalue.NewObject("name", name, "description", desc,
 			"inputSchema", jsvalue.NewObject("type", "object", "properties", props, "required", required))
 	}
-	return append([]any{
+	return append(append([]any{
 		tool("open", "Open an app's view in the person's right pane.",
 			jsvalue.NewObject("app", app, "view", str("A view of the app for the pane; omit for its first one."))),
 		tool("data_get", "Read what the app keeps for this chat under a key (the same data its view reads with hl.storage.chat). "+
@@ -200,7 +200,8 @@ func (t HostTools) Tools() []any {
 				"script", str("Its script: a classic script that runs after the markup, optional. Up to 256 KB."),
 				"data", jsvalue.NewObject("description", "Any JSON, as window.widgetData and hl.context.data; up to 64 KB."),
 				"id", str("A widget of this chat to change; omit for a new one.")), "title", "html"),
-		tool("page_tools", "The tools the open views of this chat's apps offer from the page (registered with hl.tools.register or "+
+		tool("page_tools", "Kept for older instructions: every tool of an open window is a tool of this server under its own name "+
+			"(<app>__<tool>), call it directly. The tools the open views of this chat's apps offer from the page (registered with hl.tools.register or "+
 			"navigator.modelContext.registerTool), and what each view published for you to read (hl.publish). A view that is "+
 			"closed offers nothing: open it with `open` first. Answers [{app, tools: [{name, description, inputSchema}], context}].",
 			jsvalue.NewObject("app", str("Only this app's; omit for every app on in this chat."))),
@@ -211,11 +212,11 @@ func (t HostTools) Tools() []any {
 		tool("catalog", "What an app can use, from the table the manifest check reads: targets, contribution kinds, rights, "+
 			"the bridge methods each right opens and these tools. Ask it instead of guessing names when you write or fix an app.",
 			jsvalue.NewObject("section", str("targets, contributions, permissions, methods or tools; omit for all."))),
-	}, builtinToolList()...)
+	}, builtinToolList()...), t.windowToolDefs()...)
 }
 
 func (HostTools) Has(name string) bool {
-	return slices.Contains([]string{"open", "data_get", "data_set", "settings_get", "ask", "widget_show", "widget_render", "catalog", "page_tools", "page_call", "logs", "check"}, name) || isBuiltinTool(name)
+	return slices.Contains([]string{"open", "data_get", "data_set", "settings_get", "ask", "widget_show", "widget_render", "catalog", "page_tools", "page_call", "logs", "check"}, name) || isBuiltinTool(name) || IsWindowToolName(name)
 }
 
 func isBuiltinTool(name string) bool { _, _, ok := builtinTool(name); return ok }
@@ -234,6 +235,9 @@ func (t HostTools) Call(ctx context.Context, name string, args *jsvalue.Object) 
 	}
 	if name == "page_tools" {
 		return t.pageTools(args)
+	}
+	if IsWindowToolName(name) {
+		return t.windowCall(ctx, name, args)
 	}
 	// A builtin app (Sinopia) is on wherever its page is open: its page tools need no install in the chat.
 	if name == "page_call" {
@@ -523,7 +527,7 @@ func (t HostTools) pageCall(ctx context.Context, a Installed, args *jsvalue.Obje
 	if t.Pages == nil {
 		return refuse("this host has no page tools")
 	}
-	if !a.Manifest.Holds("tools.page") {
+	if !a.Manifest.Allows("tools.page") {
 		return refuse(a.ID + " does not offer page tools (no tools.page right)")
 	}
 	v, _ := args.Get("tool")
@@ -536,6 +540,12 @@ func (t HostTools) pageCall(ctx context.Context, a Installed, args *jsvalue.Obje
 		}
 		raw = b
 	}
+	return t.pageCallTool(ctx, a, tool, raw)
+}
+
+// pageCallTool takes a call to the view's window and brings its answer back: the one way of page_call and of a window
+// tool called by its own name.
+func (t HostTools) pageCallTool(ctx context.Context, a Installed, tool string, raw json.RawMessage) *jsvalue.Object {
 	answer, err := t.Pages.Call(ctx, t.Conv, a.ID, tool, raw)
 	switch {
 	case errors.Is(err, ErrPageToolArgs):

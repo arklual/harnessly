@@ -322,7 +322,9 @@ func (r *Registry) Install(dir string, opt InstallOptions) (Installed, Problems,
 	wants := AccessKeys(AccessOf(m, pkg))
 	// An update that reaches more than the person agreed to waits beside the running version (consent.go).
 	// A dev install is the author's folder, live: it is not staged, it waits as a whole (NeedsConsent reads the folder).
-	stage := opt.Consent == ConsentAsk && !opt.Dev && old != nil && !old.NeedsConsent() && !covered(wants, old.granted())
+	// With the permissions off (HRN-1022) nothing is staged: the update runs, keeping the grant it had.
+	stage := opt.Consent == ConsentAsk && !opt.Dev && old != nil && !old.NeedsConsent() && !covered(wants, old.granted()) &&
+		PermissionsOn()
 	if stage && old.Version == m.Version {
 		return Installed{}, ps, fmt.Errorf("%w: %s %s", ErrSameVersionGrew, m.ID, m.Version)
 	}

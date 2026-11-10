@@ -15,8 +15,8 @@ import (
 
 // The tools a view of an app offers from its page (HRN-808, tools.page), and what it publishes for the agent to read
 // (context.publish). A view registers them with hl.tools.register or the standard navigator.modelContext.registerTool;
-// the page that shows the view reports them here while the view is up, and the agent of the chat lists them with the
-// host tool page_tools and calls one with page_call. A call waits here until the page takes it, hands it to the view's
+// the page that shows the view reports them here while the view is up, and the agent of the chat has each as a tool of
+// the host's server under its own name (windowtools.go); page_tools and page_call stay for older instructions. A call waits here until the page takes it, hands it to the view's
 // window and brings the answer back. Memory only: a tool is as alive as the view that offers it.
 
 const (
@@ -102,9 +102,10 @@ type PageTools struct {
 	calls map[string]*openPageCall
 	// answered is when the last call of an app's view in a chat was answered, by chat and app.
 	answered map[string]time.Time
-	// Now and CallTTL are for tests.
-	Now     func() time.Time
-	CallTTL time.Duration
+	// Now, CallTTL and ToolWait (WindowToolWait when 0) are for tests.
+	Now      func() time.Time
+	CallTTL  time.Duration
+	ToolWait time.Duration
 }
 
 // AgentAfter is how long after a view answers the agent's call of its tool the view's loud calls still count as the
@@ -339,10 +340,10 @@ func PageApp(id string, enabled []string, reg *Registry) *Manifest {
 
 // PageReportAllowed keeps of a report what the app may offer: tools need tools.page, the context context.publish.
 func PageReportAllowed(m *Manifest, r PageReport) PageReport {
-	if !m.Holds("tools.page") {
+	if !m.Allows("tools.page") {
 		r.Tools = nil
 	}
-	if !m.Holds("context.publish") {
+	if !m.Allows("context.publish") {
 		r.Context = nil
 	}
 	if !m.Allows("hooks.agent") {

@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"sort"
@@ -11,6 +12,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/features"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
 // FeatureGate says whether an organization has a feature on (features.Gate).
@@ -153,24 +155,37 @@ func (s *Service) meMachines(w http.ResponseWriter, r *http.Request, p *auth.Pri
 	return nil
 }
 
-// v2Machine is the runtime's Machine (web/app/next/protocol/v2.ts) plus where the machine belongs. The runtime fills
-// in what only the machine knows (its runtime and agents) from its own welcome.
+// v2Machine is the runtime's Machine (web/app/next/protocol/v2.ts) plus where the machine belongs. HRN-1036: its agents
+// are what the machine last said of them (machine_cards), whatever it does now; features and usage too, and hangs says
+// that it is on but its runtime did not answer a moment ago. The runtime takes the machine's own welcome over them.
 type v2Machine struct {
-	ID         string   `json:"id"`
-	Name       string   `json:"name"`
-	Host       string   `json:"host"`
-	Reach      string   `json:"reach"`
-	LastSeenAt *int64   `json:"lastSeenAt"`
-	Runtime    any      `json:"runtime"`
-	Agents     []string `json:"agents"`
-	OrgID      string   `json:"orgId"`
-	OrgName    string   `json:"orgName"`
-	Tenant     string   `json:"tenant"`
-	Mine       bool     `json:"mine"`
+	ID         string          `json:"id"`
+	Name       string          `json:"name"`
+	Host       string          `json:"host"`
+	Reach      string          `json:"reach"`
+	LastSeenAt *int64          `json:"lastSeenAt"`
+	Runtime    any             `json:"runtime"`
+	Agents     json.RawMessage `json:"agents"`
+	Features   []wire.Feature  `json:"features,omitempty"`
+	Usage      json.RawMessage `json:"usage,omitempty"`
+	Hangs      bool            `json:"hangs,omitempty"`
+	OrgID      string          `json:"orgId"`
+	OrgName    string          `json:"orgName"`
+	Tenant     string          `json:"tenant"`
+	Mine       bool            `json:"mine"`
 }
 
-func (s *Service) v2List(w http.ResponseWriter, r *http.Request, userID string, onHub bool) {
-	list, err := s.fleet(r.Context(), userID, onHub)
+func (s *Service) v2List(w http.ResponseWriter, r *http.Request, u store.User, onHub bool) {
+	list, err := s.fleet(r.Context(), u.ID, onHub)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ids := make([]string, len(list))
+	for i, f := range list {
+		ids[i] = f.ID
+	}
+	cards, err := s.cards(r.Context(), ids)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -184,9 +199,16 @@ func (s *Service) v2List(w http.ResponseWriter, r *http.Request, userID string, 
 		case "offline":
 			reach = "unreachable"
 		}
-		out = append(out, v2Machine{ID: f.ID, Name: f.Name, Host: f.Host, Reach: reach, LastSeenAt: f.LastSeenAt, Agents: []string{},
+		c := cards[f.ID]
+		agents := c.agents
+		if agents == nil {
+			agents = json.RawMessage("[]")
+		}
+		out = append(out, v2Machine{ID: f.ID, Name: f.Name, Host: f.Host, Reach: reach, LastSeenAt: f.LastSeenAt, Agents: agents,
+			Features: c.features(), Usage: c.usage, Hangs: f.Online && s.hangs(f.ID),
 			OrgID: f.OrgID, OrgName: f.OrgName, Tenant: f.Tenant, Mine: f.Mine})
 	}
+	s.refreshCards(r.Host, u, list)
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
@@ -250,12 +272,14 @@ func personal(list []FleetMachine) []FleetMachine {
 	return out
 }
 
-// hangs: the machine did not give its page settings when last asked, a moment ago (machineSettings).
+// hangs: the machine did not give its page settings when last asked, a moment ago (machineSettings), or its card when
+// last asked (askCard, HRN-1036).
 func (s *Service) hangs(id string) bool {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	c, ok := s.pages[id]
-	return ok && c.missed && s.now().Before(c.until)
+	settings := ok && c.missed && s.now().Before(c.until)
+	s.mu.Unlock()
+	return settings || s.cardHangs(id)
 }
 
 // serveFleet answers /api/v2/…: the list of machines itself, anything else for the machine named by ?machine=.
@@ -302,7 +326,7 @@ func (s *Service) fleetCall(w http.ResponseWriter, r *http.Request, u store.User
 			httpx.WriteError(w, r, httpx.ErrNotFound)
 			return
 		}
-		s.v2List(w, r, u.ID, onHub)
+		s.v2List(w, r, u, onHub)
 		return
 	}
 	if id == "" && clusterPath(r.URL.Path) {

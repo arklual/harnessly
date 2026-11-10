@@ -75,7 +75,7 @@ func (h *hub) opHistory(op string, req map[string]json.RawMessage) (any, func(),
 		epoch, _ := field[string](req, "epoch")
 		ackSeq, _ := field[int64](req, "ackSeq")
 		gap, _ := field[bool](req, "gap")
-		h.a.replica.ack(ch, epoch, ackSeq, gap)
+		h.historyReplica().ack(ch, epoch, ackSeq, gap)
 		return empty(), nil, nil
 	}
 	enabled, _ := field[bool](req, "enabled")
@@ -89,7 +89,7 @@ func (h *hub) opHistory(op string, req map[string]json.RawMessage) (any, func(),
 	for ch, c := range in {
 		cursors[ch] = cursor{Epoch: c.Epoch, Seq: c.Seq}
 	}
-	h.a.replica.start(enabled, cursors, known, pending)
+	h.historyReplica().start(enabled, cursors, known, pending)
 	return empty(), nil, nil
 }
 

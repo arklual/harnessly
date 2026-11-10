@@ -17,6 +17,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
+	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
 // The calls of an app's views that reach the machine. The page's bridge (web/app/next/features/apps) takes a view's
@@ -165,7 +166,7 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 
 	// open issues the session of a view the page mounts: the app has to be installed and the view has to be one for the
 	// target. The reply is the address to open on the view server.
-	open := session(func(_ context.Context, b bridgeBody) (int, any) {
+	open := session(func(ctx context.Context, b bridgeBody) (int, any) {
 		// The agent's own widget: no package, the chat's widget names it, and only its files are served.
 		if b.App == apps.WidgetsApp {
 			if b.Target != apps.TargetChat || b.Conversation == "" || views.Widgets == nil {
@@ -214,9 +215,18 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		if b.Conversation != "" && !apps.ValidOwner(b.Conversation) {
 			return refused(apps.ErrStorageArgs)
 		}
-		// An app gets a chat only where the person turned it on there: the server is the check, not the page.
+		// An app gets a chat only where the person turned it on there: the server is the check, not the page. Opening its
+		// window in the pane of the chat is the person turning it on (HRN-1025): the same command as the toggle, so the
+		// agent hears of the app the same way. An app that waits for the person's consent is not among the installed (reg.Get).
 		if b.Conversation != "" {
-			if rec, ok := chats.record(b.Conversation); !ok || !slices.Contains(rec.Apps, b.App) {
+			rec, ok := chats.record(b.Conversation)
+			on := ok && slices.Contains(rec.Apps, b.App)
+			if ok && !on && b.Target == apps.TargetPane {
+				res := chats.do(ctx, wire.ConversationAppsCmd{OpID: "open-apps-" + strconv.FormatInt(time.Now().UnixNano(), 36),
+					ID: b.Conversation, Apps: append(slices.Clone(rec.Apps), b.App)})
+				on = res.R == wire.ResultAccepted
+			}
+			if !on {
 				return http.StatusForbidden, map[string]string{"error": "not-on", "message": "the app is not turned on in this chat"}
 			}
 		}
@@ -422,7 +432,7 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 					return false
 				}
 				now, err := reg.Get(appID)
-				return err == nil && now.Manifest != nil && now.Manifest.Holds("files.watch")
+				return err == nil && now.Manifest != nil && now.Manifest.Allows("files.watch")
 			}
 			if err := watches.Start(token, scope, alive); err != nil {
 				return refused(err)
@@ -561,7 +571,7 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 					return false
 				}
 				now, err := reg.Get(appID)
-				return err == nil && now.Manifest != nil && now.Manifest.Holds("process")
+				return err == nil && now.Manifest != nil && now.Manifest.Allows("process")
 			}
 			got, err := procs.Start(box, appID, chat, dir, b.Command, argv, alive)
 			journal("process.start", b.Command, err == nil)

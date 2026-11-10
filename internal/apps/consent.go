@@ -58,10 +58,7 @@ func (r *Registry) SetConsentPolicy(on func() bool) {
 	r.consentPolicy = on
 }
 
-// With the apps' permissions off (HRN-1022) the rule is on for every machine: nothing waits for the person.
-func (r *Registry) policyOnLocked() bool {
-	return !PermissionsOn() || (r.consentPolicy != nil && r.consentPolicy())
-}
+func (r *Registry) policyOnLocked() bool { return r.consentPolicy != nil && r.consentPolicy() }
 
 // GrantWaiting gives what waits for the person its rights by the organization's rule: a pending update takes the place
 // of the running version, a first install or a dev folder that grew is turned on. It is called when the rule comes on
@@ -168,7 +165,8 @@ func (a Installed) wants() (keys []string, ok bool) {
 // NeedsConsent: the install reaches what the person did not agree to, so it is kept off.
 func (a Installed) NeedsConsent() bool {
 	if !PermissionsOn() {
-		// The permissions are off (HRN-1022): an installed app works.
+		// The permissions are off (HRN-1022): an installed app works. No grant is written for it, so with the
+		// permissions back on what it reaches waits for the person as before.
 		return false
 	}
 	if a.Grant == nil && !(a.Dev && a.Wants != nil) {

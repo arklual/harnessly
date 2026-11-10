@@ -118,7 +118,7 @@ All of these are optional; a kit without them passes `kit check` as before. Each
 | component | `status` | `stable`, `new` or `deprecated`. |
 | component | `replacedBy` | the component that replaces a `deprecated` one. |
 | `kit` | `kind` | `app`, `site`, `slides` or `video`. |
-| `kit` | `extends` | `<id>@<range>`: the kit this one builds on, e.g. `ticksly-ds@^0.16.0` (`^`, `~`, `>=`, `<`, exact). |
+| `kit` | `extends` | `<id>@<range>`: the kit this one builds on, e.g. `base-kit@^1.2.0` (`^`, `~`, `>=`, `<`, exact). |
 | `kit` | `omitted` | what the kit leaves out on purpose: `tokens`, `examples`, `docs`, `patterns`, `templates`. An omitted part counts as done in the readiness. |
 | token | `var` | the CSS custom property the token is published as, `--like-this`. |
 
@@ -511,7 +511,10 @@ harnessly design kit search acme-ui confirm deletion               # the kit scr
 harnessly design kit show acme-ui component:ConfirmDialog          # description, props, variants, how to call it
 ```
 
-A version is installed once and never changes; a fix is a new version. A board loads it from
+A version is installed once and never changes; a fix is a new version. Every install ends with `kit.sealed.json` in the
+version's folder: the list of its files with sizes and sha256. A version counts as installed only with that seal and
+all its files in place, and a file the seal does not list is not part of the version (see docs/design-pack.md, "The seal
+of a version"). The seal is not part of the kit you pack and has no rule: do not write it by hand. A board loads it from
 `/kit/<id>/<version>/<file>`; a layout taken by its address copies its theme folder into the project as `ds/<theme>/`.
 
 The search (the screen's ⌘K and `kit search`) reads a component's name, description, keywords, prop names and prop

@@ -343,9 +343,6 @@ func (h *hub) emitHistory(ev any) {
 	}
 }
 
-// historyServed: the agent reads the runtime's chats for the hub (a hub's own machine with a runtime next to it).
-func (h *hub) historyServed() bool { return h.a.cfg.RuntimePort != 0 && !h.observe }
-
 // setLink records whether the link is up, and why not when it is not.
 func (h *hub) setLink(linked bool, note string) {
 	h.stateMu.Lock()

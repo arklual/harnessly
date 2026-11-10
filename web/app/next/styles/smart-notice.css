@@ -1265,10 +1265,18 @@
 .hx-sn-drop__main:focus-visible {
   outline: none;
 }
-.hx-sn-drop:has(.hx-sn-drop__main:focus-visible) {
-  box-shadow:
-    0 6px 18px rgba(0, 0, 0, 0.18),
-    0 0 0 3px var(--hx-focus);
+/* The ring is drawn by the button over the whole capsule, not by :has() on the capsule: a :has() on focus costs every
+   keystroke on the page (has-cost.test.ts). */
+.hx-sn-drop {
+  position: relative;
+}
+.hx-sn-drop__main:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 22px;
+  box-shadow: 0 0 0 3px var(--hx-focus);
+  pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .hx-sn-drop {
@@ -1349,4 +1357,91 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   pointer-events: none;
+}
+
+/* ── Close and «Закрыть все» (HRN-1033) ──
+   As on macOS: hovering the plate shows a round × at its corner; on a stack the × grows into «Закрыть все» under the
+   pointer. Not shown while a gesture moves the plate. */
+.hx-sn__x {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--sn-it) - 8px);
+  left: calc(var(--sn-il) - 8px);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  background: #2c2c2e;
+  color: var(--sn-fg);
+  font: 500 12px/1 var(--hx-font, inherit);
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+  opacity: 0;
+  scale: 0.6;
+  visibility: hidden;
+  transition:
+    opacity 160ms var(--hx-ease-out),
+    scale 220ms var(--hx-ease-out),
+    visibility 0s linear 220ms;
+}
+.hx-sn__x > .hx-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.hx-sn__x-all {
+  display: none;
+  padding-right: 4px;
+}
+@media (hover: hover) {
+  .hx-sn:hover .hx-sn__x {
+    opacity: 1;
+    scale: 1;
+    visibility: visible;
+    transition:
+      opacity 160ms var(--hx-ease-out) 80ms,
+      scale 220ms var(--hx-ease-out) 80ms,
+      visibility 0s;
+  }
+  .hx-sn__x[data-all]:hover .hx-sn__x-all {
+    display: inline;
+  }
+  .hx-sn__x:hover {
+    background: #3a3a3c;
+  }
+}
+.hx-sn__x:focus-visible {
+  opacity: 1;
+  scale: 1;
+  visibility: visible;
+  outline: 2px solid rgba(255, 255, 255, 0.5);
+  outline-offset: 1px;
+}
+.hx-sn__x:focus-visible .hx-sn__x-all {
+  display: inline;
+}
+.hx-sn[data-paging] .hx-sn__x,
+.hx-sn[data-drag] .hx-sn__x,
+.hx-sn[data-fling] .hx-sn__x,
+.hx-sn[data-phase='out'] .hx-sn__x {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.hx-sn__others-head {
+  display: flex;
+  justify-content: flex-end;
+  margin: 8px 0 -6px;
+}
+/* Ten and more: five rows show, the rest scroll inside the card. */
+.hx-sn__others {
+  max-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
 }
