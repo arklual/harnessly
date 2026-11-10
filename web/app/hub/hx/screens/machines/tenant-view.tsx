@@ -6,7 +6,17 @@ import { useNow } from '../../../lib/hooks';
 import { useOrg } from '../../../org/context';
 import { seatsOn } from '../../flag';
 import { flatRows, foldGroups, machinesWord, searchGroups, tenantTiles } from './calc';
-import { AddCta, Group, MachineRows, MlLink, SearchBox, Seg, TableHead, Tiles, useMachineSort } from './parts';
+import {
+  AddCta,
+  Group,
+  MachineRows,
+  MlLink,
+  SearchBox,
+  Seg,
+  TableHead,
+  Tiles,
+  useMachineSort,
+} from './parts';
 
 type View = 'team' | 'flat';
 

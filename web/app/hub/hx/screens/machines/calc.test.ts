@@ -509,12 +509,9 @@ describe('a server and its seats', () => {
 
   it('folds the seats of one hostname in a tenant and leaves the rest as machines', () => {
     const rows = serverRows([anya, alone, boris, noHost, elsewhere]);
-    expect(rows.map((r) => (r.kind === 'server' ? `server:${r.s.seats.map((m) => m.id).join('+')}` : r.m.id))).toEqual([
-      'server:a+b',
-      'c',
-      'd',
-      'e',
-    ]);
+    expect(
+      rows.map((r) => (r.kind === 'server' ? `server:${r.s.seats.map((m) => m.id).join('+')}` : r.m.id)),
+    ).toEqual(['server:a+b', 'c', 'd', 'e']);
   });
 
   it('tells the load once and adds up the chats and the money', () => {

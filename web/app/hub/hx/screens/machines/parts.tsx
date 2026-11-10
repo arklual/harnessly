@@ -413,7 +413,9 @@ export const MachineRows = ({
               onToggle={() => setOpen((o) => ({ ...o, [r.s.key]: !o[r.s.key] }))}
             />
             {open[r.s.key] &&
-              r.s.seats.map((m) => <MachineRow key={m.id} m={m} mode={mode} now={now} onOpen={onOpen} seat />)}
+              r.s.seats.map((m) => (
+                <MachineRow key={m.id} m={m} mode={mode} now={now} onOpen={onOpen} seat />
+              ))}
           </Fragment>
         ),
       )}

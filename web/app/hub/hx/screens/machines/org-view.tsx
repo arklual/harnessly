@@ -23,7 +23,17 @@ import {
   type TenantFilter,
   toggleTenant,
 } from './calc';
-import { AddCta, Group, MachineRows, MlLink, SearchBox, Seg, TableHead, Tiles, useMachineSort } from './parts';
+import {
+  AddCta,
+  Group,
+  MachineRows,
+  MlLink,
+  SearchBox,
+  Seg,
+  TableHead,
+  Tiles,
+  useMachineSort,
+} from './parts';
 import { useSentinel } from './use-sentinel';
 
 type View = 'tenant' | 'flat';
@@ -233,7 +243,13 @@ export const OrgView = ({
       {view === 'flat' && rows.length > 0 && (
         <div className="mt">
           <TableHead sorting={ms} />
-          <MachineRows machines={rows.slice(0, rLimit)} mode="flat-org" now={now} onOpen={onOpen} seats={seats} />
+          <MachineRows
+            machines={rows.slice(0, rLimit)}
+            mode="flat-org"
+            now={now}
+            onOpen={onOpen}
+            seats={seats}
+          />
           {rows.length > rLimit && <Sentinel rows onHit={next} more={more} />}
         </div>
       )}

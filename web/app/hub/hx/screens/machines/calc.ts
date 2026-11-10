@@ -481,7 +481,10 @@ const serverState = (seats: readonly OrgMachine[]): OrgMachine['state'] => {
 export const serverOf = (key: string, seats: readonly OrgMachine[]): OrgMachine => {
   const first = seats[0]!;
   const state = serverState(seats);
-  const since = seats.map((m) => m.since).filter((v): v is string => !!v).sort();
+  const since = seats
+    .map((m) => m.since)
+    .filter((v): v is string => !!v)
+    .sort();
   const versions = [...new Set(seats.map((m) => m.runnerVersion).filter(Boolean))];
   const hw = seats.find((m) => m.hw.cores > 0 || m.hw.ramGb > 0)?.hw ?? first.hw;
   const people = seats.map(whoOf).filter(Boolean);
