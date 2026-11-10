@@ -221,7 +221,7 @@ func TestStableChannelDefaultsToTheProjectsPointer(t *testing.T) {
 	client := &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
 		asked = r.URL.String()
 		rec := httptest.NewRecorder()
-		rec.WriteString(stablePointer)
+		_, _ = rec.WriteString(stablePointer)
 		return rec.Result(), nil
 	})}
 	for _, url := range []string{"", DefaultURL} {

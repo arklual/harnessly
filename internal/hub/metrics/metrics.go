@@ -141,24 +141,30 @@ func (w *Writer) sample(name, help, typ string, v float64, labels []string) {
 	name = Prefix + name
 	if name != w.last {
 		w.last = name
-		w.w.WriteString("# HELP " + name + " " + helpEscaper.Replace(help) + "\n# TYPE " + name + " " + typ + "\n")
+		w.str("# HELP " + name + " " + helpEscaper.Replace(help) + "\n# TYPE " + name + " " + typ + "\n")
 	}
-	w.w.WriteString(name)
+	w.str(name)
 	for i := 0; i+1 < len(labels); i += 2 {
 		if i == 0 {
-			w.w.WriteByte('{')
+			w.char('{')
 		} else {
-			w.w.WriteByte(',')
+			w.char(',')
 		}
-		w.w.WriteString(labels[i] + `="` + labelEscaper.Replace(labels[i+1]) + `"`)
+		w.str(labels[i] + `="` + labelEscaper.Replace(labels[i+1]) + `"`)
 	}
 	if len(labels) >= 2 {
-		w.w.WriteByte('}')
+		w.char('}')
 	}
-	w.w.WriteByte(' ')
-	w.w.WriteString(strconv.FormatFloat(v, 'g', -1, 64))
-	w.w.WriteByte('\n')
+	w.char(' ')
+	w.str(strconv.FormatFloat(v, 'g', -1, 64))
+	w.char('\n')
 }
+
+// str and char write into the buffer. A bufio.Writer keeps its first error and returns it from Flush, so the error of
+// a single write is not looked at here.
+func (w *Writer) str(s string) { _, _ = w.w.WriteString(s) }
+
+func (w *Writer) char(c byte) { _ = w.w.WriteByte(c) }
 
 var (
 	helpEscaper  = strings.NewReplacer(`\`, `\\`, "\n", `\n`)
