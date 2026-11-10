@@ -80,9 +80,11 @@ func (Kits) SkippedDir(rel string) bool {
 	if !kitIDRe.MatchString(parts[0]) || len(parts) > 1 && !kitVersionRe.MatchString(parts[1]) {
 		return true
 	}
-	for _, part := range parts[2:] {
-		if strings.HasPrefix(part, ".") || skipped[part] {
-			return true
+	if len(parts) > 2 {
+		for _, part := range parts[2:] {
+			if strings.HasPrefix(part, ".") || skipped[part] {
+				return true
+			}
 		}
 	}
 	return false

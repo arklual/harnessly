@@ -110,8 +110,23 @@ draft is a project of the library and syncs there. Staging folders and every hid
 Access is the store's: a live session of a machine of the space. Kits with a restricted license (a corporate font) sync
 to the space's machines too; leaving the space still goes through `--accept-restricted`.
 
-Limit: immutability is per file. A machine of the space can still add a *new* file under an existing version (the room
-cannot tell it from a file of a version still being uploaded), and a version arrives file by file, so a half-synced
-version is visible for a while. Sealing a version as one unit (a manifest committed last, checked before the version
-counts as installed) would change the contract of the kits folder and is not part of this stage. The writers are
-machines of one space, as for the library.
+### The seal of a version
+
+A version is one unit: `<id>/<version>/kit.sealed.json` (a plain name, so it syncs) lists its files with sizes and sha256
+and a hash over the list. Every install writes it last.
+
+- **Installed means sealed and whole.** `kit list`, `kit show`, a project's pin, `kit check` and the exports see a version
+  only when its seal is there and every listed file is in place with the listed bytes. A version still arriving from
+  another machine is not installed yet; a file the seal does not list is not part of the version (not served, listed or
+  exported). Looked at again every 10 s, hashed again when a file's size or time moves.
+- **The room.** Before the seal, files may be added to a version and none changes. The seal is taken when it is well
+  formed (it may come before its files); after it the folder takes only the files it lists with the bytes it lists, and
+  nothing is changed or deleted. The refused write is a 403: the machine keeps the file and does not send it.
+- **A race.** Two machines laying out one version with different bytes: whoever's file or seal lands first stays; the
+  other machine's copy goes to `.conflicts` in its kits folder, with the winner's bytes in its place.
+- **Versions from before seals.** The runtime seals them in one pass when it starts, before anything syncs, and marks the
+  kits folder (`.seal-required`); from then on a version without a seal is one still arriving. In a kits folder without
+  the mark (nothing has started on it) a version without a seal is installed as it always was.
+- `kit install --force` replaces a local version and seals the new one; the room refuses it, so it stays local.
+
+Writers are machines of one space, as for the library.

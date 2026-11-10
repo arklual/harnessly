@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -31,6 +32,9 @@ type Store struct {
 	meta   RoomMeta
 	blobs  BlobStore
 	policy Policy
+
+	sealMu    sync.Mutex
+	sealCache map[string]KitSeal
 	// closer closes the drivers when the Store owns them (Open); a Server owns its own.
 	closer func() error
 }
@@ -132,6 +136,11 @@ func (s *Store) Commit(ctx context.Context, req CommitRequest, machine string) (
 			return cur, true, nil
 		}
 	}
+	if _, ok := s.policy.(Kits); ok {
+		if err := s.sealCheck(ctx, req); err != nil {
+			return nil, false, err
+		}
+	}
 	// Checked again under the room lock: a collector may have deleted the blob since the check above.
 	verify := func(ctx context.Context) error {
 		ok, err := s.HasBlob(ctx, req.Sha)
@@ -228,4 +237,81 @@ func (s *Store) Approval(ctx context.Context) (string, error) { return s.meta.Ap
 // RequireManualApproval switches the room to manual approval for good.
 func (s *Store) RequireManualApproval(ctx context.Context) error {
 	return s.meta.RequireManualApproval(ctx)
+}
+
+// sealCheck is the rule of a sealed kit version (HRN-1021). Before the seal, files are added and none changes (Immutable
+// above). The seal may land before its files (a machine sends in any order): it is taken when it is well formed, and
+// from then on the folder takes only the files it lists, with the bytes it lists. Whether a version is whole is the
+// readers' business: it counts as installed only with every listed file in place.
+func (s *Store) sealCheck(ctx context.Context, req CommitRequest) error {
+	prefix := KitSealPrefix(req.Path)
+	if prefix == "" {
+		return nil
+	}
+	sealPath := prefix + KitSealFile
+	seal, err := s.meta.Current(ctx, sealPath)
+	if err != nil {
+		return err
+	}
+	sealed := seal != nil && !seal.Deleted
+	if req.Path == sealPath {
+		if sealed || req.Deleted {
+			return nil // a second seal is the same bytes (a no-op) or a conflict, by the rule above
+		}
+		if _, err := s.readSeal(ctx, req.Sha); err != nil {
+			return fmt.Errorf("%w: %v", ErrSealed, err)
+		}
+		return nil
+	}
+	if !sealed {
+		return nil
+	}
+	cur, err := s.meta.Current(ctx, req.Path)
+	if err != nil {
+		return err
+	}
+	if cur != nil && !cur.Deleted {
+		return nil // a file the version has: changing or deleting it is refused as a conflict by the rule above
+	}
+	doc, err := s.readSeal(ctx, seal.Sha)
+	if err != nil {
+		return err
+	}
+	rel := strings.TrimPrefix(req.Path, prefix)
+	for _, f := range doc.Files {
+		if f.Path == rel && !req.Deleted && f.Size == req.Size && (f.SHA256 == req.Sha || f.SHA256 == req.Tag) {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: %s is not in the seal", ErrSealed, req.Path)
+}
+
+// readSeal reads and checks the seal stored as the blob sha.
+func (s *Store) readSeal(ctx context.Context, sha string) (KitSeal, error) {
+	s.sealMu.Lock()
+	c, ok := s.sealCache[sha]
+	s.sealMu.Unlock()
+	if ok {
+		return c, nil
+	}
+	rc, err := s.blobs.Open(ctx, s.room, sha)
+	if err != nil {
+		return KitSeal{}, err
+	}
+	raw, err := io.ReadAll(io.LimitReader(rc, MaxKitSealBytes+1))
+	rc.Close()
+	if err != nil {
+		return KitSeal{}, err
+	}
+	doc, err := ParseKitSeal(raw)
+	if err != nil {
+		return KitSeal{}, err
+	}
+	s.sealMu.Lock()
+	if s.sealCache == nil || len(s.sealCache) > 64 {
+		s.sealCache = map[string]KitSeal{}
+	}
+	s.sealCache[sha] = doc
+	s.sealMu.Unlock()
+	return doc, nil
 }

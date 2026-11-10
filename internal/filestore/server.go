@@ -277,6 +277,10 @@ func (s *Server) commit(w http.ResponseWriter, r *http.Request, c caller) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, ErrNoBlob):
 		http.Error(w, err.Error(), http.StatusPreconditionRequired)
+	case errors.Is(err, ErrSealed):
+		// 403 is what the agent knows as "not taken from this machine": it keeps the file, does not spread it and tries again on
+		// its next pass (the seal may just be early).
+		http.Error(w, err.Error(), http.StatusForbidden)
 	case err != nil:
 		slog.Error("commit", "path", req.Path, "err", err)
 		http.Error(w, "cannot commit", http.StatusInternalServerError)

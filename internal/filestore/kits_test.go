@@ -1,6 +1,10 @@
 package filestore
 
-import "testing"
+import (
+	"encoding/json"
+	"errors"
+	"testing"
+)
 
 func TestKitsPolicySyncsOnlyVersionFolders(t *testing.T) {
 	ok := []string{"acme-ds/1.0.0/design-system.json", "acme-ds/1.2.3-rc.1/themes/x/tokens.json", "a/0.0.1/fonts/T-Sans.woff2"}
@@ -64,6 +68,77 @@ func TestDesignFilesStillChange(t *testing.T) {
 		e, _ := write(t, s, "deck/a.html", 0, "one")
 		if e2, c := write(t, s, "deck/a.html", e.Rev, "two"); c || e2.Rev == e.Rev {
 			t.Errorf("an edit was refused: %+v %v", e2, c)
+		}
+	})
+}
+
+func sealOf(t *testing.T, files map[string]string) (string, []byte) {
+	t.Helper()
+	var list []KitSealedFile
+	for p, body := range files {
+		list = append(list, KitSealedFile{Path: p, Size: int64(len(body)), SHA256: sum([]byte(body))})
+	}
+	raw, err := json.Marshal(NewKitSeal(list))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw), raw
+}
+
+// The seal may come before its files: it is taken when well formed. After it the folder takes only the files it lists
+// with the bytes it lists; the files it lists stay as they are.
+func TestKitSealClosesTheVersionToUnlistedFiles(t *testing.T) {
+	eachCombo(t, func(t *testing.T, r *rig) {
+		s := r.store("kits-space1")
+		files := map[string]string{"design-system.json": "ds", "tokens.json": "tk"}
+		body, _ := sealOf(t, files)
+		write(t, s, "acme/1.0.0/design-system.json", 0, "ds")
+		e, conflict := write(t, s, "acme/1.0.0/"+KitSealFile, 0, body) // early: tokens.json is still on its way
+		if conflict || e.Rev == 0 {
+			t.Fatalf("the seal: %+v %v", e, conflict)
+		}
+		// a listed file still comes; a file with other bytes, and one the seal does not list, do not
+		sha := put(t, s, "other")
+		_, _, err := s.Commit(bg, CommitRequest{Path: "acme/1.0.0/tokens.json", Sha: sha, Tag: sha, Size: 5, Author: "t"}, "m1")
+		if !errors.Is(err, ErrSealed) {
+			t.Errorf("a listed file with other bytes: %v", err)
+		}
+		_, _, err = s.Commit(bg, CommitRequest{Path: "acme/1.0.0/extra.js", Sha: sha, Tag: sha, Size: 5, Author: "t"}, "m1")
+		if !errors.Is(err, ErrSealed) {
+			t.Errorf("a new file in a sealed version: %v", err)
+		}
+		if _, c := write(t, s, "acme/1.0.0/tokens.json", 0, "tk"); c {
+			t.Error("a listed file was refused")
+		}
+		if _, c := write(t, s, "acme/1.0.1/extra.js", 0, "evil"); c {
+			t.Error("another version was closed")
+		}
+		if _, c := write(t, s, "acme/1.0.0/tokens.json", 1, "changed"); !c {
+			t.Error("a sealed file was changed")
+		}
+		// a seal that is not one
+		if _, _, err := s.Commit(bg, CommitRequest{Path: "acme/2.0.0/" + KitSealFile, Sha: sha, Tag: sha, Size: 5, Author: "t"}, "m1"); !errors.Is(err, ErrSealed) {
+			t.Errorf("a seal that is not a seal: %v", err)
+		}
+	})
+}
+
+// Two machines lay out the same version with different bytes: the first seal wins, the second is a conflict.
+func TestKitSealFirstWinsOnARace(t *testing.T) {
+	eachCombo(t, func(t *testing.T, r *rig) {
+		s := r.store("kits-space1")
+		write(t, s, "acme/2.0.0/a.json", 0, "from-a")
+		bodyA, _ := sealOf(t, map[string]string{"a.json": "from-a"})
+		if _, c := write(t, s, "acme/2.0.0/"+KitSealFile, 0, bodyA); c {
+			t.Fatal("the first seal lost")
+		}
+		// machine B has other bytes in the same file and its own seal
+		if _, c := write(t, s, "acme/2.0.0/a.json", 0, "from-b"); !c {
+			t.Error("the second machine's file replaced a sealed one")
+		}
+		bodyB, _ := sealOf(t, map[string]string{"a.json": "from-b"})
+		if _, c := write(t, s, "acme/2.0.0/"+KitSealFile, 0, bodyB); !c {
+			t.Error("the second seal was taken")
 		}
 	})
 }

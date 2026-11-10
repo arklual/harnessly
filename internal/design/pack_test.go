@@ -87,6 +87,9 @@ func kitContent(t *testing.T, l *Library, id, version string) map[string]string 
 	_ = filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err == nil && d.Type().IsRegular() {
 			rel, _ := filepath.Rel(root, p)
+			if filepath.ToSlash(rel) == designkit.SealFile {
+				return nil
+			}
 			_, sum, _ := hashFile(p)
 			out[filepath.ToSlash(rel)] = sum
 		}
