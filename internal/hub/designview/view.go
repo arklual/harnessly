@@ -51,6 +51,9 @@ type Options struct {
 	// Live is how many projects keep their folder and library between revisions (default 12; negative: none, every
 	// revision is laid out on its own as before HRN-1004).
 	Live int
+	// BusyWait is how long a new revision waits for slow readers of a live folder (default 1.5 s) before reads go by the
+	// revision's own folder.
+	BusyWait time.Duration
 }
 
 // View answers the reads of design projects from the store.

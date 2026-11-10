@@ -2,6 +2,7 @@ package designview
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -61,6 +62,10 @@ func (v *View) liveAt(ctx context.Context, spaceID, project string, at int64) *l
 		}
 		l.mu.RUnlock()
 		if err := v.advance(ctx, l, spaceID, project, at); err != nil {
+			if errors.Is(err, errBusy) {
+				// A slow reader holds the folder: this read goes by the revision's own folder, the live one catches up later.
+				return nil
+			}
 			v.o.Log.Warn("design view: a project not brought up to a revision", "space", spaceID, "project", project, "rev", at, "error", err)
 			return nil
 		}
@@ -101,10 +106,35 @@ func (v *View) liveOf(spaceID, project string, at int64) *live {
 	return l
 }
 
-// dropLive takes the folder away once nobody reads from it.
+// errBusy is a live folder that readers did not let go of in time to be changed.
+var errBusy = errors.New("designview: the live folder is held by readers")
+
+const (
+	// busyWait is how long a revision waits for the readers of the folder to let go before the read goes another way.
+	busyWait  = 1500 * time.Millisecond
+	busyRetry = 10 * time.Millisecond
+)
+
+// lockWithin takes the write lock if the readers let go within wait. TryLock does not queue: a writer that waits
+// never holds back the readers that come.
+func (l *live) lockWithin(wait time.Duration) bool {
+	deadline := time.Now().Add(wait)
+	for !l.mu.TryLock() {
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(busyRetry)
+	}
+	return true
+}
+
+// dropLive takes the folder away once nobody reads from it: it is out of the map already, so no new reader finds it, and
+// a reader that is slow is waited for in the background without holding back anyone.
 func (v *View) dropLive(l *live) {
 	<-l.ready
-	l.mu.Lock()
+	for !l.mu.TryLock() {
+		time.Sleep(50 * time.Millisecond)
+	}
 	l.dead = true
 	if l.api != nil {
 		l.api.L.StopWatching()
@@ -198,7 +228,9 @@ func (v *View) advance(ctx context.Context, l *live, spaceID, project string, at
 		}
 		blobs[rel] = file
 	}
-	l.mu.Lock()
+	if !l.lockWithin(v.busyWait()) {
+		return errBusy
+	}
 	defer l.mu.Unlock()
 	if l.dead {
 		return context.Canceled
@@ -239,4 +271,11 @@ func (v *View) advance(ctx context.Context, l *live, spaceID, project string, at
 	l.files, l.rev = next, at
 	l.api.L.Refresh()
 	return nil
+}
+
+func (v *View) busyWait() time.Duration {
+	if v.o.BusyWait > 0 {
+		return v.o.BusyWait
+	}
+	return busyWait
 }

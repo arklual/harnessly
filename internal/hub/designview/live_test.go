@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -240,4 +241,67 @@ func TestLiveReadersAcrossRevisions(t *testing.T) {
 	}
 	close(stop)
 	wg.Wait()
+}
+
+// stuckWriter is a guest that does not take its answer: the write waits until released.
+type stuckWriter struct {
+	h       http.Header
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func (w *stuckWriter) Header() http.Header { return w.h }
+func (w *stuckWriter) WriteHeader(int)     {}
+func (w *stuckWriter) Write(b []byte) (int, error) {
+	w.once.Do(func() { close(w.started) })
+	<-w.release
+	return len(b), nil
+}
+
+// A reader stuck in its answer does not keep the next revision from the others: they get it in bounded time, from the
+// revision's own folder, and the live folder catches up once the reader is gone.
+func TestLiveSlowReaderDoesNotHoldBackTheProject(t *testing.T) {
+	room := newMemRoom()
+	r1 := room.commit(deckFiles("<main class=\"board\">v1</main>"))
+	v := New(Options{
+		Rooms: func(context.Context, string) (Room, error) { return room, nil },
+		Dir:   t.TempDir(), Poll: time.Millisecond, Live: 12, BusyWait: 100 * time.Millisecond,
+	})
+	read(t, v, "s", proj, r1, false, "two.dc.html")
+
+	stuck := &stuckWriter{h: http.Header{}, started: make(chan struct{}), release: make(chan struct{})}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = v.Serve(stuck, httptest.NewRequest("GET", "/two.dc.html", nil), "s", proj, r1, []string{"two.dc.html"}, nil, false)
+	}()
+	select {
+	case <-stuck.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the slow reader never started")
+	}
+
+	r2 := room.commit(deckFiles("<main class=\"board\">v2</main>"))
+	for i := 0; i < 3; i++ {
+		start := time.Now()
+		// Another reader, and one on the old revision, both go on while the first is stuck.
+		if _, body := read(t, v, "s", proj, r2, false, "two.dc.html"); !strings.Contains(body, "v2") {
+			t.Fatalf("new revision not served: %q", body)
+		}
+		if _, body := read(t, v, "s", proj, r1, false, "two.dc.html"); !strings.Contains(body, "v1") {
+			t.Fatalf("old revision not served: %q", body)
+		}
+		if took := time.Since(start); took > 3*time.Second {
+			t.Fatalf("readers waited %v behind a stuck one", took)
+		}
+	}
+	close(stuck.release)
+	<-done
+	if _, body := read(t, v, "s", proj, r2, false, "two.dc.html"); !strings.Contains(body, "v2") {
+		t.Fatalf("after the slow reader: %q", body)
+	}
+	if l := v.lives["s/"+proj]; l == nil || l.rev != r2 {
+		t.Fatal("the live folder did not catch up")
+	}
 }
