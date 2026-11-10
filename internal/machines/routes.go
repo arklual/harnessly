@@ -64,6 +64,9 @@ type Health struct {
 	Alive func() bool
 	// Selftest is the machine's self-test: pending, pass or fail (HRN-795); nil leaves it out.
 	Selftest func() string
+	// Transcripts is what following the agents' transcripts costs the runtime, as numbers; nil, or a nil answer,
+	// leaves it out.
+	Transcripts func() any
 }
 
 type service struct {
@@ -265,6 +268,11 @@ func (s *service) health(r *http.Request, _ any) (int, any, http.Header) {
 	}
 	if s.cfg.Health.Selftest != nil {
 		o.Set("selftest", s.cfg.Health.Selftest())
+	}
+	if s.cfg.Health.Transcripts != nil {
+		if t := s.cfg.Health.Transcripts(); t != nil {
+			o.Set("transcripts", t)
+		}
 	}
 	return answer(r, 200, o, nil)
 }

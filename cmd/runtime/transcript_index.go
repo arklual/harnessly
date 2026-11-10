@@ -5,6 +5,7 @@ import (
 	"sync/atomic"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/transcriptindex"
 )
 
@@ -22,6 +23,19 @@ var transcripts atomic.Pointer[transcriptindex.Index]
 // reader takes for reading every file itself, when the shared read is off.
 func transcriptLines(reader string) *transcriptindex.Follower {
 	return transcripts.Load().Follower(reader, 0)
+}
+
+// transcriptNumbers is what the shared read counts, for the health probe: the transcripts followed and their readers
+// now, and since the start the looks at them, the reads and their bytes, the readers that lost their place and the
+// files found replaced; nil when the shared read is off.
+func transcriptNumbers() any {
+	ix := transcripts.Load()
+	if ix == nil {
+		return nil
+	}
+	c := ix.Counters()
+	return jsvalue.NewObject("files", c.Files, "readers", c.Subs, "looks", c.Looks, "opens", c.Opens, "bytes", c.Bytes,
+		"lost", c.Overflows+c.Gaps, "resets", c.Resets)
 }
 
 // newTranscriptIndex is the runtime's one reader of what transcripts gain; nil when switched off, which every reader
