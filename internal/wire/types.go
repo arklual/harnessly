@@ -210,6 +210,10 @@ type Conversation struct {
 	// TerminalStop says the conversation's terminal was stopped — by the person or for standing idle — while the agent
 	// is not running again; the feed ends with a quiet row about it. Absent otherwise.
 	TerminalStop *TerminalStop `json:"terminalStop,omitempty"`
+	// NotSavedSince is since when the runtime has failed to write the conversation to its disk (a full or read-only
+	// disk), several writes in a row: what the person sends is held in memory only and a restart of the runtime loses
+	// it. The runtime goes on trying; absent while the conversation is saved.
+	NotSavedSince Ms `json:"notSavedSince,omitempty"`
 	// TerminalFailure is a provider-neutral, non-retryable failure of the last turn. NeedsTarget means the runtime
 	// will not retry or move the conversation itself: the person must choose where to continue.
 	TerminalFailure *TerminalFailure `json:"terminalFailure,omitempty"`

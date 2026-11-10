@@ -160,6 +160,9 @@ func (r *Runtime) Start(ctx context.Context) error {
 		for _, f := range files {
 			r.restore(f)
 		}
+		if n := s.sweepTemps(time.Now()); n > 0 {
+			r.d.Log.Info("temporary files of unfinished writes removed", "files", n)
+		}
 		ops, err := s.loadOps()
 		errs = append(errs, err)
 		now := r.d.Clock.Now()
@@ -180,7 +183,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 	}
 	if !r.inline {
 		if s := r.d.Store; s != nil {
-			s.Async(func(path string, err error) { r.d.Log.Warn("conversation not saved", "path", path, "err", err) })
+			s.Async(r.saveResult)
 		}
 		r.wg.Add(2)
 		r.keep("convo ops saver", r.opsSaver)
@@ -218,10 +221,24 @@ func (r *Runtime) Stop() {
 		close(a.stop)
 	}
 	r.wg.Wait()
-	r.saveOps()
-	r.saveDrafts()
-	if r.d.Store != nil {
-		r.d.Store.Close()
+	// The last writes have a term of their own: a file system that hangs must not hold the runtime's stop for good.
+	ctx, cancel := context.WithTimeout(context.Background(), FlushWait)
+	defer cancel()
+	saved := make(chan struct{})
+	safego.Go("convo last writes", func() {
+		defer close(saved)
+		r.saveOps()
+		r.saveDrafts()
+		if r.d.Store != nil {
+			if err := r.d.Store.CloseWithin(ctx); err != nil {
+				r.d.Log.Warn("conversations not all written at the stop", "err", err)
+			}
+		}
+	})
+	select {
+	case <-saved:
+	case <-ctx.Done():
+		r.d.Log.Warn("the stop did not wait for the last writes", "waited", FlushWait.String())
 	}
 }
 
@@ -736,7 +753,9 @@ func (r *Runtime) Attach(id, session, transcriptPath, agentSessionID string) err
 // --- persistence ---
 
 func (c *conv) file() convFile {
-	return convFile{Conv: c.rec, Session: c.rec.Session, TranscriptPath: c.rec.TranscriptPath,
+	rec := c.rec
+	rec.NotSavedSince = 0 // says what the disk does now, never what it did before a restart
+	return convFile{Conv: rec, Session: c.rec.Session, TranscriptPath: c.rec.TranscriptPath,
 		AgentSessionID: c.rec.AgentSessionID, HandoffArtifact: c.handoffArtifact,
 		HandoffArtifactClientID: c.handoffArtifactClientID, Outbox: c.box.State(), Questions: c.questions(), Permissions: c.permissions(),
 		DeletedAt: c.deletedAt, Rewinds: c.rewinds, Left: c.left, Rest: c.rest()}
@@ -749,11 +768,53 @@ func (c *conv) save(now time.Time, force bool) {
 	if s == nil || !c.dirty || !force && now.Sub(c.savedAt) < SaveEvery {
 		return
 	}
-	if err := s.saveConv(c.file()); err != nil {
-		c.d.Log.Warn("conversation not saved", "conv", c.rec.ID, "err", err)
+	if !force && now.Before(c.saveRetryAt) {
 		return
 	}
-	c.dirty, c.savedAt = false, now
+	if err := s.saveConv(c.file()); err != nil {
+		// The state stays dirty and is written again after a pause that grows with the failures.
+		c.saveRetryAt = now.Add(retryPause(c.saveFails + 1))
+		c.saveResult(c.saveFails+1, err, now)
+		return
+	}
+	c.dirty, c.savedAt, c.saveRetryAt = false, now, time.Time{}
+	if !s.isAsync() {
+		c.saveResult(0, nil, now)
+	}
+}
+
+// NotSavedAfter is how many writes of a conversation must fail in a row before its record says it is not saved.
+var NotSavedAfter = 3
+
+// saveResult takes how a write of the conversation ended: fails failures in a row with err, or (0, nil) for a write
+// that reached the disk. From NotSavedAfter failures the record says so, and the first good write takes it back.
+func (c *conv) saveResult(fails int, err error, now time.Time) {
+	if fails > 0 {
+		c.d.Log.Warn("conversation not saved", "conv", c.rec.ID, "failsInARow", fails, "err", err)
+	}
+	c.saveFails = fails
+	switch {
+	case fails >= NotSavedAfter && c.rec.NotSavedSince == 0:
+		c.rec.NotSavedSince = ms(now)
+	case fails == 0 && c.rec.NotSavedSince != 0:
+		c.d.Log.Info("conversation saved again", "conv", c.rec.ID, "notSavedFor", now.Sub(time.UnixMilli(c.rec.NotSavedSince)).Round(time.Second).String())
+		c.rec.NotSavedSince = 0
+	default:
+		return
+	}
+	c.touch()
+	c.flush(now, true)
+}
+
+// saveResult is the store's word on a write of its writer: it goes to the conversation's actor, when it has one.
+func (r *Runtime) saveResult(path string, fails int, err error) {
+	id := r.d.Store.convOfPath(path)
+	a := r.actor(id)
+	if a == nil {
+		r.d.Log.Warn("conversation not saved", "path", path, "failsInARow", fails, "err", err)
+		return
+	}
+	_ = r.on(a, func(c *conv, now time.Time) { c.saveResult(fails, err, now) })
 }
 
 func (r *Runtime) opsSaver() {

@@ -219,6 +219,9 @@ type conv struct {
 	flushedAt            time.Time
 	dirty                bool
 	savedAt              time.Time
+	// saveFails counts the writes that failed in a row, saveRetryAt is when a write that failed inline is tried again.
+	saveFails   int
+	saveRetryAt time.Time
 
 	// mark is the first seq published on the conv channel during a command, markConvs on convs.
 	mark, markConvs int64
