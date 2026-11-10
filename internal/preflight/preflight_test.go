@@ -135,3 +135,29 @@ func TestCodexLogin(t *testing.T) {
 		}
 	}
 }
+
+// A ~/.claude folder is there as soon as the CLI has started once, signed in or not: only the CLI knows.
+func TestClaudeLogin(t *testing.T) {
+	home, bin := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		body string
+		want bool
+	}{
+		"signed in":  {`if [ "$1" = auth ]; then echo '{"loggedIn": true}'; exit 0; fi; echo "2.1.0 (Claude Code)"`, true},
+		"signed out": {`if [ "$1" = auth ]; then echo '{"loggedIn": false}'; exit 1; fi; echo "2.1.0 (Claude Code)"`, false},
+		"timed out":  {`if [ "$1" = auth ]; then sleep 5; fi; echo "2.1.0 (Claude Code)"`, true},
+	} {
+		script(t, bin, "claude", tc.body)
+		saved := cmdTimeout
+		cmdTimeout = 500 * time.Millisecond
+		c := &Checker{Home: home, Env: []string{"PATH=" + bin + ":/usr/bin:/bin", "HOME=" + home}}
+		got := c.claudeStatus(c.getenv("PATH"))
+		cmdTimeout = saved
+		if !got.Installed || got.LoggedIn != tc.want {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
