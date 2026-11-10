@@ -362,9 +362,15 @@ func writeAnswer(w http.ResponseWriter, status int, v any, h http.Header) {
 	}
 }
 
+// sleepKeeper is what the sleep reads of the tab keeper.
+type sleepKeeper interface {
+	AgentSources() []status.AgentSource
+	Tab(tabID string) (status.TabInfo, bool)
+}
+
 // sleepTabs is the keeper as the idle sleep reads it.
 type sleepTabs struct {
-	m func() *status.Manager
+	m func() sleepKeeper
 	// owned: the tab's session is a chat's, which the conversations stop themselves (convo's idle stop): the sleep
 	// never sees it.
 	owned func(session string) bool
@@ -406,7 +412,12 @@ func (s sleepTabs) Current(tabID string) (sleep.Tab, bool) {
 // newSleeper is the idle sleep over the keeper m gives once the core runs.
 func (c *core) newSleeper(m func() *status.Manager) *sleep.Sleeper {
 	return &sleep.Sleeper{
-		Tabs:       sleepTabs{m: m, owned: c.chatOwns},
+		Tabs: sleepTabs{owned: c.chatOwns, m: func() sleepKeeper {
+			if k := m(); k != nil {
+				return k
+			}
+			return nil
+		}},
 		Panes:      c.cfg.Tmux,
 		Claude:     c.claude,
 		Activity:   &claude.ActivityReader{},
