@@ -30,6 +30,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/panel"
 	"github.com/ly-solutions/harnessly/internal/prompts"
 	"github.com/ly-solutions/harnessly/internal/push"
+	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/sleep"
 	"github.com/ly-solutions/harnessly/internal/sockets"
 	"github.com/ly-solutions/harnessly/internal/state"
@@ -306,6 +307,7 @@ func (c *core) start() {
 		agent.Log("warn", "core: layout init failed", agent.F{K: "err", V: err.Error()})
 	}
 	m.Start(ctx)
+	safego.Go("hook spool", func() { c.runHookSpool(ctx) })
 	go c.runLimits(ctx, m)
 	go sleeper.Run(ctx, 0, sleepReport)
 	if c.cfg.Tmux != nil {

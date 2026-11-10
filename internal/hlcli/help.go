@@ -455,8 +455,11 @@ A video (a project of the kind video) is a deck whose boards are scenes; its com
   harnessly design video check shop-video --scene "Intro"
   harnessly design video render shop-video --draft --wait
 `,
-	"hook": `harnessly hook design-guard | design-release
+	"hook": `harnessly hook status EVENT | design-guard | design-release
 
+status is the lifecycle hook the runtime gives Claude Code (EVENT: session-start, prompt-submit, stop, ...): the event
+is written to the spool of the data folder and told to the runtime, which reads the spool when a delivery did not
+reach it. It prints nothing and always succeeds.
 design-guard is a Claude Code PreToolUse hook: reads the hook's JSON on stdin and refuses a Write, Edit or shell command
 that writes project/canvas.json of a design project, telling the agent to use "design page". It also takes (or renews)
 the chat's lease on a board (*.dc.html) the call writes, and refuses with the holder's name when another chat holds it,
