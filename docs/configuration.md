@@ -260,6 +260,7 @@ These apply when `RUNTIME_GATE_UPSTREAM` is empty and the runtime does the start
 | Variable | Meaning |
 | --- | --- |
 | `RUNTIME_LOCK_FILE` | the single-instance lock, a path or a name in the data directory (default `runtime.lock`). It names the running process and its port; the lock itself is an exclusive `flock` on `<file>.flock` beside it, held while the process lives |
+| `GOMEMLIMIT` | the Go collector's soft memory limit, as Go reads it (`512MiB`). Unset, the runtime sets its own at start and logs it: a forty-eighth of the machine's memory, between 384 MiB and 2 GiB, and under 70% of its unit's memory cap when there is one |
 | `RUNTIME_MCP_ALLOW` | the permissions the hook settings grant, comma-separated (default `mcp__$RUNTIME_MCP_SERVER`) |
 | `RUNTIME_PROMPT_EDITOR_TITLE` | the name the prompt editor script's comment gives it |
 | `RUNTIME_WORKSPACE_PROMPTS_FILE` | the agents' per-workspace prompts, `{"claude": …, "codex": …}` with `{{workspaceId}}` (default the release's `runtime-static/workspace-prompts.json`; none: the built-in prompts, which tell both agents about the `harnessly` command and, when configured, the `artifacts` and `boards` commands) |
