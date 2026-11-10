@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agents"
+	"github.com/ly-solutions/harnessly/internal/appmcp"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/jsonlog"
 )
@@ -48,6 +49,9 @@ type Launcher struct {
 	CLIHeader string
 	// GuardCommand is the hook command line; "" is `harnessly hook app-guard` off the agents' PATH.
 	GuardCommand string
+	// CLIBin is the harnessly CLI the agents can start, by its path; "" when the deployment names none. With it the
+	// harnessly-app server is the CLI's stdio proxy (`harnessly app-mcp`), which outlives the runtime's restarts.
+	CLIBin string
 	// GuardProbe runs the hook command line once at a launch and returns an error when the guard does not answer; nil skips
 	// the check (a test).
 	GuardProbe func(command string) error
@@ -361,7 +365,10 @@ func (l *Launcher) hostMCP(dir, token string) (string, error) {
 	return writeByContent(dir, "hmcp", ".json", body)
 }
 
-// hostMCPBody is the config of the harnessly-app server with token in its headers ("" keeps the runtime's own).
+// hostMCPBody is the config of the harnessly-app server with token in its headers ("" keeps the runtime's own). With
+// the CLI known (CLIBin) the server is that CLI's stdio proxy to the runtime's endpoint and not the endpoint itself: a
+// client connected over HTTP loses the server when the runtime restarts at a release, the proxy waits for it (HRN-1050,
+// internal/appmcp). The address and the token go to the proxy in its environment.
 func (l *Launcher) hostMCPBody(token string) ([]byte, error) {
 	raw, err := os.ReadFile(l.MCPConfigPath)
 	if err != nil {
@@ -384,6 +391,18 @@ func (l *Launcher) hostMCPBody(token string) ([]byte, error) {
 		}
 		srv["url"] = url + sep + "server=" + HostServer
 		withToken(srv, token)
+		if l.CLIBin != "" {
+			headers, _ := srv["headers"].(map[string]any)
+			if headers == nil {
+				headers = map[string]any{}
+			}
+			carried, err := json.Marshal(headers)
+			if err != nil {
+				return nil, err
+			}
+			srv = map[string]any{"type": "stdio", "command": l.CLIBin, "args": []string{appmcp.Command},
+				"env": map[string]string{appmcp.EnvURL: srv["url"].(string), appmcp.EnvHeaders: string(carried)}}
+		}
 		return json.MarshalIndent(map[string]any{"mcpServers": map[string]any{HostServer: srv}}, "", "  ")
 	}
 	return nil, fmt.Errorf("%s names no server with an address", l.MCPConfigPath)
