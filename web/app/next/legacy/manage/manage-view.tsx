@@ -131,7 +131,13 @@ const Recent = ({ rows, currency }: { rows: HistoryRow[]; currency: HubMe['limit
 );
 
 /** The recent chats from the hub alone: what the hub knows of a session has no title or folder, so a row names the machine. */
-const HubRecent = ({ sessions, currency }: { sessions: MeSession[]; currency: HubMe['limits']['currency'] }) => (
+const HubRecent = ({
+  sessions,
+  currency,
+}: {
+  sessions: MeSession[];
+  currency: HubMe['limits']['currency'];
+}) => (
   <section className="hx-mg-card" aria-labelledby="hx-mg-recent">
     <h2 id="hx-mg-recent" className="hx-mg-card__title">
       {t('next.manage.recent.title')}
@@ -197,7 +203,10 @@ const ManageView = ({ onOpen }: { onOpen: (route: TRoute) => void }) => {
   const data = useMemo(() => (team ? mergeTeam(team) : null), [team]);
   const local = useMemo(() => (data ? localSummary(data, Number(period) as TPeriod) : null), [data, period]);
   const me = state.kind === 'ready' ? state.me : null;
-  const fromHub = useMemo(() => (hubOnly && me ? hubSummary(me, Number(period)) : null), [hubOnly, me, period]);
+  const fromHub = useMemo(
+    () => (hubOnly && me ? hubSummary(me, Number(period)) : null),
+    [hubOnly, me, period],
+  );
   const rows = useMemo(
     () => (local ? historyRows(local.sessions, me ? me.sessions.sessions : null) : []),
     [local, me],
@@ -214,10 +223,10 @@ const ManageView = ({ onOpen }: { onOpen: (route: TRoute) => void }) => {
               {hubOnly && !me
                 ? t('next.manage.hubOnly')
                 : me
-                ? me.limits.measuredUntil
-                  ? t('next.manage.measured', { time: stamp(me.limits.measuredUntil) })
-                  : t('next.manage.notMeasured')
-                : t('next.manage.localOnly')}
+                  ? me.limits.measuredUntil
+                    ? t('next.manage.measured', { time: stamp(me.limits.measuredUntil) })
+                    : t('next.manage.notMeasured')
+                  : t('next.manage.localOnly')}
             </p>
           </div>
           <Segmented

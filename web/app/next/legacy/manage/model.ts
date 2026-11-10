@@ -84,7 +84,10 @@ export interface HubSummary {
   recent: MeSession[];
 }
 
-export const hubSummary = (me: { usage: MeUsage; sessions: { sessions: MeSession[] } }, period: number): HubSummary => {
+export const hubSummary = (
+  me: { usage: MeUsage; sessions: { sessions: MeSession[] } },
+  period: number,
+): HubSummary => {
   const since = Date.now() - period * 86_400_000;
   const inWindow = me.sessions.sessions
     .filter((s) => s.endedAt === null || Date.parse(s.endedAt) >= since)

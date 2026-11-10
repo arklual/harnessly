@@ -35,7 +35,12 @@ describe('history', () => {
 
 describe('hubSummary', () => {
   const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
-  const usage = { currency: 'USD', byModel: [], forecast: null, days: [1, 2, 3].map((n) => ({ day: `d${n}`, cost: n })) };
+  const usage = {
+    currency: 'USD',
+    byModel: [],
+    forecast: null,
+    days: [1, 2, 3].map((n) => ({ day: `d${n}`, cost: n })),
+  };
   const sessions = [
     { key: 'a', endedAt: day(1), cost: 1, machine: 'm', outcome: 'mr_open' as const },
     { key: 'b', endedAt: day(40), cost: 1, machine: 'm', outcome: 'done' as const },
