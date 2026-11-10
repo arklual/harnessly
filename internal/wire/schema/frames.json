@@ -2224,7 +2224,18 @@
         "background": {"type": "array", "items": {"$ref": "#/$defs/BackgroundTask"}},
         "shots": {"type": "array", "maxItems": 30, "items": {"$ref": "#/$defs/Shot"}},
         "pictures": {"type": "array", "maxItems": 60, "items": {"$ref": "#/$defs/Picture"}},
-        "now": {"oneOf": [{"$ref": "#/$defs/Now"}, {"type": "null"}]}
+        "now": {"oneOf": [{"$ref": "#/$defs/Now"}, {"type": "null"}]},
+        "agent": {"$ref": "#/$defs/AgentStamp"}
+      }
+    },
+    "AgentStamp": {
+      "type": "object",
+      "required": ["state", "rev", "epoch"],
+      "additionalProperties": false,
+      "properties": {
+        "state": {"$ref": "#/$defs/AgentState"},
+        "rev": {"type": "integer", "minimum": 1},
+        "epoch": {"type": "string", "minLength": 1}
       }
     },
     "MachineEvent": {
@@ -2412,7 +2423,11 @@
           "type": "object",
           "required": ["type", "queue"],
           "additionalProperties": false,
-          "properties": {"type": {"const": "queue_changed"}, "queue": {"$ref": "#/$defs/Queue"}}
+          "properties": {
+            "type": {"const": "queue_changed"},
+            "queue": {"$ref": "#/$defs/Queue"},
+            "agent": {"$ref": "#/$defs/AgentStamp"}
+          }
         },
         {
           "type": "object",

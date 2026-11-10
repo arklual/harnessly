@@ -219,6 +219,8 @@ type Logger interface {
 
 // Deps is what a Runtime is built on.
 type Deps struct {
+	// epoch is the runtime's, set by New: a conversation stamps its agent state with it.
+	epoch     string
 	MachineID string
 	Publisher Publisher
 	Machine   Machine

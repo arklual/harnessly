@@ -127,7 +127,8 @@ func New(d Deps) *Runtime {
 	if d.Log == nil {
 		d.Log = nopLog{}
 	}
-	return &Runtime{d: d, epoch: newID(), actors: map[string]*actor{}, parked: map[string]*recView{}, bySession: map[string]string{}, ops: map[string]opRecord{}, drafts: draftBook{},
+	d.epoch = newID()
+	return &Runtime{d: d, epoch: d.epoch, actors: map[string]*actor{}, parked: map[string]*recView{}, bySession: map[string]string{}, ops: map[string]opRecord{}, drafts: draftBook{},
 		inflight: map[string]chan struct{}{}, stop: make(chan struct{}), restartLoads: make(chan struct{}, restartLoads)}
 }
 

@@ -1805,6 +1805,17 @@ export interface ConvSnapshot {
   shots?: Shot[]; // newest first, at most 30; absent when none
   pictures?: Picture[]; // named in the messages, the latest last, at most 60; absent when none
   now: Now | null;
+  agent?: AgentStamp; // the agent state as the snapshot was taken; absent from a runtime that does not stamp it
+}
+/**
+ * A conversation's agent state with its version, as the conversation's own channel carries it. `rev` is the record's
+ * revision the state stands at (the one the convs channel names for the same change) and `epoch` the runtime's:
+ * within an epoch the higher rev is the later state, whichever channel brought it.
+ */
+export interface AgentStamp {
+  state: AgentState;
+  rev: number;
+  epoch: string;
 }
 // The snapshot invariant: the hub subscribes the channel before it takes the snapshot, so nothing is lost between
 // them. The page drops events with seq ≤ snapshot.seq, and applies every event idempotently by id and rev.
@@ -1850,7 +1861,8 @@ export type ConvEvent =
   | { type: 'turn_finished'; turn: Turn }
   | { type: 'turn_failed'; turn: Turn }
   | { type: 'quota_exhausted'; failure: TerminalFailure }
-  | { type: 'queue_changed'; queue: Queue }
+  // agent: the agent state that changed with it (the channel has no event of its own for the state)
+  | { type: 'queue_changed'; queue: Queue; agent?: AgentStamp }
   | { type: 'prompt_state'; clientId: ClientId; state: MessageState; rev: number }
   | { type: 'message_upsert'; message: Message }
   | { type: 'background_upsert'; task: BackgroundTask }
@@ -3124,6 +3136,7 @@ const convsSnapshot: Decoder<ConvsSnapshot> = object(
   },
   { favorites, drafts: array(draft) },
 );
+const agentStamp: Decoder<AgentStamp> = object({ state: agentState, rev: seq, epoch: id });
 const convSnapshot: Decoder<ConvSnapshot> = object(
   {
     turns: array(turn),
@@ -3136,7 +3149,7 @@ const convSnapshot: Decoder<ConvSnapshot> = object(
     background: array(backgroundTask),
     now: nullable(now),
   },
-  { shots: array(shot), pictures: array(picture) },
+  { shots: array(shot), pictures: array(picture), agent: agentStamp },
 );
 
 const finishedTurn: Decoder<Turn> = (v, p) => {
@@ -3194,7 +3207,9 @@ const machineEvent: Decoder<MachineEvent> = variants('type', machineEventKinds, 
   machine_status: { health: machineHealth },
 });
 const convsEvent: Decoder<ConvsEvent> = variants('type', convsEventKinds);
-const convEvent: Decoder<ConvEvent> = variants('type', convEventKinds);
+const convEvent: Decoder<ConvEvent> = variants('type', convEventKinds, undefined, {
+  queue_changed: { agent: agentStamp },
+});
 
 const subShape = object(
   { f: constant('sub'), ch: channel },

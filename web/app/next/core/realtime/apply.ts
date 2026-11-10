@@ -26,6 +26,7 @@ import {
   setShots,
   setPictures,
 } from '@/next/stores/conversation';
+import { noteSnapshotStamp, noteStamp } from '@/next/stores/chat-state';
 import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
 import {
   amendConversation,
@@ -234,6 +235,8 @@ export function applyConvEvent(machine: MachineId, conv: ConvId, e: ConvEvent): 
       return;
     case 'queue_changed':
       applyQueue(conv, e.queue);
+      // The agent state of the chat's own channel: a stamp of a runtime that is gone says nothing of this one.
+      if (e.agent) noteStamp(conv, e.agent, e.agent.epoch === epochOf(machine));
       return;
     case 'prompt_state':
       applyPromptState(conv, machine, e.clientId, e.state, e.rev);
@@ -305,6 +308,8 @@ export const storeSink: Sink = {
     }
     const conv = convOf(s.ch);
     if (!owns(machine, conv)) return;
+    // Before the feed: what it draws of a live turn goes by the state the snapshot was taken at.
+    noteSnapshotStamp(conv, s.data.agent, s.data.agent?.epoch === epochOf(machine));
     applyConvSnapshot(conv, machine, s.mode, s.data, pageClock().now());
     for (const m of s.data.messages) applyMessage(machine, m);
     forgetEndedElsewhere(conv, machine, new Set(s.data.messages.map((m) => m.clientId)));

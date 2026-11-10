@@ -778,3 +778,11 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     as a `conversation_upsert` on `convs`: the messages the person sends are held in memory only, and a restart of the
     runtime would lose them. The runtime goes on trying with a pause that grows; the first write that succeeds takes
     the field off the record. The field is never written to the disk itself.
+70. **One agent state for both channels.** A conversation's agent state changes in one place of the runtime, and every
+    change takes the record's next `rev`. `convs` names it as before (`conversation_state`, or the record itself).
+    `conv:<id>` carries it too, as `agent: {state, rev, epoch}`: on `queue_changed` at every change (the channel has no
+    event of its own for the state, and a page that does not read the field takes the event as the queue it holds) and
+    on the snapshot. `rev` is the record's revision the state stands at and `epoch` the runtime's, so the two channels
+    count alike: within an epoch the page keeps the state of the higher rev, whichever channel brought it, and a stamp
+    of another epoch than the welcome's is not applied. A stamp never moves the rev the page holds the record at: the
+    record's other fields come only by `convs`. A runtime that sends no `agent` is read as before.

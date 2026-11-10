@@ -7,14 +7,17 @@ import {
   FROM_CENTRAL,
   fromLive,
   fromSnapshot,
+  mergeAgentState,
   mergeConversation,
   mergeConversationFields,
   mergeMachineList,
   originOf,
+  removeConversation,
   SOURCE,
+  stateVersionOf,
   veilConversation,
 } from '@/next/stores/conversation-merge';
-import type { ConvId, Conversation, MachineId } from '@/next/protocol/v2';
+import type { AgentStamp, ConvId, Conversation, MachineId } from '@/next/protocol/v2';
 
 const M = 'm-1' as MachineId;
 const ID = 'tab-1' as ConvId;
@@ -171,5 +174,109 @@ describe('the one rule of the conversation list', () => {
     expect(seen).toEqual([['tab-2', 'tab-4']]);
     expect(conversationsStore.has('tab-other' as ConvId)).toBe(true);
     expect(originOf(conversationsStore.get('tab-2' as ConvId)!).src).toBe(SOURCE.snapshot);
+  });
+});
+
+const stamp = (k: string, rev: number, epoch = 'e1') =>
+  ({ state: { k }, rev, epoch }) as unknown as AgentStamp;
+
+describe("the agent state of the chat's own channel", () => {
+  beforeEach(() => {
+    setScheduler('sync');
+    for (const id of [...conversationsStore.keys()]) removeConversation(id);
+  });
+
+  it('a later stamp changes the state and leaves the record at its rev', () => {
+    mergeConversation(chat({ rev: 5 }), fromLive('e1'));
+    mergeAgentState(ID, stamp('working', 7));
+    expect(held()).toMatchObject({ rev: 5, state: { k: 'working' } });
+    expect(stateVersionOf(held())).toEqual({ epoch: 'e1', rev: 7 });
+    expect(originOf(held())).toEqual({ src: SOURCE.live, epoch: 'e1' });
+  });
+
+  it('a stamp that is not later than the state held changes nothing', () => {
+    mergeConversation(chat({ rev: 5 }), fromLive('e1'));
+    const before = held();
+    mergeAgentState(ID, stamp('working', 5));
+    mergeAgentState(ID, stamp('working', 4));
+    expect(held()).toBe(before);
+    mergeAgentState(ID, stamp('working', 8));
+    mergeAgentState(ID, stamp('ready', 7));
+    expect(held().state.k).toBe('working');
+    expect(stateVersionOf(held()).rev).toBe(8);
+  });
+
+  it('a record that comes between keeps the later state and brings its other fields', () => {
+    mergeConversation(chat({ rev: 5 }), fromLive('e1'));
+    mergeAgentState(ID, stamp('working', 8));
+    mergeConversation(chat({ rev: 6, title: 'renamed' }), fromLive('e1'));
+    expect(held()).toMatchObject({ rev: 6, title: 'renamed', state: { k: 'working' } });
+    mergeConversationFields(ID, 7, fromLive('e1'), () => ({ state: { k: 'ready' } as never }));
+    expect(held()).toMatchObject({ rev: 7, state: { k: 'working' } });
+    expect(stateVersionOf(held()).rev).toBe(8);
+  });
+
+  it('a record at the stamp rev or later is the state from then on', () => {
+    mergeConversation(chat({ rev: 5 }), fromLive('e1'));
+    mergeAgentState(ID, stamp('working', 8));
+    mergeConversation(chat({ rev: 9, state: { k: 'ready' } as never }), fromLive('e1'));
+    expect(held().state.k).toBe('ready');
+    expect(stateVersionOf(held())).toEqual({ epoch: 'e1', rev: 9 });
+    mergeAgentState(ID, stamp('working', 8));
+    expect(held().state.k).toBe('ready');
+  });
+
+  it('a fact without a version keeps the stamp unless it changes the state itself', () => {
+    mergeConversation(chat({ rev: 5 }), fromLive('e1'));
+    mergeAgentState(ID, stamp('working', 8));
+    amendConversation(ID, (c) => ({ ...c, title: 'amended' }));
+    expect(stateVersionOf(held()).rev).toBe(8);
+    mergeAgentState(ID, stamp('ready', 7));
+    expect(held()).toMatchObject({ title: 'amended', state: { k: 'working' } });
+  });
+
+  it('a runtime that started over is taken whatever the revs', () => {
+    mergeConversation(chat({ rev: 50 }), fromLive('e1'));
+    mergeAgentState(ID, stamp('working', 60));
+    mergeAgentState(ID, stamp('ready', 2, 'e2'));
+    expect(held().state.k).toBe('ready');
+    expect(stateVersionOf(held())).toEqual({ epoch: 'e2', rev: 2 });
+    // The new runtime's record replaces the old one's and its state stands by the new epoch's revs.
+    mergeConversation(chat({ rev: 1, state: { k: 'unknown' } as never }), fromSnapshot('e2'));
+    expect(held().state.k).toBe('ready');
+    mergeConversation(chat({ rev: 3, state: { k: 'working' } as never }), fromLive('e2'));
+    expect(held().state.k).toBe('working');
+  });
+
+  it('the machine state replaces the copy, the cache and the look of the page at any rev', () => {
+    mergeConversation(chat({ rev: 40 }), FROM_CENTRAL);
+    mergeAgentState(ID, stamp('working', 3));
+    expect(held()).toMatchObject({ rev: 40, state: { k: 'working' } });
+    expect(originOf(held()).src).toBe(SOURCE.central);
+    mergeAgentState(ID, stamp('ready', 2));
+    expect(held().state.k).toBe('working');
+
+    removeConversation(ID);
+    mergeConversation(chat({ rev: 40 }), fromLive('e1'));
+    veilConversation(ID, (c) => ({ ...c, state: { k: 'stopped' } as never }));
+    mergeAgentState(ID, stamp('working', 3));
+    expect(held().state.k).toBe('working');
+  });
+
+  it('the copy that knows of later activity drops the stamp with the record', () => {
+    mergeConversation(chat({ rev: 5, lastActivityAt: 100 }), fromLive('e1'));
+    mergeAgentState(ID, stamp('working', 8));
+    mergeConversation(chat({ rev: 2, lastActivityAt: 200, state: { k: 'stopped' } as never }), FROM_CENTRAL);
+    expect(held().state.k).toBe('stopped');
+    expect(stateVersionOf(held())).toEqual({ epoch: null, rev: 2 });
+  });
+
+  it('a stamp that comes before the record waits for it', () => {
+    mergeAgentState(ID, stamp('working', 8));
+    mergeAgentState(ID, stamp('idle', 6));
+    expect(conversationsStore.has(ID)).toBe(false);
+    mergeConversation(chat({ rev: 7 }), fromSnapshot('e1'));
+    expect(held()).toMatchObject({ rev: 7, state: { k: 'working' } });
+    expect(stateVersionOf(held()).rev).toBe(8);
   });
 });

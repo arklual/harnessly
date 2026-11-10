@@ -1248,6 +1248,17 @@ type ConvSnapshot struct {
 	// Pictures are the pictures the conversation's messages name, the latest named last (see Picture); absent when none.
 	Pictures []Picture `json:"pictures,omitempty"`
 	Now      *Now      `json:"now"`
+	// Agent is the conversation's agent state as the snapshot was taken; absent from a runtime that does not stamp it.
+	Agent *AgentStamp `json:"agent,omitempty"`
+}
+
+// AgentStamp is a conversation's agent state with its version, as the conversation's own channel carries it. Rev is
+// the record's revision the state stands at, the one the convs channel names for the same change, and Epoch is the
+// runtime's (the welcome's): within an epoch the higher rev is the later state, whichever channel brought it.
+type AgentStamp struct {
+	State AgentState `json:"state"`
+	Rev   int64      `json:"rev"`
+	Epoch string     `json:"epoch"`
 }
 
 // DeviceHeader carries the device id on every HTTP request of the page, as hello does on the socket: the page makes
@@ -1546,9 +1557,12 @@ type QuotaExhaustedEv struct {
 	Failure TerminalFailure `json:"failure"`
 }
 
-// QueueChangedEv is the conversation's whole queue.
+// QueueChangedEv is the conversation's whole queue. Agent, when set, is the agent state that changed with it: the
+// conversation's channel has no event of its own for the state, and a page that does not read the field takes the
+// event as the queue it already holds.
 type QueueChangedEv struct {
-	Queue Queue `json:"queue"`
+	Queue Queue       `json:"queue"`
+	Agent *AgentStamp `json:"agent,omitempty"`
 }
 
 // PromptStateEv is a message's new state, on every server-side step of it.
