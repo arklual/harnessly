@@ -11,6 +11,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/background"
 	"github.com/ly-solutions/harnessly/internal/feed"
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
+	"github.com/ly-solutions/harnessly/internal/shots"
 	"github.com/ly-solutions/harnessly/internal/transcriptindex"
 	"github.com/ly-solutions/harnessly/internal/transcriptindex/tally"
 	"github.com/ly-solutions/harnessly/internal/wire"
@@ -43,6 +44,7 @@ type chat struct {
 	feed *feed.Feed
 	bg   *background.Reader
 	meta *sessionmeta.Reader
+	pics *shots.Reader
 }
 
 func newChat(t *testing.T, file string, ix *transcriptindex.Index) *chat {
@@ -54,7 +56,7 @@ func newChat(t *testing.T, file string, ix *transcriptindex.Index) *chat {
 	if err := os.WriteFile(file, []byte(b.String()), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	c := &chat{file: file, bg: &background.Reader{Index: ix}, meta: &sessionmeta.Reader{Index: ix},
+	c := &chat{file: file, bg: &background.Reader{Index: ix}, meta: &sessionmeta.Reader{Index: ix}, pics: &shots.Reader{Index: ix},
 		feed: feed.New("c", wire.ProviderClaude, &feed.ClaudeSource{Path: file, Index: ix})}
 	// The first reads, each reader's own, are not what is measured.
 	c.feed.Load()
@@ -63,7 +65,7 @@ func newChat(t *testing.T, file string, ix *transcriptindex.Index) *chat {
 	return c
 }
 
-// look is one turn of the actor: the feed is read, and when they are due, the background work and the session's
+// look is one turn of the actor: the feed is read, and when they are due, the background work and, with the pictures, the session's
 // own words.
 func (c *chat) look(bg, meta bool) (steps int) {
 	steps = len(c.feed.Poll().Steps)
@@ -72,6 +74,7 @@ func (c *chat) look(bg, meta bool) (steps int) {
 	}
 	if meta {
 		c.meta.Read(c.file)
+		c.pics.Read(c.file)
 	}
 	return steps
 }
@@ -142,7 +145,7 @@ func TestWhatFollowingATranscriptCosts(t *testing.T) {
 	if sharedWork.Bytes*2 > apartWork.Bytes || sharedWork.Decodes >= apartWork.Decodes {
 		t.Errorf("at work the index reads %d bytes and decodes %d lines against %d and %d", sharedWork.Bytes, sharedWork.Decodes, apartWork.Bytes, apartWork.Decodes)
 	}
-	if n := ix.Counters(); n.Overflows != 0 || n.Gaps != 0 || n.Resets != 0 || n.Files != 1 || n.Subs != 3 {
+	if n := ix.Counters(); n.Overflows != 0 || n.Gaps != 0 || n.Resets != 0 || n.Files != 1 || n.Subs != 4 {
 		t.Errorf("the index lost a reader on a quiet transcript: %+v", n)
 	}
 }
