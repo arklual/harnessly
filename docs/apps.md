@@ -251,10 +251,23 @@ navigator.modelContext.registerTool({
 await hl.publish({ step: 'items', total: 1200 }); // right context.publish: what the agent reads beside the tools
 ```
 
-The agent lists them with the host tool `page_tools` (with what each view published) and calls one with `page_call`;
-the view runs it in the person's page and its answer comes back. Only a view that is open offers anything: a closed one's
-tools are gone within seconds, and a call it does not answer in a minute is refused. Tools go only to the agent of a chat
-the app is on in. A tool registered with `confirm: true` (or WebMCP's `annotations: { destructiveHint: true }`) runs
+Each tool is an ordinary tool of the agent while the view is open: it is in the `harnessly-app` server under the name
+`<app id with _ for .>__<tool>` (`acme_orders__fill_order`; Claude Code calls it `mcp__harnessly-app__acme_orders__fill_order`)
+with your description and `inputSchema`, and the agent calls it in one step. A name that does not fit 44 characters, or
+that two tools would share, is shortened with a hash of the app and the tool, the same every time. The agent hears of a
+tool registered or taken away at once (`notifications/tools/list_changed`), and on its next turn gets a short block
+(up to 1.5 KB for an app, again only when it changed) with the open window, what it published and the tools' exact names.
+Publish `{ screen: { title, route, prompt }, states: { <name>: { description, schema, value } } }` and the block shows
+the screen, its hint (`prompt`) and the states' values; any other value is shown as it is, cut.
+
+The view runs the tool in the person's page and its answer comes back. Only a view that is open offers anything: a
+closed one's tools are gone within seconds, and a call it does not answer in a minute is refused. A call that comes
+while the window still loads waits up to 15 seconds for the tool, then says what is missing: the window is not open, or
+it is open and has no such tool (with the ones it has). Tools go only to the agent of a chat the app is on in, and a
+window the person opens in the pane of a chat turns the app on in that chat; the manifest's rights and the person's
+consent hold as before. The first time a person opens an app's window in a chat, an agent at rest is given one turn to
+say in a line or two what it can do there (an event of the app, not the person's words; `RUNTIME_APP_OPEN_EVENT=0`
+turns it off). The older `page_tools` (the list, with what each view published) and `page_call` still work. A tool registered with `confirm: true` (or WebMCP's `annotations: { destructiveHint: true }`) runs
 only after the person agrees in a dialog of the page; a refusal comes back to the agent as the call's error.
 
 ### Debug mode

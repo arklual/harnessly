@@ -249,7 +249,7 @@ var surfaceMethods = []SurfaceMethod{
 	{Name: "harnessly/events.subscribe", Permission: "events", SDK: "hl.events.on(kind, fn)", Doc: "Hear the chat's events of the kinds the app holds events:<kind> for: harnessly/notifications/event {kind, at, …}."},
 	{Name: "harnessly/tools.register", Permission: "tools.page", SDK: "hl.tools.register(tool, run)", Doc: "Offer the view's tools to the agent; the whole list each time."},
 	{Name: "harnessly/tools.result", Permission: "tools.page", Doc: "The view's answer to an agent's call of its tool (the SDK sends it)."},
-	{Name: "harnessly/context.publish", Permission: "context.publish", SDK: "hl.publish(data)", Doc: "What the view shows, for the agent to read with page_tools."},
+	{Name: "harnessly/context.publish", Permission: "context.publish", SDK: "hl.publish(data)", Doc: "What the view shows, for the agent to read: it is in the agent's context on its next turn."},
 	{Name: "harnessly/ui.toast", SDK: "hl.ui.toast(text, {tone, description})", Doc: "A short message at the bottom of the page; tone info, success, warning or error, and a second line."},
 	{Name: "harnessly/ui.confirm", SDK: "hl.ui.confirm(text)", Doc: "A yes/no question in the host's own dialog."},
 	{Name: "harnessly/keys.on", SDK: "hl.keys.on(scope, handlers)", Doc: "Run the host's shortcut commands of a screen (deck, video, site, pictures, files) while the view is up, on the keys the person set for them: harnessly/notifications/key {command, chord}."},
@@ -280,8 +280,8 @@ var surfaceTools = []SurfaceTool{
 	{Name: "ask", Doc: "Put a choice to the person in the app's view and wait for the answer."},
 	{Name: "widget_show", Doc: "Show an app's chat view in the feed with the data given."},
 	{Name: "widget_render", Doc: "Draw a widget written on the spot in the feed."},
-	{Name: "page_tools", Doc: "The tools and the context the open views of the chat's apps offer from the page."},
-	{Name: "page_call", Doc: "Call a tool an open view offers; the view runs it in the person's page."},
+	{Name: "page_tools", Doc: "The tools and the context the open views of the chat's apps offer from the page. Each tool is also a tool of its own, <app id with _ for .>__<tool>."},
+	{Name: "page_call", Doc: "Call a tool an open view offers; the view runs it in the person's page. The same as calling the tool by its own name."},
 	{Name: "catalog", Doc: "The places, rights, methods and contribution kinds an app can use."},
 }
 

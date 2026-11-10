@@ -231,8 +231,9 @@ const AppFrame = ({
     [key],
   );
   // An app gets a chat only where the person turned it on; the runtime checks the same when it issues the session.
+  // Its window in the pane of a chat is the person turning it on there: the runtime does it as it issues the session.
   const turnedOn = useConversation(conversation)?.apps?.includes(app.id) ?? false;
-  const on = inChat || turnedOn;
+  const on = inChat || turnedOn || (conversation !== null && target === 'pane');
   const chat = on ? conversation : null;
   const work = useHostHandlers(machine, conversation, app, on);
 
