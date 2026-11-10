@@ -488,7 +488,7 @@ func (h *hub) opTunnel(l *link, req map[string]json.RawMessage, pol hubproto.Pol
 	if err != nil {
 		return nil, nil, err
 	}
-	return map[string]bool{"opened": true}, start, nil
+	return tunnelOpened(spec), start, nil
 }
 
 // opDesign is design.access (the hub's access snapshot for the runtime to enforce) and design.public.token (a short

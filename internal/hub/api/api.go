@@ -207,6 +207,9 @@ func New(o Options) (*Hub, error) {
 		return nil, err
 	}
 
+	if cfg.TunnelMemory > 0 {
+		link.SetTunnelMemory(cfg.TunnelMemory)
+	}
 	h := &Hub{cfg: cfg, db: db, log: log, limiter: o.Limiter, Registry: link.NewRegistry(), Events: events.NewBroker(), Tickets: ticket.New(o.Now)}
 	if cfg.Replicas {
 		id := cfg.ReplicaID
@@ -595,6 +598,11 @@ func (h *Hub) collectMetrics(w *metrics.Writer) {
 	w.Gauge("links", "Agent links this hub process holds.", float64(st.Links))
 	w.Gauge("tunnels_open", "Tunnels to machines open over the links.", float64(st.Tunnels))
 	w.Gauge("machine_calls_pending", "Requests to agents waiting for an answer.", float64(st.Calls))
+	tm := link.TunnelMemory()
+	w.Gauge("tunnel_memory_bytes", "Bytes of machines' answers the tunnels hold or have promised to take, for readers that have not read them yet.", float64(tm.Used))
+	w.Gauge("tunnel_memory_limit_bytes", "The most the tunnels may hold together (HUB_TUNNEL_MEMORY_MB).", float64(tm.Limit))
+	w.Counter("tunnels_refused_total", "Tunnels not opened because the memory for tunnels was full.", float64(tm.Refused))
+	w.Counter("tunnels_cut_total", "Tunnels ended because their reader fell too far behind or the machine sent past its window.", float64(tm.Cut))
 	const queueHelp = "Events of machines read and not handled yet, by queue (bulk: frames of the chats' history)."
 	w.Gauge("link_event_queue_length", queueHelp, float64(st.Events), "queue", "events")
 	w.Gauge("link_event_queue_length", queueHelp, float64(st.Bulk), "queue", "bulk")
