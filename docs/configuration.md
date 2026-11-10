@@ -79,7 +79,7 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `HOST` | the hook route's network access rule, as the previous runtime read it (`localhost`, `tailscale`, `lan`, `all` or CIDRs, comma-separated); unset takes `networkAccess` of the runtime config (`localhost`, `tailscale` or `all`, default `all`) |
 | `RUNTIME_AGENT_TOKEN_HEADER` | header of the machine agent's loopback routes, for committing state to the cluster |
 | `RUNTIME_RELEASE_FILE` | the release file (`{"version", "commit"}`) the snapshot and `/api/health` report (unset: none; health then says `0.0.0-development`) |
-| `RUNTIME_LOCALE` | the language of every text the runtime shows people (error bodies, notifications, the shared snapshot page, the command catalog, the design library pages and the agent prompts it writes): `en` (default) or `ru`, the previous runtime's texts byte for byte |
+| `RUNTIME_LOCALE` | the language of every text the runtime shows people (error bodies, notifications, the shared snapshot page, the command catalog, the design library pages and the agent prompts it writes): `en` (default) or `ru`, the previous runtime's texts byte for byte. The page itself speaks the person's choice (Settings → General), else this setting when it is set, else the browser's language |
 | `RUNTIME_HEALTH_APP` | the app name `/api/health` reports (default `harnessly`) |
 | `RUNTIME_MANIFEST_FILE` | the installable app's manifest served at `/api/manifest` (unset: the previous runtime's) |
 | `RUNTIME_API_GUIDE_FILE` | the CLI's API guide served at `/api/cli/api-guide` (default `runtime-static/api-guide.md` beside `RUNTIME_RELEASE_FILE`; no file: the previous runtime's) |
@@ -304,7 +304,7 @@ can serve the same build while the machine behind it is down.
 | `RUNTIME_APP_NAME` | the product name the page shows in its titles and brand (default `harnessly`) |
 | `RUNTIME_DESIGN_NAME` | the design tool's name in the page's texts: sidebar, pane, tab, hints (default `Designly`) |
 | `RUNTIME_APP_MARK_URL` | the URL of the product mark the page shows in place of the harnessly one and gives the browser as the tab icon (default: the harnessly mark) |
-| `RUNTIME_LOCALE` | the page's and the API's language: `en` (default) or `ru` |
+| `RUNTIME_LOCALE` | the API's language, and the page's until a person chooses another or, with this unset, their browser's: `en` (default) or `ru` |
 | `RUNTIME_WEB_FEATURES` | optional parts of the page, comma separated: `chats` (plain chats through an OpenWebUI next to the runtime), `efficiency` (the team report), `vault` (the password safe), `design` (the design library tab of the old panel); none by default. Unknown names, including the retired `next-ui`, are ignored |
 | `RUNTIME_WEB_COPY_FILE` | a JSON file of product copy the page uses instead of its defaults (welcome line, suggested first prompts) |
 | `RUNTIME_PEOPLE` | `login=Name` pairs, comma separated: display names of the people of this installation (greeting, statistics, mentions) |
