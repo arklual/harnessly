@@ -285,6 +285,47 @@ func TestSocketWantsHelloFirstAndClosesWhenIdle(t *testing.T) {
 	}
 }
 
+// A page whose timers the browser stretched (a hidden tab) sends nothing by itself: the runtime beats, and the page's
+// answer to each beat is what keeps the socket past the idle limit.
+func TestTheRuntimeBeatsAndAnAnsweredBeatKeepsTheSocket(t *testing.T) {
+	g := newRig(t, time.Hour)
+	defer wire.SetSocketBeat(60 * time.Millisecond)()
+	defer wire.SetSocketIdle(400 * time.Millisecond)()
+	s := g.dial()
+	s.hello()
+	start := time.Now()
+	beats := 0
+	for time.Since(start) < 1200*time.Millisecond {
+		p, ok := s.read().(wire.PongFrame)
+		if !ok {
+			t.Fatalf("a quiet socket hears %#v", p)
+		}
+		if p.T != wire.BeatT {
+			continue // the answer to this page's own ping
+		}
+		beats++
+		s.send(wire.PingFrame{T: time.Now().UnixMilli()})
+	}
+	if beats < 3 {
+		t.Fatalf("%d beats in %v", beats, time.Since(start))
+	}
+}
+
+// A page that pings on time is answered and gets no beat on top.
+func TestAPageThatPingsGetsNoBeat(t *testing.T) {
+	g := newRig(t, time.Hour)
+	defer wire.SetSocketBeat(200 * time.Millisecond)()
+	s := g.dial()
+	s.hello()
+	for i := range 12 {
+		s.send(wire.PingFrame{T: int64(i + 1)})
+		if p, ok := s.read().(wire.PongFrame); !ok || p.T != int64(i+1) {
+			t.Fatalf("ping %d is answered with %#v", i+1, p)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
 // A message to an idle agent: queued, typed, accepted, its turn, done — every state on the socket, seqs without
 // gaps, the command's seq among them.
 func TestSendPlaysTheWholeWay(t *testing.T) {

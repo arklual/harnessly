@@ -2,7 +2,9 @@
 // with seq per channel; events at or below the snapshot's seq are dropped, a gap re-subscribes with the cursor.
 // A reconnect resumes by epoch + afterSeq and afterEntryId, so the feed is never reloaded whole.
 //
-// Pulse: a ping every 15 s; 20 s without a frame is stale, 35 s closes the socket and opens it again. Backoff
+// Pulse: a ping every 15 s; 20 s without a frame is stale, 35 s closes the socket and opens it again. A runtime that
+// beats by itself (a pong nobody asked for) is answered with a ping at once: a hidden tab, whose timers the browser
+// stretches to a minute, keeps its socket by the runtime's clock. Backoff
 // 3 → 6 → 12 → 20 s with ±20 % jitter, reset by welcome; online and visible reconnect at once. The connection is
 // an explicit union with the moment of the next try, for the banner «Нет связи · через N с · Сейчас».
 
@@ -22,6 +24,8 @@ import {
 } from '@/next/protocol/v2';
 
 export const PING_MS = 15000;
+/** The `t` of a pong the runtime sends unasked (its own beat); a ping of the page carries its clock, never 0. */
+export const SERVER_BEAT_T = 0;
 export const STALE_MS = 20000;
 export const DEAD_MS = 35000;
 export const CONNECT_MS = 10000;
@@ -306,6 +310,8 @@ export class RealtimeClient {
         this.onEvent(frame);
         return;
       case 'pong':
+        // t 0 is no ping of this page: the runtime beats by itself and hears the answer as the page's sign of life.
+        if (frame.t === SERVER_BEAT_T) this.ping();
         return;
       case 'error':
         if (frame.ch) {

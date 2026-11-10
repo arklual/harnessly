@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BEHIND_MS,
   CLOUD_DELAY_MS,
+  CLOUD_EVERY_MS,
+  flushDrafts,
   startDraftSync,
 } from '@/next/core/drafts-cloud';
 import { memoryKV, startPersistence } from '@/next/core/persist';
@@ -199,6 +201,30 @@ describe('drafts on the machine', () => {
     await settle();
     await vi.advanceTimersByTimeAsync(CLOUD_DELAY_MS + 50);
     expect(book.get(CONV)).toMatchObject({ text: 'было, и дописано до перезагрузки', rev: 1 });
+  });
+
+  it('typing without a pause writes once in two seconds; a pause writes at once', async () => {
+    const { writes } = await start();
+    for (let i = 1; i <= 10; i++) {
+      setDraftText(CONV, 'а'.repeat(i));
+      await vi.advanceTimersByTimeAsync(400);
+    }
+    // Four seconds of keys 400 ms apart: two writes, not one per pause of the old 700 ms and not none.
+    expect(writes).toHaveLength(Math.floor((10 * 400) / CLOUD_EVERY_MS));
+    await vi.advanceTimersByTimeAsync(CLOUD_DELAY_MS);
+    expect(writes.at(-1)?.text).toBe('а'.repeat(10));
+  });
+
+  it('leaving the field or the page (flushDrafts) writes what waits, at once', async () => {
+    const { writes } = await start();
+    setDraftText(CONV, 'ухожу');
+    flushDrafts();
+    await settle();
+    expect(writes.map((w) => w.text)).toEqual(['ухожу']);
+    setDraftText(CONV, 'ухожу совсем');
+    flushDrafts();
+    await settle();
+    expect(writes.map((w) => w.text)).toEqual(['ухожу', 'ухожу совсем']);
   });
 
   it('a send clears the draft on the machine too', async () => {

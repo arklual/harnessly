@@ -36,8 +36,10 @@ import {
 } from '@/next/stores/draft-sync';
 import { activeMachineStore, hasFeature, machinesStore } from '@/next/stores/machines';
 
-/** From the last change of a field to its write: the machine gets about one write a second while the person types. */
-export const CLOUD_DELAY_MS = 700;
+/** A pause in typing this long writes the field. */
+export const CLOUD_DELAY_MS = 1000;
+/** While the person types without such a pause, the field is written once in this long. */
+export const CLOUD_EVERY_MS = 2000;
 /** How long a field refused as stale waits for the machine's current draft before it asks for the machine's list. */
 export const BEHIND_MS = 4000;
 /** The longest such wait, when the machine keeps refusing. */
@@ -47,6 +49,8 @@ export const CLOUD_RETRY_MS = 5000;
 
 interface IKeyState {
   timer: unknown;
+  /** When the pending write is due at the latest (page time); null while none is pending. */
+  dueBy: number | null;
   /** A write is on its way. */
   busy: boolean;
   /** The field changed while it was: write again after. */
@@ -71,6 +75,7 @@ const stateOf = (k: DraftKey): IKeyState => {
   if (!st) {
     st = {
       timer: null,
+      dueBy: null,
       busy: false,
       again: false,
       behind: false,
@@ -124,8 +129,23 @@ function schedule(k: DraftKey, delay = CLOUD_DELAY_MS): void {
   clock.clearTimeout(st.timer);
   st.timer = clock.setTimeout(() => {
     st.timer = null;
+    st.dueBy = null;
     void push(k);
   }, delay);
+}
+
+/** The field changed: it is written after a pause in typing, and while the typing goes on, once in CLOUD_EVERY_MS. */
+function scheduleTyped(k: DraftKey): void {
+  const st = stateOf(k);
+  const now = pageClock().now();
+  const dueBy = st.dueBy ?? now + CLOUD_EVERY_MS;
+  schedule(k, Math.max(0, Math.min(CLOUD_DELAY_MS, dueBy - now)));
+  st.dueBy = dueBy;
+}
+
+/** Writes every field that waits for its pause now: the person left the field or the page. */
+export function flushDrafts(): void {
+  for (const [k, st] of states) if (st.timer !== null) schedule(k, 0);
 }
 
 function clearBehind(st: IKeyState): void {
@@ -282,14 +302,16 @@ function resync(machine: MachineId): void {
 /** Starts writing the fields to their machines; returns the stop. */
 export function startDraftSync(): () => void {
   const unDrafts = draftsStore.subscribeAll((changed) => {
-    for (const k of changed) if (synced(k)) schedule(k);
+    for (const k of changed) if (synced(k)) scheduleTyped(k);
   });
   const unMachines = machinesStore.subscribeAll((changed) => {
     for (const m of changed) resync(m);
   });
+  const unLeave = watchLeave(flushDrafts);
   return () => {
     unDrafts();
     unMachines();
+    unLeave();
     const clock = pageClock();
     for (const st of states.values()) {
       clock.clearTimeout(st.timer);
@@ -297,5 +319,21 @@ export function startDraftSync(): () => void {
     }
     states.clear();
     sentWrites.clear();
+  };
+}
+
+/** Calls fn when the person leaves a field (blur) or the page (hidden, pagehide); returns the stop. */
+function watchLeave(fn: () => void): () => void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
+  const onHidden = () => {
+    if (document.visibilityState === 'hidden') fn();
+  };
+  window.addEventListener('blur', fn, true);
+  window.addEventListener('pagehide', fn);
+  document.addEventListener('visibilitychange', onHidden);
+  return () => {
+    window.removeEventListener('blur', fn, true);
+    window.removeEventListener('pagehide', fn);
+    document.removeEventListener('visibilitychange', onHidden);
   };
 }
