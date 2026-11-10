@@ -114,14 +114,24 @@ type replica struct {
 }
 
 func newReplica(a *Agent) *replica {
+	return newReplicaWith(func(ev any) {
+		a.broadcast(ev)
+		if a.hub != nil && !a.hub.observe {
+			a.hub.emitHistory(ev) // HRN-879: a hub keeps the chats as a cluster does
+		}
+	}, a.connected)
+}
+
+// newHubReplica is the replica of an observe link's hub (AGENT_HUB_HISTORY=on, HRN-1034). It shares nothing with the
+// cluster's: its own state (cursors, acks, baselines, generation), its own socket to the runtime, frames only to the hub.
+func newHubReplica(h *hub) *replica {
+	return newReplicaWith(h.emitHistory, func() bool { return len(h.hubLinks()) > 0 })
+}
+
+func newReplicaWith(emit func(any), connected func() bool) *replica {
 	return &replica{
-		emit: func(ev any) {
-			a.broadcast(ev)
-			if a.hub != nil && !a.hub.observe {
-				a.hub.emitHistory(ev) // HRN-879: a hub keeps the chats as a cluster does
-			}
-		},
-		connected: a.connected,
+		emit:      emit,
+		connected: connected,
 		askConvs:  func() {},
 		pause:     replicaPause,
 		convsWait: replicaConvsWait,
@@ -508,10 +518,33 @@ func feedReset(page json.RawMessage) (json.RawMessage, bool) {
 
 // ---- the loopback end -------------------------------------------------------------------------------------------
 
+// replicaSock is the agent's open replica socket of one replica: the cluster's and an observe link's hub's each have
+// a socket of their own, so that neither's chat list request or reconnect reaches the other.
+type replicaSock struct {
+	mu   sync.Mutex
+	conn *websocket.Conn
+}
+
+func (s *replicaSock) send(text string) {
+	s.mu.Lock()
+	conn := s.conn
+	s.mu.Unlock()
+	if conn == nil {
+		return // asked again when the socket opens: its hello does
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), statusSendLimit)
+	defer cancel()
+	_ = conn.Write(ctx, websocket.MessageText, []byte(text))
+}
+
 // startReplica reads the runtime's replica socket for as long as the agent runs.
-func (a *Agent) startReplica(ctx context.Context) {
-	r := a.replica
-	r.askConvs = func() { a.replicaSend(`{"k":"convs"}`) }
+func (a *Agent) startReplica(ctx context.Context) { a.serveReplica(ctx, a.replica, &a.replicaSock) }
+
+// startHubReplica is startReplica for the hub of an observe link, on a socket and a replica of its own.
+func (a *Agent) startHubReplica(ctx context.Context) { a.serveReplica(ctx, a.hubReplica, &a.hubSock) }
+
+func (a *Agent) serveReplica(ctx context.Context, r *replica, sock *replicaSock) {
+	r.askConvs = func() { sock.send(`{"k":"convs"}`) }
 	r.pages = func(conv, before string, limit int, steps bool) (json.RawMessage, error) {
 		q := url.Values{"limit": {strconv.Itoa(limit)}}
 		if before != "" {
@@ -533,10 +566,10 @@ func (a *Agent) startReplica(ctx context.Context) {
 		wait := replicaRetryMin
 		for ctx.Err() == nil {
 			began := time.Now()
-			a.replicaOnce(ctx)
-			a.replicaMu.Lock()
-			a.replicaConn = nil
-			a.replicaMu.Unlock()
+			a.replicaOnce(ctx, r, sock)
+			sock.mu.Lock()
+			sock.conn = nil
+			sock.mu.Unlock()
 			if time.Since(began) > time.Minute {
 				wait = replicaRetryMin
 			}
@@ -555,19 +588,7 @@ const (
 	replicaRetryMax = 30 * time.Second
 )
 
-func (a *Agent) replicaSend(text string) {
-	a.replicaMu.Lock()
-	conn := a.replicaConn
-	a.replicaMu.Unlock()
-	if conn == nil {
-		return // asked again when the socket opens: its hello does
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), statusSendLimit)
-	defer cancel()
-	_ = conn.Write(ctx, websocket.MessageText, []byte(text))
-}
-
-func (a *Agent) replicaOnce(ctx context.Context) {
+func (a *Agent) replicaOnce(ctx context.Context, r *replica, sock *replicaSock) {
 	dialCtx, cancel := context.WithTimeout(ctx, relayHandshake)
 	defer cancel()
 	header := http.Header{}
@@ -581,18 +602,18 @@ func (a *Agent) replicaOnce(ctx context.Context) {
 	}
 	defer conn.CloseNow()
 	conn.SetReadLimit(relayReadLimit)
-	a.replicaMu.Lock()
-	a.replicaConn = conn
-	a.replicaMu.Unlock()
+	sock.mu.Lock()
+	sock.conn = conn
+	sock.mu.Unlock()
 	cctx, ccancel := context.WithCancel(ctx)
 	defer ccancel()
-	go every(cctx, 20*time.Second, false, func() { a.replicaSend(`{"k":"ping"}`) })
+	go every(cctx, 20*time.Second, false, func() { sock.send(`{"k":"ping"}`) })
 	for {
 		_, data, err := conn.Read(cctx)
 		if err != nil {
 			return
 		}
-		a.replica.frame(data)
+		r.frame(data)
 	}
 }
 

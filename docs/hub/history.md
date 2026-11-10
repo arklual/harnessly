@@ -8,7 +8,7 @@ center).
 ## How a chat gets here
 
 1. The machine's agent says `history` in its `hello` (a machine of the hub with a runtime next to it; an observe link of
-   a cluster's machine does not — the cluster keeps that copy).
+   a cluster's machine only when the operator opted in, see below).
 2. The hub subscribes it to `history.events` and `history.backfill` and tells it where its copy stands
    (`history.start`): the last seq stored of each channel, the revision of every chat it has, and the chats it does not
    hold whole yet (`pending`), each with the turn its walk goes on before.
@@ -23,6 +23,25 @@ center).
 Nothing is sent before the hub's `history.start`. The owner of what a machine sends is the person who added the machine,
 never anything a frame says. `HUB_HISTORY=off` switches it off: the hub subscribes to nothing and the workspace asks the
 home machine, as before.
+
+## A machine the hub only observes
+
+A machine run by a closed cluster is linked to the hub as an observer and keeps handing its chats to the cluster. The
+operator hands them to the hub as well with `AGENT_HUB_HISTORY=on` in the agent's environment (HRN-1034). Without the
+variable nothing changes: the observe link offers no `history` and answers `history.start` as unsupported. The kill
+switch turns it off like the rest of the link.
+
+The hub's copy is a second consumer of the runtime's replica, and the two never share a thing (a replica has state: a
+cursor, an ack and a baseline per channel, and a new `start` throws that state away). The agent runs a replica of its own
+for the hub, on its own socket to the runtime (`/api/v2/replica` serves every connection apart, each with its own
+`hello` and chat list), and its frames go to the hub link only. The cluster's `v2.start`, `v2.ack` and its stream are
+never touched by the hub's `history.start`, `history.ack`, a hole in the hub's channel or a hub link that went away,
+and the other way round. The cost is a second reader on the runtime: its events are published once more, and the hub's
+backfill reads the pages of the chats again at the backfill's pace.
+
+The hub takes it as from any machine with the feature: the owner is the person who added the machine, and the chats are
+read as those of a machine of theirs (`GET history/conversations`), though the machine itself «only observes» and
+does not open.
 
 ## Secrets
 
