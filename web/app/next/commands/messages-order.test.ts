@@ -83,7 +83,7 @@ describe('the messages of one chat leave the page in the order they were written
     });
     const a = sendMessage(m, { conversationId: CONV, text: 'слишком длинное' });
     const b = sendMessage(m, { conversationId: CONV, text: 'обычное' });
-    await settle();
+    await vi.advanceTimersByTimeAsync(50);
     await settle();
     expect(msg(a).state.k).toBe('failed');
     expect(msg(b)).toMatchObject({ rev: 1, state: { k: 'queued' } });

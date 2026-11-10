@@ -206,8 +206,7 @@ function submit(clientId: ClientId): void {
 }
 
 /** The page's own message in submitting that was not taken back: what submit may send. */
-const isSendable = (m: MessageView): boolean =>
-  m.rev === 0 && m.state.k === 'submitting' && !m.cancelling;
+const isSendable = (m: MessageView): boolean => m.rev === 0 && m.state.k === 'submitting' && !m.cancelling;
 
 async function dispatch(clientId: ClientId): Promise<void> {
   const m = messagesStore.get(clientId);
@@ -249,8 +248,12 @@ async function dispatch(clientId: ClientId): Promise<void> {
 function advance(machine: MachineId, conv: ConvId): void {
   const next = nextUnsent(machine, conv);
   if (!next || inFlight.has(next.clientId) || resendTimers.has(next.clientId)) return;
-  // Its term counts from its turn, not from when it was written.
-  moveLocally(next.clientId, (v) => ({ state: { k: 'submitting' }, wait: submitWait(v.machineId) }));
+  // Its terms count from its turn, not from when it was written: the wait the person sees, and the moment the page
+  // would ask the runtime where an unanswered message is.
+  messagesStore.patch(
+    next.clientId,
+    (v) => v && { ...v, wait: submitWait(v.machineId), stateAt: machineNow(v.machineId) },
+  );
   submit(next.clientId);
 }
 

@@ -145,13 +145,15 @@ describe('the page asks the runtime where a late message is', () => {
 
   it('a message that waits for an earlier one of its chat to be answered was not sent yet: nobody asks where it is', async () => {
     const { rt, m } = await openChat();
-    rt.hang = true;
+    rt.gatewayErrors = 999;
     const first = sendMessage(m, { conversationId: CONV, text: 'первое' });
     const second = sendMessage(m, { conversationId: CONV, text: 'второе' });
     await vi.advanceTimersByTimeAsync(STATUS_EVERY_MS + 5000);
-    // The first got no answer and was asked about; the second, behind it, was not — and is not «unconfirmed».
+    // The first got no answer for 30 s and was asked about. The second waited behind it all that time: it was not
+    // asked about, and its own 30 s count from its turn — it is not «unconfirmed» the moment its first try fails.
     expect(rt.statusAsks.flat()).toContain(first);
     expect(rt.statusAsks.flat()).not.toContain(second);
+    expect(msg(first).state).toMatchObject({ k: 'failed', code: 'unconfirmed' });
     expect(msg(second).state.k).toBe('submitting');
   });
 
