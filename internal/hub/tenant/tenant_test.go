@@ -51,7 +51,7 @@ func person(id string) *auth.Principal {
 }
 
 // call sends a request for the space through a guard of the level and says what came of it.
-func call(t *testing.T, a fakeAuth, level Level, spaceID string) (called *Ctx, fromCtx *Ctx, err error, sp *fakeSpaces) {
+func call(t *testing.T, a fakeAuth, level Level, spaceID string) (called *Ctx, fromCtx *Ctx, sp *fakeSpaces, err error) {
 	t.Helper()
 	sp = &fakeSpaces{}
 	g := Guard{Auth: a, Spaces: sp}
@@ -64,7 +64,7 @@ func call(t *testing.T, a fakeAuth, level Level, spaceID string) (called *Ctx, f
 		})(w, r)
 	}))
 	mux.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/spaces/"+spaceID+"/thing", nil))
-	return called, fromCtx, err, sp
+	return called, fromCtx, sp, err
 }
 
 func TestGuardLetsInOnlyThoseWithAPlaceInTheSpace(t *testing.T) {
@@ -88,7 +88,7 @@ func TestGuardLetsInOnlyThoseWithAPlaceInTheSpace(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			called, fromCtx, err, _ := call(t, c.a, c.level, c.space)
+			called, fromCtx, _, err := call(t, c.a, c.level, c.space)
 			if !errors.Is(err, c.wantErr) {
 				t.Fatalf("error %v, want %v", err, c.wantErr)
 			}
@@ -109,7 +109,7 @@ func TestGuardLetsInOnlyThoseWithAPlaceInTheSpace(t *testing.T) {
 }
 
 func TestGuardAsksNothingOfTheSpacesBeforeASession(t *testing.T) {
-	_, _, _, sp := call(t, fakeAuth{}, Owner, "s1")
+	_, _, sp, _ := call(t, fakeAuth{}, Owner, "s1")
 	if len(sp.asked) != 0 {
 		t.Errorf("the spaces were asked without a session: %v", sp.asked)
 	}
