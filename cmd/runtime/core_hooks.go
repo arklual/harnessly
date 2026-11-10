@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agents/codex"
 	"github.com/ly-solutions/harnessly/internal/coreapi"
 	"github.com/ly-solutions/harnessly/internal/gate"
+	"github.com/ly-solutions/harnessly/internal/hookspool"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/nodejson"
 	"github.com/ly-solutions/harnessly/internal/proc"
@@ -188,6 +190,49 @@ func (c *core) resumeAgents() map[string]coreapi.Agent {
 
 // newHookAPI builds the route configuration over the core; the token check and the API refusal come from main.
 func (c *core) newHookAPI() *coreapi.Config {
+	api := c.hookAPI()
+	api.Spool = &hookspool.Queue{Path: filepath.Join(c.cfg.DataDir, hookspool.File), Apply: api.ApplyClaudeHook, Ready: c.hooksReady}
+	return api
+}
+
+// hooksReady: a hook's event reaches both the keeper and the conversations. Until then the events of the spool wait.
+func (c *core) hooksReady() bool {
+	if c.manager() == nil {
+		return false
+	}
+	if c.v2d == nil || !v2Enabled() {
+		return true
+	}
+	v := c.v2.Load()
+	return v != nil && v.ready.Load()
+}
+
+// hookSpoolEvery is how often the spool is looked at for events whose delivery did not reach the runtime; the first
+// look, at the start, is tried this often until events can be applied.
+const (
+	hookSpoolEvery = 5 * time.Second
+	hookSpoolStart = 250 * time.Millisecond
+)
+
+// runHookSpool applies the events the hooks wrote while the runtime was away, then the ones a delivery lost.
+func (c *core) runHookSpool(ctx context.Context) {
+	wait := hookSpoolStart
+	for {
+		if c.hooksReady() {
+			if n := c.api.Spool.Drain(); n > 0 {
+				agent.Log("info", "core: hook events taken from the spool", agent.F{K: "count", V: n})
+			}
+			wait = hookSpoolEvery
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
+}
+
+func (c *core) hookAPI() *coreapi.Config {
 	return &coreapi.Config{
 		Keeper: keeperRef{c},
 		Access: c.access,
