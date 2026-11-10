@@ -394,6 +394,24 @@ func (c *conv) flush(now time.Time, force bool) {
 
 // --- the automaton ---
 
+// setState is the one place the agent state of a conversation changes. The change takes the record's next revision,
+// and the conversation's own channel learns of it at once with that revision and the runtime's epoch; the convs
+// channel names the same revision when its coalesced event goes. A page that reads both keeps the later of the two.
+func (c *conv) setState(st wire.AgentState) {
+	c.rec.State = st
+	c.rec.Rev++
+	c.stateGen++
+	c.stateDirty, c.dirty = true, true
+	if c.deletedAt == 0 {
+		c.emit(wire.QueueChangedEv{Queue: c.box.Queue(), Agent: c.stamp()})
+	}
+}
+
+// stamp is the agent state as the conversation's channel carries it: the state and the version it stands at.
+func (c *conv) stamp() *wire.AgentStamp {
+	return &wire.AgentStamp{State: c.rec.State, Rev: c.rec.Rev, Epoch: c.d.epoch}
+}
+
 func (c *conv) input(in agentstate.Input, now time.Time) {
 	if in.At == 0 {
 		in.At = ms(now)
@@ -401,13 +419,10 @@ func (c *conv) input(in agentstate.Input, now time.Time) {
 	before := c.rec.State
 	st, effects := agentstate.Next(before, in)
 	if !reflect.DeepEqual(st, before) {
-		c.rec.State = st
+		c.setState(st)
 		if st.K != wire.StateUnknown {
 			c.stoppedAtRestart = false
 		}
-		c.rec.Rev++
-		c.stateGen++
-		c.stateDirty, c.dirty = true, true
 		if st.K != wire.StateWorking || before.K != wire.StateWorking || st.Compacting != before.Compacting {
 			c.quietSince = time.Time{}
 		}
@@ -1785,7 +1800,8 @@ func (c *conv) snapshot(now time.Time) wire.ConvSnapshot {
 	c.bgOpened = true
 	ts, es, before := c.fd.Snapshot(snapshotTurns)
 	return wire.ConvSnapshot{Turns: ts, Entries: es, BeforeTurnID: before, Queue: c.box.Queue(), Messages: c.box.Messages(now),
-		Questions: c.questions(), Permissions: c.permissions(), Background: c.background(), Shots: slices.Clone(c.shots), Pictures: slices.Clone(c.pics.list), Now: c.nowVal}
+		Questions: c.questions(), Permissions: c.permissions(), Background: c.background(), Shots: slices.Clone(c.shots), Pictures: slices.Clone(c.pics.list), Now: c.nowVal,
+		Agent: c.stamp()}
 }
 
 func itoa(n int64) string {

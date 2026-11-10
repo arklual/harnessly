@@ -654,6 +654,9 @@ func (s ConvSnapshot) Validate() error {
 	if s.Now != nil {
 		errs = append(errs, under("now", s.Now.Validate()))
 	}
+	if s.Agent != nil {
+		errs = append(errs, under("agent", s.Agent.Validate()))
+	}
 	return errors.Join(errs...)
 }
 
@@ -895,7 +898,17 @@ func (e QuotaExhaustedEv) Validate() error {
 	return err
 }
 
-func (e QueueChangedEv) Validate() error { return under("queue", e.Queue.Validate()) }
+func (e QueueChangedEv) Validate() error {
+	errs := []error{under("queue", e.Queue.Validate())}
+	if e.Agent != nil {
+		errs = append(errs, under("agent", e.Agent.Validate()))
+	}
+	return errors.Join(errs...)
+}
+
+func (a AgentStamp) Validate() error {
+	return errors.Join(under("state", a.State.Validate()), positive("rev", a.Rev), need("epoch", a.Epoch))
+}
 
 func (e PromptStateEv) Validate() error {
 	return errors.Join(need("clientId", e.ClientID), under("state", e.State.Validate()), positive("rev", e.Rev))

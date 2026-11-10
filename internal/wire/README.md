@@ -773,3 +773,11 @@ event (`prompt_state`, `message_upsert`); the page never decides that a message 
     and extends the agent's wait to 120 s from now; `done` and `failed` end the action with `text`. A chat has one action
     in flight, and at most 120 a minute. Both are same-origin only. A runtime that serves it leaves `PaneAct` set; without
     it the route is a 404.
+69. **One agent state for both channels.** A conversation's agent state changes in one place of the runtime, and every
+    change takes the record's next `rev`. `convs` names it as before (`conversation_state`, or the record itself).
+    `conv:<id>` carries it too, as `agent: {state, rev, epoch}`: on `queue_changed` at every change (the channel has no
+    event of its own for the state, and a page that does not read the field takes the event as the queue it holds) and
+    on the snapshot. `rev` is the record's revision the state stands at and `epoch` the runtime's, so the two channels
+    count alike: within an epoch the page keeps the state of the higher rev, whichever channel brought it, and a stamp
+    of another epoch than the welcome's is not applied. A stamp never moves the rev the page holds the record at: the
+    record's other fields come only by `convs`. A runtime that sends no `agent` is read as before.

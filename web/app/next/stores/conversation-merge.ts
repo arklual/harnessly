@@ -6,10 +6,15 @@
 // rev wins, and another epoch (a runtime that started over counts from 1 again) wins whatever the revs. The copy and
 // the browser's cache carry no version the machine would recognise, so the machine's word always replaces them; the
 // copy replaces the machine's word only when it knows of later activity, and the cache only fills what is missing.
+//
+// The agent state of a record has two ways in: the convs channel (with the record, at the record's rev) and the
+// conversation's own channel (a stamp: the state, the rev it stands at, the epoch). Both count in the record's revs, so
+// the record keeps the later of the two and every reader of the list, the tab and the feed sees one state. A stamp
+// never moves the record's rev: the record's other fields still wait for their own word of the convs channel.
 
 import { batch } from '@/next/core/store';
 import { conversationsStore } from '@/next/stores/conversations';
-import type { ConvId, Conversation, MachineId } from '@/next/protocol/v2';
+import type { AgentStamp, ConvId, Conversation, MachineId } from '@/next/protocol/v2';
 
 export const SOURCE = {
   /** An event of the machine's convs channel. */
@@ -73,11 +78,56 @@ function store(c: Conversation, from: Origin): Conversation {
   return c;
 }
 
+// The stamp a stored record's state came by, while it is later than the record's own rev. Keyed by the stored object,
+// like the origins.
+const stamps = new WeakMap<Conversation, AgentStamp>();
+// The stamps of chats the list does not hold yet (a feed opened before the list came): the record takes its own when
+// it enters.
+const early = new Map<ConvId, AgentStamp>();
+
+/** The version the record's agent state stands at: its stamp's, or the record's own. */
+export function stateVersionOf(c: Conversation): { epoch: string | null; rev: number } {
+  const stamp = stamps.get(c);
+  return stamp ? { epoch: stamp.epoch, rev: stamp.rev } : { epoch: originOf(c).epoch, rev: c.rev };
+}
+
+/** A record of the machine at `next.rev` keeps the state of a stamp that is later in the same epoch. */
+function withLaterState(next: Conversation, stamp: AgentStamp | undefined, from: Origin): Conversation {
+  if (!stamp || !isMachine(from) || stamp.epoch !== from.epoch || stamp.rev <= next.rev) return next;
+  const kept = { ...next, state: stamp.state };
+  stamps.set(kept, stamp);
+  return kept;
+}
+
 /** Brings a whole record. Returns the record the list holds afterwards: this one, or the one that stood. */
 export function mergeConversation(next: Conversation, from: Origin): Conversation {
   const have = conversationsStore.get(next.id);
   if (have && !supersedes(have, next, from)) return have;
-  return store(next, from);
+  const stamp = have ? stamps.get(have) : early.get(next.id);
+  early.delete(next.id);
+  return store(withLaterState(next, stamp, from), from);
+}
+
+/**
+ * Brings the agent state of the conversation's own channel. The rule is the record's: in the epoch the state stands
+ * in, only a later rev replaces it; a state that is not the machine's (the copy's, the cache's, the page's own look)
+ * or of another epoch gives way at any rev. The caller has checked that the stamp is of the machine's present epoch.
+ */
+export function mergeAgentState(id: ConvId, stamp: AgentStamp): void {
+  const have = conversationsStore.get(id);
+  if (!have) {
+    const held = early.get(id);
+    if (!held || held.epoch !== stamp.epoch || stamp.rev > held.rev) early.set(id, stamp);
+    return;
+  }
+  const origin = originOf(have);
+  const prior = stamps.get(have);
+  const machines = prior !== undefined || (isMachine(origin) && !origin.veiled);
+  const version = stateVersionOf(have);
+  if (machines && version.epoch === stamp.epoch && stamp.rev <= version.rev) return;
+  const next = { ...have, state: stamp.state };
+  stamps.set(next, stamp);
+  store(next, origin);
 }
 
 /** Brings an event that changes some fields of a record at a rev; a chat the list does not hold stays absent. */
@@ -89,7 +139,7 @@ export function mergeConversationFields(
 ): void {
   const have = conversationsStore.get(id);
   if (!have || !supersedes(have, { rev, lastActivityAt: have.lastActivityAt }, from)) return;
-  store({ ...have, ...fields(have), rev }, from);
+  store(withLaterState({ ...have, ...fields(have), rev }, stamps.get(have), from), from);
 }
 
 /**
@@ -100,7 +150,10 @@ export function amendConversation(id: ConvId, fn: (have: Conversation) => Conver
   const have = conversationsStore.get(id);
   if (!have) return;
   const next = fn(have);
-  if (next !== have) store(next, originOf(have));
+  if (next === have) return;
+  const stamp = stamps.get(have);
+  if (stamp && next.state === have.state) stamps.set(next, stamp);
+  store(next, originOf(have));
 }
 
 /** Draws the page's own look over a record (see `Origin.veiled`); `look` returns the record itself if it has it. */
@@ -114,6 +167,7 @@ export function veilConversation(id: ConvId, look: (have: Conversation) => Conve
 }
 
 export function removeConversation(id: ConvId): void {
+  early.delete(id);
   conversationsStore.delete(id);
 }
 

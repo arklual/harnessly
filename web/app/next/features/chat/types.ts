@@ -257,6 +257,11 @@ export interface TurnItem {
   answer: SayEntry | null;
   now: Now | null;
   wait: TurnWait;
+  /**
+   * The turn is still live in the feed, but the chat's state says the agent is out of any turn: its live work is not
+   * drawn, the end of the turn is on its way. Absent for any other turn.
+   */
+  settled?: boolean;
   /** What went with a stop or a failure, e.g. «the question was withdrawn». */
   endNote: string | null;
   /** The prompt is a message the runtime sent to go on by itself; absent for any other turn. */
