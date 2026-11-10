@@ -9,6 +9,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/msgindex"
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
 	"github.com/ly-solutions/harnessly/internal/shots"
+	"github.com/ly-solutions/harnessly/internal/transcriptindex"
 	"github.com/ly-solutions/harnessly/internal/typist"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -242,6 +243,9 @@ type Deps struct {
 	Background Background
 	// Meta reads the effort and the goal off a Claude transcript; nil knows none.
 	Meta *sessionmeta.Reader
+	// Transcripts reads what a Claude transcript gains once for the feed and the transcript's other readers; nil has
+	// the feed read its transcript itself.
+	Transcripts *transcriptindex.Index
 	// Titler names a conversation from its first message and the agent's first answer, for an agent that wrote no title
 	// of its own (Codex, or Claude before it did); nil never names one, and the first message stays the title.
 	Titler func(p wire.Provider, firstMessage, firstAnswer string) (string, error)

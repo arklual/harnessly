@@ -38,6 +38,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/terminal"
 	"github.com/ly-solutions/harnessly/internal/timeline"
 	"github.com/ly-solutions/harnessly/internal/tmux"
+	"github.com/ly-solutions/harnessly/internal/transcriptindex"
 	"github.com/ly-solutions/harnessly/internal/vault"
 )
 
@@ -96,7 +97,9 @@ type core struct {
 	history   *history.Store
 	limits    *limits.Cache
 	bg        *background.Reader
-	claude    *claude.Detector
+	// transcripts reads what a transcript gains once for all its readers; nil when switched off.
+	transcripts *transcriptindex.Index
+	claude      *claude.Detector
 	// intents are what agents asked their right panes; panel and vault carry commands to the person's pages.
 	intents *paneintents.Store
 	panel   *panel.Bridge
@@ -132,11 +135,13 @@ type core struct {
 }
 
 func newCore(cfg coreConfig) *core {
+	transcripts := newTranscriptIndex()
 	c := &core{cfg: cfg, statusHub: sockets.NewHub(), sync: &sockets.SyncServer{Hub: sockets.NewHub()},
-		history: &history.Store{File: filepath.Join(cfg.DataDir, "session-history.json")},
-		limits:  &limits.Cache{File: filepath.Join(cfg.DataDir, "rate-limits.json")},
-		bg:      &background.Reader{UID: os.Getuid()},
-		claude:  claude.NewDetector(cfg.Home)}
+		history:     &history.Store{File: filepath.Join(cfg.DataDir, "session-history.json")},
+		limits:      &limits.Cache{File: filepath.Join(cfg.DataDir, "rate-limits.json")},
+		bg:          &background.Reader{UID: os.Getuid(), Index: transcripts},
+		transcripts: transcripts,
+		claude:      claude.NewDetector(cfg.Home)}
 	c.store = state.New(state.Config{DataDir: cfg.DataDir, Tmux: state.FromTmux(cfg.Tmux), Broadcast: syncBroadcaster{c.sync},
 		Reconciler: reconciler{c}, Prompts: layoutPrompts{c}, AgentTokenHeader: cfg.AgentHeader, MetaKey: cfg.MetaKey, Home: cfg.Home})
 	publish := func(e *jsvalue.Object) { c.sync.Broadcast(e) }

@@ -8,11 +8,13 @@ package feed
 
 import (
 	"math"
+	"runtime"
 	"slices"
 
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/screen"
 	"github.com/ly-solutions/harnessly/internal/transcript"
+	"github.com/ly-solutions/harnessly/internal/transcriptindex"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -47,15 +49,21 @@ type seated interface {
 
 // ClaudeSource reads a Claude Code transcript.
 type ClaudeSource struct {
-	Path    string
+	Path string
+	// Index, when set, reads what the transcript gains for the source and for the transcript's other readers at once;
+	// nil has the source read the file itself.
+	Index   *transcriptindex.Index
 	offset  int64
 	pending string
 	carry   transcript.Carry
+	// q is the source's place in the index; nil until the first Since.
+	q *transcriptindex.Queue
 }
 
 func (s *ClaudeSource) Tail(max int) transcript.Chunk {
 	c := transcript.ReadTail(s.Path, max)
 	s.offset, s.pending, s.carry = c.FileSize, "", c.Carry
+	s.seat()
 	return c
 }
 
@@ -66,6 +74,7 @@ func (s *ClaudeSource) Before(beforeByte int64, max int) transcript.Chunk {
 func (s *ClaudeSource) TailWindow(window int64, max int) transcript.Chunk {
 	c := transcript.ReadTailBytes(s.Path, window, max)
 	s.offset, s.pending, s.carry = c.FileSize, "", c.Carry
+	s.seat()
 	return c
 }
 
@@ -79,12 +88,68 @@ func (s *ClaudeSource) AtRest() bool { return s.pending == "" && !s.carry.Open()
 // Seat makes Since go on from offset with nothing held.
 func (s *ClaudeSource) Seat(offset int64) {
 	s.offset, s.pending, s.carry = offset, "", transcript.Carry{}
+	s.seat()
 }
 
 func (s *ClaudeSource) Since() transcript.Incremental {
+	if inc, ok := s.sinceIndexed(); ok {
+		return inc
+	}
 	inc := transcript.ParseIncrementalCarry(s.Path, s.offset, s.pending, s.carry)
 	s.offset, s.pending, s.carry = inc.NewOffset, inc.PendingBuffer, inc.Carry
+	s.seat()
 	return inc
+}
+
+// sinceIndexed is Since off the index: the whole lines the transcript gained after the source's place, read once for
+// all of the transcript's readers. false leaves the read to the source: it has no place in the index yet, it holds
+// the start of a line, the index lost it, or the file ends in a line still being written (which a read of the file
+// may take whole).
+func (s *ClaudeSource) sinceIndexed() (transcript.Incremental, bool) {
+	if s.Index == nil || s.pending != "" || s.q == nil {
+		return transcript.Incremental{}, false
+	}
+	data, from, partial, st := s.q.Take()
+	if st != transcriptindex.Fresh || len(data) > 0 && from != s.offset {
+		return transcript.Incremental{}, false
+	}
+	if len(data) == 0 {
+		if partial {
+			return transcript.Incremental{}, false
+		}
+		return transcript.Incremental{NewEntries: []*jsvalue.Object{}, NewOffset: s.offset, Carry: s.carry}, true
+	}
+	inc := transcript.ParseAppended(data, s.offset, s.carry)
+	if inc.NewOffset == s.offset {
+		// The lines cannot be read, by a read of the file either: the source stays where it is, as it does without
+		// the index, and reads the file itself when the transcript grows again.
+		return inc, true
+	}
+	s.offset, s.carry = inc.NewOffset, inc.Carry
+	return inc, true
+}
+
+// seat tells the index where the source stands after a read of its own. A source that holds the start of a line has
+// no place to give: it reads by itself until the line is whole.
+func (s *ClaudeSource) seat() {
+	if s.Index == nil || s.pending != "" {
+		return
+	}
+	if s.q == nil {
+		s.q = s.Index.Queue(s.Path, "feed", 0)
+		// A source dropped without Close lets go of the transcript all the same.
+		runtime.AddCleanup(s, func(q *transcriptindex.Queue) { q.Close() }, s.q)
+	}
+	s.q.Seat(s.offset)
+}
+
+// Close lets go of the source's place in the index: the transcript is not read for it any more. A later read of the
+// source takes a place again.
+func (s *ClaudeSource) Close() {
+	if s.q != nil {
+		s.q.Close()
+		s.q = nil
+	}
 }
 
 // CodexSource reads a Codex transcript.
@@ -323,6 +388,14 @@ func (f *Feed) PendingTool() (wire.Entry, bool) {
 		}
 	}
 	return wire.Entry{}, false
+}
+
+// Close lets go of what the feed's source holds outside the feed (its place in the transcript index). The feed stays
+// usable: its next read takes a place again.
+func (f *Feed) Close() {
+	if c, ok := f.src.(interface{ Close() }); ok {
+		c.Close()
+	}
 }
 
 // Size is how far the transcript is read: an entry written after it is newer than anything the feed has.

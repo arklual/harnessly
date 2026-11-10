@@ -286,7 +286,7 @@ func (c *conv) openFeed() {
 	case c.rec.Provider == wire.ProviderCodex:
 		src = &feed.CodexSource{Path: c.rec.TranscriptPath}
 	default:
-		src = &feed.ClaudeSource{Path: c.rec.TranscriptPath}
+		src = &feed.ClaudeSource{Path: c.rec.TranscriptPath, Index: c.d.Transcripts}
 	}
 	c.fd = feed.New(c.rec.ID, c.rec.Provider, src)
 	if c.onProfile() {
