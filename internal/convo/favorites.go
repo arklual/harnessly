@@ -96,7 +96,7 @@ func (r *Runtime) favGroup(cmd wire.Command) wire.CmdResult {
 // favPlace pins the conversation when it is not pinned (the actor does, as conversation.pin does) and puts it in its
 // place in the layout. When the second step cannot go (the group is gone) the conversation stays pinned, ungrouped.
 func (r *Runtime) favPlace(m wire.FavPlaceCmd) wire.CmdResult {
-	if r.actor(m.ID) == nil {
+	if !r.Has(m.ID) {
 		return wire.Refused(wire.RefuseNotFound)
 	}
 	if m.GroupID != nil {

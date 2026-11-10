@@ -227,8 +227,9 @@ type conv struct {
 	mark, markConvs int64
 	seq, seqConvs   int64
 
-	// spawn runs work off the actor and gives its result back on it.
+	// spawn runs work off the actor and gives its result back on it; jobs counts the work that has not come back.
 	spawn func(work func() any, done func(any))
+	jobs  int
 }
 
 // gate is an open or recent question or permission.

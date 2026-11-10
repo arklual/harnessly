@@ -38,6 +38,31 @@ type Probe struct {
 	HandOver bool
 }
 
+// SessionForgetter is a Machine that keeps something of every session it was asked about (the last probe, a capture
+// of a tall dialog). ForgetScreen drops what it kept of the screen of a session whose terminal ended; ForgetSession
+// drops everything, for a session nobody will look at again.
+type SessionForgetter interface {
+	ForgetScreen(session string)
+	ForgetSession(session string)
+}
+
+// TranscriptForgetter is a Background that keeps a place in every transcript it read: Forget drops the one of a
+// conversation that is deleted or whose actor was let go.
+type TranscriptForgetter interface {
+	Forget(c wire.Conversation)
+}
+
+// ChannelForgetter is a Publisher that keeps something for every channel: Forget drops a conversation's channel no
+// page holds, and says whether it is gone.
+type ChannelForgetter interface {
+	Forget(ch wire.Channel) bool
+}
+
+// SeqTeller is a Publisher that tells a channel's last seq.
+type SeqTeller interface {
+	Seq(ch wire.Channel) int64
+}
+
 // Profiles knows the backend profiles: another vendor's models behind an agent CLI. A conversation runs on one from its
 // start to its end; the profile is on its record as Model.Profile.
 type Profiles interface {

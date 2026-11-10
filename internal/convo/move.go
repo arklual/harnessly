@@ -135,7 +135,7 @@ func (r *Runtime) MoveOpen(in MoveOpen) (string, wire.RefuseCode) {
 
 // MoveDelete removes a conversation a move made and then undid; it is idempotent and takes nothing else.
 func (r *Runtime) MoveDelete(id string) {
-	if r.actor(id) == nil {
+	if !r.Has(id) {
 		return
 	}
 	force := true
@@ -145,8 +145,8 @@ func (r *Runtime) MoveDelete(id string) {
 // MoveIDs are the conversations of the runtime, read without waking any (the resume snapshots look at them, HRN-1040).
 func (r *Runtime) MoveIDs() []string {
 	var out []string
-	for _, a := range r.all() {
-		if v := a.last.Load(); v != nil && !v.deleted {
+	for _, v := range r.views() {
+		if !v.deleted {
 			out = append(out, v.rec.ID)
 		}
 	}

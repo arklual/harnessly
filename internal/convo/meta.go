@@ -56,6 +56,10 @@ func (c *conv) watchMeta(now time.Time) {
 		return out
 	}, func(r any) {
 		c.metaReading = false
+		if c.deletedAt != 0 {
+			c.forget(false) // the read began before the conversation was deleted and left its cursors behind
+			return
+		}
 		got, _ := r.(metaRead)
 		c.metaStamp = got.stamp
 		if got.same {

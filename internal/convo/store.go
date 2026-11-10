@@ -279,6 +279,26 @@ func (s *Store) saveConv(f convFile) error {
 	return s.write(path, raw)
 }
 
+// loadConv reads one conversation as the store last took it: the state its writer still holds, or the file.
+func (s *Store) loadConv(id string) (convFile, error) {
+	path := s.convPath(id)
+	s.mu.Lock()
+	raw := s.queued[path]
+	if raw == nil && s.writingPath == path {
+		raw = s.writingRaw
+	}
+	s.mu.Unlock()
+	var f convFile
+	if raw != nil {
+		if err := json.Unmarshal(raw, &f); err != nil {
+			return f, &os.PathError{Op: "decode", Path: path, Err: err}
+		}
+		return f, nil
+	}
+	err := readJSON(path, &f)
+	return f, err
+}
+
 // sweepTemps removes the temporary files a write that was killed left beside the store's files: only the store's
 // own (.<file>.json.<digits>, as writeRaw names them) and only those older than tempKept, so a write of a runtime
 // that is still going is never touched. It returns how many went.

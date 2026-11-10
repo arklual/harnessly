@@ -18,7 +18,16 @@ type autoOpenPublisher struct {
 	browser *agentbrowser.ProfileAccess
 }
 
-var _ convo.Publisher = autoOpenPublisher{}
+var (
+	_ convo.Publisher        = autoOpenPublisher{}
+	_ convo.ChannelForgetter = autoOpenPublisher{}
+	_ convo.SeqTeller        = autoOpenPublisher{}
+)
+
+// Forget and Seq are the hub's: a deleted conversation's channel is dropped, a conversation that gets its actor back
+// goes on from its channel's seq.
+func (p autoOpenPublisher) Forget(ch wire.Channel) bool { return p.hub.Forget(ch) }
+func (p autoOpenPublisher) Seq(ch wire.Channel) int64   { return p.hub.Seq(ch) }
 
 func (p autoOpenPublisher) Publish(ch wire.Channel, e wire.Event) int64 {
 	if p.browser != nil {
