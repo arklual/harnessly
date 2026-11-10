@@ -50,6 +50,11 @@ func (t storeTarget) HasBlob(ctx context.Context, kind, sha string) (bool, error
 	return ok, moveErr(err)
 }
 
+func (t storeTarget) MissingBlobs(ctx context.Context, kind string, shas []string) (map[string]bool, error) {
+	missing, err := t.l.Client(kind).MissingBlobs(ctx, shas)
+	return missing, moveErr(err)
+}
+
 func (t storeTarget) PutBlob(ctx context.Context, kind, sha string, data []byte) error {
 	return moveErr(t.l.Client(kind).PutBlob(ctx, sha, data))
 }
