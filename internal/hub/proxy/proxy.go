@@ -179,6 +179,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	s.mountWorkspace(mux)
 	if s.slotKeyed() {
 		mux.Handle("POST /api/preview/slot-open", s.auth.Require(s.slotOpen))
+		mux.Handle("GET /api/admin/preview-slot-hosts", s.auth.Require(s.slotHosts))
 	}
 }
 
