@@ -296,6 +296,13 @@ export const closeTab = (state: ITabsState, id: string): ITabsState => {
   return { tabs, active: next.id };
 };
 
+/**
+ * What ⌘W does: while the window shows anything but a lone start page it closes the active tab (the last one turns
+ * into the start page); with only the start page left there is nothing of ours to close, so the window goes.
+ */
+export const closeKeyClosesWindow = (state: ITabsState): boolean =>
+  state.tabs.length === 1 && activeTab(state).path === HOME_PATH;
+
 /** Every tab but this one goes. */
 export const closeOtherTabs = (state: ITabsState, id: string): ITabsState => {
   const kept = state.tabs.find((tab) => tab.id === id);
