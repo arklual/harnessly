@@ -225,6 +225,10 @@ const DesignlySiteBody = ({
   const [waitedKey, setWaitedKey] = useState<string | null>(null);
   /** The opening whose page frames were loaded once more after an entering frame that came late. */
   const [refreshedKey, setRefreshedKey] = useState<string | null>(null);
+  /** The opening whose page frame met the slot's refusal (the gateway's 401 page tells the page above). */
+  const [refusedKey, setRefusedKey] = useState<string | null>(null);
+  /** The openings of a page (port and reload) already opened anew after a refusal: one more try each, never a loop. */
+  const refusalReopens = useRef(new Set<string>());
   const [attempt, setAttempt] = useState(0);
   // The library has no such project: for a person the gateway turns away that is the card, otherwise the way back.
   const [missing, setMissing] = useState(false);
@@ -419,10 +423,38 @@ const DesignlySiteBody = ({
   const lateKey = opened !== null && !entering && waited && refreshedKey !== opened.key ? opened.key : null;
   useEffect(() => {
     if (lateKey === null) return;
-    const timer = window.setTimeout(() => setRefreshedKey(lateKey), 0);
+    const timer = window.setTimeout(() => {
+      setRefreshedKey(lateKey);
+      setRefusedKey(null);
+    }, 0);
     return () => window.clearTimeout(timer);
   }, [lateKey]);
-  const mayShow = opened !== null && (!entering || waited) && lateKey === null;
+  // A page frame that went on before the entry met the slot's «Откройте превью»: on a loaded machine the entry's
+  // redirect to the design server takes longer than the wait. The refusal is not shown: the frames wait for the entry
+  // behind the loader and load again after it (lateKey). A refusal after the entry means the cookie never came: the slot
+  // is opened anew with a fresh ticket, once per page opening.
+  const slotOriginNow = opened?.origin ?? null;
+  const openedKey = opened?.key ?? null;
+  useEffect(() => {
+    if (slotOriginNow === null || openedKey === null) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== slotOriginNow) return;
+      const said = (event.data as { hlViewError?: { kind?: unknown; status?: unknown } } | null)?.hlViewError;
+      if (said?.kind === 'refused' && said.status === 401) setRefusedKey(openedKey);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [slotOriginNow, openedKey]);
+  const refused = opened !== null && refusedKey === opened.key;
+  const reopenBase = `${port}|${reloadKey}`;
+  const refusedAfterEntry = refused && !entering && lateKey === null;
+  useEffect(() => {
+    if (!refusedAfterEntry || refusalReopens.current.has(reopenBase)) return;
+    refusalReopens.current.add(reopenBase);
+    const timer = window.setTimeout(() => setReopen((n) => n + 1), 0);
+    return () => window.clearTimeout(timer);
+  }, [refusedAfterEntry, reopenBase]);
+  const mayShow = opened !== null && (!entering || (waited && !refused)) && lateKey === null;
   const plainSrc =
     mayShow && opened.origin !== null && path !== null ? slotBoardHref(opened.origin, id, path) : null;
   const src = mayShow ? plainSrc : null;
@@ -924,7 +956,7 @@ const DesignlySiteBody = ({
       onGo: navigate,
       src,
       frameSrc: (page: string) =>
-        opened !== null && opened.origin !== null ? slotBoardHref(opened.origin, id, page) : null,
+        mayShow && opened.origin !== null ? slotBoardHref(opened.origin, id, page) : null,
       slotError,
       onReload: () => setReloadKey((n) => n + 1),
       stage: viewing ? undefined : stage,
@@ -957,7 +989,11 @@ const DesignlySiteBody = ({
           title=""
           aria-hidden="true"
           tabIndex={-1}
-          onLoad={() => setEnteredKey(opened.key)}
+          onLoad={() => {
+            setEnteredKey(opened.key);
+            // A refusal met before the entry is answered by the frames' reload after it, not by another opening.
+            setRefusedKey((was) => (was === opened.key && waitedKey !== opened.key ? null : was));
+          }}
         />
       )}
       <SinopiaStage
