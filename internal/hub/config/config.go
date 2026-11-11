@@ -268,6 +268,10 @@ type Config struct {
 	// first pair, boards need the second; either may be missing and the page then says which one.
 	ArtifactsURL, ArtifactsToken string
 	BoardsURL, BoardsToken       string
+	// DocsLegacyHosts (HUB_DOCS_LEGACY_HOSTS, comma separated hosts) are the old addresses of documents, /a/<slug>: the hub
+	// answers them with a permanent redirect to the document's page, where the sign-in and the document's access decide.
+	// Empty: none.
+	DocsLegacyHosts []string
 	// ArtifactsAccessToken (HUB_ARTIFACTS_ACCESS_TOKEN) is the documents service's secret for asking the hub what a
 	// person may do with documents (POST <platform api>/docs/_rights); empty: the route is not there.
 	ArtifactsAccessToken string
@@ -481,6 +485,17 @@ func hostName(host string) string {
 		h = h[:i]
 	}
 	return h
+}
+
+// IsDocsLegacyHost says whether host is one of the old document addresses (HUB_DOCS_LEGACY_HOSTS).
+func (c *Config) IsDocsLegacyHost(host string) bool {
+	h := hostName(host)
+	for _, l := range c.DocsLegacyHosts {
+		if l == h {
+			return true
+		}
+	}
+	return false
 }
 
 // MachineIDFromHost reads the machine id out of a request host of the form <id>.<runtime domain>[:port]; "" when the
@@ -747,6 +762,14 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	c.ArtifactsURL, c.ArtifactsToken = strings.TrimRight(get("HUB_ARTIFACTS_URL"), "/"), get("HUB_ARTIFACTS_TOKEN")
 	c.BoardsURL, c.BoardsToken = strings.TrimRight(get("HUB_BOARDS_URL"), "/"), get("HUB_BOARDS_TOKEN")
 	c.ArtifactsAccessToken = get("HUB_ARTIFACTS_ACCESS_TOKEN")
+	for _, h := range strings.FieldsFunc(strings.ToLower(get("HUB_DOCS_LEGACY_HOSTS")), func(r rune) bool { return r == ',' || r == ' ' }) {
+		h = strings.Trim(h, ".")
+		if !domainName.MatchString(h) {
+			bad("HUB_DOCS_LEGACY_HOSTS: %q is not a host name", h)
+			continue
+		}
+		c.DocsLegacyHosts = append(c.DocsLegacyHosts, h)
+	}
 	for _, u := range []struct{ name, v string }{{"HUB_ARTIFACTS_URL", c.ArtifactsURL}, {"HUB_BOARDS_URL", c.BoardsURL}} {
 		if u.v != "" && !strings.HasPrefix(u.v, "http://") && !strings.HasPrefix(u.v, "https://") {
 			bad("%s must be an http(s) address", u.name)

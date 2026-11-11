@@ -110,6 +110,7 @@ var Flags = []Flag{
 	{Name: "HUB_BOARDS_TOKEN", Owner: "docs"},
 	{Name: "HUB_BOARDS_URL", Owner: "docs"},
 	{Name: "HUB_DOCS", Owner: "docs", Temporary: true, RemoveAfter: "2027-03-01"},
+	{Name: "HUB_DOCS_LEGACY_HOSTS", Owner: "docs"},
 	{Name: "HUB_ENV_FEATURES", Owner: "environment", Temporary: true, RemoveAfter: "2027-03-01"},
 	{Name: "HUB_ENV_RECOMMENDED", Owner: "environment"},
 	{Name: "HUB_HISTORY", Owner: "history", Temporary: true, RemoveAfter: "2027-03-01"},
