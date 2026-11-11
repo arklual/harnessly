@@ -408,7 +408,7 @@ func New(o Options) (*Hub, error) {
 		Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Limiter: o.Limiter, Log: log, Now: o.Now,
 		OnRevoked: func(machineID string) { px.Forget(machineID) }, Usage: usageSink, Budget: budgetSink, Env: envSink,
 		Provider: prov, Features: machineFeatures, Publisher: o.Publisher, Design: h.Design, Docs: h.Docs, Automations: h.Automations,
-		History: historySink, Switches: h.Switches,
+		History: historySink, Switches: h.Switches, Notice: noticeOf(o.Mailer),
 	})
 	h.Analytics.UseMachines(h.Machines)
 	h.Analytics.UseEvents(h.OrgEvents)
@@ -901,4 +901,16 @@ func (h *Hub) efficiencyCollector() *efficiency.Collector {
 		return nil
 	}
 	return &efficiency.Collector{Store: h.db.S(), Code: gl, Log: h.log, Now: time.Now}
+}
+
+// noticeOf is the mailer's short notices as a function; nil when the mailer sends none.
+func noticeOf(m any) func(ctx context.Context, to, subject, body, link string) error {
+	n, ok := m.(mail.Noticer)
+	if !ok {
+		return nil
+	}
+	return func(ctx context.Context, to, subject, body, link string) error {
+		_, err := n.SendNotice(ctx, to, subject, body, link)
+		return err
+	}
 }

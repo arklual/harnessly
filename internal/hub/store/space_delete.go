@@ -120,6 +120,7 @@ var SpaceCascade = []SpaceCascadeStep{
 	{"ingest_cursors", byMachine},
 	{"rollout_switches", byMachine},
 	{"machine_access", byMachine},
+	{"machine_debug_openings", byMachine},
 	{"machine_budgets", byMachine},
 	{"machine_cards", byMachine},
 	{"machine_env", byMachine},
