@@ -51,7 +51,12 @@ describe('hl.workflow and hl.files.upload', () => {
     expect(await hl.workflow.get()).toEqual(state);
     expect(workflow).toHaveBeenLastCalledWith('get');
     await hl.workflow.move('review', { version: 2, hash: 'h', note: 'готово' });
-    expect(workflow).toHaveBeenLastCalledWith('move', { to: 'review', version: 2, hash: 'h', note: 'готово' });
+    expect(workflow).toHaveBeenLastCalledWith('move', {
+      to: 'review',
+      version: 2,
+      hash: 'h',
+      note: 'готово',
+    });
     expect(hl.refused(await hl.workflow.move('review', { version: 0 }))).toBe(true);
   });
 

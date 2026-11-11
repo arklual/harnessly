@@ -963,7 +963,10 @@ export class AppBridge {
       case 'harnessly/workflow.move': {
         const version = p.version;
         if (version !== undefined && (!Number.isSafeInteger(version) || (version as number) < 1))
-          throw new BridgeError('invalid_params', 'version is the number of the version the view saw, 1 or more');
+          throw new BridgeError(
+            'invalid_params',
+            'version is the number of the version the view saw, 1 or more',
+          );
         return this.need('workflow')('move', {
           to: str('to', 32),
           ...(version === undefined ? {} : { version: version as number }),

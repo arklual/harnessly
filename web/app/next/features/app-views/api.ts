@@ -438,9 +438,18 @@ export const callStorage = async (m: MachineId, call: IStorageCall): Promise<unk
 };
 
 /** hl.files.upload: a file the person gave the view, into the chat's workspace: {path, size}. */
-export const callUpload = async (m: MachineId, session: string, path: string, data: string): Promise<unknown> => {
+export const callUpload = async (
+  m: MachineId,
+  session: string,
+  path: string,
+  data: string,
+): Promise<unknown> => {
   try {
-    return await runtimeJson<unknown>(m, platformPath('/apps/files/upload'), postJson({ session, path, data }));
+    return await runtimeJson<unknown>(
+      m,
+      platformPath('/apps/files/upload'),
+      postJson({ session, path, data }),
+    );
   } catch (e) {
     throw asBridgeError(e);
   }

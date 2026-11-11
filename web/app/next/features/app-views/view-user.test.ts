@@ -8,7 +8,10 @@ describe('viewUser: hl.context.user (HRN-1152)', () => {
   });
 
   it('names the person by name, else by e-mail', () => {
-    expect(viewUser({ name: 'Анна', email: 'a@example.org' }, false, false)).toEqual({ name: 'Анна', role: 'member' });
+    expect(viewUser({ name: 'Анна', email: 'a@example.org' }, false, false)).toEqual({
+      name: 'Анна',
+      role: 'member',
+    });
     expect(viewUser({ name: '  ', email: 'a@example.org' }, false, false)?.name).toBe('a@example.org');
   });
 
