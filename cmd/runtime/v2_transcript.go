@@ -9,9 +9,8 @@ import (
 )
 
 // A chat finds its agent's transcript itself: every hook of its agent names the agent's session, and the session's
-// file is found by that id (a Codex hook names the file too). The tab keeper's view (syncOnce) stays as the way a
-// chat whose hooks name no session learns of its transcript, and as the only way while the chats' sessions are left
-// to the tabs' keepers.
+// file is found by that id (a Codex hook names the file too). The tab keeper's view (syncOnce) is the way only while
+// the chats' sessions are left to the tabs' keepers (LegacyLife).
 
 // followSession is follow for a hook that names its tmux session only.
 func (v *v2Live) followSession(session, agentSession, transcript string) {

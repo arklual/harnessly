@@ -185,7 +185,9 @@ func newV2Live(d deps, c *core) *v2Live {
 	}
 	moveStore := openMoveStore(d)
 	titler := newV2Titler(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG"), agentEnvDir(d.DataDir))
-	v.rt = convo.New(convo.Deps{Moves: moveStore, Index: index, Digest: digest, ExportDir: filepath.Join(d.DataDir, "v2", "chat-exports"), AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter, Input: codexInputOf(c), Handoffs: handoffs,
+	var noticesRT atomic.Pointer[convo.Runtime]
+	notices := newChatNotices(c, &noticesRT)
+	v.rt = convo.New(convo.Deps{Notify: notices.notice, Moves: moveStore, Index: index, Digest: digest, ExportDir: filepath.Join(d.DataDir, "v2", "chat-exports"), AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter, Input: codexInputOf(c), Handoffs: handoffs,
 		Uploads: v2Uploads{uploads}, Refs: v2Refs{v}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg, flows: &workflows.Reader{}}, Meta: &sessionmeta.Reader{Index: c.transcripts}, Transcripts: c.transcripts, Shots: &shots.Reader{Index: c.transcripts}, PictureRoots: []string{shots.ScratchRoot(), uploadsDir(d), uploads.Dir, imagesDir(d), codexImagesDir(d)}, Titler: titler.Title, Summarizer: newV2Summarizer(titler, filepath.Join(d.DataDir, "v2", "turn-summaries")).Summarize, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot,
 		Terminals: terminals, IdleStop: func() time.Duration { return runtimeSettings.RuntimeSettings().IdleStop.After() },
 		IdleFloor: idleFloor, MemoryShort: memoryShort, PressureStop: pressureFloor, LegacyLife: !sessionOwnerOn(os.Getenv),
@@ -204,6 +206,7 @@ func newV2Live(d deps, c *core) *v2Live {
 		LimitReset: func(p wire.Provider, now time.Time) wire.Ms {
 			return wire.Ms(limits.ExhaustedReset(c.limits.Read()[string(p)], float64(now.Unix())) * 1000)
 		}})
+	noticesRT.Store(v.rt)
 	if c.agents != nil && c.agents.codexInput != nil {
 		c.agents.codexInput.rt.Store(v.rt)
 	}
@@ -594,8 +597,8 @@ const syncEvery = 30 * time.Second
 // syncSettle lets a burst of hooks that asked for a pass settle into one.
 const syncSettle = 300 * time.Millisecond
 
-// syncLoop attaches each conversation to the transcript and agent session the keeper found for its tab, and takes
-// over tabs that appeared in the Legacy pages. Its own goroutine: the keeper's lock is held by the Legacy side for as
+// syncLoop attaches each conversation whose session is still the tabs' keeper's (LegacyLife) to the transcript and
+// agent session the keeper found for its tab, and takes over tabs that appeared in the Legacy pages. Its own goroutine: the keeper's lock is held by the Legacy side for as
 // long as that side wants.
 func (v *v2Live) syncLoop(ctx context.Context) {
 	syncPasses(ctx, v.kick, syncEvery, syncSettle, v.syncOnce)
@@ -634,6 +637,11 @@ func (v *v2Live) syncOnce() {
 		id := v.rt.ConvOfSession(s.TmuxSession)
 		if id == "" {
 			unknown = true
+			continue
+		}
+		if v.rt.OwnsSession(s.TmuxSession) {
+			// A chat that owns its session follows its agent's transcript off the hooks itself (follow), and the
+			// keeper finds none for it any more.
 			continue
 		}
 		now := attachedAs{s.Transcript, s.AgentSessionID}
