@@ -23,7 +23,7 @@ func TestLooksSecret(t *testing.T) {
 		}
 	}
 	for _, s := range []string{
-		"Куда выкатить сборку 482?", "https://gitlab.ticksly.ru/harnessly/harnessly/-/merge_requests/80",
+		"Куда выкатить сборку 482?", "https://gitlab.example.com/acme/app/-/merge_requests/80",
 		"commit 571ea1e1c0ffee5d0e2b4b8a9f3e1d2c3b4a5f6e", "123e4567-e89b-12d3-a456-426614174000", "skip-this-step",
 		"Покажи зимой тоже", "orders_2023_backup_table_name",
 	} {
