@@ -416,6 +416,19 @@ variables.
   `::1`) and only a port a process of that console listens on; once per console; the console belongs to the first
   signed-in person who opened it, anyone else is refused (403); the address is never logged and the listener's answer
   isn't sent back, only its status.
+  **The guided sign-in page (GitHub #69).** The console page opens as a sign-in view, not a terminal: the account and the
+  machine it signs in on, one **Open sign-in page** action (the first `https` address the CLI printed), and where the
+  attempt stands: *preparing*, *waiting for the browser*, *verifying*, *connected*, *failed*, *expired* or *cancelled*,
+  with the time left. The terminal (output, input, keys) is under **Troubleshooting**; it opens by itself when the
+  sign-in waits on no loopback port (it may want a code typed) or has failed. When a console process listens on a
+  loopback port, a collapsed section explains why the browser ends on a page that does not load and takes the pasted
+  address, with the limits above. **Connected** is shown only after the machine agent's own status check of the account
+  (never for the callback's delivery): the agent tells the runtime the state with `POST /api/agent/console-state`
+  (`{"tabId","state","provider","label","expiresAt"}`, machine agent only; states only, never what the CLI printed) and
+  the runtime answers whether the person cancelled. **Cancel** (`POST /api/console/<id>/cancel`, the console's owner
+  only) closes that console's terminal, and the CLI process and listener with it; no other console is touched, and
+  an attempt that ended in a state stays in it (a cancelled one never turns into connected). A sign-in that outlives its
+  timeout ends as expired and its terminal is closed.
 - <a id="cli-sign-in"></a>**Other CLIs (GitHub #58).** A machine signs in more CLIs than the agents the same console
   way. They are described in `cli-logins.json` of the agent's data folder, or in the file `AGENT_CLI_LOGINS_FILE`
   names; an organization's extension pack writes it, and the agent reads it on each use (no restart, no hub setting):
