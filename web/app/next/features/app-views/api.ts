@@ -15,6 +15,7 @@ import {
   BridgeError,
   isBridgeCode,
   readSignIn,
+  type IWorkflowMove,
   type TBridgeCode,
   type TFilesOp,
   type TGitOp,
@@ -431,6 +432,38 @@ export const callStorage = async (m: MachineId, call: IStorageCall): Promise<unk
     if (call.op === 'get') return { value: r.value ?? null, version: r.version ?? 0 };
     if (call.op === 'set') return { version: r.version ?? 0 };
     return undefined;
+  } catch (e) {
+    throw asBridgeError(e);
+  }
+};
+
+/** hl.files.upload: a file the person gave the view, into the chat's workspace: {path, size}. */
+export const callUpload = async (
+  m: MachineId,
+  session: string,
+  path: string,
+  data: string,
+): Promise<unknown> => {
+  try {
+    return await runtimeJson<unknown>(
+      m,
+      platformPath('/apps/files/upload'),
+      postJson({ session, path, data }),
+    );
+  } catch (e) {
+    throw asBridgeError(e);
+  }
+};
+
+/** hl.workflow.get|move: the status of the view's document (routes_apps_workflow.go); the state comes back as is. */
+export const callWorkflow = async (
+  m: MachineId,
+  session: string,
+  op: 'get' | 'move',
+  move?: IWorkflowMove,
+): Promise<unknown> => {
+  try {
+    return await runtimeJson<unknown>(m, platformPath('/apps/workflow'), postJson({ session, op, ...move }));
   } catch (e) {
     throw asBridgeError(e);
   }

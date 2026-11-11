@@ -63,7 +63,7 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `storage` | low | Keep data of the app per chat, per document and per person. | `harnessly/storage.delete`, `harnessly/storage.get`, `harnessly/storage.keys`, `harnessly/storage.set` |
 | `storage.space.write` | medium | Write the storage area shared by the whole space. | — |
 | `files.read:<mask>` | medium | Read workspace files matching the mask. | `harnessly/files.list`, `harnessly/files.read`, `harnessly/files.search` |
-| `files.write:<mask>` | medium | Write workspace files matching the mask. | `harnessly/files.write` |
+| `files.write:<mask>` | medium | Write workspace files matching the mask. | `harnessly/files.upload`, `harnessly/files.write` |
 | `files.watch` | medium | Hear which files under the files.read masks change (hl.files.watch); the names, not the contents. | `harnessly/files.unwatch`, `harnessly/files.watch` |
 | `git.read` | medium | See git status, diffs and history of the chat's folder (secret files left out). | `harnessly/git.diff`, `harnessly/git.log`, `harnessly/git.status` |
 | `events:<kind>` | medium | Hear what happens in the chat: turn (the agent's turn ended), tool (the agent called a tool), message (a message came). | `harnessly/events.subscribe` |
@@ -115,6 +115,8 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `harnessly/storage.delete` | `storage` | `hl.storage.<scope>.delete(key)` | Remove a key. |
 | `harnessly/storage.keys` | `storage` | `hl.storage.<scope>.keys()` | The keys of an area. |
 | `harnessly/settings.get` | — | `hl.settings.get()` | The app's settings as the person saved them. |
+| `harnessly/workflow.get` | — | `hl.workflow.get()` | The status of the view's document by the manifest's workflow: its version, status, the moves this person may make and the journal. |
+| `harnessly/workflow.move` | — | `hl.workflow.move(to, {version, hash, note})` | Move the document's current version to another status; the host checks the move and the person's project role, and refuses a version that is not the current one as conflict. |
 | `harnessly/notify` | `notify` | `hl.notify(text)` | A notification to the person. |
 | `harnessly/notice.ask` | `notices` | `hl.notice.ask(spec)` | Ask the person in the smart notice and wait: a choice, a confirm, a short field, code cells or a view of its own (spec.kind). {status: answered\|dismissed\|timeout\|muted, value}. Never a password, key or sign-in: refused as no-secrets. |
 | `harnessly/notice.show` | `notices` | `hl.notice.show(spec)` | Show a status or a progress in the smart notice without waiting: {id}. |
@@ -126,6 +128,7 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `harnessly/files.search` | `files.read` | `hl.files.search(text, {glob, case, limit})` | Lines that hold a text in the files the app may read; with a glob alone, the files by name. |
 | `harnessly/files.watch` | `files.watch` | `hl.files.watch(onChange)` | Start hearing which files under the masks change: harnessly/notifications/files-changed {paths}. |
 | `harnessly/files.unwatch` | `files.watch` | `the function hl.files.watch returns` | Stop hearing file changes. |
+| `harnessly/files.upload` | `files.write` | `hl.files.upload(file, path)` | Put a file the person gave the view (hl.files.choose or a drop on hl.files.dropZone) into the chat's workspace, inside the app's write masks: {path, size}. Up to 4 MB. |
 | `harnessly/files.pick` | — | `hl.files.pick({accept})` | The person picks a file of the chat's folder in the host's dialog; the view gets its path and text once, no mask needed. null when the person closes it. |
 | `harnessly/git.status` | `git.read` | `hl.git.status()` | The branch and the changed files of the chat's folder. |
 | `harnessly/git.diff` | `git.read` | `hl.git.diff({path, staged, ref})` | The unified diff of the chat's folder or a path in it. |

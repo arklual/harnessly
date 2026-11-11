@@ -105,13 +105,16 @@ in the pages above.
 
 | Thing | State |
 | --- | --- |
-| Manifest `backend.url`, `when`, `storage`, `activation.template`, `views[].height` | Checked, unused |
+| Manifest `backend.url`, `storage`, `activation.template`, `views[].height` | Checked, unused |
+| Manifest `when` | Refused: a condition is set on tool rules by the document's status, `agent.tools.when` ([Statuses](04-sinopia.md#statuses-of-a-document)) |
 | `activation.on`: `manual` | Checked, turns nothing on (`view` is refused). `document`, `always`, `command:/x` and `openView` act |
 | `agent.skills`, `agent.flow`, `agent.exclusive` | Checked, unused. Claude Code loads all of `skills/` whatever the list says |
 | `agent.context` | Items with `mode: on-activation` are sent (see [Agents](05-agents.md#context-the-app-hands-the-agent)); `on-demand` is checked, not used |
 | Events `tool-result`, `tool-input` | Not sent by the page: the event never comes. The `data` event comes to a chat view shown as a widget |
 | `hl.flow.*`, `hl.data.*` | Removed from the SDK: a call rejects with `invalid_params` |
 | `hl.sinopia.render()` | `host_unavailable` |
-| Permissions `ai`, `users.read` | Accepted, no call needs them. `hl.context.user` is always `null` |
+| A tab of the app pinned in the pane beside its document, `sinopia.kinds[].extends` (a document of the app in Sinopia's own editor) | Not built: a document of an app's type opens in the app's editor view, and the view draws its status block itself with `hl.workflow` |
+| A link to the decision on a version, notifications of a move | Not built: read the journal from `hl.workflow.get()` |
+| Permission `users.read` | Accepted, no call needs it |
 | A server process run by the host | Does not exist. See [Backend](03-backend.md) |
 | Apps in Codex chats | Refused (`unsupported`). A Codex agent can still write and check an app |

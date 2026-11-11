@@ -17,6 +17,8 @@ import {
   callNotice,
   callSinopia,
   callStorage,
+  callUpload,
+  callWorkflow,
   callTool,
   APP_STATE,
   createViewSession,
@@ -27,6 +29,7 @@ import {
 import { watchChatEvents } from '@/next/features/app-views/chat-events';
 import { subscribeFileChanges } from '@/next/features/app-views/file-events';
 import { askFile } from '@/next/features/app-views/file-pick';
+import { useMe } from '@/next/stores/me';
 import {
   AppBridge,
   BridgeError,
@@ -34,6 +37,7 @@ import {
   type IBridgeLogEntry,
   type IViewContext,
   type TTarget,
+  viewUser,
 } from '@/next/features/app-views/bridge';
 import AppFail from '@/next/features/app-views/app-fail';
 import { logCall, logKey } from '@/next/features/app-views/bridge-log';
@@ -213,6 +217,8 @@ const AppFrame = ({
   inChat = false,
 }: IAppFrameProps) => {
   const { resolvedTheme } = useTheme();
+  const meState = useMe();
+  const person = meState.k === 'ready' ? meState.me : null;
   const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
   const [opened, setOpened] = useState<IOpened | null>(null);
   const [height, setHeight] = useState(MIN_HEIGHT * 3);
@@ -401,11 +407,11 @@ const AppFrame = ({
       theme: viewTheme(resolvedTheme === 'dark' ? 'dark' : 'light'),
       locale: locale(),
       chat: chat ? { id: chat } : null,
-      user: null,
+      user: viewUser(person, doc !== undefined, readOnly),
       ...(readOnly ? { readOnly } : {}),
       ...(data === undefined ? {} : { data }),
     }),
-    [app.id, app.version, target, view.id, resolvedTheme, chat, data, readOnly],
+    [app.id, app.version, target, view.id, resolvedTheme, chat, data, readOnly, person, doc],
   );
   const latest = useRef({ context, onBridgeCall, onSinopiaCall });
   useEffect(() => {
@@ -546,6 +552,14 @@ const AppFrame = ({
       settings: () => {
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
         return callSettings(machine, session);
+      },
+      upload: (path, data) => {
+        if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
+        return callUpload(machine, session, path, data);
+      },
+      workflow: (op, move) => {
+        if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
+        return callWorkflow(machine, session, op, move);
       },
       notice: (op, params) => {
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');

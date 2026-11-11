@@ -196,6 +196,10 @@ func (l *Launcher) ClaudeFor(conversation string, ids []string, settingsPath str
 		if err := writeGrant(sealDir, ids, conversation); err != nil {
 			return out, fmt.Errorf("the apps' grant: %w", err)
 		}
+		// The status of the documents the chat works on, for the rules by status (chatstatus.go).
+		if err := writeChatStatus(sealDir, l.Registry.ChatStatuses(conversation)); err != nil {
+			return out, fmt.Errorf("the documents' status: %w", err)
+		}
 		// The pane's shell names the tab's tmux session before the wall: inside it the tmux server is out of reach
 		// (a window it opened would run outside the wall), and the hooks and the CLI take the session from here.
 		out.Env = l.agentEnv(file)

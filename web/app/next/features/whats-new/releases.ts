@@ -13,12 +13,20 @@ export interface IRelease {
 
 export const RELEASES = [
   {
-    id: '2026-11-11b',
+    id: '2026-11-11t',
     items: [
       { key: 'reviewScreen', icon: 'git-compare' },
       { key: 'chatWork', icon: 'git-branch' },
       { key: 'homePane', icon: 'layers' },
       { key: 'noWaitMachine', icon: 'server' },
+      { key: 'favoritesStill', icon: 'pin' },
+    ],
+  },
+  {
+    id: '2026-11-11s',
+    items: [
+      { key: 'noteCard', icon: 'square-dashed-mouse-pointer' },
+      { key: 'modePill', icon: 'pencil' },
     ],
   },
   {

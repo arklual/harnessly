@@ -61,12 +61,37 @@ export interface HarnesslyContext {
   theme: { mode: 'light' | 'dark'; tokens: Record<string, string> };
   locale: string;
   chat: { id: string } | null;
-  /** The name and role the host shows; not a proof of identity. */
-  user: { name: string; role: string } | null;
+  /**
+   * The person the host shows (their name, else their e-mail) and their role where the view stands: in a document `edit`,
+   * or `view` when it may only be read; elsewhere `member`. Null while nobody is known. Shown, not a proof of identity:
+   * what must be checked the host checks (`hl.workflow.move` checks the project role).
+   */
+  user: { name: string; role: 'edit' | 'view' | 'member' } | null;
   /** True when the document the view is shown in may only be read: draw it, offer no edit (the host refuses writes to it). */
   readOnly?: boolean;
   /** For a card: the data the tool returned. */
   data?: unknown;
+}
+
+export interface WorkflowStatus {
+  id: string;
+  title: string;
+  /** The document may change in this status (the version follows); otherwise a change starts the next version. */
+  edit?: boolean;
+  tone?: 'neutral' | 'info' | 'warning' | 'success' | 'danger';
+}
+
+export interface WorkflowState {
+  version: number;
+  hash: string;
+  status: WorkflowStatus;
+  statuses: WorkflowStatus[];
+  /** The moves from the current status; `allowed` says whether this person's role makes it. */
+  moves: { to: string; title: string; role: 'view' | 'comment' | 'edit' | 'manage' | 'owner'; allowed: boolean }[];
+  /** The person's role in the project. */
+  role: '' | 'view' | 'comment' | 'edit' | 'manage' | 'owner';
+  journal: { at: number; who?: string; from?: string; to: string; version: number; hash: string; note?: string }[];
+  versions: { n: number; hash: string; status: string }[];
 }
 
 export interface ChatMessage {
@@ -457,6 +482,17 @@ export interface Harnessly {
   storage: Record<StorageScope, StorageArea>;
   /** The values the person saved in the app's settings form (the manifest's `settings` schema), over its defaults. */
   settings: { get(): Promise<Record<string, unknown>> };
+  /**
+   * The status of the document the view is shown in, by the manifest's `workflow` (statuses and the moves between them,
+   * each with the least project role that makes it). The host keeps the status and its journal and checks every move.
+   * A status belongs to a version (number and hash of the content): a change of a version whose status has no `edit`
+   * starts the next version in the first status. No right needed; a view bound to no document is refused.
+   */
+  workflow: {
+    get(): Promise<WorkflowState>;
+    /** Moves the current version to `to`; `version`/`hash` are the version the view saw (refused as conflict when stale). */
+    move(to: string, options?: { version?: number; hash?: string; note?: string }): Promise<WorkflowState>;
+  };
   /** Files of the chat's workspace; needs `files.read:<mask>` / `files.write:<mask>`. Paths are relative to the workspace. */
   files: {
     read(path: string): Promise<string>;
@@ -469,6 +505,15 @@ export interface Harnessly {
     watch(onChange: (paths: string[]) => void): Promise<() => Promise<void>>;
     /** The person picks a file of the chat's folder in the host's dialog; null when they close it. No right needed. */
     pick(options?: { accept?: string[] }): Promise<{ path: string; text: string } | null>;
+    /**
+     * Puts a file the person gave the view (from `choose`, a drop on `dropZone`, or the view's own `<input type=file>`)
+     * into the chat's workspace at `path` (default `uploads/<name>`), inside the app's `files.write:<mask>`. Up to 4 MB.
+     */
+    upload(file: Blob | File, path?: string): Promise<{ path: string; size: number }>;
+    /** Asks the person for files from their computer; call it from a click. [] when they cancel. No right needed. */
+    choose(options?: { accept?: string[]; multiple?: boolean }): Promise<File[]>;
+    /** Lets the person drop files on an element (`data-drop="over"` while they hover it). Gives the function that stops it. */
+    dropZone(element: HTMLElement, onFiles: (files: File[]) => void): () => void;
   };
   /** The repository of the chat's folder, read only; needs `git.read`. Secret files are left out. */
   git: {

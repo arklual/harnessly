@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -733,7 +734,7 @@ func (c *cli) appGuard(policyPath string, codexInput bool) error {
 			"Ask the person to turn the apps off and on again.")
 	}
 	v, reason := snap.Decide(apps.Call{Tool: call.Tool, Input: call.Input, Cwd: call.Cwd,
-		Root: os.Getenv("CLAUDE_PROJECT_DIR")})
+		Root: os.Getenv("CLAUDE_PROJECT_DIR"), Status: c.chatStatus()})
 	switch v.Decision {
 	case apps.DecideDeny:
 		reason = guardMark(snap, v) + reason
@@ -757,6 +758,16 @@ func (c *cli) appGuard(policyPath string, codexInput bool) error {
 		}
 	}
 	return nil
+}
+
+// chatStatus is the status of the chat's documents by app, from the launch's folder (the folder of its token file),
+// which the agent cannot write: the rules of agent.tools.when hold by it. None when the launch has no such folder.
+func (c *cli) chatStatus() map[string][]string {
+	tokenFile := strings.TrimSpace(c.env.Getenv("HARNESSLY_CLI_TOKEN_FILE"))
+	if tokenFile == "" {
+		return nil
+	}
+	return apps.ReadChatStatus(filepath.Join(filepath.Dir(tokenFile), apps.ChatStatusFile))
 }
 
 // askHooks asks the runtime for the word of the views that hear the agent's calls, when an app of the snapshot has a
@@ -853,6 +864,7 @@ func (c *cli) appGuardCodex(in io.Reader, policyPath string) error {
 	default:
 		var v apps.Verdict
 		var tool string
+		snap.Status = c.chatStatus()
 		out, v, tool = snap.CodexJudge(raw)
 		if v.App != "" {
 			// The answer is out first: the journal is a courtesy and must not hold the call.

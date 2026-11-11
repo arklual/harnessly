@@ -92,6 +92,8 @@ type Manifest struct {
 	Backend     *Backend        `json:"backend,omitempty"`
 	// Budget is what the app may spend a day through `ai` and `agents.run` (spend.go).
 	Budget *Budget `json:"budget,omitempty"`
+	// Workflow is the statuses of the app's documents and the moves between them (workflow.go).
+	Workflow *Workflow `json:"workflow,omitempty"`
 	// Delivery, Points and Aliases are the host's own apps' (builtin.go): an installed app is a package and has none.
 	Delivery string      `json:"delivery,omitempty"`
 	Points   []PointDecl `json:"points,omitempty"`
@@ -160,6 +162,17 @@ type ContextItem struct {
 
 // ToolPolicy is checked deny → confirm → allow.
 type ToolPolicy struct {
+	Allow   []string `json:"allow,omitempty"`
+	Deny    []string `json:"deny,omitempty"`
+	Confirm []string `json:"confirm,omitempty"`
+	// When are rules that hold only while the document the chat works on is in one of the statuses (workflow.go); they
+	// join the rules above, and the most specific rule decides as ever.
+	When []ToolWhen `json:"when,omitempty"`
+}
+
+// ToolWhen is a set of rules for some statuses of the app's workflow.
+type ToolWhen struct {
+	Status  []string `json:"status"`
 	Allow   []string `json:"allow,omitempty"`
 	Deny    []string `json:"deny,omitempty"`
 	Confirm []string `json:"confirm,omitempty"`
@@ -412,7 +425,7 @@ func (m *Manifest) Check() Problems {
 		notYet("icon")
 	}
 	if m.When != "" {
-		notYet("when")
+		add("when", "not supported: a condition is set on tool rules by the document's status, agent.tools.when")
 	}
 	if len(m.Storage) > 0 {
 		notYet("storage")
@@ -420,6 +433,7 @@ func (m *Manifest) Check() Problems {
 	if m.Backend != nil {
 		notYet("backend")
 	}
+	m.checkWorkflow(add)
 	switch m.Trust {
 	case TrustDeclarative, TrustSandboxed, TrustTrusted:
 	case "":
