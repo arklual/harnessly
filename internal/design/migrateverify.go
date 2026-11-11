@@ -49,6 +49,8 @@ const compareSameWorld = `(() => {
 type chromeComparer struct {
 	l       *Library
 	dir     string
+	realDir string
+	prefix  string
 	b       *browser
 	session string
 	ln      net.Listener
@@ -72,7 +74,15 @@ func (l *Library) newChromeComparer(dir string) (*chromeComparer, error) {
 		return nil, err
 	}
 	c.ln = ln
-	c.base = "http://" + ln.Addr().String() + "/"
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		_ = ln.Close()
+		return nil, err
+	}
+	c.realDir = real
+	// Only this browser knows the address: the server answers under a random prefix.
+	c.prefix = "/" + randomHex(16) + "/"
+	c.base = "http://" + ln.Addr().String() + c.prefix
 	c.srv = &http.Server{Handler: http.HandlerFunc(c.serve), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = c.srv.Serve(ln) }()
 	b, err := l.launchBrowser(bin)
@@ -108,7 +118,11 @@ func (l *Library) newChromeComparer(dir string) (*chromeComparer, error) {
 }
 
 func (c *chromeComparer) serve(w http.ResponseWriter, r *http.Request) {
-	rel := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+	if !strings.HasPrefix(r.URL.Path, c.prefix) {
+		http.NotFound(w, r)
+		return
+	}
+	rel := strings.TrimPrefix(path.Clean("/"+strings.TrimPrefix(r.URL.Path, c.prefix)), "/")
 	c.mu.Lock()
 	body, over := c.overlay[rel]
 	c.mu.Unlock()
@@ -118,9 +132,14 @@ func (c *chromeComparer) serve(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(body)
 		return
 	}
-	file := filepath.Join(c.dir, filepath.FromSlash(rel))
+	// Only the project's own files: a symbolic link that leads out of it is not followed.
+	file, err := filepath.EvalSymlinks(filepath.Join(c.realDir, filepath.FromSlash(rel)))
+	if err != nil || !insideProject(c.realDir, file) {
+		http.NotFound(w, r)
+		return
+	}
 	st, err := os.Stat(file)
-	if err != nil || st.IsDir() {
+	if err != nil || !st.Mode().IsRegular() {
 		http.NotFound(w, r)
 		return
 	}

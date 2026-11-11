@@ -206,6 +206,12 @@ func (l *Library) migrateBoard(project, dir, board string, opt TSXMigrateOptions
 	if _, err := os.Stat(filepath.Join(l.tsxMigrationDir(project), board)); err == nil {
 		return keep("meta/%s/%s already exists: an earlier migration of this board was not rolled back", tsxMigrationDir, board)
 	}
+	if why := plainDirs(dir, pagesDirname, pagesDirname+"/"+boardEngineDir); why != "" {
+		return keep("%s", why)
+	}
+	if why := plainDirs(l.ArtifactDir(project), MetaDirname, MetaDirname+"/"+tsxMigrationDir); why != "" {
+		return keep("%s", why)
+	}
 	if err := os.MkdirAll(filepath.Join(pagesDir, boardEngineDir), 0o755); err != nil {
 		bm.Status, bm.Reason = "error", err.Error()
 		return bm
@@ -370,10 +376,27 @@ func (l *Library) MigrateToBoard(project string, opt TSXMigrateOptions) (*TSXMig
 			rep.Boards = append(rep.Boards, bm)
 			continue
 		}
+		// The record names only the files a migration of this board writes: anything else is not removed.
+		expected := map[string]bool{board: true, pagesDirname + "/" + name + pageSrcExt: true,
+			pagesDirname + "/" + name + pageFixtureEx + ".ts": true, pagesDirname + "/" + name + pageFrameExt: true}
 		var changed []string
 		files := make([]string, 0, len(rec.Files))
+		foreign := ""
 		for f := range rec.Files {
+			if !expected[f] {
+				foreign = f
+			}
 			files = append(files, f)
+		}
+		why := plainDirs(dir, pagesDirname)
+		if foreign != "" {
+			why = "the record in meta/" + tsxMigrationDir + " names a file a migration does not write: " + foreign
+		}
+		if why != "" {
+			bm.Status, bm.Reason = "error", why
+			rep.Kept++
+			rep.Boards = append(rep.Boards, bm)
+			continue
 		}
 		sort.Strings(files)
 		for _, f := range files {
@@ -421,6 +444,21 @@ func (l *Library) MigrateToBoard(project string, opt TSXMigrateOptions) (*TSXMig
 		l.dropBoardEngineIfUnused(dir)
 	}
 	return rep, nil
+}
+
+// plainDirs says why a migration must not write under these folders of base: one of them is a symbolic link (or not
+// a folder). "" when each is a plain folder or not there yet.
+func plainDirs(base string, rels ...string) string {
+	for _, rel := range rels {
+		st, err := os.Lstat(filepath.Join(base, filepath.FromSlash(rel)))
+		if err != nil {
+			continue
+		}
+		if st.Mode()&os.ModeSymlink != 0 || !st.IsDir() {
+			return rel + " is a symbolic link or not a folder: nothing is written through it"
+		}
+	}
+	return ""
 }
 
 // dropBoardEngineIfUnused removes pages/board-engine when no page imports it any more and it is as written.

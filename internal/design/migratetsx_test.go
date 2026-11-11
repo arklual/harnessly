@@ -267,3 +267,41 @@ func TestMigrateToTSXAndBackGivesTheBoardByteForByte(t *testing.T) {
 		}
 	}
 }
+
+func TestMigrationWritesAndRemovesOnlyItsOwnFiles(t *testing.T) {
+	l, lib, project := tsxRig(t)
+	// pages/ that leads out of the project: the board stays.
+	outside := filepath.Join(filepath.Dir(lib), "outside")
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(project, "pages")); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := l.MigrateToTSX("x", TSXMigrateOptions{Compare: &fakeCompare{}})
+	if err != nil || rep.Done != 0 || !strings.Contains(rep.Boards[1].Reason, "symbolic link") {
+		t.Fatalf("pages/ is a link: %v %+v", err, rep)
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Fatalf("written through the link: %v", entries)
+	}
+	if err := os.Remove(filepath.Join(project, "pages")); err != nil {
+		t.Fatal(err)
+	}
+	if rep, err = l.MigrateToTSX("x", TSXMigrateOptions{Compare: &fakeCompare{}}); err != nil || rep.Done != 1 {
+		t.Fatalf("migrate: %v %+v", err, rep)
+	}
+	// A record that names another file: the rollback removes nothing.
+	keep := filepath.Join(project, "keep.txt")
+	writeFile(t, keep, "mine\n")
+	recFile := filepath.Join(l.tsxMigrationDir("x"), "Заказы — список.json")
+	rec := readFileT(t, recFile)
+	writeFile(t, recFile, strings.Replace(rec, `"files": {`, `"files": {"keep.txt": "0",`, 1))
+	back, err := l.MigrateToBoard("x", TSXMigrateOptions{Force: true})
+	if err != nil || back.Done != 0 || back.Boards[0].Status != "error" {
+		t.Fatalf("a tampered record: %v %+v", err, back)
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Fatal("a file the record named was removed")
+	}
+}
