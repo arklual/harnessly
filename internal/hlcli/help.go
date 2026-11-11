@@ -200,6 +200,10 @@ THIS MACHINE'S DATA IN THE HUB
 
 DESIGN PROJECTS
   harnessly doctor render [--json]            draw a real picture and a 2 s video here and read them back ("help doctor")
+  harnessly design check <project> [--strict] [--board FILE]   check a design: --strict reads it against its kit (only the kit's
+                                    components, props and tokens; the fix with each finding), else draws its boards in Chrome
+  harnessly design code <project> --to <repo> [--dry-run]   turn the page modules into the application's code by its
+                                    sinopia.export.json: views, fixtures, stories, tests, routes; containers are never touched
   harnessly design page list <project>        the pages of a design project: id, title, board file
   harnessly design page build <project> [page]  build the boards of page modules (pages/<name>.tsx)
   harnessly design page check <project>       is every page module's board current (fails when not)

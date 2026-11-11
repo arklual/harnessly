@@ -44,6 +44,8 @@ type IndexView struct {
 	Title     string `json:"title"`
 	Namespace string `json:"namespace"`
 	Root      string `json:"root,omitempty"`
+	// Strict: projects on the kit are checked in strict mode (kit.strict): only its components, props and tokens.
+	Strict bool `json:"strict,omitempty"`
 	// Components are the groups; an item is «Name — what it is for», with «[new]», «[deprecated → X]» or «+N» (parts)
 	// after the name when it applies. A part is not an item of its own: it is counted under its parent.
 	Components []IndexGroup `json:"components"`
@@ -87,7 +89,7 @@ func componentCount(c *Canvas) int {
 }
 
 func indexWith(c *Canvas, descMax int) IndexView {
-	v := IndexView{Schema: ViewSchema, Kit: c.Kit, Version: c.Version, Theme: c.Theme, Title: c.Title, Namespace: c.Namespace, Root: c.Root,
+	v := IndexView{Schema: ViewSchema, Kit: c.Kit, Version: c.Version, Theme: c.Theme, Title: c.Title, Namespace: c.Namespace, Root: c.Root, Strict: c.Strict,
 		Components: []IndexGroup{}, Tokens: map[string]int{}, Next: "kit_component {kit, name}"}
 	parts := map[string]int{}
 	for _, g := range c.Groups {

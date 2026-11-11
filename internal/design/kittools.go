@@ -78,7 +78,11 @@ func (KitTools) Tools() []any {
 			jsvalue.NewObject("template", kitProp("One template's id; omit for all."))),
 		kitTool("kit_template", "One layout: its purpose, the slots to fill, the address a project takes it by and its board's HTML (when small) to copy from.",
 			jsvalue.NewObject("id", kitProp("The layout's id from kit_templates (or a template's id for its first layout).")), "id"),
-		kitTool("kit_check", "The kit's own check (`harnessly design kit check`, without the render): errors, warnings and the readiness levels of its components.", jsvalue.NewObject()),
+		kitTool("kit_check", "The kit's own check (`harnessly design kit check`, without the render): errors, warnings and the readiness levels of its components. "+
+			"With project: the strict check of that design project against the kit it is on (`harnessly design check <project> --strict`): every element, prop and value "+
+			"that is not the kit's, with the file, the line and what to put instead.",
+			jsvalue.NewObject("project", kitProp("A design project (its folder name) to check in strict mode; kit is then the kit it is on."),
+				"boards", kitProp("With project: the pages or boards to check, comma separated; omit for all."))),
 	}
 }
 
@@ -147,6 +151,26 @@ func (t KitTools) Call(ctx context.Context, name string, args *jsvalue.Object) *
 	kit, version, theme := argStr(args, "kit"), argStr(args, "version"), argStr(args, "theme")
 	if kit == "" {
 		return kitFail("kit is required (kit_list has the ids)")
+	}
+	if name == "kit_check" && argStr(args, "project") != "" {
+		project := argStr(args, "project")
+		if !IsLibraryID(project) || !t.L.Can(project, RoleView) {
+			return kitFail("no design project %q you may open", project)
+		}
+		var only []string
+		for _, b := range strings.Split(argStr(args, "boards"), ",") {
+			if b = strings.TrimSpace(b); b != "" {
+				only = append(only, b)
+			}
+		}
+		rep, err := t.L.CheckStrict(project, only)
+		if err != nil {
+			return kitFail("%v", err)
+		}
+		if rep.Kit != kit {
+			return kitFail("the project %s is on the kit %s, not %s", project, rep.Kit, kit)
+		}
+		return kitAnswer(rep)
 	}
 	if name == "kit_check" {
 		v, ok := t.L.KitVisible(kit, version)

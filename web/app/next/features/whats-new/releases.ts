@@ -21,6 +21,8 @@ export const RELEASES = [
       { key: 'reviewAgent', icon: 'sparkles' },
       { key: 'reviewAnalyze', icon: 'message-square' },
       { key: 'kitFromPackage', icon: 'component' },
+      { key: 'kitStrict', icon: 'shield-check' },
+      { key: 'kitToCode', icon: 'file-code' },
     ],
   },
   {

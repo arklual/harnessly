@@ -121,6 +121,7 @@ All of these are optional; a kit without them passes `kit check` as before. Each
 | `kit` | `kind` | `app`, `site`, `slides` or `video`. |
 | `kit` | `extends` | `<id>@<range>`: the kit this one builds on, e.g. `base-kit@^1.2.0` (`^`, `~`, `>=`, `<`, exact). |
 | `kit` | `omitted` | what the kit leaves out on purpose: `tokens`, `examples`, `docs`, `patterns`, `templates`. An omitted part counts as done in the readiness. |
+| `kit` | `strict` | `true`: every project on the kit is checked in strict mode (see «Strict mode»). |
 | token | `var` | the CSS custom property the token is published as, `--like-this`. |
 
 ```json
@@ -499,6 +500,7 @@ requests and pictures with nothing visible. Errors exit 1: do not pack. Each pro
 | `extends.cycle` | error | the chain of bases does not lead back to the kit |
 | `extends.depth` | error | the chain of bases is at most three kits long |
 | `extends.override` | error | a component that replaces the base's keeps its props: it may add optional props and enum values, not drop, retype or require |
+| `identity.strict` | error | the kit record's strict, when set, is true or false |
 | `identity.omitted` | error | omitted, when set, lists only tokens, examples, docs, patterns, templates |
 | `code.shape` | error | a component's code, when set, is {import, export} with plain strings |
 | `preset.shape` | error | a component's preset, when set, is {of, props} |
@@ -664,6 +666,67 @@ direct edits; the same `.tsx` is what goes into the product. The rules (what may
 back) are in [design-pages.md](../design-pages.md#pages-written-as-modules-hrn-1012). A component an agent wants on a
 page must have `code` in the kit's index, or the page cannot import it.
 
+## Into the product's code
+
+`harnessly design code <project> --to <repository>` turns a strict project's page modules into the application's code,
+by rules over files and without a model: a kit import is written from the components' `code`, a preset becomes its
+target with the preset's props, a token's semantic variable (`var(--acme-accent)`) becomes the library's own (its
+`var`, `var(--acme-color-accent)`), and the page's fixtures become the view's props. A kit whose tokens name a `var`
+keeps the semantic names as aliases in its `tokens.css` (`--acme-accent: var(--acme-color-accent)`), so the mockup draws
+them; the application loads only the package's CSS. The repository's `sinopia.export.json`, the checks and what is
+never touched are in [design-pages.md](../design-pages.md#into-the-products-code-hrn-1015).
+
+## Strict mode
+
+A mockup on a kit is meant to become the product's code one to one, so it must be made of the kit and nothing else.
+The strict check says where it is not:
+
+```sh
+harnessly design check <project> --strict [--board home] [--json]   # local: no runtime, no browser; exit 1 on a finding
+```
+
+It is on without the flag when the project says so (`meta/project.json` `"strict": true`) or its kit does (`kit.strict`);
+then `harnessly design check <project>` runs it before drawing the boards. Agents have it as `kit_check {kit, project}`
+(see [design-kit-mcp.md](design-kit-mcp.md)). It reads the project's files under `project/`:
+
+| File | Read as |
+| --- | --- |
+| `pages/<name>.tsx` | a page: only the kit's components (imported from `kit.package` and the subpaths in `code.import`), React's own (`Fragment`) and local components imported from the project's files |
+| any other `.tsx`, `.jsx` | a local component: a block of the project's own. Plain HTML is allowed in it; its values are still tokens and the kit's components in it are still checked |
+| `*.dc.html` written by hand | a board: `<x-import component-from-global-scope="<Namespace>.<Component>">` of the kit or a local component file (`from="components/…"`); `<style>`, `style=""` and the strings of `renderVals()` for values. A board built from a page module is checked through its source |
+| `*.fixtures.*` | data, not read |
+
+Each finding is one line an agent can act on: `file:line:col rule — what is wrong. Fix: what to put instead` (the
+component and its import, the token with the same value, the props the component declares, the closest name):
+
+```text
+pages/home.tsx:6:15 strict.prop — Button has no prop "size". Fix: Button declares: variant, children
+pages/home.tsx:9:31 strict.value — the colour #2563eb is not a token. Fix: use var(--acme-accent) (token accent)
+```
+
+| Rule | Level | What it wants |
+| --- | --- | --- |
+| `strict.element` | error | every element is a component of the kit, or a local component of the project in a file of its own |
+| `strict.value` | error | colours, lengths and CSS variables are the kit's tokens, and a token prop gets a token |
+| `strict.prop` | error | a component gets only the props it declares, an enum prop only one of its values |
+| `strict.deprecated` | error | no component the kit marks deprecated |
+
+What counts:
+
+- **Element.** Plain HTML (`<div>`), a component of another package, one the kit does not export, or one written inside
+  the page are not the kit's. A block the kit lacks is a local component in its own file (`components/<Name>.tsx`),
+  imported by the page: it goes into the product as a file of its own.
+- **Value.** A colour (hex, `rgb()`, `hsl()`, `oklch()`…), a length other than 0 (`12px`, `1rem`, a number given to a
+  size property of a `style` object), or `var(--x)` of a variable that is not a token. A prop of type `color` or `token`
+  takes a token's name (or its variable).
+- **Prop.** Any attribute the component does not declare (`style` and `className` included), except `key`, `ref`,
+  `children`, `aria-*` and `data-*`; an enum prop set to a value it does not list. A preset takes its target's props.
+- **Deprecated.** A component with `status: "deprecated"`; the fix names `replacedBy` and its import.
+
+The check is rules over text, without a model. It reads JSX the way TSX does (an element where an expression starts)
+and does not run the code, so props built at run time (a spread `{...props}`, values computed in `renderVals()`) are not
+checked.
+
 ## Not done yet
 
 - Projects do not yet record their kits (`meta.kits` is kept but not read): a board names the kit's files itself
@@ -672,4 +735,3 @@ page must have `code` in the kit's index, or the page cannot import it.
 - `kit add` reads token values as the stylesheet writes them: a variable defined by `calc()` or `color-mix()` of others
   is left out, not resolved in a browser. Packages styled by CSS-in-JS have no variables to read (their theme object is
   not read yet), and Angular packages are not built.
-- No `harnessly design code` (board → TSX) yet.

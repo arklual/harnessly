@@ -1,4 +1,8 @@
 {
+  "next.whatsNew.2026-11-11v.kitStrict.title": "A mockup made of the kit only",
+  "next.whatsNew.2026-11-11v.kitStrict.text": "A project on a kit can be checked in strict mode: the agent gets everything that is not from the kit — its own markup, colours and spacing off the tokens, props a component lacks, deprecated components — with the place and the replacement. A project or its kit turns the mode on.",
+  "next.whatsNew.2026-11-11v.kitToCode.title": "A mockup into code one to one",
+  "next.whatsNew.2026-11-11v.kitToCode.text": "The mockup's pages go into the application's repository as ready code on the same library: views, data, stories, tests and routes. Exporting again updates only the views, never the developer's files, and shows a view edited by hand as a conflict.",
   "next.whatsNew.2026-11-11v.kitFromPackage.title": "A UI kit from a library in one command",
   "next.whatsNew.2026-11-11v.kitFromPackage.text": "`harnessly design kit add npm:<package>` or `shadcn:ui` makes a Sinopia kit from a ready React library: its components, their props, colours and cards. `kit update` brings the kit to a new version of the library, shows what changed and keeps what was written by hand.",
   "next.whatsNew.2026-11-11v.reviewAgent.title": "Review: agent reviewer and your own edits",

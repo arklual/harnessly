@@ -265,6 +265,10 @@ type Canvas struct {
 	Root string `json:"root,omitempty"`
 	// TokenPrefix is the kit record's prefix of the tokens' CSS variables (--acme-), "" when none.
 	TokenPrefix string `json:"tokenPrefix,omitempty"`
+	// Package is the npm package the kit stands for (kit.package), Strict whether projects on it are checked in strict
+	// mode (kit.strict).
+	Package string `json:"package,omitempty"`
+	Strict  bool   `json:"strict,omitempty"`
 	// Base is the theme's folder in the version (slash path, "" for a kit that is one theme).
 	Base       string           `json:"base"`
 	Sections   []CanvasSection  `json:"sections"`
@@ -457,6 +461,7 @@ func readCanvas(dir, id, version, theme string, stack []string) (*Canvas, error)
 	}
 	c.Root = kitRoot(raw)
 	c.TokenPrefix = kitTokenPrefix(raw)
+	c.Package, c.Strict = kitPackageStrict(raw)
 	if tokens, err := readThemeFile(dir, id, version, th.Folder, "tokens.json"); err == nil {
 		readFoundation(c, tokens)
 	}
@@ -808,6 +813,32 @@ func kitTokenPrefix(manifest []byte) string {
 		}
 	}
 	return ""
+}
+
+// kitPackageStrict are the kit record's package and strict (the same member kitRoot reads).
+func kitPackageStrict(manifest []byte) (string, bool) {
+	var all map[string]json.RawMessage
+	if json.Unmarshal(manifest, &all) != nil {
+		return "", false
+	}
+	names := make([]string, 0, len(all))
+	for name := range all {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		var own struct {
+			ID      string `json:"id"`
+			Version string `json:"version"`
+			Package string `json:"package"`
+			Strict  any    `json:"strict"`
+		}
+		if json.Unmarshal(all[name], &own) == nil && own.ID != "" && own.Version != "" {
+			strict, _ := own.Strict.(bool)
+			return own.Package, strict
+		}
+	}
+	return "", false
 }
 
 // partOf reads a component's part: "provider", a parent's id, or {"of": "<id>"}; "" when it is a component of its own.
