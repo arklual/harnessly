@@ -1,6 +1,6 @@
 // The merge request of a chat's own branch at the foot of the «Ревью» panel: with one, «Снять черновик» and «Одобрить»
 // (the code host's own state, through the person's connection); without one, «Создать MR» from the pushed branch.
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { forgeOfRemote } from '@/next/features/review/app/mr-review';
 import { MrFooter, refusalText } from '@/next/features/review/app/mr-threads';
 import { useMrContext, useMrReview, type IMrReviewIo } from '@/next/features/review/app/use-mr-review';
@@ -15,11 +15,25 @@ import { t } from '@/next/i18n';
 const IO: IMrReviewIo = { load: loadMrReview, act: actMrReview };
 const FORM_EXIT_MS = 160;
 
-export const toConnections = () => goTo({ kind: ROUTE.settings, section: 'connections' });
+/** The code host a change lives on, to sign in to it; null for what is no address. */
+const hostRoot = (url: string): string | null => {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+};
+
+/** Connections; with a change, opened on its code host found, so the person signs in to it with their own token. */
+export const toConnections = (change?: string) => {
+  const connect = change ? hostRoot(change) : null;
+  goTo({ kind: ROUTE.settings, section: 'connections', ...(connect ? { connect } : {}) });
+};
 
 export const OwnMr = ({ url }: { url: string }) => {
   const mr = useMrReview(url, IO);
-  const ctx = useMrContext(mr, toConnections);
+  const connect = useCallback(() => toConnections(url), [url]);
+  const ctx = useMrContext(mr, connect);
   if (!ctx) return null;
   return <MrFooter ctx={ctx} showPublish={false} />;
 };
@@ -63,7 +77,10 @@ export const CreateMr = ({ remote, branch, title: first, onCreated }: ICreateMrP
     }
     const text = refusalText(res.refusal, forgeOfRemote(remote));
     if (res.refusal.k === 'no-personal')
-      toast(text, { tone: 'error', action: { label: t('next.reviewApp.connect'), onClick: toConnections } });
+      toast(text, {
+        tone: 'error',
+        action: { label: t('next.reviewApp.connect'), onClick: () => toConnections() },
+      });
     else toast(text, { tone: 'error' });
   };
   if (!form.mounted)

@@ -678,8 +678,9 @@ export interface Terminal {
 export type DesignKind = 'site' | 'slides' | 'ds' | 'video';
 export const DESIGN_KINDS: readonly DesignKind[] = ['site', 'slides', 'ds', 'video'];
 
-/** What a chat made, opened or changed that the tools home lists: a document, a board, a design, a tracker task. */
-export const MADE_KINDS = ['doc', 'board', 'design', 'task'] as const;
+/** What a chat made, opened or changed that the tools home lists: a document, a board, a design, a tracker task, a merge
+ *  request (the block of merge requests under a finished task reads it). */
+export const MADE_KINDS = ['doc', 'board', 'design', 'task', 'mr'] as const;
 export type MadeKind = (typeof MADE_KINDS)[number];
 /** A task named by another: its epic, or a subtask of an epic. */
 export interface MadeTaskRef {
@@ -710,6 +711,15 @@ export interface MadeItem {
   designKind: DesignKind | null;
   /** A task's place in the tracker; absent for the rest and for a task the tracker did not answer for. */
   task?: MadeTaskInfo;
+  /** The subagent or delegated chat that made it: the chat inherits all they made. Absent for the chat's own. */
+  from?: MadeFrom;
+}
+export const MADE_FROM_KINDS = ['subagent', 'subchat'] as const;
+/** Who made a thing a chat inherits; id is the subchat's conversation or the subagent's; title is empty when unknown. */
+export interface MadeFrom {
+  kind: (typeof MADE_FROM_KINDS)[number];
+  id: string;
+  title: string;
 }
 /** GET /api/v2/conversations/{id}/made, newest first; `complete` is false while the runtime still reads the transcript. */
 export interface ChatMade {
@@ -2583,7 +2593,7 @@ const madeItem: Decoder<MadeItem> = object(
     cover: nullable(id),
     designKind: nullable(designKind),
   },
-  { task: madeTaskInfo },
+  { task: madeTaskInfo, from: object({ kind: oneOf(MADE_FROM_KINDS), id, title: str }) },
 );
 // A kind of thing this page does not know (a runtime newer than it) is left out of the list, not a reason to refuse it.
 const madeItems: Decoder<MadeItem[]> = (v, p) => {

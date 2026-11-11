@@ -563,5 +563,10 @@
   "next.feedMenu.label": "Chat menu",
   "next.feedMenu.copyAnswer": "Copy answer",
   "next.feedMenu.copyChatLink": "Copy link to chat",
-  "next.feedMenu.pane": "Right pane"
+  "next.feedMenu.pane": "Right pane",
+  "next.mrDone.title": "This chat's merge requests",
+  "next.mrDone.one": "A merge request is ready to look at",
+  "next.mrDone.many": "Merge requests ready to look at: {n}",
+  "next.mrDone.review": "Review",
+  "next.mrDone.full": "Open in Code review"
 }

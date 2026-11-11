@@ -305,6 +305,8 @@
   "next.settings.general.feed.doc.hint": "Документы репозитория: docs/, .knowledge/",
   "next.settings.general.feed.mr": "Merge requests",
   "next.settings.general.feed.mr.hint": "Открытые агентом MR и PR",
+  "next.settings.general.feed.mrDone": "MR после задачи",
+  "next.settings.general.feed.mrDone.hint": "Когда агент закончил, под ответом — MR и PR этого чата с кнопками ревью",
   "next.settings.general.feed.stand": "Стенды",
   "next.settings.general.feed.stand.hint": "Фича-стенды и dev-серверы, которые показал агент",
   "next.settings.general.feed.file": "Файлы",

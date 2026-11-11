@@ -13,6 +13,26 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-11zd',
+    items: [{ key: 'inherit', icon: 'git-branch' }],
+  },
+  {
+    id: '2026-11-11zc',
+    items: [{ key: 'mrDone', icon: 'git-pull-request' }],
+  },
+  {
+    id: '2026-11-11zb',
+    items: [{ key: 'reviewOwnGitlab', icon: 'plug' }],
+  },
+  {
+    id: '2026-11-11za',
+    items: [{ key: 'reviewFaster', icon: 'zap' }],
+  },
+  {
+    id: '2026-11-11z',
+    items: [{ key: 'reviewInPane', icon: 'git-compare' }],
+  },
+  {
     id: '2026-11-11y',
     items: [
       { key: 'reviewGithub', icon: 'git-pull-request' },

@@ -599,7 +599,8 @@ button.hx-rvapp__thread:hover {
   }
 }
 @container (max-width: 520px) {
-  .hx-rvapp__dir {
+  .hx-rvapp__dir,
+  .hx-rvapp__bar > .hx-rvapp__muted {
     display: none;
   }
   .hx-rvapp__panel {

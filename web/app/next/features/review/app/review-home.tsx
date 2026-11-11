@@ -27,7 +27,8 @@ import { t } from '@/next/i18n';
 export type THomeFeed =
   | { k: 'loading' }
   | { k: 'failed'; text: string }
-  | { k: 'ready'; gitlab: AppFeed | null; github: IGithubList | null };
+  /** `waiting`: the other source is still being read; its rows join when it answers. */
+  | { k: 'ready'; gitlab: AppFeed | null; github: IGithubList | null; waiting: boolean };
 
 export interface IReviewHomeProps {
   feed: THomeFeed;
@@ -75,6 +76,7 @@ const List = ({
       {github.reason === 'denied' ? t('next.reviewApp.githubDenied') : t('next.reviewApp.githubDown')}
     </p>
   );
+  if (rows.length === 0 && feed.waiting) return <PageSkeleton />;
   if (rows.length === 0)
     return (
       <>

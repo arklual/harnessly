@@ -577,5 +577,10 @@
   "next.feedMenu.label": "Меню чата",
   "next.feedMenu.copyAnswer": "Скопировать ответ",
   "next.feedMenu.copyChatLink": "Скопировать ссылку на чат",
-  "next.feedMenu.pane": "Правая панель"
+  "next.feedMenu.pane": "Правая панель",
+  "next.mrDone.title": "MR этого чата",
+  "next.mrDone.one": "Готов MR — посмотрите",
+  "next.mrDone.many": "Готово MR: {n} — посмотрите",
+  "next.mrDone.review": "Ревью",
+  "next.mrDone.full": "Открыть в «Ревью кода»"
 }
