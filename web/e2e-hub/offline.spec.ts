@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page, type Response } from '@playwright/test';
+import { expect, test, type Browser, type Page, type Response, type Route } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { startStack, type Stack } from './stack';
@@ -166,8 +166,20 @@ test('3. the runtime hangs while its agent is on: the chat still opens whole fro
   // The case of a machine under load: its agent keeps the link and the hub calls it online, but the runtime answers
   // nothing. Reading goes through the hub, so the chat opens all the same (spec v10).
   stack.hangRuntime(true);
+  const held: Route[] = [];
   try {
     await anotherDevice(browser);
+    // The page asks the hung machine for twenty things at once (its secrets, apps, panes…), and each waits 10–20 s. The
+    // stand serves the hub over HTTP/1.1, six connections to one origin: those waits took all six, and the chat's read
+    // from the hub queued behind them in the browser until the step ran out. A hub behind HTTPS multiplexes them. So
+    // here they are held by the browser itself, unanswered as the machine leaves them, and hold no connection.
+    const toMachine = (u: URL) =>
+      u.pathname.includes('/api/') &&
+      !u.pathname.includes('/history/') &&
+      (u.searchParams.get('machine') === machineId || u.pathname.includes(`/m/${machineId}/`));
+    await page.route(toMachine, (route) => {
+      held.push(route);
+    });
     // The cluster's gateway calls a machine off only after 45 s without its beats; the hub knows
     // sooner. The list says «online» here as the gateway would in that window: the page must not wait on the machine.
     await page.route(/\/history\/conversations$/, async (route) => {
@@ -188,6 +200,7 @@ test('3. the runtime hangs while its agent is on: the chat still opens whole fro
     await shot(page, 'hung-chat');
   } finally {
     await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await Promise.all(held.map((r) => r.abort('timedout').catch(() => undefined)));
     stack.hangRuntime(false);
   }
 });
