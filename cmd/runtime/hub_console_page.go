@@ -30,7 +30,7 @@ func consoleTexts() map[string]string {
 		"cancelledH": locale.Pick("This sign-in was stopped; nothing from it keeps running on the machine.", "Этот вход остановлен, на машине от него ничего не осталось."),
 		"open":       locale.Pick("Open sign-in page", "Открыть страницу входа"),
 		"cancel":     locale.Pick("Cancel", "Отменить"),
-		"left":       locale.Pick("left", "осталось"),
+		"left":       locale.Pick("{n} min left", "осталось {n} мин"),
 		"trouble":    locale.Pick("Troubleshooting", "Если что-то не так"),
 		"troubleH":   locale.Pick("The machine's terminal, for sign-ins that ask for more than a browser.", "Терминал машины — для входов, которым нужно больше, чем браузер."),
 		"termOpenH":  locale.Pick("This sign-in may ask for something in the terminal below (a code, a choice).", "Этому входу может понадобиться ввод в терминале ниже (код, выбор)."),
@@ -89,7 +89,7 @@ h1{margin:0;font-size:18px;font-weight:600}
 .card p{margin:0;color:var(--mute)}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 button,a.btn{font:inherit;padding:8px 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);cursor:pointer;text-decoration:none}
-.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+a.btn.primary,button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 [hidden]{display:none!important}
 #left{color:var(--mute);font-size:13px}
 details{border:1px solid var(--line);border-radius:12px;overflow:hidden}
@@ -173,7 +173,7 @@ input{flex:1;min-width:0;font:inherit;padding:8px 10px;border:1px solid var(--li
     if (link) ob.href = link;
     $('cancelBtn').hidden = !!final;
     var ms = at.expiresAt ? at.expiresAt - Date.now() : 0;
-    $('left').textContent = !final && ms > 0 ? Math.ceil(ms / 60000) + ' min ' + T.left : '';
+    $('left').textContent = !final && ms > 0 ? T.left.replace('{n}', Math.ceil(ms / 60000)) : '';
     // The manual way is offered only while a loopback listener waits and nothing was delivered yet.
     $('cb').hidden = !(s === 'waiting' && ports.length > 0 && !cbk.used);
     // A sign-in that waits on no loopback port may want something typed: show the terminal then, or when it failed.
