@@ -66,7 +66,10 @@ const urlOf = (call: number) => String(fetchMock.mock.calls[call]?.[0]);
 describe('pack export', () => {
   it('saves the file once the machine made it, asking for every chosen project', async () => {
     fetchMock.mockResolvedValueOnce(
-      new Response('pack', { status: 200, headers: { 'content-disposition': 'attachment; filename="a.sinopia-pack.tar.gz"' } }),
+      new Response('pack', {
+        status: 200,
+        headers: { 'content-disposition': 'attachment; filename="a.sinopia-pack.tar.gz"' },
+      }),
     );
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
     render(<Export ids={['p1', 'p2']} />);
@@ -79,7 +82,9 @@ describe('pack export', () => {
   });
 
   it('asks before a restricted kit goes into the file, and downloads nothing without the word', async () => {
-    fetchMock.mockResolvedValueOnce(json(409, { error: 'x', restricted: [{ path: 'fonts/a.woff2', font: 'Acme Sans', reason: 'r' }] }));
+    fetchMock.mockResolvedValueOnce(
+      json(409, { error: 'x', restricted: [{ path: 'fonts/a.woff2', font: 'Acme Sans', reason: 'r' }] }),
+    );
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
     render(<Export ids={['p1']} />);
     fireEvent.click(screen.getByText('go'));
@@ -102,7 +107,12 @@ describe('pack export', () => {
 });
 
 const PLAN = {
-  manifest: { projects: [{ id: 'one', title: 'Лендинг' }, { id: 'two', title: 'Дека' }] },
+  manifest: {
+    projects: [
+      { id: 'one', title: 'Лендинг' },
+      { id: 'two', title: 'Дека' },
+    ],
+  },
   projects: [
     { id: 'one', as: 'one-2', status: 'renamed' },
     { id: 'two', as: 'two', status: 'unchanged' },
@@ -142,7 +152,11 @@ describe('pack import', () => {
   it('says there is nothing to upload when everything is here', async () => {
     uploadFile.mockResolvedValue({ ok: true, ref: { id: 'u1' } });
     fetchMock.mockResolvedValueOnce(
-      json(200, { ...PLAN, projects: [{ id: 'two', as: 'two', status: 'unchanged' }], kits: [{ id: 'acme', version: '1', status: 'unchanged' }] }),
+      json(200, {
+        ...PLAN,
+        projects: [{ id: 'two', as: 'two', status: 'unchanged' }],
+        kits: [{ id: 'acme', version: '1', status: 'unchanged' }],
+      }),
     );
     render(<Import onImported={vi.fn()} onOpen={vi.fn()} />);
     choose();
@@ -152,7 +166,12 @@ describe('pack import', () => {
 
   it('refuses a conflict with the machine words and the kits in conflict, with no import button', async () => {
     uploadFile.mockResolvedValue({ ok: true, ref: { id: 'u1' } });
-    fetchMock.mockResolvedValueOnce(json(409, { error: 'Кит acme 1.0.0 уже стоит с другим содержимым', conflict: [{ id: 'acme', version: '1.0.0', status: 'conflict' }] }));
+    fetchMock.mockResolvedValueOnce(
+      json(409, {
+        error: 'Кит acme 1.0.0 уже стоит с другим содержимым',
+        conflict: [{ id: 'acme', version: '1.0.0', status: 'conflict' }],
+      }),
+    );
     render(<Import onImported={vi.fn()} onOpen={vi.fn()} />);
     choose();
     await screen.findByText('Кит acme 1.0.0 уже стоит с другим содержимым');

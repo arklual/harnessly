@@ -870,7 +870,9 @@ const DesignlySiteBody = ({
       devtools={viewing ? undefined : { machine, slot: slotOrigin, artifact: id }}
       images={!viewing && mayEdit && project ? { machine, artifact: id } : undefined}
       downloads={
-        project ? { machine, artifact: id, archives: mayEdit, transfer: () => packOut.start([id]) } : undefined
+        project
+          ? { machine, artifact: id, archives: mayEdit, transfer: () => packOut.start([id]) }
+          : undefined
       }
       memoryKey={id}
     />

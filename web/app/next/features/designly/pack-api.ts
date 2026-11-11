@@ -48,8 +48,7 @@ export interface IPackPlan {
 }
 
 export type TPackImport =
-  | { ok: true; plan: IPackPlan }
-  | { ok: false; message: string; conflict: IPackKit[] };
+  { ok: true; plan: IPackPlan } | { ok: false; message: string; conflict: IPackKit[] };
 
 const rec = (v: unknown): Record<string, unknown> =>
   typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {};
@@ -66,10 +65,7 @@ const exportPath = (ids: readonly string[], acceptRestricted: boolean): `/${stri
 const FILE_NAME = /filename="([^"]+)"/;
 
 /** Reads the body in pieces so a big pack shows how far it is; `total` is 0 where the runtime did not say. */
-const readBody = async (
-  res: Response,
-  onProgress: (done: number, total: number) => void,
-): Promise<Blob> => {
+const readBody = async (res: Response, onProgress: (done: number, total: number) => void): Promise<Blob> => {
   const total = Number(res.headers.get('content-length')) || 0;
   if (!res.body) return res.blob();
   const reader = res.body.getReader();
@@ -136,8 +132,14 @@ const planOf = (body: Record<string, unknown>): IPackPlan => {
       title: titles.get(str(p.id)) || str(p.id),
       status: str(p.status) as TPackStatus,
     })),
-    kits: list(body.kits).map((k) => ({ id: str(k.id), version: str(k.version), status: str(k.status) as TPackStatus })),
-    warnings: Array.isArray(body.warnings) ? body.warnings.filter((w): w is string => typeof w === 'string') : [],
+    kits: list(body.kits).map((k) => ({
+      id: str(k.id),
+      version: str(k.version),
+      status: str(k.status) as TPackStatus,
+    })),
+    warnings: Array.isArray(body.warnings)
+      ? body.warnings.filter((w): w is string => typeof w === 'string')
+      : [],
   };
 };
 
@@ -149,10 +151,13 @@ export const importPack = async (
 ): Promise<TPackImport> => {
   const q = new URLSearchParams({ upload: uploadId });
   if (opt.dryRun) q.set('dryRun', '1');
-  const res = await fetch(runtimePath(platformPath(`/design/pack/import?${q.toString()}` as `/${string}`), m), {
-    method: 'POST',
-    credentials: 'same-origin',
-  });
+  const res = await fetch(
+    runtimePath(platformPath(`/design/pack/import?${q.toString()}` as `/${string}`), m),
+    {
+      method: 'POST',
+      credentials: 'same-origin',
+    },
+  );
   const body = rec(await res.json().catch(() => null));
   if (!res.ok) {
     return {
