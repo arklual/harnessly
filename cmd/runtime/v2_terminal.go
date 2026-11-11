@@ -23,8 +23,8 @@ type v2Terminals struct {
 	rt *convo.Runtime
 	// record is the conversation's record, and the machine's own place for wire.HomeConv (homeRecord).
 	record func(conv string) (wire.Conversation, bool)
-	tmux *tmux.Tmux
-	term *terminal.Server
+	tmux   *tmux.Tmux
+	term   *terminal.Server
 }
 
 var _ wire.TerminalSource = (*v2Terminals)(nil)
