@@ -250,6 +250,8 @@ func (v *View) extract(ctx context.Context, spaceID, project string, at int64, b
 		return nil, err
 	}
 	defer os.RemoveAll(tmp)
+	pruneMu.RLock()
+	defer pruneMu.RUnlock()
 	var total int64
 	files := map[string]string{}
 	for _, e := range snapshot.Entries {
@@ -363,7 +365,9 @@ func (v *View) evictLocked() {
 	}
 }
 
-var pruneMu sync.Mutex
+// pruneMu keeps pruneBlobs off the kept contents while a fill links them: a blob fetched for a fill has
+// a link count of one until the fill links it, and pruning in between would take it away.
+var pruneMu sync.RWMutex
 
 // pruneBlobs removes the kept contents that no revision folder links (a link count of one).
 func (v *View) pruneBlobs() {
