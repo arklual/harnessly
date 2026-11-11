@@ -250,3 +250,26 @@ func TestOverviewAndMe(t *testing.T) {
 		t.Fatalf("attention: %+v", me.Attention)
 	}
 }
+
+// A marker is a fact of its own source: the overview draws those dated in the period, and a repeated marker changes nothing.
+func TestOverviewMarkers(t *testing.T) {
+	st := open(t)
+	ctx := context.Background()
+	at := time.Date(2026, 11, 9, 9, 0, 0, 0, time.UTC)
+	put := func(key, data string) {
+		if err := st.UpsertEffFacts(ctx, []store.EffFact{{Source: SourceMarker, Key: key, At: at.UnixMilli(), Data: data}}, at.UnixMilli()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("k1", `{"kind":"model","title":"Модель A → B","detail":"основная"}`)
+	put("k1", `{"kind":"model","title":"Модель A → B","detail":"основная"}`)
+	put("k2", `{"kind":"nonsense","title":"чужой вид"}`)
+	from := time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC)
+	got, err := ComputeOverview(ctx, st, "o1", "", from, from.AddDate(0, 0, 3), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Markers) != 1 || got.Markers[0].Kind != "model" || got.Markers[0].Detail == nil || got.Markers[0].At != "2026-11-09T09:00:00Z" {
+		t.Fatalf("markers: %+v", got.Markers)
+	}
+}

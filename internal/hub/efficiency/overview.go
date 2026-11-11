@@ -68,7 +68,7 @@ type Overview struct {
 	From      string            `json:"from"`
 	To        string            `json:"to"`
 	Days      []OverviewDay     `json:"days"`
-	Markers   []struct{}        `json:"markers"`
+	Markers   []Marker          `json:"markers"`
 	Channels  []OverviewChannel `json:"channels"`
 	Totals    OverviewTotals    `json:"totals"`
 	ScannedAt *string           `json:"scannedAt"`
@@ -122,6 +122,7 @@ type MeSession struct {
 func (s *Service) mountOverview(mux *http.ServeMux) {
 	mux.Handle("GET /api/orgs/{org}/efficiency/overview", s.OrgGate(s.overview))
 	mux.Handle("GET /api/orgs/{org}/efficiency/me", s.OrgGate(s.me))
+	mux.Handle("POST /api/orgs/{org}/efficiency/markers", s.OrgGate(s.markersPut))
 }
 
 // period reads ?days=N (default 30) and answers [from, to) in the organization's time zone.
@@ -326,7 +327,10 @@ func ComputeOverview(ctx context.Context, st store.Store, org, user string, from
 		return Overview{}, err
 	}
 	out := Overview{From: from.In(loc).Format("2006-01-02"), To: to.In(loc).AddDate(0, 0, -1).Format("2006-01-02"),
-		Days: make([]OverviewDay, 0, len(order)), Markers: []struct{}{}, Channels: []OverviewChannel{}}
+		Days: make([]OverviewDay, 0, len(order)), Markers: []Marker{}, Channels: []OverviewChannel{}}
+	if out.Markers, err = markersBetween(ctx, st, from, to); err != nil {
+		return Overview{}, err
+	}
 	channels := map[string]*OverviewChannel{}
 	refs := make([]store.SessionRef, 0, len(ss))
 	chanOf := map[store.SessionRef]string{}
