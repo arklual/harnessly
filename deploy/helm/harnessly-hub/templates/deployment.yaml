@@ -277,21 +277,29 @@ spec:
             {{- if .Values.docs.enabled }}
             - name: HUB_DOCS
               value: "on"
-            - name: HUB_DOCS_TOKEN
+            - name: HUB_ARTIFACTS_URL
+              value: {{ .Values.docs.url | trimSuffix "/" | quote }}
+            - name: HUB_ARTIFACTS_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "hub.docsSecretName" . }}
+                  name: {{ include "hub.appSecretName" (dict "root" . "key" "docs") }}
                   key: token
-            - name: HUB_ARTIFACTS_URL
-              value: {{ include "hub.artifactsURL" . | quote }}
-            - name: HUB_ARTIFACTS_TOKEN
-              value: "$(HUB_DOCS_TOKEN)"
-            {{- with (include "hub.boardsURL" .) }}
-            - name: HUB_BOARDS_URL
-              value: {{ . | quote }}
-            - name: HUB_BOARDS_TOKEN
-              value: "$(HUB_DOCS_TOKEN)"
+            {{- if eq .Values.docs.auth "harnessly" }}
+            - name: HUB_ARTIFACTS_ACCESS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "hub.appSecretName" (dict "root" . "key" "docs") }}
+                  key: accessToken
             {{- end }}
+            {{- end }}
+            {{- if .Values.boards.enabled }}
+            - name: HUB_BOARDS_URL
+              value: {{ .Values.boards.url | trimSuffix "/" | quote }}
+            - name: HUB_BOARDS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "hub.appSecretName" (dict "root" . "key" "boards") }}
+                  key: token
             {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}

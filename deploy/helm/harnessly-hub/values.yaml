@@ -199,38 +199,77 @@ database:
       limits:
         memory: 1Gi
 
-# Documents and boards (HUB_DOCS): the hub keeps the comments, threads and rights; the documents themselves live in the
-# artifacts service and the boards in the boards service. OFF by default: it is two more services to run and to keep
-# a token for, and a hub without them is complete (the screens say "not set up", with the reason, instead of failing).
+# Documents and boards are services of their own, each optional (docs/apps/documents.md, docs/apps/boards.md). The hub
+# keeps the comments, threads and rights; the documents live in the artifacts service and the boards in the boards
+# service. Off by default: a hub without them is complete and has no such app. On, the chart refuses to render until
+# the service has an address and, when it runs in this release, a storage.
+#
+# Documents (HUB_DOCS, the artifacts service).
 docs:
   enabled: false
-  artifacts:
-    # -- Run the artifacts service in this release (one replica, files on a volume of its own). Off: set url (and
-    # the token below) to a service you run yourself, with S3 storage, behind several replicas.
-    bundled: true
-    # -- Address of an artifacts service you run (HUB_ARTIFACTS_URL); ignored while bundled is true.
-    url: ""
-    image:
-      repository: ghcr.io/ly-solutions/artifacts
-      tag: latest
-    persistence:
-      size: 5Gi
-      storageClass: ""
-  boards:
-    # -- Run the boards service in this release (files on a volume). There is no published image yet: build it from the
-    # boards repository and set image.repository, or leave this off and the hub offers documents only.
-    bundled: false
-    # -- Address of a boards service you run (HUB_BOARDS_URL); empty with bundled: false means no boards.
-    url: ""
-    image:
-      repository: ""
-      tag: latest
-    persistence:
-      size: 1Gi
-      storageClass: ""
-  # -- A Secret with the key `token`: the bearer both services accept from the hub. Empty: the chart makes one and
-  # keeps it across upgrades. Set it when the services are yours (url set), as the chart cannot know their token.
+  # -- The address machines and browsers open the service at, and the hub calls (HUB_ARTIFACTS_URL), e.g.
+  # https://docs.example.com. Required when enabled.
+  url: ""
+  # -- Run the service in this release. false: url is a service you run yourself, and existingSecret holds its token.
+  bundled: true
+  image:
+    repository: ghcr.io/ly-solutions/artifacts
+    # -- A released version (X.Y.Z) to pin; latest is the newest release.
+    tag: latest
+  storage:
+    # -- fs: files on a volume of its own (one replica); s3: a bucket, its settings in storage.s3.existingSecret.
+    # Required when the service runs in this release.
+    type: ""
+    size: 5Gi
+    storageClass: ""
+    s3:
+      # -- A Secret with the service's S3 variables (ARTIFACTS_S3_BUCKET, ARTIFACTS_S3_ACCESS_KEY_ID,
+      # ARTIFACTS_S3_SECRET_ACCESS_KEY, and ARTIFACTS_S3_ENDPOINT/REGION as needed), passed to it as its environment.
+      existingSecret: ""
+  # -- How people sign in to the service: token (its own tokens and links) or harnessly (the hub's platform token; the
+  # service asks the hub for each person's rights with the key accessToken of the Secret).
+  auth: token
+  # -- Origins besides the hub (and, with runtimeDomain, the machines) that may frame documents.
+  frameAncestors: []
+  # -- A Secret with the key `token` (what the hub sends the service) and, with auth: harnessly, `accessToken`. Empty:
+  # the chart makes one and keeps it across upgrades. Required when bundled is false: the chart cannot know the token
+  # of a service it does not run.
   existingSecret: ""
+  # -- Route url's host to the bundled service on the hub's Ingress (ingress.enabled); its TLS goes in ingress.tls.
+  ingress: true
+
+# Boards (HUB_BOARDS_URL, the boards service).
+boards:
+  enabled: false
+  # -- The address machines and browsers open the service at, and the hub calls (HUB_BOARDS_URL), e.g.
+  # https://boards.example.com. Required when enabled.
+  url: ""
+  # -- Run the service in this release. false: url is a service you run yourself, and existingSecret holds its token.
+  bundled: true
+  image:
+    repository: ghcr.io/ly-solutions/boards
+    # -- A released version (X.Y.Z) to pin; latest is the newest release.
+    tag: latest
+  storage:
+    # -- fs: files on a volume of its own (one replica); s3: a bucket, its settings in storage.s3.existingSecret.
+    # Required when the service runs in this release.
+    type: ""
+    size: 1Gi
+    storageClass: ""
+    s3:
+      # -- A Secret with the service's S3 variables (BOARDS_S3_BUCKET, BOARDS_S3_ACCESS_KEY_ID,
+      # BOARDS_S3_SECRET_ACCESS_KEY, and BOARDS_S3_ENDPOINT/REGION as needed), passed to it as its environment.
+      existingSecret: ""
+  # -- How people sign in to the service: token (its own tokens) or harnessly (the hub's platform token; needs a boards
+  # release that has it).
+  auth: token
+  # -- Origins besides the hub (and, with runtimeDomain, the machines) that may frame the editor.
+  frameAncestors: []
+  # -- A Secret with the key `token` (what the hub sends the service) and `sessionSecret` (the service's cookies).
+  # Empty: the chart makes one and keeps it across upgrades. Required when bundled is false.
+  existingSecret: ""
+  # -- Route url's host to the bundled service on the hub's Ingress (ingress.enabled); its TLS goes in ingress.tls.
+  ingress: true
 
 persistence:
   # -- The hub's data folder (HUB_DATA_DIR): the SQLite file and, unless HUB_SECRET_KEY is set, the key file that seals
