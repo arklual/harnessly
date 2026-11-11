@@ -1,0 +1,41 @@
+# Moving the old gateway's data into the hub
+
+`hub import-llm` moves what the old gateway's database (`llm`) holds into the hub, so that the old gateway can be closed
+(HRN-1166, parent HRN-121). It runs from git as a Job or by hand on the hub's pod; nothing is moved by hand with `psql`.
+
+- llm is **only read**: one read-only transaction, the DSN comes from the environment (`HUB_LLM_IMPORT_URL`, from a secret),
+  never from the command line of a person.
+- The hub gets only rows it lacks (`ON CONFLICT DO NOTHING`): its own rows win and a second run changes nothing.
+- Without `--apply` it is a dry run: the report says what would move, nothing is written (the run is still noted).
+- Each run leaves a row in `llm_import_runs` (migration `0057`) with the report, so a run can be checked later.
+
+## What it moves
+
+| From llm | To the hub | Rule |
+|---|---|---|
+| `rollout_switches` | `rollout_switches` | Only the features the hub's paths read (`llmimport.DefaultFeatures`, or `--features`), only for the people named in `--persons` (a row for anyone only with `--everyone`). A switch for a machine moves only if `--machines name=<hub machine id>` names it. |
+| `resource_access_log` (documents) | `resource_access_log` (`doc`) | Rows of a document the hub has an access row for; the row's id is `llm-<id>`, so a row is taken once. |
+| `ai_voice_takes` | `voice_takes` | Takes of the people named in `--persons` (`--everyone`: all) whose email the hub knows as a user. A take the hub has (same person and id) is left as it is: its text may have been edited there. The audio moves as base64 when it is there and not over 8 MiB; otherwise the take moves with its text only. Run it again before the cut-over to catch the takes dictated since. |
+| `eff_pulse` | `eff_pulse` | Weekly answers of the efficiency screen of the people named in `--persons` (`--everyone`: all) whose email the hub knows. An answer the hub has for the same person and week is left as it is. |
+
+The gateway's own switches (`runtime-go-*`, streams, shadows, `no-frame`, …) are not moved: they end with the gateway.
+
+## What it only checks
+
+The report compares keys: people (email), document share links (token hash), documents (slug) and conversations that are
+not deleted, with the hub's `identities`/`users`, `resource_guest_links`, `doc_meta` and `history_conversations`.
+«missing in the hub» is the number llm has and the hub has not; it moves nothing.
+
+## Not here
+
+Designs: `hub design import-gateway` (HRN-880). The rest of efficiency (`eff_*` but the weekly answers): its own task. Automations: HRN-1039. History of chats
+and the documents the hub lacks: separate steps, each under its own switch.
+
+## Variables
+
+| Variable | Meaning |
+|---|---|
+| `HUB_LLM_IMPORT_URL` | llm's Postgres address (read-only user). |
+| `HUB_LLM_IMPORT_PERSONS` | the people whose switches move (comma-separated emails). |
+| `HUB_LLM_IMPORT_MACHINES` | `llm machine name=hub machine id`, comma-separated. |
+| `HUB_LLM_IMPORT_FEATURES` | the switches to move; empty is the default list. |

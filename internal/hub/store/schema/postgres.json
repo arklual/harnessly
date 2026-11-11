@@ -3228,6 +3228,50 @@
         }
       ]
     },
+    "llm_import_runs": {
+      "columns": [
+        {
+          "name": "run_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "mode",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "started_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "finished_at",
+          "type": "bigint"
+        },
+        {
+          "name": "outcome",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "report",
+          "type": "text",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "run_id"
+      ],
+      "indexes": [
+        {
+          "name": "llm_import_runs_started",
+          "columns": [
+            "started_at"
+          ]
+        }
+      ]
+    },
     "machine_access": {
       "columns": [
         {
