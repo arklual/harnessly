@@ -202,7 +202,7 @@ func (s *Service) notify(ctx context.Context, run Run) {
 	}
 	body, _ := json.Marshal(map[string]any{
 		"runId": run.ID, "title": rule.Name, "summary": run.Summary, "bugIssueId": run.BugIssueID, "mrUrl": run.MRURL,
-		"tickslyUrl": s.cfg.PublicURL,
+		"platformUrl": s.cfg.PublicURL,
 	})
 	ctx, cancel := context.WithTimeout(ctx, notifyTimeout)
 	defer cancel()

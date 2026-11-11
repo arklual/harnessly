@@ -50,7 +50,7 @@ func approvable(t *testing.T, mr string) (*Service, *fakeGitLab, string) {
 	gl := newFakeGitLab(t, mr)
 	s.cfg.AutomationsGitLabURL = gl.srv.URL
 	s.cfg.AutomationsGitLabToken = "glpat-x"
-	s.cfg.AutomationsMRProjects = []string{"harnessly/", "ticksly/"}
+	s.cfg.AutomationsMRProjects = []string{"harnessly/", "team/"}
 	ctx := context.Background()
 	r := rule(t, s, "posthog-test", Limits{})
 	out, _ := s.queueRun(ctx, r, "f1", json.RawMessage(`{}`))
