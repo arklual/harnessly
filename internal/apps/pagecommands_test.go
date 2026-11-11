@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 type commandRig struct {
 	t     *testing.T
 	path  string
+	mu    sync.Mutex
 	now   time.Time
 	pages *PageTools
 }
@@ -37,12 +39,25 @@ func (r *commandRig) start() {
 		}
 	}
 	r.pages = NewPageTools()
-	r.pages.Now = func() time.Time { return r.now }
+	r.pages.Now = r.clock
 	if err := r.pages.OpenCommands(r.path); err != nil {
 		r.t.Fatal(err)
 	}
 	r.t.Cleanup(func() { _ = r.pages.CloseCommands() })
 	r.screen("/form")
+}
+
+// clock is the page tools' clock; calls read it from their own goroutines while the test moves it.
+func (r *commandRig) clock() time.Time {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.now
+}
+
+func (r *commandRig) advance(d time.Duration) {
+	r.mu.Lock()
+	r.now = r.now.Add(d)
+	r.mu.Unlock()
 }
 
 func (r *commandRig) screen(route string) {
@@ -145,7 +160,7 @@ func TestCommandSurvivesRestart(t *testing.T) {
 	if e := ended(t, first); !errors.Is(e.err, context.Canceled) {
 		t.Fatalf("the first call: %+v", e)
 	}
-	r.now = r.now.Add(8 * time.Second)
+	r.advance(8 * time.Second)
 	r.start()
 	if r.status(got.ID) != CommandSent {
 		t.Fatalf("after the restart: %s", r.status(got.ID))
@@ -172,7 +187,7 @@ func TestCommandSurvivesRestart(t *testing.T) {
 		t.Fatalf("the repeated call: %+v", e)
 	}
 	// Done once: nothing more for the page, and the key answers from the journal, after one more restart too.
-	r.now = r.now.Add(time.Minute)
+	r.advance(time.Minute)
 	r.none("page-a")
 	r.start()
 	a, c, err, found := r.pages.Resume(WithCallKey(context.Background(), "key-1", true), "tab-1")
@@ -189,9 +204,9 @@ func TestCommandHandedOutAgainWithoutAck(t *testing.T) {
 	r := newCommandRig(t)
 	end := r.call(context.Background(), "")
 	got := r.taken("page-a")
-	r.now = r.now.Add(PageCallResend - time.Second)
+	r.advance(PageCallResend - time.Second)
 	r.none("page-a")
-	r.now = r.now.Add(2 * time.Second)
+	r.advance(2 * time.Second)
 	// Page b is not given what page a holds while a still asks.
 	r.none("page-b")
 	if back := r.taken("page-a"); back.ID != got.ID || back.Attempt != 2 {
@@ -200,10 +215,10 @@ func TestCommandHandedOutAgainWithoutAck(t *testing.T) {
 	if _, dead, err := r.pages.Ack("tab-1", got.ID, "page-a"); err != nil || dead {
 		t.Fatal(dead, err)
 	}
-	r.now = r.now.Add(PageCallResend + time.Second)
+	r.advance(PageCallResend + time.Second)
 	r.none("page-a")
 	// Page a is gone (reloaded): after PageCallReack page b takes the command over.
-	r.now = r.now.Add(PageCallReack)
+	r.advance(PageCallReack)
 	if back := r.taken("page-b"); back.ID != got.ID || back.Attempt != 3 {
 		t.Fatalf("taken over: %+v", back)
 	}
@@ -234,7 +249,7 @@ func TestCommandHandedOutAgainWithoutAck(t *testing.T) {
 	if legacy.ID == "" {
 		t.Fatal("the older page was given no command")
 	}
-	r.now = r.now.Add(PageCallReack + PageCallResend)
+	r.advance(PageCallReack + PageCallResend)
 	r.none("")
 	r.none("page-b")
 	if err := r.pages.Answer("tab-1", legacy.ID, PageAnswer{Error: "boom"}); err != nil {
@@ -251,7 +266,7 @@ func TestCommandExpires(t *testing.T) {
 	r := newCommandRig(t)
 	end := r.call(context.Background(), "")
 	got := r.taken("page-a")
-	r.now = r.now.Add(PageCallTTL + time.Second)
+	r.advance(PageCallTTL + time.Second)
 	r.none("page-a")
 	if e := ended(t, end); !errors.Is(e.err, ErrPageCallTimeout) {
 		t.Fatalf("the call: %+v", e)
@@ -270,7 +285,7 @@ func TestCommandExpires(t *testing.T) {
 	late := r.call(context.Background(), "key-late")
 	lateCall := r.taken("page-a")
 	_ = late
-	r.now = r.now.Add(PageCallTTL + time.Second)
+	r.advance(PageCallTTL + time.Second)
 	r.start()
 	r.none("page-a")
 	if r.status(lateCall.ID) != CommandExpired {
@@ -399,12 +414,12 @@ func TestCommandOfACallerThatLeftDoesNotRun(t *testing.T) {
 	if _, dead, err := r.pages.Ack("tab-1", got.ID, "page-a"); err != nil || !dead {
 		t.Fatalf("ack of a command nobody waits for: dead=%v %v", dead, err)
 	}
-	r.now = r.now.Add(PageCallResend + time.Second)
+	r.advance(PageCallResend + time.Second)
 	r.none("page-a")
 	if s := r.status(got.ID); s != CommandSent {
 		t.Fatalf("within the grace: %s", s)
 	}
-	r.now = r.now.Add(PageCallOrphan)
+	r.advance(PageCallOrphan)
 	r.none("page-a")
 	if s := r.status(got.ID); s != CommandCanceled {
 		t.Fatalf("after the grace: %s", s)
