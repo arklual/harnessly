@@ -119,6 +119,7 @@ var Routes = all(
 		"GET /readyz",
 		"GET /api/config",
 		"GET /api/capabilities",
+		"GET /api/ext/ui",
 	),
 	open("internal/hub/api", Space, "answers that installing over SSH is off, whoever asks; reads nothing",
 		"GET /api/spaces/{spaceId}/machines/ssh",
