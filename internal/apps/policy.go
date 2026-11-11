@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -51,6 +52,8 @@ type Call struct {
 	// Root is the folder the chat started in (Claude Code's CLAUDE_PROJECT_DIR of the hook): a rule's relative mask is
 	// taken from it. The agent moves Cwd with a cd, never Root, so a rule stays on the folders it named; "" takes Cwd.
 	Root string
+	// Status is the status of the chat's document by app (chatstatus.go), for the rules of agent.tools.when.
+	Status map[string]string
 }
 
 // editTools are the tools an Edit rule names: every built-in tool that writes a file, as Claude Code's own Edit rules do.
@@ -155,7 +158,7 @@ func Decide(apps []*Manifest, call Call) Verdict {
 		if m == nil || m.Agent == nil || m.Agent.Tools == nil {
 			continue
 		}
-		d, rule := decideOne(m.Agent.Tools, PluginName(m.ID), call)
+		d, rule := decideOne(m.Agent.Tools, PluginName(m.ID), call, call.Status[m.ID])
 		if d.rank() > best.Decision.rank() {
 			best = Verdict{Decision: d, App: m.ID, Rule: rule}
 		}
@@ -164,7 +167,7 @@ func Decide(apps []*Manifest, call Call) Verdict {
 }
 
 // decideOne is one app's decision: the most specific matching rule.
-func decideOne(t *ToolPolicy, plugin string, call Call) (Decision, string) {
+func decideOne(t *ToolPolicy, plugin string, call Call, status string) (Decision, string) {
 	bestScore, bestDecision, bestRule := -1, DecideNone, ""
 	try := func(rules []string, d Decision) {
 		for _, rule := range rules {
@@ -180,6 +183,15 @@ func decideOne(t *ToolPolicy, plugin string, call Call) (Decision, string) {
 	try(t.Deny, DecideDeny)
 	try(t.Confirm, DecideConfirm)
 	try(t.Allow, DecideAllow)
+	// The rules of the document's status now; with no document known none of them holds.
+	for _, w := range t.When {
+		if status == "" || !slices.Contains(w.Status, status) {
+			continue
+		}
+		try(w.Deny, DecideDeny)
+		try(w.Confirm, DecideConfirm)
+		try(w.Allow, DecideAllow)
+	}
 	return bestDecision, bestRule
 }
 
@@ -405,6 +417,9 @@ func glob(pattern, s string) bool {
 type Snapshot struct {
 	Apps      []SnapshotApp `json:"apps"`
 	Protected []string      `json:"protected"`
+	// Status is the status of the chat's documents by app, which the guard reads beside the launch (chatstatus.go); a
+	// call that names none is decided by it.
+	Status map[string]string `json:"-"`
 }
 
 // SnapshotApp is one app of a snapshot.
@@ -505,6 +520,9 @@ func (s Snapshot) Decide(call Call) (Verdict, string) {
 	for _, a := range s.Apps {
 		manifests = append(manifests, &Manifest{ID: a.ID, Agent: &Agent{Tools: a.Tools}})
 		names[a.ID] = a.Name
+	}
+	if call.Status == nil {
+		call.Status = s.Status
 	}
 	v := Decide(manifests, call)
 	return v, v.Reason(names[v.App])

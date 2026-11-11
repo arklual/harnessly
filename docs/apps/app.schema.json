@@ -236,7 +236,8 @@
       "type": "string"
     },
     "views": {},
-    "when": {}
+    "when": {},
+    "workflow": {}
   },
   "required": [
     "id",

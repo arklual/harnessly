@@ -219,6 +219,26 @@ func (l *liveApps) name(id string) string {
 	return id
 }
 
+// liveStatus remembers what each chat's agent was last told of its documents' statuses: it is told again only when
+// that changes (a restart of the runtime tells it once more).
+type liveStatus struct {
+	mu   sync.Mutex
+	told map[string]string
+}
+
+var liveStatusOf = &liveStatus{told: map[string]string{}}
+
+// notice is text when it is new for the chat, else "".
+func (l *liveStatus) notice(conv, text string) string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.told[conv] == text {
+		return ""
+	}
+	l.told[conv] = text
+	return text
+}
+
 // appLiveRoutes: POST /api/cli/apps/live-context {session, service} is the live hook's question (harnessly hook
 // app-context --live): {"text": …}, empty when no app is on in the chat and no window changed.
 func appLiveRoutes(d deps, reg *apps.Registry, chats appChats) []gate.Route {
@@ -256,7 +276,13 @@ func appLiveRoutes(d deps, reg *apps.Registry, chats appChats) []gate.Route {
 		// The apps turned on or off since the agent was told, then the open windows of the apps on now.
 		windows := apps.HostTools{Conv: rec.ID, Registry: reg, Pages: appPages, Enabled: func() []string { return rec.Apps }}.WindowBriefs()
 		var parts []string
-		for _, text := range []string{liveAppsOf.notice(rec, b.Service), liveAppsOf.windowNotice(rec.ID, windows, b.Service)} {
+		statusText := liveStatusOf.notice(rec.ID, apps.ChatStatusNotice(reg.ChatStatuses(rec.ID), func(id string) *apps.Manifest {
+			if a, err := reg.Get(id); err == nil && slices.Contains(rec.Apps, id) {
+				return a.Manifest
+			}
+			return nil
+		}))
+		for _, text := range []string{liveAppsOf.notice(rec, b.Service), liveAppsOf.windowNotice(rec.ID, windows, b.Service), statusText} {
 			if text != "" {
 				parts = append(parts, text)
 			}

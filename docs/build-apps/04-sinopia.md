@@ -127,3 +127,48 @@ flowchart LR
 - `guest` is refused at validate: not supported yet.
 
 Copy [`moodboard`](../apps/moodboard).
+
+## Statuses of a document
+
+An app whose documents go through stages (a prototype of a mobile screen: draft → on review → approved → in development →
+test → released → stopped) names them in the manifest's `workflow`. The host keeps every document's status and its
+journal, and checks who makes each move: the app only draws them.
+
+```json
+"workflow": {
+  "statuses": [
+    { "id": "draft", "title": "Черновик", "edit": true },
+    { "id": "review", "title": "На ревью", "tone": "info" },
+    { "id": "approved", "title": "Согласован", "tone": "success" },
+    { "id": "dev", "title": "В разработке" }
+  ],
+  "transitions": [
+    { "from": "draft", "to": "review", "title": "Отправить на ревью" },
+    { "from": "review", "to": "approved", "title": "Согласовать", "role": "manage" },
+    { "from": "review", "to": "draft", "title": "Вернуть на доработку", "role": "manage" },
+    { "from": "approved", "to": "dev", "title": "Взять в разработку" }
+  ]
+},
+"agent": {
+  "tools": {
+    "when": [{ "status": ["review", "approved"], "deny": ["Edit", "Write"] }]
+  }
+}
+```
+
+- The app needs a `sinopia.<kind>` target. Up to 16 statuses and 64 moves; an id is `a-z0-9-`; `tone` is `neutral`,
+  `info`, `warning`, `success` or `danger`.
+- `role` is the least project role that makes the move: `view`, `comment`, `edit` (the default), `manage`, `owner`.
+- **Versions.** A status belongs to a version of the document: its number and a hash of its content (its pages and what the
+  app keeps in `hl.storage.doc`). The first status starts every version and must have `edit: true`. While the current
+  status has `edit`, the version follows the changes. A change to a version whose status has no `edit` does not touch it:
+  the next version starts, in the first status, and the earlier one keeps its status in `versions`.
+- **The view.** `hl.workflow.get()` answers `{version, hash, status, statuses, moves, role, journal, versions}`; each move
+  says whether this person's role makes it (`allowed`). `hl.workflow.move(to, {version, hash, note})` makes one: name the
+  version the person saw, and a document changed since is refused as `conflict` (read again). A move the role does not
+  allow is `permission_denied`. Draw one action from `moves`, and keep the button busy while it runs.
+- **The agent.** The chat the view is in works on that document: its agent is told the status and version at its next
+  turn, and `agent.tools.when` adds rules that hold only in those statuses (with no document known, none of them holds).
+  The guard reads the status from the launch's own folder, which the agent cannot write. Claude's built-in rules never
+  carry them: they are the guard's.
+- Under a hub the status lives with the document's storage, in the hub: the same on every machine of the space.

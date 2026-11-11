@@ -94,6 +94,23 @@ const rememberRan = (ran, id, body) => {
   }
 };
 
+// A Blob's bytes as base64, by chunks (a spread of a large array overflows the stack).
+const base64Of = async (blob) => {
+  const buf =
+    typeof blob?.arrayBuffer === 'function'
+      ? await blob.arrayBuffer()
+      : await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new HarnesslyError('invalid_params', 'the file cannot be read'));
+          reader.readAsArrayBuffer(blob);
+        });
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
+
 /** The error every failed call throws; `code` says why (see HarnesslyErrorCode in app-sdk.d.ts). */
 export class HarnesslyError extends Error {
   constructor(code, message) {
@@ -722,7 +739,14 @@ export async function connect(options = {}) {
   // secret is not among them: the host fills it in on the machine, into the app's MCP servers, and nowhere else.
   hl.settings = {
     get: () => request('harnessly/settings.get', {}).then((r) => r.value),
+  };  // The status of the view's document (HRN-1152): the manifest's workflow, kept and checked by the host. get answers the
+  // current version, its status, the moves this person may make and the journal; move makes one, of the version the
+  // view saw (a document changed since is refused as conflict).
+  hl.workflow = {
+    get: () => request('harnessly/workflow.get', {}),
+    move: (to, { version, hash, note } = {}) => request('harnessly/workflow.move', { to, version, hash, note }),
   };
+
   // Files of the chat's workspace, inside the masks of files.read:<mask> and files.write:<mask>. A path is relative to
   // the workspace; a text moves, up to 4 MB.
   let watchers = 0;
@@ -750,6 +774,54 @@ export async function connect(options = {}) {
     },
     // The person picks a file in the host's dialog: { path, text }, or null when they close it.
     pick: ({ accept = [] } = {}) => request('harnessly/files.pick', { accept }).then((r) => r.file ?? null),
+    // A file the person gave the view (a File or Blob: from hl.files.choose, a drop, the view's own <input>) into the
+    // chat's workspace at path, inside the app's write masks: { path, size }.
+    upload: async (file, path) => {
+      const name = typeof file?.name === 'string' ? file.name : 'file';
+      return request('harnessly/files.upload', { path: path || 'uploads/' + name, data: await base64Of(file) });
+    },
+    // Asks the person for files from their computer: call it from a click. Answers the Files ([] when they cancel).
+    choose: ({ accept = [], multiple = false } = {}) =>
+      new Promise((resolve) => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.multiple = multiple;
+        if (accept.length) input.accept = accept.join(',');
+        input.style.display = 'none';
+        const done = () => {
+          resolve([...(input.files ?? [])]);
+          input.remove();
+        };
+        input.addEventListener('change', done, { once: true });
+        input.addEventListener('cancel', done, { once: true });
+        document.body.append(input);
+        input.click();
+      }),
+    // Makes an element take files dropped on it: onFiles gets the Files; the element has data-drop="over" while files
+    // are over it. Answers the function that stops it.
+    dropZone: (el, onFiles) => {
+      const over = (e) => {
+        if (![...(e.dataTransfer?.types ?? [])].includes('Files')) return;
+        e.preventDefault();
+        el.dataset.drop = 'over';
+      };
+      const leave = () => delete el.dataset.drop;
+      const drop = (e) => {
+        e.preventDefault();
+        leave();
+        const files = [...(e.dataTransfer?.files ?? [])];
+        if (files.length) onFiles(files);
+      };
+      el.addEventListener('dragover', over);
+      el.addEventListener('dragleave', leave);
+      el.addEventListener('drop', drop);
+      return () => {
+        el.removeEventListener('dragover', over);
+        el.removeEventListener('dragleave', leave);
+        el.removeEventListener('drop', drop);
+        leave();
+      };
+    },
   };
   // The repository of the chat's folder, read only (git.read).
   hl.git = {

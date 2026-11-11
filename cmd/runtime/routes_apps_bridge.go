@@ -2,9 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/ly-solutions/harnessly/internal/secrets"
+	"io"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -25,6 +28,7 @@ import (
 // page that forgot is not a way round the manifest.
 //
 //	POST <platform>/apps/storage   hl.storage.<scope>.get|set|delete|keys
+//	POST <platform>/apps/workflow  hl.workflow.get|move: the status of the view's document (routes_apps_workflow.go)
 //	POST <platform>/apps/tool      hl.tools.call: a tool of the app's own remote MCP server
 //	POST <platform>/apps/files     hl.files.read|write|list|search|watch|unwatch: the chat's workspace, inside the app's masks
 //	POST <platform>/apps/git       hl.git.status|diff|log: the repository of the chat's folder, read only
@@ -74,6 +78,9 @@ type bridgeBody struct {
 	// Document is the Sinopia document a view of a sinopia target is shown in.
 	Document string `json:"document"`
 }
+
+// uploadBodyMax bounds an upload's body: a file of apps.MaxFileBytes in base64, and its path.
+const uploadBodyMax = apps.MaxFileBytes/3*4 + 8<<10
 
 // bridgeRefused is the answer to a refused call: the status and the code the page and the view read.
 func bridgeRefused(err error) (int, any) {
@@ -323,6 +330,8 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		return http.StatusOK, map[string]any{"ok": true}
 	})
 
+	workflow := appWorkflowRoute(d, reg, storage, views)
+
 	tool := session(func(ctx context.Context, b bridgeBody) (int, any) {
 		sess, app, err := live(b)
 		if err != nil {
@@ -447,6 +456,59 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		}
 		return http.StatusOK, map[string]any{"ok": true}
 	})
+
+	// upload: a file the person gave the view (picked or dropped in it, hl.files.upload) put into the chat's workspace,
+	// inside the app's files.write masks. Its bytes come as base64, so the body is let larger than other calls'.
+	upload := func(w http.ResponseWriter, r *http.Request) {
+		if sameorigin.Refuse(w, r) {
+			return
+		}
+		if !d.SessionOK(r) {
+			secretJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized"})
+			return
+		}
+		if r.Method != http.MethodPost {
+			secretJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+			return
+		}
+		var b struct {
+			Session string `json:"session"`
+			Path    string `json:"path"`
+			Data    string `json:"data"`
+		}
+		raw, err := io.ReadAll(io.LimitReader(r.Body, uploadBodyMax+1))
+		if err != nil || len(raw) > uploadBodyMax {
+			status, out := refused(&apps.BridgeError{Code: apps.CodeInvalidParams, Message: fmt.Sprintf("a file is at most %d MB", apps.MaxFileBytes>>20)})
+			secretJSON(w, status, out)
+			return
+		}
+		if json.Unmarshal(raw, &b) != nil {
+			secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
+			return
+		}
+		status, out := func() (int, any) {
+			sess, app, err := live(bridgeBody{Session: b.Session})
+			if err != nil {
+				return refused(err)
+			}
+			if err := app.Manifest.Authorize("harnessly/files.upload", sess.Target, nil); err != nil {
+				return refused(err)
+			}
+			data, err := base64.StdEncoding.DecodeString(b.Data)
+			if err != nil {
+				return refused(&apps.BridgeError{Code: apps.CodeInvalidParams, Message: "data is the file's bytes in base64"})
+			}
+			scope, status, out := workspaceOf(sess, app)
+			if status != 0 {
+				return status, out
+			}
+			if err := scope.Write(b.Path, data); err != nil {
+				return refused(err)
+			}
+			return http.StatusOK, map[string]any{"path": b.Path, "size": len(data)}
+		}()
+		secretJSON(w, status, out)
+	}
 
 	// git: the repository of the chat's folder, read only (internal/apps gitread.go).
 	git := session(func(ctx context.Context, b bridgeBody) (int, any) {
@@ -694,6 +756,8 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 	routes = append(routes, appSecretRoutes(d, reg, chats, live)...)
 	return append(routes, []gate.Route{
 		{Match: is(platformAPI + "/apps/files"), Handler: files},
+		{Match: is(platformAPI + "/apps/files/upload"), Handler: http.HandlerFunc(upload)},
+		{Match: is("/agents" + platformAPI + "/apps/files/upload"), Handler: http.HandlerFunc(upload)},
 		{Match: is("/agents" + platformAPI + "/apps/files"), Handler: files},
 		{Match: is(platformAPI + "/apps/git"), Handler: git},
 		{Match: is("/agents" + platformAPI + "/apps/git"), Handler: git},
@@ -708,6 +772,8 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		{Match: is(platformAPI + "/apps/settings"), Handler: settings},
 		{Match: is("/agents" + platformAPI + "/apps/settings"), Handler: settings},
 		{Match: is(platformAPI + "/apps/storage"), Handler: store},
+		{Match: is(platformAPI + "/apps/workflow"), Handler: workflow},
+		{Match: is("/agents" + platformAPI + "/apps/workflow"), Handler: workflow},
 		{Match: is(platformAPI + "/apps/events"), Handler: http.HandlerFunc(events)},
 		{Match: is(platformAPI + "/apps/tool"), Handler: tool},
 		{Match: is("/agents" + platformAPI + "/apps/storage"), Handler: store},
