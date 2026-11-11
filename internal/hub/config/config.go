@@ -189,6 +189,9 @@ type Config struct {
 	// PreviewSlotDomain is the wildcard domain a person's preview slots live under (<handle>-<n>.<domain>, one origin
 	// per person and slot, internal/hub/proxy/slothost.go); empty: the slots go by path on the hub's origin, sandboxed.
 	PreviewSlotDomain string
+	// PreviewSlotPrefix is put in front of the handle in a slot's host (<prefix><handle>-<n>.<domain>), so slot hosts
+	// never meet the other names under a shared domain; empty: no prefix.
+	PreviewSlotPrefix string
 	SitesAbuseURL     string
 	// SitesDir holds the sites' files when no bucket is set.
 	SitesDir string
@@ -531,22 +534,24 @@ func (c *Config) MachineIDFromHost(host string) string {
 	return id
 }
 
-// PreviewSlotHost is the host of a person's preview slot n (1-6): <handle>-<n>.<preview slot domain>, with the hub's
+// PreviewSlotHost is the host of a person's preview slot n (1-6): <prefix><handle>-<n>.<preview slot domain>, with the hub's
 // port when it has one (development); "" when the slot domain is not set.
 func (c *Config) PreviewSlotHost(handle string, n int) string {
 	if c.PreviewSlotDomain == "" {
 		return ""
 	}
-	h := handle + "-" + strconv.Itoa(n) + "." + c.PreviewSlotDomain
+	h := c.PreviewSlotPrefix + handle + "-" + strconv.Itoa(n) + "." + c.PreviewSlotDomain
 	if _, port, ok := strings.Cut(c.Host, ":"); ok && port != "" {
 		h += ":" + port
 	}
 	return h
 }
 
+var previewSlotPrefix = regexp.MustCompile(`^[a-z][a-z0-9-]{0,19}$`)
+
 var previewSlotLabel = regexp.MustCompile(`^(p[a-z2-7]{12})-([1-6])$`)
 
-// PreviewSlotFromHost reads the handle and the slot out of a request host of the form <handle>-<n>.<slot domain>[:port];
+// PreviewSlotFromHost reads the handle and the slot out of a request host of the form <prefix><handle>-<n>.<slot domain>[:port];
 // false when the host is not one. The hub's own host is never one.
 func (c *Config) PreviewSlotFromHost(host string) (handle string, n int, ok bool) {
 	if c.PreviewSlotDomain == "" {
@@ -557,6 +562,10 @@ func (c *Config) PreviewSlotFromHost(host string) (handle string, n int, ok bool
 		return "", 0, false
 	}
 	label, found := strings.CutSuffix(h, "."+c.PreviewSlotDomain)
+	if !found {
+		return "", 0, false
+	}
+	label, found = strings.CutPrefix(label, c.PreviewSlotPrefix)
 	if !found {
 		return "", 0, false
 	}
@@ -627,6 +636,7 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		DistDir:           def("HUB_DIST_DIR", "/opt/harnessly/dist"),
 		SitesDomain:       strings.ToLower(strings.Trim(get("HARNESSLY_SITES_DOMAIN"), ".")),
 		PreviewSlotDomain: strings.ToLower(strings.Trim(get("HUB_PREVIEW_SLOT_DOMAIN"), ".")),
+		PreviewSlotPrefix: strings.ToLower(get("HUB_PREVIEW_SLOT_PREFIX")),
 		SitesAbuseURL:     get("HARNESSLY_SITES_ABUSE_URL"),
 		FleetSitesSecret:  get("HARNESSLY_FLEET_SITES_SECRET"),
 		FleetSitesSpace:   get("HARNESSLY_FLEET_SITES_SPACE"),
@@ -1640,6 +1650,10 @@ func (c *Config) validatePreviewSlotDomain(bad func(format string, args ...any))
 	d := c.PreviewSlotDomain
 	if !domainName.MatchString(d) {
 		bad("HUB_PREVIEW_SLOT_DOMAIN must be a domain name like slots.example.com")
+		return
+	}
+	if c.PreviewSlotPrefix != "" && !previewSlotPrefix.MatchString(c.PreviewSlotPrefix) {
+		bad("HUB_PREVIEW_SLOT_PREFIX must be 1-20 lower-case letters, digits and hyphens, starting with a letter (like ai-)")
 		return
 	}
 	hub := hostName(c.Host)

@@ -135,6 +135,7 @@ var Flags = []Flag{
 	{Name: "HUB_MACHINE_RESOURCES", Owner: "machines", Temporary: true, RemoveAfter: "2027-03-01"},
 	{Name: "HUB_MACHINE_TRUST", Owner: "machines"},
 	{Name: "HUB_PREVIEW_SLOT_DOMAIN", Owner: "machines"},
+	{Name: "HUB_PREVIEW_SLOT_PREFIX", Owner: "machines"},
 	{Name: "HUB_PROVIDER", Owner: "machines"},
 	{Name: "HUB_PROVIDER_PROTOCOL", Owner: "machines", Temporary: true, RemoveAfter: "2027-03-01"},
 	{Name: "HUB_PROVIDER_TOKEN_FILE", Owner: "machines"},

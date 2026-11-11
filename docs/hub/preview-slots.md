@@ -15,6 +15,9 @@ row means off, and off answers 404 on `POST /api/preview/slot-open` and closes e
   same-site with the hub could reach the hub's cookies. The hub refuses to start in the cloud edition when it is
   (`HUB_ALLOW_SAME_SITE_RUNTIME` lifts that, as it does for machine hosts), and always when it contains or is contained
   by the hub, runtime or sites domains.
+- `HUB_PREVIEW_SLOT_PREFIX` (optional): put in front of the handle, `<prefix><handle>-<n>.<domain>` (`ai-`), so slot
+  hosts cannot meet other names under a domain that others share (feature stands, say). 1-20 lower-case letters,
+  digits and hyphens, starting with a letter. A host without the prefix is not a slot host.
 - The cookie key is derived from the hub's master key; without it the slot hosts stay shut.
 
 ## Flow
