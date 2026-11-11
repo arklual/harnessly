@@ -1,4 +1,12 @@
 {
+  "next.whatsNew.2026-11-11b.reviewScreen.title": "A new view of changes",
+  "next.whatsNew.2026-11-11b.reviewScreen.text": "A file tree with «viewed» marks, a side-by-side or unified diff with highlighting, F7 to the next change, a merge request header with its pipeline and approvals, and a full-screen mode.",
+  "next.whatsNew.2026-11-11b.chatWork.title": "«Changes» sees all of a chat's work",
+  "next.whatsNew.2026-11-11b.chatWork.text": "Branches, commits and merge requests of the chat and its delegated chats — even when the work went on in separate worktrees or on another machine.",
+  "next.whatsNew.2026-11-11b.homePane.title": "The right pane on the home page",
+  "next.whatsNew.2026-11-11b.homePane.text": "Without an open chat you can open the pane, pick a project and a merge request and look at it; «Ask the agent» starts a chat about it.",
+  "next.whatsNew.2026-11-11b.noWaitMachine.title": "The page does not wait for the machine",
+  "next.whatsNew.2026-11-11b.noWaitMachine.text": "The list of chats appears at once from the hub even when the home machine does not answer; the input stays put when the page is zoomed.",
   "next.whatsNew.2026-11-11.modelPicker.title": "The model can be picked while a notice sits over the field",
   "next.whatsNew.2026-11-11.modelPicker.text": "While the model picker or the «+» menu is open, the notice over the field lets clicks through and comes back when the menu closes.",
   "next.whatsNew.2026-11-11.idleChatsFree.title": "Quiet chats barely load the machine",
