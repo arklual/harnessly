@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Memory sync for folders without a git remote (HRN-1123): a `.harnessly-memory-project` file names the project of a
+  folder, and `RUNTIME_MEMORY_LOCAL_FOLDERS=on` makes the folder's path its id (docs/hub/memory-sync.md).
 - Apps as a system of extensions (HRN-754, under `HARNESSLY_UI_SLOTS=on`, off by default): the manifest names the `kind`
   of an extension (`ui`, `runtime`, `tool`) and the version of its data with JSON Patch migrations (`data`); Settings →
   Extensions in the hub and `harnessly app disable|remove [--purge]|settings|secret|run|compat` install, update, switch
