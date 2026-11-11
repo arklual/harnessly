@@ -471,6 +471,9 @@ func (c *core) routes(socketAuth func(*http.Request) bool, cliToken func(*http.R
 			b := readCoreBody(r)
 			if e := b.Object("entry"); e != nil {
 				m.RegisterTab(b.String("tabId"), entryFromJSON(e))
+				if v := c.v2.Load(); v != nil {
+					v.asked() // a tab of the Legacy pages becomes a conversation now, not at the sync's next pass
+				}
 			}
 			w.WriteHeader(http.StatusNoContent)
 		}),

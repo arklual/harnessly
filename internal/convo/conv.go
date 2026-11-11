@@ -31,6 +31,10 @@ const (
 	restartLoads = 4
 	// LookEvery is how often an actor looks at its pane and reads its transcript when nothing told it to.
 	LookEvery = time.Second
+	// LookResting is how often an agent at rest at its prompt is looked at and its clock turns when nothing told it to:
+	// its hooks say when it starts to work or goes, and a message or a hook wakes its actor at once. A runtime holds a
+	// hundred and more such chats, and each look is a few tmux calls.
+	LookResting = 15 * time.Second
 	// LookStarting is how often a starting agent's pane is looked at: the moment it can take the first message is
 	// noticed by its screen (BootSettle) when the SessionStart hook is late or lost, so a look a second apart made the
 	// first message wait up to a second more for nothing. A look is two tmux calls (pane info, capture) off the actor and
@@ -79,11 +83,28 @@ func (c *conv) lookEvery() time.Duration {
 	case wire.StateStarting:
 		return LookStarting
 	case wire.StateIdle, wire.StateReady:
+		if c.resting() {
+			return LookResting
+		}
 		return 3 * LookEvery
 	case wire.StateStopped, wire.StateGone, wire.StateLaunchFailed:
 		return 10 * LookEvery
 	}
 	return LookEvery
+}
+
+// resting: an agent at its prompt with nothing left running that only a look or the clock would notice — no background
+// task or teammate at work, no model change waiting to be typed.
+func (c *conv) resting() bool {
+	if c.rec.PendingModel != nil {
+		return false
+	}
+	for _, t := range c.bg {
+		if t.Status == wire.BgStatusRunning {
+			return false
+		}
+	}
+	return true
 }
 
 // conv is one conversation's actor state. Only its actor touches it: every method runs on the actor's goroutine (or
@@ -300,7 +321,7 @@ func (c *conv) openFeed() {
 	case c.d.Source != nil:
 		src = c.d.Source(c.rec)
 	case c.rec.Provider == wire.ProviderCodex:
-		src = &feed.CodexSource{Path: c.rec.TranscriptPath}
+		src = &feed.CodexSource{Path: c.rec.TranscriptPath, Index: c.d.Transcripts}
 	default:
 		src = &feed.ClaudeSource{Path: c.rec.TranscriptPath, Index: c.d.Transcripts}
 	}
@@ -427,6 +448,19 @@ func (c *conv) setState(st wire.AgentState) {
 	}
 }
 
+// sameState compares two agent states field by field: it runs on every input of every conversation, the clock's too,
+// where reflect.DeepEqual was a share of the runtime's CPU of its own.
+func sameState(a, b wire.AgentState) bool {
+	if (a.Wait == nil) != (b.Wait == nil) || a.Wait != nil && *a.Wait != *b.Wait {
+		return false
+	}
+	if (a.TurnID == nil) != (b.TurnID == nil) || a.TurnID != nil && *a.TurnID != *b.TurnID {
+		return false
+	}
+	a.Wait, b.Wait, a.TurnID, b.TurnID = nil, nil, nil, nil
+	return a == b
+}
+
 // stamp is the agent state as the conversation's channel carries it: the state and the version it stands at.
 func (c *conv) stamp() *wire.AgentStamp {
 	return &wire.AgentStamp{State: c.rec.State, Rev: c.rec.Rev, Epoch: c.d.epoch}
@@ -438,7 +472,7 @@ func (c *conv) input(in agentstate.Input, now time.Time) {
 	}
 	before := c.rec.State
 	st, effects := agentstate.Next(before, in)
-	if !reflect.DeepEqual(st, before) {
+	if !sameState(st, before) {
 		c.setState(st)
 		if st.K != wire.StateUnknown {
 			c.stoppedAtRestart = false
@@ -1820,11 +1854,12 @@ func (c *conv) releaseQuietFeed(now time.Time) {
 }
 
 // clockEvery is how often the clock turns for nothing in particular: every second for a chat that may move, as seldom as
-// it is looked at for one stopped or gone — 276 gone and 101 stopped chats of one account turning every second were a
-// CPU of the runtime (HRN-901). A deadline, a timer or a message still wakes it on time.
+// it is looked at for one at rest, stopped or gone — 276 gone and 101 stopped chats of one account turning every second
+// were a CPU of the runtime, and so were 139 idle ones. wake still names every real time (the queue, a throttle, a
+// limit, a restart, a wait, a gate, the coalesced record, the title), and a message or a hook turns the actor at once.
 func (c *conv) clockEvery() time.Duration {
 	switch c.rec.State.K {
-	case wire.StateStopped, wire.StateGone, wire.StateLaunchFailed:
+	case wire.StateStopped, wire.StateGone, wire.StateLaunchFailed, wire.StateIdle, wire.StateReady:
 		return c.lookEvery()
 	}
 	return LookEvery
