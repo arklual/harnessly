@@ -68,12 +68,14 @@ PATH=$PATH:/usr/bin:/bin
 [ -n "$FAKE_RSYNC_FAIL" ] && { echo "rsync: connection unexpectedly closed" >&2; exit 12; }
 for a; do s=$d; d=$a; done
 d=${d#*:}
+[ -n "$HOME" ] && cd "$HOME"
 mkdir -p "$d" && cp -R "$s". "$d" && rm -rf "$d/.git" "$d/node_modules"
 `, 0o755)
 	write(filepath.Join(f.real, "ssh"), `#!/bin/sh
 PATH=$PATH:/usr/bin:/bin
 [ -n "$FAKE_SSH_FAIL" ] && { echo "ssh: connect to host b port 22: Connection refused" >&2; exit 255; }
 for a; do c=$a; done
+[ -n "$HOME" ] && cd "$HOME"
 exec sh -c "$c"
 `, 0o755)
 	f.env[envRemote] = "build"

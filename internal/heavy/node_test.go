@@ -108,8 +108,11 @@ func TestANodeCheckInstallsOnceThenRunsOnTheRemoteMachine(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The remote root is under the remote home, as by default: the wrapper starts there.
 	home := t.TempDir()
 	f.env["HOME"] = home
+	f.env[envRemoteRoot] = "cache"
+	remote = filepath.Join(home, "cache")
 	f.wd = web
 	for i := 0; i < 2; i++ {
 		if code := f.run("npx", "vitest", "run", "src"); code != 0 {

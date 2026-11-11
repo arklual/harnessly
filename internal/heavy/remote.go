@@ -39,6 +39,8 @@ const (
 // own; when ssh's stdin closes (the launcher here was stopped, or the connection dropped) the whole session is stopped,
 // so nothing is left running there. A harnessly on the remote PATH runs the call in its own slots.
 const remoteWrapper = `d=$1; deps=$2; shift 2
+case $d in /*) ;; *) d=$PWD/$d ;; esac
+case $deps in ''|/*) ;; *) deps=$PWD/$deps ;; esac
 cd "$d" 2>/dev/null || exit 97
 PATH=$PATH:/usr/local/go/bin
 if [ -n "$deps" ]; then
