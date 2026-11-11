@@ -277,7 +277,10 @@ spec:
             {{- if .Values.docs.enabled }}
             - name: HUB_DOCS
               value: "on"
+            # The hub calls a bundled service in the cluster; machines and browsers get the public address.
             - name: HUB_ARTIFACTS_URL
+              value: {{ ternary (printf "http://%s-artifacts:8080" (include "hub.fullname" .)) (.Values.docs.url | trimSuffix "/") .Values.docs.bundled | quote }}
+            - name: HUB_ARTIFACTS_PUBLIC_URL
               value: {{ .Values.docs.url | trimSuffix "/" | quote }}
             - name: HUB_ARTIFACTS_TOKEN
               valueFrom:
@@ -293,7 +296,10 @@ spec:
             {{- end }}
             {{- end }}
             {{- if .Values.boards.enabled }}
+            # The hub calls a bundled service in the cluster; machines and browsers get the public address.
             - name: HUB_BOARDS_URL
+              value: {{ ternary (printf "http://%s-boards:8080" (include "hub.fullname" .)) (.Values.boards.url | trimSuffix "/") .Values.boards.bundled | quote }}
+            - name: HUB_BOARDS_PUBLIC_URL
               value: {{ .Values.boards.url | trimSuffix "/" | quote }}
             - name: HUB_BOARDS_TOKEN
               valueFrom:

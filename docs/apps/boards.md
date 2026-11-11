@@ -25,7 +25,7 @@ In `.env`:
 | --- | --- |
 | `BOARDS_TOKEN` | The token the hub sends the service, 16 characters or more (`openssl rand -hex 32`). The default in the file is for a trial on one host only. |
 | `BOARDS_SESSION_SECRET` | 32 characters or more: keeps people signed in to the editor across restarts. |
-| `BOARDS_PUBLIC_URL` | The service's address (below). Default `http://boards.localhost:8081`. |
+| `BOARDS_PUBLIC_URL` | The service's public address (below). Default `http://boards.localhost:8081`. |
 | `BOARDS_PORT` | The port, on the host's loopback and inside. Default `8081`. |
 | `BOARDS_IMAGE` | The image; pin a release, `ghcr.io/ly-solutions/boards:X.Y.Z`. Default `latest`. |
 | `BOARDS_STORAGE` | `fs` (default): files on the `boards-data` volume, one replica. `s3`: a bucket, with `BOARDS_S3_BUCKET`, `BOARDS_S3_ACCESS_KEY_ID`, `BOARDS_S3_SECRET_ACCESS_KEY` and, for a store other than AWS, `BOARDS_S3_ENDPOINT`, `BOARDS_S3_REGION`. |
@@ -49,8 +49,8 @@ helm upgrade --install hub deploy/helm/harnessly-hub \
 
 | Value | Meaning |
 | --- | --- |
-| `boards.enabled` | On: the hub gets `HUB_BOARDS_URL` and the token. Off by default. |
-| `boards.url` | The service's address (below). **Required.** |
+| `boards.enabled` | On: the hub gets `HUB_BOARDS_URL`, `HUB_BOARDS_PUBLIC_URL` and the token. Off by default. |
+| `boards.url` | The service's public address (below). **Required.** |
 | `boards.bundled` | `true` (default): the chart runs the service. `false`: `url` is a service you run yourself, and `boards.existingSecret` holds its token. |
 | `boards.image.repository`, `boards.image.tag` | The image; pin a release in `tag`. |
 | `boards.storage.type` | `fs` (a volume of its own, `size`, `storageClass`; one replica) or `s3` (a Secret with the `BOARDS_S3_*` variables in `storage.s3.existingSecret`). **Required** when bundled. |
@@ -65,14 +65,21 @@ the chart says so when it meets them.
 
 ## The address
 
-One address serves everybody: the hub calls the service at it, and machines and browsers open boards at it (the hub
-hands it to the machines with the app). So it has to work from all three:
+The service has two addresses:
+
+- **Public** — what machines and browsers open, and what the apps put in their frames: `HUB_BOARDS_PUBLIC_URL` on the
+  hub, from `BOARDS_PUBLIC_URL` (compose) or `boards.url` (Helm). The apps frame only `https` addresses.
+- **Internal** — what the hub calls: `HUB_BOARDS_URL`. The overlay sets it to the service on the compose network, the
+  chart to its Service in the cluster; for a service of your own (`boards.bundled=false`) it is `boards.url` too. Without
+  `HUB_BOARDS_PUBLIC_URL` the hub hands the machines `HUB_BOARDS_URL`.
+
+Where:
 
 - **One host, a trial:** `http://boards.localhost:8081`. Browsers send `*.localhost` to the host's loopback, where the
-  port is published, and the overlay tells the hub's and the machine's containers that the name is the service.
-- **A server:** a name of its own with TLS in front, `https://boards.example.com`, set in `BOARDS_PUBLIC_URL` (compose)
-  or `boards.url` (Helm). The service allows the hub's address to frame the editor; add the machines' origins yourself when
-  they embed it.
+  port is published, and the overlay tells the machine's container that the name is the service. Plain http is enough
+  to try the service, not for the app's frames.
+- **A server:** a name of its own with TLS in front, `https://boards.example.com`. The service allows the hub's address
+  to frame it; add the machines' origins yourself when their pages embed it.
 
 ## Check that the app is there
 

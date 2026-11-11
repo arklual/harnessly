@@ -207,8 +207,9 @@ database:
 # Documents (HUB_DOCS, the artifacts service).
 docs:
   enabled: false
-  # -- The address machines and browsers open the service at, and the hub calls (HUB_ARTIFACTS_URL), e.g.
-  # https://docs.example.com. Required when enabled.
+  # -- The public address machines and browsers open the service at (HUB_ARTIFACTS_PUBLIC_URL; https for the apps to frame
+  # it), e.g. https://docs.example.com. The hub calls a bundled service inside the cluster and a service of yours here
+  # (HUB_ARTIFACTS_URL). Required when enabled.
   url: ""
   # -- Run the service in this release. false: url is a service you run yourself, and existingSecret holds its token.
   bundled: true
@@ -242,8 +243,9 @@ docs:
 # Boards (HUB_BOARDS_URL, the boards service).
 boards:
   enabled: false
-  # -- The address machines and browsers open the service at, and the hub calls (HUB_BOARDS_URL), e.g.
-  # https://boards.example.com. Required when enabled.
+  # -- The public address machines and browsers open the service at (HUB_BOARDS_PUBLIC_URL; https for the apps to frame
+  # it), e.g. https://boards.example.com. The hub calls a bundled service inside the cluster and a service of yours here
+  # (HUB_BOARDS_URL). Required when enabled.
   url: ""
   # -- Run the service in this release. false: url is a service you run yourself, and existingSecret holds its token.
   bundled: true

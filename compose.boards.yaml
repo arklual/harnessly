@@ -6,10 +6,11 @@
 # It starts the boards service (Excalidraw whiteboards) from its published image and gives the hub its address and
 # token. Without this overlay the hub starts as usual and has no boards app.
 #
-# One address for everybody: the hub calls the service, and machines and browsers open it, at BOARDS_PUBLIC_URL. The
-# try-out name is boards.localhost, published on the host's loopback and told to the hub's and the machine's containers
-# (extra_hosts) as the service on their network, which listens on the same port inside. On a server put a reverse proxy
-# with TLS in front and set BOARDS_PUBLIC_URL to its https address.
+# Two addresses: the hub calls the service on the compose network (HUB_BOARDS_URL); machines and browsers open it at
+# the public address, BOARDS_PUBLIC_URL (the hub's HUB_BOARDS_PUBLIC_URL). The try-out public name is boards.localhost: browsers
+# send *.localhost to the host's loopback, where the port is published, and the machine's container is told
+# (extra_hosts) that the name is the service on their network, which listens on the same port inside. The apps frame
+# only https addresses, so on a server put a reverse proxy with TLS in front and set BOARDS_PUBLIC_URL to it.
 #
 # .env: BOARDS_TOKEN (16 characters or more) is the token the hub sends; the default is for a trial on one host only.
 # BOARDS_SESSION_SECRET (32 characters or more) keeps people signed in across restarts. Sign-in to the service:
@@ -23,10 +24,10 @@ x-boards-host: &boards-host "boards.localhost:${HUB_NET:-172.29.40}.241"
 services:
   hub:
     environment:
-      HUB_BOARDS_URL: *boards-url
+      # The hub calls the service on their network; machines and browsers get the public address.
+      HUB_BOARDS_URL: http://boards:${BOARDS_PORT:-8081}
+      HUB_BOARDS_PUBLIC_URL: *boards-url
       HUB_BOARDS_TOKEN: ${BOARDS_TOKEN:-boards-trial-token-change-me}
-    extra_hosts:
-      - *boards-host
     depends_on:
       - boards
 

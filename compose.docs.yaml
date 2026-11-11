@@ -6,11 +6,11 @@
 # service's address. Without this overlay the hub starts as usual and has no documents app. Boards are an overlay of
 # their own (compose.boards.yaml); either can be left out.
 #
-# One address for everybody: the hub calls the service, and machines and browsers open it, at ARTIFACTS_PUBLIC_URL. The
-# try-out name is docs.localhost: browsers send *.localhost to the host's loopback, where the port is published, and
-# the hub's and the machine's containers are told (extra_hosts) that the name is the service on their network, which
-# listens on the same port inside. On a server put a reverse proxy with TLS in front and set ARTIFACTS_PUBLIC_URL to its
-# https address.
+# Two addresses: the hub calls the service on the compose network (HUB_ARTIFACTS_URL); machines and browsers open it at
+# the public address, ARTIFACTS_PUBLIC_URL (the hub's HUB_ARTIFACTS_PUBLIC_URL). The try-out public name is docs.localhost: browsers
+# send *.localhost to the host's loopback, where the port is published, and the machine's container is told
+# (extra_hosts) that the name is the service on their network, which listens on the same port inside. The apps frame
+# only https addresses, so on a server put a reverse proxy with TLS in front and set ARTIFACTS_PUBLIC_URL to it.
 #
 # .env: DOCS_TOKEN (16 characters or more) is the token the hub sends; the default is for a trial on one host only.
 # Sign-in to the service: ARTIFACTS_AUTH=token (default, the service's own tokens and links) or harnessly (people come
@@ -25,11 +25,11 @@ services:
   hub:
     environment:
       HUB_DOCS: "on"
-      HUB_ARTIFACTS_URL: *docs-url
+      # The hub calls the service on their network; machines and browsers get the public address.
+      HUB_ARTIFACTS_URL: http://artifacts:${ARTIFACTS_PORT:-8082}
+      HUB_ARTIFACTS_PUBLIC_URL: *docs-url
       HUB_ARTIFACTS_TOKEN: ${DOCS_TOKEN:-docs-trial-token-change-me}
       HUB_ARTIFACTS_ACCESS_TOKEN: ${DOCS_ACCESS_TOKEN:-}
-    extra_hosts:
-      - *docs-host
     depends_on:
       - artifacts
 

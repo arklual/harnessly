@@ -25,7 +25,7 @@ In `.env`:
 | Variable | Meaning |
 | --- | --- |
 | `DOCS_TOKEN` | The token the hub sends the service, 16 characters or more (`openssl rand -hex 32`). The default in the file is for a trial on one host only. |
-| `ARTIFACTS_PUBLIC_URL` | The service's address (below). Default `http://docs.localhost:8082`. |
+| `ARTIFACTS_PUBLIC_URL` | The service's public address (below). Default `http://docs.localhost:8082`. |
 | `ARTIFACTS_PORT` | The port, on the host's loopback and inside. Default `8082`. |
 | `ARTIFACTS_IMAGE` | The image; pin a release, `ghcr.io/ly-solutions/artifacts:X.Y.Z`. Default `latest`. |
 | `ARTIFACTS_STORAGE` | `fs` (default): files on the `artifacts-data` volume, one replica. `s3`: a bucket, with `ARTIFACTS_S3_BUCKET`, `ARTIFACTS_S3_ACCESS_KEY_ID`, `ARTIFACTS_S3_SECRET_ACCESS_KEY` and, for a store other than AWS, `ARTIFACTS_S3_ENDPOINT`, `ARTIFACTS_S3_REGION`. |
@@ -50,8 +50,8 @@ helm upgrade --install hub deploy/helm/harnessly-hub \
 
 | Value | Meaning |
 | --- | --- |
-| `docs.enabled` | On: the hub gets `HUB_DOCS`, the address and the token. Off by default. |
-| `docs.url` | The service's address (below). **Required.** |
+| `docs.enabled` | On: the hub gets `HUB_DOCS`, both addresses and the token. Off by default. |
+| `docs.url` | The service's public address (below). **Required.** |
 | `docs.bundled` | `true` (default): the chart runs the service. `false`: `url` is a service you run yourself, and `docs.existingSecret` holds its token. |
 | `docs.image.repository`, `docs.image.tag` | The image; pin a release in `tag`. |
 | `docs.storage.type` | `fs` (a volume of its own, `size`, `storageClass`; one replica) or `s3` (a Secret with the `ARTIFACTS_S3_*` variables in `storage.s3.existingSecret`). **Required** when bundled. |
@@ -66,13 +66,21 @@ gone; the chart says so when it meets them.
 
 ## The address
 
-One address serves everybody: the hub calls the service at it, and machines and browsers open documents at it (the hub
-hands it to the machines with the app). So it has to work from all three:
+The service has two addresses:
 
-- **One host, a trial:** `http://docs.localhost:8082`. Browsers send `*.localhost` to the host's loopback, where the port
-  is published, and the overlay tells the hub's and the machine's containers that the name is the service.
-- **A server:** a name of its own with TLS in front, `https://docs.example.com`, set in `ARTIFACTS_PUBLIC_URL` (compose)
-  or `docs.url` (Helm). The service allows the hub's address to frame it; add the machines' origins yourself when they embed it.
+- **Public** — what machines and browsers open, and what the apps put in their frames: `HUB_ARTIFACTS_PUBLIC_URL` on the
+  hub, from `ARTIFACTS_PUBLIC_URL` (compose) or `docs.url` (Helm). The apps frame only `https` addresses.
+- **Internal** — what the hub calls: `HUB_ARTIFACTS_URL`. The overlay sets it to the service on the compose network, the
+  chart to its Service in the cluster; for a service of your own (`docs.bundled=false`) it is `docs.url` too. Without
+  `HUB_ARTIFACTS_PUBLIC_URL` the hub hands the machines `HUB_ARTIFACTS_URL`.
+
+Where:
+
+- **One host, a trial:** `http://docs.localhost:8082`. Browsers send `*.localhost` to the host's loopback, where the
+  port is published, and the overlay tells the machine's container that the name is the service. Plain http is enough
+  to try the service, not for the app's frames.
+- **A server:** a name of its own with TLS in front, `https://docs.example.com`. The service allows the hub's address
+  to frame it; add the machines' origins yourself when their pages embed it.
 
 ## Check that the app is there
 
