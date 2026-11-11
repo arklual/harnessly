@@ -78,11 +78,12 @@ import { revealMessage } from '@/next/stores/reveal';
 import type { ISearchRow } from '@/next/features/search/search-dialog';
 import AppFrame, { type IAppFrameProps } from '@/next/features/shell/app-frame';
 import {
+  RAIL_MODE,
   foldRailForPane,
-  restoreRailAfterDesign,
-  restoreRailAfterPane,
   toggleRail,
   useRail,
+  useRailFull,
+  useRailMode,
 } from '@/next/bindings/rail';
 import { usePaneOpen } from '@/next/bindings/pane-open';
 import ChatStage from '@/next/features/shell/chat-stage';
@@ -188,17 +189,18 @@ const CHAT_WAIT_MS = 15_000;
 const CLOCK_MS = 60_000;
 
 /** The frame with the rail read here, so that folding the sidebar draws the frame and not the shell around it. */
-const RailFrame = (props: Omit<IAppFrameProps, 'rail'>) => <AppFrame {...props} rail={useRail()} />;
+const RailFrame = (props: Omit<IAppFrameProps, 'rail' | 'full'>) => (
+  <AppFrame {...props} rail={useRail()} full={useRailFull()} />
+);
 
 /**
- * The right pane opening on a narrow window folds the open sidebar, and its shutting opens it again (HRN-674). Its own
- * component, so that the pane's opening draws nothing of the shell.
+ * The right pane opening on a narrow window folds the open sidebar (HRN-674); its shutting leaves it folded: only the
+ * person opens the sidebar. Its own component, so that the pane's opening draws nothing of the shell.
  */
 const RailFollowsPane = () => {
   const paneOpen = usePaneOpen();
   useEffect(() => {
-    if (!paneOpen) restoreRailAfterPane();
-    else if (!window.matchMedia(PHONE_QUERY).matches) foldRailForPane(window.innerWidth);
+    if (paneOpen && !window.matchMedia(PHONE_QUERY).matches) foldRailForPane(window.innerWidth);
   }, [paneOpen]);
   return null;
 };
@@ -248,6 +250,15 @@ const paneConvOf = (
   if (route.kind === ROUTE.site) return design;
   return null;
 };
+
+/** The screens that take the whole window, where the sidebar starts folded. */
+const railModeOf = (route: TRoute) =>
+  route.kind === ROUTE.app ||
+  route.kind === ROUTE.site ||
+  route.kind === ROUTE.appDoc ||
+  route.kind === ROUTE.kit
+    ? RAIL_MODE.full
+    : RAIL_MODE.screen;
 
 /** Which of the sidebar's screens is on: Designly and its designs, Settings, or the chats. */
 const sidebarView = (route: TRoute) => {
@@ -311,12 +322,9 @@ const Shell = ({ owner }: IShellProps) => {
   const currentId = route.kind === ROUTE.chat ? route.id : null;
   // HRN-1036: a new chat that waits in the hub for its machine has an address of its own.
   const queuedOpen = currentId === null ? null : queuedItemOf(currentId);
-  // The sidebar folded for a design opened full screen opens again once the design is left: an app's document opened
-  // full screen («развернуть» from the pane) is such a design too.
-  const onSite = route.kind === ROUTE.site || route.kind === ROUTE.appDoc || route.kind === ROUTE.kit;
-  useEffect(() => {
-    if (!onSite) restoreRailAfterDesign();
-  }, [onSite]);
+  // An app, a design, an app's document and a kit take the whole window: the sidebar there keeps its own choice,
+  // folded until the person opens it (rail.ts).
+  useRailMode(railModeOf(route));
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [notifications, setNotifications] = useState<INotificationsState | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
