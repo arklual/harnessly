@@ -470,8 +470,7 @@ func (s *Service) deleteLimit(w http.ResponseWriter, r *http.Request, tc *tenant
 	p := tc.Person
 	ctx := r.Context()
 	o := *tc.Org
-	var err error
-	err = s.db.Tx(ctx, func(st store.Store) error {
+	err := s.db.Tx(ctx, func(st store.Store) error {
 		rule, err := st.LimitRuleByID(ctx, r.PathValue("ruleId"))
 		if err != nil {
 			return notFound(err)
