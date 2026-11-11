@@ -551,6 +551,11 @@ func (t HostTools) pageCall(ctx context.Context, a Installed, args *jsvalue.Obje
 	v, _ := args.Get("tool")
 	tool, _ := v.(string)
 	if tool == "" {
+		// An empty list would say nothing: no window of the app reports to this chat, and the agent is told so and what
+		// to do (HRN-1114).
+		if !slices.ContainsFunc(t.windowReports(), func(r PageReport) bool { return r.App == a.ID }) {
+			return refuse(windowNotConnected(a.ID))
+		}
 		return t.pageTools(jsvalue.NewObject("app", a.ID))
 	}
 	var raw json.RawMessage
@@ -578,7 +583,7 @@ func (t HostTools) pageCall(ctx context.Context, a Installed, args *jsvalue.Obje
 func (t HostTools) pageToolMissing(app, tool string) string {
 	reports := t.windowReports()
 	if !slices.ContainsFunc(reports, func(r PageReport) bool { return r.App == app }) {
-		return "no open view of " + app + " offers " + tool + ": open the app's view (open) and call it again"
+		return windowNotConnected(app) + " (asked for " + tool + ")"
 	}
 	var have []string
 	for _, w := range WindowTools(reports) {
@@ -590,6 +595,13 @@ func (t HostTools) pageToolMissing(app, tool string) string {
 		return "the window of " + app + " is open, but it has registered no tools yet (asked for " + tool + ")"
 	}
 	return "the window of " + app + " is open, but it offers no tool " + tool + "; it offers: " + strings.Join(have, ", ")
+}
+
+// windowNotConnected says that no window of the app reports to the chat, the two ways it comes to that and what to do.
+func windowNotConnected(app string) string {
+	return "the window of " + app + " is not connected to this chat: either its view is not open in the right pane, or the " +
+		"chat's page is not open in a browser (a window lives in the person's page). Open the view with the `open` tool and " +
+		"call again; if that does not help, ask the person to open this chat in the browser"
 }
 
 // pageCallTool takes a call to the view's window and brings its answer back: the one way of page_call and of a window
