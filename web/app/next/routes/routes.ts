@@ -86,8 +86,9 @@ export type TRoute =
   | { kind: typeof ROUTE.tasks }
   /** The installed apps: `/apps`. */
   | { kind: typeof ROUTE.apps }
-  /** An app opened as the main thing: `/apps/:id`, `?chat=` the chat it works in (its column shows it). */
-  | { kind: typeof ROUTE.app; id: string; chat?: string }
+  /** An app opened as the main thing: `/apps/:id`, `?chat=` the chat it works in (its column shows it), `?o=` one of
+   *  the app's objects open (a document, a board) instead of the app's home. */
+  | { kind: typeof ROUTE.app; id: string; chat?: string; object?: string }
   /** The page about an app, installed or not: `/apps/:id/about`. */
   | { kind: typeof ROUTE.appAbout; id: string }
   /**
@@ -122,6 +123,8 @@ const TASKS_RE = /^\/tasks\/?$/;
 const APPS_RE = /^\/apps\/?$/;
 const REVIEW_RE = /^\/review\/?$/;
 const APP_ABOUT_RE = /^\/apps\/([a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39})\/about\/?$/;
+/** An app's object in the address (`?o=`): a slug or an id of the app's service, no spaces or slashes. */
+export const APP_OBJECT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const APP_RE = /^\/apps\/([a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39})\/?$/;
 const HELP_RE = /^\/help(?:\/([a-z0-9][a-z0-9-]{0,62})(?:\/([a-z0-9][a-z0-9-]{0,62}))?)?\/?$/;
 const LEARN_RE = /^\/learn\/?$/;
@@ -192,7 +195,13 @@ export const parseRoute = (path: string): TRoute => {
   const app = APP_RE.exec(pathname);
   if (app?.[1]) {
     const chat = queryParam(path, 'chat');
-    return { kind: ROUTE.app, id: app[1], ...(chat ? { chat } : {}) };
+    const object = queryParam(path, 'o');
+    return {
+      kind: ROUTE.app,
+      id: app[1],
+      ...(object && APP_OBJECT_RE.test(object) ? { object } : {}),
+      ...(chat ? { chat } : {}),
+    };
   }
   const help = HELP_RE.exec(pathname);
   if (help) {
@@ -302,10 +311,13 @@ export const routePath = (route: TRoute): string => {
       if (route.wt) query.set('wt', route.wt);
       return query.size > 0 ? `/review?${query}`.replace(/%3A/gi, ':') : '/review';
     }
-    case ROUTE.app:
-      return route.chat
-        ? `/apps/${route.id}?${new URLSearchParams({ chat: route.chat })}`.replace(/%3A/gi, ':')
-        : `/apps/${route.id}`;
+    case ROUTE.app: {
+      const query = new URLSearchParams({
+        ...(route.object ? { o: route.object } : {}),
+        ...(route.chat ? { chat: route.chat } : {}),
+      }).toString();
+      return query ? `/apps/${route.id}?${query}`.replace(/%3A/gi, ':') : `/apps/${route.id}`;
+    }
     case ROUTE.help: {
       let base = '/help';
       if (route.section) base += `/${route.section}`;
@@ -336,7 +348,7 @@ const plainPathname = (path: string): string => {
 /**
  * The place an address is, as one key: two addresses with the same key show the same thing, so a tab
  * strip keeps one tab for them. A chat is `chat:<id>`; a design `design:<id>`, with `+chat:<id>` when it was opened
- * with a chat; an app `app:<id>`; Designly's library `designly`; every section of Settings `settings`; the start page `home`. Query
+ * with a chat; an app `app:<id>`, `app:<id>/<object>` with an object open; Designly's library `designly`; every section of Settings `settings`; the start page `home`. Query
  * (page, board, panes, view), hash, a trailing slash, escapes and the `/design/` spelling do not make a place; an
  * address that is none of ours is its plain pathname.
  */
@@ -352,7 +364,7 @@ export const placeKeyOf = (path: string): string => {
     case ROUTE.invite:
       return `invite:${route.token}`;
     case ROUTE.app:
-      return `app:${route.id}`;
+      return route.object ? `app:${route.id}/${route.object}` : `app:${route.id}`;
     case ROUTE.appAbout:
       return `about:${route.id}`;
     case ROUTE.review:

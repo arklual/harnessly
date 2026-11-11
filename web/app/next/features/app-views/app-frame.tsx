@@ -79,6 +79,7 @@ import { conversationsStore, useConversation } from '@/next/stores/conversations
 import { openAppTerminal } from '@/next/features/app-views/app-terminal';
 import { openAddressTab, openAppTab } from '@/next/features/app-views/open';
 import { agentRows, chatTarget, openConversation, watchAgents } from '@/next/features/app-views/agents';
+import { objectTarget } from '@/next/features/app-views/target';
 import { reaches, subscribeStorageChanges } from '@/next/features/app-views/storage-events';
 import { viewTheme } from '@/next/features/app-views/theme';
 import { sendMessage } from '@/next/commands/messages';
@@ -178,6 +179,8 @@ export interface IAppFrameProps {
   inChat?: boolean;
   /** A Document API call of the view that went through (the host may do more: a comment also goes to the chat). */
   onSinopiaCall?: (method: string, params: Record<string, unknown>) => void;
+  /** Where the app is the main thing: `hl.pane.open('object:<slug>')` opens one of its objects, `object:` its home. */
+  onOpenObject?: (object: string | null) => void;
 }
 
 export interface IViewNotice {
@@ -214,6 +217,7 @@ const AppFrame = ({
   readOnly = false,
   notice = null,
   onSinopiaCall,
+  onOpenObject,
   inChat = false,
 }: IAppFrameProps) => {
   const { resolvedTheme } = useTheme();
@@ -413,9 +417,9 @@ const AppFrame = ({
     }),
     [app.id, app.version, target, view.id, resolvedTheme, chat, data, readOnly, person, doc],
   );
-  const latest = useRef({ context, onBridgeCall, onSinopiaCall });
+  const latest = useRef({ context, onBridgeCall, onSinopiaCall, onOpenObject });
   useEffect(() => {
-    latest.current = { context, onBridgeCall, onSinopiaCall };
+    latest.current = { context, onBridgeCall, onSinopiaCall, onOpenObject };
   });
 
   const slotted = opened?.key === key ? opened : null;
@@ -629,6 +633,14 @@ const AppFrame = ({
       },
       agents: async () => agentRows(machine),
       paneOpen: async (to) => {
+        const object = objectTarget(to);
+        const openObject = latest.current.onOpenObject;
+        if (object !== undefined) {
+          if (!openObject)
+            throw new BridgeError('invalid_params', 'objects open where the app is the main thing');
+          openObject(object);
+          return;
+        }
         const chatId = chatTarget(to);
         if (chatId !== null) {
           // The bridge has checked agents.read; only a conversation of this machine opens.
@@ -638,7 +650,10 @@ const AppFrame = ({
           return;
         }
         if (!openAppTab(to))
-          throw new BridgeError('invalid_params', 'only app:<id>[/<view>] and chat:<id> open from a view');
+          throw new BridgeError(
+            'invalid_params',
+            'only app:<id>[/<view>], chat:<id> and object:<slug> open from a view',
+          );
       },
       sinopia: async (method, params) => {
         if (session === null) throw new BridgeError('host_unavailable', 'this view has no host session');
