@@ -728,6 +728,182 @@
         }
       ]
     },
+    "automation_rules": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "owner_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "trigger",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "prompt_template",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "model",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "limits",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "text"
+        },
+        {
+          "name": "enabled",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "automation_rules_owner_name",
+          "unique": true,
+          "columns": [
+            "owner_id",
+            "name"
+          ]
+        }
+      ]
+    },
+    "automation_runs": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "rule_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "fingerprint",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "status",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "event_payload",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "conversation_id",
+          "type": "text"
+        },
+        {
+          "name": "machine_id",
+          "type": "text"
+        },
+        {
+          "name": "bug_issue_id",
+          "type": "text"
+        },
+        {
+          "name": "mr_url",
+          "type": "text"
+        },
+        {
+          "name": "summary",
+          "type": "text"
+        },
+        {
+          "name": "result_token_hash",
+          "type": "text"
+        },
+        {
+          "name": "error",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "dispatched_at",
+          "type": "bigint"
+        },
+        {
+          "name": "finished_at",
+          "type": "bigint"
+        },
+        {
+          "name": "lease_until",
+          "type": "bigint"
+        },
+        {
+          "name": "attempts",
+          "type": "integer"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "automation_runs_fingerprint",
+          "unique": true,
+          "columns": [
+            "rule_id",
+            "fingerprint"
+          ]
+        },
+        {
+          "name": "automation_runs_rule",
+          "columns": [
+            "rule_id",
+            "created_at"
+          ]
+        },
+        {
+          "name": "automation_runs_status",
+          "columns": [
+            "status",
+            "created_at"
+          ]
+        }
+      ]
+    },
     "catalog_items": {
       "columns": [
         {
@@ -1486,12 +1662,26 @@
           "name": "created_at",
           "type": "bigint",
           "notNull": true
+        },
+        {
+          "name": "delivered_at",
+          "type": "bigint"
+        },
+        {
+          "name": "delivery_error",
+          "type": "text"
         }
       ],
       "primaryKey": [
         "id"
       ],
       "indexes": [
+        {
+          "name": "doc_comments_pending",
+          "columns": [
+            "created_at"
+          ]
+        },
         {
           "name": "doc_comments_thread",
           "columns": [
@@ -1545,6 +1735,30 @@
           "name": "updated_at",
           "type": "bigint",
           "notNull": true
+        },
+        {
+          "name": "tab_id",
+          "type": "text"
+        },
+        {
+          "name": "session_name",
+          "type": "text"
+        },
+        {
+          "name": "agent_session_id",
+          "type": "text"
+        },
+        {
+          "name": "provider",
+          "type": "text"
+        },
+        {
+          "name": "cwd",
+          "type": "text"
+        },
+        {
+          "name": "bound_at",
+          "type": "bigint"
         },
         {
           "name": "space_id",
@@ -1815,6 +2029,41 @@
         }
       ]
     },
+    "env_apply_pending": {
+      "columns": [
+        {
+          "name": "machine_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "org_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "by_name",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "machine_id"
+      ],
+      "indexes": [
+        {
+          "name": "env_apply_pending_org",
+          "columns": [
+            "org_id"
+          ]
+        }
+      ]
+    },
     "env_entries": {
       "columns": [
         {
@@ -1874,6 +2123,10 @@
         {
           "name": "position",
           "type": "integer"
+        },
+        {
+          "name": "group_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -1894,6 +2147,117 @@
             "item_id"
           ]
         }
+      ]
+    },
+    "env_groups": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "org_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "layer",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "scope_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "hint",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "required",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "default_on",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "position",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "updated_by",
+          "type": "text"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "env_groups_org",
+          "columns": [
+            "org_id"
+          ]
+        },
+        {
+          "unique": true,
+          "columns": [
+            "layer",
+            "scope_id",
+            "name"
+          ]
+        }
+      ]
+    },
+    "env_person_group": {
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "scope",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "group_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "turned_on",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "user_id",
+        "scope",
+        "group_id"
       ]
     },
     "env_person_off": {
@@ -1923,6 +2287,83 @@
         "user_id",
         "scope",
         "item_id"
+      ]
+    },
+    "env_presets": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "org_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "layer",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "scope_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "hint",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "group_ids",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "position",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "updated_by",
+          "type": "text"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "env_presets_org",
+          "columns": [
+            "org_id"
+          ]
+        },
+        {
+          "unique": true,
+          "columns": [
+            "layer",
+            "scope_id",
+            "name"
+          ]
+        }
       ]
     },
     "env_runs": {
@@ -2275,8 +2716,7 @@
       ],
       "primaryKey": [
         "owner_id"
-      ],
-      "indexes": []
+      ]
     },
     "history_turns": {
       "columns": [
@@ -5331,12 +5771,24 @@
         {
           "name": "org_id",
           "type": "text"
+        },
+        {
+          "name": "create_key",
+          "type": "text"
         }
       ],
       "primaryKey": [
         "id"
       ],
       "indexes": [
+        {
+          "name": "spaces_create_key",
+          "unique": true,
+          "columns": [
+            "created_by",
+            "create_key"
+          ]
+        },
         {
           "name": "spaces_org",
           "columns": [
@@ -5704,6 +6156,14 @@
             "org_key",
             "ts"
           ]
+        },
+        {
+          "name": "usage_calls_unpriced",
+          "columns": [
+            "org_key",
+            "provider",
+            "msg_key"
+          ]
         }
       ]
     },
@@ -5902,6 +6362,188 @@
             "email"
           ]
         }
+      ]
+    },
+    "vault_audit": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "person_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "entry_id",
+          "type": "text"
+        },
+        {
+          "name": "origin",
+          "type": "text"
+        },
+        {
+          "name": "action",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "actor",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "agent_key",
+          "type": "text"
+        },
+        {
+          "name": "outcome",
+          "type": "text",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "vault_audit_person",
+          "columns": [
+            "person_id",
+            "at"
+          ]
+        }
+      ]
+    },
+    "vault_entries": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "owner_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "shared",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "origin",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "login",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "label",
+          "type": "text"
+        },
+        {
+          "name": "key_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "nonce",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "secret",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "last_used_at",
+          "type": "bigint"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "vault_entries_origin",
+          "columns": [
+            "origin"
+          ]
+        },
+        {
+          "name": "vault_entries_personal",
+          "unique": true,
+          "columns": [
+            "owner_id",
+            "origin",
+            "login"
+          ]
+        },
+        {
+          "name": "vault_entries_shared",
+          "unique": true,
+          "columns": [
+            "origin",
+            "login"
+          ]
+        }
+      ]
+    },
+    "vault_grants": {
+      "columns": [
+        {
+          "name": "entry_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "person_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "agent_key",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "granted_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "expires_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "entry_id",
+        "person_id",
+        "agent_key"
       ]
     },
     "voice_takes": {

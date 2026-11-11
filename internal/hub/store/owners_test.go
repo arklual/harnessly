@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"path/filepath"
 	"sort"
 	"testing"
 	"time"
@@ -58,11 +57,7 @@ func TestEveryTableHasAnOwnerAndATerm(t *testing.T) {
 
 func TestTakeLease(t *testing.T) {
 	ctx := context.Background()
-	db, err := Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "hub.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := openTest(t)
 	now := time.UnixMilli(1_800_000_000_000)
 	take := func(holder string, at time.Time) bool {
 		t.Helper()

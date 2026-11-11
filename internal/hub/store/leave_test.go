@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 )
@@ -12,11 +11,7 @@ import (
 // space, and what the others hold in this one, stays.
 func TestRemoveMemberTakesWhatTheSpaceGave(t *testing.T) {
 	ctx := context.Background()
-	db, err := Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "hub.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := openTest(t)
 	s := db.S()
 	now := time.Now().UTC()
 	must := func(err error) {
@@ -145,11 +140,7 @@ func TestRemoveMemberTakesWhatTheSpaceGave(t *testing.T) {
 // Switching an account off ends every session it holds; ending the other sessions keeps the one named.
 func TestDisabledAccountHoldsNoSession(t *testing.T) {
 	ctx := context.Background()
-	db, err := Open(ctx, "sqlite://"+filepath.Join(t.TempDir(), "hub.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := openTest(t)
 	s := db.S()
 	now := time.Now().UTC()
 	u := &User{Email: "person@example.com"}
