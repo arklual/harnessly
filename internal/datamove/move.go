@@ -45,6 +45,10 @@ var ErrNotKept = errors.New("the hub keeps no place for it")
 // transient codes are tried again by themselves; the others wait for a person (retry or skip).
 func transient(code string) bool { return code == CodePut || code == CodeVerify || code == CodeSession }
 
+// settled codes are objects no person can move (the source left the disk, or it is bigger than the hub takes): they
+// are skipped with their reason instead of failing, and moved once the cause is gone.
+func settled(code string) bool { return code == CodeGone || code == CodeTooBig }
+
 // Item is one object of the machine's data.
 type Item struct {
 	Kind   string
@@ -107,6 +111,9 @@ type Journal interface {
 // ErrNoJournal is a hub without the journal (an older one): the move goes on with its own on the disk only.
 var ErrNoJournal = errors.New("the hub keeps no journal of the move")
 
+// ErrTooBig is a store that refused an object for its size (MIG-TOO-BIG).
+var ErrTooBig = errors.New("the store does not take an object this big")
+
 // ErrUnauthorized is a store that refused the machine's session (MIG-SESSION).
 var ErrUnauthorized = errors.New("the store refused this machine")
 
@@ -119,7 +126,7 @@ type Options struct {
 	Target    Target
 	// Journal nil keeps the journal on the disk only.
 	Journal Journal
-	// MaxBytes is the largest object the store takes (64 MiB).
+	// MaxBytes is the largest object the store takes (64 MiB when unset; the runtime passes the hub's limit).
 	MaxBytes int64
 	// Every is how often a move that is over takes its inventory again (6 h).
 	Every time.Duration
@@ -338,6 +345,8 @@ func (m *Mover) due(it Item) bool {
 	switch {
 	case r == nil:
 		return false
+	case r.State == hubproto.MigrationSkipped && settled(r.Code):
+		return back(it, r)
 	case r.State == hubproto.MigrationSkipped:
 		return it.Deliver != nil && r.Code == CodeNotKept
 	case r.State == hubproto.MigrationVerified && it.Deliver != nil:
@@ -347,9 +356,35 @@ func (m *Mover) due(it Item) bool {
 		fi, err := os.Lstat(r.Path)
 		return err == nil && (fi.Size() != r.Size || fi.ModTime().UnixMilli() != r.MTime) && r.Kind != "files"
 	case r.State == hubproto.MigrationFailed:
-		return r.Retry || transient(r.Code)
+		// A settled code failed before such objects were skipped: one more pass skips it.
+		return r.Retry || transient(r.Code) || settled(r.Code)
 	}
 	return true
+}
+
+// back: the cause a skipped object was skipped for is gone (its file is on the disk again, or its size changed since
+// the store refused it), so it is moved again. A size that did not change is not sent again.
+func back(it Item, r *record) bool {
+	size := int64(len(it.Data))
+	if it.Deliver == nil {
+		fi, err := os.Lstat(it.Path)
+		if err != nil || !fi.Mode().IsRegular() {
+			return false
+		}
+		size = fi.Size()
+	}
+	return r.Code == CodeGone || size != r.Size
+}
+
+// sizeOf is the object's size as it is now; 0 when its file is not there.
+func sizeOf(it Item) int64 {
+	if it.Deliver != nil {
+		return int64(len(it.Data))
+	}
+	if fi, err := os.Lstat(it.Path); err == nil {
+		return fi.Size()
+	}
+	return 0
 }
 
 func (m *Mover) move(ctx context.Context, it Item) {
@@ -361,8 +396,14 @@ func (m *Mover) move(ctx context.Context, it Item) {
 		return
 	}
 	r.Dirty, r.Retry, r.At = true, false, m.o.Now().UnixMilli()
-	if code == CodeNotKept {
+	if code == CodeNotKept || settled(code) {
+		if settled(code) && r.State != hubproto.MigrationSkipped {
+			m.o.Log.Info("move: an object is skipped", "kind", it.Kind, "object", it.Object, "code", code, "err", err)
+		}
 		r.State, r.Code, r.Error = hubproto.MigrationSkipped, code, err.Error()
+		if settled(code) {
+			r.Size = sizeOf(it)
+		}
 		return
 	}
 	if code != "" {
@@ -469,8 +510,11 @@ func readSame(path string, seen fs.FileInfo, max int64) ([]byte, error) {
 }
 
 func storeCode(err error, otherwise string) string {
-	if errors.Is(err, ErrUnauthorized) {
+	switch {
+	case errors.Is(err, ErrUnauthorized):
 		return CodeSession
+	case errors.Is(err, ErrTooBig):
+		return CodeTooBig
 	}
 	return otherwise
 }
