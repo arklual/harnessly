@@ -46,7 +46,7 @@ type UnitsPair struct {
 // error) over {{.version}}, {{.release}} (the folder current points at) and the variables of the spec and the pair.
 // A file that renders to nothing (an empty Content, or a template whose condition is false) must not exist.
 type UnitsFile struct {
-	// Path is relative to the unit folder, like `ticksly-ai-gate-{{.user}}.service` or `x.service.d/memory.conf`.
+	// Path is relative to the unit folder, like `runtime-gate-{{.user}}.service` or `x.service.d/memory.conf`.
 	Path    string `json:"path"`
 	Content string `json:"content"`
 	// PerPair renders the file once for each pair of the machine.
