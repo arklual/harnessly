@@ -15,7 +15,7 @@ export const RELEASES = [
   {
     id: '2026-11-11b',
     items: [
-      { key: 'reviewScreen', icon: 'git-compare-arrows' },
+      { key: 'reviewScreen', icon: 'git-compare' },
       { key: 'chatWork', icon: 'git-branch' },
       { key: 'homePane', icon: 'layers' },
       { key: 'noWaitMachine', icon: 'server' },
