@@ -54,6 +54,11 @@
       "name": "machine.seats",
       "enabled": false,
       "forced": false
+    },
+    {
+      "name": "env.packs",
+      "enabled": false,
+      "forced": false
     }
   ]
 }
