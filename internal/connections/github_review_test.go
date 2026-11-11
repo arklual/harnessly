@@ -13,27 +13,27 @@ import (
 	"testing"
 )
 
-const ghPullAnswer = `{"data":{"viewer":{"login":"sergey"},"repository":{"pullRequest":{
+const ghPullAnswer = `{"data":{"viewer":{"login":"alice"},"repository":{"pullRequest":{
 "id":"PR_1","title":"HRN-1 thing","state":"OPEN","isDraft":true,"headRefOid":"ccccccc","baseRefOid":"aaaaaaa",
-"author":{"login":"roma","name":"Roma"},
+"author":{"login":"bob","name":"Bob"},
 "viewerLatestReview":{"id":"PRR_mine","state":"APPROVED"},
-"latestOpinionatedReviews":{"nodes":[{"state":"APPROVED","author":{"login":"kirill","name":"Kirill"}},
-  {"state":"CHANGES_REQUESTED","author":{"login":"ivan"}}]},
+"latestOpinionatedReviews":{"nodes":[{"state":"APPROVED","author":{"login":"carol","name":"Carol"}},
+  {"state":"CHANGES_REQUESTED","author":{"login":"dave"}}]},
 "pending":{"nodes":[{"id":"PRR_pending"}]},
-"comments":{"nodes":[{"id":"IC_1","databaseId":101,"body":"overall","createdAt":"2026-11-10T09:00:00Z","viewerDidAuthor":false,"author":{"login":"kirill","name":"Kirill"}}]},
-"reviews":{"nodes":[{"id":"PRR_2","databaseId":202,"state":"COMMENTED","body":"looks fine","createdAt":"2026-11-10T08:00:00Z","viewerDidAuthor":true,"author":{"login":"sergey"}},
-  {"id":"PRR_3","databaseId":203,"state":"APPROVED","body":"","createdAt":"2026-11-10T08:30:00Z","author":{"login":"kirill"}}]},
+"comments":{"nodes":[{"id":"IC_1","databaseId":101,"body":"overall","createdAt":"2026-11-10T09:00:00Z","viewerDidAuthor":false,"author":{"login":"carol","name":"Carol"}}]},
+"reviews":{"nodes":[{"id":"PRR_2","databaseId":202,"state":"COMMENTED","body":"looks fine","createdAt":"2026-11-10T08:00:00Z","viewerDidAuthor":true,"author":{"login":"alice"}},
+  {"id":"PRR_3","databaseId":203,"state":"APPROVED","body":"","createdAt":"2026-11-10T08:30:00Z","author":{"login":"carol"}}]},
 "reviewThreads":{"pageInfo":{"hasNextPage":true,"endCursor":"c1"},"nodes":[
  {"id":"PRRT_1","isResolved":false,"isOutdated":false,"path":"a.go","line":7,"originalLine":7,"diffSide":"RIGHT","comments":{"nodes":[
-   {"id":"RC_11","databaseId":11,"state":"SUBMITTED","body":"why?","createdAt":"2026-11-10T10:00:00Z","author":{"login":"roma","name":"Roma"}},
-   {"id":"RC_12","databaseId":12,"state":"SUBMITTED","body":"because","createdAt":"2026-11-10T11:00:00Z","lastEditedAt":"2026-11-10T12:00:00Z","viewerDidAuthor":true,"author":{"login":"sergey"}},
-   {"id":"RC_13","databaseId":13,"state":"PENDING","body":"agree","viewerDidAuthor":true,"author":{"login":"sergey"}}]}}]}}}}}`
+   {"id":"RC_11","databaseId":11,"state":"SUBMITTED","body":"why?","createdAt":"2026-11-10T10:00:00Z","author":{"login":"bob","name":"Bob"}},
+   {"id":"RC_12","databaseId":12,"state":"SUBMITTED","body":"because","createdAt":"2026-11-10T11:00:00Z","lastEditedAt":"2026-11-10T12:00:00Z","viewerDidAuthor":true,"author":{"login":"alice"}},
+   {"id":"RC_13","databaseId":13,"state":"PENDING","body":"agree","viewerDidAuthor":true,"author":{"login":"alice"}}]}}]}}}}}`
 
 const ghThreadsAnswer = `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":false},"nodes":[
  {"id":"PRRT_2","isResolved":true,"isOutdated":true,"path":"b.go","line":null,"originalLine":3,"diffSide":"LEFT","comments":{"nodes":[
-   {"id":"RC_21","databaseId":21,"state":"SUBMITTED","body":"old","author":{"login":"roma"}}]}},
+   {"id":"RC_21","databaseId":21,"state":"SUBMITTED","body":"old","author":{"login":"bob"}}]}},
  {"id":"PRRT_3","isResolved":false,"isOutdated":false,"path":"c.go","line":9,"diffSide":"RIGHT","comments":{"nodes":[
-   {"id":"RC_31","databaseId":31,"state":"PENDING","body":"rename","viewerDidAuthor":true,"author":{"login":"sergey"}}]}}]}}}}}`
+   {"id":"RC_31","databaseId":31,"state":"PENDING","body":"rename","viewerDidAuthor":true,"author":{"login":"alice"}}]}}]}}}}}`
 
 var gqlOpRe = regexp.MustCompile(`mutation\([^)]*\)\{(\w+)`)
 
@@ -93,7 +93,7 @@ func TestGitHubReviewReadsThreadsDraftsAndApprovals(t *testing.T) {
 		t.Fatal(err)
 	}
 	if rv.Mine || !rv.Draft || !rv.CanApprove || !rv.Approved || rv.State != "opened" || rv.Refs.Head != "ccccccc" ||
-		len(rv.ApprovedBy) != 1 || rv.ApprovedBy[0] != "Kirill" || rv.Me == nil || rv.Me.Login != "sergey" {
+		len(rv.ApprovedBy) != 1 || rv.ApprovedBy[0] != "Carol" || rv.Me == nil || rv.Me.Login != "alice" {
 		t.Errorf("review %+v", rv)
 	}
 	// Two review threads with notes (the third holds only a draft), then the review's text and the conversation by time.

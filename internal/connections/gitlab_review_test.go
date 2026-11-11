@@ -34,21 +34,21 @@ func glReviewServer(t *testing.T) (*httptest.Server, *[]string) {
 		}
 		switch path {
 		case "/api/v4/user":
-			provJSON(w, 200, `{"id":1,"username":"sergey","name":"Sergey"}`)
+			provJSON(w, 200, `{"id":1,"username":"alice","name":"Alice"}`)
 		case mr:
-			provJSON(w, 200, `{"title":"Draft: HRN-1 thing","state":"opened","draft":true,"author":{"id":2,"name":"Roma"},
+			provJSON(w, 200, `{"title":"Draft: HRN-1 thing","state":"opened","draft":true,"author":{"id":2,"name":"Bob"},
 "diff_refs":{"base_sha":"aaaaaaa","start_sha":"bbbbbbb","head_sha":"ccccccc"}}`)
 		case mr + "/approvals":
-			provJSON(w, 200, `{"user_has_approved":false,"user_can_approve":true,"approved_by":[{"user":{"id":3,"name":"Kirill"}}]}`)
+			provJSON(w, 200, `{"user_has_approved":false,"user_can_approve":true,"approved_by":[{"user":{"id":3,"name":"Carol"}}]}`)
 		case mr + "/discussions":
 			provJSON(w, 200, `[
-{"id":"d1","notes":[{"id":11,"body":"why?","author":{"id":2,"name":"Roma"},"created_at":"2026-11-10T10:00:00Z","updated_at":"2026-11-10T10:00:00Z",
+{"id":"d1","notes":[{"id":11,"body":"why?","author":{"id":2,"name":"Bob"},"created_at":"2026-11-10T10:00:00Z","updated_at":"2026-11-10T10:00:00Z",
   "resolvable":true,"resolved":false,"position":{"head_sha":"ccccccc","new_path":"a.go","old_path":"a.go","new_line":7,"old_line":null}},
-  {"id":12,"body":"because","author":{"id":1,"name":"Sergey"},"created_at":"2026-11-10T11:00:00Z","updated_at":"2026-11-10T12:00:00Z"}]},
+  {"id":12,"body":"because","author":{"id":1,"name":"Alice"},"created_at":"2026-11-10T11:00:00Z","updated_at":"2026-11-10T12:00:00Z"}]},
 {"id":"d2","notes":[{"id":21,"body":"merged main","system":true}]},
-{"id":"d3","notes":[{"id":31,"body":"old","author":{"id":2,"name":"Roma"},"resolvable":true,"resolved":true,
+{"id":"d3","notes":[{"id":31,"body":"old","author":{"id":2,"name":"Bob"},"resolvable":true,"resolved":true,
   "position":{"head_sha":"0000000","new_path":"b.go","old_path":"b.go","new_line":null,"old_line":3}}]},
-{"id":"d4","notes":[{"id":41,"body":"overall","author":{"id":3,"name":"Kirill"}}]}]`)
+{"id":"d4","notes":[{"id":41,"body":"overall","author":{"id":3,"name":"Carol"}}]}]`)
 		case mr + "/draft_notes":
 			provJSON(w, 200, `[{"id":7,"note":"rename","position":{"new_path":"a.go","old_path":"a.go","new_line":9}},
 {"id":8,"note":"agree","discussion_id":"d1"}]`)
