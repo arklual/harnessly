@@ -379,7 +379,18 @@ const SmartNoticeHost = ({
             ...itemsOfNotices(notices, byId, now, kept),
           ])
         : [],
-    [settings.cards, settings.machine, codes.asks, codes.skew, machineNotices, slot.notices, notices, byId, now, kept],
+    [
+      settings.cards,
+      settings.machine,
+      codes.asks,
+      codes.skew,
+      machineNotices,
+      slot.notices,
+      notices,
+      byId,
+      now,
+      kept,
+    ],
   );
   const items = useMemo(() => all.filter((item) => !hidden.has(item.key)), [all, hidden]);
 
@@ -578,7 +589,7 @@ const SmartNoticeHost = ({
   };
   const onSlotDismiss = async (notice: ISlotNotice) => {
     if (!machine) return;
-    await settled(dismissSlot(machine, notice.id));
+    await dismissSlot(machine, notice.id);
     slot.drop(notice.id);
   };
   const onMuteSource = (item: ISmartItem) => {
