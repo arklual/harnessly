@@ -7,7 +7,15 @@
 // implementation for every width: on the phone it is as wide as the screen less a margin.
 import '@/next/styles/smart-notice.css';
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
 import { t } from '@/next/i18n';
 import CodeField, { CODE_FIELD, type TCodeFieldState } from '@/next/ui/code-field';
 import Icon from '@/next/ui/icon';
@@ -602,7 +610,7 @@ const useGhost = (
 };
 
 /** What a plate of the stack shows while paging brings it to the front (pager.ts fades it in): the line it will be. */
-const Peek = ({ item, now, sent }: { item: ISmartItem; now: number; sent: boolean }) => (
+const Peek = memo(({ item, now, sent }: { item: ISmartItem; now: number; sent: boolean }) => (
   <span className="hx-sn__peek" aria-hidden="true">
     <span className="hx-sn__pill">
       <Chip item={item} now={now} sent={sent} />
@@ -610,7 +618,8 @@ const Peek = ({ item, now, sent }: { item: ISmartItem; now: number; sent: boolea
       <span className="hx-sn__text">{sent ? t(SENT_TEXT[item.kind]) : item.text}</span>
     </span>
   </span>
-);
+));
+Peek.displayName = 'Peek';
 
 const SmartNotice = ({
   items,

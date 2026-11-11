@@ -130,6 +130,47 @@ const summaryOf = (n: INotice): string | null => {
 
 /** The notices as items: what waits while its chat's gate is open, the rest while it is `live` news (each on its own
  *  clock, paused while the plate is held: features/smart-notice/flow.ts). */
+const sameItem = (a: ISmartItem, b: ISmartItem): boolean => {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)] as (keyof ISmartItem)[]);
+  for (const k of keys) if (a[k] !== b[k]) return false;
+  return true;
+};
+
+/**
+ * The items as they were where nothing changed: an item equal to the one of the same key before is that same object,
+ * and an equal list is the same list. A recompute (the clock's tick, another chat's sync) then changes nothing on screen.
+ */
+export const stableItems = (
+  before: readonly ISmartItem[],
+  next: readonly ISmartItem[],
+): readonly ISmartItem[] => {
+  const was = new Map(before.map((item) => [item.key, item]));
+  const out = next.map((item) => {
+    const old = was.get(item.key);
+    return old && sameItem(old, item) ? old : item;
+  });
+  return out.length === before.length && out.every((item, i) => item === before[i]) ? before : out;
+};
+
+const useStableItems = (next: readonly ISmartItem[]): readonly ISmartItem[] => {
+  const last = useRef<readonly ISmartItem[]>([]);
+  const kept = stableItems(last.current, next);
+  useEffect(() => {
+    last.current = kept;
+  });
+  return kept;
+};
+
+/**
+ * The detail as it was while the same item's data is fetched again: a refetch of the gates does not turn the open card
+ * back into its loading line.
+ */
+export const steadyDetail = (
+  before: { key: string; detail: TSmartDetail } | null,
+  key: string | null,
+  detail: TSmartDetail,
+): TSmartDetail => (detail.k === 'loading' && before && before.key === key ? before.detail : detail);
+
 export const itemsOfNotices = (
   notices: readonly INotice[],
   convs: ReadonlyMap<string, Conversation>,
@@ -386,7 +427,8 @@ const SmartNoticeHost = ({
       live,
     ],
   );
-  const items = useMemo(() => all.filter((item) => !hidden.has(item.key)), [all, hidden]);
+  const stable = useStableItems(all);
+  const items = useMemo(() => stable.filter((item) => !hidden.has(item.key)), [stable, hidden]);
 
   // What waits and was put away is in the drops (a code of the chat on screen is in its column already).
   const drops = useMemo(
@@ -505,7 +547,7 @@ const SmartNoticeHost = ({
   const question = gate.questions[0] ?? null;
   const permission = gate.permissions[0] ?? null;
 
-  const detail = useMemo((): TSmartDetail => {
+  const fresh = useMemo((): TSmartDetail => {
     if (!main) return { k: 'plain' };
     if (main.kind === SMART_KIND.ask || main.kind === SMART_KIND.info) {
       const notice = slot.notices.find((n) => `slot:${n.id}` === main.key);
@@ -532,6 +574,11 @@ const SmartNoticeHost = ({
       return { k: 'done', summary: main.summary ?? null, canReply: conv !== null };
     return { k: 'plain' };
   }, [main, slot.notices, codes.asks, question, permission, sick, stats, conv]);
+  const lastDetail = useRef<{ key: string; detail: TSmartDetail } | null>(null);
+  const detail = steadyDetail(lastDetail.current, main?.key ?? null, fresh);
+  useEffect(() => {
+    lastDetail.current = main && detail.k !== 'loading' ? { key: main.key, detail } : lastDetail.current;
+  });
 
   const covered = useFieldCovered();
   const anchor = useFieldAnchor(settings.place === 'bottom-center' && items.length > 0, currentId ?? '');
