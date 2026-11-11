@@ -23,6 +23,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/catalog"
 	"github.com/ly-solutions/harnessly/internal/chatmove"
+	"github.com/ly-solutions/harnessly/internal/chatwork"
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/delegation"
 	"github.com/ly-solutions/harnessly/internal/design"
@@ -76,6 +77,8 @@ type v2Live struct {
 	resume *chatmove.Service
 	// profiles keeps the keys of the backend profiles (Kimi, GLM, Grok) in <DataDir>/providers.
 	profiles *providers.Store
+	// work registers the chats' work in git (chat_work.go).
+	work *chatwork.Observer
 
 	ready    atomic.Bool
 	settled  atomic.Bool // the first take-over of the tabs and projects is done (chats_ready.go)
@@ -213,6 +216,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.delegation = newDelegation(v, runtimeSettings)
 	v.srv = v2Server(d, v.hub, v.rt, v.machine, features, false)
 	v.srv.Uploads = uploads
+	v.work = newChatWork(v)
+	v.srv.Work = v.work.Reg
 	if terminals != nil {
 		v.srv.RuntimeSettings = runtimeSettings
 	}
@@ -443,7 +448,8 @@ func (v *v2Live) start(ctx context.Context) {
 		v.wg.Add(1)
 		safego.Go("chat resume", func() { defer v.wg.Done(); runChatResume(ctx, v.resume, v.rt.MoveIDs, v.d.DataDir) })
 	}
-	v.wg.Add(2)
+	v.wg.Add(3)
+	safego.Go("chat work", func() { defer v.wg.Done(); v.serveWork(ctx.Done()) })
 	safego.Go("delegation", func() { defer v.wg.Done(); v.serveDelegation(ctx.Done()) })
 	safego.Go("app tools", func() { defer v.wg.Done(); v.serveAppTools(ctx.Done()) })
 	if !sessionOwnerOn(os.Getenv) {

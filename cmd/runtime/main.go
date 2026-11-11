@@ -390,6 +390,14 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 			}
 			return 0
 		},
+		ChatWork: func() chatWork {
+			if c := ref.running(); c != nil {
+				if v := c.v2.Load(); v != nil && v.work != nil {
+					return v
+				}
+			}
+			return nil
+		},
 		MachineKit: &machineKitRef{},
 		FirstWorkspace: func() error {
 			c := ref.running()

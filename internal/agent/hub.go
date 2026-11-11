@@ -108,6 +108,9 @@ type hub struct {
 	// bg counts the goroutines the link starts (loops, probes, refreshes): stop waits for them, so nothing writes into
 	// the data folder after Run has returned.
 	bg sync.WaitGroup
+
+	// work is the chats' work the runtime said, for the hub (chatwork.go).
+	work workCache
 }
 
 // hasSecret says whether a variable is in the environment the machine's chats start with: the agent's env files, or

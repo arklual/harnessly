@@ -130,21 +130,32 @@ type replica struct {
 	steps      map[string]string // the chats held whole without the steps of every turn, by their steps cursor
 	generation int               // a new `v2.start` or a new runtime epoch starts a new backfill; the old one stops
 	answered   int               // the generation the runtime's chat list came for
+
+	// work takes the runtime's `work` frames (chatwork.go); nil drops them.
+	work func(frame []byte)
 }
 
 func newReplica(a *Agent) *replica {
-	return newReplicaWith(func(ev any) {
+	r := newReplicaWith(func(ev any) {
 		a.broadcast(ev)
 		if a.hub != nil && !a.hub.observe {
 			a.hub.emitHistory(ev) // HRN-879: a hub keeps the chats as a cluster does
 		}
 	}, a.connected)
+	r.work = func(frame []byte) {
+		if a.hub != nil && !a.hub.observe {
+			a.hub.takeWork(frame)
+		}
+	}
+	return r
 }
 
 // newHubReplica is the replica of an observe link's hub (AGENT_HUB_HISTORY=on, HRN-1034). It shares nothing with the
 // cluster's: its own state (cursors, acks, baselines, generation), its own socket to the runtime, frames only to the hub.
 func newHubReplica(h *hub) *replica {
-	return newReplicaWith(h.emitHistory, func() bool { return len(h.hubLinks()) > 0 })
+	r := newReplicaWith(h.emitHistory, func() bool { return len(h.hubLinks()) > 0 })
+	r.work = h.takeWork
+	return r
 }
 
 func newReplicaWith(emit func(any), connected func() bool) *replica {
@@ -742,6 +753,10 @@ func (r *replica) frame(data []byte) {
 		}
 	case "convs":
 		r.convs(f.Conversations)
+	case "work":
+		if r.work != nil {
+			r.work(data)
+		}
 	}
 }
 

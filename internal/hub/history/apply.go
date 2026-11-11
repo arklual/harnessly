@@ -230,9 +230,9 @@ func upsertConversation(ctx context.Context, q store.Q, o Owner, raw json.RawMes
 		return err
 	}
 	_, err := q.Exec(ctx, `UPDATE history_conversations SET record = ?, rev = ?, seq = ?, last_prompt_ms = ?, last_activity_ms = ?,
-		deleted_at = NULL, updated_at = ?
+		parent_id = ?, deleted_at = NULL, updated_at = ?
 		WHERE machine_id = ? AND conv_id = ? AND owner_id = ? AND (record IS NULL OR rev <= ?)`,
-		string(raw), rev, seq, nullNum(c["lastPromptAt"]), nullNum(c["lastActivityAt"]), store.Ms(now),
+		string(raw), rev, seq, nullNum(c["lastPromptAt"]), nullNum(c["lastActivityAt"]), parentOf(raw), store.Ms(now),
 		o.MachineID, id, o.UserID, rev)
 	return err
 }

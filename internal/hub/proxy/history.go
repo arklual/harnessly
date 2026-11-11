@@ -23,6 +23,7 @@ import (
 //
 //	GET <platform api>/history/conversations                            the list, which machines are on, the chats
 //	GET <platform api>/history/conversations/<id>?before=&limit=        a page of a chat, oldest turn first
+//	GET <platform api>/history/conversations/<id>/work                   the work in git of the chat and its delegated chats
 //	GET <platform api>/history/conversations/<id>/turns/<turn>/entries  the steps of one folded turn
 //	GET <platform api>/history/conversations/<id>/entries/<entry>/output the whole output of a tool (HRN-879)
 //	GET <platform api>/history/conversations/<id>/rewinds/<n>/turns      the turns rewind n left behind (HRN-879)
@@ -231,6 +232,28 @@ func (s *Service) serveHistory(w http.ResponseWriter, r *http.Request, p *auth.P
 			"conversation": withMachine(page.Conversation, page.MachineID),
 			"turns":        page.Turns, "entries": page.Entries, "beforeTurnId": page.BeforeTurnID,
 		})
+	case len(parts) == 2 && parts[1] == "work":
+		// The work of the chat and of the chats it delegated, on any of the person's machines (open or closed chats).
+		entries, err := history.Work(ctx, s.db, p.User.ID, parts[0], reachable)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		named := map[string]historyMachine{}
+		for _, m := range list {
+			if st, ok := state[m.ID]; ok {
+				named[m.ID] = historyMachine{ID: m.ID, Name: m.Name, State: st}
+			}
+		}
+		used := []historyMachine{}
+		seen := map[string]bool{}
+		for _, e := range entries {
+			if m, ok := named[e.MachineID]; ok && !seen[e.MachineID] {
+				seen[e.MachineID] = true
+				used = append(used, m)
+			}
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"conversationId": parts[0], "machines": used, "entries": entries})
 	case len(parts) == 4 && parts[1] == "turns" && parts[3] == "entries" && turnID.MatchString(parts[2]):
 		_, entries, err := history.TurnEntries(ctx, s.db, p.User.ID, parts[0], parts[2], reachable)
 		if errors.Is(err, history.ErrNotFound) {
