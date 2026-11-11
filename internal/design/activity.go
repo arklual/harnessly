@@ -174,8 +174,9 @@ func (l *Library) allowedTranscript(p string) bool {
 	return false
 }
 
-// conversationSources are the work paths (newest first) and the edited files of a transcript.
-func (l *Library) conversationSources(p string) (paths []string, edits []boardEditPath, ok bool) {
+// conversationSources are the work paths (newest first) and the edited files of a transcript; keep is how many
+// transcripts the caller reads in one pass, so the cache never drops one it is about to need again.
+func (l *Library) conversationSources(p string, keep int) (paths []string, edits []boardEditPath, ok bool) {
 	if p == "" || !l.allowedTranscript(p) {
 		return nil, nil, false
 	}
@@ -210,7 +211,7 @@ func (l *Library) conversationSources(p string) (paths []string, edits []boardEd
 	}
 	s.clock++
 	ix.used = s.clock
-	for len(s.indexes) > maxSourceIndexes {
+	for len(s.indexes) > max(maxSourceIndexes, keep) {
 		oldest, at := "", int64(-1)
 		for k, v := range s.indexes {
 			if at < 0 || v.used < at {
@@ -298,11 +299,18 @@ func boardOfEditedPath(root, target string) (ref, board string, ok bool) {
 func (l *Library) scanTouched(known map[string]bool, chats []Chat) touched {
 	root := l.Root()
 	t := touched{refs: map[string][]string{}, edits: map[string][]boardEdit{}}
+	// A cache smaller than one pass misses on every transcript when they are read in the same order each time.
+	keep := 0
+	for _, c := range chats {
+		if agentPanels[c.PanelType] && c.Transcript != "" {
+			keep++
+		}
+	}
 	for _, c := range chats {
 		if !agentPanels[c.PanelType] || c.Transcript == "" {
 			continue
 		}
-		paths, edits, ok := l.conversationSources(c.Transcript)
+		paths, edits, ok := l.conversationSources(c.Transcript, keep)
 		if !ok {
 			continue
 		}
