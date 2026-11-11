@@ -14,7 +14,15 @@ export interface IRelease {
 export const RELEASES = [
   {
     id: '2026-11-11u',
-    items: [{ key: 'libraryOffline', icon: 'server' }],
+    items: [
+      { key: 'libraryOffline', icon: 'server' },
+      { key: 'noticesCalm', icon: 'bell' },
+      { key: 'readEverywhere', icon: 'eye' },
+      { key: 'sidebarStill', icon: 'panel-left' },
+      { key: 'tabsDrag', icon: 'grip-vertical' },
+      { key: 'sideAsk', icon: 'message-square' },
+      { key: 'homeTools', icon: 'layout-grid' },
+    ],
   },
   {
     id: '2026-11-11t',
