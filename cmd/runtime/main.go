@@ -526,7 +526,9 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(secretRoutes(d, ref.c)...)
 	setupRunners := envSetupRunners(d, os.Getenv("AGENT_HUB_OBSERVE_FILE"), cfg.Version)
 	// The organization's rule for apps comes with the hub's list (apps_consent_policy.go).
-	apps.Open(d.DataDir).SetConsentPolicy(newAppsConsentPolicy(hubLinkDirs(d.DataDir, os.Getenv("AGENT_HUB_OBSERVE_FILE"))).On)
+	appsPolicy := newAppsConsentPolicy(hubLinkDirs(d.DataDir, os.Getenv("AGENT_HUB_OBSERVE_FILE")))
+	apps.Open(d.DataDir).SetConsentPolicy(appsPolicy.On)
+	apps.Open(d.DataDir).SetOrgOff(appsPolicy.AppOff)
 	f.Add(envSetupRoutes(d, setupRunners)...)
 	f.Add(basepkgRoutes(d)...)
 	f.Add(connectionRoutes(d)...)

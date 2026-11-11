@@ -268,6 +268,10 @@ type Config struct {
 	// first pair, boards need the second; either may be missing and the page then says which one.
 	ArtifactsURL, ArtifactsToken string
 	BoardsURL, BoardsToken       string
+	// ArtifactsPublicURL and BoardsPublicURL (HUB_ARTIFACTS_PUBLIC_URL, HUB_BOARDS_PUBLIC_URL) are the services'
+	// addresses as machines and the person's browser reach them: they go to the apps as ${install:artifactsUrl} and
+	// ${install:boardsUrl}. Empty: the same as ArtifactsURL / BoardsURL, which stay the hub's own way to the services.
+	ArtifactsPublicURL, BoardsPublicURL string
 	// ArtifactsAccessToken (HUB_ARTIFACTS_ACCESS_TOKEN) is the documents service's secret for asking the hub what a
 	// person may do with documents (POST <platform api>/docs/_rights); empty: the route is not there.
 	ArtifactsAccessToken string
@@ -747,7 +751,10 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	c.ArtifactsURL, c.ArtifactsToken = strings.TrimRight(get("HUB_ARTIFACTS_URL"), "/"), get("HUB_ARTIFACTS_TOKEN")
 	c.BoardsURL, c.BoardsToken = strings.TrimRight(get("HUB_BOARDS_URL"), "/"), get("HUB_BOARDS_TOKEN")
 	c.ArtifactsAccessToken = get("HUB_ARTIFACTS_ACCESS_TOKEN")
-	for _, u := range []struct{ name, v string }{{"HUB_ARTIFACTS_URL", c.ArtifactsURL}, {"HUB_BOARDS_URL", c.BoardsURL}} {
+	c.ArtifactsPublicURL = strings.TrimRight(def("HUB_ARTIFACTS_PUBLIC_URL", c.ArtifactsURL), "/")
+	c.BoardsPublicURL = strings.TrimRight(def("HUB_BOARDS_PUBLIC_URL", c.BoardsURL), "/")
+	for _, u := range []struct{ name, v string }{{"HUB_ARTIFACTS_URL", c.ArtifactsURL}, {"HUB_BOARDS_URL", c.BoardsURL},
+		{"HUB_ARTIFACTS_PUBLIC_URL", c.ArtifactsPublicURL}, {"HUB_BOARDS_PUBLIC_URL", c.BoardsPublicURL}} {
 		if u.v != "" && !strings.HasPrefix(u.v, "http://") && !strings.HasPrefix(u.v, "https://") {
 			bad("%s must be an http(s) address", u.name)
 		}

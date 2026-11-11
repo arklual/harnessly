@@ -14,8 +14,8 @@ import (
 
 // An app's package may name an address the installation gives: ${install:<name>} at the start of a url of .mcp.json,
 // as a host of network.frames, and at the start of a view's entry. The hub hands the values to its machines with the
-// environment's app items (boardsUrl from HUB_BOARDS_URL, artifactsUrl from HUB_ARTIFACTS_URL), and the machine puts
-// them in when it installs the app. A placeholder left without a value makes the app «не настроено»: it is not listed,
+// environment's app items (boardsUrl from HUB_BOARDS_PUBLIC_URL, artifactsUrl from HUB_ARTIFACTS_PUBLIC_URL), and the
+// machine puts them in when it installs the app. A placeholder left without a value makes the app «не настроено»: it is not listed,
 // its views do not open and its servers are not started, and nothing of it is an error.
 
 var installPlaceholder = regexp.MustCompile(`\$\{install:([A-Za-z][A-Za-z0-9]{0,63})\}`)

@@ -33,9 +33,12 @@ hub's own sentence, which names the missing setting (`HUB_DOCS`, `HUB_ARTIFACTS_
 | `HUB_BOARDS_URL`, `HUB_BOARDS_TOKEN` | The boards service. Optional: without them the hub offers documents only. |
 | `HUB_ARTIFACTS_ACCESS_TOKEN` | The documents service's own secret for asking the hub what a person may do with documents (`POST /api/platform/docs/_rights`, below). A secret of its own, not `HUB_ARTIFACTS_TOKEN`. Unset: the route answers 404. |
 
-`HUB_BOARDS_URL` and `HUB_ARTIFACTS_URL` also go to the machines with the environment's apps, as `${install:boardsUrl}`
-and `${install:artifactsUrl}` of their packages ([Your own server](../build-apps/03-backend.md#secrets-once-more)):
-give the address the machines reach, `https://`. An installation without one has no such app.
+| `HUB_BOARDS_PUBLIC_URL`, `HUB_ARTIFACTS_PUBLIC_URL` | The services' addresses as machines and browsers reach them, `https://`. Unset: the same as `HUB_BOARDS_URL` / `HUB_ARTIFACTS_URL`. |
+
+The public addresses go to the machines with the environment's apps, as `${install:boardsUrl}` and
+`${install:artifactsUrl}` of their packages ([Your own server](../build-apps/03-backend.md#secrets-once-more)); the hub
+itself keeps calling `HUB_BOARDS_URL` / `HUB_ARTIFACTS_URL`, which may be an address inside the cluster. An installation
+without an address has no such app.
 
 ### Rights for the documents service
 

@@ -300,7 +300,7 @@ func New(o Options) (*Hub, error) {
 	if envFeatures == nil {
 		envFeatures = anyGate{env.StaticFeatures(cfg.EnvFeatures), h.Features}
 	}
-	installValues := env.InstallValues(cfg.BoardsURL, cfg.ArtifactsURL)
+	installValues := env.InstallValues(cfg.BoardsPublicURL, cfg.ArtifactsPublicURL)
 	h.Env = env.New(env.Deps{DB: db, Gate: h.Orgs.Gate, Features: envFeatures, Recommended: cfg.EnvRecommended, Install: installValues, Publisher: orgEvents{db: db, broker: h.Events}, Reg: h.Registry, Log: log, Now: o.Now,
 		Changed: func() {
 			if h.EnvPush != nil {

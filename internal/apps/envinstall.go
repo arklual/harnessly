@@ -91,6 +91,15 @@ func (r *Registry) envHas(id string) bool {
 	return err == nil && slices.ContainsFunc(e.Installs, func(i EnvInstall) bool { return i.ID == id })
 }
 
+// SetOrgOff sets what says whether the organization turned off the app of a link's environment item; nil (the default,
+// a machine without a hub) turns nothing off. It is called with the registry's lock held, so it must not use the
+// registry.
+func (r *Registry) SetOrgOff(off func(link, itemID string) bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.orgOff = off
+}
+
 // EnvHasItem: the app of the link's environment item is installed.
 func (r *Registry) EnvHasItem(link, itemID string) bool {
 	r.mu.Lock()
@@ -109,6 +118,10 @@ func (r *Registry) mergeEnv(list []Installed) ([]Installed, error) {
 	out := list
 	for _, ei := range e.Installs {
 		if slices.ContainsFunc(list, func(a Installed) bool { return a.ID == ei.ID }) {
+			continue
+		}
+		if r.orgOff != nil && r.orgOff(ei.Link, ei.ItemID) {
+			// The organization turned the app off: it stays installed with its data, and is not there for anybody.
 			continue
 		}
 		out = append(out, Installed{

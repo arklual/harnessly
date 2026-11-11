@@ -178,14 +178,15 @@ export interface ISidebarBuiltin {
 export interface ISidebarApps {
   /** harnessly's own apps, above the installed ones. */
   builtins?: readonly ISidebarBuiltin[];
-  rows: readonly { id: string; name: string; chat: string }[];
+  /** chat: the chat the app was last on in; absent for an environment app no chat has on yet. */
+  rows: readonly { id: string; name: string; chat?: string }[];
   /** The app on screen. */
   current: string | null;
   /** The list of every installed app is on screen. */
   allCurrent: boolean;
-  onOpen: (id: string, chat: string) => void;
+  onOpen: (id: string, chat?: string) => void;
   /** The pointer or the focus is on an app: its window can start getting ready before the click. */
-  onPrepare?: (id: string, chat: string) => void;
+  onPrepare?: (id: string, chat?: string) => void;
   onAll: () => void;
 }
 

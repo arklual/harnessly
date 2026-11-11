@@ -73,6 +73,8 @@ type Registry struct {
 	onPublicChange func()
 	// consentPolicy says whether the organization's rule gives apps their rights without asking (consent.go).
 	consentPolicy func() bool
+	// orgOff says whether the organization turned an environment item's app off (envinstall.go).
+	orgOff func(link, itemID string) bool
 }
 
 // OnPublicChange sets what is called after PublishPublic. It is not called for a list applied from the platform.

@@ -2,6 +2,7 @@ package env_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -107,5 +108,26 @@ func TestAppItemsCarryTheInstallationsAddresses(t *testing.T) {
 	}
 	if got := send(env.InstallValues("https://boards.example", "")); got != `{"from":"repo","install":{"boardsUrl":"https://boards.example"},"path":"app","repoUrl":"https://git.example.org/team/boards.git"}` {
 		t.Errorf("with the boards address: %s", got)
+	}
+}
+
+func TestAppSourceKeepsTheOrganizationsOffSwitch(t *testing.T) {
+	src := func(off any) []byte {
+		return []byte(`{"from":"repo","repoUrl":"https://git.example.com/acme/apps.git","path":"boards","off":` + string(raw(off)) + `}`)
+	}
+	got, err := env.CleanSource("app", src(true))
+	if err != nil || !strings.Contains(string(got), `"off":true`) {
+		t.Fatalf("off: %s %v", got, err)
+	}
+	// false is the same as absent: the source and its hash stay as before.
+	got, err = env.CleanSource("app", src(false))
+	if err != nil || strings.Contains(string(got), "off") {
+		t.Fatalf("on: %s %v", got, err)
+	}
+	if _, err := env.CleanSource("app", src("yes")); err == nil {
+		t.Fatal("a string for off is refused")
+	}
+	if _, err := env.CleanSource("mcp", []byte(`{"url":"https://x.example.com","off":true}`)); err == nil {
+		t.Fatal("off is only an app's")
 	}
 }

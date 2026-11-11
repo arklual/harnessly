@@ -858,3 +858,23 @@ func TestHistoryDeletedKeep(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadServicePublicURLs(t *testing.T) {
+	c, err := Load(env(map[string]string{"HUB_PUBLIC_URL": "http://h",
+		"HUB_BOARDS_URL": "http://boards:8080/", "HUB_ARTIFACTS_URL": "http://artifacts:8080",
+		"HUB_BOARDS_PUBLIC_URL": "https://boards.example.com/"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.BoardsURL != "http://boards:8080" || c.BoardsPublicURL != "https://boards.example.com" {
+		t.Errorf("boards: %q %q", c.BoardsURL, c.BoardsPublicURL)
+	}
+	// Without a public address the machines get the hub's own one.
+	if c.ArtifactsPublicURL != "http://artifacts:8080" {
+		t.Errorf("artifacts public: %q", c.ArtifactsPublicURL)
+	}
+	if _, err := Load(env(map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_BOARDS_PUBLIC_URL": "boards.example.com"})); err == nil ||
+		!strings.Contains(err.Error(), "HUB_BOARDS_PUBLIC_URL") {
+		t.Errorf("a public address without a scheme: %v", err)
+	}
+}
