@@ -20,7 +20,7 @@ import type { IDiffCommenting } from '@/components/agents/diff-comment-layer';
 import { addDiffComment } from '@/lib/hl-diff-comments-store';
 import type { ICommitSummary, IRepoChanges } from '@/types/server/hl-changes';
 
-const DiffFileList = dynamic(() => import('@/components/workspace/diff-file-list'), { ssr: false });
+const LocalReview = dynamic(() => import('@/next/legacy/local-review'), { ssr: false });
 
 interface IChangesTabProps {
   paths: string[];
@@ -111,11 +111,10 @@ interface ICommitViewProps {
 }
 
 /** One commit as a tab of the right panel: its diff with comments on lines. */
-export const CommitView = ({ target, title, sessionName, tabId }: ICommitViewProps) => {
+export const CommitView = ({ target, title }: ICommitViewProps) => {
   const parsed = useMemo(() => parseCommitTarget(target), [target]);
   const repoName = parsed?.root.replace(/\/+$/, '').split('/').at(-1) ?? null;
   const short = parsed?.sha.slice(0, SHORT_SHA) ?? null;
-  const commenting = useDiffCommenting(tabId, repoName, short);
   const [loaded, setLoaded] = useState<{ target: string; diff: ICommitDiff | null } | null>(null);
 
   useEffect(() => {
@@ -137,14 +136,16 @@ export const CommitView = ({ target, title, sessionName, tabId }: ICommitViewPro
   const current = loaded?.target === target ? loaded : null;
   return (
     <div className="tw-rpane-commit">
-      <header className="tw-rpane-commit-head">
-        <h3 className="tw-rpane-commit-title">{title ? <IssueKeyText text={title} /> : short}</h3>
-        <p className="tw-rpane-commit-meta">
-          <GitCommitHorizontal />
-          <code>{short}</code>
-          <span title={parsed.root}>{repoName}</span>
-        </p>
-      </header>
+      {!current?.diff && (
+        <header className="tw-rpane-commit-head">
+          <h3 className="tw-rpane-commit-title">{title ? <IssueKeyText text={title} /> : short}</h3>
+          <p className="tw-rpane-commit-meta">
+            <GitCommitHorizontal />
+            <code>{short}</code>
+            <span title={parsed.root}>{repoName}</span>
+          </p>
+        </header>
+      )}
       {!current && (
         <p className="tw-inspector-muted tw-repo-note">
           <Loader2 className="tw-inline-spin" /> {t('inspector.changesTab.diffLoading')}
@@ -155,12 +156,14 @@ export const CommitView = ({ target, title, sessionName, tabId }: ICommitViewPro
       )}
       {current?.diff && (
         <>
-          <DiffFileList
+          <LocalReview
+            root={parsed.root}
+            name={repoName ?? parsed.root}
+            branch={null}
             diff={current.diff.diff}
-            viewMode="unified"
-            sessionName={sessionName}
-            loadContent={false}
-            commenting={commenting}
+            truncated={current.diff.truncated}
+            sha={parsed.sha}
+            title={title ?? undefined}
           />
           {current.diff.truncated && (
             <p className="tw-inspector-muted tw-repo-note">{t('inspector.changesTab.commitTruncated')}</p>
@@ -179,9 +182,8 @@ interface ICommitRowProps {
   onOpenCommit?: (target: string, title: string) => void;
 }
 
-const CommitRow = ({ commit, repo, sessionName, tabId, onOpenCommit }: ICommitRowProps) => {
+const CommitRow = ({ commit, repo, onOpenCommit }: ICommitRowProps) => {
   const root = repo.root;
-  const commenting = useDiffCommenting(tabId, repo.name, commit.short);
   const [open, setOpen] = useState(false);
   const [diff, setDiff] = useState<ICommitDiff | null>(null);
   const [failed, setFailed] = useState(false);
@@ -243,12 +245,14 @@ const CommitRow = ({ commit, repo, sessionName, tabId, onOpenCommit }: ICommitRo
         <div className="tw-commit-diff">
           {diff ? (
             <>
-              <DiffFileList
+              <LocalReview
+                root={root}
+                name={repo.name}
+                branch={repo.branch}
                 diff={diff.diff}
-                viewMode="unified"
-                sessionName={sessionName}
-                loadContent={false}
-                commenting={commenting}
+                truncated={diff.truncated}
+                sha={commit.sha}
+                title={commit.subject}
               />
               {diff.truncated && (
                 <p className="tw-inspector-muted tw-repo-note">{t('inspector.changesTab.commitTruncated')}</p>
@@ -275,7 +279,10 @@ interface IRepoChangesProps {
 }
 
 const RepoChanges = ({ repo, sessionName, tabId, onOpenCommit }: IRepoChangesProps) => {
-  const commenting = useDiffCommenting(tabId, repo.name, null);
+  const commits = useMemo(
+    () => repo.commits.map((c) => ({ sha: c.sha, title: c.subject, author: c.author, at: null })),
+    [repo.commits],
+  );
   const pending = useMemo(() => diffTotals(repo.diff), [repo.diff]);
   const add = pending.add + repo.commits.reduce((sum, c) => sum + c.additions, 0);
   const del = pending.del + repo.commits.reduce((sum, c) => sum + c.deletions, 0);
@@ -324,12 +331,13 @@ const RepoChanges = ({ repo, sessionName, tabId, onOpenCommit }: IRepoChangesPro
             <span>{plural(pending.files, 'inspector.changesTab.files')}</span>
           </h4>
           <div className="tw-repo-diff">
-            <DiffFileList
+            <LocalReview
+              root={repo.root}
+              name={repo.name}
+              branch={repo.branch}
               diff={repo.diff}
-              viewMode="unified"
-              sessionName={sessionName}
-              loadContent={false}
-              commenting={commenting}
+              truncated={repo.truncated}
+              commits={commits}
             />
           </div>
           {repo.truncated && (

@@ -1,13 +1,20 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import GitLabView from '@/components/agents/inspector/gitlab-view';
 import type { IChangeView } from '@/lib/hl-gitlab-ref';
+import type { IReviewSource } from '@/next/features/review/model';
+import type { ReactNode } from 'react';
 
-vi.mock('@/components/workspace/diff-file-list', () => ({
-  default: ({ diff }: { diff: string }) => <pre data-testid="diff">{diff}</pre>,
+vi.mock('@/next/features/review/review-screen', () => ({
+  default: ({ source, intro }: { source: IReviewSource; intro?: ReactNode }) => (
+    <section data-testid="review" data-files={source.files.length}>
+      <h3>{source.meta.kind === 'local' ? source.meta.repo : source.meta.title}</h3>
+      {intro}
+    </section>
+  ),
 }));
 
 afterEach(() => {
@@ -120,7 +127,7 @@ describe('the tab of a change', () => {
     expect(decodeURIComponent(asked)).toContain(URL_PR);
   });
 
-  it('opens with the description, the checks and the discussion, and the diff folded', async () => {
+  it('opens as the review screen with the description, the checks and the discussion under its head', async () => {
     vi.stubGlobal('fetch', answer(view()));
     const { container } = render(<GitLabView url={URL_PR} sessionName="s" tabId="t" />);
     await screen.findByText('Add the view');
@@ -143,17 +150,11 @@ describe('the tab of a change', () => {
     const resolved = container.querySelector<HTMLDetailsElement>('.tw-change-thread[data-resolved] details');
     expect(resolved?.open).toBe(false);
 
-    // The diff is a folded disclosure that counts the files and draws nothing until it is opened.
-    const diff = container.querySelector<HTMLDetailsElement>('details.tw-change-diff');
-    expect(diff?.open).toBe(false);
-    expect(diff?.querySelector('summary')?.textContent).toMatch(/2/);
-    expect(screen.queryByTestId('diff')).toBeNull();
-    diff!.open = true;
-    fireEvent(diff!, new Event('toggle'));
-    expect(await screen.findByTestId('diff')).toBeTruthy();
+    // The diff is the review screen with both files of the patch.
+    expect(screen.getByTestId('review').getAttribute('data-files')).toBe('2');
   });
 
-  it('puts the description and the pipeline of a commit on top, its diff folded', async () => {
+  it('puts the description and the pipeline of a commit under the review head', async () => {
     vi.stubGlobal(
       'fetch',
       answer(
@@ -176,7 +177,7 @@ describe('the tab of a change', () => {
     expect(screen.getByText('It stalled when empty.')).toBeTruthy();
     expect(container.querySelector('.tw-change-stages')).not.toBeNull();
     expect(container.querySelector('.tw-change-threads')).toBeNull();
-    expect(container.querySelector<HTMLDetailsElement>('details.tw-change-diff')?.open).toBe(false);
+    expect(screen.getByTestId('review')).toBeTruthy();
   });
 
   it('shows an issue without checks and a diff', async () => {
