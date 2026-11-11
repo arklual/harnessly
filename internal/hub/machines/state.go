@@ -171,6 +171,9 @@ func (s *Service) connected(l *link.Link, m store.Machine) {
 	if s.history != nil && slices.Contains(hello.Features, hubproto.FeatureHistory) {
 		events = append(slices.Clone(events), hubproto.EventHistoryEvents, hubproto.EventHistoryBackfill)
 	}
+	if s.automations != nil {
+		events = append(slices.Clone(events), hubproto.EventAutomationResult)
+	}
 	if s.replHandlers(l, m, hello.Features) != nil {
 		events = append(slices.Clone(events), hubproto.EventReplBatch)
 	}
