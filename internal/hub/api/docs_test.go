@@ -139,6 +139,11 @@ func TestDocsPublishCommentAndRights(t *testing.T) {
 		}
 		return false
 	})
+	// The team level reaches the people of the author's space, not everyone signed in.
+	if r := mate.Do("GET", "/api/platform/docs/plan", nil); r.Code == 200 {
+		t.Fatalf("outsider detail after acl: %s", r)
+	}
+	owner.Join(id, mate)
 	if r := mate.Do("GET", "/api/platform/docs/plan", nil); r.Code != 200 {
 		t.Fatalf("teammate detail after acl: %s", r)
 	}

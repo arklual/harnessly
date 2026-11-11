@@ -15,6 +15,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
@@ -37,6 +38,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/link"
 	"github.com/ly-solutions/harnessly/internal/hub/machines"
 	"github.com/ly-solutions/harnessly/internal/hub/mail"
+	"github.com/ly-solutions/harnessly/internal/hub/metrics"
 	"github.com/ly-solutions/harnessly/internal/hub/migration"
 	"github.com/ly-solutions/harnessly/internal/hub/mrsource"
 	"github.com/ly-solutions/harnessly/internal/hub/orgs"
@@ -54,6 +56,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/usage"
 	"github.com/ly-solutions/harnessly/internal/hub/vaultsvc"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/secrets"
 	"github.com/ly-solutions/harnessly/internal/secrets/vaultkv"
 	"github.com/ly-solutions/harnessly/internal/sites"
@@ -106,6 +109,12 @@ type Options struct {
 // Hub is the assembled hub.
 type Hub struct {
 	Handler http.Handler
+	// Internal serves what the hub's replicas say to one another (HUB_REPLICAS); nil without them. It gets a listener
+	// of its own (HUB_REPLICA_LISTEN) and is never mounted on Handler.
+	Internal http.Handler
+	// Metrics serves the hub's numbers at /metrics in the Prometheus text format, unauthenticated. It gets a listener
+	// of its own (HUB_METRICS_LISTEN) and is never mounted on Handler.
+	Metrics http.Handler
 
 	Auth      *auth.Service
 	Spaces    *spaces.Service
@@ -122,6 +131,8 @@ type Hub struct {
 	Ingest *ingest.Service
 	// History keeps the people's chats (HUB_HISTORY); nil when it is off.
 	History *history.Service
+	// historySweep removes the copies of chats deleted on their machines after their term; nil: nothing is removed.
+	historySweep *history.Sweeper
 	// Limits sends the machines their limit lists; nil while HUB_LIMITS_ENFORCE=off.
 	Limits *limits.Pusher
 	// EnvPush sends the machines their environment lists; nil without a feature on.
@@ -143,7 +154,9 @@ type Hub struct {
 	Events   *events.Broker
 	// OrgEvents is the bus of the organizations' live stream (GET /api/orgs/{org}/events).
 	OrgEvents *events.MemoryBus
-	Tickets   *ticket.Store
+	// Fleet is the bus of the workspace page's live channel (GET /api/v2/machines/events).
+	Fleet   *events.FleetBus
+	Tickets *ticket.Store
 	// Sites is the published-sites module; nil when HARNESSLY_SITES is off.
 	Sites *sites.Service
 	// Ext is the registry of the extension adapters (docs/hub/extensions.md); nil unless HUB_EXTENSIONS=on.
@@ -162,6 +175,11 @@ type Hub struct {
 	db      *store.DB
 	log     *slog.Logger
 	limiter *ratelimit.Limiter
+
+	// relay passes this replica's events to the other replicas' streams; nil for a single process.
+	relay *events.Relay
+	// draining is set once the hub is being stopped: it answers that it is not ready while it still serves.
+	draining atomic.Bool
 }
 
 // AppsView serves the apps from the store (appsview.Hub): guest links, and a space's apps to its members with every
@@ -191,22 +209,52 @@ func New(o Options) (*Hub, error) {
 		return nil, err
 	}
 
-	h := &Hub{cfg: cfg, db: db, log: log, limiter: o.Limiter, Registry: link.NewRegistry(), Events: events.NewBroker(), Tickets: ticket.New(o.Now)}
+	if cfg.TunnelMemory > 0 {
+		link.SetTunnelMemory(cfg.TunnelMemory)
+	}
+	h := &Hub{cfg: cfg, db: db, log: log, limiter: o.Limiter, Registry: link.NewRegistry(), Events: events.NewBroker(), Tickets: ticket.NewShared(db, o.Now)}
 	if cfg.Replicas {
 		id := cfg.ReplicaID
 		if id == "" {
 			id = link.NewID()
 		}
-		h.Registry.SetCluster(&link.Cluster{DB: db, ID: id, Addr: cfg.ReplicaAddr, Secret: cfg.ReplicaSecret, Log: log})
+		c := &link.Cluster{DB: db, ID: id, Addr: cfg.ReplicaAddr, Secret: cfg.ReplicaSecret, Log: log}
+		h.Registry.SetCluster(c)
+		h.Internal = recoverer(log, c.Handler())
 	}
 	h.Auth, err = auth.New(auth.Deps{Config: cfg, DB: db, Mailer: o.Mailer, Limiter: o.Limiter, Log: log, Now: o.Now, HTTPClient: o.HTTPClient, Endpoints: o.Endpoints})
 	if err != nil {
 		return nil, err
 	}
 	var px *proxy.Service
+	orgBus := events.NewMemoryBus(o.Now)
+	h.OrgEvents = orgBus
+	h.Fleet = events.NewFleetBus()
+	if c := h.Registry.Cluster(); c != nil {
+		// What one replica tells its event streams reaches the streams open on the others.
+		if db.CanListen() {
+			h.relay = events.NewRelay(c.ID, db, h.Events, h.Fleet, orgBus, log)
+		} else {
+			log.Warn("HUB_REPLICAS=on without a database connection that can LISTEN (a pooler in transaction mode needs HUB_DB_MIGRATE_URL): a person's event stream hears only the replica it is open on")
+		}
+	}
+	// The workspace page follows the machines of the spaces its person may see: every event of a machine in a space
+	// tells the pages that watch the space to read their list again.
+	h.Events.SetTap(func(spaceID string, e events.Event) {
+		if e.Name == "machine" || e.Name == "machineRemoved" {
+			h.Fleet.TouchSpace(spaceID)
+		}
+	})
 	h.Spaces = spaces.New(spaces.Deps{
 		Config: cfg, DB: db, Auth: h.Auth, Mailer: o.Mailer, Events: h.Events, Limiter: o.Limiter, Log: log, Now: o.Now,
 		OnMemberGone: func(spaceID, userID string) { px.Kick(spaceID, userID) },
+		OnMachineGone: func(m store.Machine) {
+			if h.Machines != nil {
+				h.Machines.Revoked(m)
+			}
+		},
+		OrgEvents: h.OrgEvents,
+		OnPeople:  h.Fleet.TouchUser,
 	})
 	var budgetSink machines.BudgetSink
 	limitsChanged := func() {}
@@ -237,8 +285,7 @@ func New(o Options) (*Hub, error) {
 	if h.appTokens != nil && o.Now != nil {
 		h.appTokens.signer.SetClock(o.Now)
 	}
-	h.OrgEvents = events.NewMemoryBus(o.Now)
-	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb, Features: h.Features, Events: h.OrgEvents,
+	h.Orgs = orgs.New(orgs.Deps{Config: cfg, DB: db, Auth: h.Auth, Limiter: o.Limiter, Log: log, Now: o.Now, LimitsChanged: limitsChanged, Rates: rb, Features: h.Features, Events: h.OrgEvents, PeopleChanged: h.Fleet.TouchUser,
 		EnvChanged: func() {
 			if h.EnvPush != nil {
 				h.EnvPush.Kick()
@@ -271,7 +318,7 @@ func New(o Options) (*Hub, error) {
 		}
 		// Calls that came before their model had a price get it now; in the background, so a long backlog does not hold
 		// the start.
-		go func() {
+		safego.Go("price stored calls", func() {
 			pctx, pcancel := context.WithTimeout(context.Background(), 10*time.Minute)
 			defer pcancel()
 			if n, err := usage.PriceUnpriced(pctx, db.S()); err != nil {
@@ -279,7 +326,7 @@ func New(o Options) (*Hub, error) {
 			} else if n > 0 {
 				log.Info("stored calls priced", "calls", n)
 			}
-		}()
+		})
 		h.Ingest = ingest.New(ingest.Deps{DB: db, Reg: h.Registry, Log: log, Now: o.Now})
 		usageSink = h.Ingest
 	}
@@ -343,6 +390,9 @@ func New(o Options) (*Hub, error) {
 	if cfg.History {
 		h.History = history.New(history.Deps{DB: db, Reg: h.Registry, Log: log, Now: o.Now})
 		historySink = h.History
+		if cfg.HistoryDeletedKeep > 0 {
+			h.historySweep = history.NewSweeper(history.SweepDeps{DB: db, Log: log, Now: o.Now, Keep: cfg.HistoryDeletedKeep})
+		}
 	}
 	h.Machines = machines.New(machines.Deps{
 		Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Limiter: o.Limiter, Log: log, Now: o.Now,
@@ -354,7 +404,22 @@ func New(o Options) (*Hub, error) {
 	h.Analytics.UseEvents(h.OrgEvents)
 	h.Analytics.UseFeatures(h.Features)
 	h.Relay = relay.New(relay.Deps{Auth: h.Auth, DB: db, Machines: h.Machines, Reg: h.Registry, Log: log, Now: o.Now, Timeout: o.AgentTimeout})
-	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now, Design: h.Design, Features: h.Features, Workspace: o.Workspace, History: cfg.History, VoiceTakes: cfg.VoiceTakes})
+	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now, Design: h.Design, Features: h.Features, Workspace: o.Workspace, History: cfg.History, VoiceTakes: cfg.VoiceTakes, Fleet: h.Fleet})
+	// A person whose sessions were all ended at once holds nothing open: neither the live streams of their spaces nor
+	// what they had open on the machines.
+	h.Auth.OnSessionsEnded(func(userID string) {
+		spaces, err := db.S().SpacesByUser(context.Background(), userID)
+		if err != nil {
+			log.Warn("open streams not ended", "user", userID, "error", err)
+			return
+		}
+		for _, sp := range spaces {
+			h.Events.Kick(sp.ID, userID)
+			px.Kick(sp.ID, userID)
+		}
+	})
+	// The workspace's documents are the hub's own: no machine has to be up to open one.
+	px.UseDocs(h.Docs.Handler(), h.Docs.Prefix())
 	h.Proxy = px
 	h.Dist = dist.New(cfg.DistDir, cfg.AgentURL, buildinfo.Version, cfg.ContainerImage)
 	if cfg.SSH {
@@ -469,9 +534,8 @@ func New(o Options) (*Hub, error) {
 		h.Store.Mount(mux)
 		h.Migration.Mount(mux)
 	}
-	if c := h.Registry.Cluster(); c != nil {
-		mux.Handle("/internal/replica/v1/", c.Handler())
-	}
+	// Nothing under /internal/ is for the outside: the replicas' hop has a listener of its own (Internal).
+	mux.Handle("/internal/", http.NotFoundHandler())
 	mux.Handle("GET /agent/v1", h.Dialer)
 	mux.Handle("POST "+hubproto.SecretsPath, httpx.Handler(h.agentSecrets))
 	mux.Handle("POST "+hubproto.AppTokenPath, httpx.Handler(h.agentAppToken))
@@ -547,7 +611,61 @@ func New(o Options) (*Hub, error) {
 		secured.ServeHTTP(w, r)
 	})
 	h.Handler = underBase(cfg.BasePath, recoverer(log, accessLog(log, h.Auth.ClientIP, guarded)))
+	h.Metrics = recoverer(log, metrics.Handler(h.collectMetrics))
 	return h, nil
+}
+
+// collectMetrics writes the gauges read from the hub's state at the moment of a scrape.
+func (h *Hub) collectMetrics(w *metrics.Writer) {
+	st := h.Registry.Stats()
+	w.Gauge("links", "Agent links this hub process holds.", float64(st.Links))
+	w.Gauge("tunnels_open", "Tunnels to machines open over the links.", float64(st.Tunnels))
+	w.Gauge("machine_calls_pending", "Requests to agents waiting for an answer.", float64(st.Calls))
+	tm := link.TunnelMemory()
+	w.Gauge("tunnel_memory_bytes", "Bytes of machines' answers the tunnels hold or have promised to take, for readers that have not read them yet.", float64(tm.Used))
+	w.Gauge("tunnel_memory_limit_bytes", "The most the tunnels may hold together (HUB_TUNNEL_MEMORY_MB).", float64(tm.Limit))
+	w.Counter("tunnels_refused_total", "Tunnels not opened because the memory for tunnels was full.", float64(tm.Refused))
+	w.Counter("tunnels_cut_total", "Tunnels ended because their reader fell too far behind or the machine sent past its window.", float64(tm.Cut))
+	const queueHelp = "Events of machines read and not handled yet, by queue (bulk: frames of the chats' history)."
+	w.Gauge("link_event_queue_length", queueHelp, float64(st.Events), "queue", "events")
+	w.Gauge("link_event_queue_length", queueHelp, float64(st.Bulk), "queue", "bulk")
+	const oldestHelp = "Age of the oldest event of machines read and not handled yet, by queue, in seconds."
+	w.Gauge("link_event_queue_oldest_seconds", oldestHelp, st.OldestEvent.Seconds(), "queue", "events")
+	w.Gauge("link_event_queue_oldest_seconds", oldestHelp, st.OldestBulk.Seconds(), "queue", "bulk")
+	// The frames of the chats' history are the bulk queue: its oldest frame is how far the hub's copy is behind what
+	// it was sent.
+	w.Gauge("history_lag_seconds", "Age of the oldest history frame the hub has read and not stored yet, in seconds.", st.OldestBulk.Seconds())
+	var usageLag time.Duration
+	var usageWaiting int
+	if h.Ingest != nil {
+		usageLag, usageWaiting = h.Ingest.Lag()
+	}
+	w.Gauge("usage_lag_seconds", "Longest wait of a machine's spend the hub was told of and has not stored yet, in seconds.", usageLag.Seconds())
+	w.Gauge("usage_machines_waiting", "Machines whose spend the hub was told of and has not stored yet.", float64(usageWaiting))
+	// The hub's own queues, read from the database at the scrape: how much waits and for how long.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	now := time.Now()
+	queue := func(name, rowsHelp, ageHelp string, read func(context.Context) (store.QueueStat, error)) {
+		st, err := read(ctx)
+		if err != nil {
+			return
+		}
+		var age float64
+		if st.OldestMs > 0 {
+			age = max(0, now.Sub(time.UnixMilli(st.OldestMs)).Seconds())
+		}
+		w.Gauge(name+"_rows", rowsHelp, float64(st.Rows))
+		w.Gauge(name+"_oldest_seconds", ageHelp, age)
+	}
+	q := h.db.S()
+	queue("usage_quarantine", "Records of machines' spend set aside because the hub could not read or store them.",
+		"Age of the oldest record of spend set aside, in seconds.", q.UsageQuarantineStat)
+	queue("offline_prompts_waiting", "Messages written to machines that were off and not handed over yet.",
+		"Age of the oldest message that waits for its machine, in seconds.", q.OfflinePromptsStat)
+	queue("automation_runs_queued", "Automation runs that wait to be started on a machine.",
+		"Age of the oldest automation run that waits to be started, in seconds.", q.AutomationRunsStat)
+	w.Counter("background_panics_total", "Panics of background work held since the hub started.", float64(safego.Panics()))
 }
 
 func (h *Hub) healthz(w http.ResponseWriter, r *http.Request) {
@@ -555,6 +673,10 @@ func (h *Hub) healthz(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Hub) readyz(w http.ResponseWriter, r *http.Request) {
+	if h.draining.Load() {
+		httpx.WriteJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "draining": true})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
 	if err := h.db.Ping(ctx); err != nil {
@@ -567,28 +689,41 @@ func (h *Hub) readyz(w http.ResponseWriter, r *http.Request) {
 // Run does the hub's background work until ctx ends: the local machine's registration code, and the sweeping of what
 // expired (sessions, challenges, tickets, remembered nonces).
 func (h *Hub) Run(ctx context.Context) {
-	go h.Machines.RunLocalCode(ctx)
+	safego.Go("local machine code", func() { h.Machines.RunLocalCode(ctx) })
 	if h.Machines.Enabled() {
-		go h.runMachineOps(ctx)
+		safego.Go("machine operations", func() { h.runMachineOps(ctx) })
 	}
-	go h.Analytics.RunLive(ctx, h.OrgEvents.Active)
-	go h.Design.Run(ctx)
-	go h.Proxy.RunOutbox(ctx) // messages written to a machine that was off, handed over once it is back
-	go h.Docs.Run(ctx)        // comments not yet handed to their conversations
-	go h.Automations.Run(ctx) // queued automation runs, started on their owners' machines (HUB_AUTOMATIONS)
+	if h.relay != nil {
+		safego.Go("events relay", func() { h.relay.Run(ctx) })
+	}
+	safego.Go("live analytics", func() { h.Analytics.RunLive(ctx, h.OrgEvents.Active) })
+	safego.Go("design", func() { h.Design.Run(ctx) })
+	// messages written to a machine that was off, handed over once it is back
+	safego.Go("outbox", func() { h.Proxy.RunOutbox(ctx) })
+	// new chats started while no machine answered, made once their machine is back
+	safego.Go("outbox chats", func() { h.Proxy.RunOutboxChats(ctx) })
+	// comments not yet handed to their conversations
+	safego.Go("docs", func() { h.Docs.Run(ctx) })
+	if h.historySweep != nil {
+		// the copies of chats deleted on their machines, removed after their term (HUB_HISTORY_DELETED_DAYS)
+		safego.Go("history sweep", func() { h.historySweep.Run(ctx) })
+	}
+	// queued automation runs, started on their owners' machines (HUB_AUTOMATIONS)
+	safego.Go("automations", func() { h.Automations.Run(ctx) })
 	if h.Ext != nil {
-		go h.Ext.Run(ctx, ext.CheckEvery)
+		safego.Go("extensions", func() { h.Ext.Run(ctx, ext.CheckEvery) })
 	}
 	if h.Sites != nil {
-		go h.Sites.Run(ctx)
+		safego.Go("sites", func() { h.Sites.Run(ctx) })
 	}
 	if c := h.efficiencyCollector(); c != nil {
-		go c.Run(ctx)
+		safego.Go("efficiency collector", func() { c.Run(ctx) })
 	}
 	if p := mrsource.New(h.cfg.MRSourceURL, h.cfg.MRSourceGroups, h.cfg.MRSourceToken, h.db.S(), h.log); p != nil {
-		go p.Run(ctx)
+		safego.Go("merge request source", func() { p.Run(ctx) })
 	}
-	go func() { _, _ = h.Dist.Manifest() }() // warm the sums of the binaries before the first machine asks
+	// warm the sums of the binaries before the first machine asks
+	safego.Go("dist manifest", func() { _, _ = h.Dist.Manifest() })
 	tick := time.NewTicker(10 * time.Minute)
 	defer tick.Stop()
 	for {
@@ -640,11 +775,28 @@ func newProvider(cfg *config.Config) (provider.Provider, error) {
 	return p, nil
 }
 
+// BeginDrain takes the hub out of rotation without stopping it: /readyz answers 503 (and /healthz stays 200, so the
+// process is not restarted), and a machine that dials is turned away to dial again. Requests and the links already
+// taken go on.
+func (h *Hub) BeginDrain() {
+	h.draining.Store(true)
+	if h.Dialer != nil {
+		h.Dialer.Refuse()
+	}
+}
+
+// DrainLinks asks the machines linked to this process to dial again, one at a time over window, and returns how many
+// it asked.
+func (h *Hub) DrainLinks(ctx context.Context, window time.Duration) int {
+	return h.Registry.Drain(ctx, window)
+}
+
 // Shutdown ends the open event streams, agent links and SSH installs, which would otherwise hold the server from stopping.
 func (h *Hub) Shutdown() {
 	defer h.Store.Close()
 	h.Events.Close()
 	h.OrgEvents.Close()
+	h.Fleet.Close()
 	// Before the services the links' routines call (usage, environment): the dialer ends the links and waits for them.
 	if h.Dialer != nil {
 		h.Dialer.Close()

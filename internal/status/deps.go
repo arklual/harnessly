@@ -162,6 +162,9 @@ type Deps struct {
 	Queue     Queue
 	History   *history.Store
 	Push      Pusher
+	// ChatSession says the tab's tmux session is a chat's, which follows its agent's transcript itself (convo): the
+	// poll reads no transcript and no process tree for such a tab once it knows it. nil: no tab is.
+	ChatSession func(session string) bool
 	// TurnEnd snapshots the session folder for rewinding once a turn ended.
 	TurnEnd func(tabID, cwd string)
 	// AskFolderTrust leaves an agent's folder trust dialog to the person; by default the keeper answers yes for the

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/apps"
+	"github.com/ly-solutions/harnessly/internal/delegation"
 )
 
 // harnessly app: write, check and install apps (internal/apps), and turn them on in the chat the command runs in.
@@ -940,7 +941,8 @@ func (c *cli) appContextLive() error {
 		return nil
 	}
 	var ev struct {
-		Event string `json:"hook_event_name"`
+		Event  string `json:"hook_event_name"`
+		Prompt string `json:"prompt"`
 	}
 	if json.Unmarshal(raw, &ev) != nil || ev.Event != "UserPromptSubmit" {
 		return nil
@@ -949,7 +951,9 @@ func (c *cli) appContextLive() error {
 	if session == "" {
 		return nil
 	}
-	status, body, err := c.call("POST", "/api/cli/apps/live-context", nil, map[string]any{"session": session})
+	// Only whether the platform typed the turn (a reminder) goes to the runtime, never the text (HRN-1045).
+	status, body, err := c.call("POST", "/api/cli/apps/live-context", nil,
+		map[string]any{"session": session, "service": delegation.IsService(ev.Prompt)})
 	if err != nil || status != 200 {
 		return nil
 	}

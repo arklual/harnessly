@@ -30,10 +30,12 @@ import (
 	"github.com/ly-solutions/harnessly/internal/integrations"
 	"github.com/ly-solutions/harnessly/internal/journal"
 	"github.com/ly-solutions/harnessly/internal/limits"
+	"github.com/ly-solutions/harnessly/internal/memlimit"
 	"github.com/ly-solutions/harnessly/internal/preflight"
 	"github.com/ly-solutions/harnessly/internal/providers"
 	"github.com/ly-solutions/harnessly/internal/selfupdate"
 	"github.com/ly-solutions/harnessly/internal/storelink"
+	"github.com/ly-solutions/harnessly/internal/telemetry"
 	"github.com/ly-solutions/harnessly/internal/terminal"
 	"github.com/ly-solutions/harnessly/internal/tmux"
 	"github.com/ly-solutions/harnessly/internal/updatecheck"
@@ -214,7 +216,8 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 			MCPPath: env("RUNTIME_MCP_PATH", "/api/cli/preview/mcp"), ScriptDataDirs: scriptDirs,
 			TokenHeaders: cli.Headers, SkillsPluginDir: skillsPluginDir(cfg.DataDir), PassServiceEnv: integ.Enabled(),
 			SafePrompt:            true,
-			CodexContainerSandbox: env("RUNTIME_CODEX_SANDBOX", "codex") == "container"}),
+			CodexContainerSandbox: env("RUNTIME_CODEX_SANDBOX", "codex") == "container",
+			CodexAppServer:        os.Getenv("RUNTIME_CODEX_APPSERVER")}),
 		Launch:     launchConfigFromEnv(home, cfg.DataDir),
 		Timeline:   timelineConfigFromEnv(cfg.DataDir),
 		Standalone: cfg.Standalone()})
@@ -474,7 +477,12 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		go ref.c.start()
 	}
 	f.Add(hubRoutes(d)...)
-	f.Add(f.AsRoutes(machineSliceRoutes(d, cfg.Listen, cfg.Upstream, pusher, hooks)...)...)
+	f.Add(f.AsRoutes(machineSliceRoutes(d, cfg.Listen, cfg.Upstream, pusher, hooks, func() string {
+		if !f.SliceOn("core") {
+			return ""
+		}
+		return ref.c.chatsState()
+	})...)...)
 	f.Add(voiceRoutes(d)...)
 	liveBrowser := newLiveBrowser(d)
 	defer liveBrowser.Close()
@@ -498,7 +506,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(peerRoutes(d, ref.c)...)
 	f.Add(memoryRoutes(d)...)
 	checker, checkOn := newUpdateChecker(cfg.Standalone())
-	self := newSelfUpdater()
+	self := newSelfUpdater(cfg.DataDir)
 	f.Add(updateRoutes(d, checker, checkOn, self)...)
 	f.Add(machineCheckRoutes(d, self)...)
 	f.Add(moveRoutes(d)...)
@@ -516,6 +524,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(connectionRoutes(d)...)
 	f.Add(mcpRoutes(d)...)
 	f.Add(journalRoutes(d)...)
+	f.Add(uiEventRoutes(d, func() *telemetry.Queue { return ref.c.cfg.Telemetry })...)
 	f.Add(appRoutes(d, ref.c)...)
 	f.Add(v2Routes(d, ref.c)...)
 	if w := webConfigFromEnv(cfg.Standalone()); w != nil {
@@ -569,6 +578,11 @@ func runtimePort(cfg gate.Config) int {
 	return portOf(cfg.Upstream)
 }
 
+// runtimeMemory is the runtime's soft memory limit: what it keeps is a fraction of what reading transcripts and
+// screens throws away, and a machine full of agents has no memory to lend to garbage. A forty-eighth of the machine
+// (half a gigabyte of 24), never under 384 MiB nor over 2 GiB, and under a unit's cap when the unit has one.
+var runtimeMemory = memlimit.Policy{CapShare: 0.7, MachineDiv: 48, Min: 384 << 20, Max: 2 << 30}
+
 func main() {
 	if ran, err := subcommand(os.Args[1:]); ran {
 		if err != nil {
@@ -576,6 +590,7 @@ func main() {
 		}
 		return
 	}
+	memlimit.Apply(runtimeMemory)
 	cfg, err := gate.LoadConfig()
 	if err != nil {
 		fail(err)
@@ -623,6 +638,7 @@ func run(ctx context.Context, cfg gate.Config) error {
 		standaloneSlots.close()
 		return err
 	}
+	defer watchTmux(ctx, f.tmux).Stop()
 	defer f.browser.Close()
 	defer f.agentBrowser.Close()
 	defer f.core.c.v2d.BrowserTools.Close()
@@ -674,6 +690,7 @@ func run(ctx context.Context, cfg gate.Config) error {
 	case <-ctx.Done():
 		agent.Log("info", "shutting down")
 		f.LogCounts()
+		selfKeeper.stop()
 		terms.Shutdown()
 		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()

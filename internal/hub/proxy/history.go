@@ -1,8 +1,11 @@
 package proxy
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -39,6 +42,63 @@ type historyMachine struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	State string `json:"state"`
+}
+
+// listChats reads the chats of the list; a variable so that a test can count the reads.
+var listChats = history.List
+
+// chatListTag is the entity tag of the list: the person, the version of their chats and the machines as the answer names
+// them (a machine that goes on or off changes the answer). It is a weak tag: a proxy that compresses the answer keeps
+// a weak tag as it is.
+func chatListTag(userID, version string, machines, others []historyMachine) string {
+	h := sha256.New()
+	_, _ = io.WriteString(h, userID+"\x00"+version)
+	for _, list := range [][]historyMachine{machines, others} {
+		_, _ = io.WriteString(h, "\n")
+		for _, m := range list {
+			_, _ = io.WriteString(h, m.ID+"\x00"+m.Name+"\x00"+m.State+"\x00")
+		}
+	}
+	return `W/"` + hex.EncodeToString(h.Sum(nil)[:12]) + `"`
+}
+
+// noneMatch is true when If-None-Match names the tag (compared weakly) or any tag.
+func noneMatch(values []string, tag string) bool {
+	want := strings.TrimPrefix(tag, "W/")
+	for _, v := range values {
+		for _, part := range strings.Split(v, ",") {
+			part = strings.TrimSpace(part)
+			if part == "*" || strings.TrimPrefix(part, "W/") == want {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// serveMachineHub answers, on a machine's own page (/m/<id>/…), the paths that belong to the hub and not to the runtime:
+// the hub's copy of the chats (history) and where a chat went (chat-move). The page asks for them under the machine's
+// base, as the platform's page asks its gateway; the runtime next to it has neither route and would answer 404, so a
+// clean installation (hub and one machine, no gateway) read no chats there. It reports whether the request was answered.
+func (s *Service) serveMachineHub(w http.ResponseWriter, r *http.Request, p *auth.Principal, id string) bool {
+	rest, ok := strings.CutPrefix(r.URL.Path, "/m/"+id)
+	if !ok {
+		return false
+	}
+	rest = strings.TrimPrefix(rest, workspaceBase)
+	switch {
+	case s.history && historyPath.MatchString(rest):
+		s.serveHistory(w, r, p, rest)
+		return true
+	case rest == "/api/v2/chat-move" || strings.HasPrefix(rest, "/api/v2/chat-move/"):
+		clone := r.Clone(r.Context())
+		u := *r.URL
+		u.Path, u.RawPath = rest, ""
+		clone.URL = &u
+		s.serveMove(w, clone, p.User)
+		return true
+	}
+	return false
 }
 
 func (s *Service) serveHistory(w http.ResponseWriter, r *http.Request, p *auth.Principal, rest string) {
@@ -116,7 +176,20 @@ func (s *Service) serveHistory(w http.ResponseWriter, r *http.Request, p *auth.P
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"query": q.Get("q"), "hits": hits, "indexing": false})
 	case len(parts) == 0:
-		chats, err := history.List(ctx, s.db, p.User.ID, ids)
+		// The page asks for the list again and again; one that has not changed is answered by its tag alone, before
+		// any record is read. The tag is taken first: a write that lands after it only makes the next answer a full one.
+		version, err := history.ListVersion(ctx, s.db, p.User.ID)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		tag := chatListTag(p.User.ID, version, machines, others)
+		w.Header().Set("ETag", tag)
+		if noneMatch(r.Header.Values("If-None-Match"), tag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		chats, err := listChats(ctx, s.db, p.User.ID, ids)
 		if err != nil {
 			s.fail(w, r, err)
 			return

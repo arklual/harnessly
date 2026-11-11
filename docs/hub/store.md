@@ -18,6 +18,7 @@ Every space has its own collections; a machine reaches only the ones of the spac
 | `uploads` | files people put into a chat, pictures and attachments |
 | `files` | any other file an agent or a person keeps |
 | `handoff` | what one machine passes to another |
+| `resume` | one room per person (`resume-<user id>`), not per space: each machine's sealed snapshots of its chats, read only by the person's own machines, 403 to anyone else ([resume.md](resume.md)) |
 | `apps` | the files of a space's apps: their storage areas under `storage/` (HRN-898, docs/apps.md); a machine sees only its own person's user and chat areas; the team's apps (`team/`), the guest links (`guests/<person>/`) and their packages (`bundles/`) |
 
 `design` takes only the files of a library (no executables, no tool configuration). The others take any relative path.
@@ -36,6 +37,7 @@ A collection is a room of the store named `<collection>-<space id>`.
 | Method and path | What it does |
 | --- | --- |
 | `HEAD`, `GET`, `PUT blobs/<sha256>` | a blob: is it there, read it, put it (the body must hash to its name) |
+| `POST blobs/missing` | `{shas: […]}` (at most 500): which of these blobs the collection does not hold, `{missing: […]}`. One request before a batch of uploads instead of a `HEAD` for each; the caller is judged as for `HEAD` |
 | `POST commit` | a new revision of a path on top of the revision the writer started from (`base`); a stale base answers `409` with the current revision |
 | `GET changes?since=<rev>&wait=<s>` | every path changed after a revision; with `wait`, held until something changes (a long poll) |
 | `GET current?path=<p>` | the newest revision of a path |

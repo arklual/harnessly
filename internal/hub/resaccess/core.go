@@ -66,8 +66,9 @@ var (
 	isoDateRe     = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$`)
 )
 
-// Ref names a resource.
-type Ref struct{ Kind, ID string }
+// Ref names a resource. Space is the space the resource belongs to ("" for one no space is known for): every row of
+// the model is read and written within it, so the rows of one space never answer for a resource of another.
+type Ref struct{ Kind, ID, Space string }
 
 // Error is a refusal with the code the page matches on.
 type Error struct{ Code, Message string }
@@ -114,7 +115,9 @@ type resource struct {
 }
 
 type member struct {
-	Email     string
+	Email string
+	// UserID is the person who holds the role; "" for an invitation to the address that nobody has taken yet.
+	UserID    string
 	Role      string
 	GrantedBy string
 	GrantedAt time.Time

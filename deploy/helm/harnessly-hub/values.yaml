@@ -8,6 +8,26 @@
 # without a database both are ignored and the hub runs as one replica, as before.
 replicaCount: 2
 
+strategy:
+  # -- How the Deployment replaces its pods. Empty: RollingUpdate (maxUnavailable 0) with several replicas on a shared
+  # Postgres, Recreate otherwise. RollingUpdate asked for on the SQLite file or with one replica is refused: two pods
+  # must never open one file, and a single replica has nowhere to move its machines.
+  type: ""
+  # -- Pods above replicaCount while rolling.
+  maxSurge: 1
+
+# With several replicas a pod told to stop first answers «not ready» and keeps serving (settleSeconds, so the
+# Service and the ingress stop sending it requests), then asks its machines to dial again one at a time, spread over
+# linksSeconds with a random pause, so they do not reach the other replica as a herd. What is left of
+# terminationGracePeriodSeconds is for the requests under way. A single replica stops at once: there is nowhere to go.
+drain:
+  settleSeconds: 5
+  linksSeconds: 10
+
+# -- A preStop hook of the hub's container, as Kubernetes writes it (for example {sleep: {seconds: 5}} on 1.30+).
+# The hub drains by itself on SIGTERM, so none is needed; the hook's time counts against the grace as well.
+preStop: {}
+
 image:
   # -- Image repository. Build the `hub` target of the Dockerfile; the image carries the binaries machines download.
   repository: ghcr.io/ly-solutions/harnessly-hub
@@ -58,7 +78,7 @@ signup: invite
 # the ingress is on (the chart refuses to render otherwise): empty would make the first account to arrive the
 # administrator, and with the ingress that can be anyone on the internet.
 adminEmails: []
-# -- Organizations (HUB_ORGS: off, shadow or on). On for a new installation: sign in, make an organization with its first
+# -- Organizations (HUB_ORGS: off or on). On for a new installation: sign in, make an organization with its first
 # tenant, invite people, connect a machine.
 orgs: "on"
 # -- Flags that are on for every organization that has not chosen (HUB_FEATURES_DEFAULT): ui.hx is the new interface.
@@ -70,7 +90,8 @@ machineTrust: true
 # through such a provider become the administrator when adminEmails is empty. Only for a provider you run or trust.
 oidcEmailTrusted: false
 # -- self-hosted or cloud (HUB_EDITION). The cloud edition runs no OpenID Connect and no local machine, needs
-# runtimeDomain, and never lets the SSH way reach a private address.
+# runtimeDomain, and never lets the SSH way reach a private address. It does not start unless orgs is "on" and
+# extraEnv sets HUB_ACCESS_ENFORCE=on and HUB_RESOURCE_ACCESS=on.
 edition: self-hosted
 # -- Sign in with a passkey (HUB_PASSKEY). Needs a domain name in publicUrl.
 passkey: true
@@ -227,6 +248,22 @@ service:
   port: 80
   annotations: {}
 
+networkPolicy:
+  # -- With several replicas: a NetworkPolicy that lets only the hub's own pods reach the port the replicas talk on
+  # (8041); the public port stays open as the cluster has it. Needs a network plugin that enforces policies.
+  enabled: true
+
+metrics:
+  # -- Serve the hub's numbers in the Prometheus text format at /metrics, on a port of its own that is on no Service
+  # and no Ingress, and annotate the pods (prometheus.io/scrape, port, path) for a collector that finds pods by
+  # annotation. The numbers are counts only (links, queues, requests by route group), without names or addresses,
+  # and are served without sign-in to whoever reaches the port inside the cluster.
+  enabled: true
+  port: 8042
+  # -- Who may reach the port when the NetworkPolicy above is on: a list of NetworkPolicy peers, for example
+  # [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}}]. Empty: any pod of the cluster.
+  from: []
+
 ingress:
   enabled: false
   className: ""
@@ -297,9 +334,20 @@ readinessProbe:
   timeoutSeconds: 4
   failureThreshold: 3
 
-# -- Seconds the pod has to end its streams and agent links on a stop (the hub needs up to 20).
+# -- Seconds the pod has to stop. One replica needs up to 20; several replicas need more than drain.settleSeconds +
+# drain.linksSeconds + 5 (the chart refuses less) and get the rest for the requests under way.
 terminationGracePeriodSeconds: 30
 
 nodeSelector: {}
 tolerations: []
+# -- The pod's affinity, as Kubernetes writes it. When set it replaces the rules of antiAffinity below.
 affinity: {}
+
+antiAffinity:
+  # -- Keep the hub's pods apart from each other (several replicas) and from the pod of the bundled Postgres
+  # (database.postgres.enabled), so losing a node does not take both. Nothing is added for one replica on SQLite.
+  enabled: true
+  # -- false: a preference, so a cluster of one node still schedules. true: a pod that cannot be kept apart stays
+  # Pending.
+  required: false
+  topologyKey: kubernetes.io/hostname

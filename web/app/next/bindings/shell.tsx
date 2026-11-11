@@ -24,6 +24,10 @@ import {
   type ComponentProps,
 } from 'react';
 import { appConfig } from '@/platform/config';
+import { startMachineOf } from '@/next/bindings/start-machine';
+import { QueuedChatScreen } from '@/next/bindings/queued-chat';
+import { queuedChatId, queuedItemOf } from '@/next/commands/queued-chats';
+import { readLastChoice } from '@/next/features/composer/start-choice';
 import { useTheme } from '@/platform/theme';
 import { useAgentTerminal } from '@/next/bindings/agent-terminal';
 import { useRightPane } from '@/next/bindings/right-pane';
@@ -304,6 +308,8 @@ const Shell = ({ owner }: IShellProps) => {
   const update = useAppUpdate();
   const release = useRelease(model.active);
   const currentId = route.kind === ROUTE.chat ? route.id : null;
+  // HRN-1036: a new chat that waits in the hub for its machine has an address of its own.
+  const queuedOpen = currentId === null ? null : queuedItemOf(currentId);
   // The sidebar folded for a design opened full screen opens again once the design is left: an app's document opened
   // full screen («развернуть» from the pane) is such a design too.
   const onSite = route.kind === ROUTE.site || route.kind === ROUTE.appDoc || route.kind === ROUTE.kit;
@@ -671,14 +677,15 @@ const Shell = ({ owner }: IShellProps) => {
   // «/resume» in the field opens the same list of earlier sessions as the start page's link.
   useUiRequest(UI_REQUEST.resume, resumeDialog.show);
   const newChatProject = useNewChatProject();
-  // TCK-3194: the machine the next chat starts on, the default one unless another was picked for it; a
-  // pick of a machine that cannot take a chat now is no pick. HRN-870: with the default one down too, the first
-  // machine that answers, so the pill (and in it the machines) stays to pick from.
+  // TCK-3194: the machine the next chat starts on, the one picked for it in the pill; a pick of a machine that cannot
+  // take a chat now is no pick. HRN-1036: else not the machine on top as such, but the first of the person's that
+  // answers now and has the agent of the last choice; with none answering, one whose agents the hub remembers, so the
+  // pill and the limits are drawn all the same.
   const newChatMachine = useNewChatMachine();
-  const startOn =
-    model.startMachines.find((m) => m.id === newChatMachine && !m.off)?.id ??
-    model.startMachines.find((m) => !m.off)?.id ??
-    model.active;
+  const [lastProvider] = useState(() => readLastChoice()?.provider ?? null);
+  const startOn = startMachineOf(model.startCandidates, newChatMachine, lastProvider) ?? model.active;
+  // HRN-1036: none of the person's machines answers now: a new chat waits in the hub for its machine.
+  const noneAnswers = model.startCandidates.length > 0 && model.startCandidates.every((c) => !c.answers);
   // Not one machine can take a new chat: the field says so instead of a pill with nothing in it.
   const allMachinesOff = model.startMachines.length > 0 && model.startMachines.every((m) => m.off);
   // Picked in the model's popover, for a person with several machines; the default one is no pick.
@@ -688,7 +695,8 @@ const Shell = ({ owner }: IShellProps) => {
         ? {
             current: startOn,
             choices: model.startMachines,
-            onPick: (id: string) => newChatMachineStore.set(id === model.startMachines[0]?.id ? null : id),
+            // A pick is the person's word, the machine on top too: it stays even while that machine does not answer.
+            onPick: (id: string) => newChatMachineStore.set(id),
           }
         : null,
     [startOn, model.startMachines],
@@ -1066,6 +1074,12 @@ const Shell = ({ owner }: IShellProps) => {
               resolveProject={model.personSidebar ? machineProjectOf : undefined}
               machines={startPick}
               allMachinesOff={allMachinesOff}
+              queueWhenSilent={noneAnswers}
+              onQueued={(id) => {
+                newChatProjectStore.set(null);
+                newChatMachineStore.set(null);
+                goTo({ kind: ROUTE.chat, id: queuedChatId(id) });
+              }}
               below={<HomeTools tools={homeTools} />}
               onCreated={(id) => {
                 newChatProjectStore.set(null);
@@ -1083,9 +1097,12 @@ const Shell = ({ owner }: IShellProps) => {
           fromHome={arrival.fromHome}
           side={bg.panel}
           paneOpen={pane.open}
-          missing={missing === currentId && !present ? { onHome: () => goTo(HOME) } : null}
+          missing={
+            missing === currentId && !present && queuedOpen === null ? { onHome: () => goTo(HOME) } : null
+          }
         >
-          {present && isConvId(stageId) && chatMachine ? (
+          {queuedOpen !== null && <QueuedChatScreen itemId={queuedOpen} />}
+          {queuedOpen === null && present && isConvId(stageId) && chatMachine ? (
             <ChatView
               conv={stageId}
               machine={chatMachine}
@@ -1100,7 +1117,7 @@ const Shell = ({ owner }: IShellProps) => {
               }}
             />
           ) : (
-            <QuietChat />
+            queuedOpen === null && <QuietChat />
           )}
         </ChatStage>
       )}

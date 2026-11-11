@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/net/publicsuffix"
 
@@ -23,9 +24,8 @@ import (
 )
 
 const (
-	OrgsOff    = "off"
-	OrgsShadow = "shadow"
-	OrgsOn     = "on"
+	OrgsOff = "off"
+	OrgsOn  = "on"
 
 	EditionSelfHosted = "self-hosted"
 	EditionCloud      = "cloud"
@@ -91,8 +91,23 @@ type Config struct {
 	// Replicas turns on several hub replicas (HUB_REPLICAS=on, docs/hub/replicas.md): machine links get a lease and a
 	// fencing token in the database and a request reaches the replica that holds the link. ReplicaID names this replica
 	// (random when empty), ReplicaAddr is where the other replicas reach it, ReplicaSecret is shared by all of them.
+	// ReplicaListen is the address the replicas' hop is served at (HUB_REPLICA_LISTEN): a listener of its own, which
+	// only the replicas should reach; the hub's public listener does not serve the hop.
 	Replicas                              bool
 	ReplicaID, ReplicaAddr, ReplicaSecret string
+	ReplicaListen                         string
+	// MetricsListen is the address /metrics is served at in the Prometheus text format (HUB_METRICS_LISTEN), a listener
+	// of its own: the numbers are served to whoever reaches it, so it is never the hub's public one. Empty: no metrics.
+	MetricsListen string
+	// ShutdownGrace (HUB_SHUTDOWN_GRACE) is how long a stop may take in all; it must fit the time the process is given
+	// to stop (a pod's terminationGracePeriodSeconds). DrainSettle (HUB_DRAIN_SETTLE) is how long a stopping hub stays
+	// not ready and serving before it touches a link, so the balancer stops sending it requests; DrainLinks
+	// (HUB_DRAIN_LINKS) the window its machines are asked to dial again over, one at a time. Both are 0 for a single
+	// process, which stops at once as there is nowhere to dial; with HUB_REPLICAS=on they default to 5 s and 10 s.
+	ShutdownGrace, DrainSettle, DrainLinks time.Duration
+	// TunnelMemory (HUB_TUNNEL_MEMORY_MB, in bytes here) is how much of the machines' answers the tunnels of this process
+	// hold together for readers that have not taken them yet. With it full no new tunnel is opened.
+	TunnelMemory int64
 
 	Listen string
 	// PublicURL is the address people open the hub at, without a trailing slash. It may carry a path
@@ -211,8 +226,8 @@ type Config struct {
 	// the data folder.
 	SecretKey       string
 	MinAgentVersion string
-	// Orgs (HUB_ORGS) is how far organizations are switched on: OrgsOff (the schema is there, the hub behaves as before),
-	// OrgsShadow (the new endpoints answer instance administrators only: checking and seeding), OrgsOn (everyone).
+	// Orgs (HUB_ORGS) says whether organizations are switched on: OrgsOff (the schema is there, their endpoints answer
+	// nobody) or OrgsOn (everyone, by their rights).
 	Orgs string
 	// MachineTrust (HUB_MACHINE_TRUST=on) lets an owner of a space trust a machine to run on the hub's own origin when
 	// the hub has no HUB_RUNTIME_DOMAIN (HRN-762); off: only machines an instance administrator connected open there.
@@ -231,6 +246,8 @@ type Config struct {
 	Automations        bool
 	AutomationsSecret  string
 	AutomationsPortEnv string
+	// Quotas are the ceilings on what one person or one space may create.
+	Quotas Quotas
 	// ResourceAccess (HUB_RESOURCE_ACCESS=on) puts access to documents on the shared model of access to a resource
 	// (docs/hub/resource-access.md): people, teams, guest links, requests and a log. Off: doc_meta.team_level as before.
 	ResourceAccess bool
@@ -245,6 +262,9 @@ type Config struct {
 	// History (HUB_HISTORY, on by default) keeps the people's chats in the hub (docs/hub/history.md): the machines'
 	// agents send their runtime's chat list and feeds, and the workspace reads them from here while a machine is off.
 	History bool
+	// HistoryDeletedKeep (HUB_HISTORY_DELETED_DAYS, 30 by default) is how long the hub keeps its copy of a chat after
+	// the chat was deleted on its machine; then the copy is removed with its turns. 0 keeps the copies for good.
+	HistoryDeletedKeep time.Duration
 	// VaultKeys (HUB_VAULT_KEYS="v2:<base64 32 bytes>,v1:<base64>", the first one current) turns on the hub's central
 	// password safe (docs/hub/vault.md); empty: the safe is off. VaultSharedMembers and VaultSharedEditors
 	// (HUB_VAULT_SHARED_MEMBERS, HUB_VAULT_SHARED_EDITORS, comma-separated emails) say who sees and who changes the
@@ -478,6 +498,10 @@ func sameSite(a, b string) bool {
 var oidcID = regexp.MustCompile(`^[a-z0-9]+$`)
 var domainName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$|^localhost$`)
 
+// machineBinDays is how many days a machine's runtime keeps a deleted chat restorable (convo.DeletedKept). The hub's
+// copy of a deleted chat must live at least as long, so the two are changed together.
+const machineBinDays = 7
+
 // Load reads the configuration through lookup (os.LookupEnv in the binary) and reports every problem at once.
 func Load(lookup func(string) (string, bool)) (*Config, error) {
 	var problems []string
@@ -611,18 +635,63 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		bad("HUB_REPLICAS must be on or off")
 	}
 	c.ReplicaID, c.ReplicaAddr, c.ReplicaSecret = def("HUB_REPLICA_ID", ""), strings.TrimRight(def("HUB_REPLICA_ADDR", ""), "/"), def("HUB_REPLICA_SECRET", "")
+	c.ReplicaListen = def("HUB_REPLICA_LISTEN", "0.0.0.0:8041")
 	if c.Replicas {
 		if u, err := url.Parse(c.ReplicaAddr); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			bad("HUB_REPLICAS=on needs HUB_REPLICA_ADDR, the address the other replicas reach this one at (http://<pod ip>:8040)")
+			bad("HUB_REPLICAS=on needs HUB_REPLICA_ADDR, the address the other replicas reach this one's HUB_REPLICA_LISTEN at (http://<pod ip>:8041)")
+		}
+		if c.ReplicaListen == c.Listen {
+			bad("HUB_REPLICA_LISTEN must not be HUB_LISTEN: the replicas talk on a listener of their own, closed to everybody else")
 		}
 		if len(c.ReplicaSecret) < 16 {
 			bad("HUB_REPLICAS=on needs HUB_REPLICA_SECRET of at least 16 characters, the same on every replica")
 		}
 	}
+	span := func(name string, d time.Duration) time.Duration {
+		v := def(name, "")
+		if v == "" {
+			return d
+		}
+		got, err := time.ParseDuration(v)
+		if err != nil || got < 0 {
+			bad("%s must be a duration (5s, 1m)", name)
+			return d
+		}
+		return got
+	}
+	settle, window := time.Duration(0), time.Duration(0)
+	if c.Replicas {
+		settle, window = 5*time.Second, 10*time.Second
+	}
+	c.ShutdownGrace = span("HUB_SHUTDOWN_GRACE", 20*time.Second)
+	c.DrainSettle, c.DrainLinks = span("HUB_DRAIN_SETTLE", settle), span("HUB_DRAIN_LINKS", window)
+	if c.DrainSettle+c.DrainLinks >= c.ShutdownGrace {
+		bad("HUB_DRAIN_SETTLE and HUB_DRAIN_LINKS together must be shorter than HUB_SHUTDOWN_GRACE: the requests under way need the rest")
+	}
+	c.TunnelMemory = 256 << 20
+	if v := def("HUB_TUNNEL_MEMORY_MB", ""); v != "" {
+		mb, err := strconv.Atoi(v)
+		if err != nil || mb < 1 || mb > 1<<20 {
+			bad("HUB_TUNNEL_MEMORY_MB must be a number of megabytes, 1 or more")
+		} else {
+			c.TunnelMemory = int64(mb) << 20
+		}
+	}
+	c.MetricsListen = def("HUB_METRICS_LISTEN", "")
+	if c.MetricsListen != "" {
+		if _, _, err := net.SplitHostPort(c.MetricsListen); err != nil {
+			bad("HUB_METRICS_LISTEN must be host:port (0.0.0.0:8042), or empty for no metrics")
+		}
+		if c.MetricsListen == c.Listen || (c.Replicas && c.MetricsListen == c.ReplicaListen) {
+			bad("HUB_METRICS_LISTEN must be a listener of its own, not HUB_LISTEN or HUB_REPLICA_LISTEN: /metrics is served without sign-in")
+		}
+	}
 	switch c.Orgs = strings.ToLower(def("HUB_ORGS", OrgsOff)); c.Orgs {
-	case OrgsOff, OrgsShadow, OrgsOn:
+	case OrgsOff, OrgsOn:
+	case "shadow":
+		bad("HUB_ORGS=shadow is no longer a value: set on (organizations for everyone) or off")
 	default:
-		bad("HUB_ORGS must be off, shadow or on, got %q", c.Orgs)
+		bad("HUB_ORGS must be off or on, got %q", c.Orgs)
 	}
 	switch strings.ToLower(def("HUB_RESOURCE_ACCESS", "off")) {
 	case "on", "true", "1", "yes":
@@ -676,6 +745,18 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case "off", "false", "0", "no":
 	default:
 		bad("HUB_HISTORY must be on or off")
+	}
+	c.HistoryDeletedKeep = 30 * 24 * time.Hour
+	if v := def("HUB_HISTORY_DELETED_DAYS", ""); v != "" {
+		days, err := strconv.Atoi(v)
+		switch {
+		case err != nil || days < 0 || days > 36500:
+			bad("HUB_HISTORY_DELETED_DAYS must be a whole number of days, 0 to keep the copies of deleted chats for good")
+		case days > 0 && days < machineBinDays:
+			bad("HUB_HISTORY_DELETED_DAYS must be 0 or at least %d: a machine keeps a deleted chat in its bin for %d days, and a chat restored from the bin must find its copy in the hub", machineBinDays, machineBinDays)
+		default:
+			c.HistoryDeletedKeep = time.Duration(days) * 24 * time.Hour
+		}
 	}
 	switch strings.ToLower(def("HUB_VOICE_TAKES", "off")) {
 	case "on", "true", "1", "yes":
@@ -966,6 +1047,42 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		// The cloud's machines belong to people who do not trust each other (and the hub): a machine's page is its own
 		// script, and on the hub's origin it would act with the signed-in person's session.
 		bad("HUB_EDITION=cloud needs HUB_RUNTIME_DOMAIN: machines of strangers must not run on the hub's origin")
+	}
+	for _, q := range []struct {
+		name string
+		to   *int
+		def  int
+	}{
+		{"HUB_MAX_SPACES_PER_PERSON", &c.Quotas.Spaces, DefaultMaxSpaces},
+		{"HUB_MAX_ORGS_PER_PERSON", &c.Quotas.Orgs, DefaultMaxOrgs},
+		{"HUB_MAX_SERVERS_PER_SPACE", &c.Quotas.Servers, DefaultMaxServers},
+	} {
+		*q.to = q.def
+		if v := get(q.name); v != "" {
+			if n, err := strconv.Atoi(v); err == nil && n > 0 {
+				*q.to = n
+			} else {
+				bad("%s must be a whole number above zero, got %q", q.name, v)
+			}
+		}
+	}
+	// The three switches that keep one organization's people, machines and documents from another's.
+	for _, f := range []struct {
+		name string
+		on   bool
+		off  string
+	}{
+		{"HUB_ORGS", c.Orgs == OrgsOn, "roles and organizations are not asked: every member of a space is treated alike"},
+		{"HUB_ACCESS_ENFORCE", c.Machines.AccessEnforce == AccessOn, "a machine's access list is not kept: every member of its space opens it"},
+		{"HUB_RESOURCE_ACCESS", c.ResourceAccess, "documents are not on the shared access model"},
+	} {
+		switch {
+		case f.on:
+		case c.Edition == EditionCloud:
+			bad("HUB_EDITION=cloud needs %s=on: %s", f.name, f.off)
+		default:
+			c.Warnings = append(c.Warnings, f.name+" is not on: "+f.off+" (the cloud edition does not start without it)")
+		}
 	}
 	if g := get("HUB_LOCAL_CODE_GROUP"); g != "" {
 		if gid, err := strconv.Atoi(g); err == nil && gid >= 0 {
@@ -1342,4 +1459,44 @@ func (c *Config) loadAppToken(get func(string) string, def func(string, string) 
 	if len(c.AppToken.ExchangeAudiences) == 0 {
 		bad("HUB_APP_TOKEN_EXCHANGE_URL needs HUB_APP_TOKEN_EXCHANGE_AUDIENCES: the audiences apps may get, each with its backend")
 	}
+}
+
+// Quotas are how much may be created: generous enough that people at work never meet them, low enough that a script
+// with one account does not fill the database or the provider's bill.
+type Quotas struct {
+	// Spaces (HUB_MAX_SPACES_PER_PERSON) is how many spaces one person may own.
+	Spaces int
+	// Orgs (HUB_MAX_ORGS_PER_PERSON) is how many organizations one person may have created.
+	Orgs int
+	// Servers (HUB_MAX_SERVERS_PER_SPACE) is how many servers a space may have asked the provider for.
+	Servers int
+}
+
+// The quotas of a hub that sets none.
+const (
+	DefaultMaxSpaces  = 20
+	DefaultMaxOrgs    = 10
+	DefaultMaxServers = 50
+)
+
+// MaxSpaces, MaxOrgs and MaxServers are the quotas in force; a hub built without a configuration has the defaults.
+func (c *Config) MaxSpaces() int {
+	if c == nil || c.Quotas.Spaces <= 0 {
+		return DefaultMaxSpaces
+	}
+	return c.Quotas.Spaces
+}
+
+func (c *Config) MaxOrgs() int {
+	if c == nil || c.Quotas.Orgs <= 0 {
+		return DefaultMaxOrgs
+	}
+	return c.Quotas.Orgs
+}
+
+func (c *Config) MaxServers() int {
+	if c == nil || c.Quotas.Servers <= 0 {
+		return DefaultMaxServers
+	}
+	return c.Quotas.Servers
 }

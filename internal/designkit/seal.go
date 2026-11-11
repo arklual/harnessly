@@ -130,8 +130,15 @@ func writeSeal(id, version, root string, legacy bool) error {
 
 // SealLegacy seals every version in dir that has no seal yet and marks the folder (SealRequired). It runs once at the
 // runtime's start, before the kits are synced; running it again changes nothing. It returns how many it sealed.
+//
+// A folder that already has the mark is left alone without being read: a version without a seal there is one still
+// arriving, never a legacy one, and listing the folder checks every sealed version by hashing its files, which held
+// the start of a runtime with many kits for more than a minute before its gate listened (HRN-1034).
 func SealLegacy(dir string) (int, error) {
 	if dir == "" {
+		return 0, nil
+	}
+	if _, err := os.Stat(filepath.Join(dir, SealRequired)); err == nil {
 		return 0, nil
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {

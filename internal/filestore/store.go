@@ -86,6 +86,33 @@ func (s *Store) HasBlob(ctx context.Context, sha string) (bool, error) {
 	return s.blobs.Has(ctx, s.room, sha)
 }
 
+// MissingBlobs tells which of the named contents the room does not hold, each once and in the order asked. Every name
+// must be a sha256 and there may be at most MaxBlobCheck of them.
+func (s *Store) MissingBlobs(ctx context.Context, shas []string) ([]string, error) {
+	if len(shas) > MaxBlobCheck {
+		return nil, fmt.Errorf("%w: more than %d hashes", ErrBadRequest, MaxBlobCheck)
+	}
+	missing := []string{}
+	asked := make(map[string]bool, len(shas))
+	for _, sha := range shas {
+		if !ValidSha(sha) {
+			return nil, fmt.Errorf("%w: sha", ErrBadRequest)
+		}
+		if asked[sha] {
+			continue
+		}
+		asked[sha] = true
+		ok, err := s.blobs.Has(ctx, s.room, sha)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			missing = append(missing, sha)
+		}
+	}
+	return missing, nil
+}
+
 // OpenBlob opens stored contents for reading (os.ErrNotExist when absent).
 func (s *Store) OpenBlob(ctx context.Context, sha string) (io.ReadCloser, error) {
 	if !ValidSha(sha) {

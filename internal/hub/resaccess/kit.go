@@ -120,7 +120,7 @@ func (s *Service) KitView(ctx context.Context, spaceID, email string) (map[strin
 		if err != nil {
 			return nil, err
 		}
-		f, err := t.foldFor(r, people, grants, email)
+		f, err := t.foldFor(r, people, grants, Actor{Email: email})
 		if err != nil {
 			return nil, err
 		}

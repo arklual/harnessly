@@ -338,6 +338,9 @@ func (s *Store) machine(ctx context.Context, id string) (store.Machine, error) {
 
 // authorize is the store's Authorizer: a live session of a machine that is still in the space it names.
 func (s *Store) authorize(r *http.Request, coll string) (filestore.Access, error) {
+	if coll == filestore.KindResume {
+		return s.resumeAccess(r)
+	}
 	m, err := s.sessionMachine(r)
 	if err != nil {
 		return filestore.Access{}, err

@@ -65,8 +65,11 @@ type Agent struct {
 
 	// TCK-3194: the chats of the runtime, forwarded to the cluster.
 	replica     *replica
-	replicaMu   sync.Mutex
-	replicaConn *websocket.Conn
+	replicaSock replicaSock
+	// hubReplica is the chats an observe link hands its hub (AGENT_HUB_HISTORY=on, HRN-1034): a replica and a socket of
+	// their own, apart from the cluster's above.
+	hubReplica *replica
+	hubSock    replicaSock
 
 	localToken string
 }
@@ -112,6 +115,9 @@ func New(cfg Config) (*Agent, error) {
 		a.hub = newHub(a, cfg.ObserveMachine, filepath.Dir(cfg.ObserveMachineFile), true)
 	}
 	a.replica = newReplica(a)
+	if a.hub != nil && a.hub.observe {
+		a.hubReplica = newHubReplica(a.hub)
+	}
 	return a, nil
 }
 
@@ -302,7 +308,7 @@ func (a *Agent) handle(l *link, req map[string]json.RawMessage) (any, func(), er
 		if err != nil {
 			return nil, nil, err
 		}
-		return map[string]bool{"opened": true}, start, nil
+		return tunnelOpened(spec), start, nil
 	case "hello":
 		return a.hello, nil, nil
 	case "transcripts.list":
@@ -620,6 +626,11 @@ func (a *Agent) Run(ctx context.Context) error {
 			Log("warn", "the observe link to the hub did not start", F{"error", err.Error()})
 		} else {
 			defer a.hub.stop()
+			if a.cfg.RuntimePort != 0 && historyOptedIn() {
+				// HRN-1034: the hub gets the chats beside the cluster, on a replica and a socket of its own; nothing is
+				// sent before the hub's history.start.
+				a.startHubReplica(ctx)
+			}
 			dialed := make(chan struct{})
 			go func() {
 				defer close(dialed)

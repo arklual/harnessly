@@ -44,7 +44,15 @@ workflow:
     # of every other project, the private ci-cd components included. The old project bot stays in the rule.
     - if: '$CI_COMMIT_TAG && $CI_PIPELINE_SOURCE == "push" && $GITLAB_USER_LOGIN =~ /^(project_79_bot_.*|ticksly-bot)$/'
       when: never
+    # HRN-1028: a newer push to a merge request cancels the interruptible jobs of the older pipeline. GitLab's default
+    # cancels the older pipeline only while none of its jobs without `interruptible` has started (16840: web-cache had,
+    # and the pipeline went on to build the hub image for a replaced commit). 79 of 600 merge request pipelines
+    # (06-10.11) were still running 3 minutes after a newer one replaced them, on a cluster runner whose nodes wait on
+    # their disks (INFRA-514) and where 141 jobs hit their timeout in 12 hours. Only on merge requests: on main every
+    # pipeline counts.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      auto_cancel:
+        on_new_commit: interruptible
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
     - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
@@ -350,6 +358,7 @@ verify:
     - go mod download
     - test -z "$(gofmt -l cmd internal)"
     - go vet ./...
+    - tools/ci/test-go-test-rerun.sh
 
 # HRN-912: nightly only. A merge request builds what the machines run (release-linux); darwin compiled the whole tree
 # again for 4.5 minutes after up to 6.5 minutes of cache, on every merge request. The release builds it (release-cross).
@@ -378,7 +387,13 @@ test:
     - tools/ci/test-package-files.sh
     - tools/ci/affected-go.sh > /tmp/affected
     - tools/ci/shard-go.sh "$CI_NODE_INDEX" "$CI_NODE_TOTAL" /tmp/affected > /tmp/pkgs
-    - if [ -s /tmp/pkgs ]; then go test -race -count=1 $(cat /tmp/pkgs); else echo "no package of this shard is affected"; fi
+    # HRN-1028: a test that fails is run once more, alone; the job is red when it failed twice, and a test that passed
+    # the second time is printed as FLAKY and kept in flaky-tests.txt (tools/ci/go-test-rerun.sh).
+    - if [ -s /tmp/pkgs ]; then tools/ci/go-test-rerun.sh $(cat /tmp/pkgs); else echo "no package of this shard is affected"; fi
+  artifacts:
+    when: always
+    paths: [flaky-tests.txt]
+    expire_in: 30 days
 
 # HRN-735: an external machine adapter, a separate process, survives the update of the hub from the merge request's base
 # (build N) to the tree under test (N+1), neither edited in between. Heavy (builds the hub twice), so one job.

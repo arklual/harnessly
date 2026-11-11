@@ -12,6 +12,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // Caller sends an operation to a machine over its link (link.Registry).
@@ -137,7 +138,7 @@ func NewPusher(d PushDeps) *Pusher {
 	}
 	p.ctx, p.cancel = context.WithCancel(context.Background())
 	p.wg.Add(1)
-	go p.loop()
+	safego.Go("env loop", func() { p.loop() })
 	return p
 }
 
@@ -175,10 +176,10 @@ func (p *Pusher) Connected(machineID string, hello hubproto.Hello) {
 		p.Kick()
 	}
 	if after {
-		go func() {
+		safego.Go("env Connected", func() {
 			defer p.wg.Done()
 			p.afterHello(p.ctx, machineID)
-		}()
+		})
 	}
 }
 

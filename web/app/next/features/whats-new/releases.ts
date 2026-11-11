@@ -13,6 +13,47 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-10s',
+    items: [
+      { key: 'resumeAtOnce', icon: 'play' },
+      { key: 'lighterChats', icon: 'history' },
+      { key: 'bigAnswers', icon: 'server' },
+      { key: 'leaveSpace', icon: 'shield-check' },
+    ],
+  },
+  {
+    id: '2026-11-10r',
+    items: [
+      { key: 'deliverySure', icon: 'send' },
+      { key: 'oneStatus', icon: 'message-square-text' },
+      { key: 'docsInSpace', icon: 'shield-check' },
+      { key: 'quietChats', icon: 'server' },
+    ],
+  },
+  {
+    id: '2026-11-10q',
+    items: [
+      { key: 'messagesInOrder', icon: 'message-square' },
+      { key: 'fleetLive', icon: 'layers' },
+      { key: 'lighterMachine', icon: 'history' },
+    ],
+  },
+  {
+    id: '2026-11-10p',
+    items: [
+      { key: 'slidesInstant', icon: 'presentation' },
+      { key: 'kitsEverywhere', icon: 'layers' },
+    ],
+  },
+  {
+    id: '2026-11-10n',
+    items: [
+      { key: 'onePerSwipe', icon: 'layers' },
+      { key: 'closeAll', icon: 'bell' },
+      { key: 'clickOpens', icon: 'square-mouse-pointer' },
+    ],
+  },
+  {
     id: '2026-11-10a',
     items: [{ key: 'stackGlide', icon: 'layers' }],
   },

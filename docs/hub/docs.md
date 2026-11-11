@@ -8,6 +8,22 @@ both with one bearer token. Agents publish with `doc.publish` and change access 
 It is off by default (`HUB_DOCS=off`). A hub without it is complete: the document screens say "not set up" and name the
 missing setting, and an agent's publish gets the same answer instead of a 404.
 
+## On a clean install
+
+`compose.hub.yaml` alone starts a hub and no documents: the feature needs the **artifacts** service, which is a program of
+its own with its own image and storage, not part of the hub, so the hub's compose file cannot switch it on by itself.
+By hand there are two things, and the overlay does both:
+
+1. a token in `.env`: `DOCS_TOKEN` (16 characters or more; the default in the file is for a trial on one host only);
+2. the overlay in the command: `docker compose -f compose.hub.yaml -f compose.docs.yaml up -d --build`. It sets
+   `HUB_DOCS=on`, `HUB_ARTIFACTS_URL` and `HUB_ARTIFACTS_TOKEN` on the hub and starts the artifacts service. There is
+   no published artifacts image yet, so the first start builds it from its repository: the host needs Docker's build and
+   access to that repository.
+
+Nothing else is needed for documents; boards stay optional (see below). Until then the page of a document shows the
+hub's own sentence, which names the missing setting (`HUB_DOCS`, `HUB_ARTIFACTS_URL` or `HUB_ARTIFACTS_TOKEN`), and
+`GET /api/platform/docs/_status` says the same without signing in.
+
 ## Settings
 
 | Variable | Meaning |
@@ -17,6 +33,29 @@ missing setting, and an agent's publish gets the same answer instead of a 404.
 | `HUB_BOARDS_URL`, `HUB_BOARDS_TOKEN` | The boards service. Optional: without them the hub offers documents only. |
 
 `GET /api/platform/docs/_status` tells what is set up and why not, without signing anything.
+
+### Documents that belong to no organization
+
+On a hub with several organizations, a document or a board that nothing ties to one is closed to everybody but its
+author and the administrators, and the hub says how many there are when it starts. It is one the hub has no record of
+in a space (it was published straight to the documents service, or it is a board) whose named author is not an
+address a member of some space has proved. The migration that gave documents a space could not place these: it
+moves the hub's own records, and these have none.
+
+`POST /api/platform/docs/_adopt` (an administrator of the installation; 404 for anyone else) places them in a space:
+
+```json
+{ "spaceId": "<space>", "authors": ["", "Display Name"], "apply": false }
+```
+
+It takes the documents whose author is in `authors` exactly as the services name it (`""` is a document that names
+nobody), and no others: an author's name is something somebody typed, so the hub does not place a document on its own
+guess. Without `"apply": true` it is a dry run: nothing is written. The answer is `{ spaceId, applied, adopted:
+[{ slug, kind, author }], left: [{ author, count, member }], leftCount }`; `left` is what still belongs to no
+organization, counted by author, to decide what to list next, and `member` says the author goes by the account
+address of a member of the space (a hint: the address is not proved to be theirs). A placed document the hub had no record of stays
+readable by the people of its space, as it was meant to be, and has no owner; a document that already has a space is
+never moved.
 
 ## Run it
 
@@ -33,9 +72,22 @@ without an image, a service of yours without its token).
 
 ## Rights
 
-The owner of a document (the person whose machine published it) and the hub's administrators can do everything. Others
-get the level the owner gave the team: none, view, comment or edit. A document the hub has no record of is viewable by
-everyone signed in. Agent visibility maps to levels: `private` none, `team` or `view` view, `comment`, `edit`, and
+The owner of a document (the person whose machine published it) and the hub's administrators can do everything. The people
+of the document's organization get the level the owner gave the team: none, view, comment or edit. A document's record
+names its space (`doc_meta.space_id`): the space of the machine that published it. The organization is the one of that
+space; a record from before records named a space, whose space could not be told (no machine, and an owner in no space
+or in several), names none and goes by the machine that published it or, when the hub does not know the machine, by
+the organizations of its owner, until its owner publishes it from a machine again. Every query of the records carries
+a condition on the space, and a machine does not publish over a document of another space;
+people of other organizations get nothing from the team level, only what a share by name or a guest link gives. A
+board, and a document the hub has no record of, is viewable by the people of its author's organizations, when the
+author the service names is an address a person of the hub has proved (an account that merely signs in under the
+address, with a provider that does not vouch for it, is not the author). What nothing ties to an organization is viewable by
+everybody of the hub's only organization; on a hub with several it is closed to all but its author and the
+administrators, and the hub's log names such documents once at the start, so that an administrator shares them.
+`GET <platform api>/docs/people?q=` finds the people to name in a comment: among those the person shares a space with
+(an administrator of the installation finds anybody), by two characters or more, 120 searches a minute per person.
+Agent visibility maps to levels: `private` none, `team` or `view` view, `comment`, `edit`, and
 `public` view with a public link.
 
 ## Comments reach the conversation

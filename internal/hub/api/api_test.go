@@ -35,6 +35,19 @@ func TestHealth(t *testing.T) {
 	}
 }
 
+// A hub being stopped says it is not ready and stays alive, so it leaves the rotation and is not restarted.
+func TestDrainingHubIsNotReadyButAlive(t *testing.T) {
+	s := hubtest.New(t)
+	b := s.Browser()
+	s.Hub.BeginDrain()
+	if r := b.Do("GET", "/readyz", nil); r.Code != 503 || !strings.Contains(string(r.Body), `"draining":true`) {
+		t.Errorf("readyz of a draining hub: %s", r)
+	}
+	if r := b.Do("GET", "/healthz", nil); r.Code != 200 {
+		t.Errorf("healthz of a draining hub: %s", r)
+	}
+}
+
 type configView struct {
 	Version     string
 	PublicURL   string
@@ -122,7 +135,7 @@ func TestConfigFollowsTheSettings(t *testing.T) {
 	}
 
 	// The cloud runs no generic OIDC (docs/hub/architecture.md, OSS and cloud).
-	cloud := hubtest.New(t, append(oidc, hubtest.Env("HUB_EDITION", "cloud"), hubtest.Env("HUB_RUNTIME_DOMAIN", "m.example.test"))...)
+	cloud := hubtest.New(t, append(oidc, hubtest.Cloud("m.example.test"))...)
 	if c := config(t, cloud); c.Edition != "cloud" || len(c.Auth.OIDC) != 0 {
 		t.Errorf("cloud config = %+v", c)
 	}
@@ -339,6 +352,45 @@ func TestRunWritesTheLocalCodeAndStops(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not stop")
+	}
+}
+
+func TestThePagesFilesAreSentGzipped(t *testing.T) {
+	script := strings.Repeat("export const answer = 42; // padding padding padding\n", 200)
+	index := `<!doctype html><script type="module" src="/assets/hub-1a2b.js"></script><div id=app></div>` + strings.Repeat("<!-- padding -->", 200)
+	ui := fstest.MapFS{
+		"index.html":         {Data: []byte(index)},
+		"assets/hub-1a2b.js": {Data: []byte(script)},
+	}
+	s := hubtest.New(t, hubtest.WithOptions(func(o *api.Options) { o.UI = ui }))
+	b := s.Browser()
+
+	// An Accept-Encoding the test sets itself is not undone by the HTTP client.
+	plain := b.Do("GET", "/assets/hub-1a2b.js", nil, "Accept-Encoding", "identity")
+	if plain.Code != 200 || plain.Header.Get("Content-Encoding") != "" || string(plain.Body) != script {
+		t.Fatalf("plain: %d %q, %d bytes", plain.Code, plain.Header.Get("Content-Encoding"), len(plain.Body))
+	}
+	zipped := b.Do("GET", "/assets/hub-1a2b.js", nil, "Accept-Encoding", "gzip, br")
+	if zipped.Code != 200 || zipped.Header.Get("Content-Encoding") != "gzip" || len(zipped.Body)*3 > len(script) {
+		t.Fatalf("gzip: %d %q, %d bytes of %d", zipped.Code, zipped.Header.Get("Content-Encoding"), len(zipped.Body), len(script))
+	}
+	for _, r := range []hubtest.Resp{plain, zipped} {
+		if r.Header.Get("Vary") != "Accept-Encoding" || !strings.Contains(r.Header.Get("Cache-Control"), "immutable") {
+			t.Errorf("headers: %v", r.Header)
+		}
+	}
+	if plain.Header.Get("ETag") == zipped.Header.Get("ETag") {
+		t.Errorf("one tag for both copies: %q", plain.Header.Get("ETag"))
+	}
+	if r := b.Do("GET", "/assets/hub-1a2b.js", nil, "Accept-Encoding", "gzip", "Range", "bytes=0-9"); r.Code != 206 || r.Header.Get("Content-Encoding") != "" || string(r.Body) != script[:10] {
+		t.Errorf("range: %d %q %q", r.Code, r.Header.Get("Content-Encoding"), r.Body)
+	}
+	page := b.Do("GET", "/sign-in", nil, "Accept-Encoding", "gzip")
+	if page.Code != 200 || page.Header.Get("Content-Encoding") != "gzip" || len(page.Body) >= len(index) || page.Header.Get("Cache-Control") != "no-store" {
+		t.Errorf("page: %d %v, %d bytes", page.Code, page.Header, len(page.Body))
+	}
+	if r := b.Do("GET", "/sign-in", nil, "Accept-Encoding", "identity"); r.Header.Get("Content-Encoding") != "" || string(r.Body) != index {
+		t.Errorf("plain page: %q, %d bytes", r.Header.Get("Content-Encoding"), len(r.Body))
 	}
 }
 

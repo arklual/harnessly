@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"html"
 	"io"
 	"net/http"
@@ -19,6 +21,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/proc"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
 	"github.com/ly-solutions/harnessly/internal/tmux"
+	"github.com/ly-solutions/harnessly/internal/typist"
 )
 
 // What a runtime carried by a hub (RUNTIME_HUB_URL) answers besides its own page:
@@ -37,6 +40,13 @@ import (
 
 // hubMode says a hub carries this runtime.
 func hubMode() bool { return strings.TrimSpace(os.Getenv("RUNTIME_HUB_URL")) != "" }
+
+// hubAnalytics: the personal statistics come from the hub (RUNTIME_HUB_ANALYTICS=on) and the runtime keeps no usage
+// report of its own. It needs a hub to ask, so it is off on a runtime no hub carries. The machine agent keeps
+// writing the facts the hub pulls.
+func hubAnalytics() bool {
+	return hubMode() && strings.EqualFold(strings.TrimSpace(os.Getenv("RUNTIME_HUB_ANALYTICS")), "on")
+}
 
 // chatGuard is the chat's view of the machine's terminal policy, shared by the prompt service, the conversations and
 // the route the machine agent tells it by. A runtime a hub carries starts with the terminal off, until told otherwise.
@@ -284,7 +294,7 @@ func (c *hubConsole) open(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	time.Sleep(c.ready)
-	if err := c.tm.SendLiteralThenEnter(name, command); err != nil {
+	if err := typist.Write(r.Context(), c.tm, name, func(held context.Context) error { return c.tm.With(held).SendLiteralThenEnter(name, command) }); err != nil {
 		c.tm.KillSession(name)
 		errReply(w, http.StatusInternalServerError, "The command could not be typed.")
 		return
@@ -369,17 +379,34 @@ func (c *hubConsole) keys(w http.ResponseWriter, r *http.Request, name string) {
 		errReply(w, http.StatusGone, "The terminal has ended.")
 		return
 	}
-	if body.Text != "" {
-		if err := c.tm.SendLiteral(name, body.Text); err != nil {
-			errReply(w, http.StatusInternalServerError, "The text could not be typed.")
-			return
+	// The text and its keys go in as one writer of the pane: nothing else types between them.
+	textFailed := false
+	err := typist.Write(r.Context(), c.tm, name, func(held context.Context) error {
+		keys := c.tm.With(held)
+		if body.Text != "" {
+			if err := keys.SendLiteral(name, body.Text); err != nil {
+				textFailed = true
+				return err
+			}
 		}
-	}
-	for _, k := range body.Keys {
-		if err := c.tm.SendRawKeys(name, k); err != nil {
-			errReply(w, http.StatusInternalServerError, "The key could not be pressed.")
-			return
+		for _, k := range body.Keys {
+			if err := keys.SendRawKeys(name, k); err != nil {
+				return err
+			}
 		}
+		return nil
+	})
+	var busy *typist.BusyError
+	switch {
+	case errors.As(err, &busy) || typist.IsSlow(err):
+		errReply(w, http.StatusServiceUnavailable, "The terminal is busy; try again in a moment.")
+		return
+	case err != nil && textFailed:
+		errReply(w, http.StatusInternalServerError, "The text could not be typed.")
+		return
+	case err != nil:
+		errReply(w, http.StatusInternalServerError, "The key could not be pressed.")
+		return
 	}
 	jsonReply(w, http.StatusOK, map[string]bool{"ok": true})
 }

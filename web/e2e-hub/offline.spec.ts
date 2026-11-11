@@ -67,19 +67,20 @@ async function anotherDevice(browser: Browser): Promise<void> {
 
 async function hubList(): Promise<{ conversations: { id: string; title?: string }[] }> {
   let list: { conversations: { id: string; title?: string }[] } = { conversations: [] };
-  // A fresh page of the hub with its home machine hung can take a while to start (seen locally: a blank page for
-  // 30 s, the hub's own matter, not the copy's): it is opened again until the list comes.
+  // A fresh page of the hub with its home machine hung can take a while to start: its start data is asked of the
+  // home machine, and the hub gives a hung one about 30 s (the hub's own matter, not the copy's). One opening waits
+  // longer than that: opening the page again any sooner starts the same wait over and never sees the list.
   await expect(async () => {
     const answered = page.waitForResponse(
       (r: Response) =>
         /\/history\/conversations$/.test(new URL(r.url()).pathname) && r.request().method() === 'GET',
-      { timeout: 30_000 },
+      { timeout: 75_000 },
     );
     await page.goto(`${stack.hub}/agents/`);
     const res = await answered;
     listUrl = res.url();
     list = (await res.json()) as typeof list;
-  }).toPass({ timeout: 120_000 });
+  }).toPass({ timeout: 180_000 });
   return list;
 }
 

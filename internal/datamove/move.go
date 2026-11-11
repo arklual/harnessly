@@ -72,6 +72,33 @@ type Target interface {
 	PutBlob(ctx context.Context, kind, sha string, data []byte) error
 }
 
+// BatchTarget is a Target that answers for many blobs of a kind at once: which of them the store does not hold.
+type BatchTarget interface {
+	MissingBlobs(ctx context.Context, kind string, shas []string) (map[string]bool, error)
+}
+
+// lacking asks the store once per kind which of the named blobs it lacks. ok is false per kind when the target has
+// no batch answer or it failed: those are asked about one by one.
+func (m *Mover) lacking(ctx context.Context, byKind map[string][]string) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	bt, ok := m.o.Target.(BatchTarget)
+	if !ok {
+		return out
+	}
+	for kind, shas := range byKind {
+		if len(shas) < 2 {
+			continue
+		}
+		missing, err := bt.MissingBlobs(ctx, kind, shas)
+		if err != nil {
+			m.o.Log.Warn("move: the batch look at the store failed, each object asks on its own", "kind", kind, "err", err)
+			continue
+		}
+		out[kind] = missing
+	}
+	return out
+}
+
 // Journal is the hub's journal (storelink); ErrNoJournal from a hub that keeps none.
 type Journal interface {
 	Report(ctx context.Context, rep hubproto.MigrationReport) (hubproto.MigrationAnswer, error)
@@ -110,6 +137,8 @@ type Mover struct {
 	hub      string // "", "on", or why the hub's journal is not kept
 	running  bool
 	failWait time.Duration
+	// lacks is, for the pass that runs, what the store said it lacks of the objects named by hash, by kind.
+	lacks map[string]map[string]bool
 }
 
 type record struct {
@@ -208,12 +237,23 @@ func (m *Mover) pass(ctx context.Context) time.Duration {
 	}
 	m.take(items)
 	m.report(ctx)
+	// The objects whose hash is known before they are read are asked about in one request per kind.
+	var due []Item
+	named := map[string][]string{}
 	for _, it := range items {
-		if ctx.Err() != nil {
-			break
-		}
 		if !m.due(it) {
 			continue
+		}
+		due = append(due, it)
+		if it.Deliver == nil && it.Sha256 != "" {
+			named[it.Kind] = append(named[it.Kind], it.Sha256)
+		}
+	}
+	m.lacks = m.lacking(ctx, named)
+	defer func() { m.lacks = nil }()
+	for _, it := range due {
+		if ctx.Err() != nil {
+			break
 		}
 		m.move(ctx, it)
 		if m.dirty() >= 200 {
@@ -362,8 +402,10 @@ func (m *Mover) put(ctx context.Context, it Item) (sha string, size, mtime int64
 		return "", 0, 0, CodeHash, errors.New("the bytes on the disk are not the ones the machine recorded")
 	}
 	size, mtime = int64(len(data)), fi.ModTime().UnixMilli()
-	has, err := m.o.Target.HasBlob(ctx, it.Kind, sha)
-	if err != nil {
+	var has bool
+	if lacks, asked := m.lacks[it.Kind]; asked && it.Sha256 == sha {
+		has = !lacks[sha]
+	} else if has, err = m.o.Target.HasBlob(ctx, it.Kind, sha); err != nil {
 		return "", 0, 0, storeCode(err, CodePut), err
 	}
 	if has {
@@ -416,7 +458,14 @@ func readSame(path string, seen fs.FileInfo, max int64) ([]byte, error) {
 	if !os.SameFile(fi, seen) || !fi.Mode().IsRegular() {
 		return nil, fmt.Errorf("%s changed while it was opened", path)
 	}
-	return io.ReadAll(io.LimitReader(f, max+1))
+	// One buffer of the file's size, a byte more than may be kept: a file over the limit, or one that grew since the
+	// look, still shows as such. ReadAll would grow its buffer by copying it, several times for megabytes.
+	buf := make([]byte, min(fi.Size(), max)+1)
+	n, err := io.ReadFull(f, buf)
+	if err == io.EOF || err == io.ErrUnexpectedEOF {
+		err = nil
+	}
+	return buf[:n], err
 }
 
 func storeCode(err error, otherwise string) string {

@@ -41,6 +41,7 @@ import '@/next/styles/notes-shared.css';
 import '@/next/styles/tab-annotations.css';
 import '@/next/styles/feed-notes.css';
 import '@/next/styles/questions.css';
+import '@/next/styles/queued-chat.css';
 import '@/next/styles/site.css';
 import '@/next/styles/mode.css';
 import '@/next/styles/notes.css';

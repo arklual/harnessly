@@ -23,6 +23,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/filestore"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // Room is a space's design collection as the hub reads it.
@@ -108,7 +109,7 @@ func New(o Options) *View {
 	_ = os.RemoveAll(filepath.Join(o.Dir, "edit"))
 	_ = os.RemoveAll(filepath.Join(o.Dir, "live"))
 	v := &View{o: o, snaps: map[string]*snap{}, lives: map[string]*live{}}
-	go v.pruneBlobs()
+	safego.Go("designview pruneBlobs", func() { v.pruneBlobs() })
 	return v
 }
 
@@ -184,7 +185,7 @@ func (v *View) snapshot(ctx context.Context, spaceID, project string, at int64) 
 		s = &snap{ready: make(chan struct{}), base: filepath.Join(v.o.Dir, "rev", spaceID, fmt.Sprint(at))}
 		v.snaps[key] = s
 		v.order = append(v.order, key)
-		go v.fill(s, spaceID, project, at)
+		safego.Go("designview fill", func() { v.fill(s, spaceID, project, at) })
 		v.evictLocked()
 	}
 	v.mu.Unlock()
@@ -350,14 +351,15 @@ func (v *View) evictLocked() {
 			continue
 		}
 		parts := strings.SplitN(old, "/", 3)
-		go func(s *snap, project string) {
+		project := parts[2]
+		safego.Go("designview prune", func() {
 			<-s.ready
 			_ = os.RemoveAll(filepath.Join(s.base, project))
 			if entries, err := os.ReadDir(s.base); err == nil && len(entries) == 0 {
 				_ = os.Remove(s.base)
 			}
 			v.pruneBlobs()
-		}(s, parts[2])
+		})
 	}
 }
 

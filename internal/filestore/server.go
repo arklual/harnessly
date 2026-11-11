@@ -143,6 +143,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("HEAD "+prefix+"/blobs/{sha}", s.room(s.headBlob))
 	mux.HandleFunc("GET "+prefix+"/blobs/{sha}", s.room(s.getBlob))
 	mux.HandleFunc("PUT "+prefix+"/blobs/{sha}", s.room(s.putBlob))
+	mux.HandleFunc("POST "+prefix+"/blobs/missing", s.room(s.missingBlobs))
 	mux.HandleFunc("POST "+prefix+"/commit", s.room(s.commit))
 	mux.HandleFunc("GET "+prefix+"/changes", s.room(s.changes))
 	mux.HandleFunc("GET "+prefix+"/current", s.room(s.current))
@@ -213,6 +214,26 @@ func (s *Server) headBlob(w http.ResponseWriter, r *http.Request, c caller) {
 		w.WriteHeader(http.StatusNotFound)
 	default:
 		w.WriteHeader(http.StatusOK)
+	}
+}
+
+// missingBlobs answers a batch of the question headBlob answers for one: the same caller, the same room, the same
+// knowledge (whether the room holds contents with a hash), and nothing of what is in them.
+func (s *Server) missingBlobs(w http.ResponseWriter, r *http.Request, c caller) {
+	var req MissingBlobsRequest
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	missing, err := c.store.MissingBlobs(r.Context(), req.Shas)
+	switch {
+	case errors.Is(err, ErrBadRequest):
+		http.Error(w, err.Error(), http.StatusBadRequest)
+	case err != nil:
+		slog.Error("missing blobs", "err", err)
+		http.Error(w, "cannot read", http.StatusInternalServerError)
+	default:
+		writeJSON(w, http.StatusOK, MissingBlobsResponse{Missing: missing})
 	}
 }
 

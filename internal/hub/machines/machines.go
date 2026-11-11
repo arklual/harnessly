@@ -272,6 +272,8 @@ type info struct {
 	Proxy     json.RawMessage `json:"proxy,omitempty"`
 	// CLIs are the statuses of the machine's other CLIs to sign in, from its cli-logins.json (#58).
 	CLIs json.RawMessage `json:"clis,omitempty"`
+	// Probed is when the hub last asked a fresh link for the preflight and the agents' status (state.go).
+	Probed *probed `json:"probed,omitempty"`
 }
 
 // opensRuntime says whether the hub may open the machine's runtime: not when the machine's last policy refused runtime
@@ -521,6 +523,12 @@ func (s *Service) revokeMachine(ctx context.Context, m store.Machine) error {
 	if _, err := s.db.S().RevokeMachine(ctx, m.ID, s.now().UTC()); err != nil {
 		return err
 	}
+	s.Revoked(m)
+	return nil
+}
+
+// Revoked is what follows a machine's revocation in the database: its link closes, and the space is told.
+func (s *Service) Revoked(m store.Machine) {
 	s.reg.Revoke(m.ID)
 	if s.revoked != nil {
 		s.revoked(m.ID)
@@ -528,7 +536,6 @@ func (s *Service) revokeMachine(ctx context.Context, m store.Machine) error {
 	if m.SpaceID != "" {
 		s.events.PublishJSON(m.SpaceID, "machineRemoved", map[string]string{"machineId": m.ID}, false)
 	}
-	return nil
 }
 
 // validRuntimePath says whether p is a path inside the machine's runtime: /m/<id> or /m/<id>/…, with an optional

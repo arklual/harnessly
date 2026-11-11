@@ -107,10 +107,13 @@ const (
 	KindKits = "kits"
 	// KindProfile is a person's Claude Code profile (Profile): one room per person, not per space.
 	KindProfile = "profile"
+	// KindResume is a person's chat resume snapshots (HRN-1040): one room per person, each file sealed on the machine
+	// with the person's key, so a chat continues on another of their machines while the one it ran on is off.
+	KindResume = "resume"
 )
 
 // Kinds are the collection kinds a hub serves, in a stable order.
-var Kinds = []string{KindDesign, KindUploads, KindFiles, KindHandoff, KindApps, KindKits, KindProfile}
+var Kinds = []string{KindDesign, KindUploads, KindFiles, KindHandoff, KindApps, KindKits, KindProfile, KindResume}
 
 // KnownKind tells whether a collection kind is one the hub serves.
 func KnownKind(kind string) bool {

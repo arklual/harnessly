@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/convo"
+	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/sources"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -110,7 +111,8 @@ func (m v2Made) readTasks(ctx context.Context, items []wire.MadeItem) {
 			continue
 		}
 		wg.Add(1)
-		go func(it *wire.MadeItem) {
+		it := &items[i]
+		safego.Go("made item", func() {
 			defer wg.Done()
 			select {
 			case gate <- struct{}{}:
@@ -125,10 +127,10 @@ func (m v2Made) readTasks(ctx context.Context, items []wire.MadeItem) {
 				ok    bool
 			}
 			done := make(chan read, 1)
-			go func() {
+			safego.Go("made task", func() {
 				title, info, ok := m.task(ctx, key)
 				done <- read{title, info, ok}
-			}()
+			})
 			select {
 			case r := <-done:
 				if !r.ok {
@@ -145,7 +147,7 @@ func (m v2Made) readTasks(ctx context.Context, items []wire.MadeItem) {
 				it.Task = &r.info
 			case <-ctx.Done():
 			}
-		}(&items[i])
+		})
 	}
 	wg.Wait()
 }

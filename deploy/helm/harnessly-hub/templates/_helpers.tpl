@@ -87,6 +87,22 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if and .Values.docs.enabled (or (and (not .Values.docs.artifacts.bundled) .Values.docs.artifacts.url) (and (not .Values.docs.boards.bundled) .Values.docs.boards.url)) (not .Values.docs.existingSecret) }}
 {{- fail "docs.existingSecret is required with docs.artifacts.url or docs.boards.url: the chart cannot know the token of a service it does not run" }}
 {{- end }}
+{{- if not (has .Values.strategy.type (list "" "Recreate" "RollingUpdate")) }}
+{{- fail (printf "strategy.type is %q: leave it empty (RollingUpdate with several replicas on a shared Postgres, Recreate otherwise), or set Recreate or RollingUpdate" .Values.strategy.type) }}
+{{- end }}
+{{- if and (eq .Values.strategy.type "RollingUpdate") (not (include "hub.multi" .)) }}
+{{- fail "strategy.type: RollingUpdate needs several replicas on a shared database: set replicaCount to 2 or more and database.postgres.enabled=true (or database.external=true with HUB_DATABASE_URL in the Secret). On the SQLite file the old and the new pod would open one file together and corrupt it, and with one replica the machines have nowhere to go while it is replaced" }}
+{{- end }}
+{{- if include "hub.multi" . }}
+{{- $extra := list }}
+{{- range .Values.extraEnv }}{{- if and (eq .name "HUB_REPLICAS") (has (lower (toString .value)) (list "off" "false" "0" "no")) }}{{- $extra = append $extra .name }}{{- end }}{{- end }}
+{{- if $extra }}
+{{- fail "extraEnv turns HUB_REPLICAS off while replicaCount is above 1 on a shared database: the replicas would not find each other's machines. Set replicaCount=1, or drop HUB_REPLICAS from extraEnv" }}
+{{- end }}
+{{- if le (int (include "hub.shutdownGrace" .)) (add (int .Values.drain.settleSeconds) (int .Values.drain.linksSeconds)) }}
+{{- fail (printf "terminationGracePeriodSeconds (%d) is too short for the drain: it must be more than drain.settleSeconds + drain.linksSeconds + 5 (%d), so the requests under way have time left" (int .Values.terminationGracePeriodSeconds) (add (int .Values.drain.settleSeconds) (int .Values.drain.linksSeconds) 5)) }}
+{{- end }}
+{{- end }}
 {{- end }}
 
 {{- define "hub.docsName" -}}
@@ -109,4 +125,44 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{- define "hub.replicaSecretName" -}}
 {{- printf "%s-replicas" (include "hub.fullname" .) -}}
+{{- end }}
+
+{{/* The strategy of the Deployment: the one asked for, else rolling for several replicas and replacing for one. */}}
+{{- define "hub.strategy" -}}
+{{- if .Values.strategy.type }}{{ .Values.strategy.type }}{{ else if include "hub.multi" . }}RollingUpdate{{ else }}Recreate{{ end }}
+{{- end }}
+
+{{/* Seconds the hub gives its own stop: the pod's grace less a margin for the kubelet. */}}
+{{- define "hub.shutdownGrace" -}}
+{{- sub (int .Values.terminationGracePeriodSeconds) 5 }}
+{{- end }}
+
+{{/*
+The pod's affinity: the one given, else rules that keep the hub's pods apart from each other (several replicas) and
+from the pod of the bundled Postgres, so one node lost does not take the hub and its database, or every replica.
+*/}}
+{{- define "hub.affinity" -}}
+{{- if .Values.affinity }}
+{{- toYaml .Values.affinity }}
+{{- else if and .Values.antiAffinity.enabled (or (include "hub.multi" .) .Values.database.postgres.enabled) }}
+{{- $terms := list }}
+{{- if include "hub.multi" . }}
+{{- $terms = append $terms (dict "topologyKey" .Values.antiAffinity.topologyKey "labelSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" (include "hub.name" .) "app.kubernetes.io/instance" .Release.Name) "matchExpressions" (list (dict "key" "app.kubernetes.io/component" "operator" "DoesNotExist")))) }}
+{{- end }}
+{{- if .Values.database.postgres.enabled }}
+{{- $terms = append $terms (dict "topologyKey" .Values.antiAffinity.topologyKey "labelSelector" (dict "matchLabels" (dict "app.kubernetes.io/name" (include "hub.name" .) "app.kubernetes.io/instance" .Release.Name "app.kubernetes.io/component" "postgres"))) }}
+{{- end }}
+podAntiAffinity:
+  {{- if .Values.antiAffinity.required }}
+  requiredDuringSchedulingIgnoredDuringExecution:
+    {{- toYaml $terms | nindent 4 }}
+  {{- else }}
+  preferredDuringSchedulingIgnoredDuringExecution:
+    {{- range $terms }}
+    - weight: 100
+      podAffinityTerm:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
+  {{- end }}
+{{- end }}
 {{- end }}

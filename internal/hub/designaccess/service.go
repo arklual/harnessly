@@ -20,6 +20,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/resaccess"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 const (
@@ -134,7 +135,7 @@ func (s *Service) Connected(m store.Machine, features []string) {
 	s.serving[m.ID] = on
 	s.mu.Unlock()
 	if on {
-		go s.push(context.Background(), m.ID)
+		safego.Go("designaccess push", func() { s.push(context.Background(), m.ID) })
 	}
 }
 

@@ -49,6 +49,8 @@ type Deps struct {
 	Events events.OrgBus
 	// EnvChanged runs after a setting the machines' environment lists carry changed (the rule for apps); nil: nothing.
 	EnvChanged func()
+	// PeopleChanged runs after a person's team or role changed: what they may see is different; nil: nothing.
+	PeopleChanged func(userID string)
 }
 
 // Service is the organizations side of the hub.
@@ -62,6 +64,7 @@ type Service struct {
 
 	onLimits func()
 	onEnv    func()
+	onPeople func(userID string)
 	rates    *rates.Book
 	features *features.Store
 	bus      events.OrgBus
@@ -69,7 +72,7 @@ type Service struct {
 
 // New makes the service.
 func New(d Deps) *Service {
-	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, lim: d.Limiter, log: d.Log, now: d.Now, onLimits: d.LimitsChanged, onEnv: d.EnvChanged, rates: d.Rates, features: d.Features, bus: d.Events}
+	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, lim: d.Limiter, log: d.Log, now: d.Now, onLimits: d.LimitsChanged, onEnv: d.EnvChanged, onPeople: d.PeopleChanged, rates: d.Rates, features: d.Features, bus: d.Events}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -85,16 +88,10 @@ func New(d Deps) *Service {
 // Handler is an endpoint of the organizations: it runs for a signed-in person the flag lets in.
 type Handler func(w http.ResponseWriter, r *http.Request, p *auth.Principal) error
 
-// Gate wraps an endpoint in the session check and HUB_ORGS: off or (shadow and not an instance administrator) is 404.
+// Gate wraps an endpoint in the session check and HUB_ORGS: off is 404.
 func (s *Service) Gate(h Handler) httpx.Handler {
 	return s.auth.Require(func(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-		switch s.cfg.Orgs {
-		case config.OrgsOn:
-		case config.OrgsShadow:
-			if !p.Admin {
-				return httpx.ErrNotFound
-			}
-		default:
+		if s.cfg.Orgs != config.OrgsOn {
 			return httpx.ErrNotFound
 		}
 		return h(w, r, p)
@@ -134,9 +131,6 @@ func Resolve(ctx context.Context, st store.Store, p *auth.Principal, ref string)
 	if err != nil {
 		return store.Org{}, err
 	}
-	if p.Admin {
-		return o, nil
-	}
 	mine, err := st.OrgsForUser(ctx, p.User.ID)
 	if err != nil {
 		return store.Org{}, err
@@ -145,6 +139,13 @@ func Resolve(ctx context.Context, st store.Store, p *auth.Principal, ref string)
 		if m.ID == o.ID {
 			return o, nil
 		}
+	}
+	if p.Admin {
+		// An administrator of the installation with nothing in the organization: the entry is written into its journal.
+		if err := authz.New(st).NoteOperator(ctx, p.User.ID, authz.Scope{Kind: store.ScopeOrg, ID: o.ID}, "operator.open", store.ScopeOrg, o.ID); err != nil {
+			return store.Org{}, err
+		}
+		return o, nil
 	}
 	return store.Org{}, httpx.ErrNotFound
 }
@@ -182,13 +183,7 @@ type spaceRef struct {
 func (s *Service) list(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
 	ctx := r.Context()
 	st := s.db.S()
-	var all []store.Org
-	var err error
-	if p.Admin && s.cfg.Orgs == config.OrgsShadow {
-		all, err = st.AllOrgs(ctx)
-	} else {
-		all, err = st.OrgsForUser(ctx, p.User.ID)
-	}
+	all, err := st.OrgsForUser(ctx, p.User.ID)
 	if err != nil {
 		return err
 	}
@@ -255,6 +250,11 @@ func (s *Service) create(w http.ResponseWriter, r *http.Request, p *auth.Princip
 	ctx := r.Context()
 	if ok, retry := s.lim.Allow("org:"+p.User.ID, 10, time.Hour); !ok {
 		return httpx.RateLimited(ratelimit.RetrySeconds(retry))
+	}
+	if n, err := s.db.S().CountOrgsBy(ctx, p.User.ID); err != nil {
+		return err
+	} else if n >= s.cfg.MaxOrgs() {
+		return httpx.Conflict("org_limit", "У вас уже много организаций")
 	}
 	now := s.now().UTC()
 	var o store.Org
