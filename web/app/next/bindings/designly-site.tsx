@@ -85,8 +85,8 @@ const PANE_OUTSIDE_SLOT = 5;
 const SLOT_FRESH_MS = 11 * 60 * 60 * 1000;
 /** What the entering frame loads: the slot's cookie is set on the ticket's redirect, whatever the page behind it is. */
 const ENTER_PATH = '/favicon.ico';
-/** How long the entering frame is waited for before the page's frames load anyway. */
-const ENTER_WAIT_MS = 2500;
+/** How long the entering frame is waited for before the page's frames load anyway (it stays until its load). */
+const ENTER_WAIT_MS = 6000;
 /** The waits before each new read of the library for a project the gateway says is the person's (about 15 s in all). */
 const RETRY_STEPS_MS = [500, 1000, 2000, 4000, 4000, 4000];
 /** How often a project not in the store yet is looked for while its card is shown. */
@@ -221,6 +221,10 @@ const DesignlySiteBody = ({
   const [reopen, setReopen] = useState(0);
   /** The opening (its key) whose ticket the entering frame has spent: from then on the slot's plain addresses work. */
   const [enteredKey, setEnteredKey] = useState<string | null>(null);
+  /** The opening whose entering frame was waited for too long: its page is shown before the frame's load. */
+  const [waitedKey, setWaitedKey] = useState<string | null>(null);
+  /** The opening whose page frames were loaded once more after an entering frame that came late. */
+  const [refreshedKey, setRefreshedKey] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   // The library has no such project: for a person the gateway turns away that is the card, otherwise the way back.
   const [missing, setMissing] = useState(false);
@@ -400,14 +404,25 @@ const DesignlySiteBody = ({
   // enters the slot once, and every frame of the page loads the plain addresses after it.
   const entering = opened !== null && opened.enterUrl !== null && enteredKey !== opened.key;
   // A frame whose answer never fires load (a 204 of an older runtime, a blocked frame) must not keep the design a
-  // skeleton for ever: the ticket is spent by the request itself, so after a short wait the page goes on without it.
+  // skeleton for ever: after a wait the page goes on. The entering frame stays until its own load, though: the slot's
+  // cookie comes on the ticket's redirect, and a browser may take seconds over it (the gateway's Clear-Site-Data on a
+  // first entry), so a frame taken away at the wait drops the navigation and the cookie with it.
   const enteringKey = entering ? opened.key : null;
   useEffect(() => {
     if (enteringKey === null) return;
-    const timer = window.setTimeout(() => setEnteredKey(enteringKey), ENTER_WAIT_MS);
+    const timer = window.setTimeout(() => setWaitedKey(enteringKey), ENTER_WAIT_MS);
     return () => window.clearTimeout(timer);
   }, [enteringKey]);
-  const mayShow = opened !== null && !entering;
+  const waited = opened !== null && waitedKey === opened.key;
+  // Shown before the cookie came, the page's frames met the slot's refusal: once the entering frame loads, they load
+  // their addresses once more (one render without them remounts the frames).
+  const lateKey = opened !== null && !entering && waited && refreshedKey !== opened.key ? opened.key : null;
+  useEffect(() => {
+    if (lateKey === null) return;
+    const timer = window.setTimeout(() => setRefreshedKey(lateKey), 0);
+    return () => window.clearTimeout(timer);
+  }, [lateKey]);
+  const mayShow = opened !== null && (!entering || waited) && lateKey === null;
   const plainSrc =
     mayShow && opened.origin !== null && path !== null ? slotBoardHref(opened.origin, id, path) : null;
   const src = mayShow ? plainSrc : null;

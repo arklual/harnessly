@@ -171,10 +171,37 @@ describe('DesignlySite page switch', () => {
     expect(src()).toBe('');
     // A 204 fires no load in a browser: the page must not stay a skeleton for it.
     await act(async () => {
+      vi.advanceTimersByTime(7000);
+    });
+    expect(src()).toBe(`${ORIGIN}/a/d1/p/a.html`);
+    // The entering frame is not taken away by the wait: its navigation carries the slot's cookie.
+    expect(enterSrc()).toBe(`${ORIGIN}/enter?t=1`);
+  });
+
+  it('keeps the entering frame past the wait and reloads the page once it enters late', async () => {
+    mount();
+    await act(async () => {});
+    await act(async () => {
       vi.advanceTimersByTime(3000);
     });
-    expect(enterSrc()).toBeNull();
+    // A slow ticket redirect: the frame is still entering, the page waits.
+    expect(enterSrc()).toBe(`${ORIGIN}/enter?t=1`);
+    expect(src()).toBe('');
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
     expect(src()).toBe(`${ORIGIN}/a/d1/p/a.html`);
+    expect(enterSrc()).toBe(`${ORIGIN}/enter?t=1`);
+    // The entry lands after the page was shown without the cookie: the page's frame is dropped for one render…
+    await enterFrame();
+    expect(enterSrc()).toBeNull();
+    expect(src()).toBe('');
+    // …and loads its address again, now with the cookie; the slot is not opened anew.
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(src()).toBe(`${ORIGIN}/a/d1/p/a.html`);
+    expect(open).toHaveBeenCalledTimes(1);
   });
   it('reopens the slot when another opening took it', async () => {
     mount();
