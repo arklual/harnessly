@@ -111,7 +111,7 @@ const ReviewAppPage = ({ machine: screen, url, chat, wt, onOpenDrawer }: IReview
   if (!url && !conv) return <Home machine={machine} onOpenDrawer={onOpenDrawer} />;
 
   const onChat = conv !== null && record !== undefined;
-  const stage = url ? <MrStage url={url} /> : conv && <WorkStage chat={conv} wt={wt} />;
+  const stage = url ? <MrStage url={url} /> : conv && <WorkStage machine={machine} chat={conv} wt={wt} />;
   return (
     <AppMain
       title={t('next.reviewApp.title')}

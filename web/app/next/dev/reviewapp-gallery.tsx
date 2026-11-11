@@ -1,5 +1,5 @@
 // The «Ревью кода» app on made-up data, for the eye and for screenshots: ?dev=reviewapp, &view=home|mr|heavy|nogitlab|
-// loading|offline, &place=left|island|float (where the chat stands by an open change), &theme=light|dark, &lang=en|ru.
+// loading|offline|notes, &place=left|island|float (where the chat stands by an open change), &theme=light|dark, &lang=en|ru.
 // Never part of a production path.
 import '@/next/styles/order';
 import './apps-gallery.css';
@@ -14,6 +14,8 @@ import ReviewApp from '@/next/features/review/app/review-app';
 import ReviewHome, { type THomeFeed } from '@/next/features/review/app/review-home';
 import { filesFromPatch } from '@/next/features/review/patch';
 import type { IReviewSource, IReviewThread } from '@/next/features/review/model';
+import type { IReviewNote } from '@/next/features/review/app/notes';
+import type { IReviewNotesApi } from '@/next/features/review/app/use-review-notes';
 import type { AppFeed, AppRow } from '@/next/protocol/v2';
 import { Note } from '@/next/features/apps/list';
 import { t } from '@/next/i18n';
@@ -197,6 +199,60 @@ const THREADS: IReviewThread[] = [
   },
 ];
 
+const NOTES: IReviewNote[] = [
+  {
+    id: 'n1',
+    path: 'runtime/changes/registry.go',
+    side: 'after',
+    from: 4,
+    to: 6,
+    lines: '\tfor _, kid := range r.children[id] {\n\t\tout = append(out, r.byChat[kid]...)\n\t}',
+    text: 'Подчаты второго уровня сюда не попадут — обойди детей рекурсивно и добавь тест на внуков.',
+    state: 'draft',
+    createdAt: NOW - HOUR,
+    updatedAt: NOW - HOUR,
+  },
+  {
+    id: 'n2',
+    path: 'runtime/changes/registry.go',
+    side: 'after',
+    from: 7,
+    to: 7,
+    lines: '\tsort.Slice(out, func(i, j int) bool { return out[i].At > out[j].At })',
+    text: 'sort.SliceStable, чтобы порядок при равном времени не прыгал.',
+    state: 'sent',
+    createdAt: NOW - 2 * HOUR,
+    updatedAt: NOW - HOUR,
+    sentAt: NOW - HOUR,
+  },
+];
+
+/** The remarks kept in the page only: the hub's answers are made up. */
+const useGalleryNotes = (): IReviewNotesApi => {
+  const [notes, setNotes] = useState<readonly IReviewNote[]>(NOTES);
+  const save = async (note: IReviewNote) => {
+    const kept = { ...note, createdAt: note.createdAt || Date.now(), updatedAt: Date.now() };
+    setNotes((have) => [...have.filter((n) => n.id !== note.id), kept]);
+    return true;
+  };
+  return {
+    state: { k: 'ready', notes },
+    save,
+    remove: async (id) => {
+      setNotes((have) => have.filter((n) => n.id !== id));
+      return true;
+    },
+    send: async () => {
+      setNotes((have) =>
+        have.map((n) => (n.state === 'draft' ? { ...n, state: 'sent', sentAt: Date.now() } : n)),
+      );
+      return true;
+    },
+    ask: () => {},
+    retry: () => {},
+  };
+};
+
 const first = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
 
 const ReviewAppGallery = () => {
@@ -208,6 +264,7 @@ const ReviewAppGallery = () => {
     PLACEMENTS.find((p) => p === first(params.place)) ?? 'island',
   );
   const portal = useRef<HTMLDivElement>(null);
+  const notes = useGalleryNotes();
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = dark ? 'dark' : 'light';
@@ -233,7 +290,9 @@ const ReviewAppGallery = () => {
     ) : (
       <ReviewApp
         source={source(view === 'heavy' ? heavyPatch() + PATCH : PATCH)}
-        threads={THREADS}
+        threads={view === 'notes' ? null : THREADS}
+        notes={view === 'notes' ? notes : null}
+        worktree={view === 'notes' ? '/repo/.worktrees/hrn-720' : undefined}
         actions={
           <a className="hx-rvapp__out" href="https://gitlab.example.com">
             GitLab <span aria-hidden="true">↗</span>

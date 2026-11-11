@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-11v.reviewNotes.title": "Notes for the agent right in Code review",
+  "next.whatsNew.2026-11-11v.reviewNotes.text": "In a chat's work, drag over the line numbers to get a field: Comment keeps a draft, Ask the agent asks in the chat at once. Drafts are yours on any device and nobody else sees them; Send to the agent takes them in one message, then each is Done or Not it.",
   "next.whatsNew.2026-11-11u.reviewApp.title": "Code review, an app inside harnessly",
   "next.whatsNew.2026-11-11u.reviewApp.text": "Apps now has Code review: the merge requests waiting for your review, yours and all, with a search, and a pasted link opens one. An open merge request is the diff in the whole height, files in order (tests first), «Mark viewed and go on» and the Review panel on the right, with the chat beside. The work of a chat opens from the button in Changes.",
   "next.whatsNew.2026-11-11t.reviewScreen.title": "A new view of changes",

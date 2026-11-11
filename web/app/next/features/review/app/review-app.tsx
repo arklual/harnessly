@@ -6,6 +6,7 @@
 import { Menu } from '@base-ui/react/menu';
 import {
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -24,6 +25,10 @@ import {
   type TLineSide,
 } from '@/next/features/review/model';
 import { NAV_DIR } from '@/next/features/review/navigation';
+import { placeNote } from '@/next/features/review/app/notes';
+import { NotesLayer } from '@/next/features/review/app/notes-layer';
+import { DiffNotes, NotesFooter, NotesList } from '@/next/features/review/app/review-notes';
+import type { IReviewNotesApi } from '@/next/features/review/app/use-review-notes';
 import { neighbour, nextUnviewed, reviewOrder } from '@/next/features/review/app/order';
 import { setReviewPrefs, useReviewPrefs } from '@/next/features/review/prefs';
 import ReviewDiff from '@/next/features/review/review-diff';
@@ -46,8 +51,13 @@ const PANEL_EXIT_MS = 200;
 const LOCAL_PERSON = 'local';
 /** Narrower than this, the panel is a sheet over the diff (as the container query of review-app.css). */
 const SHEET_BELOW = 900;
+/** Narrower than this, two columns do not fit: the diff is one text whatever the choice in «Вид». */
+const SPLIT_FROM = 640;
 
 type TPanelTab = 'overview' | 'threads';
+
+const BOTH_SIDES = [LINE_SIDE.after, LINE_SIDE.before] as const;
+const NEW_SIDE = [LINE_SIDE.after] as const;
 
 export interface IReviewAppProps {
   source: IReviewSource;
@@ -57,6 +67,10 @@ export interface IReviewAppProps {
   pick?: ReactNode;
   /** The panel's foot: the actions on the change. */
   footer?: ReactNode;
+  /** The person's remarks for the agent (a chat's work): drawn on the lines and sent from the panel's foot. */
+  notes?: IReviewNotesApi | null;
+  /** The worktree reviewed, kept with each remark. */
+  worktree?: string;
   /** Next to the title in the panel: the link out to the forge. */
   actions?: ReactNode;
 }
@@ -187,7 +201,7 @@ const Threads = ({
   </ol>
 );
 
-const ReviewApp = ({ source, threads, pick, footer, actions }: IReviewAppProps) => {
+const ReviewApp = ({ source, threads, pick, footer, actions, notes, worktree }: IReviewAppProps) => {
   const prefs = useReviewPrefs();
   const me = useMe();
   const person = me.k === 'ready' ? personKey(me.me) : LOCAL_PERSON;
@@ -273,6 +287,16 @@ const ReviewApp = ({ source, threads, pick, footer, actions }: IReviewAppProps) 
     [file, source],
   );
 
+  const [layer] = useState(() => new NotesLayer());
+  useEffect(() => () => layer.dispose(), [layer]);
+  const noted = notes?.state.k === 'ready' ? notes.state.notes : null;
+  const layerOf = useCallback((side: TLineSide) => [layer.extension(side)], [layer]);
+  const placeOf = useCallback(
+    (note: { path: string; side: TLineSide; from: number; to: number; lines: string }) =>
+      file && shown && note.path === file.path ? placeNote(note, shown[note.side].split('\n')) : undefined,
+    [file, shown],
+  );
+
   const sheet = usePresentFlag(panel, PANEL_EXIT_MS);
   const threadCount = threads?.length ?? 0;
   const tabs = [
@@ -297,16 +321,32 @@ const ReviewApp = ({ source, threads, pick, footer, actions }: IReviewAppProps) 
         </div>
       );
     if (!shown) return <p className="hx-rvapp__empty">{t('next.review.loading')}</p>;
+    const layout = oneSide(file) || window.innerWidth < SPLIT_FROM ? DIFF_LAYOUT.inline : prefs.layout;
     return (
-      <ReviewDiff
-        path={file.path}
-        content={shown}
-        layout={oneSide(file) ? DIFF_LAYOUT.inline : prefs.layout}
-        ignoreWhitespace={prefs.ignoreWhitespace}
-        full={whole}
-        onHandle={onHandle}
-        onLine={source.lineLink ? onLine : undefined}
-      />
+      <>
+        <ReviewDiff
+          path={file.path}
+          content={shown}
+          layout={layout}
+          ignoreWhitespace={prefs.ignoreWhitespace}
+          full={whole}
+          onHandle={onHandle}
+          onLine={source.lineLink ? onLine : undefined}
+          extensions={notes ? layerOf : undefined}
+        />
+        {notes && noted && (
+          <DiffNotes
+            key={file.path}
+            layer={layer}
+            api={notes}
+            notes={noted}
+            file={file}
+            content={shown}
+            sides={layout === DIFF_LAYOUT.inline ? NEW_SIDE : BOTH_SIDES}
+            worktree={worktree}
+          />
+        )}
+      </>
     );
   })();
 
@@ -432,6 +472,14 @@ const ReviewApp = ({ source, threads, pick, footer, actions }: IReviewAppProps) 
               <Threads threads={threads} files={source.files} onOpen={(f, line) => go(f, line)} />
             ) : (
               <>
+                {noted && (
+                  <NotesList
+                    notes={noted}
+                    files={source.files}
+                    placeOf={placeOf}
+                    onOpen={(f, line) => go(f, line)}
+                  />
+                )}
                 <Progress n={viewedCount} total={source.files.length} />
                 <ReviewTree
                   root={tree}
@@ -455,7 +503,12 @@ const ReviewApp = ({ source, threads, pick, footer, actions }: IReviewAppProps) 
               </>
             )}
           </div>
-          {footer && <div className="hx-rvapp__panel-foot">{footer}</div>}
+          {(footer || notes) && (
+            <div className="hx-rvapp__panel-foot">
+              {notes && <NotesFooter api={notes} />}
+              {footer}
+            </div>
+          )}
         </aside>
       )}
     </div>

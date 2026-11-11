@@ -27,6 +27,8 @@ import (
 //	GET <platform api>/history/conversations/<id>/turns/<turn>/entries  the steps of one folded turn
 //	GET <platform api>/history/conversations/<id>/entries/<entry>/output the whole output of a tool (HRN-879)
 //	GET <platform api>/history/conversations/<id>/rewinds/<n>/turns      the turns rewind n left behind (HRN-879)
+//	GET <platform api>/history/conversations/<id>/review-notes           the person's draft review remarks on the chat
+//	PUT|DELETE <platform api>/history/conversations/<id>/review-notes/<note>  keep or forget one of them
 //	GET <platform api>/history/search?q=&limit=                          the person's messages that hold the words
 //	GET <platform api>/history/sidebar                                   the person's projects and favorites, with its rev
 //	PUT <platform api>/history/sidebar {baseRev, doc}                    writes it on baseRev; 409 with the current one
@@ -105,6 +107,10 @@ func (s *Service) serveMachineHub(w http.ResponseWriter, r *http.Request, p *aut
 func (s *Service) serveHistory(w http.ResponseWriter, r *http.Request, p *auth.Principal, rest string) {
 	if strings.HasSuffix(rest, "/history/sidebar") {
 		s.serveSidebar(w, r, p)
+		return
+	}
+	if m := reviewNotesPath.FindStringSubmatch(rest); m != nil {
+		s.serveReviewNotes(w, r, p, m[1], m[2])
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {

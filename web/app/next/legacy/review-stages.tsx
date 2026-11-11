@@ -17,9 +17,10 @@ import type { IChangeView } from '@/lib/hl-gitlab-ref';
 import { Note, PageSkeleton } from '@/next/features/apps/list';
 import ReviewApp from '@/next/features/review/app/review-app';
 import { WorkPick, type IWorkOption } from '@/next/features/review/app/work-pick';
+import { useReviewNotes } from '@/next/features/review/app/use-review-notes';
 import type { IReviewSource } from '@/next/features/review/model';
 import { changeSetSource, changeViewSource } from '@/next/legacy/review-sources';
-import type { ConvId } from '@/next/protocol/v2';
+import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { Button } from '@/next/ui/button';
 import { t } from '@/next/i18n';
@@ -110,7 +111,8 @@ const LOADING: TSet = { k: 'loading' };
 
 const entryKey = (e: IWorkEntry) => `${e.machineId ?? ''}\u0000${e.conv}\u0000${e.worktree}`;
 
-export const WorkStage = ({ chat, wt }: { chat: ConvId; wt: string | null }) => {
+export const WorkStage = ({ machine, chat, wt }: { machine: MachineId; chat: ConvId; wt: string | null }) => {
+  const notes = useReviewNotes(machine, chat);
   const [work, setWork] = useState<{ chat: string; work: IChatWork | null } | null>(null);
   useEffect(() => {
     let live = true;
@@ -215,6 +217,8 @@ export const WorkStage = ({ chat, wt }: { chat: ConvId; wt: string | null }) => 
     <ReviewApp
       source={source}
       pick={pick}
+      notes={notes}
+      worktree={entry.worktree}
       actions={entry.mr ? <OpenLink url={entry.mr} provider="gitlab" /> : undefined}
     />
   );
