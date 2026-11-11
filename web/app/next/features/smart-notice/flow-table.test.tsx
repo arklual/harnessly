@@ -4,8 +4,14 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { pinLocale } from '@/next/i18n';
-import SmartNotice, { SMART_KIND, type ISmartItem, type ISmartNoticeProps } from './smart-notice';
-import { useFront, useKeptNews } from './flow';
+import SmartNotice, {
+  SMART_EXIT_MS,
+  SMART_KIND,
+  type ISmartItem,
+  type ISmartNoticeProps,
+} from './smart-notice';
+import { RISE_MS } from './use-gestures';
+import { AFTER_HOLD_MS, NEWS_CLOCK, liveNews, tickNews, useFront, useNewsClock } from './flow';
 
 beforeAll(() => {
   pinLocale('en');
@@ -197,21 +203,80 @@ describe('the front plate', () => {
   });
 });
 
-describe('news kept while held', () => {
-  it('keeps what was on the plate when the hold began, never what had gone', () => {
-    let shown = ['fresh'];
-    const { result, rerender } = renderHook(({ keep }: { keep: boolean }) => useKeptNews(keep, () => shown), {
-      initialProps: { keep: false },
+describe('the news clock: the hover pauses, it hides nothing', () => {
+  const LIFE = 7000;
+  const at = (key: string, ms: number) => ({ key, at: ms });
+  const run = (steps: { news: { key: string; at: number }[]; held: boolean; now: number }[]) => {
+    let clock = NEWS_CLOCK;
+    return steps.map((step) => {
+      clock = tickNews(clock, step.news, step.held, step.now, LIFE);
+      return [...liveNews(clock, step.now)].sort();
     });
-    expect(result.current.size).toBe(0);
-    rerender({ keep: true });
-    expect([...result.current]).toEqual(['fresh']);
-    // While held, news that expires stays; nothing else comes in through the hold.
-    shown = [];
-    rerender({ keep: true });
-    expect([...result.current]).toEqual(['fresh']);
-    act(() => rerender({ keep: false }));
-    expect(result.current.size).toBe(0);
+  };
+
+  it('held past its time, news stays; let go, it goes on from what it had left', () => {
+    const news = [at('a', 0)];
+    const [start, held, still, after, gone] = run([
+      { news, held: false, now: 1000 },
+      { news, held: true, now: 2000 },
+      { news, held: true, now: 60_000 },
+      { news, held: false, now: 61_000 },
+      { news, held: false, now: 61_000 + 6000 },
+    ]);
+    expect(start).toEqual(['a']);
+    expect(held).toEqual(['a']);
+    expect(still).toEqual(['a']);
+    // 5 s were left at the hold: they run from the release.
+    expect(after).toEqual(['a']);
+    expect(gone).toEqual([]);
+  });
+
+  it('each piece on its own clock: they go one by one, not together', () => {
+    const news = [at('a', 0), at('b', 3000)];
+    const [one, both] = run([
+      { news, held: false, now: 7500 },
+      { news, held: false, now: 10_500 },
+    ]);
+    expect(one).toEqual(['b']);
+    expect(both).toEqual([]);
+  });
+
+  it('news that comes while held starts its time when the hold ends', () => {
+    const steps = run([
+      { news: [], held: true, now: 0 },
+      { news: [at('n', 1000)], held: true, now: 1000 },
+      { news: [at('n', 1000)], held: true, now: 30_000 },
+      { news: [at('n', 1000)], held: false, now: 40_000 },
+      { news: [at('n', 1000)], held: false, now: 40_000 + LIFE - 1 },
+    ]);
+    expect(steps.slice(1)).toEqual([['n'], ['n'], ['n'], ['n']]);
+  });
+
+  it('let go with little left, it still stays a moment; what had gone before the hold does not come back', () => {
+    const news = [at('a', 0), at('old', -LIFE - 1)];
+    const [, , after, later] = run([
+      { news, held: false, now: 6900 },
+      { news, held: true, now: 6950 },
+      { news, held: false, now: 9000 },
+      { news, held: false, now: 9000 + AFTER_HOLD_MS },
+    ]);
+    expect(after).toEqual(['a']);
+    expect(later).toEqual([]);
+  });
+
+  it('the hook keeps the clock across renders', () => {
+    const news = [at('a', 0)];
+    const { result, rerender } = renderHook(
+      ({ held, now }: { held: boolean; now: number }) => useNewsClock(news, held, now, LIFE),
+      { initialProps: { held: false, now: 1000 } },
+    );
+    expect([...result.current]).toEqual(['a']);
+    rerender({ held: true, now: 2000 });
+    rerender({ held: true, now: 20_000 });
+    expect([...result.current]).toEqual(['a']);
+    rerender({ held: false, now: 30_000 });
+    rerender({ held: false, now: 36_000 });
+    expect([...result.current]).toEqual([]);
   });
 });
 
@@ -224,5 +289,55 @@ describe('a popover opened from the field', () => {
     expect(host().dataset.covered).toBe('true');
     rerender(<SmartNotice {...props({ place: 'top-center', anchor, covered: true })} />);
     expect(host().dataset.covered).toBeUndefined();
+  });
+});
+
+describe('putting one away, and the last one leaving', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('one put away: the next comes forward black in one short move, nothing else is dimmed and nothing sticks', () => {
+    vi.useFakeTimers();
+    const items = [
+      item('q', SMART_KIND.question),
+      item('p', SMART_KIND.permission),
+      item('d', SMART_KIND.done),
+    ];
+    const p = props({ open: true, items });
+    const view = render(<SmartNotice {...p} />);
+    fireEvent.keyDown(screen.getByText('Open chat'), { key: 'Backspace' });
+    expect(p.onHide).toHaveBeenCalledTimes(1);
+    expect(host().dataset.rise).toBe('next');
+    view.rerender(<SmartNotice {...p} open={false} items={items.slice(1)} />);
+    act(() => vi.advanceTimersByTime(RISE_MS));
+    // The move is over: no state of it is left on the plate, and no plate keeps a look of its own written on it.
+    expect(host().dataset.rise).toBeUndefined();
+    expect(host().dataset.paging).toBeUndefined();
+    for (const el of host().querySelectorAll<HTMLElement>('.hx-sn__shape, .hx-sn__plate, .hx-sn__tint'))
+      expect(el.style.opacity).toBe('');
+    expect(host().querySelectorAll('.hx-sn__plate[data-depth="1"]')).toHaveLength(1);
+  });
+
+  it('the hover holds the plate and takes nothing off it', () => {
+    const items = [item('d', SMART_KIND.done), item('f', SMART_KIND.failed)];
+    const p = props({ items });
+    render(<SmartNotice {...p} />);
+    fireEvent.pointerEnter(host(), { pointerType: 'mouse' });
+    expect(p.onHold).toHaveBeenLastCalledWith(true);
+    expect(p.onHide).not.toHaveBeenCalled();
+    expect(p.onMain).not.toHaveBeenCalled();
+    expect(host().querySelectorAll('.hx-sn__plate[data-depth="1"]')).toHaveLength(1);
+    fireEvent.pointerLeave(host(), { pointerType: 'mouse' });
+    expect(p.onHold).toHaveBeenLastCalledWith(false);
+  });
+
+  it('the last one leaves in a short exit and is gone after it', () => {
+    vi.useFakeTimers();
+    const p = props();
+    const view = render(<SmartNotice {...p} />);
+    view.rerender(<SmartNotice {...p} items={[]} />);
+    expect(host()).not.toBeNull();
+    expect(SMART_EXIT_MS).toBeLessThanOrEqual(260);
+    act(() => vi.advanceTimersByTime(SMART_EXIT_MS));
+    expect(document.querySelector('.hx-sn')).toBeNull();
   });
 });

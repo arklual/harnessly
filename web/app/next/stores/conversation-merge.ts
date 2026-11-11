@@ -105,7 +105,15 @@ export function mergeConversation(next: Conversation, from: Origin): Conversatio
   if (have && !supersedes(have, next, from)) return have;
   const stamp = have ? stamps.get(have) : early.get(next.id);
   early.delete(next.id);
-  return store(withLaterState(next, stamp, from), from);
+  return store(withLaterState(readNoLess(next, have), stamp, from), from);
+}
+
+/**
+ * What was read stays read: a word that knows of an earlier mark (the copy that has not heard of it yet, a snapshot
+ * asked before it) takes the record's other fields, never its `seenAt` back. Only a later turn makes the chat unread.
+ */
+function readNoLess(next: Conversation, have: Conversation | undefined): Conversation {
+  return have && have.seenAt > next.seenAt ? { ...next, seenAt: have.seenAt } : next;
 }
 
 /**
@@ -139,7 +147,7 @@ export function mergeConversationFields(
 ): void {
   const have = conversationsStore.get(id);
   if (!have || !supersedes(have, { rev, lastActivityAt: have.lastActivityAt }, from)) return;
-  store(withLaterState({ ...have, ...fields(have), rev }, stamps.get(have), from), from);
+  store(withLaterState(readNoLess({ ...have, ...fields(have), rev }, have), stamps.get(have), from), from);
 }
 
 /**

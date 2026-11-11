@@ -64,7 +64,7 @@ const PINCH_PX = 24;
 const FLING_MAX_MS = 380;
 const FLING_MIN_MS = 160;
 /** How long the plate takes to rise from the stack into the front (hx-sn-rise in styles/smart-notice.css). */
-export const RISE_MS = 620;
+export const RISE_MS = 260;
 
 /** What a gesture comes to when it is let go. */
 export const settleGesture = (g: IGestureEnd): TGesture => {

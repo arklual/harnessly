@@ -32,7 +32,7 @@ import {
   type ISlotNotice,
   type ISlotSource,
 } from '@/next/features/smart-notice/slot-body';
-import { KIND_RANK, useFront, useKeptNews } from '@/next/features/smart-notice/flow';
+import { KIND_RANK, useFront, useNewsClock } from '@/next/features/smart-notice/flow';
 import {
   NOTICE_ACTION,
   noticeEvent,
@@ -54,9 +54,8 @@ const PLACES: readonly { place: TNoticePlace; label: string }[] = [
   { place: 'top-right', label: 'Справа сверху' },
   { place: 'bottom-center', label: 'Над полем' },
 ];
-/** News lives this long here too (bindings/smart-notice.tsx NEWS_MS), longer while held. */
+/** News lives this long here too (bindings/smart-notice.tsx NEWS_MS), its clock paused while held. */
 const NEWS_MS = 7000;
-const GRACE_MS = 2500;
 const NEWS: ReadonlySet<TSmartKind> = new Set([
   SMART_KIND.done,
   SMART_KIND.failed,
@@ -307,12 +306,8 @@ const Gallery = () => {
   const [arriving, setArriving] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [held, setHeld] = useState(false);
-  const [graceUntil, setGraceUntil] = useState(0);
   const [anchor, setAnchor] = useState<{ x: number; bottom: number } | null>(null);
-  const onHold = useCallback((on: boolean) => {
-    setHeld(on);
-    if (!on) setGraceUntil(Date.now() + GRACE_MS);
-  }, []);
+  const onHold = useCallback((on: boolean) => setHeld(on), []);
   const pick = (next: TNoticePlace) => {
     setPlace(next);
     const url = new URL(window.location.href);
@@ -365,13 +360,14 @@ const Gallery = () => {
     return () => setNoticeSink(null);
   }, []);
 
-  const keep = open || held || now < graceUntil;
-  const kept = useKeptNews(keep, () =>
-    items.filter((i) => NEWS.has(i.kind) && now - i.at < NEWS_MS).map((i) => i.key),
+  const keep = open || held;
+  const onClock = useNewsClock(
+    items.filter((i) => NEWS.has(i.kind)),
+    keep,
+    now,
+    NEWS_MS,
   );
-  const live = items.filter(
-    (i) => !hidden.has(i.key) && (kept.has(i.key) || !NEWS.has(i.kind) || now - i.at < NEWS_MS),
-  );
+  const live = items.filter((i) => !hidden.has(i.key) && (!NEWS.has(i.kind) || onClock.has(i.key)));
   const drops = items
     .filter((i) => hidden.has(i.key) && !NEWS.has(i.kind))
     .map((item) => {

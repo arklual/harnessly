@@ -279,4 +279,23 @@ describe("the agent state of the chat's own channel", () => {
     expect(held()).toMatchObject({ rev: 7, state: { k: 'working' } });
     expect(stateVersionOf(held()).rev).toBe(8);
   });
+
+  it('what was read stays read: a copy that has not heard of the mark keeps its other fields, not its seenAt', () => {
+    const turn = { id: 't1', status: 'done', endedAt: 150 };
+    mergeConversation(chat({ rev: 5, lastTurn: turn, seenAt: 150 } as never), fromLive('e1'));
+    // The hub's copy knows of later activity but was written before the mark came.
+    mergeConversation(
+      chat({ rev: 4, lastActivityAt: 200, title: 'copy', lastTurn: turn, seenAt: 0 } as never),
+      FROM_CENTRAL,
+    );
+    expect(held()).toMatchObject({ title: 'copy', seenAt: 150 });
+    // A machine's snapshot asked before the mark: the same.
+    mergeConversation(chat({ rev: 6, lastTurn: turn, seenAt: 100 } as never), fromSnapshot('e2'));
+    expect(held().seenAt).toBe(150);
+    mergeConversationFields(ID, 7, fromLive('e2'), () => ({ seenAt: 90 }));
+    expect(held().seenAt).toBe(150);
+    // A later mark moves it on.
+    mergeConversationFields(ID, 8, fromLive('e2'), () => ({ seenAt: 300 }));
+    expect(held().seenAt).toBe(300);
+  });
 });

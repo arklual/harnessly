@@ -213,6 +213,8 @@ func (c *conv) restore(_ wire.ConversationRestoreCmd, now time.Time) wire.CmdRes
 }
 
 func (c *conv) seen(upTo wire.Ms, now time.Time) wire.CmdResult {
+	// A mark from a clock ahead of the machine's would read the next answers before they come: read is up to now.
+	upTo = min(upTo, ms(now))
 	if upTo > c.rec.SeenAt {
 		c.rec.SeenAt = upTo
 		c.rec.Rev++
