@@ -286,6 +286,10 @@ func noticeRoutes(d deps, reg *apps.Registry, views *apps.ViewServer, chats appC
 		}
 		switch {
 		case action == "wait" && r.Method == http.MethodGet:
+			if owner, ok := noticeSlot.SourceOf(id); ok && owner.Key() != src.Key() {
+				noticeRefused(w, noticeslot.ErrGone)
+				return
+			}
 			hold := noticeWaitMax
 			if s, err := strconv.Atoi(r.URL.Query().Get("timeout")); err == nil && s >= 0 && time.Duration(s)*time.Second < hold {
 				hold = time.Duration(s) * time.Second

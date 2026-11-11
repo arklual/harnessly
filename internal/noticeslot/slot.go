@@ -331,7 +331,7 @@ func (s *Slot) Open(src Source, conv string, sp Spec) (Notice, error) {
 		return Notice{}, ErrRate
 	}
 	s.shows[key] = append(recent, now)
-	var raw [6]byte
+	var raw [16]byte
 	_, _ = rand.Read(raw[:])
 	src.Name = strings.TrimSpace(src.Name)
 	o := &open{
