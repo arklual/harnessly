@@ -225,6 +225,7 @@ DESIGN PROJECTS
                                     one time in detail: page, viewport, last actions, errors, requests, jank around it.
                                     T is RFC3339, HH:MM:SS (today), -2m (ago) or now
   harnessly design migrate [--dry-run] [--library DIR] [<project>]
+  harnessly design migrate --to tsx|board [--board NAME] [--dry-run] [--force] [--library DIR] <project>
                                     give every project of a library its meta/ (pages with ids); board files untouched
   harnessly design kit install ID VERSION TARBALL|URL    install a UI kit version for boards ("design kit --help")
   harnessly design kit list                              the installed kits
@@ -456,6 +457,14 @@ artifact.json, never a board or an asset, and gives the same ids however often i
 
   harnessly design migrate --dry-run --library /srv/design
   harnessly design migrate --library /srv/design
+
+design migrate --to tsx turns a project's old boards into page modules (pages/<name>.tsx and its fixtures), by rules,
+and keeps each only when the page draws the board's picture pixel for pixel in Chrome; the others stay boards and the
+report says why. --to board takes them back, byte for byte (--force: also a page edited since).
+
+  harnessly design migrate --to tsx --dry-run --library /srv/design shop
+  harnessly design migrate --to tsx --library /srv/design shop
+  harnessly design migrate --to board --library /srv/design shop
 
 A video (a project of the kind video) is a deck whose boards are scenes; its commands are in "harnessly design video --help":
 

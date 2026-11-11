@@ -290,3 +290,24 @@ func TestDesignGuardHookTakesTheLeaseOnABoard(t *testing.T) {
 		t.Fatalf("a dead runtime lets the edit go on: %d %q", code, out)
 	}
 }
+
+func TestDesignMigrateToTSXAndBack(t *testing.T) {
+	root := designLibrary(t)
+	for _, args := range [][]string{
+		{"design", "migrate", "--to", "jsx", "--library", root, "site"},
+		{"design", "migrate", "--to", "tsx", "--library", root},
+		{"design", "migrate", "--to", "tsx", "--force", "--library", root, "site"},
+	} {
+		if r := runWith(t, t.TempDir(), nil, "", args...); r.code != 2 {
+			t.Errorf("%v: %d %s", args, r.code, r.errs)
+		}
+	}
+	// Nothing was migrated: the rollback has nothing to do.
+	r := runWith(t, t.TempDir(), nil, "", "design", "migrate", "--to", "board", "--library", root, "site")
+	if r.code != 0 || !strings.Contains(r.out, "site: 0 board(s) rolled back to boards, 0 kept as they are") {
+		t.Fatalf("rollback: %d %s %s", r.code, r.out, r.errs)
+	}
+	if r := runWith(t, t.TempDir(), nil, "", "design", "migrate", "--to", "board", "--board", "Home", "--library", root, "site"); r.code == 0 {
+		t.Fatalf("a board that was not migrated: %s", r.out)
+	}
+}

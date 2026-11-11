@@ -643,6 +643,11 @@ direct edits; the same `.tsx` is what goes into the product. The rules (what may
 back) are in [design-pages.md](../design-pages.md#pages-written-as-modules-hrn-1012). A component an agent wants on a
 page must have `code` in the kit's index, or the page cannot import it.
 
+A board written in the old format becomes such a page with `harnessly design migrate --to tsx <project>`: rules, no
+model, and only when the page draws the board's picture pixel for pixel; `--to board` takes it back byte for byte
+([migrations/0002-boards-to-tsx.md](../migrations/0002-boards-to-tsx.md)). A migrated page imports nothing from a kit
+yet: its `<x-import>`s become `<Global __global="Kit.Button">` (the component found on `window`, as the board found it).
+
 ## Not done yet
 
 - Projects do not yet record their kits (`meta.kits` is kept but not read): a board names the kit's files itself

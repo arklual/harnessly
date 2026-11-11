@@ -13,6 +13,10 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-11v',
+    items: [{ key: 'boardsToPages', icon: 'file-code' }],
+  },
+  {
     id: '2026-11-11u',
     items: [
       { key: 'libraryOffline', icon: 'server' },

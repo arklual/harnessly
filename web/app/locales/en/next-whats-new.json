@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-11v.boardsToPages.title": "Old mockups into page code",
+  "next.whatsNew.2026-11-11v.boardsToPages.text": "harnessly design migrate --to tsx turns a project's boards into React page modules, without a model. A board moves only when its page draws the same picture to the pixel; the rest stay as they were, with the reason. --to board brings everything back byte for byte.",
   "next.whatsNew.2026-11-11u.libraryOffline.title": "The Sinopia library opens without your machine",
   "next.whatsNew.2026-11-11u.libraryOffline.text": "When your home machine does not answer, the Sinopia home shows your projects and folders from the storage with a quiet note instead of an error; a project opens read-only, and a new design waits for the machine.",
   "next.whatsNew.2026-11-11u.noticesCalm.title": "Calm notifications",

@@ -43,7 +43,7 @@ const (
 	pageSrcExt    = ".tsx"
 	pageFixtureEx = ".fixtures"
 	// pageBuilderVersion changes with anything in the build that changes its output.
-	pageBuilderVersion = "1"
+	pageBuilderVersion = "2"
 	pageGlobal         = "__tkPage"
 	pageMarkPrefix     = "<!-- tk-page: "
 	pageMaxSource      = 4 << 20
@@ -51,8 +51,10 @@ const (
 	pageShimNS         = "tk-shim"
 )
 
-var pageNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$`)
-var pageMarkRe = regexp.MustCompile(`^<!-- tk-page: generated from (\S+) \(in:([0-9a-f]{16})\)`)
+// A page's name is a board's name: letters and digits of any script, spaces and the punctuation boards are named
+// with (a migrated board keeps its file name); never a slash, a quote or a leading dot.
+var pageNameRe = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{N} _.,·:()«»—–-]{0,120}$`)
+var pageMarkRe = regexp.MustCompile(`^<!-- tk-page: generated from (.+?) \(in:([0-9a-f]{16})\)`)
 var jsIdentRe = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*$`)
 var noMatchingExport = regexp.MustCompile(`No matching export in "[^"]*" for import "([^"]+)"`)
 
@@ -459,6 +461,13 @@ func (l *Library) buildPageBoard(project, name string) (board []byte, inputs []s
 		}
 		inputs = append(inputs, filepath.ToSlash(rel))
 	}
+	frame, err := readPageFrame(projectDir, name)
+	if err != nil {
+		return nil, nil, err
+	}
+	if frame != "" {
+		inputs = append(inputs, pagesDirname+"/"+name+pageFrameExt)
+	}
 	sort.Strings(inputs)
 	h := sha256.New()
 	h.Write([]byte("builder " + pageBuilderVersion + "\n"))
@@ -475,23 +484,85 @@ func (l *Library) buildPageBoard(project, name string) (board []byte, inputs []s
 	}
 	stamp := hex.EncodeToString(h.Sum(nil))[:16]
 
+	mark := pageMarkPrefix + "generated from pages/" + name + pageSrcExt + " (in:" + stamp + "). Edit that file: this board is rebuilt from it and a change made here is lost. -->"
+	// The engine loads React after this script: the page's module runs once React is on window.
+	bundle := "<script>\n(function tkPageWhenReact() {\nif (!window.React) { setTimeout(tkPageWhenReact, 5); return; }\n" +
+		inScript(string(res.OutputFiles[0].Contents)) + "\nwindow." + pageGlobal + " = " + pageGlobal + ";\n})();\n</script>\n"
+	var kitHead strings.Builder
+	if kit != nil {
+		base := "ds/" + kit.Mount
+		kitHead.WriteString("<link rel=\"stylesheet\" href=\"" + attr(base) + "/tokens.css\">\n")
+		kitHead.WriteString("<link rel=\"stylesheet\" href=\"" + attr(base) + "/components/bundle.css\">\n")
+		kitHead.WriteString("<script src=\"" + attr(base) + "/components/bundle.js\"></script>\n")
+	}
+	if frame != "" {
+		board, err := framePage(frame, name, mark, kitHead.String()+bundle)
+		return board, inputs, err
+	}
 	var sb strings.Builder
 	sb.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
 	sb.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-	sb.WriteString(pageMarkPrefix + "generated from pages/" + name + pageSrcExt + " (in:" + stamp + "). Edit that file: this board is rebuilt from it and a change made here is lost. -->\n")
+	sb.WriteString(mark + "\n")
 	sb.WriteString("<script src=\"./support.js\"></script>\n")
-	if kit != nil {
-		base := "ds/" + kit.Mount
-		sb.WriteString("<link rel=\"stylesheet\" href=\"" + attr(base) + "/tokens.css\">\n")
-		sb.WriteString("<link rel=\"stylesheet\" href=\"" + attr(base) + "/components/bundle.css\">\n")
-		sb.WriteString("<script src=\"" + attr(base) + "/components/bundle.js\"></script>\n")
-	}
-	sb.WriteString("<style>html,body{margin:0}</style>\n<script>\n")
-	sb.WriteString(inScript(string(res.OutputFiles[0].Contents)))
-	sb.WriteString("</script>\n</head>\n<body>\n<x-dc>\n<main class=\"board\">\n")
+	sb.WriteString(kitHead.String())
+	sb.WriteString("<style>html,body{margin:0}</style>\n")
+	sb.WriteString(bundle)
+	sb.WriteString("</head>\n<body>\n<x-dc>\n<main class=\"board\">\n")
 	sb.WriteString("<x-import component-from-global-scope=\"" + pageGlobal + ".default\"></x-import>\n")
 	sb.WriteString("</main>\n</x-dc>\n</body>\n</html>\n")
 	return []byte(sb.String()), inputs, nil
+}
+
+var (
+	headOpenRe    = regexp.MustCompile(`(?i)<head(?:\s[^>]*)?>`)
+	supportTagRe  = regexp.MustCompile(`(?i)<script\s+src="\./support\.js"\s*></script>`)
+	headCloseRe   = regexp.MustCompile(`(?i)</head\s*>`)
+	frameSlotsMax = 1
+)
+
+// readPageFrame is pages/<name>.board.html, the frame a page migrated from a board is built into: the old board file
+// with the page's place (one <x-import> of the page) instead of its template, "" when the page has none.
+func readPageFrame(projectDir, name string) (string, error) {
+	file := filepath.Join(projectDir, pagesDirname, name+pageFrameExt)
+	st, err := os.Lstat(file)
+	if err != nil {
+		return "", nil
+	}
+	realDir, derr := filepath.EvalSymlinks(projectDir)
+	real, rerr := filepath.EvalSymlinks(file)
+	if derr != nil || rerr != nil || !insideProject(realDir, real) || !st.Mode().IsRegular() {
+		return "", pageErrorf("pages/%s%s leaves the project", "pages/%s%s выходит из проекта", name, pageFrameExt)
+	}
+	if st.Size() > pageMaxSource {
+		return "", pageErrorf("pages/%s%s is too large", "pages/%s%s слишком большой", name, pageFrameExt)
+	}
+	raw, err := os.ReadFile(real)
+	if err != nil {
+		return "", err
+	}
+	return string(raw), nil
+}
+
+// framePage puts a built page into its frame: the mark first in <head>, the page's script after the engine's.
+func framePage(frame, name, mark, scripts string) ([]byte, error) {
+	start, end, ok := dcTemplateRange(frame)
+	if !ok || strings.Count(frame[start:end], pageSlot) != frameSlotsMax {
+		return nil, pageErrorf("pages/%s%s must have one <x-dc> with the page's place in it: %s", "в pages/%s%s должен быть один <x-dc> и в нём место страницы: %s", name, pageFrameExt, pageSlot)
+	}
+	head := headOpenRe.FindStringIndex(frame)
+	if head == nil || head[1] > 1024 || head[1] > start {
+		return nil, pageErrorf("pages/%s%s has no <head> near its start", "в pages/%s%s нет <head> в начале", name, pageFrameExt)
+	}
+	at := head[1]
+	out := frame[:at] + "\n" + mark + frame[at:]
+	shift := len(mark) + 1
+	if s := supportTagRe.FindStringIndex(out); s != nil && s[1] < start+shift {
+		return []byte(out[:s[1]] + "\n" + strings.TrimSuffix(scripts, "\n") + out[s[1]:]), nil
+	}
+	if c := headCloseRe.FindStringIndex(out); c != nil && c[0] < start+shift {
+		return []byte(out[:c[0]] + scripts + out[c[0]:]), nil
+	}
+	return nil, pageErrorf("pages/%s%s has no </head>", "в pages/%s%s нет </head>", name, pageFrameExt)
 }
 
 // pageStamp is the build stamp and source a board file carries, "" when it is not a built board.
@@ -703,7 +774,9 @@ func pageSourceRel(rel string) (project string, ok bool) {
 	switch strings.ToLower(path.Ext(parts[len(parts)-1])) {
 	case ".ts", ".tsx", ".js", ".jsx", ".json":
 	default:
-		return "", false
+		if !(len(parts) == 4 && parts[2] == pagesDirname && strings.HasSuffix(parts[3], pageFrameExt)) {
+			return "", false
+		}
 	}
 	switch parts[2] {
 	case "ds", "node_modules", ".git":
