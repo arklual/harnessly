@@ -45,7 +45,7 @@ cd "$d" 2>/dev/null || exit 97
 PATH=$PATH:/usr/local/go/bin
 if [ -n "$deps" ]; then
 	cd "$deps" 2>/dev/null || exit 97
-	export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+	export COREPACK_ENABLE_DOWNLOAD_PROMPT=0 npm_config_update_notifier=false
 	if [ -f pnpm-lock.yaml ]; then l=pnpm-lock.yaml; i="pnpm install --frozen-lockfile --prefer-offline --config.confirmModulesPurge=false"
 	else l=package-lock.json; i="npm ci --prefer-offline --no-audit --no-fund --loglevel=error"; fi
 	s=$(cat package.json "$l" 2>/dev/null | sha256sum | cut -c1-16)
