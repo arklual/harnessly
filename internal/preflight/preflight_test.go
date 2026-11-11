@@ -187,3 +187,36 @@ func TestClaudeLoginKeepsAConfiguredHome(t *testing.T) {
 		}
 	}
 }
+
+// A managed machine keeps the sign-in in its own folder: the probe asks the CLI with it and counts its credentials.
+func TestClaudeLoginInTheMachinesAuthFolder(t *testing.T) {
+	home, bin, auth := t.TempDir(), t.TempDir(), t.TempDir()
+	script(t, bin, "claude", `if [ "$1" = auth ]; then [ -n "$CLAUDE_SECURESTORAGE_CONFIG_DIR" ] && exit 0; exit 1; fi; echo "2.1.0 (Claude Code)"`)
+	c := &Checker{Home: home, Env: []string{"PATH=" + bin + ":/usr/bin:/bin", "HOME=" + home}, AuthDir: auth}
+	if got := c.claudeProbe(c.getenv("PATH")); !got.LoggedIn {
+		t.Errorf("asked with the auth folder: %+v", got)
+	}
+	script(t, bin, "claude", `if [ "$1" = auth ]; then exit 1; fi; echo "2.1.0 (Claude Code)"`)
+	if got := c.claudeProbe(c.getenv("PATH")); got.LoggedIn {
+		t.Errorf("an empty auth folder signs nobody in: %+v", got)
+	}
+	if err := os.WriteFile(filepath.Join(auth, ".credentials.json"), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.claudeProbe(c.getenv("PATH")); !got.LoggedIn {
+		t.Errorf("credentials in the auth folder: %+v", got)
+	}
+}
+
+func TestAuthDirOfTheRuntimeConfig(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "runtime.json")
+	if err := os.WriteFile(file, []byte(`{"claude_binary":"/opt/claude","auth_directory":"/run/auth/me"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := authDirOf(file); got != "/run/auth/me" {
+		t.Errorf("authDirOf = %q", got)
+	}
+	if got := authDirOf(""); got != "" {
+		t.Errorf("no config: %q", got)
+	}
+}

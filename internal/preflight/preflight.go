@@ -5,6 +5,7 @@ package preflight
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
@@ -78,6 +79,9 @@ type Checker struct {
 	Env []string
 	// Shell is the person's login shell ("" — the account's, else $SHELL, else /bin/bash).
 	Shell string
+	// AuthDir is the login folder a managed machine keeps Claude's sign-in in ("" — the CLI's own): the chats get it
+	// as CLAUDE_SECURESTORAGE_CONFIG_DIR, so the probe asks with it too.
+	AuthDir string
 
 	mu       sync.Mutex
 	result   *Result
@@ -93,7 +97,27 @@ type Checker struct {
 	claudeAt time.Time
 }
 
-func New(home string) *Checker { return &Checker{Home: home, Env: os.Environ()} }
+func New(home string) *Checker {
+	return &Checker{Home: home, Env: os.Environ(), AuthDir: authDirOf(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG"))}
+}
+
+// authDirOf reads `auth_directory` from the machine's runtime config, the folder its chats sign in from.
+func authDirOf(file string) string {
+	if file == "" {
+		return ""
+	}
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return ""
+	}
+	var cfg struct {
+		AuthDirectory string `json:"auth_directory"`
+	}
+	if json.Unmarshal(raw, &cfg) != nil || !filepath.IsAbs(cfg.AuthDirectory) {
+		return ""
+	}
+	return cfg.AuthDirectory
+}
 
 // Runtime is the cached answer, checked again once it is older than 30 seconds; concurrent callers share one check.
 func (c *Checker) Runtime() Result {
@@ -384,12 +408,19 @@ func (c *Checker) claudeStatus(path string) Claude {
 // credentials or names its own endpoint or key in the CLI's settings: the runtime gives those to the chat, not to this
 // probe, and a machine that worked must not lose its agent to a stricter check.
 func (c *Checker) claudeLoggedIn(path string) bool {
-	_, err := run("claude", c.withPath(path), path, "auth", "status")
+	env := c.withPath(path)
+	if c.AuthDir != "" {
+		env = append(env, "CLAUDE_SECURESTORAGE_CONFIG_DIR="+c.AuthDir)
+	}
+	_, err := run("claude", env, path, "auth", "status")
 	return err == nil || errors.Is(err, errTimedOut) || c.claudeConfigured()
 }
 
 // claudeConfigured reports whether the home holds a sign-in of the CLI or settings that bring one.
 func (c *Checker) claudeConfigured() bool {
+	if c.AuthDir != "" && exists(filepath.Join(c.AuthDir, ".credentials.json")) {
+		return true
+	}
 	dir := filepath.Join(c.Home, ".claude")
 	if exists(filepath.Join(dir, ".credentials.json")) {
 		return true
