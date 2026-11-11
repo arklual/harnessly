@@ -907,6 +907,7 @@ func (h *Hub) efficiencyCollector() *efficiency.Collector {
 	if gl == nil {
 		return nil
 	}
+	gl.SkillsProject = h.cfg.MRSourceSkillsProject
 	return &efficiency.Collector{Store: h.db.S(), Code: gl, Log: h.log, Now: time.Now}
 }
 

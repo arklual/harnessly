@@ -329,3 +329,47 @@ func TestImportRegressions(t *testing.T) {
 		}
 	}
 }
+
+// Revert commits come from every project of the groups, skill commits from the files named SKILL.md; merges are left out.
+func TestGitLabCommitSources(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch p := r.URL.EscapedPath(); {
+		case strings.HasSuffix(p, "/groups/g/projects"):
+			_, _ = w.Write([]byte(`[{"id":7,"path_with_namespace":"g/p"}]`))
+		case strings.HasSuffix(p, "/projects/7/repository/commits"):
+			_, _ = w.Write([]byte(`[{"id":"aaa","title":"Revert \"x\"","message":"Revert \"x\"","committed_date":"2026-11-02T10:00:00Z","parent_ids":["z"]},
+				{"id":"bbb","title":"plain","message":"plain\n\nThis reverts commit 1234567","committed_date":"2026-11-03T10:00:00Z","parent_ids":["z"]},
+				{"id":"ccc","title":"feat","message":"feat","committed_date":"2026-11-04T10:00:00Z","parent_ids":["z"]}]`))
+		case strings.HasSuffix(p, "/projects/g%2Fplugins/repository/tree"):
+			_, _ = w.Write([]byte(`[{"name":"SKILL.md","path":"a/SKILL.md"},{"name":"README.md","path":"README.md"}]`))
+		case strings.HasSuffix(p, "/projects/g%2Fplugins/repository/commits"):
+			if r.URL.Query().Get("path") != "a/SKILL.md" {
+				t.Errorf("path %q", r.URL.Query().Get("path"))
+			}
+			_, _ = w.Write([]byte(`[{"id":"s1","title":"skill","message":"skill","committed_date":"2026-11-05T10:00:00Z","parent_ids":["z"]},
+				{"id":"s2","title":"Merge","message":"Merge","committed_date":"2026-11-06T10:00:00Z","parent_ids":["z","y"]}]`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	gl := NewGitLab(srv.URL, []string{"g"}, "t")
+	gl.SkillsProject = "g/plugins"
+	reverts, err := gl.RevertCommits(context.Background(), time.Unix(0, 0))
+	if err != nil || len(reverts) != 2 || reverts[0].Project != "g/p" || reverts[1].SHA != "bbb" {
+		t.Fatalf("%v %+v", err, reverts)
+	}
+	skills, err := gl.SkillCommits(context.Background(), time.Unix(0, 0))
+	if err != nil || len(skills) != 1 || skills[0].SHA != "s1" {
+		t.Fatalf("%v %+v", err, skills)
+	}
+	st := open(t)
+	c := &Collector{Store: st, Code: gl, Now: func() time.Time { return time.Date(2026, 11, 11, 0, 0, 0, 0, time.UTC) }}
+	c.Once(context.Background())
+	for kind, want := range map[string]int{KindRevert: 2, KindSkill: 1} {
+		got, err := st.EffFactsBetween(context.Background(), kind, 0, time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC).UnixMilli())
+		if err != nil || len(got) != want {
+			t.Fatalf("%s: %v %d", kind, err, len(got))
+		}
+	}
+}

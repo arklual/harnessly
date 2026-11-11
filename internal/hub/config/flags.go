@@ -35,6 +35,7 @@ var Flags = []Flag{
 	{Name: "HUB_EFFICIENCY_MARKERS", Owner: "analytics"},
 	{Name: "HUB_EFFICIENCY_REGRESSIONS", Owner: "analytics"},
 	{Name: "HUB_MR_SOURCE_GITLAB_GROUPS", Owner: "analytics"},
+	{Name: "HUB_MR_SOURCE_GITLAB_SKILLS_PROJECT", Owner: "analytics"},
 	{Name: "HUB_MR_SOURCE_GITLAB_TOKEN", Owner: "analytics"},
 	{Name: "HUB_MR_SOURCE_GITLAB_URL", Owner: "analytics"},
 	{Name: "HUB_RATES_URL", Owner: "analytics"},

@@ -13,6 +13,8 @@ import (
 const (
 	CollectorMRs      = "mrs"
 	CollectorComments = "tracker"
+	CollectorCommits  = "commits"
+	CollectorSkills   = "skills"
 )
 
 const (
@@ -56,6 +58,14 @@ func (c *Collector) Once(ctx context.Context) bool {
 	now := c.now()
 	ok := true
 	if c.Code != nil {
+		// Revert commits go first and the requests last: the newest stored request marks how far the window has been read,
+		// so a failure in between repeats the same window.
+		if ch, isHost := c.Code.(CommitHost); isHost {
+			n, err := c.reverts(ctx, ch, now)
+			ok = c.record(ctx, CollectorCommits, now, n, err) && ok
+			n, err = c.skills(ctx, ch, now)
+			ok = c.record(ctx, CollectorSkills, now, n, err) && ok
+		}
 		n, err := c.mrs(ctx, now)
 		ok = c.record(ctx, CollectorMRs, now, n, err) && ok
 	} else {
@@ -89,12 +99,62 @@ func (c *Collector) record(ctx context.Context, name string, now time.Time, n in
 	return err == nil
 }
 
-func (c *Collector) mrs(ctx context.Context, now time.Time) (int, error) {
+// mrSince is where the pass over the code host starts: a window before the newest stored request.
+func (c *Collector) mrSince(ctx context.Context, now time.Time) (time.Time, error) {
 	since := now.Add(-FirstWindow)
 	if newest, err := c.Store.NewestEffFactAt(ctx, KindMR); err != nil {
-		return 0, err
+		return since, err
 	} else if newest > 0 {
 		since = time.UnixMilli(newest).Add(-Overlap)
+	}
+	return since, nil
+}
+
+// reverts stores the revert commits of the same window as the requests.
+func (c *Collector) reverts(ctx context.Context, h CommitHost, now time.Time) (int, error) {
+	since, err := c.mrSince(ctx, now)
+	if err != nil {
+		return 0, err
+	}
+	list, srcErr := h.RevertCommits(ctx, since)
+	facts := make([]store.EffFact, 0, len(list))
+	for _, m := range list {
+		b, err := json.Marshal(m)
+		if err != nil {
+			return 0, err
+		}
+		facts = append(facts, store.EffFact{Source: KindRevert, Key: m.Project + "@" + m.SHA, At: m.At.UnixMilli(), Data: string(b)})
+	}
+	if err := c.Store.UpsertEffFacts(ctx, facts, now.UnixMilli()); err != nil {
+		return 0, err
+	}
+	return len(facts), srcErr
+}
+
+// SkillsWindow is how far back the commits that changed a skill are read.
+const SkillsWindow = 35 * 24 * time.Hour
+
+// skills stores the commits that changed a skill within the window.
+func (c *Collector) skills(ctx context.Context, h CommitHost, now time.Time) (int, error) {
+	list, srcErr := h.SkillCommits(ctx, now.Add(-SkillsWindow))
+	facts := make([]store.EffFact, 0, len(list))
+	for _, m := range list {
+		b, err := json.Marshal(m)
+		if err != nil {
+			return 0, err
+		}
+		facts = append(facts, store.EffFact{Source: KindSkill, Key: m.SHA, At: m.At.UnixMilli(), Data: string(b)})
+	}
+	if err := c.Store.UpsertEffFacts(ctx, facts, now.UnixMilli()); err != nil {
+		return 0, err
+	}
+	return len(facts), srcErr
+}
+
+func (c *Collector) mrs(ctx context.Context, now time.Time) (int, error) {
+	since, err := c.mrSince(ctx, now)
+	if err != nil {
+		return 0, err
 	}
 	list, srcErr := c.Code.MergedMRs(ctx, since)
 	facts := make([]store.EffFact, 0, len(list))
