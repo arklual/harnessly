@@ -97,7 +97,7 @@ func TestNodeChecksGoRemoteAndCallsThatWriteStay(t *testing.T) {
 }
 
 func TestANodeCheckInstallsOnceThenRunsOnTheRemoteMachine(t *testing.T) {
-	f, tree, remote := remoteFixture(t)
+	f, tree, _ := remoteFixture(t)
 	web := filepath.Join(tree, "web")
 	if err := os.MkdirAll(web, 0o755); err != nil {
 		t.Fatal(err)
@@ -118,7 +118,7 @@ func TestANodeCheckInstallsOnceThenRunsOnTheRemoteMachine(t *testing.T) {
 	home := t.TempDir()
 	f.env["HOME"] = home
 	f.env[envRemoteRoot] = "cache"
-	remote = filepath.Join(home, "cache")
+	remote := filepath.Join(home, "cache")
 	f.wd = web
 	for i := 0; i < 2; i++ {
 		if code := f.run("npx", "vitest", "run", "src"); code != 0 {
