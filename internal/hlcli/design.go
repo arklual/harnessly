@@ -308,10 +308,13 @@ func (c *cli) libraryDir(flag string) (string, error) {
 }
 
 func (c *cli) designMigrate(args []string) error {
-	rest, on := switches(args, "dry-run")
-	f, err := parseFlags(rest, map[string]string{"library": "library"})
+	rest, on := switches(args, "dry-run", "force")
+	f, err := parseFlags(rest, map[string]string{"library": "library", "to": "to", "board": "board"})
 	if err != nil {
 		return err
+	}
+	if to := f.values["to"]; to != "" || f.values["board"] != "" || on["force"] {
+		return c.designMigrateTSX(f, on, to)
 	}
 	if len(f.pos) > 1 {
 		return usageErr("design migrate [--dry-run] [--library DIR] [<project>]")
@@ -360,6 +363,63 @@ func (c *cli) designMigrate(args []string) error {
 	}
 	if failed > 0 {
 		return fail("%d project(s) could not be migrated", failed)
+	}
+	return nil
+}
+
+// designMigrateTSX is `design migrate --to tsx|board <project>`: boards into page modules and back (HRN-1013).
+func (c *cli) designMigrateTSX(f *flags, on map[string]bool, to string) error {
+	const use = "design migrate --to tsx|board [--board NAME] [--dry-run] [--force] [--library DIR] <project>"
+	if (to != "tsx" && to != "board") || len(f.pos) != 1 {
+		return usageErr(use)
+	}
+	if on["force"] && to != "board" {
+		return usageErr("--force is for --to board: " + use)
+	}
+	dir, err := c.libraryDir(f.values["library"])
+	if err != nil {
+		return err
+	}
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		return fail("the library %s is not a folder", dir)
+	}
+	l := design.New(design.Config{LibraryDir: dir, Chrome: c.env.Getenv("RUNTIME_DESIGN_CHROME"), Texts: design.Texts{CLI: design.GuardCLI()}})
+	opt := design.TSXMigrateOptions{DryRun: on["dry-run"], Force: on["force"]}
+	if b := f.values["board"]; b != "" {
+		opt.Only = []string{b}
+	}
+	var rep *design.TSXMigration
+	if to == "tsx" {
+		rep, err = l.MigrateToTSX(f.pos[0], opt)
+	} else {
+		rep, err = l.MigrateToBoard(f.pos[0], opt)
+	}
+	if err != nil {
+		return fail("%v", err)
+	}
+	if c.json {
+		b, _ := json.MarshalIndent(rep, "", "  ")
+		c.out("%s\n", b)
+		return nil
+	}
+	mode := ""
+	if rep.DryRun {
+		mode = " (dry run: nothing written)"
+	}
+	verb := "turned into pages"
+	if to == "board" {
+		verb = "rolled back to boards"
+	}
+	c.out("%s: %d board(s) %s, %d kept as they are%s\n", rep.Project, rep.Done, verb, rep.Kept, mode)
+	for _, b := range rep.Boards {
+		line := b.Status + "\t" + b.Board
+		if b.Reason != "" {
+			line += "\t" + b.Reason
+		}
+		c.out("  %s\n", line)
+	}
+	if to == "tsx" && rep.Done > 0 && !rep.DryRun {
+		c.out("Back to the boards: %s design migrate --to board %s\n", design.GuardCLI(), rep.Project)
 	}
 	return nil
 }

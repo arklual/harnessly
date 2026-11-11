@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-11v.boardsToPages.title": "Old mockups into page code",
+  "next.whatsNew.2026-11-11v.boardsToPages.text": "harnessly design migrate --to tsx turns a project's boards into React page modules, without a model. A board moves only when its page draws the same picture to the pixel; the rest stay as they were, with the reason. --to board brings everything back byte for byte.",
   "next.whatsNew.2026-11-11v.kitStrict.title": "A mockup made of the kit only",
   "next.whatsNew.2026-11-11v.kitStrict.text": "A project on a kit can be checked in strict mode: the agent gets everything that is not from the kit — its own markup, colours and spacing off the tokens, props a component lacks, deprecated components — with the place and the replacement. A project or its kit turns the mode on.",
   "next.whatsNew.2026-11-11v.kitToCode.title": "A mockup into code one to one",

@@ -189,8 +189,21 @@ current (exit code 1 when not), and `design check` (the board check) lists the s
 kit: only its components, the props they declare and its tokens (see «Strict mode» in
 [design-kits.md](agents/design-kits.md#strict-mode)). A project or a kit can turn it on for good (`"strict": true`).
 
+**A page from an old board (HRN-1013).** `harnessly design migrate --to tsx <project>` turns boards of the old format
+into pages, by rules, and keeps each only when its page draws the board's picture pixel for pixel
+([migrations/0002-boards-to-tsx.md](migrations/0002-boards-to-tsx.md)). Such a page has two more files:
+`pages/<name>.board.html`, the frame (the old board without its template and logic: its `<head>`, its `<helmet>`, one
+`<x-import component-from-global-scope="__tkPage.default">` where the page goes), and `pages/board-engine/index.ts`,
+shared by the project's migrated pages. A page with a frame is built into the frame, not into the plain board above,
+and draws its whole board, root included. A page's name is the board's: letters of any script, digits, spaces and
+`- _ . , · : ( ) « » — –`.
+
+**The page's script waits for React.** The engine loads React after the board's `<head>` is read, so a page's script
+runs once `window.React` is there; the engine waits for `__tkPage.default` on `window` by itself.
+
 **Going back.** Delete `pages/<name>.tsx`: the board stays as it is and is an ordinary board again, open to edits (its
-first line may stay). Boards written in the old format (`from=`, JSX component files) keep working beside modules; nothing
+first line may stay). A migrated board goes back to its old file, byte for byte, with `harnessly design migrate --to
+board <project>`. Boards written in the old format (`from=`, JSX component files) keep working beside modules; nothing
 here changes how they load, and the engine is the same one, so rolling the engine back needs no change to a page.
 
 ## Into the product's code (HRN-1015)

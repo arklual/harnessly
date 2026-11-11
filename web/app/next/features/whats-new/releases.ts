@@ -23,6 +23,7 @@ export const RELEASES = [
       { key: 'kitFromPackage', icon: 'component' },
       { key: 'kitStrict', icon: 'shield-check' },
       { key: 'kitToCode', icon: 'file-code' },
+      { key: 'boardsToPages', icon: 'file-code' },
     ],
   },
   {
