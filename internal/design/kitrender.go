@@ -45,7 +45,8 @@ type KitRenderOptions struct {
 type KitRenderItem struct {
 	Theme  string   `json:"theme"`
 	Node   string   `json:"node"`
-	Status string   `json:"status"` // ok, error (a script error or a failed request), blank (draws nothing)
+	ID     string   `json:"id,omitempty"` // the component's or the layout's id
+	Status string   `json:"status"`       // ok, error (a script error or a failed request), blank (draws nothing)
 	Errors []string `json:"errors,omitempty"`
 	Shot   string   `json:"shot,omitempty"` // the picture written, relative to the kit folder
 	Ms     int64    `json:"ms"`
@@ -157,8 +158,10 @@ func RenderKit(folder string, opt KitRenderOptions) ([]KitRenderItem, error) {
 		page := base + url.PathEscape(th.ID) + "/"
 		for _, g := range c.Groups {
 			for _, k := range g.Components {
-				// A part draws inside its parent and a provider draws nothing: neither is a picture of its own.
-				if k.Part != "" || (len(opt.Only) > 0 && !opt.Only[k.ID]) {
+				// A part draws inside its parent and a provider draws nothing: neither is a picture of its own. A
+				// component with no sample and no variants is one that draws only inside an application (the check
+				// warns component.no-sample): there is nothing to draw it with.
+				if k.Part != "" || (len(opt.Only) > 0 && !opt.Only[k.ID]) || (k.Sample == nil && len(k.Variants) == 0) {
 					continue
 				}
 				props := map[string]any{}
@@ -259,7 +262,7 @@ func RenderKit(folder string, opt KitRenderOptions) ([]KitRenderItem, error) {
 // renderKitJob opens one page in the tab and judges it.
 func renderKitJob(cdp *cdpPipe, session string, j kitRenderJob, root string, shots bool) KitRenderItem {
 	started := time.Now()
-	item := KitRenderItem{Theme: j.theme, Node: j.node}
+	item := KitRenderItem{Theme: j.theme, Node: j.node, ID: j.id}
 	var mu sync.Mutex
 	var errs []string
 	push := func(s string) {

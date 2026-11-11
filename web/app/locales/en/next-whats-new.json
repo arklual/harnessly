@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-11v.kitFromPackage.title": "A UI kit from a library in one command",
+  "next.whatsNew.2026-11-11v.kitFromPackage.text": "`harnessly design kit add npm:<package>` or `shadcn:ui` makes a Sinopia kit from a ready React library: its components, their props, colours and cards. `kit update` brings the kit to a new version of the library, shows what changed and keeps what was written by hand.",
   "next.whatsNew.2026-11-11v.reviewAgent.title": "Review: agent reviewer and your own edits",
   "next.whatsNew.2026-11-11v.reviewAgent.text": "Run review — the agent goes through the diff and puts suggestions at the lines: to draft, Apply or dismiss; on a colleague's MR a change goes as a suggestion into your GitLab draft. In your own work, edit a file right in the review and commit it. ⌘/Ctrl+click on a name shows its definition; Only new lists the files changed since your last review.",
   "next.whatsNew.2026-11-11v.reviewAnalyze.title": "The agent analyzes discussions",

@@ -28,6 +28,9 @@ harnessly design kit export <id> [--version V] [--out FILE] [--with-sources] [--
 harnessly design kit import <file-or-url> [--as-id ID] [--as-version V] [--dry-run] [--dir DIR] [--header 'Name: value']
 harnessly design kit search <id> <words…> [--theme T] [--version V] [--dir DIR]
 harnessly design kit show <id> <node> [--theme T] [--version V] [--dir DIR]
+harnessly design kit add npm:<package>[@<version>]|shadcn:<registry> [<folder>] [--id ID] [--namespace NS] [--title T]
+        [--version V] [--root Comp] [--css <package>/<file>.css,…] [--registry URL] [--from DIR] [--no-render] [--json]
+harnessly design kit update <folder> [--version V] [--from DIR] [--no-render] [--json]
 harnessly design kit check <folder> [--render] [--levels] [--json]
 harnessly design kit render <folder> [--shots] [--only ID,ID] [--json]
 harnessly design kit convert <folder> --to dtcg|css|tailwind|tailwind4|design-md [--out FILE] [--json]
@@ -60,6 +63,20 @@ A UI kit is installed once by version and boards load it from /kit/<id>/<version
             and tokens.css (light and dark), components/bundle.js and bundle.css, a card per component — with a
             provider (Root), a plain component (Button) and a compound one (Card with its parts). It passes check;
             replace the components with yours and check after each change.
+  add       make a library kit from a package in one command: npm:<package>[@<version>] (a private registry by
+            --registry or the .npmrc of this folder; a token from the environment the .npmrc names) or
+            shadcn:<registry> (shadcn:ui is shadcn/ui; a folder or an address of another registry's built items).
+            It installs the package into a build folder (the user cache; --from DIR uses a folder that already has
+            node_modules and installs nothing), bundles its exports with esbuild on the page's React 18 into
+            components/bundle.js (+ bundle.css in @layer kit-<id>; shadcn's classes compiled by Tailwind), reads every
+            component's props from its types (TypeScript), writes its CSS variables as tokens.json + tokens.css, a card
+            per component, code {import, export}, a first sample, then draws every component in headless Chrome:
+            one that does not draw alone loses its sample and is listed. The report ends with what it could not read
+            and what a person writes. <folder> is ./<id> when not given. --no-render skips the drawing.
+  update    bring a kit made by add to a new version of its package (--version V; the newest when not given; a
+            shadcn kit is fetched again and takes --version as its own): the bundle, props, tokens and the cards'
+            Props and In code are rebuilt, everything a person wrote is kept, and the report says which components
+            and props were added, removed or changed. kit add on a folder add made does the same.
   check     check a kit folder before packing it (or a project's ds/<folder>/): its identity, the canvas fields,
             tokens.json's shape, a card and a purpose for every component, the bundle's place and styles. Errors
             make it exit 1. --render also draws every component and layout (see render). The summary says how far the
@@ -93,7 +110,7 @@ default the runtime serves from).
 // designKit is "design kit ..."; args are what follows "kit".
 func (c *cli) designKit(args []string) error {
 	if len(args) == 0 {
-		return usageErr("design kit takes: init|check|render|convert|install|list|export|import|search|show")
+		return usageErr("design kit takes: init|add|update|check|render|convert|install|list|export|import|search|show")
 	}
 	if args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
 		c.out("%s", kitHelp)
@@ -117,6 +134,10 @@ func (c *cli) designKit(args []string) error {
 		return c.kitShow(opt, pos)
 	case "init":
 		return c.kitInit(opt, pos)
+	case "add":
+		return c.kitAdd(opt, pos)
+	case "update":
+		return c.kitUpdate(opt, pos)
 	case "check":
 		return c.kitCheck(opt, pos)
 	case "convert":
@@ -147,6 +168,8 @@ type kitOptions struct {
 	id, namespace, title, source  string
 	to, from, mode                string
 	css                           bool
+	noRender                      bool
+	root, cssFiles, registry      string
 }
 
 func (c *cli) kitFlags(args []string) (kitOptions, []string, error) {
@@ -199,12 +222,26 @@ func (c *cli) kitFlags(args []string) (kitOptions, []string, error) {
 			o.source, err = value()
 		case "to":
 			o.to, err = value()
-		case "from":
-			o.from, err = value()
 		case "mode":
 			o.mode, err = value()
 		case "css":
-			o.css = true
+			// convert takes --css alone; add takes --css <files>.
+			if hasVal {
+				o.cssFiles = val
+			} else if i+1 < len(args) && strings.Contains(args[i+1], ".css") {
+				i++
+				o.cssFiles = args[i]
+			} else {
+				o.css = true
+			}
+		case "no-render":
+			o.noRender = true
+		case "root":
+			o.root, err = value()
+		case "registry":
+			o.registry, err = value()
+		case "from": // convert: the format; add and update: a folder with node_modules
+			o.from, err = value()
 		case "version":
 			o.version, err = value()
 		case "out", "o":

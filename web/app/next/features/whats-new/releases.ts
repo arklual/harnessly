@@ -20,6 +20,7 @@ export const RELEASES = [
       { key: 'reviewMr', icon: 'git-pull-request' },
       { key: 'reviewAgent', icon: 'sparkles' },
       { key: 'reviewAnalyze', icon: 'message-square' },
+      { key: 'kitFromPackage', icon: 'component' },
     ],
   },
   {
