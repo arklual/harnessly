@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/datamove"
+	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
 
@@ -98,5 +100,21 @@ func TestMoveRoutes(t *testing.T) {
 	w = call("POST", page+"/skip", `{"objects":[{"kind":"uploads","object":"up_2"}]}`, true)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"marked":1`) {
 		t.Fatalf("skip: %d %s", w.Code, w.Body)
+	}
+}
+
+// A store's answer about uploads in parts, as the move counts it.
+func TestLargeLimitReadsNoLimitAsAnySize(t *testing.T) {
+	for _, tc := range []struct {
+		lim  filestore.UploadLimits
+		want int64
+	}{
+		{filestore.UploadLimits{}, 0},
+		{filestore.UploadLimits{PartSize: 8 << 20}, math.MaxInt64},
+		{filestore.UploadLimits{PartSize: 8 << 20, MaxSize: 2 << 30}, 2 << 30},
+	} {
+		if got := largeLimit(tc.lim); got != tc.want {
+			t.Errorf("largeLimit(%+v) = %d, want %d", tc.lim, got, tc.want)
+		}
 	}
 }

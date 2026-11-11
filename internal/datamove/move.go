@@ -76,6 +76,15 @@ type Target interface {
 	PutBlob(ctx context.Context, kind, sha string, data []byte) error
 }
 
+// LargeTarget is a Target that also takes objects bigger than one request carries (MaxBytes), in parts.
+type LargeTarget interface {
+	// LargeLimit is the biggest object the store takes in parts: math.MaxInt64 when it sets no limit, 0 when it takes
+	// none (an older hub).
+	LargeLimit(ctx context.Context, kind string) (int64, error)
+	// PutLarge uploads size bytes of r, which hash to sha; ErrTooBig when the store refuses them for their size.
+	PutLarge(ctx context.Context, kind, sha string, size int64, r io.ReaderAt) error
+}
+
 // BatchTarget is a Target that answers for many blobs of a kind at once: which of them the store does not hold.
 type BatchTarget interface {
 	MissingBlobs(ctx context.Context, kind string, shas []string) (map[string]bool, error)
@@ -146,6 +155,8 @@ type Mover struct {
 	failWait time.Duration
 	// lacks is, for the pass that runs, what the store said it lacks of the objects named by hash, by kind.
 	lacks map[string]map[string]bool
+	// limits is, for the pass that runs, the biggest object the store takes of each kind (in parts when it can).
+	limits map[string]int64
 }
 
 type record struct {
@@ -161,6 +172,9 @@ type record struct {
 	Code     string `json:"code,omitempty"`
 	Error    string `json:"error,omitempty"`
 	Attempts int    `json:"attempts,omitempty"`
+	// Limit is the biggest object the store took when it refused this one for its size (MIG-TOO-BIG); 0 in a journal
+	// written before it was kept, which was MaxBytes.
+	Limit int64 `json:"limit,omitempty"`
 	// Retry is a person's ask to try a failed object again.
 	Retry bool `json:"retry,omitempty"`
 	// Dirty: changed since the hub last took it.
@@ -244,6 +258,8 @@ func (m *Mover) pass(ctx context.Context) time.Duration {
 	}
 	m.take(items)
 	m.report(ctx)
+	m.limits = m.storeLimits(ctx, items)
+	defer func() { m.limits = nil }()
 	// The objects whose hash is known before they are read are asked about in one request per kind.
 	var due []Item
 	named := map[string][]string{}
@@ -346,7 +362,7 @@ func (m *Mover) due(it Item) bool {
 	case r == nil:
 		return false
 	case r.State == hubproto.MigrationSkipped && settled(r.Code):
-		return back(it, r)
+		return back(it, r) || r.Code == CodeTooBig && m.limitOf(it.Kind) > m.refusedAt(r)
 	case r.State == hubproto.MigrationSkipped:
 		return it.Deliver != nil && r.Code == CodeNotKept
 	case r.State == hubproto.MigrationVerified && it.Deliver != nil:
@@ -404,6 +420,9 @@ func (m *Mover) move(ctx context.Context, it Item) {
 		if settled(code) {
 			r.Size = sizeOf(it)
 		}
+		if code == CodeTooBig {
+			r.Limit = m.limitOf(it.Kind)
+		}
 		return
 	}
 	if code != "" {
@@ -430,8 +449,10 @@ func (m *Mover) put(ctx context.Context, it Item) (sha string, size, mtime int64
 	case !fi.Mode().IsRegular():
 		// A link is not followed: what moves is the file the record names, not where a link leads now.
 		return "", 0, 0, CodeRead, fmt.Errorf("%s is not a regular file", it.Path)
+	case fi.Size() > m.limitOf(it.Kind):
+		return "", 0, 0, CodeTooBig, fmt.Errorf("bigger than the store takes (%d MiB)", m.limitOf(it.Kind)>>20)
 	case fi.Size() > m.o.MaxBytes:
-		return "", 0, 0, CodeTooBig, fmt.Errorf("bigger than the store takes (%d MiB)", m.o.MaxBytes>>20)
+		return m.putLarge(ctx, it, fi)
 	}
 	data, err := readSame(it.Path, fi, m.o.MaxBytes)
 	if err != nil {
@@ -465,6 +486,83 @@ func (m *Mover) put(ctx context.Context, it Item) (sha string, size, mtime int64
 	return sha, size, mtime, "", nil
 }
 
+// storeLimits asks the store once per kind of the files how big an object it takes.
+func (m *Mover) storeLimits(ctx context.Context, items []Item) map[string]int64 {
+	out := map[string]int64{}
+	lt, ok := m.o.Target.(LargeTarget)
+	if !ok {
+		return out
+	}
+	for _, it := range items {
+		if it.Deliver != nil {
+			continue
+		}
+		if _, asked := out[it.Kind]; asked {
+			continue
+		}
+		n, err := lt.LargeLimit(ctx, it.Kind)
+		if err != nil {
+			m.o.Log.Warn("move: the store's limit is unknown, big objects wait", "kind", it.Kind, "err", err)
+			n = 0
+		}
+		out[it.Kind] = n
+	}
+	return out
+}
+
+// limitOf is the biggest object of a kind the store takes in this pass.
+func (m *Mover) limitOf(kind string) int64 {
+	return max(m.o.MaxBytes, m.limits[kind])
+}
+
+// refusedAt is the limit an object was refused under.
+func (m *Mover) refusedAt(r *record) int64 {
+	if r.Limit > 0 {
+		return r.Limit
+	}
+	return m.o.MaxBytes
+}
+
+// putLarge moves a file bigger than one request carries: hashed from the disk, then sent in parts read from it.
+func (m *Mover) putLarge(ctx context.Context, it Item, seen fs.FileInfo) (sha string, size, mtime int64, code string, err error) {
+	lt, ok := m.o.Target.(LargeTarget)
+	if !ok {
+		return "", 0, 0, CodeTooBig, fmt.Errorf("bigger than the store takes (%d MiB)", m.o.MaxBytes>>20)
+	}
+	f, err := openSame(it.Path, seen)
+	if err != nil {
+		return "", 0, 0, CodeRead, err
+	}
+	defer f.Close()
+	size, mtime = seen.Size(), seen.ModTime().UnixMilli()
+	h := sha256.New()
+	if n, err := io.Copy(h, io.NewSectionReader(f, 0, size+1)); err != nil {
+		return "", 0, 0, CodeRead, err
+	} else if n != size {
+		return "", 0, 0, CodeRead, fmt.Errorf("%s changed while it was read", it.Path)
+	}
+	sha = hex.EncodeToString(h.Sum(nil))
+	if it.Sha256 != "" && it.Sha256 != sha {
+		return "", 0, 0, CodeHash, errors.New("the bytes on the disk are not the ones the machine recorded")
+	}
+	has, err := m.o.Target.HasBlob(ctx, it.Kind, sha)
+	if err != nil {
+		return "", 0, 0, storeCode(err, CodePut), err
+	}
+	if !has {
+		if err := lt.PutLarge(ctx, it.Kind, sha, size, f); err != nil {
+			return "", 0, 0, storeCode(err, CodePut), err
+		}
+		if has, err = m.o.Target.HasBlob(ctx, it.Kind, sha); err != nil {
+			return "", 0, 0, storeCode(err, CodeVerify), err
+		}
+		if !has {
+			return "", 0, 0, CodeVerify, errors.New("the store answered the upload and then did not have the blob")
+		}
+	}
+	return sha, size, mtime, "", nil
+}
+
 func sumOf(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
@@ -487,7 +585,7 @@ func (m *Mover) deliver(ctx context.Context, it Item) (sha string, size, mtime i
 // readSame reads the file Lstat saw, and only it: a file swapped for a link (or another file) between the look and the
 // open is refused.
 func readSame(path string, seen fs.FileInfo, max int64) ([]byte, error) {
-	f, err := os.Open(path)
+	f, err := openSame(path, seen)
 	if err != nil {
 		return nil, err
 	}
@@ -495,9 +593,6 @@ func readSame(path string, seen fs.FileInfo, max int64) ([]byte, error) {
 	fi, err := f.Stat()
 	if err != nil {
 		return nil, err
-	}
-	if !os.SameFile(fi, seen) || !fi.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s changed while it was opened", path)
 	}
 	// One buffer of the file's size, a byte more than may be kept: a file over the limit, or one that grew since the
 	// look, still shows as such. ReadAll would grow its buffer by copying it, several times for megabytes.
@@ -507,6 +602,24 @@ func readSame(path string, seen fs.FileInfo, max int64) ([]byte, error) {
 		err = nil
 	}
 	return buf[:n], err
+}
+
+// openSame opens the file Lstat saw, and only it.
+func openSame(path string, seen fs.FileInfo) (*os.File, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	if !os.SameFile(fi, seen) || !fi.Mode().IsRegular() {
+		f.Close()
+		return nil, fmt.Errorf("%s changed while it was opened", path)
+	}
+	return f, nil
 }
 
 func storeCode(err error, otherwise string) string {

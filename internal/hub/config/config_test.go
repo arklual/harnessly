@@ -657,6 +657,18 @@ func TestStore(t *testing.T) {
 	if err != nil || c.Store.Off || c.Store.DatabaseURL != "sqlite://"+filepath.Join(data, "store") || c.Store.S3.Endpoint != "" || c.Store.PGPrefix != "" {
 		t.Fatalf("default: %v %+v", err, c.Store)
 	}
+	if c.Store.MaxUpload != 0 {
+		t.Fatalf("an upload limit by default: %d", c.Store.MaxUpload)
+	}
+	m["HUB_STORE_MAX_UPLOAD_MB"] = "2048"
+	if c, err = Load(env(m)); err != nil || c.Store.MaxUpload != 2048<<20 {
+		t.Fatalf("an upload limit: %v %d", err, c.Store.MaxUpload)
+	}
+	m["HUB_STORE_MAX_UPLOAD_MB"] = "-1"
+	if _, err := Load(env(m)); err == nil {
+		t.Fatal("a negative upload limit was taken")
+	}
+	delete(m, "HUB_STORE_MAX_UPLOAD_MB")
 	m["HUB_DATABASE_URL"], m["HUB_DB_MIGRATE_URL"] = "postgres://u:p@pooler/hub", "postgres://u:p@db/hub"
 	if c, err = Load(env(m)); err != nil || c.Store.DatabaseURL != "postgres://u:p@db/hub" || c.Store.PGPrefix != "filestore_" {
 		t.Fatalf("the hub's Postgres, directly: %v %+v", err, c.Store)

@@ -367,6 +367,8 @@ type StoreConfig struct {
 	// Claude profiles in, bound to the person's user id (never an email: an account may claim one it does not own):
 	// their machines sync those rooms instead of profile-<user id> (HRN-883).
 	ProfileRooms map[string]string
+	// MaxUpload is the biggest file a machine sends in parts (HUB_STORE_MAX_UPLOAD_MB); 0, the default, is no limit.
+	MaxUpload int64
 }
 
 // StorageS3 says the hub keeps its files in an S3-compatible bucket (HUB_STORAGE=s3), not in its data folder.
@@ -1238,6 +1240,14 @@ func (c *Config) loadStore(get func(string) string, def func(string, string) str
 		bad("HUB_STORE must be on or off")
 	}
 	c.Store.Dir = def("HUB_STORE_DIR", filepath.Join(c.DataDir, "store"))
+	c.Store.MaxUpload = 0
+	if v := strings.TrimSpace(get("HUB_STORE_MAX_UPLOAD_MB")); v != "" {
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil && n >= 0 && n <= 1<<30 {
+			c.Store.MaxUpload = n << 20
+		} else {
+			bad("HUB_STORE_MAX_UPLOAD_MB must be a whole number of megabytes (0: no limit), got %q", v)
+		}
+	}
 	c.Store.LegacySpace = strings.TrimSpace(get("HUB_STORE_LEGACY_SPACE"))
 	if raw := strings.TrimSpace(get("HUB_STORE_PROFILE_ROOMS")); raw != "" {
 		c.Store.ProfileRooms = map[string]string{}

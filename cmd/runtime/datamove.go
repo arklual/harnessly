@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/datamove"
+	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/filesync"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
@@ -60,6 +62,30 @@ func (t storeTarget) MissingBlobs(ctx context.Context, kind string, shas []strin
 
 func (t storeTarget) PutBlob(ctx context.Context, kind, sha string, data []byte) error {
 	return moveErr(t.l.Client(kind).PutBlob(ctx, sha, data))
+}
+
+func (t storeTarget) LargeLimit(ctx context.Context, kind string) (int64, error) {
+	lim, err := t.l.Client(kind).UploadLimits(ctx)
+	if err != nil {
+		return 0, moveErr(err)
+	}
+	return largeLimit(lim), nil
+}
+
+// largeLimit is the biggest object a store takes in parts: none from an older store, any size from one without a
+// limit.
+func largeLimit(lim filestore.UploadLimits) int64 {
+	switch {
+	case lim.PartSize <= 0:
+		return 0
+	case lim.MaxSize <= 0:
+		return math.MaxInt64
+	}
+	return lim.MaxSize
+}
+
+func (t storeTarget) PutLarge(ctx context.Context, kind, sha string, size int64, r io.ReaderAt) error {
+	return moveErr(t.l.Client(kind).PutLarge(ctx, sha, size, r))
 }
 
 // hubJournal is the hub's journal of the move.
