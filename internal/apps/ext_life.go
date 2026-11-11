@@ -58,7 +58,10 @@ func (r *Registry) Uninstall(id string, purge bool, safe *secrets.Store) error {
 	keep(OpenStorage(data).Purge(id))
 	if safe != nil && a.Manifest != nil {
 		for _, s := range a.Manifest.Secrets {
-			keep(safe.RemoveApp(id, s.Name))
+			// A secret the person never set is not there to forget.
+			if err := safe.RemoveApp(id, s.Name); err != nil && secrets.ReasonOf(err) != secrets.ReasonNotFound {
+				keep(err)
+			}
 		}
 	}
 	keep(os.RemoveAll(filepath.Join(r.Root, "launch", id)))

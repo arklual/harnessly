@@ -204,4 +204,11 @@ func TestLifecycleDisableMigrateRemove(t *testing.T) {
 	if _, err := r.Find(got.ID); !errors.Is(err, ErrNotInstalled) {
 		t.Fatalf("still installed: %v", err)
 	}
+	// A secret that was never set is nothing to forget: purge must not fail on it (found in the live pass).
+	if _, _, err := r.Install(good, opt); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Uninstall(got.ID, true, safe); err != nil {
+		t.Fatalf("purge with no secret set: %v", err)
+	}
 }
