@@ -51,7 +51,7 @@ interface IAppMainPageProps {
 const isConvId = (id: string): id is ConvId => id.startsWith('tab-');
 
 /** The field at the foot, wired to the chat: the agent's last line, whether it works, and the words it sends. */
-const ChatIsland = ({
+export const ChatIsland = ({
   machine,
   conv,
   onExpand,

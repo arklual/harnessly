@@ -49,3 +49,34 @@ func TestChatWorkOfHoldsTheDelegatedChats(t *testing.T) {
 		t.Error("a chat outside the subtree was scanned")
 	}
 }
+
+// The review writes only into a worktree of the chat's work: the delegated chats' count, a stranger's or any other
+// folder does not.
+func TestReviewWritesOnlyIntoTheChatsWorktrees(t *testing.T) {
+	chats := []chatwork.Chat{{ID: "tab-p"}, {ID: "tab-c", Parent: "tab-p"}, {ID: "tab-x"}}
+	reg := chatwork.Open("")
+	for _, c := range []string{"tab-p", "tab-c", "tab-x"} {
+		reg.Put(hubproto.ChatWorkEntry{Conv: c, Repo: "/r", Worktree: "/r/" + c, At: 1})
+	}
+	o := chatwork.NewObserver(reg, func(id string) (chatwork.Chat, bool) {
+		for _, c := range chats {
+			if c.ID == id {
+				return c, true
+			}
+		}
+		return chatwork.Chat{}, false
+	}, "")
+	done := make(chan struct{})
+	defer close(done)
+	go o.Run(done)
+	cw := fakeChatWork{o: o, chats: chats}
+	ctx := context.Background()
+	for root, want := range map[string]bool{"/r/tab-p": true, "/r/tab-c/": true, "/r/tab-x": false, "/r": false, "/etc": false, "r/tab-p": false} {
+		if got := isChatWorktree(ctx, cw, "tab-p", root); got != want {
+			t.Errorf("%s: %v", root, got)
+		}
+	}
+	if isChatWorktree(ctx, cw, "bad id!", "/r/tab-p") || isChatWorktree(ctx, nil, "tab-p", "/r/tab-p") {
+		t.Error("a bad chat id or no registry")
+	}
+}

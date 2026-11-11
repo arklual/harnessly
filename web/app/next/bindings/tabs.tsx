@@ -57,6 +57,7 @@ const FIXED: Record<
   [ROUTE.invite]: { icon: 'palette', title: () => t('next.tabs.designly') },
   [ROUTE.tasks]: { icon: 'list-checks', title: () => t('next.sidebar.tasks') },
   [ROUTE.apps]: { icon: 'layout-grid', title: () => t('next.sidebar.apps') },
+  [ROUTE.review]: { icon: 'git-pull-request', title: () => t('next.reviewApp.title') },
   [ROUTE.help]: { icon: 'book-open', title: () => t('next.sidebar.help') },
   [ROUTE.learn]: { icon: 'graduation-cap', title: () => t('next.learn.title') },
   [ROUTE.settings]: { icon: 'settings', title: () => t('next.shell.settings') },

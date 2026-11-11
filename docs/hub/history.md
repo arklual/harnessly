@@ -140,3 +140,8 @@ closed. The work is registered, not guessed from the chat's text:
   machine (`POST <platform>/changes {paths, sinceMs}`); when the machine is off or the worktree is gone and the branch
   is pushed, `POST <platform>/work/remote {remote, branch}` reads the branch against its base from the code host through
   the connection on the remote's host.
+
+The draft remarks of the «Ревью кода» app are kept here too (`review_notes`, HRN-1172):
+`GET …/history/conversations/<id>/review-notes` lists the person's remarks on the chat's work, `PUT …/review-notes/<note>`
+keeps one (new or changed, at most 500 a chat) and `DELETE` forgets it. They are read and written under the person's id
+only, so nobody else sees them; sending them to the agent is the page's job, one message into the chat's queue.

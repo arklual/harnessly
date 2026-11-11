@@ -4,24 +4,23 @@
 // the changes and go on to the next file; the screen can take the whole window and come back to the pane.
 // `commentLayer` and `fileBadge` are where comments on lines plug in.
 import type { Extension } from '@codemirror/state';
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { DIFF_LAYOUT, type TDiffLayout } from '@/next/features/pane/editor/diff-view';
-import { autoExpandTree, isHeavyContent, isHeavyFile } from '@/next/features/review/limits';
+import { autoExpandTree } from '@/next/features/review/limits';
 import {
   LINE_SIDE,
-  type IFileContent,
   type IReviewFile,
   type IReviewSource,
   type TLineSide,
 } from '@/next/features/review/model';
-import { navigate, NAV_DIR, FILE_EDGE, type TFileEdge } from '@/next/features/review/navigation';
-import { sidesFromPatch } from '@/next/features/review/patch';
+import { NAV_DIR } from '@/next/features/review/navigation';
 import { setReviewPrefs, useReviewPrefs } from '@/next/features/review/prefs';
-import ReviewDiff, { type IReviewDiffHandle } from '@/next/features/review/review-diff';
+import ReviewDiff from '@/next/features/review/review-diff';
 import ReviewHeader from '@/next/features/review/review-header';
 import ReviewTree, { Counts } from '@/next/features/review/review-tree';
 import { ancestorsOf, buildTree, dirPaths, treeOrder, type IDirNode } from '@/next/features/review/tree';
+import { useReviewFile, type TStepDir } from '@/next/features/review/use-review-file';
 import { useViewed } from '@/next/features/review/viewed';
 import { personKey, useMe } from '@/next/stores/me';
 import { Button, RoundButton } from '@/next/ui/button';
@@ -38,8 +37,6 @@ const FULL_EXIT_MS = 200;
 const TREE_EXIT_MS = 160;
 const LOCAL_PERSON = 'local';
 
-type TLoaded = { k: 'loading'; patch: IFileContent } | { k: 'ready'; content: IFileContent };
-
 export interface IReviewScreenProps {
   source: IReviewSource;
   /** Buttons in the head (stage actions: send to the agent, approve). */
@@ -51,8 +48,6 @@ export interface IReviewScreenProps {
   /** A mark next to a file in the tree: its comments. */
   fileBadge?: (file: IReviewFile) => ReactNode;
 }
-
-const contentKey = (file: IReviewFile) => `${file.path}\0${file.version}`;
 
 const scopeOf = (source: IReviewSource): string => {
   const { meta } = source;
@@ -85,102 +80,42 @@ const ReviewScreen = ({ source, actions, intro, commentLayer, fileBadge }: IRevi
   const [full, setFull] = useState(false);
   const [whole, setWhole] = useState(false);
   const [treeShown, setTreeShown] = useState(true);
-  const [forced, setForced] = useState<ReadonlySet<string>>(() => new Set());
-  const [loaded, setLoaded] = useState<ReadonlyMap<string, TLoaded>>(() => new Map());
 
   const allTree = useMemo(() => buildTree(source.files), [source.files]);
   const order = useMemo(() => treeOrder(allTree), [allTree]);
   const tree = useMemo(() => buildTree(source.files, filter), [source.files, filter]);
   const visibleOrder = useMemo(() => treeOrder(tree), [tree]);
 
-  const [selected, setSelected] = useState<string | null>(() => order[0]?.path ?? null);
+  const first = order[0]?.path ?? null;
   const [open, setOpen] = useState<ReadonlySet<string>>(() =>
-    initialOpen(allTree, source.files.length, selected),
+    initialOpen(allTree, source.files.length, first),
   );
+  const openAt = useCallback(
+    (target: IReviewFile) => setOpen((set) => new Set([...set, ...ancestorsOf(allTree, target.path)])),
+    [allTree],
+  );
+  const {
+    file,
+    selected,
+    entry,
+    shown,
+    heavy,
+    force,
+    handle,
+    onHandle,
+    select,
+    step: walk,
+  } = useReviewFile(source, first, openAt);
 
-  // A new change starts over: the first file, its folders, nothing loaded.
+  // A new change starts over: its first file's folders, no filter.
   const [sourceKey, setSourceKey] = useState(source.key);
   if (sourceKey !== source.key) {
     setSourceKey(source.key);
-    const first = order[0]?.path ?? null;
-    setSelected(first);
     setOpen(initialOpen(allTree, source.files.length, first));
-    setLoaded(new Map());
-    setForced(new Set());
     setFilter('');
   }
 
-  const file = useMemo(() => source.files.find((f) => f.path === selected) ?? null, [source.files, selected]);
-  const heavy = file !== null && isHeavyFile(file) && !forced.has(file.path);
-
-  // Loads the opened file's whole versions once per version; the patch stands in until they come.
-  const load = source.loadContent;
-  useEffect(() => {
-    if (!file || file.binary || heavy) return;
-    const key = contentKey(file);
-    if (loaded.has(key)) return;
-    const patch = sidesFromPatch(file.patch);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the loading entry marks the request as made
-    setLoaded((map) =>
-      new Map(map).set(key, load ? { k: 'loading', patch } : { k: 'ready', content: patch }),
-    );
-    if (!load) return;
-    void load(file).then((content) =>
-      setLoaded((map) => new Map(map).set(key, { k: 'ready', content: content ?? patch })),
-    );
-  }, [file, heavy, loaded, load]);
-
-  const entry = file ? loaded.get(contentKey(file)) : undefined;
-  const shown: IFileContent | null = (() => {
-    if (!entry) return null;
-    return entry.k === 'ready' ? entry.content : entry.patch;
-  })();
-  const tooBig = shown !== null && isHeavyContent(shown) && file !== null && !forced.has(file.path);
-
-  // F7 across files: the file opens, then its first or last change once its diff is drawn.
-  const handle = useRef<IReviewDiffHandle | null>(null);
-  const pendingEdge = useRef<TFileEdge | null>(null);
-  const onHandle = useCallback((next: IReviewDiffHandle, alive: boolean) => {
-    if (!alive) {
-      // A diff that goes away (another file, the full-window copy leaving) lets go of its own handle only.
-      if (handle.current === next) handle.current = null;
-      return;
-    }
-    handle.current = next;
-    const edge = pendingEdge.current;
-    if (!edge) return;
-    const lines = next.changeLines();
-    const line = edge === FILE_EDGE.first ? lines[0] : lines.at(-1);
-    if (line !== undefined) next.goTo(line);
-  }, []);
-
-  const select = useCallback(
-    (target: IReviewFile, edge: TFileEdge | null = null) => {
-      pendingEdge.current = edge;
-      setSelected(target.path);
-      setOpen((set) => new Set([...set, ...ancestorsOf(allTree, target.path)]));
-    },
-    [allTree],
-  );
-
-  const step = (dir: typeof NAV_DIR.next | typeof NAV_DIR.prev) => {
-    const current = handle.current;
-    const target = navigate({
-      changeLines: current?.changeLines() ?? [],
-      cursor: current?.cursorLine() ?? 0,
-      order: visibleOrder,
-      current: selected,
-      dir,
-    });
-    if (!target) return;
-    if (target.kind === 'line') {
-      pendingEdge.current = null;
-      current?.goTo(target.line);
-      return;
-    }
-    const next = visibleOrder.find((f) => f.path === target.path);
-    if (next) select(next, target.edge);
-  };
+  const step = (dir: TStepDir) => walk(dir, visibleOrder);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'F7') {
@@ -310,11 +245,11 @@ const ReviewScreen = ({ source, actions, intro, commentLayer, fileBadge }: IRevi
   const body = (() => {
     if (!file) return <p className="hx-review__empty">{t('next.review.noFiles')}</p>;
     if (file.binary) return <p className="hx-review__empty">{t('next.review.binary')}</p>;
-    if (heavy || tooBig)
+    if (heavy)
       return (
         <div className="hx-review__empty">
           <p>{t('next.review.heavy', { n: file.additions + file.deletions })}</p>
-          <Button size="sm" onClick={() => setForced((set) => new Set([...set, file.path]))}>
+          <Button size="sm" onClick={force}>
             {t('next.review.showAnyway')}
           </Button>
         </div>

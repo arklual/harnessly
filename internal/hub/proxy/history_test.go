@@ -124,8 +124,32 @@ func TestWorkspaceReadsTheChatsFromTheHubsCopy(t *testing.T) {
 	if r := owner.Do("GET", "/agents/api/acme/history/conversations/tab-a/rewinds/0/turns", nil); r.Code != 404 {
 		t.Errorf("a rewind the chat has not: %s", r)
 	}
+	// The person's review remarks on the chat are kept by the hub and read back; nobody else reads them.
+	note := map[string]any{"id": "n1", "path": "a.go", "side": "after", "from": 3, "to": 4, "lines": "x", "text": "rename",
+		"state": "draft"}
+	if r := owner.Do("PUT", "/agents/api/acme/history/conversations/tab-a/review-notes/n1", note); r.Code != 200 {
+		t.Fatalf("note write: %s", r)
+	}
+	if r := owner.Do("PUT", "/agents/api/acme/history/conversations/tab-a/review-notes/n2", note); r.Code != 400 {
+		t.Errorf("a note under another id: %s", r)
+	}
+	var notes struct{ Notes []struct{ ID, Text string } }
+	if r := owner.Do("GET", "/agents/api/acme/history/conversations/tab-a/review-notes", nil); r.Code != 200 {
+		t.Fatalf("notes: %s", r)
+	} else if r.JSON(&notes); len(notes.Notes) != 1 || notes.Notes[0].Text != "rename" {
+		t.Errorf("notes %+v", notes)
+	}
 	// Somebody else reads nothing of it.
 	stranger := s.SignIn("stranger@example.com")
+	if r := stranger.Do("GET", "/agents/api/acme/history/conversations/tab-a/review-notes", nil); r.Code == 200 {
+		var theirs struct{ Notes []any }
+		if r.JSON(&theirs); len(theirs.Notes) != 0 {
+			t.Errorf("a stranger reads the notes: %s", r)
+		}
+	}
+	if r := owner.Do("DELETE", "/agents/api/acme/history/conversations/tab-a/review-notes/n1", nil); r.Code != 204 {
+		t.Errorf("note delete: %s", r)
+	}
 	if r := stranger.Do("GET", "/agents/api/acme/history/conversations/tab-a", nil); r.Code == 200 {
 		t.Errorf("a stranger reads the chat: %s", r)
 	}

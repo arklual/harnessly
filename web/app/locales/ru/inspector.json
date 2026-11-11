@@ -121,6 +121,7 @@
   "inspector.changesTab.headActive": "Коммиты и правки агента за эту сессию",
   "inspector.changesTab.headIdle": "За эту сессию агент ничего не менял",
   "inspector.changesTab.refresh": "Обновить",
+  "inspector.changesTab.openReview": "Открыть в «Ревью кода»",
   "inspector.changesTab.noChanges": "Без изменений",
   "inspector.changesTab.workHead": "Работа чата и его подчатов",
   "inspector.changesTab.delegated": "подчат",
