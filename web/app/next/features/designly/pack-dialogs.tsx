@@ -215,7 +215,9 @@ const Plan = ({ plan, future }: { plan: IPackPlan; future: boolean }) => {
 export const PackImportDialog = ({ state, onImport, onClose, onOpen }: IImportDialogProps) => {
   const shown = usePresence(state, EXIT_MS).value;
   const busy =
-    shown?.at === IMPORT_STEP.sending || shown?.at === IMPORT_STEP.checking || shown?.at === IMPORT_STEP.importing;
+    shown?.at === IMPORT_STEP.sending ||
+    shown?.at === IMPORT_STEP.checking ||
+    shown?.at === IMPORT_STEP.importing;
   return (
     <Modal
       open={state !== null}
@@ -320,7 +322,7 @@ export const usePackImport = (
   };
 
   const install = async () => {
-    if (state?.at !== IMPORT_STEP.review) return;
+    if (machine === null || state?.at !== IMPORT_STEP.review) return;
     const { upload, plan } = state;
     setState({ at: IMPORT_STEP.importing, plan });
     try {
@@ -351,7 +353,12 @@ export const usePackImport = (
           if (f) void check(f);
         }}
       />
-      <PackImportDialog state={state} onImport={() => void install()} onClose={() => setState(null)} onOpen={onOpen} />
+      <PackImportDialog
+        state={state}
+        onImport={() => void install()}
+        onClose={() => setState(null)}
+        onOpen={onOpen}
+      />
     </>
   );
   return { pick: () => input.current?.click(), dialog };

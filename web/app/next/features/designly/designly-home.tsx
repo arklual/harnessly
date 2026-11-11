@@ -21,7 +21,6 @@ import { Menu } from '@base-ui/react/menu';
 import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
 import LibraryBar from '@/next/features/designly/library-bar';
 import { usePackExport, usePackImport } from '@/next/features/designly/pack-dialogs';
-import type { MachineId } from '@/next/protocol/v2';
 import {
   Crumbs,
   FolderDeleteDialog,
@@ -1074,7 +1073,11 @@ const DesignlyHome = ({
   });
   const moveOne = useStableFn((card: IDesignCard) => setMoving([card.id]));
   const packOut = usePackExport(pack?.machine ?? null);
-  const packIn = usePackImport(pack?.machine ?? null, () => pack?.onImported(), (id) => open(id));
+  const packIn = usePackImport(
+    pack?.machine ?? null,
+    () => pack?.onImported(),
+    (id) => open(id),
+  );
   const transferOne = useStableFn((card: IDesignCard) => packOut.start([card.id]));
   const deleteOne = useStableFn((card: IDesignCard) => void deleteIds([card.id]).catch(() => undefined));
   const dropped = (ids: string[], target: string) => {
