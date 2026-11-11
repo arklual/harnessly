@@ -357,6 +357,14 @@ func TestAppsAnswersAreKeptOnlyWhenReady(t *testing.T) {
 		s.apps.last[id] = e
 	}
 	s.apps.mu.Unlock()
+	// An older answer is shown at once, and read again behind; the read that fails drops it.
+	if a := appOf(t, s.Apps(context.Background()), wire.AppTracker); a.State != wire.AppReady {
+		t.Fatalf("the kept answer is shown while it is read again: %+v", a)
+	}
+	for _, id := range wire.AppIDs {
+		s.apps.locks[id].Lock() // the reads behind are over
+		s.apps.locks[id].Unlock()
+	}
 	if a := appOf(t, s.Apps(context.Background()), wire.AppTracker); a.State != wire.AppFailed {
 		t.Fatalf("%+v", a)
 	}

@@ -17,10 +17,11 @@ import {
   type IAppLayout,
 } from '@/next/features/app-main/placement';
 import ReviewHome, { type THomeFeed } from '@/next/features/review/app/review-home';
+import type { IGithubList } from '@/next/features/review/app/home';
 import { loadGithubPulls } from '@/next/legacy/code-review-api';
 import { MrStage, WorkStage } from '@/next/legacy/review-stages';
 import { hub } from '@/next/core/realtime/hub';
-import type { ConvId, MachineId } from '@/next/protocol/v2';
+import type { AppFeed, ConvId, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE, routePath } from '@/next/routes/routes';
 import { hasFeature } from '@/next/stores/machines';
 import { useConversation, useConversationList } from '@/next/stores/conversations';
@@ -43,31 +44,50 @@ const firstLayout = (): IAppLayout =>
 
 // ── the start ──
 
+type TGitlabRead = { k: 'loading' } | { k: 'failed'; text: string } | { k: 'done'; app: AppFeed | null };
+type TGithubRead = { k: 'loading' } | { k: 'done'; list: IGithubList };
+
+const READING = { gitlab: { k: 'loading' }, github: { k: 'loading' } } as const;
+
+/** The start's lists as far as they are read: whichever source answers first is shown, the other joins it. */
+const homeFeedOf = (gitlab: TGitlabRead, github: TGithubRead): THomeFeed => {
+  const list = github.k === 'done' ? github.list : null;
+  if (gitlab.k === 'done') return { k: 'ready', gitlab: gitlab.app, github: list, waiting: github.k === 'loading' };
+  if (list?.state === 'ready') return { k: 'ready', gitlab: null, github: list, waiting: gitlab.k === 'loading' };
+  if (gitlab.k === 'failed' && github.k === 'done') return { k: 'failed', text: gitlab.text };
+  return { k: 'loading' };
+};
+
 const useHomeFeed = (machine: MachineId) => {
   const supported = hasFeature(machine, 'apps-hub');
-  const [feed, setFeed] = useState<THomeFeed>(() =>
-    supported ? { k: 'loading' } : { k: 'ready', gitlab: null, github: null },
-  );
+  const [reads, setReads] = useState<{ gitlab: TGitlabRead; github: TGithubRead }>(READING);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!supported) return;
     let live = true;
-    // GitHub's pull requests come beside GitLab's; a GitHub that does not answer leaves GitLab's lists as they are.
-    void Promise.all([loadApps(machine), loadGithubPulls()]).then(([res, github]) => {
+    // GitLab and GitHub are read apart: a slow or silent one does not hold the other's lists back.
+    void loadApps(machine, ['gitlab']).then((res) => {
       if (!live) return;
-      if ('ok' in res)
-        setFeed({ k: 'ready', gitlab: res.value.apps.find((a) => a.id === 'gitlab') ?? null, github });
-      else if (github.state === 'ready') setFeed({ k: 'ready', gitlab: null, github });
-      else setFeed({ k: 'failed', text: pageText(res) });
+      const gitlab: TGitlabRead =
+        'ok' in res
+          ? { k: 'done', app: res.value.apps.find((a) => a.id === 'gitlab') ?? null }
+          : { k: 'failed', text: pageText(res) };
+      setReads((was) => ({ ...was, gitlab }));
+    });
+    void loadGithubPulls().then((list) => {
+      if (live) setReads((was) => ({ ...was, github: { k: 'done', list } }));
     });
     return () => {
       live = false;
     };
   }, [machine, supported, attempt]);
   const retry = useCallback(() => {
-    setFeed({ k: 'loading' });
+    setReads(READING);
     setAttempt((n) => n + 1);
   }, []);
+  const feed: THomeFeed = supported
+    ? homeFeedOf(reads.gitlab, reads.github)
+    : { k: 'ready', gitlab: null, github: null, waiting: false };
   return { feed, retry };
 };
 

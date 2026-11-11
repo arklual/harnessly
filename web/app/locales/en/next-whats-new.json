@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-11za.reviewFaster.title": "Code review opens faster",
+  "next.whatsNew.2026-11-11za.reviewFaster.text": "The review start no longer waits for the tracker: GitLab merge requests and GitHub pull requests appear as each answers, and on a return the lists show at once and refresh in the background.",
   "next.whatsNew.2026-11-11z.reviewInPane.title": "Merge requests in the chat pane use Code review",
   "next.whatsNew.2026-11-11z.reviewInPane.text": "A merge request or pull request link in a chat opens in the right pane with the same view as Code review: file tree, diff, discussions and replies in your name. In a narrow pane the tree folds and the diff takes one column; «Open in Code review» shows it on the whole screen.",
   "next.whatsNew.2026-11-11y.reviewGithub.title": "Review GitHub pull requests",

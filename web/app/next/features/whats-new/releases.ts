@@ -13,6 +13,10 @@ export interface IRelease {
 
 export const RELEASES = [
   {
+    id: '2026-11-11za',
+    items: [{ key: 'reviewFaster', icon: 'zap' }],
+  },
+  {
     id: '2026-11-11z',
     items: [{ key: 'reviewInPane', icon: 'git-compare' }],
   },

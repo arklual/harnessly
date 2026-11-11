@@ -546,8 +546,8 @@ const ReviewAppGallery = () => {
         return { state: 'failed', reason: 'unreachable', host: 'github.com', rows: [] };
       return null;
     })();
-    if (view === 'nogitlab') return { k: 'ready', gitlab: null, github };
-    return { k: 'ready', gitlab: GITLAB, github };
+    if (view === 'nogitlab') return { k: 'ready', gitlab: null, github, waiting: false };
+    return { k: 'ready', gitlab: GITLAB, github, waiting: false };
   })();
   const home = view === 'home' || view === 'loading' || view === 'offline' || view === 'nogitlab';
 

@@ -1529,6 +1529,14 @@ func TestAppsPage(t *testing.T) {
 			}
 		}
 	}
+	// One app alone: the review start reads GitLab without waiting for the tracker; an unknown app is refused.
+	var one wire.AppsFeed
+	if code := g.do("GET", "/api/v2/apps?app=gitlab", nil, &one); code != 200 || len(one.Apps) != 1 || one.Apps[0].ID != wire.AppGitLab {
+		t.Fatalf("apps of gitlab: %d %+v", code, one)
+	}
+	if code := g.do("GET", "/api/v2/apps?app=nope", nil, nil); code == 200 {
+		t.Fatalf("an unknown app: %d", code)
+	}
 	if code := g.do("POST", "/api/v2/apps", nil, nil); code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST apps: %d", code)
 	}
