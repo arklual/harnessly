@@ -33,6 +33,8 @@ export interface IConnectFormProps {
   onConnect: (input: IConnectInput) => Promise<string | null>;
   /** An address to find at once (from «Подключить свой GitLab» of the review): the card asks for the token straight. */
   start?: string;
+  /** An address only shown in the field: it came from outside the page (a link) and is found by «Найти». */
+  prefill?: string;
 }
 
 /** The values a method takes, from what was typed: its own fields only, trimmed. */
@@ -116,8 +118,8 @@ const FieldInput = ({ field, value, disabled, invalid, focus, onChange, onSubmit
   );
 };
 
-const ConnectForm = ({ onDetect, onConnect, start }: IConnectFormProps) => {
-  const [url, setUrl] = useState(start ?? '');
+const ConnectForm = ({ onDetect, onConnect, start, prefill }: IConnectFormProps) => {
+  const [url, setUrl] = useState(start ?? prefill ?? '');
   const [detection, setDetection] = useState<IDetection | null>(null);
   const [methodId, setMethodId] = useState('');
   const [values, setValues] = useState<Record<string, string>>({});

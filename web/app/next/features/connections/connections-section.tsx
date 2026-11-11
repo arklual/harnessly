@@ -319,6 +319,12 @@ const RowsSkeleton = () => (
   </Delayed>
 );
 
+/** The same address, whatever its trailing slash and letter case of the host. */
+const sameHost = (a: string, b: string): boolean => {
+  const plain = (value: string) => value.trim().replace(/\/+$/, '').toLowerCase();
+  return plain(a) === plain(b);
+};
+
 const ConnectionsSection = ({
   connections,
   failed = null,
@@ -340,6 +346,10 @@ const ConnectionsSection = ({
       </Group>
     );
   const empty = connections.length === 0;
+  // The address of the page's link is found by itself only when it is a code host of the deployment (what the review's
+  // «Подключить свой» sends). Any other one is a stranger's choice: it is shown in the field and waits for «Найти».
+  const known = start !== undefined && connections.some((conn) => conn.env && sameHost(conn.baseUrl, start));
+  const linked = known ? start : undefined;
   return (
     <>
       {rows.length > 0 && (
@@ -358,7 +368,12 @@ const ConnectionsSection = ({
       )}
       <Group title={empty ? undefined : t('next.connections.add')} foot={t('next.connections.foot')}>
         {empty && <p className="hx-conn-empty">{t('next.connections.empty')}</p>}
-        <ConnectForm onDetect={onDetect} onConnect={onConnect} start={own ?? start} />
+        <ConnectForm
+          onDetect={onDetect}
+          onConnect={onConnect}
+          start={own ?? linked}
+          prefill={known ? undefined : start}
+        />
       </Group>
     </>
   );
