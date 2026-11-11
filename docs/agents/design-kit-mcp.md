@@ -27,6 +27,10 @@ installed one by default; `draft` for the kit's draft) and `theme` (the first by
 What a call may read is what the person may open: an installed version, as the kit store lists it; the draft only when
 its project is open to the person. A version the store does not list is not there for the tools either.
 
+A kit that extends another (see «A kit on a kit» in design-kits.md) answers as assembled: every inherited token,
+component and template has `from` (`acme-ui@1.0.0`), a replacing component `overrides`, and an inherited component's
+`call` uses the base's namespace. The index marks inherited components `←acme-ui`.
+
 ## `kit_list`
 
 No arguments. `draft: true` marks a kit whose draft the person may read; `canvas: false` a kit of boards only (older),

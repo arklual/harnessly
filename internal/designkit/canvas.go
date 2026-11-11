@@ -57,6 +57,8 @@ type ColorToken struct {
 	Usage  string            `json:"usage,omitempty"`
 	// Var is the CSS variable the token is published as, when tokens.json says (token.var).
 	Var string `json:"var,omitempty"`
+	// From is the kit this token is inherited from («id@version»), "" for the kit's own.
+	From string `json:"from,omitempty"`
 }
 
 // TypeStyle is a text style of the foundation.
@@ -85,6 +87,7 @@ type PlainToken struct {
 	Value string `json:"value"`
 	Usage string `json:"usage,omitempty"`
 	Var   string `json:"var,omitempty"`
+	From  string `json:"from,omitempty"`
 }
 
 // Prop is a property of a component.
@@ -128,6 +131,12 @@ type Component struct {
 	Preset     *Preset `json:"preset,omitempty"`
 	Status     string  `json:"status,omitempty"`
 	ReplacedBy string  `json:"replacedBy,omitempty"`
+	// From is the base kit the component is inherited from («id@version»), "" for the kit's own; Overrides the base
+	// one this component replaces. Ns is the namespace to call an inherited component by when it is not the kit's own.
+	From      string `json:"from,omitempty"`
+	Overrides string `json:"overrides,omitempty"`
+	Ns        string `json:"ns,omitempty"`
+	src       *fileSrc
 }
 
 // Code says where a component is imported from in a consuming project.
@@ -212,6 +221,7 @@ type TemplateLayout struct {
 	Cell int `json:"cell"`
 	// Address is how a deck takes the layout (`<kit>/<theme>/<layout>`), "" when the theme does not ship its board.
 	Address string `json:"address,omitempty"`
+	src     *fileSrc
 }
 
 // TemplateSection is a section of a template.
@@ -238,6 +248,8 @@ type Template struct {
 	Description string            `json:"description,omitempty"`
 	Sections    []TemplateSection `json:"sections"`
 	Atlas       *Atlas            `json:"atlas,omitempty"`
+	// From is the base kit the template is inherited from, "" for the kit's own.
+	From string `json:"from,omitempty"`
 }
 
 // Canvas is a theme of an installed kit version as the kit screen draws it.
@@ -266,6 +278,12 @@ type Canvas struct {
 	Templates  []Template       `json:"templates"`
 	Index      []IndexEntry     `json:"index"`
 	PreparedAt int64            `json:"preparedAt"`
+	// Extends is the kit's link to its base (extends.go): the spec, the version it resolved to or why it did not.
+	Extends *ExtendsInfo `json:"extends,omitempty"`
+	// Bases are the kits this one is built on, the outermost first; their files load before the kit's own.
+	Bases []Base `json:"bases,omitempty"`
+	// RootNs is the namespace of Root when it is inherited from another namespace.
+	RootNs string `json:"rootNs,omitempty"`
 }
 
 // kitTheme is a theme as kit.json names it.
@@ -389,6 +407,10 @@ func (m *rawManifest) hasCanvas() bool {
 // ReadCanvas reads a theme of an installed version ("" is its first theme) as the kit screen draws it, without the
 // prepared atlases (Prepare adds them).
 func ReadCanvas(dir, id, version, theme string) (*Canvas, error) {
+	return readCanvas(dir, id, version, theme, nil)
+}
+
+func readCanvas(dir, id, version, theme string, stack []string) (*Canvas, error) {
 	themes := Themes(dir, id, version)
 	if len(themes) == 0 {
 		return nil, ErrNoCanvas
@@ -441,6 +463,7 @@ func ReadCanvas(dir, id, version, theme string) (*Canvas, error) {
 	readComponents(c, &m)
 	readAssets(c, &m)
 	readTemplates(c, &m, dir, id, version)
+	inherit(dir, c, raw, stack)
 	readSections(c, &m)
 	c.Index = buildIndex(c)
 	return c, nil

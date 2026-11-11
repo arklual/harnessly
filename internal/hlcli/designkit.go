@@ -528,12 +528,12 @@ func (c *cli) kitCheck(opt kitOptions, pos []string) error {
 	if len(pos) != 1 {
 		return usageErr("design kit check takes one folder: harnessly design kit check ./dist/kit")
 	}
-	rep, err := designkit.Check(pos[0])
+	rep, err := designkit.CheckIn(pos[0], opt.dir)
 	if err != nil {
 		return fail("%v", err)
 	}
 	if opt.render && rep.Errors() == 0 {
-		items, err := design.RenderKit(pos[0], design.KitRenderOptions{Only: onlySet(opt.only)})
+		items, err := design.RenderKit(pos[0], design.KitRenderOptions{Only: onlySet(opt.only), KitsDir: opt.dir})
 		if err != nil {
 			return fail("render: %v", err)
 		}
@@ -566,7 +566,7 @@ func (c *cli) kitRender(opt kitOptions, pos []string) error {
 	if len(pos) != 1 {
 		return usageErr("design kit render takes one folder: harnessly design kit render ./dist/kit --shots")
 	}
-	items, err := design.RenderKit(pos[0], design.KitRenderOptions{Shots: opt.shots, Only: onlySet(opt.only)})
+	items, err := design.RenderKit(pos[0], design.KitRenderOptions{Shots: opt.shots, Only: onlySet(opt.only), KitsDir: opt.dir})
 	if err != nil {
 		return fail("%v", err)
 	}

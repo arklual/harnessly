@@ -117,6 +117,9 @@ func indexWith(c *Canvas, descMax int) IndexView {
 			if n := parts[k.ID]; n > 0 {
 				item += fmt.Sprintf(" +%d", n)
 			}
+			if k.From != "" {
+				item += " ←" + strings.SplitN(k.From, "@", 2)[0]
+			}
 			if d := clip(oneLine(k.Description), descMax); d != "" {
 				item += " — " + d
 			}
@@ -185,6 +188,9 @@ type ComponentView struct {
 	Keywords    []string `json:"keywords,omitempty"`
 	Status      string   `json:"status,omitempty"`
 	ReplacedBy  string   `json:"replacedBy,omitempty"`
+	// From is the base kit the component is inherited from («id@version»); Overrides the base one it replaces.
+	From      string `json:"from,omitempty"`
+	Overrides string `json:"overrides,omitempty"`
 	// Part is the parent's id for a piece of a compound component, «provider» for a provider.
 	Part string `json:"part,omitempty"`
 	// Props are all of them; Required and Optional are their names, so the minimum call is clear at a glance.
@@ -362,7 +368,7 @@ func ComponentOf(dir string, c *Canvas, name string) *ComponentView {
 		}
 	}
 	v := &ComponentView{Schema: ViewSchema, Kit: c.Kit, Version: c.Version, Theme: c.Theme, ID: k.ID, Name: k.Name, Group: group,
-		Description: k.Description, Keywords: k.Keywords, Status: k.Status, ReplacedBy: k.ReplacedBy, Part: k.Part, Props: k.Props,
+		Description: k.Description, Keywords: k.Keywords, Status: k.Status, ReplacedBy: k.ReplacedBy, From: k.From, Overrides: k.Overrides, Part: k.Part, Props: k.Props,
 		Variants: k.Variants, Sample: k.Sample, Code: k.Code, Preset: k.Preset, Required: []string{}, Optional: []string{}}
 	for _, p := range k.Props {
 		if p.Required {
@@ -400,7 +406,7 @@ func ComponentOf(dir string, c *Canvas, name string) *ComponentView {
 		v.Sample = sample
 		v.SampleJSX = JSX(k.ID, sample)
 	}
-	v.Call = XImport(c.Namespace, k.ID, v.Sample)
+	v.Call = XImport(c.NamespaceOf(k), k.ID, v.Sample)
 	for _, g := range c.Groups {
 		for _, x := range g.Components {
 			if x.Part == k.ID {
@@ -411,7 +417,7 @@ func ComponentOf(dir string, c *Canvas, name string) *ComponentView {
 			}
 		}
 	}
-	if raw, err := readThemeFile(dir, c.Kit, c.Version, c.Base, CardPath(src.ID)); err == nil {
+	if raw, err := c.readFrom(dir, src.src, CardPath(src.ID)); err == nil {
 		v.Card = ParseCard(string(raw))
 	}
 	v.UsedWith = usedWith(dir, c, k)
@@ -437,14 +443,14 @@ func usedWith(dir string, c *Canvas, k *Component) UsedWith {
 		}
 	}
 	sort.Strings(u.Components)
-	needle := c.Namespace + "." + k.ID
+	needle := c.NamespaceOf(k) + "." + k.ID
 	for _, t := range c.Templates {
 		for _, s := range t.Sections {
 			for _, l := range s.Layouts {
 				if l.Board == "" {
 					continue
 				}
-				raw, err := readThemeFile(dir, c.Kit, c.Version, c.Base, l.Board)
+				raw, err := c.readFrom(dir, l.src, l.Board)
 				if err != nil {
 					continue
 				}
@@ -601,6 +607,8 @@ type SearchHit struct {
 	Path  string `json:"path,omitempty"`
 	// Ref is what the next tool takes: a component's id (kit_component), a layout's id (kit_template).
 	Ref string `json:"ref,omitempty"`
+	// From is the base kit the node comes from, "" for the kit's own.
+	From string `json:"from,omitempty"`
 }
 
 // SearchView is the answer to a query.
@@ -617,7 +625,7 @@ type SearchView struct {
 func SearchOf(c *Canvas, query string, limit int) SearchView {
 	v := SearchView{Schema: ViewSchema, Kit: c.Kit, Version: c.Version, Theme: c.Theme, Query: query, Results: []SearchHit{}}
 	for _, e := range Search(c.Index, query, limit) {
-		h := SearchHit{Node: e.Node, Kind: e.Kind, Title: e.Title, Path: e.Path}
+		h := SearchHit{Node: e.Node, Kind: e.Kind, Title: e.Title, Path: e.Path, From: e.From}
 		switch e.Kind {
 		case KindComponent:
 			h.Ref = strings.TrimPrefix(e.Node, "component:")
@@ -638,6 +646,8 @@ type TokenView struct {
 	Value  string            `json:"value,omitempty"`
 	Values map[string]string `json:"values,omitempty"`
 	Usage  string            `json:"usage,omitempty"`
+	// From is the base kit the token is inherited from.
+	From string `json:"from,omitempty"`
 }
 
 // TokensView is the foundation of a theme by family: color, type, then radius, spacing… as the kit names them.
@@ -667,7 +677,7 @@ func TokensOf(c *Canvas, group string) TokensView {
 	want := func(g string) bool { return group == "" || group == g }
 	if want("color") {
 		for _, t := range c.Colors {
-			tv := TokenView{Name: t.Name, Var: cssVar(t.Var, t.Name), Usage: t.Usage}
+			tv := TokenView{Name: t.Name, Var: cssVar(t.Var, t.Name), Usage: t.Usage, From: t.From}
 			if len(t.Values) == 1 && t.Values[""] != "" {
 				tv.Value = t.Values[""]
 			} else {
@@ -684,7 +694,7 @@ func TokensOf(c *Canvas, group string) TokensView {
 	}
 	for _, t := range c.Tokens {
 		if want(t.Kind) {
-			v.Groups[t.Kind] = append(v.Groups[t.Kind], TokenView{Name: t.Name, Var: cssVar(t.Var, t.Name), Value: t.Value, Usage: t.Usage})
+			v.Groups[t.Kind] = append(v.Groups[t.Kind], TokenView{Name: t.Name, Var: cssVar(t.Var, t.Name), Value: t.Value, Usage: t.Usage, From: t.From})
 		}
 	}
 	return v
@@ -798,7 +808,7 @@ func TemplateOf(dir string, c *Canvas, id string) *TemplateView {
 				v := &TemplateView{Schema: ViewSchema, Kit: c.Kit, Version: c.Version, Theme: c.Theme, Template: t.ID, ID: l.ID, Name: l.Name,
 					Kind: t.Kind, Aspect: t.Aspect, Purpose: l.Purpose, Slots: l.Slots, Props: l.Props, Address: l.Address, Board: l.Board}
 				if l.Board != "" {
-					if raw, err := readThemeFile(dir, c.Kit, c.Version, c.Base, l.Board); err == nil {
+					if raw, err := c.readFrom(dir, l.src, l.Board); err == nil {
 						if len(raw) <= MaxTemplateSource {
 							v.Source = string(raw)
 						} else {

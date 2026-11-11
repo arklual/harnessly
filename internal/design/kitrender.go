@@ -37,6 +37,8 @@ type KitRenderOptions struct {
 	Chrome string
 	// Tabs is how many pages draw at once (4 when 0).
 	Tabs int
+	// KitsDir is the folder of installed kits a kit that extends another finds its base in; "" for none.
+	KitsDir string
 }
 
 // KitRenderItem is how one component or layout rendered.
@@ -126,6 +128,16 @@ func RenderKit(folder string, opt KitRenderOptions) ([]KitRenderItem, error) {
 	}
 	if err := os.Symlink(abs, filepath.Join(kits, id, version)); err != nil {
 		return nil, err
+	}
+	// The kits it may extend are there too, as they are installed.
+	if opt.KitsDir != "" {
+		if others, err := os.ReadDir(opt.KitsDir); err == nil {
+			for _, e := range others {
+				if e.IsDir() && e.Name() != id && designkit.ValidID(e.Name()) {
+					_ = os.Symlink(filepath.Join(opt.KitsDir, e.Name()), filepath.Join(kits, e.Name()))
+				}
+			}
+		}
 	}
 	l := New(Config{LibraryDir: filepath.Join(work, "library"), DataDir: filepath.Join(work, "data"), KitsDir: kits,
 		Chrome: opt.Chrome, Texts: Texts{Tag: "harnessly-kit", CLI: "harnessly"}})
