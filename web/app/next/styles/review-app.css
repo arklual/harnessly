@@ -1076,3 +1076,116 @@ button.hx-rvapp__thread:hover {
     transition: none;
   }
 }
+
+/* ── the agent's analysis of a comment or a discussion: seen by the person only ── */
+.hx-rvai {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-2);
+  margin-top: var(--hx-space-2);
+  padding: var(--hx-space-2) var(--hx-space-3) var(--hx-space-3);
+  border: 1px dashed color-mix(in oklab, var(--hx-accent) 50%, transparent);
+  border-radius: var(--hx-radius-md);
+  background: color-mix(in oklab, var(--hx-accent) 5%, transparent);
+  animation: hx-rvnote-in var(--hx-dur-sm) var(--hx-ease-out);
+  transition:
+    opacity var(--hx-dur-sm) var(--hx-ease-out),
+    transform var(--hx-dur-sm) var(--hx-ease-out);
+}
+.hx-rvai[data-state='closing'] {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+.hx-rvai__head {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+  min-height: 24px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-rvai__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hx-space-1);
+  color: var(--hx-accent);
+  font-size: var(--hx-text-sm);
+  font-weight: var(--hx-weight-medium);
+  white-space: nowrap;
+}
+.hx-rvai__only {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--hx-space-1);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hx-rvai__p {
+  margin: 0;
+  color: var(--hx-fg-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.hx-rvai__p b {
+  font-weight: var(--hx-weight-medium);
+}
+.hx-rvai__sum {
+  padding-top: var(--hx-space-2);
+  border-top: 1px solid color-mix(in oklab, var(--hx-accent) 18%, transparent);
+}
+.hx-rvai__sk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-2);
+}
+.hx-rvai__line {
+  height: 12px;
+  border-radius: var(--hx-radius-sm);
+}
+.hx-rvai__line[data-w='90'] {
+  width: 90%;
+}
+.hx-rvai__line[data-w='75'] {
+  width: 75%;
+}
+.hx-rvai__line[data-w='45'] {
+  width: 45%;
+}
+.hx-rvai__failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hx-space-2);
+}
+.hx-rvai__reply {
+  padding: var(--hx-space-2) var(--hx-space-3);
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-radius-sm);
+  background: var(--hx-bg-raised);
+}
+.hx-rvai__rl {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 26px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-rvai__rl > span {
+  margin-right: auto;
+}
+.hx-rvai__text {
+  margin: 2px 0 0;
+  color: var(--hx-fg-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-rvai {
+    animation: none;
+    transition: none;
+  }
+}

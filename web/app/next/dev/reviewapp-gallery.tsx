@@ -316,6 +316,7 @@ const MR_REVIEW: IMrReview = {
 
 /** A merge request's review kept in the page: GitLab's answers are made up. */
 const useGalleryMr = (personal: boolean): IMrContext => {
+  const [inField, setInField] = useState<ReadonlySet<string>>(() => new Set());
   const [review, setReview] = useState<IMrReview>(MR_REVIEW);
   const act = async (a: IMrAct) => {
     setReview((r) => {
@@ -371,8 +372,53 @@ const useGalleryMr = (personal: boolean): IMrContext => {
     writable: personal,
     onConnect: () => {},
     ask: () => {},
+    where: 'https://gitlab.example.com/core/app/-/merge_requests/318',
+    analyze: galleryAnalyze,
+    quoted: { has: (id) => inField.has(id), toggle: (id) => setInField((s) => toggled(s, id)) },
   };
 };
+
+const toggled = (set: ReadonlySet<string>, id: string): ReadonlySet<string> => {
+  const next = new Set(set);
+  if (!next.delete(id)) next.add(id);
+  return next;
+};
+
+/** The agent's analysis, made up: it answers after a moment, as a side chat would. */
+const galleryAnalyze = (question: string, signal: AbortSignal): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const one = question.includes('{"why"');
+    const block = one
+      ? {
+          why: 'Прав в общем случае: поиск линейный. Но он идёт по записям одного чата — их единицы, у самого «широкого» чата за неделю было 7.',
+          replies: [
+            'Кирилл, ищем только в записях одного чата — их единицы, map сейчас не окупится. Зафиксируем допущение комментарием и тестом на 50 записей.',
+            'Записей на чат единицы — оставляем линейный поиск, допишем тест на 50.',
+          ],
+        }
+      : {
+          points: [
+            {
+              who: 'Кирилл Нек',
+              why: 'Подчаты второго уровня действительно не попадут: обход только прямых детей.',
+            },
+            { who: 'Рома Ершов', why: 'Обещал рекурсию — в MR её пока нет.' },
+          ],
+          sum: 'Блокер одобрения: без обхода внуков вкладка теряет работу подчатов.',
+          replies: [
+            'Рома, жду рекурсию и тест на внуков — тогда одобрю.',
+            'Без обхода внуков не одобряю: это требование спеки.',
+          ],
+        };
+    const timer = window.setTimeout(
+      () => resolve(`\`\`\`review-analysis\n${JSON.stringify(block)}\n\`\`\``),
+      1200,
+    );
+    signal.addEventListener('abort', () => {
+      window.clearTimeout(timer);
+      reject(new Error('aborted'));
+    });
+  });
 
 const first = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
 

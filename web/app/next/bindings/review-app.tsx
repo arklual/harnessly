@@ -146,7 +146,7 @@ const ReviewAppPage = ({ machine: screen, url, chat, wt, onOpenDrawer }: IReview
   if (!url && !conv) return <Home machine={machine} onOpenDrawer={onOpenDrawer} />;
 
   const stage = url ? (
-    <MrStage url={url} ask={ask} send={send} chat={onChat ? conv : null} />
+    <MrStage url={url} ask={ask} send={send} chat={onChat ? conv : null} machine={machine} />
   ) : (
     conv && <WorkStage machine={machine} chat={conv} wt={wt} />
   );

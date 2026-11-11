@@ -69,8 +69,11 @@ export const useMrContext = (
   mr: IMrReviewApi,
   onConnect: () => void,
   ask?: (text: string) => void,
-): IMrContext | null =>
-  useMemo(
+  agent?: Pick<IMrContext, 'analyze' | 'quoted'>,
+): IMrContext | null => {
+  const analyze = agent?.analyze;
+  const quoted = agent?.quoted;
+  return useMemo(
     () =>
       mr.state.k === 'ready'
         ? {
@@ -78,8 +81,12 @@ export const useMrContext = (
             review: mr.state.review,
             writable: mr.state.connection.personal,
             onConnect,
+            where: mr.url,
             ...(ask ? { ask } : {}),
+            ...(analyze ? { analyze } : {}),
+            ...(quoted ? { quoted } : {}),
           }
         : null,
-    [mr, onConnect, ask],
+    [mr, onConnect, ask, analyze, quoted],
   );
+};

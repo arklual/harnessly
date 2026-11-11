@@ -3,7 +3,7 @@
 // review or at once; lines picked by the numbers get a draft note of the review. The panel lists the discussions and
 // sends the review, approves and takes the draft mark off. Every write goes through the person's own GitLab
 // connection; without one the actions give way to «Подключить».
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   draftAt,
@@ -28,6 +28,7 @@ import {
   type IPick,
 } from '@/next/features/review/app/review-notes';
 import type { IMrReviewApi } from '@/next/features/review/app/use-mr-review';
+import { AnalysisBox } from '@/next/features/review/app/analysis-box';
 import { linesOf } from '@/next/features/review/app/notes';
 import { LINE_SIDE, type IFileContent, type IReviewFile, type TLineSide } from '@/next/features/review/model';
 import { Button, RoundButton } from '@/next/ui/button';
@@ -59,6 +60,18 @@ export interface IMrContext {
   onConnect: () => void;
   /** Asks the agent about lines; none where no agent can be asked. */
   ask?: (text: string) => void;
+  /** The agent beside weighs a comment or a discussion in its side chat (seen by the person only) and resolves with
+   *  its whole answer; none without a chat beside. */
+  analyze?: (question: string, signal: AbortSignal) => Promise<string>;
+  /** A comment put into the agent's field as a quote, or taken out of it again; none without a chat beside. */
+  quoted?: IQuoted;
+  /** The change's link, for what the agent is asked. */
+  where?: string;
+}
+
+export interface IQuoted {
+  has: (id: string) => boolean;
+  toggle: (id: string, text: string, note: string) => void;
 }
 
 /** Runs an act with its busy state; a refusal is said in a toast. */
@@ -94,9 +107,13 @@ interface INoteRowProps {
   /** Saves a new text; none for a note the person may not change. */
   onSave?: (text: string) => Promise<boolean>;
   onDelete?: () => Promise<boolean>;
+  /** More tools on hover (a colleague's comment: «Разобрать», «Отправить агенту»). */
+  tools?: ReactNode;
+  /** Under the note (its analysis). */
+  below?: ReactNode;
 }
 
-const NoteRow = ({ who, label, body, onSave, onDelete }: INoteRowProps) => {
+const NoteRow = ({ who, label, body, onSave, onDelete, tools, below }: INoteRowProps) => {
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const save = async () => {
@@ -114,8 +131,9 @@ const NoteRow = ({ who, label, body, onSave, onDelete }: INoteRowProps) => {
           <span className="hx-rvnote__who">{who}</span>
           {label && ` · ${label}`}
         </span>
-        {editing === null && (onSave || onDelete) && (
+        {editing === null && (onSave || onDelete || tools) && (
           <span className="hx-rvnote__tools">
+            {tools}
             {onSave && (
               <RoundButton
                 icon="pencil"
@@ -177,6 +195,7 @@ const NoteRow = ({ who, label, body, onSave, onDelete }: INoteRowProps) => {
           </div>
         </div>
       )}
+      {below}
     </div>
   );
 };
@@ -188,6 +207,8 @@ const placeLabel = (path: string | undefined, line: number | undefined) =>
   path ? `${path.split('/').at(-1) ?? path}${line ? `:${line}` : ''}` : t('next.reviewApp.mr.general');
 
 // ── a discussion ──
+
+const WHOLE = 'whole' as const;
 
 export const ThreadCard = ({
   thread,
@@ -204,6 +225,65 @@ export const ThreadCard = ({
   const { busy, run } = useAct(ctx);
   const [reply, setReply] = useState<string | null>(null);
   const replies = repliesOf(ctx.review, thread.id);
+  // One analysis open at a time: of a comment (its index) or of the whole discussion.
+  const [analysis, setAnalysis] = useState<number | typeof WHOLE | null>(null);
+  const box = usePresence(analysis, EXIT_MS);
+  const talk = thread.notes.map((n) => ({ who: whoOf(n), body: n.body }));
+  const where = `${ctx.where ?? ''}${thread.path ? ` · ${thread.path}${thread.line ? `:${thread.line}` : ''}` : ''}`;
+  const analyze = ctx.analyze;
+  const boxOf = (key: number | typeof WHOLE) =>
+    analyze && box.value === key ? (
+      <AnalysisBox
+        key={String(key)}
+        notes={talk}
+        index={key === WHOLE ? null : key}
+        where={where}
+        analyze={analyze}
+        onApply={ctx.writable ? (body) => run({ op: MR_ACT.reply, thread: thread.id, body }) : undefined}
+        onConnect={ctx.onConnect}
+        onClose={() => setAnalysis(null)}
+        closing={box.state === 'closing'}
+      />
+    ) : null;
+  const toolsOf = (note: IMrNote, i: number) => {
+    if (note.mine) return undefined;
+    const id = `mr:${thread.id}:${note.id}`;
+    const quoted = ctx.quoted;
+    const inField = quoted?.has(id) ?? false;
+    return (
+      <>
+        {analyze && (
+          <RoundButton
+            icon="sparkles"
+            label={t('next.reviewApp.ai.one')}
+            size="sm"
+            variant="ghost"
+            aria-pressed={analysis === i}
+            onClick={() => setAnalysis(analysis === i ? null : i)}
+          />
+        )}
+        {quoted && (
+          <RoundButton
+            icon="send"
+            label={inField ? t('next.reviewApp.ai.unquote') : t('next.reviewApp.ai.quote')}
+            size="sm"
+            variant="ghost"
+            aria-pressed={inField}
+            onClick={() =>
+              quoted.toggle(
+                id,
+                note.body,
+                t('next.reviewApp.ai.quoteNote', {
+                  who: whoOf(note),
+                  where: placeLabel(thread.path, thread.line),
+                }),
+              )
+            }
+          />
+        )}
+      </>
+    );
+  };
   const answer = async (op: typeof MR_ACT.reply | typeof MR_ACT.draft) => {
     const body = reply?.trim();
     if (!body) return;
@@ -224,13 +304,15 @@ export const ThreadCard = ({
           </span>
         </div>
       )}
-      {thread.notes.map((note) => (
+      {thread.notes.map((note, i) => (
         <NoteRow
           key={note.id}
           ctx={ctx}
           who={whoOf(note)}
           label={note.edited ? t('next.reviewApp.mr.edited') : undefined}
           body={note.body}
+          tools={toolsOf(note, i)}
+          below={boxOf(i)}
           onSave={
             note.mine && ctx.writable
               ? (body) => run({ op: MR_ACT.edit, thread: thread.id, note: note.id, body })
@@ -254,9 +336,35 @@ export const ThreadCard = ({
           onDelete={() => run({ op: MR_ACT.draftDelete, draft: draft.id })}
         />
       ))}
+      {boxOf(WHOLE)}
       {!ctx.writable && <ConnectNote ctx={ctx} />}
+      {!ctx.writable && analyze && (
+        <div className="hx-rvnote__actions">
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="sparkles"
+            aria-pressed={analysis === WHOLE}
+            onClick={() => setAnalysis(analysis === WHOLE ? null : WHOLE)}
+          >
+            {t('next.reviewApp.ai.all')}
+          </Button>
+        </div>
+      )}
       {ctx.writable && reply === null && (
         <div className="hx-rvnote__actions">
+          {analyze && (
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="sparkles"
+              title={t('next.reviewApp.ai.allHint')}
+              aria-pressed={analysis === WHOLE}
+              onClick={() => setAnalysis(analysis === WHOLE ? null : WHOLE)}
+            >
+              {t('next.reviewApp.ai.all')}
+            </Button>
+          )}
           {thread.resolvable && (
             <Button
               size="sm"

@@ -1,6 +1,8 @@
 {
   "next.whatsNew.2026-11-11x.reviewAgent.title": "Review: agent reviewer and your own edits",
   "next.whatsNew.2026-11-11x.reviewAgent.text": "Run review — the agent goes through the diff and puts suggestions at the lines: to draft, Apply or dismiss; on a colleague's MR a change goes as a suggestion into your GitLab draft. In your own work, edit a file right in the review and commit it. ⌘/Ctrl+click on a name shows its definition; Only new lists the files changed since your last review.",
+  "next.whatsNew.2026-11-11x.reviewAnalyze.title": "The agent analyzes discussions",
+  "next.whatsNew.2026-11-11x.reviewAnalyze.text": "On a colleague's comment — Analyze: the agent beside weighs it against the MR's code and drafts your answer (only you see it, nothing goes to GitLab). Another variant, edit, Post answer — it goes to the discussion in your name. Analyze at the foot of a discussion weighs every participant and drafts a common answer. Send to the agent puts the comment into the chat's field.",
   "next.whatsNew.2026-11-11w.reviewMr.title": "Review merge requests right in Code review",
   "next.whatsNew.2026-11-11w.reviewMr.text": "GitLab discussions sit at their lines: reply, edit or delete yours, resolve. Your notes gather into a draft review and go with Submit review; Approve is beside it. For your own branch — Create merge request and Mark as ready. Everything goes only in your name: connect your own GitLab in Connections.",
   "next.whatsNew.2026-11-11v.reviewNotes.title": "Notes for the agent right in Code review",
