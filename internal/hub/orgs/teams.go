@@ -240,8 +240,7 @@ func (s *Service) deleteTeam(w http.ResponseWriter, r *http.Request, tc *tenant.
 	p := tc.Person
 	ctx := r.Context()
 	o := *tc.Org
-	var err error
-	err = s.db.Tx(ctx, func(st store.Store) error {
+	err := s.db.Tx(ctx, func(st store.Store) error {
 		t, chain, err := teamIn(ctx, st, o, r.PathValue("teamId"))
 		if err != nil {
 			return err

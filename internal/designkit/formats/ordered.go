@@ -62,19 +62,6 @@ func (o *ordered) set(k string, v any) {
 	o.vals[k] = raw
 }
 
-func (o *ordered) delete(k string) {
-	if _, has := o.vals[k]; !has {
-		return
-	}
-	delete(o.vals, k)
-	for i, key := range o.keys {
-		if key == k {
-			o.keys = append(o.keys[:i], o.keys[i+1:]...)
-			break
-		}
-	}
-}
-
 func (o *ordered) str(k string) string {
 	var s string
 	_ = json.Unmarshal(o.vals[k], &s)

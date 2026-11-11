@@ -467,10 +467,7 @@ func ImportCSS(src string, opt CSSOptions) (*Tokens, *Report, error) {
 		out.Type = &Type{Families: fontFamilies, Extra: rawMap{}}
 	}
 	if len(modesSeen) > 0 {
-		var th []Mode
-		for _, m := range opt.Modes {
-			th = append(th, m)
-		}
+		th := append([]Mode(nil), opt.Modes...)
 		if len(th) == 0 {
 			th = []Mode{{ID: defaultMode, Name: titleOf(defaultMode)}}
 		}

@@ -83,7 +83,7 @@ func ImportStorybook(source, namespace string) (*StorybookResult, *Report, error
 	manifestFile := ""
 	if file != "" {
 		if looksLikeManifest(file) {
-			manifestFile, indexFile = file, ""
+			manifestFile = file
 			indexFile = find("index.json", "stories.json")
 		}
 	} else {
