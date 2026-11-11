@@ -141,6 +141,37 @@ const PickList = <T,>({ out, empty, onRetry, onSettings, row, order }: IListProp
   return <ul className="hx-rp__list">{items.map(row)}</ul>;
 };
 
+/** A merge request of a list: opens as a change; the project is named when the list is of every project. */
+const MrRow = ({ mr, now, onOpen }: { mr: IPickMr; now: number; onOpen: (picked: IPicked) => void }) => {
+  const link = changeLinkOf(mr.url);
+  return (
+    <li>
+      <button
+        type="button"
+        className="hx-rp__row"
+        disabled={!link}
+        onClick={() =>
+          link &&
+          onOpen({ link, title: changeTitle(link), name: mr.title, source: mr.source, target: mr.target })
+        }
+      >
+        <Icon name="git-pull-request" size="sm" />
+        <span className="hx-rp__main">
+          <span className="hx-rp__title">
+            {mr.draft && <span className="hx-rp__draft">{t('next.review.draft')}</span>}
+            {mr.title}
+          </span>
+          <span className="hx-rp__sub">
+            {mr.project ? `${mr.project}!${mr.iid}` : `!${mr.iid}`} · {mr.source} → {mr.target}
+            {mr.author && ` · ${mr.author}`}
+          </span>
+        </span>
+        <span className="hx-rp__meta">{ago(mr.updated, now)}</span>
+      </button>
+    </li>
+  );
+};
+
 export interface IReviewPickerProps {
   machine: MachineId;
   onOpen: (picked: IPicked) => void;
@@ -308,28 +339,7 @@ const ReviewPicker = ({ machine, onOpen, onSettings, now: pinned }: IReviewPicke
         {...common}
         out={out as PageOutcome<IPickAnswer<IPickMr>> | null}
         empty={t('next.review.noMrs')}
-        row={(mr) => (
-          <li key={mr.iid}>
-            <button
-              type="button"
-              className="hx-rp__row"
-              onClick={() => openUrl(mr.url, { name: mr.title, source: mr.source, target: mr.target })}
-            >
-              <Icon name="git-pull-request" size="sm" />
-              <span className="hx-rp__main">
-                <span className="hx-rp__title">
-                  {mr.draft && <span className="hx-rp__draft">{t('next.review.draft')}</span>}
-                  {mr.title}
-                </span>
-                <span className="hx-rp__sub">
-                  !{mr.iid} · {mr.source} → {mr.target}
-                  {mr.author && ` · ${mr.author}`}
-                </span>
-              </span>
-              <span className="hx-rp__meta">{ago(mr.updated, now)}</span>
-            </button>
-          </li>
-        )}
+        row={(mr) => <MrRow key={mr.iid} mr={mr} now={now} onOpen={onOpen} />}
       />
     );
   };
@@ -379,3 +389,46 @@ const ReviewPicker = ({ machine, onOpen, onSettings, now: pinned }: IReviewPicke
 };
 
 export default ReviewPicker;
+
+export interface IMyChangesProps {
+  machine: MachineId;
+  onOpen: (picked: IPicked) => void;
+  onSettings: () => void;
+  now?: number;
+}
+
+const MINE = { review: MR_FILTER.review, mine: MR_FILTER.mine } as const;
+type TMine = (typeof MINE)[keyof typeof MINE];
+
+/** «GitLab» of the start page: the merge requests waiting for my review and my own, across every project. */
+export const MyChanges = ({ machine, onOpen, onSettings, now: pinned }: IMyChangesProps) => {
+  const [opened] = useState(() => Date.now());
+  const now = pinned ?? opened;
+  const [mode, setMode] = useState<TMine>(MINE.review);
+  const [attempt, setAttempt] = useState(0);
+  const out = useAsked<IPickMr>(
+    mode,
+    () => loadPick(machine, { list: PICK_LIST.mrs, filter: mode }),
+    attempt,
+  );
+  return (
+    <div className="hx-rp">
+      <Segmented
+        label={t('next.review.modes')}
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: MINE.review, label: t('next.review.modeReview') },
+          { value: MINE.mine, label: t('next.review.modeMine') },
+        ]}
+      />
+      <PickList<IPickMr>
+        out={out}
+        empty={t('next.review.noMrs')}
+        onRetry={() => setAttempt((n) => n + 1)}
+        onSettings={onSettings}
+        row={(mr) => <MrRow key={mr.url} mr={mr} now={now} onOpen={onOpen} />}
+      />
+    </div>
+  );
+};

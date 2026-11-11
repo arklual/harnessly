@@ -39,6 +39,8 @@ export interface IPickMr {
   source: string;
   target: string;
   updated: string | null;
+  /** The project's path, for a list across every project; null when the runtime does not say. */
+  project: string | null;
 }
 
 export interface IPickBranch {
@@ -98,6 +100,7 @@ const readMr = (v: unknown): IPickMr | null => {
     source: str(v.source),
     target: str(v.target),
     updated: strOrNull(v.updated),
+    project: typeof v.project === 'string' && v.project !== '' ? v.project : null,
   };
 };
 

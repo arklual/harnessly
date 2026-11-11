@@ -30,6 +30,7 @@ const PANE: IHomePane = {
     },
   ],
   active: 'c',
+  machine: null,
 };
 
 describe('home pane state', () => {

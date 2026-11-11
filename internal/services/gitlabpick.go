@@ -75,7 +75,9 @@ func ValidPick(p PickRequest) string {
 	switch p.List {
 	case PickProjects:
 	case PickMRs, PickBranches, PickCommits:
-		if !validProject(p.Project) {
+		// My merge requests and the ones waiting for my review are listed across every project: no project is named.
+		everywhere := p.List == PickMRs && p.Project == "" && (p.Filter == PickReview || p.Filter == PickMine)
+		if !everywhere && !validProject(p.Project) {
 			return "project"
 		}
 		if p.List == PickMRs && p.Filter != "" && p.Filter != PickOpen && p.Filter != PickReview && p.Filter != PickMine {
@@ -255,7 +257,13 @@ func (s *Service) pickMRs(ctx context.Context, a *access, p PickRequest) ([]any,
 	}
 	var list []gitlabMR
 	path := "/projects/" + files.EncodeURIComponent(p.Project) + "/merge_requests"
-	if err := s.gitlabGet(ctx, a, path, mrQuery(p.Filter, p.Query, me), &list); err != nil {
+	query := mrQuery(p.Filter, p.Query, me)
+	if p.Project == "" {
+		// Across every project the token sees: GitLab's own list of merge requests, any author or reviewer.
+		path = "/merge_requests"
+		query.Set("scope", "all")
+	}
+	if err := s.gitlabGet(ctx, a, path, query, &list); err != nil {
 		return nil, err
 	}
 	out := make([]any, 0, len(list))
@@ -267,9 +275,19 @@ func (s *Service) pickMRs(ctx context.Context, a *access, p PickRequest) ([]any,
 		out = append(out, obj(
 			"iid", mr.IID, "title", pickClip(mr.Title, pickTitleMax), "url", mr.WebURL, "state", mr.State, "draft", mr.Draft,
 			"author", author, "source", mr.SourceBranch, "target", mr.TargetBranch, "updated", iso(mr.UpdatedAt),
+			"project", mrProject(mr.References.Full),
 		))
 	}
 	return out, nil
+}
+
+// mrProject is the project of a merge request's full reference (group/project!12): "" when there is none.
+func mrProject(full string) string {
+	at := strings.LastIndexByte(full, '!')
+	if at <= 0 {
+		return ""
+	}
+	return full[:at]
 }
 
 func derefOr(p *string) any {

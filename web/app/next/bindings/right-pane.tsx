@@ -22,6 +22,7 @@ import { ConsentAsks } from '@/next/features/app-consent/consent-ask';
 import { heldTools, quietTools, toolOfRequest } from '@/next/features/pane/tools-order';
 import { useChatMade } from '@/next/bindings/chat-made';
 import BrowserTab from '@/next/bindings/browser-tab';
+import { isChatPlace, type IPlace } from '@/next/features/pane/place';
 import { deliveredViewOf } from '@/next/features/pane/delivered-kind';
 import { crumbsOf } from '@/next/features/pane/crumbs';
 import { downloadHref, saveFrom } from '@/next/features/pane/download';
@@ -106,8 +107,9 @@ const SubagentView = later(() => import('@/next/features/pane/subagent-view'));
 const MachineTab = later(() => import('@/next/bindings/machine-tab'));
 const DesignlyPane = later(() => import('@/next/bindings/designly-pane'));
 
-/** A design opened beside the chat, full screen: Sinopia Design with this chat; a document of an app's type, its own page. */
-const openDesignFull = async (machine: MachineId, design: string, chat: ConvId) => {
+/** A design opened beside the chat, full screen: Sinopia Design with this chat; a document of an app's type, its own page.
+ *  Without a chat (the start page's pane) the design opens on its own. */
+export const openDesignFull = async (machine: MachineId, design: string, chat?: ConvId) => {
   const docs = await loadKindDocs(machine).catch(() => []);
   goTo(
     docs.some((d) => d.document === design)
@@ -297,7 +299,7 @@ interface IShownFile {
 
 /** The chat's folder: the place on screen is the tab's, so the crumbs survive a switch of tabs. A file opens in the
  *  editor; leaving it with unsaved text asks first. */
-const FilesTab = ({
+export const FilesTab = ({
   conv,
   tab,
   edits,
@@ -306,7 +308,8 @@ const FilesTab = ({
   onOpenBeside,
   tools,
 }: {
-  conv: Conversation;
+  /** The chat, or the machine's own place on the start page (features/pane/place.ts). */
+  conv: IPlace;
   tab: Extract<TTab, { kind: 'files' }>;
   edits: IFileEdits;
   guard: (tabs: readonly string[], run: () => void) => void;
@@ -460,10 +463,14 @@ const FilesTab = ({
         compare={shownCompare}
         onCloseCompare={() => onChange({ ...tab, against: undefined })}
         at={tab.at ?? null}
-        onAsk={(quote, note) => {
-          addQuote(conv.id, quote, note);
-          toast(t('next.editor.asked'), { tone: 'success' });
-        }}
+        onAsk={
+          isChatPlace(conv)
+            ? (quote, note) => {
+                addQuote(conv.id, quote, note);
+                toast(t('next.editor.asked'), { tone: 'success' });
+              }
+            : undefined
+        }
       />
     ) : null;
   if (delivered)

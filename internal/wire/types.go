@@ -1383,6 +1383,10 @@ func (c Channel) Valid() bool {
 	return c == ChannelMachine || c == ChannelConvs || conv
 }
 
+// HomeConv names no conversation but the machine's own place, its projects' folder: the start page's pane browses its
+// files and opens shells there without a chat. No conversation has it (a conversation's id never starts with "_").
+const HomeConv = "tab-_home"
+
 // ValidConvID reports whether id is a conversation id: a runtime tabId, "tab-" and [A-Za-z0-9_-].
 func ValidConvID(id string) bool {
 	rest, ok := strings.CutPrefix(id, "tab-")
