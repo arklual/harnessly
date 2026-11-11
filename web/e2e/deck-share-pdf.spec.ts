@@ -2,7 +2,7 @@
 // copied at once, a guest opens it, the PDF shows up for that guest later without a reload, and an edited slide gets
 // the guest a rebuilt PDF. The Chrome the runtime prints with is held back until the guest has the page open (never
 // longer than the runtime's wait for a browser), so the PDF is surely late. Last,
-// the machine CLI (E2E_MACHINE_CLI: llm-platform's bin/cli.js, the `purplemux` of a machine) saves a slide's notes.
+// the machine CLI (E2E_MACHINE_CLI: llm-platform's bin/cli.js, the machine CLI of the old runtime) saves a slide's notes.
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -85,7 +85,7 @@ test.beforeAll(async ({ browser }) => {
       RUNTIME_WEB_FEATURES: 'chats,design',
       AGENT_SECRET_FILE: secretFile,
       RUNTIME_DESIGN_CHROME: chrome,
-      // The headers a machine's CLI sends its token in.
+      // The headers a machine's CLI sends its token in (the old CLI still sends x-pmux-token).
       RUNTIME_CLI_TOKEN_HEADERS: 'x-ticksly-token,x-pmux-token,x-cli-token',
     },
   });
@@ -235,7 +235,7 @@ test('6. on a phone the share sheet says the same, quietly', async () => {
   await page.setViewportSize({ width: 1440, height: 900 });
 });
 
-test('7. the machine CLI saves a slide’s notes: purplemux design notes set', async () => {
+test('7. the machine CLI saves a slide’s notes: harnessly design notes set', async () => {
   const cli = process.env.E2E_MACHINE_CLI ?? '';
   test.skip(cli === '', 'E2E_MACHINE_CLI names llm-platform’s bin/cli.js');
   const token = readFileSync(join(rt.home, '.harnessly', 'cli-token'), 'utf8').trim();

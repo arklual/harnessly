@@ -8,6 +8,7 @@ workspace. It finds the runtime on this machine by itself: no setup, no login.
 
 SHOW THINGS TO THE PERSON
   harnessly browser <tool> [--json '{...}']  use the built-in agent browser
+  harnessly preview <command>      DevTools of the page open in the pane: network, console, server-log, throttle, block, cache
   harnessly open <target>           open it in the right pane; the person sees it at once, or when they come back
   harnessly panel show|hide         show or hide the whole right pane
   harnessly status                  what you asked the pane for, what the person has seen, what the pane shows
@@ -199,6 +200,7 @@ THIS MACHINE'S DATA IN THE HUB
   harnessly migrate verify                    ask the hub again for every moved object
 
 DESIGN PROJECTS
+  harnessly design list|state|logs|panel|check|claim|release|who|history|restore   the shared library ("help design")
   harnessly doctor render [--json]            draw a real picture and a 2 s video here and read them back ("help doctor")
   harnessly design check <project> [--strict] [--board FILE]   check a design: --strict reads it against its kit (only the kit's
                                     components, props and tokens; the fix with each finding), else draws its boards in Chrome
@@ -277,6 +279,7 @@ counts towards the person's limit of delegated chats until it goes. Only a chat 
 	"docs":         docsUsage,
 	"logs":         logsHelp,
 	"browser":      browserHelp,
+	"preview":      previewHelp,
 	"upgrade":      upgradeHelp,
 	"fleet":        fleetHelp,
 	"design video": videoHelp,
@@ -477,7 +480,10 @@ A video (a project of the kind video) is a deck whose boards are scenes; its com
   harnessly design video frame shop-video "Intro" --strip 0:6:1s --format 9:16
   harnessly design video check shop-video --scene "Intro"
   harnessly design video render shop-video --draft --wait
-`,
+
+The shared library, from the shell:
+
+` + designOpsHelp,
 	"hook": `harnessly hook status EVENT | design-guard | design-release
 
 status is the lifecycle hook the runtime gives Claude Code (EVENT: session-start, prompt-submit, stop, ...): the event
