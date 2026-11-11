@@ -79,6 +79,8 @@ func (t *txn) stored(ref Ref, lock bool) (*resource, error) {
 func (t *txn) legacy(ref Ref) (resource, []member, []teamGrant, error) {
 	r := resource{Ref: ref, TeamLevel: roleView}
 	switch ref.Kind {
+	case KindKit:
+		r.TeamLevel = levelNone // a kit nobody recorded is closed to everyone: the first machine to put it in the room claims it
 	case KindDoc:
 		var level string
 		err := t.q.QueryRow(t.ctx, `SELECT owner_email, owner_name, team_level, title FROM doc_meta WHERE slug = ? AND COALESCE(space_id, '') = ?`, ref.ID, ref.Space).Scan(&r.Owner, &r.OwnerName, &level, &r.Title)
@@ -376,6 +378,9 @@ func (t *txn) setTeam(ref Ref, actor, level string) error {
 	if !teamLevels[level] {
 		return fail("bad_request", "Уровень команды: none, view, comment или edit")
 	}
+	if err := kitTeamLevel(ref, level); err != nil {
+		return err
+	}
 	if _, err := t.q.Exec(t.ctx, `UPDATE resource_access SET team_level = ?, updated_at = ? WHERE kind = ? AND id = ? AND COALESCE(space_id, '') = ?`, level, ms(t.now), ref.Kind, ref.ID, ref.Space); err != nil {
 		return err
 	}
@@ -435,6 +440,9 @@ func (t *txn) grant(ref Ref, actor, email, role string, term ttl, protect bool) 
 func (t *txn) grantTo(ref Ref, actor, email, userID, role string, term ttl, protect bool) error {
 	if !grantRoles[role] {
 		return fail("bad_request", "Роль: manage, edit, comment или view")
+	}
+	if err := kitPersonRole(ref, role); err != nil {
+		return err
 	}
 	var owner string
 	_ = t.q.QueryRow(t.ctx, `SELECT owner_email FROM resource_access WHERE kind = ? AND id = ? AND COALESCE(space_id, '') = ?`, ref.Kind, ref.ID, ref.Space).Scan(&owner)
@@ -504,6 +512,9 @@ func (t *txn) revoke(ref Ref, actor, email string, protect bool) error {
 }
 
 func (t *txn) grantTeam(ref Ref, actor, team, role string, canShare bool, term ttl) error {
+	if err := kitGroupRole(ref, role, canShare); err != nil {
+		return err
+	}
 	if _, ok := t.w.team(team); !ok {
 		return fail("not_found", "Команда не найдена")
 	}
@@ -513,6 +524,7 @@ func (t *txn) grantTeam(ref Ref, actor, team, role string, canShare bool, term t
 	if canShare && role != roleEdit {
 		return fail("bad_request", "Делиться дальше может только команда с ролью edit")
 	}
+
 	exp, err := expiry(term, t.now)
 	if err != nil {
 		return err
@@ -631,8 +643,11 @@ func (t *txn) requests(ref Ref, who, status string) ([]requestRow, error) {
 // request: one open request per person; a denial closes the door for a day.
 func (t *txn) request(ref Ref, email, userID, level, message string) (requestRow, error) {
 	email = normEmail(email)
-	if !requestLevels[level] {
+	if !requestLevels[level] && !(ref.Kind == KindKit && level == roleView) {
 		return requestRow{}, fail("bad_request", "Уровень запроса: comment или edit")
+	}
+	if err := kitPersonRole(ref, level); err != nil {
+		return requestRow{}, err
 	}
 	open, err := t.requests(ref, email, "open")
 	if err != nil {

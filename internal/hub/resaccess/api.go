@@ -224,6 +224,9 @@ func (s *Service) route(r *http.Request, a Actor, ref Ref, rest []string, info I
 	email := normEmail(a.Email)
 	method, n := r.Method, len(rest)
 	section, second := part(rest, 0), part(rest, 1)
+	if ref.Kind == KindKit && (section == "links" || section == "shares" || section == "guest-comments") {
+		return nil, 0, fail("forbidden", "Кит не раздают по ссылке без входа: только людям и командам")
+	}
 
 	t := s.read(ctx)
 	v, err := t.view(ref, a, info)
