@@ -17,6 +17,8 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/hub/vaultsvc"
+	"github.com/ly-solutions/harnessly/internal/webstatic"
 )
 
 // The workspace is the runtime's own page served by the hub at /agents/ (flag runtime.fleet): one interface for every
@@ -38,6 +40,14 @@ const workspaceBase = "/agents"
 // workspaceConfigTTL is how long the home machine's page settings are believed.
 const workspaceConfigTTL = time.Minute
 
+// HRN-879: the page waits on the home machine's settings at most workspaceSettingsWait, and a machine that did not give
+// them is not asked again for workspaceMissTTL: a home machine whose agent keeps its link while its runtime hangs held
+// every load of /agents/ for the whole wait. The settings it gave before are kept meanwhile.
+const (
+	workspaceSettingsWait = 2 * time.Second
+	workspaceMissTTL      = 30 * time.Second
+)
+
 // workspaceMetas are the settings a runtime fills into its index.html (cmd/runtime/routes_web.go).
 var (
 	metaHLConfig    = regexp.MustCompile(`<meta name="hl-config" content="([^"]*)" />`)
@@ -49,6 +59,8 @@ type workspaceConfig struct {
 	config      map[string]any
 	platformAPI string
 	until       time.Time
+	// missed: the machine did not give its settings; config is what it gave before, if anything.
+	missed bool
 }
 
 // Workspace: whether this hub serves the fleet's workspace at /agents/ (it was built with the runtime's page). Whether a
@@ -129,6 +141,25 @@ func (s *Service) workspaceAPI(w http.ResponseWriter, r *http.Request, p *auth.P
 		s.serveUploads(w, r, p, rest)
 		return
 	}
+	if v := s.vaultService(); v != nil && vaultPath.MatchString(rest) {
+		v.Serve(w, r, vaultsvc.Person{ID: p.User.ID, Email: p.User.Email}, vaultPath.ReplaceAllString(rest, ""))
+		return
+	}
+	if s.serveDocs(w, r, rest) {
+		return
+	}
+	if outboxPath.MatchString(rest) {
+		s.serveOutbox(w, r, p)
+		return
+	}
+	if outboxChatsPath.MatchString(rest) {
+		s.serveOutboxChats(w, r, p)
+		return
+	}
+	if s.voiceTakes && voiceTakesPath.MatchString(rest) {
+		s.serveVoiceTakes(w, r, p, rest)
+		return
+	}
 	if s.history && historyPath.MatchString(rest) {
 		s.serveHistory(w, r, p, rest)
 		return
@@ -179,6 +210,14 @@ func (s *Service) workspaceAPI(w http.ResponseWriter, r *http.Request, p *auth.P
 	u := url.URL{Path: workspaceBase + rest, RawQuery: q.Encode()}
 	clone.URL = &u
 	clone.RequestURI = ""
+	if r.Method == http.MethodGet && platformMachines.MatchString(rest) {
+		// HRN-1036: what is left of the agents' subscriptions is kept as it passes, for the page to draw before any
+		// machine answers.
+		tee := &usageTee{ResponseWriter: w}
+		s.forward(tee, clone, p.User, m)
+		s.keepUsage(r.Context(), m.ID, tee)
+		return
+	}
 	s.forward(w, clone, p.User, m)
 }
 
@@ -198,13 +237,7 @@ func (s *Service) workspacePage(w http.ResponseWriter, r *http.Request, u store.
 	frameHeaders(h)
 	name := strings.TrimPrefix(path.Clean("/"+rest), "/")
 	if name != "" && name != "index.html" {
-		if st, err := fs.Stat(s.web, name); err == nil && st.Mode().IsRegular() {
-			if strings.HasPrefix(name, "assets/") {
-				h.Set("Cache-Control", "public, max-age=31536000, immutable")
-			} else {
-				h.Set("Cache-Control", "no-cache")
-			}
-			http.ServeFileFS(w, r, s.web, name)
+		if s.static.Serve(w, r, s.web, name) {
 			return
 		}
 		// An app's page carries its id, and ids are dotted (harnessly.cashback): not a file.
@@ -220,10 +253,7 @@ func (s *Service) workspacePage(w http.ResponseWriter, r *http.Request, u store.
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-cache")
-	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		_, _ = w.Write(raw)
-	}
+	webstatic.WriteBody(w, r, raw, nil)
 }
 
 // workspaceIndex is index.html with the hub's base, the workspace's API prefix and the home machine's settings.
@@ -280,15 +310,43 @@ func (s *Service) workspaceSettings(r *http.Request, u store.User) (map[string]a
 
 func (s *Service) machineSettings(r *http.Request, u store.User, m store.Machine) (workspaceConfig, bool) {
 	s.mu.Lock()
-	got, ok := s.pages[m.ID]
+	had, ok := s.pages[m.ID]
 	s.mu.Unlock()
-	if ok && s.now().Before(got.until) {
-		return got, true
+	if ok && s.now().Before(had.until) {
+		return had, !had.missed || had.config != nil
 	}
 	if s.reg.Get(m.ID) == nil {
 		return workspaceConfig{}, false
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	got, ok := s.askSettings(r, u, m)
+	if !ok && r.Context().Err() != nil {
+		// The page's own request went away: that says nothing of the machine.
+		return had, had.config != nil
+	}
+	if !ok {
+		// Not asked again for a while; what it gave before stands in.
+		miss := workspaceConfig{config: had.config, platformAPI: had.platformAPI, until: s.now().Add(workspaceMissTTL), missed: true}
+		s.keepSettings(m.ID, miss)
+		return miss, miss.config != nil
+	}
+	got.until = s.now().Add(workspaceConfigTTL)
+	s.keepSettings(m.ID, got)
+	return got, true
+}
+
+func (s *Service) keepSettings(id string, c workspaceConfig) {
+	s.mu.Lock()
+	if len(s.pages) >= maxAuthz {
+		s.pages = map[string]workspaceConfig{}
+	}
+	s.pages[id] = c
+	s.mu.Unlock()
+}
+
+// askSettings reads the settings from the machine's own index.html, waiting for it at most workspaceSettingsWait.
+func (s *Service) askSettings(r *http.Request, u store.User, m store.Machine) (workspaceConfig, bool) {
+	// The wait is the machine's alone: a page that goes away meanwhile does not make it look hung.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), workspaceSettingsWait)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "/m/"+m.ID+"/", nil)
 	if err != nil {
@@ -302,18 +360,11 @@ func (s *Service) machineSettings(r *http.Request, u store.User, m store.Machine
 	if rec.status != http.StatusOK || !strings.HasPrefix(rec.header.Get("Content-Type"), "text/html") {
 		return workspaceConfig{}, false
 	}
-	got, err = parseSettings(rec.body.Bytes())
+	got, err := parseSettings(rec.body.Bytes())
 	if err != nil {
 		s.log.Warn("workspace: the home machine's page settings are unreadable", "machine", m.ID, "err", err)
 		return workspaceConfig{}, false
 	}
-	got.until = s.now().Add(workspaceConfigTTL)
-	s.mu.Lock()
-	if len(s.pages) >= maxAuthz {
-		s.pages = map[string]workspaceConfig{}
-	}
-	s.pages[m.ID] = got
-	s.mu.Unlock()
 	return got, true
 }
 

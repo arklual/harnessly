@@ -1,6 +1,9 @@
 // The dock over the bottom of the feed, on the stores: the connection strip, the open question, the limit notice,
 // the queue and the composer. Every action goes through a command and ends in the UI (spec §12): the control is busy
 // at once, the draft goes only once the machine has the message, a refusal says why.
+import { continueMoveWithAgent } from '@/next/bindings/machine-move';
+import { moveCodes, moveLine, moveStopped } from '@/next/features/settings/machine-move';
+import { retryMove, useMachineMove } from '@/next/stores/machine-move';
 import {
   clearQuotes,
   quoteLabel,
@@ -77,6 +80,7 @@ import QuestionCard from '@/next/features/questions/question-card';
 import type { ConvId, MachineId, PromoteTo } from '@/next/protocol/v2';
 import { reconnectNow, useConnection } from '@/next/stores/connection';
 import { openGates, useFedClients, useGates, useQueue } from '@/next/stores/conversation';
+import { useAgentState } from '@/next/stores/chat-state';
 import { useConversation } from '@/next/stores/conversations';
 import {
   addDraftRef,
@@ -119,6 +123,7 @@ const rowOf = (m: MessageView): QueueRow => ({
   steer: m.mode === 'steer',
   ahead: m.mode === 'now',
   handed: isHanded(m),
+  cancelling: m.cancelling === true,
 });
 
 /**
@@ -211,9 +216,10 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
   const carried = useCarriedNotes(conv);
   const open = useMemo(() => openGates(gates), [gates]);
   const question = open.questions[0] ?? null;
-  const working = record?.state.k === 'working';
+  const chatState = useAgentState(conv);
+  const working = chatState?.k === 'working';
   const waitingAgents = useWaitingAgents(conv);
-  const stopped = record?.state.k === 'stopped' && record.state.resumable;
+  const stopped = chatState?.k === 'stopped' && chatState.resumable;
   let mode: ComposerMode = 'idle';
   if (question) mode = 'answer';
   else if (working) mode = 'working';
@@ -245,6 +251,22 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
     [longOff, machineName, goneVendor, handoff, conv],
   );
 
+  // HRN-883: the move of the machine's data into the hub stopped on errors: the bar says so with «Повторить» and
+  // «Продолжить с агентом» (a chat on that machine with the brief).
+  const move = useMachineMove(machine, !machineOff);
+  const moveNotice = useMemo<DockNotice | null>(() => {
+    if (!move || !moveStopped(move)) return null;
+    return {
+      kind: 'move',
+      line: moveLine(move, machineName) ?? '',
+      codes: moveCodes(move),
+      onRetry: async () => {
+        if (!(await retryMove(machine))) throw new Error('the machine did not take the retry');
+      },
+      onAgent: () => continueMoveWithAgent(machine, machineName, move),
+    };
+  }, [move, machine, machineName]);
+
   // Held on the usage limit: the queue waits for the reset by itself, so it is not a pause to resume. The card in the
   // feed is the control; here the field and the rows only say what a message written now waits for.
   const limitHold = record?.limited ?? null;
@@ -255,7 +277,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
       ? limitPlaceholder(limitHold ?? { resetsAt: null }, machineNow(machine))
       : undefined;
 
-  const agentState = record?.state.k;
+  const agentState = chatState?.k;
   // The rows stand in the order of the machine's line; a runtime that cannot put them in another order has no grips.
   const line = queue?.items;
   const rows = useMemo(
@@ -276,8 +298,8 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
     machine,
     limitsProviderOf(record ? { provider: record.provider, profile: record.model?.profile } : null),
   );
-  const compacting = record?.state.k === 'working' && record.state.compacting;
-  const idle = record?.state.k === 'idle' || record?.state.k === 'ready';
+  const compacting = chatState?.k === 'working' && chatState.compacting;
+  const idle = chatState?.k === 'idle' || chatState?.k === 'ready';
   const compact = useMemo(
     () =>
       idle
@@ -541,6 +563,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
       />
       <ConsentAsks machine={machine} conversation={conv} variant="dock" watch />
       <DockBar notice={keyNotice} />
+      <DockBar notice={moveNotice} />
       <DockBar notice={voiceNotice} />
       <DockStatus pending={status.pending} steps={status.steps} />
       <GoalBar
@@ -550,7 +573,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
       <Queue
         rows={rows}
         paused={queue?.paused?.reason === 'limited' ? null : (queue?.paused ?? null)}
-        launchFailure={record?.state.k === 'launch-failed' ? record.state.reason : null}
+        launchFailure={chatState?.k === 'launch-failed' ? chatState.reason : null}
         waitingLimit={heldOnLimit}
         onRemove={(id) => settled(cancelMessage(id))}
         onEdit={onEdit}

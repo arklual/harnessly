@@ -470,3 +470,74 @@ func TestAppsChangeStopsAnAgentAtRest(t *testing.T) {
 		t.Fatalf("codex takes apps too: %+v", res)
 	}
 }
+
+// An agent that takes the apps as it runs (AppsLive, HRN-975) is left running: its tools come live, its words on the
+// next turn. One that cannot is stopped at rest as before.
+func TestAppsChangeLiveKeepsTheAgent(t *testing.T) {
+	r := newReapRig(t)
+	live := true
+	var asked []string
+	r.poke(func(c *conv) {
+		c.d.AppsOK = func([]string) string { return "" }
+		c.d.AppsLive = func(rec wire.Conversation, ids []string) bool { asked = ids; return live }
+	})
+	r.settle(wire.StateReady)
+	if res := r.do(wire.ConversationAppsCmd{OpID: "a1", ID: r.id, Apps: []string{"acme.cashback"}}); res.R != wire.ResultAccepted {
+		t.Fatalf("live: %+v", res)
+	}
+	if len(r.terms.stopped) != 0 || r.record().State.K == wire.StateStopped || !slices.Equal(asked, []string{"acme.cashback"}) {
+		t.Fatalf("a live change stopped the agent: %v %s %v", r.terms.stopped, r.record().State.K, asked)
+	}
+	live = false
+	if res := r.do(wire.ConversationAppsCmd{OpID: "a2", ID: r.id, Apps: []string{"acme.review"}}); res.R != wire.ResultAccepted {
+		t.Fatalf("not live: %+v", res)
+	}
+	if !slices.Equal(r.terms.stopped, []string{"s1"}) {
+		t.Fatalf("a change that needs a start must stop the agent at rest: %v", r.terms.stopped)
+	}
+}
+
+// A chat whose agent exited loses its session too (the runtime keeps none for a bare shell): it stays the stopped chat
+// it was, through a restart, and its next message resumes it.
+func TestAStoppedChatWithoutASessionStaysStopped(t *testing.T) {
+	r := newRig(t)
+	r.user("work")
+	r.say("done")
+	r.turnEnd()
+	r.idle()
+	r.open()
+	r.machine.probes["s1"] = Probe{Session: true, Shell: true, Resumable: true}
+	r.tick(time.Second)
+	if st := r.state(); st.K != wire.StateStopped || !st.Resumable {
+		t.Fatalf("the agent exited: %+v", st)
+	}
+
+	r.machine.probes["s1"] = Probe{}
+	for range 3 {
+		r.tick(10 * time.Second)
+	}
+	if st := r.state(); st.K != wire.StateStopped || !st.Resumable {
+		t.Fatalf("without the session: %+v", st)
+	}
+	if q := r.snap().Queue; q.Paused != nil {
+		t.Fatalf("queue paused: %+v", q.Paused)
+	}
+	r.rt.Stop()
+	r.restart()
+	for range 3 {
+		r.tick(10 * time.Second)
+	}
+	if st := r.state(); st.K != wire.StateStopped || !st.Resumable {
+		t.Fatalf("after a restart: %+v", st)
+	}
+
+	if res := r.send("m1", "go on", wire.ModeQueue); res.Code != "" {
+		t.Fatalf("send: %+v", res)
+	}
+	if !slices.Contains(r.launcher.resumed, r.id) {
+		t.Fatalf("resumed %v", r.launcher.resumed)
+	}
+	if k := r.state().K; k != wire.StateStarting {
+		t.Fatalf("after the message: %s", k)
+	}
+}

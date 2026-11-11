@@ -13,8 +13,21 @@ import '@/next/styles/header.css';
 import '@/next/styles/tabs.css';
 
 import { createPortal } from 'react-dom';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+} from 'react';
 import { appConfig } from '@/platform/config';
+import { startMachineOf } from '@/next/bindings/start-machine';
+import { QueuedChatScreen } from '@/next/bindings/queued-chat';
+import { queuedChatId, queuedItemOf } from '@/next/commands/queued-chats';
+import { readLastChoice } from '@/next/features/composer/start-choice';
 import { useTheme } from '@/platform/theme';
 import { useAgentTerminal } from '@/next/bindings/agent-terminal';
 import { useRightPane } from '@/next/bindings/right-pane';
@@ -39,16 +52,15 @@ import type { IHeaderGoal } from '@/next/features/header/goal-dialog';
 import { settled } from '@/next/bindings/outcome';
 import { BackgroundButton, TerminalButton } from '@/next/features/header/header-buttons';
 import { ChatTerminalContext, ChatTerminalSlotContext } from '@/next/features/terminal/chat-terminal';
-import { notificationsFromChats } from '@/next/features/notifications/from-chats';
-import { notificationsFromMachines } from '@/next/features/notifications/from-machines';
-import { notificationsFromHistory } from '@/next/features/notifications/from-history';
 import NotificationCenter from '@/next/features/notifications/notification-center';
+import { readOpened, useNotificationCenter } from '@/next/bindings/notification-center';
 import { BrowserProfileAskHost } from '@/next/bindings/browser-profile-asks';
 import { BrowserLoginAskHost } from '@/next/bindings/browser-login-asks';
 import { SecretAskHost } from '@/next/bindings/safe-asks';
 import { useNotices } from '@/next/bindings/notices';
+import { useTurnSummaries } from '@/next/bindings/turn-summary';
 import SmartNoticeHost from '@/next/bindings/smart-notice';
-import { setHistoryPerson, useHistory } from '@/next/stores/notice-history';
+import { setHistoryPerson } from '@/next/stores/notice-history';
 import { CHAT_SCOPES, messageGroups, recentChats, searchChats } from '@/next/features/search/search-chats';
 import { APP_ROW, appSearchGroup } from '@/next/features/search/app-rows';
 import { useInstalledApps } from '@/next/features/app-views/api';
@@ -86,6 +98,7 @@ import { usePhone } from '@/next/ui/use-media';
 import Sidebar from '@/next/features/sidebar/sidebar';
 import { useSidebarApps } from '@/next/bindings/use-sidebar-apps';
 import AppMainPage from '@/next/bindings/app-main';
+import AppAboutPage from '@/next/bindings/app-page';
 import AppDocPage from '@/next/bindings/app-doc';
 import AppsListPage from '@/next/bindings/apps-list';
 import HelpPage from '@/next/bindings/help';
@@ -165,6 +178,7 @@ const useLeaving = (value: string | null, ms: number): string | null => {
 };
 /** Longer than the search dialog's slowest exit (styles/shell.css: the scrim 180 ms, the box 160 ms). */
 const SEARCH_EXIT_MS = 260;
+const ChatNavigator = lazy(() => import('@/next/bindings/chat-navigator'));
 const loadSearchDialog = () => import('@/next/features/search/search-dialog');
 
 /** A chat named by the address that the list does not have yet (a tab started a second ago) is waited for this long. */
@@ -294,6 +308,8 @@ const Shell = ({ owner }: IShellProps) => {
   const update = useAppUpdate();
   const release = useRelease(model.active);
   const currentId = route.kind === ROUTE.chat ? route.id : null;
+  // HRN-1036: a new chat that waits in the hub for its machine has an address of its own.
+  const queuedOpen = currentId === null ? null : queuedItemOf(currentId);
   // The sidebar folded for a design opened full screen opens again once the design is left: an app's document opened
   // full screen («развернуть» from the pane) is such a design too.
   const onSite = route.kind === ROUTE.site || route.kind === ROUTE.appDoc || route.kind === ROUTE.kit;
@@ -462,6 +478,7 @@ const Shell = ({ owner }: IShellProps) => {
     () => (model.chats === null ? null : withoutTestChats(model.chats, showTests, currentId)),
     [model.chats, showTests, currentId],
   );
+  const [navigatorOpen, setNavigatorOpen] = useState(false);
   const keysHelp = useShellKeys({
     chats: shownChats,
     currentId,
@@ -469,6 +486,7 @@ const Shell = ({ owner }: IShellProps) => {
     openChat,
     toggleSearch: () => setSearchOpen((current) => !current),
     toggleRail,
+    toggleNavigator: () => setNavigatorOpen((current) => !current && currentId !== null),
   });
 
   // The chat in sight, the open one or the one beside an app's page: its replies are no news.
@@ -477,8 +495,8 @@ const Shell = ({ owner }: IShellProps) => {
     currentId: besideId ?? currentId,
     onOpenChat: openChat,
   });
+  useTurnSummaries();
   setHistoryPerson(owner || 'local');
-  const history = useHistory();
 
   const chat = useMemo(
     () => (currentId === null ? null : (model.chats?.find((item) => item.id === currentId) ?? null)),
@@ -488,16 +506,16 @@ const Shell = ({ owner }: IShellProps) => {
     () => (chat?.parentId ? (model.chats?.find((item) => item.id === chat.parentId) ?? null) : null),
     [chat, model.chats],
   );
-  const notificationItems = useMemo(() => {
-    const fromChats = notificationsFromChats(model.chats);
-    return (
-      fromChats && [
-        ...notificationsFromMachines(model.machineNotices),
-        ...fromChats,
-        ...notificationsFromHistory(history),
-      ]
-    );
-  }, [model.chats, model.machineNotices, history]);
+  const center = useNotificationCenter({
+    person: owner || 'local',
+    chats: model.chats,
+    machineNotices: model.machineNotices,
+    onOpenChat: (id) => {
+      setNotifications(null);
+      openChat(id);
+    },
+  });
+  const notificationItems = center.items;
   const [machineReveal, setMachineReveal] = useState(0);
   const unread = notificationItems?.some((item) => item.unread) ?? false;
   const messages = useMessageSearch(model.active, query, searchOpen);
@@ -659,14 +677,15 @@ const Shell = ({ owner }: IShellProps) => {
   // «/resume» in the field opens the same list of earlier sessions as the start page's link.
   useUiRequest(UI_REQUEST.resume, resumeDialog.show);
   const newChatProject = useNewChatProject();
-  // TCK-3194: the machine the next chat starts on, the default one unless another was picked for it; a
-  // pick of a machine that cannot take a chat now is no pick. HRN-870: with the default one down too, the first
-  // machine that answers, so the pill (and in it the machines) stays to pick from.
+  // TCK-3194: the machine the next chat starts on, the one picked for it in the pill; a pick of a machine that cannot
+  // take a chat now is no pick. HRN-1036: else not the machine on top as such, but the first of the person's that
+  // answers now and has the agent of the last choice; with none answering, one whose agents the hub remembers, so the
+  // pill and the limits are drawn all the same.
   const newChatMachine = useNewChatMachine();
-  const startOn =
-    model.startMachines.find((m) => m.id === newChatMachine && !m.off)?.id ??
-    model.startMachines.find((m) => !m.off)?.id ??
-    model.active;
+  const [lastProvider] = useState(() => readLastChoice()?.provider ?? null);
+  const startOn = startMachineOf(model.startCandidates, newChatMachine, lastProvider) ?? model.active;
+  // HRN-1036: none of the person's machines answers now: a new chat waits in the hub for its machine.
+  const noneAnswers = model.startCandidates.length > 0 && model.startCandidates.every((c) => !c.answers);
   // Not one machine can take a new chat: the field says so instead of a pill with nothing in it.
   const allMachinesOff = model.startMachines.length > 0 && model.startMachines.every((m) => m.off);
   // Picked in the model's popover, for a person with several machines; the default one is no pick.
@@ -676,7 +695,8 @@ const Shell = ({ owner }: IShellProps) => {
         ? {
             current: startOn,
             choices: model.startMachines,
-            onPick: (id: string) => newChatMachineStore.set(id === model.startMachines[0]?.id ? null : id),
+            // A pick is the person's word, the machine on top too: it stays even while that machine does not answer.
+            onPick: (id: string) => newChatMachineStore.set(id),
           }
         : null,
     [startOn, model.startMachines],
@@ -850,12 +870,22 @@ const Shell = ({ owner }: IShellProps) => {
         failed={listFailed}
         now={now}
         onClose={() => setNotifications(null)}
+        onRead={center.onRead}
+        onRemove={center.onRemove}
+        onReadAll={center.onReadAll}
+        renderWait={center.renderWait}
         onOpenItem={(item) => {
+          readOpened(item);
           setNotifications(null);
           if (item.chatId) openChat(item.chatId);
           else setMachineReveal((n) => n + 1);
         }}
       />
+      {navigatorOpen && currentId && isConvId(currentId) && (
+        <Suspense fallback={null}>
+          <ChatNavigator open conv={currentId} onClose={() => setNavigatorOpen(false)} />
+        </Suspense>
+      )}
       {search.mounted && (
         <LazyView
           load={loadSearchDialog}
@@ -958,6 +988,9 @@ const Shell = ({ owner }: IShellProps) => {
         }
       : null;
 
+  const { chatShare } = useBeta();
+  const headerShare = chatShare && record ? { machine: record.machineId, tabId: record.id } : null;
+
   const headerMachine = {
     card: model.machine,
     // Every other machine of the person, also where the chats of all machines are one list (HRN-906): the header's
@@ -990,6 +1023,7 @@ const Shell = ({ owner }: IShellProps) => {
         route.kind !== ROUTE.help &&
         route.kind !== ROUTE.learn &&
         route.kind !== ROUTE.app &&
+        route.kind !== ROUTE.appAbout &&
         route.kind !== ROUTE.appDoc &&
         route.kind !== ROUTE.kit &&
         route.kind !== ROUTE.settings && (
@@ -1005,6 +1039,7 @@ const Shell = ({ owner }: IShellProps) => {
             terminal={term.header}
             background={bg.header}
             goal={headerGoal}
+            share={headerShare}
             parent={
               parentChat
                 ? { title: parentChat.title, onOpen: () => navigate({ kind: ROUTE.chat, id: parentChat.id }) }
@@ -1039,6 +1074,12 @@ const Shell = ({ owner }: IShellProps) => {
               resolveProject={model.personSidebar ? machineProjectOf : undefined}
               machines={startPick}
               allMachinesOff={allMachinesOff}
+              queueWhenSilent={noneAnswers}
+              onQueued={(id) => {
+                newChatProjectStore.set(null);
+                newChatMachineStore.set(null);
+                goTo({ kind: ROUTE.chat, id: queuedChatId(id) });
+              }}
               below={<HomeTools tools={homeTools} />}
               onCreated={(id) => {
                 newChatProjectStore.set(null);
@@ -1056,9 +1097,12 @@ const Shell = ({ owner }: IShellProps) => {
           fromHome={arrival.fromHome}
           side={bg.panel}
           paneOpen={pane.open}
-          missing={missing === currentId && !present ? { onHome: () => goTo(HOME) } : null}
+          missing={
+            missing === currentId && !present && queuedOpen === null ? { onHome: () => goTo(HOME) } : null
+          }
         >
-          {present && isConvId(stageId) && chatMachine ? (
+          {queuedOpen !== null && <QueuedChatScreen itemId={queuedOpen} />}
+          {queuedOpen === null && present && isConvId(stageId) && chatMachine ? (
             <ChatView
               conv={stageId}
               machine={chatMachine}
@@ -1073,7 +1117,7 @@ const Shell = ({ owner }: IShellProps) => {
               }}
             />
           ) : (
-            <QuietChat />
+            queuedOpen === null && <QuietChat />
           )}
         </ChatStage>
       )}
@@ -1115,6 +1159,14 @@ const Shell = ({ owner }: IShellProps) => {
         />
       )}
       {route.kind === ROUTE.learn && <LearnPage onOpenDrawer={() => setDrawerOpen(true)} />}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.appAbout && model.active && (
+        <AppAboutPage
+          key={`${model.active}/${route.id}`}
+          machine={model.active}
+          id={route.id}
+          onOpenDrawer={() => setDrawerOpen(true)}
+        />
+      )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.app && model.active && (
         <AppMainPage
           key={`${route.id}/${route.chat ?? ''}/${tabs.activeId}`}

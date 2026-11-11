@@ -21,6 +21,9 @@ import {
   renameFavGroup,
 } from '@/next/commands';
 import { failureText, settled } from '@/next/bindings/outcome';
+import { LINK, startCandidateOf, type IStartCandidate, type Link } from '@/next/bindings/start-machine';
+import { cancelQueuedChat, queuedItemOf, useQueuedChats } from '@/next/commands/queued-chats';
+import { queuedRows } from '@/next/features/queued-chat/rows';
 import type { IMachineNotice } from '@/next/features/notifications/from-machines';
 import { hub } from '@/next/core/realtime/hub';
 import { chatStatusOf, statusNoteOf } from '@/next/features/sidebar/status';
@@ -51,7 +54,11 @@ import type {
   Project,
 } from '@/next/protocol/v2';
 import { connectionStore, useConnection } from '@/next/stores/connection';
-import { byActivity, conversationsStore, useConversationList } from '@/next/stores/conversations';
+import {
+  conversationsByActivity,
+  conversationsStore,
+  useConversationList,
+} from '@/next/stores/conversations';
 import { sameItems, useAll } from '@/next/core/store';
 import {
   homeMachineStore,
@@ -254,6 +261,8 @@ const copyText = async (text: string) => {
 };
 
 const machineOfChat = (id: string): MachineId => {
+  // A chat that waits in the hub has no machine's record yet (HRN-1036).
+  if (queuedItemOf(id) !== null) throw new Error(t('next.queuedChat.notYet'));
   const record = [...conversationsStore.values()].find((c) => c.id === id);
   if (!record) throw new Error(t('next.refuse.not-found'));
   return record.machineId;
@@ -278,7 +287,7 @@ export const terminalStopText = (c: Pick<Conversation, 'state' | 'terminalStop'>
 };
 
 /** The chat's address in the new interface, for «Скопировать ссылку». */
-const chatUrl = (id: string) =>
+export const chatUrl = (id: string) =>
   `${window.location.origin}${appBasePath()}${routePath({ kind: ROUTE.chat, id })}`;
 
 /** A chat's status and what it waits for: the one reading of a conversation that the sidebar's row, the tab over the
@@ -312,7 +321,11 @@ export const isEmptyChat = (
  * machine's chats; the tabs read them all, or a tab of another machine would lose its status on a switch.)
  */
 /** Every machine's chats, newest first. */
-const useEveryChat = () => useAll(conversationsStore, (s) => [...s.values()].sort(byActivity), sameItems);
+const useEveryChat = () => useAll(conversationsStore, conversationsByActivity, sameItems);
+
+/** The machines whose link is live, sorted (a stable list for the memos). */
+const useLiveMachines = () =>
+  useAll(connectionStore, (s) => [...s.keys()].filter((m) => s.get(m)?.k === 'live').sort(), sameItems);
 
 /** The machines whose link is down, sorted (a stable list for the memos). */
 const useDownMachines = () =>
@@ -406,6 +419,8 @@ export interface IShellModel {
   otherMachines: readonly IMachineChoice[];
   /** Every machine a new chat may start on, the default one first (TCK-3194). */
   startMachines: readonly IMachineChoice[];
+  /** The same machines as the start of a new chat weighs them (HRN-1036). */
+  startCandidates: readonly IStartCandidate[];
   /** The projects and the favorites are the person's, kept by the cluster (TCK-3194). */
   personSidebar: boolean;
   /** The machines about to fail their work, the open one first, for the notification centre. */
@@ -428,7 +443,9 @@ export function useShellModel(): IShellModel {
   // No machine is picked in the sidebar then: the card is the open chat's machine (the default one on the start page),
   // and a new chat's machine is picked in the model's popover. The projects and the favorites are the person's once
   // the cluster keeps them (below).
-  const unified = central.enabled && home !== null;
+  // #57: only on a machine of the person's own. A machine they reach as an administrator, once picked, shows its own
+  // list alone (inspecting it), and its chats never join the person's list.
+  const unified = central.enabled && home !== null && central.on.has(home);
   const here = unified ? home : active;
   // TCK-3194: the projects and the favorites are the person's too when the cluster keeps them (profile-sidebar.ts):
   // the same folders and the same favorites whichever machine is picked, a chat in a folder whatever machine it is on.
@@ -452,6 +469,8 @@ export function useShellModel(): IShellModel {
   const linkDown = connection?.k === 'stale' || connection?.k === 'offline';
   const down = useDownMachines();
 
+  // HRN-1036: the new chats that wait in the hub for their machine stand first.
+  const queued = useQueuedChats();
   const chats = useMemo<readonly ISidebarChat[] | null>(() => {
     if (!convs) return null;
     const away = new Set(down);
@@ -466,7 +485,8 @@ export function useShellModel(): IShellModel {
       if (projectIndex) return chatProjectOf(projectIndex, c.machineId, c.projectId);
       return c.machineId === here ? c.projectId : null;
     };
-    return convs.map((c) => {
+    const waitingRows = queuedRows(queued ?? [], (m) => (several ? nameOf(m) : null));
+    const machineRows = convs.map((c) => {
       const features = views.get(c.machineId)?.features ?? [];
       const canStop = features.includes('terminal-stop');
       const canFork = features.includes('fork');
@@ -505,7 +525,8 @@ export function useShellModel(): IShellModel {
         canMoveVm: moveOn.has(c.machineId) && c.lastTurn !== null,
       };
     });
-  }, [convs, here, linkDown, down, machines, central.names, moveOn, projectIndex]);
+    return [...waitingRows, ...machineRows];
+  }, [convs, here, linkDown, down, machines, central.names, moveOn, projectIndex, queued]);
   const machineFavorites = useFavorites(here);
   const favorites = shared ? shared.favorites : machineFavorites;
   const listedProjects = useProjects(here);
@@ -531,13 +552,26 @@ export function useShellModel(): IShellModel {
     () => (unified ? [] : (machines ?? []).filter((v) => v.machine.id !== here).map(choiceOf)),
     [unified, machines, here],
   );
-  const startMachines = useMemo(
-    () =>
-      [
-        ...(machines ?? []).filter((v) => v.machine.id === here),
-        ...(machines ?? []).filter((v) => v.machine.id !== here),
-      ].map(choiceOf),
+  const startViews = useMemo(
+    () => [
+      ...(machines ?? []).filter((v) => v.machine.id === here),
+      ...(machines ?? []).filter((v) => v.machine.id !== here),
+    ],
     [machines, here],
+  );
+  const startMachines = useMemo(() => startViews.map(choiceOf), [startViews]);
+  // HRN-1036: which of them answers now, for the machine a new chat starts on.
+  const liveMachines = useLiveMachines();
+  const startCandidates = useMemo(
+    () =>
+      startViews.map((v, i) => {
+        const id = v.machine.id;
+        let link: Link = LINK.unknown;
+        if (liveMachines.includes(id)) link = LINK.live;
+        else if (down.includes(id)) link = LINK.down;
+        return startCandidateOf(v, link, startMachines[i].off);
+      }),
+    [startViews, startMachines, liveMachines, down],
   );
   const machineNotices = useMemo(
     () =>
@@ -604,7 +638,11 @@ export function useShellModel(): IShellModel {
           sharedOn && projectId !== null ? await machineProjectOf(projectId, machine) : projectId;
         await settled(moveConversation(machine, chat(id), target));
       },
-      onDelete: (id) => settled(deleteConversation(machineOfChat(id), id as Conversation['id'])),
+      onDelete: async (id) => {
+        const waiting = queuedItemOf(id);
+        if (waiting === null) return settled(deleteConversation(machineOfChat(id), id as Conversation['id']));
+        if (!(await cancelQueuedChat(waiting))) throw new Error(t('next.queuedChat.cancelFailed'));
+      },
       // The person confirmed in the menu, which says that work going on stops too.
       onStopTerminal: (id) => settled(stopTerminal(machineOfChat(id), id as Conversation['id'], true)),
       onCopyLink: (id) => copyText(chatUrl(id)),
@@ -640,6 +678,7 @@ export function useShellModel(): IShellModel {
     machine,
     otherMachines,
     startMachines,
+    startCandidates,
     personSidebar: sharedOn,
     machineNotices,
     actions,

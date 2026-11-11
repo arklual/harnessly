@@ -3,11 +3,11 @@ package agentbrowser
 import (
 	"context"
 	"errors"
-	"net/url"
 	"sort"
 	"sync"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/agentbrowser/host"
 	"github.com/ly-solutions/harnessly/internal/secrets"
 	"github.com/ly-solutions/harnessly/internal/vault"
 )
@@ -101,6 +101,32 @@ func (q *LoginRequests) open(conv string, identity ConversationIdentity, target,
 	x := &loginRequest{ask: LoginAsk{ID: randomProfileID(), Conv: conv, Project: identity.Project, Title: secrets.CleanWhy(identity.Title), Why: why, URL: target, At: time.Now().UnixMilli()}, answer: LoginAnswer{Status: "waiting", URL: "about:blank"}, done: make(chan struct{})}
 	q.entries[x.ask.ID] = x
 	return x, true, nil
+}
+
+// loginHold is how long a waiting login keeps its browser from the idle stop: the person may sign in and return
+// control minutes later, and a stopped browser would lose the tab the request is bound to.
+const loginHold = 30 * time.Minute
+
+func (x *loginRequest) heldAt(now time.Time) bool {
+	if x == nil {
+		return false
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return x.answer.Status == "waiting" && now.Sub(time.UnixMilli(x.ask.At)) < loginHold
+}
+
+// dropLogins settles the logins of a browser that went down: its tabs come back under new IDs in a new instance,
+// so a request left waiting could never be answered and would stay on every chat's screen.
+func (i *Instance) dropLogins() {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	for _, p := range i.pages {
+		if p.login != nil {
+			p.login.settle("cancelled", i.redactLocked(p.URL))
+			p.login = nil
+		}
+	}
 }
 
 func (q *LoginRequests) find(id string) *loginRequest {
@@ -216,6 +242,13 @@ func (a *ProfileAccess) AnswerLogin(ctx context.Context, id, action string) erro
 		x.settle("cancelled", i.loginURL(ask.Tab))
 		return errors.New("The requesting chat has moved or been removed")
 	}
+	if i.ctx.Err() != nil {
+		x.settle("cancelled", "about:blank")
+		if action == "cancel" {
+			return nil
+		}
+		return errors.New("Login request is no longer pending")
+	}
 	if action == "cancel" {
 		return i.CloseTab(ctx, ask.Tab)
 	}
@@ -231,13 +264,13 @@ func (i *Instance) loginURL(id string) string {
 	return "about:blank"
 }
 
-// AllowedURL is shared by chrome_open and login requests, including localhost.
+// AllowedURL is shared by chrome_open and login requests: http(s) or about:blank. Where an address may lead
+// (localhost only to the machine's dev servers) is the egress's to decide; see host.Refusal.
 func AllowedURL(raw string) error {
-	u, err := url.Parse(raw)
-	if err == nil && ((u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil || raw == "about:blank") {
+	if host.AllowedNavigation(raw) {
 		return nil
 	}
-	return errors.New("URL refused: use http://, https:// or about:blank (localhost is allowed)")
+	return errors.New("URL refused: use http://, https:// or about:blank (localhost: this machine's dev servers)")
 }
 
 func (i *Instance) pendingLogin(id string) *LoginAsk {

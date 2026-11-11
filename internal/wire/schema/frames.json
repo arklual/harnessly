@@ -15,7 +15,7 @@
       "enum": [
         "queue", "steer", "questions", "permissions", "background", "model", "voice", "files", "checkpoints",
         "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move", "apps-hub", "terminal-stop", "rewind", "fork", "handoff",
-        "auto-continue", "made", "agent-browser"
+        "auto-continue", "made", "agent-browser", "snapshot-after"
       ]
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
@@ -258,7 +258,7 @@
         "unconfirmed", "expired", "returned-to-input"
       ]
     },
-    "PauseReason": {"enum": ["interrupted", "user", "launch-failed", "agent-gone", "limited", "needs-target"]},
+    "PauseReason": {"enum": ["interrupted", "user", "launch-failed", "agent-gone", "limited", "needs-target", "resume-blocked"]},
     "GateKind": {"enum": ["question", "permission", "plan"]},
     "PermissionKind": {"enum": ["tool", "plan", "dialog"]},
     "PermissionScope": {"enum": ["once", "always", "deny", "plan-auto", "plan-ask", "revise"]},
@@ -288,7 +288,7 @@
         "conversation.create", "conversation.rename", "conversation.pin", "conversation.apps", "conversation.test", "conversation.move",
         "conversation.delete", "conversation.restore", "conversation.resume", "model", "bg.stop",
         "project.create", "project.update", "favorites.group.create", "favorites.group.rename", "favorites.group.delete",
-        "favorites.group.move", "favorites.place", "goal", "conversation.retitle", "draft.set", "queue.move", "terminal.stop", "rewind", "rewind.undo",
+        "favorites.group.move", "favorites.place", "goal", "conversation.retitle", "conversation.summarize", "draft.set", "queue.move", "terminal.stop", "rewind", "rewind.undo",
         "conversation.fork", "conversation.handoff", "conversation.merge",
         "limit"
       ]
@@ -1152,7 +1152,7 @@
         "cwd": {"type": "string"}
       }
     },
-    "OpenTab": {"enum": ["task", "gitlab", "artifacts", "browser"]},
+    "OpenTab": {"enum": ["task", "gitlab", "artifacts", "browser", "link"]},
     "OpenChoice": {
       "type": "object",
       "required": ["tab", "target", "label", "detail"],
@@ -1171,7 +1171,8 @@
       "properties": {
         "tab": {"$ref": "#/$defs/OpenTab"},
         "target": {"type": "string", "minLength": 1},
-        "choices": {"type": "array", "minItems": 2, "maxItems": 8, "items": {"$ref": "#/$defs/OpenChoice"}}
+        "choices": {"type": "array", "minItems": 2, "maxItems": 8, "items": {"$ref": "#/$defs/OpenChoice"}},
+        "reason": {"enum": ["connect", "embed"]}
       }
     },
     "OpenedRefs": {
@@ -1571,6 +1572,7 @@
         "bgAgents": {"type": "integer", "minimum": 1},
         "bgWait": {"$ref": "#/$defs/BgWait"},
         "terminalStop": {"$ref": "#/$defs/TerminalStop"},
+        "notSavedSince": {"type": "integer", "minimum": 1},
         "terminalFailure": {"$ref": "#/$defs/TerminalFailure"},
         "rewinds": {"type": "array", "maxItems": 10, "items": {"$ref": "#/$defs/RewindMark"}},
         "origin": {"$ref": "#/$defs/Origin"},
@@ -2222,7 +2224,65 @@
         "background": {"type": "array", "items": {"$ref": "#/$defs/BackgroundTask"}},
         "shots": {"type": "array", "maxItems": 30, "items": {"$ref": "#/$defs/Shot"}},
         "pictures": {"type": "array", "maxItems": 60, "items": {"$ref": "#/$defs/Picture"}},
-        "now": {"oneOf": [{"$ref": "#/$defs/Now"}, {"type": "null"}]}
+        "now": {"oneOf": [{"$ref": "#/$defs/Now"}, {"type": "null"}]},
+        "agent": {"$ref": "#/$defs/AgentStamp"},
+        "pane": {"$ref": "#/$defs/Pane"}
+      }
+    },
+    "Pane": {
+      "type": "object",
+      "required": ["count"],
+      "additionalProperties": false,
+      "properties": {
+        "count": {"type": "integer", "minimum": 0},
+        "reset": {"type": "boolean"},
+        "links": {"type": "array", "maxItems": 200, "items": {"$ref": "#/$defs/PaneLink"}},
+        "items": {"type": "array", "maxItems": 128, "items": {"$ref": "#/$defs/PaneItem"}}
+      }
+    },
+    "PaneLink": {
+      "type": "object",
+      "required": ["url", "label", "at", "count", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "url": {"type": "string", "minLength": 1},
+        "label": {"oneOf": [{"type": "string"}, {"type": "null"}]},
+        "at": {"type": "integer", "minimum": 0},
+        "count": {"type": "integer", "minimum": 0},
+        "kind": {"type": "string", "minLength": 1}
+      }
+    },
+    "PaneItem": {
+      "type": "object",
+      "required": ["id", "k", "at"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "k": {"type": "string", "minLength": 1},
+        "at": {"type": "integer", "minimum": 0},
+        "tool": {"type": "string"},
+        "use": {"type": "string"},
+        "path": {"type": "string"},
+        "text": {"type": "string"},
+        "cwd": {"type": "string"},
+        "files": {"type": "array", "items": {"type": "string"}},
+        "images": {"type": "array", "items": {"type": "string"}},
+        "peer": {
+          "type": "object",
+          "required": ["to", "text"],
+          "additionalProperties": false,
+          "properties": {"to": {"type": "string"}, "text": {"type": "string"}}
+        }
+      }
+    },
+    "AgentStamp": {
+      "type": "object",
+      "required": ["state", "rev", "epoch"],
+      "additionalProperties": false,
+      "properties": {
+        "state": {"$ref": "#/$defs/AgentState"},
+        "rev": {"type": "integer", "minimum": 1},
+        "epoch": {"type": "string", "minLength": 1}
       }
     },
     "MachineEvent": {
@@ -2410,7 +2470,12 @@
           "type": "object",
           "required": ["type", "queue"],
           "additionalProperties": false,
-          "properties": {"type": {"const": "queue_changed"}, "queue": {"$ref": "#/$defs/Queue"}}
+          "properties": {
+            "type": {"const": "queue_changed"},
+            "queue": {"$ref": "#/$defs/Queue"},
+            "agent": {"$ref": "#/$defs/AgentStamp"},
+            "pane": {"$ref": "#/$defs/Pane"}
+          }
         },
         {
           "type": "object",
@@ -2825,6 +2890,16 @@
       "properties": {
         "opId": {"type": "string", "minLength": 1},
         "id": {"$ref": "#/$defs/ConvId"}
+      }
+    },
+    "Cmd_conversation_summarize": {
+      "type": "object",
+      "required": ["opId", "id", "turnId"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/ConvId"},
+        "turnId": {"$ref": "#/$defs/TurnId"}
       }
     },
     "Cmd_conversation_apps": {
@@ -3306,6 +3381,12 @@
           "type": "object",
           "required": ["op", "body"],
           "additionalProperties": false,
+          "properties": {"op": {"const": "conversation.summarize"}, "body": {"$ref": "#/$defs/Cmd_conversation_summarize"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
           "properties": {"op": {"const": "draft.set"}, "body": {"$ref": "#/$defs/Cmd_draft_set"}}
         },
         {
@@ -3669,6 +3750,16 @@
           "properties": {
             "op": {"const": "conversation.retitle"},
             "body": {"$ref": "#/$defs/Cmd_conversation_retitle"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "conversation.summarize"},
+            "body": {"$ref": "#/$defs/Cmd_conversation_summarize"},
             "result": {"$ref": "#/$defs/CmdResult"}
           }
         },

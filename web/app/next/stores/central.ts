@@ -3,12 +3,14 @@
 // copy never overrides it.
 import { batch, createStore, useStore } from '@/next/core/store';
 import { gatewayPath } from '@/next/core/net/machine';
-import { getPage, type PageOutcome } from '@/next/core/net/http';
+import { getPage, getPageIfChanged, type PageOutcome } from '@/next/core/net/http';
 import { connectionStore } from '@/next/stores/connection';
-import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
+import { convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
+import { FROM_CENTRAL, mergeConversation, veilConversation } from '@/next/stores/conversation-merge';
 import {
   parseCentral,
   type CentralChat,
+  type CentralList,
   type Conversation,
   type MachineId,
   type Ms,
@@ -25,7 +27,8 @@ export interface CentralView {
   moved: ReadonlySet<string>;
   /** The person's machines by the cluster's names, for a chat of a machine the page has no record of. */
   names: ReadonlyMap<MachineId, string>;
-  /** The machines the copy is on for: only their chats join the one list (their moves are the ones known). */
+  /** The person's own machines the copy is on for: only their chats join the one list (their moves are the ones
+   *  known). A machine the person reaches as an administrator is never here (#57). */
   on: ReadonlySet<MachineId>;
 }
 
@@ -47,6 +50,17 @@ export function isMachineOff(m: MachineId | null): boolean {
   return c.enabled && c.off.has(m) && connectionStore.get(m)?.k !== 'live';
 }
 
+/**
+ * HRN-879, spec v10: whether the cluster keeps this machine's chats, so their history (the feed, older pages, a turn's
+ * steps) is read from it whether the machine is on, off, starting or hung. The machine answers only for what the copy
+ * does not have yet.
+ */
+export function keepsHistory(m: MachineId | null): boolean {
+  if (m === null) return false;
+  const c = centralStore.get();
+  return c.enabled && c.on.has(m);
+}
+
 export const useCentral = (): CentralView => useStore(centralStore);
 
 /** A chat of a switched-off machine is shown stopped and not resumable: nothing there can run it. */
@@ -57,17 +71,68 @@ export const asOffline = (c: Conversation): Conversation => ({
   gate: null,
 });
 
-export async function refreshCentral(): Promise<void> {
-  const res = await getPage(gatewayPath('/history/conversations'), parseCentral.list, TIMEOUT_MS);
+const looksOffline = (c: Conversation): boolean =>
+  c.state.k === 'stopped' &&
+  !c.state.resumable &&
+  c.queue.count === 0 &&
+  c.queue.paused === null &&
+  c.gate === null;
+
+/** The list as the cluster last gave it, with its entity tag: an answer that nothing changed carries no body. */
+let held: { tag: string; value: CentralList } | null = null;
+
+/** The number of the last request for the list: only its answer is applied. */
+let asked = 0;
+/** A merge anew was asked by a request whose answer was not applied; the next applied answer owes it. */
+let remergeOwed = false;
+
+/** Forgets the held list: the next request asks for the whole one. */
+export function forgetCentralList(): void {
+  held = null;
+  remergeOwed = false;
+}
+
+/**
+ * Asks the cluster for the list, naming the one held. A list that has not changed is not applied again, unless
+ * `remerge`: what the list is merged with on the page (the links) has changed, so the held one is merged anew.
+ *
+ * Only the answer to the last request is applied: one that comes after a later request was made describes an older
+ * moment (the machines were live then, a chat had not moved yet) and is dropped, whatever it says.
+ */
+export async function refreshCentral(remerge = false): Promise<void> {
+  asked += 1;
+  const mine = asked;
+  if (remerge) remergeOwed = true;
+  const res = await getPageIfChanged(
+    gatewayPath('/history/conversations'),
+    parseCentral.list,
+    TIMEOUT_MS,
+    held?.tag ?? null,
+  );
+  if (mine !== asked) return;
+  if ('same' in res) {
+    const owed = remergeOwed;
+    remergeOwed = false;
+    if (owed && held) applyCentral(held.value);
+    return;
+  }
   if (!('ok' in res)) return;
-  const { enabled, machines, conversations, moved = [] } = res.value;
-  const off = new Set(machines.filter((m) => m.state === 'offline').map((m) => m.id));
+  remergeOwed = false;
+  held = res.tag ? { tag: res.tag, value: res.value } : null;
+  applyCentral(res.value);
+}
+
+function applyCentral(list: CentralList): void {
+  const { enabled, machines, conversations, moved = [], others = [] } = list;
+  // #57: the machines the person administers are named and stated, but only the person's own are `on`.
+  const named = [...machines, ...others];
+  const off = new Set(named.filter((m) => m.state === 'offline').map((m) => m.id));
   batch(() => {
     centralStore.set({
       enabled,
       off,
       moved: new Set(moved.map((m) => movedKey(m.machineId, m.convId))),
-      names: new Map(machines.map((m) => [m.id, m.name])),
+      names: new Map(named.map((m) => [m.id, m.name])),
       on: new Set(machines.map((m) => m.id)),
     });
     if (!enabled) return;
@@ -80,9 +145,14 @@ export async function refreshCentral(): Promise<void> {
       // Stopped only where nothing can run them; a machine that is starting or live keeps the copy's look until its list.
       const stopped = off.has(machine) && connectionStore.get(machine)?.k !== 'live';
       for (const c of list) {
-        const have = conversationsStore.get(c.id);
-        if (have && have.lastActivityAt > c.lastActivityAt) continue;
-        conversationsStore.set(c.id, stopped ? asOffline(c) : c);
+        // The copy only draws the chat until the machine speaks: by the rule of the merge any word of the machine
+        // replaces it, and the copy does not replace what the machine said unless it knows of later activity. It is
+        // kept at rev 0, since the rev the cluster holds is not one the machine's next word is compared with.
+        const shown = mergeConversation({ ...c, rev: 0 }, FROM_CENTRAL);
+        // With nothing to run it the chat is drawn stopped, whichever record stood; that look is the page's, so the
+        // machine's list replaces it when the machine is back, at whatever rev.
+        if (stopped && shown.machineId === machine)
+          veilConversation(c.id, (have) => (looksOffline(have) ? have : asOffline(have)));
       }
       if (!convsLoadedStore.has(machine)) convsCachedStore.set(machine, true);
     }
@@ -104,9 +174,19 @@ export function loadCentralChat(
 ): Promise<PageOutcome<CentralChat>> {
   const q = new URLSearchParams({ limit: String(limit) });
   if (before) q.set('before', before);
-  return getPage(
-    gatewayPath(`/history/conversations/${encodeURIComponent(conv)}?${q}`),
-    parseCentral.chat,
-    TIMEOUT_MS,
-  );
+  const read = () =>
+    getPage(
+      gatewayPath(`/history/conversations/${encodeURIComponent(conv)}?${q}`),
+      parseCentral.chat,
+      TIMEOUT_MS,
+    );
+  if (before || limit !== 33) return read();
+  // The chat's newest page is asked by its feed and by its machine channel at once (HRN-879): one request serves both.
+  const have = newestInFlight.get(conv);
+  if (have) return have;
+  const p = read().finally(() => newestInFlight.delete(conv));
+  newestInFlight.set(conv, p);
+  return p;
 }
+
+const newestInFlight = new Map<string, Promise<PageOutcome<CentralChat>>>();

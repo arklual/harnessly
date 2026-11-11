@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/browseract"
 	"github.com/ly-solutions/harnessly/internal/fileplace"
@@ -21,6 +22,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agentbrowser"
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/catalog"
+	"github.com/ly-solutions/harnessly/internal/chatmove"
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/delegation"
 	"github.com/ly-solutions/harnessly/internal/design"
@@ -34,6 +36,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/preflight"
 	"github.com/ly-solutions/harnessly/internal/prompts"
 	"github.com/ly-solutions/harnessly/internal/providers"
+	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/sessionmeta"
 	"github.com/ly-solutions/harnessly/internal/shots"
 	"github.com/ly-solutions/harnessly/internal/sources"
@@ -69,15 +72,22 @@ type v2Live struct {
 	designly   *v2Designly  // nil when the core cannot start agents
 	// delegation is the agents' delegation of chats to other agents (v2_delegate.go).
 	delegation *delegation.Service
+	// resume is the move service when the chats' resume snapshots are on (chat_resume.go, HRN-1040), else nil.
+	resume *chatmove.Service
 	// profiles keeps the keys of the backend profiles (Kimi, GLM, Grok) in <DataDir>/providers.
 	profiles *providers.Store
 
 	ready    atomic.Bool
+	settled  atomic.Bool // the first take-over of the tabs and projects is done (chats_ready.go)
 	kick     chan struct{}
 	cancel   context.CancelFunc
 	wg       sync.WaitGroup
 	attached map[string]attachedAs // only the sync loop touches it
-	heads    launch.Headlines      // the transcripts' titles, as Legacy reads them
+	// ses finds an agent's session by its id; finding are the conversations whose session is being looked up now
+	// (v2_transcript.go).
+	ses     *v2Sessions
+	finding sync.Map
+	heads   launch.Headlines // the transcripts' titles, as Legacy reads them
 }
 
 type attachedAs struct{ transcript, agentSession string }
@@ -87,6 +97,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	handoffs, err := handoff.NewArtifactStore(d.DataDir)
 	if err != nil {
 		agent.Log("warn", "v2: handoff artifacts are unavailable", agent.F{K: "error", V: err.Error()})
+	} else {
+		handoffs.Written = wakeMove
 	}
 	version := env("AGENT_VERSION", agent.BuildVersion)
 	features := slices.Clone(v2Features)
@@ -123,6 +135,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	features = append(features, wire.FeatureAutoContinue)
 	// What a chat made (docs, boards, designs) is read off its transcript: GET .../made.
 	features = append(features, wire.FeatureMade)
+	// A snapshot after an entry carries the turns from that entry's on: the page may open a chat from the cluster's copy.
+	features = append(features, wire.FeatureSnapshotAfter)
 	// Dictation is announced when this machine is set up for it at start: ffmpeg and the recognition service's socket.
 	var dictation *voice.Server
 	if dv := newVoice(d.DataDir); dv.Available() {
@@ -146,12 +160,14 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.starter = &v2Launcher{v: v}
 	uploads := &wire.Uploads{Dir: filepath.Join(d.DataDir, "v2", "uploads"), Limits: wire.DefaultLimits}
 	ses := newV2Sessions(d.Home, func() map[string]string { return v.rt.AttachedSessions() })
+	v.ses = ses
 	publisher := autoOpenPublisher{hub: v.hub, watch: v.newPaneWatcher()}
 	if d.BrowserTools != nil {
 		publisher.browser = d.BrowserTools.Access
 	}
 	// The terminals are stopped by tmux and /proc; without tmux there is nothing to stop.
 	runtimeSettings := &wire.FileRuntimeSettings{Path: filepath.Join(d.DataDir, "v2", "runtime-settings.json")}
+	idleFloor, pressureFloor := sleepFloors(c.cfg.Hooks.Sleep)
 	var terminals convo.Terminals
 	if c.cfg.Tmux != nil {
 		terminals = newV2Stopper(v, c.cfg.Tmux)
@@ -168,11 +184,15 @@ func newV2Live(d deps, c *core) *v2Live {
 		}
 	}
 	moveStore := openMoveStore(d)
-	v.rt = convo.New(convo.Deps{Moves: moveStore, Index: index, Digest: digest, ExportDir: filepath.Join(d.DataDir, "v2", "chat-exports"), AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter, Handoffs: handoffs,
-		Uploads: v2Uploads{uploads}, Refs: v2Refs{v}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg, flows: &workflows.Reader{}}, Meta: &sessionmeta.Reader{}, Shots: &shots.Reader{}, PictureRoots: []string{shots.ScratchRoot(), uploadsDir(d), uploads.Dir, imagesDir(d), codexImagesDir(d)}, Titler: newV2Titler(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG"), agentEnvDir(d.DataDir)).Title, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot,
+	titler := newV2Titler(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG"), agentEnvDir(d.DataDir))
+	v.rt = convo.New(convo.Deps{Moves: moveStore, Index: index, Digest: digest, ExportDir: filepath.Join(d.DataDir, "v2", "chat-exports"), AgentSession: ses.Find, MachineID: v2Machine, Publisher: publisher, Machine: v.tm, Launcher: v.starter, Input: codexInputOf(c), Handoffs: handoffs,
+		Uploads: v2Uploads{uploads}, Refs: v2Refs{v}, Store: convo.NewStore(filepath.Join(d.DataDir, "v2")), Log: v2Log{}, Limits: wire.DefaultLimits, Models: v.machine.modelsOf, Background: v2Background{reader: c.bg, flows: &workflows.Reader{}}, Meta: &sessionmeta.Reader{Index: c.transcripts}, Transcripts: c.transcripts, Shots: &shots.Reader{Index: c.transcripts}, PictureRoots: []string{shots.ScratchRoot(), uploadsDir(d), uploads.Dir, imagesDir(d), codexImagesDir(d)}, Titler: titler.Title, Summarizer: newV2Summarizer(titler, filepath.Join(d.DataDir, "v2", "turn-summaries")).Summarize, Closer: v2Closer{v}, DefaultCwd: d.WorkspaceRoot,
 		Terminals: terminals, IdleStop: func() time.Duration { return runtimeSettings.RuntimeSettings().IdleStop.After() },
+		IdleFloor: idleFloor, MemoryShort: memoryShort, PressureStop: pressureFloor, LegacyLife: !sessionOwnerOn(os.Getenv),
 		TerminalOff: chatGuard.Off,
+		PaneLinks:   paneLinks(os.Getenv),
 		AppsOK:      appsOK(apps.Open(d.DataDir)),
+		AppsLive:    liveAppsOf.changeIsLive,
 		AlwaysApps:  alwaysApps(apps.Open(d.DataDir)),
 		Rewinder:    v2Rewinder{c},
 		Window:      v2Window(&history.Stats{Dir: filepath.Join(d.DataDir, "session-stats")}),
@@ -184,6 +204,9 @@ func newV2Live(d deps, c *core) *v2Live {
 		LimitReset: func(p wire.Provider, now time.Time) wire.Ms {
 			return wire.Ms(limits.ExhaustedReset(c.limits.Read()[string(p)], float64(now.Unix())) * 1000)
 		}})
+	if c.agents != nil && c.agents.codexInput != nil {
+		c.agents.codexInput.rt.Store(v.rt)
+	}
 	v.delegation = newDelegation(v, runtimeSettings)
 	v.srv = v2Server(d, v.hub, v.rt, v.machine, features, false)
 	v.srv.Uploads = uploads
@@ -201,6 +224,9 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.srv.SideChat = sc.Serve
 	if c.launcher != nil && c.agents != nil {
 		if svc := newV2Move(d, v.rt, v.machine, moveStore); svc != nil {
+			if svc.Resume = newChatResume(d); svc.Resume != nil {
+				v.resume = svc
+			}
 			v.srv.Move = svc.Handler()
 		}
 	}
@@ -231,7 +257,9 @@ func newV2Live(d deps, c *core) *v2Live {
 		return madeLibrary{d: v.designly, person: v.designly.personOf(ctx)}
 	}, task: madeTaskOf(handlers.S)}.Made
 	checker := newMRChecker(handlers.S)
-	open := v2Open{record: v.rt.Record, targets: panelTargets(), mrLinks: transcriptMRs(chatSources), mr: checker.lookup, projects: checker.projects, state: &mrState{}}
+	targets := panelTargets()
+	targets.Resolve = linkResolver(connectionsFor(d), docsProviderOf(), targets)
+	open := v2Open{record: v.rt.Record, targets: targets, mrLinks: transcriptMRs(chatSources), mr: checker.lookup, projects: checker.projects, state: &mrState{}}
 	v.srv.Open = open.Open
 	v.srv.OpenAll = open.OpenAll
 	v.srv.AgentSettings = newV2AgentSettings(d)
@@ -250,7 +278,7 @@ func newV2Live(d deps, c *core) *v2Live {
 		v.srv.Logins = v2Logins(d.Home, cachedPath(c.agents.checker.ShellPath), func(wire.Provider) {
 			// The account changed: the next look at the CLIs is a fresh one, and the page hears it.
 			c.agents.checker.Invalidate()
-			go v.machine.refresh()
+			safego.Go("machine refresh", func() { v.machine.refresh() })
 		})
 	}
 	v.srv.Context = v.rt.Context
@@ -325,8 +353,9 @@ func (c *core) v2Models(p wire.Provider) []wire.AgentModel {
 		}
 		// Claude's catalog lists ultracode among the levels --effort takes; on the wire it is a mode of its own.
 		am.Ultracode = p == wire.ProviderClaude && slices.Contains(m.Efforts, string(wire.EffortUltracode))
-		// Claude Code's /fast runs on Opus only; Codex says which of its models have the fast tier.
-		am.Fast = m.Fast || p == wire.ProviderClaude && strings.Contains(m.ID, "opus")
+		// Claude Code's /fast runs on Opus only, and only on an API key: a claude.ai subscription has none (HRN-945).
+		// Codex says which of its models have the fast tier.
+		am.Fast = m.Fast || p == wire.ProviderClaude && strings.Contains(m.ID, "opus") && c.agents.claudeOnKey()
 		if def := v2DefaultEffort(p, m, opts); def != nil && slices.Contains(am.Efforts, *def) {
 			am.DefaultEffort = def
 		}
@@ -393,22 +422,30 @@ func (v *v2Live) start(ctx context.Context) {
 	}
 	v.ready.Store(true)
 	v.wg.Add(2)
-	go func() { defer v.wg.Done(); v.machine.run(ctx) }()
-	go func() {
+	safego.Go("machine run", func() { defer v.wg.Done(); v.machine.run(ctx) })
+	safego.Go("v2 sync loop", func() {
 		defer v.wg.Done()
 		if n := v.importTabs(); n > 0 {
 			agent.Log("info", "v2: Legacy tabs became conversations", agent.F{K: "count", V: n})
 		}
 		v.importProjects()
+		v.settled.Store(true)
 		v.syncLoop(ctx)
-	}()
+	})
 	if v.designly != nil {
 		v.wg.Add(1)
-		go func() { defer v.wg.Done(); v.designly.backfill(ctx) }()
+		safego.Go("designly backfill", func() { defer v.wg.Done(); v.designly.backfill(ctx) })
+	}
+	if v.resume != nil {
+		v.wg.Add(1)
+		safego.Go("chat resume", func() { defer v.wg.Done(); runChatResume(ctx, v.resume, v.rt.MoveIDs, v.d.DataDir) })
 	}
 	v.wg.Add(2)
-	go func() { defer v.wg.Done(); v.serveDelegation(ctx.Done()) }()
-	go func() { defer v.wg.Done(); v.serveAppTools(ctx.Done()) }()
+	safego.Go("delegation", func() { defer v.wg.Done(); v.serveDelegation(ctx.Done()) })
+	safego.Go("app tools", func() { defer v.wg.Done(); v.serveAppTools(ctx.Done()) })
+	if !sessionOwnerOn(os.Getenv) {
+		agent.Log("info", "v2: the chats' sessions are left to the agent tabs' keepers ("+sessionOwnerEnv+"=0)")
+	}
 	agent.Log("info", "v2 started")
 }
 
@@ -455,12 +492,12 @@ func (v *v2Live) layoutTabs() []convo.ImportTab {
 		}
 		titled.Add(1)
 		slots <- struct{}{}
-		go func() {
+		safego.Go("session titles", func() {
 			defer func() { <-slots; titled.Done() }()
 			if h := v.heads.Read(it.TranscriptPath); h.Title != nil && *h.Title != "" {
 				it.Title = *h.Title
 			}
-		}()
+		})
 	}
 	titled.Wait()
 	return out
@@ -628,7 +665,8 @@ func (v *v2Live) hook(session string, ev agents.Event) {
 		v.asked()
 		return
 	}
-	_ = v.rt.Hook(id, convo.Hook{Kind: string(ev.Kind), Notification: ev.NotificationType})
+	v.follow(id, session, ev.AgentSession, "")
+	_ = v.rt.Hook(id, convo.Hook{Kind: string(ev.Kind), Notification: ev.NotificationType, PromptHash: ev.PromptHash})
 }
 
 // permissionRequest holds a Claude PermissionRequest for the conversation of a tmux session, and answers with the hook's
@@ -720,7 +758,8 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 			chosen.Ultracode = true
 		}
 	}
-	// The fast and permission modes the chat starts in (HRN-945); fast is Anthropic's and Codex's own, never a profile's.
+	// The fast and permission modes the chat starts in (HRN-945); fast is Anthropic's and Codex's own, and on a profile
+	// the vendor's fast tier, which the profile's proxy asks for (the gpt profile's relay reads it off the tab).
 	// A Claude chat that names no permission mode starts in the machine's, said on the line all the same: left to the
 	// CLI, a `defaultMode` of the person's settings decided it (a GPT chat through Claude Code started in plan mode).
 	// Codex's own config.toml stays the default of a Codex chat.
@@ -728,7 +767,7 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 		chosen = &agents.Launch{}
 	}
 	if m := req.Model; m != nil {
-		chosen.Fast = m.Fast && m.Profile == ""
+		chosen.Fast = m.Fast
 		chosen.Permission = m.Permission
 	}
 	if chosen.Permission == "" && req.Provider == wire.ProviderClaude {
@@ -736,6 +775,10 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 	}
 	if err := agents.CheckLaunch(chosen); err != nil {
 		return err
+	}
+	if c.agents.codexInput != nil && req.Provider == wire.ProviderCodex && req.ResumeSessionID == "" && !req.Fork {
+		// A new Codex chat may start beside its app-server; whether it does is the launch line's to decide.
+		chosen.Input = req.ID
 	}
 	if len(req.Apps) > 0 {
 		if chosen == nil {
@@ -753,10 +796,10 @@ func (l *v2Launcher) Launch(req convo.LaunchRequest) error {
 		return errors.New(reason)
 	}
 	l.starting.Add(1)
-	go func() {
+	safego.Go("agent launch", func() {
 		defer l.starting.Add(-1)
 		l.start(req, chosen, files)
-	}()
+	})
 	return nil
 }
 
@@ -837,13 +880,15 @@ func (l *v2Launcher) Resume(conv wire.Conversation) error {
 	// So do its fast and permission modes as the chat last had them (HRN-945): the agent starts in them again. A chat
 	// that never chose one keeps what its tab started with.
 	if m := conv.Model; m != nil && m.Permission != "" {
-		if err := c.store.SetTabLaunchModes(conv.Session, m.Fast && m.Profile == "", string(m.Permission)); err != nil {
+		if err := c.store.SetTabLaunchModes(conv.Session, m.Fast, string(m.Permission)); err != nil {
 			return err
 		}
 	}
 	switch got := c.resumeForQueue(tab); got {
 	case prompts.ResumeResumed, prompts.ResumeRunning:
 		return nil
+	case prompts.ResumeBusyShell:
+		return fmt.Errorf("not resumed: %w", convo.ErrResumeBlocked)
 	default:
 		return errors.New("not resumed: " + got)
 	}
@@ -883,7 +928,7 @@ func profileOffers(store *providers.Store) func(wire.Provider) []wire.ProfileOff
 		for _, pr := range providers.Presets() {
 			if pr.Via == p {
 				out = append(out, wire.ProfileOffer{ID: pr.ID, Label: pr.Label, Vendor: pr.Vendor,
-					Configured: store.Ready(pr.ID), Models: pr.AgentModels()})
+					Configured: store.Ready(pr.ID), Models: store.AgentModels(pr)})
 			}
 		}
 		return out

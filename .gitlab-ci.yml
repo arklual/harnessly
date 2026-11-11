@@ -44,7 +44,15 @@ workflow:
     # of every other project, the private ci-cd components included. The old project bot stays in the rule.
     - if: '$CI_COMMIT_TAG && $CI_PIPELINE_SOURCE == "push" && $GITLAB_USER_LOGIN =~ /^(project_79_bot_.*|ticksly-bot)$/'
       when: never
+    # HRN-1028: a newer push to a merge request cancels the interruptible jobs of the older pipeline. GitLab's default
+    # cancels the older pipeline only while none of its jobs without `interruptible` has started (16840: web-cache had,
+    # and the pipeline went on to build the hub image for a replaced commit). 79 of 600 merge request pipelines
+    # (06-10.11) were still running 3 minutes after a newer one replaced them, on a cluster runner whose nodes wait on
+    # their disks (INFRA-514) and where 141 jobs hit their timeout in 12 hours. Only on merge requests: on main every
+    # pipeline counts.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      auto_cancel:
+        on_new_commit: interruptible
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
     - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
@@ -213,17 +221,15 @@ harnessly-hub-gitops-production:
   # slot, and filled its disk, OPS-320) and not one per go.sum (a changed lockfile started every job cold). The jobs
   # only read it: saving it cost them up to three minutes each (30.10.2026, verify: 187 s of 567 s). `go-cache` below
   # refreshes it on main and nightly; Go trims build cache entries unused for 5 days.
-  # HRN-912: two archives, the modules and the builds, so a job that compiles nothing of it takes only the modules: every
-  # job pulled the whole of it from S3 at once (08.11: 2 to 6 minutes, minio-test lost 6 to three timeouts and then
-  # compiled cold).
+  # HRN-912: the modules only. The build cache (1.7 GB unpacked) saved a test shard about two minutes when it came quickly,
+  # but one download in five took 3.5 to 8.5 minutes (19 of 89 in the merge request pipelines of 09.11), whichever job it
+  # hit: the jobs that pulled it at the same moment crawled together on two nodes of the spb cluster (16530: verify, test
+  # 4/4, minio-test, vault-compat 11 minutes each), whose CPU sits at 80-90% and one of whose disks at 99%. Cold, a job
+  # compiles only its own packages, and no job waits on a download it cannot cut short.
   cache:
     - &hl-go-mod
       key: go-mod-1.26
       paths: [.cache/mod/]
-      policy: pull
-    - &hl-go-build
-      key: go-build-1.26
-      paths: [.cache/build/]
       policy: pull
 
 .hl-web:
@@ -241,12 +247,10 @@ harnessly-hub-gitops-production:
     - pnpm config set store-dir "$CI_PROJECT_DIR/.cache/pnpm"
     - pnpm install --frozen-lockfile --prefer-offline
 
-# Refreshes the shared caches on main and nightly, in the background of the release: compiles the whole tree and the
-# race detector's build of it (what `test` links), downloads the pnpm store. Not a check.
-# HRN-912: from an empty cache (policy push), not on top of the last one: pulled and grown again, the archive passed the
-# pod's 8 GiB of local disk (every go-cache since 08.11 died of it, so the cache was never refreshed), and every check
-# job pulled a few GB of it from S3 at once — 2.5 to 6.5 minutes of a merge request pipeline, and the stalls the retries
-# below are for. Built fresh it holds only what this tree needs; darwin is not in it (only nightly and release-cross).
+# Refreshes the shared module cache on main and nightly, in the background of the release. Not a check.
+# HRN-912: from an empty cache (policy push), not on top of the last one, so it holds only what this tree needs. Not on a
+# merge request: run there, it rewrote the archive the checks of the same pipeline were reading, and they got
+# "409 Conflict" and ran without it (16530: test 1/4, 3/4, hub-db). A change of the key is warmed by main after the merge.
 go-cache:
   extends: .hl-go
   stage: metrics # the last stage and no needs: starts at once, and the release stage does not wait for it
@@ -254,21 +258,14 @@ go-cache:
   interruptible: false
   allow_failure: true
   resource_group: harnessly-go-cache
-  timeout: 30m # compiles the whole tree twice
   cache:
     - { <<: *hl-go-mod, policy: push }
-    - { <<: *hl-go-build, policy: push }
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
-    # The change that moves the cache key warms the new one itself.
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      changes: [.gitlab-ci.yml]
   script:
     - go mod download
-    - go build ./...
-    - go test -race -count=1 -run '^$' ./...
-    - du -sh .cache/mod .cache/build || true
+    - du -sh .cache/mod || true
 
 web-cache:
   extends: .hl-web
@@ -314,7 +311,6 @@ release-linux:
   extends: .hl-go
   stage: verify
   needs: [web-build]
-  cache: [*hl-go-mod] # -trimpath: none of the shared build cache applies, so only the modules
   script:
     - go test -tags webui -count=1 -run TestWebUIBuild ./cmd/runtime
     - tools/ci/release-linux.sh dist-linux "0.0.0-mr.$CI_COMMIT_SHORT_SHA"
@@ -362,6 +358,7 @@ verify:
     - go mod download
     - test -z "$(gofmt -l cmd internal)"
     - go vet ./...
+    - tools/ci/test-go-test-rerun.sh
 
 # HRN-912: nightly only. A merge request builds what the machines run (release-linux); darwin compiled the whole tree
 # again for 4.5 minutes after up to 6.5 minutes of cache, on every merge request. The release builds it (release-cross).
@@ -387,9 +384,16 @@ test:
   script:
     - command -v unzip >/dev/null || (apt-get update -qq && apt-get install -y -qq --no-install-recommends unzip >/dev/null) || true
     - go mod download
+    - tools/ci/test-package-files.sh
     - tools/ci/affected-go.sh > /tmp/affected
     - tools/ci/shard-go.sh "$CI_NODE_INDEX" "$CI_NODE_TOTAL" /tmp/affected > /tmp/pkgs
-    - if [ -s /tmp/pkgs ]; then go test -race -count=1 $(cat /tmp/pkgs); else echo "no package of this shard is affected"; fi
+    # HRN-1028: a test that fails is run once more, alone; the job is red when it failed twice, and a test that passed
+    # the second time is printed as FLAKY and kept in flaky-tests.txt (tools/ci/go-test-rerun.sh).
+    - if [ -s /tmp/pkgs ]; then tools/ci/go-test-rerun.sh $(cat /tmp/pkgs); else echo "no package of this shard is affected"; fi
+  artifacts:
+    when: always
+    paths: [flaky-tests.txt]
+    expire_in: 30 days
 
 # HRN-735: an external machine adapter, a separate process, survives the update of the hub from the merge request's base
 # (build N) to the tree under test (N+1), neither edited in between. Heavy (builds the hub twice), so one job.
@@ -653,7 +657,7 @@ hub-journey:
     E2E_SHOTS_DIR: $CI_PROJECT_DIR/web/e2e-hub-results/shots/$E2E_CELL
     PW_CHANNEL: chromium
   # The pod has 8 GiB of local disk (a run filled it, 06.11): only the pnpm store is pulled, not the
-  # Go build cache (`go-build-1.26`, it stalls on download), and the Go caches are dropped after the build.
+  # Go caches, and they are dropped after the build.
   cache:
     - key: web-pnpm
       paths: [.cache/pnpm/]
@@ -668,31 +672,16 @@ hub-journey:
     - pnpm exec playwright install --with-deps chromium >/dev/null
   script:
     - pnpm build
-    - mkdir -p "$CI_PROJECT_DIR/.e2e-bin" && for p in hub agent runtime; do (cd "$CI_PROJECT_DIR" && CGO_ENABLED=0 go build -o ".e2e-bin/$p" "./cmd/$p"); done
+    # The hub carries the runtime's page (tag webui): its workspace at /agents/ opens with every machine off (offline.spec.ts).
+    - mkdir -p "$CI_PROJECT_DIR/.e2e-bin" && for p in hub agent runtime; do tags=""; [ "$p" = hub ] && tags="-tags webui"; (cd "$CI_PROJECT_DIR" && CGO_ENABLED=0 go build $tags -o ".e2e-bin/$p" "./cmd/$p"); done
     - rm -rf "$CI_PROJECT_DIR/.cache/build" "$CI_PROJECT_DIR/.cache/mod" && df -h "$CI_PROJECT_DIR" | tail -1
-    - E2E_BIN_DIR="$CI_PROJECT_DIR/.e2e-bin" pnpm exec playwright test -c playwright.hub.config.ts journey.spec.ts
+    - E2E_BIN_DIR="$CI_PROJECT_DIR/.e2e-bin" pnpm exec playwright test -c playwright.hub.config.ts journey.spec.ts offline.spec.ts move.spec.ts team.spec.ts
   artifacts:
     when: always
     expire_in: 14 days
     paths:
       - web/e2e-hub-results/
       - web/e2e-hub-report/
-
-# HRN-924: the npm package @harnessly/app-sdk (types and the ES module of the app SDK), built from internal/apps/sdk. A
-# button on a version tag: it publishes nothing until someone presses it, and needs NPM_TOKEN (masked, protected) in the
-# project's variables. Locally: scripts/app-sdk-package.sh builds the same folder.
-app-sdk-npm:
-  extends: .hl-job
-  stage: release
-  image: docker.io/node:22-bookworm
-  allow_failure: true
-  rules:
-    - if: '$CI_COMMIT_TAG =~ /^v[0-9]+[.][0-9]+[.][0-9]+$/ && $NPM_TOKEN'
-      when: manual
-  script:
-    - sh scripts/app-sdk-package.sh dist/app-sdk-npm "${CI_COMMIT_TAG#v}"
-    - printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$HOME/.npmrc"
-    - npm publish dist/app-sdk-npm --access public
 
 # The same browser, read-only, against the hubs that are up. The addresses and the test account's session come from
 # project variables (E2E_LIVE_HUBS, E2E_LIVE_COOKIE: masked, protected); without E2E_LIVE_HUBS the job does not run.
@@ -1054,7 +1043,9 @@ harnessly-hub-candidate-image-build:
       if grep -rqs vizloom web/package.json; then echo "public tree still has vizloom"; exit 1; fi
       real="$(command -v buildctl-daemonless.sh)"
       mkdir -p "$CI_PROJECT_DIR/.ci/shim"
-      printf '#!/bin/sh\nexec "%s" "$@" --opt target=hub\n' "$real" > "$CI_PROJECT_DIR/.ci/shim/buildctl-daemonless.sh"
+      # The release's number comes after the merge (the image is promoted, not rebuilt): the hub says dev-<commit> until
+      # the deployment's HUB_VERSION names it (internal/hub/buildinfo).
+      printf '#!/bin/sh\nexec "%s" "$@" --opt target=hub --opt build-arg:VERSION=dev-%s\n' "$real" "$CI_COMMIT_SHORT_SHA" > "$CI_PROJECT_DIR/.ci/shim/buildctl-daemonless.sh"
       chmod +x "$CI_PROJECT_DIR/.ci/shim/buildctl-daemonless.sh"
       export PATH="$CI_PROJECT_DIR/.ci/shim:$PATH"
 

@@ -35,6 +35,8 @@ Checks the package; each problem names its field. --strict: warnings fail too. "
 
 Installs a copy of the package on this machine (later edits do not reach it). With --channel, follows a channel of the
 catalog; with --team an owner installs the catalog's app for the whole team. Rights are shown before they are given.
+A file FILE.hlapp installs with its signature FILE.hlapp.sig (or --sig FILE): where signatures are required, a package
+without one, or signed by a publisher the hub does not trust, is refused in words.
 `,
 	"dev": `harnessly app dev [DIR]
 
@@ -65,11 +67,30 @@ Gives the app one of the person's connections (a tracker, a wiki, a code host), 
 
 Why the app is on or off here, layer by layer: machine, team, setup, activation, this chat, the wall; ✗ marks the layer that keeps it off.
 `,
-	"logs": `harnessly app logs ID [--limit N]
+	"logs": `harnessly app logs ID [--follow] [--since 10m] [--limit N] [--json]
 
-What the app's views reported: console errors, exceptions, failed bridge calls (the last N, 50 by default).
+The app's log: what its views reported (console errors, exceptions, failed bridge calls) and what the host refused (files, backend
+calls, a load that did not finish). --since takes a span, a time or milliseconds; --follow keeps printing (--for 30s stops it).
 `,
-	"publish": `harnessly app publish [DIR] --channel dev|beta|stable [--team]
+	"check": `harnessly app check ID --open [--view V]
+
+Opens the view in a headless browser of this machine, waits for its handshake and says how it loaded, with every error; exit 1 when it
+did not load cleanly. Without --open, check is validate.
+`,
+	"pack": `harnessly app pack [DIR] [-o FILE.hlapp] [--sign [--publisher NAME]]
+
+Packs the package into a .hlapp, the file that travels through a gateway into a closed network. With --sign it writes
+FILE.hlapp.sig beside it: the publisher's signature, made with the key in the safe:
+  harnessly secret run --env HLAPP_SIGNING_KEY=hlapp-signing-key -- harnessly app pack --sign
+A deployment can accept only signed packages of publishers it trusts (Settings of the hub, «Закрытый контур»).
+`,
+	"key": `harnessly app key --out FILE
+
+Makes a publisher's key pair. Prints the public key (give it to the admin of the hub, who adds it to the trusted
+publishers) and writes the private one into FILE (0600), to put in the safe (harnessly secret ask hlapp-signing-key) and
+delete. The private key is never printed.
+`,
+	"publish": `harnessly app publish [DIR|FILE.hlapp] --channel dev|beta|stable [--team]
 
 Publishes a new, immutable version on a channel. --team: also to the team's catalog.
 `,
@@ -121,11 +142,11 @@ Serves an MCP server from a fixture file, the way an eval mocks the app's own se
 }
 
 // appSubNames lists every subcommand of `harnessly app`, for the usage line of a mistyped one.
-const appSubNames = "docs, catalog, sdk, new, validate (check), install, dev, list, remove, enable, disable, connect, explain, " +
+const appSubNames = "docs, catalog, sdk, new, validate (check), install (a folder or a .hlapp), pack, key, dev, list, remove, enable, disable, connect, explain, logs, check (--open), " +
 	"publish, promote, rollback, channels, update, share, shares, unshare, team, public, eval or mock-mcp"
 
 // appHelpAliases are the names that print another subcommand's help.
-var appHelpAliases = map[string]string{"check": "validate", "ls": "list", "rm": "remove", "uninstall": "remove", "on": "enable",
+var appHelpAliases = map[string]string{"ls": "list", "rm": "remove", "uninstall": "remove", "on": "enable",
 	"off": "disable", "why": "explain"}
 
 func init() {

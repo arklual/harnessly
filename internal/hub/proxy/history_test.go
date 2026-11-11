@@ -4,11 +4,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hub/hubtest"
+	"github.com/ly-solutions/harnessly/internal/hub/proxy"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
 
@@ -92,10 +94,42 @@ func TestWorkspaceReadsTheChatsFromTheHubsCopy(t *testing.T) {
 	if _, chat := read(); len(chat.Turns) != 1 || chat.Machine != "offline" {
 		t.Errorf("with the machine off %+v", chat)
 	}
+	// The search and the sidebar answer from the hub too (HRN-879).
+	var found struct {
+		Hits []struct{ ConvID, EntryID, Role string }
+	}
+	if r := owner.Do("GET", "/agents/api/acme/history/search?q=%D0%BF%D1%80%D0%B8%D0%B2&machine=local", nil); r.Code != 200 {
+		t.Fatalf("search: %s", r)
+	} else if r.JSON(&found); len(found.Hits) != 1 || found.Hits[0].EntryID != "c:t1#0" || found.Hits[0].Role != "user" {
+		t.Errorf("search %+v", found)
+	}
+	doc := map[string]any{"projects": []any{}, "favorites": map[string]any{"groups": []any{}, "loose": []any{"tab-a"}}, "merged": []any{}}
+	if r := owner.Do("PUT", "/agents/api/acme/history/sidebar", map[string]any{"baseRev": 0, "doc": doc}); r.Code != 200 {
+		t.Fatalf("sidebar write: %s", r)
+	}
+	if r := owner.Do("PUT", "/agents/api/acme/history/sidebar", map[string]any{"baseRev": 0, "doc": doc}); r.Code != http.StatusConflict {
+		t.Errorf("sidebar over a newer one: %s", r)
+	}
+	var side struct {
+		Enabled bool
+		Rev     int
+		Doc     struct{ Favorites struct{ Loose []string } }
+	}
+	if r := owner.Do("GET", "/agents/api/acme/history/sidebar", nil); r.Code != 200 {
+		t.Fatalf("sidebar: %s", r)
+	} else if r.JSON(&side); !side.Enabled || side.Rev != 1 || len(side.Doc.Favorites.Loose) != 1 {
+		t.Errorf("sidebar %+v", side)
+	}
+	if r := owner.Do("GET", "/agents/api/acme/history/conversations/tab-a/rewinds/0/turns", nil); r.Code != 404 {
+		t.Errorf("a rewind the chat has not: %s", r)
+	}
 	// Somebody else reads nothing of it.
 	stranger := s.SignIn("stranger@example.com")
 	if r := stranger.Do("GET", "/agents/api/acme/history/conversations/tab-a", nil); r.Code == 200 {
 		t.Errorf("a stranger reads the chat: %s", r)
+	}
+	if r := stranger.Do("GET", "/agents/api/acme/history/search?q=%D0%BF%D1%80%D0%B8%D0%B2", nil); r.Code == 200 && strings.Contains(r.String(), "c:t1#0") {
+		t.Errorf("a stranger finds the chat: %s", r)
 	}
 }
 
@@ -107,5 +141,103 @@ func waitFor(t *testing.T, ok func() bool) {
 			t.Fatal("timed out")
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// A list that has not changed is answered by its tag alone, without reading the chats; a chat that changes, or a
+// machine that goes off, makes the next answer a full one with a new tag.
+func TestAnUnchangedChatListIsAnsweredByItsTag(t *testing.T) {
+	reads := proxy.CountChatListReads(t)
+	s := hubtest.New(t, withWorkspace, fleetOn)
+	owner := s.SignIn("owner@example.com")
+	space, _ := owner.NewSpace("Команда")
+	a := s.NewAgent(pageRuntime("Acme"))
+	a.Hello.Features = append(slices.Clone(a.Hello.Features), hubproto.FeatureHistory)
+	if r := a.Register(owner.NewCode(space, "dir"), hubproto.ProfileDir, hubproto.ViaCommand); r.Code != http.StatusCreated {
+		t.Fatalf("register: %s", r)
+	}
+	a.Connect()
+	upsert := func(seq, rev int) {
+		t.Helper()
+		conv := `{"id":"tab-a","rev":` + strconv.Itoa(rev) + `,"title":"Отчёт","lastPromptAt":5,"machineId":"local"}`
+		a.Emit(map[string]any{"event": hubproto.EventHistoryEvents, "ch": "convs", "epoch": "ep-1", "fromSeq": seq,
+			"events": []json.RawMessage{json.RawMessage(`{"type":"conversation_upsert","conv":` + conv + `}`)}})
+		waitFor(t, func() bool { return len(a.Calls(hubproto.OpHistoryAck)) == seq })
+	}
+	const list = "/agents/api/acme/history/conversations"
+	upsert(1, 1)
+
+	first := owner.Do("GET", list, nil)
+	tag := first.Header.Get("ETag")
+	if first.Code != 200 || !strings.HasPrefix(tag, `W/"`) || !strings.Contains(first.String(), "tab-a") {
+		t.Fatalf("first: %s, tag %q", first, tag)
+	}
+	before := reads.Load()
+	// A proxy that compresses may hand the tag back among others; the comparison is weak.
+	for _, sent := range []string{tag, strings.TrimPrefix(tag, "W/"), `"other", ` + tag} {
+		r := owner.Do("GET", list, nil, "If-None-Match", sent)
+		if r.Code != http.StatusNotModified || len(r.Body) != 0 || r.Header.Get("ETag") != tag {
+			t.Errorf("If-None-Match %s: %d, %d bytes, tag %q", sent, r.Code, len(r.Body), r.Header.Get("ETag"))
+		}
+	}
+	if got := reads.Load(); got != before {
+		t.Errorf("an unchanged list read the chats %d times", got-before)
+	}
+	if r := owner.Do("GET", list, nil, "If-None-Match", `W/"stale"`); r.Code != 200 || r.Header.Get("ETag") != tag {
+		t.Errorf("a stale tag: %d %q", r.Code, r.Header.Get("ETag"))
+	}
+
+	upsert(2, 2)
+	changed := owner.Do("GET", list, nil, "If-None-Match", tag)
+	if changed.Code != 200 || changed.Header.Get("ETag") == tag || !strings.Contains(changed.String(), `"rev":2`) {
+		t.Fatalf("after a change: %s, tag %q", changed, changed.Header.Get("ETag"))
+	}
+	tag = changed.Header.Get("ETag")
+
+	// The answer names which machines are on: a machine that goes off is a change too.
+	a.Close()
+	waitFor(t, func() bool {
+		r := owner.Do("GET", list, nil, "If-None-Match", tag)
+		return r.Code == 200 && strings.Contains(r.String(), `"offline"`) && r.Header.Get("ETag") != tag
+	})
+}
+
+// HRN-1122: a machine's own page (/m/<id>/…) asks the hub for the chats and for where a chat went, under the machine's
+// base. The runtime beside it has neither route; on a clean installation (a hub and one machine, no gateway) that was a
+// 404 on the list, the sidebar and the move status, and the chats of the hub were never read there.
+func TestMachinePageReadsTheChatsFromTheHub(t *testing.T) {
+	s := hubtest.New(t, withWorkspace, fleetOn)
+	owner := s.SignIn("owner@example.com")
+	space, _ := owner.NewSpace("Команда")
+	a := s.NewAgent(pageRuntime("Acme"))
+	a.Hello.Features = append(slices.Clone(a.Hello.Features), hubproto.FeatureHistory)
+	if r := a.Register(owner.NewCode(space, "dir"), hubproto.ProfileDir, hubproto.ViaCommand); r.Code != http.StatusCreated {
+		t.Fatalf("register: %s", r)
+	}
+	a.Connect()
+	waitFor(t, func() bool { return len(a.Calls(hubproto.OpHistoryStart)) == 1 })
+	a.Emit(map[string]any{"event": hubproto.EventHistoryEvents, "ch": "convs", "epoch": "ep-1", "fromSeq": 1,
+		"events": []json.RawMessage{json.RawMessage(`{"type":"conversation_upsert","conv":{"id":"tab-a","rev":1,"title":"Отчёт","lastPromptAt":5,"machineId":"local"}}`)}})
+
+	base := "/m/" + a.MachineID
+	var list struct {
+		Enabled       bool `json:"enabled"`
+		Conversations []struct{ ID string }
+	}
+	waitFor(t, func() bool {
+		r := owner.Do("GET", base+"/api/platform/history/conversations", nil)
+		list.Conversations = nil
+		r.JSON(&list)
+		return r.Code == 200 && len(list.Conversations) == 1
+	})
+	if !list.Enabled || list.Conversations[0].ID != "tab-a" {
+		t.Errorf("list %+v", list)
+	}
+	if r := owner.Do("GET", base+"/api/platform/history/sidebar", nil); r.Code != 200 {
+		t.Errorf("sidebar: %s", r)
+	}
+	// The status of a move is the hub's too, not the runtime's 404.
+	if r := owner.Do("GET", base+"/api/v2/chat-move/status?machine="+a.MachineID+"&conv=tab-a", nil); r.Code == 404 {
+		t.Errorf("chat-move status: %s", r)
 	}
 }

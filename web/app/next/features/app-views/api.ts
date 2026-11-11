@@ -116,8 +116,12 @@ export interface IInstalledApp {
   branding?: IBranding;
   /** Everything the app reaches, from the most dangerous, in words (HRN-849); absent from an older machine. */
   access?: IAccess[];
+  /** The keys of `access` the app is given now; each can be taken back alone (HRN-965). */
+  granted?: string[];
   /** The install waits for the person to agree to all of `access`. */
   consent?: boolean;
+  /** The apps' permissions are off on the machine (HRN-1022): no rights, no install screen. */
+  permissionsOff?: boolean;
   /** The chat whose agent installed what waits for consent: its card shows there (HRN-915). */
   askedIn?: string;
   /** A newer version that reaches more waits for the person's word; its `access` is only what it adds. */
@@ -172,6 +176,10 @@ export const consentApp = (
   version: string,
   access: readonly string[],
 ): Promise<unknown> => runtimeJson(m, platformPath('/apps/consent'), postJson({ id, version, access }));
+
+/** Takes one access back (HRN-965): the app then waits for the person's word like a first install. */
+export const revokeAccess = (m: MachineId, id: string, key: string): Promise<unknown> =>
+  runtimeJson(m, platformPath('/apps/revoke'), postJson({ id, key }));
 
 /** «Отмена»: a waiting update is dropped (the running version stays); a first install that waited is removed. */
 export const declineApp = (m: MachineId, id: string): Promise<{ removed: boolean }> =>
@@ -233,6 +241,8 @@ export interface IInstalledApps {
   slots?: boolean;
   /** Safe mode: new chats start with only the apps the organization pinned. */
   safeMode?: boolean;
+  /** The apps' permissions are off on the machine (HRN-1022): an install needs no word of the person. */
+  permissionsOff?: boolean;
 }
 
 /** Turns safe mode on or off (POST /apps/safe-mode); chats already running keep their apps. */

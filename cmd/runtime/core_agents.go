@@ -39,6 +39,8 @@ type coreAgents struct {
 	// launcherScript writes the launcher when it is missing; nil leaves it to the old runtime.
 	launcherScript *codex.LauncherScriptConfig
 	codexArgs      codex.LaunchConfig
+	// codexInput is the structured input channel of new Codex chats; nil when it is off.
+	codexInput *codexInput
 	// profiles keeps the keys of the backend profiles and gives a launch on one what it needs (providers).
 	profiles *providers.Store
 	// gpt is the switch of the gpt profile and the proxy it keeps; nil while the runtime's port is unknown.
@@ -55,6 +57,8 @@ type coreAgents struct {
 	// alwaysApps are the installed apps on in every new chat (apps.go); a tab started here gets them as a chat started
 	// from the page does. nil: none.
 	alwaysApps func() []string
+	// claudeAuth is how Claude Code signs in now (usagefeed.Identity's AuthMode: subscription, api_key or ""); nil: unknown.
+	claudeAuth func() string
 	// envDir holds the env files a machine agent keeps (keys, secrets, proxy): the CLIs' launch lines source them first
 	// (agents.EnvSourcePrefix); "" or no files, nothing is added.
 	envDir string
@@ -86,6 +90,9 @@ type coreAgentsConfig struct {
 	PassServiceEnv  bool
 	// CodexContainerSandbox: RUNTIME_CODEX_SANDBOX=container, Codex runs without its own sandbox (the container is one).
 	CodexContainerSandbox bool
+	// CodexAppServer is RUNTIME_CODEX_APPSERVER: "1" starts new Codex chats beside an app-server and sends their
+	// messages over it.
+	CodexAppServer string
 	// SafePrompt: every agent's prompt gets the safe's block (internal/secrets). The runtime turns it on; the launches
 	// the previous runtime's goldens recorded had no such block.
 	SafePrompt bool
@@ -111,7 +118,11 @@ func skipPermissions(configFile string) func() bool {
 func newCoreAgents(c coreAgentsConfig) *coreAgents {
 	profiles := &providers.Store{Dir: filepath.Join(c.DataDir, "providers"), Logins: profileLogins(c.Home)}
 	loadExtraProfiles(profiles)
+	options := catalog.LaunchConfig{ClaudeDir: c.ClaudeDir, CodexDir: c.CodexDir, RuntimeConfig: c.ConfigFile, DefaultsKey: c.DefaultsKey}
 	gpt := gptProxy(c, profiles)
+	if gpt != nil {
+		gpt.FastTier = codexFastTier(options)
+	}
 	profiles.Switches = map[string]providers.Switch{}
 	if gpt != nil {
 		profiles.Switches["gpt"] = gpt
@@ -137,17 +148,24 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 	// The person's MCP servers (Settings → Connections) go to every agent that starts, through the runtime's proxy.
 	mcpEnabled := mcpEnabledOf(c.DataDir)
 	// One launcher gives the apps to both agents: the same registry, wall and rules.
-	appLauncher := &apps.Launcher{Registry: apps.Open(c.DataDir), CLIHeader: firstOf(c.TokenHeaders), GuardCommand: appGuardCommand(), GuardProbe: probeAppGuard, MCPConfigPath: filepath.Join(c.DataDir, "preview-mcp.json"),
+	appLauncher := &apps.Launcher{Registry: apps.Open(c.DataDir), CLIHeader: firstOf(c.TokenHeaders), GuardCommand: appGuardCommand(), CLIBin: appMCPBin(os.Getenv), GuardProbe: probeAppGuard, MCPConfigPath: filepath.Join(c.DataDir, "preview-mcp.json"),
 		Boundary: appBoundary(), RequireWall: os.Getenv("RUNTIME_APPS_REQUIRE_WALL") == "1", AgentToken: (&gate.CLIToken{DataDir: c.DataDir}).IssueAgent,
 		Secrets: storeFor(c.DataDir, c.Home), Connections: appConnections{ms: mcpconn.New(c.DataDir, nil, nil)}}
+	input := newCodexInput(c.DataDir, c.CodexAppServer)
+	var inputSocket func(conversation string) string
+	if input != nil {
+		inputSocket = input.socket
+	}
 	return &coreAgents{
+		codexInput: input,
 		profiles:   profiles,
 		alwaysApps: alwaysApps(apps.Open(c.DataDir)),
 		gpt:        gpt,
 		router:     router,
 		checker:    preflight.New(c.Home),
 		envDir:     c.EnvDir,
-		options:    catalog.LaunchConfig{ClaudeDir: c.ClaudeDir, CodexDir: c.CodexDir, RuntimeConfig: c.ConfigFile, DefaultsKey: c.DefaultsKey},
+		claudeAuth: claudeAuthOf(c.Home, c.EnvDir),
+		options:    options,
 		claude: claude.LaunchConfig{
 			HooksPath:     filepath.Join(c.DataDir, "hooks.json"),
 			MCPConfigPath: filepath.Join(c.DataDir, "preview-mcp.json"),
@@ -179,6 +197,7 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 			ShellEnvExclude:  []string{c.MCP.TokenEnv},
 			Profiles:         launcher,
 			Apps:             appLauncher,
+			InputSocket:      inputSocket,
 		},
 	}
 }
@@ -452,7 +471,8 @@ func (a *coreAgents) codexLauncherConfig(launch *agents.Launch) (codex.LaunchCon
 	if err != nil {
 		return codex.LaunchConfig{}, err
 	}
-	return codex.LaunchConfig{LauncherScript: a.codexLauncher, LauncherContent: content, Profiles: a.codexArgs.Profiles}, nil
+	return codex.LaunchConfig{LauncherScript: a.codexLauncher, LauncherContent: content, Profiles: a.codexArgs.Profiles,
+		InputSocket: a.codexArgs.InputSocket}, nil
 }
 
 // codexLauncherContent is the Codex launcher script as the pane runs it.

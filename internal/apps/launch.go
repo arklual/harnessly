@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agents"
+	"github.com/ly-solutions/harnessly/internal/appmcp"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/jsonlog"
 )
@@ -48,6 +49,9 @@ type Launcher struct {
 	CLIHeader string
 	// GuardCommand is the hook command line; "" is `harnessly hook app-guard` off the agents' PATH.
 	GuardCommand string
+	// CLIBin is the harnessly CLI the agents can start, by its path; "" when the deployment names none. With it the
+	// harnessly-app server is the CLI's stdio proxy (`harnessly app-mcp`), which outlives the runtime's restarts.
+	CLIBin string
 	// GuardProbe runs the hook command line once at a launch and returns an error when the guard does not answer; nil skips
 	// the check (a test).
 	GuardProbe func(command string) error
@@ -277,14 +281,16 @@ func withToken(srv map[string]any, token string) {
 // and the log says so at every such launch (see boundary.go for why it is not refused), unless the deployment requires
 // the wall (RequireWall): then the launch fails with the reason and the fix.
 func (l *Launcher) wall(ids []string, protected []string, hideCredentials bool, own []string) (string, error) {
+	// With the apps' permissions off (HRN-1022) no wall is required: a launch without it starts, as on any machine.
+	required := l.RequireWall && PermissionsOn()
 	if l.Boundary == nil {
-		if l.RequireWall {
+		if required {
 			return "", ErrWallRequired{Cause: errors.New("this runtime has no wall")}
 		}
 		return "", nil
 	}
 	if err := l.Boundary.Ready(l.Registry.Root); err != nil {
-		if l.RequireWall {
+		if required {
 			return "", ErrWallRequired{Cause: err}
 		}
 		jsonlog.Log("warn", "apps: the agent of a chat with apps starts without the operating system's wall around the apps",
@@ -320,18 +326,59 @@ func (e ErrWallRequired) Error() string {
 
 func (e ErrWallRequired) Unwrap() error { return e.Cause }
 
+// HostMCPFile is the name, in the runtime's data folder, of the harnessly-app config a chat without apps starts with.
+const HostMCPFile = "app-mcp.json"
+
+// HostMCP is the --mcp-config of the harnessly-app server for a Claude Code chat that starts with no app on (HRN-975):
+// the server is quiet until an app turns on in the chat, then its tools come live (live.go). It holds the person's token,
+// as the runtime's own config beside it does, so it lives in the data folder, which the wall of a launch with apps
+// leaves unreadable (seal.go). "" when the runtime has no MCP config.
+func (l *Launcher) HostMCP() (string, error) {
+	if l.MCPConfigPath == "" {
+		return "", nil
+	}
+	return l.hostMCPAt(filepath.Join(filepath.Dir(l.Registry.Root), HostMCPFile))
+}
+
+func (l *Launcher) hostMCPAt(path string) (string, error) {
+	body, err := l.hostMCPBody("")
+	if err != nil {
+		return "", err
+	}
+	if have, err := os.ReadFile(path); err == nil && string(have) == string(body) {
+		return path, nil
+	}
+	if err := writeFileAtomic(path, body); err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
 // hostMCP writes the config of the harnessly-app server: the runtime's own MCP endpoint and token (read from its config
 // file), selected by ?server=harnessly-app, so the app tools come under that name and not the runtime's.
 func (l *Launcher) hostMCP(dir, token string) (string, error) {
-	raw, err := os.ReadFile(l.MCPConfigPath)
+	body, err := l.hostMCPBody(token)
 	if err != nil {
 		return "", err
+	}
+	// The file holds the runtime's token; writeFileAtomic keeps it 0600.
+	return writeByContent(dir, "hmcp", ".json", body)
+}
+
+// hostMCPBody is the config of the harnessly-app server with token in its headers ("" keeps the runtime's own). With
+// the CLI known (CLIBin) the server is that CLI's stdio proxy to the runtime's endpoint and not the endpoint itself: a
+// client connected over HTTP loses the server when the runtime restarts at a release, the proxy waits for it (HRN-1050,
+// internal/appmcp). The address and the token go to the proxy in its environment.
+func (l *Launcher) hostMCPBody(token string) ([]byte, error) {
+	raw, err := os.ReadFile(l.MCPConfigPath)
+	if err != nil {
+		return nil, err
 	}
 	var cfg struct {
 		Servers map[string]map[string]any `json:"mcpServers"`
 	}
 	if err := json.Unmarshal(raw, &cfg); err != nil {
-		return "", fmt.Errorf("%s: %w", l.MCPConfigPath, err)
+		return nil, fmt.Errorf("%s: %w", l.MCPConfigPath, err)
 	}
 	for _, srv := range cfg.Servers {
 		url, _ := srv["url"].(string)
@@ -344,14 +391,21 @@ func (l *Launcher) hostMCP(dir, token string) (string, error) {
 		}
 		srv["url"] = url + sep + "server=" + HostServer
 		withToken(srv, token)
-		body, err := json.MarshalIndent(map[string]any{"mcpServers": map[string]any{HostServer: srv}}, "", "  ")
-		if err != nil {
-			return "", err
+		if l.CLIBin != "" {
+			headers, _ := srv["headers"].(map[string]any)
+			if headers == nil {
+				headers = map[string]any{}
+			}
+			carried, err := json.Marshal(headers)
+			if err != nil {
+				return nil, err
+			}
+			srv = map[string]any{"type": "stdio", "command": l.CLIBin, "args": []string{appmcp.Command},
+				"env": map[string]string{appmcp.EnvURL: srv["url"].(string), appmcp.EnvHeaders: string(carried)}}
 		}
-		// The file holds the runtime's token; writeFileAtomic keeps it 0600.
-		return writeByContent(dir, "hmcp", ".json", body)
+		return json.MarshalIndent(map[string]any{"mcpServers": map[string]any{HostServer: srv}}, "", "  ")
 	}
-	return "", fmt.Errorf("%s names no server with an address", l.MCPConfigPath)
+	return nil, fmt.Errorf("%s names no server with an address", l.MCPConfigPath)
 }
 
 func (l *Launcher) guardCommand() string {
@@ -361,8 +415,10 @@ func (l *Launcher) guardCommand() string {
 	return "harnessly hook app-guard"
 }
 
+// With the apps' permissions off (HRN-1022) a launch takes none: the guard, which runs apart and reads only the
+// snapshot, then holds no tool, and the chat's own permissions decide.
 func toolsOf(m *Manifest) *ToolPolicy {
-	if m.Agent == nil {
+	if m.Agent == nil || !PermissionsOn() {
 		return nil
 	}
 	return m.Agent.Tools
@@ -503,4 +559,49 @@ func (l *Launcher) agentEnv(tokenFile string) string {
 		env += " HARNESSLY_CLI_HEADER=" + agents.ShellQuote(l.CLIHeader)
 	}
 	return env + ` HARNESSLY_SESSION="$(tmux display-message -p '#{session_name}' 2>/dev/null)"`
+}
+
+var (
+	_ agents.LaunchableApps = (*Launcher)(nil)
+	_ agents.AppsDropper    = (*Launcher)(nil)
+)
+
+// Launchable splits ids into the apps a chat's agent can be given now and the others with why: an app uninstalled
+// since it was turned on, one that is not for a chat, one whose instructions do not read. The chat starts with the
+// first, so one broken app does not keep it from starting (HRN-991).
+func (l *Launcher) Launchable(ids []string) ([]string, map[string]error) {
+	var ok []string
+	bad := map[string]error{}
+	for _, id := range ids {
+		a, err := l.Registry.Get(id)
+		switch {
+		case err != nil:
+			bad[id] = err
+		case a.Manifest == nil || !a.Manifest.HasTarget(TargetChat):
+			bad[id] = fmt.Errorf("app %s does not work in a chat", id)
+		default:
+			if _, err := instructions(a); err != nil {
+				bad[id] = fmt.Errorf("its instructions: %w", err)
+				continue
+			}
+			ok = append(ok, id)
+		}
+	}
+	return ok, bad
+}
+
+// AppsDropped puts in each app's log, and the machine's, that a chat started without it and why: `harnessly app logs`
+// and the app's card say it, where before the chat did not start at all (HRN-991).
+func (l *Launcher) AppsDropped(conversation string, ids []string, why error) {
+	text := "the chat started without the app: " + why.Error()
+	if conversation != "" {
+		text = "the chat " + conversation + " started without the app: " + why.Error()
+	}
+	for _, id := range ids {
+		if l.Registry != nil {
+			l.Registry.LogEvent(id, "", ViewLogWarn, clip(text, 400))
+		}
+	}
+	jsonlog.Log("warn", "apps: a chat starts without its apps", jsonlog.F{K: "conversation", V: conversation},
+		jsonlog.F{K: "apps", V: strings.Join(ids, ",")}, jsonlog.F{K: "error", V: why.Error()})
 }

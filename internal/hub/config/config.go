@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/net/publicsuffix"
 
@@ -23,9 +24,8 @@ import (
 )
 
 const (
-	OrgsOff    = "off"
-	OrgsShadow = "shadow"
-	OrgsOn     = "on"
+	OrgsOff = "off"
+	OrgsOn  = "on"
 
 	EditionSelfHosted = "self-hosted"
 	EditionCloud      = "cloud"
@@ -91,8 +91,23 @@ type Config struct {
 	// Replicas turns on several hub replicas (HUB_REPLICAS=on, docs/hub/replicas.md): machine links get a lease and a
 	// fencing token in the database and a request reaches the replica that holds the link. ReplicaID names this replica
 	// (random when empty), ReplicaAddr is where the other replicas reach it, ReplicaSecret is shared by all of them.
+	// ReplicaListen is the address the replicas' hop is served at (HUB_REPLICA_LISTEN): a listener of its own, which
+	// only the replicas should reach; the hub's public listener does not serve the hop.
 	Replicas                              bool
 	ReplicaID, ReplicaAddr, ReplicaSecret string
+	ReplicaListen                         string
+	// MetricsListen is the address /metrics is served at in the Prometheus text format (HUB_METRICS_LISTEN), a listener
+	// of its own: the numbers are served to whoever reaches it, so it is never the hub's public one. Empty: no metrics.
+	MetricsListen string
+	// ShutdownGrace (HUB_SHUTDOWN_GRACE) is how long a stop may take in all; it must fit the time the process is given
+	// to stop (a pod's terminationGracePeriodSeconds). DrainSettle (HUB_DRAIN_SETTLE) is how long a stopping hub stays
+	// not ready and serving before it touches a link, so the balancer stops sending it requests; DrainLinks
+	// (HUB_DRAIN_LINKS) the window its machines are asked to dial again over, one at a time. Both are 0 for a single
+	// process, which stops at once as there is nowhere to dial; with HUB_REPLICAS=on they default to 5 s and 10 s.
+	ShutdownGrace, DrainSettle, DrainLinks time.Duration
+	// TunnelMemory (HUB_TUNNEL_MEMORY_MB, in bytes here) is how much of the machines' answers the tunnels of this process
+	// hold together for readers that have not taken them yet. With it full no new tunnel is opened.
+	TunnelMemory int64
 
 	Listen string
 	// PublicURL is the address people open the hub at, without a trailing slash. It may carry a path
@@ -181,6 +196,9 @@ type Config struct {
 	// Store (internal/filestore, docs/hub/store.md): the revisions and contents of the spaces' collections, which the
 	// machines sync with. On unless HUB_STORE=off.
 	Store StoreConfig
+	// DesignImport moves the designs' access from a cluster's gateway into the hub at start (HRN-880,
+	// docs/hub/design-access.md): HUB_DESIGN_IMPORT_GATEWAY=dry-run|apply.
+	DesignImport DesignImportConfig
 	// FleetSites lets a fleet gateway mint narrow publishing sessions without registering its machines in the hub.
 	FleetSitesSecret string
 	FleetSitesSpace  string
@@ -208,8 +226,8 @@ type Config struct {
 	// the data folder.
 	SecretKey       string
 	MinAgentVersion string
-	// Orgs (HUB_ORGS) is how far organizations are switched on: OrgsOff (the schema is there, the hub behaves as before),
-	// OrgsShadow (the new endpoints answer instance administrators only: checking and seeding), OrgsOn (everyone).
+	// Orgs (HUB_ORGS) says whether organizations are switched on: OrgsOff (the schema is there, their endpoints answer
+	// nobody) or OrgsOn (everyone, by their rights).
 	Orgs string
 	// MachineTrust (HUB_MACHINE_TRUST=on) lets an owner of a space trust a machine to run on the hub's own origin when
 	// the hub has no HUB_RUNTIME_DOMAIN (HRN-762); off: only machines an instance administrator connected open there.
@@ -221,6 +239,18 @@ type Config struct {
 	// Docs (HUB_DOCS=on) switches on the documents and boards side: the hub answers <platform api>/docs and the agents'
 	// doc.publish / doc.acl (docs/hub/docs.md). Off: nothing of it is served and the page says so.
 	Docs bool
+	// Automations (HUB_AUTOMATIONS=on) switches on the automations: rules that turn an outside event into a conversation on
+	// the owner's machine (docs/hub/automations.md). AutomationsSecret (HUB_AUTOMATIONS_SECRET) is what the sender of an
+	// event puts in X-Automation-Secret; without it the event door stays shut. AutomationsPortEnv (HUB_AUTOMATIONS_PORT_ENV,
+	// default AGENT_REPORT_PORT) is the variable the started conversation finds its machine agent's port in.
+	Automations        bool
+	AutomationsSecret  string
+	AutomationsPortEnv string
+	// Quotas are the ceilings on what one person or one space may create.
+	Quotas Quotas
+	// ResourceAccess (HUB_RESOURCE_ACCESS=on) puts access to documents on the shared model of access to a resource
+	// (docs/hub/resource-access.md): people, teams, guest links, requests and a log. Off: doc_meta.team_level as before.
+	ResourceAccess bool
 	// ArtifactsURL and ArtifactsToken (HUB_ARTIFACTS_URL, HUB_ARTIFACTS_TOKEN) reach the documents service with an editor
 	// token. BoardsURL and BoardsToken (HUB_BOARDS_URL, HUB_BOARDS_TOKEN) reach the boards service. A document needs the
 	// first pair, boards need the second; either may be missing and the page then says which one.
@@ -232,12 +262,30 @@ type Config struct {
 	// History (HUB_HISTORY, on by default) keeps the people's chats in the hub (docs/hub/history.md): the machines'
 	// agents send their runtime's chat list and feeds, and the workspace reads them from here while a machine is off.
 	History bool
+	// HistoryDeletedKeep (HUB_HISTORY_DELETED_DAYS, 30 by default) is how long the hub keeps its copy of a chat after
+	// the chat was deleted on its machine; then the copy is removed with its turns. 0 keeps the copies for good.
+	HistoryDeletedKeep time.Duration
+	// VaultKeys (HUB_VAULT_KEYS="v2:<base64 32 bytes>,v1:<base64>", the first one current) turns on the hub's central
+	// password safe (docs/hub/vault.md); empty: the safe is off. VaultSharedMembers and VaultSharedEditors
+	// (HUB_VAULT_SHARED_MEMBERS, HUB_VAULT_SHARED_EDITORS, comma-separated emails) say who sees and who changes the
+	// shared entries.
+	VaultKeys, VaultSharedMembers, VaultSharedEditors string
+	// VoiceTakes (HUB_VOICE_TAKES=on) keeps the people's dictation recordings in the hub (docs/hub/voice-takes.md);
+	// off, the default: <platform api>/voice/takes answers 404 and the takes stay in the browser.
+	VoiceTakes bool
 	// Peers (HUB_PEERS=on) lets the machines' agents exchange messages between their chats through the hub
 	// (docs/hub/peers.md); off: POST /agent/peers/* answer 404.
 	Peers bool
+	// Memory (HUB_MEMORY_SYNC=on) keeps each person's agent memory for all of the person's machines
+	// (docs/hub/memory-sync.md); off: POST /agent/memory/* answer 404.
+	Memory bool
 	// DesignShareURL (HUB_DESIGN_SHARE_URL) is the origin of the guest links to designs (docs/hub/design-access.md); it
 	// must be an origin of its own, not the hub's and not a machine's. Empty: links to designs are off.
 	DesignShareURL string
+	// AppsGuestURL (HUB_APPS_GUEST_URL) is the origin of the guest links to apps (docs/hub/apps-guest-host.md): it serves
+	// /apps/guest/<token>/ and nothing else, so a guest's view never runs next to the hub's session. Empty: the links
+	// are served on the hub's own origin, as before.
+	AppsGuestURL string
 	// DesignPlatformAPI (HUB_DESIGN_PLATFORM_API) is the runtime's platform prefix the design page calls, /api/platform
 	// by default; the hub learns a machine's own prefix from its page's first request.
 	DesignPlatformAPI string
@@ -280,6 +328,25 @@ type Features struct {
 type SitesS3 struct{ Endpoint, Region, Bucket, Prefix, AccessKey, SecretKey string }
 
 // StoreConfig is where the store keeps its revisions and contents.
+// DesignImportConfig is the move of the designs' access from the gateway, run as a release step at start.
+type DesignImportConfig struct {
+	// Mode: "" (off), dry-run (the report only) or apply.
+	Mode string
+	// URL is the gateway's Postgres (HUB_DESIGN_IMPORT_GATEWAY_URL).
+	URL string
+	// Space is the slug of the space whose library holds the designs (HUB_DESIGN_IMPORT_SPACE, else HUB_STORE_LEGACY_SPACE).
+	Space string
+	// Teams map a gateway team to a hub team id (HUB_DESIGN_IMPORT_TEAMS=team=<id>,other=<id>).
+	Teams map[string]string
+	// Machines name the hub machine of a gateway pair (HUB_DESIGN_IMPORT_MACHINES=person@example.org@vm-1=<id>,…).
+	Machines map[string]string
+	// MachinePrefix is what the names of the hub's machines put before a gateway machine's
+	// (HUB_DESIGN_IMPORT_MACHINE_PREFIX): a pair's hub machine is <prefix><machine>, or starts with it and «-» or «.».
+	MachinePrefix string
+	// DefaultMachine holds a project whose owner has no machine in the space (HUB_DESIGN_IMPORT_DEFAULT_MACHINE).
+	DefaultMachine string
+}
+
 type StoreConfig struct {
 	Off bool
 	// DatabaseURL is the store's metadata: sqlite:///folder or postgres://… . Set by HUB_STORE_DATABASE_URL, it is a
@@ -289,13 +356,17 @@ type StoreConfig struct {
 	PGPrefix    string
 	// Dir is the store's folder: its SQLite and, without a bucket, its blobs (HUB_STORE_DIR, default <data>/store).
 	Dir string
-	// S3 is the bucket of the contents when the hub keeps its files in one (HUB_STORAGE=s3): the hub's bucket under
-	// the prefix store/, or HUB_STORE_S3_BUCKET and HUB_STORE_S3_PREFIX for a bucket that holds a design-sync
-	// center's blobs already. Endpoint empty: blobs in Dir.
+	// S3 is the bucket of the contents: a bucket of the store's own (HUB_STORE_S3_ENDPOINT and its keys, a design-sync
+	// center's), else the hub's bucket when it keeps its files in one (HUB_STORAGE=s3) under the prefix store/ or
+	// HUB_STORE_S3_BUCKET and HUB_STORE_S3_PREFIX. Endpoint empty: blobs in Dir.
 	S3 SitesS3
 	// LegacySpace (HUB_STORE_LEGACY_SPACE, a space's slug) is the space whose collections are the rooms of a store
 	// that served one place (`design`, not `design-<space>`): how a design-sync center's library becomes a space's.
 	LegacySpace string
+	// ProfileRooms (HUB_STORE_PROFILE_ROOMS=<user id>=profile-sergey,…) are the rooms a design-sync center kept people's
+	// Claude profiles in, bound to the person's user id (never an email: an account may claim one it does not own):
+	// their machines sync those rooms instead of profile-<user id> (HRN-883).
+	ProfileRooms map[string]string
 }
 
 // StorageS3 says the hub keeps its files in an S3-compatible bucket (HUB_STORAGE=s3), not in its data folder.
@@ -426,6 +497,10 @@ func sameSite(a, b string) bool {
 
 var oidcID = regexp.MustCompile(`^[a-z0-9]+$`)
 var domainName = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$|^localhost$`)
+
+// machineBinDays is how many days a machine's runtime keeps a deleted chat restorable (convo.DeletedKept). The hub's
+// copy of a deleted chat must live at least as long, so the two are changed together.
+const machineBinDays = 7
 
 // Load reads the configuration through lookup (os.LookupEnv in the binary) and reports every problem at once.
 func Load(lookup func(string) (string, bool)) (*Config, error) {
@@ -560,18 +635,70 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		bad("HUB_REPLICAS must be on or off")
 	}
 	c.ReplicaID, c.ReplicaAddr, c.ReplicaSecret = def("HUB_REPLICA_ID", ""), strings.TrimRight(def("HUB_REPLICA_ADDR", ""), "/"), def("HUB_REPLICA_SECRET", "")
+	c.ReplicaListen = def("HUB_REPLICA_LISTEN", "0.0.0.0:8041")
 	if c.Replicas {
 		if u, err := url.Parse(c.ReplicaAddr); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			bad("HUB_REPLICAS=on needs HUB_REPLICA_ADDR, the address the other replicas reach this one at (http://<pod ip>:8040)")
+			bad("HUB_REPLICAS=on needs HUB_REPLICA_ADDR, the address the other replicas reach this one's HUB_REPLICA_LISTEN at (http://<pod ip>:8041)")
+		}
+		if c.ReplicaListen == c.Listen {
+			bad("HUB_REPLICA_LISTEN must not be HUB_LISTEN: the replicas talk on a listener of their own, closed to everybody else")
 		}
 		if len(c.ReplicaSecret) < 16 {
 			bad("HUB_REPLICAS=on needs HUB_REPLICA_SECRET of at least 16 characters, the same on every replica")
 		}
 	}
+	span := func(name string, d time.Duration) time.Duration {
+		v := def(name, "")
+		if v == "" {
+			return d
+		}
+		got, err := time.ParseDuration(v)
+		if err != nil || got < 0 {
+			bad("%s must be a duration (5s, 1m)", name)
+			return d
+		}
+		return got
+	}
+	settle, window := time.Duration(0), time.Duration(0)
+	if c.Replicas {
+		settle, window = 5*time.Second, 10*time.Second
+	}
+	c.ShutdownGrace = span("HUB_SHUTDOWN_GRACE", 20*time.Second)
+	c.DrainSettle, c.DrainLinks = span("HUB_DRAIN_SETTLE", settle), span("HUB_DRAIN_LINKS", window)
+	if c.DrainSettle+c.DrainLinks >= c.ShutdownGrace {
+		bad("HUB_DRAIN_SETTLE and HUB_DRAIN_LINKS together must be shorter than HUB_SHUTDOWN_GRACE: the requests under way need the rest")
+	}
+	c.TunnelMemory = 256 << 20
+	if v := def("HUB_TUNNEL_MEMORY_MB", ""); v != "" {
+		mb, err := strconv.Atoi(v)
+		if err != nil || mb < 1 || mb > 1<<20 {
+			bad("HUB_TUNNEL_MEMORY_MB must be a number of megabytes, 1 or more")
+		} else {
+			c.TunnelMemory = int64(mb) << 20
+		}
+	}
+	c.MetricsListen = def("HUB_METRICS_LISTEN", "")
+	if c.MetricsListen != "" {
+		if _, _, err := net.SplitHostPort(c.MetricsListen); err != nil {
+			bad("HUB_METRICS_LISTEN must be host:port (0.0.0.0:8042), or empty for no metrics")
+		}
+		if c.MetricsListen == c.Listen || (c.Replicas && c.MetricsListen == c.ReplicaListen) {
+			bad("HUB_METRICS_LISTEN must be a listener of its own, not HUB_LISTEN or HUB_REPLICA_LISTEN: /metrics is served without sign-in")
+		}
+	}
 	switch c.Orgs = strings.ToLower(def("HUB_ORGS", OrgsOff)); c.Orgs {
-	case OrgsOff, OrgsShadow, OrgsOn:
+	case OrgsOff, OrgsOn:
+	case "shadow":
+		bad("HUB_ORGS=shadow is no longer a value: set on (organizations for everyone) or off")
 	default:
-		bad("HUB_ORGS must be off, shadow or on, got %q", c.Orgs)
+		bad("HUB_ORGS must be off or on, got %q", c.Orgs)
+	}
+	switch strings.ToLower(def("HUB_RESOURCE_ACCESS", "off")) {
+	case "on", "true", "1", "yes":
+		c.ResourceAccess = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_RESOURCE_ACCESS must be on or off")
 	}
 	switch strings.ToLower(def("HUB_DOCS", "off")) {
 	case "on", "true", "1", "yes":
@@ -580,6 +707,14 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	default:
 		bad("HUB_DOCS must be on or off")
 	}
+	switch strings.ToLower(def("HUB_AUTOMATIONS", "off")) {
+	case "on", "true", "1", "yes":
+		c.Automations = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_AUTOMATIONS must be on or off")
+	}
+	c.AutomationsSecret, c.AutomationsPortEnv = get("HUB_AUTOMATIONS_SECRET"), def("HUB_AUTOMATIONS_PORT_ENV", "AGENT_REPORT_PORT")
 	c.ArtifactsURL, c.ArtifactsToken = strings.TrimRight(get("HUB_ARTIFACTS_URL"), "/"), get("HUB_ARTIFACTS_TOKEN")
 	c.BoardsURL, c.BoardsToken = strings.TrimRight(get("HUB_BOARDS_URL"), "/"), get("HUB_BOARDS_TOKEN")
 	for _, u := range []struct{ name, v string }{{"HUB_ARTIFACTS_URL", c.ArtifactsURL}, {"HUB_BOARDS_URL", c.BoardsURL}} {
@@ -611,6 +746,25 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	default:
 		bad("HUB_HISTORY must be on or off")
 	}
+	c.HistoryDeletedKeep = 30 * 24 * time.Hour
+	if v := def("HUB_HISTORY_DELETED_DAYS", ""); v != "" {
+		days, err := strconv.Atoi(v)
+		switch {
+		case err != nil || days < 0 || days > 36500:
+			bad("HUB_HISTORY_DELETED_DAYS must be a whole number of days, 0 to keep the copies of deleted chats for good")
+		case days > 0 && days < machineBinDays:
+			bad("HUB_HISTORY_DELETED_DAYS must be 0 or at least %d: a machine keeps a deleted chat in its bin for %d days, and a chat restored from the bin must find its copy in the hub", machineBinDays, machineBinDays)
+		default:
+			c.HistoryDeletedKeep = time.Duration(days) * 24 * time.Hour
+		}
+	}
+	switch strings.ToLower(def("HUB_VOICE_TAKES", "off")) {
+	case "on", "true", "1", "yes":
+		c.VoiceTakes = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_VOICE_TAKES must be on or off")
+	}
 	switch strings.ToLower(def("HUB_USAGE_INGEST", "off")) {
 	case "on", "true", "1", "yes":
 		c.UsageIngest = true
@@ -625,6 +779,13 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	default:
 		bad("HUB_PEERS must be on or off")
 	}
+	switch strings.ToLower(def("HUB_MEMORY_SYNC", "off")) {
+	case "on", "true", "1", "yes":
+		c.Memory = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_MEMORY_SYNC must be on or off")
+	}
 	if u := get("HUB_DESIGN_SHARE_URL"); u != "" {
 		pu, err := url.Parse(u)
 		if err != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Host == "" || (pu.Path != "" && pu.Path != "/") {
@@ -633,6 +794,17 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			bad("HUB_DESIGN_SHARE_URL must not be the hub's own origin")
 		}
 		c.DesignShareURL = strings.TrimRight(u, "/")
+	}
+	if u := get("HUB_APPS_GUEST_URL"); u != "" {
+		pu, err := url.Parse(u)
+		if err != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Host == "" || (pu.Path != "" && pu.Path != "/") {
+			bad("HUB_APPS_GUEST_URL must be an http(s) origin")
+		} else if hu, err := url.Parse(c.PublicURL); err == nil && strings.EqualFold(hu.Host, pu.Host) {
+			bad("HUB_APPS_GUEST_URL must not be the hub's own origin")
+		} else if du, err := url.Parse(c.DesignShareURL); c.DesignShareURL != "" && err == nil && strings.EqualFold(du.Host, pu.Host) {
+			bad("HUB_APPS_GUEST_URL must not be the design share origin")
+		}
+		c.AppsGuestURL = strings.TrimRight(u, "/")
 	}
 	c.DesignPlatformAPI = "/api/platform"
 	if p := get("HUB_DESIGN_PLATFORM_API"); p != "" {
@@ -674,6 +846,7 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	default:
 		bad("HUB_SSH_ALLOW_PRIVATE must be on or off")
 	}
+	c.VaultKeys, c.VaultSharedMembers, c.VaultSharedEditors = get("HUB_VAULT_KEYS"), get("HUB_VAULT_SHARED_MEMBERS"), get("HUB_VAULT_SHARED_EDITORS")
 	if c.SecretKey = get("HUB_SECRET_KEY"); c.SecretKey != "" && len(c.SecretKey) < 32 {
 		bad("HUB_SECRET_KEY must be at least 32 characters (openssl rand -base64 32)")
 	}
@@ -875,6 +1048,42 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		// script, and on the hub's origin it would act with the signed-in person's session.
 		bad("HUB_EDITION=cloud needs HUB_RUNTIME_DOMAIN: machines of strangers must not run on the hub's origin")
 	}
+	for _, q := range []struct {
+		name string
+		to   *int
+		def  int
+	}{
+		{"HUB_MAX_SPACES_PER_PERSON", &c.Quotas.Spaces, DefaultMaxSpaces},
+		{"HUB_MAX_ORGS_PER_PERSON", &c.Quotas.Orgs, DefaultMaxOrgs},
+		{"HUB_MAX_SERVERS_PER_SPACE", &c.Quotas.Servers, DefaultMaxServers},
+	} {
+		*q.to = q.def
+		if v := get(q.name); v != "" {
+			if n, err := strconv.Atoi(v); err == nil && n > 0 {
+				*q.to = n
+			} else {
+				bad("%s must be a whole number above zero, got %q", q.name, v)
+			}
+		}
+	}
+	// The three switches that keep one organization's people, machines and documents from another's.
+	for _, f := range []struct {
+		name string
+		on   bool
+		off  string
+	}{
+		{"HUB_ORGS", c.Orgs == OrgsOn, "roles and organizations are not asked: every member of a space is treated alike"},
+		{"HUB_ACCESS_ENFORCE", c.Machines.AccessEnforce == AccessOn, "a machine's access list is not kept: every member of its space opens it"},
+		{"HUB_RESOURCE_ACCESS", c.ResourceAccess, "documents are not on the shared access model"},
+	} {
+		switch {
+		case f.on:
+		case c.Edition == EditionCloud:
+			bad("HUB_EDITION=cloud needs %s=on: %s", f.name, f.off)
+		default:
+			c.Warnings = append(c.Warnings, f.name+" is not on: "+f.off+" (the cloud edition does not start without it)")
+		}
+	}
 	if g := get("HUB_LOCAL_CODE_GROUP"); g != "" {
 		if gid, err := strconv.Atoi(g); err == nil && gid >= 0 {
 			c.LocalCodeGID = gid
@@ -955,6 +1164,70 @@ func (c *Config) loadSafe(lookup func(string) (string, bool), bad func(string, .
 	c.SafeRefPrefixes = vaultkv.SplitPrefixes(plain("HUB_SECRETS_REF_PREFIXES"))
 }
 
+// loadDesignImport reads HUB_DESIGN_IMPORT_*.
+func (c *Config) loadDesignImport(get func(string) string, bad func(string, ...any)) {
+	d := &c.DesignImport
+	switch mode := strings.ToLower(strings.TrimSpace(get("HUB_DESIGN_IMPORT_GATEWAY"))); mode {
+	case "", "off":
+		return
+	case "dry-run", "apply":
+		d.Mode = mode
+	default:
+		bad("HUB_DESIGN_IMPORT_GATEWAY must be off, dry-run or apply")
+		return
+	}
+	d.URL = strings.TrimSpace(get("HUB_DESIGN_IMPORT_GATEWAY_URL"))
+	if u, err := url.Parse(d.URL); d.URL == "" || err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		bad("HUB_DESIGN_IMPORT_GATEWAY_URL must be the gateway's postgres://… when HUB_DESIGN_IMPORT_GATEWAY is on")
+	}
+	d.Space = strings.TrimSpace(get("HUB_DESIGN_IMPORT_SPACE"))
+	if d.Space == "" {
+		d.Space = c.Store.LegacySpace
+	}
+	if d.Space == "" {
+		bad("HUB_DESIGN_IMPORT_SPACE (or HUB_STORE_LEGACY_SPACE) names the space the designs go to")
+	}
+	var err error
+	if d.Teams, err = ParsePairs(get("HUB_DESIGN_IMPORT_TEAMS")); err != nil {
+		bad("HUB_DESIGN_IMPORT_TEAMS: %v", err)
+	}
+	if d.Machines, err = ParsePairs(get("HUB_DESIGN_IMPORT_MACHINES")); err != nil {
+		bad("HUB_DESIGN_IMPORT_MACHINES: %v", err)
+	}
+	d.DefaultMachine = strings.TrimSpace(get("HUB_DESIGN_IMPORT_DEFAULT_MACHINE"))
+	d.MachinePrefix = strings.ToLower(strings.TrimSpace(get("HUB_DESIGN_IMPORT_MACHINE_PREFIX")))
+}
+
+// ParsePairs reads «a=b,c=d»: the key is everything before the last «=».
+func ParsePairs(raw string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		i := strings.LastIndexByte(part, '=')
+		if i <= 0 || i == len(part)-1 {
+			return nil, fmt.Errorf("%q is not key=value", part)
+		}
+		out[strings.TrimSpace(part[:i])] = strings.TrimSpace(part[i+1:])
+	}
+	return out, nil
+}
+
+// validRoomName is a store room's name (filestore.ValidRoom): lowercase letters, digits, dashes, at most 64.
+func validRoomName(room string) bool {
+	if room == "" || len(room) > 64 {
+		return false
+	}
+	for _, c := range room {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
 // loadStore reads HUB_STORE_*: the store reuses the hub's database and bucket unless told otherwise.
 func (c *Config) loadStore(get func(string) string, def func(string, string) string, bad func(string, ...any)) {
 	switch strings.ToLower(def("HUB_STORE", "on")) {
@@ -966,6 +1239,22 @@ func (c *Config) loadStore(get func(string) string, def func(string, string) str
 	}
 	c.Store.Dir = def("HUB_STORE_DIR", filepath.Join(c.DataDir, "store"))
 	c.Store.LegacySpace = strings.TrimSpace(get("HUB_STORE_LEGACY_SPACE"))
+	if raw := strings.TrimSpace(get("HUB_STORE_PROFILE_ROOMS")); raw != "" {
+		c.Store.ProfileRooms = map[string]string{}
+		for _, pair := range strings.Split(raw, ",") {
+			pair = strings.TrimSpace(pair)
+			at := strings.LastIndex(pair, "=")
+			who, room := "", ""
+			if at > 0 {
+				who, room = strings.TrimSpace(pair[:at]), strings.TrimSpace(pair[at+1:])
+			}
+			if who == "" || strings.Contains(who, "@") || !strings.HasPrefix(room, "profile-") || !validRoomName(room) {
+				bad("HUB_STORE_PROFILE_ROOMS must be <user id>=profile-<name>,…")
+				break
+			}
+			c.Store.ProfileRooms[who] = room
+		}
+	}
 	switch raw := get("HUB_STORE_DATABASE_URL"); {
 	case raw != "":
 		c.Store.DatabaseURL = raw
@@ -983,12 +1272,24 @@ func (c *Config) loadStore(get func(string) string, def func(string, string) str
 	default:
 		c.Store.DatabaseURL = "sqlite://" + c.Store.Dir
 	}
-	if c.StorageS3() {
+	switch {
+	case get("HUB_STORE_S3_ENDPOINT") != "":
+		// A bucket of the store's own (a design-sync center's), with its own keys: the hub's other files stay where
+		// HUB_STORAGE keeps them.
+		c.Store.S3 = SitesS3{Endpoint: get("HUB_STORE_S3_ENDPOINT"), Region: get("HUB_STORE_S3_REGION"), Bucket: get("HUB_STORE_S3_BUCKET"),
+			Prefix: get("HUB_STORE_S3_PREFIX"), AccessKey: get("HUB_STORE_S3_ACCESS_KEY"), SecretKey: get("HUB_STORE_S3_SECRET_KEY")}
+		if c.Store.S3.Bucket == "" || c.Store.S3.AccessKey == "" || c.Store.S3.SecretKey == "" {
+			bad("HUB_STORE_S3_ENDPOINT needs HUB_STORE_S3_BUCKET, HUB_STORE_S3_ACCESS_KEY and HUB_STORE_S3_SECRET_KEY")
+		}
+		if u, err := url.Parse(c.Store.S3.Endpoint); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			bad("HUB_STORE_S3_ENDPOINT must be http(s)://host[:port]")
+		}
+	case c.StorageS3():
 		c.Store.S3 = c.S3
 		c.Store.S3.Prefix = def("HUB_STORE_S3_PREFIX", c.S3.Prefix+"store/")
 		c.Store.S3.Bucket = def("HUB_STORE_S3_BUCKET", c.S3.Bucket)
-	} else if get("HUB_STORE_S3_PREFIX") != "" || get("HUB_STORE_S3_BUCKET") != "" {
-		bad("HUB_STORE_S3_PREFIX and HUB_STORE_S3_BUCKET need HUB_STORAGE=s3: the store uses the hub's bucket and keys")
+	case get("HUB_STORE_S3_PREFIX") != "" || get("HUB_STORE_S3_BUCKET") != "":
+		bad("HUB_STORE_S3_PREFIX and HUB_STORE_S3_BUCKET need HUB_STORE_S3_ENDPOINT or HUB_STORAGE=s3")
 	}
 }
 
@@ -1032,6 +1333,7 @@ func (c *Config) loadSites(get func(string) string, def func(string, string) str
 		c.SitesS3.Prefix = c.S3.Prefix + "sites/"
 	}
 	c.loadStore(get, def, bad)
+	c.loadDesignImport(get, bad)
 	c.loadAppToken(get, def, bad)
 	if c.SitesAbuseURL != "" {
 		if u, err := url.Parse(c.SitesAbuseURL); err != nil || (u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "mailto") {
@@ -1157,4 +1459,44 @@ func (c *Config) loadAppToken(get func(string) string, def func(string, string) 
 	if len(c.AppToken.ExchangeAudiences) == 0 {
 		bad("HUB_APP_TOKEN_EXCHANGE_URL needs HUB_APP_TOKEN_EXCHANGE_AUDIENCES: the audiences apps may get, each with its backend")
 	}
+}
+
+// Quotas are how much may be created: generous enough that people at work never meet them, low enough that a script
+// with one account does not fill the database or the provider's bill.
+type Quotas struct {
+	// Spaces (HUB_MAX_SPACES_PER_PERSON) is how many spaces one person may own.
+	Spaces int
+	// Orgs (HUB_MAX_ORGS_PER_PERSON) is how many organizations one person may have created.
+	Orgs int
+	// Servers (HUB_MAX_SERVERS_PER_SPACE) is how many servers a space may have asked the provider for.
+	Servers int
+}
+
+// The quotas of a hub that sets none.
+const (
+	DefaultMaxSpaces  = 20
+	DefaultMaxOrgs    = 10
+	DefaultMaxServers = 50
+)
+
+// MaxSpaces, MaxOrgs and MaxServers are the quotas in force; a hub built without a configuration has the defaults.
+func (c *Config) MaxSpaces() int {
+	if c == nil || c.Quotas.Spaces <= 0 {
+		return DefaultMaxSpaces
+	}
+	return c.Quotas.Spaces
+}
+
+func (c *Config) MaxOrgs() int {
+	if c == nil || c.Quotas.Orgs <= 0 {
+		return DefaultMaxOrgs
+	}
+	return c.Quotas.Orgs
+}
+
+func (c *Config) MaxServers() int {
+	if c == nil || c.Quotas.Servers <= 0 {
+		return DefaultMaxServers
+	}
+	return c.Quotas.Servers
 }

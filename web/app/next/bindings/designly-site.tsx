@@ -30,7 +30,7 @@ import {
   type IDesignLibrary,
 } from '@/next/features/designly/api';
 import { openPreview, slotNonce } from '@/next/core/net/preview';
-import { slotLeases } from '@/next/features/pane/slot-lease';
+import { LIBRARY_PAGE_SLOT, LIBRARY_PANE_SLOT, slotLeases } from '@/next/features/pane/slot-lease';
 import type { IStageOptions } from '@/next/bindings/site-stage';
 import type { TChatOpeners } from '@/next/bindings/chat-view';
 import { usePaneChatStage, useSiteOnlyStage, type IStageWithChat } from '@/next/bindings/pane-stage';
@@ -50,6 +50,14 @@ import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
 import { onOpenNotePage, takeNoteBoard } from '@/next/features/designly/open-note';
 import DesignlyDeck from '@/next/bindings/designly-deck';
+import KitBand, { hasKitBand, useProjectKit } from '@/next/features/designly/versions/kit-band';
+import {
+  changeProjectKit,
+  KIT_ACTION,
+  KIT_DRAFT_VERSION,
+} from '@/next/features/designly/versions/versions-api';
+import VersionsPanel from '@/next/features/designly/versions/versions-panel';
+import { usePresentFlag } from '@/next/ui/presence';
 import DesignlyVideo from '@/next/bindings/designly-video';
 import SinopiaStage from '@/next/features/app-views/sinopia/sinopia-stage';
 import { useSinopia, type IPickedBlock } from '@/next/features/app-views/sinopia/use-sinopia';
@@ -64,18 +72,24 @@ import {
 
 const NO_BOARDS: readonly ISinopiaBoard[] = [];
 const NO_NODES: readonly ISelectedNode[] = [];
-const PAGE_SLOT = 1;
+const PAGE_SLOT = LIBRARY_PAGE_SLOT;
 const OUTSIDE_SLOT = 2;
 /** In the pane the chat's own browser tabs take the first slots of ports (3 is theirs): the pane's design takes these. */
-const PANE_PAGE_SLOT = 4;
+const PANE_PAGE_SLOT = LIBRARY_PANE_SLOT;
 const PANE_OUTSIDE_SLOT = 5;
 /**
  * The slot's cookie lives 12 hours (previewSlotTTL), and an expired one answers with a bare 401 page the host cannot
  * read across origins. An hour short of the end the slot counts as stale at the next page switch.
  */
 const SLOT_FRESH_MS = 11 * 60 * 60 * 1000;
+/** What the entering frame loads: the slot's cookie is set on the ticket's redirect, whatever the page behind it is. */
+const ENTER_PATH = '/favicon.ico';
+/** How long the entering frame is waited for before the page's frames load anyway. */
+const ENTER_WAIT_MS = 2500;
 /** The waits before each new read of the library for a project the gateway says is the person's (about 15 s in all). */
 const RETRY_STEPS_MS = [500, 1000, 2000, 4000, 4000, 4000];
+/** How often a project not in the store yet is looked for while its card is shown. */
+const AWAY_POLL_MS = 15_000;
 
 interface IProject {
   design: IDesign;
@@ -144,6 +158,8 @@ const designAddress = (id: string) => new URL(routePath({ kind: ROUTE.site, id }
 /** The design's first pages are its tabs from the start, as in the design; the rest are opened with «+». */
 /** How often the pages are read again while an agent works on the design, ms. */
 const PAGES_POLL_MS = 4000;
+/** The «Версии» panel's exit, as long as its animation in sinopia.css. */
+const VERSIONS_EXIT_MS = 220;
 const SEED_TABS = 6;
 const seedTabs = (boards: readonly { path: string }[]): ISiteTab[] =>
   boards.slice(0, SEED_TABS).map((b) => newTab(b.path));
@@ -191,8 +207,7 @@ const DesignlySiteBody = ({
     /** The opening's stamp (core/net/preview): another opening of the slot number changes the stored one. */
     nonce: string | null;
     openedAt: number;
-    /** The page the slot was opened for: its ticket address is good for the first frame only. */
-    path: string;
+    /** The ticket address: spent once by the frame that only enters the slot (never by a frame of the page). */
     enterUrl: string | null;
     /** The slot's origin: the key of the runtime's DevTools record of the page. */
     origin: string | null;
@@ -201,8 +216,8 @@ const DesignlySiteBody = ({
   const [reloadKey, setReloadKey] = useState(0);
   /** Bumped when a stale slot is to be opened anew on a page switch. */
   const [reopen, setReopen] = useState(0);
-  /** Set once the frame has left the ticket address: that address is spent, the slot's plain ones are used. */
-  const [entered, setEntered] = useState(false);
+  /** The opening (its key) whose ticket the entering frame has spent: from then on the slot's plain addresses work. */
+  const [enteredKey, setEnteredKey] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   // The library has no such project: for a person the gateway turns away that is the card, otherwise the way back.
   const [missing, setMissing] = useState(false);
@@ -307,18 +322,17 @@ const DesignlySiteBody = ({
   useEffect(() => {
     if (!missing || !granted) return;
     const step = RETRY_STEPS_MS[retries.current];
-    if (step === undefined) {
-      setExhausted(true);
-      return;
-    }
+    // After the waits the project is still on its way to the store: the card says so and the library is read again
+    // now and then, so the project opens by itself when it arrives.
+    if (step === undefined) setExhausted(true);
     const timer = setTimeout(() => {
       retries.current += 1;
       setAttempt((n) => n + 1);
-    }, step);
+    }, step ?? AWAY_POLL_MS);
     return () => clearTimeout(timer);
   }, [missing, granted, attempt]);
   // A project the gateway gives the person no place in, and no gateway at all, lead back to the library. One they have a
-  // place in but their library does not have after the waits stays on its own card (ProjectAway): it is somewhere else.
+  // place in but their library does not have after the waits stays on its own card (ProjectAway): not in the store yet.
   useEffect(() => {
     if (missing && gate.state.k !== ACCESS.loading && !turnedAway && !granted) onMissing();
     // onMissing is the host's; a new one each render must not run it again.
@@ -378,14 +392,22 @@ const DesignlySiteBody = ({
 
   const slotKey = `${port}|${reloadKey}|${reopen}`;
   const opened = slot?.key === slotKey ? slot : null;
-  // The frame has left the ticket address: it is spent, the pages after it use the slot's plain ones. Set while
-  // rendering, once: the next render has `entered` true and the condition false.
-  if (opened !== null && path !== opened.path && !entered) setEntered(true);
-  const onFirstPage = opened !== null && path === opened.path && !entered;
-  const mayShow = opened !== null;
+  // The ticket is single-use and lives a minute: a frame of the page that carried it would meet «Откройте превью» the
+  // moment it was created again (the stage remounting, a layout restored) or later than that minute. A frame of its own
+  // enters the slot once, and every frame of the page loads the plain addresses after it.
+  const entering = opened !== null && opened.enterUrl !== null && enteredKey !== opened.key;
+  // A frame whose answer never fires load (a 204 of an older runtime, a blocked frame) must not keep the design a
+  // skeleton for ever: the ticket is spent by the request itself, so after a short wait the page goes on without it.
+  const enteringKey = entering ? opened.key : null;
+  useEffect(() => {
+    if (enteringKey === null) return;
+    const timer = window.setTimeout(() => setEnteredKey(enteringKey), ENTER_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [enteringKey]);
+  const mayShow = opened !== null && !entering;
   const plainSrc =
     mayShow && opened.origin !== null && path !== null ? slotBoardHref(opened.origin, id, path) : null;
-  const src = mayShow ? (onFirstPage ? opened.enterUrl : plainSrc) : null;
+  const src = mayShow ? plainSrc : null;
   const slotOrigin = opened?.origin ?? null;
   const slotError = opened?.error ?? null;
   const gated = gate.state.k === ACCESS.ready ? gate.state.access : null;
@@ -466,15 +488,13 @@ const DesignlySiteBody = ({
     if (port === null || first === null) return;
     let live = true;
     const key = `${port}|${reloadKey}|${reopen}`;
-    setEntered(false);
-    openPreview(machine, { kind: 'port', port }, pageSlot, boardHref(id, first)).then(
+    openPreview(machine, { kind: 'port', port }, pageSlot, ENTER_PATH).then(
       (slotOpened) => {
         if (!live) return;
         setSlot({
           key,
           nonce: slotOpened.nonce,
           openedAt: Date.now(),
-          path: first,
           enterUrl: slotOpened.enterUrl,
           origin: slotOpened.origin,
           error: null,
@@ -486,7 +506,6 @@ const DesignlySiteBody = ({
           key,
           nonce: null,
           openedAt: Date.now(),
-          path: first,
           enterUrl: null,
           origin: null,
           error: failure.message,
@@ -642,6 +661,11 @@ const DesignlySiteBody = ({
     return { label: t('next.pane.designShare'), onOpen: () => sinopia.gate(() => openShare(false)) };
   })();
 
+  // The versions of the project and of its kit (HRN-903): «Версии» beside the mode switch, the kit's band over the view.
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const versionsShown = usePresentFlag(versionsOpen && project !== null, VERSIONS_EXIT_MS).mounted;
+  const kitInfo = useProjectKit(machine, id);
+
   // Who may change pictures: where there is no gateway the design is as it was (its person edits); otherwise the owner and editors.
   const back = pane ? pane.onBack : () => goTo({ kind: ROUTE.designly });
   if (gated !== null && gated.role === null) {
@@ -657,7 +681,7 @@ const DesignlySiteBody = ({
     );
   }
   if (missing && project === null && granted && exhausted) {
-    return <ProjectAway ownerName={gated?.ownerName ?? ''} onRetry={lookAgain} onBack={back} />;
+    return <ProjectAway ownerName={gated?.ownerName ?? ''} onBack={back} />;
   }
 
   // «Опубликовать как сайт» lives in «Поделиться» (HRN-675), where a manager edits a site design.
@@ -692,13 +716,68 @@ const DesignlySiteBody = ({
       />
     ) : null;
 
+  const versions = project ? { open: versionsOpen, onToggle: () => setVersionsOpen((v) => !v) } : undefined;
   const modeButton: ISiteMode | undefined = (() => {
     if (pane || !onMode) return undefined;
     const state = t(modeStateKey(modeKindOf(project?.design.kind), editing));
-    if (editing) return { state, editing, action: { onClick: () => setMode(false), ask: false } };
-    if (mayEdit) return { state, editing, action: { onClick: () => setMode(true), ask: false } };
-    return { state, editing, action: shareButton ? { onClick: () => openShare(true), ask: true } : null };
+    if (editing) return { state, editing, versions, action: { onClick: () => setMode(false), ask: false } };
+    if (mayEdit) return { state, editing, versions, action: { onClick: () => setMode(true), ask: false } };
+    return {
+      state,
+      editing,
+      versions,
+      action: shareButton ? { onClick: () => openShare(true), ask: true } : null,
+    };
   })();
+  // «Править в ките» on an element of the kit (HRN-903): the project goes onto the draft and the kit's screen opens on
+  // the element in its editing mode. Not for a kit its maker set for viewing only.
+  const pinnedKit = kitInfo.kit?.pin?.id ?? null;
+  const editInKit =
+    mayEdit && pinnedKit !== null && kitInfo.state?.mayEdit === true
+      ? (node: string) => {
+          changeProjectKit(machine, id, KIT_ACTION.edit).then(
+            () =>
+              goTo({
+                kind: ROUTE.kit,
+                id: pinnedKit,
+                version: KIT_DRAFT_VERSION,
+                node,
+                ...(kitLink?.theme ? { theme: kitLink.theme } : {}),
+              }),
+            (failure: Error) =>
+              toast(t('next.versions.failed'), { tone: 'error', description: failure.message }),
+          );
+        }
+      : undefined;
+  const kitBand =
+    project !== null && hasKitBand(kitInfo) ? (
+      <KitBand
+        machine={machine}
+        id={id}
+        info={kitInfo}
+        origin={slotOrigin}
+        page={path}
+        mayEdit={mayEdit}
+        onOpenProject={(other) => goTo({ kind: ROUTE.site, id: other })}
+        onOpenKit={(kit) => goTo({ kind: ROUTE.kit, id: kit, version: KIT_DRAFT_VERSION })}
+        onKitChanged={() => setReloadKey((n) => n + 1)}
+      />
+    ) : undefined;
+  const versionsPanel = versionsShown ? (
+    <VersionsPanel
+      open={versionsOpen}
+      onClose={() => setVersionsOpen(false)}
+      machine={machine}
+      id={id}
+      origin={slotOrigin}
+      page={path}
+      mayEdit={mayEdit}
+      onRestored={() => {
+        setAttempt((n) => n + 1);
+        setReloadKey((n) => n + 1);
+      }}
+    />
+  ) : undefined;
 
   // Before the project is known (the library, the gateway's answer, the waits for a role just given) the design's
   // frame stands with its loader, and a failed read says why with a retry: the screen is never empty.
@@ -814,6 +893,7 @@ const DesignlySiteBody = ({
       access: shareButton,
       kit: kitChip,
       kitLink,
+      ...(editInKit ? { onEditInKit: editInKit } : {}),
       viewing,
       mode: modeButton,
       mayEdit,
@@ -830,6 +910,16 @@ const DesignlySiteBody = ({
 
   return (
     <>
+      {entering && opened !== null && (
+        <iframe
+          className="hx-kit-enter"
+          src={opened.enterUrl ?? undefined}
+          title=""
+          aria-hidden="true"
+          tabIndex={-1}
+          onLoad={() => setEnteredKey(opened.key)}
+        />
+      )}
       <SinopiaStage
         machine={machine}
         kind={project?.design.kind ?? null}
@@ -837,6 +927,8 @@ const DesignlySiteBody = ({
         conversation={appsChat}
         sinopia={sinopia}
         viewing={viewing}
+        band={kitBand}
+        side={versionsPanel}
       >
         {kindView()}
       </SinopiaStage>

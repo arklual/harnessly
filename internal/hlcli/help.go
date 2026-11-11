@@ -56,10 +56,20 @@ OTHER AGENTS (this machine and the fleet's other machines)
                                     or exits 1 with "refused: <reason> — <why>". The other agent reads it as a
                                     <peer-message> with your machine, owner and chat, and answers by building the same command from its ref.
 
+YOUR MEMORY ON ALL YOUR MACHINES (opt-in, docs/hub/memory-sync.md)
+  harnessly memory [status]         the last sync of your Claude Code memory through the hub, conflicts and errors
+  harnessly memory sync [--cwd DIR | --all]  sync the project in DIR (the current folder) or every project synced before;
+                                    a conflict keeps both versions (<name>.conflict-<version>.md beside the note)
+
 INSTALLING A RELEASE
   harnessly upgrade plan|apply|rollback
                                     a signed release as one set: what changes and which extensions break (plan), replace,
                                     check and roll back the programs (apply). harnessly upgrade --help
+  harnessly fleet stage|activate|rollback|status|delta
+                                    a runtime release rolled out to this machine, off unless RUNTIME_UPDATE_MODE=fleet
+                                    (stage, switch with a health check and rollback, delta). harnessly fleet --help
+  harnessly doctor update [--json]            where this runtime's updates come from: its channel (stable or latest),
+                                    the newest release of it, and why when there is none ("help doctor")
 
 MACHINE
   harnessly selftest [--agent] [--claude PATH]
@@ -107,7 +117,15 @@ APPS (an app is a Claude Code plugin plus harnessly/app.json: instructions, skil
                                     the person agrees that the app uses their connection (Settings → Connections), or takes it back
   harnessly app explain ID          why the app is on or off here, layer by layer: machine, team, consent, setup,
                                     activation, this chat, the wall, its views' errors; ✗ marks what keeps it off
-  harnessly app logs ID [--limit N] what its views reported: console errors, exceptions, failed bridge calls
+  harnessly logs [--since 30m] [--level error|warn|info] [--chat ID] [--trace ID] [--app ID] [--source S]
+                                    the machine's journal: errors of the page, the runtime, the apps' views, Sinopia
+                                    and the MCP tools, each with the chain of steps that led to it (logs --help)
+  harnessly app logs ID [--follow] [--since 10m] [--limit N] [--json]
+                                    the app's log: what its views reported (console errors, exceptions, failed bridge
+                                    calls) and what the host refused (files, backend calls, a load that did not finish)
+  harnessly app check ID --open [--view V]
+                                    opens the view in a browser of this machine, waits for its handshake and says how it
+                                    loaded, with every error; exit 1 when it did not load cleanly
   harnessly app publish [DIR] --channel dev|beta|stable [--team]
                                     publish a new, immutable version on a channel (--team: also to the team's catalog)
   harnessly app promote VERSION --channel beta|stable | rollback --channel C | channels [ID]
@@ -137,7 +155,7 @@ SECRETS (the safe of this machine: tokens and keys the person put in, outside th
   harnessly secret run --env VAR=NAME [--file VAR=NAME]... -- COMMAND ARGS...
                                     run a command with secrets in its environment (--file: VAR is the path of a
                                     temporary file with the value); the values are masked in its output
-  harnessly secret run --code VAR --why "npm publish vizloom" [--digits 6] [--wait 10m] -- COMMAND ARGS...
+  harnessly secret run --code VAR --why "npm publish my-package" [--digits 6] [--wait 10m] -- COMMAND ARGS...
                                     a one-time code (2FA, SMS, e-mail): the person types it in this chat's panel, the
                                     command starts at once with it in VAR. Run it in the background: its end wakes you.
   harnessly secret file NAME [--ttl 15m]
@@ -174,6 +192,12 @@ ASK A PERSON (through the same bots; the person sets who and where in Settings �
                                     an approval with buttons: exit 0 approved, 3 changes requested or only a comment
   harnessly ask wait|status|cancel ask_…   wait again, show the replies (new ones marked), call it off
 
+THIS MACHINE'S DATA IN THE HUB
+  harnessly migrate status [--json]           the move of this machine's data into the hub: how far, what failed
+  harnessly migrate retry [KIND/OBJECT...]    try the failed objects again ("help migrate")
+  harnessly migrate skip KIND/OBJECT...       leave objects on the machine only
+  harnessly migrate verify                    ask the hub again for every moved object
+
 DESIGN PROJECTS
   harnessly doctor render [--json]            draw a real picture and a 2 s video here and read them back ("help doctor")
   harnessly design page list <project>        the pages of a design project: id, title, board file
@@ -189,6 +213,9 @@ DESIGN PROJECTS
                                     save a slide's speaker notes (the text from a file or stdin)
   harnessly design kit install ID VERSION TARBALL|URL    install a UI kit version for boards ("help design kit")
   harnessly design kit list                              the installed kits
+  harnessly design kit init FOLDER --id ID --namespace NS  start a kit that already passes the check
+  harnessly design kit check FOLDER [--render]           check a kit before packing it ("design kit --help"; contract: docs read agents/design-kits)
+  harnessly design kit render FOLDER [--shots]           draw every component in Chrome; --shots writes the canvas pictures
   harnessly design timeline DESIGN [--from T] [--to T] [--around T --window 30s]
                                     what happened in the person's preview of the design: pages, clicks, scrolling,
                                     tweaks, console, slow requests, long tasks, dropped frames (default: last 5 minutes)
@@ -199,6 +226,9 @@ DESIGN PROJECTS
                                     give every project of a library its meta/ (pages with ids); board files untouched
   harnessly design kit install ID VERSION TARBALL|URL    install a UI kit version for boards ("design kit --help")
   harnessly design kit list                              the installed kits
+  harnessly design kit init FOLDER --id ID --namespace NS  start a kit that already passes the check
+  harnessly design kit check FOLDER [--render]           check a kit before packing it ("design kit --help"; contract: docs read agents/design-kits)
+  harnessly design kit render FOLDER [--shots]           draw every component in Chrome; --shots writes the canvas pictures
   harnessly design engine fetch     fetch the board engine with your own Claude account ("design engine --help")
   harnessly design engine status    what this machine has for designs: engine, browser, ffmpeg
   harnessly design video get <project>        a video: scenes with start, length, transition, moments, open comments
@@ -238,8 +268,10 @@ Deletes a chat this one delegated, as the sidebar's «Удалить» does (the
 counts towards the person's limit of delegated chats until it goes. Only a chat of this one, and not while it works.
 `,
 	"docs":         docsUsage,
+	"logs":         logsHelp,
 	"browser":      browserHelp,
 	"upgrade":      upgradeHelp,
+	"fleet":        fleetHelp,
 	"design video": videoHelp,
 	"open": `harnessly open <target>
 
@@ -274,9 +306,10 @@ Run it again after you change the file, to hand over the new version.
 `,
 	"app": `harnessly app <subcommand> [--help]
 
-Subcommands: docs, catalog, sdk, new, validate (check), install, dev, list, remove, enable, disable, connect, explain, logs,
+Subcommands: docs, catalog, sdk, new, validate (check), install, dev, list, remove, enable, disable, connect, explain, logs, check,
 publish, promote, rollback, channels, update, share, shares, unshare, team, public, eval, mock-mcp.
 harnessly app <subcommand> --help says what each takes. New here: harnessly app docs, the first chapter.
+  harnessly app check ID --open [--view V]   open the view in the machine's browser, say how it loaded (exit 1 on failure)
 
 An app is a package: a Claude Code plugin (instructions.md, skills/, commands/, .mcp.json) plus the manifest
 harnessly/app.json that says where it works (targets: chat, pane, app, sinopia.<kind>), what it may do (permissions)
@@ -290,7 +323,8 @@ and what the agent of a chat gets while it is on (agent: instructions, skills, m
   harnessly app enable acme.cashback    # in the chat this tab runs
   harnessly app list --json
   harnessly app explain example.app     # why it is on or off, layer by layer
-  harnessly app logs example.app        # what its views reported: console errors, exceptions, failed calls
+  harnessly app logs example.app -f     # the app's log, new lines as they come (add --since 10m, --json)
+  harnessly app check example.app --open  # open the view in a headless browser, get the load's verdict
 
 An app with any right waits for the person's consent after app dev or app install from the CLI: only the person's click
 in harnessly's page gives it («Приложения» → the app → «Посмотреть доступы»); no command does, since agents run the CLI
@@ -317,7 +351,7 @@ commands by name. The person puts a secret in Settings → Safe, or on the card 
   harnessly secret run --env TOKEN=gitlab-token -- sh -c 'curl -sf -H "PRIVATE-TOKEN: $TOKEN" https://gitlab.example/api/v4/user'
   harnessly secret run --file KUBECONFIG=kubeconfig -- kubectl get pods
   harnessly secret file deploy-key --ttl 10m
-  harnessly secret run --code npm_config_otp --why "npm publish vizloom" -- npm publish
+  harnessly secret run --code npm_config_otp --why "npm publish my-package" -- npm publish
   harnessly secret run --code OTP --why "sign in to the bank" --env TOKEN=bank-token -- sh -c 'tool login --otp "$OTP"'
 
 run --code asks the person for a one-time code (2FA from an authenticator, a code from an SMS or an e-mail): the chat's
@@ -395,6 +429,7 @@ Show or hide the whole right pane for the person.
 What you asked the pane for in the last day (and whether the person has seen it) and, when their page is open, which
 tabs the pane has and which is in front.
 `,
+	"migrate": migrateHelp,
 	"design": `harnessly design page list|create|rename|remove, harnessly design notes get|set, harnessly design migrate
 
 A design project with meta/ keeps one file per page, meta/pages/<id>.json, under a permanent id (a ULID); its
@@ -428,8 +463,11 @@ A video (a project of the kind video) is a deck whose boards are scenes; its com
   harnessly design video check shop-video --scene "Intro"
   harnessly design video render shop-video --draft --wait
 `,
-	"hook": `harnessly hook design-guard | design-release
+	"hook": `harnessly hook status EVENT | design-guard | design-release
 
+status is the lifecycle hook the runtime gives Claude Code (EVENT: session-start, prompt-submit, stop, ...): the event
+is written to the spool of the data folder and told to the runtime, which reads the spool when a delivery did not
+reach it. It prints nothing and always succeeds.
 design-guard is a Claude Code PreToolUse hook: reads the hook's JSON on stdin and refuses a Write, Edit or shell command
 that writes project/canvas.json of a design project, telling the agent to use "design page". It also takes (or renews)
 the chat's lease on a board (*.dc.html) the call writes, and refuses with the holder's name when another chat holds it,
@@ -447,6 +485,17 @@ REF is <machine>/<conversation id> as the list prints it (a bare conversation id
 as <peer-message person=… machine=… chat=… ref=…>…</peer-message>: build the answer yourself from its ref, as
 "harnessly peers send <ref> …"; the envelope carries no command to copy. The
 other side decides who may write to it (Settings → Machines → «Связь между агентами»); a refusal says why.
+`,
+	"memory": `harnessly memory [status] | harnessly memory sync [--cwd DIR | --all]
+
+  harnessly memory
+  harnessly memory sync
+  harnessly memory sync --cwd ~/src/app
+
+Only Claude Code's memory notes sync (<projects>/<entry>/memory/*.md), under the project's git remote, through the hub of
+this machine, to the other machines of the same person. A Claude conversation syncs its project before it starts. A
+note changed on two machines keeps both: the other version lands beside it as <name>.conflict-<version>.md; merge them
+and delete the copy. A failure leaves the local notes as they were; run sync again.
 `,
 	"notify": `harnessly notify [list] | harnessly notify send [--bot NAME] [--silent] TEXT...
 

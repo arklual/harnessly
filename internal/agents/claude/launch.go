@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/agents"
+	"github.com/ly-solutions/harnessly/internal/journal"
 	"github.com/ly-solutions/harnessly/internal/jscompat"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -305,6 +306,8 @@ func (c LaunchConfig) flagsAndWrap(workspaceID string, launch *agents.Launch, pr
 	settings := c.HooksPath
 	// settingsFile is the same file unquoted, for the apps' file to extend.
 	settingsFile := c.HooksPath
+	// lineEnv are the profile's own words of the launch line's environment (the GPT chat's pane header, HRN-945).
+	lineEnv := ""
 	if launch != nil && launch.Profile != "" {
 		// The profile's settings file is the hooks file plus the vendor's address, models and key helper. Claude Code
 		// reads one --settings (the last one given), so it replaces the hooks file here, and the model goes in the file's
@@ -326,6 +329,9 @@ func (c LaunchConfig) flagsAndWrap(workspaceID string, launch *agents.Launch, pr
 			return "", "", err
 		}
 		settings, settingsFile = agents.ShellQuote(path), path
+		if e, ok := c.Profiles.(profileLineEnv); ok {
+			lineEnv = e.ClaudeLineEnv(launch.Profile)
+		}
 	} else if launch != nil && launch.Ultracode {
 		// Claude Code reads one --settings (the last one given): the mode goes into a copy of the hooks settings.
 		path, err := UltracodeSettings(c.HooksPath)
@@ -364,11 +370,16 @@ func (c LaunchConfig) flagsAndWrap(workspaceID string, launch *agents.Launch, pr
 		if err := agents.CheckLaunch(launch); err != nil {
 			return "", "", err
 		}
+		launch = agents.WithLaunchableApps(launch, c.Apps)
+	}
+	if launch != nil && len(launch.Apps) > 0 {
 		var err error
 		if apps, err = c.Apps.ClaudeFor(launch.Conversation, launch.Apps, settingsFile); err != nil {
-			return "", "", err
+			// The chat does not wait on its apps: it starts without them, and the reason is in the apps' logs (HRN-991).
+			launch, apps = agents.WithoutApps(launch, c.Apps, err), agents.ClaudeApps{}
+		} else {
+			settings = agents.ShellQuote(apps.Settings)
 		}
-		settings = agents.ShellQuote(apps.Settings)
 	}
 	mcp := c.MCPConfigPath
 	if apps.RuntimeMCPConfig != "" {
@@ -390,6 +401,12 @@ func (c LaunchConfig) flagsAndWrap(workspaceID string, launch *agents.Launch, pr
 	}
 	if apps.MCPConfig != "" {
 		parts = append(parts, "--mcp-config "+agents.ShellQuote(apps.MCPConfig))
+	} else if host, ok := c.Apps.(agents.HostMCPLauncher); ok && (launch == nil || len(launch.Apps) == 0) {
+		// A chat without apps has their server too, quiet until one turns on (internal/apps live.go). One that cannot be
+		// written leaves the chat without it: apps then come with the agent's next start.
+		if path, err := host.HostMCP(); err == nil && path != "" {
+			parts = append(parts, "--mcp-config "+agents.ShellQuote(path))
+		}
 	}
 	if extraMCP != "" && apps.Retoken != nil {
 		// Under the apps' wall the file with the person's token reads as nothing: the agent gets a copy with its own.
@@ -415,7 +432,50 @@ func (c LaunchConfig) flagsAndWrap(workspaceID string, launch *agents.Launch, pr
 		return "", "", err
 	}
 	parts = append(parts, flags...)
-	return strings.Join(parts, " "), strings.TrimSpace(apps.Env + " " + apps.Wrap), nil
+	journalLaunch(launch, c.MCPConfigPath, apps.RuntimeMCPConfig, apps.MCPConfig, extraMCP)
+	return strings.Join(parts, " "), strings.TrimSpace(lineEnv + " " + apps.Env + " " + apps.Wrap), nil
+}
+
+// journalLaunch writes down an agent's launch with the MCP servers it is given, by their names (HRN-976): an agent
+// that misses a tool reads in the journal whether it got the server at all.
+func journalLaunch(launch *agents.Launch, configs ...string) {
+	var names []string
+	for _, p := range configs {
+		p = strings.Trim(strings.TrimSpace(p), "'\"")
+		if p == "" {
+			continue
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			names = append(names, filepath.Base(p)+"(unreadable)")
+			continue
+		}
+		var cfg struct {
+			MCPServers map[string]json.RawMessage `json:"mcpServers"`
+		}
+		if json.Unmarshal(raw, &cfg) != nil {
+			continue
+		}
+		for name := range cfg.MCPServers {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	e := journal.Entry{Level: journal.Info, Source: journal.SourceAgent, Event: "agent.launch", Tool: "claude",
+		Text: "mcp: " + strings.Join(names, ", ")}
+	if launch != nil {
+		e.Chat = launch.Conversation
+		if len(launch.Apps) > 0 {
+			e.Text += "; apps: " + strings.Join(launch.Apps, ", ")
+		}
+	}
+	journal.Add(e)
+}
+
+// profileLineEnv is a profile launcher that adds words to a chat's launch-line environment: sh words, the pane's
+// shell expanding them when the line runs (providers.Launcher).
+type profileLineEnv interface {
+	ClaudeLineEnv(profile string) string
 }
 
 func (c LaunchConfig) withEditor(command string) string {

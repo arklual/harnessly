@@ -562,12 +562,13 @@ func (s *Service) putTeamMember(w http.ResponseWriter, r *http.Request, p *auth.
 	}
 	userID := r.PathValue("userId")
 	var sc authz.Scope
+	var tenantID string
 	err = s.db.Tx(ctx, func(st store.Store) error {
 		t, chain, err := teamIn(ctx, st, o, r.PathValue("teamId"))
 		if err != nil {
 			return err
 		}
-		sc = chain[len(chain)-1]
+		sc, tenantID = chain[len(chain)-1], t.SpaceID
 		az := authz.New(st)
 		pr := Principal(p)
 		if _, err := az.Can(ctx, pr, authz.Check{Action: authz.Manage, Scope: sc}); err != nil {
@@ -629,6 +630,7 @@ func (s *Service) putTeamMember(w http.ResponseWriter, r *http.Request, p *auth.
 	if err != nil {
 		return err
 	}
+	s.peopleChanged(o.ID, tenantID, userID, false)
 	m, err := memberOf(ctx, s.db.S(), sc, userID)
 	if err != nil {
 		return err
@@ -644,11 +646,13 @@ func (s *Service) deleteTeamMember(w http.ResponseWriter, r *http.Request, p *au
 		return err
 	}
 	userID := r.PathValue("userId")
+	var tenantID string
 	err = s.db.Tx(ctx, func(st store.Store) error {
 		t, chain, err := teamIn(ctx, st, o, r.PathValue("teamId"))
 		if err != nil {
 			return err
 		}
+		tenantID = t.SpaceID
 		if _, err := authz.New(st).Can(ctx, Principal(p), authz.Check{Action: authz.Manage, Scope: chain[len(chain)-1]}); err != nil {
 			return err
 		}
@@ -671,6 +675,7 @@ func (s *Service) deleteTeamMember(w http.ResponseWriter, r *http.Request, p *au
 	if err != nil {
 		return err
 	}
+	s.peopleChanged(o.ID, tenantID, userID, false)
 	w.WriteHeader(http.StatusNoContent)
 	return nil
 }
@@ -705,10 +710,17 @@ func (s *Service) putGrant(w http.ResponseWriter, r *http.Request, p *auth.Princ
 		return httpx.Invalid("scope", "Неизвестная область")
 	}
 	var out *GrantView
+	// The tenant the role is in; "" for a role in the organization as a whole.
+	var tenantID string
 	err = s.db.Tx(ctx, func(st store.Store) error {
 		chain, err := chainIn(ctx, st, o, sc)
 		if err != nil {
 			return err
+		}
+		for _, c := range chain {
+			if c.Kind == store.ScopeTenant {
+				tenantID = c.ID
+			}
 		}
 		target, err := st.UserByID(ctx, req.UserID)
 		if store.IsNotFound(err) {
@@ -784,6 +796,8 @@ func (s *Service) putGrant(w http.ResponseWriter, r *http.Request, p *auth.Princ
 	if err != nil {
 		return err
 	}
+	// A role given or taken changes what the person sees: their streams are ended and open again with the new one.
+	s.peopleChanged(o.ID, tenantID, req.UserID, true)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"grant": out})
 	return nil
 }

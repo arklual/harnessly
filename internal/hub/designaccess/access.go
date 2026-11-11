@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // The one access API of a resource, <platform api>/access/{kind}/{id} (and /access/me, /access/directory): what the
@@ -927,13 +928,13 @@ func (s *Service) send(to, subject, body, link string) {
 	if s.notice == nil || to == "" {
 		return
 	}
-	go func() {
+	safego.Go("designaccess send", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), noticeTimeout)
 		defer cancel()
 		if err := s.notice(ctx, to, subject, body, link); err != nil {
 			s.log.Warn("design access notice not sent", "error", err)
 		}
-	}()
+	})
 }
 
 // noticeRequest tells those who run the access that somebody asks for it; never the one who asked.

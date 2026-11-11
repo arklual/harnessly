@@ -175,7 +175,7 @@ export const deprecatedOf = (calls: readonly IBridgeLogEntry[]): string[] => [
 type TJournal = { k: 'loading' } | { k: 'ready'; list: IJournalEntry[] } | { k: 'failed'; text: string };
 
 /** The app's journal (HRN-849): what it did of a high or critical class and every change of what it may do. */
-const Journal = ({ machine, app }: { machine: MachineId; app: string }) => {
+export const Journal = ({ machine, app }: { machine: MachineId; app: string }) => {
   const [state, setState] = useState<TJournal>({ k: 'loading' });
   useEffect(() => {
     let live = true;
@@ -277,20 +277,22 @@ const AppInspector = ({
         <h3 className="hx-insp__h">{t('next.journal.title')}</h3>
         <Journal machine={machine} app={app.id} />
       </div>
-      <div className="hx-insp__sec">
-        <h3 className="hx-insp__h">{t('next.consent.access')}</h3>
-        {app.access ? (
-          <AccessList access={app.access} />
-        ) : app.permissions.length === 0 ? (
-          <p className="hx-insp__none">{t('next.inspector.noRights')}</p>
-        ) : (
-          <ul className="hx-insp__chips">
-            {app.permissions.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {!app.permissionsOff && (
+        <div className="hx-insp__sec">
+          <h3 className="hx-insp__h">{t('next.consent.access')}</h3>
+          {app.access ? (
+            <AccessList access={app.access} />
+          ) : app.permissions.length === 0 ? (
+            <p className="hx-insp__none">{t('next.inspector.noRights')}</p>
+          ) : (
+            <ul className="hx-insp__chips">
+              {app.permissions.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       {debug && (
         <>
           <div className="hx-insp__sec">

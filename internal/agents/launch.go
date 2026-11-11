@@ -22,7 +22,8 @@ type Launch struct {
 	Effort *string `json:"effort"`
 	// Ultracode starts Claude Code in its ultracode mode, beside the effort (the `ultracode` settings key).
 	Ultracode bool `json:"ultracode,omitempty"`
-	// Fast starts the CLI in its fast mode: Claude Code's `fastMode` setting, Codex's `service_tier = "fast"`.
+	// Fast starts the CLI in its fast mode: Claude Code's `fastMode` setting, Codex's `service_tier = "fast"`; on a
+	// profile, the vendor's fast tier, asked for by the profile's proxy on each request (the gpt profile's relay).
 	Fast bool `json:"fast,omitempty"`
 	// Permission is how the agent asks before it acts (wire.PermissionMode); "" leaves it to the machine's default
 	// (the runtime's dangerouslySkipPermissions, then the CLI's own settings).
@@ -39,6 +40,9 @@ type Launch struct {
 	// kept on the tab: the apps' launch records it in the launch's own folder (internal/apps), where the guard's journal
 	// reads which chat a launch belongs to. Empty when the runtime does not know the chat at that point.
 	Conversation string `json:"-"`
+	// Input is the chat whose structured input channel this launch may start (Codex's app-server beside the terminal).
+	// The runtime sets it for a new chat when that channel is on; "" starts the agent as ever. Not kept with the tab.
+	Input string `json:"-"`
 }
 
 // AppIDRe: an app id goes into file names and the launch line, so it stays this strict (internal/apps checks the same).
@@ -54,6 +58,13 @@ type AppLauncher interface {
 	// Codex is what a Codex chat with the apps adds: the same rules and wall as Claude's, given the way Codex takes
 	// them (`-c` flags on the launch line, never a file the agent could edit).
 	Codex(conversation string, ids []string) (CodexApps, error)
+}
+
+// HostMCPLauncher is an AppLauncher that gives a Claude Code chat without apps the host's app server all the same
+// (HRN-975): quiet until an app turns on in the chat, then the app's tools come to the running agent.
+type HostMCPLauncher interface {
+	// HostMCP is the server's --mcp-config file; "" for none.
+	HostMCP() (string, error)
 }
 
 // CodexApps is what the apps of a Codex chat add to its launch.
@@ -108,6 +119,58 @@ type ClaudeApps struct {
 	// Retoken copies an MCP config of the runtime's (one that carries the person's token in its headers) with the
 	// launch's token in its place, and gives the copy's path; nil when the launch has no token of its own.
 	Retoken func(mcpConfigPath string) (string, error)
+}
+
+// LaunchableApps says which of a launch's apps can be readied for an agent now (installed, for a chat, its files
+// readable) and why each other one cannot. A launch goes on with the ones that can (HRN-991).
+type LaunchableApps interface {
+	Launchable(ids []string) (ok []string, bad map[string]error)
+}
+
+// AppsDropper is told of the apps a chat starts without, and why: the app's log and the machine's journal say so.
+type AppsDropper interface {
+	AppsDropped(conversation string, ids []string, why error)
+}
+
+// WithLaunchableApps is the launch with only the apps that can be readied; the others are reported to the launcher
+// and left out, so one broken app does not keep the chat from starting (HRN-991).
+func WithLaunchableApps(l *Launch, apps AppLauncher) *Launch {
+	if l == nil || len(l.Apps) == 0 {
+		return l
+	}
+	check, ok := apps.(LaunchableApps)
+	if !ok {
+		return l
+	}
+	kept, bad := check.Launchable(l.Apps)
+	if len(bad) == 0 {
+		return l
+	}
+	if d, ok := apps.(AppsDropper); ok {
+		for _, id := range l.Apps {
+			if why, isBad := bad[id]; isBad {
+				d.AppsDropped(l.Conversation, []string{id}, why)
+			}
+		}
+	}
+	out := *l
+	out.Apps = kept
+	return &out
+}
+
+// WithoutApps is the launch with none of its apps: what readied them failed (the guard did not answer, the wall or the
+// token could not be made), and the chat starts all the same, plain, rather than not at all. The launcher is told why;
+// the apps can be turned on again in the running chat (HRN-991).
+func WithoutApps(l *Launch, apps AppLauncher, why error) *Launch {
+	if l == nil || len(l.Apps) == 0 {
+		return l
+	}
+	if d, ok := apps.(AppsDropper); ok {
+		d.AppsDropped(l.Conversation, l.Apps, why)
+	}
+	out := *l
+	out.Apps = nil
+	return &out
 }
 
 // ErrNoApps: a launch names apps and this machine has none.
@@ -197,9 +260,10 @@ func CheckLaunch(l *Launch) error {
 		return ErrLaunchMode
 	}
 	if l.Profile != "" {
-		// A profile needs a model and takes no ultracode nor fast mode (both are Anthropic's). Its launcher checks the
-		// effort against this model's own list.
-		if !ProfileIDRe.MatchString(l.Profile) || l.Model == nil || *l.Model == "" || l.Ultracode || l.Fast {
+		// A profile needs a model and takes no ultracode (Anthropic's). Its launcher checks the effort against this
+		// model's own list. Fast mode on a profile is the vendor's fast tier, which the profile's proxy asks for (HRN-945):
+		// nothing on the launch line turns it.
+		if !ProfileIDRe.MatchString(l.Profile) || l.Model == nil || *l.Model == "" || l.Ultracode {
 			return ErrLaunchProfile
 		}
 	}

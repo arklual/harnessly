@@ -80,8 +80,8 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `background` | critical | Run a view of the app hidden in the page while the app is on in a chat, without the person opening it: its hooks and events work in every such chat. | — |
 | `notices` | low | Ask the person in the smart notice (a choice, a confirm, a short field, code cells, a view of its own) and show a status or a progress there (hl.notice). Never passwords, keys or sign-ins: those go through the safe. | `harnessly/notice.ask`, `harnessly/notice.close`, `harnessly/notice.show`, `harnessly/notice.update` |
 | `notify` | low | Show the person a notification. | `harnessly/notify` |
-| `tools.page` | medium | Offer tools from the view's page that the agent of the chat calls (hl.tools.register, navigator.modelContext.registerTool). | `harnessly/tools.register`, `harnessly/tools.result` |
-| `context.publish` | medium | Publish what the view shows for the agent of the chat to read (hl.publish). | `harnessly/context.publish` |
+| `tools.page` | medium | Offer tools from the view's page that the agent of the chat calls (hl.tools.register, hl.state, hl.action, navigator.modelContext.registerTool). | `harnessly/tools.register`, `harnessly/tools.result` |
+| `context.publish` | medium | Publish what the view shows for the agent of the chat to read (hl.publish, hl.state, hl.screen). | `harnessly/context.publish` |
 | `sinopia.read` | medium | Read the Sinopia document the view is shown in. | `harnessly/sinopia.document`, `harnessly/sinopia.fields`, `harnessly/sinopia.mark`, `harnessly/sinopia.node`, `harnessly/sinopia.query`, `harnessly/sinopia.selection` |
 | `sinopia.write` | medium | Change the Sinopia document: patches, fields, new boards. | `harnessly/sinopia.boards.add`, `harnessly/sinopia.patch`, `harnessly/sinopia.setFields` |
 | `sinopia.comment` | low | Comment on the Sinopia document. | `harnessly/sinopia.comment` |
@@ -97,7 +97,7 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | --- | --- | --- | --- |
 | `ui/initialize` | — | — | The view's handshake: the host answers its context. |
 | `ui/notifications/initialized` | — | — | The view says it is ready. |
-| `harnessly/protocol` | — | `connect({protocol})` | The view names the version of the bridge's protocol it is written for (above 1); the host answers the one it speaks with it (HRN-849). |
+| `harnessly/protocol` | — | `connect({protocol})` | The view names the version of the bridge's protocol it is written for (above 1); the host answers the one it speaks with it. |
 | `harnessly/debug.log` | — | — | An error or console.error of the view (the SDK sends it), for the debug section of the app's inspector. |
 | `ui/notifications/size-changed` | — | `hl.resize(height)` | The view asks for a height. |
 | `ui/open-link` | — | — | Open an address in a new tab. |
@@ -122,7 +122,7 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `harnessly/notice.close` | `notices` | `hl.notice.close(id)` | Take away a notice the app showed. |
 | `harnessly/files.read` | `files.read` | `hl.files.read(path)` | Read a workspace file inside the app's mask. |
 | `harnessly/files.write` | `files.write` | `hl.files.write(path, text)` | Write a workspace file inside the app's mask. |
-| `harnessly/files.list` | `files.read` | `hl.files.list(folder)` | The files and folders of a folder that the app's masks reach (HRN-850). |
+| `harnessly/files.list` | `files.read` | `hl.files.list(folder)` | The files and folders of a folder that the app's masks reach. |
 | `harnessly/files.search` | `files.read` | `hl.files.search(text, {glob, case, limit})` | Lines that hold a text in the files the app may read; with a glob alone, the files by name. |
 | `harnessly/files.watch` | `files.watch` | `hl.files.watch(onChange)` | Start hearing which files under the masks change: harnessly/notifications/files-changed {paths}. |
 | `harnessly/files.unwatch` | `files.watch` | `the function hl.files.watch returns` | Stop hearing file changes. |
@@ -130,28 +130,28 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `harnessly/git.status` | `git.read` | `hl.git.status()` | The branch and the changed files of the chat's folder. |
 | `harnessly/git.diff` | `git.read` | `hl.git.diff({path, staged, ref})` | The unified diff of the chat's folder or a path in it. |
 | `harnessly/git.log` | `git.read` | `hl.git.log({limit, path})` | The last commits. |
-| `harnessly/terminal.run` | `terminal.run` | `hl.terminal.run(command, {cwd, timeout})` | Run a command in the chat's folder (or cwd in it) inside the agent's sandbox: {code, output, cut, timedOut, ms}. Timeout in seconds, 120 by default, 600 at most; 1 MiB of output (HRN-851). |
+| `harnessly/terminal.run` | `terminal.run` | `hl.terminal.run(command, {cwd, timeout})` | Run a command in the chat's folder (or cwd in it) inside the agent's sandbox: {code, output, cut, timedOut, ms}. Timeout in seconds, 120 by default, 600 at most; 1 MiB of output. |
 | `harnessly/process.start` | `process` | `hl.process.start(command, {cwd})` | Start a long command in the chat's folder inside the agent's sandbox: {id, command, running}. It runs until stopped, until the app is turned off in the chat, or until the runtime stops; 4 per app in a chat. |
 | `harnessly/process.stop` | `process` | `hl.process.stop(id)` | Stop a process the app started (SIGTERM, then SIGKILL after 3 s). |
 | `harnessly/process.list` | `process` | `hl.process.list()` | The app's processes in this chat, running and recently ended, with their exit codes. |
 | `harnessly/process.output` | `process` | `hl.process.output(id, {since})` | A process's output from an offset: {text, next, running, code, lost}; the machine keeps its last 256 KiB. |
 | `harnessly/preview.open` | `process` | `hl.preview.open(port, {path})` | Open http://localhost:<port><path> in the right pane's browser, where the person sees the app's dev server. |
-| `harnessly/hooks.subscribe` | `hooks.agent` | `hl.hooks.on('tool', fn)` | Hear the agent's tool calls before they run: harnessly/notifications/hook {id, tool, input, cut} (cut: the input was too big to send, 60 KiB); fn answers {decision: 'deny', reason} to stop it, {context} to add a line for the agent, or nothing to let it through (HRN-852). |
+| `harnessly/hooks.subscribe` | `hooks.agent` | `hl.hooks.on('tool', fn)` | Hear the agent's tool calls before they run: harnessly/notifications/hook {id, tool, input, cut} (cut: the input was too big to send, 60 KiB); fn answers {decision: 'deny', reason} to stop it, {context} to add a line for the agent, or nothing to let it through. |
 | `harnessly/hooks.result` | `hooks.agent` | — | The view's word on a call it heard (the SDK sends it): {id, decision, reason, context}. |
 | `harnessly/browser.read` | `browser.read` | `hl.browser.read(tool, args)` | A look at the agent's browser of the chat: tool is tabs, snapshot, screenshot or wait_for (the chrome_* tools' arguments); the answer is the tool's content, the page's text marked untrusted. |
 | `harnessly/browser.drive` | `browser.drive` | `hl.browser.drive(tool, args)` | An action in the agent's browser of the chat: tool is open, navigate, close_tab, resize, click, hover, type, press_key, select or dialog; refs come from a snapshot. No password, file or script. |
-| `harnessly/terminal.open` | `terminal.pty` | `hl.terminal.open({cols, rows, cwd})` | Open a shell on a terminal of its own in the chat's folder (or cwd in it) inside the agent's sandbox: {id}. What it prints comes as harnessly/notifications/terminal-output {id, data} (bytes), its end as harnessly/notifications/terminal-exit {id, code} (HRN-852). |
+| `harnessly/terminal.open` | `terminal.pty` | `hl.terminal.open({cols, rows, cwd})` | Open a shell on a terminal of its own in the chat's folder (or cwd in it) inside the agent's sandbox: {id}. What it prints comes as harnessly/notifications/terminal-output {id, data} (bytes), its end as harnessly/notifications/terminal-exit {id, code}. |
 | `harnessly/terminal.write` | `terminal.pty` | `terminal.write(data)` | Type into an open terminal: a string or bytes, 64 KiB at most a call. Not counted in the 60 calls a second. |
 | `harnessly/terminal.resize` | `terminal.pty` | `terminal.resize(cols, rows)` | Set an open terminal's size. |
 | `harnessly/terminal.close` | `terminal.pty` | `terminal.close()` | End the shell of a terminal and everything it started. |
 | `harnessly/terminal.read` | `terminal.read` | `hl.terminal.read({terminal, lines})` | What the chat's terminals show, as text: {terminals: [{id, text}]}; id "agent" is the agent's own, the others the chat's shells; lines of history, 200 by default, 2000 at most. |
 | `harnessly/events.subscribe` | `events` | `hl.events.on(kind, fn)` | Hear the chat's events of the kinds the app holds events:<kind> for: harnessly/notifications/event {kind, at, …}. |
-| `harnessly/tools.register` | `tools.page` | `hl.tools.register(tool, run)` | Offer the view's tools to the agent; the whole list each time. |
+| `harnessly/tools.register` | `tools.page` | `hl.tools.register(tool, run), hl.state(name, options), hl.action(name, options)` | Offer the view's tools to the agent; the whole list each time. hl.state offers <name>_set (a patch in, {ok, value, issues} out), hl.action a tool of its own name ({ok, result, issues}; one that mutates asks the person first). |
 | `harnessly/tools.result` | `tools.page` | — | The view's answer to an agent's call of its tool (the SDK sends it). |
-| `harnessly/context.publish` | `context.publish` | `hl.publish(data)` | What the view shows, for the agent to read with page_tools. |
-| `harnessly/ui.toast` | — | `hl.ui.toast(text, {tone, description})` | A short message at the bottom of the page; tone info, success, warning or error, and a second line (HRN-808). |
+| `harnessly/context.publish` | `context.publish` | `hl.publish(data), hl.state(name, options), hl.screen(options)` | What the view shows, for the agent to read: it is in the agent's context on its next turn. With a state or a screen it is {screen, states} and the view's own data goes under data. |
+| `harnessly/ui.toast` | — | `hl.ui.toast(text, {tone, description})` | A short message at the bottom of the page; tone info, success, warning or error, and a second line. |
 | `harnessly/ui.confirm` | — | `hl.ui.confirm(text)` | A yes/no question in the host's own dialog. |
-| `harnessly/keys.on` | — | `hl.keys.on(scope, handlers)` | Run the host's shortcut commands of a screen (deck, video, site, pictures, files) while the view is up, on the keys the person set for them: harnessly/notifications/key {command, chord} (HRN-808). |
+| `harnessly/keys.on` | — | `hl.keys.on(scope, handlers)` | Run the host's shortcut commands of a screen (deck, video, site, pictures, files) while the view is up, on the keys the person set for them: harnessly/notifications/key {command, chord}. |
 | `harnessly/keys.off` | — | `the function hl.keys.on returns` | Stop running a screen's shortcut commands. |
 | `harnessly/keys.press` | — | `hl.keys.press(chord, {typing})` | A key pressed inside the view, run as the host's shortcut would run it; only while the view has the focus. Answers {ran}. |
 | `harnessly/keys.hints` | — | `hl.keys.hints(commands)` | The keys the person has for the host's commands, as the host writes them: {hints: {command: label or null}}. |
@@ -178,11 +178,13 @@ The server `harnessly-app`, in a chat with apps on. The last ones are the builti
 | `data_get` | Read what the app keeps for this chat under a key. |
 | `data_set` | Write what the app keeps for this chat under a key. |
 | `settings_get` | Read the app's settings. |
+| `logs` | Read the app's log: what its views reported and what the host refused. |
+| `check` | Open an app's view in a headless browser of the machine and judge how it loaded. |
 | `ask` | Put a choice to the person in the app's view and wait for the answer. |
 | `widget_show` | Show an app's chat view in the feed with the data given. |
 | `widget_render` | Draw a widget written on the spot in the feed. |
-| `page_tools` | The tools and the context the open views of the chat's apps offer from the page. |
-| `page_call` | Call a tool an open view offers; the view runs it in the person's page. |
+| `page_tools` | The tools and the context the open views of the chat's apps offer from the page. Each tool is also a tool of its own, <app id with _ for .>__<tool>. |
+| `page_call` | Call a tool an open view offers, by its name; the view runs it in the person's page. The same as calling the tool by its own name, and always there: an agent that has not heard of the window's own tools calls them here, by the block of its turn. Waits for a window that loads; wrong arguments come back with the tool's schema. |
 | `catalog` | The places, rights, methods and contribution kinds an app can use. |
 | `sinopia_document` | The Sinopia document: its kind, title, boards and revision. Of of `harnessly.sinopia`. |
 | `sinopia_selection` | The elements the person picked in the editor now. Of of `harnessly.sinopia`. |

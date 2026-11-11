@@ -210,6 +210,10 @@ type Conversation struct {
 	// TerminalStop says the conversation's terminal was stopped — by the person or for standing idle — while the agent
 	// is not running again; the feed ends with a quiet row about it. Absent otherwise.
 	TerminalStop *TerminalStop `json:"terminalStop,omitempty"`
+	// NotSavedSince is since when the runtime has failed to write the conversation to its disk (a full or read-only
+	// disk), several writes in a row: what the person sends is held in memory only and a restart of the runtime loses
+	// it. The runtime goes on trying; absent while the conversation is saved.
+	NotSavedSince Ms `json:"notSavedSince,omitempty"`
 	// TerminalFailure is a provider-neutral, non-retryable failure of the last turn. NeedsTarget means the runtime
 	// will not retry or move the conversation itself: the person must choose where to continue.
 	TerminalFailure *TerminalFailure `json:"terminalFailure,omitempty"`
@@ -1244,6 +1248,77 @@ type ConvSnapshot struct {
 	// Pictures are the pictures the conversation's messages name, the latest named last (see Picture); absent when none.
 	Pictures []Picture `json:"pictures,omitempty"`
 	Now      *Now      `json:"now"`
+	// Agent is the conversation's agent state as the snapshot was taken; absent from a runtime that does not stamp it.
+	Agent *AgentStamp `json:"agent,omitempty"`
+	// Pane is what the right pane's tools read of the conversation; absent from a runtime that does not send it, and
+	// the page then reads the conversation for its pane by itself.
+	Pane *Pane `json:"pane,omitempty"`
+}
+
+// PaneItemsMax is how many pane items a snapshot carries (the newest), PaneLinksMax how many links.
+const (
+	PaneItemsMax = 128
+	PaneLinksMax = 200
+)
+
+// Pane is what the tools of the page's right pane read of a conversation (its links, the files and pictures it
+// worked with, what it wrote to other agents and heard from them, its subagents), taken from the one read of the
+// transcript that makes the feed. A snapshot carries it whole: the links of what the feed has read, newest first, and
+// the newest items, oldest first. On an event it is what a read added: Items go after the ones the page holds, Links
+// (when the list changed) take the place of the list it holds, and Reset says the transcript was read anew, so both
+// take the place of what the page holds. Count is how many lines of the transcript the read has taken so far: it
+// moves with every read that found something, whatever the items.
+type Pane struct {
+	Count int64      `json:"count"`
+	Reset bool       `json:"reset,omitempty"`
+	Links []PaneLink `json:"links,omitempty"`
+	Items []PaneItem `json:"items,omitempty"`
+}
+
+// PaneLink is a link of the agent's answers: its address as the pane opens it, the words it was given (null without),
+// when it was last named, how many times, and what it leads to (artifact, mr, issue, link and the like; a page
+// draws a kind it does not know as a plain link).
+type PaneLink struct {
+	URL   string  `json:"url"`
+	Label *string `json:"label"`
+	At    Ms      `json:"at"`
+	Count int     `json:"count"`
+	Kind  string  `json:"kind"`
+}
+
+// PaneItem is one line of the transcript as the pane's tools need it, with nothing of it they do not read. K is tool
+// (a tool call: Tool its name, Use its id, Path the file it names, Text its one-line summary, Files what it sent the
+// person, Peer what it wrote to another agent), result (the result of a subagent's call: Use), notice (a background
+// task's notice), user (a message with pictures, Images, or with other agents' words in its Text), answer (an answer
+// that embeds pictures: Text is its Markdown), patch (Files are the files a patch touched) or exec (a command run:
+// Text, in Cwd). A page leaves out a kind it does not know.
+type PaneItem struct {
+	ID     string    `json:"id"`
+	K      string    `json:"k"`
+	At     Ms        `json:"at"`
+	Tool   string    `json:"tool,omitempty"`
+	Use    string    `json:"use,omitempty"`
+	Path   string    `json:"path,omitempty"`
+	Text   string    `json:"text,omitempty"`
+	Cwd    string    `json:"cwd,omitempty"`
+	Files  []string  `json:"files,omitempty"`
+	Images []string  `json:"images,omitempty"`
+	Peer   *PanePeer `json:"peer,omitempty"`
+}
+
+// PanePeer is what a tool call wrote to another agent's session.
+type PanePeer struct {
+	To   string `json:"to"`
+	Text string `json:"text"`
+}
+
+// AgentStamp is a conversation's agent state with its version, as the conversation's own channel carries it. Rev is
+// the record's revision the state stands at, the one the convs channel names for the same change, and Epoch is the
+// runtime's (the welcome's): within an epoch the higher rev is the later state, whichever channel brought it.
+type AgentStamp struct {
+	State AgentState `json:"state"`
+	Rev   int64      `json:"rev"`
+	Epoch string     `json:"epoch"`
 }
 
 // DeviceHeader carries the device id on every HTTP request of the page, as hello does on the socket: the page makes
@@ -1542,9 +1617,17 @@ type QuotaExhaustedEv struct {
 	Failure TerminalFailure `json:"failure"`
 }
 
-// QueueChangedEv is the conversation's whole queue.
+// QueueChangedEv is the conversation's whole queue. Agent, when set, is the agent state that changed with it: the
+// conversation's channel has no event of its own for the state, and a page that does not read the field takes the
+// event as the queue it already holds.
+//
+// Pane, when set, is what the right pane's tools read of the conversation, as the read of its transcript that made the
+// events before this one left it (see Pane): it rides here for the same reason, a page that does not read it keeps the
+// queue it holds.
 type QueueChangedEv struct {
-	Queue Queue `json:"queue"`
+	Queue Queue       `json:"queue"`
+	Agent *AgentStamp `json:"agent,omitempty"`
+	Pane  *Pane       `json:"pane,omitempty"`
 }
 
 // PromptStateEv is a message's new state, on every server-side step of it.
@@ -1783,6 +1866,16 @@ type ConversationRetitleCmd struct {
 	ID   string `json:"id"`
 }
 
+// ConversationSummarizeCmd asks the cheap model for a few lines on what the agent did in the conversation's last turn,
+// for the notification that the turn is done. They come back on the record as its recap — unless Claude wrote a recap
+// of its own after the turn ended — and stand, as a recap does, until the person writes again. The model is called once
+// a turn, however many pages ask.
+type ConversationSummarizeCmd struct {
+	OpID   string `json:"opId"`
+	ID     string `json:"id"`
+	TurnID string `json:"turnId"`
+}
+
 // ConversationPinCmd pins or unpins a conversation.
 type ConversationPinCmd struct {
 	OpID   string `json:"opId"`
@@ -2005,83 +2098,85 @@ type FavPlaceCmd struct {
 	BeforeID *string `json:"beforeId"`
 }
 
-func (SendCmd) Op() Op                { return OpSend }
-func (CancelCmd) Op() Op              { return OpCancel }
-func (RetryCmd) Op() Op               { return OpRetry }
-func (PromoteCmd) Op() Op             { return OpPromote }
-func (QueueMoveCmd) Op() Op           { return OpQueueMove }
-func (AnswerCmd) Op() Op              { return OpAnswer }
-func (DecideCmd) Op() Op              { return OpDecide }
-func (InterruptCmd) Op() Op           { return OpInterrupt }
-func (QueueResumeCmd) Op() Op         { return OpQueueResume }
-func (SeenCmd) Op() Op                { return OpSeen }
-func (ConversationCreateCmd) Op() Op  { return OpConversationCreate }
-func (ConversationRenameCmd) Op() Op  { return OpConversationRename }
-func (ConversationPinCmd) Op() Op     { return OpConversationPin }
-func (ConversationAppsCmd) Op() Op    { return OpConversationApps }
-func (ConversationTestCmd) Op() Op    { return OpConversationTest }
-func (ConversationRetitleCmd) Op() Op { return OpConversationRetitle }
-func (ConversationMoveCmd) Op() Op    { return OpConversationMove }
-func (ConversationDeleteCmd) Op() Op  { return OpConversationDelete }
-func (TerminalStopCmd) Op() Op        { return OpTerminalStop }
-func (RewindCmd) Op() Op              { return OpRewind }
-func (RewindUndoCmd) Op() Op          { return OpRewindUndo }
-func (LimitCmd) Op() Op               { return OpLimit }
-func (ConversationRestoreCmd) Op() Op { return OpConversationRestore }
-func (ConversationResumeCmd) Op() Op  { return OpConversationResume }
-func (ModelCmd) Op() Op               { return OpModel }
-func (ConversationForkCmd) Op() Op    { return OpConversationFork }
-func (ConversationHandoffCmd) Op() Op { return OpConversationHandoff }
-func (ConversationMergeCmd) Op() Op   { return OpConversationMerge }
-func (BgStopCmd) Op() Op              { return OpBgStop }
-func (ProjectCreateCmd) Op() Op       { return OpProjectCreate }
-func (ProjectUpdateCmd) Op() Op       { return OpProjectUpdate }
-func (FavGroupCreateCmd) Op() Op      { return OpFavGroupCreate }
-func (FavGroupRenameCmd) Op() Op      { return OpFavGroupRename }
-func (FavGroupDeleteCmd) Op() Op      { return OpFavGroupDelete }
-func (FavGroupMoveCmd) Op() Op        { return OpFavGroupMove }
-func (FavPlaceCmd) Op() Op            { return OpFavPlace }
-func (GoalCmd) Op() Op                { return OpGoal }
-func (DraftSetCmd) Op() Op            { return OpDraftSet }
+func (SendCmd) Op() Op                  { return OpSend }
+func (CancelCmd) Op() Op                { return OpCancel }
+func (RetryCmd) Op() Op                 { return OpRetry }
+func (PromoteCmd) Op() Op               { return OpPromote }
+func (QueueMoveCmd) Op() Op             { return OpQueueMove }
+func (AnswerCmd) Op() Op                { return OpAnswer }
+func (DecideCmd) Op() Op                { return OpDecide }
+func (InterruptCmd) Op() Op             { return OpInterrupt }
+func (QueueResumeCmd) Op() Op           { return OpQueueResume }
+func (SeenCmd) Op() Op                  { return OpSeen }
+func (ConversationCreateCmd) Op() Op    { return OpConversationCreate }
+func (ConversationRenameCmd) Op() Op    { return OpConversationRename }
+func (ConversationPinCmd) Op() Op       { return OpConversationPin }
+func (ConversationAppsCmd) Op() Op      { return OpConversationApps }
+func (ConversationTestCmd) Op() Op      { return OpConversationTest }
+func (ConversationRetitleCmd) Op() Op   { return OpConversationRetitle }
+func (ConversationSummarizeCmd) Op() Op { return OpConversationSummarize }
+func (ConversationMoveCmd) Op() Op      { return OpConversationMove }
+func (ConversationDeleteCmd) Op() Op    { return OpConversationDelete }
+func (TerminalStopCmd) Op() Op          { return OpTerminalStop }
+func (RewindCmd) Op() Op                { return OpRewind }
+func (RewindUndoCmd) Op() Op            { return OpRewindUndo }
+func (LimitCmd) Op() Op                 { return OpLimit }
+func (ConversationRestoreCmd) Op() Op   { return OpConversationRestore }
+func (ConversationResumeCmd) Op() Op    { return OpConversationResume }
+func (ModelCmd) Op() Op                 { return OpModel }
+func (ConversationForkCmd) Op() Op      { return OpConversationFork }
+func (ConversationHandoffCmd) Op() Op   { return OpConversationHandoff }
+func (ConversationMergeCmd) Op() Op     { return OpConversationMerge }
+func (BgStopCmd) Op() Op                { return OpBgStop }
+func (ProjectCreateCmd) Op() Op         { return OpProjectCreate }
+func (ProjectUpdateCmd) Op() Op         { return OpProjectUpdate }
+func (FavGroupCreateCmd) Op() Op        { return OpFavGroupCreate }
+func (FavGroupRenameCmd) Op() Op        { return OpFavGroupRename }
+func (FavGroupDeleteCmd) Op() Op        { return OpFavGroupDelete }
+func (FavGroupMoveCmd) Op() Op          { return OpFavGroupMove }
+func (FavPlaceCmd) Op() Op              { return OpFavPlace }
+func (GoalCmd) Op() Op                  { return OpGoal }
+func (DraftSetCmd) Op() Op              { return OpDraftSet }
 
-func (c SendCmd) OpKey() string                { return c.OpID }
-func (c CancelCmd) OpKey() string              { return c.OpID }
-func (c RetryCmd) OpKey() string               { return c.OpID }
-func (c PromoteCmd) OpKey() string             { return c.OpID }
-func (c QueueMoveCmd) OpKey() string           { return c.OpID }
-func (c AnswerCmd) OpKey() string              { return c.OpID }
-func (c DecideCmd) OpKey() string              { return c.OpID }
-func (c InterruptCmd) OpKey() string           { return c.OpID }
-func (c QueueResumeCmd) OpKey() string         { return c.OpID }
-func (c SeenCmd) OpKey() string                { return c.OpID }
-func (c ConversationCreateCmd) OpKey() string  { return c.OpID }
-func (c ConversationRenameCmd) OpKey() string  { return c.OpID }
-func (c ConversationPinCmd) OpKey() string     { return c.OpID }
-func (c ConversationAppsCmd) OpKey() string    { return c.OpID }
-func (c ConversationTestCmd) OpKey() string    { return c.OpID }
-func (c ConversationRetitleCmd) OpKey() string { return c.OpID }
-func (c ConversationMoveCmd) OpKey() string    { return c.OpID }
-func (c ConversationDeleteCmd) OpKey() string  { return c.OpID }
-func (c TerminalStopCmd) OpKey() string        { return c.OpID }
-func (c RewindCmd) OpKey() string              { return c.OpID }
-func (c RewindUndoCmd) OpKey() string          { return c.OpID }
-func (c LimitCmd) OpKey() string               { return c.OpID }
-func (c ConversationRestoreCmd) OpKey() string { return c.OpID }
-func (c ConversationResumeCmd) OpKey() string  { return c.OpID }
-func (c ModelCmd) OpKey() string               { return c.OpID }
-func (c ConversationForkCmd) OpKey() string    { return c.OpID }
-func (c ConversationHandoffCmd) OpKey() string { return c.OpID }
-func (c ConversationMergeCmd) OpKey() string   { return c.OpID }
-func (c BgStopCmd) OpKey() string              { return c.OpID }
-func (c ProjectCreateCmd) OpKey() string       { return c.OpID }
-func (c ProjectUpdateCmd) OpKey() string       { return c.OpID }
-func (c FavGroupCreateCmd) OpKey() string      { return c.OpID }
-func (c FavGroupRenameCmd) OpKey() string      { return c.OpID }
-func (c FavGroupDeleteCmd) OpKey() string      { return c.OpID }
-func (c FavGroupMoveCmd) OpKey() string        { return c.OpID }
-func (c FavPlaceCmd) OpKey() string            { return c.OpID }
-func (c GoalCmd) OpKey() string                { return c.OpID }
-func (c DraftSetCmd) OpKey() string            { return c.OpID }
+func (c SendCmd) OpKey() string                  { return c.OpID }
+func (c CancelCmd) OpKey() string                { return c.OpID }
+func (c RetryCmd) OpKey() string                 { return c.OpID }
+func (c PromoteCmd) OpKey() string               { return c.OpID }
+func (c QueueMoveCmd) OpKey() string             { return c.OpID }
+func (c AnswerCmd) OpKey() string                { return c.OpID }
+func (c DecideCmd) OpKey() string                { return c.OpID }
+func (c InterruptCmd) OpKey() string             { return c.OpID }
+func (c QueueResumeCmd) OpKey() string           { return c.OpID }
+func (c SeenCmd) OpKey() string                  { return c.OpID }
+func (c ConversationCreateCmd) OpKey() string    { return c.OpID }
+func (c ConversationRenameCmd) OpKey() string    { return c.OpID }
+func (c ConversationPinCmd) OpKey() string       { return c.OpID }
+func (c ConversationAppsCmd) OpKey() string      { return c.OpID }
+func (c ConversationTestCmd) OpKey() string      { return c.OpID }
+func (c ConversationRetitleCmd) OpKey() string   { return c.OpID }
+func (c ConversationSummarizeCmd) OpKey() string { return c.OpID }
+func (c ConversationMoveCmd) OpKey() string      { return c.OpID }
+func (c ConversationDeleteCmd) OpKey() string    { return c.OpID }
+func (c TerminalStopCmd) OpKey() string          { return c.OpID }
+func (c RewindCmd) OpKey() string                { return c.OpID }
+func (c RewindUndoCmd) OpKey() string            { return c.OpID }
+func (c LimitCmd) OpKey() string                 { return c.OpID }
+func (c ConversationRestoreCmd) OpKey() string   { return c.OpID }
+func (c ConversationResumeCmd) OpKey() string    { return c.OpID }
+func (c ModelCmd) OpKey() string                 { return c.OpID }
+func (c ConversationForkCmd) OpKey() string      { return c.OpID }
+func (c ConversationHandoffCmd) OpKey() string   { return c.OpID }
+func (c ConversationMergeCmd) OpKey() string     { return c.OpID }
+func (c BgStopCmd) OpKey() string                { return c.OpID }
+func (c ProjectCreateCmd) OpKey() string         { return c.OpID }
+func (c ProjectUpdateCmd) OpKey() string         { return c.OpID }
+func (c FavGroupCreateCmd) OpKey() string        { return c.OpID }
+func (c FavGroupRenameCmd) OpKey() string        { return c.OpID }
+func (c FavGroupDeleteCmd) OpKey() string        { return c.OpID }
+func (c FavGroupMoveCmd) OpKey() string          { return c.OpID }
+func (c FavPlaceCmd) OpKey() string              { return c.OpID }
+func (c GoalCmd) OpKey() string                  { return c.OpID }
+func (c DraftSetCmd) OpKey() string              { return c.OpID }
 
 // CmdResult is the answer of a command. Accepted and queued carry the channel and seq from which the effect shows
 // on the socket — the page waits for that seq, not for a timer — and Rev or ID when the command made one;
@@ -2161,10 +2256,13 @@ const (
 	FeatureMade Feature = "made"
 	// FeatureAgentBrowser exposes the conversation browser socket; it does not imply agent tools are installed.
 	FeatureAgentBrowser Feature = "agent-browser"
+	// FeatureSnapshotAfter: a conversation's snapshot after an entry (SubFrame.AfterEntryID) carries every turn from that
+	// entry's own on as it is now, so a page drawn from elsewhere learns the turn's state (HRN-879).
+	FeatureSnapshotAfter Feature = "snapshot-after"
 )
 
 // Features is every Feature, in the schema's order.
-var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop, FeatureRewind, FeatureFork, FeatureHandoff, FeatureAutoContinue, FeatureMade, FeatureAgentBrowser}
+var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop, FeatureRewind, FeatureFork, FeatureHandoff, FeatureAutoContinue, FeatureMade, FeatureAgentBrowser, FeatureSnapshotAfter}
 
 // Reach is whether the cluster hears a machine; standalone it is always online.
 type Reach string
@@ -2535,10 +2633,13 @@ const (
 	PausedAgentGone    PauseReason = "agent-gone"
 	PausedLimited      PauseReason = "limited" // the agent hit its usage limit: the queue waits for the reset
 	PausedNeedsTarget  PauseReason = "needs-target"
+	// PausedResumeBlocked: the agent was to be resumed, but something else holds the tab's terminal; «continue
+	// sending» tries the resume again, with the queue as it was.
+	PausedResumeBlocked PauseReason = "resume-blocked"
 )
 
 // PauseReasons is every PauseReason, in the schema's order.
-var PauseReasons = []PauseReason{PausedInterrupted, PausedUser, PausedLaunchFailed, PausedAgentGone, PausedLimited, PausedNeedsTarget}
+var PauseReasons = []PauseReason{PausedInterrupted, PausedUser, PausedLaunchFailed, PausedAgentGone, PausedLimited, PausedNeedsTarget, PausedResumeBlocked}
 
 // TerminalFailureKind is a stable, provider-neutral terminal outcome.
 type TerminalFailureKind string
@@ -2770,48 +2871,49 @@ var CompactionPhases = []CompactionPhase{CompactionStarted, CompactionFinished}
 type Op string
 
 const (
-	OpSend                Op = "send"
-	OpCancel              Op = "cancel"
-	OpRetry               Op = "retry"
-	OpPromote             Op = "promote"
-	OpAnswer              Op = "answer"
-	OpDecide              Op = "decide"
-	OpInterrupt           Op = "interrupt"
-	OpQueueResume         Op = "queue.resume"
-	OpSeen                Op = "seen"
-	OpConversationCreate  Op = "conversation.create"
-	OpConversationRename  Op = "conversation.rename"
-	OpConversationPin     Op = "conversation.pin"
-	OpConversationApps    Op = "conversation.apps"
-	OpConversationTest    Op = "conversation.test"
-	OpConversationRetitle Op = "conversation.retitle"
-	OpConversationMove    Op = "conversation.move"
-	OpConversationDelete  Op = "conversation.delete"
-	OpConversationRestore Op = "conversation.restore"
-	OpConversationResume  Op = "conversation.resume"
-	OpModel               Op = "model"
-	OpBgStop              Op = "bg.stop"
-	OpProjectCreate       Op = "project.create"
-	OpProjectUpdate       Op = "project.update"
-	OpFavGroupCreate      Op = "favorites.group.create"
-	OpFavGroupRename      Op = "favorites.group.rename"
-	OpFavGroupDelete      Op = "favorites.group.delete"
-	OpFavGroupMove        Op = "favorites.group.move"
-	OpFavPlace            Op = "favorites.place"
-	OpGoal                Op = "goal"
-	OpDraftSet            Op = "draft.set"
-	OpQueueMove           Op = "queue.move"
-	OpTerminalStop        Op = "terminal.stop"
-	OpRewind              Op = "rewind"
-	OpRewindUndo          Op = "rewind.undo"
-	OpConversationFork    Op = "conversation.fork"
-	OpConversationHandoff Op = "conversation.handoff"
-	OpConversationMerge   Op = "conversation.merge"
-	OpLimit               Op = "limit"
+	OpSend                  Op = "send"
+	OpCancel                Op = "cancel"
+	OpRetry                 Op = "retry"
+	OpPromote               Op = "promote"
+	OpAnswer                Op = "answer"
+	OpDecide                Op = "decide"
+	OpInterrupt             Op = "interrupt"
+	OpQueueResume           Op = "queue.resume"
+	OpSeen                  Op = "seen"
+	OpConversationCreate    Op = "conversation.create"
+	OpConversationRename    Op = "conversation.rename"
+	OpConversationPin       Op = "conversation.pin"
+	OpConversationApps      Op = "conversation.apps"
+	OpConversationTest      Op = "conversation.test"
+	OpConversationRetitle   Op = "conversation.retitle"
+	OpConversationSummarize Op = "conversation.summarize"
+	OpConversationMove      Op = "conversation.move"
+	OpConversationDelete    Op = "conversation.delete"
+	OpConversationRestore   Op = "conversation.restore"
+	OpConversationResume    Op = "conversation.resume"
+	OpModel                 Op = "model"
+	OpBgStop                Op = "bg.stop"
+	OpProjectCreate         Op = "project.create"
+	OpProjectUpdate         Op = "project.update"
+	OpFavGroupCreate        Op = "favorites.group.create"
+	OpFavGroupRename        Op = "favorites.group.rename"
+	OpFavGroupDelete        Op = "favorites.group.delete"
+	OpFavGroupMove          Op = "favorites.group.move"
+	OpFavPlace              Op = "favorites.place"
+	OpGoal                  Op = "goal"
+	OpDraftSet              Op = "draft.set"
+	OpQueueMove             Op = "queue.move"
+	OpTerminalStop          Op = "terminal.stop"
+	OpRewind                Op = "rewind"
+	OpRewindUndo            Op = "rewind.undo"
+	OpConversationFork      Op = "conversation.fork"
+	OpConversationHandoff   Op = "conversation.handoff"
+	OpConversationMerge     Op = "conversation.merge"
+	OpLimit                 Op = "limit"
 )
 
 // Ops is every Op, in the schema's order.
-var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationApps, OpConversationTest, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpProjectUpdate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpConversationRetitle, OpDraftSet, OpQueueMove, OpTerminalStop, OpRewind, OpRewindUndo, OpConversationFork, OpConversationHandoff, OpConversationMerge, OpLimit}
+var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationApps, OpConversationTest, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpProjectUpdate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpConversationRetitle, OpConversationSummarize, OpDraftSet, OpQueueMove, OpTerminalStop, OpRewind, OpRewindUndo, OpConversationFork, OpConversationHandoff, OpConversationMerge, OpLimit}
 
 // PromoteTo is where promote moves a queued message.
 type PromoteTo string

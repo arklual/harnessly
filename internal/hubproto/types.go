@@ -68,6 +68,9 @@ const (
 	ProviderGemini = "gemini"
 )
 
+// KindCLI marks the status of a CLI the machine's owner described for sign-in, not an agent.
+const KindCLI = "cli"
+
 // Operations the hub asks of the agent (the `op` of a request).
 const (
 	OpHello         = "hello"
@@ -150,9 +153,12 @@ type RegisterRequest struct {
 	Profile      Profile `json:"profile"`
 	Via          Via     `json:"via"`
 	AgentVersion string  `json:"agentVersion"`
+	// Previous is set by a machine that registers again over a registration it still holds: the hub keeps the machine's
+	// id when the proof holds, so the chats and everything else filed under that id stay with the machine.
+	Previous *Reregister `json:"previous,omitempty"`
 }
 
-// RegisterResponse is the hub's 201.
+// RegisterResponse is the hub's 201 (200 when the machine kept the id of its previous registration).
 type RegisterResponse struct {
 	MachineID       string  `json:"machineId"`
 	DialURL         string  `json:"dialUrl"`
@@ -268,7 +274,10 @@ const (
 
 // AgentStatus is how one agent stands on the machine.
 type AgentStatus struct {
-	Provider     string         `json:"provider"`
+	Provider string `json:"provider"`
+	// Kind is "cli" for a CLI of the machine's cli-logins.json (#58), "" for an agent; Label is that CLI's name.
+	Kind         string         `json:"kind,omitempty"`
+	Label        string         `json:"label,omitempty"`
 	Soon         bool           `json:"soon,omitempty"`
 	Installed    bool           `json:"installed"`
 	Version      *string        `json:"version"`

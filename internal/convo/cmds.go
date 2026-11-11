@@ -39,6 +39,10 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 		return c.send(m, now)
 	case wire.CancelCmd:
 		ch, code := c.box.Cancel(m.ClientID, now)
+		if code == wire.RefuseNotFound {
+			// The box may have noted the cancel of a message it has not seen yet: the note is kept with the conversation.
+			c.dirty = true
+		}
 		return c.result(ch, code, wire.ResultAccepted, now)
 	case wire.RetryCmd:
 		ch, code := c.box.Retry(m.ClientID, c.fd.FindUser, now)
@@ -104,6 +108,7 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 		c.deletedAt, c.dirty = ms(now), true
 		seq := c.emitConvs(wire.ConversationRemovedEv{ID: c.rec.ID})
 		c.closePane()
+		c.forget(c.rec.Session == "" || c.d.Closer == nil)
 		return wire.Accepted(wire.ChannelConvs, seq)
 	case wire.ConversationRestoreCmd:
 		return wire.Refused(wire.RefuseNotFound)
@@ -118,7 +123,7 @@ func (c *conv) do(device string, cmd wire.Command, now time.Time) wire.CmdResult
 		return c.goal(m, now)
 	case wire.LimitCmd:
 		return c.limitCmd(m, now)
-	case wire.ModelCmd, wire.BgStopCmd, wire.TerminalStopCmd, wire.ConversationRetitleCmd:
+	case wire.ModelCmd, wire.BgStopCmd, wire.TerminalStopCmd, wire.ConversationRetitleCmd, wire.ConversationSummarizeCmd:
 		// The runtime routes these to model, bgStop and stopTerminal, which answer when the work is done.
 		return wire.Refused(wire.RefuseUnsupported)
 	}
@@ -173,9 +178,11 @@ func (c *conv) recResult(now time.Time) wire.CmdResult {
 	return r
 }
 
-// setApps turns on the apps of the list and off the others. The agent takes the change when it starts next (see
-// internal/apps), so an agent at rest is stopped at once and the next message brings it back with them; one at work
-// keeps the apps it had until its terminal stops. The record carries the list to the page and to the launch.
+// setApps turns on the apps of the list and off the others. A running agent that can take the change as it runs
+// (AppsLive) keeps running and gets the apps' tools live and their words on its next turn. Otherwise the agent takes
+// the change when it starts next (see internal/apps), so an agent at rest is stopped at once and the next message
+// brings it back with them; one at work keeps the apps it had until its terminal stops. The record carries the list to
+// the page and to the launch.
 func (c *conv) setApps(ids []string, now time.Time) wire.CmdResult {
 	if len(ids) > 0 {
 		if c.d.AppsOK == nil {
@@ -191,7 +198,7 @@ func (c *conv) setApps(ids []string, now time.Time) wire.CmdResult {
 		c.rec.Apps = append([]string(nil), ids...)
 	}
 	res := c.recResult(now)
-	if changed && c.stoppable(false) == "" {
+	if changed && !(c.d.AppsLive != nil && c.d.AppsLive(c.rec, ids)) && c.stoppable(false) == "" {
 		c.stopTerminal(wire.TerminalStopPerson, 0, false, func(wire.CmdResult) {})
 	}
 	return res
@@ -227,6 +234,10 @@ func (c *conv) send(m wire.SendCmd, now time.Time) wire.CmdResult {
 		return wire.Refused(wire.RefuseForbidden)
 	}
 	d := outbox.Draft{ClientID: m.ClientID, Text: m.Text, Mode: m.Mode, Kind: m.Kind, Attachments: []wire.AttachmentRef{}}
+	if ch, ok := c.box.TakenBack(d, now); ok {
+		// The person took the message back before it came: it is shown as cancelled, and the agent is not woken for it.
+		return c.result(ch, "", wire.ResultAccepted, now)
+	}
 	var items []attach.Item
 	if len(m.AttachmentIDs) > 0 {
 		if c.d.Uploads == nil {
@@ -580,7 +591,8 @@ func (c *conv) interrupt(m wire.InterruptCmd, now time.Time) wire.CmdResult {
 	}
 	session, clock := c.rec.Session, c.d.Clock
 	c.spawn(func() any {
-		unlock := typist.Lock(session)
+		// Stop does not wait behind a message being typed: the pane is taken from its writer, whose try ends there.
+		_, unlock := typist.Preempt(session)
 		defer unlock()
 		return typist.Interrupt(pane, clock)
 	}, func(r any) {

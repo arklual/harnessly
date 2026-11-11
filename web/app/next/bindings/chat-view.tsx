@@ -32,7 +32,7 @@ import { useChatHandoff } from '@/next/bindings/chat-handoff';
 import { useChatMove } from '@/next/bindings/chat-move';
 import MovedNote from '@/next/features/chat-move/moved-note';
 import { ChatLinks } from '@/next/features/chat/handoff';
-import { terminalStopText } from '@/next/bindings/shell-model';
+import { chatUrl, terminalStopText } from '@/next/bindings/shell-model';
 import { modelName, pickerAgentOf } from '@/next/features/composer/agents';
 import Feed from '@/next/features/chat/feed';
 import FileShare from '@/next/features/filedoc/file-share';
@@ -53,6 +53,7 @@ import { runsByCall, WorkflowRuns } from '@/next/features/workflows/run';
 import { machineApi } from '@/next/core/net/machine';
 import { ImageHost, type IImageHost } from '@/next/features/chat/image-card';
 import { MessagePictures, type IMessagePictures } from '@/next/features/chat/pictures';
+import { useAgentState } from '@/next/stores/chat-state';
 import { conversationsStore, useConversation, useConversationList } from '@/next/stores/conversations';
 import { convOfRef, parsePeer, PeerActions, type IPeerActions } from '@/next/features/chat/peer';
 import { AskSource, type IAskSource } from '@/next/features/asks/parse';
@@ -68,6 +69,7 @@ import { useMe } from '@/next/stores/me';
 import { messagesStore } from '@/next/stores/messages';
 import { doneReveal, useReveal } from '@/next/stores/reveal';
 import { t } from '@/next/i18n';
+import { copyLink } from '@/next/features/chat/link-menu';
 import { toast } from '@/next/ui/toast';
 import { useDeadline } from '@/next/ui/use-deadline';
 import { requestContinue } from '@/next/stores/ui-requests';
@@ -158,7 +160,8 @@ const ChatView = ({
   // The chat's workflows by the Workflow call that started each: the feed's card of a call draws its run.
   const background = useBackground(conv);
   const workflowRuns = useMemo(() => runsByCall(background), [background]);
-  const workingSince = record?.state.k === 'working' ? record.state.since : null;
+  const agentState = useAgentState(conv);
+  const workingSince = agentState?.k === 'working' ? agentState.since : null;
   const terminalStop = record ? terminalStopText(record) : null;
   const limited = record?.limited ?? null;
   const machineClock = useCallback(() => machineNow(machine), [machine]);
@@ -284,7 +287,7 @@ const ChatView = ({
   // to go on from), while the machine can.
   const canRewind = !!record && !!machineView?.features.includes('rewind');
   const firstTurn = before === null ? (items ?? []).find((item) => item.kind === 'turn')?.key : undefined;
-  const agentBusy = BUSY.has(record?.state.k ?? 'unknown');
+  const agentBusy = BUSY.has(agentState?.k ?? 'unknown');
   const rewindActions = useMemo<IRewindActions | null>(
     () =>
       canRewind
@@ -359,6 +362,7 @@ const ChatView = ({
                       <WorkflowRuns value={workflowRuns}>
                         <Feed
                           items={items}
+                          onCopyChatLink={() => copyLink(chatUrl(conv))}
                           failed={notFound || wait.expired}
                           failedReason={notFound ? null : failedReason}
                           onRetryLoad={() => {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/agentlogin"
 	"github.com/ly-solutions/harnessly/internal/agentnet"
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/agents/install"
@@ -53,6 +54,17 @@ func provider(req map[string]json.RawMessage) (string, error) {
 	return "", invalid("provider must be claude or codex")
 }
 
+// loginProvider is provider, or a CLI of the machine's cli-logins.json, which only signs in (#58).
+func (h *hub) loginProvider(req map[string]json.RawMessage) (string, error) {
+	p, _ := field[string](req, "provider")
+	if !agentlogin.Reserved(p) {
+		if _, ok := agentlogin.FindCLI(h.clisFile(), p); ok {
+			return p, nil
+		}
+	}
+	return provider(req)
+}
+
 // opHistory is history.start and history.ack (HRN-879): the hub's copy of the chats, the same replica as a cluster's.
 func (h *hub) opHistory(op string, req map[string]json.RawMessage) (any, func(), error) {
 	if !h.historyServed() {
@@ -63,7 +75,7 @@ func (h *hub) opHistory(op string, req map[string]json.RawMessage) (any, func(),
 		epoch, _ := field[string](req, "epoch")
 		ackSeq, _ := field[int64](req, "ackSeq")
 		gap, _ := field[bool](req, "gap")
-		h.a.replica.ack(ch, epoch, ackSeq, gap)
+		h.historyReplica().ack(ch, epoch, ackSeq, gap)
 		return empty(), nil, nil
 	}
 	enabled, _ := field[bool](req, "enabled")
@@ -77,7 +89,7 @@ func (h *hub) opHistory(op string, req map[string]json.RawMessage) (any, func(),
 	for ch, c := range in {
 		cursors[ch] = cursor{Epoch: c.Epoch, Seq: c.Seq}
 	}
-	h.a.replica.start(enabled, cursors, known, pending)
+	h.historyReplica().start(enabled, cursors, known, pending)
 	return empty(), nil, nil
 }
 
@@ -266,7 +278,7 @@ func (h *hub) opLogin(op string, req map[string]json.RawMessage, pol hubproto.Po
 	loginID, _ := field[string](req, "loginId")
 	switch op {
 	case hubproto.OpLoginStart:
-		p, err := provider(req)
+		p, err := h.loginProvider(req)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -476,7 +488,7 @@ func (h *hub) opTunnel(l *link, req map[string]json.RawMessage, pol hubproto.Pol
 	if err != nil {
 		return nil, nil, err
 	}
-	return map[string]bool{"opened": true}, start, nil
+	return tunnelOpened(spec), start, nil
 }
 
 // opDesign is design.access (the hub's access snapshot for the runtime to enforce) and design.public.token (a short

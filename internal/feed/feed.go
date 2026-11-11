@@ -8,11 +8,13 @@ package feed
 
 import (
 	"math"
+	"runtime"
 	"slices"
 
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/screen"
 	"github.com/ly-solutions/harnessly/internal/transcript"
+	"github.com/ly-solutions/harnessly/internal/transcriptindex"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -36,17 +38,32 @@ type windowed interface {
 	BeforeWindow(beforeByte, window int64, max int) transcript.Chunk
 }
 
+// seated is a Source whose place for Since can be written down and set again without a read: what lets a feed at rest
+// come back after a restart of the runtime with its transcript unread (Restore).
+type seated interface {
+	// AtRest says Since from the source's place needs nothing the source holds beyond that place.
+	AtRest() bool
+	// Seat sets where Since goes on from.
+	Seat(offset int64)
+}
+
 // ClaudeSource reads a Claude Code transcript.
 type ClaudeSource struct {
-	Path    string
+	Path string
+	// Index, when set, reads what the transcript gains for the source and for the transcript's other readers at once;
+	// nil has the source read the file itself.
+	Index   *transcriptindex.Index
 	offset  int64
 	pending string
 	carry   transcript.Carry
+	// q is the source's place in the index; nil until the first Since.
+	q *transcriptindex.Queue
 }
 
 func (s *ClaudeSource) Tail(max int) transcript.Chunk {
 	c := transcript.ReadTail(s.Path, max)
 	s.offset, s.pending, s.carry = c.FileSize, "", c.Carry
+	s.seat()
 	return c
 }
 
@@ -57,6 +74,7 @@ func (s *ClaudeSource) Before(beforeByte int64, max int) transcript.Chunk {
 func (s *ClaudeSource) TailWindow(window int64, max int) transcript.Chunk {
 	c := transcript.ReadTailBytes(s.Path, window, max)
 	s.offset, s.pending, s.carry = c.FileSize, "", c.Carry
+	s.seat()
 	return c
 }
 
@@ -64,10 +82,74 @@ func (s *ClaudeSource) BeforeWindow(beforeByte, window int64, max int) transcrip
 	return transcript.ReadBeforeBytes(s.Path, beforeByte, window, max)
 }
 
+// AtRest says a read that starts at the source's place with nothing held reads what this one would.
+func (s *ClaudeSource) AtRest() bool { return s.pending == "" && !s.carry.Open() }
+
+// Seat makes Since go on from offset with nothing held.
+func (s *ClaudeSource) Seat(offset int64) {
+	s.offset, s.pending, s.carry = offset, "", transcript.Carry{}
+	s.seat()
+}
+
 func (s *ClaudeSource) Since() transcript.Incremental {
+	if inc, ok := s.sinceIndexed(); ok {
+		return inc
+	}
 	inc := transcript.ParseIncrementalCarry(s.Path, s.offset, s.pending, s.carry)
 	s.offset, s.pending, s.carry = inc.NewOffset, inc.PendingBuffer, inc.Carry
+	s.seat()
 	return inc
+}
+
+// sinceIndexed is Since off the index: the whole lines the transcript gained after the source's place, read once for
+// all of the transcript's readers. false leaves the read to the source: it has no place in the index yet, it holds
+// the start of a line, the index lost it, or the file ends in a line still being written (which a read of the file
+// may take whole).
+func (s *ClaudeSource) sinceIndexed() (transcript.Incremental, bool) {
+	if s.Index == nil || s.pending != "" || s.q == nil {
+		return transcript.Incremental{}, false
+	}
+	data, from, partial, st := s.q.Take()
+	if st != transcriptindex.Fresh || len(data) > 0 && from != s.offset {
+		return transcript.Incremental{}, false
+	}
+	if len(data) == 0 {
+		if partial {
+			return transcript.Incremental{}, false
+		}
+		return transcript.Incremental{NewEntries: []*jsvalue.Object{}, NewOffset: s.offset, Carry: s.carry}, true
+	}
+	inc := transcript.ParseAppended(data, s.offset, s.carry)
+	if inc.NewOffset == s.offset {
+		// The lines cannot be read, by a read of the file either: the source stays where it is, as it does without
+		// the index, and reads the file itself when the transcript grows again.
+		return inc, true
+	}
+	s.offset, s.carry = inc.NewOffset, inc.Carry
+	return inc, true
+}
+
+// seat tells the index where the source stands after a read of its own. A source that holds the start of a line has
+// no place to give: it reads by itself until the line is whole.
+func (s *ClaudeSource) seat() {
+	if s.Index == nil || s.pending != "" {
+		return
+	}
+	if s.q == nil {
+		s.q = s.Index.Queue(s.Path, "feed", 0)
+		// A source dropped without Close lets go of the transcript all the same.
+		runtime.AddCleanup(s, func(q *transcriptindex.Queue) { q.Close() }, s.q)
+	}
+	s.q.Seat(s.offset)
+}
+
+// Close lets go of the source's place in the index: the transcript is not read for it any more. A later read of the
+// source takes a place again.
+func (s *ClaudeSource) Close() {
+	if s.q != nil {
+		s.q.Close()
+		s.q = nil
+	}
 }
 
 // CodexSource reads a Codex transcript.
@@ -90,6 +172,10 @@ func (s *CodexSource) Before(beforeByte int64, max int) transcript.Chunk {
 }
 
 func (s *CodexSource) Since() transcript.Incremental { return s.parser().ParseIncremental() }
+
+func (s *CodexSource) AtRest() bool { return s.p != nil && s.p.AtRest() }
+
+func (s *CodexSource) Seat(offset int64) { s.parser().Seat(offset) }
 
 // TailEntries is how many timeline entries the first read takes from the end at most; older ones come page by page.
 const TailEntries = 2000
@@ -115,6 +201,11 @@ type Update struct {
 	// Events are all of the above as the conversation's channel takes them, in the transcript's order: turn_started,
 	// step, entry_update, and turn_finished of a turn the transcript ended.
 	Events []wire.Event
+	// Read are the source entries the read took, in the transcript's order, for what is gathered from the same read
+	// beside the feed. Whole says they are all the feed holds now (a first read, a transcript read anew), not what
+	// it gained.
+	Read  []*jsvalue.Object
+	Whole bool
 }
 
 // Feed is one conversation's feed. Not safe for concurrent use: the conversation's actor owns it.
@@ -143,6 +234,8 @@ type Feed struct {
 	// rel is what the feed keeps while released (release.go); uses counts its reads beyond a look's summary.
 	rel  *releasedFeed
 	uses int
+	// builds counts the builds over all raws (rebuild): each costs the whole feed read.
+	builds int
 }
 
 type raw struct {
@@ -201,7 +294,9 @@ func (f *Feed) loadFrom(c transcript.Chunk) Update {
 	for _, o := range c.Entries {
 		f.raws = append(f.raws, raw{o, -1})
 	}
-	return f.rebuild()
+	u := f.rebuild()
+	u.Read, u.Whole = c.Entries, true
+	return u
 }
 
 // Poll reads what the transcript gained since the last read. The entries' offset is where the read began: their
@@ -221,7 +316,7 @@ func (f *Feed) Poll() Update {
 		return f.Load()
 	}
 	f.size = inc.NewOffset - int64(len(inc.PendingBuffer))
-	var u Update
+	u := Update{Read: inc.NewEntries}
 	for _, o := range inc.NewEntries {
 		f.raws = append(f.raws, raw{o, from})
 		f.apply(&u, f.b.add(o, from))
@@ -229,8 +324,23 @@ func (f *Feed) Poll() Update {
 	return u
 }
 
+// Sources are the source entries the feed holds, oldest first: what its reads took, for what starts to be gathered
+// beside the feed after them. Nothing is read from the transcript beyond what a released feed takes back.
+func (f *Feed) Sources() []*jsvalue.Object {
+	if !f.loaded {
+		return nil
+	}
+	f.ensure()
+	out := make([]*jsvalue.Object, len(f.raws))
+	for i, r := range f.raws {
+		out[i] = r.o
+	}
+	return out
+}
+
 // rebuild builds the feed over the raws read, with what the runtime set on it.
 func (f *Feed) rebuild() Update {
+	f.builds++
 	f.b = newBuilder(f.conv, f.provider)
 	f.b.vendor = f.vendor
 	var u Update
@@ -299,6 +409,14 @@ func (f *Feed) PendingTool() (wire.Entry, bool) {
 		}
 	}
 	return wire.Entry{}, false
+}
+
+// Close lets go of what the feed's source holds outside the feed (its place in the transcript index). The feed stays
+// usable: its next read takes a place again.
+func (f *Feed) Close() {
+	if c, ok := f.src.(interface{ Close() }); ok {
+		c.Close()
+	}
 }
 
 // Size is how far the transcript is read: an entry written after it is newer than anything the feed has.
@@ -598,37 +716,63 @@ func (f *Feed) page(end, limit, full int) ([]wire.Turn, []wire.Entry, *string) {
 	return ts, es, before
 }
 
-// After is what follows an entry: the entries after it and the turns they touch. ok is false when the feed does not
-// have the entry.
+// After is what follows an entry: the entries after it, and every turn from the entry's own on, as they are now. The
+// turns go along whether or not an entry after the cursor touches them: a page that had the chat from elsewhere (the
+// cluster's copy, HRN-879) saw the entry's turn running, and has to learn that it ended, or that a new turn began
+// with nothing in it yet. ok is false when the feed does not have the entry.
 func (f *Feed) After(entryID string) (ts []wire.Turn, es []wire.Entry, ok bool) {
 	f.ensure()
 	i, has := f.b.byID[entryID]
 	if !has {
 		return nil, nil, false
 	}
-	ts, es = []wire.Turn{}, []wire.Entry{}
-	seen := map[string]bool{}
-	for _, e := range f.b.entries[i+1:] {
-		es = append(es, e)
-		if e.TurnID != nil && !seen[*e.TurnID] {
-			seen[*e.TurnID] = true
-			ts = append(ts, f.b.turns[f.b.byTurn[*e.TurnID]].rec)
+	es = append([]wire.Entry{}, f.b.entries[i+1:]...)
+	from := len(f.b.turns)
+	if id := f.b.entries[i].TurnID; id != nil {
+		if at, ok := f.b.byTurn[*id]; ok {
+			from = at
 		}
+	}
+	for _, e := range es {
+		if e.TurnID != nil {
+			if at, ok := f.b.byTurn[*e.TurnID]; ok && at < from {
+				from = at
+			}
+		}
+	}
+	// A loose entry with nothing after it: the newest turn still says whether the chat is at work.
+	if from == len(f.b.turns) && from > 0 {
+		from--
+	}
+	ts = make([]wire.Turn, 0, len(f.b.turns)-from)
+	for _, t := range f.b.turns[from:] {
+		ts = append(ts, t.rec)
 	}
 	return ts, es, true
 }
 
 // Turns is the page of turns before a turn ("" from the end), at most limit, oldest first, with their answer
-// entries. Older turns than the feed holds are read from the transcript first.
+// entries. Older turns than the feed holds are read from the transcript first: a turn named that the feed does not
+// hold now (a cursor kept from before the runtime restarted, older than the tail it read) is looked for there too,
+// so a walk through the chat goes on from where it stopped (HRN-879).
 func (f *Feed) Turns(before string, limit int) (wire.TurnsPage, bool) {
+	return f.turns(before, limit, false)
+}
+
+// TurnsWithSteps is the page Turns gives with the steps of every turn in it, not only of the newest: what the
+// cluster's copy is backfilled from, so a folded turn opens from the copy too (HRN-879).
+func (f *Feed) TurnsWithSteps(before string, limit int) (wire.TurnsPage, bool) {
+	return f.turns(before, limit, true)
+}
+
+func (f *Feed) turns(before string, limit int, steps bool) (wire.TurnsPage, bool) {
 	f.ensure()
 	end := len(f.b.turns)
 	if before != "" {
-		i, ok := f.b.byTurn[before]
-		if !ok {
+		if _, ok := f.b.byTurn[before]; !ok && !f.reach(before) {
 			return wire.TurnsPage{}, false
 		}
-		end = i
+		end = f.b.byTurn[before]
 	}
 	for end < limit && f.more {
 		if f.older() == 0 && !f.more {
@@ -639,8 +783,56 @@ func (f *Feed) Turns(before string, limit int) (wire.TurnsPage, bool) {
 			end = f.b.byTurn[before]
 		}
 	}
-	ts, es, cursor := f.page(end, limit, 0)
+	full := 0
+	if steps {
+		full = limit
+	}
+	ts, es, cursor := f.page(end, limit, full)
 	return wire.TurnsPage{Turns: ts, Entries: es, BeforeTurnID: cursor}, true
+}
+
+// reach reads what precedes the feed until it holds the turn; whether it does. The older windows are gathered as read
+// and the feed is built again only when what it holds has doubled: a build per window made the walk to a cursor deep
+// in a transcript of 100 MB quadratic, on the chat's actor (HRN-879).
+func (f *Feed) reach(turn string) bool {
+	var read [][]raw // newest window first
+	n, built := 0, len(f.raws)
+	add := func() {
+		if n == 0 {
+			return
+		}
+		raws := make([]raw, 0, n+len(f.raws))
+		for i := len(read) - 1; i >= 0; i-- {
+			raws = append(raws, read[i]...)
+		}
+		f.raws = append(raws, f.raws...)
+		read, n = nil, 0
+		f.rebuild()
+		built = len(f.raws)
+	}
+	for f.more {
+		c := f.before()
+		if len(c.Entries) == 0 {
+			f.more = false
+			break
+		}
+		window := make([]raw, len(c.Entries))
+		for i, o := range c.Entries {
+			window[i] = raw{o, -1}
+		}
+		read, n = append(read, window), n+len(window)
+		f.start, f.more = c.StartByteOffset, c.HasMore
+		if n < built && f.more {
+			continue
+		}
+		add()
+		if _, ok := f.b.byTurn[turn]; ok {
+			return true
+		}
+	}
+	add()
+	_, ok := f.b.byTurn[turn]
+	return ok
 }
 
 // older reads the page of the transcript before what the feed holds and builds the feed again over both; the

@@ -18,6 +18,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -129,7 +130,7 @@ func hashTree(root string, skip func(rel string) bool) ([]ExportFile, error) {
 		}
 		rel, _ := filepath.Rel(root, p)
 		rel = filepath.ToSlash(rel)
-		if skip != nil && skip(rel) {
+		if rel == SealFile || skip != nil && skip(rel) { // the seal describes the files, it is not one of them
 			return nil
 		}
 		n, sum, err := hashFile(p)
@@ -194,8 +195,12 @@ func BuildManifest(dir, id, version string, opt ExportOptions) (*Manifest, error
 	if root == "" {
 		return nil, fmt.Errorf("%s %s is not installed", id, version)
 	}
+	inVersion := map[string]bool{}
+	for _, f := range Files(dir, id, version) {
+		inVersion[f] = true
+	}
 	files, err := hashTree(root, func(rel string) bool {
-		return rel == ExportManifest || (!opt.WithSources && (rel == SourcesDir || strings.HasPrefix(rel, SourcesDir+"/")))
+		return rel == ExportManifest || !inVersion[rel] || (!opt.WithSources && (rel == SourcesDir || strings.HasPrefix(rel, SourcesDir+"/")))
 	})
 	if err != nil {
 		return nil, err
@@ -304,7 +309,10 @@ type ImportOptions struct {
 	Force bool
 	// UpstreamRelease is the current release of Claude Design; a kit not tested on it gets a warning.
 	UpstreamRelease string
-	Now             func() time.Time
+	// Assume are kits counted as installed when the kit's requirements are checked: a pack installs its kits in
+	// order, and a dry run of one kit must not fail on a parent the same pack brings.
+	Assume []Require
+	Now    func() time.Time
 }
 
 // ImportResult of Import.
@@ -365,7 +373,7 @@ func Import(dir string, src io.Reader, opt ImportOptions) (ImportResult, error) 
 	}
 	var missing []string
 	for _, r := range m.Requires {
-		if Resolve(dir, r.ID, r.Version, nil) == "" {
+		if Resolve(dir, r.ID, r.Version, nil) == "" && !slices.Contains(opt.Assume, r) {
 			missing = append(missing, r.ID+" "+r.Version)
 		}
 	}
@@ -377,7 +385,11 @@ func Import(dir string, src io.Reader, opt ImportOptions) (ImportResult, error) 
 	}
 
 	if target := Resolve(dir, id, version, nil); target != "" {
-		have, err := hashTree(target, func(rel string) bool { return rel == ExportManifest })
+		inTarget := map[string]bool{}
+		for _, f := range Files(dir, id, version) {
+			inTarget[f] = true
+		}
+		have, err := hashTree(target, func(rel string) bool { return rel == ExportManifest || !inTarget[rel] })
 		if err != nil {
 			return res, err
 		}

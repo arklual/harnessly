@@ -26,11 +26,12 @@ import type { ILibraryLayout } from '@/next/features/designly/api';
 import { useLinkRestored } from '@/next/stores/connection';
 import { useConversationList } from '@/next/stores/conversations';
 import { bindDesignConv } from '@/next/bindings/design-conv';
+import { startQuietPoll } from '@/next/bindings/quiet-poll';
 import { designKey } from '@/next/features/designly/design-conv';
 import type { Conversation, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { toast } from '@/next/ui/toast';
-import { fetchKitCards, kitCover, type IKitCard } from '@/next/features/designly/kit/kit-api';
+import { fetchKitCards, kitCover, shelfCards, type IKitCard } from '@/next/features/designly/kit/kit-api';
 import { useStartChoice } from '@/next/bindings/use-start-choice';
 import { rememberChoice } from '@/next/features/composer/start-choice';
 import type { IModelPickerProps } from '@/next/features/composer/model-picker';
@@ -126,7 +127,9 @@ const useDesignLibrary = (machine: MachineId, withAppDocs = false) => {
     (signal?: AbortSignal) =>
       fetchLibrary(machine, signal).then(
         async (library) => {
-          if (withAppDocs) setAppDocs(await loadKindDocs(machine).catch(() => []));
+          const docs = withAppDocs ? await loadKindDocs(machine).catch(() => []) : null;
+          if (signal?.aborted) return;
+          if (docs) setAppDocs(docs);
           loaded.current = true;
           setDesigns(library.designs);
           setError(null);
@@ -151,8 +154,7 @@ const useDesignLibrary = (machine: MachineId, withAppDocs = false) => {
   const drawing = designs?.some((d) => isDrawing(d, working)) ?? false;
   useEffect(() => {
     if (!drawing) return;
-    const timer = setInterval(() => void load(), DRAWING_POLL_MS);
-    return () => clearInterval(timer);
+    return startQuietPoll(load, DRAWING_POLL_MS);
   }, [drawing, load]);
 
   const forget = useCallback((ids: string[]) => {
@@ -356,9 +358,9 @@ const DesignlyView = ({ machine, machines = null, initialKind }: IDesignlyViewPr
         kits={
           kitCards
             ? {
-                cards: kitCards,
-                cover: (k) => kitCover(machine, k),
-                onOpen: (id) => goTo({ kind: ROUTE.kit, id }),
+                cards: shelfCards(kitCards),
+                cover: (k) => kitCover(machine, { id: k.kit, version: k.version, cover: k.cover }),
+                onOpen: (k) => goTo({ kind: ROUTE.kit, id: k.kit, ...(k.theme ? { theme: k.theme } : {}) }),
               }
             : undefined
         }

@@ -496,3 +496,34 @@ func TestAHookOfAForeignAgentSessionIsIgnored(t *testing.T) {
 		t.Fatalf("a pane that cannot tell: %s", got)
 	}
 }
+
+// A chat follows its agent's transcript itself: once the keeper knows the chat's tab, its poll reads no transcript
+// and no process tree for it. Any other agent tab is read at every poll, as before.
+func TestPollReadsNoTranscriptOfAChatsTab(t *testing.T) {
+	e := newEnv(t, claudeTab(Idle), &tmux.PaneInfo{PID: 100, Command: "claude"})
+	detect := func(path string) {
+		e.claude.mu.Lock()
+		e.claude.detected = path
+		e.claude.mu.Unlock()
+	}
+	e.claude.setRunning(100, true)
+	detect("/t/a.jsonl")
+	e.m.Poll()
+	if got := e.entry().JSONLPath; got != "/t/a.jsonl" {
+		t.Fatalf("an agent tab's transcript: %q", got)
+	}
+	e.m.d.ChatSession = func(s string) bool { return s == session }
+	detect("/t/b.jsonl")
+	e.m.Poll()
+	if got := e.entry().JSONLPath; got != "/t/a.jsonl" {
+		t.Fatalf("the poll read a chat's transcript: %q", got)
+	}
+	if got := e.entry().CliState; got != Idle {
+		t.Fatalf("a chat's tab after the poll: %s", got)
+	}
+	e.m.d.ChatSession = nil
+	e.m.Poll()
+	if got := e.entry().JSONLPath; got != "/t/b.jsonl" {
+		t.Fatalf("without a chat the poll reads the tab again: %q", got)
+	}
+}

@@ -1,6 +1,7 @@
 package status
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"time"
@@ -8,7 +9,9 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/background"
 	"github.com/ly-solutions/harnessly/internal/history"
+	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/sockets"
+	"github.com/ly-solutions/harnessly/internal/typist"
 )
 
 type applyOpts struct {
@@ -51,7 +54,7 @@ func (m *Manager) applyCliState(tabID string, e *Entry, next string, o applyOpts
 		time.AfterFunc(turnEndSnapshotDelay, func() { m.d.TurnEnd(tabID, m.d.Tmux.SessionCwd(session)) })
 	}
 	if !o.silent && (next == ReadyForReview || next == NeedsInput) {
-		go m.push(tabID, e, next)
+		safego.Go("status push", func() { m.push(tabID, e, next) })
 	}
 	// Idle tabs stay watched too: a turn started by a background task or another session fires no prompt hook.
 	if e.JSONLPath != "" && next != Inactive {
@@ -189,11 +192,11 @@ func (m *Manager) Dismiss(tabID string, exclude *sockets.Client) {
 	if m.d.History == nil {
 		return
 	}
-	go func() {
+	safego.Go("status dismiss", func() {
 		if updated, err := m.d.History.Dismiss(tabID, at); err == nil && updated != nil {
 			m.broadcast(map[string]any{"type": "session-history:update", "entry": updated.Clip()}, nil)
 		}
-	}()
+	})
 }
 
 // Ack: the page answered the question its last notification asked.
@@ -268,10 +271,10 @@ func (m *Manager) updateFromHook(session, event, notificationType string) {
 	transcript, p := e.JSONLPath, m.provider(e)
 	m.mu.Unlock()
 	if resolve {
-		go m.resolveTranscript(tabID, session)
+		safego.Go("status resolve transcript", func() { m.resolveTranscript(tabID, session) })
 	}
 	if refresh && p != nil {
-		go m.refreshSnippet(tabID, e, p, transcript, false)
+		safego.Go("status refresh snippet", func() { m.refreshSnippet(tabID, e, p, transcript, false) })
 		time.AfterFunc(500*time.Millisecond, func() { m.refreshSnippet(tabID, e, p, transcript, true) })
 	}
 }
@@ -509,11 +512,11 @@ func (m *Manager) touchBackground(tabID string, e *Entry, event bool) {
 		return
 	}
 	if e.CliState == Inactive {
-		go m.feed.Remove(tabID)
+		safego.Go("status feed remove", func() { m.feed.Remove(tabID) })
 		return
 	}
 	src := background.Source{TmuxSession: e.TmuxSession, Transcript: e.JSONLPath, Provider: e.AgentProviderID.Value()}
-	go m.feed.Touch(tabID, src, event)
+	safego.Go("status feed touch", func() { m.feed.Touch(tabID, src, event) })
 }
 
 // syncBackground drops tabs that are gone from the feed and touches those it reads under an old source. Called with the
@@ -521,7 +524,7 @@ func (m *Manager) touchBackground(tabID string, e *Entry, event bool) {
 func (m *Manager) syncBackground() {
 	for _, id := range m.feed.TabIDs() {
 		if m.tabs[id] == nil {
-			go m.feed.Remove(id)
+			safego.Go("status feed remove", func() { m.feed.Remove(id) })
 		}
 	}
 	for _, id := range m.order {
@@ -540,10 +543,10 @@ func (m *Manager) RemoveTab(tabID string) {
 	e := m.tabs[tabID]
 	if e != nil && (e.CliState == Busy || e.CliState == NeedsInput) && e.LastUserMessage.Has() && e.LastUserMessage.Value() != "" {
 		busy := e.BusySince
-		go m.saveHistory(tabID, e, busy, true)
+		safego.Go("status save history", func() { m.saveHistory(tabID, e, busy, true) })
 	}
 	m.watch.stop(tabID)
-	go m.feed.Remove(tabID)
+	safego.Go("status feed remove", func() { m.feed.Remove(tabID) })
 	if t := m.compactTimers[tabID]; t != nil {
 		t.Stop()
 		delete(m.compactTimers, tabID)
@@ -641,7 +644,8 @@ func (m *Manager) Interrupt(tabID string) bool {
 	if session == "" {
 		return false
 	}
-	_ = m.d.Tmux.SendRawKeys(session, "Escape")
+	// Stop does not wait behind a message being typed: the pane is taken from its writer.
+	_ = typist.WriteNow(session, func(context.Context) error { return m.d.Tmux.SendRawKeys(session, "Escape") })
 	m.Interrupted(session)
 	return true
 }

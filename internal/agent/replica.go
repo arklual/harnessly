@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 // The chats of the person leave the machine (TCK-3194, part 1): the agent reads the runtime's replica socket
@@ -28,13 +30,32 @@ import (
 // cluster moves the cursor and, on the page with no older turn, marks the chat whole. A walk cut short (the link went,
 // the runtime restarted) goes on from the cursor next time. A cluster without `pending` gets the old backfill.
 const (
-	replicaBuffer    = 5000 // events kept per channel while the cluster has not stored them
-	replicaInflight  = 2000 // events sent per channel that the cluster has not acknowledged
-	replicaBatch     = 200  // events in one frame
-	replicaConvBatch = 100  // chat records in one backfill frame
-	replicaPages     = 40   // pages of turns read for a chat the cluster has never seen (a cluster without cursors)
-	replicaWalkPages = 2000 // pages of one chat walked in one go by its cursor: 200 000 turns, a guard against a loop
+	replicaBuffer    = 5000  // events kept per channel while the cluster has not stored them
+	replicaInflight  = 2000  // events sent per channel that the cluster has not acknowledged
+	replicaBatch     = 200   // events in one frame
+	replicaConvBatch = 100   // chat records in one backfill frame
+	replicaPages     = 40    // pages of turns read for a chat the cluster has never seen (a cluster without cursors)
+	replicaWalkPages = 10000 // pages of one chat walked in one go by its cursor: 200 000 turns, a guard against a loop
+	replicaWalkTurns = 20    // turns in a page of a walk: it carries the steps of each, so the copy opens a folded turn
 	replicaPause     = 150 * time.Millisecond
+	// replicaConvsWait is how long the agent waits for the runtime's chat list before it asks again, doubled up to
+	// replicaConvsWaitMax: a runtime too busy to make the list in its budget only logs it and answers nothing, and the
+	// backfill of the cluster waited for the next link (an hour and more on a loaded machine, HRN-879).
+	replicaConvsWait    = 30 * time.Second
+	replicaConvsWaitMax = 5 * time.Minute
+	// replicaRetryWait is how long a chat whose page the runtime did not give waits before its backfill goes on from
+	// where it stopped, doubled up to replicaRetryWaitMax: a backfill runs when a link starts, and a chat cut by one
+	// busy answer stayed behind until the next link (HRN-879).
+	replicaRetryWait    = time.Minute
+	replicaRetryWaitMax = 15 * time.Minute
+	// replicaAckWait is how long a sent frame may stay unacknowledged before the channel goes back to what the cluster
+	// last said it stored and sends from there again, doubled up to replicaAckWaitMax while nothing is acknowledged: a
+	// frame the cluster failed to store, or an ack lost on the way, left the copy without the end of a turn until the
+	// next event of the chat.
+	replicaAckWait    = 8 * time.Second
+	replicaAckWaitMax = 2 * time.Minute
+	// replicaLagWarn is how many events of the machine may wait for an acknowledgement before a resend says so in the log.
+	replicaLagWarn = 1000
 )
 
 // evV2Events carries events `fromSeq`.. of one channel of one epoch.
@@ -70,6 +91,14 @@ type replicaChan struct {
 	sent   int64          // the last seq sent
 	acked  int64
 	reset  bool // the next frame is a new baseline, not a continuation
+
+	// The resend of what was not acknowledged (replicaAckWait).
+	timer    *time.Timer
+	wait     time.Duration // the pause before the next resend; 0 is the first one
+	armAcked int64         // acked when the timer was set: no move since means no ack came
+	held     bool          // the cluster refused the same place twice: the next frame waits for the timer
+	gapAt    int64         // the ackSeq of the last gap
+	gapSeen  bool
 }
 
 // replica is the agent's end of the chat replication. `emit` hands a frame to the cluster links, `connected` says whether
@@ -78,9 +107,18 @@ type replica struct {
 	emit      func(any)
 	connected func() bool
 	askConvs  func()
-	pages     func(conv, before string, limit int) (json.RawMessage, error)
+	pages     func(conv, before string, limit int, steps bool) (json.RawMessage, error)
 	entries   func(conv, turn string) (json.RawMessage, error)
+	output    func(conv, entry string) (json.RawMessage, error)
 	pause     time.Duration
+	convsWait time.Duration // the first wait for the chat list (replicaConvsWait)
+	retryWait time.Duration // the first wait before a cut chat's backfill goes on (replicaRetryWait)
+	ackWait   time.Duration // the first wait for an ack before a resend (replicaAckWait); 0 never resends on time
+
+	// The tool outputs the cluster's copy gets whole (replica_outputs.go).
+	outQ    chan outputJob
+	outMu   sync.Mutex
+	outSeen map[string]int64
 
 	mu         sync.Mutex
 	enabled    bool
@@ -89,35 +127,87 @@ type replica struct {
 	cursors    map[string]cursor
 	known      map[string]int64
 	pending    map[string]string // nil: the cluster keeps no backfill cursors (an older one)
+	steps      map[string]string // the chats held whole without the steps of every turn, by their steps cursor
 	generation int               // a new `v2.start` or a new runtime epoch starts a new backfill; the old one stops
+	answered   int               // the generation the runtime's chat list came for
 }
 
 func newReplica(a *Agent) *replica {
+	return newReplicaWith(func(ev any) {
+		a.broadcast(ev)
+		if a.hub != nil && !a.hub.observe {
+			a.hub.emitHistory(ev) // HRN-879: a hub keeps the chats as a cluster does
+		}
+	}, a.connected)
+}
+
+// newHubReplica is the replica of an observe link's hub (AGENT_HUB_HISTORY=on, HRN-1034). It shares nothing with the
+// cluster's: its own state (cursors, acks, baselines, generation), its own socket to the runtime, frames only to the hub.
+func newHubReplica(h *hub) *replica {
+	return newReplicaWith(h.emitHistory, func() bool { return len(h.hubLinks()) > 0 })
+}
+
+func newReplicaWith(emit func(any), connected func() bool) *replica {
 	return &replica{
-		emit: func(ev any) {
-			a.broadcast(ev)
-			if a.hub != nil && !a.hub.observe {
-				a.hub.emitHistory(ev) // HRN-879: a hub keeps the chats as a cluster does
-			}
-		},
-		connected: a.connected,
+		emit:      emit,
+		connected: connected,
 		askConvs:  func() {},
 		pause:     replicaPause,
+		convsWait: replicaConvsWait,
+		retryWait: replicaRetryWait,
+		ackWait:   replicaAckWait,
 		chans:     map[string]*replicaChan{},
+		outQ:      make(chan outputJob, outputQueue),
+		outSeen:   map[string]int64{},
 	}
 }
 
 // start is `v2.start`: the switch, where the cluster's copy stands per channel, and the revision of each chat it holds.
 func (r *replica) start(enabled bool, cursors map[string]cursor, known map[string]int64, pending map[string]string) {
+	r.startWith(enabled, cursors, known, pending, nil)
+}
+
+// startWith is start with `v2.start.steps`: the chats the cluster holds whole but not with the steps of every turn,
+// each with where their steps walk stands (HRN-879).
+func (r *replica) startWith(enabled bool, cursors map[string]cursor, known map[string]int64, pending, steps map[string]string) {
 	r.mu.Lock()
 	r.enabled = enabled
-	r.cursors, r.known, r.pending = cursors, known, pending
+	r.cursors, r.known, r.pending, r.steps = cursors, known, pending, steps
 	r.generation++
+	generation := r.generation
 	r.chans = map[string]*replicaChan{}
 	r.mu.Unlock()
+	// A new start may be another cluster or one that lost what it had: the outputs seen go again.
+	r.outMu.Lock()
+	r.outSeen = map[string]int64{}
+	r.outMu.Unlock()
 	if enabled {
-		r.askConvs() // the runtime answers with its chats, and `convs` below backfills them
+		r.ask(generation) // the runtime answers with its chats, and `convs` below backfills them
 	}
+}
+
+// ask asks the runtime for its chat list, and again while no list came for this generation: the runtime answers
+// nothing when it could not make the list in its budget.
+func (r *replica) ask(generation int) {
+	r.askConvs()
+	wait := r.convsWait
+	if wait <= 0 {
+		return
+	}
+	go func() {
+		for {
+			time.Sleep(wait)
+			r.mu.Lock()
+			waiting := r.enabled && r.generation == generation && r.answered != generation
+			r.mu.Unlock()
+			if !waiting {
+				return
+			}
+			Log("info", "the runtime's chat list did not come, asked again", F{"wait", wait.String()})
+			r.askConvs()
+			wait = min(wait*2, replicaConvsWaitMax)
+		}
+	}()
 }
 
 // ack is `v2.ack`: the cluster has stored `ch` up to ackSeq (of `epoch`); gap: it got a frame that began after that.
@@ -127,6 +217,10 @@ func (r *replica) ack(ch, epoch string, ackSeq int64, gap bool) {
 	c := r.chans[ch]
 	if !r.enabled || c == nil || epoch != r.epoch {
 		return
+	}
+	if ackSeq > c.acked {
+		// The cluster stores again: the next wait is the first one.
+		c.wait, c.held, c.gapSeen = 0, false, false
 	}
 	c.acked = max(c.acked, ackSeq)
 	keep := c.events[:0]
@@ -140,7 +234,85 @@ func (r *replica) ack(ch, epoch string, ackSeq int64, gap bool) {
 		c.sent = ackSeq
 		c.reset = false
 	}
+	if gap {
+		// A gap at the place the last one named is a cluster that cannot store the frame now: sending it at once again
+		// would go round as fast as the link carries. It goes with the timer, after a pause that grows.
+		if c.gapSeen && c.gapAt == ackSeq && r.ackWait > 0 {
+			c.held = true
+			r.armLocked(ch, c)
+			return
+		}
+		c.gapSeen, c.gapAt = true, ackSeq
+	}
 	r.flushLocked(ch, c)
+}
+
+// armLocked sets the channel's resend timer when none runs.
+func (r *replica) armLocked(ch string, c *replicaChan) {
+	if r.ackWait <= 0 || c.timer != nil {
+		return
+	}
+	wait := c.wait
+	if wait <= 0 {
+		wait = r.ackWait
+	}
+	c.armAcked = c.acked
+	c.timer = time.AfterFunc(wait, func() {
+		safego.Run("replica resend "+ch, func() { r.overdue(ch, c) })
+	})
+}
+
+// overdue is the channel's timer: frames that no ack came for since it was set are sent again from what is
+// acknowledged, and the next wait is twice as long.
+func (r *replica) overdue(ch string, c *replicaChan) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c.timer = nil
+	if !r.enabled || r.chans[ch] != c {
+		return // a new start or a new epoch counts anew
+	}
+	if !c.held {
+		if c.sent <= c.acked {
+			c.wait = 0
+			return
+		}
+		if c.acked > c.armAcked {
+			// Acks come, only not for everything yet.
+			r.armLocked(ch, c)
+			return
+		}
+		c.sent = c.acked
+		c.reset = false
+	}
+	c.held = false
+	base := max(c.wait, r.ackWait)
+	c.wait = min(base*2, replicaAckWaitMax)
+	events, channels := r.lagLocked()
+	level := "info"
+	if events >= replicaLagWarn {
+		level = "warn"
+	}
+	Log(level, "chat replica: no ack, sending again", F{"ch", ch}, F{"from", c.acked + 1}, F{"next", c.wait.String()},
+		F{"unackedEvents", events}, F{"unackedChannels", channels})
+	r.flushLocked(ch, c)
+}
+
+// lag is how far the cluster's copy is behind this machine: the events it has not acknowledged, and the channels they
+// are in.
+func (r *replica) lag() (events int64, channels int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.lagLocked()
+}
+
+func (r *replica) lagLocked() (events int64, channels int) {
+	for _, c := range r.chans {
+		if n := c.last - c.acked; n > 0 {
+			events += n
+			channels++
+		}
+	}
+	return events, channels
 }
 
 // hello is the runtime's first frame on a replica socket: the epoch its seqs belong to.
@@ -149,10 +321,11 @@ func (r *replica) hello(epoch string) {
 	r.epoch = epoch
 	r.chans = map[string]*replicaChan{}
 	r.generation++
+	generation := r.generation
 	enabled := r.enabled
 	r.mu.Unlock()
 	if enabled {
-		r.askConvs()
+		r.ask(generation)
 	}
 }
 
@@ -163,6 +336,7 @@ func (r *replica) event(ch string, seq int64, raw json.RawMessage) {
 	if !r.enabled || r.epoch == "" {
 		return
 	}
+	r.noteOutputs(ch, raw)
 	c := r.chans[ch]
 	if c == nil {
 		c = &replicaChan{}
@@ -201,7 +375,7 @@ func (r *replica) adopt(ch string, c *replicaChan, firstSeq int64) {
 }
 
 func (r *replica) flushLocked(ch string, c *replicaChan) {
-	if !r.connected() {
+	if !r.connected() || c.held {
 		return
 	}
 	for {
@@ -228,6 +402,7 @@ func (r *replica) flushLocked(ch string, c *replicaChan) {
 		r.emit(evV2Events{Event: "v2.events", Ch: ch, Epoch: r.epoch, FromSeq: from, Reset: c.reset || from != c.sent+1, Events: batch})
 		c.reset = false
 		c.sent = from + int64(len(batch)) - 1
+		r.armLocked(ch, c)
 	}
 }
 
@@ -236,7 +411,8 @@ func (r *replica) flushLocked(ch string, c *replicaChan) {
 func (r *replica) convs(records []json.RawMessage) {
 	r.mu.Lock()
 	generation := r.generation
-	known, pending := r.known, r.pending
+	r.answered = generation
+	known, pending, steps := r.known, r.pending, r.steps
 	enabled := r.enabled
 	r.mu.Unlock()
 	if !enabled || !r.connected() {
@@ -275,11 +451,14 @@ func (r *replica) convs(records []json.RawMessage) {
 		jobs = append(jobs, newest...)
 	} else {
 		// The changed chats' newest pages first (cheap, and what people open), then the walks: the chats the cluster has
-		// never seen, then the ones whose backfill stopped part way.
-		var newest, fresh, rest []backfillJob
+		// never seen, then the ones whose backfill stopped part way, last the chats held whole that lack steps.
+		var newest, fresh, rest, stepWalks []backfillJob
 		for _, h := range heads {
 			rev, seen := known[h.ID]
 			from, open := pending[h.ID]
+			if stepsFrom, ok := steps[h.ID]; ok && seen && !open {
+				stepWalks = append(stepWalks, backfillJob{id: h.ID, from: stepsFrom, pages: replicaWalkPages, walk: true, steps: true})
+			}
 			switch {
 			case !seen:
 				fresh = append(fresh, backfillJob{id: h.ID, pages: replicaWalkPages, walk: true})
@@ -292,7 +471,7 @@ func (r *replica) convs(records []json.RawMessage) {
 				newest = append(newest, backfillJob{id: h.ID, pages: 1})
 			}
 		}
-		jobs = append(append(newest, fresh...), rest...)
+		jobs = append(append(append(newest, fresh...), rest...), stepWalks...)
 	}
 	go r.backfill(generation, jobs)
 }
@@ -304,6 +483,7 @@ type backfillJob struct {
 	from  string
 	pages int
 	walk  bool
+	steps bool // a walk for the steps of a chat held whole: its pages move the steps cursor, not the history's
 }
 
 func (r *replica) current(generation int) bool {
@@ -315,60 +495,87 @@ func (r *replica) current(generation int) bool {
 // backfill reads the pages of turns of the chats the cluster lacks and hands them over as `feed_reset` events, one chat at
 // a time with a pause between: the machine is somebody's working machine.
 func (r *replica) backfill(generation int, jobs []backfillJob) {
-	for _, job := range jobs {
+	wait := r.retryWait
+	for {
+		var cut []backfillJob
+		for _, job := range jobs {
+			if !r.current(generation) {
+				return
+			}
+			if rest := r.backfillChat(generation, job); rest != nil {
+				cut = append(cut, *rest)
+			}
+			time.Sleep(r.pause)
+		}
+		if len(cut) == 0 || wait <= 0 {
+			return
+		}
+		// The chats whose page did not come go on from where they stopped, a while later, while this backfill is the current one.
+		time.Sleep(wait)
 		if !r.current(generation) {
 			return
 		}
-		r.backfillChat(generation, job)
-		time.Sleep(r.pause)
+		Log("info", "backfill goes on with the chats a page stopped", F{"chats", strconv.Itoa(len(cut))})
+		jobs, wait = cut, min(wait*2, replicaRetryWaitMax)
 	}
 }
 
-func (r *replica) backfillChat(generation int, job backfillJob) {
+// backfillChat reads one chat's pages; what is left of it when the runtime did not give a page (nil when nothing is).
+func (r *replica) backfillChat(generation int, job backfillJob) *backfillJob {
 	ch := "conv:" + job.id
 	before := job.from
+	limit := 100
+	if job.walk {
+		limit = replicaWalkTurns
+	}
 	for page := 0; page < job.pages; page++ {
-		raw, err := r.pages(job.id, before, 100)
+		raw, err := r.pages(job.id, before, limit, job.walk)
 		if err != nil {
 			Log("warn", "chat page not read for the cluster", F{"conv", job.id}, F{"error", err.Error()})
-			return
+			return &backfillJob{id: job.id, from: before, pages: job.pages - page, walk: job.walk}
 		}
 		var p struct {
 			Turns        []json.RawMessage `json:"turns"`
 			BeforeTurnID *string           `json:"beforeTurnId"`
 		}
 		if json.Unmarshal(raw, &p) != nil {
-			return
+			return nil
 		}
 		ev, ok := feedReset(raw)
 		if ok && job.walk {
-			ev, ok = markWalk(ev, before)
+			ev, ok = markWalk(ev, job.steps, before)
 		}
 		if !ok || !r.current(generation) {
-			return
+			return nil
 		}
 		r.emit(evV2Backfill{Event: "v2.backfill", Ch: ch, Events: []json.RawMessage{ev}})
+		r.noteOutputs(ch, raw)
 		if before == "" {
 			// A page holds a folded turn as its first entry and its answer; the steps of the newest turns are read apart.
 			r.backfillSteps(generation, job.id, p.Turns)
 		}
 		if p.BeforeTurnID == nil || *p.BeforeTurnID == "" || *p.BeforeTurnID == before {
-			return
+			return nil
 		}
 		before = *p.BeforeTurnID
 		time.Sleep(r.pause)
 	}
+	return nil
 }
 
 // markWalk says on a page of a walk where it was read from: the cluster moves the chat's cursor from `from` to the page's
 // `beforeTurnId`, and a page with none is the chat's first.
-func markWalk(ev json.RawMessage, from string) (json.RawMessage, bool) {
+func markWalk(ev json.RawMessage, steps bool, from string) (json.RawMessage, bool) {
 	var p map[string]json.RawMessage
 	if json.Unmarshal(ev, &p) != nil {
 		return nil, false
 	}
 	mark, _ := json.Marshal(map[string]string{"from": from})
-	p["history"] = mark
+	key := "history"
+	if steps {
+		key = "steps" // a steps walk of a chat held whole moves the cluster's steps cursor (HRN-879)
+	}
+	p[key] = mark
 	out, err := json.Marshal(p)
 	return out, err == nil
 }
@@ -393,6 +600,7 @@ func (r *replica) backfillSteps(generation int, id string, turns []json.RawMessa
 		}
 		ev, _ := json.Marshal(map[string]any{"type": "feed_reset", "turns": []json.RawMessage{}, "entries": page.Entries, "beforeTurnId": nil})
 		r.emit(evV2Backfill{Event: "v2.backfill", Ch: "conv:" + id, Events: []json.RawMessage{ev}})
+		r.noteOutputs("conv:"+id, raw)
 		time.Sleep(r.pause)
 	}
 }
@@ -413,28 +621,58 @@ func feedReset(page json.RawMessage) (json.RawMessage, bool) {
 
 // ---- the loopback end -------------------------------------------------------------------------------------------
 
+// replicaSock is the agent's open replica socket of one replica: the cluster's and an observe link's hub's each have
+// a socket of their own, so that neither's chat list request or reconnect reaches the other.
+type replicaSock struct {
+	mu   sync.Mutex
+	conn *websocket.Conn
+}
+
+func (s *replicaSock) send(text string) {
+	s.mu.Lock()
+	conn := s.conn
+	s.mu.Unlock()
+	if conn == nil {
+		return // asked again when the socket opens: its hello does
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), statusSendLimit)
+	defer cancel()
+	_ = conn.Write(ctx, websocket.MessageText, []byte(text))
+}
+
 // startReplica reads the runtime's replica socket for as long as the agent runs.
-func (a *Agent) startReplica(ctx context.Context) {
-	r := a.replica
-	r.askConvs = func() { a.replicaSend(`{"k":"convs"}`) }
-	r.pages = func(conv, before string, limit int) (json.RawMessage, error) {
+func (a *Agent) startReplica(ctx context.Context) { a.serveReplica(ctx, a.replica, &a.replicaSock) }
+
+// startHubReplica is startReplica for the hub of an observe link, on a socket and a replica of its own.
+func (a *Agent) startHubReplica(ctx context.Context) { a.serveReplica(ctx, a.hubReplica, &a.hubSock) }
+
+func (a *Agent) serveReplica(ctx context.Context, r *replica, sock *replicaSock) {
+	r.askConvs = func() { sock.send(`{"k":"convs"}`) }
+	r.pages = func(conv, before string, limit int, steps bool) (json.RawMessage, error) {
 		q := url.Values{"limit": {strconv.Itoa(limit)}}
 		if before != "" {
 			q.Set("before", before)
+		}
+		if steps {
+			q.Set("steps", "all")
 		}
 		return a.runtimeGet(a.cfg.V2Path + "/conversations/" + url.PathEscape(conv) + "/turns?" + q.Encode())
 	}
 	r.entries = func(conv, turn string) (json.RawMessage, error) {
 		return a.runtimeGet(a.cfg.V2Path + "/conversations/" + url.PathEscape(conv) + "/turns/" + url.PathEscape(turn) + "/entries")
 	}
+	r.output = func(conv, entry string) (json.RawMessage, error) {
+		return a.runtimeGet(a.cfg.V2Path + "/conversations/" + url.PathEscape(conv) + "/entries/" + url.PathEscape(entry) + "/output")
+	}
+	go r.shipOutputs(ctx)
 	go func() {
 		wait := replicaRetryMin
 		for ctx.Err() == nil {
 			began := time.Now()
-			a.replicaOnce(ctx)
-			a.replicaMu.Lock()
-			a.replicaConn = nil
-			a.replicaMu.Unlock()
+			a.replicaOnce(ctx, r, sock)
+			sock.mu.Lock()
+			sock.conn = nil
+			sock.mu.Unlock()
 			if time.Since(began) > time.Minute {
 				wait = replicaRetryMin
 			}
@@ -453,19 +691,7 @@ const (
 	replicaRetryMax = 30 * time.Second
 )
 
-func (a *Agent) replicaSend(text string) {
-	a.replicaMu.Lock()
-	conn := a.replicaConn
-	a.replicaMu.Unlock()
-	if conn == nil {
-		return // asked again when the socket opens: its hello does
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), statusSendLimit)
-	defer cancel()
-	_ = conn.Write(ctx, websocket.MessageText, []byte(text))
-}
-
-func (a *Agent) replicaOnce(ctx context.Context) {
+func (a *Agent) replicaOnce(ctx context.Context, r *replica, sock *replicaSock) {
 	dialCtx, cancel := context.WithTimeout(ctx, relayHandshake)
 	defer cancel()
 	header := http.Header{}
@@ -479,18 +705,18 @@ func (a *Agent) replicaOnce(ctx context.Context) {
 	}
 	defer conn.CloseNow()
 	conn.SetReadLimit(relayReadLimit)
-	a.replicaMu.Lock()
-	a.replicaConn = conn
-	a.replicaMu.Unlock()
+	sock.mu.Lock()
+	sock.conn = conn
+	sock.mu.Unlock()
 	cctx, ccancel := context.WithCancel(ctx)
 	defer ccancel()
-	go every(cctx, 20*time.Second, false, func() { a.replicaSend(`{"k":"ping"}`) })
+	go every(cctx, 20*time.Second, false, func() { sock.send(`{"k":"ping"}`) })
 	for {
 		_, data, err := conn.Read(cctx)
 		if err != nil {
 			return
 		}
-		a.replica.frame(data)
+		r.frame(data)
 	}
 }
 
@@ -519,9 +745,14 @@ func (r *replica) frame(data []byte) {
 	}
 }
 
+// runtimePageTO is how long a page of the runtime may take to read: the first page of a long chat makes the runtime
+// read its whole transcript (tens of megabytes), which can take longer than a command's runtimeCallTO; a page cut there
+// stopped the chat's backfill (HRN-879).
+const runtimePageTO = 90 * time.Second
+
 // runtimeGet reads a page of the runtime over loopback, as a page would with its session.
 func (a *Agent) runtimeGet(path string) (json.RawMessage, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), runtimeCallTO)
+	ctx, cancel := context.WithTimeout(context.Background(), runtimePageTO)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.runtimeURL(path), nil)
 	if err != nil {
@@ -533,9 +764,16 @@ func (a *Agent) runtimeGet(path string) (json.RawMessage, error) {
 		return nil, err
 	}
 	defer res.Body.Close()
-	out, _ := io.ReadAll(io.LimitReader(res.Body, relayReadLimit))
-	if res.StatusCode != http.StatusOK || !json.Valid(out) {
+	out, err := io.ReadAll(io.LimitReader(res.Body, relayReadLimit))
+	if err != nil {
+		// Not «answered 200»: the answer was cut (the deadline, the runtime went away), and that is what the log says.
+		return nil, fmt.Errorf("runtime answer not read whole (%d bytes): %w", len(out), err)
+	}
+	if res.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("runtime answered %d", res.StatusCode)
+	}
+	if !json.Valid(out) {
+		return nil, fmt.Errorf("runtime answered %d with %d bytes that are not JSON", res.StatusCode, len(out))
 	}
 	return out, nil
 }

@@ -40,13 +40,27 @@ const DockBar = ({ notice }: { notice: DockNotice | null }) => {
   /** The notice runs something of its own: every action waits for it. */
   let held = false;
   let actions: IAction[] = [];
-  if (value.kind === 'off') {
+  if (value.kind === 'move') {
+    title = value.line;
+    sub = value.codes || null;
+    const onAgent = value.onAgent;
+    actions = [
+      { key: 'retry', label: t('next.move.retry'), run: value.onRetry },
+      { key: 'agent', label: t('next.move.agent'), variant: 'ghost', run: async () => onAgent() },
+    ];
+  } else if (value.kind === 'off') {
     title = t('next.dockBar.off', { machine: value.machine });
     sub = t('next.dockBar.offSub');
     quiet = true;
   } else if (value.kind === 'noMachines') {
     title = t('next.dockBar.noMachines');
     sub = t('next.dockBar.noMachinesSub');
+  } else if (value.kind === 'signIn') {
+    icon = 'key-round';
+    title = t('next.dockBar.signIn');
+    sub = t('next.dockBar.signInSub');
+    const onOpen = value.onOpen;
+    actions = [{ key: 'open', label: t('next.dockBar.signInOpen'), run: async () => onOpen() }];
   } else if (value.kind === 'machine') {
     title = t('next.dockBar.machine', { machine: value.machine });
     sub = t('next.dockBar.machineSub');

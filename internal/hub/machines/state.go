@@ -12,6 +12,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/link"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
+	"github.com/ly-solutions/harnessly/internal/safego"
 )
 
 const (
@@ -20,6 +21,10 @@ const (
 	callTimeout      = 15 * time.Second
 	// statusTimeout is what the machine may take to look at its agents: each is probed for up to 25 s, in parallel.
 	statusTimeout = 35 * time.Second
+	// probeValid is how long the answers of a fresh link's probes (preflight.run, agents.status) stand: a link that
+	// comes back inside it, with the same agent, is not probed again. The probes start the machine's CLIs, and a link
+	// that flickers, or a hub that restarts, would otherwise run them on every machine each time.
+	probeValid = 10 * time.Minute
 	// maxInfoPiece bounds one stored report. A report is a few kilobytes; a machine that sends more is not a
 	// well-behaved one, and the database should not hold what it makes up.
 	maxInfoPiece = 256 << 10
@@ -31,7 +36,41 @@ var subscribed = []string{hubproto.EventJob, hubproto.EventLogin, hubproto.Event
 
 // Hooks are what the hub does when an agent connects, reports and goes away. Give them to link.Dialer.
 func (s *Service) Hooks() link.Hooks {
-	return link.Hooks{Connected: s.connected, Event: s.onEvent, Disconnected: s.disconnected, Unlink: s.unlinked}
+	return link.Hooks{Connected: s.connected, Event: s.onEvent, Disconnected: s.disconnected, Unlink: s.unlinked,
+		Bulk: bulkEvent, BulkLost: s.bulkLost}
+}
+
+// bulkEvent: the frames of a machine's chats come in floods (a backfill, a busy chat) and each is a transaction, so
+// they wait apart from the other events and may be dropped when the hub is behind. A dropped frame of live events
+// shows as a gap in the next one of its channel and a dropped page of a walk does not move the chat's cursor; what
+// neither covers (the last frame of a channel, the first of an epoch) is sent again after bulkLost.
+func bulkEvent(name string) bool {
+	return name == hubproto.EventHistoryEvents || name == hubproto.EventHistoryBackfill
+}
+
+// bulkLost runs after frames of the chats were dropped: the agent is told again where the copy stands.
+func (s *Service) bulkLost(l *link.Link, m store.Machine) {
+	if r, ok := s.history.(interface{ Resync(store.Machine) }); ok && !l.Closed() {
+		s.log.Info("history frames were dropped, telling the agent where the copy stands", "machine", m.ID)
+		r.Resync(m)
+	}
+}
+
+// probed is the mark of the probes of a fresh link: when they were answered (the hub's clock) and by which agent.
+type probed struct {
+	At           int64  `json:"at"`
+	AgentVersion string `json:"agentVersion"`
+}
+
+// probesFresh says whether what is remembered of the machine (m as it was read when the link came up) holds the
+// answers of probes still valid for an agent of this version.
+func probesFresh(m store.Machine, agentVersion string, now time.Time) bool {
+	var in info
+	if json.Unmarshal([]byte(m.Info), &in) != nil || in.Probed == nil || len(in.Preflight) == 0 || len(in.Agents) == 0 {
+		return false
+	}
+	age := now.Sub(time.UnixMilli(in.Probed.At))
+	return in.Probed.AgentVersion == agentVersion && age >= 0 && age < probeValid
 }
 
 func clamp(v string, n int) string {
@@ -146,11 +185,19 @@ func (s *Service) connected(l *link.Link, m store.Machine) {
 	if s.history != nil {
 		s.history.Connected(m, hello.Features)
 	}
-	if _, err := s.RunPreflight(ctx, m); err != nil {
-		s.log.Info("first preflight failed", "machine", m.ID, "error", err)
-	}
-	if _, err := s.RefreshAgents(ctx, m); err != nil {
-		s.log.Info("first agents status failed", "machine", m.ID, "error", err)
+	if !probesFresh(m, m.AgentVersion, s.now()) {
+		_, perr := s.RunPreflight(ctx, m)
+		if perr != nil {
+			s.log.Info("first preflight failed", "machine", m.ID, "error", perr)
+		}
+		_, aerr := s.RefreshAgents(ctx, m)
+		if aerr != nil {
+			s.log.Info("first agents status failed", "machine", m.ID, "error", aerr)
+		}
+		if perr == nil && aerr == nil {
+			mark := &probed{At: s.now().UnixMilli(), AgentVersion: m.AgentVersion}
+			s.update(ctx, m, func(in *info) { in.Probed = mark })
+		}
 	}
 	var proxy hubproto.ProxySummary
 	if err := s.reg.DoInto(ctx, m.ID, hubproto.OpProxyGet, nil, &proxy, callTimeout); err == nil {
@@ -205,7 +252,7 @@ func (s *Service) onEvent(l *link.Link, m store.Machine, ev link.Event) {
 		}
 		if e.Login.Status != nil {
 			// A login that finished carries the new status of the agent.
-			s.IngestAgents(ctx, m, []hubproto.AgentStatus{*e.Login.Status})
+			s.ingestAgents(ctx, m, []hubproto.AgentStatus{*e.Login.Status}, false)
 		}
 	case hubproto.EventAgents:
 		var e struct{ Agents []hubproto.AgentStatus }
@@ -235,11 +282,15 @@ func (s *Service) onEvent(l *link.Link, m store.Machine, ev link.Event) {
 	case hubproto.EventDesign:
 		var e struct{ Design hubproto.DesignEvent }
 		if s.design != nil && json.Unmarshal(ev.Raw, &e) == nil {
-			go s.design.Event(m, e.Design)
+			safego.Go("machines Event", func() { s.design.Event(m, e.Design) })
 		}
 	case hubproto.EventDocPublish, hubproto.EventDocACL, hubproto.EventDocBound, hubproto.EventDocReply:
 		if s.docs != nil {
 			s.docs.Event(l, m, ev)
+		}
+	case hubproto.EventAutomationResult:
+		if s.automations != nil {
+			s.automations.Event(m, ev)
 		}
 	case hubproto.EventHistoryEvents:
 		if s.history != nil {
@@ -323,10 +374,24 @@ func (s *Service) SetProxy(ctx context.Context, m store.Machine, p hubproto.Prox
 // IngestAgents merges reported agent statuses into what is remembered, and records the summary of each in the
 // database. Only claude and codex are taken: gemini is a card the hub draws itself.
 func (s *Service) IngestAgents(ctx context.Context, m store.Machine, reported []hubproto.AgentStatus) {
+	s.ingestAgents(ctx, m, reported, true)
+}
+
+// ingestAgents remembers statuses. A full report (all of the machine's agents and CLIs) replaces the CLIs it had, so a
+// CLI taken out of cli-logins.json goes; one status (a login that finished) changes only its own.
+func (s *Service) ingestAgents(ctx context.Context, m store.Machine, reported []hubproto.AgentStatus, full bool) {
 	st := s.db.S()
 	now := s.now().UTC()
 	fresh := map[string]json.RawMessage{}
+	clis, cliOrder := map[string]json.RawMessage{}, []string(nil)
 	for _, a := range reported {
+		if a.Kind == hubproto.KindCLI {
+			if raw, ok := cliStatus(a); ok && clis[a.Provider] == nil && len(cliOrder) < maxCLIs {
+				clis[a.Provider] = raw
+				cliOrder = append(cliOrder, a.Provider)
+			}
+			continue
+		}
 		if a.Provider != hubproto.ProviderClaude && a.Provider != hubproto.ProviderCodex {
 			continue
 		}
@@ -356,10 +421,16 @@ func (s *Service) IngestAgents(ctx context.Context, m store.Machine, reported []
 			s.log.Warn("agent summary not saved", "machine", m.ID, "provider", a.Provider, "error", err)
 		}
 	}
-	if len(fresh) == 0 {
+	if len(fresh) == 0 && len(clis) == 0 {
 		return
 	}
 	s.update(ctx, m, func(in *info) {
+		if len(clis) > 0 || full {
+			in.CLIs = mergeCLIs(in.CLIs, clis, cliOrder, full)
+		}
+		if len(fresh) == 0 {
+			return
+		}
 		merged := map[string]json.RawMessage{}
 		var old []json.RawMessage
 		_ = json.Unmarshal(in.Agents, &old)
@@ -397,6 +468,29 @@ func (s *Service) RefreshAgents(ctx context.Context, m store.Machine) ([]json.Ra
 	var in info
 	_ = json.Unmarshal([]byte(fresh.Info), &in)
 	return agentsView(in.Agents), nil
+}
+
+// CLIs are the remembered statuses of the machine's other CLIs to sign in (#58), in the order the machine lists them.
+func (s *Service) CLIs(m store.Machine) []json.RawMessage {
+	var in info
+	_ = json.Unmarshal([]byte(m.Info), &in)
+	var list []json.RawMessage
+	_ = json.Unmarshal(in.CLIs, &list)
+	if list == nil {
+		list = []json.RawMessage{}
+	}
+	return list
+}
+
+// HasCLI says the machine reported a CLI to sign in under id.
+func (s *Service) HasCLI(m store.Machine, id string) bool {
+	for _, raw := range s.CLIs(m) {
+		var c struct{ Provider string }
+		if json.Unmarshal(raw, &c) == nil && c.Provider == id {
+			return true
+		}
+	}
+	return false
 }
 
 // Agents is what is remembered of the machine's agents, without asking it.

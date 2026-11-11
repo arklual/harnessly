@@ -2,8 +2,10 @@
 // runtime at /__hl/app-sdk.js to every view. The wire is MCP Apps (JSON-RPC 2.0 over postMessage: ui/initialize,
 // tools/call, ui/message, notifications) plus the host's own methods under harnessly/.
 //
-//   import { connect } from '/__hl/app-sdk.js'
+//   <script src="/__hl/app-sdk.js"></script>        the view server's app-sdk.js is a classic script: harnessly.connect()
+//   import { connect } from '/__hl/app-sdk.mjs'     the module; an import from app-sdk.js there finds nothing (HRN-991)
 //   const hl = await connect()
+// (`harnessly app sdk DIR` writes this file as it is, a module, for a view on the app's own server.)
 //
 // The view server puts /__hl/bridge-shim.js first in every page it serves. The shim makes the handshake with the nonce of
 // the page and takes the host's MessageChannel port; it replaces window.parent with a stand-in that speaks on the port,
@@ -29,8 +31,9 @@ const refusalOf = (e) => {
 const isRefusal = (v) => v !== null && typeof v === 'object' && typeof v.error === 'string' && typeof v.code === 'string';
 
 // Protocol 2: every method of hl answers a refusal as a value ({ error, code, message }) instead of rejecting, so a view
-// that does not catch keeps working. hl.on, hl.has, hl.refused, hl.resize and hl.close are left as they are.
-const KEEP = new Set(['on', 'has', 'refused', 'resize', 'close', 'context', 'host']);
+// that does not catch keeps working. hl.on, hl.has, hl.refused, hl.resize, hl.close and the surface (hl.state, hl.action,
+// hl.screen: they answer handles, not promises) are left as they are.
+const KEEP = new Set(['on', 'has', 'refused', 'resize', 'close', 'context', 'host', 'state', 'action', 'screen']);
 const answerRefusals = (obj, top) => {
   for (const [key, v] of Object.entries(obj)) {
     if (top && KEEP.has(key)) continue;
@@ -125,6 +128,255 @@ if (typeof window !== 'undefined') {
       own.apply(console, args);
     };
   }
+}
+
+// The agent's surface of a page (HRN-1026): states (a form's value the agent reads and patches), actions (a function of
+// the screen the agent runs) and the screen itself. It is the module's own, not a connection's: state(), action() and
+// screen() may be called before connect() answers (they wait for the handshake) and outside Harnessly (they wait for
+// good, and nothing is sent). Every tool answers one shape: { ok, value | result, issues }.
+const ISSUE_SOURCES = ['form', 'rule', 'server'];
+const SURFACE_DEBOUNCE_MS = 300;
+const TOOL_DESCRIPTION_MAX = 1000;
+const surface = { host: null, screen: null, states: new Map(), actions: new Map(), own: undefined, timer: 0 };
+
+// One issue in the shape the agent gets; `forced` is the source the SDK knows better than the author (a rule's check).
+const issueOf = (raw, fallback, forced) => {
+  const given = raw !== null && typeof raw === 'object' ? raw : { message: raw };
+  let source = fallback;
+  if (forced) source = forced;
+  else if (ISSUE_SOURCES.includes(given.source)) source = given.source;
+  const issue = {
+    source,
+    field: typeof given.field === 'string' ? given.field : '',
+    level: given.level === 'warn' ? 'warn' : 'error',
+    message: String(given.message ?? ''),
+  };
+  if (typeof given.rule === 'string') issue.rule = given.rule;
+  return issue;
+};
+// What a set, a run or a check gave: an array of issues, or an object that carries one under `issues`.
+const issuesIn = (out) => {
+  if (Array.isArray(out)) return out;
+  if (out !== null && typeof out === 'object' && Array.isArray(out.issues)) return out.issues;
+  return [];
+};
+// An error's words; one thrown in another frame of the site is no instance of this window's Error.
+const wordsOf = (e) => (typeof e?.message === 'string' ? e.message : String(e));
+// What a throw says: the issues it carries, or one issue with its message.
+const issuesThrown = (e) => {
+  if (Array.isArray(e?.issues)) return e.issues;
+  return [{ source: e?.source, field: e?.field, message: wordsOf(e) }];
+};
+// Runs fn and adds every issue it returned or threw; answers what fn returned (undefined when it threw).
+const gather = async (issues, fn, fallback, forced) => {
+  try {
+    const out = await fn();
+    for (const raw of issuesIn(out)) issues.push(issueOf(raw, fallback, forced));
+    return out;
+  } catch (e) {
+    for (const raw of issuesThrown(e)) issues.push(issueOf(raw, fallback, forced));
+    return undefined;
+  }
+};
+const passed = (issues) => !issues.some((i) => i.level === 'error');
+// The rules in words, as the tool's description carries them (the context carries them whole).
+const rulesText = (rules) => rules.map((r) => `\n- [${r.id}] ${r.text}`).join('');
+const describeTool = (lead, def) => {
+  const rules = def.rules.length > 0 ? `\nRules:${rulesText(def.rules)}` : '';
+  return `${lead}${rules}`.slice(0, TOOL_DESCRIPTION_MAX);
+};
+const warnSurface = (what, e) => console.warn(`harnessly: ${what}: ${wordsOf(e)}`);
+
+const readState = async (def) => {
+  try {
+    return (await def.get()) ?? null;
+  } catch (e) {
+    warnSurface(`state ${def.name} get`, e);
+    return null;
+  }
+};
+// The window's context: { screen, states } for the agent's turn, and what the view published itself under `data`. A
+// page with no state and no screen publishes its own data as it always did.
+const surfaceDoc = async () => {
+  if (surface.screen === null && surface.states.size === 0) return surface.own ?? null;
+  const states = {};
+  for (const def of surface.states.values()) {
+    states[def.name] = { description: def.description, schema: def.schema, value: await readState(def), rules: def.rules };
+  }
+  const doc = { screen: surface.screen, states };
+  if (surface.own !== undefined) doc.data = surface.own;
+  return doc;
+};
+const publishSurface = async () => {
+  const host = surface.host;
+  if (host === null) return;
+  try {
+    await host.publish(await surfaceDoc());
+  } catch (e) {
+    warnSurface('context', e);
+  }
+};
+// One publication for a burst: a registration, a set or a refresh goes out on the next tick, a change the form told of
+// after SURFACE_DEBOUNCE_MS without another.
+const scheduleSurface = (ms = 0) => {
+  clearTimeout(surface.timer);
+  surface.timer = setTimeout(publishSurface, ms);
+};
+
+// A patch has the state's fields, none of them required.
+const patchSchema = (schema) => {
+  const patch = { type: 'object', ...schema };
+  delete patch.required;
+  return patch;
+};
+const stateTool = (def) => ({
+  name: `${def.name}_set`,
+  description: describeTool(
+    `Change «${def.name}»: ${def.description} Pass only the fields to change (a patch). Answers { ok, value, issues }: value is the state after the change, issues are everything to fix at once (level warn does not block; tell the person).`,
+    def,
+  ),
+  inputSchema: patchSchema(def.schema),
+});
+const runState = (def) => async (patch) => {
+  const issues = [];
+  await gather(issues, () => def.set(patch ?? {}), 'form');
+  const value = await readState(def);
+  if (def.check) await gather(issues, () => def.check(value), 'rule', 'rule');
+  scheduleSurface();
+  return { ok: passed(issues), value, issues };
+};
+const actionTool = (def) => ({
+  name: def.name,
+  description: describeTool(
+    `${def.description} Answers { ok, result, issues }: ok only when it is done; issues say what stopped it (source form, rule or server).`,
+    def,
+  ),
+  inputSchema: def.schema ?? { type: 'object', properties: {} },
+  confirm: def.confirm,
+});
+const runAction = (def) => async (args) => {
+  const issues = [];
+  if (def.check) await gather(issues, () => def.check(args ?? {}), 'rule', 'rule');
+  // A rule that fails stops the action before it runs.
+  if (!passed(issues)) return { ok: false, result: null, issues };
+  const out = await gather(issues, () => def.exec(args ?? {}), 'server');
+  scheduleSurface();
+  if (!passed(issues)) return { ok: false, result: null, issues };
+  // run answers its result, or { result, issues } when it has warnings to pass on.
+  const carried = out !== null && typeof out === 'object' && Array.isArray(out.issues);
+  return { ok: true, result: (carried ? out.result : out) ?? null, issues };
+};
+
+// A registration lives in the surface whether or not a host is there; attach offers its tool to the host.
+const attach = (entry) => {
+  if (surface.host === null || entry.tool === null) return;
+  const handle = surface.host.register(entry.tool, entry.run);
+  entry.detach = handle.unregister;
+  handle.catch((e) => warnSurface(`tool ${entry.tool.name}`, e));
+};
+const detach = (entry) => {
+  const off = entry.detach;
+  entry.detach = null;
+  if (off) Promise.resolve(off()).catch(() => {});
+};
+const entries = () => [...surface.states.values(), ...surface.actions.values()];
+// connect() binds the surface to its host: what was registered before the handshake is offered now.
+const bindSurface = (host) => {
+  surface.host = host;
+  for (const entry of entries()) attach(entry);
+  if (surface.screen !== null || surface.states.size > 0) scheduleSurface();
+};
+const unbindSurface = (host) => {
+  if (surface.host !== host) return;
+  clearTimeout(surface.timer);
+  surface.host = null;
+  for (const entry of entries()) entry.detach = null;
+};
+const nameOf = (name, kind) => {
+  if (typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_.-]{0,58}$/.test(name))
+    throw new HarnesslyError('invalid_params', `${kind}: a name of latin letters, digits, _ . - (59 at most)`);
+  return name;
+};
+const put = (map, entry) => {
+  const before = map.get(entry.name);
+  if (before) remove(map, before);
+  map.set(entry.name, entry);
+  attach(entry);
+  scheduleSurface();
+};
+const remove = (map, entry) => {
+  if (map.get(entry.name) !== entry) return;
+  map.delete(entry.name);
+  entry.stop?.();
+  detach(entry);
+  scheduleSurface();
+};
+
+/**
+ * A state of the page the agent reads and patches: the value goes into the window's context, and the tool `<name>_set`
+ * takes a patch, calls set(patch), reads get() and answers { ok, value, issues }.
+ */
+export function state(name, def) {
+  if (!def || typeof def.get !== 'function' || typeof def.set !== 'function')
+    throw new HarnesslyError('invalid_params', 'state(name, { description, schema, get, set })');
+  const entry = {
+    name: nameOf(name, 'state'),
+    description: def.description ?? '',
+    schema: def.schema ?? { type: 'object' },
+    rules: def.rules ?? [],
+    get: def.get,
+    set: def.set,
+    check: def.check,
+    detach: null,
+    stop: null,
+  };
+  entry.tool = stateTool(entry);
+  entry.run = runState(entry);
+  if (typeof def.subscribe === 'function') {
+    const off = def.subscribe(() => scheduleSurface(SURFACE_DEBOUNCE_MS));
+    // subscribe answers its own stop: a function, or a subscription with unsubscribe (RxJS).
+    if (typeof off === 'function') entry.stop = off;
+    else if (typeof off?.unsubscribe === 'function') entry.stop = () => off.unsubscribe();
+  }
+  put(surface.states, entry);
+  return { unregister: () => remove(surface.states, entry), refresh: () => scheduleSurface() };
+}
+
+/**
+ * An action of the screen the agent runs as a tool: { ok, result, issues }. One that changes data (mutates, the
+ * default) asks the person first unless confirm: false.
+ */
+export function action(name, def) {
+  if (!def || typeof def.run !== 'function') throw new HarnesslyError('invalid_params', 'action(name, { description, schema, mutates, run })');
+  const entry = {
+    name: nameOf(name, 'action'),
+    description: def.description ?? '',
+    schema: def.schema,
+    rules: def.rules ?? [],
+    confirm: def.confirm ?? def.mutates !== false,
+    exec: def.run,
+    check: def.check,
+    detach: null,
+    stop: null,
+  };
+  entry.tool = actionTool(entry);
+  entry.run = runAction(entry);
+  put(surface.actions, entry);
+  return { unregister: () => remove(surface.actions, entry) };
+}
+
+/** The screen the person is on: its title, route and a prompt for the agent. The last call stands. */
+export function screen(def) {
+  const own = { title: String(def?.title ?? ''), route: String(def?.route ?? ''), prompt: String(def?.prompt ?? '') };
+  surface.screen = own;
+  scheduleSurface();
+  return {
+    clear: () => {
+      if (surface.screen !== own) return;
+      surface.screen = null;
+      scheduleSurface();
+    },
+  };
 }
 
 export async function connect(options = {}) {
@@ -347,7 +599,12 @@ export async function connect(options = {}) {
     return Object.assign(ready.then(() => ({ unregister })), { unregister });
   };
   // What the view shows, for the agent to read with page_tools (right context.publish): the last one stands.
-  hl.publish = (data) => request('harnessly/context.publish', { data }).then(() => undefined);
+  // Beside a state or a screen (hl.state, hl.screen) the view's own data goes under `data` of the same document.
+  const publishRaw = (data) => request('harnessly/context.publish', { data }).then(() => undefined);
+  hl.publish = async (data) => {
+    surface.own = data;
+    return publishRaw(await surfaceDoc());
+  };
   // The standard WebMCP API: a view that registers its tools with navigator.modelContext offers them to the chat's agent
   // the same way. Where the browser has its own, a tool goes to both.
   const own = navigator.modelContext;
@@ -588,7 +845,16 @@ export async function connect(options = {}) {
   };
   /** Tells the host the content's height (a card in the feed is as tall as its view asks). */
   hl.resize = (height) => notify('ui/notifications/size-changed', { height: Math.ceil(height) });
-  hl.close = () => window.removeEventListener('message', onMessage);
+  // The page's states, actions and screen: the module's own (see above), offered through this connection from now on.
+  const surfaceHost = { register: hl.tools.register, publish: publishRaw };
+  hl.state = state;
+  hl.action = action;
+  hl.screen = screen;
+  bindSurface(surfaceHost);
+  hl.close = () => {
+    unbindSurface(surfaceHost);
+    window.removeEventListener('message', onMessage);
+  };
 
   // A card and a slot view are as tall as their content.
   if (['chat', 'settings', 'onboarding', 'object-action'].includes(hl.context?.target) && typeof ResizeObserver === 'function') {

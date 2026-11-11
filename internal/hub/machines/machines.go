@@ -53,6 +53,8 @@ type Deps struct {
 	Design DesignSink
 	// Docs answers the machines' doc.publish and doc.acl (internal/hub/docs); nil: nobody answers.
 	Docs DocsSink
+	// Automations takes the reports of automation conversations (internal/hub/automations); nil: nobody does.
+	Automations AutomationsSink
 	// History keeps the machines' chats (internal/hub/history); nil: the hub takes none.
 	History HistorySink
 	// Provider runs the machines' virtual servers (docs/hub/provider.md); nil means provider.None.
@@ -78,6 +80,11 @@ type HistorySink interface {
 	Connected(m store.Machine, features []string)
 	Live(ctx context.Context, m store.Machine, raw json.RawMessage)
 	Backfill(ctx context.Context, m store.Machine, raw json.RawMessage)
+}
+
+// AutomationsSink takes the automations.result event of a machine's agent.
+type AutomationsSink interface {
+	Event(m store.Machine, ev link.Event)
 }
 
 // DocsSink answers the document events of a machine's agent.
@@ -120,11 +127,13 @@ type Service struct {
 	env     EnvSink
 	design  DesignSink
 	docs    DocsSink
-	history HistorySink
-	prov    provider.Provider
-	pub     Publisher
-	gate    FeatureGate
-	acc     *machaccess.Checker
+	// automations takes the report of a conversation an automation run started (nil: automations are off).
+	automations AutomationsSink
+	history     HistorySink
+	prov        provider.Provider
+	pub         Publisher
+	gate        FeatureGate
+	acc         *machaccess.Checker
 
 	// res is the state of the resources and operations side (resources.go).
 	res resState
@@ -138,7 +147,7 @@ type Service struct {
 
 // New makes the service.
 func New(d Deps) *Service {
-	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, events: d.Spaces.Events(), tickets: d.Tickets, lim: d.Limiter, log: d.Log, now: d.Now, revoked: d.OnRevoked, usage: d.Usage, budget: d.Budget, env: d.Env, design: d.Design, docs: d.Docs, history: d.History, prov: d.Provider, pub: d.Publisher, gate: d.Features}
+	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, events: d.Spaces.Events(), tickets: d.Tickets, lim: d.Limiter, log: d.Log, now: d.Now, revoked: d.OnRevoked, usage: d.Usage, budget: d.Budget, env: d.Env, design: d.Design, docs: d.Docs, automations: d.Automations, history: d.History, prov: d.Provider, pub: d.Publisher, gate: d.Features}
 	s.res.init()
 	if s.now == nil {
 		s.now = time.Now
@@ -156,6 +165,17 @@ func New(d Deps) *Service {
 		s.tickets = ticket.New(s.now)
 	}
 	s.acc = &machaccess.Checker{Config: s.cfg, DB: s.db, Authz: s.spaces.Authz, IsAdmin: s.auth.IsInstanceAdmin, Log: s.log}
+	// Live events of a machine reach a stream only while its person may still see the machine (HUB_ACCESS_ENFORCE=on).
+	s.events.SetMachineGate(func(ctx context.Context, userID, machineID string) bool {
+		if !s.acc.Hides() {
+			return true
+		}
+		m, err := s.db.S().MachineByID(ctx, machineID)
+		if err != nil {
+			return store.IsNotFound(err) // a gone machine has no metadata left to leak
+		}
+		return s.acc.Visible(ctx, userID, m)
+	})
 	return s
 }
 
@@ -173,6 +193,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("POST /api/machines/{machineId}/trust", s.auth.Require(s.trust))
 	mux.Handle("DELETE /api/machines/{machineId}/trust", s.auth.Require(s.trust))
 	mux.Handle("POST /api/machines/{machineId}/preflight", s.auth.Require(s.rerunPreflight))
+	mux.Handle("POST /api/machines/{machineId}/owner", s.auth.Require(s.assignOwner))
 
 	s.mountOrg(mux)
 	s.mountProvision(mux)
@@ -207,6 +228,11 @@ func (s *Service) Authorize(ctx context.Context, userID, machineID string, owner
 	return m, nil
 }
 
+// Visible says whether the person may see the machine in an inventory: the access list under HUB_ACCESS_ENFORCE=on.
+func (s *Service) Visible(ctx context.Context, userID string, m store.Machine) bool {
+	return s.acc.Visible(ctx, userID, m)
+}
+
 // View is a machine as the API sends it.
 type View struct {
 	ID           string            `json:"id"`
@@ -226,9 +252,13 @@ type View struct {
 	Policy       json.RawMessage   `json:"policy"`
 	Preflight    json.RawMessage   `json:"preflight"`
 	Agents       []json.RawMessage `json:"agents"`
-	Proxy        json.RawMessage   `json:"proxy"`
-	Env          []string          `json:"env"`
-	CreatedAt    string            `json:"createdAt"`
+	// CLIs are the machine's other CLIs to sign in by console (#58): provider, kind "cli", label, installed, login.
+	CLIs      []json.RawMessage `json:"clis"`
+	Proxy     json.RawMessage   `json:"proxy"`
+	Env       []string          `json:"env"`
+	CreatedAt string            `json:"createdAt"`
+	// OwnerID is the person whose own machine it is: their chats, their sidebar (#57); null for an unclaimed one.
+	OwnerID *string `json:"ownerId"`
 	// Runtime is whether the machine's page opens on this hub: ready, needs_trust (an owner of its space can allow it)
 	// or blocked (docs/hub/api.md, «Trusting a machine»).
 	Runtime string `json:"runtime"`
@@ -240,6 +270,10 @@ type info struct {
 	Preflight json.RawMessage `json:"preflight,omitempty"`
 	Agents    json.RawMessage `json:"agents,omitempty"`
 	Proxy     json.RawMessage `json:"proxy,omitempty"`
+	// CLIs are the statuses of the machine's other CLIs to sign in, from its cli-logins.json (#58).
+	CLIs json.RawMessage `json:"clis,omitempty"`
+	// Probed is when the hub last asked a fresh link for the preflight and the agents' status (state.go).
+	Probed *probed `json:"probed,omitempty"`
 }
 
 // opensRuntime says whether the hub may open the machine's runtime: not when the machine's last policy refused runtime
@@ -283,11 +317,15 @@ func (s *Service) View(ctx context.Context, m store.Machine) (View, error) {
 		ID: m.ID, Name: m.Name, Hostname: m.Hostname, OS: m.OS, Arch: m.Arch, UnixUser: m.UnixUser, Profile: m.Profile, Via: m.Via,
 		Status: s.status(m), LastSeenAt: httpx.TimePtr(m.LastSeenAt), AgentVersion: m.AgentVersion, EncKey: m.EncPub,
 		Policy: nullable(in.Policy), Preflight: nullable(in.Preflight), Proxy: in.Proxy, Env: env, CreatedAt: httpx.Time(m.CreatedAt),
-		Agents: agentsView(in.Agents),
+		Agents: agentsView(in.Agents), CLIs: s.CLIs(m),
 	}
 	if m.SpaceID != "" {
 		id := m.SpaceID
 		v.SpaceID = &id
+	}
+	if m.CreatedBy != "" {
+		owner := m.CreatedBy
+		v.OwnerID = &owner
 	}
 	if v.Runtime, err = s.runtimeState(ctx, m); err != nil {
 		return View{}, err
@@ -360,7 +398,7 @@ func (s *Service) Publish(ctx context.Context, m store.Machine) {
 		s.log.Warn("machine view not built", "machine", m.ID, "error", err)
 		return
 	}
-	s.events.PublishJSON(fresh.SpaceID, "machine", map[string]any{"machine": v}, false)
+	s.events.PublishMachine(fresh.SpaceID, fresh.ID, "machine", map[string]any{"machine": v}, false)
 }
 
 // PublishJob tells the owners of the machine's space about a step of an install.
@@ -368,7 +406,7 @@ func (s *Service) PublishJob(m store.Machine, job json.RawMessage) {
 	if m.SpaceID == "" {
 		return
 	}
-	s.events.PublishJSON(m.SpaceID, "job", map[string]any{"machineId": m.ID, "job": job}, true)
+	s.events.PublishMachine(m.SpaceID, m.ID, "job", map[string]any{"machineId": m.ID, "job": job}, true)
 }
 
 // PublishLogin tells the owners about a change of an agent login.
@@ -376,7 +414,7 @@ func (s *Service) PublishLogin(m store.Machine, login json.RawMessage) {
 	if m.SpaceID == "" {
 		return
 	}
-	s.events.PublishJSON(m.SpaceID, "login", map[string]any{"machineId": m.ID, "login": login}, true)
+	s.events.PublishMachine(m.SpaceID, m.ID, "login", map[string]any{"machineId": m.ID, "login": login}, true)
 }
 
 func (s *Service) list(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
@@ -391,6 +429,9 @@ func (s *Service) list(w http.ResponseWriter, r *http.Request, p *auth.Principal
 	}
 	out := make([]View, 0, len(ms))
 	for _, m := range ms {
+		if !s.Visible(ctx, p.User.ID, m) {
+			continue
+		}
 		v, err := s.View(ctx, m)
 		if err != nil {
 			return err
@@ -405,6 +446,9 @@ func (s *Service) get(w http.ResponseWriter, r *http.Request, p *auth.Principal)
 	m, err := s.Authorize(r.Context(), p.User.ID, r.PathValue("machineId"), false)
 	if err != nil {
 		return err
+	}
+	if !s.Visible(r.Context(), p.User.ID, m) {
+		return httpx.ErrNotFound // the same answer as for a machine that does not exist
 	}
 	v, err := s.View(r.Context(), m)
 	if err != nil {
@@ -479,6 +523,12 @@ func (s *Service) revokeMachine(ctx context.Context, m store.Machine) error {
 	if _, err := s.db.S().RevokeMachine(ctx, m.ID, s.now().UTC()); err != nil {
 		return err
 	}
+	s.Revoked(m)
+	return nil
+}
+
+// Revoked is what follows a machine's revocation in the database: its link closes, and the space is told.
+func (s *Service) Revoked(m store.Machine) {
 	s.reg.Revoke(m.ID)
 	if s.revoked != nil {
 		s.revoked(m.ID)
@@ -486,7 +536,6 @@ func (s *Service) revokeMachine(ctx context.Context, m store.Machine) error {
 	if m.SpaceID != "" {
 		s.events.PublishJSON(m.SpaceID, "machineRemoved", map[string]string{"machineId": m.ID}, false)
 	}
-	return nil
 }
 
 // validRuntimePath says whether p is a path inside the machine's runtime: /m/<id> or /m/<id>/…, with an optional

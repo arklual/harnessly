@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func env(m map[string]string) func(string) (string, bool) {
@@ -68,6 +69,7 @@ func TestLoadOIDCAndCloud(t *testing.T) {
 		t.Errorf("oidc: %+v", c.OIDC)
 	}
 	base["HUB_EDITION"] = "cloud"
+	base["HUB_ORGS"], base["HUB_ACCESS_ENFORCE"], base["HUB_RESOURCE_ACCESS"] = "on", "on", "on"
 	base["HUB_LOCAL_CODE_FILE"] = "/tmp/code"
 	// The cloud runs machines of people who do not trust each other: each on an origin of its own, or not at all.
 	if _, err := Load(env(base)); err == nil || !strings.Contains(err.Error(), "HUB_RUNTIME_DOMAIN") {
@@ -107,6 +109,8 @@ func TestLoadErrors(t *testing.T) {
 		"mr source bad url":   {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_MR_SOURCE_GITLAB_URL": "git.example.com"}, "HUB_MR_SOURCE_GITLAB_URL"},
 		"machine trust":       {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_MACHINE_TRUST": "maybe"}, "HUB_MACHINE_TRUST"},
 		"oidc email trusted":  {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_OIDC_EMAIL_TRUSTED": "maybe"}, "HUB_OIDC_EMAIL_TRUSTED"},
+		"metrics listen":      {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_METRICS_LISTEN": "8042"}, "HUB_METRICS_LISTEN"},
+		"metrics on public":   {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_LISTEN": "0.0.0.0:8040", "HUB_METRICS_LISTEN": "0.0.0.0:8040"}, "HUB_METRICS_LISTEN"},
 		"missing file":        {map[string]string{"HUB_PUBLIC_URL": "http://h", "HUB_SMTP_URL_FILE": "/nonexistent/x"}, "HUB_SMTP_URL_FILE"},
 	} {
 		_, err := Load(env(tc.env))
@@ -224,7 +228,8 @@ func TestMailInTheLogIsRefusedWhereTheLogIsShared(t *testing.T) {
 
 func TestRuntimeDomainOfItsOwn(t *testing.T) {
 	load := func(hub, runtime string, extra ...string) (*Config, error) {
-		m := map[string]string{"HUB_PUBLIC_URL": hub, "HUB_RUNTIME_DOMAIN": runtime, "HUB_SMTP_URL": "smtp://mail.example.com"}
+		m := map[string]string{"HUB_PUBLIC_URL": hub, "HUB_RUNTIME_DOMAIN": runtime, "HUB_SMTP_URL": "smtp://mail.example.com",
+			"HUB_ORGS": "on", "HUB_ACCESS_ENFORCE": "on", "HUB_RESOURCE_ACCESS": "on"}
 		for i := 0; i+1 < len(extra); i += 2 {
 			m[extra[i]] = extra[i+1]
 		}
@@ -284,7 +289,8 @@ func TestRuntimeDomainOfItsOwn(t *testing.T) {
 
 func TestSitesConfig(t *testing.T) {
 	load := func(hub string, kv ...string) (*Config, error) {
-		m := map[string]string{"HUB_PUBLIC_URL": hub, "HUB_SMTP_URL": "smtp://mail.example.com"}
+		m := map[string]string{"HUB_PUBLIC_URL": hub, "HUB_SMTP_URL": "smtp://mail.example.com",
+			"HUB_ORGS": "on", "HUB_ACCESS_ENFORCE": "on", "HUB_RESOURCE_ACCESS": "on"}
 		for i := 0; i+1 < len(kv); i += 2 {
 			m[kv[i]] = kv[i+1]
 		}
@@ -594,10 +600,14 @@ func TestReplicas(t *testing.T) {
 	if err != nil || !c.Replicas || c.ReplicaAddr != "http://10.0.0.5:8040" {
 		t.Fatalf("on: %+v %v", c, err)
 	}
+	if c.ReplicaListen != "0.0.0.0:8041" {
+		t.Errorf("the replicas' listener by default: %q", c.ReplicaListen)
+	}
 	for name, m := range map[string]map[string]string{
 		"no address":   with("HUB_REPLICAS", "on", "HUB_REPLICA_SECRET", "secretsecretsecret"),
 		"short secret": with("HUB_REPLICAS", "on", "HUB_REPLICA_ADDR", "http://10.0.0.5:8040", "HUB_REPLICA_SECRET", "short"),
 		"bad value":    with("HUB_REPLICAS", "maybe"),
+		"one listener": with("HUB_REPLICAS", "on", "HUB_REPLICA_ADDR", "http://10.0.0.5:8041", "HUB_REPLICA_SECRET", "secretsecretsecret", "HUB_LISTEN", "0.0.0.0:8041"),
 	} {
 		if _, err := Load(env(m)); err == nil {
 			t.Errorf("%s: want an error", name)
@@ -659,6 +669,23 @@ func TestStore(t *testing.T) {
 	if _, err := Load(env(m)); err == nil {
 		t.Fatal("a store prefix without HUB_STORAGE=s3")
 	}
+	// A center's own bucket and keys: the hub's files stay on its disk.
+	own := map[string]string{"HUB_STORE_S3_ENDPOINT": "https://s3.ru-3.storage.selcloud.ru", "HUB_STORE_S3_REGION": "ru-3",
+		"HUB_STORE_S3_BUCKET": "acme-docs-boards", "HUB_STORE_S3_ACCESS_KEY": "ak", "HUB_STORE_S3_SECRET_KEY": "sk"}
+	for k, v := range own {
+		m[k] = v
+	}
+	if c, err = Load(env(m)); err != nil || c.StorageS3() || c.SitesS3.Endpoint != "" || c.Store.S3.Bucket != "acme-docs-boards" ||
+		c.Store.S3.Prefix != "design-blobs/" || c.Store.S3.Region != "ru-3" || c.Store.S3.SecretKey != "sk" {
+		t.Fatalf("the store's own bucket: %v %+v", err, c.Store.S3)
+	}
+	delete(m, "HUB_STORE_S3_SECRET_KEY")
+	if _, err := Load(env(m)); err == nil {
+		t.Fatal("the store's own bucket without its keys")
+	}
+	for k := range own {
+		delete(m, k)
+	}
 	m["HUB_STORAGE"], m["HUB_S3_ENDPOINT"], m["HUB_S3_BUCKET"], m["HUB_S3_ACCESS_KEY"], m["HUB_S3_SECRET_KEY"], m["HUB_S3_PREFIX"] = "s3", "http://minio:9000", "hub", "k", "s", "p/"
 	if c, err = Load(env(m)); err != nil || c.Store.S3.Bucket != "hub" || c.Store.S3.Prefix != "design-blobs/" || c.Store.S3.AccessKey != "k" {
 		t.Fatalf("the hub's bucket: %v %+v", err, c.Store.S3)
@@ -676,5 +703,146 @@ func TestStore(t *testing.T) {
 	m["HUB_STORE"] = "off"
 	if c, err = Load(env(m)); err != nil || !c.Store.Off {
 		t.Fatalf("off: %v %+v", err, c.Store)
+	}
+}
+
+func TestDesignImport(t *testing.T) {
+	m := map[string]string{"HUB_PUBLIC_URL": "http://localhost:8040", "HUB_DATA_DIR": t.TempDir()}
+	if c, err := Load(env(m)); err != nil || c.DesignImport.Mode != "" {
+		t.Fatalf("off by default: %v %+v", err, c.DesignImport)
+	}
+	m["HUB_DESIGN_IMPORT_GATEWAY"] = "apply"
+	if _, err := Load(env(m)); err == nil {
+		t.Fatal("apply without the gateway's database or a space")
+	}
+	m["HUB_DESIGN_IMPORT_GATEWAY_URL"] = "postgres://u:p@gateway/llm"
+	m["HUB_STORE_LEGACY_SPACE"] = "acme-team"
+	m["HUB_DESIGN_IMPORT_TEAMS"] = "acme=ge34, harnessly=ufpe"
+	m["HUB_DESIGN_IMPORT_MACHINES"] = "ann@example.org@vm-1=6kj6"
+	c, err := Load(env(m))
+	if err != nil || c.DesignImport.Mode != "apply" || c.DesignImport.Space != "acme-team" || c.DesignImport.Teams["harnessly"] != "ufpe" ||
+		c.DesignImport.Machines["ann@example.org@vm-1"] != "6kj6" {
+		t.Fatalf("apply: %v %+v", err, c.DesignImport)
+	}
+	m["HUB_DESIGN_IMPORT_GATEWAY"] = "yes"
+	if _, err := Load(env(m)); err == nil {
+		t.Fatal("an unknown mode")
+	}
+}
+
+func TestTunnelMemory(t *testing.T) {
+	base := map[string]string{"HUB_PUBLIC_URL": "https://hub.example.com", "HUB_SMTP_URL": "smtp://mail.example.com"}
+	c, err := Load(env(base))
+	if err != nil || c.TunnelMemory != 256<<20 {
+		t.Fatalf("default: %d %v", c.TunnelMemory, err)
+	}
+	base["HUB_TUNNEL_MEMORY_MB"] = "64"
+	if c, err = Load(env(base)); err != nil || c.TunnelMemory != 64<<20 {
+		t.Fatalf("set: %d %v", c.TunnelMemory, err)
+	}
+	for _, v := range []string{"0", "-5", "lots"} {
+		base["HUB_TUNNEL_MEMORY_MB"] = v
+		if _, err := Load(env(base)); err == nil || !strings.Contains(err.Error(), "HUB_TUNNEL_MEMORY_MB") {
+			t.Errorf("%q: %v", v, err)
+		}
+	}
+}
+
+// The cloud edition does not start unless organizations, machine access lists and document access are all on; a
+// self-hosted hub starts and says what is off.
+func TestCloudNeedsIsolation(t *testing.T) {
+	on := map[string]string{"HUB_ORGS": "on", "HUB_ACCESS_ENFORCE": "on", "HUB_RESOURCE_ACCESS": "on"}
+	load := func(edition string, change func(m map[string]string)) (*Config, error) {
+		m := map[string]string{"HUB_PUBLIC_URL": "https://hub.example.com", "HUB_SMTP_URL": "smtp://mail.example.com",
+			"HUB_RUNTIME_DOMAIN": "m.example.net", "HUB_EDITION": edition}
+		for k, v := range on {
+			m[k] = v
+		}
+		if change != nil {
+			change(m)
+		}
+		return Load(env(m))
+	}
+	if c, err := load(EditionCloud, nil); err != nil || len(c.Warnings) != 0 {
+		t.Fatalf("the cloud with all three on: %v %v", err, c)
+	}
+	for name, value := range map[string][]string{
+		"HUB_ORGS":            {"", "off"},
+		"HUB_ACCESS_ENFORCE":  {"", "off", "warn"},
+		"HUB_RESOURCE_ACCESS": {"", "off"},
+	} {
+		for _, v := range value {
+			change := func(m map[string]string) {
+				if m[name] = v; v == "" {
+					delete(m, name)
+				}
+			}
+			if _, err := load(EditionCloud, change); err == nil || !strings.Contains(err.Error(), "HUB_EDITION=cloud needs "+name+"=on") {
+				t.Errorf("the cloud with %s=%q: %v", name, v, err)
+			}
+			c, err := load(EditionSelfHosted, change)
+			if err != nil || len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], name+" is not on") {
+				t.Errorf("self-hosted with %s=%q: %v %v", name, v, err, c)
+			}
+		}
+	}
+	// a self-hosted hub with none of them starts, with a warning for each
+	c, err := load(EditionSelfHosted, func(m map[string]string) {
+		for k := range on {
+			delete(m, k)
+		}
+	})
+	if err != nil || len(c.Warnings) != 3 {
+		t.Errorf("self-hosted with none: %v %v", err, c)
+	}
+}
+
+func TestQuotas(t *testing.T) {
+	base := map[string]string{"HUB_PUBLIC_URL": "http://localhost:8040"}
+	c, err := Load(env(base))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.MaxSpaces() != DefaultMaxSpaces || c.MaxOrgs() != DefaultMaxOrgs || c.MaxServers() != DefaultMaxServers {
+		t.Errorf("defaults: %+v", c.Quotas)
+	}
+	var none *Config
+	if none.MaxSpaces() != DefaultMaxSpaces || none.MaxOrgs() != DefaultMaxOrgs || none.MaxServers() != DefaultMaxServers {
+		t.Error("a hub without a configuration has the defaults")
+	}
+	base["HUB_MAX_SPACES_PER_PERSON"], base["HUB_MAX_ORGS_PER_PERSON"], base["HUB_MAX_SERVERS_PER_SPACE"] = "3", "4", "5"
+	if c, err = Load(env(base)); err != nil || c.MaxSpaces() != 3 || c.MaxOrgs() != 4 || c.MaxServers() != 5 {
+		t.Errorf("set: %v %+v", err, c)
+	}
+	for _, name := range []string{"HUB_MAX_SPACES_PER_PERSON", "HUB_MAX_ORGS_PER_PERSON", "HUB_MAX_SERVERS_PER_SPACE"} {
+		for _, v := range []string{"0", "-1", "many"} {
+			m := map[string]string{"HUB_PUBLIC_URL": "http://localhost:8040", name: v}
+			if _, err := Load(env(m)); err == nil || !strings.Contains(err.Error(), name) {
+				t.Errorf("%s=%q: %v", name, v, err)
+			}
+		}
+	}
+}
+
+func TestHistoryDeletedKeep(t *testing.T) {
+	base := map[string]string{"HUB_PUBLIC_URL": "https://hub.example.com", "HUB_SMTP_URL": "smtp://mail.example.com"}
+	for value, want := range map[string]time.Duration{"": 30 * 24 * time.Hour, "7": 7 * 24 * time.Hour, "90": 90 * 24 * time.Hour, "0": 0} {
+		vars := map[string]string{"HUB_HISTORY_DELETED_DAYS": value}
+		for k, v := range base {
+			vars[k] = v
+		}
+		c, err := Load(env(vars))
+		if err != nil || c.HistoryDeletedKeep != want {
+			t.Errorf("HUB_HISTORY_DELETED_DAYS=%q: %v %v, want %v", value, c.HistoryDeletedKeep, err, want)
+		}
+	}
+	for _, value := range []string{"-1", "a month", "1.5", "1", "6"} {
+		vars := map[string]string{"HUB_HISTORY_DELETED_DAYS": value}
+		for k, v := range base {
+			vars[k] = v
+		}
+		if _, err := Load(env(vars)); err == nil {
+			t.Errorf("HUB_HISTORY_DELETED_DAYS=%q was taken", value)
+		}
 	}
 }

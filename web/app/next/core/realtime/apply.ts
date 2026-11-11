@@ -1,7 +1,7 @@
 // Frames into stores: the Sink of every RealtimeClient. The client has already checked seq and epoch; here every
 // frame merges by id and rev, so a replay, a resent snapshot or a snapshot after a restart changes only what is new.
 
-import { noteServerTime, pageClock } from '@/next/core/clock';
+import { machineNow, noteServerTime, pageClock } from '@/next/core/clock';
 import { noteCursor, noteLastEntry, resumeOf } from '@/next/core/realtime/cursors';
 import type { Sink } from '@/next/core/realtime/client';
 import { shownConnection } from '@/next/core/realtime/grace';
@@ -15,22 +15,44 @@ import {
   applyNow,
   applyPermission,
   applyQuestion,
+  applyPane,
   applyQueue,
   applyStep,
   applyTurn,
+  dropConversationData,
   feedStore,
   markFeedError,
   removeBackground,
   resetFeed,
   setShots,
+  setPane,
   setPictures,
 } from '@/next/stores/conversation';
+import { noteSnapshotStamp, noteStamp } from '@/next/stores/chat-state';
 import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
+import {
+  amendConversation,
+  fromLive,
+  fromSnapshot,
+  mergeConversation,
+  mergeConversationFields,
+  mergeMachineList,
+  removeConversation,
+  type Origin,
+} from '@/next/stores/conversation-merge';
 import { favoritesStore } from '@/next/stores/favorites';
 import { applyRemoteDraft, applyRemoteDrafts } from '@/next/core/drafts-cloud';
 import { defaultCwdStore, projectKey, projectsStore } from '@/next/stores/projects';
-import { machinesStore } from '@/next/stores/machines';
-import { applyMessage, applyPromptState, forgetEndedElsewhere } from '@/next/stores/messages';
+import { machineOrderStore, machinesStore } from '@/next/stores/machines';
+import {
+  applyMessage,
+  applyPromptState,
+  convMessagesStore,
+  forgetEndedElsewhere,
+  isTerminal,
+  messagesStore,
+  returnToQueue,
+} from '@/next/stores/messages';
 import { touchConversation } from '@/next/stores/cache';
 import type {
   ConvChannel,
@@ -60,11 +82,56 @@ function owns(machine: MachineId, conv: ConvId): boolean {
   return !feed || feed.machineId === machine;
 }
 
-function putConversation(machine: MachineId, c: Conversation): void {
+/** The epoch the machine's revs count in now: what its welcome said. */
+const epochOf = (machine: MachineId): string | null => machinesStore.get(machine)?.epoch ?? null;
+
+function putConversation(machine: MachineId, c: Conversation, from: Origin): void {
   if (!owns(machine, c.id)) return;
   // The channel names the machine, not the record: a record that claims another one is stored as this machine's.
   const own = c.machineId === machine ? c : { ...c, machineId: machine };
-  conversationsStore.patch(c.id, (have) => (have && have.rev >= own.rev ? have : own));
+  mergeConversation(own, from);
+}
+
+/** The fleet has loaded and no longer lists the machine: it was disabled or removed, nothing of it can answer. */
+const goneFromFleet = (machine: MachineId): boolean => {
+  const order = machineOrderStore.get();
+  return order !== null && !order.includes(machine);
+};
+
+/**
+ * GitHub #33. The same runtime data enrolled again under a new machine id: the browser still holds its chats under
+ * the old id, and `owns` keeps the new machine out of them, so they wait for a machine that is never coming back.
+ * The new machine takes such a chat over only when the old one is gone from the fleet and the record is the same
+ * chat (made at the same moment in the same folder). An id that merely collides — the other machine still listed, or
+ * a different chat behind the same id — stays with its owner.
+ *
+ * The cached feed goes (the new machine's snapshot draws it again). The chat's messages move with it; one the runtime
+ * never confirmed is not sent again by itself: it goes back over the field as not sent, and Повторить sends it to the
+ * new machine — the person's word, not a replay to another identity.
+ */
+function adoptStray(machine: MachineId, c: Conversation): void {
+  const record = conversationsStore.get(c.id);
+  const feed = feedStore.get(c.id);
+  const was = record?.machineId ?? feed?.machineId;
+  if (!was || was === machine || !goneFromFleet(was)) return;
+  if (feed && feed.machineId !== was) return;
+  if (!record) {
+    // Only a drawing of the old machine's feed, nothing to prove it is this chat: the drawing goes, its messages stay.
+    dropConversationData(c.id);
+    return;
+  }
+  if (record.createdAt !== c.createdAt || record.cwd !== c.cwd) return;
+  const at = machineNow(machine);
+  for (const id of convMessagesStore.get(c.id) ?? []) {
+    const m = messagesStore.get(id);
+    if (!m || m.machineId !== was || m.conversationId !== c.id) continue;
+    messagesStore.set(id, { ...m, machineId: machine });
+    // A draft stays a draft and a failure keeps its reason; one on its way (or waiting to go) stops and waits.
+    if (m.rev === 0 && !isTerminal(m.state) && m.state.k !== 'failed' && m.state.k !== 'draft')
+      returnToQueue(id, at);
+  }
+  dropConversationData(c.id);
+  removeConversation(c.id);
 }
 
 const ownRecord = (machine: MachineId, id: ConvId): boolean =>
@@ -88,20 +155,20 @@ export function applyMachineEvent(machine: MachineId, e: MachineEvent): void {
 export function applyConvsEvent(machine: MachineId, e: ConvsEvent): void {
   switch (e.type) {
     case 'conversation_upsert':
-      putConversation(machine, e.conv);
+      putConversation(machine, e.conv, fromLive(epochOf(machine)));
       return;
     case 'conversation_state':
       if (!ownRecord(machine, e.id)) return;
-      conversationsStore.patch(e.id, (c) => (c && c.rev < e.rev ? { ...c, state: e.state, rev: e.rev } : c));
+      mergeConversationFields(e.id, e.rev, fromLive(epochOf(machine)), () => ({ state: e.state }));
       return;
     case 'conversation_seen':
       if (!ownRecord(machine, e.id)) return;
-      conversationsStore.patch(e.id, (c) =>
-        c && c.rev < e.rev ? { ...c, seenAt: Math.max(c.seenAt, e.seenAt), rev: e.rev } : c,
-      );
+      mergeConversationFields(e.id, e.rev, fromLive(epochOf(machine)), (c) => ({
+        seenAt: Math.max(c.seenAt, e.seenAt),
+      }));
       return;
     case 'conversation_removed':
-      if (ownRecord(machine, e.id)) conversationsStore.delete(e.id);
+      if (ownRecord(machine, e.id)) removeConversation(e.id);
       return;
     case 'project_upsert':
       projectsStore.set(projectKey(machine, e.project.id), { ...e.project, machineId: machine });
@@ -124,8 +191,7 @@ export function applyConvEvent(machine: MachineId, conv: ConvId, e: ConvEvent): 
       applyTurn(conv, e.turn);
       return;
     case 'quota_exhausted':
-      conversationsStore.patch(conv, (c) => {
-        if (!c) return c;
+      amendConversation(conv, (c) => {
         const before = c.terminalFailure;
         if (
           before?.kind === e.failure.kind &&
@@ -171,6 +237,9 @@ export function applyConvEvent(machine: MachineId, conv: ConvId, e: ConvEvent): 
       return;
     case 'queue_changed':
       applyQueue(conv, e.queue);
+      // The agent state of the chat's own channel: a stamp of a runtime that is gone says nothing of this one.
+      if (e.agent) noteStamp(conv, e.agent, e.agent.epoch === epochOf(machine));
+      if (e.pane) applyPane(conv, e.pane);
       return;
     case 'prompt_state':
       applyPromptState(conv, machine, e.clientId, e.state, e.rev);
@@ -219,17 +288,14 @@ export const storeSink: Sink = {
       return;
     }
     if (s.ch === 'convs') {
-      // What the browser kept gives way to the machine's own list whatever revs it carried (a runtime that started over).
-      if (convsCachedStore.has(machine)) {
-        for (const c of [...conversationsStore.values()])
-          if (c.machineId === machine) conversationsStore.delete(c.id);
-        convsCachedStore.delete(machine);
-      }
-      const ids = new Set(s.data.conversations.map((c) => c.id));
-      for (const c of [...conversationsStore.values()]) {
-        if (c.machineId === machine && !ids.has(c.id)) conversationsStore.delete(c.id);
-      }
-      for (const c of s.data.conversations) putConversation(machine, c);
+      // What the browser kept and what the copy drew give way to the machine's own list by the rule of the merge,
+      // whatever revs they carried; the chats the machine no longer names go after its own are in.
+      const from = fromSnapshot(epochOf(machine));
+      mergeMachineList(machine, s.data.conversations, (c) => {
+        adoptStray(machine, c);
+        putConversation(machine, c, from);
+      });
+      convsCachedStore.delete(machine);
       const projectIds = new Set(s.data.projects.map((p) => p.id));
       for (const p of [...projectsStore.values()]) {
         if (p.machineId === machine && !projectIds.has(p.id)) projectsStore.delete(projectKey(machine, p.id));
@@ -245,7 +311,11 @@ export const storeSink: Sink = {
     }
     const conv = convOf(s.ch);
     if (!owns(machine, conv)) return;
+    // Before the feed: what it draws of a live turn goes by the state the snapshot was taken at.
+    noteSnapshotStamp(conv, s.data.agent, s.data.agent?.epoch === epochOf(machine));
     applyConvSnapshot(conv, machine, s.mode, s.data, pageClock().now());
+    // The machine's own snapshot says whether its runtime gathers the pane's data; the cluster's copy says nothing.
+    setPane(conv, s.data.pane);
     for (const m of s.data.messages) applyMessage(machine, m);
     forgetEndedElsewhere(conv, machine, new Set(s.data.messages.map((m) => m.clientId)));
     const last = [...s.data.entries].reverse().find((e) => !e.id.startsWith('live:'));

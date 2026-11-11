@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/appmcp"
 	"github.com/ly-solutions/harnessly/internal/heavy"
 	"github.com/ly-solutions/harnessly/internal/panel"
 )
@@ -216,12 +217,16 @@ func (c *cli) run(args []string) error {
 		return c.apiGuide()
 	case "design":
 		return c.design(rest)
+	case "migrate", "migration":
+		return c.migrate(rest)
 	case "doctor":
 		return c.doctor(rest)
 	case "hook":
 		return c.hook(rest)
 	case "upgrade":
 		return c.upgrade(rest)
+	case "fleet":
+		return c.fleet(rest)
 	case "notify":
 		return c.notify(rest)
 	case "selftest":
@@ -234,6 +239,8 @@ func (c *cli) run(args []string) error {
 		return c.widget(rest)
 	case "peers", "peer":
 		return c.peers(rest)
+	case "memory":
+		return c.memory(rest)
 	case "secret", "secrets":
 		return c.secret(rest)
 	case "supervise":
@@ -260,6 +267,10 @@ func (c *cli) run(args []string) error {
 		return c.page(rest)
 	case "docs", "doc":
 		return c.docs(rest)
+	case "logs", "log", "journal":
+		return c.logs(rest)
+	case appmcp.Command:
+		return c.appMCP(rest)
 	}
 	return usageErr("unknown command %q", cmd)
 }

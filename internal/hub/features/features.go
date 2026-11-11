@@ -35,10 +35,18 @@ const (
 	// SecretsVault is the hub's safe: the machines of the organization keep their secrets on the hub's server
 	// (HUB_SECRETS_VAULT_*, docs/safe.md).
 	SecretsVault = "secrets.vault"
+	// Efficiency is the «Эффективность» screen's figures: GET /api/orgs/{org}/efficiency/summary (HRN-972).
+	Efficiency = "efficiency"
+	// ChatResume is continuing a chat on another machine of the person while the one it ran on is off, from the resume
+	// snapshot its machine left in the hub's store after each turn (HRN-1040, docs/hub/resume.md).
+	ChatResume = "chat.resume"
+	// MachineSeats shows the machines of one server (one hostname in a tenant, a Linux user per person) as one server
+	// with the people's seats in it; the server's load and hardware are counted once (HRN-1047).
+	MachineSeats = "machine.seats"
 )
 
 // Known are the flag names in the order they are shown.
-var Known = []string{UIHX, Env, Catalog, MachineResources, OrgEvents, UIHXLive, RuntimeFleet, SecretsVault}
+var Known = []string{UIHX, Env, Catalog, MachineResources, OrgEvents, UIHXLive, RuntimeFleet, SecretsVault, Efficiency, ChatResume, MachineSeats}
 
 // IsKnown says that name is a flag of the hub.
 func IsKnown(name string) bool { return slices.Contains(Known, name) }

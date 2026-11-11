@@ -31,20 +31,30 @@ type Machine struct {
 	TeamID string
 	// DisabledAt is when an admin switched the machine off (its link closed, its key kept); nil while it is on.
 	DisabledAt *time.Time
+	// ConnectedBy is who connected the machine when it was handed to somebody else since; "" — CreatedBy did.
+	ConnectedBy string
 }
 
-const machineCols = `id, space_id, name, hostname, os, arch, unix_user, profile, via, key_pub, enc_pub, agent_version, created_by, created_at, last_seen_at, revoked_at, info, team_id, disabled_at`
+// Connector is who connected the machine: whether it is trusted on the hub's origin is theirs to answer for.
+func (m Machine) Connector() string {
+	if m.ConnectedBy != "" {
+		return m.ConnectedBy
+	}
+	return m.CreatedBy
+}
+
+const machineCols = `id, space_id, name, hostname, os, arch, unix_user, profile, via, key_pub, enc_pub, agent_version, created_by, created_at, last_seen_at, revoked_at, info, team_id, disabled_at, connected_by`
 
 func scanMachine(row interface{ Scan(...any) error }) (Machine, error) {
 	var m Machine
-	var space, createdBy, team sql.NullString
+	var space, createdBy, team, connectedBy sql.NullString
 	var created int64
 	var seen, revoked, disabled sql.NullInt64
 	if err := row.Scan(&m.ID, &space, &m.Name, &m.Hostname, &m.OS, &m.Arch, &m.UnixUser, &m.Profile, &m.Via, &m.KeyPub, &m.EncPub,
-		&m.AgentVersion, &createdBy, &created, &seen, &revoked, &m.Info, &team, &disabled); err != nil {
+		&m.AgentVersion, &createdBy, &created, &seen, &revoked, &m.Info, &team, &disabled, &connectedBy); err != nil {
 		return Machine{}, err
 	}
-	m.SpaceID, m.CreatedBy, m.TeamID = space.String, createdBy.String, team.String
+	m.SpaceID, m.CreatedBy, m.TeamID, m.ConnectedBy = space.String, createdBy.String, team.String, connectedBy.String
 	m.CreatedAt, m.LastSeenAt, m.RevokedAt, m.DisabledAt = fromMs(created), fromNullMs(seen), fromNullMs(revoked), fromNullMs(disabled)
 	return m, nil
 }
@@ -59,9 +69,9 @@ func (s Store) CreateMachine(ctx context.Context, m *Machine) error {
 	if m.Info == "" {
 		m.Info = "{}"
 	}
-	_, err := s.q.Exec(ctx, `INSERT INTO machines (`+machineCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err := s.q.Exec(ctx, `INSERT INTO machines (`+machineCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		m.ID, nullStr(m.SpaceID), m.Name, m.Hostname, m.OS, m.Arch, m.UnixUser, m.Profile, m.Via, m.KeyPub, m.EncPub,
-		m.AgentVersion, nullStr(m.CreatedBy), Ms(m.CreatedAt), nullMs(m.LastSeenAt), nullMs(m.RevokedAt), m.Info, nullStr(m.TeamID), nullMs(m.DisabledAt))
+		m.AgentVersion, nullStr(m.CreatedBy), Ms(m.CreatedAt), nullMs(m.LastSeenAt), nullMs(m.RevokedAt), m.Info, nullStr(m.TeamID), nullMs(m.DisabledAt), nullStr(m.ConnectedBy))
 	return err
 }
 
@@ -154,6 +164,14 @@ func (s Store) ClaimMachine(ctx context.Context, id, spaceID, userID string) (bo
 	return n > 0, nil
 }
 
+// SetMachineOwner makes a person the machine's own one: its chats are theirs from now on, its id and key stay (#57).
+// Who connected it is kept: the machine stays as trusted as it was.
+func (s Store) SetMachineOwner(ctx context.Context, id, userID string) error {
+	_, err := s.q.Exec(ctx, `UPDATE machines SET connected_by = COALESCE(connected_by, created_by), created_by = ?
+		WHERE id = ? AND revoked_at IS NULL`, userID, id)
+	return err
+}
+
 func (s Store) RenameMachine(ctx context.Context, id, name string) error {
 	_, err := s.q.Exec(ctx, `UPDATE machines SET name = ? WHERE id = ?`, name, id)
 	return err
@@ -170,6 +188,19 @@ func (s Store) UpdateMachineHello(ctx context.Context, m Machine) error {
 	_, err := s.q.Exec(ctx, `UPDATE machines SET hostname = ?, os = ?, arch = ?, unix_user = ?, agent_version = ? WHERE id = ?`,
 		m.Hostname, m.OS, m.Arch, m.UnixUser, m.AgentVersion, m.ID)
 	return err
+}
+
+// RekeyMachine gives a machine that registered again its new keys and what it said of itself, under the id it had;
+// false when the machine is removed or switched off.
+func (s Store) RekeyMachine(ctx context.Context, m Machine) (bool, error) {
+	res, err := s.q.Exec(ctx, `UPDATE machines SET hostname = ?, os = ?, arch = ?, unix_user = ?, profile = ?, via = ?, key_pub = ?, enc_pub = ?, agent_version = ?
+		WHERE id = ? AND revoked_at IS NULL AND disabled_at IS NULL`,
+		m.Hostname, m.OS, m.Arch, m.UnixUser, m.Profile, m.Via, m.KeyPub, m.EncPub, m.AgentVersion, m.ID)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
 }
 
 func (s Store) UpdateMachineInfo(ctx context.Context, id, info string) error {
@@ -193,6 +224,27 @@ func (s Store) RevokeMachine(ctx context.Context, id string, at time.Time) (bool
 		return false, nil
 	}
 	return true, s.DeleteMachineSessions(ctx, id)
+}
+
+// RevokeMachinesOf revokes the machines of a space that the person registered: the machine is theirs, and a space they
+// are no longer in sends it nothing and takes nothing from it. It returns the machines it revoked, as they were. Call
+// it in a transaction.
+func (s Store) RevokeMachinesOf(ctx context.Context, spaceID, userID string, at time.Time) ([]Machine, error) {
+	ms, err := s.MachinesByUser(ctx, spaceID, userID)
+	if err != nil {
+		return nil, err
+	}
+	out := ms[:0]
+	for _, m := range ms {
+		ok, err := s.RevokeMachine(ctx, m.ID, at)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, m)
+		}
+	}
+	return out, nil
 }
 
 // RegCode is a one-time machine registration code (only its hash is kept).

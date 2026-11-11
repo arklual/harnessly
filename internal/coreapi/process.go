@@ -1,6 +1,7 @@
 package coreapi
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/locale"
 	"github.com/ly-solutions/harnessly/internal/status"
+	"github.com/ly-solutions/harnessly/internal/typist"
 )
 
 // ErrResumeLine: the resume line could not be built (a stored id that is no session id, a launcher not written yet);
@@ -104,11 +106,20 @@ func (c *Config) Resume(found FoundTab) (string, error) {
 		}
 		time.Sleep(timings.ShellReady)
 	}
-	if pane := c.Panes.PanePID(t.SessionName); pane > 0 && agent.Running(pane) {
-		return "running", nil
-	}
-	if safe, _ := c.Panes.CheckTerminalProcess(t.SessionName); !safe {
-		return "busy-shell", nil
+	// A shell still starting (its rc files run programs of their own) or the stopped agent still on its way out holds
+	// the terminal for a moment: it is looked at again for a while before the resume gives up as busy-shell.
+	settle := time.Now().Add(timings.ShellSettle)
+	for {
+		if pane := c.Panes.PanePID(t.SessionName); pane > 0 && agent.Running(pane) {
+			return "running", nil
+		}
+		if safe, _ := c.Panes.CheckTerminalProcess(t.SessionName); safe {
+			break
+		}
+		if !time.Now().Before(settle) {
+			return "busy-shell", nil
+		}
+		time.Sleep(timings.ShellPoll)
 	}
 	var launch *agents.Launch
 	if c.LaunchOf != nil {
@@ -118,7 +129,7 @@ func (c *Config) Resume(found FoundTab) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrResumeLine, err)
 	}
-	if err := c.Panes.SendKeys(t.SessionName, line); err != nil {
+	if err := typist.Write(context.Background(), c.Panes, t.SessionName, func(context.Context) error { return c.Panes.SendKeys(t.SessionName, line) }); err != nil {
 		return "", err
 	}
 	c.Keeper.MarkAgentLaunch(t.ID, false)

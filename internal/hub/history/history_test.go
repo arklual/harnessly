@@ -154,8 +154,23 @@ func TestAChatPageIsTheMachinesOwnShape(t *testing.T) {
 		t.Errorf("entries %d", len(page.Entries))
 	}
 	older, _ := Read(ctx, db, "u-sergey", "tab-a", []string{"m-1"}, *page.BeforeTurnID, 33)
-	if got := ids(t, older.Turns); len(got) != 7 || got[6] != "c:t06#0" || older.BeforeTurnID != nil {
-		t.Errorf("the older page %v %v", got, older.BeforeTurnID)
+	// HRN-879: a page without the walk's mark does not make the chat whole: its oldest page still offers more, and
+	// past it the page is empty and says the copy is not complete, for the page to ask the machine.
+	if got := ids(t, older.Turns); len(got) != 7 || got[6] != "c:t06#0" || older.Complete ||
+		older.BeforeTurnID == nil || *older.BeforeTurnID != "c:t00#0" {
+		t.Errorf("the older page %v %v %v", got, older.BeforeTurnID, older.Complete)
+	}
+	if past, _ := Read(ctx, db, "u-sergey", "tab-a", []string{"m-1"}, "c:t00#0", 33); len(past.Turns) != 0 || past.BeforeTurnID != nil || past.Complete {
+		t.Errorf("past the copy %d %v %v", len(past.Turns), past.BeforeTurnID, past.Complete)
+	}
+	// The walk reaches the first turn: the chat is whole, its oldest page ends there.
+	if err := ApplyBackfill(ctx, db, mine, hubproto.HistoryBackfill{Ch: "conv:tab-a", Events: []json.RawMessage{
+		j(map[string]any{"type": "feed_reset", "turns": turns, "entries": entries, "beforeTurnId": nil, "history": map[string]any{"from": ""}}),
+	}}, now); err != nil {
+		t.Fatal(err)
+	}
+	if whole, _ := Read(ctx, db, "u-sergey", "tab-a", []string{"m-1"}, *page.BeforeTurnID, 33); !whole.Complete || whole.BeforeTurnID != nil {
+		t.Errorf("the whole chat %v %v", whole.BeforeTurnID, whole.Complete)
 	}
 	_, steps, err := TurnEntries(ctx, db, "u-sergey", "tab-a", "c:t00#0", []string{"m-1"})
 	if err != nil || len(steps) != 3 {
@@ -247,5 +262,43 @@ func TestAFrameForAChannelThatIsNotAChatIsRefused(t *testing.T) {
 	}
 	if _, err := ApplyFrame(ctx, db, mine, hubproto.HistoryEvents{Ch: "convs", FromSeq: 1}, now); err != ErrBadFrame {
 		t.Errorf("no epoch: %v", err)
+	}
+}
+
+func TestListVersionMovesWithEveryChangeOfTheList(t *testing.T) {
+	ctx, db := context.Background(), openDB(t)
+	version := func(user string) string {
+		t.Helper()
+		v, err := ListVersion(ctx, db, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	empty := version("u-sergey")
+	seen := map[string]bool{empty: true}
+	// Every step happens within the same millisecond: the time alone would not tell them apart.
+	steps := []hubproto.HistoryEvents{
+		live("convs", 1, upsert("tab-a", 1, 10)),
+		live("convs", 2, upsert("tab-b", 1, 20)),
+		live("convs", 3, j(map[string]any{"type": "conversation_state", "id": "tab-b", "rev": 2, "state": map[string]any{"k": "running"}})),
+		live("convs", 4, j(map[string]any{"type": "conversation_removed", "id": "tab-a"})),
+		live("convs", 5, upsert("tab-a", 2, 10)),
+	}
+	for i, f := range steps {
+		if _, err := ApplyFrame(ctx, db, mine, f, now); err != nil {
+			t.Fatal(err)
+		}
+		v := version("u-sergey")
+		if seen[v] {
+			t.Errorf("step %d: the version %s was seen before", i, v)
+		}
+		seen[v] = true
+		if again := version("u-sergey"); again != v {
+			t.Errorf("step %d: the version moved without a change: %s, %s", i, v, again)
+		}
+	}
+	if got := version("u-roma"); got != empty {
+		t.Errorf("another person's version moved: %s", got)
 	}
 }

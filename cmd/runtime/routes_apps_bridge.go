@@ -17,6 +17,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
+	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
 // The calls of an app's views that reach the machine. The page's bridge (web/app/next/features/apps) takes a view's
@@ -94,11 +95,19 @@ func bridgeRefused(err error) (int, any) {
 		if be.SignIn != nil {
 			return status, map[string]any{"error": be.Code, "message": be.Message, "signIn": be.SignIn}
 		}
-		return status, map[string]string{"error": be.Code, "message": be.Message}
+		body := map[string]string{"error": be.Code, "message": be.Message}
+		if be.Hint != "" {
+			body["hint"] = be.Hint
+		}
+		return status, body
 	case errors.Is(err, apps.ErrNotInstalled):
 		return http.StatusNotFound, map[string]string{"error": "not-found"}
-	case errors.Is(err, apps.ErrUnknownMethod), errors.Is(err, apps.ErrStorageArgs):
-		return http.StatusBadRequest, map[string]string{"error": apps.CodeInvalidParams}
+	case errors.Is(err, apps.ErrUnknownMethod):
+		return http.StatusBadRequest, map[string]string{"error": apps.CodeInvalidParams, "message": "no such method"}
+	case errors.Is(err, apps.ErrStorageArgs):
+		// The view's author reads this in the app's log: a bare code said nothing of what to change.
+		return http.StatusBadRequest, map[string]string{"error": apps.CodeInvalidParams,
+			"message": "bad storage arguments: scope is install, user, chat, space or doc; key is 1–256 characters"}
 	case errors.As(err, &conflict):
 		return http.StatusConflict, map[string]any{"error": apps.CodeConflict, "message": "the key changed since it was read", "version": conflict.Current}
 	case errors.Is(err, apps.ErrQuota):
@@ -129,6 +138,7 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 				return
 			}
 			status, out := handle(r.Context(), b)
+			journalBridgeCall(r.Context(), views, b, status, out)
 			secretJSON(w, status, out)
 		}
 	}
@@ -156,7 +166,7 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 
 	// open issues the session of a view the page mounts: the app has to be installed and the view has to be one for the
 	// target. The reply is the address to open on the view server.
-	open := session(func(_ context.Context, b bridgeBody) (int, any) {
+	open := session(func(ctx context.Context, b bridgeBody) (int, any) {
 		// The agent's own widget: no package, the chat's widget names it, and only its files are served.
 		if b.App == apps.WidgetsApp {
 			if b.Target != apps.TargetChat || b.Conversation == "" || views.Widgets == nil {
@@ -205,9 +215,18 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		if b.Conversation != "" && !apps.ValidOwner(b.Conversation) {
 			return refused(apps.ErrStorageArgs)
 		}
-		// An app gets a chat only where the person turned it on there: the server is the check, not the page.
+		// An app gets a chat only where the person turned it on there: the server is the check, not the page. Opening its
+		// window in the pane of the chat is the person turning it on (HRN-1025): the same command as the toggle, so the
+		// agent hears of the app the same way. An app that waits for the person's consent is not among the installed (reg.Get).
 		if b.Conversation != "" {
-			if rec, ok := chats.record(b.Conversation); !ok || !slices.Contains(rec.Apps, b.App) {
+			rec, ok := chats.record(b.Conversation)
+			on := ok && slices.Contains(rec.Apps, b.App)
+			if ok && !on && b.Target == apps.TargetPane {
+				res := chats.do(ctx, wire.ConversationAppsCmd{OpID: "open-apps-" + strconv.FormatInt(time.Now().UnixNano(), 36),
+					ID: b.Conversation, Apps: append(slices.Clone(rec.Apps), b.App)})
+				on = res.R == wire.ResultAccepted
+			}
+			if !on {
 				return http.StatusForbidden, map[string]string{"error": "not-on", "message": "the app is not turned on in this chat"}
 			}
 		}
@@ -258,7 +277,9 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		switch scope {
 		case apps.ScopeChat:
 			if sess.Conversation == "" {
-				return refused(apps.ErrStorageArgs)
+				// A view with no chat (the app's own tab, a slot) has no chat area: say so, and where to keep it instead.
+				return refused(&apps.BridgeError{Code: apps.CodeInvalidParams,
+					Message: "this view is in no chat, so it has no chat storage: use hl.storage.user, or check hl.context.chat first"})
 			}
 			owner = sess.Conversation
 		case apps.ScopeDoc:
@@ -695,6 +716,20 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 }
 
 // revealApp is the values of an app's secrets by their names; one with no value is left out.
+// withClientCert puts the app's own client certificate (network.clientCert) on srv when the manifest names one for its
+// host; the secret is read from the safe here and goes no further than the call's TLS.
+func withClientCert(store *secrets.Store, app string, m apps.Manifest, srv apps.MCPServer) (apps.MCPServer, error) {
+	cert, err := apps.ClientCertFor(m, srv, func(name string) (string, error) {
+		v, err := store.RevealApp(app, []string{name})
+		return v[name], err
+	})
+	if err != nil {
+		return srv, err
+	}
+	srv.ClientCert = cert
+	return srv, nil
+}
+
 func revealApp(store *secrets.Store, app string, names []string) map[string]string {
 	out := map[string]string{}
 	for _, n := range names {
@@ -709,6 +744,25 @@ func revealApp(store *secrets.Store, app string, names []string) map[string]stri
 // connection with that connection's grant, any other with the app's secrets the machine fills into its headers (the
 // page never holds one). A server whose secret has no value is not called: the app waits for it.
 func callAppTool(ctx context.Context, d deps, reg *apps.Registry, appID, tool string, args map[string]any) (json.RawMessage, error) {
+	out, err := callAppToolRaw(ctx, d, reg, appID, tool, args)
+	if err != nil {
+		// The author reads a backend's refusal in `harnessly app logs` (HRN-920): the tool, the code and the short reason,
+		// never the arguments or the answer's body.
+		reg.LogEventOnce(appID, "", apps.ViewLogMCP, "tools.call "+clip(tool, 80)+" — "+toolFailure(err))
+	}
+	return out, err
+}
+
+// toolFailure is the code and the short detail of a failed backend call, in one line.
+func toolFailure(err error) string {
+	var be *apps.BridgeError
+	if errors.As(err, &be) {
+		return clip(strings.TrimSpace(be.Code+": "+be.Message+" "+be.Detail), 300)
+	}
+	return clip(err.Error(), 300)
+}
+
+func callAppToolRaw(ctx context.Context, d deps, reg *apps.Registry, appID, tool string, args map[string]any) (json.RawMessage, error) {
 	pkg, err := reg.Package(appID)
 	if err != nil {
 		return nil, err
@@ -717,16 +771,50 @@ func callAppTool(ctx context.Context, d deps, reg *apps.Registry, appID, tool st
 	if err != nil {
 		return nil, err
 	}
-	if decl := pkg.MCP[server]; decl.Connection != "" {
-		return callConnectionTool(ctx, mcpFor(d), reg.ConnectionGranted(appID, decl.Connection), decl, name, args)
+	return appServerDo(ctx, d, reg, appID, server, toolOp(name, args))
+}
+
+// mcpOp is one request to an app's server once the host signed it: a tools/call, a tools/list.
+type mcpOp func(ctx context.Context, srv apps.MCPServer) (json.RawMessage, error)
+
+func toolOp(tool string, args map[string]any) mcpOp {
+	return func(ctx context.Context, srv apps.MCPServer) (json.RawMessage, error) {
+		return apps.CallTool(ctx, srv, tool, args)
 	}
-	decl := pkg.MCP[server]
+}
+
+func listOp(ctx context.Context, srv apps.MCPServer) (json.RawMessage, error) {
+	tools, err := apps.ListTools(ctx, srv)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(tools)
+}
+
+// appServerDo sends op to a server of an app's package from the machine, signed the way the server asks: through the
+// person's connection with that connection's grant, with the app's secrets the machine fills into its headers, with
+// the person's sign-in to the server, or with the platform's token.
+func appServerDo(ctx context.Context, d deps, reg *apps.Registry, appID, server string, op mcpOp) (json.RawMessage, error) {
+	pkg, err := reg.Package(appID)
+	if err != nil {
+		return nil, err
+	}
+	decl, ok := pkg.MCP[server]
+	if !ok {
+		return nil, &apps.BridgeError{Code: apps.CodePolicyBlocked, Message: "the app has no MCP server " + server}
+	}
+	if decl.Connection != "" {
+		return connectionDo(ctx, mcpFor(d), reg.ConnectionGranted(appID, decl.Connection), decl, op)
+	}
 	srv, missing := decl.Filled(revealApp(safeFor(d).store.Local, appID, decl.Secrets()))
 	if len(missing) > 0 {
 		return nil, &apps.BridgeError{Code: apps.CodeHostUnavailable, Message: apps.ToolRefused, Detail: "the app waits for a secret"}
 	}
-	if decl.Auth != nil && decl.Auth.Type == apps.AuthOAuth {
-		return callAppOAuthTool(ctx, mcpFor(d), appID, server, decl, srv, name, args)
+	if srv, err = withClientCert(safeFor(d).store.Local, appID, *pkg.Manifest, srv); err != nil {
+		return nil, err
 	}
-	return callWithAppToken(ctx, appTokensOf(d), appID, server, decl, srv, name, args)
+	if decl.Auth != nil && decl.Auth.Type == apps.AuthOAuth {
+		return appOAuthDo(ctx, mcpFor(d), appID, server, srv, op)
+	}
+	return withAppTokenDo(ctx, appTokensOf(d), appID, server, decl, srv, op)
 }

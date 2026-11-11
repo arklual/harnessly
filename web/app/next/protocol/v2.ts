@@ -36,6 +36,7 @@ export const FEATURES = [
   'auto-continue',
   'made',
   'agent-browser',
+  'snapshot-after',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
@@ -240,6 +241,7 @@ export const PAUSE_REASONS = [
   'agent-gone',
   'limited',
   'needs-target',
+  'resume-blocked',
 ] as const;
 export type PauseReason = (typeof PAUSE_REASONS)[number];
 export const GATE_KINDS = ['question', 'permission', 'plan'] as const;
@@ -347,6 +349,7 @@ export const OPS = [
   'favorites.place',
   'goal',
   'conversation.retitle',
+  'conversation.summarize',
   'draft.set',
   'queue.move',
   'terminal.stop',
@@ -419,6 +422,9 @@ export interface Machine {
   health?: MachineHealth;
   /** Only from a hub that serves the fleet (runtime.fleet): the organization the machine belongs to. */
   orgName?: string;
+  /** From a hub that serves the fleet: false for a machine the person reaches only as an administrator (#57). Its
+   *  chats stay out of the person's list; it opens when picked. Absent: the person's own. */
+  mine?: boolean;
 }
 /** Level is the worst of issues; issues are worst first, then disk, mem, cpu, and empty when ok. */
 export interface MachineHealth {
@@ -1176,11 +1182,17 @@ export interface LegacyTab {
 }
 /** The tab of the right pane a chip or a link opens in (GET /api/v2/conversations/{id}/open): a tracker task, a
  *  GitLab merge request or commit, a published document or board, any other site in the browser. */
-export const OPEN_TABS = ['task', 'gitlab', 'artifacts', 'browser'] as const;
+export const OPEN_TABS = ['task', 'gitlab', 'artifacts', 'browser', 'link'] as const;
+/** Why a `link` answer opens nothing: the connection's sign-in was refused (`connect`), or the provider cannot be
+ *  shown inside a page (`embed`). The target is then the original address. */
+export const OPEN_REASONS = ['connect', 'embed'] as const;
+export type OpenReason = (typeof OPEN_REASONS)[number];
 export type OpenTab = (typeof OPEN_TABS)[number];
 export interface OpenTarget {
   tab: OpenTab;
   target: string;
+  /** Only on the `link` tab: what the person has to do instead. */
+  reason?: OpenReason;
   /** Present when the ref fits several places (`!12` in two projects): the best first, which is tab and target. */
   choices?: OpenChoice[];
 }
@@ -1328,6 +1340,7 @@ export interface Conversation {
   pendingModel?: PendingModel; // a model change that waits for the agent; absent when none does
   modelLog?: ModelSwitch[]; // the changes applied, oldest first (the last 20); absent when there were none
   terminalStop?: TerminalStop; // the terminal was stopped and the agent is not up again; absent otherwise
+  notSavedSince?: number; // since when the runtime fails to write the chat to its disk (ms); absent while it is saved
   terminalFailure?: TerminalFailure; // the last turn cannot be retried on this target; the person chooses another
   rewinds?: RewindMark[]; // the rewinds to an earlier message, oldest first (the last 10); absent when there were none
   origin?: Origin; // the conversation this one was forked or handed off from; absent for one started anew
@@ -1717,6 +1730,40 @@ export interface Picture {
   id: string;
   text: string;
 }
+/**
+ * What the tools of the right pane read of a conversation, gathered by its runtime from the read of the transcript
+ * that makes the feed (README 71). On a snapshot it is whole: the links newest first, the newest items oldest first.
+ * On `queue_changed` it is what a read added: `items` go after the ones held, `links` (when sent) take the place of
+ * the list held, and `reset` puts both in the place of everything held. `count` moves whenever the chat did.
+ */
+export interface Pane {
+  count: number;
+  reset?: boolean;
+  links?: PaneLink[];
+  items?: PaneItem[];
+}
+/** A link of the agent's answers; `kind` as the pane names links (artifact, mr, issue, web…), open-ended. */
+export interface PaneLink {
+  url: string;
+  label: string | null;
+  at: Ms;
+  count: number;
+  kind: string;
+}
+/** A line of the transcript with only what a tool of the pane reads; `k` is open-ended, an unknown one is left out. */
+export interface PaneItem {
+  id: string;
+  k: string;
+  at: Ms;
+  tool?: string;
+  use?: string;
+  path?: string;
+  text?: string;
+  cwd?: string;
+  files?: string[];
+  images?: string[];
+  peer?: { to: string; text: string };
+}
 export interface Now {
   turnId: TurnId;
   thought: string | null;
@@ -1792,6 +1839,18 @@ export interface ConvSnapshot {
   shots?: Shot[]; // newest first, at most 30; absent when none
   pictures?: Picture[]; // named in the messages, the latest last, at most 60; absent when none
   now: Now | null;
+  agent?: AgentStamp; // the agent state as the snapshot was taken; absent from a runtime that does not stamp it
+  pane?: Pane; // what the right pane reads of the chat; absent from a runtime that does not gather it
+}
+/**
+ * A conversation's agent state with its version, as the conversation's own channel carries it. `rev` is the record's
+ * revision the state stands at (the one the convs channel names for the same change) and `epoch` the runtime's:
+ * within an epoch the higher rev is the later state, whichever channel brought it.
+ */
+export interface AgentStamp {
+  state: AgentState;
+  rev: number;
+  epoch: string;
 }
 // The snapshot invariant: the hub subscribes the channel before it takes the snapshot, so nothing is lost between
 // them. The page drops events with seq ≤ snapshot.seq, and applies every event idempotently by id and rev.
@@ -1837,7 +1896,9 @@ export type ConvEvent =
   | { type: 'turn_finished'; turn: Turn }
   | { type: 'turn_failed'; turn: Turn }
   | { type: 'quota_exhausted'; failure: TerminalFailure }
-  | { type: 'queue_changed'; queue: Queue }
+  // agent: the agent state that changed with it (the channel has no event of its own for the state)
+  // pane: what a read of the transcript added for the right pane (it has no event of its own either)
+  | { type: 'queue_changed'; queue: Queue; agent?: AgentStamp; pane?: Pane }
   | { type: 'prompt_state'; clientId: ClientId; state: MessageState; rev: number }
   | { type: 'message_upsert'; message: Message }
   | { type: 'background_upsert'; task: BackgroundTask }
@@ -1872,7 +1933,12 @@ export type Connection =
   | { k: 'connecting'; attempt: number }
   | { k: 'live'; since: Ms }
   | { k: 'stale'; since: Ms }
-  | { k: 'offline'; retryAt: Ms; cause: 'network' | 'machine-unreachable' | 'unauthorized' | 'proto' };
+  | {
+      k: 'offline';
+      retryAt: Ms;
+      /** paused: the page closed the socket itself (a machine it does not look at, in a hidden tab). */
+      cause: 'network' | 'machine-unreachable' | 'unauthorized' | 'proto' | 'paused';
+    };
 
 // ---- commands: POST /api/v2/cmd/<op>
 
@@ -1913,6 +1979,8 @@ export interface CommandBodies {
   } & ({ projectId: string } | { cwd: string });
   'conversation.rename': OpBody & { id: ConvId; title: string };
   'conversation.retitle': OpBody & { id: ConvId };
+  /** A few lines on what the agent did in the last turn, from the cheap model; they come on the record as its recap. */
+  'conversation.summarize': OpBody & { id: ConvId; turnId: TurnId };
   'conversation.pin': OpBody & { id: ConvId; pinned: boolean };
   'conversation.apps': OpBody & { id: ConvId; apps: string[] };
   'conversation.test': OpBody & { id: ConvId; test: boolean };
@@ -2022,7 +2090,11 @@ export type CentralState = (typeof CENTRAL_STATES)[number];
 export interface CentralList {
   /** false: the copy is off for this person (nothing is stored, nothing is served). */
   enabled: boolean;
+  /** The person's own machines: only their chats join the person's list (#57). */
   machines: { id: MachineId; name: string; state: CentralState }[];
+  /** The machines the person reaches as an administrator: named and stated, never in the person's list (#57; absent
+   *  from an older gateway). */
+  others?: { id: MachineId; name: string; state: CentralState }[];
   conversations: Conversation[];
   /** The chats continued on another machine: the source is held and the target goes on (absent from an older gateway). */
   moved?: CentralMove[];
@@ -2069,6 +2141,9 @@ export interface CentralChat extends TurnsPage {
   machine: CentralState;
   machineId: MachineId;
   conversation: Conversation;
+  /** HRN-879: the copy holds the chat back to its first turn; false: older turns may still be only on the machine.
+   *  Absent from an older gateway or hub. */
+  complete?: boolean;
 }
 export interface EntriesPage {
   turnId: TurnId;
@@ -2649,6 +2724,7 @@ const openChoice: Decoder<OpenChoice> = object({
 const openTarget: Decoder<OpenTarget> = object(
   { tab: oneOf(OPEN_TABS), target: id },
   {
+    reason: oneOf(OPEN_REASONS),
     choices: (v, p) => {
       const choices = array(openChoice)(v, p);
       return choices.length >= 2 ? choices : fail(p, 'fewer than 2 choices');
@@ -2823,6 +2899,7 @@ const conversation: Decoder<Conversation> = object(
     bgAgents: int,
     bgWait,
     terminalStop,
+    notSavedSince: ms,
     terminalFailure,
     rewinds: array(rewindMark),
     origin,
@@ -3067,6 +3144,24 @@ const backgroundTask: Decoder<BackgroundTask> = object(
 );
 const shot: Decoder<Shot> = object({ id, name: str, at: ms }, { agent: str });
 const picture: Decoder<Picture> = object({ id, text: str });
+const paneLink: Decoder<PaneLink> = object({ url: id, label: nullable(str), at: ms, count: int, kind: id });
+const paneItem: Decoder<PaneItem> = object(
+  { id, k: id, at: ms },
+  {
+    tool: str,
+    use: str,
+    path: str,
+    text: str,
+    cwd: str,
+    files: array(str),
+    images: array(str),
+    peer: object({ to: str, text: str }),
+  },
+);
+const pane: Decoder<Pane> = object(
+  { count: int },
+  { reset: bool, links: array(paneLink), items: array(paneItem) },
+);
 const nowShape = {
   turnId,
   thought: nullable(str),
@@ -3095,6 +3190,7 @@ const convsSnapshot: Decoder<ConvsSnapshot> = object(
   },
   { favorites, drafts: array(draft) },
 );
+const agentStamp: Decoder<AgentStamp> = object({ state: agentState, rev: seq, epoch: id });
 const convSnapshot: Decoder<ConvSnapshot> = object(
   {
     turns: array(turn),
@@ -3107,7 +3203,7 @@ const convSnapshot: Decoder<ConvSnapshot> = object(
     background: array(backgroundTask),
     now: nullable(now),
   },
-  { shots: array(shot), pictures: array(picture) },
+  { shots: array(shot), pictures: array(picture), agent: agentStamp, pane },
 );
 
 const finishedTurn: Decoder<Turn> = (v, p) => {
@@ -3165,7 +3261,9 @@ const machineEvent: Decoder<MachineEvent> = variants('type', machineEventKinds, 
   machine_status: { health: machineHealth },
 });
 const convsEvent: Decoder<ConvsEvent> = variants('type', convsEventKinds);
-const convEvent: Decoder<ConvEvent> = variants('type', convEventKinds);
+const convEvent: Decoder<ConvEvent> = variants('type', convEventKinds, undefined, {
+  queue_changed: { agent: agentStamp, pane },
+});
 
 const subShape = object(
   { f: constant('sub'), ch: channel },
@@ -3278,6 +3376,7 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   ),
   'conversation.rename': object({ opId: id, id: convId, title: str }),
   'conversation.retitle': object({ opId: id, id: convId }),
+  'conversation.summarize': object({ opId: id, id: convId, turnId }),
   'conversation.pin': object({ opId: id, id: convId, pinned: bool }),
   'conversation.apps': object({ opId: id, id: convId, apps: array(id) }),
   'conversation.test': object({ opId: id, id: convId, test: bool }),
@@ -3402,16 +3501,22 @@ const centralList: Decoder<CentralList> = object(
     machines: array(object({ id, name: str, state: centralState })),
     conversations: array(conversation),
   },
-  { moved: array(object({ machineId: id, convId, toMachineId: id, toConvId: convId })) },
+  {
+    moved: array(object({ machineId: id, convId, toMachineId: id, toConvId: convId })),
+    others: array(object({ id, name: str, state: centralState })),
+  },
 );
-const centralChat: Decoder<CentralChat> = object({
-  machine: centralState,
-  machineId: id,
-  conversation,
-  turns: array(turn),
-  entries: array(entry),
-  beforeTurnId: nullable(turnId),
-});
+const centralChat: Decoder<CentralChat> = object(
+  {
+    machine: centralState,
+    machineId: id,
+    conversation,
+    turns: array(turn),
+    entries: array(entry),
+    beforeTurnId: nullable(turnId),
+  },
+  { complete: bool },
+);
 
 const profileProject: Decoder<ProfileProject> = object({
   id,

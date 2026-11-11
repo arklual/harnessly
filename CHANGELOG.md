@@ -8,6 +8,113 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The machine's own projects and favorites go into its person's sidebar on the hub by the move (HRN-883, kind
+  `sidebar`, `POST /store/migration/v1/sidebar`): merged as the page merges a machine, without the page open; the
+  journal counts it verified once the sidebar lists the machine. A hub with its history off keeps it skipped
+  (`MIG-NOT-KEPT`) and is asked again each pass.
+- A runtime under a hub with a store moves by itself what an older version kept only on its disk (HRN-883,
+  `docs/migrations/0001-data-to-hub.md`): the pictures of its chats, the files its agents handed over (found by their
+  records in the transcripts, read at most 32 MB/s) and the handoff notes go into the store by sha256, each checked
+  there after the upload. The journal is kept on the disk (`<data>/migrations/`) and in the hub; a restart goes on
+  where it stopped, nothing on the disk is deleted. A failed upload is tried again by itself; a file that cannot be
+  read waits for `harnessly migrate retry|skip`. `harnessly migrate status|retry|skip|verify [--json]` read and steer
+  it; `RUNTIME_DATA_MOVE=off` turns it off.
+- The hub keeps the journal of the move of the machines' own data into its store (HRN-883, `docs/migrations`): one row
+  per machine × kind × object with its state, error code and attempts (migration 0034). A machine reports with its
+  store session (`POST /store/migration/v1/report`); a person who may open the machine reads how far it is and asks to
+  retry or skip the failed objects (`/api/machines/<id>/migration`, `…/retry`, `…/skip`). A verified upload becomes its
+  person's in the hub, as one the page put there. `hub doctor` lists every machine's move and, for each failed code,
+  its cause and fix from `docs/migrations/0001-data-to-hub.md`, which the binary carries (`harnessly docs`, self-host).
+  The capability `migration` says the hub has the journal.
+
+### Fixed
+
+- The hub says its release instead of `dev`: the image of a merge request, promoted to the release without a rebuild, carries `dev-<commit>`, and `HUB_VERSION` (the Helm chart sets it from the image's tag) names the release.
+- A space owner's sidebar no longer merges the chats of every machine of the space: the list, the search and the page's
+  first machine are the person's own machines; an administered machine is named under `others` and shows its own list
+  only when picked. `POST /api/machines/{id}/owner` hands a machine registered by an admin to the member it is for,
+  with its copied chats (#57, HRN-890).
+- A link of a connection or of the documents provider opens natively before the remote browser is considered: an issue
+  in the task tab through its own connection (two trackers with one key on different hosts no longer mix; the key keeps
+  its case and hyphens), a wiki page in a safe reader, a document or board by the provider's embed address. A
+  documents adapter may declare the new `resolve` capability to tell documents from boards; one without it behaves as
+  before. A refused sign-in shows a "Connect" action and an unembeddable provider "Open original link", never a
+  silently started Chrome. Click, context menu and `harnessly open` agree (GitHub #60, HRN-890).
+- The home screen's machine setup card takes clicks again: it sat in the greeting, which lets the pointer through to
+  the composer, and inherited that, so its stages, «Подробнее», «Повторить» and the safe step did nothing. The card and
+  the into-project chip take the pointer while shown; a card fading out lets it through again. A browser test presses
+  each with the mouse (GitHub #59, HRN-890).
+- Personal settings (`/api/v2/me`, `/api/v2/me/settings`) are kept by the hub per signed-in user, with their own
+  revision and the account's e-mail and name; they were forwarded to one runtime's single settings file, so users who
+  shared a runtime overwrote each other's settings, including the main machine. The hub answers them on every route
+  (the fleet, the workspace, a machine's own address), also with the machines off, and refuses a main machine the user
+  may not open. A runtime's old settings file is not copied into any account; a runtime on its own is unchanged
+  (GitHub #61, HRN-890).
+- The agent asks the runtime for its chat list again (after 30 s, doubling up to 5 min) while none came: a runtime
+  too busy to make the list in its budget answered nothing, and the backfill to the cluster waited for the next link
+  — chats stayed not caught up for an hour and more on a loaded machine (HRN-879).
+- A chat whose backfill a busy runtime cut (a page not given) goes on from where it stopped a minute later, the wait
+  doubling up to 15 min, while the link stays; it waited for the next link (HRN-879).
+- The chats the cluster holds whole without the steps of every turn (`v2.start.steps`, the cluster's migration 0054) are
+  walked again from their steps cursor with all the steps, after the other walks; their pages carry `steps.from` and
+  move only that cursor (HRN-879).
+- The hub's store waits out a bucket busy with the same blob (409 OperationAborted, «a conflicting conditional
+  operation is currently in progress»: two machines putting the same file at once) and finds the blob there or puts it
+  again; it answered 500, and the machine's sync of that file failed (HRN-878).
+- A chat opened on a machine that is on, whose chats the cluster keeps, is drawn from the cluster's copy, and the
+  machine's channel is asked after it from the copy's newest entry (a snapshot "after"), not for its whole tail; past
+  3 s without the copy it is asked as before. The copy's newest page is asked once for the feed and the channel (HRN-879).
+  The snapshot after an entry carries every turn from that entry's own on, as it is now, so the turn's state (running or
+  idle) reaches the page whatever the cursor; only a runtime that says so (feature `snapshot-after`) is asked that way.
+- A chat backfilled to the cluster brings the steps of every turn, not only of its newest three: a walk reads pages
+  of 20 turns with their steps (`…/turns?steps=all`). A folded turn the copy holds fewer steps of than the turn counts
+  (chats backfilled before) is asked from the machine when it is there; it opened with its answer only (HRN-879).
+- The agent gives a page of a long chat 90 s to come whole from the runtime (it was 15 s: the first page of a chat with a
+  transcript of tens of megabytes could be cut there, and its backfill stopped on it); a cut answer is logged as
+  cut, not as «runtime answered 200» (HRN-879).
+- A chat's backfill to the cluster goes on from its cursor after the runtime restarts: a page asked before a turn
+  older than the tail the runtime holds now reads the transcript back to that turn; it answered 404, and the chat's
+  backfill stopped there for good (HRN-879).
+- The runtime's read back to an old backfill cursor builds the chat's feed again only when what it read has doubled,
+  not after each 4 MB of the transcript: a walk deep into a transcript of 100 MB was quadratic and held the chat's
+  actor for minutes (HRN-879).
+
+### Added
+
+- A person's Claude profile syncs through the hub's store (HRN-883, `RUNTIME_PROFILE_SYNC=hub`, `docs/hub/store.md`):
+  one room per person (`profile-<user id>`, or design-sync's room bound to the user id by `HUB_STORE_PROFILE_ROOMS`), sealed on the machine
+  with the room key the hub's safe keeps; design-sync's key is taken over from its identity once. Secrets never go in:
+  `.gitconfig`, glab's config, the `RUNTIME_SECRET_CONFIG_DIRS` folders and the settings' token-like environment
+  variables stay on the machine; `RUNTIME_PROFILE_LOCAL_KEYS` keeps more settings keys local, `RUNTIME_PROFILE_STATE_DIR`
+  names the sync's state folder. The runtime installs the plugins the settings enable, as design-sync's profile agents did.
+- Your Claude Code memory can follow you to all your machines (opt-in: `HUB_MEMORY_SYNC=on` on the hub,
+  `RUNTIME_MEMORY_SYNC_URL` on the runtime). Only the notes of a project's `memory/` folder sync, under the project's
+  git remote, and only between machines of the same person. A Claude conversation syncs its project before it starts.
+  A note changed on two machines keeps both versions. `harnessly memory [sync]` shows the last sync and retries it
+  (docs/hub/memory-sync.md, HRN-890).
+- Other CLIs of a machine sign in from the hub's page like the agents do in the console (GitHub #58): the machine
+  describes them in `cli-logins.json` of the agent's data folder (or `AGENT_CLI_LOGINS_FILE`) with an id, a label, a
+  fixed login command, a status command and a timeout; an extension pack writes the file, the core and the hub need no
+  change. The agent reports them as `clis` next to the agents, «Агенты» lists them under «Входы в CLI», and the sign-in
+  runs only in the console with `BROWSER=echo`, so the CLI prints its address and its loopback callback comes back
+  through the protected console (single use, its owner only). The hub starts a CLI only by an id the machine reported,
+  for a space owner (HRN-890).
+
+- The search over the chats, the sidebar's projects and favorites, and the turns a rewind left behind open from the
+  cluster's and the hub's copy, with the machine off too: the hub serves `…/history/search`, `…/history/sidebar` (one
+  document per person, written on its revision) and `…/history/conversations/<id>/rewinds/<n>/turns`, as the gateway
+  does. A rewind's live `feed_reset` marks the turns it left behind, so the copy's feed no longer shows them; an undone
+  rewind brings them back (HRN-879).
+- The hub keeps the messages written to a machine that is off, like the cluster's gateway (`…/offline-prompts`): they
+  outlive the tab, show on the person's other devices, and the hub hands each one to the machine as the page's own send
+  command once it is back, in order and once per opId (HRN-879).
+- A message written to a machine that is off waits in the cluster's gateway too, as the very send command the page
+  sends the machine: it outlives the tab, shows on the person's other devices and goes by itself when the machine is
+  back; the machine takes one opId once, so the agent gets it once whoever comes first. A hub without the gateway's
+  queue keeps the page's own outbox, as before (HRN-879).
+- A tool's whole output is in the cluster's and the hub's copy: the agent reads it from the runtime apart from the
+  stream (up to 1 MiB) for every tool it sees cut, pages keep carrying its first 4 KB, and «show all» reads it from
+  `…/history/conversations/<id>/entries/<entry>/output` — with the machine off too (HRN-879).
 - Heavy checks share the machine: launchers named `go`, `vitest`, `playwright`, `tsc`, `eslint`, `npx`, `npm` and `pnpm` on the agents'
   `PATH` run builds, tests, type checks and linters through `harnessly heavy`, which gives them one of the machine's
   few slots (by its cores), runs them gently and, when the machine stays busy, tells the agent to go on without the check
@@ -246,6 +353,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- `HUB_ORGS` is `off` or `on` (HRN-1107): the value `shadow` (instance administrators only) is gone, and a hub that
+  still has it in its environment stops at start and says which values to set. Every variable the hub reads is in one
+  registry (`internal/hub/config/flags.go`) with the area that owns it; a temporary switch carries the day it is due to
+  be removed, and the tests fail on a variable that is read and not registered.
+- The agent's Chrome is held to rules (HRN-774): it goes out only through an egress proxy shared with the pane's live
+  browser, which refuses private networks, link-local and the machine's own addresses (by the address a name resolves
+  to) and on `localhost` opens only the machine's dev servers, never the runtime's port; `file:`, `chrome:`,
+  `javascript:` and `data:` pages are refused. It closes after 3 minutes idle by default and keeps session cookies
+  across, runs at most 3 per machine (`RUNTIME_BROWSER_MAX_HOSTS`) with 8 tabs each (`RUNTIME_BROWSER_MAX_TABS`, also
+  the renderer bound) under `nice 10`, downloads into its profile up to 100 MiB a file
+  (`RUNTIME_BROWSER_DOWNLOAD_LIMIT`), is replaced after an update (build in `Host.hello`) and closed by
+  `RUNTIME_BROWSER=off`. See `docs/configuration.md`.
 - A runtime that listens beyond loopback and has no password and no `INIT_PASSWORD` makes a one-time initial password at
   start and prints it once (`Initial password: …`), so the first visitor of a public host can no longer choose the
   password. `RUNTIME_GENERATE_INIT_PASSWORD=1|0` forces it on or off; a runtime on `127.0.0.1` behaves as before.
@@ -264,6 +383,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A fresh device opening `/agents/` while the home machine's runtime hangs (its agent keeping the link) no longer stays
+  blank for up to 30 s: the hub waits on that machine's page settings at most 2 s and not again for 30 s, the person's
+  other machine that is on answers for them meanwhile, and the page draws the machines without waiting for its
+  `me` past 3 s (HRN-879).
+- A chat opens whole while its machine is starting, hung or switched off: the feed, older turns and a turn's steps are
+  read from the hub's (the cluster's) copy first, not only once the machine is called offline; the machine answers
+  only for what the copy does not have yet. A chat the copy does not hold back to its first turn says so (`complete`),
+  so its oldest page asks the machine for the rest instead of ending the feed early (HRN-879).
 - A restart no longer loses the runtime's `RUNTIME_*` settings (HRN-914). `install.sh` keeps the `RUNTIME_*` variables
   it was given in `~/.config/harnessly/env` (before, only the first start, which inherited them from the installer's
   shell, had them) and passes them to the launchd job; the hub machine's installer keeps the lines added to

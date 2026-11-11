@@ -9,6 +9,9 @@ export type Provider = 'claude' | 'codex' | 'gemini';
 
 export type SpaceRef = { id: string; slug: string; name: string; role: Role };
 export type Space = SpaceRef & { createdAt: string; onboardingStep: OnboardingStep };
+/** An app installed for a space, as the hub's store has it (HRN-898); `path` is its page at the hub, none without a
+ * view for the app target. */
+export type SpaceApp = { id: string; name: string; version: string; targets: string[]; path?: string };
 
 export type Policy = {
   terminal: boolean;
@@ -73,6 +76,15 @@ export type AgentStatus = {
   access: ProviderCheck | null;
 };
 
+/** Another CLI of the machine signed in from here (#58): described on the machine, reported by its agent. */
+export type CLIStatus = {
+  provider: string;
+  kind: 'cli';
+  label: string;
+  installed: boolean;
+  login: 'logged_in' | 'logged_out' | 'unknown';
+};
+
 export type ProxyScope = 'all' | 'claude' | 'codex';
 export type ProxyEntry = { scheme: 'http' | 'https' | 'socks5'; host: string; bridge: string | null };
 export type ProxySummary = { all: ProxyEntry | null; claude: ProxyEntry | null; codex: ProxyEntry | null };
@@ -95,6 +107,8 @@ export type Machine = {
   policy: Policy | null;
   preflight: PreflightReport | null;
   agents: AgentStatus[];
+  /** Absent from hubs before #58. */
+  clis?: CLIStatus[];
   proxy: ProxySummary;
   env: string[];
   createdAt: string;
@@ -117,7 +131,8 @@ export type LoginState =
   'starting' | 'url' | 'waiting' | 'verifying' | 'done' | 'failed' | 'expired' | 'cancelled';
 export type Login = {
   id: string;
-  provider: Provider;
+  /** An agent, or the id of one of the machine's CLIs. */
+  provider: Provider | (string & {});
   method: 'link' | 'console';
   state: LoginState;
   url: string | null;
@@ -126,7 +141,7 @@ export type Login = {
   consoleUrl: string | null;
   expiresAt: number | null;
   error: string | null;
-  status: AgentStatus | null;
+  status: AgentStatus | CLIStatus | null;
 };
 
 export type KeyCheck = {

@@ -587,3 +587,47 @@ func TestSessionIDsOfThePaneClaude(t *testing.T) {
 		t.Fatalf("no Claude: %v", got)
 	}
 }
+
+// The live hook of the apps runs on UserPromptSubmit only, after the status hook (HRN-975).
+func TestHookSettingsWithTheAppsLiveHook(t *testing.T) {
+	c := HookSettingsConfig{StatusHook: "/h/s.sh", Statusline: "/h/l.sh", AppsLiveHook: "'/bin/harnessly' hook app-context --live"}
+	var got struct {
+		Hooks map[string][]struct {
+			Hooks []struct {
+				Command string
+				Timeout int
+			}
+		}
+	}
+	if err := json.Unmarshal(HookSettings(c), &got); err != nil {
+		t.Fatal(err)
+	}
+	prompt := got.Hooks["UserPromptSubmit"][0].Hooks
+	if len(prompt) != 2 || prompt[1].Command != c.AppsLiveHook || prompt[1].Timeout != AppsLiveHookTimeout {
+		t.Fatalf("%+v", prompt)
+	}
+	for _, event := range []string{"SessionStart", "Stop", "Notification"} {
+		if hooks := got.Hooks[event][0].Hooks; len(hooks) != 1 {
+			t.Fatalf("%s: %+v", event, hooks)
+		}
+	}
+}
+
+// The status hook runs as one program when the runtime names it, with the script behind it for a CLI that is gone.
+func TestHookSettingsWithTheStatusProgram(t *testing.T) {
+	c := HookSettingsConfig{StatusHook: "/h/s.sh", Statusline: "/h/l.sh", StatusCLI: "'/bin/harnessly' hook status"}
+	var got struct {
+		Hooks map[string][]struct {
+			Hooks []struct {
+				Command string
+			}
+		}
+	}
+	if err := json.Unmarshal(HookSettings(c), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := `'/bin/harnessly' hook status stop 2>/dev/null || sh "/h/s.sh" stop`
+	if hooks := got.Hooks["Stop"][0].Hooks; len(hooks) != 1 || hooks[0].Command != want {
+		t.Fatalf("%+v", hooks)
+	}
+}

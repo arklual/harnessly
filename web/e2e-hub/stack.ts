@@ -48,6 +48,8 @@ export const CELLS: Record<CellName, Cell> = {
       HUB_EDITION: 'cloud',
       HUB_SIGNUP: 'open',
       HUB_ORGS: 'on',
+      HUB_ACCESS_ENFORCE: 'on',
+      HUB_RESOURCE_ACCESS: 'on',
       HUB_FEATURES_DEFAULT: 'ui.hx',
       HUB_RUNTIME_DOMAIN: 'run.test',
       HUB_ALLOW_SAME_SITE_RUNTIME: '0',
@@ -88,7 +90,7 @@ export const CELLS: Record<CellName, Cell> = {
     signup: 'open',
     env: () => ({
       HUB_SIGNUP: 'open',
-      HUB_ORGS: 'shadow',
+      HUB_ORGS: 'off',
       HUB_FEATURES_DEFAULT: 'ui.hx',
       HUB_MACHINE_TRUST: 'on',
     }),
@@ -104,7 +106,18 @@ export interface Stack {
   /** The newest sign-in code the hub wrote to its log for this address. */
   emailCode: (email: string) => string;
   /** Registers the machine with a one-time code (the owner asked the hub for it in the browser's session) and runs it. */
-  registerMachine: (o: { code: string; name: string }) => Promise<{ machineId: string; basePath: string }>;
+  registerMachine: (o: {
+    code: string;
+    name: string;
+    /** Lays out the machine's data folder before its runtime starts: an older install's files (move.spec.ts). */
+    seed?: (dataDir: string) => void;
+    /** The runtime's settings beyond the common ones. */
+    runtimeEnv?: Record<string, string>;
+  }) => Promise<{ machineId: string; basePath: string; dataDir: string }>;
+  /** Switches the machine off: its agent and runtime go, the hub and its copy stay (HRN-879). */
+  stopMachine: () => Promise<void>;
+  /** Freezes the machine's runtime (SIGSTOP) or lets it go on: a machine whose agent is on but answers nothing. */
+  hangRuntime: (hung: boolean) => void;
   stop: () => Promise<void>;
 }
 
@@ -121,18 +134,35 @@ async function waitFor(url: string, ms: number) {
   }
 }
 
-function build(out: string, pkg: string) {
-  execFileSync('go', ['build', '-o', out, pkg], {
+// The hub is built with the runtime's page (tag webui): it serves the fleet's workspace at /agents/, the page that
+// opens with every machine off (internal/hub/proxy/workspace.go).
+function build(out: string, pkg: string, tags = '') {
+  execFileSync('go', ['build', ...(tags ? ['-tags', tags] : []), '-o', out, pkg], {
     cwd: repo,
     stdio: 'inherit',
     env: { ...process.env, CGO_ENABLED: '0', GOFLAGS: '-mod=readonly' },
   });
 }
 
-export async function startStack(name: CellName): Promise<Stack> {
+export async function startStack(name: CellName, extraEnv: Record<string, string> = {}): Promise<Stack> {
   const cell = CELLS[name];
   const root = mkdtempSync(join(tmpdir(), `hub-journey-${name}-`));
   const procs: ChildProcess[] = [];
+  const machineProcs: ChildProcess[] = [];
+  // The runtime's tmux server outlives the runtime (its agents' panes): it is let go by its socket, in its own dir.
+  const machineTmux: { dir: string; socket: string }[] = [];
+  const tmuxSocket = (port: number) => `hs-journey-${process.pid}-${port}`;
+  const killMachineTmux = () => {
+    for (const t of machineTmux.splice(0))
+      try {
+        execFileSync('tmux', ['-L', t.socket, 'kill-server'], {
+          stdio: 'ignore',
+          env: { ...process.env, TMUX_TMPDIR: t.dir },
+        });
+      } catch {
+        /* gone */
+      }
+  };
   const spawnLogged = (cmd: string, args: string[], env: Record<string, string>, log: string) => {
     const fd = openSync(log, 'a');
     const p = spawn(cmd, args, { env, stdio: ['ignore', fd, fd], detached: true });
@@ -150,7 +180,7 @@ export async function startStack(name: CellName): Promise<Stack> {
     ] as const)
       copyFileSync(join(process.env.E2E_BIN_DIR, n), dst);
   } else {
-    build(hubBin, './cmd/hub');
+    build(hubBin, './cmd/hub', 'webui');
     build(agentBin, './cmd/agent');
     build(runtimeBin, './cmd/runtime');
   }
@@ -190,6 +220,7 @@ export async function startStack(name: CellName): Promise<Stack> {
     // The sign-in codes are read from the hub's log; the cloud edition refuses that without this.
     HUB_MAIL_LOG: 'allow',
     ...cell.env({ oidc }),
+    ...extraEnv,
   };
   if (process.env.E2E_DATABASE_URL) hubEnv.HUB_DATABASE_URL = process.env.E2E_DATABASE_URL;
   spawnLogged(hubBin, [], hubEnv, logs.hub);
@@ -216,7 +247,7 @@ export async function startStack(name: CellName): Promise<Stack> {
   };
 
   // 3. the machine: registered with a code, then the runtime and the agent
-  const registerMachine: Stack['registerMachine'] = async ({ code, name: machineName }) => {
+  const registerMachine: Stack['registerMachine'] = async ({ code, name: machineName, seed, runtimeEnv }) => {
     const direct = hub;
     const home = join(root, 'machine');
     const work = join(home, 'work');
@@ -228,6 +259,11 @@ export async function startStack(name: CellName): Promise<Stack> {
       copyFileSync(join(repo, 'web', 'e2e', 'fixtures', f), join(home, 'bin', f));
       chmodSync(join(home, 'bin', f), 0o755);
     }
+    // The runtime looks for the agent CLIs along the PATH the person's login shell builds, not along its own. A
+    // system profile that sets PATH anew (Debian's /etc/profile does) drops the stand's bin, and every chat then ends
+    // with «agent-not-installed»: the profile of the machine's home puts it back, as a person's own profile would.
+    for (const f of ['.profile', '.zprofile'])
+      writeFileSync(join(home, f), 'export PATH="$HOME/bin:$PATH"\n');
     writeFileSync(join(work, 'README.md'), '# demo project\n');
     const menv: Record<string, string> = {
       PATH: `${join(home, 'bin')}:/usr/local/bin:/usr/bin:/bin`,
@@ -263,27 +299,52 @@ export async function startStack(name: CellName): Promise<Stack> {
       machineId: string;
       runtimeBasePath: string;
     };
+    const dataDir = join(home, '.harnessly');
+    seed?.(dataDir);
     const [rt, ag] = [await freePort(), await freePort()];
-    spawnLogged(
-      runtimeBin,
-      [],
-      {
-        ...menv,
-        RUNTIME_GATE_LISTEN: `127.0.0.1:${rt}`,
-        RUNTIME_GATE_UPSTREAM: '',
-        RUNTIME_APP_BASE_PATH: mf.runtimeBasePath,
-        RUNTIME_HUB_URL: direct,
-        RUNTIME_PREVIEW_LISTEN: 'off',
-        RUNTIME_WORKSPACE_DIR: work,
-        RUNTIME_WEB_DIR: resolve(repo, 'web', 'dist'),
-        RUNTIME_CLAUDE_LAUNCHER: join(home, 'bin', 'claude'),
-        RUNTIME_LOCALE: 'en',
-        RUNTIME_TMUX_SOCKET: `hs-journey-${process.pid}-${rt}`,
-      },
-      logs.runtime,
+    machineTmux.push({ dir: tmux, socket: tmuxSocket(rt) });
+    machineProcs.push(
+      spawnLogged(
+        runtimeBin,
+        [],
+        {
+          ...menv,
+          RUNTIME_GATE_LISTEN: `127.0.0.1:${rt}`,
+          RUNTIME_GATE_UPSTREAM: '',
+          RUNTIME_APP_BASE_PATH: mf.runtimeBasePath,
+          RUNTIME_HUB_URL: direct,
+          RUNTIME_PREVIEW_LISTEN: 'off',
+          RUNTIME_WORKSPACE_DIR: work,
+          RUNTIME_WEB_DIR: resolve(repo, 'web', 'dist'),
+          RUNTIME_CLAUDE_LAUNCHER: join(home, 'bin', 'claude'),
+          RUNTIME_LOCALE: 'en',
+          RUNTIME_TMUX_SOCKET: tmuxSocket(rt),
+          ...runtimeEnv,
+        },
+        logs.runtime,
+      ),
     );
-    spawnLogged(agentBin, [], { ...menv, AGENT_PORT: String(ag), RUNTIME_PORT: String(rt) }, logs.agent);
-    return { machineId: mf.machineId, basePath: mf.runtimeBasePath };
+    machineProcs.push(
+      spawnLogged(agentBin, [], { ...menv, AGENT_PORT: String(ag), RUNTIME_PORT: String(rt) }, logs.agent),
+    );
+    return { machineId: mf.machineId, basePath: mf.runtimeBasePath, dataDir };
+  };
+
+  const hangRuntime = (hung: boolean) => {
+    const runtime = machineProcs[0];
+    if (runtime?.pid) process.kill(-runtime.pid, hung ? 'SIGSTOP' : 'SIGCONT');
+  };
+
+  const stopMachine = async () => {
+    for (const p of machineProcs.splice(0))
+      if (p.pid)
+        try {
+          process.kill(-p.pid, 'SIGKILL');
+        } catch {
+          /* gone */
+        }
+    killMachineTmux();
+    await new Promise((r) => setTimeout(r, 500));
   };
 
   const stop = async () => {
@@ -307,6 +368,7 @@ export async function startStack(name: CellName): Promise<Stack> {
     } catch {
       /* none */
     }
+    killMachineTmux();
     // The logs stay for the CI artifacts (E2E_KEEP=1, or E2E_LOGS_DIR to copy them out).
     if (process.env.E2E_LOGS_DIR) {
       mkdirSync(process.env.E2E_LOGS_DIR, { recursive: true });
@@ -319,5 +381,5 @@ export async function startStack(name: CellName): Promise<Stack> {
     }
     if (!process.env.E2E_KEEP) rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   };
-  return { cell, hub, root, oidc, logs, emailCode, registerMachine, stop };
+  return { cell, hub, root, oidc, logs, emailCode, registerMachine, stopMachine, hangRuntime, stop };
 }

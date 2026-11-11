@@ -46,6 +46,7 @@ it stays with the previous runtime.
 | `AGENT_RUNTIME_PEERS` | `<runtime base>/api/peers` | the runtime's inbox and directory of messages between machines ([hub/peers.md](hub/peers.md)) |
 | `AGENT_HUB_PEERS` | — | `on` lets an observe link (`AGENT_HUB_OBSERVE_FILE`) carry messages between machines; a hub's own machine follows the policy's `peers` |
 | `AGENT_HUB_DESIGN` | — | `on` lets an observe link keep the access to the machine's designs: the snapshot, the guest tokens and tunnels to the guest read of a shared design only ([hub/design-access.md](hub/design-access.md)) |
+| `AGENT_HUB_HISTORY` | — | `on` lets an observe link hand the machine's chats to the hub as well, beside the cluster's own copy ([hub/history.md](hub/history.md)) |
 | `AGENT_WORK_DIR` | `$RUNTIME_WORKSPACE_DIR`, else the home | the folder the agent's sign-in and status commands run in |
 
 Registered with a hub (`harnessly-agent register`), the agent dials it instead of a cluster: `AGENT_CLUSTER_URL` and
@@ -78,7 +79,7 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `HOST` | the hook route's network access rule, as the previous runtime read it (`localhost`, `tailscale`, `lan`, `all` or CIDRs, comma-separated); unset takes `networkAccess` of the runtime config (`localhost`, `tailscale` or `all`, default `all`) |
 | `RUNTIME_AGENT_TOKEN_HEADER` | header of the machine agent's loopback routes, for committing state to the cluster |
 | `RUNTIME_RELEASE_FILE` | the release file (`{"version", "commit"}`) the snapshot and `/api/health` report (unset: none; health then says `0.0.0-development`) |
-| `RUNTIME_LOCALE` | the language of every text the runtime shows people (error bodies, notifications, the shared snapshot page, the command catalog, the design library pages and the agent prompts it writes): `en` (default) or `ru`, the previous runtime's texts byte for byte |
+| `RUNTIME_LOCALE` | the language of every text the runtime shows people (error bodies, notifications, the shared snapshot page, the command catalog, the design library pages and the agent prompts it writes): `en` (default) or `ru`, the previous runtime's texts byte for byte. The page itself speaks the person's choice (Settings → General), else this setting when it is set, else the browser's language |
 | `RUNTIME_HEALTH_APP` | the app name `/api/health` reports (default `harnessly`) |
 | `RUNTIME_MANIFEST_FILE` | the installable app's manifest served at `/api/manifest` (unset: the previous runtime's) |
 | `RUNTIME_API_GUIDE_FILE` | the CLI's API guide served at `/api/cli/api-guide` (default `runtime-static/api-guide.md` beside `RUNTIME_RELEASE_FILE`; no file: the previous runtime's) |
@@ -93,6 +94,10 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | --- | --- |
 | `AGENT_ENV_DIR` | the machine agent's env files (default `$AGENT_DATA_DIR/agent-env`): every Claude and Codex launch line, resume and the runtime's own side-chat and title calls get the variables in `all.env` and the provider's file |
 | `RUNTIME_TMUX_SOCKET`, `RUNTIME_TMUX_LEGACY_SOCKET` | the runtime's tmux servers (`-L`; default `harnessly`, no legacy one) |
+| `RUNTIME_TMUX_EVENTS` | `0` makes the runtime ask tmux for its panes with a command a second instead of following the servers' events over one `tmux -C` client (the default; needs tmux 3.2+, older ones are polled) |
+| `RUNTIME_TRANSCRIPT_INDEX` | `0` makes every reader of an agent's transcript (the conversation's feed, its background work, what the session says about itself) open and read the file with a cursor of its own instead of taking the lines from one shared read (the default) |
+| `RUNTIME_PANE_FEED` | `0` stops the runtime sending what the page's right pane reads of a chat (links, files, pictures, agents' messages) in the chat's own channel; the page then opens the Legacy timeline socket for its pane and reads the conversation a second time, as before. The default sends it, from the read of the transcript the chat's feed makes anyway. Takes effect at the runtime's restart; open pages follow at their next connection |
+| `RUNTIME_SESSION_OWNER` | `0` gives the chats' tmux sessions back to the keepers of the agent tabs, as before the conversations owned them: the tabs' idle sleep (`RUNTIME_AGENT_SLEEP_IDLE_MIN`) and startup resume act on chats too, the layouts start a shell again at a start for every chat whose agent was up, and a chat cut short by a restart waits for that resume before it resumes itself. By default a chat's session is made, stopped and resumed by the conversations alone: an idle chat's terminal stops after the runtime's idle-stop setting when nobody has the chat open; a Claude chat with no activity for `RUNTIME_AGENT_SLEEP_IDLE_MIN` (or `RUNTIME_AGENT_SLEEP_PRESSURE_MIN` while the machine is short of memory) stops whatever the setting and whoever has it open, as the tabs' sleep stopped it; and a chat that was at work when the runtime went down resumes its own agent |
 | `RUNTIME_SESSION_PREFIX`, `RUNTIME_LEGACY_SESSION_PREFIX` | tab session name prefixes (default `hs-`); a legacy one may live on either server |
 | `RUNTIME_TMUX_CONF` | the tmux.conf a new tmux server reads and is re-read after each new session (set but empty: tmux defaults; unset: none in front of the previous runtime, and standalone `tmux.conf` in the data directory, written with the status bar off when missing) |
 | `RUNTIME_PANE_BIN_DIR` | folder put first on a new pane shell's `PATH` (pane-side wrappers; default `RUNTIME_AGENT_BIN_DIR` while the [agent skills](integrations.md#agent-skills) are on). Debian-style login shells rebuild `PATH` from `/etc/profile`, which keeps `~/.local/bin` when it exists but drops this folder |
@@ -101,7 +106,7 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_TAB_META_KEY` | the layout tab field holding the platform's own metadata (launch choice, mode) |
 | `RUNTIME_CLAUDE_LAUNCHER` | the managed Claude launcher (an absolute path) typed instead of `claude`; unset types `claude` |
 | `RUNTIME_LAUNCH_DEFAULTS_KEY` | key of the runtime config (`AGENT_CONFIG`) holding the remembered model and effort per agent CLI |
-| `RUNTIME_AGENT_SLEEP_IDLE_MIN`, `RUNTIME_AGENT_SLEEP_PRESSURE_MIN` | minutes an idle Claude may stay before it is put to sleep (default 360) and the shorter limit under memory pressure (default 20); `0` turns a rule off |
+| `RUNTIME_AGENT_SLEEP_IDLE_MIN`, `RUNTIME_AGENT_SLEEP_PRESSURE_MIN` | minutes an idle Claude may stay before it is stopped (default 360) and the shorter limit under memory pressure (default 20); `0` turns a rule off. For an agent tab that is no chat the tabs' sleep ends the agent and keeps the pane's shell; for a chat the conversations stop its terminal (see `RUNTIME_SESSION_OWNER`) |
 | `RUNTIME_AGENT_RESUME_RECENT_MIN` | at startup, resume conversations active this recently too (default 0, only those mid-turn); the startup resume is the core's with the `launch` slice on, the previous runtime's otherwise |
 | `RUNTIME_START_ENV_PREFIX` | prefix of the variables a started conversation may be given (`<prefix>NAME='value'` before its launch line; default `HARNESS_`) |
 | `RUNTIME_FIRST_WORKSPACE_NAME` | the workspace made when a conversation starts on a machine that has none (default `Workspace`) |
@@ -110,6 +115,7 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_MCP_SERVER`, `RUNTIME_MCP_PATH`, `RUNTIME_MCP_TOKEN_ENV` | the runtime's MCP server as Codex is told about it: its name, its route (default `/api/cli/preview/mcp`, on the gate's port) and the variable the Codex launcher puts the CLI token in (the server is called `harnessly` and the variable `HARNESSLY_CLI_TOKEN` unless set) |
 | `RUNTIME_SCRIPT_DATA_DIRS` | data folders the Codex launcher looks for the runtime in, home-relative or absolute, comma-separated; default the runtime's own data folder (`.harnessly`). A standalone runtime writes the launcher itself with the defaults, so Codex needs neither this nor `RUNTIME_MCP_TOKEN_ENV`; in front of a previous runtime, with both set, the core writes a missing launcher |
 | `RUNTIME_CODEX_SANDBOX` | `container`: start Codex with `sandbox_mode="danger-full-access"` and `approval_policy="never"` because the container is the sandbox (Codex's own cannot start without user namespaces); `codex` (default; `container` in the Docker image): leave them to Codex ([integrations](integrations.md#agent-skills)) |
+| `RUNTIME_CODEX_APPSERVER` | `1`: a new Codex chat starts beside its own `codex app-server` (the terminal attached with `codex --remote`), and its messages, the ends of its turns and its approvals go over the server instead of being typed and read off the screen. Experimental and off by default. Only a fresh chat on Codex's own account and without apps, with Codex 0.147.0 or newer; a resumed or forked chat, a chat on a backend profile, a line the terminal reads as a command (`/compact`, `! ls`) and any chat whose server does not answer are typed in the terminal as before |
 | `RUNTIME_CODEXBAR_BIN` | the codexbar binary the core polls for Claude's usage limits (unset: none) |
 | `CLAUDE_CONFIG_DIR`, `CODEX_HOME` | the agent CLIs' own folders, `~/.claude` and `~/.codex` by default |
 
@@ -136,6 +142,7 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_SECRETS_FILES_DIR` | where `harnessly secret file` writes its short-lived files (default `/dev/shm`, else the system temp folder; a `harnessly-safe-<uid>` folder inside) |
 | `RUNTIME_DATA_DIR_LABEL` | how messages name the data folder (default `~/` and its path under the home) |
 | `RUNTIME_CHECKPOINT_NAMESPACE`, `RUNTIME_CHECKPOINT_TMP_TAG` | the turn checkpoints' git refs (`refs/<ns>/checkpoints/`, `refs/<ns>/saved/`) and author (`<ns>@localhost`), default `harnessly`; and the tag of the files a rewind stages (`<file>.<tag>-<hex>.tmp`, default `hs`) |
+| `RUNTIME_CHECKPOINT_POOL` | `on` keeps one object store per working folder (`checkpoints/pool-<folder>`), which the checkpoint repositories of its tabs borrow from through git alternates and hand their packed objects to once an hour; the repositories that exist are swept once after a start. Default `off`: a repository per tab with loose objects. A runtime without the setting still reads the repositories made with it |
 
 ### Links and external services
 
@@ -148,6 +155,7 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_TRACKER_URL`, `RUNTIME_TRACKER_HOSTS`, `RUNTIME_TRACKER_KEYS` | the issue tracker's origin (also listed as the read-only connection `env-tracker`, see [connections](connections.md)), the hosts its issue links use (comma-separated) and its project keys (comma-separated; unset: the alternatives of `RUNTIME_TASK_KEY_RE` when it is the plain `^(KEY\|KEY)-…` form), by which the conversation sources tell issues apart |
 | `RUNTIME_APPS_INTERNAL_HOSTS`, `RUNTIME_APPS_CA_FILE` | the internal hosts the apps' MCP calls (a view's `hl.tools.call`, a Sinopia check) may reach besides public ones: names and `*.suffix`es, comma-separated, whose addresses may be private, loopback or shared and which may be plain `http://` (link-local stays closed); and a PEM file of the organization's root certificates added to the system's |
 | `RUNTIME_APPS_REQUIRE_WALL` | `1`: a chat with apps does not start where the operating system's wall around the apps cannot be made (no bubblewrap, user namespaces refused); the chat says why and the command that puts it right. Unset: the chat starts without the wall and says so |
+| `RUNTIME_APPS_PERMISSIONS` | `on`: the apps' permissions hold — the install screen and the person's consent, the apps' rules for the agent's tools and `RUNTIME_APPS_REQUIRE_WALL`. Unset (the default for now, HRN-1022): they are off — an installed app works without consent, its rules for the agent's tools are not applied, no wall is required, and the page shows no rights; the rights its manifest lists still hold |
 | `RUNTIME_ICON_USER_AGENT` | the User-Agent of site icon requests |
 | `RUNTIME_NOTIFY_BOT_TOKEN` | a self-hosted installation's own shared Telegram bot: the runtime reads its messages (a /start with the one-time code links the person's chat, /stop forgets it) and sends through it. Unset: the cloud's shared bot through the machine agent, if the cloud has one |
 | `RUNTIME_NOTIFY_OWN_BOTS` | bots of the person's own by token in Settings → Notifications: `auto` (default) only while there is no shared bot, `on` always, `off` never |
@@ -205,6 +213,7 @@ and the kill switch are in [hub/machine.md](hub/machine.md).
 | `RUNTIME_DESIGN_CANVAS_KEY` | the key of a project's `project/canvas.json` under which the runtime keeps its page data (ids, routes); default `harnessly` (see [design pages](design-pages.md)) |
 | `RUNTIME_DESIGN_ENGINE_FILE` | the board engine (`support.js`) a new project gets when the library has no `.template/`; unset: the engine of the release new projects start on; none is shipped with the runtime (see [the board engine](design-engine.md)) |
 | `RUNTIME_STORE` | where the library's main copy is ([the store](hub/store.md)): `auto` (default: a hub's machine syncs with its hub's store when the hub has one, a runtime paired with a cluster's agent — `AGENT_SECRET_FILE` or `AGENT_CLUSTER_URL` — keeps its data as it is, a runtime on its own keeps a store inside, in `store` of the data folder), `hub`, `embedded` or `off` |
+| `RUNTIME_STORE_LIBRARY` | `off` keeps the Sinopia library out of the store (its history stays in git) while another sync, such as a design-sync agent, still keeps the folder; the store stays linked for the rest |
 | `RUNTIME_STORE_MACHINE` | this machine's name in what a lost write leaves behind in `.conflicts/` (default the host name) |
 | `RUNTIME_DESIGN_LEASES` | where the leases on boards are kept: `folder` (default; `.claims` in the library, for runtimes that see one folder) or `center` (the design-sync center: every machine sees the same holder, a machine that went away frees its boards after two minutes, a person can take their own lease off by force). With `center`, the next three are required |
 | `RUNTIME_DESIGN_HUB_URL` | the base of the center's API for the room that holds the library, e.g. `https://design-sync.example.org/v1/rooms/design` (`/v1` alone is the room the token names first) |
@@ -255,14 +264,22 @@ These apply when `RUNTIME_GATE_UPSTREAM` is empty and the runtime does the start
 
 | Variable | Meaning |
 | --- | --- |
-| `RUNTIME_LOCK_FILE` | the single-instance lock, a path or a name in the data directory (default `runtime.lock`) |
+| `RUNTIME_LOCK_FILE` | the single-instance lock, a path or a name in the data directory (default `runtime.lock`). It names the running process and its port; the lock itself is an exclusive `flock` on `<file>.flock` beside it, held while the process lives |
+| `GOMEMLIMIT` | the Go collector's soft memory limit, as Go reads it (`512MiB`). Unset, the runtime sets its own at start and logs it: a forty-eighth of the machine's memory, between 384 MiB and 2 GiB, and under 70% of its unit's memory cap when there is one |
 | `RUNTIME_MCP_ALLOW` | the permissions the hook settings grant, comma-separated (default `mcp__$RUNTIME_MCP_SERVER`) |
 | `RUNTIME_PROMPT_EDITOR_TITLE` | the name the prompt editor script's comment gives it |
 | `RUNTIME_WORKSPACE_PROMPTS_FILE` | the agents' per-workspace prompts, `{"claude": …, "codex": …}` with `{{workspaceId}}` (default the release's `runtime-static/workspace-prompts.json`; none: the built-in prompts, which tell both agents about the `harnessly` command and, when configured, the `artifacts` and `boards` commands) |
 | `RUNTIME_CODEX_LAUNCHER_FILE` | the Codex launcher script as the platform ships it (default the release's `runtime-static/codex-launcher.js`; none: a neutral one) |
 | `RUNTIME_TELEMETRY_URL`, `RUNTIME_TELEMETRY_KEY` | a PostHog-compatible batch endpoint and project key a released runtime reports corrected tab states to (unset: logged only) |
 | `RUNTIME_TELEMETRY_PROPERTIES`, `RUNTIME_TELEMETRY_ANONYMOUS_ID`, `RUNTIME_TELEMETRY_MISMATCH_EVENT` | the properties every event starts with (a JSON object), who the events are about without an owner e-mail (default `runtime`), the event's name (default `platform_status_mismatch`) |
+| `RUNTIME_JOURNAL`, `RUNTIME_JOURNAL_DAYS`, `RUNTIME_JOURNAL_EXPORT` | the machine's journal of the page, the runtime, app views and tool calls (`harnessly logs`): `off` keeps none; how many days it is kept (1–7, default 3); `telemetry` also sends its warnings and errors to the telemetry endpoint above (unset: it stays on the machine, the default) |
 | `RUNTIME_PLUGIN_RELOAD_MARK` | the plugin reconciler's mark file (`{"plugins": ms, "skills": ms}`); unset: no reloads |
+| `RUNTIME_PROFILE_SYNC` | `hub`: the person's Claude profile (`~/.claude` settings, CLAUDE.md, skills, agents, commands, rules, hooks) syncs through their room in the hub's store, sealed with the room key the hub's safe keeps (`profile-room-key`), and the plugins the settings enable are installed here (`docs/hub/store.md`, «The Claude profile»); unset: design-sync's profile agents keep it |
+| `RUNTIME_CHAT_RESUME` | `hub`: after each turn a sealed snapshot of the chat goes to the person's room in the hub's store (key `chat-resume-key` in their folder of the hub's safe), and this machine continues the person's chats of another machine that is off from theirs (`docs/hub/resume.md`); unset: nothing is sent |
+| `RUNTIME_PROFILE_WORKSPACE` | the workspace the profile's paths are written against (else `RUNTIME_WORKSPACE`) |
+| `RUNTIME_PROFILE_STATE_DIR` | the HOME-relative folder of the profile sync's staging, lost edits and lock, design-sync's identities (`agent-*/identity.age`) and the reload mark (`claude-reload.json`); default `.local/state/profile-sync` |
+| `RUNTIME_PROFILE_LOCAL_KEYS` | `settings.json` keys that stay on the machine besides hooks, the status line and the API helpers, dotted for nested ones (`env.MY_ROOT`), comma-separated |
+| `RUNTIME_PROFILE_CLAUDE` | the `claude` CLI the profile's plugins are installed with (else `claude` on `PATH`) |
 
 ### Web page
 
@@ -274,6 +291,8 @@ the previous runtime the pages are someone else's and the gate leaves those path
 | Variable | Meaning |
 | --- | --- |
 | `RUNTIME_UPDATE_CHECK` | `0` (or `off`, `false`) turns off the check for a new release; see [updates](deploy.md#updates). A runtime a hub carries and a `dev` build never check |
+| `RUNTIME_UPDATE_CHANNEL` | `stable` (the default) or `latest`: which releases the check offers; see [update channels](self-host/update-channels.md). A machine a hub carries follows its hub and has no channel |
+| `RUNTIME_UPDATE_STABLE_URL` | the address of the stable pointer (default: the project's `stable.json`); for a mirror or a test |
 | `RUNTIME_UPDATE_CHECK_URL` | the address of the latest-release check (default: the project's GitHub releases API); for a mirror or a test |
 | `RUNTIME_WEB` | `on` serves the page in front of the previous runtime too, `off` never; unset: standalone only |
 | `RUNTIME_WEB_DIR` | a built page (`web/dist`) to serve instead of the one compiled in (`-tags webui`); without either there is no page; its files go out gzipped to browsers that accept it |
@@ -286,7 +305,7 @@ can serve the same build while the machine behind it is down.
 | `RUNTIME_APP_NAME` | the product name the page shows in its titles and brand (default `harnessly`) |
 | `RUNTIME_DESIGN_NAME` | the design tool's name in the page's texts: sidebar, pane, tab, hints (default `Designly`) |
 | `RUNTIME_APP_MARK_URL` | the URL of the product mark the page shows in place of the harnessly one and gives the browser as the tab icon (default: the harnessly mark) |
-| `RUNTIME_LOCALE` | the page's and the API's language: `en` (default) or `ru` |
+| `RUNTIME_LOCALE` | the API's language, and the page's until a person chooses another or, with this unset, their browser's: `en` (default) or `ru` |
 | `RUNTIME_WEB_FEATURES` | optional parts of the page, comma separated: `chats` (plain chats through an OpenWebUI next to the runtime), `efficiency` (the team report), `vault` (the password safe), `design` (the design library tab of the old panel); none by default. Unknown names, including the retired `next-ui`, are ignored |
 | `RUNTIME_WEB_COPY_FILE` | a JSON file of product copy the page uses instead of its defaults (welcome line, suggested first prompts) |
 | `RUNTIME_PEOPLE` | `login=Name` pairs, comma separated: display names of the people of this installation (greeting, statistics, mentions) |
@@ -294,6 +313,7 @@ can serve the same build while the machine behind it is down.
 | `RUNTIME_DEFAULT_PINS` | pages every person finds pinned in the browser tab until they change their pins: comma separated `address` or `address=Name` (none by default) |
 | `RUNTIME_HUB_LINK` | where the page's «Хаб» link leads, for a machine no hub carries (default: `RUNTIME_HUB_URL`). Only a link: unlike `RUNTIME_HUB_URL` it changes neither the sign-in nor the chat's terminal |
 | `RUNTIME_HUB_URL` | the public address of the [hub](hub/machine.md) that carries this runtime (the installer sets it); the page gets it as `hubUrl`. It also closes the first-run password setup (the hub signs people in) and lets the machine agent open a login console at `<base>/console/<id>` |
+| `RUNTIME_HUB_ANALYTICS` | `on` (with `RUNTIME_HUB_URL`; default off): the personal «Manage» screen takes its figures (spend by day and model, chats, MRs, KPI) from the hub's `/api/me/usage`, `/api/me/sessions` and `/api/me/kpis`, over the page's existing link to the hub (`hubUrl`, the person's hub session). The runtime builds and keeps no usage report: no collector, no `usage-v2.json`, and `<platform API>/stats` answers `503 hub-analytics`. When the hub does not answer, the screen says «data from the server is unavailable» and counts nothing locally. The machine agent keeps sending the facts the hub pulls (it reads the transcripts itself while no runtime keeps a facts file). The «Statistics» page reads the hub's `/api/me/stats` the same way (the runtime's report shape, built from the hub's calls and sessions); the blocks the hub holds no facts for (hours of the day, projects/folders, task keys, interrupts and refusals) say «No data in the hub» |
 | `RUNTIME_SPEED_POSTHOG_HOST`, `RUNTIME_SPEED_POSTHOG_KEY` | a PostHog project the page reports its own speed to (load, long tasks); unset: nothing is sent |
 
 The runtime writes these into the page as `<meta name="hl-config">` when it serves `index.html`, together with the
@@ -363,7 +383,20 @@ The runtime service must use `KillMode=process` to preserve the host on restart.
 | `RUNTIME_BROWSER_CHROME_URL` | full archive URL for an internal mirror; the pinned SHA-256 is still mandatory |
 | `RUNTIME_BROWSER_MODE` | `auto` (default), `xvfb`, or `headless`; auto uses a private Xvfb when available, otherwise `--headless=new` |
 | `RUNTIME_BROWSER_CHROME_ARGS` | extra whitespace-separated Chrome arguments, also used by the VNC browser; managed agent profiles follow the Settings → Browser sandbox preference, and `--no-sandbox` here turns their sandbox off as well (the container image sets it) |
-| `RUNTIME_BROWSER_IDLE` | opt-in idle shutdown as a Go duration, e.g. `30m`; unset or `0` disables it. A profile with no viewers or calls stops and restores tabs on next use. Sites that keep you signed in only until the browser closes will ask you to sign in again. Idle shutdown is disabled by default |
+| `RUNTIME_BROWSER_IDLE` | idle shutdown as a Go duration; default `3m`, `0` or `off` keeps browsers running. A profile with no viewers or calls stops and restores its tabs on next use; the host keeps the session cookies across the stop, so sites stay signed in. A host left without a runtime (an update, a crash) closes itself after the same time |
+| `RUNTIME_BROWSER_MAX_HOSTS` | managed agent browsers running at once, default `3`; one more closes the longest idle and is refused while all are busy; `0` is no bound |
+| `RUNTIME_BROWSER_MAX_TABS` | tabs of one agent browser, default `8`; also its `--renderer-process-limit`; `0` is no bound |
+| `RUNTIME_BROWSER_NICE` | priority of the agent browser's Chrome and Xvfb (`nice`), default `10` |
+| `RUNTIME_BROWSER_DOWNLOAD_LIMIT` | largest download in bytes, default 100 MiB; files land in the profile's `downloads/` (never `~/Downloads`), which holds up to five times the limit; `0` or `off` refuses downloads |
+
+The agent browser goes out only through its host's egress proxy (`--proxy-server`, the one the pane's live browser
+uses): it opens public addresses and the hosts of `RUNTIME_PREVIEW_PRIVATE_HOSTS`, and on `localhost` only this
+machine's dev servers (this user's listeners, not the runtime's, the machine agent's or `RUNTIME_RESERVED_PORTS`).
+Private networks, link-local addresses and the machine's own addresses (`RUNTIME_PREVIEW_SELF_IPS`) are refused,
+for every request of a page; a name is checked by the address it resolves to, and the proxy connects to that address.
+A page opens only at `http(s)` or `about:blank`: `file:`, `chrome:`, `javascript:` and `data:` are refused for every
+client of the host. After an update the runtime replaces hosts of the previous build (`Host.hello`); with
+`RUNTIME_BROWSER=off` it closes the hosts already running.
 
 Profiles and machine-local project/chat permissions are stored atomically in
 `<data>/agent-browser/profiles.json` with mode `0600`. Each project gets its own managed profile on first use.

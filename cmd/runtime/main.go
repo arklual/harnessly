@@ -24,14 +24,18 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agents/codex"
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/browser"
+	"github.com/ly-solutions/harnessly/internal/design"
 	"github.com/ly-solutions/harnessly/internal/envsetup"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/integrations"
+	"github.com/ly-solutions/harnessly/internal/journal"
 	"github.com/ly-solutions/harnessly/internal/limits"
+	"github.com/ly-solutions/harnessly/internal/memlimit"
 	"github.com/ly-solutions/harnessly/internal/preflight"
 	"github.com/ly-solutions/harnessly/internal/providers"
 	"github.com/ly-solutions/harnessly/internal/selfupdate"
 	"github.com/ly-solutions/harnessly/internal/storelink"
+	"github.com/ly-solutions/harnessly/internal/telemetry"
 	"github.com/ly-solutions/harnessly/internal/terminal"
 	"github.com/ly-solutions/harnessly/internal/tmux"
 	"github.com/ly-solutions/harnessly/internal/updatecheck"
@@ -133,7 +137,11 @@ type runtimeGate struct {
 	envSetup []*envsetup.Runner
 	// library is the folder of the Sinopia library, store the store it syncs with (nil: none, docs/hub/store.md).
 	library func() string
-	store   *storelink.Link
+	// kits is the folder of the UI kits (published versions), synced with the store's kits collection (HRN-1021).
+	kits func() string
+	// revisions makes the store's revisions the Sinopia library's history (HRN-880).
+	revisions func(design.Revisions)
+	store     *storelink.Link
 }
 
 // configFileOf is the runtime's config (the pair's secret, the person's settings).
@@ -208,13 +216,15 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 			MCPPath: env("RUNTIME_MCP_PATH", "/api/cli/preview/mcp"), ScriptDataDirs: scriptDirs,
 			TokenHeaders: cli.Headers, SkillsPluginDir: skillsPluginDir(cfg.DataDir), PassServiceEnv: integ.Enabled(),
 			SafePrompt:            true,
-			CodexContainerSandbox: env("RUNTIME_CODEX_SANDBOX", "codex") == "container"}),
+			CodexContainerSandbox: env("RUNTIME_CODEX_SANDBOX", "codex") == "container",
+			CodexAppServer:        os.Getenv("RUNTIME_CODEX_APPSERVER")}),
 		Launch:     launchConfigFromEnv(home, cfg.DataDir),
 		Timeline:   timelineConfigFromEnv(cfg.DataDir),
 		Standalone: cfg.Standalone()})
 	if cfg.Standalone() {
 		ref.c.cfg.WorkspacePrompts = workspacePrompts()
 		ref.c.cfg.Telemetry = mismatchTelemetry(configFile)
+		exportJournal(journal.Default(), ref.c.cfg.Telemetry)
 	}
 
 	// A page session: the cookie the cluster gateway (or the machine agent) signs with the pair's secret.
@@ -303,6 +313,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	}
 	if ref.c.agents != nil && ref.c.agents.gpt != nil {
 		// The relay the GPT proxy talks to: only that proxy, which holds this runtime's secret of it.
+		ref.c.agents.gpt.FastPane = ref.c.gptFastPane(&paneSessions{})
 		gptRelay := ref.c.agents.gpt.Relay()
 		routes = append(routes, gate.Route{
 			Match:   func(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, providers.GPTRelayPath+"/") },
@@ -424,6 +435,9 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	envNoSandbox := provision.EnvNoSandbox()
 	browserConfig.NoSandbox = func() bool { return envNoSandbox || browserProfiles.NoSandbox() }
 	agentBrowser := agentbrowser.New(browserConfig)
+	// Hosts left by the previous runtime: of another build they are replaced on the next use, with RUNTIME_BROWSER=off
+	// they are closed now.
+	go agentBrowser.Sweep(context.Background())
 	browserAccess.Manager = agentBrowser
 	d.BrowserTools = &browsertools.Service{Manager: agentBrowser, Access: browserAccess}
 	configureBrowserSecrets(d, ref.c)
@@ -463,11 +477,18 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		go ref.c.start()
 	}
 	f.Add(hubRoutes(d)...)
-	f.Add(f.AsRoutes(machineSliceRoutes(d, cfg.Listen, cfg.Upstream, pusher, hooks)...)...)
+	f.Add(f.AsRoutes(machineSliceRoutes(d, cfg.Listen, cfg.Upstream, pusher, hooks, func() string {
+		if !f.SliceOn("core") {
+			return ""
+		}
+		return ref.c.chatsState()
+	})...)...)
 	f.Add(voiceRoutes(d)...)
 	liveBrowser := newLiveBrowser(d)
 	defer liveBrowser.Close()
 	f.Add(liveBrowserRoutes(d, liveBrowser)...)
+	// Before the JSON routes: the GET stream of the apps' MCP server shares the MCP route's path (HRN-975).
+	f.Add(appToolStreamRoutes(d)...)
 	for _, group := range routeGroups {
 		f.Add(f.AsRoutes(group(d)...)...)
 	}
@@ -483,10 +504,12 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(docShareRoutes(d, ref.c)...)
 	f.Add(githubRoutes(d, githubFromEnv())...)
 	f.Add(peerRoutes(d, ref.c)...)
+	f.Add(memoryRoutes(d)...)
 	checker, checkOn := newUpdateChecker(cfg.Standalone())
-	self := newSelfUpdater()
+	self := newSelfUpdater(cfg.DataDir)
 	f.Add(updateRoutes(d, checker, checkOn, self)...)
 	f.Add(machineCheckRoutes(d, self)...)
+	f.Add(moveRoutes(d)...)
 	f.Add(selftestRoutes(d)...)
 	startKeeper(d)
 	f.Add(notifyBotRoutes(d)...)
@@ -500,6 +523,8 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	f.Add(basepkgRoutes(d)...)
 	f.Add(connectionRoutes(d)...)
 	f.Add(mcpRoutes(d)...)
+	f.Add(journalRoutes(d)...)
+	f.Add(uiEventRoutes(d, func() *telemetry.Queue { return ref.c.cfg.Telemetry })...)
 	f.Add(appRoutes(d, ref.c)...)
 	f.Add(v2Routes(d, ref.c)...)
 	if w := webConfigFromEnv(cfg.Standalone()); w != nil {
@@ -514,7 +539,9 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		f.Add(upstreamGuard(func(r *http.Request) bool { return sessionOK(r) || cli.OK(r) }, previewOf(d).proxy.Matches))
 	}
 	rg := &runtimeGate{Gate: f, terms: terms, browser: remoteBrowser, agentBrowser: agentBrowser, core: ref, tmux: tm, home: home, self: self,
-		envSetup: setupRunners, library: func() string { return designAPI(d).L.Root() }}
+		envSetup: setupRunners, library: func() string { return designAPI(d).L.Root() },
+		kits:      func() string { return designAPI(d).L.KitsDir() },
+		revisions: func(r design.Revisions) { designAPI(d).L.UseRevisions(r) }}
 	if checkOn {
 		rg.update = checker
 	}
@@ -551,6 +578,11 @@ func runtimePort(cfg gate.Config) int {
 	return portOf(cfg.Upstream)
 }
 
+// runtimeMemory is the runtime's soft memory limit: what it keeps is a fraction of what reading transcripts and
+// screens throws away, and a machine full of agents has no memory to lend to garbage. A forty-eighth of the machine
+// (half a gigabyte of 24), never under 384 MiB nor over 2 GiB, and under a unit's cap when the unit has one.
+var runtimeMemory = memlimit.Policy{CapShare: 0.7, MachineDiv: 48, Min: 384 << 20, Max: 2 << 30}
+
 func main() {
 	if ran, err := subcommand(os.Args[1:]); ran {
 		if err != nil {
@@ -558,10 +590,13 @@ func main() {
 		}
 		return
 	}
+	memlimit.Apply(runtimeMemory)
 	cfg, err := gate.LoadConfig()
 	if err != nil {
 		fail(err)
 	}
+	// The apps' permissions, off unless RUNTIME_APPS_PERMISSIONS=on (HRN-1022, internal/apps permissions.go).
+	apps.PermissionsFromEnv()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	profileOnSignal(filepath.Join(cfg.DataDir, "debug"))
@@ -593,12 +628,17 @@ func run(ctx context.Context, cfg gate.Config) error {
 		defer alone.stop()
 		alone.files(port, nil)
 	}
+	// The journal first: the routes built next write to it (HRN-976).
+	if jl := openJournal(cfg.DataDir); jl != nil {
+		defer jl.Close()
+	}
 	f, err := build(cfg)
 	if err != nil {
 		_ = ln.Close()
 		standaloneSlots.close()
 		return err
 	}
+	defer watchTmux(ctx, f.tmux).Stop()
 	defer f.browser.Close()
 	defer f.agentBrowser.Close()
 	defer f.core.c.v2d.BrowserTools.Close()
@@ -618,6 +658,8 @@ func run(ctx context.Context, cfg gate.Config) error {
 	}
 	terms := f.terms
 	var confined http.Handler = confineAgentToken(&gate.CLIToken{DataDir: cfg.DataDir, Headers: strings.Split(env("RUNTIME_CLI_TOKEN_HEADERS", "x-cli-token"), ",")}, f)
+	// Every request of the runtime passes the journal (HRN-976): a failure, a change or a slow read is a line of it.
+	confined = journal.HTTP(confined, journal.HTTPOptions{Quiet: journalQuiet})
 	handler := confined
 	if cfg.Standalone() {
 		handler = standaloneSlots.mount(apiAlias(appBase(), confined))
@@ -648,6 +690,7 @@ func run(ctx context.Context, cfg gate.Config) error {
 	case <-ctx.Done():
 		agent.Log("info", "shutting down")
 		f.LogCounts()
+		selfKeeper.stop()
 		terms.Shutdown()
 		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()

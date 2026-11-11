@@ -25,7 +25,7 @@ const (
 
 func (c *cli) design(args []string) error {
 	if len(args) == 0 {
-		return usageErr("design needs a subcommand: page, notes, migrate, kit, layouts, engine, timeline, moment")
+		return usageErr("design needs a subcommand: page, notes, migrate, kit, pack, layouts, engine, timeline, moment")
 	}
 	switch args[0] {
 	case "page", "pages":
@@ -36,6 +36,8 @@ func (c *cli) design(args []string) error {
 		return c.designMigrate(args[1:])
 	case "kit":
 		return c.designKit(args[1:])
+	case "pack":
+		return c.designPack(args[1:])
 	case "layouts", "layout":
 		return c.designLayouts(args[1:])
 	case "engine":
@@ -275,11 +277,18 @@ func (c *cli) hook(args []string) error {
 	if len(args) == 3 && args[0] == "app-context" && args[1] == "--policy" {
 		return c.appContext(args[2])
 	}
+	if len(args) == 2 && args[0] == "app-context" && args[1] == "--live" {
+		return c.appContextLive()
+	}
 	if len(args) == 5 && args[0] == "app-validate" && args[1] == "--policy" && args[3] == "--event" {
 		return c.appValidateHook(args[2], args[4])
 	}
+	if len(args) == 2 && args[0] == "status" {
+		c.hookStatus(args[1])
+		return nil
+	}
 	if len(args) != 1 || (args[0] != "design-guard" && args[0] != "design-release") {
-		return usageErr("hook design-guard|design-release|app-guard --policy <file> [--agent codex]|app-context --policy <file>|app-validate --policy <file> --event PostToolUse|Stop")
+		return usageErr("hook status <event>|design-guard|design-release|app-guard --policy <file> [--agent codex]|app-context --policy <file>|app-context --live|app-validate --policy <file> --event PostToolUse|Stop")
 	}
 	if args[0] == "design-release" {
 		c.releaseLeases()

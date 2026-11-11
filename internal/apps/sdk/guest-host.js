@@ -2,6 +2,8 @@
 // page is the app's view in a sandboxed frame and this script, which does the little of the bridge a guest is given:
 // the handshake, the link's own storage (read-only unless the owner made the link writable), links out, the theme.
 // Everything else a view may ask of a host (chat, tools, panes, flows, documents) is refused with permission_denied.
+// The same page serves a member of a space at the hub with every machine off (/apps/space/<space>/<app>/, cfg.member):
+// the storage is then the person's own area and the space's, by the scope the view names.
 //
 // Written like the page's bridge (web/app/next/features/app-views/bridge.ts) so a view cannot tell the two apart: the
 // view's shim sends ui/initialize with the nonce the page carries, the answer hands over one end of a MessageChannel,
@@ -49,12 +51,38 @@
         locale: cfg.locale || 'en',
         chat: null,
         user: null,
-        guest: true,
+        guest: !cfg.member,
       },
     };
   };
 
   var port = null;
+
+  // The page of a check (`harnessly app check`) tells the app's log how the view loaded: the handshake, what the view
+  // wrote to its console, and a wait that ran out. A guest's own link reports nothing.
+  var started = Date.now();
+  var queue = [];
+  var report = function (level, text) {
+    if (!cfg.check) return;
+    queue.push({ level: level, text: String(text).slice(0, 1000) });
+    if (queue.length > 40) queue.shift();
+  };
+  var flush = function () {
+    if (!cfg.check || queue.length === 0) return;
+    var lines = queue;
+    queue = [];
+    fetch('__guest/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lines: lines }) }).catch(function () {});
+  };
+  if (cfg.check) {
+    window.setInterval(flush, 250);
+    report('load', 'check page opened');
+    window.setTimeout(function () {
+      if (port === null) report('error', 'no handshake in 8 s: the view did not load its SDK, or it failed before ui/initialize');
+    }, 8000);
+    frame.addEventListener('load', function () {
+      report('load', 'frame loaded after ' + (Date.now() - started) + ' ms');
+    });
+  }
 
   var refuse = function (id, code, message, version) {
     var data = { code: code };
@@ -68,7 +96,7 @@
     fetch('__guest/storage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ op: op, key: params.key || '', value: params.value, ifVersion: params.ifVersion }),
+      body: JSON.stringify({ op: op, scope: cfg.member ? params.scope : undefined, key: params.key || '', value: params.value, ifVersion: params.ifVersion }),
     })
       .then(function (res) {
         return res.json().then(function (body) {
@@ -95,8 +123,13 @@
       if (id !== undefined) port.postMessage({ jsonrpc: '2.0', id: id, result: result });
     };
     var deny = function (code, message) {
+      report('bridge', m.method + ' — ' + code + ': ' + message);
       if (id !== undefined) refuse(id, code, message);
     };
+    if (m.method === 'harnessly/debug.log') {
+      if (typeof params.text === 'string') report(params.level === 'warn' ? 'warn' : 'error', params.text);
+      return reply({});
+    }
     if (m.method === 'ui/notifications/initialized' || m.method === 'ui/notifications/size-changed' || m.method === 'harnessly/ui.toast') {
       return reply({});
     }
@@ -109,7 +142,7 @@
       if (id === undefined) return;
       return storage(id, STORAGE[m.method], params);
     }
-    deny('permission_denied', 'a guest of a shared app has no chat, no agent and no tools');
+    deny('permission_denied', cfg.member ? 'with every machine off the app has no chat, no agent and no tools here' : 'a guest of a shared app has no chat, no agent and no tools');
   };
 
   window.addEventListener('message', function (event) {
@@ -120,6 +153,7 @@
     if (!m.params || m.params.nonce !== cfg.nonce) return;
     var channel = new MessageChannel();
     port = channel.port1;
+    report('load', 'handshake ok after ' + (Date.now() - started) + ' ms');
     port.onmessage = onPort;
     port.start();
     frame.contentWindow.postMessage(
@@ -128,7 +162,7 @@
         id: m.id,
         result: {
           protocolVersion: PROTOCOL,
-          hostInfo: { name: 'harnessly', version: 'guest' },
+          hostInfo: { name: 'harnessly', version: cfg.member ? 'hub' : 'guest' },
           hostCapabilities: { openLinks: {} },
           hostContext: context(),
         },

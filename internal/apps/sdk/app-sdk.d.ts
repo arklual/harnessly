@@ -244,6 +244,123 @@ export interface ChatEvent {
   role?: 'person' | 'agent';
 }
 
+/** One remark on a call of the agent: what the form, a rule or the server says, in the words the person would see. */
+export interface Issue {
+  /** Who says it: the form's own validation, a rule for the agent (check, rules), or the backend. */
+  source: 'form' | 'rule' | 'server';
+  /** The field it is about; '' for the whole value. */
+  field: string;
+  /** warn does not block: the agent tells the person about it. */
+  level: 'error' | 'warn';
+  message: string;
+  /** The id of the rule, for source rule. */
+  rule?: string;
+}
+/** What an author returns or throws as an issue: the SDK fills what is missing (source, level error, field ''). */
+export type IssueInput = string | (Partial<Issue> & { message: string });
+/** What set, run and check may answer: nothing, the issues, or an object that carries them. */
+export type IssuesAnswer = void | IssueInput[] | { issues: IssueInput[] };
+
+/** A rule in words: the agent reads it in the tool's description and in the context before it calls. */
+export interface Rule {
+  id: string;
+  text: string;
+  /** What passes and what does not, for the rule's own calibration (`harnessly app eval`). */
+  examples?: { pass?: unknown[]; fail?: unknown[] };
+}
+
+export interface StateOptions<T extends object = Record<string, unknown>> {
+  description: string;
+  /** JSON Schema of the whole value; the tool takes a patch of it (no field required). */
+  schema: Record<string, unknown>;
+  /** The current value: the form's model, not the DOM. */
+  get(): T | Promise<T>;
+  /** Writes a patch (only the fields to change) and answers the form's issues, all of them at once; a throw is one too. */
+  set(patch: Partial<T>): IssuesAnswer | Promise<IssuesAnswer>;
+  /**
+   * Tells the SDK the value changed (the person typed): it republishes after 300 ms of quiet. Answers its own stop, a
+   * function or a subscription with unsubscribe. Without it the value is republished after every set and on refresh().
+   */
+  subscribe?(changed: () => void): void | (() => void) | { unsubscribe(): void };
+  /** Rules in words; the SDK publishes them, it does not judge by them. */
+  rules?: Rule[];
+  /** Rules in code, run on the agent's calls only, after set: their issues come with source rule. */
+  check?(value: T): IssuesAnswer | Promise<IssuesAnswer>;
+}
+export interface StateHandle {
+  /** Takes the state and its tool back: call it when the component is destroyed. */
+  unregister(): void;
+  /** Republishes the value now (for a state without subscribe). */
+  refresh(): void;
+}
+/** What the tool `<name>_set` answers: ok is false while any issue has level error. */
+export interface StateAnswer<T = unknown> {
+  ok: boolean;
+  /** The state after the patch, read back with get(). */
+  value: T;
+  issues: Issue[];
+}
+
+export interface ActionOptions<A extends object = Record<string, unknown>, R = unknown> {
+  description: string;
+  /** JSON Schema of the arguments; none when the action takes none. */
+  schema?: Record<string, unknown>;
+  /** The action changes data (the default): the person confirms each call unless `confirm` is false. */
+  mutates?: boolean;
+  /** Ask the person before the call; by default as `mutates` says. */
+  confirm?: boolean;
+  /**
+   * The screen's own function (the same save the button calls). Its answer is the result; `{ result, issues }` passes
+   * warnings on; issues of level error or a throw make ok false (source server unless the issue says form).
+   */
+  run(args: A): R | { result?: R; issues: IssueInput[] } | Promise<R | { result?: R; issues: IssueInput[] }>;
+  rules?: Rule[];
+  /** Rules in code, run before the action on the agent's calls: an error stops it, run is not called. */
+  check?(args: A): IssuesAnswer | Promise<IssuesAnswer>;
+}
+export interface ActionHandle {
+  unregister(): void;
+}
+/** What an action's tool answers: ok is true only when run finished without an error. */
+export interface ActionAnswer<R = unknown> {
+  ok: boolean;
+  result: R | null;
+  issues: Issue[];
+}
+
+export interface ScreenOptions {
+  title: string;
+  /** The site's own route of the screen. */
+  route?: string;
+  /** What the agent should know on this screen: «an event is created here; ask the date and the venue first». */
+  prompt?: string;
+}
+export interface ScreenHandle {
+  /** Takes the screen back, unless another one has replaced it. */
+  clear(): void;
+}
+
+/**
+ * What a window with states or a screen publishes as its context (right `context.publish`): the agent's turn reads it.
+ * What the view published itself with hl.publish is under `data`.
+ */
+export interface SurfaceContext {
+  screen: { title: string; route: string; prompt: string } | null;
+  states: Record<string, { description: string; schema: Record<string, unknown>; value: unknown; rules: Rule[] }>;
+  data?: unknown;
+}
+
+/**
+ * A state of the page the agent reads and patches (rights `context.publish` and `tools.page`): the value goes into the
+ * window's context, and the tool `<name>_set` takes a patch and answers a StateAnswer. May be called before connect()
+ * answers and outside Harnessly, where it does nothing.
+ */
+export function state<T extends object = Record<string, unknown>>(name: string, options: StateOptions<T>): StateHandle;
+/** An action of the screen the agent runs as the tool `name` (right `tools.page`); it answers an ActionAnswer. */
+export function action<A extends object = Record<string, unknown>, R = unknown>(name: string, options: ActionOptions<A, R>): ActionHandle;
+/** The screen the person is on (right `context.publish`); the last call stands. */
+export function screen(options: ScreenOptions): ScreenHandle;
+
 export interface Harnessly {
   readonly context: HarnesslyContext;
   readonly host: { name: string; version: string };
@@ -324,8 +441,15 @@ export interface Harnessly {
       run: (args: Record<string, unknown>) => unknown | Promise<unknown>,
     ): Promise<{ unregister(): Promise<void> }> & { unregister(): Promise<void> };
   };
-  /** What the view shows, for the agent of the chat to read with page_tools (right `context.publish`). */
+  /**
+   * What the view shows, for the agent of the chat to read with page_tools (right `context.publish`). In a window with
+   * a state or a screen the data goes under `data` of the SurfaceContext.
+   */
   publish(data: unknown): Promise<void>;
+  /** The same as the module's state, action and screen. */
+  state: typeof state;
+  action: typeof action;
+  screen: typeof screen;
   /** @deprecated Removed: every call rejects with `invalid_params` and says to use `hl.storage`. */
   flow: { status(): Promise<never>; go(state: string): Promise<never> };
   /** @deprecated Removed: every call rejects with `invalid_params` and says to use `hl.storage`. */
@@ -447,7 +571,13 @@ export function connect(options?: { name?: string; version?: string; protocol?: 
 
 // A view loads the SDK as a classic script (<script src="/__hl/app-sdk.js">) and finds it as `harnessly`.
 declare global {
-  const harnessly: { connect: typeof connect; HarnesslyError: typeof HarnesslyError };
+  const harnessly: {
+    connect: typeof connect;
+    HarnesslyError: typeof HarnesslyError;
+    state: typeof state;
+    action: typeof action;
+    screen: typeof screen;
+  };
 }
 
 /**
