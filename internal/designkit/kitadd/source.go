@@ -41,7 +41,17 @@ func (s Source) String() string {
 	return "npm:" + s.Package + "@" + s.Version
 }
 
-var npmNameRe = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*$`)
+var (
+	npmNameRe = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*$`)
+	// npmSpecRe: a package a registry may ask for: a name with an optional version or range, never a path, an
+	// address, a git or file spec or an option.
+	npmSpecRe = regexp.MustCompile(`^(@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*(@[A-Za-z0-9.^~<>=| *+-]{1,64})?$`)
+)
+
+// SafeNpmSpec is whether spec is a plain package (name[@version or range]) npm may be asked to install.
+func SafeNpmSpec(spec string) bool {
+	return npmSpecRe.MatchString(spec) && !strings.Contains(spec, "://") && !strings.HasPrefix(spec, "-")
+}
 
 // ParseSource reads npm:<package>[@<version>] or shadcn:<registry>.
 func ParseSource(s string) (Source, error) {
@@ -130,6 +140,11 @@ func npmInstall(o *Options, dir string, pkgs []string) error {
 	if o.Registry != "" {
 		args = append(args, "--registry", o.Registry)
 	}
+	for _, p := range pkgs {
+		if !SafeNpmSpec(p) {
+			return fmt.Errorf("%q is not a package npm may install here (name[@version])", p)
+		}
+	}
 	args = append(args, pkgs...)
 	o.logf("npm %s\n", strings.Join(args, " "))
 	run := o.Npm
@@ -193,6 +208,7 @@ type shadcnBuild struct {
 	styleCSS json.RawMessage
 	descs    map[string]string // file base name → the item's description
 	missing  []string          // items named as dependencies that the registry does not have
+	refused  []string          // npm specs that are not plain packages
 }
 
 // importAliasRe: the registry's own paths (`@/registry/new-york-v4/ui/button`, `@/components/ui/button`,
@@ -325,6 +341,16 @@ func fetchShadcn(o *Options, src Source, dir string) (*shadcnBuild, error) {
 	}
 	sort.Strings(b.files)
 	sort.Strings(b.missing)
+	// What a registry names is installed only when it is a plain package: no paths, addresses, git or options.
+	for _, m := range []map[string]bool{deps, devDeps} {
+		for d := range m {
+			if !SafeNpmSpec(d) {
+				delete(m, d)
+				b.refused = append(b.refused, d)
+			}
+		}
+	}
+	sort.Strings(b.refused)
 	b.deps = sortedSet(deps)
 	b.devDeps = sortedSet(devDeps)
 	return b, nil

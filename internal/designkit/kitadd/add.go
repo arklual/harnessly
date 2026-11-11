@@ -279,6 +279,9 @@ func buildShadcn(o *Options, rep *Report, old *oldKit) (*built, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, r := range reg.refused {
+		rep.NotCarried = append(rep.NotCarried, fmt.Sprintf("dependency %q: not a plain npm package (a path, an address, git or an option), not installed", r))
+	}
 	for _, m := range reg.missing {
 		rep.NotCarried = append(rep.NotCarried, "registry item "+m+": named as a dependency, the registry does not have it")
 	}

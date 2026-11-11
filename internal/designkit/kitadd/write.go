@@ -325,8 +325,23 @@ func writeKit(o *Options, b *built, old *oldKit, rep *Report) error {
 		rep.NotCarried = append(rep.NotCarried, "tokens: "+err.Error())
 		toks, _ = formats.ParseTokens([]byte(`{}`))
 	} else {
+		// Hundreds of component selectors say one thing: count them.
+		scoped, mixed := 0, 0
 		for _, l := range trep.NotCarried {
-			rep.NotCarried = append(rep.NotCarried, "tokens: "+l)
+			switch {
+			case strings.Contains(l, "component- or page-specific"):
+				scoped++
+			case strings.Contains(l, "cannot be a kit colour"):
+				mixed++
+			default:
+				rep.NotCarried = append(rep.NotCarried, "tokens: "+l)
+			}
+		}
+		if scoped > 0 {
+			rep.NotCarried = append(rep.NotCarried, fmt.Sprintf("tokens: variables under %d component or page selectors are the components' own, not tokens", scoped))
+		}
+		if mixed > 0 {
+			rep.NotCarried = append(rep.NotCarried, fmt.Sprintf("tokens: %d colour values made of others (color-mix(), var() in calc()) are left out: they are not resolved yet", mixed))
 		}
 	}
 	oldToks, _, _ := formats.LoadTokens(dir)

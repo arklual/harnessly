@@ -320,6 +320,19 @@ func TestUpdateReportsChangesAndKeepsWhatAPersonWrote(t *testing.T) {
 	}
 }
 
+func TestSafeNpmSpec(t *testing.T) {
+	for _, ok := range []string{"radix-ui", "@acme/ui", "recharts@3.8.0", "react-resizable-panels@^4", "zod@>=3 <4"} {
+		if !SafeNpmSpec(ok) {
+			t.Errorf("%s refused", ok)
+		}
+	}
+	for _, bad := range []string{"--registry=http://x", "-g", "git+https://x/y.git", "file:../evil", "https://x/y.tgz", "../evil", "a@npm:b", "@acme/ui/../../x"} {
+		if SafeNpmSpec(bad) {
+			t.Errorf("%s allowed", bad)
+		}
+	}
+}
+
 func TestAddRefusesAFolderItDidNotMake(t *testing.T) {
 	folder := t.TempDir()
 	if _, err := designkit.Init(folder, designkit.InitOptions{ID: "acme-ui", Namespace: "Acme", Source: "draft"}); err != nil {
