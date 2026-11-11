@@ -908,7 +908,11 @@ func (h *Hub) efficiencyCollector() *efficiency.Collector {
 		return nil
 	}
 	gl.SkillsProject = h.cfg.MRSourceSkillsProject
-	return &efficiency.Collector{Store: h.db.S(), Code: gl, Log: h.log, Now: time.Now}
+	col := &efficiency.Collector{Store: h.db.S(), Code: gl, Log: h.log, Now: time.Now}
+	if yt := efficiency.NewYouTrack(h.cfg.TrackerURL, h.cfg.TrackerToken, h.cfg.TrackerProject); yt != nil {
+		col.Tracker = yt
+	}
+	return col
 }
 
 // noticeOf is the mailer's short notices as a function; nil when the mailer sends none.

@@ -184,3 +184,19 @@ func (s Store) EffRegressionAlertsFor(ctx context.Context, addressee string, ope
 	}
 	return out, rows.Err()
 }
+
+// ReplaceEffFacts stores facts of one source and drops the facts of the source that this pass did not bring: a source
+// that reports a whole current state (the issues in progress, the documents of a window) leaves nothing stale.
+func (s Store) ReplaceEffFacts(ctx context.Context, source string, facts []EffFact, now int64) error {
+	if err := s.UpsertEffFacts(ctx, facts, now); err != nil {
+		return err
+	}
+	_, err := s.q.Exec(ctx, `DELETE FROM eff_source_facts WHERE source = ? AND collected_at <> ?`, source, now)
+	return err
+}
+
+// PruneEffFacts drops the facts of a source older than a time.
+func (s Store) PruneEffFacts(ctx context.Context, source string, before int64) error {
+	_, err := s.q.Exec(ctx, `DELETE FROM eff_source_facts WHERE source = ? AND at < ?`, source, before)
+	return err
+}

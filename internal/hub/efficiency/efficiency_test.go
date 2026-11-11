@@ -373,3 +373,54 @@ func TestGitLabCommitSources(t *testing.T) {
 		}
 	}
 }
+
+// Comments of the configured project only; issues in progress replace the previous list and carry their last activity.
+func TestYouTrackCommentsAndProgress(t *testing.T) {
+	var inProgress = `[{"idReadable":"TCK-1","created":1000},{"idReadable":"TCK-2","created":2000}]`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer sekret" {
+			w.WriteHeader(401)
+			return
+		}
+		switch p := r.URL.Path; {
+		case p == "/api/activities":
+			_, _ = w.Write([]byte(`[{"timestamp":1762000000000,"author":{"login":"bob"},"added":[{"text":"hello","issue":{"idReadable":"TCK-9"}},{"text":"x","issue":{"idReadable":"OTHER-1"}}]}]`))
+		case p == "/api/issues":
+			_, _ = w.Write([]byte(inProgress))
+		case strings.HasSuffix(p, "/activities"):
+			_, _ = w.Write([]byte(`[{"timestamp":5000,"category":{"id":"CommentsCategory"}},{"timestamp":9000,"category":{"id":"CustomFieldCategory"},"field":{"name":"Priority"}}]`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	yt := NewYouTrack(srv.URL, "sekret", "TCK")
+	if NewYouTrack("", "", "") != nil {
+		t.Fatal("unconfigured must be nil")
+	}
+	list, err := yt.Comments(context.Background(), time.Unix(0, 0), time.Now())
+	if err != nil || len(list) != 1 || list[0].Issue != "TCK-9" || list[0].Author != "bob" {
+		t.Fatalf("%v %+v", err, list)
+	}
+	prog, err := yt.InProgress(context.Background())
+	if err != nil || len(prog) != 2 || prog[0].LastActivityAt.UnixMilli() != 5000 {
+		t.Fatalf("%v %+v", err, prog)
+	}
+	st := open(t)
+	now := time.Date(2026, 11, 11, 0, 0, 0, 0, time.UTC)
+	c := &Collector{Store: st, Tracker: yt, Now: func() time.Time { return now }}
+	if !c.Once(context.Background()) {
+		t.Fatal("pass failed")
+	}
+	inProgress = `[{"idReadable":"TCK-2","created":2000}]`
+	now = now.Add(time.Hour)
+	c.Once(context.Background())
+	got, err := st.EffFactsBetween(context.Background(), KindProgress, 0, now.UnixMilli())
+	if err != nil || len(got) != 1 || got[0].Key != "TCK-2" {
+		t.Fatalf("%v %+v", err, got)
+	}
+	bad := NewYouTrack(srv.URL, "wrong", "TCK")
+	if _, err := bad.Comments(context.Background(), time.Unix(0, 0), time.Now()); err == nil || strings.Contains(err.Error(), "wrong") {
+		t.Fatalf("err %v", err)
+	}
+}

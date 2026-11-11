@@ -957,6 +957,9 @@ requests already carry the base path and pass the route filter unchanged, `X-For
 | `HUB_MR_SOURCE_GITLAB_GROUPS` | | comma separated group paths to poll (`team,team/sub`), subgroups included |
 | `HUB_MR_SOURCE_GITLAB_TOKEN` | | token with `read_api` (also `_FILE`); never logged |
 | `HUB_MR_SOURCE_GITLAB_SKILLS_PROJECT` | | project (`group/name`) of that GitLab whose `SKILL.md` files are the team's skills; the commits that changed them (merges left out, last 35 days) are read as facts of skill upkeep. The same pass also reads the revert commits of every project of the groups. Empty — no skill commits |
+| `HUB_EFFICIENCY_TRACKER_URL` | | YouTrack (`https://tracker.example.com`) whose comments and issues in progress feed the hypotheses of the «Эффективность» screen; empty — not read. Needs the next two |
+| `HUB_EFFICIENCY_TRACKER_TOKEN` | | permanent token that reads issues and activities (also `_FILE`); never logged |
+| `HUB_EFFICIENCY_TRACKER_PROJECT` | | short name of the project whose issues count (`TCK`) |
 | `HUB_LIMITS_ENFORCE` | `off` | limits on machines ([limits.md](limits.md#enforcement)): `off` — computed and shown only; `warn` — machines notify; `stop` — machines do not start chats past a limit |
 | `HUB_RATES_URL` | `https://www.cbr.ru/scripts/XML_daily.asp` | the Central Bank's daily rates the organizations' money is shown in ([analytics.md](analytics.md#money-and-periods)); `off` never fetches: dollars unless an admin put a rate in `currency_rates` |
 | `HUB_AGENT_URL` | `HUB_PUBLIC_URL` | the address machines reach the hub at (`http(s)://host[:port][/path]`), when it differs from the people's one: the install command and script, registration, the signature of a machine's dial, the ssh install and the runtime domain use it; people's links, cookies and sign-in keep `HUB_PUBLIC_URL`; reported as `agentUrl` in `/api/config` |

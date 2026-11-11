@@ -327,6 +327,9 @@ type Config struct {
 	// MRSourceSkillsProject (HUB_MR_SOURCE_GITLAB_SKILLS_PROJECT) is the project of that GitLab whose SKILL.md files are
 	// the team's skills; the commits that change them are read as the facts of skill upkeep. Empty reads none.
 	MRSourceSkillsProject string
+	// TrackerURL, TrackerToken and TrackerProject (HUB_EFFICIENCY_TRACKER_URL, _TOKEN, _PROJECT) name the YouTrack whose
+	// comments and issues in progress the «Эффективность» hypotheses read. Empty reads none.
+	TrackerURL, TrackerToken, TrackerProject string
 	// EfficiencyMarkers (HUB_EFFICIENCY_MARKERS, or the file HUB_EFFICIENCY_MARKERS_FILE) is a JSON array of the dated changes
 	// the «Эффективность» screen draws over its charts: [{key?, at, kind, title, detail?}]. The hub stores them on every
 	// start; a marker with the same key is replaced, never doubled.
@@ -976,6 +979,18 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			bad("HUB_MR_SOURCE_GITLAB_TOKEN is required when HUB_MR_SOURCE_GITLAB_URL is set")
 		}
 		c.MRSourceSkillsProject = strings.Trim(get("HUB_MR_SOURCE_GITLAB_SKILLS_PROJECT"), "/ ")
+	}
+	if u := get("HUB_EFFICIENCY_TRACKER_URL"); u != "" {
+		if pu, err := url.Parse(u); err != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Host == "" {
+			bad("HUB_EFFICIENCY_TRACKER_URL must be an http(s) URL")
+		}
+		c.TrackerURL = strings.TrimRight(u, "/")
+		if c.TrackerToken = get("HUB_EFFICIENCY_TRACKER_TOKEN"); c.TrackerToken == "" {
+			bad("HUB_EFFICIENCY_TRACKER_TOKEN is required when HUB_EFFICIENCY_TRACKER_URL is set")
+		}
+		if c.TrackerProject = get("HUB_EFFICIENCY_TRACKER_PROJECT"); c.TrackerProject == "" {
+			bad("HUB_EFFICIENCY_TRACKER_PROJECT is required when HUB_EFFICIENCY_TRACKER_URL is set")
+		}
 	}
 	switch c.LimitsEnforce = strings.ToLower(def("HUB_LIMITS_ENFORCE", "off")); c.LimitsEnforce {
 	case "off", "warn", "stop":

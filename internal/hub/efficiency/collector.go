@@ -15,6 +15,7 @@ const (
 	CollectorComments = "tracker"
 	CollectorCommits  = "commits"
 	CollectorSkills   = "skills"
+	CollectorProgress = "tracker-progress"
 )
 
 const (
@@ -74,6 +75,10 @@ func (c *Collector) Once(ctx context.Context) bool {
 	if c.Tracker != nil {
 		n, err := c.comments(ctx, now)
 		ok = c.record(ctx, CollectorComments, now, n, err) && ok
+		if pt, isProgress := c.Tracker.(ProgressTracker); isProgress {
+			n, err = c.progress(ctx, pt, now)
+			ok = c.record(ctx, CollectorProgress, now, n, err) && ok
+		}
 	}
 	return ok
 }
@@ -192,5 +197,25 @@ func (c *Collector) comments(ctx context.Context, now time.Time) (int, error) {
 		}
 		facts = append(facts, store.EffFact{Source: KindComment, Key: m.Issue + "@" + m.At.UTC().Format(time.RFC3339Nano), At: m.At.UnixMilli(), Data: string(b)})
 	}
-	return len(facts), c.Store.UpsertEffFacts(ctx, facts, now.UnixMilli())
+	if err := c.Store.UpsertEffFacts(ctx, facts, now.UnixMilli()); err != nil {
+		return 0, err
+	}
+	return len(facts), c.Store.PruneEffFacts(ctx, KindComment, now.Add(-CommentKeep).UnixMilli())
+}
+
+// progress replaces the issues in progress with the current list.
+func (c *Collector) progress(ctx context.Context, t ProgressTracker, now time.Time) (int, error) {
+	list, err := t.InProgress(ctx)
+	if err != nil {
+		return 0, err
+	}
+	facts := make([]store.EffFact, 0, len(list))
+	for _, p := range list {
+		b, err := json.Marshal(p)
+		if err != nil {
+			return 0, err
+		}
+		facts = append(facts, store.EffFact{Source: KindProgress, Key: p.Issue, At: p.LastActivityAt.UnixMilli(), Data: string(b)})
+	}
+	return len(facts), c.Store.ReplaceEffFacts(ctx, KindProgress, facts, now.UnixMilli())
 }
