@@ -75,6 +75,15 @@ func codeReviewRoutes(d deps) []gate.JSONRoute {
 			s, v, h := answerJSON(r, http.StatusForbidden, map[string]string{"error": "Forbidden"}, nil)
 			return s, v, h, true
 		}
+		// The page calls these from its own origin; a request another site makes is not the person's.
+		if site, _ := fetchSite(r); site == "cross-site" {
+			s, v, h := answerJSON(r, http.StatusForbidden, map[string]string{"error": "Forbidden"}, nil)
+			return s, v, h, true
+		}
+		if r.Method == http.MethodPost && !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			s, v, h := answerJSON(r, http.StatusUnsupportedMediaType, map[string]string{"error": "json-only"}, nil)
+			return s, v, h, true
+		}
 		return 0, nil, nil, false
 	}
 	noStore := http.Header{"Cache-Control": {"no-store"}}

@@ -1,6 +1,9 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/ly-solutions/harnessly/internal/connections"
@@ -25,5 +28,40 @@ func TestReviewConnPrefersThePersonsOwnAndNeverWritesWithTheDeployments(t *testi
 	}
 	if _, _, ok := pickReviewConn([]connections.Conn{tracker, other}, "gl.example"); ok {
 		t.Error("a host without a GitLab connection")
+	}
+}
+
+// A request another site makes in the person's browser, and a POST that is not JSON, are refused before anything runs.
+func TestCodeReviewRoutesRefuseCrossSiteAndNonJSONPosts(t *testing.T) {
+	d := deps{
+		SessionOK:  func(*http.Request) bool { return true },
+		APIRefusal: func(*http.Request) (int, any, http.Header, bool) { return 0, nil, nil, false },
+	}
+	answer := func(method, target, site, contentType string) int {
+		t.Helper()
+		r := httptest.NewRequest(method, target, strings.NewReader("{}"))
+		if site != "" {
+			r.Header.Set("Sec-Fetch-Site", site)
+		}
+		if contentType != "" {
+			r.Header.Set("Content-Type", contentType)
+		}
+		for _, rt := range codeReviewRoutes(d) {
+			if rt.Match(r) {
+				status, _, _ := rt.Compute(r)
+				return status
+			}
+		}
+		t.Fatalf("no route for %s %s", method, target)
+		return 0
+	}
+	if got := answer(http.MethodGet, platformAPI+"/code-review?url=x", "cross-site", ""); got != http.StatusForbidden {
+		t.Errorf("a cross-site read: %d", got)
+	}
+	if got := answer(http.MethodPost, platformAPI+"/code-review/open", "cross-site", "application/json"); got != http.StatusForbidden {
+		t.Errorf("a cross-site write: %d", got)
+	}
+	if got := answer(http.MethodPost, platformAPI+"/code-review/open", "same-origin", "text/plain"); got != http.StatusUnsupportedMediaType {
+		t.Errorf("a form post: %d", got)
 	}
 }
