@@ -55,6 +55,8 @@ type ColorToken struct {
 	Name   string            `json:"name"`
 	Values map[string]string `json:"values"`
 	Usage  string            `json:"usage,omitempty"`
+	// Var is the CSS variable the token is published as, when tokens.json says (token.var).
+	Var string `json:"var,omitempty"`
 }
 
 // TypeStyle is a text style of the foundation.
@@ -82,6 +84,7 @@ type PlainToken struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
 	Usage string `json:"usage,omitempty"`
+	Var   string `json:"var,omitempty"`
 }
 
 // Prop is a property of a component.
@@ -119,6 +122,24 @@ type Component struct {
 	Part string `json:"part,omitempty"`
 	// Keywords are the words people look for it by besides its name and description (synonyms, tasks).
 	Keywords []string `json:"keywords,omitempty"`
+	// Code is the module a consuming project imports it from, Preset what it is a fixed-props copy of, Status its
+	// life (stable, new, deprecated) and ReplacedBy what replaces a deprecated one; all optional (see "Optional fields").
+	Code       *Code   `json:"code,omitempty"`
+	Preset     *Preset `json:"preset,omitempty"`
+	Status     string  `json:"status,omitempty"`
+	ReplacedBy string  `json:"replacedBy,omitempty"`
+}
+
+// Code says where a component is imported from in a consuming project.
+type Code struct {
+	Import string `json:"import"`
+	Export string `json:"export"`
+}
+
+// Preset: the component is another component (Of) with fixed props.
+type Preset struct {
+	Of    string         `json:"of"`
+	Props map[string]any `json:"props,omitempty"`
 }
 
 // PartProvider marks a component that only provides context (a theme, a store) and draws nothing.
@@ -230,6 +251,8 @@ type Canvas struct {
 	Namespace string        `json:"namespace"`
 	// Root is the provider component every board on the kit wraps its content in (the kit record's root), "" for none.
 	Root string `json:"root,omitempty"`
+	// TokenPrefix is the kit record's prefix of the tokens' CSS variables (--acme-), "" when none.
+	TokenPrefix string `json:"tokenPrefix,omitempty"`
 	// Base is the theme's folder in the version (slash path, "" for a kit that is one theme).
 	Base       string           `json:"base"`
 	Sections   []CanvasSection  `json:"sections"`
@@ -277,6 +300,10 @@ type rawManifest struct {
 			Thumb       string          `json:"thumb"`
 			Part        json.RawMessage `json:"part"`
 			Keywords    []string        `json:"keywords"`
+			Code        *Code           `json:"code"`
+			Preset      *Preset         `json:"preset"`
+			Status      string          `json:"status"`
+			ReplacedBy  string          `json:"replacedBy"`
 		} `json:"components"`
 	} `json:"groups"`
 	AssetGroups map[string]struct {
@@ -407,6 +434,7 @@ func ReadCanvas(dir, id, version, theme string) (*Canvas, error) {
 		c.Themes = append(c.Themes, CanvasTheme{ID: t.ID, Title: firstNonEmpty(title, t.ID)})
 	}
 	c.Root = kitRoot(raw)
+	c.TokenPrefix = kitTokenPrefix(raw)
 	if tokens, err := readThemeFile(dir, id, version, th.Folder, "tokens.json"); err == nil {
 		readFoundation(c, tokens)
 	}
@@ -454,6 +482,7 @@ type tokensFile struct {
 			Name  string          `json:"name"`
 			Value json.RawMessage `json:"value"`
 			Usage string          `json:"usage"`
+			Var   string          `json:"var"`
 		} `json:"tokens"`
 	} `json:"color"`
 	Type struct {
@@ -510,7 +539,7 @@ func readFoundation(c *Canvas, raw []byte) {
 		if tok.Name == "" || len(values) == 0 {
 			continue
 		}
-		c.Colors = append(c.Colors, ColorToken{ID: "color:" + tok.Name, Name: tok.Name, Values: values, Usage: tok.Usage})
+		c.Colors = append(c.Colors, ColorToken{ID: "color:" + tok.Name, Name: tok.Name, Values: values, Usage: tok.Usage, Var: tok.Var})
 	}
 	for _, f := range t.Type.Fonts {
 		if file := cleanRel(f.File); f.Family != "" && file != "" {
@@ -545,6 +574,7 @@ func readFoundation(c *Canvas, raw []byte) {
 				Name  string          `json:"name"`
 				Value json.RawMessage `json:"value"`
 				Usage string          `json:"usage"`
+				Var   string          `json:"var"`
 			} `json:"tokens"`
 		}
 		if json.Unmarshal(all[kind], &list) != nil {
@@ -552,7 +582,7 @@ func readFoundation(c *Canvas, raw []byte) {
 		}
 		for _, tok := range list.Tokens {
 			if v := rawString(tok.Value); tok.Name != "" && v != "" {
-				c.Tokens = append(c.Tokens, PlainToken{ID: "token:" + tok.Name, Kind: kind, Name: tok.Name, Value: v, Usage: tok.Usage})
+				c.Tokens = append(c.Tokens, PlainToken{ID: "token:" + tok.Name, Kind: kind, Name: tok.Name, Value: v, Usage: tok.Usage, Var: tok.Var})
 			}
 		}
 	}
@@ -579,7 +609,7 @@ func readComponents(c *Canvas, m *rawManifest) {
 			}
 			comp := Component{ID: id, NodeID: "component:" + id, Name: firstNonEmpty(k.Name, id), Description: k.Description,
 				Props: k.Props, Variants: k.Variants, Sample: k.Sample, Preview: cleanRel(k.Preview), Thumb: cleanRel(k.Thumb),
-				Cell: -1, Part: partOf(k.Part), Keywords: k.Keywords}
+				Cell: -1, Part: partOf(k.Part), Keywords: k.Keywords, Code: k.Code, Preset: k.Preset, Status: k.Status, ReplacedBy: k.ReplacedBy}
 			if comp.Props == nil {
 				comp.Props = []Prop{}
 			}
@@ -729,6 +759,30 @@ func kitRoot(manifest []byte) string {
 			root = root[i+1:]
 		}
 		return root
+	}
+	return ""
+}
+
+// kitTokenPrefix is the kit record's tokenPrefix (the same member kitRoot reads), "" without one.
+func kitTokenPrefix(manifest []byte) string {
+	var all map[string]json.RawMessage
+	if json.Unmarshal(manifest, &all) != nil {
+		return ""
+	}
+	names := make([]string, 0, len(all))
+	for name := range all {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		var own struct {
+			ID          string `json:"id"`
+			Version     string `json:"version"`
+			TokenPrefix string `json:"tokenPrefix"`
+		}
+		if json.Unmarshal(all[name], &own) == nil && own.ID != "" && own.Version != "" {
+			return own.TokenPrefix
+		}
 	}
 	return ""
 }
