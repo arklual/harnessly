@@ -366,7 +366,8 @@ What a machine answers in the workspace runs on the hub's origin, so in either m
 it (made by an instance admin, or trusted with `HUB_MACHINE_TRUST`); any other is not listed and is refused with 403
 `machine_untrusted`. In subdomain mode `/api/v2/machines` still lists it: there it opens on an origin of its own. The
 preview slots of a machine (`/m/<id>/__pv/…`) are the path mode's: in subdomain mode a preview opens on the machine's
-origin.
+origin. With `HUB_PREVIEW_SLOT_DOMAIN` and the `preview-slot-host` switch a slot also opens on an origin of its own,
+`POST /api/preview/slot-open {machine, path}` (member; answers `{url, host}`): [preview-slots.md](preview-slots.md).
 
 #### Moving a chat between machines (flag `runtime.fleet`)
 

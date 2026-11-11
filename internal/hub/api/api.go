@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"github.com/ly-solutions/harnessly/internal/apptoken"
 	"github.com/ly-solutions/harnessly/internal/filestore"
@@ -368,6 +369,12 @@ func New(o Options) (*Hub, error) {
 		log.Warn("design access: no hub key, guest link addresses are not kept", "error", err)
 		linkKey = nil
 	}
+	// The key the preview slot hosts sign their cookies with; none without the hub key, and then they stay shut.
+	var slotKey []byte
+	if linkKey != nil {
+		sum := sha256.Sum256(append([]byte("harnessly-hub/preview-slot/v1\x00"), linkKey...))
+		slotKey = sum[:]
+	}
 	var notice designaccess.Notice
 	if n, ok := o.Mailer.(mail.Noticer); ok {
 		notice = func(ctx context.Context, to, subject, body, link string) error {
@@ -407,7 +414,7 @@ func New(o Options) (*Hub, error) {
 	h.Analytics.UseEvents(h.OrgEvents)
 	h.Analytics.UseFeatures(h.Features)
 	h.Relay = relay.New(relay.Deps{Auth: h.Auth, DB: db, Machines: h.Machines, Reg: h.Registry, Log: log, Now: o.Now, Timeout: o.AgentTimeout})
-	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now, Design: h.Design, Features: h.Features, Workspace: o.Workspace, History: cfg.History, VoiceTakes: cfg.VoiceTakes, Fleet: h.Fleet, Switches: h.Switches})
+	px = proxy.New(proxy.Deps{Config: cfg, DB: db, Auth: h.Auth, Spaces: h.Spaces, Reg: h.Registry, Tickets: h.Tickets, Log: log, Now: o.Now, Design: h.Design, Features: h.Features, Workspace: o.Workspace, History: cfg.History, VoiceTakes: cfg.VoiceTakes, Fleet: h.Fleet, Switches: h.Switches, SlotKey: slotKey})
 	// A person whose sessions were all ended at once holds nothing open: neither the live streams of their spaces nor
 	// what they had open on the machines.
 	h.Auth.OnSessionsEnded(func(userID string) {
@@ -601,6 +608,9 @@ func New(o Options) (*Hub, error) {
 			// A machine's preview by path reloaded past its slot's prefix (its path is the target's, off /m/): the pane
 			// opens it again. A frame of a machine's own page from elsewhere stays refused below.
 			proxy.ServeReload(w, r)
+		case h.Proxy.IsSlotHost(r.Host):
+			// A preview slot runs on an origin of its own: its page and nothing of the hub, let in by its own cookie.
+			h.Proxy.ServeSlotHost(w, r)
 		case cfg.MachineIDFromHost(r.Host) != "":
 			// A machine's own origin runs the machine and nothing of the hub: no API, no page, no sign-in.
 			h.Proxy.ServeHTTP(w, r)
@@ -612,7 +622,7 @@ func New(o Options) (*Hub, error) {
 	})
 	secured := securityHeaders(cfg.Secure, routed)
 	guarded := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if (h.Sites != nil && h.Sites.IsSiteHost(r.Host)) || h.Design.IsShareHost(r.Host) || isGuestHost(r.Host) {
+		if (h.Sites != nil && h.Sites.IsSiteHost(r.Host)) || h.Design.IsShareHost(r.Host) || isGuestHost(r.Host) || h.Proxy.IsSlotHost(r.Host) {
 			// A published page sets its own headers; the hub's (frame ban, referrer policy) are for the hub's pages.
 			routed.ServeHTTP(w, r)
 			return
