@@ -1,4 +1,10 @@
 {
+  "next.whatsNew.2026-11-11.modelPicker.title": "The model can be picked while a notice sits over the field",
+  "next.whatsNew.2026-11-11.modelPicker.text": "While the model picker or the «+» menu is open, the notice over the field lets clicks through and comes back when the menu closes.",
+  "next.whatsNew.2026-11-11.idleChatsFree.title": "Quiet chats barely load the machine",
+  "next.whatsNew.2026-11-11.idleChatsFree.text": "A chat where nothing happens is looked at every 15 seconds instead of every second, and Codex chats read their history through the shared index. A message and the end of a turn are still noticed at once.",
+  "next.whatsNew.2026-11-11.kitsPortable.title": "UI kits move and convert",
+  "next.whatsNew.2026-11-11.kitsPortable.text": "A Sinopia project travels with its kits in one file, a kit imports from and exports to DTCG, CSS, Tailwind, DESIGN.md, Storybook and Figma, a kit can extend another, and pages are built from TSX modules with the kit's components.",
   "next.whatsNew.2026-11-10s.resumeAtOnce.title": "A working chat goes on at once after a restart",
   "next.whatsNew.2026-11-10s.resumeAtOnce.text": "After an update or a restart of the machine, a chat that was in the middle of a turn resumes its agent at once, without a wait. Stopped chats stay stopped until your message.",
   "next.whatsNew.2026-11-10s.lighterChats.title": "An open chat reads the agent's history once",
