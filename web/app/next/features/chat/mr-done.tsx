@@ -10,13 +10,24 @@ import { t } from '@/next/i18n';
 /** The block's exit, as long as hx-mrdone-out in chat.css. */
 const EXIT_MS = 180;
 
-/** Every merge request the chat's turns made, once each, the latest name kept, in the order they first came. */
-export const chatMrs = (items: readonly FeedItem[]): TurnOutput[] => {
-  const byRef = new Map<string, TurnOutput>();
+/** A merge request of the block; `from` names the subchat or subagent that opened it, empty for the chat's own. */
+export interface IDoneMr {
+  output: TurnOutput;
+  from: string;
+}
+
+/**
+ * Every merge request the chat's turns made, once each, the latest name kept, in the order they first came; then those
+ * its subchats and subagents made (the chat inherits them), each once and not again when the chat itself has it.
+ */
+export const chatMrs = (items: readonly FeedItem[], inherited: readonly IDoneMr[] = []): IDoneMr[] => {
+  const byRef = new Map<string, IDoneMr>();
   for (const item of items) {
     if (item.kind !== 'turn') continue;
-    for (const output of item.turn.outputs ?? []) if (output.kind === 'mr') byRef.set(output.ref, output);
+    for (const output of item.turn.outputs ?? [])
+      if (output.kind === 'mr') byRef.set(output.ref, { output, from: '' });
   }
+  for (const mr of inherited) if (!byRef.has(mr.output.ref)) byRef.set(mr.output.ref, mr);
   return [...byRef.values()];
 };
 
@@ -31,7 +42,7 @@ export const mrPlace = (url: string): string => {
 
 interface IMrDoneProps {
   /** The chat's merge requests; null while a task runs (the block leaves). */
-  mrs: readonly TurnOutput[] | null;
+  mrs: readonly IDoneMr[] | null;
   /** The change in the right pane. */
   onOpen: (output: TurnOutput) => void;
   /** The change in the «Ревью кода» app. */
@@ -54,11 +65,11 @@ const MrDone = ({ mrs, onOpen, onReview }: IMrDoneProps) => {
         {list.length === 1 ? t('next.mrDone.one') : t('next.mrDone.many', { n: list.length })}
       </h3>
       <ul className="hx-mrdone__list">
-        {list.map((mr) => (
+        {list.map(({ output: mr, from }) => (
           <li key={mr.ref} className="hx-mrdone__row">
             <span className="hx-mrdone__text">
               <span className="hx-mrdone__name">{mr.title}</span>
-              <span className="hx-mrdone__place">{mrPlace(mr.ref)}</span>
+              <span className="hx-mrdone__place">{[mrPlace(mr.ref), from].filter(Boolean).join(' · ')}</span>
             </span>
             <Button size="sm" icon="git-compare" onClick={() => onOpen(mr)}>
               {t('next.mrDone.review')}

@@ -265,7 +265,13 @@ func newV2Live(d deps, c *core) *v2Live {
 			return nil
 		}
 		return madeLibrary{d: v.designly, person: v.designly.personOf(ctx)}
-	}, task: madeTaskOf(handlers.S)}.Made
+	}, task: madeTaskOf(handlers.S), chats: func(ctx context.Context) []wire.Conversation {
+		snap, err := v.rt.Conversations(ctx)
+		if err != nil {
+			return nil
+		}
+		return snap.Conversations
+	}}.Made
 	checker := newMRChecker(handlers.S)
 	targets := panelTargets()
 	targets.Resolve = linkResolver(connectionsFor(d), docsProviderOf(), targets)

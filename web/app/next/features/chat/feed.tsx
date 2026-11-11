@@ -33,7 +33,7 @@ import {
   type TShownKinds,
 } from '@/next/features/chat/outputs';
 import type { TurnOutput } from '@/next/features/chat/types';
-import MrDone, { chatMrs } from '@/next/features/chat/mr-done';
+import MrDone, { chatMrs, type IDoneMr } from '@/next/features/chat/mr-done';
 import NowBlock from '@/next/features/chat/now';
 import WaitingLine from '@/next/features/chat/waiting';
 import FeedMenu from '@/next/features/chat/feed-menu';
@@ -171,6 +171,8 @@ export interface IFeedProps extends THandlers {
   onOpenOutput?: (output: TurnOutput) => void;
   /** A merge request of the chat in the «Ревью кода» app (the block under a finished task). */
   onReviewMr?: (url: string) => void;
+  /** The merge requests the chat's subchats and subagents opened: the block under a finished task lists them too. */
+  inheritedMrs?: readonly IDoneMr[];
   /** A document file of a turn, shared (the dialog is the host's). */
   onShareFile?: (path: string) => void;
   /** Which kinds of what a turn made get a card (Settings); everything but the plain files when not given. */
@@ -749,7 +751,8 @@ const Feed = (props: IFeedProps) => {
 
   const docs = useMemo(() => docPathsOf(items ?? []), [items]);
   // The chat's merge requests under a finished task: nothing runs, waits or works.
-  const mrs = useMemo(() => chatMrs(items ?? []), [items]);
+  const inheritedMrs = props.inheritedMrs;
+  const mrs = useMemo(() => chatMrs(items ?? [], inheritedMrs), [items, inheritedMrs]);
   const taskDone = items !== null && !items.some(runs) && !waiting && workingSince === null;
   const canReview = props.onReviewMr !== undefined;
   const openMr = useCallback((output: TurnOutput) => latest.current.onOpenOutput?.(output), []);

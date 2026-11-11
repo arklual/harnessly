@@ -30,6 +30,7 @@ import { AttachmentSrc } from '@/next/ui/attachment-thumb';
 import { useFeedItems, withOrigin } from '@/next/bindings/feed-items';
 import { useChatHandoff } from '@/next/bindings/chat-handoff';
 import { useChatMove } from '@/next/bindings/chat-move';
+import { useInheritedMrs } from '@/next/bindings/inherited-mrs';
 import MovedNote from '@/next/features/chat-move/moved-note';
 import { ChatLinks } from '@/next/features/chat/handoff';
 import { chatUrl, terminalStopText } from '@/next/bindings/shell-model';
@@ -162,6 +163,7 @@ const ChatView = ({
   const workflowRuns = useMemo(() => runsByCall(background), [background]);
   const agentState = useAgentState(conv);
   const workingSince = agentState?.k === 'working' ? agentState.since : null;
+  const inherited = useInheritedMrs(machine, conv, agentState !== null && !BUSY.has(agentState.k));
   const terminalStop = record ? terminalStopText(record) : null;
   const limited = record?.limited ?? null;
   const machineClock = useCallback(() => machineNow(machine), [machine]);
@@ -425,6 +427,7 @@ const ChatView = ({
                           onOpenFile={onOpenFile}
                           onOpenOutput={onOpenOutput}
                           onReviewMr={(url) => goTo({ kind: ROUTE.review, url, chat: conv })}
+                          inheritedMrs={inherited}
                           onShareFile={(path) => setSharing({ path, open: true })}
                           shown={shown}
                           downloadUrl={(path, output) => downloadUrl(machine, path, output)}

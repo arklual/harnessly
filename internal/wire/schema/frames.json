@@ -1207,7 +1207,17 @@
         }
       }
     },
-    "MadeKind": {"enum": ["doc", "board", "design", "task"]},
+    "MadeKind": {"enum": ["doc", "board", "design", "task", "mr"]},
+    "MadeFrom": {
+      "type": "object",
+      "required": ["kind", "id", "title"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["subagent", "subchat"]},
+        "id": {"type": "string", "minLength": 1},
+        "title": {"type": "string"}
+      }
+    },
     "MadeTaskRef": {
       "type": "object",
       "required": ["key", "title", "url", "state", "resolved"],
@@ -1245,7 +1255,8 @@
         "at": {"type": "integer", "minimum": 0},
         "cover": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
         "designKind": {"oneOf": [{"$ref": "#/$defs/DesignKind"}, {"type": "null"}]},
-        "task": {"oneOf": [{"$ref": "#/$defs/MadeTaskInfo"}, {"type": "null"}]}
+        "task": {"oneOf": [{"$ref": "#/$defs/MadeTaskInfo"}, {"type": "null"}]},
+        "from": {"$ref": "#/$defs/MadeFrom"}
       }
     },
     "ChatMade": {
