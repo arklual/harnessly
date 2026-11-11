@@ -85,6 +85,7 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `sinopia.read` | medium | Read the Sinopia document the view is shown in. | `harnessly/sinopia.document`, `harnessly/sinopia.fields`, `harnessly/sinopia.mark`, `harnessly/sinopia.node`, `harnessly/sinopia.query`, `harnessly/sinopia.selection` |
 | `sinopia.write` | medium | Change the Sinopia document: patches, fields, new boards. | `harnessly/sinopia.boards.add`, `harnessly/sinopia.patch`, `harnessly/sinopia.setFields` |
 | `sinopia.comment` | low | Comment on the Sinopia document. | `harnessly/sinopia.comment` |
+| `app.extend` | high | Make a document type of the app's own out of a Sinopia site: its documents open in Sinopia's editor with the app's tab and panels. Only where the deployment's admin lists the app (HARNESSLY_APPS_EXTEND). | — |
 | `sinopia.kind` | low | Add Sinopia document types of the app's own. | — |
 | `sinopia.export` | low | Render the document to a file. Refused for now: not supported yet. | `harnessly/sinopia.render` |
 | `ai` | high | Call a model on the person's behalf, within the app's budget of the day (manifest `budget.usdPerDay`, $0.50 by default, $5 at most). | `harnessly/ai.complete` |

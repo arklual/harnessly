@@ -261,6 +261,17 @@ type DesignArtifact struct {
 	Owner       *DesignOwner  `json:"owner,omitempty"`
 	// Role is what the person may do in the project; absent from a runtime that does not restrict access.
 	Role DesignRole `json:"role,omitempty"`
+	// AppKind is the app's document type the project is (a type made of Sinopia's site, HRN-1152): its label in the
+	// library and on the project; absent for a project of Sinopia's own.
+	AppKind *DesignAppKind `json:"appKind,omitempty"`
+}
+
+// DesignAppKind is an app's document type as a project of the library carries it.
+type DesignAppKind struct {
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	App     string `json:"app"`
+	AppName string `json:"appName"`
 }
 
 // DesignRole is a person's role in a project, weakest first.

@@ -116,6 +116,8 @@ export interface IDesignCard {
   system?: { id: string; label: string } | null;
   /** For a document of a type an installed app adds: the type's name, shown where a design shows its kind. */
   appKind?: string;
+  /** For a site that is a document of an app's type (made of Sinopia's site): the type's name, its label. */
+  appLabel?: string;
 }
 
 /** What the field sends: the brief with what its kind adds. */
@@ -638,7 +640,8 @@ const cardSub = (card: IDesignCard, now: number): string => {
   const ago = formatAgoFull(card.updatedAt, now);
   if (card.appKind) return `${card.appKind} · ${ago}`;
   if (card.drawing) return t('next.designly.drawingShort');
-  return `${plural(card.boards, `next.designly.units.${card.kind}`)} · ${ago}`;
+  const units = `${plural(card.boards, `next.designly.units.${card.kind}`)} · ${ago}`;
+  return card.appLabel ? `${card.appLabel} · ${units}` : units;
 };
 
 interface IDesignCardProps {

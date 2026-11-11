@@ -444,7 +444,8 @@ const DesignlySiteBody = ({
   const sinopia = useSinopia({
     machine,
     id,
-    kind: project?.design.kind ?? null,
+    // A document of an app's type made of a site: only that app's additions hold in it (HRN-1152).
+    kind: project?.design.appKind?.id ?? project?.design.kind ?? null,
     conversation: appsChat,
     slotOrigin,
     viewing,
@@ -719,7 +720,15 @@ const DesignlySiteBody = ({
           sendBoardError(words);
         }
       : undefined;
-  const kitChip =
+  // A document of an app's type made of a site carries the app's label on its bar (HRN-1152).
+  const appKind = project?.design.appKind ?? null;
+  const appChip =
+    appKind && !pane ? (
+      <span className="hx-kit-chip hx-kit-chip--app" title={appKind.appName}>
+        {appKind.title}
+      </span>
+    ) : null;
+  const linkChip =
     kitLink && !pane ? (
       <KitChip
         link={kitLink}
@@ -733,6 +742,15 @@ const DesignlySiteBody = ({
         }
       />
     ) : null;
+  const kitChip =
+    appChip && linkChip ? (
+      <>
+        {appChip}
+        {linkChip}
+      </>
+    ) : (
+      (appChip ?? linkChip)
+    );
 
   const versions = project ? { open: versionsOpen, onToggle: () => setVersionsOpen((v) => !v) } : undefined;
   const modeButton: ISiteMode | undefined = (() => {

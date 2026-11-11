@@ -647,7 +647,19 @@
         "convs": {"type": "array", "items": {"type": "string", "pattern": "^tab-"}},
         "touchedBy": {"type": "array", "items": {"type": "string", "pattern": "^tab-"}},
         "owner": {"$ref": "#/$defs/DesignOwner"},
-        "role": {"$ref": "#/$defs/DesignRole"}
+        "role": {"$ref": "#/$defs/DesignRole"},
+        "appKind": {"$ref": "#/$defs/DesignAppKind"}
+      }
+    },
+    "DesignAppKind": {
+      "type": "object",
+      "required": ["id", "title", "app", "appName"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "title": {"type": "string"},
+        "app": {"type": "string", "minLength": 1},
+        "appName": {"type": "string"}
       }
     },
     "DesignRole": {"enum": ["view", "comment", "edit", "manage", "owner"]},

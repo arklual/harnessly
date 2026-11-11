@@ -128,6 +128,26 @@ flowchart LR
 
 Copy [`moodboard`](../apps/moodboard).
 
+## A document type made of a Sinopia site
+
+A type may be a Sinopia site with the app's additions instead of an editor of its own: `"extends": "site"` on the type.
+
+```json
+"permissions": ["sinopia.kind", "app.extend"],
+"sinopia": { "kinds": [{ "id": "acme.proto", "title": "Прототип", "extends": "site", "schemaVersion": 1 }] }
+```
+
+- Its documents are site projects: they open in Sinopia's own editor, with the chat's right pane, and the library lists them
+  with the type's name as their label (on the card and on the editor's bar). «Новый документ» of the type makes one.
+- The address of an app's document (`/designly/doc/<id>`) opens such a document in Sinopia's editor, so a link from anywhere
+  lands in its place.
+- The app is on in every document of its type (no `activation.on` needed), and only there: its panels, checks and
+  selection items name `sinopia.acme.proto`, so they never show in Sinopia's other sites, and no other app's site
+  additions show in its documents.
+- `editor` is optional. It needs the permission `app.extend`, and the deployment's admin lists the apps that may do it:
+  `HARNESSLY_APPS_EXTEND=acme.proto,acme.other` (or `*`) in the runtime's environment. An app not listed offers no such
+  type, and its documents say that the admin has not allowed it.
+
 ## Statuses of a document
 
 An app whose documents go through stages (a prototype of a mobile screen: draft → on review → approved → in development →

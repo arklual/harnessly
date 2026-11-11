@@ -922,6 +922,15 @@ button.hx-kit__crumb:hover {
   }
 }
 
+/* The app whose document type the project is (HRN-1152): a label, not a button. */
+.hx-kit-chip--app {
+  cursor: default;
+}
+.hx-kit-chip--app:hover {
+  border-color: var(--hx-border);
+  color: var(--hx-fg-2);
+}
+
 /* What a board took from the kit, over the slide: a quiet line at its corner, the source layout laid over to compare. */
 .hx-kit-origin {
   position: absolute;

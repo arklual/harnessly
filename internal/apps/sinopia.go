@@ -135,8 +135,12 @@ func (m *Manifest) SinopiaOf() (Sinopia, error) {
 }
 
 // OnInDocument says whether the app turns on in an open document of a kind: it works in that kind, and it asks to be on
-// when a document is open (activation.on has "document").
+// when a document is open (activation.on has "document"), or the kind is its own and extends Sinopia's editor.
 func (m *Manifest) OnInDocument(kind string) bool {
+	if m.extendsKind(kind) && m.HasTarget("sinopia."+kind) {
+		// A document of the app's own type made of Sinopia's: the app is always on in it.
+		return true
+	}
 	return m.Activation != nil && contains(m.Activation.On, OnDocument) && m.HasTarget("sinopia."+kind)
 }
 

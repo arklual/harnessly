@@ -796,6 +796,15 @@ export interface DesignArtifact {
   touchedBy?: string[];
   owner?: DesignOwner;
   role?: DesignRole;
+  /** The app's document type the project is (made of Sinopia's site): its label; absent for Sinopia's own projects. */
+  appKind?: DesignAppKind;
+}
+/** An app's document type as a project of the library carries it. */
+export interface DesignAppKind {
+  id: string;
+  title: string;
+  app: string;
+  appName: string;
 }
 /** The library: the port of its server on the machine, its folder, its projects. */
 export interface DesignLibrary {
@@ -2534,6 +2543,7 @@ const designKind = oneOf(DESIGN_KINDS);
 const designRole = oneOf(DESIGN_ROLES);
 const designBoard: Decoder<DesignBoard> = object({ title: id, path: id });
 const designOwner: Decoder<DesignOwner> = object({ name: id, me: bool });
+const designAppKind: Decoder<DesignAppKind> = object({ id, title: str, app: id, appName: str });
 const designArtifact: Decoder<DesignArtifact> = object(
   {
     id,
@@ -2546,7 +2556,7 @@ const designArtifact: Decoder<DesignArtifact> = object(
     boards: array(designBoard),
     convs: array(convId),
   },
-  { touchedBy: array(convId), owner: designOwner, role: designRole },
+  { touchedBy: array(convId), owner: designOwner, role: designRole, appKind: designAppKind },
 );
 const madeTaskRef: Decoder<MadeTaskRef> = object({
   key: id,

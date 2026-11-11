@@ -510,18 +510,33 @@ func (d *v2Designly) Library(ctx context.Context) (wire.DesignLibrary, error) {
 	// Without an identity nobody is "me": the owners still show.
 	me, _ := lib.IdentityOf(person)
 	now := time.Now()
-	// A document of a type an app adds is opened in the app's editor, not listed as a site, a deck or a video.
+	// A document of a type an app adds is opened in the app's editor, not listed as a site, a deck or a video; one of a
+	// type made of Sinopia's own site is a site with the app's label (HRN-1152).
 	var appDocs map[string]string
+	extends := map[string]wire.DesignAppKind{}
 	if d.apps != nil {
 		appDocs = d.apps.DocKinds()
+		if kinds, err := d.apps.Kinds(); err == nil {
+			for _, k := range kinds {
+				if k.Extends != "" {
+					extends[k.ID] = wire.DesignAppKind{ID: k.ID, Title: k.Title, App: k.App, AppName: k.AppName}
+				}
+			}
+		}
 	}
 	for _, a := range arts {
-		if _, ok := appDocs[a.ID]; ok {
-			continue
+		var appKind *wire.DesignAppKind
+		if kind, ok := appDocs[a.ID]; ok {
+			ext, made := extends[kind]
+			if !made {
+				continue
+			}
+			appKind = &ext
 		}
 		part := d.disk.project(lib, a.ID, readDesignlyProject)
 		item := wire.DesignArtifact{ID: a.ID, Title: a.Title, UpdatedAt: wire.Ms(a.UpdatedAt), Kind: kindFrom(st, a.ID, part.video, part.deck), Pinned: st.Pinned[a.ID],
-			ProjectPath: a.ProjectPath, Boards: []wire.DesignBoard{}, Convs: []string{}, Role: wire.DesignRole(lib.RoleOf(a.ID, me, now))}
+			ProjectPath: a.ProjectPath, Boards: []wire.DesignBoard{}, Convs: []string{}, Role: wire.DesignRole(lib.RoleOf(a.ID, me, now)),
+			AppKind: appKind}
 		if a.Cover != nil && *a.Cover != "" {
 			item.Cover = a.Cover
 		}

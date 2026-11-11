@@ -155,6 +155,10 @@
             "description": "Comment on the Sinopia document."
           },
           {
+            "const": "app.extend",
+            "description": "Make a document type of the app's own out of a Sinopia site: its documents open in Sinopia's editor with the app's tab and panels. Only where the deployment's admin lists the app (HARNESSLY_APPS_EXTEND)."
+          },
+          {
             "const": "sinopia.kind",
             "description": "Add Sinopia document types of the app's own."
           },

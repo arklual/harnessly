@@ -83,6 +83,7 @@ const cardOf = (
     canDelete: design.role === undefined ? design.owner?.me === true : DELETERS.has(design.role),
     folder: layout.placed[design.id] ?? null,
     system: layout.systems[design.id] ?? null,
+    ...(design.appKind ? { appLabel: design.appKind.title } : {}),
   };
 };
 
@@ -303,8 +304,12 @@ const DesignlyView = ({ machine, machines = null, initialKind }: IDesignlyViewPr
       toast(t('next.designly.createFailed'), { tone: 'error', description: (failure as Error).message });
       throw failure;
     }
-    // The new document opens at once, in the app's editor.
-    goTo({ kind: ROUTE.appDoc, id: created.document, edit: true });
+    // The new document opens at once: in Sinopia's editor when its type is made of a site, else in the app's editor.
+    goTo(
+      kind.extends
+        ? { kind: ROUTE.site, id: created.document, edit: true }
+        : { kind: ROUTE.appDoc, id: created.document, edit: true },
+    );
   };
 
   const srcOf = useCallback((item: { id: string }) => uploadSrc(machine, item), [machine]);
