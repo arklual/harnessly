@@ -57,6 +57,25 @@ the field (another program, an older runtime) is judged by its version alone. Th
 rollout; only the services restarted so far go back to the previous release, one at a time, and the others never left
 it.
 
+### The units of the services
+
+Several runtimes per machine mean several systemd units for each of them, and writing them with a script that asks
+systemd about every pair in turn does not fit a loaded machine (one `systemctl` can take 25-90 s). `activate` does it as
+a whole when `RUNTIME_FLEET_UNITS_SPEC` names a spec file: it renders the units, writes the files whose text changed
+(each through a temporary file and a rename), asks systemd for **one** `daemon-reload` and **one**
+`enable --no-reload` for the new units, and only then restarts the services. If the check of the new release fails,
+the units are put back and systemd is reloaded once more, together with the services.
+
+The spec is JSON (`"schema": 1`): `vars` (for every template), `pairs` (one object of `vars` per person's pair, with an
+optional `host` that limits it to the machine of that name), `files` and `remove`. A file has a `path` and a `content`,
+both Go templates (`text/template`, a missing key is an error) over `{{.version}}`, `{{.release}}` (the folder
+`current` points at), `{{.host}}` and the variables; `perPair` renders it once for each pair of the machine, `enable`
+enables a new unit. A file that renders to nothing must not exist and is removed. Paths stay inside the unit folder.
+
+`harnessly fleet units --spec FILE --dir DIR --host NAME --version V [--apply] [--json]` shows what the spec comes to
+without touching anything (with `--apply` it writes and reloads): compare a new spec with the units a machine has
+before turning the step on.
+
 ### A window between rollouts
 
 `RUNTIME_FLEET_MIN_GAP=24h` makes the machine refuse an activation that comes sooner than that after the last one:
@@ -95,6 +114,9 @@ caller sends the whole release. A delta that holds anything but its parts is ref
 | `RUNTIME_FLEET_SERVICES` | `name=health address` pairs, comma-separated: restart one service at a time (above). |
 | `RUNTIME_FLEET_SETTLE_TIMEOUT` | Seconds the next service waits for the chats of the one before it (300). |
 | `RUNTIME_FLEET_MIN_GAP` | The shortest time between two activations (`24h`, `90m`); unset or `0` is no window. |
+| `RUNTIME_FLEET_UNITS_SPEC` | The units spec above; unset keeps the units as they are. |
+| `RUNTIME_FLEET_UNIT_DIR` | The unit folder (`/etc/systemd/system`). |
+| `RUNTIME_FLEET_HOST` | The machine's name for the spec's `host` (the short host name). |
 | `RUNTIME_FLEET_KEEP` | Releases kept (3). |
 | `RUNTIME_FLEET_PARTS` | Top-level names a delta may replace (`bin,.harnessly-release.json`). |
 

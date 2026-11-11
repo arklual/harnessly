@@ -97,6 +97,16 @@ type Fleet struct {
 	// Zero is no window. Force lets one activation through, for a rollout a person asked for.
 	MinGap time.Duration
 	Force  bool
+	// Units is the machine's unit files (fleet_units.go, HRN-1123): Activate renders and writes them after current
+	// moves and before the services restart; nil leaves the units alone, as before.
+	Units *UnitsSpec
+	// UnitsErr is why the spec named in the environment could not be read; Activate refuses while it is set.
+	UnitsErr error
+	// UnitDir is the folder of the units (/etc/systemd/system when empty); Host names the machine for the pairs of the
+	// spec; Systemctl replaces the real command in tests.
+	UnitDir   string
+	Host      string
+	Systemctl func(ctx context.Context, args ...string) error
 	// Now is the clock (time.Now when nil).
 	Now func() time.Time
 }
@@ -505,6 +515,9 @@ func (f *Fleet) Activate(ctx context.Context, version, sha string) error {
 	if _, err := os.Stat(filepath.Join(dir, completeMark)); err != nil {
 		return fmt.Errorf("release %s is not staged in %s", version, dir)
 	}
+	if f.UnitsErr != nil {
+		return fmt.Errorf("the units spec is unusable, nothing changed: %w", f.UnitsErr)
+	}
 	previous := f.Active()
 	if previous == dir {
 		// Already the active one: the services are checked, not restarted.
@@ -520,8 +533,19 @@ func (f *Fleet) Activate(ctx context.Context, version, sha string) error {
 	if err := f.pointCurrent(dir); err != nil {
 		return err
 	}
+	changed, err := f.units(ctx, version, dir)
+	if err != nil {
+		// Nothing was restarted: only current goes back.
+		if previous == "" {
+			_ = os.Remove(f.current())
+		} else {
+			_ = f.pointCurrent(previous)
+		}
+		return fmt.Errorf("release %s: the units were not written, the previous release is back: %w", version, err)
+	}
 	restarted, err := f.cycle(ctx, version, nil, true)
 	if err != nil {
+		f.restoreUnits(ctx, changed)
 		f.rollbackTo(ctx, previous, restarted)
 		return fmt.Errorf("release %s failed its checks and was rolled back: %w", version, err)
 	}
