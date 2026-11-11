@@ -59,7 +59,7 @@ it as it takes any other's.
 ### The library without the machine
 
 `GET <platform api>/design/store-library` (under any machine of the space the person may open; it may be off) is the
-person's library as the store has it: every project they have a role in, in the shape of the machine's v2 library
+person's library as the store has it: every project the hub has a row for and the person has a role in, in the shape of the machine's v2 library
 (`artifacts`: title, boards, kind, owner, role, the time of the newest revision), and their own shelves from
 `.folders/` (`layout`). A personal project of someone else is not listed. What only the machine knows is not there and
 `missing` names it: the library server and its boards' pages, the chats, the agents and claims, the checks, the pins.

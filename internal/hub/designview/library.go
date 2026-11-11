@@ -26,24 +26,13 @@ var _ designaccess.Librarian = (*View)(nil)
 // listedMax caps a file the listing lays out with its contents; a larger one is laid out empty.
 const listedMax = 512 << 10
 
-// changer is a room that names what changed after a revision (filestore.Store): the space's top folders are kept from it.
-type changer interface {
-	Changes(ctx context.Context, since int64, limit int) (filestore.Changes, error)
-}
-
 type listedProject struct {
 	rev  int64
 	item designaccess.LibraryItem
 }
 
-type topIndex struct {
-	rev  int64
-	tops map[string]bool
-}
-
-// Library lists the projects of the space's library: the folders the store has under its top (when the room names its
-// changes) and the projects in also; a project the store has nothing of is left out. Newest first.
-func (v *View) Library(ctx context.Context, spaceID string, also []string) ([]designaccess.LibraryItem, error) {
+// Library lists the projects named of the space's library that the store has files of, newest first.
+func (v *View) Library(ctx context.Context, spaceID string, ids []string) ([]designaccess.LibraryItem, error) {
 	if strings.ContainsAny(spaceID, "/\\.") || spaceID == "" {
 		return nil, ErrMissing
 	}
@@ -51,23 +40,13 @@ func (v *View) Library(ctx context.Context, spaceID string, also []string) ([]de
 	if err != nil {
 		return nil, err
 	}
-	ids := map[string]bool{}
-	for _, id := range also {
-		if design.IsLibraryID(id) {
-			ids[id] = true
-		}
-	}
-	if c, ok := room.(changer); ok {
-		tops, err := v.topsOf(ctx, spaceID, c)
-		if err != nil {
-			return nil, err
-		}
-		for id := range tops {
-			ids[id] = true
-		}
-	}
+	seen := map[string]bool{}
 	out := make([]designaccess.LibraryItem, 0, len(ids))
-	for id := range ids {
+	for _, id := range ids {
+		if !design.IsLibraryID(id) || seen[id] {
+			continue
+		}
+		seen[id] = true
 		item, ok, err := v.listed(ctx, room, spaceID, id)
 		if err != nil {
 			return nil, err
@@ -82,57 +61,6 @@ func (v *View) Library(ctx context.Context, spaceID string, also []string) ([]de
 		}
 		return out[i].ID < out[j].ID
 	})
-	return out, nil
-}
-
-// topsOf brings the space's index of top folders up to date with the room's changes and returns a copy.
-func (v *View) topsOf(ctx context.Context, spaceID string, c changer) (map[string]bool, error) {
-	v.mu.Lock()
-	idx := v.tops[spaceID]
-	if idx == nil {
-		idx = &topIndex{tops: map[string]bool{}}
-	}
-	since := idx.rev
-	v.mu.Unlock()
-	found := map[string]bool{}
-	for range 10_000 {
-		ch, err := c.Changes(ctx, since, 2000)
-		if err != nil {
-			return nil, err
-		}
-		for _, e := range ch.Entries {
-			top, _, ok := strings.Cut(e.Path, "/")
-			if ok && design.IsLibraryID(top) {
-				found[top] = true
-			}
-			since = max(since, e.Rev)
-		}
-		since = max(since, ch.Rev)
-		if !ch.More || len(ch.Entries) == 0 {
-			break
-		}
-	}
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if v.tops == nil {
-		v.tops = map[string]*topIndex{}
-	}
-	if cur := v.tops[spaceID]; cur != nil && cur.rev > since {
-		idx = cur
-	} else {
-		if cur != nil {
-			idx = cur
-		}
-		idx.rev = since
-	}
-	for id := range found {
-		idx.tops[id] = true
-	}
-	v.tops[spaceID] = idx
-	out := make(map[string]bool, len(idx.tops))
-	for id := range idx.tops {
-		out[id] = true
-	}
 	return out, nil
 }
 

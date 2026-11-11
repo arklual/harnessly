@@ -37,8 +37,8 @@ type LibraryBoard struct {
 
 // Librarian is the part of a Viewer that lists a space's library (designview.View).
 type Librarian interface {
-	// Library lists the projects of the space's library, the ones in also included, newest first.
-	Library(ctx context.Context, spaceID string, also []string) ([]LibraryItem, error)
+	// Library lists the projects named of the space's library that the store has files of, newest first.
+	Library(ctx context.Context, spaceID string, ids []string) ([]LibraryItem, error)
 	// ReadFile is a file of the library at its newest revision, at most limit bytes; nil when there is none.
 	ReadFile(ctx context.Context, spaceID, rel string, limit int64) ([]byte, error)
 }
@@ -124,12 +124,11 @@ func (s *Service) libraryRoute(w http.ResponseWriter, r *http.Request, u store.U
 		Layout: storeLayout{Folders: []storeFolder{}, Placed: map[string]string{}, Systems: map[string]any{}}}
 	seen := map[string]bool{}
 	for _, it := range items {
+		// Only a project the hub has a row for, as the store's reads through the hub (team.go): an unrecorded one is
+		// still the machines', and its access is theirs to tell.
 		p, ok := recorded[it.ID]
 		if !ok {
-			p, _, err = t.effective(it.ID)
-			if err != nil {
-				return err
-			}
+			continue
 		}
 		f, err := t.fold(p, email)
 		if err != nil {

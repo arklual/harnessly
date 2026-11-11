@@ -79,17 +79,18 @@ func TestLibraryFromTheStoreKeepsAccess(t *testing.T) {
 	}
 	r.svc.UseView(lib)
 
-	// The owner's machine is the one asked about, and no machine is on: the owner sees all three and their shelf.
+	// The owner's machine is the one asked about, and no machine is on: the owner sees both recorded projects and their shelf.
 	own := askLibrary(t, r, r.ownerU, r.owner)
 	ids := map[string]storeArtifact{}
 	for _, a := range own.Artifacts {
 		ids[a.ID] = a
 	}
-	if len(ids) != 3 || ids["secret"].Role != roleOwner || ids["secret"].Owner == nil || !ids["secret"].Owner.Me {
+	if len(ids) != 2 || ids["secret"].Role != roleOwner || ids["secret"].Owner == nil || !ids["secret"].Owner.Me {
 		t.Fatalf("owner's library: %+v", own.Artifacts)
 	}
-	if ids["legacy"].Title != "legacy" || ids["legacy"].Owner != nil {
-		t.Fatalf("an unrecorded project: %+v", ids["legacy"])
+	// An unrecorded project is still the machines': its access is theirs, so the hub's copy leaves it out.
+	if _, ok := ids["legacy"]; ok {
+		t.Fatalf("an unrecorded project listed: %+v", ids["legacy"])
 	}
 	if len(own.Layout.Folders) != 1 || own.Layout.Placed["secret"] != "f-0000aaaa" || own.Layout.Placed["gone"] != "" {
 		t.Fatalf("owner's shelves: %+v", own.Layout)
@@ -105,7 +106,7 @@ func TestLibraryFromTheStoreKeepsAccess(t *testing.T) {
 			t.Fatalf("a stranger sees someone else's personal project: %+v", other.Artifacts)
 		}
 	}
-	if len(other.Artifacts) != 2 || len(other.Layout.Folders) != 0 {
+	if len(other.Artifacts) != 1 || len(other.Layout.Folders) != 0 {
 		t.Fatalf("stranger's library: %+v", other)
 	}
 	if other.Artifacts[0].Owner == nil || other.Artifacts[0].Owner.Me || other.Artifacts[0].Owner.Name == "" {

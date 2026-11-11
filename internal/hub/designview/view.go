@@ -68,9 +68,7 @@ type View struct {
 	lives map[string]*live
 	// liveOrder is the keys of lives, least recently used first.
 	liveOrder []string
-	// tops are the top folders of each space's room, kept up to date with its changes; listing the library's items by
-	// space and project (library.go).
-	tops    map[string]*topIndex
+	// listing is the library's items by space and project (library.go).
 	listing map[string]listedProject
 }
 
