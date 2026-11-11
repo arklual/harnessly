@@ -440,6 +440,26 @@
 .hx-note__pillbtn .hx-icon {
   color: var(--hx-accent);
 }
+/* Two buttons side by side (Annotate · Ask aside): a hairline between them, one pill around both. */
+.hx-note__pill {
+  display: flex;
+}
+.hx-note__pillbtn + .hx-note__pillbtn {
+  border-left: 1px solid var(--hx-border);
+}
+.hx-note__pillkey {
+  min-width: 18px;
+  height: 18px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-3);
+  font-family: var(--hx-font-ui);
+  font-size: 11px;
+  font-weight: var(--hx-weight-medium);
+}
 @media (prefers-reduced-motion: reduce) {
   .hx-note__pill,
   .hx-note__pill[data-state='closing'] {

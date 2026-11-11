@@ -61,6 +61,7 @@ import Modal from '@/next/features/shell/modal';
 import { Button } from '@/next/ui/button';
 import type { IDraft } from '@/next/features/pane/editor/file-editor';
 import { useSideChat } from '@/next/bindings/side-chat';
+import { onSideAsk } from '@/next/stores/side-ask';
 import Icon from '@/next/ui/icon';
 import LazyView from '@/next/ui/lazy-view';
 import { CLIENT_ID } from '@/next/bindings/agent-terminal';
@@ -1019,6 +1020,8 @@ const PaneBody = (props: IPaneBodyProps) => {
           onAsk={(q) => side.ask(q)}
           onStop={side.stop}
           onRetry={side.retry}
+          quote={side.quote}
+          onQuoted={side.takeQuote}
         />
       )}
       {tab?.kind === 'plan' && <PlanTab key={tab.id} conv={conv} />}
@@ -1300,6 +1303,18 @@ export const useRightPane = (
       leaveFloat();
     } else openFloat();
   };
+  // Words of the chat asked about aside (the pill over picked words): the side chat comes forward. Its open window takes
+  // them where it is; otherwise it opens as the pane's tab, whose field takes them (the quote waits in the store).
+  const asideConv = conv?.provider === 'claude' ? conv.id : null;
+  useEffect(
+    () =>
+      onSideAsk((ask) => {
+        if (ask.conv === asideConv && float !== 'open') dockSide();
+      }),
+    // dockSide is made anew each render; what it does depends on nothing else here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [asideConv, float],
+  );
   // The pane's shortcuts (features/keys): the pane itself, and the side chat of a Claude chat.
   useKeys(
     KEY_SCOPE.global,
@@ -1665,6 +1680,8 @@ export const useRightPane = (
       onAsk={(q) => side.ask(q)}
       onStop={side.stop}
       onRetry={side.retry}
+      quote={side.quote}
+      onQuoted={side.takeQuote}
       onClear={side.clear}
       onDock={dockSide}
       onClose={() => {

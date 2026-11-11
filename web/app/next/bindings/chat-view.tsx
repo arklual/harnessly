@@ -485,7 +485,7 @@ const ChatView = ({
           onClose={() => setSharing({ path: sharing.path, open: false })}
         />
       )}
-      <SelBar conv={conv} />
+      <SelBar conv={conv} aside={provider === 'claude'} />
       <AppBackground machine={machine} conversation={conv} apps={record?.apps} />
     </AttachmentSrc.Provider>
   );
