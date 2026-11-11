@@ -34,7 +34,7 @@ type DataKind struct {
 // the tables of this database only; the blobs of spaces and the documents' store have terms of their own.
 var DataKinds = []DataKind{
 	{Name: "chat history", Owner: OwnerMachine,
-		Tables:       []string{"history_conversations", "history_turns", "history_entries", "history_cursors"},
+		Tables:       []string{"history_conversations", "history_turns", "history_entries", "history_cursors", "chat_work"},
 		Keep:         "while the chat is on its machine; the copy of a deleted chat for " + HistoryDeletedKeep + " (30 days)",
 		OwnerDeletes: "the runtime's conversation_removed marks the copy (deleted_at) and readers stop seeing it at once; after the term the sweep removes the chat with its turns, entries and channel cursor (history.Sweeper)"},
 	{Name: "sidebar layout", Owner: OwnerHub, Tables: []string{"history_sidebars"},

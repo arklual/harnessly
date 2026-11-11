@@ -27,9 +27,9 @@ var gitRun = func(dir string, args ...string) (string, error) {
 	return string(out), err
 }
 
-// place is where a path is in git: the top of its worktree, the top of the repository's main worktree, HEAD and branch.
+// place is where a path is in git: the top of its worktree and the top of the repository's main worktree.
 type place struct {
-	worktree, repo, branch string
+	worktree, repo string
 }
 
 // locate finds the worktree a path belongs to; false for a path in no repository (or one that does not exist yet: its
