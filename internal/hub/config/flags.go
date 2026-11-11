@@ -31,6 +31,7 @@ var Flags = []Flag{
 	{Name: "HUB_MAX_SPACES_PER_PERSON", Owner: "access"},
 	{Name: "HUB_ORGS", Owner: "access", Temporary: true, RemoveAfter: "2027-02-01"},
 	{Name: "HUB_RESOURCE_ACCESS", Owner: "access", Temporary: true, RemoveAfter: "2027-02-01"},
+	{Name: "HUB_EFFICIENCY_MARKERS", Owner: "analytics"},
 	{Name: "HUB_MR_SOURCE_GITLAB_GROUPS", Owner: "analytics"},
 	{Name: "HUB_MR_SOURCE_GITLAB_TOKEN", Owner: "analytics"},
 	{Name: "HUB_MR_SOURCE_GITLAB_URL", Owner: "analytics"},

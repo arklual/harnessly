@@ -380,7 +380,7 @@ func New(o Options) (*Hub, error) {
 		PlatformAPI: cfg.DesignPlatformAPI, Transport: func(id string) http.RoundTripper { return px.Transport(id) },
 		LinkKey: linkKey, Notice: notice, Shared: !cfg.Store.Off, Kits: kitAccess(cfg, db, o),
 	})
-	h.Efficiency = &efficiency.Service{DB: db, OrgGate: h.Orgs.OrgGate, Features: h.Features, Now: o.Now}
+	h.Efficiency = &efficiency.Service{DB: db, OrgGate: h.Orgs.OrgGate, Features: h.Features, Switches: h.Switches, Now: o.Now}
 	h.Docs = docs.New(docs.Deps{Config: cfg, DB: db, Auth: h.Auth, Log: log, Now: o.Now, Links: h.Registry, Notice: func(ctx context.Context, to, subject, body, link string) error {
 		if n, ok := o.Mailer.(mail.Noticer); ok {
 			_, err := n.SendNotice(ctx, to, subject, body, link)
@@ -730,6 +730,13 @@ func (h *Hub) Run(ctx context.Context) {
 	}
 	if h.Sites != nil {
 		safego.Go("sites", func() { h.Sites.Run(ctx) })
+	}
+	if raw := h.cfg.EfficiencyMarkers; raw != "" {
+		if n, err := efficiency.ImportMarkers(ctx, h.db.S(), raw, time.Now()); err != nil {
+			h.log.Error("efficiency markers", "err", err)
+		} else {
+			h.log.Info("efficiency markers", "stored", n)
+		}
 	}
 	if c := h.efficiencyCollector(); c != nil {
 		safego.Go("efficiency collector", func() { c.Run(ctx) })

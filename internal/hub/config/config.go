@@ -2,6 +2,7 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -313,6 +314,10 @@ type Config struct {
 	MRSourceURL    string
 	MRSourceGroups []string
 	MRSourceToken  string
+	// EfficiencyMarkers (HUB_EFFICIENCY_MARKERS, or the file HUB_EFFICIENCY_MARKERS_FILE) is a JSON array of the dated changes
+	// the «Эффективность» screen draws over its charts: [{key?, at, kind, title, detail?}]. The hub stores them on every
+	// start; a marker with the same key is replaced, never doubled.
+	EfficiencyMarkers string
 	// LimitsEnforce (HUB_LIMITS_ENFORCE) is what the machines do with the limits (docs/hub/limits.md): off sends them
 	// nothing (the hub still shows the limits), warn makes a stop only a notice, stop stops new chats.
 	LimitsEnforce string
@@ -849,6 +854,12 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			bad("HUB_DESIGN_PLATFORM_API must look like /api/<name>")
 		}
 		c.DesignPlatformAPI = p
+	}
+	if m := get("HUB_EFFICIENCY_MARKERS"); m != "" {
+		if !json.Valid([]byte(m)) {
+			bad("HUB_EFFICIENCY_MARKERS must be a JSON array")
+		}
+		c.EfficiencyMarkers = m
 	}
 	if u := get("HUB_MR_SOURCE_GITLAB_URL"); u != "" {
 		pu, err := url.Parse(u)
