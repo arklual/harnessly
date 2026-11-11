@@ -59,6 +59,18 @@ answer for up to 10 seconds.
 
 `GET /api/platform/docs/_status` tells what is set up and why not, without signing anything.
 
+### When a service is down
+
+Every hub process asks the documents and the boards service for `GET /readyz` every 30 seconds (3 second timeout)
+and keeps the answer; `_status` has it as `services: {documents|boards: {up, since, checkedAt}}`, and the scrape as
+`harnessly_hub_app_service_up{service}`. The page asks `_status`, never the service: while a service is down its app
+shows «сейчас не открывается» with «Повторить» in place of the view, and opens the view by itself once the hub sees
+the service again. A service down for 5 minutes gets one mail to the administrators of the installation
+(`HUB_ADMIN_EMAILS` and the accounts marked admin), and one more when it is back; of several replicas only the holder
+of a lease mails. `hub doctor` checks the same (`HUB-E002`). The machine's proxy of an app's MCP server answers a call
+to a server that does not answer, or answers 502/503/504, with a tool result marked as an error: «the service is
+unavailable, try again later», not a transport's error.
+
 ### Documents that belong to no organization
 
 On a hub with several organizations, a document or a board that nothing ties to one is closed to everybody but its

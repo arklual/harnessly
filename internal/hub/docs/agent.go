@@ -141,7 +141,7 @@ func (s *Service) upstream(err error) Reply {
 		return reply(http.StatusBadRequest, "invalid", "Сервис документов не принял документ")
 	}
 	s.log.Warn("documents service failed", "error", err)
-	return reply(http.StatusBadGateway, "docs_unavailable", "Сервис документов не отвечает")
+	return reply(http.StatusBadGateway, "docs_unavailable", "Сервис документов сейчас недоступен, попробуйте позже")
 }
 
 // acl handles the sharing calls of the agent's gateway route. Supported: .../acl/team {level} and .../access {public}.

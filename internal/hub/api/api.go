@@ -681,6 +681,19 @@ func (h *Hub) collectMetrics(w *metrics.Writer) {
 	queue("automation_runs_queued", "Automation runs that wait to be started on a machine.",
 		"Age of the oldest automation run that waits to be started, in seconds.", q.AutomationRunsStat)
 	w.Counter("background_panics_total", "Panics of background work held since the hub started.", float64(safego.Panics()))
+	services := h.Docs.Services()
+	names := make([]string, 0, len(services))
+	for name := range services {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		up := 0.0
+		if services[name].Up {
+			up = 1
+		}
+		w.Gauge("app_service_up", "Whether the documents or boards service answered its last /readyz (1) or not (0).", up, "service", name)
+	}
 }
 
 func (h *Hub) healthz(w http.ResponseWriter, r *http.Request) {
