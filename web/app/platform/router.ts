@@ -3,7 +3,9 @@
 import { useSyncExternalStore } from 'react';
 
 import { appBasePath } from './config';
-import { docsAppPath } from './docs-redirect';
+import { docsAppPath, docsReaderPath, DOCS_APP } from './docs-redirect';
+
+export { DOCS_APP, docsReaderPath };
 
 type TQuery = Record<string, string | string[] | undefined>;
 type TListener = (url: string) => void;

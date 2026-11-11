@@ -28,7 +28,7 @@ import { useDefaultCwd } from '@/next/stores/projects';
 import { useTabTitle } from '@/next/stores/tabs';
 import { toast } from '@/next/ui/toast';
 import { appBasePath } from '@/platform/config';
-import { DOCS_APP, docsReaderPath } from '@/platform/docs-redirect';
+import { DOCS_APP, docsReaderPath } from '@/platform/router';
 import { t } from '@/next/i18n';
 import { useAppsDebug } from '@/next/features/app-views/debug-mode';
 

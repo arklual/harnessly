@@ -71,7 +71,7 @@ describe('an app in Sinopia’s stage', () => {
     expect(screen.getByTestId('chat')).toBeTruthy();
     expect(screen.getByTestId('frame')).toBeTruthy();
     expect(screen.getByTestId('island')).toBeTruthy();
-    expect(section?.style.getPropertyValue('--site-chat')).toBe('372px');
+    expect((section as HTMLElement | null)?.style.getPropertyValue('--site-chat')).toBe('372px');
   });
 
   it('names the open object beside the home, and goes home from it', () => {

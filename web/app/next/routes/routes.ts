@@ -1,6 +1,7 @@
 // The new interface's addresses over @/platform/router: `/` is the greeting, `/c/:id` a chat (its id readable, the
 // colons of a key kept as they are). The development galleries (`?dev=<name>`) are opened by main.tsx.
 import Router, { useRouter } from '@/platform/router';
+import { APP_OBJECT_RE } from '@/next/routes/app-object';
 
 export const ROUTE = {
   home: 'home',
@@ -123,8 +124,7 @@ const TASKS_RE = /^\/tasks\/?$/;
 const APPS_RE = /^\/apps\/?$/;
 const REVIEW_RE = /^\/review\/?$/;
 const APP_ABOUT_RE = /^\/apps\/([a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39})\/about\/?$/;
-/** An app's object in the address (`?o=`): a slug or an id of the app's service, no spaces or slashes. */
-export const APP_OBJECT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+export { APP_OBJECT_RE };
 const APP_RE = /^\/apps\/([a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39})\/?$/;
 const HELP_RE = /^\/help(?:\/([a-z0-9][a-z0-9-]{0,62})(?:\/([a-z0-9][a-z0-9-]{0,62}))?)?\/?$/;
 const LEARN_RE = /^\/learn\/?$/;

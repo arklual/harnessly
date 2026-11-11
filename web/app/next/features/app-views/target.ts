@@ -1,5 +1,5 @@
 // An app tab's target: the app's id and, after a slash, one of its views (internal/panel and the runtime hold the same).
-import { APP_OBJECT_RE } from '@/next/routes/routes';
+import { APP_OBJECT_RE } from '@/next/routes/app-object';
 
 export const APP_TARGET_RE =
   /^([a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39})(?:\/([a-z0-9][a-z0-9_-]{0,39}))?$/;
