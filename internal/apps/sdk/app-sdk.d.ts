@@ -555,6 +555,8 @@ export interface Harnessly {
   /** The Document API of Sinopia; only in a view with target `sinopia.<kind>` and the matching `sinopia.*` rights. */
   sinopia: SinopiaApi;
   notify(text: string): Promise<void>;
+  /** The smart notice's open slot (the notices right): ask the person in the black plate, or show a status or a progress. */
+  notice: NoticeApi;
   resize(height: number): void;
   close(): void;
 }
@@ -576,4 +578,49 @@ declare global {
     action: typeof action;
     screen: typeof screen;
   };
+}
+
+/**
+ * What the smart notice shows. A choice: 2 to 6 options (own adds a line for own words); a confirm: yes/no, danger for
+ * what cannot be undone; a field: one line of text; a code: 4 to 8 digit cells (a confirmation code from a mail or a
+ * device pairing, never a sign-in code); a custom view: an HTML fragment of layout and buttons drawn with the plate's
+ * tokens and kit (no script, handler, field, form, frame or link; a button answers with its data-answer); a status goes by itself in a few
+ * seconds; a progress stays until close. There is no password field and never will be: a title, a view or an answer that
+ * asks for or looks like a password, a key or a sign-in is refused (no-secrets / looks-like-key). Use the safe.
+ */
+export interface NoticeSpec {
+  kind: 'choice' | 'confirm' | 'field' | 'code' | 'custom' | 'status' | 'progress';
+  /** One line, up to 120 characters. */
+  title: string;
+  /** A few words more, up to 600 characters. */
+  text?: string;
+  /** A harnessly icon name for the plate. */
+  icon?: string;
+  options?: string[];
+  own?: boolean;
+  yes?: string;
+  no?: string;
+  danger?: boolean;
+  placeholder?: string;
+  digits?: number;
+  /** 0 to 1; omit while unknown. */
+  progress?: number;
+  /** custom: the view, up to 16 KB: layout and buttons (a button with data-answer answers it, JSON or text). */
+  view?: string;
+  /** How long it waits, seconds: 600 by default, a day at most. */
+  timeoutSec?: number;
+}
+
+export interface NoticeResult {
+  /** answered; dismissed (they said no or closed it); timeout; muted (they turned the app's notices off). Hiding is not an answer. */
+  status: 'answered' | 'dismissed' | 'timeout' | 'muted';
+  /** choice: {choice, option} or {text}; confirm: boolean; field and code: string; custom: what the view answered. */
+  value?: unknown;
+}
+
+export interface NoticeApi {
+  ask(spec: NoticeSpec): Promise<NoticeResult>;
+  show(spec: NoticeSpec): Promise<{ id: string }>;
+  update(id: string, change?: { progress?: number; title?: string; text?: string }): Promise<void>;
+  close(id: string): Promise<void>;
 }

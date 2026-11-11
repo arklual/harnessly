@@ -18,6 +18,7 @@ import { STACK_DEPTH } from './pager';
 import { NOTICE_ACTION, NOTICE_INPUT, noteInput, noticeEvent } from './metrics';
 import { RecordingTime, RecordingWave } from '@/next/features/composer/recording';
 import type { Recording } from '@/next/features/composer/types';
+import SlotBody, { sourceLabel, type ISlotNotice, type ISlotSource, type TSlotAnswer } from './slot-body';
 
 export const SMART_KIND = {
   code: 'code',
@@ -28,6 +29,10 @@ export const SMART_KIND = {
   failed: 'failed',
   limit: 'limit',
   done: 'done',
+  /** An app's or an agent's question through the open slot (HRN-955). */
+  ask: 'ask',
+  /** An app's or an agent's status or progress through the open slot. */
+  info: 'info',
 } as const;
 export type TSmartKind = (typeof SMART_KIND)[keyof typeof SMART_KIND];
 
@@ -37,6 +42,7 @@ export const WAITING_KINDS: ReadonlySet<TSmartKind> = new Set([
   SMART_KIND.permission,
   SMART_KIND.question,
   SMART_KIND.plan,
+  SMART_KIND.ask,
 ]);
 
 export interface ISmartItem {
@@ -54,6 +60,8 @@ export interface ISmartItem {
   until: number | null;
   /** A finished chat's short recap, when the machine made one. */
   summary?: string | null;
+  /** Who asks through the open slot (an app or an agent): the label over the card. */
+  source?: ISlotSource | null;
 }
 
 /** What the open card shows for its main item, read by the binding. */
@@ -65,7 +73,9 @@ export type TSmartDetail =
   | { k: 'code'; why: string; digits: number }
   | { k: 'machine'; text: string; level: number; heavy: readonly ISmartHeavy[] }
   /** A finished turn: the chat's short recap (when the machine made one) and a field to write on to the agent. */
-  | { k: 'done'; summary: string | null; canReply: boolean };
+  | { k: 'done'; summary: string | null; canReply: boolean }
+  /** What an app or an agent asks through the open slot. */
+  | { k: 'slot'; notice: ISlotNotice };
 
 /** The words written in the card's field and the voice that dictates into them (the chat field's own dictation). */
 export interface ISmartReply {
@@ -122,6 +132,12 @@ export interface ISmartNoticeProps {
   /** «Закрыть все»: everything on the plate at once (what waits into its drops, news gone), with «Вернуть». */
   onCloseAll: () => void;
   onMute: (sound: TNoticeSound) => void;
+  /** Answers a notice of the open slot; the machine checks it (a text that looks like a key comes back as secret). */
+  onSlot: (notice: ISlotNotice, value: unknown) => Promise<TSlotAnswer>;
+  /** The person turns a notice of the slot down (a code's «Отмена»). */
+  onSlotDismiss: (notice: ISlotNotice) => Promise<void>;
+  /** «Не показывать от …»: the person turns the item's source off. */
+  onMuteSource: (item: ISmartItem) => void;
   onSettings: () => void;
   /** A plate is new for this long: it tells what came in two lines with its main button. */
   announceMs: number;
@@ -157,6 +173,8 @@ const ACTION: Record<TSmartKind, string> = {
   failed: 'next.smart.open',
   limit: 'next.smart.open',
   done: 'next.smart.open',
+  ask: 'next.smart.answer',
+  info: 'next.smart.look',
 };
 
 /** The sound a kind rings with, so the menu can silence it; none for those that ring no sound of their own. */
@@ -169,6 +187,8 @@ const SOUND_OF: Record<TSmartKind, TNoticeSound | null> = {
   done: 'done',
   failed: null,
   limit: null,
+  ask: 'wait',
+  info: null,
 };
 const MENU_EXIT_MS = 160;
 const SENT_TEXT: Record<TSmartKind, string> = {
@@ -180,6 +200,8 @@ const SENT_TEXT: Record<TSmartKind, string> = {
   failed: 'next.smart.sent',
   limit: 'next.smart.sent',
   done: 'next.smart.sent',
+  ask: 'next.smart.sent',
+  info: 'next.smart.sent',
 };
 
 const RING_R = 16.5;
@@ -257,11 +279,14 @@ const ReplyField = ({
   busy,
   placeholder,
   onSend,
+  check,
 }: {
   reply: ISmartReply;
   busy: boolean;
   placeholder: string;
   onSend: (text: string) => void;
+  /** Stops a text before it is sent (it stays in the field). */
+  check?: (text: string) => boolean;
 }) => {
   const input = useRef<HTMLInputElement | null>(null);
   const rec = reply.recording;
@@ -298,6 +323,7 @@ const ReplyField = ({
         event.preventDefault();
         const text = reply.text.trim();
         if (!text) return;
+        if (check && !check(text)) return;
         flyAway(input.current);
         onSend(text);
         reply.setText('');
@@ -310,6 +336,7 @@ const ReplyField = ({
         placeholder={placeholder}
         aria-label={placeholder}
         disabled={busy}
+        autoComplete="off"
         enterKeyHint="send"
         onChange={(event) => reply.setText(event.target.value)}
       />
@@ -348,6 +375,8 @@ const Body = ({
   onCancelCode,
   onStop,
   onReply,
+  onSlot,
+  onSlotDismiss,
   reply,
 }: {
   item: ISmartItem;
@@ -355,12 +384,28 @@ const Body = ({
   busy: boolean;
   run: (work: () => Promise<void>) => void;
   reply: ISmartReply;
-} & Pick<ISmartNoticeProps, 'onAnswer' | 'onDecide' | 'onCode' | 'onCancelCode' | 'onStop' | 'onReply'>) => {
+} & Pick<
+  ISmartNoticeProps,
+  'onAnswer' | 'onDecide' | 'onCode' | 'onCancelCode' | 'onStop' | 'onReply' | 'onSlot' | 'onSlotDismiss'
+>) => {
   const [code, setCode] = useState('');
   const [codeState, setCodeState] = useState<TCodeFieldState>(CODE_FIELD.idle);
   const [note, setNote] = useState<string | null>(null);
 
   if (detail.k === 'loading') return <div className="hx-sn__wait" aria-busy="true" />;
+  if (detail.k === 'slot')
+    return (
+      <SlotBody
+        notice={detail.notice}
+        busy={busy}
+        run={run}
+        onSlot={onSlot}
+        onDismiss={onSlotDismiss}
+        field={(placeholder, onSend, check) => (
+          <ReplyField reply={reply} busy={busy} placeholder={placeholder} onSend={onSend} check={check} />
+        )}
+      />
+    );
   if (detail.k === 'question')
     return (
       <>
@@ -588,6 +633,9 @@ const SmartNotice = ({
   onHide,
   onCloseAll,
   onMute,
+  onSlot,
+  onSlotDismiss,
+  onMuteSource,
   onSettings,
   announceMs,
   returnFocus,
@@ -938,6 +986,17 @@ const SmartNotice = ({
             <Icon name="eye-off" size="sm" />
             {t('next.smart.menu.hide')}
           </button>
+          {shown.source && (
+            <button
+              type="button"
+              role="menuitem"
+              className="hx-sn__item"
+              onClick={act(() => onMuteSource(shown))}
+            >
+              <Icon name="bell-off" size="sm" />
+              {t('next.smart.slot.muteSource', { name: shown.source.name })}
+            </button>
+          )}
           {sound !== null && (
             <button type="button" role="menuitem" className="hx-sn__item" onClick={act(() => onMute(sound))}>
               <Icon name="bell-off" size="sm" />
@@ -1033,6 +1092,7 @@ const SmartNotice = ({
             )}
             {!folded && (
               <div className="hx-sn__card" role="dialog" aria-label={shown.title}>
+                {shown.source && <p className="hx-sn__src">{sourceLabel(shown.source)}</p>}
                 <div className="hx-sn__head">
                   <Chip item={shown} now={now} large sent={isSent} />
                   <b className="hx-sn__name">{shown.title}</b>
@@ -1050,6 +1110,8 @@ const SmartNotice = ({
                   onCancelCode={onCancelCode}
                   onStop={onStop}
                   onReply={onReply}
+                  onSlot={onSlot}
+                  onSlotDismiss={onSlotDismiss}
                   reply={reply}
                 />
                 {shown.kind === SMART_KIND.machine && (

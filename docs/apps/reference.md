@@ -78,6 +78,7 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `hooks.agent` | critical | Hear each tool call of the chat's agent before it runs, and stop it or add context for the agent (hl.hooks.on). The call is never changed. A view that does not answer in 5 s lets it through, and the journal says so. | `harnessly/hooks.result`, `harnessly/hooks.subscribe` |
 | `hooks.strict` | critical | Strict mode of hooks.agent: a call the app's view did not answer in time, or with no view open, is stopped instead of let through. | — |
 | `background` | critical | Run a view of the app hidden in the page while the app is on in a chat, without the person opening it: its hooks and events work in every such chat. | — |
+| `notices` | low | Ask the person in the smart notice (a choice, a confirm, a short field, code cells, a view of its own) and show a status or a progress there (hl.notice). Never passwords, keys or sign-ins: those go through the safe. | `harnessly/notice.ask`, `harnessly/notice.close`, `harnessly/notice.show`, `harnessly/notice.update` |
 | `notify` | low | Show the person a notification. | `harnessly/notify` |
 | `tools.page` | medium | Offer tools from the view's page that the agent of the chat calls (hl.tools.register, hl.state, hl.action, navigator.modelContext.registerTool). | `harnessly/tools.register`, `harnessly/tools.result` |
 | `context.publish` | medium | Publish what the view shows for the agent of the chat to read (hl.publish, hl.state, hl.screen). | `harnessly/context.publish` |
@@ -115,6 +116,10 @@ Every right has a class of risk. The class forbids nothing: it orders the instal
 | `harnessly/storage.keys` | `storage` | `hl.storage.<scope>.keys()` | The keys of an area. |
 | `harnessly/settings.get` | — | `hl.settings.get()` | The app's settings as the person saved them. |
 | `harnessly/notify` | `notify` | `hl.notify(text)` | A notification to the person. |
+| `harnessly/notice.ask` | `notices` | `hl.notice.ask(spec)` | Ask the person in the smart notice and wait: a choice, a confirm, a short field, code cells or a view of its own (spec.kind). {status: answered\|dismissed\|timeout\|muted, value}. Never a password, key or sign-in: refused as no-secrets. |
+| `harnessly/notice.show` | `notices` | `hl.notice.show(spec)` | Show a status or a progress in the smart notice without waiting: {id}. |
+| `harnessly/notice.update` | `notices` | `hl.notice.update(id, {progress, title, text})` | Move a progress or change a status the app showed. |
+| `harnessly/notice.close` | `notices` | `hl.notice.close(id)` | Take away a notice the app showed. |
 | `harnessly/files.read` | `files.read` | `hl.files.read(path)` | Read a workspace file inside the app's mask. |
 | `harnessly/files.write` | `files.write` | `hl.files.write(path, text)` | Write a workspace file inside the app's mask. |
 | `harnessly/files.list` | `files.read` | `hl.files.list(folder)` | The files and folders of a folder that the app's masks reach. |

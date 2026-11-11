@@ -94,6 +94,7 @@ flowchart TD
 9. [Compatibility](09-compatibility.md): what stays stable across updates.
 10. [Sign-in](10-auth.md): who calls your backend — the platform token, corporate SSO, OAuth, and every refused sign-in.
 11. [An existing site](11-existing-site.md): the agent drives your admin panel — the loader line, state, action, screen, the answer and its issues.
+12. [Notices](12-notices.md): ask the person in the smart notice — choice, confirm, field, code, a view of your own; never secrets.
 
 The [reference](../apps.md) has every field and every call.
 

@@ -12,9 +12,11 @@ export const KIND_RANK: Record<TSmartKind, number> = {
   machine: 2,
   question: 2,
   plan: 2,
+  ask: 2,
   failed: 3,
   limit: 3,
   done: 4,
+  info: 4,
 };
 
 const EMPTY: ReadonlySet<string> = new Set();

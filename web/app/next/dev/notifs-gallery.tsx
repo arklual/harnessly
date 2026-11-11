@@ -24,6 +24,14 @@ import { NOTICE_PLACES, type TNoticePlace } from '@/next/stores/notices';
 import { ToastHost, toast } from '@/next/ui/toast';
 import Drops from '@/next/features/smart-notice/drops';
 import { fly, snap } from '@/next/features/smart-notice/fly';
+import { looksSecret } from '@/next/features/smart-notice/looks-secret';
+import {
+  SLOT_ANSWER,
+  slotIcon,
+  slotWaits,
+  type ISlotNotice,
+  type ISlotSource,
+} from '@/next/features/smart-notice/slot-body';
 import { KIND_RANK, useFront, useKeptNews } from '@/next/features/smart-notice/flow';
 import {
   NOTICE_ACTION,
@@ -49,11 +57,57 @@ const PLACES: readonly { place: TNoticePlace; label: string }[] = [
 /** News lives this long here too (bindings/smart-notice.tsx NEWS_MS), longer while held. */
 const NEWS_MS = 7000;
 const GRACE_MS = 2500;
-const NEWS: ReadonlySet<TSmartKind> = new Set([SMART_KIND.done, SMART_KIND.failed, SMART_KIND.limit]);
+const NEWS: ReadonlySet<TSmartKind> = new Set([
+  SMART_KIND.done,
+  SMART_KIND.failed,
+  SMART_KIND.limit,
+  SMART_KIND.info,
+]);
 const twoFrames = (run: () => void) => requestAnimationFrame(() => requestAnimationFrame(run));
 const CHATS = ['Лендинг кофейни', 'Миграция базы', 'Публикация пакета', 'Меню на сайте', 'Отчёт за октябрь'];
 
-type TSample = 'question' | 'permission' | 'code' | 'machine' | 'long' | 'done' | 'failed';
+type TChatSample = 'question' | 'permission' | 'code' | 'machine' | 'long' | 'done' | 'failed';
+/** What apps and agents ask through the open slot (HRN-955), one of each kind. */
+type TSlotSample =
+  | 'slot-choice'
+  | 'slot-confirm'
+  | 'slot-field'
+  | 'slot-code'
+  | 'slot-progress'
+  | 'slot-status'
+  | 'slot-custom';
+type TSample = TChatSample | TSlotSample;
+
+const CI: ISlotSource = { kind: 'app', id: 'ci', name: 'Сборки' };
+const DESIGN: ISlotSource = { kind: 'app', id: 'design', name: 'Дизайн' };
+const MAIL: ISlotSource = { kind: 'app', id: 'mail', name: 'Почта' };
+const MIGRATION: ISlotSource = { kind: 'agent', id: 'tab-b', name: 'Миграция базы' };
+const PUBLISH: ISlotSource = { kind: 'agent', id: 'tab-c', name: 'Публикация пакета' };
+
+const COVERS = `<div class="ink-grid">
+  <button class="ink-tile" data-answer='{"cover":"dark"}'>Тёмная</button>
+  <button class="ink-tile" data-answer='{"cover":"light"}'>Светлая</button>
+  <button class="ink-tile" data-answer='{"cover":"photo"}'>Фото</button>
+</div>
+<p class="ink-muted">Обложка встанет на все письма рассылки.</p>`;
+
+const slotSample = (
+  id: TSlotSample,
+  source: ISlotSource,
+  chatId: string | null,
+  n: Omit<ISlotNotice, 'id' | 'source' | 'createdAt' | 'expiresAt'>,
+): Omit<ISmartItem, 'key' | 'at' | 'until'> & { detail: TSmartDetail } => {
+  const notice: ISlotNotice = { ...n, id, source, createdAt: 0, expiresAt: 0 };
+  return {
+    kind: slotWaits(n.kind) ? SMART_KIND.ask : SMART_KIND.info,
+    chatId,
+    icon: slotIcon(notice),
+    title: source.name,
+    text: n.title,
+    source,
+    detail: { k: 'slot', notice },
+  };
+};
 
 const SAMPLES: Record<TSample, Omit<ISmartItem, 'key' | 'at' | 'until'> & { detail: TSmartDetail }> = {
   question: {
@@ -144,6 +198,51 @@ const SAMPLES: Record<TSample, Omit<ISmartItem, 'key' | 'at' | 'until'> & { deta
     text: 'Ход прервался',
     detail: { k: 'plain' },
   },
+  'slot-choice': slotSample('slot-choice', CI, null, {
+    kind: 'choice',
+    icon: 'git-branch',
+    title: 'Куда выкатить сборку 482?',
+    options: ['На стенд', 'В тест', 'Никуда'],
+    own: true,
+  }),
+  'slot-confirm': slotSample('slot-confirm', MIGRATION, 'tab-b', {
+    kind: 'confirm',
+    icon: 'triangle-alert',
+    title: 'Удалить 3 старые таблицы?',
+    text: 'orders_2023, orders_tmp, orders_bak — данные в них не восстановить.',
+    yes: 'Удалить',
+    danger: true,
+  }),
+  'slot-field': slotSample('slot-field', PUBLISH, 'tab-c', {
+    kind: 'field',
+    title: 'Как назвать релиз?',
+    text: 'Попадёт в заголовок на странице пакета.',
+    placeholder: 'Например, «Весна»',
+  }),
+  'slot-code': slotSample('slot-code', MAIL, null, {
+    kind: 'code',
+    icon: 'mail',
+    title: 'Код из письма',
+    text: 'Ящик прислал код, чтобы подключить рассылку.',
+    digits: 6,
+  }),
+  'slot-progress': slotSample('slot-progress', CI, null, {
+    kind: 'progress',
+    title: 'Собираю сборку 482',
+    text: 'Тесты · 128 из 200',
+    progress: 0.64,
+  }),
+  'slot-status': slotSample('slot-status', CI, null, {
+    kind: 'status',
+    icon: 'circle-check',
+    title: 'Сборка 482 готова',
+  }),
+  'slot-custom': slotSample('slot-custom', DESIGN, null, {
+    kind: 'custom',
+    icon: 'palette',
+    title: 'Какую обложку взять?',
+    view: COVERS,
+  }),
 };
 
 const RANK = KIND_RANK;
@@ -371,17 +470,19 @@ const Gallery = () => {
         </div>
         <b className="hx-ng__label">События</b>
         <div className="hx-ng__row">
-          {(Object.keys(SAMPLES) as TSample[]).map((sample) => (
-            <button
-              key={sample}
-              type="button"
-              className="hx-ng__btn"
-              data-testid={`fire-${sample}`}
-              onClick={() => fire(sample)}
-            >
-              {sample}
-            </button>
-          ))}
+          {(Object.keys(SAMPLES) as TSample[])
+            .filter((sample) => !sample.startsWith('slot-'))
+            .map((sample) => (
+              <button
+                key={sample}
+                type="button"
+                className="hx-ng__btn"
+                data-testid={`fire-${sample}`}
+                onClick={() => fire(sample)}
+              >
+                {sample}
+              </button>
+            ))}
           <button type="button" className="hx-ng__btn" data-testid="pile" onClick={pile}>
             стопка
           </button>
@@ -394,6 +495,22 @@ const Gallery = () => {
           <button type="button" className="hx-ng__btn" data-testid="clear" onClick={() => setItems([])}>
             clear
           </button>
+        </div>
+        <b className="hx-ng__label">Слот приложений и агента</b>
+        <div className="hx-ng__row">
+          {(Object.keys(SAMPLES) as TSample[])
+            .filter((sample) => sample.startsWith('slot-'))
+            .map((sample) => (
+              <button
+                key={sample}
+                type="button"
+                className="hx-ng__btn"
+                data-testid={`fire-${sample}`}
+                onClick={() => fire(sample)}
+              >
+                {sample.slice(5)}
+              </button>
+            ))}
         </div>
         <b className="hx-ng__label">События метрик</b>
         <ol className="hx-ng__events" data-testid="events">
@@ -490,6 +607,24 @@ const Gallery = () => {
           setTimeout(() => drop(item.key), 1800);
         }}
         onMute={(sound) => toast('Звук выключен', { description: sound })}
+        onSlot={async (notice, value) => {
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          const typed = typeof value === 'string' ? value : (value as { text?: unknown }).text;
+          if (typeof typed === 'string' && looksSecret(typed)) return SLOT_ANSWER.secret;
+          const item = live.find((i) => i.sample === notice.id);
+          if (item) void settle(item, `Ответили: ${notice.title}`);
+          return SLOT_ANSWER.ok;
+        }}
+        onSlotDismiss={async (notice) => {
+          const item = live.find((i) => i.sample === notice.id);
+          if (item) drop(item.key);
+        }}
+        onMuteSource={(item) => {
+          const source = item.source;
+          if (!source) return;
+          setItems((was) => was.filter((i) => i.source?.id !== source.id));
+          toast(`Уведомления от «${source.name}» выключены`);
+        }}
         onSettings={() => toast('settings')}
         announceMs={5000}
         returnFocus={() => undefined}
