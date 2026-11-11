@@ -36,6 +36,10 @@ var DefaultParts = []string{"bin", ReleaseFile}
 //	                          RUNTIME_FLEET_RESTART runs once for each with its name in FLEET_SERVICE
 //	RUNTIME_FLEET_SETTLE_TIMEOUT  seconds the next service waits for the chats of the one before it (300)
 //	RUNTIME_FLEET_MIN_GAP     the shortest time between two activations ("24h"); unset or 0 is no window
+//	RUNTIME_FLEET_UNITS_SPEC  a units spec (fleet_units.go): Activate writes the machine's unit files from it and
+//	                          reloads systemd once; unset leaves the units alone. RUNTIME_FLEET_UNIT_DIR is their
+//	                          folder (/etc/systemd/system), RUNTIME_FLEET_HOST the machine's name in the spec
+//	                          (the short hostname)
 func FleetFromEnv(getenv func(string) string, log func(string)) *Fleet {
 	root := strings.TrimSpace(getenv("RUNTIME_FLEET_ROOT"))
 	if root == "" {
@@ -96,6 +100,20 @@ func FleetFromEnv(getenv func(string) string, log func(string)) *Fleet {
 		f.SettleTimeout = time.Duration(n) * time.Second
 	}
 	f.MinGap = GapFromEnv(getenv("RUNTIME_FLEET_MIN_GAP"), 0)
+	if path := strings.TrimSpace(getenv("RUNTIME_FLEET_UNITS_SPEC")); path != "" {
+		spec, err := ReadUnitsSpec(path)
+		if err != nil {
+			// A spec that does not read stops the activation rather than letting it run with the old units.
+			f.UnitsErr = err
+		} else {
+			f.Units = &spec
+		}
+		f.UnitDir = strings.TrimSpace(getenv("RUNTIME_FLEET_UNIT_DIR"))
+		f.Host = strings.TrimSpace(getenv("RUNTIME_FLEET_HOST"))
+		if f.Host == "" {
+			f.Host = ShortHostname()
+		}
+	}
 	return f
 }
 
@@ -140,4 +158,11 @@ func probeHealth(ctx context.Context, url string) (Health, error) {
 		return Health{}, err
 	}
 	return Health{Version: body.Version, Chats: body.Chats}, nil
+}
+
+// ShortHostname is this machine's name up to the first dot.
+func ShortHostname() string {
+	h, _ := os.Hostname()
+	h, _, _ = strings.Cut(h, ".")
+	return h
 }

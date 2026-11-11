@@ -15,7 +15,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/selfupdate"
 )
 
-const fleetHelp = `harnessly fleet stage|activate|rollback|status|delta
+const fleetHelp = `harnessly fleet stage|activate|rollback|status|delta|units
 
 Rolls a runtime release out to this machine, the fleet mode of the machine's self-update (RUNTIME_UPDATE_MODE=fleet; off
 unless asked for, and the hourly update from the hub is unchanged without it). A release is a folder the runtime runs
@@ -26,6 +26,8 @@ from: <root>/releases/<version>-<sha12>, with <root>/current pointing at the act
              release back (exit 1)
   rollback   put back the release that was active before the last activation
   status     the active release and the staged ones (--json)
+  units      render the machine's unit files from a units spec and say what differs (--spec FILE, --dir DIR,
+             --host NAME, --version X.Y.Z; --apply writes them and reloads systemd once, otherwise only a report)
   delta      cut a delta out of a whole release tarball: only the parts a pin change moves (release/<part>)
 
   --root DIR        the releases folder (default $RUNTIME_FLEET_ROOT)
@@ -59,14 +61,15 @@ func (c *cli) fleet(args []string) error {
 	}
 	sub, args := args[0], args[1:]
 	switch sub {
-	case "stage", "activate", "rollback", "status", "delta":
+	case "stage", "activate", "rollback", "status", "delta", "units":
 	default:
 		return usageErr("fleet: stage, activate, rollback, status or delta, not %q", sub)
 	}
 	fs := flag.NewFlagSet("fleet "+sub, flag.ContinueOnError)
 	fs.SetOutput(c.env.Stderr)
 	var root, version, tarball, sha, base, out, head, parts string
-	var asJSON, force bool
+	var asJSON, force, apply bool
+	var spec, unitDir, host string
 	fs.StringVar(&root, "root", "", "")
 	fs.StringVar(&version, "version", "", "")
 	fs.StringVar(&tarball, "tarball", "", "")
@@ -77,6 +80,10 @@ func (c *cli) fleet(args []string) error {
 	fs.StringVar(&parts, "parts", "", "")
 	fs.BoolVar(&asJSON, "json", false, "")
 	fs.BoolVar(&force, "force", false, "")
+	fs.BoolVar(&apply, "apply", false, "")
+	fs.StringVar(&spec, "spec", "", "")
+	fs.StringVar(&unitDir, "dir", "", "")
+	fs.StringVar(&host, "host", "", "")
 	if err := fs.Parse(args); err != nil {
 		return usageErr("fleet %s: %v", sub, err)
 	}
@@ -92,6 +99,9 @@ func (c *cli) fleet(args []string) error {
 			}
 			return orig(k)
 		}
+	}
+	if sub == "units" {
+		return c.fleetUnits(spec, unitDir, host, version, apply, asJSON || c.json)
 	}
 	fl := selfupdate.FleetFromEnv(getenv, func(m string) { fmt.Fprintln(c.env.Stdout, m) })
 	if sub == "delta" {
@@ -157,4 +167,51 @@ func (c *cli) fleet(args []string) error {
 	default: // rollback
 		return fl.Rollback(ctx)
 	}
+}
+
+// fleetUnits is `harnessly fleet units`: the report of what the spec changes in the unit folder, or the change itself.
+func (c *cli) fleetUnits(specPath, dir, host, version string, apply, asJSON bool) error {
+	if specPath == "" {
+		specPath = c.env.Getenv("RUNTIME_FLEET_UNITS_SPEC")
+	}
+	if specPath == "" {
+		return usageErr("fleet units needs --spec (or RUNTIME_FLEET_UNITS_SPEC)")
+	}
+	if dir == "" {
+		dir = c.env.Getenv("RUNTIME_FLEET_UNIT_DIR")
+	}
+	if dir == "" {
+		dir = "/etc/systemd/system"
+	}
+	if host == "" {
+		host = selfupdate.ShortHostname()
+	}
+	if version == "" {
+		version = "0.0.0"
+	}
+	spec, err := selfupdate.ReadUnitsSpec(specPath)
+	if err != nil {
+		return err
+	}
+	plan, err := spec.Plan(host, version, "/opt/current")
+	if err != nil {
+		return err
+	}
+	ch, err := selfupdate.ApplyUnits(dir, plan, !apply)
+	if err != nil {
+		return err
+	}
+	if asJSON {
+		raw, _ := json.Marshal(map[string]any{"applied": apply, "written": ch.Written, "removed": ch.Removed, "enable": ch.Enable, "wanted": len(plan.Want)})
+		c.out("%s\n", raw)
+	} else {
+		c.out("wanted %d files; differ: %s; removed: %s\n", len(plan.Want), strings.Join(ch.Written, " "), strings.Join(ch.Removed, " "))
+	}
+	if apply && !ch.Empty() {
+		fl := &selfupdate.Fleet{UnitDir: dir}
+		if err := fl.ReloadUnits(context.Background(), ch); err != nil {
+			return err
+		}
+	}
+	return nil
 }
