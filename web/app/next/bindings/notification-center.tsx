@@ -76,7 +76,10 @@ export const logEventOf = (conv: Conversation): Omit<ILogEntry, 'read'> | null =
  * the browser kept is not what happened. That the chat moved on (read on another tab or device, answered) is taken from
  * the hub's copy too, so a row goes read with its chat while the machine is still being asked or does not answer.
  */
-export const logSourceOf = (conv: Conversation, machineListed: boolean): { logs: boolean; reads: boolean } => ({
+export const logSourceOf = (
+  conv: Conversation,
+  machineListed: boolean,
+): { logs: boolean; reads: boolean } => ({
   logs: machineListed,
   reads: machineListed || originOf(conv).src !== SOURCE.cache,
 });

@@ -29,7 +29,8 @@ const load = (): Map<string, TFeedPlace> => {
     const list: unknown = JSON.parse(window.sessionStorage.getItem(STORAGE_KEY) ?? '[]');
     if (Array.isArray(list))
       for (const item of list)
-        if (Array.isArray(item) && typeof item[0] === 'string' && isPlace(item[1])) places.set(item[0], item[1]);
+        if (Array.isArray(item) && typeof item[0] === 'string' && isPlace(item[1]))
+          places.set(item[0], item[1]);
   } catch {
     // No storage or a broken entry: the places of this page only.
   }

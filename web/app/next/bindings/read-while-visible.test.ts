@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConvId, Conversation, MachineId } from '@/next/protocol/v2';
@@ -9,9 +10,8 @@ import { mergeLog } from '@/next/stores/notif-log';
 const markSeen = vi.fn();
 vi.mock('@/next/commands', () => ({ markSeen: (...args: unknown[]) => markSeen(...args) }));
 
-const { MARK_AGAIN_MS, keepMarking, readUpToOf, useReadWhileVisible } = await import(
-  '@/next/bindings/read-while-visible'
-);
+const { MARK_AGAIN_MS, keepMarking, readUpToOf, useReadWhileVisible } =
+  await import('@/next/bindings/read-while-visible');
 
 const M = 'm-1' as MachineId;
 const ID = 'tab-1' as ConvId;
@@ -55,7 +55,9 @@ describe('a chat becomes read', () => {
   });
 
   it('opened and seen: marked read at once, and again until the machine says it is', () => {
-    const view = renderHook(({ conv }) => useReadWhileVisible(conv), { initialProps: { conv: chat(200, 100) } });
+    const view = renderHook(({ conv }) => useReadWhileVisible(conv), {
+      initialProps: { conv: chat(200, 100) },
+    });
     expect(markSeen).toHaveBeenCalledTimes(1);
     expect(markSeen).toHaveBeenLastCalledWith(M, ID, 200);
     // The command was lost (a busy machine timed it out): no word came, the mark goes again.
@@ -98,7 +100,15 @@ describe('a chat becomes read', () => {
     const unread = chat(200, 100);
     const event = noticeEventOf(unread, true);
     expect(event).not.toBeNull();
-    const logged = { key: event!.key, chatId: ID, kind: 'done' as const, icon: 'x', title: 'chat', text: 'ответ', at: 200 };
+    const logged = {
+      key: event!.key,
+      chatId: ID,
+      kind: 'done' as const,
+      icon: 'x',
+      title: 'chat',
+      text: 'ответ',
+      at: 200,
+    };
     const log = mergeLog([], [logged], new Map([[ID, event!.key]]), new Set());
     expect(log[0].read).toBe(false);
     const read = chat(200, 200);

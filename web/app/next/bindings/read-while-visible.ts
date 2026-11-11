@@ -56,7 +56,8 @@ const subscribeVisible = (listener: () => void) => {
 const visibleNow = () => document.visibilityState === 'visible';
 
 /** The window is seen: the tab is in front and the app not hidden. */
-export const useWindowVisible = (): boolean => useSyncExternalStore(subscribeVisible, visibleNow, () => false);
+export const useWindowVisible = (): boolean =>
+  useSyncExternalStore(subscribeVisible, visibleNow, () => false);
 
 /** Marks `conv` read while it is on screen in a seen window and has an unread turn; again until the machine says so. */
 export const useReadWhileVisible = (conv: Conversation | null): void => {

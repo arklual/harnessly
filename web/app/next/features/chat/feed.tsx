@@ -633,7 +633,11 @@ const Feed = (props: IFeedProps) => {
     goingBack.current = null;
     atBottom.current = false;
     setAway(true);
-    scroller.scrollTop += scrollToPlace(place, row.getBoundingClientRect().top, scroller.getBoundingClientRect().top);
+    scroller.scrollTop += scrollToPlace(
+      place,
+      row.getBoundingClientRect().top,
+      scroller.getBoundingClientRect().top,
+    );
     lastTop.current = scroller.scrollTop;
     lastScrollHeight.current = scroller.scrollHeight;
     noteAnchor();
