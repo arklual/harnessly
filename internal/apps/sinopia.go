@@ -178,6 +178,7 @@ func (s Sinopia) ForKind(kind string) Sinopia {
 // checkSinopia is the part of the manifest check that is about `sinopia`.
 func (m *Manifest) checkSinopia(targets map[string]bool, add func(path, format string, a ...any), warn func(path, format string, a ...any)) {
 	if len(m.Sinopia) == 0 {
+		m.checkPinned(Sinopia{}, add)
 		return
 	}
 	s, err := m.SinopiaOf()
@@ -232,6 +233,7 @@ func (m *Manifest) checkSinopia(targets map[string]bool, add func(path, format s
 	}
 
 	m.checkKinds(s, targets, add)
+	m.checkPinned(s, add)
 
 	seen := map[string]bool{}
 	for i, p := range s.Panels {

@@ -147,6 +147,13 @@ A type may be a Sinopia site with the app's additions instead of an editor of it
 - `editor` is optional. It needs the permission `app.extend`, and the deployment's admin lists the apps that may do it:
   `HARNESSLY_APPS_EXTEND=acme.proto,acme.other` (or `*`) in the runtime's environment. An app not listed offers no such
   type, and its documents say that the admin has not allowed it.
+- A view with `"pinned": true` and the target `sinopia.<type>` is the app's tab in the chat's right pane beside every
+  document of the type: the pane's first tab, shown when the document opens, never closed, and in no other document.
+  It is bound to the document and the chat, like a panel (`hl.context.document`, `hl.workflow`). One per app.
+
+```json
+"views": [{ "id": "status", "title": "Статус", "entry": "views/status.html", "targets": ["sinopia.acme.proto"], "pinned": true }]
+```
 
 ## Statuses of a document
 

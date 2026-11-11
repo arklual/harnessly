@@ -38,6 +38,8 @@ export interface IAppView {
   icon?: string;
   order?: number;
   objects?: string[];
+  /** The app's tab in the pane beside a document of its type made of a site (HRN-1152). */
+  pinned?: boolean;
 }
 
 export interface IBranding {

@@ -175,6 +175,43 @@ func (m *Manifest) checkKinds(s Sinopia, targets map[string]bool, add func(path,
 	}
 }
 
+// checkPinned is the part of the manifest check about views[].pinned: one view at most, made for a type of the app's
+// own that extends Sinopia's site (there is no pane beside any other document of the app's).
+func (m *Manifest) checkPinned(s Sinopia, add func(path, format string, a ...any)) {
+	pinned := 0
+	for i, v := range m.Views {
+		if !v.Pinned {
+			continue
+		}
+		pinned++
+		if pinned > 1 {
+			add(fmt.Sprintf("views[%d].pinned", i), "an app pins one tab at most")
+		}
+		ok := false
+		for _, k := range s.Kinds {
+			if k.Extends != "" && contains(v.Targets, "sinopia."+k.ID) {
+				ok = true
+			}
+		}
+		if !ok {
+			add(fmt.Sprintf("views[%d].pinned", i), "a pinned tab stands beside a document of the app's type made of a site: give the view the target sinopia.<type> of a type with extends")
+		}
+	}
+}
+
+// PinnedView is the app's pinned tab for a document of a kind: its view, or nil.
+func (m *Manifest) PinnedView(kind string) *View {
+	if !m.extendsKind(kind) {
+		return nil
+	}
+	for i := range m.Views {
+		if m.Views[i].Pinned && contains(m.Views[i].Targets, "sinopia."+kind) {
+			return &m.Views[i]
+		}
+	}
+	return nil
+}
+
 // KindInfo is a document type as the page lists it.
 type KindInfo struct {
 	ID            string `json:"id"`

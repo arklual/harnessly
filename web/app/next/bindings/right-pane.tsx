@@ -32,6 +32,7 @@ import SideChat from '@/next/features/pane/side-chat';
 import { SideFloat } from '@/next/features/pane/side-float';
 import { onOpenSubagent, openSubagent } from '@/next/features/subagents/open';
 import AppTab from '@/next/features/app-views/app-tab';
+import PinnedAppTab, { PINNED_APP_TAB, usePinnedApp } from '@/next/features/app-views/pinned-tab';
 import { useInstalledApps } from '@/next/features/app-views/api';
 import { onOpenAddressTab, onOpenAppTab, openAppTab } from '@/next/features/app-views/open';
 import { workflowsOf } from '@/next/features/workflows/run';
@@ -566,6 +567,8 @@ interface IPaneBodyProps {
   onOpenMade: (item: Pick<MadeItem, 'kind' | 'ref'>) => void;
   /** The pane stands beside an open design: its Designly tab and tool are left out (the design is the screen). */
   besideDesign: boolean;
+  /** The design the pane stands beside: a document of an app's type made of a site shows that app's pinned tab. */
+  design: string | null;
 }
 
 const PaneBody = (props: IPaneBodyProps) => {
@@ -584,8 +587,18 @@ const PaneBody = (props: IPaneBodyProps) => {
   const legacyTab = isLegacyTab(active) ? legacy.tabs.find((x) => x.id === active) : undefined;
   // Neither is open: the tools, the permanent first tab (it is not among the pane's own).
   const tab = legacyTab ? undefined : tabs.find((x) => x.id === active);
+  // Beside a document of an app's type made of a site, that app's tab comes first and is never closed (HRN-1152).
+  const pinned = usePinnedApp(conv.machineId, props.design);
+  const onPinned = pinned !== null && !legacyTab && !tab && active === PINNED_APP_TAB;
+  // The pinned tab is what the pane shows first beside such a document, once for each document it stands beside.
+  const pinnedShown = useRef<string | null>(null);
+  useEffect(() => {
+    if (pinned === null || pinnedShown.current === pinned.document) return;
+    pinnedShown.current = pinned.document;
+    if (active === '' || active === TOOLS_TAB) setActive(PINNED_APP_TAB);
+  }, [pinned, active, setActive]);
   // A kept Legacy tab in front waits for Legacy's pane to come, rather than the tools showing for a moment.
-  const launcher = !legacyTab && !tab && !(isLegacyTab(active) && !legacy.on);
+  const launcher = !legacyTab && !tab && !onPinned && !(isLegacyTab(active) && !legacy.on);
 
   const made = useChatMade(conv, launcher);
 
@@ -956,6 +969,16 @@ const PaneBody = (props: IPaneBodyProps) => {
   return (
     <ToolPane
       tabs={[
+        ...(pinned
+          ? [
+              {
+                id: PINNED_APP_TAB,
+                icon: 'app-window',
+                name: pinned.view.title ?? pinned.app.name,
+                pinned: true,
+              },
+            ]
+          : []),
         ...tabs.map((x) => ({
           ...tabInfo(
             x,
@@ -968,7 +991,7 @@ const PaneBody = (props: IPaneBodyProps) => {
         })),
         ...legacy.tabs,
       ]}
-      tab={legacyTab?.id ?? tab?.id ?? TOOLS_TAB}
+      tab={legacyTab?.id ?? tab?.id ?? (onPinned ? PINNED_APP_TAB : TOOLS_TAB)}
       ownBar={tab?.kind === 'browser' || tab?.kind === 'agent-browser' || tab?.kind === 'designly'}
       maxed={props.maxed}
       onPick={(id) => {
@@ -994,6 +1017,7 @@ const PaneBody = (props: IPaneBodyProps) => {
       strip={props.strip}
     >
       {legacyTab && legacy.render(legacyTab.id)}
+      {onPinned && <PinnedAppTab machine={conv.machineId} conversation={conv.id} pinned={pinned} />}
       {launcher && (
         <ToolsLauncher
           tools={marked}
@@ -1115,6 +1139,8 @@ export const useRightPane = (
   strip: ReactNode = null,
   /** The pane stands beside an open design, not a chat. */
   besideDesign = false,
+  /** The design it stands beside: its app's pinned tab (HRN-1152). */
+  design: string | null = null,
 ) => {
   useMachines();
   const side = useSideChat(conv?.machineId ?? null, conv?.id ?? null);
@@ -1628,6 +1654,7 @@ export const useRightPane = (
         onUsed={(ids) => setState((s) => ({ ...s, used: markUsed(s.used, ids, Date.now()) }))}
         onOpenMade={openMade}
         besideDesign={besideDesign}
+        design={besideDesign ? design : null}
       />
       {legacy.extras}
     </PaneDrawer>

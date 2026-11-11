@@ -108,3 +108,30 @@ func newKindRegistry(t *testing.T, manifest string) *Registry {
 	}
 	return reg
 }
+
+func TestPinnedTabIsChecked(t *testing.T) {
+	pinned := strings.Replace(protoApp, `"targets": ["sinopia.acme.proto"] }]`, `"targets": ["sinopia.acme.proto"], "pinned": true }]`, 1)
+	m, ps := ParseManifest([]byte(pinned))
+	if m == nil || len(ps.Errors()) > 0 {
+		t.Fatalf("a pinned tab of a type made of a site: %v", ps)
+	}
+	withExtendList(t, "acme.proto")
+	if v := m.PinnedView("acme.proto"); v == nil || v.ID != "flow" {
+		t.Fatalf("the pinned view: %+v", v)
+	}
+	if m.PinnedView("site") != nil {
+		t.Fatal("never beside Sinopia's other sites")
+	}
+	withExtendList(t, "")
+	if m.PinnedView("acme.proto") != nil {
+		t.Fatal("not allowed by the deployment: no tab")
+	}
+	ownEditor := strings.Replace(pinned, `"extends": "site", `, `"editor": "flow", `, 1)
+	if _, ps := ParseManifest([]byte(ownEditor)); problemAt(ps, "views[0].pinned") == nil {
+		t.Fatalf("a type with an editor of its own has no pane to pin to: %v", ps)
+	}
+	two := strings.Replace(pinned, `"pinned": true }]`, `"pinned": true }, { "id": "more", "entry": "ui/flow.html", "targets": ["sinopia.acme.proto"], "pinned": true }]`, 1)
+	if _, ps := ParseManifest([]byte(two)); problemAt(ps, "views[1].pinned") == nil {
+		t.Fatalf("one pinned tab at most: %v", ps)
+	}
+}

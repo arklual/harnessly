@@ -127,6 +127,8 @@ type appViewEntry struct {
 	Icon    string   `json:"icon,omitempty"`
 	Order   int      `json:"order,omitempty"`
 	Objects []string `json:"objects,omitempty"`
+	// Pinned: the app's tab beside a document of its type made of a site (HRN-1152).
+	Pinned bool `json:"pinned,omitempty"`
 }
 
 // uiSlotsOn says whether the interface's slots are on (HARNESSLY_UI_SLOTS=on). Off, the page lists no slot view and no
@@ -187,7 +189,7 @@ func viewOfApp(a apps.Installed, withDir bool) appView {
 	if m := a.Manifest; m != nil {
 		v.Branding = m.Branding
 		for _, mv := range m.Views {
-			e := appViewEntry{ID: mv.ID, Title: mv.Title, Targets: mv.Targets, Height: mv.Height, Label: mv.Label, Icon: mv.Icon, Order: mv.Order, Objects: mv.Objects}
+			e := appViewEntry{ID: mv.ID, Title: mv.Title, Targets: mv.Targets, Height: mv.Height, Label: mv.Label, Icon: mv.Icon, Order: mv.Order, Objects: mv.Objects, Pinned: mv.Pinned}
 			if strings.HasPrefix(mv.Entry, "https://") {
 				// A view at an address of the app's own server is framed only when its host is listed in network.frames.
 				if u, ok := m.FrameURL(mv.Entry); ok {

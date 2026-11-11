@@ -228,7 +228,10 @@ func appBridgeRoutes(d deps, reg *apps.Registry, storage *apps.Storage, views *a
 		if b.Conversation != "" {
 			rec, ok := chats.record(b.Conversation)
 			on := ok && slices.Contains(rec.Apps, b.App)
-			if ok && !on && b.Target == apps.TargetPane {
+			// A view of a document of the app's own type in the pane beside it (its pinned tab) is the person working on
+			// that document in this chat: the app turns on there too.
+			ownDoc := apps.IsSinopiaTarget(b.Target) && b.Document != "" && m.PinnedView(strings.TrimPrefix(b.Target, "sinopia.")) != nil
+			if ok && !on && (b.Target == apps.TargetPane || ownDoc) {
 				res := chats.do(ctx, wire.ConversationAppsCmd{OpID: "open-apps-" + strconv.FormatInt(time.Now().UnixNano(), 36),
 					ID: b.Conversation, Apps: append(slices.Clone(rec.Apps), b.App)})
 				on = res.R == wire.ResultAccepted

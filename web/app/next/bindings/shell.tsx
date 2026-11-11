@@ -670,6 +670,7 @@ const Shell = ({ owner }: IShellProps) => {
     term.reveal,
     paneStrip,
     route.kind === ROUTE.site,
+    route.kind === ROUTE.site ? route.id : null,
   );
   // A full-screen design has no chat page around it: its chat opens links, files and cards in the pane beside it.
   const designOpeners = {

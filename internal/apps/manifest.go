@@ -192,6 +192,9 @@ type View struct {
 	Icon    string   `json:"icon,omitempty"`
 	Order   int      `json:"order,omitempty"`
 	Objects []string `json:"objects,omitempty"`
+	// Pinned: the view is the app's tab in the chat's right pane beside a document of its type made of a Sinopia site
+	// (HRN-1152): the first tab, never closed, shown only in the app's own documents.
+	Pinned bool `json:"pinned,omitempty"`
 }
 
 // Branding is the product's name and accent as an app sets them, for the `branding` target. Declared values, no code: the
