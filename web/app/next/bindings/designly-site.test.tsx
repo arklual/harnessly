@@ -118,6 +118,14 @@ const enterFrame = async () => {
     if (frame) fireEvent.load(frame);
   });
 };
+// The slot gateway's 401 page in a frame tells the page above (hlViewError, deploy preview-gateway frameTell).
+const refusedBySlot = async (origin: string) => {
+  await act(async () => {
+    window.dispatchEvent(
+      new MessageEvent('message', { origin, data: { hlViewError: { kind: 'refused', status: 401 } } }),
+    );
+  });
+};
 const click = async (name: string) => {
   await act(async () => {
     screen.getByText(name).click();
@@ -203,6 +211,55 @@ describe('DesignlySite page switch', () => {
     expect(src()).toBe(`${ORIGIN}/a/d1/p/a.html`);
     expect(open).toHaveBeenCalledTimes(1);
   });
+  it('hides the slot refusal met before the entry and reloads after it, without a new opening', async () => {
+    mount();
+    await act(async () => {});
+    await act(async () => {
+      vi.advanceTimersByTime(7000);
+    });
+    expect(src()).toBe(`${ORIGIN}/a/d1/p/a.html`);
+    // The page's frame met «Откройте превью»: the gateway's page tells the page above.
+    await refusedBySlot(ORIGIN);
+    expect(src()).toBe('');
+    await enterFrame();
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(src()).toBe(`${ORIGIN}/a/d1/p/a.html`);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the slot anew once when the page is refused after the entry', async () => {
+    mount();
+    await act(async () => {});
+    await enterFrame();
+    expect(src()).toBe(`${ORIGIN}/a/d1/p/a.html`);
+    await refusedBySlot(ORIGIN);
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(enterSrc()).toBe(`${ORIGIN}/enter?t=2`);
+    await enterFrame();
+    await refusedBySlot(ORIGIN);
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a refusal from another origin', async () => {
+    mount();
+    await act(async () => {});
+    await enterFrame();
+    await refusedBySlot('https://other.example');
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(src()).toBe(`${ORIGIN}/a/d1/p/a.html`);
+  });
+
   it('reopens the slot when another opening took it', async () => {
     mount();
     await act(async () => {});
