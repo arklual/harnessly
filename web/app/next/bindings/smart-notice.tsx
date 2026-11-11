@@ -152,12 +152,12 @@ export const stableItems = (
   return out.length === before.length && out.every((item, i) => item === before[i]) ? before : out;
 };
 
+// The list of the render before is state, not a ref: an equal list comes back as that same list (stableItems), so the
+// state is set only when something on screen changed.
 const useStableItems = (next: readonly ISmartItem[]): readonly ISmartItem[] => {
-  const last = useRef<readonly ISmartItem[]>([]);
-  const kept = stableItems(last.current, next);
-  useEffect(() => {
-    last.current = kept;
-  });
+  const [before, setBefore] = useState<readonly ISmartItem[]>(next);
+  const kept = stableItems(before, next);
+  if (kept !== before) setBefore(kept);
   return kept;
 };
 
@@ -170,6 +170,15 @@ export const steadyDetail = (
   key: string | null,
   detail: TSmartDetail,
 ): TSmartDetail => (detail.k === 'loading' && before && before.key === key ? before.detail : detail);
+
+const sameDetail = (
+  before: { key: string; detail: TSmartDetail } | null,
+  key: string,
+  detail: TSmartDetail,
+): boolean =>
+  before !== null &&
+  before.key === key &&
+  (before.detail === detail || JSON.stringify(before.detail) === JSON.stringify(detail));
 
 export const itemsOfNotices = (
   notices: readonly INotice[],
@@ -574,11 +583,11 @@ const SmartNoticeHost = ({
       return { k: 'done', summary: main.summary ?? null, canReply: conv !== null };
     return { k: 'plain' };
   }, [main, slot.notices, codes.asks, question, permission, sick, stats, conv]);
-  const lastDetail = useRef<{ key: string; detail: TSmartDetail } | null>(null);
-  const detail = steadyDetail(lastDetail.current, main?.key ?? null, fresh);
-  useEffect(() => {
-    lastDetail.current = main && detail.k !== 'loading' ? { key: main.key, detail } : lastDetail.current;
-  });
+  // The last detail that was not a loading line, kept as state and replaced only when its content changed.
+  const [lastDetail, setLastDetail] = useState<{ key: string; detail: TSmartDetail } | null>(null);
+  const detail = steadyDetail(lastDetail, main?.key ?? null, fresh);
+  if (main && detail.k !== 'loading' && !sameDetail(lastDetail, main.key, detail))
+    setLastDetail({ key: main.key, detail });
 
   const covered = useFieldCovered();
   const anchor = useFieldAnchor(settings.place === 'bottom-center' && items.length > 0, currentId ?? '');
