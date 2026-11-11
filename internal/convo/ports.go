@@ -356,4 +356,9 @@ type Deps struct {
 	// AlwaysApps are the apps a new chat starts with: the installed ones that ask to be on in every chat. nil or
 	// empty: a new chat has none.
 	AlwaysApps func() []string
+
+	// Notify hears what a chat's agent did that the person is told of or that is kept for later: the end of a turn
+	// (Notice*), a question or permission it waits on. Called on the conversation's actor, so it must not block; nil
+	// tells nobody.
+	Notify func(n Notice)
 }

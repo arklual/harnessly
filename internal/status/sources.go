@@ -55,6 +55,23 @@ func (m *Manager) HooksMissing(tabID string) bool {
 	return e != nil && e.HooksMissing
 }
 
+// EntryOfSession is the tab of a tmux session and a copy of its entry; false when the keeper has none.
+func (m *Manager) EntryOfSession(session string) (string, Entry, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id, e := m.findBySession(session)
+	if e == nil {
+		return "", Entry{}, false
+	}
+	return id, *e, true
+}
+
+// chat says the entry's tmux session is a chat's, whose actor follows the agent itself. Called with the lock held:
+// ChatSession only reads the chats' own index.
+func (m *Manager) chat(e *Entry) bool {
+	return m.d.ChatSession != nil && e.TmuxSession != "" && m.d.ChatSession(e.TmuxSession)
+}
+
 // TabOfSession is the agent tab of a tmux session ("" when none).
 func (m *Manager) TabOfSession(session string) string {
 	m.mu.Lock()

@@ -148,7 +148,7 @@ func (j *jsonlWatch) changed(path string) {
 func (m *Manager) transcriptChanged(tabID, path string) {
 	m.mu.Lock()
 	e := m.tabs[tabID]
-	if e == nil || e.CliState == Inactive || e.CliState == Cancelled {
+	if e == nil || e.CliState == Inactive || e.CliState == Cancelled || m.chat(e) {
 		m.watch.stop(tabID)
 		m.mu.Unlock()
 		return

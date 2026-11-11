@@ -49,17 +49,20 @@ func (m *Manager) applyCliState(tabID string, e *Entry, next string, o applyOpts
 	if next == ReadyForReview && e.JSONLPath != "" && !o.restored {
 		time.AfterFunc(historySaveDelay, func() { m.saveHistory(tabID, e, prevBusySince, false) })
 	}
-	if turnEnd(prev, next) && (e.PanelType.Value() == agents.ClaudePanel || e.PanelType.Value() == agents.CodexPanel) && m.d.TurnEnd != nil {
+	// A chat's actor tells its turn's end, its question and its transcript's news itself (convo.Notice): the keeper
+	// neither pushes, nor snapshots, nor reads the transcript for it.
+	chat := m.chat(e)
+	if !chat && turnEnd(prev, next) && (e.PanelType.Value() == agents.ClaudePanel || e.PanelType.Value() == agents.CodexPanel) && m.d.TurnEnd != nil {
 		session := e.TmuxSession
 		time.AfterFunc(turnEndSnapshotDelay, func() { m.d.TurnEnd(tabID, m.d.Tmux.SessionCwd(session)) })
 	}
-	if !o.silent && (next == ReadyForReview || next == NeedsInput) {
+	if !o.silent && !chat && (next == ReadyForReview || next == NeedsInput) {
 		safego.Go("status push", func() { m.push(tabID, e, next) })
 	}
 	// Idle tabs stay watched too: a turn started by a background task or another session fires no prompt hook.
-	if e.JSONLPath != "" && next != Inactive {
+	if e.JSONLPath != "" && next != Inactive && !chat {
 		m.watch.start(tabID, e.JSONLPath)
-	} else if next == Inactive {
+	} else if next == Inactive || chat {
 		m.watch.stop(tabID)
 	}
 	m.touchBackground(tabID, e, true)
@@ -267,7 +270,7 @@ func (m *Manager) updateFromHook(session, event, notificationType string) {
 	}
 	// A turn that ended before its transcript was found (a short answer) is looked for at its end too.
 	resolve := (next == Busy || next == NeedsInput || event == EventStop || event == EventStopFailure) && e.JSONLPath == ""
-	refresh := (event == EventStop || event == EventStopFailure) && e.JSONLPath != ""
+	refresh := (event == EventStop || event == EventStopFailure) && e.JSONLPath != "" && !m.chat(e)
 	transcript, p := e.JSONLPath, m.provider(e)
 	m.mu.Unlock()
 	if resolve {

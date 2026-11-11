@@ -527,3 +527,55 @@ func TestPollReadsNoTranscriptOfAChatsTab(t *testing.T) {
 		t.Fatalf("without a chat the poll reads the tab again: %q", got)
 	}
 }
+
+type countingPusher struct {
+	mu    sync.Mutex
+	kinds []string
+}
+
+func (p *countingPusher) Push(_ string, _ Entry, kind string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.kinds = append(p.kinds, kind)
+}
+
+func (p *countingPusher) got() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return strings.Join(p.kinds, ",")
+}
+
+// A chat's actor pushes and snapshots its turn's end itself: for a chat's tab the keeper does neither. Any other agent
+// tab is pushed once and snapshotted at its turn's end, as before.
+func TestChatTurnEndIsLeftToTheChat(t *testing.T) {
+	for _, chat := range []bool{false, true} {
+		e := newEnv(t, claudeTab(Idle), &tmux.PaneInfo{PID: 100, Command: "claude"})
+		p := &countingPusher{}
+		var mu sync.Mutex
+		snapshots := 0
+		e.m.mu.Lock()
+		e.m.d.Push = p
+		e.m.d.TurnEnd = func(string, string) { mu.Lock(); snapshots++; mu.Unlock() }
+		if chat {
+			e.m.d.ChatSession = func(s string) bool { return s == session }
+		}
+		e.m.mu.Unlock()
+		e.m.HandleProviderEvent(agents.Claude, session, agents.Event{Kind: agents.PromptSubmit}, nil)
+		e.m.HandleProviderEvent(agents.Claude, session, agents.Event{Kind: agents.Stop}, nil)
+		e.m.HandleProviderEvent(agents.Claude, session, agents.Event{Kind: agents.Stop}, nil)
+		if got := e.entry().CliState; got != ReadyForReview {
+			t.Fatalf("chat=%v: after stop %s", chat, got)
+		}
+		time.Sleep(pushSettle + 500*time.Millisecond)
+		mu.Lock()
+		n := snapshots
+		mu.Unlock()
+		want, wantSnaps := "done", 1
+		if chat {
+			want, wantSnaps = "", 0
+		}
+		if got := p.got(); got != want || n != wantSnaps {
+			t.Fatalf("chat=%v: pushes %q, snapshots %d", chat, got, n)
+		}
+	}
+}

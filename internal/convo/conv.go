@@ -600,8 +600,11 @@ func (c *conv) effects(effects []agentstate.Effect, before wire.AgentState, now 
 		case agentstate.CompactionStarted, agentstate.CompactionFinished:
 			// The page reads compacting off the state; the compaction entry comes as a step of the transcript.
 		case agentstate.NotifyPerson:
-			// The push of autonomous mode is the sender's (internal/push); it reads the turn's end off convs.
+			c.notify(failedIn(effects))
 		}
+	}
+	if opensGate(effects) && waitingKind(c.rec.State.K) {
+		c.notifyQuestion()
 	}
 }
 
@@ -633,6 +636,7 @@ func (c *conv) endTurn(id string, st wire.TurnStatus, failure *wire.TurnFailure,
 	c.nowVal = nil
 	c.throttle.Reset()
 	c.lastTurn()
+	c.notifyTurnEnded()
 }
 
 // lastTurn keeps the record's summary of the newest turn.
