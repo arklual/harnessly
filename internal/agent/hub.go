@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -211,11 +212,12 @@ func (h *hub) start(ctx context.Context) error {
 	})
 	h.logins = agentlogin.New(ctx, agentlogin.Config{
 		Shell: h.shell, EnvDir: cfg.EnvDir, Dir: filepath.Join(h.dir, "agent-login"), Version: cfg.Version,
-		Status:   h.oneStatus,
-		Console:  h.openConsole,
-		Emit:     func(l hubproto.Login) { h.emit(hubproto.EventLogin, "login", l) },
-		Finished: func(string) { h.goBG(func() { h.refreshAgents(true) }) },
-		CLI:      func(id string) (agentlogin.CLI, bool) { return agentlogin.FindCLI(h.clisFile(), id) },
+		Status:      h.oneStatus,
+		Console:     h.openConsole,
+		ConsoleNote: h.noteConsole,
+		Emit:        func(l hubproto.Login) { h.emit(hubproto.EventLogin, "login", l) },
+		Finished:    func(string) { h.goBG(func() { h.refreshAgents(true) }) },
+		CLI:         func(id string) (agentlogin.CLI, bool) { return agentlogin.FindCLI(h.clisFile(), id) },
 	})
 	h.goBG(func() {
 		t := time.NewTicker(switchPoll)
@@ -678,4 +680,34 @@ func (h *hub) openConsole(_ context.Context, _, command string) (string, error) 
 		url = "/?tab=" + tab.TabID
 	}
 	return h.machine.RuntimeBasePath + url, nil
+}
+
+// noteConsole tells the console page of an attempt where it stands, and whether the person cancelled it there. Only the
+// state goes: the page learns nothing the CLI printed, and a failed note changes nothing about the login.
+func (h *hub) noteConsole(_ context.Context, consoleURL, provider, state string, expiresAt int64) bool {
+	i := strings.LastIndex(consoleURL, "/console/")
+	if i < 0 {
+		return false
+	}
+	label := provider
+	switch provider {
+	case hubproto.ProviderClaude:
+		label = "Claude"
+	case hubproto.ProviderCodex:
+		label = "Codex"
+	default:
+		if c, ok := agentlogin.FindCLI(h.clisFile(), provider); ok {
+			label = c.Label
+		}
+	}
+	raw, err := h.a.callRuntime(h.a.cfg.RuntimeAPI+"/console-state", map[string]any{
+		"tabId": strings.Trim(consoleURL[i+len("/console/"):], "/"), "state": state, "provider": provider, "label": label, "expiresAt": expiresAt})
+	if err != nil {
+		return false
+	}
+	var out struct {
+		Cancelled bool `json:"cancelled"`
+	}
+	_ = json.Unmarshal(raw, &out)
+	return out.Cancelled
 }
