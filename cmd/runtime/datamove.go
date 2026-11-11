@@ -39,8 +39,11 @@ var moving atomic.Pointer[datamove.Mover]
 type storeTarget struct{ l *storelink.Link }
 
 func moveErr(err error) error {
-	if errors.Is(err, filesync.ErrUnauthorized) {
+	switch {
+	case errors.Is(err, filesync.ErrUnauthorized):
 		return fmt.Errorf("%w: %v", datamove.ErrUnauthorized, err)
+	case errors.Is(err, filesync.ErrTooBig):
+		return fmt.Errorf("%w: %v", datamove.ErrTooBig, err)
 	}
 	return err
 }

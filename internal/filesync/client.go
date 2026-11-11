@@ -169,9 +169,22 @@ func (c *Client) PutBlob(ctx context.Context, sha string, data []byte) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
-		return failure(resp)
+		err := failure(resp)
+		if tooBig(resp.StatusCode, err) {
+			return fmt.Errorf("%w: %v", ErrTooBig, err)
+		}
+		return err
 	}
 	return nil
+}
+
+// ErrTooBig is contents bigger than the store takes: sending them again does not help.
+var ErrTooBig = errors.New("the store does not take contents this big")
+
+// tooBig: the store refused the contents for their size (413, or the 400 a store answers with its size limit).
+func tooBig(status int, err error) bool {
+	return status == http.StatusRequestEntityTooLarge ||
+		status == http.StatusBadRequest && strings.Contains(err.Error(), "bigger than")
 }
 
 // ErrNoBlob is contents the collection does not hold.

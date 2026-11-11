@@ -188,7 +188,7 @@ func librarySynced() bool {
 var linked atomic.Pointer[storelink.Link]
 
 // deliveredMax is the largest handed-over file put into the hub's store; a bigger one is read from the machine only.
-const deliveredMax = 64 << 20
+const deliveredMax = filestore.MaxFileSize
 
 // keepDelivered puts a file the agent handed over into the `files` collection of the hub's store by its sha256
 // (HRN-879, docs/hub/history.md): the chat's card then reads it from the hub, the machine on or off. Only under a hub,
