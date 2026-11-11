@@ -62,18 +62,21 @@ func remoteFixture(t *testing.T) (f *fixture, tree, remote string) {
 		}
 	}
 	write(filepath.Join(tree, "pkg", "x.go"), "package pkg\n", 0o644)
-	// rsync SRC/ HOST:DEST/ copies by cp; ssh HOST CMD runs CMD here.
+	// rsync SRC/ HOST:DEST/ and back copies by tar, without .git and node_modules; ssh HOST CMD runs CMD here.
 	write(filepath.Join(f.real, "rsync"), `#!/bin/sh
 PATH=$PATH:/usr/bin:/bin
 [ -n "$FAKE_RSYNC_FAIL" ] && { echo "rsync: connection unexpectedly closed" >&2; exit 12; }
 for a; do s=$d; d=$a; done
-d=${d#*:}
-mkdir -p "$d" && cp -R "$s". "$d" && rm -rf "$d/.git" "$d/node_modules"
+case $s in *:*) [ -n "$FAKE_RSYNC_FAIL_BACK" ] && { echo "rsync: connection unexpectedly closed" >&2; exit 12; } ;; esac
+s=${s#*:} d=${d#*:}
+[ -n "$HOME" ] && cd "$HOME"
+mkdir -p "$d" && (cd "$s" && tar cf - --exclude=./.git --exclude=node_modules .) | (cd "$d" && tar xf -)
 `, 0o755)
 	write(filepath.Join(f.real, "ssh"), `#!/bin/sh
 PATH=$PATH:/usr/bin:/bin
 [ -n "$FAKE_SSH_FAIL" ] && { echo "ssh: connect to host b port 22: Connection refused" >&2; exit 255; }
 for a; do c=$a; done
+[ -n "$HOME" ] && cd "$HOME"
 exec sh -c "$c"
 `, 0o755)
 	f.env[envRemote] = "build"

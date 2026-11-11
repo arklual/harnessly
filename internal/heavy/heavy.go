@@ -176,7 +176,7 @@ func isOff(v string) bool {
 
 func runHeavy(tool, real string, argv, base []string, env Env) int {
 	dir := Dir(env.Getenv)
-	if dest := strings.TrimSpace(env.Getenv(envRemote)); dest != "" && remoteFits(tool, argv[1:]) {
+	if dest := strings.TrimSpace(env.Getenv(envRemote)); dest != "" {
 		if code, started := runRemote(dest, argv, base, env); started {
 			record(dir, env.Now(), tool, "remote", 0)
 			return code
@@ -352,7 +352,7 @@ func watching(args []string) bool {
 
 // heavyScripts are the package scripts that take a slot under npm and pnpm: test, test:unit, lint, build:web…
 var heavyScripts = map[string]bool{"test": true, "vitest": true, "playwright": true, "tsc": true, "eslint": true,
-	"lint": true, "build": true, "check": true}
+	"lint": true, "build": true, "check": true, "typecheck": true}
 
 func heavyScript(name string) bool {
 	base, _, _ := strings.Cut(name, ":")
@@ -710,8 +710,13 @@ Usage:
 
 Settings (environment): HARNESSLY_HEAVY=off runs everything at once; HARNESSLY_HEAVY_SLOTS, HARNESSLY_HEAVY_WAIT
 (default 15m), HARNESSLY_HEAVY_DIR (default /var/lib/harnessly-heavy when it exists, else /tmp/harnessly-heavy).
-HARNESSLY_HEAVY_REMOTE=<ssh destination> runs go test, go vet and a go build whose result go drops on that machine: the git working tree is copied
-there with rsync (without .git and node_modules, under HARNESSLY_HEAVY_REMOTE_ROOT, default ~/.cache/harnessly-remote),
-the output and exit code come back. Calls that write files (go test -c, -o, profiles, -fuzz, -args, a test's own
-flag such as -update) stay here; when the copy or the connection fails, the call runs here after one line saying so.
+HARNESSLY_HEAVY_REMOTE=<ssh destination> runs go test, go vet, a go build whose result go drops, the node checks
+(tsc --noEmit, vitest run, eslint, npx/npm exec of those, a package script made only of them) and the node builds
+(tsc that emits, vite build, next build, a script of them such as pnpm build) on that machine: the git working tree
+is copied there with rsync (without .git and node_modules, under HARNESSLY_HEAVY_REMOTE_ROOT, default
+~/.cache/harnessly-remote), node_modules is installed there from the tree's pnpm-lock.yaml or package-lock.json once
+per lockfile, the output and exit code come back, and so do the files a node build wrote (a file changed here
+meanwhile stays). Calls that write elsewhere or change sources (go test -c, -o, profiles, -fuzz, -args, a test's own
+flag such as -update, go build -o, eslint --fix, vitest -u or --coverage) and playwright stay here; when the copy,
+the connection or the install fails, the call runs here after one line saying so.
 `
