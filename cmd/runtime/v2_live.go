@@ -586,25 +586,38 @@ func legacyTabOf(record func(string) (wire.Conversation, bool), parse func(strin
 
 // --- the keeper's view, kept in step ---
 
+// syncEvery is how often the keeper's view is gone through with nothing that asked for it. A chat learns its
+// transcript from its own hooks (follow), and a hook of a session no chat holds asks for a pass at once (asked); the
+// pass by the clock only catches what the keeper found by itself (its own poll is 30–60 s apart).
+const syncEvery = 30 * time.Second
+
+// syncSettle lets a burst of hooks that asked for a pass settle into one.
+const syncSettle = 300 * time.Millisecond
+
 // syncLoop attaches each conversation to the transcript and agent session the keeper found for its tab, and takes
 // over tabs that appeared in the Legacy pages. Its own goroutine: the keeper's lock is held by the Legacy side for as
 // long as that side wants.
 func (v *v2Live) syncLoop(ctx context.Context) {
-	t := time.NewTicker(2 * time.Second)
+	syncPasses(ctx, v.kick, syncEvery, syncSettle, v.syncOnce)
+}
+
+// syncPasses runs pass when kick asks for it (after settle) and every `every` otherwise, until ctx ends.
+func syncPasses(ctx context.Context, kick <-chan struct{}, every, settle time.Duration, pass func()) {
+	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-		case <-v.kick:
-			select { // let a burst of hooks settle
-			case <-time.After(300 * time.Millisecond):
+		case <-kick:
+			select {
+			case <-time.After(settle):
 			case <-ctx.Done():
 				return
 			}
 		}
-		v.syncOnce()
+		pass()
 	}
 }
 
