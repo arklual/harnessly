@@ -27,14 +27,20 @@ type slowFixture struct {
 	owner   *hubtest.Person
 	id      string
 	release chan struct{}
+	// held hears of every request that reached /hang; the proxy counted it before passing it on.
+	held chan struct{}
 }
 
 // slowSetup is a machine whose runtime does not answer /hang (and /poll, /hang/wait) until released, streams /events
 // and echoes on /ws.
 func slowSetup(t *testing.T) *slowFixture {
 	t.Helper()
-	f := &slowFixture{release: make(chan struct{})}
+	f := &slowFixture{release: make(chan struct{}), held: make(chan struct{}, 64)}
 	hang := func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case f.held <- struct{}{}:
+		default:
+		}
 		select {
 		case <-f.release:
 		case <-r.Context().Done():
@@ -164,10 +170,14 @@ func TestOnePersonHoldsOnlySoManyRequestsOfAMachine(t *testing.T) {
 			f.owner.Do("GET", "/m/"+f.id+"/hang/wait", nil)
 		}()
 	}
-	f.s.Eventually("the requests to be held", func() bool {
-		r := f.owner.Do("GET", "/m/"+f.id+"/ok", nil)
-		return r.Code == http.StatusServiceUnavailable
-	})
+	// Each request is counted before it goes on to the machine, so once all of them reached it the person is full.
+	for range maxPerPerson {
+		select {
+		case <-f.held:
+		case <-time.After(30 * time.Second):
+			t.Fatal("the requests did not reach the machine")
+		}
+	}
 	r := f.owner.Do("GET", "/m/"+f.id+"/ok", nil)
 	if r.Code != http.StatusServiceUnavailable || r.Err() != "machine_busy" || !strings.Contains(string(r.Body), "Машина перегружена") {
 		t.Errorf("one request too many: %s", r)
