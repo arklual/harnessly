@@ -210,7 +210,6 @@ func playBoard(c *designkit.Canvas, folder, dir string, q url.Values) (string, b
 	}
 	var layers []layer
 	for _, bs := range c.Bases {
-		bs := bs
 		layers = append(layers, layer{"ds/" + kitThemeFolder(bs.Folder, bs.Kit) + "/", func(rel string) bool {
 			segs := strings.Split(rel, "/")
 			if bs.Folder != "" {
