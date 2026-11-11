@@ -323,3 +323,14 @@ func TestDesignCheckStrict(t *testing.T) {
 		t.Fatalf("json: %d %s", r.code, r.out)
 	}
 }
+
+func TestDesignCodeNeedsAProfile(t *testing.T) {
+	lib, app := t.TempDir(), t.TempDir()
+	r := runWith(t, t.TempDir(), nil, "", "design", "code", "events", "--to", app, "--library", lib)
+	if r.code != 1 || !strings.Contains(r.errs, "sinopia.export.json") {
+		t.Fatalf("no profile: %d %s %s", r.code, r.out, r.errs)
+	}
+	if r := runWith(t, t.TempDir(), nil, "", "design", "code", "events"); r.code != 2 {
+		t.Fatalf("no --to: %d %s", r.code, r.errs)
+	}
+}

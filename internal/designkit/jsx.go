@@ -18,6 +18,8 @@ type JSXElement struct {
 	Name  string
 	Off   int
 	Attrs []JSXAttr
+	// CloseOff is where the name of the closing tag starts, -1 for a self-closing element (or a fragment).
+	CloseOff int
 }
 
 // JSXAttr is an attribute of an element. Kind: 's' a string ("…"), 'e' an expression ({…}), 'b' a bare name (true),
@@ -36,6 +38,8 @@ type JSXImport struct {
 	From  string
 	Names map[string]string
 	Off   int
+	// End is where the statement ends: after its ";" when it has one.
+	End int
 }
 
 type jsxReader struct {
@@ -69,7 +73,11 @@ func ScanImports(src string) []JSXImport {
 			continue
 		}
 		clause, from := src[m[4]:m[5]], src[m[6]:m[7]]
-		imp := JSXImport{From: from, Names: map[string]string{}, Off: m[0]}
+		end := m[1]
+		if end < len(src) && src[end] == ';' {
+			end++
+		}
+		imp := JSXImport{From: from, Names: map[string]string{}, Off: m[0], End: end}
 		rest := clause
 		if i := strings.Index(rest, "{"); i >= 0 {
 			j := strings.Index(rest, "}")
@@ -379,7 +387,7 @@ func (r *jsxReader) elementAt(i int) (int, bool) {
 	if j >= len(s) {
 		return 0, false
 	}
-	el := JSXElement{Off: j}
+	el := JSXElement{Off: j, CloseOff: -1}
 	if s[j] != '>' {
 		name, k := r.jsxName(j, true)
 		if name == "" {
@@ -399,7 +407,11 @@ func (r *jsxReader) elementAt(i int) (int, bool) {
 		case strings.HasPrefix(s[j:], "/>"):
 			return j + 2, true
 		case s[j] == '>':
-			return r.children(j+1, el.Name)
+			end, closeOff, ok := r.children(j+1, el.Name)
+			if ok && el.Name != "" {
+				r.elems[idx].CloseOff = closeOff
+			}
+			return end, ok
 		case s[j] == '{':
 			k := r.skipSpace(j + 1)
 			if !strings.HasPrefix(s[k:], "...") {
@@ -453,7 +465,7 @@ func (r *jsxReader) elementAt(i int) (int, bool) {
 }
 
 // children reads an element's content to its closing tag.
-func (r *jsxReader) children(i int, name string) (int, bool) {
+func (r *jsxReader) children(i int, name string) (end, closeOff int, ok bool) {
 	s := r.src
 	for i < len(s) {
 		switch s[i] {
@@ -466,20 +478,20 @@ func (r *jsxReader) children(i int, name string) (int, bool) {
 				close, k2 := r.jsxName(k, true)
 				k2 = r.skipSpace(k2)
 				if close != name || k2 >= len(s) || s[k2] != '>' {
-					return 0, false
+					return 0, 0, false
 				}
-				return k2 + 1, true
+				return k2 + 1, k, true
 			}
-			end, ok := r.element(i)
+			e, ok := r.element(i)
 			if !ok {
-				return 0, false
+				return 0, 0, false
 			}
-			i = end
+			i = e
 		default:
 			i++
 		}
 	}
-	return 0, false
+	return 0, 0, false
 }
 
 // lineTable holds where each line of a source starts, so a place is found in log time.

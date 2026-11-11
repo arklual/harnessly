@@ -645,6 +645,16 @@ direct edits; the same `.tsx` is what goes into the product. The rules (what may
 back) are in [design-pages.md](../design-pages.md#pages-written-as-modules-hrn-1012). A component an agent wants on a
 page must have `code` in the kit's index, or the page cannot import it.
 
+## Into the product's code
+
+`harnessly design code <project> --to <repository>` turns a strict project's page modules into the application's code,
+by rules over files and without a model: a kit import is written from the components' `code`, a preset becomes its
+target with the preset's props, a token's semantic variable (`var(--acme-accent)`) becomes the library's own (its
+`var`, `var(--acme-color-accent)`), and the page's fixtures become the view's props. A kit whose tokens name a `var`
+keeps the semantic names as aliases in its `tokens.css` (`--acme-accent: var(--acme-color-accent)`), so the mockup draws
+them; the application loads only the package's CSS. The repository's `sinopia.export.json`, the checks and what is
+never touched are in [design-pages.md](../design-pages.md#into-the-products-code-hrn-1015).
+
 ## Strict mode
 
 A mockup on a kit is meant to become the product's code one to one, so it must be made of the kit and nothing else.
@@ -703,4 +713,3 @@ checked.
 - No command draws a project's board on a kit outside Sinopia. A package's CSS variables become `tokens.json` with
   `kit convert --from css` (see "Other formats"); a library kit's build still resolves the values it reads in a browser
   (HRN-967).
-- No `harnessly design code` (board → TSX) yet.

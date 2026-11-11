@@ -58,12 +58,15 @@ type StrictKit struct {
 	plainTok map[string]string            // a length's value -> token name
 	ns       map[string]bool
 	ids      []string
+	// libVar: a token's semantic variable (prefix + name) -> the library's own variable (token.var), when they differ.
+	libVar map[string]string
 }
 
 // NewStrictKit prepares a kit (as assembled, with its bases) for the strict check.
 func NewStrictKit(c *Canvas) *StrictKit {
 	k := &StrictKit{c: c, comps: map[string]*Component{}, byImport: map[string]map[string]string{}, vars: map[string]string{},
-		tokens: map[string]string{}, colorTok: map[string]string{}, plainTok: map[string]string{}, ns: map[string]bool{}}
+		tokens: map[string]string{}, colorTok: map[string]string{}, plainTok: map[string]string{}, ns: map[string]bool{},
+		libVar: map[string]string{}}
 	for _, n := range c.Namespaces() {
 		k.ns[n] = true
 	}
@@ -99,12 +102,19 @@ func NewStrictKit(c *Canvas) *StrictKit {
 		}
 		return ""
 	}
+	semantic := func(explicit, name string) {
+		if explicit != "" && c.TokenPrefix != "" && c.TokenPrefix+name != explicit {
+			k.vars[c.TokenPrefix+name] = name
+			k.libVar[c.TokenPrefix+name] = explicit
+		}
+	}
 	for _, t := range c.Colors {
 		v := cssVar(t.Var, t.Name)
 		k.tokens[t.Name] = v
 		if v != "" {
 			k.vars[v] = t.Name
 		}
+		semantic(t.Var, t.Name)
 		modes := make([]string, 0, len(t.Values))
 		for m := range t.Values {
 			modes = append(modes, m)
@@ -124,6 +134,7 @@ func NewStrictKit(c *Canvas) *StrictKit {
 		if v != "" {
 			k.vars[v] = t.Name
 		}
+		semantic(t.Var, t.Name)
 		if val := strings.TrimSpace(t.Value); val != "" {
 			if _, ok := k.plainTok[val]; !ok {
 				k.plainTok[val] = t.Name

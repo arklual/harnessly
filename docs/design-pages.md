@@ -193,6 +193,58 @@ kit: only its components, the props they declare and its tokens (see «Strict mo
 first line may stay). Boards written in the old format (`from=`, JSX component files) keep working beside modules; nothing
 here changes how they load, and the engine is the same one, so rolling the engine back needs no change to a page.
 
+## Into the product's code (HRN-1015)
+
+A page module is already the product's view; `harnessly design code` puts it, and what it needs, into the
+application's repository. It works on the library's folder (no runtime) and is rules over files: the same project, kit
+and profile give the same bytes.
+
+```
+harnessly design code <project> --to <repository> [--dry-run] [--json] [--library DIR] [--kits DIR]
+```
+
+The repository says once where things go, in `sinopia.export.json`:
+
+```json
+{ "v": 1, "root": "src/design", "router": "react-router", "stories": true, "tests": "vitest" }
+```
+
+`root` is the folder the export writes under; `router` is `react-router` (a route table, `<root>/routes.tsx` unless
+`routes` names another file), `next-app` (`app/<route>/page.tsx`, `routes` names the app folder) or `none`.
+
+| File | What | Who owns it |
+| --- | --- | --- |
+| `<root>/pages/<name>.view.tsx` | the page: kit imports from `code`, presets expanded, the library's variables, the fixtures' names as props (`export type <Name>Data`) | the export |
+| `<root>/pages/<name>.fixtures.ts` | the page's fixtures, as they are | the export |
+| `<root>/components/…`, other files the pages import | the local components, with the same rules, at the same paths | the export |
+| `<root>/pages/<name>.stories.tsx` | a story with the fixtures (`stories: true`) | the export |
+| `<root>/pages/<name>.view.test.tsx` | the view renders its fixtures (`tests: "vitest"`) | the export |
+| routes | by the page's `route` in `meta/pages` | the export |
+| `<root>/pages/<name>.container.tsx` | data, state and handlers: written once with the fixtures, never again | the developer |
+
+What a page must be to export: strict (the export runs the strict check first and stops on a finding), a module whose
+default export is `export default function Name()` when it imports data from its fixtures, and fixtures imported by
+name. A board in the old format is listed under `not exported`: `harnessly design migrate --to tsx` turns it into a
+module first. Business logic, requests and rights are not in a mockup: they are the container's.
+
+**Exporting again.** Every file the export writes starts with a line naming its source and the hash of what was
+written (`rev:`). An export rewrites a file only when that hash still matches: a view edited by hand, or a file at an
+export path the export did not write, is a **conflict**, and an export with a conflict writes nothing and names the
+files. A container that is there is kept. Without a change of the mockup, an export changes nothing.
+
+**The proof** of the five checks is the sample in `internal/design/testdata/code` (a neutral kit and the package it
+stands for, a project, an application):
+
+```
+go test ./internal/design -run TestDesignCode                    # the strict gate, the files, the second export, conflicts
+DESIGN_CODE_PROOF=/tmp/p DESIGN_CODE_NODE_MODULES=$PWD/web/node_modules go test ./internal/design -run TestDesignCodeProof
+node web/scripts/design-code-proof.mjs /tmp/p --modules web/node_modules   # tsc on the package, the pixels
+```
+
+The first leaves the mockup's board (built from the module, drawn by the built-in engine), the exported application
+and its build; the script type-checks the application against the package and compares the two pages at 1280×800
+pixel for pixel.
+
 ## Component files are translated by the library
 
 A board's component file (`<x-import … from="lib/card.jsx">`: `.jsx`, `.tsx`, `.ts`, or a `.js` with exports) is
