@@ -733,6 +733,8 @@ func (h *Hub) Run(ctx context.Context) {
 		}
 		h.Tickets.Sweep()
 		h.Dialer.Sweep()
+		// uploads in parts nobody finished (the store throttles this to once an hour)
+		h.Store.SweepUploads(ctx)
 		select {
 		case <-ctx.Done():
 			return

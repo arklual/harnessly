@@ -133,9 +133,24 @@ The store reuses the hub's database and bucket settings and has none of its own 
 | `HUB_STORE_S3_BUCKET` | `HUB_S3_BUCKET` | another bucket of the same S3 for the blobs |
 | `HUB_STORE_S3_PREFIX` | `<HUB_S3_PREFIX>store/` | where in the bucket the blobs are; a blob is `<prefix>rooms/<room>/blobs/<sha[:2]>/<sha>` |
 | `HUB_STORE_LEGACY_SPACE` | not set | a space's slug: its library is the room `design` itself, the one a design-sync center kept |
+| `HUB_STORE_MAX_UPLOAD_MB` | `512` | the biggest file a machine sends in parts (one PUT of a blob takes 50 MiB) |
 | `HUB_STORE_PROFILE_ROOMS` | not set | `<user id>=profile-sergey,<user id>=profile-rsk`: the rooms a design-sync center kept people's Claude profiles in, bound by user id (not by email, which an account may merely claim); the person's machines sync those instead of `profile-<user id>` |
 
 `hub check-config` prints where the store is.
+
+## Big files: uploads in parts
+
+A file bigger than one PUT of a blob takes (50 MiB) goes in parts, under the same collection, caller and room:
+
+| Request | Answer |
+| --- | --- |
+| `GET …/uploads` | `{partSize, maxSize}`; 404 on an older hub |
+| `POST …/uploads {sha, size}` | `{id, partSize, parts, expires}`: a new upload, or the caller's open one of the same contents with the parts it has (a broken upload goes on from the parts missing); `{done: true}` when the room holds the contents; 413 above `HUB_STORE_MAX_UPLOAD_MB`; 429 with 16 uploads open in the room |
+| `PUT …/uploads/{id}/parts/{n}?sha=` | 204; a part is 8 MiB (the last one the rest) and must hash to `sha` |
+| `POST …/uploads/{id}/complete` | 204: the parts put together, checked against `sha`, and kept as a blob of the room like any other; 409 with the parts missing; 400 when they do not hash to `sha` (the upload is dropped) |
+| `DELETE …/uploads/{id}` | 204: given up |
+
+Parts are kept apart from the blobs (`<dir>/parts/<room>/<id>/<n>`, `<prefix>rooms/<room>/parts/<id>/<n>`), so the collection never sees them. An upload no part reached for 24 hours is removed with its parts (the hub looks once an hour). The machine's move (`0001-data-to-hub`) sends its big files this way, and moves the files it skipped as `MIG-TOO-BIG` once the hub takes them.
 
 ## The Claude profile
 

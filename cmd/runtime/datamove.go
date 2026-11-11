@@ -62,6 +62,15 @@ func (t storeTarget) PutBlob(ctx context.Context, kind, sha string, data []byte)
 	return moveErr(t.l.Client(kind).PutBlob(ctx, sha, data))
 }
 
+func (t storeTarget) LargeLimit(ctx context.Context, kind string) (int64, error) {
+	lim, err := t.l.Client(kind).UploadLimits(ctx)
+	return lim.MaxSize, moveErr(err)
+}
+
+func (t storeTarget) PutLarge(ctx context.Context, kind, sha string, size int64, r io.ReaderAt) error {
+	return moveErr(t.l.Client(kind).PutLarge(ctx, sha, size, r))
+}
+
 // hubJournal is the hub's journal of the move.
 type hubJournal struct{ l *storelink.Link }
 

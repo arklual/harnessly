@@ -152,6 +152,7 @@ func Open(ctx context.Context, o Options) (*Store, error) {
 		s.legacy = sp.ID
 	}
 	s.srv = filestore.NewServer(s.meta, s.blobs, s.authorize)
+	s.srv.SetMaxUpload(cfg.Store.MaxUpload)
 	s.reader = s.blobs
 	if !owned {
 		s.meta, s.blobs = nil, nil
@@ -187,6 +188,16 @@ func (s *Store) Close() {
 	}
 	s.meta.Close()
 	s.blobs.Close()
+}
+
+// SweepUploads removes the uploads in parts nobody finished in their term.
+func (s *Store) SweepUploads(ctx context.Context) {
+	if s == nil {
+		return
+	}
+	if n := s.srv.SweepUploads(ctx); n > 0 {
+		s.log.Info("store: expired uploads removed", "count", n)
+	}
 }
 
 // Server is the store's API (the drivers are reached through it).

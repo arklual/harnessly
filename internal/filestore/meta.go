@@ -75,6 +75,17 @@ type RoomMeta interface {
 	ExportState(ctx context.Context) (RoomState, error)
 	ImportState(ctx context.Context, st RoomState) error
 	Counts(ctx context.Context) (RoomCounts, error)
+
+	// Uploads in parts (uploads.go). UploadOpen records u, unless the member has an open upload of the same contents:
+	// that one is returned (with its parts) and created is false. ErrTooManyUploads when the room has maxOpen open.
+	UploadOpen(ctx context.Context, u Upload, maxOpen int, now int64) (out Upload, created bool, err error)
+	// UploadGet is an open upload with its parts; nil when there is none (or it expired).
+	UploadGet(ctx context.Context, id string, now int64) (*Upload, error)
+	// UploadPart records a received part and moves the upload's expiry to expires.
+	UploadPart(ctx context.Context, id string, p UploadPart, expires int64) error
+	UploadDrop(ctx context.Context, id string) error
+	// UploadsExpired lists the uploads whose term ended.
+	UploadsExpired(ctx context.Context, now int64) ([]string, error)
 }
 
 // RoomState is a room's small tables: which revision is current for each path, members, wrapped keys, settings.
