@@ -149,6 +149,9 @@ type Server struct {
 	// NotFound and UnknownCursor report whether an error of the Service is convo.ErrNotFound, convo.ErrUnknownCursor.
 	NotFound      func(error) bool
 	UnknownCursor func(error) bool
+
+	// Work is the chats' work the replica socket hands the agent ({"k":"work"}); nil sends none.
+	Work WorkFeed
 }
 
 // The heartbeat (§2): the page pings every 15 s and calls a socket stale after 20 s without a frame; the runtime

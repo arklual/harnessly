@@ -48,6 +48,11 @@ func bulkEvent(name string) bool {
 	return name == hubproto.EventHistoryEvents || name == hubproto.EventHistoryBackfill
 }
 
+// workSink keeps the chats' work a machine's agent sends (hubproto.ChatWork); a history sink may.
+type workSink interface {
+	Work(ctx context.Context, m store.Machine, raw json.RawMessage)
+}
+
 // bulkLost runs after frames of the chats were dropped: the agent is told again where the copy stands.
 func (s *Service) bulkLost(l *link.Link, m store.Machine) {
 	if r, ok := s.history.(interface{ Resync(store.Machine) }); ok && !l.Closed() {
@@ -166,6 +171,9 @@ func (s *Service) connected(l *link.Link, m store.Machine) {
 	}
 	if s.history != nil && slices.Contains(hello.Features, hubproto.FeatureHistory) {
 		events = append(slices.Clone(events), hubproto.EventHistoryEvents, hubproto.EventHistoryBackfill)
+	}
+	if _, ok := s.history.(workSink); ok && s.history != nil {
+		events = append(slices.Clone(events), hubproto.EventChatWork)
 	}
 	if _, err := s.reg.Do(ctx, m.ID, hubproto.OpLinkSubscribe, map[string]any{"events": events}, callTimeout); err != nil {
 		s.log.Warn("events not subscribed", "machine", m.ID, "error", err)
@@ -299,6 +307,10 @@ func (s *Service) onEvent(l *link.Link, m store.Machine, ev link.Event) {
 	case hubproto.EventHistoryBackfill:
 		if s.history != nil {
 			s.history.Backfill(ctx, m, ev.Raw)
+		}
+	case hubproto.EventChatWork:
+		if w, ok := s.history.(workSink); ok && s.history != nil {
+			w.Work(ctx, m, ev.Raw)
 		}
 	case hubproto.EventUsageAvailable:
 		if s.usage != nil {

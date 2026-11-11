@@ -117,3 +117,26 @@ collection for a person: what it would read there is not checked against who ask
 other is sent on to the machine.
 
 The page is told whether to do this by `centralUploads` in its settings (true when the hub has a store).
+
+## Work of a chat
+
+The «Changes» tab shows the git work of a chat and of the chats it delegated (delegate_task), on any machine, open or
+closed. The work is registered, not guessed from the chat's text:
+
+- **On the machine.** The runtime's observer (`internal/chatwork`) follows the chats' feeds: a file a write tool wrote
+  registers its worktree; a folder a shell command named becomes work when the command changed git (a commit, a new
+  worktree or branch, a push) and the chat committed there; at the end of each turn every worktree of the chat is
+  looked at again (head, branch, uncommitted changes, the commits made since the chat began, the origin, a merge
+  request a push or `glab mr create` printed). The records live in `<data>/chatwork.json`.
+- **Old chats.** The first time the tab asks (`POST <platform>/work {conversationId}`), the transcripts of the chat and
+  of its delegated chats on that machine are looked through once for the same signs; what they show is registered as
+  `scan` work.
+- **To the hub.** The replica socket hands the records to the agent (`{"k":"work"}`: all of them when it opens, then
+  each change); the agent forwards them as `chatwork` events and sends everything it keeps again when a link subscribes.
+  The hub keeps the newest record of each chat's worktree in `chat_work`, under the machine's owner.
+- **Reading.** `GET <platform api>/history/conversations/<id>/work` is the person's work of the chat and of the chats
+  delegated from it at any depth (by `history_conversations.parent_id`, filled from the records, and by the work's own
+  parent), on the person's machines. The page merges it with the machine's own answer. A worktree's diff is read on its
+  machine (`POST <platform>/changes {paths, sinceMs}`); when the machine is off or the worktree is gone and the branch
+  is pushed, `POST <platform>/work/remote {remote, branch}` reads the branch against its base from the code host through
+  the connection on the remote's host.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -114,6 +115,9 @@ func (h *hub) handle(l *link, req map[string]json.RawMessage) (any, func(), erro
 	case hubproto.OpLinkSubscribe:
 		events, _ := field[[]string](req, "events")
 		l.subscribe(events)
+		if slices.Contains(events, hubproto.EventChatWork) {
+			return empty(), func() { h.sendWork(l) }, nil
+		}
 		return empty(), nil, nil
 	case hubproto.OpPreflightRun:
 		ctx, cancel := context.WithTimeout(h.ctx, preflightTimeout)

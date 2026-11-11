@@ -388,6 +388,7 @@ export const usePaneContents = ({ mode, tab, chatId, provider, launching = false
             jsonlPath={jsonlPath}
             onCount={setChangeCount}
             onOpenCommit={openCommit}
+            conversationId={tabId}
           />
         );
       case 'gitlab':
