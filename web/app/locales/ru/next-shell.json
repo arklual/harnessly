@@ -618,6 +618,7 @@
   "next.pane.annot.row": "Комментарий к элементу",
   "next.pane.annot.placeholder": "Что с этим сделать?",
   "next.pane.annot.save": "Готово",
+  "next.pane.annot.cancel": "Отменить",
   "next.pane.annot.remove": "Удалить аннотацию",
   "next.pane.annot.mark": "Аннотация {n}: {name}",
   "next.pane.annot.limit": "Аннотаций уже 30, больше не поставить",

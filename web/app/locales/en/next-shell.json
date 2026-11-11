@@ -576,6 +576,7 @@
   "next.pane.annot.row": "Comment on the element",
   "next.pane.annot.placeholder": "What to do with this?",
   "next.pane.annot.save": "Done",
+  "next.pane.annot.cancel": "Cancel",
   "next.pane.annot.remove": "Delete the annotation",
   "next.pane.annot.mark": "Annotation {n}: {name}",
   "next.pane.annot.limit": "There are 30 annotations already, no more fit",
