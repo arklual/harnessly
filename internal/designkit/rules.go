@@ -32,6 +32,7 @@ var Rules = []Rule{
 	{"extends.cycle", LevelError, "the chain of bases does not lead back to the kit"},
 	{"extends.depth", LevelError, "the chain of bases is at most three kits long"},
 	{"extends.override", LevelError, "a component that replaces the base's keeps its props: it may add optional props and enum values, not drop, retype or require"},
+	{"identity.strict", LevelError, "the kit record's strict, when set, is true or false"},
 	{"identity.omitted", LevelError, "omitted, when set, lists only tokens, examples, docs, patterns, templates"},
 	{"code.shape", LevelError, "a component's code, when set, is {import, export} with plain strings"},
 	{"preset.shape", LevelError, "a component's preset, when set, is {of, props}"},

@@ -15,7 +15,9 @@ format is in [design-kits.md](design-kits.md); this page is what the tools answe
    are told apart. Copy `sampleJsx` or `call` as the start of the markup.
 4. `kit_tokens` for the variables (`var`) instead of inventing colours; `kit_templates` and `kit_template` when the page
    is a known kind (a list, a record, a slide).
-5. Write the board. `kit_check` is the kit's own check, for a person who edits the kit, not for a page.
+5. Write the board. Then `kit_check {kit, project}` checks the project in strict mode (only the kit's components, props
+   and tokens) and says what to change, line by line. `kit_check {kit}` alone is the kit's own check, for a person who
+   edits the kit.
 
 ## Common to all
 
@@ -137,6 +139,17 @@ the number of components per level, `behind` the components below the top level 
 
 ```json kit_check
 {"schema":"kit-view/1","kit":"acme-ui","version":"1.0.0","ok":true,"themes":["default"],"components":7,"errors":0,"warnings":1,"problems":[{"rule":"layout.thumb","level":"warning","file":"design-system.json","message":"pages/record-page has no thumb"}],"level":-1,"next":"level 0: code {import, export}","levels":{"-1":4,"0":0,"3":3},"behind":[{"name":"Root","level":-1,"next":"level 0: code {import, export}"}]}
+```
+
+## `kit_check {kit, project, boards?}`
+
+The strict check of a design project on the kit (`harnessly design check <project> --strict`; the rules are «Strict
+mode» in design-kits.md). `kit` is the kit the project is on; `boards` narrows it to pages or boards, comma separated.
+The answer is not a `kit-view` shape: `checked` are the files read, `findings` one per problem, each with `file`, `line`,
+`col`, `rule`, `element`, `what` and `fix` (what to put instead). An empty `findings` is a project made of the kit.
+
+```text
+{"project":"events","kit":"acme-ui","version":"1.0.0","checked":["pages/home.tsx"],"findings":[{"rule":"strict.prop","file":"pages/home.tsx","line":6,"col":15,"element":"Button","what":"Button has no prop \"size\"","fix":"Button declares: variant, children"}]}
 ```
 
 ## Not here

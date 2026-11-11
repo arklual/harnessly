@@ -9,6 +9,7 @@ package designkit
 //	kit.extends        "<id>@<range>"    the base kit (extends.go: the child is assembled with it)
 //	kit.omitted        sections left out on purpose (tokens, examples, docs, patterns, templates)
 //	token.var          the library's CSS variable a token's name stands for
+//	kit.strict         true: projects on the kit are checked in strict mode (HRN-1014, strict.go)
 
 import (
 	"encoding/json"
@@ -32,6 +33,7 @@ type kitFields struct {
 	Kind    json.RawMessage `json:"kind"`
 	Extends json.RawMessage `json:"extends"`
 	Omitted json.RawMessage `json:"omitted"`
+	Strict  json.RawMessage `json:"strict"`
 }
 
 // recordFields checks kind, extends and omitted of a kit record and returns the sections it leaves out.
@@ -52,6 +54,9 @@ func (k *checker) recordFields(mf, name string, own kitFields) map[string]bool {
 				k.add("identity.extends", mf, "%s.extends %q: %v", name, s, err)
 			}
 		}
+	}
+	if own.Strict != nil && string(own.Strict) != "null" && string(own.Strict) != "true" && string(own.Strict) != "false" {
+		k.add("identity.strict", mf, "%s.strict %s: true or false", name, string(own.Strict))
 	}
 	omitted := map[string]bool{}
 	if own.Omitted != nil && string(own.Omitted) != "null" {

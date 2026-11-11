@@ -185,6 +185,9 @@ is not carried back into the source yet.
 
 **Check.** `harnessly design page check <project>` says, without writing, whether every module has a board that is
 current (exit code 1 when not), and `design check` (the board check) lists the same under `sources`.
+`harnessly design check <project> --strict` reads the page, its local components and the hand-written boards against the
+kit: only its components, the props they declare and its tokens (see «Strict mode» in
+[design-kits.md](agents/design-kits.md#strict-mode)). A project or a kit can turn it on for good (`"strict": true`).
 
 **Going back.** Delete `pages/<name>.tsx`: the board stays as it is and is an ordinary board again, open to edits (its
 first line may stay). Boards written in the old format (`from=`, JSX component files) keep working beside modules; nothing
