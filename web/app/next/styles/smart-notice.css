@@ -91,35 +91,7 @@
     1
   );
   --sn-fold-ms: 594ms;
-  /* response 0.36 s, critically damped: 520 ms. */
-  --sn-leave: linear(
-    0,
-    0.0604,
-    0.1847,
-    0.319,
-    0.4534,
-    0.5711,
-    0.6651,
-    0.7448,
-    0.8075,
-    0.8541,
-    0.8915,
-    0.9198,
-    0.9402,
-    0.9562,
-    0.968,
-    0.9764,
-    0.9828,
-    0.9876,
-    0.9909,
-    0.9934,
-    0.9952,
-    0.9965,
-    0.9975,
-    0.9982,
-    1
-  );
-  --sn-exit-ms: 520ms;
+  --sn-exit-ms: 260ms;
   --sn-edge: 12px;
   --sn-max: calc(100vw - 16px);
   /* The box the window moves in: as big as the widest and tallest thing the shape holds. */
@@ -228,9 +200,9 @@
   scale: 0.6;
   translate: 0 calc(var(--sn-away) * -10px);
   transition:
-    scale var(--sn-exit-ms) var(--sn-leave),
-    translate var(--sn-exit-ms) var(--sn-leave),
-    opacity 300ms var(--hx-ease-out) 120ms;
+    scale var(--sn-exit-ms) var(--hx-ease-out),
+    translate var(--sn-exit-ms) var(--hx-ease-out),
+    opacity 220ms var(--hx-ease-out) 40ms;
 }
 
 /* ── The shape ─────────────────────────────────────── */
@@ -327,6 +299,8 @@
   background: #fff;
   opacity: 0;
   pointer-events: none;
+  /* A plate that moves up the stack loses its white with the move, not at once and not after it. */
+  transition: opacity 240ms var(--hx-ease-out);
 }
 .hx-sn__plate[data-depth='1'] {
   z-index: 2;
@@ -867,7 +841,7 @@
     translate var(--sn-open-ms) var(--sn-spring);
 }
 .hx-sn[data-phase='out'] .hx-sn__shape {
-  transition: clip-path var(--sn-exit-ms) var(--sn-leave);
+  transition: clip-path var(--sn-exit-ms) var(--hx-ease-out);
 }
 .hx-sn[data-drag] .hx-sn__shape {
   transition: clip-path var(--sn-open-ms) var(--sn-spring);
@@ -881,17 +855,22 @@
     opacity var(--sn-fling-ms, 300ms) cubic-bezier(0.5, 0, 0.75, 0);
 }
 /* The next plate comes to the front out of the stack: from where the first plate behind stood (or, paging back, from
-   in front and above), springing. */
+   in front and above), in one short ease-out move. It is black all the way: a see-through or grey front plate reads as
+   one that is still going. */
 .hx-sn[data-rise] .hx-sn__shape {
-  transition: clip-path var(--sn-open-ms) var(--sn-spring);
-  animation: hx-sn-rise 620ms var(--sn-spring) both;
+  transition: clip-path 240ms var(--hx-ease-out);
+  animation: hx-sn-rise 240ms var(--hx-ease-out) both;
+}
+/* Its line is there with it, not blurring in after the move. */
+.hx-sn[data-rise] .hx-sn__body {
+  animation-duration: 180ms;
+  animation-delay: 0ms;
 }
 .hx-sn[data-rise] .hx-sn__ghosts {
   display: none;
 }
 @keyframes hx-sn-rise {
   from {
-    opacity: 0.6;
     scale: 0.93;
     translate: 0 calc(var(--sn-away) * (var(--sn-ch) * 0.07 + 9px));
   }
@@ -909,11 +888,11 @@
 /* A plate that has just gone behind (paged away) sinks from the front into its place in the stack. */
 .hx-sn[data-rise='next'] span.hx-sn__plate:last-of-type,
 .hx-sn[data-rise='prev'] span.hx-sn__plate:first-of-type {
-  animation: hx-sn-sink 620ms var(--sn-spring) backwards;
+  animation: hx-sn-sink 240ms var(--hx-ease-out) backwards;
 }
 .hx-sn[data-rise='next'] span.hx-sn__plate:last-of-type > .hx-sn__tint,
 .hx-sn[data-rise='prev'] span.hx-sn__plate:first-of-type > .hx-sn__tint {
-  animation: hx-sn-untint 620ms var(--sn-spring) backwards;
+  animation: hx-sn-untint 240ms var(--hx-ease-out) backwards;
 }
 @keyframes hx-sn-untint {
   from {
@@ -1142,8 +1121,12 @@
     transition: opacity 150ms linear;
   }
   .hx-sn[data-rise] .hx-sn__shape,
-  .hx-sn[data-rise] .hx-sn__plate {
+  .hx-sn[data-rise] .hx-sn__plate,
+  .hx-sn[data-rise] .hx-sn__tint {
     animation: none;
+  }
+  .hx-sn__tint {
+    transition: none;
   }
   .hx-sn__menu,
   .hx-sn__menu[data-state='closing'] {

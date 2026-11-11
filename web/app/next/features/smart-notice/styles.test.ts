@@ -55,4 +55,21 @@ describe('the smart notice stylesheet', () => {
     });
     expect(shared).toEqual([]);
   });
+
+  it('puts one away in a short ease-out: the next plate comes forward black, not see-through', () => {
+    const rise = own.match(/@keyframes hx-sn-rise\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(rise).not.toBe('');
+    expect(rise).not.toContain('opacity');
+    expect(own).toMatch(
+      /\.hx-sn\[data-rise\] \.hx-sn__shape\s*\{[^}]*animation: hx-sn-rise 240ms var\(--hx-ease-out\)/,
+    );
+    expect(own).toMatch(/--sn-exit-ms: 260ms/);
+    expect(own).toMatch(/\.hx-sn__tint\s*\{[^}]*transition: opacity 240ms/);
+  });
+
+  it('moves nothing under reduced motion', () => {
+    const reduced = own.slice(own.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduced).toMatch(/\.hx-sn\[data-rise\] \.hx-sn__tint\s*\{\s*animation: none/);
+    expect(reduced).toMatch(/\.hx-sn__tint\s*\{\s*transition: none/);
+  });
 });

@@ -2,7 +2,7 @@
 // the front plate changes only by what the person does (paging, a row of the list, answering or putting it away), or,
 // while nobody touches the plate, when something more urgent than it comes in; and the pointer on the plate keeps what
 // it shows, it never brings back news that has already gone.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { ISmartItem, TSmartKind } from './smart-notice';
 
 /** The order of the stack: the lower, the more urgent. */
@@ -18,8 +18,6 @@ export const KIND_RANK: Record<TSmartKind, number> = {
   done: 4,
   info: 4,
 };
-
-const EMPTY: ReadonlySet<string> = new Set();
 
 /** What comes forward of the items that just came in: the most urgent of them, if it is more urgent than the front. */
 export const arrivalToFront = <T extends ISmartItem>(fresh: readonly T[], front: T | null): T | null => {
@@ -54,20 +52,73 @@ export const useFront = <T extends ISmartItem>(
   return front;
 };
 
+/** Once the plate is let go, news still on it has at least this long left: it does not vanish from under the eye. */
+export const AFTER_HOLD_MS = 2000;
+
 /**
- * The news kept on the plate while it is held (the pointer, the focus, the card open): the news shown when the hold
- * began, never what had already gone. Called while rendering; `shownNews` reads the news on the plate now.
+ * Each piece of news on its own clock, paused while the plate is held (the pointer, the focus, the card open), as
+ * notifications behave in macOS: holding hides nothing, news that comes while held waits to start, and let go each one
+ * goes on from what it had left. `pausedAt` is when the hold began; null while nobody holds the plate.
  */
-export const useKeptNews = (keep: boolean, shownNews: () => readonly string[]): ReadonlySet<string> => {
-  const [kept, setKept] = useState<ReadonlySet<string> | null>(null);
-  if (keep && kept === null) {
-    const now = new Set(shownNews());
-    setKept(now);
-    return now;
+export interface INewsClock {
+  deadlines: ReadonlyMap<string, number>;
+  pausedAt: number | null;
+}
+
+export const NEWS_CLOCK: INewsClock = { deadlines: new Map(), pausedAt: null };
+
+const sameDeadlines = (a: ReadonlyMap<string, number>, b: ReadonlyMap<string, number>): boolean =>
+  a.size === b.size && [...a].every(([key, at]) => b.get(key) === at);
+
+/** The clock after `now`: the hold begun or ended, the news that came on it, the news that is not there any more off it.
+ *  The same object when nothing changed. */
+export const tickNews = (
+  clock: INewsClock,
+  news: readonly { key: string; at: number }[],
+  held: boolean,
+  now: number,
+  lifeMs: number,
+): INewsClock => {
+  let pausedAt = clock.pausedAt;
+  let deadlines = clock.deadlines;
+  if (held && pausedAt === null) pausedAt = now;
+  if (!held && pausedAt !== null) {
+    const since = pausedAt;
+    deadlines = new Map(
+      [...deadlines].map(([key, at]) => [
+        key,
+        // What had gone before the hold stays gone; the rest goes on from what it had left.
+        at > since ? Math.max(at + (now - since), now + AFTER_HOLD_MS) : at,
+      ]),
+    );
+    pausedAt = null;
   }
-  if (!keep && kept !== null) {
-    setKept(null);
-    return EMPTY;
+  const next = new Map<string, number>();
+  for (const item of news) {
+    const had = deadlines.get(item.key);
+    // Come while held: its time starts when the hold ends (the shift above), as if it came then.
+    next.set(item.key, had ?? (pausedAt !== null ? Math.max(item.at, pausedAt) : item.at) + lifeMs);
   }
-  return kept ?? EMPTY;
+  if (pausedAt === clock.pausedAt && sameDeadlines(next, clock.deadlines)) return clock;
+  return { deadlines: next, pausedAt };
+};
+
+/** The news still on the plate: its time not up (at the start of the hold, while held). */
+export const liveNews = (clock: INewsClock, now: number): ReadonlySet<string> => {
+  const at = clock.pausedAt ?? now;
+  return new Set([...clock.deadlines].filter(([, until]) => until > at).map(([key]) => key));
+};
+
+/** The news on the plate now, each on its own clock (see INewsClock). Called while rendering, as React advises for
+ *  state that follows props. */
+export const useNewsClock = (
+  news: readonly { key: string; at: number }[],
+  held: boolean,
+  now: number,
+  lifeMs: number,
+): ReadonlySet<string> => {
+  const [clock, setClock] = useState<INewsClock>(NEWS_CLOCK);
+  const next = tickNews(clock, news, held, now, lifeMs);
+  if (next !== clock) setClock(next);
+  return useMemo(() => liveNews(next, now), [next, now]);
 };

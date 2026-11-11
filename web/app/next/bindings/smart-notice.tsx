@@ -51,7 +51,7 @@ import { addHistory, setHistoryPerson } from '@/next/stores/notice-history';
 import { SAMPLE_CHAT, setNotify, useNotify, type INotice } from '@/next/stores/notices';
 import { setDrops, takeDropBack, useDropBack, type IDrop } from '@/next/stores/smart-drops';
 import { fly, snap } from '@/next/features/smart-notice/fly';
-import { KIND_RANK, useFront, useKeptNews } from '@/next/features/smart-notice/flow';
+import { KIND_RANK, useFront, useNewsClock } from '@/next/features/smart-notice/flow';
 import {
   NOTICE_ACTION,
   batchSender,
@@ -66,12 +66,10 @@ import { useFieldCovered } from '@/next/stores/field-cover';
 
 /** The newest of what waits tells what came this long in two lines, then folds into the line. */
 export const ANNOUNCE_MS = 5000;
-/** A finished or broken turn stays this long (longer while the pointer is on it); what waits stays until answered. */
+/** A finished or broken turn stays this long, its clock paused while the plate is held; what waits stays until answered. */
 export const NEWS_MS = 7000;
 /** A finished chat written to shows «sent» this long, then goes. */
 const SENT_SHOW_MS = 1800;
-/** News the pointer has just left stays this much longer, so it does not vanish from under the eye. */
-const HOLD_GRACE_MS = 2500;
 /** What waits for the person: put away, it stays as a drop. News put away is gone. */
 const WAITS: ReadonlySet<TSmartKind> = new Set([
   SMART_KIND.code,
@@ -130,13 +128,12 @@ const summaryOf = (n: INotice): string | null => {
   return typeof said === 'string' && said.trim() !== '' ? said : null;
 };
 
-/** The notices as items: what waits while its chat's gate is open, the rest while it is news, or while it is `kept` (it
- *  was on the plate when the card opened or the plate was held: what had gone does not come back). */
+/** The notices as items: what waits while its chat's gate is open, the rest while it is `live` news (each on its own
+ *  clock, paused while the plate is held: features/smart-notice/flow.ts). */
 export const itemsOfNotices = (
   notices: readonly INotice[],
   convs: ReadonlyMap<string, Conversation>,
-  now: number,
-  kept: ReadonlySet<string>,
+  live: ReadonlySet<string>,
 ): ISmartItem[] =>
   notices.flatMap((n): ISmartItem[] => {
     const base = {
@@ -150,14 +147,12 @@ export const itemsOfNotices = (
       until: null,
     };
     if (n.chatId === SAMPLE_CHAT)
-      return kept.has(n.key) || now - n.at < NEWS_MS
-        ? [{ ...base, kind: SMART_KIND.done, chatId: null }]
-        : [];
+      return live.has(n.key) ? [{ ...base, kind: SMART_KIND.done, chatId: null }] : [];
     if (n.kind === 'waiting') {
       const gate = convs.get(n.chatId)?.gate;
       return gate ? [{ ...base, kind: GATE_KIND[gate.kind] }] : [];
     }
-    return kept.has(n.key) || now - n.at < NEWS_MS ? [{ ...base, kind: NOTICE_KIND_OF[n.kind] }] : [];
+    return live.has(n.key) ? [{ ...base, kind: NOTICE_KIND_OF[n.kind] }] : [];
   });
 
 /** The machine's codes as items; `skew` is the machine's clock minus this page's. */
@@ -356,17 +351,17 @@ const SmartNoticeHost = ({
   const now = useTick(
     notices.length > 0 || codes.asks.length > 0 || machineNotices.length > 0 || slot.notices.length > 0,
   );
-  // Held: the pointer or the focus is on the plate; then a little longer after it leaves.
+  // Held: the pointer or the focus is on the plate, the card is open, or a reply shows «sent». The news' clocks stand
+  // still meanwhile; let go, each goes on from what it had left.
   const [held, setHeld] = useState(false);
-  const [graceUntil, setGraceUntil] = useState(0);
-  const onHold = useCallback((on: boolean) => {
-    setHeld(on);
-    if (!on) setGraceUntil(Date.now() + HOLD_GRACE_MS);
-  }, []);
-  const keep = open || held || now < graceUntil;
-  const kept = useKeptNews(keep, () =>
-    notices.filter((n) => n.kind !== 'waiting' && now - n.at < NEWS_MS).map((n) => n.key),
+  const onHold = useCallback((on: boolean) => setHeld(on), []);
+  const [sending, setSending] = useState(0);
+  const keep = open || held || sending > 0;
+  const news = useMemo(
+    () => notices.filter((n) => n.kind !== 'waiting' || n.chatId === SAMPLE_CHAT),
+    [notices],
   );
+  const live = useNewsClock(news, keep, now, NEWS_MS);
 
   const byId = useMemo(() => new Map<string, Conversation>((convs ?? []).map((c) => [c.id, c])), [convs]);
   const all = useMemo(
@@ -376,7 +371,7 @@ const SmartNoticeHost = ({
             ...itemsOfCodes(codes.asks, codes.skew),
             ...(settings.machine ? itemsOfMachines(machineNotices) : []),
             ...itemsOfSlot(slot.notices),
-            ...itemsOfNotices(notices, byId, now, kept),
+            ...itemsOfNotices(notices, byId, live),
           ])
         : [],
     [
@@ -388,8 +383,7 @@ const SmartNoticeHost = ({
       slot.notices,
       notices,
       byId,
-      now,
-      kept,
+      live,
     ],
   );
   const items = useMemo(() => all.filter((item) => !hidden.has(item.key)), [all, hidden]);
@@ -571,8 +565,11 @@ const SmartNoticeHost = ({
     sendMessage(conv.machineId, { conversationId: conv.id, text });
     remember(item, t('next.smart.history.reply', { text }), 'arrow-up');
     // It folds into «sent» for a moment, then goes.
-    setGraceUntil(Date.now() + SENT_SHOW_MS);
-    window.setTimeout(() => setHidden((was) => new Set(was).add(item.key)), SENT_SHOW_MS);
+    setSending((n) => n + 1);
+    window.setTimeout(() => {
+      setHidden((was) => new Set(was).add(item.key));
+      setSending((n) => n - 1);
+    }, SENT_SHOW_MS);
   };
 
   // An answer to an app or an agent: the machine checks it; a text that looks like a key stays here.

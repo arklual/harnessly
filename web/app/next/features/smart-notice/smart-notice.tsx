@@ -156,7 +156,7 @@ export interface ISmartNoticeProps {
 }
 
 /** How long the plate takes to leave when nothing waits any more, ms (--sn-exit-ms in styles/smart-notice.css). */
-export const SMART_EXIT_MS = 520;
+export const SMART_EXIT_MS = 260;
 /** How long the card takes to fold back into the line: the shape settles then, it does not bounce (--sn-fold-ms). */
 const FOLD_MS = 600;
 /** The content the shape held before keeps fading this long over the new one (hx-sn-out). */
