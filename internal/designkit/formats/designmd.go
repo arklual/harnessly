@@ -25,8 +25,6 @@ type CompDoc struct {
 	WhenToUse, WhenNot           string
 }
 
-var mdSections = []string{"Overview", "Colors", "Typography", "Layout", "Elevation", "Shapes", "Components", "Do's and Don'ts"}
-
 func yamlStr(s string) string { return string(marshal(s)) }
 
 func yamlKey(s string) string {

@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/designkit"
@@ -366,8 +365,6 @@ func mergeThemes(have, add []Mode) []Mode {
 	}
 	return have
 }
-
-var nonWordRe = regexp.MustCompile(`[^A-Za-z0-9]+`)
 
 // addComponents writes the drafts into design-system.json (groups) and their cards.
 func (k *Kit) addComponents(res *StorybookResult, opt ImportOptions, rep *Report) error {
