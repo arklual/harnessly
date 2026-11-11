@@ -4,7 +4,17 @@
 // runs in. What the agent asks its pane to show (`harnessly open`, the runtime's own auto-open) is the new pane's
 // (bindings/pane-intents.ts): it opens these tools through `show`. When Legacy goes, these tools are written for the new
 // interface and this folder goes with it.
-import { Suspense, use, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  Suspense,
+  lazy,
+  use,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { PaneSurfaceShownContext } from '@/hooks/use-pane-surface-shown';
 import { usePaneContents } from '@/components/agents/pane/use-pane-contents';
 import { PANE_KINDS } from '@/components/agents/pane/pane-registry';
@@ -182,6 +192,28 @@ const LegacyStyles = ({ need, children }: { need: boolean; children: ReactNode }
     );
   return children;
 };
+
+const VaultTab = lazy(() => import('@/components/agents/vault/vault-tab'));
+
+const LegacyWait = () => (
+  <div className="hx-legacy__wait" aria-busy="true">
+    <Skeleton className="hx-legacy__sk" />
+    <Skeleton className="hx-legacy__sk" />
+  </div>
+);
+
+/** «Сейф» of the start page's pane: Legacy's vault, which is the person's and needs no chat. */
+export const LegacyVault = () => (
+  <Guarded title={t('next.load.tool')} fallback={<LegacyWait />} onRetry={() => window.location.reload()}>
+    <LegacyStyles need>
+      <div className="hx-legacy tw-rpane-panel tw-rpane-panel-vault" data-kind="vault">
+        <Suspense fallback={<LegacyWait />}>
+          <VaultTab />
+        </Suspense>
+      </div>
+    </LegacyStyles>
+  </Guarded>
+);
 
 export interface ILegacyPaneOptions {
   /** The pane is out: what its contents read of the chat is kept. */

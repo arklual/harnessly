@@ -687,9 +687,10 @@ const Shell = ({ owner }: IShellProps) => {
   const startOn = startMachineOf(model.startCandidates, newChatMachine, lastProvider) ?? model.active;
   // HRN-1036: none of the person's machines answers now: a new chat waits in the hub for its machine.
   const noneAnswers = model.startCandidates.length > 0 && model.startCandidates.every((c) => !c.answers);
-  // The start page's own pane: review of a merge request or a commit without a chat.
+  // The start page's own pane: the tools that need no chat (the machine's, the services, review).
   const homePane = useHomePane({
     machine: startOn,
+    machines: model.startMachines,
     conversations: model.conversations,
     enabled: boot.k !== 'failed' && !noV2 && route.kind === ROUTE.home,
   });

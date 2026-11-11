@@ -142,11 +142,46 @@ span.hx-tbrowser__wide {
   animation: hx-in-up var(--hx-dur-md) var(--hx-ease-out) backwards;
 }
 .hx-tl__label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   padding: 18px 4px 6px;
   color: var(--hx-fg-2);
   font-size: var(--hx-text-xs);
   font-weight: var(--hx-weight-medium);
   letter-spacing: 0.02em;
+}
+.hx-tl__label-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The start page's choice of a machine, at the end of its label: quiet until hovered. */
+.hx-tl__pick {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-block: -4px;
+  border: 0;
+  border-radius: var(--hx-radius-sm);
+  background: transparent;
+  color: var(--hx-fg-3);
+  cursor: pointer;
+  transition:
+    background-color var(--hx-dur-sm) var(--hx-ease-out),
+    color var(--hx-dur-sm) var(--hx-ease-out);
+}
+.hx-tl__pick:hover,
+.hx-tl__pick[data-popup-open] {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg);
+}
+.hx-tl__pick:focus-visible {
+  outline: 2px solid var(--hx-focus);
+  outline-offset: 1px;
 }
 /* Tiles as the design has them: three across a usual pane, two on a phone. */
 .hx-tl__grid {

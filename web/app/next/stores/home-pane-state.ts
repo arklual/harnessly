@@ -1,7 +1,10 @@
-// The right pane of the start page, where no chat is open: whether it is out, how wide, and its tabs (the review
-// picker and the changes opened from it). Kept the way a chat's pane is (stores/pane-state.ts): this browser's
+// The right pane of the start page, where no chat is open: whether it is out, how wide, the machine its tools work on,
+// and its tabs (the review picker and the changes opened from it, GitLab, the vault, and the machine's tools: a shell,
+// the browser, the files, the machine's load, Sinopia Design — each kept with the machine it is of). Kept the way a chat's pane is (stores/pane-state.ts): this browser's
 // localStorage, read once and written a moment after a change, so a reload or coming back home finds it as it was left.
 import { useSyncExternalStore } from 'react';
+import type { TTab } from '@/next/features/pane/pane-tabs';
+import { isPaneTab } from '@/next/stores/pane-state';
 
 export const HOME_PANE_KEY = 'hx-pane-home';
 const VERSION = 1;
@@ -9,10 +12,34 @@ const PERSIST_MS = 300;
 /** More open changes than this are not a working set: the oldest go. */
 export const HOME_TABS_MAX = 12;
 
-export const HOME_TAB = { review: 'review', change: 'change' } as const;
+export const HOME_TAB = {
+  review: 'review',
+  change: 'change',
+  gitlab: 'gitlab',
+  vault: 'vault',
+  shell: 'shell',
+  browser: 'browser',
+  files: 'files',
+  machine: 'machine',
+  designly: 'designly',
+} as const;
+
+/** The tabs of a machine's tools: the chat pane's own (features/pane/pane-tabs.ts), with the machine they are of. */
+export const MACHINE_TAB_KINDS = [
+  HOME_TAB.shell,
+  HOME_TAB.browser,
+  HOME_TAB.files,
+  HOME_TAB.machine,
+  HOME_TAB.designly,
+] as const;
+type TMachineKind = (typeof MACHINE_TAB_KINDS)[number];
+export type TMachineTab = Extract<TTab, { kind: TMachineKind }> & { machine: string };
 
 export type THomeTab =
   | { id: string; kind: typeof HOME_TAB.review }
+  | { id: string; kind: typeof HOME_TAB.gitlab }
+  | { id: string; kind: typeof HOME_TAB.vault }
+  | TMachineTab
   | {
       id: string;
       kind: typeof HOME_TAB.change;
@@ -32,6 +59,8 @@ export interface IHomePane {
   tabs: readonly THomeTab[];
   /** The tab in front; '' is the tools. */
   active: string;
+  /** The machine the tools open on, picked by the person; null: the start page's own. */
+  machine: string | null;
 }
 
 export const EMPTY_HOME_PANE: IHomePane = Object.freeze({
@@ -40,15 +69,25 @@ export const EMPTY_HOME_PANE: IHomePane = Object.freeze({
   width: null,
   tabs: [],
   active: '',
+  machine: null,
 });
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const strOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
+const isMachineKind = (kind: unknown): kind is TMachineKind =>
+  (MACHINE_TAB_KINDS as readonly unknown[]).includes(kind);
+
 const readTab = (v: unknown): THomeTab | null => {
   if (!isRecord(v) || typeof v.id !== 'string' || v.id === '') return null;
-  if (v.kind === HOME_TAB.review) return { id: v.id, kind: HOME_TAB.review };
+  if (v.kind === HOME_TAB.review || v.kind === HOME_TAB.gitlab || v.kind === HOME_TAB.vault)
+    return { id: v.id, kind: v.kind };
+  if (isMachineKind(v.kind)) {
+    const machine = v.machine;
+    if (typeof machine !== 'string' || machine === '' || !isPaneTab(v)) return null;
+    return { ...(v as Extract<TTab, { kind: TMachineKind }>), machine };
+  }
   if (v.kind !== HOME_TAB.change || typeof v.url !== 'string' || !v.url.startsWith('https://')) return null;
   return {
     id: v.id,
@@ -80,6 +119,7 @@ export const parseHomePane = (raw: string | null): IHomePane => {
     width: typeof p.width === 'number' && Number.isFinite(p.width) && p.width > 0 ? p.width : null,
     tabs,
     active,
+    machine: typeof p.machine === 'string' && p.machine !== '' ? p.machine : null,
   };
 };
 

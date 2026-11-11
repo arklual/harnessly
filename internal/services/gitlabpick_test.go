@@ -23,6 +23,10 @@ func TestValidPick(t *testing.T) {
 		{PickRequest{List: PickMRs, Project: "team/sub/app", Filter: PickReview}, ""},
 		{PickRequest{List: PickMRs, Project: "team/app", Filter: "all"}, "filter"},
 		{PickRequest{List: PickMRs, Project: "app"}, "project"},
+		{PickRequest{List: PickMRs, Filter: PickMine}, ""},
+		{PickRequest{List: PickMRs, Filter: PickReview}, ""},
+		{PickRequest{List: PickMRs, Filter: PickOpen}, "project"},
+		{PickRequest{List: PickBranches, Filter: PickMine}, "project"},
 		{PickRequest{List: PickMRs, Project: "../app"}, "project"},
 		{PickRequest{List: PickBranches, Project: "team/a b"}, "project"},
 		{PickRequest{List: PickCommits, Project: "team/app"}, "ref"},
@@ -65,6 +69,9 @@ func TestGitLabPickLists(t *testing.T) {
 		case "/api/v4/projects/team%2Fapp/merge_requests":
 			_, _ = w.Write([]byte(`[{"iid":5,"title":"Queue","state":"opened","draft":true,"web_url":"https://gitlab.example.com/team/app/-/merge_requests/5",
 				"source_branch":"feat","target_branch":"main","author":{"username":"fil","name":"Fil"},"updated_at":"2026-11-10T11:00:00Z"}]`))
+		case "/api/v4/merge_requests":
+			_, _ = w.Write([]byte(`[{"iid":9,"title":"Mine","state":"opened","web_url":"https://gitlab.example.com/team/sub/app/-/merge_requests/9",
+				"source_branch":"x","target_branch":"main","references":{"full":"team/sub/app!9"},"updated_at":"2026-11-10T12:00:00Z"}]`))
 		case "/api/v4/projects/team%2Fapp/repository/branches":
 			_, _ = w.Write([]byte(`[{"name":"a","commit":{"id":"aaa","title":"old","committed_date":"2026-01-01T00:00:00Z","web_url":"https://gitlab.example.com/team/app/-/commit/aaa"}},
 				{"name":"b","commit":{"id":"bbb","title":"new","committed_date":"2026-11-01T00:00:00Z","web_url":"https://gitlab.example.com/team/app/-/commit/bbb"}}]`))
@@ -94,6 +101,16 @@ func TestGitLabPickLists(t *testing.T) {
 	last := asked[len(asked)-1]
 	if want := "reviewer_username=eva"; !strings.Contains(last, want) {
 		t.Errorf("review filter not asked: %s", last)
+	}
+
+	// Mine across every project: GitLab's own list, with the project of each.
+	got = s.GitLabPick(ctx, PickRequest{List: PickMRs, Filter: PickMine})
+	items = opt(got, "items").([]any)
+	if len(items) != 1 || opt(items[0], "project") != "team/sub/app" || opt(items[0], "title") != "Mine" {
+		t.Errorf("mine everywhere %s", jsvalue.Stringify(got, ""))
+	}
+	if last := asked[len(asked)-1]; !strings.HasPrefix(last, "/api/v4/merge_requests?") || !strings.Contains(last, "author_username=eva") || !strings.Contains(last, "scope=all") {
+		t.Errorf("mine everywhere asked: %s", last)
 	}
 
 	got = s.GitLabPick(ctx, PickRequest{List: PickBranches, Project: "team/app"})

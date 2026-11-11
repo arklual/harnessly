@@ -20,7 +20,9 @@ import (
 // tmux session of the machine that stays until it is closed. The socket is the Legacy terminal's (internal/terminal, a
 // page attaches to the session through a pty); only the way to a session differs: it is named by the conversation.
 type v2Terminals struct {
-	rt   *convo.Runtime
+	rt *convo.Runtime
+	// record is the conversation's record, and the machine's own place for wire.HomeConv (homeRecord).
+	record func(conv string) (wire.Conversation, bool)
 	tmux *tmux.Tmux
 	term *terminal.Server
 }
@@ -29,7 +31,7 @@ var _ wire.TerminalSource = (*v2Terminals)(nil)
 
 // Serve attaches the request to the conversation's agent pane, or to one of its own terminals.
 func (t *v2Terminals) Serve(w http.ResponseWriter, r *http.Request, conv, term string) error {
-	rec, ok := t.rt.Record(conv)
+	rec, ok := t.record(conv)
 	if !ok {
 		return convo.ErrNotFound
 	}
@@ -83,7 +85,7 @@ func (t *v2Terminals) ownSessions(conv string) []wire.Terminal {
 }
 
 func (t *v2Terminals) List(_ context.Context, conv string) ([]wire.Terminal, error) {
-	if _, ok := t.rt.Record(conv); !ok {
+	if _, ok := t.record(conv); !ok {
 		return nil, convo.ErrNotFound
 	}
 	return t.ownSessions(conv), nil
@@ -92,7 +94,7 @@ func (t *v2Terminals) List(_ context.Context, conv string) ([]wire.Terminal, err
 // Create starts a shell in the conversation's folder. Its id is the time it was made in base 36 and three random
 // letters, so the list is in order without the machine keeping anything of its own.
 func (t *v2Terminals) Create(_ context.Context, conv string) (wire.Terminal, error) {
-	rec, ok := t.rt.Record(conv)
+	rec, ok := t.record(conv)
 	if !ok {
 		return wire.Terminal{}, convo.ErrNotFound
 	}
@@ -108,7 +110,7 @@ func (t *v2Terminals) Create(_ context.Context, conv string) (wire.Terminal, err
 }
 
 func (t *v2Terminals) Close(_ context.Context, conv, id string) error {
-	if _, ok := t.rt.Record(conv); !ok {
+	if _, ok := t.record(conv); !ok {
 		return convo.ErrNotFound
 	}
 	name := t.tmux.OwnShellName(conv, id)
