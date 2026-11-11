@@ -1,7 +1,7 @@
 // The stages of the «Ревью кода» app over the current interface's data (the bridge, as local-review.tsx): a merge
 // request or commit read through the runtime's change view, and the work of a chat — its worktrees and its delegated
 // chats', read on their machines, or a pushed branch from GitLab when the machine is off.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { appFetch } from '@/lib/app-path';
 import {
   fetchChatWork,
@@ -18,6 +18,9 @@ import { Note, PageSkeleton } from '@/next/features/apps/list';
 import ReviewApp from '@/next/features/review/app/review-app';
 import { WorkPick, type IWorkOption } from '@/next/features/review/app/work-pick';
 import { useReviewNotes } from '@/next/features/review/app/use-review-notes';
+import { useMrContext, useMrReview, type IMrReviewIo } from '@/next/features/review/app/use-mr-review';
+import { CreateMr, OwnMr, toConnections } from '@/next/legacy/own-mr';
+import { actMrReview, loadMrReview } from '@/next/legacy/code-review-api';
 import type { IReviewSource } from '@/next/features/review/model';
 import { changeSetSource, changeViewSource } from '@/next/legacy/review-sources';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
@@ -66,8 +69,19 @@ const OpenLink = ({ url, provider }: { url: string; provider: string }) => (
   </a>
 );
 
-export const MrStage = ({ url }: { url: string }) => {
+const MR_LINK = /\/-\/merge_requests\/\d+/;
+
+/** GitLab's review of a merge request link; anything else has none. */
+const MR_IO: IMrReviewIo = {
+  load: (url) =>
+    MR_LINK.test(url) ? loadMrReview(url) : Promise.resolve({ ok: false, refusal: { k: 'no-connection' } }),
+  act: actMrReview,
+};
+
+export const MrStage = ({ url, ask }: { url: string; ask?: (text: string) => void }) => {
   const { view, retry } = useChangeView(url);
+  const review = useMrReview(url, MR_IO);
+  const mr = useMrContext(review, toConnections, ask);
   const ready = view.k === 'ready' ? view.view : null;
   const source = useMemo(
     () => (ready && !ready.limited && ready.kind !== 'issue' ? changeViewSource(ready) : null),
@@ -91,6 +105,7 @@ export const MrStage = ({ url }: { url: string }) => {
     <ReviewApp
       source={source}
       threads={view.view.comments}
+      mr={mr}
       actions={<OpenLink url={view.view.url} provider={view.view.provider} />}
     />
   );
@@ -113,6 +128,7 @@ const entryKey = (e: IWorkEntry) => `${e.machineId ?? ''}\u0000${e.conv}\u0000${
 
 export const WorkStage = ({ machine, chat, wt }: { machine: MachineId; chat: ConvId; wt: string | null }) => {
   const notes = useReviewNotes(machine, chat);
+  const [created, setCreated] = useState<{ worktree: string; url: string } | null>(null);
   const [work, setWork] = useState<{ chat: string; work: IChatWork | null } | null>(null);
   useEffect(() => {
     let live = true;
@@ -213,13 +229,28 @@ export const WorkStage = ({ machine, chat, wt }: { machine: MachineId; chat: Con
     return (
       <Note icon="git-compare" title={t('next.reviewApp.noChanges')} text={entry.branch ?? entry.worktree} />
     );
+  const mrUrl = entry.mr ?? (created?.worktree === entry.worktree ? created.url : null);
+  const firstTitle = source.meta.kind === 'local' ? source.meta.commits[0]?.title : undefined;
+  let own: ReactNode = null;
+  if (mrUrl) own = <OwnMr key={mrUrl} url={mrUrl} />;
+  else if (entry.remote && entry.branch)
+    own = (
+      <CreateMr
+        key={entry.worktree}
+        remote={entry.remote}
+        branch={entry.branch}
+        title={firstTitle ?? entry.branch}
+        onCreated={(url) => setCreated({ worktree: entry.worktree, url })}
+      />
+    );
   return (
     <ReviewApp
       source={source}
       pick={pick}
+      footer={own}
       notes={notes}
       worktree={entry.worktree}
-      actions={entry.mr ? <OpenLink url={entry.mr} provider="gitlab" /> : undefined}
+      actions={mrUrl ? <OpenLink url={mrUrl} provider="gitlab" /> : undefined}
     />
   );
 };

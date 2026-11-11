@@ -28,6 +28,13 @@ import { NAV_DIR } from '@/next/features/review/navigation';
 import { placeNote } from '@/next/features/review/app/notes';
 import { NotesLayer } from '@/next/features/review/app/notes-layer';
 import { DiffNotes, NotesFooter, NotesList } from '@/next/features/review/app/review-notes';
+import {
+  MrDiffThreads,
+  MrFooter,
+  MrThreadsPanel,
+  type IMrContext,
+} from '@/next/features/review/app/mr-threads';
+import { openThreadsByFile, type IMrThread } from '@/next/features/review/app/mr-review';
 import type { IReviewNotesApi } from '@/next/features/review/app/use-review-notes';
 import { neighbour, nextUnviewed, reviewOrder } from '@/next/features/review/app/order';
 import { setReviewPrefs, useReviewPrefs } from '@/next/features/review/prefs';
@@ -69,6 +76,8 @@ export interface IReviewAppProps {
   footer?: ReactNode;
   /** The person's remarks for the agent (a chat's work): drawn on the lines and sent from the panel's foot. */
   notes?: IReviewNotesApi | null;
+  /** The review of a merge request in GitLab: its discussions at the lines, the draft review, approve. */
+  mr?: IMrContext | null;
   /** The worktree reviewed, kept with each remark. */
   worktree?: string;
   /** Next to the title in the panel: the link out to the forge. */
@@ -201,7 +210,7 @@ const Threads = ({
   </ol>
 );
 
-const ReviewApp = ({ source, threads, pick, footer, actions, notes, worktree }: IReviewAppProps) => {
+const ReviewApp = ({ source, threads, pick, footer, actions, notes, mr, worktree }: IReviewAppProps) => {
   const prefs = useReviewPrefs();
   const me = useMe();
   const person = me.k === 'ready' ? personKey(me.me) : LOCAL_PERSON;
@@ -298,7 +307,22 @@ const ReviewApp = ({ source, threads, pick, footer, actions, notes, worktree }: 
   );
 
   const sheet = usePresentFlag(panel, PANEL_EXIT_MS);
-  const threadCount = threads?.length ?? 0;
+  const threadCount = mr ? mr.review.threads.length : (threads?.length ?? 0);
+  const openByFile = useMemo(() => (mr ? openThreadsByFile(mr.review) : null), [mr]);
+  const badge = openByFile
+    ? (f: IReviewFile) => {
+        const n = openByFile.get(f.path);
+        return n ? (
+          <span className="hx-rvmr__badge" title={t('next.reviewApp.mr.openThreads', { n })}>
+            <Icon name="message-square" size="sm" />
+            {n}
+          </span>
+        ) : null;
+      }
+    : undefined;
+  const inDiff = (thread: IMrThread) =>
+    Boolean(thread.path && thread.line && !thread.outdated) &&
+    (thread.side === LINE_SIDE.after || prefs.layout === DIFF_LAYOUT.split);
   const tabs = [
     { value: 'overview' as const, label: t('next.reviewApp.overview') },
     {
@@ -332,8 +356,18 @@ const ReviewApp = ({ source, threads, pick, footer, actions, notes, worktree }: 
           full={whole}
           onHandle={onHandle}
           onLine={source.lineLink ? onLine : undefined}
-          extensions={notes ? layerOf : undefined}
+          extensions={notes || mr ? layerOf : undefined}
         />
+        {mr && (
+          <MrDiffThreads
+            key={file.path}
+            layer={layer}
+            ctx={mr}
+            file={file}
+            content={shown}
+            sides={layout === DIFF_LAYOUT.inline ? NEW_SIDE : BOTH_SIDES}
+          />
+        )}
         {notes && noted && (
           <DiffNotes
             key={file.path}
@@ -468,7 +502,14 @@ const ReviewApp = ({ source, threads, pick, footer, actions, notes, worktree }: 
                 onChange={setTab}
               />
             )}
-            {tab === 'threads' && threads && threadCount > 0 ? (
+            {tab === 'threads' && mr && threadCount > 0 ? (
+              <MrThreadsPanel
+                ctx={mr}
+                files={source.files}
+                inDiff={inDiff}
+                onOpen={(f, line) => go(f, line)}
+              />
+            ) : tab === 'threads' && threads && threadCount > 0 ? (
               <Threads threads={threads} files={source.files} onOpen={(f, line) => go(f, line)} />
             ) : (
               <>
@@ -498,13 +539,15 @@ const ReviewApp = ({ source, threads, pick, footer, actions, notes, worktree }: 
                   }
                   onSelect={(target) => go(target)}
                   isViewed={viewed}
+                  badge={badge}
                   onViewed={toggle}
                 />
               </>
             )}
           </div>
-          {(footer || notes) && (
+          {(footer || notes || mr) && (
             <div className="hx-rvapp__panel-foot">
+              {mr && <MrFooter ctx={mr} />}
               {notes && <NotesFooter api={notes} />}
               {footer}
             </div>

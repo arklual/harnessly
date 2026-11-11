@@ -30,10 +30,10 @@ import { useLeavingList, usePresence } from '@/next/ui/presence';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
 
-const EXIT_MS = 160;
-const NEW_KEY = '__new';
+export const EXIT_MS = 160;
+export const NEW_KEY = '__new';
 
-interface IPick {
+export interface IPick {
   side: TLineSide;
   from: number;
   to: number;
@@ -41,10 +41,14 @@ interface IPick {
   open: boolean;
 }
 
-const linesLabel = (from: number, to: number) =>
+export const linesLabel = (from: number, to: number) =>
   from === to ? t('next.reviewApp.notes.line', { n: from }) : t('next.reviewApp.notes.lines', { from, to });
 
-const submitKeys = (event: KeyboardEvent<HTMLTextAreaElement>, submit: () => void, cancel: () => void) => {
+export const submitKeys = (
+  event: KeyboardEvent<HTMLTextAreaElement>,
+  submit: () => void,
+  cancel: () => void,
+) => {
   if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
     event.preventDefault();
     submit();
@@ -55,7 +59,7 @@ const submitKeys = (event: KeyboardEvent<HTMLTextAreaElement>, submit: () => voi
   }
 };
 
-const docsOf = (content: IFileContent): Record<TLineSide, string[]> => ({
+export const docsOf = (content: IFileContent): Record<TLineSide, string[]> => ({
   after: content.after.split('\n'),
   before: content.before.split('\n'),
 });
@@ -174,11 +178,25 @@ interface IComposerProps {
   text: string;
   onText: (text: string) => void;
   onKeep: () => Promise<void>;
-  onAsk: () => void;
+  /** «Спросить агента»: none where no agent stands by. */
+  onAsk?: () => void;
   onCancel: () => void;
+  /** The keep button's and the field's words: a remark for the agent by default. */
+  keepLabel?: string;
+  placeholder?: string;
 }
 
-const Composer = ({ pick, closing, text, onText, onKeep, onAsk, onCancel }: IComposerProps) => {
+export const Composer = ({
+  pick,
+  closing,
+  text,
+  onText,
+  onKeep,
+  onAsk,
+  onCancel,
+  keepLabel = t('next.reviewApp.notes.comment'),
+  placeholder = t('next.reviewApp.notes.placeholder'),
+}: IComposerProps) => {
   const [busy, setBusy] = useState(false);
   const keep = () => {
     if (!text.trim() || busy) return;
@@ -198,8 +216,8 @@ const Composer = ({ pick, closing, text, onText, onKeep, onAsk, onCancel }: ICom
         value={text}
         autoFocus
         rows={3}
-        placeholder={t('next.reviewApp.notes.placeholder')}
-        aria-label={t('next.reviewApp.notes.placeholder')}
+        placeholder={placeholder}
+        aria-label={placeholder}
         onChange={(event) => onText(event.target.value)}
         onKeyDown={(event) => submitKeys(event, keep, onCancel)}
       />
@@ -208,11 +226,13 @@ const Composer = ({ pick, closing, text, onText, onKeep, onAsk, onCancel }: ICom
         <Button size="sm" variant="ghost" onClick={onCancel}>
           {t('next.reviewApp.notes.cancel')}
         </Button>
-        <Button size="sm" icon="message-square" disabled={!text.trim()} onClick={onAsk}>
-          {t('next.reviewApp.notes.ask')}
-        </Button>
+        {onAsk && (
+          <Button size="sm" icon="message-square" disabled={!text.trim()} onClick={onAsk}>
+            {t('next.reviewApp.notes.ask')}
+          </Button>
+        )}
         <Button size="sm" variant="primary" busy={busy} disabled={!text.trim()} onClick={keep}>
-          {t('next.reviewApp.notes.comment')}
+          {keepLabel}
         </Button>
       </div>
     </div>

@@ -22,7 +22,9 @@ import { hub } from '@/next/core/realtime/hub';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE, routePath } from '@/next/routes/routes';
 import { hasFeature } from '@/next/stores/machines';
-import { useConversation } from '@/next/stores/conversations';
+import { useConversation, useConversationList } from '@/next/stores/conversations';
+import { createConversation, sendMessage } from '@/next/commands';
+import { toast } from '@/next/ui/toast';
 import { useTabTitle } from '@/next/stores/tabs';
 import { RoundButton } from '@/next/ui/button';
 import Icon from '@/next/ui/icon';
@@ -108,10 +110,43 @@ const ReviewAppPage = ({ machine: screen, url, chat, wt, onOpenDrawer }: IReview
     keepLayout(next, LAYOUT_KEY);
   }, []);
 
+  const onChat = conv !== null && record !== undefined;
+  const chats = useConversationList(machine);
+  // A question about a merge request goes to the chat beside it; with none, a new chat starts where the latest chat of
+  // the machine works, with the question and the link as its first message, and stands beside the review.
+  const ask = useCallback(
+    (text: string) => {
+      if (!url) return;
+      const message = `${t('next.reviewApp.notes.msgQuestion')}\n${url}\n\n${text}`;
+      if (onChat && conv) {
+        sendMessage(machine, { conversationId: conv, text: message });
+        return;
+      }
+      const like = chats?.[0];
+      if (!like) {
+        toast(t('next.appmain.newChatFailed'), { tone: 'error' });
+        return;
+      }
+      void createConversation(machine, {
+        where: like.projectId ? { projectId: like.projectId } : { cwd: like.cwd },
+        provider: like.provider,
+        model: like.model,
+        first: { text: message },
+      }).conversation.then((made) => {
+        if (made) goTo({ kind: ROUTE.review, url, chat: made });
+        else toast(t('next.appmain.newChatFailed'), { tone: 'error' });
+      });
+    },
+    [url, onChat, conv, machine, chats],
+  );
+
   if (!url && !conv) return <Home machine={machine} onOpenDrawer={onOpenDrawer} />;
 
-  const onChat = conv !== null && record !== undefined;
-  const stage = url ? <MrStage url={url} /> : conv && <WorkStage machine={machine} chat={conv} wt={wt} />;
+  const stage = url ? (
+    <MrStage url={url} ask={ask} />
+  ) : (
+    conv && <WorkStage machine={machine} chat={conv} wt={wt} />
+  );
   return (
     <AppMain
       title={t('next.reviewApp.title')}

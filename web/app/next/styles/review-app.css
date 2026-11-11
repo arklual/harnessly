@@ -810,3 +810,62 @@ button.hx-rvapp__thread:hover {
   gap: var(--hx-space-2);
   width: 100%;
 }
+
+/* ── the review of a merge request ── */
+.hx-rvnote--thread[data-resolved] {
+  opacity: 0.75;
+}
+.hx-rvnote__entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-1);
+}
+.hx-rvnote__entry + .hx-rvnote__entry {
+  padding-top: var(--hx-space-2);
+  border-top: 1px solid var(--hx-border);
+}
+.hx-rvmr__threads {
+  gap: var(--hx-space-2);
+}
+.hx-rvmr__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--hx-accent);
+  font-size: var(--hx-text-xs);
+}
+.hx-rvmr__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--hx-space-2);
+  width: 100%;
+}
+.hx-rvmr__foot > p {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--hx-text-sm);
+}
+.hx-rvmr__create {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-2);
+  width: 100%;
+  animation: hx-rvnote-in var(--hx-dur-sm) var(--hx-ease-out);
+  transition: opacity var(--hx-dur-sm) var(--hx-ease-out);
+}
+.hx-rvmr__create[data-state='closing'] {
+  opacity: 0;
+}
+.hx-rvmr__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-1);
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-rvmr__field .hx-rvnote__field {
+  min-height: 0;
+  resize: none;
+}

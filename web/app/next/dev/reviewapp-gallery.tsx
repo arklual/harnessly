@@ -1,5 +1,5 @@
 // The «Ревью кода» app on made-up data, for the eye and for screenshots: ?dev=reviewapp, &view=home|mr|heavy|nogitlab|
-// loading|offline|notes, &place=left|island|float (where the chat stands by an open change), &theme=light|dark, &lang=en|ru.
+// loading|offline|notes|mr (&gl=shared: no own GitLab connection), &place=left|island|float (where the chat stands by an open change), &theme=light|dark, &lang=en|ru.
 // Never part of a production path.
 import '@/next/styles/order';
 import './apps-gallery.css';
@@ -16,6 +16,8 @@ import { filesFromPatch } from '@/next/features/review/patch';
 import type { IReviewSource, IReviewThread } from '@/next/features/review/model';
 import type { IReviewNote } from '@/next/features/review/app/notes';
 import type { IReviewNotesApi } from '@/next/features/review/app/use-review-notes';
+import type { IMrAct, IMrReview } from '@/next/features/review/app/mr-review';
+import type { IMrContext } from '@/next/features/review/app/mr-threads';
 import type { AppFeed, AppRow } from '@/next/protocol/v2';
 import { Note } from '@/next/features/apps/list';
 import { t } from '@/next/i18n';
@@ -253,6 +255,122 @@ const useGalleryNotes = (): IReviewNotesApi => {
   };
 };
 
+const MR_REVIEW: IMrReview = {
+  me: { name: 'Сергей' },
+  mine: false,
+  title: 'Изменения: работа чата и подчатов во вкладке',
+  state: 'opened',
+  draft: false,
+  approved: false,
+  canApprove: true,
+  approvedBy: [],
+  refs: { base: 'a1b2c3d', start: 'a1b2c3d', head: 'b2c3d4e' },
+  threads: [
+    {
+      id: 't1',
+      resolvable: true,
+      resolved: false,
+      path: 'runtime/changes/registry.go',
+      line: 44,
+      side: 'after',
+      notes: [
+        {
+          id: 1,
+          author: { name: 'Кирилл Нек' },
+          mine: false,
+          body: 'Подчаты второго уровня сюда не попадут — обходим только прямых детей.',
+        },
+        { id: 2, author: { name: 'Рома Ершов' }, mine: false, body: 'Да, поправлю рекурсией.', edited: true },
+      ],
+    },
+    {
+      id: 't2',
+      resolvable: true,
+      resolved: false,
+      path: 'runtime/changes/registry.go',
+      line: 46,
+      side: 'after',
+      notes: [
+        { id: 3, author: { name: 'Сергей' }, mine: true, body: 'SliceStable, чтобы порядок не прыгал.' },
+      ],
+    },
+    {
+      id: 't3',
+      resolvable: false,
+      resolved: false,
+      notes: [
+        {
+          id: 4,
+          author: { name: 'Кирилл Нек' },
+          mine: false,
+          body: 'Пайплайн упал на старом моке, не из-за этого MR.',
+        },
+      ],
+    },
+  ],
+  drafts: [{ id: 9, body: 'Тест на внуков тоже нужен.', replyTo: 't1' }],
+};
+
+/** A merge request's review kept in the page: GitLab's answers are made up. */
+const useGalleryMr = (personal: boolean): IMrContext => {
+  const [review, setReview] = useState<IMrReview>(MR_REVIEW);
+  const act = async (a: IMrAct) => {
+    setReview((r) => {
+      switch (a.op) {
+        case 'draft':
+          return {
+            ...r,
+            drafts: [
+              ...r.drafts,
+              {
+                id: Date.now(),
+                body: a.body ?? '',
+                path: a.path,
+                line: a.line,
+                side: a.side,
+                replyTo: a.thread,
+              },
+            ],
+          };
+        case 'draft-delete':
+          return { ...r, drafts: r.drafts.filter((d) => d.id !== a.draft) };
+        case 'publish':
+          return { ...r, drafts: [] };
+        case 'approve':
+          return { ...r, approved: true };
+        case 'unapprove':
+          return { ...r, approved: false };
+        case 'resolve':
+          return {
+            ...r,
+            threads: r.threads.map((x) => (x.id === a.thread ? { ...x, resolved: Boolean(a.resolved) } : x)),
+          };
+        default:
+          return r;
+      }
+    });
+    return null;
+  };
+  const connection = {
+    id: personal ? 'c1' : 'env-gitlab',
+    name: 'GitLab',
+    personal,
+    host: 'gitlab.example.com',
+  };
+  return {
+    mr: {
+      url: 'https://gitlab.example.com/core/app/-/merge_requests/318',
+      state: { k: 'ready', connection, review },
+      act,
+      reload: () => {},
+    },
+    review,
+    writable: personal,
+    onConnect: () => {},
+    ask: () => {},
+  };
+};
+
 const first = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
 
 const ReviewAppGallery = () => {
@@ -265,6 +383,7 @@ const ReviewAppGallery = () => {
   );
   const portal = useRef<HTMLDivElement>(null);
   const notes = useGalleryNotes();
+  const mr = useGalleryMr(params.gl !== 'shared');
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = dark ? 'dark' : 'light';
@@ -292,6 +411,7 @@ const ReviewAppGallery = () => {
         source={source(view === 'heavy' ? heavyPatch() + PATCH : PATCH)}
         threads={view === 'notes' ? null : THREADS}
         notes={view === 'notes' ? notes : null}
+        mr={view === 'mr' ? mr : null}
         worktree={view === 'notes' ? '/repo/.worktrees/hrn-720' : undefined}
         actions={
           <a className="hx-rvapp__out" href="https://gitlab.example.com">

@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-11w.reviewMr.title": "Review merge requests right in Code review",
+  "next.whatsNew.2026-11-11w.reviewMr.text": "GitLab discussions sit at their lines: reply, edit or delete yours, resolve. Your notes gather into a draft review and go with Submit review; Approve is beside it. For your own branch — Create merge request and Mark as ready. Everything goes only in your name: connect your own GitLab in Connections.",
   "next.whatsNew.2026-11-11v.reviewNotes.title": "Notes for the agent right in Code review",
   "next.whatsNew.2026-11-11v.reviewNotes.text": "In a chat's work, drag over the line numbers to get a field: Comment keeps a draft, Ask the agent asks in the chat at once. Drafts are yours on any device and nobody else sees them; Send to the agent takes them in one message, then each is Done or Not it.",
   "next.whatsNew.2026-11-11u.reviewApp.title": "Code review, an app inside harnessly",
