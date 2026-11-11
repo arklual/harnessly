@@ -385,6 +385,8 @@
   "next.designly.new": "Создать",
   "next.designly.loading": "Загружаем библиотеку",
   "next.designly.failed": "Не удалось загрузить библиотеку",
+  "next.designly.storeCopy": "Машина не отвечает: показана копия из хранилища. Создать новый макет можно, когда она вернётся; проект откроется только на просмотр.",
+  "next.designly.copyNoBoards": "В этом проекте пока нет досок для просмотра",
   "next.designly.retry": "Повторить",
   "next.designly.drawing": "Рисую макет",
   "next.designly.drawingShort": "Рисую…",

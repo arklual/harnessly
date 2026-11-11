@@ -353,6 +353,8 @@
   "next.designly.new": "Create",
   "next.designly.loading": "Loading the library",
   "next.designly.failed": "Could not load the library",
+  "next.designly.storeCopy": "The machine is not answering: this is the copy from the storage. A new design can be made once it is back; a project opens read-only.",
+  "next.designly.copyNoBoards": "This project has no boards to show yet",
   "next.designly.retry": "Retry",
   "next.designly.drawing": "Drawing the mockup",
   "next.designly.drawingShort": "Drawing…",
