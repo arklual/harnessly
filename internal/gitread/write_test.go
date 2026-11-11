@@ -33,7 +33,9 @@ func TestWriteFileOnlyInsideAndOnlyOverWhatWasRead(t *testing.T) {
 	if status, _ := WriteFile(root, "new/b.txt", "x", ContentHash("")); status != 400 {
 		t.Errorf("into a folder that is not there: %d", status)
 	}
-	for _, bad := range []string{"../out.txt", "/etc/passwd", ".git/config", ""} {
+	_ = os.MkdirAll(filepath.Join(dir, "sub", ".git", "hooks"), 0o755)
+	for _, bad := range []string{"../out.txt", "/etc/passwd", ".git/config", "", "./.git/hooks/pre-commit", ".GIT/config",
+		"sub/.git/hooks/pre-commit", "a/../.git/config", "x\\..\\y"} {
 		if status, _ := WriteFile(root, bad, "x", ContentHash("")); status != 400 {
 			t.Errorf("%q: %d", bad, status)
 		}

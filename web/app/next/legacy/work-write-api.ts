@@ -5,6 +5,8 @@ import { scopedAppPath } from '@/lib/app-path';
 import { WordedError } from '@/next/core/net/worded';
 import type { IAgentAnswer } from '@/next/features/review/app/use-agent-review';
 import { loadCentralChat } from '@/next/stores/central';
+import { askSideChat } from '@/next/features/pane/side-chat-api';
+import type { ConvId, MachineId } from '@/next/protocol/v2';
 import type { FileContent } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
 
@@ -39,9 +41,10 @@ export interface IWorkWriter {
   commit: (message: string, paths: readonly string[]) => Promise<string>;
 }
 
-export const workWriter = (root: string, machineId?: string): IWorkWriter => {
+/** The writes of a chat's worktree; the runtime takes only a worktree the chat (or its delegated chats) worked in. */
+export const workWriter = (conv: string, root: string, machineId?: string): IWorkWriter => {
   const write = (path: string, text: string, expect: string) =>
-    call(machineId, '/work/file', 'PUT', { root, path, text, expect });
+    call(machineId, '/work/file', 'PUT', { conversationId: conv, root, path, text, expect });
   return {
     save: async (path, text, revision, over) => {
       let res = await write(path, text, revision);
@@ -58,7 +61,12 @@ export const workWriter = (root: string, machineId?: string): IWorkWriter => {
       return { path, content: text, revision: body.hash, bytes: new TextEncoder().encode(text).length };
     },
     commit: async (message, paths) => {
-      const res = await call(machineId, '/work/commit', 'POST', { root, message, paths });
+      const res = await call(machineId, '/work/commit', 'POST', {
+        conversationId: conv,
+        root,
+        message,
+        paths,
+      });
       const body = await said(res);
       if (res.status === 409) throw new WordedError(t('next.reviewApp.edit.nothing'), 'conflict');
       if (!res.ok || typeof body.sha !== 'string')
@@ -78,3 +86,19 @@ export const chatAnswers = async (conv: string): Promise<IAgentAnswer[] | null> 
     .flatMap((e) => (e.t === 'say' ? [{ at: e.at, text: e.md }] : []))
     .sort((a, b) => a.at - b.at);
 };
+
+/** A question to the chat's side chat (a fork of its session, never kept): its whole answer, or the failure's words. */
+export const sideAnswer = (
+  machine: MachineId,
+  conv: ConvId,
+  question: string,
+  signal: AbortSignal,
+): Promise<string> =>
+  new Promise((resolve, reject) => {
+    void askSideChat(machine, conv, { question, history: [] }, signal, (event) => {
+      if (event.type === 'done') resolve(event.text);
+      else if (event.type === 'error') reject(new Error(event.message || event.code));
+    }).then(() => {
+      if (signal.aborted) reject(new Error('aborted'));
+    });
+  });

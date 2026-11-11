@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -38,27 +39,68 @@ func repoTop(root string) string {
 	return filepath.Clean(root)
 }
 
-// inside is the absolute file of a repository path, false when it would leave the repository (by .. or a link).
+// inside is the absolute file of a repository path, false when it would leave the repository (by .. or a link) or
+// reach git's own files: no part of the path may be .git in any case (a nested repository's or a submodule's too), and
+// the file may not lie in the repository's git folders wherever they are.
 func inside(top, rel string) (string, bool) {
-	if _, ok := files.RepoPath([]string{rel}); !ok || rel == "" {
+	if _, ok := files.RepoPath([]string{rel}); !ok || rel == "" || strings.Contains(rel, "\\") {
 		return "", false
 	}
-	abs := filepath.Join(top, filepath.FromSlash(rel))
+	clean := path.Clean(rel)
+	if clean == "." || strings.HasPrefix(clean, "../") || clean == ".." {
+		return "", false
+	}
+	for _, part := range strings.Split(clean, "/") {
+		if strings.EqualFold(part, ".git") {
+			return "", false
+		}
+	}
+	abs := filepath.Join(top, filepath.FromSlash(clean))
 	dir, err := filepath.EvalSymlinks(filepath.Dir(abs))
 	if err != nil {
 		return "", false
 	}
-	realTop := resolve(top)
+	realTop := realPath(top)
 	if dir != realTop && !strings.HasPrefix(dir, realTop+string(filepath.Separator)) {
 		return "", false
+	}
+	for _, g := range gitDirs(top) {
+		if dir == g || strings.HasPrefix(dir, g+string(filepath.Separator)) {
+			return "", false
+		}
 	}
 	if fi, err := os.Lstat(abs); err == nil && fi.Mode()&os.ModeSymlink != 0 {
 		return "", false
 	}
-	if strings.HasPrefix(rel, ".git/") || rel == ".git" {
-		return "", false
-	}
 	return abs, true
+}
+
+// realPath is p with its links followed, as EvalSymlinks gives the folder of a file to compare with.
+func realPath(p string) string {
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		return real
+	}
+	return resolve(p)
+}
+
+// gitDirs is where the repository at top keeps git's own files: its git folder and the common one of its worktrees.
+func gitDirs(top string) []string {
+	out, err := run{timeout: 15 * time.Second, maxBuffer: mib}.git("-C", top, "rev-parse", "--absolute-git-dir", "--git-common-dir")
+	if err != nil {
+		return nil
+	}
+	var dirs []string
+	for _, line := range strings.Split(jsTrim(out), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if !filepath.IsAbs(line) {
+			line = filepath.Join(top, line)
+		}
+		dirs = append(dirs, realPath(line))
+	}
+	return dirs
 }
 
 // WriteFile writes text into the file at path of the repository at root, when the file is still what the page read.

@@ -21,7 +21,9 @@ import { useReviewNotes } from '@/next/features/review/app/use-review-notes';
 import { useMrContext, useMrReview, type IMrReviewIo } from '@/next/features/review/app/use-mr-review';
 import { CreateMr, OwnMr, toConnections } from '@/next/legacy/own-mr';
 import { actMrReview, loadMrReview } from '@/next/legacy/code-review-api';
-import { chatAnswers, contentHash, workWriter } from '@/next/legacy/work-write-api';
+import { chatAnswers, contentHash, sideAnswer, workWriter } from '@/next/legacy/work-write-api';
+import { putQuote, removeQuote, useQuotes } from '@/next/stores/quotes';
+import type { IQuoted } from '@/next/features/review/app/mr-threads';
 import { useAgentReview, type IAgentReviewIo } from '@/next/features/review/app/use-agent-review';
 import type { IReviewEdit } from '@/next/features/review/app/file-edit';
 import { sendMessage } from '@/next/commands/messages';
@@ -93,12 +95,27 @@ interface IMrStageProps {
   send?: (text: string) => void;
   /** The chat beside the review, whose answers are read back. */
   chat?: ConvId | null;
+  /** The machine of the chat beside. */
+  machine?: MachineId;
 }
 
-export const MrStage = ({ url, ask, send, chat }: IMrStageProps) => {
+export const MrStage = ({ url, ask, send, chat, machine }: IMrStageProps) => {
   const { view, retry } = useChangeView(url);
   const review = useMrReview(url, MR_IO);
-  const mr = useMrContext(review, toConnections, ask);
+  const quotes = useQuotes(chat ?? null);
+  const tools = useMemo(() => {
+    if (!chat || !machine) return undefined;
+    const quoted: IQuoted = {
+      has: (id) => quotes.some((q) => q.id === id),
+      toggle: (id, text, note) =>
+        quotes.some((q) => q.id === id) ? removeQuote(chat, id) : putQuote(chat, { id, text, note }),
+    };
+    return {
+      analyze: (question: string, signal: AbortSignal) => sideAnswer(machine, chat, question, signal),
+      quoted,
+    };
+  }, [chat, machine, quotes]);
+  const mr = useMrContext(review, toConnections, ask, tools);
   const io = useMemo<IAgentReviewIo | null>(
     () => (send ? { read: chat ? () => chatAnswers(chat) : NO_ANSWERS, send } : null),
     [send, chat],
@@ -215,9 +232,11 @@ export const WorkStage = ({ machine, chat, wt }: { machine: MachineId; chat: Con
   const onMachine = set.k === 'ready' && set.set.source === 'machine';
   const worktree = entry?.worktree ?? null;
   const machineId = entry?.machineId;
+  // The chat that registered the worktree: the machine checks the write against its work.
+  const owner = entry?.conv ?? chat;
   const edit = useMemo<IReviewEdit | null>(() => {
     if (!onMachine || !worktree) return null;
-    const writer = workWriter(worktree, machineId);
+    const writer = workWriter(owner, worktree, machineId);
     return {
       ...writer,
       hash: contentHash,
@@ -230,7 +249,7 @@ export const WorkStage = ({ machine, chat, wt }: { machine: MachineId; chat: Con
         toast(t('next.reviewApp.notes.asked'));
       },
     };
-  }, [onMachine, worktree, machineId, machine, chat]);
+  }, [onMachine, worktree, machineId, owner, machine, chat]);
   const io = useMemo<IAgentReviewIo>(
     () => ({
       read: () => chatAnswers(chat),
