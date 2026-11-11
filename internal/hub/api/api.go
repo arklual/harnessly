@@ -912,6 +912,9 @@ func (h *Hub) efficiencyCollector() *efficiency.Collector {
 	if yt := efficiency.NewYouTrack(h.cfg.TrackerURL, h.cfg.TrackerToken, h.cfg.TrackerProject); yt != nil {
 		col.Tracker = yt
 	}
+	if ar := efficiency.NewArtifacts(h.cfg.ArtifactsURL, h.cfg.ArtifactsToken); ar != nil {
+		col.Documents = ar
+	}
 	return col
 }
 

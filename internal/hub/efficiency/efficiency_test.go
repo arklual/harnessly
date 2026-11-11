@@ -424,3 +424,40 @@ func TestYouTrackCommentsAndProgress(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+// Only documents created in the window count, each at its first version; a pass replaces the previous window.
+func TestArtifactsFirstPublication(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer sekret" {
+			w.WriteHeader(401)
+			return
+		}
+		switch p := r.URL.Path; {
+		case p == "/api/v1/artifacts":
+			_, _ = w.Write([]byte(`{"items":[{"slug":"new","task":"TCK-1","createdAt":"2026-11-05T10:00:00Z"},{"slug":"old","task":null,"createdAt":"2025-01-01T00:00:00Z"}],"nextOffset":null}`))
+		case p == "/api/v1/artifacts/new/versions":
+			_, _ = w.Write([]byte(`{"versions":[{"n":2,"createdAt":"2026-11-06T10:00:00Z","author":"later@example.com"},{"n":1,"createdAt":"2026-11-05T10:30:00Z","author":"bob@example.com"}]}`))
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	ar := NewArtifacts(srv.URL, "sekret")
+	if NewArtifacts("", "") != nil {
+		t.Fatal("unconfigured must be nil")
+	}
+	now := time.Date(2026, 11, 11, 0, 0, 0, 0, time.UTC)
+	list, err := ar.Published(context.Background(), now.Add(-ArtifactsWindow))
+	if err != nil || len(list) != 1 || list[0].Slug != "new" || list[0].AuthorEmail != "bob@example.com" || list[0].Task != "TCK-1" || !list[0].At.Equal(time.Date(2026, 11, 5, 10, 30, 0, 0, time.UTC)) {
+		t.Fatalf("%v %+v", err, list)
+	}
+	st := open(t)
+	c := &Collector{Store: st, Documents: ar, Now: func() time.Time { return now }}
+	if !c.Once(context.Background()) {
+		t.Fatal("pass failed")
+	}
+	got, err := st.EffFactsBetween(context.Background(), KindArtifact, 0, now.UnixMilli())
+	if err != nil || len(got) != 1 {
+		t.Fatalf("%v %+v", err, got)
+	}
+}

@@ -12,7 +12,8 @@ All notable changes to this project are documented here. The format follows
   start without overwriting what a person did with an alert, and `GET /api/orgs/{org}/efficiency/regressions` for the person
   an alert is addressed to (behind the `hub-efficiency` switch).
 - `HUB_EFFICIENCY_TRACKER_URL`, `_TOKEN`, `_PROJECT`: the efficiency collector reads the comments and the issues in
-  progress of a YouTrack project (HRN-1201).
+  progress of a YouTrack project, and, with `HUB_ARTIFACTS_URL`, the first publications of the documents service of the
+  last 60 days (HRN-1201).
 - The efficiency collector reads revert commits of every project of the configured groups and, with
   `HUB_MR_SOURCE_GITLAB_SKILLS_PROJECT`, the commits that changed a skill, next to the merged requests (HRN-1201).
 - `HUB_SWITCHES`: rollout switch rows written at every start from the instance's configuration, so a repository turns

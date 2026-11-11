@@ -33,8 +33,10 @@ type Collector struct {
 	Store   store.Store
 	Code    CodeHost
 	Tracker Tracker
-	Log     *slog.Logger
-	Now     func() time.Time
+	// Documents is the source of the documents agents published; nil reads none.
+	Documents ArtifactSource
+	Log       *slog.Logger
+	Now       func() time.Time
 }
 
 // Run collects until ctx ends, backing off after a failed pass.
@@ -80,7 +82,41 @@ func (c *Collector) Once(ctx context.Context) bool {
 			ok = c.record(ctx, CollectorProgress, now, n, err) && ok
 		}
 	}
+	if c.Documents != nil {
+		n, err := c.artifacts(ctx, c.Documents, now)
+		ok = c.record(ctx, CollectorArtifacts, now, n, err) && ok
+	}
 	return ok
+}
+
+// artifacts replaces the window of first publications with what the service reports now.
+func (c *Collector) artifacts(ctx context.Context, src ArtifactSource, now time.Time) (int, error) {
+	list, srcErr := src.Published(ctx, now.Add(-ArtifactsWindow))
+	if srcErr != nil && len(list) == 0 {
+		return 0, srcErr
+	}
+	facts := make([]store.EffFact, 0, len(list))
+	for _, a := range list {
+		b, err := json.Marshal(a)
+		if err != nil {
+			return 0, err
+		}
+		facts = append(facts, store.EffFact{Source: KindArtifact, Key: a.Slug, At: a.At.UnixMilli(), Data: string(b)})
+	}
+	// A partial read must not delete what the failed part would have brought back, so it only adds.
+	if srcErr != nil {
+		return len(facts), firstErr(c.Store.UpsertEffFacts(ctx, facts, now.UnixMilli()), srcErr)
+	}
+	return len(facts), c.Store.ReplaceEffFacts(ctx, KindArtifact, facts, now.UnixMilli())
+}
+
+func firstErr(errs ...error) error {
+	for _, e := range errs {
+		if e != nil {
+			return e
+		}
+	}
+	return nil
 }
 
 func (c *Collector) now() time.Time {
