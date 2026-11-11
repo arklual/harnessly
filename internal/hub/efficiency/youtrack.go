@@ -15,6 +15,9 @@ import (
 const (
 	ytPage     = 100
 	ytMaxPages = 400
+	// ytPause is the pause before every request after the first of a pass: the tracker is shared with the people, so a
+	// pass reads at most a few pages a second. A 429 or any other failure ends the pass; the collector backs off.
+	ytPause = 300 * time.Millisecond
 	// KindProgress is the source of the issues in progress: one fact per issue with the time of its last activity.
 	KindProgress = "tracker-progress"
 	// CommentKeep is how long the facts of comments are kept.
@@ -75,6 +78,13 @@ func (y *YouTrack) get(ctx context.Context, path string, q url.Values, out any) 
 
 func (y *YouTrack) paged(ctx context.Context, path string, q url.Values, each func(json.RawMessage) error) error {
 	for page := 0; page < ytMaxPages; page++ {
+		if page > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(ytPause):
+			}
+		}
 		q.Set("$top", strconv.Itoa(ytPage))
 		q.Set("$skip", strconv.Itoa(page*ytPage))
 		var rows []json.RawMessage
