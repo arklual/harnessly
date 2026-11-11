@@ -1,6 +1,7 @@
 package proxy_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -130,6 +131,35 @@ func TestWorkspaceReadsTheChatsFromTheHubsCopy(t *testing.T) {
 	}
 	if r := stranger.Do("GET", "/agents/api/acme/history/search?q=%D0%BF%D1%80%D0%B8%D0%B2", nil); r.Code == 200 && strings.Contains(r.String(), "c:t1#0") {
 		t.Errorf("a stranger finds the chat: %s", r)
+	}
+}
+
+// HRN-1167. A failure to list the person's machines is a failure, not «the copy is off»: answered as off, the page
+// swapped the person's sidebar for a machine's own and back with the next answer, and the favorites jumped.
+func TestAFailureToListTheMachinesIsNotTheCopyOff(t *testing.T) {
+	s := hubtest.New(t, withWorkspace, fleetOn)
+	owner := s.SignIn("owner@example.com")
+	space, _ := owner.NewSpace("Команда")
+	a := s.NewAgent(pageRuntime("Acme"))
+	a.Hello.Features = append(slices.Clone(a.Hello.Features), hubproto.FeatureHistory)
+	if r := a.Register(owner.NewCode(space, "dir"), hubproto.ProfileDir, hubproto.ViaCommand); r.Code != http.StatusCreated {
+		t.Fatalf("register: %s", r)
+	}
+	var list struct{ Enabled bool }
+	if r := owner.Do("GET", "/agents/api/acme/history/conversations", nil); r.Code != 200 {
+		t.Fatalf("list: %s", r)
+	} else if r.JSON(&list); !list.Enabled {
+		t.Fatalf("the copy is off before the failure: %s", r)
+	}
+	if _, err := s.DB.Exec(context.Background(), `ALTER TABLE machines RENAME TO machines_away`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = s.DB.Exec(context.Background(), `ALTER TABLE machines_away RENAME TO machines`) })
+	for _, path := range []string{"/agents/api/acme/history/conversations", "/agents/api/acme/history/sidebar"} {
+		r := owner.Do("GET", path, nil)
+		if r.Code < 500 {
+			t.Errorf("%s with the machines unreadable: %d %s, want a failure, not «off»", path, r.Code, r)
+		}
 	}
 }
 

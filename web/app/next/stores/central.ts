@@ -92,6 +92,12 @@ export function forgetCentralList(): void {
   remergeOwed = false;
 }
 
+/** A new session starts from nothing: the copy is on again only by the cluster's word to it. */
+export function resetCentral(): void {
+  forgetCentralList();
+  centralStore.set(NONE);
+}
+
 /**
  * Asks the cluster for the list, naming the one held. A list that has not changed is not applied again, unless
  * `remerge`: what the list is merged with on the page (the links) has changed, so the held one is merged anew.
@@ -117,6 +123,10 @@ export async function refreshCentral(remerge = false): Promise<void> {
     return;
   }
   if (!('ok' in res)) return;
+  // HRN-1167. A copy that was on does not go off within a session by one answer: the cluster answered so for a moment
+  // it could not list the person's machines, and the page dropped to one machine's list, projects and favorites and
+  // came back with the next answer. The answer is not kept, so the next ask is a full one.
+  if (!res.value.enabled && centralStore.get().enabled) return;
   remergeOwed = false;
   held = res.tag ? { tag: res.tag, value: res.value } : null;
   applyCentral(res.value);

@@ -3,6 +3,7 @@ package proxy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"sort"
@@ -132,6 +133,14 @@ func (s *Service) fleetEvents(w http.ResponseWriter, r *http.Request, u store.Us
 	s.fleetBus.Serve(w, r, sub, watched)
 }
 
+// denied is a refusal (no access, an untrusted machine), as against a failure to find out (the database did not
+// answer): a machine is left out of the list only for a refusal. Leaving it out for a failure made it vanish from the
+// person's list until the next ask, and its chats and favorites with it (HRN-1167).
+func denied(err error) bool {
+	var he *httpx.Error
+	return errors.As(err, &he)
+}
+
 // fleet is every machine the person may open now, across the organizations, oldest first within a tenant. onHub keeps
 // only the machines that may answer on the hub's own origin (the workspace, workspace.go), in either mode.
 func (s *Service) fleet(ctx context.Context, userID string, onHub bool) ([]FleetMachine, error) {
@@ -166,10 +175,18 @@ func (s *Service) fleet(ctx context.Context, userID string, onHub bool) ([]Fleet
 				continue
 			}
 			if _, err := s.admit(ctx, userID, m.ID); err != nil {
-				continue // no access, an untrusted machine: it is not there for this person
+				if denied(err) {
+					continue // no access, an untrusted machine: it is not there for this person
+				}
+				return nil, err
 			}
-			if onHub && s.trustedOnHub(ctx, m) != nil {
-				continue
+			if onHub {
+				if err := s.trustedOnHub(ctx, m); err != nil {
+					if denied(err) {
+						continue
+					}
+					return nil, err
+				}
 			}
 			f := FleetMachine{
 				ID: m.ID, Name: m.Name, Host: m.Hostname, OrgID: sp.OrgID, OrgName: orgName[sp.OrgID],
