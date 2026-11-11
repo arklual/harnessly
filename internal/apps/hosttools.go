@@ -238,6 +238,16 @@ func isBuiltinTool(name string) bool { _, _, ok := builtinTool(name); return ok 
 func refuse(msg string) *jsvalue.Object { return mcpserver.TextResult("refused: "+msg, true) }
 
 func (t HostTools) Call(ctx context.Context, name string, args *jsvalue.Object) *jsvalue.Object {
+	// A call the agent's proxy makes again after the runtime restarted (HRN-1117): a window's command of that key is
+	// found in the journal and its end waited for as the first call did; any other tool is not run a second time.
+	if t.Pages != nil {
+		if answer, c, err, found := t.Pages.Resume(ctx, t.Conv); found {
+			return pageCallResult(c.App, PageTool{Name: c.Tool}, answer, err)
+		}
+	}
+	if CallRepeats(ctx) {
+		return refuse(LostCall)
+	}
 	if app, tool, ok := builtinTool(name); ok {
 		return t.builtin(app, tool, args)
 	}
@@ -613,17 +623,27 @@ func (t HostTools) pageCallTool(ctx context.Context, a Installed, tool PageTool,
 			schemaHint(tool.Name, tool.InputSchema)))
 	}
 	answer, err := t.Pages.Call(ctx, t.Conv, a.ID, tool.Name, raw)
+	return pageCallResult(a.ID, tool, answer, err)
+}
+
+// pageCallResult is a command's end as the agent reads it. A refusal names the command's status: the agent tells
+// «not run, repeat it» (rejected, expired) from «the window ran it and it failed».
+func pageCallResult(app string, tool PageTool, answer PageAnswer, err error) *jsvalue.Object {
+	var rejected ErrPageCallRejected
 	switch {
 	case errors.Is(err, ErrPageToolArgs):
 		return refuse("the arguments are too large or not JSON")
 	case errors.Is(err, ErrPageToolGone):
-		return refuse("no open view of " + a.ID + " offers " + tool.Name + ": open the app's view (open) and call it again")
+		return refuse("no open view of " + app + " offers " + tool.Name + ": open the app's view (open) and call it again")
 	case errors.Is(err, ErrPageCallBusy):
 		return refuse("too many page calls wait in this chat")
 	case errors.Is(err, ErrPageCallTimeout):
-		return refuse("the view did not answer within a minute")
+		return refuse("expired: the window of " + app + " did not answer " + tool.Name + " within a minute. The command is over and " +
+			"will not run later; if the window is open (see the «Open window» block of your turn), call the tool again")
+	case errors.As(err, &rejected):
+		return refuse("rejected: " + rejected.Why + ". The command was not run; look at what the window shows now and call again")
 	case err != nil:
-		return refuse("the call was cut off")
+		return refuse("canceled: the call was cut off")
 	case answer.Error != "":
 		return mcpserver.TextResult(strings.TrimSpace(answer.Error+"\n\n"+schemaHint(tool.Name, tool.InputSchema)), true)
 	}

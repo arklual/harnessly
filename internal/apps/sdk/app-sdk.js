@@ -65,6 +65,35 @@ const HAS_ALIAS = {
 };
 const TIMEOUT_MS = 30_000;
 
+// The agent's calls this view has run, with their answers (HRN-1117): the last RAN_KEPT, in memory and, where the
+// browser allows, in sessionStorage, so a call that comes again after a reload of the view is answered, not run again.
+const RAN_KEPT = 50;
+const RAN_KEY = 'harnessly.ran-calls';
+const recallRan = () => {
+  const ran = new Map();
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(RAN_KEY) ?? '[]');
+    if (Array.isArray(kept)) {
+      for (const body of kept.slice(-RAN_KEPT)) if (typeof body?.id === 'string') ran.set(body.id, body);
+    }
+  } catch {
+    // A sandboxed view has no storage of its own: the memory of this load is all there is.
+  }
+  return ran;
+};
+const rememberRan = (ran, id, body) => {
+  ran.set(id, body);
+  for (const old of ran.keys()) {
+    if (ran.size <= RAN_KEPT) break;
+    ran.delete(old);
+  }
+  try {
+    sessionStorage.setItem(RAN_KEY, JSON.stringify([...ran.values()]));
+  } catch {
+    // No storage, or an answer too large for it.
+  }
+};
+
 /** The error every failed call throws; `code` says why (see HarnesslyErrorCode in app-sdk.d.ts). */
 export class HarnesslyError extends Error {
   constructor(code, message) {
@@ -389,18 +418,36 @@ export async function connect(options = {}) {
   // The view's page tools (hl.tools.register) by name, and how a call of the agent runs one: the answer, or the error in
   // words, goes back to the host.
   let pageTools = new Map();
+  // A call of the agent is a command with an id, and the host may send the same id again when it did not hear the
+  // answer (HRN-1117). The view runs an id once: a call that is running is not started again, and one that has been
+  // answered gets the same answer again. The answers outlive a reload of the view where the browser lets it keep them.
+  const ranCalls = recallRan();
+  const runningCalls = new Set();
   const runPageTool = async (p) => {
     const id = p?.id;
     if (typeof id !== 'string') return;
+    const ran = ranCalls.get(id);
+    if (ran) {
+      request('harnessly/tools.result', ran).catch(() => {});
+      return;
+    }
+    if (runningCalls.has(id)) return;
+    const tool = pageTools.get(p.name);
+    if (!tool) {
+      // Nothing ran, so nothing is remembered: the tool may be registered by the time the call comes again.
+      request('harnessly/tools.result', { id, error: `the view offers no tool ${p.name}` }).catch(() => {});
+      return;
+    }
+    runningCalls.add(id);
     let body;
     try {
-      const tool = pageTools.get(p.name);
-      if (!tool) throw new Error(`the view offers no tool ${p.name}`);
       const result = await tool.run(p.arguments ?? {});
       body = { id, result: result === undefined ? null : result };
     } catch (e) {
       body = { id, error: e instanceof Error ? e.message : String(e) };
     }
+    rememberRan(ranCalls, id, body);
+    runningCalls.delete(id);
     request('harnessly/tools.result', body).catch(() => {});
   };
   // The agent's tool calls a view hears before they run (hooks.agent): every fn has its word; the first stop wins and the

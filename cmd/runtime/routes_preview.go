@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/appmcp"
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/files"
 	"github.com/ly-solutions/harnessly/internal/gate"
@@ -563,9 +564,16 @@ func (s *previewSet) serveMCP(d deps, r *http.Request) (int, any, http.Header) {
 		}
 	}
 	srv.OnCall = journalToolCall(server)
+	h := previewNoStore()
+	if server == apps.HostServer {
+		// The agent's proxy gives a tool call a key and makes it again when the answer was lost with a restart of the
+		// runtime (internal/appmcp): a window's command is found by the key, nothing else runs twice (HRN-1117).
+		r = r.WithContext(apps.WithCallKey(r.Context(), r.Header.Get(appmcp.KeyHeader), r.Header.Get(appmcp.RepeatHeader) != ""))
+		h.Set(appmcp.KeysHeader, "1")
+	}
 	status, body := srv.Handle(r.Context(), payload)
 	if body == nil {
-		return status, nil, previewNoStore()
+		return status, nil, h
 	}
-	return previewBytes(r, status, body, previewNoStore())
+	return previewBytes(r, status, body, h)
 }

@@ -19,6 +19,9 @@ var appPages = apps.NewPageTools()
 //	POST <platform>/apps/page-tools          {conversation, apps: [{app, tools: [{name, description, inputSchema}], context}]}
 //	                                         what the chat's open views offer now; the page renews it every few seconds
 //	GET  <platform>/apps/page-calls?conversation=<id>   the agent's calls nobody took yet: {calls: [{id, app, tool, arguments}]}
+//	GET  …/apps/page-calls?conversation=<id>&page=<page>&ack=1   the same for a page that acknowledges: also the calls
+//	                                         it took and did not acknowledge in time; the answer says "ack": true
+//	POST <platform>/apps/page-calls/ack      {conversation, id, page}: the page has the call; {status, dead}
 //	POST <platform>/apps/page-calls/answer   {conversation, id, result | error}: the view's answer
 //
 // Only an app that is on in the chat is heard, and of it only what its rights open: tools with tools.page, the context
@@ -102,7 +105,39 @@ func appPageRoutes(d deps, reg *apps.Registry, pages *apps.PageTools, chats appC
 			bad(w)
 			return
 		}
-		secretJSON(w, http.StatusOK, map[string]any{"calls": pages.Take(conv)})
+		// A page that acknowledges what it takes says so (ack=1) and names itself (page): it is given a command again
+		// when its acknowledgement did not come. An older page takes each command once, as before. "ack": true tells
+		// the page this runtime hears acknowledgements; a page that does not see it works the old way.
+		q := r.URL.Query()
+		page := q.Get("page")
+		if len(page) > 64 {
+			bad(w)
+			return
+		}
+		secretJSON(w, http.StatusOK, map[string]any{"calls": pages.TakeBy(conv, page, q.Get("ack") == "1" && page != ""), "ack": true})
+	}
+	// ack: the page has the command and is about to run it. {status, dead}: dead means the page must not run it: the
+	// command is over (its term ran out, the agent was told so), or nobody waits for its answer now.
+	ack := func(w http.ResponseWriter, r *http.Request) {
+		if !guard(http.MethodPost, w, r) {
+			return
+		}
+		var b struct {
+			Conversation string `json:"conversation"`
+			ID           string `json:"id"`
+			Page         string `json:"page"`
+		}
+		if !read(r, &b) || b.ID == "" || len(b.Page) > 64 || !apps.ValidOwner(b.Conversation) {
+			bad(w)
+			return
+		}
+		status, dead, err := pages.Ack(b.Conversation, b.ID, b.Page)
+		if err != nil {
+			// A command this runtime does not know is over for the page all the same.
+			secretJSON(w, http.StatusOK, map[string]any{"status": "unknown", "dead": true})
+			return
+		}
+		secretJSON(w, http.StatusOK, map[string]any{"status": status, "dead": dead})
 	}
 	answer := func(w http.ResponseWriter, r *http.Request) {
 		if !guard(http.MethodPost, w, r) {
@@ -121,6 +156,9 @@ func appPageRoutes(d deps, reg *apps.Registry, pages *apps.PageTools, chats appC
 		switch err := pages.Answer(b.Conversation, b.ID, apps.PageAnswer{Result: b.Result, Error: b.Error}); {
 		case errors.Is(err, apps.ErrPageCallGone):
 			secretJSON(w, http.StatusNotFound, map[string]string{"error": "not-found"})
+		case errors.Is(err, apps.ErrPageCallDead):
+			// The command ended before the answer came (its term ran out): the answer is dropped.
+			secretJSON(w, http.StatusConflict, map[string]string{"error": "dead"})
 		case err != nil:
 			bad(w)
 		default:
@@ -134,6 +172,7 @@ func appPageRoutes(d deps, reg *apps.Registry, pages *apps.PageTools, chats appC
 			gate.Route{Match: is(prefix + platformAPI + "/apps/page-tools"), Handler: http.HandlerFunc(report)},
 			gate.Route{Match: is(prefix + platformAPI + "/apps/page-calls"), Handler: http.HandlerFunc(take)},
 			gate.Route{Match: is(prefix + platformAPI + "/apps/page-calls/answer"), Handler: http.HandlerFunc(answer)},
+			gate.Route{Match: is(prefix + platformAPI + "/apps/page-calls/ack"), Handler: http.HandlerFunc(ack)},
 		)
 	}
 	return out

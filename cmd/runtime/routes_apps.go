@@ -17,6 +17,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/egress"
 	"github.com/ly-solutions/harnessly/internal/gate"
+	"github.com/ly-solutions/harnessly/internal/journal"
 	"github.com/ly-solutions/harnessly/internal/jsonlog"
 	"github.com/ly-solutions/harnessly/internal/mcpconn"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
@@ -842,6 +843,13 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 	}
 
 	routes := append(appBridgeRoutes(d, reg, storage, viewServer, chats), appAskRoutes(d, appAsks)...)
+	// The commands of app windows are kept in a journal on the disk, so a restart of the runtime loses none (HRN-1117).
+	// Without the file (it cannot be made) they live in memory, as they did.
+	if d.DataDir != "" {
+		if err := appPages.OpenCommands(filepath.Join(d.DataDir, apps.PageCommandsFile)); err != nil {
+			journal.Add(journal.Entry{Level: journal.Warn, Source: journal.SourceRuntime, Event: "app.command", Text: "the journal of window commands could not be opened: " + err.Error()})
+		}
+	}
 	routes = append(routes, appPageRoutes(d, reg, appPages, chats)...)
 	routes = append(routes, appSetupRoutes(d, reg, storage)...)
 	routes = append(routes, appMCPProxyRoute(d, reg))
