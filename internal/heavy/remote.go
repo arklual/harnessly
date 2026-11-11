@@ -1,0 +1,272 @@
+package heavy
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+)
+
+// A heavy go test or go vet can run on another machine: with HARNESSLY_HEAVY_REMOTE=<ssh destination> the launcher
+// copies the git working tree it is called in to that machine (rsync, without .git and node_modules), runs the call
+// there over ssh, streams its output and returns its exit code. Only calls that write nothing back go there: go test
+// with the flags of go test alone (no -c, -o, profiles, -fuzz, -args or a test's own flag such as -update) and go vet.
+// When the copy or the connection fails before the call starts, it runs here in a slot, after one line saying why.
+const (
+	envRemote     = "HARNESSLY_HEAVY_REMOTE"
+	envRemoteRoot = "HARNESSLY_HEAVY_REMOTE_ROOT"
+	// defaultRemoteRoot is under the remote user's home; the tree lands at <root>/<its path here>.
+	defaultRemoteRoot = ".cache/harnessly-remote"
+)
+
+// Exit codes of the remote wrapper that mean the call did not start there; 255 is ssh's own failure.
+const (
+	exitNoDir  = 97
+	exitNoTool = 98
+	exitSSH    = 255
+)
+
+// remoteWrapper runs on the remote machine as `sh -c remoteWrapper sh DIR TOOL ARGS…`. The tool gets a session of its
+// own; when ssh's stdin closes (the launcher here was stopped, or the connection dropped) the whole session is stopped,
+// so nothing is left running there. A harnessly on the remote PATH runs the call in its own slots.
+const remoteWrapper = `d=$1; shift
+cd "$d" 2>/dev/null || exit 97
+PATH=$PATH:/usr/local/go/bin
+if command -v harnessly >/dev/null 2>&1; then set -- harnessly heavy "$@"
+elif ! command -v "$1" >/dev/null 2>&1; then exit 98; fi
+exec 3<&0
+setsid "$@" </dev/null 3<&- & p=$!
+( while read -r _; do :; done <&3; kill -TERM -$p 2>/dev/null || kill -TERM $p ) >/dev/null 2>&1 & w=$!
+exec 3<&-
+wait $p; c=$?
+kill $w 2>/dev/null
+exit $c`
+
+var sshOptions = []string{"-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4"}
+
+// goTestFlags are go test's and go build's own flags that write nothing into the tree; any other flag stays here.
+var goTestFlags = map[string]bool{
+	"run": true, "skip": true, "v": true, "count": true, "timeout": true, "short": true, "failfast": true,
+	"bench": true, "benchtime": true, "benchmem": true, "cpu": true, "parallel": true, "shuffle": true, "json": true,
+	"list": true, "race": true, "msan": true, "asan": true, "cover": true, "covermode": true, "coverpkg": true,
+	"vet": true, "tags": true, "p": true, "mod": true, "trimpath": true, "gcflags": true, "ldflags": true,
+	"asmflags": true, "a": true, "x": true, "n": true, "buildvcs": true, "fullpath": true,
+}
+
+// goVetStays are go vet's flags that need this machine: another analysis tool or another folder.
+var goVetStays = map[string]bool{"vettool": true, "C": true, "modfile": true, "overlay": true, "pgo": true}
+
+// remoteFits tells whether a heavy call may run on the remote machine.
+func remoteFits(tool string, args []string) bool {
+	if tool != "go" || len(args) == 0 {
+		return false
+	}
+	switch args[0] {
+	case "test":
+		for _, a := range args[1:] {
+			if a == "-args" || a == "--args" {
+				return false
+			}
+			if name, ok := flagName(a); ok && !goTestFlags[name] {
+				return false
+			}
+		}
+		return true
+	case "vet":
+		for _, a := range args[1:] {
+			if name, ok := flagName(a); ok && goVetStays[name] {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// flagName is the name of a flag argument (-run=X, --count, -v): false for a package or a flag's value.
+func flagName(a string) (string, bool) {
+	if !strings.HasPrefix(a, "-") || a == "-" {
+		return "", false
+	}
+	name := strings.TrimLeft(a, "-")
+	if i := strings.IndexByte(name, '='); i >= 0 {
+		name = name[:i]
+	}
+	name = strings.TrimPrefix(name, "test.")
+	return name, name != ""
+}
+
+// runRemote runs the call on dest; started is false when it did not start there and should run here.
+func runRemote(dest string, argv, base []string, env Env) (code int, started bool) {
+	cwd, err := env.Getwd()
+	if err != nil {
+		return 0, false
+	}
+	top := gitTop(cwd)
+	if top == "" {
+		return 0, false
+	}
+	if home := env.Getenv("HOME"); top == "/" || (home != "" && filepath.Clean(home) == top) {
+		return 0, false
+	}
+	rel, err := filepath.Rel(top, cwd)
+	if err != nil {
+		return 0, false
+	}
+	root := strings.TrimSpace(env.Getenv(envRemoteRoot))
+	if root == "" {
+		root = defaultRemoteRoot
+	}
+	there := filepath.Join(root, top)
+	fallback := func(why string) (int, bool) {
+		fmt.Fprintf(env.Stderr, "harnessly: %s did not start on %s (%s); running it on this machine\n", strings.Join(argv, " "), dest, why)
+		return 0, false
+	}
+
+	rsync, err := lookPath("rsync", env.Getenv("PATH"), nil)
+	if err != nil {
+		return fallback("no rsync here")
+	}
+	ssh, err := lookPath("ssh", env.Getenv("PATH"), nil)
+	if err != nil {
+		return fallback("no ssh here")
+	}
+	var msg bytes.Buffer
+	sync := exec.Command(rsync, "-a", "--delete", "--mkpath", "--compress", "--timeout=30",
+		"--exclude=/.git", "--exclude=node_modules", "-e", ssh+" "+strings.Join(sshOptions, " "),
+		top+"/", dest+":"+there+"/")
+	sync.Env, sync.Stderr = base, &msg
+	if err := sync.Run(); err != nil {
+		return fallback("copying the tree: " + firstLine(msg.String(), err))
+	}
+
+	line := []string{"env"}
+	for _, kv := range base {
+		if k, _, ok := strings.Cut(kv, "="); ok && remoteVar(k, kv) {
+			line = append(line, shellQuote(kv))
+		}
+	}
+	line = append(line, "sh", "-c", shellQuote(remoteWrapper), "sh", shellQuote(filepath.Join(there, rel)))
+	for _, a := range argv {
+		line = append(line, shellQuote(a))
+	}
+	cmdArgv := append(append([]string{"ssh"}, sshOptions...), dest, strings.Join(line, " "))
+	cmd := exec.Command(ssh)
+	cmd.Args = cmdArgv
+	cmd.Env = base
+	// The remote call is stopped by closing this pipe, which its wrapper watches.
+	stdin, keep, err := os.Pipe()
+	if err != nil {
+		return fallback(err.Error())
+	}
+	out := &counting{w: env.Stdout}
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, out, env.Stderr
+	stop := make(chan os.Signal, 4)
+	signal.Notify(stop, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGTERM, syscall.SIGHUP)
+	defer signal.Stop(stop)
+	if err := cmd.Start(); err != nil {
+		stdin.Close()
+		keep.Close()
+		return fallback(err.Error())
+	}
+	stdin.Close()
+	done := make(chan struct{})
+	stopped := make(chan bool, 1)
+	go func() {
+		select {
+		case <-stop:
+			keep.Close()
+			stopped <- true
+		case <-done:
+			stopped <- false
+		}
+	}()
+	err = cmd.Wait()
+	close(done)
+	interrupted := <-stopped
+	if !interrupted {
+		keep.Close()
+	}
+	code = exitOf(cmd, err)
+	if !interrupted {
+		switch code {
+		case exitSSH:
+			// ssh's own failure; a call that started has written to stdout (go test always does).
+			if out.n == 0 {
+				return fallback("ssh could not connect")
+			}
+		case exitNoDir:
+			return fallback("the copied tree is not there")
+		case exitNoTool:
+			return fallback(argv[0] + " is not installed there")
+		}
+	}
+	if interrupted && code == 0 {
+		code = 130
+	}
+	return code, true
+}
+
+// counting passes the remote call's stdout through and counts it.
+type counting struct {
+	w io.Writer
+	n int64
+}
+
+func (c *counting) Write(b []byte) (int, error) {
+	n, err := c.w.Write(b)
+	c.n += int64(n)
+	return n, err
+}
+
+// remoteVar tells whether an environment variable goes to the remote call: Go's settings, without the paths of this
+// machine and the thread limit made for it.
+func remoteVar(k, kv string) bool {
+	if !strings.HasPrefix(k, "GO") && !strings.HasPrefix(k, "CGO_") {
+		return false
+	}
+	switch k {
+	case "GOPATH", "GOROOT", "GOCACHE", "GOMODCACHE", "GOTMPDIR", "GOBIN", "GOENV", "GOMAXPROCS", "GOTELEMETRYDIR":
+		return false
+	case "GOWORK":
+		return kv == "GOWORK=off"
+	}
+	return true
+}
+
+// gitTop is the working tree that holds dir: the nearest folder with .git, or "" outside one.
+func gitTop(dir string) string {
+	for d := filepath.Clean(dir); ; d = filepath.Dir(d) {
+		if _, err := os.Lstat(filepath.Join(d, ".git")); err == nil {
+			return d
+		}
+		if d == filepath.Dir(d) {
+			return ""
+		}
+	}
+}
+
+func firstLine(s string, err error) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	if s == "" && err != nil {
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			return fmt.Sprintf("exit %d", ee.ExitCode())
+		}
+		return err.Error()
+	}
+	return s
+}
+
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
