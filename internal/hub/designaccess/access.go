@@ -1004,7 +1004,12 @@ func (s *Service) serveKit(w http.ResponseWriter, r *http.Request, u store.User,
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Кит не найден", "code": "not_found"})
 		return
 	}
-	a := resaccess.Actor{Email: normEmail(u.Email), Name: u.Name}
+	verified, err := s.db.S().VerifiedEmails(r.Context(), u.ID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Не удалось прочитать доступ", "code": "internal"})
+		return
+	}
+	a := resaccess.Actor{UserID: u.ID, Email: normEmail(u.Email), Name: u.Name, Verified: verified}
 	s.kits.Serve(w, r, a, resaccess.KitRef(m.SpaceID, parts[0]), parts[1:], resaccess.Info{}, func(any) (string, error) { return "", nil })
 	if r.Method != http.MethodGet {
 		s.kickSpace(r.Context(), m)

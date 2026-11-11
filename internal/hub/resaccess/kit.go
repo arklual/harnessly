@@ -51,8 +51,11 @@ func kitGroupRole(ref Ref, role string, canShare bool) error {
 	return nil
 }
 
-// KitRef is the resource of a kit of a space.
-func KitRef(spaceID, kit string) Ref { return Ref{Kind: KindKit, ID: spaceID + "/" + kit} }
+// KitRef is the resource of a kit of a space. The kit belongs to the space: its rows carry the space, and the id keeps
+// the space too, so the same kit id in two spaces names two kits under the table's key.
+func KitRef(spaceID, kit string) Ref {
+	return Ref{Kind: KindKit, ID: spaceID + "/" + kit, Space: spaceID}
+}
 
 // KitGrant is what one person may do with one kit.
 type KitGrant struct{ See, Edit, Own bool }
@@ -76,8 +79,8 @@ func (s *Service) ClaimKit(ctx context.Context, spaceID, kit, email, name string
 			level = roleView
 		}
 		now := ms(t.now)
-		if _, err := t.q.Exec(t.ctx, `INSERT INTO resource_access (kind, id, owner_email, owner_name, home_team, team_level, editors_can_share, title, created_at, updated_at)
-			VALUES (?, ?, ?, ?, '', ?, 0, ?, ?, ?) ON CONFLICT (kind, id) DO NOTHING`, ref.Kind, ref.ID, email, name, level, kit, now, now); err != nil {
+		if _, err := t.q.Exec(t.ctx, `INSERT INTO resource_access (kind, id, space_id, owner_email, owner_name, home_team, team_level, editors_can_share, title, created_at, updated_at)
+			VALUES (?, ?, NULLIF(?, ''), ?, ?, '', ?, 0, ?, ?, ?) ON CONFLICT (kind, id) DO NOTHING`, ref.Kind, ref.ID, ref.Space, email, name, level, kit, now, now); err != nil {
 			return err
 		}
 		r, err := t.stored(ref, true)
@@ -93,11 +96,12 @@ func (s *Service) ClaimKit(ctx context.Context, spaceID, kit, email, name string
 	return owner, err
 }
 
-// KitView is what a person may do with each recorded kit of a space.
-func (s *Service) KitView(ctx context.Context, spaceID, email string) (map[string]KitGrant, error) {
+// KitView is what a person may do with each recorded kit of a space. A role given by name counts as everywhere else:
+// held by the person's account, or an invitation to an address they have proved.
+func (s *Service) KitView(ctx context.Context, spaceID string, a Actor) (map[string]KitGrant, error) {
 	t := s.read(ctx)
 	prefix := spaceID + "/"
-	rows, err := t.q.Query(t.ctx, `SELECT id FROM resource_access WHERE kind = ?`, KindKit)
+	rows, err := t.q.Query(t.ctx, `SELECT id FROM resource_access WHERE kind = ? AND COALESCE(space_id, '') = ?`, KindKit, spaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -116,11 +120,11 @@ func (s *Service) KitView(ctx context.Context, spaceID, email string) (map[strin
 		if !strings.HasPrefix(id, prefix) {
 			continue
 		}
-		r, people, grants, err := t.load(Ref{Kind: KindKit, ID: id}, false)
+		r, people, grants, err := t.load(Ref{Kind: KindKit, ID: id, Space: spaceID}, false)
 		if err != nil {
 			return nil, err
 		}
-		f, err := t.foldFor(r, people, grants, Actor{Email: email})
+		f, err := t.foldFor(r, people, grants, a)
 		if err != nil {
 			return nil, err
 		}
@@ -140,14 +144,14 @@ func (s *Service) OpenLegacyKit(ctx context.Context, spaceID, kit, email string)
 			return err
 		}
 		var n int
-		if err := t.q.QueryRow(t.ctx, `SELECT COUNT(*) FROM resource_access_people WHERE kind = ? AND id = ?`, ref.Kind, ref.ID).Scan(&n); err != nil || n > 0 {
+		if err := t.q.QueryRow(t.ctx, `SELECT COUNT(*) FROM resource_access_people WHERE kind = ? AND id = ? AND COALESCE(space_id, '') = ?`, ref.Kind, ref.ID, ref.Space).Scan(&n); err != nil || n > 0 {
 			return err
 		}
-		if err := t.q.QueryRow(t.ctx, `SELECT COUNT(*) FROM resource_access_teams WHERE kind = ? AND id = ?`, ref.Kind, ref.ID).Scan(&n); err != nil || n > 0 {
+		if err := t.q.QueryRow(t.ctx, `SELECT COUNT(*) FROM resource_access_teams WHERE kind = ? AND id = ? AND COALESCE(space_id, '') = ?`, ref.Kind, ref.ID, ref.Space).Scan(&n); err != nil || n > 0 {
 			return err
 		}
 		var logged int
-		if err := t.q.QueryRow(t.ctx, `SELECT COUNT(*) FROM resource_access_log WHERE kind = ? AND id = ? AND action <> 'claim'`, ref.Kind, ref.ID).Scan(&logged); err != nil || logged > 0 {
+		if err := t.q.QueryRow(t.ctx, `SELECT COUNT(*) FROM resource_access_log WHERE kind = ? AND id = ? AND COALESCE(space_id, '') = ? AND action <> 'claim'`, ref.Kind, ref.ID, ref.Space).Scan(&logged); err != nil || logged > 0 {
 			return err // the owner has already changed something: it is theirs now
 		}
 		return t.setTeam(ref, email, roleView)

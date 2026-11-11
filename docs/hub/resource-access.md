@@ -54,7 +54,8 @@ An older revision of the hub ignores them.
 ## UI kits (HRN-1029)
 
 A kit is a resource of kind `kit`, `<space>/<kit id>`, in the same tables (`resource_access*`), so there is no second
-model and no migration.
+model and no migration. A kit belongs to its space: its rows carry `space_id`, and claiming, listing and the checks of an
+old kit read only the rows of that space.
 
 - **Maker.** The hub makes the maker of a kit the person of the machine that commits the id first (under the table key);
   later commits from other people are refused. `KitSettings.Owner` is read once, to carry an old kit over.

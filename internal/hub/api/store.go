@@ -96,12 +96,25 @@ func (v kitView) person(ctx context.Context, m store.Machine) (email, name strin
 	return u.Email, u.Name, nil
 }
 
+// actor is the machine's person as the access model knows a person: the account and the addresses it has proved.
+func (v kitView) actor(ctx context.Context, m store.Machine) (resaccess.Actor, error) {
+	u, err := v.db.S().UserByID(ctx, m.CreatedBy)
+	if err != nil {
+		return resaccess.Actor{}, err
+	}
+	verified, err := v.db.S().VerifiedEmails(ctx, u.ID)
+	if err != nil {
+		return resaccess.Actor{}, err
+	}
+	return resaccess.Actor{UserID: u.ID, Email: u.Email, Name: u.Name, Verified: verified}, nil
+}
+
 func (v kitView) KitView(ctx context.Context, m store.Machine) (map[string]storehub.KitGrant, error) {
-	email, _, err := v.person(ctx, m)
+	a, err := v.actor(ctx, m)
 	if err != nil {
 		return map[string]storehub.KitGrant{}, nil // a machine nobody made sees no kit and claims none
 	}
-	view, err := v.svc.KitView(ctx, m.SpaceID, email)
+	view, err := v.svc.KitView(ctx, m.SpaceID, a)
 	if err != nil {
 		return nil, err
 	}
