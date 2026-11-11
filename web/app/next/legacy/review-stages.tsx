@@ -142,7 +142,9 @@ export const MrStage = ({ url, ask, send, chat, machine, expand }: IMrStageProps
     );
   const out = <OpenLink url={view.view.url} provider={view.view.provider} />;
   if (!source || source.files.length === 0)
-    return <Note icon="git-compare" title={t('next.reviewApp.noChanges')} text={view.view.title} action={out} />;
+    return (
+      <Note icon="git-compare" title={t('next.reviewApp.noChanges')} text={view.view.title} action={out} />
+    );
   return (
     <ReviewApp
       source={source}
