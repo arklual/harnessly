@@ -14,6 +14,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
+import type { Extension } from '@codemirror/state';
 import { DIFF_LAYOUT } from '@/next/features/pane/editor/diff-view';
 import { autoExpandTree } from '@/next/features/review/limits';
 import {
@@ -25,7 +26,21 @@ import {
   type TLineSide,
 } from '@/next/features/review/model';
 import { NAV_DIR } from '@/next/features/review/navigation';
-import { placeNote } from '@/next/features/review/app/notes';
+import { newNoteId, linesOf, NOTE_STATE, placeNote } from '@/next/features/review/app/notes';
+import {
+  applyReplacement,
+  gitlabSuggestion,
+  reviewRequest,
+  type IAgentSuggestion,
+} from '@/next/features/review/app/agent-review';
+import {
+  AgentPanel,
+  DiffSuggestions,
+  type ISuggestionActions,
+} from '@/next/features/review/app/agent-suggestions';
+import type { IAgentReviewApi } from '@/next/features/review/app/use-agent-review';
+import { CommitBox, FileEdit, type IReviewEdit } from '@/next/features/review/app/file-edit';
+import { DefinitionPeek, useDefinitions } from '@/next/features/review/app/definition-peek';
 import { NotesLayer } from '@/next/features/review/app/notes-layer';
 import { DiffNotes, NotesFooter, NotesList } from '@/next/features/review/app/review-notes';
 import {
@@ -34,7 +49,7 @@ import {
   MrThreadsPanel,
   type IMrContext,
 } from '@/next/features/review/app/mr-threads';
-import { openThreadsByFile, type IMrThread } from '@/next/features/review/app/mr-review';
+import { draftAt, openThreadsByFile, type IMrThread } from '@/next/features/review/app/mr-review';
 import type { IReviewNotesApi } from '@/next/features/review/app/use-review-notes';
 import { neighbour, nextUnviewed, reviewOrder } from '@/next/features/review/app/order';
 import { setReviewPrefs, useReviewPrefs } from '@/next/features/review/prefs';
@@ -82,6 +97,10 @@ export interface IReviewAppProps {
   worktree?: string;
   /** Next to the title in the panel: the link out to the forge. */
   actions?: ReactNode;
+  /** The person's own hand in the worktree: the new side edited and saved, the changes committed. */
+  edit?: IReviewEdit | null;
+  /** «Пройти ревью»: the agent beside goes through the change and its suggestions lie at the lines. */
+  agent?: IAgentReviewApi | null;
 }
 
 const scopeOf = (source: IReviewSource): string =>
@@ -210,7 +229,24 @@ const Threads = ({
   </ol>
 );
 
-const ReviewApp = ({ source, threads, pick, footer, actions, notes, mr, worktree }: IReviewAppProps) => {
+/** Where the change is, for the agent asked to go through it: the merge request's link, or the worktree. */
+const whereOf = (source: IReviewSource): string => {
+  if (source.meta.kind === 'local') return source.meta.root;
+  return source.meta.url ?? source.meta.project;
+};
+
+const ReviewApp = ({
+  source,
+  threads,
+  pick,
+  footer,
+  actions,
+  notes,
+  mr,
+  worktree,
+  edit,
+  agent,
+}: IReviewAppProps) => {
   const prefs = useReviewPrefs();
   const me = useMe();
   const person = me.k === 'ready' ? personKey(me.me) : LOCAL_PERSON;
@@ -222,8 +258,14 @@ const ReviewApp = ({ source, threads, pick, footer, actions, notes, mr, worktree
   // The panel is open on a wide screen and called on a narrow one; the choice is per visit.
   const [panel, setPanel] = useState(() => window.innerWidth >= SHEET_BELOW);
 
+  const [since, setSince] = useState(false);
+  const fresh = useMemo(() => source.files.filter((f) => !viewed(f)), [source.files, viewed]);
+  const sinceOn = since && fresh.length > 0 && fresh.length < source.files.length;
   const allTree = useMemo(() => buildTree(source.files), [source.files]);
-  const tree = useMemo(() => buildTree(source.files, filter), [source.files, filter]);
+  const tree = useMemo(
+    () => buildTree(sinceOn ? fresh : source.files, filter),
+    [source.files, fresh, sinceOn, filter],
+  );
   const order = useMemo(() => reviewOrder(treeOrder(allTree)), [allTree]);
   const first = order[0]?.path ?? null;
   const initialOpen = useCallback(
@@ -243,6 +285,10 @@ const ReviewApp = ({ source, threads, pick, footer, actions, notes, mr, worktree
     first,
     openAt,
   );
+
+  const defs = useDefinitions(source, file);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [commitOpen, setCommitOpen] = useState(false);
 
   const [sourceKey, setSourceKey] = useState(source.key);
   if (sourceKey !== source.key) {
@@ -299,7 +345,96 @@ const ReviewApp = ({ source, threads, pick, footer, actions, notes, mr, worktree
   const [layer] = useState(() => new NotesLayer());
   useEffect(() => () => layer.dispose(), [layer]);
   const noted = notes?.state.k === 'ready' ? notes.state.notes : null;
-  const layerOf = useCallback((side: TLineSide) => [layer.extension(side)], [layer]);
+  const withLayer = Boolean(notes || mr || agent);
+  const defExtension = defs.extension;
+  const layerOf = useCallback(
+    (side: TLineSide): Extension[] => [...(withLayer ? [layer.extension(side)] : []), defExtension()],
+    [layer, withLayer, defExtension],
+  );
+
+  const savedToast = () =>
+    toast(t('next.reviewApp.edit.saved'), {
+      tone: 'success',
+      action: {
+        label: t('next.reviewApp.edit.commit'),
+        onClick: () => {
+          setPanel(true);
+          setCommitOpen(true);
+        },
+      },
+    });
+
+  const takeToDraft = async (s: IAgentSuggestion): Promise<boolean> => {
+    const target = source.files.find((f) => f.path === s.path);
+    if (!target) return false;
+    if (notes) {
+      const lines = shown && file?.path === s.path ? linesOf(shown[s.side].split('\n'), s.from, s.to) : '';
+      const fence = '```';
+      return notes.save({
+        id: newNoteId(),
+        path: s.path,
+        side: s.side,
+        from: s.from,
+        to: s.to,
+        lines,
+        text: s.replacement === undefined ? s.text : `${s.text}\n\n${fence}\n${s.replacement}\n${fence}`,
+        state: NOTE_STATE.draft,
+        createdAt: 0,
+        updatedAt: 0,
+        ...(worktree ? { worktree } : {}),
+      });
+    }
+    if (!mr) return false;
+    const body = s.side === LINE_SIDE.after ? gitlabSuggestion(s) : s.text;
+    return (await mr.mr.act(draftAt(target, s.side, s.to, mr.review.refs, body))) === null;
+  };
+  const applyEdit = async (s: IAgentSuggestion): Promise<boolean> => {
+    const target = source.files.find((f) => f.path === s.path);
+    if (!edit || !target || s.replacement === undefined || s.side !== LINE_SIDE.after || !source.loadContent)
+      return false;
+    const content = await source.loadContent(target);
+    if (!content?.complete) return false;
+    try {
+      const next = applyReplacement(content.after, s.from, s.to, s.replacement);
+      await edit.save(s.path, next, await edit.hash(content.after), false);
+    } catch {
+      return false;
+    }
+    edit.reload();
+    savedToast();
+    return true;
+  };
+  const suggestionActions: ISuggestionActions = {
+    ...(notes || mr?.writable ? { take: takeToDraft } : {}),
+    ...(edit ? { apply: applyEdit } : {}),
+    takeLabel: (s) =>
+      mr && s.replacement !== undefined && s.side === LINE_SIDE.after
+        ? t('next.reviewApp.agent.takeWithEdit')
+        : t('next.reviewApp.agent.take'),
+  };
+  const askAgent = () =>
+    agent?.ask(
+      reviewRequest(source.files, whereOf(source), {
+        ask: t('next.reviewApp.agent.request'),
+        format: t('next.reviewApp.agent.format'),
+      }),
+    );
+  const canEdit =
+    Boolean(edit) &&
+    file !== null &&
+    !file.binary &&
+    file.status !== FILE_STATUS.deleted &&
+    entry?.k === 'ready' &&
+    entry.content.complete;
+  const commitPaths = useMemo(
+    () => [
+      ...new Set(
+        source.files.flatMap((f) => (f.oldPath && f.oldPath !== f.path ? [f.path, f.oldPath] : [f.path])),
+      ),
+    ],
+    [source.files],
+  );
+  const commitable = Boolean(edit) && source.meta.kind === 'local' && source.meta.uncommitted;
   const placeOf = useCallback(
     (note: { path: string; side: TLineSide; from: number; to: number; lines: string }) =>
       file && shown && note.path === file.path ? placeNote(note, shown[note.side].split('\n')) : undefined,
@@ -345,6 +480,17 @@ const ReviewApp = ({ source, threads, pick, footer, actions, notes, mr, worktree
         </div>
       );
     if (!shown) return <p className="hx-rvapp__empty">{t('next.review.loading')}</p>;
+    if (edit && editing === file.path)
+      return (
+        <FileEdit
+          key={file.path}
+          path={file.path}
+          text={shown.after}
+          edit={edit}
+          onSaved={savedToast}
+          onClose={() => setEditing(null)}
+        />
+      );
     const layout = oneSide(file) || window.innerWidth < SPLIT_FROM ? DIFF_LAYOUT.inline : prefs.layout;
     return (
       <>
@@ -356,7 +502,7 @@ const ReviewApp = ({ source, threads, pick, footer, actions, notes, mr, worktree
           full={whole}
           onHandle={onHandle}
           onLine={source.lineLink ? onLine : undefined}
-          extensions={notes || mr ? layerOf : undefined}
+          extensions={layerOf}
         />
         {mr && (
           <MrDiffThreads
@@ -378,6 +524,17 @@ const ReviewApp = ({ source, threads, pick, footer, actions, notes, mr, worktree
             content={shown}
             sides={layout === DIFF_LAYOUT.inline ? NEW_SIDE : BOTH_SIDES}
             worktree={worktree}
+          />
+        )}
+        {agent && (
+          <DiffSuggestions
+            key={`agent:${file.path}`}
+            layer={layer}
+            api={agent}
+            actions={suggestionActions}
+            file={file}
+            content={shown}
+            sides={layout === DIFF_LAYOUT.inline ? NEW_SIDE : BOTH_SIDES}
           />
         )}
       </>
@@ -425,6 +582,16 @@ const ReviewApp = ({ source, threads, pick, footer, actions, notes, mr, worktree
             </span>
           )}
           <span className="hx-rvapp__spacer" />
+          {canEdit && file && (
+            <RoundButton
+              icon="file-pen"
+              label={editing === file.path ? t('next.reviewApp.edit.close') : t('next.reviewApp.edit.open')}
+              size="sm"
+              variant="ghost"
+              aria-pressed={editing === file.path}
+              onClick={() => setEditing(editing === file.path ? null : file.path)}
+            />
+          )}
           {file && (
             <button
               type="button"
@@ -459,7 +626,15 @@ const ReviewApp = ({ source, threads, pick, footer, actions, notes, mr, worktree
             onClick={() => setPanel(!panel)}
           />
         </div>
-        <div className="hx-rvapp__diff">{body}</div>
+        <div className="hx-rvapp__diff">
+          {body}
+          <DefinitionPeek
+            peek={defs.peek}
+            files={source.files}
+            onOpen={(f, line) => go(f, line)}
+            onClose={defs.close}
+          />
+        </div>
         {file && (
           <div className="hx-rvapp__foot">
             <button
@@ -513,6 +688,14 @@ const ReviewApp = ({ source, threads, pick, footer, actions, notes, mr, worktree
               <Threads threads={threads} files={source.files} onOpen={(f, line) => go(f, line)} />
             ) : (
               <>
+                {agent && (
+                  <AgentPanel
+                    api={agent}
+                    files={source.files}
+                    onAsk={askAgent}
+                    onOpen={(f, line) => go(f, line)}
+                  />
+                )}
                 {noted && (
                   <NotesList
                     notes={noted}
@@ -522,6 +705,20 @@ const ReviewApp = ({ source, threads, pick, footer, actions, notes, mr, worktree
                   />
                 )}
                 <Progress n={viewedCount} total={source.files.length} />
+                {viewedCount > 0 && fresh.length > 0 && fresh.length < source.files.length && (
+                  <button
+                    type="button"
+                    className="hx-rvapp__since"
+                    aria-pressed={sinceOn}
+                    title={t('next.reviewApp.since.hint')}
+                    onClick={() => setSince(!sinceOn)}
+                  >
+                    <Icon name={sinceOn ? 'list-x' : 'list-filter'} size="sm" />
+                    {sinceOn
+                      ? t('next.reviewApp.since.all')
+                      : t('next.reviewApp.since.only', { n: fresh.length })}
+                  </button>
+                )}
                 <ReviewTree
                   root={tree}
                   filter={filter}
@@ -545,8 +742,11 @@ const ReviewApp = ({ source, threads, pick, footer, actions, notes, mr, worktree
               </>
             )}
           </div>
-          {(footer || notes || mr) && (
+          {(footer || notes || mr || commitable) && (
             <div className="hx-rvapp__panel-foot">
+              {edit && commitable && (
+                <CommitBox edit={edit} paths={commitPaths} open={commitOpen} onOpen={setCommitOpen} />
+              )}
               {mr && <MrFooter ctx={mr} />}
               {notes && <NotesFooter api={notes} />}
               {footer}

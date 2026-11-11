@@ -114,10 +114,9 @@ const ReviewAppPage = ({ machine: screen, url, chat, wt, onOpenDrawer }: IReview
   const chats = useConversationList(machine);
   // A question about a merge request goes to the chat beside it; with none, a new chat starts where the latest chat of
   // the machine works, with the question and the link as its first message, and stands beside the review.
-  const ask = useCallback(
-    (text: string) => {
+  const send = useCallback(
+    (message: string) => {
       if (!url) return;
-      const message = `${t('next.reviewApp.notes.msgQuestion')}\n${url}\n\n${text}`;
       if (onChat && conv) {
         sendMessage(machine, { conversationId: conv, text: message });
         return;
@@ -139,11 +138,15 @@ const ReviewAppPage = ({ machine: screen, url, chat, wt, onOpenDrawer }: IReview
     },
     [url, onChat, conv, machine, chats],
   );
+  const ask = useCallback(
+    (text: string) => send(`${t('next.reviewApp.notes.msgQuestion')}\n${url ?? ''}\n\n${text}`),
+    [send, url],
+  );
 
   if (!url && !conv) return <Home machine={machine} onOpenDrawer={onOpenDrawer} />;
 
   const stage = url ? (
-    <MrStage url={url} ask={ask} />
+    <MrStage url={url} ask={ask} send={send} chat={onChat ? conv : null} />
   ) : (
     conv && <WorkStage machine={machine} chat={conv} wt={wt} />
   );

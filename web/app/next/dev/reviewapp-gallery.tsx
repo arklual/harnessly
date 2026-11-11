@@ -1,5 +1,5 @@
 // The «Ревью кода» app on made-up data, for the eye and for screenshots: ?dev=reviewapp, &view=home|mr|heavy|nogitlab|
-// loading|offline|notes|mr (&gl=shared: no own GitLab connection), &place=left|island|float (where the chat stands by an open change), &theme=light|dark, &lang=en|ru.
+// loading|offline|notes|mr|agent|mragent (&asking=1: the agent still going through it; &gl=shared: no own GitLab connection), &place=left|island|float (where the chat stands by an open change), &theme=light|dark, &lang=en|ru.
 // Never part of a production path.
 import '@/next/styles/order';
 import './apps-gallery.css';
@@ -12,12 +12,15 @@ import AppMain from '@/next/features/app-main/app-main';
 import { PLACEMENTS, type TPlacement } from '@/next/features/app-main/placement';
 import ReviewApp from '@/next/features/review/app/review-app';
 import ReviewHome, { type THomeFeed } from '@/next/features/review/app/review-home';
-import { filesFromPatch } from '@/next/features/review/patch';
+import { filesFromPatch, sidesFromPatch } from '@/next/features/review/patch';
 import type { IReviewSource, IReviewThread } from '@/next/features/review/model';
 import type { IReviewNote } from '@/next/features/review/app/notes';
 import type { IReviewNotesApi } from '@/next/features/review/app/use-review-notes';
 import type { IMrAct, IMrReview } from '@/next/features/review/app/mr-review';
 import type { IMrContext } from '@/next/features/review/app/mr-threads';
+import type { IReviewEdit } from '@/next/features/review/app/file-edit';
+import { AGENT_STATE, type IAgentReviewApi } from '@/next/features/review/app/use-agent-review';
+import type { IAgentSuggestion } from '@/next/features/review/app/agent-review';
 import type { AppFeed, AppRow } from '@/next/protocol/v2';
 import { Note } from '@/next/features/apps/list';
 import { t } from '@/next/i18n';
@@ -373,6 +376,65 @@ const useGalleryMr = (personal: boolean): IMrContext => {
 
 const first = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
 
+/** A chat's own work: both whole sides (rebuilt from the patch), so the new side can be edited. */
+const localSource = (patch: string): IReviewSource => ({
+  key: `local${patch.length}`,
+  files: filesFromPatch(patch),
+  truncated: false,
+  loadContent: (file) => Promise.resolve({ ...sidesFromPatch(file.patch), complete: true }),
+  meta: {
+    kind: 'local',
+    repo: 'app',
+    root: '/repo/.worktrees/hrn-720',
+    branch: 'agent/hrn-720',
+    base: 'HEAD',
+    commits: [{ sha: 'a1b2c3d4e5f6', title: 'feat: registry walks children', author: 'agent', at: null }],
+    uncommitted: true,
+  },
+});
+
+const GALLERY_EDIT: IReviewEdit = {
+  save: (path, text) =>
+    Promise.resolve({ path, content: text, revision: String(text.length), bytes: text.length }),
+  commit: () => Promise.resolve('c0ffee12d34'),
+  hash: (text) => Promise.resolve(String(text.length)),
+  reload: () => {},
+  askCommit: () => {},
+};
+
+const SUGGESTIONS: IAgentSuggestion[] = [
+  {
+    id: 'ag1',
+    path: 'runtime/changes/registry.go',
+    side: 'after',
+    from: 42,
+    to: 42,
+    text: 'out делит массив с r.byChat[id]: append допишет в него и испортит реестр. Скопируйте срез.',
+    replacement: '\tout := append([]Work(nil), r.byChat[id]...)',
+  },
+  {
+    id: 'ag2',
+    path: 'web/app/components/changes-tab.tsx',
+    side: 'after',
+    from: 7,
+    to: 7,
+    text: 'Скелетон без подписи — добавьте aria-busy, чтобы читалка сказала «загрузка».',
+  },
+];
+
+/** The agent's pass kept in the page: its answer is made up. */
+const useGalleryAgent = (asking: boolean): IAgentReviewApi => {
+  const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
+  const suggestions = SUGGESTIONS.filter((s) => !gone.has(s.id));
+  return {
+    state: asking ? AGENT_STATE.asking : AGENT_STATE.idle,
+    suggestions,
+    done: suggestions.length === 0,
+    ask: () => {},
+    settle: (id) => setGone((have) => new Set(have).add(id)),
+  };
+};
+
 const ReviewAppGallery = () => {
   const { query: params } = useRouter();
   const dark = params.theme === 'dark';
@@ -384,6 +446,9 @@ const ReviewAppGallery = () => {
   const portal = useRef<HTMLDivElement>(null);
   const notes = useGalleryNotes();
   const mr = useGalleryMr(params.gl !== 'shared');
+  const agent = useGalleryAgent(params.asking === '1');
+  const own = view === 'notes' || view === 'agent';
+  const withAgent = view === 'agent' || view === 'mragent';
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = dark ? 'dark' : 'light';
@@ -408,11 +473,15 @@ const ReviewAppGallery = () => {
       />
     ) : (
       <ReviewApp
-        source={source(view === 'heavy' ? heavyPatch() + PATCH : PATCH)}
-        threads={view === 'notes' ? null : THREADS}
-        notes={view === 'notes' ? notes : null}
-        mr={view === 'mr' ? mr : null}
-        worktree={view === 'notes' ? '/repo/.worktrees/hrn-720' : undefined}
+        source={
+          view === 'agent' ? localSource(PATCH) : source(view === 'heavy' ? heavyPatch() + PATCH : PATCH)
+        }
+        threads={own ? null : THREADS}
+        notes={own ? notes : null}
+        mr={view === 'mr' || view === 'mragent' ? mr : null}
+        worktree={own ? '/repo/.worktrees/hrn-720' : undefined}
+        edit={view === 'agent' ? GALLERY_EDIT : null}
+        agent={withAgent ? agent : null}
         actions={
           <a className="hx-rvapp__out" href="https://gitlab.example.com">
             GitLab <span aria-hidden="true">↗</span>

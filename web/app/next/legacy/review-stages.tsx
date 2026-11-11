@@ -21,12 +21,17 @@ import { useReviewNotes } from '@/next/features/review/app/use-review-notes';
 import { useMrContext, useMrReview, type IMrReviewIo } from '@/next/features/review/app/use-mr-review';
 import { CreateMr, OwnMr, toConnections } from '@/next/legacy/own-mr';
 import { actMrReview, loadMrReview } from '@/next/legacy/code-review-api';
+import { chatAnswers, contentHash, workWriter } from '@/next/legacy/work-write-api';
+import { useAgentReview, type IAgentReviewIo } from '@/next/features/review/app/use-agent-review';
+import type { IReviewEdit } from '@/next/features/review/app/file-edit';
+import { sendMessage } from '@/next/commands/messages';
 import type { IReviewSource } from '@/next/features/review/model';
 import { changeSetSource, changeViewSource } from '@/next/legacy/review-sources';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { Button } from '@/next/ui/button';
 import { t } from '@/next/i18n';
+import { toast } from '@/next/ui/toast';
 
 // ── a merge request or a commit ──
 
@@ -78,10 +83,27 @@ const MR_IO: IMrReviewIo = {
   act: actMrReview,
 };
 
-export const MrStage = ({ url, ask }: { url: string; ask?: (text: string) => void }) => {
+const NO_ANSWERS: IAgentReviewIo['read'] = () => Promise.resolve([]);
+
+interface IMrStageProps {
+  url: string;
+  /** A question about lines, to the agent beside (or a new chat). */
+  ask?: (text: string) => void;
+  /** A message as it is, to the agent beside (or a new chat): «Пройти ревью». */
+  send?: (text: string) => void;
+  /** The chat beside the review, whose answers are read back. */
+  chat?: ConvId | null;
+}
+
+export const MrStage = ({ url, ask, send, chat }: IMrStageProps) => {
   const { view, retry } = useChangeView(url);
   const review = useMrReview(url, MR_IO);
   const mr = useMrContext(review, toConnections, ask);
+  const io = useMemo<IAgentReviewIo | null>(
+    () => (send ? { read: chat ? () => chatAnswers(chat) : NO_ANSWERS, send } : null),
+    [send, chat],
+  );
+  const agent = useAgentReview(url, io);
   const ready = view.k === 'ready' ? view.view : null;
   const source = useMemo(
     () => (ready && !ready.limited && ready.kind !== 'issue' ? changeViewSource(ready) : null),
@@ -106,6 +128,7 @@ export const MrStage = ({ url, ask }: { url: string; ask?: (text: string) => voi
       source={source}
       threads={view.view.comments}
       mr={mr}
+      agent={agent}
       actions={<OpenLink url={view.view.url} provider={view.view.provider} />}
     />
   );
@@ -150,6 +173,8 @@ export const WorkStage = ({ machine, chat, wt }: { machine: MachineId; chat: Con
     : false;
 
   const [loaded, setLoaded] = useState<{ key: string; set: TSet } | null>(null);
+  // A save or a commit reads the worktree again; the change on screen stays until the new one comes.
+  const [reads, setReads] = useState(0);
   const key = entry ? entryKey(entry) : '';
   useEffect(() => {
     if (!entry) return;
@@ -169,7 +194,7 @@ export const WorkStage = ({ machine, chat, wt }: { machine: MachineId; chat: Con
     return () => {
       live = false;
     };
-  }, [entry, key, offline]);
+  }, [entry, key, offline, reads]);
   const set: TSet = loaded?.key === key ? loaded.set : LOADING;
 
   const fromForge = () => {
@@ -186,6 +211,34 @@ export const WorkStage = ({ machine, chat, wt }: { machine: MachineId; chat: Con
     () => (set.k === 'ready' && entry ? changeSetSource(set.set, entry) : null),
     [set, entry],
   );
+
+  const onMachine = set.k === 'ready' && set.set.source === 'machine';
+  const worktree = entry?.worktree ?? null;
+  const machineId = entry?.machineId;
+  const edit = useMemo<IReviewEdit | null>(() => {
+    if (!onMachine || !worktree) return null;
+    const writer = workWriter(worktree, machineId);
+    return {
+      ...writer,
+      hash: contentHash,
+      reload: () => setReads((n) => n + 1),
+      askCommit: () => {
+        sendMessage(machine, {
+          conversationId: chat,
+          text: t('next.reviewApp.edit.askCommitMessage', { worktree }),
+        });
+        toast(t('next.reviewApp.notes.asked'));
+      },
+    };
+  }, [onMachine, worktree, machineId, machine, chat]);
+  const io = useMemo<IAgentReviewIo>(
+    () => ({
+      read: () => chatAnswers(chat),
+      send: (text) => sendMessage(machine, { conversationId: chat, text }),
+    }),
+    [machine, chat],
+  );
+  const agent = useAgentReview(`${chat}\u0000${worktree ?? ''}`, io);
 
   if (current === undefined) return <StageSkeleton />;
   if (!entry)
@@ -250,6 +303,8 @@ export const WorkStage = ({ machine, chat, wt }: { machine: MachineId; chat: Con
       footer={own}
       notes={notes}
       worktree={entry.worktree}
+      edit={edit}
+      agent={agent}
       actions={mrUrl ? <OpenLink url={mrUrl} provider="gitlab" /> : undefined}
     />
   );

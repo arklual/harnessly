@@ -277,6 +277,7 @@
   opacity: 1;
 }
 .hx-rvapp__diff {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -453,9 +454,14 @@
 }
 /* The tree of the review screen, at home in the panel: no frame of its own, it scrolls with the panel. */
 .hx-rvapp__scroll .hx-review__tree {
+  /* In the panel the tree is a part of its column: never the sheet the change view lays over a narrow diff. */
+  position: static;
+  z-index: auto;
   flex: none;
+  width: auto;
   border: 0;
   background: transparent;
+  box-shadow: none;
 }
 .hx-rvapp__scroll .hx-review__progress {
   display: none;
@@ -868,4 +874,205 @@ button.hx-rvapp__thread:hover {
 .hx-rvmr__field .hx-rvnote__field {
   min-height: 0;
   resize: none;
+}
+
+/* ── the agent's suggestions, the person's own edits, the definition card (stage 4) ── */
+.hx-rvnote-line--agent {
+  background: color-mix(in oklab, var(--hx-success-soft) 70%, transparent);
+}
+.hx-rvagent {
+  border-style: dashed;
+}
+.hx-rvagent__code {
+  margin: 0;
+  padding: var(--hx-space-2) var(--hx-space-3);
+  overflow-x: auto;
+  border-radius: var(--hx-radius-sm);
+  background: var(--hx-success-soft);
+  color: var(--hx-fg-1);
+  font-family: var(--hx-font-mono);
+  font-size: var(--hx-text-xs);
+  line-height: 1.5;
+  white-space: pre;
+}
+.hx-rvagent-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hx-space-2);
+}
+.hx-rvagent-panel__note {
+  margin: 0;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-rvapp__since {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--hx-space-1);
+  min-height: 28px;
+  padding: 0 var(--hx-space-2);
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-radius-sm);
+  background: transparent;
+  color: var(--hx-fg-2);
+  font: inherit;
+  font-size: var(--hx-text-xs);
+  cursor: pointer;
+  transition: background var(--hx-dur-xs) var(--hx-ease-out);
+}
+.hx-rvapp__since:hover,
+.hx-rvapp__since[aria-pressed='true'] {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+}
+
+.hx-rvedit {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  animation: hx-rvnote-in var(--hx-dur-sm) var(--hx-ease-out);
+}
+.hx-rvedit__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--hx-space-2);
+  padding: var(--hx-space-2) var(--hx-space-3);
+  border-bottom: 1px solid var(--hx-border);
+  background: var(--hx-accent-soft);
+  font-size: var(--hx-text-sm);
+}
+.hx-rvedit__title {
+  color: var(--hx-fg-1);
+  font-weight: var(--hx-weight-medium);
+}
+.hx-rvedit__hint {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-rvedit__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.hx-rvedit__body > * {
+  flex: 1;
+  min-height: 0;
+}
+
+.hx-rvcommit {
+  width: 100%;
+  padding-bottom: var(--hx-space-2);
+  border-bottom: 1px solid var(--hx-border);
+}
+.hx-rvcommit__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hx-space-2);
+}
+.hx-rvcommit__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-2);
+  animation: hx-rvnote-in var(--hx-dur-sm) var(--hx-ease-out);
+  transition:
+    opacity var(--hx-dur-sm) var(--hx-ease-out),
+    transform var(--hx-dur-sm) var(--hx-ease-out);
+}
+.hx-rvcommit__form[data-state='closing'] {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.hx-rvdef {
+  position: absolute;
+  top: var(--hx-space-2);
+  right: var(--hx-space-3);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-1);
+  width: min(460px, calc(100% - var(--hx-space-6)));
+  max-height: 50%;
+  padding: var(--hx-space-2);
+  overflow: auto;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: var(--hx-radius-md);
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+  font-size: var(--hx-text-sm);
+  animation: hx-rvnote-in var(--hx-dur-sm) var(--hx-ease-out);
+  transition:
+    opacity var(--hx-dur-sm) var(--hx-ease-out),
+    transform var(--hx-dur-sm) var(--hx-ease-out);
+}
+.hx-rvdef[data-state='closing'] {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+.hx-rvdef__head {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-1);
+  color: var(--hx-fg-3);
+}
+.hx-rvdef__title {
+  flex: 1;
+  min-width: 0;
+}
+.hx-rvdef__title code,
+.hx-rvdef__code {
+  color: var(--hx-fg-1);
+  font-family: var(--hx-font-mono);
+}
+.hx-rvdef__note {
+  margin: 0;
+  padding: var(--hx-space-1) var(--hx-space-2);
+  color: var(--hx-fg-3);
+}
+.hx-rvdef__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hx-rvdef__row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: var(--hx-space-2);
+  border: 0;
+  border-radius: var(--hx-radius-sm);
+  background: transparent;
+  color: var(--hx-fg-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--hx-dur-xs) var(--hx-ease-out);
+}
+.hx-rvdef__row:hover:not(:disabled) {
+  background: var(--hx-bg-hover);
+}
+.hx-rvdef__where {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  overflow-wrap: anywhere;
+}
+.hx-rvdef__code {
+  overflow: hidden;
+  font-size: var(--hx-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-rvedit,
+  .hx-rvcommit__form,
+  .hx-rvdef {
+    animation: none;
+    transition: none;
+  }
 }

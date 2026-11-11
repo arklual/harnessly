@@ -15,8 +15,8 @@ export interface ILayerCard {
 export interface ILayerRange {
   from: number;
   to: number;
-  /** A kept remark's lines, or the ones being picked for a new one. */
-  kind: 'note' | 'pick';
+  /** A kept remark's lines, the ones being picked for a new one, or the lines an agent suggests about. */
+  kind: 'note' | 'pick' | 'agent';
 }
 
 export interface ILayerMarks {
@@ -68,7 +68,17 @@ class Slot extends WidgetType {
 const lineAt = (view: EditorView, line: number) =>
   view.state.doc.line(Math.max(1, Math.min(line, view.state.doc.lines)));
 
+/** Who puts marks on the layer: the person's remarks (or a merge request's discussions), and the agent's suggestions. */
+export const LAYER_OWNER = { main: 'main', agent: 'agent' } as const;
+export type TLayerOwner = (typeof LAYER_OWNER)[keyof typeof LAYER_OWNER];
+
+const joined = (all: readonly ILayerMarks[]): ILayerMarks => ({
+  cards: all.flatMap((m) => m.cards),
+  ranges: all.flatMap((m) => m.ranges),
+});
+
 export class NotesLayer {
+  private readonly owned = new Map<TLayerOwner, Record<TLineSide, ILayerMarks>>();
   private marks: Record<TLineSide, ILayerMarks> = { after: NO_MARKS, before: NO_MARKS };
   private readonly views = new Map<EditorView, TLineSide>();
   private slots: readonly ILayerSlot[] = [];
@@ -151,10 +161,13 @@ export class NotesLayer {
     return Decoration.set(decorations, true);
   }
 
-  /** Puts the marks of a side on its editors. */
-  set(side: TLineSide, marks: ILayerMarks): void {
-    this.marks = { ...this.marks, [side]: marks };
-    for (const [view, s] of this.views) if (s === side) view.dispatch({ effects: setMarks.of(marks) });
+  /** Puts one owner's marks of a side on its editors, beside the other owners'. */
+  set(side: TLineSide, marks: ILayerMarks, owner: TLayerOwner = LAYER_OWNER.main): void {
+    const mine = this.owned.get(owner) ?? { after: NO_MARKS, before: NO_MARKS };
+    this.owned.set(owner, { ...mine, [side]: marks });
+    const all = joined([...this.owned.values()].map((m) => m[side]));
+    this.marks = { ...this.marks, [side]: all };
+    for (const [view, s] of this.views) if (s === side) view.dispatch({ effects: setMarks.of(all) });
   }
 
   /** The text of the side's lines, to place remarks by (empty until an editor of the side is drawn). */
