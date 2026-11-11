@@ -424,6 +424,7 @@ const ChatView = ({
                           modelLabel={modelLabel}
                           onOpenFile={onOpenFile}
                           onOpenOutput={onOpenOutput}
+                          onReviewMr={(url) => goTo({ kind: ROUTE.review, url, chat: conv })}
                           onShareFile={(path) => setSharing({ path, open: true })}
                           shown={shown}
                           downloadUrl={(path, output) => downloadUrl(machine, path, output)}

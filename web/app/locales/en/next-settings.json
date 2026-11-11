@@ -303,6 +303,8 @@
   "next.settings.general.feed.doc.hint": "Repository documents: docs/, .knowledge/",
   "next.settings.general.feed.mr": "Merge requests",
   "next.settings.general.feed.mr.hint": "MRs and PRs the agent opened",
+  "next.settings.general.feed.mrDone": "Merge requests after a task",
+  "next.settings.general.feed.mrDone.hint": "When the agent is done, the chat's merge and pull requests under the answer, with review buttons",
   "next.settings.general.feed.stand": "Stands",
   "next.settings.general.feed.stand.hint": "Feature stands and dev servers the agent showed",
   "next.settings.general.feed.file": "Files",

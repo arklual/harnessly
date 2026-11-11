@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-11zc.mrDone.title": "The chat's merge requests under a finished task",
+  "next.whatsNew.2026-11-11zc.mrDone.text": "When the agent is done and the chat has merge or pull requests, a block with them comes under the answer: «Review» opens the change in the right pane, the button beside it in Code review on the whole screen. Turn it off in Settings → General → «Merge requests after a task».",
   "next.whatsNew.2026-11-11zb.reviewOwnGitlab.title": "Your own GitLab in one step",
   "next.whatsNew.2026-11-11zb.reviewOwnGitlab.text": "«Connect your own GitLab» in Code review opens Connections with your server already found: create a token by the ready link and paste it. The token gets the rights for replies and approvals, and everything in the review goes in your name. A connection set by the machine is marked read only.",
   "next.whatsNew.2026-11-11za.reviewFaster.title": "Code review opens faster",
