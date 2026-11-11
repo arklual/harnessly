@@ -758,6 +758,15 @@ func (h *Hub) Run(ctx context.Context) {
 	if h.Sites != nil {
 		safego.Go("sites", func() { h.Sites.Run(ctx) })
 	}
+	if raw := h.cfg.Switches; raw != "" {
+		if rows, err := switches.ParseSeeds(raw); err != nil {
+			h.log.Error("switches from HUB_SWITCHES", "err", err)
+		} else if n, err := h.Switches.Apply(ctx, rows); err != nil {
+			h.log.Error("switches from HUB_SWITCHES", "err", err)
+		} else {
+			h.log.Info("switches from HUB_SWITCHES", "stored", n)
+		}
+	}
 	if raw := h.cfg.EfficiencyMarkers; raw != "" {
 		if n, err := efficiency.ImportMarkers(ctx, h.db.S(), raw, time.Now()); err != nil {
 			h.log.Error("efficiency markers", "err", err)

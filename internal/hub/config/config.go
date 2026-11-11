@@ -325,6 +325,10 @@ type Config struct {
 	// the «Эффективность» screen draws over its charts: [{key?, at, kind, title, detail?}]. The hub stores them on every
 	// start; a marker with the same key is replaced, never doubled.
 	EfficiencyMarkers string
+	// Switches (HUB_SWITCHES, or the file HUB_SWITCHES_FILE) is a JSON array of rollout switch rows the hub writes on
+	// every start: [{feature, person?, machine?, enabled, note?}], empty person or machine meaning anyone. It lets the
+	// instance's repository turn a feature on pair by pair without an administrator's session.
+	Switches string
 	// LimitsEnforce (HUB_LIMITS_ENFORCE) is what the machines do with the limits (docs/hub/limits.md): off sends them
 	// nothing (the hub still shows the limits), warn makes a stop only a notice, stop stops new chats.
 	LimitsEnforce string
@@ -924,6 +928,12 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			bad("HUB_EFFICIENCY_MARKERS must be a JSON array")
 		}
 		c.EfficiencyMarkers = m
+	}
+	if m := get("HUB_SWITCHES"); m != "" {
+		if !json.Valid([]byte(m)) || !strings.HasPrefix(strings.TrimSpace(m), "[") {
+			bad("HUB_SWITCHES must be a JSON array")
+		}
+		c.Switches = m
 	}
 	if u := get("HUB_MR_SOURCE_GITLAB_URL"); u != "" {
 		pu, err := url.Parse(u)
