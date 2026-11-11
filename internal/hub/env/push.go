@@ -39,8 +39,12 @@ func MachineItems(w *world, spaceID, teamID, owner string, setup bool, ex Extra)
 		if e.GroupOff {
 			continue
 		}
+		src := json.RawMessage(e.Source)
+		if e.Kind == hubproto.EnvKindApp {
+			src = withInstall(src, w.install)
+		}
 		it := hubproto.EnvItem{ItemID: e.ID, Kind: e.Kind, Name: e.Name, Layer: e.Layer, Pinned: e.Pinned,
-			Source: hubproto.CanonicalJSON(json.RawMessage(e.Source))}
+			Source: hubproto.CanonicalJSON(src)}
 		if setup {
 			it.Order = order[e.ID]
 		} else if e.Kind == hubproto.EnvKindScript || e.Kind == hubproto.EnvKindAccess {
@@ -55,6 +59,42 @@ func MachineItems(w *world, spaceID, teamID, owner string, setup bool, ex Extra)
 		out = append(out, it)
 	}
 	hubproto.SortEnvItems(out)
+	return out
+}
+
+// InstallValues are the installation's values an app's package may name as ${install:<name>}: the addresses of the
+// optional services of the installation. A service without an address is absent, and its app stays «не настроено» on
+// the machines.
+func InstallValues(boardsURL, artifactsURL string) map[string]string {
+	out := map[string]string{}
+	if boardsURL != "" {
+		out["boardsUrl"] = boardsURL
+	}
+	if artifactsURL != "" {
+		out["artifactsUrl"] = artifactsURL
+	}
+	return out
+}
+
+// withInstall adds the installation's values to an app item's source as "install". Without values the source is as
+// the catalog has it, so an installation with no optional service sends the same list as before.
+func withInstall(src json.RawMessage, values map[string]string) json.RawMessage {
+	if len(values) == 0 {
+		return src
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(src, &obj); err != nil || obj == nil {
+		return src
+	}
+	raw, err := json.Marshal(values)
+	if err != nil {
+		return src
+	}
+	obj["install"] = raw
+	out, err := json.Marshal(obj)
+	if err != nil {
+		return src
+	}
 	return out
 }
 
@@ -91,6 +131,8 @@ type PushDeps struct {
 	Every time.Duration
 	// Recommended: the platform's group is in every organization (Deps.Recommended).
 	Recommended bool
+	// Install: the installation's values for the apps (Deps.Install).
+	Install map[string]string
 }
 
 // Pusher keeps the environment lists of the machines current: it computes each machine's list, sends env.set when the
@@ -117,6 +159,7 @@ type Pusher struct {
 	// setup is whether a machine, at its last hello, had the feature environment.setup; a machine absent has not said yet.
 	setup       map[string]bool
 	recommended bool
+	install     map[string]string
 	// extra: the kinds beyond the setup the machine does (environment.claude, environment.apps).
 	extra map[string]Extra
 	// newRuns are the times a machine started runs of its own, for the hourly bound.
@@ -126,7 +169,7 @@ type Pusher struct {
 
 // NewPusher starts the pusher.
 func NewPusher(d PushDeps) *Pusher {
-	p := &Pusher{recommended: d.Recommended, db: d.DB, reg: d.Reg, feat: d.Features, log: d.Log, now: d.Now, every: d.Every, pub: d.Publisher, kick: make(chan struct{}, 1), held: map[string]string{}, setup: map[string]bool{}, extra: map[string]Extra{}, newRuns: map[string][]time.Time{}}
+	p := &Pusher{recommended: d.Recommended, install: d.Install, db: d.DB, reg: d.Reg, feat: d.Features, log: d.Log, now: d.Now, every: d.Every, pub: d.Publisher, kick: make(chan struct{}, 1), held: map[string]string{}, setup: map[string]bool{}, extra: map[string]Extra{}, newRuns: map[string][]time.Time{}}
 	if p.log == nil {
 		p.log = slog.Default()
 	}
@@ -283,6 +326,7 @@ func (p *Pusher) world(ctx context.Context, st store.Store, spaceOrg string, wor
 		if w, err = loadWorld(ctx, st, o, p.recommended); err != nil {
 			return nil, err
 		}
+		w.install = p.install
 	}
 	worlds[spaceOrg] = w
 	return w, nil

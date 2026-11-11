@@ -189,7 +189,12 @@ func (r *Registry) ListAll() ([]Installed, error) {
 	if err != nil {
 		return nil, err
 	}
-	return r.mergeEnv(withTeam)
+	all, err := r.mergeEnv(withTeam)
+	if err != nil {
+		return nil, err
+	}
+	// An app that waits for an address of the installation is not there for the person yet.
+	return slices.DeleteFunc(all, Installed.Unconfigured), nil
 }
 
 // Get is one installed app.

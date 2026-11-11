@@ -356,7 +356,7 @@ func (p *Package) checkFiles() Problems {
 				for _, why := range connectionProblems(s) {
 					add(path, "%s", why)
 				}
-			case s.Command == "" && !strings.HasPrefix(s.URL, "https://"):
+			case s.Command == "" && !strings.HasPrefix(s.URL, "https://") && !installAt(s.URL, false):
 				add(path, "a remote server has an https:// url")
 			}
 			for _, why := range authProblems(s) {
@@ -378,7 +378,7 @@ func (p *Package) checkFiles() Problems {
 	}
 
 	for i, v := range m.Views {
-		if v.Entry == "" || strings.HasPrefix(v.Entry, "https://") {
+		if v.Entry == "" || strings.HasPrefix(v.Entry, "https://") || installAt(v.Entry, false) {
 			continue
 		}
 		field := fmt.Sprintf("views[%d].entry", i)

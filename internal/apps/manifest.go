@@ -551,6 +551,10 @@ func (m *Manifest) Check() Problems {
 		for field, hosts := range map[string][]string{"connect": n.Connect, "resources": n.Resources, "frames": n.Frames} {
 			for i, h := range hosts {
 				path := fmt.Sprintf("network.%s[%d]", field, i)
+				if field == "frames" && installAt(h, true) {
+					// The address of a service of the installation, put in when the app is installed.
+					continue
+				}
 				if h == "*" {
 					if strings.TrimSpace(n.Reason) == "" {
 						add(path, "* needs network.reason")
@@ -671,12 +675,12 @@ func (m *Manifest) Check() Problems {
 		views[v.ID] = true
 		if v.Entry == "" {
 			add(path+".entry", "is required: ui/<file>.html or https://… of the app's server")
-		} else if strings.HasPrefix(v.Entry, "https://") {
+		} else if strings.HasPrefix(v.Entry, "https://") || installAt(v.Entry, false) {
 			if m.Network == nil || !hostListed(m.Network.Frames, v.Entry) {
 				add(path+".entry", "the host of %q must be in network.frames", v.Entry)
 			}
 		}
-		if m.Trust == TrustDeclarative && strings.HasPrefix(v.Entry, "https://") {
+		if m.Trust == TrustDeclarative && (strings.HasPrefix(v.Entry, "https://") || installAt(v.Entry, false)) {
 			add(path+".entry", "a declarative app serves its views from the package")
 		}
 		if v.Height != "" {
