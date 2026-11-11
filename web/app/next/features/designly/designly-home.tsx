@@ -179,6 +179,8 @@ export interface IDesignlyHomeProps {
   kits?: IKitShelf;
   /** Moving projects with their kits as one file (HRN-1021); absent where the machine cannot. */
   pack?: IPackTransfer;
+  /** A quiet line over the cards: the library on screen is the hub's copy (HRN-1171); null when it is the machine's. */
+  notice?: string | null;
 }
 
 export interface IPackTransfer {
@@ -872,6 +874,7 @@ const DesignlyHome = ({
   compose,
   kits,
   pack,
+  notice = null,
 }: IDesignlyHomeProps) => {
   const [pinning, setPinning] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -1190,6 +1193,11 @@ const DesignlyHome = ({
           />
         )}
 
+        {!trashOpen && notice !== null && cards !== null && (
+          <p className="hx-dl__notice" role="status">
+            {notice}
+          </p>
+        )}
         {!trashOpen && cards === null && error !== null && (
           <LoadFailed
             size={LOAD_FAILED_SIZE.page}
