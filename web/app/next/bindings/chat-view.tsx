@@ -362,6 +362,7 @@ const ChatView = ({
                       <WorkflowRuns value={workflowRuns}>
                         <Feed
                           items={items}
+                          placeKey={conv}
                           onCopyChatLink={() => copyLink(chatUrl(conv))}
                           failed={notFound || wait.expired}
                           failedReason={notFound ? null : failedReason}

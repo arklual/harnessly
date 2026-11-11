@@ -56,6 +56,16 @@ import { CatchingUp, FeedLoading, FeedStart, OlderLoading } from '@/next/feature
 import { t } from '@/next/i18n';
 import { toast } from '@/next/ui/toast';
 import useFeedAnchor from '@/next/features/chat/use-feed-anchor';
+import {
+  AT_BOTTOM,
+  PLACE,
+  placeAmong,
+  placeOf,
+  rememberPlace,
+  scrollToPlace,
+  type IRowBox,
+  type TFeedPlace,
+} from '@/next/features/chat/feed-place';
 import '@/next/styles/ui.css';
 import '@/next/styles/chat.css';
 
@@ -71,6 +81,18 @@ const NEW_TAIL = 4;
 const REVEAL_MS = 1800;
 /** Turns drawn around the one revealed, when a long feed draws only a window. */
 const REVEAL_AROUND = 3;
+/** Pages of older turns asked at most to reach the row the reader left the chat at. */
+const PLACE_PAGES = 20;
+
+type TRowPlace = Extract<TFeedPlace, { k: typeof PLACE.at }>;
+
+/** The drawn rows from the top, measured one by one as they are read: the place is found without measuring the rest. */
+function* rowBoxes(scroller: HTMLElement): Generator<IRowBox> {
+  for (const row of scroller.querySelectorAll<HTMLElement>('.hx-turnwrap[data-key]')) {
+    const box = row.getBoundingClientRect();
+    yield { key: row.dataset.key ?? '', top: box.top, bottom: box.bottom };
+  }
+}
 
 /** Measured heights of drawn turns, by key: what the spacers of a windowed feed are made of. */
 class HeightCache {
@@ -110,6 +132,11 @@ export interface IFeedProps extends THandlers {
   /** The last page of older turns did not come: the top says why and offers to try again, nothing asks it by scroll. */
   olderFailed?: string | null;
   onLoadOlder: () => void;
+  /**
+   * The chat whose place the feed keeps: going to another chat and back opens the feed where the reader left it (the
+   * bottom when they were there). None: the feed opens at the bottom.
+   */
+  placeKey?: string;
   /**
    * A message a search result points at: the feed brings its turn into view (loading older turns until it is there)
    * and shows it for a moment, then says it is served. A turn that is not in the chat any more is given up on.
@@ -368,6 +395,34 @@ const Feed = (props: IFeedProps) => {
 
   const noteAnchor = useFeedAnchor(scrollerRef, atBottom);
 
+  // The place the reader left this chat at, to go back to when the feed opens; null once it is reached or given up.
+  // A search result that points at a message wins over it.
+  const [leftAt] = useState<TRowPlace | null>(() => {
+    if (!props.placeKey || props.reveal) return null;
+    const place = placeOf(props.placeKey);
+    return place.k === PLACE.at ? place : null;
+  });
+  const goingBack = useRef<TRowPlace | null>(leftAt);
+  const placePages = useRef(0);
+  const placeFrame = useRef(0);
+
+  /** Notes where the reader stands, after the frame's layout: the bottom, or the row at the top edge. */
+  const notePlace = useCallback(() => {
+    if (!latest.current.placeKey || goingBack.current) return;
+    cancelAnimationFrame(placeFrame.current);
+    placeFrame.current = requestAnimationFrame(() => {
+      const scroller = scrollerRef.current;
+      const chat = latest.current.placeKey;
+      if (!scroller || !chat || goingBack.current) return;
+      if (atBottom.current) {
+        rememberPlace(chat, AT_BOTTOM);
+        return;
+      }
+      const place = placeAmong(rowBoxes(scroller), scroller.getBoundingClientRect().top);
+      if (place) rememberPlace(chat, place);
+    });
+  }, []);
+
   // A message a search result pointed at: the turn it is in is drawn (the window moves to it) and brought into view;
   // the older turns are loaded until it is there.
   const { reveal = null, onRevealed, hasOlder: moreOlder, onLoadOlder: loadOlder } = props;
@@ -413,7 +468,8 @@ const Feed = (props: IFeedProps) => {
     frame.current = requestAnimationFrame(() => {
       const scroller = scrollerRef.current;
       const list = (latest.current.items ?? []).map((item) => item.key);
-      if (!scroller || list.length < VIRTUAL_FROM) return;
+      // On the way back to the reader's place the window is the place's, not the bottom's the feed opened at.
+      if (!scroller || list.length < VIRTUAL_FROM || goingBack.current) return;
       const next = feedWindow(list, heights.view(), scroller.scrollTop, scroller.clientHeight);
       const nextRange: IKeyWindow = {
         startKey: list[next.start],
@@ -557,6 +613,46 @@ const Feed = (props: IFeedProps) => {
     lastScrollHeight.current = scroller.scrollHeight;
   }, [items, keys, stick, rewindow]);
 
+  // Back to where the reader left the chat: the row they had at the top edge stands there again, as far under it as it
+  // was. The feed opened at the bottom above; when the row is not drawn yet the window moves to it first.
+  useLayoutEffect(() => {
+    const place = goingBack.current;
+    const scroller = scrollerRef.current;
+    if (!place || !scroller || items === null) return;
+    const at = keys.indexOf(place.key);
+    if (at < 0) return;
+    if (virtual && (at < win.start || at >= win.end)) {
+      setRange({
+        startKey: keys[Math.max(0, at - REVEAL_AROUND)],
+        endKey: keys[Math.min(keys.length - 1, at + REVEAL_AROUND)],
+      });
+      return;
+    }
+    const row = scroller.querySelector<HTMLElement>(`.hx-turnwrap[data-key="${CSS.escape(place.key)}"]`);
+    if (!row) return;
+    goingBack.current = null;
+    atBottom.current = false;
+    setAway(true);
+    scroller.scrollTop += scrollToPlace(place, row.getBoundingClientRect().top, scroller.getBoundingClientRect().top);
+    lastTop.current = scroller.scrollTop;
+    lastScrollHeight.current = scroller.scrollHeight;
+    noteAnchor();
+  }, [items, keys, range, virtual, win.start, win.end, noteAnchor]);
+
+  // The row is older than the turns loaded: older pages come until it is there. A row that is not in the chat any more
+  // (rewound, cut) is given up on, and the feed stays at the bottom.
+  useEffect(() => {
+    const place = goingBack.current;
+    if (!place || items === null || keys.includes(place.key) || loadingOlder) return;
+    if (moreOlder && olderError === null && placePages.current < PLACE_PAGES) {
+      placePages.current += 1;
+      loadOlder();
+      return;
+    }
+    goingBack.current = null;
+    notePlace();
+  }, [items, keys, loadingOlder, moreOlder, olderError, loadOlder, notePlace]);
+
   // The first page holds only the newest turns: a feed that does not reach OLDER_AHEAD_PX above the viewport never
   // scrolls there, so older turns are asked without a scroll, page after page, until it does or there are none.
   const olderFailed = props.olderFailed ?? null;
@@ -583,6 +679,7 @@ const Feed = (props: IFeedProps) => {
     }
     lastScrollHeight.current = scroller.scrollHeight;
     noteAnchor();
+    notePlace();
     const current = latest.current;
     if (
       scroller.scrollTop < OLDER_AHEAD_PX &&
@@ -593,7 +690,7 @@ const Feed = (props: IFeedProps) => {
     )
       current.onLoadOlder();
     rewindow();
-  }, [rewindow, noteAnchor]);
+  }, [rewindow, noteAnchor, notePlace]);
 
   const toNew = () => {
     const scroller = scrollerRef.current;
