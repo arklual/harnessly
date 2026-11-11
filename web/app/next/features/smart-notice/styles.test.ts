@@ -72,4 +72,76 @@ describe('the smart notice stylesheet', () => {
     expect(reduced).toMatch(/\.hx-sn\[data-rise\] \.hx-sn__tint\s*\{\s*animation: none/);
     expect(reduced).toMatch(/\.hx-sn__tint\s*\{\s*transition: none/);
   });
+
+  it('is the black card in the light theme and a light one in the dark theme, through the --hx-toast-* tokens', () => {
+    expect(own).toMatch(/\.hx-sn\s*\{\s*--sn-bg: var\(--hx-toast-bg\)/);
+    // Nothing is drawn white or black past the tokens.
+    expect(own).not.toMatch(/rgba\(255, 255, 255/);
+    const light = tokenBlock(':root {\n  --hx-toast-bg');
+    expect(light['--hx-toast-bg']).toBe('#000');
+    expect(light['--hx-toast-fg']).toBe('#fff');
+  });
+
+  it('reads well on the light card of the dark theme: words 4.5:1 and more, the faint ones too', () => {
+    const dark = tokenBlock("html[data-theme='dark'],\n.hx-look[data-mode='dark'] {\n  --hx-toast-bg");
+    const bg = rgbOf(dark['--hx-toast-bg']);
+    expect(luminance(bg)).toBeGreaterThan(0.8);
+    for (const name of [
+      '--hx-toast-fg',
+      '--hx-toast-fg2',
+      '--hx-toast-fg3',
+      '--hx-toast-warn',
+      '--hx-toast-error',
+    ])
+      expect(contrast(over(dark[name], bg), bg), name).toBeGreaterThanOrEqual(4.5);
+    // A button: the card's words on its fill, the danger's ink on the danger.
+    const fill = over(dark['--hx-toast-fill2'], bg);
+    expect(contrast(over(dark['--hx-toast-fg'], fill), fill)).toBeGreaterThanOrEqual(4.5);
+    const danger = rgbOf(dark['--hx-toast-danger']);
+    expect(contrast(rgbOf(dark['--hx-toast-danger-ink']), danger)).toBeGreaterThanOrEqual(4.5);
+  });
 });
+
+const tokens = readFileSync(fileURLToPath(new URL('../../styles/tokens.css', import.meta.url)), 'utf8');
+
+/** The custom properties of the block that starts with `head`. */
+function tokenBlock(head: string): Record<string, string> {
+  const at = tokens.indexOf(head);
+  expect(at).toBeGreaterThanOrEqual(0);
+  const body = tokens.slice(at, tokens.indexOf('}', at));
+  return Object.fromEntries(
+    [...body.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]),
+  );
+}
+
+type TRgba = [number, number, number, number];
+
+function rgbOf(value: string): TRgba {
+  const hex = value.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1];
+  if (hex) {
+    const full = hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex;
+    return [0, 2, 4].map((i) => Number.parseInt(full.slice(i, i + 2), 16)).concat(1) as TRgba;
+  }
+  const rgba = value.match(/^rgba\((\d+), (\d+), (\d+), ([0-9.]+)\)$/);
+  if (!rgba) throw new Error(`not a colour: ${value}`);
+  return [Number(rgba[1]), Number(rgba[2]), Number(rgba[3]), Number(rgba[4])];
+}
+
+/** `value` laid over the opaque `base`. */
+function over(value: string, base: TRgba): TRgba {
+  const [r, g, b, a] = rgbOf(value);
+  return [r * a + base[0] * (1 - a), g * a + base[1] * (1 - a), b * a + base[2] * (1 - a), 1];
+}
+
+function luminance([r, g, b]: TRgba): number {
+  const lin = (c: number) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function contrast(a: TRgba, b: TRgba): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
