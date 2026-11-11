@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-11u.kitFromPackage.title": "A UI kit from a library in one command",
+  "next.whatsNew.2026-11-11u.kitFromPackage.text": "`harnessly design kit add npm:<package>` or `shadcn:ui` makes a Sinopia kit from a ready React library: its components, their props, colours and cards. `kit update` brings the kit to a new version of the library, shows what changed and keeps what was written by hand.",
   "next.whatsNew.2026-11-11t.reviewScreen.title": "A new view of changes",
   "next.whatsNew.2026-11-11t.reviewScreen.text": "A file tree with «viewed» marks, a side-by-side or unified diff with highlighting, F7 to the next change, a merge request header with its pipeline and approvals, and a full-screen mode.",
   "next.whatsNew.2026-11-11t.chatWork.title": "«Changes» sees all of a chat's work",

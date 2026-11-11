@@ -212,7 +212,8 @@ The kit screen's live preview (`/kitv/<id>/<version>/<theme>/_play.dc.html?c=<Co
 
 A compound component's sample is where its parts get their picture: Dialog's sample opens it with `DialogHeader`,
 `DialogBody`, `DialogFooter` inside. A component that cannot draw outside an application (it needs a router, a
-network, a real chart engine's config) gets no sample; the check warns, and the README says why.
+network, a real chart engine's config) gets no sample; the check warns, the README says why, and the render (`kit render`,
+`check --render`) passes over a component with neither a sample nor variants.
 
 ### `assetGroups`: icons, logos, pictures
 
@@ -423,17 +424,37 @@ bases deep and has no loop. `kit render` draws the child with its bases when the
 
 ### A library kit
 
-1. **Inventory** the package: exports, families, the CSS that defines its tokens, fonts, icons. Everything ends up in
-   the kit or in the README's «not in the kit» with a reason.
-2. `harnessly design kit init <folder> --source library`, then a build script in the package's repository
-   (`npm run build:kit`) that writes the folder: the bundle, `tokens.json` + `tokens.css`, `design-system.json` from
-   the TypeScript types (react-docgen-typescript or the compiler API) and hand-written samples, cards from the
-   package's docs.
-3. Compound components: the parent's sample holds its parts as elements; each part says `"part": "<Parent>"`.
-   Providers say `"part": "provider"`.
-4. Templates: four to six whole pages as boards.
-5. `harnessly design kit check <folder> --render` until clean, then `harnessly design kit render <folder> --shots` as
-   the build's last step. The package's CI runs the build on a release tag, so a kit version equals a package version.
+One command makes the kit from the package, the same command (or `kit update`) brings it to a new version:
+
+```sh
+harnessly design kit add npm:@acme/ui@1.4.0 ./acme-ui [--root ThemeProvider] [--css @acme/ui/theme.css] [--registry URL]
+harnessly design kit add shadcn:ui ./shadcn-ui                 # shadcn/ui; shadcn:<folder or address> for another registry
+harnessly design kit update ./acme-ui --version 1.5.0          # the newest when --version is not given
+```
+
+| Step | What `kit add` does |
+| --- | --- |
+| Install | `npm install` of the package (plus React 18.3.1 and TypeScript for reading the types) into a build folder in the user cache, with the registry and token of the `.npmrc` in the folder the command runs in (or `--registry`); `--from DIR` takes a folder that already has `node_modules` and installs nothing. A peer dependency npm left out is installed when the bundle needs it. A shadcn registry: every `registry:ui` item and what it names, from the address or a folder (a mirror in a closed network) |
+| Bundle | esbuild: every export into `window.<Namespace>`, `react`, `react-dom`, `react/jsx-runtime` and React 19's compiler runtime mapped to the page's React 18; the package's stylesheets (its `style` field and the `.css` of its `exports`, or `--css`) with fonts and pictures inlined, in `@layer kit-<id>`. A shadcn kit: Tailwind compiles the classes the components use, with the registry's style, into `bundle.css`; the kit gets a `Root` (light and dark) |
+| Props | TypeScript reads each exported component's props: enums from string unions, booleans, nodes, functions, the doc comments as descriptions. The attributes React's own types add (`className`, `onClick`, `aria-*`) are left out; `children` stays where the component takes it |
+| Parts | a `…Provider` is a provider; in a file declaring several components, the ones named after another (`CardHeader` after `Card`) are its parts |
+| Tokens | the CSS variables of the package's stylesheets (shadcn: of the registry's colours) under `:root`, `[data-theme]`, `.dark`: `tokens.json` + `tokens.css` (see «Other formats», CSS) |
+| Index and cards | `kit.version` = the package's version, `kit.package`, `code` `{import, export}` for every component, a first sample (a value for every required prop; a parent holds its parts), variants from a `variant` prop, a card each (description, Props, Example, In code), `todo` with what a person writes, README.md with «Not in the kit» and Consuming |
+| Draw | every component in headless Chrome (`--no-render` skips it): one that throws or draws nothing alone loses its sample, says why in its `todo`, and is listed in the README under «Not in the kit»; the check and `--render` then pass over it |
+
+The run ends with the report: components, parts, providers, tokens; on an update what changed (`+` a component, `-` a
+component, `~` its props: `+size, -tone, ~variant: enum(a|b) → enum(a|b|c)`); **what it could not read** (no types, no
+stylesheet, no variables, items a registry lacks) and what a person writes; then the check.
+
+**What a later run keeps.** The bundle, `tokens.css`, the kit record, every component's `props` and `code`, the cards'
+`Props` and `In code` sections and the README from «Not in the kit» on are rebuilt each time. Everything else is the
+person's and stays: descriptions and prop descriptions, keywords, samples and variants (a prop that is gone is taken out
+of them, a new required one gets a value — both reported), status, presets, the rest of each card, the README above
+«Not in the kit», a token's usage. A component gone from the package leaves the index; its card stays and is reported.
+The same version twice writes the same files. `_harnessly/kit-source.json` records the source `kit update` builds from.
+
+After the command: write what each component's `todo` says (what it is for, «When to use», «When not to use»), better
+samples, `keywords`; four to six templates; `harnessly design kit render <folder> --shots`; `check --render` until clean.
 
 ### A draft kit
 
@@ -453,7 +474,7 @@ harnessly design kit render <folder> [--only Button,Card] [--shots] [--json]
 ```
 
 `check` reads the folder the way the kit screen and install do. `--render` (and `render`) draws every component that is
-not a part or a provider, and every layout, through the kit screen's own pages, and reports script errors, failed
+not a part or a provider and has a sample or variants, and every layout, through the kit screen's own pages, and reports script errors, failed
 requests and pictures with nothing visible. Errors exit 1: do not pack. Each problem names its rule:
 
 | Rule | Level | What it wants |
@@ -647,7 +668,8 @@ page must have `code` in the kit's index, or the page cannot import it.
 
 - Projects do not yet record their kits (`meta.kits` is kept but not read): a board names the kit's files itself
   (HRN-407).
-- No command draws a project's board on a kit outside Sinopia. A package's CSS variables become `tokens.json` with
-  `kit convert --from css` (see "Other formats"); a library kit's build still resolves the values it reads in a browser
-  (HRN-967).
+- No command draws a project's board on a kit outside Sinopia.
+- `kit add` reads token values as the stylesheet writes them: a variable defined by `calc()` or `color-mix()` of others
+  is left out, not resolved in a browser. Packages styled by CSS-in-JS have no variables to read (their theme object is
+  not read yet), and Angular packages are not built.
 - No `harnessly design code` (board → TSX) yet.
