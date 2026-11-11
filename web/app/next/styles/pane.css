@@ -1977,15 +1977,17 @@ input.hx-tbrowser__url:focus {
   width: 100%;
 }
 
-/* While the width slides (use-pane-motion.ts) what is inside keeps the wider of the two widths and the pane's edge
-   clips it. The pane has no frame of its own: its tone is all that sets it apart from the window. */
+/* «Во всю ширину» and back (use-pane-motion.ts): the pane keeps the wider of the two boxes, in the pane's tone, and its
+   left edge slides by clip-path; what is inside is laid out at the new width, at the right, where it stays. */
 .hx-pane[data-resizing] {
-  overflow: clip;
   border-radius: 16px;
+  background: var(--hx-bg-pane);
+  will-change: clip-path;
 }
 .hx-pane[data-resizing] > .hx-browser {
   flex: none;
   width: var(--hx-inner-w);
+  margin-left: auto;
 }
 
 /* The header's buttons that move into the strip are as big as its own. */
