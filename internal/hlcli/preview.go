@@ -13,7 +13,7 @@ import (
 
 // harnessly preview: the DevTools record of the page open in the pane's browser (the runtime's /api/cli/preview routes):
 // its requests and console, the dev server's errors, and the throttling, blocking and cache the person watches too.
-// The old runtime's CLI had the same commands under `ticksly preview` (HRN-978): agents and their instructions use them.
+// The old runtime's CLI had the same commands under `preview` (HRN-978): agents and their instructions use them.
 
 var previewThrottles = []string{"none", "fast-4g", "slow-4g", "3g", "offline"}
 

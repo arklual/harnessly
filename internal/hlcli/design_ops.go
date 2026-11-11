@@ -9,7 +9,7 @@ import (
 )
 
 // harnessly design list|state|logs|panel|claim|release|who|history|restore: the shared design library from an agent's
-// shell (HRN-978: the old runtime's `ticksly design …`). The routes are the runtime's /api/cli/design, /claims and /history.
+// shell (HRN-978: the old runtime's CLI had `design …`). The routes are the runtime's /api/cli/design, /claims and /history.
 
 const designOpsHelp = `harnessly design list                          Designs, their folders and the rules file
 harnessly design state ID                      What the person's preview shows now: board, panel, property values
