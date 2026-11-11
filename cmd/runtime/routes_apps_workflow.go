@@ -7,11 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/design"
+	"github.com/ly-solutions/harnessly/internal/push"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
 )
 
@@ -135,6 +138,9 @@ func appWorkflowRoute(d deps, reg *apps.Registry, storage *apps.Storage, views *
 		if err != nil {
 			return workflowRefused(err)
 		}
+		if move != nil && len(rec.Journal) > 0 {
+			rec = workflowDecided(d, lib, storage, w, sess.App, sess.Document, person, rec)
+		}
 		// The chat the view is in works on this document: its agent is told the status and its rules by status hold.
 		if cur := rec.Current(); sess.Conversation != "" {
 			if _, err := reg.NoteChatStatus(sess.Conversation, apps.ChatDocStatus{App: sess.App, Doc: sess.Document,
@@ -142,7 +148,11 @@ func appWorkflowRoute(d deps, reg *apps.Registry, storage *apps.Storage, views *
 				agent.Log("warn", "apps: workflow: the chat's status: "+err.Error())
 			}
 		}
-		return http.StatusOK, w.State(rec, role)
+		state := w.State(rec, role)
+		for i, e := range state.Journal {
+			state.Journal[i].Link = lib.VersionLink(sess.Document, e.Rev)
+		}
+		return http.StatusOK, state
 	}
 	return func(rw http.ResponseWriter, r *http.Request) {
 		if sameorigin.Refuse(rw, r) {
@@ -164,4 +174,60 @@ func appWorkflowRoute(d deps, reg *apps.Registry, storage *apps.Storage, views *
 		status, out := handle(design.WithPerson(r.Context(), designAPI(d).PersonOf(r)), b)
 		secretJSON(rw, status, out)
 	}
+}
+
+// workflowDecided follows a move: the project as it was decided on is kept as a named version of Sinopia's history
+// ("v2 · На ревью"), its point goes into the move's journal entry, so the decision links to what was decided on, and
+// the machine's owner is told by a push when another person of the project made the move. Neither failing undoes the
+// move: it is logged.
+func workflowDecided(d deps, lib *design.Library, storage *apps.Storage, w *apps.Workflow, app, doc, person string,
+	rec apps.WorkflowRecord) apps.WorkflowRecord {
+	last := rec.Journal[len(rec.Journal)-1]
+	to, _ := w.Status(last.To)
+	from, _ := w.Status(last.From)
+	who, err := lib.IdentityOf(person)
+	if err != nil {
+		agent.Log("warn", "apps: workflow: who moved: "+err.Error())
+	}
+	name := "v" + strconv.Itoa(last.Version) + " · " + to.Title
+	if v, err := lib.SaveProjectVersion(doc, name, who.Person); err != nil {
+		agent.Log("warn", "apps: workflow: the decided version: "+err.Error())
+	} else if _, err := storage.HostUpdate(app, apps.ScopeDoc, doc, apps.WorkflowKey, func(old json.RawMessage) (json.RawMessage, error) {
+		r, err := apps.ParseWorkflowRecord(old)
+		if err != nil || !r.MarkRev(last.At, last.Version, v.ID) {
+			return nil, nil
+		}
+		rec = r
+		return json.Marshal(r)
+	}); err != nil {
+		agent.Log("warn", "apps: workflow: the decided version in the journal: "+err.Error())
+	}
+	own, err := lib.Identity()
+	if err != nil || who.PersonID == "" || who.PersonID == own.PersonID {
+		return rec
+	}
+	h := hookConfigFromEnv(d.ConfigFile)
+	if h.PushSubject == "" || h.PushTagPrefix == "" {
+		return rec
+	}
+	title := doc
+	if a := lib.ReadArtifact(doc); a != nil && a.Title != "" {
+		title = a.Title
+	}
+	sender := newSharedPusher(d.DataDir, h)
+	body := who.Person + ": «" + from.Title + "» → «" + to.Title + "», v" + strconv.Itoa(last.Version)
+	if last.Note != "" {
+		body += ". " + last.Note
+	}
+	msg := push.Message{Kind: "design", Title: push.Clip(title, 90), Body: push.Clip(body, 180), ConversationTitle: title,
+		Detail: push.Clip(body, 180), Tag: sender.TagPrefix() + "workflow-" + doc, At: time.Now().UnixMilli(),
+		URL: "/designly/doc/" + url.PathEscape(doc)}
+	go func() {
+		for _, sub := range push.SelectTargets(sender.Store.Subscriptions(), sender.Store.Visible()) {
+			if st, _ := sender.Send(sub, msg); st == http.StatusGone || st == http.StatusNotFound {
+				_ = sender.Store.Remove(sub.Endpoint)
+			}
+		}
+	}()
+	return rec
 }

@@ -249,3 +249,24 @@ func validManifest() *Manifest {
 	return &Manifest{ID: "acme.proto", Name: "Прототип", Description: "Прототип мобильного экрана", Version: "1.0.0",
 		Harnessly: ">=0.17", Trust: TrustSandboxed, Targets: []string{"chat"}}
 }
+
+func TestWorkflowDecisionKeepsItsVersion(t *testing.T) {
+	w := prototypeWorkflow()
+	now := time.UnixMilli(1_000)
+	var r WorkflowRecord
+	w.Follow(&r, "h1", now)
+	if err := w.Move(&r, "review", "Анна", "edit", 1, "h1", "", now); err != nil {
+		t.Fatal(err)
+	}
+	if !r.MarkRev(now.UnixMilli(), 1, "abc123") {
+		t.Fatal("the move's entry was not found")
+	}
+	if r.MarkRev(now.UnixMilli(), 1, "def456") {
+		t.Fatal("an entry's version was replaced")
+	}
+	st := w.State(r, "edit")
+	st.Journal[len(st.Journal)-1].Link = "/a/doc/r/abc123/page.html"
+	if got := r.Journal[len(r.Journal)-1]; got.Rev != "abc123" || got.Link != "" {
+		t.Fatalf("kept entry: %+v", got)
+	}
+}

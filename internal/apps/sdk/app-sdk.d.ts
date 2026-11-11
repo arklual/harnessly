@@ -90,7 +90,7 @@ export interface WorkflowState {
   moves: { to: string; title: string; role: 'view' | 'comment' | 'edit' | 'manage' | 'owner'; allowed: boolean }[];
   /** The person's role in the project. */
   role: '' | 'view' | 'comment' | 'edit' | 'manage' | 'owner';
-  journal: { at: number; who?: string; from?: string; to: string; version: number; hash: string; note?: string }[];
+  journal: { at: number; who?: string; from?: string; to: string; version: number; hash: string; note?: string; /** The project's named version the move was made on; `link` opens it read only. */ rev?: string; link?: string }[];
   versions: { n: number; hash: string; status: string }[];
 }
 

@@ -194,6 +194,11 @@ journal, and checks who makes each move: the app only draws them.
   says whether this person's role makes it (`allowed`). `hl.workflow.move(to, {version, hash, note})` makes one: name the
   version the person saw, and a document changed since is refused as `conflict` (read again). A move the role does not
   allow is `permission_denied`. Draw one action from `moves`, and keep the button busy while it runs.
+- **The decision and its version.** Every move keeps the project as it was decided on as a named version of Sinopia's
+  history («v2 · На ревью», in the editor's «Версии»): the move's journal entry carries it as `rev`, and `link` opens it
+  read only. Who may make a move is the transition's `role`, checked by the host.
+- **Notifications.** When a person of the project other than the machine's owner makes a move, the owner's devices get a
+  push («Анна: «Черновик» → «На ревью», v2») that opens the document.
 - **The agent.** The chat the view is in works on that document: its agent is told the status and version at its next
   turn, and `agent.tools.when` adds rules that hold only in those statuses (with no document known, none of them holds).
   A chat that works on several documents of the app keeps each one's status, and the strictest word among them decides.

@@ -114,7 +114,7 @@ in the pages above.
 | `hl.flow.*`, `hl.data.*` | Removed from the SDK: a call rejects with `invalid_params` |
 | `hl.sinopia.render()` | `host_unavailable` |
 | A tab of the app pinned in the pane beside its document | A view with `pinned: true` on `sinopia.<type>` of a type made of a site ([04](04-sinopia.md#a-document-type-made-of-a-sinopia-site)) |
-| A link to the decision on a version, notifications of a move | Not built: read the journal from `hl.workflow.get()` |
+| A link to the decision on a version, notifications of a move | `journal[].rev` and `link` of `hl.workflow.get()`, a push to the machine's owner ([04](04-sinopia.md#statuses-of-a-document)); not to people on other machines |
 | Permission `users.read` | Accepted, no call needs it |
 | A server process run by the host | Does not exist. See [Backend](03-backend.md) |
 | Apps in Codex chats | Refused (`unsupported`). A Codex agent can still write and check an app |

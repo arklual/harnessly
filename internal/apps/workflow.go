@@ -181,6 +181,10 @@ type WorkflowEntry struct {
 	Version int    `json:"version"`
 	Hash    string `json:"hash"`
 	Note    string `json:"note,omitempty"`
+	// Rev is the project's named version the move was made on (Sinopia's history): the decision is on that point.
+	Rev string `json:"rev,omitempty"`
+	// Link opens Rev read only; it is filled in what a view reads, never kept.
+	Link string `json:"link,omitempty"`
 }
 
 // Errors of a move. ErrWorkflowStale: the version the move names is not the current one any more.
@@ -316,10 +320,25 @@ type WorkflowState struct {
 func (w *Workflow) State(r WorkflowRecord, role string) WorkflowState {
 	cur := r.Current()
 	st, _ := w.status(cur.Status)
-	journal := r.Journal
-	if journal == nil {
-		journal = []WorkflowEntry{}
-	}
+	journal := append([]WorkflowEntry{}, r.Journal...)
 	return WorkflowState{Version: cur.N, Hash: cur.Hash, Status: st, Statuses: w.Statuses,
 		Moves: w.Moves(cur.Status, role), Role: role, Journal: journal, Versions: r.Versions}
 }
+
+// MarkRev puts the named version a move was made on in its journal entry (the one at at, of that version); it says
+// whether there was one.
+func (r *WorkflowRecord) MarkRev(at int64, version int, rev string) bool {
+	for i := len(r.Journal) - 1; i >= 0; i-- {
+		if e := &r.Journal[i]; e.At == at && e.Version == version && e.From != "" {
+			if e.Rev != "" {
+				return false
+			}
+			e.Rev = rev
+			return true
+		}
+	}
+	return false
+}
+
+// Status is a status of the workflow by id.
+func (w *Workflow) Status(id string) (WorkflowStatus, bool) { return w.status(id) }
