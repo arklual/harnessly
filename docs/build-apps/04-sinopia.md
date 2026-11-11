@@ -169,6 +169,7 @@ journal, and checks who makes each move: the app only draws them.
   allow is `permission_denied`. Draw one action from `moves`, and keep the button busy while it runs.
 - **The agent.** The chat the view is in works on that document: its agent is told the status and version at its next
   turn, and `agent.tools.when` adds rules that hold only in those statuses (with no document known, none of them holds).
+  A chat that works on several documents of the app keeps each one's status, and the strictest word among them decides.
   The guard reads the status from the launch's own folder, which the agent cannot write. Claude's built-in rules never
   carry them: they are the guard's.
 - Under a hub the status lives with the document's storage, in the hub: the same on every machine of the space.

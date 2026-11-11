@@ -762,7 +762,7 @@ func (c *cli) appGuard(policyPath string, codexInput bool) error {
 
 // chatStatus is the status of the chat's documents by app, from the launch's folder (the folder of its token file),
 // which the agent cannot write: the rules of agent.tools.when hold by it. None when the launch has no such folder.
-func (c *cli) chatStatus() map[string]string {
+func (c *cli) chatStatus() map[string][]string {
 	tokenFile := strings.TrimSpace(c.env.Getenv("HARNESSLY_CLI_TOKEN_FILE"))
 	if tokenFile == "" {
 		return nil

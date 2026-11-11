@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -159,20 +160,25 @@ func TestToolRulesByStatus(t *testing.T) {
 	if v := Decide([]*Manifest{m}, edit); v.Decision != DecideAllow {
 		t.Fatalf("no document known: the rules by status do not hold: %+v", v)
 	}
-	edit.Status = map[string]string{"acme.proto": "draft"}
+	edit.Status = map[string][]string{"acme.proto": {"draft"}}
 	if v := Decide([]*Manifest{m}, edit); v.Decision != DecideAllow {
 		t.Fatalf("a draft is edited: %+v", v)
 	}
-	edit.Status = map[string]string{"acme.proto": "approved"}
+	edit.Status = map[string][]string{"acme.proto": {"approved"}}
 	if v := Decide([]*Manifest{m}, edit); v.Decision != DecideDeny || v.Rule != "Edit" {
 		t.Fatalf("an approved version is not edited: %+v", v)
 	}
-	push := Call{Tool: "Bash", Input: map[string]any{"command": "git push origin main"}, Status: map[string]string{"acme.proto": "dev"}}
+	push := Call{Tool: "Bash", Input: map[string]any{"command": "git push origin main"}, Status: map[string][]string{"acme.proto": {"dev"}}}
 	if v := Decide([]*Manifest{m}, push); v.Decision != DecideConfirm {
 		t.Fatalf("a push in development waits for the person: %+v", v)
 	}
+	// Two documents of the app in the chat: a draft does not lift the rules of the approved one.
+	edit.Status = map[string][]string{"acme.proto": {"draft", "approved"}}
+	if v := Decide([]*Manifest{m}, edit); v.Decision != DecideDeny {
+		t.Fatalf("the strictest status decides: %+v", v)
+	}
 	// The snapshot's status (read by the guard beside the launch) decides a call that names none.
-	snap := Snapshot{Apps: []SnapshotApp{{ID: "acme.proto", Name: "Прототип", Tools: m.Agent.Tools}}, Status: map[string]string{"acme.proto": "review"}}
+	snap := Snapshot{Apps: []SnapshotApp{{ID: "acme.proto", Name: "Прототип", Tools: m.Agent.Tools}}, Status: map[string][]string{"acme.proto": {"review"}}}
 	if v, _ := snap.Decide(Call{Tool: "Edit", Input: map[string]any{"file_path": "/w/a.html"}, Cwd: "/w"}); v.Decision != DecideDeny {
 		t.Fatalf("the snapshot's status: %+v", v)
 	}
@@ -200,28 +206,38 @@ func TestChatStatusReachesTheChatsLaunches(t *testing.T) {
 	if err := writeGrant(filepath.Join(launch, "bbbb"), []string{"acme.proto"}, "tab-2"); err != nil {
 		t.Fatal(err)
 	}
-	s := ChatDocStatus{Doc: "d1", Version: 2, Status: "review"}
-	if changed, err := r.NoteChatStatus("tab-1", "acme.proto", s); err != nil || !changed {
+	s := ChatDocStatus{App: "acme.proto", Doc: "d1", Version: 2, Status: "review", At: 1}
+	if changed, err := r.NoteChatStatus("tab-1", s); err != nil || !changed {
 		t.Fatalf("noted: %v %v", changed, err)
 	}
-	if changed, _ := r.NoteChatStatus("tab-1", "acme.proto", s); changed {
+	if changed, _ := r.NoteChatStatus("tab-1", s); changed {
 		t.Fatal("the same status again changes nothing")
 	}
-	if got := ReadChatStatus(filepath.Join(launch, "aaaa", ChatStatusFile)); got["acme.proto"] != "review" {
+	// Another document of the same app in the chat keeps its own status beside it.
+	if _, err := r.NoteChatStatus("tab-1", ChatDocStatus{App: "acme.proto", Doc: "d2", Version: 1, Status: "draft", At: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if got := ReadChatStatus(filepath.Join(launch, "aaaa", ChatStatusFile)); strings.Join(got["acme.proto"], ",") != "draft,review" {
 		t.Fatalf("the chat's launch: %v", got)
 	}
 	if got := ReadChatStatus(filepath.Join(launch, "bbbb", ChatStatusFile)); len(got) != 0 {
 		t.Fatalf("another chat's launch: %v", got)
 	}
-	if got := r.ChatStatuses("tab-1"); got["acme.proto"] != s {
+	if got := r.ChatStatuses("tab-1"); got["acme.proto/d1"] != s {
 		t.Fatalf("kept for later launches: %v", got)
 	}
-	if changed, _ := r.NoteChatStatus("../x", "acme.proto", s); changed {
+	for i := 0; i < MaxChatDocs+5; i++ {
+		_, _ = r.NoteChatStatus("tab-3", ChatDocStatus{App: "acme.proto", Doc: "doc" + strconv.Itoa(i), Version: 1, Status: "draft", At: int64(i)})
+	}
+	if got := r.ChatStatuses("tab-3"); len(got) != MaxChatDocs || got["acme.proto/doc0"].Doc != "" {
+		t.Fatalf("a chat keeps the last %d documents: %d", MaxChatDocs, len(got))
+	}
+	if changed, _ := r.NoteChatStatus("../x", s); changed {
 		t.Fatal("a chat id that is not one is ignored")
 	}
 	m := &Manifest{ID: "acme.proto", Name: "Прототип", Workflow: prototypeWorkflow(),
 		Agent: &Agent{Tools: &ToolPolicy{When: []ToolWhen{{Status: []string{"review"}, Deny: []string{"Edit"}}}}}}
-	text := ChatStatusNotice(r.ChatStatuses("tab-1"), func(string) *Manifest { return m })
+	text := ChatStatusNotice(map[string]ChatDocStatus{"acme.proto/d1": s}, func(string) *Manifest { return m })
 	for _, want := range []string{"Прототип", "d1", "version 2", "На ревью", "next version", "Edit"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the notice says %q: %s", want, text)

@@ -22,10 +22,20 @@ const ChatStatusFile = "status.json"
 
 // ChatDocStatus is the status of one app's document in a chat.
 type ChatDocStatus struct {
+	App     string `json:"app"`
 	Doc     string `json:"doc"`
 	Version int    `json:"version"`
 	Status  string `json:"status"`
+	// At is when it was noted (ms): past MaxChatDocs the oldest goes.
+	At int64 `json:"at"`
 }
+
+// MaxChatDocs bounds the documents kept for one chat.
+const MaxChatDocs = 32
+
+// chatDocKey keys a document's status in a chat's record: a chat may work on several documents of one app, and each
+// keeps its own (the guard takes the strictest of them).
+func chatDocKey(app, doc string) string { return app + "/" + doc }
 
 var chatIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
@@ -33,7 +43,7 @@ func (r *Registry) chatStatusPath(conv string) string {
 	return filepath.Join(r.Root, "chat-status", conv+".json")
 }
 
-// ChatStatuses are the statuses kept for a chat, by app; none for a chat that has none.
+// ChatStatuses are the statuses kept for a chat, by app and document; none for a chat that has none.
 func (r *Registry) ChatStatuses(conv string) map[string]ChatDocStatus {
 	out := map[string]ChatDocStatus{}
 	if !chatIDRe.MatchString(conv) {
@@ -48,15 +58,25 @@ func (r *Registry) ChatStatuses(conv string) map[string]ChatDocStatus {
 
 // NoteChatStatus keeps the status of an app's document in a chat and hands it to the chat's launches; it says whether
 // it changed. A chat id that is not one is ignored.
-func (r *Registry) NoteChatStatus(conv, app string, s ChatDocStatus) (bool, error) {
-	if !chatIDRe.MatchString(conv) || app == "" {
+func (r *Registry) NoteChatStatus(conv string, s ChatDocStatus) (bool, error) {
+	if !chatIDRe.MatchString(conv) || s.App == "" || s.Doc == "" {
 		return false, nil
 	}
 	all := r.ChatStatuses(conv)
-	if all[app] == s {
+	key := chatDocKey(s.App, s.Doc)
+	if old, ok := all[key]; ok && old.Version == s.Version && old.Status == s.Status {
 		return false, nil
 	}
-	all[app] = s
+	all[key] = s
+	for len(all) > MaxChatDocs {
+		oldest := ""
+		for k, v := range all {
+			if oldest == "" || v.At < all[oldest].At {
+				oldest = k
+			}
+		}
+		delete(all, oldest)
+	}
 	raw, err := json.Marshal(all)
 	if err != nil {
 		return false, err
@@ -89,9 +109,10 @@ func writeChatStatus(sessionDir string, statuses map[string]ChatDocStatus) error
 	return writeFileAtomic(filepath.Join(sessionDir, ChatStatusFile), raw)
 }
 
-// ReadChatStatus reads a launch's status file: the status by app. Nothing there, or a file that is not one, is none.
-func ReadChatStatus(path string) map[string]string {
-	out := map[string]string{}
+// ReadChatStatus reads a launch's status file: the statuses of the chat's documents by app. Nothing there, or a file
+// that is not one, is none.
+func ReadChatStatus(path string) map[string][]string {
+	out := map[string][]string{}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return out
@@ -100,8 +121,13 @@ func ReadChatStatus(path string) map[string]string {
 	if json.Unmarshal(raw, &all) != nil {
 		return out
 	}
-	for app, s := range all {
-		out[app] = s.Status
+	for _, s := range all {
+		if s.App != "" && !slices.Contains(out[s.App], s.Status) {
+			out[s.App] = append(out[s.App], s.Status)
+		}
+	}
+	for _, list := range out {
+		sort.Strings(list)
 	}
 	return out
 }
@@ -109,15 +135,15 @@ func ReadChatStatus(path string) map[string]string {
 // ChatStatusNotice is what the agent is told of the statuses of the chat's documents: the status, the version, and
 // what the app's rules of that status keep the agent from. names gives an app's name and workflow.
 func ChatStatusNotice(statuses map[string]ChatDocStatus, manifest func(app string) *Manifest) string {
-	apps := make([]string, 0, len(statuses))
-	for a := range statuses {
-		apps = append(apps, a)
+	keys := make([]string, 0, len(statuses))
+	for k := range statuses {
+		keys = append(keys, k)
 	}
-	sort.Strings(apps)
+	sort.Strings(keys)
 	var lines []string
-	for _, a := range apps {
-		s := statuses[a]
-		m := manifest(a)
+	for _, k := range keys {
+		s := statuses[k]
+		m := manifest(s.App)
 		if m == nil || m.Workflow == nil {
 			continue
 		}

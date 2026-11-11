@@ -137,7 +137,8 @@ func appWorkflowRoute(d deps, reg *apps.Registry, storage *apps.Storage, views *
 		}
 		// The chat the view is in works on this document: its agent is told the status and its rules by status hold.
 		if cur := rec.Current(); sess.Conversation != "" {
-			if _, err := reg.NoteChatStatus(sess.Conversation, sess.App, apps.ChatDocStatus{Doc: sess.Document, Version: cur.N, Status: cur.Status}); err != nil {
+			if _, err := reg.NoteChatStatus(sess.Conversation, apps.ChatDocStatus{App: sess.App, Doc: sess.Document,
+				Version: cur.N, Status: cur.Status, At: time.Now().UnixMilli()}); err != nil {
 				agent.Log("warn", "apps: workflow: the chat's status: "+err.Error())
 			}
 		}

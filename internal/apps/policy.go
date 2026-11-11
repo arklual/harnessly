@@ -52,8 +52,8 @@ type Call struct {
 	// Root is the folder the chat started in (Claude Code's CLAUDE_PROJECT_DIR of the hook): a rule's relative mask is
 	// taken from it. The agent moves Cwd with a cd, never Root, so a rule stays on the folders it named; "" takes Cwd.
 	Root string
-	// Status is the status of the chat's document by app (chatstatus.go), for the rules of agent.tools.when.
-	Status map[string]string
+	// Status are the statuses of the chat's documents by app (chatstatus.go), for the rules of agent.tools.when.
+	Status map[string][]string
 }
 
 // editTools are the tools an Edit rule names: every built-in tool that writes a file, as Claude Code's own Edit rules do.
@@ -158,7 +158,14 @@ func Decide(apps []*Manifest, call Call) Verdict {
 		if m == nil || m.Agent == nil || m.Agent.Tools == nil {
 			continue
 		}
-		d, rule := decideOne(m.Agent.Tools, PluginName(m.ID), call, call.Status[m.ID])
+		// The strictest word over the statuses of the app's documents in the chat: one draft does not lift the rules
+		// of another document that is approved.
+		d, rule := decideOne(m.Agent.Tools, PluginName(m.ID), call, "")
+		for _, st := range call.Status[m.ID] {
+			if sd, srule := decideOne(m.Agent.Tools, PluginName(m.ID), call, st); sd.rank() > d.rank() {
+				d, rule = sd, srule
+			}
+		}
 		if d.rank() > best.Decision.rank() {
 			best = Verdict{Decision: d, App: m.ID, Rule: rule}
 		}
@@ -419,7 +426,7 @@ type Snapshot struct {
 	Protected []string      `json:"protected"`
 	// Status is the status of the chat's documents by app, which the guard reads beside the launch (chatstatus.go); a
 	// call that names none is decided by it.
-	Status map[string]string `json:"-"`
+	Status map[string][]string `json:"-"`
 }
 
 // SnapshotApp is one app of a snapshot.
