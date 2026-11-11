@@ -27,6 +27,9 @@ const (
 	Member Level = iota
 	// Owner lets in only those who may manage the space.
 	Owner
+	// Viewer is Member for a resource with an access list of its own (a machine): the person must also be on it.
+	// For a space it is Member.
+	Viewer
 )
 
 // Ctx is what a guarded handler knows about the request: who asks, which space, and their role in it.
@@ -35,6 +38,10 @@ type Ctx struct {
 	SpaceID string
 	// Role is the person's role in the space (store.RoleOwner or store.RoleMember).
 	Role string
+	// Machine is the machine of the path, for a route guarded by Machine.
+	Machine *store.Machine
+	// Org is the organization of the path, for a route guarded by Org.
+	Org *store.Org
 }
 
 // Spaces answers the two questions a guard asks; *spaces.Service does.
@@ -50,10 +57,28 @@ type Authenticator interface {
 	Authenticate(r *http.Request) (*auth.Principal, error)
 }
 
-// Guard makes handlers that run only for a person with a place in the space of the path.
+// Machines finds the machine of a path for a person; *machines.Service does. It answers a machine the person may act
+// on at the level with the person's role in its space, or the refusal: an id that is no machine and a machine of
+// another space are the same forbidden.
+type Machines interface {
+	MachineFor(ctx context.Context, userID, machineID string, level Level) (store.Machine, string, error)
+}
+
+// Orgs finds the organization of a path (by id or slug) for a person who has something in it, or answers that it does
+// not exist; orgs.Resolver does.
+type Orgs interface {
+	Resolve(ctx context.Context, p *auth.Principal, ref string) (store.Org, error)
+}
+
+// Guard makes handlers that run only for a person with a place in the tenant of the path.
 type Guard struct {
-	Auth   Authenticator
-	Spaces Spaces
+	Auth     Authenticator
+	Spaces   Spaces
+	Machines Machines
+	Orgs     Orgs
+	// Ready, when set, is asked after the sign-in and before the tenant is looked up: a part of the hub that is
+	// switched off answers its own refusal.
+	Ready func() error
 }
 
 // Handler is a handler behind a guard.
@@ -71,12 +96,9 @@ func From(ctx context.Context) (*Ctx, bool) {
 // space. The refusals are the ones the checks give everywhere else: 401 without a session, 403 outside the space.
 func (g Guard) Space(level Level, h Handler) httpx.Handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
-		p, err := g.Auth.Authenticate(r)
+		p, err := g.person(r)
 		if err != nil {
 			return err
-		}
-		if p == nil {
-			return httpx.ErrUnauthenticated
 		}
 		t := &Ctx{Person: p, SpaceID: r.PathValue(SpaceParam)}
 		if t.SpaceID == "" {
@@ -96,5 +118,72 @@ func (g Guard) Space(level Level, h Handler) httpx.Handler {
 			t.Role = role
 		}
 		return h(w, r.WithContext(context.WithValue(ctx, ctxKey{}, t)), t)
+	}
+}
+
+// MachineParam is the name of the path wildcard that carries a machine id.
+const MachineParam = "machineId"
+
+// OrgParam is the name of the path wildcard that carries an organization's id or slug.
+const OrgParam = "org"
+
+// person is the signed-in person of the request, after which Ready is asked.
+func (g Guard) person(r *http.Request) (*auth.Principal, error) {
+	p, err := g.Auth.Authenticate(r)
+	if err != nil {
+		return nil, err
+	}
+	if p == nil {
+		return nil, httpx.ErrUnauthenticated
+	}
+	if g.Ready != nil {
+		if err := g.Ready(); err != nil {
+			return nil, err
+		}
+	}
+	return p, nil
+}
+
+// Machine guards a route whose pattern has {machineId}: the machine's space is the tenant, and the person must have the
+// asked place in it (Viewer: and be on the machine's access list). The handler gets the machine in the Ctx.
+func (g Guard) Machine(level Level, h Handler) httpx.Handler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		p, err := g.person(r)
+		if err != nil {
+			return err
+		}
+		id := r.PathValue(MachineParam)
+		if id == "" {
+			return httpx.ErrForbidden
+		}
+		ctx := r.Context()
+		m, role, err := g.Machines.MachineFor(ctx, p.User.ID, id, level)
+		if err != nil {
+			return err
+		}
+		t := &Ctx{Person: p, SpaceID: m.SpaceID, Role: role, Machine: &m}
+		return h(w, r.WithContext(context.WithValue(ctx, ctxKey{}, t)), t)
+	}
+}
+
+// Org guards a route whose pattern has {org}: the person must have something in the organization (an instance
+// administrator has everything); otherwise it does not exist for them. What the person may do in it the handler
+// still decides with the rights module.
+func (g Guard) Org(h Handler) httpx.Handler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		p, err := g.person(r)
+		if err != nil {
+			return err
+		}
+		ref := r.PathValue(OrgParam)
+		if ref == "" {
+			return httpx.ErrNotFound
+		}
+		o, err := g.Orgs.Resolve(r.Context(), p, ref)
+		if err != nil {
+			return err
+		}
+		t := &Ctx{Person: p, Org: &o}
+		return h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, t)), t)
 	}
 }
