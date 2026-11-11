@@ -191,3 +191,62 @@ func TestRollupCostFeedsSummary(t *testing.T) {
 		t.Fatalf("totals: %+v", got.Totals)
 	}
 }
+
+// The overview takes the spend and calls from the rollup, the shares from the sessions' metrics, and leaves what no scanner
+// measures null; «me» sees only the caller's own sessions.
+func TestOverviewAndMe(t *testing.T) {
+	st := open(t)
+	ctx := context.Background()
+	day := time.Date(2026, 11, 9, 10, 0, 0, 0, time.UTC)
+	put := func(key, user, origin, metrics string) {
+		if _, err := st.PutSession(ctx, store.AgentSession{OrgKey: "o1", Provider: "claude", SessionKey: key, UserID: user, Origin: origin,
+			StartedAt: day.UnixMilli(), UpdatedAt: day.UnixMilli() + 1000, Metrics: metrics}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("a", "u1", "live", `{"mrs":2,"firstCtx":20000,"carryTokens":50,"inputTokens":10,"cacheReadTokens":80,"cacheWriteTokens":10,"toolCalls":10,"toolErrors":1,"waits":2,"waitP90Ms":120000,"waitMs":240000}`)
+	put("b", "u2", "eval", `{"mrs":1,"firstCtx":40000}`)
+	from := time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC)
+	to := from.AddDate(0, 0, 3)
+
+	team, err := ComputeOverview(ctx, st, "o1", "", from, to, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(team.Days) != 3 || team.Days[1].Day != "2026-11-09" || team.Days[1].Sessions != 2 {
+		t.Fatalf("days: %+v", team.Days)
+	}
+	d := team.Days[1]
+	if d.FirstCtxP50 == nil || *d.FirstCtxP50 != 30000 || d.CarryShare == nil || *d.CarryShare != 0.5 ||
+		d.ToolErrorRate == nil || *d.ToolErrorRate != 0.1 || d.HumanReplyP90Min == nil || *d.HumanReplyP90Min != 2 {
+		t.Fatalf("shares: %+v", d)
+	}
+	if d.AvgCtx != nil || team.Days[0].FirstCtxP50 != nil || team.Days[0].ToolErrorRate != nil {
+		t.Fatalf("a figure nobody measured must be null: %+v", team.Days[0])
+	}
+	if len(team.Channels) != 2 || team.Channels[0].Channel != "tab" || team.Channels[1].Channel != "eval" || team.Totals.Sessions != 2 {
+		t.Fatalf("channels: %+v", team.Channels)
+	}
+	if team.ScannedAt == nil {
+		t.Fatal("scannedAt")
+	}
+
+	mine, err := ComputeOverview(ctx, st, "o1", "u1", from, to, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mine.Days[1].Sessions != 1 || mine.Days[1].MRs != 2 || mine.Totals.MRs != 2 {
+		t.Fatalf("mine: %+v", mine.Days[1])
+	}
+
+	me, err := ComputeMe(ctx, st, "o1", "u1", "Ann", from, to, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if me.Person != "Ann" || len(me.Sessions) != 1 || me.Sessions[0].FileID != "a" || me.Sessions[0].MRs != 2 {
+		t.Fatalf("me: %+v", me)
+	}
+	if me.Attention.ReplyP50Min == nil || *me.Attention.ReplyP50Min != 2 || me.Attention.AskWaitP90Min != nil {
+		t.Fatalf("attention: %+v", me.Attention)
+	}
+}

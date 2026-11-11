@@ -27,6 +27,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("GET /api/orgs/{org}/efficiency/summary", s.OrgGate(s.summary))
 	mux.Handle("GET /api/orgs/{org}/efficiency/pulse", s.OrgGate(s.pulseGet))
 	mux.Handle("POST /api/orgs/{org}/efficiency/pulse", s.OrgGate(s.pulsePut))
+	s.mountOverview(mux)
 }
 
 func (s *Service) summary(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {

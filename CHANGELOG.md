@@ -10,6 +10,10 @@ All notable changes to this project are documented here. The format follows
 
 - Memory sync for folders without a git remote (HRN-1123): a `.harnessly-memory-project` file names the project of a
   folder, and `RUNTIME_MEMORY_LOCAL_FOLDERS=on` makes the folder's path its id (docs/hub/memory-sync.md).
+- The hub answers the Efficiency screen's overview and personal tab (HRN-1123): `GET /api/orgs/{org}/efficiency/overview` and
+  `/me` count the spend and calls from the hourly rollup and the shares from the metrics machines already send, with no
+  transcript scanner; what nothing measures is `null`. The web reads them from the hub for a viewer who set
+  `hl:efficiency-hub` to `1` in local storage and falls back to the gateway when the hub has no answer.
 - Apps as a system of extensions (HRN-754, under `HARNESSLY_UI_SLOTS=on`, off by default): the manifest names the `kind`
   of an extension (`ui`, `runtime`, `tool`) and the version of its data with JSON Patch migrations (`data`); Settings →
   Extensions in the hub and `harnessly app disable|remove [--purge]|settings|secret|run|compat` install, update, switch
