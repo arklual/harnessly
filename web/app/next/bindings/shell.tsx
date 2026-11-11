@@ -43,7 +43,8 @@ import {
   useTabChats,
 } from '@/next/bindings/shell-model';
 import { bootNext, shutdownNext, useBoot } from '@/next/boot';
-import { markSeen, setGoal } from '@/next/commands';
+import { setGoal } from '@/next/commands';
+import { useReadWhileVisible } from '@/next/bindings/read-while-visible';
 import { connectionStore } from '@/next/stores/connection';
 import { useAll } from '@/next/core/store';
 import { hub } from '@/next/core/realtime/hub';
@@ -142,7 +143,7 @@ import WhatsNew from '@/next/features/whats-new/whats-new';
 import { REFS_MAX, type Conversation, type ConvId } from '@/next/protocol/v2';
 import { chatRef } from '@/next/features/composer/chat-sources';
 import { addDraftRef } from '@/next/stores/drafts';
-import { isUnread, useConversation, useConvsAnswered } from '@/next/stores/conversations';
+import { useConversation, useConvsAnswered } from '@/next/stores/conversations';
 import { linkReason, useConnection } from '@/next/stores/connection';
 import { useMe } from '@/next/stores/me';
 import { useHomeMachine } from '@/next/stores/machines';
@@ -448,12 +449,7 @@ const Shell = ({ owner }: IShellProps) => {
   // Reading the chat reads it: what the agent finished while it is on screen is seen, beside an app's page too.
   const besideId = route.kind === ROUTE.app ? (route.chat ?? null) : null;
   const beside = useConversation(besideId && isConvId(besideId) ? besideId : null);
-  const reading = route.kind === ROUTE.app ? beside : record;
-  const unreadUpTo = reading && isUnread(reading) ? (reading.lastTurn?.endedAt ?? null) : null;
-  useEffect(() => {
-    if (!reading || unreadUpTo === null || document.visibilityState !== 'visible') return;
-    void markSeen(reading.machineId, reading.id, unreadUpTo);
-  }, [reading, unreadUpTo]);
+  useReadWhileVisible((route.kind === ROUTE.app ? beside : record) ?? null);
 
   // Back on a wide window, the phone drawer's state would leave the window inert: it closes.
   useEffect(() => {
