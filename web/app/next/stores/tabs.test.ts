@@ -5,6 +5,7 @@ import {
   activateTab,
   activeTab,
   closeOtherTabs,
+  closeKeyClosesWindow,
   closeRightTabs,
   closeTab,
   createTab,
@@ -68,6 +69,24 @@ describe('tabs: open and navigate', () => {
     const s = navigateTab(state('/designly/invite/tok_12345678'), '/designly/p1');
     expect(paths(s)).toEqual(['/designly/p1']);
     expect(serialize(s)).not.toContain('tok_12345678');
+  });
+});
+
+describe('tabs: ⌘W', () => {
+  it('closes the chats one by one, then the start page lets the window go', () => {
+    let s = activateTab(state('/c/a', '/c/b', '/c/c'), 't2');
+    const seen: string[][] = [];
+    while (!closeKeyClosesWindow(s)) {
+      s = closeTab(s, s.active);
+      seen.push(paths(s));
+    }
+    expect(seen).toEqual([['/c/a', '/c/c'], ['/c/a'], [HOME_PATH]]);
+  });
+
+  it('keeps the window while a lone tab still shows something', () => {
+    expect(closeKeyClosesWindow(state('/c/a'))).toBe(false);
+    expect(closeKeyClosesWindow(state(HOME_PATH, '/c/a'))).toBe(false);
+    expect(closeKeyClosesWindow(state(HOME_PATH))).toBe(true);
   });
 });
 
