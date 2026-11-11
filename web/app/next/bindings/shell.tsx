@@ -102,6 +102,7 @@ import Sidebar from '@/next/features/sidebar/sidebar';
 import { useSidebarApps } from '@/next/bindings/use-sidebar-apps';
 import AppMainPage from '@/next/bindings/app-main';
 import ReviewAppPage from '@/next/bindings/review-app';
+import { appStageDesign } from '@/next/features/app-main/app-stage';
 import AppAboutPage from '@/next/bindings/app-page';
 import AppDocPage from '@/next/bindings/app-doc';
 import AppsListPage from '@/next/bindings/apps-list';
@@ -250,7 +251,7 @@ const paneConvOf = (
   design: Conversation | null,
 ): Conversation | null => {
   if (route.kind === ROUTE.chat) return chat;
-  if (route.kind === ROUTE.site) return design;
+  if (route.kind === ROUTE.site || route.kind === ROUTE.app) return design;
   return null;
 };
 
@@ -402,10 +403,13 @@ const Shell = ({ owner }: IShellProps) => {
   const feed = useFeed(stageId && isConvId(stageId) ? stageId : null);
   const chatMachine = record?.machineId ?? feed?.machineId ?? null;
   // An open design has the right pane of its chat, as a chat has: the chat it came from, else its last one here.
-  const designBound = useDesignBound(
-    route.kind === ROUTE.site && model.active ? designKey(model.active, route.id) : null,
-  );
-  const designChat = route.kind === ROUTE.site ? (route.chat ?? designBound) : null;
+  // An app opened as the main thing stands in Sinopia's stage: its chat and its pane are found the same way.
+  let designOn: string | null = null;
+  if (route.kind === ROUTE.site) designOn = route.id;
+  else if (route.kind === ROUTE.app) designOn = appStageDesign(route.id, route.object ?? null);
+  const designBound = useDesignBound(designOn && model.active ? designKey(model.active, designOn) : null);
+  const designChat =
+    route.kind === ROUTE.site || route.kind === ROUTE.app ? (route.chat ?? designBound) : null;
   const designRecord = useConversation(designChat && isConvId(designChat) ? designChat : null);
   // A design lives on one machine: its address names it (or its chat does). Opened after a reload while another
   // machine is active, the shell goes to the design's machine by itself, once for that design, as the person had to.
@@ -461,7 +465,9 @@ const Shell = ({ owner }: IShellProps) => {
 
   // Reading the chat reads it: what the agent finished while it is on screen is seen, beside an app's page too.
   const besideRoute = route.kind === ROUTE.app || route.kind === ROUTE.review;
-  const besideId = besideRoute ? (route.chat ?? null) : null;
+  let besideId: string | null = null;
+  if (route.kind === ROUTE.app) besideId = designChat;
+  else if (route.kind === ROUTE.review) besideId = route.chat ?? null;
   const beside = useConversation(besideId && isConvId(besideId) ? besideId : null);
   useReadWhileVisible((besideRoute ? beside : record) ?? null);
 
@@ -671,7 +677,7 @@ const Shell = ({ owner }: IShellProps) => {
     machineName,
     term.reveal,
     paneStrip,
-    route.kind === ROUTE.site,
+    route.kind === ROUTE.site || route.kind === ROUTE.app,
     route.kind === ROUTE.site ? route.id : null,
   );
   // A full-screen design has no chat page around it: its chat opens links, files and cards in the pane beside it.
@@ -1026,7 +1032,9 @@ const Shell = ({ owner }: IShellProps) => {
       sidebar={sidebar}
       tabs={tabs.strip}
       aside={
-        boot.k !== 'failed' && !noV2 && (route.kind === ROUTE.chat || route.kind === ROUTE.site)
+        boot.k !== 'failed' &&
+        !noV2 &&
+        (route.kind === ROUTE.chat || route.kind === ROUTE.site || route.kind === ROUTE.app)
           ? pane.drawer
           : homePane.drawer || null
       }
@@ -1188,10 +1196,13 @@ const Shell = ({ owner }: IShellProps) => {
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.app && model.active && (
         <AppMainPage
-          key={`${route.id}/${route.chat ?? ''}/${tabs.activeId}`}
+          key={`${route.id}/${route.object ?? ''}/${route.chat ?? ''}/${tabs.activeId}`}
           machine={model.active}
           id={route.id}
+          object={route.object ?? null}
           chat={route.chat ?? null}
+          open={designOpeners}
+          toolPane={pane.header}
           onOpenDrawer={() => setDrawerOpen(true)}
         />
       )}

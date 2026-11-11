@@ -5,7 +5,7 @@
 // a window or only its field (on a screen narrower than 1600 the field, until the person moves it).
 import { useCallback, useEffect, useState } from 'react';
 import ChatView from '@/next/bindings/chat-view';
-import { ChatIsland } from '@/next/bindings/app-main';
+import { ChatIsland } from '@/next/bindings/chat-island';
 import { pageText } from '@/next/bindings/outcome';
 import { loadApps } from '@/next/features/apps/api';
 import AppMain from '@/next/features/app-main/app-main';

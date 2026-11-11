@@ -73,6 +73,24 @@ describe('routes', () => {
     expect(placeKeyOf(opened)).toBe(`review:${mr}+tab-1`);
   });
 
+  it('reads an object of an app opened in the app, with or without its chat', () => {
+    expect(parseRoute('/apps/harnessly.docs?o=plan-x1&chat=tab-1')).toEqual({
+      kind: ROUTE.app,
+      id: 'harnessly.docs',
+      object: 'plan-x1',
+      chat: 'tab-1',
+    });
+    expect(routePath({ kind: ROUTE.app, id: 'harnessly.docs', object: 'plan-x1', chat: 'tab-1' })).toBe(
+      '/apps/harnessly.docs?o=plan-x1&chat=tab-1',
+    );
+    expect(routePath({ kind: ROUTE.app, id: 'harnessly.boards', object: 'b1' })).toBe(
+      '/apps/harnessly.boards?o=b1',
+    );
+    // Not an object: the app's home.
+    expect(parseRoute('/apps/harnessly.docs?o=a%2Fb')).toEqual({ kind: ROUTE.app, id: 'harnessly.docs' });
+    expect(placeKeyOf('/apps/harnessly.docs?o=plan-x1')).toBe('app:harnessly.docs/plan-x1');
+  });
+
   it('reads Settings with or without a section and writes it back the same', () => {
     expect(parseRoute('/settings')).toEqual({ kind: ROUTE.settings, section: null });
     expect(parseRoute('/settings/')).toEqual({ kind: ROUTE.settings, section: null });
