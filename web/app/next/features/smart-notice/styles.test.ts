@@ -73,17 +73,22 @@ describe('the smart notice stylesheet', () => {
     expect(reduced).toMatch(/\.hx-sn__tint\s*\{\s*transition: none/);
   });
 
-  it('is the black card in the light theme and a light one in the dark theme, through the --hx-toast-* tokens', () => {
+  it("contrasting by default (black on the light theme, light on the dark), the theme's own by the person's choice", () => {
+    expect(tokens).toContain(BLACK);
+    expect(tokens).toContain(LIGHT);
+  });
+
+  it('is drawn with the --hx-toast-* tokens: the black card as before', () => {
     expect(own).toMatch(/\.hx-sn\s*\{\s*--sn-bg: var\(--hx-toast-bg\)/);
     // Nothing is drawn white or black past the tokens.
     expect(own).not.toMatch(/rgba\(255, 255, 255/);
-    const light = tokenBlock(':root {\n  --hx-toast-bg');
+    const light = tokenBlock(BLACK);
     expect(light['--hx-toast-bg']).toBe('#000');
     expect(light['--hx-toast-fg']).toBe('#fff');
   });
 
   it('reads well on the light card of the dark theme: words 4.5:1 and more, the faint ones too', () => {
-    const dark = tokenBlock("html[data-theme='dark'],\n.hx-look[data-mode='dark'] {\n  --hx-toast-bg");
+    const dark = tokenBlock(LIGHT);
     const bg = rgbOf(dark['--hx-toast-bg']);
     expect(luminance(bg)).toBeGreaterThan(0.8);
     for (const name of [
@@ -101,6 +106,12 @@ describe('the smart notice stylesheet', () => {
     expect(contrast(rgbOf(dark['--hx-toast-danger-ink']), danger)).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+/** The black card: the light theme by default, the dark one when the person wants the theme's own. */
+const BLACK = ":root,\nhtml[data-theme='dark'][data-notices='theme'] {";
+/** The light card: the dark theme by default, the light one when the person wants the theme's own. */
+const LIGHT =
+  "html[data-theme='dark']:not([data-notices='theme']),\nhtml:not([data-theme='dark'])[data-notices='theme'] {";
 
 const tokens = readFileSync(fileURLToPath(new URL('../../styles/tokens.css', import.meta.url)), 'utf8');
 

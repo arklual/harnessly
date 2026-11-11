@@ -145,7 +145,8 @@ import { chatRef } from '@/next/features/composer/chat-sources';
 import { addDraftRef } from '@/next/stores/drafts';
 import { useConversation, useConvsAnswered } from '@/next/stores/conversations';
 import { linkReason, useConnection } from '@/next/stores/connection';
-import { useMe } from '@/next/stores/me';
+import { DEFAULT_SETTINGS, useMe } from '@/next/stores/me';
+import { useNoticeColor } from '@/next/bindings/notice-color';
 import { useHomeMachine } from '@/next/stores/machines';
 import { useCentral } from '@/next/stores/central';
 import { useFeed } from '@/next/stores/conversation';
@@ -304,6 +305,8 @@ const Shell = ({ owner }: IShellProps) => {
   const boot = useBoot();
   const route = useRoute();
   const me = useMe();
+  // The colour of what pops up, the person's setting: until it comes, the default.
+  useNoticeColor(me.k === 'ready' ? me.me.settings.noticeColor : DEFAULT_SETTINGS.noticeColor);
   const now = useClock();
   useCentralList();
   const update = useAppUpdate();

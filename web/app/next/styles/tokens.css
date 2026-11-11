@@ -214,11 +214,14 @@ html[data-theme='dark'],
   --hx-ink-spring: cubic-bezier(0.34, 1.26, 0.64, 1);
 }
 
-/* What pops up to tell (the smart notice, its drops, toasts): the black material in the light theme; in the dark one
-   inverted, a light card with dark words, so it stands out of a dark interface as macOS's do. --hx-toast-on is the
-   colour things are laid over the card with, as r g b: white on the black card, black on the light one. Contrast on
-   the light card (#f5f5f7): fg 15.5:1, fg2 6:1, fg3 4.6:1, danger with white 4.6:1. */
-:root {
+/* What pops up to tell (the smart notice, its drops, toasts) is a card of one of two looks: the black material, or a
+   light card with dark words. Which, is the person's choice (stores/me.ts noticeColor, on <html data-notices>):
+   «contrast» (the default) takes the other of the theme, so the card stands out of the interface as macOS's do — black
+   in the light theme, light in the dark one; «theme» takes the theme's own. --hx-toast-on is the colour things are
+   laid over the card with, as r g b: white on the black card, black on the light one. Contrast on the light card
+   (#f5f5f7), checked in features/smart-notice/styles.test.ts: fg 15.5:1, fg2 6:1, fg3 4.6:1, danger with white 4.6:1. */
+:root,
+html[data-theme='dark'][data-notices='theme'] {
   --hx-toast-bg: #000;
   --hx-toast-fg: #fff;
   --hx-toast-fg2: rgba(255, 255, 255, 0.64);
@@ -237,8 +240,8 @@ html[data-theme='dark'],
   --hx-toast-error: var(--hx-danger);
   --hx-toast-shadow: var(--hx-ink-shadow);
 }
-html[data-theme='dark'],
-.hx-look[data-mode='dark'] {
+html[data-theme='dark']:not([data-notices='theme']),
+html:not([data-theme='dark'])[data-notices='theme'] {
   --hx-toast-bg: #f5f5f7;
   --hx-toast-fg: #1d1d1f;
   --hx-toast-fg2: rgba(0, 0, 0, 0.62);
@@ -256,5 +259,5 @@ html[data-theme='dark'],
   --hx-toast-warn-icon: #c5221f;
   --hx-toast-error: #c5221f;
   --hx-toast-shadow:
-    0 14px 40px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    0 14px 40px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.08);
 }
