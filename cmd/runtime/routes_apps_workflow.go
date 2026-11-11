@@ -189,18 +189,34 @@ func workflowDecided(d deps, lib *design.Library, storage *apps.Storage, w *apps
 	if err != nil {
 		agent.Log("warn", "apps: workflow: who moved: "+err.Error())
 	}
-	name := "v" + strconv.Itoa(last.Version) + " · " + to.Title
-	if v, err := lib.SaveProjectVersion(doc, name, who.Person); err != nil {
-		agent.Log("warn", "apps: workflow: the decided version: "+err.Error())
-	} else if _, err := storage.HostUpdate(app, apps.ScopeDoc, doc, apps.WorkflowKey, func(old json.RawMessage) (json.RawMessage, error) {
-		r, err := apps.ParseWorkflowRecord(old)
-		if err != nil || !r.MarkRev(last.At, last.Version, v.ID) {
-			return nil, nil
+	// One named version per version of the document: a move back and forth on the same content reuses the point
+	// kept before, and only a person who may edit the project adds one to its named versions (they are bounded).
+	rev := ""
+	for _, e := range rec.Journal {
+		if e.Version == last.Version && e.Hash == last.Hash && e.Rev != "" {
+			rev = e.Rev
 		}
-		rec = r
-		return json.Marshal(r)
-	}); err != nil {
-		agent.Log("warn", "apps: workflow: the decided version in the journal: "+err.Error())
+	}
+	if rev == "" && lib.RoleFor(doc, person).AtLeast(design.RoleEdit) {
+		name := "v" + strconv.Itoa(last.Version) + " · " + to.Title
+		if v, err := lib.SaveProjectVersion(doc, name, who.Person); err != nil {
+			agent.Log("warn", "apps: workflow: the decided version: "+err.Error())
+		} else {
+			rev = v.ID
+		}
+	}
+	if rev != "" {
+		_, err := storage.HostUpdate(app, apps.ScopeDoc, doc, apps.WorkflowKey, func(old json.RawMessage) (json.RawMessage, error) {
+			r, err := apps.ParseWorkflowRecord(old)
+			if err != nil || !r.MarkRev(last.At, last.Version, rev) {
+				return nil, nil
+			}
+			rec = r
+			return json.Marshal(r)
+		})
+		if err != nil {
+			agent.Log("warn", "apps: workflow: the decided version in the journal: "+err.Error())
+		}
 	}
 	own, err := lib.Identity()
 	if err != nil || who.PersonID == "" || who.PersonID == own.PersonID {
