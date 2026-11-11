@@ -115,6 +115,7 @@ All of these are optional; a kit without them passes `kit check` as before. Each
 | --- | --- | --- |
 | component | `code` | `{import, export}`: the module a consuming project imports from and the export name. Gives the component readiness level 0. |
 | component | `preset` | `{of, props}`: this component is another component with fixed props (`of` is its id, `props` are values it declares). A preset needs only a description; it takes its target's card, sample and readiness. |
+| component | `todo` | what an imported draft still lacks (a list of sentences); `kit check` warns while it is not empty. See "Other formats". |
 | component | `status` | `stable`, `new` or `deprecated`. |
 | component | `replacedBy` | the component that replaces a `deprecated` one. |
 | `kit` | `kind` | `app`, `site`, `slides` or `video`. |
@@ -440,6 +441,7 @@ requests and pictures with nothing visible. Errors exit 1: do not pack. Each pro
 | `component.description` | error | every component has a description: what it is for |
 | `component.description-short` | warning | a description has five words or more |
 | `component.description-same` | warning | no two components share a description |
+| `component.todo` | warning | a component imported as a draft lists what a person still writes in todo; the list is empty when it is done |
 | `component.thumb` | error | a component's thumb is a file of the kit |
 | `component.preview` | error | a component's preview, when set, is a file of the kit |
 | `component.dotted` | warning | a component drawn live has a one-word id (a dotted one is a part) |
@@ -501,6 +503,60 @@ requests and pictures with nothing visible. Errors exit 1: do not pack. Each pro
 | `render.error` | error | a component or a layout draws without an exception, a console error or a failed request (--render) |
 | `render.blank` | error | a component or a layout draws something visible (--render; a provider or a part is marked as one) |
 
+## Other formats
+
+The kit's own format is the only one inside: `design-system.json` v3, `tokens.json` as lists, the cards. Other people's
+formats exist at the border, in one command, and nothing else reads them. `tokens.json` stays lists (the check refuses
+DTCG there); DTCG is only what `convert` writes and reads.
+
+```sh
+harnessly design kit convert <folder> --to dtcg|css|tailwind|tailwind4|design-md [--out FILE]
+harnessly design kit convert <folder> --from dtcg|css|design-md|figma <file> [--mode ID] [--css] [--dry-run]
+harnessly design kit convert <folder> --from storybook <build folder | index.json | stories.json> [--dry-run]
+```
+
+`<folder>` is a theme folder (the one with `design-system.json`). Without `--out` an export goes to standard output and
+its report to standard error. An import merges into the kit by name: a new token is added, one with the same name is
+replaced, nothing is deleted; components already in the kit are left as they are. `tokens.css` is rewritten only with
+`--css` (components read it; the report reminds you when it is stale). `--dry-run` writes nothing.
+
+**Every run ends with what it did not carry** (`not carried`), and an import with what a person still writes (`to write`)
+and the result of `kit check`. Nothing is dropped without a line.
+
+| Format | Direction | Carried | Not carried |
+| --- | --- | --- | --- |
+| DTCG (W3C Design Tokens) | out and in | colours with `$type`, `$description` = usage, `{a.b}` aliases, a mode other than the first in `$extensions.mode.<mode>`, dimensions (spacing, radius), shadows as `$type: shadow` objects, font families, text styles as `typography`. Kit-only members (`var`, font files, unknown token fields, the colour themes) go to `$extensions.harnessly`, so "ours → DTCG → ours" is lossless | components, cards, templates, assets. Dimensions are strings (`"8px"`), not `{value, unit}`. On import: tokens of types the kit has no family for (`duration`, `number`, `cubicBezier`, `border`, `gradient`), `$ref` pointers, group-level `$extends` |
+| CSS variables | out and in | every token as `--<prefix><name>` (its `var` when set); the first mode under `:root`, others under `[data-theme="<mode>"]`; alias `{a}` ⇄ `var(--a)`; usage ⇄ a comment next to the declaration. Import: `:root`, `html`, `@theme`, `[data-theme]`, `.dark`, `@media (prefers-color-scheme: dark)`; every token gets `var` | text styles, font files, components. Import: properties that are not a colour, a length, a shadow or a font family (z-index, durations, `calc()`, `color-mix()`), rules under component selectors; named colours become values only for `white`, `black`, `transparent` |
+| Tailwind | out | v3: a preset with `theme.extend` (`colors`, `spacing`, `borderRadius`, `boxShadow`, `fontFamily`, `fontSize`) whose values are `var(--…)`, `darkMode` for the second mode. v4: `@custom-variant`, the variables, and `@theme inline` pointing at them | values per mode (they live in the variables, one class works in every mode); opacity modifiers on colours in v3; components |
+| DESIGN.md | out and in | out: one file for an agent that has nothing else: front matter (`name`, `colors`, `typography`, `rounded`, `spacing`), prose (Overview, Colors with every mode, Typography, Layout, Elevation, Shapes) and the kit's components (name, purpose, props, when to use and not). In: the front matter's tokens; usage and other modes from a table with a `Token` column and a `Use` column, or from `**Name (#hex):** text` bullets; the prose that has no field kept in `_harnessly/design-notes.md` | out: shadows in the front matter (the format has no key), samples, variants, the bundle, templates, assets. In: components (front-matter recipes are style recipes without props or code, listed in the notes, never made into kit components; prose is never read for components), `omitted`, tokens from prose alone (no front matter is an error) |
+| Storybook build | in | from `index.json` (v5/v4) or `stories.json` (v3): every title is a component (`Group/Name`), stories are variants and the first one is the sample; `argTypes` become props (type, enum values, required, description); from the component manifest (`components.json`): description, props (react-docgen), `import` → `code {import, export}`. A card is written for each | MDX and autodocs text, play functions, decorators, parameters; the stories' code and the components' code (the bundle is built from the package, not from a Storybook); `part`/`provider` marks; «when not to use»; a description when the build has none; props when it has neither `argTypes` nor a manifest |
+| Figma variables | in | the JSON of `GET /v1/files/:key/variables/local` (its `meta.variables` is how it is recognised; the file is read from disk, nothing calls Figma): COLOR → colour with a value per Figma mode (the default mode first), aliases between colours, FLOAT named like spacing or radius → `px`, STRING named like a font → font family, `description` → usage | BOOLEAN and other FLOAT/STRING variables, modes of non-colour variables (the first is kept), scopes, code syntax, remote variables, text styles and effects (not variables). A DTCG export made by a Figma plugin goes through `--from dtcg` |
+
+### A Storybook import is a draft
+
+Storybook knows what a component is called, what its stories are and, with `argTypes` or the manifest, its props. It
+does not know what the component is for. So the import writes a **draft**: the record in `design-system.json`, a card
+(title, description if there is one, props, an example, the story names) and a `todo` list on the component:
+
+```jsonc
+{ "id": "TextField", "name": "TextField", "description": "",
+  "todo": ["description: what it is for and when to take it (Storybook has no text for it)",
+           "sample: no story carries args for declared props, so there is no sample or variants",
+           "code: {import, export} (the component manifest has the import statement; this build has none)",
+           "card: «When to use» and «When not to use» (names what to take instead)"] }
+```
+
+`kit check` reports each draft with a `todo` as a warning (`component.todo`); an empty description stays the error it
+always was (`component.description`), so a draft is not fit to pack until a person has written it. Write what the list
+says, delete the `todo` field, check again. To get props and a sample, give the import a build that has them:
+`storybook extract` writes `stories.json` with `args` and `argTypes`; a plain `index.json` only names the stories.
+
+### Modes from two files
+
+A light file and a dark file of the same tokens (what several Figma plugins write) are imported one after the other:
+`--from dtcg light.json`, then `--from dtcg dark.json --mode dark`. The second sets the dark value of the tokens that
+have the same name and adds the new ones.
+
 ## Installing, using, finding
 
 ```sh
@@ -527,6 +583,7 @@ it in `keywords`.
 
 - Projects do not yet record their kits (`meta.kits` is kept but not read): a board names the kit's files itself
   (HRN-407).
-- No command draws a project's board on a kit outside Sinopia, and none turns a package's CSS into `tokens.json`: a
-  library kit's build does it (HRN-967).
+- No command draws a project's board on a kit outside Sinopia. A package's CSS variables become `tokens.json` with
+  `kit convert --from css` (see "Other formats"); a library kit's build still resolves the values it reads in a browser
+  (HRN-967).
 - No `harnessly design code` (board → TSX) yet.

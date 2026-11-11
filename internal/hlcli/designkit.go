@@ -30,6 +30,8 @@ harnessly design kit search <id> <words…> [--theme T] [--version V] [--dir DIR
 harnessly design kit show <id> <node> [--theme T] [--version V] [--dir DIR]
 harnessly design kit check <folder> [--render] [--levels] [--json]
 harnessly design kit render <folder> [--shots] [--only ID,ID] [--json]
+harnessly design kit convert <folder> --to dtcg|css|tailwind|tailwind4|design-md [--out FILE] [--json]
+harnessly design kit convert <folder> --from dtcg|css|design-md|storybook|figma <source> [--mode ID] [--css] [--dry-run] [--json]
 
 A UI kit is installed once by version and boards load it from /kit/<id>/<version>/... instead of carrying a copy.
 
@@ -68,6 +70,22 @@ A UI kit is installed once by version and boards load it from /kit/<id>/<version
             and components that draw nothing. --shots writes the canvas's pictures (_harnessly/thumbs/…) and their
             "thumb" fields into design-system.json: run it as the last step of a build.
 
+  convert   move a kit's tokens, descriptions and component drafts to and from other formats; the kit's own format stays
+            the only one inside. <folder> is a kit theme folder (the one with design-system.json). Every run lists what
+            it did not carry, so nothing is lost without a word.
+              --to dtcg        W3C Design Tokens: groups, $value/$type, {a.b} aliases; a mode other than the first in
+                               $extensions.mode; kit-only members in $extensions.harnessly (our import reads them back)
+              --to css         CSS variables: the first mode under :root, the others under [data-theme="<mode>"]
+              --to tailwind    Tailwind v3 preset (theme.extend) pointing at the variables;  --to tailwind4: @theme inline
+              --to design-md   one DESIGN.md (front matter with tokens, prose with colours/type/components) for other agents
+            Without --out the text goes to standard output and the report to standard error.
+              --from dtcg|figma|css|design-md <file>   tokens into tokens.json, merged by name (a new name is added, the
+                               same name replaced, nothing deleted); --mode ID says the file holds that colour mode only
+              --from storybook <build folder|index.json|stories.json>   component drafts into design-system.json with
+                               a card each and a "todo" list of what a person still writes; nothing is invented
+            After an import the report lists what is still to write, then the result of kit check. tokens.css is
+            rewritten only with --css. --dry-run changes nothing.
+
 The kits folder is --dir, else $RUNTIME_DESIGN_KITS_DIR, else design-kits in the runtime's data folder (the same
 default the runtime serves from).
 `
@@ -75,7 +93,7 @@ default the runtime serves from).
 // designKit is "design kit ..."; args are what follows "kit".
 func (c *cli) designKit(args []string) error {
 	if len(args) == 0 {
-		return usageErr("design kit takes: init|check|render|install|list|export|import|search|show")
+		return usageErr("design kit takes: init|check|render|convert|install|list|export|import|search|show")
 	}
 	if args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
 		c.out("%s", kitHelp)
@@ -101,6 +119,8 @@ func (c *cli) designKit(args []string) error {
 		return c.kitInit(opt, pos)
 	case "check":
 		return c.kitCheck(opt, pos)
+	case "convert":
+		return c.kitConvert(opt, pos)
 	case "render":
 		return c.kitRender(opt, pos)
 	case "list", "ls":
@@ -125,6 +145,8 @@ type kitOptions struct {
 	render, shots, levels         bool
 	only                          string
 	id, namespace, title, source  string
+	to, from, mode                string
+	css                           bool
 }
 
 func (c *cli) kitFlags(args []string) (kitOptions, []string, error) {
@@ -175,6 +197,14 @@ func (c *cli) kitFlags(args []string) (kitOptions, []string, error) {
 			o.title, err = value()
 		case "source":
 			o.source, err = value()
+		case "to":
+			o.to, err = value()
+		case "from":
+			o.from, err = value()
+		case "mode":
+			o.mode, err = value()
+		case "css":
+			o.css = true
 		case "version":
 			o.version, err = value()
 		case "out", "o":
