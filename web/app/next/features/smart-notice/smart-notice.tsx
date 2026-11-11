@@ -102,6 +102,8 @@ export interface ISmartNoticeProps {
   /** The plate's place; the middle of the bottom edge stands at `anchor` (the field of the chat) when there is one. */
   place: TNoticePlace;
   anchor: { x: number; bottom: number } | null;
+  /** Something opened from the field (the model's picker, the «+» menu) rises where the plate stands over it. */
+  covered?: boolean;
   now: number;
   onOpen: (open: boolean) => void;
   onMain: (key: string) => void;
@@ -572,6 +574,7 @@ const SmartNotice = ({
   open,
   place,
   anchor,
+  covered = false,
   now,
   onOpen,
   onMain,
@@ -867,6 +870,7 @@ const SmartNotice = ({
 
   const isSent = sent.has(shown.key);
   const v = place.startsWith('top') ? 'top' : 'bottom';
+  const anchored = anchor !== null && place === 'bottom-center';
   const h = place.split('-')[1];
 
   return (
@@ -875,7 +879,8 @@ const SmartNotice = ({
       className="hx-sn"
       data-v={v}
       data-h={h}
-      data-anchored={(anchor !== null && place === 'bottom-center') || undefined}
+      data-anchored={anchored || undefined}
+      data-covered={(anchored && covered) || undefined}
       data-phase={entered && present.state === PRESENCE.open ? 'in' : 'out'}
       data-open={open || undefined}
       data-folding={folding || undefined}

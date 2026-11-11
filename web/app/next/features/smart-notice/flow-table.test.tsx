@@ -211,3 +211,15 @@ describe('news kept while held', () => {
     expect(result.current.size).toBe(0);
   });
 });
+
+describe('a popover opened from the field', () => {
+  it('makes the plate over the field give way, and only that one', () => {
+    const anchor = { x: 400, bottom: 120 };
+    const { rerender } = render(<SmartNotice {...props({ place: 'bottom-center', anchor })} />);
+    expect(host().dataset.covered).toBeUndefined();
+    rerender(<SmartNotice {...props({ place: 'bottom-center', anchor, covered: true })} />);
+    expect(host().dataset.covered).toBe('true');
+    rerender(<SmartNotice {...props({ place: 'top-center', anchor, covered: true })} />);
+    expect(host().dataset.covered).toBeUndefined();
+  });
+});
