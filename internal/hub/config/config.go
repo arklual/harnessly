@@ -184,9 +184,12 @@ type Config struct {
 
 	// Sites (internal/sites): published static sites. SitesDomain is the wildcard domain they live under
 	// (<site>--<space>.<domain>); without it a self-hosted hub serves them under /sites/ on its own origin, sandboxed.
-	SitesOff      bool
-	SitesDomain   string
-	SitesAbuseURL string
+	SitesOff    bool
+	SitesDomain string
+	// PreviewSlotDomain is the wildcard domain a person's preview slots live under (<handle>-<n>.<domain>, one origin
+	// per person and slot, internal/hub/proxy/slothost.go); empty: the slots go by path on the hub's origin, sandboxed.
+	PreviewSlotDomain string
+	SitesAbuseURL     string
 	// SitesDir holds the sites' files when no bucket is set.
 	SitesDir string
 	SitesS3  SitesS3
@@ -509,6 +512,43 @@ func (c *Config) MachineIDFromHost(host string) string {
 	return id
 }
 
+// PreviewSlotHost is the host of a person's preview slot n (1-6): <handle>-<n>.<preview slot domain>, with the hub's
+// port when it has one (development); "" when the slot domain is not set.
+func (c *Config) PreviewSlotHost(handle string, n int) string {
+	if c.PreviewSlotDomain == "" {
+		return ""
+	}
+	h := handle + "-" + strconv.Itoa(n) + "." + c.PreviewSlotDomain
+	if _, port, ok := strings.Cut(c.Host, ":"); ok && port != "" {
+		h += ":" + port
+	}
+	return h
+}
+
+var previewSlotLabel = regexp.MustCompile(`^(p[a-z2-7]{12})-([1-6])$`)
+
+// PreviewSlotFromHost reads the handle and the slot out of a request host of the form <handle>-<n>.<slot domain>[:port];
+// false when the host is not one. The hub's own host is never one.
+func (c *Config) PreviewSlotFromHost(host string) (handle string, n int, ok bool) {
+	if c.PreviewSlotDomain == "" {
+		return "", 0, false
+	}
+	h := hostName(host)
+	if h == hostName(c.Host) || h == hostName(c.AgentHost) {
+		return "", 0, false
+	}
+	label, found := strings.CutSuffix(h, "."+c.PreviewSlotDomain)
+	if !found {
+		return "", 0, false
+	}
+	m := previewSlotLabel.FindStringSubmatch(label)
+	if m == nil {
+		return "", 0, false
+	}
+	n, _ = strconv.Atoi(m[2])
+	return m[1], n, true
+}
+
 // sameSite says that two hosts share a registrable domain (the public suffix list's eTLD+1), which makes their origins
 // the same site: a browser sends a person's cookies from one to the other, and a page of one may set cookies for the
 // other's parent domain. False when either has none (an address, localhost, a public suffix itself).
@@ -556,23 +596,24 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	}
 
 	c := &Config{
-		Listen:           def("HUB_LISTEN", "0.0.0.0:8040"),
-		DataDir:          def("HUB_DATA_DIR", "/var/lib/harnessly-hub"),
-		Edition:          def("HUB_EDITION", EditionSelfHosted),
-		Signup:           def("HUB_SIGNUP", SignupOpen),
-		SMTPURL:          get("HUB_SMTP_URL"),
-		MailFrom:         get("HUB_MAIL_FROM"),
-		RPID:             get("HUB_RP_ID"),
-		RPName:           def("HUB_RP_NAME", "harnessly"),
-		RuntimeDomain:    strings.ToLower(strings.Trim(get("HUB_RUNTIME_DOMAIN"), ".")),
-		DistDir:          def("HUB_DIST_DIR", "/opt/harnessly/dist"),
-		SitesDomain:      strings.ToLower(strings.Trim(get("HARNESSLY_SITES_DOMAIN"), ".")),
-		SitesAbuseURL:    get("HARNESSLY_SITES_ABUSE_URL"),
-		FleetSitesSecret: get("HARNESSLY_FLEET_SITES_SECRET"),
-		FleetSitesSpace:  get("HARNESSLY_FLEET_SITES_SPACE"),
-		ContainerImage:   get("HUB_CONTAINER_IMAGE"),
-		LocalCodeFile:    get("HUB_LOCAL_CODE_FILE"),
-		LocalCodeGID:     -1,
+		Listen:            def("HUB_LISTEN", "0.0.0.0:8040"),
+		DataDir:           def("HUB_DATA_DIR", "/var/lib/harnessly-hub"),
+		Edition:           def("HUB_EDITION", EditionSelfHosted),
+		Signup:            def("HUB_SIGNUP", SignupOpen),
+		SMTPURL:           get("HUB_SMTP_URL"),
+		MailFrom:          get("HUB_MAIL_FROM"),
+		RPID:              get("HUB_RP_ID"),
+		RPName:            def("HUB_RP_NAME", "harnessly"),
+		RuntimeDomain:     strings.ToLower(strings.Trim(get("HUB_RUNTIME_DOMAIN"), ".")),
+		DistDir:           def("HUB_DIST_DIR", "/opt/harnessly/dist"),
+		SitesDomain:       strings.ToLower(strings.Trim(get("HARNESSLY_SITES_DOMAIN"), ".")),
+		PreviewSlotDomain: strings.ToLower(strings.Trim(get("HUB_PREVIEW_SLOT_DOMAIN"), ".")),
+		SitesAbuseURL:     get("HARNESSLY_SITES_ABUSE_URL"),
+		FleetSitesSecret:  get("HARNESSLY_FLEET_SITES_SECRET"),
+		FleetSitesSpace:   get("HARNESSLY_FLEET_SITES_SPACE"),
+		ContainerImage:    get("HUB_CONTAINER_IMAGE"),
+		LocalCodeFile:     get("HUB_LOCAL_CODE_FILE"),
+		LocalCodeGID:      -1,
 		MinAgentVersion: strings.TrimPrefix(
 			get("HUB_MIN_AGENT_VERSION"), "v"),
 		TermsURL: get("HUB_TERMS_URL"),
@@ -1402,6 +1443,9 @@ func (c *Config) loadSites(get func(string) string, def func(string, string) str
 	if c.FleetSitesSecret != "" && len(c.FleetSitesSecret) < 32 {
 		bad("HARNESSLY_FLEET_SITES_SECRET must be at least 32 characters")
 	}
+	if c.PreviewSlotDomain != "" {
+		c.validatePreviewSlotDomain(bad)
+	}
 	if c.SitesDomain == "" {
 		return
 	}
@@ -1555,4 +1599,35 @@ func (c *Config) MaxServers() int {
 		return DefaultMaxServers
 	}
 	return c.Quotas.Servers
+}
+
+// validatePreviewSlotDomain: the slots' origins must be sites of their own. A page of a slot is a person's app, and on
+// the hub's registrable domain it could set cookies for the hub or send it requests with a person's cookies.
+func (c *Config) validatePreviewSlotDomain(bad func(format string, args ...any)) {
+	d := c.PreviewSlotDomain
+	if !domainName.MatchString(d) {
+		bad("HUB_PREVIEW_SLOT_DOMAIN must be a domain name like slots.example.com")
+		return
+	}
+	hub := hostName(c.Host)
+	within := func(a, b string) bool { return a == b || strings.HasSuffix(a, "."+b) }
+	switch {
+	case hub == d:
+		bad("HUB_PREVIEW_SLOT_DOMAIN must differ from the hub's own host")
+	case strings.HasSuffix(hub, "."+d):
+		bad("HUB_PREVIEW_SLOT_DOMAIN %s is a parent of the hub's own host %s: use a domain that is not above it", d, hub)
+	case c.RuntimeDomain != "" && (within(d, c.RuntimeDomain) || within(c.RuntimeDomain, d)):
+		bad("HUB_PREVIEW_SLOT_DOMAIN %s and HUB_RUNTIME_DOMAIN %s must not contain one another", d, c.RuntimeDomain)
+	case c.SitesDomain != "" && (within(d, c.SitesDomain) || within(c.SitesDomain, d)):
+		bad("HUB_PREVIEW_SLOT_DOMAIN %s and HARNESSLY_SITES_DOMAIN %s must not contain one another", d, c.SitesDomain)
+	case sameSite(hub, d):
+		msg := fmt.Sprintf("HUB_PREVIEW_SLOT_DOMAIN %s and the hub's host %s are on one registrable domain, so they are one site: "+
+			"a person's app in a slot could set cookies for the whole domain and send the hub requests with a person's cookies. "+
+			"Use a domain of its own for the slots, or get it onto the public suffix list", d, hub)
+		if c.Edition == EditionCloud && !c.AllowSameSiteRuntime {
+			bad("%s (HUB_ALLOW_SAME_SITE_RUNTIME=1 accepts it in the cloud edition)", msg)
+		} else {
+			c.Warnings = append(c.Warnings, msg)
+		}
+	}
 }
