@@ -9,26 +9,33 @@ import (
 )
 
 // A node check runs on the remote machine too: tsc --noEmit, vitest run, eslint without --fix, npx and npm/pnpm exec
-// of those, and a package script made only of them (pnpm test, npm run lint, pnpm typecheck). node_modules is not
-// copied: the remote machine installs it from the tree's lockfile (pnpm-lock.yaml or package-lock.json) once per
-// lockfile and keeps it between calls. A call that writes into the tree (eslint --fix, vitest -u, coverage, vite build,
-// tsc that emits) or needs this machine (playwright, vitest --browser) stays here.
+// of those, and a package script made only of them (pnpm test, npm run lint, pnpm typecheck). So does a build: tsc
+// that emits (tsc -b), vite build, next build and a script made of them and checks (pnpm build); what it wrote in the
+// tree is copied back here after it. node_modules is not copied: the remote machine installs it from the tree's
+// lockfile (pnpm-lock.yaml or package-lock.json) once per lockfile and keeps it between calls. A call that changes
+// sources (eslint --fix, vitest -u, prettier --write), writes coverage or needs this machine (playwright, vitest
+// --browser, a watch) stays here.
 
 // lockfiles are the lockfiles the remote machine installs node_modules from.
 var lockfiles = []string{"pnpm-lock.yaml", "package-lock.json"}
 
-// nodeFits tells whether a heavy node call may run on the remote machine, and the folder of the lockfile its
-// node_modules is installed from there.
-func nodeFits(tool string, args []string, cwd, top string) (deps string, ok bool) {
-	if !nodeCheck(tool, args, cwd, top, 0) {
-		return "", false
+// nodeFits tells whether a heavy node call may run on the remote machine, the folder of the lockfile its
+// node_modules is installed from there, and whether what it builds is copied back.
+func nodeFits(tool string, args []string, cwd, top string) (deps string, back, ok bool) {
+	switch {
+	case nodeCheck(tool, args, cwd, top, 0, false):
+	case nodeCheck(tool, args, cwd, top, 0, true):
+		back = true
+	default:
+		return "", false, false
 	}
 	deps = lockDir(cwd, top)
-	return deps, deps != ""
+	return deps, back, deps != ""
 }
 
-// nodeCheck is a call that only reads the tree: its result is its output and exit code.
-func nodeCheck(tool string, args []string, cwd, top string, depth int) bool {
+// nodeCheck is a call that only reads the tree, its result being its output and exit code; with build, also a call
+// that writes its build output into the tree.
+func nodeCheck(tool string, args []string, cwd, top string, depth int, build bool) bool {
 	if depth > 3 {
 		return false
 	}
@@ -36,16 +43,18 @@ func nodeCheck(tool string, args []string, cwd, top string, depth int) bool {
 	case "vitest":
 		return vitestFits(args)
 	case "tsc", "vue-tsc":
-		return tscFits(args)
+		return tscFits(args, build)
+	case "vite", "next":
+		return build && bundlerBuilds(args)
 	case "eslint":
 		return eslintFits(args)
 	case "prettier":
 		return prettierChecks(args)
 	case "npx":
 		name, rest, ok := npxTarget(args)
-		return ok && nodeCheck(name, rest, cwd, top, depth+1)
+		return ok && nodeCheck(name, rest, cwd, top, depth+1, build)
 	case "npm", "pnpm":
-		return npmFits(tool, args, cwd, top, depth)
+		return npmFits(tool, args, cwd, top, depth, build)
 	}
 	return false
 }
@@ -78,7 +87,7 @@ func vitestFits(args []string) bool {
 	return true
 }
 
-func tscFits(args []string) bool {
+func tscFits(args []string, build bool) bool {
 	noEmit := false
 	for _, a := range args {
 		name, ok := flagName(a)
@@ -88,11 +97,33 @@ func tscFits(args []string) bool {
 		switch name {
 		case "noEmit":
 			noEmit = !strings.HasSuffix(a, "=false")
-		case "w", "watch", "init", "generateTrace", "build", "b":
+		case "w", "watch", "init", "generateTrace", "listFilesOnly", "showConfig":
+			return false
+		case "build", "b":
+			if !build {
+				return false
+			}
+		}
+	}
+	return noEmit || build
+}
+
+// bundlerBuilds is `vite build` or `next build` once, without a watch.
+func bundlerBuilds(args []string) bool {
+	sub := ""
+	for _, a := range args {
+		name, ok := flagName(a)
+		if !ok {
+			if sub == "" {
+				sub = a
+			}
+			continue
+		}
+		if name == "watch" || name == "w" || name == "debug" || name == "profile" {
 			return false
 		}
 	}
-	return noEmit
+	return sub == "build"
 }
 
 func eslintFits(args []string) bool {
@@ -146,7 +177,7 @@ func npxTarget(args []string) (string, []string, bool) {
 
 // npmFits is npm or pnpm running a script or a tool in this folder: another folder, a workspace filter or a
 // recursive run stays here.
-func npmFits(tool string, args []string, cwd, top string, depth int) bool {
+func npmFits(tool string, args []string, cwd, top string, depth int, build bool) bool {
 	var words []string
 	for i, a := range args {
 		if a == "--" {
@@ -171,11 +202,11 @@ func npmFits(tool string, args []string, cwd, top string, depth int) bool {
 	rest := words[1:]
 	switch words[0] {
 	case "test", "t", "tst":
-		return scriptFits(tool, "test", rest, cwd, top, depth)
+		return scriptFits("test", rest, cwd, top, depth, build)
 	case "run", "run-script", "rum", "urn":
 		for i, a := range rest {
 			if !strings.HasPrefix(a, "-") {
-				return scriptFits(tool, a, rest[i+1:], cwd, top, depth)
+				return scriptFits(a, rest[i+1:], cwd, top, depth, build)
 			}
 		}
 		return false
@@ -183,20 +214,20 @@ func npmFits(tool string, args []string, cwd, top string, depth int) bool {
 		if words[0] == "dlx" {
 			return false
 		}
-		return nodeCheck("npx", rest, cwd, top, depth+1)
+		return nodeCheck("npx", rest, cwd, top, depth+1, build)
 	}
 	if tool != "pnpm" {
 		return false
 	}
 	if _, scripts := packageScripts(cwd, top); scripts[words[0]] != "" {
-		return scriptFits(tool, words[0], rest, cwd, top, depth)
+		return scriptFits(words[0], rest, cwd, top, depth, build)
 	}
-	return nodeCheck(words[0], rest, cwd, top, depth+1)
+	return nodeCheck(words[0], rest, cwd, top, depth+1, build)
 }
 
 // scriptFits tells whether a package script, with the arguments passed to it, only checks the tree. npm also runs
 // its pre and post scripts.
-func scriptFits(tool, name string, extra []string, cwd, top string, depth int) bool {
+func scriptFits(name string, extra []string, cwd, top string, depth int, build bool) bool {
 	dir, scripts := packageScripts(cwd, top)
 	text := scripts[name]
 	if text == "" {
@@ -205,11 +236,11 @@ func scriptFits(tool, name string, extra []string, cwd, top string, depth int) b
 	if len(extra) > 0 && extra[0] == "--" {
 		extra = extra[1:]
 	}
-	if !commandFits(text+" "+strings.Join(extra, " "), dir, top, depth+1) {
+	if !commandFits(text+" "+strings.Join(extra, " "), dir, top, depth+1, build) {
 		return false
 	}
 	for _, hook := range []string{"pre" + name, "post" + name} {
-		if t := scripts[hook]; t != "" && !commandFits(t, dir, top, depth+1) {
+		if t := scripts[hook]; t != "" && !commandFits(t, dir, top, depth+1, build) {
 			return false
 		}
 	}
@@ -222,7 +253,7 @@ var (
 )
 
 // commandFits tells whether a script's command line is checks joined by &&: no pipes, redirects, subshells or ;.
-func commandFits(line, dir, top string, depth int) bool {
+func commandFits(line, dir, top string, depth int, build bool) bool {
 	if shellSpecial.MatchString(line) {
 		return false
 	}
@@ -231,7 +262,7 @@ func commandFits(line, dir, top string, depth int) bool {
 		for len(words) > 0 && (assignment.MatchString(words[0]) || words[0] == "cross-env") {
 			words = words[1:]
 		}
-		if len(words) == 0 || !nodeCheck(words[0], words[1:], dir, top, depth) {
+		if len(words) == 0 || !nodeCheck(words[0], words[1:], dir, top, depth, build) {
 			return false
 		}
 	}

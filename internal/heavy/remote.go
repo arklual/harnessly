@@ -15,8 +15,9 @@ import (
 
 // A heavy go test, go vet, result-dropping go build or node check (node.go) can run on another machine: with HARNESSLY_HEAVY_REMOTE=<ssh destination> the launcher
 // copies the git working tree it is called in to that machine (rsync, without .git and node_modules), runs the call
-// there over ssh, streams its output and returns its exit code. Only calls that write nothing back go there: go test
-// with the flags of go test alone (no -c, -o, profiles, -fuzz, -args or a test's own flag such as -update) and go vet.
+// there over ssh, streams its output and returns its exit code. Go calls that write nothing back go there: go test
+// with the flags of go test alone (no -c, -o, profiles, -fuzz, -args or a test's own flag such as -update) and go vet;
+// a node build's output is copied back into the tree after it (node.go).
 // When the copy or the connection fails before the call starts, it runs here in a slot, after one line saying why.
 const (
 	envRemote     = "HARNESSLY_HEAVY_REMOTE"
@@ -186,14 +187,14 @@ func runRemote(dest string, argv, base []string, env Env) (code int, started boo
 	if err != nil {
 		return 0, false
 	}
-	deps := ""
+	deps, back := "", false
 	if tool == "go" {
 		if !remoteFits(tool, argv[1:]) {
 			return 0, false
 		}
 	} else {
 		var ok bool
-		if deps, ok = nodeFits(tool, argv[1:], cwd, top); !ok {
+		if deps, back, ok = nodeFits(tool, argv[1:], cwd, top); !ok {
 			return 0, false
 		}
 	}
@@ -221,9 +222,9 @@ func runRemote(dest string, argv, base []string, env Env) (code int, started boo
 		return fallback("no ssh here")
 	}
 	var msg bytes.Buffer
-	sync := exec.Command(rsync, "-a", "--delete", "--mkpath", "--compress", "--timeout=30",
-		"--exclude=/.git", "--exclude=node_modules", "-e", ssh+" "+strings.Join(sshOptions, " "),
-		top+"/", dest+":"+there+"/")
+	copyArgs := []string{"-a", "--compress", "--timeout=30", "--exclude=/.git", "--exclude=node_modules",
+		"-e", ssh + " " + strings.Join(sshOptions, " ")}
+	sync := exec.Command(rsync, append(append([]string{"--delete", "--mkpath"}, copyArgs...), top+"/", dest+":"+there+"/")...)
 	sync.Env, sync.Stderr = base, &msg
 	if err := sync.Run(); err != nil {
 		return fallback("copying the tree: " + firstLine(msg.String(), err))
@@ -294,6 +295,19 @@ func runRemote(dest string, argv, base []string, env Env) (code int, started boo
 	}
 	if interrupted && code == 0 {
 		code = 130
+	}
+	if back && !interrupted {
+		// What the build wrote comes back; a file changed here meanwhile is newer and stays (--update), and
+		// nothing here is deleted.
+		msg.Reset()
+		pull := exec.Command(rsync, append(append([]string{"--update"}, copyArgs...), dest+":"+there+"/", top+"/")...)
+		pull.Env, pull.Stderr = base, &msg
+		if err := pull.Run(); err != nil {
+			fmt.Fprintf(env.Stderr, "harnessly: %s ran on %s, but its output did not come back: %s\n", strings.Join(argv, " "), dest, firstLine(msg.String(), err))
+			if code == 0 {
+				code = 1
+			}
+		}
 	}
 	return code, true
 }
