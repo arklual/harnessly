@@ -52,6 +52,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hub/storehub"
 	"github.com/ly-solutions/harnessly/internal/hub/switches"
+	"github.com/ly-solutions/harnessly/internal/hub/tenant"
 	"github.com/ly-solutions/harnessly/internal/hub/ticket"
 	"github.com/ly-solutions/harnessly/internal/hub/usage"
 	"github.com/ly-solutions/harnessly/internal/hub/vaultsvc"
@@ -556,7 +557,7 @@ func New(o Options) (*Hub, error) {
 	if appsView != nil {
 		mux.Handle("/apps/guest/", appsView)                   // apps.GuestPrefix
 		mux.HandleFunc("/apps/space/", h.appsMember(appsView)) // apps.MemberPrefix
-		h.Spaces.Sub().Handle("GET /api/spaces/{spaceId}/apps", h.Auth.Require(h.spaceApps(appsView)))
+		h.Spaces.Sub().Handle("GET /api/spaces/{spaceId}/apps", tenant.Guard{Auth: h.Auth, Spaces: h.Spaces}.Space(tenant.Member, h.spaceApps(appsView)))
 	}
 	mux.Handle("/api/", notFound)
 	mux.Handle("/agent/", notFound)

@@ -14,11 +14,11 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/ly-solutions/harnessly/internal/hub/auth"
 	"github.com/ly-solutions/harnessly/internal/hub/config"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/hub/tenant"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/safego"
 )
@@ -50,7 +50,8 @@ func (s *Service) InstallCommand(code, profile string) string {
 	return "curl -fsSL " + s.cfg.AgentURL + "/install | " + shell + " -s -- --token " + code + " --profile " + profile
 }
 
-func (s *Service) createCode(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+func (s *Service) createCode(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
+	p := t.Person
 	var req struct {
 		Profile     string
 		ConfirmFull bool
@@ -59,10 +60,7 @@ func (s *Service) createCode(w http.ResponseWriter, r *http.Request, p *auth.Pri
 		return err
 	}
 	ctx := r.Context()
-	spaceID := r.PathValue("spaceId")
-	if err := s.spaces.Owner(ctx, p.User.ID, spaceID); err != nil {
-		return err
-	}
+	spaceID := t.SpaceID
 	if err := s.CheckProfile(req.Profile, req.ConfirmFull); err != nil {
 		return err
 	}
@@ -304,12 +302,10 @@ func (s *Service) heldBefore(ctx context.Context, req hubproto.RegisterRequest, 
 	return m, true
 }
 
-func (s *Service) claimLocal(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+func (s *Service) claimLocal(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
+	p := t.Person
 	ctx := r.Context()
-	spaceID := r.PathValue("spaceId")
-	if err := s.spaces.Owner(ctx, p.User.ID, spaceID); err != nil {
-		return err
-	}
+	spaceID := t.SpaceID
 	if !p.Admin {
 		return httpx.New(http.StatusForbidden, "forbidden", "Подключить эту машину может только администратор установки")
 	}

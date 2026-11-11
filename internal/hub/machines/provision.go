@@ -13,6 +13,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/provider"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/hub/tenant"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
 
@@ -30,9 +31,9 @@ func (s *Service) mountProvision(mux *http.ServeMux) {
 	if s.cfg.Machines.ProviderProtocol == config.ProviderProtocolV0 || !provider.Supported(s.prov) {
 		return
 	}
-	sub := s.spaces.Sub()
-	sub.Handle("POST /api/spaces/{spaceId}/machines/provision", s.auth.Require(s.provision))
-	sub.Handle("GET /api/spaces/{spaceId}/machines/provision/{opId}", s.auth.Require(s.provisionOp))
+	sub, g := s.spaces.Sub(), tenant.Guard{Auth: s.auth, Spaces: s.spaces}
+	sub.Handle("POST /api/spaces/{spaceId}/machines/provision", g.Space(tenant.Owner, s.provision))
+	sub.Handle("GET /api/spaces/{spaceId}/machines/provision/{opId}", g.Space(tenant.Owner, s.provisionOp))
 	mux.Handle("POST /api/machines/{machineId}/provider/attach", s.auth.Require(s.providerAttach))
 	mux.Handle("GET /api/machines/{machineId}/provider", s.auth.Require(s.providerState))
 	mux.Handle("POST /api/machines/{machineId}/provider/power", s.auth.Require(s.providerPower))
@@ -81,7 +82,8 @@ func idemKey(r *http.Request) string {
 
 // provision asks the adapter to make a server that joins this space: the body is {name, config}; the adapter gets a
 // registration code to start the machine's agent with.
-func (s *Service) provision(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+func (s *Service) provision(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
+	p := t.Person
 	var req struct {
 		Name   string         `json:"name"`
 		Config map[string]any `json:"config"`
@@ -98,10 +100,7 @@ func (s *Service) provision(w http.ResponseWriter, r *http.Request, p *auth.Prin
 		return err
 	}
 	ctx := r.Context()
-	spaceID := r.PathValue("spaceId")
-	if err := s.spaces.Owner(ctx, p.User.ID, spaceID); err != nil {
-		return err
-	}
+	spaceID := t.SpaceID
 	// A server costs money at the provider from the moment it is asked for: the space's count is looked at first.
 	if n, err := s.db.S().CountProviderServers(ctx, spaceID); err != nil {
 		return err
@@ -130,12 +129,9 @@ func (s *Service) provision(w http.ResponseWriter, r *http.Request, p *auth.Prin
 	return nil
 }
 
-func (s *Service) provisionOp(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+func (s *Service) provisionOp(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
 	ctx := r.Context()
-	spaceID, opID := r.PathValue("spaceId"), r.PathValue("opId")
-	if err := s.spaces.Owner(ctx, p.User.ID, spaceID); err != nil {
-		return err
-	}
+	spaceID, opID := t.SpaceID, r.PathValue("opId")
 	if _, err := s.db.S().ProviderOpOfSpace(ctx, spaceID, s.prov.Name(), opID); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return httpx.ErrNotFound

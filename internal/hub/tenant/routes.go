@@ -36,12 +36,23 @@ type Route struct {
 	Check string
 	// Open says why the route checks nobody; set instead of Check.
 	Open string
+	// Later says why a route with a space id in its path still checks by hand rather than behind Guard.
+	Later string
 }
 
 func guarded(pkg string, tenant Source, check string, patterns ...string) []Route {
 	out := make([]Route, 0, len(patterns))
 	for _, p := range patterns {
 		out = append(out, Route{Pkg: pkg, Pattern: p, Tenant: tenant, Check: check})
+	}
+	return out
+}
+
+// manual is guarded for a route with a space id in its path that is not behind Guard yet, and why.
+func manual(pkg string, tenant Source, check, later string, patterns ...string) []Route {
+	out := guarded(pkg, tenant, check, patterns...)
+	for i := range out {
+		out[i].Later = later
 	}
 	return out
 }
@@ -148,7 +159,7 @@ var Routes = all(
 	guarded("internal/hub/api", Space, "auth.Authenticate, then spaces.Access on the space of the path",
 		"/apps/space/",
 	),
-	guarded("internal/hub/api", Space, "spaces.Access",
+	guarded("internal/hub/api", Space, "tenant.Guard.Space(Member)",
 		"GET /api/spaces/{spaceId}/apps",
 	),
 	open("internal/hub/api", None, "always 404",
@@ -283,10 +294,10 @@ var Routes = all(
 		"GET <replicaPrefix>tunnel",
 		"POST <replicaPrefix>close",
 	),
-	guarded("internal/hub/machines", Space, "spaces.Access, then machaccess.Visible",
+	guarded("internal/hub/machines", Space, "tenant.Guard.Space(Member), then machaccess.Visible",
 		"GET /api/spaces/{spaceId}/machines",
 	),
-	guarded("internal/hub/machines", Space, "spaces.Owner",
+	guarded("internal/hub/machines", Space, "tenant.Guard.Space(Owner)",
 		"POST /api/spaces/{spaceId}/machines/codes",
 		"POST /api/spaces/{spaceId}/machines/local",
 		"POST /api/spaces/{spaceId}/machines/provision",
@@ -348,7 +359,6 @@ var Routes = all(
 		"PATCH /api/orgs/{org}",
 		"POST /api/orgs/{org}/tenants",
 		"POST /api/orgs/{org}/tenants/move",
-		"DELETE /api/orgs/{org}/tenants/{spaceId}",
 		"GET /api/orgs/{org}/teams",
 		"POST /api/orgs/{org}/teams",
 		"PATCH /api/orgs/{org}/teams/{teamId}",
@@ -358,6 +368,10 @@ var Routes = all(
 		"DELETE /api/orgs/{org}/teams/{teamId}/members/{userId}",
 		"PUT /api/orgs/{org}/grants",
 		"GET /api/orgs/{org}/audit",
+	),
+	manual("internal/hub/orgs", Space, "orgs.Resolve, the space of that organization, then authz.Manage on it",
+		"an administrator of the organization manages the space without a place in it, which Guard does not let in",
+		"DELETE /api/orgs/{org}/tenants/{spaceId}",
 	),
 	guarded("internal/hub/orgs", Person, "auth.Require; an organization asked for goes through orgs.Resolve",
 		"GET /api/me/limits",
@@ -402,15 +416,20 @@ var Routes = all(
 	guarded("internal/hub/spaces", Space, "the router of the routes below; by-slug: auth.Require and spaces.Access",
 		"/api/spaces/",
 	),
-	guarded("internal/hub/spaces", Space, "spaces.Access",
+	guarded("internal/hub/spaces", Space, "tenant.Guard.Space(Member)",
 		"GET /api/spaces/{spaceId}",
 		"GET /api/spaces/{spaceId}/members",
-		"DELETE /api/spaces/{spaceId}/members/{userId}",
 		"GET /api/spaces/{spaceId}/events",
 	),
-	guarded("internal/hub/spaces", Space, "spaces.Owner",
-		"PATCH /api/spaces/{spaceId}",
+	guarded("internal/hub/spaces", Space, "tenant.Guard.Space(Member); someone else's place needs the owner's role",
+		"DELETE /api/spaces/{spaceId}/members/{userId}",
+	),
+	manual("internal/hub/spaces", Space, "spaces.Owner, or the instance administrator",
+		"the instance administrator deletes a space without a place in it, which Guard does not let in",
 		"POST /api/spaces/{spaceId}/delete",
+	),
+	guarded("internal/hub/spaces", Space, "tenant.Guard.Space(Owner)",
+		"PATCH /api/spaces/{spaceId}",
 		"PATCH /api/spaces/{spaceId}/members/{userId}",
 		"POST /api/spaces/{spaceId}/invites",
 		"POST /api/spaces/{spaceId}/invites/link",
