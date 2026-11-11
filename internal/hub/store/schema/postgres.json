@@ -2010,6 +2010,91 @@
         "week"
       ]
     },
+    "eff_regression_alerts": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "batch_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "metric",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "baseline",
+          "type": "double precision",
+          "notNull": true
+        },
+        {
+          "name": "observed",
+          "type": "double precision",
+          "notNull": true
+        },
+        {
+          "name": "band",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "fingerprint_from",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "fingerprint_to",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "diff",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "addressee",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "seen_at",
+          "type": "bigint"
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "resolved_by",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "eff_regression_alerts_addressee",
+          "columns": [
+            "addressee",
+            "state"
+          ]
+        }
+      ]
+    },
     "eff_source_facts": {
       "columns": [
         {

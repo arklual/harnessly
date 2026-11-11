@@ -88,7 +88,7 @@ var DataKinds = []DataKind{
 	{Name: "prices and rates", Owner: OwnerOutside, Tables: []string{"prices", "currency_rates"},
 		Keep: "no term: a call is priced by the row in effect at its time", OwnerDeletes: "nothing"},
 	{Name: "merge requests and efficiency", Owner: OwnerOutside,
-		Tables: []string{"merged_mrs", "eff_source_facts", "eff_source_state", "eff_pulse"},
+		Tables: []string{"merged_mrs", "eff_source_facts", "eff_source_state", "eff_pulse", "eff_regression_alerts"},
 		Keep:   "no term", OwnerDeletes: "nothing: a fact collected once stays"},
 	{Name: "servers at a provider", Owner: OwnerOutside, Tables: []string{"provider_servers", "provider_ops"},
 		Keep: "no term", OwnerDeletes: "the hub's own operation removes a server at the provider and records it; the rows stay"},

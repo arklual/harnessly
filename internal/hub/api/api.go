@@ -774,6 +774,13 @@ func (h *Hub) Run(ctx context.Context) {
 			h.log.Info("efficiency markers", "stored", n)
 		}
 	}
+	if raw := h.cfg.EfficiencyRegressions; raw != "" {
+		if n, err := efficiency.ImportRegressions(ctx, h.db.S(), raw); err != nil {
+			h.log.Error("efficiency regressions", "err", err)
+		} else {
+			h.log.Info("efficiency regressions", "read", n)
+		}
+	}
 	if c := h.efficiencyCollector(); c != nil {
 		safego.Go("efficiency collector", func() { c.Run(ctx) })
 	}

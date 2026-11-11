@@ -28,7 +28,7 @@ var noSpace = map[string]string{
 	"offline_prompts": "machine", "history_conversations": "machine", "chat_work": "machine", "history_cursors": "machine", "history_entries": "machine",
 	"history_sidebars": "machine", "review_notes": "machine", "history_turns": "machine", "memory_notes": "machine", "voice_takes": "machine",
 	"upload_owners": "machine", "upload_refs": "machine", "agent_session_mrs": "machine", "merged_mrs": "machine",
-	"usage_calls": "machine", "eff_pulse": "machine", "eff_source_facts": "machine", "eff_source_state": "machine",
+	"usage_calls": "machine", "eff_pulse": "machine", "eff_regression_alerts": "machine", "eff_source_facts": "machine", "eff_source_state": "machine",
 	"automation_rules": "machine", "automation_runs": "machine", "usage_quarantine": "machine",
 	// A design, which is a project of a machine.
 	"design_access_log": "design", "design_guest_comments": "design", "design_invites": "design", "design_members": "design",

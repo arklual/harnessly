@@ -301,3 +301,31 @@ func TestOverviewNeedsTheSwitch(t *testing.T) {
 		}
 	}
 }
+
+// An alert of the old evaluation is stored once: importing again changes nothing, and what the person did with it stays.
+func TestImportRegressions(t *testing.T) {
+	st := open(t)
+	ctx := context.Background()
+	raw := `[{"id":"a1","metric":"smoke: 0 из 8","baseline":8,"observed":0,"band":0,"addressee":"Anna@Example.com","diff":["8 × не дождались"],"created_at":"2026-11-02T07:34:42Z"},
+		{"id":"a2","metric":"$ на задачу","baseline":0.62,"observed":1,"band":1,"addressee":"anna@example.com","created_at":"2026-11-03T07:00:00Z","state":"resolved","seen_at":"2026-11-04T07:00:00Z"}]`
+	if n, err := ImportRegressions(ctx, st, raw); err != nil || n != 2 {
+		t.Fatalf("import: %d %v", n, err)
+	}
+	changed := strings.Replace(raw, `"band":0,`, `"band":0,"state":"resolved",`, 1)
+	if n, err := ImportRegressions(ctx, st, changed); err != nil || n != 2 {
+		t.Fatalf("again: %d %v", n, err)
+	}
+	all, err := st.EffRegressionAlertsFor(ctx, "anna@example.com", false)
+	if err != nil || len(all) != 2 || all[0].ID != "a2" || all[0].SeenAt == nil || all[1].Diff != `["8 × не дождались"]` {
+		t.Fatalf("all: %+v %v", all, err)
+	}
+	open, err := st.EffRegressionAlertsFor(ctx, "anna@example.com", true)
+	if err != nil || len(open) != 1 || open[0].ID != "a1" {
+		t.Fatalf("a1 stays as it was stored (open), a2 was stored resolved: %+v %v", open, err)
+	}
+	for _, bad := range []string{`[{"id":"","metric":"m","created_at":"2026-11-03T07:00:00Z"}]`, `[{"id":"x","metric":"m","created_at":"yesterday"}]`, `[{"id":"x","metric":"m","state":"gone","created_at":"2026-11-03T07:00:00Z"}]`} {
+		if _, err := ImportRegressions(ctx, st, bad); err == nil {
+			t.Fatalf("must be refused: %s", bad)
+		}
+	}
+}

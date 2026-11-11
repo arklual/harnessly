@@ -328,6 +328,10 @@ type Config struct {
 	// the «Эффективность» screen draws over its charts: [{key?, at, kind, title, detail?}]. The hub stores them on every
 	// start; a marker with the same key is replaced, never doubled.
 	EfficiencyMarkers string
+	// EfficiencyRegressions (HUB_EFFICIENCY_REGRESSIONS, or the file HUB_EFFICIENCY_REGRESSIONS_FILE) is a JSON array of the
+	// regression alerts of the old evaluation, [{id, metric, baseline, observed, band, addressee, created_at, ...}]. The hub
+	// reads them on every start; an alert already stored is left as it is.
+	EfficiencyRegressions string
 	// Switches (HUB_SWITCHES, or the file HUB_SWITCHES_FILE) is a JSON array of rollout switch rows the hub writes on
 	// every start: [{feature, person?, machine?, enabled, note?}], empty person or machine meaning anyone. It lets the
 	// instance's repository turn a feature on pair by pair without an administrator's session.
@@ -938,6 +942,12 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			bad("HUB_EFFICIENCY_MARKERS must be a JSON array")
 		}
 		c.EfficiencyMarkers = m
+	}
+	if m := get("HUB_EFFICIENCY_REGRESSIONS"); m != "" {
+		if !json.Valid([]byte(m)) || !strings.HasPrefix(strings.TrimSpace(m), "[") {
+			bad("HUB_EFFICIENCY_REGRESSIONS must be a JSON array")
+		}
+		c.EfficiencyRegressions = m
 	}
 	if m := get("HUB_SWITCHES"); m != "" {
 		if !json.Valid([]byte(m)) || !strings.HasPrefix(strings.TrimSpace(m), "[") {

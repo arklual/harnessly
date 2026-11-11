@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Regression alerts of the Efficiency evaluation (HRN-1203): table `eff_regression_alerts`, `HUB_EFFICIENCY_REGRESSIONS` read at every
+  start without overwriting what a person did with an alert, and `GET /api/orgs/{org}/efficiency/regressions` for the person
+  an alert is addressed to (behind the `hub-efficiency` switch).
 - `HUB_SWITCHES`: rollout switch rows written at every start from the instance's configuration, so a repository turns
   a feature on for one person without an administrator's session (HRN-1166).
 - Memory sync for folders without a git remote (HRN-1123): a `.harnessly-memory-project` file names the project of a
