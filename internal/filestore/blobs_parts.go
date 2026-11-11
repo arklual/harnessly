@@ -1,142 +1,161 @@
 package filestore
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path"
 	"path/filepath"
-	"strconv"
 
 	"github.com/minio/minio-go/v7"
 )
 
-// The parts of an upload under way live apart from the room's blobs: a folder's parts/<room>/<upload>/<n>, a bucket's
-// <prefix>/rooms/<room>/parts/<upload>/<n>. A listing of the blobs (and so the gc) never sees them; they leave with
-// their upload (put together, cancelled or expired).
+// An upload in parts is put together where its blob will be, as the parts come, never copied once more:
+//
+//   - a folder writes each part at its place in uploads/<room>/<upload> (beside the blobs, on the same disk), and
+//     finishing truncates that file to the size and renames it to the blob;
+//   - a bucket opens a multipart upload of the blob's key, each part is a part of it, and finishing completes it (the
+//     bucket joins the parts; nothing passes through the hub).
+//
+// Neither is a blob before it is finished: a listing of the blobs (and so the gc) never sees an upload under way.
 
-// readPart reads exactly size bytes of r and checks they hash to sha.
-func readPart(r io.Reader, sha string, size int64) ([]byte, error) {
-	if !ValidSha(sha) || size < 0 || size > PartSize {
-		return nil, fmt.Errorf("%w: part sha or size", ErrBadRequest)
-	}
-	buf := make([]byte, size+1)
-	n, err := io.ReadFull(r, buf)
-	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
-		return nil, err
-	}
-	if int64(n) != size {
-		return nil, fmt.Errorf("%w: the part is %d bytes, %d expected", ErrBadRequest, n, size)
-	}
-	sum := sha256.Sum256(buf[:n])
-	if hex.EncodeToString(sum[:]) != sha {
-		return nil, fmt.Errorf("%w: the part does not hash to %s", ErrBadRequest, sha)
-	}
-	return buf[:n], nil
+// uploadsDir is where a folder keeps the uploads of a room under way.
+func (f *fileBlobs) uploadPath(room, upload string) string {
+	return filepath.Join(f.root, "uploads", room, upload)
 }
 
-func (f *fileBlobs) partsDir(room, upload string) string {
-	return filepath.Join(f.root, "parts", room, upload)
+func (f *fileBlobs) UploadBegin(_ context.Context, room, upload, sha string) (string, error) {
+	if !ValidUploadID(upload) || !ValidSha(sha) {
+		return "", fmt.Errorf("%w: upload", ErrBadRequest)
+	}
+	p := f.uploadPath(room, upload)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return "", err
+	}
+	file, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return "", err
+	}
+	return "", file.Close()
 }
 
-func (f *fileBlobs) PutPart(_ context.Context, room, upload string, n int, sha string, size int64, r io.Reader) error {
-	if !ValidUploadID(upload) || n < 0 {
+func (f *fileBlobs) UploadWrite(_ context.Context, room string, u *Upload, _ int, off, size int64, r io.Reader) (string, error) {
+	if !ValidUploadID(u.ID) {
+		return "", fmt.Errorf("%w: upload", ErrBadRequest)
+	}
+	file, err := os.OpenFile(f.uploadPath(room, u.ID), os.O_WRONLY, 0)
+	if err != nil {
+		return "", err
+	}
+	_, err = io.Copy(io.NewOffsetWriter(file, off), io.LimitReader(r, size))
+	if err == nil {
+		err = file.Sync()
+	}
+	if cerr := file.Close(); err == nil {
+		err = cerr
+	}
+	return "", err
+}
+
+func (f *fileBlobs) UploadFinish(_ context.Context, room string, u *Upload) error {
+	if !ValidUploadID(u.ID) || !ValidSha(u.Sha) {
 		return fmt.Errorf("%w: upload", ErrBadRequest)
 	}
-	data, err := readPart(r, sha, size)
+	src := f.uploadPath(room, u.ID)
+	file, err := os.OpenFile(src, os.O_WRONLY, 0)
 	if err != nil {
 		return err
 	}
-	dir := f.partsDir(room, upload)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, ".part-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(data)
+	// A part refused after it was written may have left bytes past the end.
+	err = file.Truncate(u.Size)
 	if err == nil {
-		err = tmp.Sync()
+		err = file.Sync()
 	}
-	if cerr := tmp.Close(); err == nil {
+	if cerr := file.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), filepath.Join(dir, strconv.Itoa(n)))
-}
-
-func (f *fileBlobs) OpenPart(_ context.Context, room, upload string, n int) (io.ReadCloser, error) {
-	if !ValidUploadID(upload) || n < 0 {
-		return nil, os.ErrNotExist
+	dst := f.path(room, u.Sha)
+	if _, err := os.Stat(dst); err == nil {
+		return os.Remove(src)
 	}
-	return os.Open(filepath.Join(f.partsDir(room, upload), strconv.Itoa(n)))
-}
-
-func (f *fileBlobs) DeleteParts(_ context.Context, room, upload string) error {
-	if !ValidUploadID(upload) {
-		return nil
-	}
-	return os.RemoveAll(f.partsDir(room, upload))
-}
-
-func (s *s3Blobs) partsDir(room, upload string) string {
-	return path.Join(s.prefix, "rooms", room, "parts", upload) + "/"
-}
-
-func (s *s3Blobs) PutPart(ctx context.Context, room, upload string, n int, sha string, size int64, r io.Reader) error {
-	if !ValidUploadID(upload) || n < 0 {
-		return fmt.Errorf("%w: upload", ErrBadRequest)
-	}
-	data, err := readPart(r, sha, size)
-	if err != nil {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
 		return err
 	}
-	_, err = s.c.PutObject(ctx, s.bucket, s.partsDir(room, upload)+strconv.Itoa(n), bytes.NewReader(data), size,
-		minio.PutObjectOptions{ContentType: "application/octet-stream"})
+	return os.Rename(src, dst)
+}
+
+func (f *fileBlobs) UploadAbort(_ context.Context, room string, u *Upload) error {
+	if !ValidUploadID(u.ID) {
+		return nil
+	}
+	if err := os.Remove(f.uploadPath(room, u.ID)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// FreeSpace is how many bytes the folder's disk still takes; ok is false where the system does not tell.
+func (f *fileBlobs) FreeSpace() (int64, bool) { return freeSpace(f.root) }
+
+// spaceReporter is a store on a disk of its own size (a folder); a bucket has none.
+type spaceReporter interface {
+	FreeSpace() (free int64, ok bool)
+}
+
+func (s *s3Blobs) core() minio.Core { return minio.Core{Client: s.c} }
+
+func (s *s3Blobs) UploadBegin(ctx context.Context, room, upload, sha string) (string, error) {
+	if !ValidUploadID(upload) || !ValidSha(sha) {
+		return "", fmt.Errorf("%w: upload", ErrBadRequest)
+	}
+	return s.core().NewMultipartUpload(ctx, s.bucket, s.key(room, sha), minio.PutObjectOptions{ContentType: "application/octet-stream"})
+}
+
+func (s *s3Blobs) UploadWrite(ctx context.Context, room string, u *Upload, n int, _, size int64, r io.Reader) (string, error) {
+	if u.Handle == "" || !ValidSha(u.Sha) {
+		return "", fmt.Errorf("%w: upload", ErrBadRequest)
+	}
+	p, err := s.core().PutObjectPart(ctx, s.bucket, s.key(room, u.Sha), u.Handle, n+1, r, size, minio.PutObjectPartOptions{})
+	if noUpload(err) {
+		return "", os.ErrNotExist
+	}
+	return p.ETag, err
+}
+
+func (s *s3Blobs) UploadFinish(ctx context.Context, room string, u *Upload) error {
+	if u.Handle == "" || !ValidSha(u.Sha) {
+		return fmt.Errorf("%w: upload", ErrBadRequest)
+	}
+	parts := make([]minio.CompletePart, 0, len(u.Parts))
+	for _, p := range u.Parts {
+		parts = append(parts, minio.CompletePart{PartNumber: p.N + 1, ETag: p.Tag})
+	}
+	_, err := s.core().CompleteMultipartUpload(ctx, s.bucket, s.key(room, u.Sha), u.Handle, parts, minio.PutObjectOptions{})
+	if err != nil && noUpload(err) {
+		// Finished by an earlier try whose answer was lost: the blob is there.
+		if ok, herr := s.Has(ctx, room, u.Sha); herr == nil && ok {
+			return nil
+		}
+	}
 	return err
 }
 
-func (s *s3Blobs) OpenPart(ctx context.Context, room, upload string, n int) (io.ReadCloser, error) {
-	if !ValidUploadID(upload) || n < 0 {
-		return nil, os.ErrNotExist
-	}
-	o, err := s.c.GetObject(ctx, s.bucket, s.partsDir(room, upload)+strconv.Itoa(n), minio.GetObjectOptions{})
-	if err != nil {
-		return nil, err
-	}
-	if _, err := o.Stat(); err != nil {
-		o.Close()
-		if notFound(err) {
-			return nil, os.ErrNotExist
-		}
-		return nil, err
-	}
-	return o, nil
-}
-
-func (s *s3Blobs) DeleteParts(ctx context.Context, room, upload string) error {
-	if !ValidUploadID(upload) {
+func (s *s3Blobs) UploadAbort(ctx context.Context, room string, u *Upload) error {
+	if u.Handle == "" || !ValidSha(u.Sha) {
 		return nil
 	}
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
-	var errs []error
-	for o := range s.c.ListObjects(ctx, s.bucket, minio.ListObjectsOptions{Prefix: s.partsDir(room, upload), Recursive: true}) {
-		if o.Err != nil {
-			return o.Err
-		}
-		if err := s.c.RemoveObject(ctx, s.bucket, o.Key, minio.RemoveObjectOptions{}); err != nil && !notFound(err) {
-			errs = append(errs, err)
-		}
+	err := s.core().AbortMultipartUpload(ctx, s.bucket, s.key(room, u.Sha), u.Handle)
+	if err != nil && (noUpload(err) || notFound(err)) {
+		return nil
 	}
-	return errors.Join(errs...)
+	return err
+}
+
+// noUpload is the bucket not knowing a multipart upload (finished, aborted or expired by the bucket's own rules).
+func noUpload(err error) bool {
+	return err != nil && minio.ToErrorResponse(err).Code == "NoSuchUpload"
 }

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"path/filepath"
 	"testing"
 
@@ -70,8 +71,8 @@ func TestATooBigObjectMovesInPartsOnceTheStoreTakesIt(t *testing.T) {
 		t.Fatalf("status = %+v under a limit below the object", s)
 	}
 
-	// The hub updated: the object goes in parts and is verified.
-	st.limit = 1 << 20
+	// The hub updated, without a limit: the object goes in parts and is verified.
+	st.limit = math.MaxInt64
 	m.pass(context.Background())
 	if s := m.Status(); s.Skipped != 0 || s.Verified != 4 || st.larges != 1 {
 		t.Fatalf("status = %+v, %d uploads in parts after the hub took more", s, st.larges)

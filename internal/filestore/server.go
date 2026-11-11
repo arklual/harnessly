@@ -71,10 +71,15 @@ type Server struct {
 	mu    sync.Mutex
 	rooms map[string]*Store
 
-	// maxUpload is the biggest upload in parts (uploads.go); lastSweep when the expired ones were last removed.
-	maxUpload atomic.Int64
-	lastSweep atomic.Int64
-	now       func() time.Time
+	// Uploads in parts (uploads.go): the biggest one (0: no limit), when the expired ones were last removed, the
+	// size of a part and how long a complete waits before it answers 202 (zero: PartSize, finishWait).
+	maxUpload  atomic.Int64
+	lastSweep  atomic.Int64
+	now        func() time.Time
+	partSize   int64
+	finishWait time.Duration
+	// uploadMu serialises the requests of one upload (by its id's hash).
+	uploadMu [64]sync.Mutex
 }
 
 // NewServer builds the API over opened drivers; the caller keeps them and closes them.
@@ -161,6 +166,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET "+prefix+"/keys", s.room(s.keys))
 	mux.HandleFunc("GET "+prefix+"/uploads", s.room(s.uploadLimits))
 	mux.HandleFunc("POST "+prefix+"/uploads", s.room(s.uploadOpen))
+	mux.HandleFunc("GET "+prefix+"/uploads/{id}", s.room(s.uploadGet))
 	mux.HandleFunc("PUT "+prefix+"/uploads/{id}/parts/{n}", s.room(s.uploadPart))
 	mux.HandleFunc("POST "+prefix+"/uploads/{id}/complete", s.room(s.uploadComplete))
 	mux.HandleFunc("DELETE "+prefix+"/uploads/{id}", s.room(s.uploadCancel))

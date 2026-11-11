@@ -25,15 +25,16 @@ type BlobStore interface {
 	// Put stores contents, refusing them (ErrBadRequest) when they do not hash to sha or are bigger than
 	// MaxFileSize.
 	Put(ctx context.Context, room, sha string, r io.Reader) error
-	// PutUpTo is Put with another limit than MaxFileSize: an upload in parts put together.
-	PutUpTo(ctx context.Context, room, sha string, r io.Reader, max int64) error
-	// PutPart keeps part n of an upload under way, apart from the room's blobs (a listing never shows it); it refuses
-	// (ErrBadRequest) bytes that are not exactly size long or do not hash to sha.
-	PutPart(ctx context.Context, room, upload string, n int, sha string, size int64, r io.Reader) error
-	// OpenPart reads a kept part; os.ErrNotExist when it is not there.
-	OpenPart(ctx context.Context, room, upload string, n int) (io.ReadCloser, error)
-	// DeleteParts removes every part of an upload; removing what is not there is not an error.
-	DeleteParts(ctx context.Context, room, upload string) error
+	// UploadBegin starts putting an upload in parts together where its blob will be (blobs_parts.go); the handle
+	// names the assembly to the store.
+	UploadBegin(ctx context.Context, room, upload, sha string) (handle string, err error)
+	// UploadWrite stores part n of an upload: size bytes of r at off of the contents. A part written again replaces
+	// the one before. The tag is what UploadFinish needs of the part.
+	UploadWrite(ctx context.Context, room string, u *Upload, n int, off, size int64, r io.Reader) (tag string, err error)
+	// UploadFinish makes the written parts the room's blob u.Sha, without reading them again.
+	UploadFinish(ctx context.Context, room string, u *Upload) error
+	// UploadAbort removes what an upload wrote; removing what is not there is not an error.
+	UploadAbort(ctx context.Context, room string, u *Upload) error
 	// Delete removes contents; deleting what is not there is not an error.
 	Delete(ctx context.Context, room, sha string) error
 	// List calls fn for every stored blob of the room.
@@ -76,15 +77,15 @@ func redact(raw string) string {
 	return raw
 }
 
-// copyVerified copies at most max bytes of r to w and checks they hash to sha.
-func copyVerified(w io.Writer, r io.Reader, sha string, max int64) error {
+// copyVerified copies at most MaxFileSize bytes of r to w and checks they hash to sha.
+func copyVerified(w io.Writer, r io.Reader, sha string) error {
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(w, h), io.LimitReader(r, max+1))
+	n, err := io.Copy(io.MultiWriter(w, h), io.LimitReader(r, MaxFileSize+1))
 	if err != nil {
 		return err
 	}
-	if n > max {
-		return fmt.Errorf("%w: file bigger than %d bytes", ErrBadRequest, max)
+	if n > MaxFileSize {
+		return fmt.Errorf("%w: file bigger than %d bytes", ErrBadRequest, MaxFileSize)
 	}
 	if hex.EncodeToString(h.Sum(nil)) != sha {
 		return fmt.Errorf("%w: contents do not hash to %s", ErrBadRequest, sha)
@@ -135,15 +136,11 @@ func (f *fileBlobs) Open(_ context.Context, room, sha string) (io.ReadCloser, er
 }
 
 func (f *fileBlobs) Put(ctx context.Context, room, sha string, r io.Reader) error {
-	return f.PutUpTo(ctx, room, sha, r, MaxFileSize)
-}
-
-func (f *fileBlobs) PutUpTo(ctx context.Context, room, sha string, r io.Reader, max int64) error {
 	if !ValidSha(sha) {
 		return fmt.Errorf("%w: sha", ErrBadRequest)
 	}
 	if ok, _ := f.Has(ctx, room, sha); ok {
-		_, err := io.Copy(io.Discard, io.LimitReader(r, max+1))
+		_, err := io.Copy(io.Discard, io.LimitReader(r, MaxFileSize+1))
 		return err
 	}
 	dir := filepath.Dir(f.path(room, sha))
@@ -155,7 +152,7 @@ func (f *fileBlobs) PutUpTo(ctx context.Context, room, sha string, r io.Reader, 
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	err = copyVerified(tmp, r, sha, max)
+	err = copyVerified(tmp, r, sha)
 	if err == nil {
 		err = tmp.Sync()
 	}

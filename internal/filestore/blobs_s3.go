@@ -180,15 +180,11 @@ func (s *s3Blobs) Open(ctx context.Context, room, sha string) (io.ReadCloser, er
 // Put hashes the contents into a temp file first (the size is needed up front, and nothing wrong may reach the
 // bucket), then uploads it.
 func (s *s3Blobs) Put(ctx context.Context, room, sha string, r io.Reader) error {
-	return s.PutUpTo(ctx, room, sha, r, MaxFileSize)
-}
-
-func (s *s3Blobs) PutUpTo(ctx context.Context, room, sha string, r io.Reader, max int64) error {
 	if !ValidSha(sha) {
 		return fmt.Errorf("%w: sha", ErrBadRequest)
 	}
 	if ok, err := s.Has(ctx, room, sha); err == nil && ok {
-		_, err := io.Copy(io.Discard, io.LimitReader(r, max+1))
+		_, err := io.Copy(io.Discard, io.LimitReader(r, MaxFileSize+1))
 		return err
 	}
 	tmp, err := os.CreateTemp("", "filestore-put-*")
@@ -197,7 +193,7 @@ func (s *s3Blobs) PutUpTo(ctx context.Context, room, sha string, r io.Reader, ma
 	}
 	defer os.Remove(tmp.Name())
 	defer tmp.Close()
-	if err := copyVerified(tmp, r, sha, max); err != nil {
+	if err := copyVerified(tmp, r, sha); err != nil {
 		return err
 	}
 	size, err := tmp.Seek(0, io.SeekCurrent)

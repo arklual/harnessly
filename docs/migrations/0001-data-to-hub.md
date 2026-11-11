@@ -79,7 +79,7 @@ and `harnessly migrate skip` it.
 ### MIG-TOO-BIG
 
 The object is bigger than the store takes, or the hub refused it for its size. A file over 50 MiB goes in parts to a hub
-that takes them (up to its `HUB_STORE_MAX_UPLOAD_MB`, 512 MiB by default); an older hub takes 50 MiB at most. It is
+that takes them (of any size, unless its `HUB_STORE_MAX_UPLOAD_MB` sets a limit); an older hub takes 50 MiB at most. It is
 skipped by itself with this code: it stays on the machine and opens while the machine is on. It is sent again when its
 size changes, or when the hub takes more than it did when it refused the object (the hub was updated).
 

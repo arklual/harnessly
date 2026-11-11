@@ -78,7 +78,8 @@ type Target interface {
 
 // LargeTarget is a Target that also takes objects bigger than one request carries (MaxBytes), in parts.
 type LargeTarget interface {
-	// LargeLimit is the biggest object the store takes in parts; 0 when it takes none (an older hub).
+	// LargeLimit is the biggest object the store takes in parts: math.MaxInt64 when it sets no limit, 0 when it takes
+	// none (an older hub).
 	LargeLimit(ctx context.Context, kind string) (int64, error)
 	// PutLarge uploads size bytes of r, which hash to sha; ErrTooBig when the store refuses them for their size.
 	PutLarge(ctx context.Context, kind, sha string, size int64, r io.ReaderAt) error

@@ -17,6 +17,12 @@ import (
 	"github.com/ly-solutions/harnessly/internal/filestore"
 )
 
+// testPart is the part size of the tests' store: a few parts make a big file.
+const testPart = 64 << 10
+
+// slowFinish makes the test store answer a complete with 202.
+var slowFinish atomic.Bool
+
 func uploadStore(t *testing.T, failPart *atomic.Int32, parts *atomic.Int32) *httptest.Server {
 	t.Helper()
 	srv, err := filestore.OpenFolder(t.TempDir(), func(*http.Request, string) (filestore.Access, error) {
@@ -26,8 +32,15 @@ func uploadStore(t *testing.T, failPart *atomic.Int32, parts *atomic.Int32) *htt
 		t.Fatal(err)
 	}
 	t.Cleanup(srv.Close)
+	srv.SetPartSize(testPart)
 	h := srv.Handler()
 	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/complete") && slowFinish.Load() {
+			// The store finishes, the caller is told it takes a while.
+			h.ServeHTTP(httptest.NewRecorder(), r)
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
 		if r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/parts/") {
 			parts.Add(1)
 			if strings.HasSuffix(r.URL.Path, "/parts/1") && failPart.Load() > 0 {
@@ -53,10 +66,10 @@ func TestPutLargeGoesOnFromThePartsTheStoreHas(t *testing.T) {
 	ctx := context.Background()
 
 	lim, err := c.UploadLimits(ctx)
-	if err != nil || lim.MaxSize != filestore.DefaultMaxUpload {
+	if err != nil || lim.MaxSize != 0 || lim.PartSize != testPart {
 		t.Fatalf("limits %+v %v", lim, err)
 	}
-	data := make([]byte, 2*filestore.PartSize+7)
+	data := make([]byte, 2*testPart+7)
 	_, _ = rand.Read(data)
 	sum := sha256.Sum256(data)
 	sha := hex.EncodeToString(sum[:])
@@ -84,6 +97,28 @@ func TestPutLargeGoesOnFromThePartsTheStoreHas(t *testing.T) {
 	before := parts.Load()
 	if err := c.PutLarge(ctx, sha, int64(len(data)), bytes.NewReader(data)); err != nil || parts.Load() != before {
 		t.Fatalf("held contents: %v, %d parts sent", err, parts.Load()-before)
+	}
+}
+
+// A store that takes a while to put the contents together answers 202; the client asks until they are a blob.
+func TestPutLargeWaitsForAFinishThatTakesAWhile(t *testing.T) {
+	saved := pollEvery
+	pollEvery = 10 * time.Millisecond
+	slowFinish.Store(true)
+	t.Cleanup(func() { pollEvery = saved; slowFinish.Store(false) })
+	var failPart, parts atomic.Int32
+	hs := uploadStore(t, &failPart, &parts)
+	c := NewClient(hs.URL, filestore.KindUploads, nil, nil)
+	ctx := context.Background()
+	data := make([]byte, 3*testPart+1)
+	_, _ = rand.Read(data)
+	sum := sha256.Sum256(data)
+	sha := hex.EncodeToString(sum[:])
+	if err := c.PutLarge(ctx, sha, int64(len(data)), bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := c.HasBlob(ctx, sha); err != nil || !ok {
+		t.Fatalf("the blob after a slow finish: %v %v", ok, err)
 	}
 }
 
