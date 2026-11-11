@@ -52,11 +52,14 @@ type Deps struct {
 	Now func() time.Time
 	// Recommended puts the platform's group «Рекомендованное» into every organization (HUB_ENV_RECOMMENDED).
 	Recommended bool
+	// Install are the installation's values the machines get with every app item (InstallValues).
+	Install map[string]string
 }
 
 // Service is the environment and the catalog of the organizations.
 type Service struct {
 	recommended bool
+	install     map[string]string
 	// applyDelay is the package's applyDelay when the service was made: a test changes that and puts it back while the
 	// service's routines may still read it.
 	applyDelay time.Duration
@@ -73,7 +76,7 @@ type Service struct {
 
 // New makes the service.
 func New(d Deps) *Service {
-	s := &Service{db: d.DB, gate: d.Gate, feat: d.Features, pub: d.Publisher, changed: d.Changed, reg: d.Reg, log: d.Log, now: d.Now, recommended: d.Recommended, applyDelay: applyDelay}
+	s := &Service{db: d.DB, gate: d.Gate, feat: d.Features, pub: d.Publisher, changed: d.Changed, reg: d.Reg, log: d.Log, now: d.Now, recommended: d.Recommended, install: d.Install, applyDelay: applyDelay}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -158,6 +161,8 @@ type world struct {
 	presets  []store.EnvPreset
 	// choices are the people's choices of optional groups: tenant id → user id → group id → on.
 	choices map[string]map[string]map[string]bool
+	// install are the installation's values for the apps' ${install:<name>} (InstallValues).
+	install map[string]string
 }
 
 func loadWorld(ctx context.Context, st store.Store, o store.Org, recommended bool) (*world, error) {

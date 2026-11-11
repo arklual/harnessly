@@ -31,6 +31,28 @@ hub's own sentence, which names the missing setting (`HUB_DOCS`, `HUB_ARTIFACTS_
 | `HUB_DOCS` | `on` turns the feature on. |
 | `HUB_ARTIFACTS_URL`, `HUB_ARTIFACTS_TOKEN` | The artifacts service and its editor token. Without them documents answer `docs_not_configured`. |
 | `HUB_BOARDS_URL`, `HUB_BOARDS_TOKEN` | The boards service. Optional: without them the hub offers documents only. |
+| `HUB_ARTIFACTS_ACCESS_TOKEN` | The documents service's own secret for asking the hub what a person may do with documents (`POST /api/platform/docs/_rights`, below). A secret of its own, not `HUB_ARTIFACTS_TOKEN`. Unset: the route answers 404. |
+
+`HUB_BOARDS_URL` and `HUB_ARTIFACTS_URL` also go to the machines with the environment's apps, as `${install:boardsUrl}`
+and `${install:artifactsUrl}` of their packages ([Your own server](../build-apps/03-backend.md#secrets-once-more)):
+give the address the machines reach, `https://`. An installation without one has no such app.
+
+### Rights for the documents service
+
+The documents service knows the person from the platform's token (`sub`), and the hub keeps who has access. It asks:
+
+```
+POST /api/platform/docs/_rights
+Authorization: Bearer <HUB_ARTIFACTS_ACCESS_TOKEN>
+
+{"sub": "<sub>", "slugs": ["a", "b"]}
+→ {"rights": {"a": "edit", "b": "none"}}
+```
+
+Up to 200 slugs. Each right is `none`, `view`, `comment` or `edit`, by the same rules as the person's own page (the
+owner and the administrators read as `edit`). A document the hub has no record of, one out of the person's reach and
+every document of a person the hub does not know are `none`. A missing or wrong token is 401. The service may keep an
+answer for up to 10 seconds.
 
 `GET /api/platform/docs/_status` tells what is set up and why not, without signing anything.
 

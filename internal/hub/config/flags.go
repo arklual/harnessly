@@ -99,6 +99,7 @@ var Flags = []Flag{
 	{Name: "HUB_DESIGN_IMPORT_TEAMS", Owner: "design"},
 	{Name: "HUB_DESIGN_PLATFORM_API", Owner: "design"},
 	{Name: "HUB_DESIGN_SHARE_URL", Owner: "design"},
+	{Name: "HUB_ARTIFACTS_ACCESS_TOKEN", Owner: "docs"},
 	{Name: "HUB_ARTIFACTS_TOKEN", Owner: "docs"},
 	{Name: "HUB_ARTIFACTS_URL", Owner: "docs"},
 	{Name: "HUB_BOARDS_TOKEN", Owner: "docs"},
