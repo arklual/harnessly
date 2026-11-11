@@ -45,11 +45,15 @@ func (s *Service) Hooks() link.Hooks {
 // shows as a gap in the next one of its channel and a dropped page of a walk does not move the chat's cursor; what
 // neither covers (the last frame of a channel, the first of an epoch) is sent again after bulkLost.
 func bulkEvent(name string) bool {
-	return name == hubproto.EventHistoryEvents || name == hubproto.EventHistoryBackfill
+	return name == hubproto.EventHistoryEvents || name == hubproto.EventHistoryBackfill || name == hubproto.EventReplBatch
 }
 
 // bulkLost runs after frames of the chats were dropped: the agent is told again where the copy stands.
 func (s *Service) bulkLost(l *link.Link, m store.Machine) {
+	if s.sendsBatches(l) {
+		// The batches past the hole are not stored and are sent again from it when their ack does not come.
+		return
+	}
 	if r, ok := s.history.(interface{ Resync(store.Machine) }); ok && !l.Closed() {
 		s.log.Info("history frames were dropped, telling the agent where the copy stands", "machine", m.ID)
 		r.Resync(m)
@@ -167,9 +171,17 @@ func (s *Service) connected(l *link.Link, m store.Machine) {
 	if s.history != nil && slices.Contains(hello.Features, hubproto.FeatureHistory) {
 		events = append(slices.Clone(events), hubproto.EventHistoryEvents, hubproto.EventHistoryBackfill)
 	}
+	if s.automations != nil {
+		events = append(slices.Clone(events), hubproto.EventAutomationResult)
+	}
+	if s.replHandlers(l, m, hello.Features) != nil {
+		events = append(slices.Clone(events), hubproto.EventReplBatch)
+	}
 	if _, err := s.reg.Do(ctx, m.ID, hubproto.OpLinkSubscribe, map[string]any{"events": events}, callTimeout); err != nil {
 		s.log.Warn("events not subscribed", "machine", m.ID, "error", err)
 	}
+	// Before anything of the kinds is asked for (history.start, env.set, design.access): from here on they come as batches.
+	s.startRepl(ctx, l, m, hello.Features)
 	if s.usage != nil {
 		s.usage.Connected(m.ID, hello.Features)
 	}
@@ -229,6 +241,11 @@ func (s *Service) onEvent(l *link.Link, m store.Machine, ev link.Event) {
 	if l.Fence() != 0 && !s.db.S().LinkHeld(ctx, m.ID, l.Owner(), l.Fence(), s.now().UTC()) {
 		return // a stale owner records nothing
 	}
+	s.dispatch(ctx, l, m, ev)
+}
+
+// dispatch hands an event of the agent to the part of the hub that takes it: as it came, or out of its batch.
+func (s *Service) dispatch(ctx context.Context, l *link.Link, m store.Machine, ev link.Event) {
 	switch ev.Name {
 	case hubproto.EventJob:
 		var e struct{ Job hubproto.Job }
@@ -300,6 +317,8 @@ func (s *Service) onEvent(l *link.Link, m store.Machine, ev link.Event) {
 		if s.history != nil {
 			s.history.Backfill(ctx, m, ev.Raw)
 		}
+	case hubproto.EventReplBatch:
+		s.replBatch(ctx, l, ev)
 	case hubproto.EventUsageAvailable:
 		if s.usage != nil {
 			s.usage.Trigger(m.ID)

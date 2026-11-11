@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/hub/repl"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
@@ -105,5 +106,49 @@ func TestAFrameOfAChannelNeverStoredIsAskedForFromItsStart(t *testing.T) {
 	s.Live(ctx, m, j(live("terminal", 1, upsert("tab-a", 1, 10))))
 	if len(reg.acks) != before {
 		t.Fatalf("a bad frame was answered: %+v", reg.last(t))
+	}
+}
+
+// A frame that came as a repl.batch and was not stored is the batch's to send again: no gap ack of the channel; once
+// stored it is acked as before. A frame that can never be stored is repl.ErrBad, so the batch is skipped.
+func TestABatchNotStoredIsSentAgainByTheBatch(t *testing.T) {
+	ctx := context.Background()
+	reg := &ackCaller{}
+	s := New(Deps{Reg: reg, Now: func() time.Time { return now }})
+	m := store.Machine{ID: mine.MachineID, CreatedBy: mine.UserID}
+	var cause error
+	s.apply = func(context.Context, *store.DB, Owner, hubproto.HistoryEvents, time.Time) (FrameResult, error) {
+		if cause != nil {
+			return FrameResult{}, cause
+		}
+		return FrameResult{Epoch: "e", AckSeq: 1}, nil
+	}
+	frame := j(live("convs", 1, upsert("tab-a", 1, 10)))
+	cause = errors.New("database is locked")
+	if err := s.LiveBatch(ctx, m, frame); err == nil || errors.Is(err, repl.ErrBad) {
+		t.Fatalf("err %v, want one to send again", err)
+	}
+	if len(reg.acks) != 0 || s.Lag(m.ID) != 1 {
+		t.Fatalf("acks %+v, lag %d", reg.acks, s.Lag(m.ID))
+	}
+	cause = ErrBadFrame
+	if err := s.LiveBatch(ctx, m, frame); !errors.Is(err, repl.ErrBad) {
+		t.Fatalf("err %v, want repl.ErrBad", err)
+	}
+	if err := s.LiveBatch(ctx, m, json.RawMessage(`[`)); !errors.Is(err, repl.ErrBad) {
+		t.Fatalf("err %v for a frame that is not JSON", err)
+	}
+	cause = nil
+	if err := s.LiveBatch(ctx, m, frame); err != nil {
+		t.Fatal(err)
+	}
+	if ack := reg.last(t); ack.AckSeq != 1 || ack.Gap || s.Lag(m.ID) != 0 {
+		t.Fatalf("ack %+v, lag %d", ack, s.Lag(m.ID))
+	}
+	if err := s.BackfillBatch(ctx, m, json.RawMessage(`[`)); !errors.Is(err, repl.ErrBad) {
+		t.Fatalf("backfill err %v", err)
+	}
+	if err := s.BackfillBatch(ctx, store.Machine{ID: "x"}, json.RawMessage(`[`)); err != nil {
+		t.Fatalf("a machine without an owner: %v", err)
 	}
 }

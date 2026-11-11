@@ -61,10 +61,17 @@ type Service struct {
 	again   map[string]bool // machine → triggered while running
 	// waiting is since when a machine has had spend the hub was told of and has not stored yet.
 	waiting map[string]time.Time
+	// failures counts the failed pulls of a machine in a row; retry is the pull armed after the last of them, with the
+	// pause of the link's replication (hubproto.ReplRetryWait): a failed pull no longer waits for the next
+	// usage.available, which a machine with no new spend never sends.
+	failures  map[string]int
+	retry     map[string]*time.Timer
+	retryWait func(failures int) time.Duration
 }
 
 func New(d Deps) *Service {
-	s := &Service{db: d.DB, reg: d.Reg, log: d.Log, now: d.Now, timeout: d.Timeout, running: map[string]bool{}, again: map[string]bool{}, waiting: map[string]time.Time{}}
+	s := &Service{db: d.DB, reg: d.Reg, log: d.Log, now: d.Now, timeout: d.Timeout, running: map[string]bool{}, again: map[string]bool{}, waiting: map[string]time.Time{},
+		failures: map[string]int{}, retry: map[string]*time.Timer{}, retryWait: hubproto.ReplRetryWait}
 	if s.log == nil {
 		s.log = slog.Default()
 	}
@@ -81,6 +88,12 @@ func New(d Deps) *Service {
 // Close stops the pulls and waits for them.
 func (s *Service) Close() {
 	s.cancel()
+	s.mu.Lock()
+	for id, t := range s.retry {
+		t.Stop()
+		delete(s.retry, id)
+	}
+	s.mu.Unlock()
 	s.wg.Wait()
 }
 
@@ -136,12 +149,28 @@ func (s *Service) loop(machineID string) {
 // reach until it dials again, which triggers a pull. Any other failure leaves the wait running.
 func (s *Service) pulled(machineID string, err error) {
 	var he *httpx.Error
+	offline := errors.As(err, &he) && he.Code == "machine_offline"
 	switch {
 	case err == nil && s.again[machineID]:
 		s.waiting[machineID] = s.now()
-	case err == nil, errors.As(err, &he) && he.Code == "machine_offline":
+	case err == nil, offline:
 		delete(s.waiting, machineID)
 	}
+	if err == nil || offline || s.ctx.Err() != nil {
+		// Stored, or out of reach until the machine dials again, which triggers a pull of its own.
+		delete(s.failures, machineID)
+		return
+	}
+	s.failures[machineID]++
+	if s.retry[machineID] != nil {
+		return
+	}
+	s.retry[machineID] = time.AfterFunc(s.retryWait(s.failures[machineID]), func() {
+		s.mu.Lock()
+		delete(s.retry, machineID)
+		s.mu.Unlock()
+		s.Trigger(machineID)
+	})
 }
 
 // Lag is how long the spend the hub knows of and has not stored has waited, the longest wait among the machines, and

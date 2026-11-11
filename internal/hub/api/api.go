@@ -47,6 +47,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
 	"github.com/ly-solutions/harnessly/internal/hub/rates"
 	"github.com/ly-solutions/harnessly/internal/hub/relay"
+	"github.com/ly-solutions/harnessly/internal/hub/repl"
 	"github.com/ly-solutions/harnessly/internal/hub/spaces"
 	"github.com/ly-solutions/harnessly/internal/hub/sshinstall"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
@@ -643,6 +644,12 @@ func (h *Hub) collectMetrics(w *metrics.Writer) {
 	}
 	w.Gauge("usage_lag_seconds", "Longest wait of a machine's spend the hub was told of and has not stored yet, in seconds.", usageLag.Seconds())
 	w.Gauge("usage_machines_waiting", "Machines whose spend the hub was told of and has not stored yet.", float64(usageWaiting))
+	// One measure of how far the hub's copy of each kind of a machine's data is behind: the batches' own, the old
+	// history frames' queue and the spend's pull.
+	if h.Machines != nil {
+		h.Machines.Repl().Write(w, time.Now(), repl.Measured(), map[string]time.Duration{
+			"usage": usageLag, hubproto.ReplHistoryEvents: st.OldestBulk, hubproto.ReplHistoryBackfill: st.OldestBulk})
+	}
 	// The hub's own queues, read from the database at the scrape: how much waits and for how long.
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
