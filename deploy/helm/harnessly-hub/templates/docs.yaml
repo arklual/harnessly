@@ -34,11 +34,8 @@ stringData:
 {{- end }}
 {{- if $v.bundled }}
 {{- $fs := eq $v.storage.type "fs" }}
-{{- $ancestors := list (include "hub.publicUrl" $) }}
-{{- with $.Values.runtimeDomain }}
-{{- $ancestors = append $ancestors (printf "%s://*.%s" (urlParse (include "hub.publicUrl" $)).scheme (trimAll "." . | lower)) }}
-{{- end }}
-{{- $ancestors = concat $ancestors $v.frameAncestors }}
+{{- /* The hub's page only; machines' origins (runtimeDomain) are the operator's choice, in frameAncestors. */}}
+{{- $ancestors := concat (list (include "hub.publicUrl" $)) $v.frameAncestors }}
 {{- if $fs }}
 apiVersion: v1
 kind: PersistentVolumeClaim

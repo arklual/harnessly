@@ -58,7 +58,7 @@ helm upgrade --install hub deploy/helm/harnessly-hub \
 | `docs.auth` | `token` or `harnessly`, as above. |
 | `docs.existingSecret` | A Secret with `token` and, for `harnessly`, `accessToken`. Empty: the chart makes one and keeps it across upgrades. |
 | `docs.ingress` | Route the host of `url` to the service on the hub's Ingress (`ingress.enabled`); its certificate goes in `ingress.tls`. |
-| `docs.frameAncestors` | Origins besides the hub and the machines that may frame documents. |
+| `docs.frameAncestors` | Origins besides the hub that may frame documents: with `runtimeDomain`, the machines' `https://*.<runtimeDomain>` when their pages embed it (any page of those origins can then frame it). |
 
 The chart refuses to render when documents are on but cannot work: no `url`, no storage for a service it runs, `s3`
 without its Secret, or a service of yours without `existingSecret`. The keys `docs.artifacts.*` of earlier charts are
@@ -72,7 +72,7 @@ hands it to the machines with the app). So it has to work from all three:
 - **One host, a trial:** `http://docs.localhost:8082`. Browsers send `*.localhost` to the host's loopback, where the port
   is published, and the overlay tells the hub's and the machine's containers that the name is the service.
 - **A server:** a name of its own with TLS in front, `https://docs.example.com`, set in `ARTIFACTS_PUBLIC_URL` (compose)
-  or `docs.url` (Helm). The service allows the hub's address (and, with a runtime domain, the machines') to frame it.
+  or `docs.url` (Helm). The service allows the hub's address to frame it; add the machines' origins yourself when they embed it.
 
 ## Check that the app is there
 

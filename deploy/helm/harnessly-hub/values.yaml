@@ -229,7 +229,8 @@ docs:
   # -- How people sign in to the service: token (its own tokens and links) or harnessly (the hub's platform token; the
   # service asks the hub for each person's rights with the key accessToken of the Secret).
   auth: token
-  # -- Origins besides the hub (and, with runtimeDomain, the machines) that may frame documents.
+  # -- Origins besides the hub that may frame documents, e.g. the machines' https://*.<runtimeDomain> when their pages
+  # embed it. Any page of such an origin can then frame it.
   frameAncestors: []
   # -- A Secret with the key `token` (what the hub sends the service) and, with auth: harnessly, `accessToken`. Empty:
   # the chart makes one and keeps it across upgrades. Required when bundled is false: the chart cannot know the token
@@ -263,7 +264,8 @@ boards:
   # -- How people sign in to the service: token (its own tokens) or harnessly (the hub's platform token; needs a boards
   # release that has it).
   auth: token
-  # -- Origins besides the hub (and, with runtimeDomain, the machines) that may frame the editor.
+  # -- Origins besides the hub that may frame the editor, e.g. the machines' https://*.<runtimeDomain> when their pages
+  # embed it. Any page of such an origin can then frame it.
   frameAncestors: []
   # -- A Secret with the key `token` (what the hub sends the service) and `sessionSecret` (the service's cookies).
   # Empty: the chart makes one and keeps it across upgrades. Required when bundled is false.
