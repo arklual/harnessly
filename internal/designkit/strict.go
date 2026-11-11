@@ -382,14 +382,18 @@ var styleNumberRe = regexp.MustCompile(`\b((?:padding|margin|gap|rowGap|columnGa
 // ---- the check of a module ----
 
 type strictRun struct {
-	k    *StrictKit
-	file string
-	src  string
-	out  []StrictFinding
+	k     *StrictKit
+	file  string
+	src   string
+	lines lineTable
+	out   []StrictFinding
 }
 
 func (r *strictRun) add(rule string, off int, element, what, fix string) {
-	line, col := lineCol(r.src, off)
+	if r.lines == nil {
+		r.lines = newLineTable(r.src)
+	}
+	line, col := r.lines.at(off)
 	r.out = append(r.out, StrictFinding{Rule: rule, File: r.file, Line: line, Col: col, Element: element, What: what, Fix: fix})
 }
 

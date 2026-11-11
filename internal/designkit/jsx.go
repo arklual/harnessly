@@ -41,11 +41,19 @@ type JSXImport struct {
 type jsxReader struct {
 	src   string
 	elems []JSXElement
+	// depth is how deep the reader is in elements, braces and templates; past jsxMaxDepth it stops descending.
+	depth int
+	// failed are the offsets of `<` that did not open an element, so a source is never read twice from them.
+	failed map[int]bool
 }
+
+// jsxMaxDepth bounds the nesting the reader follows: a source nested deeper is read as text from there on (losing
+// findings, not inventing them), so a hostile file cannot exhaust the stack.
+const jsxMaxDepth = 256
 
 // ScanJSX reads the elements of a source, in source order.
 func ScanJSX(src string) []JSXElement {
-	r := &jsxReader{src: src}
+	r := &jsxReader{src: src, failed: map[int]bool{}}
 	r.js(0, false)
 	sort.SliceStable(r.elems, func(i, j int) bool { return r.elems[i].Off < r.elems[j].Off })
 	return r.elems
@@ -125,6 +133,13 @@ func opChar(c byte) bool { return strings.IndexByte("=!&|?:+-*%^~", c) >= 0 }
 // index after that `}` (or len(src)).
 func (r *jsxReader) js(i int, inBrace bool) int {
 	s := r.src
+	if inBrace {
+		if r.depth >= jsxMaxDepth {
+			return skipBalanced(s, i)
+		}
+		r.depth++
+		defer func() { r.depth-- }()
+	}
 	depth := 0
 	prev := ""
 	for i < len(s) {
@@ -327,12 +342,35 @@ func (r *jsxReader) jsxName(i int, dots bool) (string, int) {
 
 // element reads the element whose `<` is at i; ok is false (and nothing is kept) when it is not a well-formed element.
 func (r *jsxReader) element(i int) (int, bool) {
+	if r.failed[i] || r.depth >= jsxMaxDepth {
+		return 0, false
+	}
+	r.depth++
+	defer func() { r.depth-- }()
 	kept := len(r.elems)
 	end, ok := r.elementAt(i)
 	if !ok {
 		r.elems = r.elems[:kept]
+		r.failed[i] = true
 	}
 	return end, ok
+}
+
+// skipBalanced is the index after the `}` that closes a brace opened before i, counting braces only.
+func skipBalanced(s string, i int) int {
+	depth := 0
+	for ; i < len(s); i++ {
+		switch s[i] {
+		case '{':
+			depth++
+		case '}':
+			if depth == 0 {
+				return i + 1
+			}
+			depth--
+		}
+	}
+	return len(s)
 }
 
 func (r *jsxReader) elementAt(i int) (int, bool) {
@@ -444,12 +482,24 @@ func (r *jsxReader) children(i int, name string) (int, bool) {
 	return 0, false
 }
 
-// lineCol is the 1-based line and column of an offset.
-func lineCol(src string, off int) (int, int) {
-	if off > len(src) {
-		off = len(src)
+// lineTable holds where each line of a source starts, so a place is found in log time.
+type lineTable []int
+
+func newLineTable(src string) lineTable {
+	t := lineTable{0}
+	for i := 0; i < len(src); i++ {
+		if src[i] == '\n' {
+			t = append(t, i+1)
+		}
 	}
-	line := 1 + strings.Count(src[:off], "\n")
-	col := off - strings.LastIndexByte(src[:off], '\n')
-	return line, col
+	return t
+}
+
+// at is the 1-based line and column of an offset.
+func (t lineTable) at(off int) (int, int) {
+	i := sort.SearchInts(t, off+1) - 1
+	if i < 0 {
+		i = 0
+	}
+	return i + 1, off - t[i] + 1
 }

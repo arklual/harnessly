@@ -205,3 +205,15 @@ func TestStrictCatchesEachCaseInABoard(t *testing.T) {
 		t.Fatalf("renderVals: want one element and one value, got %v", got)
 	}
 }
+
+// A source nested past what the reader follows, or full of `<` that open nothing, is read in bounded time and stack.
+func TestStrictReaderIsBounded(t *testing.T) {
+	k := NewStrictKit(strictCanvas())
+	deep := `import { Root } from "@acme/ui";
+export default () => <Root>` + strings.Repeat("<Root>", 5000) + strings.Repeat("</Root>", 5000) + `</Root>;`
+	_ = k.CheckModule("pages/p.tsx", deep, false)
+	braces := "export default () => (" + strings.Repeat("{", 20000) + strings.Repeat("}", 20000) + ");"
+	_ = k.CheckModule("pages/p.tsx", braces, false)
+	junk := "const x = (" + strings.Repeat("< a ", 20000) + ");"
+	_ = k.CheckModule("pages/p.tsx", junk, false)
+}
