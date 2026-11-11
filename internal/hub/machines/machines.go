@@ -138,6 +138,8 @@ type Service struct {
 
 	// res is the state of the resources and operations side (resources.go).
 	res resState
+	// repl is the links that send their data as batches (repl.go).
+	repl replState
 
 	// infoMu serialises the read-modify-write of a machine's info document: the connect routine and the agent's events
 	// all update it.

@@ -73,6 +73,9 @@ type Event struct {
 	at time.Time
 }
 
+// At is when the hub read the frame; zero for an event made by hand.
+func (e Event) At() time.Time { return e.at }
+
 type reply struct {
 	result json.RawMessage
 	err    *hubproto.Error

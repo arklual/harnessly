@@ -5,11 +5,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/hub/repl"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/safego"
@@ -109,17 +111,34 @@ func owner(m store.Machine) Owner { return Owner{MachineID: m.ID, UserID: m.Crea
 
 // Live applies a history.events frame and acks it.
 func (s *Service) Live(ctx context.Context, m store.Machine, raw json.RawMessage) {
+	_ = s.live(ctx, m, raw, false)
+}
+
+// LiveBatch is Live for a frame that came as a repl.batch: a frame the hub could not store is the batch's to send
+// again (the error), not a gap of the channel; a frame that can never be stored is repl.ErrBad.
+func (s *Service) LiveBatch(ctx context.Context, m store.Machine, raw json.RawMessage) error {
+	return s.live(ctx, m, raw, true)
+}
+
+func (s *Service) live(ctx context.Context, m store.Machine, raw json.RawMessage, batch bool) error {
 	if m.CreatedBy == "" {
-		return
+		return nil
 	}
 	var f hubproto.HistoryEvents
 	if json.Unmarshal(raw, &f) != nil {
-		return
+		return fmt.Errorf("history.events: %w", repl.ErrBad)
 	}
 	res, err := s.apply(ctx, s.db, owner(m), f, s.now())
 	if err != nil {
+		if batch {
+			s.countUnstored(ctx, m, f, err)
+			if errors.Is(err, ErrBadFrame) {
+				return fmt.Errorf("%w: %w", repl.ErrBad, err)
+			}
+			return err
+		}
 		s.notStored(ctx, m, f, err)
-		return
+		return nil
 	}
 	s.mu.Lock()
 	delete(s.unstored, m.ID)
@@ -129,20 +148,34 @@ func (s *Service) Live(ctx context.Context, m store.Machine, raw json.RawMessage
 	if _, err := s.reg.Do(ctx, m.ID, hubproto.OpHistoryAck, ack, callTimeout); err != nil {
 		s.log.Info("history: ack not taken", "machine", m.ID, "ch", f.Ch, "error", err)
 	}
+	return nil
 }
 
 // Backfill applies a history.backfill frame.
 func (s *Service) Backfill(ctx context.Context, m store.Machine, raw json.RawMessage) {
+	if err := s.BackfillBatch(ctx, m, raw); err != nil && !errors.Is(err, repl.ErrBad) {
+		s.log.Warn("history: backfill not stored", "machine", m.ID, "error", err)
+	}
+}
+
+// BackfillBatch applies a history.backfill frame and says why it was not stored: the batch of a repl.batch is sent
+// again, a frame on the old event is lost as before.
+func (s *Service) BackfillBatch(ctx context.Context, m store.Machine, raw json.RawMessage) error {
 	if m.CreatedBy == "" {
-		return
+		return nil
 	}
 	var f hubproto.HistoryBackfill
 	if json.Unmarshal(raw, &f) != nil {
-		return
+		return fmt.Errorf("history.backfill: %w", repl.ErrBad)
 	}
-	if err := ApplyBackfill(ctx, s.db, owner(m), f, s.now()); err != nil {
-		s.log.Warn("history: backfill not stored", "machine", m.ID, "ch", f.Ch, "error", err)
+	err := ApplyBackfill(ctx, s.db, owner(m), f, s.now())
+	if errors.Is(err, ErrBadFrame) {
+		return fmt.Errorf("%w: %w", repl.ErrBad, err)
 	}
+	if err != nil {
+		return fmt.Errorf("ch %s: %w", f.Ch, err)
+	}
+	return nil
 }
 
 // Lag is how many frames of a machine in a row the hub could not store: the copy of its chats is behind by at least
@@ -153,9 +186,8 @@ func (s *Service) Lag(machineID string) int {
 	return s.unstored[machineID]
 }
 
-// notStored answers a frame that was not stored with where its channel stands and a gap, so the agent sends from
-// there again (it paces a repeated refusal itself). A frame that can never be stored gets no answer.
-func (s *Service) notStored(ctx context.Context, m store.Machine, f hubproto.HistoryEvents, cause error) {
+// countUnstored counts a frame of the machine the hub could not store and says so in the log.
+func (s *Service) countUnstored(ctx context.Context, m store.Machine, f hubproto.HistoryEvents, cause error) {
 	s.mu.Lock()
 	s.unstored[m.ID]++
 	behind := s.unstored[m.ID]
@@ -166,6 +198,12 @@ func (s *Service) notStored(ctx context.Context, m store.Machine, f hubproto.His
 	}
 	s.log.Log(ctx, level, "history: frame not stored", "machine", m.ID, "ch", f.Ch, "fromSeq", f.FromSeq,
 		"events", len(f.Events), "unstoredFrames", behind, "error", cause)
+}
+
+// notStored answers a frame that was not stored with where its channel stands and a gap, so the agent sends from
+// there again (it paces a repeated refusal itself). A frame that can never be stored gets no answer.
+func (s *Service) notStored(ctx context.Context, m store.Machine, f hubproto.HistoryEvents, cause error) {
+	s.countUnstored(ctx, m, f, cause)
 	if errors.Is(cause, ErrBadFrame) {
 		return
 	}

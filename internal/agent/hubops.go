@@ -65,6 +65,26 @@ func (h *hub) loginProvider(req map[string]json.RawMessage) (string, error) {
 	return provider(req)
 }
 
+// opRepl is repl.start and repl.ack: the chats' frames go to the hub as acknowledged batches (repl.go).
+func (h *hub) opRepl(l *link, op string, req map[string]json.RawMessage) (any, func(), error) {
+	if !h.historyServed() {
+		return nil, nil, hubproto.Errf(hubproto.CodeUnsupported, "%s: this link sends no batches", op)
+	}
+	if op == hubproto.OpReplStart {
+		window, _ := field[int](req, "window")
+		kinds, _ := field[[]string](req, "kinds")
+		l.startRepl(hubproto.ReplStart{Window: window, Kinds: kinds})
+		return empty(), nil, nil
+	}
+	kind, _ := field[string](req, "kind")
+	seq, _ := field[int64](req, "seq")
+	retry, _ := field[bool](req, "retry")
+	if o := l.repl.Load(); o != nil {
+		o.ack(kind, seq, retry)
+	}
+	return empty(), nil, nil
+}
+
 // opHistory is history.start and history.ack (HRN-879): the hub's copy of the chats, the same replica as a cluster's.
 func (h *hub) opHistory(op string, req map[string]json.RawMessage) (any, func(), error) {
 	if !h.historyServed() {
@@ -186,6 +206,8 @@ func (h *hub) handle(l *link, req map[string]json.RawMessage) (any, func(), erro
 		return h.opPeers(op, req)
 	case hubproto.OpHistoryStart, hubproto.OpHistoryAck:
 		return h.opHistory(op, req)
+	case hubproto.OpReplStart, hubproto.OpReplAck:
+		return h.opRepl(l, op, req)
 	case hubproto.OpDocResult, hubproto.OpDocsDeliver:
 		// Served on an observe link only when the operator opted in with AGENT_HUB_DOCS=on (hubdocs.go).
 		return h.opDocs(op, req)

@@ -305,6 +305,9 @@ func (h *hub) emit(event, key string, value any) {
 func (h *hub) emitHistory(ev any) {
 	var name string
 	var frame any
+	// wait is how long a batch may wait for room in its window: live events never wait under the replica's lock
+	// (their channel sends again from its ack), a page of the backfill waits on its own goroutine.
+	var wait time.Duration
 	switch e := ev.(type) {
 	case evV2Events:
 		name = hubproto.EventHistoryEvents
@@ -312,6 +315,7 @@ func (h *hub) emitHistory(ev any) {
 	case evV2Backfill:
 		name = hubproto.EventHistoryBackfill
 		frame = hubproto.HistoryBackfill{Ch: e.Ch, Events: e.Events}
+		wait = replBackfillWait
 	default:
 		return
 	}
@@ -326,6 +330,19 @@ func (h *hub) emitHistory(ev any) {
 	}
 	raw, err := json.Marshal(frame)
 	if err != nil {
+		return
+	}
+	// A link the hub started batches on gets the frame as the batch of its kind; the others as the old event.
+	old := links[:0:0]
+	for _, l := range links {
+		if o := l.repl.Load(); o.has(name) {
+			o.push(name, raw, wait)
+			continue
+		}
+		old = append(old, l)
+	}
+	links = old
+	if len(links) == 0 {
 		return
 	}
 	var body map[string]json.RawMessage
@@ -502,7 +519,7 @@ func (h *hub) hello() hubproto.Hello {
 		features = append(features, hubproto.FeatureDesignAccess)
 	}
 	if h.historyServed() {
-		features = append(features, hubproto.FeatureHistory)
+		features = append(features, hubproto.FeatureHistory, hubproto.FeatureRepl)
 	}
 	if h.docsServed() {
 		features = append(features, hubproto.FeatureDocs)
