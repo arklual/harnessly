@@ -1,5 +1,5 @@
 import { t } from '@/lib/i18n';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import dayjs from 'dayjs';
 import { ExternalLink, GitBranch, GitCommitHorizontal } from 'lucide-react';
@@ -8,19 +8,18 @@ import { MrState } from '@/components/agents/link-meta-parts';
 import { PipelineBadge } from '@/components/agents/inspector/gitlab-tab';
 import {
   ChangeCard,
-  changesLabel,
   ChangeSkeleton,
   ChecksSection,
   DiscussionSection,
   Markdown,
   openInLabel,
 } from '@/components/agents/inspector/change-parts';
-import { useDiffCommenting } from '@/components/agents/inspector/changes-tab';
 import { appFetch } from '@/lib/app-path';
 import type { TMrState } from '@/lib/link-meta';
 import { gitlabRefOf, type IChangeView } from '@/lib/hl-gitlab-ref';
+import { changeViewSource } from '@/next/legacy/review-sources';
 
-const DiffFileList = dynamic(() => import('@/components/workspace/diff-file-list'), { ssr: false });
+const ReviewScreen = dynamic(() => import('@/next/features/review/review-screen'), { ssr: false });
 
 const MR_STATES: readonly TMrState[] = ['opened', 'merged', 'closed', 'locked'];
 
@@ -44,14 +43,6 @@ const load = async (url: string): Promise<TLoad> => {
   }
 };
 
-const filesOf = (diff: string): number => diff.match(/^diff --git /gm)?.length ?? 0;
-
-/** What the change is called in a comment on a line: `MR !42`, `PR #42`, the short sha. */
-const commentRef = (view: IChangeView): string => {
-  if (view.kind === 'commit') return view.ref;
-  return `${view.provider === 'github' ? 'PR' : 'MR'} ${view.ref}`;
-};
-
 interface IGitLabViewProps {
   /** A merge request, a pull request, a commit or an issue, of GitLab or of GitHub. */
   url: string;
@@ -63,12 +54,12 @@ interface IGitLabViewProps {
 /**
  * A merge request, a pull request, a commit or an issue as a tab of the right panel: GitLab and GitHub refuse frames,
  * so what is on the page comes through the service's API. Top to bottom: the title and state, the description, the
- * checks, the discussion, and the diff folded away until it is asked for; a comment on a line goes to the agent with
- * the next message. When the service gives nothing (no token, a private repository) it is a card with a link out.
+ * checks, the discussion; a merge request or a commit with changes is the review screen, with the description, the
+ * checks and the discussion under its head. When the service gives nothing (no token, a private repository) it is a
+ * card with a link out.
  */
-const GitLabView = ({ url, sessionName, tabId }: IGitLabViewProps) => {
+const GitLabView = ({ url }: IGitLabViewProps) => {
   const [loaded, setLoaded] = useState<TLoad | null>(null);
-  const [diffSeen, setDiffSeen] = useState(false);
   useEffect(() => {
     let cancelled = false;
     void load(url).then((next) => {
@@ -82,7 +73,10 @@ const GitLabView = ({ url, sessionName, tabId }: IGitLabViewProps) => {
   const current = loaded?.url === url ? loaded : null;
   const view = current?.view ?? null;
   const repo = view?.project.split('/').at(-1) ?? null;
-  const commenting = useDiffCommenting(tabId, repo, view ? commentRef(view) : null);
+  const review = useMemo(
+    () => (view && !view.limited && view.kind !== 'issue' && view.diff ? changeViewSource(view) : null),
+    [view],
+  );
   const provider = view?.provider ?? gitlabRefOf(url)?.provider ?? 'gitlab';
   const outside = (
     <a
@@ -111,8 +105,28 @@ const GitLabView = ({ url, sessionName, tabId }: IGitLabViewProps) => {
   }
   if (view.limited) return <ChangeCard view={view} limit={view.limited} />;
 
+  const intro = (
+    <>
+      {view.description && (
+        <div className="tw-change-description">
+          <Markdown>{view.description}</Markdown>
+        </div>
+      )}
+      {view.stages && view.stages.length > 0 && <ChecksSection stages={view.stages} />}
+      {view.comments && view.comments.length > 0 && <DiscussionSection threads={view.comments} />}
+    </>
+  );
+  if (review)
+    return (
+      <div className="tw-rpane-commit" data-kind={view.kind} data-provider={view.provider}>
+        <ReviewScreen source={review} actions={outside} intro={intro} />
+        {view.truncated && (
+          <p className="tw-inspector-muted tw-repo-note">{t('inspector.gitlabView.truncated')}</p>
+        )}
+      </div>
+    );
+
   const state = MR_STATES.find((known) => known === view.state);
-  const files = filesOf(view.diff);
   const hasDiff = view.kind !== 'issue';
   return (
     <div className="tw-rpane-commit" data-kind={view.kind} data-provider={view.provider}>
@@ -154,32 +168,7 @@ const GitLabView = ({ url, sessionName, tabId }: IGitLabViewProps) => {
           ))}
         </ul>
       )}
-      {view.description && (
-        <div className="tw-change-description">
-          <Markdown>{view.description}</Markdown>
-        </div>
-      )}
-      {view.stages && view.stages.length > 0 && <ChecksSection stages={view.stages} />}
-      {view.comments && view.comments.length > 0 && <DiscussionSection threads={view.comments} />}
-      {hasDiff && view.diff && (
-        <details
-          className="tw-change-diff"
-          onToggle={(event) => {
-            if (event.currentTarget.open) setDiffSeen(true);
-          }}
-        >
-          <summary>{changesLabel(files)}</summary>
-          {diffSeen && (
-            <DiffFileList
-              diff={view.diff}
-              viewMode="unified"
-              sessionName={sessionName ?? ''}
-              loadContent={false}
-              commenting={commenting}
-            />
-          )}
-        </details>
-      )}
+      {intro}
       {hasDiff && !view.diff && <p className="tw-rpane-muted">{t('inspector.gitlabView.noChanges')}</p>}
       {hasDiff && view.truncated && (
         <p className="tw-inspector-muted tw-repo-note">{t('inspector.gitlabView.truncated')}</p>
