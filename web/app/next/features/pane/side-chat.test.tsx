@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSideChat } from '@/next/bindings/side-chat';
+import { setScheduler } from '@/next/core/store';
 import { quoteBlock, SideChatBody } from '@/next/features/pane/side-chat';
 import { pinLocale } from '@/next/i18n';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
@@ -38,12 +39,15 @@ const field = () => document.querySelector<HTMLTextAreaElement>('.hx-sidechat__i
 const frame = () => act(() => void vi.advanceTimersToNextFrame());
 
 beforeEach(() => {
+  // The store tells its readers at once (the page waits for a frame).
+  setScheduler('sync');
   pinLocale('en');
   vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'setTimeout', 'clearTimeout'] });
 });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  setScheduler('frame');
 });
 
 describe('Side chat: words asked about aside', () => {
@@ -99,5 +103,9 @@ describe('Side chat: words asked about aside', () => {
     act(() => askBeside(OTHER, 'not mine'));
     expect(field().value).toBe('');
     expect(waiting()).toBe('not mine');
+    // That chat's side chat takes them when it comes.
+    cleanup();
+    render(<Side conv={OTHER} />);
+    expect(field().value).toBe('From the main chat:\n> not mine\n\n');
   });
 });
