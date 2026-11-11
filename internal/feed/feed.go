@@ -155,7 +155,12 @@ func (s *ClaudeSource) Close() {
 // CodexSource reads a Codex transcript.
 type CodexSource struct {
 	Path string
-	p    *transcript.CodexParser
+	// Index, when set, reads what the transcript gains for the source and for the transcript's other readers at once;
+	// nil has the source read the file itself.
+	Index *transcriptindex.Index
+	p     *transcript.CodexParser
+	// q is the source's place in the index; nil until the first read.
+	q *transcriptindex.Queue
 }
 
 func (s *CodexSource) parser() *transcript.CodexParser {
@@ -165,17 +170,64 @@ func (s *CodexSource) parser() *transcript.CodexParser {
 	return s.p
 }
 
-func (s *CodexSource) Tail(max int) transcript.Chunk { return s.parser().ParseTail(max) }
+func (s *CodexSource) Tail(max int) transcript.Chunk {
+	c := s.parser().ParseTail(max)
+	s.seat()
+	return c
+}
 
 func (s *CodexSource) Before(beforeByte int64, max int) transcript.Chunk {
 	return transcript.ReadCodexBefore(s.Path, beforeByte, max, -1, transcript.CodexOptions{})
 }
 
-func (s *CodexSource) Since() transcript.Incremental { return s.parser().ParseIncremental() }
+func (s *CodexSource) Since() transcript.Incremental {
+	if inc, ok := s.sinceIndexed(); ok {
+		return inc
+	}
+	inc := s.parser().ParseIncremental()
+	s.seat()
+	return inc
+}
+
+// sinceIndexed is Since off the index, as ClaudeSource's: false leaves the read to the parser.
+func (s *CodexSource) sinceIndexed() (transcript.Incremental, bool) {
+	if s.Index == nil || s.q == nil || s.p == nil || s.p.Holding() {
+		return transcript.Incremental{}, false
+	}
+	data, from, partial, st := s.q.Take()
+	if st != transcriptindex.Fresh || len(data) > 0 && from != s.p.Offset() || len(data) == 0 && partial {
+		return transcript.Incremental{}, false
+	}
+	return s.p.ParseAppended(data, from)
+}
+
+// seat tells the index where the source stands after a read of its own; a parser that holds the start of a line has no
+// place to give.
+func (s *CodexSource) seat() {
+	if s.Index == nil || s.p == nil || s.p.Holding() {
+		return
+	}
+	if s.q == nil {
+		s.q = s.Index.Queue(s.Path, "feed", 0)
+		runtime.AddCleanup(s, func(q *transcriptindex.Queue) { q.Close() }, s.q)
+	}
+	s.q.Seat(s.p.Offset())
+}
+
+// Close lets go of the source's place in the index.
+func (s *CodexSource) Close() {
+	if s.q != nil {
+		s.q.Close()
+		s.q = nil
+	}
+}
 
 func (s *CodexSource) AtRest() bool { return s.p != nil && s.p.AtRest() }
 
-func (s *CodexSource) Seat(offset int64) { s.parser().Seat(offset) }
+func (s *CodexSource) Seat(offset int64) {
+	s.parser().Seat(offset)
+	s.seat()
+}
 
 // TailEntries is how many timeline entries the first read takes from the end at most; older ones come page by page.
 const TailEntries = 2000

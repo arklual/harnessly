@@ -345,6 +345,28 @@ func (p *CodexParser) ParseIncremental() (out Incremental) {
 	return Incremental{NewEntries: r.entries, NewOffset: size, PendingBuffer: newPending}
 }
 
+// Holding says the parser holds the start of a line the next read must finish: it has no place at a line's start.
+func (p *CodexParser) Holding() bool { return p.pending != "" }
+
+// ParseAppended is ParseIncremental of whole lines read by the caller (a transcript index): buf starts at byte from
+// of the file and ends with a newline. false leaves the read to ParseIncremental: the parser holds the start of a
+// line, or buf does not start where the parser stands.
+func (p *CodexParser) ParseAppended(buf []byte, from int64) (out Incremental, ok bool) {
+	if p.pending != "" || from != p.lastOffset {
+		return Incremental{}, false
+	}
+	stay := Incremental{NewEntries: []*jsvalue.Object{}, NewOffset: p.lastOffset}
+	if len(buf) == 0 {
+		return stay, true
+	}
+	// Lines that cannot be read leave the parser where it is, as ParseIncremental does.
+	defer recoverCodex(func() { out, ok = stay, true })
+	segments := strings.Split(decodeUTF8(buf), "\n")
+	r := parseCodexLines(segments, p.state, codexLineOffsets(segments, textAt{start: from, firstLine: -1}), 0)
+	p.lastOffset = from + int64(len(buf))
+	return Incremental{NewEntries: r.entries, NewOffset: p.lastOffset}, true
+}
+
 // ParseCodexContent is the entries of Codex transcript text (parseCodexContent); nil where the previous runtime threw.
 // The text is taken to be a whole file: a line is named by its offset in the text.
 func ParseCodexContent(content string, opts CodexOptions) []*jsvalue.Object {

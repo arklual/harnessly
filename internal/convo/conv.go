@@ -321,7 +321,7 @@ func (c *conv) openFeed() {
 	case c.d.Source != nil:
 		src = c.d.Source(c.rec)
 	case c.rec.Provider == wire.ProviderCodex:
-		src = &feed.CodexSource{Path: c.rec.TranscriptPath}
+		src = &feed.CodexSource{Path: c.rec.TranscriptPath, Index: c.d.Transcripts}
 	default:
 		src = &feed.ClaudeSource{Path: c.rec.TranscriptPath, Index: c.d.Transcripts}
 	}
