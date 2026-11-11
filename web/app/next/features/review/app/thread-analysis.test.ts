@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { analysisQuestion, parseAnalysis } from '@/next/features/review/app/thread-analysis';
 
 const notes = [
-  { who: 'Михаил', body: 'Линейный поиск — может, map?' },
-  { who: 'Рома', body: 'Записей единицы, оставлю.' },
+  { who: 'Борис', body: 'Линейный поиск — может, map?' },
+  { who: 'Олег', body: 'Записей единицы, оставлю.' },
 ];
 const words = {
   askOne: 'Разбери комментарий {who} (№{n}).',
@@ -15,8 +15,8 @@ const block = (json: string) => `Вот.\n\`\`\`review-analysis\n${json}\n\`\`\`
 
 it('asks about one comment or the whole discussion', () => {
   const one = analysisQuestion(notes, 0, 'registry.go:30', words);
-  expect(one).toContain('Разбери комментарий Михаил (№1).');
-  expect(one).toContain('2. Рома: Записей единицы, оставлю.');
+  expect(one).toContain('Разбери комментарий Борис (№1).');
+  expect(one).toContain('2. Олег: Записей единицы, оставлю.');
   expect(one).toContain('```review-analysis\n{"why"');
   expect(analysisQuestion(notes, null, 'x', words)).toContain('{"points"');
 });
@@ -24,7 +24,7 @@ it('asks about one comment or the whole discussion', () => {
 describe('parseAnalysis', () => {
   it('reads one comment', () => {
     expect(parseAnalysis(block('{"why":" Прав. ","replies":["Да","", 3]}'), notes[0] ?? null)).toEqual({
-      points: [{ who: 'Михаил', why: 'Прав.' }],
+      points: [{ who: 'Борис', why: 'Прав.' }],
       sum: null,
       replies: ['Да'],
     });
@@ -32,11 +32,11 @@ describe('parseAnalysis', () => {
   it('reads a discussion and drops broken points', () => {
     const got = parseAnalysis(
       block(
-        '{"points":[{"who":"Михаил","why":"Прав"},{"who":"Рома"},null],"sum":"Оставить","replies":["Ок"]}',
+        '{"points":[{"who":"Борис","why":"Прав"},{"who":"Олег"},null],"sum":"Оставить","replies":["Ок"]}',
       ),
       null,
     );
-    expect(got).toEqual({ points: [{ who: 'Михаил', why: 'Прав' }], sum: 'Оставить', replies: ['Ок'] });
+    expect(got).toEqual({ points: [{ who: 'Борис', why: 'Прав' }], sum: 'Оставить', replies: ['Ок'] });
   });
   it('is null without a block, with broken JSON or with nothing in it', () => {
     expect(parseAnalysis('просто текст', null)).toBeNull();

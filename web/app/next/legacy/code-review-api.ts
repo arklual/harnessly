@@ -1,6 +1,6 @@
 // The review of a merge request over the runtime's code-review routes (cmd/runtime/routes_code_review.go): read with
-// the person's GitLab connection (or the deployment's, which only reads), and the acts, which the runtime does only
-// with the person's own connection.
+// the person's GitLab or GitHub connection (or the deployment's, which only reads), and the acts, which the runtime
+// does only with the person's own connection; and the open pull requests of the person's GitHub for the start.
 import { appFetch } from '@/lib/app-path';
 import type {
   IMrAct,
@@ -9,6 +9,8 @@ import type {
   TMrAnswer,
   TMrRefusal,
 } from '@/next/features/review/app/mr-review';
+import type { IGithubList } from '@/next/features/review/app/home';
+import type { AppRow } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
 
 const PATH = '/api/platform/code-review';
@@ -95,5 +97,35 @@ export const openMergeRequest = async (
       : { ok: false, refusal: { k: 'failed', text: t('next.reviewApp.notRead') } };
   } catch {
     return { ok: false, refusal: { k: 'failed', text: t('next.reviewApp.offlineText') } };
+  }
+};
+
+const isRow = (v: unknown): v is AppRow => {
+  if (typeof v !== 'object' || v === null) return false;
+  const r = v as Partial<AppRow>;
+  return (
+    typeof r.url === 'string' &&
+    typeof r.title === 'string' &&
+    typeof r.key === 'string' &&
+    Array.isArray(r.me)
+  );
+};
+
+/** The open pull requests of the person's GitHub for the start of the app; off without a GitHub connection. */
+export const loadGithubPulls = async (): Promise<IGithubList> => {
+  try {
+    const res = await appFetch(`${PATH}/github`);
+    const body = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    const state = body?.state;
+    if (!res.ok || (state !== 'ready' && state !== 'off' && state !== 'failed'))
+      return { state: 'failed', reason: 'unreachable', host: null, rows: [] };
+    return {
+      state,
+      reason: typeof body?.reason === 'string' ? body.reason : null,
+      host: typeof body?.host === 'string' ? body.host : null,
+      rows: Array.isArray(body?.rows) ? body.rows.filter(isRow) : [],
+    };
+  } catch {
+    return { state: 'failed', reason: 'unreachable', host: null, rows: [] };
   }
 };

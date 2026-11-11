@@ -143,6 +143,19 @@
 .hx-rvhome__note[data-tone='warn'] {
   color: var(--hx-warning);
 }
+.hx-rvhome__src {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-radius-sm);
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-rvhome__warn {
+  margin: 0 0 var(--hx-space-3);
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-sm);
+}
 .hx-rvhome__kbd {
   padding: 1px 6px;
   border: 1px solid var(--hx-border);

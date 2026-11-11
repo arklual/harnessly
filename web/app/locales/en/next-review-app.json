@@ -16,8 +16,8 @@
   "next.reviewApp.threads": "Discussions",
   "next.reviewApp.offline": "The machine is offline",
   "next.reviewApp.offlineText": "The machine did not answer. Check that it is on and try again.",
-  "next.reviewApp.noGitlab": "GitLab is not connected",
-  "next.reviewApp.noGitlabText": "Connect GitLab to see your merge requests and the ones waiting for your review. A merge request link can be pasted into the search without it.",
+  "next.reviewApp.noGitlab": "Neither GitLab nor GitHub is connected",
+  "next.reviewApp.noGitlabText": "Connect GitLab or GitHub to see your merge and pull requests and those waiting for your review. A link can be pasted into the search without it.",
   "next.reviewApp.connect": "Connect",
   "next.reviewApp.nothingFound": "Nothing found",
   "next.reviewApp.empty.waiting": "Nobody is waiting for your review",
@@ -172,5 +172,7 @@
   "next.reviewApp.ai.askOne": "Analyze comment {n} by {who} in a merge request discussion: is it right and why — by this MR's code, briefly. Suggest a ready answer to them in my name, three variants. Do not edit or send anything.",
   "next.reviewApp.ai.askAll": "Analyze a merge request discussion: each participant's position — is it right and why, by this MR's code; then a conclusion and a common answer in my name, three variants. Briefly. Do not edit or send anything.",
   "next.reviewApp.ai.formatOne": "Answer with this block only (JSON): why — the analysis, replies — answer variants.",
-  "next.reviewApp.ai.formatAll": "Answer with this block only (JSON): points — {who, why} per participant, sum — the conclusion, replies — common answer variants."
+  "next.reviewApp.ai.formatAll": "Answer with this block only (JSON): points — {who, why} per participant, sum — the conclusion, replies — common answer variants.",
+  "next.reviewApp.githubDown": "GitHub did not answer — the lists hold GitLab only.",
+  "next.reviewApp.githubDenied": "GitHub refused the token — check the GitHub connection."
 }

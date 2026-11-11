@@ -1,6 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { pinLocale } from '@/next/i18n';
-import { homeCounts, homeRows, initialOf, mrRowsOf, openableLink } from '@/next/features/review/app/home';
+import {
+  homeCounts,
+  homeRows,
+  homeSourceRows,
+  initialOf,
+  mrRowsOf,
+  openableLink,
+  sourceOf,
+} from '@/next/features/review/app/home';
 import type { AppFeed, AppRow } from '@/next/protocol/v2';
 
 beforeAll(() => pinLocale('en'));
@@ -19,7 +27,7 @@ const row = (patch: Partial<AppRow>): AppRow => ({
   createdAt: 1,
   updatedAt: 1,
   closedAt: null,
-  author: 'Roma',
+  author: 'Oleg',
   assignees: [],
   reviewers: [],
   me: [],
@@ -84,7 +92,25 @@ describe('openableLink', () => {
 
 describe('initialOf', () => {
   it('takes the first letter', () => {
-    expect(initialOf('roma')).toBe('R');
+    expect(initialOf('oleg')).toBe('O');
     expect(initialOf(null)).toBe('?');
+  });
+});
+
+describe('GitHub beside GitLab', () => {
+  it('puts the rows of whichever source answered into the lists, each saying where it lives', () => {
+    const gl = row({ id: '!1', key: 'gl' });
+    const gh = row({ id: '#2', key: 'gh', url: 'https://github.com/acme/app/pull/2', me: ['reviewer'] });
+    const feed = {
+      id: 'gitlab',
+      state: 'ready',
+      sections: [{ id: 'mrs', rows: [gl] }],
+    } as unknown as AppFeed;
+    const github = { state: 'ready' as const, reason: null, host: 'github.com', rows: [gh] };
+    expect(homeSourceRows(feed, github).map((r) => r.key)).toEqual(['gl', 'gh']);
+    expect(homeSourceRows(null, github).map((r) => r.key)).toEqual(['gh']);
+    expect(homeSourceRows(feed, { ...github, state: 'failed' }).map((r) => r.key)).toEqual(['gl']);
+    expect(sourceOf(gh)).toBe('GitHub');
+    expect(sourceOf(gl)).toBe('GitLab');
   });
 });

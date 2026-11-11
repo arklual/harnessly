@@ -68,4 +68,7 @@ func TestCodeReviewRoutesRefuseCrossSiteAndNonJSONPosts(t *testing.T) {
 	if got := answer(http.MethodPost, platformAPI+"/code-review/open", "same-origin", "text/plain"); got != http.StatusUnsupportedMediaType {
 		t.Errorf("a form post: %d", got)
 	}
+	if got := answer(http.MethodGet, platformAPI+"/code-review/github", "cross-site", ""); got != http.StatusForbidden {
+		t.Errorf("a cross-site read of the pull requests: %d", got)
+	}
 }

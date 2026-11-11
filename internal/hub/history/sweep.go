@@ -116,16 +116,16 @@ func (s *Sweeper) Pass(ctx context.Context) (SweepResult, error) {
 		return res, nil
 	}
 	before := store.Ms(s.now().Add(-s.keep))
-	rows, err := s.db.Query(ctx, `SELECT machine_id, conv_id FROM history_conversations
+	rows, err := s.db.Query(ctx, `SELECT machine_id, conv_id, owner_id FROM history_conversations
 		WHERE deleted_at IS NOT NULL AND deleted_at <= ? ORDER BY deleted_at LIMIT ?`, before, s.passChats)
 	if err != nil {
 		return res, err
 	}
-	type chat struct{ machine, conv string }
+	type chat struct{ machine, conv, owner string }
 	var chats []chat
 	for rows.Next() {
 		var c chat
-		if err := rows.Scan(&c.machine, &c.conv); err != nil {
+		if err := rows.Scan(&c.machine, &c.conv, &c.owner); err != nil {
 			rows.Close()
 			return res, err
 		}
@@ -136,7 +136,7 @@ func (s *Sweeper) Pass(ctx context.Context) (SweepResult, error) {
 		return res, err
 	}
 	for _, c := range chats {
-		whole, err := s.chat(ctx, c.machine, c.conv, before, &res)
+		whole, err := s.chat(ctx, c.machine, c.conv, c.owner, before, &res)
 		if err != nil {
 			return res, err
 		}
@@ -147,10 +147,10 @@ func (s *Sweeper) Pass(ctx context.Context) (SweepResult, error) {
 	return res, nil
 }
 
-// chat removes one chat's entries and turns chunk by chunk and then its row and channel cursor; false: the pass ran
-// out of rows before the chat was gone. Every statement asks again that the chat is still marked and past its term, so
+// chat removes one chat's entries and turns chunk by chunk and then its row, its channel cursor and its owner's review
+// drafts of it; false: the pass ran out of rows before the chat was gone. Every statement asks again that the chat is still marked and past its term, so
 // a chat its machine sent again in the meantime is left alone.
-func (s *Sweeper) chat(ctx context.Context, machine, conv string, before int64, res *SweepResult) (bool, error) {
+func (s *Sweeper) chat(ctx context.Context, machine, conv, owner string, before int64, res *SweepResult) (bool, error) {
 	for _, t := range []struct{ table, key string }{{"history_entries", "entry_id"}, {"history_turns", "turn_id"}} {
 		for {
 			if res.Rows >= s.passRows {
@@ -194,7 +194,13 @@ func (s *Sweeper) chat(ctx context.Context, machine, conv string, before int64, 
 		if gone, err = r.RowsAffected(); err != nil || gone == 0 {
 			return err
 		}
-		_, err = q.Exec(ctx, `DELETE FROM history_cursors WHERE machine_id = ? AND ch = ?`, machine, "conv:"+conv)
+		if _, err := q.Exec(ctx, `DELETE FROM history_cursors WHERE machine_id = ? AND ch = ?`, machine, "conv:"+conv); err != nil {
+			return err
+		}
+		// The review drafts are the person's and keyed by the chat alone: they go with the last copy of the chat.
+		_, err = q.Exec(ctx, `DELETE FROM review_notes WHERE owner_id = ? AND conv_id = ?
+				AND NOT EXISTS (SELECT 1 FROM history_conversations c WHERE c.owner_id = ? AND c.conv_id = ?)`,
+			owner, conv, owner, conv)
 		return err
 	})
 	if err != nil {

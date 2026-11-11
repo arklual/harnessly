@@ -1,6 +1,8 @@
 {
   "next.whatsNew.2026-11-11y.reviewGithub.title": "Ревью pull request’ов GitHub",
   "next.whatsNew.2026-11-11y.reviewGithub.text": "Ссылку на PR GitHub можно открыть в «Ревью кода» так же, как MR GitLab: обсуждения у строк, ответ, правка, «Решено», черновик ревью и «Отправить ревью», одобрение, снятие черновика, «Разобрать» и «Отправить агенту». Всё уходит в GitHub от вашего имени — через ваше подключение GitHub в «Подключениях».",
+  "next.whatsNew.2026-11-11y.reviewGithubLists.title": "PR из GitHub на главной ревью",
+  "next.whatsNew.2026-11-11y.reviewGithubLists.text": "В «Ревью кода» списки «Ждут вашего ревью», «Мои» и «Все» показывают и открытые PR вашего GitHub — рядом с MR GitLab, с пометкой, где каждый живёт. Нужно подключение GitHub в «Подключениях».",
   "next.whatsNew.2026-11-11v.boardsToPages.title": "Старые макеты — в код страниц",
   "next.whatsNew.2026-11-11v.boardsToPages.text": "Команда harnessly design migrate --to tsx переводит доски проекта в модули страниц React, без модели. Доска переходит, только если страница рисует ту же картинку до пикселя; остальные остаются как были, с причиной. --to board возвращает всё назад байт в байт.",
   "next.whatsNew.2026-11-11v.kitStrict.title": "Макет — только из кита",

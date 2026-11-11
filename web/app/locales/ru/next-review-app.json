@@ -16,8 +16,8 @@
   "next.reviewApp.threads": "Обсуждения",
   "next.reviewApp.offline": "Машина не на связи",
   "next.reviewApp.offlineText": "Машина не ответила. Проверьте, что она включена, и попробуйте ещё раз.",
-  "next.reviewApp.noGitlab": "GitLab не подключён",
-  "next.reviewApp.noGitlabText": "Подключите GitLab, чтобы видеть свои MR и MR, где ждут вашего ревью. Ссылку на MR можно вставить в поиск и без этого.",
+  "next.reviewApp.noGitlab": "Ни GitLab, ни GitHub не подключены",
+  "next.reviewApp.noGitlabText": "Подключите GitLab или GitHub, чтобы видеть свои MR и PR и те, где ждут вашего ревью. Ссылку на MR или PR можно вставить в поиск и без этого.",
   "next.reviewApp.connect": "Подключить",
   "next.reviewApp.nothingFound": "Ничего не нашлось",
   "next.reviewApp.empty.waiting": "Сейчас никто не ждёт вашего ревью",
@@ -172,5 +172,7 @@
   "next.reviewApp.ai.askOne": "Разбери комментарий {who} (№{n}) в обсуждении merge request: прав ли он и почему — по коду этого MR, коротко. Предложи готовый ответ ему от моего имени, три варианта. Ничего не правь и никуда не отправляй.",
   "next.reviewApp.ai.askAll": "Разбери обсуждение merge request: позиция каждого участника — права ли она и почему, по коду этого MR; затем вывод и общий ответ от моего имени, три варианта. Коротко. Ничего не правь и никуда не отправляй.",
   "next.reviewApp.ai.formatOne": "Ответь только этим блоком (JSON): why — разбор, replies — варианты ответа.",
-  "next.reviewApp.ai.formatAll": "Ответь только этим блоком (JSON): points — {who, why} по участникам, sum — вывод, replies — варианты общего ответа."
+  "next.reviewApp.ai.formatAll": "Ответь только этим блоком (JSON): points — {who, why} по участникам, sum — вывод, replies — варианты общего ответа.",
+  "next.reviewApp.githubDown": "GitHub не ответил — в списках только GitLab.",
+  "next.reviewApp.githubDenied": "GitHub отказал токену — проверьте подключение GitHub."
 }

@@ -222,3 +222,50 @@ func TestWithoutATermNothingIsSwept(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 }
+
+// A person's review drafts of a chat leave with the last copy of the chat, and not before.
+func TestTheReviewDraftsOfASweptChatGoWithIt(t *testing.T) {
+	ctx, db := context.Background(), openDB(t)
+	if _, err := ApplyFrame(ctx, db, mine, live("convs", 1, upsert("tab-gone", 1, 10), upsert("tab-kept", 1, 20)), now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyFrame(ctx, db, second, live("convs", 1, upsert("tab-gone", 1, 10)), now); err != nil {
+		t.Fatal(err)
+	}
+	for _, conv := range []string{"tab-gone", "tab-kept"} {
+		if _, err := PutReviewNote(ctx, db, mine.UserID, conv, note("n1", "a.go", 3), 100); err != nil {
+			t.Fatal(err)
+		}
+	}
+	drafts := func(conv string) int {
+		list, err := ReviewNotes(ctx, db, mine.UserID, conv)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(list)
+	}
+	if _, err := ApplyFrame(ctx, db, mine, live("convs", 3, j(removed("tab-gone"))), now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyFrame(ctx, db, second, live("convs", 2, j(removed("tab-gone"))), now.Add(20*day)); err != nil {
+		t.Fatal(err)
+	}
+	clock := now.Add(31 * day)
+	s := sweeper(db, &clock)
+	if res := pass(t, s); res.Chats != 1 {
+		t.Fatalf("first pass: %+v", res)
+	}
+	if drafts("tab-gone") != 1 {
+		t.Fatal("the drafts left while another machine still holds the chat")
+	}
+	clock = now.Add(51 * day)
+	if res := pass(t, s); res.Chats != 1 {
+		t.Fatalf("second pass: %+v", res)
+	}
+	if drafts("tab-gone") != 0 {
+		t.Error("the drafts of a chat gone from the hub are kept")
+	}
+	if drafts("tab-kept") != 1 {
+		t.Error("the drafts of a chat nobody deleted are gone")
+	}
+}

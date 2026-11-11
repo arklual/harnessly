@@ -1,6 +1,8 @@
 {
   "next.whatsNew.2026-11-11y.reviewGithub.title": "Review GitHub pull requests",
   "next.whatsNew.2026-11-11y.reviewGithub.text": "Open a GitHub pull request link in Code review just like a GitLab MR: discussions at the lines, reply, edit, Resolve, a draft review and Send review, approve, mark ready, Analyze and Send to agent. Everything goes to GitHub in your name, through your own GitHub connection in Connections.",
+  "next.whatsNew.2026-11-11y.reviewGithubLists.title": "GitHub pull requests on the review start",
+  "next.whatsNew.2026-11-11y.reviewGithubLists.text": "In Code review, the Waiting, Mine and All lists also show the open pull requests of your GitHub, beside GitLab's merge requests, each marked with where it lives. It needs a GitHub connection in Connections.",
   "next.whatsNew.2026-11-11v.boardsToPages.title": "Old mockups into page code",
   "next.whatsNew.2026-11-11v.boardsToPages.text": "harnessly design migrate --to tsx turns a project's boards into React page modules, without a model. A board moves only when its page draws the same picture to the pixel; the rest stay as they were, with the reason. --to board brings everything back byte for byte.",
   "next.whatsNew.2026-11-11v.kitStrict.title": "A mockup made of the kit only",

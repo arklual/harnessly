@@ -1,6 +1,8 @@
 // The start of the «Ревью кода» app: the merge requests in three lists (waiting for me, mine, all), a field that
-// searches them and opens a pasted link, and the row that opens a merge request in the review. While the machine is
-// asked the rows are bars; GitLab not set up or not answering says so, with the way to fix it.
+// searches them and opens a pasted link, and the row that opens a merge request in the review. GitLab's merge requests
+// and the pull requests of the person's GitHub stand in the same lists, each row saying where it lives once both are
+// there. While the machine is asked the rows are bars; neither set up, or GitLab not answering, says so, with the way to
+// fix it.
 import { useState, type KeyboardEvent } from 'react';
 import { agoText } from '@/next/features/apps/model';
 import { appNote, Note, PageSkeleton } from '@/next/features/apps/list';
@@ -8,10 +10,12 @@ import {
   HOME_TABS,
   homeCounts,
   homeRows,
+  homeSourceRows,
   initialOf,
-  mrRowsOf,
   openableLink,
   rowNote,
+  sourceOf,
+  type IGithubList,
   type THomeTab,
 } from '@/next/features/review/app/home';
 import type { AppFeed } from '@/next/protocol/v2';
@@ -21,14 +25,16 @@ import Segmented from '@/next/ui/segmented';
 import { t } from '@/next/i18n';
 
 export type THomeFeed =
-  { k: 'loading' } | { k: 'failed'; text: string } | { k: 'ready'; gitlab: AppFeed | null };
+  | { k: 'loading' }
+  | { k: 'failed'; text: string }
+  | { k: 'ready'; gitlab: AppFeed | null; github: IGithubList | null };
 
 export interface IReviewHomeProps {
   feed: THomeFeed;
   now: number;
   onOpen: (url: string) => void;
   onRetry: () => void;
-  /** Opens the settings where GitLab is connected. */
+  /** Opens the settings where GitLab and GitHub are connected. */
   onConnect: () => void;
   /** The sidebar on a phone. */
   onOpenDrawer: () => void;
@@ -46,8 +52,10 @@ const List = ({
   if (feed.k === 'loading') return <PageSkeleton />;
   if (feed.k === 'failed')
     return <Note icon="wifi-off" title={t('next.reviewApp.offline')} text={feed.text} onRetry={onRetry} />;
-  const gitlab = feed.gitlab;
-  if (!gitlab || gitlab.reason === 'not-configured' || gitlab.reason === 'no-token')
+  const { gitlab, github } = feed;
+  const withGithub = github?.state === 'ready';
+  const noGitlab = !gitlab || gitlab.reason === 'not-configured' || gitlab.reason === 'no-token';
+  if (noGitlab && !withGithub)
     return (
       <Note
         icon="plug"
@@ -60,40 +68,54 @@ const List = ({
         }
       />
     );
-  if (gitlab.state !== 'ready') return appNote(gitlab, onRetry);
-  const rows = homeRows(mrRowsOf(gitlab), tab, q);
+  if (gitlab && !noGitlab && gitlab.state !== 'ready' && !withGithub) return appNote(gitlab, onRetry);
+  const rows = homeRows(homeSourceRows(gitlab, github), tab, q);
+  const githubDown = github?.state === 'failed' && (
+    <p className="hx-rvhome__warn">
+      {github.reason === 'denied' ? t('next.reviewApp.githubDenied') : t('next.reviewApp.githubDown')}
+    </p>
+  );
   if (rows.length === 0)
     return (
-      <p className="hx-rvhome__empty">
-        {q ? t('next.reviewApp.nothingFound') : t(`next.reviewApp.empty.${tab}`)}
-      </p>
+      <>
+        {githubDown}
+        <p className="hx-rvhome__empty">
+          {q ? t('next.reviewApp.nothingFound') : t(`next.reviewApp.empty.${tab}`)}
+        </p>
+      </>
     );
   return (
-    <ul className="hx-rvhome__list">
-      {rows.map((row) => {
-        const note = rowNote(row);
-        return (
-          <li key={row.key}>
-            <button type="button" className="hx-rvhome__row" onClick={() => onOpen(row.url)}>
-              <span className="hx-rvhome__face" aria-hidden="true">
-                {initialOf(row.author)}
-              </span>
-              <span className="hx-rvhome__text">
-                <span className="hx-rvhome__title">{row.title}</span>
-                <span className="hx-rvhome__meta">
-                  {[row.project, row.id, row.author, agoText(row.updatedAt, now)].filter(Boolean).join(' · ')}
+    <>
+      {githubDown}
+      <ul className="hx-rvhome__list">
+        {rows.map((row) => {
+          const note = rowNote(row);
+          return (
+            <li key={row.key}>
+              <button type="button" className="hx-rvhome__row" onClick={() => onOpen(row.url)}>
+                <span className="hx-rvhome__face" aria-hidden="true">
+                  {initialOf(row.author)}
                 </span>
-              </span>
-              {note && (
-                <span className="hx-rvhome__note" data-tone={row.tone ?? undefined}>
-                  {note}
+                <span className="hx-rvhome__text">
+                  <span className="hx-rvhome__title">{row.title}</span>
+                  <span className="hx-rvhome__meta">
+                    {[row.project, row.id, row.author, agoText(row.updatedAt, now)]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
                 </span>
-              )}
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+                {withGithub && <span className="hx-rvhome__src">{sourceOf(row)}</span>}
+                {note && (
+                  <span className="hx-rvhome__note" data-tone={row.tone ?? undefined}>
+                    {note}
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 };
 
@@ -101,7 +123,7 @@ const ReviewHome = (props: IReviewHomeProps) => {
   const [tab, setTab] = useState<THomeTab>('waiting');
   const [q, setQ] = useState('');
   const link = openableLink(q);
-  const rows = props.feed.k === 'ready' ? mrRowsOf(props.feed.gitlab) : [];
+  const rows = props.feed.k === 'ready' ? homeSourceRows(props.feed.gitlab, props.feed.github) : [];
   const counts = homeCounts(rows);
   const options = HOME_TABS.map((id) => ({
     value: id,

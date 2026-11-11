@@ -21,6 +21,7 @@ func init() { routeGroups = append(routeGroups, codeReviewRoutes) }
 //	GET  <platform>/code-review?url=<merge request>        its discussions, the person's draft notes, approvals
 //	POST <platform>/code-review {url, act}                 one act of the review (reply, resolve, draft, publish, approve…)
 //	POST <platform>/code-review/open {remote, source, target, title, draft}  a merge request of a pushed branch
+//	GET  <platform>/code-review/github                     the open pull requests of the person's GitHub, for the start
 //
 // Reading may go through the deployment's GitLab (env-gitlab) when the person has no connection of their own on the
 // host. Writing never does: every write goes only through a connection the person made themselves, so nothing is
@@ -123,7 +124,7 @@ func codeReviewRoutes(d deps) []gate.JSONRoute {
 	about := func(conn connections.Conn, personal bool) map[string]any {
 		return map[string]any{"id": conn.ID, "name": conn.Name, "kind": conn.Kind, "personal": personal, "host": reviewHost(conn.BaseURL)}
 	}
-	return []gate.JSONRoute{{
+	routes := []gate.JSONRoute{{
 		Slice: "services",
 		Match: func(r *http.Request) bool {
 			return (r.Method == http.MethodGet || r.Method == http.MethodPost) && pathIs(r, platformAPI+"/code-review")
@@ -214,6 +215,7 @@ func codeReviewRoutes(d deps) []gate.JSONRoute {
 			return answerJSON(r, http.StatusOK, map[string]any{"url": link}, noStore)
 		},
 	}}
+	return append(routes, githubPullsRoute(d, refuse, noStore))
 }
 
 // sameHost: two hosts are one (github.com is also www.github.com).

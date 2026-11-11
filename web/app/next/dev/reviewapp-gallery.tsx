@@ -11,6 +11,7 @@ import { PortalContext } from '@/next/ui/portal';
 import AppMain from '@/next/features/app-main/app-main';
 import { PLACEMENTS, type TPlacement } from '@/next/features/app-main/placement';
 import ReviewApp from '@/next/features/review/app/review-app';
+import type { IGithubList } from '@/next/features/review/app/home';
 import ReviewHome, { type THomeFeed } from '@/next/features/review/app/review-home';
 import { filesFromPatch, sidesFromPatch } from '@/next/features/review/patch';
 import type { IReviewSource, IReviewThread } from '@/next/features/review/model';
@@ -40,7 +41,7 @@ const row = (over: Partial<AppRow> & Pick<AppRow, 'id' | 'title'>): AppRow => ({
   createdAt: NOW - 30 * HOUR,
   updatedAt: NOW - HOUR,
   closedAt: null,
-  author: 'Рома Ершов',
+  author: 'Олег Лунин',
   assignees: [],
   reviewers: [],
   me: [],
@@ -69,7 +70,7 @@ const GITLAB: AppFeed = {
   state: 'ready',
   reason: null,
   host: 'gitlab.example.com',
-  me: 'sergey',
+  me: 'alex',
   sections: [
     {
       id: 'mrs',
@@ -85,7 +86,7 @@ const GITLAB: AppFeed = {
         row({
           id: '!311',
           title: 'Сейф: личные секреты в OpenBao',
-          author: 'Михаил Нек',
+          author: 'Борис Ким',
           me: ['reviewer'],
           flag: 'review',
           updatedAt: NOW - 26 * HOUR,
@@ -96,6 +97,36 @@ const GITLAB: AppFeed = {
     },
   ],
 } as unknown as AppFeed;
+
+/** The open pull requests of a GitHub beside GitLab's merge requests. */
+const GITHUB: IGithubList = {
+  state: 'ready',
+  reason: null,
+  host: 'github.com',
+  rows: [
+    row({
+      id: '#42',
+      key: 'gh42',
+      url: 'https://github.com/core/sdk/pull/42',
+      title: 'Ретраи в клиенте API',
+      project: 'core/sdk',
+      author: 'Вера Сомова',
+      me: ['reviewer'],
+      flag: 'review',
+      tone: 'accent',
+      updatedAt: NOW - HOUR / 3,
+    }),
+    row({
+      id: '#7',
+      key: 'gh7',
+      url: 'https://github.com/core/docs/pull/7',
+      title: 'Раздел про подключения',
+      project: 'core/docs',
+      me: ['author'],
+      updatedAt: NOW - 3 * HOUR,
+    }),
+  ],
+};
 
 const PATCH = `diff --git a/runtime/changes/registry_test.go b/runtime/changes/registry_test.go
 new file mode 100644
@@ -159,7 +190,7 @@ const source = (patch: string): IReviewSource => ({
     project: 'core/app',
     ref: '!318',
     title: 'Изменения: работа чата и подчатов во вкладке (HRN-1145)',
-    author: 'Рома Ершов',
+    author: 'Олег Лунин',
     sourceBranch: 'agent/hrn-720',
     targetBranch: 'main',
     state: 'opened',
@@ -170,8 +201,8 @@ const source = (patch: string): IReviewSource => ({
     reviewers: ['Андрей'],
     labels: ['runtime'],
     commits: [
-      { sha: 'a1b2c3d4e5f6', title: 'feat: registry walks children', author: 'Рома', at: null },
-      { sha: 'b2c3d4e5f6a7', title: 'test: children of children', author: 'Рома', at: null },
+      { sha: 'a1b2c3d4e5f6', title: 'feat: registry walks children', author: 'Олег', at: null },
+      { sha: 'b2c3d4e5f6a7', title: 'test: children of children', author: 'Олег', at: null },
     ],
     behind: 3,
     conflicts: false,
@@ -187,11 +218,11 @@ const THREADS: IReviewThread[] = [
     outdated: false,
     notes: [
       {
-        author: 'Михаил Нек',
+        author: 'Борис Ким',
         at: null,
         body: 'Подчаты второго уровня сюда не попадут — обходим только прямых детей.',
       },
-      { author: 'Рома Ершов', at: null, body: 'Да, поправлю рекурсией.' },
+      { author: 'Олег Лунин', at: null, body: 'Да, поправлю рекурсией.' },
     ],
   },
   {
@@ -200,7 +231,7 @@ const THREADS: IReviewThread[] = [
     path: null,
     line: null,
     outdated: false,
-    notes: [{ author: 'Михаил Нек', at: null, body: 'Пайплайн упал на старом моке, не из-за этого MR.' }],
+    notes: [{ author: 'Борис Ким', at: null, body: 'Пайплайн упал на старом моке, не из-за этого MR.' }],
   },
 ];
 
@@ -279,11 +310,11 @@ const MR_REVIEW: IMrReview = {
       notes: [
         {
           id: 1,
-          author: { name: 'Михаил Нек' },
+          author: { name: 'Борис Ким' },
           mine: false,
           body: 'Подчаты второго уровня сюда не попадут — обходим только прямых детей.',
         },
-        { id: 2, author: { name: 'Рома Ершов' }, mine: false, body: 'Да, поправлю рекурсией.', edited: true },
+        { id: 2, author: { name: 'Олег Лунин' }, mine: false, body: 'Да, поправлю рекурсией.', edited: true },
       ],
     },
     {
@@ -304,7 +335,7 @@ const MR_REVIEW: IMrReview = {
       notes: [
         {
           id: 4,
-          author: { name: 'Михаил Нек' },
+          author: { name: 'Борис Ким' },
           mine: false,
           body: 'Пайплайн упал на старом моке, не из-за этого MR.',
         },
@@ -396,21 +427,21 @@ const galleryAnalyze = (question: string, signal: AbortSignal): Promise<string> 
       ? {
           why: 'Прав в общем случае: поиск линейный. Но он идёт по записям одного чата — их единицы, у самого «широкого» чата за неделю было 7.',
           replies: [
-            'Михаил, ищем только в записях одного чата — их единицы, map сейчас не окупится. Зафиксируем допущение комментарием и тестом на 50 записей.',
+            'Борис, ищем только в записях одного чата — их единицы, map сейчас не окупится. Зафиксируем допущение комментарием и тестом на 50 записей.',
             'Записей на чат единицы — оставляем линейный поиск, допишем тест на 50.',
           ],
         }
       : {
           points: [
             {
-              who: 'Михаил Нек',
+              who: 'Борис Ким',
               why: 'Подчаты второго уровня действительно не попадут: обход только прямых детей.',
             },
-            { who: 'Рома Ершов', why: 'Обещал рекурсию — в MR её пока нет.' },
+            { who: 'Олег Лунин', why: 'Обещал рекурсию — в MR её пока нет.' },
           ],
           sum: 'Блокер одобрения: без обхода внуков вкладка теряет работу подчатов.',
           replies: [
-            'Рома, жду рекурсию и тест на внуков — тогда одобрю.',
+            'Олег, жду рекурсию и тест на внуков — тогда одобрю.',
             'Без обхода внуков не одобряю: это требование спеки.',
           ],
         };
@@ -509,8 +540,14 @@ const ReviewAppGallery = () => {
   const homeFeed = ((): THomeFeed => {
     if (view === 'loading') return { k: 'loading' };
     if (view === 'offline') return { k: 'failed', text: t('next.reviewApp.offlineText') };
-    if (view === 'nogitlab') return { k: 'ready', gitlab: null };
-    return { k: 'ready', gitlab: GITLAB };
+    const github = ((): IGithubList | null => {
+      if (params.host === 'github') return GITHUB;
+      if (params.host === 'ghdown')
+        return { state: 'failed', reason: 'unreachable', host: 'github.com', rows: [] };
+      return null;
+    })();
+    if (view === 'nogitlab') return { k: 'ready', gitlab: null, github };
+    return { k: 'ready', gitlab: GITLAB, github };
   })();
   const home = view === 'home' || view === 'loading' || view === 'offline' || view === 'nogitlab';
 

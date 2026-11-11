@@ -17,6 +17,7 @@ import {
   type IAppLayout,
 } from '@/next/features/app-main/placement';
 import ReviewHome, { type THomeFeed } from '@/next/features/review/app/review-home';
+import { loadGithubPulls } from '@/next/legacy/code-review-api';
 import { MrStage, WorkStage } from '@/next/legacy/review-stages';
 import { hub } from '@/next/core/realtime/hub';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
@@ -45,15 +46,18 @@ const firstLayout = (): IAppLayout =>
 const useHomeFeed = (machine: MachineId) => {
   const supported = hasFeature(machine, 'apps-hub');
   const [feed, setFeed] = useState<THomeFeed>(() =>
-    supported ? { k: 'loading' } : { k: 'ready', gitlab: null },
+    supported ? { k: 'loading' } : { k: 'ready', gitlab: null, github: null },
   );
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!supported) return;
     let live = true;
-    void loadApps(machine).then((res) => {
+    // GitHub's pull requests come beside GitLab's; a GitHub that does not answer leaves GitLab's lists as they are.
+    void Promise.all([loadApps(machine), loadGithubPulls()]).then(([res, github]) => {
       if (!live) return;
-      if ('ok' in res) setFeed({ k: 'ready', gitlab: res.value.apps.find((a) => a.id === 'gitlab') ?? null });
+      if ('ok' in res)
+        setFeed({ k: 'ready', gitlab: res.value.apps.find((a) => a.id === 'gitlab') ?? null, github });
+      else if (github.state === 'ready') setFeed({ k: 'ready', gitlab: null, github });
       else setFeed({ k: 'failed', text: pageText(res) });
     });
     return () => {
