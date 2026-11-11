@@ -9,9 +9,9 @@ import {
   refreshProfileSidebar,
   resetProfileSidebar,
 } from '@/next/stores/profile-sidebar';
-import type { ProfileSidebar } from '@/next/protocol/v2';
+import type { ConvId, ProfileSidebar } from '@/next/protocol/v2';
 
-const doc = (loose: string[]): ProfileSidebar => ({
+const doc = (loose: ConvId[]): ProfileSidebar => ({
   projects: [],
   favorites: { groups: [], loose },
   merged: ['m1'],
