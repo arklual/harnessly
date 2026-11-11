@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -69,17 +70,41 @@ func (h *hub) loginProvider(req map[string]json.RawMessage) (string, error) {
 // opConversationsStart starts an automation's conversation (the hub's automations, docs/hub/automations.md).
 const opConversationsStart = "conversations.start"
 
+// automationsOptIn is the operator's switch that lets the hub run its automations on a machine whose own cluster runs it
+// (an observe link): AGENT_HUB_AUTOMATIONS=on, like AGENT_HUB_PEERS. The machine's policy file does not apply to an observe
+// link, so the operator's word is what lets the hub reach the runtime here.
+const automationsOptIn = "AGENT_HUB_AUTOMATIONS"
+
+// automationsOptedIn says whether the operator opted this machine in to the hub's automations.
+func automationsOptedIn() bool { return os.Getenv(automationsOptIn) == "on" }
+
+// automationsServed says whether this link starts the hub's automations and carries their reports: an own link follows
+// the machine's policy (runtime_session), an observe link only the operator's opt-in. The kill switch turns both off.
+func (h *hub) automationsServed(pol hubproto.Policy) bool {
+	if h.policy.Disabled() {
+		return false
+	}
+	if h.observe {
+		return automationsOptedIn()
+	}
+	return pol.RuntimeSession
+}
+
 // opAutomationStart is conversations.start on a hub link: only a run of the hub's automation (runId and resultToken),
-// only on the hub the machine belongs to (not an observe link), and only while the machine's policy lets the hub reach
-// the runtime. Anything else is refused as before.
+// and only while the link may serve automations (automationsServed): on the hub the machine belongs to, the machine's
+// policy lets the hub reach the runtime; on an observe link, the operator opted in with AGENT_HUB_AUTOMATIONS=on.
+// Anything else is refused as before.
 func (h *hub) opAutomationStart(req map[string]json.RawMessage, pol hubproto.Policy) (any, func(), error) {
 	runID, _ := field[string](req, "runId")
 	resultToken, _ := field[string](req, "resultToken")
-	if h.observe || runID == "" || resultToken == "" {
+	if runID == "" || resultToken == "" {
 		return nil, nil, hubproto.Errf(hubproto.CodePolicyDenied, "%s is served on a hub link for automation runs only", opConversationsStart)
 	}
-	if err := h.allow(opConversationsStart, pol.RuntimeSession, "starting automation conversations through the hub"); err != nil {
-		return nil, nil, err
+	if !h.automationsServed(pol) {
+		if h.observe {
+			return nil, nil, hubproto.Errf(hubproto.CodePolicyDenied, "%s is not served on an observe link: the operator did not opt in with %s=on", opConversationsStart, automationsOptIn)
+		}
+		return nil, nil, h.allow(opConversationsStart, false, "starting automation conversations through the hub")
 	}
 	started, err := h.a.startConversation(req)
 	h.audit.Record(opConversationsStart, err == nil, map[string]any{"runId": runID})
@@ -92,7 +117,7 @@ func (h *hub) opAutomationStart(req map[string]json.RawMessage, pol hubproto.Pol
 // emitAutomationResult sends an automation's report to the hub the machine belongs to, as its batch when the hub
 // started batches for it.
 func (h *hub) emitAutomationResult(ev evAutomationResult) {
-	if h.observe {
+	if h.observe && !automationsOptedIn() {
 		return
 	}
 	frame, err := marshal(ev)

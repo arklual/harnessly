@@ -333,9 +333,15 @@ func (s *Service) runByID(ctx context.Context, id string) (Run, error) {
 }
 
 // decide moves a run that awaits approval to approved or rejected; false when it does not await it (any more).
+// An empty owner is a decision that does not come from a person of the hub (the bot behind the notice, which checked
+// who pressed its button).
 func (s *Service) decide(ctx context.Context, id, owner, status string) (Run, bool, error) {
-	res, err := s.db.Exec(ctx, `UPDATE automation_runs SET status = ? WHERE id = ? AND status = ?
-		AND rule_id IN (SELECT id FROM automation_rules WHERE owner_id = ?)`, status, id, StatusAwaitingApproval, owner)
+	q, args := `UPDATE automation_runs SET status = ? WHERE id = ? AND status = ?`, []any{status, id, StatusAwaitingApproval}
+	if owner != "" {
+		q += ` AND rule_id IN (SELECT id FROM automation_rules WHERE owner_id = ?)`
+		args = append(args, owner)
+	}
+	res, err := s.db.Exec(ctx, q, args...)
 	if err != nil {
 		return Run{}, false, err
 	}

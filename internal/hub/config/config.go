@@ -246,6 +246,18 @@ type Config struct {
 	Automations        bool
 	AutomationsSecret  string
 	AutomationsPortEnv string
+	// What follows is what a finished run does after its report (docs/hub/automations.md); each part is off while its
+	// address or token is empty. AutomationsNotifyURL (HUB_AUTOMATIONS_NOTIFY_URL) is the address the hub posts a
+	// finished run to so that a messenger bot can show it with the decision buttons, with AutomationsNotifyToken
+	// (HUB_AUTOMATIONS_NOTIFY_TOKEN) as the bearer. AutomationsGitLabURL (HUB_AUTOMATIONS_GITLAB_URL) and
+	// AutomationsGitLabToken (HUB_AUTOMATIONS_GITLAB_TOKEN) let an approval merge, and a rejection close, the run's merge
+	// request, and only in the projects AutomationsMRProjects (HUB_AUTOMATIONS_MR_PROJECTS, path prefixes such as
+	// "team/,tools/") names: a conversation's report is not to point the hub's token at any project.
+	AutomationsNotifyURL   string
+	AutomationsNotifyToken string
+	AutomationsGitLabURL   string
+	AutomationsGitLabToken string
+	AutomationsMRProjects  []string
 	// Quotas are the ceilings on what one person or one space may create.
 	Quotas Quotas
 	// ResourceAccess (HUB_RESOURCE_ACCESS=on) puts access to documents on the shared model of access to a resource
@@ -720,6 +732,18 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		bad("HUB_AUTOMATIONS must be on or off")
 	}
 	c.AutomationsSecret, c.AutomationsPortEnv = get("HUB_AUTOMATIONS_SECRET"), def("HUB_AUTOMATIONS_PORT_ENV", "AGENT_REPORT_PORT")
+	c.AutomationsNotifyURL, c.AutomationsNotifyToken = strings.TrimRight(get("HUB_AUTOMATIONS_NOTIFY_URL"), "/"), get("HUB_AUTOMATIONS_NOTIFY_TOKEN")
+	c.AutomationsGitLabURL, c.AutomationsGitLabToken = strings.TrimRight(get("HUB_AUTOMATIONS_GITLAB_URL"), "/"), get("HUB_AUTOMATIONS_GITLAB_TOKEN")
+	for _, p := range strings.Split(get("HUB_AUTOMATIONS_MR_PROJECTS"), ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			c.AutomationsMRProjects = append(c.AutomationsMRProjects, p)
+		}
+	}
+	for _, u := range []struct{ name, v string }{{"HUB_AUTOMATIONS_NOTIFY_URL", c.AutomationsNotifyURL}, {"HUB_AUTOMATIONS_GITLAB_URL", c.AutomationsGitLabURL}} {
+		if u.v != "" && !strings.HasPrefix(u.v, "http://") && !strings.HasPrefix(u.v, "https://") {
+			bad("%s must be an http(s) address", u.name)
+		}
+	}
 	c.ArtifactsURL, c.ArtifactsToken = strings.TrimRight(get("HUB_ARTIFACTS_URL"), "/"), get("HUB_ARTIFACTS_TOKEN")
 	c.BoardsURL, c.BoardsToken = strings.TrimRight(get("HUB_BOARDS_URL"), "/"), get("HUB_BOARDS_TOKEN")
 	c.ArtifactsAccessToken = get("HUB_ARTIFACTS_ACCESS_TOKEN")

@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
 
 // The hub the machine belongs to starts its automation's conversation over the link, and the conversation's report
@@ -56,5 +58,58 @@ func TestHubAutomationStartIsRefusedOutsideItsCase(t *testing.T) {
 		if _, e := c.call("conversations.start", params); !strings.HasPrefix(e, "policy_denied: ") {
 			t.Errorf("%v: %q", params, e)
 		}
+	}
+}
+
+// A machine run by its own cluster (an observe link) starts the hub's automations only when the operator opted in with
+// AGENT_HUB_AUTOMATIONS=on (HRN-1039); the report then reaches the hub over the same link.
+func TestHubAutomationOnAnObserveLinkNeedsTheOptIn(t *testing.T) {
+	params := map[string]any{"prompt": "p", "runId": "run-2", "resultToken": "tok-2", "env": map[string]string{"AUTOMATION_TOKEN": "tok-2"}}
+
+	t.Setenv("AGENT_HUB_AUTOMATIONS", "")
+	off := startHubAgent(t, rigOptions{observe: true})
+	if _, e := off.connect().call("conversations.start", params); !strings.HasPrefix(e, "policy_denied: ") || !strings.Contains(e, "AGENT_HUB_AUTOMATIONS") {
+		t.Fatalf("without the opt-in: %q", e)
+	}
+
+	t.Setenv("AGENT_HUB_AUTOMATIONS", "on")
+	var started atomic.Int32
+	on := startHubAgent(t, rigOptions{observe: true, runtimeRoute: func(w http.ResponseWriter, req *http.Request) bool {
+		if !strings.HasSuffix(req.URL.Path, "/api/agent/automations/start") {
+			return false
+		}
+		started.Add(1)
+		w.Header().Set("content-type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true}`))
+		return true
+	}})
+	c := on.connect()
+	c.mustCall("link.subscribe", map[string]any{"events": []string{"automations.result"}})
+	for _, bad := range []map[string]any{nil, {"prompt": "p"}} {
+		if _, e := c.call("conversations.start", bad); !strings.HasPrefix(e, "policy_denied: ") {
+			t.Errorf("%v: %q", bad, e)
+		}
+	}
+	c.mustCall("conversations.start", params)
+	if started.Load() != 1 {
+		t.Fatalf("runtime asked %d times", started.Load())
+	}
+	on.agent.hub.emitAutomationResult(evAutomationResult{Event: "automations.result", RunID: "run-2", ResultToken: "tok-2", Summary: "ok"})
+	if ev, _ := c.waitEvent("automations.result", 0, 5*time.Second); ev == nil {
+		t.Fatal("the report did not reach the hub over the observe link")
+	}
+}
+
+// The kill switch stops the opted-in observe link too.
+func TestHubAutomationOptInDoesNotOutliveTheKillSwitch(t *testing.T) {
+	t.Setenv("AGENT_HUB_AUTOMATIONS", "on")
+	r := startHubAgent(t, rigOptions{observe: true})
+	h := r.agent.hub
+	if !h.automationsServed(hubproto.Policy{}) {
+		t.Fatal("opted in, not served")
+	}
+	t.Setenv("AGENT_HUB_AUTOMATIONS", "off")
+	if h.automationsServed(hubproto.Policy{}) {
+		t.Fatal("opt-in withdrawn, still served")
 	}
 }
