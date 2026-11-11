@@ -65,22 +65,20 @@ async function anotherDevice(browser: Browser): Promise<void> {
   await page.goto(`${stack.hub}/api/config`);
 }
 
+const isHubList = (r: Response) =>
+  /\/history\/conversations$/.test(new URL(r.url()).pathname) && r.request().method() === 'GET';
+
 async function hubList(): Promise<{ conversations: { id: string; title?: string }[] }> {
   let list: { conversations: { id: string; title?: string }[] } = { conversations: [] };
-  // A fresh page of the hub with its home machine hung can take a while to start: its start data is asked of the
-  // home machine, and the hub gives a hung one about 30 s (the hub's own matter, not the copy's). One opening waits
-  // longer than that: opening the page again any sooner starts the same wait over and never sees the list.
+  // The page draws from the hub without waiting on its home machine (a hung one is let be after a moment), so one
+  // opening sees the list soon; it is opened again only while the hub has not taken the chat yet.
   await expect(async () => {
-    const answered = page.waitForResponse(
-      (r: Response) =>
-        /\/history\/conversations$/.test(new URL(r.url()).pathname) && r.request().method() === 'GET',
-      { timeout: 75_000 },
-    );
+    const answered = page.waitForResponse(isHubList, { timeout: 15_000 });
     await page.goto(`${stack.hub}/agents/`);
     const res = await answered;
     listUrl = res.url();
     list = (await res.json()) as typeof list;
-  }).toPass({ timeout: 180_000 });
+  }).toPass({ timeout: 90_000 });
   return list;
 }
 
@@ -189,10 +187,16 @@ test('3. the runtime hangs while its agent is on: the chat still opens whole fro
       await route.fulfill({ response: res, json: body });
     });
     expect(await machineStatus()).toBe('online');
-    const list = await hubList();
-    expect(list.conversations.length).toBeGreaterThan(0);
+    // The list of chats is the hub's: it shows within 3 s of the page loading, however long the home machine keeps
+    // its start data (asked through the hub, which waits on the machine much longer).
+    const answered = page.waitForResponse(isHubList, { timeout: 15_000 });
+    await page.goto(`${stack.hub}/agents/`);
+    const loaded = Date.now();
     const row = page.getByText('hello from the machine').first();
-    await expect(row).toBeVisible({ timeout: 30_000 });
+    await expect(row).toBeVisible({ timeout: 3_000 });
+    expect(Date.now() - loaded).toBeLessThan(3_000);
+    const list = (await (await answered).json()) as { conversations: unknown[] };
+    expect(list.conversations.length).toBeGreaterThan(0);
     await row.click();
     await expect(page.getByText('Fake agent reply: hello from the machine').first()).toBeVisible({
       timeout: 20_000,
