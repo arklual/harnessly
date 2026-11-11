@@ -122,8 +122,13 @@ func (s *Service) serveHistory(w http.ResponseWriter, r *http.Request, p *auth.P
 		}
 	}
 	list, err := s.fleet(r.Context(), p.User.ID, true)
-	if err != nil {
+	if errors.Is(err, errFleetOff) {
 		list = nil // no fleet for this person: the copy is empty, not an error
+	} else if err != nil {
+		// A failure is not «off»: answered as one, the page switched the person's sidebar to a machine's own and back
+		// with the next answer, and the favorites jumped between the two layouts (HRN-1167).
+		s.fail(w, r, err)
+		return
 	}
 	// The copy is the person's own list: only their own machines are in it (machines, ids). The ones they reach as an
 	// administrator are named apart (others), for their state and name; their chats are never listed or searched here.
@@ -308,7 +313,11 @@ func (s *Service) serveSidebar(w http.ResponseWriter, r *http.Request, p *auth.P
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	ctx := r.Context()
-	list, _ := s.fleet(ctx, p.User.ID, true)
+	list, err := s.fleet(ctx, p.User.ID, true)
+	if err != nil && !errors.Is(err, errFleetOff) {
+		s.fail(w, r, err) // not «no sidebar»: see serveHistory (HRN-1167)
+		return
+	}
 	if len(personal(list)) == 0 { // the projects and favorites are of the person's own machines' chats
 		if r.Method == http.MethodPut {
 			httpx.WriteError(w, r, httpx.ErrNotFound)

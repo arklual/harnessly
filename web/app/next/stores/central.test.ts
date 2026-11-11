@@ -13,6 +13,7 @@ import {
   keepsHistory,
   movedKey,
   refreshCentral,
+  resetCentral,
 } from '@/next/stores/central';
 import { connectionStore } from '@/next/stores/connection';
 import { conversationsStore, convsCachedStore, convsLoadedStore } from '@/next/stores/conversations';
@@ -219,6 +220,24 @@ describe('central history', () => {
     await refreshCentral();
     expect(conversationsStore.get('tab-1')).toBeUndefined();
     expect(isMachineOff('a')).toBe(false);
+  });
+
+  it('stays on when one answer says off, so the sidebar does not swap and swap back (HRN-1167)', async () => {
+    answer(true, [], []);
+    await refreshCentral();
+    page.getPage.mockResolvedValue({ ok: true, value: { enabled: false, machines: [], conversations: [] } });
+    await refreshCentral();
+    expect(centralStore.get().enabled).toBe(true);
+    expect([...centralStore.get().on].sort()).toEqual(['a', 'b']);
+  });
+
+  it('starts off again in a new session (HRN-1167)', async () => {
+    answer(true, [], []);
+    await refreshCentral();
+    resetCentral();
+    answer(false, [], []);
+    await refreshCentral();
+    expect(centralStore.get().enabled).toBe(false);
   });
 
   it('knows the chats continued elsewhere and the machines by name', async () => {
