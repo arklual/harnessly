@@ -17,6 +17,7 @@ describe('changeLinkOf', () => {
     expect(changeLinkOf(' https://gitlab.example.com/team/app/-/merge_requests/12/diffs?x=1 ')).toEqual({
       url: 'https://gitlab.example.com/team/app/-/merge_requests/12',
       kind: 'mr',
+      github: false,
       host: 'gitlab.example.com',
       project: 'team/app',
       ref: '12',
@@ -26,6 +27,25 @@ describe('changeLinkOf', () => {
       project: 'g/s/app',
       ref: '0123abc',
     });
+  });
+
+  it('reads a pull request and a commit of a GitHub', () => {
+    expect(changeLinkOf('https://github.com/acme/app/pull/7/files')).toEqual({
+      url: 'https://github.com/acme/app/pull/7',
+      kind: 'mr',
+      github: true,
+      host: 'github.com',
+      project: 'acme/app',
+      ref: '7',
+    });
+    expect(changeLinkOf('https://github.com/acme/app/commit/0123abc')).toMatchObject({
+      kind: 'commit',
+      github: true,
+      project: 'acme/app',
+    });
+    expect(changeLinkOf('https://github.com/acme/app/issues/7')).toBeNull();
+    const pull = changeLinkOf('https://github.com/acme/app/pull/7');
+    expect(pull && changeTitle(pull)).toBe('app #7');
   });
 
   it('takes nothing else', () => {

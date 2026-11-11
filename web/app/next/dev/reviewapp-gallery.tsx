@@ -16,7 +16,7 @@ import { filesFromPatch, sidesFromPatch } from '@/next/features/review/patch';
 import type { IReviewSource, IReviewThread } from '@/next/features/review/model';
 import type { IReviewNote } from '@/next/features/review/app/notes';
 import type { IReviewNotesApi } from '@/next/features/review/app/use-review-notes';
-import type { IMrAct, IMrReview } from '@/next/features/review/app/mr-review';
+import { FORGE, type IMrAct, type IMrReview } from '@/next/features/review/app/mr-review';
 import type { IMrContext } from '@/next/features/review/app/mr-threads';
 import type { IReviewEdit } from '@/next/features/review/app/file-edit';
 import { AGENT_STATE, type IAgentReviewApi } from '@/next/features/review/app/use-agent-review';
@@ -315,7 +315,7 @@ const MR_REVIEW: IMrReview = {
 };
 
 /** A merge request's review kept in the page: GitLab's answers are made up. */
-const useGalleryMr = (personal: boolean): IMrContext => {
+const useGalleryMr = (personal: boolean, github: boolean): IMrContext => {
   const [inField, setInField] = useState<ReadonlySet<string>>(() => new Set());
   const [review, setReview] = useState<IMrReview>(MR_REVIEW);
   const act = async (a: IMrAct) => {
@@ -355,24 +355,28 @@ const useGalleryMr = (personal: boolean): IMrContext => {
     });
     return null;
   };
+  const url = github
+    ? 'https://github.com/core/app/pull/318'
+    : 'https://gitlab.example.com/core/app/-/merge_requests/318';
   const connection = {
     id: personal ? 'c1' : 'env-gitlab',
-    name: 'GitLab',
+    name: github ? 'GitHub' : 'GitLab',
     personal,
-    host: 'gitlab.example.com',
+    host: github ? 'github.com' : 'gitlab.example.com',
   };
   return {
     mr: {
-      url: 'https://gitlab.example.com/core/app/-/merge_requests/318',
+      url,
       state: { k: 'ready', connection, review },
       act,
       reload: () => {},
     },
     review,
     writable: personal,
+    forge: github ? FORGE.github : FORGE.gitlab,
     onConnect: () => {},
     ask: () => {},
-    where: 'https://gitlab.example.com/core/app/-/merge_requests/318',
+    where: url,
     analyze: galleryAnalyze,
     quoted: { has: (id) => inField.has(id), toggle: (id) => setInField((s) => toggled(s, id)) },
   };
@@ -491,7 +495,7 @@ const ReviewAppGallery = () => {
   );
   const portal = useRef<HTMLDivElement>(null);
   const notes = useGalleryNotes();
-  const mr = useGalleryMr(params.gl !== 'shared');
+  const mr = useGalleryMr(params.gl !== 'shared', params.host === 'github');
   const agent = useGalleryAgent(params.asking === '1');
   const own = view === 'notes' || view === 'agent';
   const withAgent = view === 'agent' || view === 'mragent';

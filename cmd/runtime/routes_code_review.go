@@ -15,7 +15,8 @@ import (
 
 func init() { routeGroups = append(routeGroups, codeReviewRoutes) }
 
-// The review of a merge request in the «Ревью кода» app, through the person's connections (Settings → Connections):
+// The review of a merge request (a pull request on GitHub) in the «Ревью кода» app, through the person's connections
+// (Settings → Connections):
 //
 //	GET  <platform>/code-review?url=<merge request>        its discussions, the person's draft notes, approvals
 //	POST <platform>/code-review {url, act}                 one act of the review (reply, resolve, draft, publish, approve…)
@@ -27,8 +28,8 @@ func init() { routeGroups = append(routeGroups, codeReviewRoutes) }
 
 const codeReviewTimeout = 30 * time.Second
 
-// reviewConn is the connection to read a host's review with: the person's own GitLab connection first (writable),
-// else the deployment's (read only).
+// reviewConn is the connection to read a host's review with: the person's own GitLab or GitHub connection first
+// (writable), else the deployment's (read only).
 func reviewConn(cs *connections.Service, host string) (connections.Conn, bool, bool) {
 	list, err := cs.List()
 	if err != nil {
@@ -43,7 +44,7 @@ func pickReviewConn(list []connections.Conn, host string) (connections.Conn, boo
 	var own []connections.Conn
 	for _, c := range list {
 		u, err := url.Parse(c.BaseURL)
-		if err != nil || c.Kind != connections.GitLab || !strings.EqualFold(u.Hostname(), host) {
+		if err != nil || (c.Kind != connections.GitLab && c.Kind != connections.GitHub) || !sameHost(u.Hostname(), host) {
 			continue
 		}
 		if c.Env {
@@ -92,6 +93,8 @@ func codeReviewRoutes(d deps) []gate.JSONRoute {
 		body := map[string]any{"error": reason}
 		if strings.Contains(err.Error(), "api scope") {
 			body["scope"] = "api"
+		} else if strings.Contains(err.Error(), "repo scope") {
+			body["scope"] = "repo"
 		}
 		for k, v := range extra {
 			body[k] = v
@@ -118,7 +121,7 @@ func codeReviewRoutes(d deps) []gate.JSONRoute {
 		return conn, personal, project, iid, ""
 	}
 	about := func(conn connections.Conn, personal bool) map[string]any {
-		return map[string]any{"id": conn.ID, "name": conn.Name, "personal": personal, "host": reviewHost(conn.BaseURL)}
+		return map[string]any{"id": conn.ID, "name": conn.Name, "kind": conn.Kind, "personal": personal, "host": reviewHost(conn.BaseURL)}
 	}
 	return []gate.JSONRoute{{
 		Slice: "services",
@@ -211,6 +214,12 @@ func codeReviewRoutes(d deps) []gate.JSONRoute {
 			return answerJSON(r, http.StatusOK, map[string]any{"url": link}, noStore)
 		},
 	}}
+}
+
+// sameHost: two hosts are one (github.com is also www.github.com).
+func sameHost(a, b string) bool {
+	norm := func(h string) string { return strings.TrimPrefix(strings.ToLower(h), "www.") }
+	return norm(a) == norm(b)
 }
 
 func reviewHost(base string) string {

@@ -145,9 +145,13 @@ func (s *Service) ReviewOf(c Conn) (ReviewSource, error) {
 // glMRLinkRe reads a merge request link below the instance root: group/sub/project/-/merge_requests/N.
 var glMRLinkRe = regexp.MustCompile(`^/(.+?)/-/merge_requests/(\d+)(?:/.*)?$`)
 
-// MergeRequestOf reads a merge request link of a connection's instance: its project path and number.
+// MergeRequestOf reads a merge request link of a connection's instance (a pull request's on GitHub): its project path
+// and number.
 func MergeRequestOf(c Conn, raw string) (string, int, bool) {
 	u, err := url.Parse(raw)
+	if err == nil && c.Kind == GitHub {
+		return pullRequestOf(c, u)
+	}
 	base, berr := url.Parse(c.BaseURL)
 	if err != nil || berr != nil || !strings.EqualFold(u.Host, base.Host) {
 		return "", 0, false

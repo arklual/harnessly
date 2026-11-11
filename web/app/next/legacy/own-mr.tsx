@@ -1,6 +1,7 @@
 // The merge request of a chat's own branch at the foot of the «Ревью» panel: with one, «Снять черновик» and «Одобрить»
-// (GitLab's own state, through the person's connection); without one, «Создать MR» from the pushed branch.
+// (the code host's own state, through the person's connection); without one, «Создать MR» from the pushed branch.
 import { useState } from 'react';
+import { forgeOfRemote } from '@/next/features/review/app/mr-review';
 import { MrFooter, refusalText } from '@/next/features/review/app/mr-threads';
 import { useMrContext, useMrReview, type IMrReviewIo } from '@/next/features/review/app/use-mr-review';
 import { actMrReview, loadMrReview, openMergeRequest } from '@/next/legacy/code-review-api';
@@ -60,12 +61,10 @@ export const CreateMr = ({ remote, branch, title: first, onCreated }: ICreateMrP
       onCreated(res.url);
       return;
     }
+    const text = refusalText(res.refusal, forgeOfRemote(remote));
     if (res.refusal.k === 'no-personal')
-      toast(refusalText(res.refusal), {
-        tone: 'error',
-        action: { label: t('next.reviewApp.connect'), onClick: toConnections },
-      });
-    else toast(refusalText(res.refusal), { tone: 'error' });
+      toast(text, { tone: 'error', action: { label: t('next.reviewApp.connect'), onClick: toConnections } });
+    else toast(text, { tone: 'error' });
   };
   if (!form.mounted)
     return (

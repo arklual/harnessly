@@ -6,6 +6,8 @@
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  deletableIn,
+  draftableIn,
   draftAt,
   draftsAt,
   MR_ACT,
@@ -16,6 +18,7 @@ import {
   type IMrNote,
   type IMrReview,
   type IMrThread,
+  type TForge,
   type TMrRefusal,
 } from '@/next/features/review/app/mr-review';
 import type { ILayerMarks, NotesLayer } from '@/next/features/review/app/notes-layer';
@@ -37,16 +40,16 @@ import { useLeavingList, usePresence } from '@/next/ui/presence';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
 
-export const refusalText = (refusal: TMrRefusal): string => {
+export const refusalText = (refusal: TMrRefusal, forge: TForge): string => {
   switch (refusal.k) {
     case 'no-connection':
-      return t('next.reviewApp.mr.noConnection');
+      return t('next.reviewApp.mr.noConnection', { forge });
     case 'no-personal':
-      return t('next.reviewApp.mr.noPersonal');
+      return t('next.reviewApp.mr.noPersonal', { forge });
     case 'denied':
       return refusal.scope
         ? t('next.reviewApp.mr.noScope', { scope: refusal.scope })
-        : t('next.reviewApp.mr.denied');
+        : t('next.reviewApp.mr.denied', { forge });
     default:
       return refusal.text;
   }
@@ -57,6 +60,8 @@ export interface IMrContext {
   review: IMrReview;
   /** Writes go through the person's own connection; false when only the deployment's reads. */
   writable: boolean;
+  /** Where the review lives: GitLab or GitHub. */
+  forge: TForge;
   onConnect: () => void;
   /** Asks the agent about lines; none where no agent can be asked. */
   ask?: (text: string) => void;
@@ -82,7 +87,7 @@ const useAct = (ctx: IMrContext) => {
     setBusy(true);
     const refusal = await ctx.mr.act(act);
     setBusy(false);
-    if (refusal) toast(refusalText(refusal), { tone: 'error' });
+    if (refusal) toast(refusalText(refusal, ctx.forge), { tone: 'error' });
     return refusal === null;
   };
   return { busy, run };
@@ -90,7 +95,7 @@ const useAct = (ctx: IMrContext) => {
 
 const ConnectNote = ({ ctx }: { ctx: IMrContext }) => (
   <div className="hx-rvnote__actions">
-    <span className="hx-rvnote__hint">{t('next.reviewApp.mr.connectToWrite')}</span>
+    <span className="hx-rvnote__hint">{t('next.reviewApp.mr.connectToWrite', { forge: ctx.forge })}</span>
     <Button size="sm" icon="plug" onClick={ctx.onConnect}>
       {t('next.reviewApp.connect')}
     </Button>
@@ -238,6 +243,7 @@ export const ThreadCard = ({
         notes={talk}
         index={key === WHOLE ? null : key}
         where={where}
+        forge={ctx.forge}
         analyze={analyze}
         onApply={ctx.writable ? (body) => run({ op: MR_ACT.reply, thread: thread.id, body }) : undefined}
         onConnect={ctx.onConnect}
@@ -284,6 +290,7 @@ export const ThreadCard = ({
       </>
     );
   };
+  const draftable = draftableIn(ctx.forge, thread);
   const answer = async (op: typeof MR_ACT.reply | typeof MR_ACT.draft) => {
     const body = reply?.trim();
     if (!body) return;
@@ -319,7 +326,7 @@ export const ThreadCard = ({
               : undefined
           }
           onDelete={
-            note.mine && ctx.writable
+            note.mine && ctx.writable && deletableIn(ctx.forge, thread)
               ? () => run({ op: MR_ACT.delete, thread: thread.id, note: note.id })
               : undefined
           }
@@ -394,7 +401,7 @@ export const ThreadCard = ({
             onKeyDown={(event) =>
               submitKeys(
                 event,
-                () => void answer(MR_ACT.draft),
+                () => void answer(draftable ? MR_ACT.draft : MR_ACT.reply),
                 () => setReply(null),
               )
             }
@@ -403,18 +410,26 @@ export const ThreadCard = ({
             <Button size="sm" variant="ghost" onClick={() => setReply(null)}>
               {t('next.reviewApp.notes.cancel')}
             </Button>
-            <Button size="sm" disabled={!reply.trim() || busy} onClick={() => void answer(MR_ACT.reply)}>
-              {t('next.reviewApp.mr.replyNow')}
-            </Button>
             <Button
               size="sm"
-              variant="primary"
-              busy={busy}
-              disabled={!reply.trim()}
-              onClick={() => void answer(MR_ACT.draft)}
+              variant={draftable ? 'default' : 'primary'}
+              busy={busy && !draftable}
+              disabled={!reply.trim() || (busy && draftable)}
+              onClick={() => void answer(MR_ACT.reply)}
             >
-              {t('next.reviewApp.mr.toDraft')}
+              {t('next.reviewApp.mr.replyNow')}
             </Button>
+            {draftable && (
+              <Button
+                size="sm"
+                variant="primary"
+                busy={busy}
+                disabled={!reply.trim()}
+                onClick={() => void answer(MR_ACT.draft)}
+              >
+                {t('next.reviewApp.mr.toDraft')}
+              </Button>
+            )}
           </div>
         </div>
       )}
@@ -643,9 +658,9 @@ export const MrFooter = ({ ctx, showPublish = true }: { ctx: IMrContext; showPub
   if (!ctx.writable)
     return (
       <div className="hx-rvmr__foot">
-        <p className="hx-rvnotes__muted">{t('next.reviewApp.mr.connectText')}</p>
+        <p className="hx-rvnotes__muted">{t('next.reviewApp.mr.connectText', { forge: ctx.forge })}</p>
         <Button icon="plug" onClick={ctx.onConnect}>
-          {t('next.reviewApp.mr.connectGitlab')}
+          {t('next.reviewApp.mr.connectOwn', { forge: ctx.forge })}
         </Button>
       </div>
     );
@@ -683,7 +698,7 @@ export const MrFooter = ({ ctx, showPublish = true }: { ctx: IMrContext; showPub
           icon="send"
           busy={busy && doing === MR_ACT.publish}
           disabled={busy || drafts === 0}
-          onClick={() => void go(MR_ACT.publish, t('next.reviewApp.mr.publishDone'))}
+          onClick={() => void go(MR_ACT.publish, t('next.reviewApp.mr.publishDone', { forge: ctx.forge }))}
         >
           {drafts > 0 ? t('next.reviewApp.mr.publishN', { n: drafts }) : t('next.reviewApp.mr.publish')}
         </Button>

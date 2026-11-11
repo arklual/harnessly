@@ -174,6 +174,8 @@ export type TChangeKind = (typeof CHANGE_KIND)[keyof typeof CHANGE_KIND];
 export interface IChangeLink {
   url: string;
   kind: TChangeKind;
+  /** GitHub's pull request or commit; false for GitLab's. */
+  github: boolean;
   host: string;
   project: string;
   /** The merge request's number, or the commit's sha. */
@@ -182,9 +184,12 @@ export interface IChangeLink {
 
 const MR_PATH = /^\/(.+?)\/-\/merge_requests\/(\d+)(?:[/?#]|$)/;
 const COMMIT_PATH = /^\/(.+?)\/-\/commit\/([0-9a-f]{7,40})(?:[/?#]|$)/;
+const GH_PULL_PATH = /^\/([^/]+\/[^/]+)\/pull\/(\d+)(?:[/?#]|$)/;
+const GH_COMMIT_PATH = /^\/([^/]+\/[^/]+)\/commit\/([0-9a-f]{7,40})(?:[/?#]|$)/;
 
-/** A merge request or a commit of a GitLab named by a pasted text; null for anything else. The runtime decides whether
- *  it knows that GitLab: this only tells a change link from an address to browse. */
+/** A merge request or a commit of a GitLab (a pull request or a commit of a GitHub) named by a pasted text; null for
+ *  anything else. The runtime decides whether it knows that host: this only tells a change link from an address to
+ *  browse. */
 export const changeLinkOf = (text: string): IChangeLink | null => {
   let u: URL;
   try {
@@ -198,6 +203,7 @@ export const changeLinkOf = (text: string): IChangeLink | null => {
     return {
       url: `${u.origin}/${mr[1]}/-/merge_requests/${mr[2]}`,
       kind: CHANGE_KIND.mr,
+      github: false,
       host: u.host,
       project: mr[1],
       ref: mr[2],
@@ -207,17 +213,39 @@ export const changeLinkOf = (text: string): IChangeLink | null => {
     return {
       url: `${u.origin}/${commit[1]}/-/commit/${commit[2]}`,
       kind: CHANGE_KIND.commit,
+      github: false,
       host: u.host,
       project: commit[1],
       ref: commit[2],
     };
+  const pull = GH_PULL_PATH.exec(u.pathname);
+  if (pull)
+    return {
+      url: `${u.origin}/${pull[1]}/pull/${pull[2]}`,
+      kind: CHANGE_KIND.mr,
+      github: true,
+      host: u.host,
+      project: pull[1],
+      ref: pull[2],
+    };
+  const ghCommit = GH_COMMIT_PATH.exec(u.pathname);
+  if (ghCommit)
+    return {
+      url: `${u.origin}/${ghCommit[1]}/commit/${ghCommit[2]}`,
+      kind: CHANGE_KIND.commit,
+      github: true,
+      host: u.host,
+      project: ghCommit[1],
+      ref: ghCommit[2],
+    };
   return null;
 };
 
-/** What the tab of a change is called: `app !12` or `app 1a2b3c4d`. */
+/** What the tab of a change is called: `app !12` (GitHub's `app #12`) or `app 1a2b3c4d`. */
 export const changeTitle = (link: IChangeLink): string => {
   const repo = link.project.split('/').at(-1) ?? link.project;
-  return link.kind === CHANGE_KIND.mr ? `${repo} !${link.ref}` : `${repo} ${link.ref.slice(0, 8)}`;
+  if (link.kind !== CHANGE_KIND.mr) return `${repo} ${link.ref.slice(0, 8)}`;
+  return `${repo} ${link.github ? '#' : '!'}${link.ref}`;
 };
 
 // ── Asking the agent ──
@@ -230,13 +258,14 @@ export interface IReviewContext {
   target: string | null;
 }
 
+const askMrLine = (link: IChangeLink, vars: Record<string, string>) =>
+  link.github ? t('next.review.askPull', vars) : t('next.review.askMr', vars);
+
 /** The first message of a chat about a change: where it is and what it is, then the person's own words. */
 export const askMessage = (ctx: IReviewContext, words: string): string => {
   const { link } = ctx;
   const vars = { ref: link.ref, project: link.project, url: link.url };
-  const lines = [
-    link.kind === CHANGE_KIND.mr ? t('next.review.askMr', vars) : t('next.review.askCommit', vars),
-  ];
+  const lines = [link.kind === CHANGE_KIND.mr ? askMrLine(link, vars) : t('next.review.askCommit', vars)];
   if (ctx.title) lines.push(t('next.review.askTitle', { title: ctx.title }));
   if (ctx.source && ctx.target)
     lines.push(t('next.review.askBranches', { source: ctx.source, target: ctx.target }));

@@ -29,6 +29,10 @@ func TestReviewConnPrefersThePersonsOwnAndNeverWritesWithTheDeployments(t *testi
 	if _, _, ok := pickReviewConn([]connections.Conn{tracker, other}, "gl.example"); ok {
 		t.Error("a host without a GitLab connection")
 	}
+	gh := connections.Conn{ID: "c5", Kind: connections.GitHub, BaseURL: "https://github.com"}
+	if c, personal, ok := pickReviewConn([]connections.Conn{env, gh}, "www.github.com"); !ok || !personal || c.ID != "c5" {
+		t.Errorf("the person's GitHub: %s %v %v", c.ID, personal, ok)
+	}
 }
 
 // A request another site makes in the person's browser, and a POST that is not JSON, are refused before anything runs.

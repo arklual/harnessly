@@ -1,13 +1,14 @@
-// A merge request's review in the screen: read once per link and again on demand, changed only by what GitLab
+// A merge request's review in the screen: read once per link and again on demand, changed only by what the code host
 // answered to an act (the answer is the whole review as it is after it).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { IMrContext } from '@/next/features/review/app/mr-threads';
-import type {
-  IMrAct,
-  IMrConnection,
-  IMrReview,
-  TMrAnswer,
-  TMrRefusal,
+import {
+  forgeOf,
+  type IMrAct,
+  type IMrConnection,
+  type IMrReview,
+  type TMrAnswer,
+  type TMrRefusal,
 } from '@/next/features/review/app/mr-review';
 
 export type TMrReviewState =
@@ -64,7 +65,7 @@ export const useMrReview = (url: string, io: IMrReviewIo): IMrReviewApi => {
   return useMemo(() => ({ url, state, act, reload }), [url, state, act, reload]);
 };
 
-/** The screen's context of a review GitLab answered; null while it is read or when no connection reaches it. */
+/** The screen's context of a review the code host answered; null while it is read or when no connection reaches it. */
 export const useMrContext = (
   mr: IMrReviewApi,
   onConnect: () => void,
@@ -80,6 +81,7 @@ export const useMrContext = (
             mr,
             review: mr.state.review,
             writable: mr.state.connection.personal,
+            forge: forgeOf(mr.url),
             onConnect,
             where: mr.url,
             ...(ask ? { ask } : {}),

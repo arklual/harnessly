@@ -1,7 +1,7 @@
 // The agent's analysis under a comment or a discussion (board «Ревью кода — дифф»): a dashed, tinted box «видно только
 // вам» with a shimmer while the agent writes, its weighing of each point and the conclusion, and a ready answer from the
 // person — another variant, edited by the pencil, «Применить ответ» (⌘/Ctrl+Enter) sends it to the discussion in the
-// person's name. Without the person's own GitLab the answer asks to connect it.
+// person's name. Without the person's own GitLab (GitHub) connection the answer asks to connect it.
 import { useEffect, useState } from 'react';
 import {
   analysisQuestion,
@@ -9,6 +9,7 @@ import {
   type IAnalysis,
   type IAnalysisNote,
 } from '@/next/features/review/app/thread-analysis';
+import type { TForge } from '@/next/features/review/app/mr-review';
 import { Button, RoundButton } from '@/next/ui/button';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
@@ -20,8 +21,10 @@ interface IAnalysisBoxProps {
   /** The comment weighed; null for the whole discussion. */
   index: number | null;
   where: string;
+  /** Where the answer goes: GitLab or GitHub. */
+  forge: TForge;
   analyze: (question: string, signal: AbortSignal) => Promise<string>;
-  /** Sends the answer to the discussion; false when it did not go. Absent without the person's own GitLab. */
+  /** Sends the answer to the discussion; false when it did not go. Absent without the person's own connection. */
   onApply?: (text: string) => Promise<boolean>;
   onConnect: () => void;
   onClose: () => void;
@@ -32,6 +35,7 @@ export const AnalysisBox = ({
   notes,
   index,
   where,
+  forge,
   analyze,
   onApply,
   onConnect,
@@ -94,7 +98,7 @@ export const AnalysisBox = ({
           <Icon name="sparkles" size="sm" />
           {one ? t('next.reviewApp.ai.titleOne') : t('next.reviewApp.ai.titleAll')}
         </span>
-        <span className="hx-rvai__only" title={t('next.reviewApp.ai.onlyHint')}>
+        <span className="hx-rvai__only" title={t('next.reviewApp.ai.onlyHint', { forge })}>
           <Icon name="eye-off" size="sm" />
           {t('next.reviewApp.ai.only')}
         </span>
@@ -200,7 +204,9 @@ export const AnalysisBox = ({
           {replies.length > 0 && (
             <div className="hx-rvnote__actions">
               <span className="hx-rvnote__hint">
-                {onApply ? t('next.reviewApp.ai.goesAs') : t('next.reviewApp.ai.needOwn')}
+                {onApply
+                  ? t('next.reviewApp.ai.goesAs', { forge })
+                  : t('next.reviewApp.ai.needOwn', { forge })}
               </span>
               {edit !== null && (
                 <Button
@@ -227,7 +233,7 @@ export const AnalysisBox = ({
                 </Button>
               ) : (
                 <Button size="sm" icon="plug" onClick={onConnect}>
-                  {t('next.reviewApp.mr.connectGitlab')}
+                  {t('next.reviewApp.mr.connectOwn', { forge })}
                 </Button>
               )}
             </div>

@@ -18,6 +18,7 @@ import { Note, PageSkeleton } from '@/next/features/apps/list';
 import ReviewApp from '@/next/features/review/app/review-app';
 import { WorkPick, type IWorkOption } from '@/next/features/review/app/work-pick';
 import { useReviewNotes } from '@/next/features/review/app/use-review-notes';
+import { forgeOf, FORGE, isReviewLink } from '@/next/features/review/app/mr-review';
 import { useMrContext, useMrReview, type IMrReviewIo } from '@/next/features/review/app/use-mr-review';
 import { CreateMr, OwnMr, toConnections } from '@/next/legacy/own-mr';
 import { actMrReview, loadMrReview } from '@/next/legacy/code-review-api';
@@ -76,12 +77,10 @@ const OpenLink = ({ url, provider }: { url: string; provider: string }) => (
   </a>
 );
 
-const MR_LINK = /\/-\/merge_requests\/\d+/;
-
-/** GitLab's review of a merge request link; anything else has none. */
+/** The code host's review of a merge request (pull request) link; anything else has none. */
 const MR_IO: IMrReviewIo = {
   load: (url) =>
-    MR_LINK.test(url) ? loadMrReview(url) : Promise.resolve({ ok: false, refusal: { k: 'no-connection' } }),
+    isReviewLink(url) ? loadMrReview(url) : Promise.resolve({ ok: false, refusal: { k: 'no-connection' } }),
   act: actMrReview,
 };
 
@@ -324,7 +323,11 @@ export const WorkStage = ({ machine, chat, wt }: { machine: MachineId; chat: Con
       worktree={entry.worktree}
       edit={edit}
       agent={agent}
-      actions={mrUrl ? <OpenLink url={mrUrl} provider="gitlab" /> : undefined}
+      actions={
+        mrUrl ? (
+          <OpenLink url={mrUrl} provider={forgeOf(mrUrl) === FORGE.github ? 'github' : 'gitlab'} />
+        ) : undefined
+      }
     />
   );
 };

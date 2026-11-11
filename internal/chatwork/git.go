@@ -135,8 +135,8 @@ func RemoteProject(remote string) (host, project string) {
 	return strings.ToLower(u.Hostname()), strings.TrimSuffix(strings.Trim(u.Path, "/"), ".git")
 }
 
-// mrURL finds merge request addresses in a tool's output.
-var mrURL = regexp.MustCompile(`https?://[\w.:-]+/([\w./-]+?)/-/merge_requests/(\d+)`)
+// mrURL finds merge request addresses (GitLab's, and GitHub's pull requests) in a tool's output.
+var mrURL = regexp.MustCompile(`https?://[\w.:-]+/([\w./-]+?)/(?:-/merge_requests|pull)/(\d+)`)
 
 // mrOfProject is the first merge request address of text on the remote's project, "" for none.
 func mrOfProject(text, remote string) string {

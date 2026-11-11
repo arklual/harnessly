@@ -77,6 +77,10 @@ func TestRemoteAndMR(t *testing.T) {
 	if got := mrOfProject(out, "https://gitlab.example.com/g/sub/p.git"); got != "https://gitlab.example.com/g/sub/p/-/merge_requests/12" {
 		t.Fatalf("mrOfProject = %q", got)
 	}
+	// gh pr create prints the pull request's address.
+	if got := mrOfProject("https://github.com/acme/app/pull/7\n", "git@github.com:acme/app.git"); got != "https://github.com/acme/app/pull/7" {
+		t.Fatalf("a pull request: %q", got)
+	}
 }
 
 func TestRegistryMergePersistAndWatch(t *testing.T) {

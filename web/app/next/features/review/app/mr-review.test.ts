@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  deletableIn,
+  draftableIn,
   draftAt,
+  FORGE,
+  forgeOf,
+  forgeOfRemote,
+  isReviewLink,
   lineMap,
   openThreadsByFile,
   threadsOf,
@@ -84,4 +90,27 @@ it('shows the current threads of a file and counts the open ones', () => {
   } as unknown as IMrReview;
   expect(threadsOf(review, 'a.go').map((x) => x.id)).toEqual(['1', '2']);
   expect([...openThreadsByFile(review)]).toEqual([['a.go', 2]]);
+});
+
+describe('the code host of a review', () => {
+  it('tells GitHub from GitLab by the link and by the remote', () => {
+    expect(forgeOf('https://github.com/acme/app/pull/7')).toBe(FORGE.github);
+    expect(forgeOf('https://gl.example/g/app/-/merge_requests/7')).toBe(FORGE.gitlab);
+    expect(isReviewLink('https://github.com/acme/app/pull/7/files')).toBe(true);
+    expect(isReviewLink('https://gl.example/g/s/app/-/merge_requests/7')).toBe(true);
+    expect(isReviewLink('https://github.com/acme/app/commit/0123abc')).toBe(false);
+    expect(isReviewLink('nonsense')).toBe(false);
+    expect(forgeOfRemote('git@github.com:acme/app.git')).toBe(FORGE.github);
+    expect(forgeOfRemote('https://github.com/acme/app')).toBe(FORGE.github);
+    expect(forgeOfRemote('git@gl.example:g/github.git')).toBe(FORGE.gitlab);
+  });
+
+  it("keeps GitHub's limits: no draft answer to the conversation, a review's text is not deleted", () => {
+    expect(draftableIn(FORGE.github, { path: undefined })).toBe(false);
+    expect(draftableIn(FORGE.github, { path: 'a.go' })).toBe(true);
+    expect(draftableIn(FORGE.gitlab, { path: undefined })).toBe(true);
+    expect(deletableIn(FORGE.github, { id: 'review:202' })).toBe(false);
+    expect(deletableIn(FORGE.github, { id: 'PRRT_1' })).toBe(true);
+    expect(deletableIn(FORGE.gitlab, { id: 'review:1' })).toBe(true);
+  });
 });

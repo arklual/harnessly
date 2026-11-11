@@ -6,6 +6,7 @@
   "next.review.askCommit": "Commit {ref} in {project}: {url}",
   "next.review.askDefault": "Look at this change: what it does and what may be wrong in it.",
   "next.review.askMr": "Merge request !{ref} in {project}: {url}",
+  "next.review.askPull": "Pull request #{ref} in {project}: {url}",
   "next.review.askNoFolder": "There is no folder to start a chat in: start one from the field first.",
   "next.review.askTitle": "Title: {title}",
   "next.review.back": "Back",

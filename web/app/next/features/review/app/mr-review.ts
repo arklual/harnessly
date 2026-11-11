@@ -1,6 +1,7 @@
-// The review of a merge request as the runtime reads it from GitLab through the person's connection
-// (cmd/runtime/routes_code_review.go): its discussions at their lines, the person's draft notes (GitLab's pending
-// review), the approvals, and the acts. The truth is GitLab's; here are its shape and what the screen derives from it.
+// The review of a merge request (a pull request on GitHub) as the runtime reads it through the person's connection
+// (cmd/runtime/routes_code_review.go): its discussions at their lines, the person's draft notes (GitLab's draft notes,
+// GitHub's pending review), the approvals, and the acts. The truth is the code host's; here are its shape and what the
+// screen derives from it.
 import { LINE_SIDE, type IReviewFile, type TLineSide } from '@/next/features/review/model';
 
 export interface IMrPerson {
@@ -56,6 +57,55 @@ export interface IMrReview {
   threads: IMrThread[];
   drafts: IMrDraft[];
 }
+
+/** The code host a review lives on, as the screen names it. */
+export const FORGE = { gitlab: 'GitLab', github: 'GitHub' } as const;
+export type TForge = (typeof FORGE)[keyof typeof FORGE];
+
+const MR_PATH = /\/-\/merge_requests\/\d+(?:[/?#]|$)/;
+const PULL_PATH = /^\/[^/]+\/[^/]+\/pull\/\d+(?:[/?#]|$)/;
+
+const pathOf = (url: string): string | null => {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return null;
+  }
+};
+
+/** GitHub for a pull request's link, GitLab for a merge request's. */
+export const forgeOf = (url: string): TForge => {
+  const path = pathOf(url);
+  return path !== null && PULL_PATH.test(path) ? FORGE.github : FORGE.gitlab;
+};
+
+/** A link whose discussions the runtime reads: a merge request of GitLab or a pull request of GitHub. */
+export const isReviewLink = (url: string): boolean => {
+  const path = pathOf(url);
+  return path !== null && (MR_PATH.test(path) || PULL_PATH.test(path));
+};
+
+/** The code host of a git remote (git@host:group/repo.git or https://host/group/repo). */
+const hostOfRemote = (remote: string): string => {
+  const scp = /^[\w.-]+@([^:/]+):/.exec(remote);
+  if (scp?.[1]) return scp[1];
+  try {
+    return new URL(remote).hostname;
+  } catch {
+    return '';
+  }
+};
+
+export const forgeOfRemote = (remote: string): TForge =>
+  hostOfRemote(remote).toLowerCase().includes('github') ? FORGE.github : FORGE.gitlab;
+
+/** GitHub's review holds only threads at lines: an answer to the conversation goes at once, never into the draft. */
+export const draftableIn = (forge: TForge, thread: Pick<IMrThread, 'path'>): boolean =>
+  forge === FORGE.gitlab || Boolean(thread.path);
+
+/** A submitted review's text on GitHub (its thread is review:<id>) is edited, never deleted. */
+export const deletableIn = (forge: TForge, thread: Pick<IMrThread, 'id'>): boolean =>
+  forge === FORGE.gitlab || !thread.id.startsWith('review:');
 
 export interface IMrConnection {
   id: string;
