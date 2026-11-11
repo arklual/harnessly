@@ -18,6 +18,8 @@ type applyOpts struct {
 	silent bool // no web push
 	// restored: the state the agent was already in before a wrong inactive, not a turn that ended now.
 	restored bool
+	// mirror: the state a chat's actor reached (MirrorChat), the only one a chat's tab takes.
+	mirror bool
 }
 
 // applyCliState moves a tab to a new state with its side effects, in the old order. Callers persist and broadcast.
@@ -25,6 +27,11 @@ type applyOpts struct {
 func (m *Manager) applyCliState(tabID string, e *Entry, next string, o applyOpts) {
 	prev := e.CliState
 	if prev == next {
+		return
+	}
+	// A chat's agent has one automaton, its actor's: the keeper's hooks, polls and watchdogs leave the chat's tab
+	// where the actor put it.
+	if !o.mirror && m.chat(e) {
 		return
 	}
 	prevBusySince := e.BusySince
@@ -235,6 +242,14 @@ func (m *Manager) updateFromHook(session, event, notificationType string) {
 			since = &n
 		}
 		m.setCompacting(tabID, e, since)
+		m.mu.Unlock()
+		return
+	}
+	if m.chat(e) {
+		// The chat's actor hears the same hook and moves the tab (MirrorChat); the keeper only ends its launch.
+		if event == EventSessionStart && e.LaunchingSince != nil {
+			m.launchEnded(tabID, e)
+		}
 		m.mu.Unlock()
 		return
 	}

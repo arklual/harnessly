@@ -446,6 +446,7 @@ func (c *conv) setState(st wire.AgentState) {
 	if c.deletedAt == 0 {
 		c.emit(wire.QueueChangedEv{Queue: c.box.Queue(), Agent: c.stamp()})
 	}
+	c.tell(NoticeState)
 }
 
 // sameState compares two agent states field by field: it runs on every input of every conversation, the clock's too,

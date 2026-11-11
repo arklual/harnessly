@@ -16,10 +16,24 @@ func (r *rig) notices() *[]Notice {
 	return got
 }
 
+// kindsOf names the notices other than the states, in order.
 func kindsOf(ns []Notice) string {
-	ks := make([]string, len(ns))
-	for i, n := range ns {
-		ks[i] = string(n.Kind)
+	var ks []string
+	for _, n := range ns {
+		if n.Kind != NoticeState {
+			ks = append(ks, string(n.Kind))
+		}
+	}
+	return strings.Join(ks, ",")
+}
+
+// statesOf are the agent states the state notices carried, in order.
+func statesOf(ns []Notice) string {
+	var ks []string
+	for _, n := range ns {
+		if n.Kind == NoticeState {
+			ks = append(ks, string(n.Conv.State.K))
+		}
 	}
 	return strings.Join(ks, ",")
 }
@@ -50,7 +64,15 @@ func TestNoticeOneStopOnePush(t *testing.T) {
 	if k := kindsOf(*got); k != "turn-ended,done" {
 		t.Fatalf("notices: %s", k)
 	}
-	done := (*got)[1]
+	if !strings.HasSuffix(statesOf(*got), "working,ready") {
+		t.Fatalf("states told: %s", statesOf(*got))
+	}
+	var done Notice
+	for _, n := range *got {
+		if n.Kind == NoticeDone {
+			done = n
+		}
+	}
 	if done.Conv.State.K != wire.StateReady || done.Conv.Session != "s1" || done.Conv.TranscriptPath != r.path {
 		t.Fatalf("the done notice carries %+v", done.Conv.State)
 	}

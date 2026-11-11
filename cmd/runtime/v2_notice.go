@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -35,6 +36,14 @@ type chatNotices struct {
 	cwd     func(session string) string
 	codex   func(transcript string)
 	after   func(d time.Duration, f func())
+	// mirror puts the keeper's tab of the session where the chat is (status.Manager.MirrorChat).
+	mirror func(session string, s status.ChatState)
+
+	// The mirror goes off the actor, in order: the latest state of each session waits here for one drainer.
+	mu       sync.Mutex
+	pending  map[string]status.ChatState
+	order    []string
+	draining bool
 }
 
 // newChatNotices: rt is set once the chats' runtime is made; a notice before that tells nobody.
@@ -72,6 +81,11 @@ func newChatNotices(c *core, rt *atomic.Pointer[convo.Runtime]) *chatNotices {
 			}
 		},
 		after: func(d time.Duration, f func()) { time.AfterFunc(d, f) },
+		mirror: func(s string, st status.ChatState) {
+			if m := c.manager(); m != nil {
+				m.MirrorChat(s, st)
+			}
+		},
 	}
 }
 
@@ -79,6 +93,10 @@ func newChatNotices(c *core, rt *atomic.Pointer[convo.Runtime]) *chatNotices {
 func (n *chatNotices) notice(x convo.Notice) {
 	rec := x.Conv
 	if rec.Session == "" || !n.owns(rec.Session) {
+		return
+	}
+	if x.Kind == convo.NoticeState {
+		n.queueMirror(rec)
 		return
 	}
 	if x.Kind == convo.NoticeTurnEnded {
@@ -146,4 +164,60 @@ func (n *chatNotices) pushEntry(rec wire.Conversation, k convo.NoticeKind) (stri
 		e.LastEvent = status.Some(status.LastEvent{Name: event, At: float64(rec.State.Since)})
 	}
 	return tabID, e
+}
+
+// cliStates is the keeper's word for a chat's agent state; a state missing here (starting, unknown) leaves the tab's
+// state as it is. The event is the hook the change stands for.
+var cliStates = map[wire.AgentStateKind][2]string{
+	wire.StateWorking:           {status.Busy, status.EventPromptSubmit},
+	wire.StateWaitingQuestion:   {status.NeedsInput, status.EventNotification},
+	wire.StateWaitingPermission: {status.NeedsInput, status.EventNotification},
+	wire.StateReady:             {status.ReadyForReview, status.EventStop},
+	wire.StateIdle:              {status.Idle, ""},
+	wire.StateStopped:           {status.Inactive, ""},
+	wire.StateGone:              {status.Inactive, ""},
+	wire.StateLaunchFailed:      {status.Inactive, ""},
+}
+
+func chatStateOf(rec wire.Conversation) status.ChatState {
+	cs := cliStates[rec.State.K]
+	return status.ChatState{CliState: cs[0], Event: cs[1], Transcript: rec.TranscriptPath, AgentSessionID: rec.AgentSessionID}
+}
+
+// queueMirror keeps the chat's latest state for the drainer, which takes the keeper's lock off the actor.
+func (n *chatNotices) queueMirror(rec wire.Conversation) {
+	if n.mirror == nil {
+		return
+	}
+	n.mu.Lock()
+	if n.pending == nil {
+		n.pending = map[string]status.ChatState{}
+	}
+	if _, ok := n.pending[rec.Session]; !ok {
+		n.order = append(n.order, rec.Session)
+	}
+	n.pending[rec.Session] = chatStateOf(rec)
+	start := !n.draining
+	n.draining = true
+	n.mu.Unlock()
+	if start {
+		n.after(0, n.drain)
+	}
+}
+
+func (n *chatNotices) drain() {
+	for {
+		n.mu.Lock()
+		if len(n.order) == 0 {
+			n.draining = false
+			n.mu.Unlock()
+			return
+		}
+		session := n.order[0]
+		n.order = n.order[1:]
+		st := n.pending[session]
+		delete(n.pending, session)
+		n.mu.Unlock()
+		n.mirror(session, st)
+	}
 }

@@ -18,6 +18,8 @@ const (
 	// NoticeTurnEnded: a turn ended however it ended (done, failed, stopped by the person, gone quiet); the folder's
 	// snapshot for the rewind is taken on it.
 	NoticeTurnEnded NoticeKind = "turn-ended"
+	// NoticeState: the agent's state changed (setState); the tab keeper's view of the chat follows it.
+	NoticeState NoticeKind = "state"
 )
 
 // Notice is one thing a chat's actor tells Deps.Notify, with the record as it stands right after it.

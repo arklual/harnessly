@@ -108,3 +108,48 @@ func TestChatNoticeSkips(t *testing.T) {
 		t.Fatalf("a session not a chat's: %s %v", got, r.snapshots)
 	}
 }
+
+// The chat's states reach the keeper's tab in the keeper's words, off the actor; a session not a chat's is not
+// mirrored.
+func TestChatNoticeMirrorsTheState(t *testing.T) {
+	r := newNoticeRig()
+	var got []string
+	r.n.mirror = func(s string, st status.ChatState) {
+		got = append(got, s+":"+st.CliState+"/"+st.Event+"/"+st.Transcript)
+	}
+	r.rec.State = wire.AgentState{K: wire.StateWorking}
+	r.tell(convo.NoticeState)
+	r.rec.State = wire.AgentState{K: wire.StateReady}
+	r.tell(convo.NoticeState)
+	r.rec.State = wire.AgentState{K: wire.StateStarting}
+	r.tell(convo.NoticeState)
+	r.owned = false
+	r.tell(convo.NoticeState)
+	want := "s1:busy/prompt-submit//t/c1.jsonl,s1:ready-for-review/stop//t/c1.jsonl,s1://"
+	if j := strings.Join(got, ","); !strings.HasPrefix(j, want) || len(got) != 3 {
+		t.Fatalf("mirrored: %s", j)
+	}
+	if len(r.p.sent) != 0 {
+		t.Fatalf("a state pushed: %+v", r.p.sent)
+	}
+}
+
+// States told faster than the keeper takes them coalesce to the latest, in order.
+func TestChatNoticeMirrorCoalesces(t *testing.T) {
+	r := newNoticeRig()
+	var queued []func()
+	r.n.after = func(_ time.Duration, f func()) { queued = append(queued, f) }
+	var got []string
+	r.n.mirror = func(_ string, st status.ChatState) { got = append(got, st.CliState) }
+	r.rec.State = wire.AgentState{K: wire.StateWorking}
+	r.tell(convo.NoticeState)
+	r.rec.State = wire.AgentState{K: wire.StateReady}
+	r.tell(convo.NoticeState)
+	if len(queued) != 1 {
+		t.Fatalf("%d drainers", len(queued))
+	}
+	queued[0]()
+	if strings.Join(got, ",") != "ready-for-review" {
+		t.Fatalf("mirrored: %v", got)
+	}
+}

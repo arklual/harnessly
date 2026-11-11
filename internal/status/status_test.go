@@ -563,6 +563,14 @@ func TestChatTurnEndIsLeftToTheChat(t *testing.T) {
 		e.m.HandleProviderEvent(agents.Claude, session, agents.Event{Kind: agents.PromptSubmit}, nil)
 		e.m.HandleProviderEvent(agents.Claude, session, agents.Event{Kind: agents.Stop}, nil)
 		e.m.HandleProviderEvent(agents.Claude, session, agents.Event{Kind: agents.Stop}, nil)
+		if chat {
+			// The chat's hooks leave its tab alone; the actor's state moves it.
+			if got := e.entry().CliState; got != Idle {
+				t.Fatalf("a chat's hooks moved its tab: %s", got)
+			}
+			e.m.MirrorChat(session, ChatState{CliState: Busy, Event: EventPromptSubmit})
+			e.m.MirrorChat(session, ChatState{CliState: ReadyForReview, Event: EventStop})
+		}
 		if got := e.entry().CliState; got != ReadyForReview {
 			t.Fatalf("chat=%v: after stop %s", chat, got)
 		}
@@ -577,5 +585,46 @@ func TestChatTurnEndIsLeftToTheChat(t *testing.T) {
 		if got := p.got(); got != want || n != wantSnaps {
 			t.Fatalf("chat=%v: pushes %q, snapshots %d", chat, got, n)
 		}
+	}
+}
+
+// A chat's tab has one automaton, its actor's: the keeper's own hooks, watchdogs and stops leave it where the actor
+// put it, and the actor's state brings the turn's history as a hook did.
+func TestChatTabFollowsItsActorOnly(t *testing.T) {
+	transcript := filepath.Join(t.TempDir(), "s1.jsonl")
+	_ = os.WriteFile(transcript, nil, 0o600)
+	e := newEnv(t, claudeTab(Idle), &tmux.PaneInfo{Command: "claude", PID: 10})
+	e.m.mu.Lock()
+	e.m.d.ChatSession = func(s string) bool { return s == session }
+	e.m.mu.Unlock()
+	e.m.HandleProviderEvent(agents.Claude, session, agents.Event{Kind: agents.LastUserMsg, Message: "do it"}, nil)
+	e.m.HandleProviderEvent(agents.Claude, session, agents.Event{Kind: agents.PromptSubmit}, nil)
+	e.m.Interrupted(session)
+	if got := e.entry().CliState; got != Idle {
+		t.Fatalf("the keeper moved a chat's tab: %s", got)
+	}
+	e.m.MirrorChat(session, ChatState{CliState: Busy, Event: EventPromptSubmit, Transcript: transcript, AgentSessionID: "a1"})
+	if en := e.entry(); en.CliState != Busy || en.JSONLPath != transcript || en.AgentSessionID.Value() != "a1" {
+		t.Fatalf("after the actor's working: %+v", en)
+	}
+	e.m.MarkAgentGone("t1", true)
+	if got := e.entry().CliState; got != Busy {
+		t.Fatalf("the keeper's gone moved a chat's tab: %s", got)
+	}
+	e.m.MirrorChat(session, ChatState{CliState: ReadyForReview, Event: EventStop})
+	waitFor(t, "history entry", func() bool { return len(e.hist.All()) == 1 })
+	if h := e.hist.All()[0]; *h.Prompt != "do it" || h.TabID != "t1" {
+		t.Fatalf("%+v", h)
+	}
+	if en := e.entry(); en.LastEvent.Val == nil || en.LastEvent.Val.Name != EventStop {
+		t.Fatalf("last event: %+v", en.LastEvent)
+	}
+	// A session that is no chat's is not the mirror's.
+	e.m.mu.Lock()
+	e.m.d.ChatSession = nil
+	e.m.mu.Unlock()
+	e.m.MirrorChat(session, ChatState{CliState: Busy})
+	if got := e.entry().CliState; got != ReadyForReview {
+		t.Fatalf("the mirror moved a tab that is no chat's: %s", got)
 	}
 }

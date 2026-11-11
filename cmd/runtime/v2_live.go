@@ -597,8 +597,8 @@ const syncEvery = 30 * time.Second
 // syncSettle lets a burst of hooks that asked for a pass settle into one.
 const syncSettle = 300 * time.Millisecond
 
-// syncLoop attaches each conversation to the transcript and agent session the keeper found for its tab, and takes
-// over tabs that appeared in the Legacy pages. Its own goroutine: the keeper's lock is held by the Legacy side for as
+// syncLoop attaches each conversation whose session is still the tabs' keeper's (LegacyLife) to the transcript and
+// agent session the keeper found for its tab, and takes over tabs that appeared in the Legacy pages. Its own goroutine: the keeper's lock is held by the Legacy side for as
 // long as that side wants.
 func (v *v2Live) syncLoop(ctx context.Context) {
 	syncPasses(ctx, v.kick, syncEvery, syncSettle, v.syncOnce)
@@ -637,6 +637,11 @@ func (v *v2Live) syncOnce() {
 		id := v.rt.ConvOfSession(s.TmuxSession)
 		if id == "" {
 			unknown = true
+			continue
+		}
+		if v.rt.OwnsSession(s.TmuxSession) {
+			// A chat that owns its session follows its agent's transcript off the hooks itself (follow), and the
+			// keeper finds none for it any more.
 			continue
 		}
 		now := attachedAs{s.Transcript, s.AgentSessionID}
