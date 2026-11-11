@@ -54,13 +54,15 @@ type Service struct {
 	notice Notice
 	// lim holds the people search of one person to a pace.
 	lim *ratelimit.Limiter
+	// health is the last answer of the documents and boards services (health.go).
+	health *health
 }
 
 // Notice mails a short notice to a person (a mention); nil keeps the hub silent.
 type Notice func(ctx context.Context, to, subject, body, link string) error
 
 func New(d Deps) *Service {
-	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, log: d.Log, now: d.Now, hc: d.HTTP, links: d.Links, notice: d.Notice}
+	s := &Service{cfg: d.Config, db: d.DB, auth: d.Auth, log: d.Log, now: d.Now, hc: d.HTTP, links: d.Links, notice: d.Notice, health: newHealth()}
 	if s.now == nil {
 		s.now = time.Now
 	}
@@ -98,6 +100,9 @@ type Status struct {
 	Boards    bool   `json:"boards"`
 	Reason    string `json:"reason,omitempty"`
 	Text      string `json:"text,omitempty"`
+	// Services is whether each configured service answers its /readyz (ServiceDocuments, ServiceBoards); a service not
+	// asked yet is absent, and the page then takes it for up.
+	Services map[string]ServiceHealth `json:"services,omitempty"`
 }
 
 func (s *Service) Status() Status {
@@ -111,6 +116,9 @@ func (s *Service) Status() Status {
 		st.Reason, st.Text = "no_artifacts_token", "Сервис документов не подключён: не задан HUB_ARTIFACTS_TOKEN."
 	default:
 		st.Documents = true
+	}
+	if st.Enabled {
+		st.Services = s.Services()
 	}
 	return st
 }

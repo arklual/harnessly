@@ -217,8 +217,9 @@ func (s *Service) Deliver(commentID string) {
 	})
 }
 
-// Run tries the comments not yet handed over again every minute until ctx ends, and gives up on those older than a day.
+// Run probes the documents and boards services (health.go) and tries the comments not yet handed over again every minute until ctx ends, and gives up on those older than a day.
 func (s *Service) Run(ctx context.Context) {
+	safego.Go("docs services health", func() { s.runHealth(ctx) })
 	s.reportLoose(ctx)
 	if s.links == nil {
 		return
