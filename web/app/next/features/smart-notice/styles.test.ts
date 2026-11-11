@@ -39,6 +39,13 @@ describe('the smart notice stylesheet', () => {
     expect(shared).toEqual([]);
   });
 
+  it('lets the pointer through a plate covered by what the field opened', () => {
+    const rule = own.match(/\.hx-sn\[data-covered\] \.hx-sn__shape[^{]*\{([^}]*)\}/);
+    expect(rule?.[1]).toContain('pointer-events: none');
+    expect(own).toMatch(/\.hx-sn\[data-covered\] \.hx-sn__plate/);
+    expect(own).toMatch(/\.hx-sn\[data-covered\]\s*\{[^}]*opacity: 0/);
+  });
+
   it('shares no animation name with another stylesheet', () => {
     const shared = others.flatMap(({ name, css }) => {
       const theirs = new Set(animationsOf(css));

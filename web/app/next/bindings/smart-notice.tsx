@@ -49,6 +49,7 @@ import {
 import { platformPath } from '@/next/core/net/machine';
 import { postJson, runtimeJson } from '@/next/core/net/runtime-json';
 import { toast } from '@/next/ui/toast';
+import { useFieldCovered } from '@/next/stores/field-cover';
 
 /** The newest of what waits tells what came this long in two lines, then folds into the line. */
 export const ANNOUNCE_MS = 5000;
@@ -480,6 +481,7 @@ const SmartNoticeHost = ({
     return { k: 'plain' };
   }, [main, codes.asks, question, permission, sick, stats, conv]);
 
+  const covered = useFieldCovered();
   const anchor = useFieldAnchor(settings.place === 'bottom-center' && items.length > 0, currentId ?? '');
 
   const remember = useCallback(
@@ -659,6 +661,7 @@ const SmartNoticeHost = ({
       open={open && items.length > 0}
       place={settings.place}
       anchor={anchor}
+      covered={covered}
       now={now}
       onOpen={(next) => {
         if (next) setByKeys(false);
