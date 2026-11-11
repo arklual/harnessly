@@ -32,6 +32,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/metrics"
 	"github.com/ly-solutions/harnessly/internal/hub/spaces"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/hub/switches"
 	"github.com/ly-solutions/harnessly/internal/hub/ticket"
 	"github.com/ly-solutions/harnessly/internal/hub/vaultsvc"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
@@ -80,6 +81,8 @@ type Deps struct {
 	VoiceTakes bool
 	// Fleet is the bus of the workspace page's live channel (fleet.go, GET /api/v2/machines/events); nil: there is none.
 	Fleet *events.FleetBus
+	// Switches are the rollout switches (stale.go, the «fleet-stale» switch); nil: all off.
+	Switches switches.Gate
 }
 
 // Interceptor answers some requests of a signed-in person to a machine itself; false lets them through to it.
@@ -112,6 +115,9 @@ type Service struct {
 	// voiceTakes: HUB_VOICE_TAKES.
 	voiceTakes bool
 	fleetBus   *events.FleetBus
+	// switches: the rollout switches; stale: the silent machines and the last lists (stale.go).
+	switches switches.Gate
+	stale    staleBook
 
 	mu         sync.Mutex
 	transports map[string]*http.Transport
@@ -145,7 +151,7 @@ type grantCall struct {
 // New makes the proxy.
 func New(d Deps) *Service {
 	s := &Service{
-		cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, tickets: d.Tickets, log: d.Log, now: d.Now, design: d.Design, gate: d.Features, web: d.Workspace, history: d.History, voiceTakes: d.VoiceTakes, fleetBus: d.Fleet,
+		cfg: d.Config, db: d.DB, auth: d.Auth, spaces: d.Spaces, reg: d.Reg, tickets: d.Tickets, log: d.Log, now: d.Now, design: d.Design, gate: d.Features, web: d.Workspace, history: d.History, voiceTakes: d.VoiceTakes, fleetBus: d.Fleet, switches: d.Switches,
 		transports: map[string]*http.Transport{}, grants: map[string]grantEntry{}, calls: map[string]*grantCall{},
 		authz: map[string]time.Time{}, access: map[string]time.Time{}, trust: map[string]time.Time{}, pages: map[string]workspaceConfig{}, asks: map[string]cardAsk{}, legacy: map[string]time.Time{}, tracked: map[string]map[uint64]context.CancelFunc{},
 	}
@@ -689,6 +695,12 @@ func (s *Service) Kick(spaceID, userID string) {
 func runtimeCookie(g hubproto.SessionGrant) string { return g.CookieName + "=" + g.Token }
 
 func (s *Service) forward(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine) {
+	raw := w
+	staleKey, staleOn := staleList(r, u.ID, m.ID)
+	staleOn = staleOn && s.staleOn(r.Context(), u, m)
+	if staleOn && (s.reg.Get(m.ID) == nil || s.stale.isDown(m.ID, s.now())) && s.serveStale(w, staleKey) {
+		return
+	}
 	if s.reg.Get(m.ID) == nil {
 		// The machine's own settings are read from the hub's copy while it is away.
 		if !s.serveSettingsCopy(w, r, m.ID) {
@@ -707,6 +719,11 @@ func (s *Service) forward(w http.ResponseWriter, r *http.Request, u store.User, 
 		defer s.keepMachineSettings(r.Context(), m.ID, r, tee)
 		w = tee
 	}
+	if staleOn {
+		tee := &staleTee{ResponseWriter: w}
+		defer s.keepList(m.ID, staleKey, tee)
+		w = tee
+	}
 	person := s.personHeader(r, u, m.ID)
 	g, err := s.grant(r.Context(), u, m)
 	if err != nil {
@@ -716,6 +733,10 @@ func (s *Service) forward(w http.ResponseWriter, r *http.Request, u store.User, 
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	defer s.track(u.ID+"/"+m.SpaceID, cancel)()
+	if _, kept := s.stale.get(staleKey, s.now()); staleOn && kept {
+		// A list that has a copy waits less for a silent machine: the copy answers instead.
+		ctx = context.WithValue(ctx, staleWaitKey{}, staleListWait)
+	}
 
 	secure := s.cfg.Secure
 	clientIP := s.auth.ClientIP(r)
@@ -756,6 +777,12 @@ func (s *Service) forward(w http.ResponseWriter, r *http.Request, u store.User, 
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			if r.Context().Err() != nil {
 				return // the person went away, or was shown out
+			}
+			if staleOn && !crowded(err) {
+				s.stale.markDown(m.ID, s.now())
+				if s.serveStale(raw, staleKey) {
+					return
+				}
 			}
 			s.upstreamFailed(w, r, err)
 		},

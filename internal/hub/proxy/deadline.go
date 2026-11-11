@@ -37,6 +37,9 @@ var (
 // one that names its wait in seconds (?wait=, ?timeout=) gets that and a margin, one that does not is not limited.
 // A WebSocket's handshake is an ordinary answer; the socket itself lives outside the limit.
 func headerLimit(r *http.Request) time.Duration {
+	if d, ok := r.Context().Value(staleWaitKey{}).(time.Duration); ok {
+		return d
+	}
 	if strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
 		return 0
 	}
