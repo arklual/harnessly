@@ -132,15 +132,18 @@ const AppStagePage = ({
       goTo({ kind: ROUTE.app, id, ...(to ? { object: to } : {}), ...(conv ? { chat: conv } : {}) }),
     [id, conv],
   );
-  const { ask } = stage;
+  const { ask, fill } = stage;
+  const on = conv !== null && (chatOn?.includes(id) ?? false);
   const handlers = useMemo(
     () => ({
-      // The view's words go to the chat beside it; the first ones make it, as the field's do.
+      // The view's words go to the chat beside it where the app is on. Elsewhere they wait in the chat's field: the
+      // person's own send makes the chat and turns the app on in it, never the view.
       chatSend: async (text: string) => {
-        ask?.(fromApp(app.name, text));
+        if (on) ask?.(fromApp(app.name, text));
+        else fill?.(text);
       },
     }),
-    [ask, app.name],
+    [on, ask, fill, app.name],
   );
 
   const share = () => {

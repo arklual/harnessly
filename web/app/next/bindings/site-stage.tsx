@@ -821,6 +821,11 @@ export const useSiteStage = ({
       }
       sendFirst(words, []);
     },
+    fill: (words) => {
+      leaveTo('chat');
+      setMin(false);
+      setText(words);
+    },
     // A board's error card sends its error to the design's chat: the chat opens where the person sees it, and the
     // message goes (the design's first one makes the chat).
     report: (words) => {
