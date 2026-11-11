@@ -5,13 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"net/http"
+	"fmt"
 	"strings"
 	"time"
 
-	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
-	"github.com/ly-solutions/harnessly/internal/hub/tenant"
 )
 
 // SourceMarker is the source of the markers in eff_source_facts: a fact per marker, keyed by its dedupe key, so putting the
@@ -56,7 +54,7 @@ func markersBetween(ctx context.Context, st store.Store, from, to time.Time) ([]
 	return out, nil
 }
 
-// markerIn is one marker of a request. Key makes a repeated request change nothing; without it the day, kind and title do.
+// markerIn is one marker of an import. Key makes a repeated import change nothing; without it the day, kind and title do.
 type markerIn struct {
 	Key    string `json:"key"`
 	At     string `json:"at"`
@@ -67,36 +65,26 @@ type markerIn struct {
 
 const maxMarkers = 500
 
-// markersPut stores markers. Only an administrator of the installation writes them: they are drawn for the whole organization.
-func (s *Service) markersPut(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
-	if err := s.gate(r, t); err != nil {
-		return err
+// ImportMarkers stores the markers of raw, a JSON array of {key?, at (RFC 3339), kind, title, detail?}, and says how many it
+// stored. The instance's own markers come this way, from a file kept in its repository (HUB_EFFICIENCY_MARKERS), and every
+// start stores them again: a marker with the same key is replaced, never doubled.
+func ImportMarkers(ctx context.Context, st store.Store, raw string, now time.Time) (int, error) {
+	var in []markerIn
+	if err := json.Unmarshal([]byte(raw), &in); err != nil {
+		return 0, fmt.Errorf("markers: %w", err)
 	}
-	if !t.Person.Admin {
-		return httpx.ErrForbidden
+	if len(in) > maxMarkers {
+		return 0, fmt.Errorf("markers: at most %d", maxMarkers)
 	}
-	var req struct {
-		Markers []markerIn `json:"markers"`
-	}
-	if err := httpx.Decode(r, &req); err != nil {
-		return err
-	}
-	if len(req.Markers) == 0 || len(req.Markers) > maxMarkers {
-		return httpx.Invalid("markers", "От 1 до 500 отметок")
-	}
-	now := time.Now()
-	if s.Now != nil {
-		now = s.Now()
-	}
-	facts := make([]store.EffFact, 0, len(req.Markers))
-	for _, m := range req.Markers {
+	facts := make([]store.EffFact, 0, len(in))
+	for i, m := range in {
 		at, err := time.Parse(time.RFC3339, m.At)
 		if err != nil {
-			return httpx.Invalid("at", "Время в виде RFC 3339")
+			return 0, fmt.Errorf("markers[%d]: at must be RFC 3339", i)
 		}
 		title := strings.TrimSpace(m.Title)
 		if !markerKinds[m.Kind] || title == "" || len(title) > 200 || len(m.Detail) > 1000 {
-			return httpx.Invalid("markers", "Вид model, claude, plugins, memory, rule или eval, заголовок до 200 знаков")
+			return 0, fmt.Errorf("markers[%d]: bad kind or title", i)
 		}
 		key := m.Key
 		if key == "" {
@@ -106,9 +94,8 @@ func (s *Service) markersPut(w http.ResponseWriter, r *http.Request, t *tenant.C
 		data, _ := json.Marshal(markerData{Kind: m.Kind, Title: title, Detail: strings.TrimSpace(m.Detail)})
 		facts = append(facts, store.EffFact{Source: SourceMarker, Key: key, At: at.UnixMilli(), Data: string(data)})
 	}
-	if err := s.DB.S().UpsertEffFacts(r.Context(), facts, now.UnixMilli()); err != nil {
-		return err
+	if err := st.UpsertEffFacts(ctx, facts, now.UnixMilli()); err != nil {
+		return 0, err
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]int{"stored": len(facts)})
-	return nil
+	return len(facts), nil
 }

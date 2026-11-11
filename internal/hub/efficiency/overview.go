@@ -122,7 +122,6 @@ type MeSession struct {
 func (s *Service) mountOverview(mux *http.ServeMux) {
 	mux.Handle("GET /api/orgs/{org}/efficiency/overview", s.OrgGate(s.overview))
 	mux.Handle("GET /api/orgs/{org}/efficiency/me", s.OrgGate(s.me))
-	mux.Handle("POST /api/orgs/{org}/efficiency/markers", s.OrgGate(s.markersPut))
 }
 
 // period reads ?days=N (default 30) and answers [from, to) in the organization's time zone.
@@ -164,8 +163,15 @@ func parseDays(v string) (int, error) {
 	return n, nil
 }
 
+// SwitchOverview is the rollout switch (docs/hub/rollout-switches.md) that gives a person the overview and the personal tab
+// from the hub. Without a row the endpoints answer 404 and the screen keeps asking the gateway.
+const SwitchOverview = "hub-efficiency"
+
 func (s *Service) gate(r *http.Request, t *tenant.Ctx) error {
 	if s.Features == nil || !s.Features.On(r.Context(), t.Org.ID, features.Efficiency) {
+		return httpx.ErrNotFound
+	}
+	if s.Switches == nil || !s.Switches.On(r.Context(), SwitchOverview, t.Person.User.Email, "") {
 		return httpx.ErrNotFound
 	}
 	return nil

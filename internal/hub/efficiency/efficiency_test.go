@@ -10,7 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/hub/auth"
+	"github.com/ly-solutions/harnessly/internal/hub/features"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/hub/switches"
+	"github.com/ly-solutions/harnessly/internal/hub/tenant"
 )
 
 func open(t *testing.T) store.Store {
@@ -251,25 +255,49 @@ func TestOverviewAndMe(t *testing.T) {
 	}
 }
 
-// A marker is a fact of its own source: the overview draws those dated in the period, and a repeated marker changes nothing.
+// A marker is a fact of its own source: the overview draws those dated in the period, and importing the same list again
+// changes nothing.
 func TestOverviewMarkers(t *testing.T) {
 	st := open(t)
 	ctx := context.Background()
-	at := time.Date(2026, 11, 9, 9, 0, 0, 0, time.UTC)
-	put := func(key, data string) {
-		if err := st.UpsertEffFacts(ctx, []store.EffFact{{Source: SourceMarker, Key: key, At: at.UnixMilli(), Data: data}}, at.UnixMilli()); err != nil {
-			t.Fatal(err)
+	now := time.Date(2026, 11, 9, 9, 0, 0, 0, time.UTC)
+	raw := `[{"key":"k1","at":"2026-11-09T09:00:00Z","kind":"model","title":"Модель A → B","detail":"основная"},
+		{"at":"2026-11-09T10:00:00Z","kind":"rule","title":"Правило"}]`
+	for range 2 {
+		if n, err := ImportMarkers(ctx, st, raw, now); err != nil || n != 2 {
+			t.Fatalf("import: %d %v", n, err)
 		}
 	}
-	put("k1", `{"kind":"model","title":"Модель A → B","detail":"основная"}`)
-	put("k1", `{"kind":"model","title":"Модель A → B","detail":"основная"}`)
-	put("k2", `{"kind":"nonsense","title":"чужой вид"}`)
+	if _, err := ImportMarkers(ctx, st, `[{"at":"2026-11-09T09:00:00Z","kind":"nonsense","title":"x"}]`, now); err == nil {
+		t.Fatal("an unknown kind must be refused")
+	}
 	from := time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC)
 	got, err := ComputeOverview(ctx, st, "o1", "", from, from.AddDate(0, 0, 3), time.UTC)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Markers) != 1 || got.Markers[0].Kind != "model" || got.Markers[0].Detail == nil || got.Markers[0].At != "2026-11-09T09:00:00Z" {
+	if len(got.Markers) != 2 || got.Markers[0].Kind != "model" || got.Markers[0].Detail == nil || got.Markers[0].At != "2026-11-09T09:00:00Z" || got.Markers[1].Detail != nil {
 		t.Fatalf("markers: %+v", got.Markers)
+	}
+}
+
+// The overview and the personal tab answer only to a person whose rollout switch is on, and only in an organization with the flag.
+func TestOverviewNeedsTheSwitch(t *testing.T) {
+	o := &store.Org{ID: "o1"}
+	who := &tenant.Ctx{Org: o, Person: &auth.Principal{User: store.User{Email: "R@Example.com"}}}
+	r := httptest.NewRequest("GET", "/x", nil)
+	for _, tc := range []struct {
+		name string
+		s    *Service
+		ok   bool
+	}{
+		{"all on", &Service{Features: features.AllOn{}, Switches: switches.Static{SwitchOverview: true}}, true},
+		{"switch off", &Service{Features: features.AllOn{}, Switches: switches.Static{}}, false},
+		{"no switches", &Service{Features: features.AllOn{}}, false},
+		{"flag off", &Service{Features: features.Static{}, Switches: switches.Static{SwitchOverview: true}}, false},
+	} {
+		if err := tc.s.gate(r, who); (err == nil) != tc.ok {
+			t.Errorf("%s: %v", tc.name, err)
+		}
 	}
 }

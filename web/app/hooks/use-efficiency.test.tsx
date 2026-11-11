@@ -29,7 +29,7 @@ describe('useEfficiency on the hub', () => {
     expect(calls).toContain('GET /api/orgs/acme/efficiency/summary');
     expect(calls).toContain('POST /api/orgs/acme/efficiency/pulse');
   });
-  it('asks the hub for the overview only after the viewer opted in, and falls back to the gateway when it is not there', async () => {
+  it('asks the hub for the overview and falls back to the gateway when the hub says it is not there for this person', async () => {
     const calls: string[] = [];
     let hubStatus = 200;
     vi.stubGlobal(
@@ -43,24 +43,13 @@ describe('useEfficiency on the hub', () => {
     );
     const first = renderHook(() => useEfficiency<{ scope: string }>('/overview?scope=team&days=30'));
     await waitFor(() => expect(first.result.current.status).toBe('ready'));
-    expect(first.result.current.data?.scope).toBe('gateway');
-    expect(calls.some((c) => c.includes('/api/orgs/acme/efficiency/overview'))).toBe(false);
+    expect(first.result.current.data?.scope).toBe('hub');
+    expect(calls).toContain('/api/orgs/acme/efficiency/overview?scope=team&days=30');
     first.unmount();
 
-    localStorage.setItem('hl:efficiency-hub', '1');
-    try {
-      const second = renderHook(() => useEfficiency<{ scope: string }>('/overview?scope=team&days=30'));
-      await waitFor(() => expect(second.result.current.status).toBe('ready'));
-      expect(second.result.current.data?.scope).toBe('hub');
-      expect(calls).toContain('/api/orgs/acme/efficiency/overview?scope=team&days=30');
-      second.unmount();
-
-      hubStatus = 404;
-      const third = renderHook(() => useEfficiency<{ scope: string }>('/overview?scope=me&days=30'));
-      await waitFor(() => expect(third.result.current.status).toBe('ready'));
-      expect(third.result.current.data?.scope).toBe('gateway');
-    } finally {
-      localStorage.removeItem('hl:efficiency-hub');
-    }
+    hubStatus = 404;
+    const second = renderHook(() => useEfficiency<{ scope: string }>('/overview?scope=me&days=30'));
+    await waitFor(() => expect(second.result.current.status).toBe('ready'));
+    expect(second.result.current.data?.scope).toBe('gateway');
   });
 });

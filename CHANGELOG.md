@@ -12,8 +12,9 @@ All notable changes to this project are documented here. The format follows
   folder, and `RUNTIME_MEMORY_LOCAL_FOLDERS=on` makes the folder's path its id (docs/hub/memory-sync.md).
 - The hub answers the Efficiency screen's overview and personal tab (HRN-1123): `GET /api/orgs/{org}/efficiency/overview` and
   `/me` count the spend and calls from the hourly rollup and the shares from the metrics machines already send, with no
-  transcript scanner; what nothing measures is `null`. The web reads them from the hub for a viewer who set
-  `hl:efficiency-hub` to `1` in local storage and falls back to the gateway when the hub has no answer.
+  transcript scanner; what nothing measures is `null`. Only a person whose rollout switch `hub-efficiency` is on gets them
+  (the others get 404 and the web asks the gateway as before). The markers drawn over the charts come from
+  `HUB_EFFICIENCY_MARKERS`, stored again at every start without doubling.
 - Apps as a system of extensions (HRN-754, under `HARNESSLY_UI_SLOTS=on`, off by default): the manifest names the `kind`
   of an extension (`ui`, `runtime`, `tool`) and the version of its data with JSON Patch migrations (`data`); Settings →
   Extensions in the hub and `harnessly app disable|remove [--purge]|settings|secret|run|compat` install, update, switch

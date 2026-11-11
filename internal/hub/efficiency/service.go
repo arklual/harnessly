@@ -7,6 +7,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/features"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/hub/switches"
 	"github.com/ly-solutions/harnessly/internal/hub/tenant"
 )
 
@@ -18,6 +19,8 @@ type Service struct {
 	// Gate is the guard of an organization's route (orgs.Service.OrgGate).
 	OrgGate  func(tenant.Handler) httpx.Handler
 	Features features.Gate
+	// Switches decides per person whether the overview and the personal tab come from the hub (SwitchOverview).
+	Switches switches.Gate
 	Cost     CostFn
 	Now      func() time.Time
 }

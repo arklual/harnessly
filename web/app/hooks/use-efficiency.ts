@@ -20,23 +20,14 @@ const BASE = '/api/platform/efficiency';
 /** What the hub answers itself (HRN-987): the summary and the weekly pulse, per organization, behind the `efficiency` flag. */
 const HUB_PATHS = ['/summary', '/pulse'];
 /**
- * What the hub answers from the data machines already send (HRN-1123): the overview and the personal tab. Until the hub's
- * figures are checked against the gateway's, a viewer opts in with localStorage `hl:efficiency-hub` = `1`; everyone else
- * keeps the gateway. If the hub does not answer (404, 501 or no connection) the gateway answers as before.
+ * What the hub answers from the data machines already send (HRN-1123): the overview and the personal tab. The hub answers a
+ * person only when their rollout switch `hub-efficiency` is on; otherwise it says 404, like when it cannot be reached, and
+ * the gateway answers as before.
  */
-const HUB_OPT_IN_PATHS = ['/overview', '/me'];
-const HUB_OPT_IN_KEY = 'hl:efficiency-hub';
+const HUB_FALLBACK_PATHS = ['/overview', '/me'];
 const matches = (list: string[], path: string): boolean =>
   list.some((p) => path === p || path.startsWith(`${p}?`));
-const hubOptedIn = (): boolean => {
-  try {
-    return globalThis.localStorage?.getItem(HUB_OPT_IN_KEY) === '1';
-  } catch {
-    return false;
-  }
-};
-const isHubPath = (path: string): boolean =>
-  matches(HUB_PATHS, path) || (matches(HUB_OPT_IN_PATHS, path) && hubOptedIn());
+const isHubPath = (path: string): boolean => matches(HUB_PATHS, path) || matches(HUB_FALLBACK_PATHS, path);
 const hubOrigin = (): string => appConfig().hubUrl ?? '';
 
 let orgPromise: Promise<string | null> | null = null;
@@ -58,7 +49,7 @@ const hubOrg = (): Promise<string | null> => {
 /** One request of the screen: the hub's endpoint for the summary and the pulse, the machine's gateway for the rest. */
 const request = async (path: string, init?: RequestInit): Promise<Response> => {
   if (!isHubPath(path)) return appFetch(`${BASE}${path}`, init);
-  const optIn = matches(HUB_OPT_IN_PATHS, path);
+  const optIn = matches(HUB_FALLBACK_PATHS, path);
   const org = await hubOrg();
   // No organization or no hub to ask: the same «not there yet» the gateway gave before the scanner was deployed.
   if (!org) return optIn ? appFetch(`${BASE}${path}`, init) : new Response(null, { status: 404 });
