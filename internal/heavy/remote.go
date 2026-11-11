@@ -13,7 +13,7 @@ import (
 	"syscall"
 )
 
-// A heavy go test or go vet can run on another machine: with HARNESSLY_HEAVY_REMOTE=<ssh destination> the launcher
+// A heavy go test, go vet or result-dropping go build can run on another machine: with HARNESSLY_HEAVY_REMOTE=<ssh destination> the launcher
 // copies the git working tree it is called in to that machine (rsync, without .git and node_modules), runs the call
 // there over ssh, streams its output and returns its exit code. Only calls that write nothing back go there: go test
 // with the flags of go test alone (no -c, -o, profiles, -fuzz, -args or a test's own flag such as -update) and go vet.
@@ -85,8 +85,45 @@ func remoteFits(tool string, args []string) bool {
 			}
 		}
 		return true
+	case "build":
+		return buildDiscards(args[1:])
 	}
 	return false
+}
+
+// buildDiscards tells whether go build only checks that the code compiles: go drops what it built for several
+// packages or for -o /dev/null, while one package without -o may leave its binary in the folder.
+func buildDiscards(args []string) bool {
+	discard, pkgs := false, 0
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if name, ok := flagName(a); ok {
+			if name != "o" {
+				if !goTestFlags[name] {
+					return false
+				}
+				continue
+			}
+			out, set := strings.CutPrefix(strings.TrimLeft(a, "-"), "o=")
+			if !set && i+1 < len(args) {
+				i++
+				out = args[i]
+			}
+			if out != os.DevNull {
+				return false
+			}
+			discard = true
+			continue
+		}
+		// Only paths that are surely packages count: a flag's value (-tags x) may stand between them.
+		if a == "." || strings.HasPrefix(a, "./") || strings.HasPrefix(a, "../") || strings.Contains(a, "...") {
+			if strings.Contains(a, "...") {
+				discard = true
+			}
+			pkgs++
+		}
+	}
+	return discard || pkgs > 1
 }
 
 // flagName is the name of a flag argument (-run=X, --count, -v): false for a package or a flag's value.

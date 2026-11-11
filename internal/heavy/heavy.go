@@ -710,7 +710,7 @@ Usage:
 
 Settings (environment): HARNESSLY_HEAVY=off runs everything at once; HARNESSLY_HEAVY_SLOTS, HARNESSLY_HEAVY_WAIT
 (default 15m), HARNESSLY_HEAVY_DIR (default /var/lib/harnessly-heavy when it exists, else /tmp/harnessly-heavy).
-HARNESSLY_HEAVY_REMOTE=<ssh destination> runs go test and go vet on that machine: the git working tree is copied
+HARNESSLY_HEAVY_REMOTE=<ssh destination> runs go test, go vet and a go build whose result go drops on that machine: the git working tree is copied
 there with rsync (without .git and node_modules, under HARNESSLY_HEAVY_REMOTE_ROOT, default ~/.cache/harnessly-remote),
 the output and exit code come back. Calls that write files (go test -c, -o, profiles, -fuzz, -args, a test's own
 flag such as -update) stay here; when the copy or the connection fails, the call runs here after one line saying so.

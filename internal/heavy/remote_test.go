@@ -24,7 +24,17 @@ func TestOnlyCallsThatWriteNothingBackGoRemote(t *testing.T) {
 		{"test ./x -update", false},
 		{"test ./x -args -foo", false},
 		{"vet -vettool=/bin/x ./...", false},
-		{"build ./...", false},
+		{"build ./...", true},
+		{"build ./internal/a ./cmd/b", true},
+		{"build -tags x -o /dev/null ./cmd/b", true},
+		{"build -o=/dev/null ./cmd/b", true},
+		{"build ./cmd/b", false},
+		{"build", false},
+		{"build -tags x ./cmd/b", false},
+		{"build -o bin/b ./cmd/b ./cmd/c", false},
+		{"build -o bin/ ./...", false},
+		{"build -toolexec=x ./...", false},
+		{"build -C sub ./...", false},
 		{"install ./cmd/x", false},
 	} {
 		if got := remoteFits("go", strings.Fields(c.args)); got != c.want {
