@@ -695,6 +695,7 @@
   "next.side.sugg.files": "Какие файлы он менял?",
   "next.side.sugg.cost": "Сколько это стоило?",
   "next.side.placeholder": "Спросить про этот чат",
+  "next.side.quoteFrom": "Из основного чата:",
   "next.side.ask": "Спросить",
   "next.side.stop": "Остановить",
   "next.side.stopped": "Остановлено",

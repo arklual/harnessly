@@ -653,6 +653,7 @@
   "next.side.sugg.files": "Which files did it change?",
   "next.side.sugg.cost": "What did it cost?",
   "next.side.placeholder": "Ask about this chat",
+  "next.side.quoteFrom": "From the main chat:",
   "next.side.ask": "Ask",
   "next.side.stop": "Stop",
   "next.side.stopped": "Stopped",
