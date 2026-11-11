@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/ly-solutions/harnessly/internal/hub/auth"
 	"github.com/ly-solutions/harnessly/internal/hub/config"
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/provider"
@@ -31,13 +30,13 @@ func (s *Service) mountProvision(mux *http.ServeMux) {
 	if s.cfg.Machines.ProviderProtocol == config.ProviderProtocolV0 || !provider.Supported(s.prov) {
 		return
 	}
-	sub, g := s.spaces.Sub(), tenant.Guard{Auth: s.auth, Spaces: s.spaces}
+	sub, g := s.spaces.Sub(), s.guard()
 	sub.Handle("POST /api/spaces/{spaceId}/machines/provision", g.Space(tenant.Owner, s.provision))
 	sub.Handle("GET /api/spaces/{spaceId}/machines/provision/{opId}", g.Space(tenant.Owner, s.provisionOp))
-	mux.Handle("POST /api/machines/{machineId}/provider/attach", s.auth.Require(s.providerAttach))
-	mux.Handle("GET /api/machines/{machineId}/provider", s.auth.Require(s.providerState))
-	mux.Handle("POST /api/machines/{machineId}/provider/power", s.auth.Require(s.providerPower))
-	mux.Handle("GET /api/machines/{machineId}/provider/ops/{opId}", s.auth.Require(s.providerOpStatus))
+	mux.Handle("POST /api/machines/{machineId}/provider/attach", g.Machine(tenant.Owner, s.providerAttach))
+	mux.Handle("GET /api/machines/{machineId}/provider", g.Machine(tenant.Viewer, s.providerState))
+	mux.Handle("POST /api/machines/{machineId}/provider/power", g.Machine(tenant.Owner, s.providerPower))
+	mux.Handle("GET /api/machines/{machineId}/provider/ops/{opId}", g.Machine(tenant.Viewer, s.providerOpStatus))
 	s.reportConflicts()
 }
 
@@ -163,7 +162,8 @@ func (s *Service) opStatus(ctx context.Context, opID string) (provider.OpStatus,
 }
 
 // providerAttach ties a registered machine to the server at the provider: {externalId}.
-func (s *Service) providerAttach(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+func (s *Service) providerAttach(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
+	p := t.Person
 	var req struct {
 		ExternalID string `json:"externalId"`
 	}
@@ -179,10 +179,7 @@ func (s *Service) providerAttach(w http.ResponseWriter, r *http.Request, p *auth
 		return err
 	}
 	ctx := r.Context()
-	m, err := s.Authorize(ctx, p.User.ID, r.PathValue("machineId"), true)
-	if err != nil {
-		return err
-	}
+	m := *t.Machine
 	db := s.db.S()
 	mine, err := db.ProviderServerOfSpace(ctx, m.SpaceID, s.prov.Name(), ext)
 	if err != nil {
@@ -230,25 +227,21 @@ func (s *Service) providerAttach(w http.ResponseWriter, r *http.Request, p *auth
 	return nil
 }
 
-func (s *Service) attached(ctx context.Context, userID, machineID string, owner bool) (store.Machine, string, error) {
-	m, err := s.Authorize(ctx, userID, machineID, owner)
-	if err != nil {
-		return m, "", err
-	}
+func (s *Service) attached(ctx context.Context, m store.Machine) (string, error) {
 	rs, err := s.db.S().ResourcesByMachine(ctx, m.ID)
 	if store.IsNotFound(err) || (err == nil && rs.ExternalID == "") {
-		return m, "", httpx.New(http.StatusConflict, "not_attached", "Машина не привязана к серверу у провайдера")
+		return "", httpx.New(http.StatusConflict, "not_attached", "Машина не привязана к серверу у провайдера")
 	}
-	return m, rs.ExternalID, err
+	return rs.ExternalID, err
 }
 
-func (s *Service) providerState(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+func (s *Service) providerState(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
 	l, err := s.lifecycle()
 	if err != nil {
 		return err
 	}
 	ctx := r.Context()
-	_, ext, err := s.attached(ctx, p.User.ID, r.PathValue("machineId"), false)
+	ext, err := s.attached(ctx, *t.Machine)
 	if err != nil {
 		return err
 	}
@@ -263,7 +256,8 @@ func (s *Service) providerState(w http.ResponseWriter, r *http.Request, p *auth.
 }
 
 // providerPower is {action: on | off | reboot}; it answers the adapter's operation.
-func (s *Service) providerPower(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+func (s *Service) providerPower(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
+	p := t.Person
 	var req struct {
 		Action string `json:"action"`
 	}
@@ -271,7 +265,8 @@ func (s *Service) providerPower(w http.ResponseWriter, r *http.Request, p *auth.
 		return err
 	}
 	ctx := r.Context()
-	m, ext, err := s.attached(ctx, p.User.ID, r.PathValue("machineId"), true)
+	m := *t.Machine
+	ext, err := s.attached(ctx, m)
 	if err != nil {
 		return err
 	}
@@ -300,10 +295,10 @@ func (s *Service) providerPower(w http.ResponseWriter, r *http.Request, p *auth.
 	return nil
 }
 
-func (s *Service) providerOpStatus(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+func (s *Service) providerOpStatus(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
 	ctx := r.Context()
-	m, _, err := s.attached(ctx, p.User.ID, r.PathValue("machineId"), false)
-	if err != nil {
+	m := *t.Machine
+	if _, err := s.attached(ctx, m); err != nil {
 		return err
 	}
 	opID := r.PathValue("opId")
