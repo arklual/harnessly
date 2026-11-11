@@ -319,12 +319,17 @@ func TestParkOnGoroutines(t *testing.T) {
 		}
 	}
 	r.clock.Sleep(UnloadAfter + time.Hour)
-	for deadline := time.Now().Add(20 * time.Second); rt.Parked() == 0; time.Sleep(5 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("the conversation was not parked")
+	// The rig's clock never fires by itself: the actor turns only for Advance, and what a turn sends off its goroutine
+	// (a look at the pane) comes back as mail of its own. The sweep waits for that, or it finds the work under way
+	// and keeps the actor — every pass, on a runner slow enough that the look is never back first.
+	why := ""
+	for pass := 0; rt.Parked() == 0; pass++ {
+		if pass == 10 {
+			t.Fatalf("the conversation was not parked: %s", why)
 		}
 		rt.Advance() // the clock's turn: the record's change goes out, the feed lets go
 		r.clock.Sleep(FeedKept + time.Minute)
+		why = workDone(t, rt, r.id)
 		rt.Unload()
 	}
 	if rt.Loaded() != 0 {
@@ -352,6 +357,27 @@ func TestParkOnGoroutines(t *testing.T) {
 	}
 	if rt.Loaded() != 1 || rt.Parked() != 0 || state() != wire.StateStopped {
 		t.Fatalf("after the reads: loaded %d, parked %d, state %s", rt.Loaded(), rt.Parked(), state())
+	}
+}
+
+// workDone waits until the conversation's actor has no work off its goroutine, and says what still keeps it then.
+func workDone(t *testing.T, rt *Runtime, id string) string {
+	t.Helper()
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(time.Millisecond) {
+		a := rt.loaded(id)
+		if a == nil {
+			return "no actor"
+		}
+		jobs, why := 0, ""
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		err := rt.callOn(ctx, a, func(c *conv, now time.Time) { jobs, why = c.jobs, c.notAtRest(now) })
+		cancel()
+		if err == nil && jobs == 0 {
+			return why
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the actor's work did not end: %d jobs, %v", jobs, err)
+		}
 	}
 }
 
