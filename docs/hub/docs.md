@@ -29,6 +29,7 @@ hub's own sentence, which names the missing setting (`HUB_DOCS`, `HUB_ARTIFACTS_
 | Variable | Meaning |
 | --- | --- |
 | `HUB_DOCS` | `on` turns the feature on. |
+| `HUB_DOCS_LEGACY_HOSTS` | Comma-separated hosts that answer the old document address `/a/<slug>` with a permanent redirect to `<public URL>/agents/docs/<slug>`. Nothing is served there: the page decides, by sign-in and the document's own access. Empty: none. |
 | `HUB_ARTIFACTS_URL`, `HUB_ARTIFACTS_TOKEN` | The artifacts service and its editor token. Without them documents answer `docs_not_configured`. |
 | `HUB_BOARDS_URL`, `HUB_BOARDS_TOKEN` | The boards service. Optional: without them the hub offers documents only. |
 | `HUB_ARTIFACTS_ACCESS_TOKEN` | The documents service's own secret for asking the hub what a person may do with documents (`POST /api/platform/docs/_rights`, below). A secret of its own, not `HUB_ARTIFACTS_TOKEN`. Unset: the route answers 404. |

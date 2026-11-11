@@ -587,6 +587,7 @@ func New(o Options) (*Hub, error) {
 	}
 	isGuestHost := func(host string) bool { return guestHost != "" && strings.EqualFold(host, guestHost) }
 	shares := h.Design.Public()
+	legacyDocs := docs.LegacyRedirect(cfg.PublicURL)
 	routed := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case isGuestHost(r.Host):
@@ -611,6 +612,9 @@ func New(o Options) (*Hub, error) {
 		case h.Proxy.IsSlotHost(r.Host):
 			// A preview slot runs on an origin of its own: its page and nothing of the hub, let in by its own cookie.
 			h.Proxy.ServeSlotHost(w, r)
+		case cfg.IsDocsLegacyHost(r.Host):
+			// The old document addresses: a redirect to the document's page, which decides who may read it.
+			legacyDocs.ServeHTTP(w, r)
 		case cfg.MachineIDFromHost(r.Host) != "":
 			// A machine's own origin runs the machine and nothing of the hub: no API, no page, no sign-in.
 			h.Proxy.ServeHTTP(w, r)
