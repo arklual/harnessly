@@ -69,6 +69,7 @@ import '@/next/styles/design-access.css';
 import '@/next/styles/side-chat.css';
 import '@/next/styles/editor.css';
 import '@/next/styles/review.css';
+import '@/next/styles/review-picker.css';
 import '@/next/styles/apps.css';
 import '@/next/styles/app-main.css';
 import '@/next/styles/app-tile.css';

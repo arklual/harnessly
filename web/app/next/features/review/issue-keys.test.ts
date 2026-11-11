@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { issueKeysOf, issueLink } from '@/next/features/review/issue-keys';
 
-const PATTERN = '(?:HRN|TCK)-\\d{1,6}';
+const PATTERN = '(?:HRN|ABC)-\\d{1,6}';
 
 describe('tracker tasks of a change', () => {
   it('takes the keys from the title and the commits, each once, in order', () => {
     expect(
       issueKeysOf(
-        ['feat(web): review screen (HRN-1148)', 'fix: TCK-12 and HRN-1148', null, 'UTF-8 and SHA-256'],
+        ['feat(web): review screen (HRN-1148)', 'fix: ABC-12 and HRN-1148', null, 'UTF-8 and SHA-256'],
         PATTERN,
       ),
-    ).toEqual(['HRN-1148', 'TCK-12']);
+    ).toEqual(['HRN-1148', 'ABC-12']);
   });
 
   it('ignores keys inside paths and words', () => {

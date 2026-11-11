@@ -399,7 +399,11 @@ const WorktreeChanges = ({
   onCount,
 }: IWorktreeChangesProps) => {
   const key = `${entry.machineId ?? ''}\u0000${entry.conv}\u0000${entry.worktree}`;
-  const [loaded, setLoaded] = useState<{ key: string; set: IChangeSet | null; status: TWorktreeStatus } | null>(null);
+  const [loaded, setLoaded] = useState<{
+    key: string;
+    set: IChangeSet | null;
+    status: TWorktreeStatus;
+  } | null>(null);
   const [remoteError, setRemoteError] = useState<string | null>(null);
   const current = loaded?.key === key ? loaded : null;
   let status: TWorktreeStatus = current?.status ?? 'none';
@@ -439,9 +443,17 @@ const WorktreeChanges = ({
 
   const chips = (
     <>
-      {entry.conv !== conversationId && <span className="tw-work-tag">{t('inspector.changesTab.delegated')}</span>}
+      {entry.conv !== conversationId && (
+        <span className="tw-work-tag">{t('inspector.changesTab.delegated')}</span>
+      )}
       {entry.mr && (
-        <a className="tw-work-tag tw-work-mr" href={entry.mr} target="_blank" rel="noreferrer" title={entry.mr}>
+        <a
+          className="tw-work-tag tw-work-mr"
+          href={entry.mr}
+          target="_blank"
+          rel="noreferrer"
+          title={entry.mr}
+        >
           {mrLabel(set?.mr ?? entry.mr)}
         </a>
       )}
@@ -505,10 +517,18 @@ const WorktreeChanges = ({
           )}
           {set.diff && (
             <div className="tw-repo-diff">
-              <LocalReview root={set.repo} name={set.repo} branch={set.branch} diff={set.diff} truncated={set.truncated} />
+              <LocalReview
+                root={set.repo}
+                name={set.repo}
+                branch={set.branch}
+                diff={set.diff}
+                truncated={set.truncated}
+              />
             </div>
           )}
-          {set.truncated && <p className="tw-inspector-muted tw-repo-note">{t('inspector.changesTab.repoTruncated')}</p>}
+          {set.truncated && (
+            <p className="tw-inspector-muted tw-repo-note">{t('inspector.changesTab.repoTruncated')}</p>
+          )}
         </>
       )}
       {(status === 'none' || status === 'failed') && (
@@ -593,7 +613,9 @@ const WorkView = ({
           <RefreshCw className={refreshing ? 'tw-inline-spin' : undefined} />
         </button>
       </div>
-      {!work.complete && <p className="tw-inspector-muted tw-repo-note">{t('inspector.changesTab.scanning')}</p>}
+      {!work.complete && (
+        <p className="tw-inspector-muted tw-repo-note">{t('inspector.changesTab.scanning')}</p>
+      )}
       {repos.map((repo) => {
         const machine = repo.machineId ? machines.get(repo.machineId) : undefined;
         const online = !repo.machineId || machine?.state !== 'offline';

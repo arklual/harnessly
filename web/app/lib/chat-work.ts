@@ -101,7 +101,13 @@ export const groupWork = (entries: IWorkEntry[]): IWorkRepo[] => {
     const key = `${e.machineId ?? ''}\u0000${e.repo}`;
     let r = repos.get(key);
     if (!r) {
-      r = { key, repo: e.repo, name: e.repo.replace(/\/+$/, '').split('/').at(-1) ?? e.repo, machineId: e.machineId, worktrees: [] };
+      r = {
+        key,
+        repo: e.repo,
+        name: e.repo.replace(/\/+$/, '').split('/').at(-1) ?? e.repo,
+        machineId: e.machineId,
+        worktrees: [],
+      };
       repos.set(key, r);
     }
     const same = r.worktrees.find((w) => w.worktree === e.worktree);

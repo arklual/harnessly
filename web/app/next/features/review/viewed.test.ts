@@ -52,8 +52,9 @@ describe('«viewed» marks', () => {
   });
 
   it('drop the oldest past the limit', () => {
-    let marks = {};
-    for (let i = 0; i <= VIEWED_MAX; i++) marks = setViewed(marks, 's', file(`f${i}`, 'v'), true);
+    const full: Record<string, string> = {};
+    for (let i = 0; i < VIEWED_MAX; i++) full[markKey('s', `f${i}`)] = 'v';
+    const marks = setViewed(full, 's', file(`f${VIEWED_MAX}`, 'v'), true);
     expect(Object.keys(marks)).toHaveLength(VIEWED_MAX);
     expect(markKey('s', 'f0') in marks).toBe(false);
   });

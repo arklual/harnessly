@@ -970,6 +970,116 @@
         }
       ]
     },
+    "chat_work": {
+      "columns": [
+        {
+          "name": "machine_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "conv_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "worktree",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "owner_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "repo",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "branch",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "base_sha",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "head_sha",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "commits",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "remote",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "mr",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "dirty",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "source",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "since_ms",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "at_ms",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "machine_id",
+        "conv_id",
+        "worktree"
+      ],
+      "indexes": [
+        {
+          "name": "chat_work_conv",
+          "columns": [
+            "owner_id",
+            "conv_id"
+          ]
+        },
+        {
+          "name": "chat_work_parent",
+          "columns": [
+            "owner_id",
+            "parent_id"
+          ]
+        }
+      ]
+    },
     "currency_rates": {
       "columns": [
         {
@@ -2562,6 +2672,10 @@
           "name": "updated_at",
           "type": "bigint",
           "notNull": true
+        },
+        {
+          "name": "parent_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
@@ -2580,6 +2694,13 @@
           "columns": [
             "owner_id",
             "last_prompt_ms"
+          ]
+        },
+        {
+          "name": "history_conversations_parent",
+          "columns": [
+            "owner_id",
+            "parent_id"
           ]
         }
       ]

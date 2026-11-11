@@ -24,7 +24,9 @@ export const keyboardInset = ({ innerHeight, height, offsetTop, scale, editing }
 
 const isEditing = (element: Element | null) =>
   element instanceof HTMLElement &&
-  (element.isContentEditable || element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement);
+  (element.isContentEditable ||
+    element instanceof HTMLTextAreaElement ||
+    element instanceof HTMLInputElement);
 
 /** `holder` is the element that gets lifted: the closest ancestor of `ref` (or itself) matching it. */
 const useKeyboardInset = (ref: RefObject<HTMLElement | null>, holder = '.hx-dock') => {
