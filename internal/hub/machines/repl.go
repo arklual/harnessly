@@ -39,7 +39,7 @@ func (s *Service) Repl() *repl.Stats {
 var replEvents = []string{
 	hubproto.EventMetricsSample, hubproto.EventEnvState, hubproto.EventEnvRun, hubproto.EventRestart,
 	hubproto.EventDocPublish, hubproto.EventDocACL, hubproto.EventDocBound, hubproto.EventDocReply,
-	hubproto.EventDesign,
+	hubproto.EventDesign, hubproto.EventAutomationResult,
 }
 
 // replHandlers are the kinds the hub takes as batches from this link; nil for an agent that does not send batches.

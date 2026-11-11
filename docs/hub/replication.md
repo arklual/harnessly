@@ -15,6 +15,7 @@ machine has no transport there.
 | what a machine reports about itself (`metrics.sample`, `env.state`, `env.run`, `restart`) | **batches** (old: event) | `repl.batch` + `repl.ack`, data = the old event frame | the last report replaces the one before | go-back-N on a lost batch | events wait on the machine (256 per kind, the oldest dropped past it); old agents: the event queue, a full queue closes the link |
 | documents' events (`doc.publish`, `doc.acl`, `docs.bound`, `docs.reply`) | **batches** (old: event) | same; `doc.result` answers publish and acl as before | the request id | go-back-N on a lost batch | same |
 | designs (`design`) | **batches** (old: event) | same; `design.access` back | none | go-back-N on a lost batch | same |
+| automation results (`automations.result`) | **batches** (old: not sent to a hub link at all) | same; the hub checks the run's one-use token | the run id | go-back-N on a lost batch | same |
 | agent memory | HTTP | `/agent/memory/pull`, `/agent/memory/put` signed by the machine | per note revision | the machine's own timer | — |
 | chat attachments | HTTP | the page puts the bytes into the hub (`/uploads/blobs`, `/uploads/refs`) | sha256 | the page | — |
 | the machine's `hello` | answer to a call | `hello` | replaced on every link | the next link | — |
@@ -62,11 +63,9 @@ The older gauges (`history_lag_seconds`, `usage_lag_seconds`) stay until the das
 An event moved to batches keeps its frame: the batch's data is the old event as it was, and the hub hands it to the
 same handler as the event (`machines.Service.dispatch`). Its senders cannot be asked to send again, so a batch of an
 event is acknowledged once handled; what it gains is the window held on the machine and the resend of a frame lost on
-the way. The windows of all the kinds together (11 × 16) stay below the hub's bulk queue (256), checked by a test.
+the way. The windows of all the kinds together (13 × 16) stay below the hub's bulk queue (256), checked by a test.
 
 ## Not moved
 
-- Agent memory travels over HTTP, not the link: moving it means a pull by the hub like the spend, not a batch.
-- `automations.result` never reaches a hub link today (the agent sends it to cluster links only): a gap of its own,
-  to be fixed before it can move.
+- Agent memory travels over HTTP, not the link: it moves to a pull by the hub like the spend (a task of its own).
 - `job`, `login`, `agents`, `preflight`, `policy`: state of the link itself, replaced by the next one; left as events.
