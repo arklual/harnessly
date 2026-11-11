@@ -68,6 +68,10 @@ type View struct {
 	lives map[string]*live
 	// liveOrder is the keys of lives, least recently used first.
 	liveOrder []string
+	// tops are the top folders of each space's room, kept up to date with its changes; listing the library's items by
+	// space and project (library.go).
+	tops    map[string]*topIndex
+	listing map[string]listedProject
 }
 
 type snap struct {
@@ -108,6 +112,7 @@ func New(o Options) *View {
 	_ = os.RemoveAll(filepath.Join(o.Dir, "rev"))
 	_ = os.RemoveAll(filepath.Join(o.Dir, "edit"))
 	_ = os.RemoveAll(filepath.Join(o.Dir, "live"))
+	_ = os.RemoveAll(filepath.Join(o.Dir, "list"))
 	v := &View{o: o, snaps: map[string]*snap{}, lives: map[string]*live{}}
 	safego.Go("designview pruneBlobs", func() { v.pruneBlobs() })
 	return v
