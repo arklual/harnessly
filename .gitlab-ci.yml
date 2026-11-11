@@ -337,7 +337,14 @@ e2e-smoke:
     HARNESSLY_BIN: $CI_PROJECT_DIR/dist-linux/harnessly-linux-amd64
     DEBIAN_FRONTEND: noninteractive
   before_script:
-    - apt-get update -qq && apt-get install -y -qq --no-install-recommends tmux git
+    # The image's package mirror is not always reachable from the runners: the next mirror is tried before the job fails.
+    - |
+      apt_install() { apt-get update -qq && apt-get install -y -qq --no-install-recommends tmux git; }
+      apt_install || for mirror in archive.ubuntu.com mirror.yandex.ru; do
+        sed -i -E "s#https?://[a-z0-9.-]+/ubuntu#http://$mirror/ubuntu#g" /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
+        apt_install && break
+      done
+      command -v tmux >/dev/null
     - npm install -g pnpm@11.21.0 >/dev/null  # the Playwright image's Node has no corepack
     - cd web
     - pnpm config set store-dir "$CI_PROJECT_DIR/.cache/pnpm"
