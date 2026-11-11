@@ -47,3 +47,18 @@ command to `/api/v2/cmd/conversation.create` (`X-Harnessly-Device: hub-outbox`).
 `delivered` and the item keeps `convId`; the page that shows the waiting chat opens that chat. `refused
 machine-offline|timeout|internal|rate-limited`, 5xx or no link wait for the next pass; other refusals are `failed`. The
 machine answers one opId once, so a pass that is retried never makes the chat twice.
+
+## A machine that is on but silent: the last lists (HRN-1123)
+
+A machine whose link is up can still not answer (a stuck runtime, a full disk). The page then waited the whole header
+wait for every list it reads. The rollout switch **`fleet-stale`** ([rollout-switches.md](rollout-switches.md), per
+person and machine; no row means off, and off changes nothing) makes the hub answer instead:
+
+- The hub keeps the last good `200 application/json` answer (at most 256 KB, 64 MB all together, 10 minutes) of
+  `GET …/api/v2/{hello,agents,providers,apps,conversations}` and `conversations/{id}/{made,tasks}`, under the person, the
+  machine, the path and the query. A copy is never shown to anyone else. Long polls and event streams are never kept.
+- A machine that refuses or does not answer is marked silent for 20 s. Meanwhile, and while its link is down, such a
+  list is answered from the copy; a list with a copy waits 8 s for the machine, not the full header wait.
+- The copy carries `X-Harnessly-Stale: <age in seconds>` and `Cache-Control: no-store`; the page shows it as stale.
+  There is no copy for a person's first read: the answer is the ordinary one (`machine_offline` or the page).
+- Any answer from the machine ends the mark. The person stays on their machine: nothing is ever sent to another one.
