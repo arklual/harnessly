@@ -98,6 +98,11 @@ type Manifest struct {
 	Delivery string      `json:"delivery,omitempty"`
 	Points   []PointDecl `json:"points,omitempty"`
 	Aliases  []AliasDecl `json:"aliases,omitempty"`
+	// Kind says which of the extension kinds the package is (HRN-754): "ui", "runtime" or "tool", see ext.go. Empty is
+	// worked out from what the package contains.
+	Kind string `json:"kind,omitempty"`
+	// Data is the version of the app's own data in hl.storage and the steps that bring older data to it.
+	Data *DataSpec `json:"data,omitempty"`
 }
 
 // Activation is how the app turns on and what it opens when it does.
@@ -742,6 +747,7 @@ func (m *Manifest) Check() Problems {
 		add("sinopia", "sinopia contributions need a sinopia target")
 	}
 	m.checkSinopia(targets, add, warn)
+	m.checkExtension(targets, add, warn)
 
 	// Rights the app asks for and has no use of are a warning: people see the list at install.
 	if seen["pane.open"] && !targets[TargetPane] && !targets[TargetApp] {

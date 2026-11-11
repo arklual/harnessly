@@ -9,6 +9,7 @@
     "branding": {},
     "budget": {},
     "chat": {},
+    "data": {},
     "description": {},
     "harnessly": {},
     "icon": {},
@@ -17,6 +18,7 @@
       "pattern": "^[a-z0-9][a-z0-9-]{0,39}\\.[a-z0-9][a-z0-9-]{0,39}$",
       "type": "string"
     },
+    "kind": {},
     "name": {},
     "network": {},
     "permissions": {

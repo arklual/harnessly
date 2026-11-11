@@ -532,12 +532,14 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 		}
 		var b struct {
 			ID string `json:"id"`
+			// Purge also forgets the app's settings, secrets in the safe and stored data.
+			Purge bool `json:"purge"`
 		}
 		if !readSecretBody(r, &b) || b.ID == "" {
 			secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
 			return
 		}
-		if err := reg.Remove(b.ID); errors.Is(err, apps.ErrNotInstalled) {
+		if err := reg.Uninstall(b.ID, b.Purge, safeFor(d).store.Local); errors.Is(err, apps.ErrNotInstalled) {
 			secretJSON(w, http.StatusNotFound, map[string]string{"error": "not-found"})
 			return
 		} else if errors.Is(err, apps.ErrTeamApp) || errors.Is(err, apps.ErrEnvApp) {
@@ -861,6 +863,7 @@ func appRouteList(d deps, reg *apps.Registry, version string, chats appChats) []
 	routes = append(routes, appWidgetRoutes(d, reg, widgets, chats)...)
 	routes = append(routes, helpRoutes(d)...)
 	routes = append(routes, appPublicRoutes(d, reg, version)...)
+	routes = append(routes, appExtRoutes(d, reg, guests, version)...)
 	routes = append(routes, appShareRoutes(d, reg, guests, version)...)
 	routes = append(routes, appConsentRoutes(d, reg)...)
 	routes = append(routes, appViewLogRoutes(d, reg)...)

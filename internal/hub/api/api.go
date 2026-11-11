@@ -492,11 +492,16 @@ func New(o Options) (*Hub, error) {
 		})
 	}
 
+	if u, ok := page.(*ui); ok && h.extUIOn() {
+		u.frames = h.Ext.FrameOrigins()
+	}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", h.healthz)
 	mux.HandleFunc("GET /readyz", h.readyz)
 	mux.Handle("GET /api/config", httpx.Handler(h.config))
 	mux.Handle("GET /api/capabilities", httpx.Handler(h.capabilities))
+	mux.Handle("GET /api/ext/ui", httpx.Handler(h.extUI))
 	h.Auth.Mount(mux)
 	h.Spaces.Mount(mux)
 	h.Orgs.Mount(mux)

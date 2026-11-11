@@ -145,7 +145,7 @@ Serves an MCP server from a fixture file, the way an eval mocks the app's own se
 }
 
 // appSubNames lists every subcommand of `harnessly app`, for the usage line of a mistyped one.
-const appSubNames = "docs, catalog, sdk, new, validate (check), install (a folder or a .hlapp), pack, key, dev, list, remove, enable, disable, connect, explain, logs, check (--open), " +
+const appSubNames = "docs, catalog, sdk, new, validate (check), install (a folder or a .hlapp), pack, key, dev, list, remove, enable, disable, settings, secret, compat, run, connect, explain, logs, check (--open), " +
 	"publish, promote, rollback, channels, update, share, shares, unshare, team, public, eval or mock-mcp"
 
 // appHelpAliases are the names that print another subcommand's help.

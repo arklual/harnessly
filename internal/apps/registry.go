@@ -344,6 +344,13 @@ func (r *Registry) Install(dir string, opt InstallOptions) (Installed, Problems,
 	if err := writePluginManifest(target, m); err != nil {
 		return Installed{}, ps, err
 	}
+	// The app's own data goes to the new version before the install is written: when a step fails the old version stays.
+	if _, _, err := OpenStorage(filepath.Dir(r.Root)).MigrateData(pkg); err != nil {
+		if !opt.Dev {
+			_ = os.RemoveAll(target)
+		}
+		return Installed{}, ps, err
+	}
 
 	at := now().UnixMilli()
 	if opt.Consent == ConsentPolicy && len(wants) > 0 && (old == nil || old.WaitsConsent() || !covered(wants, old.granted())) {

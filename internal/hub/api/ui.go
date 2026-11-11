@@ -23,6 +23,9 @@ type ui struct {
 	// base is the path the hub is served under ("" at the root of its host).
 	base string
 
+	// frames are the origins of the extensions' views the page may frame (frame-src); empty: it frames nothing.
+	frames []string
+
 	mu    sync.Mutex
 	index []byte
 	// indexGz is index gzipped, made with it.
@@ -60,6 +63,14 @@ func contentSecurityPolicy(index []byte) string {
 	}, "; ")
 }
 
+// withFrames lets the page frame the views of the extensions, by origin; without any the policy is unchanged.
+func withFrames(csp string, origins []string) string {
+	if len(origins) == 0 {
+		return csp
+	}
+	return csp + "; frame-src " + strings.Join(origins, " ")
+}
+
 func newUI(fsys fs.FS, reload bool, base string) *ui {
 	return &ui{fsys: fsys, reload: reload, base: base}
 }
@@ -91,7 +102,7 @@ func (u *ui) loadIndex() ([]byte, []byte, string, error) {
 		return nil, nil, "", err
 	}
 	b = underPath(b, u.base)
-	u.index, u.indexGz, u.csp = b, webstatic.Gzip(b), contentSecurityPolicy(b)
+	u.index, u.indexGz, u.csp = b, webstatic.Gzip(b), withFrames(contentSecurityPolicy(b), u.frames)
 	return u.index, u.indexGz, u.csp, nil
 }
 

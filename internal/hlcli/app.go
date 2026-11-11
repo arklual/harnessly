@@ -84,13 +84,21 @@ func (c *cli) app(args []string) error {
 	case "connect":
 		return c.appConnect(args)
 	case "enable", "on":
-		return c.appEnable(args, true)
+		return c.appToggle(args, true)
 	case "disable", "off":
-		return c.appEnable(args, false)
+		return c.appToggle(args, false)
 	case "explain", "why":
 		return c.appExplain(args)
 	case "logs":
 		return c.appLogs(args)
+	case "settings":
+		return c.appSettings(args)
+	case "secret":
+		return c.appSecret(args)
+	case "compat":
+		return c.appCompat(args)
+	case "run":
+		return c.appRun(args)
 	}
 	return usageErr("app takes %s (harnessly app --help)", appSubNames)
 }
@@ -345,10 +353,19 @@ func (c *cli) appList() error {
 }
 
 func (c *cli) appRemove(args []string) error {
-	if len(args) != 1 {
-		return usageErr("app remove takes the app's id")
+	purge, rest := false, []string{}
+	for _, a := range args {
+		if a == "--purge" {
+			purge = true
+		} else {
+			rest = append(rest, a)
+		}
 	}
-	raw, err := c.request("POST", "/api/cli/apps/remove", nil, map[string]string{"id": args[0]})
+	if len(rest) != 1 {
+		return usageErr("app remove takes the app's id and, to drop its data, settings and secrets too, --purge")
+	}
+	args = rest
+	raw, err := c.request("POST", "/api/cli/apps/remove", nil, map[string]any{"id": args[0], "purge": purge})
 	if err != nil {
 		return err
 	}

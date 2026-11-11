@@ -286,6 +286,8 @@ func (p *Package) checkFiles() Problems {
 		add("", "the package weighs %d MB, at most %d MB", total>>20, MaxPackageBytes>>20)
 	}
 
+	p.checkDataFiles(&ps)
+
 	if ag := m.Agent; ag != nil {
 		if ag.Instructions != "" {
 			if info, err := p.stat("agent.instructions", ag.Instructions, &ps); err == nil {

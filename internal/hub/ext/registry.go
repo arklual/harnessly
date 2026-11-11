@@ -34,6 +34,9 @@ type Spec struct {
 	// MaxAnswerBytes is the biggest answer taken from the adapter; zero means 1 MiB. A bigger answer is refused as too
 	// large, never cut.
 	MaxAnswerBytes int64 `json:"maxAnswerBytes,omitempty"`
+	// UI and Branding are what the adapter brings to the hub's web (ui.go); both are off unless HARNESSLY_UI_SLOTS=on.
+	UI       []UIView  `json:"ui,omitempty"`
+	Branding *Branding `json:"branding,omitempty"`
 }
 
 // MaxAnswerLimit is the most maxAnswerBytes may raise the answer limit to: 64 MiB.
@@ -58,7 +61,7 @@ func (s Spec) Validate() error {
 	case s.MaxAnswerBytes < 0 || s.MaxAnswerBytes > MaxAnswerLimit:
 		return fmt.Errorf("extension %q: maxAnswerBytes is between 0 and %d", s.Name, MaxAnswerLimit)
 	}
-	return nil
+	return s.validateUI()
 }
 
 // LoadSpecs reads the extensions file.

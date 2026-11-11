@@ -609,3 +609,31 @@ func readCaps(t *testing.T, s *hubtest.Stack) map[string]bool {
 	}
 	return out
 }
+
+func TestExtensionUIIsOffUntilTheFlag(t *testing.T) {
+	reg, err := ext.NewRegistry([]ext.Spec{{
+		Name: "acme", Kind: "test", URL: "http://127.0.0.1:1", Protocol: "harnessly.test/v1",
+		UI:       []ext.UIView{{ID: "page", Slot: "hub-settings", Label: "Acme", URL: "https://views.example.com/page"}},
+		Branding: &ext.Branding{Name: "Example Corp", Accent: "#336699"},
+	}}, ext.Config{Attempts: 1, Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	with := func(o *api.Options) { o.Ext = reg }
+	// Off: no route, and the page frames nothing.
+	off := hubtest.New(t, hubtest.WithOptions(with))
+	if r := off.Browser().Do("GET", "/api/ext/ui", nil); r.Code != 404 {
+		t.Fatalf("flag off: %d %s", r.Code, r.Body)
+	}
+	t.Setenv("HARNESSLY_UI_SLOTS", "on")
+	on := hubtest.New(t, hubtest.WithOptions(with))
+	r := on.Browser().Do("GET", "/api/ext/ui", nil)
+	var got ext.HostUI
+	r.JSON(&got)
+	if r.Code != 200 || len(got.Views) != 1 || got.Views[0].Origin != "https://views.example.com" || got.Branding == nil || got.Branding.Name != "Example Corp" {
+		t.Fatalf("flag on: %d %+v", r.Code, got)
+	}
+	if strings.Contains(string(r.Body), "127.0.0.1") {
+		t.Errorf("the adapter's own address is in the answer: %s", r.Body)
+	}
+}

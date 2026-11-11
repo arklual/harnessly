@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Apps as a system of extensions (HRN-754, under `HARNESSLY_UI_SLOTS=on`, off by default): the manifest names the `kind`
+  of an extension (`ui`, `runtime`, `tool`) and the version of its data with JSON Patch migrations (`data`); Settings →
+  Extensions in the hub and `harnessly app disable|remove [--purge]|settings|secret|run|compat` install, update, switch
+  off and remove it, with or without its data, over the settings and secrets the core keeps (HRN-645); an update
+  migrates the data first and leaves it as it was when a step fails. `harnessly upgrade plan|apply --apps` checks the
+  installed apps against the release and stops on one that is on and does not fit. The hub shows an extension's
+  `hub-settings` and `branding` views in sandboxed frames (`/api/ext/ui`).
 - The machine's own projects and favorites go into its person's sidebar on the hub by the move (HRN-883, kind
   `sidebar`, `POST /store/migration/v1/sidebar`): merged as the page merges a machine, without the page open; the
   journal counts it verified once the sidebar lists the machine. A hub with its history off keeps it skipped
@@ -138,6 +145,12 @@ All notable changes to this project are documented here. The format follows
 - `hub doctor` checks the database and its migrations, the sites' S3 bucket, OpenID providers, the public address, the
   proxy settings and the clock; problems and startup errors carry a code (`HUB-…`), what to do and a link
   (`docs/hub/doctor.md`). `--offline` skips what needs the public address.
+- Apps as an extension system (`HARNESSLY_UI_SLOTS=on`): `kind` (`ui`, `runtime`, `tool`), install, update, disable and remove
+  (with or without data) in Settings → Extensions and `harnessly app`, settings forms and secrets kept by the core (a
+  secret reaches the app only with `secrets:<name>`, through `harnessly app run`), data migrated by version with JSON
+  Patch, `harnessly app compat --host` as the compatibility pre-check. The Hub draws `hub-settings` views and branding of
+  its extensions in a sandbox: `ui` and `branding` in the extensions file, `GET /api/ext/ui`, a «Расширения» section
+  (HRN-754).
 - UI slots for apps (`HARNESSLY_UI_SLOTS=on`, off by default): view targets `settings`, `onboarding`, `object-action` and
   `hub-settings`, an app `branding` block, `hl.slot.done()`, a Settings → Extensions page and machine buttons drawn from
   packages in the existing sandboxed frame; a failing view is held by a boundary. The hub's own page is declared but not
