@@ -512,7 +512,7 @@ func (s *Service) content(w http.ResponseWriter, r *http.Request, p *auth.Princi
 	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	h.Set("Content-Security-Policy", "sandbox allow-scripts allow-popups")
+	frameable(h)
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(withFrame(page))
