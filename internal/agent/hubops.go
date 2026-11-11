@@ -65,11 +65,9 @@ func (h *hub) loginProvider(req map[string]json.RawMessage) (string, error) {
 	return provider(req)
 }
 
-// opRepl is repl.start and repl.ack: the chats' frames go to the hub as acknowledged batches (repl.go).
+// opRepl is repl.start and repl.ack: the kinds the hub names (the chats' frames, the machine's reports, the documents'
+// events) go to it as acknowledged batches (repl.go).
 func (h *hub) opRepl(l *link, op string, req map[string]json.RawMessage) (any, func(), error) {
-	if !h.historyServed() {
-		return nil, nil, hubproto.Errf(hubproto.CodeUnsupported, "%s: this link sends no batches", op)
-	}
 	if op == hubproto.OpReplStart {
 		window, _ := field[int](req, "window")
 		kinds, _ := field[[]string](req, "kinds")

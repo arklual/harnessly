@@ -46,7 +46,7 @@ const (
 	tunnelWriteChunk = 32 * 1024
 	// eventQueue is how many events of an agent wait for the hub; bulkQueue is the same for the bulk ones.
 	eventQueue = 256
-	bulkQueue  = 256
+	bulkQueue  = BulkQueue
 	// bulkLostEvery is how often, at most, the hub is told that bulk events were dropped.
 	bulkLostEvery = time.Minute
 	// maxTunnelQueue is how much a tunnel holds for a reader that is slow when its agent knows no window (tunnel.go).
@@ -54,6 +54,9 @@ const (
 	// would hold them all.
 	maxTunnelQueue = 16 << 20
 )
+
+// BulkQueue is how many bulk events of an agent wait for the hub (repl.batch among them).
+const BulkQueue = 256
 
 // How often the hub pings an agent and how long it waits for the answer. Variables so that a test can shorten them.
 var (

@@ -170,13 +170,15 @@ func (s *Service) connected(l *link.Link, m store.Machine) {
 	}
 	if s.history != nil && slices.Contains(hello.Features, hubproto.FeatureHistory) {
 		events = append(slices.Clone(events), hubproto.EventHistoryEvents, hubproto.EventHistoryBackfill)
-		if s.replHandlers(m, hello.Features) != nil {
-			events = append(events, hubproto.EventReplBatch)
-		}
+	}
+	if s.replHandlers(l, m, hello.Features) != nil {
+		events = append(slices.Clone(events), hubproto.EventReplBatch)
 	}
 	if _, err := s.reg.Do(ctx, m.ID, hubproto.OpLinkSubscribe, map[string]any{"events": events}, callTimeout); err != nil {
 		s.log.Warn("events not subscribed", "machine", m.ID, "error", err)
 	}
+	// Before anything of the kinds is asked for (history.start, env.set, design.access): from here on they come as batches.
+	s.startRepl(ctx, l, m, hello.Features)
 	if s.usage != nil {
 		s.usage.Connected(m.ID, hello.Features)
 	}
@@ -190,7 +192,6 @@ func (s *Service) connected(l *link.Link, m store.Machine) {
 		s.design.Connected(m, hello.Features)
 	}
 	if s.history != nil {
-		s.startRepl(ctx, l, m, hello.Features)
 		s.history.Connected(m, hello.Features)
 	}
 	if !probesFresh(m, m.AgentVersion, s.now()) {
@@ -237,6 +238,11 @@ func (s *Service) onEvent(l *link.Link, m store.Machine, ev link.Event) {
 	if l.Fence() != 0 && !s.db.S().LinkHeld(ctx, m.ID, l.Owner(), l.Fence(), s.now().UTC()) {
 		return // a stale owner records nothing
 	}
+	s.dispatch(ctx, l, m, ev)
+}
+
+// dispatch hands an event of the agent to the part of the hub that takes it: as it came, or out of its batch.
+func (s *Service) dispatch(ctx context.Context, l *link.Link, m store.Machine, ev link.Event) {
 	switch ev.Name {
 	case hubproto.EventJob:
 		var e struct{ Job hubproto.Job }

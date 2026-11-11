@@ -16,8 +16,9 @@ const (
 	TransportHTTP Transport = "http"
 )
 
-// Kind is one kind of data a machine sends to the hub: the data kind of the register (store.DataKinds) it fills, how it
-// travels, and its names on the link (the batch kind or the events and operations).
+// Kind is one kind of data a machine sends to the hub: the data kind of the register (store.DataKinds) it fills ("" for
+// a request to the hub rather than a copy of the machine's data: the documents' events), how it travels, and its names
+// on the link (the batch kind or the events and operations).
 type Kind struct {
 	Name      string
 	DataKind  string
@@ -40,14 +41,39 @@ var Kinds = []Kind{
 		Legacy: "history.backfill frames on the bulk queue, dropped when it is full and never acknowledged; history.start again after a drop"},
 	{Name: "usage", DataKind: "spend", Transport: TransportPull, Lag: true,
 		Wire: []string{hubproto.EventUsageAvailable, hubproto.OpUsageRead, hubproto.OpUsageAck}},
+	{Name: hubproto.EventMetricsSample, DataKind: "what a machine reports about itself", Transport: TransportBatches, Lag: true,
+		Wire:   []string{hubproto.EventReplBatch, hubproto.OpReplAck},
+		Legacy: "metrics.sample on the event queue; a full queue closes the link"},
+	{Name: hubproto.EventEnvState, DataKind: "what a machine reports about itself", Transport: TransportBatches, Lag: true,
+		Wire:   []string{hubproto.EventReplBatch, hubproto.OpReplAck},
+		Legacy: "env.state on the event queue; a full queue closes the link"},
+	{Name: hubproto.EventEnvRun, DataKind: "what a machine reports about itself", Transport: TransportBatches, Lag: true,
+		Wire:   []string{hubproto.EventReplBatch, hubproto.OpReplAck},
+		Legacy: "env.run on the event queue; a full queue closes the link"},
+	{Name: hubproto.EventRestart, DataKind: "what a machine reports about itself", Transport: TransportBatches, Lag: true,
+		Wire:   []string{hubproto.EventReplBatch, hubproto.OpReplAck},
+		Legacy: "restart on the event queue; a full queue closes the link"},
+	{Name: hubproto.EventDocPublish, Transport: TransportBatches, Lag: true,
+		Wire:   []string{hubproto.EventReplBatch, hubproto.OpReplAck, hubproto.OpDocResult},
+		Legacy: "doc.publish on the event queue; the agent waits for doc.result and the person tries again"},
+	{Name: hubproto.EventDocACL, Transport: TransportBatches, Lag: true,
+		Wire:   []string{hubproto.EventReplBatch, hubproto.OpReplAck, hubproto.OpDocResult},
+		Legacy: "doc.acl on the event queue; the agent waits for doc.result"},
+	{Name: hubproto.EventDocBound, Transport: TransportBatches, Lag: true,
+		Wire:   []string{hubproto.EventReplBatch, hubproto.OpReplAck},
+		Legacy: "docs.bound on the event queue, lost when the link is down"},
+	{Name: hubproto.EventDocReply, Transport: TransportBatches, Lag: true,
+		Wire:   []string{hubproto.EventReplBatch, hubproto.OpReplAck},
+		Legacy: "docs.reply on the event queue, lost when the link is down"},
+	{Name: hubproto.EventDesign, DataKind: "designs", Transport: TransportBatches, Lag: true,
+		Wire:   []string{hubproto.EventReplBatch, hubproto.OpReplAck, hubproto.OpDesignAccess},
+		Legacy: "design on the event queue; the agent tries again only when no link took it"},
 	{Name: "memory", DataKind: "agent memory", Transport: TransportHTTP,
 		Wire: []string{hubproto.MemoryPullPath, hubproto.MemoryPutPath}},
 	{Name: "attachments", DataKind: "chat attachments", Transport: TransportHTTP,
 		Wire: []string{"PUT <platform api>/uploads/blobs, /uploads/refs: the page puts the bytes into the hub beside the machine"}},
-	{Name: "machine reports", DataKind: "what a machine reports about itself", Transport: TransportEvent,
-		Wire: []string{hubproto.OpHello, hubproto.EventMetricsSample, hubproto.EventEnvState, hubproto.EventEnvRun, hubproto.EventRestart}},
-	{Name: "designs", DataKind: "designs", Transport: TransportEvent,
-		Wire: []string{hubproto.EventDesign, hubproto.OpDesignAccess}},
+	{Name: "machine hello", DataKind: "what a machine reports about itself", Transport: TransportEvent,
+		Wire: []string{hubproto.OpHello}},
 }
 
 // Batched are the kinds that travel as repl.batch.

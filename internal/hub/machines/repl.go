@@ -33,26 +33,42 @@ func (s *Service) Repl() *repl.Stats {
 	return s.repl.stats
 }
 
-// replHandlers are the kinds the hub takes as batches from this machine: none while it keeps no chats.
-func (s *Service) replHandlers(m store.Machine, features []string) map[string]repl.Handler {
-	hb, ok := s.history.(HistoryBatches)
-	if !ok || m.CreatedBy == "" || !slices.Contains(features, hubproto.FeatureRepl) || !slices.Contains(features, hubproto.FeatureHistory) {
+// replEvents are the events that come as batches of their own name: the frame of the event is the batch's data, and
+// the hub handles it as the event (dispatch). Their senders cannot be told to send again, so they are acknowledged
+// once handled; what the batches give them is the window held on the machine instead of a full queue on the hub.
+var replEvents = []string{
+	hubproto.EventMetricsSample, hubproto.EventEnvState, hubproto.EventEnvRun, hubproto.EventRestart,
+	hubproto.EventDocPublish, hubproto.EventDocACL, hubproto.EventDocBound, hubproto.EventDocReply,
+	hubproto.EventDesign,
+}
+
+// replHandlers are the kinds the hub takes as batches from this link; nil for an agent that does not send batches.
+func (s *Service) replHandlers(l *link.Link, m store.Machine, features []string) map[string]repl.Handler {
+	if !slices.Contains(features, hubproto.FeatureRepl) {
 		return nil
 	}
-	return map[string]repl.Handler{
-		hubproto.ReplHistoryEvents: func(ctx context.Context, data json.RawMessage) error {
-			return hb.LiveBatch(ctx, m, data)
-		},
-		hubproto.ReplHistoryBackfill: func(ctx context.Context, data json.RawMessage) error {
-			return hb.BackfillBatch(ctx, m, data)
-		},
+	out := map[string]repl.Handler{}
+	for _, name := range replEvents {
+		out[name] = func(ctx context.Context, data json.RawMessage) error {
+			s.dispatch(ctx, l, m, link.Event{Name: name, Raw: data})
+			return nil
+		}
 	}
+	if hb, ok := s.history.(HistoryBatches); ok && m.CreatedBy != "" && slices.Contains(features, hubproto.FeatureHistory) {
+		out[hubproto.ReplHistoryEvents] = func(ctx context.Context, data json.RawMessage) error {
+			return hb.LiveBatch(ctx, m, data)
+		}
+		out[hubproto.ReplHistoryBackfill] = func(ctx context.Context, data json.RawMessage) error {
+			return hb.BackfillBatch(ctx, m, data)
+		}
+	}
+	return out
 }
 
 // startRepl tells an agent that sends batches to send its kinds so, before anything of them is asked for. Without
 // it (an older agent, or the call failed) the agent sends the old events, which the hub still takes.
 func (s *Service) startRepl(ctx context.Context, l *link.Link, m store.Machine, features []string) {
-	handlers := s.replHandlers(m, features)
+	handlers := s.replHandlers(l, m, features)
 	if handlers == nil {
 		return
 	}

@@ -36,6 +36,9 @@ const (
 	ResultBad       = "bad"       // can never be stored: acknowledged and skipped
 )
 
+// KindUnknown is the label of the batches of a kind the hub did not name.
+const KindUnknown = "unknown"
+
 var results = []string{ResultStored, ResultRetry, ResultDuplicate, ResultGap, ResultBad}
 
 const ackTimeout = 15 * time.Second
@@ -104,6 +107,13 @@ func (r *Receiver) Handle(ctx context.Context, raw json.RawMessage, at time.Time
 		return
 	}
 	h := r.handlers[b.Kind]
+	if h == nil {
+		// A kind the hub did not name: it keeps no state and its name goes into no label (the machine chose it). It is
+		// acknowledged so the agent does not hold it forever.
+		r.count(KindUnknown, ResultBad)
+		r.send(hubproto.ReplAck{Kind: b.Kind, Seq: b.Seq})
+		return
+	}
 	r.mu.Lock()
 	st := r.streams[b.Kind]
 	if st == nil {
@@ -112,13 +122,6 @@ func (r *Receiver) Handle(ctx context.Context, raw json.RawMessage, at time.Time
 	}
 	done := st.done
 	switch {
-	case h == nil:
-		// A kind the hub did not name: the agent should not send it; it is acknowledged so the kind does not stall.
-		st.done = max(st.done, b.Seq)
-		r.mu.Unlock()
-		r.count(b.Kind, ResultBad)
-		r.send(hubproto.ReplAck{Kind: b.Kind, Seq: b.Seq})
-		return
 	case b.Seq <= done:
 		r.mu.Unlock()
 		r.count(b.Kind, ResultDuplicate)

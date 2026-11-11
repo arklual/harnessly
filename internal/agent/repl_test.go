@@ -180,3 +180,60 @@ func TestLinkStartsBatches(t *testing.T) {
 		t.Fatal("the batches of the first start were not ended")
 	}
 }
+
+// Events past the window wait on the machine and go, in order, as the hub acknowledges; past replPending the oldest
+// is dropped.
+func TestReplQueueHoldsEventsUntilTheHubTakesThem(t *testing.T) {
+	o, log, _ := newTestOut(t, 2)
+	for i := range 5 {
+		o.queue("k", json.RawMessage(`{"n":`+string(rune('0'+i))+`}`))
+	}
+	if got := log.seqs(); len(got) != 2 {
+		t.Fatalf("sent %v, want the window of 2", got)
+	}
+	o.ack("k", 2, false)
+	if got := log.seqs(); len(got) != 4 || got[2] != 3 || got[3] != 4 || string(log.frames[2].Data) != `{"n":2}` {
+		t.Fatalf("sent %+v", log.frames)
+	}
+	o.ack("k", 4, false)
+	if got := log.seqs(); len(got) != 5 || string(log.frames[4].Data) != `{"n":4}` {
+		t.Fatalf("sent %+v", log.frames)
+	}
+	o.mu.Lock()
+	st := o.streams["k"]
+	st.pending = make([]json.RawMessage, replPending)
+	st.unacked = append(st.unacked, make([]replSent, 2)...)
+	o.mu.Unlock()
+	o.queue("k", json.RawMessage(`{"last":true}`))
+	o.mu.Lock()
+	n, last := len(st.pending), string(st.pending[len(st.pending)-1])
+	o.mu.Unlock()
+	if n != replPending || last != `{"last":true}` {
+		t.Fatalf("pending %d, last %s", n, last)
+	}
+}
+
+// An event goes as its kind's batch on a link the hub started batches for it on, as it is everywhere else.
+func TestSendEventGoesAsABatchOnlyWhenTheHubNamedIt(t *testing.T) {
+	l := &link{control: make(chan []byte, 4), done: make(chan struct{})}
+	l.sendEvent(hubproto.EventEnvState, []byte(`{"event":"env.state"}`))
+	if got := string(<-l.control); got != `{"event":"env.state"}` {
+		t.Fatalf("old frame %s", got)
+	}
+	l.startRepl(hubproto.ReplStart{Kinds: []string{hubproto.EventEnvState}})
+	l.sendEvent(hubproto.EventEnvState, []byte(`{"event":"env.state"}`))
+	var f struct {
+		Event string `json:"event"`
+		hubproto.ReplBatch
+	}
+	if err := json.Unmarshal(<-l.control, &f); err != nil || f.Event != hubproto.EventReplBatch || f.Kind != hubproto.EventEnvState || string(f.Data) != `{"event":"env.state"}` {
+		t.Fatalf("batch %+v %v", f, err)
+	}
+	l.sendEvent(hubproto.EventJob, []byte(`{"event":"job"}`))
+	if got := string(<-l.control); got != `{"event":"job"}` {
+		t.Fatalf("an event the hub did not name went as %s", got)
+	}
+	if docEventName(evDocReply{Event: "docs.reply"}) != hubproto.EventDocReply || docEventName(struct{}{}) != "" {
+		t.Fatal("doc event names")
+	}
+}

@@ -40,6 +40,15 @@ type link struct {
 	repl atomic.Pointer[replOut]
 }
 
+// sendEvent sends an event frame: as the batch of its kind when the hub started batches for it, else as it is.
+func (l *link) sendEvent(name string, frame []byte) {
+	if o := l.repl.Load(); o.has(name) {
+		o.queue(name, frame)
+		return
+	}
+	l.sendText(frame)
+}
+
 // startRepl is the hub's repl.start: the kinds it names go as batches from now on, numbered from 1.
 func (l *link) startRepl(start hubproto.ReplStart) {
 	o := newReplOut(l.sendText, l.done, start)

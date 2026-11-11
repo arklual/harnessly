@@ -19,6 +19,10 @@ import (
 // is not acknowledged adds the link's retry pause (hubproto.ReplRetryWait) to it.
 var replAckWait = 10 * time.Second
 
+// replPending is how many events of a kind wait on the machine for room in the window; past it the oldest is dropped
+// (a report is replaced by the next one anyway).
+const replPending = 256
+
 // replBackfillWait is how long a batch of what the runtime holds (a page of a chat, the chat list) waits for room in
 // its window before it is not sent: the backfill is read again from the hub's cursors on the next history.start.
 var replBackfillWait = time.Minute
@@ -37,6 +41,7 @@ type replStream struct {
 	timer    *time.Timer
 	armed    int  // counts the timers armed: a timer that fires after another was armed does nothing
 	held     bool // a batch was not sent for want of room since the last ack: said once in the log
+	pending  []json.RawMessage
 }
 
 type replOut struct {
@@ -96,7 +101,7 @@ func (o *replOut) push(kind string, data json.RawMessage, wait time.Duration) bo
 		if wait <= 0 {
 			if !st.held {
 				st.held = true
-				Log("info", "hub is behind, a batch waits on the machine", F{"kind", kind}, F{"window", strconv.Itoa(o.window)})
+				Log("info", "hub is behind, a batch is left to its kind's own resend", F{"kind", kind}, F{"window", strconv.Itoa(o.window)})
 			}
 			o.mu.Unlock()
 			return false
@@ -113,7 +118,35 @@ func (o *replOut) push(kind string, data json.RawMessage, wait time.Duration) bo
 		}
 		o.mu.Lock()
 	}
+	ok := o.sendLocked(kind, o.stream(kind), data)
+	o.mu.Unlock()
+	return ok
+}
+
+// queue sends data as the kind's next batch, or keeps it on the machine until the window has room. It never waits.
+func (o *replOut) queue(kind string, data json.RawMessage) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.closed {
+		return
+	}
 	st := o.stream(kind)
+	if len(st.unacked) < o.window && len(st.pending) == 0 {
+		o.sendLocked(kind, st, data)
+		return
+	}
+	if len(st.pending) >= replPending {
+		st.pending = st.pending[1:]
+		if !st.held {
+			st.held = true
+			Log("warn", "hub is far behind, the oldest waiting event is dropped", F{"kind", kind})
+		}
+	}
+	st.pending = append(st.pending, data)
+}
+
+// sendLocked numbers data as the kind's next batch and sends it; o.mu is held and the window has room.
+func (o *replOut) sendLocked(kind string, st *replStream, data json.RawMessage) bool {
 	frame, err := marshal(struct {
 		Event string          `json:"event"`
 		Kind  string          `json:"kind"`
@@ -121,7 +154,6 @@ func (o *replOut) push(kind string, data json.RawMessage, wait time.Duration) bo
 		Data  json.RawMessage `json:"data"`
 	}{hubproto.EventReplBatch, kind, st.next, data})
 	if err != nil {
-		o.mu.Unlock()
 		Log("error", "batch not encoded", F{"kind", kind}, F{"error", err.Error()})
 		return false
 	}
@@ -132,7 +164,6 @@ func (o *replOut) push(kind string, data json.RawMessage, wait time.Duration) bo
 	}
 	// Sent under the lock: two senders of one kind must not swap their batches on the wire.
 	o.send(frame)
-	o.mu.Unlock()
 	return true
 }
 
@@ -155,6 +186,12 @@ func (o *replOut) ack(kind string, seq int64, retry bool) {
 		close(st.room)
 		st.room = make(chan struct{})
 		o.stopLocked(st)
+		for len(st.pending) > 0 && len(st.unacked) < o.window {
+			data := st.pending[0]
+			st.pending = st.pending[1:]
+			o.sendLocked(kind, st, data)
+			o.stopLocked(st) // armed again below for all that wait
+		}
 		if len(st.unacked) > 0 {
 			o.armLocked(kind, st, replAckWait)
 		}

@@ -27,8 +27,9 @@ const (
 	// EventReplBatch carries one batch: {"event": "repl.batch", "kind", "seq", "data"}.
 	EventReplBatch = "repl.batch"
 
-	// ReplWindow is the batches of one kind the agent may have unacknowledged when the hub names no window.
-	ReplWindow = 32
+	// ReplWindow is the batches of one kind the agent may have unacknowledged. The windows of all the kinds together
+	// stay below the hub's queue of them, so a machine that keeps to its window never has a frame dropped.
+	ReplWindow = 16
 )
 
 // Replicated kinds: the name of a kind is the name of the event it replaced.

@@ -295,7 +295,7 @@ func (h *hub) emit(event, key string, value any) {
 	}
 	for _, l := range h.hubLinks() {
 		if l.wants(event) {
-			l.sendText(frame)
+			l.sendEvent(event, frame)
 		}
 	}
 }
@@ -519,8 +519,9 @@ func (h *hub) hello() hubproto.Hello {
 		features = append(features, hubproto.FeatureDesignAccess)
 	}
 	if h.historyServed() {
-		features = append(features, hubproto.FeatureHistory, hubproto.FeatureRepl)
+		features = append(features, hubproto.FeatureHistory)
 	}
+	features = append(features, hubproto.FeatureRepl)
 	if h.docsServed() {
 		features = append(features, hubproto.FeatureDocs)
 	}

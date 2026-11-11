@@ -140,6 +140,17 @@ func TestBadBatchesAreAcknowledgedAndSkipped(t *testing.T) {
 	if a := g.ack(t); a.Kind != "other" || a.Seq != 1 {
 		t.Fatalf("ack %+v", a)
 	}
+	// A kind the machine made up keeps no state and is counted under one label.
+	g.r.mu.Lock()
+	_, kept := g.r.streams["other"]
+	g.r.mu.Unlock()
+	g.stats.mu.Lock()
+	_, labelled := g.stats.batches["other"]
+	unknown := g.stats.batches[KindUnknown][ResultBad]
+	g.stats.mu.Unlock()
+	if kept || labelled || unknown != 1 {
+		t.Fatalf("state kept %v, labelled %v, unknown %d", kept, labelled, unknown)
+	}
 }
 
 // A new repl.start numbers every kind from 1 again.
@@ -191,7 +202,9 @@ func TestWriteHasEveryKind(t *testing.T) {
 func TestEveryMachineKindHasATransport(t *testing.T) {
 	inMap := map[string]bool{}
 	for _, k := range Kinds {
-		inMap[k.DataKind] = true
+		if k.DataKind != "" {
+			inMap[k.DataKind] = true
+		}
 		if k.Transport == "" || len(k.Wire) == 0 {
 			t.Errorf("kind %q says no transport", k.Name)
 		}
