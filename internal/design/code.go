@@ -252,9 +252,7 @@ func (l *Library) ExportCode(project, target string, dryRun bool) (*CodeExport, 
 			from += " (page " + page.ID + ")"
 		}
 		planned = append(planned, plannedFile{path: page.View, body: mod.Source, source: from})
-		for _, dep := range localImports(realDir, srcRel, raw) {
-			queue = append(queue, dep)
-		}
+		queue = append(queue, localImports(realDir, srcRel, raw)...)
 		hasFixtures := len(mod.Props) > 0
 		fixturesRel := pagesDirname + "/" + name + pageFixtureEx + ".ts"
 		if f := resolvePageFile(filepath.Join(realDir, pagesDirname, name+pageFixtureEx)); f != "" {

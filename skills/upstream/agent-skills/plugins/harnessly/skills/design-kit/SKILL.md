@@ -19,8 +19,8 @@ on it still looks wrong, say so in your answer instead of working around it.
 
 Ask only if the request does not tell you.
 
-- **Library kit** — there is a React package (or a shadcn registry) and pages built on the kit should become code that
-  imports from it. One command makes it from the package and brings it to a new version later.
+- **Library kit** — there is a React package and pages built on the kit should become code that imports from it. The
+  kit is built by a script in the package's repository; its CI publishes it by the package's version.
 - **Draft kit** — no library, or a quick look to try. The kit lives in the project as `ds/<folder>/`.
 
 ## The loop
@@ -38,25 +38,17 @@ shapes. Each problem the check prints names its rule (`[sample.required]`); the 
 
 ## A library kit
 
-1. **One command** makes the kit from the package — installed through the registry this folder's `.npmrc` names (or
-   `--registry`), nothing else is asked of the network:
-
-   ```sh
-   harnessly design kit add npm:@acme/ui@1.4.0 ./acme-ui       # or shadcn:ui, or shadcn:<folder or address of a registry>
-   ```
-
-   It writes the bundle (esbuild, React from the page, built for React 18), the props from the types, the CSS
-   variables as `tokens.json` + `tokens.css`, `code` for every component, a first sample and a draft card each, and draws
-   every component: one that does not draw alone loses its sample and is listed in the README. Its report ends with what
-   it could not read (no types, no stylesheet, tokens that are not CSS variables) — a list, never a stop.
-2. **Write what the package does not say**, component by component, by the `todo` of each: the description (what it
-   is for), «When to use», «When not to use» naming what to take instead, realistic samples (overlays open with their
-   trigger, compound parents holding their parts in the right nesting), `keywords`. Then delete the `todo`.
-3. **Templates**: four to six whole pages as boards (the docs' «A board on the kit»).
-4. `harnessly design kit render <folder> --shots` (pictures and `thumb` fields), then `check --render` must be clean.
-5. **A new version of the package**: `harnessly design kit update <folder> --version 1.5.0`. It rebuilds what comes from
-   the package, keeps everything written by hand, and prints which components and props were added, removed or
-   changed: fix the samples and cards of those, then step 4 again.
+1. **Inventory** the package (exports, families, token CSS, fonts, icons) into `kit-inventory.md` next to the build:
+   every line ends in the kit or in the README's «not in the kit» with a reason.
+2. **Build script** (`npm run build:kit`) writing the folder: the bundle (esbuild, React from `window`, built for
+   React 18), `tokens.json` with values resolved in a browser + `tokens.css`, `design-system.json` from the types,
+   cards from the package's docs.
+3. **Samples by hand** for every component: realistic content of the product, required props filled, overlays open
+   with their trigger as an element, compound parents holding their parts as elements. Parts `"part": "<Parent>"`,
+   providers `"part": "provider"`. Search words the description lacks go into `keywords`.
+4. **Templates**: four to six whole pages as boards (the docs' «A board on the kit»).
+5. Last step of the build: `harnessly design kit render <folder> --shots` (pictures and `thumb` fields), then
+   `check --render` must be clean.
 
 ## A draft kit
 

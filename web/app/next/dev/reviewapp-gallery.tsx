@@ -85,7 +85,7 @@ const GITLAB: AppFeed = {
         row({
           id: '!311',
           title: 'Сейф: личные секреты в OpenBao',
-          author: 'Кирилл Нек',
+          author: 'Михаил Нек',
           me: ['reviewer'],
           flag: 'review',
           updatedAt: NOW - 26 * HOUR,
@@ -167,7 +167,7 @@ const source = (patch: string): IReviewSource => ({
     pipeline: { status: 'failed', url: null, failedJobUrl: null },
     approvedBy: [],
     approvalsLeft: 1,
-    reviewers: ['Сергей'],
+    reviewers: ['Андрей'],
     labels: ['runtime'],
     commits: [
       { sha: 'a1b2c3d4e5f6', title: 'feat: registry walks children', author: 'Рома', at: null },
@@ -187,7 +187,7 @@ const THREADS: IReviewThread[] = [
     outdated: false,
     notes: [
       {
-        author: 'Кирилл Нек',
+        author: 'Михаил Нек',
         at: null,
         body: 'Подчаты второго уровня сюда не попадут — обходим только прямых детей.',
       },
@@ -200,7 +200,7 @@ const THREADS: IReviewThread[] = [
     path: null,
     line: null,
     outdated: false,
-    notes: [{ author: 'Кирилл Нек', at: null, body: 'Пайплайн упал на старом моке, не из-за этого MR.' }],
+    notes: [{ author: 'Михаил Нек', at: null, body: 'Пайплайн упал на старом моке, не из-за этого MR.' }],
   },
 ];
 
@@ -259,7 +259,7 @@ const useGalleryNotes = (): IReviewNotesApi => {
 };
 
 const MR_REVIEW: IMrReview = {
-  me: { name: 'Сергей' },
+  me: { name: 'Андрей' },
   mine: false,
   title: 'Изменения: работа чата и подчатов во вкладке',
   state: 'opened',
@@ -279,7 +279,7 @@ const MR_REVIEW: IMrReview = {
       notes: [
         {
           id: 1,
-          author: { name: 'Кирилл Нек' },
+          author: { name: 'Михаил Нек' },
           mine: false,
           body: 'Подчаты второго уровня сюда не попадут — обходим только прямых детей.',
         },
@@ -294,7 +294,7 @@ const MR_REVIEW: IMrReview = {
       line: 46,
       side: 'after',
       notes: [
-        { id: 3, author: { name: 'Сергей' }, mine: true, body: 'SliceStable, чтобы порядок не прыгал.' },
+        { id: 3, author: { name: 'Андрей' }, mine: true, body: 'SliceStable, чтобы порядок не прыгал.' },
       ],
     },
     {
@@ -304,7 +304,7 @@ const MR_REVIEW: IMrReview = {
       notes: [
         {
           id: 4,
-          author: { name: 'Кирилл Нек' },
+          author: { name: 'Михаил Нек' },
           mine: false,
           body: 'Пайплайн упал на старом моке, не из-за этого MR.',
         },
@@ -392,14 +392,14 @@ const galleryAnalyze = (question: string, signal: AbortSignal): Promise<string> 
       ? {
           why: 'Прав в общем случае: поиск линейный. Но он идёт по записям одного чата — их единицы, у самого «широкого» чата за неделю было 7.',
           replies: [
-            'Кирилл, ищем только в записях одного чата — их единицы, map сейчас не окупится. Зафиксируем допущение комментарием и тестом на 50 записей.',
+            'Михаил, ищем только в записях одного чата — их единицы, map сейчас не окупится. Зафиксируем допущение комментарием и тестом на 50 записей.',
             'Записей на чат единицы — оставляем линейный поиск, допишем тест на 50.',
           ],
         }
       : {
           points: [
             {
-              who: 'Кирилл Нек',
+              who: 'Михаил Нек',
               why: 'Подчаты второго уровня действительно не попадут: обход только прямых детей.',
             },
             { who: 'Рома Ершов', why: 'Обещал рекурсию — в MR её пока нет.' },

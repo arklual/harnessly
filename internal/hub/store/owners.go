@@ -39,6 +39,8 @@ var DataKinds = []DataKind{
 		OwnerDeletes: "the runtime's conversation_removed marks the copy (deleted_at) and readers stop seeing it at once; after the term the sweep removes the chat with its turns, entries and channel cursor (history.Sweeper)"},
 	{Name: "sidebar layout", Owner: OwnerHub, Tables: []string{"history_sidebars"},
 		Keep: "no term", OwnerDeletes: "one document per person, replaced on every write; nothing removes it"},
+	{Name: "review drafts", Owner: OwnerHub, Tables: []string{"review_notes"},
+		Keep: "no term", OwnerDeletes: "the person removes a note on the review page or sends the review, which clears its notes; nothing else removes them"},
 	{Name: "spend", Owner: OwnerMachine,
 		Tables:       []string{"usage_calls", "usage_rollup_hour", "usage_quarantine", "tool_usage_day", "ingest_cursors", "agent_sessions", "agent_session_mrs"},
 		Keep:         "no term",

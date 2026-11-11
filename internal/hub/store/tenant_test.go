@@ -26,7 +26,7 @@ var noSpace = map[string]string{
 	"machine_ops": "machine", "machine_resources": "machine", "machine_resource_conflicts": "machine", "machine_trust": "machine", "agent_connections": "machine",
 	"migration_objects": "machine", "migration_runs": "machine", "env_state": "machine", "offline_chats": "machine",
 	"offline_prompts": "machine", "history_conversations": "machine", "chat_work": "machine", "history_cursors": "machine", "history_entries": "machine",
-	"history_sidebars": "machine", "history_turns": "machine", "memory_notes": "machine", "voice_takes": "machine",
+	"history_sidebars": "machine", "review_notes": "machine", "history_turns": "machine", "memory_notes": "machine", "voice_takes": "machine",
 	"upload_owners": "machine", "upload_refs": "machine", "agent_session_mrs": "machine", "merged_mrs": "machine",
 	"usage_calls": "machine", "eff_pulse": "machine", "eff_source_facts": "machine", "eff_source_state": "machine",
 	"automation_rules": "machine", "automation_runs": "machine", "usage_quarantine": "machine",

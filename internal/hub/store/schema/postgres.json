@@ -5366,6 +5366,40 @@
         }
       ]
     },
+    "review_notes": {
+      "columns": [
+        {
+          "name": "owner_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "conv_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "note_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "data",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "owner_id",
+        "conv_id",
+        "note_id"
+      ]
+    },
     "role_grants": {
       "columns": [
         {

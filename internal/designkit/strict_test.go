@@ -83,7 +83,7 @@ export default () => <Root><Button tone="#2563eb">x</Button></Root>;`, "strict.v
 import { Card } from "../components/card";
 export default () => <Root><Card accent="var(--acme-primry)" /></Root>;`, "strict.value", "pages/p.tsx:3:46", "--acme-primary"},
 		{"prop: undeclared", `import { Root, Button } from "@acme/ui";
-export default () => <Root><Button varient="primary">x</Button></Root>;`, "strict.prop", "pages/p.tsx:2:36", "did you mean variant"},
+export default () => <Root><Button variantt="primary">x</Button></Root>;`, "strict.prop", "pages/p.tsx:2:36", "did you mean variant"},
 		{"prop: style on a kit component", `import { Root, Button } from "@acme/ui";
 export default () => <Root><Button style={{}}>x</Button></Root>;`, "strict.prop", "pages/p.tsx:2:36", "local component"},
 		{"prop: enum value", `import { Root, Button } from "@acme/ui";

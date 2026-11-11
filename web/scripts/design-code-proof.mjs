@@ -19,10 +19,17 @@ const opt = (name, fallback) => {
   return i >= 0 ? args[i + 1] : fallback;
 };
 const dir = path.resolve(args.find((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--')) || '');
-const modules = path.resolve(opt('--modules', path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'node_modules')));
+const modules = path.resolve(
+  opt('--modules', path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'node_modules')),
+);
 const chrome = opt('--chrome', process.env.CHROME_BIN || '/usr/bin/google-chrome');
-if (!fs.existsSync(path.join(dir, 'app', 'dist', 'main.js')) || !fs.existsSync(path.join(dir, 'mockup', 'index.html'))) {
-  console.error('usage: node web/scripts/design-code-proof.mjs <folder TestDesignCodeProof left> [--modules node_modules] [--chrome bin]');
+if (
+  !fs.existsSync(path.join(dir, 'app', 'dist', 'main.js')) ||
+  !fs.existsSync(path.join(dir, 'mockup', 'index.html'))
+) {
+  console.error(
+    'usage: node web/scripts/design-code-proof.mjs <folder TestDesignCodeProof left> [--modules node_modules] [--chrome bin]',
+  );
   process.exit(2);
 }
 let failed = 0;
@@ -32,11 +39,24 @@ const report = (ok, what, detail = '') => {
 };
 
 // 1. Types on the real package.
-const tsc = spawnSync(process.execPath, [path.join(modules, 'typescript', 'bin', 'tsc'), '-p', path.join(dir, 'app', 'tsconfig.json')], { encoding: 'utf8' });
-report(tsc.status === 0, 'types (tsc) on @acme/ui', (tsc.stdout + tsc.stderr).trim().split('\n').slice(0, 10).join(' | '));
+const tsc = spawnSync(
+  process.execPath,
+  [path.join(modules, 'typescript', 'bin', 'tsc'), '-p', path.join(dir, 'app', 'tsconfig.json')],
+  { encoding: 'utf8' },
+);
+report(
+  tsc.status === 0,
+  'types (tsc) on @acme/ui',
+  (tsc.stdout + tsc.stderr).trim().split('\n').slice(0, 10).join(' | '),
+);
 
 // 2. The same pixels: the mockup drawn by the board engine and the exported page drawn by the application.
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const types = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.json': 'application/json',
+};
 const server = http.createServer((req, res) => {
   const file = path.join(dir, decodeURIComponent(new URL(req.url, 'http://x').pathname));
   if (!file.startsWith(dir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
@@ -66,31 +86,43 @@ try {
   };
   const mock = await shot(`${base}/mockup/index.html`, 'mockup.png');
   const app = await shot(`${base}/app/index.html`, 'app.png');
-  report(mock.errors.length === 0 && app.errors.length === 0, 'no script errors', [...mock.errors, ...app.errors].join(' | '));
+  report(
+    mock.errors.length === 0 && app.errors.length === 0,
+    'no script errors',
+    [...mock.errors, ...app.errors].join(' | '),
+  );
   let differ = 0;
   if (!mock.png.equals(app.png)) {
     const page = await browser.newPage();
-    differ = await page.evaluate(async ([a, b]) => {
-      const load = async (src) => {
-        const img = new Image();
-        img.src = 'data:image/png;base64,' + src;
-        await img.decode();
-        const c = document.createElement('canvas');
-        c.width = img.width;
-        c.height = img.height;
-        const ctx = c.getContext('2d');
-        ctx.drawImage(img, 0, 0);
-        return ctx.getImageData(0, 0, c.width, c.height).data;
-      };
-      const [x, y] = [await load(a), await load(b)];
-      if (x.length !== y.length) return -1;
-      let n = 0;
-      for (let i = 0; i < x.length; i += 4) if (x[i] !== y[i] || x[i + 1] !== y[i + 1] || x[i + 2] !== y[i + 2] || x[i + 3] !== y[i + 3]) n++;
-      return n;
-    }, [mock.png.toString('base64'), app.png.toString('base64')]);
+    differ = await page.evaluate(
+      async ([a, b]) => {
+        const load = async (src) => {
+          const img = new Image();
+          img.src = 'data:image/png;base64,' + src;
+          await img.decode();
+          const c = document.createElement('canvas');
+          c.width = img.width;
+          c.height = img.height;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          return ctx.getImageData(0, 0, c.width, c.height).data;
+        };
+        const [x, y] = [await load(a), await load(b)];
+        if (x.length !== y.length) return -1;
+        let n = 0;
+        for (let i = 0; i < x.length; i += 4)
+          if (x[i] !== y[i] || x[i + 1] !== y[i + 1] || x[i + 2] !== y[i + 2] || x[i + 3] !== y[i + 3]) n++;
+        return n;
+      },
+      [mock.png.toString('base64'), app.png.toString('base64')],
+    );
     await page.close();
   }
-  report(differ === 0, 'mockup and exported page match pixel for pixel (1280x800)', differ ? `${differ} pixels differ (mockup.png, app.png)` : '');
+  report(
+    differ === 0,
+    'mockup and exported page match pixel for pixel (1280x800)',
+    differ ? `${differ} pixels differ (mockup.png, app.png)` : '',
+  );
 } finally {
   await browser.close();
   server.close();

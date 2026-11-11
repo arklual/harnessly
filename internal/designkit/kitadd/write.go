@@ -151,7 +151,7 @@ func kitProps(ps []TypeProp, old []kitProp) []kitProp {
 	}
 	out := []kitProp{}
 	for _, p := range ps {
-		kp := kitProp{Name: p.Name, Type: p.Type, Values: p.Values, Required: p.Required, Description: p.Description}
+		kp := kitProp(p)
 		if kp.Type == "enum" && len(kp.Values) == 0 {
 			kp.Type = "string"
 		}

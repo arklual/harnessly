@@ -300,7 +300,7 @@ func fetchShadcn(o *Options, src Source, dir string) (*shadcnBuild, error) {
 			if f.Content == "" {
 				continue
 			}
-			sub := "src"
+			var sub string
 			switch {
 			case f.Type == "registry:ui" || strings.Contains(f.Path, "/ui/"):
 				sub = "src/ui"

@@ -161,6 +161,7 @@ var keptOnSpaceDelete = map[string]string{
 	"eff_source_facts": "facts of the installation's sources, name no space",
 	"eff_source_state": "state of the installation's sources",
 	"history_sidebars": "a person's own sidebar, kept per person",
+	"review_notes":     "a person's own review drafts, kept per person and chat",
 	"entry_tickets":    "a person's passes: a minute to trade, twelve hours as a note, then swept by time",
 	"site_blobs":       "content-addressed blobs shared by sites; a space's claim on them is site_space_blobs",
 	"vault_audit":      "the vault is a person's", "vault_entries": "the vault is a person's", "vault_grants": "the vault is a person's",
