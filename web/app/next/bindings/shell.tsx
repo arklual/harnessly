@@ -31,6 +31,7 @@ import { readLastChoice } from '@/next/features/composer/start-choice';
 import { useTheme } from '@/platform/theme';
 import { useAgentTerminal } from '@/next/bindings/agent-terminal';
 import { useRightPane } from '@/next/bindings/right-pane';
+import { useHomePane } from '@/next/bindings/home-pane';
 import { useChatBackground } from '@/next/bindings/chat-background';
 import { useCentralHistory } from '@/next/bindings/use-central';
 import { useProfileSidebarMerge } from '@/next/bindings/use-profile-sidebar';
@@ -686,6 +687,12 @@ const Shell = ({ owner }: IShellProps) => {
   const startOn = startMachineOf(model.startCandidates, newChatMachine, lastProvider) ?? model.active;
   // HRN-1036: none of the person's machines answers now: a new chat waits in the hub for its machine.
   const noneAnswers = model.startCandidates.length > 0 && model.startCandidates.every((c) => !c.answers);
+  // The start page's own pane: review of a merge request or a commit without a chat.
+  const homePane = useHomePane({
+    machine: startOn,
+    conversations: model.conversations,
+    enabled: boot.k !== 'failed' && !noV2 && route.kind === ROUTE.home,
+  });
   // Not one machine can take a new chat: the field says so instead of a pill with nothing in it.
   const allMachinesOff = model.startMachines.length > 0 && model.startMachines.every((m) => m.off);
   // Picked in the model's popover, for a person with several machines; the default one is no pick.
@@ -1010,7 +1017,7 @@ const Shell = ({ owner }: IShellProps) => {
       aside={
         boot.k !== 'failed' && !noV2 && (route.kind === ROUTE.chat || route.kind === ROUTE.site)
           ? pane.drawer
-          : null
+          : homePane.drawer || null
       }
       overlays={overlays}
       textSize={me.k === 'ready' ? me.me.settings.textSize : undefined}
@@ -1035,7 +1042,7 @@ const Shell = ({ owner }: IShellProps) => {
             drawerOpen={drawerOpen}
             onOpenDrawer={() => setDrawerOpen(true)}
             onNewChat={() => navigate(HOME)}
-            pane={pane.header}
+            pane={pane.header ?? homePane.header}
             terminal={term.header}
             background={bg.header}
             goal={headerGoal}

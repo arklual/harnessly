@@ -278,6 +278,30 @@ func (h *Handlers) ChangeView(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, 200, view)
 }
 
+// GitLabPick: GET ?list=projects|mrs|branches|commits&project=&filter=open|review|mine&q=&ref=, one list of the
+// review picker. A GitLab that is off or refuses answers its state (200) with no items.
+func (h *Handlers) GitLabPick(w http.ResponseWriter, r *http.Request) {
+	if _, ok := readBody(w, r); !ok {
+		return
+	}
+	if !h.Session(r) {
+		writeJSON(w, r, 403, errorBody("Forbidden"))
+		return
+	}
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", "GET")
+		writeEmpty(w, 405)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	p := pickRequestOf(func(k string) (string, bool) { return queryString(r, k) })
+	if bad := ValidPick(p); bad != "" {
+		writeJSON(w, r, 400, errorBody("Bad "+bad))
+		return
+	}
+	writeJSON(w, r, 200, h.S.GitLabPick(r.Context(), p))
+}
+
 // LinkMeta: GET ?url= (a tracker issue, a merge request, a published document) or ?key= (a bare task key).
 func (h *Handlers) LinkMeta(w http.ResponseWriter, r *http.Request) {
 	if _, ok := readBody(w, r); !ok {
