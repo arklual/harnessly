@@ -221,15 +221,23 @@ func pluginDirOnce(dir string) func() string {
 // Only folders the agent has written a plugin into count, looked at on every launch: a list that came after the
 // runtime started reaches the next chat.
 func hubEnvPluginDirs(dataDir, observeFile string) func() []string {
-	var dirs []string
+	var dirs, links []string
 	for _, l := range hubLinkDirs(dataDir, observeFile) {
 		dirs = append(dirs, filepath.Join(l, hubproto.EnvPluginDir))
+		links = append(links, l)
 	}
 	return func() []string {
 		var out []string
 		for _, d := range dirs {
 			if _, err := os.Stat(filepath.Join(d, ".claude-plugin", "plugin.json")); err == nil {
 				out = append(out, d)
+			}
+		}
+		// The environment packs (docs/hub/packs.md): each is a plugin of its own under <link>/environment/packs.
+		for _, l := range links {
+			packs, _ := filepath.Glob(filepath.Join(l, filepath.FromSlash(hubproto.PacksDir), "*", ".claude-plugin", "plugin.json"))
+			for _, f := range packs {
+				out = append(out, filepath.Dir(filepath.Dir(f)))
 			}
 		}
 		return out

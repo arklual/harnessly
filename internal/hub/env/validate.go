@@ -49,6 +49,8 @@ var sourceKeys = map[string][]string{
 	store.CatalogClaudeSettings: {"always", "ifAbsent", "claudeMd"},
 	// An app: the folder of its harnessly/app.json in a repository of the list (repo) or at an address (repoUrl, branch).
 	store.CatalogApp: {"from", "repo", "repoUrl", "branch", "path"},
+	// A pack: the same, the folder of its harnessly/pack.json.
+	store.CatalogPack: {"from", "repo", "repoUrl", "branch", "path"},
 }
 
 // objectKeys are the keys whose value is an object of Claude Code's settings.
@@ -67,7 +69,7 @@ var listKeys = []string{"args", "secretRefs", "secrets"}
 func ValidKind(kind string) bool { _, ok := sourceKeys[kind]; return ok }
 
 // kindsRu lists the kinds for the message of a refused one.
-const kindsRu = "skill, mcp, repo, doc, script, access, plugin или claude-settings"
+const kindsRu = "skill, mcp, repo, doc, script, access, plugin, claude-settings, app или pack"
 
 // CleanText trims a name or a hint and checks its length in characters.
 func CleanText(field, raw string, max int, required bool) (string, error) {
@@ -326,7 +328,7 @@ func CleanSource(kind string, raw json.RawMessage) (json.RawMessage, error) {
 		if len(out) == 0 {
 			return nil, httpx.Invalid("source", "Нужны настройки или текст для CLAUDE.md")
 		}
-	case store.CatalogApp:
+	case store.CatalogApp, store.CatalogPack:
 		if err := cleanApp(out); err != nil {
 			return nil, err
 		}

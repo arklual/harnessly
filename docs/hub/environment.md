@@ -41,6 +41,7 @@ A source holds the text or the address of the item and **nothing secret**. Whate
 | `plugin` | `marketplace` (GitHub `owner/repo` or an https git address), `plugin` (`name@marketplace`) — see «Recommended» |
 | `claude-settings` | `always`, `ifAbsent` (objects of Claude Code's settings), `claudeMd` (≤ 8 KiB) — see «Recommended» |
 | `app` | `from` (`repo`), `repo` (the item id of a `repo` of the list) or `repoUrl` (https) + `branch`, `path` (the app's folder in the repository, relative, no `..`) — see «Apps» |
+| `pack` | as `app`: `repo` or `repoUrl` + `branch`, `path` (the pack's folder with `harnessly/pack.json`) — see [packs.md](packs.md); org admins only, flag `env.packs` |
 
 The whole source is at most 64 KiB. Names are up to 80 characters, hints up to 200, without control characters.
 

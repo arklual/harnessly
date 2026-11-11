@@ -19,6 +19,8 @@ import (
 const (
 	FeatureEnv     = "env"
 	FeatureCatalog = "catalog"
+	// FeaturePacks is the flag of environment packs (features.EnvPacks); off by default.
+	FeaturePacks = "env.packs"
 )
 
 // ChangeKind is the kind of the org_changes rows this package writes.
@@ -366,7 +368,7 @@ func (r *rights) visibleTenants(w *world) ([]store.Space, error) {
 
 var kindRu = map[string]string{store.CatalogSkill: "скилл", store.CatalogMCP: "MCP", store.CatalogRepo: "репозиторий", store.CatalogDoc: "документ",
 	store.CatalogScript: "скрипт", store.CatalogAccess: "доступ", store.CatalogPlugin: "плагин", store.CatalogClaudeSettings: "настройки Claude",
-	store.CatalogApp: "приложение"}
+	store.CatalogApp: "приложение", store.CatalogPack: "пакет окружения"}
 
 // whereRu says where a layer is, for the title of a change.
 func (w *world) whereRu(layer, scopeID string) string {

@@ -43,10 +43,13 @@ const (
 	// MachineSeats shows the machines of one server (one hostname in a tenant, a Linux user per person) as one server
 	// with the people's seats in it; the server's load and hardware are counted once (HRN-1047).
 	MachineSeats = "machine.seats"
+	// EnvPacks lets an organization put environment packs (tools, hooks, MCP and the safe's rules in a versioned
+	// repository folder) in its catalog (HRN-752, docs/hub/packs.md).
+	EnvPacks = "env.packs"
 )
 
 // Known are the flag names in the order they are shown.
-var Known = []string{UIHX, Env, Catalog, MachineResources, OrgEvents, UIHXLive, RuntimeFleet, SecretsVault, Efficiency, ChatResume, MachineSeats}
+var Known = []string{UIHX, Env, Catalog, MachineResources, OrgEvents, UIHXLive, RuntimeFleet, SecretsVault, Efficiency, ChatResume, MachineSeats, EnvPacks}
 
 // IsKnown says that name is a flag of the hub.
 func IsKnown(name string) bool { return slices.Contains(Known, name) }

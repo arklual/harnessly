@@ -56,6 +56,9 @@ func MachineItems(w *world, spaceID, teamID, owner string, setup bool, ex Extra)
 		if !ex.Apps && e.Kind == hubproto.EnvKindApp {
 			continue
 		}
+		if !ex.Packs && e.Kind == hubproto.EnvKindPack {
+			continue
+		}
 		out = append(out, it)
 	}
 	hubproto.SortEnvItems(out)
@@ -200,6 +203,7 @@ func (p *Pusher) Connected(machineID string, hello hubproto.Hello) {
 	p.extra[machineID] = Extra{
 		Claude: p.setup[machineID] && slices.Contains(hello.Features, hubproto.FeatureEnvClaude),
 		Apps:   p.setup[machineID] && slices.Contains(hello.Features, hubproto.FeatureEnvApps),
+		Packs:  p.setup[machineID] && slices.Contains(hello.Features, hubproto.FeatureEnvPacks),
 		// The rule for apps does not need the setup: the runtime reads it from the list's file (HRN-915).
 		AppsConsent: slices.Contains(hello.Features, hubproto.FeatureEnvAppsConsent),
 	}
@@ -391,12 +395,14 @@ func (p *Pusher) pushOne(ctx context.Context, st store.Store, machineID string, 
 type Extra struct {
 	Claude bool
 	Apps   bool
+	// Packs: the machine installs environment packs (hubproto.FeatureEnvPacks).
+	Packs bool
 	// AppsConsent: the machine keeps the organization's rule for apps (hubproto.FeatureEnvAppsConsent).
 	AppsConsent bool
 }
 
 // All is every kind: a list as the newest agent would hold it.
-var All = Extra{Claude: true, Apps: true, AppsConsent: true}
+var All = Extra{Claude: true, Apps: true, Packs: true, AppsConsent: true}
 
 // AppsConsentFor is the rule for apps a machine is sent: hubproto.AppsConsentAuto when the organization gives apps their
 // rights without asking and the machine keeps the rule, else "" (ask: the field is not sent, and the hash is the
