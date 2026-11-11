@@ -241,3 +241,42 @@ func TestDesignCodeProof(t *testing.T) {
 		t.Errorf("build: %s%s", loc, e.Text)
 	}
 }
+
+func TestDesignCodeStaysInsideTheProjectAndTheRepository(t *testing.T) {
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	l, project, app := codeRig(t, root)
+	// A symbolic link in the target on the way to a view: nothing is written through it.
+	outside := filepath.Join(root, "outside")
+	if err := os.MkdirAll(outside, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(app, "src", "design")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.ExportCode("events", app, false); err == nil || !strings.Contains(err.Error(), "symbolic link") {
+		t.Fatalf("a link in the target: %v", err)
+	}
+	if entries, _ := os.ReadDir(outside); len(entries) != 0 {
+		t.Fatalf("written through the link: %v", entries)
+	}
+	if err := os.Remove(filepath.Join(app, "src", "design")); err != nil {
+		t.Fatal(err)
+	}
+	// A component the page imports that is a link out of the project is not copied.
+	secret := filepath.Join(root, "secret.tsx")
+	writeFile(t, secret, "export const Secret = 1;\n")
+	if _, ok := readProjectFile(project, "components/x.tsx"); ok {
+		t.Fatal("a missing file was read")
+	}
+	if err := os.Symlink(secret, filepath.Join(project, "components", "x.tsx")); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := readProjectFile(project, "components/x.tsx"); ok {
+		t.Fatal("a link out of the project was read")
+	}
+	for _, bad := range []string{"../x/page.tsx", "app/../../x.tsx", "app/./x.tsx", "/abs.tsx"} {
+		if _, err := codeDest(app, bad); err == nil {
+			t.Errorf("%s: accepted", bad)
+		}
+	}
+}

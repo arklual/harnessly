@@ -226,7 +226,7 @@ func (l *Library) ExportCode(project, target string, dryRun bool) (*CodeExport, 
 	var routes []CodePage
 	for _, name := range l.PageSources(project) {
 		srcRel := pagesDirname + "/" + name + pageSrcExt
-		raw, ok := readStrictFile(filepath.Join(realDir, filepath.FromSlash(srcRel)))
+		raw, ok := readProjectFile(realDir, srcRel)
 		if !ok {
 			continue
 		}
@@ -328,7 +328,7 @@ func (l *Library) ExportCode(project, target string, dryRun bool) (*CodeExport, 
 			continue
 		}
 		copied[rel] = true
-		raw, ok := readStrictFile(filepath.Join(realDir, filepath.FromSlash(rel)))
+		raw, ok := readProjectFile(realDir, rel)
 		if !ok {
 			continue
 		}
@@ -376,6 +376,10 @@ func (l *Library) ExportCode(project, target string, dryRun bool) (*CodeExport, 
 		rep.NotExported = append(rep.NotExported, CodeSkip{File: b, Reason: "a board in the old format: harnessly design migrate --to tsx " + project + " turns it into a page module first"})
 	}
 	// Plan every file, then write only when nothing conflicts.
+	realTarget, err := filepath.EvalSymlinks(target)
+	if err != nil {
+		return nil, err
+	}
 	var writes []plannedFile
 	seen := map[string]bool{}
 	for _, f := range planned {
@@ -383,7 +387,10 @@ func (l *Library) ExportCode(project, target string, dryRun bool) (*CodeExport, 
 			continue
 		}
 		seen[f.path] = true
-		abs := filepath.Join(target, filepath.FromSlash(f.path))
+		abs, err := codeDest(realTarget, f.path)
+		if err != nil {
+			return rep, err
+		}
 		content := f.body
 		if !f.container {
 			content = stampCode(f.path, f.source, f.body)
@@ -427,11 +434,79 @@ func (l *Library) ExportCode(project, target string, dryRun bool) (*CodeExport, 
 		if err := os.MkdirAll(filepath.Dir(w.path), 0o755); err != nil {
 			return rep, err
 		}
-		if err := os.WriteFile(w.path, []byte(w.body), 0o644); err != nil {
+		if err := writeReplacing(w.path, w.body); err != nil {
 			return rep, err
 		}
 	}
 	return rep, nil
+}
+
+// readProjectFile reads a file of the project by its project-relative path, only when it really lies inside the
+// project: a symbolic link that leads out of it is not read.
+func readProjectFile(realDir, rel string) (string, bool) {
+	if !safeRel(rel) {
+		return "", false
+	}
+	real, err := filepath.EvalSymlinks(filepath.Join(realDir, filepath.FromSlash(rel)))
+	if err != nil || !insideProject(realDir, real) {
+		return "", false
+	}
+	return readStrictFile(real)
+}
+
+// codeDest is where a planned file of the export goes in the target repository: its path must stay inside the
+// repository, with no "." or ".." segment, and no folder or file on the way may be a symbolic link.
+func codeDest(realTarget, rel string) (string, error) {
+	if !safeRel(rel) {
+		return "", fmt.Errorf("%s: the path leaves the repository", rel)
+	}
+	for _, seg := range strings.Split(rel, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return "", fmt.Errorf("%s: the path has an empty, \".\" or \"..\" part", rel)
+		}
+	}
+	at := realTarget
+	for _, seg := range strings.Split(rel, "/") {
+		at = filepath.Join(at, seg)
+		st, err := os.Lstat(at)
+		if os.IsNotExist(err) {
+			break
+		}
+		if err != nil {
+			return "", err
+		}
+		if st.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("%s: a symbolic link on the way, the export does not write through it", rel)
+		}
+	}
+	return filepath.Join(realTarget, filepath.FromSlash(rel)), nil
+}
+
+// writeReplacing writes a file through a temporary one renamed into place, so an existing file is replaced, never
+// followed.
+func writeReplacing(path, body string) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".export-*")
+	if err != nil {
+		return err
+	}
+	if _, err := tmp.WriteString(body); err != nil {
+		tmp.Close()
+		os.Remove(tmp.Name())
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	if err := os.Rename(tmp.Name(), path); err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	return nil
 }
 
 // stampCode is a generated file: the mark naming its source and the hash of the body, then the body.
