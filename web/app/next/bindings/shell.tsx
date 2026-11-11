@@ -1232,6 +1232,7 @@ const Shell = ({ owner }: IShellProps) => {
           key={model.active}
           machine={model.active}
           section={route.section}
+          connect={route.connect}
           name={name ?? login}
           onOpenDrawer={() => setDrawerOpen(true)}
         />

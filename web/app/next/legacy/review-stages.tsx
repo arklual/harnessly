@@ -1,7 +1,7 @@
 // The stages of the «Ревью кода» app over the current interface's data (the bridge, as local-review.tsx): a merge
 // request or commit read through the runtime's change view, and the work of a chat — its worktrees and its delegated
 // chats', read on their machines, or a pushed branch from GitLab when the machine is off.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { appFetch } from '@/lib/app-path';
 import {
   fetchChatWork,
@@ -116,7 +116,8 @@ export const MrStage = ({ url, ask, send, chat, machine, expand }: IMrStageProps
       quoted,
     };
   }, [chat, machine, quotes]);
-  const mr = useMrContext(review, toConnections, ask, tools);
+  const connect = useCallback(() => toConnections(url), [url]);
+  const mr = useMrContext(review, connect, ask, tools);
   const io = useMemo<IAgentReviewIo | null>(
     () => (send ? { read: chat ? () => chatAnswers(chat) : NO_ANSWERS, send } : null),
     [send, chat],

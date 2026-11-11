@@ -103,7 +103,8 @@ export type TRoute =
   /** Settings: `/settings` (the list of sections; on a wide window the first one is open) and `/settings/:section`. */
   /** «Обучение»: the lessons, each a film and a hands-on tour (HRN-792). */
   | { kind: typeof ROUTE.learn }
-  | { kind: typeof ROUTE.settings; section: SettingsSection | null };
+  /** `connect`: Connections opens with this address already found, to sign in to it (`?connect=`). */
+  | { kind: typeof ROUTE.settings; section: SettingsSection | null; connect?: string };
 
 export const HOME: TRoute = { kind: ROUTE.home };
 
@@ -211,7 +212,8 @@ export const parseRoute = (path: string): TRoute => {
       (id) => id === (settings[1] === 'models' ? 'accounts' : settings[1]),
     );
     if (!settings[1]) return { kind: ROUTE.settings, section: null };
-    return section ? { kind: ROUTE.settings, section } : HOME;
+    const connect = section === 'connections' ? queryParam(path, 'connect') : null;
+    return section ? { kind: ROUTE.settings, section, ...(connect ? { connect } : {}) } : HOME;
   }
   const appDoc = APP_DOC_RE.exec(pathname);
   if (appDoc?.[1]) {
@@ -315,6 +317,8 @@ export const routePath = (route: TRoute): string => {
     case ROUTE.learn:
       return '/learn';
     case ROUTE.settings:
+      if (route.section && route.connect)
+        return `/settings/${route.section}?${new URLSearchParams({ connect: route.connect })}`.replace(/%3A/gi, ':');
       return route.section ? `/settings/${route.section}` : '/settings';
     default:
       return '/';

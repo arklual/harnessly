@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-11zb.reviewOwnGitlab.title": "Your own GitLab in one step",
+  "next.whatsNew.2026-11-11zb.reviewOwnGitlab.text": "«Connect your own GitLab» in Code review opens Connections with your server already found: create a token by the ready link and paste it. The token gets the rights for replies and approvals, and everything in the review goes in your name. A connection set by the machine is marked read only.",
   "next.whatsNew.2026-11-11za.reviewFaster.title": "Code review opens faster",
   "next.whatsNew.2026-11-11za.reviewFaster.text": "The review start no longer waits for the tracker: GitLab merge requests and GitHub pull requests appear as each answers, and on a return the lists show at once and refresh in the background.",
   "next.whatsNew.2026-11-11z.reviewInPane.title": "Merge requests in the chat pane use Code review",
