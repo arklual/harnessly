@@ -86,6 +86,10 @@ html:has(.hx-app) body {
   background: var(--hx-shell);
   overflow: clip;
 }
+/* An app or a design takes the whole window: opened there, the sidebar takes less of it (HRN-1160). */
+.hx-app[data-full] {
+  --hx-sidebar-w: 208px;
+}
 .hx-main {
   --hx-bg-stage: var(--hx-bg-window);
   display: flex;
