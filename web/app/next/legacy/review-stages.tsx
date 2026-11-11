@@ -96,9 +96,11 @@ interface IMrStageProps {
   chat?: ConvId | null;
   /** The machine of the chat beside. */
   machine?: MachineId;
+  /** Opens the change in the «Ревью кода» app on the whole screen; absent in the app itself. */
+  expand?: () => void;
 }
 
-export const MrStage = ({ url, ask, send, chat, machine }: IMrStageProps) => {
+export const MrStage = ({ url, ask, send, chat, machine, expand }: IMrStageProps) => {
   const { view, retry } = useChangeView(url);
   const review = useMrReview(url, MR_IO);
   const quotes = useQuotes(chat ?? null);
@@ -137,15 +139,17 @@ export const MrStage = ({ url, ask, send, chat, machine }: IMrStageProps) => {
         action={<OpenLink url={view.view.url} provider={view.view.provider} />}
       />
     );
+  const out = <OpenLink url={view.view.url} provider={view.view.provider} />;
   if (!source || source.files.length === 0)
-    return <Note icon="git-compare" title={t('next.reviewApp.noChanges')} text={view.view.title} />;
+    return <Note icon="git-compare" title={t('next.reviewApp.noChanges')} text={view.view.title} action={out} />;
   return (
     <ReviewApp
       source={source}
       threads={view.view.comments}
       mr={mr}
       agent={agent}
-      actions={<OpenLink url={view.view.url} provider={view.view.provider} />}
+      actions={out}
+      expand={expand}
     />
   );
 };

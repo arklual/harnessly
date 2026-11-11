@@ -139,11 +139,13 @@
   animation: hx-in-up var(--hx-dur-md) var(--hx-ease-out) backwards;
 }
 
-/* A change opened from the picker: Legacy's view of it fills the tab and scrolls there. */
+/* A change in a pane: the review app's viewer fills the tab and scrolls inside. */
 .hx-rp-change {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 /* The tools' note about what waits for a chat. */

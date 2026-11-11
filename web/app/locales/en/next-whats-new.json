@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-11z.reviewInPane.title": "Merge requests in the chat pane use Code review",
+  "next.whatsNew.2026-11-11z.reviewInPane.text": "A merge request or pull request link in a chat opens in the right pane with the same view as Code review: file tree, diff, discussions and replies in your name. In a narrow pane the tree folds and the diff takes one column; «Open in Code review» shows it on the whole screen.",
   "next.whatsNew.2026-11-11y.reviewGithub.title": "Review GitHub pull requests",
   "next.whatsNew.2026-11-11y.reviewGithub.text": "Open a GitHub pull request link in Code review just like a GitLab MR: discussions at the lines, reply, edit, Resolve, a draft review and Send review, approve, mark ready, Analyze and Send to agent. Everything goes to GitHub in your name, through your own GitHub connection in Connections.",
   "next.whatsNew.2026-11-11y.reviewGithubLists.title": "GitHub pull requests on the review start",

@@ -101,6 +101,8 @@ export interface IReviewAppProps {
   edit?: IReviewEdit | null;
   /** «Пройти ревью»: the agent beside goes through the change and its suggestions lie at the lines. */
   agent?: IAgentReviewApi | null;
+  /** In a pane: opens the change in the «Ревью кода» app on the whole screen. */
+  expand?: () => void;
 }
 
 const scopeOf = (source: IReviewSource): string =>
@@ -246,6 +248,7 @@ const ReviewApp = ({
   worktree,
   edit,
   agent,
+  expand,
 }: IReviewAppProps) => {
   const prefs = useReviewPrefs();
   const me = useMe();
@@ -615,6 +618,15 @@ const ReviewApp = ({
                 if (line > 0) onLine(line, LINE_SIDE.after);
                 else toast(t('next.review.pickLine'));
               }}
+            />
+          )}
+          {expand && (
+            <RoundButton
+              icon="maximize-2"
+              label={t('next.reviewApp.openFull')}
+              size="sm"
+              variant="ghost"
+              onClick={expand}
             />
           )}
           <RoundButton

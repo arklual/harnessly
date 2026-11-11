@@ -174,5 +174,6 @@
   "next.reviewApp.ai.formatOne": "Ответь только этим блоком (JSON): why — разбор, replies — варианты ответа.",
   "next.reviewApp.ai.formatAll": "Ответь только этим блоком (JSON): points — {who, why} по участникам, sum — вывод, replies — варианты общего ответа.",
   "next.reviewApp.githubDown": "GitHub не ответил — в списках только GitLab.",
-  "next.reviewApp.githubDenied": "GitHub отказал токену — проверьте подключение GitHub."
+  "next.reviewApp.githubDenied": "GitHub отказал токену — проверьте подключение GitHub.",
+  "next.reviewApp.openFull": "Открыть в «Ревью кода»"
 }
