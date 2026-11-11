@@ -318,7 +318,10 @@ export const routePath = (route: TRoute): string => {
       return '/learn';
     case ROUTE.settings:
       if (route.section && route.connect)
-        return `/settings/${route.section}?${new URLSearchParams({ connect: route.connect })}`.replace(/%3A/gi, ':');
+        return `/settings/${route.section}?${new URLSearchParams({ connect: route.connect })}`.replace(
+          /%3A/gi,
+          ':',
+        );
       return route.section ? `/settings/${route.section}` : '/settings';
     default:
       return '/';

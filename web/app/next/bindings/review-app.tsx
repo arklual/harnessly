@@ -52,8 +52,10 @@ const READING = { gitlab: { k: 'loading' }, github: { k: 'loading' } } as const;
 /** The start's lists as far as they are read: whichever source answers first is shown, the other joins it. */
 const homeFeedOf = (gitlab: TGitlabRead, github: TGithubRead): THomeFeed => {
   const list = github.k === 'done' ? github.list : null;
-  if (gitlab.k === 'done') return { k: 'ready', gitlab: gitlab.app, github: list, waiting: github.k === 'loading' };
-  if (list?.state === 'ready') return { k: 'ready', gitlab: null, github: list, waiting: gitlab.k === 'loading' };
+  if (gitlab.k === 'done')
+    return { k: 'ready', gitlab: gitlab.app, github: list, waiting: github.k === 'loading' };
+  if (list?.state === 'ready')
+    return { k: 'ready', gitlab: null, github: list, waiting: gitlab.k === 'loading' };
   if (gitlab.k === 'failed' && github.k === 'done') return { k: 'failed', text: gitlab.text };
   return { k: 'loading' };
 };

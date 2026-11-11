@@ -77,7 +77,10 @@ export const CreateMr = ({ remote, branch, title: first, onCreated }: ICreateMrP
     }
     const text = refusalText(res.refusal, forgeOfRemote(remote));
     if (res.refusal.k === 'no-personal')
-      toast(text, { tone: 'error', action: { label: t('next.reviewApp.connect'), onClick: () => toConnections() } });
+      toast(text, {
+        tone: 'error',
+        action: { label: t('next.reviewApp.connect'), onClick: () => toConnections() },
+      });
     else toast(text, { tone: 'error' });
   };
   if (!form.mounted)

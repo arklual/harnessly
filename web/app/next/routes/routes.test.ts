@@ -40,10 +40,17 @@ describe('routes', () => {
   });
 
   it('opens Connections on a code host to sign in to, and only Connections', () => {
-    const route = { kind: ROUTE.settings, section: 'connections', connect: 'https://gitlab.example.com' } as const;
+    const route = {
+      kind: ROUTE.settings,
+      section: 'connections',
+      connect: 'https://gitlab.example.com',
+    } as const;
     expect(routePath(route)).toBe('/settings/connections?connect=https:%2F%2Fgitlab.example.com');
     expect(parseRoute(routePath(route))).toEqual(route);
-    expect(parseRoute('/settings/general?connect=https://x.io')).toEqual({ kind: ROUTE.settings, section: 'general' });
+    expect(parseRoute('/settings/general?connect=https://x.io')).toEqual({
+      kind: ROUTE.settings,
+      section: 'general',
+    });
   });
 
   it('reads the installed apps and an app opened as the main thing with the chat beside it', () => {
