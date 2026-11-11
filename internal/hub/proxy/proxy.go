@@ -81,7 +81,8 @@ type Deps struct {
 	VoiceTakes bool
 	// Fleet is the bus of the workspace page's live channel (fleet.go, GET /api/v2/machines/events); nil: there is none.
 	Fleet *events.FleetBus
-	// Switches are the rollout switches (stale.go, the «fleet-stale» switch); nil: all off.
+	// Switches are the rollout switches (stale.go, the «fleet-stale» switch); nil: all off. The owner\'s rule of opening a machine
+	// (machaccess.FeatureOwnWork) is one of them.
 	Switches switches.Gate
 }
 
@@ -161,7 +162,7 @@ func New(d Deps) *Service {
 	if s.log == nil {
 		s.log = slog.Default()
 	}
-	s.acc = &machaccess.Checker{Config: s.cfg, DB: s.db, Authz: s.spaces.Authz, IsAdmin: s.auth.IsInstanceAdmin, Log: s.log}
+	s.acc = &machaccess.Checker{Config: s.cfg, DB: s.db, Authz: s.spaces.Authz, IsAdmin: s.auth.IsInstanceAdmin, Log: s.log, Switches: d.Switches}
 	return s
 }
 

@@ -81,7 +81,7 @@ func (h *Hub) peerMayOpen(ctx context.Context, userID string, to store.Machine) 
 		}
 		return false
 	}
-	return acc.Check(ctx, userID, to) == nil
+	return acc.Reach(ctx, userID, to) == nil
 }
 
 // peerSpaces is the spaces a machine of space may reach: its own, and the other spaces of its organization.
