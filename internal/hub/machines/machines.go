@@ -24,6 +24,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
 	"github.com/ly-solutions/harnessly/internal/hub/spaces"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/hub/tenant"
 	"github.com/ly-solutions/harnessly/internal/hub/ticket"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 )
@@ -182,9 +183,10 @@ func New(d Deps) *Service {
 // Mount registers the endpoints. The ones under a space go on the spaces router (see spaces.Service.Mount).
 func (s *Service) Mount(mux *http.ServeMux) {
 	sub := s.spaces.Sub()
-	sub.Handle("GET /api/spaces/{spaceId}/machines", s.auth.Require(s.list))
-	sub.Handle("POST /api/spaces/{spaceId}/machines/codes", s.auth.Require(s.createCode))
-	sub.Handle("POST /api/spaces/{spaceId}/machines/local", s.auth.Require(s.claimLocal))
+	g := tenant.Guard{Auth: s.auth, Spaces: s.spaces}
+	sub.Handle("GET /api/spaces/{spaceId}/machines", g.Space(tenant.Member, s.list))
+	sub.Handle("POST /api/spaces/{spaceId}/machines/codes", g.Space(tenant.Owner, s.createCode))
+	sub.Handle("POST /api/spaces/{spaceId}/machines/local", g.Space(tenant.Owner, s.claimLocal))
 
 	mux.Handle("GET /api/machines/{machineId}", s.auth.Require(s.get))
 	mux.Handle("PATCH /api/machines/{machineId}", s.auth.Require(s.rename))
@@ -417,12 +419,10 @@ func (s *Service) PublishLogin(m store.Machine, login json.RawMessage) {
 	s.events.PublishMachine(m.SpaceID, m.ID, "login", map[string]any{"machineId": m.ID, "login": login}, true)
 }
 
-func (s *Service) list(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+func (s *Service) list(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
+	p := t.Person
 	ctx := r.Context()
-	spaceID := r.PathValue("spaceId")
-	if _, err := s.spaces.Access(ctx, p.User.ID, spaceID); err != nil {
-		return err
-	}
+	spaceID := t.SpaceID
 	ms, err := s.db.S().MachinesBySpace(ctx, spaceID)
 	if err != nil {
 		return err

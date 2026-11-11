@@ -21,6 +21,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/mail"
 	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/hub/tenant"
 )
 
 const (
@@ -102,18 +103,19 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("POST /api/spaces", s.auth.Require(s.create))
 	mux.Handle("/api/spaces/", http.HandlerFunc(s.route))
 
-	s.sub.Handle("GET /api/spaces/{spaceId}", s.auth.Require(s.get))
-	s.sub.Handle("PATCH /api/spaces/{spaceId}", s.auth.Require(s.patch))
+	g := tenant.Guard{Auth: s.auth, Spaces: s}
+	s.sub.Handle("GET /api/spaces/{spaceId}", g.Space(tenant.Member, s.get))
+	s.sub.Handle("PATCH /api/spaces/{spaceId}", g.Space(tenant.Owner, s.patch))
 	s.sub.Handle("POST /api/spaces/{spaceId}/delete", s.auth.Require(s.deleteSpace))
-	s.sub.Handle("GET /api/spaces/{spaceId}/members", s.auth.Require(s.members))
-	s.sub.Handle("PATCH /api/spaces/{spaceId}/members/{userId}", s.auth.Require(s.setRole))
-	s.sub.Handle("DELETE /api/spaces/{spaceId}/members/{userId}", s.auth.Require(s.removeMember))
-	s.sub.Handle("GET /api/spaces/{spaceId}/events", s.auth.Require(s.stream))
+	s.sub.Handle("GET /api/spaces/{spaceId}/members", g.Space(tenant.Member, s.members))
+	s.sub.Handle("PATCH /api/spaces/{spaceId}/members/{userId}", g.Space(tenant.Owner, s.setRole))
+	s.sub.Handle("DELETE /api/spaces/{spaceId}/members/{userId}", g.Space(tenant.Member, s.removeMember))
+	s.sub.Handle("GET /api/spaces/{spaceId}/events", g.Space(tenant.Member, s.stream))
 
-	s.sub.Handle("POST /api/spaces/{spaceId}/invites", s.auth.Require(s.inviteByEmail))
-	s.sub.Handle("POST /api/spaces/{spaceId}/invites/link", s.auth.Require(s.inviteByLink))
-	s.sub.Handle("GET /api/spaces/{spaceId}/invites", s.auth.Require(s.listInvites))
-	s.sub.Handle("DELETE /api/spaces/{spaceId}/invites/{inviteId}", s.auth.Require(s.revokeInvite))
+	s.sub.Handle("POST /api/spaces/{spaceId}/invites", g.Space(tenant.Owner, s.inviteByEmail))
+	s.sub.Handle("POST /api/spaces/{spaceId}/invites/link", g.Space(tenant.Owner, s.inviteByLink))
+	s.sub.Handle("GET /api/spaces/{spaceId}/invites", g.Space(tenant.Owner, s.listInvites))
+	s.sub.Handle("DELETE /api/spaces/{spaceId}/invites/{inviteId}", g.Space(tenant.Owner, s.revokeInvite))
 	mux.Handle("GET /api/invites/{token}", httpx.Handler(s.peekInvite))
 	mux.Handle("POST /api/invites/{token}/accept", s.auth.Require(s.acceptInvite))
 }
@@ -286,13 +288,9 @@ func (s *Service) spaceBySlug(w http.ResponseWriter, r *http.Request, p *auth.Pr
 	return nil
 }
 
-func (s *Service) get(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	ctx := r.Context()
-	role, err := s.Access(ctx, p.User.ID, r.PathValue("spaceId"))
-	if err != nil {
-		return err
-	}
-	sp, err := s.db.S().SpaceByID(ctx, r.PathValue("spaceId"))
+func (s *Service) get(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
+	ctx, role := r.Context(), t.Role
+	sp, err := s.db.S().SpaceByID(ctx, t.SpaceID)
 	if err != nil {
 		return err
 	}
@@ -300,7 +298,7 @@ func (s *Service) get(w http.ResponseWriter, r *http.Request, p *auth.Principal)
 	return nil
 }
 
-func (s *Service) patch(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+func (s *Service) patch(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
 	var req struct {
 		Name           *string
 		OnboardingStep *string
@@ -309,10 +307,7 @@ func (s *Service) patch(w http.ResponseWriter, r *http.Request, p *auth.Principa
 		return err
 	}
 	ctx := r.Context()
-	id := r.PathValue("spaceId")
-	if err := s.Owner(ctx, p.User.ID, id); err != nil {
-		return err
-	}
+	id := t.SpaceID
 	st := s.db.S()
 	sp, err := st.SpaceByID(ctx, id)
 	if err != nil {
@@ -351,12 +346,8 @@ func memberView(m store.Member) MemberView {
 	return MemberView{UserID: m.UserID, Email: m.Email, Name: m.Name, Role: m.Role, JoinedAt: httpx.Time(m.JoinedAt)}
 }
 
-func (s *Service) members(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	ctx := r.Context()
-	id := r.PathValue("spaceId")
-	if _, err := s.Access(ctx, p.User.ID, id); err != nil {
-		return err
-	}
+func (s *Service) members(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
+	ctx, id := r.Context(), t.SpaceID
 	ms, err := s.db.S().Members(ctx, id)
 	if err != nil {
 		return err
@@ -400,7 +391,8 @@ func (s *Service) journal(ctx context.Context, st store.Store, spaceID, actor, a
 
 var errLastOwner = httpx.Conflict("last_owner", "В пространстве должен остаться хотя бы один владелец")
 
-func (s *Service) setRole(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+func (s *Service) setRole(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
+	p := t.Person
 	var req struct{ Role string }
 	if err := httpx.Decode(r, &req); err != nil {
 		return err
@@ -409,10 +401,7 @@ func (s *Service) setRole(w http.ResponseWriter, r *http.Request, p *auth.Princi
 		return httpx.Invalid("role", "Роль — владелец или участник")
 	}
 	ctx := r.Context()
-	spaceID, userID := r.PathValue("spaceId"), r.PathValue("userId")
-	if err := s.Owner(ctx, p.User.ID, spaceID); err != nil {
-		return err
-	}
+	spaceID, userID := t.SpaceID, r.PathValue("userId")
 	var m store.Member
 	err := s.db.Tx(ctx, func(st store.Store) error {
 		if err := lockMembers(ctx, st, spaceID); err != nil {
@@ -455,18 +444,14 @@ func (s *Service) setRole(w http.ResponseWriter, r *http.Request, p *auth.Princi
 	return nil
 }
 
-func (s *Service) removeMember(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	ctx := r.Context()
-	spaceID, userID := r.PathValue("spaceId"), r.PathValue("userId")
-	role, err := s.Access(ctx, p.User.ID, spaceID)
-	if err != nil {
-		return err
-	}
-	if userID != p.User.ID && role != store.RoleOwner {
+func (s *Service) removeMember(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
+	ctx, p := r.Context(), t.Person
+	spaceID, userID := t.SpaceID, r.PathValue("userId")
+	if userID != p.User.ID && t.Role != store.RoleOwner {
 		return httpx.New(http.StatusForbidden, "forbidden", "Это может только владелец пространства")
 	}
 	var machines []store.Machine
-	err = s.db.Tx(ctx, func(st store.Store) error {
+	err := s.db.Tx(ctx, func(st store.Store) error {
 		if err := lockMembers(ctx, st, spaceID); err != nil {
 			return err
 		}
@@ -514,14 +499,8 @@ func (s *Service) removeMember(w http.ResponseWriter, r *http.Request, p *auth.P
 	return nil
 }
 
-func (s *Service) stream(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
-	ctx := r.Context()
-	id := r.PathValue("spaceId")
-	role, err := s.Access(ctx, p.User.ID, id)
-	if err != nil {
-		return err
-	}
-	sub := s.events.Subscribe(id, p.User.ID, role == store.RoleOwner)
+func (s *Service) stream(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
+	sub := s.events.Subscribe(t.SpaceID, t.Person.User.ID, t.Role == store.RoleOwner)
 	if sub == nil {
 		return httpx.New(http.StatusServiceUnavailable, "unavailable", "Сервер перезапускается")
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/httpx"
 	"github.com/ly-solutions/harnessly/internal/hub/ratelimit"
 	"github.com/ly-solutions/harnessly/internal/hub/store"
+	"github.com/ly-solutions/harnessly/internal/hub/tenant"
 )
 
 const (
@@ -54,7 +55,8 @@ func newToken() string { return store.RandomBase32(16) }
 
 func (s *Service) inviteURL(token string) string { return s.cfg.PublicURL + "/invite/" + token }
 
-func (s *Service) inviteByEmail(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+func (s *Service) inviteByEmail(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
+	p := t.Person
 	var req struct {
 		Emails []string
 		Role   string
@@ -92,10 +94,7 @@ func (s *Service) inviteByEmail(w http.ResponseWriter, r *http.Request, p *auth.
 		}
 	}
 	ctx := r.Context()
-	spaceID := r.PathValue("spaceId")
-	if err := s.Owner(ctx, p.User.ID, spaceID); err != nil {
-		return err
-	}
+	spaceID := t.SpaceID
 	if err := s.checkTeam(ctx, spaceID, req.TeamID); err != nil {
 		return err
 	}
@@ -189,7 +188,8 @@ func (s *Service) inviteByEmail(w http.ResponseWriter, r *http.Request, p *auth.
 	return nil
 }
 
-func (s *Service) inviteByLink(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+func (s *Service) inviteByLink(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
+	p := t.Person
 	var req struct {
 		MaxUses *int
 		Days    *int
@@ -212,10 +212,7 @@ func (s *Service) inviteByLink(w http.ResponseWriter, r *http.Request, p *auth.P
 		days = *req.Days
 	}
 	ctx := r.Context()
-	spaceID := r.PathValue("spaceId")
-	if err := s.Owner(ctx, p.User.ID, spaceID); err != nil {
-		return err
-	}
+	spaceID := t.SpaceID
 	if err := s.checkTeam(ctx, spaceID, req.TeamID); err != nil {
 		return err
 	}
@@ -309,12 +306,9 @@ func (s *Service) forgetURL(id string) {
 	delete(s.linkURLs, id)
 }
 
-func (s *Service) listInvites(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+func (s *Service) listInvites(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
 	ctx := r.Context()
-	spaceID := r.PathValue("spaceId")
-	if err := s.Owner(ctx, p.User.ID, spaceID); err != nil {
-		return err
-	}
+	spaceID := t.SpaceID
 	ivs, err := s.db.S().ActiveInvites(ctx, spaceID, s.now())
 	if err != nil {
 		return err
@@ -327,12 +321,10 @@ func (s *Service) listInvites(w http.ResponseWriter, r *http.Request, p *auth.Pr
 	return nil
 }
 
-func (s *Service) revokeInvite(w http.ResponseWriter, r *http.Request, p *auth.Principal) error {
+func (s *Service) revokeInvite(w http.ResponseWriter, r *http.Request, t *tenant.Ctx) error {
+	p := t.Person
 	ctx := r.Context()
-	spaceID, id := r.PathValue("spaceId"), r.PathValue("inviteId")
-	if err := s.Owner(ctx, p.User.ID, spaceID); err != nil {
-		return err
-	}
+	spaceID, id := t.SpaceID, r.PathValue("inviteId")
 	ok, err := s.db.S().RevokeInvite(ctx, spaceID, id, s.now().UTC())
 	if err != nil {
 		return err

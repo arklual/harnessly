@@ -12,7 +12,8 @@ import (
 	"testing"
 )
 
-// registered reads the hub's source and returns every route it registers on a router, as "<dir> <pattern>".
+// registered reads the hub's source and returns every route it registers on a router, as "<dir> <pattern>", and
+// whether the handler is made by a Guard (its Space method called with a tenant level).
 func registered(t *testing.T) map[string]bool {
 	t.Helper()
 	root := filepath.Join("..", "..", "..")
@@ -44,7 +45,7 @@ func registered(t *testing.T) map[string]bool {
 					return true
 				}
 				if p, ok := pattern(call.Args[0]); ok {
-					found[filepath.ToSlash(rel)+" "+p] = true
+					found[filepath.ToSlash(rel)+" "+p] = viaGuard(call.Args[1])
 				}
 				return true
 			})
@@ -86,6 +87,24 @@ func pattern(e ast.Expr) (string, bool) {
 	return "", false
 }
 
+// viaGuard says whether a handler is written as <guard>.Space(tenant.<Level>, h).
+func viaGuard(e ast.Expr) bool {
+	call, ok := e.(*ast.CallExpr)
+	if !ok || len(call.Args) != 2 {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "Space" {
+		return false
+	}
+	lvl, ok := call.Args[0].(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, ok := lvl.X.(*ast.Ident)
+	return ok && pkg.Name == "tenant" && (lvl.Sel.Name == "Member" || lvl.Sel.Name == "Owner")
+}
+
 // tenantParams are the path wildcards that carry a tenant's id, with the source a route that has one must name.
 var tenantParams = map[string]Source{
 	"{spaceId}": Space, "{org}": Org, "{orgId}": Org, "{machineId}": Machine,
@@ -100,7 +119,7 @@ func TestEveryRouteIsInTheInventory(t *testing.T) {
 		"internal/hub/machines GET /api/machines/{machineId}",
 		"internal/hub/docs GET <p>/{slug}",
 	} {
-		if !reg[known] {
+		if _, ok := reg[known]; !ok {
 			t.Fatalf("the reader of the source did not find %q", known)
 		}
 	}
@@ -119,7 +138,7 @@ func TestEveryRouteIsInTheInventory(t *testing.T) {
 		}
 	}
 	for k := range listed {
-		if !reg[k] {
+		if _, ok := reg[k]; !ok {
 			stale = append(stale, k)
 		}
 	}
@@ -180,6 +199,28 @@ func TestPatternOfTheSource(t *testing.T) {
 	if e, _ := parser.ParseExpr(`f(x)`); e != nil {
 		if _, ok := pattern(e); ok {
 			t.Error("a call was read as a pattern")
+		}
+	}
+}
+
+// A route with a space id in its path that checks someone goes through Guard, or the inventory says why not yet; and the
+// inventory names Guard exactly for the routes that are behind it.
+func TestSpaceRoutesAreBehindTheGuard(t *testing.T) {
+	reg := registered(t)
+	for _, r := range Routes {
+		key := r.Pkg + " " + r.Pattern
+		via, ok := reg[key]
+		if !ok {
+			continue // TestEveryRouteIsInTheInventory reports it
+		}
+		if names := strings.HasPrefix(r.Check, "tenant.Guard"); names != via {
+			t.Errorf("%s: the inventory says behind Guard %v, the source %v", key, names, via)
+		}
+		if strings.Contains(r.Pattern, "{"+SpaceParam+"}") && r.Check != "" && !via && r.Later == "" {
+			t.Errorf("%s: put the route behind tenant.Guard, or say in Later why it checks by hand", key)
+		}
+		if via && r.Later != "" {
+			t.Errorf("%s: behind Guard already, drop Later", key)
 		}
 	}
 }
