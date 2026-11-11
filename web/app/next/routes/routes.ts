@@ -19,6 +19,7 @@ export const ROUTE = {
   apps: 'apps',
   app: 'app',
   appAbout: 'appAbout',
+  review: 'review',
   help: 'help',
   learn: 'learn',
   settings: 'settings',
@@ -90,6 +91,11 @@ export type TRoute =
   /** The page about an app, installed or not: `/apps/:id/about`. */
   | { kind: typeof ROUTE.appAbout; id: string }
   /**
+   * The built-in «Ревью кода»: `/review` its start (the merge requests), `?url=` a merge request or commit opened,
+   * `?chat=` the chat beside it — alone, the work of that chat is what is reviewed; `?wt=` the worktree of that work.
+   */
+  | { kind: typeof ROUTE.review; url?: string; chat?: string; wt?: string }
+  /**
    * The documentation: `/help` (its first page), `/help/:section` (the section's first page) and `/help/:section/:page`,
    * `#anchor` a heading of it. An older `/help/:page` of the apps guide comes as a section the page resolves.
    */
@@ -114,6 +120,7 @@ const STATS_RE = /^\/stats\/?$/;
 const EFFICIENCY_RE = /^\/efficiency\/?$/;
 const TASKS_RE = /^\/tasks\/?$/;
 const APPS_RE = /^\/apps\/?$/;
+const REVIEW_RE = /^\/review\/?$/;
 const APP_ABOUT_RE = /^\/apps\/([a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39})\/about\/?$/;
 const APP_RE = /^\/apps\/([a-z0-9][a-z0-9-]{0,39}\.[a-z0-9][a-z0-9-]{0,39})\/?$/;
 const HELP_RE = /^\/help(?:\/([a-z0-9][a-z0-9-]{0,62})(?:\/([a-z0-9][a-z0-9-]{0,62}))?)?\/?$/;
@@ -168,6 +175,17 @@ export const parseRoute = (path: string): TRoute => {
   if (EFFICIENCY_RE.test(pathname)) return { kind: ROUTE.efficiency };
   if (TASKS_RE.test(pathname)) return { kind: ROUTE.tasks };
   if (APPS_RE.test(pathname)) return { kind: ROUTE.apps };
+  if (REVIEW_RE.test(pathname)) {
+    const url = queryParam(path, 'url');
+    const chat = queryParam(path, 'chat');
+    const wt = queryParam(path, 'wt');
+    return {
+      kind: ROUTE.review,
+      ...(url ? { url } : {}),
+      ...(chat ? { chat } : {}),
+      ...(wt ? { wt } : {}),
+    };
+  }
   if (LEARN_RE.test(pathname)) return { kind: ROUTE.learn };
   const about = APP_ABOUT_RE.exec(pathname);
   if (about?.[1]) return { kind: ROUTE.appAbout, id: about[1] };
@@ -277,6 +295,13 @@ export const routePath = (route: TRoute): string => {
       return '/apps';
     case ROUTE.appAbout:
       return `/apps/${route.id}/about`;
+    case ROUTE.review: {
+      const query = new URLSearchParams();
+      if (route.url) query.set('url', route.url);
+      if (route.chat) query.set('chat', route.chat);
+      if (route.wt) query.set('wt', route.wt);
+      return query.size > 0 ? `/review?${query}`.replace(/%3A/gi, ':') : '/review';
+    }
     case ROUTE.app:
       return route.chat
         ? `/apps/${route.id}?${new URLSearchParams({ chat: route.chat })}`.replace(/%3A/gi, ':')
@@ -330,6 +355,8 @@ export const placeKeyOf = (path: string): string => {
       return `app:${route.id}`;
     case ROUTE.appAbout:
       return `about:${route.id}`;
+    case ROUTE.review:
+      return `review:${route.url ?? ''}+${route.chat ?? ''}`;
     case ROUTE.home: {
       const pathname = plainPathname(path);
       return pathname === '/' ? 'home' : pathname;

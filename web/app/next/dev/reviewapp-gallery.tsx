@@ -1,0 +1,281 @@
+// The «Ревью кода» app on made-up data, for the eye and for screenshots: ?dev=reviewapp, &view=home|mr|heavy|nogitlab|
+// loading|offline, &place=left|island|float (where the chat stands by an open change), &theme=light|dark, &lang=en|ru.
+// Never part of a production path.
+import '@/next/styles/order';
+import './apps-gallery.css';
+
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from '@/platform/router';
+import { pinLocale } from '@/next/i18n';
+import { PortalContext } from '@/next/ui/portal';
+import AppMain from '@/next/features/app-main/app-main';
+import { PLACEMENTS, type TPlacement } from '@/next/features/app-main/placement';
+import ReviewApp from '@/next/features/review/app/review-app';
+import ReviewHome, { type THomeFeed } from '@/next/features/review/app/review-home';
+import { filesFromPatch } from '@/next/features/review/patch';
+import type { IReviewSource, IReviewThread } from '@/next/features/review/model';
+import type { AppFeed, AppRow } from '@/next/protocol/v2';
+import { Note } from '@/next/features/apps/list';
+import { t } from '@/next/i18n';
+
+const NOW = Date.now();
+const HOUR = 3_600_000;
+
+const row = (over: Partial<AppRow> & Pick<AppRow, 'id' | 'title'>): AppRow => ({
+  key: over.id,
+  url: `https://gitlab.example.com/core/app/-/merge_requests/${over.id.slice(1)}`,
+  state: 'opened',
+  flag: null,
+  tone: null,
+  project: 'app',
+  person: null,
+  target: 'main',
+  createdAt: NOW - 30 * HOUR,
+  updatedAt: NOW - HOUR,
+  closedAt: null,
+  author: 'Рома Ершов',
+  assignees: [],
+  reviewers: [],
+  me: [],
+  labels: [],
+  priority: null,
+  kind: null,
+  parent: null,
+  progress: null,
+  children: [],
+  mr: {
+    source: 'feature',
+    draft: false,
+    conflicts: false,
+    needsRebase: false,
+    ready: false,
+    unresolved: false,
+    comments: 0,
+    pipeline: 'success',
+    approvals: null,
+  },
+  ...over,
+});
+
+const GITLAB: AppFeed = {
+  id: 'gitlab',
+  state: 'ready',
+  reason: null,
+  host: 'gitlab.example.com',
+  me: 'sergey',
+  sections: [
+    {
+      id: 'mrs',
+      rows: [
+        row({
+          id: '!318',
+          title: 'Изменения: работа чата и подчатов во вкладке',
+          me: ['reviewer'],
+          flag: 'review',
+          tone: 'accent',
+          updatedAt: NOW - HOUR / 1.5,
+        }),
+        row({
+          id: '!311',
+          title: 'Сейф: личные секреты в OpenBao',
+          author: 'Кирилл Нек',
+          me: ['reviewer'],
+          flag: 'review',
+          updatedAt: NOW - 26 * HOUR,
+        }),
+        row({ id: '!412', title: 'Кэш prerender и параллельная сборка витрины', me: ['author'] }),
+        row({ id: '!57', title: 'Прокси кэша', project: 'build-cache', me: ['author'] }),
+      ],
+    },
+  ],
+} as unknown as AppFeed;
+
+const PATCH = `diff --git a/runtime/changes/registry_test.go b/runtime/changes/registry_test.go
+new file mode 100644
+--- /dev/null
++++ b/runtime/changes/registry_test.go
+@@ -0,0 +1,8 @@
++package changes
++
++import "testing"
++
++func TestForChatIncludesChildren(t *testing.T) {
++	r := NewRegistry()
++	r.Record(Work{ChatID: "parent", Repo: "app", Branch: "main"})
++}
+diff --git a/runtime/changes/registry.go b/runtime/changes/registry.go
+--- a/runtime/changes/registry.go
++++ b/runtime/changes/registry.go
+@@ -40,7 +40,12 @@ func (r *Registry) ForChat(id string) []Work {
+ 	r.mu.Lock()
+ 	defer r.mu.Unlock()
+ 	out := r.byChat[id]
+-	return out
++	for _, kid := range r.children[id] {
++		out = append(out, r.byChat[kid]...)
++	}
++	sort.Slice(out, func(i, j int) bool { return out[i].At > out[j].At })
++	return out
+ }
+diff --git a/web/app/components/changes-tab.tsx b/web/app/components/changes-tab.tsx
+--- a/web/app/components/changes-tab.tsx
++++ b/web/app/components/changes-tab.tsx
+@@ -5,6 +5,7 @@ export const ChangesTab = () => {
+   const work = useWork();
+-  if (!work) return <Empty />;
++  if (work === undefined) return <Skeleton />;
++  if (work === null) return <Empty />;
+   return <WorkView work={work} />;
+ }
+diff --git a/web/pnpm-lock.yaml b/web/pnpm-lock.yaml
+--- a/web/pnpm-lock.yaml
++++ b/web/pnpm-lock.yaml
+@@ -1,3 +1,3 @@
+ lockfileVersion: '9.0'
+-  version: 1.0.0
++  version: 1.0.1
+`;
+
+const heavyPatch = (): string => {
+  const lines = Array.from({ length: 6000 }, (_, i) => `+const line${i} = ${i};`).join('\n');
+  return `diff --git a/web/app/surface.gen.ts b/web/app/surface.gen.ts\nnew file mode 100644\n--- /dev/null\n+++ b/web/app/surface.gen.ts\n@@ -0,0 +1,6000 @@\n${lines}\n`;
+};
+
+const source = (patch: string): IReviewSource => ({
+  key: patch.length.toString(),
+  files: filesFromPatch(patch),
+  truncated: false,
+  meta: {
+    kind: 'mr',
+    provider: 'gitlab',
+    url: 'https://gitlab.example.com/core/app/-/merge_requests/318',
+    project: 'core/app',
+    ref: '!318',
+    title: 'Изменения: работа чата и подчатов во вкладке (HRN-1145)',
+    author: 'Рома Ершов',
+    sourceBranch: 'agent/hrn-720',
+    targetBranch: 'main',
+    state: 'opened',
+    draft: false,
+    pipeline: { status: 'failed', url: null, failedJobUrl: null },
+    approvedBy: [],
+    approvalsLeft: 1,
+    reviewers: ['Сергей'],
+    labels: ['runtime'],
+    commits: [
+      { sha: 'a1b2c3d4e5f6', title: 'feat: registry walks children', author: 'Рома', at: null },
+      { sha: 'b2c3d4e5f6a7', title: 'test: children of children', author: 'Рома', at: null },
+    ],
+    behind: 3,
+    conflicts: false,
+  },
+});
+
+const THREADS: IReviewThread[] = [
+  {
+    id: '1',
+    resolved: false,
+    path: 'runtime/changes/registry.go',
+    line: 44,
+    outdated: false,
+    notes: [
+      {
+        author: 'Кирилл Нек',
+        at: null,
+        body: 'Подчаты второго уровня сюда не попадут — обходим только прямых детей.',
+      },
+      { author: 'Рома Ершов', at: null, body: 'Да, поправлю рекурсией.' },
+    ],
+  },
+  {
+    id: '2',
+    resolved: true,
+    path: null,
+    line: null,
+    outdated: false,
+    notes: [{ author: 'Кирилл Нек', at: null, body: 'Пайплайн упал на старом моке, не из-за этого MR.' }],
+  },
+];
+
+const first = (v: string | string[] | undefined): string | undefined => (Array.isArray(v) ? v[0] : v);
+
+const ReviewAppGallery = () => {
+  const { query: params } = useRouter();
+  const dark = params.theme === 'dark';
+  pinLocale(params.lang === 'en' ? 'en' : 'ru');
+  const view = first(params.view) ?? 'home';
+  const [placement, setPlacement] = useState<TPlacement>(
+    PLACEMENTS.find((p) => p === first(params.place)) ?? 'island',
+  );
+  const portal = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.theme = dark ? 'dark' : 'light';
+    root.classList.toggle('dark', dark);
+    root.style.colorScheme = dark ? 'dark' : 'light';
+  }, [dark]);
+
+  const homeFeed = ((): THomeFeed => {
+    if (view === 'loading') return { k: 'loading' };
+    if (view === 'offline') return { k: 'failed', text: t('next.reviewApp.offlineText') };
+    if (view === 'nogitlab') return { k: 'ready', gitlab: null };
+    return { k: 'ready', gitlab: GITLAB };
+  })();
+  const home = view === 'home' || view === 'loading' || view === 'offline' || view === 'nogitlab';
+
+  const stage =
+    view === 'machineoff' ? (
+      <Note
+        icon="wifi-off"
+        title={t('next.reviewApp.machineOff')}
+        text={t('next.reviewApp.machineOffText')}
+      />
+    ) : (
+      <ReviewApp
+        source={source(view === 'heavy' ? heavyPatch() + PATCH : PATCH)}
+        threads={THREADS}
+        actions={
+          <a className="hx-rvapp__out" href="https://gitlab.example.com">
+            GitLab <span aria-hidden="true">↗</span>
+          </a>
+        }
+      />
+    );
+
+  return (
+    <PortalContext value={portal}>
+      <div className="hx-root hx-gallery-apps">
+        <main className="hx-main">
+          {home ? (
+            <ReviewHome
+              feed={homeFeed}
+              now={NOW}
+              onOpen={() => {}}
+              onRetry={() => {}}
+              onConnect={() => {}}
+              onOpenDrawer={() => {}}
+            />
+          ) : (
+            <AppMain
+              title={t('next.reviewApp.title')}
+              icon="git-pull-request"
+              chatTitle="Посмотри !318 Ромы"
+              placement={placement}
+              float={null}
+              onPlacement={setPlacement}
+              onFloat={() => {}}
+              menu={[]}
+              stage={stage}
+              chat={<p className="hx-rvhome__empty">Посмотрел все 8 файлов и сверил с HRN-1145.</p>}
+              island={<p className="hx-rvhome__empty">Спросить про этот MR</p>}
+              inspector={null}
+            />
+          )}
+        </main>
+        <div ref={portal} className="hx-portal" />
+      </div>
+    </PortalContext>
+  );
+};
+
+export default ReviewAppGallery;

@@ -72,6 +72,7 @@ import '@/next/styles/review.css';
 import '@/next/styles/review-picker.css';
 import '@/next/styles/apps.css';
 import '@/next/styles/app-main.css';
+import '@/next/styles/review-app.css';
 import '@/next/styles/app-tile.css';
 import '@/next/styles/app-page.css';
 import '@/next/styles/app-catalog.css';

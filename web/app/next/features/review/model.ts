@@ -106,3 +106,15 @@ export interface IReviewSource {
   /** An address of one line to copy: a link to the forge, or `path:line` for local work. */
   lineLink?: (file: IReviewFile, line: number, side: TLineSide) => string;
 }
+
+/** A discussion of a merge request: a comment on a line or on the whole change, with its replies. */
+export interface IReviewThread {
+  id: string;
+  /** null for what cannot be resolved. */
+  resolved: boolean | null;
+  path: string | null;
+  line: number | null;
+  /** The line is no longer in the diff. */
+  outdated: boolean;
+  notes: { author: string | null; at: string | null; body: string }[];
+}

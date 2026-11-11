@@ -7,6 +7,7 @@ import {
   GitBranch,
   GitCommitHorizontal,
   GitCompareArrows,
+  GitPullRequest,
   Loader2,
   RefreshCw,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ import {
   type IWorkEntry,
 } from '@/lib/chat-work';
 import { parseMultiFileDiff } from '@/lib/parse-git-diff';
+import { goTo, ROUTE } from '@/next/routes/routes';
 import { cn } from '@/lib/utils';
 import type { IDiffCommenting } from '@/components/agents/diff-comment-layer';
 import { addDiffComment } from '@/lib/hl-diff-comments-store';
@@ -602,6 +604,15 @@ const WorkView = ({
     <div className="tw-changes">
       <div className="tw-inspector-summary">
         <span>{t('inspector.changesTab.workHead')}</span>
+        <button
+          type="button"
+          className="tw-icon-button"
+          aria-label={t('inspector.changesTab.openReview')}
+          title={t('inspector.changesTab.openReview')}
+          onClick={() => goTo({ kind: ROUTE.review, chat: conversationId })}
+        >
+          <GitPullRequest />
+        </button>
         <button
           type="button"
           className="tw-icon-button"

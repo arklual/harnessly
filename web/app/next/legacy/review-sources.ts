@@ -2,7 +2,8 @@
 // (`/api/platform/change-view`), and the local work of a chat — a repository's uncommitted diff or one commit
 // (`/api/platform/changes`). Both list the files from the patch at once and read a file's two versions only when it is
 // opened.
-import { appFetch } from '@/lib/app-path';
+import { appFetch, scopedAppPath } from '@/lib/app-path';
+import type { IChangeSet, IWorkEntry } from '@/lib/chat-work';
 import type { IChangeView } from '@/lib/hl-gitlab-ref';
 import {
   FILE_STATUS,
@@ -32,9 +33,11 @@ export const fileQuery = (file: IReviewFile): Record<string, string> => {
   return query;
 };
 
-const readSides = async (address: string): Promise<IFileContent | null> => {
+const readSides = async (address: string, machineId?: string): Promise<IFileContent | null> => {
   try {
-    const response = await appFetch(address);
+    const response = await (machineId
+      ? fetch(scopedAppPath(address, machineId), { credentials: 'same-origin' })
+      : appFetch(address));
     if (!response.ok) return null;
     const sides = (await response.json()) as ISidesAnswer;
     if (sides.truncated || sides.binary) return null;
@@ -135,6 +138,8 @@ export interface ILocalDiffInput {
   title?: string;
   /** The chat's commits in this repository, listed in the header of uncommitted work. */
   commits?: IReviewCommit[];
+  /** The machine the repository is on; absent for this page's own machine. */
+  machineId?: string;
 }
 
 /** A repository's uncommitted work, or one commit of it, on this machine. */
@@ -150,7 +155,7 @@ export const localDiffSource = (input: ILocalDiffInput): IReviewSource => {
     files,
     truncated: input.truncated,
     loadContent: (file: IReviewFile) =>
-      readSides(`/api/platform/changes?${new URLSearchParams(query(file))}`),
+      readSides(`/api/platform/changes?${new URLSearchParams(query(file))}`, input.machineId),
     lineLink: (file: IReviewFile, line: number, side: TLineSide) =>
       `${input.root}/${side === LINE_SIDE.before ? file.oldPath : file.path}:${line}`,
   };
@@ -178,6 +183,45 @@ export const localDiffSource = (input: ILocalDiffInput): IReviewSource => {
       base: 'HEAD',
       commits: input.commits ?? [],
       uncommitted: files.length > 0,
+    },
+  };
+};
+
+/**
+ * One worktree of a chat's work, as «Changes» reads it: from its machine (uncommitted work and the chat's commits, both
+ * versions of a file on demand), or a pushed branch from its code host (the patch alone).
+ */
+export const changeSetSource = (set: IChangeSet, entry: IWorkEntry): IReviewSource => {
+  const name = entry.repo.replace(/\/+$/, '').split('/').at(-1) ?? entry.repo;
+  const commits: IReviewCommit[] = set.commits.map((c) => ({
+    sha: c.sha,
+    title: c.subject,
+    author: c.author || null,
+    at: c.date ? new Date(c.date).toISOString() : null,
+  }));
+  if (set.source === 'machine')
+    return localDiffSource({
+      root: entry.worktree,
+      name,
+      branch: set.branch,
+      diff: set.diff,
+      truncated: set.truncated,
+      commits,
+      machineId: entry.machineId,
+    });
+  const files = filesFromPatch(set.diff);
+  return {
+    key: `${entry.worktree}\0remote\0${set.head ?? ''}`,
+    files,
+    truncated: set.truncated,
+    meta: {
+      kind: 'local',
+      repo: name,
+      root: entry.worktree,
+      branch: set.branch,
+      base: set.base,
+      commits,
+      uncommitted: false,
     },
   };
 };

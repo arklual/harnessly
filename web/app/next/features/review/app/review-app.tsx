@@ -1,0 +1,465 @@
+// An open change in the «Ревью кода» app (board «Главная — приложение «Ревью кода»»): a thin bar over the diff — the
+// file's path, ‹ › to the files around it, «Просмотрено», «Вид» — the diff in the whole height under it, and at its foot
+// «Отметить просмотренным и дальше». On the right, the «Ревью» panel: what the change is, how much of it is viewed, its
+// files and its discussions. The files are walked tests first and lock files last (order.ts). On a narrow screen the
+// panel slides over the diff and is called by the bar's button.
+import { Menu } from '@base-ui/react/menu';
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
+import { DIFF_LAYOUT } from '@/next/features/pane/editor/diff-view';
+import { autoExpandTree } from '@/next/features/review/limits';
+import {
+  FILE_STATUS,
+  LINE_SIDE,
+  type IReviewFile,
+  type IReviewSource,
+  type IReviewThread,
+  type TLineSide,
+} from '@/next/features/review/model';
+import { NAV_DIR } from '@/next/features/review/navigation';
+import { neighbour, nextUnviewed, reviewOrder } from '@/next/features/review/app/order';
+import { setReviewPrefs, useReviewPrefs } from '@/next/features/review/prefs';
+import ReviewDiff from '@/next/features/review/review-diff';
+import ReviewHeader from '@/next/features/review/review-header';
+import ReviewTree from '@/next/features/review/review-tree';
+import { ancestorsOf, buildTree, dirPaths, treeOrder } from '@/next/features/review/tree';
+import { useReviewFile } from '@/next/features/review/use-review-file';
+import { useViewed } from '@/next/features/review/viewed';
+import { personKey, useMe } from '@/next/stores/me';
+import { Button, RoundButton } from '@/next/ui/button';
+import Icon from '@/next/ui/icon';
+import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
+import { usePresentFlag } from '@/next/ui/presence';
+import Segmented from '@/next/ui/segmented';
+import { toast } from '@/next/ui/toast';
+import { t } from '@/next/i18n';
+import '@/next/styles/editor.css';
+
+const PANEL_EXIT_MS = 200;
+const LOCAL_PERSON = 'local';
+/** Narrower than this, the panel is a sheet over the diff (as the container query of review-app.css). */
+const SHEET_BELOW = 900;
+
+type TPanelTab = 'overview' | 'threads';
+
+export interface IReviewAppProps {
+  source: IReviewSource;
+  /** The discussions of a merge request, read only for now; null when there are none to show. */
+  threads?: readonly IReviewThread[] | null;
+  /** Over the head of the panel: which worktree of a chat's work is reviewed. */
+  pick?: ReactNode;
+  /** The panel's foot: the actions on the change. */
+  footer?: ReactNode;
+  /** Next to the title in the panel: the link out to the forge. */
+  actions?: ReactNode;
+}
+
+const scopeOf = (source: IReviewSource): string =>
+  source.meta.kind === 'local' ? source.meta.root : source.meta.project;
+
+/** A new or deleted file has one side: its text is shown in one column. */
+const oneSide = (file: IReviewFile) =>
+  file.status === FILE_STATUS.added || file.status === FILE_STATUS.deleted;
+
+const nameOf = (path: string) => path.split('/').at(-1) ?? path;
+const dirOf = (path: string) => {
+  const at = path.lastIndexOf('/');
+  return at < 0 ? '' : path.slice(0, at + 1);
+};
+
+const copy = async (text: string) => {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(t('next.review.linkCopied'), { description: text, tone: 'success' });
+  } catch {
+    toast(t('next.review.copyFailed'), { description: text, tone: 'warning' });
+  }
+};
+
+/** The share of viewed files as a bar: the width goes to the stylesheet as a variable. */
+const Progress = ({ n, total }: { n: number; total: number }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    ref.current?.style.setProperty('--rv-done', String(total > 0 ? n / total : 0));
+  }, [n, total]);
+  return (
+    <div className="hx-rvapp__progress">
+      <div ref={ref} className="hx-rvapp__meter" aria-hidden="true" />
+      <span>{t('next.review.viewedOf', { n, total })}</span>
+    </div>
+  );
+};
+
+const ViewMenu = ({ whole, onWhole }: { whole: boolean; onWhole: (whole: boolean) => void }) => {
+  const prefs = useReviewPrefs();
+  const actions = useMenuActions();
+  const item = (checked: boolean, label: string, onChange: (on: boolean) => void) => (
+    <Menu.CheckboxItem
+      className="hx-cmenu__item"
+      checked={checked}
+      closeOnClick={false}
+      onCheckedChange={onChange}
+    >
+      <span className="hx-cmenu__txt">{label}</span>
+      <Menu.CheckboxItemIndicator className="hx-rvapp__tick" keepMounted>
+        <Icon name="check" size="sm" />
+      </Menu.CheckboxItemIndicator>
+    </Menu.CheckboxItem>
+  );
+  return (
+    <Menu.Root actionsRef={actions}>
+      <Menu.Trigger className="hx-rvapp__barbtn">
+        <Icon name="sliders-horizontal" size="sm" />
+        <span className="hx-rvapp__barlabel">{t('next.reviewApp.view')}</span>
+      </Menu.Trigger>
+      <MenuPanel
+        actions={actions}
+        className="hx-cmenu"
+        label={t('next.reviewApp.view')}
+        side="bottom"
+        align="end"
+      >
+        {item(prefs.layout === DIFF_LAYOUT.split, t('next.review.split'), (on) =>
+          setReviewPrefs({ layout: on ? DIFF_LAYOUT.split : DIFF_LAYOUT.inline }),
+        )}
+        {item(prefs.ignoreWhitespace, t('next.review.ignoreWhitespace'), (on) =>
+          setReviewPrefs({ ignoreWhitespace: on }),
+        )}
+        {item(whole, t('next.review.wholeFile'), onWhole)}
+      </MenuPanel>
+    </Menu.Root>
+  );
+};
+
+const Threads = ({
+  threads,
+  files,
+  onOpen,
+}: {
+  threads: readonly IReviewThread[];
+  files: readonly IReviewFile[];
+  onOpen: (file: IReviewFile, line: number | null) => void;
+}) => (
+  <ol className="hx-rvapp__threads">
+    {threads.map((thread) => {
+      const head = thread.notes[0];
+      const file = thread.path ? files.find((f) => f.path === thread.path) : undefined;
+      const body = (
+        <>
+          <span className="hx-rvapp__thread-head">
+            <span className="hx-rvapp__thread-who">{head?.author ?? t('next.reviewApp.someone')}</span>
+            {thread.path && (
+              <code className="hx-rvapp__thread-at">
+                {nameOf(thread.path)}
+                {thread.line ? `:${thread.line}` : ''}
+              </code>
+            )}
+            {thread.resolved && <span className="hx-rvapp__thread-tag">{t('next.reviewApp.resolved')}</span>}
+            {thread.outdated && <span className="hx-rvapp__thread-tag">{t('next.reviewApp.outdated')}</span>}
+          </span>
+          <span className="hx-rvapp__thread-text">{head?.body ?? ''}</span>
+          {thread.notes.length > 1 && (
+            <span className="hx-rvapp__thread-more">
+              {t('next.reviewApp.replies', { n: thread.notes.length - 1 })}
+            </span>
+          )}
+        </>
+      );
+      return (
+        <li key={thread.id} data-resolved={thread.resolved || undefined}>
+          {file ? (
+            <button type="button" className="hx-rvapp__thread" onClick={() => onOpen(file, thread.line)}>
+              {body}
+            </button>
+          ) : (
+            <div className="hx-rvapp__thread">{body}</div>
+          )}
+        </li>
+      );
+    })}
+  </ol>
+);
+
+const ReviewApp = ({ source, threads, pick, footer, actions }: IReviewAppProps) => {
+  const prefs = useReviewPrefs();
+  const me = useMe();
+  const person = me.k === 'ready' ? personKey(me.me) : LOCAL_PERSON;
+  const { viewed, toggle } = useViewed(person, scopeOf(source));
+
+  const [filter, setFilter] = useState('');
+  const [whole, setWhole] = useState(false);
+  const [tab, setTab] = useState<TPanelTab>('overview');
+  // The panel is open on a wide screen and called on a narrow one; the choice is per visit.
+  const [panel, setPanel] = useState(() => window.innerWidth >= SHEET_BELOW);
+
+  const allTree = useMemo(() => buildTree(source.files), [source.files]);
+  const tree = useMemo(() => buildTree(source.files, filter), [source.files, filter]);
+  const order = useMemo(() => reviewOrder(treeOrder(allTree)), [allTree]);
+  const first = order[0]?.path ?? null;
+  const initialOpen = useCallback(
+    (path: string | null): ReadonlySet<string> =>
+      autoExpandTree(source.files.length)
+        ? new Set(dirPaths(allTree))
+        : new Set(path ? ancestorsOf(allTree, path) : []),
+    [allTree, source.files.length],
+  );
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => initialOpen(first));
+  const openAt = useCallback(
+    (target: IReviewFile) => setOpen((set) => new Set([...set, ...ancestorsOf(allTree, target.path)])),
+    [allTree],
+  );
+  const { file, selected, entry, shown, heavy, force, handle, onHandle, select, step } = useReviewFile(
+    source,
+    first,
+    openAt,
+  );
+
+  const [sourceKey, setSourceKey] = useState(source.key);
+  if (sourceKey !== source.key) {
+    setSourceKey(source.key);
+    setOpen(initialOpen(first));
+    setFilter('');
+  }
+
+  const narrow = () => window.innerWidth < SHEET_BELOW;
+  const go = (target: IReviewFile | null, line: number | null = null) => {
+    if (!target) return;
+    select(target);
+    if (line) requestAnimationFrame(() => handle.current?.goTo(line));
+    if (narrow()) setPanel(false);
+  };
+
+  const prev = neighbour(order, selected, -1);
+  const next = neighbour(order, selected, 1);
+  const isViewed = file ? viewed(file) : false;
+  const upNext = nextUnviewed(order, selected, viewed);
+  const viewedCount = source.files.filter(viewed).length;
+  const size = useMemo(
+    () => ({
+      additions: source.files.reduce((s, f) => s + f.additions, 0),
+      deletions: source.files.reduce((s, f) => s + f.deletions, 0),
+      files: source.files.length,
+      truncated: source.truncated,
+    }),
+    [source.files, source.truncated],
+  );
+
+  const markAndNext = () => {
+    if (file && !isViewed) toggle(file, true);
+    if (upNext) go(upNext);
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'F7') {
+      event.preventDefault();
+      step(event.shiftKey ? NAV_DIR.prev : NAV_DIR.next, order);
+    } else if (event.key === 'Escape' && panel && narrow()) {
+      event.preventDefault();
+      setPanel(false);
+    }
+  };
+
+  const onLine = useCallback(
+    (line: number, side: TLineSide) => {
+      if (file && source.lineLink) void copy(source.lineLink(file, line, side));
+    },
+    [file, source],
+  );
+
+  const sheet = usePresentFlag(panel, PANEL_EXIT_MS);
+  const threadCount = threads?.length ?? 0;
+  const tabs = [
+    { value: 'overview' as const, label: t('next.reviewApp.overview') },
+    {
+      value: 'threads' as const,
+      label: threadCount ? `${t('next.reviewApp.threads')} ${threadCount}` : t('next.reviewApp.threads'),
+    },
+  ];
+
+  const body = (() => {
+    if (!file) return <p className="hx-rvapp__empty">{t('next.review.noFiles')}</p>;
+    if (file.binary) return <p className="hx-rvapp__empty">{t('next.review.binary')}</p>;
+    if (heavy)
+      return (
+        <div className="hx-rvapp__empty">
+          <Icon name="file-code" />
+          <p>{t('next.review.heavy', { n: file.additions + file.deletions })}</p>
+          <Button size="sm" onClick={force}>
+            {t('next.review.showAnyway')}
+          </Button>
+        </div>
+      );
+    if (!shown) return <p className="hx-rvapp__empty">{t('next.review.loading')}</p>;
+    return (
+      <ReviewDiff
+        path={file.path}
+        content={shown}
+        layout={oneSide(file) ? DIFF_LAYOUT.inline : prefs.layout}
+        ignoreWhitespace={prefs.ignoreWhitespace}
+        full={whole}
+        onHandle={onHandle}
+        onLine={source.lineLink ? onLine : undefined}
+      />
+    );
+  })();
+
+  return (
+    <div
+      className="hx-rvapp"
+      // Focus stays in the screen when the read-only diff is clicked, so F7 reaches it.
+      tabIndex={-1}
+      data-panel={panel ? 'open' : 'closed'}
+      onKeyDown={onKeyDown}
+    >
+      <section className="hx-rvapp__main" aria-label={t('next.review.diff')}>
+        <div className="hx-rvapp__bar">
+          <RoundButton
+            icon="chevron-left"
+            label={t('next.reviewApp.prevFile')}
+            size="sm"
+            variant="ghost"
+            disabled={!prev}
+            onClick={() => go(prev)}
+          />
+          <RoundButton
+            icon="chevron-right"
+            label={t('next.reviewApp.nextFile')}
+            size="sm"
+            variant="ghost"
+            disabled={!next}
+            onClick={() => go(next)}
+          />
+          {file && (
+            <span className="hx-rvapp__path" title={file.path}>
+              <span className="hx-rvapp__dir">{dirOf(file.path)}</span>
+              <span className="hx-rvapp__file">{nameOf(file.path)}</span>
+              {file.additions > 0 && <span className="hx-review__add">+{file.additions}</span>}
+              {file.deletions > 0 && <span className="hx-review__del">−{file.deletions}</span>}
+            </span>
+          )}
+          {entry?.k === 'loading' && <span className="hx-rvapp__muted">{t('next.review.loading')}</span>}
+          {entry?.k === 'ready' && !entry.content.complete && (
+            <span className="hx-rvapp__muted" title={t('next.review.patchOnlyHint')}>
+              {t('next.review.patchOnly')}
+            </span>
+          )}
+          <span className="hx-rvapp__spacer" />
+          {file && (
+            <button
+              type="button"
+              className="hx-rvapp__barbtn"
+              aria-pressed={isViewed}
+              onClick={() => toggle(file, !isViewed)}
+            >
+              <Icon name={isViewed ? 'square-check-big' : 'square'} size="sm" />
+              <span className="hx-rvapp__barlabel">{t('next.review.viewed')}</span>
+            </button>
+          )}
+          <ViewMenu whole={whole} onWhole={setWhole} />
+          {source.lineLink && (
+            <RoundButton
+              icon="link"
+              label={t('next.review.copyLineLink')}
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                const line = handle.current?.cursorLine() ?? 0;
+                if (line > 0) onLine(line, LINE_SIDE.after);
+                else toast(t('next.review.pickLine'));
+              }}
+            />
+          )}
+          <RoundButton
+            icon="panel-right"
+            label={panel ? t('next.reviewApp.hidePanel') : t('next.reviewApp.showPanel')}
+            size="sm"
+            variant="ghost"
+            aria-pressed={panel}
+            onClick={() => setPanel(!panel)}
+          />
+        </div>
+        <div className="hx-rvapp__diff">{body}</div>
+        {file && (
+          <div className="hx-rvapp__foot">
+            <button
+              type="button"
+              className="hx-rvapp__next"
+              disabled={!upNext && isViewed}
+              onClick={markAndNext}
+            >
+              <span>{upNext ? t('next.reviewApp.markNext') : t('next.reviewApp.markLast')}</span>
+              {upNext && <code className="hx-rvapp__next-name">{nameOf(upNext.path)}</code>}
+              <Icon name={upNext ? 'arrow-right' : 'check'} size="sm" />
+            </button>
+          </div>
+        )}
+      </section>
+      {sheet.mounted && (
+        <aside className="hx-rvapp__panel" data-state={sheet.state} aria-label={t('next.reviewApp.panel')}>
+          <div className="hx-rvapp__panel-head">
+            <span className="hx-rvapp__panel-tab">
+              <Icon name="git-pull-request" size="sm" />
+              {t('next.reviewApp.panel')}
+            </span>
+            <span className="hx-rvapp__spacer" />
+            <RoundButton
+              icon="x"
+              label={t('next.reviewApp.hidePanel')}
+              size="sm"
+              variant="ghost"
+              onClick={() => setPanel(false)}
+            />
+          </div>
+          <div className="hx-rvapp__scroll">
+            {pick}
+            <ReviewHeader meta={source.meta} size={size} actions={actions} />
+            {threadCount > 0 && (
+              <Segmented<TPanelTab>
+                label={t('next.reviewApp.panel')}
+                value={tab}
+                options={tabs}
+                onChange={setTab}
+              />
+            )}
+            {tab === 'threads' && threads && threadCount > 0 ? (
+              <Threads threads={threads} files={source.files} onOpen={(f, line) => go(f, line)} />
+            ) : (
+              <>
+                <Progress n={viewedCount} total={source.files.length} />
+                <ReviewTree
+                  root={tree}
+                  filter={filter}
+                  onFilter={setFilter}
+                  total={source.files.length}
+                  viewedCount={viewedCount}
+                  open={open}
+                  selected={selected}
+                  onToggleDir={(path) =>
+                    setOpen((set) => {
+                      const nextOpen = new Set(set);
+                      if (!nextOpen.delete(path)) nextOpen.add(path);
+                      return nextOpen;
+                    })
+                  }
+                  onSelect={(target) => go(target)}
+                  isViewed={viewed}
+                  onViewed={toggle}
+                />
+              </>
+            )}
+          </div>
+          {footer && <div className="hx-rvapp__panel-foot">{footer}</div>}
+        </aside>
+      )}
+    </div>
+  );
+};
+
+export default ReviewApp;

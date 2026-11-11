@@ -99,6 +99,7 @@ import { usePhone } from '@/next/ui/use-media';
 import Sidebar from '@/next/features/sidebar/sidebar';
 import { useSidebarApps } from '@/next/bindings/use-sidebar-apps';
 import AppMainPage from '@/next/bindings/app-main';
+import ReviewAppPage from '@/next/bindings/review-app';
 import AppAboutPage from '@/next/bindings/app-page';
 import AppDocPage from '@/next/bindings/app-doc';
 import AppsListPage from '@/next/bindings/apps-list';
@@ -447,9 +448,10 @@ const Shell = ({ owner }: IShellProps) => {
   }, [currentId, present, listed]);
 
   // Reading the chat reads it: what the agent finished while it is on screen is seen, beside an app's page too.
-  const besideId = route.kind === ROUTE.app ? (route.chat ?? null) : null;
+  const besideRoute = route.kind === ROUTE.app || route.kind === ROUTE.review;
+  const besideId = besideRoute ? (route.chat ?? null) : null;
   const beside = useConversation(besideId && isConvId(besideId) ? besideId : null);
-  const reading = route.kind === ROUTE.app ? beside : record;
+  const reading = besideRoute ? beside : record;
   const unreadUpTo = reading && isUnread(reading) ? (reading.lastTurn?.endedAt ?? null) : null;
   useEffect(() => {
     if (!reading || unreadUpTo === null || document.visibilityState !== 'visible') return;
@@ -1030,6 +1032,7 @@ const Shell = ({ owner }: IShellProps) => {
         route.kind !== ROUTE.help &&
         route.kind !== ROUTE.learn &&
         route.kind !== ROUTE.app &&
+        route.kind !== ROUTE.review &&
         route.kind !== ROUTE.appAbout &&
         route.kind !== ROUTE.appDoc &&
         route.kind !== ROUTE.kit &&
@@ -1180,6 +1183,16 @@ const Shell = ({ owner }: IShellProps) => {
           machine={model.active}
           id={route.id}
           chat={route.chat ?? null}
+          onOpenDrawer={() => setDrawerOpen(true)}
+        />
+      )}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.review && model.active && (
+        <ReviewAppPage
+          key={`${route.url ?? ''}/${route.chat ?? ''}/${tabs.activeId}`}
+          machine={model.active}
+          url={route.url ?? null}
+          chat={route.chat ?? null}
+          wt={route.wt ?? null}
           onOpenDrawer={() => setDrawerOpen(true)}
         />
       )}

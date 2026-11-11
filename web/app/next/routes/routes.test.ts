@@ -59,6 +59,20 @@ describe('routes', () => {
     expect(placeKeyOf('/apps/acme.cashback?chat=a')).toBe('app:acme.cashback');
   });
 
+  it('reads the code review: its start, a merge request, the work of a chat', () => {
+    const mr = 'https://gitlab.example.com/team/app/-/merge_requests/12';
+    expect(parseRoute('/review')).toEqual({ kind: ROUTE.review });
+    expect(routePath({ kind: ROUTE.review })).toBe('/review');
+    const opened = routePath({ kind: ROUTE.review, url: mr, chat: 'tab-1' });
+    expect(parseRoute(opened)).toEqual({ kind: ROUTE.review, url: mr, chat: 'tab-1' });
+    expect(parseRoute('/review?chat=tab-1&wt=%2Fsrc%2Fapp')).toEqual({
+      kind: ROUTE.review,
+      chat: 'tab-1',
+      wt: '/src/app',
+    });
+    expect(placeKeyOf(opened)).toBe(`review:${mr}+tab-1`);
+  });
+
   it('reads Settings with or without a section and writes it back the same', () => {
     expect(parseRoute('/settings')).toEqual({ kind: ROUTE.settings, section: null });
     expect(parseRoute('/settings/')).toEqual({ kind: ROUTE.settings, section: null });

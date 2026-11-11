@@ -1,4 +1,4 @@
-// «Приложения» of the sidebar: the installed apps that are on in the person's chats, each opening in the chat it was
+// «Приложения» of the sidebar: harnessly's own apps (the «Ревью кода»), then the installed apps that are on in the person's chats, each opening in the chat it was
 // last on in, and the way to the whole list. The installed list is read only once some chat has an app on.
 import { useMemo } from 'react';
 import { prepareViewSession, useInstalledApps } from '@/next/features/app-views/api';
@@ -6,6 +6,7 @@ import { activeApps } from '@/next/features/app-main/chat-apps';
 import type { ISidebarApps } from '@/next/features/sidebar/sidebar';
 import type { Conversation, MachineId } from '@/next/protocol/v2';
 import { ROUTE, type TRoute } from '@/next/routes/routes';
+import { t } from '@/next/i18n';
 
 export const useSidebarApps = (
   machine: MachineId | null,
@@ -31,6 +32,15 @@ export const useSidebarApps = (
       machine === null
         ? null
         : {
+            builtins: [
+              {
+                id: 'review',
+                name: t('next.reviewApp.title'),
+                icon: 'git-pull-request',
+                current: route.kind === ROUTE.review,
+                onOpen: () => open({ kind: ROUTE.review }),
+              },
+            ],
             rows,
             current: route.kind === ROUTE.app ? route.id : null,
             allCurrent: route.kind === ROUTE.apps,

@@ -1,0 +1,609 @@
+/* The «Ревью кода» app (features/review/app): its start with the merge requests, and an open change — the bar, the diff
+   in the whole height and the «Ревью» panel on the right (a sheet over the diff on a narrow screen). */
+
+/* ── the start ── */
+.hx-rvhome {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  container-type: inline-size;
+  background: var(--hx-bg-pane);
+  color: var(--hx-fg-1);
+}
+.hx-rvhome__inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-5);
+  max-width: 1056px;
+  margin: 0 auto;
+  padding: var(--hx-space-10) var(--hx-space-8);
+}
+.hx-rvhome__head {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-3);
+}
+.hx-rvhome__tile {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--hx-radius-md);
+  background: var(--hx-accent-soft);
+  color: var(--hx-accent);
+}
+.hx-rvhome__h {
+  margin: 0;
+  font-size: var(--hx-text-2xl);
+  font-weight: var(--hx-weight-semibold);
+}
+.hx-rvhome__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hx-space-3);
+}
+.hx-rvhome__search {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+  width: min(320px, 100%);
+  height: var(--hx-control-md);
+  padding: 0 var(--hx-space-3);
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-radius-md);
+  background: var(--hx-bg-raised);
+  color: var(--hx-fg-3);
+  transition: border-color var(--hx-dur-xs) var(--hx-ease-out);
+}
+.hx-rvhome__search:focus-within {
+  border-color: var(--hx-focus);
+}
+.hx-rvhome__search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+}
+.hx-rvhome__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hx-rvhome__row {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-3);
+  width: 100%;
+  padding: var(--hx-space-2) var(--hx-space-3);
+  border: 0;
+  border-radius: var(--hx-radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--hx-dur-xs) var(--hx-ease-out);
+  animation: hx-rv-rise var(--hx-dur-sm) var(--hx-ease-out) both;
+}
+.hx-rvhome__row:hover,
+.hx-rvhome__row:focus-visible {
+  background: var(--hx-bg-hover);
+}
+.hx-rvhome__row--link {
+  border: 1px dashed var(--hx-border-strong);
+}
+.hx-rvhome__face {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-accent);
+  color: var(--hx-primary-fg);
+  font-size: var(--hx-text-sm);
+  font-weight: var(--hx-weight-semibold);
+}
+.hx-rvhome__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.hx-rvhome__title {
+  overflow: hidden;
+  font-size: var(--hx-text-md);
+  font-weight: var(--hx-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-rvhome__meta {
+  overflow: hidden;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-rvhome__note {
+  flex-shrink: 0;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-rvhome__note[data-tone='accent'] {
+  color: var(--hx-accent);
+}
+.hx-rvhome__note[data-tone='warn'] {
+  color: var(--hx-warning);
+}
+.hx-rvhome__kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-radius-sm);
+  color: var(--hx-fg-3);
+  font-family: var(--hx-font-mono);
+  font-size: var(--hx-text-xs);
+}
+.hx-rvhome__empty {
+  margin: 0;
+  padding: var(--hx-space-8) 0;
+  color: var(--hx-fg-3);
+  text-align: center;
+}
+@keyframes hx-rv-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@container (max-width: 640px) {
+  .hx-rvhome__inner {
+    padding: var(--hx-space-5) var(--hx-space-4);
+  }
+  .hx-rvhome__search {
+    width: 100%;
+  }
+  .hx-rvhome__note {
+    display: none;
+  }
+}
+
+/* ── an open change ── */
+.hx-rvapp {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  container-type: inline-size;
+  color: var(--hx-fg-1);
+  font-size: var(--hx-text-sm);
+}
+.hx-rvapp:focus {
+  outline: none;
+}
+.hx-rvapp__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.hx-rvapp__bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 4px var(--hx-space-2);
+  border-bottom: 1px solid var(--hx-border);
+}
+.hx-rvapp__path {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  overflow: hidden;
+  margin-left: var(--hx-space-1);
+  font-size: var(--hx-text-sm);
+  white-space: nowrap;
+}
+.hx-rvapp__dir {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--hx-fg-3);
+  text-overflow: ellipsis;
+}
+.hx-rvapp__file {
+  flex-shrink: 0;
+  margin-right: 6px;
+  font-weight: var(--hx-weight-medium);
+}
+.hx-rvapp__path .hx-review__add,
+.hx-rvapp__path .hx-review__del {
+  flex-shrink: 0;
+  margin-right: 4px;
+  font-size: var(--hx-text-xs);
+}
+.hx-rvapp__muted {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  white-space: nowrap;
+}
+.hx-rvapp__spacer {
+  flex: 1;
+}
+.hx-rvapp__barbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 var(--hx-space-2);
+  border: 0;
+  border-radius: var(--hx-radius-md);
+  background: transparent;
+  color: var(--hx-fg-2);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--hx-dur-xs) var(--hx-ease-out),
+    color var(--hx-dur-xs) var(--hx-ease-out);
+}
+.hx-rvapp__barbtn:hover,
+.hx-rvapp__barbtn[data-popup-open] {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+}
+.hx-rvapp__barbtn[aria-pressed='true'] {
+  color: var(--hx-success);
+}
+.hx-rvapp__tick {
+  display: inline-flex;
+  margin-left: auto;
+  color: var(--hx-accent);
+  opacity: 0;
+  transition: opacity var(--hx-dur-xs) var(--hx-ease-out);
+}
+.hx-rvapp__tick[data-checked] {
+  opacity: 1;
+}
+.hx-rvapp__diff {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.hx-rvapp__diff > .hx-diff {
+  flex: 1;
+  min-height: 0;
+}
+.hx-rvapp__diff .cm-lineNumbers .cm-gutterElement {
+  cursor: pointer;
+}
+.hx-rvapp__foot {
+  padding: var(--hx-space-2) var(--hx-space-3) var(--hx-space-3);
+  border-top: 1px solid var(--hx-border);
+}
+.hx-rvapp__next {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--hx-space-4);
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-radius-lg);
+  background: var(--hx-bg-pane);
+  color: var(--hx-fg-2);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background var(--hx-dur-xs) var(--hx-ease-out),
+    border-color var(--hx-dur-xs) var(--hx-ease-out);
+}
+.hx-rvapp__next:hover:not(:disabled) {
+  border-color: var(--hx-border-strong);
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+}
+.hx-rvapp__next:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.hx-rvapp__next > :last-child {
+  margin-left: auto;
+}
+.hx-rvapp__next-name {
+  overflow: hidden;
+  color: var(--hx-fg-1);
+  font-family: var(--hx-font-mono);
+  font-size: var(--hx-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-rvapp__empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--hx-space-2);
+  margin: 0;
+  padding: var(--hx-space-6);
+  color: var(--hx-fg-3);
+  text-align: center;
+}
+/* The chat's field stands at the foot of the app's view (app-main.css): the foot of the diff makes room for it. */
+.hx-appmain__view:has(> .hx-appmain__island) .hx-rvapp__foot {
+  padding-bottom: 96px;
+}
+.hx-rvapp__wait {
+  flex: 1;
+  padding: var(--hx-space-6);
+}
+
+/* The panel */
+.hx-rvapp__panel {
+  display: flex;
+  flex: 0 0 clamp(300px, 30%, 380px);
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--hx-border);
+  background: var(--hx-bg-raised);
+  overflow: hidden;
+  animation: hx-rv-panel-in var(--hx-dur-sm) var(--hx-ease-out) both;
+}
+.hx-rvapp__panel[data-state='closing'] {
+  animation: hx-rv-panel-out var(--hx-dur-sm) var(--hx-ease-out) both;
+  pointer-events: none;
+}
+@keyframes hx-rv-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+@keyframes hx-rv-panel-out {
+  to {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+.hx-rvapp__panel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+  min-height: 40px;
+  padding: 4px var(--hx-space-2) 4px var(--hx-space-3);
+  border-bottom: 1px solid var(--hx-border);
+}
+.hx-rvapp__panel-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px var(--hx-space-2);
+  border-radius: var(--hx-radius-md);
+  background: var(--hx-bg-active);
+  font-weight: var(--hx-weight-medium);
+}
+.hx-rvapp__scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--hx-space-4);
+  min-height: 0;
+  padding: var(--hx-space-4);
+  overflow: auto;
+}
+.hx-rvapp__panel-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--hx-space-2);
+  padding: var(--hx-space-3);
+  border-top: 1px solid var(--hx-border);
+}
+.hx-rvapp__out {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--hx-dur-xs) var(--hx-ease-out);
+}
+.hx-rvapp__out:hover {
+  color: var(--hx-accent);
+}
+.hx-rvapp__progress {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-3);
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  white-space: nowrap;
+}
+.hx-rvapp__meter {
+  position: relative;
+  flex: 1;
+  height: 4px;
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-bg-active);
+  overflow: hidden;
+}
+.hx-rvapp__meter::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--hx-success);
+  transform: scaleX(var(--rv-done, 0));
+  transform-origin: left;
+  transition: transform var(--hx-dur-md) var(--hx-ease-out);
+}
+/* The tree of the review screen, at home in the panel: no frame of its own, it scrolls with the panel. */
+.hx-rvapp__scroll .hx-review__tree {
+  flex: none;
+  border: 0;
+  background: transparent;
+}
+.hx-rvapp__scroll .hx-review__progress {
+  display: none;
+}
+.hx-rvapp__pick {
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--hx-space-3);
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-radius-md);
+  background: var(--hx-bg-pane);
+  color: var(--hx-fg-1);
+  font: inherit;
+  cursor: pointer;
+  transition: background var(--hx-dur-xs) var(--hx-ease-out);
+}
+.hx-rvapp__pick:hover,
+.hx-rvapp__pick[data-popup-open] {
+  background: var(--hx-bg-hover);
+}
+.hx-rvapp__pick-name {
+  flex: 1;
+  overflow: hidden;
+  font-family: var(--hx-font-mono);
+  font-size: var(--hx-text-xs);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-rvapp__pick-count {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+.hx-rvapp__subtitle {
+  overflow: hidden;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Discussions */
+.hx-rvapp__threads {
+  display: flex;
+  flex-direction: column;
+  gap: var(--hx-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hx-rvapp__thread {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: var(--hx-space-2) var(--hx-space-3);
+  border: 0;
+  border-radius: var(--hx-radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.hx-rvapp__thread {
+  cursor: pointer;
+  transition: background var(--hx-dur-xs) var(--hx-ease-out);
+}
+button.hx-rvapp__thread:hover {
+  background: var(--hx-bg-hover);
+}
+.hx-rvapp__threads li[data-resolved] .hx-rvapp__thread {
+  opacity: 0.6;
+}
+.hx-rvapp__thread-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--hx-text-xs);
+}
+.hx-rvapp__thread-who {
+  font-weight: var(--hx-weight-medium);
+}
+.hx-rvapp__thread-at {
+  color: var(--hx-fg-3);
+  font-family: var(--hx-font-mono);
+}
+.hx-rvapp__thread-tag {
+  padding: 0 6px;
+  border-radius: var(--hx-radius-full);
+  background: var(--hx-bg-active);
+  color: var(--hx-fg-2);
+}
+.hx-rvapp__thread-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow-wrap: anywhere;
+}
+.hx-rvapp__thread-more {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+}
+
+/* A narrow screen: the panel is a sheet over the diff, called by the bar's button. */
+@container (max-width: 899px) {
+  .hx-rvapp__panel {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 3;
+    width: min(92%, 380px);
+    margin: 0;
+    box-shadow: var(--hx-shadow-overlay);
+  }
+  .hx-rvapp__barlabel {
+    display: none;
+  }
+}
+@container (max-width: 520px) {
+  .hx-rvapp__dir {
+    display: none;
+  }
+  .hx-rvapp__panel {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-rvhome__row,
+  .hx-rvapp__panel,
+  .hx-rvapp__meter::after {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* The sidebar's button on a phone, as on the Apps screen. */
+.hx-head-btn.hx-rv-menu {
+  display: none;
+}
+@media (max-width: 760px) {
+  .hx-head-btn.hx-rv-menu {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+  }
+}

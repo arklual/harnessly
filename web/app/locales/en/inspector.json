@@ -114,6 +114,7 @@
   "inspector.changesTab.headActive": "The agent's commits and edits in this session",
   "inspector.changesTab.headIdle": "The agent hasn't changed anything in this session",
   "inspector.changesTab.refresh": "Refresh",
+  "inspector.changesTab.openReview": "Open in Code review",
   "inspector.changesTab.noChanges": "No changes",
   "inspector.changesTab.workHead": "Work of this chat and its delegated chats",
   "inspector.changesTab.delegated": "delegated",
