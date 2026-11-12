@@ -5,7 +5,7 @@
 #                  `release-linux` builds the binaries the machines run (linux-amd64) as a release does, for the smoke
 #                  (HRN-912; never published: a merge request pipeline is not a protected context)
 #   merge main  -> no re-check: merges are fast-forward and need a green MR pipeline, so main's SHA is the one the MR
-#                  pipeline proved. `merge-queue-kick` has llm-platform's merge queue bring the next merge request up to
+#                  pipeline proved. `merge-queue-kick` has the fleet project's merge queue bring the next merge request up to
 #                  main at once, not on the next tick of its schedule (HRN-912). `release-web` + `release-build` build
 #                  the linux-amd64 binaries of the release runtime-tag is about to cut, on the release runner with the
 #                  protected caches, and runtime-tag names that job in the tag (HRN-912). `runtime-tag` cuts the next patch tag vX.Y.Z when runtime paths changed since the
@@ -14,8 +14,8 @@
 #   tag vX.Y.Z  -> only the release: `publish-linux` publishes the linux-amd64 agent / harnessly / runtime the main
 #                  pipeline of this commit built (or builds them, when it did not) to this project's
 #                  generic package registry as agent/<version>/<binary>-linux-amd64 with a SHA256SUMS file, and at once
-#                  `llm-platform-machines` hands the version to llm-platform, which pins it and rolls it out by itself
-#                  (llm-platform docs/ticksly/releases.md: the chain and its off switch). `release-cross` adds linux-arm64
+#                  `llm-platform-machines` hands the version to the fleet deploy project, which pins it and rolls it out by itself
+#                  (its README: the chain and its off switch). `release-cross` adds linux-arm64
 #                  and darwin-arm64 (SHA256SUMS.cross) beside it, off the machines' path (HRN-912)
 #   schedule    -> nightly: every check and every security scan on main (catches what a direct push skipped)
 # All of it runs on the cluster runner (ticksly-general-k8s), as the hub jobs do: the docker runner's queue was the
@@ -38,8 +38,8 @@
 workflow:
   rules:
     # A tag cut by the merge queue's bot (it merged the merge request, so runtime-tag and semantic-release ran as it)
-    # is not released as the bot: llm-platform's schedule «harnessly release sweep» starts the tag's pipeline as its
-    # owner, a founder (llm-platform deploy/ticksly/ci/release-bot-tag.sh, TCK-3219). The queue's bot is the service
+    # is not released as the bot: the fleet project's schedule «harnessly release sweep» starts the tag's pipeline as its
+    # owner, a founder (agent-fleet deploy/ticksly/ci/release-bot-tag.sh, TCK-3219). The queue's bot is the service
     # user ticksly-bot (TCK-3285): a project's own bot cannot even start a pipeline here, because GitLab keeps it out
     # of every other project, the private ci-cd components included. The old project bot stays in the rule.
     - if: '$CI_COMMIT_TAG && $CI_PIPELINE_SOURCE == "push" && $GITLAB_USER_LOGIN =~ /^(project_79_bot_.*|ticksly-bot)$/'
@@ -955,13 +955,13 @@ runtime-tag:
       curl --max-time 5 --silent --fail --output /dev/null -H 'Content-Type: application/json' --data @/tmp/alert.json \
         http://alerter.observability.svc.cluster.local:8080/grafana && echo "alerter: $state" || echo "alerter did not answer"
 
-# The machines take the new runtime: on a binary tag, once its binaries are published, a pipeline of llm-platform on main
-# with HARNESSLY_VERSION=vX.Y.Z and HARNESSLY_PIPELINE_ID (this pipeline): its job llm-platform-harnessly-bump checks
+# The machines take the new runtime: on a binary tag, once its binaries are published, a pipeline of the fleet deploy
+# project (agent-fleet) on main with HARNESSLY_VERSION=vX.Y.Z and HARNESSLY_PIPELINE_ID (this pipeline): its job harnessly-bump checks
 # the tag and the package with GitLab, pins the version in machine-agent.env through a merge request that merges itself,
 # and from there llm-platform releases as on any merge. The bridge waits for that job (strategy: depend), so a failed
 # bump shows on this tag pipeline too. On while the project variable LLM_PLATFORM_TRIGGER=true; the one switch that
-# stops harnessly releases from reaching the machines is HARNESSLY_AUTOBUMP=false in llm-platform
-# (llm-platform docs/ticksly/releases.md). The bridge runs as the user of the tag pipeline.
+# stops harnessly releases from reaching the machines is HARNESSLY_AUTOBUMP=false in agent-fleet
+# (its README). The bridge runs as the user of the tag pipeline.
 llm-platform-machines:
   stage: deploy
   # HRN-912: the machines' binaries and the acceptance of the release, not the other systems (release-cross).
@@ -976,15 +976,15 @@ llm-platform-machines:
     HARNESSLY_VERSION: $CI_COMMIT_TAG
     HARNESSLY_PIPELINE_ID: $CI_PIPELINE_ID
   trigger:
-    project: harnessly/llm-platform
+    project: ticksly/platform/agent-fleet
     branch: main
     strategy: depend
     forward:
       pipeline_variables: false
 
-# HRN-912. llm-platform's merge queue brings the next merge request of either project up to main right after a merge,
-# not on the next tick of its schedule (every 10 minutes): a pipeline of llm-platform on main with MERGE_QUEUE_KICK runs
-# only its job llm-platform-queue-kick (merge-queue.sh with the bot's tokens; it starts no tag pipeline). Does not wait.
+# HRN-912. The fleet project's merge queue brings the next merge request of either project up to main right after a merge,
+# not on the next tick of its schedule (every 10 minutes): a pipeline of agent-fleet on main with MERGE_QUEUE_KICK runs
+# only its job queue-kick (merge-queue.sh with the bot's tokens; it starts no tag pipeline). Does not wait.
 merge-queue-kick:
   stage: verify
   needs: []
@@ -994,7 +994,7 @@ merge-queue-kick:
   variables:
     MERGE_QUEUE_KICK: harnessly
   trigger:
-    project: harnessly/llm-platform
+    project: ticksly/platform/agent-fleet
     branch: main
     forward:
       pipeline_variables: false
