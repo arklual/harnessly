@@ -241,6 +241,7 @@ func (h *hub) start(ctx context.Context) error {
 	h.goBG(func() { h.watchEnvSetup(ctx) })
 	h.startUsage()
 	h.startMetrics()
+	h.startLimits()
 	return nil
 }
 
@@ -519,6 +520,9 @@ func (h *hub) hello() hubproto.Hello {
 	}
 	if a.cfg.RuntimePort != 0 && !h.observe {
 		features = append(features, hubproto.FeatureDrain)
+	}
+	if h.limitsServed() {
+		features = append(features, hubproto.FeatureLimits)
 	}
 	if h.designServed() {
 		features = append(features, hubproto.FeatureDesignAccess)

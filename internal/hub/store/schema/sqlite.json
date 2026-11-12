@@ -3796,6 +3796,45 @@
         }
       ]
     },
+    "machine_provider_limits": {
+      "columns": [
+        {
+          "name": "machine_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "provider",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "win",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "used_pct",
+          "type": "DOUBLE PRECISION",
+          "notNull": true
+        },
+        {
+          "name": "resets_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "sampled_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "machine_id",
+        "provider",
+        "win"
+      ]
+    },
     "machine_resource_conflicts": {
       "columns": [
         {
