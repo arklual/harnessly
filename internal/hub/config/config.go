@@ -209,6 +209,13 @@ type Config struct {
 	// FleetSites lets a fleet gateway mint narrow publishing sessions without registering its machines in the hub.
 	FleetSitesSecret string
 	FleetSitesSpace  string
+	// SitesUpstream makes this hub ask another hub, which keeps the sites, for the publishing session of its machines
+	// (HARNESSLY_SITES_UPSTREAM_*, docs/hub/sites.md): the sites stay where they are and keep their addresses.
+	SitesUpstreamURL    string
+	SitesUpstreamSecret string
+	SitesUpstreamStrip  string
+	// SitesUpstreamPeople limits it to machines registered by these people (lower-case addresses); empty: all machines.
+	SitesUpstreamPeople []string
 	// SafeVault is the Vault-compatible server the hub keeps its machines' safes on (HUB_SECRETS_VAULT_*, docs/safe.md);
 	// nil: the hub keeps none. SafePrefix is the hub's folder in the mount, SafeRefPrefixes the folders a machine may
 	// read references from (HUB_SECRETS_REF_PREFIXES).
@@ -657,9 +664,15 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		SitesAbuseURL:     get("HARNESSLY_SITES_ABUSE_URL"),
 		FleetSitesSecret:  get("HARNESSLY_FLEET_SITES_SECRET"),
 		FleetSitesSpace:   get("HARNESSLY_FLEET_SITES_SPACE"),
-		ContainerImage:    get("HUB_CONTAINER_IMAGE"),
-		LocalCodeFile:     get("HUB_LOCAL_CODE_FILE"),
-		LocalCodeGID:      -1,
+
+		SitesUpstreamURL:    strings.TrimRight(get("HARNESSLY_SITES_UPSTREAM_URL"), "/"),
+		SitesUpstreamSecret: get("HARNESSLY_SITES_UPSTREAM_SECRET"),
+		SitesUpstreamStrip:  strings.ToLower(get("HARNESSLY_SITES_UPSTREAM_STRIP")),
+		SitesUpstreamPeople: splitLower(get("HARNESSLY_SITES_UPSTREAM_PEOPLE")),
+
+		ContainerImage: get("HUB_CONTAINER_IMAGE"),
+		LocalCodeFile:  get("HUB_LOCAL_CODE_FILE"),
+		LocalCodeGID:   -1,
 		MinAgentVersion: strings.TrimPrefix(
 			get("HUB_MIN_AGENT_VERSION"), "v"),
 		TermsURL: get("HUB_TERMS_URL"),
@@ -1563,6 +1576,17 @@ func (c *Config) loadSites(get func(string) string, def func(string, string) str
 	if c.PreviewSlotDomain != "" {
 		c.validatePreviewSlotDomain(bad)
 	}
+	if (c.SitesUpstreamURL == "") != (c.SitesUpstreamSecret == "") {
+		bad("HARNESSLY_SITES_UPSTREAM_URL and HARNESSLY_SITES_UPSTREAM_SECRET must be set together")
+	}
+	if c.SitesUpstreamURL != "" {
+		if u, err := url.Parse(c.SitesUpstreamURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			bad("HARNESSLY_SITES_UPSTREAM_URL must be an http(s) address")
+		}
+		if len(c.SitesUpstreamSecret) < 32 {
+			bad("HARNESSLY_SITES_UPSTREAM_SECRET must be at least 32 characters")
+		}
+	}
 	if c.SitesDomain == "" {
 		return
 	}
@@ -1751,4 +1775,15 @@ func (c *Config) validatePreviewSlotDomain(bad func(format string, args ...any))
 			c.Warnings = append(c.Warnings, msg)
 		}
 	}
+}
+
+// splitLower is a comma-separated list as lower-case words, without empty ones.
+func splitLower(s string) []string {
+	var out []string
+	for _, w := range strings.Split(s, ",") {
+		if w = strings.ToLower(strings.TrimSpace(w)); w != "" {
+			out = append(out, w)
+		}
+	}
+	return out
 }

@@ -221,6 +221,7 @@ secret; it exits with 2 and every problem it found when the settings are wrong. 
 | `HUB_ACCESS_ENFORCE` | `off` | `off`, `warn` or `on`: keep a machine's access list when a member opens it ([machines-resources.md](machines-resources.md#access)). Start with `warn` and read the log before `on` |
 | `HARNESSLY_SITES_DOMAIN` | path fallback | [Published sites](sites.md) at `<site>--<space>.<domain>`: a domain of its own, with a wildcard record and certificate. Without it a self-hosted hub serves sites under `/sites/` sandboxed; the cloud edition serves none |
 | `HARNESSLY_SITES`, `HARNESSLY_SITES_ABUSE_URL` | `on`, none | `off` switches sites off; the complaint link on the 404 page of the bare sites domain |
+| `HARNESSLY_SITES_UPSTREAM_URL`, `…_SECRET`, `…_STRIP`, `…_PEOPLE` | none | take the machines' publishing sessions from the hub that keeps the sites, see [sites](sites.md#sites-kept-by-another-hub) |
 | `HARNESSLY_SITES_DIR`, `HARNESSLY_SITES_S3_ENDPOINT`, `_BUCKET`, `_ACCESS_KEY`, `_SECRET_KEY`, `_REGION`, `_PREFIX` | `<HUB_DATA_DIR>/sites` | Where the sites' files live: a folder, or an S3 bucket (MinIO, any S3) |
 | `HUB_SECRETS_VAULT_ADDR` and the other `HUB_SECRETS_VAULT_*` | no safe | [The hub's safe](../safe.md#the-hubs-safe): a Vault-compatible server where the machines in `RUNTIME_SECRETS_MODE=hub` keep their owners' secrets through the hub's one account; on for an organization with the flag `secrets.vault` |
 | `HUB_SECRETS_REF_PREFIXES` | none | folders of that server the machines may read as `vault:` references, comma-separated |
