@@ -109,7 +109,7 @@ func apiAlias(base string, next http.Handler) http.Handler {
 }
 
 // platformAlias answers the platform's pages under /api/platform as well when the deployment names its own prefix
-// (RUNTIME_PLATFORM_API=/api/ticksly): a page served by the hub keeps the default prefix whenever it could not read the
+// (RUNTIME_PLATFORM_API=/api/own): a page served by the hub keeps the default prefix whenever it could not read the
 // machine's own, and every call of it (limits, notices, secret codes…) then found no route (HRN-1232).
 func platformAlias(prefix string, next http.Handler) http.Handler {
 	const def = "/api/platform"

@@ -158,16 +158,16 @@ func TestPlatformAliasUnderOwnPrefix(t *testing.T) {
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seen = append(seen, r.URL.Path+" "+r.RequestURI)
 	})
-	h := platformAlias("/api/ticksly", next)
+	h := platformAlias("/api/own", next)
 	for _, target := range []string{
 		"/api/platform/economics?tab=x", "/agents/api/platform/notices", "/api/platform", "/api/platformx/y",
-		"/api/ticksly/economics", "/m/abc/api/platform/economics",
+		"/api/own/economics", "/m/abc/api/platform/economics",
 	} {
 		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", target, nil))
 	}
 	want := []string{
-		"/api/ticksly/economics /api/ticksly/economics?tab=x", "/agents/api/ticksly/notices /agents/api/ticksly/notices",
-		"/api/ticksly /api/ticksly", "/api/platformx/y /api/platformx/y", "/api/ticksly/economics /api/ticksly/economics",
+		"/api/own/economics /api/own/economics?tab=x", "/agents/api/own/notices /agents/api/own/notices",
+		"/api/own /api/own", "/api/platformx/y /api/platformx/y", "/api/own/economics /api/own/economics",
 		"/m/abc/api/platform/economics /m/abc/api/platform/economics",
 	}
 	if strings.Join(seen, "\n") != strings.Join(want, "\n") {
