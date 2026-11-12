@@ -28,6 +28,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/docs"
 	"github.com/ly-solutions/harnessly/internal/hub/efficiency"
 	"github.com/ly-solutions/harnessly/internal/hub/env"
+	"github.com/ly-solutions/harnessly/internal/hub/eval"
 	"github.com/ly-solutions/harnessly/internal/hub/events"
 	"github.com/ly-solutions/harnessly/internal/hub/ext"
 	"github.com/ly-solutions/harnessly/internal/hub/features"
@@ -791,6 +792,10 @@ func (h *Hub) Run(ctx context.Context) {
 	if c := h.efficiencyCollector(); c != nil {
 		safego.Go("efficiency collector", func() { c.Run(ctx) })
 	}
+	// the evaluation's scheduler (HRN-1212): under the hub-eval rollout switch; without a link to the runners (the machines'
+	// side comes next) it does nothing
+	evalSched := eval.New(eval.Deps{DB: h.db, Gate: h.Switches, Log: h.log})
+	safego.Go("eval", func() { evalSched.Run(ctx) })
 	if p := mrsource.New(h.cfg.MRSourceURL, h.cfg.MRSourceGroups, h.cfg.MRSourceToken, h.db.S(), h.log); p != nil {
 		safego.Go("merge request source", func() { p.Run(ctx) })
 	}

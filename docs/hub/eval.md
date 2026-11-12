@@ -33,3 +33,21 @@ default) rolls back, so its numbers are the real ones.
 - A batch still `queued` or `running` in the old gateway is left with its runs: the old gateway is still running it and it
   expires by itself. Finished batches, their runs and checks move.
 - Regression alerts are not here: they live in `eff_regression_alerts`.
+
+## The scheduler
+
+`internal/hub/eval` runs the schedules (HRN-1212). It works under the rollout switch `hub-eval` of the schedule's owner (by
+email): with the switch off nothing is queued and nothing is started, and a batch already queued waits. One hub replica works
+at a time (a lease named `eval-scheduler`); a pass runs every 20 seconds.
+
+- **Slots.** A schedule has days of the week, a time in Moscow time and «every N weeks» counted from a fixed Monday. A slot
+  due within the last six hours is queued once (`eval_batches` is unique by schedule and slot); an older one is missed.
+- **Guards.** A run is handed to the machine only while the subscription's windows read by the machine are fresh (30 minutes)
+  and the week is under 70% and the five hours under 60%; without a fresh reading it waits (fail closed), and the batch note
+  tells why. A week's runs of one person are capped at 8% of the window by cost; a batch over the cap is skipped.
+- **Link.** The machine's side (`Link`: start, poll, stop) is a separate step; while the hub has no link the scheduler does
+  nothing. A run is claimed, handed over, and polled; a machine silent for 10 minutes fails the run, one past its wall time
+  and 20 minutes is stopped. A "subscription limit" skip goes back to the queue after 10 minutes (up to 12 times).
+- **Close.** A finished batch is closed (`done`, `partial`, `skipped`), leaves a marker on the efficiency charts, and a smoke
+  batch with results for less than half of its runs, or a pass rate below the minimum of the last seven (or a cost per task
+  over 1.2× their median), writes an `eff_regression_alerts` row addressed to the owner.

@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The hub's scheduler of the evaluation (HRN-1212), `internal/hub/eval`: slots in Moscow time, queue, guards on the
+  subscription's windows, regression alerts; off until the `hub-eval` rollout switch is on for a person.
 - Evaluation of the harness in the hub (HRN-1212): tables `eval_arms`, `eval_tasks`, `eval_suites`, `eval_schedules`,
   `eval_batches`, `eval_runs`, `eval_checks` (migration 0062) and `hub import-llm --history --eval`, which moves the old
   gateway's catalog, schedules and finished batches and runs (docs/hub/eval.md).
