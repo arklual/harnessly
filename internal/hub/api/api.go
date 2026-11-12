@@ -792,9 +792,13 @@ func (h *Hub) Run(ctx context.Context) {
 	if c := h.efficiencyCollector(); c != nil {
 		safego.Go("efficiency collector", func() { c.Run(ctx) })
 	}
-	// the evaluation's scheduler (HRN-1212): under the hub-eval rollout switch; without a link to the runners (the machines'
-	// side comes next) it does nothing
-	evalSched := eval.New(eval.Deps{DB: h.db, Gate: h.Switches, Log: h.log})
+	// the evaluation's scheduler (HRN-1212): under the hub-eval rollout switch; it runs a task only on a machine whose agent
+	// offers eval.run (the operator opted in there with AGENT_HUB_EVAL=on)
+	evalLink := &eval.HubLink{Links: h.Registry}
+	if h.Machines != nil {
+		evalLink.Offers = h.Machines.Offers
+	}
+	evalSched := eval.New(eval.Deps{DB: h.db, Gate: h.Switches, Link: evalLink, Log: h.log})
 	safego.Go("eval", func() { evalSched.Run(ctx) })
 	if p := mrsource.New(h.cfg.MRSourceURL, h.cfg.MRSourceGroups, h.cfg.MRSourceToken, h.db.S(), h.log); p != nil {
 		safego.Go("merge request source", func() { p.Run(ctx) })

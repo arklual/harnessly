@@ -78,6 +78,9 @@ type hub struct {
 	// relinkWait is the settle timer of a relink asked for (relinkSoon); nil when none is waiting.
 	relinkWait *time.Timer
 
+	// eval is the runner of the hub's evaluation runs (hubeval.go), made when first asked.
+	eval evalState
+
 	// Set by start.
 	ctx      context.Context
 	installs *install.Manager
@@ -533,6 +536,9 @@ func (h *hub) hello() hubproto.Hello {
 	features = append(features, hubproto.FeatureRepl)
 	if h.docsServed() {
 		features = append(features, hubproto.FeatureDocs)
+	}
+	if h.evalServed() {
+		features = append(features, hubproto.FeatureEvalRun)
 	}
 	var hw *hubproto.Hardware
 	if h.metrics != nil {

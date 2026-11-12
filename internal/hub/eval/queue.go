@@ -244,7 +244,7 @@ func (s *Scheduler) claim(ctx context.Context, machine string) (*RunRequest, err
 	if _, err := s.db.Exec(ctx, `UPDATE eval_batches SET state = 'running', note = NULL WHERE id = (SELECT batch_id FROM eval_runs WHERE id = ?) AND state = 'queued'`, id); err != nil {
 		return nil, err
 	}
-	return &RunRequest{RunID: id, Task: taskDoc, Arm: []byte(arm)}, nil
+	return &RunRequest{RunID: id, Task: taskDoc, Arm: json.RawMessage(arm)}, nil
 }
 
 // requeue puts a run the machine did not take back for two minutes; after maxStartTries tries it fails.

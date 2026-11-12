@@ -3,6 +3,7 @@ package eval
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"fmt"
 )
@@ -14,9 +15,9 @@ var ErrNotDelivered = errors.New("eval: the machine did not get the request")
 // RunRequest is what a machine's runner is given to start one run: the task with its hidden checks and limits, and the
 // arm (the way the harness is set up for this run). Both are JSON documents the runner reads.
 type RunRequest struct {
-	RunID string `json:"runId"`
-	Task  []byte `json:"task"`
-	Arm   []byte `json:"arm"`
+	RunID string          `json:"runId"`
+	Task  json.RawMessage `json:"task"`
+	Arm   json.RawMessage `json:"arm"`
 }
 
 // Check is the verdict of one check of a run.

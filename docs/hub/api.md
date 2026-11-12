@@ -991,6 +991,7 @@ Secrets (`*_SECRET`, `HUB_SMTP_URL`, `HUB_DATABASE_URL`, `HUB_SECRET_KEY`) may a
 | `AGENT_HUB_PEERS` | | `on` lets an observe link take part in messages between machines |
 | `AGENT_HUB_DESIGN` | | `on` lets an observe link keep the designs' access and open tunnels to their guest read only ([design-access.md](design-access.md)) |
 | `AGENT_HUB_HISTORY` | | `on` lets an observe link hand the machine's chats to the hub, beside the cluster's copy ([history.md](history.md)) |
+| `AGENT_HUB_EVAL` | | `on` lets the hub run evaluation tasks on this machine in a sandbox, paid from the owner's subscription (Linux with bubblewrap; [eval.md](eval.md)) |
 
 All v1 variables keep their meaning. In Ed25519 mode `AGENT_CLUSTER_URL` and `AGENT_RUNTIME_ID` are ignored, and the
 agent starts even while the runtime has not written its secret yet (`runtime.session` answers `failed` until then).

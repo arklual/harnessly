@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The evaluation's runner on a machine (HRN-1212), `internal/evalrun` and the agent operations `eval.run.start`, `eval.run.poll`
+  and `eval.run.stop` (feature `eval.run`): runs a golden task in a bubblewrap sandbox with an access-only copy of the owner's
+  subscription login. Offered only with `AGENT_HUB_EVAL=on` on Linux with bubblewrap; the hub's scheduler reaches it with
+  `HubLink`.
 - The hub's scheduler of the evaluation (HRN-1212), `internal/hub/eval`: slots in Moscow time, queue, guards on the
   subscription's windows, regression alerts; off until the `hub-eval` rollout switch is on for a person.
 - Evaluation of the harness in the hub (HRN-1212): tables `eval_arms`, `eval_tasks`, `eval_suites`, `eval_schedules`,

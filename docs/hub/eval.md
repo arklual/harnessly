@@ -45,9 +45,43 @@ at a time (a lease named `eval-scheduler`); a pass runs every 20 seconds.
 - **Guards.** A run is handed to the machine only while the subscription's windows read by the machine are fresh (30 minutes)
   and the week is under 70% and the five hours under 60%; without a fresh reading it waits (fail closed), and the batch note
   tells why. A week's runs of one person are capped at 8% of the window by cost; a batch over the cap is skipped.
-- **Link.** The machine's side (`Link`: start, poll, stop) is a separate step; while the hub has no link the scheduler does
-  nothing. A run is claimed, handed over, and polled; a machine silent for 10 minutes fails the run, one past its wall time
+- **Link.** The scheduler reaches a machine over the agent link (`HubLink`: `eval.run.start`, `eval.run.poll`,
+  `eval.run.stop`) and only if the agent said the feature `eval.run` in its `hello`. A run is claimed, handed over, and polled; a machine silent for 10 minutes fails the run, one past its wall time
   and 20 minutes is stopped. A "subscription limit" skip goes back to the queue after 10 minutes (up to 12 times).
 - **Close.** A finished batch is closed (`done`, `partial`, `skipped`), leaves a marker on the efficiency charts, and a smoke
   batch with results for less than half of its runs, or a pass rate below the minimum of the last seven (or a cost per task
   over 1.2× their median), writes an `eff_regression_alerts` row addressed to the owner.
+
+## The runner on a machine
+
+`internal/evalrun` is the machine's side (HRN-1212). The agent runs one golden task at a time, in a sandbox, paid from the
+machine owner's own subscription, and reports how it went. A run is an agent session on the owner's machine with a copy of
+their login, so a machine serves it only when the operator opted in there.
+
+| What | Where |
+| --- | --- |
+| `AGENT_HUB_EVAL=on` | the agent offers the feature `eval.run`; without it the three operations answer `policy_denied` |
+| `AGENT_EVAL_WORKSPACE` | the folder of the person's source checkouts, for tasks with the layout `workspace` (default `<home>/workspace`) |
+| `AGENT_EVAL_TOOL_DIRS` | colon-separated folders with tools a run may read (compilers, package stores) |
+| `eval.run.start` | `{runId, task, arm}` in, `{}` out; asking again for a known run is not an error; `busy` while another run goes |
+| `eval.run.poll` | `{runIds}` (at most 50) in, `{runs: {id: state}}` out; an unknown run is missing; a run that was going when the agent restarted is `failed` |
+| `eval.run.stop` | `{runId}` in, `{}` out |
+
+The names differ from the closed cluster's `eval.start`, `eval.poll` and `eval.stop` on purpose: a hub link does not get those.
+
+- **Where it runs.** Linux with bubblewrap only; without it the agent does not offer `eval.run`. The state of a run is kept in
+  `<data dir>/eval/runs/<id>/state.json`, so a poll after a restart still answers.
+- **The copy.** The task's base commit is exported with `git archive` into a clean folder with no history, then committed so
+  that the agent's changes show as a diff. Dependencies are installed on the host from the stores the machine already has
+  (the base commit is the catalog's, trusted); the agent's session itself never runs outside the sandbox.
+- **The sandbox.** The person's home is replaced by an empty one (`--tmpfs HOME`), the environment is `env -i`, the network
+  tools are denied by the eval profile, and the copy and the sandbox home are removed afterwards. Git reads of the
+  agent-modified repository happen inside the sandbox, not on the host.
+- **The login.** An access-only copy of the owner's Claude login (and of Codex, for a Codex arm) is written into the sandbox
+  home: no refresh token ever enters it. A login that ends before the run can is put off (`вход по подписке …`, the hub
+  puts the run back in the queue); a machine with no login skips the run.
+- **The harness.** An arm with the harness `personal` carries the owner's `CLAUDE.md`, the settings' env keys that tune the
+  agent and hold no secret, and their plugins, skills and agents bound read-only; the arm `repo` carries only what the
+  repository brings.
+- **The verdict.** After the session the task's hidden files are written, the checks run in the same sandbox (10 minutes
+  each), and the run passes when no forbidden file was touched, every check passed, and there was at least one check.
