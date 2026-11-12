@@ -90,4 +90,12 @@ describe('AppMain', () => {
     expect(regions().col).toBeNull();
     expect(screen.queryByRole('radiogroup')).toBeNull();
   });
+
+  it('is a screen of the window when bare: no bar with the name, no placement switch, the field stays', () => {
+    render(<AppMain {...props({ placement: PLACEMENT.island, bare: true })} />);
+    expect(document.querySelector('.hx-appmain__bar')).toBeNull();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByText('Кешбэки')).toBeNull();
+    expect(regions().island?.contains(screen.getByTestId('island'))).toBe(true);
+  });
 });

@@ -98,9 +98,11 @@ interface IMrStageProps {
   machine?: MachineId;
   /** Opens the change in the «Ревью кода» app on the whole screen; absent in the app itself. */
   expand?: () => void;
+  /** Folds the screen back into the chat it was opened from. */
+  collapse?: () => void;
 }
 
-export const MrStage = ({ url, ask, send, chat, machine, expand }: IMrStageProps) => {
+export const MrStage = ({ url, ask, send, chat, machine, expand, collapse }: IMrStageProps) => {
   const { view, retry } = useChangeView(url);
   const review = useMrReview(url, MR_IO);
   const quotes = useQuotes(chat ?? null);
@@ -153,6 +155,7 @@ export const MrStage = ({ url, ask, send, chat, machine, expand }: IMrStageProps
       agent={agent}
       actions={out}
       expand={expand}
+      collapse={collapse}
     />
   );
 };

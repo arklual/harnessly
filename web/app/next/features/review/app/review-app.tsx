@@ -103,6 +103,8 @@ export interface IReviewAppProps {
   agent?: IAgentReviewApi | null;
   /** In a pane: opens the change in the «Ревью кода» app on the whole screen. */
   expand?: () => void;
+  /** Opened from a chat as the window's centre: folds the screen back into that chat. */
+  collapse?: () => void;
 }
 
 const scopeOf = (source: IReviewSource): string =>
@@ -249,6 +251,7 @@ const ReviewApp = ({
   edit,
   agent,
   expand,
+  collapse,
 }: IReviewAppProps) => {
   const prefs = useReviewPrefs();
   const me = useMe();
@@ -554,6 +557,15 @@ const ReviewApp = ({
     >
       <section className="hx-rvapp__main" aria-label={t('next.review.diff')}>
         <div className="hx-rvapp__bar">
+          {collapse && (
+            <RoundButton
+              icon="minimize-2"
+              label={t('next.reviewApp.collapse')}
+              size="sm"
+              variant="ghost"
+              onClick={collapse}
+            />
+          )}
           <RoundButton
             icon="chevron-left"
             label={t('next.reviewApp.prevFile')}

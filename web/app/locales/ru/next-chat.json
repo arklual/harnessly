@@ -582,5 +582,5 @@
   "next.mrDone.one": "Готов MR — посмотрите",
   "next.mrDone.many": "Готово MR: {n} — посмотрите",
   "next.mrDone.review": "Ревью",
-  "next.mrDone.full": "Открыть в «Ревью кода»"
+  "next.mrDone.aside": "Открыть сбоку, в правой панели"
 }
