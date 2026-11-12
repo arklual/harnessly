@@ -36,6 +36,21 @@ A dry run does the writes and rolls each transaction back, so its numbers are th
 
 The gateway's own switches (`runtime-go-*`, streams, shadows, `no-frame`, …) are not moved: they end with the gateway.
 
+## The rule step (`--automations`, HRN-1039)
+
+Under `--automations` (`HUB_LLM_IMPORT_AUTOMATIONS=1`) the import also moves the automation rules of the old gateway
+(`automation_rules`) that are **switched on** there; a rule that is off is not moved, nothing would run it. It needs
+`--automations-owner <email>` (`HUB_LLM_IMPORT_AUTOMATIONS_OWNER`): the hub person who gets the rules. A rule runs on its
+owner's machine, and the gateway's owner email may not sign in to the hub, so all moved rules become that person's. The
+person must have signed in to the hub once, otherwise the run stops before it writes anything.
+
+- The key is (owner, name), `ON CONFLICT DO NOTHING`: a rule the person already has is kept as it is, a second run adds nothing.
+- The machine is empty by default: the hub runs a rule on the first connected machine of its owner
+  (`docs/hub/automations.md`). `--automations-machine <hub machine id>` (`HUB_LLM_IMPORT_AUTOMATIONS_MACHINE`) pins the rules
+  to one machine; it must be a live machine of the owner.
+- Trigger, prompt, model and limits are copied as they are: both gateways read the same keys.
+- The report lists each rule read, where it went and whether it was added or kept. A dry run rolls the write back.
+
 ## What it only checks
 
 The report compares keys: people (email), document share links (token hash), documents (slug) and conversations that are
@@ -44,7 +59,7 @@ not deleted, with the hub's `identities`/`users`, `resource_guest_links`, `doc_m
 
 ## Not here
 
-Designs: `hub design import-gateway` (HRN-880). The rest of efficiency (`eff_*` but the weekly answers): its own task. Automations: HRN-1039. Apps and the machines' state: their own tasks.
+Designs: `hub design import-gateway` (HRN-880). The rest of efficiency (`eff_*` but the weekly answers): its own task. Apps and the machines' state: their own tasks.
 
 ## Variables
 
@@ -54,3 +69,6 @@ Designs: `hub design import-gateway` (HRN-880). The rest of efficiency (`eff_*` 
 | `HUB_LLM_IMPORT_PERSONS` | the people whose switches move (comma-separated emails). |
 | `HUB_LLM_IMPORT_MACHINES` | `llm machine name=hub machine id`, comma-separated. |
 | `HUB_LLM_IMPORT_FEATURES` | the switches to move; empty is the default list. |
+| `HUB_LLM_IMPORT_AUTOMATIONS` | `1`: also move the automation rules that are on (HRN-1039). |
+| `HUB_LLM_IMPORT_AUTOMATIONS_OWNER` | the hub person's email who gets them. |
+| `HUB_LLM_IMPORT_AUTOMATIONS_MACHINE` | a hub machine id to pin them to; empty: any connected machine of the owner. |

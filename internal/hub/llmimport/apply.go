@@ -35,8 +35,13 @@ type Options struct {
 	VoiceEveryone bool
 	// History, when set, runs the chat step: transcripts, sidebars, offline prompts and the documents the hub lacks.
 	History History
-	By      string
-	Now     func() time.Time
+	// Automations, when set, runs the rule step (HRN-1039): the rules of llm that are on become AutomationsOwner's rules
+	// in the hub, pinned to AutomationsMachine (a hub machine id) or, empty, to any connected machine of the owner.
+	Automations        Automations
+	AutomationsOwner   string
+	AutomationsMachine string
+	By                 string
+	Now                func() time.Time
 }
 
 // Check compares one set of keys of llm with the hub's.
@@ -62,7 +67,9 @@ type Report struct {
 	Pulse struct{ Read, Added, Kept, Left, NoPerson int }
 	// History is the chat step (HRN-1212); empty when it did not run.
 	History HistoryReport
-	Checks  []Check
+	// Automations is the rule step (HRN-1039); empty (On false) when it did not run.
+	Automations AutomationsReport
+	Checks      []Check
 }
 
 // Summary is the text the command prints and the run keeps.
@@ -89,6 +96,9 @@ func (r Report) Summary() string {
 		r.Pulse.Read, r.Pulse.Added, r.Pulse.Kept, r.Pulse.Left, r.Pulse.NoPerson)
 	if r.History.Left != nil {
 		r.History.summary(&b)
+	}
+	if r.Automations.On {
+		r.Automations.summary(&b)
 	}
 	for _, c := range r.Checks {
 		fmt.Fprintf(&b, "check %-28s llm %5d  hub %5d  missing in the hub %d\n", c.Name, c.LLM, c.Hub, c.Missing)
@@ -149,6 +159,12 @@ func Run(ctx context.Context, db *store.DB, d Data, o Options) (Report, error) {
 		if herr := moveHistory(ctx, db, o.History, o, &rep); herr != nil {
 			finish(ctx, db, rep, o, "failed: "+herr.Error())
 			return rep, fmt.Errorf("chat step: %w", herr)
+		}
+	}
+	if o.Automations != nil {
+		if aerr := moveAutomations(ctx, db, o.Automations, o, &rep); aerr != nil {
+			finish(ctx, db, rep, o, "failed: "+aerr.Error())
+			return rep, fmt.Errorf("rule step: %w", aerr)
 		}
 	}
 	if cerr := check(ctx, db.S(), d, &rep); cerr != nil {
