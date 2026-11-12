@@ -273,3 +273,18 @@ func TestLoadRefusesUnknownFields(t *testing.T) {
 		t.Fatal("a typo in a key must not be ignored")
 	}
 }
+
+func TestExecRunnerLocalTargetRunsHere(t *testing.T) {
+	var out strings.Builder
+	r := ExecRunner{} // no ssh command at all: the local target needs none
+	if err := r.Run(context.Background(), LocalTarget, "cat; echo done", strings.NewReader("in "), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "in done\n" {
+		t.Fatalf("%q", out.String())
+	}
+	err := r.Run(context.Background(), LocalTarget, "exit 3", nil, nil)
+	if exitCodeOf(err) != 3 {
+		t.Fatalf("%v", err)
+	}
+}

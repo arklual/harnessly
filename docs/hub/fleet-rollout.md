@@ -156,7 +156,7 @@ repository.
 }
 ```
 
-`ssh` is the command that runs another one on a machine as `<ssh...> <target> <command>` with stdin passed through
+A target `local` is the machine the driver runs on (`sh -c`, no ssh). `ssh` is the command that runs another one on a machine as `<ssh...> <target> <command>` with stdin passed through
 (`ssh`, a Teleport `tsh ssh`, ...); without it `--ssh` or `$RUNTIME_ROLLOUT_SSH` is used, then plain `ssh`. `envFile` is a
 shell file on the machine that is read before every fleet command: it holds the settings of the table above (the units
 spec, the services and their health addresses), so the driver carries no per-machine settings. Names, targets and paths

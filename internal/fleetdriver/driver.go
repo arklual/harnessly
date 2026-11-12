@@ -25,7 +25,11 @@ type Runner interface {
 	Run(ctx context.Context, target, command string, stdin io.Reader, stdout io.Writer) error
 }
 
-// ExecRunner runs `<Cmd...> <target> <command>` on this machine (ssh, tsh ssh, ...).
+// LocalTarget is a target that is this machine itself: the command runs here with `sh -c`, no ssh. A fleet whose
+// machine is the one the driver runs on (one pair of a developer's machine, a single-host install) names it so.
+const LocalTarget = "local"
+
+// ExecRunner runs `<Cmd...> <target> <command>` on this machine (ssh, tsh ssh, ...); the target "local" is `sh -c`.
 type ExecRunner struct {
 	Cmd    []string
 	Stderr io.Writer
@@ -33,11 +37,16 @@ type ExecRunner struct {
 
 // Run implements Runner. A command that ended with a code comes back as *ExitError.
 func (r ExecRunner) Run(ctx context.Context, target, command string, stdin io.Reader, stdout io.Writer) error {
-	if len(r.Cmd) == 0 {
-		return errors.New("no ssh command")
+	var c *exec.Cmd
+	if target == LocalTarget {
+		c = exec.CommandContext(ctx, "sh", "-c", command)
+	} else {
+		if len(r.Cmd) == 0 {
+			return errors.New("no ssh command")
+		}
+		args := append(append([]string(nil), r.Cmd[1:]...), target, command)
+		c = exec.CommandContext(ctx, r.Cmd[0], args...)
 	}
-	args := append(append([]string(nil), r.Cmd[1:]...), target, command)
-	c := exec.CommandContext(ctx, r.Cmd[0], args...)
 	c.Stdin, c.Stdout, c.Stderr = stdin, stdout, r.Stderr
 	err := c.Run()
 	var ee *exec.ExitError
