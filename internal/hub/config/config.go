@@ -256,10 +256,14 @@ type Config struct {
 	// Automations (HUB_AUTOMATIONS=on) switches on the automations: rules that turn an outside event into a conversation on
 	// the owner's machine (docs/hub/automations.md). AutomationsSecret (HUB_AUTOMATIONS_SECRET) is what the sender of an
 	// event puts in X-Automation-Secret; without it the event door stays shut. AutomationsPortEnv (HUB_AUTOMATIONS_PORT_ENV,
-	// default AGENT_REPORT_PORT) is the variable the started conversation finds its machine agent's port in.
-	Automations        bool
-	AutomationsSecret  string
-	AutomationsPortEnv string
+	// default AGENT_REPORT_PORT) is the variable the started conversation finds its machine agent's port in;
+	// AutomationsTokenEnv (HUB_AUTOMATIONS_TOKEN_ENV, default HARNESS_AUTOMATION_RESULT_TOKEN) the one it finds its report
+	// token in. The runtime lets a started conversation set only variables that begin with its own prefix
+	// (RUNTIME_START_ENV_PREFIX, HARNESS_ by default), so a machine with another prefix needs the name set to match.
+	Automations         bool
+	AutomationsSecret   string
+	AutomationsPortEnv  string
+	AutomationsTokenEnv string
 	// What follows is what a finished run does after its report (docs/hub/automations.md); each part is off while its
 	// address or token is empty. AutomationsNotifyURL (HUB_AUTOMATIONS_NOTIFY_URL) is the address the hub posts a
 	// finished run to so that a messenger bot can show it with the decision buttons, with AutomationsNotifyToken
@@ -845,6 +849,7 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		bad("HUB_AUTOMATIONS must be on or off")
 	}
 	c.AutomationsSecret, c.AutomationsPortEnv = get("HUB_AUTOMATIONS_SECRET"), def("HUB_AUTOMATIONS_PORT_ENV", "AGENT_REPORT_PORT")
+	c.AutomationsTokenEnv = def("HUB_AUTOMATIONS_TOKEN_ENV", "HARNESS_AUTOMATION_RESULT_TOKEN")
 	if c.LaunchToken = get("HUB_LAUNCH_TOKEN"); c.LaunchToken != "" && len(c.LaunchToken) < 32 {
 		bad("HUB_LAUNCH_TOKEN must be 32 characters or more")
 	}
