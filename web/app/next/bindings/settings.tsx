@@ -27,6 +27,7 @@ import { PeersPage } from '@/next/bindings/settings-peers';
 import { ConnectionsPage } from '@/next/bindings/settings-connections';
 import { SafePage } from '@/next/bindings/settings-safe';
 import { TakesPage } from '@/next/bindings/settings-takes';
+import { PluginsPage } from '@/next/bindings/settings-plugins';
 import { ExtensionsPage, useHasExtensions } from '@/next/features/app-views/slot-pages';
 import SettingsShell from '@/next/features/settings/settings-shell';
 import { t } from '@/next/i18n';
@@ -121,6 +122,7 @@ const SettingsScreen = ({ machine, section, connect, name, onOpenDrawer }: ISett
   else if (active === 'connections') body = <ConnectionsPage machine={machine} start={connect} />;
   else if (active === 'design') body = <DesignPage machine={machine} />;
   else if (active === 'extensions') body = <ExtensionsPage machine={machine} />;
+  else if (active === 'plugins') body = <PluginsPage />;
   else if (active === 'beta') body = <BetaPage />;
   else body = <AppsPage machine={machine} />;
 
