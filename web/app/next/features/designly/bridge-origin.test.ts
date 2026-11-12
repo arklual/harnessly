@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { fromFrame } from '@/next/features/designly/bridge-origin';
+import { GUEST_ORIGIN, frameOrigin, fromFrame } from '@/next/features/designly/bridge-origin';
 import { readBridgeMessage } from '@/next/features/designly/page-bridge';
 
 const win = {};
@@ -19,6 +20,29 @@ describe('whose message is believed', () => {
   it('is the slot origin for the owner', () => {
     expect(fromFrame({ source: win, origin: 'https://a.b' }, win, 'https://a.b')).toBe(true);
     expect(fromFrame({ source: win, origin: 'null' }, win, 'https://a.b')).toBe(false);
+  });
+});
+
+describe('which origin a board is addressed at', () => {
+  const key = '0123456789abcdef0123456789abcdef';
+  it('is the slot origin of a board on an origin of its own', () => {
+    expect(frameOrigin('https://slot.example/a/acme/p/Cover.dc.html')).toBe('https://slot.example');
+  });
+  it('is the opaque one of a board in a slot by path, whose messages say null', () => {
+    const src = `https://hub.example/m/abc/__pv/2-${key}/a/acme/p/Cover.dc.html`;
+    expect(frameOrigin(src)).toBe(GUEST_ORIGIN);
+    expect(fromFrame({ source: win, origin: 'null' }, win, frameOrigin(src))).toBe(true);
+    expect(fromFrame({ source: win, origin: 'https://hub.example' }, win, frameOrigin(src))).toBe(false);
+  });
+  it('is the opaque one of a guest, and of no page yet', () => {
+    expect(frameOrigin('https://slot.example/a/acme/p/Cover.dc.html', true)).toBe(GUEST_ORIGIN);
+    expect(frameOrigin(null)).toBe(GUEST_ORIGIN);
+  });
+  it('is not fooled by a board named like the prefix, nor by a malformed key', () => {
+    expect(frameOrigin('https://slot.example/a/acme/p/__pv.dc.html')).toBe('https://slot.example');
+    expect(frameOrigin('https://hub.example/m/abc/__pv/1-xyz/a/acme/p/Cover.dc.html')).toBe(
+      'https://hub.example',
+    );
   });
 });
 

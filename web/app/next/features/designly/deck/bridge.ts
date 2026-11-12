@@ -2,6 +2,7 @@
 // deck mode on, steps, hit-tests and previews styles and moves; the board tells what is under the pointer, what was
 // selected, edited or dragged. The board is foreign code: every field is checked and clipped here, as in dom-bridge.ts.
 // Where a message may come from (the frame's window and origin) is the caller's check. No React here.
+import { frameOrigin } from '@/next/features/designly/bridge-origin';
 
 /** The board's pixels: x, y, width, height. */
 export type TDeckRect = [number, number, number, number];
@@ -277,19 +278,13 @@ export const readPickedPoint = (data: unknown): [number, number] | null => {
   return x === null || y === null ? null : [x, y];
 };
 
-/** A slot by path (`<appBase>/__pv/<n>-<key>/…` of the platform's own origin, the preview through a hub). */
-const SLOT_BY_PATH = /\/__pv\/\d-[0-9a-f]{32}(?:\/|$)/;
-
 /**
  * Where a message to the board at `src` is addressed: its frame's own origin. A board in a slot by path runs sandboxed
  * on an opaque origin, which cannot be named: a message addressed to the platform's origin never reaches it, so the
  * board never learns its mode and never says it is drawn. '*' is the only address it receives at; no deck message
  * carries anything secret.
  */
-export const deckTargetOrigin = (src: string): string => {
-  const url = new URL(src, window.location.href);
-  return SLOT_BY_PATH.test(url.pathname) ? '*' : url.origin;
-};
+export const deckTargetOrigin = (src: string): string => frameOrigin(src);
 
 /** Sends a deck message to the board in a frame, to the frame's own origin only. */
 export const postDeck = (frame: HTMLIFrameElement | null, src: string | null, message: TDeckHostMessage) => {
