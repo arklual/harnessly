@@ -27,7 +27,10 @@ export type TDeckHostMessage =
   /** Ends the edit in place (the phone sheet's «Готово», the host's Esc): the board says the text and deselects. */
   | { type: 'tk:deck-done' }
   /** The host draws its own bars: the library's boards bar and tweaks inside the board stay hidden. */
-  | { type: 'tk:tweaks-host'; on: true; open: false };
+  | { type: 'tk:tweaks-host'; on: true; open: false }
+  /** The board is on screen (it follows its files live) or kept loaded out of sight (no stream, no polling: a browser
+   *  has six connections to a host over HTTP/1.1, and a stream per kept slide would take them all). */
+  | { type: 'tk:deck-live'; on: boolean };
 
 export const DECK_PRESS = { ring: 'ring', cancel: 'cancel' } as const;
 export type TDeckPress = (typeof DECK_PRESS)[keyof typeof DECK_PRESS];
@@ -274,8 +277,22 @@ export const readPickedPoint = (data: unknown): [number, number] | null => {
   return x === null || y === null ? null : [x, y];
 };
 
+/** A slot by path (`<appBase>/__pv/<n>-<key>/…` of the platform's own origin, the preview through a hub). */
+const SLOT_BY_PATH = /\/__pv\/\d-[0-9a-f]{32}(?:\/|$)/;
+
+/**
+ * Where a message to the board at `src` is addressed: its frame's own origin. A board in a slot by path runs sandboxed
+ * on an opaque origin, which cannot be named: a message addressed to the platform's origin never reaches it, so the
+ * board never learns its mode and never says it is drawn. '*' is the only address it receives at; no deck message
+ * carries anything secret.
+ */
+export const deckTargetOrigin = (src: string): string => {
+  const url = new URL(src, window.location.href);
+  return SLOT_BY_PATH.test(url.pathname) ? '*' : url.origin;
+};
+
 /** Sends a deck message to the board in a frame, to the frame's own origin only. */
 export const postDeck = (frame: HTMLIFrameElement | null, src: string | null, message: TDeckHostMessage) => {
   if (!frame?.contentWindow || !src) return;
-  frame.contentWindow.postMessage(message, new URL(src, window.location.href).origin);
+  frame.contentWindow.postMessage(message, deckTargetOrigin(src));
 };
