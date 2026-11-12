@@ -106,7 +106,7 @@ var DataKinds = []DataKind{
 			"resource_access_log", "resource_guest_links", "resource_guest_comments"},
 		Keep: "no term", OwnerDeletes: "taking an access away deletes its row; the log stays"},
 	{Name: "documents' comments", Owner: OwnerHub,
-		Tables: []string{"doc_meta", "doc_threads", "doc_comments", "doc_comment_mentions", "doc_reads"},
+		Tables: []string{"doc_meta", "doc_threads", "doc_comments", "doc_comment_mentions", "doc_reads", "board_bindings"},
 		Keep:   "no term", OwnerDeletes: "nothing removes them"},
 	{Name: "sites", Owner: OwnerHub,
 		Tables: []string{"sites", "site_deployments", "site_blobs", "site_space_blobs", "site_pending", "site_tokens"},

@@ -904,6 +904,67 @@
         }
       ]
     },
+    "board_bindings": {
+      "columns": [
+        {
+          "name": "slug",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "text"
+        },
+        {
+          "name": "machine_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "owner_email",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "tab_id",
+          "type": "text"
+        },
+        {
+          "name": "session_name",
+          "type": "text"
+        },
+        {
+          "name": "agent_session_id",
+          "type": "text"
+        },
+        {
+          "name": "provider",
+          "type": "text"
+        },
+        {
+          "name": "cwd",
+          "type": "text"
+        },
+        {
+          "name": "bound_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "slug"
+      ]
+    },
     "catalog_items": {
       "columns": [
         {
@@ -1780,12 +1841,24 @@
         {
           "name": "delivery_error",
           "type": "text"
+        },
+        {
+          "name": "external_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
         "id"
       ],
       "indexes": [
+        {
+          "name": "doc_comments_external",
+          "unique": true,
+          "columns": [
+            "thread_id",
+            "external_id"
+          ]
+        },
         {
           "name": "doc_comments_pending",
           "columns": [
@@ -1957,12 +2030,24 @@
         {
           "name": "resolved_at",
           "type": "bigint"
+        },
+        {
+          "name": "external_id",
+          "type": "text"
         }
       ],
       "primaryKey": [
         "id"
       ],
       "indexes": [
+        {
+          "name": "doc_threads_external",
+          "unique": true,
+          "columns": [
+            "slug",
+            "external_id"
+          ]
+        },
         {
           "name": "doc_threads_slug",
           "columns": [

@@ -12,6 +12,10 @@ All notable changes to this project are documented here. The format follows
   60 seconds) with the five-hour and seven-day usage of Claude and Codex; the hub keeps the last reading in
   `machine_provider_limits` (migration 0060) and the personal Efficiency screen shows `limit.weekUsedPct` and
   `limit.resetsAt` from it.
+- Comments on a board in the hub (HRN-1223): `POST <platform api>/docs/_board-events` takes the boards service's webhook
+  (`HUB_BOARD_EVENTS_SECRET`, header `X-Boards-Webhook-Secret`), mirrors the threads and comments by their ids and hands a
+  person's comment to the conversation the board was drawn in (`docs.bound` of kind `board`, sent by the agent without the board key, table `board_bindings`,
+  migration 0061). Under the `hub-board-events` rollout switch; other events go to `HUB_BOARD_EVENTS_FORWARD_URL`.
 - Regression alerts of the Efficiency evaluation (HRN-1203): table `eff_regression_alerts`, `HUB_EFFICIENCY_REGRESSIONS` read at every
   start without overwriting what a person did with an alert, and `GET /api/orgs/{org}/efficiency/regressions` for the person
   an alert is addressed to (behind the `hub-efficiency` switch).

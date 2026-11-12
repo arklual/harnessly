@@ -301,6 +301,15 @@ type Config struct {
 	// ArtifactsAccessToken (HUB_ARTIFACTS_ACCESS_TOKEN) is the documents service's secret for asking the hub what a
 	// person may do with documents (POST <platform api>/docs/_rights); empty: the route is not there.
 	ArtifactsAccessToken string
+	// BoardEventsSecret (HUB_BOARD_EVENTS_SECRET) is the secret the boards service sends with each comment event of a
+	// board (X-Boards-Webhook-Secret, POST <platform api>/docs/_board-events); empty: the route is not there.
+	BoardEventsSecret string
+	// BoardEventsForwardURL (HUB_BOARD_EVENTS_FORWARD_URL) is where an event goes that the hub does not take (a board
+	// it holds no binding for, or whose owner's rollout switch hub-board-events is off), with the same secret; empty: such
+	// an event is answered and dropped.
+	BoardEventsForwardURL string
+	// BoardCommand (HUB_BOARD_COMMAND) is the name of the boards tool the agent is told to answer a comment with; empty: board.
+	BoardCommand string
 	// UsageIngest (HUB_USAGE_INGEST=on) lets the hub pull the machines' spend facts (docs/hub/usage.md); off: it never
 	// asks, and the spend tables stay empty.
 	UsageIngest bool
@@ -868,6 +877,9 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	c.ArtifactsURL, c.ArtifactsToken = strings.TrimRight(get("HUB_ARTIFACTS_URL"), "/"), get("HUB_ARTIFACTS_TOKEN")
 	c.BoardsURL, c.BoardsToken = strings.TrimRight(get("HUB_BOARDS_URL"), "/"), get("HUB_BOARDS_TOKEN")
 	c.ArtifactsAccessToken = get("HUB_ARTIFACTS_ACCESS_TOKEN")
+	c.BoardEventsSecret = get("HUB_BOARD_EVENTS_SECRET")
+	c.BoardEventsForwardURL = get("HUB_BOARD_EVENTS_FORWARD_URL")
+	c.BoardCommand = get("HUB_BOARD_COMMAND")
 	c.ArtifactsPublicURL = strings.TrimRight(def("HUB_ARTIFACTS_PUBLIC_URL", c.ArtifactsURL), "/")
 	c.BoardsPublicURL = strings.TrimRight(def("HUB_BOARDS_PUBLIC_URL", c.BoardsURL), "/")
 	for _, h := range strings.FieldsFunc(strings.ToLower(get("HUB_DOCS_LEGACY_HOSTS")), func(r rune) bool { return r == ',' || r == ' ' }) {

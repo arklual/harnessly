@@ -23,8 +23,10 @@ type SpaceCascadeStep struct {
 const (
 	machinesOfSpace = `(SELECT id FROM machines WHERE space_id = :id)`
 	teamsOfSpace    = `(SELECT id FROM teams WHERE space_id = :id)`
-	docsOfSpace     = `(SELECT slug FROM doc_meta WHERE space_id = :id)`
-	sitesOfSpace    = `(SELECT id FROM sites WHERE space = :slug)`
+	// docsOfSpace are the documents of the space and the boards drawn from its machines (board_bindings, HRN-1223): both
+	// have threads and comments in the same tables.
+	docsOfSpace  = `(SELECT slug FROM doc_meta WHERE space_id = :id UNION SELECT slug FROM board_bindings WHERE space_id = :id)`
+	sitesOfSpace = `(SELECT id FROM sites WHERE space = :slug)`
 	// scopedToSpace picks the rows set on the space or on one of its teams.
 	scopedToSpace   = `((scope_kind = 'tenant' AND scope_id = :id) OR (scope_kind = 'team' AND scope_id IN ` + teamsOfSpace + `))`
 	layeredOnSpace  = `((layer = 'tenant' AND scope_id = :id) OR (layer = 'team' AND scope_id IN ` + teamsOfSpace + `))`
@@ -49,6 +51,7 @@ var SpaceCascade = []SpaceCascadeStep{
 	{"resource_access_teams", bySpace},
 	{"resource_access", bySpace},
 	{"doc_meta", bySpace},
+	{"board_bindings", bySpace},
 
 	// Designs are projects of the space's machines.
 	{"design_share_views", `link_id IN (SELECT id FROM design_share_links WHERE ` + byMachine + `)`},
