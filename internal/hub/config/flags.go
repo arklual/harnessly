@@ -86,6 +86,7 @@ var Flags = []Flag{
 	{Name: "HUB_AUTOMATIONS_NOTIFY_URL", Owner: "automations"},
 	{Name: "HUB_AUTOMATIONS_PORT_ENV", Owner: "automations"},
 	{Name: "HUB_AUTOMATIONS_SECRET", Owner: "automations"},
+	{Name: "HUB_LAUNCH_TOKEN", Owner: "automations"},
 	{Name: "HUB_DATA_DIR", Owner: "core"},
 	{Name: "HUB_DIST_DIR", Owner: "core"},
 	{Name: "HUB_EDITION", Owner: "core"},

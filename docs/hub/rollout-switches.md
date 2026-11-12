@@ -38,6 +38,7 @@ The instance's own domains and keys never belong in the rows or the code: they c
 ## Known switches
 
 - `preview-slot-host`: preview slots on an origin of their own ([preview-slots.md](preview-slots.md)).
+- `prompt-launch`: a conversation started from outside with `HUB_LAUNCH_TOKEN`, per person and machine ([automations.md](automations.md)).
 
 ## API
 

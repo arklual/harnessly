@@ -177,6 +177,7 @@ func (s *Service) Mount(mux *http.ServeMux) {
 	mux.Handle("GET /api/machines/{machineId}/browser/ws", s.auth.Require(s.browserWS))
 	s.mountFleet(mux)
 	s.mountWorkspace(mux)
+	s.mountLaunch(mux)
 	if s.slotKeyed() {
 		mux.Handle("POST /api/preview/slot-open", s.auth.Require(s.slotOpen))
 		mux.Handle("GET /api/admin/preview-slot-hosts", s.auth.Require(s.slotHosts))

@@ -267,6 +267,10 @@ type Config struct {
 	// AutomationsGitLabToken (HUB_AUTOMATIONS_GITLAB_TOKEN) let an approval merge, and a rejection close, the run's merge
 	// request, and only in the projects AutomationsMRProjects (HUB_AUTOMATIONS_MR_PROJECTS, path prefixes such as
 	// "team/,tools/") names: a conversation's report is not to point the hub's token at any project.
+	// LaunchToken (HUB_LAUNCH_TOKEN, 32 characters or more) is the bearer a service (the messenger bot's /prompt) shows to
+	// start a conversation for a person on their own machine (internal/hub/proxy/launch.go); empty keeps the door
+	// shut. The rollout switch «prompt-launch» then decides, per person, whether it opens.
+	LaunchToken            string
 	AutomationsNotifyURL   string
 	AutomationsNotifyToken string
 	AutomationsGitLabURL   string
@@ -841,6 +845,9 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		bad("HUB_AUTOMATIONS must be on or off")
 	}
 	c.AutomationsSecret, c.AutomationsPortEnv = get("HUB_AUTOMATIONS_SECRET"), def("HUB_AUTOMATIONS_PORT_ENV", "AGENT_REPORT_PORT")
+	if c.LaunchToken = get("HUB_LAUNCH_TOKEN"); c.LaunchToken != "" && len(c.LaunchToken) < 32 {
+		bad("HUB_LAUNCH_TOKEN must be 32 characters or more")
+	}
 	c.AutomationsNotifyURL, c.AutomationsNotifyToken = strings.TrimRight(get("HUB_AUTOMATIONS_NOTIFY_URL"), "/"), get("HUB_AUTOMATIONS_NOTIFY_TOKEN")
 	c.AutomationsGitLabURL, c.AutomationsGitLabToken = strings.TrimRight(get("HUB_AUTOMATIONS_GITLAB_URL"), "/"), get("HUB_AUTOMATIONS_GITLAB_TOKEN")
 	for _, p := range strings.Split(get("HUB_AUTOMATIONS_MR_PROJECTS"), ",") {
