@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Subscription windows of a machine (HRN-1212): the agent with a runtime sends `limits.windows` (feature `limits`, every
+  60 seconds) with the five-hour and seven-day usage of Claude and Codex; the hub keeps the last reading in
+  `machine_provider_limits` (migration 0060) and the personal Efficiency screen shows `limit.weekUsedPct` and
+  `limit.resetsAt` from it.
 - Regression alerts of the Efficiency evaluation (HRN-1203): table `eff_regression_alerts`, `HUB_EFFICIENCY_REGRESSIONS` read at every
   start without overwriting what a person did with an alert, and `GET /api/orgs/{org}/efficiency/regressions` for the person
   an alert is addressed to (behind the `hub-efficiency` switch).

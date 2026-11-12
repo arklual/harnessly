@@ -128,6 +128,7 @@ var SpaceCascade = []SpaceCascadeStep{
 	{"machine_links", byMachine},
 	{"machine_managed", byMachine},
 	{"machine_metrics_5m", byMachine},
+	{"machine_provider_limits", byMachine},
 	{"machine_ops", byMachine},
 	{"machine_resource_conflicts", byMachine},
 	{"machine_resources", byMachine},
