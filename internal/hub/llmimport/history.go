@@ -151,6 +151,11 @@ func moveHistory(ctx context.Context, db *store.DB, src History, o Options, rep 
 	if err := moveDocs(ctx, db, src, o, machineOf, spaceOf, h); err != nil {
 		return fmt.Errorf("documents: %w", err)
 	}
+	if o.Eval != nil {
+		if err := moveEval(ctx, db, o.Eval, o, users, machineOf, &rep.Eval); err != nil {
+			return fmt.Errorf("evaluation: %w", err)
+		}
+	}
 	return nil
 }
 

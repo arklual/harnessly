@@ -2786,6 +2786,470 @@
         "machine_id"
       ]
     },
+    "eval_arms": {
+      "columns": [
+        {
+          "name": "key",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "spec",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "fingerprint",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "key"
+      ]
+    },
+    "eval_batches": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "schedule_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "suite_key",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "owner_user_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "reason",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "slot",
+          "type": "BIGINT"
+        },
+        {
+          "name": "state",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "note",
+          "type": "TEXT"
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "finished_at",
+          "type": "BIGINT"
+        },
+        {
+          "name": "expires_at",
+          "type": "BIGINT"
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "eval_batches_machine",
+          "columns": [
+            "machine_id",
+            "state"
+          ]
+        },
+        {
+          "name": "eval_batches_slot",
+          "unique": true,
+          "columns": [
+            "schedule_id",
+            "slot"
+          ]
+        }
+      ]
+    },
+    "eval_checks": {
+      "columns": [
+        {
+          "name": "run_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "name",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "passed",
+          "type": "BOOLEAN",
+          "notNull": true
+        },
+        {
+          "name": "exit_code",
+          "type": "INTEGER"
+        },
+        {
+          "name": "duration_ms",
+          "type": "INTEGER"
+        }
+      ],
+      "primaryKey": [
+        "run_id",
+        "name"
+      ],
+      "indexes": [
+        {
+          "name": "eval_checks_machine",
+          "columns": [
+            "machine_id"
+          ]
+        }
+      ]
+    },
+    "eval_runs": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "batch_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "task_key",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "arm_key",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "fingerprint",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "run_no",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "state",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "passed",
+          "type": "BOOLEAN"
+        },
+        {
+          "name": "cost_usd",
+          "type": "DOUBLE PRECISION"
+        },
+        {
+          "name": "wall_s",
+          "type": "INTEGER"
+        },
+        {
+          "name": "model_calls",
+          "type": "INTEGER"
+        },
+        {
+          "name": "first_ctx",
+          "type": "INTEGER"
+        },
+        {
+          "name": "peak_ctx",
+          "type": "INTEGER"
+        },
+        {
+          "name": "tokens_in",
+          "type": "BIGINT"
+        },
+        {
+          "name": "tokens_out",
+          "type": "BIGINT"
+        },
+        {
+          "name": "subagents",
+          "type": "INTEGER"
+        },
+        {
+          "name": "diff",
+          "type": "TEXT"
+        },
+        {
+          "name": "error",
+          "type": "TEXT"
+        },
+        {
+          "name": "attempts",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "retry_after",
+          "type": "BIGINT"
+        },
+        {
+          "name": "claimed_at",
+          "type": "BIGINT"
+        },
+        {
+          "name": "started_at",
+          "type": "BIGINT"
+        },
+        {
+          "name": "finished_at",
+          "type": "BIGINT"
+        },
+        {
+          "name": "created_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "eval_runs_batch",
+          "columns": [
+            "batch_id"
+          ]
+        },
+        {
+          "name": "eval_runs_machine",
+          "columns": [
+            "machine_id",
+            "state"
+          ]
+        }
+      ]
+    },
+    "eval_schedules": {
+      "columns": [
+        {
+          "name": "id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "suite_key",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "machine_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "owner_user_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "days",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "at_msk",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "every_weeks",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "runs_per_week",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "week_pct",
+          "type": "DOUBLE PRECISION",
+          "notNull": true
+        },
+        {
+          "name": "enabled",
+          "type": "BOOLEAN",
+          "notNull": true
+        },
+        {
+          "name": "last_slot",
+          "type": "BIGINT"
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "id"
+      ],
+      "indexes": [
+        {
+          "name": "eval_schedules_machine",
+          "columns": [
+            "machine_id"
+          ]
+        }
+      ]
+    },
+    "eval_suites": {
+      "columns": [
+        {
+          "name": "key",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "task_keys",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "k",
+          "type": "INTEGER",
+          "notNull": true
+        },
+        {
+          "name": "arms",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "key"
+      ]
+    },
+    "eval_tasks": {
+      "columns": [
+        {
+          "name": "key",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "repo",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "base",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "source",
+          "type": "TEXT"
+        },
+        {
+          "name": "prompt",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "checks",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "hidden",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "forbidden",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "limits",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "extra",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "held_out",
+          "type": "BOOLEAN",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "key"
+      ]
+    },
     "history_conversations": {
       "columns": [
         {

@@ -30,6 +30,7 @@ No new tables: it writes the hub's own, by key, `ON CONFLICT DO NOTHING`, so a l
 | `offline_prompts` | `offline_prompts` | By id; the hub machine is the one the person's matched chats are on. |
 | `doc_bindings` + `resources` | `doc_meta` | Documents and boards the hub has no record of (content stays in the artifacts catalog). In the space of the machine they were published from; with no known machine they go without a space and the hub gives it on the next publish. |
 | `ai_voice_takes`, `eff_pulse` | `voice_takes`, `eff_pulse` | With `--voice-everyone` (`HUB_LLM_IMPORT_VOICE_EVERYONE=1`): of every person, not only `--persons`. |
+| `eval_arms`, `eval_tasks`, `eval_suites`, `eval_schedules`, `eval_batches`, `eval_runs`, `eval_checks` | the same names, `eval_*` | With `--eval` (`HUB_LLM_IMPORT_EVAL=1`, needs `--history`): see [eval.md](eval.md). By id; a schedule and a batch go to the hub machine of its owner's matched chats. |
 
 A dry run does the writes and rolls each transaction back, so its numbers are the real ones. Apps (`apps_team`,
 `apps_public`) have no table in the hub and are not moved.

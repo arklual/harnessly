@@ -31,6 +31,7 @@ func runImportLLM(ctx context.Context, args []string, lookup func(string) (strin
 	everyone := fs.Bool("everyone", false, "move the switches of every person and of anyone")
 	machines := fs.String("machines", env("HUB_LLM_IMPORT_MACHINES"), "llm machine name=hub machine id, comma-separated (HUB_LLM_IMPORT_MACHINES)")
 	history := fs.Bool("history", env("HUB_LLM_IMPORT_HISTORY") == "1", "also move the chats' transcripts, sidebars, offline prompts and the documents the hub lacks (HUB_LLM_IMPORT_HISTORY=1)")
+	evalToo := fs.Bool("eval", env("HUB_LLM_IMPORT_EVAL") == "1", "with --history, also move the evaluation of the harness: the catalog, the schedules, the finished batches and runs (HUB_LLM_IMPORT_EVAL=1)")
 	voiceAll := fs.Bool("voice-everyone", env("HUB_LLM_IMPORT_VOICE_EVERYONE") == "1", "move the voice takes and weekly answers of every person (HUB_LLM_IMPORT_VOICE_EVERYONE=1)")
 	features := fs.String("features", env("HUB_LLM_IMPORT_FEATURES"), "the switches to move (default: the ones the hub's paths read)")
 	automations := fs.Bool("automations", env("HUB_LLM_IMPORT_AUTOMATIONS") == "1", "also move the automation rules of llm that are switched on (HUB_LLM_IMPORT_AUTOMATIONS=1)")
@@ -88,6 +89,12 @@ func runImportLLM(ctx context.Context, args []string, lookup func(string) (strin
 	}
 	if *history {
 		opt.History = src
+		if *evalToo {
+			opt.Eval = src
+		}
+	} else if *evalToo {
+		fmt.Fprintln(stderr, "hub import-llm: --eval goes with --history (it learns the hub machines from the chats)")
+		return 2
 	}
 	if *automations {
 		opt.Automations = src

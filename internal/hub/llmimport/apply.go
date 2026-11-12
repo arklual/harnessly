@@ -40,8 +40,11 @@ type Options struct {
 	Automations        Automations
 	AutomationsOwner   string
 	AutomationsMachine string
-	By                 string
-	Now                func() time.Time
+	// Eval, when set (it needs History too, which tells it the hub machines), moves the evaluation of the harness: the
+	// catalog, the schedules and the finished batches and runs.
+	Eval Eval
+	By   string
+	Now  func() time.Time
 }
 
 // Check compares one set of keys of llm with the hub's.
@@ -69,7 +72,9 @@ type Report struct {
 	History HistoryReport
 	// Automations is the rule step (HRN-1039); empty (On false) when it did not run.
 	Automations AutomationsReport
-	Checks      []Check
+	// Eval is the evaluation step (HRN-1212); empty when it did not run.
+	Eval   EvalReport
+	Checks []Check
 }
 
 // Summary is the text the command prints and the run keeps.
@@ -99,6 +104,9 @@ func (r Report) Summary() string {
 	}
 	if r.Automations.On {
 		r.Automations.summary(&b)
+	}
+	if r.Eval.Left != nil {
+		r.Eval.summary(&b)
 	}
 	for _, c := range r.Checks {
 		fmt.Fprintf(&b, "check %-28s llm %5d  hub %5d  missing in the hub %d\n", c.Name, c.LLM, c.Hub, c.Missing)

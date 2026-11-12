@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Evaluation of the harness in the hub (HRN-1212): tables `eval_arms`, `eval_tasks`, `eval_suites`, `eval_schedules`,
+  `eval_batches`, `eval_runs`, `eval_checks` (migration 0062) and `hub import-llm --history --eval`, which moves the old
+  gateway's catalog, schedules and finished batches and runs (docs/hub/eval.md).
 - Subscription windows of a machine (HRN-1212): the agent with a runtime sends `limits.windows` (feature `limits`, every
   60 seconds) with the five-hour and seven-day usage of Claude and Codex; the hub keeps the last reading in
   `machine_provider_limits` (migration 0060) and the personal Efficiency screen shows `limit.weekUsedPct` and

@@ -11,6 +11,7 @@ import (
 var noSpace = map[string]string{
 	// The installation itself.
 	"schema_migrations": "installation", "rollout_switches": "installation", "currency_rates": "installation", "prices": "installation", "llm_import_runs": "installation: a one-time move of the old gateway data",
+	"eval_arms": "installation: the catalog of the evaluation", "eval_tasks": "installation: the catalog of the evaluation", "eval_suites": "installation: the catalog of the evaluation",
 	"auth_challenges": "installation", "auth_events": "installation", "ingest_cursors": "installation", "job_leases": "installation",
 	// A person, in whatever space they are.
 	"users": "person", "identities": "person", "passkeys": "person", "sessions": "person", "person_settings": "person",
@@ -29,7 +30,7 @@ var noSpace = map[string]string{
 	"history_sidebars": "machine", "review_notes": "machine", "history_turns": "machine", "memory_notes": "machine", "voice_takes": "machine",
 	"upload_owners": "machine", "upload_refs": "machine", "agent_session_mrs": "machine", "merged_mrs": "machine",
 	"usage_calls": "machine", "eff_pulse": "machine", "eff_regression_alerts": "machine", "eff_source_facts": "machine", "eff_source_state": "machine",
-	"automation_rules": "machine", "automation_runs": "machine", "usage_quarantine": "machine",
+	"automation_rules": "machine", "automation_runs": "machine", "eval_schedules": "machine", "eval_batches": "machine", "eval_runs": "machine", "eval_checks": "machine", "usage_quarantine": "machine",
 	// A design, which is a project of a machine.
 	"design_access_log": "design", "design_guest_comments": "design", "design_invites": "design", "design_members": "design",
 	"design_projects": "design", "design_requests": "design", "design_share_links": "design", "design_share_views": "design",

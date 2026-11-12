@@ -102,6 +102,10 @@ var SpaceCascade = []SpaceCascadeStep{
 	{"catalog_items", `(owner_layer = 'tenant' AND owner_scope = :id) OR (owner_layer = 'team' AND owner_scope IN ` + teamsOfSpace + `)`},
 
 	// Everything keyed by a machine of the space, and the sessions opened on them.
+	{"eval_checks", byMachine},
+	{"eval_runs", byMachine},
+	{"eval_batches", byMachine},
+	{"eval_schedules", byMachine},
 	{"automation_runs", byMachine + ` OR rule_id IN (SELECT id FROM automation_rules WHERE ` + byMachine + `)`},
 	{"automation_rules", byMachine},
 	{"history_entries", byMachine},
@@ -170,6 +174,9 @@ var keptOnSpaceDelete = map[string]string{
 	"review_notes":          "a person's own review drafts, kept per person and chat",
 	"entry_tickets":         "a person's passes: a minute to trade, twelve hours as a note, then swept by time",
 	"site_blobs":            "content-addressed blobs shared by sites; a space's claim on them is site_space_blobs",
+	"eval_arms":             "the evaluation's catalog: installation",
+	"eval_tasks":            "the evaluation's catalog: installation",
+	"eval_suites":           "the evaluation's catalog: installation",
 	"llm_import_runs":       "the record of a one-time move of the old gateway's data: installation, names no space",
 	"vault_audit":           "the vault is a person's", "vault_entries": "the vault is a person's", "vault_grants": "the vault is a person's",
 }
