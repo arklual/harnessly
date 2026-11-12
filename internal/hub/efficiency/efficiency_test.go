@@ -376,7 +376,7 @@ func TestGitLabCommitSources(t *testing.T) {
 
 // Comments of the configured project only; issues in progress replace the previous list and carry their last activity.
 func TestYouTrackCommentsAndProgress(t *testing.T) {
-	var inProgress = `[{"idReadable":"TCK-1","created":1000},{"idReadable":"TCK-2","created":2000}]`
+	var inProgress = `[{"idReadable":"PROJ-1","created":1000},{"idReadable":"PROJ-2","created":2000}]`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer sekret" {
 			w.WriteHeader(401)
@@ -384,7 +384,7 @@ func TestYouTrackCommentsAndProgress(t *testing.T) {
 		}
 		switch p := r.URL.Path; {
 		case p == "/api/activities":
-			_, _ = w.Write([]byte(`[{"timestamp":1762000000000,"author":{"login":"bob"},"added":[{"text":"hello","issue":{"idReadable":"TCK-9"}},{"text":"x","issue":{"idReadable":"OTHER-1"}}]}]`))
+			_, _ = w.Write([]byte(`[{"timestamp":1762000000000,"author":{"login":"bob"},"added":[{"text":"hello","issue":{"idReadable":"PROJ-9"}},{"text":"x","issue":{"idReadable":"OTHER-1"}}]}]`))
 		case p == "/api/issues":
 			_, _ = w.Write([]byte(inProgress))
 		case strings.HasSuffix(p, "/activities"):
@@ -394,12 +394,12 @@ func TestYouTrackCommentsAndProgress(t *testing.T) {
 		}
 	}))
 	defer srv.Close()
-	yt := NewYouTrack(srv.URL, "sekret", "TCK")
+	yt := NewYouTrack(srv.URL, "sekret", "PROJ")
 	if NewYouTrack("", "", "") != nil {
 		t.Fatal("unconfigured must be nil")
 	}
 	list, err := yt.Comments(context.Background(), time.Unix(0, 0), time.Now())
-	if err != nil || len(list) != 1 || list[0].Issue != "TCK-9" || list[0].Author != "bob" {
+	if err != nil || len(list) != 1 || list[0].Issue != "PROJ-9" || list[0].Author != "bob" {
 		t.Fatalf("%v %+v", err, list)
 	}
 	prog, err := yt.InProgress(context.Background())
@@ -412,14 +412,14 @@ func TestYouTrackCommentsAndProgress(t *testing.T) {
 	if !c.Once(context.Background()) {
 		t.Fatal("pass failed")
 	}
-	inProgress = `[{"idReadable":"TCK-2","created":2000}]`
+	inProgress = `[{"idReadable":"PROJ-2","created":2000}]`
 	now = now.Add(time.Hour)
 	c.Once(context.Background())
 	got, err := st.EffFactsBetween(context.Background(), KindProgress, 0, now.UnixMilli())
-	if err != nil || len(got) != 1 || got[0].Key != "TCK-2" {
+	if err != nil || len(got) != 1 || got[0].Key != "PROJ-2" {
 		t.Fatalf("%v %+v", err, got)
 	}
-	bad := NewYouTrack(srv.URL, "wrong", "TCK")
+	bad := NewYouTrack(srv.URL, "wrong", "PROJ")
 	if _, err := bad.Comments(context.Background(), time.Unix(0, 0), time.Now()); err == nil || strings.Contains(err.Error(), "wrong") {
 		t.Fatalf("err %v", err)
 	}
@@ -434,7 +434,7 @@ func TestArtifactsFirstPublication(t *testing.T) {
 		}
 		switch p := r.URL.Path; {
 		case p == "/api/v1/artifacts":
-			_, _ = w.Write([]byte(`{"items":[{"slug":"new","task":"TCK-1","createdAt":"2026-11-05T10:00:00Z"},{"slug":"old","task":null,"createdAt":"2025-01-01T00:00:00Z"}],"nextOffset":null}`))
+			_, _ = w.Write([]byte(`{"items":[{"slug":"new","task":"PROJ-1","createdAt":"2026-11-05T10:00:00Z"},{"slug":"old","task":null,"createdAt":"2025-01-01T00:00:00Z"}],"nextOffset":null}`))
 		case p == "/api/v1/artifacts/new/versions":
 			_, _ = w.Write([]byte(`{"versions":[{"n":2,"createdAt":"2026-11-06T10:00:00Z","author":"later@example.com"},{"n":1,"createdAt":"2026-11-05T10:30:00Z","author":"bob@example.com"}]}`))
 		default:
@@ -448,7 +448,7 @@ func TestArtifactsFirstPublication(t *testing.T) {
 	}
 	now := time.Date(2026, 11, 11, 0, 0, 0, 0, time.UTC)
 	list, err := ar.Published(context.Background(), now.Add(-ArtifactsWindow))
-	if err != nil || len(list) != 1 || list[0].Slug != "new" || list[0].AuthorEmail != "bob@example.com" || list[0].Task != "TCK-1" || !list[0].At.Equal(time.Date(2026, 11, 5, 10, 30, 0, 0, time.UTC)) {
+	if err != nil || len(list) != 1 || list[0].Slug != "new" || list[0].AuthorEmail != "bob@example.com" || list[0].Task != "PROJ-1" || !list[0].At.Equal(time.Date(2026, 11, 5, 10, 30, 0, 0, time.UTC)) {
 		t.Fatalf("%v %+v", err, list)
 	}
 	st := open(t)
