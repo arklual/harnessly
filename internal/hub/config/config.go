@@ -312,6 +312,13 @@ type Config struct {
 	// DesignShareURL (HUB_DESIGN_SHARE_URL) is the origin of the guest links to designs (docs/hub/design-access.md); it
 	// must be an origin of its own, not the hub's and not a machine's. Empty: links to designs are off.
 	DesignShareURL string
+	// DesignShareAliases (HUB_DESIGN_SHARE_ALIASES, comma-separated origins) are former addresses of the guest links: a
+	// request for /s/<token> on one is sent on to HUB_DESIGN_SHARE_URL (307), so links already in circulation keep
+	// opening. Nothing else is served there. Empty: none.
+	DesignShareAliases []string
+	// DesignShareDocs (HUB_DESIGN_SHARE_DOCS=on) lets the guest links to documents (/d/<token>) open on the share host
+	// and its aliases as well, under the same address a link was handed out at. Off: they open on the hub's origin only.
+	DesignShareDocs bool
 	// AppsGuestURL (HUB_APPS_GUEST_URL) is the origin of the guest links to apps (docs/hub/apps-guest-host.md): it serves
 	// /apps/guest/<token>/ and nothing else, so a guest's view never runs next to the hub's session. Empty: the links
 	// are served on the hub's own origin, as before.
@@ -925,6 +932,38 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		}
 		c.DesignShareURL = strings.TrimRight(u, "/")
 	}
+	switch strings.ToLower(def("HUB_DESIGN_SHARE_DOCS", "off")) {
+	case "on", "true", "1", "yes":
+		c.DesignShareDocs = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_DESIGN_SHARE_DOCS must be on or off")
+	}
+	if c.DesignShareDocs && c.DesignShareURL == "" {
+		bad("HUB_DESIGN_SHARE_DOCS needs HUB_DESIGN_SHARE_URL")
+	}
+	if list := get("HUB_DESIGN_SHARE_ALIASES"); list != "" {
+		if c.DesignShareURL == "" {
+			bad("HUB_DESIGN_SHARE_ALIASES needs HUB_DESIGN_SHARE_URL")
+		}
+		for _, u := range strings.Split(list, ",") {
+			u = strings.TrimSpace(u)
+			if u == "" {
+				continue
+			}
+			pu, err := url.Parse(u)
+			if err != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Host == "" || (pu.Path != "" && pu.Path != "/") {
+				bad("HUB_DESIGN_SHARE_ALIASES must be http(s) origins")
+				continue
+			}
+			if hu, err := url.Parse(c.PublicURL); err == nil && strings.EqualFold(hu.Host, pu.Host) {
+				bad("HUB_DESIGN_SHARE_ALIASES must not hold the hub's own origin")
+			} else if du, err := url.Parse(c.DesignShareURL); err == nil && strings.EqualFold(du.Host, pu.Host) {
+				bad("HUB_DESIGN_SHARE_ALIASES must not repeat HUB_DESIGN_SHARE_URL")
+			}
+			c.DesignShareAliases = append(c.DesignShareAliases, strings.TrimRight(u, "/"))
+		}
+	}
 	if u := get("HUB_APPS_GUEST_URL"); u != "" {
 		pu, err := url.Parse(u)
 		if err != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Host == "" || (pu.Path != "" && pu.Path != "/") {
@@ -933,6 +972,12 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 			bad("HUB_APPS_GUEST_URL must not be the hub's own origin")
 		} else if du, err := url.Parse(c.DesignShareURL); c.DesignShareURL != "" && err == nil && strings.EqualFold(du.Host, pu.Host) {
 			bad("HUB_APPS_GUEST_URL must not be the design share origin")
+		} else {
+			for _, a := range c.DesignShareAliases {
+				if au, err := url.Parse(a); err == nil && strings.EqualFold(au.Host, pu.Host) {
+					bad("HUB_APPS_GUEST_URL must not be a design share alias")
+				}
+			}
 		}
 		c.AppsGuestURL = strings.TrimRight(u, "/")
 	}

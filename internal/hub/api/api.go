@@ -384,7 +384,7 @@ func New(o Options) (*Hub, error) {
 	}
 	h.Design = designaccess.New(designaccess.Deps{
 		DB: db, Reg: h.Registry, Log: log, Now: o.Now, HubURL: cfg.PublicURL, ShareURL: cfg.DesignShareURL,
-		PlatformAPI: cfg.DesignPlatformAPI, Transport: func(id string) http.RoundTripper { return px.Transport(id) },
+		ShareAliases: cfg.DesignShareAliases, PlatformAPI: cfg.DesignPlatformAPI, Transport: func(id string) http.RoundTripper { return px.Transport(id) },
 		LinkKey: linkKey, Notice: notice, Shared: !cfg.Store.Off, Kits: kitAccess(cfg, db, o),
 	})
 	h.Efficiency = &efficiency.Service{DB: db, OrgGate: h.Orgs.OrgGate, Features: h.Features, Switches: h.Switches, Now: o.Now}
@@ -599,6 +599,13 @@ func New(o Options) (*Hub, error) {
 		case guestHost != "" && strings.HasPrefix(r.URL.Path, "/apps/guest/"):
 			// With a host of their own the guest links are not served next to the hub's session.
 			httpx.WriteError(w, r, httpx.ErrNotFound)
+		case h.Design.IsShareAlias(r.Host) && !(cfg.DesignShareDocs && docGuestLink(mux, r)):
+			// A former address of the guest links: /s/<token> goes on to the share host, nothing else is there.
+			h.Design.ShareRedirect(w, r)
+		case cfg.DesignShareDocs && (h.Design.IsShareHost(r.Host) || h.Design.IsShareAlias(r.Host)) && docGuestLink(mux, r):
+			// HUB_DESIGN_SHARE_DOCS: a document's guest link (/d/<token>) opens under the address it was handed out at.
+			// The page sets its own sandbox; the hub's session is not on this origin.
+			mux.ServeHTTP(w, r)
 		case h.Design.IsShareHost(r.Host):
 			// A guest link runs on its own origin: the page of one project and nothing of the hub.
 			shares.ServeHTTP(w, r)
@@ -626,7 +633,7 @@ func New(o Options) (*Hub, error) {
 	})
 	secured := securityHeaders(cfg.Secure, routed)
 	guarded := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if (h.Sites != nil && h.Sites.IsSiteHost(r.Host)) || h.Design.IsShareHost(r.Host) || isGuestHost(r.Host) || h.Proxy.IsSlotHost(r.Host) {
+		if (h.Sites != nil && h.Sites.IsSiteHost(r.Host)) || h.Design.IsShareHost(r.Host) || h.Design.IsShareAlias(r.Host) || isGuestHost(r.Host) || h.Proxy.IsSlotHost(r.Host) {
 			// A published page sets its own headers; the hub's (frame ban, referrer policy) are for the hub's pages.
 			routed.ServeHTTP(w, r)
 			return
@@ -928,4 +935,14 @@ func noticeOf(m any) func(ctx context.Context, to, subject, body, link string) e
 		_, err := n.SendNotice(ctx, to, subject, body, link)
 		return err
 	}
+}
+
+// docGuestLink is a request the documents' guest page answers (GET /d/<token>): the route is looked up in the mux,
+// so with documents or their access off nothing is served and the request is not the hub's page by accident.
+func docGuestLink(mux *http.ServeMux, r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	_, pattern := mux.Handler(r)
+	return pattern == "GET /d/{token}"
 }
