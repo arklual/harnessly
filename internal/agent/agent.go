@@ -628,6 +628,7 @@ func (a *Agent) settleState(requestID string, res StateResult) {
 
 // Run starts the loops, the loopback server and, when configured, the call to the cluster. It returns when ctx ends.
 func (a *Agent) Run(ctx context.Context) error {
+	a.writeLocal()
 	if a.hub != nil && !a.hub.observe {
 		return a.runHub(ctx)
 	}
