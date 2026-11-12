@@ -11,7 +11,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/hubtest"
 )
 
-const launchKey = "0123456789abcdef0123456789abcdef-launch"
+var launchKey = "launch-" + strings.Repeat("k", 40)
 
 // launchRuntime is a machine that records the conversations it is asked to start.
 type launchRuntime struct {
