@@ -18,6 +18,22 @@
 | `ai_voice_takes` | `voice_takes` | Takes of the people named in `--persons` (`--everyone`: all) whose email the hub knows as a user. A take the hub has (same person and id) is left as it is: its text may have been edited there. The audio moves as base64 when it is there and not over 8 MiB; otherwise the take moves with its text only. Run it again before the cut-over to catch the takes dictated since. |
 | `eff_pulse` | `eff_pulse` | Weekly answers of the efficiency screen of the people named in `--persons` (`--everyone`: all) whose email the hub knows. An answer the hub has for the same person and week is left as it is. |
 
+## The chat step (`--history`, HRN-1212)
+
+Under `--history` (`HUB_LLM_IMPORT_HISTORY=1`) the import also moves what the people read and wrote in the old gateway.
+No new tables: it writes the hub's own, by key, `ON CONFLICT DO NOTHING`, so a line the hub has is never overwritten.
+
+| From llm | To the hub | Rule |
+|---|---|---|
+| `ai_turns`, `ai_entries` | `history_turns`, `history_entries` | A chat of llm goes into the hub chat with the same id, if there is exactly one and it is the same person's (deleted chats of llm too). No such chat, another person's, or several: the chat is left and counted in the report. Lines are read one chat at a time, each chat is its own transaction. |
+| `ai_sidebars` | `history_sidebars` | By person; the hub's sidebar wins. |
+| `offline_prompts` | `offline_prompts` | By id; the hub machine is the one the person's matched chats are on. |
+| `doc_bindings` + `resources` | `doc_meta` | Documents and boards the hub has no record of (content stays in the artifacts catalog). In the space of the machine they were published from; with no known machine they go without a space and the hub gives it on the next publish. |
+| `ai_voice_takes`, `eff_pulse` | `voice_takes`, `eff_pulse` | With `--voice-everyone` (`HUB_LLM_IMPORT_VOICE_EVERYONE=1`): of every person, not only `--persons`. |
+
+A dry run does the writes and rolls each transaction back, so its numbers are the real ones. Apps (`apps_team`,
+`apps_public`) have no table in the hub and are not moved.
+
 The gateway's own switches (`runtime-go-*`, streams, shadows, `no-frame`, …) are not moved: they end with the gateway.
 
 ## What it only checks
@@ -28,8 +44,7 @@ not deleted, with the hub's `identities`/`users`, `resource_guest_links`, `doc_m
 
 ## Not here
 
-Designs: `hub design import-gateway` (HRN-880). The rest of efficiency (`eff_*` but the weekly answers): its own task. Automations: HRN-1039. History of chats
-and the documents the hub lacks: separate steps, each under its own switch.
+Designs: `hub design import-gateway` (HRN-880). The rest of efficiency (`eff_*` but the weekly answers): its own task. Automations: HRN-1039. Apps and the machines' state: their own tasks.
 
 ## Variables
 

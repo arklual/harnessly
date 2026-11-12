@@ -11,7 +11,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/llmimport"
 )
 
-const llmImportUsage = `usage: hub import-llm [--apply] [--from postgres://…] [--persons a@example.org,…] [--everyone] [--machines vm-name=<hub machine id>,…] [--features f1,f2]
+const llmImportUsage = `usage: hub import-llm [--apply] [--from postgres://…] [--persons a@example.org,…] [--everyone] [--history] [--voice-everyone] [--machines vm-name=<hub machine id>,…] [--features f1,f2]
 
 Moves what the old gateway's database holds into the hub (HRN-1166, docs/hub/llm-import.md): the rollout switches of
 the named people and the access log of the shared documents, then checks the people, documents, share links and
@@ -29,6 +29,8 @@ func runImportLLM(ctx context.Context, args []string, lookup func(string) (strin
 	persons := fs.String("persons", env("HUB_LLM_IMPORT_PERSONS"), "the people whose switches move (HUB_LLM_IMPORT_PERSONS)")
 	everyone := fs.Bool("everyone", false, "move the switches of every person and of anyone")
 	machines := fs.String("machines", env("HUB_LLM_IMPORT_MACHINES"), "llm machine name=hub machine id, comma-separated (HUB_LLM_IMPORT_MACHINES)")
+	history := fs.Bool("history", env("HUB_LLM_IMPORT_HISTORY") == "1", "also move the chats' transcripts, sidebars, offline prompts and the documents the hub lacks (HUB_LLM_IMPORT_HISTORY=1)")
+	voiceAll := fs.Bool("voice-everyone", env("HUB_LLM_IMPORT_VOICE_EVERYONE") == "1", "move the voice takes and weekly answers of every person (HUB_LLM_IMPORT_VOICE_EVERYONE=1)")
 	features := fs.String("features", env("HUB_LLM_IMPORT_FEATURES"), "the switches to move (default: the ones the hub's paths read)")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -37,7 +39,7 @@ func runImportLLM(ctx context.Context, args []string, lookup func(string) (strin
 		fmt.Fprint(stderr, llmImportUsage)
 		return 2
 	}
-	opt := llmimport.Options{DryRun: !*apply, Everyone: *everyone, By: "llm-import"}
+	opt := llmimport.Options{DryRun: !*apply, Everyone: *everyone, VoiceEveryone: *voiceAll, By: "llm-import"}
 	opt.Persons = splitList(*persons)
 	opt.Features = splitList(*features)
 	if len(opt.Persons) == 0 && !opt.Everyone {
@@ -74,6 +76,9 @@ func runImportLLM(ctx context.Context, args []string, lookup func(string) (strin
 	if err != nil {
 		fmt.Fprintln(stderr, "hub import-llm:", err)
 		return 1
+	}
+	if *history {
+		opt.History = src
 	}
 	rep, err := llmimport.Run(ctx, db, data, opt)
 	fmt.Fprint(stdout, rep.Summary())

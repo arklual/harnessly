@@ -31,8 +31,12 @@ type Options struct {
 	Everyone bool
 	// Machines maps a machine name of llm to the id of the hub's machine; a switch for a machine not named here is left.
 	Machines map[string]string
-	By       string
-	Now      func() time.Time
+	// VoiceEveryone moves the voice takes and the weekly answers of every person, not only of Persons.
+	VoiceEveryone bool
+	// History, when set, runs the chat step: transcripts, sidebars, offline prompts and the documents the hub lacks.
+	History History
+	By      string
+	Now     func() time.Time
 }
 
 // Check compares one set of keys of llm with the hub's.
@@ -55,8 +59,10 @@ type Report struct {
 	// hub does not know.
 	Voice struct{ Read, Added, Kept, Left, NoPerson int }
 	// Pulse counts the weekly answers of the efficiency screen, the same way.
-	Pulse  struct{ Read, Added, Kept, Left, NoPerson int }
-	Checks []Check
+	Pulse struct{ Read, Added, Kept, Left, NoPerson int }
+	// History is the chat step (HRN-1212); empty when it did not run.
+	History HistoryReport
+	Checks  []Check
 }
 
 // Summary is the text the command prints and the run keeps.
@@ -81,6 +87,9 @@ func (r Report) Summary() string {
 		r.Voice.Read, r.Voice.Added, r.Voice.Kept, r.Voice.Left, r.Voice.NoPerson)
 	fmt.Fprintf(&b, "efficiency pulse: %d read, %d added, %d kept (the hub had them), %d of a person the move is not for, %d of an email the hub does not know\n",
 		r.Pulse.Read, r.Pulse.Added, r.Pulse.Kept, r.Pulse.Left, r.Pulse.NoPerson)
+	if r.History.Left != nil {
+		r.History.summary(&b)
+	}
 	for _, c := range r.Checks {
 		fmt.Fprintf(&b, "check %-28s llm %5d  hub %5d  missing in the hub %d\n", c.Name, c.LLM, c.Hub, c.Missing)
 	}
@@ -135,6 +144,12 @@ func Run(ctx context.Context, db *store.DB, d Data, o Options) (Report, error) {
 	if err != nil && !errors.Is(err, errDryRun) {
 		finish(ctx, db, rep, o, "failed: "+err.Error())
 		return rep, err
+	}
+	if o.History != nil {
+		if herr := moveHistory(ctx, db, o.History, o, &rep); herr != nil {
+			finish(ctx, db, rep, o, "failed: "+herr.Error())
+			return rep, fmt.Errorf("chat step: %w", herr)
+		}
 	}
 	if cerr := check(ctx, db.S(), d, &rep); cerr != nil {
 		finish(ctx, db, rep, o, "failed: "+cerr.Error())
@@ -278,7 +293,7 @@ func moveVoice(ctx context.Context, st store.Store, d Data, o Options, rep *Repo
 	}
 	for _, v := range d.Voice {
 		rep.Voice.Read++
-		if !o.Everyone && !for_[strings.ToLower(v.Owner)] {
+		if !o.Everyone && !o.VoiceEveryone && !for_[strings.ToLower(v.Owner)] {
 			rep.Voice.Left++
 			continue
 		}
@@ -345,7 +360,7 @@ func movePulse(ctx context.Context, st store.Store, d Data, o Options, rep *Repo
 	}
 	for _, p := range d.Pulse {
 		rep.Pulse.Read++
-		if !o.Everyone && !for_[strings.ToLower(p.Owner)] {
+		if !o.Everyone && !o.VoiceEveryone && !for_[strings.ToLower(p.Owner)] {
 			rep.Pulse.Left++
 			continue
 		}

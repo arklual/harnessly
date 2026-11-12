@@ -186,3 +186,199 @@ func (s *Source) Read(ctx context.Context) (Data, error) {
 	}
 	return d, nil
 }
+
+// ChatRef is a conversation of llm's ai_conversations: which chat it is and whose.
+type ChatRef struct {
+	ID, Owner, Machine string // Owner is the lower-case email
+	Deleted            bool
+}
+
+// Turn is a row of llm's ai_turns.
+type Turn struct {
+	ID           string
+	Started      int64
+	Ended        *int64
+	Status, Body string
+	LeftAfter    *string
+}
+
+// Entry is a row of llm's ai_entries: one line of a chat's transcript.
+type Entry struct {
+	ID, Kind, Body string
+	Turn           *string
+	At, Rev, Ord   int64
+}
+
+// Sidebar is a row of llm's ai_sidebars: a person's sidebar of chats.
+type Sidebar struct {
+	Owner, Doc string
+	Rev, At    int64
+}
+
+// Prompt is a row of llm's offline_prompts: a prompt written while the machine was away.
+type Prompt struct {
+	ID, Owner, Machine, Tab, Text, State, Client, Send string
+	Error                                              *string
+	Created, Changed                                   int64
+}
+
+// Doc is a document or board of llm: a row of doc_bindings with the owner's details from resources.
+type Doc struct {
+	Slug, Kind, Title, Owner, OwnerName, Level, Runtime string
+	Tab, Session, AgentSession, Provider, Path, Cwd     *string
+	Created, Updated                                    int64
+	Bound                                               *int64
+}
+
+// History is what the chat step reads: the chats of llm, and each one's turns and lines, one chat at a time (the lines
+// are half a gigabyte, they do not fit in memory at once). *Source is one.
+type History interface {
+	Chats(ctx context.Context) ([]ChatRef, error)
+	Turns(ctx context.Context, chat string, fn func(Turn) error) error
+	Entries(ctx context.Context, chat string, fn func(Entry) error) error
+	Sidebars(ctx context.Context) ([]Sidebar, error)
+	Prompts(ctx context.Context) ([]Prompt, error)
+	Docs(ctx context.Context) ([]Doc, error)
+}
+
+// Chats lists the conversations, deleted ones too.
+func (s *Source) Chats(ctx context.Context) ([]ChatRef, error) {
+	rows, err := s.db.QueryContext(ctx, `select id, lower(owner_email), coalesce(machine_id, ''), deleted_at is not null from ai_conversations order by id`)
+	if err != nil {
+		return nil, fmt.Errorf("ai_conversations: %w", err)
+	}
+	defer rows.Close()
+	var out []ChatRef
+	for rows.Next() {
+		var c ChatRef
+		if err := rows.Scan(&c.ID, &c.Owner, &c.Machine, &c.Deleted); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// Turns streams the turns of a chat.
+func (s *Source) Turns(ctx context.Context, chat string, fn func(Turn) error) error {
+	rows, err := s.db.QueryContext(ctx, `select turn_id, started_ms, ended_ms, coalesce(status, ''), body::text, left_after::text
+		from ai_turns where conv_id = $1 order by started_ms, turn_id`, chat)
+	if err != nil {
+		return fmt.Errorf("ai_turns: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var t Turn
+		var ended sql.NullInt64
+		var left sql.NullString
+		if err := rows.Scan(&t.ID, &t.Started, &ended, &t.Status, &t.Body, &left); err != nil {
+			return err
+		}
+		if ended.Valid {
+			t.Ended = &ended.Int64
+		}
+		if left.Valid {
+			t.LeftAfter = &left.String
+		}
+		if err := fn(t); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+// Entries streams the lines of a chat.
+func (s *Source) Entries(ctx context.Context, chat string, fn func(Entry) error) error {
+	rows, err := s.db.QueryContext(ctx, `select entry_id, turn_id, at_ms, coalesce(rev, 0), coalesce(kind, ''), coalesce(ord, 0), body::text
+		from ai_entries where conv_id = $1 order by at_ms, ord, entry_id`, chat)
+	if err != nil {
+		return fmt.Errorf("ai_entries: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var e Entry
+		var turn sql.NullString
+		if err := rows.Scan(&e.ID, &turn, &e.At, &e.Rev, &e.Kind, &e.Ord, &e.Body); err != nil {
+			return err
+		}
+		if turn.Valid {
+			e.Turn = &turn.String
+		}
+		if err := fn(e); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+// Sidebars reads ai_sidebars.
+func (s *Source) Sidebars(ctx context.Context) ([]Sidebar, error) {
+	rows, err := s.db.QueryContext(ctx, `select lower(owner_email), doc::text, coalesce(rev, 0), `+msOf("updated_at")+` from ai_sidebars order by owner_email`)
+	if err != nil {
+		return nil, fmt.Errorf("ai_sidebars: %w", err)
+	}
+	defer rows.Close()
+	var out []Sidebar
+	for rows.Next() {
+		var b Sidebar
+		var at sql.NullInt64
+		if err := rows.Scan(&b.Owner, &b.Doc, &b.Rev, &at); err != nil {
+			return nil, err
+		}
+		b.At = at.Int64
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// Prompts reads offline_prompts.
+func (s *Source) Prompts(ctx context.Context) ([]Prompt, error) {
+	rows, err := s.db.QueryContext(ctx, `select id, lower(person_email), coalesce(machine_id, ''), coalesce(tab_id, ''), coalesce(text, ''), coalesce(state, ''),
+		coalesce(client_id, ''), coalesce(send::text, '{}'), error, `+msOf("created_at")+`, `+msOf("changed_at")+` from offline_prompts order by created_at, id`)
+	if err != nil {
+		return nil, fmt.Errorf("offline_prompts: %w", err)
+	}
+	defer rows.Close()
+	var out []Prompt
+	for rows.Next() {
+		var p Prompt
+		var errText sql.NullString
+		var created, changed sql.NullInt64
+		if err := rows.Scan(&p.ID, &p.Owner, &p.Machine, &p.Tab, &p.Text, &p.State, &p.Client, &p.Send, &errText, &created, &changed); err != nil {
+			return nil, err
+		}
+		if errText.Valid {
+			p.Error = &errText.String
+		}
+		p.Created, p.Changed = created.Int64, changed.Int64
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// Docs reads doc_bindings with the owner's details from resources (kind «artifact» there).
+func (s *Source) Docs(ctx context.Context) ([]Doc, error) {
+	rows, err := s.db.QueryContext(ctx, `select b.slug, b.kind, coalesce(b.title, ''), lower(coalesce(b.owner_email, '')), coalesce(r.owner_name, ''),
+		coalesce(r.team_level, ''), coalesce(b.runtime_id, ''), b.tab_id, b.session_name, b.agent_session_id, b.provider, b.source_path, b.cwd,
+		`+msOf("coalesce(r.created_at, b.bound_at, b.updated_at)")+`, `+msOf("coalesce(b.updated_at, b.bound_at)")+`, `+msOf("b.bound_at")+`
+		from doc_bindings b left join resources r on r.kind = 'artifact' and r.id = b.slug order by b.slug`)
+	if err != nil {
+		return nil, fmt.Errorf("doc_bindings: %w", err)
+	}
+	defer rows.Close()
+	var out []Doc
+	for rows.Next() {
+		var d Doc
+		var created, updated, bound sql.NullInt64
+		if err := rows.Scan(&d.Slug, &d.Kind, &d.Title, &d.Owner, &d.OwnerName, &d.Level, &d.Runtime, &d.Tab, &d.Session, &d.AgentSession,
+			&d.Provider, &d.Path, &d.Cwd, &created, &updated, &bound); err != nil {
+			return nil, err
+		}
+		d.Created, d.Updated = created.Int64, updated.Int64
+		if bound.Valid {
+			d.Bound = &bound.Int64
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}

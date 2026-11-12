@@ -55,6 +55,8 @@ var DataKinds = []DataKind{
 		OwnerDeletes: "the person withdraws a queued message and the row is deleted"},
 	{Name: "dictation recordings", Owner: OwnerHub, Tables: []string{"voice_takes"},
 		Keep: "audio 30 days, text no term", OwnerDeletes: "the person deletes a take and the row is deleted"},
+	{Name: "moves from the old gateway", Owner: OwnerHub, Tables: []string{"llm_import_runs"},
+		Keep: "no term", OwnerDeletes: "a record of a one-time run of `hub import-llm` (HRN-1166); nothing removes it"},
 	{Name: "machines", Owner: OwnerHub,
 		Tables: []string{"machines", "machine_access", "machine_trust", "machine_env", "machine_managed", "machine_budgets",
 			"machine_ops", "machine_links", "agent_connections", "registration_codes", "space_ssh_keys"},
