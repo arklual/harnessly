@@ -259,7 +259,6 @@ const paneConvOf = (
 /** The screens that take the whole window, where the sidebar starts folded. */
 const railModeOf = (route: TRoute) =>
   route.kind === ROUTE.app ||
-  (route.kind === ROUTE.review && route.url !== undefined && route.chat !== undefined) ||
   route.kind === ROUTE.site ||
   route.kind === ROUTE.appDoc ||
   route.kind === ROUTE.kit

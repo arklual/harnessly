@@ -210,8 +210,6 @@ export interface IAppMainProps {
   island: ReactNode;
   /** The inspector under the view, when it is open. */
   inspector: ReactNode;
-  /** The app is a screen of the window, not an app: no bar with its name and no switch of the chat's place. */
-  bare?: boolean;
 }
 
 const AppMain = (props: IAppMainProps) => {
@@ -246,36 +244,34 @@ const AppMain = (props: IAppMainProps) => {
 
   return (
     <div className="hx-appmain" data-placement={placement}>
-      {!props.bare && (
-        <header className="hx-appmain__bar">
-          {props.lead}
-          {props.icon && (
-            <span className="hx-appmain__tile" aria-hidden="true">
-              <Icon name={props.icon} />
+      <header className="hx-appmain__bar">
+        {props.lead}
+        {props.icon && (
+          <span className="hx-appmain__tile" aria-hidden="true">
+            <Icon name={props.icon} />
+          </span>
+        )}
+        <div className="hx-appmain__titles">
+          <h1 className="hx-appmain__title">{props.title}</h1>
+          {props.chatSwitch}
+        </div>
+        <span className="hx-spacer" />
+        {hasChat && <PlacementSwitch value={placement} onChange={(p) => props.onPlacement(p, size())} />}
+        {props.onShare && (
+          <button
+            type="button"
+            className="hx-head-btn hx-tipped"
+            aria-label={t('next.appmain.share')}
+            onClick={props.onShare}
+          >
+            <Icon name="share" />
+            <span className="hx-tip" data-pos="below" data-align="end">
+              {t('next.appmain.share')}
             </span>
-          )}
-          <div className="hx-appmain__titles">
-            <h1 className="hx-appmain__title">{props.title}</h1>
-            {props.chatSwitch}
-          </div>
-          <span className="hx-spacer" />
-          {hasChat && <PlacementSwitch value={placement} onChange={(p) => props.onPlacement(p, size())} />}
-          {props.onShare && (
-            <button
-              type="button"
-              className="hx-head-btn hx-tipped"
-              aria-label={t('next.appmain.share')}
-              onClick={props.onShare}
-            >
-              <Icon name="share" />
-              <span className="hx-tip" data-pos="below" data-align="end">
-                {t('next.appmain.share')}
-              </span>
-            </button>
-          )}
-          <AppMenu items={props.menu} />
-        </header>
-      )}
+          </button>
+        )}
+        <AppMenu items={props.menu} />
+      </header>
       <div className="hx-appmain__body" ref={bodyRef}>
         {col.mounted && (
           <aside

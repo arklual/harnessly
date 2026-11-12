@@ -1,6 +1,4 @@
 {
-  "next.whatsNew.2026-11-12.reviewSeamless.title": "«Review» takes the whole window, with no app around it",
-  "next.whatsNew.2026-11-12.reviewSeamless.text": "«Review» under the agent's answer makes the merge request the centre of the window: no app frame, the chat stays as its field at the foot. «Fold back» returns to the same chat. The right pane is a separate button beside it. The card can be turned off in Settings → Plugins.",
   "next.whatsNew.2026-11-11zd.inherit.title": "A chat keeps what its subchats and subagents made",
   "next.whatsNew.2026-11-11zd.inherit.text": "The merge requests, documents, boards, designs and tasks that a chat's subagents and delegated chats made now show in the chat itself: in «Made in this chat» and in the block of merge requests under a finished task, each marked with the subchat or subagent that made it.",
   "next.whatsNew.2026-11-11zc.mrDone.title": "The chat's merge requests under a finished task",

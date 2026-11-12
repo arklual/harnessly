@@ -103,8 +103,6 @@ export interface IReviewAppProps {
   agent?: IAgentReviewApi | null;
   /** In a pane: opens the change in the «Ревью кода» app on the whole screen. */
   expand?: () => void;
-  /** Opened from a chat as the window's centre: folds the screen back into that chat. */
-  collapse?: () => void;
 }
 
 const scopeOf = (source: IReviewSource): string =>
@@ -251,7 +249,6 @@ const ReviewApp = ({
   edit,
   agent,
   expand,
-  collapse,
 }: IReviewAppProps) => {
   const prefs = useReviewPrefs();
   const me = useMe();
@@ -261,8 +258,16 @@ const ReviewApp = ({
   const [filter, setFilter] = useState('');
   const [whole, setWhole] = useState(false);
   const [tab, setTab] = useState<TPanelTab>('overview');
-  // The panel is open on a wide screen and called on a narrow one; the choice is per visit.
-  const [panel, setPanel] = useState(() => window.innerWidth >= SHEET_BELOW);
+  // The panel is open on a wide screen and called on a narrow one. In a pane (`expand`) it starts folded, so the diff is
+  // all there is; what the person chose on a wide screen is remembered.
+  const [panel, setPanel] = useState(
+    () => window.innerWidth >= SHEET_BELOW && (prefs.panel ?? expand === undefined),
+  );
+  const togglePanel = () => {
+    const next = !panel;
+    setPanel(next);
+    if (window.innerWidth >= SHEET_BELOW) setReviewPrefs({ panel: next });
+  };
 
   const [since, setSince] = useState(false);
   const fresh = useMemo(() => source.files.filter((f) => !viewed(f)), [source.files, viewed]);
@@ -557,15 +562,6 @@ const ReviewApp = ({
     >
       <section className="hx-rvapp__main" aria-label={t('next.review.diff')}>
         <div className="hx-rvapp__bar">
-          {collapse && (
-            <RoundButton
-              icon="minimize-2"
-              label={t('next.reviewApp.collapse')}
-              size="sm"
-              variant="ghost"
-              onClick={collapse}
-            />
-          )}
           <RoundButton
             icon="chevron-left"
             label={t('next.reviewApp.prevFile')}
@@ -647,7 +643,7 @@ const ReviewApp = ({
             size="sm"
             variant="ghost"
             aria-pressed={panel}
-            onClick={() => setPanel(!panel)}
+            onClick={togglePanel}
           />
         </div>
         <div className="hx-rvapp__diff">

@@ -169,30 +169,15 @@ const ReviewAppPage = ({ machine: screen, url, chat, wt, onOpenDrawer }: IReview
     [send, url],
   );
 
-  // Opened from a chat's card: the review is the centre of the window, not an app. No bar with the app's name, the chat
-  // stays as its field at the foot, and «Свернуть» goes back to that chat.
-  const bare = url !== null && onChat;
-  const collapse = useCallback(() => {
-    if (conv) goTo({ kind: ROUTE.chat, id: conv });
-  }, [conv]);
-
   if (!url && !conv) return <Home machine={machine} onOpenDrawer={onOpenDrawer} />;
 
   const stage = url ? (
-    <MrStage
-      url={url}
-      ask={ask}
-      send={send}
-      chat={onChat ? conv : null}
-      machine={machine}
-      collapse={bare ? collapse : undefined}
-    />
+    <MrStage url={url} ask={ask} send={send} chat={onChat ? conv : null} machine={machine} />
   ) : (
     conv && <WorkStage machine={machine} chat={conv} wt={wt} />
   );
   return (
     <AppMain
-      bare={bare}
       title={t('next.reviewApp.title')}
       icon="git-pull-request"
       chatTitle={onChat ? (record?.title ?? null) : null}
@@ -216,7 +201,7 @@ const ReviewAppPage = ({ machine: screen, url, chat, wt, onOpenDrawer }: IReview
           />
         </>
       }
-      placement={bare ? PLACEMENT.island : layout.placement}
+      placement={layout.placement}
       float={layout.float}
       onPlacement={(placement, section) => place(withPlacement(layout, placement, section))}
       onFloat={(float) => place({ ...layout, float })}
@@ -238,7 +223,7 @@ const ReviewAppPage = ({ machine: screen, url, chat, wt, onOpenDrawer }: IReview
           <ChatIsland
             machine={machine}
             conv={conv}
-            onExpand={bare ? collapse : () => place({ ...layout, placement: PLACEMENT.left })}
+            onExpand={() => place({ ...layout, placement: PLACEMENT.left })}
           />
         ) : null
       }
