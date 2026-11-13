@@ -141,7 +141,9 @@ type runtimeGate struct {
 	kits func() string
 	// revisions makes the store's revisions the Sinopia library's history (HRN-880).
 	revisions func(design.Revisions)
-	store     *storelink.Link
+	// pusher gives the library the way to put a project into the store at once (HRN-1308).
+	pusher func(design.StorePusher)
+	store  *storelink.Link
 }
 
 // configFileOf is the runtime's config (the pair's secret, the person's settings).
@@ -554,7 +556,8 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 	rg := &runtimeGate{Gate: f, terms: terms, browser: remoteBrowser, agentBrowser: agentBrowser, core: ref, tmux: tm, home: home, self: self,
 		envSetup: setupRunners, library: func() string { return designAPI(d).L.Root() },
 		kits:      func() string { return designAPI(d).L.KitsDir() },
-		revisions: func(r design.Revisions) { designAPI(d).L.UseRevisions(r) }}
+		revisions: func(r design.Revisions) { designAPI(d).L.UseRevisions(r) },
+		pusher:    func(p design.StorePusher) { designAPI(d).L.UseStorePusher(p) }}
 	if checkOn {
 		rg.update = checker
 	}

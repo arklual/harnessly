@@ -25,8 +25,6 @@ import {
   boardHref,
   fetchLibrary,
   fetchStoreLibrary,
-  readLibrary,
-  LIBRARY_FROM,
   isPublicAddress,
   keptLibrary,
   slotBoardHref,
@@ -37,6 +35,15 @@ import {
 import { STORE_AT, useStoreHead } from '@/next/features/designly/use-store-head';
 import { openPreview, slotNonce } from '@/next/core/net/preview';
 import { SNAPSHOT_WAIT_MS, snapshotTime } from '@/next/features/designly/snapshot-read';
+import {
+  AWAY,
+  MACHINE_PATIENCE_MS,
+  PROJECT_FROM,
+  PROJECT_READ,
+  readProject,
+  useStorePush,
+  type TAway,
+} from '@/next/features/designly/project-read';
 import { LIBRARY_PAGE_SLOT, LIBRARY_PANE_SLOT, slotLeases } from '@/next/features/pane/slot-lease';
 import type { IStageOptions } from '@/next/bindings/site-stage';
 import type { TChatOpeners } from '@/next/bindings/chat-view';
@@ -241,6 +248,8 @@ const DesignlySiteBody = ({
   const [attempt, setAttempt] = useState(0);
   // The library has no such project: for a person the gateway turns away that is the card, otherwise the way back.
   const [missing, setMissing] = useState(false);
+  // Why it is on neither side (the machine's word and the store's), for the card; null while it is being looked for.
+  const [away, setAway] = useState<TAway | null>(null);
   // Who may do what with the project, from the gateway; where there is none (standalone) the design is as it was.
   const gate = useProjectAccess(id);
   const [shareOpen, setShareOpen] = useState(false);
@@ -305,38 +314,46 @@ const DesignlySiteBody = ({
   // What a share and the phone's code give: the design's own page, not the chat the pane is in.
   const shareUrl = pane ? designAddress(id) : window.location.href;
 
+  // What a read of the project that found it on neither side leaves behind: the card's reason, or the old error where
+  // no hub stands behind the runtime.
+  const onAway = useEffectEvent((why: TAway, machineError: string | null) => {
+    const silent = why === AWAY.silentNoCopy || why === AWAY.silentUnreadable;
+    // A quiet re-read the machine is slow to answer does not close an open design.
+    if (silent && loaded.current) return;
+    if (gate.state.k === ACCESS.absent && machineError !== null) {
+      setLoadError(machineError);
+      return;
+    }
+    setAway(why);
+    setMissing(true);
+  });
   useEffect(() => {
     const abort = new AbortController();
-    const got: { library: IDesignLibrary | null } = { library: null };
-    // The machine is asked first; when it has not answered in SNAPSHOT_WAIT_MS (it is loaded, off, an error) the hub's
-    // snapshot opens the design for viewing, and the machine's answer still replaces it when it comes (HRN-1046, HRN-1258).
-    readLibrary(
-      machine,
+    // The machine is asked first; when it is slow, has failed or has not got the project, the hub's snapshot opens the
+    // design for viewing, and the machine's answer still replaces it when it comes (HRN-1046, HRN-1258). A store with
+    // no copy never ends the wait for the machine: the project opens from it without the card (HRN-1308).
+    void readProject(
+      id,
       {
-        machine: async () => {
-          got.library = await fetchLibrary(machine, abort.signal);
-          return got.library;
-        },
+        machine: () => fetchLibrary(machine, abort.signal),
         store: () => fetchStoreLibrary(machine, abort.signal),
       },
-      (view) => {
+      (state) => {
         if (abort.signal.aborted) return;
-        const fromHub = view.from === LIBRARY_FROM.store;
-        // A quiet re-read that the machine is slow to answer does not turn an open design into the snapshot.
-        if (fromHub && loaded.current && !onSnapshot.current) return;
-        const read: IProject | null = fromHub
-          ? (() => {
-              const design = view.designs.find((d) => d.id === id);
-              return design ? { design, port: null, dir: '' } : null;
-            })()
-          : got.library
-            ? projectIn(got.library, id)
-            : null;
-        if (!read) {
-          setMissing(true);
+        if (state.k === PROJECT_READ.away) {
+          onAway(state.why, state.machineError);
           return;
         }
+        const fromHub = state.from === PROJECT_FROM.store;
+        // A quiet re-read that the machine is slow to answer does not turn an open design into the snapshot.
+        if (fromHub && loaded.current && !onSnapshot.current) return;
+        const read: IProject | null =
+          state.from === PROJECT_FROM.store
+            ? { design: state.design, port: null, dir: '' }
+            : projectIn(state.library, id);
+        if (!read) return;
         setMissing(false);
+        setAway(null);
         loaded.current = true;
         onSnapshot.current = fromHub;
         setSnapshot(fromHub ? { at: read.design.updatedAt } : null);
@@ -348,11 +365,8 @@ const DesignlySiteBody = ({
           setTab(first[0].id);
         }
       },
-      SNAPSHOT_WAIT_MS,
-    ).catch((failure: Error) => {
-      // A failed quiet re-read keeps the pages on screen; only the first read turns into the error.
-      if (!abort.signal.aborted && !loaded.current) setLoadError(failure.message);
-    });
+      { store: SNAPSHOT_WAIT_MS, machine: MACHINE_PATIENCE_MS },
+    );
     return () => abort.abort();
     // onMissing is the host's; a new one each render must not load the library again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -367,15 +381,19 @@ const DesignlySiteBody = ({
   useEffect(() => {
     if (!missing || !granted) return;
     const step = RETRY_STEPS_MS[retries.current];
+    // A machine that did not answer has been waited for already (MACHINE_PATIENCE_MS): the card says so at once, and
+    // the next look leaves it the same time to answer, so a slow machine is never cut short by the look after it.
+    const silent = away === AWAY.silentNoCopy || away === AWAY.silentUnreadable;
     // After the waits the project is still on its way to the store: the card says so and the library is read again
     // now and then, so the project opens by itself when it arrives.
-    if (step === undefined) setExhausted(true);
+    if (step === undefined || silent) setExhausted(true);
+    const wait = silent ? AWAY_POLL_MS + MACHINE_PATIENCE_MS : (step ?? AWAY_POLL_MS);
     const timer = setTimeout(() => {
       retries.current += 1;
       setAttempt((n) => n + 1);
-    }, step ?? AWAY_POLL_MS);
+    }, wait);
     return () => clearTimeout(timer);
-  }, [missing, granted, attempt]);
+  }, [missing, granted, attempt, away]);
   // A project the gateway gives the person no place in, and no gateway at all, lead back to the library. One they have a
   // place in but their library does not have after the waits stays on its own card (ProjectAway): not in the store yet.
   useEffect(() => {
@@ -387,6 +405,7 @@ const DesignlySiteBody = ({
   const lookAgain = () => {
     retries.current = 0;
     setExhausted(false);
+    setAway(null);
     setLoadError(null);
     setAttempt((n) => n + 1);
   };
@@ -512,6 +531,10 @@ const DesignlySiteBody = ({
   const storeAt = useStoreHead(machine, id, viewing);
   const storeRev = viewing && storeAt.k === STORE_AT.at ? storeAt.rev : null;
   const needSlot = !viewing || storeAt.k === STORE_AT.none;
+  // The store has nothing of a project that is open from its machine: the machine is asked to put it there at once,
+  // so the next look reads the hub (HRN-1308).
+  const storeLacks = viewing && storeAt.k === STORE_AT.none && project !== null && snapshot === null;
+  useStorePush(machine, id, storeLacks);
   /** A board's address in the store at the revision on screen: a newer revision loads the frames again. A video's
    *  scene asks for the scene's runtime (design/public.go GuestSceneParam), as the machine gives it. */
   const sceneParam = project?.design.kind === 'video' ? '&scene=1' : '';
@@ -791,8 +814,8 @@ const DesignlySiteBody = ({
       />
     );
   }
-  if (missing && project === null && granted && exhausted) {
-    return <ProjectAway ownerName={gated?.ownerName ?? ''} onBack={back} />;
+  if (missing && project === null && granted && exhausted && away !== null) {
+    return <ProjectAway why={away} ownerName={gated?.ownerName ?? ''} onBack={back} />;
   }
 
   // «Опубликовать как сайт» lives in «Поделиться» (HRN-675), where a manager edits a site design.
