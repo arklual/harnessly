@@ -19,10 +19,10 @@ import SmartNotice, {
   type TSmartDetail,
   type TSmartKind,
 } from '@/next/features/smart-notice/smart-notice';
-import { pinLocale, type TLang } from '@/next/i18n';
+import { pinLocale, t, type TLang } from '@/next/i18n';
 import { NOTICE_PLACES, type TNoticePlace } from '@/next/stores/notices';
 import { ToastHost, toast } from '@/next/ui/toast';
-import Drops from '@/next/features/smart-notice/drops';
+import NoticeStack from '@/next/features/smart-notice/stack';
 import { fly, snap } from '@/next/features/smart-notice/fly';
 import { looksSecret } from '@/next/features/smart-notice/looks-secret';
 import {
@@ -300,6 +300,12 @@ const Gallery = () => {
   const [mainKey, setMainKey] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [place, setPlace] = useState<TNoticePlace>(FIRST_PLACE);
+  // Swept off the stack in the column, or «Очистить всё».
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
+  const dismiss = useCallback(
+    (keys: readonly string[]) => setDismissed((was) => new Set([...was, ...keys])),
+    [],
+  );
   const [hidden, setHidden] = useState<ReadonlySet<string>>(
     () => new Set(params.get('set') === 'drops' ? items.map((i) => i.key) : []),
   );
@@ -369,7 +375,7 @@ const Gallery = () => {
   );
   const live = items.filter((i) => !hidden.has(i.key) && (!NEWS.has(i.kind) || onClock.has(i.key)));
   const drops = items
-    .filter((i) => hidden.has(i.key) && !NEWS.has(i.kind))
+    .filter((i) => hidden.has(i.key) && !NEWS.has(i.kind) && !dismissed.has(i.key))
     .map((item) => {
       const detail = SAMPLES[item.sample].detail;
       const what = detail.k === 'code' ? detail.why : detail.k === 'permission' ? detail.command : item.text;
@@ -561,7 +567,23 @@ const Gallery = () => {
           <b>Сабагенты</b>
           <p>Проверка вёрстки · 2 мин</p>
         </section>
-        <Drops drops={drops} now={now} onBack={backItem} />
+        <NoticeStack
+          drops={drops.filter((d) => d.item.kind !== SMART_KIND.machine)}
+          now={now}
+          label={t('next.smart.drops.title')}
+          onBack={backItem}
+          onOpenChat={() => undefined}
+          onDismiss={dismiss}
+        />
+        <div className="hx-ng__below">
+          <NoticeStack
+            drops={drops.filter((d) => d.item.kind === SMART_KIND.machine)}
+            now={now}
+            label={t('next.smart.stack.machine')}
+            onBack={backItem}
+            onDismiss={dismiss}
+          />
+        </div>
       </aside>
       <SmartNotice
         items={live}

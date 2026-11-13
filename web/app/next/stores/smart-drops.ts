@@ -22,6 +22,15 @@ export interface IDropBack {
 
 const NONE: readonly IDrop[] = [];
 let drops: readonly IDrop[] = NONE;
+/** Swept off the stack or «Очистить всё»: not shown while it still waits (the notification centre keeps its row). */
+let dismissed: ReadonlySet<string> = new Set();
+/** What the column shows: the drops less the ones taken off the stack; the same list while nothing changed. */
+let visible: readonly IDrop[] = NONE;
+const refresh = () => {
+  const next = drops.filter((d) => !dismissed.has(d.item.key));
+  if (next.length === drops.length) visible = drops;
+  else visible = next.length === 0 ? NONE : next;
+};
 let back: IDropBack | null = null;
 const listeners = new Set<() => void>();
 const emit = () => {
@@ -47,13 +56,26 @@ const same = (a: readonly IDrop[], b: readonly IDrop[]) =>
 export const setDrops = (next: readonly IDrop[]) => {
   if (same(drops, next)) return;
   drops = next.length === 0 ? NONE : next;
+  // What is no longer waiting forgets it was taken off: if it waits again, it comes back.
+  const keys = new Set(drops.map((d) => d.item.key));
+  if ([...dismissed].some((k) => !keys.has(k)))
+    dismissed = new Set([...dismissed].filter((k) => keys.has(k)));
+  refresh();
+  emit();
+};
+
+/** Takes drops off the stack (a swipe, «Убрать», «Очистить всё»). */
+export const dismissDrops = (keys: readonly string[]) => {
+  if (keys.every((k) => dismissed.has(k))) return;
+  dismissed = new Set([...dismissed, ...keys]);
+  refresh();
   emit();
 };
 
 export const useDrops = (): readonly IDrop[] =>
   useSyncExternalStore(
     subscribe,
-    () => drops,
+    () => visible,
     () => NONE,
   );
 

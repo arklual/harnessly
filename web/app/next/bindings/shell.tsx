@@ -430,7 +430,7 @@ const Shell = ({ owner }: IShellProps) => {
   // A design's chat keeps its terminal in its own column, under its field: the design's view gives the slot.
   const [termSlot, setTermSlot] = useState<HTMLElement | null>(null);
   const term = useAgentTerminal(route.kind === ROUTE.chat ? (record ?? null) : (designRecord ?? null));
-  const bg = useChatBackground(stageId && isConvId(stageId) ? stageId : null, chatMachine, now);
+  const bg = useChatBackground(stageId && isConvId(stageId) ? stageId : null, chatMachine, now, openChat);
   const present = stageId !== null && chatMachine !== null;
 
   // The machine of the open chat holds the open conversation's channel. With the one list of every machine,

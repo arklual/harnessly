@@ -126,5 +126,13 @@
   "next.notices.settings.key.open.hint": "Когда ничего не ждёт — открывает историю",
   "next.notices.settings.key.none": "Не задана",
   "next.notices.settings.summary": "Итог хода",
-  "next.notices.settings.summary.hint": "2–4 строки о сделанном. Пишет самая дешёвая модель, расход — в тратах машины"
+  "next.notices.settings.summary.hint": "2–4 строки о сделанном. Пишет самая дешёвая модель, расход — в тратах машины",
+  "next.smart.stack.collapse": "Свернуть",
+  "next.smart.stack.clearAll": "Очистить всё",
+  "next.smart.stack.more": "ещё {n}",
+  "next.smart.stack.expand": "Показать все: {n}",
+  "next.smart.stack.openChat": "Открыть чат",
+  "next.smart.stack.remove": "Убрать",
+  "next.smart.stack.machine": "Машина",
+  "next.smart.stack.details": "Подробнее"
 }
