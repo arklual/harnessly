@@ -200,6 +200,12 @@ type conv struct {
 	// stoppedAtRestart: the agent had exited when the runtime went down, and nothing has been seen of it since (the
 	// state is unknown until a look); resumableAtRestart is what its stopped state said of a session to resume.
 	stoppedAtRestart, resumableAtRestart bool
+	// bgAtStop: the background work the agent waited for when the runtime went down (its BgAgents then); lostAtWork:
+	// the agent was lost while at work and has not gone on since (convFile.LostAtWork).
+	bgAtStop   int
+	lostAtWork bool
+	// restartBg: the agent lost at work had a free prompt and waited for background work (the word says so).
+	restartBg bool
 	// relaunchedLost: the chat launched its agent again once after a launch cut short with its tmux (relaunchLost).
 	relaunchedLost bool
 	// startUp: the agent was hot when the runtime went down and is not running now, so the chat resumes it once a
@@ -1103,8 +1109,9 @@ func (c *conv) seeing(s seen, now time.Time) {
 		return
 	case !c.probe.Session && c.lostTmux() && (c.rec.AgentSessionID != "" || c.rec.TranscriptPath != "") && ms(now)-c.rec.State.Since >= TmuxLostFor.Milliseconds():
 		// The pane has not come back: the session is gone for good, and the agent resumes on its session like a stopped
-		// one (the resume makes the tmux session again).
+		// one (the resume makes the tmux session again). One that was at work goes on by itself (HRN-1259).
 		c.input(agentstate.Input{K: agentstate.Shell, Resumable: true}, now)
+		c.goOnLost(now)
 		return
 	case !c.probe.Session && c.lostTmux() && ms(now)-c.rec.State.Since >= TmuxLostFor.Milliseconds():
 		// Gone for good while its agent was still being launched (a machine update took tmux down, HRN-1255): there is
@@ -1113,12 +1120,14 @@ func (c *conv) seeing(s seen, now time.Time) {
 		return
 	case !c.probe.Session:
 		if c.rec.State.K != wire.StateStarting {
+			c.markLostAtWork(now)
 			c.input(agentstate.Input{K: agentstate.Gone, GoneReason: wire.GoneTmuxLost}, now)
 		}
 		return
 	case c.lostTmux():
 		// The pane was taken for lost (tmux that failed to answer twice) and is there after all: the agent is back,
 		// unchecked, and the queue paused for it goes on.
+		c.lostAtWork = false
 		c.input(agentstate.Input{K: agentstate.Restart}, now)
 	case c.probe.Shell && c.rec.State.K == wire.StateStarting:
 		if ms(now)-c.rec.State.Since >= LaunchNoAgent.Milliseconds() {
