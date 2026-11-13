@@ -37,7 +37,7 @@ func (s *Service) serveStore(w http.ResponseWriter, r *http.Request, u store.Use
 
 func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine, rest string) error {
 	if s.view == nil || m.SpaceID == "" {
-		return fail("not_found", "Хранилище дизайнов не подключено")
+		return fail("store_off", "Хранилище дизайнов не подключено")
 	}
 	project, sub, _ := strings.Cut(strings.Trim(rest, "/"), "/")
 	if !projectIDRe.MatchString(project) {

@@ -36,7 +36,8 @@ import { STORE_AT, useStoreHead } from '@/next/features/designly/use-store-head'
 import { openPreview, slotNonce } from '@/next/core/net/preview';
 import { SNAPSHOT_WAIT_MS, snapshotTime } from '@/next/features/designly/snapshot-read';
 import {
-  AWAY,
+  awayIsFinal,
+  awayIsSilent,
   MACHINE_PATIENCE_MS,
   PROJECT_FROM,
   PROJECT_READ,
@@ -317,7 +318,7 @@ const DesignlySiteBody = ({
   // What a read of the project that found it on neither side leaves behind: the card's reason, or the old error where
   // no hub stands behind the runtime.
   const onAway = useEffectEvent((why: TAway, machineError: string | null) => {
-    const silent = why === AWAY.silentNoCopy || why === AWAY.silentUnreadable;
+    const silent = awayIsSilent(why);
     // A quiet re-read the machine is slow to answer does not close an open design.
     if (silent && loaded.current) return;
     if (gate.state.k === ACCESS.absent && machineError !== null) {
@@ -383,10 +384,13 @@ const DesignlySiteBody = ({
     const step = RETRY_STEPS_MS[retries.current];
     // A machine that did not answer has been waited for already (MACHINE_PATIENCE_MS): the card says so at once, and
     // the next look leaves it the same time to answer, so a slow machine is never cut short by the look after it.
-    const silent = away === AWAY.silentNoCopy || away === AWAY.silentUnreadable;
+    const silent = awayIsSilent(away);
     // After the waits the project is still on its way to the store: the card says so and the library is read again
     // now and then, so the project opens by itself when it arrives.
     if (step === undefined || silent) setExhausted(true);
+    // A hub with no store and a machine that has not got the project, or a machine closed to the person: nothing will
+    // bring the project here, so after the short steps (a role just given) the card stays without reading again.
+    if (step === undefined && awayIsFinal(away)) return;
     const wait = silent ? AWAY_POLL_MS + MACHINE_PATIENCE_MS : (step ?? AWAY_POLL_MS);
     const timer = setTimeout(() => {
       retries.current += 1;
