@@ -145,7 +145,7 @@ func routeAt(route string) func(*http.Request) bool {
 func bootstrapFor(d deps) *services.Bootstrap {
 	tools := d.Tools
 	if tools == nil {
-		tools = preflight.New(d.Home)
+		tools = preflight.Shared(d.Home)
 	}
 	return &services.Bootstrap{
 		DataDir:    d.DataDir,

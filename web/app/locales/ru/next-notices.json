@@ -58,6 +58,11 @@
   "next.smart.machine.mem": "Машине не хватает памяти — чаты могут отвечать медленно.",
   "next.smart.machine.cpu": "Процессор занят до предела — чаты могут отвечать медленно.",
   "next.smart.machine.disk": "На диске почти не осталось места — работа может встать.",
+  "next.smart.machine.io": "Программы ждут диск или сеть, хотя процессор свободен — чаты и команды могут зависать.",
+  "next.smart.machine.waits": "ждут: {names}",
+  "next.smart.machine.waiting": "ждёт диск или сеть",
+  "next.smart.machine.top.mem": "больше всего занимает {name}",
+  "next.smart.machine.top.cpu": "больше всего нагружает {name}",
   "next.smart.machine.heaviest": "Тяжелее всего сейчас:",
   "next.smart.machine.agents": "Агенты",
   "next.smart.machine.agentsBusy": {
