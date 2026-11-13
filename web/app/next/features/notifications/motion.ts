@@ -24,7 +24,10 @@ export const useFlip = (container: RefObject<HTMLElement | null>, active: boolea
       before.current = new Map();
       return;
     }
-    const nodes = [...root.querySelectorAll<HTMLElement>('[data-flip]')];
+    // A row in a swipe or on its way out keeps its own move: a spring from here would pull it back into the list.
+    const nodes = [...root.querySelectorAll<HTMLElement>('[data-flip]')].filter(
+      (node) => node.dataset.swiping === undefined && node.dataset.leaving === undefined,
+    );
     const now = new Map<string, number>();
     const tops = nodes.map(
       (node) => node.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop,
@@ -80,6 +83,7 @@ export const useSwipe = (target: RefObject<HTMLElement | null>, enabled: boolean
     let swallow = false;
 
     const set = (x: number, animate: boolean) => {
+      el.dataset.swiping = '';
       el.style.transition = animate
         ? `transform ${LEAVE_MS}ms var(--hx-ease-out), opacity ${LEAVE_MS}ms var(--hx-ease-out)`
         : 'none';
@@ -87,11 +91,13 @@ export const useSwipe = (target: RefObject<HTMLElement | null>, enabled: boolean
       el.style.opacity = x === 0 ? '' : String(Math.max(0.2, 1 - Math.abs(x) / el.offsetWidth));
     };
     const back = () => {
+      delete el.dataset.swiping;
       el.style.transition = `transform ${SPRING_MS}ms var(--nc-spring), opacity 200ms var(--hx-ease-out)`;
       el.style.transform = '';
       el.style.opacity = '';
     };
     const fly = (dir: number) => {
+      el.dataset.swiping = '';
       el.style.transition = `transform ${LEAVE_MS}ms var(--hx-ease-out), opacity ${LEAVE_MS}ms var(--hx-ease-out)`;
       el.style.transform = `translateX(${dir * (el.offsetWidth + 24)}px)`;
       el.style.opacity = '0';

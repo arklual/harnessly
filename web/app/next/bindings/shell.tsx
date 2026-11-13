@@ -62,7 +62,7 @@ import { BrowserLoginAskHost } from '@/next/bindings/browser-login-asks';
 import { SecretAskHost } from '@/next/bindings/safe-asks';
 import { useNotices } from '@/next/bindings/notices';
 import { useTurnSummaries } from '@/next/bindings/turn-summary';
-import SmartNoticeHost from '@/next/bindings/smart-notice';
+import SmartNoticeHost, { noticeQuiet } from '@/next/bindings/smart-notice';
 import { setHistoryPerson } from '@/next/stores/notice-history';
 import { CHAT_SCOPES, messageGroups, recentChats, searchChats } from '@/next/features/search/search-chats';
 import { APP_ROW, appSearchGroup } from '@/next/features/search/app-rows';
@@ -985,6 +985,7 @@ const Shell = ({ owner }: IShellProps) => {
         onOpenChat={openChat}
         onOpenMachine={() => setMachineReveal((n) => n + 1)}
         onOpenSettings={() => openScreen({ kind: ROUTE.settings, section: 'notifications' })}
+        quiet={noticeQuiet(railModeOf(route) === RAIL_MODE.full, phone && drawerOpen)}
         onOpenCenter={() => {
           // The bell over the chat, or the one of the side menu when no chat is open.
           const header = document.querySelector<HTMLElement>('.hx-header__bell');

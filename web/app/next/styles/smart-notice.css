@@ -143,8 +143,10 @@
   --sn-ir: 0px;
   --sn-ox: calc(100% - var(--sn-cw) / 2);
 }
-/* Over the field of the chat: its middle, a little above it. */
+/* Over the field of the chat: its middle, a little above it, and no wider than the field, so it stays within the
+   chat's column and never covers the pane beside it. */
 .hx-sn[data-anchored] {
+  --sn-max: min(calc(100vw - 16px), var(--sn-col, 100vw));
   left: var(--sn-x, 50%);
   bottom: var(--sn-bottom, 24px);
   transition: opacity 160ms var(--hx-ease-out);

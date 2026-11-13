@@ -6,7 +6,14 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { pinLocale } from '@/next/i18n';
 import NoticeStack from '@/next/features/smart-notice/stack';
 import { SMART_KIND, type ISmartItem, type TSmartKind } from '@/next/features/smart-notice/smart-notice';
-import { dismissDrops, setDrops, useDrops, type IDrop } from '@/next/stores/smart-drops';
+import {
+  dismissDrops,
+  landDrop,
+  markArriving,
+  setDrops,
+  useDrops,
+  type IDrop,
+} from '@/next/stores/smart-drops';
 import { renderHook } from '@testing-library/react';
 
 beforeAll(() => pinLocale('en'));
@@ -128,6 +135,80 @@ describe('NoticeStack', () => {
       vi.advanceTimersByTime(250);
     });
     expect(container.querySelector('.hx-ns')).toBeNull();
+  });
+});
+
+describe('NoticeStack without blinks (HRN-1285)', () => {
+  const props = { now: NOW, label: 'Waiting', onBack: vi.fn(), onDismiss: vi.fn() };
+  /** The cards put into the page since the last look: each one is a mount. */
+  const mounts = (container: HTMLElement) => {
+    const seen = new MutationObserver(() => undefined);
+    seen.observe(container, { childList: true, subtree: true });
+    return () =>
+      seen
+        .takeRecords()
+        .flatMap((r) => [...r.addedNodes])
+        .flatMap((n) =>
+          n instanceof HTMLElement
+            ? [...(n.matches('.hx-ns__card') ? [n] : []), ...n.querySelectorAll('.hx-ns__card')]
+            : [],
+        )
+        .map((n) => n.getAttribute('data-drop-key'));
+  };
+
+  it('mounts a new card once and leaves the others where they are', () => {
+    const a = drop('a', 'c1', 'Landing');
+    const b = drop('b', 'c2', 'Billing');
+    const { container, rerender } = render(<NoticeStack drops={[a, b]} {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all: 2' }));
+    const before = container.querySelector('[data-drop-key="a"]');
+    const look = mounts(container);
+    rerender(<NoticeStack drops={[drop('c', 'c3', 'Docs'), a, b]} {...props} />);
+    expect(look()).toEqual(['c']);
+    expect(container.querySelector('[data-drop-key="a"]')).toBe(before);
+    // The same drops drawn again (the notice's binding builds them anew) mount nothing.
+    const again = mounts(container);
+    rerender(<NoticeStack drops={[drop('c', 'c3', 'Docs'), drop('a', 'c1', 'Landing'), b]} {...props} />);
+    expect(again()).toEqual([]);
+  });
+
+  it('makes the stack at once when a second comes: the lone card does not fold away first', () => {
+    const a = drop('a', 'c1', 'Landing');
+    const { container, rerender } = render(<NoticeStack drops={[a]} {...props} />);
+    rerender(<NoticeStack drops={[drop('b', 'c2', 'Billing'), a]} {...props} />);
+    expect(container.querySelector('.hx-ns__list')).toBeNull();
+    expect(container.querySelector('.hx-ns__pile')?.hasAttribute('data-calm')).toBe(true);
+  });
+
+  it('draws a card the notice flies into hidden from its first frame, then as it is, with no entrance again', () => {
+    const a = drop('a', 'c1', 'Landing');
+    const { container, rerender } = render(<NoticeStack drops={[]} {...props} />);
+    act(() => markArriving('a'));
+    rerender(<NoticeStack drops={[a]} {...props} />);
+    const card = container.querySelector('[data-drop-key="a"]') as HTMLElement;
+    expect(card.hasAttribute('data-arriving')).toBe(true);
+    act(() => landDrop('a'));
+    expect(card.hasAttribute('data-arriving')).toBe(false);
+    expect(card.hasAttribute('data-landed')).toBe(true);
+    expect(container.querySelector('[data-drop-key="a"]')).toBe(card);
+  });
+
+  it('lets a card the person took off go without flying it a second time', () => {
+    vi.useFakeTimers();
+    const a = drop('a', 'c1', 'Landing');
+    const b = drop('b', 'c2', 'Billing');
+    const onDismiss = vi.fn();
+    const { container, rerender } = render(<NoticeStack drops={[a, b]} {...props} onDismiss={onDismiss} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all: 2' }));
+    const card = container.querySelector('[data-drop-key="a"]') as HTMLElement;
+    fireEvent.click(card.querySelector('.hx-ns__x') as HTMLElement);
+    act(() => {
+      vi.advanceTimersByTime(250);
+    });
+    expect(card.getAttribute('data-leaving')).toBe('flown');
+    expect(onDismiss).toHaveBeenCalledWith(['a']);
+    rerender(<NoticeStack drops={[b]} {...props} onDismiss={onDismiss} />);
+    expect(container.querySelector('[data-drop-key="a"]')).toBeNull();
   });
 });
 

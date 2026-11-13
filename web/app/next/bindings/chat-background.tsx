@@ -18,6 +18,7 @@ import type { BackgroundTask, ConvId, Conversation, MachineId, Shot } from '@/ne
 import { useBackground, useShots } from '@/next/stores/conversation';
 import { useConversation } from '@/next/stores/conversations';
 import { usePresentFlag } from '@/next/ui/presence';
+import { LEAVE_MS } from '@/next/features/notifications/motion';
 import { toast } from '@/next/ui/toast';
 import { usePhone } from '@/next/ui/use-media';
 import NoticeStack from '@/next/features/smart-notice/stack';
@@ -56,6 +57,9 @@ export const useChatBackground = (
   const all = useDrops();
   const drops = useMemo(() => all.filter((d) => d.item.kind !== SMART_KIND.machine), [all]);
   const machineDrops = useMemo(() => all.filter((d) => d.item.kind === SMART_KIND.machine), [all]);
+  // The last card answered elsewhere flies off before the stack (and the column it keeps) goes.
+  const dropsMounted = usePresentFlag(drops.length > 0, LEAVE_MS).mounted;
+  const machineMounted = usePresentFlag(machineDrops.length > 0, LEAVE_MS).mounted;
   const convs = useConversationList(null);
   const byId = useMemo(() => new Map<string, Conversation>((convs ?? []).map((c) => [c.id, c])), [convs]);
   const renderAnswer = useCallback(
@@ -85,8 +89,7 @@ export const useChatBackground = (
     [byId, onOpenChat],
   );
   const phone = usePhone();
-  const has =
-    tasks.length > 0 || recap !== null || (shots?.length ?? 0) > 0 || codesMounted || drops.length > 0;
+  const has = tasks.length > 0 || recap !== null || (shots?.length ?? 0) > 0 || codesMounted || dropsMounted;
   // The pane opening takes back a column the person had opened (a fold they made stays); this runs in render, once per change.
   const [paneWas, setPaneWas] = useState(pane);
   if (pane !== paneWas) {
@@ -146,7 +149,7 @@ export const useChatBackground = (
   };
 
   const panel =
-    has || machineDrops.length > 0 ? (
+    has || machineMounted ? (
       <BackgroundPanel
         ref={setRail}
         tasks={tasks}
@@ -159,7 +162,7 @@ export const useChatBackground = (
         onStop={onStop}
         onHide={shown ? toggle : undefined}
         below={
-          machineDrops.length > 0 ? (
+          machineMounted ? (
             <NoticeStack
               drops={machineDrops}
               now={now}

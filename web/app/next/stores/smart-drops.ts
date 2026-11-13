@@ -79,6 +79,38 @@ export const useDrops = (): readonly IDrop[] =>
     () => NONE,
   );
 
+/** Drops the notice is flying into: drawn hidden from their first frame until the flight lands, so they never show
+ *  their own entrance before it, nor play it again after it. */
+let arriving: ReadonlySet<string> = new Set();
+/** The longest a flight into a drop may take before the drop shows anyway, ms. */
+const ARRIVE_MAX_MS = 2000;
+
+/** The notice is put away into this drop by hand: the flight draws it until it lands. */
+export const markArriving = (key: string) => {
+  if (arriving.has(key)) return;
+  arriving = new Set([...arriving, key]);
+  emit();
+  // A flight that never ends (the tab hidden, the drop gone) does not leave the drop hidden.
+  setTimeout(() => landDrop(key), ARRIVE_MAX_MS);
+};
+
+/** The flight into the drop has landed (or found no drop to land in). */
+export const landDrop = (key: string) => {
+  if (!arriving.has(key)) return;
+  const next = new Set(arriving);
+  next.delete(key);
+  arriving = next;
+  emit();
+};
+
+/** True while the flight into this drop is on. */
+export const useDropArriving = (key: string): boolean =>
+  useSyncExternalStore(
+    subscribe,
+    () => arriving.has(key),
+    () => false,
+  );
+
 /** A drop pressed: the notice takes it back, open. */
 export const askDropBack = (key: string, from: DOMRect | null, view: HTMLElement | null) => {
   back = { key, from, view, at: Date.now() };
