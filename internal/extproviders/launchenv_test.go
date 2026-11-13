@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -132,5 +133,35 @@ func TestAProviderTakesNoSubscriptionTokenForAKey(t *testing.T) {
 	token := subscriptionToken
 	if _, err := svc.Update(a.ID, Patch{Key: &token}); ReasonOf(err) != ReasonSubscriptionToken {
 		t.Fatalf("the key was changed for a subscription's token: %v", err)
+	}
+}
+
+// The vendors Claude Code runs on by a key are templates: as many accounts of one as the person has keys, each under
+// its own name and with the vendor's models, so each is a profile a chat is started on.
+func TestSeveralAccountsOfAVendorByTheirKeys(t *testing.T) {
+	svc, _ := newService(t)
+	for _, preset := range []string{"anthropic", "kimi-code", "kimi", "glm"} {
+		k := slices.IndexFunc(presets, func(p Preset) bool { return p.ID == preset })
+		if k < 0 || presets[k].API != APIAnthropic {
+			t.Fatalf("no template %s Claude Code runs on", preset)
+		}
+		tpl := presets[k]
+		in := Input{Name: tpl.Name, BaseURL: tpl.BaseURL, API: tpl.API, Preset: tpl.ID, Key: "a-key-of-no-one-1"}
+		first, err := svc.Create(in)
+		if err != nil {
+			t.Fatalf("%s: %v", preset, err)
+		}
+		in.Name, in.Key = "Команда", "a-key-of-no-one-2"
+		in.Name = tpl.Name + " · команда"
+		second, err := svc.Create(in)
+		if err != nil || second.ID == first.ID || second.Name != tpl.Name+" · команда" {
+			t.Fatalf("%s: a second account: %+v %v", preset, second, err)
+		}
+		if !first.Default || second.Default {
+			t.Fatalf("%s: the default account: %v %v", preset, first.Default, second.Default)
+		}
+		if len(first.Models) != len(tpl.Models) || len(second.Models) != len(tpl.Models) {
+			t.Fatalf("%s: the template's models: %v %v", preset, first.Models, second.Models)
+		}
 	}
 }
