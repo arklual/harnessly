@@ -9,7 +9,8 @@ vi.mock('@/next/core/net/runtime-json', async (real) => ({
   runtimeJson: (...a: unknown[]) => runtimeJson(...a),
 }));
 
-const { appService, serviceStateOf, useAppService, SERVICE_STATE, POLL_DOWN_MS } = await import('./service-health');
+const { appService, serviceStateOf, useAppService, SERVICE_STATE, POLL_DOWN_MS } =
+  await import('./service-health');
 
 const machine = 'm1' as MachineId;
 

@@ -16,7 +16,9 @@ export const APP_SERVICE = {
 export type TAppService = (typeof APP_SERVICE)[keyof typeof APP_SERVICE];
 
 export const appService = (app: string): TAppService | null =>
-  Object.prototype.hasOwnProperty.call(APP_SERVICE, app) ? APP_SERVICE[app as keyof typeof APP_SERVICE] : null;
+  Object.prototype.hasOwnProperty.call(APP_SERVICE, app)
+    ? APP_SERVICE[app as keyof typeof APP_SERVICE]
+    : null;
 
 /** `unknown`: no answer yet, or a page with no hub (standalone): the view opens as it always did. */
 export const SERVICE_STATE = { up: 'up', down: 'down', unknown: 'unknown' } as const;
@@ -42,7 +44,12 @@ export const serviceStateOf = (status: unknown, service: TAppService): TServiceS
 
 const askStatus = async (machine: MachineId, service: TAppService): Promise<TServiceState> => {
   try {
-    const status = await runtimeJson<unknown>(machine, platformPath('/docs/_status'), undefined, STATUS_TIMEOUT_MS);
+    const status = await runtimeJson<unknown>(
+      machine,
+      platformPath('/docs/_status'),
+      undefined,
+      STATUS_TIMEOUT_MS,
+    );
     return serviceStateOf(status, service);
   } catch {
     // No hub, no documents, or the hub did not answer: the view itself says what is wrong.

@@ -9,9 +9,7 @@ import type { MachineId } from '@/next/protocol/v2';
 export const STORE_AT = { asking: 'asking', none: 'none', at: 'at' } as const;
 
 export type TStoreAt =
-  | { k: typeof STORE_AT.asking }
-  | { k: typeof STORE_AT.none }
-  | { k: typeof STORE_AT.at; rev: number };
+  { k: typeof STORE_AT.asking } | { k: typeof STORE_AT.none } | { k: typeof STORE_AT.at; rev: number };
 
 /** No answer of the hub within this long: the design opens from the machine meanwhile. */
 export const STORE_ASK_MS = 4000;
@@ -52,7 +50,9 @@ export const useStoreHead = (m: MachineId, id: string, on: boolean): TStoreAt =>
         got = true;
         misses = 0;
         setSeen((was) =>
-          was.key === key && was.at.k === STORE_AT.at && was.at.rev === rev ? was : { key, at: { k: STORE_AT.at, rev } },
+          was.key === key && was.at.k === STORE_AT.at && was.at.rev === rev
+            ? was
+            : { key, at: { k: STORE_AT.at, rev } },
         );
       });
       es.onerror = () => {

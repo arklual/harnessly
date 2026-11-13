@@ -226,7 +226,7 @@ describe('the rest of the bridge', () => {
   it('posts to a board in a slot by path at the only address its opaque origin receives at', () => {
     const post = vi.fn();
     const frame = { contentWindow: { postMessage: post } } as unknown as HTMLIFrameElement;
-    const key = '0123456789abcdef0123456789abcdef';
+    const key = '0123456789abcdef0123456789abcdef'; // gitleaks:allow (a test slot key, not a secret)
     postDeck(frame, `https://hub.example/m/abc/__pv/1-${key}/a/acme/p/Cover.dc.html`, {
       type: 'tk:deck',
       on: true,

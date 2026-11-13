@@ -2847,10 +2847,7 @@ const runtimeSettings: Decoder<RuntimeSettings> = object(
     limitContinue: oneOf(ON_OFFS),
     restartContinue: oneOf(ON_OFFS),
     delegation: object({ maxChildren: int, anyChat: bool }),
-    noticeSummary: object(
-      { provider: oneOf(['claude', 'codex', 'off', 'auto'] as const) },
-      { model: str },
-    ),
+    noticeSummary: object({ provider: oneOf(['claude', 'codex', 'off', 'auto'] as const) }, { model: str }),
   },
 );
 const rewindMark: Decoder<RewindMark> = object({
