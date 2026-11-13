@@ -1,3 +1,4 @@
+import { pinLocale } from '@/next/i18n';
 import { describe, expect, it } from 'vitest';
 import {
   itemsOfCodes,
@@ -119,6 +120,7 @@ describe('itemsOfMachines', () => {
         id: 'vm',
         name: 'Моя ВМ',
         since: 7,
+        urgent: true,
         alert: { key: 'vm:mem', icon: 'memory-stick', text: '', metric: 'mem' },
       },
     ]);
@@ -128,11 +130,78 @@ describe('itemsOfMachines', () => {
       title: 'Моя ВМ',
       at: 7,
       chatId: null,
+      urgent: true,
+      machine: { id: 'vm', metric: 'mem', waiting: [] },
     });
+  });
+
+  // HRN-1314: the line says what is wrong and who is behind it, without a press on «Подробнее».
+  it('says the cause in the line, and the heaviest program after it once it is known', () => {
+    pinLocale('ru');
+    const mem = {
+      id: 'vm',
+      name: 'Моя ВМ',
+      since: 7,
+      urgent: true,
+      alert: {
+        key: 'vm:7',
+        icon: 'memory-stick',
+        text: 'Память почти кончилась — занято 15 из 16 ГБ',
+        metric: 'mem',
+      },
+    } as const;
+    expect(itemsOfMachines([mem])[0]?.text).toBe('Память почти кончилась — занято 15 из 16 ГБ');
+    expect(itemsOfMachines([mem], () => 'vite')[0]?.text).toBe(
+      'Память почти кончилась — занято 15 из 16 ГБ · больше всего занимает vite',
+    );
+    pinLocale(null);
+  });
+
+  it('names the programs that wait when the machine is stalled, and nobody for a full disk', () => {
+    pinLocale('ru');
+    const [stall] = itemsOfMachines([
+      {
+        id: 'vm',
+        name: 'Моя ВМ',
+        since: 7,
+        urgent: true,
+        alert: {
+          key: 'vm:7',
+          icon: 'clock',
+          text: 'Сетевая папка «projects» не отвечает — программы ждут её',
+          metric: 'io',
+          waiting: ['git', 'node', 'claude'],
+        },
+      },
+    ]);
+    expect(stall?.text).toBe('Сетевая папка «projects» не отвечает — программы ждут её · ждут: git, node');
+    const [disk] = itemsOfMachines(
+      [
+        {
+          id: 'vm',
+          name: 'Моя ВМ',
+          since: 7,
+          urgent: true,
+          alert: { key: 'vm:7', icon: 'hard-drive', text: 'Диск почти заполнен', metric: 'disk' },
+        },
+      ],
+      () => 'vite',
+    );
+    expect(disk?.text).toBe('Диск почти заполнен');
+    pinLocale(null);
   });
 });
 
 describe('machineDetail', () => {
+  it('lists the programs that wait for a stall, none of them to stop', () => {
+    const detail = machineDetail('io', null, ['git', 'node']);
+    if (detail.k !== 'machine') throw new Error(detail.k);
+    expect(detail.heavy.map((h) => [h.name, h.stoppable])).toEqual([
+      ['git', false],
+      ['node', false],
+    ]);
+  });
+
   it('says what runs short before the figures come', () => {
     expect(machineDetail('mem', null)).toMatchObject({ k: 'machine', level: 1, heavy: [] });
   });

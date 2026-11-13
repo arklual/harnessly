@@ -92,6 +92,16 @@ type MachineHealth struct {
 	Level  HealthLevel   `json:"level"`
 	Since  Ms            `json:"since"`
 	Issues []HealthIssue `json:"issues"`
+	// Stall says what an "io" issue is made of; absent without one.
+	Stall *HealthStall `json:"stall,omitempty"`
+}
+
+// HealthStall is what the machine knows of a stall, a load its processors do not explain: the network folders whose
+// server stopped answering (their mount points; empty when none did) and the programs with the most tasks waiting,
+// most first (their short names; empty when none could be read).
+type HealthStall struct {
+	Mounts  []string `json:"mounts"`
+	Waiting []string `json:"waiting"`
 }
 
 // HealthIssue is one metric past its line: warn or critical, never ok.
@@ -2334,17 +2344,20 @@ const (
 // HealthLevels is every HealthLevel, in the schema's order (worse later).
 var HealthLevels = []HealthLevel{HealthOK, HealthWarn, HealthCritical}
 
-// HealthMetric is what a health issue is about: the data folder's disk, memory (with swap-in), sustained CPU.
+// HealthMetric is what a health issue is about: the data folder's disk, memory (with swap-in), sustained CPU, or tasks
+// that wait for a disk or the network while the CPU is idle.
 type HealthMetric string
 
 const (
 	HealthDisk HealthMetric = "disk"
 	HealthMem  HealthMetric = "mem"
 	HealthCPU  HealthMetric = "cpu"
+	// HealthIO: the load is high while the processors stand idle, so the tasks wait for a disk or the network.
+	HealthIO HealthMetric = "io"
 )
 
 // HealthMetrics is every HealthMetric, in the schema's order.
-var HealthMetrics = []HealthMetric{HealthDisk, HealthMem, HealthCPU}
+var HealthMetrics = []HealthMetric{HealthDisk, HealthMem, HealthCPU, HealthIO}
 
 // AgentInstallStatus is whether an agent CLI can run on a machine.
 type AgentInstallStatus string

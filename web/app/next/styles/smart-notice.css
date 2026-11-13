@@ -6,6 +6,19 @@
    sampled into linear()); opening bounces a little, folding and leaving do not. Black in the light theme, a light card
    in the dark one (--hx-toast-* in tokens.css). */
 
+/* The gesture's shift (features/smart-notice/use-gestures.ts), written on the shape alone: registered as not
+   inherited, a move restyles that one element instead of everything the plate holds. */
+@property --sn-dx {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --sn-dy {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
 .hx-sn {
   --sn-bg: var(--hx-toast-bg);
   --sn-fg: var(--hx-toast-fg);
@@ -830,7 +843,7 @@
 /* Only the front plate follows the finger, one to one (--sn-dx/--sn-dy, no delay); let go, it springs back, or is
    thrown off with its own speed (--sn-fling-ms) while the next one rises from the stack into its place. */
 .hx-sn__shape {
-  translate: var(--sn-dx, 0px) var(--sn-dy, 0px);
+  translate: var(--sn-dx) var(--sn-dy);
   transition:
     clip-path var(--sn-open-ms) var(--sn-spring),
     translate var(--sn-open-ms) var(--sn-spring),
@@ -846,10 +859,20 @@
 }
 .hx-sn[data-drag] .hx-sn__shape {
   transition: clip-path var(--sn-open-ms) var(--sn-spring);
+  will-change: translate;
+}
+/* While the plate is led or thrown, its shadow is not drawn: a filter over the lift is drawn again on every frame the
+   shape moves in it, over the whole box (as tall as 70 % of the window), which is what dropped frames on a wide window
+   (HRN-1315). It is back the moment the plate is let go. */
+.hx-sn[data-drag] .hx-sn__lift,
+.hx-sn[data-fling] .hx-sn__lift,
+.hx-sn[data-paging] .hx-sn__lift {
+  filter: none;
 }
 .hx-sn[data-fling] .hx-sn__shape {
   opacity: 0;
-  rotate: calc(var(--sn-dx, 0px) / 60px * 1deg);
+  rotate: calc(var(--sn-dx) / 60px * 1deg);
+  will-change: translate, rotate, opacity;
   transition:
     translate var(--sn-fling-ms, 300ms) cubic-bezier(0.2, 0.7, 0.35, 1),
     rotate var(--sn-fling-ms, 300ms) cubic-bezier(0.2, 0.7, 0.35, 1),

@@ -24,6 +24,7 @@ import { usePhone } from '@/next/ui/use-media';
 import NoticeStack from '@/next/features/smart-notice/stack';
 import { SMART_KIND } from '@/next/features/smart-notice/smart-notice';
 import { NOTIFICATION_KIND } from '@/next/features/notifications/kinds';
+import MachineDrop from '@/next/bindings/machine-drop';
 import { WaitBinding } from '@/next/bindings/notification-center';
 import { askDropBack, dismissDrops, useDrops, type IDrop } from '@/next/stores/smart-drops';
 import { useConversationList } from '@/next/stores/conversations';
@@ -87,6 +88,11 @@ export const useChatBackground = (
       );
     },
     [byId, onOpenChat],
+  );
+  // The machine's card says what is wrong right where it stands: no flight into the smart notice for the details.
+  const renderMachine = useCallback(
+    (drop: IDrop) => (drop.item.machine ? <MachineDrop machine={drop.item.machine} /> : null),
+    [],
   );
   const phone = usePhone();
   const has = tasks.length > 0 || recap !== null || (shots?.length ?? 0) > 0 || codesMounted || dropsMounted;
@@ -169,6 +175,7 @@ export const useChatBackground = (
               label={t('next.smart.stack.machine')}
               onBack={askDropBack}
               onDismiss={dismissDrops}
+              renderAnswer={renderMachine}
             />
           ) : null
         }

@@ -23,6 +23,7 @@ import { pinLocale, t, type TLang } from '@/next/i18n';
 import { NOTICE_PLACES, type TNoticePlace } from '@/next/stores/notices';
 import { ToastHost, toast } from '@/next/ui/toast';
 import NoticeStack from '@/next/features/smart-notice/stack';
+import MachineMore from '@/next/features/smart-notice/machine-more';
 import { fly, snap } from '@/next/features/smart-notice/fly';
 import { looksSecret } from '@/next/features/smart-notice/looks-secret';
 import {
@@ -146,7 +147,9 @@ const SAMPLES: Record<TSample, Omit<ISmartItem, 'key' | 'at' | 'until'> & { deta
     chatId: null,
     icon: 'hard-drive',
     title: 'dev-machine',
-    text: 'Машина не справляется',
+    text: 'Память почти кончилась — занято 15 из 16 ГБ · больше всего занимает vite',
+    machine: { id: 'dev-machine', metric: 'mem', waiting: [] },
+    urgent: true,
     detail: {
       k: 'machine',
       text: 'Машине не хватает памяти — чаты могут отвечать медленно.',
@@ -403,6 +406,17 @@ const Gallery = () => {
       });
     });
   };
+  // The machine's card opened in place: the sample's own detail, a stop is a toast.
+  const machineMore = () => {
+    const detail = SAMPLES.machine.detail;
+    return detail.k === 'machine' ? (
+      <MachineMore
+        detail={detail}
+        stopping={null}
+        onStop={(key) => toast('dev-machine', { description: `stop ${key}` })}
+      />
+    ) : null;
+  };
   const backItem = (key: string, from: DOMRect | null, view: HTMLElement | null) => {
     setHidden((was) => {
       const next = new Set(was);
@@ -582,6 +596,7 @@ const Gallery = () => {
             label={t('next.smart.stack.machine')}
             onBack={backItem}
             onDismiss={dismiss}
+            renderAnswer={machineMore}
           />
         </div>
       </aside>

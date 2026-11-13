@@ -226,6 +226,9 @@ const Group = ({ group, label, rows, head, rest, renderRow }: IGroupProps) => {
 /** How far under the column what stands below it goes: the column's height and a gap while it is shown, nothing while
  *  it is not. Written into a variable the stylesheet moves it by (a transform, no layout). */
 const BELOW_GAP_PX = 8;
+/** The column gone for less than this (a reconnect, a chat's state read again) does not move what stands below it:
+ *  the card would jump up and back down (HRN-1314). */
+const BELOW_HOLD_MS = 1500;
 const useBelow = (
   aside: HTMLElement | null,
   below: RefObject<HTMLDivElement | null>,
@@ -236,8 +239,8 @@ const useBelow = (
     const el = below.current;
     if (!el) return;
     if (!aside || !on) {
-      el.style.setProperty('--hx-side-h', '0px');
-      return;
+      const timer = window.setTimeout(() => el.style.setProperty('--hx-side-h', '0px'), BELOW_HOLD_MS);
+      return () => window.clearTimeout(timer);
     }
     const put = () => el.style.setProperty('--hx-side-h', `${aside.offsetHeight + BELOW_GAP_PX}px`);
     put();
