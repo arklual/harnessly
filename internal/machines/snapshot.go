@@ -354,10 +354,6 @@ func (s *Snapshot) Machine() Machine {
 		}
 	})
 	h := s.cfg.Host()
-	cpus := h.CPUs
-	if cpus == 0 {
-		cpus = 1
-	}
 	host, _ := s.cfg.Hostname()
 	name := strings.SplitN(host, ".", 2)[0]
 	if s.cfg.NamePrefix != "" {

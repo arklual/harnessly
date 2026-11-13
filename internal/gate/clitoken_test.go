@@ -81,10 +81,10 @@ func TestCLITokenAgentTokens(t *testing.T) {
 
 func TestCLIHeadersAlwaysLetTheDefaultIn(t *testing.T) {
 	for raw, want := range map[string][]string{
-		"":                              {"x-cli-token"},
-		"x-cli-token":                   {"x-cli-token"},
-		"x-ticksly-token, x-pmux-token": {"x-ticksly-token", "x-pmux-token", "x-cli-token"},
-		"X-Cli-Token,x-acme-token,":     {"X-Cli-Token", "x-acme-token"},
+		"":                           {"x-cli-token"},
+		"x-cli-token":                {"x-cli-token"},
+		"x-acme-token, x-omux-token": {"x-acme-token", "x-omux-token", "x-cli-token"},
+		"X-Cli-Token,x-acme-token,":  {"X-Cli-Token", "x-acme-token"},
 	} {
 		if got := CLIHeaders(raw); !slices.Equal(got, want) {
 			t.Errorf("CLIHeaders(%q) = %q, want %q", raw, got, want)
@@ -94,7 +94,7 @@ func TestCLIHeadersAlwaysLetTheDefaultIn(t *testing.T) {
 
 func TestBrandedTokenTakesTheDefaultHeader(t *testing.T) {
 	dir := t.TempDir()
-	c := &CLIToken{DataDir: dir, Headers: CLIHeaders("x-ticksly-token")}
+	c := &CLIToken{DataDir: dir, Headers: CLIHeaders("x-acme-token")}
 	if err := os.WriteFile(filepath.Join(dir, "cli-token"), []byte("tok"), 0o600); err != nil {
 		t.Fatal(err)
 	}
