@@ -519,8 +519,9 @@ func (s *Service) Approve(id string) (Outcome, error) {
 		s.mu.Unlock()
 		return Outcome{}, &Refusal{Reason: ReasonClosed}
 	}
-	// Taken out of the waiting ones before the change, so that two yeses make one change.
-	p.State = StateApplied
+	// Taken out of the waiting ones before the change, so that two yeses make one change. Settled now too: prune drops
+	// an answered proposal by its settled time, and a zero one would drop it while the change is still being made.
+	p.State, p.settled = StateApplied, s.now()
 	req := p.Proposal
 	s.mu.Unlock()
 
