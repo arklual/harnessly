@@ -123,6 +123,16 @@ const MACHINE_AGENTS = [
         ],
       },
       {
+        // A second account of the vendor: a profile of its own under the name the person gave it.
+        id: 'x-kimi-rabochiy',
+        label: 'Kimi рабочий',
+        vendor: 'kimi',
+        configured: true,
+        models: [
+          { id: 'kimi-k3.1-pro', label: 'K3.1 Pro', hint: '1M контекста', efforts: [], defaultEffort: null },
+        ],
+      },
+      {
         id: 'glm',
         label: 'GLM',
         vendor: 'glm',
