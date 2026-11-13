@@ -158,9 +158,6 @@ func TestTheRoutesOfCodexSignInsKeepTheMainOneAndRefuseABusyOne(t *testing.T) {
 	if got := mains(); got[a] || !got[b] {
 		t.Fatalf("one main sign-in: %v", got)
 	}
-	if p, ok := providers.Find(codexLoginProfileID(b)); !ok || !p.Preferred {
-		t.Fatalf("the profile of the main sign-in: %+v %v", p, ok)
-	}
 	// Giving back what is not its own changes nothing; its own gives the place to the CLI's home.
 	if code, _ := call(http.MethodPut, "/"+a, `{"main":false}`); code != http.StatusOK || !mains()[b] {
 		t.Fatalf("another's main was taken: %d %v", code, mains())

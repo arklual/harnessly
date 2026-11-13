@@ -124,7 +124,7 @@ func codexLoginProfile(st *codexaccounts.Store, a codexaccounts.Account) (provid
 	}
 	return providers.Preset{ID: codexLoginProfileID(a.ID), Label: a.Name, Vendor: wire.VendorGPT, Via: wire.ProviderCodex,
 		BaseURL: plan.BaseURL, Host: plan.Host, Hint: "Через Codex: ещё один вход по подписке ChatGPT",
-		Models: plan.Models, Small: plan.Small, Test: plan.Test, Home: st.Home(a.ID), Preferred: a.Main}, true
+		Models: plan.Models, Small: plan.Small, Test: plan.Test, Home: st.Home(a.ID)}, true
 }
 
 // syncCodexLoginProfiles makes the launch profiles of the registry's sign-ins again.

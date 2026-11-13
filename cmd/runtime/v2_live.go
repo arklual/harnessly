@@ -1072,7 +1072,7 @@ func profileOffers(store *providers.Store) func(wire.Provider) []wire.ProfileOff
 		for _, pr := range providers.Presets() {
 			if pr.Via == p {
 				out = append(out, wire.ProfileOffer{ID: pr.ID, Label: pr.Label, Vendor: pr.Vendor,
-					Configured: store.Ready(pr.ID), Models: store.AgentModels(pr), Preferred: pr.Preferred})
+					Configured: store.Ready(pr.ID), Models: store.AgentModels(pr)})
 			}
 		}
 		return out

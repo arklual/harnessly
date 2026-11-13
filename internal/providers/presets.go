@@ -62,8 +62,6 @@ type Preset struct {
 	// Home: the profile is another sign-in of the Codex CLI (SetCodexLogins): the CODEX_HOME a chat on it runs with.
 	// It takes no key; it is ready when that home is signed in.
 	Home string
-	// Preferred: a new chat of the CLI is offered this profile before the CLI's own account (the main sign-in).
-	Preferred bool
 }
 
 const million = 1 << 20

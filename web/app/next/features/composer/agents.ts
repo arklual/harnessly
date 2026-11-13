@@ -89,7 +89,6 @@ const profileAgents = (agent: MachineAgent): IPickerAgent[] =>
       provider: agent.provider,
       profile: p.id,
       vendor: p.vendor,
-      ...(p.preferred ? { preferred: true } : {}),
       name: p.label,
       short: p.label,
       models: p.models,

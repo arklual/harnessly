@@ -20,6 +20,7 @@ import { profileLimitsOf, type MachineLimits } from '@/next/features/limits/mode
 import { isRefused, type TAnswerOutcome } from '@/next/features/settings/platform-answer';
 import { t } from '@/next/i18n';
 import type { AgentAccount, MachineId } from '@/next/protocol/v2';
+import { noteCodexMain } from '@/next/stores/codex-main';
 
 const accountOf = (login: ICodexLogin): AgentAccount =>
   login.account === ''
@@ -77,13 +78,19 @@ export const CodexLogins = ({ machine }: { machine: MachineId }) => {
 
   const reload = useCallback(async () => {
     const res = await loadCodexLogins(machine);
-    if ('ok' in res && !isRefused(res.value)) setBox({ machine, got: res.value });
+    if ('ok' in res && !isRefused(res.value)) {
+      setBox({ machine, got: res.value });
+      noteCodexMain(machine, res.value.logins.find((l) => l.main)?.profile ?? null);
+    }
   }, [machine]);
 
   useEffect(() => {
     let live = true;
     void loadCodexLogins(machine).then((res) => {
-      if (live && 'ok' in res && !isRefused(res.value)) setBox({ machine, got: res.value });
+      if (live && 'ok' in res && !isRefused(res.value)) {
+        setBox({ machine, got: res.value });
+        noteCodexMain(machine, res.value.logins.find((l) => l.main)?.profile ?? null);
+      }
     });
     return () => {
       live = false;
