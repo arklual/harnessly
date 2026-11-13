@@ -542,7 +542,10 @@ const AppFrame = ({
       try {
         return await held.made;
       } catch (e) {
-        throw new BridgeError('host_unavailable', e instanceof Error ? e.message : 'this view has no host session');
+        throw new BridgeError(
+          'host_unavailable',
+          e instanceof Error ? e.message : 'this view has no host session',
+        );
       }
     };
     const host: IBridgeHandlers = {
