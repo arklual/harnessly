@@ -31,7 +31,7 @@ func newService(t *testing.T) (*Service, memSecrets) {
 	return &Service{Store: &Store{Dir: t.TempDir()}, Secrets: sec}, sec
 }
 
-const testKey = "sk-test-0123456789abcdef"
+const testKey = "the-test-key"
 
 func TestCreateKeepsTheKeyOutOfTheFileAndTheAnswers(t *testing.T) {
 	svc, sec := newService(t)
@@ -119,7 +119,7 @@ func TestUpdateAndRemove(t *testing.T) {
 	if got, err = svc.Update(view.ID, Patch{Key: &empty}); err != nil || got.HasKey || len(sec) != 0 {
 		t.Fatalf("the key stayed: %+v, %v, %v", got, err, sec)
 	}
-	fresh := "sk-new"
+	fresh := "a-new-key"
 	if got, err = svc.Update(view.ID, Patch{Key: &fresh}); err != nil || !got.HasKey || sec["provider-groq-key"] != fresh {
 		t.Fatalf("the new key: %+v, %v, %v", got, err, sec)
 	}
@@ -182,12 +182,12 @@ func TestCheckSaysWhatIsWrong(t *testing.T) {
 		check Check
 		want  string
 	}{
-		"a wrong key":            {p.Check(ctx, openai.URL+"/v1", APIOpenAI, "sk-wrong"), CheckUnauthorized},
+		"a wrong key":            {p.Check(ctx, openai.URL+"/v1", APIOpenAI, "another-key"), CheckUnauthorized},
 		"a dead address":         {p.Check(ctx, deadURL, APIOpenAI, testKey), CheckUnreachable},
 		"the other kind of API":  {p.Check(ctx, anthropic.URL, APIOpenAI, testKey), CheckWrongAPI},
 		"a path that is not it":  {p.Check(ctx, openai.URL, APIOpenAI, testKey), CheckWrongAPI},
 		"a page, not an API":     {p.Check(ctx, html.URL, APIOpenAI, testKey), CheckWrongAPI},
-		"anthropic, a wrong key": {p.Check(ctx, anthropic.URL, APIAnthropic, "sk-wrong"), CheckUnauthorized},
+		"anthropic, a wrong key": {p.Check(ctx, anthropic.URL, APIAnthropic, "another-key"), CheckUnauthorized},
 	} {
 		if c.check.OK || c.check.Reason != c.want || c.check.Message == "" || c.check.Models == nil {
 			t.Errorf("%s: %+v, want %s", name, c.check, c.want)
