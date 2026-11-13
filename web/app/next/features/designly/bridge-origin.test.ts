@@ -55,3 +55,14 @@ describe('what a board may say', () => {
     expect(far?.k === 'picked' && far.picked.rect.x).toBe(1e6);
   });
 });
+
+describe('a board read from the store (HRN-1262)', () => {
+  it('is addressed as * and believed saying null', () => {
+    const src = '/agents/api/m1/design/store/demo/f/Scene%201.dc.html';
+    expect(frameOrigin(src)).toBe('*');
+    expect(fromFrame({ source: win, origin: 'null' }, win, frameOrigin(src))).toBe(true);
+  });
+  it('is not a page of another origin naming the store path', () => {
+    expect(frameOrigin('https://evil.example/api/m1/design/store/x/f/a.html')).toBe('https://evil.example');
+  });
+});

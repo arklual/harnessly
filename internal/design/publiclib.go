@@ -79,7 +79,7 @@ func (a *API) publicLib(w http.ResponseWriter, r *http.Request, rest []string, h
 		if got, ok := search(r.URL.Query(), libVersionParam); ok && got == v {
 			cache = libImmutable
 		}
-		send(w, 200, "text/javascript; charset=utf-8", []byte(a.L.text("video-runtime.js")), head, "Cache-Control", cache)
+		send(w, 200, "text/javascript; charset=utf-8", []byte(guestSceneRuntime(a.L.text("video-runtime.js"))), head, "Cache-Control", cache)
 	case strings.HasPrefix(name, "motion/") && path.Clean(name) == name:
 		a.L.serveMotionKit(w, r, "/"+PublicLibDir+"/"+name, head)
 	default:

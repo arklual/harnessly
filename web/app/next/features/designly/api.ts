@@ -148,6 +148,13 @@ export const storeBoardHref = (m: MachineId, id: string, board: string) =>
     m,
   );
 
+/**
+ * The hub's stream «the project is at revision N» (designaccess team.go, `events`): the first event is the newest
+ * revision; a project the store has nothing of answers 404 (HRN-1262).
+ */
+export const storeEventsHref = (m: MachineId, id: string) =>
+  runtimePath(platformPath(`/design/store/${encodeURIComponent(id)}/events`), m);
+
 /** A new project from the brief: the runtime copies the template and opens a conversation of an agent in it. */
 export const createDesign = (m: MachineId, body: DesignlyCreate) =>
   page(m, '/designly/create', parsePage.designlyCreate, { method: 'POST', body });

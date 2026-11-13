@@ -633,6 +633,19 @@ func (a *API) servePublic(w http.ResponseWriter, r *http.Request, project string
 	}
 }
 
+// HRN-1262 with HRN-1258. A video's scene read from the hub (the store or the snapshot) plays as it does from the
+// machine: the runtime and the motion kit are served at the snapshot's __lib (publiclib.go), and the runtime finds its
+// fonts beside itself and the board script by its guest address.
+const guestMotionDir = "motion"
+
+// guestSceneRuntime is video-runtime.js for a scene off the machine: its fonts come from beside the script, and the
+// board script it tells apart by its address is the guest one.
+func guestSceneRuntime(src string) string {
+	src = strings.Replace(src, `link.href = '/__lib/motion/fonts.css';`,
+		`link.href = new URL('`+guestMotionDir+`/fonts.css', document.currentScript ? document.currentScript.src : location.href).href;`, 1)
+	return strings.Replace(src, `var LIB = '/__lib/client.js';`, `var LIB = '/`+PublicGuestDir+`/client.js';`, 1)
+}
+
 // withGuestClient puts the board script in guest mode at the head of a board; src is relative to the board, so it
 // resolves under whatever address the board is served at.
 func withGuestClient(source, project, src, vendor string) string {
