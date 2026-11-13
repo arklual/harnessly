@@ -1,6 +1,8 @@
 package providers
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/agents/claude"
 	"github.com/ly-solutions/harnessly/internal/agents/codex"
+	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
 func claudeCfg(t *testing.T, st *Store, withProfiles bool) claude.LaunchConfig {
@@ -251,6 +254,21 @@ func TestACodexSignInProfileRunsTheCLIInItsOwnHome(t *testing.T) {
 	}
 	if account, ok := st.LoginOf("cx-second"); !ok || account != "me@example.com" {
 		t.Fatalf("the account of the sign-in: %q %v", account, ok)
+	}
+
+	// It is kept on the Codex page: the vendors' keys neither list it nor take a key for it.
+	src := &Source{Store: st}
+	list, err := src.Profiles(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range list.Profiles {
+		if p.ID == "cx-second" {
+			t.Fatal("a sign-in of Codex is listed among the vendors' keys")
+		}
+	}
+	if _, err := src.SetProfileKey(context.Background(), "cx-second", "a-test-key"); !errors.Is(err, wire.ErrProfileUnknown) {
+		t.Fatalf("a key for a sign-in of Codex: %v", err)
 	}
 
 	c := codexCfg(t, st, true)
