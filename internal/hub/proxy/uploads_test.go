@@ -185,6 +185,15 @@ func TestWorkspaceReadsAMovedUploadWithoutARefFromTheHub(t *testing.T) {
 		t.Fatal(err)
 	}
 	failed := metrics.Misses(metrics.ReadUpload, metrics.MissFailed)
+	// Somebody else's read is counted and asks nothing of the machine's move.
+	if r := member.Do("GET", base+"files/up_FAILEDAA"+q, nil); r.Code != 307 {
+		t.Fatalf("a member's read of a failed object: %s", r)
+	}
+	var early string
+	if err := w.s.DB.S().Q().QueryRow(ctx, `SELECT asked FROM migration_objects WHERE machine_id = ? AND object = 'up_FAILEDAA'`, w.home).Scan(&early); err != nil || early != "" {
+		t.Fatalf("a member's read asked the machine's move: %q %v", early, err)
+	}
+	failed++
 	if r := w.owner.Do("GET", base+"files/up_FAILEDAA"+q, nil); r.Code != 307 || metrics.Misses(metrics.ReadUpload, metrics.MissFailed) != failed+1 {
 		t.Fatalf("a read of a failed object: %s", r)
 	}

@@ -235,12 +235,13 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 // noteUploadMiss says why a chat's upload was read from the machine, by the journal of the machine's move, counts it
 // (data_read_misses_total) and writes one line with the machine and the object: the list of what is still to be
 // delivered before the machine's copy can stop being the way out (HRN-1322). A failed object is asked to be tried
-// again, as a person's «Повторить» would: somebody has just needed it.
+// again only when the reader is the machine's own person, the one whose «Повторить» the journal takes: a read by
+// anybody else of the space changes nothing of the machine's move.
 func (s *Service) noteUploadMiss(ctx context.Context, u Uploads, m store.Machine, reader, id string) {
 	reason, code := metrics.MissUnreported, ""
-	var state, sha, asked string
-	err := s.db.QueryRow(ctx, `SELECT state, sha256, code, asked FROM migration_objects
-		WHERE machine_id = ? AND kind = ? AND object = ? ORDER BY changed_at DESC LIMIT 1`, m.ID, filestore.KindUploads, id).Scan(&state, &sha, &code, &asked)
+	var migration, state, sha, asked string
+	err := s.db.QueryRow(ctx, `SELECT migration, state, sha256, code, asked FROM migration_objects
+		WHERE machine_id = ? AND kind = ? AND object = ? ORDER BY changed_at DESC LIMIT 1`, m.ID, filestore.KindUploads, id).Scan(&migration, &state, &sha, &code, &asked)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
@@ -252,9 +253,10 @@ func (s *Service) noteUploadMiss(ctx context.Context, u Uploads, m store.Machine
 		}
 	case state == "failed":
 		reason = metrics.MissFailed
-		if asked != "retry" {
-			_, _ = s.db.Exec(ctx, `UPDATE migration_objects SET asked = 'retry', changed_at = ? WHERE machine_id = ? AND kind = ? AND object = ? AND state = 'failed'`,
-				store.Ms(s.now()), m.ID, filestore.KindUploads, id)
+		if asked != "retry" && reader != "" && reader == m.CreatedBy {
+			_, _ = s.db.Exec(ctx, `UPDATE migration_objects SET asked = 'retry', changed_at = ?
+				WHERE machine_id = ? AND migration = ? AND kind = ? AND object = ? AND state = 'failed'`,
+				store.Ms(s.now()), m.ID, migration, filestore.KindUploads, id)
 		}
 	case state == "skipped":
 		reason = metrics.MissSkipped
