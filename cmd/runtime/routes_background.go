@@ -16,6 +16,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/locale"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
+	"github.com/ly-solutions/harnessly/internal/settingsctl"
 )
 
 // The background tasks of the Settings screen (internal/bgmodel): which provider and model each background feature
@@ -193,10 +194,21 @@ func backgroundRoutes(d deps) []gate.Route {
 		if b.Provider != nil && *b.Provider != "" {
 			choice = &bgmodel.Choice{Provider: *b.Provider, Model: b.Model}
 		}
-		if _, err := runner.Pick(feature, choice); err != nil {
+		before, err := runner.Pick(feature, choice)
+		if err != nil {
 			status, reason, message := backgroundMessage(err)
 			secretJSON(w, status, map[string]string{"error": reason, "message": message})
 			return
+		}
+		if ctl := settingsCtlOf(d.DataDir); ctl != nil {
+			// The person's change goes into the journal of the settings' changes.
+			value := func(c *bgmodel.Choice) string {
+				if c == nil {
+					return backgroundAsNow
+				}
+				return c.String()
+			}
+			ctl.Record("background."+feature, value(before), value(choice), settingsctl.Actor{Kind: settingsctl.ByPerson}, settingsctl.ViaPage)
 		}
 		for _, v := range backgroundView(runner) {
 			if v.ID == feature {

@@ -169,7 +169,7 @@ func newV2Live(d deps, c *core) *v2Live {
 		publisher.browser = d.BrowserTools.Access
 	}
 	// The terminals are stopped by tmux and /proc; without tmux there is nothing to stop.
-	runtimeSettings := &wire.FileRuntimeSettings{Path: filepath.Join(d.DataDir, "v2", "runtime-settings.json")}
+	runtimeSettings := runtimeSettingsFor(d.DataDir)
 	idleFloor, pressureFloor := sleepFloors(c.cfg.Hooks.Sleep)
 	var terminals convo.Terminals
 	if c.cfg.Tmux != nil {
@@ -219,7 +219,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	v.work = newChatWork(v)
 	v.srv.Work = v.work.Reg
 	if terminals != nil {
-		v.srv.RuntimeSettings = runtimeSettings
+		// What the page saves goes into the journal of the settings' changes.
+		v.srv.RuntimeSettings = journaledRuntimeSettings{inner: runtimeSettings, dataDir: d.DataDir}
 	}
 	v.srv.Sessions = ses.List
 	if dictation != nil {
