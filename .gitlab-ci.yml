@@ -4,13 +4,15 @@
 #   MR          -> verify, test (four parts), golangci, gitleaks, web; security scans only for the paths each one reads.
 #                  `release-linux` builds the binaries the machines run (linux-amd64) as a release does, for the smoke
 #                  (HRN-912; never published: a merge request pipeline is not a protected context)
-#   merge main  -> no re-check: merges are fast-forward and need a green MR pipeline, so main's SHA is the one the MR
-#                  pipeline proved. `merge-queue-kick` has the fleet project's merge queue bring the next merge request up to
+#   merge main  -> a merge request merged by the queue's bot: no re-check (fast-forward: main's SHA is the one the MR
+#                  pipeline proved). Any other push to main (a direct push without a merge request, HRN-1372) runs the
+#                  checks of a merge request here; `main-checks` passes when they all did, and a newer push to main cancels
+#                  the checks of the older pipeline, so only the newest commit is checked and released. `merge-queue-kick` has the fleet project's merge queue bring the next merge request up to
 #                  main at once, not on the next tick of its schedule (HRN-912). `release-web` + `release-build` build
 #                  the linux-amd64 binaries of the release runtime-tag is about to cut, on the release runner with the
 #                  protected caches, and runtime-tag names that job in the tag (HRN-912). `runtime-tag` cuts the next patch tag vX.Y.Z when runtime paths changed since the
-#                  last one, and only for a SHA with a successful MR pipeline (a direct push by a maintainer is not
-#                  released). Full security scans for the baseline.
+#                  last one, and only for a SHA whose checks passed: its MR pipeline, or `main-checks` of this
+#                  pipeline (a direct push, HRN-1372). Full security scans for the baseline.
 #   tag vX.Y.Z  -> only the release: `publish-linux` publishes the linux-amd64 agent / harnessly / runtime the main
 #                  pipeline of this commit built (or builds them, when it did not) to this project's
 #                  generic package registry as agent/<version>/<binary>-linux-amd64 with a SHA256SUMS file, and at once
@@ -51,6 +53,12 @@ workflow:
     # their disks (INFRA-514) and where 141 jobs hit their timeout in 12 hours. Only on merge requests: on main every
     # pipeline counts.
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      auto_cancel:
+        on_new_commit: interruptible
+    # HRN-1372: commits go straight to main. A newer push cancels the interruptible jobs of the older main pipeline (its
+    # checks and release builds): the newer one checks and releases everything since the last tag, and runtime-tag of
+    # an older SHA steps aside for a newer main anyway. The release steps that write (tags, packages) are not interruptible.
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       auto_cancel:
         on_new_commit: interruptible
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -204,10 +212,12 @@ harnessly-hub-gitops-production:
   variables:
     CACHE_REQUEST_TIMEOUT: '2'
   rules:
-    # The checks: on a merge request and nightly. Not on main (fast-forward: the MR pipeline checked this very SHA),
-    # not on a binary tag (cut from main), not on the hub's plain semver tags (the image is promoted there).
+    # The checks: on a merge request, nightly, and on a push to main that no merge request checked (HRN-1372: a direct
+    # push). Not when the merge queue's bot merged (fast-forward: the MR pipeline checked this very SHA), not on a binary
+    # tag (cut from main), not on the hub's plain semver tags (the image is promoted there).
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
+    - if: &hl-direct-push '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $GITLAB_USER_LOGIN !~ /^(project_79_bot_.*|ticksly-bot)$/'
 
 .hl-go:
   extends: .hl-job
@@ -727,7 +737,8 @@ release-web:
   extends: .hl-web
   stage: build
   tags: [ticksly-release]
-  interruptible: false
+  # HRN-1372: a newer push to main builds its own release; an older build is cancelled with its pipeline.
+  interruptible: true
   allow_failure: true
   needs: []
   rules:
@@ -742,7 +753,8 @@ release-build:
   extends: .hl-go
   stage: build
   tags: [ticksly-release]
-  interruptible: false
+  # HRN-1372: a newer push to main builds its own release; an older build is cancelled with its pipeline.
+  interruptible: true
   allow_failure: true
   needs: [release-web]
   rules:
@@ -861,6 +873,23 @@ release-cross:
 # token on every merge of 28.10. RELEASE_GITLAB_TOKEN, when set, is used instead, as by the hub's semantic-release.
 # Two pipelines never cut the same version: the resource group runs them one by one, and an older main sees the newer
 # one and leaves the release to it.
+# HRN-1372. A direct push to main: the checks of a merge request ran in this pipeline, and this job passes only when all of
+# them did (needs). Its dotenv tells runtime-tag the SHA is checked; the hub's semantic-release waits for it too. A newer
+# push cancels it with the checks (interruptible), and the newer pipeline releases instead.
+main-checks:
+  stage: build
+  image: docker.io/alpine:3.22
+  tags: [ticksly-general-k8s]
+  interruptible: true
+  needs: [verify, test, adapter-upgrade, minio-test, golangci, gitleaks, web-lint, web-test, e2e-smoke]
+  rules:
+    - if: *hl-direct-push
+  script:
+    - echo "MAIN_CHECKS=passed" > main-checks.env
+  artifacts:
+    reports:
+      dotenv: main-checks.env
+
 runtime-tag:
   stage: release
   image: docker.io/golang:1.26.5-bookworm
@@ -868,9 +897,13 @@ runtime-tag:
   resource_group: harnessly-runtime-tag
   # HRN-912: only the release build (its build.env names its job for the tag, Build-Job; allow_failure, so a failed build
   # does not hold the tag), not the whole verify stage of main (hub-journey alone is 21 minutes there). The checks of
-  # this very commit ran on its merge request: main is fast-forward only.
+  # this very commit ran on its merge request, or, on a direct push, in this pipeline (main-checks, HRN-1372).
   needs:
     - job: release-build
+      optional: true
+      artifacts: true
+    # HRN-1372: on a direct push, the checks of this pipeline (MAIN_CHECKS=passed); absent when the queue's bot merged.
+    - job: main-checks
       optional: true
       artifacts: true
   variables:
@@ -910,9 +943,13 @@ runtime-tag:
       if ! printf '%s\n' "$changed" | grep -E "$runtime_paths" >/dev/null; then
         echo "no runtime change since $last: no release"; exit 0
       fi
-      mr="$(curl --fail --silent --show-error --header "$auth" "$api/pipelines?sha=$CI_COMMIT_SHA&source=merge_request_event&status=success&per_page=1")"
-      if [ "$mr" = "[]" ] && [ -z "${DRY_RUN:-}" ]; then
-        echo "no successful merge request pipeline for $CI_COMMIT_SHA (a direct push?): not released"; exit 0
+      if [ "${MAIN_CHECKS:-}" = passed ]; then
+        echo "checked by this pipeline (main-checks): a direct push to main"
+      else
+        mr="$(curl --fail --silent --show-error --header "$auth" "$api/pipelines?sha=$CI_COMMIT_SHA&source=merge_request_event&status=success&per_page=1")"
+        if [ "$mr" = "[]" ] && [ -z "${DRY_RUN:-}" ]; then
+          echo "no successful merge request pipeline for $CI_COMMIT_SHA and no checks in this pipeline: not released"; exit 0
+        fi
       fi
       ver="${last#v}"; major="${ver%%.*}"; rest="${ver#*.}"; minor="${rest%%.*}"; patch="${rest#*.}"
       next="v$major.$minor.$((patch + 1))"
