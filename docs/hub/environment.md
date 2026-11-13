@@ -465,7 +465,7 @@ else to an address of its own, and a new address of the item needs the person's 
 account an agent writes with `harnessly settings`: it names only secrets allowed for that very server (`harnessly
 secret ask NAME --origin https://<host>`), never another account's key, and never a `vault:` reference. A variable that is a credential by its name (`…KEY`, `…TOKEN`,
 `…SECRET`, `…PASSWORD`) is refused in `env` (400, `source.env`): it goes to `secretEnv` with a secret named. The
-variables a launch sets itself (`PATH`, `HOME`, `CLAUDE_CONFIG_DIR`, the `HARNESSLY_`, `RUNTIME_`, `TICKSLY_` families
+variables a launch sets itself (`PATH`, `HOME`, `CLAUDE_CONFIG_DIR`, the `HARNESSLY_`, `RUNTIME_` families
 and the like) and the ones that make a program run somebody's code (`NODE_OPTIONS`, `LD_PRELOAD`, `GIT_*`, `PYTHON*`,
 `EDITOR` and the like) are refused in both. So are the variables that would send the launch's requests, and with them the key,
 to another server than `baseUrl` or take away the check of who answers: `ANTHROPIC_BASE_URL` of another server, the

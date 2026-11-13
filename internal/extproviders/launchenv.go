@@ -1,9 +1,11 @@
 package extproviders
 
 import (
+	"os"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // The variables a provider adds to the launch of an agent on it: the base ones of the agent's CLI the person typed by
@@ -64,7 +66,7 @@ var reservedEnv = []string{
 
 // reservedEnvPrefixes are the families harnessly, its panes and its integrations set themselves.
 var reservedEnvPrefixes = []string{
-	"HARNESSLY_", "PURPLEMUX_", "TICKSLY_", "RUNTIME_", "TMUX", "DYLD_", "CLAUDE_CODE_SESSION", "ARTIFACTS_", "BOARDS_",
+	"HARNESSLY_", "RUNTIME_", "TMUX", "DYLD_", "CLAUDE_CODE_SESSION", "ARTIFACTS_", "BOARDS_",
 	// What makes a program the agent starts run somebody's code: git, the interpreters, the shell's functions, npm.
 	"GIT_", "PYTHON", "PERL", "RUBY", "BASH_FUNC_", "NPM_CONFIG_",
 }
@@ -75,8 +77,23 @@ func EnvReserved(name string) bool {
 	if slices.Contains(reservedEnv, up) {
 		return true
 	}
-	return slices.ContainsFunc(reservedEnvPrefixes, func(p string) bool { return strings.HasPrefix(up, p) })
+	own := func(p string) bool { return strings.HasPrefix(up, p) }
+	return slices.ContainsFunc(reservedEnvPrefixes, own) || slices.ContainsFunc(deploymentPrefixes(), own)
 }
+
+// ReservedPrefixesEnv names more families of a deployment's own variables, comma-separated ("ACME_,WRAPPER_"): what
+// the tools around harnessly set for a chat and no provider may override.
+const ReservedPrefixesEnv = "RUNTIME_LAUNCH_ENV_RESERVED"
+
+var deploymentPrefixes = sync.OnceValue(func() []string {
+	var out []string
+	for _, p := range strings.Split(os.Getenv(ReservedPrefixesEnv), ",") {
+		if p = strings.ToUpper(strings.TrimSpace(p)); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+})
 
 var secretLooking = regexp.MustCompile(`(?i)(KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIALS?)$`)
 
