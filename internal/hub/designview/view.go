@@ -262,6 +262,7 @@ func (v *View) extract(ctx context.Context, spaceID, project string, at int64, b
 	defer pruneMu.RUnlock()
 	var total int64
 	files := map[string]string{}
+	shas := make([]string, 0, len(snapshot.Entries))
 	for _, e := range snapshot.Entries {
 		rel, ok := strings.CutPrefix(e.Path, project+"/")
 		if !ok || rel == "" || path.Clean(rel) != rel || strings.HasPrefix(rel, "../") || !filestore.ValidSha(e.Sha) {
@@ -271,10 +272,16 @@ func (v *View) extract(ctx context.Context, spaceID, project string, at int64, b
 			return nil, fmt.Errorf("designview: the project is over %d bytes", v.o.MaxBytes)
 		}
 		files[rel] = e.Sha
-		blob, err := v.blob(ctx, room, spaceID, e.Sha)
-		if err != nil {
-			return nil, err
-		}
+		shas = append(shas, e.Sha)
+	}
+	// HRN-1320: a hub that has just started has none of the contents, and reading them one after another was most of
+	// the seconds a guest waited for the first page; they are read several at a time.
+	kept, err := v.blobs(ctx, room, spaceID, shas)
+	if err != nil {
+		return nil, err
+	}
+	for rel, sha := range files {
+		blob := kept[sha]
 		file := filepath.Join(tmp, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 			return nil, err
@@ -290,6 +297,58 @@ func (v *View) extract(ctx context.Context, spaceID, project string, at int64, b
 		return nil, err
 	}
 	return files, nil
+}
+
+// fillBlobs is how many blobs of one revision are read from the store at a time.
+const fillBlobs = 8
+
+// blobs is the kept files of the blobs named, by sha, read from the store several at a time; the first failure ends
+// the rest.
+func (v *View) blobs(ctx context.Context, room Room, spaceID string, shas []string) (map[string]string, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var (
+		wg      sync.WaitGroup
+		mu      sync.Mutex
+		failure error
+	)
+	out := make(map[string]string, len(shas))
+	gate := make(chan struct{}, fillBlobs)
+	asked := map[string]bool{}
+	for _, sha := range shas {
+		if asked[sha] {
+			continue
+		}
+		asked[sha] = true
+		if ctx.Err() != nil {
+			break
+		}
+		gate <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-gate }()
+			file, err := v.blob(ctx, room, spaceID, sha)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				if failure == nil {
+					failure = err
+				}
+				cancel()
+				return
+			}
+			out[sha] = file
+		}()
+	}
+	wg.Wait()
+	if failure != nil {
+		return nil, failure
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // blob is the kept file of a blob, read from the store once.
