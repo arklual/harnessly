@@ -35,3 +35,12 @@ func noteSessionAccount(dataDir string) func(wire.Provider, string, string) {
 		}
 	}
 }
+
+// accountOfSession is usagereport.Config.AccountOf: the name noted for the session, "" for one nobody noted.
+func accountOfSession(dataDir string) func(provider, session string) string {
+	store := sessionAccountsOf(dataDir)
+	return func(provider, session string) string {
+		e, _ := store.Of(provider, session)
+		return e.Label
+	}
+}
