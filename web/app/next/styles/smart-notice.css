@@ -1235,6 +1235,17 @@
   outline: 2px solid rgb(var(--hx-toast-on) / 0.85);
   outline-offset: 2px;
 }
+/* The chip in a card of the right column's stack (styles/notice-stack.css): 32px, its ring inside it. */
+.hx-ns .hx-sn__chip {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+.hx-ns .hx-sn__ring {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 /* The column's button while a drop waits in a folded column: a black dot. */
 .hx-bgwrap {
   position: relative;

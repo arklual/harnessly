@@ -285,16 +285,6 @@
   text-align: left;
   cursor: pointer;
 }
-.hx-ns .hx-sn__chip {
-  flex: none;
-  width: 32px;
-  height: 32px;
-}
-.hx-ns .hx-sn__ring {
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
 .hx-ns__lines {
   display: flex;
   flex: 1;
