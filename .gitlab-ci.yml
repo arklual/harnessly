@@ -84,7 +84,7 @@ variables:
   K8S_INFRA_TARGET_BRANCH: 'main'
 
 include:
-  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/go@1.0.0-rc.45'
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/go@1.0.0-rc.46'
     inputs:
       job_prefix: harnessly-hub-go
       # В истории main есть старый коммит с названием не по Conventional Commits (TCK-3156): без этого go-finalize
@@ -93,7 +93,7 @@ include:
       stage: verify
       image: docker.io/golang:1.26.5-bookworm
       runner_tags: [ticksly-general-k8s]
-      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.45
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.46
       publish_bundle: false
       # Что попадает в образ hub: код хаба, рантайма и агента, вшитые навыки, установщик и страница.
       # Чарт, документы и GitHub-воркфлоу выпуска не требуют.
@@ -105,27 +105,27 @@ include:
         - mkdir -p .ci/release/files
         - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/hub ./cmd/hub && sha256sum /tmp/hub > .ci/release/files/hub.sha256
 
-  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/candidate-image@1.0.0-rc.45'
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/candidate-image@1.0.0-rc.46'
     inputs:
       job_prefix: harnessly-hub-candidate-image
       stage: candidate
       needs_job: harnessly-hub-go-finalize
       runner_tags: [ticksly-general-k8s]
       build_runner_tags: [ticksly-buildkit]
-      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.45
-      buildkit_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox-buildkit:1.0.0-rc.45
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.46
+      buildkit_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox-buildkit:1.0.0-rc.46
       image_repository: registry.ticksly.ru/harnessly/harnessly/hub
       registry_host: registry.ticksly.ru
       runtime_dockerfile: Dockerfile
       context_path: .
 
-  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/semantic-release@1.0.0-rc.45'
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/semantic-release@1.0.0-rc.46'
     inputs:
       job_prefix: harnessly-hub-semantic-release
       ignore_non_conventional_commits: true
       stage: release
       runner_tags: [ticksly-general-k8s]
-      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.45
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.46
       image_repository: registry.ticksly.ru/harnessly/harnessly/hub
       runtime_paths_regex: '^(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum|Dockerfile|[.]gitlab-ci[.]yml)'
       release_resource_group: harnessly-hub-semantic-release
