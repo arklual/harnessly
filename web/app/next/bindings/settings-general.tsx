@@ -1,5 +1,6 @@
 // The Settings pages that are about the person and the fleet: «General», «Appearance», «Machines», «Apps».
 import { useAppsFeed, useSignIn } from '@/next/bindings/settings-data';
+import type { ISettingChangesHandle } from '@/next/bindings/settings-changes';
 import type { Pending } from '@/next/bindings/settings-agents';
 import AppearanceSection from '@/next/features/settings/appearance-section';
 import AppsSection from '@/next/features/settings/apps-section';
@@ -78,7 +79,7 @@ const savePerson = async (patch: Partial<PersonSettings>): Promise<void> => {
 };
 
 /** The runtime's own settings of the machine: null until it says, and on a runtime that has none of them. */
-const useRuntimeSettings = (machine: MachineId) => {
+const useRuntimeSettings = (machine: MachineId, stamp: string) => {
   const supported = hasFeature(machine, 'terminal-stop');
   // Kept with the machine it came from: another machine's value is not shown while this one's is read.
   const [read, setRead] = useState<{ machine: MachineId; value: RuntimeSettings } | null>(null);
@@ -91,7 +92,8 @@ const useRuntimeSettings = (machine: MachineId) => {
     return () => {
       live = false;
     };
-  }, [machine, supported]);
+    // `stamp` moves when the journal says a runtime setting changed (an agent's change, one taken back).
+  }, [machine, supported, stamp]);
   const value = supported && read?.machine === machine ? read.value : null;
   // Pessimistic: the row moves when the runtime has kept the new value. It is asked for the whole as it was read with
   // the one change; the settings it does not name are the runtime's to keep.
@@ -240,9 +242,11 @@ interface IGeneralPageProps {
   /** The name the sidebar shows for the person. */
   name: string;
   pending: Pending;
+  /** The journal of the settings' changes: the rows an agent has just changed are lit. */
+  changes: ISettingChangesHandle;
 }
 
-export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
+export const GeneralPage = ({ machine, name, pending, changes }: IGeneralPageProps) => {
   const me = useMe();
   const password = useSignIn(machine);
   const topTabs = useTopTabs();
@@ -250,7 +254,7 @@ export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
   const paneSites = usePaneSites();
   const browserAgent = useBrowserAgent();
   const feedKinds = useFeedKinds();
-  const runtime = useRuntimeSettings(machine);
+  const runtime = useRuntimeSettings(machine, changes.stampOf('runtime.'));
   const machineView = useMachine(machine);
   const modelsOf = (provider: 'claude' | 'codex') =>
     machineView?.machine.agents.find((agent) => agent.provider === provider)?.models ?? [];
@@ -266,6 +270,7 @@ export const GeneralPage = ({ machine, name, pending }: IGeneralPageProps) => {
   const hint = email ?? (password ? t('next.settings.general.byPassword') : null);
   return (
     <GeneralSection
+      marks={changes.marks}
       enterSends={settings.enterSends}
       dayStartHour={settings.dayStartHour}
       topTabs={topTabs}
