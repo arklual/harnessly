@@ -972,12 +972,12 @@ func noticeOf(m any) func(ctx context.Context, to, subject, body, link string) e
 	}
 }
 
-// docGuestLink is a request the documents' guest page answers (GET /d/<token>): the route is looked up in the mux,
+// docGuestLink is a request the documents' guest page answers (GET /d/<token>, and the fonts the page names): the route is looked up in the mux,
 // so with documents or their access off nothing is served and the request is not the hub's page by accident.
 func docGuestLink(mux *http.ServeMux, r *http.Request) bool {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
 	}
 	_, pattern := mux.Handler(r)
-	return pattern == "GET /d/{token}"
+	return pattern == "GET /d/{token}" || pattern == "GET /static/fonts/{name}"
 }
