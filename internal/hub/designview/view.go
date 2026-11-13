@@ -70,6 +70,9 @@ type View struct {
 	liveOrder []string
 	// listing is the library's items by space and project (library.go).
 	listing map[string]listedProject
+	// derived keeps the answers about a revision in the store (derived.go); build names the code that works them out.
+	derived Derived
+	build   string
 }
 
 type snap struct {
@@ -153,6 +156,17 @@ func (v *View) Wait(ctx context.Context, spaceID, project string, since int64) (
 // under the project (none for its board list), pages limits the boards (nil: all), pinned says the version on the
 // answer as a pinned read does.
 func (v *View) Serve(w http.ResponseWriter, r *http.Request, spaceID, project string, at int64, segs, pages []string, pinned bool) error {
+	// HRN-1320: an answer about a revision is kept in the store once worked out, and given from there by every replica.
+	if done, err := v.serveDerived(w, r, spaceID, project, at, segs, pages, pinned, func(w http.ResponseWriter, r *http.Request) error {
+		return v.serveFolder(w, r, spaceID, project, at, segs, pages, pinned)
+	}); done {
+		return err
+	}
+	return v.serveFolder(w, r, spaceID, project, at, segs, pages, pinned)
+}
+
+// serveFolder answers from the revision put into a folder of this hub, by the runtime's own code.
+func (v *View) serveFolder(w http.ResponseWriter, r *http.Request, spaceID, project string, at int64, segs, pages []string, pinned bool) error {
 	// The head of a project (a read that does not name its version) is answered from the project's own folder and
 	// library, which a new revision only brings up to date; a read of one version is answered from that version's.
 	if !pinned && v.o.Live > 0 {

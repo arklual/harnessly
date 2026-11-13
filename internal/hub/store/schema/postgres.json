@@ -1272,6 +1272,73 @@
         }
       ]
     },
+    "design_derived": {
+      "columns": [
+        {
+          "name": "key",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "space_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "project",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "rev",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "sha256",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "size",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "type",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "immutable",
+          "type": "integer",
+          "notNull": true
+        },
+        {
+          "name": "headers",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "created_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "key"
+      ],
+      "indexes": [
+        {
+          "name": "design_derived_project",
+          "columns": [
+            "space_id",
+            "project",
+            "rev"
+          ]
+        }
+      ]
+    },
     "design_guest_comments": {
       "columns": [
         {
