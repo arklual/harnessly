@@ -188,7 +188,8 @@
     padding: 0 8px;
     gap: 6px;
   }
-  .hx-lim__win:not([data-least]):not(:only-of-type) {
+  .hx-lim__win:not([data-least]):not(:only-of-type),
+  .hx-lim__reset {
     display: none;
   }
   .hx-lim__pop {

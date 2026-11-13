@@ -11,6 +11,7 @@
   "next.limits.balanceShort": "balance",
   "next.limits.balanceItem": "{sum} on the account",
   "next.limits.estimate": "estimate",
+  "next.limits.resetShort": "resets in {span}",
   "next.limits.left": "{left}% left",
   "next.limits.meter": "{provider}, {window}: {left}% left",
   "next.limits.mark": "≈ {left}% will be left at the reset",

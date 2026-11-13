@@ -11,6 +11,7 @@
   "next.limits.balanceShort": "баланс",
   "next.limits.balanceItem": "на счёте {sum}",
   "next.limits.estimate": "оценка",
+  "next.limits.resetShort": "сброс {span}",
   "next.limits.left": "осталось {left}%",
   "next.limits.meter": "{provider}, {window}: осталось {left}%",
   "next.limits.mark": "К сбросу останется ≈ {left}%",

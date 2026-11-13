@@ -178,3 +178,17 @@ describe("LimitsChip for a vendor's profile", () => {
     expect(text).not.toContain('—');
   });
 });
+
+describe('the reset beside what is left', () => {
+  it('tells on the chip when each window resets, to its largest unit', () => {
+    render(
+      <LimitsChip
+        view={ready(limits({ sevenDay: { usedPct: 81, resetsAt: inHours(100.5), forecast: null } }))}
+      />,
+    );
+    const resets = [...document.querySelectorAll('.hx-lim__reset')].map((el) => el.textContent);
+    expect(resets).toHaveLength(2);
+    expect(resets[1]).toMatch(/4/);
+    expect(resets[1]).toMatch(/д|d/);
+  });
+});

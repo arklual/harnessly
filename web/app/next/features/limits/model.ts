@@ -342,6 +342,14 @@ export const span = (seconds: number): string => {
   return t('next.limits.dur.minutes', { m });
 };
 
+/** The span to the chip's precision, its largest unit alone and never rounded up: «2 ч», «6 д», «45 мин». */
+export const spanShort = (seconds: number): string => {
+  const s = Math.max(0, seconds);
+  if (s >= DAY) return t('next.limits.dur.daysOnly', { d: Math.floor(s / DAY) });
+  if (s >= HOUR) return t('next.limits.dur.hoursOnly', { h: Math.floor(s / HOUR) });
+  return t('next.limits.dur.minutes', { m: Math.floor(s / MINUTE) });
+};
+
 /** «16:50», and with the weekday «сб 13:30» for the weekly window. */
 export const clockOf = (epochSec: number, withDay: boolean): string => {
   const date = new Date(epochSec * 1000);
