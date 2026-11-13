@@ -30,7 +30,7 @@ interface IAgentIslandProps {
   changes: readonly IIslandChange[];
   /** The card over the field is leaving. */
   closing: boolean;
-  /** What to ask for, offered under an empty field; a press puts the words into the field. */
+  /** What to ask for, offered over an empty field; a press puts the words into the field. */
   suggestions: readonly string[];
   onSuggest: (text: string) => void;
   /** The field: the chat's composer. */
@@ -87,7 +87,6 @@ const AgentIsland = ({
           </div>
         </div>
       )}
-      {field}
       {suggestions.length > 0 && (
         <div className="hx-isle__sugg">
           {suggestions.map((words) => (
@@ -97,6 +96,7 @@ const AgentIsland = ({
           ))}
         </div>
       )}
+      {field}
     </div>
   );
 };
