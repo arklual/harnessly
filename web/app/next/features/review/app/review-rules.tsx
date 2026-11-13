@@ -81,7 +81,7 @@ export const ReviewRules = (props: Omit<IRulesFormProps, 'onDone'>) => {
         <RoundButton
           icon="sliders-horizontal"
           size="sm"
-          variant={applied ? 'accent' : 'ghost'}
+          variant="ghost"
           label={t(applied ? 'next.reviewApp.rules.applied' : 'next.reviewApp.rules.title')}
         />
       }

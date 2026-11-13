@@ -21,10 +21,9 @@ import { useReviewNotes } from '@/next/features/review/app/use-review-notes';
 import { forgeOf, FORGE, isReviewLink } from '@/next/features/review/app/mr-review';
 import { useMrContext, useMrReview, type IMrReviewIo } from '@/next/features/review/app/use-mr-review';
 import { CreateMr, OwnMr, toConnections } from '@/next/legacy/own-mr';
-import { actMrReview, loadMrReview, loadViewedMarks, markViewedFile } from '@/next/legacy/code-review-api';
+import { VIEWED_IO, actMrReview, loadMrReview } from '@/next/legacy/code-review-api';
 import { changeReviewRules, useReviewRules } from '@/next/legacy/review-rules';
 import type { IReviewRulesApi } from '@/next/features/review/app/rules';
-import type { IViewedIo } from '@/next/features/review/viewed';
 import { chatAnswers, contentHash, sideAnswer, workWriter } from '@/next/legacy/work-write-api';
 import { putQuote, removeQuote, useQuotes } from '@/next/stores/quotes';
 import type { IQuoted } from '@/next/features/review/app/mr-threads';
@@ -86,8 +85,6 @@ const MR_IO: IMrReviewIo = {
     isReviewLink(url) ? loadMrReview(url) : Promise.resolve({ ok: false, refusal: { k: 'no-connection' } }),
   act: actMrReview,
 };
-
-const VIEWED_IO: IViewedIo = { load: loadViewedMarks, mark: markViewedFile };
 
 /** The person's review rules with the way to change them, for the screen. */
 const useRulesApi = (): IReviewRulesApi => {

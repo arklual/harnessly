@@ -11,7 +11,7 @@ import type {
 } from '@/next/features/review/app/mr-review';
 import type { IGithubList } from '@/next/features/review/app/home';
 import { parseRules, type IReviewRules, type IReviewRulesPatch } from '@/next/features/review/app/rules';
-import { parseViewed, type TViewedMarks } from '@/next/features/review/viewed';
+import { parseViewed, type IViewedIo, type TViewedMarks } from '@/next/features/review/viewed';
 import type { AppRow } from '@/next/protocol/v2';
 import { t } from '@/next/i18n';
 
@@ -184,3 +184,6 @@ export const markViewedFile = async (
     return null;
   }
 };
+
+/** The machine's marks, for the screens that show a change. */
+export const VIEWED_IO: IViewedIo = { load: loadViewedMarks, mark: markViewedFile };
