@@ -1137,6 +1137,8 @@
   "next.media.exitFullscreen": "Exit full screen",
   "next.media.pip": "Picture in picture",
   "next.media.cantPlay": "The browser cannot play this file. Save it and open it in its own app.",
+  "next.media.cantLoad": "The file did not load.",
+  "next.media.retry": "Try again",
   "next.media.mark": "Show the agent a moment or a stretch",
   "next.pdf.pageN": "p. {page}",
   "next.fileHistory.title": "File versions",
