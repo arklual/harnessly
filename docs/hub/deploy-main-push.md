@@ -32,10 +32,18 @@ git push origin HEAD:main
 
 ## The hub image
 
-The hub's release (semantic-release, a plain `X.Y.Z` tag, the gitops bridge) still needs a candidate image built by a
-merge request pipeline: the shared ci-cd components build candidates only there. Until the components can build one
-on a push to main (the second step of HRN-1372), a hub change pushed straight to main is released with the next commit
-that comes through a merge request. A hub fix that must go out now: open a merge request for it.
+A direct push to main releases the hub image too (ci-cd components 1.0.0-rc.45, opt-in `allow_default_branch_push`).
+The push pipeline itself runs the hub jobs a merge request pipeline runs: `harnessly-hub-go-verify` / `-finalize`,
+`harnessly-hub-public-tree`, `harnessly-hub-candidate-image-build` / `-finalize`. The candidate image `sha-<SHA>` and its
+record in the bucket are made there; the manifest has `merge_request_iid: null` and the pre-release tag is
+`<version>-main.<short SHA>`. `harnessly-hub-semantic-release-tag` waits (optional needs) for the candidate and for
+`main-checks`, accepts the push pipeline as the candidate's source (a successful `push` pipeline on the default branch,
+same project and SHA) and cuts `X.Y.Z` when the commits since the last tag have a release type; the tag pipeline promotes
+the same image and the gitops bridge goes to production as before. No `feat`/`fix` in the push: no release, and the
+semantic-release log says the candidate was not built for lack of a release type.
+
+A merge through the queue's bot is unchanged: its candidate comes from the merge request pipeline and the push pipeline
+of that merge does not repeat the checks. A newer push cancels the older pipeline (interruptible) and releases for both.
 
 ## When main is red
 
