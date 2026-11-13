@@ -28,6 +28,7 @@ import '@/next/styles/note-chip.css';
 import '@/next/styles/handoff.css';
 import '@/next/styles/limit.css';
 import '@/next/styles/chat.css';
+import '@/next/styles/error-line.css';
 import '@/next/styles/chat-move.css';
 import '@/next/styles/app-views.css';
 import '@/next/styles/sinopia.css';
