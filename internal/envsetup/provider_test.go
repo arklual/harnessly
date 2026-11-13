@@ -118,3 +118,18 @@ func TestAProviderThatIsRefusedOrAMachineWithoutProvidersSaysSo(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
+
+func TestAProviderLeavesWhenTheListIsEmptied(t *testing.T) {
+	f := newFixture(t)
+	prov := &fakeProviders{kept: map[string]string{}}
+	f.r.Providers = prov
+	f.setList(providerItem())
+	f.r.Tick(context.Background())
+	before := len(prov.pruned)
+	// The organization took its only item back: no run is due for an empty list, and the provider still has to leave.
+	f.setList()
+	f.r.Tick(context.Background())
+	if len(prov.pruned) != before+1 || len(prov.pruned[before]) != 0 {
+		t.Fatalf("pruned %v", prov.pruned)
+	}
+}

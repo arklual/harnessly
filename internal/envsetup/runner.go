@@ -99,6 +99,11 @@ func (r *Runner) Tick(ctx context.Context) {
 		if err := r.writeState(st); err != nil {
 			r.logf("warn", "envsetup: state not written", "error", err.Error())
 		}
+		// The last item left the list: what the environment had put on the machine leaves with it, as after a full run.
+		gone := &execution{r: r, ctx: ctx}
+		gone.pruneApps()
+		gone.pruneProviders()
+		gone.prunePacks()
 		return
 	}
 	id := "apply-" + short(h.Hash) + "-" + fmt.Sprint(r.now().UnixMilli())
