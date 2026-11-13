@@ -384,3 +384,33 @@ func TestLostSessionForGoodResumesTheQueue(t *testing.T) {
 		t.Fatalf("queue still paused: %+v", q)
 	}
 }
+
+// A chat whose agent was still being launched when a machine update took tmux down (HRN-1255, tab-fzpu9fsqb 13.11): no
+// session to resume, so it stayed «агента нет» for good. Its tmux gone for good, it is launched anew with its first
+// prompt, and no «go on» goes to an agent that never was.
+func TestLaunchCutWithTmuxLaunchesAgain(t *testing.T) {
+	r := newRig(t)
+	res := r.do(wire.ConversationCreateCmd{OpID: "c1", Cwd: "/w", Provider: wire.ProviderClaude,
+		First: &wire.FirstMessage{ClientID: "first", Text: "start here", AttachmentIDs: []string{}}})
+	r.id = r.made(res)
+	r.agentTakes()
+	if err := r.rt.Attach(r.id, "s1", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	r.tick(time.Second)
+	r.sessionGone()
+	for range 40 {
+		r.tick(15 * time.Second)
+	}
+	if len(r.launcher.launched) != 2 {
+		t.Fatalf("launched %d times, state %+v, first %+v, queue %+v", len(r.launcher.launched), r.state(), r.message("first").State, r.snap().Queue)
+	}
+	if got := r.launcher.launched[1].First; got != "start here" {
+		t.Fatalf("launched again with %q, want the first prompt", got)
+	}
+	for _, m := range r.snap().Messages {
+		if m.Text == RestartContinueText {
+			t.Fatalf("«go on» sent to a chat with no session: %+v", m)
+		}
+	}
+}

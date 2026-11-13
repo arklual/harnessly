@@ -348,7 +348,10 @@ func (c *conv) restartWord(now time.Time) {
 	if k == wire.StateUnknown || k == wire.StateStarting {
 		return // not looked at yet, or on its way back
 	}
-	if _, on := c.autoOn(); !on || k == wire.StateGone && !c.lostTmux() || k == wire.StateLaunchFailed {
+	// A chat whose agent never got a session is launched anew with its own first prompt (relaunchLost): «go on» would
+	// be the first words of an agent that knows nothing.
+	noSession := c.rec.AgentSessionID == "" && c.rec.TranscriptPath == ""
+	if _, on := c.autoOn(); !on || noSession || k == wire.StateGone && !c.lostTmux() || k == wire.StateLaunchFailed {
 		c.restartCut = false
 		return
 	}

@@ -200,6 +200,8 @@ type conv struct {
 	// stoppedAtRestart: the agent had exited when the runtime went down, and nothing has been seen of it since (the
 	// state is unknown until a look); resumableAtRestart is what its stopped state said of a session to resume.
 	stoppedAtRestart, resumableAtRestart bool
+	// relaunchedLost: the chat launched its agent again once after a launch cut short with its tmux (relaunchLost).
+	relaunchedLost bool
 	// startUp: the agent was hot when the runtime went down and is not running now, so the chat resumes it once a
 	// look has found it cold; startGate: that resume takes one of the few places of a start (life.go).
 	startUp, startGate bool
@@ -1104,6 +1106,11 @@ func (c *conv) seeing(s seen, now time.Time) {
 		// one (the resume makes the tmux session again).
 		c.input(agentstate.Input{K: agentstate.Shell, Resumable: true}, now)
 		return
+	case !c.probe.Session && c.lostTmux() && ms(now)-c.rec.State.Since >= TmuxLostFor.Milliseconds():
+		// Gone for good while its agent was still being launched (a machine update took tmux down, HRN-1255): there is
+		// no session to resume, and the chat stayed «агента нет» for good. It is launched again, its first prompt with it.
+		c.relaunchLost(now)
+		return
 	case !c.probe.Session:
 		if c.rec.State.K != wire.StateStarting {
 			c.input(agentstate.Input{K: agentstate.Gone, GoneReason: wire.GoneTmuxLost}, now)
@@ -1762,6 +1769,30 @@ func (c *conv) resume(now time.Time) {
 	}
 	c.ultracodeAgain(now)
 	c.input(agentstate.Input{K: agentstate.LaunchRequested}, now)
+}
+
+// relaunchLost launches again the agent of a chat whose launch was cut short with its tmux: the first prompt the agent
+// never took goes back to the head of the queue, and the launch goes as a failed first launch's does (freshLaunch).
+func (c *conv) relaunchLost(now time.Time) {
+	if c.relaunchedLost {
+		// Once per runtime: a launch that cannot get a session either is the person's to retry («Продолжить отправку»),
+		// not a loop of launches.
+		c.input(agentstate.Input{K: agentstate.Gone, GoneReason: wire.GoneTmuxLost}, now)
+		return
+	}
+	c.relaunchedLost = true
+	if p := c.box.Paused(); p != nil && p.Reason == wire.PausedAgentGone {
+		ch, _ := c.box.Resume(now)
+		c.change(ch, now)
+	}
+	if id := c.box.LostFirst(); id != "" {
+		ch, _ := c.box.Retry(id, nil, now)
+		c.change(ch, now)
+	}
+	// Through the states of a launch that failed: freshLaunch takes only such a chat.
+	c.input(agentstate.Input{K: agentstate.LaunchRequested}, now)
+	c.input(agentstate.Input{K: agentstate.LaunchFailed, Failure: wire.LaunchFailedNoProcess}, now)
+	c.freshLaunch(now)
 }
 
 // freshLaunch starts the agent anew for a conversation whose first launch failed: it has no session to resume (the

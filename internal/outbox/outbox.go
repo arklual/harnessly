@@ -789,6 +789,17 @@ func (b *Box) Resume(now time.Time) (Change, bool) {
 func (b *Box) Paused() *wire.QueuePause { return b.paused }
 
 // Head is the client id of the message first in the line, "" for an empty line.
+// LostFirst is the first prompt of a launch that ended before the agent took it (failed, never typed): the message a
+// launch cut short by the machine owes the next one. Empty when there is none.
+func (b *Box) LostFirst() string {
+	for id, r := range b.recs {
+		if r.First && r.Message.State.K == wire.MsgFailed && r.TypedOffset == 0 {
+			return id
+		}
+	}
+	return ""
+}
+
 func (b *Box) Head() string {
 	if len(b.items) == 0 {
 		return ""
