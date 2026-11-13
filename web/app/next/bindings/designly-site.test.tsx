@@ -9,8 +9,9 @@ const open = vi.fn();
 // The real openPreview (it stamps the slot); only the runtime call under it is faked.
 vi.mock('@/next/core/net/runtime-json', () => ({
   postJson: (body: unknown) => body,
-  runtimeJson: (_m: string, _path: string, body: { slot: number; path: string }) =>
-    open(body.slot, body.path),
+  // The ask to put a project into the hub's store (HRN-1308) is not a slot opening: it is answered apart.
+  runtimeJson: (_m: string, path: string, body: { slot: number; path: string }) =>
+    path.endsWith('/design/store-push') ? Promise.resolve({ ok: true }) : open(body.slot, body.path),
 }));
 vi.mock('@/next/bindings/pane-stage', () => ({
   usePaneChatStage: () => ({ stage: null, chat: null }),
@@ -38,6 +39,9 @@ vi.mock('@/next/features/designly/api', async (original) => ({
   ...(await original<typeof import('@/next/features/designly/api')>()),
   keptLibrary: () => kept,
   fetchLibrary: () => Promise.resolve(shown),
+  // The hub's store has no copy of anything here: a machine without the project asks it too (HRN-1308), and that read
+  // must not pass for a slot opening.
+  fetchStoreLibrary: () => Promise.resolve({ designs: [], layout: { folders: [], placed: {}, systems: {} } }),
 }));
 vi.mock('@/next/features/designly/access/api', async (original) => ({
   ...(await original<typeof import('@/next/features/designly/access/api')>()),
