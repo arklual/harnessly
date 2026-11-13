@@ -431,6 +431,7 @@
   "next.site.stateEdit.doc": "Editing the document",
   "next.site.stateEditShort": "Editing",
   "next.site.failed": "The mockup did not open",
+  "next.site.snapshot": "Version from {time} · view only: the machine is not answering",
   "next.site.stalled": "The mockup did not load",
   "next.site.stalledReason": "The page did not answer within a minute. Another try usually helps.",
   "next.site.loadDesign": "Loading the design…",

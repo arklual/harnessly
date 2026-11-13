@@ -471,6 +471,7 @@
   "next.site.stateEdit.doc": "Редактирование документа",
   "next.site.stateEditShort": "Редактирование",
   "next.site.failed": "Макет не открылся",
+  "next.site.snapshot": "Версия от {time} · только просмотр: машина не отвечает",
   "next.site.stalled": "Макет не загрузился",
   "next.site.stalledReason": "Страница не ответила за минуту. Обычно помогает ещё одна попытка.",
   "next.site.loadDesign": "Загружаем дизайн…",
