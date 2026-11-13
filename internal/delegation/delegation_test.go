@@ -29,7 +29,7 @@ type fakeConvs struct {
 	told     map[string][]string // the texts the platform sent a chat with Do (reminders), by conversation
 	queued   bool                // DeliverPeer answers queued: the agent is starting
 	steers   map[string][]bool   // whether each of them was steered into the running turn, by conversation
-	ids      map[string][]string // their client ids, by conversation
+	atOnce   map[string][]bool   // whether each of them was marked urgent (DeliverPeerAtOnce), by conversation
 	outcome  convo.PeerOutcome   // what PeerOutcome answers
 	projects []wire.Project
 	n        int
@@ -139,7 +139,15 @@ func (f *fakeConvs) PeerOutcome(context.Context, string, string, time.Duration) 
 	return f.outcome
 }
 
+func (f *fakeConvs) DeliverPeerAtOnce(ctx context.Context, conv, clientID, text string) wire.CmdResult {
+	return f.deliver(conv, clientID, text, true, true)
+}
+
 func (f *fakeConvs) DeliverPeer(_ context.Context, conv, clientID, text string, steer bool) wire.CmdResult {
+	return f.deliver(conv, clientID, text, steer, false)
+}
+
+func (f *fakeConvs) deliver(conv, clientID, text string, steer, atOnce bool) wire.CmdResult {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	rec, ok := f.recs[conv]
@@ -147,9 +155,9 @@ func (f *fakeConvs) DeliverPeer(_ context.Context, conv, clientID, text string, 
 		return wire.Refused(wire.RefuseNotFound)
 	}
 	if f.steers == nil {
-		f.steers, f.ids = map[string][]bool{}, map[string][]string{}
+		f.steers, f.atOnce = map[string][]bool{}, map[string][]bool{}
 	}
-	f.steers[conv], f.ids[conv] = append(f.steers[conv], steer), append(f.ids[conv], clientID)
+	f.steers[conv], f.atOnce[conv] = append(f.steers[conv], steer), append(f.atOnce[conv], atOnce)
 	f.sent[conv] = append(f.sent[conv], text)
 	f.entry(conv, wire.Entry{T: wire.EntryUser, Text: text})
 	rec.State.K = wire.StateWorking
@@ -739,19 +747,19 @@ func TestSendChoosesWhenTheMessageIsDelivered(t *testing.T) {
 		}
 		return out
 	}
-	last := func() (bool, string) {
+	last := func() (steer, atOnce bool) {
 		n := len(r.convs.steers[child])
-		return r.convs.steers[child][n-1], r.convs.ids[child][n-1]
+		return r.convs.steers[child][n-1], r.convs.atOnce[child][n-1]
 	}
 
 	r.convs.outcome = convo.PeerOutcome{Where: convo.PeerInTurn}
 	out := send(map[string]any{})
-	if steer, id := last(); !steer || strings.HasPrefix(id, convo.PeerNowPrefix) || !strings.Contains(out, "delivered into the running turn") {
-		t.Fatalf("the default: steer %v id %s: %s", steer, id, out)
+	if steer, atOnce := last(); !steer || atOnce || !strings.Contains(out, "delivered into the running turn") {
+		t.Fatalf("the default: steer %v at once %v: %s", steer, atOnce, out)
 	}
 	out = send(map[string]any{"deliver": "now"})
-	if steer, id := last(); !steer || !strings.HasPrefix(id, convo.PeerNowPrefix) || !strings.Contains(out, "delivered into the running turn") {
-		t.Fatalf("now: steer %v id %s: %s", steer, id, out)
+	if steer, atOnce := last(); !steer || !atOnce || !strings.Contains(out, "delivered into the running turn") {
+		t.Fatalf("now: steer %v at once %v: %s", steer, atOnce, out)
 	}
 	out = send(map[string]any{"deliver": "queue"})
 	if steer, _ := last(); steer || !strings.HasPrefix(out, "queued in ") || !strings.Contains(out, "do not send it again") {

@@ -52,6 +52,7 @@ type Conversations interface {
 	ConversationAfter(ctx context.Context, id, afterEntryID string) (wire.ConvSnapshot, error)
 	Do(ctx context.Context, device string, cmd wire.Command) wire.CmdResult
 	DeliverPeer(ctx context.Context, convID, clientID, text string, steer bool) wire.CmdResult
+	DeliverPeerAtOnce(ctx context.Context, convID, clientID, text string) wire.CmdResult
 	PeerOutcome(ctx context.Context, convID, clientID string, wait time.Duration) convo.PeerOutcome
 }
 
@@ -456,7 +457,7 @@ func (s *Service) deliver(ctx context.Context, from wire.Conversation, to, text 
 	}
 	clientID := convo.PeerClientPrefix + id
 	if how == DeliverNow {
-		clientID = convo.PeerNowPrefix + id
+		return clientID, s.Convs.DeliverPeerAtOnce(ctx, to, clientID, peers.Wrap(env))
 	}
 	return clientID, s.Convs.DeliverPeer(ctx, to, clientID, peers.Wrap(env), s.steers(how))
 }

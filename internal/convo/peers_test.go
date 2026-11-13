@@ -89,18 +89,54 @@ func TestPeerOutcomeSaysWhereTheMessageWent(t *testing.T) {
 	if o := r.rt.PeerOutcome(ctx, r.id, "peer-pm_turn02", 0); o.Where != PeerQueued || o.Reason != wire.QueuedAgentBusy {
 		t.Fatalf("a message for the turn's end: %+v", o)
 	}
-	if res := r.rt.DeliverPeer(ctx, r.id, "peer-now-pm_steer2", "<peer-message>now</peer-message>", true); res.R != wire.ResultQueued {
+	if res := r.rt.DeliverPeerAtOnce(ctx, r.id, "peer-pm_steer2", "<peer-message>now</peer-message>"); res.R != wire.ResultQueued {
 		t.Fatalf("steer: %+v", res)
 	}
 	r.tick(time.Second)
-	if o := r.rt.PeerOutcome(ctx, r.id, "peer-now-pm_steer2", 0); o.Where != PeerInTurn {
-		t.Fatalf("a steered message, typed into the working agent: %+v (%+v)", o, r.message("peer-now-pm_steer2").State)
+	if o := r.rt.PeerOutcome(ctx, r.id, "peer-pm_steer2", 0); o.Where != PeerInTurn {
+		t.Fatalf("a steered message, typed into the working agent: %+v (%+v)", o, r.message("peer-pm_steer2").State)
 	}
 	if m := r.message("peer-pm_turn02"); m.State.K != wire.MsgQueued {
 		t.Fatalf("the message for the turn's end went into the turn: %+v", m.State)
 	}
 	if o := r.rt.PeerOutcome(ctx, r.id, "peer-pm_nosuch", 0); o.Where != PeerFailed {
 		t.Fatalf("an unknown message: %+v", o)
+	}
+}
+
+// HRN-1345. Only this machine's delegation makes a message urgent (the running tool handed over for it). A message
+// whose sender chose an id that looks like a mark — another machine's — is read at the next step like any other.
+func TestOnlyTheRuntimeMarksAPeerMessageUrgent(t *testing.T) {
+	r := newRig(t)
+	r.user("first")
+	r.busy()
+	r.open()
+	r.settle(wire.StateWorking)
+	ctx := context.Background()
+	soft := func(id string) bool {
+		t.Helper()
+		got, err := live(r.rt, ctx, r.id, func(c *conv, _ time.Time) (bool, error) { return c.box.Soft(id), nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	for _, id := range []string{"peer-now-abcdef", "peer-pm_plain1"} {
+		if res := r.rt.DeliverPeer(ctx, r.id, id, "<peer-message>x</peer-message>", true); res.R != wire.ResultQueued {
+			t.Fatalf("%s: %+v", id, res)
+		}
+		if !soft(id) {
+			t.Fatalf("%s was taken for urgent by its id", id)
+		}
+	}
+	if res := r.rt.DeliverPeerAtOnce(ctx, r.id, "peer-pm_urgent", "<peer-message>y</peer-message>"); res.R != wire.ResultQueued {
+		t.Fatalf("at once: %+v", res)
+	}
+	if soft("peer-pm_urgent") {
+		t.Fatal("the delegation's urgent message is not urgent")
+	}
+	if left, _ := live(r.rt, ctx, r.id, func(c *conv, _ time.Time) (int, error) { return len(c.peerAtOnce), nil }); left != 0 {
+		t.Fatalf("marks left behind: %d", left)
 	}
 }
 

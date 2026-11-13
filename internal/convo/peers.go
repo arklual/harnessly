@@ -14,9 +14,6 @@ import (
 const (
 	// PeerClientPrefix starts the client id of every message from another agent.
 	PeerClientPrefix = "peer-"
-	// PeerNowPrefix starts the client id of a message its sender asked to be read at once: steered into a running
-	// turn, the tool that runs is handed to the background for it (see outbox.Record.Soft).
-	PeerNowPrefix = PeerClientPrefix + "now-"
 	// PeerDevice is the device such a message is sent from.
 	PeerDevice = "peer"
 )
@@ -24,8 +21,8 @@ const (
 // IsPeerClientID says whether a message of the outbox came from another agent.
 func IsPeerClientID(id string) bool { return strings.HasPrefix(id, PeerClientPrefix) }
 
-// DeliverPeer puts a message from another agent into the queue of convID. With steer it goes into the running turn —
-// read at the agent's next step, or at once when the client id starts with PeerNowPrefix — and, when no turn runs or
+// DeliverPeer puts a message from another agent into the queue of convID. With steer it goes into the running turn,
+// read at the agent's next step (DeliverPeerAtOnce: at once), and, when no turn runs or
 // the agent cannot take it now (it asks for a permission or asks the person a question, it compacts, its box holds
 // someone's text), it waits at the head of the line and goes in as soon as the agent can take it. Without steer it
 // waits at the head of the line for the turn to end. The answer is the send's own result; PeerOutcome says where the
@@ -42,6 +39,38 @@ func (r *Runtime) DeliverPeer(ctx context.Context, convID, clientID, text string
 	}
 	return r.Do(ctx, PeerDevice, wire.SendCmd{OpID: clientID, ClientID: clientID, ConversationID: convID, Text: text,
 		Mode: mode, Kind: wire.KindPrompt, AttachmentIDs: []string{}})
+}
+
+// DeliverPeerAtOnce is DeliverPeer steered and urgent: in a running turn the tool the agent runs is handed to the
+// background, so the message is read now and not when that tool ends (outbox.Record.Soft). It is this machine's own
+// delegation that may ask for it — a message from another machine never does: its id and text are its sender's, and
+// neither can carry the mark.
+func (r *Runtime) DeliverPeerAtOnce(ctx context.Context, convID, clientID, text string) wire.CmdResult {
+	if !IsPeerClientID(clientID) {
+		return wire.Refused(wire.RefuseBadRequest)
+	}
+	mark := func(on bool) error {
+		_, err := live(r, ctx, convID, func(c *conv, _ time.Time) (struct{}, error) {
+			if !on {
+				delete(c.peerAtOnce, clientID)
+				return struct{}{}, nil
+			}
+			if c.peerAtOnce == nil {
+				c.peerAtOnce = map[string]struct{}{}
+			}
+			c.peerAtOnce[clientID] = struct{}{}
+			return struct{}{}, nil
+		})
+		return err
+	}
+	if err := mark(true); err != nil {
+		return wire.Refused(refusal(err))
+	}
+	res := r.DeliverPeer(ctx, convID, clientID, text, true)
+	if res.R == wire.ResultRefused {
+		_ = mark(false) // the send never came for it
+	}
+	return res
 }
 
 // PeerWhere is where a message from another agent stands.

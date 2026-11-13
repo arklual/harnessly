@@ -988,6 +988,12 @@ func (b *Box) Steered(clientID string) bool {
 	return ok && r.Steered && r.TypedAt > 0
 }
 
+// Soft says whether the message, another agent's, is read at the agent's next step rather than at once.
+func (b *Box) Soft(clientID string) bool {
+	r, ok := b.recs[clientID]
+	return ok && r.Soft
+}
+
 // handed is when and where a typed message went: in the agent's input box, in its own queue (steered), with the agent
 // (its hook said so), or in the transcript (its entry); nil for a message not handed (queued, failed, cancelled).
 func (r *Record) handed() *wire.MessageHanded {
