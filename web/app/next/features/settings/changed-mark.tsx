@@ -8,7 +8,6 @@ import { formatAgo } from '@/next/i18n/format';
 import Icon from '@/next/ui/icon';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { Skeleton } from '@/next/ui/skeleton';
-import '@/next/styles/settings-changes.css';
 
 /** What a lit row says and does. */
 export interface IChangedMark {

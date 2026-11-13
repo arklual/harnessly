@@ -6,7 +6,6 @@ import { PROPOSAL_VERB } from '@/next/features/settings/changes-api';
 import { t } from '@/next/i18n';
 import { Button } from '@/next/ui/button';
 import Icon from '@/next/ui/icon';
-import '@/next/styles/settings-changes.css';
 
 interface IProposalCardProps {
   proposal: ISettingProposal;

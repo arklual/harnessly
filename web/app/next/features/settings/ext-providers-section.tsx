@@ -17,7 +17,6 @@ import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { usePresence } from '@/next/ui/presence';
 import SecretField from '@/next/ui/secret-field';
 import { Skeleton } from '@/next/ui/skeleton';
-import '@/next/styles/ext-providers.css';
 
 /** The preset of an address of the person's own (extproviders.PresetCustom). */
 export const CUSTOM_PRESET = 'custom';

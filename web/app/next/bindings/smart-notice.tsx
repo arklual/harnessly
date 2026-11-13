@@ -410,7 +410,8 @@ const NO_ITEMS: readonly ISmartItem[] = [];
 
 /** No plate floats while an app has the whole window, or while the phone's side menu is open: the plate would lie
  *  over the menu. What comes waits in the notification centre. */
-export const noticeQuiet = (fullWindow: boolean, phoneMenuOpen: boolean): boolean => fullWindow || phoneMenuOpen;
+export const noticeQuiet = (fullWindow: boolean, phoneMenuOpen: boolean): boolean =>
+  fullWindow || phoneMenuOpen;
 
 const SmartNoticeHost = ({
   person,
