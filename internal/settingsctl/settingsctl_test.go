@@ -225,3 +225,28 @@ func TestJournalKeepsTheLast(t *testing.T) {
 		t.Fatalf("%d, %s … %s", len(all), all[0].ID, all[len(all)-1].ID)
 	}
 }
+
+func TestWatchMovesWithEveryChange(t *testing.T) {
+	s := &Service{}
+	rev := s.Rev()
+	// Nothing moved: the wait runs out and answers the same revision.
+	if got := s.WaitRev(context.Background(), rev, 10*time.Millisecond); got != rev {
+		t.Fatalf("nothing moved: %d, was %d", got, rev)
+	}
+	// A page with an older revision is answered at once.
+	if got := s.WaitRev(context.Background(), rev-1, time.Minute); got != rev {
+		t.Fatalf("an older revision: %d, want %d", got, rev)
+	}
+	got := make(chan uint64, 1)
+	go func() { got <- s.WaitRev(context.Background(), rev, time.Minute) }()
+	time.Sleep(20 * time.Millisecond)
+	s.bump()
+	select {
+	case next := <-got:
+		if next == rev {
+			t.Fatal("the revision did not move")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the wait was not woken")
+	}
+}

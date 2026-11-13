@@ -47,6 +47,7 @@
   "next.extProviders.checkFailed": "Провайдер не ответил как надо. Проверьте адрес и ключ",
   "next.extProviders.checkOk": "Соединение работает",
   "next.smart.asNow": "Как сейчас",
+  "next.smart.off": "Выключено",
   "next.smart.failed": "В прошлый раз не получилось: {reason}",
   "next.smart.notLive": "Пока работает только «как сейчас»; выбор запомним.",
   "next.smart.loadFailed": "Умные функции не загрузились",

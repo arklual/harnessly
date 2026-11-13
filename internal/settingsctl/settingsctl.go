@@ -272,6 +272,8 @@ type Service struct {
 	recent map[string][]time.Time
 	// apply serializes the changes: the old value of a journal line is the one the change replaced.
 	apply sync.Mutex
+
+	watch watch
 }
 
 func (s *Service) now() time.Time {
@@ -364,6 +366,7 @@ func (s *Service) Apply(key, value string, by Actor, via, why string) (Change, e
 	if s.Journal != nil {
 		_ = s.Journal.Append(ch)
 	}
+	s.bump()
 	return ch, nil
 }
 
@@ -376,6 +379,7 @@ func (s *Service) Record(key, old, value string, by Actor, via string) {
 	}
 	_ = s.Journal.Append(Change{ID: newID("sc_"), At: s.now().UnixMilli(), Key: key, Title: it.Title, Old: old, New: value,
 		OldLabel: it.label(old), NewLabel: it.label(value), By: by, Via: via})
+	s.bump()
 }
 
 // prune closes what waited too long and drops what was answered long ago; the caller holds mu.
@@ -385,6 +389,7 @@ func (s *Service) prune(now time.Time) {
 		case p.State == StateWaiting && now.Sub(time.UnixMilli(p.At)) >= proposalTTL:
 			p.State, p.settled = StateExpired, now
 			close(p.done)
+			s.bump()
 		// A yes being applied (Approve between its two locks) has no settled time yet: it stays.
 		case p.State != StateWaiting && !p.settled.IsZero() && now.Sub(p.settled) >= settledKept:
 			delete(s.list, id)
@@ -456,6 +461,7 @@ func (s *Service) Propose(key, value, why string, by Actor) (Outcome, error) {
 		s.list = map[string]*proposal{}
 	}
 	s.list[p.ID] = p
+	s.bump()
 	out := p.Proposal
 	return Outcome{State: StateWaiting, Proposal: &out}, nil
 }
@@ -533,9 +539,11 @@ func (s *Service) Approve(id string) (Outcome, error) {
 	if err != nil {
 		p.State = StateDeclined
 		close(p.done)
+		s.bump()
 		return Outcome{}, err
 	}
 	close(p.done)
+	s.bump()
 	out := p.Proposal
 	return Outcome{State: StateApplied, Change: &ch, Proposal: &out}, nil
 }
@@ -554,6 +562,7 @@ func (s *Service) Decline(id string) (Outcome, error) {
 	}
 	p.State, p.settled = StateDeclined, s.now()
 	close(p.done)
+	s.bump()
 	out := p.Proposal
 	return Outcome{State: StateDeclined, Proposal: &out}, nil
 }

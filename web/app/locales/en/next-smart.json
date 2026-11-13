@@ -45,6 +45,7 @@
   "next.extProviders.checkFailed": "The provider did not answer as expected. Check the address and the key",
   "next.extProviders.checkOk": "The connection works",
   "next.smart.asNow": "As now",
+  "next.smart.off": "Off",
   "next.smart.failed": "It failed last time: {reason}",
   "next.smart.notLive": "For now it works only “as now”; the choice is kept.",
   "next.smart.loadFailed": "The smart features did not load",

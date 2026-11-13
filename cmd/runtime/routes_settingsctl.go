@@ -29,6 +29,8 @@ import (
 //	GET  <platform>/settings-proposals                     {proposals: [Proposal]}: the cards that wait for the person
 //	POST <platform>/settings-proposals/<id>/approve        {status: "applied", change, proposal}
 //	POST <platform>/settings-proposals/<id>/decline        {status: "declined", proposal}
+//	GET  <platform>/settings-watch?rev=<n>                 {rev}: held until the journal or the proposals move (or
+//	                                                       settingsWatchMax passes); a page reads both again then
 //	GET  <platform>/settings-agent                         {chats: [<conversation id>]}
 //	PUT  <platform>/settings-agent                         {conv} -> {chats}: names the Settings window's own chat
 //	                                                       the person's page: a page session, same origin
@@ -42,6 +44,9 @@ import (
 
 // settingsWaitMax is the longest one wait request holds; the CLI asks again until the person answers.
 const settingsWaitMax = 50 * time.Second
+
+// settingsWatchMax is the longest a page's watch is held: under the timeouts of the proxies on its way.
+const settingsWatchMax = 25 * time.Second
 
 // settingsChats are the chats the Settings window made for its own agent, kept across restarts.
 type settingsChats struct {
@@ -252,8 +257,43 @@ func settingsItems(d deps) []settingsctl.Item {
 				})
 			}},
 	}
+	summary := noticeSummaryFor(d)
 	for _, f := range bgmodel.Features() {
 		feature := f
+		if feature.ID == bgmodel.FeatureNotifySummary {
+			// One setting over the agents' models and the providers' (notice_summary.go).
+			items = append(items, settingsctl.Item{Key: "background." + feature.ID, Section: background, Kind: settingsctl.KindEnum,
+				Title: feature.Title,
+				Description: feature.Description + " " + locale.Pick("The value is «default» (the chat's own agent writes it), «off», «claude/<model>» or «codex/<model>» for an agent's model, or «<provider>/<model>» of a connected provider.",
+					"Значение — «default» (пишет сам агент чата), «off», «claude/<модель>» или «codex/<модель>» для модели агента, либо «<провайдер>/<модель>» подключённого провайдера."),
+				Options: func() []settingsctl.Option {
+					out := []settingsctl.Option{
+						{Value: backgroundAsNow, Label: locale.Pick("as now", "как сейчас")},
+						{Value: wire.NoticeSummaryOff, Label: locale.Pick("off", "выключено")},
+					}
+					views, _ := providers.List()
+					for _, p := range views {
+						for _, m := range p.Models {
+							out = append(out, settingsctl.Option{Value: p.ID + "/" + m.ID, Label: p.Name + " · " + m.ID})
+						}
+					}
+					return out
+				},
+				Free: func(v string) bool {
+					if summary.Takes(v) {
+						return true
+					}
+					c, ok := bgmodel.ParseChoice(v)
+					if !ok {
+						return false
+					}
+					_, err := providers.Get(c.Provider)
+					return err == nil && !strings.ContainsAny(c.Model, " \t\r\n")
+				},
+				Get: func() (string, error) { return summary.Value(), nil },
+				Set: summary.SetValue})
+			continue
+		}
 		items = append(items, settingsctl.Item{Key: "background." + feature.ID, Section: background, Kind: settingsctl.KindEnum,
 			Title: feature.Title,
 			Description: feature.Description + " " + locale.Pick("The value is «default» (as now: the chat's own agent decides) or «<provider>/<model>» of a connected provider.",
@@ -500,6 +540,22 @@ func settingsCtlRoutes(d deps, c *core) []gate.Route {
 		agent.Log("info", "settings: a proposal answered", agent.F{K: "id", V: id}, agent.F{K: "state", V: out.State})
 		secretJSON(w, http.StatusOK, out)
 	}
+	watch := func(w http.ResponseWriter, r *http.Request) {
+		if !pageOK(w, r) {
+			return
+		}
+		if r.Method != http.MethodGet {
+			notAllowed(w)
+			return
+		}
+		// A page that names no revision (or one that does not read) is answered at once with the one there is.
+		after, err := strconv.ParseUint(r.URL.Query().Get("rev"), 10, 64)
+		if err != nil {
+			secretJSON(w, http.StatusOK, map[string]any{"rev": strconv.FormatUint(svc.Rev(), 10)})
+			return
+		}
+		secretJSON(w, http.StatusOK, map[string]any{"rev": strconv.FormatUint(svc.WaitRev(r.Context(), after, settingsWatchMax), 10)})
+	}
 	settingsAgent := func(w http.ResponseWriter, r *http.Request) {
 		if !pageOK(w, r) {
 			return
@@ -579,6 +635,7 @@ func settingsCtlRoutes(d deps, c *core) []gate.Route {
 		{Match: is(proposalsBase), Handler: http.HandlerFunc(proposals)},
 		{Match: below(proposalsBase), Handler: http.HandlerFunc(answer)},
 		{Match: is(agentBase), Handler: http.HandlerFunc(settingsAgent)},
+		{Match: is(platformAPI + "/settings-watch"), Handler: http.HandlerFunc(watch)},
 		{Match: is("/api/cli/settings"), Handler: http.HandlerFunc(cliList)},
 		{Match: is("/api/cli/settings/set"), Handler: http.HandlerFunc(cliSet)},
 	}
