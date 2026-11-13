@@ -16,6 +16,10 @@ func sameServer(a, b string) bool {
 
 // Service is the registry with the safe its keys live in and the client that asks a provider for its models.
 type Service struct {
+	// Bound says whether the person allowed a secret of their safe for a site (scheme://host[:port]): a secret that is
+	// only named, by an agent or by the environment, is used for the server it was allowed for and for no other. nil:
+	// no secret is.
+	Bound   func(name, origin string) bool
 	Store   *Store
 	Secrets Secrets
 	// Probe asks a provider; nil is a Prober of its own.

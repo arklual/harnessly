@@ -86,6 +86,15 @@ func TestCustomProfileLaunchEnvironment(t *testing.T) {
 		"HARNESSLY_DATA_DIR": "/data",
 		"KEPT":               "1",
 	}
+	// An agent that prints its environment does not show the token in the feed: neither in this runtime, which
+	// launched the chat, nor in one started after it (the chat goes on with the same variables).
+	frame := []byte(`{"text":"ANTHROPIC_AUTH_TOKEN=` + customToken + ` AI_SEATS_KEY=seats-0001"}`)
+	again := &Store{Dir: s.Dir, Safe: s.Safe}
+	for name, st := range map[string]*Store{"the launching runtime": s, "a restarted runtime": again} {
+		if out := string(st.Redact(frame)); strings.Contains(out, customToken) || strings.Contains(out, "seats-0001") || !strings.Contains(out, Mask(customToken)) {
+			t.Errorf("%s shows a secret variable in the feed: %s", name, out)
+		}
+	}
 	for k, v := range want {
 		if env[k] != v {
 			t.Errorf("%s = %v, want %q", k, env[k], v)

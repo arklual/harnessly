@@ -10,19 +10,25 @@ import (
 )
 
 type fakeProviders struct {
-	kept   map[string]string // item → source
-	refs   []string
-	pruned [][]string
-	err    error
+	kept map[string]string // item → source
+	// waiting are the names the registry would wait for: those the safe of the test does not hold.
+	waiting func() []string
+	shared  []string
+	pruned  [][]string
+	err     error
 }
 
-func (p *fakeProviders) Apply(itemID, name string, source json.RawMessage) (bool, []string, error) {
+func (p *fakeProviders) Apply(itemID, name string, source json.RawMessage) (bool, []string, []string, error) {
 	if p.err != nil {
-		return false, nil, p.err
+		return false, nil, nil, p.err
 	}
 	changed := p.kept[itemID] != string(source)
 	p.kept[itemID] = string(source)
-	return changed, p.refs, nil
+	var waiting []string
+	if p.waiting != nil {
+		waiting = p.waiting()
+	}
+	return changed, waiting, p.shared, nil
 }
 func (p *fakeProviders) Has(itemID string) bool { _, ok := p.kept[itemID]; return ok }
 func (p *fakeProviders) Prune(keep []string) ([]string, error) {
@@ -37,16 +43,22 @@ func providerItem() hubproto.EnvItem {
 
 func TestAProviderOfTheListIsKeptAndWaitsForItsSecret(t *testing.T) {
 	f := newFixture(t)
-	prov := &fakeProviders{kept: map[string]string{}, refs: []string{"gateway-key"}}
+	prov := &fakeProviders{kept: map[string]string{}}
+	prov.waiting = func() []string {
+		if f.safe.Has("gateway-key") {
+			return nil
+		}
+		return []string{"gateway-key"}
+	}
 	f.r.Providers = prov
 	f.setList(providerItem())
 	f.r.Tick(context.Background())
-	// It is in the registry already; the key is the person's to put, and they are asked for it.
-	if s := f.step(f.onlyRun(), "p1"); s.Status != hubproto.EnvPending || s.Message != "подключён, ждёт секрет в сейфе: gateway-key" {
+	// It is in the registry already, without the key: the key is the person's to put and to allow for this server.
+	if s := f.step(f.onlyRun(), "p1"); s.Status != hubproto.EnvPending || s.Message != "подключён без секрета, ждёт вашего разрешения в сейфе: gateway-key" {
 		t.Fatalf("%+v", s)
 	}
-	if !prov.Has("p1") || len(f.safe.asked) != 1 || f.safe.asked[0] != "gateway-key|Окружение команды: провайдер «Шлюз»" {
-		t.Fatalf("kept %v, asked %v", prov.kept, f.safe.asked)
+	if !prov.Has("p1") {
+		t.Fatalf("kept %v", prov.kept)
 	}
 	if len(prov.pruned) != 1 || len(prov.pruned[0]) != 1 || prov.pruned[0][0] != "p1" {
 		t.Fatalf("pruned: %v", prov.pruned)
@@ -73,7 +85,7 @@ func TestAProviderOfTheListIsKeptAndWaitsForItsSecret(t *testing.T) {
 
 func TestAnOrganizationsSecretThatCannotBeReadIsSaidAtTheSetup(t *testing.T) {
 	f := newFixture(t)
-	f.r.Providers = &fakeProviders{kept: map[string]string{}, refs: []string{"vault:shared/llm/gateway#key"}}
+	f.r.Providers = &fakeProviders{kept: map[string]string{}, shared: []string{"vault:shared/llm/gateway#key"}}
 	f.setList(providerItem())
 	f.r.Tick(context.Background())
 	if s := f.step(f.onlyRun(), "p1"); s.Status != hubproto.EnvError || s.Message != "подключён, но секрет организации не читается: vault:shared/llm/gateway#key" {

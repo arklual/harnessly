@@ -132,8 +132,10 @@ func (r *Runner) exec(ctx context.Context, c Cmd) (int, error) {
 // Providers is the runtime's registry of model providers as the setup sees it.
 type Providers interface {
 	// Apply puts the item's provider into the registry or brings it in line with the source; changed is false when it
-	// was there as it is. refs are the secrets the source names: names of the person's safe and vault: references.
-	Apply(itemID, name string, source json.RawMessage) (changed bool, refs []string, err error)
+	// was there as it is. waiting are the secrets of the person's safe the source names that the person has not put
+	// or not allowed for the provider's server yet (they are asked, and the provider is kept without them); shared
+	// are the vault: references to the organization's secrets it names.
+	Apply(itemID, name string, source json.RawMessage) (changed bool, waiting, shared []string, err error)
 	// Has: the item's provider is in the registry.
 	Has(itemID string) bool
 	// Prune takes off the environment's providers whose item is not among keep.

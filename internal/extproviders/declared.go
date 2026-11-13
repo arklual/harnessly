@@ -150,9 +150,20 @@ func (s *Service) Declare(list []Declared, whole, dry bool) error {
 			if err != nil {
 				return err
 			}
+			// A secret is used for the server it is for and no other. The account's own secret (typed on the Settings
+			// screen) stays with the account while the server is the same; any other secret of the safe must have
+			// been allowed by the person for this very server; the organization's are not named here at all.
 			for _, ref := range src.SecretRefs() {
-				if !s.holds(ref) {
+				if i >= 0 && next[i].owns(ref) && sameServer(next[i].BaseURL, src.BaseURL) && slices.Contains(next[i].secretRefs(), ref) {
+					continue
+				}
+				switch {
+				case SharedRef(ref) || strings.HasPrefix(ref, "provider-"):
+					return refuse(ReasonSecretUnbound)
+				case !s.Secrets.Has(ref):
 					return refuse(ReasonNoSecret)
+				case !s.allowed(ref, src.BaseURL):
+					return refuse(ReasonSecretUnbound)
 				}
 			}
 			want := src.provider("", name)

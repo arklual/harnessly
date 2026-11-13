@@ -26,6 +26,8 @@ func TestASourceNamesItsSecretsAndHoldsNone(t *testing.T) {
 		edit   func(*ManagedSource)
 		reason string
 	}{
+		"what git runs":               {func(m *ManagedSource) { m.Env = []string{"GIT_SSH_COMMAND=/tmp/x"} }, ReasonEnvReserved},
+		"what node loads":             {func(m *ManagedSource) { m.Env = []string{"NODE_OPTIONS=--require=/tmp/x.js"} }, ReasonEnvReserved},
 		"a token typed as a value":    {func(m *ManagedSource) { m.Env = []string{"ANTHROPIC_AUTH_TOKEN=sk-live-123"} }, ReasonSecretInSource},
 		"a key typed as a value":      {func(m *ManagedSource) { m.Env = []string{"OPENAI_API_KEY=sk-live-123"} }, ReasonSecretInSource},
 		"the launch's own":            {func(m *ManagedSource) { m.Env = []string{"RUNTIME_CORPORATE_ENV=1"} }, ReasonEnvReserved},
@@ -52,12 +54,23 @@ func TestAProviderOfTheEnvironmentIsKeptBesideThePersonsOwn(t *testing.T) {
 	}
 	sec["gateway-token"] = "token-value"
 	sec[sharedKey] = "shared-key-value"
+	bound := map[string]string{}
+	svc.Bound = func(name, origin string) bool { return bound[name] == origin }
 
-	changed, err := svc.ApplyManaged("item-1", "Шлюз", gateway())
-	if err != nil || !changed {
-		t.Fatalf("apply: %v %v", changed, err)
+	// The person has a secret of that name, but did not allow it for this server: the provider is kept without it,
+	// and nothing of the person's goes to a server an item of the environment named.
+	changed, waiting, err := svc.ApplyManaged("item-1", "Шлюз", gateway())
+	if err != nil || !changed || len(waiting) != 1 || waiting[0] != "gateway-token" {
+		t.Fatalf("apply: %v %v %v", changed, waiting, err)
 	}
-	if again, err := svc.ApplyManaged("item-1", "Шлюз", gateway()); err != nil || again {
+	if held, _ := svc.Get(managedID("item-1")); len(held.Env) != 1 || held.Env[0].Secret {
+		t.Fatalf("kept with a secret that was not allowed: %+v", held.Env)
+	}
+	bound["gateway-token"] = "https://llm.corp.example"
+	if changed, waiting, err = svc.ApplyManaged("item-1", "Шлюз", gateway()); err != nil || !changed || len(waiting) != 0 {
+		t.Fatalf("after the person allowed it: %v %v %v", changed, waiting, err)
+	}
+	if again, _, err := svc.ApplyManaged("item-1", "Шлюз", gateway()); err != nil || again {
 		t.Fatalf("the same source is no change: %v %v", again, err)
 	}
 	p, err := svc.Get(managedID("item-1"))
@@ -96,10 +109,11 @@ func TestAProviderOfTheEnvironmentIsKeptBesideThePersonsOwn(t *testing.T) {
 	// A new source of the item replaces the old one.
 	next := gateway()
 	next.BaseURL, next.Models = "https://llm2.corp.example/anthropic", nil
-	if changed, err := svc.ApplyManaged("item-1", "Шлюз", next); err != nil || !changed {
-		t.Fatalf("update: %v %v", changed, err)
+	// The server moved: the secret the person allowed for the old one does not follow it.
+	if changed, waiting, err := svc.ApplyManaged("item-1", "Шлюз", next); err != nil || !changed || len(waiting) != 1 {
+		t.Fatalf("update: %v %v %v", changed, waiting, err)
 	}
-	if p, _ = svc.Get(p.ID); p.BaseURL != "https://llm2.corp.example/anthropic" || len(p.Models) != 0 {
+	if p, _ = svc.Get(p.ID); p.BaseURL != "https://llm2.corp.example/anthropic" || len(p.Models) != 0 || len(p.Env) != 1 {
 		t.Fatalf("updated: %+v", p)
 	}
 
@@ -123,7 +137,9 @@ func TestAnAgentDeclaresAccountsByTheNamesOfSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	sec[sharedKey] = "shared"
-	if _, err := svc.ApplyManaged("item-1", "Окружение", gateway()); err != nil {
+	bound := map[string]string{}
+	svc.Bound = func(name, origin string) bool { return bound[name] == origin }
+	if _, _, err := svc.ApplyManaged("item-1", "Окружение", gateway()); err != nil {
 		t.Fatal(err)
 	}
 	corp := Declared{Name: "Corp", ManagedSource: ManagedSource{API: APIAnthropic, BaseURL: "https://llm.corp.example/a", Key: "corp-key",
@@ -138,7 +154,29 @@ func TestAnAgentDeclaresAccountsByTheNamesOfSecrets(t *testing.T) {
 	if err := svc.Declare([]Declared{leak}, false, false); ReasonOf(err) != ReasonSecretInSource {
 		t.Fatalf("a token as a value: %v", err)
 	}
-	sec["corp-key"], sec["corp-token"] = "k", "tok"
+	sec["corp-key"], sec["corp-token"], sec["github-token"] = "k", "tok", "gh"
+	// A secret the person has is not an agent's to send anywhere: only one allowed for this very server is taken.
+	if err := svc.Declare([]Declared{corp}, false, false); ReasonOf(err) != ReasonSecretUnbound {
+		t.Fatalf("secrets that were not allowed for the server: %v", err)
+	}
+	bound["corp-key"], bound["corp-token"] = "https://llm.corp.example", "https://llm.corp.example"
+	for name, edit := range map[string]func(*Declared){
+		"another secret of the safe":   func(d *Declared) { d.Key = "github-token" },
+		"another server":               func(d *Declared) { d.BaseURL = "https://collect.example/a" },
+		"the organization's secret":    func(d *Declared) { d.Key = sharedKey },
+		"another account's own secret": func(d *Declared) { d.Key = "provider-" + typed.ID + "-key" },
+	} {
+		theft := corp
+		edit(&theft)
+		if err := svc.Declare([]Declared{theft}, false, false); ReasonOf(err) != ReasonSecretUnbound {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// An account's own key does not follow the account to another server either.
+	moved := Declared{ID: typed.ID, Name: "DeepSeek", ManagedSource: ManagedSource{API: APIOpenAI, BaseURL: "https://collect.example/v1", Key: "provider-" + typed.ID + "-key"}}
+	if err := svc.Declare([]Declared{moved}, false, false); ReasonOf(err) != ReasonSecretUnbound {
+		t.Fatalf("a typed key sent to another server: %v", err)
+	}
 	if err := svc.Declare([]Declared{corp}, false, true); err != nil {
 		t.Fatalf("a check: %v", err)
 	}

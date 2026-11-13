@@ -2,6 +2,7 @@ package extproviders
 
 import (
 	"encoding/json"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -19,6 +20,9 @@ const (
 	ReasonManaged = "managed"
 	// ReasonBadSecretRef: a secret is named by neither a name of the safe nor a vault: reference.
 	ReasonBadSecretRef = "bad-secret-ref"
+	// ReasonSecretUnbound: a secret of the safe that is named was not allowed by the person for this server, or is the
+	// organization's and not an agent's to name.
+	ReasonSecretUnbound = "secret-unbound"
 	// ReasonSecretInSource: a variable that is a credential by its name was given a value instead of a reference.
 	ReasonSecretInSource = "secret-in-source"
 )
@@ -182,6 +186,41 @@ func sameManaged(have, want Provider) bool {
 		have.KeyRef == want.KeyRef && slices.Equal(have.Env, want.Env) && (len(want.Models) == 0 || slices.Equal(have.Models, want.Models))
 }
 
+// OriginOf is the site of a provider's address as the safe binds a secret to it: scheme://host[:port].
+func OriginOf(base string) string {
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// allowed says whether the person allowed a secret of their safe for the server of base.
+func (s *Service) allowed(name, base string) bool {
+	origin := OriginOf(base)
+	return origin != "" && s.Bound != nil && s.Secrets.Has(name) && s.Bound(name, origin)
+}
+
+// withoutWaiting takes out of a record the secrets of the person's safe that are not allowed for its server yet, and
+// says which: such a provider is kept without them, so that nothing goes to a server the person did not allow it for.
+func (s *Service) withoutWaiting(p Provider) (Provider, []string) {
+	var waiting []string
+	wait := func(ref string) bool {
+		if ref == "" || SharedRef(ref) || s.allowed(ref, p.BaseURL) {
+			return false
+		}
+		if !slices.Contains(waiting, ref) {
+			waiting = append(waiting, ref)
+		}
+		return true
+	}
+	if wait(p.KeyRef) {
+		p.KeyRef = ""
+	}
+	p.Env = slices.DeleteFunc(slices.Clone(p.Env), func(v EnvVar) bool { return v.Secret && wait(v.Ref) })
+	return p, waiting
+}
+
 // HasManaged says whether the registry has the provider of an environment item.
 func (s *Service) HasManaged(origin string) bool {
 	_, err := s.Store.Get(managedID(origin))
@@ -190,17 +229,18 @@ func (s *Service) HasManaged(origin string) bool {
 
 // ApplyManaged puts the provider of an environment item into the registry, or brings it in line with the item. The
 // name is the item's; when a person's account is called so already, the environment's one gets the next free name.
-// changed is false when the registry had it as it is.
-func (s *Service) ApplyManaged(origin, name string, src ManagedSource) (bool, error) {
+// changed is false when the registry had it as it is. waiting are the secrets of the person's safe the source names
+// that the person has not allowed for this server (or does not have): the provider is kept without them until they do.
+func (s *Service) ApplyManaged(origin, name string, src ManagedSource) (bool, []string, error) {
 	src, err := src.Clean()
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	name, err = cleanName(name)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
-	want := src.provider(origin, name)
+	want, waiting := s.withoutWaiting(src.provider(origin, name))
 	var before *Provider
 	var after Provider
 	changed := false
@@ -234,14 +274,14 @@ func (s *Service) ApplyManaged(origin, name string, src ManagedSource) (bool, er
 		return nil
 	})
 	if err != nil || !changed {
-		return false, err
+		return false, waiting, err
 	}
 	what := "created"
 	if before != nil {
 		what = "updated"
 	}
 	s.changed(what, before, &after)
-	return true, nil
+	return true, waiting, nil
 }
 
 // PruneManaged takes off the providers of the environment whose items are not in keep and says which went. Their

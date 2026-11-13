@@ -31,7 +31,7 @@ func extProfile(p extproviders.Provider) (providers.Preset, bool) {
 	if !p.ClaudeCLI() {
 		return providers.Preset{}, false
 	}
-	out := providers.Preset{ID: extProfileID(p.ID), Label: p.Name, Vendor: wire.VendorAuto, Via: wire.ProviderClaude,
+	out := providers.Preset{ID: extProfileID(p.ID), Label: p.Name, Vendor: wire.VendorOwn, Via: wire.ProviderClaude,
 		BaseURL: p.BaseURL, Host: p.Host(), KeyRef: p.KeyRef, Custom: true, Env: map[string]string{}, SecretEnv: map[string]string{}}
 	for _, m := range p.Models {
 		if !agents.IsProfileModelID(m.ID) {

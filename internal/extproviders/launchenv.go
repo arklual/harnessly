@@ -56,7 +56,8 @@ var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 // reservedEnv are the variables of the shell, the pane and the agent's own home a launch depends on.
 var reservedEnv = []string{
 	"PATH", "HOME", "USER", "LOGNAME", "SHELL", "PWD", "OLDPWD", "TERM", "TMPDIR", "IFS", "ENV", "BASH_ENV",
-	"PROMPT_COMMAND", "NODE_OPTIONS", "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "SSH_AUTH_SOCK",
+	"PROMPT_COMMAND", "NODE_OPTIONS", "NODE_PATH", "LD_PRELOAD", "LD_LIBRARY_PATH", "LD_AUDIT", "SSH_AUTH_SOCK", "SSH_ASKPASS",
+	"EDITOR", "VISUAL", "PAGER", "BROWSER", "LESSOPEN", "LESSCLOSE", "GCONV_PATH", "ZDOTDIR", "CDPATH",
 	"CLAUDECODE", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_ENTRYPOINT", "CODEX_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
 	"XDG_RUNTIME_DIR",
 }
@@ -64,6 +65,8 @@ var reservedEnv = []string{
 // reservedEnvPrefixes are the families harnessly, its panes and its integrations set themselves.
 var reservedEnvPrefixes = []string{
 	"HARNESSLY_", "PURPLEMUX_", "TICKSLY_", "RUNTIME_", "TMUX", "DYLD_", "CLAUDE_CODE_SESSION", "ARTIFACTS_", "BOARDS_",
+	// What makes a program the agent starts run somebody's code: git, the interpreters, the shell's functions, npm.
+	"GIT_", "PYTHON", "PERL", "RUBY", "BASH_FUNC_", "NPM_CONFIG_",
 }
 
 // EnvReserved says whether a variable is the launch's own.

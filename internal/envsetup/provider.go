@@ -7,9 +7,10 @@ import (
 )
 
 // provider puts the item's model provider into the machine's registry as the environment's: the person sees it beside
-// their own accounts and cannot change or remove it. The source names the key and the secret variables; a secret of
-// the person's safe that is not there is asked for, a reference to the organization's secret is read once to say now,
-// not at the first launch, that it cannot be read.
+// their own accounts and cannot change or remove it. The source names the key and the secret variables. A secret of
+// the person's safe is used only once the person has put it or allowed it for the provider's server (the registry asks
+// them, and keeps the provider without it till then); a reference to the organization's secret is read once to say
+// now, not at the first launch, that it cannot be read.
 func (ex *execution) provider(i int) {
 	it := ex.items[i]
 	if ex.r.Providers == nil {
@@ -28,30 +29,31 @@ func (ex *execution) provider(i int) {
 		}
 		return
 	}
-	changed, refs, err := ex.r.Providers.Apply(it.ItemID, it.Name, it.Source)
+	changed, waiting, shared, err := ex.r.Providers.Apply(it.ItemID, it.Name, it.Source)
 	if err != nil {
 		ex.fail(i, "провайдер не подключён: "+err.Error())
 		return
 	}
-	var missing, unread []string
-	for _, ref := range refs {
-		switch {
-		case ex.r.Secrets == nil:
+	var unread []string
+	for _, ref := range shared {
+		if ex.r.Secrets == nil {
 			unread = append(unread, ref)
-		case strings.HasPrefix(ref, "vault:"):
-			if _, err := ex.r.Secrets.Reveal([]string{ref}); err != nil {
-				unread = append(unread, ref)
-			}
-		case !ex.r.Secrets.Has(ref):
-			ex.needSecret(ref, "Окружение команды: провайдер «"+it.Name+"»")
-			missing = append(missing, ref)
+		} else if _, err := ex.r.Secrets.Reveal([]string{ref}); err != nil {
+			unread = append(unread, ref)
+		}
+	}
+	for _, name := range waiting {
+		// A secret that is not in the safe yet wakes the setup when it arrives; one that waits for the person's
+		// permission is looked at again at the next retry.
+		if ex.r.Secrets != nil && !ex.r.Secrets.Has(name) && !contains(ex.waits, name) {
+			ex.waits = append(ex.waits, name)
 		}
 	}
 	switch {
 	case len(unread) > 0:
 		ex.fail(i, "подключён, но секрет организации не читается: "+strings.Join(unread, ", "))
-	case len(missing) > 0:
-		ex.pend(i, "подключён, ждёт секрет в сейфе: "+strings.Join(missing, ", "))
+	case len(waiting) > 0:
+		ex.pend(i, "подключён без секрета, ждёт вашего разрешения в сейфе: "+strings.Join(waiting, ", "))
 	case changed:
 		ex.done(i, hubproto.EnvOK, "подключён")
 	default:

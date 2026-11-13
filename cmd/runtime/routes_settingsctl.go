@@ -669,8 +669,8 @@ func providersItem(svc *extproviders.Service) settingsctl.Item {
 	return settingsctl.Item{Key: "providers", Section: locale.Pick("Model providers", "Провайдеры моделей"), Kind: settingsctl.KindText,
 		Title: locale.Pick("Your own model providers", "Свои провайдеры моделей"),
 		Description: locale.Pick(
-			`The accounts of model providers added on this machine, as a JSON list. To add or change one, set a JSON object: {"id"?, "name", "api": "anthropic"|"openai", "baseUrl", "models"?: [..], "key"?: "<secret>", "env"?: ["NAME=value"], "secretEnv"?: ["NAME=<secret>"], "default"?: true}; without "id" a new account is added; {"id", "remove": true} removes one; a JSON list replaces all of them. <secret> is the name of a secret of the safe (ask the person for it first: harnessly secret ask NAME --why …) or vault:<path>#<key>; a value of a key or a token is never written here. With the Anthropic API the account also starts Claude Code chats, with env and secretEnv added to the launch. The providers of the team's environment are not listed and are changed in the hub.`,
-			`Аккаунты провайдеров моделей, добавленные на этой машине, списком JSON. Добавить или изменить один — задать объект JSON: {"id"?, "name", "api": "anthropic"|"openai", "baseUrl", "models"?: [..], "key"?: "<секрет>", "env"?: ["ИМЯ=значение"], "secretEnv"?: ["ИМЯ=<секрет>"], "default"?: true}; без "id" добавится новый аккаунт; {"id", "remove": true} уберёт аккаунт; список JSON заменит все. <секрет> — имя секрета в сейфе (сначала попросите его у человека: harnessly secret ask ИМЯ --why …) или vault:<путь>#<ключ>; само значение ключа или токена сюда не пишут. С API как у Anthropic на аккаунте запускаются и чаты Claude Code, env и secretEnv добавляются к запуску. Провайдеры из окружения команды здесь не показаны: их меняют в хабе.`),
+			`The accounts of model providers added on this machine, as a JSON list. To add or change one, set a JSON object: {"id"?, "name", "api": "anthropic"|"openai", "baseUrl", "models"?: [..], "key"?: "<secret>", "env"?: ["NAME=value"], "secretEnv"?: ["NAME=<secret>"], "default"?: true}; without "id" a new account is added; {"id", "remove": true} removes one; a JSON list replaces all of them. <secret> is the name of a secret of the safe (ask the person for it first: harnessly secret ask NAME --origin https://<the provider's host> --why …, so that it is allowed for that server only); a value of a key or a token is never written here, and the organization's vault: secrets are not named here. With the Anthropic API the account also starts Claude Code chats, with env and secretEnv added to the launch. The providers of the team's environment are not listed and are changed in the hub.`,
+			`Аккаунты провайдеров моделей, добавленные на этой машине, списком JSON. Добавить или изменить один — задать объект JSON: {"id"?, "name", "api": "anthropic"|"openai", "baseUrl", "models"?: [..], "key"?: "<секрет>", "env"?: ["ИМЯ=значение"], "secretEnv"?: ["ИМЯ=<секрет>"], "default"?: true}; без "id" добавится новый аккаунт; {"id", "remove": true} уберёт аккаунт; список JSON заменит все. <секрет> — имя секрета в сейфе (сначала попросите его у человека: harnessly secret ask ИМЯ --origin https://<хост провайдера> --why …, чтобы он был разрешён только для этого сервера); само значение ключа или токена сюда не пишут, секреты организации vault: здесь не называют. С API как у Anthropic на аккаунте запускаются и чаты Claude Code, env и secretEnv добавляются к запуску. Провайдеры из окружения команды здесь не показаны: их меняют в хабе.`),
 		Get:  read,
 		Free: func(v string) bool { return check(v) == nil },
 		Why: func(v string) string {
@@ -680,8 +680,8 @@ func providersItem(svc *extproviders.Service) settingsctl.Item {
 			}
 			switch extproviders.ReasonOf(err) {
 			case extproviders.ReasonNoSecret:
-				return locale.Pick("A secret that is named is not in the safe yet. Ask the person for it: harnessly secret ask NAME --why …",
-					"Названного секрета ещё нет в сейфе. Попросите его у человека: harnessly secret ask ИМЯ --why …")
+				return locale.Pick("A secret that is named is not in the safe yet. Ask the person for it: harnessly secret ask NAME --origin https://<host> --why …",
+					"Названного секрета ещё нет в сейфе. Попросите его у человека: harnessly secret ask ИМЯ --origin https://<хост> --why …")
 			case extproviders.ReasonFailed:
 				return locale.Pick("The value is not the JSON of an account or of a list of accounts.", "Значение — не JSON аккаунта и не список аккаунтов.")
 			}
@@ -698,7 +698,20 @@ func providersItem(svc *extproviders.Service) settingsctl.Item {
 				case d.Remove:
 					names = append(names, locale.Pick("remove ", "убрать ")+d.ID)
 				case d.BaseURL != "":
-					names = append(names, d.Name+" ("+d.BaseURL+")")
+					// The card says where the secrets go and which variables a launch gets: that is what is confirmed.
+					said := d.Name + " → " + d.BaseURL
+					if refs := d.SecretRefs(); len(refs) > 0 {
+						said += locale.Pick("; secrets: ", "; секреты: ") + strings.Join(refs, ", ")
+					}
+					var vars []string
+					for _, line := range slices.Concat(d.Env, d.SecretEnv) {
+						n, _, _ := strings.Cut(line, "=")
+						vars = append(vars, strings.TrimSpace(n))
+					}
+					if len(vars) > 0 {
+						said += locale.Pick("; variables: ", "; переменные: ") + strings.Join(vars, ", ")
+					}
+					names = append(names, said)
 				default:
 					names = append(names, d.Name)
 				}

@@ -455,10 +455,19 @@ of a secret of the person's safe (everyone puts their own; the machine opens the
 `pending`), or a reference `vault:<path>#<key>` to a secret the organization keeps on the safe's server: nobody types
 it, the machine reads it through its safe ([docs/safe.md](../safe.md), «References»; the folders a reference may read
 are `HUB_SECRETS_REF_PREFIXES` / `RUNTIME_SECRETS_REF_PREFIXES`). A reference that cannot be read is the step's error,
-said at the setup and not at the first launch. A variable that is a credential by its name (`…KEY`, `…TOKEN`,
+said at the setup and not at the first launch.
+
+**A secret goes only to the server the person allowed it for.** A secret of the person's safe is bound to sites
+(`origins`). The machine uses a named secret for a provider only when the person put it, or allowed the one they
+have, for that provider's server: the ask the machine opens names the server, and until it is answered the provider is
+kept without the secret (the step is `pending`). An item cannot therefore send a token the person keeps for something
+else to an address of its own, and a new address of the item needs the person's word again. The same holds for an
+account an agent writes with `harnessly settings`: it names only secrets allowed for that very server (`harnessly
+secret ask NAME --origin https://<host>`), never another account's key, and never a `vault:` reference. A variable that is a credential by its name (`…KEY`, `…TOKEN`,
 `…SECRET`, `…PASSWORD`) is refused in `env` (400, `source.env`): it goes to `secretEnv` with a secret named. The
 variables a launch sets itself (`PATH`, `HOME`, `CLAUDE_CONFIG_DIR`, the `HARNESSLY_`, `RUNTIME_`, `TICKSLY_` families
-and the like) are refused in both. Values of secrets are in no answer of the hub or of the machine, in no journal and
+and the like) and the ones that make a program run somebody's code (`NODE_OPTIONS`, `LD_PRELOAD`, `GIT_*`, `PYTHON*`,
+`EDITOR` and the like) are refused in both. Values of secrets are in no answer of the hub or of the machine, in no journal and
 in no log: the registry keeps the names.
 
 The hub sends the kind only to a machine whose `hello` has `environment.providers` (and the machine setup); an older

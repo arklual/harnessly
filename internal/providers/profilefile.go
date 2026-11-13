@@ -214,7 +214,7 @@ func (fp FileProfile) preset() (Preset, []priceRow, error) {
 		return Preset{}, nil, errors.New("label: empty")
 	}
 	vendor := wire.ProfileVendor(fp.Vendor)
-	if !slices.Contains(wire.ProfileVendors, vendor) || vendor == wire.VendorAuto {
+	if !slices.Contains(wire.ProfileVendors, vendor) || vendor == wire.VendorAuto || vendor == wire.VendorOwn {
 		return Preset{}, nil, errors.New("vendor: one of kimi, glm, grok, gpt")
 	}
 	p := Preset{ID: fp.ID, Label: fp.Label, Vendor: vendor, Hint: fp.Hint, KeyRef: fp.KeyRef, KeyEnv: fp.KeyEnv}

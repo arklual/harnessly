@@ -43,12 +43,12 @@ func TestAProviderOfTheEnvironmentLaunchesAChatOnAFreshMachine(t *testing.T) {
 	source := json.RawMessage(`{"api":"anthropic","baseUrl":"https://llm.corp.example/anthropic","models":["corp-large","corp-small"],
 		"env":["ANTHROPIC_MODEL=corp-large","NODE_EXTRA_CA_CERTS=/etc/ssl/corp-ca.pem"],
 		"secretEnv":["ANTHROPIC_AUTH_TOKEN=vault:shared/llm/gateway#token"]}`)
-	setup := setupProviders{svc}
-	changed, refs, err := setup.Apply("item-1", "Шлюз моделей", source)
-	if err != nil || !changed || len(refs) != 1 || refs[0] != "vault:shared/llm/gateway#token" {
-		t.Fatalf("apply: %v %v %v", changed, refs, err)
+	setup := setupProviders{svc: svc}
+	changed, waiting, shared, err := setup.Apply("item-1", "Шлюз моделей", source)
+	if err != nil || !changed || len(waiting) != 0 || len(shared) != 1 || shared[0] != "vault:shared/llm/gateway#token" {
+		t.Fatalf("apply: %v %v %v %v", changed, waiting, shared, err)
 	}
-	if _, _, err := setup.Apply("item-2", "С токеном", json.RawMessage(`{"api":"anthropic","baseUrl":"https://x.example","env":["ANTHROPIC_AUTH_TOKEN=sk-live"]}`)); err == nil {
+	if _, _, _, err := setup.Apply("item-2", "С токеном", json.RawMessage(`{"api":"anthropic","baseUrl":"https://x.example","env":["ANTHROPIC_AUTH_TOKEN=sk-live"]}`)); err == nil {
 		t.Fatal("a source with a token typed as a value was taken")
 	}
 
@@ -114,7 +114,9 @@ func TestAProviderOfTheEnvironmentLaunchesAChatOnAFreshMachine(t *testing.T) {
 // names the secrets; it is refused a value of a token and a secret the safe does not have.
 func TestAnAgentSetsUpAProviderThroughTheSettings(t *testing.T) {
 	sec := mapSecrets{}
-	svc := &extproviders.Service{Store: &extproviders.Store{Dir: t.TempDir()}, Secrets: sec}
+	allowed := map[string]string{}
+	svc := &extproviders.Service{Store: &extproviders.Store{Dir: t.TempDir()}, Secrets: sec,
+		Bound: func(name, origin string) bool { return allowed[name] == origin }}
 	it := providersItem(svc)
 	ctl := &settingsctl.Service{Items: []settingsctl.Item{it}}
 	by := settingsctl.Actor{}
@@ -129,12 +131,18 @@ func TestAnAgentSetsUpAProviderThroughTheSettings(t *testing.T) {
 		t.Fatal("a token typed as a value was taken")
 	}
 	sec["corp-token"] = gatewayToken
+	// The secret is there, but the person allowed it for no server: it goes nowhere.
+	_, err = ctl.Apply("providers", account, by, "cli", "по просьбе")
+	if r := settingsctl.RefusalOf(err); r == nil || !strings.Contains(r.Message, "--origin") {
+		t.Fatalf("a secret that was not allowed for the server: %+v", r)
+	}
+	allowed["corp-token"] = "https://llm.corp.example"
 	ch, err := ctl.Apply("providers", account, by, "cli", "по просьбе")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The journal keeps what the list was and became (names of secrets, no values), so that «Вернуть» works.
-	if ch.Old != "[]" || !strings.Contains(ch.New, `"id":"corp"`) || strings.Contains(ch.New, gatewayToken) || ch.NewLabel != "Corp (https://llm.corp.example/a)" {
+	if ch.Old != "[]" || !strings.Contains(ch.New, `"id":"corp"`) || strings.Contains(ch.New, gatewayToken) || ch.NewLabel != "Corp → https://llm.corp.example/a; секреты: corp-token; переменные: ANTHROPIC_MODEL, ANTHROPIC_AUTH_TOKEN" {
 		t.Fatalf("change: %+v", ch)
 	}
 	if _, err := ctl.Apply("providers", ch.Old, by, "revert", ""); err != nil {

@@ -108,6 +108,7 @@ func (s *Store) SettingsFile(id, model, hooksPath string) (string, error) {
 	}
 	// What the person typed for the provider replaces whatever stands there: the values come from the safe into this
 	// file (0600, in the profiles' folder of 0700) and nowhere else.
+	var taken []string
 	for name, ref := range p.SecretEnv {
 		if !p.Custom || s.Safe == nil {
 			return "", ErrNoSecret
@@ -117,7 +118,10 @@ func (s *Store) SettingsFile(id, model, hooksPath string) (string, error) {
 			return "", fmt.Errorf("%w: %s", ErrNoSecret, name)
 		}
 		env[name] = val
+		taken = append(taken, val)
 	}
+	// An agent that prints its environment prints these: the feed hides them from now on.
+	s.hide(taken)
 	settings["env"] = env
 	if p.Custom && (p.ownCredential() || !s.Configured(id)) {
 		// The provider's own token goes in the environment; a helper would be asked before it.

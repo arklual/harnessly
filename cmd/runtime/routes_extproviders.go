@@ -66,6 +66,7 @@ func extProvidersFor(d deps) *extproviders.Service {
 	s := &extproviders.Service{
 		Store:   &extproviders.Store{Dir: filepath.Join(dataDir, "v2", "ext-providers")},
 		Secrets: extSecrets{store: safeFor(d).store},
+		Bound:   safeBound(safeFor(d).store),
 		OnChange: func(what string, before, after *extproviders.Provider) {
 			extProvidersMu.Lock()
 			hear := append([]func(string, *extproviders.Provider, *extproviders.Provider){}, extProviderHearers[dataDir]...)
@@ -108,6 +109,9 @@ func extProviderMessage(reason string) string {
 		return locale.Pick("A model's name must be one word without spaces.", "Название модели — одно слово без пробелов.")
 	case extproviders.ReasonManaged:
 		return locale.Pick("This provider comes from the team's environment. It is changed in the hub.", "Этот провайдер из окружения команды. Его меняют в хабе.")
+	case extproviders.ReasonSecretUnbound:
+		return locale.Pick("This secret is not allowed for this server. Ask the person to allow it: harnessly secret ask NAME --origin https://<host> --why …",
+			"Этот секрет не разрешён для этого сервера. Попросите человека разрешить: harnessly secret ask ИМЯ --origin https://<хост> --why …")
 	case extproviders.ReasonBadSecretRef:
 		return locale.Pick("A secret is named by its name in the safe or by a vault: reference.", "Секрет называют именем в сейфе или ссылкой vault:.")
 	case extproviders.ReasonSecretInSource:

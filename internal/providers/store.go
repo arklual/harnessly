@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -39,6 +40,25 @@ type Store struct {
 	// masks are the keys the feed hides, each with the form it has in a JSON string; read on every frame, so kept here
 	// and rebuilt when a key is saved or removed. nil until the first use.
 	masks atomic.Pointer[[]mask]
+	// launched are the values of the secret variables put into a chat's launch (a custom profile's token): the feed
+	// hides them as it hides the keys.
+	launched []string
+}
+
+// hide adds values a launch took from the safe to what the feed hides.
+func (s *Store) hide(values []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	added := false
+	for _, v := range values {
+		// A value shorter than a key cannot be told from a word and would mask words.
+		if len(v) >= wire.ProfileKeyMin && !slices.Contains(s.launched, v) {
+			s.launched, added = append(s.launched, v), true
+		}
+	}
+	if added {
+		s.rebuildLocked()
+	}
 }
 
 type mask struct{ key, escaped, bullets []byte }
@@ -306,6 +326,27 @@ func Mask(key string) string {
 // rebuildLocked reads every saved key again into the masks.
 func (s *Store) rebuildLocked() {
 	masks := []mask{}
+	hidden := slices.Clone(s.launched)
+	// After a restart the chats started before it still run with their variables: the values are read again from the
+	// safe by the names the custom profiles keep.
+	if s.Safe != nil {
+		for _, p := range all() {
+			if !p.Custom {
+				continue
+			}
+			for _, ref := range p.SecretEnv {
+				if v, err := s.Safe(ref); err == nil {
+					if v = strings.TrimSpace(v); len(v) >= wire.ProfileKeyMin && !slices.Contains(hidden, v) {
+						hidden = append(hidden, v)
+					}
+				}
+			}
+		}
+	}
+	for _, v := range hidden {
+		esc, _ := json.Marshal(v)
+		masks = append(masks, mask{key: []byte(v), escaped: esc[1 : len(esc)-1], bullets: []byte(Mask(v))})
+	}
 	ids := SpeechKeys
 	for _, p := range all() {
 		ids = append(ids[:len(ids):len(ids)], p.ID)
