@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"testing"
 	"time"
 )
@@ -21,6 +22,7 @@ func newService(t *testing.T) (*Service, map[string]string) {
 	get := func(k string) func() (string, error) { return func() (string, error) { return values[k], nil } }
 	set := func(k string) func(string) error { return func(v string) error { values[k] = v; return nil } }
 	now := time.UnixMilli(1_800_000_000_000)
+	var clock sync.Mutex // the agent's wait and the person's yes read the clock from two goroutines
 	s := &Service{
 		Items: []Item{
 			{Key: "idle", Section: "Чаты", Title: "Останавливать чат", Kind: KindEnum, Get: get("idle"), Set: set("idle"),
@@ -34,7 +36,12 @@ func newService(t *testing.T) (*Service, map[string]string) {
 		},
 		Journal:      &Journal{Path: filepath.Join(t.TempDir(), "v2", "settings-changes.jsonl")},
 		SettingsChat: func(conv string) bool { return conv == "settings-chat" },
-		Now:          func() time.Time { now = now.Add(time.Second); return now },
+		Now: func() time.Time {
+			clock.Lock()
+			defer clock.Unlock()
+			now = now.Add(time.Second)
+			return now
+		},
 	}
 	return s, values
 }
