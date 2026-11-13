@@ -193,12 +193,22 @@ const Segmented = <T extends string | number>({ label, value, options, onChange 
 
 // --- chart options ---
 
+const HTML_ESCAPES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+/** Text as markup shows it: a tooltip is built as HTML, and its names (an account, a project, a person) are typed by people. */
+const esc = (text: string): string => text.replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch]);
+
 const tooltipRows = (rows: { color?: string; label: string; value: string }[], head: string) =>
-  `<div style="font-weight:600;margin-bottom:6px">${head}</div>` +
+  `<div style="font-weight:600;margin-bottom:6px">${esc(head)}</div>` +
   rows
     .map(
       (r) =>
-        `<div style="display:flex;align-items:center;gap:8px;justify-content:space-between;min-width:170px"><span style="display:inline-flex;align-items:center;gap:6px">${r.color ? `<span style="width:8px;height:8px;border-radius:3px;background:${r.color}"></span>` : ''}${r.label}</span><b style="font-variant-numeric:tabular-nums">${r.value}</b></div>`,
+        `<div style="display:flex;align-items:center;gap:8px;justify-content:space-between;min-width:170px"><span style="display:inline-flex;align-items:center;gap:6px">${r.color ? `<span style="width:8px;height:8px;border-radius:3px;background:${esc(r.color)}"></span>` : ''}${esc(r.label)}</span><b style="font-variant-numeric:tabular-nums">${esc(r.value)}</b></div>`,
     )
     .join('');
 
