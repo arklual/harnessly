@@ -26,7 +26,6 @@ import {
   fetchLibrary,
   fetchStoreLibrary,
   readLibrary,
-  storeBoardHref,
   LIBRARY_FROM,
   isPublicAddress,
   keptLibrary,
@@ -517,7 +516,9 @@ const DesignlySiteBody = ({
    *  scene asks for the scene's runtime (design/public.go GuestSceneParam), as the machine gives it. */
   const sceneParam = project?.design.kind === 'video' ? '&scene=1' : '';
   const storeSrc = (page: string | null) =>
-    storeRev === null || page === null ? null : `${storeBoardHref(machine, id, page)}?rev=${storeRev}${sceneParam}`;
+    storeRev === null || page === null
+      ? null
+      : `${storeBoardHref(machine, id, page)}?rev=${storeRev}${sceneParam}`;
   const boardSrc = storeRev === null ? src : storeSrc(path);
   const boardPlainSrc = storeRev === null ? plainSrc : boardSrc;
   // The apps on in this document (their panels, selection menu, marks on the boards, the gate before a share). The
