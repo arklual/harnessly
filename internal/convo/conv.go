@@ -508,9 +508,10 @@ func (c *conv) input(in agentstate.Input, now time.Time) {
 		c.pump(now)
 	}
 	if p := c.box.Paused(); p != nil && (p.Reason == wire.PausedAgentGone && c.rec.State.K != wire.StateGone ||
-		p.Reason == wire.PausedResumeBlocked && agentUp(c.rec.State.K)) {
-		// The pause was for an agent that is gone; one that is back (found again, a restart) takes its queue — or, held
-		// on its usage limit, waits for the reset.
+		(p.Reason == wire.PausedResumeBlocked || p.Reason == wire.PausedLaunchFailed) && agentUp(c.rec.State.K)) {
+		// The pause was for an agent that is gone, or that could not be brought back (HRN-1278); one that is back (found
+		// again, a restart, started by hand in its terminal) takes its queue — or, held on its usage limit, waits for
+		// the reset.
 		if c.rec.Limited != nil {
 			c.change(c.box.Pause(wire.PausedLimited, now), now)
 		} else if ch, ok := c.box.Resume(now); ok {
