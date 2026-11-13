@@ -163,8 +163,16 @@ After a value changes in OpenBao the secret is refreshed within an hour and Relo
 
 ## Operating
 
-- **One replica only.** Never raise `replicaCount`; the agents' links and event streams are in the process.
-- **Upgrade** = a new tag from the bridge; the pod is replaced (`Recreate`), short downtime.
+- **Replicas.** A release may run more than one replica only as [replicas.md](replicas.md) describes: `HUB_REPLICAS=on`
+  with `HUB_REPLICA_ADDR` (the pod IP), `HUB_REPLICA_SECRET` from OpenBao, the replicas' port `8041` reachable from the
+  hub's pods only and not from the ingress, readiness on `/readyz`, `RollingUpdate` with `maxUnavailable: 0`, a PDB,
+  and no data volume (the key files from a Secret). Without all of it keep one replica with `Recreate`: a second pod
+  on the same RWO volume does not start, and one without the flag splits the machines' links and the event streams.
+  `ticksly-hub` (`hub.ticksly.ru`, `environments/ticksly-hub/prod/values.yaml`) runs two replicas this way since
+  HRN-1250; `harnessly-hub` is still one.
+- **Upgrade** = a new tag from the bridge. One replica: the pod is replaced (`Recreate`), short downtime. Two: the new
+  pod comes up and is ready before an old one stops; the old one drains (not ready, machines asked to redial) and
+  nobody sees a 5xx.
 - **Rollback**: the bridge's rollback job. The database migrations are forward-only: before a release that changes the
   schema, take a manual backup (the nightly job is enough for a normal release).
 - **Image version** shows as `dev` in the hub's build info: the shared candidate build passes no `VERSION` build argument.
