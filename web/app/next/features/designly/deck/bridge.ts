@@ -3,6 +3,8 @@
 // selected, edited or dragged. The board is foreign code: every field is checked and clipped here, as in dom-bridge.ts.
 // Where a message may come from (the frame's window and origin) is the caller's check. No React here.
 
+import { frameOrigin } from '@/next/features/designly/bridge-origin';
+
 /** The board's pixels: x, y, width, height. */
 export type TDeckRect = [number, number, number, number];
 
@@ -274,8 +276,9 @@ export const readPickedPoint = (data: unknown): [number, number] | null => {
   return x === null || y === null ? null : [x, y];
 };
 
-/** Sends a deck message to the board in a frame, to the frame's own origin only. */
+/** Sends a deck message to the board in a frame, to the frame's own origin only (its window, when that is opaque). */
 export const postDeck = (frame: HTMLIFrameElement | null, src: string | null, message: TDeckHostMessage) => {
   if (!frame?.contentWindow || !src) return;
-  frame.contentWindow.postMessage(message, new URL(src, window.location.href).origin);
+  const origin = frameOrigin(src);
+  if (origin !== null) frame.contentWindow.postMessage(message, origin);
 };
