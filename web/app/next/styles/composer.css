@@ -18,6 +18,14 @@
 .hx-chat > .hx-dock {
   container: hx-dock / inline-size;
 }
+/* The same field on a screen of its own (Settings, …: bindings/screen-composer): it stands where the screen puts it and
+   answers to that place's width. */
+.hx-dock[data-screen] {
+  container: hx-dock / inline-size;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
 .hx-dock .hx-composer {
   --hx-composer-h: 124px;
   position: relative;

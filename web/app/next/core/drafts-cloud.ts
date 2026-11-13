@@ -67,7 +67,7 @@ interface IKeyState {
 
 /** The fields the machine keeps: a chat's and the new chat's. A design's field (no chat yet) stays on this device. */
 type DraftKey = ConvId | typeof NEW_CHAT;
-const synced = (k: AnyDraftKey): k is DraftKey => !k.startsWith('design:');
+const synced = (k: AnyDraftKey): k is DraftKey => !k.startsWith('design:') && !k.startsWith('screen:');
 
 const states = new Map<DraftKey, IKeyState>();
 const stateOf = (k: DraftKey): IKeyState => {

@@ -173,11 +173,7 @@ const SettingsScreen = ({ machine, section, connect, name, onOpenDrawer }: ISett
       onBack={() => goTo({ kind: ROUTE.settings, section: null })}
       onOpenDrawer={onOpenDrawer}
       island={
-        <SettingsAgent
-          machine={machine}
-          provider={view?.machine.agents[0]?.provider ?? null}
-          changes={changes}
-        />
+        <SettingsAgent machine={machine} changes={changes} />
       }
     >
       {body}

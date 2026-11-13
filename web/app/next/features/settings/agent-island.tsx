@@ -1,7 +1,7 @@
-// The agent of the Settings window (the design's .isle): a field at the bottom of the page where the person says in
-// words what to change, and over it what the agent answered — what it changed, from what to what, with the way back —
-// or what it asks before changing.
-import { useState, type FormEvent } from 'react';
+// The agent of the Settings window (the design's .isle): the chat's own field at the bottom of the page (the host gives
+// it, bindings/screen-composer), and over it what the agent answered — what it changed, from what to what, with the way
+// back. What the agent asks before it changes anything is asked over the field by the field itself, as in a chat.
+import type { ReactNode } from 'react';
 import { t } from '@/next/i18n';
 import { Button } from '@/next/ui/button';
 import Icon from '@/next/ui/icon';
@@ -10,7 +10,6 @@ export const ISLAND = {
   idle: 'idle',
   thinking: 'thinking',
   done: 'done',
-  ask: 'ask',
   failed: 'failed',
 } as const;
 export type TIslandPhase = (typeof ISLAND)[keyof typeof ISLAND];
@@ -24,22 +23,18 @@ export interface IIslandChange {
   onUndo: () => void;
 }
 
-export interface IIslandOption {
-  label: string;
-  hint: string;
-  onPick: () => void;
-}
-
 interface IAgentIslandProps {
   phase: TIslandPhase;
   /** What the agent said, or why it did not answer. */
   text: string;
   changes: readonly IIslandChange[];
-  options: readonly IIslandOption[];
   /** The card over the field is leaving. */
   closing: boolean;
+  /** What to ask for, offered under an empty field; a press puts the words into the field. */
   suggestions: readonly string[];
-  onSend: (text: string) => void;
+  onSuggest: (text: string) => void;
+  /** The field: the chat's composer. */
+  field: ReactNode;
   onDismiss: () => void;
   /** Opens the agent's chat; absent while there is none. */
   onOpenChat?: () => void;
@@ -49,25 +44,13 @@ const AgentIsland = ({
   phase,
   text,
   changes,
-  options,
   closing,
   suggestions,
-  onSend,
+  onSuggest,
+  field,
   onDismiss,
   onOpenChat,
 }: IAgentIslandProps) => {
-  const [draft, setDraft] = useState('');
-  const busy = phase === ISLAND.thinking;
-  const send = (words: string) => {
-    const said = words.trim();
-    if (said === '' || busy) return;
-    setDraft('');
-    onSend(said);
-  };
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    send(draft);
-  };
   return (
     <div className="hx-isle">
       {phase === ISLAND.thinking && (
@@ -104,56 +87,16 @@ const AgentIsland = ({
           </div>
         </div>
       )}
-      {phase === ISLAND.ask && (
-        <div className="hx-isle__reply" role="status">
-          <div className="hx-isle__text">{text}</div>
-          {options.length > 0 && (
-            <div className="hx-isle__opts">
-              {options.map((option) => (
-                <button key={option.label} type="button" className="hx-isle__opt" onClick={option.onPick}>
-                  <span className="hx-isle__opt-name">{option.label}</span>
-                  {option.hint !== '' && <span className="hx-isle__opt-hint">{option.hint}</span>}
-                </button>
-              ))}
-            </div>
-          )}
-          {options.length === 0 && onOpenChat && (
-            <div className="hx-isle__acts">
-              <Button size="sm" variant="ghost" onClick={onOpenChat}>
-                {t('next.settings.agentIsle.openChat')}
-              </Button>
-            </div>
-          )}
+      {field}
+      {suggestions.length > 0 && (
+        <div className="hx-isle__sugg">
+          {suggestions.map((words) => (
+            <button key={words} type="button" onClick={() => onSuggest(words)}>
+              {words}
+            </button>
+          ))}
         </div>
       )}
-      <form className="hx-isle__box" onSubmit={submit}>
-        <div className="hx-isle__row">
-          <input
-            className="hx-isle__input"
-            value={draft}
-            placeholder={t('next.settings.agentIsle.placeholder')}
-            aria-label={t('next.settings.agentIsle.placeholder')}
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <button
-            type="submit"
-            className="hx-isle__send"
-            aria-label={t('next.settings.agentIsle.send')}
-            disabled={busy || draft.trim() === ''}
-          >
-            <Icon name="arrow-up" size="sm" />
-          </button>
-        </div>
-        {phase === ISLAND.idle && draft === '' && suggestions.length > 0 && (
-          <div className="hx-isle__sugg">
-            {suggestions.map((words) => (
-              <button key={words} type="button" onClick={() => send(words)}>
-                {words}
-              </button>
-            ))}
-          </div>
-        )}
-      </form>
     </div>
   );
 };
