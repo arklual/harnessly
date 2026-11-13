@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/extproviders"
@@ -54,7 +55,22 @@ func extProfile(p extproviders.Provider) (providers.Preset, bool) {
 			out.Env[v.Name] = v.Value
 		}
 	}
+	// The model the person typed is what every chat on the provider runs (providers.ClaudeModelPinned), so it is the
+	// one model the picker offers: a list to pick from would name a model the chat is not on.
+	if pinned := strings.TrimSpace(out.Env["ANTHROPIC_MODEL"]); agents.IsProfileModelID(pinned) {
+		out.Models = []providers.Model{{ID: pinned, Label: modelLabel(out.Models, pinned)}}
+	}
 	return out, true
+}
+
+// modelLabel is the name the provider's list gives the model, or its id when the list does not have it.
+func modelLabel(models []providers.Model, id string) string {
+	for _, m := range models {
+		if m.ID == id {
+			return m.Label
+		}
+	}
+	return id
 }
 
 // syncExtProfiles makes the launch profiles of a data folder's providers again and has the store read their keys anew.
