@@ -157,6 +157,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	if c.agents != nil {
 		v.machine.skip = c.agents.claude.SkipPermissions
 		v.machine.codexConfig = filepath.Join(d.Home, ".codex", "config.toml")
+		v.machine.claudeSettings = filepath.Join(env("CLAUDE_CONFIG_DIR", filepath.Join(d.Home, ".claude")), "settings.json")
 	}
 	v.hub = wire.NewHub(v.machine)
 	v.tm = &v2Tmux{tm: c.cfg.Tmux, term: c.cfg.Term, guard: chatGuard}
@@ -878,12 +879,18 @@ func (l *v2Launcher) start(req convo.LaunchRequest, chosen *agents.Launch, promp
 	_ = rt.Attach(req.ID, found.Tab.SessionName, "", "")
 }
 
-// defaultPermission is the permission mode of a chat that names none: the runtime's dangerouslySkipPermissions.
+// defaultPermission is the permission mode of a Claude chat that names none: bypass when the runtime's
+// dangerouslySkipPermissions is on or Claude Code's settings.json makes bypassPermissions its defaultMode.
 func (l *v2Launcher) defaultPermission() wire.PermissionMode {
-	if a := l.v.c.agents; a != nil && a.claude.SkipPermissions != nil && a.claude.SkipPermissions() {
-		return wire.PermissionBypass
+	skip := false
+	if a := l.v.c.agents; a != nil && a.claude.SkipPermissions != nil {
+		skip = a.claude.SkipPermissions()
 	}
-	return wire.PermissionAsk
+	settings := ""
+	if l.v.machine != nil {
+		settings = l.v.machine.claudeSettings
+	}
+	return defaultPermissionOf(wire.ProviderClaude, skip, "", settings)
 }
 
 // KeepModes writes the fast and permission modes the chat now runs in into its tab's launch (HRN-945).
