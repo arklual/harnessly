@@ -25,6 +25,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/catalog"
 	"github.com/ly-solutions/harnessly/internal/chatmove"
 	"github.com/ly-solutions/harnessly/internal/chatwork"
+	"github.com/ly-solutions/harnessly/internal/codexaccounts"
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/delegation"
 	"github.com/ly-solutions/harnessly/internal/design"
@@ -163,6 +164,10 @@ func newV2Live(d deps, c *core) *v2Live {
 	onExtProviderChange(d.DataDir, func(string, *extproviders.Provider, *extproviders.Provider) {
 		syncExtProfiles(extSvc, v.profiles)
 	})
+	// The other sign-ins of the Codex CLI start Codex chats in their own homes.
+	codexLogins := &codexaccounts.Store{Dir: d.DataDir, Main: providers.CodexHome(d.Home)}
+	codexLoginStore.Store(codexLogins)
+	syncCodexLoginProfiles(codexLogins)
 	v.machine = newLiveMachine(v2Machine, version, features, d.DataDir, func() int { return v.rt.Busy() }, c.preflight, c.v2Models)
 	v.machine.offers = profileOffers(v.profiles)
 	if c.agents != nil {

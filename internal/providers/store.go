@@ -238,6 +238,9 @@ func (s *Store) Configured(id string) bool { return s.State(id).Configured }
 
 // LoginOf is the account of the vendor CLI's sign-in the profile can run on; ok is false while there is none.
 func (s *Store) LoginOf(id string) (account string, ok bool) {
+	if p, found := Find(id); found && p.Home != "" {
+		return (&CodexLogin{Path: filepath.Join(p.Home, "auth.json")}).Account()
+	}
 	l := s.Logins[id]
 	if l == nil {
 		return "", false
@@ -251,6 +254,10 @@ func (s *Store) Ready(id string) bool {
 	if p, ok := Find(id); ok && p.Switched {
 		sw := s.SwitchOf(id)
 		return sw != nil && sw.Ready()
+	}
+	if p, ok := Find(id); ok && p.Home != "" {
+		// Another sign-in of Codex: ready when its home holds a sign-in. No key counts for it.
+		return codexSignedIn(p.Home)
 	}
 	if s.Configured(id) {
 		return true
