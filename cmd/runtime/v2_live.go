@@ -920,6 +920,16 @@ func (l *v2Launcher) Resume(conv wire.Conversation) error {
 	if err := profileKeyGone(l.v.profiles, conv); err != nil {
 		return err
 	}
+	// A tab that forgot its agent's session takes it from the chat's record: the resume line is built from the tab, and
+	// without the id the chat could not be resumed at all (HRN-1278).
+	if adopted, err := c.store.AdoptAgentSession(conv.Session, state.Provider(conv.Provider), conv.AgentSessionID, conv.TranscriptPath); err != nil {
+		return err
+	} else if adopted {
+		agent.Log("warn", "v2: the tab had lost its agent's session; taken from the chat's record", agent.F{K: "session", V: conv.Session})
+		if m := c.manager(); m != nil {
+			m.AdoptSession(tab, conv.AgentSessionID)
+		}
+	}
 	// The apps on in the chat come back with it: the tab's launch is what the resume reads (internal/apps).
 	if err := c.store.SetTabLaunchApps(conv.Session, conv.Apps); err != nil {
 		return err
