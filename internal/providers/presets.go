@@ -59,6 +59,9 @@ type Preset struct {
 	// KeyRef names a secret of the safe the key is taken from (a profile of the profiles file, ProfileFile). It is a
 	// name and never the value; Store.Secrets turns it into the key when the key is needed.
 	KeyRef string
+	// Home: the profile is another sign-in of the Codex CLI (SetCodexLogins): the CODEX_HOME a chat on it runs with.
+	// It takes no key; it is ready when that home is signed in.
+	Home string
 }
 
 const million = 1 << 20
