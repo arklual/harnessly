@@ -10,12 +10,11 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strings"
-	"time"
 	"unicode/utf8"
 
+	"github.com/ly-solutions/harnessly/internal/blobserve"
 	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/hub/auth"
 	"github.com/ly-solutions/harnessly/internal/hub/history"
@@ -234,46 +233,23 @@ func (s *Service) sendBlob(w http.ResponseWriter, r *http.Request, u Uploads, m 
 		httpx.WriteError(w, r, httpx.ErrNotFound)
 		return
 	}
-	rc, err := u.OpenBlob(r.Context(), m.SpaceID, collection, sha)
-	if errors.Is(err, os.ErrNotExist) {
-		httpx.WriteError(w, r, httpx.ErrNotFound)
-		return
-	}
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	defer rc.Close()
 	kind, _, _ = mime.ParseMediaType(kind)
-	h := w.Header()
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox")
-	h.Set("Cache-Control", "private, max-age=31536000, immutable")
-	h.Set("ETag", `"`+sha+`"`)
-	disposition := "attachment"
+	// Only the types a page shows as they are go inline; anything else is a download, so nothing put here runs on the
+	// hub's origin.
+	policy := blobserve.Policy{Disposition: "attachment", Name: clip(strings.TrimSpace(name), 255), Cache: blobserve.Immutable,
+		CSP: "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox"}
 	if inlineTypes[kind] {
-		h.Set("Content-Type", kind)
-		disposition = "inline"
-	} else {
-		h.Set("Content-Type", "application/octet-stream")
+		policy.Type, policy.Disposition = kind, "inline"
 	}
-	if name = strings.TrimSpace(name); name != "" {
-		h.Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": clip(name, 255)}))
-	} else {
-		h.Set("Content-Disposition", disposition)
+	err := blobserve.Serve(w, r, blobserve.Blob{Sha: sha, Open: func(ctx context.Context) (io.ReadCloser, error) {
+		return u.OpenBlob(ctx, m.SpaceID, collection, sha)
+	}}, policy)
+	switch {
+	case errors.Is(err, blobserve.ErrNotFound):
+		httpx.WriteError(w, r, httpx.ErrNotFound)
+	case err != nil:
+		s.fail(w, r, err)
 	}
-	if match := r.Header.Get("If-None-Match"); match == `"`+sha+`"` {
-		w.WriteHeader(http.StatusNotModified)
-		return
-	}
-	if r.Method == http.MethodHead {
-		return
-	}
-	if f, ok := rc.(io.ReadSeeker); ok {
-		http.ServeContent(w, r, "", time.Time{}, f)
-		return
-	}
-	_, _ = io.Copy(w, rc)
 }
 
 func clip(v string, n int) string {
