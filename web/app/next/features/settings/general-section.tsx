@@ -1,6 +1,7 @@
 // «General»: the window, how the field sends, the work of the machine, and the account. The look (theme, palette, text
 // size) is «Оформление» (appearance-section.tsx); the Enter key is the person's setting and follows them to every
 // device.
+import { markOf, type TChangedMarks } from '@/next/features/settings/changed-mark';
 import { LANGUAGE_NAMES, parseLanguage, type TLanguage } from '@/platform/languages';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Group, LinkRow, MenuRow, SegRow, SwitchRow } from '@/next/features/settings/rows';
@@ -76,6 +77,8 @@ export interface IGeneralSectionProps {
     canSignOut: boolean;
   };
   /** When the runtime stops a terminal that stands idle; null when the machine cannot, so the row is not there. */
+  /** The rows an agent has just changed, by the setting's catalog key. */
+  marks: TChangedMarks;
   idleStop: IdleStop | null;
   /** Whether a chat held on its usage limit goes on by itself at the reset; null when the runtime has no such switch. */
   limitContinue: OnOff | null;
@@ -144,6 +147,7 @@ const GeneralSection = ({
   languages,
   onLanguage,
   account,
+  marks,
   idleStop,
   limitContinue,
   restartContinue,
@@ -225,6 +229,7 @@ const GeneralSection = ({
             label: t(`next.settings.general.idleStop.${value}`),
           }))}
           busy={busy.has('idleStop')}
+          mark={markOf(marks, 'runtime.idleStop')}
           onPick={onIdleStop}
         />
       )}
@@ -234,6 +239,7 @@ const GeneralSection = ({
           hint={t('next.settings.general.limitContinue.hint')}
           on={limitContinue === 'on'}
           busy={busy.has('limitContinue')}
+          mark={markOf(marks, 'runtime.limitContinue')}
           onChange={onLimitContinue}
         />
       )}
@@ -243,6 +249,7 @@ const GeneralSection = ({
           hint={t('next.settings.general.restartContinue.hint')}
           on={restartContinue === 'on'}
           busy={busy.has('restartContinue')}
+          mark={markOf(marks, 'runtime.restartContinue')}
           onChange={onRestartContinue}
         />
       )}
@@ -276,6 +283,7 @@ const GeneralSection = ({
           value={delegation.maxChildren}
           choices={DELEGATION_MAX_CHILDREN.map((value) => ({ value, label: String(value) }))}
           busy={busy.has('delegation')}
+          mark={markOf(marks, 'runtime.delegation.maxChildren')}
           onPick={(maxChildren) => onDelegation({ ...delegation, maxChildren })}
         />
         <SwitchRow
@@ -283,6 +291,7 @@ const GeneralSection = ({
           hint={t('next.settings.delegation.anyChatHint')}
           on={delegation.anyChat}
           busy={busy.has('delegation')}
+          mark={markOf(marks, 'runtime.delegation.anyChat')}
           onChange={(anyChat) => onDelegation({ ...delegation, anyChat })}
         />
       </Group>

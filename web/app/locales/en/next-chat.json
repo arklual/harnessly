@@ -533,7 +533,7 @@
   "next.composer.placeholderLimited": "Will send when the limit resets {at}",
   "next.composer.placeholderLimitedUnknown": "Will send when the limit resets",
   "next.dockBar.keyGone": "The {vendor} key was removed — add it in Models and keys or continue in another model",
-  "next.dockBar.keyOpen": "Models and keys",
+  "next.dockBar.keyOpen": "Providers",
   "next.outputs.kind.delivery": "File",
   "next.delivered.save": "Download",
   "next.dockBar.off": "{machine} is not available yet",
