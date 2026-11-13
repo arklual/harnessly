@@ -8,6 +8,7 @@
 package wire
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 	"time"
@@ -194,6 +195,10 @@ type Conversation struct {
 	// Apps are the ids of the installed apps turned on in this chat (internal/apps): the agent of the chat gets their
 	// profiles. Absent when none is on.
 	Apps []string `json:"apps,omitempty"`
+	// View is how the person left this chat's window — the full screen it was on, where the chat stood by it, the right
+	// pane and the place in the feed (web/app/next/stores/chat-view.ts): a JSON object the page writes whole and reads
+	// back on any device. The runtime keeps it as it is; absent when none was kept.
+	View json.RawMessage `json:"view,omitempty"`
 	// PendingModel is a change of model or effort the person asked for that the agent has not taken yet: the runtime
 	// holds it and applies it at the first moment the agent can (see PendingModel). Absent when none waits.
 	PendingModel *PendingModel `json:"pendingModel,omitempty"`
@@ -1894,6 +1899,14 @@ type ConversationTestCmd struct {
 	Test bool   `json:"test"`
 }
 
+// ConversationViewCmd keeps how the person left a conversation's window (see Conversation.View): the whole object, the
+// last write wins. An empty object clears it.
+type ConversationViewCmd struct {
+	OpID string          `json:"opId"`
+	ID   string          `json:"id"`
+	View json.RawMessage `json:"view"`
+}
+
 // ConversationAppsCmd sets the apps turned on in a conversation: the whole list, in the order the person turned them
 // on. An empty list turns them all off.
 type ConversationAppsCmd struct {
@@ -2117,6 +2130,7 @@ func (ConversationRenameCmd) Op() Op    { return OpConversationRename }
 func (ConversationPinCmd) Op() Op       { return OpConversationPin }
 func (ConversationAppsCmd) Op() Op      { return OpConversationApps }
 func (ConversationTestCmd) Op() Op      { return OpConversationTest }
+func (ConversationViewCmd) Op() Op      { return OpConversationView }
 func (ConversationRetitleCmd) Op() Op   { return OpConversationRetitle }
 func (ConversationSummarizeCmd) Op() Op { return OpConversationSummarize }
 func (ConversationMoveCmd) Op() Op      { return OpConversationMove }
@@ -2157,6 +2171,7 @@ func (c ConversationRenameCmd) OpKey() string    { return c.OpID }
 func (c ConversationPinCmd) OpKey() string       { return c.OpID }
 func (c ConversationAppsCmd) OpKey() string      { return c.OpID }
 func (c ConversationTestCmd) OpKey() string      { return c.OpID }
+func (c ConversationViewCmd) OpKey() string      { return c.OpID }
 func (c ConversationRetitleCmd) OpKey() string   { return c.OpID }
 func (c ConversationSummarizeCmd) OpKey() string { return c.OpID }
 func (c ConversationMoveCmd) OpKey() string      { return c.OpID }
@@ -2243,6 +2258,8 @@ const (
 	// GET/PUT /api/v2/runtime-settings say after how long.
 	FeatureTerminalStop Feature = "terminal-stop"
 	FeatureAppsHub      Feature = "apps-hub"
+	// FeatureChatView: conversation.view keeps how the person left a chat's window (Conversation.View), for any device.
+	FeatureChatView Feature = "chat-view"
 	// FeatureRewind: rewind and rewind.undo go on from before one of the person's messages, GET .../rewind?entryId=
 	// says what that would do and GET .../rewinds/{n}/turns shows what a rewind left behind.
 	FeatureRewind Feature = "rewind"
@@ -2266,7 +2283,7 @@ const (
 )
 
 // Features is every Feature, in the schema's order.
-var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop, FeatureRewind, FeatureFork, FeatureHandoff, FeatureAutoContinue, FeatureMade, FeatureAgentBrowser, FeatureSnapshotAfter}
+var Features = []Feature{FeatureQueue, FeatureSteer, FeatureQuestions, FeaturePermissions, FeatureBackground, FeatureModel, FeatureVoice, FeatureFiles, FeatureCheckpoints, FeatureDesignly, FeatureSearch, FeatureVault, FeaturePush, FeatureTerminal, FeatureMachine, FeatureApps, FeatureSettings, FeatureDrafts, FeatureQueueMove, FeatureAppsHub, FeatureTerminalStop, FeatureRewind, FeatureFork, FeatureHandoff, FeatureAutoContinue, FeatureMade, FeatureAgentBrowser, FeatureSnapshotAfter, FeatureChatView}
 
 // Reach is whether the cluster hears a machine; standalone it is always online.
 type Reach string
@@ -2889,6 +2906,7 @@ const (
 	OpConversationPin       Op = "conversation.pin"
 	OpConversationApps      Op = "conversation.apps"
 	OpConversationTest      Op = "conversation.test"
+	OpConversationView      Op = "conversation.view"
 	OpConversationRetitle   Op = "conversation.retitle"
 	OpConversationSummarize Op = "conversation.summarize"
 	OpConversationMove      Op = "conversation.move"
@@ -2917,7 +2935,7 @@ const (
 )
 
 // Ops is every Op, in the schema's order.
-var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationApps, OpConversationTest, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpProjectUpdate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpConversationRetitle, OpConversationSummarize, OpDraftSet, OpQueueMove, OpTerminalStop, OpRewind, OpRewindUndo, OpConversationFork, OpConversationHandoff, OpConversationMerge, OpLimit}
+var Ops = []Op{OpSend, OpCancel, OpRetry, OpPromote, OpAnswer, OpDecide, OpInterrupt, OpQueueResume, OpSeen, OpConversationCreate, OpConversationRename, OpConversationPin, OpConversationApps, OpConversationTest, OpConversationView, OpConversationMove, OpConversationDelete, OpConversationRestore, OpConversationResume, OpModel, OpBgStop, OpProjectCreate, OpProjectUpdate, OpFavGroupCreate, OpFavGroupRename, OpFavGroupDelete, OpFavGroupMove, OpFavPlace, OpGoal, OpConversationRetitle, OpConversationSummarize, OpDraftSet, OpQueueMove, OpTerminalStop, OpRewind, OpRewindUndo, OpConversationFork, OpConversationHandoff, OpConversationMerge, OpLimit}
 
 // PromoteTo is where promote moves a queued message.
 type PromoteTo string
