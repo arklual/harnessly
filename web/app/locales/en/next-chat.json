@@ -564,6 +564,8 @@
   "next.feedMenu.copyAnswer": "Copy answer",
   "next.feedMenu.copyChatLink": "Copy link to chat",
   "next.feedMenu.pane": "Right pane",
+  "next.feedMenu.reloadChat": "Reload chat",
+  "next.feedMenu.reloadPage": "Reload page",
   "next.mrDone.title": "This chat's merge requests",
   "next.mrDone.one": "A merge request is ready to look at",
   "next.mrDone.many": "Merge requests ready to look at: {n}",

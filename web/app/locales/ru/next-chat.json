@@ -578,6 +578,8 @@
   "next.feedMenu.copyAnswer": "Скопировать ответ",
   "next.feedMenu.copyChatLink": "Скопировать ссылку на чат",
   "next.feedMenu.pane": "Правая панель",
+  "next.feedMenu.reloadChat": "Перезагрузить чат",
+  "next.feedMenu.reloadPage": "Перезагрузить страницу",
   "next.mrDone.title": "MR этого чата",
   "next.mrDone.one": "Готов MR — посмотрите",
   "next.mrDone.many": "Готово MR: {n} — посмотрите",
