@@ -632,6 +632,27 @@ vault-compat:
     - for _ in $(seq 60); do curl -sf "$VAULTKV_TEST_ADDR/v1/sys/health" >/dev/null && break; sleep 1; done
     - go test -count=1 -run Real -v ./internal/secrets/vaultkv
 
+# The native app (native/, Rust + Tauri 2, HRN-1282): its tests on Linux with WebKitGTK. Only for a change of it; the
+# installers for macOS, Windows and Linux are built by the public GitHub workflow native.yml (no macOS runner here).
+native-test:
+  stage: verify
+  image: docker.io/rust:1.98-bookworm
+  interruptible: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes: [native/**/*, .gitlab-ci.yml]
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes: [native/**/*]
+  variables:
+    CARGO_HOME: $CI_PROJECT_DIR/.cargo-home
+    CARGO_TARGET_DIR: $CI_PROJECT_DIR/native/target
+  cache:
+    key: native-cargo
+    paths: [.cargo-home/registry/cache, .cargo-home/registry/index]
+  script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev libsoup-3.0-dev librsvg2-dev >/dev/null
+    - cd native && cargo test --locked
+
 # The same linter and version as the public GitHub CI (.github/workflows/lint.yml), so its main stays green.
 golangci:
   rules:
