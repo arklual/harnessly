@@ -27,9 +27,11 @@ import {
   isPublicAddress,
   keptLibrary,
   slotBoardHref,
+  storeBoardHref,
   type IDesign,
   type IDesignLibrary,
 } from '@/next/features/designly/api';
+import { STORE_AT, useStoreHead } from '@/next/features/designly/use-store-head';
 import { openPreview, slotNonce } from '@/next/core/net/preview';
 import { LIBRARY_PAGE_SLOT, LIBRARY_PANE_SLOT, slotLeases } from '@/next/features/pane/slot-lease';
 import type { IStageOptions } from '@/next/bindings/site-stage';
@@ -468,6 +470,19 @@ const DesignlySiteBody = ({
   // opened from a chat edits as that chat last had it (design-mode).
   const editing = pane !== undefined || (asked && mayEdit) || onMode === undefined;
   const viewing = !editing;
+  // HRN-1262. Looking at a design reads it from the hub's store: no slot, nothing asked of the machine for the boards.
+  // A project the store has not got (or a hub that does not answer in time) opens from the machine as before, and the
+  // machine's sync puts it into the store meanwhile: the store's revision, once it comes, takes over the frames.
+  const storeAt = useStoreHead(machine, id, viewing);
+  const storeRev = viewing && storeAt.k === STORE_AT.at ? storeAt.rev : null;
+  const needSlot = !viewing || storeAt.k === STORE_AT.none;
+  /** A board's address in the store at the revision on screen: a newer revision loads the frames again. A video's
+   *  scene asks for the scene's runtime (design/public.go GuestSceneParam), as the machine gives it. */
+  const sceneParam = project?.design.kind === 'video' ? '&scene=1' : '';
+  const storeSrc = (page: string | null) =>
+    storeRev === null || page === null ? null : `${storeBoardHref(machine, id, page)}?rev=${storeRev}${sceneParam}`;
+  const boardSrc = storeRev === null ? src : storeSrc(path);
+  const boardPlainSrc = storeRev === null ? plainSrc : boardSrc;
   // The apps on in this document (their panels, selection menu, marks on the boards, the gate before a share). The
   // chat they send tasks to is the one the pane sits beside, or the one the person came from.
   // The design's own chat, when it has no pane or chat it was opened from, is the column's.
@@ -530,15 +545,21 @@ const DesignlySiteBody = ({
 
   // The slot opens for the page on screen at the time; the pages after it reuse it (see the effect on the path).
   const pathRef = useRef(path);
+  const slotRef = useRef(slot);
+  useEffect(() => {
+    slotRef.current = slot;
+  }, [slot]);
   const hasPath = path !== null;
   useEffect(() => {
     pathRef.current = path;
   }, [path]);
   useEffect(() => {
     const first = pathRef.current;
-    if (port === null || first === null) return;
-    let live = true;
+    if (port === null || first === null || !needSlot) return;
     const key = `${port}|${reloadKey}|${reopen}`;
+    // Back from the store's view to editing: the slot opened for this key before is still the page's.
+    if (slotRef.current?.key === key && slotRef.current.error === null) return;
+    let live = true;
     openPreview(machine, { kind: 'port', port }, pageSlot, ENTER_PATH).then(
       (slotOpened) => {
         if (!live) return;
@@ -567,7 +588,7 @@ const DesignlySiteBody = ({
     };
     // The path is read once through the ref: a page switch inside an open slot must not open another. A project that
     // had no page yet (a deck whose agent is still making it) opens the slot when its first page comes.
-  }, [machine, port, id, reloadKey, reopen, pageSlot, hasPath]);
+  }, [machine, port, id, reloadKey, reopen, pageSlot, hasPath, needSlot]);
 
   /**
    * Called where the page on screen may change, with the page it will be (nothing changes when it is the same one).
@@ -882,8 +903,8 @@ const DesignlySiteBody = ({
       pages={project ? pagesOf(project.design) : []}
       tabs={tabs}
       tab={current?.id ?? ''}
-      src={src}
-      plainSrc={plainSrc}
+      src={boardSrc}
+      plainSrc={boardPlainSrc}
       phoneUrl={isPublicAddress(shareUrl) ? shareUrl : null}
       error={slotError}
       reloadKey={reloadKey}
@@ -954,9 +975,11 @@ const DesignlySiteBody = ({
       boards: project.design.boards.map((b) => ({ path: b.path, title: b.title || b.path })),
       path,
       onGo: navigate,
-      src,
-      frameSrc: (page: string) =>
-        mayShow && opened.origin !== null ? slotBoardHref(opened.origin, id, page) : null,
+      src: boardSrc,
+      frameSrc: (page: string) => {
+        if (storeRev !== null) return storeSrc(page);
+        return mayShow && opened.origin !== null ? slotBoardHref(opened.origin, id, page) : null;
+      },
       slotError,
       onReload: () => setReloadKey((n) => n + 1),
       stage: viewing ? undefined : stage,

@@ -13,6 +13,12 @@ const OPAQUE = 'null';
 const PATH_SLOT = /\/__pv\/[^/]+\//;
 
 /**
+ * A board read from the hub's store (storeBoardHref, HRN-1262): `<…>/design/store/<project>/f/<board>` on this page's
+ * origin, served under a CSP sandbox like a guest's, so it is opaque too.
+ */
+const STORE_BOARD = /\/design\/store\/[^/]+\/f\//;
+
+/**
  * Where a message to the board in a frame showing `src` goes, and the origin its answers are checked against (through
  * fromFrame): the frame's own origin, or GUEST_ORIGIN for a board on an opaque origin (a slot by path). null for an
  * address that is none.
@@ -20,7 +26,9 @@ const PATH_SLOT = /\/__pv\/[^/]+\//;
 export const frameOrigin = (src: string): string | null => {
   try {
     const url = new URL(src, window.location.href);
-    return PATH_SLOT.test(url.pathname) ? GUEST_ORIGIN : url.origin;
+    if (PATH_SLOT.test(url.pathname)) return GUEST_ORIGIN;
+    if (url.origin === window.location.origin && STORE_BOARD.test(url.pathname)) return GUEST_ORIGIN;
+    return url.origin;
   } catch {
     return null;
   }

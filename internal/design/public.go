@@ -492,6 +492,14 @@ func (a *API) servePublic(w http.ResponseWriter, r *http.Request, project string
 			serveLibScript(w, r, a.L.clientScript(), "", "private, max-age=300", head)
 			return
 		}
+		if len(segments) == 2 && segments[1] == guestVideoRuntime {
+			serveLibScript(w, r, guestSceneRuntime(a.L.text("video-runtime.js")), "", "private, max-age=300", head)
+			return
+		}
+		if len(segments) >= 3 && segments[1] == guestMotionDir {
+			a.L.serveMotionKit(w, r, motionKitPrefix+strings.Join(segments[2:], "/"), head)
+			return
+		}
 		publicText(w, 404, "Not found")
 		return
 	case PublicRevDir:
@@ -598,7 +606,12 @@ func (a *API) servePublic(w http.ResponseWriter, r *http.Request, project string
 		}
 		prefix := strings.Repeat("../", len(segments)-1)
 		versioned := withAssetVersionsOf(jscompat.DecodeUTF8(src), filepath.Dir(file), root, lib.engineSwap(project), lib.kitMissing(project, root), nil)
-		body := []byte(withGuestClient(versioned, project, prefix+PublicGuestDir+"/client.js", prefix+PublicVendorDir+"/"))
+		versioned = withGuestMotion(versioned, prefix+PublicGuestDir+"/"+guestMotionDir+"/")
+		scene := ""
+		if lib.IsVideo(project) && r.URL.Query().Get(GuestSceneParam) == "1" {
+			scene = prefix + PublicGuestDir + "/" + guestVideoRuntime
+		}
+		body := []byte(withGuestClient(versioned, project, prefix+PublicGuestDir+"/client.js", prefix+PublicVendorDir+"/", scene))
 		if len(body) > PublicFileLimit {
 			publicText(w, 404, "Not found")
 			return
@@ -622,10 +635,40 @@ func (a *API) servePublic(w http.ResponseWriter, r *http.Request, project string
 	}
 }
 
+// HRN-1262. A video's scene read from the store plays in the owner's player as it does from the machine: with the
+// scene's runtime (video-runtime.js, after the board script), asked for by GuestSceneParam=1 on the board's address —
+// a guest's link to the same scenes shows them as still slides and never asks for it. The motion kit the scenes load
+// from /__lib/motion/ (the machine's own path) is served beside the board script and the boards are pointed at it.
+const (
+	GuestSceneParam   = "scene"
+	guestVideoRuntime = "video-runtime.js"
+	guestMotionDir    = "motion"
+)
+
+// withGuestMotion points a board's /__lib/motion/ addresses (in quotes, as a board and the kit write them) at dir.
+func withGuestMotion(source, dir string) string {
+	for _, q := range []string{`"`, `'`, "`", "("} {
+		source = strings.ReplaceAll(source, q+motionKitPrefix, q+dir)
+	}
+	return source
+}
+
+// guestSceneRuntime is video-runtime.js for a scene off the machine: its fonts come from beside the script, and the
+// board script it tells apart by its address is the guest one.
+func guestSceneRuntime(src string) string {
+	src = strings.Replace(src, `link.href = '/__lib/motion/fonts.css';`,
+		`link.href = new URL('`+guestMotionDir+`/fonts.css', document.currentScript ? document.currentScript.src : location.href).href;`, 1)
+	return strings.Replace(src, `var LIB = '/__lib/client.js';`, `var LIB = '/`+PublicGuestDir+`/client.js';`, 1)
+}
+
 // withGuestClient puts the board script in guest mode at the head of a board; src is relative to the board, so it
 // resolves under whatever address the board is served at.
-func withGuestClient(source, project, src, vendor string) string {
+// A scene's runtime (scene, "" for none) goes after it, as the machine puts it.
+func withGuestClient(source, project, src, vendor, scene string) string {
 	tag := `<script data-artifact="` + project + `" data-guest="1" src="` + src + `"></script>` + resourcesScriptAt(vendor)
+	if scene != "" {
+		tag += `<script src="` + scene + `"></script>`
+	}
 	if m := headTag.FindString(source); m != "" {
 		return strings.Replace(source, m, m+tag, 1)
 	}
