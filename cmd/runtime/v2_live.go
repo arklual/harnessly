@@ -553,6 +553,10 @@ func (v *v2Live) importTabs() int {
 			}
 		}
 	}
+	fresh = slices.DeleteFunc(fresh, func(t convo.ImportTab) bool { return v.nothingToTakeOver(t, queues) })
+	if len(fresh) == 0 {
+		return 0
+	}
 	n := v.rt.Import(fresh, queues)
 	v.importProjects()
 	if svc != nil {
@@ -563,6 +567,18 @@ func (v *v2Live) importTabs() int {
 		}
 	}
 	return n
+}
+
+// nothingToTakeOver: the tab is an agent tab left behind with nothing in it, no agent session, no transcript, no
+// queued message and no tmux session either. A chat made of it would be empty, and its launch would make a new tab,
+// which the next start of the runtime found left behind in its turn: each update of the machine added a score of empty
+// «Claude Code» chats (13.11).
+func (v *v2Live) nothingToTakeOver(t convo.ImportTab, queues map[string][]outbox.LegacyItem) bool {
+	if t.AgentSessionID != "" || t.TranscriptPath != "" || len(queues[t.ID]) > 0 {
+		return false
+	}
+	tm := v.c.cfg.Tmux
+	return t.Session == "" || tm != nil && !tm.HasSession(t.Session)
 }
 
 // importProjects puts the conversations Legacy's organizer has in a project into that project, once each.
@@ -881,7 +897,35 @@ func (l *v2Launcher) start(req convo.LaunchRequest, chosen *agents.Launch, promp
 		return
 	}
 	rt.LaunchStep(req.ID, wire.StepPrompt)
+	prev, _ := rt.Record(req.ID)
 	_ = rt.Attach(req.ID, found.Tab.SessionName, "", "")
+	if prev.Session != "" && prev.Session != found.Tab.SessionName {
+		l.dropLeftTab(req.ID, prev.Session)
+	}
+}
+
+// dropLeftTab takes out of the layout the tab a chat left for the new one its relaunch made, once its tmux session is
+// gone: no chat holds it any more, and the next start of the runtime took it for a chat of its own (13.11). A tab whose
+// session still runs is left alone: its agent may be at work.
+func (l *v2Launcher) dropLeftTab(conv, session string) {
+	c := l.v.c
+	if c.cfg.Tmux == nil || c.cfg.Tmux.HasSession(session) {
+		return
+	}
+	if owner := l.v.rt.ConvOfSession(session); owner != "" && owner != conv {
+		return
+	}
+	ws, pane, tab, ok := c.cfg.Tmux.ParseSessionName(session)
+	if !ok {
+		return
+	}
+	if err := c.store.RemoveTab(ws, pane, tab); err != nil {
+		return
+	}
+	if m := c.manager(); m != nil {
+		m.RemoveTab(tab)
+	}
+	agent.Log("info", "v2: the tab a relaunched chat left is taken out of the layout", agent.F{K: "session", V: session})
 }
 
 // defaultPermission is the permission mode of a Claude chat that names none: bypass when the runtime's

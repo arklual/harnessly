@@ -414,3 +414,30 @@ func TestLaunchCutWithTmuxLaunchesAgain(t *testing.T) {
 		}
 	}
 }
+
+// An empty chat whose tmux is gone for good is not launched again by itself: each launch made another tab, which the
+// next start of the runtime took for a chat of its own (13.11, a score of empty chats per machine update). Its first
+// message launches it.
+func TestEmptyChatCutWithTmuxWaitsForItsFirstMessage(t *testing.T) {
+	r := newRig(t)
+	r.id = r.made(r.do(wire.ConversationCreateCmd{OpID: "c1", Cwd: "/w", Provider: wire.ProviderClaude}))
+	if err := r.rt.Attach(r.id, "s1", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	launched := len(r.launcher.launched)
+	r.tick(time.Second)
+	r.sessionGone()
+	for range 40 {
+		r.tick(15 * time.Second)
+	}
+	if n := len(r.launcher.launched); n != launched {
+		t.Fatalf("an empty chat launched again by itself: %d launches, state %+v", n, r.state())
+	}
+	r.send("m1", "hello", wire.ModeQueue)
+	if n := len(r.launcher.launched); n != launched+1 {
+		t.Fatalf("the first message did not launch the chat: %d launches, state %+v", n, r.state())
+	}
+	if got := r.launcher.launched[len(r.launcher.launched)-1].First; got != "hello" {
+		t.Fatalf("launched with %q, want the first message", got)
+	}
+}

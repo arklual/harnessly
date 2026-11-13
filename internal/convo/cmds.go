@@ -312,7 +312,9 @@ func (c *conv) send(m wire.SendCmd, now time.Time) wire.CmdResult {
 				c.change(rc, now)
 			}
 		}
-		c.freshLaunch(now)
+		if !c.relaunchEmpty(now) {
+			c.freshLaunch(now)
+		}
 		c.pump(now)
 	}
 	if c.lostTmux() {
