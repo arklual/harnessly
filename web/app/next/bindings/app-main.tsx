@@ -16,7 +16,7 @@ import AppInspector from '@/next/features/app-views/inspector';
 import { onOpenAppTab } from '@/next/features/app-views/open';
 import { keptFrames } from '@/next/features/app-views/kept-frames';
 import { parseAppTarget } from '@/next/features/app-views/target';
-import type { IAppMenuItem } from '@/next/features/app-main/app-main';
+import type { IAppMenuItem } from '@/next/features/app-main/app-menu';
 import AppStage, { appStageDesign } from '@/next/features/app-main/app-stage';
 import type { TChatOpeners } from '@/next/bindings/chat-view';
 import { startFolder } from '@/next/bindings/home-composer';
@@ -213,10 +213,8 @@ const AppStagePage = ({
   return (
     <>
       <AppStage
-        title={app.name}
-        icon={app.icon || 'layout-grid'}
-        object={object ? { title: object } : null}
-        onHome={() => go(null)}
+        title={object ?? t('next.appmain.home')}
+        onBack={object ? () => go(null) : undefined}
         stage={stage}
         menu={menu}
         onShare={share}

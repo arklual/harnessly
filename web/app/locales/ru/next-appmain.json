@@ -192,5 +192,8 @@
   "next.appdown.boards": "Доски сейчас не открываются",
   "next.appdown.docText": "Текст никуда не делся. Попробуйте ещё раз через минуту.",
   "next.appdown.boardText": "Рисунок никуда не делся. Попробуйте ещё раз через минуту.",
-  "next.appdown.homeText": "Всё на месте. Попробуйте ещё раз через минуту."
+  "next.appdown.homeText": "Всё на месте. Попробуйте ещё раз через минуту.",
+  "next.appmain.back": "Назад",
+  "next.appmain.home": "Главная",
+  "next.appmain.collapse": "Свернуть"
 }

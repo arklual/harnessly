@@ -27,6 +27,7 @@ const SECTION_MARK: Readonly<Record<SettingsSection, { icon: string } | { agent:
   connections: { icon: 'plug' },
   design: { icon: 'pen-tool' },
   extensions: { icon: 'blocks' },
+  plugins: { icon: 'blocks' },
   beta: { icon: 'sparkles' },
 };
 
@@ -34,7 +35,7 @@ const SECTION_MARK: Readonly<Record<SettingsSection, { icon: string } | { agent:
 const NAV_GROUPS = [
   { id: 'app', sections: ['general', 'appearance', 'keys', 'notifications', 'voice', 'takes'] },
   { id: 'agents', sections: ['accounts', 'claude', 'codex', 'skills', 'safe', 'browser'] },
-  { id: 'machine', sections: ['machines', 'apps', 'connections', 'design', 'extensions', 'beta'] },
+  { id: 'machine', sections: ['machines', 'apps', 'connections', 'design', 'extensions', 'plugins', 'beta'] },
 ] as const satisfies readonly { id: string; sections: readonly SettingsSection[] }[];
 
 interface ISettingsShellProps {

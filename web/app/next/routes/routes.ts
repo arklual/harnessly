@@ -45,6 +45,7 @@ export const SETTINGS_SECTIONS = [
   'connections',
   'design',
   'extensions',
+  'plugins',
   'beta',
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];

@@ -37,6 +37,7 @@ export const FEATURES = [
   'made',
   'agent-browser',
   'snapshot-after',
+  'chat-view',
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 export const REACHES = ['online', 'unreachable', 'unknown'] as const;
@@ -334,6 +335,7 @@ export const OPS = [
   'conversation.pin',
   'conversation.apps',
   'conversation.test',
+  'conversation.view',
   'conversation.move',
   'conversation.delete',
   'conversation.restore',
@@ -1355,6 +1357,7 @@ export interface Conversation {
   goal?: Goal; // the agent's /goal; absent when it has none
   launch?: Launch; // set on a chat started with others by one prompt on several models
   apps?: string[]; // the installed apps turned on in this chat; absent when none is on
+  view?: Record<string, unknown>; // how the person left this chat's window (stores/chat-view.ts); absent when none was kept
   recap?: Recap; // Claude's latest recap; absent when it has none
   bgAgents?: number; // background work it waits for, all kinds together (subagents, commands, monitors, a wakeup); absent when none — the chat is at work, not done
   bgWait?: BgWait; // what bgAgents is made of; absent when it waits for nothing
@@ -2012,6 +2015,7 @@ export interface CommandBodies {
   'conversation.pin': OpBody & { id: ConvId; pinned: boolean };
   'conversation.apps': OpBody & { id: ConvId; apps: string[] };
   'conversation.test': OpBody & { id: ConvId; test: boolean };
+  'conversation.view': OpBody & { id: ConvId; view: Record<string, unknown> };
   'conversation.move': OpBody & { id: ConvId; projectId: string | null };
   'conversation.delete': OpBody & { id: ConvId; force?: boolean };
   'conversation.restore': OpBody & { id: ConvId };
@@ -2926,6 +2930,7 @@ const conversation: Decoder<Conversation> = object(
     goal,
     launch,
     apps: array(id),
+    view: record,
     recap,
     pendingModel,
     modelLog: array(modelSwitch),
@@ -3413,6 +3418,7 @@ const commandBodies: { [K in Op]: Decoder<CommandBodies[K]> } = {
   'conversation.pin': object({ opId: id, id: convId, pinned: bool }),
   'conversation.apps': object({ opId: id, id: convId, apps: array(id) }),
   'conversation.test': object({ opId: id, id: convId, test: bool }),
+  'conversation.view': object({ opId: id, id: convId, view: record }),
   'conversation.move': object({ opId: id, id: convId, projectId: nullable(id) }),
   'conversation.delete': object({ opId: id, id: convId }, { force: bool }),
   'conversation.restore': object({ opId: id, id: convId }),

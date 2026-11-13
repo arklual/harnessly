@@ -582,5 +582,5 @@
   "next.mrDone.one": "A merge request is ready to look at",
   "next.mrDone.many": "Merge requests ready to look at: {n}",
   "next.mrDone.review": "Review",
-  "next.mrDone.full": "Open in Code review"
+  "next.mrDone.aside": "Open aside, in the right pane"
 }

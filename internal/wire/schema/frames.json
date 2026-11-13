@@ -15,7 +15,7 @@
       "enum": [
         "queue", "steer", "questions", "permissions", "background", "model", "voice", "files", "checkpoints",
         "designly", "search", "vault", "push", "terminal", "machine", "apps", "settings", "drafts", "queue-move", "apps-hub", "terminal-stop", "rewind", "fork", "handoff",
-        "auto-continue", "made", "agent-browser", "snapshot-after"
+        "auto-continue", "made", "agent-browser", "snapshot-after", "chat-view"
       ]
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
@@ -295,7 +295,7 @@
     "Op": {
       "enum": [
         "send", "cancel", "retry", "promote", "answer", "decide", "interrupt", "queue.resume", "seen",
-        "conversation.create", "conversation.rename", "conversation.pin", "conversation.apps", "conversation.test", "conversation.move",
+        "conversation.create", "conversation.rename", "conversation.pin", "conversation.apps", "conversation.test", "conversation.view", "conversation.move",
         "conversation.delete", "conversation.restore", "conversation.resume", "model", "bg.stop",
         "project.create", "project.update", "favorites.group.create", "favorites.group.rename", "favorites.group.delete",
         "favorites.group.move", "favorites.place", "goal", "conversation.retitle", "conversation.summarize", "draft.set", "queue.move", "terminal.stop", "rewind", "rewind.undo",
@@ -1600,6 +1600,7 @@
         "goal": {"$ref": "#/$defs/Goal"},
         "launch": {"$ref": "#/$defs/Launch"},
         "apps": {"type": "array", "items": {"type": "string", "minLength": 1}, "maxItems": 8},
+        "view": {"type": "object"},
         "recap": {"$ref": "#/$defs/Recap"},
         "pendingModel": {"$ref": "#/$defs/PendingModel"},
         "modelLog": {"type": "array", "maxItems": 20, "items": {"$ref": "#/$defs/ModelSwitch"}},
@@ -2946,6 +2947,16 @@
         "apps": {"type": "array", "items": {"type": "string", "minLength": 1}, "maxItems": 8}
       }
     },
+    "Cmd_conversation_view": {
+      "type": "object",
+      "required": ["opId", "id", "view"],
+      "additionalProperties": false,
+      "properties": {
+        "opId": {"type": "string", "minLength": 1},
+        "id": {"$ref": "#/$defs/ConvId"},
+        "view": {"type": "object"}
+      }
+    },
     "Cmd_conversation_test": {
       "type": "object",
       "required": ["opId", "id", "test"],
@@ -3325,6 +3336,12 @@
           "type": "object",
           "required": ["op", "body"],
           "additionalProperties": false,
+          "properties": {"op": {"const": "conversation.view"}, "body": {"$ref": "#/$defs/Cmd_conversation_view"}}
+        },
+        {
+          "type": "object",
+          "required": ["op", "body"],
+          "additionalProperties": false,
           "properties": {"op": {"const": "conversation.move"}, "body": {"$ref": "#/$defs/Cmd_conversation_move"}}
         },
         {
@@ -3634,6 +3651,16 @@
           "properties": {
             "op": {"const": "conversation.test"},
             "body": {"$ref": "#/$defs/Cmd_conversation_test"},
+            "result": {"$ref": "#/$defs/CmdResult"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["op", "body", "result"],
+          "additionalProperties": false,
+          "properties": {
+            "op": {"const": "conversation.view"},
+            "body": {"$ref": "#/$defs/Cmd_conversation_view"},
             "result": {"$ref": "#/$defs/CmdResult"}
           }
         },

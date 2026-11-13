@@ -192,5 +192,8 @@
   "next.appdown.boards": "Boards can't be opened right now",
   "next.appdown.docText": "The text is safe. Try again in a minute.",
   "next.appdown.boardText": "The drawing is safe. Try again in a minute.",
-  "next.appdown.homeText": "Everything is in place. Try again in a minute."
+  "next.appdown.homeText": "Everything is in place. Try again in a minute.",
+  "next.appmain.back": "Back",
+  "next.appmain.home": "Home",
+  "next.appmain.collapse": "Collapse"
 }

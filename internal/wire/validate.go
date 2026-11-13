@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -1070,6 +1071,21 @@ func (c ConversationSummarizeCmd) Validate() error {
 }
 func (c ConversationPinCmd) Validate() error  { return byID(c.OpID, c.ID) }
 func (c ConversationTestCmd) Validate() error { return byID(c.OpID, c.ID) }
+
+// MaxConversationView is the most a chat's kept view may take, in bytes of JSON.
+const MaxConversationView = 16 << 10
+
+func (c ConversationViewCmd) Validate() error {
+	var obj map[string]json.RawMessage
+	var bad error
+	switch {
+	case len(c.View) > MaxConversationView:
+		bad = errors.New("view: too large")
+	case json.Unmarshal(c.View, &obj) != nil || obj == nil:
+		bad = errors.New("view: not a JSON object")
+	}
+	return errors.Join(byID(c.OpID, c.ID), bad)
+}
 
 // MaxConversationApps is how many apps one chat may have on at once.
 const MaxConversationApps = 8

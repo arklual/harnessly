@@ -88,6 +88,8 @@ import {
   useRailMode,
 } from '@/next/bindings/rail';
 import { usePaneOpen } from '@/next/bindings/pane-open';
+import { useChatScreen } from '@/next/bindings/use-chat-screen';
+import { useChatViewSync } from '@/next/bindings/use-chat-view-sync';
 import ChatStage from '@/next/features/shell/chat-stage';
 import QuietChat from '@/next/bindings/quiet-chat';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
@@ -259,6 +261,7 @@ const paneConvOf = (
 /** The screens that take the whole window, where the sidebar starts folded. */
 const railModeOf = (route: TRoute) =>
   route.kind === ROUTE.app ||
+  (route.kind === ROUTE.review && route.url !== undefined) ||
   route.kind === ROUTE.site ||
   route.kind === ROUTE.appDoc ||
   route.kind === ROUTE.kit
@@ -332,6 +335,10 @@ const Shell = ({ owner }: IShellProps) => {
   // An app, a design, an app's document and a kit take the whole window: the sidebar there keeps its own choice,
   // folded until the person opens it (rail.ts).
   useRailMode(railModeOf(route));
+  // A chat opens on the full screen it was left on.
+  useChatScreen(route);
+  // …and keeps its view on the machine, for the person's other devices.
+  useChatViewSync(route);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [notifications, setNotifications] = useState<INotificationsState | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -1215,6 +1222,8 @@ const Shell = ({ owner }: IShellProps) => {
           url={route.url ?? null}
           chat={route.chat ?? null}
           wt={route.wt ?? null}
+          open={designOpeners}
+          toolPane={pane.header}
           onOpenDrawer={() => setDrawerOpen(true)}
         />
       )}

@@ -1491,6 +1491,8 @@ func convOf(cmd wire.Command) string {
 		return m.ID
 	case wire.ConversationTestCmd:
 		return m.ID
+	case wire.ConversationViewCmd:
+		return m.ID
 	case wire.ConversationAppsCmd:
 		return m.ID
 	case wire.ConversationMoveCmd:
