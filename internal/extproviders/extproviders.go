@@ -23,6 +23,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/ly-solutions/harnessly/internal/agents"
 )
 
 // API is the protocol a provider speaks.
@@ -259,6 +261,9 @@ func cleanKey(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if len(s) > MaxKey || strings.ContainsAny(s, "\r\n\x00") {
 		return "", refuse(ReasonBadKey)
+	}
+	if agents.ClaudeSubscriptionToken(s) {
+		return "", refuse(ReasonSubscriptionToken)
 	}
 	return s, nil
 }

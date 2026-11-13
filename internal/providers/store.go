@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/agents"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
@@ -170,6 +171,11 @@ func (s *Store) refresh(id string) {
 	val, err := read(p.KeyRef)
 	val = strings.TrimSpace(val)
 	if err != nil || len(val) < wire.ProfileKeyMin {
+		return
+	}
+	if p.Custom && agents.ClaudeSubscriptionToken(val) {
+		// The secret the provider names is the sign-in of a subscription, not a key: the provider has no key to run on.
+		_ = os.Remove(s.KeyFile(id))
 		return
 	}
 	if s.refreshed == nil {
