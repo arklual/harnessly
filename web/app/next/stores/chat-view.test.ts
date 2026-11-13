@@ -4,16 +4,17 @@ import { rememberPlace, forgetPlaces, placeOf } from '@/next/features/chat/feed-
 import { keepLayout, keptLayout } from '@/next/features/designly/site-layout';
 import { chatPaneOf, chatPanes, resetChatPanes } from '@/next/stores/pane-state';
 import { keepScreen, keptScreen } from '@/next/stores/chat-screen';
-import {
-  applyView,
-  isPlain,
-  noteLayoutKey,
-  parseView,
-  seenAt,
-  viewOf,
-} from '@/next/stores/chat-view';
+import { applyView, isPlain, noteLayoutKey, parseView, seenAt, viewOf } from '@/next/stores/chat-view';
 
-const LAYOUT = { mode: 'float', min: false, dock: 'right', chatW: 400, float: { x: 1, y: 2, w: 300, h: 300 }, opened: 'chat', chosen: true } as const;
+const LAYOUT = {
+  mode: 'float',
+  min: false,
+  dock: 'right',
+  chatW: 400,
+  float: { x: 1, y: 2, w: 300, h: 300 },
+  opened: 'chat',
+  chosen: true,
+} as const;
 
 beforeEach(() => {
   localStorage.clear();
@@ -64,7 +65,13 @@ describe('the view of a chat', () => {
   it('leaves out the pieces that are not one, and is nothing without a version', () => {
     expect(parseView({ screen: '/x' })).toBeNull();
     expect(parseView('x')).toBeNull();
-    const view = parseView({ at: 5, screen: '/designly/d1?chat=tab-9', layouts: { a: 7 }, pane: 'x', feed: 3 });
+    const view = parseView({
+      at: 5,
+      screen: '/designly/d1?chat=tab-9',
+      layouts: { a: 7 },
+      pane: 'x',
+      feed: 3,
+    });
     expect(view?.layouts).toEqual({});
     expect(view?.pane.tabs).toEqual([]);
     expect(view?.feed.k).toBe('bottom');

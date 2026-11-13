@@ -45,7 +45,17 @@ interface ICardProps {
   children?: ReactNode;
 }
 
-const Card = ({ kind, icon, label, title, tone = 'quiet', copy, body, mono = false, children }: ICardProps) => {
+const Card = ({
+  kind,
+  icon,
+  label,
+  title,
+  tone = 'quiet',
+  copy,
+  body,
+  mono = false,
+  children,
+}: ICardProps) => {
   const [open, setOpen] = useState(false);
   const long = body !== undefined && (body.split('\n').length > FOLD_LINES || body.length > FOLD_CHARS);
   return (

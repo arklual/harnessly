@@ -111,7 +111,15 @@ interface IReviewAppPageProps {
 }
 
 /** The review on the whole window in Sinopia's stage: the chat, its place and its switch are the stage's. */
-const ReviewStagePage = ({ machine: screen, url, chat, wt, onOpenDrawer, open, toolPane = null }: IReviewAppPageProps) => {
+const ReviewStagePage = ({
+  machine: screen,
+  url,
+  chat,
+  wt,
+  onOpenDrawer,
+  open,
+  toolPane = null,
+}: IReviewAppPageProps) => {
   const conv = chat !== null && isConvId(chat) ? chat : null;
   const record = useConversation(conv);
   const machine = record?.machineId ?? screen;

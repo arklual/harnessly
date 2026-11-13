@@ -35,15 +35,24 @@ const NONE: MessageRef[] = [];
 export const readAttached = (text: string): IAttachedRead => {
   const blocks = blocksOf(text);
   if (blocks.length === 0) return { text, refs: NONE };
-  const refs = blocks.join('\n').split('\n').flatMap((line): MessageRef[] => {
-    const tag = REF_RE.exec(line);
-    if (!tag || !isRefKind(tag[1])) return [];
-    const kind = tag[1];
-    const id = unescape(tag[2]);
-    // The line's own words are the agent's; the id is where the page opens it again (a design has no target).
-    return [{ kind, id, title: unescape(tag[3]), target: kind === 'design' ? '' : id }];
-  });
-  return { text: text.replace(BLOCK_RE, '').replace(/\n{3,}/g, '\n\n').trim(), refs };
+  const refs = blocks
+    .join('\n')
+    .split('\n')
+    .flatMap((line): MessageRef[] => {
+      const tag = REF_RE.exec(line);
+      if (!tag || !isRefKind(tag[1])) return [];
+      const kind = tag[1];
+      const id = unescape(tag[2]);
+      // The line's own words are the agent's; the id is where the page opens it again (a design has no target).
+      return [{ kind, id, title: unescape(tag[3]), target: kind === 'design' ? '' : id }];
+    });
+  return {
+    text: text
+      .replace(BLOCK_RE, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim(),
+    refs,
+  };
 };
 
 /**
@@ -53,13 +62,16 @@ export const readAttached = (text: string): IAttachedRead => {
 export const filesOf = (text: string, own: readonly AttachmentRef[]): AttachmentRef[] => {
   const blocks = blocksOf(text);
   if (blocks.length === 0) return [...own];
-  const named = blocks.join('\n').split('\n').flatMap((line): AttachmentRef[] => {
-    const tag = UPLOAD_RE.exec(line);
-    if (!tag) return [];
-    const id = unescape(tag[1]);
-    if (own.some((file) => file.id === id)) return [];
-    return [{ id, name: unescape(tag[2]), kind: 'file', mime: 'application/octet-stream' }];
-  });
+  const named = blocks
+    .join('\n')
+    .split('\n')
+    .flatMap((line): AttachmentRef[] => {
+      const tag = UPLOAD_RE.exec(line);
+      if (!tag) return [];
+      const id = unescape(tag[1]);
+      if (own.some((file) => file.id === id)) return [];
+      return [{ id, name: unescape(tag[2]), kind: 'file', mime: 'application/octet-stream' }];
+    });
   return [...own, ...named];
 };
 

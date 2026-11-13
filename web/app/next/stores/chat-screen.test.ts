@@ -1,13 +1,22 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { forgetScreen, keepScreen, keptScreen, MAX_SCREENS, parseScreens, screenOf } from '@/next/stores/chat-screen';
+import {
+  forgetScreen,
+  keepScreen,
+  keptScreen,
+  MAX_SCREENS,
+  parseScreens,
+  screenOf,
+} from '@/next/stores/chat-screen';
 import { parseRoute, ROUTE } from '@/next/routes/routes';
 
 beforeEach(() => localStorage.clear());
 
 describe('the full screen a chat was left on', () => {
   it('is a screen of a chat only when the address names the chat', () => {
-    expect(screenOf(parseRoute('/review?url=https://gitlab.x/a/b/-/merge_requests/1&chat=tab-1'))?.conv).toBe('tab-1');
+    expect(screenOf(parseRoute('/review?url=https://gitlab.x/a/b/-/merge_requests/1&chat=tab-1'))?.conv).toBe(
+      'tab-1',
+    );
     expect(screenOf(parseRoute('/review?url=https://gitlab.x/a/b/-/merge_requests/1'))).toBeNull();
     expect(screenOf(parseRoute('/tab-1'))).toBeNull();
   });

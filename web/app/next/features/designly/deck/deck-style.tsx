@@ -147,7 +147,15 @@ export interface IDeckStyleProps {
   ownLook?: boolean;
 }
 
-const DeckStyle = ({ machine, state, settings, onSettings, layout, onLayout, ownLook = false }: IDeckStyleProps) => {
+const DeckStyle = ({
+  machine,
+  state,
+  settings,
+  onSettings,
+  layout,
+  onLayout,
+  ownLook = false,
+}: IDeckStyleProps) => {
   const [kitFonts, setKitFonts] = useState<readonly IKitFont[]>([]);
   useEffect(() => {
     const abort = new AbortController();

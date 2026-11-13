@@ -40,7 +40,9 @@ const MAX_LAYOUTS = 8;
 const readMap = <T>(key: string): Map<string, T> => {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(key) ?? '{}');
-    return typeof raw === 'object' && raw !== null ? new Map(Object.entries(raw) as [string, T][]) : new Map();
+    return typeof raw === 'object' && raw !== null
+      ? new Map(Object.entries(raw) as [string, T][])
+      : new Map();
   } catch {
     return new Map();
   }
@@ -94,7 +96,10 @@ export const parseView = (raw: unknown): IChatView | null => {
     maxed: p.maxed === true,
     width: typeof p.width === 'number' && Number.isFinite(p.width) ? p.width : null,
     tabs,
-    active: typeof p.active === 'string' && (p.active === '' || tabs.some((t) => t.id === p.active)) ? p.active : '',
+    active:
+      typeof p.active === 'string' && (p.active === '' || tabs.some((t) => t.id === p.active))
+        ? p.active
+        : '',
   };
   return { at: raw.at, screen, layouts, pane, feed: isPlace(raw.feed) ? raw.feed : AT_BOTTOM };
 };

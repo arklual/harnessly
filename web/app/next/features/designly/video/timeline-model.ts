@@ -126,7 +126,9 @@ export const markerBox = (scene: IVideoScene, anchor: IAnchor, total: number): I
 };
 
 /** The ruler's label steps, ms: the smallest one that leaves room for a label wins. */
-const TICK_STEPS = [500, 1000, 2000, 5000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000] as const;
+const TICK_STEPS = [
+  500, 1000, 2000, 5000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000,
+] as const;
 /** A label needs this many px of the ruler to itself. */
 export const TICK_LABEL_PX = 72;
 /** Minor ticks between two labels. */

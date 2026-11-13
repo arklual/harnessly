@@ -266,10 +266,27 @@ const useWidth = (ref: { current: HTMLElement | null }): number => {
 };
 
 /** A scene tile: its number and title, its length at the right when there is room. */
-const SceneTile = ({ scene, index, left, width, on }: { scene: IVideoScene; index: number; left: number; width: number; on: boolean }) => {
+const SceneTile = ({
+  scene,
+  index,
+  left,
+  width,
+  on,
+}: {
+  scene: IVideoScene;
+  index: number;
+  left: number;
+  width: number;
+  on: boolean;
+}) => {
   const ref = useVars<HTMLDivElement>({ '--l': pct(left), '--w': pct(width) });
   return (
-    <div ref={ref} className="hx-video-tl__tile" data-on={on ? '1' : '0'} title={`${index + 1}. ${scene.title} · ${clock(scene.dur)}`}>
+    <div
+      ref={ref}
+      className="hx-video-tl__tile"
+      data-on={on ? '1' : '0'}
+      title={`${index + 1}. ${scene.title} · ${clock(scene.dur)}`}
+    >
       <span className="hx-video-tl__tile-n">{index + 1}</span>
       <span className="hx-video-tl__tile-t">{scene.title}</span>
       <span className="hx-video-tl__tile-d">{clock(scene.dur)}</span>

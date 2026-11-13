@@ -46,4 +46,3 @@ export const AppMenu = ({ items }: { items: readonly IAppMenuItem[] }) => {
     </Menu.Root>
   );
 };
-

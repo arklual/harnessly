@@ -127,7 +127,14 @@ export const useAppDocStage = (
   };
 };
 
-const AppDocPage = ({ machine: screen, id, chat = null, edit = false, onMode, onOpenDrawer }: IAppDocPageProps) => {
+const AppDocPage = ({
+  machine: screen,
+  id,
+  chat = null,
+  edit = false,
+  onMode,
+  onOpenDrawer,
+}: IAppDocPageProps) => {
   const fromChat = chat !== null && isConvId(chat) ? chat : null;
   const record = useConversation(fromChat);
   const machine = record?.machineId ?? screen;

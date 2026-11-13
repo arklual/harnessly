@@ -20,7 +20,14 @@ export type TTaskState = (typeof TASK_STATE)[keyof typeof TASK_STATE];
 
 export type TMarkupBlock =
   | { kind: typeof MARKUP.reminder; body: string }
-  | { kind: typeof MARKUP.task; state: TTaskState; status: string; summary: string; output: string; result: string }
+  | {
+      kind: typeof MARKUP.task;
+      state: TTaskState;
+      status: string;
+      summary: string;
+      output: string;
+      result: string;
+    }
   | { kind: typeof MARKUP.command; name: string; args: string }
   | { kind: typeof MARKUP.shell; command: string }
   | { kind: typeof MARKUP.output; body: string; error: boolean }
@@ -28,7 +35,8 @@ export type TMarkupBlock =
   | { kind: typeof MARKUP.hook; body: string }
   | { kind: typeof MARKUP.ide; body: string; selection: boolean };
 
-export type TMarkupPart = { key: string; text: string; block: null } | { key: string; text: null; block: TMarkupBlock };
+export type TMarkupPart =
+  { key: string; text: string; block: null } | { key: string; text: null; block: TMarkupBlock };
 
 const TAGS = [
   'system-reminder',
@@ -128,7 +136,8 @@ const joined = (parts: TMarkupPart[]): TMarkupPart[] =>
       (last.block.args === '' || part.block.name === '')
     ) {
       out[out.length - 1] = {
-        ...last,
+        key: last.key,
+        text: null,
         block: {
           kind: MARKUP.command,
           name: last.block.name || part.block.name,
@@ -161,4 +170,5 @@ export const splitMarkup = (text: string): TMarkupPart[] => {
 /** «[Image: source: /path/x.png]», as Claude Code names a picture of the message: the path alone, which the bubble
  *  turns into the picture itself (features/chat/pictures). */
 export const IMAGE_SOURCE = /\[Image: source: ([^\]\n]+)\]/g;
-export const withImagePaths = (text: string): string => text.replace(IMAGE_SOURCE, (_, path: string) => path.trim());
+export const withImagePaths = (text: string): string =>
+  text.replace(IMAGE_SOURCE, (_, path: string) => path.trim());

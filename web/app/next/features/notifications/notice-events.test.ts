@@ -65,7 +65,8 @@ describe('what in a chat makes a notice', () => {
   });
 
   it('is only a wait for a delegated chat: its finished or failed turns stay silent', () => {
-    const kid = (patch: Partial<Conversation>) => conv({ parentId: 'parent' as Conversation['id'], ...patch });
+    const kid = (patch: Partial<Conversation>) =>
+      conv({ parentId: 'parent' as Conversation['id'], ...patch });
     expect(noticeEventOf(kid({ lastTurn: turn({}) }), true)).toBe(null);
     expect(noticeEventOf(kid({ lastTurn: turn({ status: 'failed' }) }), true)).toBe(null);
     expect(

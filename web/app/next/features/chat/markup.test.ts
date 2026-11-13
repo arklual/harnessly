@@ -30,7 +30,9 @@ describe('splitMarkup', () => {
   });
 
   it('reads a shell command, its output and its error', () => {
-    const parts = splitMarkup('<bash-input>ls</bash-input><bash-stdout>a\nb</bash-stdout><bash-stderr>no</bash-stderr>');
+    const parts = splitMarkup(
+      '<bash-input>ls</bash-input><bash-stdout>a\nb</bash-stdout><bash-stderr>no</bash-stderr>',
+    );
     expect(parts.map((part) => part.block)).toEqual([
       { kind: MARKUP.shell, command: 'ls' },
       { kind: MARKUP.output, body: 'a\nb', error: false },
@@ -42,7 +44,11 @@ describe('splitMarkup', () => {
     const parts = splitMarkup(
       'текст\n<system-reminder>\nПомни\n</system-reminder>\n<teammate-message teammate_id="lead" summary="план">Делаем</teammate-message>',
     );
-    expect(parts.map((part) => part.block?.kind ?? part.text)).toEqual(['текст', MARKUP.reminder, MARKUP.teammate]);
+    expect(parts.map((part) => part.block?.kind ?? part.text)).toEqual([
+      'текст',
+      MARKUP.reminder,
+      MARKUP.teammate,
+    ]);
     expect(parts[2]?.block).toMatchObject({ from: 'lead', summary: 'план', body: 'Делаем' });
   });
 });

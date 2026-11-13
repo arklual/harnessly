@@ -78,7 +78,11 @@ import { withDelegationWait } from '@/next/features/sidebar/status';
 
 /** The delegated chats stay folded under their parent; they open by themselves only while one of them waits for the
  *  person (a question, a permission, a plan), unless the person folded them. */
-const KIDS_SHOWN_BY: ReadonlySet<TChatStatus> = new Set([CHAT_STATUS.question, CHAT_STATUS.perm, CHAT_STATUS.plan]);
+const KIDS_SHOWN_BY: ReadonlySet<TChatStatus> = new Set([
+  CHAT_STATUS.question,
+  CHAT_STATUS.perm,
+  CHAT_STATUS.plan,
+]);
 
 const DAY_LABEL: Record<TDayGroup, string> = {
   [DAY_GROUP.today]: t('next.sidebar.today'),
@@ -477,7 +481,7 @@ const ProfileButton = ({
 const Sidebar = ({
   brand,
   hubHref = null,
-  chats,
+  chats: chatsIn,
   projects,
   favorites = NO_FAVORITES,
   loadError,
