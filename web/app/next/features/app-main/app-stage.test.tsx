@@ -43,8 +43,7 @@ const stage = (over: Partial<ISiteStage> = {}): ISiteStage => ({
 });
 
 const props = (over: Partial<IAppStageProps> = {}): IAppStageProps => ({
-  object: null,
-  onHome: vi.fn(),
+  title: 'Главная',
   stage: stage(),
   frame: <div data-testid="frame" />,
   inspector: null,
@@ -72,16 +71,13 @@ describe('an app in Sinopia’s stage', () => {
     expect((section as HTMLElement | null)?.style.getPropertyValue('--site-chat')).toBe('372px');
   });
 
-  it('names what is open and not the app, and goes home from it', () => {
-    const onHome = vi.fn();
-    const { unmount } = render(<AppStage {...props({ object: { title: 'plan-x1' }, onHome })} />);
+  it('names what is open with its place, never the app, and goes back from it', () => {
+    const onBack = vi.fn();
+    render(<AppStage {...props({ title: 'plan-x1', crumb: 'acme/runtime !12', onBack })} />);
     expect(document.querySelector('.hx-appmain__title')?.textContent).toBe('plan-x1');
-    expect(screen.queryByText('Документы')).toBeNull();
+    expect(document.querySelector('.hx-appmain__crumb')?.textContent).toBe('acme/runtime !12');
     fireEvent.click(screen.getByRole('button', { name: /^(Back|Назад)$/ }));
-    expect(onHome).toHaveBeenCalledTimes(1);
-    unmount();
-    render(<AppStage {...props()} />);
-    expect(document.querySelector('.hx-appmain__title')?.textContent).toMatch(/^(Home|Главная)$/);
+    expect(onBack).toHaveBeenCalledTimes(1);
   });
 
   it('offers the chat’s places when the chat is folded, and the right pane', () => {

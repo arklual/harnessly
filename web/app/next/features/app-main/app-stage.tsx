@@ -3,7 +3,7 @@
 // kept the same way — with the app's view where Sinopia has the design's page. The strip over the view names the app's
 // home and the object open in it (a document, a board); the right pane of the chat opens beside it as beside a design.
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import { AppMenu, type IAppMenuItem } from '@/next/features/app-main/app-main';
+import { AppMenu, type IAppMenuItem } from '@/next/features/app-main/app-menu';
 import { ChatPlacement } from '@/next/features/designly/site-chat';
 import type { ISiteStage } from '@/next/features/designly/site-view';
 import Icon from '@/next/ui/icon';
@@ -19,25 +19,34 @@ export const appStageDesign = (app: string, object: string | null): string =>
   object ? `app:${app}/${object}` : `app:${app}`;
 
 export interface IAppStageProps {
-  /** The object open in the app; null on the app's home. */
-  object: { title: string } | null;
-  /** Back to the app's home from an open object. */
-  onHome: () => void;
+  /** What is open (a merge request, a document, the app's start): never the app's own name. */
+  title: string;
+  /** After the title: the place of what is open (project and number). */
+  crumb?: string;
+  /** Back to where the person came from (the chat, the list, the app's start); absent: no back button. */
+  onBack?: () => void;
+  backLabel?: string;
+  /** Before the title: the app's own control (the switch between looking and editing). */
+  lead?: ReactNode;
   stage: ISiteStage;
   /** The app's view. */
   frame: ReactNode;
   /** The inspector under the view, when it is open. */
   inspector: ReactNode;
   menu: readonly IAppMenuItem[];
-  onShare: () => void;
+  /** Absent: the app has no link to share. */
+  onShare?: () => void;
   /** The right pane of the chat (browser, files, terminal), as beside a design. */
   toolPane: { open: boolean; onToggle: () => void } | null;
   onOpenDrawer: () => void;
 }
 
 const AppStage = ({
-  object,
-  onHome,
+  title,
+  crumb,
+  onBack,
+  backLabel,
+  lead,
   stage,
   frame,
   inspector,
@@ -102,20 +111,27 @@ const AppStage = ({
               <Icon name="message-square" size="sm" />
               <span>{t('next.pane.chat')}</span>
             </button>
-            {/* What is open, not which app it is: the object's title, or a neutral «Home» on the app's start. */}
+            {/* What is open, not which app it is. */}
             <div className="hx-strip__tabs">
-              {object && (
+              {lead}
+              {onBack && (
                 <button
                   type="button"
                   className="hx-head-btn"
-                  aria-label={t('next.appmain.back')}
-                  onClick={onHome}
+                  aria-label={backLabel ?? t('next.appmain.back')}
+                  onClick={onBack}
                 >
                   <Icon name="arrow-left" />
                 </button>
               )}
               <div className="hx-appmain__addr">
-                <h1 className="hx-appmain__title">{object ? object.title : t('next.appmain.home')}</h1>
+                <h1 className="hx-appmain__title">{title}</h1>
+                {crumb && (
+                  <>
+                    <span aria-hidden="true">/</span>
+                    <em className="hx-appmain__crumb">{crumb}</em>
+                  </>
+                )}
               </div>
             </div>
             {/* Where the chat stands is picked in the open chat's head; with the chat folded, here. */}
@@ -130,17 +146,19 @@ const AppStage = ({
             >
               <Icon name={stage.mode === 'chat' ? 'maximize-2' : 'message-square'} />
             </button>
-            <button
-              type="button"
-              className="hx-head-btn hx-tipped"
-              aria-label={t('next.appmain.share')}
-              onClick={onShare}
-            >
-              <Icon name="share" />
-              <span className="hx-tip" data-pos="below" data-align="end">
-                {t('next.appmain.share')}
-              </span>
-            </button>
+            {onShare && (
+              <button
+                type="button"
+                className="hx-head-btn hx-tipped"
+                aria-label={t('next.appmain.share')}
+                onClick={onShare}
+              >
+                <Icon name="share" />
+                <span className="hx-tip" data-pos="below" data-align="end">
+                  {t('next.appmain.share')}
+                </span>
+              </button>
+            )}
             {toolPane && (
               <button
                 type="button"

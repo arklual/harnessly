@@ -356,10 +356,6 @@
   color: var(--hx-fg-3);
   text-align: center;
 }
-/* The chat's field stands at the foot of the app's view (app-main.css): the foot of the diff makes room for it. */
-.hx-appmain__view:has(> .hx-appmain__island) .hx-rvapp__foot {
-  padding-bottom: 96px;
-}
 .hx-rvapp__wait {
   flex: 1;
   padding: var(--hx-space-6);
