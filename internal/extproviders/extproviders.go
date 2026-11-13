@@ -238,6 +238,8 @@ var presets = []Preset{
 		Models: []Model{{ID: "kimi-k3.1-pro", Label: "K3.1 Pro"}, {ID: "kimi-k2.7-code", Label: "K2.7 Code"}}},
 	{ID: "glm", Name: "GLM · Z.ai", BaseURL: "https://api.z.ai/api/anthropic", API: APIAnthropic, KeyURL: "https://z.ai/manage-apikey/apikey-list",
 		Models: []Model{{ID: "glm-5.3", Label: "GLM 5.3"}, {ID: "glm-5.3-flash", Label: "GLM 5.3 Flash"}}},
+	{ID: "glm-cn", Name: "GLM · bigmodel.cn", BaseURL: "https://open.bigmodel.cn/api/anthropic", API: APIAnthropic, KeyURL: "https://open.bigmodel.cn/usercenter/apikeys",
+		Models: []Model{{ID: "glm-5.3", Label: "GLM 5.3"}, {ID: "glm-5.3-flash", Label: "GLM 5.3 Flash"}}},
 	{ID: PresetCustom, Name: "Свой адрес", API: APIOpenAI},
 }
 

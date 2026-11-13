@@ -503,6 +503,8 @@ export interface ProfileInfo {
   /** Present on a profile that takes no key but is turned on and off (`gpt`: a local proxy over the Codex CLI's
    *  ChatGPT sign-in); absent on the others. */
   switch?: ProfileSwitch;
+  /** The profile's key is an account of the person's providers, changed there; absent on a profile with a key of its own. */
+  account?: boolean;
 }
 /** Whether the person turned a switched profile on. Whether it can run now is the offer's `configured`. */
 export interface ProfileSwitch {
@@ -2407,7 +2409,7 @@ const profileInfo: Decoder<ProfileInfo> = object(
     key: profileKey,
     models: array(agentModel),
   },
-  { login: object({ account: str }), switch: object({ on: bool }) },
+  { login: object({ account: str }), switch: object({ on: bool }), account: bool },
 );
 const profileList: Decoder<ProfileList> = object({ profiles: array(profileInfo) });
 const profileTest: Decoder<ProfileTest> = object({

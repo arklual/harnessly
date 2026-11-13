@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/browseract"
-	"github.com/ly-solutions/harnessly/internal/extproviders"
 	"github.com/ly-solutions/harnessly/internal/fileplace"
 	"github.com/ly-solutions/harnessly/internal/history"
 	"net/http"
@@ -160,10 +159,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	// machine's safe, and the profiles follow the registry.
 	extSvc := extProvidersFor(d)
 	v.profiles.Safe = extSvc.Secrets.Reveal
+	moveVendorKeys(extSvc, v.profiles)
 	syncExtProfiles(extSvc, v.profiles)
-	onExtProviderChange(d.DataDir, func(string, *extproviders.Provider, *extproviders.Provider) {
-		syncExtProfiles(extSvc, v.profiles)
-	})
 	// The other sign-ins of the Codex CLI start Codex chats in their own homes.
 	codexLogins := &codexaccounts.Store{Dir: d.DataDir, Main: providers.CodexHome(d.Home)}
 	codexLoginStore.Store(codexLogins)
@@ -172,6 +169,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	codexLoginHub.Store(codexHub)
 	v.machine = newLiveMachine(v2Machine, version, features, d.DataDir, func() int { return v.rt.Busy() }, c.preflight, c.v2Models)
 	v.machine.offers = profileOffers(v.profiles)
+	followExtProviders(d.DataDir, extSvc, v.profiles, v.machine.republishProfiles)
 	if c.agents != nil {
 		v.machine.skip = c.agents.claude.SkipPermissions
 		v.machine.codexConfig = filepath.Join(d.Home, ".codex", "config.toml")
@@ -1070,7 +1068,7 @@ func profileOffers(store *providers.Store) func(wire.Provider) []wire.ProfileOff
 	return func(p wire.Provider) []wire.ProfileOffer {
 		var out []wire.ProfileOffer
 		for _, pr := range providers.Presets() {
-			if pr.Via == p {
+			if pr.Via == p && !pr.Unlisted {
 				out = append(out, wire.ProfileOffer{ID: pr.ID, Label: pr.Label, Vendor: pr.Vendor,
 					Configured: store.Ready(pr.ID), Models: store.AgentModels(pr)})
 			}
