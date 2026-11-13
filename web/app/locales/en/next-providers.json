@@ -128,5 +128,15 @@
   "next.speech.aria.yandex": "Yandex Cloud API key",
   "next.speech.aria.yandex-folder": "Yandex Cloud folder id",
   "next.speech.unsupported": "This machine cannot connect cloud recognition yet: update its runtime.",
-  "next.speech.loadFailed": "Could not find out what is connected for voice"
+  "next.speech.loadFailed": "Could not find out what is connected for voice",
+  "next.codexLogins.title": "More sign-ins",
+  "next.codexLogins.foot": "Each sign-in is a ChatGPT plan of its own. A new chat picks it in the list of Codex models.",
+  "next.codexLogins.name": "Name of the sign-in",
+  "next.codexLogins.namePlaceholder": "For example, “Work”",
+  "next.codexLogins.add": "Add a sign-in",
+  "next.codexLogins.save": "Save",
+  "next.codexLogins.rename": "Rename",
+  "next.codexLogins.remove": "Remove",
+  "next.codexLogins.removeSure": "Remove it? The chats on this sign-in lose it",
+  "next.codexLogins.off": "Not signed in"
 }
