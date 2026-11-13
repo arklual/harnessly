@@ -83,6 +83,7 @@ type Service struct {
 	view        Viewer
 	// cover is the count of the recorded projects the store has (coverage.go).
 	cover coverage
+	warm  warmState
 	kits  *resaccess.Service
 
 	mu       sync.Mutex
@@ -281,6 +282,7 @@ func (s *Service) kick(id string) {
 
 // Run sweeps what ran out (grants, invites) and keeps every machine's snapshot fresh.
 func (s *Service) Run(ctx context.Context) {
+	s.warmOnce()
 	sweep := time.NewTicker(sweepEvery)
 	defer sweep.Stop()
 	last := s.now()

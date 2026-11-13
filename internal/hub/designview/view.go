@@ -470,3 +470,17 @@ func (v *View) pruneBlobs() {
 		_ = os.Remove(p)
 	}
 }
+
+// Warm lays the project out at revision at ahead of a read (HRN-1320): a hub that has just started has nothing of the
+// store on its disk, and the first guest of a link waited for the whole project to be read. It is the read's own way
+// in, without an answer: the live folder when the hub keeps them, the revision's folder otherwise.
+func (v *View) Warm(ctx context.Context, spaceID, project string, at int64) error {
+	if v.o.Live > 0 {
+		if l := v.liveAt(ctx, spaceID, project, at); l != nil {
+			l.mu.RUnlock()
+			return nil
+		}
+	}
+	_, err := v.snapshot(ctx, spaceID, project, at)
+	return err
+}
