@@ -23,6 +23,7 @@ import {
   type ISection,
   type TPlacement,
 } from '@/next/features/app-main/placement';
+import { RoundButton } from '@/next/ui/button';
 import Icon from '@/next/ui/icon';
 import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
 import { usePresentFlag } from '@/next/ui/presence';
@@ -38,7 +39,7 @@ const PLACEMENT_ICON = {
   island: 'panel-bottom',
 } as const;
 
-/** The switch of where the chat stands. */
+/** Where the chat stands, as one icon: it shows the place now, a press moves the chat to the next one (as Sinopia's head does). */
 export const PlacementSwitch = ({
   value,
   onChange,
@@ -46,30 +47,20 @@ export const PlacementSwitch = ({
   value: TPlacement;
   onChange: (placement: TPlacement) => void;
 }) => {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    ref.current?.style.setProperty('--seg-i', String(PLACEMENTS.indexOf(value)));
-  }, [value]);
+  const next = PLACEMENTS[(PLACEMENTS.indexOf(value) + 1) % PLACEMENTS.length] ?? value;
+  const label = `${t('next.appmain.placement')}: ${t(`next.appmain.placement.${value}`)}`;
   return (
-    <div ref={ref} className="hx-appmain__modes" role="radiogroup" aria-label={t('next.appmain.placement')}>
-      <span className="hx-appmain__glider" />
-      {PLACEMENTS.map((id) => (
-        <button
-          key={id}
-          type="button"
-          className="hx-appmain__mode hx-tipped"
-          role="radio"
-          aria-checked={id === value}
-          aria-label={t(`next.appmain.placement.${id}`)}
-          onClick={() => onChange(id)}
-        >
-          <Icon name={PLACEMENT_ICON[id]} size="sm" />
-          <span className="hx-tip" data-pos="below" data-align="end">
-            {t(`next.appmain.placement.${id}`)}
-          </span>
-        </button>
-      ))}
-    </div>
+    <button
+      type="button"
+      className="hx-head-btn hx-tipped"
+      aria-label={label}
+      onClick={() => onChange(next)}
+    >
+      <Icon name={PLACEMENT_ICON[value]} />
+      <span className="hx-tip" data-pos="below" data-align="end">
+        {label}
+      </span>
+    </button>
   );
 };
 
@@ -186,13 +177,15 @@ const FloatWindow = ({ title, float, section, state, onFloat, onLive, children }
 };
 
 export interface IAppMainProps {
+  /** What is open: the merge request, the document. Never the app's own name. */
   title: string;
-  /** The app's glyph before its name; absent on a document's page. */
-  icon?: string;
+  /** After the title, in the address's second part: the project and number, the place in the document. */
+  crumb?: string;
+  /** Back to where the person came from (the chat, the list); absent: no back button. */
+  onBack?: () => void;
+  backLabel?: string;
   /** The chat's title, for the column and the window; null without a chat. */
   chatTitle: string | null;
-  /** Under the app's name: which chat the app works in (the switch of Sinopia's chat head). */
-  chatSwitch?: ReactNode;
   /** «Поделиться»: the link to the app for the team; absent on a document's page. */
   onShare?: () => void;
   placement: TPlacement;
@@ -246,14 +239,23 @@ const AppMain = (props: IAppMainProps) => {
     <div className="hx-appmain" data-placement={placement}>
       <header className="hx-appmain__bar">
         {props.lead}
-        {props.icon && (
-          <span className="hx-appmain__tile" aria-hidden="true">
-            <Icon name={props.icon} />
-          </span>
+        {props.onBack && (
+          <RoundButton
+            icon="arrow-left"
+            label={props.backLabel ?? t('next.appmain.back')}
+            size="sm"
+            variant="ghost"
+            onClick={props.onBack}
+          />
         )}
-        <div className="hx-appmain__titles">
+        <div className="hx-appmain__addr">
           <h1 className="hx-appmain__title">{props.title}</h1>
-          {props.chatSwitch}
+          {props.crumb && (
+            <>
+              <span aria-hidden="true">/</span>
+              <em className="hx-appmain__crumb">{props.crumb}</em>
+            </>
+          )}
         </div>
         <span className="hx-spacer" />
         {hasChat && <PlacementSwitch value={placement} onChange={(p) => props.onPlacement(p, size())} />}

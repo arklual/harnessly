@@ -200,8 +200,6 @@ export const AppStageDemo = ({
   };
   return (
     <AppStage
-      title={app.title}
-      icon={app.icon}
       object={home ? null : { title: app.object }}
       onHome={() => setHome(true)}
       stage={stage}

@@ -208,8 +208,6 @@ const AppStagePage = ({
   return (
     <>
       <AppStage
-        title={app.name}
-        icon={app.icon || 'layout-grid'}
         object={object ? { title: object } : null}
         onHome={() => go(null)}
         stage={stage}

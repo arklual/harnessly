@@ -19,6 +19,7 @@ import {
 import ReviewHome, { type THomeFeed } from '@/next/features/review/app/review-home';
 import type { IGithubList } from '@/next/features/review/app/home';
 import { loadGithubPulls } from '@/next/legacy/code-review-api';
+import { changeTabName } from '@/next/legacy/change';
 import { MrStage, WorkStage } from '@/next/legacy/review-stages';
 import { hub } from '@/next/core/realtime/hub';
 import type { AppFeed, ConvId, MachineId } from '@/next/protocol/v2';
@@ -28,7 +29,6 @@ import { useConversation, useConversationList } from '@/next/stores/conversation
 import { createConversation, sendMessage } from '@/next/commands';
 import { toast } from '@/next/ui/toast';
 import { useTabTitle } from '@/next/stores/tabs';
-import { RoundButton } from '@/next/ui/button';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 
@@ -169,37 +169,44 @@ const ReviewAppPage = ({ machine: screen, url, chat, wt, onOpenDrawer }: IReview
     [send, url],
   );
 
+  // What is open, for the bar: the change's title and where it lives once read; the work of a chat is named by the chat.
+  const [read, setRead] = useState<{ url: string; title: string; crumb: string } | null>(null);
+  const onRead = useCallback(
+    (info: { title: string; crumb: string }) => {
+      if (url) setRead({ url, ...info });
+    },
+    [url],
+  );
+  const named = url && read?.url === url ? read : null;
+  // Back goes where the person came from: the chat the review stands beside, else the start.
+  const back = useCallback(() => {
+    if (conv) goTo({ kind: ROUTE.chat, id: conv });
+    else goTo({ kind: ROUTE.review });
+  }, [conv]);
+
   if (!url && !conv) return <Home machine={machine} onOpenDrawer={onOpenDrawer} />;
 
   const stage = url ? (
-    <MrStage url={url} ask={ask} send={send} chat={onChat ? conv : null} machine={machine} />
+    <MrStage url={url} ask={ask} send={send} chat={onChat ? conv : null} machine={machine} onRead={onRead} />
   ) : (
     conv && <WorkStage machine={machine} chat={conv} wt={wt} />
   );
   return (
     <AppMain
-      title={t('next.reviewApp.title')}
-      icon="git-pull-request"
+      title={named?.title ?? (url ? changeTabName(url) : (record?.title ?? t('next.reviewApp.workTitle')))}
+      crumb={named?.crumb}
       chatTitle={onChat ? (record?.title ?? null) : null}
-      chatSwitch={onChat ? <span className="hx-rvapp__subtitle">{record?.title ?? ''}</span> : undefined}
+      onBack={back}
+      backLabel={conv ? t('next.reviewApp.collapse') : t('next.reviewApp.toList')}
       lead={
-        <>
-          <button
-            type="button"
-            className="hx-head-btn hx-rv-menu"
-            aria-label={t('next.header.openMenu')}
-            onClick={onOpenDrawer}
-          >
-            <Icon name="menu" />
-          </button>
-          <RoundButton
-            icon="arrow-left"
-            label={t('next.reviewApp.toList')}
-            size="sm"
-            variant="ghost"
-            onClick={() => goTo({ kind: ROUTE.review })}
-          />
-        </>
+        <button
+          type="button"
+          className="hx-head-btn hx-rv-menu"
+          aria-label={t('next.header.openMenu')}
+          onClick={onOpenDrawer}
+        >
+          <Icon name="menu" />
+        </button>
       }
       placement={layout.placement}
       float={layout.float}

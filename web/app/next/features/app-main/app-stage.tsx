@@ -19,9 +19,6 @@ export const appStageDesign = (app: string, object: string | null): string =>
   object ? `app:${app}/${object}` : `app:${app}`;
 
 export interface IAppStageProps {
-  /** The app's name, the home's tab. */
-  title: string;
-  icon: string;
   /** The object open in the app; null on the app's home. */
   object: { title: string } | null;
   /** Back to the app's home from an open object. */
@@ -39,8 +36,6 @@ export interface IAppStageProps {
 }
 
 const AppStage = ({
-  title,
-  icon,
   object,
   onHome,
   stage,
@@ -72,7 +67,6 @@ const AppStage = ({
     el.style.setProperty('--fh', `${float.h}px`);
   }, [float]);
 
-  const homeOn = object === null;
   return (
     <section
       className="hx-site hx-appstage"
@@ -108,48 +102,21 @@ const AppStage = ({
               <Icon name="message-square" size="sm" />
               <span>{t('next.pane.chat')}</span>
             </button>
-            <div className="hx-strip__tabs" role="tablist" aria-label={title}>
-              <div
-                className="hx-tab"
-                role="tab"
-                tabIndex={0}
-                aria-selected={homeOn}
-                data-kind="page"
-                data-state="open"
-                title={title}
-                onClick={() => !homeOn && onHome()}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' && !homeOn) onHome();
-                }}
-              >
-                <Icon name="house" size="sm" className="hx-tab__ic" />
-                <span className="hx-tab__name">{title}</span>
-              </div>
+            {/* What is open, not which app it is: the object's title, or a neutral «Home» on the app's start. */}
+            <div className="hx-strip__tabs">
               {object && (
-                <div
-                  className="hx-tab"
-                  role="tab"
-                  tabIndex={0}
-                  aria-selected
-                  data-kind="page"
-                  data-state="open"
-                  title={object.title}
+                <button
+                  type="button"
+                  className="hx-head-btn"
+                  aria-label={t('next.appmain.back')}
+                  onClick={onHome}
                 >
-                  <Icon name={icon} size="sm" className="hx-tab__ic" />
-                  <span className="hx-tab__name">{object.title}</span>
-                  <button
-                    type="button"
-                    className="hx-tab__x"
-                    aria-label={t('next.site.closeTab')}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onHome();
-                    }}
-                  >
-                    <Icon name="x" size="sm" />
-                  </button>
-                </div>
+                  <Icon name="arrow-left" />
+                </button>
               )}
+              <div className="hx-appmain__addr">
+                <h1 className="hx-appmain__title">{object ? object.title : t('next.appmain.home')}</h1>
+              </div>
             </div>
             {/* Where the chat stands is picked in the open chat's head; with the chat folded, here. */}
             {stage.mode !== 'chat' && stage.mode !== 'float' && (

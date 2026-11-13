@@ -592,8 +592,9 @@ const ReviewAppGallery = () => {
             />
           ) : (
             <AppMain
-              title={t('next.reviewApp.title')}
-              icon="git-pull-request"
+              title="Кешбэк на АЗС"
+              crumb="acme/runtime !318"
+              onBack={() => {}}
               chatTitle="Посмотри !318 Ромы"
               placement={placement}
               float={null}

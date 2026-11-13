@@ -185,5 +185,7 @@
   "next.apppage.mentions": "Finds its own things with «@»: {title}",
   "next.apppage.missing": "There is no such app on your machine or in the catalogs.",
   "next.apppage.tab.about": "Overview",
-  "next.apppage.tab.journal": "Journal"
+  "next.apppage.tab.journal": "Journal",
+  "next.appmain.back": "Back",
+  "next.appmain.home": "Home"
 }

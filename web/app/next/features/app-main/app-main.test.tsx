@@ -23,9 +23,9 @@ afterEach(cleanup);
 
 const props = (over: Partial<IAppMainProps> = {}): IAppMainProps => ({
   title: 'Кешбэки',
-  icon: 'layout-grid',
+  crumb: 'acme/runtime !12',
+  onBack: vi.fn(),
   chatTitle: 'Кешбэк на АЗС',
-  chatSwitch: <button type="button">Кешбэк на АЗС</button>,
   onShare: vi.fn(),
   placement: PLACEMENT.left,
   float: null,
@@ -66,28 +66,31 @@ describe('AppMain', () => {
     expect(screen.queryByTestId('chat')).toBeNull();
   });
 
-  it('asks for the placement the person picks and shares the app', () => {
+  it('moves the chat to the next place with the one icon and shares', () => {
     const onPlacement = vi.fn<IAppMainProps['onPlacement']>();
     const onShare = vi.fn();
     render(<AppMain {...props({ onPlacement, onShare })} />);
-    fireEvent.click(screen.getByRole('radio', { name: /window|окне/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Chat|Где чат/ }));
     expect(onPlacement).toHaveBeenCalledTimes(1);
     expect(onPlacement.mock.calls[0]?.[0] as TPlacement).toBe(PLACEMENT.float);
     fireEvent.click(screen.getByRole('button', { name: /^(Share|Поделиться)$/ }));
     expect(onShare).toHaveBeenCalled();
   });
 
-  it('shows the chat switch under the name and no way back', () => {
-    render(<AppMain {...props()} />);
-    const titles = document.querySelector('.hx-appmain__titles');
-    expect(titles?.textContent).toContain('Кешбэки');
-    expect(titles?.contains(screen.getByRole('button', { name: 'Кешбэк на АЗС' }))).toBe(true);
-    expect(screen.queryByRole('button', { name: /Back to the chat|К чату/ })).toBeNull();
+  it('says what is open and where it lives, with a way back and no app tile', () => {
+    const onBack = vi.fn();
+    render(<AppMain {...props({ onBack })} />);
+    const addr = document.querySelector('.hx-appmain__addr');
+    expect(addr?.textContent).toContain('Кешбэки');
+    expect(addr?.textContent).toContain('acme/runtime !12');
+    expect(document.querySelector('.hx-appmain__tile')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^(Back|Назад)$/ }));
+    expect(onBack).toHaveBeenCalled();
   });
 
   it('is the app alone when there is no chat: no column, no placement switch', () => {
     render(<AppMain {...props({ chat: null, island: null, chatTitle: null })} />);
     expect(regions().col).toBeNull();
-    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Chat|Где чат/ })).toBeNull();
   });
 });

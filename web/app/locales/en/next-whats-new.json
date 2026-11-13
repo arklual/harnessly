@@ -1,4 +1,6 @@
 {
+  "next.whatsNew.2026-11-12.reviewSeamless.title": "Review is the main screen, the chat is beside it",
+  "next.whatsNew.2026-11-12.reviewSeamless.text": "«Expand» in the right pane and «Review» under the agent's answer make the merge request the main screen of the window, with no separate «app»: the bar is as in Sinopia — back, the merge request's title, project and number. The chat stays as a column at the left, a window over it or the field at the foot, the sidebar folds by itself, «Back» returns to the chat. The right pane shows only the diff by default. The merge request card in the chat is now off: turn it on in Settings → Plugins → Code review.",
   "next.whatsNew.2026-11-11zd.inherit.title": "A chat keeps what its subchats and subagents made",
   "next.whatsNew.2026-11-11zd.inherit.text": "The merge requests, documents, boards, designs and tasks that a chat's subagents and delegated chats made now show in the chat itself: in «Made in this chat» and in the block of merge requests under a finished task, each marked with the subchat or subagent that made it.",
   "next.whatsNew.2026-11-11zc.mrDone.title": "The chat's merge requests under a finished task",
