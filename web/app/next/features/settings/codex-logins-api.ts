@@ -14,6 +14,8 @@ export interface ICodexLogin {
   profile: string;
   /** Whose plan it is signed in with; '' when it is not signed in. */
   account: string;
+  /** A new Codex chat starts on this sign-in unless another is picked. */
+  main: boolean;
 }
 
 export interface ICodexLogins {
@@ -29,6 +31,7 @@ const readLogin = (v: unknown): ICodexLogin => {
     name: str(o.name, 'name'),
     profile: str(o.profile, 'profile'),
     account: opt(o.account),
+    main: o.main === true,
   };
 };
 
@@ -54,6 +57,16 @@ export const removeCodexLogin = (machine: MachineId, id: string) =>
   sendPage(
     'DELETE',
     url(machine, `/${encodeURIComponent(id)}`),
+    answer(() => true),
+    TIMEOUT_MS,
+  );
+
+/** Makes the sign-in the one a new chat starts on, or gives that back to the CLI's own sign-in. */
+export const setCodexLoginMain = (machine: MachineId, id: string, main: boolean) =>
+  sendBody(
+    'PUT',
+    url(machine, `/${encodeURIComponent(id)}`),
+    { main },
     answer(() => true),
     TIMEOUT_MS,
   );

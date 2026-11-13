@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
@@ -35,15 +36,20 @@ type codexLoginView struct {
 	Name    string `json:"name"`
 	Profile string `json:"profile"`
 	Account string `json:"account,omitempty"`
+	// Main: a new Codex chat is offered this sign-in first.
+	Main bool `json:"main,omitempty"`
 }
 
 func codexLoginViewOf(st *codexaccounts.Store, a codexaccounts.Account) codexLoginView {
-	v := codexLoginView{ID: a.ID, Name: a.Name, Profile: codexLoginProfileID(a.ID)}
+	v := codexLoginView{ID: a.ID, Name: a.Name, Profile: codexLoginProfileID(a.ID), Main: a.Main}
 	if account, ok := (&providers.CodexLogin{Path: st.AuthFile(a.ID)}).Account(); ok {
 		v.Account = account
 	}
 	return v
 }
+
+// errCodexLoginInUse: chats still run on the sign-in.
+var errCodexLoginInUse = errors.New("codex-logins: chats run on the sign-in")
 
 func codexLoginRefusal(w http.ResponseWriter, err error) {
 	status, reason, said := http.StatusInternalServerError, "failed", locale.Pick("It did not work. Try again.", "Не получилось. Попробуйте ещё раз.")
@@ -52,6 +58,8 @@ func codexLoginRefusal(w http.ResponseWriter, err error) {
 		status, reason, said = http.StatusNotFound, "not-found", locale.Pick("There is no such sign-in any more.", "Такого входа уже нет.")
 	case errors.Is(err, codexaccounts.ErrTooMany):
 		status, reason, said = http.StatusConflict, "too-many", locale.Pick("There are too many sign-ins. Remove one you do not use.", "Входов слишком много. Удалите ненужный.")
+	case errors.Is(err, errCodexLoginInUse):
+		status, reason, said = http.StatusConflict, "in-use", locale.Pick("Chats run on this sign-in. Stop them, then remove it.", "На этом входе идут чаты. Остановите их, потом удаляйте вход.")
 	case errors.Is(err, codexaccounts.ErrBadName):
 		status, reason, said = http.StatusBadRequest, "bad-name", locale.Pick("Give it a name no other sign-in has.", "Дайте название, которого нет у других входов.")
 	default:
@@ -167,7 +175,45 @@ func codexLoginRoutes(d deps) []gate.Route {
 			}
 			changed("")
 			secretJSON(w, http.StatusOK, map[string]any{"login": codexLoginViewOf(s, a)})
+		case http.MethodPut:
+			// {main: true} makes it the sign-in a new chat is offered first; {main: false} gives that back to the CLI's own.
+			var in struct {
+				Main *bool `json:"main"`
+			}
+			raw, err := io.ReadAll(io.LimitReader(r.Body, codexLoginBodyMax+1))
+			if err != nil || len(raw) > codexLoginBodyMax || json.Unmarshal(raw, &in) != nil || in.Main == nil {
+				secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
+				return
+			}
+			all, err := s.List()
+			if err != nil {
+				codexLoginRefusal(w, err)
+				return
+			}
+			i := slices.IndexFunc(all, func(a codexaccounts.Account) bool { return a.ID == id })
+			if i < 0 {
+				codexLoginRefusal(w, codexaccounts.ErrNotFound)
+				return
+			}
+			to := id
+			if !*in.Main {
+				to = ""
+				if !all[i].Main { // it is not the main one: nothing to give back
+					secretJSON(w, http.StatusOK, map[string]bool{"ok": true})
+					return
+				}
+			}
+			if err := s.SetMain(to); err != nil {
+				codexLoginRefusal(w, err)
+				return
+			}
+			changed("")
+			secretJSON(w, http.StatusOK, map[string]bool{"ok": true})
 		case http.MethodDelete:
+			if h := codexLoginHub.Load(); h != nil && h.inUse != nil && h.inUse(codexLoginProfileID(id)) {
+				codexLoginRefusal(w, errCodexLoginInUse)
+				return
+			}
 			if err := s.Remove(id); err != nil {
 				codexLoginRefusal(w, err)
 				return

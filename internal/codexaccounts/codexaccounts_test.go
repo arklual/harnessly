@@ -112,6 +112,33 @@ func TestAnAccountsHomeIsItsOwnWithTheSettingsOfTheMainOne(t *testing.T) {
 		t.Fatalf("%+v %v", list, err)
 	}
 
+	// One sign-in at most is the one a new chat is offered first.
+	b, err := s.Add("Ещё одна")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetMain(a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetMain(b.ID); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.List(); len(list) != 2 || list[0].Main || !list[1].Main {
+		t.Fatalf("%+v", list)
+	}
+	if err := s.SetMain("nosuch1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("%v", err)
+	}
+	if err := s.SetMain(""); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := s.List(); list[0].Main || list[1].Main {
+		t.Fatalf("%+v", list)
+	}
+	if err := s.Remove(b.ID); err != nil {
+		t.Fatal(err)
+	}
+
 	// Removing an account takes its home, and nothing of the main one or of what a skill linked to.
 	if err := s.Remove(a.ID); err != nil {
 		t.Fatal(err)

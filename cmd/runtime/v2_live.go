@@ -324,6 +324,11 @@ func newV2Live(d deps, c *core) *v2Live {
 			return v2LoginsIn(d.Home, codexHome, shellPath, changed)
 		}
 		codexHub.changed = v.machine.republishProfiles
+		codexHub.inUse = func(profile string) bool {
+			snap, err := v.rt.Conversations(context.Background())
+			// A list that could not be read does not say the sign-in is free.
+			return err != nil || liveOn(profile, snap.Conversations)
+		}
 		v.srv.AccountLogins = codexHub.of
 	}
 	v.srv.Context = v.rt.Context
@@ -1067,7 +1072,7 @@ func profileOffers(store *providers.Store) func(wire.Provider) []wire.ProfileOff
 		for _, pr := range providers.Presets() {
 			if pr.Via == p {
 				out = append(out, wire.ProfileOffer{ID: pr.ID, Label: pr.Label, Vendor: pr.Vendor,
-					Configured: store.Ready(pr.ID), Models: store.AgentModels(pr)})
+					Configured: store.Ready(pr.ID), Models: store.AgentModels(pr), Preferred: pr.Preferred})
 			}
 		}
 		return out

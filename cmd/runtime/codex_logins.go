@@ -9,6 +9,7 @@ import (
 
 	"github.com/ly-solutions/harnessly/internal/agents/codex"
 	"github.com/ly-solutions/harnessly/internal/codexaccounts"
+	"github.com/ly-solutions/harnessly/internal/limits"
 	"github.com/ly-solutions/harnessly/internal/providers"
 	"github.com/ly-solutions/harnessly/internal/wire"
 )
@@ -18,7 +19,7 @@ import (
 // are the ones of a ChatGPT plan. The profiles are made again from the registry whenever it changes.
 
 // codexLoginPrefix starts the id of the profile of a sign-in: «cx-» and the account's id.
-const codexLoginPrefix = "cx-"
+const codexLoginPrefix = limits.CodexLoginPrefix
 
 // codexLoginStore is the registry of this runtime's data folder, set once the runtime knows its folders.
 var codexLoginStore atomic.Pointer[codexaccounts.Store]
@@ -29,6 +30,8 @@ type codexLoginFlows struct {
 	store *codexaccounts.Store
 	// make builds the service of a home; changed is told after a sign-in or a sign-out of any account.
 	make func(codexHome string, changed func(wire.Provider)) wire.LoginSource
+	// inUse says whether a chat that still has its CLI is on the profile; nil when the runtime runs no chats.
+	inUse func(profile string) bool
 	// changed is told after an account was added, renamed, removed, signed in or out: the profiles are made again by
 	// then.
 	changed func()
@@ -72,6 +75,22 @@ func (h *codexLoginFlows) of(p wire.Provider, account string) (wire.LoginSource,
 	return codexAccountLogin{f}, true
 }
 
+// liveOn says whether the list has a conversation on the profile whose CLI may still be there: every state but the
+// ones that say the process is gone.
+func liveOn(profile string, convs []wire.Conversation) bool {
+	for _, c := range convs {
+		if c.Model == nil || c.Model.Profile != profile {
+			continue
+		}
+		switch c.State.K {
+		case wire.StateStopped, wire.StateLaunchFailed, wire.StateGone:
+		default:
+			return true
+		}
+	}
+	return false
+}
+
 // forget drops the service of a removed account.
 func (h *codexLoginFlows) forget(account string) {
 	h.mu.Lock()
@@ -105,7 +124,7 @@ func codexLoginProfile(st *codexaccounts.Store, a codexaccounts.Account) (provid
 	}
 	return providers.Preset{ID: codexLoginProfileID(a.ID), Label: a.Name, Vendor: wire.VendorGPT, Via: wire.ProviderCodex,
 		BaseURL: plan.BaseURL, Host: plan.Host, Hint: "Через Codex: ещё один вход по подписке ChatGPT",
-		Models: plan.Models, Small: plan.Small, Test: plan.Test, Home: st.Home(a.ID)}, true
+		Models: plan.Models, Small: plan.Small, Test: plan.Test, Home: st.Home(a.ID), Preferred: a.Main}, true
 }
 
 // syncCodexLoginProfiles makes the launch profiles of the registry's sign-ins again.

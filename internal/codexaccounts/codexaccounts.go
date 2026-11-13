@@ -43,6 +43,9 @@ var (
 type Account struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Main: a new Codex chat that names no sign-in is offered this one first. One account at most; none means the
+	// CLI's own home.
+	Main bool `json:"main,omitempty"`
 }
 
 // Store keeps the accounts of a data folder. Main is the CLI's own home (~/.codex or $CODEX_HOME).
@@ -160,6 +163,23 @@ func (s *Store) Rename(id, name string) (Account, error) {
 	}
 	list[i].Name = name
 	return list[i], s.write(list)
+}
+
+// SetMain makes an account the one a new chat is offered first; "" gives that back to the CLI's own home.
+func (s *Store) SetMain(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	list, err := s.read()
+	if err != nil {
+		return err
+	}
+	if id != "" && !slices.ContainsFunc(list, func(a Account) bool { return a.ID == id }) {
+		return ErrNotFound
+	}
+	for i := range list {
+		list[i].Main = id != "" && list[i].ID == id
+	}
+	return s.write(list)
 }
 
 // Remove forgets an account and takes its home away: its sign-in, its sessions and its copies of the settings. The

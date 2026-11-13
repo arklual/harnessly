@@ -56,6 +56,9 @@ type ProfileOffer struct {
 	Vendor     ProfileVendor `json:"vendor"`
 	Configured bool          `json:"configured"`
 	Models     []AgentModel  `json:"models"`
+	// Preferred: a new chat of the agent starts on this profile unless the person picks another (the sign-in of the
+	// CLI the person made the main one). Absent on every other profile.
+	Preferred bool `json:"preferred,omitempty"`
 }
 
 func (p ProfileOffer) Validate() error {

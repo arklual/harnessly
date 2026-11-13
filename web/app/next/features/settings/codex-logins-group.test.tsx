@@ -8,8 +8,14 @@ import { pinLocale } from '@/next/i18n';
 beforeAll(() => pinLocale('ru'));
 afterEach(cleanup);
 
-const second: ICodexLogin = { id: 'ab12', name: 'Рабочий', profile: 'cx-ab12', account: 'work@example.com' };
-const empty: ICodexLogin = { id: 'cd34', name: 'Личный', profile: 'cx-cd34', account: '' };
+const second: ICodexLogin = {
+  id: 'ab12',
+  name: 'Рабочий',
+  profile: 'cx-ab12',
+  account: 'work@example.com',
+  main: false,
+};
+const empty: ICodexLogin = { id: 'cd34', name: 'Личный', profile: 'cx-cd34', account: '', main: false };
 
 describe('CodexLoginsGroup', () => {
   it('draws nothing until the list is read', () => {
@@ -56,10 +62,20 @@ describe('CodexLoginCard', () => {
   it('says whose plan a sign-in holds, or that it is not signed in', () => {
     render(
       <>
-        <CodexLoginCard login={second} onRename={async () => null} onRemove={async () => null}>
+        <CodexLoginCard
+          login={second}
+          onRename={async () => null}
+          onRemove={async () => null}
+          onMain={async () => null}
+        >
           <i />
         </CodexLoginCard>
-        <CodexLoginCard login={empty} onRename={async () => null} onRemove={async () => null}>
+        <CodexLoginCard
+          login={empty}
+          onRename={async () => null}
+          onRemove={async () => null}
+          onMain={async () => null}
+        >
           <i />
         </CodexLoginCard>
       </>,
@@ -71,7 +87,12 @@ describe('CodexLoginCard', () => {
   it('removes only after a second press', async () => {
     const onRemove = vi.fn(async () => null);
     render(
-      <CodexLoginCard login={second} onRename={async () => null} onRemove={onRemove}>
+      <CodexLoginCard
+        login={second}
+        onRename={async () => null}
+        onRemove={onRemove}
+        onMain={async () => null}
+      >
         <i />
       </CodexLoginCard>,
     );
@@ -86,7 +107,12 @@ describe('CodexLoginCard', () => {
   it('renames with the typed name', async () => {
     const onRename = vi.fn(async () => null);
     render(
-      <CodexLoginCard login={second} onRename={onRename} onRemove={async () => null}>
+      <CodexLoginCard
+        login={second}
+        onRename={onRename}
+        onRemove={async () => null}
+        onMain={async () => null}
+      >
         <i />
       </CodexLoginCard>,
     );
@@ -96,5 +122,48 @@ describe('CodexLoginCard', () => {
       fireEvent.click(screen.getByText('Сохранить'));
     });
     expect(onRename).toHaveBeenCalledWith('Команда');
+  });
+
+  it('makes a signed-in sign-in the main one and gives that back', async () => {
+    const onMain = vi.fn(async () => null);
+    const { rerender } = render(
+      <CodexLoginCard login={second} onRename={async () => null} onRemove={async () => null} onMain={onMain}>
+        <i />
+      </CodexLoginCard>,
+    );
+    expect(screen.queryByText('Основной')).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByText('Сделать основным'));
+    });
+    expect(onMain).toHaveBeenLastCalledWith(true);
+    rerender(
+      <CodexLoginCard
+        login={{ ...second, main: true }}
+        onRename={async () => null}
+        onRemove={async () => null}
+        onMain={onMain}
+      >
+        <i />
+      </CodexLoginCard>,
+    );
+    expect(screen.getByText('Основной')).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByText('Снять основной'));
+    });
+    expect(onMain).toHaveBeenLastCalledWith(false);
+  });
+
+  it('offers no main mark to a sign-in that is not signed in', () => {
+    render(
+      <CodexLoginCard
+        login={empty}
+        onRename={async () => null}
+        onRemove={async () => null}
+        onMain={async () => null}
+      >
+        <i />
+      </CodexLoginCard>,
+    );
+    expect(screen.queryByText('Сделать основным')).toBeNull();
   });
 });

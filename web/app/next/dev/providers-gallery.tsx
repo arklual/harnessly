@@ -365,13 +365,19 @@ const SettingsScene = ({ state, check, login }: { state?: string; check?: string
         />
         <CodexLoginsGroup
           logins={[
-            { id: 'ab12', name: 'Рабочий', profile: 'cx-ab12', account: 'work@example.com' },
-            { id: 'cd34', name: 'Личный', profile: 'cx-cd34', account: '' },
+            { id: 'ab12', name: 'Рабочий', profile: 'cx-ab12', account: 'work@example.com', main: true },
+            { id: 'cd34', name: 'Личный', profile: 'cx-cd34', account: '', main: false },
           ]}
           full={false}
           onAdd={async () => null}
           renderLogin={(one) => (
-            <CodexLoginCard key={one.id} login={one} onRename={async () => null} onRemove={async () => null}>
+            <CodexLoginCard
+              key={one.id}
+              login={one}
+              onRename={async () => null}
+              onRemove={async () => null}
+              onMain={async () => null}
+            >
               <LoginPanel
                 via="subscription"
                 account={

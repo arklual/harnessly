@@ -2634,6 +2634,11 @@ html[data-theme='dark'] .hx-nplace__spot[aria-checked='true'] {
   color: var(--hx-fg-3);
   overflow-wrap: anywhere;
 }
+.hx-cxl__main {
+  margin-right: 6px;
+  color: var(--hx-fg-1);
+  font-weight: 600;
+}
 .hx-cxl__rename,
 .hx-cxl__add {
   flex: 1;
@@ -2655,5 +2660,8 @@ html[data-theme='dark'] .hx-nplace__spot[aria-checked='true'] {
   .hx-cxl__rename,
   .hx-cxl__add {
     flex-wrap: wrap;
+  }
+  .hx-cxl__who {
+    flex-basis: 100%;
   }
 }

@@ -14,11 +14,22 @@ interface ICodexLoginCardProps {
   /** Resolves the words of a refusal, or null when the name was taken. */
   onRename: (name: string) => Promise<string | null>;
   onRemove: () => Promise<string | null>;
+  /** Makes it the sign-in a new chat starts on, or gives that back. */
+  onMain: (main: boolean) => Promise<string | null>;
+  /** What is left of its plan, drawn beside whose plan it is. */
+  left?: ReactNode;
   /** The sign-in panel of this login. */
   children: ReactNode;
 }
 
-export const CodexLoginCard = ({ login, onRename, onRemove, children }: ICodexLoginCardProps) => {
+export const CodexLoginCard = ({
+  login,
+  onRename,
+  onRemove,
+  onMain,
+  left,
+  children,
+}: ICodexLoginCardProps) => {
   const [name, setName] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
@@ -77,8 +88,26 @@ export const CodexLoginCard = ({ login, onRename, onRemove, children }: ICodexLo
           <>
             <div className="hx-cxl__who">
               <b>{login.name}</b>
-              <small>{login.account === '' ? t('next.codexLogins.off') : login.account}</small>
+              <small>
+                {login.main && <span className="hx-cxl__main">{t('next.codexLogins.main')}</span>}
+                {login.account === '' ? t('next.codexLogins.off') : login.account}
+              </small>
+              {left}
             </div>
+            {login.account !== '' && (
+              <SetButton
+                tone="ghost"
+                disabled={busy}
+                onClick={() =>
+                  void run(
+                    () => onMain(!login.main),
+                    () => undefined,
+                  )
+                }
+              >
+                {login.main ? t('next.codexLogins.unmain') : t('next.codexLogins.makeMain')}
+              </SetButton>
+            )}
             <button
               type="button"
               className="hx-head-btn"

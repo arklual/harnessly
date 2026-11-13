@@ -2,6 +2,7 @@
 // login that runs in its own home. A change goes to the machine first; the list shown is the one it answers with.
 import { useCallback, useEffect, useState } from 'react';
 import { refusalOf } from '@/next/bindings/settings-changes';
+import { useMachineLimits } from '@/next/bindings/use-limits';
 import { useLoginFlow } from '@/next/bindings/settings-credentials';
 import LoginPanel from '@/next/features/accounts/login-panel';
 import {
@@ -9,10 +10,13 @@ import {
   loadCodexLogins,
   removeCodexLogin,
   renameCodexLogin,
+  setCodexLoginMain,
   type ICodexLogin,
   type ICodexLogins,
 } from '@/next/features/settings/codex-logins-api';
 import CodexLoginsGroup, { CodexLoginCard } from '@/next/features/settings/codex-logins-group';
+import LimitsLine from '@/next/features/limits/limits-line';
+import { profileLimitsOf, type MachineLimits } from '@/next/features/limits/model';
 import { isRefused, type TAnswerOutcome } from '@/next/features/settings/platform-answer';
 import { t } from '@/next/i18n';
 import type { AgentAccount, MachineId } from '@/next/protocol/v2';
@@ -25,10 +29,12 @@ const accountOf = (login: ICodexLogin): AgentAccount =>
 interface ICodexLoginRowProps {
   machine: MachineId;
   login: ICodexLogin;
+  /** The machine's limits; null while it has not said. */
+  limits: MachineLimits | null;
   reload: () => Promise<void>;
 }
 
-const CodexLoginRow = ({ machine, login, reload }: ICodexLoginRowProps) => {
+const CodexLoginRow = ({ machine, login, limits, reload }: ICodexLoginRowProps) => {
   const onChanged = useCallback(() => void reload(), [reload]);
   const flow = useLoginFlow(machine, 'codex', login.id, onChanged);
   const change = async <T,>(res: Promise<TAnswerOutcome<T>>) => {
@@ -44,6 +50,12 @@ const CodexLoginRow = ({ machine, login, reload }: ICodexLoginRowProps) => {
       login={login}
       onRename={(name) => change(renameCodexLogin(machine, login.id, name))}
       onRemove={() => change(removeCodexLogin(machine, login.id))}
+      onMain={(main) => change(setCodexLoginMain(machine, login.id, main))}
+      left={
+        limits !== null && login.account !== '' ? (
+          <LimitsLine limits={profileLimitsOf(limits, login.profile)} />
+        ) : undefined
+      }
     >
       <LoginPanel
         via="subscription"
@@ -59,6 +71,7 @@ const CodexLoginRow = ({ machine, login, reload }: ICodexLoginRowProps) => {
 };
 
 export const CodexLogins = ({ machine }: { machine: MachineId }) => {
+  const limits = useMachineLimits(machine);
   // null: not read yet (or the machine has no such list: an older runtime). Nothing is drawn until it is read.
   const [box, setBox] = useState<{ machine: MachineId; got: ICodexLogins } | null>(null);
 
@@ -91,7 +104,7 @@ export const CodexLogins = ({ machine }: { machine: MachineId }) => {
         return null;
       }}
       renderLogin={(login) => (
-        <CodexLoginRow key={login.id} machine={machine} login={login} reload={reload} />
+        <CodexLoginRow key={login.id} machine={machine} login={login} limits={limits} reload={reload} />
       )}
     />
   );

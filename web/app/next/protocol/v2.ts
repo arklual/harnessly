@@ -479,6 +479,8 @@ export interface ProfileOffer {
   configured: boolean;
   /** The profile's own models (the vendor's ids); a conversation of the profile takes only these. */
   models: AgentModel[];
+  /** A new chat of the agent starts on this profile unless the person picks another (the main sign-in of the CLI). */
+  preferred?: boolean;
 }
 /** Whether a key is saved: `tail` is «…» and its last four characters, null while none is saved. The key never comes back. */
 export interface ProfileKey {
@@ -2369,13 +2371,16 @@ const PROFILE_ID = /^[a-z][a-z0-9-]{0,31}$/;
 const profileId: Decoder<ProfileId> = (v, p) =>
   PROFILE_ID.test(str(v, p)) ? (v as string) : fail(p, 'not a profile id');
 const profileVendor = oneOf(PROFILE_VENDORS);
-const profileOffer: Decoder<ProfileOffer> = object({
-  id: profileId,
-  label: id,
-  vendor: profileVendor,
-  configured: bool,
-  models: array(agentModel),
-});
+const profileOffer: Decoder<ProfileOffer> = object(
+  {
+    id: profileId,
+    label: id,
+    vendor: profileVendor,
+    configured: bool,
+    models: array(agentModel),
+  },
+  { preferred: bool },
+);
 const machineAgent: Decoder<MachineAgent> = object(
   {
     provider,

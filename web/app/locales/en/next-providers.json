@@ -130,7 +130,7 @@
   "next.speech.unsupported": "This machine cannot connect cloud recognition yet: update its runtime.",
   "next.speech.loadFailed": "Could not find out what is connected for voice",
   "next.codexLogins.title": "More sign-ins",
-  "next.codexLogins.foot": "Each sign-in is a ChatGPT plan of its own. A new chat picks it in the list of Codex models.",
+  "next.codexLogins.foot": "Each sign-in is a ChatGPT plan of its own. A new chat picks it in the list of Codex models; the main one is picked for you.",
   "next.codexLogins.name": "Name of the sign-in",
   "next.codexLogins.namePlaceholder": "For example, “Work”",
   "next.codexLogins.add": "Add a sign-in",
@@ -138,5 +138,8 @@
   "next.codexLogins.rename": "Rename",
   "next.codexLogins.remove": "Remove",
   "next.codexLogins.removeSure": "Remove for sure? The history of its chats goes with it",
-  "next.codexLogins.off": "Not signed in"
+  "next.codexLogins.off": "Not signed in",
+  "next.codexLogins.main": "Main",
+  "next.codexLogins.makeMain": "Make it the main one",
+  "next.codexLogins.unmain": "No longer the main one"
 }
