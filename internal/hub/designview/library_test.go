@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -136,4 +137,29 @@ func (s splitRoom) OpenBlob(ctx context.Context, sha string) (io.ReadCloser, err
 		}
 	}
 	return nil, errors.New("no such blob")
+}
+
+// HRN-1321: a kept blob's file carries a time made of its contents, so the version the runtime's code reads off the
+// file (the guest's ETag) is the same on every replica of the hub.
+func TestKeptBlobTimeIsMadeOfItsContents(t *testing.T) {
+	room := newMemRoom()
+	room.commit(map[string]string{"project/kit.css": "body{margin:0}"})
+	room.Snapshot(context.Background(), "p/", 1)
+	sha := shaOf("body{margin:0}")
+	var times []time.Time
+	for range 2 {
+		v := New(Options{Rooms: func(context.Context, string) (Room, error) { return room, nil }, Dir: t.TempDir()})
+		file, err := v.blob(context.Background(), room, "s1", sha)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st, err := os.Stat(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		times = append(times, st.ModTime())
+	}
+	if !times[0].Equal(times[1]) || !times[0].Equal(blobTime(sha)) {
+		t.Fatalf("two hubs keep the same blob with different times: %v", times)
+	}
 }

@@ -17,6 +17,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -329,7 +330,21 @@ func (v *View) blob(ctx context.Context, room Room, spaceID, sha string) (string
 	if err := os.Rename(tmp.Name(), file); err != nil {
 		return "", err
 	}
+	// HRN-1321: the runtime's code names a file's version by its time and size (design.FileVersion), and that version
+	// is the ETag a guest holds. The kept file's time is made of its contents, so every replica of the hub, and the same
+	// replica after a restart, gives the same file the same ETag.
+	at := blobTime(sha)
+	_ = os.Chtimes(file, at, at)
 	return file, nil
+}
+
+// blobTime is the time a kept blob's file carries: a second made of the first bytes of its sha256.
+func blobTime(sha string) time.Time {
+	n, err := strconv.ParseUint(sha[:8], 16, 32)
+	if err != nil {
+		return time.Unix(1_600_000_000, 0)
+	}
+	return time.Unix(1_600_000_000+int64(n%100_000_000), 0)
 }
 
 func copyFile(from, to string) error {

@@ -99,6 +99,17 @@ func TestDesignGuestLinksReadTheStoreWithTheMachineOff(t *testing.T) {
 		t.Fatalf("the deck's PDF with the machine off: %s", r)
 	}
 
+	// HRN-1321: a file of a live link carries its version as the ETag, and a guest that holds it is not sent it again.
+	put("shop/project/kit.css", "body{margin:0}")
+	first := open(whole + "/f/kit.css")
+	tag := first.Header.Get("ETag")
+	if first.Code != 200 || tag == "" {
+		t.Fatalf("a live link's file without an ETag: %s %v", first, first.Header)
+	}
+	if r := guest.DoAt(s.URL, shareHost, "GET", whole+"/f/kit.css", nil, "If-None-Match", tag); r.Code != http.StatusNotModified || r.Header.Get("ETag") != tag {
+		t.Fatalf("a file the guest holds was sent again: %s %v", r, r.Header)
+	}
+
 	// The project changes in the store (a teammate's machine, the editor through the hub): the live link follows.
 	v2 := put("shop/project/Main.dc.html", `<html><body>store v2</body></html>`)
 	if r := open(live + "/f/Main.dc.html"); r.Code != 200 || !strings.Contains(string(r.Body), "store v2") {
