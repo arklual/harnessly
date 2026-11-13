@@ -259,6 +259,10 @@ func settingsItems(d deps) []settingsctl.Item {
 			}},
 	}
 	items = append(items, providersItem(providers))
+	if strings.TrimSpace(os.Getenv("RUNTIME_HUB_URL")) != "" {
+		// A machine of a hub: its person's agent may propose a provider for the whole organization (HRN-1329).
+		items = append(items, envProvidersItem(providers, agentEnvProposer(d.DataDir)))
+	}
 	summary := noticeSummaryFor(d)
 	for _, f := range bgmodel.Features() {
 		feature := f
