@@ -62,12 +62,30 @@ func extProvidersFor(d deps) *extproviders.Service {
 	if s := extProvidersAll[d.DataDir]; s != nil {
 		return s
 	}
+	dataDir := d.DataDir
 	s := &extproviders.Service{
-		Store:   &extproviders.Store{Dir: filepath.Join(d.DataDir, "v2", "ext-providers")},
+		Store:   &extproviders.Store{Dir: filepath.Join(dataDir, "v2", "ext-providers")},
 		Secrets: extSecrets{store: safeFor(d).store},
+		OnChange: func(what string, before, after *extproviders.Provider) {
+			extProvidersMu.Lock()
+			hear := append([]func(string, *extproviders.Provider, *extproviders.Provider){}, extProviderHearers[dataDir]...)
+			extProvidersMu.Unlock()
+			for _, h := range hear {
+				h(what, before, after)
+			}
+		},
 	}
-	extProvidersAll[d.DataDir] = s
+	extProvidersAll[dataDir] = s
 	return s
+}
+
+// extProviderHearers are told of every change of a data folder's registry.
+var extProviderHearers = map[string][]func(what string, before, after *extproviders.Provider){}
+
+func onExtProviderChange(dataDir string, hear func(what string, before, after *extproviders.Provider)) {
+	extProvidersMu.Lock()
+	defer extProvidersMu.Unlock()
+	extProviderHearers[dataDir] = append(extProviderHearers[dataDir], hear)
 }
 
 func extProviderMessage(reason string) string {
