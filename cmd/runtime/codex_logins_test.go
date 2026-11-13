@@ -52,3 +52,46 @@ func TestASignInOfCodexIsALaunchProfileWithItsHome(t *testing.T) {
 		t.Fatal("the profile of a removed sign-in stayed")
 	}
 }
+
+type noLogins struct{ wire.LoginSource }
+
+func TestTheSignInOfAnAccountRunsInItsHomeAndTakesNoKey(t *testing.T) {
+	dir, main := t.TempDir(), filepath.Join(t.TempDir(), ".codex")
+	if err := os.MkdirAll(main, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	st := &codexaccounts.Store{Dir: dir, Main: main}
+	a, err := st.Add("Второй")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { providers.SetCodexLogins(nil) })
+	var homes []string
+	told := 0
+	h := &codexLoginFlows{store: st, changed: func() { told++ },
+		make: func(home string, changed func(wire.Provider)) wire.LoginSource {
+			homes = append(homes, home)
+			changed(wire.ProviderCodex)
+			return noLogins{}
+		}}
+	src, ok := h.of(wire.ProviderCodex, a.ID)
+	if !ok || len(homes) != 1 || homes[0] != st.Home(a.ID) || told != 1 {
+		t.Fatalf("%v %v %d", ok, homes, told)
+	}
+	if err := src.SaveAPIKey(t.Context(), wire.ProviderCodex, "k"); err != wire.ErrLoginUnsupported {
+		t.Fatalf("an account took an API key: %v", err)
+	}
+	// The same account is the same service; another CLI and an unknown account have none.
+	if _, ok := h.of(wire.ProviderCodex, a.ID); !ok || len(homes) != 1 {
+		t.Fatalf("a second service for one account: %v", homes)
+	}
+	if _, ok := h.of(wire.ProviderClaude, a.ID); ok {
+		t.Fatal("Claude has no accounts here")
+	}
+	if _, ok := h.of(wire.ProviderCodex, "../../etc"); ok {
+		t.Fatal("an account the registry does not have")
+	}
+	if _, ok := (&codexLoginFlows{store: st}).of(wire.ProviderCodex, a.ID); ok {
+		t.Fatal("a runtime that cannot sign in answered")
+	}
+}

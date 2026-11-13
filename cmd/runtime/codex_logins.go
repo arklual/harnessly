@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"strings"
+	"sync"
 	"sync/atomic"
 
 	"github.com/ly-solutions/harnessly/internal/codexaccounts"
@@ -18,6 +20,78 @@ const codexLoginPrefix = "cx-"
 
 // codexLoginStore is the registry of this runtime's data folder, set once the runtime knows its folders.
 var codexLoginStore atomic.Pointer[codexaccounts.Store]
+
+// codexLoginFlows are the sign-in services of the accounts, one for each, made when first asked for: a sign-in of an
+// account runs the CLI in that account's home.
+type codexLoginFlows struct {
+	store *codexaccounts.Store
+	// make builds the service of a home; changed is told after a sign-in or a sign-out of any account.
+	make func(codexHome string, changed func(wire.Provider)) wire.LoginSource
+	// changed is told after an account was added, renamed, removed, signed in or out: the profiles are made again by
+	// then.
+	changed func()
+
+	mu    sync.Mutex
+	flows map[string]wire.LoginSource
+}
+
+var codexLoginHub atomic.Pointer[codexLoginFlows]
+
+// of is the sign-in service of an account of Codex; false for another CLI or an account the registry does not have.
+func (h *codexLoginFlows) of(p wire.Provider, account string) (wire.LoginSource, bool) {
+	if h == nil || h.make == nil || p != wire.ProviderCodex {
+		return nil, false
+	}
+	list, err := h.store.List()
+	if err != nil {
+		return nil, false
+	}
+	known := false
+	for _, a := range list {
+		known = known || a.ID == account
+	}
+	if !known {
+		return nil, false
+	}
+	// The home is there and linked before the CLI is started in it.
+	if err := h.store.Sync(account); err != nil {
+		return nil, false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.flows == nil {
+		h.flows = map[string]wire.LoginSource{}
+	}
+	if f := h.flows[account]; f != nil {
+		return codexAccountLogin{f}, true
+	}
+	f := h.make(h.store.Home(account), func(wire.Provider) { h.touched() })
+	h.flows[account] = f
+	return codexAccountLogin{f}, true
+}
+
+// forget drops the service of a removed account.
+func (h *codexLoginFlows) forget(account string) {
+	h.mu.Lock()
+	delete(h.flows, account)
+	h.mu.Unlock()
+}
+
+// touched makes the profiles again and tells whoever shows them.
+func (h *codexLoginFlows) touched() {
+	syncCodexLoginProfiles(h.store)
+	if h.changed != nil {
+		h.changed()
+	}
+}
+
+// codexAccountLogin is the sign-in of one more account: by the plan only. An API key is the main home's matter (it is
+// no subscription, and a second one changes nothing).
+type codexAccountLogin struct{ wire.LoginSource }
+
+func (codexAccountLogin) SaveAPIKey(context.Context, wire.Provider, string) error {
+	return wire.ErrLoginUnsupported
+}
 
 func codexLoginProfileID(account string) string { return codexLoginPrefix + account }
 

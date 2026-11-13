@@ -168,6 +168,8 @@ func newV2Live(d deps, c *core) *v2Live {
 	codexLogins := &codexaccounts.Store{Dir: d.DataDir, Main: providers.CodexHome(d.Home)}
 	codexLoginStore.Store(codexLogins)
 	syncCodexLoginProfiles(codexLogins)
+	codexHub := &codexLoginFlows{store: codexLogins}
+	codexLoginHub.Store(codexHub)
 	v.machine = newLiveMachine(v2Machine, version, features, d.DataDir, func() int { return v.rt.Busy() }, c.preflight, c.v2Models)
 	v.machine.offers = profileOffers(v.profiles)
 	if c.agents != nil {
@@ -311,11 +313,18 @@ func newV2Live(d deps, c *core) *v2Live {
 	// A key an agent printed (a `cat` of its file, an environment dump) leaves the machine masked.
 	wire.SetRedactor(v.profiles.Redact)
 	if c.agents != nil && c.agents.checker != nil {
-		v.srv.Logins = v2Logins(d.Home, cachedPath(c.agents.checker.ShellPath), func(wire.Provider) {
+		shellPath := cachedPath(c.agents.checker.ShellPath)
+		v.srv.Logins = v2Logins(d.Home, shellPath, func(wire.Provider) {
 			// The account changed: the next look at the CLIs is a fresh one, and the page hears it.
 			c.agents.checker.Invalidate()
 			safego.Go("machine refresh", func() { v.machine.refresh() })
 		})
+		// One more sign-in of Codex signs in and out in its own home; the profiles of the sign-ins follow.
+		codexHub.make = func(codexHome string, changed func(wire.Provider)) wire.LoginSource {
+			return v2LoginsIn(d.Home, codexHome, shellPath, changed)
+		}
+		codexHub.changed = v.machine.republishProfiles
+		v.srv.AccountLogins = codexHub.of
 	}
 	v.srv.Context = v.rt.Context
 	v.srv.MessageStatus = v.rt.MessageStatus
