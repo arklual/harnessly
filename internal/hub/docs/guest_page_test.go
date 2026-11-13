@@ -75,3 +75,64 @@ func TestGuestLinkOpensTheDocumentPage(t *testing.T) {
 		t.Fatalf("the documents service is asked only for a live link: %v", asked)
 	}
 }
+
+// A guest link to a board opens the read-only page of the boards service's guest view, fetched with the hub's token;
+// a page without the mark of that view (a build that does not know it answers with the board's key in the page) is
+// never passed on.
+func TestGuestLinkOpensABoardThroughItsGuestView(t *testing.T) {
+	s, mux, _ := accessRig(t)
+	art := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(art.Close)
+	s.art = newArtifacts(art.URL, "t", art.Client())
+	marked := true
+	var asked []string
+	boards := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.RequestURI())
+		if r.URL.Path != "/b/flow-abc" || r.Header.Get("Authorization") != "Bearer boards-token" {
+			http.NotFound(w, r)
+			return
+		}
+		if marked {
+			w.Header().Set("X-Boards-View", "guest")
+			_, _ = w.Write([]byte("<html><body>board, read only</body></html>"))
+			return
+		}
+		_, _ = w.Write([]byte("<html><body>board?k=SECRETKEY</body></html>"))
+	}))
+	t.Cleanup(boards.Close)
+	s.cfg.Docs, s.cfg.BoardsURL, s.cfg.BoardsToken = true, boards.URL, "boards-token"
+
+	owner := resaccess.Actor{Email: "author@example.com", Name: "Author"}
+	link := func(slug string) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		s.access.Serve(w, httptest.NewRequest("POST", "/x", strings.NewReader(`{"rights":"view","ttl":"1d"}`)), owner,
+			resaccess.Ref{Kind: resaccess.KindDoc, ID: slug}, []string{"shares"}, resaccess.Info{Owner: owner.Email}, nil)
+		var out struct{ URL string }
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code != 201 {
+			t.Fatalf("link: %d %s", w.Code, w.Body.String())
+		}
+		return strings.TrimPrefix(out.URL, "https://hub.example.com")
+	}
+	open := func(path string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w
+	}
+	path := link("flow-abc")
+	w := open(path)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), "board, read only") || !strings.HasPrefix(w.Header().Get("Content-Security-Policy"), "sandbox") {
+		t.Fatalf("the guest sees the board: %d %s", w.Code, w.Body.String())
+	}
+	if len(asked) != 1 || asked[0] != "/b/flow-abc?embed=1&guest=1" {
+		t.Fatalf("the boards service is asked for its guest view: %v", asked)
+	}
+
+	marked = false
+	if w := open(path); w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "SECRETKEY") {
+		t.Fatalf("a page that is not the guest view is not passed on: %d %s", w.Code, w.Body.String())
+	}
+	if w := open(link("nothing-here")); w.Code != 404 || strings.Contains(w.Body.String(), "page not found") {
+		t.Fatalf("a slug neither service has: %d %s", w.Code, w.Body.String())
+	}
+}
