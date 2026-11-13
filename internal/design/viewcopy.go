@@ -104,11 +104,26 @@ func (l *Library) sweepViewCopies(ctx context.Context) {
 			continue
 		}
 		light := strings.TrimSuffix(clip, filepath.Ext(clip)) + viewCopySuffix
-		if !viewCopyStale(clip, light) {
+		if !viewCopyInside(clip) || !viewCopyStale(clip, light) {
 			continue
 		}
 		_ = makeViewCopy(ctx, bin, clip, light)
 	}
+}
+
+// viewCopyInside: the clip is a regular file (not a link) that lies in its project's records folder once every link on
+// the way is resolved, so ffmpeg never reads a file from elsewhere.
+func viewCopyInside(clip string) bool {
+	st, err := os.Lstat(clip)
+	if err != nil || !st.Mode().IsRegular() {
+		return false
+	}
+	dir, err := filepath.EvalSymlinks(filepath.Dir(clip))
+	if err != nil {
+		return false
+	}
+	want, err := filepath.EvalSymlinks(filepath.Join(filepath.Dir(filepath.Dir(clip)), RecordsDir))
+	return err == nil && dir == want
 }
 
 // viewCopyStale: the clip has no copy, or changed after its copy was made.
@@ -124,7 +139,8 @@ func viewCopyStale(clip, light string) bool {
 // viewCopyArgs is the ffmpeg command line of a light copy: 1440 lines at most (a smaller clip keeps its size), the
 // picture only, the first frames at once (faststart) so a view starts before the file is loaded.
 func viewCopyArgs(clip, out string) []string {
-	return []string{"-y", "-nostdin", "-loglevel", "error", "-i", clip,
+	// The input is pinned to an MP4 file: no other demuxer, no network or playlist address.
+	return []string{"-y", "-nostdin", "-loglevel", "error", "-protocol_whitelist", "file", "-f", "mov", "-i", "file:" + clip,
 		"-vf", `scale=-2:min(` + strconv.Itoa(viewCopyHeight) + `\,ih):flags=lanczos`,
 		"-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p", "-an",
 		"-movflags", "+faststart", "-f", "mp4", out}
@@ -135,7 +151,13 @@ func viewCopyArgs(clip, out string) []string {
 func makeViewCopy(ctx context.Context, bin, clip, light string) error {
 	ctx, cancel := context.WithTimeout(ctx, viewCopyLimit)
 	defer cancel()
-	tmp := filepath.Join(filepath.Dir(light), "."+filepath.Base(light)+".part")
+	// A fresh file of a random name that only this call made: nothing planted at a known name is written through.
+	part, err := os.CreateTemp(filepath.Dir(light), "."+filepath.Base(light)+".*.part")
+	if err != nil {
+		return err
+	}
+	tmp := part.Name()
+	part.Close()
 	defer os.Remove(tmp)
 	cmd := recNice(ctx, bin, viewCopyArgs(clip, tmp)...)
 	if err := cmd.Run(); err != nil {
