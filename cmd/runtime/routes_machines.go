@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ly-solutions/harnessly/internal/agent"
+	"github.com/ly-solutions/harnessly/internal/extproviders"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/limits"
 	"github.com/ly-solutions/harnessly/internal/machines"
@@ -74,9 +75,11 @@ func machineSliceRoutes(d deps, listen, upstream string, sender *push.Sender, ho
 	// The vendors' limits (Kimi Code, GLM, Grok…) are asked while a page reads the snapshot, each account at most once
 	// in limits.ProfileMinInterval.
 	profileLimits := &limits.Profiles{
-		Cache:    &limits.ProfileCache{File: filepath.Join(d.DataDir, "provider-limits.json")},
-		Accounts: func() []limits.Account { return profileLimitAccounts(voiceStore(d.DataDir)) },
-		Warn:     func(msg string, err error) { agent.Log("warn", "core: "+msg, agent.F{K: "err", V: err.Error()}) },
+		Cache: &limits.ProfileCache{File: filepath.Join(d.DataDir, "provider-limits.json")},
+		Accounts: func() []limits.Account {
+			return append(profileLimitAccounts(voiceStore(d.DataDir)), apiLimitAccounts(extProvidersFor(d))...)
+		},
+		Warn: func(msg string, err error) { agent.Log("warn", "core: "+msg, agent.F{K: "err", V: err.Error()}) },
 	}
 	snapshot := machines.NewSnapshot(machines.SnapshotConfig{
 		LimitsAsked: profileLimits.Touch,
@@ -241,6 +244,28 @@ func profileLimitAccounts(store *providers.Store) []limits.Account {
 			}
 			token, err := store.Credential(ctx, id)
 			return limits.Credential{Token: token, Login: true}, err
+		}})
+	}
+	return out
+}
+
+// apiLimitAccounts are the providers of the registry by API whose vendor tells the balance of a key: one made from a
+// preset, with a key, still pointing at the vendor's own host (a key is never sent to an address the person typed).
+func apiLimitAccounts(svc *extproviders.Service) []limits.Account {
+	list, err := svc.Store.List()
+	if err != nil {
+		return nil
+	}
+	var out []limits.Account
+	for _, p := range list {
+		v, ok := limits.VendorOf(limits.APIProfile(p.Preset))
+		if !ok || p.Preset == "" || p.KeyRef == "" || p.Host() != v.Host {
+			continue
+		}
+		provider := p
+		out = append(out, limits.Account{Profile: limits.APIProfile(p.Preset), Account: p.ID, Credential: func(context.Context) (limits.Credential, error) {
+			key, err := svc.Key(provider)
+			return limits.Credential{Token: key}, err
 		}})
 	}
 	return out

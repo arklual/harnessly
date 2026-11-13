@@ -112,11 +112,11 @@ func (c *ProfileCache) Put(a Account, data Data, now float64) error {
 	})
 }
 
-// Fail notes a failed request on the account's entry and keeps what it last answered.
-func (c *ProfileCache) Fail(a Account, message string, now float64) error {
+// Fail notes a failed request on the account's entry and keeps what it last answered; with forget, nothing of it.
+func (c *ProfileCache) Fail(a Account, message string, forget bool, now float64) error {
 	return c.update(now, func(entries map[string]Data) {
 		next := Data{"profile": a.Profile, "account": a.Account}
-		if prev := entries[a.Key()]; prev != nil {
+		if prev := entries[a.Key()]; prev != nil && !forget {
 			next = copyObject(prev)
 		}
 		next["error"] = map[string]any{"message": message, "at": now}
@@ -231,9 +231,12 @@ func (p *Profiles) Refresh(ctx context.Context) {
 		var err error
 		switch {
 		case data != nil:
+			if v.Unofficial {
+				data["unofficial"] = true
+			}
 			err = p.Cache.Put(a, data, now)
 		case failure != "":
-			err = p.Cache.Fail(a, failure, now)
+			err = p.Cache.Fail(a, failure, v.Unofficial, now)
 		default: // the credential cannot ask (an API key where only a sign-in can): unknown, and not a failure
 			delete(keys, a.Key())
 		}

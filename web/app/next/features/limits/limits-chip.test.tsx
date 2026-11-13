@@ -28,6 +28,7 @@ const limits = (over: Partial<ProviderLimits> = {}): ProviderLimits => ({
   month: null,
   balance: null,
   estimate: false,
+  unofficial: false,
   updatedAt: Date.now(),
   plan: 'Claude Max 20x',
   error: null,
@@ -190,5 +191,33 @@ describe('the reset beside what is left', () => {
     expect(resets).toHaveLength(2);
     expect(resets[1]).toMatch(/4/);
     expect(resets[1]).toMatch(/д|d/);
+  });
+});
+
+describe('the other subscriptions in the card', () => {
+  it("lists Codex under a Claude chat's own limits, with what is left and the reset", async () => {
+    const view: LimitsView = {
+      state: 'ready',
+      provider: 'claude',
+      limits: limits(),
+      spend: null,
+      others: [
+        {
+          key: 'codex',
+          name: null,
+          provider: 'codex',
+          limits: limits({
+            fiveHour: null,
+            sevenDay: { usedPct: 11, resetsAt: inHours(155), forecast: null },
+          }),
+        },
+      ],
+    };
+    render(<LimitsChip view={view} />);
+    fireEvent.click(screen.getByRole('button'));
+    const list = await screen.findByRole('list');
+    expect(list.textContent).toContain('Codex');
+    expect(list.textContent).toContain('89%');
+    expect(list.querySelector('.hx-lim-line')?.textContent).toMatch(/6/);
   });
 });

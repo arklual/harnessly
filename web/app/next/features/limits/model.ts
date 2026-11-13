@@ -36,6 +36,9 @@ const PROFILE_NAMES: Record<string, string> = {
   xai: 'Grok',
 };
 
+/** The prefix of the profile of a provider added by API (the machine's limits.APIProfile): `api:deepseek`. */
+export const API_PROFILE = 'api:';
+
 /** The name the chip calls a profile by; its id when it is not one of the known. */
 export const profileName = (profile: string): string => PROFILE_NAMES[profile] ?? profile;
 
@@ -97,6 +100,8 @@ export interface ProviderLimits {
   balance: Balance | null;
   /** The figures are the machine's own count, not the vendor's word. */
   estimate: boolean;
+  /** The figures come by the vendor's internal request, not one it documents. */
+  unofficial: boolean;
   /** Epoch ms of the machine's last reading. */
   updatedAt: number | null;
   plan: string | null;
@@ -189,6 +194,7 @@ const readProvider = (v: unknown): ProviderLimits | null => {
     month: readWindow(p.month),
     balance: readBalance(p.balance),
     estimate: p.estimate === true,
+    unofficial: p.unofficial === true,
     updatedAt: updated === null ? null : updated * 1000,
     plan: text(p.plan),
     error: text(p.error),
@@ -464,6 +470,35 @@ export interface SpendView {
   dayStartHour: number;
 }
 
+/** Another subscription of the machine, by the name the card calls it. */
+export interface OtherLimits {
+  key: string;
+  /** The profile's name; null for an agent, which the card names itself. */
+  name: string | null;
+  provider: Provider | null;
+  limits: ProviderLimits;
+}
+
+const AGENTS: readonly Provider[] = ['claude', 'codex'];
+
+/** Every subscription of the machine that has something to show, but the owner's own. Providers added by API are
+ *  left to Settings: a chat does not run on them. */
+export const otherLimitsOf = (limits: MachineLimits, owner: LimitsOwner): OtherLimits[] => {
+  const shown = (l: ProviderLimits | null): l is ProviderLimits =>
+    l !== null && (windowsOf(l).length > 0 || l.balance !== null);
+  const out: OtherLimits[] = [];
+  for (const provider of AGENTS) {
+    const own = owner.profile === null && owner.provider === provider;
+    const l = limits[provider];
+    if (!own && shown(l)) out.push({ key: provider, name: null, provider, limits: l });
+  }
+  for (const [key, l] of Object.entries(limits.profiles)) {
+    if (l.profile === owner.profile || l.profile.startsWith(API_PROFILE) || !shown(l)) continue;
+    out.push({ key, name: profileName(l.profile), provider: null, limits: l });
+  }
+  return out;
+};
+
 /** What the composer's chip is given: the agent's limits on the machine, or that they could not be got. */
 export type LimitsView =
   | {
@@ -473,6 +508,8 @@ export type LimitsView =
       profile?: string;
       limits: ProviderLimits | null;
       spend: SpendView | null;
+      /** The person's other subscriptions on the machine, for the card: the chat spends none of them. */
+      others?: OtherLimits[];
     }
   | { state: 'failed'; provider: Provider; profile?: string; onRetry?: () => Promise<void> };
 

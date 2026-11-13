@@ -30,6 +30,7 @@ import {
   type LimitWindow,
   type WindowKind,
 } from '@/next/features/limits/model';
+import LimitsLine from '@/next/features/limits/limits-line';
 import { t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
 import { usePresentFlag } from '@/next/ui/presence';
@@ -194,6 +195,7 @@ const WindowsChip = ({ view }: ILimitsChipProps) => {
   const limits = view.state === 'ready' ? view.limits : null;
   const windows = windowsOf(limits);
   const balance = limits?.balance ? money(limits.balance) : null;
+  const others = view.state === 'ready' ? (view.others ?? []) : [];
   const lefts = windows.map((w) => leftOf(w.window));
   const least = windows.length > 1 ? lefts.indexOf(Math.min(...lefts)) : -1;
   const summary =
@@ -216,6 +218,7 @@ const WindowsChip = ({ view }: ILimitsChipProps) => {
   const foot = [
     limits?.plan ?? null,
     limits?.estimate ? t('next.limits.estimate') : null,
+    limits?.unofficial ? t('next.limits.unofficial') : null,
     limits?.updatedAt ? t('next.limits.updated', { at: clockOf(limits.updatedAt / 1000, false) }) : null,
   ]
     .filter(Boolean)
@@ -284,6 +287,16 @@ const WindowsChip = ({ view }: ILimitsChipProps) => {
             />
           )}
           {note && <p className="hx-lim__note">{note}</p>}
+          {others.length > 0 && (
+            <ul className="hx-lim__others" aria-label={t('next.limits.others')}>
+              {others.map((other) => (
+                <li key={other.key}>
+                  <span>{other.name ?? t(`next.agent.${other.provider ?? view.provider}`)}</span>
+                  <LimitsLine limits={other.limits} />
+                </li>
+              ))}
+            </ul>
+          )}
           {limits?.error && <p className="hx-lim__note">{limits.error}</p>}
           {foot && <p className="hx-lim__foot">{foot}</p>}
         </div>

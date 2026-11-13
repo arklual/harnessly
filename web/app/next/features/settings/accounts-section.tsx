@@ -23,6 +23,8 @@ import {
 import GptSwitch from '@/next/features/providers/gpt-switch';
 import SpeechKeyCards, { type SpeechCards } from '@/next/features/providers/speech-cards';
 import VendorCard from '@/next/features/providers/vendor-card';
+import LimitsLine from '@/next/features/limits/limits-line';
+import type { MachineLimits } from '@/next/features/limits/model';
 import { optionValue } from '@/next/features/settings/options';
 import { FormError, Group, SetButton } from '@/next/features/settings/rows';
 import { t } from '@/next/i18n';
@@ -89,6 +91,8 @@ export interface IAccountsSectionProps {
   /** Resolves true when the machine took the new address (null: the requests go direct). */
   onBaseUrl: (provider: Provider, url: string | null) => Promise<boolean>;
   onRetry: (provider: Provider) => void;
+  /** What is left of each account's subscription, as the machine says it; absent or null while it has not. */
+  limits?: MachineLimits | null;
 }
 
 const statusText = (settings: AgentSettings): string => {
@@ -282,6 +286,7 @@ const Card = ({
   busy,
   credentials,
   gpt,
+  limits,
   onToggle,
   onBaseUrl,
   onRetry,
@@ -292,7 +297,7 @@ const Card = ({
   credentials: IAgentCredentials;
   /** The Codex card's foot: the `gpt` profile and its switch; null on the other cards. */
   gpt: { preset: IPresetState | undefined; onSwitch: (on: boolean) => Promise<string | null> } | null;
-} & Pick<IAccountsSectionProps, 'onToggle' | 'onBaseUrl' | 'onRetry'>) => {
+} & Pick<IAccountsSectionProps, 'onToggle' | 'onBaseUrl' | 'onRetry' | 'limits'>) => {
   const settings = card.k === 'ready' ? card.settings : null;
   const connected = settings?.account.signedIn ?? false;
   let status = t('next.settings.loading');
@@ -313,6 +318,7 @@ const Card = ({
           <span className="hx-acct__name">{t(`next.settings.accounts.name.${card.provider}`)}</span>
           <span className="hx-acct__status">{status}</span>
         </span>
+        <LimitsLine limits={limits?.[card.provider] ?? null} />
         <Icon name="chevron-down" size="sm" className="hx-acct__chev" />
       </button>
       <div className="hx-acct__body">
@@ -381,6 +387,7 @@ const AccountsSection = ({
   speech,
   open,
   busy,
+  limits,
   onToggle,
   onBaseUrl,
   onRetry,
@@ -394,6 +401,7 @@ const AccountsSection = ({
         busy={busy.has(card.provider)}
         credentials={credentials[card.provider]}
         gpt={card.provider === 'codex' && vendors.k === 'ready' ? gptOf(vendors) : null}
+        limits={limits}
         onToggle={onToggle}
         onBaseUrl={onBaseUrl}
         onRetry={onRetry}
@@ -406,6 +414,7 @@ const AccountsSection = ({
           vendor={vendor}
           states={vendors.presets}
           open={open === vendor}
+          limits={limits}
           onToggle={onToggle}
           onSave={vendors.onSave}
           onRemove={vendors.onRemove}

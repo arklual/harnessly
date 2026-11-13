@@ -57,6 +57,8 @@ type ProfileLimits struct {
 	Balance *Balance `json:"balance,omitempty"`
 	// Estimate: the figures are counted by this machine, not told by the vendor.
 	Estimate bool `json:"estimate,omitempty"`
+	// Unofficial: the vendor's internal request, not one it documents.
+	Unofficial bool `json:"unofficial,omitempty"`
 }
 
 // Balance is money left on an account.
@@ -220,6 +222,7 @@ func BuildProfileLimits(raw any, now float64) *ProfileLimits {
 		out.Error = &msg
 	}
 	out.Estimate = getOr(raw, "estimate") == true
+	out.Unofficial = getOr(raw, "unofficial") == true
 	return out
 }
 

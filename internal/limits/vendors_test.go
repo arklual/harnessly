@@ -185,6 +185,14 @@ func TestProfilesFailureKeepsTheLastAnswerAndWaits(t *testing.T) {
 	if asked.Load() != 2 {
 		t.Fatalf("a failed request was repeated at once: %d", asked.Load())
 	}
+	// An unofficial source is not trusted past its failure: nothing of its last answer stays.
+	grok := Account{Profile: "xai", Credential: keyOf("t", true)}
+	_ = p.Cache.Put(grok, Data{"ts": 1.0, "seven_day": map[string]any{"used_percentage": 1.0, "resets_at": 2.0}}, 1)
+	p.Accounts = func() []Account { return []Account{grok} }
+	p.Refresh(context.Background())
+	if g := p.Cache.Read()["xai"]; g["seven_day"] != nil || g["error"] == nil {
+		t.Fatalf("an unofficial entry after a failure: %v", g)
+	}
 }
 
 func TestProfilesUnknownIsNoEntry(t *testing.T) {
@@ -217,5 +225,23 @@ func TestProfilesReadARefusalInsideASuccess(t *testing.T) {
 	}
 	if e["five_hour"] != nil {
 		t.Fatalf("windows out of a refusal: %v", e)
+	}
+}
+
+func TestParseBalancesOfAPIProviders(t *testing.T) {
+	var deepseek, openrouter any
+	_ = json.Unmarshal([]byte(`{"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"7.00"},{"currency":"USD","total_balance":"50.00","granted_balance":"10.00","topped_up_balance":"40.00"}]}`), &deepseek)
+	_ = json.Unmarshal([]byte(`{"data":{"total_credits":25.5,"total_usage":3.25}}`), &openrouter)
+	if b, _ := object(ParseDeepSeekBalance(deepseek, 1)["balance"]); b["amount"] != 50.0 || b["currency"] != "USD" {
+		t.Fatalf("deepseek: %v", b)
+	}
+	if b, _ := object(ParseOpenRouterCredits(openrouter, 1)["balance"]); b["amount"] != 22.25 || b["currency"] != "USD" {
+		t.Fatalf("openrouter: %v", b)
+	}
+	if ParseDeepSeekBalance(openrouter, 1) != nil || ParseOpenRouterCredits(deepseek, 1) != nil {
+		t.Fatal("a balance out of another vendor's answer")
+	}
+	if v, ok := VendorOf(APIProfile("deepseek")); !ok || v.Host != "api.deepseek.com" {
+		t.Fatalf("vendor: %+v", v)
 	}
 }

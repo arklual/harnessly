@@ -64,8 +64,11 @@ describe('useAgentLimits', () => {
     vi.mocked(fetch).mockImplementation(() => respond(answer(10)));
     const { result } = renderHook(() => useAgentLimits('m-codex', { provider: 'codex', profile: null }));
     await waitFor(() =>
-      expect(result.current).toEqual({ state: 'ready', provider: 'codex', limits: null, spend: null }),
+      expect(result.current).toMatchObject({ state: 'ready', provider: 'codex', limits: null, spend: null }),
     );
+    // The card still tells the person's other subscription on the machine.
+    const view = result.current;
+    expect(view?.state === 'ready' && view.others?.map((o) => o.key)).toEqual(['claude']);
   });
 
   it('says it failed for a machine that never answered, and keeps the last good answer through a stumble', async () => {

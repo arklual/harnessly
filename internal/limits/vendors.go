@@ -20,7 +20,13 @@ const (
 	SourceZaiQuota    = "zai-quota"
 	SourceGrokBilling = "grok-billing"
 	SourceMoonshot    = "moonshot-balance"
+	SourceDeepSeek    = "deepseek-balance"
+	SourceOpenRouter  = "openrouter-credits"
 )
+
+// APIProfile is the profile of a provider of the registry by API (internal/extproviders) made from that preset: its
+// entries stand apart from the chat profiles', which may share a vendor's name.
+func APIProfile(preset string) string { return "api:" + preset }
 
 // WindowMonth is the monthly pool some vendors have besides the two windows of Claude.
 const WindowMonth = "month"
@@ -51,6 +57,12 @@ type Vendor struct {
 	Refused func(body any) bool
 	// LoginOnly: the request works with the CLI's sign-in only, a saved API key has no such answer.
 	LoginOnly bool
+	// Unofficial: the request is the vendor's internal one, known from outside its own sources. Its entry says so, and
+	// a failure leaves nothing of the last answer: what such a source said before it broke is not to be trusted.
+	Unofficial bool
+	// Host is the host a provider of the registry must point at for the request to be made with its key; empty for a
+	// chat profile, whose address the runtime owns.
+	Host string
 }
 
 func bearer(req *http.Request, token string) { req.Header.Set("Authorization", "Bearer "+token) }
@@ -63,9 +75,12 @@ var vendors = map[string]Vendor{
 	"glm":    {Source: SourceZaiQuota, URL: "https://api.z.ai/api/monitor/usage/quota/limit", Auth: rawKey, Parse: ParseZaiQuota, Refused: zaiRefused},
 	"glm-cn": {Source: SourceZaiQuota, URL: "https://open.bigmodel.cn/api/monitor/usage/quota/limit", Auth: rawKey, Parse: ParseZaiQuota, Refused: zaiRefused},
 	// The billing request of the Grok CLI, with the token of its sign-in. A key of the xAI API has no pool to ask.
-	"xai": {Source: SourceGrokBilling, URL: "https://cli-chat-proxy.grok.com/v1/billing?format=credits", Auth: grokAuth, Parse: ParseGrokCredits, LoginOnly: true},
+	"xai": {Source: SourceGrokBilling, URL: "https://cli-chat-proxy.grok.com/v1/billing?format=credits", Auth: grokAuth, Parse: ParseGrokCredits, LoginOnly: true, Unofficial: true},
 	// The Moonshot platform is paid by the token: its documented balance, no windows.
 	"kimi": {Source: SourceMoonshot, URL: "https://api.moonshot.ai/v1/users/me/balance", Auth: bearer, Parse: moonshotUSD},
+	// The providers of the registry by API whose vendor documents a balance for the key itself.
+	"api:deepseek":   {Source: SourceDeepSeek, URL: "https://api.deepseek.com/user/balance", Auth: bearer, Parse: ParseDeepSeekBalance, Host: "api.deepseek.com"},
+	"api:openrouter": {Source: SourceOpenRouter, URL: "https://openrouter.ai/api/v1/credits", Auth: bearer, Parse: ParseOpenRouterCredits, Host: "openrouter.ai"},
 }
 
 func rawKey(req *http.Request, token string) {
@@ -365,4 +380,54 @@ func ParseMoonshotBalance(body any, currency string, now float64) Data {
 	data := entry(SourceMoonshot, now)
 	data["balance"] = map[string]any{"amount": amount, "currency": currency, "at": now}
 	return data
+}
+
+func balanceEntry(source string, amount float64, currency string, now float64) Data {
+	data := entry(source, now)
+	data["balance"] = map[string]any{"amount": amount, "currency": currency, "at": now}
+	return data
+}
+
+// ParseDeepSeekBalance reads DeepSeek's balance of a key: `balance_infos`, of which the dollar one is taken, else the
+// first.
+func ParseDeepSeekBalance(body any, now float64) Data {
+	b, ok := object(body)
+	if !ok {
+		return nil
+	}
+	list, _ := b["balance_infos"].([]any)
+	var found Data
+	for _, raw := range list {
+		info, ok := object(raw)
+		if !ok {
+			continue
+		}
+		amount, aok := numberOf(info["total_balance"])
+		currency, cok := info["currency"].(string)
+		if !aok || !cok || currency == "" {
+			continue
+		}
+		if found == nil || currency == "USD" {
+			found = balanceEntry(SourceDeepSeek, amount, currency, now)
+		}
+	}
+	return found
+}
+
+// ParseOpenRouterCredits reads OpenRouter's credits: what was bought less what was spent, in dollars.
+func ParseOpenRouterCredits(body any, now float64) Data {
+	b, ok := object(body)
+	if !ok {
+		return nil
+	}
+	d, ok := object(b["data"])
+	if !ok {
+		return nil
+	}
+	total, tok := numberOf(d["total_credits"])
+	used, uok := numberOf(d["total_usage"])
+	if !tok || !uok {
+		return nil
+	}
+	return balanceEntry(SourceOpenRouter, total-used, "USD", now)
 }

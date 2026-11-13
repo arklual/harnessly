@@ -10,6 +10,8 @@ import {
   type IExtProvider,
   type TExtApi,
 } from '@/next/features/settings/ext-providers-api';
+import LimitsLine from '@/next/features/limits/limits-line';
+import { API_PROFILE, profileLimitsOf, type MachineLimits } from '@/next/features/limits/model';
 import { FormError, SegControl, SetButton } from '@/next/features/settings/rows';
 import { plural, t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
@@ -51,6 +53,8 @@ export type TExtProvidersState =
 
 interface IExtProvidersSectionProps {
   state: TExtProvidersState;
+  /** The machine's limits: a provider whose vendor tells the balance of a key shows it in its row. */
+  limits?: MachineLimits | null;
   /** What each provider does now, by its id: the titles of the features given to it. null: not known yet. */
   usage: Readonly<Record<string, readonly string[]>> | null;
   /** Checks the connection and adds the provider: its id, or the words of why not. */
@@ -448,6 +452,7 @@ const EditCard = ({ provider, closing, onSave, onRemove, onCheck, onRefresh, onC
 
 const ExtProvidersSection = ({
   state,
+  limits,
   usage,
   onAdd,
   onSave,
@@ -524,6 +529,13 @@ const ExtProvidersSection = ({
                     : t('next.extProviders.noKey')}
                 </span>
               </span>
+              <LimitsLine
+                limits={
+                  limits && provider.preset
+                    ? profileLimitsOf(limits, `${API_PROFILE}${provider.preset}`, provider.id)
+                    : null
+                }
+              />
               <Icon name="chevron-right" size="sm" className="hx-extp__go" />
             </button>
           ))}

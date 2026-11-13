@@ -514,6 +514,7 @@ describe('Composer limits chip', () => {
       month: null,
       balance: null,
       estimate: false,
+      unofficial: false,
       updatedAt: null,
       plan: null,
       error: null,
