@@ -328,6 +328,22 @@ func (r *Runner) Forget(provider string) []string {
 	return changed
 }
 
+// Move puts every feature that runs on one account onto another of the same provider, where that one has the
+// feature's model. It answers the features it moved; the rest stay for Forget.
+func (r *Runner) Move(from, to string, hasModel func(model string) bool) []string {
+	var moved []string
+	for feature, c := range r.Store.All() {
+		if c.Provider != from || !hasModel(c.Model) {
+			continue
+		}
+		if _, err := r.Store.Set(feature, &Choice{Provider: to, Model: c.Model}); err == nil {
+			moved = append(moved, feature)
+		}
+	}
+	slices.Sort(moved)
+	return moved
+}
+
 // NotifySummary is the summary of a finished turn for its notification: one short line of what the agent did, from
 // the text of its answer. used is false for «as now».
 func (r *Runner) NotifySummary(ctx context.Context, answer string) (summary string, used bool, err error) {

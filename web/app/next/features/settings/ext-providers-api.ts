@@ -27,6 +27,10 @@ export interface IExtProvider {
   preset: string;
   hasKey: boolean;
   models: readonly IExtModel[];
+  /** What the accounts of one provider share; '' from a runtime that keeps one account of a provider. */
+  group: string;
+  /** The account of its provider that is used where none is named. */
+  isDefault: boolean;
 }
 
 export interface IExtPreset {
@@ -49,6 +53,8 @@ export interface IExtCheck {
 export interface IExtRegistry {
   providers: readonly IExtProvider[];
   presets: readonly IExtPreset[];
+  /** The runtime keeps several accounts of one provider (an older one keeps one). */
+  accounts: boolean;
 }
 
 const readApi = (v: unknown): TExtApi => {
@@ -73,6 +79,8 @@ const readProvider = (v: unknown): IExtProvider => {
     preset: opt(o.preset),
     hasKey: bool(o.hasKey, 'hasKey'),
     models: list(o.models, 'models', readModel),
+    group: opt(o.group),
+    isDefault: o.default === true,
   };
 };
 
@@ -103,6 +111,7 @@ const of = (id: string) => `/${encodeURIComponent(id)}`;
 export const readExtRegistry = answer((o): IExtRegistry => ({
   providers: list(o.providers, 'providers', readProvider),
   presets: list(o.presets, 'presets', readPreset),
+  accounts: o.accounts === true,
 }));
 
 export const loadExtProviders = (machine: MachineId) => getPage(url(machine), readExtRegistry, TIMEOUT_MS);
@@ -123,7 +132,7 @@ export const createExtProvider = (machine: MachineId, draft: IExtDraft) =>
 export const patchExtProvider = (
   machine: MachineId,
   id: string,
-  patch: Partial<Pick<IExtDraft, 'name' | 'baseUrl' | 'api' | 'key'>>,
+  patch: Partial<Pick<IExtDraft, 'name' | 'baseUrl' | 'api' | 'key'>> & { default?: true },
 ) => sendJson(url(machine, of(id)), patch, readOne, TIMEOUT_MS);
 
 export const removeExtProvider = (machine: MachineId, id: string) =>

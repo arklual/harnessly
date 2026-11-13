@@ -227,3 +227,25 @@ func TestSearchAnswerCitesItsSources(t *testing.T) {
 		t.Fatalf("the prompt: %s", prompt)
 	}
 }
+
+func TestMoveKeepsAFeatureOnAnotherAccountOfTheProvider(t *testing.T) {
+	r := &Runner{Store: &Store{Path: filepath.Join(t.TempDir(), "v2", "background-tasks.json")}}
+	for feature, model := range map[string]string{FeatureNotifySummary: "deepseek-chat", FeatureSearchAnswer: "only-there"} {
+		if _, err := r.Store.Set(feature, &Choice{Provider: "work", Model: model}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The removed account's features go on with the default one where it has the model; the rest are forgotten.
+	moved := r.Move("work", "home", func(model string) bool { return model == "deepseek-chat" })
+	forgot := r.Forget("work")
+	if len(moved) != 1 || moved[0] != FeatureNotifySummary || len(forgot) != 1 || forgot[0] != FeatureSearchAnswer {
+		t.Fatalf("moved %v, forgot %v", moved, forgot)
+	}
+	all := r.Store.All()
+	if c := all[FeatureNotifySummary]; c.Provider != "home" || c.Model != "deepseek-chat" {
+		t.Fatalf("the moved feature: %+v", c)
+	}
+	if _, ok := all[FeatureSearchAnswer]; ok {
+		t.Fatalf("the forgotten feature is still picked: %+v", all)
+	}
+}

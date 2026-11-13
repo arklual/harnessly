@@ -50,6 +50,7 @@ const actions = () => ({
   onAdd: vi.fn(async () => ({ id: 'groq' }) as { id: string } | { error: string }),
   onSave: vi.fn(async () => null),
   onRemove: vi.fn(async () => null),
+  onDefault: vi.fn(async () => null),
   onCheck: vi.fn(async () => ({ ok: true, text: 'The connection works' })),
   onRefresh: vi.fn(async () => null),
 });
@@ -81,7 +82,11 @@ describe('the list', () => {
     expect(screen.queryByText(/None yet/)).toBeNull();
 
     rerender(
-      <ExtProvidersSection state={{ k: 'ready', providers: [], presets: [] }} usage={{}} {...actions()} />,
+      <ExtProvidersSection
+        state={{ k: 'ready', providers: [], presets: [], accounts: false }}
+        usage={{}}
+        {...actions()}
+      />,
     );
     expect(screen.getByText(/None yet/)).toBeTruthy();
 
@@ -183,5 +188,63 @@ describe('an open provider', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Remove for sure?' }));
     });
     expect(found.onRemove).toHaveBeenCalledWith('deepseek');
+  });
+});
+
+describe('several accounts of one provider', () => {
+  // The same answer from a runtime that keeps accounts: a second DeepSeek account with a name of its own.
+  const several = (): IExtRegistry => {
+    const first = { ...answer.providers[0], group: 'preset:deepseek', default: true };
+    const second = { ...first, id: 'work', name: 'Work', default: false };
+    const read = readExtRegistry({ ...answer, providers: [first, second], accounts: true });
+    if (isRefused(read)) throw new Error('refused');
+    return read;
+  };
+
+  it('reads an older runtime as one account of a provider', () => {
+    const read = registry();
+    expect(read.accounts).toBe(false);
+    expect(read.providers[0]).toMatchObject({ group: '', isDefault: false });
+  });
+
+  it('marks the default account and makes another the default', async () => {
+    const found = actions();
+    render(
+      <ExtProvidersSection
+        state={{ k: 'ready', ...several() }}
+        usage={{ work: ['Notification summaries'] }}
+        {...found}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /DeepSeek.*default/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Work.*default/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Work/ }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Make it the default' }));
+    });
+    expect(found.onDefault).toHaveBeenCalledWith('work');
+    // Removing an account that runs a feature says what becomes of the feature.
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    expect(
+      screen.getByText(/It runs: notification summaries\. They move to the default account/),
+    ).toBeTruthy();
+  });
+
+  it('adds one more account of a connected provider under a name of its own', async () => {
+    const found = actions();
+    render(<ExtProvidersSection state={{ k: 'ready', ...several() }} usage={{}} {...found} />);
+    fireEvent.click(screen.getByRole('button', { name: /Work/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'One more account' }));
+    expect(screen.getByText('One more DeepSeek account')).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText('For example, “Work”'), { target: { value: 'Home' } });
+    // The card of the account it was opened from is still leaving: the form's field is the last one.
+    const keys = screen.getAllByLabelText('API key');
+    fireEvent.change(keys[keys.length - 1] as HTMLElement, { target: { value: 'sk-home' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Check and add' }));
+    });
+    expect(found.onAdd).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Home', key: 'sk-home', baseUrl: 'https://api.deepseek.com/v1' }),
+    );
   });
 });

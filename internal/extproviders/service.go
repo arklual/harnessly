@@ -45,6 +45,7 @@ func (s *Service) ViewOf(p Provider) View {
 	}
 	return View{ID: p.ID, Name: p.Name, BaseURL: p.BaseURL, Host: p.Host(), API: p.API, Preset: p.Preset,
 		HasKey: p.KeyRef != "" && s.Secrets.Has(p.KeyRef), Models: models, ModelsAt: p.ModelsAt, ClaudeCLI: p.ClaudeCLI(),
+		Group: p.Group(), Default: p.Default,
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
 }
 
@@ -111,6 +112,8 @@ func (s *Service) Create(in Input) (View, error) {
 		if len(body.Providers) >= MaxProviders {
 			return refuse(ReasonTooMany)
 		}
+		// Another account of a provider the person has already: it is told apart by a number until it is given a name.
+		name = freeName(body.Providers, name)
 		id := slug(name)
 		taken := func(id string) bool {
 			return slices.ContainsFunc(body.Providers, func(p Provider) bool { return p.ID == id })
@@ -132,6 +135,8 @@ func (s *Service) Create(in Input) (View, error) {
 			}
 		}
 		body.Providers = append(body.Providers, made)
+		settleDefaults(body.Providers)
+		made = body.Providers[len(body.Providers)-1]
 		return nil
 	})
 	if err != nil {
@@ -148,6 +153,8 @@ type Patch struct {
 	API     *API     `json:"api"`
 	Key     *string  `json:"key"`
 	Models  *[]Model `json:"models"`
+	// Default true makes the account the default one of its provider; false is not a change (another is made so).
+	Default *bool `json:"default"`
 }
 
 // Update changes a provider. A new address or kind of API drops the models taken from the old one, unless the patch
@@ -166,6 +173,9 @@ func (s *Service) Update(id string, patch Patch) (View, error) {
 			name, err := cleanName(*patch.Name)
 			if err != nil {
 				return err
+			}
+			if slices.ContainsFunc(body.Providers, func(x Provider) bool { return x.ID != id && sameName(x.Name, name) }) {
+				return refuse(ReasonNameTaken)
 			}
 			p.Name = name
 		}
@@ -219,8 +229,18 @@ func (s *Service) Update(id string, patch Patch) (View, error) {
 			}
 		}
 		p.UpdatedAt = s.Store.now()
+		if patch.Default != nil && *patch.Default {
+			for j := range body.Providers {
+				if body.Providers[j].Group() == p.Group() {
+					body.Providers[j].Default = false
+				}
+			}
+			p.Default = true
+		}
 		body.Providers[i] = p
-		after = p
+		// An address that moved to another provider joins its accounts: every group keeps one default.
+		settleDefaults(body.Providers)
+		after = body.Providers[i]
 		return nil
 	})
 	if err != nil {
@@ -240,6 +260,8 @@ func (s *Service) Remove(id string) error {
 		}
 		gone = body.Providers[i]
 		body.Providers = slices.Delete(body.Providers, i, i+1)
+		// The default account is gone: the one added first among the rest of its provider takes its place.
+		settleDefaults(body.Providers)
 		return nil
 	})
 	if err != nil {
@@ -340,4 +362,18 @@ func (s *Service) Models(ctx context.Context, id string, refresh bool) (ModelLis
 		return ModelList{}, err
 	}
 	return ModelList{Models: p.Models, At: p.ModelsAt, Check: &got}, nil
+}
+
+// DefaultOf is the default account of the provider that p is (or was) an account of; false when it has none left.
+func (s *Service) DefaultOf(p Provider) (Provider, bool) {
+	list, err := s.Store.List()
+	if err != nil {
+		return Provider{}, false
+	}
+	for _, x := range list {
+		if x.Default && x.Group() == p.Group() {
+			return x, true
+		}
+	}
+	return Provider{}, false
 }

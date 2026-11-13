@@ -231,3 +231,11 @@
     animation: none;
   }
 }
+
+/* The default account of a provider that has several */
+.hx-extp__tag {
+  margin-left: 8px;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  font-weight: 400;
+}

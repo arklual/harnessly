@@ -73,11 +73,16 @@ func bgRunnerFor(d deps) *bgmodel.Runner {
 		},
 	}
 	bgRunners[d.DataDir] = r
-	// A removed provider leaves no feature pointing at it.
+	// A removed account leaves no feature pointing at it: what ran on it goes on with the default account of the same
+	// provider when that one has the model, and back to «as now» otherwise.
 	onExtProviderChange(d.DataDir, func(what string, before, _ *extproviders.Provider) {
-		if what == "removed" && before != nil {
-			r.Forget(before.ID)
+		if what != "removed" || before == nil {
+			return
 		}
+		if next, ok := providers.DefaultOf(*before); ok {
+			r.Move(before.ID, next.ID, next.HasModel)
+		}
+		r.Forget(before.ID)
 	})
 	return r
 }
