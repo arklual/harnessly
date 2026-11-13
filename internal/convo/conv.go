@@ -208,6 +208,9 @@ type conv struct {
 	restartBg bool
 	// relaunchedLost: the chat launched its agent again once after a launch cut short with its tmux (relaunchLost).
 	relaunchedLost bool
+	// emptyLost: an empty chat whose tmux was gone for good, left waiting instead of launched (relaunchLost); its
+	// first message launches it.
+	emptyLost bool
 	// startUp: the agent was hot when the runtime went down and is not running now, so the chat resumes it once a
 	// look has found it cold; startGate: that resume takes one of the few places of a start (life.go).
 	startUp, startGate bool
@@ -1792,6 +1795,14 @@ func (c *conv) relaunchLost(now time.Time) {
 		return
 	}
 	c.relaunchedLost = true
+	if c.box.LostFirst() == "" && c.box.Head() == "" {
+		// Nothing was ever written to it and nothing waits: a launch would only open another tab with an empty agent,
+		// which the next start of the runtime took for a chat of its own (13.11: a score of empty chats after each
+		// machine update). It stays without an agent, and its first message launches it (relaunchEmpty).
+		c.emptyLost = true
+		c.input(agentstate.Input{K: agentstate.Gone, GoneReason: wire.GoneTmuxLost}, now)
+		return
+	}
 	if p := c.box.Paused(); p != nil && p.Reason == wire.PausedAgentGone {
 		ch, _ := c.box.Resume(now)
 		c.change(ch, now)
@@ -1804,6 +1815,16 @@ func (c *conv) relaunchLost(now time.Time) {
 	c.input(agentstate.Input{K: agentstate.LaunchRequested}, now)
 	c.input(agentstate.Input{K: agentstate.LaunchFailed, Failure: wire.LaunchFailedNoProcess}, now)
 	c.freshLaunch(now)
+}
+
+// relaunchEmpty launches the agent of an empty chat relaunchLost left waiting, now that a message is in its line.
+func (c *conv) relaunchEmpty(now time.Time) bool {
+	if !c.emptyLost || c.box.Head() == "" {
+		return false
+	}
+	c.emptyLost, c.relaunchedLost = false, false
+	c.relaunchLost(now)
+	return true
 }
 
 // freshLaunch starts the agent anew for a conversation whose first launch failed: it has no session to resume (the
