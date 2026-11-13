@@ -904,6 +904,21 @@ func (l *v2Launcher) start(req convo.LaunchRequest, chosen *agents.Launch, promp
 	}
 }
 
+var _ convo.SessionEnder = (*v2Launcher)(nil)
+
+// EndSession ends the tmux session of a launch that failed, beside the actor: its shell and whatever it started go
+// with it. The tab stays for the chat's next launch to take out of the layout (dropLeftTab).
+func (l *v2Launcher) EndSession(session string) {
+	tm := l.v.c.cfg.Tmux
+	if tm == nil || session == "" {
+		return
+	}
+	safego.Go("end failed launch", func() {
+		tm.KillSession(session)
+		agent.Log("info", "v2: the session of a failed launch is ended", agent.F{K: "session", V: session})
+	})
+}
+
 // dropLeftTab takes out of the layout the tab a chat left for the new one its relaunch made, once its tmux session is
 // gone: no chat holds it any more, and the next start of the runtime took it for a chat of its own (13.11). A tab whose
 // session still runs is left alone: its agent may be at work.

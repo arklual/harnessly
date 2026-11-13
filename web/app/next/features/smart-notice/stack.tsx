@@ -10,6 +10,7 @@ import { t } from '@/next/i18n';
 import { formatAgo } from '@/next/i18n/format';
 import Icon from '@/next/ui/icon';
 import { PRESENCE, usePresentFlag } from '@/next/ui/presence';
+import { AUTO_OPEN_DELAY_MS, AUTO_OPEN_MS, takeAutoOpen } from '@/next/features/notifications/auto-open';
 import { LEAVE_MS, useFlip, useSwipe } from '@/next/features/notifications/motion';
 import { useDropArriving, type IDrop } from '@/next/stores/smart-drops';
 import { snap } from './fly';
@@ -37,7 +38,8 @@ export interface INoticeStackProps {
   onBack: TStackBack;
   onOpenChat?: (chatId: string) => void;
   onDismiss: (keys: readonly string[]) => void;
-  /** The answer in place (a question's options, a permission's buttons); null where there is none. */
+  /** The answer in place (a question's options, a permission's buttons; a machine's cause and what weighs on it);
+   *  null where there is none. */
   renderAnswer?: (drop: IDrop, open: boolean, toggle: () => void) => ReactNode;
 }
 
@@ -260,7 +262,39 @@ const NoticeStack = ({
   // A stack of one left folds by itself, so the next one that comes starts folded.
   if (expanded && live.length <= 1) setExpanded(false);
   const minute = Math.floor(now / MINUTE_MS) * MINUTE_MS;
-  const toggle = useCallback((key: string) => setOpenKey((was) => (was === key ? null : key)), []);
+  // A card opened by itself (below) folds by itself; one the person opened, folded or pointed at is theirs.
+  const [autoKey, setAutoKey] = useState<string | null>(null);
+  const toggle = useCallback(
+    (key: string) => {
+      setAutoKey(null);
+      setOpenKey((was) => (was === key ? null : key));
+    },
+    [setAutoKey],
+  );
+  const mine = () => setAutoKey(null);
+  // An urgent card (a machine about to fail its work) opens in place for a few seconds and folds again, seldom
+  // (features/notifications/auto-open.ts): what is wrong is read without a press.
+  const urgent = spread ? live.find((s) => s.drop.item.urgent)?.drop.item : undefined;
+  const urgentKey = urgent?.key ?? null;
+  const urgentId = urgent?.machine?.id ?? urgentKey;
+  useEffect(() => {
+    if (urgentKey === null || urgentId === null) return;
+    // Once it has landed in its place: a card that opens while it still arrives reads as a jump.
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState !== 'visible' || !takeAutoOpen(urgentId, true, Date.now())) return;
+      setAutoKey(urgentKey);
+      setOpenKey(urgentKey);
+    }, AUTO_OPEN_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [urgentKey, urgentId]);
+  useEffect(() => {
+    if (autoKey === null) return;
+    const timer = window.setTimeout(() => {
+      setAutoKey(null);
+      setOpenKey((was) => (was === autoKey ? null : was));
+    }, AUTO_OPEN_MS);
+    return () => window.clearTimeout(timer);
+  }, [autoKey]);
   const onFlown = useCallback((key: string) => setFlown((was) => new Set(was).add(key)), []);
   // Told once the card is drawn gone, so the list that comes back without it never shows it again.
   const flownOut = [...flown].filter((key) => drops.some((d) => d.item.key === key)).join('\n');
@@ -316,7 +350,13 @@ const NoticeStack = ({
   });
 
   return (
-    <section className="hx-ns" data-state={spread ? 'spread' : 'folded'} aria-label={label}>
+    <section
+      className="hx-ns"
+      data-state={spread ? 'spread' : 'folded'}
+      aria-label={label}
+      onPointerEnter={mine}
+      onFocus={mine}
+    >
       <div className="hx-ns__head">
         <span className="hx-ns__label">{label}</span>
         {live.length > 1 && <span className="hx-ns__count">{live.length}</span>}

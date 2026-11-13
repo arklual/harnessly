@@ -475,6 +475,8 @@ func (h *Handlers) Task(w http.ResponseWriter, r *http.Request) {
 	var task *jsvalue.Object
 	var fail string
 	switch {
+	case ok && conn == "" && h.S.IsTaskKey(key):
+		task, fail = h.S.BareTask(r.Context(), key)
 	case ok && h.S.IsTaskKey(key) && h.S.servesTracker(conn):
 		task, fail = h.S.Task(r.Context(), key)
 	case ok && h.S.ConnTaskKey(conn, key):

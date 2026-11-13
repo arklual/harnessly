@@ -20,7 +20,7 @@
     },
     "Reach": {"enum": ["online", "unreachable", "unknown"]},
     "HealthLevel": {"enum": ["ok", "warn", "critical"]},
-    "HealthMetric": {"enum": ["disk", "mem", "cpu"]},
+    "HealthMetric": {"enum": ["disk", "mem", "cpu", "io"]},
     "AgentInstallStatus": {"enum": ["ready", "missing", "login-required"]},
     "Effort": {"enum": ["low", "medium", "high", "xhigh", "max", "ultra"]},
     "GoalStatus": {"enum": ["active", "paused", "met"]},
@@ -355,7 +355,17 @@
       "properties": {
         "level": {"$ref": "#/$defs/HealthLevel"},
         "since": {"type": "integer", "minimum": 0},
-        "issues": {"type": "array", "items": {"$ref": "#/$defs/HealthIssue"}}
+        "issues": {"type": "array", "items": {"$ref": "#/$defs/HealthIssue"}},
+        "stall": {"$ref": "#/$defs/HealthStall"}
+      }
+    },
+    "HealthStall": {
+      "type": "object",
+      "required": ["mounts", "waiting"],
+      "additionalProperties": false,
+      "properties": {
+        "mounts": {"type": "array", "items": {"type": "string"}},
+        "waiting": {"type": "array", "items": {"type": "string"}}
       }
     },
     "MachineRuntime": {

@@ -6,7 +6,13 @@
 import { useEffect, useRef } from 'react';
 import { platformPath } from '@/next/core/net/machine';
 import { postJson, runtimeJson } from '@/next/core/net/runtime-json';
-import type { IDesign, IDesignLibrary, IStoreLibrary } from '@/next/features/designly/api';
+import { WordedError } from '@/next/core/net/worded';
+import {
+  storeIsOff,
+  type IDesign,
+  type IDesignLibrary,
+  type IStoreLibrary,
+} from '@/next/features/designly/api';
 import type { MachineId } from '@/next/protocol/v2';
 
 export const PROJECT_FROM = { machine: 'machine', store: 'store' } as const;
@@ -21,8 +27,22 @@ export const AWAY = {
   absentNoCopy: 'absentNoCopy',
   /** The machine answered without the project and the store could not be read. */
   absentUnreadable: 'absentUnreadable',
+  /** The machine did not answer and the hub keeps no store (HUB_STORE off): only the machine can give it. */
+  silentStoreOff: 'silentStoreOff',
+  /** The machine answered without the project and the hub keeps no store: nothing will bring it here (GitHub #82). */
+  absentStoreOff: 'absentStoreOff',
+  /** The machine refused the person outright (403): the project is on a machine they may not open (GitHub #82). */
+  machineDenied: 'machineDenied',
 } as const;
 export type TAway = (typeof AWAY)[keyof typeof AWAY];
+
+/** Reasons nothing on this page can change: the card stays as it is and the library is not read again. */
+export const awayIsFinal = (why: TAway | null): boolean =>
+  why === AWAY.absentStoreOff || why === AWAY.machineDenied;
+
+/** Reasons the machine is the one awaited: it has been waited for already, the next look leaves it the same time. */
+export const awayIsSilent = (why: TAway | null): boolean =>
+  why === AWAY.silentNoCopy || why === AWAY.silentUnreadable || why === AWAY.silentStoreOff;
 
 export const PROJECT_READ = { open: 'open', away: 'away' } as const;
 
@@ -39,12 +59,19 @@ export type TProjectRead =
 /** How long the machine is waited for after the store turned out to be of no help, from the start of the read, ms. */
 export const MACHINE_PATIENCE_MS = 20_000;
 
-const SIDE = { pending: 'pending', has: 'has', absent: 'absent', failed: 'failed' } as const;
+const SIDE = {
+  pending: 'pending',
+  has: 'has',
+  absent: 'absent',
+  failed: 'failed',
+  off: 'off',
+  denied: 'denied',
+} as const;
 type TSide = (typeof SIDE)[keyof typeof SIDE];
 
-const WHY: Record<'silent' | 'absent', Record<'absent' | 'failed', TAway>> = {
-  silent: { absent: AWAY.silentNoCopy, failed: AWAY.silentUnreadable },
-  absent: { absent: AWAY.absentNoCopy, failed: AWAY.absentUnreadable },
+const WHY: Record<'silent' | 'absent', Record<'absent' | 'failed' | 'off', TAway>> = {
+  silent: { absent: AWAY.silentNoCopy, failed: AWAY.silentUnreadable, off: AWAY.silentStoreOff },
+  absent: { absent: AWAY.absentNoCopy, failed: AWAY.absentUnreadable, off: AWAY.absentStoreOff },
 };
 
 export interface IProjectReadWaits {
@@ -79,8 +106,13 @@ export const readProject = (
     const settle = () => {
       if (machine === SIDE.has || store === SIDE.has || store === SIDE.pending) return;
       if (machine === SIDE.pending && patient) return;
+      if (machine === SIDE.denied) {
+        put({ k: PROJECT_READ.away, why: AWAY.machineDenied, machineError });
+        return;
+      }
       const machineSaid = machine === SIDE.absent ? 'absent' : 'silent';
-      put({ k: PROJECT_READ.away, why: WHY[machineSaid][store], machineError });
+      const storeSaid = store === SIDE.off ? 'off' : store === SIDE.absent ? 'absent' : 'failed';
+      put({ k: PROJECT_READ.away, why: WHY[machineSaid][storeSaid], machineError });
     };
     const askStore = () => {
       if (storeAsked || machine === SIDE.has) return;
@@ -93,8 +125,8 @@ export const readProject = (
           if (design && machine !== SIDE.has) put({ k: PROJECT_READ.open, from: PROJECT_FROM.store, design });
           settle();
         },
-        () => {
-          store = SIDE.failed;
+        (failure: unknown) => {
+          store = storeIsOff(failure) ? SIDE.off : SIDE.failed;
           settle();
         },
       );
@@ -119,7 +151,7 @@ export const readProject = (
       },
       (failure: unknown) => {
         clearTimeout(patience);
-        machine = SIDE.failed;
+        machine = failure instanceof WordedError && failure.status === 403 ? SIDE.denied : SIDE.failed;
         machineError = failure instanceof Error ? failure.message : String(failure);
         askStore();
         settle();
