@@ -49,6 +49,10 @@ func extProfile(p extproviders.Provider) (providers.Preset, bool) {
 	}
 	out.Small, out.Test = out.Models[0].ID, out.Models[0].ID
 	for _, v := range p.Env {
+		// A value that is the sign-in of a Claude subscription makes no profile: the machine has one such sign-in.
+		if !v.Secret && agents.ClaudeSubscriptionToken(v.Value) {
+			return providers.Preset{}, false
+		}
 		if v.Secret {
 			out.SecretEnv[v.Name] = v.Ref
 		} else {
