@@ -8,7 +8,17 @@
 // while its card is open, and a program can be stopped from there. Put away, what waits goes into a drop in the chat's
 // right column (stores/smart-drops.ts) and stays there, the only reminder of it, until it is answered or pressed back;
 // put away by hand (not thrown), the black shape flows into the drop, and pressed, out of it back into the card.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  Component,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ErrorInfo,
+  type ReactNode,
+} from 'react';
 import { useCodeAsks } from '@/next/bindings/code-asks';
 import {
   SLOT_ANSWER,
@@ -1001,4 +1011,28 @@ const SmartNoticeHost = ({
   );
 };
 
-export default SmartNoticeHost;
+/** The plate floats over the page: one of its failures takes the plate away and says so in the console (the journal),
+ *  never the chat under it. */
+class NoticeBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(failure: Error, info: ErrorInfo) {
+    console.error(`smart notice failed: ${failure.message}${info.componentStack ?? ''}`.slice(0, 2000));
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+const GuardedSmartNoticeHost = (props: ISmartNoticeHostProps) => (
+  <NoticeBoundary>
+    <SmartNoticeHost {...props} />
+  </NoticeBoundary>
+);
+
+export default GuardedSmartNoticeHost;
