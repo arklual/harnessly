@@ -431,7 +431,8 @@ func (c *Checker) claudeProbe(path string) Claude {
 func (c *Checker) claudeStatus(path string) Claude {
 	c.claudeMu.Lock()
 	defer c.claudeMu.Unlock()
-	files := []string{filepath.Join(c.Home, ".claude", ".credentials.json"), filepath.Join(c.Home, ".claude", "settings.json")}
+	// Not settings.json: the runtime writes it itself (its status line, its hooks), and each write would ask again.
+	files := []string{filepath.Join(c.Home, ".claude", ".credentials.json")}
 	if c.AuthDir != "" {
 		files = append(files, filepath.Join(c.AuthDir, ".credentials.json"))
 	}
