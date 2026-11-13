@@ -70,6 +70,10 @@ type View struct {
 	liveOrder []string
 	// listing is the library's items by space and project (library.go).
 	listing map[string]listedProject
+	// listBuilds is the items being built, by space, project and revision (HRN-1319).
+	listBuilds map[string]*listBuild
+	// listGate bounds the items built at once.
+	listGate chan struct{}
 }
 
 type snap struct {
@@ -111,7 +115,7 @@ func New(o Options) *View {
 	_ = os.RemoveAll(filepath.Join(o.Dir, "edit"))
 	_ = os.RemoveAll(filepath.Join(o.Dir, "live"))
 	_ = os.RemoveAll(filepath.Join(o.Dir, "list"))
-	v := &View{o: o, snaps: map[string]*snap{}, lives: map[string]*live{}}
+	v := &View{o: o, snaps: map[string]*snap{}, lives: map[string]*live{}, listGate: make(chan struct{}, listBuildsAtOnce)}
 	safego.Go("designview pruneBlobs", func() { v.pruneBlobs() })
 	return v
 }
