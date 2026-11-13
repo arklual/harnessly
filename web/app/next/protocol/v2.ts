@@ -1495,7 +1495,12 @@ export interface NoticeSummaryModel {
 export interface DelegationSettings {
   maxChildren: number;
   anyChat: boolean;
+  /** When an agent's message reaches a working agent: `step` (absent) inside the running turn, `turn` after it. */
+  delivery?: DelegationDelivery;
 }
+/** `step`: an agent's message is read inside the running turn, at its next step; `turn`: when the turn ends. */
+export const DELEGATION_DELIVERY = ['step', 'turn'] as const;
+export type DelegationDelivery = (typeof DELEGATION_DELIVERY)[number];
 /** The delegation a runtime keeps when it was never set (wire.DefaultDelegation). */
 export const DEFAULT_DELEGATION: DelegationSettings = { maxChildren: 5, anyChat: false };
 /** The counts «Поручений на один чат» offers. */
@@ -2869,7 +2874,7 @@ const runtimeSettings: Decoder<RuntimeSettings> = object(
   {
     limitContinue: oneOf(ON_OFFS),
     restartContinue: oneOf(ON_OFFS),
-    delegation: object({ maxChildren: int, anyChat: bool }),
+    delegation: object({ maxChildren: int, anyChat: bool }, { delivery: oneOf(['step', 'turn'] as const) }),
     noticeSummary: object({ provider: oneOf(['claude', 'codex', 'off', 'auto'] as const) }, { model: str }),
   },
 );
