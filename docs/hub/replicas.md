@@ -89,6 +89,11 @@ On SIGTERM a replica does not cut what it serves:
 
 Both waits are 0 without `HUB_REPLICAS`: a single process has nowhere to send its machines and stops at once.
 
+Between the old link's end and the new one's entry in `machine_links` a machine is held by no replica for a moment. A
+request for it then waits up to 3 s for the next link instead of answering 502 «offline», but only when the machine's
+link ended within the last 5 s (given up by a replica that stops, or a lease run out); a machine away for longer is
+answered at once (`link.Registry.Await`).
+
 ## What crosses between replicas
 
 - **Event streams.** What one replica tells its streams (a space's events, the workspace page's pokes, an
