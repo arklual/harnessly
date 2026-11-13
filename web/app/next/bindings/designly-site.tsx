@@ -24,6 +24,10 @@ import ProjectAway from '@/next/features/designly/access/project-away';
 import {
   boardHref,
   fetchLibrary,
+  fetchStoreLibrary,
+  readLibrary,
+  storeBoardHref,
+  LIBRARY_FROM,
   isPublicAddress,
   keptLibrary,
   slotBoardHref,
@@ -31,6 +35,7 @@ import {
   type IDesignLibrary,
 } from '@/next/features/designly/api';
 import { openPreview, slotNonce } from '@/next/core/net/preview';
+import { SNAPSHOT_WAIT_MS, snapshotTime } from '@/next/features/designly/snapshot-read';
 import { LIBRARY_PAGE_SLOT, LIBRARY_PANE_SLOT, slotLeases } from '@/next/features/pane/slot-lease';
 import type { IStageOptions } from '@/next/bindings/site-stage';
 import type { TChatOpeners } from '@/next/bindings/chat-view';
@@ -94,7 +99,8 @@ const AWAY_POLL_MS = 15_000;
 
 interface IProject {
   design: IDesign;
-  port: number;
+  /** The library server's port on the machine; null for a project read from the hub's snapshot (HRN-1258). */
+  port: number | null;
   /** Where the project's conversations work (the runtime lists the ones in it as the design's). */
   dir: string;
 }
@@ -188,6 +194,8 @@ const DesignlySiteBody = ({
     return { project: known, tabs: seeded, tab: seeded[0] ?? null };
   });
   const [project, setProject] = useState<IProject | null>(start.project);
+  /** The project is shown from the hub's last snapshot, not from its machine (HRN-1258): when it was made, ms. */
+  const [snapshot, setSnapshot] = useState<{ at: number } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // The kit the project is made from (HRN-897): its chip on the bar, «Из кита» on a picked element, «Показать макет».
   const kitLink = useKitLink(machine, id);
@@ -279,6 +287,7 @@ const DesignlySiteBody = ({
     return () => document.removeEventListener('visibilitychange', onShow);
   }, []);
   const loaded = useRef(false);
+  const onSnapshot = useRef(false);
   // The window's tab is named by the page a design is open on; in a pane the chat names it.
   useTabTitle(routePath({ kind: ROUTE.site, id }), pane ? null : (project?.design.title ?? null));
   const pageSlot = pane ? PANE_PAGE_SLOT : PAGE_SLOT;
@@ -297,15 +306,39 @@ const DesignlySiteBody = ({
 
   useEffect(() => {
     const abort = new AbortController();
-    fetchLibrary(machine, abort.signal).then(
-      (library) => {
-        const read = projectIn(library, id);
+    const got: { library: IDesignLibrary | null } = { library: null };
+    // The machine is asked first; when it has not answered in SNAPSHOT_WAIT_MS (it is loaded, off, an error) the hub's
+    // snapshot opens the design for viewing, and the machine's answer still replaces it when it comes (HRN-1046, HRN-1258).
+    readLibrary(
+      machine,
+      {
+        machine: async () => {
+          got.library = await fetchLibrary(machine, abort.signal);
+          return got.library;
+        },
+        store: () => fetchStoreLibrary(machine, abort.signal),
+      },
+      (view) => {
+        if (abort.signal.aborted) return;
+        const fromHub = view.from === LIBRARY_FROM.store;
+        // A quiet re-read that the machine is slow to answer does not turn an open design into the snapshot.
+        if (fromHub && loaded.current && !onSnapshot.current) return;
+        const read: IProject | null = fromHub
+          ? (() => {
+              const design = view.designs.find((d) => d.id === id);
+              return design ? { design, port: null, dir: '' } : null;
+            })()
+          : got.library
+            ? projectIn(got.library, id)
+            : null;
         if (!read) {
           setMissing(true);
           return;
         }
         setMissing(false);
         loaded.current = true;
+        onSnapshot.current = fromHub;
+        setSnapshot(fromHub ? { at: read.design.updatedAt } : null);
         setProject(read);
         const first = seedTabs(read.design.boards);
         if (!seeded.current && first.length > 0) {
@@ -314,11 +347,11 @@ const DesignlySiteBody = ({
           setTab(first[0].id);
         }
       },
-      (failure: Error) => {
-        // A failed quiet re-read keeps the pages on screen; only the first read turns into the error.
-        if (!abort.signal.aborted && !loaded.current) setLoadError(failure.message);
-      },
-    );
+      SNAPSHOT_WAIT_MS,
+    ).catch((failure: Error) => {
+      // A failed quiet re-read keeps the pages on screen; only the first read turns into the error.
+      if (!abort.signal.aborted && !loaded.current) setLoadError(failure.message);
+    });
     return () => abort.abort();
     // onMissing is the host's; a new one each render must not load the library again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -457,16 +490,20 @@ const DesignlySiteBody = ({
   const mayShow = opened !== null && (!entering || (waited && !refused)) && lateKey === null;
   const plainSrc =
     mayShow && opened.origin !== null && path !== null ? slotBoardHref(opened.origin, id, path) : null;
-  const src = mayShow ? plainSrc : null;
+  const hubSrc = (page: string | null) => (page === null ? null : storeBoardHref(machine, id, page));
+  const src = snapshot !== null ? hubSrc(path) : mayShow ? plainSrc : null;
   const slotOrigin = opened?.origin ?? null;
   const slotError = opened?.error ?? null;
   const gated = gate.state.k === ACCESS.ready ? gate.state.access : null;
+  // The hub's snapshot is only looked at: a save goes to the machine, and the machine is not answering (HRN-1258).
   const mayEdit =
-    gate.state.k === ACCESS.absent ||
-    (gated !== null && (gated.role === ROLE.owner || gated.role === ROLE.manage || gated.role === ROLE.edit));
+    snapshot === null &&
+    (gate.state.k === ACCESS.absent ||
+      (gated !== null &&
+        (gated.role === ROLE.owner || gated.role === ROLE.manage || gated.role === ROLE.edit)));
   // A design is looked at unless the editing mode is asked for (and may be): the pane of a chat always edits, one
   // opened from a chat edits as that chat last had it (design-mode).
-  const editing = pane !== undefined || (asked && mayEdit) || onMode === undefined;
+  const editing = snapshot === null && (pane !== undefined || (asked && mayEdit) || onMode === undefined);
   const viewing = !editing;
   // The apps on in this document (their panels, selection menu, marks on the boards, the gate before a share). The
   // chat they send tasks to is the one the pane sits beside, or the one the person came from.
@@ -957,7 +994,11 @@ const DesignlySiteBody = ({
       onGo: navigate,
       src,
       frameSrc: (page: string) =>
-        mayShow && opened.origin !== null ? slotBoardHref(opened.origin, id, page) : null,
+        snapshot !== null
+          ? hubSrc(page)
+          : mayShow && opened.origin !== null
+            ? slotBoardHref(opened.origin, id, page)
+            : null,
       slotError,
       onReload: () => setReloadKey((n) => n + 1),
       stage: viewing ? undefined : stage,
@@ -1010,6 +1051,11 @@ const DesignlySiteBody = ({
         {kindView()}
       </SinopiaStage>
       {packOut.dialog}
+      {snapshot !== null && (
+        <div className="hx-snapshot" role="status">
+          {t('next.site.snapshot', { time: snapshotTime(snapshot.at) })}
+        </div>
+      )}
       {gated !== null && oneDialog !== null && (
         <ResourceShare
           open={shareOpen}

@@ -108,6 +108,7 @@ type Library struct {
 	tabs       func() ([]Chat, bool)
 	identity   identityCache
 	hist       historyState
+	views      viewCopies
 	modes      modesState
 	sources    sourcesState
 	texts      sync.Map

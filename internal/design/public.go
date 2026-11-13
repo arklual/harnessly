@@ -37,6 +37,10 @@ const (
 	PublicAppDir    = "_app"
 	PublicGuestDir  = "__guest"
 	PublicVendorDir = "__vendor"
+	// PublicLibDir holds what a snapshot needs to play without the machine (HRN-1258): the motion kit (GSAP, the screen
+	// and tk scripts, the fonts) and the video runtime. The library serves them from its own build; a board of the
+	// snapshot is rewritten to ask for them here, under a version, so a browser keeps each for good.
+	PublicLibDir = "__lib"
 	// PublicRevDir answers the revision a new pinned link should hold (see PinRevision).
 	PublicRevDir = "__rev"
 	// PublicShareDir answers whether a link to the project may be made: the apps' checks of the share trigger ran and
@@ -548,6 +552,9 @@ func (a *API) servePublic(w http.ResponseWriter, r *http.Request, project string
 	case PublicMediaDir:
 		a.publicMediaServe(w, r, lib, project, scope, segments[1:])
 		return
+	case PublicLibDir:
+		a.publicLib(w, r, segments[1:], head)
+		return
 	case PublicVendorDir:
 		if len(segments) == 2 {
 			a.L.serveVendor(w, r, vendorPrefix+segments[1], head)
@@ -565,7 +572,7 @@ func (a *API) servePublic(w http.ResponseWriter, r *http.Request, project string
 		publicText(w, 404, "Not found")
 		return
 	}
-	f, st, file, ok := a.openPublic(lib, project, segments)
+	f, st, file, ok := a.openPublic(lib, project, viewSegments(a, lib, project, segments))
 	if !ok {
 		publicText(w, 404, "Not found")
 		return
@@ -598,7 +605,11 @@ func (a *API) servePublic(w http.ResponseWriter, r *http.Request, project string
 		}
 		prefix := strings.Repeat("../", len(segments)-1)
 		versioned := withAssetVersionsOf(jscompat.DecodeUTF8(src), filepath.Dir(file), root, lib.engineSwap(project), lib.kitMissing(project, root), nil)
+		versioned = lib.libAddressesAt(versioned, prefix)
 		body := []byte(withGuestClient(versioned, project, prefix+PublicGuestDir+"/client.js", prefix+PublicVendorDir+"/"))
+		if lib.IsVideo(project) {
+			body = []byte(lib.withVideoRuntime(string(body), prefix))
+		}
 		if len(body) > PublicFileLimit {
 			publicText(w, 404, "Not found")
 			return
