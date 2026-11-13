@@ -67,6 +67,9 @@ const (
 	DeliverNow Deliver = "now"
 	// DeliverQueue: when the turn ends, as the head of the queue.
 	DeliverQueue Deliver = "queue"
+	// deliverStep: into the running turn whatever the setting says. Not a value of the tools: the runtime uses it for
+	// a child's question, which nobody answers while it waits for the parent's turn to end.
+	deliverStep Deliver = "step"
 )
 
 // SentWait is how long a send waits to learn where its message went (it is typed a moment after it is queued).
@@ -446,7 +449,7 @@ func (s *Service) Send(ctx context.Context, callerID, id, text string, how Deliv
 
 // steers says whether a message sent so goes into the running turn.
 func (s *Service) steers(how Deliver) bool {
-	return how == DeliverNow || how == DeliverDefault && s.settings().Steers()
+	return how == DeliverNow || how == deliverStep || how == DeliverDefault && s.settings().Steers()
 }
 
 // deliver is a message of from's agent for to, in the envelope another agent's message has (internal/peers); it
@@ -655,8 +658,13 @@ func (s *Service) Observe(rec wire.Conversation) {
 		text += fmt.Sprintf("\n\nThis chat has woken you %d times, the most it may: it will not wake you again. Use wait_conversation from now on.", MaxWakes)
 	}
 	// The news goes into the parent's running turn (unless the person chose «after the turn»): a parent in the middle
-	// of an hour of work reads it at its next step, not when that hour ends.
-	if _, res := s.deliver(ctx, rec, parent.ID, text, DeliverDefault); res.R == wire.ResultRefused && s.Log != nil {
+	// of an hour of work reads it at its next step, not when that hour ends. A question goes there whatever was chosen:
+	// the child stands still until it is answered.
+	how := DeliverDefault
+	if r.Marker == MarkQuestion {
+		how = deliverStep
+	}
+	if _, res := s.deliver(ctx, rec, parent.ID, text, how); res.R == wire.ResultRefused && s.Log != nil {
 		s.Log("delegation: the parent was not woken", "parent", parent.ID, "child", rec.ID, "code", string(res.Code))
 	}
 }

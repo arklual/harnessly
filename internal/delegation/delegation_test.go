@@ -798,8 +798,15 @@ func TestSendChoosesWhenTheMessageIsDelivered(t *testing.T) {
 func TestTheWakeUpGoesIntoTheParentsRunningTurn(t *testing.T) {
 	for _, tc := range []struct {
 		delivery wire.DelegationDelivery
+		answer   string
 		steer    bool
-	}{{"", true}, {wire.DelegationStep, true}, {wire.DelegationTurn, false}} {
+	}{
+		{"", "Fixed.\n\n[[done]]", true},
+		{wire.DelegationStep, "Fixed.\n\n[[done]]", true},
+		{wire.DelegationTurn, "Fixed.\n\n[[done]]", false},
+		// A question does not wait for the end of the parent's turn, whatever the person chose for the rest.
+		{wire.DelegationTurn, "Which parser, the old one or the new?\n\n[[question]]", true},
+	} {
 		r := newTestRig(t)
 		r.svc.Settings = func() wire.DelegationSettings {
 			return wire.DelegationSettings{MaxChildren: 5, Delivery: tc.delivery}
@@ -810,10 +817,10 @@ func TestTheWakeUpGoesIntoTheParentsRunningTurn(t *testing.T) {
 			t.Fatal(text)
 		}
 		child := r.convs.order[len(r.convs.order)-1]
-		r.svc.Observe(r.convs.finish(child, "Fixed.\n\n[[done]]"))
+		r.svc.Observe(r.convs.finish(child, tc.answer))
 		woken, steers := r.convs.sent["tab-root"], r.convs.steers["tab-root"]
 		if len(woken) != 1 || len(steers) != 1 || steers[0] != tc.steer {
-			t.Fatalf("delivery %q: woken %d, steered %v", tc.delivery, len(woken), steers)
+			t.Fatalf("delivery %q, answer %q: woken %d, steered %v", tc.delivery, tc.answer, len(woken), steers)
 		}
 		if env, ok := peers.Parse(woken[0]); !ok || env.Chat != "Parser tests" || env.Via != "agent" || env.Ref != "dev-box/"+child {
 			t.Fatalf("the wake-up is not the chat's envelope: %q", woken[0])
