@@ -473,6 +473,9 @@ proxy variables, `NODE_TLS_REJECT_UNAUTHORIZED`, the switches to another cloud. 
 (`NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`) are taken. Values of secrets are in no answer of the hub or of the machine, in no journal and
 in no log: the registry keeps the names.
 
+A deployment names more families of its own in the runtime's `RUNTIME_LAUNCH_ENV_RESERVED` (prefixes, comma-separated;
+empty says there are none). A hub's machine without it says so in its log at start and in the machine checks.
+
 The hub sends the kind only to a machine whose `hello` has `environment.providers` (and the machine setup); an older
 machine gets the list without it. Only an organization admin writes such an item (as an `access`).
 

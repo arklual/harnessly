@@ -449,6 +449,8 @@
   "next.settings.checks.apps_boundary.hint": "Without bubblewrap only the chat's rules keep the agent of a chat with apps out: a script or python can write into the apps' folder. Install or allow it:",
   "next.settings.checks.preview_dns": "The preview names do not resolve",
   "next.settings.checks.preview_dns.hint": "The panel cannot open a view over https although the preview listens here. Add them to DNS (a wildcard record to this machine or its reverse proxy), then check:",
+  "next.settings.checks.launch_env_reserved": "The reserved launch variables are not set",
+  "next.settings.checks.launch_env_reserved.hint": "The deployment has not named its own families of variables, so a launch on an own provider may override them. Set the runtime's variable to a comma-separated list of prefixes; an empty value says there are none",
   "next.settings.checks.pane_shell": "A tab's empty terminal is not recognised",
   "next.settings.checks.pane_shell.hint": "An agent that exited or crashed is not restarted in its tab",
   "next.settings.checks.pane_program": "A running agent is not recognised",
