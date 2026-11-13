@@ -39,10 +39,30 @@ func noteSessionAccount(dataDir string, keys *providers.Store) func(wire.Provide
 		if key, err := keys.Key(profile); err == nil && key != "" {
 			e.Ref = usagefeed.KeyRef(key)
 		}
+		if home := codexLoginHomeOf(profile); home != "" {
+			// Another sign-in of the Codex CLI: the account is the one its own home is signed in with, named as the
+			// main sign-in's is, and its calls go to the provider's own endpoint.
+			id := usagefeed.Local{Getenv: func(_, name string) string {
+				if name == "CODEX_HOME" {
+					return home
+				}
+				return ""
+			}}.Identity(string(wire.ProviderCodex))
+			e.Ref, e.Host = id.AccountRef, ""
+		}
 		if err := store.Note(e); err != nil {
 			agent.Log("warn", "usage: the account of a session was not noted", agent.F{K: "error", V: err.Error()})
 		}
 	}
+}
+
+// codexLoginHomeOf is the CODEX_HOME of a profile that is another sign-in of the Codex CLI; "" for any other profile.
+func codexLoginHomeOf(profile string) string {
+	pr, ok := providers.Find(profile)
+	if !ok {
+		return ""
+	}
+	return pr.Home
 }
 
 // accountOfSession is usagereport.Config.AccountOf: the name noted for the session, "" for one nobody noted.

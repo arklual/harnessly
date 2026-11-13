@@ -186,5 +186,8 @@ func authModeOfRef(ref string) string {
 	if ref == "" {
 		return ""
 	}
-	return hubproto.AuthAPIKey
+	if strings.HasPrefix(ref, "key:") {
+		return hubproto.AuthAPIKey
+	}
+	return hubproto.AuthSubscription
 }
