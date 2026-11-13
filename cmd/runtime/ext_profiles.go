@@ -168,7 +168,7 @@ func vendorKeysMoved(registryDir string) bool {
 // moveVendorKeys makes the key a person typed for a vendor's profile the first account of that vendor among their
 // providers, once: the same key, now in the safe, under the vendor's name. The profile goes on with it (the default
 // account of a vendor is the vendor's profile, syncExtProfiles), so the chats that run on it notice nothing and the
-// key is not typed again. A vendor the person has an account of already keeps what it has. A failure leaves the
+// key is not typed again. An account that holds the key already is left as it is. A failure leaves the
 // folder unmarked: the next start tries again, and until then the profiles keep the keys typed for them.
 func moveVendorKeys(svc *extproviders.Service, store *providers.Store) {
 	dir := svc.Store.Dir
@@ -185,7 +185,12 @@ func moveVendorKeys(svc *extproviders.Service, store *providers.Store) {
 		if err != nil || strings.TrimSpace(key) == "" {
 			continue
 		}
-		if slices.ContainsFunc(list, func(p extproviders.Provider) bool { return p.Preset == id }) {
+		// An account that holds this very key already (an earlier start got that far): nothing to carry over. Another
+		// account of the vendor does not stand for the typed key: it becomes an account beside it.
+		if slices.ContainsFunc(list, func(p extproviders.Provider) bool {
+			have, err := svc.Key(p)
+			return p.Preset == id && err == nil && have == strings.TrimSpace(key)
+		}) {
 			continue
 		}
 		k := slices.IndexFunc(templates, func(t extproviders.Preset) bool { return t.ID == id })

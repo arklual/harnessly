@@ -40,7 +40,7 @@ func (s *Source) Profiles(context.Context) (wire.ProfileList, error) {
 			continue
 		}
 		info := wire.ProfileInfo{ID: p.ID, Label: p.Label, Vendor: p.Vendor, Via: p.Via, Host: p.Host, Hint: p.Hint,
-			Key: s.Store.State(p.ID), Models: s.Store.AgentModels(p)}
+			Key: s.Store.State(p.ID), Models: s.Store.AgentModels(p), Account: p.Backed}
 		if account, ok := s.Store.LoginOf(p.ID); ok {
 			info.Login = &wire.ProfileLogin{Account: account}
 		}

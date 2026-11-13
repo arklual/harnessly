@@ -1,12 +1,14 @@
 package main
 
 import (
+	"errors"
 	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/ly-solutions/harnessly/internal/extproviders"
 	"github.com/ly-solutions/harnessly/internal/providers"
+	"github.com/ly-solutions/harnessly/internal/wire"
 )
 
 // vendorKey is a key as a person types one for a vendor: joined from parts so that no scanner takes it for a key.
@@ -161,5 +163,81 @@ func TestAnAccountAddedOnAFreshMachineIsTheVendorsProfile(t *testing.T) {
 	}
 	if got := offered(store); !slices.Equal(got, []string{"glm"}) {
 		t.Fatalf("a new chat is offered %v", got)
+	}
+}
+
+// failingSafe is a safe that does not take a secret while down is set.
+type failingSafe struct {
+	mapSecrets
+	down *bool
+}
+
+func (f failingSafe) Put(name, value string) error {
+	if *f.down {
+		return errors.New("the safe does not answer")
+	}
+	return f.mapSecrets.Put(name, value)
+}
+
+// While the safe does not take the key, nothing is lost and nothing is locked: the vendor's profile goes on with the
+// typed key, the page is told the key is still the profile's own (so its card stays, the way to change the key), and
+// the key can be typed anew. When the safe answers again, the next start moves the key the profile has then.
+func TestAKeyThatCouldNotBeMovedStaysTypedAndChangeable(t *testing.T) {
+	data := t.TempDir()
+	down := true
+	sec := failingSafe{mapSecrets: mapSecrets{}, down: &down}
+	svc := &extproviders.Service{Store: &extproviders.Store{Dir: filepath.Join(data, "v2", "ext-providers")}, Secrets: sec}
+	store := &providers.Store{Dir: filepath.Join(data, "providers"), Safe: sec.Reveal}
+	t.Cleanup(func() { providers.SetCustom(nil); providers.SetBacked(nil) })
+	if _, err := store.Set("kimi-code", vendorKey); err != nil {
+		t.Fatal(err)
+	}
+
+	moveVendorKeys(svc, store)
+	syncExtProfiles(svc, store)
+
+	if vendorKeysMoved(svc.Store.Dir) {
+		t.Fatal("the move is marked done though the safe took nothing")
+	}
+	if list, _ := svc.Store.List(); len(list) != 0 {
+		t.Fatalf("an account without its key was made: %+v", list)
+	}
+	if got, err := store.Key("kimi-code"); err != nil || got != vendorKey {
+		t.Fatalf("a chat on the profile lost its key: %q %v", got, err)
+	}
+	if got := offered(store); !slices.Equal(got, []string{"kimi-code"}) {
+		t.Fatalf("a new chat is offered %v", got)
+	}
+	listed := func() wire.ProfileInfo {
+		all, err := (&providers.Source{Store: store}).Profiles(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		k := slices.IndexFunc(all.Profiles, func(p wire.ProfileInfo) bool { return p.ID == "kimi-code" })
+		if k < 0 {
+			t.Fatal("the profile is not listed")
+		}
+		return all.Profiles[k]
+	}
+	if p := listed(); p.Account || !p.Key.Configured {
+		t.Fatalf("the page is not shown the profile's own key: %+v", p)
+	}
+	// The way to change the key is not lost.
+	if _, err := store.Set("kimi-code", otherKey); err != nil {
+		t.Fatalf("the key cannot be typed anew: %v", err)
+	}
+
+	down = false
+	moveVendorKeys(svc, store)
+	syncExtProfiles(svc, store)
+	list, _ := svc.Store.List()
+	if len(list) != 1 || sec.mapSecrets[list[0].KeyRef] != otherKey || !vendorKeysMoved(svc.Store.Dir) {
+		t.Fatalf("after the safe came back: %+v", list)
+	}
+	if got, _ := store.Key("kimi-code"); got != otherKey {
+		t.Fatalf("the profile has key %q", got)
+	}
+	if p := listed(); !p.Account {
+		t.Fatalf("the page is not told the key is an account now: %+v", p)
 	}
 }

@@ -15,6 +15,7 @@
   "next.providers.loginSaved": "Работает по подписке: вход CLI · {account}",
   "next.providers.loginNote": "Ключ не нужен. Если сохранить ключ, чаты пойдут по нему, а не по подписке.",
   "next.providers.presetAria": "Где взят ключ",
+  "next.providers.keyNotMoved": "Ключ не перенесён в «Провайдеры»: сейф машины не ответил. Ключ работает, изменить его можно здесь; перенос повторится при следующем запуске.",
   "next.providers.keyAria": "Ключ API {vendor}",
   "next.providers.keyPlaceholder": "Вставьте ключ",
   "next.providers.keySaved": "Ключ сохранён · {tail}",

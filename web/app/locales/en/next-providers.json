@@ -15,6 +15,7 @@
   "next.providers.loginSaved": "Runs on the subscription: CLI sign-in · {account}",
   "next.providers.loginNote": "No key needed. A saved key is used instead of the subscription.",
   "next.providers.presetAria": "Where the key is from",
+  "next.providers.keyNotMoved": "The key was not moved to “Providers”: the machine’s safe did not answer. The key works and is changed here; the move is tried again at the next start.",
   "next.providers.keyAria": "{vendor} API key",
   "next.providers.keyPlaceholder": "Paste the key",
   "next.providers.keySaved": "Key saved · {tail}",
