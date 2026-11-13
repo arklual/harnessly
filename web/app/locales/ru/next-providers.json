@@ -129,5 +129,18 @@
   "next.speech.aria.yandex": "API-ключ Yandex Cloud",
   "next.speech.aria.yandex-folder": "Идентификатор каталога Yandex Cloud",
   "next.speech.unsupported": "Эта машина ещё не умеет подключать облачное распознавание: обновите её рантайм.",
-  "next.speech.loadFailed": "Не удалось узнать, что подключено для голоса"
+  "next.speech.loadFailed": "Не удалось узнать, что подключено для голоса",
+  "next.codexLogins.title": "Ещё входы",
+  "next.codexLogins.foot": "Каждый вход — отдельная подписка ChatGPT. В новом чате он выбирается в списке моделей Codex; основной вход подставляется сам.",
+  "next.codexLogins.name": "Название входа",
+  "next.codexLogins.namePlaceholder": "Например, «Рабочий»",
+  "next.codexLogins.add": "Добавить вход",
+  "next.codexLogins.save": "Сохранить",
+  "next.codexLogins.rename": "Переименовать",
+  "next.codexLogins.remove": "Удалить",
+  "next.codexLogins.removeSure": "Точно удалить? Вместе с историей чатов этого входа",
+  "next.codexLogins.off": "Вход не выполнен",
+  "next.codexLogins.main": "Основной",
+  "next.codexLogins.makeMain": "Сделать основным",
+  "next.codexLogins.unmain": "Снять основной"
 }

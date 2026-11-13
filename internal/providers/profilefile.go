@@ -79,7 +79,9 @@ type FilePrice struct {
 var (
 	extraMu sync.RWMutex
 	extra   []Preset
-	custom  []Preset
+	// codexLogins are the profiles of the other sign-ins of the Codex CLI (SetCodexLogins).
+	codexLogins []Preset
+	custom      []Preset
 
 	keyRefShape = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9._/-]{0,63}$`)
 	// A name that looks like a vendor's key is refused: the reference is meant to be a name.
@@ -110,8 +112,9 @@ func all() []Preset {
 			out = append(out, x)
 		}
 	}
-	// The person's own providers come last and never stand in for a preset or a profile of the file.
-	for _, x := range custom {
+	// The person's own providers come last and never stand in for a preset or a profile of the file; the other
+	// sign-ins of Codex after them, by the same rule.
+	for _, x := range append(append([]Preset(nil), custom...), codexLogins...) {
 		if !slices.ContainsFunc(out, func(p Preset) bool { return p.ID == x.ID }) {
 			out = append(out, x)
 		}
@@ -147,6 +150,22 @@ func SetBacked(m map[string]Backing) {
 	}
 	extraMu.Lock()
 	backed = kept
+	extraMu.Unlock()
+}
+
+// SetCodexLogins replaces the profiles of the other sign-ins of the Codex CLI: the whole list, as the registry
+// (internal/codexaccounts) has it now. One that is not of Codex, has no home, no model or an id that is no profile id
+// is left out.
+func SetCodexLogins(list []Preset) {
+	kept := make([]Preset, 0, len(list))
+	for _, p := range list {
+		if !wire.ValidProfileID(p.ID) || p.Via != wire.ProviderCodex || p.Home == "" || len(p.Models) == 0 {
+			continue
+		}
+		kept = append(kept, p)
+	}
+	extraMu.Lock()
+	codexLogins = kept
 	extraMu.Unlock()
 }
 
