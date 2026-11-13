@@ -50,6 +50,45 @@ var (
 	HistoryChatsPurged, HistoryRowsPurged, HistoryPurgeErrors Counter
 )
 
+// Reads of people's data by what answered them (HRN-1322): the hub's store, or the machine the data came from. A read
+// that goes to the machine is one the person cannot make while that machine is off, so the share of them is how far
+// the data is from living in the hub.
+const (
+	ReadDesign = iota
+	ReadUpload
+	ReadDelivered
+	readKinds
+)
+
+// Where a read's bytes came from.
+const (
+	FromStore = iota
+	FromMachine
+	readSources
+)
+
+var (
+	readKindNames   = [readKinds]string{"design", "upload", "delivered"}
+	readSourceNames = [readSources]string{"store", "machine"}
+	dataReads       [readKinds][readSources]atomic.Int64
+)
+
+// CountRead counts a read of a kind of data by where it was answered from; anything else is ignored.
+func CountRead(kind, from int) {
+	if kind < 0 || kind >= readKinds || from < 0 || from >= readSources {
+		return
+	}
+	dataReads[kind][from].Add(1)
+}
+
+// Reads is how many reads of a kind were answered from a source since the process started.
+func Reads(kind, from int) int64 {
+	if kind < 0 || kind >= readKinds || from < 0 || from >= readSources {
+		return 0
+	}
+	return dataReads[kind][from].Load()
+}
+
 // CountErrorCode counts an answered error by its code; codes the hub does not count are ignored.
 func CountErrorCode(code string) {
 	switch code {
@@ -202,6 +241,12 @@ func Write(out io.Writer, collectors ...Collector) error {
 		for c := range httpRequests[g] {
 			w.Counter("http_requests_total", "Requests answered, by the group of the route and the class of the status.",
 				float64(httpRequests[g][c].Load()), "route", routeNames[g], "class", classNames[c])
+		}
+	}
+	for k := range dataReads {
+		for f := range dataReads[k] {
+			w.Counter("data_reads_total", "Reads of people's data, by its kind and by what answered: the hub's store or the machine it came from.",
+				float64(dataReads[k][f].Load()), "kind", readKindNames[k], "source", readSourceNames[f])
 		}
 	}
 	for _, collect := range collectors {

@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -666,6 +667,9 @@ func New(o Options) (*Hub, error) {
 }
 
 // collectMetrics writes the gauges read from the hub's state at the moment of a scrape.
+// metricLabel is a value fit for a label of a metric.
+var metricLabel = regexp.MustCompile(`^[a-z_]{1,32}$`)
+
 func (h *Hub) collectMetrics(w *metrics.Writer) {
 	st := h.Registry.Stats()
 	w.Gauge("links", "Agent links this hub process holds.", float64(st.Links))
@@ -698,9 +702,29 @@ func (h *Hub) collectMetrics(w *metrics.Writer) {
 		h.Machines.Repl().Write(w, time.Now(), repl.Measured(), map[string]time.Duration{
 			"usage": usageLag, hubproto.ReplHistoryEvents: st.OldestBulk, hubproto.ReplHistoryBackfill: st.OldestBulk})
 	}
+	// HRN-1322: how much of people's data is in the hub. The designs: recorded projects by whether the store has a
+	// revision of them (counted now and then, designaccess.Coverage).
+	if h.Design != nil {
+		if c := h.Design.Coverage(); !c.At.IsZero() {
+			const help = "Recorded design projects, by whether the hub's store has a revision of them (missing: they open only from a machine)."
+			w.Gauge("design_projects", help, float64(c.Stored), "state", "stored")
+			w.Gauge("design_projects", help, float64(c.Missing), "state", "missing")
+		}
+	}
 	// The hub's own queues, read from the database at the scrape: how much waits and for how long.
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
+	// The machines' own data (chat attachments, handed-over files, handoff notes) by how far its move into the hub is.
+	if rows, err := h.db.S().Q().Query(ctx, `SELECT state, COUNT(*) FROM migration_objects GROUP BY state ORDER BY state`); err == nil {
+		for rows.Next() {
+			var state string
+			var n int64
+			if rows.Scan(&state, &n) == nil && metricLabel.MatchString(state) {
+				w.Gauge("migration_objects", "Objects of the machines' own data by the state of their move into the hub.", float64(n), "state", state)
+			}
+		}
+		_ = rows.Close()
+	}
 	now := time.Now()
 	queue := func(name, rowsHelp, ageHelp string, read func(context.Context) (store.QueueStat, error)) {
 		st, err := read(ctx)

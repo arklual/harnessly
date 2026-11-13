@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/ly-solutions/harnessly/internal/hub/metrics"
 	"io"
 	"mime"
 	"net/http"
@@ -166,10 +167,12 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 			Scan(&ref.Sha256, &ref.Mime, &ref.Name, &ref.Size)
 		if err == nil {
 			if ok, _ := u.HasBlob(ctx, m.SpaceID, filestore.KindUploads, ref.Sha256); ok {
+				metrics.CountRead(metrics.ReadUpload, metrics.FromStore)
 				s.sendBlob(w, r, u, m, filestore.KindUploads, ref.Sha256, ref.Mime, ref.Name)
 				return
 			}
 		}
+		metrics.CountRead(metrics.ReadUpload, metrics.FromMachine)
 		// Not in the hub (yet): the machine's own copy, the way the page read it before.
 		target := s.cfg.BasePath + workspaceBase + "/api/v2/uploads/" + url.PathEscape(name) + "?machine=" + url.QueryEscape(m.ID)
 		w.Header().Set("Cache-Control", "no-store")
@@ -191,6 +194,7 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 			if q.Get("download") == "1" {
 				typ = "" // a download is never shown in the page
 			}
+			metrics.CountRead(metrics.ReadDelivered, metrics.FromStore)
 			s.sendBlob(w, r, u, m, filestore.KindFiles, sha, typ, title)
 			return
 		}
@@ -207,6 +211,7 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 		}
 		target.Set("path", path)
 		target.Set("machine", m.ID)
+		metrics.CountRead(metrics.ReadDelivered, metrics.FromMachine)
 		w.Header().Set("Cache-Control", "no-store")
 		http.Redirect(w, r, s.cfg.BasePath+workspaceBase+platformOf(rest)+"/file-preview?"+target.Encode(), http.StatusTemporaryRedirect)
 	default:

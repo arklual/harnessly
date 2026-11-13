@@ -81,7 +81,9 @@ type Service struct {
 	notice      Notice
 	shared      bool
 	view        Viewer
-	kits        *resaccess.Service
+	// cover is the count of the recorded projects the store has (coverage.go).
+	cover coverage
+	kits  *resaccess.Service
 
 	mu       sync.Mutex
 	serving  map[string]bool   // machines whose agent serves design-access
@@ -297,6 +299,7 @@ func (s *Service) Run(ctx context.Context) {
 		}
 		s.budget.sweep(s.now())
 		s.dropTokens()
+		s.coverageDue()
 		if s.now().Sub(last) >= refreshEvery {
 			last = s.now()
 			s.mu.Lock()

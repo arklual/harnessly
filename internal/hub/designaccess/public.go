@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/ly-solutions/harnessly/internal/hub/metrics"
 	"html"
 	"io"
 	"net"
@@ -147,8 +148,10 @@ var errRuntime = errors.New("machine answer out of scope")
 // machine with a token of the given scope.
 func (s *Service) fetch(ctx context.Context, machine string, req hubproto.DesignPublicTokenRequest, segs []string, r *http.Request, pass ...string) (*http.Response, error) {
 	if res, done, err := s.fromStore(ctx, machine, req, segs, r, pass); done {
+		metrics.CountRead(metrics.ReadDesign, metrics.FromStore)
 		return res, err
 	}
+	metrics.CountRead(metrics.ReadDesign, metrics.FromMachine)
 	return s.machineFetch(ctx, machine, req, segs, r, pass...)
 }
 

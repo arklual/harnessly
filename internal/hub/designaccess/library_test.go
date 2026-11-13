@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/ly-solutions/harnessly/internal/hub/store"
@@ -18,9 +19,13 @@ type fakeLibrary struct {
 	files map[string][]byte
 	// asked is the projects the last listing was asked for.
 	asked []string
+	// heads is the newest revision of the projects the store has.
+	heads map[string]int64
 }
 
-func (f *fakeLibrary) Head(context.Context, string, string) (int64, error) { return 0, nil }
+func (f *fakeLibrary) Head(_ context.Context, _, project string) (int64, error) {
+	return f.heads[project], nil
+}
 func (f *fakeLibrary) Wait(context.Context, string, string, int64) (int64, error) {
 	return 0, nil
 }
@@ -127,5 +132,27 @@ func TestLibraryWithoutTheStoreIsNotFound(t *testing.T) {
 	w := httptest.NewRecorder()
 	if !r.svc.ServeMachine(w, req, r.ownerU, r.owner) || w.Code != http.StatusNotFound {
 		t.Fatalf("without a store: %d %s", w.Code, w.Body.String())
+	}
+}
+
+// HRN-1322: the hub counts the recorded projects by whether the store has a revision of them, and names the missing.
+func TestCoverageCountsTheProjectsTheStoreLacks(t *testing.T) {
+	ctx := context.Background()
+	r := newSpaceRig(t, true)
+	for _, id := range []string{"instore", "onmachine"} {
+		if done, err := r.svc.registerCreated(ctx, r.owner, id, r.ownerU.Email); err != nil || !done {
+			t.Fatalf("registerCreated %s: %v %v", id, done, err)
+		}
+	}
+	r.svc.UseView(&fakeLibrary{heads: map[string]int64{"instore": 4}})
+	c, missing, err := r.svc.countCoverage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Stored != 1 || c.Missing != 1 || len(missing) != 1 || !strings.HasSuffix(missing[0], "/onmachine") {
+		t.Fatalf("coverage: %+v %v", c, missing)
+	}
+	if got := r.svc.Coverage(); !got.At.IsZero() {
+		t.Fatalf("a count nobody made is said: %+v", got)
 	}
 }
