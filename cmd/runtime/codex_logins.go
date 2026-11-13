@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 
+	"github.com/ly-solutions/harnessly/internal/agents/codex"
 	"github.com/ly-solutions/harnessly/internal/codexaccounts"
 	"github.com/ly-solutions/harnessly/internal/providers"
 	"github.com/ly-solutions/harnessly/internal/wire"
@@ -53,7 +55,7 @@ func (h *codexLoginFlows) of(p wire.Provider, account string) (wire.LoginSource,
 	if !known {
 		return nil, false
 	}
-	// The home is there and linked before the CLI is started in it.
+	// The home is there, with the settings of the main one, before the CLI is started in it.
 	if err := h.store.Sync(account); err != nil {
 		return nil, false
 	}
@@ -114,11 +116,30 @@ func syncCodexLoginProfiles(st *codexaccounts.Store) {
 	}
 	var out []providers.Preset
 	for _, a := range list {
+		// The sessions of a sign-in are in its own home: the transcript readers are told where.
+		codex.RememberHome(st.Home(a.ID))
 		if p, ok := codexLoginProfile(st, a); ok {
 			out = append(out, p)
 		}
 	}
 	providers.SetCodexLogins(out)
+}
+
+// codexLoginSessionRoots are the sessions folders of the sign-ins' homes, for the readers of the spend.
+func codexLoginSessionRoots() []string {
+	st := codexLoginStore.Load()
+	if st == nil {
+		return nil
+	}
+	list, err := st.List()
+	if err != nil {
+		return nil
+	}
+	out := make([]string, 0, len(list))
+	for _, a := range list {
+		out = append(out, filepath.Join(st.Home(a.ID), "sessions"))
+	}
+	return out
 }
 
 // syncCodexLoginHome brings the home of a sign-in's profile up to date with the main home before a chat starts in it

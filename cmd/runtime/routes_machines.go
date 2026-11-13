@@ -65,11 +65,12 @@ func machineSliceRoutes(d deps, listen, upstream string, sender *push.Sender, ho
 	}
 	billing := &machines.ClaudeBilling{ConfigDir: claudeDir, ConfigFile: claudeConfig}
 	usage := &machines.Usage{
-		ClaudeRoot: filepath.Join(claudeDir, "projects"),
-		CodexRoot:  filepath.Join(limits.CodexHome(os.Getenv("CODEX_HOME"), d.Home), "sessions"),
-		TZOffset:   float64(tz) * 60,
-		CacheFile:  filepath.Join(d.DataDir, "limits-spend-cache.gob"),
-		Lines:      transcriptLines("usage"),
+		ClaudeRoot:     filepath.Join(claudeDir, "projects"),
+		CodexRoot:      filepath.Join(limits.CodexHome(os.Getenv("CODEX_HOME"), d.Home), "sessions"),
+		MoreCodexRoots: codexLoginSessionRoots,
+		TZOffset:       float64(tz) * 60,
+		CacheFile:      filepath.Join(d.DataDir, "limits-spend-cache.gob"),
+		Lines:          transcriptLines("usage"),
 	}
 	releaseFile := os.Getenv("RUNTIME_RELEASE_FILE")
 	// The vendors' limits (Kimi Code, GLM, Grok…) are asked while a page reads the snapshot, each account at most once

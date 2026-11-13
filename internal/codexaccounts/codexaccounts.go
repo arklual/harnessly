@@ -1,9 +1,9 @@
 // Package codexaccounts keeps more than one sign-in of the Codex CLI on a machine (HRN-1331). Codex keeps its sign-in
-// in $CODEX_HOME/auth.json and renews it there itself, so a second sign-in is a second home. Everything else of a home
-// (the configuration, the sessions, the skills, the prompts, the CLI's own state) stays one for all the sign-ins: an
-// account's home is a folder whose only own file is auth.json, and every other entry is a symbolic link to the entry
-// of the same name in the main home. The links are made again before a launch (Sync), because the CLI adds entries to
-// its home as it goes.
+// in $CODEX_HOME/auth.json and renews it there itself, so a second sign-in is a second home, and the home is the
+// sign-in's own whole: its auth.json, its sessions, its databases and everything else the CLI writes. Nothing in it
+// is a link to the main home, and the main home (the CLI's own, ~/.codex) is only ever read. What a person sets up
+// by hand there (settings) is copied into the sign-in's home before a launch on it (Sync), so the main home stays
+// the one place to change it.
 package codexaccounts
 
 import (
@@ -20,8 +20,9 @@ import (
 	"unicode/utf8"
 )
 
-// own are the entries of a home that are a sign-in's own and are never linked.
-var own = []string{"auth.json"}
+// settings are the entries of the main home a person sets up by hand: the configuration, the instructions, the rules,
+// the prompts and the skills. They are copied into a sign-in's home; nothing else of the main home is.
+var settings = []string{"config.toml", "AGENTS.md", "rules", "prompts", "skills"}
 
 // MaxAccounts caps the sign-ins of a machine; MaxName a name's length in runes.
 const (
@@ -55,8 +56,11 @@ type Store struct {
 
 func (s *Store) file() string { return filepath.Join(s.Dir, "v2", "codex-accounts.json") }
 
-// Home is the CODEX_HOME of an account.
-func (s *Store) Home(id string) string { return filepath.Join(s.Dir, "codex-accounts", id) }
+func (s *Store) folder(id string) string { return filepath.Join(s.Dir, "codex-accounts", id) }
+
+// Home is the CODEX_HOME of an account. It is named .codex like the main one, so a transcript in it reads as Codex's
+// wherever a path is told apart by that name.
+func (s *Store) Home(id string) string { return filepath.Join(s.folder(id), ".codex") }
 
 // AuthFile is the auth.json of an account.
 func (s *Store) AuthFile(id string) string { return filepath.Join(s.Home(id), "auth.json") }
@@ -158,7 +162,8 @@ func (s *Store) Rename(id, name string) (Account, error) {
 	return list[i], s.write(list)
 }
 
-// Remove forgets an account and takes its home away: its sign-in and the links, never what the links point at.
+// Remove forgets an account and takes its home away: its sign-in, its sessions and its copies of the settings. The
+// main home has nothing of it.
 func (s *Store) Remove(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -173,37 +178,12 @@ func (s *Store) Remove(id string) error {
 	if err := s.write(slices.Delete(list, i, i+1)); err != nil {
 		return err
 	}
-	return removeHome(s.Home(id))
+	return os.RemoveAll(s.folder(id))
 }
 
-// removeHome removes a home entry by entry without following a link: os.RemoveAll does not follow them either, but an
-// entry the CLI made for itself there (a real folder) is removed whole, which is what is wanted.
-func removeHome(home string) error {
-	ents, err := os.ReadDir(home)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	for _, e := range ents {
-		p := filepath.Join(home, e.Name())
-		if e.Type()&os.ModeSymlink != 0 {
-			if err := os.Remove(p); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := os.RemoveAll(p); err != nil {
-			return err
-		}
-	}
-	return os.Remove(home)
-}
-
-// Sync makes the links of an account's home again: one for every entry of the main home that the account does not
-// have, and none that points at an entry the main home lost. What is in the account's home for real (its sign-in, a
-// file the CLI wrote there) is left as it is. It is called before every launch on the account.
+// Sync copies the settings of the main home into an account's home: each as the main home has it now, and none the
+// main home lost. Everything else in the account's home is left as it is. It is called before every launch on the
+// account.
 func (s *Store) Sync(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -218,46 +198,101 @@ func (s *Store) sync(id string) error {
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return err
 	}
-	main, err := os.ReadDir(s.Main)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	for _, e := range main {
-		name := e.Name()
-		if slices.Contains(own, name) || transient(name) {
-			continue
-		}
-		link, target := filepath.Join(home, name), filepath.Join(s.Main, name)
-		if _, err := os.Lstat(link); err == nil {
-			continue
-		} else if !errors.Is(err, os.ErrNotExist) {
+	for _, name := range settings {
+		if err := mirror(filepath.Join(s.Main, name), filepath.Join(home, name)); err != nil {
 			return err
-		}
-		if err := os.Symlink(target, link); err != nil && !errors.Is(err, os.ErrExist) {
-			return err
-		}
-	}
-	mine, err := os.ReadDir(home)
-	if err != nil {
-		return err
-	}
-	for _, e := range mine {
-		if e.Type()&os.ModeSymlink == 0 {
-			continue
-		}
-		p := filepath.Join(home, e.Name())
-		if _, err := os.Stat(p); errors.Is(err, os.ErrNotExist) {
-			_ = os.Remove(p) // the main home lost it
 		}
 	}
 	return nil
 }
 
-// transient says whether an entry of the main home is a file a database keeps beside itself while it is open: it is
-// found through the link of the database (SQLite names it after the database's real path), and a link of its own
-// would outlive it.
-func transient(name string) bool {
-	return strings.HasSuffix(name, "-wal") || strings.HasSuffix(name, "-shm") || strings.HasSuffix(name, "-journal") || strings.HasSuffix(name, ".tmp")
+// mirror makes dst what src is: a copy of the file, a folder with copies of what the folder has, or nothing when src
+// is not there. A link at src is followed; a link inside a folder is made again as it is (it is the person's own).
+func mirror(src, dst string) error {
+	st, err := os.Stat(src)
+	if errors.Is(err, os.ErrNotExist) {
+		return os.RemoveAll(dst)
+	}
+	if err != nil {
+		return err
+	}
+	if !st.IsDir() {
+		return copyFile(src, dst)
+	}
+	if was, err := os.Lstat(dst); err == nil && !was.IsDir() {
+		if err := os.Remove(dst); err != nil {
+			return err
+		}
+	}
+	if err := os.MkdirAll(dst, 0o700); err != nil {
+		return err
+	}
+	ents, err := os.ReadDir(src)
+	if err != nil {
+		return err
+	}
+	keep := map[string]bool{}
+	for _, e := range ents {
+		from, to := filepath.Join(src, e.Name()), filepath.Join(dst, e.Name())
+		switch {
+		case e.Type()&os.ModeSymlink != 0:
+			target, err := os.Readlink(from)
+			if err != nil {
+				return err
+			}
+			if !filepath.IsAbs(target) {
+				target = filepath.Join(src, target)
+			}
+			if had, err := os.Readlink(to); err != nil || had != target {
+				if err := os.RemoveAll(to); err != nil {
+					return err
+				}
+				if err := os.Symlink(target, to); err != nil {
+					return err
+				}
+			}
+		case e.IsDir() || e.Type().IsRegular():
+			if err := mirror(from, to); err != nil {
+				return err
+			}
+		default:
+			continue
+		}
+		keep[e.Name()] = true
+	}
+	mine, err := os.ReadDir(dst)
+	if err != nil {
+		return err
+	}
+	for _, e := range mine {
+		if !keep[e.Name()] {
+			if err := os.RemoveAll(filepath.Join(dst, e.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// copyFile puts a copy of src at dst in one step, so a CLI reading dst sees the old file or the new one.
+func copyFile(src, dst string) error {
+	raw, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	if had, err := os.ReadFile(dst); err == nil && string(had) == string(raw) {
+		return nil
+	}
+	if was, err := os.Lstat(dst); err == nil && was.IsDir() {
+		if err := os.RemoveAll(dst); err != nil {
+			return err
+		}
+	}
+	tmp := dst + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, dst)
 }
 
 // SignedIn says whether an account's home has a sign-in.

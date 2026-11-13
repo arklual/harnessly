@@ -26,14 +26,20 @@ func read(t *testing.T, path string) string {
 	return string(b)
 }
 
-func TestAnAccountsHomeSharesEverythingButTheSignIn(t *testing.T) {
+func TestAnAccountsHomeIsItsOwnWithTheSettingsOfTheMainOne(t *testing.T) {
 	dir := t.TempDir()
 	main := filepath.Join(dir, "home", ".codex")
 	write(t, filepath.Join(main, "auth.json"), `{"main":true}`)
 	write(t, filepath.Join(main, "config.toml"), "model = \"x\"\n")
+	write(t, filepath.Join(main, "rules", "default.rules"), "allow\n")
+	write(t, filepath.Join(main, "skills", "x", "SKILL.md"), "# x\n")
 	write(t, filepath.Join(main, "sessions", "2026", "a.jsonl"), "{}\n")
 	write(t, filepath.Join(main, "state_5.sqlite"), "db")
-	write(t, filepath.Join(main, "state_5.sqlite-wal"), "wal")
+	elsewhere := filepath.Join(dir, "elsewhere")
+	write(t, filepath.Join(elsewhere, "SKILL.md"), "# linked\n")
+	if err := os.Symlink(elsewhere, filepath.Join(main, "skills", "linked")); err != nil {
+		t.Fatal(err)
+	}
 	s := &Store{Dir: filepath.Join(dir, "data"), Main: main}
 
 	a, err := s.Add("  Вторая   подписка ")
@@ -41,47 +47,55 @@ func TestAnAccountsHomeSharesEverythingButTheSignIn(t *testing.T) {
 		t.Fatalf("%+v %v", a, err)
 	}
 	home := s.Home(a.ID)
-	// The sign-in is the account's own: not there until the person signs in, and never the main one.
-	if _, err := os.Lstat(filepath.Join(home, "auth.json")); !errors.Is(err, os.ErrNotExist) || s.SignedIn(a.ID) {
-		t.Fatalf("a new account has a sign-in: %v", err)
-	}
-	// A database's side files are not linked: they are found through the database's own link.
-	if _, err := os.Lstat(filepath.Join(home, "state_5.sqlite-wal")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("a wal file was linked: %v", err)
-	}
-	for _, name := range []string{"config.toml", "sessions", "state_5.sqlite"} {
-		if st, err := os.Lstat(filepath.Join(home, name)); err != nil || st.Mode()&os.ModeSymlink == 0 {
-			t.Fatalf("%s is not a link: %v", name, err)
+	// The sign-in, the sessions and the databases are the account's own: nothing of the main ones is there.
+	for _, name := range []string{"auth.json", "sessions", "state_5.sqlite"} {
+		if _, err := os.Lstat(filepath.Join(home, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("%s of the main home is in the account's: %v", name, err)
 		}
 	}
-	// What a chat on the account writes lands in the main home, and the other way round.
-	write(t, filepath.Join(home, "sessions", "2026", "b.jsonl"), "{}\n")
-	if read(t, filepath.Join(main, "sessions", "2026", "b.jsonl")) != "{}\n" || read(t, filepath.Join(home, "config.toml")) != "model = \"x\"\n" {
-		t.Fatal("the home is not shared")
+	if s.SignedIn(a.ID) {
+		t.Fatal("a new account has a sign-in")
+	}
+	// The settings are copies, not links.
+	for _, name := range []string{"config.toml", "rules", filepath.Join("rules", "default.rules"), "skills", filepath.Join("skills", "x", "SKILL.md")} {
+		if st, err := os.Lstat(filepath.Join(home, name)); err != nil || st.Mode()&os.ModeSymlink != 0 {
+			t.Fatalf("%s is not a copy: %v", name, err)
+		}
+	}
+	if read(t, filepath.Join(home, "config.toml")) != "model = \"x\"\n" || read(t, filepath.Join(home, "skills", "linked", "SKILL.md")) != "# linked\n" {
+		t.Fatal("the settings were not copied")
 	}
 
-	// The account signs in; the main sign-in is untouched.
+	// What the CLI writes in the account's home stays there; the main home is never written.
 	write(t, s.AuthFile(a.ID), `{"second":true}`)
-	if !s.SignedIn(a.ID) || read(t, filepath.Join(main, "auth.json")) != `{"main":true}` {
-		t.Fatal("the sign-ins are not apart")
+	write(t, filepath.Join(home, "sessions", "2026", "b.jsonl"), "{}\n")
+	write(t, filepath.Join(home, "state_5.sqlite"), "its own")
+	write(t, filepath.Join(home, "config.toml"), "written by the CLI\n")
+	if !s.SignedIn(a.ID) || read(t, filepath.Join(main, "auth.json")) != `{"main":true}` || read(t, filepath.Join(main, "config.toml")) != "model = \"x\"\n" {
+		t.Fatal("the homes are not apart")
+	}
+	if _, err := os.Stat(filepath.Join(main, "sessions", "2026", "b.jsonl")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a session of the account is in the main home: %v", err)
 	}
 
-	// The CLI adds an entry to the main home and drops another: the next launch has the one and not the other.
-	write(t, filepath.Join(main, "skills", "x", "SKILL.md"), "# x\n")
-	if err := os.Remove(filepath.Join(main, "state_5.sqlite")); err != nil {
+	// The person changes the settings in the main home: the next launch has them, and nothing else is touched.
+	write(t, filepath.Join(main, "config.toml"), "model = \"y\"\n")
+	write(t, filepath.Join(main, "AGENTS.md"), "be brief\n")
+	if err := os.RemoveAll(filepath.Join(main, "skills", "x")); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.Sync(a.ID); err != nil {
 		t.Fatal(err)
 	}
-	if read(t, filepath.Join(home, "skills", "x", "SKILL.md")) != "# x\n" {
-		t.Fatal("a new entry was not linked")
+	if read(t, filepath.Join(home, "config.toml")) != "model = \"y\"\n" || read(t, filepath.Join(home, "AGENTS.md")) != "be brief\n" {
+		t.Fatal("a change of the settings was not copied")
 	}
-	if _, err := os.Lstat(filepath.Join(home, "state_5.sqlite")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("a dead link was kept: %v", err)
+	if _, err := os.Lstat(filepath.Join(home, "skills", "x")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a removed skill was kept: %v", err)
 	}
-	if read(t, s.AuthFile(a.ID)) != `{"second":true}` {
-		t.Fatal("a sync touched the sign-in")
+	if read(t, s.AuthFile(a.ID)) != `{"second":true}` || read(t, filepath.Join(home, "state_5.sqlite")) != "its own" ||
+		read(t, filepath.Join(home, "sessions", "2026", "b.jsonl")) != "{}\n" {
+		t.Fatal("a sync touched what is the account's own")
 	}
 
 	// Names: no empty one, no second of the same.
@@ -98,16 +112,16 @@ func TestAnAccountsHomeSharesEverythingButTheSignIn(t *testing.T) {
 		t.Fatalf("%+v %v", list, err)
 	}
 
-	// Removing an account takes its sign-in and its links, and nothing of the main home.
+	// Removing an account takes its home, and nothing of the main one or of what a skill linked to.
 	if err := s.Remove(a.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(home); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Dir(home)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the home is still there: %v", err)
 	}
-	if read(t, filepath.Join(main, "sessions", "2026", "b.jsonl")) != "{}\n" || read(t, filepath.Join(main, "config.toml")) == "" ||
-		read(t, filepath.Join(main, "auth.json")) != `{"main":true}` {
-		t.Fatal("removing an account took something of the main home")
+	if read(t, filepath.Join(main, "sessions", "2026", "a.jsonl")) != "{}\n" || read(t, filepath.Join(main, "config.toml")) == "" ||
+		read(t, filepath.Join(main, "auth.json")) != `{"main":true}` || read(t, filepath.Join(elsewhere, "SKILL.md")) != "# linked\n" {
+		t.Fatal("removing an account took something that is not its own")
 	}
 	if err := s.Remove(a.ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("%v", err)

@@ -78,7 +78,7 @@ describe('CodexLoginCard', () => {
     fireEvent.click(screen.getByText('Удалить'));
     expect(onRemove).not.toHaveBeenCalled();
     await act(async () => {
-      fireEvent.click(screen.getByText('Точно удалить? Чаты на этом входе потеряют его'));
+      fireEvent.click(screen.getByText('Точно удалить? Вместе с историей чатов этого входа'));
     });
     expect(onRemove).toHaveBeenCalledTimes(1);
   });

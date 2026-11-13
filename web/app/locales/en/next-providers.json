@@ -137,6 +137,6 @@
   "next.codexLogins.save": "Save",
   "next.codexLogins.rename": "Rename",
   "next.codexLogins.remove": "Remove",
-  "next.codexLogins.removeSure": "Remove it? The chats on this sign-in lose it",
+  "next.codexLogins.removeSure": "Remove for sure? The history of its chats goes with it",
   "next.codexLogins.off": "Not signed in"
 }
