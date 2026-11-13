@@ -282,6 +282,12 @@ func SentText(s Sent) string {
 	switch s.Where {
 	case convo.PeerInTurn:
 		line = "delivered into the running turn of " + Head(s.To) + ": the agent reads it at its next step."
+		if s.How == DeliverNow {
+			// The chord that hands the running tool over is not pressed for a CLI version the screen reading was not
+			// checked against, so «at once» is not promised.
+			line = "delivered into the running turn of " + Head(s.To) + ": the tool it runs is handed to the background so that it " +
+				"reads the message now; where the agent's CLI does not allow that, it reads it at its next step."
+		}
 	case convo.PeerStarted:
 		line = "delivered to " + Head(s.To) + ": the agent was free and works on it now."
 	case convo.PeerFailed:

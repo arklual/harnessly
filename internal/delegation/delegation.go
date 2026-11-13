@@ -70,11 +70,13 @@ const (
 )
 
 // SentWait is how long a send waits to learn where its message went (it is typed a moment after it is queued).
-const SentWait = 4 * time.Second
+const SentWait = 6 * time.Second
 
 // Sent is a message that was taken and where it stands.
 type Sent struct {
 	To wire.Conversation
+	// How is what the sender asked for.
+	How Deliver
 	convo.PeerOutcome
 }
 
@@ -432,7 +434,7 @@ func (s *Service) Send(ctx context.Context, callerID, id, text string, how Deliv
 	if _, ok := s.Book.Get(id); ok {
 		s.Book.Update(id, func(p *Page) { p.asked(asked) })
 	}
-	sent := Sent{To: rec, PeerOutcome: convo.PeerOutcome{Where: convo.PeerQueued, Reason: wire.QueuedAgentBusy}}
+	sent := Sent{To: rec, How: how, PeerOutcome: convo.PeerOutcome{Where: convo.PeerQueued, Reason: wire.QueuedAgentBusy}}
 	if s.steers(how) {
 		sent.PeerOutcome = s.Convs.PeerOutcome(ctx, id, clientID, SentWait)
 	}

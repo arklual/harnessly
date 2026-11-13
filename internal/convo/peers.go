@@ -126,22 +126,30 @@ func (r *Runtime) peerOutcome(ctx context.Context, convID, clientID string) (Pee
 	if err != nil || got.st.K != wire.StatusKnown || got.st.Message == nil {
 		return PeerOutcome{Where: PeerFailed}, true
 	}
-	m := got.st.Message
+	return peerStanding(*got.st.Message, got.steered, got.working)
+}
+
+// peerStanding reads a message's state for its sender: where it is, and whether that is settled or may change in a
+// moment (a message just queued is typed at the next look of the screen; one typed is confirmed a moment later).
+func peerStanding(m wire.Message, steered, working bool) (PeerOutcome, bool) {
 	switch m.State.K {
 	case wire.MsgQueued:
-		// Behind a busy agent it may be typed at the next look of the screen: worth the wait. A menu, a pause, a launch
-		// or a stall will not pass in a moment.
-		return PeerOutcome{Where: PeerQueued, Reason: m.State.Reason}, m.State.Reason != wire.QueuedAgentBusy || m.Mode != wire.ModeSteer || !got.working
+		switch m.State.Reason {
+		case wire.QueuedBlockedMenu, wire.QueuedBlockedText, wire.QueuedPaused, wire.QueuedStalled, wire.QueuedLaunching, wire.QueuedResuming:
+			// A menu, someone's text, a pause, a start: these do not pass in a moment, and the sender is told why.
+			return PeerOutcome{Where: PeerQueued, Reason: m.State.Reason}, true
+		}
+		// Behind a working agent a message for the turn's end stays where it is; a steered one, and any message to a
+		// free agent, is about to be typed.
+		return PeerOutcome{Where: PeerQueued, Reason: wire.QueuedAgentBusy}, working && m.Mode != wire.ModeSteer
 	case wire.MsgTyping:
 		return PeerOutcome{Where: PeerQueued, Reason: wire.QueuedAgentBusy}, false
 	case wire.MsgInInput, wire.MsgAccepted, wire.MsgInTurn, wire.MsgDone:
-		if got.steered {
+		if steered {
 			return PeerOutcome{Where: PeerInTurn}, true
 		}
-		if m.State.K == wire.MsgInInput {
-			return PeerOutcome{Where: PeerStarted}, false // its Enter is not confirmed yet
-		}
-		return PeerOutcome{Where: PeerStarted}, true
+		// In the box of a free agent, its Enter not confirmed yet: a moment more says it was taken.
+		return PeerOutcome{Where: PeerStarted}, m.State.K != wire.MsgInInput
 	}
 	return PeerOutcome{Where: PeerFailed}, true
 }

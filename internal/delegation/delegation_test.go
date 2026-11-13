@@ -758,7 +758,7 @@ func TestSendChoosesWhenTheMessageIsDelivered(t *testing.T) {
 		t.Fatalf("the default: steer %v at once %v: %s", steer, atOnce, out)
 	}
 	out = send(map[string]any{"deliver": "now"})
-	if steer, atOnce := last(); !steer || !atOnce || !strings.Contains(out, "delivered into the running turn") {
+	if steer, atOnce := last(); !steer || !atOnce || !strings.Contains(out, "delivered into the running turn") || !strings.Contains(out, "handed to the background") {
 		t.Fatalf("now: steer %v at once %v: %s", steer, atOnce, out)
 	}
 	out = send(map[string]any{"deliver": "queue"})

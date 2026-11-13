@@ -140,6 +140,43 @@ func TestOnlyTheRuntimeMarksAPeerMessageUrgent(t *testing.T) {
 	}
 }
 
+// HRN-1345. What the sender is told, state by state: a message on its way is not called queued (it is typed a moment
+// after it is sent), and one held by a menu is, with the reason.
+func TestPeerStanding(t *testing.T) {
+	msg := func(k wire.MessageStateKind, reason wire.QueueReason, mode wire.MessageMode) wire.Message {
+		return wire.Message{Mode: mode, State: wire.MessageState{K: k, Reason: reason}}
+	}
+	for _, tc := range []struct {
+		name             string
+		m                wire.Message
+		steered, working bool
+		where            PeerWhere
+		reason           wire.QueueReason
+		settled          bool
+	}{
+		{"just queued for a working agent, steered", msg(wire.MsgQueued, wire.QueuedBehind, wire.ModeSteer), false, true, PeerQueued, wire.QueuedAgentBusy, false},
+		{"just queued for a free agent", msg(wire.MsgQueued, wire.QueuedBehind, wire.ModeSteer), false, false, PeerQueued, wire.QueuedAgentBusy, false},
+		{"being typed", msg(wire.MsgTyping, "", wire.ModeSteer), true, true, PeerQueued, wire.QueuedAgentBusy, false},
+		{"typed into the running turn", msg(wire.MsgInInput, "", wire.ModeSteer), true, true, PeerInTurn, "", true},
+		{"read in the running turn", msg(wire.MsgInTurn, "", wire.ModeSteer), true, true, PeerInTurn, "", true},
+		{"in a free agent's box", msg(wire.MsgInInput, "", wire.ModeSteer), false, false, PeerStarted, "", false},
+		{"taken by a free agent", msg(wire.MsgAccepted, "", wire.ModeSteer), false, true, PeerStarted, "", true},
+		{"for the turn's end", msg(wire.MsgQueued, wire.QueuedAgentBusy, wire.ModeNow), false, true, PeerQueued, wire.QueuedAgentBusy, true},
+		{"held by a permission menu", msg(wire.MsgQueued, wire.QueuedBlockedMenu, wire.ModeSteer), false, false, PeerQueued, wire.QueuedBlockedMenu, true},
+		{"held by a menu, the turn goes on", msg(wire.MsgQueued, wire.QueuedBlockedMenu, wire.ModeSteer), false, true, PeerQueued, wire.QueuedBlockedMenu, true},
+		{"held by someone's text", msg(wire.MsgQueued, wire.QueuedBlockedText, wire.ModeSteer), false, true, PeerQueued, wire.QueuedBlockedText, true},
+		{"the agent starts", msg(wire.MsgQueued, wire.QueuedLaunching, wire.ModeSteer), false, false, PeerQueued, wire.QueuedLaunching, true},
+		{"the queue is paused", msg(wire.MsgQueued, wire.QueuedPaused, wire.ModeSteer), false, false, PeerQueued, wire.QueuedPaused, true},
+		{"failed", msg(wire.MsgFailed, "", wire.ModeSteer), false, false, PeerFailed, "", true},
+		{"taken into a later message", msg(wire.MsgCancelled, "", wire.ModeSteer), false, false, PeerFailed, "", true},
+	} {
+		got, settled := peerStanding(tc.m, tc.steered, tc.working)
+		if got.Where != tc.where || got.Reason != tc.reason || settled != tc.settled {
+			t.Errorf("%s: %+v settled %v, want %s %q settled %v", tc.name, got, settled, tc.where, tc.reason, tc.settled)
+		}
+	}
+}
+
 func TestPeerMessageRefusals(t *testing.T) {
 	r := newRig(t)
 	r.open()
