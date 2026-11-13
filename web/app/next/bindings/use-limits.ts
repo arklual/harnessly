@@ -6,8 +6,14 @@ import { createKeyedStore, useKey } from '@/next/core/store';
 import { useLinkRestored } from '@/next/stores/connection';
 import { useDayStartHour } from '@/next/stores/me';
 import { loadMachineLimits } from '@/next/features/limits/api';
-import { readLimitsOf, type LimitsView, type MachineLimits } from '@/next/features/limits/model';
-import type { MachineId, Provider } from '@/next/protocol/v2';
+import {
+  limitsOfOwner,
+  readLimitsOf,
+  type LimitsOwner,
+  type LimitsView,
+  type MachineLimits,
+} from '@/next/features/limits/model';
+import type { MachineId } from '@/next/protocol/v2';
 
 export const LIMITS_POLL_MS = 60_000;
 
@@ -35,7 +41,7 @@ export const seedLimits = (machine: MachineId, usage: unknown): void => {
 };
 
 /** Null while the first answer has not come: the chip is not drawn before it knows what to say. */
-export const useAgentLimits = (machine: MachineId | null, provider: Provider | null): LimitsView | null => {
+export const useAgentLimits = (machine: MachineId | null, owner: LimitsOwner | null): LimitsView | null => {
   const entry = useKey(entries, machine);
   // The link coming back asks at once, not at the next minute.
   const restored = useLinkRestored(machine);
@@ -65,11 +71,17 @@ export const useAgentLimits = (machine: MachineId | null, provider: Provider | n
     };
   }, [machine, restored]);
 
-  if (!entry || !provider || !machine) return null;
+  if (!entry || !owner || !machine) return null;
+  const { provider } = owner;
+  if (owner.profile !== null) {
+    // A vendor's profile has a chip only once the machine has its limits: one it cannot ask says nothing, not zero.
+    const limits = entry.limits ? limitsOfOwner(entry.limits, owner) : null;
+    return limits ? { state: 'ready', provider, profile: owner.profile, limits, spend: null } : null;
+  }
   // The spend is Claude's: a Codex chat goes by its limits only.
   const claudeSpend = provider === 'claude' ? (entry.limits?.claudeSpend ?? null) : null;
   const spend = claudeSpend ? { spend: claudeSpend, dayStartHour } : null;
-  if (entry.limits) return { state: 'ready', provider, limits: entry.limits[provider], spend };
+  if (entry.limits) return { state: 'ready', provider, limits: limitsOfOwner(entry.limits, owner), spend };
   if (entry.failed) return { state: 'failed', provider, onRetry: () => ask(machine) };
   return { state: 'ready', provider, limits: null, spend: null };
 };

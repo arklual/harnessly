@@ -25,6 +25,9 @@ const limits = (over: Partial<ProviderLimits> = {}): ProviderLimits => ({
     },
   },
   sevenDay: { usedPct: 81, resetsAt: inHours(100), forecast: null },
+  month: null,
+  balance: null,
+  estimate: false,
   updatedAt: Date.now(),
   plan: 'Claude Max 20x',
   error: null,
@@ -139,5 +142,39 @@ describe('LimitsChip', () => {
     expect(screen.getByRole('button', { name: /Claude limits/ })).toBeTruthy();
     rerender(<LimitsChip view={ready(limits({ fiveHour: null, sevenDay: null }), 'claude', spend(null))} />);
     expect(screen.getByRole('button', { name: /Claude spend/ })).toBeTruthy();
+  });
+});
+
+describe("LimitsChip for a vendor's profile", () => {
+  const profile = (value: ProviderLimits): LimitsView => ({
+    state: 'ready',
+    provider: 'claude',
+    profile: 'kimi-code',
+    limits: value,
+    spend: null,
+  });
+
+  it("is called by the profile's name and draws the monthly pool beside the windows", () => {
+    render(
+      <LimitsChip
+        view={profile(limits({ plan: null, month: { usedPct: 10, resetsAt: inHours(400), forecast: null } }))}
+      />,
+    );
+    const chip = screen.getByRole('button');
+    expect(chip.getAttribute('aria-label')).toContain('Kimi Code');
+    expect(chip.textContent).toContain('90%');
+  });
+
+  it('shows the balance of an account that has no windows', () => {
+    render(
+      <LimitsChip
+        view={profile(
+          limits({ fiveHour: null, sevenDay: null, plan: null, balance: { amount: 49.58, currency: 'USD' } }),
+        )}
+      />,
+    );
+    const text = screen.getByRole('button').textContent ?? '';
+    expect(text).toMatch(/49[.,]58/);
+    expect(text).not.toContain('—');
   });
 });
