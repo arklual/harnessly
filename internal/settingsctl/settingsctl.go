@@ -385,7 +385,8 @@ func (s *Service) prune(now time.Time) {
 		case p.State == StateWaiting && now.Sub(time.UnixMilli(p.At)) >= proposalTTL:
 			p.State, p.settled = StateExpired, now
 			close(p.done)
-		case p.State != StateWaiting && now.Sub(p.settled) >= settledKept:
+		// A yes being applied (Approve between its two locks) has no settled time yet: it stays.
+		case p.State != StateWaiting && !p.settled.IsZero() && now.Sub(p.settled) >= settledKept:
 			delete(s.list, id)
 		}
 	}
