@@ -42,6 +42,9 @@ type Config struct {
 	Workers int
 	// Now is the clock (tests move it); nil is the real one.
 	Now func() time.Time
+	// AccountOf names the account of a provider a session ran on, by the agent and its session; "" for a session
+	// without one. nil knows no accounts: every row is without one.
+	AccountOf func(provider, session string) string
 }
 
 type cachedFile struct {
@@ -157,7 +160,7 @@ func (c *Collector) rebuild(b *build) {
 	}
 	started := time.Now()
 	c.Refresh()
-	b.report, b.err = Build(c.Facts(), "", c.cfg.Machine, c.cfg.Timezone, c.cfg.Clock, nowMs(c.now()))
+	b.report, b.err = BuildWith(c.Facts(), "", c.cfg.Machine, c.cfg.Timezone, c.cfg.Clock, nowMs(c.now()), c.cfg.AccountOf)
 	if b.err == nil {
 		jsonlog.Log("info", "usage report built", jsonlog.F{K: "ms", V: time.Since(started).Milliseconds()}, jsonlog.F{K: "files", V: c.FileCount()})
 	}

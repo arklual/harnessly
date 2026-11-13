@@ -65,6 +65,7 @@ func usageRoute(d deps, authorized func(*http.Request) bool) *usagereport.Route 
 		Clock:          usagereport.Clock{Offset: offset * 60},
 		Timezone:       env("RUNTIME_USAGE_TIMEZONE", "UTC"),
 		Machine:        host,
+		AccountOf:      accountOfSession(d.DataDir),
 	})
 	if d.UsageRefresh > 0 {
 		go collector.KeepFresh(d.UsageRefresh, nil)
