@@ -23,6 +23,8 @@ import {
 import GptSwitch from '@/next/features/providers/gpt-switch';
 import SpeechKeyCards, { type SpeechCards } from '@/next/features/providers/speech-cards';
 import VendorCard from '@/next/features/providers/vendor-card';
+import LimitsLine from '@/next/features/limits/limits-line';
+import type { MachineLimits } from '@/next/features/limits/model';
 import { optionValue } from '@/next/features/settings/options';
 import { FormError, Group, SetButton } from '@/next/features/settings/rows';
 import { t } from '@/next/i18n';
@@ -82,6 +84,8 @@ export interface IAccountsSectionProps {
   speech: SpeechCards;
   /** Opens the agent's page, where it is signed in. */
   onOpen: (provider: Provider) => void;
+  /** What is left of each account's subscription, as the machine says it; absent or null while it has not. */
+  limits?: MachineLimits | null;
 }
 
 /** «Подключение» on an agent's own page: how it is signed in and where its requests go. */
@@ -371,7 +375,7 @@ const agentStatus = (card: AccountCard): string => {
 };
 
 /** «Провайдеры», its agents: who is signed in and how; a row leads to the agent's page, where it is signed in. */
-const AccountsSection = ({ cards, speech, onOpen }: IAccountsSectionProps) => (
+const AccountsSection = ({ cards, speech, limits, onOpen }: IAccountsSectionProps) => (
   <>
     <Group title={t('next.settings.accounts.agents')} foot={t('next.settings.accounts.agentsFoot')}>
       {cards.map((card) => {
@@ -390,6 +394,7 @@ const AccountsSection = ({ cards, speech, onOpen }: IAccountsSectionProps) => (
               <span className="hx-set__row-label">{t(`next.settings.section.${card.provider}`)}</span>
               <span className="hx-set__row-hint">{agentStatus(card)}</span>
             </span>
+            <LimitsLine limits={limits?.[card.provider] ?? null} />
             {offered ? (
               <span className="hx-set__btn" data-tone="ghost">
                 {t('next.settings.accounts.connect')}

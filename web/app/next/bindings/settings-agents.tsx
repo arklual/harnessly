@@ -1,6 +1,7 @@
 // The Settings pages that are about the agent CLIs on the machine: one CLI's own page, «Models and keys», and
 // «Skills and MCP». They read the CLIs' files through the runtime and write one change at a time; a row shows the old
 // value until the machine has taken the new one.
+import { useMachineLimits } from '@/next/bindings/use-limits';
 import { useState } from 'react';
 import {
   useAgentSettings,
@@ -210,10 +211,12 @@ const speechOf = ({ state, onSave, onRemove, retry }: ReturnType<typeof useSpeec
 };
 
 export const AccountsPage = ({ machine, pages, onOpen }: IAccountsPageProps) => {
+  const limits = useMachineLimits(machine);
   const speech = speechOf(useSpeechKeys(machine));
   return (
     <AccountsSection
       cards={PROVIDER_LIST.map((provider) => cardOf(provider, pages[provider].state))}
+      limits={limits}
       speech={speech}
       onOpen={onOpen}
     />

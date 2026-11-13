@@ -45,7 +45,7 @@ export type Reach = (typeof REACHES)[number];
 /** How a machine stands, worse later: warn is worth a look, critical is work about to fail. */
 export const HEALTH_LEVELS = ['ok', 'warn', 'critical'] as const;
 export type HealthLevel = (typeof HEALTH_LEVELS)[number];
-export const HEALTH_METRICS = ['disk', 'mem', 'cpu'] as const;
+export const HEALTH_METRICS = ['disk', 'mem', 'cpu', 'io'] as const;
 export type HealthMetric = (typeof HEALTH_METRICS)[number];
 export const AGENT_INSTALL_STATUSES = ['ready', 'missing', 'login-required'] as const;
 export type AgentInstallStatus = (typeof AGENT_INSTALL_STATUSES)[number];
@@ -434,6 +434,14 @@ export interface MachineHealth {
   /** When the machine came to this level. */
   since: Ms;
   issues: HealthIssue[];
+  /** What an 'io' issue is made of; absent without one. */
+  stall?: HealthStall;
+}
+/** A stall: the load is high while the processors stand idle, so the tasks wait for a disk or the network. `mounts`:
+ *  the network folders whose server stopped answering; `waiting`: the programs with the most tasks waiting, most first. */
+export interface HealthStall {
+  mounts: string[];
+  waiting: string[];
 }
 export interface HealthIssue {
   metric: HealthMetric;
@@ -2424,11 +2432,14 @@ const machineLoad: Decoder<MachineLoad> = object({
   diskTotal: int,
   busyAgents: int,
 });
-const machineHealth: Decoder<MachineHealth> = object({
-  level: oneOf(HEALTH_LEVELS),
-  since: ms,
-  issues: array(object({ metric: oneOf(HEALTH_METRICS), level: oneOf(['warn', 'critical'] as const) })),
-});
+const machineHealth: Decoder<MachineHealth> = object(
+  {
+    level: oneOf(HEALTH_LEVELS),
+    since: ms,
+    issues: array(object({ metric: oneOf(HEALTH_METRICS), level: oneOf(['warn', 'critical'] as const) })),
+  },
+  { stall: object({ mounts: array(str), waiting: array(str) }) },
+);
 const machine: Decoder<Machine> = object(
   {
     id,

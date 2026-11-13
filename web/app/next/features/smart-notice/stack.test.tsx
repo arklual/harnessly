@@ -4,6 +4,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pinLocale } from '@/next/i18n';
+import { AUTO_OPEN_DELAY_MS, AUTO_OPEN_MS, resetAutoOpen } from '@/next/features/notifications/auto-open';
 import NoticeStack from '@/next/features/smart-notice/stack';
 import { SMART_KIND, type ISmartItem, type TSmartKind } from '@/next/features/smart-notice/smart-notice';
 import {
@@ -224,5 +225,86 @@ describe('dismissDrops', () => {
     act(() => setDrops([a, b]));
     expect(result.current.map((d) => d.item.key)).toEqual(['a', 'b']);
     act(() => setDrops([]));
+  });
+});
+
+// HRN-1314: a machine about to fail its work opens in place for a few seconds and folds, seldom; nothing else does.
+describe('a card that opens by itself', () => {
+  const machine = (key: string, urgent: boolean): IDrop => {
+    const d = drop(key, null, 'dev-machine', SMART_KIND.machine);
+    return {
+      ...d,
+      item: { ...d.item, urgent, machine: { id: 'dev-machine', metric: 'mem', waiting: [] } },
+    };
+  };
+  const more = () => <p>What weighs on it</p>;
+  const show = (drops: readonly IDrop[]) =>
+    render(
+      <NoticeStack
+        drops={drops}
+        now={NOW}
+        label="Machine"
+        onBack={vi.fn()}
+        onDismiss={vi.fn()}
+        renderAnswer={more}
+      />,
+    );
+  beforeEach(() => {
+    resetAutoOpen();
+    vi.useFakeTimers();
+  });
+
+  const land = () =>
+    act(() => {
+      vi.advanceTimersByTime(AUTO_OPEN_DELAY_MS);
+    });
+
+  it('opens an urgent card, shows what is wrong in place, and folds it after five seconds', () => {
+    const { container } = show([machine('machine:m:1', true)]);
+    const card = container.querySelector('.hx-ns__card') as HTMLElement;
+    expect(card.hasAttribute('data-open')).toBe(false);
+    land();
+    expect(card.hasAttribute('data-open')).toBe(true);
+    expect(screen.getByText('What weighs on it')).toBeTruthy();
+    // The details are in the card: nothing asks the smart notice to take it back.
+    expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(AUTO_OPEN_MS - 1);
+    });
+    expect(card.hasAttribute('data-open')).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(card.hasAttribute('data-open')).toBe(false);
+  });
+
+  it('does not open again within five minutes, whatever comes and goes', () => {
+    const first = show([machine('machine:m:1', true)]);
+    land();
+    expect(first.container.querySelector('.hx-ns__card')?.hasAttribute('data-open')).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(AUTO_OPEN_MS);
+    });
+    first.unmount();
+    const again = show([machine('machine:m:2', true)]);
+    land();
+    expect(again.container.querySelector('.hx-ns__card')?.hasAttribute('data-open')).toBe(false);
+  });
+
+  it('never opens what is not urgent', () => {
+    const { container } = show([machine('machine:m:1', false)]);
+    land();
+    expect(container.querySelector('.hx-ns__card')?.hasAttribute('data-open')).toBe(false);
+  });
+
+  it('leaves a card the person took into their hands open', () => {
+    const { container } = show([machine('machine:m:1', true)]);
+    const card = container.querySelector('.hx-ns__card') as HTMLElement;
+    land();
+    fireEvent.pointerEnter(container.querySelector('.hx-ns') as HTMLElement);
+    act(() => {
+      vi.advanceTimersByTime(AUTO_OPEN_MS * 2);
+    });
+    expect(card.hasAttribute('data-open')).toBe(true);
   });
 });

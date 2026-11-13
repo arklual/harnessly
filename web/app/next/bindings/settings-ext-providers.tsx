@@ -1,6 +1,7 @@
 // Settings → «Провайдеры» → «По API» on the machine the person has open (HRN-1271): the registry is read when the page
 // opens and changes only from the machine's answers. Adding a provider first checks its address and key, and the
 // models the check found are kept with it.
+import { useMachineLimits } from '@/next/bindings/use-limits';
 import { useCallback, useEffect, useState } from 'react';
 import { refusalOf } from '@/next/bindings/settings-changes';
 import {
@@ -61,6 +62,7 @@ export const ExtProvidersPage = ({ machine }: { machine: MachineId }) => {
   // Moves with every change of the list, so what the providers do is read again (a removed one does nothing).
   const [edits, setEdits] = useState(0);
   const usage = useUsage(machine, edits);
+  const limits = useMachineLimits(machine);
 
   useEffect(() => {
     let live = true;
@@ -196,6 +198,7 @@ export const ExtProvidersPage = ({ machine }: { machine: MachineId }) => {
   return (
     <ExtProvidersSection
       state={state}
+      limits={limits}
       usage={usage}
       onAdd={onAdd}
       onSave={onSave}
