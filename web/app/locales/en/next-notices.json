@@ -124,5 +124,13 @@
   "next.notices.settings.key.open.hint": "When nothing waits, opens the history",
   "next.notices.settings.key.none": "Not set",
   "next.notices.settings.summary": "Turn summary",
-  "next.notices.settings.summary.hint": "2–4 lines on what was done. The cheapest model writes them; the cost is in the machine's spend"
+  "next.notices.settings.summary.hint": "2–4 lines on what was done. The cheapest model writes them; the cost is in the machine's spend",
+  "next.smart.stack.collapse": "Show less",
+  "next.smart.stack.clearAll": "Clear all",
+  "next.smart.stack.more": "{n} more",
+  "next.smart.stack.expand": "Show all: {n}",
+  "next.smart.stack.openChat": "Open chat",
+  "next.smart.stack.remove": "Remove",
+  "next.smart.stack.machine": "Machine",
+  "next.smart.stack.details": "Details"
 }
