@@ -144,7 +144,9 @@ func (s splitRoom) OpenBlob(ctx context.Context, sha string) (io.ReadCloser, err
 func TestKeptBlobTimeIsMadeOfItsContents(t *testing.T) {
 	room := newMemRoom()
 	room.commit(map[string]string{"project/kit.css": "body{margin:0}"})
-	room.Snapshot(context.Background(), "p/", 1)
+	if _, err := room.Snapshot(context.Background(), "p/", 1); err != nil {
+		t.Fatal(err)
+	}
 	sha := shaOf("body{margin:0}")
 	var times []time.Time
 	for range 2 {
