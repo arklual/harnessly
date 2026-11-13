@@ -7,8 +7,7 @@ import type { MachineId } from '@/next/protocol/v2';
 /** How long the machine is waited for before the hub's snapshot is asked, ms. */
 export const SNAPSHOT_WAIT_MS = 2500;
 
-const fromStore = (path: `/${string}`): `/${string}` =>
-  `${path}${path.includes('?') ? '&' : '?'}from=store`;
+const fromStore = (path: `/${string}`): `/${string}` => `${path}${path.includes('?') ? '&' : '?'}from=store`;
 
 /** A read of the machine's routes with the hub's snapshot behind it. */
 export const readOrSnapshot = async <T>(m: MachineId, path: `/${string}`, init?: RequestInit): Promise<T> => {

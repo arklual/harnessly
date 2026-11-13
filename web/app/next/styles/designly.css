@@ -1607,11 +1607,14 @@ html[data-card-dragging='true'] {
   background: var(--hx-bg-raised);
   color: var(--hx-fg-2);
   border: 1px solid var(--hx-border-strong);
-    font-size: var(--hx-text-sm);
+  font-size: var(--hx-text-sm);
   line-height: 1.4;
   pointer-events: none;
   animation: hx-snapshot-in 0.18s ease-out;
 }
 @keyframes hx-snapshot-in {
-  from { opacity: 0; transform: translate(-50%, -6px); }
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
 }

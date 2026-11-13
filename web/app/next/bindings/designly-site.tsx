@@ -306,12 +306,16 @@ const DesignlySiteBody = ({
 
   useEffect(() => {
     const abort = new AbortController();
+    const got: { library: IDesignLibrary | null } = { library: null };
     // The machine is asked first; when it has not answered in SNAPSHOT_WAIT_MS (it is loaded, off, an error) the hub's
     // snapshot opens the design for viewing, and the machine's answer still replaces it when it comes (HRN-1046, HRN-1258).
     readLibrary(
       machine,
       {
-        machine: () => fetchLibrary(machine, abort.signal),
+        machine: async () => {
+          got.library = await fetchLibrary(machine, abort.signal);
+          return got.library;
+        },
         store: () => fetchStoreLibrary(machine, abort.signal),
       },
       (view) => {
@@ -319,14 +323,13 @@ const DesignlySiteBody = ({
         const fromHub = view.from === LIBRARY_FROM.store;
         // A quiet re-read that the machine is slow to answer does not turn an open design into the snapshot.
         if (fromHub && loaded.current && !onSnapshot.current) return;
-        const kept = keptLibrary(machine);
         const read: IProject | null = fromHub
           ? (() => {
               const design = view.designs.find((d) => d.id === id);
               return design ? { design, port: null, dir: '' } : null;
             })()
-          : kept
-            ? projectIn(kept, id)
+          : got.library
+            ? projectIn(got.library, id)
             : null;
         if (!read) {
           setMissing(true);
@@ -496,7 +499,8 @@ const DesignlySiteBody = ({
   const mayEdit =
     snapshot === null &&
     (gate.state.k === ACCESS.absent ||
-    (gated !== null && (gated.role === ROLE.owner || gated.role === ROLE.manage || gated.role === ROLE.edit)));
+      (gated !== null &&
+        (gated.role === ROLE.owner || gated.role === ROLE.manage || gated.role === ROLE.edit)));
   // A design is looked at unless the editing mode is asked for (and may be): the pane of a chat always edits, one
   // opened from a chat edits as that chat last had it (design-mode).
   const editing = snapshot === null && (pane !== undefined || (asked && mayEdit) || onMode === undefined);
