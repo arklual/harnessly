@@ -26,6 +26,8 @@ const (
 type Config struct {
 	// ClaudeRoot is Claude Code's projects folder, CodexRoot Codex's sessions folder.
 	ClaudeRoot, CodexRoot string
+	// MoreCodexRoots, when set, are the sessions folders of the other homes Codex is run in (other sign-ins).
+	MoreCodexRoots func() []string
 	// CacheFile keeps the facts of every transcript between runs (the previous runtime reads and writes the same file).
 	CacheFile string
 	// SQLiteFacts keeps the facts in a database beside CacheFile too (HARNESSLY_USAGE_SQLITE=1 does the same); sqlitefacts.go.
@@ -241,8 +243,14 @@ func (c *Collector) list() []transcriptFile {
 	for _, f := range walk(c.cfg.ClaudeRoot, 3) {
 		out = append(out, transcriptFile{f, "claude"})
 	}
-	for _, f := range walk(c.cfg.CodexRoot, 4) {
-		out = append(out, transcriptFile{f, "codex"})
+	codexRoots := []string{c.cfg.CodexRoot}
+	if c.cfg.MoreCodexRoots != nil {
+		codexRoots = append(codexRoots, c.cfg.MoreCodexRoots()...)
+	}
+	for _, root := range codexRoots {
+		for _, f := range walk(root, 4) {
+			out = append(out, transcriptFile{f, "codex"})
+		}
 	}
 	return out
 }

@@ -25,6 +25,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/catalog"
 	"github.com/ly-solutions/harnessly/internal/chatmove"
 	"github.com/ly-solutions/harnessly/internal/chatwork"
+	"github.com/ly-solutions/harnessly/internal/codexaccounts"
 	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/delegation"
 	"github.com/ly-solutions/harnessly/internal/design"
@@ -163,6 +164,12 @@ func newV2Live(d deps, c *core) *v2Live {
 	onExtProviderChange(d.DataDir, func(string, *extproviders.Provider, *extproviders.Provider) {
 		syncExtProfiles(extSvc, v.profiles)
 	})
+	// The other sign-ins of the Codex CLI start Codex chats in their own homes.
+	codexLogins := &codexaccounts.Store{Dir: d.DataDir, Main: providers.CodexHome(d.Home)}
+	codexLoginStore.Store(codexLogins)
+	syncCodexLoginProfiles(codexLogins)
+	codexHub := &codexLoginFlows{store: codexLogins}
+	codexLoginHub.Store(codexHub)
 	v.machine = newLiveMachine(v2Machine, version, features, d.DataDir, func() int { return v.rt.Busy() }, c.preflight, c.v2Models)
 	v.machine.offers = profileOffers(v.profiles)
 	if c.agents != nil {
@@ -306,11 +313,23 @@ func newV2Live(d deps, c *core) *v2Live {
 	// A key an agent printed (a `cat` of its file, an environment dump) leaves the machine masked.
 	wire.SetRedactor(v.profiles.Redact)
 	if c.agents != nil && c.agents.checker != nil {
-		v.srv.Logins = v2Logins(d.Home, cachedPath(c.agents.checker.ShellPath), func(wire.Provider) {
+		shellPath := cachedPath(c.agents.checker.ShellPath)
+		v.srv.Logins = v2Logins(d.Home, shellPath, func(wire.Provider) {
 			// The account changed: the next look at the CLIs is a fresh one, and the page hears it.
 			c.agents.checker.Invalidate()
 			safego.Go("machine refresh", func() { v.machine.refresh() })
 		})
+		// One more sign-in of Codex signs in and out in its own home; the profiles of the sign-ins follow.
+		codexHub.make = func(codexHome string, changed func(wire.Provider)) wire.LoginSource {
+			return v2LoginsIn(d.Home, codexHome, shellPath, changed)
+		}
+		codexHub.changed = v.machine.republishProfiles
+		codexHub.inUse = func(profile string) bool {
+			snap, err := v.rt.Conversations(context.Background())
+			// A list that could not be read does not say the sign-in is free.
+			return err != nil || liveOn(profile, snap.Conversations)
+		}
+		v.srv.AccountLogins = codexHub.of
 	}
 	v.srv.Context = v.rt.Context
 	v.srv.MessageStatus = v.rt.MessageStatus

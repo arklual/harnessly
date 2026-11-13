@@ -30,7 +30,9 @@ import AccountsSection, {
   type IAgentCredentials,
   type VendorCards,
 } from '@/next/features/settings/accounts-section';
+import LoginPanel from '@/next/features/accounts/login-panel';
 import type { LoginState } from '@/next/features/accounts/model';
+import CodexLoginsGroup, { CodexLoginCard } from '@/next/features/settings/codex-logins-group';
 import { pinLocale } from '@/next/i18n';
 import type { AgentSettings, MachineAgent, Provider } from '@/next/protocol/v2';
 import { PortalContext } from '@/next/ui/portal';
@@ -360,6 +362,37 @@ const SettingsScene = ({ state, check, login }: { state?: string; check?: string
           busy={false}
           gpt={gptOf(vendors)}
           onBaseUrl={async () => true}
+        />
+        <CodexLoginsGroup
+          logins={[
+            { id: 'ab12', name: 'Рабочий', profile: 'cx-ab12', account: 'work@example.com', main: true },
+            { id: 'cd34', name: 'Личный', profile: 'cx-cd34', account: '', main: false },
+          ]}
+          full={false}
+          onAdd={async () => null}
+          renderLogin={(one) => (
+            <CodexLoginCard
+              key={one.id}
+              login={one}
+              onRename={async () => null}
+              onRemove={async () => null}
+              onMain={async () => null}
+            >
+              <LoginPanel
+                via="subscription"
+                account={
+                  one.account === ''
+                    ? { signedIn: false, method: null, plan: null, who: null }
+                    : { signedIn: true, method: 'subscription', plan: null, who: one.account }
+                }
+                login={{ k: 'idle' }}
+                onLogin={async () => null}
+                onSubmitCode={async () => null}
+                onCancel={async () => undefined}
+                onLogout={async () => null}
+              />
+            </CodexLoginCard>
+          )}
         />
         <VendorKeys vendors={vendors} />
       </div>
