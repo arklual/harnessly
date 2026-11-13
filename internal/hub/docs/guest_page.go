@@ -45,47 +45,85 @@ func (s *Service) guestPage(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(page)
 }
 
-// guestBody is the page of what the link opens. A slug is a document's or a board's, and only the two services know
-// which: the documents service is asked, and for a slug it does not have, the boards service. A board is the read-only
-// page of its service's guest view, which carries no key of any board (HRN-1337).
-func (s *Service) guestBody(r *http.Request, g *resaccess.Guest) ([]byte, int, string) {
-	ctx := r.Context()
-	if s.art == nil && !s.Status().Boards {
-		return nil, http.StatusServiceUnavailable, "Документы сейчас недоступны"
+// targetBoard marks a guest link that was made for a board (resaccess.Info.Target).
+const targetBoard = "board"
+
+// linkTarget says what a slug is when a link to it is made: a board when the boards service has it and the documents
+// service does not, otherwise a document.
+func (s *Service) linkTarget(ctx context.Context, slug string) (string, error) {
+	if !s.Status().Boards {
+		return "", nil
 	}
 	if s.art != nil {
-		res, err := s.art.page(ctx, g.ID, g.Pinned, themeOf(r.URL.Query().Get("theme")))
+		docs, err := s.art.list(ctx)
 		if err != nil {
-			s.log.Warn("documents service unavailable", "route", "guest page", "error", err)
-			return nil, http.StatusBadGateway, "Сервис документов не отвечает"
+			return "", err
 		}
-		defer func() { _ = res.Body.Close() }()
-		// The answer's status is the service's word on the slug: its page of an error is never passed on as the document.
-		switch res.StatusCode {
-		case http.StatusOK:
-			page, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
-			if err != nil {
-				return nil, http.StatusBadGateway, "Сервис документов не отвечает"
+		for _, a := range docs {
+			if a.Slug == slug {
+				return "", nil
 			}
-			return page, http.StatusOK, ""
-		case http.StatusNotFound:
-		default:
-			s.log.Warn("documents service unavailable", "route", "guest page", "status", res.StatusCode)
-			return nil, http.StatusBadGateway, "Сервис документов не отвечает"
 		}
 	}
-	page, err := s.boardGuestPage(ctx, g.ID)
-	switch {
-	case err == nil:
+	return s.boardsOnlyTarget(ctx, slug)
+}
+
+// boardsOnlyTarget is the boards service's half of linkTarget.
+func (s *Service) boardsOnlyTarget(ctx context.Context, slug string) (string, error) {
+	bs, err := s.boards(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, b := range bs {
+		if b.Slug == slug {
+			return targetBoard, nil
+		}
+	}
+	return "", nil
+}
+
+// guestBody is the page of what the link opens. What that is was written into the link when it was made (its target):
+// a board's link asks the boards service for its guest view, the read-only page that carries no key of any board
+// (HRN-1337); any other link asks the documents service. The hub never tries the other service for a slug the first
+// one does not have: its token would open there what the link was never given for.
+func (s *Service) guestBody(r *http.Request, g *resaccess.Guest) ([]byte, int, string) {
+	ctx := r.Context()
+	if g.Target == targetBoard {
+		page, err := s.boardGuestPage(ctx, g.ID)
+		switch {
+		case err == nil:
+			return page, http.StatusOK, ""
+		case errors.Is(err, errNoBoardView):
+			s.log.Warn("boards service has no guest view", "route", "guest page")
+			return nil, http.StatusServiceUnavailable, "Доска по ссылке пока не открывается"
+		case errors.Is(err, errNoBoards), isStatus(err, http.StatusNotFound):
+			return nil, http.StatusNotFound, "Доска не найдена"
+		}
+		s.log.Warn("boards service unavailable", "route", "guest page", "error", err)
+		return nil, http.StatusBadGateway, "Сервис досок не отвечает"
+	}
+	if s.art == nil {
+		return nil, http.StatusServiceUnavailable, "Документы сейчас недоступны"
+	}
+	res, err := s.art.page(ctx, g.ID, g.Pinned, themeOf(r.URL.Query().Get("theme")))
+	if err != nil {
+		s.log.Warn("documents service unavailable", "route", "guest page", "error", err)
+		return nil, http.StatusBadGateway, "Сервис документов не отвечает"
+	}
+	defer func() { _ = res.Body.Close() }()
+	// The answer's status is the service's word on the slug: its page of an error is never passed on as the document.
+	switch res.StatusCode {
+	case http.StatusOK:
+		page, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
+		if err != nil {
+			return nil, http.StatusBadGateway, "Сервис документов не отвечает"
+		}
 		return page, http.StatusOK, ""
-	case errors.Is(err, errNoBoardView):
-		s.log.Warn("boards service has no guest view", "route", "guest page")
-		return nil, http.StatusServiceUnavailable, "Доска по ссылке пока не открывается"
-	case errors.Is(err, errNoBoards), isStatus(err, http.StatusNotFound):
+	case http.StatusNotFound:
 		return nil, http.StatusNotFound, "Документ не найден"
 	}
-	s.log.Warn("boards service unavailable", "route", "guest page", "error", err)
-	return nil, http.StatusBadGateway, "Сервис досок не отвечает"
+	s.log.Warn("documents service unavailable", "route", "guest page", "status", res.StatusCode)
+	return nil, http.StatusBadGateway, "Сервис документов не отвечает"
 }
 
 var (
