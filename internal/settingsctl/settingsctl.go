@@ -85,6 +85,9 @@ type Item struct {
 	Why func(value string) string
 	// Label says a text's value in words for the person (the card of a change, the journal); nil: the value itself.
 	Label func(value string) string
+	// Replaces says what a value that changes a part of a text takes the place of, in words ("" when it only adds);
+	// part is false when the value is the whole text. nil: every value is the whole.
+	Replaces func(value string) (label string, part bool)
 }
 
 func boolLabel(v string) string {
@@ -480,8 +483,15 @@ func (s *Service) Propose(key, value, why string, by Actor) (Outcome, error) {
 		s.recent = map[string][]time.Time{}
 	}
 	s.recent[by.Conv] = append(fresh, now)
+	was := cur.ValueLabel
+	if it.Replaces != nil {
+		// The card strikes out only what the change takes away: a new account does not replace the others.
+		if label, part := it.Replaces(value); part {
+			was = label
+		}
+	}
 	p := &proposal{Proposal: Proposal{ID: newID("sp_"), At: now.UnixMilli(), Key: key, Title: it.Title, Old: cur.Value, New: value,
-		OldLabel: cur.ValueLabel, NewLabel: it.label(value), Why: CleanWhy(why), Conv: by.Conv, ConvTitle: by.Title, State: StateWaiting},
+		OldLabel: was, NewLabel: it.label(value), Why: CleanWhy(why), Conv: by.Conv, ConvTitle: by.Title, State: StateWaiting},
 		done: make(chan struct{})}
 	if s.list == nil {
 		s.list = map[string]*proposal{}

@@ -142,7 +142,7 @@ func TestAnAgentSetsUpAProviderThroughTheSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The journal keeps what the list was and became (names of secrets, no values), so that «Вернуть» works.
-	if ch.Old != "[]" || !strings.Contains(ch.New, `"id":"corp"`) || strings.Contains(ch.New, gatewayToken) || ch.NewLabel != "Corp → https://llm.corp.example/a; секреты: corp-token; переменные: ANTHROPIC_MODEL, ANTHROPIC_AUTH_TOKEN" {
+	if ch.Old != "[]" || !strings.Contains(ch.New, `"id":"corp"`) || strings.Contains(ch.New, gatewayToken) || ch.NewLabel != "добавить Corp → https://llm.corp.example/a; секреты: corp-token; переменные: ANTHROPIC_MODEL, ANTHROPIC_AUTH_TOKEN" {
 		t.Fatalf("change: %+v", ch)
 	}
 	if _, err := ctl.Apply("providers", ch.Old, by, "revert", ""); err != nil {

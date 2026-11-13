@@ -250,3 +250,19 @@ func TestWatchMovesWithEveryChange(t *testing.T) {
 		t.Fatal("the wait was not woken")
 	}
 }
+
+// A value that changes a part of a text strikes out on the card only what it replaces: nothing when it adds.
+func TestProposalOfAPartSaysWhatItReplaces(t *testing.T) {
+	s, _ := newService(t)
+	list := "a,b"
+	s.Items = append(s.Items, Item{Key: "list", Title: "Список", Kind: KindText,
+		Get: func() (string, error) { return list, nil }, Set: func(v string) error { list += "," + v; return nil },
+		Free:     func(string) bool { return true },
+		Replaces: func(v string) (string, bool) { return map[string]string{"b2": "b"}[v], v != "whole" }})
+	for value, want := range map[string]string{"c": "", "b2": "b", "whole": "a,b"} {
+		out, err := s.Propose("list", value, "", Actor{Conv: "chat-" + value})
+		if err != nil || out.Proposal == nil || out.Proposal.OldLabel != want {
+			t.Errorf("%s: %+v, %v; want the card to strike out %q", value, out.Proposal, err, want)
+		}
+	}
+}

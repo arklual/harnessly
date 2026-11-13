@@ -298,8 +298,8 @@ func settingsItems(d deps) []settingsctl.Item {
 		}
 		items = append(items, settingsctl.Item{Key: "background." + feature.ID, Section: background, Kind: settingsctl.KindEnum,
 			Title: feature.Title,
-			Description: feature.Description + " " + locale.Pick("The value is «default» (as now: the chat's own agent decides) or «<provider>/<model>» of a connected provider.",
-				"Значение — «default» (как сейчас: решает сам агент чата) или «<провайдер>/<модель>» подключённого провайдера."),
+			Description: feature.Description + " " + locale.Pick("The value is «default» (as now: no model of a provider is used) or «<provider>/<model>» of a connected provider.",
+				"Значение — «default» (как сейчас: модель провайдера не используется) или «<провайдер>/<модель>» подключённого провайдера."),
 			Options: func() []settingsctl.Option {
 				out := []settingsctl.Option{{Value: backgroundAsNow, Label: locale.Pick("as now", "как сейчас")}}
 				views, _ := providers.List()
@@ -687,6 +687,22 @@ func providersItem(svc *extproviders.Service) settingsctl.Item {
 			}
 			return extProviderMessage(extproviders.ReasonOf(err))
 		},
+		Replaces: func(v string) (string, bool) {
+			list, whole, err := extproviders.ParseDeclared(v)
+			if err != nil || whole || len(list) != 1 {
+				return "", false
+			}
+			now, err := svc.Declared()
+			if err != nil {
+				return "", false
+			}
+			for _, d := range now {
+				if d.ID == list[0].ID {
+					return d.Name + " → " + d.BaseURL, true
+				}
+			}
+			return "", true
+		},
 		Label: func(v string) string {
 			list, whole, err := extproviders.ParseDeclared(v)
 			if err != nil {
@@ -700,6 +716,9 @@ func providersItem(svc *extproviders.Service) settingsctl.Item {
 				case d.BaseURL != "":
 					// The card says where the secrets go and which variables a launch gets: that is what is confirmed.
 					said := d.Name + " → " + d.BaseURL
+					if !whole && d.ID == "" {
+						said = locale.Pick("add ", "добавить ") + said
+					}
 					if refs := d.SecretRefs(); len(refs) > 0 {
 						said += locale.Pick("; secrets: ", "; секреты: ") + strings.Join(refs, ", ")
 					}
