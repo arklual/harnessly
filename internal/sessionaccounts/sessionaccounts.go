@@ -19,7 +19,11 @@ type Entry struct {
 	Session  string `json:"session"`
 	Account  string `json:"account"`
 	Label    string `json:"label"`
-	At       int64  `json:"at"`
+	// Ref names the account to the hub without its key (a digest of the key, usagefeed.KeyRef); "" when the account
+	// has no key of its own. Host is where its calls go.
+	Ref  string `json:"ref,omitempty"`
+	Host string `json:"host,omitempty"`
+	At   int64  `json:"at"`
 }
 
 // Store keeps the entries in one file, a line each, added to and never rewritten; the last line of a session wins.
@@ -28,18 +32,24 @@ type Store struct {
 	// Now is the clock (tests move it); nil is the real one.
 	Now func() time.Time
 
-	mu     sync.Mutex
-	loaded bool
-	by     map[string]Entry
+	mu sync.Mutex
+	// read is the size and the change time of the file as it was last read: another process (the runtime, for the
+	// machine's agent) adds lines to it.
+	read [2]int64
+	by   map[string]Entry
 }
 
 func key(provider, session string) string { return provider + ":" + session }
 
 func (s *Store) load() {
-	if s.loaded {
+	at := [2]int64{-1, 0}
+	if st, err := os.Stat(s.Path); err == nil {
+		at = [2]int64{st.Size(), st.ModTime().UnixNano()}
+	}
+	if s.by != nil && at == s.read {
 		return
 	}
-	s.loaded, s.by = true, map[string]Entry{}
+	s.read, s.by = at, map[string]Entry{}
 	f, err := os.Open(s.Path)
 	if err != nil {
 		return
@@ -55,22 +65,26 @@ func (s *Store) load() {
 	}
 }
 
-// Note says the session ran on the account. Saying the same again writes nothing.
-func (s *Store) Note(provider, session, account, label string) error {
-	if provider == "" || session == "" || account == "" {
+// Note says the session ran on the account (At is set here). Saying the same again writes nothing.
+func (s *Store) Note(e Entry) error {
+	provider, session := e.Provider, e.Session
+	if provider == "" || session == "" || e.Account == "" {
 		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.load()
-	if had, ok := s.by[key(provider, session)]; ok && had.Account == account && had.Label == label {
-		return nil
+	if had, ok := s.by[key(provider, session)]; ok {
+		had.At = 0
+		if had == e {
+			return nil
+		}
 	}
 	now := time.Now
 	if s.Now != nil {
 		now = s.Now
 	}
-	e := Entry{Provider: provider, Session: session, Account: account, Label: label, At: now().UnixMilli()}
+	e.At = now().UnixMilli()
 	line, err := json.Marshal(e)
 	if err != nil {
 		return err
@@ -82,6 +96,12 @@ func (s *Store) Note(provider, session, account, label string) error {
 	if err != nil {
 		return err
 	}
+	// A line a stop of the machine cut short is closed first, so that this one does not go on from it.
+	if st, err := f.Stat(); err == nil && st.Size() > 0 {
+		if tail, err := os.ReadFile(s.Path); err == nil && len(tail) > 0 && tail[len(tail)-1] != '\n' {
+			line = append([]byte{'\n'}, line...)
+		}
+	}
 	if _, err = f.Write(append(line, '\n')); err != nil {
 		f.Close()
 		return err
@@ -90,6 +110,9 @@ func (s *Store) Note(provider, session, account, label string) error {
 		return err
 	}
 	s.by[key(provider, session)] = e
+	if st, err := os.Stat(s.Path); err == nil {
+		s.read = [2]int64{st.Size(), st.ModTime().UnixNano()}
+	}
 	return nil
 }
 
