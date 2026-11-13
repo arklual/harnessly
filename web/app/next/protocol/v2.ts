@@ -1069,6 +1069,8 @@ export interface AppRow {
   updatedAt: number;
   closedAt: number | null;
   author: string | null;
+  /** The author's picture as the page loads it (a route of the runtime); null when the code host gave none. */
+  avatar: string | null;
   assignees: string[];
   reviewers: string[];
   me: AppRole[];
@@ -2704,7 +2706,7 @@ const appMr: Decoder<AppMR> = object({
   pipeline: nullable(oneOf(APP_PIPELINES)),
   approvals: nullable(object({ given: int, required: int })),
 });
-const appRow: Decoder<AppRow> = object({
+const appRowBody: Decoder<AppRow> = object({
   key: id,
   id,
   title: id,
@@ -2719,6 +2721,7 @@ const appRow: Decoder<AppRow> = object({
   updatedAt: ms,
   closedAt: nullable(ms),
   author: nullable(id),
+  avatar: nullable(id),
   assignees: array(id),
   reviewers: array(id),
   me: array(oneOf(APP_ROLES)),
@@ -2730,6 +2733,11 @@ const appRow: Decoder<AppRow> = object({
   children: array(appChild),
   mr: nullable(appMr),
 });
+/** A runtime older than the avatars sends no `avatar`: its row reads as one without a picture. */
+const appRow: Decoder<AppRow> = (v, p) => {
+  const o = record(v, p);
+  return appRowBody(Object.hasOwn(o, 'avatar') ? o : { ...o, avatar: null }, p);
+};
 const appFeed: Decoder<AppFeed> = (v, p) => {
   const feed = object({
     id: oneOf(APP_IDS),

@@ -40,6 +40,7 @@ const row = (over: Partial<AppRow> & Pick<AppRow, 'id' | 'title'>): AppRow => ({
   updatedAt: NOW - HOUR,
   closedAt: null,
   author: 'Олег Лунин',
+  avatar: null,
   assignees: [],
   reviewers: [],
   me: [],
