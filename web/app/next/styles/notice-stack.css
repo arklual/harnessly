@@ -334,6 +334,10 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
+/* A machine's line says what is wrong and who is behind it: three lines hold both without a press (HRN-1314). */
+.hx-ns__card[data-kind='machine'] .hx-ns__text {
+  -webkit-line-clamp: 3;
+}
 /* Opened, the line is whole. */
 .hx-ns__card[data-open] .hx-ns__text {
   display: block;
@@ -404,6 +408,40 @@
   line-height: 1.45;
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+/* A machine's card, opened in place (features/smart-notice/machine-more.tsx): what weighs on it, a row each. */
+.hx-ns__heavy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hx-ns__heavy li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+.hx-ns__hname {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  color: var(--ns-fg);
+  font-size: var(--hx-text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hx-ns__htext {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ns-fg2);
+  font-size: var(--hx-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .hx-ns__acts {
   display: flex;

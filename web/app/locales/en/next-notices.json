@@ -58,6 +58,11 @@
   "next.smart.machine.mem": "The machine is short of memory — chats may answer slowly.",
   "next.smart.machine.cpu": "The processor is maxed out — chats may answer slowly.",
   "next.smart.machine.disk": "The disk is almost full — work may stop.",
+  "next.smart.machine.io": "Programs are waiting for a disk or the network while the processor is idle — chats and commands may hang.",
+  "next.smart.machine.waits": "waiting: {names}",
+  "next.smart.machine.waiting": "waits for a disk or the network",
+  "next.smart.machine.top.mem": "{name} takes the most",
+  "next.smart.machine.top.cpu": "{name} loads it the most",
   "next.smart.machine.heaviest": "Heaviest right now:",
   "next.smart.machine.agents": "Agents",
   "next.smart.machine.agentsBusy": {

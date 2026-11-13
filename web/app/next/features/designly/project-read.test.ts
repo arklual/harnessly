@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IDesign, IDesignLibrary, IStoreLibrary } from '@/next/features/designly/api';
+import { WordedError } from '@/next/core/net/worded';
 import {
   AWAY,
+  awayIsFinal,
   PROJECT_FROM,
   PROJECT_READ,
   readProject,
@@ -138,5 +140,39 @@ describe('readProject (HRN-1308)', () => {
       await vi.advanceTimersByTimeAsync(21_000);
       expect(shown.at(-1)).toMatchObject({ k: PROJECT_READ.away, why: c.why });
     }
+  });
+
+  // GitHub #82: a hub with no store and a machine closed to the person are not «on its way».
+  it('names a hub without a store and a machine that refuses the person', async () => {
+    const storeOff = () =>
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(Object.assign(new Error('off'), { body: { code: 'store_off' } })), 10),
+      );
+    const denied = () =>
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new WordedError('Forbidden', 'http', null, 403)), 10),
+      );
+    const cases = [
+      { machine: () => after(10, library()), store: storeOff, why: AWAY.absentStoreOff },
+      { machine: () => failAfter(10, 'off'), store: storeOff, why: AWAY.silentStoreOff },
+      { machine: denied, store: () => after(10, copy()), why: AWAY.machineDenied },
+      { machine: denied, store: storeOff, why: AWAY.machineDenied },
+    ];
+    for (const c of cases) {
+      const { shown } = run(c.machine, c.store);
+      await vi.advanceTimersByTimeAsync(WAITS.machine + 100);
+      expect(shown.map((s) => (s.k === PROJECT_READ.away ? s.why : s.k))).toEqual([c.why]);
+    }
+    expect(awayIsFinal(AWAY.absentStoreOff)).toBe(true);
+    expect(awayIsFinal(AWAY.machineDenied)).toBe(true);
+    expect(awayIsFinal(AWAY.silentStoreOff)).toBe(false);
+    expect(awayIsFinal(AWAY.absentNoCopy)).toBe(false);
+  });
+
+  it('a machine that refuses the person still opens the project from a store that has it', async () => {
+    const denied = () => Promise.reject(new WordedError('Forbidden', 'http', null, 403));
+    const { shown } = run(denied, () => after(10, copy('p1')));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(shown).toEqual([{ k: PROJECT_READ.open, from: PROJECT_FROM.store, design: design('p1') }]);
   });
 });

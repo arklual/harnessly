@@ -377,7 +377,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		MachineAgent:  machineAgent(secret, cookieName),
 		Cookie:        cookieName,
 		SignSession:   func() string { return agent.SignHS256(secret, "user", "", sessionMaxAge) },
-		Tools:         preflight.New(home),
+		Tools:         preflight.Shared(home),
 		UsageRefresh:  usageRefresh(),
 		Upstream:      cfg.Upstream,
 		Standalone:    cfg.Standalone(),

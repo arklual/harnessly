@@ -117,6 +117,13 @@ type Launcher interface {
 	Resume(conv wire.Conversation) error
 }
 
+// SessionEnder is a Launcher that can end the tmux session of a launch that failed, with whatever still runs in it: a
+// shell that hung before the agent started runs the launch line when it comes back, and that agent has no chat
+// (HRN-1304); a launch made anew beside a session left alive gave one chat two agents (HRN-1316).
+type SessionEnder interface {
+	EndSession(session string)
+}
+
 // ModeKeeper is a Launcher that keeps the fast and permission modes a chat last ran in on its tab (HRN-945), so the
 // next start of its agent, the runtime's own resume at startup too, starts in them again.
 type ModeKeeper interface {
