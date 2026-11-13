@@ -104,26 +104,34 @@ func (l *Library) sweepViewCopies(ctx context.Context) {
 			continue
 		}
 		light := strings.TrimSuffix(clip, filepath.Ext(clip)) + viewCopySuffix
-		if !viewCopyInside(clip) || !viewCopyStale(clip, light) {
+		if !viewCopyInside(root, clip) || !viewCopyStale(clip, light) {
 			continue
 		}
 		_ = makeViewCopy(ctx, bin, clip, light)
 	}
 }
 
-// viewCopyInside: the clip is a regular file (not a link) that lies in its project's records folder once every link on
-// the way is resolved, so ffmpeg never reads a file from elsewhere.
-func viewCopyInside(clip string) bool {
+// viewCopyInside: the clip is a regular file (not a link) whose folder, once every link on the way is resolved, is exactly
+// <library>/<project>/project/records of the resolved library root, so ffmpeg never reads a file from elsewhere.
+func viewCopyInside(root, clip string) bool {
 	st, err := os.Lstat(clip)
 	if err != nil || !st.Mode().IsRegular() {
 		return false
 	}
-	dir, err := filepath.EvalSymlinks(filepath.Dir(clip))
+	rootReal, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		return false
 	}
-	want, err := filepath.EvalSymlinks(filepath.Join(filepath.Dir(filepath.Dir(clip)), RecordsDir))
-	return err == nil && dir == want
+	dirReal, err := filepath.EvalSymlinks(filepath.Dir(clip))
+	if err != nil {
+		return false
+	}
+	rel, err := filepath.Rel(rootReal, dirReal)
+	if err != nil {
+		return false
+	}
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	return len(parts) == 3 && IsLibraryID(parts[0]) && parts[1] == ProjectDirname && parts[2] == RecordsDir
 }
 
 // viewCopyStale: the clip has no copy, or changed after its copy was made.

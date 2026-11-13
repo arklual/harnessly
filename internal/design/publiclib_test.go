@@ -145,3 +145,29 @@ func TestPublicSnapshotOfAVideoPlaysWithoutTheMachine(t *testing.T) {
 		t.Errorf("range: %d %d bytes", ranged.Code, ranged.Body.Len())
 	}
 }
+
+func TestViewCopyReadsOnlyTheProjectsOwnRecords(t *testing.T) {
+	root := t.TempDir()
+	own := filepath.Join(root, "p1", "project", "records", "a.mp4")
+	writeFile(t, own, "clip")
+	outside := filepath.Join(t.TempDir(), "x.mp4")
+	writeFile(t, outside, "secret")
+	if err := os.Symlink(outside, filepath.Join(root, "p1", "project", "records", "link.mp4")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "p2", "project"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Dir(outside), filepath.Join(root, "p2", "project", "records")); err != nil {
+		t.Fatal(err)
+	}
+	if !viewCopyInside(root, own) {
+		t.Error("the project's own clip is read")
+	}
+	if viewCopyInside(root, filepath.Join(root, "p1", "project", "records", "link.mp4")) {
+		t.Error("a linked file is not read")
+	}
+	if viewCopyInside(root, filepath.Join(root, "p2", "project", "records", "x.mp4")) {
+		t.Error("a records folder that is a link out is not read")
+	}
+}
