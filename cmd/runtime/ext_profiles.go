@@ -109,6 +109,15 @@ func asVendor(pr providers.Preset, v providers.Preset) providers.Preset {
 	return pr
 }
 
+// followExtProviders has the launch profiles follow a data folder's registry from now on: every change of it makes
+// them again and tells the pages, so an account the person just added is in the picker of the next chat at once.
+func followExtProviders(dataDir string, svc *extproviders.Service, store *providers.Store, republish func()) {
+	onExtProviderChange(dataDir, func(string, *extproviders.Provider, *extproviders.Provider) {
+		syncExtProfiles(svc, store)
+		republish()
+	})
+}
+
 // syncExtProfiles makes the launch profiles of a data folder's providers again and has the store read their keys anew.
 // The default account of a vendor (Kimi, GLM) is the vendor's own profile, under the account's name: the chats that
 // run on that profile go on with the account's key. Every account is a profile of its own as well, so a chat started

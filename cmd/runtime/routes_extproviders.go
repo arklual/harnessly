@@ -64,20 +64,25 @@ func extProvidersFor(d deps) *extproviders.Service {
 	}
 	dataDir := d.DataDir
 	s := &extproviders.Service{
-		Store:   &extproviders.Store{Dir: filepath.Join(dataDir, "v2", "ext-providers")},
-		Secrets: extSecrets{store: safeFor(d).store},
-		Bound:   safeBound(safeFor(d).store),
-		OnChange: func(what string, before, after *extproviders.Provider) {
-			extProvidersMu.Lock()
-			hear := append([]func(string, *extproviders.Provider, *extproviders.Provider){}, extProviderHearers[dataDir]...)
-			extProvidersMu.Unlock()
-			for _, h := range hear {
-				h(what, before, after)
-			}
-		},
+		Store:    &extproviders.Store{Dir: filepath.Join(dataDir, "v2", "ext-providers")},
+		Secrets:  extSecrets{store: safeFor(d).store},
+		Bound:    safeBound(safeFor(d).store),
+		OnChange: tellExtProviderHearers(dataDir),
 	}
 	extProvidersAll[dataDir] = s
 	return s
+}
+
+// tellExtProviderHearers is what a registry calls after a change: it tells the hearers of its data folder.
+func tellExtProviderHearers(dataDir string) func(what string, before, after *extproviders.Provider) {
+	return func(what string, before, after *extproviders.Provider) {
+		extProvidersMu.Lock()
+		hear := append([]func(string, *extproviders.Provider, *extproviders.Provider){}, extProviderHearers[dataDir]...)
+		extProvidersMu.Unlock()
+		for _, h := range hear {
+			h(what, before, after)
+		}
+	}
 }
 
 // extProviderHearers are told of every change of a data folder's registry.
