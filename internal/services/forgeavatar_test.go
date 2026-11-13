@@ -20,6 +20,7 @@ func TestAvatarLink(t *testing.T) {
 
 func TestForgeAvatarHeader(t *testing.T) {
 	t.Setenv("GITLAB_SELF_TOKEN", "self-secret")
+	t.Setenv("GITLAB_TOKEN", "public-secret")
 	s := New(Config{Home: t.TempDir(), GitLabHosts: []string{"gitlab.example.com"}, GitHubHost: "ghe.example.com"})
 	extra := []string{"git.own.example"}
 	cases := []struct {
@@ -28,6 +29,9 @@ func TestForgeAvatarHeader(t *testing.T) {
 		token bool
 	}{
 		{"https://gitlab.example.com/uploads/-/system/user/avatar/7/a.png", true, true},
+		// The token goes only to the deployment's GitLab and only for an avatar it keeps.
+		{"https://gitlab.example.com/uploads/other/a.png", true, false},
+		{"https://gitlab.com/uploads/-/system/user/avatar/7/a.png", true, false},
 		{"https://avatars.githubusercontent.com/u/1?v=4", true, false},
 		{"https://secure.gravatar.com/avatar/abc?s=80", true, false},
 		{"https://ghe.example.com/avatars/u/3", true, false},

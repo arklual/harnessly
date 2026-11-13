@@ -52,9 +52,13 @@ func (s *Service) forgeAvatarLink(src string) *string {
 	return nil
 }
 
+// glAvatarPrefix is where a GitLab keeps the avatars it serves itself.
+const glAvatarPrefix = "/uploads/-/system/"
+
 // forgeAvatarHeader says whether src is an avatar this runtime fetches, and with which header: a public avatar host,
-// a GitLab of this deployment (its token goes only to itself), the deployment's GitHub, or a host of the person's
-// connections (extra), the last ones only under the paths avatars live at.
+// a GitLab of this deployment, gitlab.com, the deployment's GitHub, or a host of the person's connections (extra), all
+// but the first only under the paths avatars live at. A token goes to nobody but a GitLab the deployment names, and
+// there only with a request for an avatar it keeps.
 func (s *Service) forgeAvatarHeader(u *webURL, extra []string) (http.Header, bool) {
 	host := u.Host
 	if u.Protocol() != "https:" || u.Username != "" || u.Password != "" || u.Port != "" || host == "" {
@@ -67,14 +71,14 @@ func (s *Service) forgeAvatarHeader(u *webURL, extra []string) (http.Header, boo
 	if !strings.HasPrefix(path, "/uploads/") && !strings.HasPrefix(path, "/avatars/") {
 		return nil, false
 	}
-	if s.isGitlabHost(host) || host == "gitlab.com" {
+	if s.isGitlabHost(host) {
 		header := http.Header{}
-		if token := s.gitlabToken(host); token != "" {
+		if token := s.gitlabToken(host); token != "" && strings.HasPrefix(path, glAvatarPrefix) {
 			header.Set("PRIVATE-TOKEN", token)
 		}
 		return header, true
 	}
-	if host == s.cfg.GitHubHost {
+	if host == "gitlab.com" || host == s.cfg.GitHubHost {
 		return http.Header{}, true
 	}
 	for _, h := range extra {
