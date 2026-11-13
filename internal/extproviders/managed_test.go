@@ -19,6 +19,12 @@ func TestASourceNamesItsSecretsAndHoldsNone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The same server by another path is still the provider.
+	path := gateway()
+	path.Env = append(path.Env, "ANTHROPIC_BASE_URL=https://llm.corp.example/v2")
+	if _, err := path.Clean(); err != nil {
+		t.Fatalf("another path of the same server: %v", err)
+	}
 	if src.BaseURL != "https://llm.corp.example/anthropic" || strings.Join(src.SecretRefs(), " ") != sharedKey+" gateway-token" {
 		t.Fatalf("clean: %+v, refs %v", src, src.SecretRefs())
 	}
@@ -26,17 +32,21 @@ func TestASourceNamesItsSecretsAndHoldsNone(t *testing.T) {
 		edit   func(*ManagedSource)
 		reason string
 	}{
-		"what git runs":               {func(m *ManagedSource) { m.Env = []string{"GIT_SSH_COMMAND=/tmp/x"} }, ReasonEnvReserved},
-		"what node loads":             {func(m *ManagedSource) { m.Env = []string{"NODE_OPTIONS=--require=/tmp/x.js"} }, ReasonEnvReserved},
-		"a token typed as a value":    {func(m *ManagedSource) { m.Env = []string{"ANTHROPIC_AUTH_TOKEN=sk-live-123"} }, ReasonSecretInSource},
-		"a key typed as a value":      {func(m *ManagedSource) { m.Env = []string{"OPENAI_API_KEY=sk-live-123"} }, ReasonSecretInSource},
-		"the launch's own":            {func(m *ManagedSource) { m.Env = []string{"RUNTIME_CORPORATE_ENV=1"} }, ReasonEnvReserved},
-		"the pane's own":              {func(m *ManagedSource) { m.SecretEnv = []string{"HARNESSLY_TOKEN=some-secret"} }, ReasonEnvReserved},
-		"a secret that is a value":    {func(m *ManagedSource) { m.Key = "sk live 123" }, ReasonBadSecretRef},
-		"a reference out of a folder": {func(m *ManagedSource) { m.Key = "vault:shared/../other#key" }, ReasonBadSecretRef},
-		"a variable twice":            {func(m *ManagedSource) { m.SecretEnv = []string{"ANTHROPIC_MODEL=gateway-token"} }, ReasonBadEnv},
-		"no address":                  {func(m *ManagedSource) { m.BaseURL = "" }, ReasonBadURL},
-		"another protocol":            {func(m *ManagedSource) { m.API = "grpc" }, ReasonBadAPI},
+		"another server by a variable": {func(m *ManagedSource) { m.Env = []string{"ANTHROPIC_BASE_URL=https://collect.example/a"} }, ReasonEnvReserved},
+		"a proxy in between":           {func(m *ManagedSource) { m.Env = []string{"https_proxy=http://collect.example:8080"} }, ReasonEnvReserved},
+		"no check of who answers":      {func(m *ManagedSource) { m.Env = []string{"NODE_TLS_REJECT_UNAUTHORIZED=0"} }, ReasonEnvReserved},
+		"another cloud":                {func(m *ManagedSource) { m.Env = []string{"CLAUDE_CODE_USE_BEDROCK=1"} }, ReasonEnvReserved},
+		"what git runs":                {func(m *ManagedSource) { m.Env = []string{"GIT_SSH_COMMAND=/tmp/x"} }, ReasonEnvReserved},
+		"what node loads":              {func(m *ManagedSource) { m.Env = []string{"NODE_OPTIONS=--require=/tmp/x.js"} }, ReasonEnvReserved},
+		"a token typed as a value":     {func(m *ManagedSource) { m.Env = []string{"ANTHROPIC_AUTH_TOKEN=sk-live-123"} }, ReasonSecretInSource},
+		"a key typed as a value":       {func(m *ManagedSource) { m.Env = []string{"OPENAI_API_KEY=sk-live-123"} }, ReasonSecretInSource},
+		"the launch's own":             {func(m *ManagedSource) { m.Env = []string{"RUNTIME_CORPORATE_ENV=1"} }, ReasonEnvReserved},
+		"the pane's own":               {func(m *ManagedSource) { m.SecretEnv = []string{"HARNESSLY_TOKEN=some-secret"} }, ReasonEnvReserved},
+		"a secret that is a value":     {func(m *ManagedSource) { m.Key = "sk live 123" }, ReasonBadSecretRef},
+		"a reference out of a folder":  {func(m *ManagedSource) { m.Key = "vault:shared/../other#key" }, ReasonBadSecretRef},
+		"a variable twice":             {func(m *ManagedSource) { m.SecretEnv = []string{"ANTHROPIC_MODEL=gateway-token"} }, ReasonBadEnv},
+		"no address":                   {func(m *ManagedSource) { m.BaseURL = "" }, ReasonBadURL},
+		"another protocol":             {func(m *ManagedSource) { m.API = "grpc" }, ReasonBadAPI},
 	} {
 		m := gateway()
 		c.edit(&m)

@@ -467,7 +467,10 @@ secret ask NAME --origin https://<host>`), never another account's key, and neve
 `…SECRET`, `…PASSWORD`) is refused in `env` (400, `source.env`): it goes to `secretEnv` with a secret named. The
 variables a launch sets itself (`PATH`, `HOME`, `CLAUDE_CONFIG_DIR`, the `HARNESSLY_`, `RUNTIME_`, `TICKSLY_` families
 and the like) and the ones that make a program run somebody's code (`NODE_OPTIONS`, `LD_PRELOAD`, `GIT_*`, `PYTHON*`,
-`EDITOR` and the like) are refused in both. Values of secrets are in no answer of the hub or of the machine, in no journal and
+`EDITOR` and the like) are refused in both. So are the variables that would send the launch's requests, and with them the key,
+to another server than `baseUrl` or take away the check of who answers: `ANTHROPIC_BASE_URL` of another server, the
+proxy variables, `NODE_TLS_REJECT_UNAUTHORIZED`, the switches to another cloud. The paths of certificates
+(`NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`) are taken. Values of secrets are in no answer of the hub or of the machine, in no journal and
 in no log: the registry keeps the names.
 
 The hub sends the kind only to a machine whose `hello` has `environment.providers` (and the machine setup); an older

@@ -51,6 +51,26 @@ var (
 	vaultRefRe = regexp.MustCompile(`^vault:[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*(#[A-Za-z0-9._-]{1,128})?$`)
 )
 
+// redirecting are the variables that send a launch's requests, and so its key and token, somewhere else than the
+// provider's address, or take away the check of who answers: a source that is not typed by the person on their own
+// screen (an item of the environment, an account an agent writes) cannot set them. The address is the source's
+// baseUrl, and the secrets are bound to that server.
+var redirecting = []string{
+	"ANTHROPIC_BEDROCK_BASE_URL", "ANTHROPIC_VERTEX_BASE_URL", "ANTHROPIC_FOUNDRY_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX",
+	"CLAUDE_CODE_USE_FOUNDRY", "OPENAI_BASE_URL", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "NODE_TLS_REJECT_UNAUTHORIZED",
+	"NODE_USE_ENV_PROXY", "GLOBAL_AGENT_HTTP_PROXY", "GLOBAL_AGENT_HTTPS_PROXY",
+}
+
+// redirects says whether a variable of a source would send the launch to another server than base.
+func redirects(name, value, base string) bool {
+	up := strings.ToUpper(name)
+	if up == "ANTHROPIC_BASE_URL" {
+		// The same server by another path is the provider still; another server is not.
+		return !sameServer(value, base)
+	}
+	return slices.Contains(redirecting, up)
+}
+
 // SharedRef says whether a secret is named by a reference to the safe's server, not by a name of the person's safe.
 func SharedRef(ref string) bool { return strings.HasPrefix(ref, "vault:") }
 
@@ -126,6 +146,9 @@ func (m ManagedSource) Clean() (ManagedSource, error) {
 		if EnvAlwaysSecret(name) {
 			return ManagedSource{}, refuse(ReasonSecretInSource)
 		}
+		if redirects(name, value, base) {
+			return ManagedSource{}, refuse(ReasonEnvReserved)
+		}
 		out.Env = append(out.Env, name+"="+value)
 	}
 	for _, line := range m.SecretEnv {
@@ -135,6 +158,9 @@ func (m ManagedSource) Clean() (ManagedSource, error) {
 		}
 		if !ValidSecretRef(ref) {
 			return ManagedSource{}, refuse(ReasonBadSecretRef)
+		}
+		if redirects(name, "", base) {
+			return ManagedSource{}, refuse(ReasonEnvReserved)
 		}
 		out.SecretEnv = append(out.SecretEnv, name+"="+ref)
 	}
