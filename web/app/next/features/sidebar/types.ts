@@ -16,6 +16,8 @@ export const CHAT_STATUS = {
   waitingMachine: 'waiting-machine',
   /** The agent hit its plan's usage limit; the chat waits for the reset and goes on by itself or by the person's word. */
   limited: 'limited',
+  /** Free itself, but a chat it delegated is still at work: it waits for its delegated chats. */
+  delegated: 'delegated',
 } as const;
 export type TChatStatus = (typeof CHAT_STATUS)[keyof typeof CHAT_STATUS];
 
