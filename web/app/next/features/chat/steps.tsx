@@ -157,8 +157,8 @@ const ToolStep = memo(({ entry }: { entry: ToolEntry }) => {
   const guardText = denial === null ? null : guardLabel(denial, label);
   const has = Boolean(text);
   // A failed MCP tool answers with an error text, not with output: one line of the reason, the raw text folded.
-  const error =
-    entry.ok === false && !denial && text && entry.tool.startsWith(MCP_PREFIX) ? parseErrorText(text) : null;
+  // It is taken apart only once the card was opened.
+  const error = entry.ok === false && !denial && text && entry.tool.startsWith(MCP_PREFIX) ? text : null;
   let meta = '';
   if (entry.ok === null) meta = t('next.tool.running');
   else if (entry.ok === false && !denial) meta = t('next.tool.failed');
@@ -198,7 +198,7 @@ const ToolStep = memo(({ entry }: { entry: ToolEntry }) => {
           <div>
             {seen && (
               <div className="hx-tool__out">
-                {error && <ErrorLine error={error} headline={null} />}
+                {error && <ErrorLine error={parseErrorText(error)} headline={null} />}
                 {!error &&
                   text?.split('\n').map((line, index) => (
                     <div key={index} className="hx-cmd__ln">

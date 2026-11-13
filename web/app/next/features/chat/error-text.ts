@@ -35,11 +35,11 @@ export interface ParsedError {
 
 export const REASON_MAX = 160;
 /** A text longer than this is not searched whole: an error says what it is at its start. */
-const SCAN_MAX = 20_000;
+const SCAN_MAX = 4_000;
 const DEPTH_MAX = 6;
 const BRACES_MAX = 8;
 
-const LOGIN_HINT = /\s*·?\s*please run \/login\.?\s*·?\s*/gi;
+const LOGIN_HINT = 'please run /login';
 const LOGIN_WORDS =
   /login expired|not logged in|oauth token (has )?(been )?(expired|revoked)|authentication_error|invalid (x-)?api[- ]key|invalid bearer token|(sign|log) ?in again|logged out|token could not be refreshed/i;
 const GUARD_WORDS = /guardrail|malicious|invalid tools?:|security (filter|policy)|blocked by policy/i;
@@ -48,6 +48,30 @@ const HTML_WORDS = /<!doctype html|<html[\s>]|<head[\s>]|<title[\s>]|<body[\s>]/
 const NETWORK_WORDS =
   /econn\w+|etimedout|enotfound|eai_again|fetch failed|connection error|socket hang up|timed? ?out|network error|\btls\b|\bcertificate\b/i;
 const MESSAGE_KEYS = ['message', 'error_description', 'detail', 'details', 'msg', 'reason', 'error'] as const;
+
+/** The text without the agent's «Please run /login» and the «·» that joins it to the rest. Plain string search: the
+ *  text is whatever a tool or a proxy printed, and a pattern with open-ended spaces around the phrase could be made
+ *  to backtrack for seconds. */
+const withoutLoginHint = (text: string): string => {
+  const parts: string[] = [];
+  const lower = text.toLowerCase();
+  let from = 0;
+  for (let at = lower.indexOf(LOGIN_HINT); at !== -1; at = lower.indexOf(LOGIN_HINT, from)) {
+    parts.push(text.slice(from, at));
+    from = at + LOGIN_HINT.length;
+  }
+  parts.push(text.slice(from));
+  return parts
+    .map((part) =>
+      part
+        .trim()
+        .replace(/^[.·]+/, '')
+        .replace(/·+$/, '')
+        .trim(),
+    )
+    .filter((part) => part !== '')
+    .join(' ');
+};
 
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
@@ -212,8 +236,8 @@ export const parseErrorText = (input: string | null | undefined): ParsedError =>
   const raw = (input ?? '').trim();
   if (raw === '') return EMPTY;
   const scanned = raw.slice(0, SCAN_MAX);
-  const hinted = /please run \/login/i.test(scanned);
-  const body = scanned.replace(LOGIN_HINT, ' ').trim();
+  const hinted = scanned.toLowerCase().includes(LOGIN_HINT);
+  const body = hinted ? withoutLoginHint(scanned) : scanned;
   const status = statusOf(body);
   // What follows «API Error: 403» is the payload; a text without the prefix is the payload itself.
   const payload = body.replace(/^[\s\S]*?\bapi error:?\s*\(?\d{3}\)?[\s:·-]*/i, '');

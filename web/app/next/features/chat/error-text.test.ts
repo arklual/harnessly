@@ -200,6 +200,19 @@ describe('parseErrorText: rubbish', () => {
     });
   });
 
+  it('stays fast on text made to make a pattern backtrack', () => {
+    const started = performance.now();
+    for (const text of [
+      ' '.repeat(100_000),
+      `${' ·'.repeat(50_000)} please run`,
+      '\\'.repeat(100_000),
+      '<'.repeat(100_000),
+      `{"error":"${'\\"'.repeat(50_000)}`,
+    ])
+      parseErrorText(text);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('strips the markup of a page that has no title', () => {
     const error = parseErrorText('<html><body><h2>Blocked</h2><p>Your IP is not allowed</p></body></html>');
     expect(error.kind).toBe(ERROR_KIND.blocked);
