@@ -14,6 +14,9 @@ import (
 const (
 	// PeerClientPrefix starts the client id of every message from another agent.
 	PeerClientPrefix = "peer-"
+	// PeerNowPrefix starts the client id of a message its sender asked to be read at once: steered into a running
+	// turn, the tool that runs is handed to the background for it (see outbox.Record.Soft).
+	PeerNowPrefix = PeerClientPrefix + "now-"
 	// PeerDevice is the device such a message is sent from.
 	PeerDevice = "peer"
 )
@@ -21,23 +24,95 @@ const (
 // IsPeerClientID says whether a message of the outbox came from another agent.
 func IsPeerClientID(id string) bool { return strings.HasPrefix(id, PeerClientPrefix) }
 
-// DeliverPeer puts a message from another agent into the queue of convID: into the running turn (read at the agent's next
-// step) when steer and the agent works, at the head of the line otherwise. The answer is the send's own result.
+// DeliverPeer puts a message from another agent into the queue of convID. With steer it goes into the running turn —
+// read at the agent's next step, or at once when the client id starts with PeerNowPrefix — and, when no turn runs or
+// the agent cannot take it now (it asks for a permission or asks the person a question, it compacts, its box holds
+// someone's text), it waits at the head of the line and goes in as soon as the agent can take it. Without steer it
+// waits at the head of the line for the turn to end. The answer is the send's own result; PeerOutcome says where the
+// message went.
 func (r *Runtime) DeliverPeer(ctx context.Context, convID, clientID, text string, steer bool) wire.CmdResult {
 	if !IsPeerClientID(clientID) {
 		return wire.Refused(wire.RefuseBadRequest)
 	}
-	// The agent's state as its actor holds it now, not as last published.
-	working, err := live(r, ctx, convID, func(c *conv, _ time.Time) (bool, error) {
-		return c.rec.State.K == wire.StateWorking, nil
-	})
-	if err != nil {
-		return wire.Refused(refusal(err))
-	}
+	// The mode does not depend on the agent's state at this moment: a steered message that found a permission menu is
+	// still steered when the turn goes on, and one that finds the agent free is typed as any message is.
 	mode := wire.ModeNow
-	if steer && working {
+	if steer {
 		mode = wire.ModeSteer
 	}
 	return r.Do(ctx, PeerDevice, wire.SendCmd{OpID: clientID, ClientID: clientID, ConversationID: convID, Text: text,
 		Mode: mode, Kind: wire.KindPrompt, AttachmentIDs: []string{}})
+}
+
+// PeerWhere is where a message from another agent stands.
+type PeerWhere string
+
+const (
+	// PeerInTurn: the agent has it inside its running turn (typed in, read at its next step, or read already).
+	PeerInTurn PeerWhere = "in-turn"
+	// PeerStarted: the agent was free and took it as a new turn.
+	PeerStarted PeerWhere = "started"
+	// PeerQueued: it waits in the line; Reason says for what.
+	PeerQueued PeerWhere = "queued"
+	// PeerFailed: it will not be delivered (failed, cancelled, unknown).
+	PeerFailed PeerWhere = "failed"
+)
+
+// PeerOutcome is what became of a message from another agent.
+type PeerOutcome struct {
+	Where  PeerWhere
+	Reason wire.QueueReason
+}
+
+// peerOutcomePoll is how often PeerOutcome looks while the message is on its way to the agent.
+const peerOutcomePoll = 100 * time.Millisecond
+
+// PeerOutcome waits, at most wait, until the message clientID of convID is with the agent or is held in the line for a
+// reason that will not pass by itself in a moment, and says which. A message still being typed when the wait ends is
+// reported as queued behind a busy agent: it is on its way and is never typed twice.
+func (r *Runtime) PeerOutcome(ctx context.Context, convID, clientID string, wait time.Duration) PeerOutcome {
+	// The wall clock: the wait is the caller's patience, not the conversation's time.
+	deadline := time.Now().Add(wait)
+	for {
+		out, settled := r.peerOutcome(ctx, convID, clientID)
+		if settled || !time.Now().Before(deadline) {
+			return out
+		}
+		select {
+		case <-ctx.Done():
+			return out
+		case <-time.After(peerOutcomePoll):
+		}
+	}
+}
+
+func (r *Runtime) peerOutcome(ctx context.Context, convID, clientID string) (PeerOutcome, bool) {
+	type look struct {
+		st               wire.MessageStatus
+		steered, working bool
+	}
+	got, err := live(r, ctx, convID, func(c *conv, _ time.Time) (look, error) {
+		return look{c.box.Status([]string{clientID})[0], c.box.Steered(clientID), c.rec.State.K == wire.StateWorking}, nil
+	})
+	if err != nil || got.st.K != wire.StatusKnown || got.st.Message == nil {
+		return PeerOutcome{Where: PeerFailed}, true
+	}
+	m := got.st.Message
+	switch m.State.K {
+	case wire.MsgQueued:
+		// Behind a busy agent it may be typed at the next look of the screen: worth the wait. A menu, a pause, a launch
+		// or a stall will not pass in a moment.
+		return PeerOutcome{Where: PeerQueued, Reason: m.State.Reason}, m.State.Reason != wire.QueuedAgentBusy || m.Mode != wire.ModeSteer || !got.working
+	case wire.MsgTyping:
+		return PeerOutcome{Where: PeerQueued, Reason: wire.QueuedAgentBusy}, false
+	case wire.MsgInInput, wire.MsgAccepted, wire.MsgInTurn, wire.MsgDone:
+		if got.steered {
+			return PeerOutcome{Where: PeerInTurn}, true
+		}
+		if m.State.K == wire.MsgInInput {
+			return PeerOutcome{Where: PeerStarted}, false // its Enter is not confirmed yet
+		}
+		return PeerOutcome{Where: PeerStarted}, true
+	}
+	return PeerOutcome{Where: PeerFailed}, true
 }

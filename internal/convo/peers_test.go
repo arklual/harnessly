@@ -26,7 +26,9 @@ func TestPeerMessageGoesThroughTheOutbox(t *testing.T) {
 		t.Fatalf("deliver: %+v", res)
 	}
 	m := r.message("peer-pm_abcdef")
-	if !IsPeerClientID(m.ClientID) || m.Mode != wire.ModeNow || m.Kind != wire.KindPrompt {
+	// Steered whatever the agent does now: a free agent is typed into as for any message, and one that asks for a
+	// permission gets it inside the turn that goes on after the answer (HRN-1345).
+	if !IsPeerClientID(m.ClientID) || m.Mode != wire.ModeSteer || m.Kind != wire.KindPrompt {
 		t.Fatalf("an idle agent gets it at the head of the line as a prompt: %+v", m)
 	}
 	r.tick(time.Second)
@@ -69,6 +71,36 @@ func TestPeerMessageToAWorkingAgent(t *testing.T) {
 	}
 	if m := r.message("peer-pm_turn01"); m.Mode != wire.ModeNow {
 		t.Fatalf("after the turn means the head of the line: %s", m.Mode)
+	}
+}
+
+// HRN-1345. The sender is told where its message went: into the running turn, or into the line and why.
+func TestPeerOutcomeSaysWhereTheMessageWent(t *testing.T) {
+	r := newRig(t)
+	r.user("first")
+	r.busy()
+	r.open()
+	r.settle(wire.StateWorking)
+	ctx := context.Background()
+
+	if res := r.rt.DeliverPeer(ctx, r.id, "peer-pm_turn02", "<peer-message>after</peer-message>", false); res.R != wire.ResultQueued {
+		t.Fatalf("turn: %+v", res)
+	}
+	if o := r.rt.PeerOutcome(ctx, r.id, "peer-pm_turn02", 0); o.Where != PeerQueued || o.Reason != wire.QueuedAgentBusy {
+		t.Fatalf("a message for the turn's end: %+v", o)
+	}
+	if res := r.rt.DeliverPeer(ctx, r.id, "peer-now-pm_steer2", "<peer-message>now</peer-message>", true); res.R != wire.ResultQueued {
+		t.Fatalf("steer: %+v", res)
+	}
+	r.tick(time.Second)
+	if o := r.rt.PeerOutcome(ctx, r.id, "peer-now-pm_steer2", 0); o.Where != PeerInTurn {
+		t.Fatalf("a steered message, typed into the working agent: %+v (%+v)", o, r.message("peer-now-pm_steer2").State)
+	}
+	if m := r.message("peer-pm_turn02"); m.State.K != wire.MsgQueued {
+		t.Fatalf("the message for the turn's end went into the turn: %+v", m.State)
+	}
+	if o := r.rt.PeerOutcome(ctx, r.id, "peer-pm_nosuch", 0); o.Where != PeerFailed {
+		t.Fatalf("an unknown message: %+v", o)
 	}
 }
 

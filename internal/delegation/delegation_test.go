@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ly-solutions/harnessly/internal/convo"
 	"github.com/ly-solutions/harnessly/internal/jsvalue"
 	"github.com/ly-solutions/harnessly/internal/mcpserver"
 	"github.com/ly-solutions/harnessly/internal/peers"
@@ -27,6 +28,9 @@ type fakeConvs struct {
 	sent     map[string][]string // the texts DeliverPeer queued, by conversation
 	told     map[string][]string // the texts the platform sent a chat with Do (reminders), by conversation
 	queued   bool                // DeliverPeer answers queued: the agent is starting
+	steers   map[string][]bool   // whether each of them was steered into the running turn, by conversation
+	ids      map[string][]string // their client ids, by conversation
+	outcome  convo.PeerOutcome   // what PeerOutcome answers
 	projects []wire.Project
 	n        int
 	now      func() time.Time
@@ -129,13 +133,23 @@ func (f *fakeConvs) Do(_ context.Context, _ string, cmd wire.Command) wire.CmdRe
 	return wire.CmdResult{R: wire.ResultAccepted, ID: &id}
 }
 
-func (f *fakeConvs) DeliverPeer(_ context.Context, conv, clientID, text string, _ bool) wire.CmdResult {
+func (f *fakeConvs) PeerOutcome(context.Context, string, string, time.Duration) convo.PeerOutcome {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.outcome
+}
+
+func (f *fakeConvs) DeliverPeer(_ context.Context, conv, clientID, text string, steer bool) wire.CmdResult {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	rec, ok := f.recs[conv]
 	if !ok || !strings.HasPrefix(clientID, "peer-") {
 		return wire.Refused(wire.RefuseNotFound)
 	}
+	if f.steers == nil {
+		f.steers, f.ids = map[string][]bool{}, map[string][]string{}
+	}
+	f.steers[conv], f.ids[conv] = append(f.steers[conv], steer), append(f.ids[conv], clientID)
 	f.sent[conv] = append(f.sent[conv], text)
 	f.entry(conv, wire.Entry{T: wire.EntryUser, Text: text})
 	rec.State.K = wire.StateWorking
@@ -704,5 +718,97 @@ func TestWaitDoesNotTakeAPauseForTheAnswer(t *testing.T) {
 	text, _ := r.call("tab-root", "wait_conversation", map[string]any{"id": child, "timeout_s": 1.0})
 	if !strings.Contains(text, "outcome: done") || !strings.Contains(text, "All fixed.") || strings.Contains(text, MarkDone) {
 		t.Fatalf("wait: %s", text)
+	}
+}
+
+// HRN-1345. A message to a delegated chat goes into its running turn unless the sender, or the person's setting, says
+// to wait for the turn's end; "now" also marks it as urgent. The answer says where it went.
+func TestSendChoosesWhenTheMessageIsDelivered(t *testing.T) {
+	r := newTestRig(t)
+	text, isErr := r.call("tab-root", "delegate_task", map[string]any{"provider": "claude", "prompt": "Fix the parser"})
+	if isErr {
+		t.Fatal(text)
+	}
+	child := r.convs.order[len(r.convs.order)-1]
+	send := func(args map[string]any) string {
+		t.Helper()
+		args["id"], args["text"] = child, "rebase first"
+		out, isErr := r.call("tab-root", "send_to_conversation", args)
+		if isErr {
+			t.Fatal(out)
+		}
+		return out
+	}
+	last := func() (bool, string) {
+		n := len(r.convs.steers[child])
+		return r.convs.steers[child][n-1], r.convs.ids[child][n-1]
+	}
+
+	r.convs.outcome = convo.PeerOutcome{Where: convo.PeerInTurn}
+	out := send(map[string]any{})
+	if steer, id := last(); !steer || strings.HasPrefix(id, convo.PeerNowPrefix) || !strings.Contains(out, "delivered into the running turn") {
+		t.Fatalf("the default: steer %v id %s: %s", steer, id, out)
+	}
+	out = send(map[string]any{"deliver": "now"})
+	if steer, id := last(); !steer || !strings.HasPrefix(id, convo.PeerNowPrefix) || !strings.Contains(out, "delivered into the running turn") {
+		t.Fatalf("now: steer %v id %s: %s", steer, id, out)
+	}
+	out = send(map[string]any{"deliver": "queue"})
+	if steer, _ := last(); steer || !strings.HasPrefix(out, "queued in ") || !strings.Contains(out, "do not send it again") {
+		t.Fatalf("queue: steer %v: %s", steer, out)
+	}
+
+	// The agent could not take it now: the sender learns why, and that the message is kept.
+	r.convs.outcome = convo.PeerOutcome{Where: convo.PeerQueued, Reason: wire.QueuedBlockedMenu}
+	if out = send(map[string]any{"deliver": "now"}); !strings.HasPrefix(out, "queued in ") || !strings.Contains(out, "permission") {
+		t.Fatalf("held by a menu: %s", out)
+	}
+	r.convs.outcome = convo.PeerOutcome{Where: convo.PeerStarted}
+	if out = send(map[string]any{}); !strings.Contains(out, "was free") {
+		t.Fatalf("a free agent: %s", out)
+	}
+
+	// The person chose «after the turn»: a message without a choice waits, one marked "now" still goes in.
+	r.svc.Settings = func() wire.DelegationSettings {
+		return wire.DelegationSettings{MaxChildren: 5, Delivery: wire.DelegationTurn}
+	}
+	send(map[string]any{})
+	if steer, _ := last(); steer {
+		t.Fatal("the setting «after the turn» was not kept")
+	}
+	send(map[string]any{"deliver": "now"})
+	if steer, _ := last(); !steer {
+		t.Fatal("an explicit now lost to the setting")
+	}
+	if out, isErr := r.call("tab-root", "send_to_conversation", map[string]any{"id": child, "text": "x", "deliver": "soon"}); !isErr {
+		t.Fatalf("an unknown deliver was taken: %s", out)
+	}
+}
+
+// HRN-1345. The news that a delegated chat finished goes into its parent's running turn, as another agent's message
+// naming the chat; with «after the turn» set it waits for that turn to end.
+func TestTheWakeUpGoesIntoTheParentsRunningTurn(t *testing.T) {
+	for _, tc := range []struct {
+		delivery wire.DelegationDelivery
+		steer    bool
+	}{{"", true}, {wire.DelegationStep, true}, {wire.DelegationTurn, false}} {
+		r := newTestRig(t)
+		r.svc.Settings = func() wire.DelegationSettings {
+			return wire.DelegationSettings{MaxChildren: 5, Delivery: tc.delivery}
+		}
+		text, isErr := r.call("tab-root", "delegate_task", map[string]any{"provider": "claude", "prompt": "Fix the parser",
+			"title": "Parser tests", "notify": true})
+		if isErr {
+			t.Fatal(text)
+		}
+		child := r.convs.order[len(r.convs.order)-1]
+		r.svc.Observe(r.convs.finish(child, "Fixed.\n\n[[done]]"))
+		woken, steers := r.convs.sent["tab-root"], r.convs.steers["tab-root"]
+		if len(woken) != 1 || len(steers) != 1 || steers[0] != tc.steer {
+			t.Fatalf("delivery %q: woken %d, steered %v", tc.delivery, len(woken), steers)
+		}
+		if env, ok := peers.Parse(woken[0]); !ok || env.Chat != "Parser tests" || env.Via != "agent" || env.Ref != "dev-box/"+child {
+			t.Fatalf("the wake-up is not the chat's envelope: %q", woken[0])
+		}
 	}
 }
