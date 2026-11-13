@@ -1468,6 +1468,13 @@ export interface RuntimeSettings {
   restartContinue?: OnOff;
   /** What agents may do with the chats they delegate; absent: 5 chats each, only their own. */
   delegation?: DelegationSettings;
+  /** The model that sums a finished turn up for the «готово» notice; absent: the chat's provider and its cheap model. */
+  noticeSummary?: NoticeSummaryModel;
+}
+/** `provider`: claude, codex, `off` for no summaries, or `auto` for the default; `model`: one of the provider's, absent for its cheap one. */
+export interface NoticeSummaryModel {
+  provider: 'claude' | 'codex' | 'off' | 'auto';
+  model?: string;
 }
 /** How many chats one chat's agent may have delegated at a time (1–10), and whether agents may write to any chat. */
 export interface DelegationSettings {
@@ -2836,6 +2843,10 @@ const runtimeSettings: Decoder<RuntimeSettings> = object(
     limitContinue: oneOf(ON_OFFS),
     restartContinue: oneOf(ON_OFFS),
     delegation: object({ maxChildren: int, anyChat: bool }),
+    noticeSummary: object(
+      { provider: oneOf(['claude', 'codex', 'off', 'auto'] as const) },
+      { model: str },
+    ),
   },
 );
 const rewindMark: Decoder<RewindMark> = object({

@@ -543,6 +543,31 @@ type RuntimeSettings struct {
 	// Delegation is what agents may do with the chats they delegate; absent is DefaultDelegation, and a PUT without it
 	// keeps what was set.
 	Delegation *DelegationSettings `json:"delegation,omitempty"`
+	// NoticeSummary is the model that sums up a finished turn for the «готово» notification (HRN-1265); absent is
+	// «Авто»: the chat's own provider and its cheap model. A PUT without it keeps what was set.
+	NoticeSummary *NoticeSummaryModel `json:"noticeSummary,omitempty"`
+}
+
+// NoticeSummaryOff as NoticeSummaryModel.Provider turns the summaries off; NoticeSummaryAuto picks the default (a PUT
+// that leaves the field out keeps the old one, so «back to Авто» has to be said).
+const (
+	NoticeSummaryOff  = "off"
+	NoticeSummaryAuto = "auto"
+)
+
+// NoticeSummaryModel picks the model of a turn's summary: Provider is claude, codex, NoticeSummaryOff or NoticeSummaryAuto; Model is one of
+// the provider's models, "" for the provider's cheap one.
+type NoticeSummaryModel struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model,omitempty"`
+}
+
+// Off: the summaries are turned off.
+func (m *NoticeSummaryModel) Off() bool { return m != nil && m.Provider == NoticeSummaryOff }
+
+// Auto: nothing picked, the chat's provider and its cheap model.
+func (m *NoticeSummaryModel) Auto() bool {
+	return m == nil || m.Provider == "" || m.Provider == NoticeSummaryAuto
 }
 
 // DelegationSettings bound the agents' delegation: how many chats one conversation may have delegated (not deleted),

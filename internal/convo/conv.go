@@ -651,6 +651,7 @@ func (c *conv) endTurn(id string, st wire.TurnStatus, failure *wire.TurnFailure,
 	c.throttle.Reset()
 	c.lastTurn()
 	c.notifyTurnEnded()
+	c.summarizeEnded(now)
 }
 
 // lastTurn keeps the record's summary of the newest turn.

@@ -187,7 +187,17 @@
         "idleStop": {"$ref": "#/$defs/IdleStop"},
         "limitContinue": {"$ref": "#/$defs/OnOff"},
         "restartContinue": {"$ref": "#/$defs/OnOff"},
-        "delegation": {"$ref": "#/$defs/DelegationSettings"}
+        "delegation": {"$ref": "#/$defs/DelegationSettings"},
+        "noticeSummary": {"$ref": "#/$defs/NoticeSummaryModel"}
+      }
+    },
+    "NoticeSummaryModel": {
+      "type": "object",
+      "required": ["provider"],
+      "additionalProperties": false,
+      "properties": {
+        "provider": {"enum": ["claude", "codex", "off", "auto"]},
+        "model": {"type": "string"}
       }
     },
     "DelegationSettings": {
