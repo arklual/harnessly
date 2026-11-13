@@ -1176,6 +1176,7 @@
   "next.rowMenu.retitle": "Обновить название",
   "next.sidebar.retitleFailed": "Не удалось обновить название",
   "next.chatStatus.limited": "Ждёт сброса лимита",
+  "next.chatStatus.delegated": "Ждёт поручений",
   "next.chatStatus.limitedUntil": "Ждёт сброса лимита до {when}",
   "next.rowMenu.continue": "Продолжить в другой модели",
   "next.delivered.loading": "Читаем архив",
