@@ -106,6 +106,12 @@ func extProviderMessage(reason string) string {
 		return locale.Pick("The key does not look like one: it is too long or has line breaks.", "Ключ не похож на ключ: он слишком длинный или с переносами строк.")
 	case extproviders.ReasonBadModel:
 		return locale.Pick("A model's name must be one word without spaces.", "Название модели — одно слово без пробелов.")
+	case extproviders.ReasonManaged:
+		return locale.Pick("This provider comes from the team's environment. It is changed in the hub.", "Этот провайдер из окружения команды. Его меняют в хабе.")
+	case extproviders.ReasonBadSecretRef:
+		return locale.Pick("A secret is named by its name in the safe or by a vault: reference.", "Секрет называют именем в сейфе или ссылкой vault:.")
+	case extproviders.ReasonSecretInSource:
+		return locale.Pick("A token or a key is not written into the environment: name its secret instead.", "Токен или ключ в окружение не пишут: назовите секрет, в котором он лежит.")
 	case extproviders.ReasonNotFound:
 		return locale.Pick("There is no such provider any more.", "Такого провайдера уже нет.")
 	case extproviders.ReasonTooMany:
@@ -120,7 +126,7 @@ func extProviderRefusal(w http.ResponseWriter, err error) {
 	switch reason {
 	case extproviders.ReasonNotFound:
 		status = http.StatusNotFound
-	case extproviders.ReasonTooMany, extproviders.ReasonNameTaken:
+	case extproviders.ReasonTooMany, extproviders.ReasonNameTaken, extproviders.ReasonManaged:
 		status = http.StatusConflict
 	case extproviders.ReasonFailed:
 		status = http.StatusInternalServerError

@@ -328,6 +328,7 @@ const EditCard = ({
   launch,
 }: IEditCardProps) => {
   const custom = provider.preset === '' || provider.preset === CUSTOM_PRESET;
+  const managed = provider.managed;
   const [name, setName] = useState(provider.name);
   const [baseUrl, setBaseUrl] = useState(provider.baseUrl);
   const [api, setApi] = useState<TExtApi>(provider.api);
@@ -407,59 +408,66 @@ const EditCard = ({
           <Icon name="x" size="sm" />
         </button>
       </div>
-      <div className={custom ? 'hx-extp__two' : undefined}>
-        <label className="hx-extp__fld">
-          <span className="hx-extp__label">{t('next.extProviders.name')}</span>
-          <input
-            className="hx-set__input"
-            value={name}
-            maxLength={60}
-            disabled={busy !== null}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
-        {custom && (
-          <label className="hx-extp__fld">
-            <span className="hx-extp__label">{t('next.extProviders.address')}</span>
-            <input
-              className="hx-set__input hx-set__input--mono"
-              value={baseUrl}
-              autoCapitalize="off"
-              spellCheck={false}
-              disabled={busy !== null}
-              onChange={(event) => setBaseUrl(event.target.value)}
-            />
-          </label>
-        )}
-      </div>
-      {custom && (
-        <div className="hx-extp__fld">
-          <span className="hx-extp__label">{t('next.extProviders.api')}</span>
-          <SegControl
-            label={t('next.extProviders.api')}
-            value={api}
-            choices={apiChoices()}
-            onPick={setApi}
-            disabled={busy !== null}
-          />
-        </div>
+      {managed && (
+        <small className="hx-extp__hint">{t('next.extProviders.managedHint', { host: provider.host })}</small>
       )}
-      <div className="hx-extp__fld">
-        <span className="hx-extp__label">{t('next.extProviders.key')}</span>
-        <SecretField
-          value={key}
-          onChange={setKey}
-          label={t('next.extProviders.key')}
-          placeholder={
-            provider.hasKey ? t('next.extProviders.key.replace') : t('next.extProviders.key.placeholder')
-          }
-          disabled={busy !== null}
-          onSubmit={() => void save()}
-        />
-        <small className="hx-extp__hint" data-warn={moved || !provider.hasKey || undefined}>
-          {keyHint}
-        </small>
-      </div>
+      {!managed && (
+        <>
+          <div className={custom ? 'hx-extp__two' : undefined}>
+            <label className="hx-extp__fld">
+              <span className="hx-extp__label">{t('next.extProviders.name')}</span>
+              <input
+                className="hx-set__input"
+                value={name}
+                maxLength={60}
+                disabled={busy !== null}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
+            {custom && (
+              <label className="hx-extp__fld">
+                <span className="hx-extp__label">{t('next.extProviders.address')}</span>
+                <input
+                  className="hx-set__input hx-set__input--mono"
+                  value={baseUrl}
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  disabled={busy !== null}
+                  onChange={(event) => setBaseUrl(event.target.value)}
+                />
+              </label>
+            )}
+          </div>
+          {custom && (
+            <div className="hx-extp__fld">
+              <span className="hx-extp__label">{t('next.extProviders.api')}</span>
+              <SegControl
+                label={t('next.extProviders.api')}
+                value={api}
+                choices={apiChoices()}
+                onPick={setApi}
+                disabled={busy !== null}
+              />
+            </div>
+          )}
+          <div className="hx-extp__fld">
+            <span className="hx-extp__label">{t('next.extProviders.key')}</span>
+            <SecretField
+              value={key}
+              onChange={setKey}
+              label={t('next.extProviders.key')}
+              placeholder={
+                provider.hasKey ? t('next.extProviders.key.replace') : t('next.extProviders.key.placeholder')
+              }
+              disabled={busy !== null}
+              onSubmit={() => void save()}
+            />
+            <small className="hx-extp__hint" data-warn={moved || !provider.hasKey || undefined}>
+              {keyHint}
+            </small>
+          </div>
+        </>
+      )}
       <div className="hx-extp__fld">
         <span className="hx-extp__label">{t('next.extProviders.modelsTitle')}</span>
         {provider.models.length === 0 ? (
@@ -474,7 +482,7 @@ const EditCard = ({
           </ul>
         )}
       </div>
-      {launch && <EnvEditor rows={env} disabled={busy !== null} onChange={setEdited} />}
+      {launch && !managed && <EnvEditor rows={env} disabled={busy !== null} onChange={setEdited} />}
       {sure && used !== '' && (
         <small className="hx-extp__hint" data-warn>
           {t(several ? 'next.extProviders.removeUsedSeveral' : 'next.extProviders.removeUsed', { used })}
@@ -488,14 +496,16 @@ const EditCard = ({
         </p>
       )}
       <div className="hx-extp__btns">
-        <SetButton
-          tone="primary"
-          busy={busy === EDIT_BUSY.save}
-          disabled={!dirty || busy !== null}
-          onClick={() => void save()}
-        >
-          {t('next.extProviders.save')}
-        </SetButton>
+        {!managed && (
+          <SetButton
+            tone="primary"
+            busy={busy === EDIT_BUSY.save}
+            disabled={!dirty || busy !== null}
+            onClick={() => void save()}
+          >
+            {t('next.extProviders.save')}
+          </SetButton>
+        )}
         <SetButton
           tone="ghost"
           busy={busy === EDIT_BUSY.check}
@@ -529,20 +539,22 @@ const EditCard = ({
           </SetButton>
         )}
         <span className="hx-extp__gap" />
-        <SetButton
-          tone="danger"
-          busy={busy === EDIT_BUSY.remove}
-          disabled={busy !== null}
-          onClick={() => {
-            if (!sure) {
-              setSure(true);
-              return;
-            }
-            void run(EDIT_BUSY.remove, () => onRemove(provider.id));
-          }}
-        >
-          {sure ? t('next.extProviders.removeSure') : t('next.extProviders.remove')}
-        </SetButton>
+        {!managed && (
+          <SetButton
+            tone="danger"
+            busy={busy === EDIT_BUSY.remove}
+            disabled={busy !== null}
+            onClick={() => {
+              if (!sure) {
+                setSure(true);
+                return;
+              }
+              void run(EDIT_BUSY.remove, () => onRemove(provider.id));
+            }}
+          >
+            {sure ? t('next.extProviders.removeSure') : t('next.extProviders.remove')}
+          </SetButton>
+        )}
       </div>
     </form>
   );
@@ -630,6 +642,7 @@ const ExtProvidersSection = ({
               <span className="hx-set__row-text">
                 <span className="hx-set__row-label">
                   {provider.name}
+                  {provider.managed && <span className="hx-extp__tag">{t('next.extProviders.managed')}</span>}
                   {severalOf(provider) && provider.isDefault && (
                     <span className="hx-extp__tag">{t('next.extProviders.default')}</span>
                   )}

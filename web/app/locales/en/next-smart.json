@@ -70,6 +70,8 @@
   "next.extProviders.account.placeholder": "For example, “Work”",
   "next.extProviders.account.hint": "The account is shown under this name wherever a model is picked. It may be left unnamed.",
   "next.extProviders.default": "default",
+  "next.extProviders.managed": "from the environment",
+  "next.extProviders.managedHint": "This provider comes from the team's environment: {host}. Its address, key and launch variables are set by the organization in the hub and are not changed here.",
   "next.extProviders.makeDefault": "Make it the default",
   "next.extProviders.another": "One more account",
   "next.extProviders.removeUsed": "It runs: {used}. They go back to “as now”.",

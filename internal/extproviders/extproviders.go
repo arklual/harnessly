@@ -110,9 +110,11 @@ type Provider struct {
 	// Env are the variables the provider adds to the launch of an agent on it (launchenv.go).
 	Env []EnvVar `json:"env,omitempty"`
 	// Default marks the account of its provider that is used where no account is named: one of every Group.
-	Default   bool  `json:"default,omitempty"`
-	CreatedAt int64 `json:"createdAt"`
-	UpdatedAt int64 `json:"updatedAt"`
+	Default bool `json:"default,omitempty"`
+	// Origin is the environment item the provider comes from; "" for one the person added.
+	Origin    string `json:"origin,omitempty"`
+	CreatedAt int64  `json:"createdAt"`
+	UpdatedAt int64  `json:"updatedAt"`
 }
 
 // Group is what the accounts of one provider share: the template they were made from, or the host of an address of
@@ -179,10 +181,12 @@ type View struct {
 	// Env are the variables of a launch on the provider; a secret one comes without its value.
 	Env []EnvView `json:"env"`
 	// Group is shared by the accounts of one provider; Default marks the one used where no account is named.
-	Group     string `json:"group"`
-	Default   bool   `json:"default"`
-	CreatedAt int64  `json:"createdAt"`
-	UpdatedAt int64  `json:"updatedAt"`
+	Group   string `json:"group"`
+	Default bool   `json:"default"`
+	// Managed: the provider is the environment's; the page shows it and does not let it be changed or removed.
+	Managed   bool  `json:"managed"`
+	CreatedAt int64 `json:"createdAt"`
+	UpdatedAt int64 `json:"updatedAt"`
 }
 
 // ClaudeCLI says whether Claude CLI could run a chat on the provider.

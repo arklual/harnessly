@@ -44,8 +44,8 @@ func (s *Service) ViewOf(p Provider) View {
 		models = []Model{}
 	}
 	return View{ID: p.ID, Name: p.Name, BaseURL: p.BaseURL, Host: p.Host(), API: p.API, Preset: p.Preset,
-		HasKey: p.KeyRef != "" && s.Secrets.Has(p.KeyRef), Models: models, ModelsAt: p.ModelsAt, ClaudeCLI: p.ClaudeCLI(),
-		Group: p.Group(), Default: p.Default, Env: s.envView(p.Env),
+		HasKey: s.holds(p.KeyRef), Models: models, ModelsAt: p.ModelsAt, ClaudeCLI: p.ClaudeCLI(),
+		Group: p.Group(), Default: p.Default, Managed: p.Origin != "", Env: s.envView(p.Env),
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
 }
 
@@ -67,7 +67,7 @@ func (s *Service) Get(id string) (Provider, error) { return s.Store.Get(id) }
 
 // Key is the provider's key from the safe; "" for a provider that takes none.
 func (s *Service) Key(p Provider) (string, error) {
-	if p.KeyRef == "" || !s.Secrets.Has(p.KeyRef) {
+	if !s.holds(p.KeyRef) {
 		return "", nil
 	}
 	return s.Secrets.Reveal(p.KeyRef)
@@ -170,6 +170,11 @@ func (s *Service) Update(id string, patch Patch) (View, error) {
 		}
 		p := body.Providers[i]
 		before = p
+		// A provider of the environment is changed in the hub. Which account of a provider is the main one is the
+		// person's choice here too.
+		if p.Origin != "" && (patch.Name != nil || patch.BaseURL != nil || patch.API != nil || patch.Key != nil || patch.Models != nil || patch.Env != nil) {
+			return refuse(ReasonManaged)
+		}
 		moved := false
 		if patch.Name != nil {
 			name, err := cleanName(*patch.Name)
@@ -202,7 +207,9 @@ func (s *Service) Update(id string, patch Patch) (View, error) {
 		// A key is saved for one server. An address that moves to another server drops it, unless the patch brings the
 		// key of the new one: the old key is never sent to a server the person did not give it to.
 		if !sameServer(before.BaseURL, p.BaseURL) && patch.Key == nil && p.KeyRef != "" {
-			_ = s.Secrets.Remove(p.KeyRef)
+			if p.owns(p.KeyRef) {
+				_ = s.Secrets.Remove(p.KeyRef)
+			}
 			p.KeyRef = ""
 		}
 		if patch.Models != nil {
@@ -219,14 +226,17 @@ func (s *Service) Update(id string, patch Patch) (View, error) {
 			}
 			switch {
 			case key != "":
-				if p.KeyRef == "" {
+				// A key typed here is kept under the registry's own name: a secret that was only named is not overwritten.
+				if !p.owns(p.KeyRef) {
 					p.KeyRef = "provider-" + p.ID + "-key"
 				}
 				if err := s.Secrets.Put(p.KeyRef, key); err != nil {
 					return &Refusal{Reason: ReasonFailed, Err: err}
 				}
 			case p.KeyRef != "":
-				_ = s.Secrets.Remove(p.KeyRef)
+				if p.owns(p.KeyRef) {
+					_ = s.Secrets.Remove(p.KeyRef)
+				}
 				p.KeyRef = ""
 			}
 		}
@@ -268,6 +278,9 @@ func (s *Service) Remove(id string) error {
 			return refuse(ReasonNotFound)
 		}
 		gone = body.Providers[i]
+		if gone.Origin != "" {
+			return refuse(ReasonManaged)
+		}
 		body.Providers = slices.Delete(body.Providers, i, i+1)
 		// The default account is gone: the one added first among the rest of its provider takes its place.
 		settleDefaults(body.Providers)
@@ -276,12 +289,10 @@ func (s *Service) Remove(id string) error {
 	if err != nil {
 		return err
 	}
-	if gone.KeyRef != "" {
-		_ = s.Secrets.Remove(gone.KeyRef)
-	}
-	for _, v := range gone.Env {
-		if v.Secret {
-			_ = s.Secrets.Remove(v.Ref)
+	// A secret that was only named (by an agent, or by the person) is the person's and stays in the safe.
+	for _, ref := range gone.secretRefs() {
+		if gone.owns(ref) {
+			_ = s.Secrets.Remove(ref)
 		}
 	}
 	s.changed("removed", &gone, nil)

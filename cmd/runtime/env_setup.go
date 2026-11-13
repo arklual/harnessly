@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/envsetup"
+	"github.com/ly-solutions/harnessly/internal/extproviders"
 	"github.com/ly-solutions/harnessly/internal/secrets"
 )
 
@@ -41,7 +43,7 @@ func envSetupRunners(d deps, observeFile, version string) []*envsetup.Runner {
 	sec := safeSecrets{safeFor(d)}
 	var out []*envsetup.Runner
 	for _, dir := range hubLinkDirs(d.DataDir, observeFile) {
-		out = append(out, &envsetup.Runner{LinkDir: dir, Home: d.Home, Secrets: sec, Apps: setupApps{reg: apps.Open(d.DataDir), link: dir, version: version}, Log: setupLog, Version: version,
+		out = append(out, &envsetup.Runner{LinkDir: dir, Home: d.Home, Secrets: sec, Apps: setupApps{reg: apps.Open(d.DataDir), link: dir, version: version}, Providers: setupProviders{extProvidersFor(d)}, Log: setupLog, Version: version,
 			OnUpdate: func() {
 				if err := askBasepkg(d.DataDir); err != nil {
 					setupLog("warn", "base package not asked", "error", err.Error())
@@ -65,6 +67,25 @@ func (f *runtimeGate) startEnvSetup(ctx context.Context) {
 		go r.Run(ctx)
 	}
 }
+
+// setupProviders is the registry of model providers as the machine's setup keeps the environment's ones in it.
+type setupProviders struct{ svc *extproviders.Service }
+
+func (s setupProviders) Apply(itemID, name string, source json.RawMessage) (bool, []string, error) {
+	src, err := extproviders.ParseManagedSource(source)
+	if err != nil {
+		return false, nil, errors.New(extProviderMessage(extproviders.ReasonOf(err)))
+	}
+	changed, err := s.svc.ApplyManaged(itemID, name, src)
+	if err != nil {
+		return false, nil, errors.New(extProviderMessage(extproviders.ReasonOf(err)))
+	}
+	return changed, src.SecretRefs(), nil
+}
+
+func (s setupProviders) Has(itemID string) bool { return s.svc.HasManaged(itemID) }
+
+func (s setupProviders) Prune(keep []string) ([]string, error) { return s.svc.PruneManaged(keep) }
 
 // setupApps is the app registry as the machine's setup installs the environment's apps into it.
 type setupApps struct {

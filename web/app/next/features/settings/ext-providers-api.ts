@@ -47,6 +47,8 @@ export interface IExtProvider {
   group: string;
   /** The account of its provider that is used where none is named. */
   isDefault: boolean;
+  /** It comes from the team's environment: shown, checked and chosen, but changed only in the hub. */
+  managed: boolean;
   /** The variables of a launch of Claude Code on it. */
   env: readonly IExtEnvVar[];
 }
@@ -111,6 +113,7 @@ const readProvider = (v: unknown): IExtProvider => {
     models: list(o.models, 'models', readModel),
     group: opt(o.group),
     isDefault: o.default === true,
+    managed: o.managed === true,
     // An older runtime keeps no variables and sends none.
     env: o.env === undefined || o.env === null ? [] : list(o.env, 'env', readEnvVar),
   };

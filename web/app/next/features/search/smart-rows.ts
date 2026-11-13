@@ -37,8 +37,11 @@ export const connScope = (id: string): string => `conn:${id}`;
 const ROWS_MAX = 5;
 
 /** The section of Settings a setting of the catalog is changed in. */
-export const sectionOfSetting = (key: string): SettingsSection =>
-  key.startsWith('background.') ? 'smart' : 'general';
+export const sectionOfSetting = (key: string): SettingsSection => {
+  if (key.startsWith('background.')) return 'smart';
+  if (key === 'providers') return 'accounts';
+  return 'general';
+};
 
 const widgetOf = (setting: ICatalogSetting): ISearchWidget | undefined => {
   if (setting.kind === SETTING_KIND.bool)

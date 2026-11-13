@@ -122,9 +122,14 @@ func (s *Service) applyEnv(provider string, have []EnvVar, in []EnvInput) ([]Env
 		ref := envRef(provider, name)
 		if value = strings.TrimSpace(value); value != "" {
 			puts = append(puts, put{ref, value})
-		} else if !slices.ContainsFunc(have, func(x EnvVar) bool { return x.Name == name && x.Secret }) || !s.Secrets.Has(ref) {
-			// Nothing typed and nothing kept: there is no value to launch with.
-			return nil, refuse(ReasonBadEnv)
+		} else {
+			// Nothing typed: the variable keeps the secret it has, its own or one that was only named.
+			k := slices.IndexFunc(have, func(x EnvVar) bool { return x.Name == name && x.Secret })
+			if k < 0 || !s.holds(have[k].Ref) {
+				// Nothing kept either: there is no value to launch with.
+				return nil, refuse(ReasonBadEnv)
+			}
+			ref = have[k].Ref
 		}
 		out = append(out, EnvVar{Name: name, Secret: true, Ref: ref})
 	}
@@ -135,7 +140,7 @@ func (s *Service) applyEnv(provider string, have []EnvVar, in []EnvInput) ([]Env
 		}
 	}
 	for _, old := range have {
-		if old.Secret && !slices.ContainsFunc(out, func(x EnvVar) bool { return x.Ref == old.Ref }) {
+		if old.Secret && strings.HasPrefix(old.Ref, "provider-"+provider+"-") && !slices.ContainsFunc(out, func(x EnvVar) bool { return x.Ref == old.Ref }) {
 			_ = s.Secrets.Remove(old.Ref)
 		}
 	}
@@ -146,7 +151,7 @@ func (s *Service) envView(env []EnvVar) []EnvView {
 	out := make([]EnvView, 0, len(env))
 	for _, v := range env {
 		if v.Secret {
-			out = append(out, EnvView{Name: v.Name, Secret: true, Set: s.Secrets.Has(v.Ref)})
+			out = append(out, EnvView{Name: v.Name, Secret: true, Set: s.holds(v.Ref)})
 			continue
 		}
 		out = append(out, EnvView{Name: v.Name, Value: v.Value, Set: true})

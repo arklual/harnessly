@@ -72,6 +72,8 @@
   "next.extProviders.account.placeholder": "Например, «Рабочий»",
   "next.extProviders.account.hint": "Под этим именем аккаунт виден везде, где выбирается модель. Можно не называть.",
   "next.extProviders.default": "по умолчанию",
+  "next.extProviders.managed": "из окружения",
+  "next.extProviders.managedHint": "Провайдер из окружения команды: {host}. Адрес, ключ и переменные запуска задаёт организация в хабе, здесь их не меняют.",
   "next.extProviders.makeDefault": "Сделать основным",
   "next.extProviders.another": "Ещё аккаунт",
   "next.extProviders.removeUsed": "На нём работают: {used}. Они вернутся к «как сейчас».",
