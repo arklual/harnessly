@@ -81,6 +81,47 @@ func CountRead(kind, from int) {
 	dataReads[kind][from].Add(1)
 }
 
+// Why a read went to the machine (HRN-1322): what stands between the data and the hub's store. The names are the
+// journal's of the machine's move, and three of the hub's own.
+const (
+	MissUnreported = "unreported" // the machine never named the object to the hub: an old runtime, or a move not started
+	MissPending    = "pending"    // named, not moved yet
+	MissFailed     = "failed"     // the move of it failed; the hub asks the machine to try again
+	MissSkipped    = "skipped"    // a person left it on the machine, or it is over a limit
+	MissForeign    = "foreign"    // moved, but the reader is not the person it is bound to
+	MissLost       = "lost"       // the journal says moved, the store does not have the bytes
+)
+
+var (
+	missReasons = []string{MissUnreported, MissPending, MissFailed, MissSkipped, MissForeign, MissLost}
+	dataMisses  [readKinds][6]atomic.Int64
+)
+
+// CountMiss counts a read that went to the machine by why; an unknown reason is ignored.
+func CountMiss(kind int, reason string) {
+	if kind < 0 || kind >= readKinds {
+		return
+	}
+	for i, r := range missReasons {
+		if r == reason {
+			dataMisses[kind][i].Add(1)
+		}
+	}
+}
+
+// Misses is how many reads of a kind went to the machine for a reason since the process started.
+func Misses(kind int, reason string) int64 {
+	if kind < 0 || kind >= readKinds {
+		return 0
+	}
+	for i, r := range missReasons {
+		if r == reason {
+			return dataMisses[kind][i].Load()
+		}
+	}
+	return 0
+}
+
 // Reads is how many reads of a kind were answered from a source since the process started.
 func Reads(kind, from int) int64 {
 	if kind < 0 || kind >= readKinds || from < 0 || from >= readSources {
@@ -241,6 +282,12 @@ func Write(out io.Writer, collectors ...Collector) error {
 		for c := range httpRequests[g] {
 			w.Counter("http_requests_total", "Requests answered, by the group of the route and the class of the status.",
 				float64(httpRequests[g][c].Load()), "route", routeNames[g], "class", classNames[c])
+		}
+	}
+	for k := range dataMisses {
+		for i, reason := range missReasons {
+			w.Counter("data_read_misses_total", "Reads of people's data that went to the machine, by its kind and by why the hub's store could not answer.",
+				float64(dataMisses[k][i].Load()), "kind", readKindNames[k], "reason", reason)
 		}
 	}
 	for k := range dataReads {

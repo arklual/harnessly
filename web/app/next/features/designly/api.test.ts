@@ -38,7 +38,9 @@ describe('storeBoardAtHref', () => {
     const href = storeBoardAtHref('m1', 'deck', 'Кто мы.dc.html', 7, false);
     const url = new URL(href, 'https://hub.example.org');
     expect(href.split('?')).toHaveLength(2);
-    expect(url.pathname.endsWith('/design/store/deck/f/%D0%9A%D1%82%D0%BE%20%D0%BC%D1%8B.dc.html')).toBe(true);
+    expect(url.pathname.endsWith('/design/store/deck/f/%D0%9A%D1%82%D0%BE%20%D0%BC%D1%8B.dc.html')).toBe(
+      true,
+    );
     expect(url.searchParams.get('machine')).toBe('m1');
     expect(url.searchParams.get('rev')).toBe('7');
     expect(url.searchParams.has('scene')).toBe(false);
