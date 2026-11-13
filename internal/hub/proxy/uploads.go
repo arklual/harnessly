@@ -3,6 +3,7 @@ package proxy
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -172,6 +173,15 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 				return
 			}
 		}
+		// HRN-1322: an upload the machine's move put into the store, with no ref of the person's yet (it was moved before
+		// the move bound uploads to their person): it is the machine's person's, so it is bound now and read from the hub.
+		if errors.Is(err, sql.ErrNoRows) && p.User.ID == m.CreatedBy {
+			if ref, ok := s.adoptMoved(ctx, u, m, p.User.ID, name); ok {
+				metrics.CountRead(metrics.ReadUpload, metrics.FromStore)
+				s.sendBlob(w, r, u, m, filestore.KindUploads, ref.Sha256, ref.Mime, ref.Name)
+				return
+			}
+		}
 		metrics.CountRead(metrics.ReadUpload, metrics.FromMachine)
 		// Not in the hub (yet): the machine's own copy, the way the page read it before.
 		target := s.cfg.BasePath + workspaceBase + "/api/v2/uploads/" + url.PathEscape(name) + "?machine=" + url.QueryEscape(m.ID)
@@ -217,6 +227,39 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 	default:
 		httpx.WriteError(w, r, httpx.ErrNotFound)
 	}
+}
+
+// adoptMoved binds an upload the machine's own move verified in the store (migration_objects) to the machine's person,
+// as the move does itself for the ones it reports now (migration.bindUpload). The journal keeps no type of the upload,
+// so the type is read off the bytes; false when the journal or the store has not got it.
+func (s *Service) adoptMoved(ctx context.Context, u Uploads, m store.Machine, owner, id string) (uploadRef, bool) {
+	var ref uploadRef
+	if err := s.db.QueryRow(ctx, `SELECT sha256, size FROM migration_objects
+		WHERE machine_id = ? AND kind = ? AND object = ? AND state = 'verified' ORDER BY changed_at DESC LIMIT 1`,
+		m.ID, filestore.KindUploads, id).Scan(&ref.Sha256, &ref.Size); err != nil || !filestore.ValidSha(ref.Sha256) {
+		return ref, false
+	}
+	rc, err := u.OpenBlob(ctx, m.SpaceID, filestore.KindUploads, ref.Sha256)
+	if err != nil {
+		return ref, false
+	}
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(rc, head)
+	rc.Close()
+	if kind, _, _ := mime.ParseMediaType(http.DetectContentType(head[:n])); inlineTypes[kind] {
+		ref.Mime = kind
+	}
+	now := store.Ms(s.now())
+	if _, err := s.db.Exec(ctx, `INSERT INTO upload_owners (machine_id, sha256, owner_id, created_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT (machine_id, sha256, owner_id) DO NOTHING`, m.ID, ref.Sha256, owner, now); err != nil {
+		return ref, false
+	}
+	if _, err := s.db.Exec(ctx, `INSERT INTO upload_refs (machine_id, upload_id, owner_id, sha256, mime, name, size, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (machine_id, upload_id, owner_id) DO NOTHING`,
+		m.ID, id, owner, ref.Sha256, ref.Mime, "", ref.Size, now); err != nil {
+		return ref, false
+	}
+	return ref, true
 }
 
 // ownsUpload tells whether the person put these bytes into the machine's space.

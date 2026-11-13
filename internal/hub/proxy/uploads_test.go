@@ -137,3 +137,37 @@ func TestWorkspaceReadsTheHandedOverFilesFromTheHub(t *testing.T) {
 		t.Errorf("read through another space: %s", r)
 	}
 }
+
+// HRN-1322: an upload the machine's own move verified in the store, with no ref of the person's (it was moved before the
+// move bound uploads to their person), is read from the hub by the machine's person, not sent to the machine.
+func TestWorkspaceReadsAMovedUploadWithoutARefFromTheHub(t *testing.T) {
+	w := setupWorkspace(t, fleetOn)
+	ctx := context.Background()
+	png := []byte("\x89PNG\r\n\x1a\n-a moved picture-")
+	sum := sha256.Sum256(png)
+	sha := hex.EncodeToString(sum[:])
+	m, _ := w.s.DB.S().MachineByID(ctx, w.home)
+	if err := w.s.Hub.Store.PutBlob(ctx, m.SpaceID, filestore.KindUploads, sha, bytes.NewReader(png)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.s.DB.S().Q().Exec(ctx, `INSERT INTO migration_objects (machine_id, migration, kind, object, sha256, size, state, changed_at)
+		VALUES (?, '0001-data-to-hub', 'uploads', 'up_MOVEDAAA', ?, ?, 'verified', 1)`, w.home, sha, len(png)); err != nil {
+		t.Fatal(err)
+	}
+	q := "?machine=" + w.home
+	base := "/agents/api/acme/uploads/"
+	// Somebody else of the space is not the machine's person: the machine answers them, as before.
+	member := w.s.SignIn("member@example.com")
+	w.owner.Join(m.SpaceID, member)
+	if r := member.Do("GET", base+"files/up_MOVEDAAA"+q, nil); r.Code == 200 {
+		t.Fatalf("a member reads the owner's moved upload: %s", r)
+	}
+	r := w.owner.Do("GET", base+"files/up_MOVEDAAA"+q, nil)
+	if r.Code != 200 || string(r.Body) != string(png) || r.Header.Get("Content-Type") != "image/png" || !strings.HasPrefix(r.Header.Get("Content-Disposition"), "inline") {
+		t.Fatalf("the moved upload from the hub: %s %v", r, r.Header)
+	}
+	// An upload the move has not verified still goes to the machine.
+	if r := w.owner.Do("GET", base+"files/up_NOTMOVED"+q, nil); r.Code != 307 {
+		t.Fatalf("an upload the hub has not got: %s", r)
+	}
+}
