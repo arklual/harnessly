@@ -383,6 +383,16 @@ type Config struct {
 	// EnvRecommended (HUB_ENV_RECOMMENDED, on by default) puts the platform's group «Рекомендованное» into every
 	// organization's environment (docs/hub/environment.md, «Recommended»); off leaves it out everywhere.
 	EnvRecommended bool
+	// EnvApps (HUB_ENV_APPS, on by default) puts the platform's apps «Доски» and «Документы» into every organization's
+	// environment while the hub has the address of their service (docs/hub/environment.md, «Built-in apps»); off
+	// leaves them out everywhere, and an organization puts them in with `app` items of its own.
+	EnvApps bool
+	// BoardsAppRepo, BoardsAppBranch, ArtifactsAppRepo and ArtifactsAppBranch (HUB_BOARDS_APP_REPO,
+	// HUB_BOARDS_APP_BRANCH, HUB_ARTIFACTS_APP_REPO, HUB_ARTIFACTS_APP_BRANCH) say where the machines take the two
+	// packages from: an https address of a repository with the folder harnessly-app, and a branch or a tag of it.
+	// Empty: the services' public repositories, branch main. A closed network names its mirrors here.
+	BoardsAppRepo, BoardsAppBranch       string
+	ArtifactsAppRepo, ArtifactsAppBranch string
 	// Machines holds the settings of the machine resources and access (machines.go).
 	Machines MachinesConfig
 	// Extensions holds the settings of the extension protocol (extensions.go).
@@ -912,6 +922,20 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 	case "off", "false", "0", "no":
 	default:
 		bad("HUB_ENV_RECOMMENDED must be on or off")
+	}
+	switch strings.ToLower(def("HUB_ENV_APPS", "on")) {
+	case "on", "true", "1", "yes":
+		c.EnvApps = true
+	case "off", "false", "0", "no":
+	default:
+		bad("HUB_ENV_APPS must be on or off")
+	}
+	c.BoardsAppRepo, c.BoardsAppBranch = strings.TrimSpace(get("HUB_BOARDS_APP_REPO")), strings.TrimSpace(get("HUB_BOARDS_APP_BRANCH"))
+	c.ArtifactsAppRepo, c.ArtifactsAppBranch = strings.TrimSpace(get("HUB_ARTIFACTS_APP_REPO")), strings.TrimSpace(get("HUB_ARTIFACTS_APP_BRANCH"))
+	for _, u := range []struct{ name, v string }{{"HUB_BOARDS_APP_REPO", c.BoardsAppRepo}, {"HUB_ARTIFACTS_APP_REPO", c.ArtifactsAppRepo}} {
+		if u.v != "" && !strings.HasPrefix(u.v, "https://") {
+			bad("%s must be an https address of a repository, got %q", u.name, u.v)
+		}
 	}
 	switch strings.ToLower(def("HUB_HISTORY", "on")) {
 	case "on", "true", "1", "yes":
