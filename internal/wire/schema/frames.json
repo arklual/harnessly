@@ -407,7 +407,7 @@
       }
     },
     "ProfileId": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"},
-    "ProfileVendor": {"enum": ["kimi", "glm", "grok", "gpt", "auto"]},
+    "ProfileVendor": {"enum": ["kimi", "glm", "grok", "gpt", "auto", "own"]},
     "ProfileTestReason": {"enum": ["no-key", "unauthorized", "forbidden", "rate-limited", "unreachable", "timeout", "rejected"]},
     "ProfileSwitchReason": {"enum": ["no-login", "download", "start"]},
     "ProfileOffer": {

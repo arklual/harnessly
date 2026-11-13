@@ -23,7 +23,13 @@ import {
   type LimitsView,
 } from '@/next/features/limits/model';
 import ContinueSheet from '@/next/features/chat/continue-sheet';
-import AccountsSection, { type IAgentCredentials } from '@/next/features/settings/accounts-section';
+import AccountsSection, {
+  AgentConnection,
+  VendorKeys,
+  gptOf,
+  type IAgentCredentials,
+  type VendorCards,
+} from '@/next/features/settings/accounts-section';
 import type { LoginState } from '@/next/features/accounts/model';
 import { pinLocale } from '@/next/i18n';
 import type { AgentSettings, MachineAgent, Provider } from '@/next/protocol/v2';
@@ -264,7 +270,6 @@ const later = <T,>(value: T, ms = 600) => new Promise<T>((resolve) => setTimeout
 
 const SettingsScene = ({ state, check, login }: { state?: string; check?: string; login?: string }) => {
   const [states, setStates] = useState(() => startStates(state));
-  const [open, setOpen] = useState<string | null>(state === 'empty' ? 'claude' : 'kimi');
   const [loginState, setLoginState] = useState<LoginState>(LOGINS[login ?? 'idle'] ?? LOGINS.idle);
   const [codexKey, setCodexKey] = useState({ configured: login === 'key', tail: null });
   const change = (id: PresetId, patch: Partial<IPresetState>) =>
@@ -298,6 +303,29 @@ const SettingsScene = ({ state, check, login }: { state?: string; check?: string
       return null;
     },
   });
+  const vendors: Extract<VendorCards, { k: 'ready' }> = {
+    k: 'ready',
+    presets: states,
+    onSave: async (id, key) => {
+      await later(null, 500);
+      change(id, { key: { configured: true, tail: tailOf(key) } });
+      return null;
+    },
+    onRemove: async (id) => {
+      await later(null, 400);
+      change(id, { key: { configured: false, tail: null } });
+      return null;
+    },
+    onTest: async () => later(result(), 900),
+    // ?gpt=fail: the proxy does not start.
+    onSwitch: async (id, on) => {
+      await later(null, 1400);
+      if (on && new URLSearchParams(window.location.search).get('gpt') === 'fail')
+        return 'Прокси не запустился';
+      change(id, { switch: { on } });
+      return null;
+    },
+  };
   return (
     <div className="hx-root hx-providers-set">
       <div className="hx-set__page-in">
@@ -307,10 +335,6 @@ const SettingsScene = ({ state, check, login }: { state?: string; check?: string
             { provider: 'claude', k: 'ready', settings: settingsOf('claude', login === 'connected') },
             { provider: 'codex', k: 'ready', settings: settingsOf('codex', login === 'connected') },
           ]}
-          credentials={{
-            claude: credentials({ configured: false, tail: null }),
-            codex: credentials(codexKey),
-          }}
           speech={{
             k: 'ready',
             keys: {
@@ -321,35 +345,23 @@ const SettingsScene = ({ state, check, login }: { state?: string; check?: string
             onSave: async () => null,
             onRemove: async () => null,
           }}
-          vendors={{
-            k: 'ready',
-            presets: states,
-            onSave: async (id, key) => {
-              await later(null, 500);
-              change(id, { key: { configured: true, tail: tailOf(key) } });
-              return null;
-            },
-            onRemove: async (id) => {
-              await later(null, 400);
-              change(id, { key: { configured: false, tail: null } });
-              return null;
-            },
-            onTest: async () => later(result(), 900),
-            // ?gpt=fail: the proxy does not start.
-            onSwitch: async (id, on) => {
-              await later(null, 1400);
-              if (on && new URLSearchParams(window.location.search).get('gpt') === 'fail')
-                return 'Прокси не запустился';
-              change(id, { switch: { on } });
-              return null;
-            },
-          }}
-          open={open}
-          busy={new Set()}
-          onToggle={(card) => setOpen((now) => (now === card ? null : card))}
-          onBaseUrl={async () => true}
-          onRetry={() => undefined}
+          onOpen={() => undefined}
         />
+        <AgentConnection
+          settings={settingsOf('claude', login === 'connected')}
+          credentials={credentials({ configured: false, tail: null })}
+          busy={false}
+          gpt={null}
+          onBaseUrl={async () => true}
+        />
+        <AgentConnection
+          settings={settingsOf('codex', login === 'connected')}
+          credentials={credentials(codexKey)}
+          busy={false}
+          gpt={gptOf(vendors)}
+          onBaseUrl={async () => true}
+        />
+        <VendorKeys vendors={vendors} />
       </div>
     </div>
   );

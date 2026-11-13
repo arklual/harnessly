@@ -29,7 +29,13 @@ import type { MachineId } from '@/next/protocol/v2';
 type TLoad =
   | { k: 'loading' }
   | { k: 'failed'; text: string }
-  | { k: 'ready'; providers: readonly IExtProvider[]; presets: readonly IExtPreset[] };
+  | {
+      k: 'ready';
+      providers: readonly IExtProvider[];
+      presets: readonly IExtPreset[];
+      accounts: boolean;
+      launch: boolean;
+    };
 
 /** What each provider does: the titles of the features given to it. null: the machine did not say. */
 const useUsage = (machine: MachineId, stamp: number): Readonly<Record<string, readonly string[]>> | null => {
@@ -131,10 +137,27 @@ export const ExtProvidersPage = ({ machine }: { machine: MachineId }) => {
     return null;
   };
 
+  /** The list as the machine has it now: a default that moved changes more accounts than the one that was touched. */
+  const reread = () => setAttempt((n) => n + 1);
   const onRemove = async (id: string): Promise<string | null> => {
     const refused = refusalOf(await removeExtProvider(machine, id));
     if (refused !== null) return refused;
     change((list) => list.filter((p) => p.id !== id));
+    reread();
+    return null;
+  };
+  const onDefault = async (id: string): Promise<string | null> => {
+    const res = await patchExtProvider(machine, id, { default: true });
+    const refused = refusalOf(res);
+    if (refused !== null || !('ok' in res) || isRefused(res.value))
+      return refused ?? t('next.settings.failed');
+    const made = res.value;
+    change((list) =>
+      list.map((p) => {
+        if (p.id === made.id) return made;
+        return p.group === made.group ? { ...p, isDefault: false } : p;
+      }),
+    );
     return null;
   };
 
@@ -180,6 +203,7 @@ export const ExtProvidersPage = ({ machine }: { machine: MachineId }) => {
       onAdd={onAdd}
       onSave={onSave}
       onRemove={onRemove}
+      onDefault={onDefault}
       onCheck={onCheck}
       onRefresh={onRefresh}
     />
