@@ -401,12 +401,16 @@ export interface ISmartNoticeHostProps {
   /** Opens a machine's card with its figures. */
   onOpenMachine: (id: MachineId) => void;
   onOpenSettings: () => void;
-  /** An app or a design takes the whole window (Sinopia, a video with its player): no plate floats over it; what
-   *  comes waits in the notification centre, the bell's dot says it. */
+  /** An app or a design takes the whole window (Sinopia, a video with its player), or the phone's side menu is
+   *  open: no plate floats over it; what comes waits in the notification centre, the bell's dot says it. */
   quiet?: boolean;
 }
 
 const NO_ITEMS: readonly ISmartItem[] = [];
+
+/** No plate floats while an app has the whole window, or while the phone's side menu is open: the plate would lie
+ *  over the menu. What comes waits in the notification centre. */
+export const noticeQuiet = (fullWindow: boolean, phoneMenuOpen: boolean): boolean => fullWindow || phoneMenuOpen;
 
 const SmartNoticeHost = ({
   person,
