@@ -79,6 +79,10 @@ var vendors = map[string]Vendor{
 	// The Moonshot platform is paid by the token: its documented balance, no windows.
 	"kimi": {Source: SourceMoonshot, URL: "https://api.moonshot.ai/v1/users/me/balance", Auth: bearer, Parse: moonshotUSD},
 	// The providers of the registry by API whose vendor documents a balance for the key itself.
+	// The same vendors as accounts of the registry: each key asks for itself.
+	"api:kimi-code":  {Source: SourceKimiUsages, URL: "https://api.kimi.com/coding/v1/usages", Auth: bearer, Parse: ParseKimiUsage, Host: "api.kimi.com"},
+	"api:kimi":       {Source: SourceMoonshot, URL: "https://api.moonshot.ai/v1/users/me/balance", Auth: bearer, Parse: moonshotUSD, Host: "api.moonshot.ai"},
+	"api:glm":        {Source: SourceZaiQuota, URL: "https://api.z.ai/api/monitor/usage/quota/limit", Auth: rawKey, Parse: ParseZaiQuota, Refused: zaiRefused, Host: "api.z.ai"},
 	"api:deepseek":   {Source: SourceDeepSeek, URL: "https://api.deepseek.com/user/balance", Auth: bearer, Parse: ParseDeepSeekBalance, Host: "api.deepseek.com"},
 	"api:openrouter": {Source: SourceOpenRouter, URL: "https://openrouter.ai/api/v1/credits", Auth: bearer, Parse: ParseOpenRouterCredits, Host: "openrouter.ai"},
 }

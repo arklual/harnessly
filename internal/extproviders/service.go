@@ -107,6 +107,12 @@ func (s *Service) Create(in Input) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
+	if len(in.Models) == 0 {
+		// The template knows the models of a vendor whose address lists none.
+		if k := slices.IndexFunc(presets, func(p Preset) bool { return p.ID == in.Preset }); k >= 0 {
+			in.Models = slices.Clone(presets[k].Models)
+		}
+	}
 	models, err := cleanModels(in.Models)
 	if err != nil {
 		return View{}, err
