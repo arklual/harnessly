@@ -70,6 +70,16 @@ export interface ISmartItem {
   summary?: string | null;
   /** Who asks through the open slot (an app or an agent): the label over the card. */
   source?: ISlotSource | null;
+  /** A machine's item: which machine, what runs short and the programs it says wait (a stall). */
+  machine?: ISmartMachine;
+  /** Work is about to fail: the card may open by itself for a few seconds (features/notifications/auto-open.ts). */
+  urgent?: boolean;
+}
+
+export interface ISmartMachine {
+  id: string;
+  metric: 'disk' | 'mem' | 'cpu' | 'io';
+  waiting: readonly string[];
 }
 
 /** What the open card shows for its main item, read by the binding. */
