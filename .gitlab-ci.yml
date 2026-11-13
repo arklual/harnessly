@@ -635,9 +635,10 @@ vault-compat:
 # The native app (native/, Rust + Tauri 2, HRN-1282): its tests on Linux with WebKitGTK. Only for a change of it; the
 # installers for macOS, Windows and Linux are built by the public GitHub workflow native.yml (no macOS runner here).
 native-test:
+  extends: .hl-job
   stage: verify
   image: docker.io/rust:1.98-bookworm
-  interruptible: true
+  timeout: 30m # a cold build of the Tauri tree takes 5-8 min
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes: [native/**/*, .gitlab-ci.yml]
