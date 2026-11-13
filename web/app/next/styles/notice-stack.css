@@ -227,6 +227,12 @@
   visibility: hidden;
   animation: none;
 }
+/* Landed: the flight was its entrance, so it shows as it is; playing its own again would blink it. */
+.hx-ns__card[data-landed],
+.hx-ns__face[data-landed],
+.hx-ns__pile[data-calm] {
+  animation: none;
+}
 /* Folding back: the cards rise into the stack and fade, the lower ones first. */
 .hx-ns__list[data-folding] .hx-ns__card,
 .hx-ns__list[data-folding] .hx-ns__gname {
@@ -236,6 +242,11 @@
 .hx-ns__card[data-leaving] {
   pointer-events: none;
   animation: hx-ns-out 220ms var(--hx-ease-out) forwards;
+}
+/* Taken off by the person and flown already: gone until the stack lets it go, never flown again. */
+.hx-ns__card[data-leaving='flown'] {
+  visibility: hidden;
+  animation: none;
 }
 @keyframes hx-ns-in {
   from {

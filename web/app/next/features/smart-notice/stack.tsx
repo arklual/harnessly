@@ -11,7 +11,7 @@ import { formatAgo } from '@/next/i18n/format';
 import Icon from '@/next/ui/icon';
 import { PRESENCE, usePresentFlag } from '@/next/ui/presence';
 import { LEAVE_MS, useFlip, useSwipe } from '@/next/features/notifications/motion';
-import type { IDrop } from '@/next/stores/smart-drops';
+import { useDropArriving, type IDrop } from '@/next/stores/smart-drops';
 import { snap } from './fly';
 import { Chip, SMART_KIND } from './smart-notice';
 
@@ -47,8 +47,12 @@ interface IShown {
   gone: boolean;
 }
 
-/** The drops with the ones that just went kept for their flight off; the same list while nothing changed. */
-const useLeaving = (drops: readonly IDrop[]): readonly IShown[] => {
+const NO_KEYS: ReadonlySet<string> = new Set();
+
+/** The drops with the ones that just went kept for their flight off; the same list while nothing changed. Each stays
+ *  for its own flight, not cut short by another's. One the person took off (a swipe, «Убрать») has flown already when
+ *  it goes: it is not kept, nor flown a second time. */
+const useLeaving = (drops: readonly IDrop[], flown: ReadonlySet<string>): readonly IShown[] => {
   const [shown, setShown] = useState<readonly IShown[]>(() => drops.map((drop) => ({ drop, gone: false })));
   const [was, setWas] = useState(drops);
   if (was !== drops) {
@@ -57,16 +61,34 @@ const useLeaving = (drops: readonly IDrop[]): readonly IShown[] => {
     const next: IShown[] = drops.map((drop) => ({ drop, gone: false }));
     // A card that went stays where it stood, so its flight starts from its place.
     shown.forEach((s, i) => {
-      if (!keys.has(s.drop.item.key)) next.splice(Math.min(i, next.length), 0, { drop: s.drop, gone: true });
+      const key = s.drop.item.key;
+      if (keys.has(key) || flown.has(key)) return;
+      next.splice(Math.min(i, next.length), 0, s.gone ? s : { drop: s.drop, gone: true });
     });
     setShown(next);
   }
-  const anyGone = shown.some((s) => s.gone);
+  const goneKeys = shown
+    .filter((s) => s.gone)
+    .map((s) => s.drop.item.key)
+    .join('\n');
+  const since = useRef(new Map<string, number>());
   useEffect(() => {
-    if (!anyGone) return;
-    const timer = window.setTimeout(() => setShown((all) => all.filter((s) => !s.gone)), LEAVE_MS);
+    const keys = goneKeys === '' ? [] : goneKeys.split('\n');
+    const at = since.current;
+    const now = Date.now();
+    for (const key of keys) if (!at.has(key)) at.set(key, now);
+    for (const key of [...at.keys()]) if (!keys.includes(key)) at.delete(key);
+    if (keys.length === 0) return;
+    const first = Math.min(...keys.map((key) => at.get(key) ?? now));
+    const timer = window.setTimeout(
+      () => {
+        const end = Date.now();
+        setShown((all) => all.filter((s) => !s.gone || end - (at.get(s.drop.item.key) ?? 0) < LEAVE_MS));
+      },
+      Math.max(0, first + LEAVE_MS - now),
+    );
     return () => window.clearTimeout(timer);
-  }, [anyGone]);
+  }, [goneKeys]);
   return shown;
 };
 
@@ -76,23 +98,47 @@ interface ICardProps {
   now: number;
   open: boolean;
   gone: boolean;
+  /** Taken off by the person and flown: drawn gone until the stack lets it go. */
+  flown: boolean;
   index: number;
   onToggle: (key: string) => void;
   onBack: TStackBack;
   onOpenChat?: (chatId: string) => void;
-  onDismiss: (keys: readonly string[]) => void;
+  /** Its flight off is over (a swipe, «Убрать»): it goes from the stack at once. */
+  onFlown: (key: string) => void;
   renderAnswer?: INoticeStackProps['renderAnswer'];
 }
 
+/** A drop the notice flies into: hidden until the flight lands, then shown as it is, without an entrance of its own. */
+const useArrival = (key: string): { arriving: boolean; landed: boolean } => {
+  const arriving = useDropArriving(key);
+  const [came, setCame] = useState<string | null>(arriving ? key : null);
+  if (arriving && came !== key) setCame(key);
+  return { arriving, landed: !arriving && came === key };
+};
+
 const Card = memo(
-  ({ drop, now, open, gone, index, onToggle, onBack, onOpenChat, onDismiss, renderAnswer }: ICardProps) => {
+  ({
+    drop,
+    now,
+    open,
+    gone,
+    flown,
+    index,
+    onToggle,
+    onBack,
+    onOpenChat,
+    onFlown,
+    renderAnswer,
+  }: ICardProps) => {
     const el = useRef<HTMLLIElement | null>(null);
     const [leaving, setLeaving] = useState(false);
     const more = usePresentFlag(open, DETAIL_MS);
     const { item, what } = drop;
     const key = item.key;
-    const away = useCallback(() => onDismiss([key]), [onDismiss, key]);
-    useSwipe(el, !leaving && !gone, away);
+    const arrival = useArrival(key);
+    const away = useCallback(() => onFlown(key), [onFlown, key]);
+    useSwipe(el, !leaving && !gone && !flown, away);
     useEffect(() => {
       if (!leaving) return;
       const timer = window.setTimeout(away, LEAVE_MS);
@@ -110,7 +156,9 @@ const Card = memo(
         data-drop-key={key}
         data-kind={item.kind}
         data-open={open || undefined}
-        data-leaving={leaving || gone || undefined}
+        data-leaving={flown ? 'flown' : leaving || gone || undefined}
+        data-arriving={arrival.arriving || undefined}
+        data-landed={arrival.landed || undefined}
         data-i={Math.min(index, STAGGER_STEPS)}
       >
         <div className="hx-ns__line">
@@ -191,20 +239,44 @@ const NoticeStack = ({
   onDismiss,
   renderAnswer,
 }: INoticeStackProps) => {
-  const shown = useLeaving(drops);
+  // Taken off by the person: flown already, so it is drawn gone at once, then leaves the list without a second flight.
+  const [flown, setFlown] = useState<ReadonlySet<string>>(NO_KEYS);
+  const shown = useLeaving(drops, flown);
   const [expanded, setExpanded] = useState(false);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const list = useRef<HTMLUListElement | null>(null);
   const live = shown.filter((s) => !s.gone);
   const pile = live.length > 1;
-  // One card has no stack to fold into; the list folds back with its own animation before the stack shows.
-  const spread = usePresentFlag(expanded || !pile, FOLD_MS);
-  const folding = spread.mounted && spread.state === PRESENCE.closing;
-  useFlip(list, spread.mounted);
+  // The list folds back with its own animation only when the person folds it. One card has no stack to fold into,
+  // and a second one coming makes the stack at once: the card does not fold away first.
+  const byHand = usePresentFlag(expanded, FOLD_MS);
+  const spread = !pile || byHand.mounted;
+  const folding = pile && byHand.mounted && byHand.state === PRESENCE.closing;
+  // The stack that took the place of a lone card stands there already: no fade in.
+  const [was, setWas] = useState({ spread, pile, calm: false });
+  if (was.spread !== spread || was.pile !== pile)
+    setWas({ spread, pile, calm: spread ? false : !was.pile || was.calm });
+  useFlip(list, spread);
   // A stack of one left folds by itself, so the next one that comes starts folded.
   if (expanded && live.length <= 1) setExpanded(false);
   const minute = Math.floor(now / MINUTE_MS) * MINUTE_MS;
   const toggle = useCallback((key: string) => setOpenKey((was) => (was === key ? null : key)), []);
+  const onFlown = useCallback((key: string) => setFlown((was) => new Set(was).add(key)), []);
+  // Told once the card is drawn gone, so the list that comes back without it never shows it again.
+  const flownOut = [...flown].filter((key) => drops.some((d) => d.item.key === key)).join('\n');
+  useEffect(() => {
+    if (flownOut !== '') onDismiss(flownOut.split('\n'));
+  }, [flownOut, onDismiss]);
+  // What is not there any more need not be remembered as flown.
+  const [flownFor, setFlownFor] = useState(drops);
+  if (flownFor !== drops) {
+    setFlownFor(drops);
+    const keys = new Set(drops.map((d) => d.item.key));
+    if ([...flown].some((key) => !keys.has(key)))
+      setFlown(new Set([...flown].filter((key) => keys.has(key))));
+  }
+  const topKey = live[0]?.drop.item.key ?? '';
+  const topArrival = useArrival(topKey);
   if (shown.length === 0) return null;
 
   const top = live[0] ?? shown[0];
@@ -229,11 +301,12 @@ const NoticeStack = ({
               now={tick(s.drop)}
               open={openKey === s.drop.item.key && !s.gone}
               gone={s.gone}
+              flown={flown.has(s.drop.item.key)}
               index={index++}
               onToggle={toggle}
               onBack={onBack}
               onOpenChat={onOpenChat}
-              onDismiss={onDismiss}
+              onFlown={onFlown}
               renderAnswer={renderAnswer}
             />
           ))}
@@ -243,7 +316,7 @@ const NoticeStack = ({
   });
 
   return (
-    <section className="hx-ns" data-state={spread.mounted ? 'spread' : 'folded'} aria-label={label}>
+    <section className="hx-ns" data-state={spread ? 'spread' : 'folded'} aria-label={label}>
       <div className="hx-ns__head">
         <span className="hx-ns__label">{label}</span>
         {live.length > 1 && <span className="hx-ns__count">{live.length}</span>}
@@ -264,7 +337,7 @@ const NoticeStack = ({
           )}
         </span>
       </div>
-      {spread.mounted ? (
+      {spread ? (
         <ul ref={list} className="hx-ns__list" data-folding={folding || undefined}>
           {cards}
         </ul>
@@ -272,10 +345,16 @@ const NoticeStack = ({
         <button
           type="button"
           className="hx-ns__pile"
+          data-calm={was.calm || undefined}
           aria-label={t('next.smart.stack.expand', { n: live.length })}
           onClick={() => setExpanded(true)}
         >
-          <span className="hx-ns__face" data-drop-key={top.drop.item.key}>
+          <span
+            className="hx-ns__face"
+            data-drop-key={top.drop.item.key}
+            data-arriving={(topArrival.arriving && top.drop.item.key === topKey) || undefined}
+            data-landed={(topArrival.landed && top.drop.item.key === topKey) || undefined}
+          >
             <Chip item={top.drop.item} now={tick(top.drop)} sent={false} />
             <span className="hx-ns__lines">
               <span className="hx-ns__t1">

@@ -119,7 +119,8 @@ export interface ISmartNoticeProps {
   open: boolean;
   /** The plate's place; the middle of the bottom edge stands at `anchor` (the field of the chat) when there is one. */
   place: TNoticePlace;
-  anchor: { x: number; bottom: number } | null;
+  /** `width`: the field's, so the plate stays within the chat's column and never spills over the pane beside it. */
+  anchor: { x: number; bottom: number; width?: number } | null;
   /** Something opened from the field (the model's picker, the «+» menu) rises where the plate stands over it. */
   covered?: boolean;
   now: number;
@@ -815,9 +816,12 @@ const SmartNotice = ({
     if (anchor) {
       el.style.setProperty('--sn-x', `${anchor.x}px`);
       el.style.setProperty('--sn-bottom', `${anchor.bottom}px`);
+      if (anchor.width) el.style.setProperty('--sn-col', `${anchor.width}px`);
+      else el.style.removeProperty('--sn-col');
     } else {
       el.style.removeProperty('--sn-x');
       el.style.removeProperty('--sn-bottom');
+      el.style.removeProperty('--sn-col');
     }
   }, [anchor, showing]);
 

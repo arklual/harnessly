@@ -49,7 +49,14 @@ import { openGates, useGates } from '@/next/stores/conversation';
 import { useConversationList } from '@/next/stores/conversations';
 import { addHistory, setHistoryPerson } from '@/next/stores/notice-history';
 import { SAMPLE_CHAT, setNotify, useNotify, type INotice } from '@/next/stores/notices';
-import { setDrops, takeDropBack, useDropBack, type IDrop } from '@/next/stores/smart-drops';
+import {
+  landDrop,
+  markArriving,
+  setDrops,
+  takeDropBack,
+  useDropBack,
+  type IDrop,
+} from '@/next/stores/smart-drops';
 import { fly, snap } from '@/next/features/smart-notice/fly';
 import { KIND_RANK, useFront, useNewsClock } from '@/next/features/smart-notice/flow';
 import {
@@ -86,6 +93,15 @@ const TICK_MS = 1000;
 /** The order on the stack: what waits now first (a code by its deadline), then what waits for an answer (the longest
  *  waiting first), then what broke, then what is ready (the newest first). */
 const RANK = KIND_RANK;
+
+/** One chat, one card: news of a chat that waits for an answer now (its turn ended, then it asked) is stale, and
+ *  behind the question it would only stand as a grey plate under what reads as a single notice. */
+export const onePerChat = (items: readonly ISmartItem[]): readonly ISmartItem[] => {
+  const waiting = new Set(items.filter((i) => WAITS.has(i.kind) && i.chatId !== null).map((i) => i.chatId));
+  if (waiting.size === 0) return items;
+  const kept = items.filter((i) => WAITS.has(i.kind) || i.chatId === null || !waiting.has(i.chatId));
+  return kept.length === items.length ? items : kept;
+};
 
 export const orderItems = (items: readonly ISmartItem[]): ISmartItem[] =>
   [...items].sort((a, b) => {
@@ -327,9 +343,15 @@ const useTick = (on: boolean): number => {
 
 const FIELD = '.hx-composer';
 
+interface IFieldAnchor {
+  x: number;
+  bottom: number;
+  width: number;
+}
+
 /** The middle of the chat's field on screen and how far its top is from the window's bottom; null without a field. */
-const useFieldAnchor = (on: boolean, key: string): { x: number; bottom: number } | null => {
-  const [anchor, setAnchor] = useState<{ x: number; bottom: number } | null>(null);
+const useFieldAnchor = (on: boolean, key: string): IFieldAnchor | null => {
+  const [anchor, setAnchor] = useState<IFieldAnchor | null>(null);
   useLayoutEffect(() => {
     if (!on) return;
     const measure = () => {
@@ -340,9 +362,12 @@ const useFieldAnchor = (on: boolean, key: string): { x: number; bottom: number }
           ? {
               x: Math.round(box.left + box.width / 2),
               bottom: Math.round(window.innerHeight - box.top + OVER_FIELD_PX),
+              width: Math.round(box.width),
             }
           : null;
-      setAnchor((was) => (was?.x === next?.x && was?.bottom === next?.bottom ? was : next));
+      setAnchor((was) =>
+        was?.x === next?.x && was?.bottom === next?.bottom && was?.width === next?.width ? was : next,
+      );
     };
     const first = requestAnimationFrame(measure);
     // The field grows with its text and moves with the panes: a cheap look every half second keeps up with all of it.
@@ -376,7 +401,12 @@ export interface ISmartNoticeHostProps {
   /** Opens a machine's card with its figures. */
   onOpenMachine: (id: MachineId) => void;
   onOpenSettings: () => void;
+  /** An app or a design takes the whole window (Sinopia, a video with its player): no plate floats over it; what
+   *  comes waits in the notification centre, the bell's dot says it. */
+  quiet?: boolean;
 }
+
+const NO_ITEMS: readonly ISmartItem[] = [];
 
 const SmartNoticeHost = ({
   person,
@@ -388,6 +418,7 @@ const SmartNoticeHost = ({
   onOpenCenter,
   onOpenMachine,
   onOpenSettings,
+  quiet = false,
 }: ISmartNoticeHostProps) => {
   setHistoryPerson(person);
   const settings = useNotify();
@@ -417,12 +448,14 @@ const SmartNoticeHost = ({
   const all = useMemo(
     () =>
       settings.cards
-        ? orderItems([
-            ...itemsOfCodes(codes.asks, codes.skew),
-            ...(settings.machine ? itemsOfMachines(machineNotices) : []),
-            ...itemsOfSlot(slot.notices),
-            ...itemsOfNotices(notices, byId, live),
-          ])
+        ? orderItems(
+            onePerChat([
+              ...itemsOfCodes(codes.asks, codes.skew),
+              ...(settings.machine ? itemsOfMachines(machineNotices) : []),
+              ...itemsOfSlot(slot.notices),
+              ...itemsOfNotices(notices, byId, live),
+            ]),
+          )
         : [],
     [
       settings.cards,
@@ -590,7 +623,9 @@ const SmartNoticeHost = ({
     setLastDetail({ key: main.key, detail });
 
   const covered = useFieldCovered();
-  const anchor = useFieldAnchor(settings.place === 'bottom-center' && items.length > 0, currentId ?? '');
+  const onPlate = quiet ? NO_ITEMS : items;
+  if (quiet && open) setOpen(false);
+  const anchor = useFieldAnchor(settings.place === 'bottom-center' && onPlate.length > 0, currentId ?? '');
 
   const remember = useCallback(
     (item: ISmartItem, text: string, icon: string) =>
@@ -726,21 +761,23 @@ const SmartNoticeHost = ({
   const onHide = (item: ISmartItem, from: DOMRect | null) => {
     // What it shows now, before it goes: the flight carries it into the drop.
     const view = from ? snap(document.querySelector('.hx-sn .hx-sn__body:not([data-ghost])')) : null;
+    // News put away is gone; what waits goes into its drop, flowing there when it was put away by hand. The drop is
+    // drawn hidden from its first frame until the flight lands: it never shows, hides and shows again.
+    const flies = from !== null && WAITS.has(item.kind);
+    if (flies) markArriving(item.key);
     setHidden((was) => new Set(was).add(item.key));
-    // News put away is gone; what waits goes into its drop, flowing there when it was put away by hand.
-    if (!from || !WAITS.has(item.kind)) return;
+    if (!flies) return;
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         const drop = document.querySelector<HTMLElement>(`[data-drop-key="${CSS.escape(item.key)}"]`);
-        if (!drop) return;
-        const to = snap(drop);
-        drop.dataset.arriving = '';
+        if (!drop) {
+          landDrop(item.key);
+          return;
+        }
         void fly(
           { rect: from, radius: 24, view },
-          { rect: drop.getBoundingClientRect(), radius: 22, view: to },
-        ).then(() => {
-          delete drop.dataset.arriving;
-        });
+          { rect: drop.getBoundingClientRect(), radius: 22, view: snap(drop) },
+        ).finally(() => landDrop(item.key));
       }),
     );
   };
@@ -780,7 +817,7 @@ const SmartNoticeHost = ({
 
   useKeys(KEY_SCOPE.global, {
     'global.notice': () => {
-      if (items.length === 0) {
+      if (onPlate.length === 0) {
         onOpenCenter();
         return;
       }
@@ -796,10 +833,10 @@ const SmartNoticeHost = ({
 
   return (
     <SmartNotice
-      items={items}
+      items={onPlate}
       mainKey={main?.key ?? null}
       detail={detail}
-      open={open && items.length > 0}
+      open={open && onPlate.length > 0}
       place={settings.place}
       anchor={anchor}
       covered={covered}

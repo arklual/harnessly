@@ -985,6 +985,7 @@ const Shell = ({ owner }: IShellProps) => {
         onOpenChat={openChat}
         onOpenMachine={() => setMachineReveal((n) => n + 1)}
         onOpenSettings={() => openScreen({ kind: ROUTE.settings, section: 'notifications' })}
+        quiet={railModeOf(route) === RAIL_MODE.full}
         onOpenCenter={() => {
           // The bell over the chat, or the one of the side menu when no chat is open.
           const header = document.querySelector<HTMLElement>('.hx-header__bell');
