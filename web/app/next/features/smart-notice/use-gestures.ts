@@ -112,22 +112,28 @@ interface ILatest {
   onStep: (dir: 1 | -1) => void;
 }
 
+/** The shape that moves: the shift is written on it, in properties that do not inherit (styles/smart-notice.css), so
+ *  a move restyles that one element and not everything the plate holds (HRN-1315). */
+const shapeOf = (el: HTMLElement): HTMLElement => el.querySelector<HTMLElement>('.hx-sn__shape') ?? el;
+
 const showShift = (el: HTMLElement | null, now: ILatest, dx: number, dy: number, axis: 'x' | 'y' | null) => {
   if (!el) return;
   const away = now.edge === 'bottom' ? -dy : dy;
   // Sideways it goes one to one; up and down freely through a stack, otherwise only towards what it can become.
   const free = now.stacked && !now.open ? true : now.open ? away < 0 : true;
   const y = axis === 'y' ? rubber(dy, free) : 0;
-  el.dataset.drag = '';
-  el.style.setProperty('--sn-dx', `${axis === 'x' ? dx : 0}px`);
-  el.style.setProperty('--sn-dy', `${y}px`);
+  if (el.dataset.drag === undefined) el.dataset.drag = '';
+  const shape = shapeOf(el);
+  shape.style.setProperty('--sn-dx', `${axis === 'x' ? dx : 0}px`);
+  shape.style.setProperty('--sn-dy', `${y}px`);
 };
 
 export const clearShift = (el: HTMLElement | null) => {
   if (!el) return;
   delete el.dataset.drag;
-  el.style.removeProperty('--sn-dx');
-  el.style.removeProperty('--sn-dy');
+  const shape = shapeOf(el);
+  shape.style.removeProperty('--sn-dx');
+  shape.style.removeProperty('--sn-dy');
 };
 
 /** How long a plate brought forward by a throw waits for the page to make it the front before it settles anyway. */
@@ -174,7 +180,7 @@ const finishGesture = (
     const ms = flingMs(to - end.dx, end.vx);
     delete el.dataset.drag;
     el.style.setProperty('--sn-fling-ms', `${ms}ms`);
-    el.style.setProperty('--sn-dx', `${to}px`);
+    shapeOf(el).style.setProperty('--sn-dx', `${to}px`);
     el.dataset.fling = '';
     const stacked = now.stacked;
     // The plate behind comes forward with the throw, its line already on it (styles/smart-notice.css), so the next one
