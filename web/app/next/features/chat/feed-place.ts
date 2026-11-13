@@ -15,7 +15,7 @@ export const MAX_PLACES = 200;
 
 let places: Map<string, TFeedPlace> | null = null;
 
-const isPlace = (raw: unknown): raw is TFeedPlace => {
+export const isPlace = (raw: unknown): raw is TFeedPlace => {
   if (typeof raw !== 'object' || raw === null) return false;
   const p = raw as Record<string, unknown>;
   if (p.k === PLACE.bottom) return true;

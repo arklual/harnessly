@@ -187,5 +187,6 @@
   "next.apppage.tab.about": "Overview",
   "next.apppage.tab.journal": "Journal",
   "next.appmain.back": "Back",
-  "next.appmain.home": "Home"
+  "next.appmain.home": "Home",
+  "next.appmain.collapse": "Collapse"
 }

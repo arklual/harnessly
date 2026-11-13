@@ -187,5 +187,6 @@
   "next.apppage.tab.about": "Обзор",
   "next.apppage.tab.journal": "Журнал",
   "next.appmain.back": "Назад",
-  "next.appmain.home": "Главная"
+  "next.appmain.home": "Главная",
+  "next.appmain.collapse": "Свернуть"
 }

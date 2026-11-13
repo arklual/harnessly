@@ -164,8 +164,9 @@ const ReviewStagePage = ({ machine: screen, url, chat, wt, onOpenDrawer, open, t
       title={title}
       crumb={named?.crumb}
       // Back goes where the person came from: the chat the review stands beside, else the start.
-      onBack={() => goTo(conv ? { kind: ROUTE.chat, id: conv } : { kind: ROUTE.review })}
-      backLabel={conv ? t('next.reviewApp.collapse') : t('next.reviewApp.toList')}
+      onBack={conv ? undefined : () => goTo({ kind: ROUTE.review })}
+      backLabel={t('next.reviewApp.toList')}
+      onCollapse={conv ? () => goTo({ kind: ROUTE.chat, id: conv }) : undefined}
       stage={stage}
       frame={frame}
       inspector={null}

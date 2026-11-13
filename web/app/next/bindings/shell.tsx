@@ -89,6 +89,7 @@ import {
 } from '@/next/bindings/rail';
 import { usePaneOpen } from '@/next/bindings/pane-open';
 import { useChatScreen } from '@/next/bindings/use-chat-screen';
+import { useChatViewSync } from '@/next/bindings/use-chat-view-sync';
 import ChatStage from '@/next/features/shell/chat-stage';
 import QuietChat from '@/next/bindings/quiet-chat';
 import { PHONE_QUERY } from '@/next/features/shell/gestures';
@@ -336,6 +337,8 @@ const Shell = ({ owner }: IShellProps) => {
   useRailMode(railModeOf(route));
   // A chat opens on the full screen it was left on.
   useChatScreen(route);
+  // …and keeps its view on the machine, for the person's other devices.
+  useChatViewSync(route);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [notifications, setNotifications] = useState<INotificationsState | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);

@@ -26,6 +26,8 @@ export interface IAppStageProps {
   /** Back to where the person came from (the chat, the list, the app's start); absent: no back button. */
   onBack?: () => void;
   backLabel?: string;
+  /** A screen opened from a chat folds back into it (the chat's right pane): not a way back, so its own icon and word. */
+  onCollapse?: () => void;
   /** Before the title: the app's own control (the switch between looking and editing). */
   lead?: ReactNode;
   stage: ISiteStage;
@@ -46,6 +48,7 @@ const AppStage = ({
   crumb,
   onBack,
   backLabel,
+  onCollapse,
   lead,
   stage,
   frame,
@@ -114,7 +117,20 @@ const AppStage = ({
             {/* What is open, not which app it is. */}
             <div className="hx-strip__tabs">
               {lead}
-              {onBack && (
+              {onCollapse && (
+                <button
+                  type="button"
+                  className="hx-head-btn hx-tipped"
+                  aria-label={t('next.appmain.collapse')}
+                  onClick={onCollapse}
+                >
+                  <Icon name="minimize-2" />
+                  <span className="hx-tip" data-pos="below" data-align="start">
+                    {t('next.appmain.collapse')}
+                  </span>
+                </button>
+              )}
+              {onBack && !onCollapse && (
                 <button
                   type="button"
                   className="hx-head-btn"

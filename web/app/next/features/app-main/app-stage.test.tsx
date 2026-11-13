@@ -80,6 +80,14 @@ describe('an app in Sinopia’s stage', () => {
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
+  it('folds a screen opened from a chat with its own «Collapse», not a back arrow', () => {
+    const onCollapse = vi.fn();
+    render(<AppStage {...props({ onBack: vi.fn(), onCollapse })} />);
+    expect(screen.queryByRole('button', { name: /^(Back|Назад)$/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^(Collapse|Свернуть)$/ }));
+    expect(onCollapse).toHaveBeenCalledTimes(1);
+  });
+
   it('offers the chat’s places when the chat is folded, and the right pane', () => {
     const onMode = vi.fn();
     const onToggle = vi.fn();
