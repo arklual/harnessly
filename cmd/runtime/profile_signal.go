@@ -26,7 +26,7 @@ var profileNames = []string{"heap", "allocs", "goroutine"}
 
 // cpuProfileFor is how long the CPU is sampled after a SIGUSR1: where the runtime's own time goes at rest could not
 // be measured from outside (no pprof port, perf and ptrace are closed on the machines, HRN-1309).
-const cpuProfileFor = 30 * time.Second
+var cpuProfileFor = 30 * time.Second
 
 var cpuProfiling atomic.Bool
 

@@ -48,7 +48,14 @@ func TestProfileOnSignal(t *testing.T) {
 }
 
 // The CPU profile of a signal lands beside its set and goes with it when the set is pruned (HRN-1309).
+// The signal's own sampling is short in the tests: writeCPUProfile takes one profile at a time, and the 30 s one a
+// test of the signal started made the next test's profile a silent no-op (HRN-1344).
+func init() { cpuProfileFor = 20 * time.Millisecond }
+
 func TestCPUProfileIsWrittenBesideTheSet(t *testing.T) {
+	for end := time.Now().Add(5 * time.Second); cpuProfiling.Load() && time.Now().Before(end); {
+		time.Sleep(5 * time.Millisecond)
+	}
 	dir := t.TempDir()
 	at := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 	stamp, err := writeProfiles(dir, at)
