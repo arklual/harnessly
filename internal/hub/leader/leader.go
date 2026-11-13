@@ -30,16 +30,15 @@ const (
 
 // Leader is this replica's part in the election. A nil *Leader leads always: a hub of one process does every job.
 type Leader struct {
-	db     *store.DB
-	id     string
-	log    *slog.Logger
-	now    func() time.Time
-	ttl    time.Duration
-	every  time.Duration
-	mu     sync.Mutex
-	until  time.Time // this replica may lead until then; zero when it does not
-	wake   chan struct{}
-	notify []chan struct{}
+	db    *store.DB
+	id    string
+	log   *slog.Logger
+	now   func() time.Time
+	ttl   time.Duration
+	every time.Duration
+	mu    sync.Mutex
+	until time.Time // this replica may lead until then; zero when it does not
+	wake  chan struct{}
 }
 
 // New makes the part of replica id. Nothing is taken until Run.
