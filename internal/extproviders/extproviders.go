@@ -107,6 +107,8 @@ type Provider struct {
 	Models []Model `json:"models"`
 	// ModelsAt is when the models were last taken from the provider (ms); 0 when they never were.
 	ModelsAt int64 `json:"modelsAt,omitempty"`
+	// Env are the variables the provider adds to the launch of an agent on it (launchenv.go).
+	Env []EnvVar `json:"env,omitempty"`
 	// Default marks the account of its provider that is used where no account is named: one of every Group.
 	Default   bool  `json:"default,omitempty"`
 	CreatedAt int64 `json:"createdAt"`
@@ -174,6 +176,8 @@ type View struct {
 	ModelsAt int64   `json:"modelsAt,omitempty"`
 	// ClaudeCLI: the provider speaks the Anthropic API, so Claude CLI could run a chat on it.
 	ClaudeCLI bool `json:"claudeCli"`
+	// Env are the variables of a launch on the provider; a secret one comes without its value.
+	Env []EnvView `json:"env"`
 	// Group is shared by the accounts of one provider; Default marks the one used where no account is named.
 	Group     string `json:"group"`
 	Default   bool   `json:"default"`

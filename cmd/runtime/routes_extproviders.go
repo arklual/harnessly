@@ -19,7 +19,7 @@ import (
 // The external providers of the Settings screen (internal/extproviders). All of it is the person's page: a page
 // session, same origin. No answer holds a key.
 //
-//	GET    <platform>/ext-providers                {providers: [View], presets: [Preset], accounts: true}
+//	GET    <platform>/ext-providers                {providers: [View], presets: [Preset], accounts: true, launch: true}
 //	POST   <platform>/ext-providers                {name, baseUrl, api, preset?, key?, models?} -> 201 {provider: View}
 //	POST   <platform>/ext-providers/check          {baseUrl, api, key?, id?} -> Check (a form that is not saved yet)
 //	PATCH  <platform>/ext-providers/<id>           {name?, baseUrl?, api?, key?, models?} -> {provider: View}
@@ -94,6 +94,10 @@ func extProviderMessage(reason string) string {
 		return locale.Pick("Give the provider a name of up to 60 characters.", "Дайте провайдеру название до 60 символов.")
 	case extproviders.ReasonNameTaken:
 		return locale.Pick("Another account is called so already. Give this one a name of its own.", "Так уже называется другой аккаунт. Дайте этому своё имя.")
+	case extproviders.ReasonBadEnv:
+		return locale.Pick("A variable needs a name of letters, digits and _ (once), a value of one line, and a secret one a value.", "У переменной имя из букв, цифр и _ (один раз), значение в одну строку, а у секретной оно обязательно.")
+	case extproviders.ReasonEnvReserved:
+		return locale.Pick("This variable is set by the launch itself and cannot be changed here.", "Эту переменную задаёт сам запуск, здесь её менять нельзя.")
 	case extproviders.ReasonBadURL:
 		return locale.Pick("The address must start with https:// or http:// and name a host.", "Адрес должен начинаться с https:// или http:// и содержать имя сервера.")
 	case extproviders.ReasonBadAPI:
@@ -170,7 +174,7 @@ func extProviderRoutes(d deps) []gate.Route {
 				return
 			}
 			// accounts: this runtime keeps several accounts of one provider, tells them apart by name and marks the default.
-			secretJSON(w, http.StatusOK, map[string]any{"providers": views, "presets": extproviders.Presets(), "accounts": true})
+			secretJSON(w, http.StatusOK, map[string]any{"providers": views, "presets": extproviders.Presets(), "accounts": true, "launch": true})
 		case http.MethodPost:
 			var in extproviders.Input
 			if !read(w, r, &in) {

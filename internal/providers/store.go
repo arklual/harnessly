@@ -30,6 +30,8 @@ type Store struct {
 	// Secrets turns the name of a secret of the safe (Preset.KeyRef of a profile of the profiles file) into its value; nil
 	// for none, and a profile with a KeyRef then takes the key typed on the Settings screen like any other.
 	Secrets func(name string) (string, error)
+	// Safe reads a secret of the machine's safe: the key and the secret variables of a custom profile (Preset.Custom).
+	Safe func(name string) (string, error)
 
 	mu sync.Mutex
 	// refreshed is when each profile's key was last taken from the safe.
@@ -128,7 +130,16 @@ const refSettle = time.Minute
 // the file as it was.
 func (s *Store) refresh(id string) {
 	p, ok := Find(id)
-	if !ok || p.KeyRef == "" || s.Secrets == nil {
+	read := s.Secrets
+	if p.Custom {
+		read = s.Safe
+	}
+	if ok && p.Custom && p.KeyRef == "" {
+		// The person took the provider's key away: no file of it is left for a launch to read.
+		_ = os.Remove(s.KeyFile(id))
+		return
+	}
+	if !ok || p.KeyRef == "" || read == nil {
 		return
 	}
 	s.mu.Lock()
@@ -136,7 +147,7 @@ func (s *Store) refresh(id string) {
 	if at, ok := s.refreshed[id]; ok && time.Since(at) < refSettle {
 		return
 	}
-	val, err := s.Secrets(p.KeyRef)
+	val, err := read(p.KeyRef)
 	val = strings.TrimSpace(val)
 	if err != nil || len(val) < wire.ProfileKeyMin {
 		return
@@ -149,6 +160,13 @@ func (s *Store) refresh(id string) {
 		return
 	}
 	_ = s.writeLocked(id, val)
+}
+
+// Stale makes the next reader of a profile's key ask the safe again: the provider was changed.
+func (s *Store) Stale(id string) {
+	s.mu.Lock()
+	delete(s.refreshed, id)
+	s.mu.Unlock()
 }
 
 // Remove deletes the saved key; a profile with none stays as it is.
@@ -217,8 +235,24 @@ func (s *Store) Ready(id string) bool {
 	if s.Configured(id) {
 		return true
 	}
+	if p, ok := Find(id); ok && p.Custom && p.ownCredential() {
+		return true
+	}
 	_, ok := s.LoginOf(id)
 	return ok
+}
+
+// credentialEnv are the variables Claude Code takes a credential from.
+var credentialEnv = []string{"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"}
+
+// ownCredential says whether the profile's variables carry a credential of their own, so it needs no saved key.
+func (p Preset) ownCredential() bool {
+	for _, name := range credentialEnv {
+		if _, ok := p.SecretEnv[name]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 // Credential is what a request of the profile is authorised with: the saved key, else the token of the vendor CLI's

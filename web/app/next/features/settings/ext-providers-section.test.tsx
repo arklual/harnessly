@@ -83,7 +83,7 @@ describe('the list', () => {
 
     rerender(
       <ExtProvidersSection
-        state={{ k: 'ready', providers: [], presets: [], accounts: false }}
+        state={{ k: 'ready', providers: [], presets: [], accounts: false, launch: false }}
         usage={{}}
         {...actions()}
       />,
@@ -246,5 +246,71 @@ describe('several accounts of one provider', () => {
     expect(found.onAdd).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Home', key: 'sk-home', baseUrl: 'https://api.deepseek.com/v1' }),
     );
+  });
+});
+
+describe('the variables of a launch', () => {
+  // An Anthropic-compatible provider of the person's own, with a token the safe keeps and a variable of theirs.
+  const corp = (): IExtRegistry => {
+    const provider = {
+      ...answer.providers[0],
+      id: 'corp',
+      name: 'Corp',
+      api: 'anthropic',
+      preset: 'custom',
+      group: 'host:llm.corp.example',
+      default: true,
+      env: [
+        { name: 'ANTHROPIC_AUTH_TOKEN', secret: true, set: true },
+        { name: 'CORP_TEAM', value: 'platform', secret: false, set: true },
+      ],
+    };
+    const read = readExtRegistry({ ...answer, providers: [provider], accounts: true, launch: true });
+    if (isRefused(read)) throw new Error('refused');
+    return read;
+  };
+
+  it('never has the value of a secret, only that it is set', () => {
+    const read = corp();
+    expect(read.providers[0]?.env).toEqual([
+      { name: 'ANTHROPIC_AUTH_TOKEN', value: '', secret: true, set: true },
+      { name: 'CORP_TEAM', value: 'platform', secret: false, set: true },
+    ]);
+    render(<ExtProvidersSection state={{ k: 'ready', ...corp() }} usage={{}} {...actions()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Corp/ }));
+    const token = screen.getByLabelText('ANTHROPIC_AUTH_TOKEN') as HTMLInputElement;
+    expect(token.value).toBe('');
+    expect(token.placeholder).toBe('set, kept in the safe');
+  });
+
+  it('sends the whole list: what was typed, the kept secret without a value, nothing for an empty field', async () => {
+    const found = actions();
+    render(<ExtProvidersSection state={{ k: 'ready', ...corp() }} usage={{}} {...found} />);
+    fireEvent.click(screen.getByRole('button', { name: /Corp/ }));
+    fireEvent.change(screen.getByLabelText('ANTHROPIC_BASE_URL'), {
+      target: { value: 'https://proxy.corp.example/v2' },
+    });
+    fireEvent.change(screen.getByLabelText('ANTHROPIC_MODEL'), { target: { value: '  ' } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    });
+    expect(found.onSave).toHaveBeenCalledWith(
+      'corp',
+      expect.objectContaining({
+        env: [
+          { name: 'ANTHROPIC_AUTH_TOKEN', secret: true },
+          { name: 'CORP_TEAM', secret: false, value: 'platform' },
+          { name: 'ANTHROPIC_BASE_URL', secret: false, value: 'https://proxy.corp.example/v2' },
+        ],
+      }),
+    );
+  });
+
+  it('is not offered for a provider Claude Code cannot run on', () => {
+    const read = corp();
+    const openai = { ...read, providers: read.providers.map((p) => ({ ...p, api: 'openai' as const })) };
+    render(<ExtProvidersSection state={{ k: 'ready', ...openai }} usage={{}} {...actions()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Corp/ }));
+    expect(screen.queryByLabelText('ANTHROPIC_BASE_URL')).toBeNull();
   });
 });

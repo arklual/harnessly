@@ -45,7 +45,7 @@ func (s *Service) ViewOf(p Provider) View {
 	}
 	return View{ID: p.ID, Name: p.Name, BaseURL: p.BaseURL, Host: p.Host(), API: p.API, Preset: p.Preset,
 		HasKey: p.KeyRef != "" && s.Secrets.Has(p.KeyRef), Models: models, ModelsAt: p.ModelsAt, ClaudeCLI: p.ClaudeCLI(),
-		Group: p.Group(), Default: p.Default,
+		Group: p.Group(), Default: p.Default, Env: s.envView(p.Env),
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt}
 }
 
@@ -153,6 +153,8 @@ type Patch struct {
 	API     *API     `json:"api"`
 	Key     *string  `json:"key"`
 	Models  *[]Model `json:"models"`
+	// Env, when given, is the whole list of the launch's variables: one that is not in it is removed.
+	Env *[]EnvInput `json:"env"`
 	// Default true makes the account the default one of its provider; false is not a change (another is made so).
 	Default *bool `json:"default"`
 }
@@ -228,6 +230,13 @@ func (s *Service) Update(id string, patch Patch) (View, error) {
 				p.KeyRef = ""
 			}
 		}
+		if patch.Env != nil {
+			env, err := s.applyEnv(p.ID, p.Env, *patch.Env)
+			if err != nil {
+				return err
+			}
+			p.Env = env
+		}
 		p.UpdatedAt = s.Store.now()
 		if patch.Default != nil && *patch.Default {
 			for j := range body.Providers {
@@ -269,6 +278,11 @@ func (s *Service) Remove(id string) error {
 	}
 	if gone.KeyRef != "" {
 		_ = s.Secrets.Remove(gone.KeyRef)
+	}
+	for _, v := range gone.Env {
+		if v.Secret {
+			_ = s.Secrets.Remove(v.Ref)
+		}
 	}
 	s.changed("removed", &gone, nil)
 	return nil

@@ -75,5 +75,15 @@
   "next.extProviders.makeDefault": "Сделать основным",
   "next.extProviders.another": "Ещё аккаунт",
   "next.extProviders.removeUsed": "На нём работают: {used}. Они вернутся к «как сейчас».",
-  "next.extProviders.removeUsedSeveral": "На нём работают: {used}. Они перейдут на основной аккаунт этого провайдера, а если у него нет такой модели — вернутся к «как сейчас»."
+  "next.extProviders.removeUsedSeveral": "На нём работают: {used}. Они перейдут на основной аккаунт этого провайдера, а если у него нет такой модели — вернутся к «как сейчас».",
+  "next.extProviders.env.title": "Запуск Claude Code на этом провайдере",
+  "next.extProviders.env.hint": "Пустое поле оставляет переменную такой, какой её задаёт запуск. Заполненное подставляется всегда, когда чат идёт на этом провайдере. Действует для новых чатов; идущий чат возьмёт изменения после перезапуска.",
+  "next.extProviders.env.default": "как задаёт запуск",
+  "next.extProviders.env.kept": "задано, лежит в сейфе",
+  "next.extProviders.env.clear": "Убрать {name}",
+  "next.extProviders.env.name": "ИМЯ_ПЕРЕМЕННОЙ",
+  "next.extProviders.env.value": "значение",
+  "next.extProviders.env.secret": "Секрет: хранить в сейфе",
+  "next.extProviders.env.remove": "Убрать переменную",
+  "next.extProviders.env.add": "Добавить переменную"
 }

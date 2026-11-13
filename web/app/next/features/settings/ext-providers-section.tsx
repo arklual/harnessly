@@ -4,8 +4,10 @@
 // way to ask for them again, the check, the fields to change and the removal. Every list and line here is what the
 // machine answered; nothing moves before it does.
 import { useState, type FormEvent } from 'react';
+import EnvEditor, { envDirty, inputsOf, rowsOf, type IEnvRow } from '@/next/features/settings/ext-env-editor';
 import {
   EXT_API,
+  type IExtEnvInput,
   type IExtPreset,
   type IExtProvider,
   type TExtApi,
@@ -42,6 +44,8 @@ export interface IExtEdit {
   api?: TExtApi;
   /** '' keeps the key the safe has. */
   key: string;
+  /** The whole list of the launch's variables; absent when they were not touched. */
+  env?: readonly IExtEnvInput[];
 }
 
 export type TExtProvidersState =
@@ -53,6 +57,8 @@ export type TExtProvidersState =
       presets: readonly IExtPreset[];
       /** The machine keeps several accounts of one provider. */
       accounts: boolean;
+      /** The machine starts Claude Code chats on an Anthropic-compatible provider. */
+      launch: boolean;
     };
 
 interface IExtProvidersSectionProps {
@@ -303,6 +309,8 @@ interface IEditCardProps extends Pick<
   onClose: () => void;
   /** Opens the form of one more account of this provider; absent where the machine keeps one. */
   onAnother?: () => void;
+  /** Claude Code chats start on this provider: the variables of the launch are edited here. */
+  launch: boolean;
 }
 
 const EditCard = ({
@@ -317,6 +325,7 @@ const EditCard = ({
   onRefresh,
   onClose,
   onAnother,
+  launch,
 }: IEditCardProps) => {
   const custom = provider.preset === '' || provider.preset === CUSTOM_PRESET;
   const [name, setName] = useState(provider.name);
@@ -327,9 +336,14 @@ const EditCard = ({
   const [error, setError] = useState<string | null>(null);
   const [checked, setChecked] = useState<{ ok: boolean; text: string } | null>(null);
   const [sure, setSure] = useState(false);
+  // The variables as they are being edited; null: as the machine keeps them.
+  const [edited, setEdited] = useState<IEnvRow[] | null>(null);
+  const env = edited ?? rowsOf(provider.env);
+  const envChanged = edited !== null && envDirty(edited, provider.env);
 
   const moved = custom && hostOf(baseUrl) !== provider.host;
   const dirty =
+    envChanged ||
     name.trim() !== provider.name ||
     key.trim() !== '' ||
     (custom && (baseUrl.trim() !== provider.baseUrl || api !== provider.api));
@@ -352,9 +366,14 @@ const EditCard = ({
         name: name.trim(),
         key: key.trim(),
         ...(custom ? { baseUrl: baseUrl.trim(), api } : {}),
+        ...(envChanged ? { env: inputsOf(env) } : {}),
       }),
     );
-    if (refused === null) setKey('');
+    if (refused === null) {
+      setKey('');
+      // What was typed for a secret goes with the form: the machine has it now.
+      setEdited(null);
+    }
   };
   const check = async () => {
     if (busy !== null) return;
@@ -455,6 +474,7 @@ const EditCard = ({
           </ul>
         )}
       </div>
+      {launch && <EnvEditor rows={env} disabled={busy !== null} onChange={setEdited} />}
       {sure && used !== '' && (
         <small className="hx-extp__hint" data-warn>
           {t(several ? 'next.extProviders.removeUsedSeveral' : 'next.extProviders.removeUsed', { used })}
@@ -629,6 +649,7 @@ const ExtProvidersSection = ({
         <EditCard
           key={editing.value.id}
           provider={editing.value}
+          launch={state.launch && editing.value.api === EXT_API.anthropic}
           several={severalOf(editing.value)}
           used={usedBy(editing.value)}
           closing={editing.state === 'closing'}

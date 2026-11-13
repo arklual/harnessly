@@ -28,7 +28,13 @@ import type { MachineId } from '@/next/protocol/v2';
 type TLoad =
   | { k: 'loading' }
   | { k: 'failed'; text: string }
-  | { k: 'ready'; providers: readonly IExtProvider[]; presets: readonly IExtPreset[]; accounts: boolean };
+  | {
+      k: 'ready';
+      providers: readonly IExtProvider[];
+      presets: readonly IExtPreset[];
+      accounts: boolean;
+      launch: boolean;
+    };
 
 /** What each provider does: the titles of the features given to it. null: the machine did not say. */
 const useUsage = (machine: MachineId, stamp: number): Readonly<Record<string, readonly string[]>> | null => {

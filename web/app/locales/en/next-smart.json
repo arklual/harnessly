@@ -73,5 +73,15 @@
   "next.extProviders.makeDefault": "Make it the default",
   "next.extProviders.another": "One more account",
   "next.extProviders.removeUsed": "It runs: {used}. They go back to “as now”.",
-  "next.extProviders.removeUsedSeveral": "It runs: {used}. They move to the default account of this provider, or back to “as now” when it has no such model."
+  "next.extProviders.removeUsedSeveral": "It runs: {used}. They move to the default account of this provider, or back to “as now” when it has no such model.",
+  "next.extProviders.env.title": "Launching Claude Code on this provider",
+  "next.extProviders.env.hint": "An empty field leaves the variable as the launch makes it. A filled one is always put in when a chat runs on this provider. It applies to new chats; a running chat takes the changes after a restart.",
+  "next.extProviders.env.default": "as the launch makes it",
+  "next.extProviders.env.kept": "set, kept in the safe",
+  "next.extProviders.env.clear": "Clear {name}",
+  "next.extProviders.env.name": "VARIABLE_NAME",
+  "next.extProviders.env.value": "value",
+  "next.extProviders.env.secret": "Secret: keep in the safe",
+  "next.extProviders.env.remove": "Remove the variable",
+  "next.extProviders.env.add": "Add a variable"
 }
