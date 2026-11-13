@@ -63,7 +63,7 @@ func TestLaunchStartsAConversationOnThePersonsMachine(t *testing.T) {
 	s := hubtest.New(t, withWorkspace, fleetOn, hubtest.Env("HUB_LAUNCH_TOKEN", launchKey))
 	owner := s.SignIn("owner@example.com")
 	space, _ := owner.NewSpace("Команда")
-	rt := &launchRuntime{status: 201, answer: `{"conversationId":"conv-1","provider":"claude"}`}
+	rt := &launchRuntime{status: 201, answer: `{"id":"conv-1","title":"t","provider":"claude"}`}
 	a := owner.Machine(space, rt.handler())
 	guest := s.SignIn("guest@example.com")
 	guestSpace, _ := guest.NewSpace("Гость")
