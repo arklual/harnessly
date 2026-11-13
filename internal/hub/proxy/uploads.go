@@ -182,6 +182,7 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 			}
 		}
 		metrics.CountRead(metrics.ReadUpload, metrics.FromMachine)
+		s.noteUploadMiss(ctx, u, m, p.User.ID, name)
 		// Not in the hub (yet): the machine's own copy, the way the page read it before.
 		target := s.cfg.BasePath + workspaceBase + "/api/v2/uploads/" + url.PathEscape(name) + "?machine=" + url.QueryEscape(m.ID)
 		w.Header().Set("Cache-Control", "no-store")
@@ -231,6 +232,39 @@ func (s *Service) serveUploads(w http.ResponseWriter, r *http.Request, p *auth.P
 // adoptMoved binds an upload the machine's own move verified in the store (migration_objects) to the machine's person,
 // as the move does itself for the ones it reports now (migration.bindUpload). The journal keeps no type of the upload,
 // so the type is read off the bytes; false when the journal or the store has not got it.
+// noteUploadMiss says why a chat's upload was read from the machine, by the journal of the machine's move, counts it
+// (data_read_misses_total) and writes one line with the machine and the object: the list of what is still to be
+// delivered before the machine's copy can stop being the way out (HRN-1322). A failed object is asked to be tried
+// again, as a person's «Повторить» would: somebody has just needed it.
+func (s *Service) noteUploadMiss(ctx context.Context, u Uploads, m store.Machine, reader, id string) {
+	reason, code := metrics.MissUnreported, ""
+	var state, sha, asked string
+	err := s.db.QueryRow(ctx, `SELECT state, sha256, code, asked FROM migration_objects
+		WHERE machine_id = ? AND kind = ? AND object = ? ORDER BY changed_at DESC LIMIT 1`, m.ID, filestore.KindUploads, id).Scan(&state, &sha, &code, &asked)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return
+	case state == "verified":
+		reason = metrics.MissForeign
+		if ok, _ := u.HasBlob(ctx, m.SpaceID, filestore.KindUploads, sha); !ok {
+			reason = metrics.MissLost
+		}
+	case state == "failed":
+		reason = metrics.MissFailed
+		if asked != "retry" {
+			_, _ = s.db.Exec(ctx, `UPDATE migration_objects SET asked = 'retry', changed_at = ? WHERE machine_id = ? AND kind = ? AND object = ? AND state = 'failed'`,
+				store.Ms(s.now()), m.ID, filestore.KindUploads, id)
+		}
+	case state == "skipped":
+		reason = metrics.MissSkipped
+	default:
+		reason = metrics.MissPending
+	}
+	metrics.CountMiss(metrics.ReadUpload, reason)
+	s.log.Info("data read from the machine", "kind", "upload", "machine", m.ID, "object", id, "reason", reason, "code", code, "own", reader == m.CreatedBy)
+}
+
 func (s *Service) adoptMoved(ctx context.Context, u Uploads, m store.Machine, owner, id string) (uploadRef, bool) {
 	var ref uploadRef
 	if err := s.db.QueryRow(ctx, `SELECT sha256, size FROM migration_objects
