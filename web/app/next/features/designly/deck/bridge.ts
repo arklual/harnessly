@@ -29,7 +29,10 @@ export type TDeckHostMessage =
   /** Ends the edit in place (the phone sheet's «Готово», the host's Esc): the board says the text and deselects. */
   | { type: 'tk:deck-done' }
   /** The host draws its own bars: the library's boards bar and tweaks inside the board stay hidden. */
-  | { type: 'tk:tweaks-host'; on: true; open: false };
+  | { type: 'tk:tweaks-host'; on: true; open: false }
+  /** The board is on screen (it follows its files live) or kept loaded out of sight (no stream, no polling: a browser
+   *  has six connections to a host over HTTP/1.1, and a stream per kept slide would take them all). */
+  | { type: 'tk:deck-live'; on: boolean };
 
 export const DECK_PRESS = { ring: 'ring', cancel: 'cancel' } as const;
 export type TDeckPress = (typeof DECK_PRESS)[keyof typeof DECK_PRESS];

@@ -173,6 +173,20 @@ describe('DesignlySite page switch', () => {
     expect(src()).toBe(`${ORIGIN}/a/d1/p/a.html`);
   });
 
+  it('shows the page of a slot by path at once: its key is in the address, there is nothing to enter', async () => {
+    const PATH_ORIGIN = 'https://hub.example/m/abc/__pv/1-0123456789abcdef0123456789abcdef';
+    open.mockImplementation(() =>
+      Promise.resolve({ slot: 1, origin: PATH_ORIGIN, enterUrl: `${PATH_ORIGIN}/favicon.ico`, byPath: true }),
+    );
+    mount();
+    await act(async () => {});
+    expect(enterSrc()).toBeNull();
+    expect(src()).toBe(`${PATH_ORIGIN}/a/d1/p/a.html`);
+    await click('b');
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(src()).toBe(`${PATH_ORIGIN}/a/d1/p/b.html`);
+  });
+
   it('shows the page when the entering frame never loads', async () => {
     mount();
     await act(async () => {});

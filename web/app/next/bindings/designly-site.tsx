@@ -546,7 +546,8 @@ const DesignlySiteBody = ({
           key,
           nonce: slotOpened.nonce,
           openedAt: Date.now(),
-          enterUrl: slotOpened.enterUrl,
+          // A slot by path has nothing to enter: its pages load at once instead of after a frame of its own (HRN-1238).
+          enterUrl: slotOpened.byPath === true ? null : slotOpened.enterUrl,
           origin: slotOpened.origin,
           error: null,
         });

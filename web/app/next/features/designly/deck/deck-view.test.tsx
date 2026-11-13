@@ -216,7 +216,7 @@ describe('deck shell', () => {
     expect(onGo).toHaveBeenLastCalledWith('s1.dc.html');
   });
 
-  it('loads the neighbouring slides out of sight once the slide on screen is drawn, and not while a recording runs', () => {
+  it('loads the other slides out of sight once the slide on screen is drawn, the next one first', () => {
     view();
     const first = document.querySelector<HTMLIFrameElement>('.hx-deck__frame')!;
     expect(document.querySelectorAll('.hx-deck__frame')).toHaveLength(1);
@@ -227,8 +227,8 @@ describe('deck shell', () => {
     );
     expect(sources).toEqual([
       'https://slot.example/s2.dc.html',
-      'https://slot.example/s1.dc.html',
       'https://slot.example/s3.dc.html',
+      'https://slot.example/s1.dc.html',
     ]);
     expect(document.querySelectorAll('.hx-deck__frame[data-top="0"][data-on="0"]')).toHaveLength(2);
   });
