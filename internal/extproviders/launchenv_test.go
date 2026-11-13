@@ -140,7 +140,7 @@ func TestAProviderTakesNoSubscriptionTokenForAKey(t *testing.T) {
 // its own name and with the vendor's models, so each is a profile a chat is started on.
 func TestSeveralAccountsOfAVendorByTheirKeys(t *testing.T) {
 	svc, _ := newService(t)
-	for _, preset := range []string{"anthropic", "kimi-code", "kimi", "glm"} {
+	for _, preset := range []string{"anthropic", "kimi-code", "kimi", "glm", "glm-cn"} {
 		k := slices.IndexFunc(presets, func(p Preset) bool { return p.ID == preset })
 		if k < 0 || presets[k].API != APIAnthropic {
 			t.Fatalf("no template %s Claude Code runs on", preset)
