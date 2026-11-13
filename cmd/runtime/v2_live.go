@@ -159,6 +159,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	// machine's safe, and the profiles follow the registry.
 	extSvc := extProvidersFor(d)
 	v.profiles.Safe = extSvc.Secrets.Reveal
+	moveVendorKeys(extSvc, v.profiles)
 	syncExtProfiles(extSvc, v.profiles)
 	onExtProviderChange(d.DataDir, func(string, *extproviders.Provider, *extproviders.Provider) {
 		syncExtProfiles(extSvc, v.profiles)
@@ -1051,7 +1052,7 @@ func profileOffers(store *providers.Store) func(wire.Provider) []wire.ProfileOff
 	return func(p wire.Provider) []wire.ProfileOffer {
 		var out []wire.ProfileOffer
 		for _, pr := range providers.Presets() {
-			if pr.Via == p {
+			if pr.Via == p && !pr.Unlisted {
 				out = append(out, wire.ProfileOffer{ID: pr.ID, Label: pr.Label, Vendor: pr.Vendor,
 					Configured: store.Ready(pr.ID), Models: store.AgentModels(pr)})
 			}

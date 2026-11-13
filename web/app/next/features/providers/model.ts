@@ -1,9 +1,10 @@
-// The extra model vendors (Kimi, GLM, Grok) as the Settings page and the first-run step draw them. The runtime lists
+// The extra model vendors as the Settings page draws them. Kimi and GLM are accounts among the person's providers
+// (added by a template, several of one vendor); a card here is of a vendor that has one key: Grok. The runtime lists
 // the presets (GET /api/v2/providers): each has an address and models of its own, fixed there; the person picks a
 // preset and gives its key. The key is never read back: a saved one shows as its last digits.
 import type { ProfileInfo, ProfileTestReason, ProfileVendor } from '@/next/protocol/v2';
 
-export const VENDORS = ['kimi', 'glm', 'grok'] as const satisfies readonly ProfileVendor[];
+export const VENDORS = ['grok'] as const satisfies readonly ProfileVendor[];
 export type Vendor = ProfileVendor;
 export type IPresetState = ProfileInfo;
 export type PresetId = ProfileInfo['id'];

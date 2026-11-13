@@ -32,7 +32,7 @@ describe('presets', () => {
   });
 
   it('lists only the vendors the runtime has presets of, in the page’s order', () => {
-    expect(vendorsOf(LIST)).toEqual(['kimi', 'grok']);
+    expect(vendorsOf(LIST)).toEqual(['grok']);
     expect(vendorsOf([])).toEqual([]);
   });
 
