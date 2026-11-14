@@ -13,8 +13,6 @@ import {
   useRef,
   useState,
   type ChangeEvent,
-  type ClipboardEvent,
-  type KeyboardEvent,
   type RefObject,
 } from 'react';
 import { Menu } from '@base-ui/react/menu';
@@ -45,26 +43,23 @@ import {
 } from '@/next/features/designly/library-model';
 import { useCardDrag } from '@/next/features/designly/use-card-drag';
 import type { IFolder } from '@/next/features/designly/api';
-import { usePresence, usePresentFlag } from '@/next/ui/presence';
-import AttachmentThumb from '@/next/ui/attachment-thumb';
-import { useFileDrop } from '@/next/features/composer/use-file-drop';
+import { usePresentFlag } from '@/next/ui/presence';
 import Icon from '@/next/ui/icon';
 import CreatePanel, { DsChoice } from '@/next/features/designly/create-panel';
 import { DeckFound, deckSettingsLabel, useDeckStart } from '@/next/features/designly/deck/deck-start';
 import DeckSettings from '@/next/features/designly/deck/deck-settings';
-import { isPptx } from '@/next/features/designly/deck/create-settings';
 import VideoSettings, { videoSettingsLabel } from '@/next/features/designly/video/video-settings';
 import {
   DEFAULT_VIDEO_SETTINGS,
   toWireVideo,
   type IVideoCreateSettings,
 } from '@/next/features/designly/video/video-create-settings';
-import { RecordingTime, RecordingWave } from '@/next/features/composer/composer';
-import ModelPicker, { type IModelPickerProps } from '@/next/features/composer/model-picker';
+import Composer from '@/next/features/composer/composer';
+import type { IModelPickerProps } from '@/next/features/composer/model-picker';
+import type { LimitsView } from '@/next/features/limits/model';
+import { DEFAULT_LIMITS } from '@/next/stores/machines';
 import type { Recording } from '@/next/features/composer/types';
 import type { IUploads } from '@/next/bindings/use-uploads';
-import { RoundButton } from '@/next/ui/button';
-import { useFieldEdges, useFitField } from '@/next/ui/use-fit-field';
 import { useStableFn } from '@/next/ui/use-stable-fn';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import Swap from '@/next/ui/swap';
@@ -151,6 +146,10 @@ export interface IDesignlyCompose {
   picker: IModelPickerProps | null;
   /** Dictation into the brief; without onMic the microphone is not offered. */
   voice: IDesignlyVoice;
+  /** The limits chip of the picked agent, as in the chat; absent where they are not known. */
+  limits?: LimitsView | null;
+  /** The longest brief the machine takes. */
+  maxText?: number;
   /** The document types installed apps add; a tile each. null while they load or when the machine lists none. */
   appKinds?: readonly IAppKind[] | null;
   /** A new document of an app's type, named by the brief typed so far; resolves once it is made, rejects (the caller says why). */
@@ -191,13 +190,16 @@ export interface IPackTransfer {
 
 export interface IDesignlyVoice {
   recording: Recording | null;
-  onMic?: () => void;
+  onMic?: (at?: number) => void;
   onCancel: () => void;
   onFinish: () => void;
+  /** How much of the field the voice has written (the composer's own props). */
+  recognized?: number;
+  caret?: number | null;
 }
 
-/** The recording bar's exit, as long as hx-recbar-out in composer.css. */
-const REC_EXIT_MS = 180;
+const DEFAULT_MAX_TEXT = DEFAULT_LIMITS.maxText;
+const noStop = () => Promise.resolve();
 
 /** The cards move to their new places over this long, as in the design (dlFlip). */
 const FLIP_MS = 620;
@@ -294,6 +296,8 @@ const Hero = ({
   uploads,
   picker,
   voice,
+  limits = null,
+  maxText = DEFAULT_MAX_TEXT,
   appKinds = null,
   onAppKind,
   inputRef,
@@ -305,10 +309,8 @@ const Hero = ({
   const [videoSettings, setVideoSettings] = useState<IVideoCreateSettings>(DEFAULT_VIDEO_SETTINGS);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [box, setBox] = useState<HTMLElement | null>(null);
-  const { value: bar, state: barState } = usePresence(voice.recording, REC_EXIT_MS);
   const [sending, setSending] = useState(false);
   const startsRef = useRef<HTMLDivElement>(null);
-  const filePicker = useRef<HTMLInputElement>(null);
   const hsStep = useHScroll(startsRef);
   const templatePicker = useRef<HTMLInputElement>(null);
   const deck = useDeckStart({
@@ -319,8 +321,6 @@ const Hero = ({
     active: kind === DESIGN_KIND.slides,
     templatePicker,
   });
-  useFitField(inputRef, brief);
-  useFieldEdges(inputRef, brief);
 
   const offered = systems ?? [];
   const kit = onKitAdded ? { machine, onAdded: onKitAdded } : undefined;
@@ -360,158 +360,58 @@ const Hero = ({
       .catch(() => undefined)
       .finally(() => setSending(false));
   };
-  const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      send();
-    }
-  };
   const pickFiles = (event: ChangeEvent<HTMLInputElement>) => {
     deck.addFiles([...(event.target.files ?? [])]);
     event.target.value = '';
-  };
-  const dropping = useFileDrop(deck.addFiles);
-  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const files = [...event.clipboardData.files];
-    if (files.length === 0) return;
-    event.preventDefault();
-    deck.addFiles(files);
   };
 
   return (
     <div className="hx-dl__hero">
       <div className="hx-dl__title">{t('next.designly.title')}</div>
       <div className="hx-dl__sub">{t('next.designly.sub')}</div>
-      <div className="hx-dl__composer" ref={setBox} data-drop={dropping || undefined}>
-        {dropping && (
-          <div className="hx-drop" aria-hidden="true">
-            <Icon name="upload" />
-            <span>{t('next.composer.dropHere')}</span>
-          </div>
-        )}
-        <textarea
-          ref={inputRef}
-          className="hx-dl__input"
-          rows={2}
+      {/* The chat's own field (HRN-1362): files by «+», a drop or a paste, the model, the limits, the voice. */}
+      <div className="hx-dock hx-dl__composer" data-screen ref={setBox} data-creating={busy || undefined}>
+        <input ref={templatePicker} type="file" accept=".pptx" hidden tabIndex={-1} onChange={pickFiles} />
+        <Composer
           value={brief}
-          aria-label={t('next.designly.brief')}
+          onChange={onBrief}
+          onSubmit={send}
+          mode="new"
           placeholder={t(`next.designly.hint.${kind}`)}
-          disabled={sending}
-          onChange={(event) => onBrief(event.target.value)}
-          onKeyDown={onKey}
-          onPaste={onPaste}
+          onStop={noStop}
+          picker={picker}
+          attachments={uploads.attachments}
+          onFiles={deck.addFiles}
+          onRemoveAttachment={(id) => {
+            const file = uploads.attachments.find((a) => a.id === id);
+            deck.removeFile(id, file?.name ?? '');
+          }}
+          onRetryAttachment={uploads.onRetry}
+          tools={
+            hasSettings && (
+              <button
+                type="button"
+                className="hx-deck-chip"
+                data-on={settingsOpen || label !== t('next.deck.create.settingsChip') ? '1' : '0'}
+                aria-expanded={settingsOpen}
+                aria-haspopup="dialog"
+                onClick={() => setSettingsOpen(true)}
+              >
+                <Icon name="sliders-horizontal" size="sm" />
+                <span className="hx-deck-chip__text">{label}</span>
+              </button>
+            )
+          }
+          recording={voice.recording}
+          onMic={voice.onMic}
+          recognized={voice.recognized}
+          caret={voice.caret}
+          onCancelRecording={voice.onCancel}
+          onFinishRecording={voice.onFinish}
+          limits={limits}
+          maxText={maxText}
+          inputRef={inputRef}
         />
-        {uploads.attachments.length > 0 && (
-          <div className="hx-deck-files">
-            {uploads.attachments.map((a) => {
-              const template = isDeck && isPptx(a.name);
-              const read = deck.reads.find((r) => r.name === a.name);
-              return (
-                <span key={a.id} className="hx-deck-file" data-state={a.status} title={a.error ?? undefined}>
-                  {a.kind === 'image' && a.status === 'ready' ? (
-                    <AttachmentThumb item={a} className="hx-deck-file__thumb" />
-                  ) : (
-                    <Icon
-                      name={a.status === 'uploading' ? 'loader-circle' : template ? 'layers' : 'file-text'}
-                      size="sm"
-                    />
-                  )}
-                  {a.name}
-                  {template && read?.state === 'ok' && <small>{t('next.deck.create.styleChip')}</small>}
-                  {a.status === 'error' && (
-                    <button
-                      type="button"
-                      aria-label={t('next.composer.retryAttachment', { name: a.name })}
-                      onClick={() => uploads.onRetry(a.id)}
-                    >
-                      <Icon name="rotate-ccw" size="sm" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    aria-label={t('next.composer.removeAttachment', { name: a.name })}
-                    onClick={() => deck.removeFile(a.id, a.name)}
-                  >
-                    <Icon name="x" size="sm" />
-                  </button>
-                </span>
-              );
-            })}
-          </div>
-        )}
-        {bar && (
-          <div className="hx-dl__bar hx-recbar" data-state={barState}>
-            <RoundButton
-              icon="x"
-              label={t('next.composer.cancelRecording')}
-              variant="ghost"
-              size="sm"
-              onClick={voice.onCancel}
-            />
-            <span className="hx-recbar__live">
-              <span className="hx-recbar__dot" />
-              {bar.busy ? (
-                <span className="hx-recbar__time">{t('next.voice.recognizing')}</span>
-              ) : (
-                <RecordingTime startedAt={bar.startedAt} />
-              )}
-            </span>
-            <RecordingWave level={bar.level} listening={!bar.busy} />
-            <RoundButton
-              icon="square"
-              iconSize="sm"
-              label={t('next.composer.finishRecording')}
-              className="hx-recbar__stop"
-              busy={bar.busy}
-              disabled={bar.busy}
-              onClick={voice.onFinish}
-            />
-          </div>
-        )}
-        <div className="hx-dl__bar" hidden={bar !== null}>
-          <input ref={filePicker} type="file" multiple hidden tabIndex={-1} onChange={pickFiles} />
-          <input ref={templatePicker} type="file" accept=".pptx" hidden tabIndex={-1} onChange={pickFiles} />
-          <button
-            type="button"
-            className="hx-btn"
-            data-variant="ghost"
-            data-size="sm"
-            data-shape="icon"
-            aria-label={t('next.designly.attach')}
-            onClick={() => filePicker.current?.click()}
-          >
-            <Icon name="paperclip" />
-          </button>
-          {hasSettings && (
-            <button
-              type="button"
-              className="hx-deck-chip"
-              data-on={settingsOpen || label !== t('next.deck.create.settingsChip') ? '1' : '0'}
-              aria-expanded={settingsOpen}
-              aria-haspopup="dialog"
-              onClick={() => setSettingsOpen(true)}
-            >
-              <Icon name="sliders-horizontal" size="sm" />
-              <span className="hx-deck-chip__text">{label}</span>
-            </button>
-          )}
-          <span className="hx-spacer" />
-          {picker && (
-            <div className="hx-dl__model">
-              <ModelPicker {...picker} />
-            </div>
-          )}
-          {voice.onMic && <RoundButton icon="mic" label={t('next.composer.voice')} onClick={voice.onMic} />}
-          <RoundButton
-            icon="arrow-up"
-            variant="accent"
-            label={t('next.designly.send')}
-            keys={['↵']}
-            busy={busy}
-            disabled={busy}
-            onClick={send}
-          />
-        </div>
       </div>
       {isDeck && deck.styled && deck.style && <DeckFound style={deck.style} />}
       <div className="hx-hs">

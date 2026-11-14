@@ -41,6 +41,9 @@ import { useStartChoice } from '@/next/bindings/use-start-choice';
 import { rememberChoice } from '@/next/features/composer/start-choice';
 import type { IModelPickerProps } from '@/next/features/composer/model-picker';
 import { useVoice } from '@/next/bindings/use-voice';
+import { useAgentLimits } from '@/next/bindings/use-limits';
+import { limitsOwnerOf } from '@/next/features/limits/model';
+import { limitsOf } from '@/next/stores/machines';
 import { useUploads } from '@/next/bindings/use-uploads';
 import { clearDraft, DESIGN_START_DRAFT, setDraftText, useDraft } from '@/next/stores/drafts';
 import {
@@ -339,6 +342,7 @@ const DesignlyView = ({ machine, machines = null, initialKind }: IDesignlyViewPr
   const uploads = useUploads(machine, START_DRAFT, draft?.attachments ?? []);
   const voice = useVoice(machine, brief, setBrief);
   useTourFill(brief, setBrief);
+  const limits = useAgentLimits(machine, limitsOwnerOf(choice));
 
   // The document types installed apps add are only an offer: an older runtime, or none installed, shows no tile.
   const [appKinds, setAppKinds] = useState<IAppKind[] | null>(null);
@@ -463,7 +467,11 @@ const DesignlyView = ({ machine, machines = null, initialKind }: IDesignlyViewPr
             onMic: voice.onMic,
             onCancel: voice.onCancelRecording,
             onFinish: voice.onFinishRecording,
+            recognized: voice.recognized,
+            caret: voice.caret,
           },
+          limits,
+          maxText: limitsOf(machine).maxText,
         }}
       />
     </AttachmentSrc.Provider>
