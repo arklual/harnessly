@@ -78,6 +78,7 @@
   "next.feed.catchingUp": "Догружаем новые сообщения",
   "next.feed.retry": "Повторить",
   "next.feed.toNew": "Вниз",
+  "next.feed.newMessage": "Новое сообщение",
   "next.files.created": "создан",
   "next.outputs.kind.artifact": "Артефакт",
   "next.outputs.kind.design": "Дизайн",

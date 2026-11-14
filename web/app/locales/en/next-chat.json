@@ -76,6 +76,7 @@
   "next.feed.catchingUp": "Bringing in the newest messages",
   "next.feed.retry": "Retry",
   "next.feed.toNew": "Down",
+  "next.feed.newMessage": "New message",
   "next.files.created": "created",
   "next.outputs.kind.artifact": "Artifact",
   "next.outputs.kind.design": "Design",
