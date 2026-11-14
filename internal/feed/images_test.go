@@ -2,6 +2,7 @@ package feed
 
 import (
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/ly-solutions/harnessly/internal/wire"
@@ -68,6 +69,10 @@ func TestHarnesslyPicturesCardFollowsItsJob(t *testing.T) {
 	}
 	if toolByName(t, f, "mcp__harnessly__wait_images").Images != nil {
 		t.Fatal("the wait step is not a card of its own")
+	}
+	// HRN-1458: the turn lists what it drew, so the folded turn shows the pictures under its answer.
+	if got := f.b.turns[len(f.b.turns)-1].rec.Pictures; !slices.Equal(got, []string{"/d/images/j1-1.png", "/d/images/j1-2.png", "/d/images/j1-3.png"}) {
+		t.Fatalf("turn pictures: %v", got)
 	}
 }
 

@@ -259,6 +259,10 @@ export const isPictureFile = (output: Pick<TurnOutput, 'ref' | 'name' | 'mime'>)
 export const deliveriesOf = (item: TurnItem, context: IOutputsContext): TurnOutput[] =>
   context.shown.delivery ? (item.turn.outputs ?? []).filter((o) => o.kind === 'delivery') : [];
 
+/** The pictures a finished turn drew, shown under its answer: the folded work would hide their cards (HRN-1458). */
+export const drawnOf = (item: TurnItem): readonly string[] =>
+  item.turn.status === 'live' ? [] : (item.turn.pictures ?? []);
+
 const Outputs = ({ item }: { item: TurnItem }) => {
   const context = useContext(OutputsContext);
   return (
@@ -266,6 +270,7 @@ const Outputs = ({ item }: { item: TurnItem }) => {
       cards={cardsOf(item, context)}
       links={linksOf(item, context)}
       deliveries={deliveriesOf(item, context)}
+      drawn={drawnOf(item)}
     />
   );
 };
@@ -290,23 +295,27 @@ const OutputCards = ({
   cards,
   links,
   deliveries,
+  drawn = [],
 }: {
   cards: ICard[];
   links: { output: TurnOutput; link: ILinkOutput }[];
   deliveries: TurnOutput[];
+  drawn?: readonly string[];
 }) => {
   const context = useContext(OutputsContext);
-  if (cards.length === 0 && deliveries.length === 0 && links.length === 0) return null;
+  if (cards.length === 0 && deliveries.length === 0 && links.length === 0 && drawn.length === 0) return null;
   // A picture handed over shows as one (HRN-1458): the same card, viewer and marks as a picture the agent drew; the
   // viewer keeps the way to save it. Without a way to show the file (a gallery) it stays a line.
   const view = context.viewUrl;
   const pictures = view ? deliveries.filter(isPictureFile) : [];
   const files = deliveries.filter((output) => !pictures.includes(output));
+  // What the turn drew and what it handed over, each once: a drawn picture it also delivered is one card.
+  const shown = view ? [...new Set([...drawn, ...pictures.map((output) => output.ref)])] : [];
   return (
     <div className="hx-files">
-      {pictures.length > 0 && view && (
+      {shown.length > 0 && view && (
         <PictureCards
-          pictures={pictures.map((output) => ({ id: output.ref, text: output.ref }))}
+          pictures={shown.map((path) => ({ id: path, text: path }))}
           srcOf={(picture) =>
             view(
               picture.text,

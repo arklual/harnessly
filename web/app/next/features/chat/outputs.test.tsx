@@ -192,4 +192,25 @@ describe('what a turn made', () => {
     expect(container.querySelector('.hx-pic')).toBeNull();
     expect(screen.getByText('Иконка')).toBeTruthy();
   });
+
+  it('shows the pictures a finished turn drew under its answer, each once (HRN-1458)', () => {
+    const drawnItem = item([
+      {
+        kind: 'delivery',
+        op: 'created',
+        title: 'Кот',
+        ref: '/d/images/j1-1.png',
+        name: 'j1-1.png',
+        mime: 'image/png',
+      },
+    ]);
+    drawnItem.turn.pictures = ['/d/images/j1-1.png', '/d/images/j1-2.png'];
+    const { container } = render(
+      <OutputsContext value={{ shown: SHOWN_BY_DEFAULT, viewUrl: (path) => `/view?path=${path}` }}>
+        <Outputs item={drawnItem} />
+      </OutputsContext>,
+    );
+    const srcs = [...container.querySelectorAll('.hx-pic img')].map((img) => img.getAttribute('src'));
+    expect(srcs).toEqual(['/view?path=/d/images/j1-1.png', '/view?path=/d/images/j1-2.png']);
+  });
 });

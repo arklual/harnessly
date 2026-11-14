@@ -1571,6 +1571,8 @@ export interface Turn {
   files: { path: string; op: FileOp }[];
   /** Absent when the turn made nothing to open. */
   outputs?: TurnOutput[];
+  /** The paths of the pictures the turn drew, oldest first; absent when it drew none (HRN-1458). */
+  pictures?: string[];
 }
 export interface TurnFailure {
   code: TurnFailureCode;
@@ -2556,6 +2558,7 @@ const turn: Decoder<Turn> = (v, p) => {
           { name: str, mime: str, size: int, sha256: str },
         ),
       ),
+      pictures: array(str),
     },
   )(v, p);
   if ((t.status === 'failed') !== (t.failure !== null))
