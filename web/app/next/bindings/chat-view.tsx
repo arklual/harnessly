@@ -449,6 +449,7 @@ const ChatView = ({
                             onShareFile={(path) => setSharing({ path, open: true })}
                             shown={shown}
                             downloadUrl={(path, output) => downloadUrl(machine, path, output)}
+                            machine={machine}
                             onOpenRef={
                               onOpenFile || onOpenRef
                                 ? (kind, label, href) => {

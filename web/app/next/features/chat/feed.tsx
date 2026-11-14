@@ -51,7 +51,7 @@ import { RewindablePrompt, RewoundRow } from '@/next/features/chat/rewind';
 import SystemNote, { TerminalStopNote } from '@/next/features/chat/system-note';
 import GoalNote from '@/next/features/chat/goal-note';
 import UserMessage from '@/next/features/chat/user-message';
-import type { BackgroundTask } from '@/next/protocol/v2';
+import type { BackgroundTask, MachineId } from '@/next/protocol/v2';
 import {
   boxOf,
   claimOrigin,
@@ -132,6 +132,8 @@ type THandlers = Omit<ITurnHandlers, 'onToggle'>;
 export interface IFeedProps extends THandlers {
   /** The turns and outgoing messages, oldest first; null while the conversation loads. */
   items: FeedItem[] | null;
+  /** The chat's machine: the link cards read their live title and state from it. */
+  machine?: MachineId;
   /** «Скопировать ссылку на чат» of the feed's menu. */
   onCopyChatLink?: () => void;
   /** «Перезагрузить чат» of the feed's menu: the chat asked from its machine anew. */
@@ -873,8 +875,9 @@ const Feed = (props: IFeedProps) => {
       onOpenFile: (path) => latest.current.onOpenFile?.(path),
       downloadUrl: (path, output) => latest.current.downloadUrl?.(path, output) ?? '',
       onShareFile: canShare ? (path) => latest.current.onShareFile?.(path) : undefined,
+      machine: props.machine,
     }),
-    [shown, canShare],
+    [shown, canShare, props.machine],
   );
 
   const docs = useMemo(() => docPathsOf(items ?? []), [items]);

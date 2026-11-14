@@ -5784,6 +5784,10 @@
         {
           "name": "apps_consent",
           "type": "TEXT"
+        },
+        {
+          "name": "links",
+          "type": "TEXT"
         }
       ],
       "primaryKey": [

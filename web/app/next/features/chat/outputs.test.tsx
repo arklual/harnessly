@@ -59,8 +59,16 @@ describe('what a turn made', () => {
   it('shows the things it made, not the files it wrote, and opens them', () => {
     const { onOpen } = draw(SHOWN_BY_DEFAULT);
     expect(screen.queryByText('turn.tsx')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Разбор выката/ }));
+    // A link is a link: a tap opens it in the pane, ⌘-click and the arrow at its end in a new tab.
+    const card = screen.getByRole('link', { name: /Разбор выката/ });
+    expect(card.getAttribute('href')).toBe(page.ref);
+    fireEvent.click(card);
     expect(onOpen).toHaveBeenCalledWith(page);
+    fireEvent.click(card, { metaKey: true });
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole('link', { name: /Открыть в новой вкладке|Open in a new tab/ }).getAttribute('target'),
+    ).toBe('_blank');
     fireEvent.click(screen.getByRole('button', { name: /landing-v2/ }));
     expect(onOpen).toHaveBeenLastCalledWith(design);
   });
@@ -76,6 +84,30 @@ describe('what a turn made', () => {
     expect(screen.queryByText('README.md')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /turn\.tsx/ }));
     expect(onOpenFile).toHaveBeenCalledWith('/home/coder/workspace/harnessly/.worktrees/x/web/app/turn.tsx');
+  });
+
+  it('a task, a merge request and a stand are cards of their services', () => {
+    draw(SHOWN_BY_DEFAULT, [
+      { kind: 'task', op: 'created', title: 'HRN-1426', ref: 'https://tracker.example.com/issue/HRN-1426' },
+      {
+        kind: 'mr',
+        op: 'created',
+        title: 'harnessly !80',
+        ref: 'https://gitlab.example.com/g/harnessly/-/merge_requests/80',
+      },
+      {
+        kind: 'stand',
+        op: 'created',
+        title: 'tck-1.preview.example.com',
+        ref: 'https://tck-1.preview.example.com/',
+      },
+      { kind: 'stand', op: 'created', title: 'localhost:4400', ref: 'http://localhost:4400/' },
+    ]);
+    expect(screen.getByText(/Задача|Task/)).toBeTruthy();
+    expect(screen.getByText(/MR · harnessly !80/)).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: /Открыть в новой вкладке|Open in a new tab/ })).toHaveLength(
+      3,
+    );
   });
 
   it('draws nothing for a turn that made nothing shown', () => {

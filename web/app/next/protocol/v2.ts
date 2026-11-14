@@ -139,8 +139,18 @@ export const TURN_FAILURE_CODES = [
 export type TurnFailureCode = (typeof TURN_FAILURE_CODES)[number];
 export const FILE_OPS = ['created', 'edited', 'read'] as const;
 export type FileOp = (typeof FILE_OPS)[number];
-/** What a turn made that the person opens: a published page, a design, a document, a merge request, a stand, a file handed over. */
-export const OUTPUT_KINDS = ['artifact', 'design', 'doc', 'mr', 'stand', 'delivery'] as const;
+/** What a turn made that the person opens: a published page, a design, a document, a merge request, a stand, a file handed over,
+ *  a task of the tracker, a commit (the last two only with the cap links). */
+export const OUTPUT_KINDS = [
+  'artifact',
+  'design',
+  'doc',
+  'mr',
+  'stand',
+  'delivery',
+  'task',
+  'commit',
+] as const;
 export type OutputKind = (typeof OUTPUT_KINDS)[number];
 export const OUTPUT_OPS = ['created', 'changed'] as const;
 export type OutputOp = (typeof OUTPUT_OPS)[number];
@@ -276,7 +286,7 @@ export const CLIENT_FRAME_KINDS = ['hello', 'sub', 'unsub', 'ping'] as const;
 /** The optional parts of the frames this page reads, named in its socket's address (?caps=…) and in the HTTP calls
  *  that carry them: the runtime sends them only to a page that names them, so a tab left on an older build never meets
  *  a field it refuses. Not in hello: a runtime older than the page refuses a field of hello it does not know. */
-export const CLIENT_CAPS = ['delegation', 'workflows', 'profiles', 'msgstatus'] as const;
+export const CLIENT_CAPS = ['delegation', 'workflows', 'profiles', 'msgstatus', 'links'] as const;
 /** CLIENT_CAPS as a query: `caps=…`. */
 export const CAPS_QUERY = `caps=${CLIENT_CAPS.join(',')}`;
 export type ClientFrameKind = (typeof CLIENT_FRAME_KINDS)[number];

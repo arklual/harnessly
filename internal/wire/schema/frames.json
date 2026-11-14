@@ -249,7 +249,7 @@
     "TurnStatus": {"enum": ["live", "done", "interrupted", "failed"]},
     "TurnFailureCode": {"enum": ["api-error", "rate-limit", "context-overflow", "agent-exited", "unknown"]},
     "FileOp": {"enum": ["created", "edited", "read"]},
-    "OutputKind": {"enum": ["artifact", "design", "doc", "mr", "stand", "delivery"]},
+    "OutputKind": {"enum": ["artifact", "design", "doc", "mr", "stand", "delivery", "task", "commit"]},
     "OutputOp": {"enum": ["created", "changed"]},
     "EntryKind": {
       "enum": ["user", "say", "think", "tool", "subagent", "answers", "gate", "compaction", "notice", "interrupt", "peer"]

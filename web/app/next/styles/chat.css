@@ -1733,6 +1733,37 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
   font-size: var(--hx-text-xs);
   color: var(--hx-fg-3);
 }
+/* A link's card: its live state is read; until it comes the line rests softly. */
+.hx-file__meta[data-pending] {
+  opacity: 0.6;
+}
+.hx-file__dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 6px 1px 0;
+  border-radius: 50%;
+  vertical-align: middle;
+  background: var(--hx-fg-3);
+}
+.hx-file__dot[data-tone='ok'] {
+  background: var(--hx-success);
+}
+.hx-file__dot[data-tone='bad'] {
+  background: var(--hx-danger);
+}
+.hx-file__dot[data-tone='busy'] {
+  background: var(--hx-warning);
+}
+.hx-file__dot[data-tone='rest'] {
+  background: var(--hx-border-strong);
+}
+.hx-file--link {
+  text-decoration: none;
+}
+.hx-file--link .hx-file__open {
+  text-decoration: none;
+}
 
 /* A file handed over: the card opens it; under its name, «Открыть сбоку» and «Скачать». */
 .hx-file--delivery {

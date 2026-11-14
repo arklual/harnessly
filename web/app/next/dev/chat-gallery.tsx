@@ -46,7 +46,8 @@ import type {
   TurnItem,
   UserEntry,
 } from '@/next/features/chat/types';
-import type { ConvId } from '@/next/protocol/v2';
+import type { ConvId, MachineId } from '@/next/protocol/v2';
+import { setMetaFetch } from '@/next/features/artifacts/meta-store';
 import Composer, { type IComposerQuote } from '@/next/features/composer/composer';
 import type { IPickerAgent } from '@/next/features/composer/agents';
 import DockBar from '@/next/features/composer/dock-bar';
@@ -83,6 +84,7 @@ let seq = 0;
 const nextId = (prefix: string) => `${prefix}${++seq}`;
 const MIN = 60_000;
 const CONV = 'tab-gallery' as ConvId;
+const GALLERY_MACHINE = 'gallery' as MachineId;
 /** The Workflow call of the workflow scene: its step in the feed draws the sample's run. */
 const WORKFLOW_CALL = 'toolu_gallery_workflow';
 
@@ -392,6 +394,21 @@ const history = (now: Ms): FeedItem[] => [
         title: 'abc-3156.preview.example.com',
         ref: 'https://abc-3156.preview.example.com/',
       },
+      {
+        kind: 'stand',
+        op: 'created',
+        title: 'abc-3157.preview.example.com',
+        ref: 'https://abc-3157.preview.example.com/',
+      },
+      { kind: 'stand', op: 'created', title: 'localhost:4400', ref: 'http://localhost:4400/adminpanel' },
+      { kind: 'task', op: 'created', title: 'ABC-3156', ref: 'https://tracker.example.com/issue/ABC-3156' },
+      {
+        kind: 'commit',
+        op: 'created',
+        title: 'client 8ebd61a7',
+        ref: 'https://gitlab.example.com/ly/client/-/commit/8ebd61a76b6245df',
+      },
+      { kind: 'mr', op: 'created', title: 'checkout #31', ref: 'https://github.com/ly/checkout/pull/31' },
     ],
   }),
   turnOf({
@@ -2186,6 +2203,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
             <SelBar conv={CONV} aside />
             <DelegatedChats.Provider value={scene.delegated ?? NO_DELEGATED}>
               <Feed
+                machine={GALLERY_MACHINE}
                 items={scene.items}
                 failed={scene.failed}
                 onRetryLoad={() => setScene((current) => ({ ...current, failed: false }))}
@@ -2291,6 +2309,44 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
 type TTheme = 'light' | 'dark';
 type TLang = 'en' | 'ru';
 
+/** What the link previews answer in the gallery: every state a card of a link shows (HRN-1426). */
+const LINK_META: Record<string, unknown> = {
+  'https://gitlab.example.com/ly/client/-/merge_requests/412': {
+    kind: 'mr',
+    iid: 412,
+    title: 'Оплата: маппинг order_id',
+    state: 'opened',
+    project: 'ly/client',
+    draft: false,
+    pipeline: { status: 'failed', url: 'https://gitlab.example.com/ly/client/-/pipelines/1' },
+  },
+  'https://abc-3156.preview.example.com/': { kind: 'stand', up: true, title: 'Админка · Аналитика' },
+  'https://abc-3157.preview.example.com/': { kind: 'stand', up: false, title: null },
+  'https://tracker.example.com/issue/ABC-3156': {
+    kind: 'issue',
+    key: 'ABC-3156',
+    title: 'Оплата падает после выката',
+    state: 'In Progress',
+    resolved: false,
+    assignee: { name: 'Анна Смирнова', avatar: null },
+  },
+  'https://gitlab.example.com/ly/client/-/commit/8ebd61a76b6245df': {
+    kind: 'commit',
+    title: 'fix(pay): order_id из заказа, а не из корзины',
+    sha: '8ebd61a7',
+    project: 'ly/client',
+    pipeline: { status: 'success', url: 'https://gitlab.example.com/ly/client/-/pipelines/2' },
+  },
+  'https://github.com/ly/checkout/pull/31': {
+    kind: 'mr',
+    iid: 31,
+    title: 'Чекаут: шаг адреса',
+    state: 'merged',
+    project: 'ly/checkout',
+    draft: false,
+  },
+};
+
 const ChatGallery = () => {
   const router = useRouter();
   const { query } = router;
@@ -2302,6 +2358,14 @@ const ChatGallery = () => {
 
   // The language is read when a text is drawn: it is pinned before the scene renders, and the scene remounts on a change.
   pinLocale(lang);
+  useEffect(() => {
+    setMetaFetch(async (url) => {
+      const asked = decodeURIComponent(url.split('url=')[1]?.split('&')[0] ?? '');
+      const meta = LINK_META[asked];
+      return meta ? new Response(JSON.stringify(meta)) : new Response('', { status: 404 });
+    });
+    return () => setMetaFetch(null);
+  }, []);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = theme;

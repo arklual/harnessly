@@ -269,3 +269,12 @@
 .hx-bg__row[data-status="mat"] .hx-bg__dot { display: none; }
 .hx-bg__row[data-status="mat"] .hx-bg__state { color: var(--hx-fg-3); }
 .hx-bg__row[data-status="mat"] .hx-bg__last { font-family: inherit; }
+
+/* «Ссылки в чате» в настройках организации (HRN-1426): строка с полем справа, на узком экране поле под текстом */
+.hx-set__row--field { cursor: text; }
+.hx-set__row--field .hx-set__row-text { flex: 1 1 220px; }
+.hx-set__row-input { flex: 1 1 280px; width: auto; min-width: 0; max-width: 360px; }
+.hx-set__row--actions { justify-content: flex-end; }
+@media (max-width: 640px) {
+  .hx-set__row-input { flex-basis: 100%; max-width: none; }
+}

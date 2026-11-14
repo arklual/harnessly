@@ -671,6 +671,10 @@ func run(ctx context.Context, cfg gate.Config) error {
 	if jl := openJournal(cfg.DataDir); jl != nil {
 		defer jl.Close()
 	}
+	// The organization's links go over the environment before the routes read it (hub_links.go).
+	links := newHubLinks(hubLinkDirs(cfg.DataDir, os.Getenv("AGENT_HUB_OBSERVE_FILE")))
+	links.apply()
+	go links.watch(ctx, hubLinksEvery)
 	f, err := build(cfg)
 	if err != nil {
 		_ = ln.Close()

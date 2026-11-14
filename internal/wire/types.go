@@ -2567,10 +2567,17 @@ const (
 	OutputStand    OutputKind = "stand"
 	// OutputDelivery is a file the agent handed to the person on purpose (harnessly deliver).
 	OutputDelivery OutputKind = "delivery"
+	// OutputTask is a task of the tracker the agent showed; OutputCommit a commit of the forge (HRN-1426). Only a page
+	// with CapLinks gets them (README 72).
+	OutputTask   OutputKind = "task"
+	OutputCommit OutputKind = "commit"
 )
 
 // OutputKinds is every OutputKind, in the schema's order.
-var OutputKinds = []OutputKind{OutputArtifact, OutputDesign, OutputDoc, OutputMR, OutputStand, OutputDelivery}
+var OutputKinds = []OutputKind{OutputArtifact, OutputDesign, OutputDoc, OutputMR, OutputStand, OutputDelivery, OutputTask, OutputCommit}
+
+// linkOutput says whether an output is of a kind a page without CapLinks does not read.
+func linkOutput(o TurnOutput) bool { return o.Kind == OutputTask || o.Kind == OutputCommit }
 
 // OutputOp is whether the turn made the thing or changed one there was.
 type OutputOp string

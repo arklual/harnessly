@@ -623,5 +623,9 @@
   "next.settings.agentIsle.reject": "Don't",
   "next.settings.agentIsle.notChanged": "The setting did not change. Try again.",
   "next.settings.agentIsle.undone": "Put back as it was.",
-  "next.settings.agentIsle.mapIntro": "Where things are in harnessly (a place — its address). When asked for something you do not change yourself, or where something is, answer with a Markdown link to the place, e.g. [Settings → Connections](/settings/connections): the person goes there in one click. Search across chats and the whole window is ⌘K."
+  "next.settings.agentIsle.mapIntro": "Where things are in harnessly (a place — its address). When asked for something you do not change yourself, or where something is, answer with a Markdown link to the place, e.g. [Settings → Connections](/settings/connections): the person goes there in one click. Search across chats and the whole window is ⌘K.",
+  "next.settings.general.feed.task": "Tasks",
+  "next.settings.general.feed.task.hint": "Tracker tasks the agent showed",
+  "next.settings.general.feed.commit": "Commits",
+  "next.settings.general.feed.commit.hint": "GitLab and GitHub commits the agent showed"
 }

@@ -627,5 +627,9 @@
   "next.settings.agentIsle.reject": "Не надо",
   "next.settings.agentIsle.notChanged": "Настройка не поменялась. Попробуйте ещё раз.",
   "next.settings.agentIsle.undone": "Вернул как было.",
-  "next.settings.agentIsle.mapIntro": "Где что в harnessly (место — адрес). Если просят то, что ты не меняешь сам, или спрашивают, где что-то находится, — ответь ссылкой в Markdown на это место, например [Настройки → Подключения](/settings/connections): по ней человек сразу туда перейдёт. Поиск по чатам и всему окну — ⌘K."
+  "next.settings.agentIsle.mapIntro": "Где что в harnessly (место — адрес). Если просят то, что ты не меняешь сам, или спрашивают, где что-то находится, — ответь ссылкой в Markdown на это место, например [Настройки → Подключения](/settings/connections): по ней человек сразу туда перейдёт. Поиск по чатам и всему окну — ⌘K.",
+  "next.settings.general.feed.task": "Задачи",
+  "next.settings.general.feed.task.hint": "Задачи трекера, которые показал агент",
+  "next.settings.general.feed.commit": "Коммиты",
+  "next.settings.general.feed.commit.hint": "Коммиты GitLab и GitHub, которые показал агент"
 }
