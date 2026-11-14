@@ -274,6 +274,7 @@ func New(o Options) (*Hub, error) {
 	rb := &rates.Book{DB: db, URL: cfg.RatesURL, Client: o.HTTPClient, Log: log, Now: o.Now}
 	h.Features = features.New(db, cfg.Features, o.Now)
 	h.Switches = switches.New(db, o.Now)
+	h.Auth.SetSwitches(h.Switches)
 	if kv := o.SafeKV; kv != nil || cfg.SafeVault != nil {
 		if kv == nil {
 			c, err := vaultkv.New(*cfg.SafeVault)

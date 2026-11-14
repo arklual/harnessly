@@ -1,0 +1,67 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "harnessly",
+  "title": "Harnessly",
+  "description": "Your Harnessly chats in Raycast: summaries, replies, new prompts and a menu-bar counter of chats that wait for you.",
+  "icon": "icon.png",
+  "author": "harnessly",
+  "license": "MIT",
+  "categories": ["Developer Tools", "Productivity"],
+  "platforms": ["macOS", "Windows"],
+  "commands": [
+    {
+      "name": "chats",
+      "title": "Chats",
+      "subtitle": "Harnessly",
+      "description": "Browse chats across all connected hubs, read summaries, reply and stop.",
+      "mode": "view"
+    },
+    {
+      "name": "new-prompt",
+      "title": "New Prompt",
+      "subtitle": "Harnessly",
+      "description": "Start a new chat in a project with a first message.",
+      "mode": "view"
+    },
+    {
+      "name": "menu-bar",
+      "title": "Chats Waiting for You",
+      "subtitle": "Harnessly",
+      "description": "Menu-bar counter of chats that need your attention.",
+      "mode": "menu-bar",
+      "interval": "1m"
+    },
+    {
+      "name": "add-instance",
+      "title": "Connect Hub",
+      "subtitle": "Harnessly",
+      "description": "Connect a Harnessly hub with the device flow.",
+      "mode": "view"
+    },
+    {
+      "name": "manage-instances",
+      "title": "Manage Hubs",
+      "subtitle": "Harnessly",
+      "description": "List and disconnect connected hubs.",
+      "mode": "view"
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^1.93.0",
+    "@raycast/utils": "^1.19.0"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.0.4",
+    "@types/node": "22.13.10",
+    "@types/react": "19.0.10",
+    "eslint": "^9.22.0",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.2"
+  },
+  "scripts": {
+    "build": "ray build -e dist",
+    "dev": "ray develop",
+    "fix-lint": "ray lint --fix",
+    "lint": "ray lint"
+  }
+}
