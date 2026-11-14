@@ -111,7 +111,9 @@ own, `<project>-variant-…`.
 for a machine whose library another sync still keeps, such as the design-sync agent of a team's `/srv`, until that one
 is retired, so two syncs of one folder never run side by side.
 
-The store inside the runtime lives in `<data folder>/store`; what the sync knows of each folder is in
+The store inside the runtime lives in `<data folder>/store`, SQLite next to the files' contents, unless
+`RUNTIME_STORE_DB` names a Postgres (`postgres://…`) and `RUNTIME_STORE_BLOBS` a folder or S3 bucket: the same drivers
+as the hub's store, for a team that runs the runtime without a hub and wants its data in its own database. what the sync knows of each folder is in
 `<data folder>/store-sync`. The library folder can move (another workspace): it is synced from where it is now.
 
 ## Drivers

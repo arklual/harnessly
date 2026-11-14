@@ -29,6 +29,7 @@ import (
 func storeOptions(cfg gate.Config) (storelink.Options, error) {
 	o := storelink.Options{DataDir: cfg.DataDir, Mode: strings.ToLower(env("RUNTIME_STORE", storelink.ModeAuto)),
 		Paired: os.Getenv("AGENT_SECRET_FILE") != "" || os.Getenv("AGENT_CLUSTER_URL") != "", Name: os.Getenv("RUNTIME_STORE_MACHINE"),
+		DB: strings.TrimSpace(os.Getenv("RUNTIME_STORE_DB")), Blobs: strings.TrimSpace(os.Getenv("RUNTIME_STORE_BLOBS")),
 		Shared: sharedLibrary}
 	switch o.Mode {
 	case storelink.ModeAuto, storelink.ModeHub, storelink.ModeEmbedded, storelink.ModeOff:

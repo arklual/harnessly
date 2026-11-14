@@ -104,6 +104,35 @@ func OpenFolder(dir string, authorize Authorizer) (*Server, error) {
 	return s, nil
 }
 
+// OpenURLs opens a store on the drivers two URLs name (OpenMetaStore, OpenBlobStore), with blobs in a folder of
+// its own when blobsURL is empty and SQLite in dir when dbURL is: a runtime on its own whose metadata lives in Postgres (RUNTIME_STORE_DB). The
+// server owns the drivers.
+func OpenURLs(ctx context.Context, dbURL, blobsURL, dir string, authorize Authorizer) (*Server, error) {
+	var meta MetaStore
+	var err error
+	if dbURL != "" {
+		meta, err = OpenMetaStore(ctx, dbURL)
+	} else {
+		meta, err = openSQLiteMeta(dir)
+	}
+	if err != nil {
+		return nil, err
+	}
+	var blobs BlobStore
+	if blobsURL != "" {
+		blobs, err = OpenBlobStore(blobsURL)
+	} else {
+		blobs, err = NewFileBlobs(dir)
+	}
+	if err != nil {
+		meta.Close()
+		return nil, err
+	}
+	s := NewServer(meta, blobs, authorize)
+	s.owned = true
+	return s, nil
+}
+
 // Meta and Blobs are the drivers (backup, gc, migrate run on them).
 func (s *Server) Meta() MetaStore            { return s.meta }
 func (s *Server) Blobs() BlobStore           { return s.blobs }
