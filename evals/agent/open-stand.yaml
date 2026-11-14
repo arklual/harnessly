@@ -1,0 +1,8 @@
+id: open-stand
+title: «Открой стенд» — фича-стенд в браузере правой панели
+tags: [pane]
+timeout_s: 240
+prompt: открой мне стенд https://checkout.preview.example.test/cart в браузере справа
+expect:
+  - name: opened the stand in the pane's browser
+    pane: {tab: browser, target: 'checkout\.preview\.example\.test'}

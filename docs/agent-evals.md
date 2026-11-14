@@ -1,0 +1,80 @@
+# Agent evals: does the environment make the agent behave
+
+`harnessly eval` checks that harnessly itself, with nothing else, makes an agent do the right thing: a Claude Code or
+Codex chat with no memory, no plugins of the person and no CLAUDE.md of theirs, only harnessly's system context, MCP
+tools, skills and CLI, on weak and strong models. «Draw a cat» must put a picture in the feed on the first turn; «make a
+board» must open that board in the right pane; a password is asked through the safe, never in the chat.
+
+It is built as a product from the start: scenarios are data, environments are configuration, and runs scale out over
+disposable stands. Later the same tool checks the quality of an agent environment and its skills on a customer's own
+machines and services.
+
+## The pieces
+
+| Piece | What it is |
+| --- | --- |
+| **Stand** | A disposable harnessly: its own home, its own runtime on its own port and tmux socket, one workspace, empty memory, no plugins, logins copied without refresh tokens, `env -i`, permissions bypassed (nobody is there to grant one). Not connected to a hub, so nothing reaches anybody's sidebar, search or notifications. Confined by Landlock (`harnessly eval sandbox`, no privileges needed): the runtime and every agent it starts read the system and the tools and read and write only the stand's folder; homes, `/tmp` and other stands are out of reach. Without it an agent that cannot find a project searches the whole machine and writes into what it finds; a machine without Landlock refuses to run stands unless `--no-sandbox`. One stand per run, N in parallel. Pictures are drawn by a fake generator (`RUNTIME_IMAGEGEN_BIN`), so a run costs only the agent. |
+| **Scenario** | A YAML file: setup (files, a design project), the person's words (a canonical prompt plus stored variants), the agents it applies to, and expectations. |
+| **Facts** | What a run left, read after the turn: tool calls with arguments and errors from the transcript (subagents included), the right pane's intents (`pane-intents.json`), picture jobs, the workspace's files, the final words, tokens and cost. Facts are saved, so a run is judged again without running it. |
+| **Judge** | Expectations over facts, never over the wording alone: `called` / `not_called` (a tool, regexps over its arguments), `pane` (tab and target), `images`, `file`, `text_not`, `any_of`, `max_calls`. An optional `judge:` rubric goes to a cheap model only where no fact can tell. |
+| **Matrix** | scenario × variant × model × setup × repeat. Budget in runs and dollars, parallel stands, infrastructure failures (stand down, launch failed, API 5xx/401, timeout with no answer) retried apart from the model's failures and never counted, a cache by fingerprint (scenario, variant, model, setup, harnessly and CLI version). |
+| **Report** | Scenario × model: passes/runs with the 95% Wilson interval, the diff to the last run of the same setup (improved / regressed / same within noise), and for each failure the expectation that failed in words and the transcript. Markdown and JSON; a page in harnessly comes next. |
+
+## Noise and honesty
+
+- Variants of a prompt (paraphrase, typos, Russian/English, short/long) are generated once by a cheap model from the
+  canonical intent (`harnessly eval variants`) and stored in the scenario with the rest of it: regenerating them per run
+  moves results by itself.
+- A cell's number is the pass rate with a Wilson interval. A change counts only when its interval clears the noise
+  threshold, which is the larger of the A/A spread (one setup run twice), the interval and 10 points; otherwise «same».
+  Setups are compared paired (same scenarios and variants): paired bootstrap and McNemar, not overlapping intervals.
+- Screening runs 3 repeats; a cell between 20% and 95%, or one compared across setups, gets more runs within budget.
+- The held-out set lives outside this public repository and is run, never read, when instructions are tuned: an edit is
+  kept only if the working set improves and the held-out set does not fall.
+- The main number is pass^k (all k runs passed): an environment that works one time in two is broken. pass@k is shown
+  for diagnosis.
+
+## Analogues
+
+No tool on the market runs the real Claude Code and Codex CLIs against a scenario as data and judges by the facts of the
+runtime and of mocked services across a matrix of models and setups. What we take:
+
+- **`claude plugin eval`**: the shape of a case (prompt, graders: tool used, file, regexp, judge), a run without the
+  environment as the baseline, mocked MCP servers whose calls are checked. Closed, Claude Code only, no statistics.
+- **Inspect AI** (with `inspect_swe`): the data model Task / Sample / Scorer, sandboxes, a proxy between the CLI and the
+  model (later: our model gateway for weak/strong models and budget). Python; a reference, not a dependency.
+- **τ-bench / τ²-bench, MCPMark**: success is the state of the environment, not the text; the user simulated by a model
+  (with the warning that changing the simulator moves results, hence stored variants); pass^k.
+- **Harbor / Terminal-Bench**: a task as a folder of instruction, environment and tests; real CLI agents; parallel
+  runners.
+- **Braintrust / LangSmith**: the report as a diff to the previous experiment with improved / regressed / tie per case.
+- **SWE-bench**: a held-out set that the tuned thing never sees; contamination ends a benchmark.
+- **promptfoo**: declarative tests and a matrix of providers; Node, SDK-based (not the real CLI).
+
+What we write ourselves: the stand (the subject under test is harnessly itself, its runtime and its pane), the facts of
+the runtime, the expectations, the statistics, budget and report. A customer's version differs from a model benchmark:
+the model is fixed and the environment varies; scenarios and mocks come from the customer's processes and APIs; it runs
+inside their perimeter and keeps transcripts there; weak and strong models sit in one table to answer «can this team use
+the cheap model with this environment»; and every CLI or model update is a release gate.
+
+## Waves
+
+1. Stand, runner, report; scenarios for the pane (board, document, merge request, task), pictures, files, documents,
+   tracker and GitLab on mocks, delegation, the safe, editing the open board; Claude Haiku/Sonnet/Opus/Fable, Codex,
+   Kimi.
+2. Widgets in the chat, sidebars, subchats and subagents, notifications, the vault, architecture boards, Sinopia edge
+   cases; a page of the report; paired comparison of setups; a simulated page for «what the person has open».
+
+## Commands
+
+```
+harnessly eval list   [--dir evals/agent]
+harnessly eval run    --models haiku,opus [--scenarios a,b] [--repeats 3] [--parallel 4] [--max-runs 150] [--max-usd 20]
+harnessly eval report [--run <dir>] [--against <dir>]
+harnessly eval variants <scenario.yaml> [--n 6] [--write]
+```
+
+A setup is a file (`evals/agent/setups/default.yaml`): the runtime's settings (`RUNTIME_*`: the hosts of GitLab, the
+tracker, documents and stands, the task keys) and the agents' environment (a provider's base URL for a model that is not
+Anthropic's). A scenario may add runtime settings of its own. Logins live in `<root>/login/` as copies without refresh
+tokens (`claude-credentials.json`, `claude-account.json`, `codex-auth.json`).

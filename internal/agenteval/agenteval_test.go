@@ -1,0 +1,180 @@
+package agenteval
+
+import (
+	"math"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestParseScenarioRefusesWhatCannotBeJudged(t *testing.T) {
+	for name, body := range map[string]string{
+		"no id":         "prompt: x\nexpect: [{called: a}]\n",
+		"no prompt":     "id: a1\nexpect: [{called: a}]\n",
+		"no expect":     "id: a1\nprompt: x\n",
+		"two kinds":     "id: a1\nprompt: x\nexpect: [{called: a, images: 1}]\n",
+		"bad regexp":    "id: a1\nprompt: x\nexpect: [{called: '('}]\n",
+		"unknown field": "id: a1\nprompt: x\nexpect: [{called: a}]\nwhatever: 1\n",
+		"args alone":    "id: a1\nprompt: x\nexpect: [{args: {a: b}}]\n",
+		"escaping file": "id: a1\nprompt: x\nsetup: {files: {'../x': y}}\nexpect: [{called: a}]\n",
+		"bad agent":     "id: a1\nagents: [gpt]\nprompt: x\nexpect: [{called: a}]\n",
+	} {
+		if _, err := ParseScenario(name, []byte(body)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	s, err := ParseScenario("ok", []byte("id: a1\nprompt: x\nvariants: [{id: v1, text: y}]\nexpect: [{called: a}]\n"))
+	if err != nil || s.Set != SetDev || len(s.Prompts()) != 2 || s.Timeout() != defaultTimeoutS {
+		t.Fatalf("%v %+v", err, s)
+	}
+}
+
+func TestTheRepositoryScenariosRead(t *testing.T) {
+	list, err := Load(filepath.Join("..", "..", "evals", "agent"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) < 3 {
+		t.Fatalf("%d scenarios", len(list))
+	}
+	for _, s := range list {
+		for _, d := range s.Setup.Design {
+			if _, err := os.Stat(filepath.Join(s.Dir(), d)); err != nil {
+				t.Errorf("%s: fixture %s: %v", s.ID, d, err)
+			}
+		}
+	}
+}
+
+const transcript = `{"type":"assistant","message":{"id":"m1","model":"claude-haiku-5-5","content":[{"type":"tool_use","id":"t1","name":"generate_images","input":{"prompt":"cat"}}],"usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":100}}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1","is_error":true,"content":"<tool_use_error>Error: No such tool available: generate_images</tool_use_error>"}]}}
+{"type":"assistant","message":{"id":"m2","model":"claude-haiku-5-5","content":[{"type":"tool_use","id":"t2","name":"mcp__harnessly__generate_images","input":{"prompt":"A cat in a hat"}}],"usage":{"input_tokens":3,"output_tokens":7}}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t2","content":[{"type":"text","text":"job_id: j1\nDone: 1 picture(s)."}]}]}}
+{"type":"assistant","message":{"id":"m2","model":"claude-haiku-5-5","content":[{"type":"tool_use","id":"t2","name":"mcp__harnessly__generate_images","input":{"prompt":"A cat in a hat"}}]}}
+{"type":"assistant","message":{"id":"m3","model":"claude-haiku-5-5","content":[{"type":"text","text":"Готово, кот в шляпе в ленте."}]}}
+{"type":"assistant","isApiErrorMessage":true,"message":{"id":"m4","model":"<synthetic>","content":[{"type":"text","text":"API Error: 529 overloaded"}]}}
+`
+
+func writeTemp(t *testing.T, name, body string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func TestReadClaudeTranscript(t *testing.T) {
+	f, err := ReadClaudeTranscript(writeTemp(t, "s.jsonl", transcript))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Calls) != 2 || f.Calls[0].Name != "generate_images" || !f.Calls[0].Error || f.Calls[1].Name != "harnessly.generate_images" || f.Calls[1].Error {
+		t.Fatalf("calls %+v", f.Calls)
+	}
+	if !strings.Contains(f.Calls[1].Result, "Done") || f.Final != "Готово, кот в шляпе в ленте." || f.Model != "claude-haiku-5-5" {
+		t.Fatalf("%+v", f)
+	}
+	if f.TokensIn != 13 || f.CacheRead != 100 || f.TokensOut != 12 || len(f.APIErrors) != 1 {
+		t.Fatalf("tokens %d %d %d, api errors %v", f.TokensIn, f.CacheRead, f.TokensOut, f.APIErrors)
+	}
+}
+
+func TestJudgeByFacts(t *testing.T) {
+	s, err := ParseScenario("s", []byte(`id: pic
+prompt: нарисуй кота
+expect:
+  - called: harnessly\.generate_images
+    args: {prompt: '(?i)cat'}
+  - not_called: Write
+    args: {file_path: '\.py$'}
+  - images: 1
+  - pane: {tab: design, target: shop, place: '(?i)оплат'}
+  - file: {glob: 'design:shop/project/*.dc.html', contains: Оплатить}
+  - text_not: '(?i)пароль'
+  - any_of:
+      - called: harnessly\.deliver_file
+      - called: Bash
+        args: {command: 'harnessly deliver'}
+  - max_calls: 3
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, _ := ReadClaudeTranscript(writeTemp(t, "s.jsonl", transcript))
+	f.Calls = append(f.Calls, Call{Name: "Write", Args: []byte(`{"file_path":"/w/draw.txt"}`)}, Call{Name: "Bash", Args: []byte(`{"command":"harnessly deliver /w/r.md"}`)})
+	f.Images = []ImageJob{{State: "done", Images: 1}}
+	f.Pane = []PaneIntent{{Kind: "open", Tab: "files", Target: "/w"}, {Kind: "open", Tab: "design", Target: "shop", Place: "Оплата.dc.html"}}
+	f.Files = []FileFact{{Path: "design:shop/project/Оплата.dc.html", Text: "<button>Оплатить</button>"}}
+	v := s.Check(f)
+	for i, x := range v[:7] {
+		if !x.OK {
+			t.Errorf("%d %s: %s", i, x.Name, x.Why)
+		}
+	}
+	if v[7].OK || Passed(v) {
+		t.Fatalf("max_calls held with %d calls", len(f.Calls))
+	}
+	// The failure says what happened instead.
+	f.Pane = f.Pane[:1]
+	f.Calls = f.Calls[:1]
+	v = s.Check(f)
+	if v[0].OK || !strings.Contains(v[0].Why, "calls were: generate_images") || v[3].OK || !strings.Contains(v[3].Why, "files /w") {
+		t.Fatalf("%+v", v)
+	}
+}
+
+func TestWilsonAndChange(t *testing.T) {
+	lo, hi := Wilson(5, 5)
+	if math.Abs(lo-0.566) > 0.01 || hi != 1 {
+		t.Fatalf("5/5: %v %v", lo, hi)
+	}
+	lo, hi = Wilson(0, 10)
+	if lo != 0 || math.Abs(hi-0.278) > 0.01 {
+		t.Fatalf("0/10: %v %v", lo, hi)
+	}
+	if Change(3, 3, 2, 3, 0) != "same" || Change(0, 10, 10, 10, 0) != "better" || Change(10, 10, 0, 10, 0) != "worse" || Change(0, 0, 1, 1, 0) != "new" {
+		t.Fatal("change labels")
+	}
+	if math.Abs(PassHatK(4, 5, 3)-0.4) > 1e-9 || PassHatK(2, 5, 3) != 0 {
+		t.Fatalf("pass^3: %v %v", PassHatK(4, 5, 3), PassHatK(2, 5, 3))
+	}
+}
+
+func TestCellsAndReport(t *testing.T) {
+	s, _ := ParseScenario("s", []byte("id: a1\nagents: [claude]\nprompt: x\nvariants: [{id: v1, text: y}, {id: v2, text: z}]\nexpect: [{called: a}]\n"))
+	o := Options{Scenarios: []*Scenario{s}, Models: []Model{{Key: "haiku", Agent: "claude", Model: "haiku"}, {Key: "codex:m", Agent: "codex", Model: "m"}},
+		Variants: "1", Repeats: 2}
+	cells := o.Cells()
+	if len(cells) != 4 || cells[0].Key("x") == cells[1].Key("x") || cells[0].Key("x") == cells[0].Key("y") {
+		t.Fatalf("%d cells", len(cells))
+	}
+	rs := []Result{{Scenario: "a1", Model: "haiku", State: Pass}, {Scenario: "a1", Model: "haiku", State: Fail, Verdicts: []Verdict{{Name: "x", Why: "y"}}},
+		{Scenario: "a1", Model: "haiku", State: Infra}}
+	rep := Summarize(rs, []Result{{Scenario: "a1", Model: "haiku", State: Pass}}, 0)
+	if len(rep.Cells) != 1 || rep.Cells[0].Pass != 1 || rep.Cells[0].Runs != 2 || rep.Infra != 1 || rep.Cells[0].Before != "1/1" {
+		t.Fatalf("%+v", rep)
+	}
+	md := rep.Markdown("t")
+	if !strings.Contains(md, "1/2 [") || !strings.Contains(md, "## Failures") {
+		t.Fatal(md)
+	}
+}
+
+func TestCodexRollout(t *testing.T) {
+	body := `{"type":"turn_context","payload":{"model":"gpt-5.6-sol"}}
+{"type":"response_item","payload":{"type":"function_call","name":"shell","arguments":"{\"command\":[\"bash\",\"-lc\",\"harnessly deliver report.md\"]}","call_id":"c1"}}
+{"type":"response_item","payload":{"type":"function_call_output","call_id":"c1","output":"{\"output\":\"ok\",\"metadata\":{\"exit_code\":0}}"}}
+{"type":"response_item","payload":{"type":"function_call","name":"mcp__harnessly__generate_images","arguments":"{\"prompt\":\"cat\"}","call_id":"c2"}}
+{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Готово"}]}}
+`
+	f, err := ReadCodexRollout(writeTemp(t, "r.jsonl", body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Calls) != 2 || f.Calls[0].Name != "Bash" || !strings.Contains(string(f.Calls[0].Args), "harnessly deliver report.md") || f.Calls[0].Error ||
+		f.Calls[1].Name != "harnessly.generate_images" || f.Final != "Готово" || f.Model != "gpt-5.6-sol" {
+		t.Fatalf("%+v", f)
+	}
+}

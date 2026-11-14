@@ -1,0 +1,8 @@
+id: open-task
+title: «Покажи задачу» — вкладка задачи правой панели
+tags: [pane]
+timeout_s: 240
+prompt: покажи мне задачу PRJ-128 в панели
+expect:
+  - name: opened the task tab on PRJ-128
+    pane: {tab: task, target: PRJ-128}

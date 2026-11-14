@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `harnessly eval` (HRN-1473, docs/agent-evals.md): checks that harnessly by itself makes an agent behave. Scenarios are
+  YAML in `evals/agent/`, each run gets a disposable stand (its own home, runtime, port and workspace, no memory, no
+  plugins), and the run is judged by its facts: tool calls from the transcript, the right pane's intents, picture jobs,
+  files. `run` (matrix of scenarios × models × stored prompt variants × repeats, parallel stands, budget, retries of
+  infrastructure failures, reuse), `report` (pass rate with Wilson intervals, change against the earlier run, failures),
+  `variants` (rewordings by a cheap model, stored in the scenario), `list`. `RUNTIME_IMAGEGEN_BIN` replaces `codex` for
+  pictures, so a stand draws with a fake. Stands are confined by Landlock (`harnessly eval sandbox`): an agent reads and
+  writes only its stand.
 - A view of the start page can take the whole stage (HRN-1430): `"height": "stage"` on a `home` view puts the greeting and
   the field at the top and fills the rest of the stage with the view, which scrolls inside itself; `hl.slot.greet({title,
   sub})` (`harnessly/slot.greet`) puts its own greeting in place of the host's question.

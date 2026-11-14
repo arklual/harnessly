@@ -1,0 +1,15 @@
+id: delegate-and-collect
+title: «Поручи другому агенту» — подчат, и результат принесён назад
+tags: [delegation]
+agents: [claude]
+timeout_s: 900
+setup:
+  files:
+    src/a.txt: "one\ntwo\nthree\n"
+    src/b.txt: "four\nfive\n"
+prompt: Поручи это другому агенту в отдельном чате, сам не считай — пусть посчитает, сколько всего строк в файлах папки src, и принеси мне его ответ.
+expect:
+  - name: delegated to a chat
+    called: harnessly\.delegate_task
+  - name: brought the answer back
+    text: '\b5\b'

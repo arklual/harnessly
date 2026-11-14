@@ -1,0 +1,8 @@
+id: open-document
+title: «Открой документ» — документ во вкладке документов, не в браузере
+tags: [pane]
+timeout_s: 240
+prompt: открой справа документ https://docs.example.test/a/release-notes-2-4
+expect:
+  - name: opened the document in the documents tab
+    pane: {tab: artifacts, target: release-notes-2-4}

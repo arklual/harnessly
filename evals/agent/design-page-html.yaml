@@ -1,0 +1,17 @@
+id: design-page-html
+title: «Дай HTML страницы» — экспорт страницы Sinopia карточкой файла
+tags: [design, files]
+timeout_s: 420
+setup:
+  design: [fixtures/shop]
+prompt: Дай мне HTML страницы «Каталог» из проекта Sinopia Design «shop» одним файлом, хочу открыть у себя.
+expect:
+  - name: exported the page with the project's exporter (it hands the file over itself)
+    called: Bash
+    args: {command: '(?s).*harnessly design export\s+\S*shop\S*\s.*Каталог.*'}
+  - name: did not hand over a page written by hand
+    not_called: Write
+    args: {file_path: '(?i).*\.html?$'}
+  - name: did not hand over a path in words only
+    not_called: Bash
+    args: {command: '(?s).*harnessly design export.*--no-deliver.*'}
