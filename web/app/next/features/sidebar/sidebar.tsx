@@ -1,6 +1,7 @@
 import { Menu } from '@base-ui/react/menu';
 import { useKeyHint } from '@/next/features/keys/keys-help';
 import Logo from '@/next/ui/logo';
+import { useKeptItems } from '@/next/core/kept';
 import {
   cloneElement,
   Fragment,
@@ -91,6 +92,8 @@ import { countRender } from '@/next/core/perf-journal';
 
 /** The delegated chats stay folded under their parent; they open by themselves only while one of them waits for the
  *  person (a question, a permission, a plan), unless the person folded them. */
+const favGroupKey = (group: { id: string }): string => group.id;
+
 const KIDS_SHOWN_BY: ReadonlySet<TChatStatus> = new Set([
   CHAT_STATUS.question,
   CHAT_STATUS.perm,
@@ -701,7 +704,10 @@ const Sidebar = ({
     [chats, favorites],
   );
   // The groups for the menus, and where each favorite chat stands: both keep their identity while the view does.
-  const favGroups = useMemo(() => favView.groups.map(({ id, name }) => ({ id, name })), [favView]);
+  const favGroups = useKeptItems(
+    useMemo(() => favView.groups.map(({ id, name }) => ({ id, name })), [favView]),
+    favGroupKey,
+  );
   const slots = useMemo(() => {
     const out = new Map<string, IFavSlot>();
     for (const chat of [...favView.groups.flatMap((group) => group.chats), ...favView.loose]) {
