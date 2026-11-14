@@ -53,7 +53,6 @@ interface ISettingsShellProps {
   changed?: readonly SettingsSection[];
   onPick: (section: SettingsSection) => void;
   onBack: () => void;
-  onOpenDrawer: () => void;
   /** The agent's field, kept at the bottom of the page over what scrolls. */
   island?: ReactNode;
   children: ReactNode;
@@ -67,7 +66,6 @@ const SettingsShell = ({
   changed = [],
   onPick,
   onBack,
-  onOpenDrawer,
   island,
   children,
 }: ISettingsShellProps) => {
@@ -99,14 +97,6 @@ const SettingsShell = ({
     <section className="hx-set" data-page={pageOpen} ref={root}>
       <nav className="hx-set__nav" aria-label={t('next.settings.nav')}>
         <div className="hx-set__nav-head">
-          <button
-            type="button"
-            className="hx-head-btn hx-set__menu"
-            aria-label={t('next.settings.menu')}
-            onClick={onOpenDrawer}
-          >
-            <Icon name="menu" />
-          </button>
           <span className="hx-set__h1">{t('next.settings.title')}</span>
         </div>
         {NAV_GROUPS.map((group) => (

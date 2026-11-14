@@ -7,6 +7,7 @@ import { type ISettingChangesHandle } from '@/next/bindings/settings-changes';
 import { useDraftField } from '@/next/bindings/use-draft';
 import { useVoice } from '@/next/bindings/use-voice';
 import DockBar from '@/next/features/composer/dock-bar';
+import FieldFold from '@/next/features/composer/field-fold';
 import ScreenField from '@/next/features/composer/one-field';
 import AgentIsland, {
   ISLAND,
@@ -17,6 +18,7 @@ import AgentIsland, {
 } from '@/next/features/settings/agent-island';
 import { harnesslyMap } from '@/next/features/settings/agent-map';
 import { putSetting } from '@/next/features/settings/changes-api';
+import { loadSmart, type ISmartView } from '@/next/features/settings/smart-api';
 import { isRefused } from '@/next/features/settings/platform-answer';
 import {
   askUIAgent,
@@ -28,9 +30,10 @@ import {
 import { t } from '@/next/i18n';
 import type { MachineId } from '@/next/protocol/v2';
 import { goTo, parseRoute, ROUTE } from '@/next/routes/routes';
-import { clearDraft, setDraftText, type ScreenDraftKey } from '@/next/stores/drafts';
+import { clearDraft, type ScreenDraftKey } from '@/next/stores/drafts';
 import { limitsOf } from '@/next/stores/machines';
 import { useEnterSends } from '@/next/stores/me';
+import { Button } from '@/next/ui/button';
 
 /** How long the card over the field takes to leave (styles/settings.css, .hx-isle__reply[data-state]). */
 const CLOSE_MS = 160;
@@ -62,6 +65,14 @@ interface IAnswer {
 const QUIET: IAnswer = { phase: ISLAND.idle, text: '', offer: null, noModel: false };
 
 const go = (path: string) => goTo(parseRoute(path));
+
+/** The model the window's assistant answers on, as Smart features names it; null while the machine picks a quick one. */
+const assistantModel = (view: ISmartView): string | null => {
+  const choice = view.features.find((feature) => feature.id === 'ui-agent')?.choice;
+  if (!choice) return null;
+  const provider = view.providers.find((p) => p.id === choice.provider);
+  return provider?.models.find((m) => m.id === choice.model)?.label || choice.model || provider?.name || null;
+};
 
 const noStop = () => Promise.resolve();
 
@@ -102,6 +113,20 @@ const SettingsAgent = ({ machine, changes }: ISettingsAgentProps) => {
     setAnswer(QUIET);
   }
   useEffect(() => () => asking.current?.abort(), [machine]);
+
+  // The field's model is the assistant's, picked in Smart features: the pill names it and leads there.
+  const [model, setModel] = useState<{ machine: MachineId; label: string | null } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadSmart(machine).then((res) => {
+      if (live && 'ok' in res && !isRefused(res.value))
+        setModel({ machine, label: assistantModel(res.value) });
+    });
+    return () => {
+      live = false;
+    };
+  }, [machine]);
+  const modelLabel = model?.machine === machine ? model.label : null;
 
   const onEvent = useCallback((event: TUIEvent) => {
     switch (event.type) {
@@ -250,10 +275,6 @@ const SettingsAgent = ({ machine, changes }: ISettingsAgentProps) => {
     : null;
 
   const busy = answer.phase === ISLAND.thinking || answer.phase === ISLAND.answering;
-  const suggestions =
-    answer.phase === ISLAND.idle && typed === ''
-      ? [t('next.settings.agentIsle.suggest1'), t('next.settings.agentIsle.suggest2')]
-      : [];
 
   return (
     <AgentIsland
@@ -263,37 +284,56 @@ const SettingsAgent = ({ machine, changes }: ISettingsAgentProps) => {
       confirm={confirm}
       action={action}
       closing={closing}
-      suggestions={suggestions}
-      onSuggest={(words) => setDraftText(DRAFT, words)}
       onDismiss={onDismiss}
       onGo={go}
       field={
-        <div className="hx-dock" data-screen>
-          <DockBar notice={voiceNotice} />
-          <ScreenField
-            plain
-            enterSends={enterSends}
-            value={typed}
-            onChange={setText}
-            onSubmit={onSubmit}
-            mode={busy ? 'working' : 'new'}
-            placeholder={t('next.settings.agentIsle.placeholder')}
-            onStop={busy ? onStop : noStop}
-            picker={null}
-            inputRef={field}
-            attachments={[]}
-            onFiles={nothing}
-            onRemoveAttachment={nothing}
-            onRetryAttachment={nothing}
-            recording={recording}
-            recognized={recognized}
-            caret={caret}
-            onMic={onMic}
-            onCancelRecording={onCancelRecording}
-            onFinishRecording={onFinishRecording}
-            maxText={limitsOf(machine).maxText}
-          />
-        </div>
+        <FieldFold
+          hint={typed.trim() || t('next.settings.agentIsle.placeholder')}
+          line={busy ? t('next.settings.agentIsle.thinking') : null}
+          model={modelLabel ?? t('next.settings.agentIsle.quickModel')}
+          limit={null}
+          working={busy}
+          onStop={() => void onStop()}
+          onMic={onMic ? () => onMic() : undefined}
+          empty={typed === ''}
+        >
+          <div className="hx-dock" data-screen>
+            <DockBar notice={voiceNotice} />
+            <ScreenField
+              plain
+              enterSends={enterSends}
+              value={typed}
+              onChange={setText}
+              onSubmit={onSubmit}
+              mode={busy ? 'working' : 'new'}
+              placeholder={t('next.settings.agentIsle.placeholder')}
+              onStop={busy ? onStop : noStop}
+              picker={null}
+              tools={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="layers"
+                  onClick={() => goTo({ kind: ROUTE.settings, section: 'smart' })}
+                >
+                  {modelLabel ?? t('next.settings.agentIsle.quickModel')}
+                </Button>
+              }
+              inputRef={field}
+              attachments={[]}
+              onFiles={nothing}
+              onRemoveAttachment={nothing}
+              onRetryAttachment={nothing}
+              recording={recording}
+              recognized={recognized}
+              caret={caret}
+              onMic={onMic}
+              onCancelRecording={onCancelRecording}
+              onFinishRecording={onFinishRecording}
+              maxText={limitsOf(machine).maxText}
+            />
+          </div>
+        </FieldFold>
       }
     />
   );

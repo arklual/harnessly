@@ -51,9 +51,6 @@ interface IAgentIslandProps {
   action: IIslandAction | null;
   /** The card over the field is leaving. */
   closing: boolean;
-  /** What to ask for, offered over an empty field; a press puts the words into the field. */
-  suggestions: readonly string[];
-  onSuggest: (text: string) => void;
   /** The field: the window's one. */
   field: ReactNode;
   onDismiss: () => void;
@@ -84,8 +81,6 @@ const AgentIsland = ({
   confirm,
   action,
   closing,
-  suggestions,
-  onSuggest,
   field,
   onDismiss,
   onGo,
@@ -145,15 +140,6 @@ const AgentIsland = ({
               )}
             </div>
           )}
-        </div>
-      )}
-      {suggestions.length > 0 && (
-        <div className="hx-isle__sugg">
-          {suggestions.map((words) => (
-            <button key={words} type="button" onClick={() => onSuggest(words)}>
-              {words}
-            </button>
-          ))}
         </div>
       )}
       {field}

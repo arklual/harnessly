@@ -22,7 +22,6 @@
   "next.settings.lead.design": "На чём строятся новые макеты на этой машине",
   "next.settings.title": "Настройки",
   "next.settings.nav": "Разделы настроек",
-  "next.settings.menu": "Меню",
   "next.settings.back": "Все настройки",
   "next.settings.section.general": "Основные",
   "next.settings.section.accounts": "Провайдеры",
@@ -623,11 +622,10 @@
   "next.settings.agentIsle.failed": "Не получилось ответить. Напишите ещё раз.",
   "next.settings.agentIsle.noModel": "Помощнику окна не выбрана модель.",
   "next.settings.agentIsle.pickModel": "Выбрать модель",
+  "next.settings.agentIsle.quickModel": "Быстрая модель",
   "next.settings.agentIsle.apply": "Поменять",
   "next.settings.agentIsle.reject": "Не надо",
   "next.settings.agentIsle.notChanged": "Настройка не поменялась. Попробуйте ещё раз.",
   "next.settings.agentIsle.undone": "Вернул как было.",
-  "next.settings.agentIsle.suggest1": "Сводки уведомлений делай моделью подешевле",
-  "next.settings.agentIsle.suggest2": "Выключи подсказки следующего шага",
   "next.settings.agentIsle.mapIntro": "Где что в harnessly (место — адрес). Если просят то, что ты не меняешь сам, или спрашивают, где что-то находится, — ответь ссылкой в Markdown на это место, например [Настройки → Подключения](/settings/connections): по ней человек сразу туда перейдёт. Поиск по чатам и всему окну — ⌘K."
 }
