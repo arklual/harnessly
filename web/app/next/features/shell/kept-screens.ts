@@ -8,7 +8,8 @@
 export const MAX_KEPT_SCREENS = 5;
 
 /**
- * The tabs whose screens stay mounted, the most recent first: the active one (when it shows a kept kind), then the ones
+ * The tabs whose screens stay mounted, the most recent first (what goes first when there are too many; they are drawn in
+ * a fixed order): the active one (when it shows a kept kind), then the ones
  * kept before that still exist and still show a kept kind, up to `max`.
  */
 export const keptScreens = (

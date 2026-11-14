@@ -14,6 +14,9 @@ import '@/next/styles/tabs.css';
 
 import { createPortal } from 'react-dom';
 import {
+  Activity,
+  memo,
+  useLayoutEffect,
   lazy,
   Suspense,
   useCallback,
@@ -240,9 +243,84 @@ const isSitePath = (path: string) => siteOfPath(path).kind === ROUTE.site;
 
 /**
  * The designs of the last tabs stay mounted (features/shell/kept-screens): the one on screen in the page's flow, the
- * others hidden in the same place, not rendered and their frames throttled, so a tab switched back to shows its design
- * at once, frames and chat as they were. Each stays under this one parent for its life: a frame moved in the document
- * would load again.
+ * others hidden in the same place by React's Activity: their DOM, frames and state stay, their effects (loops that
+ * follow boxes, listeners, polls) are cleaned up until they are shown again, so a hidden design costs no CPU. A tab
+ * switched back to shows its design at once, frames and chat as they were. Each stays under this one parent for its
+ * life: a frame moved in the document would load again.
+ */
+interface IKeptSiteProps {
+  tabId: string;
+  active: boolean;
+  machine: MachineId;
+  /** The design's address, as a string: the same one draws nothing anew. */
+  path: string;
+  /** Only the screen on view has them; a hidden one gets null, so nothing of the shell draws it again. */
+  terminal: IKeptSitesProps['terminal'];
+  onTermSlot: IKeptSitesProps['onTermSlot'] | null;
+  toolPane: IKeptSitesProps['toolPane'];
+  /** The shell's callbacks, read when called: a new function each shell render would draw every hidden screen again. */
+  shell: { current: Pick<IKeptSitesProps, 'open' | 'onOpenDrawer'> };
+}
+
+/** One kept design: drawn again only when its own props change, so a hidden one stays still while the shell renders. */
+const KeptSite = memo(
+  ({ tabId, active, machine, path, terminal, onTermSlot, toolPane, shell }: IKeptSiteProps) => {
+    const tabRoute = parseRoute(path);
+    const scope = useMemo(() => ({ tabId, active }), [tabId, active]);
+    // The pane's openers, the same object for the screen's life: each one calls the shell's current one.
+    const open = useMemo<NonNullable<IKeptSitesProps['open']>>(
+      () => ({
+        onOpenRef: (...args) => shell.current.open?.onOpenRef?.(...args),
+        onOpenFile: (...args) => shell.current.open?.onOpenFile?.(...args),
+        onOpenOutput: (...args) => shell.current.open?.onOpenOutput?.(...args),
+      }),
+      [shell],
+    );
+    if (tabRoute.kind !== ROUTE.site) return null;
+    return (
+      <div className="hx-kept-screen" data-on={active} inert={!active}>
+        <Activity mode={active ? 'visible' : 'hidden'}>
+          <TabScopeContext.Provider value={scope}>
+            <ChatTerminalContext.Provider value={terminal}>
+              <ChatTerminalSlotContext.Provider value={onTermSlot}>
+                <RailSite
+                  key={`${machine}/${tabRoute.id}`}
+                  machine={machine}
+                  id={tabRoute.id}
+                  chat={tabRoute.chat ?? null}
+                  access={tabRoute.access ?? null}
+                  edit={tabRoute.edit ?? false}
+                  onMode={(edit) => {
+                    if (!active) return;
+                    goTo(
+                      { ...tabRoute, ...(edit ? { edit: true } : { edit: undefined }) },
+                      { replace: true },
+                    );
+                  }}
+                  toolPane={toolPane}
+                  open={open}
+                  onToggleMax={null}
+                  onOpenDrawer={() => shell.current.onOpenDrawer()}
+                  onMissing={() => {
+                    if (active) goTo({ kind: ROUTE.designly }, { replace: true });
+                  }}
+                />
+              </ChatTerminalSlotContext.Provider>
+            </ChatTerminalContext.Provider>
+          </TabScopeContext.Provider>
+        </Activity>
+      </div>
+    );
+  },
+);
+
+/**
+ * The designs of the last tabs stay mounted (features/shell/kept-screens): the one on screen in the page's flow, the
+ * others hidden in the same place by React's Activity: their DOM, frames and state stay, their effects (loops that
+ * follow boxes, listeners, polls) are cleaned up until they are shown again, and they are not drawn again while the
+ * shell renders (KeptSite is memoized on plain props), so a hidden design costs no CPU. A tab switched back to shows its
+ * design at once, frames and chat as they were. Each stays under this one parent for its life: a frame moved in the
+ * document would load again.
  */
 const KeptSites = ({
   machine,
@@ -256,46 +334,37 @@ const KeptSites = ({
 }: IKeptSitesProps) => {
   const state = useTabs();
   const [kept, setKept] = useState<readonly string[]>([]);
+  const shell = useRef({ open, onOpenDrawer });
+  useLayoutEffect(() => {
+    shell.current = { open, onOpenDrawer };
+  });
   const onSite = route.kind === ROUTE.site;
   const next = keptScreens(kept, onSite ? activeId : '', state.tabs, isSitePath);
   if (next !== kept) setKept(next);
   return (
     <>
-      {next.map((tabId) => {
+      {/* In a fixed order, not the recent first: React moving a screen in the document would load its frames again. */}
+      {[...next].sort().map((tabId) => {
         const active = onSite && tabId === activeId;
-        const tabRoute = active ? route : siteOfPath(state.tabs.find((tab) => tab.id === tabId)?.path ?? '/');
-        if (tabRoute.kind !== ROUTE.site) return null;
+        const fromTab = siteOfPath(state.tabs.find((tab) => tab.id === tabId)?.path ?? '/');
+        // The address is the tab's only once it names the same design: right after a switch the tab is active while
+        // the address still names the design left, and a screen given that one would be drawn anew as it.
+        const tabRoute =
+          active && route.kind === ROUTE.site && fromTab.kind === ROUTE.site && route.id === fromTab.id
+            ? route
+            : fromTab;
         return (
-          <div key={tabId} className="hx-kept-screen" data-on={active} inert={!active}>
-            <TabScopeContext.Provider value={{ tabId, active }}>
-              <ChatTerminalContext.Provider value={active ? terminal : null}>
-                <ChatTerminalSlotContext.Provider value={active && terminal ? onTermSlot : null}>
-                  <RailSite
-                    key={`${machine}/${tabRoute.id}`}
-                    machine={machine}
-                    id={tabRoute.id}
-                    chat={tabRoute.chat ?? null}
-                    access={tabRoute.access ?? null}
-                    edit={tabRoute.edit ?? false}
-                    onMode={(edit) => {
-                      if (!active) return;
-                      goTo(
-                        { ...tabRoute, ...(edit ? { edit: true } : { edit: undefined }) },
-                        { replace: true },
-                      );
-                    }}
-                    toolPane={active ? toolPane : null}
-                    open={open}
-                    onToggleMax={null}
-                    onOpenDrawer={onOpenDrawer}
-                    onMissing={() => {
-                      if (active) goTo({ kind: ROUTE.designly }, { replace: true });
-                    }}
-                  />
-                </ChatTerminalSlotContext.Provider>
-              </ChatTerminalContext.Provider>
-            </TabScopeContext.Provider>
-          </div>
+          <KeptSite
+            key={tabId}
+            tabId={tabId}
+            active={active}
+            machine={machine}
+            path={routePath(tabRoute)}
+            terminal={active ? terminal : null}
+            onTermSlot={active && terminal ? onTermSlot : null}
+            toolPane={active ? toolPane : null}
+            shell={shell}
+          />
         );
       })}
     </>

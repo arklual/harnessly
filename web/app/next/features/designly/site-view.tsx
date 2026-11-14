@@ -760,6 +760,16 @@ const SiteView = ({
     const slot = slotOf();
     slot?.frame.contentWindow?.postMessage({ type: 'tk:ping' }, slot.origin);
   };
+  // A design kept hidden behind another tab (features/shell/kept-screens) has its effects taken down: the board is told
+  // it is out of sight, as a deck tells its slides (tk:deck-live), so it stops its stream and polling until it is
+  // shown again, when it catches up. The frame is taken at the effect's start: refs are gone by the time it is cleaned.
+  useEffect(() => {
+    const target = frameOf();
+    target?.frame.contentWindow?.postMessage({ type: 'tk:deck-live', on: true }, target.origin);
+    return () => target?.frame.contentWindow?.postMessage({ type: 'tk:deck-live', on: false }, target.origin);
+    // frameOf reads the frame of this src.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [src, reloadKey]);
   const sendStyles = () => {
     const slot = slotOf();
     slot?.frame.contentWindow?.postMessage(
