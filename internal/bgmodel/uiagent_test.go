@@ -21,41 +21,74 @@ var uiSettings = []UISetting{
 	{Key: "runtime.limitContinue", Title: "Продолжать после лимита", Kind: "bool", Value: "on", ValueLabel: "Вкл"},
 }
 
-func TestUIActionOfTakesOnlyWhatTheRequestAllows(t *testing.T) {
+// filtered streams the model's words in pieces of n bytes through the filter: what the page is told.
+func filtered(words string, n int) (act *UIAction, said string) {
+	var b strings.Builder
+	f := &uiFilter{places: uiPlaces, settings: uiSettings, onAction: func(a UIAction) {
+		if act != nil {
+			panic("a second action")
+		}
+		act = &a
+	}, onDelta: func(s string) { b.WriteString(s) }}
+	for len(words) > 0 {
+		k := min(n, len(words))
+		f.write(words[:k])
+		words = words[k:]
+	}
+	f.endLine()
+	return act, b.String()
+}
+
+func TestUIFilterTakesTheMarkWhereverTheModelPutIt(t *testing.T) {
 	cases := []struct {
-		line   string
-		head   bool
-		kind   string
-		target string
+		words, kind, target, said string
 	}{
-		{"GO settings/plugins", true, UIActGo, "settings/plugins"},
-		{"  GO «settings/general» ", true, UIActGo, "settings/general"},
-		{"GO settings/unknown", true, "", ""},
-		{"SET runtime.idleStop = off", true, UIActSet, "runtime.idleStop"},
-		{"SET runtime.idleStop = никогда", true, UIActSet, "runtime.idleStop"},
-		{"SET runtime.idleStop = 2h", true, "", ""},
-		{"SET runtime.idleStop = 9h", true, "", ""},
-		{"SET runtime.limitContinue = off", true, UIActSet, "runtime.limitContinue"},
-		{"SET nope = on", true, "", ""},
-		{"-", true, "", ""},
-		{"Открыл раздел плагинов.", false, "", ""},
+		{"GO settings/plugins\nОткрыл «Плагины».", UIActGo, "settings/plugins", "Открыл «Плагины»."},
+		// The mark after the words, in the same line or on the next one, decorated: it still leads there, unseen.
+		{"Открываю настройки плагинов. GO settings/plugins", UIActGo, "settings/plugins", "Открываю настройки плагинов."},
+		{"Открываю настройки плагинов.\nGO settings/plugins", UIActGo, "settings/plugins", "Открываю настройки плагинов."},
+		{"\n\n**GO settings/plugins**\nОткрываю.", UIActGo, "settings/plugins", "Открываю."},
+		{"Opening `GO settings/general`.", UIActGo, "settings/general", "Opening."},
+		{"GO settings/plugins.\nOpened.", UIActGo, "settings/plugins", "Opened."},
+		// A place or a value the request does not allow: no action, and the mark is not shown either.
+		{"GO settings/unknown\nНе нашёл.", "", "", "Не нашёл."},
+		{"SET runtime.idleStop = 2h\nУже так.", "", "", "Уже так."},
+		{"SET runtime.idleStop = 9h\nНет такого.", "", "", "Нет такого."},
+		{"SET nope = on\nНет.", "", "", "Нет."},
+		{"SET runtime.idleStop = никогда\nПредлагаю не останавливать.", UIActSet, "runtime.idleStop", "Предлагаю не останавливать."},
+		{"Предлагаю выключить. SET runtime.limitContinue = off", UIActSet, "runtime.limitContinue", "Предлагаю выключить."},
+		{"-\nЭто в «Основных».", "", "", "Это в «Основных»."},
+		// Words that only look like a mark pass as they are.
+		{"Settings — GOod place. Section «General».", "", "", "Settings — GOod place. Section «General»."},
 	}
 	for _, c := range cases {
-		a, head := uiActionOf(c.line, uiPlaces, uiSettings)
-		if head != c.head {
-			t.Errorf("%q: head=%v", c.line, head)
-		}
-		switch {
-		case c.kind == "" && a != nil:
-			t.Errorf("%q: no action wanted, got %+v", c.line, a)
-		case c.kind == UIActGo && (a == nil || a.Kind != UIActGo || a.Place != c.target):
-			t.Errorf("%q: %+v", c.line, a)
-		case c.kind == UIActSet && (a == nil || a.Kind != UIActSet || a.Key != c.target):
-			t.Errorf("%q: %+v", c.line, a)
+		for _, n := range []int{1, 3, 1000} {
+			act, said := filtered(c.words, n)
+			if said != c.said {
+				t.Errorf("%q by %d: said %q, want %q", c.words, n, said, c.said)
+			}
+			switch {
+			case c.kind == "" && act != nil:
+				t.Errorf("%q by %d: no action wanted, got %+v", c.words, n, act)
+			case c.kind != "" && (act == nil || act.Kind != c.kind || (act.Place != c.target && act.Key != c.target)):
+				t.Errorf("%q by %d: %+v", c.words, n, act)
+			}
 		}
 	}
-	if a, _ := uiActionOf("SET runtime.idleStop = никогда", uiPlaces, uiSettings); a.Value != "off" && a.Value != "никогда" {
-		t.Errorf("the value: %+v", a)
+	if act, _ := filtered("SET runtime.idleStop = никогда", 4); act == nil || act.Value != "off" || act.Label != "никогда" {
+		t.Errorf("a value named by its words is sent as the value: %+v", act)
+	}
+}
+
+func TestUIAgentAnswersInTheInterfacesLanguage(t *testing.T) {
+	en := uiAgentCall("открой плагины", "", "en", uiPlaces, nil)
+	ru := uiAgentCall("open plugins", "", "ru", uiPlaces, nil)
+	if !strings.Contains(en.System, "in English") || strings.Contains(en.System, "по-русски") ||
+		!strings.HasSuffix(en.Prompt, "Answer in English, whatever the language of the request.\n") {
+		t.Errorf("en: %q", en.System)
+	}
+	if !strings.Contains(ru.System, "по-русски") || !strings.Contains(ru.Prompt, "Просьба: open plugins") {
+		t.Errorf("ru: %q / %q", ru.System, ru.Prompt)
 	}
 }
 
@@ -87,7 +120,7 @@ func TestUIAgentStreamActsBeforeItSpeaks(t *testing.T) {
 	}
 	r := &Runner{Store: &Store{Path: filepath.Join(t.TempDir(), "bg.json")}, Providers: reg, Client: &Client{}}
 	var order []string
-	text, act, used, err := r.UIAgentStream(context.Background(), "открой настройку плагинов", "settings/general", uiPlaces, uiSettings,
+	text, act, used, err := r.UIAgentStream(context.Background(), "открой настройку плагинов", "settings/general", "ru", uiPlaces, uiSettings,
 		func(a UIAction) { order = append(order, "action:"+a.Place) },
 		func(s string) { order = append(order, "delta:"+s) })
 	if !used || err != nil || act == nil || act.Place != "settings/plugins" || text != "Открыл «Плагины»." {
@@ -110,7 +143,7 @@ func TestUIAgentStreamKeepsWordsWithoutAHead(t *testing.T) {
 		t.Fatal(err)
 	}
 	var said strings.Builder
-	text, act, _, err := r.UIAgentStream(context.Background(), "где плагины?", "", uiPlaces, nil, func(UIAction) { t.Error("no action") },
+	text, act, _, err := r.UIAgentStream(context.Background(), "где плагины?", "", "ru", uiPlaces, nil, func(UIAction) { t.Error("no action") },
 		func(s string) { said.WriteString(s) })
 	if err != nil || act != nil || text != "Плагины — в Настройках." || said.String() != text {
 		t.Fatalf("%q %q %+v %v", text, said.String(), act, err)

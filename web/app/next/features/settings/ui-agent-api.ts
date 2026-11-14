@@ -5,7 +5,7 @@
 import { deviceId } from '@/next/core/device';
 import { platformPath, runtimePath } from '@/next/core/net/machine';
 import { pageSettings } from '@/next/features/search/page-settings';
-import { t } from '@/next/i18n';
+import { locale, t } from '@/next/i18n';
 import { DEVICE_HEADER, type MachineId } from '@/next/protocol/v2';
 import type { SettingsSection } from '@/next/routes/routes';
 
@@ -117,7 +117,8 @@ export const askUIAgent = async (
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
       },
-      body: JSON.stringify(ask),
+      // The answer is in the interface's language, whatever the request's.
+      body: JSON.stringify({ ...ask, lang: locale() }),
       signal,
     });
   } catch {
