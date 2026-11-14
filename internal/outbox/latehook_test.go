@@ -12,7 +12,8 @@ import (
 // after the confirmation's term, the transcript file (written after the hook) found later still. At the term the
 // message goes back to the line; these are the orders in which the agent's word and the next look may come then. A
 // message the agent has is never typed into it a second time on a guess: it is typed again only when the transcript is
-// read to its end and holds no entry of it.
+// read to its end and holds no entry of it. While the transcript is not read the message waits in the line, looked at
+// again every few seconds, and stalls for the person only when it is still not read twice the term after the print.
 func TestAMessageBackByItsTermIsNotTypedTwice(t *testing.T) {
 	const text = "проверь логи"
 	cases := []struct {
@@ -41,13 +42,13 @@ func TestAMessageBackByItsTermIsNotTypedTwice(t *testing.T) {
 			name: "a: no transcript yet, agent looks free, the hook comes late",
 			hook: true, read: false,
 			late:   func(w *lateWorld) { w.r.hook(text) },
-			atTerm: wire.QueuedStalled, termPrints: 1,
+			atTerm: wire.QueuedAgentBusy, termPrints: 1,
 			final: wire.MsgAccepted, finalPrints: 1,
 		},
 		{
 			name: "a: no transcript yet and no word ever: stalled for the person, not typed again",
 			hook: true, read: false,
-			atTerm: wire.QueuedStalled, termPrints: 1,
+			atTerm: wire.QueuedAgentBusy, termPrints: 1,
 			final: wire.MsgQueued, finalPrints: 1,
 		},
 		{
@@ -70,7 +71,7 @@ func TestAMessageBackByItsTermIsNotTypedTwice(t *testing.T) {
 			name: "b: entry read while stalled",
 			hook: true, read: false,
 			late:   func(w *lateWorld) { w.userEntry("c:bb#0") },
-			atTerm: wire.QueuedStalled, termPrints: 1,
+			atTerm: wire.QueuedAgentBusy, termPrints: 1,
 			final: wire.MsgAccepted, finalPrints: 1, entryID: "c:bb#0",
 		},
 		{
@@ -104,7 +105,7 @@ func TestAMessageBackByItsTermIsNotTypedTwice(t *testing.T) {
 			name: "d: hook without a hash, nothing on its way",
 			hook: true, read: false,
 			late:   func(w *lateWorld) { w.r.record(w.r.box.PromptSubmitted(nil, false, w.r.clock.Now())) },
-			atTerm: wire.QueuedStalled, termPrints: 1,
+			atTerm: wire.QueuedAgentBusy, termPrints: 1,
 			final: wire.MsgQueued, finalPrints: 1,
 		},
 		{
