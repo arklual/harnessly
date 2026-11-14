@@ -67,6 +67,7 @@ import {
   homeMachineStore,
   useActiveMachine,
   useHomeMachine,
+  useMachineLoads,
   useMachines,
   type MachineView,
 } from '@/next/stores/machines';
@@ -276,6 +277,17 @@ export const cardOf = (view: MachineView, linkDown: boolean): IMachineCard => {
     alert: alertOf(machine, linkDown),
   };
 };
+
+/** The view with the load its machine reported (stores/machines.ts keeps the load apart from the record). */
+export const withLoad = (view: MachineView, load: MachineLoad | undefined): MachineView =>
+  load === undefined || view.machine.load === load ? view : { ...view, machine: { ...view.machine, load } };
+
+/** What the card is made of, for the header that reads the load itself (HRN-1449). */
+export interface IShownMachine {
+  view: MachineView | null;
+  lost: MachineView | null;
+  down: boolean;
+}
 
 /** The card the page shows: the machine's own, or of one that left the list (no link to it); null while none is known. */
 export const shownCard = (
@@ -497,7 +509,9 @@ export interface IShellModel {
   projects: readonly ISidebarProject[] | null;
   /** null while the layout that will stand is not known yet (HRN-1387): the sidebar holds a skeleton there. */
   favorites: ISidebarFavorites | null;
+  /** The card without the meters of the load: the sidebar's dot and alert. The header draws the full one from `shown`. */
   machine: IMachineCard | null;
+  shown: IShownMachine;
   otherMachines: readonly IMachineChoice[];
   /** Every machine a new chat may start on, the default one first (TCK-3194). */
   startMachines: readonly IMachineChoice[];
@@ -519,7 +533,24 @@ export function useShellModel(): IShellModel {
   const active = useActiveMachine();
   const home = useHomeMachine();
   const central = useCentral();
-  const machines = useMachines();
+  const listed = useMachines();
+  // HRN-1449: the load reaches the shell only for a machine in a critical state, whose alert names the free disk or
+  // memory; any other reading of the load draws the header's card alone (shell.tsx).
+  const critical = useMemo(
+    () => (listed ?? []).filter((v) => v.machine.health?.level === 'critical').map((v) => v.machine.id),
+    [listed],
+  );
+  const criticalLoads = useMachineLoads(critical);
+  const machines = useMemo(
+    () =>
+      listed && critical.length > 0
+        ? listed.map((v) => {
+            const at = critical.indexOf(v.machine.id);
+            return at < 0 ? v : withLoad(v, criticalLoads[at]);
+          })
+        : listed,
+    [listed, critical, criticalLoads],
+  );
   // TCK-3194: with the cluster's copy on, the list is the person's, not a machine's: the chats of every machine the
   // copy is on for, the same list whichever machine the page goes through; a chat's machine is said in its menu only.
   // No machine is picked in the sidebar then: the card is the open chat's machine (the default one on the start page),
@@ -650,6 +681,10 @@ export function useShellModel(): IShellModel {
   if (activeView && !sameMachine(lastView, activeView)) setLastView(activeView);
   const lostView = !activeView && machines !== null && lastView?.machine.id === cardOn ? lastView : null;
   const machine = useMemo(() => shownCard(activeView, lostView, cardDown), [activeView, lostView, cardDown]);
+  const shown = useMemo(
+    () => ({ view: activeView, lost: lostView, down: cardDown }),
+    [activeView, lostView, cardDown],
+  );
   const otherMachines = useMemo(
     () => (unified ? [] : (machines ?? []).filter((v) => v.machine.id !== here).map(choiceOf)),
     [unified, machines, here],
@@ -790,6 +825,7 @@ export function useShellModel(): IShellModel {
     projects,
     favorites,
     machine,
+    shown,
     otherMachines,
     startMachines,
     startCandidates,

@@ -45,7 +45,10 @@ import HomeComposer from '@/next/bindings/home-composer';
 import {
   machineProjectOf,
   machineSwitchLeavesChat,
+  shownCard,
   useShellModel,
+  withLoad,
+  type IShownMachine,
   useTabChats,
 } from '@/next/bindings/shell-model';
 import { bootNext, shutdownNext, useBoot } from '@/next/boot';
@@ -54,7 +57,7 @@ import { useReadWhileVisible } from '@/next/bindings/read-while-visible';
 import { connectionStore } from '@/next/stores/connection';
 import { useAll } from '@/next/core/store';
 import { hub } from '@/next/core/realtime/hub';
-import ChatHeader from '@/next/features/header/chat-header';
+import ChatHeader, { type IChatHeaderProps } from '@/next/features/header/chat-header';
 import type { IHeaderGoal } from '@/next/features/header/goal-dialog';
 import { settled } from '@/next/bindings/outcome';
 import { BackgroundButton, TerminalButton } from '@/next/features/header/header-buttons';
@@ -166,7 +169,7 @@ import { useConversation, useConvsAnswered } from '@/next/stores/conversations';
 import { linkReason, useConnection } from '@/next/stores/connection';
 import { DEFAULT_SETTINGS, useMe } from '@/next/stores/me';
 import { useNoticeColor } from '@/next/bindings/notice-color';
-import { useHomeMachine } from '@/next/stores/machines';
+import { useHomeMachine, useMachineLoad } from '@/next/stores/machines';
 import { useCentral } from '@/next/stores/central';
 import { useFeed } from '@/next/stores/conversation';
 import {
@@ -591,6 +594,25 @@ const BootNotice = ({ kind }: { kind: 'failed' | 'no-v2' }) => (
     </div>
   </div>
 );
+
+/**
+ * HRN-1449. The header with the machine's card whose meters read the load here: the active machine reports it every
+ * 2 s, and a reading draws this header alone, not the shell with the sidebar and the chat.
+ */
+const LoadedChatHeader = ({ shown, ...props }: IChatHeaderProps & { shown: IShownMachine }) => {
+  const load = useMachineLoad(shown.view?.machine.id ?? null);
+  const card = useMemo(
+    () =>
+      shown.view && load ? shownCard(withLoad(shown.view, load), shown.lost, shown.down) : props.machine.card,
+    [shown, load, props.machine.card],
+  );
+  return (
+    <ChatHeader
+      {...props}
+      machine={card === props.machine.card ? props.machine : { ...props.machine, card }}
+    />
+  );
+};
 
 const Shell = ({ owner }: IShellProps) => {
   countRender('shell');
@@ -1445,7 +1467,8 @@ const Shell = ({ owner }: IShellProps) => {
         route.kind !== ROUTE.appDoc &&
         route.kind !== ROUTE.kit &&
         route.kind !== ROUTE.settings && (
-          <ChatHeader
+          <LoadedChatHeader
+            shown={model.shown}
             chat={chat}
             projects={model.projects}
             actions={model.actions}
