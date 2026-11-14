@@ -315,7 +315,7 @@
       ]
     },
     "RetryableRefuseCode": {"enum": ["machine-offline", "rate-limited", "internal", "timeout"]},
-    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "designlyDemo", "designlyChat", "files", "file", "tasks", "legacy", "open", "openRefs", "made", "messageStatus", "context", "search", "digest", "machineStats", "machineStop", "apps", "agentSettings", "runtimeSettings", "rewindPlan", "handoffDraft", "profiles", "profileKey", "profileTest", "profileSwitch", "login", "loginOK"]},
+    "HttpKind": {"enum": ["hello", "turns", "entries", "output", "upload", "dirs", "sessions", "terminals", "terminal", "voice", "designlyCreate", "designlyLibrary", "designlySystems", "designlyPin", "designlyDemo", "designlyChat", "files", "file", "tasks", "legacy", "open", "openRefs", "made", "messageStatus", "context", "search", "digest", "glance", "machineStats", "machineStop", "apps", "agentSettings", "runtimeSettings", "rewindPlan", "handoffDraft", "profiles", "profileKey", "profileTest", "profileSwitch", "login", "loginOK"]},
     "Channel": {"type": "string", "pattern": "^(machine|convs|conv:tab-[A-Za-z0-9_-]+)$"},
     "EntryId": {"type": "string", "pattern": "^((c:[0-9a-f-]+|x:[0-9]+)#[0-9]+|live:(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+)$"},
     "TurnId": {"type": "string", "pattern": "^(c:[0-9a-f-]+|x:[0-9]+)#[0-9]+$"},
@@ -835,6 +835,26 @@
         "text": {"type": "string"},
         "path": {"type": "string", "minLength": 1},
         "truncated": {"type": "boolean"}
+      }
+    },
+    "GlanceMessage": {
+      "type": "object",
+      "required": ["at", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "at": {"type": "integer", "minimum": 0},
+        "text": {"type": "string"}
+      }
+    },
+    "ChatGlance": {
+      "type": "object",
+      "required": ["convId", "lastUser", "lastAgent", "messages"],
+      "additionalProperties": false,
+      "properties": {
+        "convId": {"type": "string", "minLength": 1},
+        "lastUser": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/GlanceMessage"}]},
+        "lastAgent": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/GlanceMessage"}]},
+        "messages": {"type": "integer", "minimum": 0}
       }
     },
     "DiskPartID": {"enum": ["workspace", "caches", "agents", "other", "free"]},
@@ -4210,6 +4230,15 @@
           "properties": {
             "http": {"const": "digest"},
             "response": {"oneOf": [{"$ref": "#/$defs/ChatDigest"}, {"$ref": "#/$defs/Refusal"}]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["http", "response"],
+          "additionalProperties": false,
+          "properties": {
+            "http": {"const": "glance"},
+            "response": {"oneOf": [{"$ref": "#/$defs/ChatGlance"}, {"$ref": "#/$defs/Refusal"}]}
           }
         },
         {

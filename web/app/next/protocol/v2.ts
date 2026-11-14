@@ -922,6 +922,19 @@ export interface ChatDigest {
   path: string;
   truncated: boolean;
 }
+/** One message of a chat in its glance: when, and what it said, cut short. */
+export interface GlanceMessage {
+  at: Ms;
+  text: string;
+}
+/** What a chat said last (GET /api/v2/conversations/{id}/glance): the newest message of each side, null when it has
+ *  none; `messages` is how many the search index holds for the chat. */
+export interface ChatGlance {
+  convId: ConvId;
+  lastUser: GlanceMessage | null;
+  lastAgent: GlanceMessage | null;
+  messages: number;
+}
 /** The parts of the disk layout, in the order they are drawn; `other` is the used part none of the named folders
  *  accounts for. */
 export const DISK_PART_IDS = ['workspace', 'caches', 'agents', 'other', 'free'] as const;
@@ -2661,6 +2674,13 @@ const messageHit: Decoder<MessageHit> = object({
 });
 const messageSearch: Decoder<MessageSearch> = object({ query: str, hits: array(messageHit), indexing: bool });
 const chatDigest: Decoder<ChatDigest> = object({ convId, title: str, text: str, path: id, truncated: bool });
+const glanceMessage: Decoder<GlanceMessage> = object({ at: ms, text: str });
+const chatGlance: Decoder<ChatGlance> = object({
+  convId,
+  lastUser: nullable(glanceMessage),
+  lastAgent: nullable(glanceMessage),
+  messages: int,
+});
 const share: Decoder<number> = (v, p) => (num(v, p) <= 1 ? (v as number) : fail(p, 'above 1'));
 const diskPartId = oneOf(DISK_PART_IDS);
 const machineDiskPart: Decoder<MachineDiskPart> = object({ id: diskPartId, bytes: int });
@@ -3647,6 +3667,7 @@ export const parsePage = {
   context: (v: unknown): ConvContext => convContext(v, '$'),
   search: (v: unknown): MessageSearch => messageSearch(v, '$'),
   digest: (v: unknown): ChatDigest => chatDigest(v, '$'),
+  glance: (v: unknown): ChatGlance => chatGlance(v, '$'),
   machineStats: (v: unknown): MachineStats => machineStats(v, '$'),
   machineStop: (v: unknown): MachineStopped => machineStopped(v, '$'),
   apps: (v: unknown): AppsFeed => appsFeed(v, '$'),
