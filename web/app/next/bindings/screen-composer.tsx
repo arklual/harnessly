@@ -16,7 +16,7 @@ import { useVoice } from '@/next/bindings/use-voice';
 import { sendMessage } from '@/next/commands/messages';
 import { uploadSrc } from '@/next/commands/uploads';
 import type { IModelChoice } from '@/next/features/composer/agents';
-import Composer from '@/next/features/composer/composer';
+import ScreenField from '@/next/features/composer/one-field';
 import DockBar from '@/next/features/composer/dock-bar';
 import type { DockNotice } from '@/next/features/composer/types';
 import { limitsOwnerOf } from '@/next/features/limits/model';
@@ -126,7 +126,7 @@ const ScreenStart = ({
     <AttachmentSrc.Provider value={srcOf}>
       <div className="hx-dock" data-screen data-creating={starting || undefined}>
         <DockBar notice={voiceNotice ?? (signIn ? SIGN_IN : null)} />
-        <Composer
+        <ScreenField
           enterSends={enterSends}
           value={text}
           onChange={setText}
