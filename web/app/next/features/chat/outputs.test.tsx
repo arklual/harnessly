@@ -83,7 +83,7 @@ describe('what a turn made', () => {
     expect(container.innerHTML).toBe('');
   });
 
-  it('shows a file the agent handed over with its size: the card opens it, the icon downloads it', () => {
+  it('shows a file the agent handed over with its kind and size, «Открыть сбоку» and «Скачать»', () => {
     const zip: TurnOutput = {
       kind: 'delivery',
       op: 'created',
@@ -102,9 +102,11 @@ describe('what a turn made', () => {
         <Outputs item={item([zip])} />
       </OutputsContext>,
     );
-    expect(screen.getByText('2 KB')).toBeTruthy();
+    expect(screen.getByText('ZIP · 2 KB')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Отчёт/ }));
     expect(onOpen).toHaveBeenCalledWith(zip);
+    fireEvent.click(screen.getByRole('button', { name: /next.delivered.open|Открыть сбоку|Open beside/ }));
+    expect(onOpen).toHaveBeenCalledTimes(2);
     const save = screen.getByRole('link');
     expect(save.getAttribute('href')).toBe('/save?path=/w/out/report.zip');
     expect(save.hasAttribute('download')).toBe(true);

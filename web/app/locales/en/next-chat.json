@@ -537,6 +537,8 @@
   "next.dockBar.keyOpen": "Providers",
   "next.outputs.kind.delivery": "File",
   "next.delivered.save": "Download",
+  "next.delivered.open": "Open beside",
+  "next.delivered.file": "File",
   "next.dockBar.off": "{machine} is not available yet",
   "next.dockBar.offSub": "messages will wait and go by themselves when it is back",
   "next.dockBar.noMachines": "No machine is available",

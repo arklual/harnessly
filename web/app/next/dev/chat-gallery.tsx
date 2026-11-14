@@ -1328,6 +1328,70 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
       ],
     }),
   },
+  files: {
+    title: 'Файлы от агента',
+    build: (now) => ({
+      items: [
+        ...history(now),
+        turnOf({
+          prompt: 'Скинь отчёт по оплатам в PDF',
+          at: now - 12 * MIN,
+          minutes: 2,
+          answer: 'Готово: отчёт за неделю, файл уже скачан.',
+          outputs: [
+            {
+              kind: 'delivery',
+              op: 'created',
+              title: 'Оплаты за неделю.pdf',
+              ref: '/w/out/oplaty.pdf',
+              name: 'Оплаты за неделю.pdf',
+              mime: 'application/pdf',
+              size: 284_312,
+              sha256: 'a1',
+            },
+          ],
+        }),
+        turnOf({
+          prompt: 'Дай HTML этой страницы и весь проект zip, и выгрузку заказов в CSV',
+          at: now - 4 * MIN,
+          minutes: 3,
+          answer: 'Три файла: страница одним HTML, проект архивом и заказы таблицей.',
+          outputs: [
+            {
+              kind: 'delivery',
+              op: 'created',
+              title: 'Оплата.html',
+              ref: '/tmp/harnessly-delivered/export-1/Оплата.html',
+              name: 'Оплата.html',
+              mime: 'text/html',
+              size: 1_204_880,
+              sha256: 'b1',
+            },
+            {
+              kind: 'delivery',
+              op: 'created',
+              title: 'checkout-v2.zip',
+              ref: '/tmp/harnessly-delivered/export-2/checkout-v2.zip',
+              name: 'checkout-v2.zip',
+              mime: 'application/zip',
+              size: 18_874_368,
+              sha256: 'b2',
+            },
+            {
+              kind: 'delivery',
+              op: 'created',
+              title: 'Заказы ноябрь.csv',
+              ref: '/w/out/orders.csv',
+              name: 'Заказы ноябрь.csv',
+              mime: 'text/csv',
+              size: 41_002,
+              sha256: 'b3',
+            },
+          ],
+        }),
+      ],
+    }),
+  },
   offline: {
     title: 'Нет связи',
     build: (now) => ({
@@ -2156,6 +2220,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
                 onOpenRef={() => {}}
                 onOpenFile={(path) => toast(path)}
                 onOpenOutput={(output) => toast(`${output.kind}: ${output.ref}`)}
+                downloadUrl={(path) => `data:text/plain,${encodeURIComponent(path)}`}
                 shown={shown}
                 onLoadSteps={(turnId) =>
                   new Promise<boolean>((done) =>

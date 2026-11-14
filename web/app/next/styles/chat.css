@@ -1734,9 +1734,12 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
   color: var(--hx-fg-3);
 }
 
-/* A file handed over: the card opens it, the icon beside saves it. */
+/* A file handed over: the card opens it; under its name, «Открыть сбоку» and «Скачать». */
 .hx-file--delivery {
-  padding: 0 var(--hx-space-1) 0 0;
+  flex-basis: 320px;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0 0 var(--hx-space-2);
   gap: 0;
 }
 .hx-file__open {
@@ -1755,7 +1758,7 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
   cursor: pointer;
 }
 .hx-file__open:focus-visible,
-.hx-file__save:focus-visible {
+.hx-file__act:focus-visible {
   outline: 2px solid var(--hx-focus);
   outline-offset: 1px;
 }
@@ -1764,19 +1767,32 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
     0 0 0 1px var(--hx-border-strong),
     var(--hx-shadow-sm);
 }
-.hx-file__save {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  color: var(--hx-fg-3);
+/* The actions line up with the name: the icon's width and the gap. */
+.hx-file__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hx-space-1);
+  padding-left: calc(var(--hx-space-3) + 36px + var(--hx-space-3) - var(--hx-space-2));
+}
+.hx-file__act {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hx-space-1);
+  height: 28px;
+  padding: 0 var(--hx-space-2);
+  border: 0;
+  border-radius: var(--hx-radius-sm);
+  background: transparent;
+  color: var(--hx-fg-2);
+  font: inherit;
+  font-size: var(--hx-text-xs);
+  text-decoration: none;
+  cursor: pointer;
   transition:
     background 160ms ease,
     color 160ms ease;
 }
-.hx-file__save:hover {
+.hx-file__act:hover {
   background: var(--hx-bg-hover);
   color: var(--hx-fg-1);
 }

@@ -551,6 +551,8 @@
   "next.dockBar.keyOpen": "Провайдеры",
   "next.outputs.kind.delivery": "Файл",
   "next.delivered.save": "Скачать",
+  "next.delivered.open": "Открыть сбоку",
+  "next.delivered.file": "Файл",
   "next.dockBar.off": "Машина {machine} пока недоступна",
   "next.dockBar.offSub": "сообщения подождут и уйдут сами, когда она вернётся",
   "next.dockBar.noMachines": "Все машины недоступны",

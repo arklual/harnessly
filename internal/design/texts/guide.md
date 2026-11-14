@@ -1,4 +1,4 @@
-<!-- {{tag}}-library-guide v12 -->
+<!-- {{tag}}-library-guide v13 -->
 # Claude Design projects: how to edit them
 
 This folder is the shared library of the whole team's designs (on {{host}} it is `{{shared}}`): the agents of several
@@ -119,6 +119,17 @@ a deck editor with the slides beside the chat, speaker notes, comments, a show m
 A video is a presentation-shaped project: every board is one scene. Before you touch one, read its rules: `{{cli}} design video guide`
 (the basics), then what the task needs: `motion` (animation), `engines` (canvas, shaders), `director` (running the work), `check` (what to
 verify). They are read on demand so that other projects do not carry them.
+
+## Handing a page or the project over as a file
+
+The person asks for "the HTML of this page" or "the project as a zip": do not build the file by hand and do not write its path
+in text:
+
+- Which page the person has open: `{{cli}} design state <id>` (the board in `shown`).
+- One page as one HTML file that opens anywhere (styles, fonts and pictures inside): `{{cli}} design export <id> "<page>"`.
+  The project as an archive: `{{cli}} design export <id> --zip` (the `project/` folder) or `--all` (with `meta/`). The command
+  hands the file to the person itself: it shows as a card in the chat and downloads.
+- Any other file the person asks to download or be sent: hand it over with `deliver_file` (or `{{cli}} deliver <path>`).
 
 ## Check it yourself before you answer
 

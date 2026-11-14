@@ -48,6 +48,8 @@ import AppBackground from '@/next/features/app-views/background';
 import type { ConvId, MachineId, TurnOutput } from '@/next/protocol/v2';
 import { useFeedKinds } from '@/next/stores/feed-kinds';
 import { downloadUrl } from '@/next/features/pane/delivered';
+import { saveFrom } from '@/next/features/pane/download';
+import { useAutoDownload } from '@/next/features/chat/auto-download';
 import { linkReason, useConnection, useLinkRestored } from '@/next/stores/connection';
 import { useBackground, useFeed, useGates, usePictures, useQueue } from '@/next/stores/conversation';
 import { runsByCall, WorkflowRuns } from '@/next/features/workflows/run';
@@ -171,6 +173,19 @@ const ChatView = ({
   const me = useMe();
   const reveal = useReveal(conv);
   const shown = useFeedKinds();
+  // A file the agent hands over in this chat is saved at once, the card stays to open it (HRN-1423).
+  const deliveredHref = useCallback(
+    (output: TurnOutput) => downloadUrl(machine, output.ref, output),
+    [machine],
+  );
+  useAutoDownload({
+    conv,
+    items,
+    subscribedAt: feed?.subscribedAt ?? null,
+    live: feed?.source === 'live' && shown.delivery,
+    hrefOf: deliveredHref,
+    save: saveFrom,
+  });
   // A document file of a turn that is being shared: its card's «Поделиться» opens the dialog here.
   const [sharing, setSharing] = useState<{ path: string; open: boolean } | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
