@@ -1674,6 +1674,59 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
       },
     }),
   },
+  // The feed and the reader's place (HRN-1399): the agent works for 4 s (steps come), then a long answer lands. At the
+  // bottom the feed follows the work and stands at the answer's start; scrolled up, nothing moves, «New message» shows.
+  'answer-lands': {
+    title: 'Длинный итог приходит',
+    build: (now) => {
+      // One history and one turn for the whole scene: the rows keep their keys as the turn grows and ends.
+      const past = history(now);
+      const base = liveTurn(now);
+      return {
+        items: [...past, base],
+        mode: 'working',
+        script: (set) => {
+          const timers: number[] = [];
+          for (let step = 1; step <= 4; step += 1)
+            timers.push(
+              window.setTimeout(() => {
+                const steps = [
+                  ...(base.steps ?? []),
+                  ...Array.from({ length: step * 2 }, (_, i) =>
+                    think(`Шаг ${i + 1}: смотрю, что меняется в ленте при выводе ответа.`, Date.now()),
+                  ),
+                ];
+                set({
+                  items: [...past, { ...base, steps, turn: { ...base.turn, stepCount: steps.length } }],
+                });
+              }, step * 1000),
+            );
+          timers.push(
+            window.setTimeout(() => {
+              const md = Array.from({ length: 6 }, (_, i) => `## Часть ${i + 1}\n\n${ANSWER_MD}`).join(
+                '\n\n',
+              );
+              const answer = say(md, Date.now());
+              const done: TurnItem = {
+                ...base,
+                answer,
+                now: null,
+                turn: {
+                  ...base.turn,
+                  status: 'done',
+                  endedAt: Date.now(),
+                  durationMs: 4 * MIN,
+                  answerEntryId: answer.id,
+                },
+              };
+              set({ items: [...past, done], mode: 'idle' });
+            }, 5000),
+          );
+          return () => timers.forEach((timer) => window.clearTimeout(timer));
+        },
+      };
+    },
+  },
   long: {
     title: 'Лента на 5000 ходов',
     build: (now) => ({
