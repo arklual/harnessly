@@ -137,7 +137,7 @@ import { t } from '@/next/i18n';
 import { goTo, HOME, parseRoute, ROUTE, routePath, useRoute, type TRoute } from '@/next/routes/routes';
 import AppsScreen from '@/next/bindings/apps';
 import SettingsScreen from '@/next/bindings/settings';
-import { BrandingHost, HomeSlots } from '@/next/features/app-views/slot-pages';
+import { BrandingHost, HomeSlots, useHomeStage } from '@/next/features/app-views/slot-pages';
 import DesignlyView from '@/next/bindings/designly';
 import { DESIGN_KIND } from '@/next/features/designly/designly-home';
 import { useWorkingDesigns } from '@/next/bindings/working-designs';
@@ -1002,6 +1002,8 @@ const Shell = ({ owner }: IShellProps) => {
     conversations: model.conversations,
     enabled: boot.k !== 'failed' && !noV2 && route.kind === ROUTE.home,
   });
+  // A view of an app that takes the start page's stage under the field (HRN-1430): the page of the day it brings.
+  const homeStage = useHomeStage(startOn);
   // Not one machine can take a new chat: the field says so instead of a pill with nothing in it.
   const allMachinesOff = model.startMachines.length > 0 && model.startMachines.every((m) => m.off);
   // Picked in the model's popover, for a person with several machines; the default one is no pick.
@@ -1442,6 +1444,8 @@ const Shell = ({ owner }: IShellProps) => {
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.home && (
         <Greeting
           name={name}
+          stage={homeStage.stage}
+          greeting={homeStage.greeting}
           fromChat={screens.before === ROUTE.chat}
           onResume={resumeDialog.show}
           into={into}

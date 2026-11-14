@@ -1449,6 +1449,36 @@ html[data-theme='dark'] .hx-dock,
   }
 }
 
+/* HRN-1430: an app's view takes the stage under the field (the page of the day it brings). The greeting and the field
+   stand at the top, the view fills the rest of the stage under the dock (greeting.tsx measures it) and scrolls inside
+   itself. */
+.hx-stage[data-home='stage'] {
+  --hx-home-top: 136px;
+}
+.hx-stage[data-phase='home'][data-home='stage'] > .hx-dock {
+  top: var(--hx-home-top);
+  bottom: auto;
+  transform: none;
+}
+.hx-home-stage {
+  position: absolute;
+  inset: calc(var(--hx-home-under, calc(var(--hx-home-top) + var(--hx-dock-rest))) + var(--hx-space-3)) 0 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+}
+.hx-home-stage > .hx-uislot {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+@media (max-width: 900px) {
+  .hx-stage[data-home='stage'] {
+    --hx-home-top: 104px;
+  }
+}
+
 /* Between the start page and a chat the field travels, as the design's one dock does (720 ms): down to the feed's
    bottom when a chat opens from the greeting, up under the greeting on the way back. Not on the first entrance. */
 .hx-stage[data-arrive='home'] .hx-chat > .hx-dock:not([data-keyboard='open']) {
