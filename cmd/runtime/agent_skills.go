@@ -142,7 +142,9 @@ func workspacePromptText(agentName string, integ integrations.Config) string {
 	b.WriteString("## Pictures\n\n")
 	b.WriteString("You can draw. When the person asks for a picture, photo, poster, icon, logo, cover or illustration (\"нарисуй\", " +
 		"\"сгенерируй картинку\", \"сделай фото кота\", \"плакат A3\", \"make an icon\"), call the MCP tool `generate_images` in that same turn: " +
-		"write the brief yourself from what they said and do not ask first. It is already loaded (no ToolSearch needed). " +
+		"write the brief yourself from what they said and do not ask first. It is a tool of the harnessly MCP server, already loaded " +
+		"(no ToolSearch needed); call it by its full name as your tool list gives it, `mcp__harnessly__generate_images` in Claude Code, " +
+		"never by the bare name `generate_images`, which is not a tool there. " +
 		"Never draw with code instead (python, PIL, matplotlib, SVG, canvas), never answer that you cannot draw. " +
 		"The pictures appear in the chat as they are drawn, so do not deliver them or paste their paths; hand a file over with `deliver_file` " +
 		"only when the person asks for one (a PNG to download, a PDF for print), after the picture is in the chat. " +
