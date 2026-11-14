@@ -278,10 +278,10 @@ harnessly-hub-gitops-production:
 # push no page check, documents nothing heavy. A failure of this job runs everything (allow_failure, empty variables).
 changed-areas:
   stage: verify
-  image:
-    name: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.48
-    entrypoint: [""]
-  tags: [ticksly-general-k8s]
+  # The checks' own runner and image (git is in it, the nodes have it pulled), not the cluster runner: there it queued
+  # 9.4 minutes (21149) with verify waiting on it.
+  image: docker.io/golang:1.26.5-bookworm
+  tags: [$RUNNER_TAG]
   interruptible: true
   allow_failure: true
   needs: []

@@ -61,7 +61,7 @@ newer push cancels the older pipeline (`main-supersede`), so a pipeline must cov
   HEAD and sorts the changed files: `web` (web/, except the Go embed files web/*.go), `go` (cmd/, internal/, skills/,
   web/*.go, go.mod, go.sum, tools/oss-public/), `docs` (docs/, *.md), and anything else (CI, tools/ci, Dockerfile,
   deploy/, ...) counts as both web and go. No tag reachable or any error: everything.
-- Job `changed-areas` (only on a direct push, on the cluster runner, allow_failure) writes it as a dotenv. The checks
+- Job `changed-areas` (only on a direct push, on the checks' runner, allow_failure) writes it as a dotenv. The checks
   take it with an optional `needs`, and their first line (`.hl-area`) ends the job green at once when its area did not
   change, before any install: a page-only push runs no Go check, a Go-only push no page check, documents nothing heavy.
   A Go-only push tests only the packages the change reaches (`affected-go.sh` with `HL_AREA_BASE`); a page-only push
