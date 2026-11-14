@@ -86,6 +86,8 @@ variables:
   # HRN-1372: a main pipeline with this many unreleased commits is not cancelled by newer pushes and releases them
   # (tools/ci/unreleased-commits.sh, main-supersede, runtime-tag). A project variable of the same name overrides it.
   HL_RELEASE_EVERY: '10'
+  # 14.11 (Сергей): the test jobs are off in CI for the release; they run on ticksly-build-1. 'on' brings them back.
+  HL_CI_TESTS: 'off'
 
 include:
   - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/go@1.0.0-rc.47'
@@ -338,6 +340,10 @@ release-linux:
 # The image is the Playwright version of web/package.json (its Chromium is the one that version drives); tmux and git are
 # what the runtime and the test fixtures call. A failure blocks the merge like any other check.
 e2e-smoke:
+  rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
+    - when: on_success
   extends: .hl-job
   stage: verify
   needs: [release-linux]
@@ -402,6 +408,10 @@ build-cross:
 # (tools/ci/affected-go.sh: 1 of 204 for a test of cmd/runtime, 40 for internal/agent); anything else, all of them.
 # unzip: the design import tests unpack real archives with it (they skip without it).
 test:
+  rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
+    - when: on_success
   extends: .hl-go
   stage: verify
   parallel: 4
@@ -422,6 +432,10 @@ test:
 # HRN-735: an external machine adapter, a separate process, survives the update of the hub from the merge request's base
 # (build N) to the tree under test (N+1), neither edited in between. Heavy (builds the hub twice), so one job.
 adapter-upgrade:
+  rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
+    - when: on_success
   extends: .hl-go
   stage: verify
   variables:
@@ -437,6 +451,8 @@ acceptance-pack:
   extends: .hl-go
   stage: verify
   rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
     - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
     - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
   variables:
@@ -453,6 +469,10 @@ acceptance-pack:
 # The service runs next to the job on the cluster runner, so it answers on localhost. Pinned: bitnamilegacy keeps the
 # MinIO release 2025.5.24 on docker.io (minio/minio itself is no longer published there).
 minio-test:
+  rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
+    - when: on_success
   extends: .hl-go
   stage: verify
   services:
@@ -502,6 +522,8 @@ hub-db:
     HUB_TEST_PGBOUNCER_URL: postgres://postgres:hubtest@localhost:6433/hub?sslmode=disable
     FF_NETWORK_PER_BUILD: "0"
   rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes: [internal/hub/store/**/*, internal/hub/config/**/*, internal/filestore/**/*, cmd/hub/**/*, .gitlab-ci.yml, go.mod]
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
@@ -531,6 +553,8 @@ vault-compat:
     VAULTKV_TEST_ROOT_TOKEN: dev-root
     SKIP_SETCAP: "true"
   rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes: [internal/secrets/**/*, cmd/runtime/safe_backend.go, .gitlab-ci.yml]
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
@@ -541,6 +565,10 @@ vault-compat:
 
 # The same linter and version as the public GitHub CI (.github/workflows/lint.yml), so its main stays green.
 golangci:
+  rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
+    - when: on_success
   extends: .hl-go
   stage: verify
   variables:
@@ -591,6 +619,8 @@ render-doctor:
   stage: verify
   cache: [*hl-go-mod]
   rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
     # HRN-912: on a merge request for the kit itself (the pins, the image, the installer): 11 minutes of apt, Chromium
     # and a cold build. A change of the drawing code (internal/design, internal/hlcli) is the unit tests' on the merge
     # request and this job's nightly.
@@ -619,6 +649,10 @@ render-doctor:
 # capability and the task that closes it) in tools/web-routes-known.json (HRN-737); it was a job of its own, a pod and
 # up to 1.7 minutes in the queue for 25 s of node.
 web-lint:
+  rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
+    - when: on_success
   extends: .hl-web
   stage: verify
   script:
@@ -630,6 +664,10 @@ web-lint:
 # HRN-912: a part runs its tests in 41 s; four parts were four pulls of the pnpm store at once (one took 6.5 minutes of
 # its 11.7) and four installs of a minute each.
 web-test:
+  rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
+    - when: on_success
   extends: .hl-web
   stage: verify
   parallel: 2
@@ -641,6 +679,8 @@ web-bench:
   stage: verify
   allow_failure: true
   rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
   script:
     - pnpm exec vitest run app/next/core/bench.test.tsx
@@ -659,6 +699,8 @@ hub-journey:
   # HRN-912: 21 minutes on every merge request and tag for a job that cannot fail a merge kept each release waiting. It
   # runs after the merge on main and nightly; on a merge request it is a button.
   rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -714,6 +756,8 @@ hub-live-readonly:
   stage: verify
   allow_failure: true
   rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
     - if: '$E2E_LIVE_HUBS && $CI_PIPELINE_SOURCE == "schedule"'
     - if: '$E2E_LIVE_HUBS && $CI_PIPELINE_SOURCE == "merge_request_event"'
       when: manual
@@ -915,7 +959,24 @@ main-checks:
   image: docker.io/alpine:3.22
   tags: [ticksly-general-k8s]
   interruptible: true
-  needs: [verify, test, adapter-upgrade, minio-test, golangci, gitleaks, web-lint, web-test, e2e-smoke]
+  # HL_CI_TESTS off (14.11, Сергей): only verify and gitleaks gate the release; the tests run on ticksly-build-1.
+  needs:
+    - verify
+    - gitleaks
+    - job: test
+      optional: true
+    - job: adapter-upgrade
+      optional: true
+    - job: minio-test
+      optional: true
+    - job: golangci
+      optional: true
+    - job: web-lint
+      optional: true
+    - job: web-test
+      optional: true
+    - job: e2e-smoke
+      optional: true
   rules:
     - if: *hl-direct-push
   script:
@@ -1193,6 +1254,8 @@ harnessly-hub-gitops-stable-test:
 security-sast:
   timeout: 60m
   rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
     - if: '$SAST_DISABLED == "true"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
