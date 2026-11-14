@@ -48,7 +48,7 @@ export const LINK_ICON = {
 export interface ILinkOutput {
   kind: TLink;
   url: string;
-  /** As the card names its place: «tck-1.preview.example.com», «harnessly !80», «HRN-1426». */
+  /** As the card names its place: «stand-1.preview.example.com», «harnessly !80», «HRN-1426». */
   key: string;
   /** What the link previews are asked by; null for what they do not read (a dev server, a claude.ai page). */
   item: IArtifactItem | null;

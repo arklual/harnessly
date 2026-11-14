@@ -18,7 +18,7 @@ func TestLinkMetaOfAStandAndACommit(t *testing.T) {
 		mu.Unlock()
 		switch {
 		case r.Host == "hop.preview.example.com":
-			http.Redirect(w, r, "https://tck-2.preview.example.com/login", http.StatusFound)
+			http.Redirect(w, r, "https://stand-2.preview.example.com/login", http.StatusFound)
 		case r.Host == "down.preview.example.com":
 			w.WriteHeader(http.StatusBadGateway)
 		case r.Host == "login.preview.example.com":
@@ -37,7 +37,7 @@ func TestLinkMetaOfAStandAndACommit(t *testing.T) {
 	s := New(Config{Transport: tlsTo(srv), StandDomain: "preview.example.com", GitLabHosts: []string{"gitlab.example.com"}})
 	ctx := context.Background()
 
-	up := s.parseLinkTarget("https://tck-1.preview.example.com/adminpanel/analytics")
+	up := s.parseLinkTarget("https://stand-1.preview.example.com/adminpanel/analytics")
 	if up == nil || up.kind != "stand" {
 		t.Fatalf("stand target: %+v", up)
 	}

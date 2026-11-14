@@ -98,8 +98,8 @@ describe('what a turn made', () => {
       {
         kind: 'stand',
         op: 'created',
-        title: 'tck-1.preview.example.com',
-        ref: 'https://tck-1.preview.example.com/',
+        title: 'stand-1.preview.example.com',
+        ref: 'https://stand-1.preview.example.com/',
       },
       { kind: 'stand', op: 'created', title: 'localhost:4400', ref: 'http://localhost:4400/' },
     ]);

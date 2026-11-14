@@ -19,7 +19,7 @@ const out = (kind: TurnOutput['kind'], ref: string, title = 'x'): TurnOutput => 
 describe('linkOf', () => {
   it('tells every service by the kind and the address', () => {
     const cases: [TurnOutput, string, string][] = [
-      [out('stand', 'https://tck-1.preview.example.com/adminpanel'), LINK.stand, 'tck-1.preview.example.com'],
+      [out('stand', 'https://stand-1.preview.example.com/adminpanel'), LINK.stand, 'stand-1.preview.example.com'],
       [out('stand', 'http://localhost:4400/x'), LINK.server, 'localhost:4400'],
       [
         out('mr', 'https://gitlab.example.com/g/harnessly/-/merge_requests/80', 'harnessly !80'),
@@ -108,20 +108,20 @@ describe('viewOf', () => {
         title: 'Карточки ссылок',
         state: 'In Progress',
         resolved: false,
-        assignee: { name: 'Сергей', avatar: null },
+        assignee: { name: 'Анна', avatar: null },
       },
       LOOK.got,
       null,
     );
     expect(v).toMatchObject({
       title: 'Карточки ссылок',
-      meta: 'HRN-1426 · In Progress · Сергей',
+      meta: 'HRN-1426 · In Progress · Анна',
       tone: STATE_TONE.busy,
     });
   });
 
   it('a stand and a dev server say whether they answer', () => {
-    const stand = linkOf(out('stand', 'https://tck-1.preview.example.com/'), config)!;
+    const stand = linkOf(out('stand', 'https://stand-1.preview.example.com/'), config)!;
     expect(viewOf(stand, { kind: 'stand', up: false, title: null }, LOOK.got, null).tone).toBe(
       STATE_TONE.bad,
     );

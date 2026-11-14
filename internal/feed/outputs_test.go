@@ -179,7 +179,7 @@ func TestOpenedAddressIsItsOwnKind(t *testing.T) {
 	t.Setenv("RUNTIME_TRACKER_URL", "https://tracker.example.com")
 	cases := map[string]string{
 		"acme open HRN-1426":                                             "task",
-		"harnessly open 'TCK-12'":                                        "task",
+		"harnessly open 'ABC-12'":                                        "task",
 		"acme open https://tracker.example.com/issue/HRN-1426":           "task",
 		"acme open https://tracker.example.com/agiles/1":                 "",
 		"acme open https://gitlab.example.com/g/p/-/commit/8ebd61a76b62": "commit",
