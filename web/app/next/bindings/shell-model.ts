@@ -197,6 +197,17 @@ export const alertOf = (machine: Machine, linkDown: boolean): IMachineAlert | nu
   };
 };
 
+/** HRN-1377. A disk is out only below this: with gigabytes left a full disk is a warning for the bell, not a card. */
+export const DISK_STOP_BYTES = 2 * GB;
+
+/**
+ * Whether the work on a machine stops for real (HRN-1377): a stall, or a disk with next to nothing left. Only then the
+ * smart notice shows the machine's card; any other critical level is a warning in the bell and on the machine's card.
+ */
+export const stopsWork = (alert: IMachineAlert, load: MachineLoad | undefined): boolean =>
+  alert.metric === 'io' ||
+  (alert.metric === 'disk' && load !== undefined && load.diskTotal > 0 && load.diskFree < DISK_STOP_BYTES);
+
 /** The same machine under the same name: what the card of a machine that left the list still shows. */
 const sameMachine = (was: MachineView | null, now: MachineView): boolean =>
   was !== null && was.machine.id === now.machine.id && machineName(was.machine) === machineName(now.machine);
@@ -617,7 +628,15 @@ export function useShellModel(): IShellModel {
         ({ machine: m }): IMachineNotice[] => {
           const alert = alertOf(m, (m.id === cardOn && cardDown) || (m.id === here && linkDown));
           return alert && m.health
-            ? [{ id: m.id, name: machineName(m), alert, since: m.health.since, urgent: true }]
+            ? [
+                {
+                  id: m.id,
+                  name: machineName(m),
+                  alert,
+                  since: m.health.since,
+                  urgent: stopsWork(alert, m.load),
+                },
+              ]
             : [];
         },
       ),
