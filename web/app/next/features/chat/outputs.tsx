@@ -7,6 +7,7 @@ import type { FileOp, OutputKind, TurnItem, TurnOutput } from '@/next/features/c
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import DeliveryCard from '@/next/features/chat/delivery-card';
+import { PictureCards } from '@/next/features/chat/pictures';
 import { LINK_ICON, linkOf, viewOf, type ILinkOutput } from '@/next/features/chat/link-output';
 import { usePortUp } from '@/next/features/chat/port-up';
 import OutputRow from '@/next/features/chat/output-row';
@@ -248,6 +249,12 @@ const LinkOutputCard = ({
   );
 };
 
+const PICTURE_EXT = /\.(?:png|jpe?g|gif|webp|svg)$/i;
+
+/** A handed-over file the feed shows as the picture it is (deliver_file of a PNG, a poster for print), not as a line. */
+export const isPictureFile = (output: Pick<TurnOutput, 'ref' | 'name' | 'mime'>): boolean =>
+  output.mime?.startsWith('image/') === true || PICTURE_EXT.test(output.name ?? output.ref);
+
 /** The files the turn handed to the person: each is a card of one line, with the way to save it. */
 export const deliveriesOf = (item: TurnItem, context: IOutputsContext): TurnOutput[] =>
   context.shown.delivery ? (item.turn.outputs ?? []).filter((o) => o.kind === 'delivery') : [];
@@ -290,9 +297,25 @@ const OutputCards = ({
 }) => {
   const context = useContext(OutputsContext);
   if (cards.length === 0 && deliveries.length === 0 && links.length === 0) return null;
+  // A picture handed over shows as one (HRN-1458): the same card, viewer and marks as a picture the agent drew; the
+  // viewer keeps the way to save it. Without a way to show the file (a gallery) it stays a line.
+  const view = context.viewUrl;
+  const pictures = view ? deliveries.filter(isPictureFile) : [];
+  const files = deliveries.filter((output) => !pictures.includes(output));
   return (
     <div className="hx-files">
-      {deliveries.map((output, index) => (
+      {pictures.length > 0 && view && (
+        <PictureCards
+          pictures={pictures.map((output) => ({ id: output.ref, text: output.ref }))}
+          srcOf={(picture) =>
+            view(
+              picture.text,
+              pictures.find((output) => output.ref === picture.text),
+            )
+          }
+        />
+      )}
+      {files.map((output, index) => (
         <DeliveryCard
           key={output.ref}
           output={output}
