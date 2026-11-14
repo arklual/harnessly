@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -37,8 +38,9 @@ func voiceEditModel() string {
 	return "haiku"
 }
 
-// voiceEditRunner runs Claude Code once, allowed to read and edit the one file and nothing else (every other use of
-// a tool is refused, not asked), from an empty folder, with no hooks, MCP servers or session kept.
+// voiceEditRunner runs Claude Code once on a copy of the file under a fixed name in an empty folder, allowed to read
+// and edit that copy only (every other use of a tool is refused, not asked), with no hooks, MCP servers or session
+// kept; the copy goes back over the file when it changed. No path of the person's goes into a permission rule.
 func voiceEditRunner(d deps) quickedit.Runner {
 	return func(ctx context.Context, file, prompt string) (string, error) {
 		empty, err := os.MkdirTemp("", "voice-edit-")
@@ -46,18 +48,38 @@ func voiceEditRunner(d deps) quickedit.Runner {
 			return "", err
 		}
 		defer os.RemoveAll(empty)
+		before, err := os.ReadFile(file)
+		if err != nil {
+			return "", err
+		}
+		name := "target" + strings.ToLower(filepath.Ext(file))
+		if strings.ContainsAny(name, "*?[]{}(),\\ \t") {
+			name = "target.txt"
+		}
+		copyPath := filepath.Join(empty, name)
+		if err := os.WriteFile(copyPath, before, 0o600); err != nil {
+			return "", err
+		}
 		rt := sidechat.ReadRuntime(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG"))
-		// A permission rule names an absolute path with a leading «//».
-		only := "/" + filepath.ToSlash(file)
 		cmd := exec.CommandContext(ctx, rt.Binary, "--print", "--model", voiceEditModel(), "--tools", "Read,Edit",
-			"--allowedTools", "Read("+only+")", "Edit("+only+")", "--permission-mode", "dontAsk",
+			"--allowedTools", "Read(./"+name+")", "Edit(./"+name+")", "--permission-mode", "dontAsk",
 			"--strict-mcp-config", "--disable-slash-commands", "--settings", `{"disableAllHooks":true}`,
 			"--no-session-persistence")
 		cmd.Env = sidechat.Env(withAgentEnv(os.Environ(), agentEnvDir(d.DataDir), agents.Claude), rt)
-		cmd.Stdin = strings.NewReader(prompt)
+		cmd.Stdin = strings.NewReader(strings.ReplaceAll(prompt, file, copyPath))
 		cmd.Dir = empty
-		out, err := cmd.Output()
-		return string(out), err
+		out, runErr := cmd.Output()
+		after, err := os.ReadFile(copyPath)
+		if err == nil && !bytes.Equal(before, after) {
+			info, statErr := os.Stat(file)
+			if statErr != nil {
+				return string(out), statErr
+			}
+			if err := os.WriteFile(file, after, info.Mode().Perm()); err != nil {
+				return string(out), err
+			}
+		}
+		return string(out), runErr
 	}
 }
 

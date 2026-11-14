@@ -109,7 +109,7 @@ func TestRingMention(t *testing.T) {
 	if s.RingMention(ctx, "u2", "b@example.com", "mention:b:m1", "t", "x", "/apps/harnessly.boards?o=b") {
 		t.Fatal("switch off for b: not put")
 	}
-	if !s.RingMention(ctx, "u1", " A@example.com", "mention:b:m1", "Упоминание", "Сергей: @Аня", "/apps/harnessly.boards?o=b&th=t1") || asked != "a@example.com|" {
+	if !s.RingMention(ctx, "u1", " A@example.com", "mention:b:m1", "Упоминание", "Вера: @Аня", "/apps/harnessly.boards?o=b&th=t1") || asked != "a@example.com|" {
 		t.Fatalf("not put, asked %q", asked)
 	}
 	if s.RingMention(ctx, "u1", "a@example.com", "mention:b:m1", "Упоминание", "again", "/l") {

@@ -53,7 +53,7 @@ func mentionRig(t *testing.T) (*boardRig, *bellFake, store.User, store.User) {
 func TestBoardMentionRingsThePeopleCalled(t *testing.T) {
 	r, b, ann, bob := mentionRig(t)
 	body := `{"event":"thread.replied","slug":"flow-board","title":"План","thread":{"id":"t1"},
-		"message":{"id":"m9","text":"@Аня и @Боб,   гляньте\nкассу, @harnessly помоги","author":"Сергей","authorId":"hub:someone","authorKind":"person",
+		"message":{"id":"m9","text":"@Аня и @Боб,   гляньте\nкассу, @harnessly помоги","author":"Вера","authorId":"hub:someone","authorKind":"person",
 		"mentions":[{"name":"harnessly","agent":true},{"name":"Аня","id":"hub:` + ann.ID + `"},{"name":"Боб","id":"` + mailID("board-secret", "bob@example.com") + `"}]}}`
 	if code, out := r.post(t, "board-secret", body); code != http.StatusAccepted {
 		t.Fatalf("event: %d %v", code, out)
@@ -70,7 +70,7 @@ func TestBoardMentionRingsThePeopleCalled(t *testing.T) {
 		t.Fatalf("Аня by her hub id: %+v", b.rings)
 	}
 	if a.key != "mention:flow-board:m9" || a.title != "Упоминание на доске «План»" ||
-		a.text != "Сергей: @Аня и @Боб, гляньте кассу, @harnessly помоги" || a.link != "/apps/harnessly.boards?o=flow-board&th=t1" {
+		a.text != "Вера: @Аня и @Боб, гляньте кассу, @harnessly помоги" || a.link != "/apps/harnessly.boards?o=flow-board&th=t1" {
 		t.Errorf("notice: %+v", a)
 	}
 	if _, ok := got[bob.ID]; !ok {
