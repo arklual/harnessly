@@ -4,7 +4,7 @@
 // home or to the object, docked, in a window or folded into the field, with the right pane of the chat beside it. The
 // first words sent from the field or from the view (`hl.chat.send`) make the chat, with the app on in it. The strip's
 // «…» holds the app's rights, the debug section of a dev install and turning the app off in the chat.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import AppAsks from '@/next/features/app-views/asks';
 import AppFrame, { fromApp } from '@/next/features/app-views/app-frame';
 import AppUnavailable from '@/next/features/app-views/app-unavailable';
@@ -15,6 +15,12 @@ import {
   useAppService,
 } from '@/next/features/app-views/service-health';
 import { SpacePageWait, SpaceSkeleton } from '@/next/features/app-views/space-skeleton';
+import {
+  onPage,
+  spaceChatContext,
+  spaceCleared,
+  spaceContextOf,
+} from '@/next/features/app-views/space-context';
 import { ConsentStage } from '@/next/features/app-consent/consent-ask';
 import { useInstalledApps, type IAppView, type IInstalledApp } from '@/next/features/app-views/api';
 import ConsentBlock from '@/next/features/app-consent/consent-block';
@@ -149,18 +155,42 @@ const AppStagePage = ({
       goTo({ kind: ROUTE.app, id, ...(to ? { object: to } : {}), ...(conv ? { chat: conv } : {}) }),
     [id, conv],
   );
-  const { ask, fill } = stage;
+  const { ask, fill, context, anchor } = stage;
   const on = conv !== null && (chatOn?.includes(id) ?? false);
+  // The stage's calls are new on each of its renders; the view's bridge is rebuilt when its handlers change, and a view
+  // that already shook hands keeps the old bridge's port: so the frame gets handlers that never change (HRN-1391).
+  const live = useRef({ ask, fill, context, anchor, on });
+  useLayoutEffect(() => {
+    live.current = { ask, fill, context, anchor, on };
+  });
+  // A space's view says what is open and selected (HRN-1391): the chip of the chat's next message, and the place its
+  // window opens beside. A call written on the board puts its words in the field, over the board, for the person.
+  const onPublish = useCallback((data: unknown, frame: DOMRect | null) => {
+    const now = live.current;
+    const ctx = spaceContextOf(data);
+    if (!ctx) {
+      // Back to the list: nothing is open, the chip and the place go.
+      if (spaceCleared(data)) {
+        now.context?.(null);
+        now.anchor?.(null);
+      }
+      return;
+    }
+    now.context?.(spaceChatContext(ctx));
+    now.anchor?.(onPage(ctx.rect, frame));
+    if (ctx.call !== null) now.fill?.(ctx.call);
+  }, []);
   const handlers = useMemo(
     () => ({
       // The view's words go to the chat beside it where the app is on. Elsewhere they wait in the chat's field: the
       // person's own send makes the chat and turns the app on in it, never the view.
       chatSend: async (text: string) => {
-        if (on) ask?.(fromApp(app.name, text));
-        else fill?.(text);
+        const now = live.current;
+        if (now.on) now.ask?.(fromApp(app.name, text));
+        else now.fill?.(text);
       },
     }),
-    [on, ask, fill, app.name],
+    [app.name],
   );
 
   const share = () => {
@@ -252,6 +282,7 @@ const AppStagePage = ({
                 handlers={handlers}
                 onOpenObject={go}
                 skeleton={space ? <SpaceSkeleton object={object !== null} /> : undefined}
+                onPublish={space ? onPublish : undefined}
               />
             </ConsentStage>
           )

@@ -179,6 +179,11 @@ export interface IAppFrameProps {
   inChat?: boolean;
   /** What stands in the view's place while it starts, in place of its icon and name (a space's own shape). */
   skeleton?: ReactNode;
+  /**
+   * What the view published (context.publish), with the frame's place on screen, for the page around it: a space's
+   * open board and selection (HRN-1391). With it the view may publish before a chat exists: the page reads it.
+   */
+  onPublish?: (data: unknown, frame: DOMRect | null) => void;
   /** A Document API call of the view that went through (the host may do more: a comment also goes to the chat). */
   onSinopiaCall?: (method: string, params: Record<string, unknown>) => void;
   /** Where the app is the main thing: `hl.pane.open('object:<slug>')` opens one of its objects, `object:` its home. */
@@ -226,7 +231,12 @@ const AppFrame = ({
   onOpenObject,
   inChat = false,
   skeleton,
+  onPublish,
 }: IAppFrameProps) => {
+  const publishTo = useRef(onPublish);
+  useEffect(() => {
+    publishTo.current = onPublish;
+  });
   const { resolvedTheme } = useTheme();
   const meState = useMe();
   const person = meState.k === 'ready' ? meState.me : null;
@@ -559,7 +569,14 @@ const AppFrame = ({
       pageTools: (tools) => (offer ? offer.tools(tools) : noChat()),
       pageToolResult: (id, answer) => offer?.result(id, answer),
       hooks: (on) => (offer ? offer.hooks(on) : noChat()),
-      publish: (data) => (offer ? offer.publish(data) : noChat()),
+      publish: (data) => {
+        const page = publishTo.current;
+        page?.(data, frame.getBoundingClientRect());
+        if (offer) return offer.publish(data);
+        // The page around the view took it: nothing to refuse while there is no chat yet.
+        if (page) return undefined;
+        return noChat();
+      },
       // The runtime reads the app, the target and the chat from the session; none of them is sent again.
       tool: async (name, args) => {
         const sid = await need();

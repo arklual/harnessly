@@ -441,6 +441,42 @@ export const MENTION_RE = /(^|\s)@harnessly\b/i;
 /** The mention at the start of the words is the call, not the request: the agent reads the rest. */
 export const withoutMention = (words: string): string => words.replace(/^\s*@harnessly\b[\s,:]*/i, '');
 
+interface IBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The narrowest chat window beside a selection; less than this and it goes over the selection's edge. */
+const NARROW_FLOAT = 320;
+
+/**
+ * The window of a space's chat beside a selection (in the section's pixels): to its right where it fits, else to its
+ * left, else under or over it; always inside the section.
+ */
+export const nearFloat = (sel: IBox, section: { width: number; height: number }): IFloat => {
+  const { w, h } = fieldFloat(section);
+  const gap = 16;
+  const clampX = (x: number) => Math.min(Math.max(gap, x), Math.max(gap, section.width - w - gap));
+  const clampY = (y: number) => Math.min(Math.max(gap, y), Math.max(gap, section.height - h - gap));
+  if (sel.x + sel.w + gap + w <= section.width - gap)
+    return { x: sel.x + sel.w + gap, y: clampY(sel.y), w, h };
+  if (sel.x - gap - w >= gap) return { x: sel.x - gap - w, y: clampY(sel.y), w, h };
+  if (sel.y + sel.h + gap + h <= section.height - gap)
+    return { x: clampX(sel.x), y: sel.y + sel.h + gap, w, h };
+  if (sel.y - gap - h >= gap) return { x: clampX(sel.x), y: sel.y - gap - h, w, h };
+  // Nothing whole fits: a narrower window on the roomier side, never under the selection while it has room for one.
+  const right = section.width - gap - (sel.x + sel.w + gap);
+  const left = sel.x - gap - gap;
+  const room = Math.max(right, left);
+  if (room >= NARROW_FLOAT) {
+    const narrow = Math.min(w, room);
+    return { x: right >= left ? sel.x + sel.w + gap : sel.x - gap - narrow, y: clampY(sel.y), w: narrow, h };
+  }
+  return { x: clampX(sel.x), y: clampY(sel.y - gap - h), w, h };
+};
+
 /** The window of a space's chat: over the space, rising from the field at the bottom, at the middle. */
 export const fieldFloat = (section: { width: number; height: number }): IFloat => {
   const w = Math.min(420, Math.max(280, section.width - 32));
@@ -644,11 +680,23 @@ export const useSiteStage = ({
     setPicking(false);
     setNoteDraft(null);
   };
+  // The section the stage stands in, and a space's selection on the page: the window opens beside it.
+  const sectionEl = useRef<HTMLElement | null>(null);
+  const selection = useRef<IBox | null>(null);
   // A space's chat comes over it where the person last put it; the first time, a window rising from the field.
   const callOver = () => {
     if (mode !== 'island') return;
-    if (opened === 'float' && !float)
-      setFloat(fieldFloat({ width: window.innerWidth, height: window.innerHeight }));
+    // A window the person placed stays where they put it; otherwise beside the selection, or over the field.
+    if (opened === 'float' && !(chosen && float)) {
+      const box = sectionEl.current?.getBoundingClientRect();
+      const size = { width: box?.width ?? window.innerWidth, height: box?.height ?? window.innerHeight };
+      const sel = selection.current;
+      setFloat(
+        sel && box
+          ? nearFloat({ x: sel.x - box.left, y: sel.y - box.top, w: sel.w, h: sel.h }, size)
+          : fieldFloat(size),
+      );
+    }
     leaveTo(opened === 'float' ? 'float' : 'chat');
     setMin(false);
   };
@@ -911,9 +959,20 @@ export const useSiteStage = ({
       sendFirst(words, []);
     },
     fill: (words) => {
+      setText(words);
+      // A space's view (a call written on the board) opens the chat over it, beside the place; a design's at its edge.
+      if (space) {
+        callOver();
+        return;
+      }
       leaveTo('chat');
       setMin(false);
-      setText(words);
+    },
+    anchor: (rect) => {
+      selection.current = rect;
+    },
+    bindSection: (el) => {
+      sectionEl.current = el;
     },
     // A board's error card sends its error to the design's chat: the chat opens where the person sees it, and the
     // message goes (the design's first one makes the chat).

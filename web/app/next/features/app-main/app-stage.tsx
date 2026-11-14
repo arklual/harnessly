@@ -72,7 +72,12 @@ const AppStage = ({
   useLayoutEffect(() => {
     sectionRef.current?.style.setProperty('--site-chat', `${stage.chatW}px`);
   }, [stage.chatW]);
-  const { float } = stage;
+  const { float, bindSection } = stage;
+  // The stage counts a space's window from this section.
+  useLayoutEffect(() => {
+    bindSection?.(sectionRef.current);
+    return () => bindSection?.(null);
+  }, [bindSection]);
   useLayoutEffect(() => {
     const el = sectionRef.current;
     if (!el || !float) return;

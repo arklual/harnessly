@@ -339,6 +339,13 @@ export interface ISiteStage {
   report?: (text: string) => void;
   /** Puts words into the chat's field, opened, for the person to send (an app's view where its chat is not yet on). */
   fill?: (text: string) => void;
+  /**
+   * A space's selection on the page (HRN-1391): the chat's window opens beside it. null: nothing selected, the window
+   * rises from the field.
+   */
+  anchor?: (rect: { x: number; y: number; w: number; h: number } | null) => void;
+  /** The section the stage stands in: the window's place is counted from it. */
+  bindSection?: (el: HTMLElement | null) => void;
 }
 
 interface IMoreItem {
