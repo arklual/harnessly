@@ -16,15 +16,15 @@ describe('lastLineOf', () => {
 describe('linksOf', () => {
   it('finds markdown and bare links of the prose, last first, without code', () => {
     const md = [
-      'Готово: [Схема оплаты](https://a.ticksly.ru/b/plan-1).',
+      'Готово: [Схема оплаты](https://docs.example.com/b/plan-1).',
       '```',
-      'https://a.ticksly.ru/b/in-code',
+      'https://docs.example.com/b/in-code',
       '```',
-      'Ещё тут https://a.ticksly.ru/a/doc-2.',
+      'Ещё тут https://docs.example.com/a/doc-2.',
     ].join('\n');
     expect(linksOf(md)).toEqual([
-      { href: 'https://a.ticksly.ru/a/doc-2', text: '' },
-      { href: 'https://a.ticksly.ru/b/plan-1', text: 'Схема оплаты' },
+      { href: 'https://docs.example.com/a/doc-2', text: '' },
+      { href: 'https://docs.example.com/b/plan-1', text: 'Схема оплаты' },
     ]);
   });
 
