@@ -49,6 +49,8 @@ export interface IImageViewEdit {
   fresh?: boolean;
   /** A tool that draws is on: zoom and swiping to the next picture are off. */
   locked?: boolean;
+  /** The arrows and «2 / 3» stay while a tool is on (the marks keep as a draft). */
+  steps?: boolean;
   download?: { href: string; name: string; label: string };
   /** Esc: true when it was taken (a tool was left), false lets the viewer close. */
   onBack?: () => boolean;
@@ -64,14 +66,12 @@ interface IImageViewProps {
   onStep?: (delta: 1 | -1) => void;
   /** The editor's slots; absent: a plain viewer. */
   edit?: IImageViewEdit;
-  /** A button beside the cross of the plain viewer (the editor's «Пометить»). */
-  action?: { icon: string; label: string; onClick: () => void };
 }
 
 /** What a press on must neither close the viewer nor pan or swipe the picture: the editor's own controls. */
 const KEEP = '.hx-imgview__keep';
 
-const ImageView = ({ item, onClose, position, onStep, edit, action }: IImageViewProps) => {
+const ImageView = ({ item, onClose, position, onStep, edit }: IImageViewProps) => {
   const { value, state } = usePresence(item, IMAGE_VIEW_EXIT_MS);
   const container = usePortalContainer();
   const ref = useRef<HTMLDivElement>(null);
@@ -199,7 +199,7 @@ const ImageView = ({ item, onClose, position, onStep, edit, action }: IImageView
       )}
       {edit?.versions}
       {edit && <div className="hx-imgview__dock hx-imgview__keep">{edit.dock}</div>}
-      {many && !locked && (
+      {many && (!locked || edit?.steps === true) && (
         <>
           <button
             type="button"
@@ -226,20 +226,6 @@ const ImageView = ({ item, onClose, position, onStep, edit, action }: IImageView
             <Icon name="chevron-right" />
           </button>
         </>
-      )}
-      {!edit && action && (
-        <button
-          type="button"
-          className="hx-imgview__x hx-imgview__act"
-          aria-label={action.label}
-          title={action.label}
-          onClick={(event) => {
-            event.stopPropagation();
-            action.onClick();
-          }}
-        >
-          <Icon name={action.icon} />
-        </button>
       )}
       {edit?.download && (
         <a
