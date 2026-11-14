@@ -1,6 +1,6 @@
 #!/bin/sh
 # HRN-1448. The checks the main pipeline no longer runs while HL_CI_TESTS is off (14.11), run before a push on
-# ticksly-build-1 (or any machine with Go and pnpm), and only for what changed since the last release
+# the build machine (or any machine with Go and pnpm), and only for what changed since the last release
 # (tools/ci/changed-areas.sh):
 #   Go     gofmt, go vet, golangci-lint, the race tests of the packages the change reaches (tools/ci/affected-go.sh)
 #   web    the routes check, eslint, prettier, the build (tsc -b), vitest; plus the Go tests that read web/ (internal/apps)

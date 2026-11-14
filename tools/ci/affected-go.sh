@@ -8,7 +8,7 @@
 # anyway; main runs none (fast-forward: the merge request checked that very commit).
 #
 # HRN-1448: HL_AREA_BASE (tools/ci/changed-areas.sh: the last release) gives the base outside a merge request too, for a
-# main pipeline and for tools/ci/local-checks.sh on ticksly-build-1.
+# main pipeline and for tools/ci/local-checks.sh on the build machine.
 #
 # usage: affected-go.sh   (merge request pipeline: CI_MERGE_REQUEST_DIFF_BASE_SHA; else HL_AREA_BASE)
 set -eu
