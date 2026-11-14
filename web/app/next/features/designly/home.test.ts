@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetHome, HOME_AGAIN_MS, primeHome, viaHome } from '@/next/features/designly/home';
 
 const answer = (status: number, body: unknown) =>
-  Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+  Promise.resolve(
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }),
+  );
 
 describe('the home in one answer (HRN-1410)', () => {
   const fetchMock = vi.fn();
@@ -45,7 +47,14 @@ describe('the home in one answer (HRN-1410)', () => {
     fetchMock.mockReturnValueOnce(answer(404, { code: 'home_off' }));
     const t0 = Date.now();
     primeHome('m1', t0);
-    expect(await viaHome('m1', 'library', (v) => v, () => Promise.resolve('own'))).toBe('own');
+    expect(
+      await viaHome(
+        'm1',
+        'library',
+        (v) => v,
+        () => Promise.resolve('own'),
+      ),
+    ).toBe('own');
     primeHome('m1', t0 + HOME_AGAIN_MS + 1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
 

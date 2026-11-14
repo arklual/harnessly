@@ -1773,7 +1773,6 @@ const DICTATION =
 /** Nothing is attached yet: «+» offers the machine's places (its pickers read the gallery's own page). */
 const GALLERY_ATTACHED: ReadonlySet<string> = new Set();
 
-
 const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
   const [startedAt] = useState(() => Date.now());
   const [scene, setScene] = useState<IScene>(() => build(startedAt));
