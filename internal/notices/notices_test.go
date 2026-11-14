@@ -43,7 +43,9 @@ func TestSurvivesRestart(t *testing.T) {
 	if fresh, _ := svc.Add(ctx, "p1", item("k1", "c1", 10), ""); fresh {
 		t.Fatal("the same key twice is no news")
 	}
-	svc.Add(ctx, "p1", item("k2", "c2", 20), "")
+	if _, err := svc.Add(ctx, "p1", item("k2", "c2", 20), ""); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := svc.Read(ctx, "p1", ReadReq{Keys: []string{"k2"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +84,9 @@ func TestSettingsConflictAndReadBeforeItem(t *testing.T) {
 		t.Fatalf("stale revision: %v", err)
 	}
 	// Device B reads a key before device A's item arrives: the item then never shows.
-	svc.Read(ctx, "p", ReadReq{Keys: []string{"late"}})
+	if _, err := svc.Read(ctx, "p", ReadReq{Keys: []string{"late"}}); err != nil {
+		t.Fatal(err)
+	}
 	if fresh, _ := svc.Add(ctx, "p", item("late", "c", 1), ""); fresh {
 		t.Fatal("an item read before it came is not new")
 	}
@@ -99,7 +103,9 @@ func TestReadOnOneDeviceReachesTheOther(t *testing.T) {
 	srv := httptest.NewServer(h)
 	defer srv.Close()
 
-	svc.Add(ctx, "p", item("k1", "c1", 5), "")
+	if _, err := svc.Add(ctx, "p", item("k1", "c1", 5), ""); err != nil {
+		t.Fatal(err)
+	}
 
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/stream?person=p", nil)
 	resp, err := http.DefaultClient.Do(req)

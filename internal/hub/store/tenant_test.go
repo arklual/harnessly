@@ -14,7 +14,7 @@ var noSpace = map[string]string{
 	"eval_arms": "installation: the catalog of the evaluation", "eval_tasks": "installation: the catalog of the evaluation", "eval_suites": "installation: the catalog of the evaluation",
 	"auth_challenges": "installation", "auth_events": "installation", "ingest_cursors": "installation", "job_leases": "installation",
 	// A person, in whatever space they are.
-	"users": "person", "identities": "person", "passkeys": "person", "sessions": "person", "api_tokens": "person: the apps a person connected (client API)", "person_settings": "person",
+	"users": "person", "identities": "person", "passkeys": "person", "sessions": "person", "api_tokens": "person: the apps a person connected (client API)", "notice_items": "person: their notices (HRN-1421)", "notice_settings": "person: their notification switches", "person_settings": "person",
 	"env_person_group": "person", "env_person_off": "person", "role_grants": "person",
 	"entry_tickets": "person",
 	// An organization, or a child of a row that names its space.
