@@ -5246,6 +5246,79 @@
         "migration"
       ]
     },
+    "notice_items": {
+      "columns": [
+        {
+          "name": "person",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "item_key",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "chat",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "item_at",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "doc",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "read_at",
+          "type": "bigint"
+        }
+      ],
+      "primaryKey": [
+        "person",
+        "item_key"
+      ],
+      "indexes": [
+        {
+          "name": "notice_items_person_at",
+          "columns": [
+            "person",
+            "item_at"
+          ]
+        }
+      ]
+    },
+    "notice_settings": {
+      "columns": [
+        {
+          "name": "person",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "doc",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "rev",
+          "type": "bigint",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "person"
+      ]
+    },
     "offline_chats": {
       "columns": [
         {
