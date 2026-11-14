@@ -18,5 +18,11 @@ headers for the hub's origin. A write carries `X-Requested-With: harnessly`; the
 `send` and `feedback` (`{verdict}`). `401` shows «Sign in», which opens `{origin of the feed}/auth/login?popup=1` in a
 window and asks for the day again when it closes.
 
+A feed that knows the person by a token reads better through the machine: the view names `"feedSecret": "<secret>"` (a
+secret of the app's `secrets`), and the page asks its own runtime at `<platform api>/apps/feed/<app>/<view>[/items/{id}[/{action}]]`
+instead (the list of installed apps gives that path as `feedPath`). The runtime calls the feed with
+`Authorization: Bearer <the secret>` from the machine's safe, so the page holds no secret, needs no CORS and shows no
+sign-in: a missing or refused secret answers `409` (`secret-missing`, `secret-refused`) and the app's card asks for it.
+
 Every field but `calendar` is optional: a feed that says less draws less. `web/e2e/day-feed.spec.ts` serves these files
 at `https://example.com/day` and walks the page.

@@ -45,6 +45,8 @@ export interface IAppView {
    * draws the page of the day itself from it, in place of the view's frame (features/day).
    */
   feed?: string;
+  /** The feed through the machine's runtime, which signs it in with the app's secret (`feedSecret`): read it there. */
+  feedPath?: string;
 }
 
 export interface IBranding {

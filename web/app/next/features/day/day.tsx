@@ -61,7 +61,7 @@ interface IOpenItem {
 }
 
 export interface IDayStageProps {
-  /** The https address of the day's feed. */
+  /** The https address of the day's feed, or its path through the machine's runtime (`feedPath`). */
   feed: string;
   /** The greeting of the day for the shell's own greeting; an empty title gives the host's question back. */
   onGreet: (title: string, sub: ReactNode) => void;

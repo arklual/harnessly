@@ -206,6 +206,13 @@ type View struct {
 	// Pinned: the view is the app's tab in the chat's right pane beside a document of its type made of a Sinopia site
 	// (HRN-1152): the first tab, never closed, shown only in the app's own documents.
 	Pinned bool `json:"pinned,omitempty"`
+	// Feed is the https address of a day feed (docs/apps/day-feed.md) for a view of the start page's stage: the host draws
+	// the page of the day itself from what the feed answers, in its own interface, and the entry stays for a host that
+	// cannot. Its host must be in network.connect.
+	Feed string `json:"feed,omitempty"`
+	// FeedSecret names a secret of the app the machine sends to the feed as a bearer token: the page then reads the feed
+	// through its own runtime (the feedPath of the list of apps), signed in already, and never shows the feed's own sign-in.
+	FeedSecret string `json:"feedSecret,omitempty"`
 }
 
 // Branding is the product's name and accent as an app sets them, for the `branding` target. Declared values, no code: the
@@ -702,6 +709,20 @@ func (m *Manifest) Check() Problems {
 		} else if v.Height != "" {
 			notYet(path + ".height")
 		}
+		if v.Feed != "" {
+			if v.Height != HeightStage {
+				add(path+".feed", "a feed is for a view that takes the stage (\"height\": \"stage\")")
+			} else if _, ok := m.FeedURL(v.Feed); !ok {
+				add(path+".feed", "%q must be https:// with its host in network.connect", v.Feed)
+			}
+		}
+		if v.FeedSecret != "" {
+			if v.Feed == "" {
+				add(path+".feedSecret", "is for a view with a feed")
+			} else if !m.hasSecret(v.FeedSecret) {
+				add(path+".feedSecret", "%q is not in secrets", v.FeedSecret)
+			}
+		}
 		if len(v.Targets) == 0 {
 			add(path+".targets", "is required: where the view shows")
 		}
@@ -905,6 +926,16 @@ func checkToolPattern(p string) string {
 func (m *Manifest) FrameURL(entry string) (string, bool) {
 	u, err := url.Parse(entry)
 	if err != nil || u.Scheme != "https" || u.User != nil || u.Hostname() == "" || m.Network == nil || !hostListed(m.Network.Frames, entry) {
+		return "", false
+	}
+	return u.String(), true
+}
+
+// FeedURL is the address of a view's day feed when the page may read it: https, no credentials in it, and its host listed
+// in network.connect.
+func (m *Manifest) FeedURL(feed string) (string, bool) {
+	u, err := url.Parse(feed)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Hostname() == "" || m.Network == nil || !hostListed(m.Network.Connect, "https://"+u.Hostname()) {
 		return "", false
 	}
 	return u.String(), true
