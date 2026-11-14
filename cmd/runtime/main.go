@@ -512,6 +512,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		f.Add(f.AsBodyRoutes(group(d)...)...)
 	}
 	f.Add(designHomeRoutes(f)...)
+	f.Add(indexSearchRoutes(d, f)...)
 	settingsStore := stateSettings(d) // the one writer of the settings files in this process
 	f.Add(f.AsRoutes(stateRoutes(d, settingsStore, ref.c.agents.ValidateLaunch)...)...)
 	f.Add(f.AsRoutes(ref.c.stateCoreRoutes(d)...)...)
