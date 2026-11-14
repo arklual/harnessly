@@ -3,7 +3,7 @@
   "name": "harnessly",
   "title": "Harnessly",
   "description": "Your Harnessly chats in Raycast: summaries, replies, new prompts and a menu-bar counter of chats that wait for you.",
-  "icon": "icon.png",
+  "icon": "harnessly.png",
   "author": "harnessly",
   "license": "MIT",
   "categories": [
@@ -20,7 +20,8 @@
       "title": "Chats",
       "subtitle": "Harnessly",
       "description": "Browse chats across all connected hubs, read summaries, reply and stop.",
-      "mode": "view"
+      "mode": "view",
+      "icon": "harnessly.png"
     },
     {
       "name": "new-prompt",
@@ -35,7 +36,8 @@
           "type": "text",
           "required": false
         }
-      ]
+      ],
+      "icon": "harnessly.png"
     },
     {
       "name": "menu-bar",
@@ -43,21 +45,24 @@
       "subtitle": "Harnessly",
       "description": "Menu-bar counter of chats that need your attention.",
       "mode": "menu-bar",
-      "interval": "1m"
+      "interval": "1m",
+      "icon": "harnessly.png"
     },
     {
       "name": "add-instance",
       "title": "Connect Hub",
       "subtitle": "Harnessly",
       "description": "Connect a Harnessly hub with the device flow.",
-      "mode": "view"
+      "mode": "view",
+      "icon": "harnessly.png"
     },
     {
       "name": "manage-instances",
       "title": "Manage Hubs",
       "subtitle": "Harnessly",
       "description": "List and disconnect connected hubs.",
-      "mode": "view"
+      "mode": "view",
+      "icon": "harnessly.png"
     }
   ],
   "dependencies": {
