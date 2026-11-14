@@ -1,7 +1,6 @@
 // An open design as the design draws it (.hx-site): a browser with the design's pages in tabs, its bar — history,
 // the address with the pages, the device and size, more — and the page itself in the chosen viewport, in a case when
 // the device has one. The page is the board on the machine's library server, opened in a preview slot of its own.
-import { useTabScope } from '@/next/stores/tabs';
 import { tourSignal } from '@/next/stores/tour';
 import { ChatTerminalSlotContext } from '@/next/features/terminal/chat-terminal';
 import {
@@ -761,19 +760,16 @@ const SiteView = ({
     const slot = slotOf();
     slot?.frame.contentWindow?.postMessage({ type: 'tk:ping' }, slot.origin);
   };
-  // A design kept hidden behind another tab (features/shell/kept-screens): the board is told it is out of sight, as a
-  // deck tells its slides (tk:deck-live), so it stops its stream and polling until it is shown again, when it catches up.
-  const onScreen = useTabScope()?.active !== false;
+  // A design kept hidden behind another tab (features/shell/kept-screens) has its effects taken down: the board is told
+  // it is out of sight, as a deck tells its slides (tk:deck-live), so it stops its stream and polling until it is
+  // shown again, when it catches up. The frame is taken at the effect's start: refs are gone by the time it is cleaned.
   useEffect(() => {
     const target = frameOf();
-    if (!onScreen) {
-      target?.frame.contentWindow?.postMessage({ type: 'tk:deck-live', on: false }, target.origin);
-      return;
-    }
     target?.frame.contentWindow?.postMessage({ type: 'tk:deck-live', on: true }, target.origin);
+    return () => target?.frame.contentWindow?.postMessage({ type: 'tk:deck-live', on: false }, target.origin);
     // frameOf reads the frame of this src.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [src, reloadKey, onScreen]);
+  }, [src, reloadKey]);
   const sendStyles = () => {
     const slot = slotOf();
     slot?.frame.contentWindow?.postMessage(

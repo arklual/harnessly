@@ -14,6 +14,7 @@ import '@/next/styles/tabs.css';
 
 import { createPortal } from 'react-dom';
 import {
+  Activity,
   memo,
   useLayoutEffect,
   lazy,
@@ -284,31 +285,36 @@ const KeptSite = memo(
     if (tabRoute.kind !== ROUTE.site) return null;
     return (
       <div className="hx-kept-screen" data-on={active} inert={!active}>
-        <TabScopeContext.Provider value={scope}>
-          <ChatTerminalContext.Provider value={terminal}>
-            <ChatTerminalSlotContext.Provider value={onTermSlot}>
-              <RailSite
-                key={`${machine}/${tabRoute.id}`}
-                machine={machine}
-                id={tabRoute.id}
-                chat={tabRoute.chat ?? null}
-                access={tabRoute.access ?? null}
-                edit={tabRoute.edit ?? false}
-                onMode={(edit) => {
-                  if (!active) return;
-                  goTo({ ...tabRoute, ...(edit ? { edit: true } : { edit: undefined }) }, { replace: true });
-                }}
-                toolPane={toolPane}
-                open={open}
-                onToggleMax={null}
-                onOpenDrawer={() => shell.current.onOpenDrawer()}
-                onMissing={() => {
-                  if (active) goTo({ kind: ROUTE.designly }, { replace: true });
-                }}
-              />
-            </ChatTerminalSlotContext.Provider>
-          </ChatTerminalContext.Provider>
-        </TabScopeContext.Provider>
+        <Activity mode={active ? 'visible' : 'hidden'}>
+          <TabScopeContext.Provider value={scope}>
+            <ChatTerminalContext.Provider value={terminal}>
+              <ChatTerminalSlotContext.Provider value={onTermSlot}>
+                <RailSite
+                  key={`${machine}/${tabRoute.id}`}
+                  machine={machine}
+                  id={tabRoute.id}
+                  chat={tabRoute.chat ?? null}
+                  access={tabRoute.access ?? null}
+                  edit={tabRoute.edit ?? false}
+                  onMode={(edit) => {
+                    if (!active) return;
+                    goTo(
+                      { ...tabRoute, ...(edit ? { edit: true } : { edit: undefined }) },
+                      { replace: true },
+                    );
+                  }}
+                  toolPane={toolPane}
+                  open={open}
+                  onToggleMax={null}
+                  onOpenDrawer={() => shell.current.onOpenDrawer()}
+                  onMissing={() => {
+                    if (active) goTo({ kind: ROUTE.designly }, { replace: true });
+                  }}
+                />
+              </ChatTerminalSlotContext.Provider>
+            </ChatTerminalContext.Provider>
+          </TabScopeContext.Provider>
+        </Activity>
       </div>
     );
   },
@@ -342,7 +348,7 @@ const KeptSites = ({
   const next = keptScreens(kept, onSite ? activeId : '', state.tabs, isSitePath, KEPT_MAX);
   if (next !== kept) setKept(next);
   return (
-    <div className="hx-kept-screens" data-on={onSite}>
+    <>
       {/* In a fixed order, not the recent first: React moving a screen in the document would load its frames again. */}
       {[...next].sort().map((tabId) => {
         const active = onSite && tabId === activeId;
@@ -367,7 +373,7 @@ const KeptSites = ({
           />
         );
       })}
-    </div>
+    </>
   );
 };
 

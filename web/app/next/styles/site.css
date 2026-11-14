@@ -3707,32 +3707,9 @@
   cursor: default;
 }
 
-/* The designs kept mounted (features/shell/kept-screens): all stacked in one cell of the same size, so a hidden one
-   stays laid out as it will be shown and coming back is one frame (visibility only, nothing laid out again). With no
-   design on screen the stack stands over the body, unseen, at the same size. A screen is never moved in the document:
-   a moved frame loads again. */
-.hx-kept-screens {
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
-.hx-kept-screens[data-on='false'] {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  visibility: hidden;
-  pointer-events: none;
-}
+/* A design kept mounted behind another tab (features/shell/kept-screens): the box is never there for the layout; the
+   hidden screen's own nodes get display: none from React's Activity, which keeps the frames (never moved in the
+   document, so never loaded again) and stops their rendering. */
 .hx-kept-screen {
-  grid-area: 1 / 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-.hx-kept-screen[data-on='false'] {
-  visibility: hidden;
-  pointer-events: none;
+  display: contents;
 }
