@@ -13,6 +13,10 @@ const EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';
  * or grows, has an opening or folding of its own, and what that moves is not a reorder.
  * `allow`: asked once a render has moved something; false places the rows without motion (HRN-1387: a list that
  * moves only on the person's word, not when its data comes in pieces).
+ *
+ * HRN-1402: a render that keeps the very same ids in the same order measures nothing (a key in the field rendered the
+ * chips and measured them each time, a forced layout of the page). The places are taken again after the paint, when
+ * the page is laid out anyway, so the next reorder starts from where the rows stand.
  */
 const useFlip = (
   root: RefObject<HTMLElement | null>,
@@ -21,27 +25,53 @@ const useFlip = (
   allow?: () => boolean,
 ) => {
   const tops = useRef<ReadonlyMap<string, number>>(new Map());
+  const order = useRef<string | null>(null);
+  const later = useRef<number | null>(null);
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
+    const across = axis === AXIS.x;
+    /** The rows' places in the root's own content: a root that scrolls between renders moves nothing. */
+    const measure = (): Map<string, number> => {
+      const rootRect = el.getBoundingClientRect();
+      const base = across ? rootRect.left - el.scrollLeft : rootRect.top - el.scrollTop;
+      const at = new Map<string, number>();
+      for (const node of el.querySelectorAll<HTMLElement>('[data-flip]')) {
+        const nodeRect = node.getBoundingClientRect();
+        at.set(node.dataset.flip ?? '', (across ? nodeRect.left : nodeRect.top) - base);
+      }
+      return at;
+    };
+    // The ids in their order, read without laying anything out.
+    const ids = [...el.querySelectorAll<HTMLElement>('[data-flip]')]
+      .map((n) => n.dataset.flip ?? '')
+      .join('\u0000');
+    if (ids === order.current && !el.querySelector('[data-drag-held]')) {
+      const settle = () => {
+        later.current = null;
+        if (root.current !== el || !el.isConnected) return;
+        // A slide under way is not a place: the rows are taken once it has landed.
+        if (typeof el.getAnimations === 'function' && el.getAnimations({ subtree: true }).length > 0)
+          later.current = window.setTimeout(settle, DURATION_MS);
+        else tops.current = measure();
+      };
+      if (later.current === null) later.current = window.setTimeout(settle, 120);
+      return;
+    }
+    order.current = ids;
     // A row carried by ui/use-drag is placed by it, and so are its neighbours, up to the render that brings the new
     // order: what moved then is where it was drawn already. The places are forgotten, and the next render starts anew.
     const carried = '[data-drag-held]';
     if (el.closest(carried) || el.querySelector(carried)) {
       tops.current = new Map();
+      order.current = null;
       return;
     }
-    // Places are measured in the root's own content, so a root that scrolls between renders moves nothing.
-    const across = axis === AXIS.x;
-    const rootRect = el.getBoundingClientRect();
-    const base = across ? rootRect.left - el.scrollLeft : rootRect.top - el.scrollTop;
-    const next = new Map<string, number>();
+    const next = measure();
     const moved = new Map<HTMLElement, number>();
     for (const node of el.querySelectorAll<HTMLElement>('[data-flip]')) {
       const id = node.dataset.flip ?? '';
-      const nodeRect = node.getBoundingClientRect();
-      const top = (across ? nodeRect.left : nodeRect.top) - base;
-      next.set(id, top);
+      const top = next.get(id) ?? 0;
       const was = tops.current.get(id);
       if (was !== undefined && Math.abs(was - top) > 1) moved.set(node, was - top);
     }
@@ -67,6 +97,12 @@ const useFlip = (
       });
     }
   });
+  useLayoutEffect(
+    () => () => {
+      if (later.current !== null) window.clearTimeout(later.current);
+    },
+    [],
+  );
 };
 
 export default useFlip;
