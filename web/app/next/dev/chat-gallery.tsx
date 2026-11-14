@@ -1982,7 +1982,7 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
       notes: feedChips,
       onEdit: (id, comment) => editQuote(CONV, id, comment),
       onRemove: (id) => removeQuote(CONV, id),
-      onOpen: (id) => showFeedNote(CONV, id),
+      onOpen: (id, missing) => showFeedNote(CONV, id, missing),
     },
   ];
   const send = () => {

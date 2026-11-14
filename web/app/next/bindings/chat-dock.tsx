@@ -216,7 +216,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
         notes: feedChips,
         onEdit: (id, comment) => editQuote(conv, id, comment),
         onRemove: (id) => removeQuote(conv, id),
-        onOpen: (id) => showFeedNote(conv, id),
+        onOpen: (id, missing) => showFeedNote(conv, id, missing),
       },
       {
         key: 'design',
