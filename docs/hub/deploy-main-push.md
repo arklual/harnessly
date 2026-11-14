@@ -86,6 +86,23 @@ the team's alert chat (`nightly-alert`, alerter), a green one closes it (`nightl
 at a time, and the tag's publish waited behind the next main pipeline's `release-web` + `release-build` (4.7 min for
 0.4 min of work). It still takes only the binaries `release-build` made on the release runner, checked as before.
 
+## The page apart from the runtime (HRN-1448, in progress)
+
+The goal: a page-only change reaches the machines and the hub without a new runtime or hub image. What is in main:
+
+- every released page carries its contract, `web-release.json` (`tools/web-compat.mjs manifest`, in `release-web` and
+  the tag's `web-dist`): the calls the page makes and the server routes of its tree;
+- a runtime serves a page from `RUNTIME_WEB_DIR` only when it answers every call of that page, checked against the
+  routes of its own compiled-in page (`internal/webrelease`, `cmd/runtime/web_dir.go`); otherwise it serves the
+  compiled-in page and logs the missing calls. A directory without the contract is served as before. This is the guard
+  against "the page is newer than the runtime" (link-meta, apps: 404 in the middle of the page).
+  `node tools/web-compat.mjs check <page.json> <runtime.json>` does the same check by hand.
+
+Next, each a change of how the machines get their page: publish the page as its own package `web/<version>`; the
+machine's agent fetches the newest one into the data directory and points `RUNTIME_WEB_DIR` at it (the guard decides);
+the hub serves its own and the machines' page from a directory the same way (`HUB_WEB_DIR`); and a page-only push then
+cuts no runtime tag and no hub image.
+
 ## When main is red
 
 - No release while the newest commit is red. Fix forward with a new commit; revert only the commit that broke it.
