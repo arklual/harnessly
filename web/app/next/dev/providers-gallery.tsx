@@ -36,6 +36,9 @@ import AccountsSection, {
   type VendorCards,
 } from '@/next/features/settings/accounts-section';
 import LoginPanel from '@/next/features/accounts/login-panel';
+import { AgentAccount, AgentFileNote } from '@/next/features/settings/agent-account';
+import AgentSection from '@/next/features/settings/agent-section';
+import { t } from '@/next/i18n';
 import type { LoginState } from '@/next/features/accounts/model';
 import CodexLoginsGroup, { CodexLoginCard } from '@/next/features/settings/codex-logins-group';
 import { pinLocale } from '@/next/i18n';
@@ -236,7 +239,7 @@ const PRESETS: readonly IPresetState[] = [
     key: { configured: false, tail: null },
     models: [model('gpt-6.1-sol', 'GPT-6.1 Sol'), model('gpt-6-luna', 'GPT-6 Luna')],
     login: { account: 'sergey@example.test' },
-    switch: { on: false },
+    switch: { on: true },
   },
   {
     id: 'auto',
@@ -285,7 +288,15 @@ const settingsOf = (provider: Provider, signedIn: boolean): AgentSettings => ({
 
 const later = <T,>(value: T, ms = 600) => new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
 
-const SettingsScene = ({ state, check, login }: { state?: string; check?: string; login?: string }) => {
+interface ISettingsSceneProps {
+  state?: string;
+  check?: string;
+  login?: string;
+  /** ?scene=codex|claude: the agent's own page as Settings draws it (HRN-1434). */
+  page?: Provider;
+}
+
+const SettingsScene = ({ state, check, login, page }: ISettingsSceneProps) => {
   const [states, setStates] = useState(() => startStates(state));
   const [loginState, setLoginState] = useState<LoginState>(LOGINS[login ?? 'idle'] ?? LOGINS.idle);
   const [codexKey, setCodexKey] = useState({ configured: login === 'key', tail: null });
@@ -343,6 +354,70 @@ const SettingsScene = ({ state, check, login }: { state?: string; check?: string
       return null;
     },
   };
+  const codexLogins = (
+    <CodexLoginsGroup
+      logins={[
+        { id: 'ab12', name: 'Рабочий', profile: 'cx-ab12', account: 'work@example.com', main: true },
+        { id: 'cd34', name: 'Личный', profile: 'cx-cd34', account: '', main: false },
+      ]}
+      full={false}
+      onAdd={async () => null}
+      renderLogin={(one) => (
+        <CodexLoginCard
+          key={one.id}
+          login={one}
+          onRename={async () => null}
+          onRemove={async () => null}
+          onMain={async () => null}
+        >
+          <LoginPanel
+            via="subscription"
+            account={
+              one.account === ''
+                ? { signedIn: false, method: null, plan: null, who: null }
+                : { signedIn: true, method: 'subscription', plan: null, who: one.account }
+            }
+            login={{ k: 'idle' }}
+            onLogin={async () => null}
+            onSubmitCode={async () => null}
+            onCancel={async () => undefined}
+            onLogout={async () => null}
+          />
+        </CodexLoginCard>
+      )}
+    />
+  );
+  if (page) {
+    const settings = settingsOf(page, login === 'connected');
+    return (
+      <div className="hx-root hx-providers-set">
+        <div className="hx-set__page-in" data-sec={page}>
+          <div className="hx-set__head">
+            <div className="hx-set__titles">
+              <h2 className="hx-set__title">{t(`next.settings.section.${page}`)}</h2>
+              <p className="hx-set__lead">{t(`next.settings.lead.${page}`)}</p>
+            </div>
+          </div>
+          <AgentAccount
+            settings={settings}
+            credentials={credentials(page === 'codex' ? codexKey : { configured: false, tail: null })}
+            limits={LIMITS?.[page] ?? null}
+            spend={null}
+          />
+          <AgentConnection
+            settings={settings}
+            busy={false}
+            gpt={page === 'codex' ? gptOf(vendors) : null}
+            onBaseUrl={async () => true}
+          />
+          {page === 'codex' && codexLogins}
+          <AgentSection settings={settings} models={[]} busy={new Set()} onOption={() => undefined} />
+          {page === 'claude' && <VendorKeys vendors={vendors} />}
+          <AgentFileNote path={settings.path} machine="dev-department" />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="hx-root hx-providers-set">
       <div className="hx-set__page-in">
@@ -364,51 +439,7 @@ const SettingsScene = ({ state, check, login }: { state?: string; check?: string
           }}
           onOpen={() => undefined}
         />
-        <AgentConnection
-          settings={settingsOf('claude', login === 'connected')}
-          credentials={credentials({ configured: false, tail: null })}
-          busy={false}
-          gpt={null}
-          onBaseUrl={async () => true}
-        />
-        <AgentConnection
-          settings={settingsOf('codex', login === 'connected')}
-          credentials={credentials(codexKey)}
-          busy={false}
-          gpt={gptOf(vendors)}
-          onBaseUrl={async () => true}
-        />
-        <CodexLoginsGroup
-          logins={[
-            { id: 'ab12', name: 'Рабочий', profile: 'cx-ab12', account: 'work@example.com', main: true },
-            { id: 'cd34', name: 'Личный', profile: 'cx-cd34', account: '', main: false },
-          ]}
-          full={false}
-          onAdd={async () => null}
-          renderLogin={(one) => (
-            <CodexLoginCard
-              key={one.id}
-              login={one}
-              onRename={async () => null}
-              onRemove={async () => null}
-              onMain={async () => null}
-            >
-              <LoginPanel
-                via="subscription"
-                account={
-                  one.account === ''
-                    ? { signedIn: false, method: null, plan: null, who: null }
-                    : { signedIn: true, method: 'subscription', plan: null, who: one.account }
-                }
-                login={{ k: 'idle' }}
-                onLogin={async () => null}
-                onSubmitCode={async () => null}
-                onCancel={async () => undefined}
-                onLogout={async () => null}
-              />
-            </CodexLoginCard>
-          )}
-        />
+        {codexLogins}
         <VendorKeys vendors={vendors} />
       </div>
     </div>
@@ -815,6 +846,7 @@ const ProvidersGallery = () => {
   if (query.scene === 'chat') return <PickerScene locked />;
   return (
     <SettingsScene
+      page={query.scene === 'codex' || query.scene === 'claude' ? query.scene : undefined}
       state={String(query.state ?? '')}
       check={String(query.check ?? '')}
       login={String(query.login ?? '')}

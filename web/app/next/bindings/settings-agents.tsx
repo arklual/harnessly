@@ -29,6 +29,8 @@ import AccountsSection, {
   type VendorCards,
 } from '@/next/features/settings/accounts-section';
 import AgentSection from '@/next/features/settings/agent-section';
+import { AgentAccount, AgentFileNote } from '@/next/features/settings/agent-account';
+import { OWN_ACCOUNT, spendKey } from '@/next/features/limits/card-model';
 import { EnvGroup, RulesGroup } from '@/next/features/settings/rules-groups';
 import {
   EMPTY_RULES,
@@ -87,6 +89,8 @@ const busyOf = (pending: Pending['pending'], prefix: string): ReadonlySet<string
 
 interface IAgentPageProps {
   machine: MachineId;
+  /** The machine's name, said at the foot of the page beside the file. */
+  machineName: string;
   provider: Provider;
   handle: IAgentSettingsHandle;
   models: readonly AgentModel[];
@@ -118,6 +122,7 @@ const vendorsOf = ({
 
 const AgentLoaded = ({
   machine,
+  machineName,
   provider,
   handle,
   models,
@@ -129,6 +134,8 @@ const AgentLoaded = ({
   // them: the GPT switch on Codex's, the other vendors' keys on Claude Code's.
   const credentials = useAgentCredentials(machine, provider, settings, handle.retry);
   const vendors = vendorsOf(useProviders(machine));
+  const limits = useMachineLimits(machine);
+  const spend = useAccountSpend(machine);
   const key = (name: string) => `${provider}/${name}`;
   const onOption = (option: AgentOptionKey, value: AgentOptionValue) =>
     void run(key(option), t('next.settings.failed'), () =>
@@ -174,9 +181,14 @@ const AgentLoaded = ({
 
   return (
     <>
-      <AgentConnection
+      <AgentAccount
         settings={settings}
         credentials={credentials}
+        limits={limits?.[provider] ?? null}
+        spend={spend?.get(spendKey(provider, OWN_ACCOUNT)) ?? null}
+      />
+      <AgentConnection
+        settings={settings}
         busy={waiting.has(key('baseUrl'))}
         gpt={provider === 'codex' && vendors.k === 'ready' ? gptOf(vendors) : null}
         onBaseUrl={(_, url) =>
@@ -194,6 +206,7 @@ const AgentLoaded = ({
         extra={extra}
       />
       {provider === 'claude' && <VendorKeys vendors={vendors} />}
+      <AgentFileNote path={settings.path} machine={machineName} />
     </>
   );
 };

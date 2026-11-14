@@ -82,15 +82,8 @@ const SettingsScreen = ({ machine, section, connect, name }: ISettingsScreenProp
   const machineName = view?.machine.name ?? machine;
   const modelsOf = (provider: (typeof PROVIDER_LIST)[number]) =>
     view?.machine.agents.find((agent) => agent.provider === provider)?.models ?? [];
-  const path = (provider: (typeof PROVIDER_LIST)[number]) => {
-    const state = pages[provider].state;
-    if (state.k === 'ready') return state.value.path;
-    return provider === 'claude' ? '~/.claude/settings.json' : '~/.codex/config.toml';
-  };
-
-  let lead = t(`next.settings.lead.${active}`);
-  if (active === 'claude' || active === 'codex')
-    lead = t(`next.settings.lead.${active}`, { machine: machineName, path: path(active) });
+  // The agent's pages say where their file is and on which machine at their foot (AgentPage), not in the lead.
+  const lead = t(`next.settings.lead.${active}`);
 
   // Where an agent has just changed something: «Умные функции» for a feature's model, «Основные» for the runtime's.
   const lit = Object.keys(changes.marks);
@@ -142,6 +135,7 @@ const SettingsScreen = ({ machine, section, connect, name }: ISettingsScreenProp
         machine={machine}
         provider={active}
         handle={pages[active]}
+        machineName={machineName}
         models={modelsOf(active)}
         pending={pending}
       />
