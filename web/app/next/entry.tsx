@@ -7,12 +7,14 @@ import '@/next/styles/order';
 import { useEffect } from 'react';
 import Shell, { type IShellProps } from '@/next/bindings/shell';
 import { bootNext, shutdownNext } from '@/next/boot';
+import { installFieldMorph } from '@/next/ui/field-morph';
 
 const NextEntry = (props: IShellProps) => {
   // Booted once per mount: the owner may arrive after the first draw (a home machine slow to give the start data), and
   // the boot finds who is signed in by itself (me), so a late owner is no other person.
   useEffect(() => {
     void bootNext();
+    installFieldMorph();
     return () => void shutdownNext();
   }, []);
   return <Shell {...props} />;
