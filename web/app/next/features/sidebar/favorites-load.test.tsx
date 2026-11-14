@@ -112,7 +112,7 @@ interface IStep {
   personLayout: ISidebarFavorites | null;
 }
 
-/** The order the sources come in on a real load of ai.ticksly.ru (shell-model.ts and its stores). */
+/** The order the sources come in on a real load of the hosted app (shell-model.ts and its stores). */
 const LOAD: readonly IStep[] = [
   // The browser's copy of m1's list; the cluster has not answered.
   {
