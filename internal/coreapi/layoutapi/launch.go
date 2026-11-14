@@ -51,6 +51,10 @@ type Launch struct {
 	Sources         func() []status.AgentSource
 	ProjectDir      func(cwd string) string
 	Log             func(level, msg string, kv ...any)
+	// FromApp says whether the app that starts a chat for the person (from.app) is turned on in that chat: installed by
+	// the person and working in a chat. Its tools then reach the agent, so the task it handed over can report back to it
+	// (HRN-1454). nil: no app is turned on this way.
+	FromApp func(id string) bool
 }
 
 // LaunchRoutes are the launch slice's routes: starting conversations, documents, evals, side chats and Codex lines.
@@ -143,6 +147,7 @@ func (a *api) conversations(c *call) {
 				wrapped := apptask.Wrap(f, *o.Prompt)
 				o.Prompt = &wrapped
 			}
+			o.Launch = withFromApp(o.Launch, f.App, a.l.FromApp)
 		}
 		// Folder, environment, instruction files and other metadata are not taken here: their callers have routes of their own.
 		if conv := a.start(c, o); conv != nil {
@@ -152,6 +157,24 @@ func (a *api) conversations(c *call) {
 		c.header.Set("Allow", "GET, POST")
 		c.end(405)
 	}
+}
+
+// withFromApp is the launch with the app that started the chat turned on in it, when the machine lets it (FromApp).
+func withFromApp(l *agents.Launch, app string, ok func(string) bool) *agents.Launch {
+	if ok == nil || !ok(app) {
+		return l
+	}
+	out := agents.Launch{}
+	if l != nil {
+		out = *l
+	}
+	for _, id := range out.Apps {
+		if id == app {
+			return l
+		}
+	}
+	out.Apps = append(append([]string(nil), out.Apps...), app)
+	return &out
 }
 
 // appFrom is the request's from {app, label, title}, cleaned; nil without one or without an app.
