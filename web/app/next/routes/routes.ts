@@ -362,7 +362,7 @@ const plainPathname = (path: string): string => {
 /**
  * The place an address is, as one key: two addresses with the same key show the same thing, so a tab
  * strip keeps one tab for them. A chat is `chat:<id>`; a design `design:<id>`, with `+chat:<id>` when it was opened
- * with a chat; an app `app:<id>`, `app:<id>/<object>` with an object open; Designly's library `designly`; every section of Settings `settings`; the start page `home`. Query
+ * with a chat; a design edited with its chat is that chat's place, `chat:<id>` (one tab: features/designly/chat-place); an app `app:<id>`, `app:<id>/<object>` with an object open; Designly's library `designly`; every section of Settings `settings`; the start page `home`. Query
  * (page, board, panes, view), hash, a trailing slash, escapes and the `/design/` spelling do not make a place; an
  * address that is none of ours is its plain pathname.
  */
@@ -372,6 +372,7 @@ export const placeKeyOf = (path: string): string => {
     case ROUTE.chat:
       return `chat:${route.id}`;
     case ROUTE.site:
+      if (route.chat && route.edit) return `chat:${route.chat}`;
       return route.chat ? `design:${route.id}+chat:${route.chat}` : `design:${route.id}`;
     case ROUTE.appDoc:
       return `appdoc:${route.id}`;

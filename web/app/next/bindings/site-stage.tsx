@@ -11,6 +11,7 @@ import { uploadSrc } from '@/next/commands/uploads';
 import ChatView, { type TChatOpeners } from '@/next/bindings/chat-view';
 import { openFileInChat } from '@/next/bindings/open-file-in-chat';
 import { keepLayout, keptLayout } from '@/next/features/designly/site-layout';
+import { openPlainOnce } from '@/next/features/designly/chat-place';
 import { noteLayoutKey } from '@/next/stores/chat-view';
 import ChatDock, { type IDockExtra } from '@/next/bindings/chat-dock';
 import { outgoingItem, useFeedItems } from '@/next/bindings/feed-items';
@@ -619,7 +620,12 @@ export const useSiteStage = ({
   const running = conv?.state.k === 'working' || conv?.state.k === 'starting';
   if (running && !sawRun) setSawRun(true);
 
-  const openChatPage = () => convId && goTo({ kind: ROUTE.chat, id: convId });
+  // «Открыть чат»: the plain chat page, once; opened again from anywhere the chat is the design with it (chat-place.ts).
+  const openChatPage = () => {
+    if (!convId) return;
+    openPlainOnce(convId);
+    goTo({ kind: ROUTE.chat, id: convId });
+  };
   const status = statusOf(conv, now, sawRun, creating !== undefined);
 
   /** The typed words with the notes as the agent reads them. */

@@ -5,6 +5,7 @@
 // field, the host draws it; the island is the chat folded over the site: its field, and over it the agent's last line
 // with what it does now and «Стоп». The field, the pill and the chat are dragged by their grabs (site-drag.ts): where
 // they would stand shows in the ghost.
+import { inHiddenScreen } from '@/next/features/shell/kept-screens';
 import Logo from '@/next/ui/logo';
 import { usePresence, usePresentFlag } from '@/next/ui/presence';
 import {
@@ -427,6 +428,7 @@ export const SiteIsland = (props: ISiteIslandProps) => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as Element | null;
       if (event.key !== '/' || target?.closest('input, textarea, [contenteditable="true"]')) return;
+      if (inHiddenScreen(rootRef.current)) return;
       event.preventDefault();
       onMin(false);
       rootRef.current?.querySelector('textarea')?.focus({ preventScroll: true });

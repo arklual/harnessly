@@ -51,9 +51,10 @@ import { LIBRARY_PAGE_SLOT, LIBRARY_PANE_SLOT, slotLeases } from '@/next/feature
 import type { IStageOptions } from '@/next/bindings/site-stage';
 import type { TChatOpeners } from '@/next/bindings/chat-view';
 import { usePaneChatStage, useSiteOnlyStage, type IStageWithChat } from '@/next/bindings/pane-stage';
-import { useTabState, useTabTitle } from '@/next/stores/tabs';
+import { useTabScope, useTabState, useTabTitle } from '@/next/stores/tabs';
 import { useChatPaneView } from '@/next/stores/pane-state';
 import { modeKindOf, modeStateKey, useDesignMode } from '@/next/features/designly/design-mode';
+import { keepChatPlace } from '@/next/features/designly/chat-place';
 import { goTo, ROUTE, routePath, useRoute, type TAccessFocus } from '@/next/routes/routes';
 import KitChip from '@/next/features/designly/kit/kit-chip';
 import { useKitLink } from '@/next/features/designly/kit/use-kit-link';
@@ -304,7 +305,9 @@ const DesignlySiteInner = ({
   // The window's tab is named by the page a design is open on; in a pane the chat names it.
   const route = useRoute();
   /** The design's own address on screen (not in a pane): the page on screen is its `?page=` (HRN-1378). */
-  const own = pane === undefined && route.kind === ROUTE.site && route.id === id ? route : null;
+  // A design kept hidden behind another tab (features/shell/kept-screens) has no address of its own: it moves nothing.
+  const onScreen = useTabScope()?.active !== false;
+  const own = pane === undefined && onScreen && route.kind === ROUTE.site && route.id === id ? route : null;
   useTabTitle(
     own ? routePath(own) : routePath({ kind: ROUTE.site, id }),
     pane ? null : (project?.design.title ?? null),
@@ -537,10 +540,23 @@ const DesignlySiteInner = ({
   // opened from a chat edits as that chat last had it (design-mode).
   const editing = snapshot === null && (pane !== undefined || (asked && mayEdit) || onMode === undefined);
   const viewing = !editing;
+  // Edited with its chat, the design and the chat are one place, one tab (chat-place.ts): the address names the chat the
+  // column shows, and the pair is kept with the page on screen, so the chat opened from anywhere comes back here.
+  const columnConv = stage?.conv ?? null;
+  const ownChat = own?.chat ?? null;
+  const ownEdit = own?.edit === true;
+  useEffect(() => {
+    if (!own || !editing || columnConv === null) return;
+    keepChatPlace(columnConv, { design: id, machine: own.machine ?? machine, page: path });
+    if (ownChat !== columnConv || !ownEdit) goTo({ ...own, chat: columnConv, edit: true }, { replace: true });
+    // `own` is a new object each render; the chat, the mode and the page are what move this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [own !== null, editing, columnConv, ownChat, ownEdit, path, id, machine]);
   // HRN-1262. Looking at a design reads it from the hub's store: no slot, nothing asked of the machine for the boards.
   // A project the store has not got (or a hub that does not answer in time) opens from the machine as before, and the
   // machine's sync puts it into the store meanwhile: the store's revision, once it comes, takes over the frames.
-  const storeAt = useStoreHead(machine, id, viewing);
+  // Editing asks the store too: its last revision is the board on screen while the machine opens the slot for editing.
+  const storeAt = useStoreHead(machine, id, true);
   const storeRev = viewing && storeAt.k === STORE_AT.at ? storeAt.rev : null;
   const needSlot = !viewing || storeAt.k === STORE_AT.none;
   // The store has nothing of a project that is open from its machine: the machine is asked to put it there at once,
@@ -554,6 +570,11 @@ const DesignlySiteInner = ({
     storeRev === null || page === null ? null : storeBoardAtHref(machine, id, page, storeRev, scene);
   const boardSrc = storeRev === null ? src : storeSrc(path);
   const boardPlainSrc = storeRev === null ? plainSrc : boardSrc;
+  /** The board as the store last has it, held on screen while the editing frame opens: no empty wait (chat-place.ts). */
+  const heldSrc =
+    editing && snapshot === null && storeAt.k === STORE_AT.at && path !== null
+      ? storeBoardAtHref(machine, id, path, storeAt.rev, scene)
+      : null;
   // The apps on in this document (their panels, selection menu, marks on the boards, the gate before a share). The
   // chat they send tasks to is the one the pane sits beside, or the one the person came from.
   // The design's own chat, when it has no pane or chat it was opened from, is the column's.
@@ -1006,6 +1027,7 @@ const DesignlySiteInner = ({
       tabs={tabs}
       tab={current?.id ?? ''}
       src={boardSrc}
+      heldSrc={heldSrc}
       plainSrc={boardPlainSrc}
       phoneUrl={isPublicAddress(shareUrl) ? shareUrl : null}
       error={slotError}

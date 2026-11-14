@@ -207,6 +207,8 @@ describe('placeKeyOf', () => {
     expect(placeKeyOf('/design/afisha/?page=2&board=b')).toBe('design:afisha');
     expect(placeKeyOf('/designly/afisha?access=people')).toBe('design:afisha');
     expect(placeKeyOf('/designly/afisha?chat=tab-1&page=2')).toBe('design:afisha+chat:tab-1');
+    // Edited with its chat, the design is the chat's place: one tab for both.
+    expect(placeKeyOf('/designly/afisha?chat=tab-1&edit=1&page=2')).toBe(placeKeyOf('/c/tab-1'));
     expect(placeKeyOf('/designly/afisha?chat=tab-2')).not.toBe(placeKeyOf('/designly/afisha?chat=tab-1'));
   });
 

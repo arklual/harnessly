@@ -72,6 +72,30 @@ describe('tabs: open and navigate', () => {
   });
 });
 
+describe('tabs: a design edited with its chat is one tab', () => {
+  it("the design taken into editing absorbs the chat's own tab and stays where the person is", () => {
+    const s0 = activateTab(state('/c/tab-a', '/designly/afisha?page=p.dc.html'), 't2');
+    const s = navigateTab(s0, '/designly/afisha?chat=tab-a&edit=1&page=p.dc.html');
+    expect(paths(s)).toEqual(['/designly/afisha?chat=tab-a&edit=1&page=p.dc.html']);
+    expect(s.active).toBe('t2');
+  });
+
+  it('the chat opened from a menu is the tab of the design with it', () => {
+    const s0 = state('/', '/designly/afisha?chat=tab-a&edit=1');
+    const plan = planOpen(s0, '/c/tab-a');
+    expect(plan.did).toBe(OPEN.focus);
+    expect(plan.state.tabs).toHaveLength(2);
+    expect(plan.state.active).toBe('t2');
+  });
+
+  it('a design only looked at stays a tab of its own beside its chat', () => {
+    const s = navigateTab(state('/c/tab-a'), '/designly/afisha?chat=tab-a');
+    expect(s.tabs).toHaveLength(1);
+    const kept = openTab(state('/c/tab-a'), '/designly/afisha', { id: 'n' });
+    expect(kept.tabs).toHaveLength(2);
+  });
+});
+
 describe('tabs: ⌘W', () => {
   it('closes the chats one by one, then the start page lets the window go', () => {
     let s = activateTab(state('/c/a', '/c/b', '/c/c'), 't2');
