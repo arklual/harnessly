@@ -1743,6 +1743,30 @@
           "name": "updated_at",
           "type": "BIGINT",
           "notNull": true
+        },
+        {
+          "name": "kind",
+          "type": "TEXT"
+        },
+        {
+          "name": "preview",
+          "type": "TEXT"
+        },
+        {
+          "name": "kit_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "work_machine_id",
+          "type": "TEXT"
+        },
+        {
+          "name": "meta_by",
+          "type": "TEXT"
+        },
+        {
+          "name": "meta_at",
+          "type": "BIGINT"
         }
       ],
       "primaryKey": [

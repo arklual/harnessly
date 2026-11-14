@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/ly-solutions/harnessly/internal/hub/store"
@@ -60,6 +61,8 @@ type storeArtifact struct {
 	Convs       []string       `json:"convs"`
 	Owner       *storeOwner    `json:"owner,omitempty"`
 	Role        string         `json:"role,omitempty"`
+	// WorkMachine is the machine whose folder holds the working copy (hub-design-owner, HRN-1419).
+	WorkMachine string `json:"workMachine,omitempty"`
 }
 
 type storeFolder struct {
@@ -144,6 +147,7 @@ func (s *Service) storeLibraryOf(ctx context.Context, u store.User, m store.Mach
 	out := storeLibrary{Artifacts: []storeArtifact{}, Missing: libraryMissing,
 		Layout: storeLayout{Folders: []storeFolder{}, Placed: map[string]string{}, Systems: map[string]any{}}}
 	seen := map[string]bool{}
+	hubOwns := s.OwnerOn(ctx, m)
 	for _, it := range items {
 		// Only a project the hub has a row for, as the store's reads through the hub (team.go): an unrecorded one is
 		// still the machines', and its access is theirs to tell.
@@ -166,9 +170,56 @@ func (s *Service) storeLibraryOf(ctx context.Context, u store.User, m store.Mach
 			}
 			a.Owner = &storeOwner{Name: name, Me: p.Owner == email}
 		}
+		if hubOwns {
+			if mr, err := t.metaOf(it.ID); err == nil {
+				a.WorkMachine = mr.WorkMachine
+				if mr.Title != "" {
+					a.Title = mr.Title
+				}
+				if mr.Preview != "" {
+					p := mr.Preview
+					a.Cover = &p
+				}
+			}
+		}
 		seen[it.ID] = true
 		out.Artifacts = append(out.Artifacts, a)
 	}
+	// The hub's own rows: a recorded project the person has a role in is in their library whether or not the store has
+	// its files and whether or not its machine is on (HRN-1419).
+	if hubOwns {
+		for _, id := range also {
+			if seen[id] {
+				continue
+			}
+			p, ok := recorded[id]
+			if !ok {
+				continue
+			}
+			mr, err := t.metaOf(id)
+			if err != nil {
+				continue
+			}
+			a := storeArtifact{ID: id, Title: mr.Title, UpdatedAt: mr.UpdatedAt, Kind: libraryKind(mr.Kind), Boards: []LibraryBoard{}, Convs: []string{}, Role: roles[id], WorkMachine: mr.WorkMachine}
+			if a.Title == "" {
+				a.Title = id
+			}
+			if mr.Preview != "" {
+				pv := mr.Preview
+				a.Cover = &pv
+			}
+			if p.Owner != "" {
+				name := p.OwnerName
+				if name == "" {
+					name, _, _ = strings.Cut(p.Owner, "@")
+				}
+				a.Owner = &storeOwner{Name: name, Me: p.Owner == email}
+			}
+			seen[id] = true
+			out.Artifacts = append(out.Artifacts, a)
+		}
+	}
+	sort.SliceStable(out.Artifacts, func(i, j int) bool { return out.Artifacts[i].UpdatedAt > out.Artifacts[j].UpdatedAt })
 	// The person's shelves: their own layout file, with the projects they cannot see left out.
 	if raw, err := lister.ReadFile(ctx, spaceID, ".folders/"+layoutKey(email)+".json", 1<<20); err == nil && raw != nil {
 		var f struct {
@@ -191,4 +242,16 @@ func (s *Service) storeLibraryOf(ctx context.Context, u store.User, m store.Mach
 		}
 	}
 	return out, nil
+}
+
+// libraryKind is a kind of the library's own vocabulary (wire.DesignKind): a kit or a document type the page does not list
+// among projects, and a kind the hub has no word for, are shown as a site.
+func libraryKind(k string) string {
+	switch k {
+	case "slides", "deck":
+		return "slides"
+	case "ds", "video":
+		return k
+	}
+	return "site"
 }

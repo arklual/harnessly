@@ -78,6 +78,9 @@ type Deps struct {
 	// machine: the rollout switch hub-design-home. Off, the hub answers 404 and the page asks part by part, as before;
 	// on, the request goes on to the machine. nil is off.
 	HomeOn func(ctx context.Context, email, machineID string) bool
+	// OwnerOn says whether the hub owns the design facts (the rollout switch hub-design-owner, HRN-1419): off, the
+	// library is what the store's files say, as before. nil is off.
+	OwnerOn func(ctx context.Context, email, machineID string) bool
 }
 
 type Service struct {
@@ -96,6 +99,7 @@ type Service struct {
 	shared      bool
 	opens       func(ctx context.Context, userID string, m store.Machine) bool
 	homeOn      func(ctx context.Context, email, machineID string) bool
+	ownerOn     func(ctx context.Context, email, machineID string) bool
 	view        Viewer
 	// cover is the count of the recorded projects the store has (coverage.go).
 	cover     coverage
@@ -122,7 +126,7 @@ type dayCount struct {
 func New(d Deps) *Service {
 	s := &Service{
 		db: d.DB, reg: d.Reg, log: d.Log, now: d.Now, hubURL: strings.TrimRight(d.HubURL, "/"), platformAPI: d.PlatformAPI,
-		transport: d.Transport, seal: newSealer(d.LinkKey), notice: d.Notice, shared: d.Shared, opens: d.Opens, homeOn: d.HomeOn, view: d.View, kits: d.Kits,
+		transport: d.Transport, seal: newSealer(d.LinkKey), notice: d.Notice, shared: d.Shared, opens: d.Opens, homeOn: d.HomeOn, ownerOn: d.OwnerOn, view: d.View, kits: d.Kits,
 		serving: map[string]bool{}, prefixes: map[string]string{}, timers: map[string]*time.Timer{},
 		events: map[string]*dayCount{}, tokens: map[string]cachedToken{}, budget: newBudget(),
 		teamLevel: roleEdit, closed: d.ClosedUnrecorded,

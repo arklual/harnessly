@@ -368,8 +368,8 @@ func (t *txn) insertProject(id, owner, ownerName, level string, legacy bool) (re
 	if home == "" && !legacy {
 		level = levelNone
 	}
-	_, err = t.q.Exec(t.ctx, `INSERT INTO design_projects (machine_id, project_id, owner_email, owner_name, home_team, team_level, editors_can_share, legacy, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.key(id), id, owner, ownerName, nullStr(home), level, boolInt(home != ""), boolInt(legacy), ms(t.now), ms(t.now))
+	_, err = t.q.Exec(t.ctx, `INSERT INTO design_projects (machine_id, project_id, owner_email, owner_name, home_team, team_level, editors_can_share, legacy, work_machine_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.key(id), id, owner, ownerName, nullStr(home), level, boolInt(home != ""), boolInt(legacy), t.m.ID, ms(t.now), ms(t.now))
 	if store.IsUnique(err) {
 		return regExists, nil
 	}
