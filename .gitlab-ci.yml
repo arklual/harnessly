@@ -7,7 +7,8 @@
 #   merge main  -> a merge request merged by the queue's bot: no re-check (fast-forward: main's SHA is the one the MR
 #                  pipeline proved). Any other push to main (a direct push without a merge request, HRN-1372) runs the
 #                  checks of a merge request here; `main-checks` passes when they all did, and a newer push to main cancels
-#                  the checks of the older pipeline, so only the newest commit is checked and released. `merge-queue-kick` has the fleet project's merge queue bring the next merge request up to
+#                  the older pipeline (`main-supersede`), so only the newest commit is checked and released, except the
+#                  release anchor: the oldest one with HL_RELEASE_EVERY unreleased commits runs to the end and releases. `merge-queue-kick` has the fleet project's merge queue bring the next merge request up to
 #                  main at once, not on the next tick of its schedule (HRN-912). `release-web` + `release-build` build
 #                  the linux-amd64 binaries of the release runtime-tag is about to cut, on the release runner with the
 #                  protected caches, and runtime-tag names that job in the tag (HRN-912). `runtime-tag` cuts the next patch tag vX.Y.Z when runtime paths changed since the
@@ -56,12 +57,12 @@ workflow:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       auto_cancel:
         on_new_commit: interruptible
-    # HRN-1372: commits go straight to main. A newer push cancels the interruptible jobs of the older main pipeline (its
-    # checks and release builds): the newer one checks and releases everything since the last tag, and runtime-tag of
-    # an older SHA steps aside for a newer main anyway. The release steps that write (tags, packages) are not interruptible.
+    # HRN-1372: commits go straight to main. GitLab cancels nothing here: the newer push's job `main-supersede` cancels the
+    # older main pipelines itself, but not the release anchor (the oldest with HL_RELEASE_EVERY unreleased commits) and
+    # not one already releasing. With GitLab's cancel a steady stream of pushes released nothing (14.11: 64 commits).
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       auto_cancel:
-        on_new_commit: interruptible
+        on_new_commit: none
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
     - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
@@ -82,6 +83,9 @@ variables:
   REGISTRY_HOST: 'registry.ticksly.ru'
   K8S_INFRA_PROJECT_PATH: 'ticksly/platform/k8s-infra'
   K8S_INFRA_TARGET_BRANCH: 'main'
+  # HRN-1372: a main pipeline with this many unreleased commits is not cancelled by newer pushes and releases them
+  # (tools/ci/unreleased-commits.sh, main-supersede, runtime-tag). A project variable of the same name overrides it.
+  HL_RELEASE_EVERY: '10'
 
 include:
   - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/go@1.0.0-rc.47'
@@ -872,6 +876,27 @@ release-cross:
           "$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/agent/${CI_COMMIT_TAG#v}/$(basename "$f")"
       done
 
+# HRN-1372. Every push to main supersedes the older main pipelines still running (tools/ci/main-supersede.sh), in place of
+# GitLab's auto-cancel (off on main, workflow): it keeps the release anchor, the oldest one with HL_RELEASE_EVERY
+# unreleased commits, and any pipeline already releasing. HL_SUPERSEDE_TOKEN is a project access token (Maintainer, api,
+# masked, protected): a pipeline of the protected main is cancelled only by who may push there. A failure holds nothing.
+main-supersede:
+  stage: verify
+  image:
+    name: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.48
+    entrypoint: [""]
+  tags: [ticksly-general-k8s]
+  interruptible: true
+  allow_failure: true
+  needs: []
+  timeout: 5m
+  variables:
+    GIT_DEPTH: "0"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  script:
+    - tools/ci/main-supersede.sh
+
 # The next runtime release, cut on main: a patch tag vX.Y.Z when the runtime paths changed since the latest one. The tag
 # starts the tag pipeline above. Only a SHA a merge request pipeline passed: merges are fast-forward, so a merged MR's
 # head is main's SHA; a maintainer's direct push has no such pipeline and is not released (the nightly checks it).
@@ -884,7 +909,7 @@ release-cross:
 # one and leaves the release to it.
 # HRN-1372. A direct push to main: the checks of a merge request ran in this pipeline, and this job passes only when all of
 # them did (needs). Its dotenv tells runtime-tag the SHA is checked; the hub's semantic-release waits for it too. A newer
-# push cancels it with the checks (interruptible), and the newer pipeline releases instead.
+# push cancels it with the pipeline (main-supersede), and the newer pipeline releases instead, unless this is the anchor.
 main-checks:
   stage: build
   image: docker.io/alpine:3.22
@@ -930,10 +955,16 @@ runtime-tag:
       if [ -n "${RELEASE_GITLAB_TOKEN:-}" ]; then auth="PRIVATE-TOKEN: $RELEASE_GITLAB_TOKEN"; else auth="JOB-TOKEN: $CI_JOB_TOKEN"; fi
       api="$CI_API_V4_URL/projects/$CI_PROJECT_ID"
       git fetch --tags --force --quiet origin
-      # A newer main already moved on: its own pipeline releases it.
+      # A newer main already moved on: its own pipeline releases it, unless this is the release anchor (HRN-1372):
+      # HL_RELEASE_EVERY unreleased commits are released here, or a steady stream of pushes would never release.
       git fetch --quiet origin "$CI_DEFAULT_BRANCH"
       if [ -z "${DRY_RUN:-}" ] && [ "$(git rev-parse FETCH_HEAD)" != "$CI_COMMIT_SHA" ] && git merge-base --is-ancestor "$CI_COMMIT_SHA" FETCH_HEAD; then
-        echo "main is ahead of $CI_COMMIT_SHA: its newer pipeline cuts the tag"; exit 0
+        unreleased="$(tools/ci/unreleased-commits.sh "$CI_COMMIT_SHA")"
+        if [ "$unreleased" -ge "${HL_RELEASE_EVERY:-10}" ]; then
+          echo "main is ahead of $CI_COMMIT_SHA, but $unreleased commits wait for a release (>= ${HL_RELEASE_EVERY:-10}): released here"
+        else
+          echo "main is ahead of $CI_COMMIT_SHA: its newer pipeline cuts the tag"; exit 0
+        fi
       fi
       if git tag --points-at HEAD | grep -Eq '^v[0-9]+[.][0-9]+[.][0-9]+$'; then
         echo "HEAD already released as $(git tag --points-at HEAD | grep -E '^v[0-9]')"; exit 0
@@ -944,6 +975,8 @@ runtime-tag:
         # On a merge request this only means main moved on while the pipeline ran: the merge queue rebases it, and a
         # red dry run would cancel the auto-merge the queue needs, so the request would loop behind main.
         if [ -n "${DRY_RUN:-}" ]; then echo "main released $last after $CI_COMMIT_SHA was cut: the queue rebases it"; exit 0; fi
+        # A newer pipeline released past this commit first (it overtook the anchor): nothing left to release here.
+        if git merge-base --is-ancestor HEAD "$last"; then echo "$last, a newer commit, already released $CI_COMMIT_SHA"; exit 0; fi
         echo "the latest tag $last is not behind $CI_COMMIT_SHA: not releasing an older line"; exit 1
       fi
       changed="$(git diff --name-only "$last" HEAD)"

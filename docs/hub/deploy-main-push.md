@@ -24,8 +24,15 @@ git push origin HEAD:main
 
 1. The checks of a merge request run on main: verify, test, adapter-upgrade, minio-test, golangci, gitleaks, web-lint,
    web-test, e2e-smoke (and the release build beside them).
-2. A newer push to main cancels the checks and release builds of the older pipeline (`auto_cancel` on new commit,
-   interruptible jobs only). Nothing is lost: the newer pipeline checks and releases everything since the last tag.
+2. A newer push to main cancels the older main pipelines still running (job `main-supersede`, `tools/ci/main-supersede.sh`;
+   GitLab's own auto-cancel is off on main). Nothing is lost: the newer pipeline checks and releases everything since
+   the last tag. Two exceptions, so that a steady stream of pushes still releases (14.11: 64 commits, no release):
+   - the release anchor, the oldest running pipeline whose commit has `HL_RELEASE_EVERY` (10) or more unreleased commits
+     since the newest release tag (`tools/ci/unreleased-commits.sh`), runs to the end, and its `runtime-tag` and the
+     hub's semantic-release cut the release although main moved on. One anchor at a time;
+   - a pipeline whose release, promote or deploy stage has started is left alone.
+   The cancel needs `HL_SUPERSEDE_TOKEN` (project access token `main-supersede`, Maintainer, `api`, masked and
+   protected); without it nothing is cancelled and the older pipelines run on.
 3. `main-checks` passes when all the checks did. Then `runtime-tag` cuts the next `vX.Y.Z` when runtime paths changed
    since the last tag, and the tag reaches the machines as before (publish-linux, llm-platform-machines).
 4. A merge request merged by the queue's bot is not checked again on main: its MR pipeline proved the same SHA.
@@ -43,7 +50,7 @@ the same image and the gitops bridge goes to production as before. No `feat`/`fi
 semantic-release log says the candidate was not built for lack of a release type.
 
 A merge through the queue's bot is unchanged: its candidate comes from the merge request pipeline and the push pipeline
-of that merge does not repeat the checks. A newer push cancels the older pipeline (interruptible) and releases for both.
+of that merge does not repeat the checks. A newer push cancels the older pipeline (`main-supersede`) and releases for both, unless it is the anchor.
 
 ## When main is red
 
