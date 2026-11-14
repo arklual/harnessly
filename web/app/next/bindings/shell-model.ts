@@ -60,6 +60,7 @@ import {
   conversationsByActivity,
   conversationsStore,
   useConversationList,
+  useConvsAnswered,
 } from '@/next/stores/conversations';
 import { sameItems, useAll } from '@/next/core/store';
 import {
@@ -72,7 +73,12 @@ import {
 import { movedKey, useCentral, type CentralView } from '@/next/stores/central';
 import { useFavorites } from '@/next/stores/favorites';
 import { useProjects } from '@/next/stores/projects';
-import { editProfileSidebar, profileSidebarStore, useProfileSidebar } from '@/next/stores/profile-sidebar';
+import {
+  editProfileSidebar,
+  profileSidebarStore,
+  useProfileSidebar,
+  type ProfileSidebarView,
+} from '@/next/stores/profile-sidebar';
 import {
   chatProjectOf,
   favGroupAdded,
@@ -450,6 +456,36 @@ export async function machineProjectOf(projectId: string, machine: MachineId): P
   return made;
 }
 
+export interface IFavoritesSources {
+  /** The list is the person's (the cluster's copy is on for the home machine). */
+  unified: boolean;
+  /** Where the person's sidebar stands (stores/profile-sidebar.ts). */
+  profile: ProfileSidebarView['k'];
+  /** The cluster has answered that its copy is on. */
+  centralOn: boolean;
+  /** The machine whose own layout would be drawn has answered with its list, or is known to be down. */
+  hereSettled: boolean;
+}
+
+/**
+ * HRN-1387. Whether the favorites' layout the sidebar would draw now is the one that stays. The page used to draw the
+ * pinned chats as soon as any list came: all loose first, then the machine's layout, then the person's from the
+ * cluster, so the favorites were laid out three or four times on a load and every step slid. Until the sources have
+ * spoken the sidebar shows a skeleton there instead.
+ */
+export const favoritesLayoutKnown = ({
+  unified,
+  profile,
+  centralOn,
+  hereSettled,
+}: IFavoritesSources): boolean => {
+  if (profile === 'loading') return false;
+  if (unified) return profile === 'ready' || hereSettled;
+  // The cluster keeps the person's sidebar but its list has not come: the page is about to become the person's.
+  if (profile === 'ready' && !centralOn) return false;
+  return hereSettled;
+};
+
 /** A change of the favorites' layout of the person: refused with words when its group is gone. */
 const editFavorites = (edit: Parameters<typeof editProfileSidebar>[0]) =>
   editProfileSidebar(edit).then(() => undefined);
@@ -458,7 +494,8 @@ export interface IShellModel {
   active: MachineId | null;
   chats: readonly ISidebarChat[] | null;
   projects: readonly ISidebarProject[] | null;
-  favorites: ISidebarFavorites;
+  /** null while the layout that will stand is not known yet (HRN-1387): the sidebar holds a skeleton there. */
+  favorites: ISidebarFavorites | null;
   machine: IMachineCard | null;
   otherMachines: readonly IMachineChoice[];
   /** Every machine a new chat may start on, the default one first (TCK-3194). */
@@ -572,7 +609,15 @@ export function useShellModel(): IShellModel {
     return [...waitingRows, ...machineRows];
   }, [convs, here, linkDown, down, machines, central.names, moveOn, projectIndex, queued]);
   const machineFavorites = useFavorites(here);
-  const favorites = shared ? shared.favorites : machineFavorites;
+  const hereAnswered = useConvsAnswered(here);
+  const layoutKnown = favoritesLayoutKnown({
+    unified,
+    profile: profile.k,
+    centralOn: central.enabled,
+    hereSettled: hereAnswered || (here !== null && down.includes(here)),
+  });
+  const shownFavorites = shared ? shared.favorites : machineFavorites;
+  const favorites = layoutKnown ? shownFavorites : null;
   const listedProjects = useProjects(here);
   const projects = useMemo(() => {
     if (!convs || sharedWaits) return null;

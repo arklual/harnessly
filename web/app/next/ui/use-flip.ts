@@ -11,8 +11,15 @@ const EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';
  * goes from the loose into a group still flies there. An element inside another that moved too is left to its parent.
  * `onlyReorder`: only the render that keeps the very same ids and changes their order animates; a row that comes or goes,
  * or grows, has an opening or folding of its own, and what that moves is not a reorder.
+ * `allow`: asked once a render has moved something; false places the rows without motion (HRN-1387: a list that
+ * moves only on the person's word, not when its data comes in pieces).
  */
-const useFlip = (root: RefObject<HTMLElement | null>, onlyReorder = false, axis: TAxis = AXIS.y) => {
+const useFlip = (
+  root: RefObject<HTMLElement | null>,
+  onlyReorder = false,
+  axis: TAxis = AXIS.y,
+  allow?: () => boolean,
+) => {
   const tops = useRef<ReadonlyMap<string, number>>(new Map());
   useLayoutEffect(() => {
     const el = root.current;
@@ -46,6 +53,8 @@ const useFlip = (root: RefObject<HTMLElement | null>, onlyReorder = false, axis:
       const sameIds = was.length === now.length && now.every((id) => before.has(id));
       if (!sameIds || was.every((id, i) => id === now[i])) return;
     }
+    if (moved.size === 0) return;
+    if (allow && !allow()) return;
     if (typeof Element.prototype.animate !== 'function') return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     for (const [node, delta] of moved) {

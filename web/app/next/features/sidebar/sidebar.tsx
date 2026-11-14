@@ -4,6 +4,7 @@ import Logo from '@/next/ui/logo';
 import {
   cloneElement,
   Fragment,
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -109,6 +110,19 @@ const ListSkeleton = () => (
   </div>
 );
 
+/** HRN-1387. «Избранное» while its layout has not come: the label and a row for each pinned chat, at most a few. */
+const FAVORITES_SKELETON_MAX = 6;
+const FavoritesSkeleton = ({ rows }: { rows: number }) => (
+  <div className="hx-sbsk" role="status" aria-label={t('next.sidebar.favorites')} data-favorites-wait="">
+    <div className="hx-sbsk__group">
+      <span className="hx-sk hx-sbsk__label" />
+      {Array.from({ length: Math.min(rows, FAVORITES_SKELETON_MAX) }, (_, i) => (
+        <span key={i} className="hx-sk hx-sbsk__row" />
+      ))}
+    </div>
+  </div>
+);
+
 const renameOf = (renaming: { id: string; saving: boolean } | null, id: string): TRename => {
   if (renaming?.id !== id) return RENAME.off;
   return renaming.saving ? RENAME.saving : RENAME.editing;
@@ -122,8 +136,8 @@ export interface ISidebarProps {
   /** null while the list loads (a skeleton after 150 ms); [] is an empty list. */
   chats: readonly ISidebarChat[] | null;
   projects: readonly ISidebarProject[] | null;
-  /** How the favorites are grouped and ordered; none until the machine says. */
-  favorites?: ISidebarFavorites;
+  /** How the favorites are grouped and ordered; null while the layout that will stand has not come (a skeleton). */
+  favorites?: ISidebarFavorites | null;
   /** The list did not load; with chats === null the sidebar says so and offers to try again. */
   loadError: string | null;
   onRetryLoad?: () => void | Promise<unknown>;
@@ -513,7 +527,20 @@ const Sidebar = ({
   // A chat free itself while its delegated chats work shows that it waits for them.
   const chats = useMemo(() => (chatsIn === null ? null : withDelegationWait(chatsIn)), [chatsIn]);
   const railKey = useKeyHint('global.rail');
-  const { pending, run } = usePendingList();
+  const { pending, run: runPending } = usePendingList();
+  // HRN-1387. The person asked for a change: the favorites' next move slides (favorites-section.tsx); a failure moves
+  // nothing, so it is taken back.
+  const movingRef = useRef(false);
+  const run = useCallback(
+    (key: string, failure: string, action: () => Promise<unknown>): Promise<boolean> => {
+      movingRef.current = true;
+      return runPending(key, failure, action).then((ok) => {
+        if (!ok) movingRef.current = false;
+        return ok;
+      });
+    },
+    [runPending],
+  );
   const [renaming, setRenaming] = useState<{ id: string; saving: boolean } | null>(null);
   const [projectChoice, setProjectChoice] = useState<ReadonlyMap<string, boolean>>(new Map());
   // Folders whose «Дальше» was pressed: they show all their chats.
@@ -545,7 +572,10 @@ const Sidebar = ({
   const loading = chats === null && loadError === null;
   const showSkeleton = useDelayedFlag(loading);
 
-  if (chats !== null && (known === null || chats.some((chat) => !known.has(chat.id)))) {
+  // The first list is the one the favorites' layout came with (HRN-1387): chats of a list that comes in pieces on a
+  // load are not fresh and do not slide in one by one.
+  const layoutKnown = favorites !== null;
+  if (chats !== null && layoutKnown && (known === null || chats.some((chat) => !known.has(chat.id)))) {
     const ids = new Set(chats.map((chat) => chat.id));
     if (known !== null) setFresh(new Set([...ids].filter((id) => !known.has(id))));
     setKnown(new Set([...(known ?? []), ...ids]));
@@ -557,7 +587,7 @@ const Sidebar = ({
   );
 
   const favView = useMemo(
-    () => (chats === null ? EMPTY_VIEW : favoritesOf(chats, favorites)),
+    () => (chats === null || favorites === null ? EMPTY_VIEW : favoritesOf(chats, favorites)),
     [chats, favorites],
   );
   // The groups for the menus, and where each favorite chat stands: both keep their identity while the view does.
@@ -851,8 +881,10 @@ const Sidebar = ({
     sections.projects.length === 0 &&
     sections.days.length === 0;
 
+  const favoritesWait = sections !== null && !layoutKnown && (chats ?? []).some((chat) => chat.pinned);
   const showFavorites =
     sections !== null &&
+    layoutKnown &&
     (!isFavEmpty(favView) || (actions.onPlaceFavorite !== undefined && chats !== null && chats.length > 0));
 
   // Day groups share one cascade, a label and its chats in a row, as the design staggers them.
@@ -984,6 +1016,7 @@ const Sidebar = ({
         )}
         {empty && <p className="hx-snote">{t('next.sidebar.empty')}</p>}
 
+        {favoritesWait && <FavoritesSkeleton rows={(chats ?? []).filter((chat) => chat.pinned).length} />}
         {showFavorites && (
           <FavoritesSection
             view={favView}
@@ -1000,6 +1033,7 @@ const Sidebar = ({
             onDelete={deleteGroup}
             onShift={shiftGroup}
             pending={pending}
+            movingRef={movingRef}
           />
         )}
 
