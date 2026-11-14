@@ -195,7 +195,12 @@ export const useHomeStage = (
       <div className="hx-home-stage">
         {feed ? (
           <Suspense fallback={null}>
-            <DayStage key={feed} feed={feed} onGreet={onGreet} />
+            <DayStage
+              key={feed}
+              app={{ id: entry.app.id, name: entry.app.name }}
+              feed={feed}
+              onGreet={onGreet}
+            />
           </Suspense>
         ) : (
           <UiSlot

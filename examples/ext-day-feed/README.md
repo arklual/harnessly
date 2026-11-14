@@ -24,5 +24,5 @@ instead (the list of installed apps gives that path as `feedPath`). The runtime 
 `Authorization: Bearer <the secret>` from the machine's safe, so the page holds no secret, needs no CORS and shows no
 sign-in: a missing or refused secret answers `409` (`secret-missing`, `secret-refused`) and the app's card asks for it.
 
-Every field but `calendar` is optional: a feed that says less draws less. `web/e2e/day-feed.spec.ts` serves these files
-at `https://example.com/day` and walks the page.
+Every field but `calendar` is optional: a feed that says less draws less. `web/e2e/day-feed.spec.ts` answers the
+runtime's path with these files, first as a machine without the token does, and walks the page.

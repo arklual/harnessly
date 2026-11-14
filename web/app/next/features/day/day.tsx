@@ -15,6 +15,8 @@ import {
   loadCard,
   loadDay,
   loginUrl,
+  SECRET_NEED,
+  secretNeed,
   sameItem,
   SLOT,
   type IActResult,
@@ -24,6 +26,7 @@ import {
   type IDayRow,
   type TItemId,
   type TRichPart,
+  type TSecretNeed,
   webUrl,
 } from '@/next/features/day/feed';
 import ItemChat from '@/next/features/day/item-chat';
@@ -33,6 +36,7 @@ import { slotKey } from '@/next/features/day/strip';
 import Timeline from '@/next/features/day/timeline';
 import { capitalize, dayClock, leftText, PART, type IDayClock } from '@/next/features/day/time';
 import { t } from '@/next/i18n';
+import { goTo, ROUTE } from '@/next/routes/routes';
 import { usePresence } from '@/next/ui/presence';
 import { Delayed, Skeleton } from '@/next/ui/skeleton';
 import { toast } from '@/next/ui/toast';
@@ -45,14 +49,23 @@ const TICK_MS = 30_000;
 const ITEM_EXIT_MS = 340;
 const LOGIN_WATCH_MS = 500;
 const FLASH_MS = 1200;
+/** The air left over a block the page scrolls to. */
+const PAGE_GAP_PX = 8;
 /** Stands for the meeting's name inside a translated line, so the link goes where the language puts the name. */
 const MEETING_MARK = '\u0001';
 
-const LOAD = { loading: 'loading', ready: 'ready', login: 'login', failed: 'failed' } as const;
+const LOAD = {
+  loading: 'loading',
+  ready: 'ready',
+  login: 'login',
+  secret: 'secret',
+  failed: 'failed',
+} as const;
 type TLoad =
   | { k: typeof LOAD.loading }
   | { k: typeof LOAD.ready; day: IDay }
   | { k: typeof LOAD.login }
+  | { k: typeof LOAD.secret; need: TSecretNeed }
   | { k: typeof LOAD.failed };
 
 interface IOpenItem {
@@ -60,7 +73,16 @@ interface IOpenItem {
   origin: DOMRect | null;
 }
 
+/** What a refusal of the feed puts on the page in place of the day; null for a failure told another way. */
+const standsFor = (error: unknown, feed: string): TLoad | null => {
+  if (isLogin(error, feed)) return { k: LOAD.login };
+  const need = secretNeed(error);
+  return need === null ? null : { k: LOAD.secret, need };
+};
+
 export interface IDayStageProps {
+  /** The app whose view names the feed: its card is where the machine's token for the feed is put. */
+  app: { id: string; name: string };
   /** The https address of the day's feed, or its path through the machine's runtime (`feedPath`). */
   feed: string;
   /** The greeting of the day for the shell's own greeting; an empty title gives the host's question back. */
@@ -71,6 +93,15 @@ export interface IDayStageProps {
 
 const smooth = (): ScrollBehavior =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
+/** Brings a block of the page to the top of the page's own scroll, and moves nothing else. */
+const scrollDown = (el: HTMLElement) => {
+  const page = el.closest<HTMLElement>('.hx-day__scroll');
+  if (!page) return;
+  const top =
+    page.scrollTop + el.getBoundingClientRect().top - page.getBoundingClientRect().top - PAGE_GAP_PX;
+  page.scrollTo({ top: Math.max(0, top), behavior: smooth() });
+};
 
 const Rows = ({
   title,
@@ -159,7 +190,7 @@ const Digest = ({
   );
 };
 
-const DayStage = ({ feed, onGreet, clockNow = Date.now }: IDayStageProps) => {
+const DayStage = ({ app, feed, onGreet, clockNow = Date.now }: IDayStageProps) => {
   const [load, setLoad] = useState<TLoad>({ k: LOAD.loading });
   const [now, setNow] = useState(clockNow);
   const [item, setItem] = useState<IOpenItem | null>(null);
@@ -179,7 +210,8 @@ const DayStage = ({ feed, onGreet, clockNow = Date.now }: IDayStageProps) => {
       const day = await loadDay(feed);
       setLoad({ k: LOAD.ready, day });
     } catch (error) {
-      if (isLogin(error)) setLoad({ k: LOAD.login });
+      const stands = standsFor(error, feed);
+      if (stands) setLoad(stands);
       // A day already on the page stays: the next ask may well succeed.
       else setLoad((had) => (had.k === LOAD.ready ? had : { k: LOAD.failed }));
     } finally {
@@ -219,7 +251,8 @@ const DayStage = ({ feed, onGreet, clockNow = Date.now }: IDayStageProps) => {
       const card = await loadCard(feed, id);
       if (turn === opening.current) setItem({ card, origin });
     } catch (error) {
-      if (isLogin(error)) setLoad({ k: LOAD.login });
+      const stands = standsFor(error, feed);
+      if (stands) setLoad(stands);
       else toast(t('next.day.openFailed'), { tone: 'error' });
     }
   });
@@ -235,13 +268,25 @@ const DayStage = ({ feed, onGreet, clockNow = Date.now }: IDayStageProps) => {
           void openItem(slot.itemId, el ?? rootRef.current);
           return;
         }
-        el?.scrollIntoView({ behavior: smooth(), block: 'nearest', inline: 'center' });
-        el?.focus({ preventScroll: true });
+        if (!el) return;
+        // Only the strip moves sideways and only the page of the day moves down: scrollIntoView would move every
+        // ancestor, the stage and the window with it, and a phone's screen would stay shifted.
+        const strip = el.closest<HTMLElement>('.hx-day-k');
+        if (strip) {
+          const at = el.getBoundingClientRect();
+          const box = strip.getBoundingClientRect();
+          strip.scrollTo({
+            left: strip.scrollLeft + at.left - box.left - (box.width - at.width) / 2,
+            behavior: smooth(),
+          });
+          scrollDown(strip);
+        }
+        el.focus({ preventScroll: true });
       },
       onJump: (to) => {
         const el = rootRef.current?.querySelector<HTMLElement>(`#hx-day-${to}`);
         if (!el) return;
-        el.scrollIntoView({ behavior: smooth(), block: 'start' });
+        scrollDown(el);
         el.dataset.flash = '';
         setTimeout(() => delete el.dataset.flash, FLASH_MS);
       },
@@ -336,8 +381,11 @@ const DayStage = ({ feed, onGreet, clockNow = Date.now }: IDayStageProps) => {
       openChat(result);
       void reload();
     } catch (error) {
-      if (isLogin(error)) setLoad({ k: LOAD.login });
-      else if (error instanceof FeedError && error.status === FEED_STATUS.forbidden)
+      const stands = standsFor(error, feed);
+      if (stands) {
+        setItem(null);
+        setLoad(stands);
+      } else if (error instanceof FeedError && error.status === FEED_STATUS.forbidden)
         toast(t('next.day.told.forbidden'), { tone: 'error' });
       else toast(t('next.day.told.failed'), { tone: 'error' });
     } finally {
@@ -366,6 +414,28 @@ const DayStage = ({ feed, onGreet, clockNow = Date.now }: IDayStageProps) => {
           <button type="button" className="hx-day-chip" data-main="" onClick={signIn}>
             {t('next.day.login.button')}
           </button>
+        </div>
+      )}
+      {load.k === LOAD.secret && (
+        <div className="hx-day__note">
+          <p>
+            {t(load.need === SECRET_NEED.refused ? 'next.day.secret.refused' : 'next.day.secret.missing', {
+              app: app.name,
+            })}
+          </p>
+          <div className="hx-day__note-acts">
+            <button
+              type="button"
+              className="hx-day-chip"
+              data-main=""
+              onClick={() => goTo({ kind: ROUTE.appAbout, id: app.id })}
+            >
+              {t('next.day.secret.open')}
+            </button>
+            <button type="button" className="hx-day-chip" onClick={() => void reload()}>
+              {t('next.day.retry')}
+            </button>
+          </div>
         </div>
       )}
       {load.k === LOAD.failed && (

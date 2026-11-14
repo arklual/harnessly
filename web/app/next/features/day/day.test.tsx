@@ -34,17 +34,21 @@ const serve = (over: (call: ICall) => Response | undefined = () => undefined) =>
       const special = over(call);
       if (special) return special;
       if (call.method === 'POST') return new Response('{"chat":"tab-day-example"}');
-      const item = /\/items\/(\d+)$/.exec(url);
+      const item = /\/items\/(\d+)(\?|$)/.exec(url);
       return new Response(file(item ? `items/${item[1]}.json` : 'day.json'));
     }),
   );
   return calls;
 };
 
-const draw = () => {
+const APP = { id: 'example-corp.day', name: 'Example Corp day' };
+// The same feed through the machine's runtime, which signs it in with the app's secret.
+const MACHINE_FEED = '/api/platform/apps/feed/example-corp.day/day?machine=m1';
+
+const draw = (feed = FEED) => {
   const greetings: [string, ReactNode][] = [];
   const onGreet = (title: string, sub: ReactNode) => greetings.push([title, sub]);
-  const view = render(<DayStage feed={FEED} onGreet={onGreet} clockNow={() => NOW} />);
+  const view = render(<DayStage app={APP} feed={feed} onGreet={onGreet} clockNow={() => NOW} />);
   return { ...view, greetings };
 };
 
@@ -145,5 +149,53 @@ describe('the page of the day from a feed (HRN-1457)', () => {
     broken = false;
     fireEvent.click(retry);
     expect(await findByText('Review the export merge request')).toBeTruthy();
+  });
+
+  it('reads the day through the machine when the app keeps a token for the feed', async () => {
+    const calls = serve();
+    const { findByText, getByText } = draw(MACHINE_FEED);
+    fireEvent.click(await findByText('Review the export merge request'));
+    fireEvent.click(await findByText('Send the comments to Robin'));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(
+      expect.arrayContaining([
+        `GET ${MACHINE_FEED}`,
+        'GET /api/platform/apps/feed/example-corp.day/day/items/101?machine=m1',
+        'POST /api/platform/apps/feed/example-corp.day/day/items/101/take?machine=m1',
+      ]),
+    );
+    expect(getByText('Back')).toBeTruthy();
+  });
+
+  it('asks for the token in the card of the app, not for a sign-in, when the machine has none', async () => {
+    let answer: Response | undefined = new Response('{"error":"secret-missing","secret":"token"}', {
+      status: 409,
+    });
+    serve(() => answer?.clone());
+    const open = vi.fn();
+    vi.stubGlobal('open', open);
+    const { findByText, queryByText, getByText } = draw(MACHINE_FEED);
+    expect(await findByText(/Example Corp day needs its token/)).toBeTruthy();
+    expect(queryByText('Sign in')).toBeNull();
+    fireEvent.click(getByText("Open the app's card"));
+    expect(window.location.pathname).toBe('/apps/example-corp.day/about');
+    expect(open).not.toHaveBeenCalled();
+
+    // The feed refused the token the machine has: the same place, other words.
+    answer = new Response('{"error":"secret-refused","secret":"token"}', { status: 409 });
+    fireEvent.click(getByText('Retry'));
+    expect(await findByText(/did not take the token of Example Corp day/)).toBeTruthy();
+
+    // The token is put: the day comes on the next ask.
+    answer = undefined;
+    fireEvent.click(getByText('Retry'));
+    expect(await findByText('Review the export merge request')).toBeTruthy();
+  });
+
+  it('shows no sign-in of the feed for a lost session of the host', async () => {
+    serve(() => new Response('{"error":"Unauthorized"}', { status: 401 }));
+    const { findByText, queryByText } = draw(MACHINE_FEED);
+    expect(await findByText('The day did not load')).toBeTruthy();
+    expect(queryByText('Sign in')).toBeNull();
   });
 });

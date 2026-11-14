@@ -7,11 +7,16 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   container: hx-day / inline-size;
+  /* A long word of the feed (an address, a branch) breaks inside its line and never widens the page. */
+  overflow-wrap: anywhere;
 }
 .hx-day__scroll {
   flex: 1;
   min-height: 0;
+  /* The page scrolls down only: what is wider than it (the calendar strip) scrolls inside itself. */
+  overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: none;
   padding: var(--hx-space-2) max(var(--hx-space-5), calc((100% - var(--hx-feed-max) - 120px) / 2)) 48px;
@@ -27,6 +32,16 @@
 }
 .hx-day__note p {
   margin: 0;
+  max-width: 420px;
+  padding: 0 var(--hx-space-5);
+  text-align: center;
+  text-wrap: balance;
+}
+.hx-day__note-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 .hx-day__sk {
   display: flex;
@@ -61,6 +76,8 @@
 .hx-day-link {
   color: inherit;
   cursor: pointer;
+  /* In the greeting the link stands outside the page of the day: a long word breaks there too. */
+  overflow-wrap: anywhere;
   pointer-events: auto;
   text-decoration: underline;
   text-decoration-color: color-mix(in oklab, var(--hx-accent) 45%, transparent);
@@ -165,8 +182,9 @@ button.hx-day-tm__r:is(:hover, :focus-visible) b {
 }
 .hx-day-cal__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 2px 8px;
   margin: 0 2px 8px;
 }
 .hx-day-cal__head > b {
@@ -227,6 +245,8 @@ button.hx-day-tm__r:is(:hover, :focus-visible) b {
   position: relative;
   display: flex;
   overflow-x: auto;
+  /* The strip's own scroll ends at its edge: it never hands the swipe on to the page. */
+  overscroll-behavior-x: contain;
   scrollbar-width: none;
   border: 1px solid var(--hx-border);
   border-radius: 16px;
@@ -982,7 +1002,8 @@ a.hx-day-mat:hover {
   inset: 0;
   top: calc(-1 * (var(--hx-home-under, calc(var(--hx-home-top) + var(--hx-dock-rest))) + var(--hx-space-3)));
   z-index: 5;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   scrollbar-width: none;
   background: var(--hx-bg-stage, var(--hx-bg-window));
 }

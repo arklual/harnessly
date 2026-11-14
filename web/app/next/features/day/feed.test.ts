@@ -8,10 +8,15 @@ import {
   loadDay,
   loginUrl,
   sameItem,
+  SECRET_NEED,
+  secretNeed,
+  throughMachine,
+  under,
   webUrl,
 } from '@/next/features/day/feed';
 
 const FEED = 'https://example.com/day/';
+const MACHINE_FEED = '/api/platform/apps/feed/example-corp.day/day?machine=m1';
 
 const answer = (status: number, body: string) =>
   vi.fn(async () => new Response(body, { status, headers: { 'Content-Type': 'application/json' } }));
@@ -49,10 +54,41 @@ describe('the feed of the day', () => {
     vi.stubGlobal('fetch', answer(401, 'sign in'));
     const refused = await loadDay(FEED).catch((e: unknown) => e);
     expect(refused).toBeInstanceOf(FeedError);
-    expect(isLogin(refused)).toBe(true);
+    expect(isLogin(refused, FEED)).toBe(true);
     vi.stubGlobal('fetch', answer(500, 'broken'));
-    expect(isLogin(await loadDay(FEED).catch((e: unknown) => e))).toBe(false);
-    expect(isLogin(new Error('offline'))).toBe(false);
+    expect(isLogin(await loadDay(FEED).catch((e: unknown) => e), FEED)).toBe(false);
+    expect(isLogin(new Error('offline'), FEED)).toBe(false);
+  });
+
+  it('reads a feed the machine signs in under its path, the machine named last', async () => {
+    const fetched = answer(200, '{}');
+    vi.stubGlobal('fetch', fetched);
+    await loadCard(MACHINE_FEED, 101);
+    await actOnItem(MACHINE_FEED, 101, ACTION.take);
+    expect(fetched.mock.calls.map((call) => (call as unknown[])[0])).toEqual([
+      '/api/platform/apps/feed/example-corp.day/day/items/101?machine=m1',
+      '/api/platform/apps/feed/example-corp.day/day/items/101/take?machine=m1',
+    ]);
+    expect(under('https://example.com/day/?embed=1#top', '/items/7')).toBe(
+      'https://example.com/day/items/7?embed=1#top',
+    );
+    expect(under('https://example.com/day', '/items/7')).toBe('https://example.com/day/items/7');
+  });
+
+  it('tells a token the machine lacks, or the feed refused, from a sign-in', async () => {
+    vi.stubGlobal('fetch', answer(409, '{"error":"secret-missing","secret":"token"}'));
+    const missing = await loadDay(MACHINE_FEED).catch((e: unknown) => e);
+    expect(secretNeed(missing)).toBe(SECRET_NEED.missing);
+    expect(isLogin(missing, MACHINE_FEED)).toBe(false);
+    vi.stubGlobal('fetch', answer(409, '{"error":"secret-refused","secret":"token"}'));
+    expect(secretNeed(await loadDay(MACHINE_FEED).catch((e: unknown) => e))).toBe(SECRET_NEED.refused);
+    vi.stubGlobal('fetch', answer(500, '{"error":"secret-missing"}'));
+    expect(secretNeed(await loadDay(MACHINE_FEED).catch((e: unknown) => e))).toBeNull();
+    // Through the machine a 401 is the host's own session: the feed's sign-in window would not help.
+    vi.stubGlobal('fetch', answer(401, '{"error":"Unauthorized"}'));
+    expect(isLogin(await loadDay(MACHINE_FEED).catch((e: unknown) => e), MACHINE_FEED)).toBe(false);
+    expect(throughMachine(MACHINE_FEED)).toBe(true);
+    expect(throughMachine(FEED)).toBe(false);
   });
 
   it('signs in on the site of the feed, in a window', () => {

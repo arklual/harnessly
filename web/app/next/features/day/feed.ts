@@ -207,33 +207,68 @@ export interface IActResult {
   run?: { chat?: string; url?: string };
 }
 
-export const FEED_STATUS = { login: 401, forbidden: 403 } as const;
+export const FEED_STATUS = { login: 401, forbidden: 403, secret: 409 } as const;
+
+/** Why a feed read through the machine did not answer: the app's secret has no value, or the feed refused it. */
+export const SECRET_NEED = { missing: 'secret-missing', refused: 'secret-refused' } as const;
+export type TSecretNeed = (typeof SECRET_NEED)[keyof typeof SECRET_NEED];
 
 export class FeedError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** The code the answer named in its `error` field, when it was JSON with one. */
+  readonly code: string | undefined;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.name = 'FeedError';
     this.status = status;
+    this.code = code;
   }
 }
 
-export const isLogin = (error: unknown): boolean =>
-  error instanceof FeedError && error.status === FEED_STATUS.login;
+/** A feed read through the machine's runtime (`feedPath`): a path of this origin, signed in by the machine. */
+export const throughMachine = (feed: string): boolean => feed.startsWith('/');
 
-const base = (feed: string) => feed.replace(/\/+$/, '');
+/**
+ * The feed's own site does not know the person: only a feed the page reads itself can be signed in to from here. Through
+ * the machine a 401 is the host's own session, which a window of the feed's site would not help.
+ */
+export const isLogin = (error: unknown, feed: string): boolean =>
+  error instanceof FeedError && error.status === FEED_STATUS.login && !throughMachine(feed);
+
+/** The machine has no token for the feed, or the feed refused it: the app's card is where it is put. */
+export const secretNeed = (error: unknown): TSecretNeed | null => {
+  if (!(error instanceof FeedError) || error.status !== FEED_STATUS.secret) return null;
+  return error.code === SECRET_NEED.refused ? SECRET_NEED.refused : SECRET_NEED.missing;
+};
+
+/** An address under the feed: the feed's own may end in a query (the machine a runtime path names), which stays last. */
+export const under = (feed: string, sub: string): string => {
+  const at = feed.search(/[?#]/);
+  const path = at < 0 ? feed : feed.slice(0, at);
+  return `${path.replace(/\/+$/, '')}${sub}${at < 0 ? '' : feed.slice(at)}`;
+};
+
+const codeOf = (text: string): string | undefined => {
+  try {
+    const body: unknown = JSON.parse(text);
+    if (typeof body !== 'object' || body === null || !('error' in body)) return undefined;
+    return typeof body.error === 'string' ? body.error : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 const call = async <T>(url: string, init?: RequestInit): Promise<T> => {
   const res = await fetch(url, { credentials: 'include', ...init });
   const text = await res.text();
-  if (!res.ok) throw new FeedError(res.status, text.slice(0, 200) || res.statusText);
+  if (!res.ok) throw new FeedError(res.status, text.slice(0, 200) || res.statusText, codeOf(text));
   return (text === '' ? {} : JSON.parse(text)) as T;
 };
 
 export const loadDay = (feed: string): Promise<IDay> => call<IDay>(feed);
 
 export const loadCard = (feed: string, id: TItemId): Promise<IDayCard> =>
-  call<IDayCard>(`${base(feed)}/items/${encodeURIComponent(String(id))}`);
+  call<IDayCard>(under(feed, `/items/${encodeURIComponent(String(id))}`));
 
 export const actOnItem = (
   feed: string,
@@ -241,7 +276,7 @@ export const actOnItem = (
   action: TFeedAction,
   body: Record<string, string> = {},
 ): Promise<IActResult> =>
-  call<IActResult>(`${base(feed)}/items/${encodeURIComponent(String(id))}/${action}`, {
+  call<IActResult>(under(feed, `/items/${encodeURIComponent(String(id))}/${action}`), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'harnessly' },
     body: JSON.stringify(body),
