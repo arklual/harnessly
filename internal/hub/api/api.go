@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -65,6 +66,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/hub/ticket"
 	"github.com/ly-solutions/harnessly/internal/hub/usage"
 	"github.com/ly-solutions/harnessly/internal/hub/vaultsvc"
+	"github.com/ly-solutions/harnessly/internal/hub/webpkg"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/safego"
 	"github.com/ly-solutions/harnessly/internal/secrets"
@@ -492,6 +494,10 @@ func New(o Options) (*Hub, error) {
 	px.UseDocs(h.Docs.Handler(), h.Docs.Prefix())
 	h.Proxy = px
 	h.Dist = dist.New(cfg.DistDir, cfg.AgentURL, buildinfo.Version, cfg.ContainerImage)
+	if cfg.WebPackageURL != "" {
+		// HRN-1448: each replica keeps its own verified copy of the machines' page in its data folder.
+		h.Dist.WebDir = filepath.Join(cfg.DataDir, "web-package")
+	}
 	if cfg.SSH {
 		// The way is optional: a hub whose data folder cannot hold the key runs without it, and the page hides it.
 		h.SSH, err = sshinstall.New(sshinstall.Deps{
@@ -838,6 +844,10 @@ func (h *Hub) Run(ctx context.Context) {
 	}
 	safego.Go("live analytics", func() { h.Analytics.RunLive(ctx, h.OrgEvents.Active) })
 	safego.Go("design", func() { h.Design.Run(ctx) })
+	if h.Dist.WebDir != "" {
+		src := webpkg.Source{API: h.cfg.WebPackageURL, Token: h.cfg.WebPackageToken}
+		safego.Go("web package", func() { src.Run(ctx, h.Dist.WebDir, h.log) })
+	}
 	if h.search != nil {
 		safego.Go("search index", func() { h.runSearch(ctx) })
 	}

@@ -181,6 +181,12 @@ type Config struct {
 	// registrable domain with the hub (app.example.com and run.example.com). Other editions only warn.
 	AllowSameSiteRuntime bool
 	DistDir              string
+	// WebPackageURL (HUB_WEB_PACKAGE_URL) is the project's API in the package registry
+	// (https://host/api/v4/projects/<id>) whose protected package web/<version> the hub hands the machines as their page
+	// (internal/hub/webpkg, HRN-1448); empty, the default: the hub hands out no page and the machines keep their own.
+	// WebPackageToken (HUB_WEB_PACKAGE_TOKEN) reads it (read_api).
+	WebPackageURL   string
+	WebPackageToken string
 
 	// Sites (internal/sites): published static sites. SitesDomain is the wildcard domain they live under
 	// (<site>--<space>.<domain>); without it a self-hosted hub serves them under /sites/ on its own origin, sandboxed.
@@ -705,6 +711,8 @@ func Load(lookup func(string) (string, bool)) (*Config, error) {
 		RPName:            def("HUB_RP_NAME", "harnessly"),
 		RuntimeDomain:     strings.ToLower(strings.Trim(get("HUB_RUNTIME_DOMAIN"), ".")),
 		DistDir:           def("HUB_DIST_DIR", "/opt/harnessly/dist"),
+		WebPackageURL:     get("HUB_WEB_PACKAGE_URL"),
+		WebPackageToken:   get("HUB_WEB_PACKAGE_TOKEN"),
 		SitesDomain:       strings.ToLower(strings.Trim(get("HARNESSLY_SITES_DOMAIN"), ".")),
 		PreviewSlotDomain: strings.ToLower(strings.Trim(get("HUB_PREVIEW_SLOT_DOMAIN"), ".")),
 		PreviewSlotPrefix: strings.ToLower(get("HUB_PREVIEW_SLOT_PREFIX")),

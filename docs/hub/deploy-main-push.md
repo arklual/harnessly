@@ -103,6 +103,11 @@ The goal: a page-only change reaches the machines and the hub without a new runt
   protected (maintainer push), so only the pipeline of a protected tag writes it; a reader checks that every file was
   written by the pipeline of tag `v<version>` and that the archive matches `SHA256SUMS`, as `publish-linux` does.
 
+- the hub hands that page to the machines when `HUB_WEB_PACKAGE_URL` is set (off by default): every 5 minutes it takes
+  the newest `web/<version>` whose every file was written by a pipeline of tag `v<version>` at the tag's commit, checks
+  the archive against the registry's SHA-256 and `SHA256SUMS`, keeps it in `HUB_DATA_DIR/web-package` and serves
+  `/dl/web.json` and `/dl/web.tar.gz` (`internal/hub/webpkg`). Unset the variable to roll back: the routes answer 404.
+
 Next, each behind a flag that is off by default (machines and hub keep working as now), canaried on a test machine and
 a hub stand first: the
 machine's agent fetches the newest one into the data directory and points `RUNTIME_WEB_DIR` at it (the guard decides);
