@@ -319,6 +319,7 @@
   "next.search.factBoards": "Досок",
   "next.search.factChanged": "Изменён",
   "next.search.factPeople": "Работали",
+  "next.search.peopleMore": "{names} и ещё {n}",
   "next.search.factOwner": "Автор",
   "next.search.factThreads": "Обсуждений",
   "next.search.factSection": "Раздел",

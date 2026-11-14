@@ -1,6 +1,7 @@
 // The search's rows beyond the chats: settings (changed in the row itself), the sections of Settings, the team's
 // documents, the designs of the library and what the connected systems found. Each builder answers a group, or null
 // when it has nothing for the words.
+import { formatAgo } from '@/next/i18n/format';
 import { matching, type ITerms } from '@/next/features/search/terms';
 import {
   ROW_GO,
@@ -170,11 +171,9 @@ export const settingsGroup = (
   return rows.length > 0 ? { id: SCOPE.settings, label: t('next.search.groupSettings'), rows } : null;
 };
 
-/** «12 нояб.» for a time the catalog gave; '' for none. */
+/** «вчера», «13 нояб.» for a time the catalog gave, in the page's language as the rest of it (HRN-1447); '' for none. */
 const dayOf = (at: number | null): string =>
-  at === null || Number.isNaN(at)
-    ? ''
-    : new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  at === null || Number.isNaN(at) ? '' : formatAgo(at, Date.now());
 
 const docRow = (doc: ICatalogDoc): ISearchRow => ({
   id: `doc:${doc.slug}`,

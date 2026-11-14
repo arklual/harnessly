@@ -307,6 +307,7 @@
   "next.search.factBoards": "Boards",
   "next.search.factChanged": "Changed",
   "next.search.factPeople": "Worked on by",
+  "next.search.peopleMore": "{names} and {n} more",
   "next.search.factOwner": "Author",
   "next.search.factThreads": "Open threads",
   "next.search.factSection": "Section",

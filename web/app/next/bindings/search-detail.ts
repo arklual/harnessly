@@ -165,6 +165,19 @@ const chatDetail = (
   };
 };
 
+/** The most names «Работали» shows; the rest are «и ещё N». */
+export const PEOPLE_MAX = 3;
+
+/** People by name, each once, at most PEOPLE_MAX and «и ещё N»; never an id (HRN-1447). */
+export const peopleLine = (names: readonly string[]): string => {
+  const unique = [
+    ...new Set(names.map((name) => name.trim()).filter((name) => name !== '' && !isConvId(name))),
+  ];
+  const shown = unique.slice(0, PEOPLE_MAX).join(', ');
+  const rest = unique.length - PEOPLE_MAX;
+  return rest > 0 ? t('next.search.peopleMore', { names: shown, n: rest }) : shown;
+};
+
 const DESIGN_KIND_KEY: Readonly<Record<DesignArtifact['kind'], string>> = {
   site: 'site',
   slides: 'slides',
@@ -186,7 +199,9 @@ const designDetail = (
     title: item.title,
     go: { k: ROW_GO.design, id: design.id, board: item.path },
   }));
-  const from = design.convs
+  // touchedBy are chat ids (the chats that edited the project): they go into the list of chats by their titles, never
+  // into «Работали» (HRN-1447); a chat this page does not have is left out.
+  const from = [...new Set([...design.convs, ...(design.touchedBy ?? [])])]
     .flatMap((id) => chats.find((chat) => chat.id === id) ?? [])
     .slice(0, LIST_MAX)
     .map((chat): IDetailItem => ({
@@ -195,7 +210,7 @@ const designDetail = (
       title: chat.title,
       go: { k: ROW_GO.chat, id: chat.id },
     }));
-  const people = [...new Set([design.owner?.name ?? '', ...(design.touchedBy ?? [])])].filter(Boolean);
+  const people = peopleLine(design.owner?.name ? [design.owner.name] : []);
   return {
     ...(shownBoard
       ? {
@@ -213,7 +228,7 @@ const designDetail = (
       ),
       ...fact(t('next.search.factBoards'), String(design.boards.length)),
       ...fact(t('next.search.factChanged'), whenOf(design.updatedAt, now)),
-      ...fact(t('next.search.factPeople'), people.join(', ')),
+      ...fact(t('next.search.factPeople'), people),
     ],
     lists: [
       ...(boards.length > 0 ? [{ label: t('next.search.listBoards'), items: boards }] : []),
