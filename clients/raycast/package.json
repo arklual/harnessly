@@ -6,8 +6,14 @@
   "icon": "icon.png",
   "author": "harnessly",
   "license": "MIT",
-  "categories": ["Developer Tools", "Productivity"],
-  "platforms": ["macOS", "Windows"],
+  "categories": [
+    "Developer Tools",
+    "Productivity"
+  ],
+  "platforms": [
+    "macOS",
+    "Windows"
+  ],
   "commands": [
     {
       "name": "chats",
@@ -18,10 +24,18 @@
     },
     {
       "name": "new-prompt",
-      "title": "New Prompt",
+      "title": "Ask Agent",
       "subtitle": "Harnessly",
-      "description": "Start a new chat in a project with a first message.",
-      "mode": "view"
+      "description": "Type a prompt and press Enter: a new chat starts in the remembered project and its answer shows right in Raycast.",
+      "mode": "view",
+      "arguments": [
+        {
+          "name": "prompt",
+          "placeholder": "Prompt",
+          "type": "text",
+          "required": false
+        }
+      ]
     },
     {
       "name": "menu-bar",

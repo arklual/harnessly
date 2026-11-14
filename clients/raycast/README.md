@@ -8,7 +8,10 @@ Your Harnessly chats in Raycast, across several hubs at once.
   The extension never sees your password; it keeps a personal token in Raycast's local storage.
 - **Chats**: chats of all hubs, filtered by Attention / Working / All, with the agent's summary and the last turns.
   Reply, stop, mark read, open in the browser, start a new prompt in the same project.
-- **New Prompt**: choose a hub and a project, write the first message.
+- **Ask Agent**: type the prompt in the search bar (or right after the command name in Raycast's root search) and
+  press Enter. It goes to the project picked in the bar's dropdown, remembered between runs; the answer shows in
+  Raycast while the agent works. ⌘↵ opens the chat in the browser, ⌘⇧↵ works in a separate worktree, ⌘L writes a longer
+  prompt, ⌘⇧A chooses the agent.
 - **Chats Waiting for You** (menu bar): the number of chats that wait for you, refreshed every minute.
 - **Manage Hubs**: list and disconnect hubs.
 

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Chat, ChatFilter, ChatResponse, describeError, getChat, markChatRead, stopChat } from "./api";
 import { ConnectForm } from "./connect";
 import { attentionText, connOf, Instance, loadAllChats, TaggedChat } from "./instances";
-import { NewPromptForm } from "./new-prompt";
+import { AskView } from "./new-prompt";
 import { ReplyForm } from "./reply";
 
 const stateIcon = (c: Chat): { source: Icon; tintColor: Color } => {
@@ -211,12 +211,10 @@ function ChatActions(props: { t: TaggedChat; revalidate: () => void }) {
       />
       <Action.CopyToClipboard title="Copy URL" content={chat.url} shortcut={Keyboard.Shortcut.Common.Copy} />
       <Action.Push
-        title="New Prompt in This Project"
+        title="Ask in This Project"
         icon={Icon.Plus}
         shortcut={Keyboard.Shortcut.Common.New}
-        target={
-          <NewPromptForm instanceId={instance.id} machineId={chat.machineId} projectId={chat.projectId ?? undefined} />
-        }
+        target={<AskView instanceId={instance.id} machineId={chat.machineId} projectId={chat.projectId ?? undefined} />}
       />
       <Action.Push
         title="Reconnect Instance"
