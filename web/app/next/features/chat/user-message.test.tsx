@@ -81,6 +81,8 @@ describe('UserMessage', () => {
     expect(screen.getByText('Takes longer than usual…')).toBeTruthy();
     act(() => void vi.advanceTimersByTime(10 * 60_000));
     expect(look()).toBe('sending');
+    // A minute on, it says why (HRN-1452) — still no red and no retry of its own: the runtime is still at it.
+    expect(screen.getByText(/The machine is busy/)).toBeTruthy();
     expect(document.querySelector('[data-tone="fail"]')).toBeNull();
     expect(screen.queryByText('Retry')).toBeNull();
   });

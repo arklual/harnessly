@@ -137,6 +137,7 @@
   "next.message.resend": "Send again",
   "next.message.retry": "Retry",
   "next.message.slow": "Takes longer than usual…",
+  "next.message.stalled": "The machine is busy — the agent is still starting. If it fails, the message is marked «not sent» with «Retry»",
   "next.message.steer": "Sending straight into the turn",
   "next.message.waitingMachine": "Waiting for the machine, it will go by itself",
   "next.message.waitingNet": "Goes out when the connection is back",

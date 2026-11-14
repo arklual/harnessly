@@ -37,10 +37,12 @@ import ScreenField from '@/next/features/composer/one-field';
 import { ChatSwitch } from '@/next/features/designly/chat-switch';
 import { DESIGN_CONV, designChats, designKey, type TDesignConv } from '@/next/features/designly/design-conv';
 import { chatStatusOf } from '@/next/features/sidebar/status';
-import { lastLineOf } from '@/next/features/designly/last-line';
+import { lastLineOf, linksOf } from '@/next/features/designly/last-line';
+import { cardKindOf } from '@/next/features/chat/link-card';
 import {
   firstFloat,
   IslandLast,
+  type IIslandCard,
   ISLAND_STATUS,
   SiteChat,
   SiteIsland,
@@ -120,11 +122,20 @@ const runOf = (status: TIslandStatus): ISiteStage['run'] => {
   return 'idle';
 };
 
-/** The last thing the agent said in a chat's feed, as one line. */
-const lastAnswer = (items: readonly FeedItem[] | null): string | null => {
+/** The agent's latest answer in a chat's feed, as markdown. */
+const lastAnswerMd = (items: readonly FeedItem[] | null): string | null => {
   for (let i = (items?.length ?? 0) - 1; i >= 0; i -= 1) {
     const item = items?.[i];
-    if (item?.kind === 'turn' && item.answer) return lastLineOf(item.answer.md);
+    if (item?.kind === 'turn' && item.answer) return item.answer.md;
+  }
+  return null;
+};
+
+/** The board or document the answer links to last, as a card; null when it links to none of ours. */
+const cardOf = (md: string): IIslandCard | null => {
+  for (const link of linksOf(md)) {
+    const kind = cardKindOf(link.href);
+    if (kind) return { kind, ...link };
   }
   return null;
 };
@@ -140,7 +151,8 @@ const ConvLast = ({
   onExpand: () => void;
 }) => {
   const items = useFeedItems(conv, machine);
-  return <IslandLast text={lastAnswer(items)} onExpand={onExpand} />;
+  const md = lastAnswerMd(items);
+  return <IslandLast text={md && lastLineOf(md)} card={md ? cardOf(md) : null} onExpand={onExpand} />;
 };
 
 /** The card of a note with its own microphone: what is dictated lands in the card's field; `onTextChange` keeps the
@@ -1004,6 +1016,9 @@ export const useSiteStage = ({
     },
     anchor: (rect) => {
       selection.current = rect;
+    },
+    fold: () => {
+      if (space && mode === 'float') leaveTo('island');
     },
     bindSection: (el) => {
       sectionEl.current = el;

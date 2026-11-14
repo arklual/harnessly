@@ -30,6 +30,7 @@ import {
 } from '@/next/features/designly/site-drag';
 import { PANE_CHATS, type TPaneChat } from '@/next/features/designly/pane-chat';
 import { ChatTerminalButton } from '@/next/features/terminal/chat-terminal';
+import LinkCard, { type TCardKind } from '@/next/features/chat/link-card';
 import Icon from '@/next/ui/icon';
 import { plural, t } from '@/next/i18n';
 import '@/next/styles/island.css';
@@ -407,13 +408,42 @@ export interface ISiteIslandProps {
 const STATUS_EXIT_MS = 420;
 const BLUR_MS = 140;
 
-/** The agent's last line in the folded chat; a press opens the chat. */
-export const IslandLast = ({ text, onExpand }: { text: string | null; onExpand: () => void }) =>
-  text ? (
-    <button type="button" className="hx-island__last" onClick={onExpand}>
-      {text}
-    </button>
-  ) : null;
+export interface IIslandCard {
+  kind: TCardKind;
+  href: string;
+  text: string;
+}
+
+/**
+ * The agent's last line in the folded chat; a press opens the chat. A board or a document the answer links to comes
+ * under it as a live card (HRN-1452), as in the feed; a line that is only that address is not said twice.
+ */
+export const IslandLast = ({
+  text,
+  card = null,
+  onExpand,
+}: {
+  text: string | null;
+  card?: IIslandCard | null;
+  onExpand: () => void;
+}) => {
+  const line = card && text?.trim() === card.href ? null : text;
+  if (!line && !card) return null;
+  return (
+    <>
+      {line && (
+        <button type="button" className="hx-island__last" onClick={onExpand}>
+          {line}
+        </button>
+      )}
+      {card && (
+        <div className="hx-island__card">
+          <LinkCard kind={card.kind} href={card.href} text={card.text} />
+        </div>
+      )}
+    </>
+  );
+};
 
 export const SiteIsland = (props: ISiteIslandProps) => {
   const { status, min, onMin, mode, holding } = props;

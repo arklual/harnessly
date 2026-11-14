@@ -356,6 +356,8 @@ export interface ISiteStage {
    * rises from the field.
    */
   anchor?: (rect: { x: number; y: number; w: number; h: number } | null) => void;
+  /** A space's view went back to its list (HRN-1452): a chat window open over it folds to its island, never covering it. */
+  fold?: () => void;
   /** The section the stage stands in: the window's place is counted from it. */
   bindSection?: (el: HTMLElement | null) => void;
 }

@@ -424,6 +424,13 @@
 .hx-island__last:hover {
   color: var(--hx-fg-1);
 }
+/* A board or a document the last answer links to (HRN-1452): the feed's link card, under the line. */
+.hx-island__card {
+  padding: 8px 8px 0;
+}
+.hx-island__card .hx-linkcard {
+  max-width: 100%;
+}
 /* The notes' chips (site-notes NoteChips) wherever they stand. */
 .hx-island__chips {
   display: flex;

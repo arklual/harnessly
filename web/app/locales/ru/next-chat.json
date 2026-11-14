@@ -139,6 +139,7 @@
   "next.message.resend": "Отправить ещё раз",
   "next.message.retry": "Повторить",
   "next.message.slow": "Дольше обычного…",
+  "next.message.stalled": "Машина занята — агент ещё запускается. Если не выйдет, сообщение отметится «не отправлено» с кнопкой «Повторить»",
   "next.message.steer": "Отправляется сразу, в ход работы",
   "next.message.waitingMachine": "Ждёт машину, отправится сама",
   "next.message.waitingNet": "Отправится, когда вернётся связь",

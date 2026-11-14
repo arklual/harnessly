@@ -74,6 +74,12 @@ interface IAppStagePageProps extends Omit<IAppMainPageProps, 'machine'> {
 }
 
 /** The app in Sinopia's stage, once the app and its view are known. */
+/** The one layout of the spaces' chat window, whichever space is open. */
+const SPACE_LAYOUT = 'app:spaces';
+
+/** What each space's view has open inside itself, kept past a new mount of the page (a chat put in its address). */
+const openInView = new Map<string, string>();
+
 const AppStagePage = ({
   machine,
   id,
@@ -117,7 +123,8 @@ const AppStagePage = ({
     onOpenDrawer,
     open,
     keep: true,
-    ...(space ? { space: { layoutKey: appStageDesign(id, null) } } : {}),
+    // The boards and the documents share one place for the chat: going from one to the other it stays put (HRN-1452).
+    ...(space ? { space: { layoutKey: SPACE_LAYOUT } } : {}),
     app: {
       address,
       onCreated: (made) => void settled(setConversationApps(machine, made, [id])).catch(() => undefined),
@@ -156,42 +163,54 @@ const AppStagePage = ({
       goTo({ kind: ROUTE.app, id, ...(to ? { object: to } : {}), ...(conv ? { chat: conv } : {}) }),
     [id, conv],
   );
-  const { ask, fill, context, anchor } = stage;
+  const { ask, fill, context, anchor, fold } = stage;
   // What the view has open inside itself (HRN-1452): a board opened in the view never reaches the page's address, and
   // the frame starts anew when the first message makes the chat; the view then reopens it rather than its list.
-  const [inView, setInView] = useState<string | null>(null);
+  const [inView, setInViewState] = useState<string | null>(() => openInView.get(id) ?? null);
+  const setInView = useCallback(
+    (slug: string | null) => {
+      if (slug === null) openInView.delete(id);
+      else openInView.set(id, slug);
+      setInViewState(slug);
+    },
+    [id],
+  );
   const opens = object ?? inView;
   const on = conv !== null && (chatOn?.includes(id) ?? false);
   // The stage's calls are new on each of its renders; the view's bridge is rebuilt when its handlers change, and a view
   // that already shook hands keeps the old bridge's port: so the frame gets handlers that never change (HRN-1391).
-  const live = useRef({ ask, fill, context, anchor, on });
+  const live = useRef({ ask, fill, context, anchor, fold, on });
   useLayoutEffect(() => {
-    live.current = { ask, fill, context, anchor, on };
+    live.current = { ask, fill, context, anchor, fold, on };
   });
   // A space's view says what is open and selected (HRN-1391): the chip of the chat's next message, and the place its
   // window opens beside. A call written on the board puts its words in the field, over the board, for the person.
-  const onPublish = useCallback((data: unknown, frame: DOMRect | null) => {
-    const now = live.current;
-    const ctx = spaceContextOf(data);
-    if (!ctx) {
-      // Back to the list: nothing is open, the chip and the place go.
-      if (spaceCleared(data)) {
-        now.context?.(null);
-        now.anchor?.(null);
-        setInView(null);
+  const onPublish = useCallback(
+    (data: unknown, frame: DOMRect | null) => {
+      const now = live.current;
+      const ctx = spaceContextOf(data);
+      if (!ctx) {
+        // Back to the list: nothing is open, the chip and the place go.
+        if (spaceCleared(data)) {
+          now.context?.(null);
+          now.anchor?.(null);
+          now.fold?.();
+          setInView(null);
+        }
+        return;
       }
-      return;
-    }
-    if (ctx.object !== null) setInView(ctx.object);
-    now.context?.(spaceChatContext(ctx));
-    now.anchor?.(onPage(ctx.rect, frame));
-    if (ctx.call === null) return;
-    // A call in a comment goes to the agent at once and is answered in its thread; one written on the board waits in
-    // the field for the person's send.
-    const message = callMessage(ctx);
-    if (message === null) now.fill?.(ctx.call);
-    else now.ask?.(message);
-  }, []);
+      if (ctx.object !== null) setInView(ctx.object);
+      now.context?.(spaceChatContext(ctx));
+      now.anchor?.(onPage(ctx.rect, frame));
+      if (ctx.call === null) return;
+      // A call in a comment goes to the agent at once and is answered in its thread; one written on the board waits in
+      // the field for the person's send.
+      const message = callMessage(ctx);
+      if (message === null) now.fill?.(ctx.call);
+      else now.ask?.(message);
+    },
+    [setInView],
+  );
   const handlers = useMemo(
     () => ({
       // The view's words go to the chat beside it where the app is on. Elsewhere they wait in the chat's field: the
