@@ -108,6 +108,11 @@ The goal: a page-only change reaches the machines and the hub without a new runt
   the archive against the registry's SHA-256 and `SHA256SUMS`, keeps it in `HUB_DATA_DIR/web-package` and serves
   `/dl/web.json` and `/dl/web.tar.gz` (`internal/hub/webpkg`). Unset the variable to roll back: the routes answer 404.
 
+- a machine takes that page when `RUNTIME_WEB_FROM_HUB=on` (off by default): it checks the archive against the
+  SHA-256 of `/dl/web.json`, refuses a page that calls a route the runtime lacks, keeps it in `<data>/web-hub/<version>`
+  and serves it from its next start (`internal/webrelease/hub.go`, `cmd/runtime/web_from_hub.go`). Turn the variable
+  off and restart to roll back.
+
 Next, each behind a flag that is off by default (machines and hub keep working as now), canaried on a test machine and
 a hub stand first: the
 machine's agent fetches the newest one into the data directory and points `RUNTIME_WEB_DIR` at it (the guard decides);
