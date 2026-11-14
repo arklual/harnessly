@@ -110,18 +110,26 @@ import { PeopleBlock } from '@/next/bindings/asks';
 import { useShellTabs, wantsNewTab } from '@/next/bindings/tabs';
 import { useShellKeys } from '@/next/bindings/shell-keys';
 import { keepScreensOnPhone, TabScopeContext, useTabs, useTopTabs } from '@/next/stores/tabs';
-import { keptScreens, keptScreensMax } from '@/next/features/shell/kept-screens';
+import { deviceKeptScreensMax, keptScreens } from '@/next/features/shell/kept-screens';
 import { keptBudget } from '@/next/features/shell/kept-budget';
 import { usePhone } from '@/next/ui/use-media';
 import Sidebar from '@/next/features/sidebar/sidebar';
 import { useSidebarApps } from '@/next/bindings/use-sidebar-apps';
-import AppMainPage from '@/next/bindings/app-main';
-import ReviewAppPage from '@/next/bindings/review-app';
+import {
+  AppAboutPage,
+  AppDocPage,
+  AppMainPage,
+  AppsListPage,
+  AppsScreen,
+  DesignlySite,
+  DesignlyView,
+  HelpPage,
+  InviteAccept,
+  KitPage,
+  ReviewAppPage,
+  SettingsScreen,
+} from '@/next/bindings/later-pages';
 import { appStageDesign } from '@/next/features/app-main/app-stage';
-import AppAboutPage from '@/next/bindings/app-page';
-import AppDocPage from '@/next/bindings/app-doc';
-import AppsListPage from '@/next/bindings/apps-list';
-import HelpPage from '@/next/bindings/help';
 import { AppConfirmHost } from '@/next/features/app-views/confirm';
 import { AppFilePickHost } from '@/next/features/app-views/file-pick';
 import LegacyScreen, { LEGACY_SCREEN, ManageScreen } from '@/next/legacy/screens';
@@ -138,18 +146,12 @@ import LazyView from '@/next/ui/lazy-view';
 import { usePresentFlag } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
 import { goTo, HOME, parseRoute, ROUTE, routePath, useRoute, type TRoute } from '@/next/routes/routes';
-import AppsScreen from '@/next/bindings/apps';
-import SettingsScreen from '@/next/bindings/settings';
 import { BrandingHost, HomeSlots, useHomeStage } from '@/next/features/app-views/slot-pages';
-import DesignlyView from '@/next/bindings/designly';
-import { DESIGN_KIND } from '@/next/features/designly/designly-home';
+import { DESIGN_KIND } from '@/next/features/designly/design-kind';
 import { useWorkingDesigns } from '@/next/bindings/working-designs';
 import { useDesignBound } from '@/next/bindings/design-conv';
 import { designKey } from '@/next/features/designly/design-conv';
-import DesignlySite from '@/next/bindings/designly-site';
-import KitPage from '@/next/bindings/kit-page';
 import SiteWait from '@/next/features/designly/site-wait';
-import InviteAccept from '@/next/features/designly/access/invite-accept';
 import { useProjectDialog, useProjectSettingsDialog, useResumeDialog } from '@/next/bindings/shell-dialogs';
 import { useAppUpdate } from '@/next/bindings/use-app-update';
 import { useRelease } from '@/next/bindings/use-release';
@@ -265,11 +267,7 @@ const keptScreenOf = (route: TRoute): string | null => {
 };
 const isKeptPath = (path: string) => keptScreenOf(screenOfPath(path)) !== null;
 /** How many screens this device keeps mounted (features/shell/kept-screens). */
-const KEPT_MAX = keptScreensMax(
-  typeof navigator === 'undefined'
-    ? undefined
-    : (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
-);
+const KEPT_MAX = deviceKeptScreensMax();
 // The phone shows no tabs: a screen left for another place waits in a tab of its own, and «Назад» finds it standing.
 keepScreensOnPhone({ keeps: isKeptPath, max: KEPT_MAX + 1 });
 
@@ -524,8 +522,11 @@ const legacyChatId = (search: string): string | null => {
 
 const isConvId = (id: string): id is ConvId => id.startsWith('tab-');
 
-/** How many chats stay mounted after they are left (HRN-1449): enough for going back and forth between a few. */
-const KEPT_CHATS_MAX = 3;
+/**
+ * How many chats stay mounted after they are left (HRN-1449): enough for going back and forth between a few; two on a
+ * device that keeps two screens (a phone, HRN-1471), where every hidden chat's feed weighs on each input.
+ */
+const KEPT_CHATS_MAX = KEPT_MAX <= 2 ? 2 : 3;
 
 interface IKeptChat {
   id: ConvId;

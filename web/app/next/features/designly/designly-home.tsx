@@ -80,8 +80,8 @@ import { plural, t } from '@/next/i18n';
 import { formatAgoFull } from '@/next/i18n/format';
 import '@/next/styles/designly.css';
 
-export const DESIGN_KIND = { site: 'site', slides: 'slides', video: 'video', ds: 'ds' } as const;
-export type TDesignKind = (typeof DESIGN_KIND)[keyof typeof DESIGN_KIND];
+import { DESIGN_KIND, type TDesignKind } from '@/next/features/designly/design-kind';
+export { DESIGN_KIND, type TDesignKind };
 
 const KINDS = [DESIGN_KIND.site, DESIGN_KIND.slides, DESIGN_KIND.video, DESIGN_KIND.ds] as const;
 
