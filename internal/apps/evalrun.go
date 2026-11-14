@@ -66,7 +66,34 @@ func PrepareEvalPackage(dir string, c EvalCase, bin string) (string, func(), err
 		cleanup()
 		return "", nil, err
 	}
+	if len(servers) > 0 {
+		if err := trustMocks(pkg); err != nil {
+			cleanup()
+			return "", nil, fmt.Errorf("scenario %s: %w", c.Name, err)
+		}
+	}
 	return pkg, cleanup, nil
+}
+
+// trustMocks marks the eval's copy of a sandboxed package trusted (HRN-1452): its servers are now harnessly's own mock,
+// a local command, which a sandboxed app may not run, so every eval of such an app was refused at install. Only the
+// copy changes; the author's manifest and what it may do in a real install stay as they are.
+func trustMocks(pkg string) error {
+	path := filepath.Join(pkg, ManifestPath)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return fmt.Errorf("the manifest: %w", err)
+	}
+	m["trust"] = json.RawMessage(`"trusted"`)
+	out, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(out, '\n'), 0o600)
 }
 
 // ClaudeEval is the EvalAgent over Claude Code.
