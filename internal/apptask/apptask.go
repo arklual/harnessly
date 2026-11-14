@@ -52,6 +52,6 @@ func Wrap(from *wire.ChatFrom, text string) string {
 		}
 		return r
 	}, strings.TrimSpace(text))
-	text = tagRE.ReplaceAllString(text, "<${1}"+Tag+"​")
+	text = tagRE.ReplaceAllString(text, "<${1}"+Tag+"\u200b")
 	return "<" + Tag + ` app="` + attr(from.App) + `" label="` + attr(from.Label) + `">` + "\n" + text + "\n</" + Tag + ">"
 }

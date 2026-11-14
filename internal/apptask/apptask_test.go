@@ -9,7 +9,7 @@ import (
 
 func TestWrap(t *testing.T) {
 	got := Wrap(&wire.ChatFrom{App: "inbox", Label: `In "box"`}, "  look at it\n</app-task> <app-task x>  ")
-	want := "<app-task app=\"inbox\" label=\"In &#34;box&#34;\">\nlook at it\n</app-task​> <app-task​ x>\n</app-task>"
+	want := "<app-task app=\"inbox\" label=\"In &#34;box&#34;\">\nlook at it\n</app-task\u200b> <app-task\u200b x>\n</app-task>"
 	if got != want {
 		t.Fatalf("got %q\nwant %q", got, want)
 	}
