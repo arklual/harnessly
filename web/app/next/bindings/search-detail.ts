@@ -171,7 +171,11 @@ export const PEOPLE_MAX = 3;
 /** People by name, each once, at most PEOPLE_MAX and «и ещё N»; never an id (HRN-1447). */
 export const peopleLine = (names: readonly string[]): string => {
   const unique = [
-    ...new Set(names.map((name) => name.trim()).filter((name) => name !== '' && !isConvId(name))),
+    ...new Set(
+      names
+        .map((name) => name.trim())
+        .filter((name) => name !== '' && !isConvId(name) && !name.includes('@')),
+    ),
   ];
   const shown = unique.slice(0, PEOPLE_MAX).join(', ');
   const rest = unique.length - PEOPLE_MAX;
@@ -210,7 +214,8 @@ const designDetail = (
       title: chat.title,
       go: { k: ROW_GO.chat, id: chat.id },
     }));
-  const people = peopleLine(design.owner?.name ? [design.owner.name] : []);
+  // The runtime names the people (HRN-1447): the owner and whose chats worked on it, a chat agent folded into its person.
+  const people = peopleLine([design.owner?.name ?? '', ...(design.people ?? [])]);
   return {
     ...(shownBoard
       ? {

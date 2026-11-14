@@ -828,6 +828,9 @@ export interface DesignArtifact {
   boards: DesignBoard[];
   convs: string[];
   touchedBy?: string[];
+  /** Who worked on it, by name: the owner, then the people of its chats (a delegated chat's is its root's), each once;
+   *  never an address or a chat id (HRN-1447). Absent from an older runtime. */
+  people?: string[];
   owner?: DesignOwner;
   role?: DesignRole;
   /** The app's document type the project is (made of Sinopia's site): its label; absent for Sinopia's own projects. */
@@ -2631,7 +2634,13 @@ const designArtifact: Decoder<DesignArtifact> = object(
     boards: array(designBoard),
     convs: array(convId),
   },
-  { touchedBy: array(convId), owner: designOwner, role: designRole, appKind: designAppKind },
+  {
+    touchedBy: array(convId),
+    people: array(str),
+    owner: designOwner,
+    role: designRole,
+    appKind: designAppKind,
+  },
 );
 const madeTaskRef: Decoder<MadeTaskRef> = object({
   key: id,

@@ -254,6 +254,11 @@ type Conversation struct {
 	Session        string `json:"-"`
 	TranscriptPath string `json:"-"`
 	AgentSessionID string `json:"-"`
+	// Person is the address of the person the conversation was started for (whose page session asked; a delegated
+	// one is its root's person). Server only: the design library names the people who worked on a project by it
+	// (HRN-1447), and no page ever gets another person's address. Empty: the runtime's own person (and every chat
+	// from before it was recorded).
+	Person string `json:"-"`
 }
 
 // TerminalStop is when and why a conversation's terminal was stopped. IdleMs is how long it had stood idle when the

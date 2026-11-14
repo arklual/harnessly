@@ -34,6 +34,8 @@ const design: DesignArtifact = {
   convs: [],
   touchedBy: ['tab-k1yksasiw', 'tab-5sxwrqvwh', 'tab-_Rw62b'],
   owner: { name: 'Роман', me: false },
+  // What the runtime says: the owner and the people of the chats that edited it (HRN-1447).
+  people: ['Роман', 'Сергей', 'Кирилл', 'Анна'],
 };
 
 describe('«Работали» in the preview of a design (HRN-1447)', () => {
@@ -53,7 +55,7 @@ describe('«Работали» in the preview of a design (HRN-1447)', () => {
       subject: { k: SUBJECT.design, design, board: null },
     });
     const people = detail.facts.find((fact) => fact.label === t('next.search.factPeople'));
-    expect(people?.value).toBe('Роман');
+    expect(people?.value).toBe(t('next.search.peopleMore', { names: 'Роман, Сергей, Кирилл', n: 1 }));
     expect(JSON.stringify(detail.facts)).not.toContain('tab-');
     expect(detail.lists.flatMap((list) => list.items.map((item) => item.title))).toEqual(['Шапка сайта']);
   });
@@ -62,6 +64,6 @@ describe('«Работали» in the preview of a design (HRN-1447)', () => {
     expect(peopleLine(['Роман', 'Сергей', 'Роман', 'tab-x1', 'Кирилл', 'Анна', 'Борис'])).toBe(
       t('next.search.peopleMore', { names: 'Роман, Сергей, Кирилл', n: 2 }),
     );
-    expect(peopleLine(['Роман'])).toBe('Роман');
+    expect(peopleLine(['Роман', 'roma@team.test'])).toBe('Роман');
   });
 });
