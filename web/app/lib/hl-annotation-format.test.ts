@@ -5,7 +5,7 @@ describe('a sent space block (HRN-1452)', () => {
   it('reads back as the board and the selection, not «element»', () => {
     const block = [
       '<annotation n="1" kind="space">',
-      'open: board «Plan 07.11.26» https://a.ticksly.ru/b/plan',
+      'open: board «Plan 07.11.26» https://a.example.com/b/plan',
       'slug: plan',
       'selection: Рилсы',
       'rule: человек работает в этом месте.',
