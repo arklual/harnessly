@@ -3,6 +3,8 @@ import { AXIS, type TAxis } from '@/next/ui/use-drag';
 
 const DURATION_MS = 280;
 const EASING = 'cubic-bezier(0.16, 1, 0.3, 1)';
+/** How long the renders keep quiet before the places are taken again. */
+const SETTLE_MS = 400;
 
 /**
  * Rows (or, with `axis: 'x'`, the tabs of a strip) that change place slide there instead of jumping (FLIP). Every element under `root` that carries `data-flip`
@@ -51,11 +53,14 @@ const useFlip = (
         later.current = null;
         if (root.current !== el || !el.isConnected) return;
         // A slide under way is not a place: the rows are taken once it has landed.
-        if (typeof el.getAnimations === 'function' && el.getAnimations({ subtree: true }).length > 0)
+        const rows = [...el.querySelectorAll<HTMLElement>('[data-flip]')];
+        if (rows.some((row) => typeof row.getAnimations === 'function' && row.getAnimations().length > 0))
           later.current = window.setTimeout(settle, DURATION_MS);
         else tops.current = measure();
       };
-      if (later.current === null) later.current = window.setTimeout(settle, 120);
+      // After the renders pause (a key every 100 ms keeps it waiting): one measure for a whole burst of typing.
+      if (later.current !== null) window.clearTimeout(later.current);
+      later.current = window.setTimeout(settle, SETTLE_MS);
       return;
     }
     order.current = ids;
