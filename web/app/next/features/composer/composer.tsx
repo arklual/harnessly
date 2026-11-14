@@ -44,6 +44,7 @@ import type {
 } from '@/next/features/composer/types';
 import useKeyboardInset from '@/next/features/composer/use-keyboard-inset';
 import { RoundButton } from '@/next/ui/button';
+import { useFieldValue } from '@/next/ui/use-field-value';
 import { useFieldEdges, useFitField } from '@/next/ui/use-fit-field';
 import { boxOf, canAnimate, claimEdit, FLIGHT_EASE, FLIGHT_MS, launchFrom } from '@/next/ui/flight';
 import Icon, { type TIconName } from '@/next/ui/icon';
@@ -60,6 +61,7 @@ import { commandsOfChord, isDefault } from '@/next/features/keys/keymap';
 import { keyOverrides, useKeys } from '@/next/features/keys/use-keys';
 import '@/next/styles/ui.css';
 import '@/next/styles/composer.css';
+import { countRender } from '@/next/core/perf-journal';
 
 export type TSendMode = 'queue' | 'now';
 
@@ -201,6 +203,7 @@ export { RecordingTime, RecordingWave };
 const LIFT_MS = 200;
 const LIFT_PX = 10;
 const Composer = (props: IComposerProps) => {
+  countRender('field');
   const { value, onChange, onSubmit, mode, picker, attachments, recording, maxText } = props;
   const rootRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -230,6 +233,8 @@ const Composer = (props: IComposerProps) => {
   useImperativeHandle(props.inputRef, () => fieldRef.current as HTMLTextAreaElement, []);
 
   const narrowField = useNarrowField(fieldRef);
+  // Before the fitting: it measures the text this puts in (HRN-1402).
+  useFieldValue(fieldRef, value);
   useFitField(fieldRef, value);
   useFieldEdges(fieldRef, value);
 
@@ -601,7 +606,6 @@ const Composer = (props: IComposerProps) => {
               className="hx-composer__input"
               rows={1}
               disabled={props.quiet}
-              value={value}
               placeholder={placeholder}
               title={placeholder === fullPlaceholder ? undefined : fullPlaceholder}
               aria-label={t('next.composer.label')}

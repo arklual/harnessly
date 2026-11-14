@@ -116,6 +116,7 @@ import { toast } from '@/next/ui/toast';
 import { useEnterSends } from '@/next/stores/me';
 import { takeBackMessage } from '@/next/bindings/take-back';
 import { useDelayed } from '@/next/ui/skeleton';
+import { countRender } from '@/next/core/perf-journal';
 
 const rowOf = (m: MessageView): QueueRow => ({
   clientId: m.clientId,
@@ -178,6 +179,7 @@ const DockField = ({ draftKey, ...props }: Omit<IComposerProps, 'value'> & { dra
 };
 
 const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProps) => {
+  countRender('dock');
   const enterSends = useEnterSends();
   const record = useConversation(conv);
   const machineView = useMachine(machine);
