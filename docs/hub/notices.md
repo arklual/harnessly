@@ -34,3 +34,9 @@ marks it answered, dismissed or expired as it ends; what a restart left open is 
 call that waited for it is gone with the process). `GET <platform>/notices/stream` tells the page when the slot changed,
 so the page does not poll `/notices` every second and a half while the stream lives; it asks every 30 s as a
 fallback and at the old pace while the stream is down.
+
+## The page
+
+The page (`web/app/next/stores/notices-sync.ts`) asks one path, `<platform>/notifications`, and whoever answers (the hub with the switch on, the runtime otherwise) is the same to it. It loads the state, sends a new notice (`/items`) and a notice taken away (`/read`), saves the switches (`/settings`), and applies the person's stream (`/stream`) from the other devices, skipping its own echo by the device id. localStorage stays a cache for the first paint.
+
+The smart notice's slot has its own stream, `<platform>/notices/stream` (event `slot`): while it is open the page looks at the slot once in 30 seconds instead of every 1.5 seconds; with no stream the calm poll stays as before. The runtime keeps the slot's open questions in the same store under the reserved person `_slot`; a restart ends what a gone call asked. `RUNTIME_STORE_DB` (a `postgres://` address) puts the runtime's store in Postgres, otherwise it is `notices.db` (SQLite) in the data directory.
