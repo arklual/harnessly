@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
-import { dismissAllNotices, dismissNotice, noticesSnapshot, pushNotice, setNoticesPerson, type INotice } from './notices';
+import {
+  dismissAllNotices,
+  dismissNotice,
+  noticesSnapshot,
+  pushNotice,
+  setNoticesPerson,
+  type INotice,
+} from './notices';
 import { startNoticesSync, type INoticesStream } from './notices-sync';
 
 const notice = (key: string): INotice => ({
@@ -27,7 +34,8 @@ const setup = (items: object[] = []) => {
     addEventListener: (t, fn) => void (fns[t] = fn),
     close: () => undefined,
   });
-  const emit = (type: string, body: object, from = 'B') => fns[type]?.({ data: JSON.stringify({ type, from, ...body }) });
+  const emit = (type: string, body: object, from = 'B') =>
+    fns[type]?.({ data: JSON.stringify({ type, from, ...body }) });
   return { sent, fetchImpl, stream, emit };
 };
 
@@ -41,7 +49,13 @@ describe('notices sync (HRN-1421)', () => {
   it('loads what the database holds, and a notice read on another device goes from this one', async () => {
     const n = notice('k1');
     const s = setup([{ key: 'k1', chatId: 'c1', at: 1, doc: n }]);
-    const stop = startNoticesSync({ base: '/n', person: 'p', fetchImpl: s.fetchImpl, stream: s.stream, device: 'A' });
+    const stop = startNoticesSync({
+      base: '/n',
+      person: 'p',
+      fetchImpl: s.fetchImpl,
+      stream: s.stream,
+      device: 'A',
+    });
     await settle();
     expect(noticesSnapshot().map((x) => x.key)).toEqual(['k1']);
     s.emit('read', { keys: ['k1'] });
@@ -52,7 +66,13 @@ describe('notices sync (HRN-1421)', () => {
 
   it('sends a new notice and a read made here; a notice of another device appears', async () => {
     const s = setup();
-    const stop = startNoticesSync({ base: '/n', person: 'p', fetchImpl: s.fetchImpl, stream: s.stream, device: 'A' });
+    const stop = startNoticesSync({
+      base: '/n',
+      person: 'p',
+      fetchImpl: s.fetchImpl,
+      stream: s.stream,
+      device: 'A',
+    });
     await settle();
     pushNotice(notice('k2'));
     await settle();

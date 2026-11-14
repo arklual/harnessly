@@ -22,17 +22,24 @@ const offUntil = new Map<MachineId, number>();
 export const resetIndexSearch = (): void => offUntil.clear();
 
 /** The hits of the index for the words; null when the index is not there (the old path stands). */
-export const searchIndex = async (machine: MachineId, q: string, signal?: AbortSignal): Promise<IIndexHit[] | null> => {
+export const searchIndex = async (
+  machine: MachineId,
+  q: string,
+  signal?: AbortSignal,
+): Promise<IIndexHit[] | null> => {
   if ((offUntil.get(machine) ?? 0) > Date.now()) return null;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
   signal?.addEventListener('abort', () => ctl.abort());
   try {
-    const res = await fetch(runtimePath(platformPath(`/search?q=${encodeURIComponent(q)}&limit=30`), machine), {
-      credentials: 'same-origin',
-      headers: { [DEVICE_HEADER]: deviceId() },
-      signal: ctl.signal,
-    });
+    const res = await fetch(
+      runtimePath(platformPath(`/search?q=${encodeURIComponent(q)}&limit=30`), machine),
+      {
+        credentials: 'same-origin',
+        headers: { [DEVICE_HEADER]: deviceId() },
+        signal: ctl.signal,
+      },
+    );
     if (res.status === 404) {
       offUntil.set(machine, Date.now() + INDEX_OFF_MS);
       return null;

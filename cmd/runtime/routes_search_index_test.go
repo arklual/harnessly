@@ -93,7 +93,14 @@ func TestSearchShowsAPersonOnlyTheirProjects(t *testing.T) {
 		}
 		return ids
 	}
-	if got := ask(""); len(got) != 2 {
+	// The index is built in the background: wait for both projects in it.
+	var got []string
+	for i := 0; i < 50 && len(got) != 2; i++ {
+		if got = ask(""); len(got) != 2 {
+			time.Sleep(100 * time.Millisecond)
+		}
+	}
+	if len(got) != 2 {
 		t.Fatalf("the machine's own person: %v", got)
 	}
 	if got := ask("guest@example.com"); len(got) != 1 || got[0] != open.ID {

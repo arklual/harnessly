@@ -4,20 +4,30 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { reportWebVital, resetWebVitals, useHomeVitals, WEB_VITAL } from './web-vitals';
 
 const sent = () =>
-  vi.mocked(fetch).mock.calls.map(([url, init]) => ({ url: String(url), body: JSON.parse(String(init?.body)) }));
+  vi
+    .mocked(fetch)
+    .mock.calls.map(([url, init]) => ({ url: String(url), body: JSON.parse(String(init?.body)) }));
 
 describe('web vitals', () => {
   beforeEach(() => {
     resetWebVitals();
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })));
-    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0) as unknown as number);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 204 })),
+    );
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0) as unknown as number,
+    );
     vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
   });
   afterEach(() => vi.unstubAllGlobals());
 
   it('posts a name and seconds to the cluster path', () => {
     reportWebVital(WEB_VITAL.lcp, 1.23456);
-    expect(sent()).toEqual([{ url: expect.stringMatching(/\/api\/v2\/web-vitals$/), body: { name: 'lcp', seconds: 1.235 } }]);
+    expect(sent()).toEqual([
+      { url: expect.stringMatching(/\/api\/v2\/web-vitals$/), body: { name: 'lcp', seconds: 1.235 } },
+    ]);
   });
 
   it('sends no time that is not one', () => {

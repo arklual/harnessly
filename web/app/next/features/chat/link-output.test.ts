@@ -19,7 +19,11 @@ const out = (kind: TurnOutput['kind'], ref: string, title = 'x'): TurnOutput => 
 describe('linkOf', () => {
   it('tells every service by the kind and the address', () => {
     const cases: [TurnOutput, string, string][] = [
-      [out('stand', 'https://stand-1.preview.example.com/adminpanel'), LINK.stand, 'stand-1.preview.example.com'],
+      [
+        out('stand', 'https://stand-1.preview.example.com/adminpanel'),
+        LINK.stand,
+        'stand-1.preview.example.com',
+      ],
       [out('stand', 'http://localhost:4400/x'), LINK.server, 'localhost:4400'],
       [
         out('mr', 'https://gitlab.example.com/g/harnessly/-/merge_requests/80', 'harnessly !80'),

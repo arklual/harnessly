@@ -15,7 +15,10 @@ describe('searchIndex', () => {
       { kind: 'design', id: 'a', title: 'Alpha', updatedAt: 5 },
       { kind: 'app', id: 'b', title: 'Beta', updatedAt: 1 },
     ];
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ hits }) }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ hits }) }),
+    );
     const got = await searchIndex(M, 'al');
     expect(got).toHaveLength(2);
     expect(designsOfHits(got ?? []).map((d) => d.id)).toEqual(['a']);

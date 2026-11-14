@@ -204,13 +204,16 @@ export const useSmartSearch = ({
   const mine = sources !== null && sources.machine === machine ? sources : null;
   const words = query.trim();
   // The database index (HRN-1420): designs the library of a machine that is off or slow does not list; null = no index.
-  const [indexed, setIndexed] = useState<{ key: string; designs: ReturnType<typeof designsOfHits> } | null>(null);
+  const [indexed, setIndexed] = useState<{ key: string; designs: ReturnType<typeof designsOfHits> } | null>(
+    null,
+  );
   useEffect(() => {
     if (!open || machine === null || words === '') return;
     const ctl = new AbortController();
     const timer = setTimeout(() => {
       void searchIndex(machine, words, ctl.signal).then((hits) => {
-        if (hits !== null && !ctl.signal.aborted) setIndexed({ key: `${machine}|${words}`, designs: designsOfHits(hits) });
+        if (hits !== null && !ctl.signal.aborted)
+          setIndexed({ key: `${machine}|${words}`, designs: designsOfHits(hits) });
       });
     }, 200);
     return () => {
@@ -308,7 +311,21 @@ export const useSmartSearch = ({
       ...tabs.map((tab) => foundGroup(tab, foundNow[tab.id] ?? [])),
     ].filter((group) => group !== null);
     return all;
-  }, [chats, projects, words, terms, hits, now, mine, appsGroup, found, foundKey, tabs, person, indexedDesigns]);
+  }, [
+    chats,
+    projects,
+    words,
+    terms,
+    hits,
+    now,
+    mine,
+    appsGroup,
+    found,
+    foundKey,
+    tabs,
+    person,
+    indexedDesigns,
+  ]);
 
   const results = useMemo(() => {
     if (groups === null) return null;
