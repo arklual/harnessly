@@ -6,6 +6,7 @@ import { calmPoll } from '@/next/core/net/calm-poll';
 import { platformPath } from '@/next/core/net/machine';
 import { postJson, runtimeJson, RuntimeError } from '@/next/core/net/runtime-json';
 import type { MachineId } from '@/next/protocol/v2';
+import { openSlotStream, SLOT_LIVE_MS } from './slot-stream';
 import { SLOT_ANSWER, type ISlotNotice, type ISlotSource, type TSlotAnswer } from './slot-body';
 
 export const SLOT_POLL_MS = 1500;
@@ -84,11 +85,27 @@ export const useSlotNotices = (machine: MachineId | null): ISlotRead => {
     return changed;
   });
 
-  // Read while the page is visible, slower while the slot stays the same (HRN-1402).
+  // The runtime's stream says the slot moved (HRN-1421); while it is open the page only takes a slow look.
+  const [streaming, setStreaming] = useState(false);
   useEffect(() => {
     if (!machine) return;
-    return calmPoll({ base: SLOT_POLL_MS, max: SLOT_QUIET_MS, look: () => look(machine) });
+    const stop = openSlotStream(
+      machine,
+      () => void look(machine).catch(() => undefined),
+      setStreaming,
+    );
+    return stop;
   }, [machine]);
+
+  // Read while the page is visible, slower while the slot stays the same (HRN-1402); with the stream open, a slow look.
+  useEffect(() => {
+    if (!machine) return;
+    if (streaming) {
+      void look(machine).catch(() => undefined);
+      return calmPoll({ base: SLOT_LIVE_MS, max: SLOT_LIVE_MS, look: () => look(machine) });
+    }
+    return calmPoll({ base: SLOT_POLL_MS, max: SLOT_QUIET_MS, look: () => look(machine) });
+  }, [machine, streaming]);
 
   // The same list until the read or the drops change: the smart notice recomputes its items on a new one.
   const notices = useMemo(
