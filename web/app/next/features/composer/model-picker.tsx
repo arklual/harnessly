@@ -18,6 +18,7 @@ import {
   effortHint,
   effortLabel,
   unavailableNote,
+  modelLine,
   modelName,
   modelOf,
   withModel,
@@ -348,9 +349,7 @@ const ModelPicker = ({
                   </span>
                   <span className="hx-picker__model">
                     <i className="hx-agent" data-agent={agent.vendor ?? value.provider} aria-hidden="true" />
-                    <span className="hx-picker__model-text">
-                      {agent.name} · {modelName(agent, value.model)}
-                    </span>
+                    <span className="hx-picker__model-text">{modelLine(agent, value.model)}</span>
                     <Icon name="chevron-right" size="sm" />
                   </span>
                 </button>
