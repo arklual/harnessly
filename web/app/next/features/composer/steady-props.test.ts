@@ -33,10 +33,34 @@ describe('the props the window’s field draws', () => {
     expect(steady.update({ value: 'b', quotes: [{ id: '1' }, { id: '2' }], onMic: () => undefined })).toBe(true);
   });
 
-  it('keep a ref the screen’s own and an element by identity', () => {
+  it('keep a ref the screen’s own', () => {
     const ref = createRef<HTMLTextAreaElement>();
-    const steady = new SteadyProps({ inputRef: ref, tools: createElement('b') });
+    const steady = new SteadyProps({ inputRef: ref });
     expect(steady.value.inputRef).toBe(ref);
-    expect(steady.update({ inputRef: ref, tools: createElement('b') })).toBe(true);
+  });
+
+  it('take a button the screen draws anew as the same, and call its newest handler', () => {
+    const first = vi.fn();
+    const newest = vi.fn();
+    const button = (label: string, onClick: () => void) => createElement('button', { onClick }, label);
+    const steady = new SteadyProps({ tools: button('Settings', first) });
+    const shown = steady.value.tools;
+    expect(steady.update({ tools: button('Settings', newest) })).toBe(false);
+    expect(steady.value.tools).toBe(shown);
+    (steady.value.tools.props as { onClick: () => void }).onClick();
+    expect(newest).toHaveBeenCalled();
+    expect(first).not.toHaveBeenCalled();
+    expect(steady.update({ tools: button('Deck', newest) })).toBe(true);
+  });
+});
+
+describe('a change of one prop', () => {
+  it('keeps the other parts the same objects', () => {
+    const steady = new SteadyProps({ value: 'a', picker: { model: 'k3', list: [{ id: 1 }] }, quotes: [{ id: 'q' }] });
+    const was = steady.value;
+    expect(steady.update({ value: 'ab', picker: { model: 'k3', list: [{ id: 1 }] }, quotes: [{ id: 'q' }] })).toBe(true);
+    expect(steady.value.value).toBe('ab');
+    expect(steady.value.picker).toBe(was.picker);
+    expect(steady.value.quotes).toBe(was.quotes);
   });
 });

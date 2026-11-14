@@ -1,13 +1,14 @@
 // What a screen hands the window's one field, kept steady (HRN-1362): a screen draws again for its own reasons (a clock
 // of a second, a store's tick), and each time it makes its handlers and its small objects anew. The field should draw
 // only when something it shows has changed. So the functions it gets are stand-ins that never change and call the
-// screen's newest one, and plain objects and arrays are compared by what they hold; a React element, a ref and anything
-// else by identity.
+// screen's newest one; plain objects, arrays and React elements (a button the screen puts on the field) are compared by
+// what they hold; a ref and anything else by identity.
+import { cloneElement, isValidElement, type ReactElement } from 'react';
 
 type TPath = readonly (string | number)[];
 
 /** How deep plain objects and arrays are looked into (a picker's value, a quote's fields). */
-const DEPTH = 3;
+const DEPTH = 6;
 
 const isPlain = (value: unknown): value is Record<string, unknown> => {
   if (typeof value !== 'object' || value === null) return false;
@@ -49,7 +50,8 @@ export class SteadyProps<T extends object> {
     this.latest = props;
     const next = this.steady(props, [], 0) as T;
     if (same(this.shown, next, 0)) return false;
-    this.shown = next;
+    // What did not change stays the same object: the field can skip drawing a part whose props are the same.
+    this.shown = share(this.shown, next, 0) as T;
     return true;
   }
 
@@ -70,6 +72,10 @@ export class SteadyProps<T extends object> {
     if (typeof value === 'function') return this.standIn(path);
     if (depth >= DEPTH) return value;
     if (Array.isArray(value)) return value.map((item, i) => this.steady(item, [...path, i], depth + 1));
+    if (isValidElement(value)) {
+      const element = value as ReactElement<Record<string, unknown>>;
+      return cloneElement(element, this.steady(element.props, [...path, 'props'], depth + 1) as Record<string, unknown>);
+    }
     if (isPlain(value)) {
       const out: Record<string, unknown> = {};
       for (const [key, item] of Object.entries(value)) out[key] = this.steady(item, [...path, key], depth + 1);
@@ -85,9 +91,24 @@ const same = (a: unknown, b: unknown, depth: number): boolean => {
   if (depth >= DEPTH) return false;
   if (Array.isArray(a) && Array.isArray(b))
     return a.length === b.length && a.every((item, i) => same(item, b[i], depth + 1));
+  if (isValidElement(a) && isValidElement(b))
+    return a.type === b.type && a.key === b.key && same(a.props, b.props, depth + 1);
   if (isPlain(a) && isPlain(b)) {
     const keys = Object.keys(b);
     return keys.length === Object.keys(a).length && keys.every((key) => key in a && same(a[key], b[key], depth + 1));
   }
   return false;
+};
+
+/** The next value, made of the old one's parts wherever they are equal. */
+const share = (was: unknown, next: unknown, depth: number): unknown => {
+  if (same(was, next, depth)) return was;
+  if (depth >= DEPTH) return next;
+  if (Array.isArray(was) && Array.isArray(next)) return next.map((item, i) => share(was[i], item, depth + 1));
+  if (isPlain(was) && isPlain(next)) {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(next)) out[key] = share(was[key], item, depth + 1);
+    return out;
+  }
+  return next;
 };

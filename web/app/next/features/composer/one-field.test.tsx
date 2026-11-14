@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { IComposerProps } from '@/next/features/composer/composer';
@@ -94,7 +94,7 @@ describe('the window’s one field', () => {
     expect(pane).not.toBe(mainField());
   });
 
-  it('shows the words the screen keeps, when it keeps them still', () => {
+  it('shows the words the screen keeps, when it keeps them still', async () => {
     const Still = () => (
       <MainFieldArea>
         <ScreenField {...base({ value: 'kept', placeholder: 'chat' })} />
@@ -107,6 +107,7 @@ describe('the window’s one field', () => {
       </>,
     );
     fireEvent.change(mainField(), { target: { value: 'kept!' } });
+    await act(() => Promise.resolve());
     expect(mainField()).toHaveProperty('value', 'kept');
   });
 

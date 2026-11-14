@@ -6,9 +6,9 @@
 // a card in the feed — are their own, as before.
 import {
   createContext,
+  memo,
   useCallback,
   useContext,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -165,28 +165,29 @@ export const OneFieldRoot = () => {
     setSeen({ value, of });
     setEcho(null);
   }
-  // A screen that kept its words as they were (a field it holds still): the field shows them again.
-  useEffect(() => {
-    if (echo !== null) setEcho(null);
-  }, [echo]);
   const onChange = lent?.props.onChange;
   const typed = useCallback(
     (text: string) => {
       setEcho(text);
       onChange?.(text);
+      // A screen that kept its words as they were (a field it holds still) has drawn by now: they are shown again.
+      queueMicrotask(() => setEcho(null));
     },
     [onChange],
   );
   if (typeof document === 'undefined') return null;
   return createPortal(
     <AttachmentSrc.Provider value={lent?.srcOf ?? noSrc}>
-      {lent && <Composer {...lent.props} value={echo ?? value} onChange={typed} />}
+      {lent && <FieldComposer {...lent.props} value={echo ?? value} onChange={typed} />}
     </AttachmentSrc.Provider>,
     theHost(),
   );
 };
 
 const noSrc: TSrcOf = () => null;
+
+/** The window's field draws only when what it shows changed: a screen catching up with a key leaves it be. */
+const FieldComposer = memo(Composer);
 
 /** The main area: a field in it lends the window's one. */
 export const MainField = createContext(false);
