@@ -929,6 +929,12 @@ const SiteView = ({
           setImageOpen({ act: message.act, box: screenBoxOf(frame.getBoundingClientRect(), message.act) });
         return;
       }
+      if (message?.k === 'reload') {
+        // A board on an opaque origin (a slot by path) cannot reload itself past a proxy in front of the platform: the
+        // frame is loaded again from this page, as the reload button does.
+        latestReload.current(false);
+        return;
+      }
       if (message?.k === 'drawn') {
         setDrawnFor(`${src}#${reloadKey}`);
         return;

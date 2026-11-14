@@ -272,6 +272,11 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   const bridge = useFrameBridge({
     frame,
     origin: slot?.origin ?? null,
+    // A page that changed asks to be loaded again: the tab does it from its own origin, as «Обновить» does.
+    onReload: () => {
+      if (live && liveControl.current) liveControl.current.reload();
+      else setReloadKey((n) => n + 1);
+    },
     // A click while annotating puts the next mark and opens its comment; picking goes on.
     onPicked: (picked) => {
       const next = addAnnotation(marks, picked);
