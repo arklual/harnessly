@@ -1487,7 +1487,7 @@ const Shell = ({ owner }: IShellProps) => {
       )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chat && (
         <ChatStage
-          key={stageId}
+          chatKey={stageId}
           leaving={leaving}
           fromHome={arrival.fromHome}
           side={bg.panel}

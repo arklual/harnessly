@@ -2010,3 +2010,12 @@ html:has(.hx-app) body {
 /* The notification centre on the phone: a bottom sheet (ui/sheet.tsx). The title is the largest line, each
    section says how many it holds, a row is a finger tall with its whole name and two lines of what happened, an unread
    row is tinted besides its dot, and the machines' section (a machine about to fail its work) stands first, in red. */
+
+/* The chat's entrance: its feed and composer fade in (they are drawn anew for each chat, chat-stage.tsx), the right
+   column beside them does not — it stays over a change of chat and changes its content in place (background.css). */
+[data-play='1'] .hx-stage[data-phase='chat'] > :not(.hx-side, .hx-side__scrim, .hx-side-below) {
+  animation: hx-in-fade 700ms var(--hx-ease-out) 200ms backwards;
+}
+[data-play='0'] .hx-stage[data-phase='chat'] > :not(.hx-side, .hx-side__scrim, .hx-side-below) {
+  opacity: 0;
+}
