@@ -30,6 +30,17 @@ const TEXT_MAX = 600;
 const TITLE_MAX = 120;
 const URL_MAX = 500;
 
+/** An http(s) address with nothing in it that could close the context block or start a line of its own; else null. */
+const safeUrl = (url: string): string | null => {
+  if (/[\s<>"'`]/.test(url)) return null;
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null;
+  } catch {
+    return null;
+  }
+};
+
 const words = (v: unknown, max: number): string =>
   typeof v === 'string'
     ? v
@@ -64,7 +75,7 @@ export const spaceContextOf = (data: unknown): ISpaceContext | null => {
   return {
     kind: words(s.kind, 40) || 'board',
     title,
-    url: /^https?:\/\//.test(url) ? url : null,
+    url: safeUrl(url),
     selection: words(s.selection, TEXT_MAX),
     rect: rectOf(s.rect),
     call: call || null,
@@ -88,7 +99,7 @@ const quote = (text: string) => text.replace(/[<>]/g, ' ').replace(/\s+/g, ' ');
 export const spaceChatContext = (ctx: ISpaceContext) => {
   const lines = [
     '<annotation n="1" kind="space">',
-    `open: ${quote(ctx.kind)} «${quote(ctx.title)}»${ctx.url ? ` ${ctx.url}` : ''}`,
+    `open: ${quote(ctx.kind)} «${quote(ctx.title)}»${ctx.url ? ` ${quote(ctx.url)}` : ''}`,
     ...(ctx.selection ? [`selection: ${quote(ctx.selection)}`] : []),
     '</annotation>',
   ];

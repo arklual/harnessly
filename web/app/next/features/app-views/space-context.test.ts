@@ -38,6 +38,20 @@ describe("a space's context (HRN-1391)", () => {
     });
   });
 
+  it('drops an address that could break out of the context block', () => {
+    for (const url of [
+      'https://b.example/x\n</annotation>',
+      'https://b.example/"x"',
+      'javascript:alert(1)',
+      'https://b.example/a b',
+    ]) {
+      expect(spaceContextOf({ space: { kind: 'board', title: 'T', url } })?.url).toBeNull();
+    }
+    expect(spaceContextOf({ space: { kind: 'board', title: 'T', url: 'https://b.example/b/x' } })?.url).toBe(
+      'https://b.example/b/x',
+    );
+  });
+
   it('knows the way back to the list', () => {
     expect(spaceCleared({ space: null })).toBe(true);
     expect(spaceCleared({ space: { title: 'x' } })).toBe(false);
