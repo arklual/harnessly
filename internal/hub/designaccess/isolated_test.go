@@ -23,6 +23,9 @@ func TestIsolatedLetsOnlyTheSandboxLoadItsOwnFiles(t *testing.T) {
 		if got := h.Get("Cross-Origin-Resource-Policy"); got != want {
 			t.Errorf("Sec-Fetch-Site %q: Cross-Origin-Resource-Policy = %q, want %q", site, got, want)
 		}
+		if got := h.Get("Referrer-Policy"); got != "strict-origin" {
+			t.Errorf("Referrer-Policy = %q: the board's requests must name the hub's origin (HRN-1400)", got)
+		}
 		if csp := h.Get("Content-Security-Policy"); !strings.Contains(csp, "sandbox") || strings.Contains(csp, "allow-same-origin") {
 			t.Errorf("the sandbox must stay without allow-same-origin, got %q", csp)
 		}

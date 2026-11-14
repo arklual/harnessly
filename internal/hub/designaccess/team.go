@@ -183,6 +183,9 @@ func (i *isolatedWriter) WriteHeader(code int) {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Content-Security-Policy", "sandbox allow-scripts allow-popups allow-forms allow-modals; frame-ancestors 'self'")
 		h.Set("Cross-Origin-Resource-Policy", i.corp)
+		// The board's own requests leave its opaque origin as cross-site ones: the origin in their Referer is how the hub
+		// tells them from another site's (proxy sandboxStoreFile, HRN-1396).
+		h.Set("Referrer-Policy", "strict-origin")
 		if h.Get("Cache-Control") == "" {
 			h.Set("Cache-Control", "private, no-cache")
 		}
