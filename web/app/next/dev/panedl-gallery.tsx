@@ -438,7 +438,7 @@ const PanedlGallery = () => {
               dark={dark}
               single={query.pages === '1'}
               many={query.pages === 'many'}
-          long={query.pages === 'long'}
+              long={query.pages === 'long'}
               loading={query.loading === '1'}
               nav={query.nav === '1'}
               script={pageScriptOf(query.bridge === '1', query.lib === '1')}
