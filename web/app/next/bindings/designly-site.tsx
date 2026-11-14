@@ -2,6 +2,7 @@
 // history, and the page on screen shown in a preview slot. The slot is opened once per load; switching pages inside it
 // only moves the frame to the page's plain address, which skips the ticket round trip and its redirect. Anyone taking
 // the slot meanwhile (another preview, another window) or its cookie nearing its end opens it anew on the next switch.
+import { ReplyMachine } from '@/next/features/composer/reply-field';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import SiteView, {
   type ISiteAccess,
@@ -181,7 +182,7 @@ const SEED_TABS = 6;
 const seedTabs = (boards: readonly { path: string }[]): ISiteTab[] =>
   boards.slice(0, SEED_TABS).map((b) => newTab(b.path));
 
-const DesignlySiteBody = ({
+const DesignlySiteInner = ({
   machine,
   id,
   chat = null,
@@ -1151,6 +1152,13 @@ const DesignlySiteBody = ({
     </>
   );
 };
+
+/** The design with its machine's voice in the fields its cards and its picture editor answer with (HRN-1362). */
+const DesignlySiteBody = (props: IBodyProps) => (
+  <ReplyMachine.Provider value={props.machine}>
+    <DesignlySiteInner {...props} />
+  </ReplyMachine.Provider>
+);
 
 const DesignlySite = (props: IDesignlySiteProps) => <DesignlySiteBody {...props} />;
 
