@@ -12,7 +12,7 @@ import ChatView, { type TChatOpeners } from '@/next/bindings/chat-view';
 import { openFileInChat } from '@/next/bindings/open-file-in-chat';
 import { keepLayout, keptLayout } from '@/next/features/designly/site-layout';
 import { noteLayoutKey } from '@/next/stores/chat-view';
-import type { IDockExtra } from '@/next/bindings/chat-dock';
+import ChatDock, { type IDockExtra } from '@/next/bindings/chat-dock';
 import { outgoingItem, useFeedItems } from '@/next/bindings/feed-items';
 import { useAgentLimits } from '@/next/bindings/use-limits';
 import { limitsOwnerOf } from '@/next/features/limits/model';
@@ -61,7 +61,6 @@ import {
 } from '@/next/features/designly/deck/chat-context';
 import { anchorItems } from '@/next/features/designly/note-anchor';
 import { itemsOf, NO_EDIT } from '@/next/features/designly/element-style';
-import { NoteChips } from '@/next/ui/notes/note-chips';
 import {
   NotePins,
   NotePopover,
@@ -216,15 +215,9 @@ interface INewChatProps {
   onFirst: (text: string, attachments: ReturnType<typeof useUploads>['ready']) => string | null;
 }
 
-/**
- * A design without a chat: the usual field with the model to start on, over a feed that is empty until the first
- * message, which stands there from the moment it is sent (pending → sent) while its chat is being made.
- */
-const NewDesignChat = ({ machine, draftKey, creating, start, extra, onFirst }: INewChatProps) => {
+/** The field of a design without a chat: the usual one with the model to start on; the first message makes the chat. */
+const NewDesignField = ({ machine, draftKey, creating, start, extra, onFirst }: INewChatProps) => {
   const enterSends = useEnterSends();
-  const me = useMe();
-  const connection = useConnection(machine);
-  const machineView = useMachine(machine);
   const draft = useDraft(draftKey);
   const text = draft?.text ?? '';
   const files = useMemo(() => draft?.attachments ?? [], [draft]);
@@ -236,9 +229,6 @@ const NewDesignChat = ({ machine, draftKey, creating, start, extra, onFirst }: I
   const voice = useVoice(machine, text, onChange);
   useTourFill(text, onChange);
   const limits = useAgentLimits(machine, limitsOwnerOf(start.choice));
-  const first = useMessage(creating?.clientId ?? null);
-  const items = useMemo(() => (first ? [outgoingItem(first)] : []), [first]);
-  const [openedAt] = useState(() => Date.now());
   const srcOf = useCallback((item: { id: string }) => uploadSrc(machine, item), [machine]);
 
   const onSubmit = () => {
@@ -260,6 +250,54 @@ const NewDesignChat = ({ machine, draftKey, creating, start, extra, onFirst }: I
 
   return (
     <AttachmentSrc.Provider value={srcOf}>
+      <Composer
+        enterSends={enterSends}
+        value={text}
+        onChange={onChange}
+        onSubmit={onSubmit}
+        mode="new"
+        onStop={done}
+        picker={
+          start.choice && {
+            value: start.choice,
+            agents: start.agents,
+            locked: false,
+            onChange: start.onPick,
+          }
+        }
+        quotes={extra.quotes}
+        onRemoveQuote={extra.onRemoveQuote}
+        noteGroups={extra.notes ? [extra.notes] : undefined}
+        tools={extra.tools}
+        placeholder={extra.placeholder}
+        attachments={uploads.attachments}
+        onFiles={uploads.onFiles}
+        onRemoveAttachment={uploads.onRemove}
+        onRetryAttachment={uploads.onRetry}
+        {...voice}
+        limits={limits}
+        maxText={limitsOf(machine).maxText}
+      />
+    </AttachmentSrc.Provider>
+  );
+};
+
+/**
+ * A design without a chat: the usual field with the model to start on, over a feed that is empty until the first
+ * message, which stands there from the moment it is sent (pending → sent) while its chat is being made.
+ */
+const NewDesignChat = (props: INewChatProps) => {
+  const { machine, creating } = props;
+  const me = useMe();
+  const connection = useConnection(machine);
+  const machineView = useMachine(machine);
+  const first = useMessage(creating?.clientId ?? null);
+  const items = useMemo(() => (first ? [outgoingItem(first)] : []), [first]);
+  const [openedAt] = useState(() => Date.now());
+  const srcOf = useCallback((item: { id: string }) => uploadSrc(machine, item), [machine]);
+
+  return (
+    <AttachmentSrc.Provider value={srcOf}>
       <Feed
         items={items}
         hasOlder={false}
@@ -273,40 +311,30 @@ const NewDesignChat = ({ machine, draftKey, creating, start, extra, onFirst }: I
         onRetryTurn={done}
         onRetryMessage={done}
         onDeleteMessage={done}
-        dock={
-          <Composer
-            enterSends={enterSends}
-            value={text}
-            onChange={onChange}
-            onSubmit={onSubmit}
-            mode="new"
-            onStop={done}
-            picker={
-              start.choice && {
-                value: start.choice,
-                agents: start.agents,
-                locked: false,
-                onChange: start.onPick,
-              }
-            }
-            quotes={extra.quotes}
-            onRemoveQuote={extra.onRemoveQuote}
-            noteGroups={extra.notes ? [extra.notes] : undefined}
-            tools={extra.tools}
-            placeholder={extra.placeholder}
-            attachments={uploads.attachments}
-            onFiles={uploads.onFiles}
-            onRemoveAttachment={uploads.onRemove}
-            onRetryAttachment={uploads.onRetry}
-            {...voice}
-            limits={limits}
-            maxText={limitsOf(machine).maxText}
-          />
-        }
+        dock={<NewDesignField {...props} />}
       />
     </AttachmentSrc.Provider>
   );
 };
+
+/**
+ * The folded chat's field over the site (HRN-1362): the design's chat's own dock while it has one — the queue, «Now»,
+ * stop, the model —, before that the new design chat's field. The same one the open chat shows.
+ */
+const IslandField = ({
+  conv,
+  designDraft,
+  ...rest
+}: Omit<INewChatProps, 'draftKey'> & { conv: ConvId | null; designDraft: DraftKey }) =>
+  conv ? (
+    <div className="hx-dock" data-screen>
+      <ChatDock conv={conv} machine={rest.machine} extra={rest.extra} />
+    </div>
+  ) : (
+    <div className="hx-dock" data-screen>
+      <NewDesignField draftKey={designDraft} {...rest} />
+    </div>
+  );
 
 interface IDesignChatProps extends Omit<INewChatProps, 'draftKey'> {
   picked: TDesignConv;
@@ -477,7 +505,6 @@ export const useSiteStage = ({
   const setText = (value: string) =>
     setDraft(draftKey, { text: value, attachments: draft?.attachments ?? [] });
   useTourFill(text, setText);
-  const voice = useVoice(machine, text, setText);
 
   const [notes, setNotes] = useState<INote[]>([]);
   // The blocks of the page on screen a picture is being drawn into.
@@ -570,16 +597,6 @@ export const useSiteStage = ({
   const editing = noteDraft?.id === undefined ? -1 : notes.findIndex((n) => n.id === noteDraft.id);
   const noteNumber = editing >= 0 ? editing + 1 : notes.length + 1;
 
-  const startVoice = voice.onMic;
-  const onMic =
-    startVoice &&
-    (() => {
-      if (!voice.recording) startVoice();
-      else if (!voice.recording.busy) voice.onFinishRecording();
-    });
-  let placeholder = t('next.site.placeholderIslandPlain');
-  if (notes.length > 0) placeholder = t('next.notes.placeholderWith');
-  else if (bridged) placeholder = t('next.site.placeholderIsland');
   const onPick = () => {
     setMin(false);
     setPicking((on) => !on);
@@ -874,12 +891,18 @@ export const useSiteStage = ({
     ),
     island: (
       <SiteIsland
-        value={text}
-        onChange={setText}
-        onSend={send}
-        canSend={canSend}
-        placeholder={placeholder}
-        sending={creating !== undefined && !convId}
+        field={
+          <IslandField
+            conv={convId}
+            designDraft={designDraft}
+            machine={machine}
+            creating={creating}
+            start={start}
+            extra={extra}
+            onFirst={sendFirst}
+          />
+        }
+        holding={!empty || (draft?.attachments.length ?? 0) > 0}
         status={status}
         last={convId ? <ConvLast conv={convId} machine={machine} onExpand={expand} /> : null}
         onStop={() => convId && void interrupt(machine, convId)}
@@ -889,25 +912,7 @@ export const useSiteStage = ({
         onMin={setMin}
         mode={mode}
         onZone={onZone}
-        recording={voice.recording !== null}
-        onMic={onMic}
-        pick={bridged ? picking : null}
-        onPick={onPick}
         notes={notes.length}
-        extra={
-          // The notes as the field's numbered chips, like their pins: the card of one changes its words, × takes it back.
-          <div className="hx-island__chips">
-            <NoteChips
-              notes={extra.notes?.notes ?? []}
-              onEdit={extra.notes?.onEdit ?? none}
-              onRemove={removeNote}
-              onOpen={(id) => {
-                setMin(false);
-                editNote(id);
-              }}
-            />
-          </div>
-        }
       />
     ),
   };
