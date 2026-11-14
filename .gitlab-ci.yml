@@ -140,7 +140,7 @@ include:
       ignore_non_conventional_commits: true
       stage: promote
       runner_tags: [ticksly-general-k8s]
-      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.37.4
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.48
       image_repository: registry.ticksly.ru/harnessly/harnessly/hub
 
   - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/gitlab-release@1.0.0-rc.40'
