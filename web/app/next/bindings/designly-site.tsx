@@ -53,7 +53,7 @@ import { usePaneChatStage, useSiteOnlyStage, type IStageWithChat } from '@/next/
 import { useTabState, useTabTitle } from '@/next/stores/tabs';
 import { useChatPaneView } from '@/next/stores/pane-state';
 import { modeKindOf, modeStateKey, useDesignMode } from '@/next/features/designly/design-mode';
-import { goTo, ROUTE, routePath, type TAccessFocus } from '@/next/routes/routes';
+import { goTo, ROUTE, routePath, useRoute, type TAccessFocus } from '@/next/routes/routes';
 import KitChip from '@/next/features/designly/kit/kit-chip';
 import { useKitLink } from '@/next/features/designly/kit/use-kit-link';
 import { useLinkRestored } from '@/next/stores/connection';
@@ -301,7 +301,13 @@ const DesignlySiteBody = ({
   const loaded = useRef(false);
   const onSnapshot = useRef(false);
   // The window's tab is named by the page a design is open on; in a pane the chat names it.
-  useTabTitle(routePath({ kind: ROUTE.site, id }), pane ? null : (project?.design.title ?? null));
+  const route = useRoute();
+  /** The design's own address on screen (not in a pane): the page on screen is its `?page=` (HRN-1378). */
+  const own = pane === undefined && route.kind === ROUTE.site && route.id === id ? route : null;
+  useTabTitle(
+    own ? routePath(own) : routePath({ kind: ROUTE.site, id }),
+    pane ? null : (project?.design.title ?? null),
+  );
   const pageSlot = pane ? PANE_PAGE_SLOT : PAGE_SLOT;
   const outsideSlot = pane ? PANE_OUTSIDE_SLOT : OUTSIDE_SLOT;
   // The board's slots are this page's: an app view or a browser tab leasing one would take the board's cookie over.
@@ -712,6 +718,36 @@ const DesignlySiteBody = ({
       x.hist[x.hi] === board ? x : { ...x, hist: [...x.hist.slice(0, x.hi + 1), board], hi: x.hi + 1 },
     );
   });
+  // The address and the page on screen follow each other (HRN-1378): a page switched in the site (a link of a board,
+  // the list, a tab) is pushed as `?page=`, so Back and Forward of the browser and a copied address find it; an address
+  // that moved (Back, Forward, a deep link) turns the tab, a step of its own history when the page is there.
+  const synced = useRef<{ route: string | null; path: string | null } | null>(null);
+  const showPage = useEffectEvent((board: string) => {
+    if (current?.hist[current.hi - 1] === board) updateTab((x) => ({ ...x, hi: x.hi - 1 }));
+    else if (current?.hist[current.hi + 1] === board) updateTab((x) => ({ ...x, hi: x.hi + 1 }));
+    else turnTo(board);
+  });
+  const routePage = own?.page ?? null;
+  useEffect(() => {
+    if (!own) return;
+    const was = synced.current;
+    if (was === null || routePage !== was.route) {
+      synced.current = { route: routePage, path: routePage ?? path };
+      if (routePage !== null && routePage !== path) showPage(routePage);
+      else if (routePage === null && path !== null) {
+        synced.current = { route: path, path };
+        goTo({ ...own, page: path }, { replace: true });
+      }
+      return;
+    }
+    if (path !== null && path !== was.path) {
+      synced.current = { route: path, path };
+      goTo({ ...own, page: path }, { replace: was.path === null });
+    }
+    // `own` is a new object each render; its page and the page on screen are what move this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routePage, path, own !== null]);
+
   useEffect(() => {
     const take = () => {
       const board = takeNoteBoard(id);

@@ -33,6 +33,7 @@ import {
   canRotate,
   deviceGroups,
   deviceOf,
+  DEVICE_GROUP,
   deviceSizeText,
   keptSize,
   overviewBox,
@@ -110,6 +111,17 @@ import { usePhone } from '@/next/ui/use-media';
 import { useHScroll } from '@/next/ui/use-h-scroll';
 import { usePresence, usePresentFlag } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
+import { toast } from '@/next/features/designly/sdk/toast';
+import {
+  FRAME_VIEW,
+  frameView,
+  goTake,
+  hasTake,
+  pageOfLink,
+  readPageGo,
+  type IPageGo,
+  type IPendingTake,
+} from '@/next/features/designly/page-link';
 import ModeButton from '@/next/features/designly/mode-button';
 import '@/next/styles/designly.css';
 import '@/next/styles/vendor-devices.css';
@@ -119,6 +131,8 @@ import '@/next/styles/site-pane.css';
 
 /** A board that loaded but did not say it is drawn (a failed script) leaves the loader after this long, ms (HRN-900). */
 const DRAW_WAIT_MS = 8000;
+/** The phone a link to a phone's page (a narrow `$preview`) shows it in. */
+const LINK_PHONE = 'ip14';
 const POP_MS = 200;
 /** The pill under the page in the pane: a device keeps this much free under it (the pill, its gap and its margin). */
 const DOCK_ROOM = 64;
@@ -632,6 +646,50 @@ const SiteView = ({
     latestPagePath.current = pagePath;
     latestBoardError.current = onBoardError;
   });
+  // A link of the board to another page of the design (page-link.ts, HRN-1378): the site switches its page as its own
+  // list does (the tab's history, so Back steps back), and the link's props and block wait for the new board's script.
+  const pendingTake = useRef<IPendingTake | null>(null);
+  const followLink = (go: IPageGo, post: (message: unknown) => void) => {
+    const path = pageOfLink(go, pages, pagePath);
+    if (path === null) {
+      toast(
+        guest
+          ? t('next.site.linkNotShared')
+          : t('next.site.linkMissing', { page: go.ref.slice(go.ref.lastIndexOf('/') + 1) }),
+        {
+          tone: 'error',
+        },
+      );
+      return;
+    }
+    if (go.tab) {
+      onNewTab(path);
+      return;
+    }
+    if (path === pagePath) {
+      if (hasTake(go)) post(goTake(go));
+      return;
+    }
+    pendingTake.current = { path, props: go.props, hash: go.hash };
+    onNavigate(path);
+  };
+  // The page a link opened tells the frame it asks for: a phone's page is shown in a phone, a wide one leaves the phone.
+  const followFrame = (w: number) => {
+    if (full) return;
+    const view = frameView(w);
+    const onPhone = device.group === DEVICE_GROUP.phones;
+    if (view === FRAME_VIEW.any || (view === FRAME_VIEW.phone) === onPhone) return;
+    setDeviceId(view === FRAME_VIEW.phone ? LINK_PHONE : 'fill');
+    setSize(null);
+    setRot(false);
+    setBrowserId(null);
+  };
+  const latestFollow = useRef(followLink);
+  const latestFrame = useRef(followFrame);
+  useEffect(() => {
+    latestFollow.current = followLink;
+    latestFrame.current = followFrame;
+  });
   /** A button on a picture of the page was pressed: the editor or the generator is open for it. */
   const [imageOpen, setImageOpen] = useState<IImageOpen | null>(null);
   const imagesOn = images !== undefined && guest === undefined;
@@ -806,6 +864,11 @@ const SiteView = ({
           frame.contentWindow?.postMessage(boardErrorAck(boardError), origin);
         return;
       }
+      const go = readPageGo(event.data);
+      if (go) {
+        latestFollow.current(go, (m) => frame.contentWindow?.postMessage(m, origin));
+        return;
+      }
       const message = readBridgeMessage(event.data);
       const now = latestStage.current;
       if (message?.k === 'anchored') {
@@ -849,6 +912,10 @@ const SiteView = ({
         latestStage.current?.onControls?.(message.controls);
         return;
       }
+      if (message?.k === 'frame') {
+        latestFrame.current(message.w);
+        return;
+      }
       if (message?.k === 'tweaks-panel') {
         setTweaksOpen(message.open);
         return;
@@ -880,6 +947,11 @@ const SiteView = ({
         // Its error card may send the error to the chat when there is one; it picks blocks for the stage.
         libFor.current = key;
         toLib();
+        const take = pendingTake.current;
+        if (take && take.path === latestPagePath.current) {
+          pendingTake.current = null;
+          frame.contentWindow?.postMessage(goTake(take), origin);
+        }
         return;
       }
       if (message?.k === 'key') {
