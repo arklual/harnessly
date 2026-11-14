@@ -81,6 +81,13 @@ export const SideChatBody = ({
   // question.
   const nonce = quote?.nonce ?? null;
   const words = quote?.quote ?? '';
+  // Taking the quote empties the store, so the effect runs again at once: the caret's frame outlives that run and is
+  // dropped only by the next quote or when the field goes away.
+  const caretFrame = useRef(0);
+  useEffect(() => {
+    const frame = caretFrame;
+    return () => cancelAnimationFrame(frame.current);
+  }, []);
   useEffect(() => {
     if (nonce === null) return;
     const block = quoteBlock(words);
@@ -88,14 +95,14 @@ export const SideChatBody = ({
     setText(kept === '' ? block : `${kept}\n\n${block}`);
     onQuoted?.(nonce);
     // After the render that puts the words in.
-    const frame = requestAnimationFrame(() => {
+    cancelAnimationFrame(caretFrame.current);
+    caretFrame.current = requestAnimationFrame(() => {
       const el = inputRef.current;
       if (!el) return;
       el.focus();
       el.setSelectionRange(el.value.length, el.value.length);
       el.scrollTop = el.scrollHeight;
     });
-    return () => cancelAnimationFrame(frame);
   }, [nonce, words, setText, read, onQuoted, inputRef]);
 
   useEffect(() => {

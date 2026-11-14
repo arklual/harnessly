@@ -89,6 +89,7 @@ import '@/next/styles/settings.css';
 import '@/next/styles/ext-providers.css';
 import '@/next/styles/ext-models.css';
 import '@/next/styles/settings-changes.css';
+import '@/next/styles/agent-page.css';
 import '@/next/styles/keys.css';
 import '@/next/styles/providers.css';
 import '@/next/styles/provider-card.css';
