@@ -1,7 +1,6 @@
 // The shell's data on the stores: the sidebar's rows and machine card, the header's chat and its actions. The shell
 // components take plain props; this is where the stores become them. Every action is a command that settles with
 // words (outcome.ts), so a row is busy until the machine answers and says why when it does not.
-import { useScreenChatsOf } from '@/next/bindings/use-screen-chats';
 import { useCallback, useMemo, useState } from 'react';
 import { shortModelName } from '@/next/features/composer/agents';
 import { useBeta } from '@/next/stores/beta';
@@ -504,17 +503,11 @@ export function useShellModel(): IShellModel {
   // machine that is off or starting held the whole sidebar until the cluster called it offline (HRN-902).
   const anyList = useConversationList(null);
   const every = useEveryChat();
-  const listed = useMemo(
+  const convs = useMemo(
     () => (unified && here ? anyList && oneListOf(every, here, central) : own),
     [own, anyList, unified, here, every, central],
   );
-  const chatMachines = useMemo(() => [...new Set((listed ?? []).map((c) => c.machineId))].sort(), [listed]);
-  // A screen's own chat (Settings' agent, HRN-1362) is answered in its field: the sidebar leaves it out.
-  const screenChats = useScreenChatsOf(chatMachines);
-  const convs = useMemo(
-    () => listed && (screenChats.size === 0 ? listed : listed.filter((c) => !screenChats.has(c.id))),
-    [listed, screenChats],
-  );
+  const chatMachines = useMemo(() => [...new Set((convs ?? []).map((c) => c.machineId))].sort(), [convs]);
   const moveOn = useMoveEnabledOn(chatMachines);
   const connection = useConnection(here);
   const linkDown = connection?.k === 'stale' || connection?.k === 'offline';

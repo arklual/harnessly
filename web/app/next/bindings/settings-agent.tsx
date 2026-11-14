@@ -1,63 +1,69 @@
-// The agent of the Settings window (HRN-1270): the island at the bottom of the screen. The field is the chat's own
-// (HRN-1362, bindings/screen-composer): what the person writes goes to a chat the window made for it and named to the
-// machine (PUT settings-agent), so its agent changes a setting without a card of consent. Over the field the island
-// shows that chat's last answer and the changes the journal got in that turn; what the agent asks is asked by the field.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import ScreenComposer, { type TScreenChat } from '@/next/bindings/screen-composer';
-import { refusalOf, type ISettingChangesHandle } from '@/next/bindings/settings-changes';
-import { createConversation, renameConversation } from '@/next/commands';
-import { useConversationChannel } from '@/next/core/realtime/hub';
-import { launchModel, type IModelChoice } from '@/next/features/composer/agents';
+// The agent of the Settings window (HRN-1270, HRN-1362, HRN-1381): the window's one field at the bottom of the page and,
+// over it, the answer. A question goes to the window's agent (POST ui-agent): a quick model answers at once, with no chat
+// and no terminal. It may take the window to the place it names (`go`, done at once), or offer a change the person
+// confirms (`confirm`: «Поменять» sets it as the person's own, with the journal's way back), and says a few words.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ISettingChangesHandle } from '@/next/bindings/settings-changes';
+import { useDraftField } from '@/next/bindings/use-draft';
+import { useVoice } from '@/next/bindings/use-voice';
+import DockBar from '@/next/features/composer/dock-bar';
+import ScreenField from '@/next/features/composer/one-field';
 import AgentIsland, {
   ISLAND,
+  type IIslandAction,
   type IIslandChange,
+  type IIslandConfirm,
   type TIslandPhase,
 } from '@/next/features/settings/agent-island';
-import {
-  CHANGE_BY,
-  loadSettingsChats,
-  nameSettingsChat,
-  type ISettingChange,
-} from '@/next/features/settings/changes-api';
-import { isRefused } from '@/next/features/settings/platform-answer';
 import { harnesslyMap } from '@/next/features/settings/agent-map';
+import { putSetting } from '@/next/features/settings/changes-api';
+import { isRefused } from '@/next/features/settings/platform-answer';
+import {
+  askUIAgent,
+  settingPlaces,
+  UI_EVENT,
+  UI_NO_MODEL,
+  type TUIEvent,
+} from '@/next/features/settings/ui-agent-api';
 import { t } from '@/next/i18n';
-import type { Conversation, ConvId, MachineId } from '@/next/protocol/v2';
+import type { MachineId } from '@/next/protocol/v2';
 import { goTo, parseRoute, ROUTE } from '@/next/routes/routes';
-import { useConversation } from '@/next/stores/conversations';
-import { setDraftText, useDraft, type ScreenDraftKey } from '@/next/stores/drafts';
-import { useDefaultCwd } from '@/next/stores/projects';
-import { addScreenChat, noteScreenChats } from '@/next/stores/screen-chats';
+import { clearDraft, setDraftText, type ScreenDraftKey } from '@/next/stores/drafts';
+import { limitsOf } from '@/next/stores/machines';
+import { useEnterSends } from '@/next/stores/me';
 
 /** How long the card over the field takes to leave (styles/settings.css, .hx-isle__reply[data-state]). */
 const CLOSE_MS = 160;
 
-/** The window's field before it has a chat. */
+/** The window's field. */
 const DRAFT: ScreenDraftKey = 'screen:settings';
 
-/** The states of a chat whose agent takes the next message as it is. */
-const ALIVE: ReadonlySet<Conversation['state']['k']> = new Set([
-  'starting',
-  'working',
-  'waiting-question',
-  'waiting-permission',
-  'ready',
-  'idle',
-  'unknown',
-]);
-
-/** The states of a chat that was made and never took a word. */
-const NEVER_RAN: ReadonlySet<Conversation['state']['k']> = new Set(['launch-failed', 'gone', 'stopped']);
-
-/** The turn of a chat the island has nothing to say of: the one there was when the window opened, or the one whose
- *  card the person closed. */
-interface IQuiet {
-  conv: ConvId;
-  turn: string | null;
+/** A change the agent offered: waiting for the person, being made, made, or being taken back. */
+interface IOffer {
+  key: string;
+  value: string;
+  title: string;
+  was: string;
+  now: string;
+  state: 'asked' | 'making' | 'made' | 'undoing';
+  /** The setting's value before the change, as the journal wrote it: the way back. */
+  old: string | null;
 }
 
-/** The first message on its way to a chat that is being made, or why no chat was made. */
-type TStart = { k: 'starting' } | { k: 'failed'; text: string };
+/** One question and what came of it. */
+interface IAnswer {
+  phase: TIslandPhase;
+  text: string;
+  offer: IOffer | null;
+  /** The machine has no model for the window's agent. */
+  noModel: boolean;
+}
+
+const QUIET: IAnswer = { phase: ISLAND.idle, text: '', offer: null, noModel: false };
+
+const go = (path: string) => goTo(parseRoute(path));
+
+const noStop = () => Promise.resolve();
 
 interface ISettingsAgentProps {
   machine: MachineId;
@@ -65,194 +71,234 @@ interface ISettingsAgentProps {
 }
 
 const SettingsAgent = ({ machine, changes }: ISettingsAgentProps) => {
-  const defaultCwd = useDefaultCwd(machine);
-  // The window's chats of this machine, the newest last; null until read.
-  const [chats, setChats] = useState<{ machine: MachineId; list: readonly string[] } | null>(null);
-  const [quiet, setQuiet] = useState<IQuiet | null>(null);
-  const [start, setStart] = useState<TStart | null>(null);
+  const enterSends = useEnterSends();
+  const field = useRef<HTMLTextAreaElement>(null);
+  const { text: typed, setText, read } = useDraftField(DRAFT, field);
+  const {
+    notice: voiceNotice,
+    recording,
+    recognized,
+    caret,
+    onMic,
+    onCancelRecording,
+    onFinishRecording,
+  } = useVoice(machine, typed, setText, read, DRAFT);
+  const [answer, setAnswer] = useState<IAnswer>(QUIET);
   const [closing, setClosing] = useState(false);
+  const asking = useRef<AbortController | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    let live = true;
-    void loadSettingsChats(machine).then((res) => {
-      if (!('ok' in res) || isRefused(res.value)) return;
-      noteScreenChats(machine, res.value);
-      if (live) setChats({ machine, list: res.value });
-    });
-    return () => {
-      live = false;
-    };
-  }, [machine]);
-  useEffect(() => () => clearTimeout(closeTimer.current ?? undefined), []);
-
-  const conv = chats?.machine === machine ? ((chats.list.at(-1) ?? null) as ConvId | null) : null;
-  const record = useConversation(conv);
-  useConversationChannel(conv ? machine : null, conv);
-
-  const journal = changes.journal.k === 'ready' ? changes.journal.changes : null;
-  const alive = conv !== null && record !== undefined && ALIVE.has(record.state.k);
-  const turn = record?.lastTurn ?? null;
-
-  // A chat found when the window opened: its finished turn is not this visit's answer.
-  const known = record !== undefined;
-  const settledTurn = turn !== null && turn.status !== 'live' ? turn.id : null;
-  // Only when the chat's record first comes: later turns are answers.
-  if (conv && known && quiet?.conv !== conv) setQuiet({ conv, turn: settledTurn });
-
-  /** A new chat of the window on the picked agent, named to the machine; the words of why not when it was not made. */
-  const startChat = useCallback(
-    async (choice: IModelChoice | null): Promise<TScreenChat> => {
-      if (choice === null) return { failure: t('next.settings.agentIsle.noAgent') };
-      if (!defaultCwd) return { failure: t('next.newChat.noFolder') };
-      const id = await createConversation(machine, {
-        where: { cwd: defaultCwd },
-        provider: choice.provider,
-        ...(choice.profile ? { profile: choice.profile } : {}),
-        model: choice.model ? launchModel({ ...choice, model: choice.model }) : null,
-      }).conversation;
-      if (id === null) return { failure: t('next.settings.agentIsle.noChat') };
-      // Named before the first word reaches the agent: a chat the machine does not know asks the person's yes.
-      // The window's own chat: answered over its field, so the sidebar never lists it (HRN-1362).
-      addScreenChat(machine, id);
-      const named = await nameSettingsChat(machine, id);
-      const refused = refusalOf(named);
-      if (refused !== null) return { failure: refused };
-      void renameConversation(machine, id, t('next.settings.agentIsle.chatTitle'));
-      return { id };
+  useEffect(
+    () => () => {
+      asking.current?.abort();
+      clearTimeout(closeTimer.current ?? undefined);
     },
-    [defaultCwd, machine],
+    [],
   );
+  // Another machine's window: what was asked of this one is not its answer.
+  const [answerOf, setAnswerOf] = useState(machine);
+  if (answerOf !== machine) {
+    setAnswerOf(machine);
+    setAnswer(QUIET);
+  }
+  useEffect(() => () => asking.current?.abort(), [machine]);
 
-  const showCard = useCallback(() => {
+  const onEvent = useCallback((event: TUIEvent) => {
+    switch (event.type) {
+      case UI_EVENT.go:
+        go(event.place);
+        return;
+      case UI_EVENT.confirm:
+        setAnswer((was) => ({
+          ...was,
+          offer: {
+            key: event.key,
+            value: event.value,
+            title: event.title,
+            was: event.was,
+            now: event.label,
+            state: 'asked',
+            old: null,
+          },
+        }));
+        return;
+      case UI_EVENT.delta:
+        setAnswer((was) => ({ ...was, phase: ISLAND.answering, text: was.text + event.text }));
+        return;
+      case UI_EVENT.done:
+        setAnswer((was) => ({ ...was, phase: ISLAND.done, text: event.text || was.text }));
+        return;
+      case UI_EVENT.error:
+        setAnswer({
+          phase: ISLAND.failed,
+          text:
+            event.code === UI_NO_MODEL
+              ? t('next.settings.agentIsle.noModel')
+              : event.message || t('next.settings.agentIsle.failed'),
+          offer: null,
+          noModel: event.code === UI_NO_MODEL,
+        });
+        return;
+    }
+  }, []);
+
+  const onSubmit = useCallback(() => {
+    const query = read().trim();
+    if (query === '') return;
+    asking.current?.abort();
+    const ask = new AbortController();
+    asking.current = ask;
     clearTimeout(closeTimer.current ?? undefined);
     setClosing(false);
-  }, []);
-  const onStarting = useCallback(() => {
-    showCard();
-    setStart({ k: 'starting' });
-  }, [showCard]);
-  const onFailed = useCallback((text: string) => setStart({ k: 'failed', text }), []);
-  const onStarted = useCallback(
-    (id: ConvId) => {
-      // Its every turn is this visit's.
-      setQuiet({ conv: id, turn: null });
-      setChats((was) => ({ machine, list: [...(was?.machine === machine ? was.list : []), id] }));
-      setStart(null);
-    },
-    [machine],
-  );
+    setAnswer({ ...QUIET, phase: ISLAND.thinking });
+    clearDraft(DRAFT);
+    void askUIAgent(
+      machine,
+      { query, page: window.location.pathname, map: harnesslyMap(), places: settingPlaces() },
+      ask.signal,
+      (event) => {
+        if (asking.current === ask) onEvent(event);
+      },
+    );
+  }, [machine, onEvent, read]);
 
-  const turnId = turn?.id ?? null;
+  const onStop = useCallback(() => {
+    asking.current?.abort();
+    setAnswer((was) => (was.text === '' ? QUIET : { ...was, phase: ISLAND.done }));
+    return Promise.resolve();
+  }, []);
+
   const onDismiss = useCallback(() => {
     setClosing(true);
     closeTimer.current = setTimeout(() => {
-      setStart(null);
-      if (conv) setQuiet({ conv, turn: turnId });
+      setAnswer(QUIET);
       setClosing(false);
     }, CLOSE_MS);
-  }, [conv, turnId]);
+  }, []);
 
-  // The turn the island speaks of: the chat's last one, unless it is the quiet one.
-  const shown = turn !== null && quiet?.conv === conv && quiet.turn !== turn.id ? turn : null;
-  // A card that was leaving when the next turn began stays for that turn.
-  const shownId = shown?.id ?? null;
-  const [cardOf, setCardOf] = useState<string | null>(null);
-  if (shownId !== cardOf) {
-    setCardOf(shownId);
-    if (shownId !== null && closing) setClosing(false);
-  }
-
-  // What the journal got in that turn, an agent's and still the setting's newest (not taken back).
-  const since = shown?.startedAt ?? null;
-  const made = useMemo((): IIslandChange[] => {
-    if (since === null || journal === null) return [];
-    return journal
-      .filter((change: ISettingChange) => change.by === CHANGE_BY.agent && change.at >= since)
-      .flatMap((change) => {
-        const mark = changes.marks[change.key];
-        return mark
-          ? [
-              {
-                id: change.id,
-                title: change.title,
-                was: change.oldLabel,
-                now: change.newLabel,
-                busy: mark.busy,
-                onUndo: mark.onUndo,
-              },
-            ]
-          : [];
+  const { refresh } = changes;
+  const apply = useCallback(
+    (offer: IOffer) => {
+      setAnswer((was) => (was.offer ? { ...was, offer: { ...was.offer, state: 'making' } } : was));
+      void putSetting(machine, offer.key, offer.value).then((res) => {
+        const change = 'ok' in res && !isRefused(res.value) ? res.value : null;
+        setAnswer((was) => {
+          if (was.offer?.key !== offer.key) return was;
+          if (change === null)
+            return {
+              ...was,
+              phase: ISLAND.failed,
+              text: t('next.settings.agentIsle.notChanged'),
+              offer: null,
+            };
+          return { ...was, offer: { ...was.offer, state: 'made', old: change.old } };
+        });
+        if (change !== null) refresh();
       });
-  }, [since, journal, changes.marks]);
-
-  let phase: TIslandPhase = ISLAND.idle;
-  let text = '';
-  if (start?.k === 'failed') {
-    phase = ISLAND.failed;
-    text = start.text;
-  } else if (start?.k === 'starting') {
-    phase = ISLAND.thinking;
-  } else if (shown !== null && shown.status === 'live') {
-    // What the agent asks meanwhile is over the field, as in a chat.
-    phase = record?.state.k === 'working' || record?.state.k === 'starting' ? ISLAND.thinking : ISLAND.idle;
-  } else if (shown !== null && shown.status === 'done') {
-    phase = ISLAND.done;
-    text = shown.snippet;
-  } else if (shown !== null) {
-    phase = ISLAND.failed;
-    text = t('next.settings.agentIsle.failed');
-  } else if (
-    conv !== null &&
-    quiet?.conv === conv &&
-    quiet.turn === null &&
-    record &&
-    NEVER_RAN.has(record.state.k)
-  ) {
-    // The chat this visit made did not start.
-    phase = ISLAND.failed;
-    text = t('next.settings.agentIsle.noChat');
-  }
-
-  const field = alive ? conv : null;
-  const typed = useDraft(field ?? DRAFT)?.text ?? '';
-  const suggestions = useMemo(
-    () =>
-      phase === ISLAND.idle && typed === ''
-        ? [t('next.settings.agentIsle.suggest1'), t('next.settings.agentIsle.suggest2')]
-        : [],
-    [phase, typed],
+    },
+    [machine, refresh],
   );
 
-  // What the agent is told first: its job, and the map of the window with each place's address (HRN-1362).
-  const brief = useMemo(() => `${t('next.settings.agentIsle.brief')}\n\n${harnesslyMap()}`, []);
+  const undo = useCallback(
+    (offer: IOffer, old: string) => {
+      setAnswer((was) => (was.offer ? { ...was, offer: { ...was.offer, state: 'undoing' } } : was));
+      void putSetting(machine, offer.key, old).then((res) => {
+        const ok = 'ok' in res && !isRefused(res.value);
+        setAnswer((was) => {
+          if (was.offer?.key !== offer.key) return was;
+          if (!ok) return { ...was, offer: { ...was.offer, state: 'made' } };
+          return { ...was, text: t('next.settings.agentIsle.undone'), offer: null };
+        });
+        if (ok) refresh();
+      });
+    },
+    [machine, refresh],
+  );
+
+  const offer = answer.offer;
+  // The change waits for the person's word only when the agent has said all it had.
+  const confirm: IIslandConfirm | null =
+    offer && (offer.state === 'asked' || offer.state === 'making') && answer.phase === ISLAND.done
+      ? {
+          title: offer.title,
+          was: offer.was,
+          now: offer.now,
+          busy: offer.state === 'making',
+          onApply: () => apply(offer),
+          onReject: () => setAnswer((was) => ({ ...was, offer: null })),
+        }
+      : null;
+  const old = offer?.old ?? null;
+  const made: IIslandChange[] =
+    offer && old !== null
+      ? [
+          {
+            id: offer.key,
+            title: offer.title,
+            was: offer.was,
+            now: offer.now,
+            busy: offer.state === 'undoing',
+            onUndo: () => undo(offer, old),
+          },
+        ]
+      : [];
+  const action: IIslandAction | null = answer.noModel
+    ? {
+        label: t('next.settings.agentIsle.pickModel'),
+        onClick: () => goTo({ kind: ROUTE.settings, section: 'smart' }),
+      }
+    : null;
+
+  const busy = answer.phase === ISLAND.thinking || answer.phase === ISLAND.answering;
+  const suggestions =
+    answer.phase === ISLAND.idle && typed === ''
+      ? [t('next.settings.agentIsle.suggest1'), t('next.settings.agentIsle.suggest2')]
+      : [];
 
   return (
     <AgentIsland
-      phase={phase}
-      text={text}
+      phase={answer.phase}
+      text={answer.text}
       changes={made}
+      confirm={confirm}
+      action={action}
       closing={closing}
       suggestions={suggestions}
-      onSuggest={(words) => setDraftText(field ?? DRAFT, words)}
+      onSuggest={(words) => setDraftText(DRAFT, words)}
       onDismiss={onDismiss}
-      onOpenChat={conv ? () => goTo({ kind: ROUTE.chat, id: conv }) : undefined}
-      onGo={(path) => goTo(parseRoute(path))}
+      onGo={go}
       field={
-        <ScreenComposer
-          machine={machine}
-          conv={field}
-          draft={DRAFT}
-          placeholder={t('next.settings.agentIsle.placeholder')}
-          brief={brief}
-          start={startChat}
-          onStarting={onStarting}
-          onStarted={onStarted}
-          onFailed={onFailed}
-        />
+        <div className="hx-dock" data-screen>
+          <DockBar notice={voiceNotice} />
+          <ScreenField
+            plain
+            enterSends={enterSends}
+            value={typed}
+            onChange={setText}
+            onSubmit={onSubmit}
+            mode={busy ? 'working' : 'new'}
+            placeholder={t('next.settings.agentIsle.placeholder')}
+            onStop={busy ? onStop : noStop}
+            picker={null}
+            inputRef={field}
+            attachments={[]}
+            onFiles={nothing}
+            onRemoveAttachment={nothing}
+            onRetryAttachment={nothing}
+            recording={recording}
+            recognized={recognized}
+            caret={caret}
+            onMic={onMic}
+            onCancelRecording={onCancelRecording}
+            onFinishRecording={onFinishRecording}
+            maxText={limitsOf(machine).maxText}
+          />
+        </div>
       }
     />
   );
 };
+
+const nothing = () => undefined;
 
 export default SettingsAgent;

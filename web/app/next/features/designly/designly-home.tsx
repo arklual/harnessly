@@ -54,7 +54,7 @@ import {
   toWireVideo,
   type IVideoCreateSettings,
 } from '@/next/features/designly/video/video-create-settings';
-import Composer from '@/next/features/composer/composer';
+import ScreenField from '@/next/features/composer/one-field';
 import type { IModelPickerProps } from '@/next/features/composer/model-picker';
 import type { LimitsView } from '@/next/features/limits/model';
 import { DEFAULT_LIMITS } from '@/next/stores/machines';
@@ -372,7 +372,7 @@ const Hero = ({
       {/* The chat's own field (HRN-1362): files by «+», a drop or a paste, the model, the limits, the voice. */}
       <div className="hx-dock hx-dl__composer" data-screen ref={setBox} data-creating={busy || undefined}>
         <input ref={templatePicker} type="file" accept=".pptx" hidden tabIndex={-1} onChange={pickFiles} />
-        <Composer
+        <ScreenField
           value={brief}
           onChange={onBrief}
           onSubmit={send}

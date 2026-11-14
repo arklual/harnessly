@@ -31,7 +31,7 @@ import { hub, useConversationChannel } from '@/next/core/realtime/hub';
 import Feed from '@/next/features/chat/feed';
 import type { FeedItem } from '@/next/features/chat/types';
 import type { IModelChoice, IPickerAgent } from '@/next/features/composer/agents';
-import Composer from '@/next/features/composer/composer';
+import ScreenField from '@/next/features/composer/one-field';
 import { ChatSwitch } from '@/next/features/designly/chat-switch';
 import { DESIGN_CONV, designChats, designKey, type TDesignConv } from '@/next/features/designly/design-conv';
 import { chatStatusOf } from '@/next/features/sidebar/status';
@@ -250,7 +250,7 @@ const NewDesignField = ({ machine, draftKey, creating, start, extra, onFirst }: 
 
   return (
     <AttachmentSrc.Provider value={srcOf}>
-      <Composer
+      <ScreenField
         enterSends={enterSends}
         value={text}
         onChange={onChange}

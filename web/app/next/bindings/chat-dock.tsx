@@ -51,7 +51,8 @@ import {
 } from '@/next/features/composer/agents';
 import type { IModelPickerProps } from '@/next/features/composer/model-picker';
 import { rememberModes } from '@/next/features/composer/start-choice';
-import Composer, { type IComposerQuote, type TSendMode } from '@/next/features/composer/composer';
+import { type IComposerQuote, type TSendMode } from '@/next/features/composer/composer';
+import ScreenField from '@/next/features/composer/one-field';
 import { formatAnnotation, renumberBlock, withAnnotations } from '@/next/features/designly/annotation';
 import {
   CARRIED_PREFIX,
@@ -585,7 +586,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
         onRetry={(id) => settled(retryMessage(id))}
       />
       {text === '' && <AppStarters lines={starters} onPick={intoField} />}
-      <Composer
+      <ScreenField
         enterSends={enterSends}
         value={text}
         onChange={onChange}

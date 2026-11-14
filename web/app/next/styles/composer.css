@@ -9,6 +9,12 @@
   container: hx-field / inline-size;
 }
 /* The corners the dock's one unit shares: the field and the sheet of layers over it (the question, the bars, the queue). */
+/* The window's one field and a screen's place for it (features/composer/one-field): no box of their own. */
+.hx-onefield,
+.hx-onefield__slot {
+  display: contents;
+}
+
 .hx-dock {
   --hx-dock-r: 28px;
 }
@@ -1146,7 +1152,8 @@ html[data-theme='dark'] .hx-dock,
   border-radius: 0;
   border-top-color: var(--hx-border);
 }
-.hx-dock :is(.hx-ask, .hx-dockbar, .hx-dockstat, .hx-qfold) + .hx-composer {
+.hx-dock :is(.hx-ask, .hx-dockbar, .hx-dockstat, .hx-qfold) + .hx-composer,
+.hx-dock :is(.hx-ask, .hx-dockbar, .hx-dockstat, .hx-qfold) + .hx-onefield__slot .hx-composer {
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
