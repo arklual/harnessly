@@ -155,6 +155,18 @@ func (b *Box) Pump(a Agent, size int64, now time.Time) (*Job, Change) {
 			return nil, ch
 		}
 	}
+	if b.HookConfirms && head.Retyped && !b.transcriptRead() {
+		// Back by its term with no word from the agent, and the transcript that would hold its entry is not read: not
+		// found yet (a new chat's file is written after the hook, and found later) or read behind the file. «No entry»
+		// says nothing then, and the hook may come late on a loaded machine: the box does not type it a second time on
+		// the guess (HRN-1383) — it stalls, the late hook or entry still accepts it, and otherwise the person decides.
+		if b.log != nil {
+			b.log.Warn("unconfirmed message not typed again: the transcript is not read to check it", "conversationId", b.conv,
+				"clientId", head.Message.ClientID, "send", head.Send)
+		}
+		b.stall(&ch, head, now)
+		return nil, ch
+	}
 	msg := typist.Message{Text: head.Message.Text, Images: head.Images, Steer: p.steer, HandOver: p.steer && a.HandOver && !head.Soft,
 		Agent: head.Agent, Leftovers: b.pasted(), Typed: b.typedTexts(head.Message.ClientID)}
 	if a.Screen != nil {
