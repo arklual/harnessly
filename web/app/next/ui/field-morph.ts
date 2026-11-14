@@ -23,11 +23,17 @@ const unmark = (el: HTMLElement | null) => el?.style.removeProperty('view-transi
 
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+/** The transition under way: a route change while it runs goes without one (HRN-1402). */
+let running: ViewTransition | null = null;
+const quiet = () => undefined;
+
 export const installFieldMorph = () => {
   if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function') return;
   setRouteTransition((update) => {
     const from = mainField();
-    if (!from || still()) {
+    // A second transition skips the first («Transition was skipped», unhandled), and each takes a snapshot of the page and
+    // a synchronous render: a route change while one runs just happens.
+    if (!from || still() || running !== null) {
       update();
       return;
     }
@@ -38,6 +44,13 @@ export const installFieldMorph = () => {
       flushSync(update);
       to = mark(mainField());
     });
-    void done.finished.finally(() => unmark(to));
+    running = done;
+    // A transition the browser skipped rejects these: not an error of the page.
+    done.ready.catch(quiet);
+    done.updateCallbackDone.catch(quiet);
+    void done.finished.catch(quiet).finally(() => {
+      unmark(to);
+      if (running === done) running = null;
+    });
   });
 };
