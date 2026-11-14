@@ -115,6 +115,18 @@
   animation: hx-msg-in 520ms var(--hx-ease-out) backwards;
   animation-delay: min(calc(var(--hx-ti, 0) * 140ms + 70ms), 560ms);
 }
+/* HRN-1437: the entrance plays in the last turns only, the ones on screen. A long history animated off screen too
+   (≈175 animations on a 25-turn chat, their layers ~300 ms at CPU ×4 on every switch). Only entrances: what closes
+   (a rewind's editor, a bubble that leaves) keeps its motion. */
+.hx-stage[data-entering]:not([data-leaving])
+  .hx-turnwrap:nth-last-child(n + 6)
+  :is(.hx-msg, .hx-rewindable__acts),
+.hx-stage[data-entering]:not([data-leaving])
+  .hx-turnwrap:nth-last-child(n + 6)
+  > :not(.hx-msg, .hx-rewindable),
+.hx-turnwrap:nth-last-child(n + 6) :is(.hx-work__head, .hx-turnend, .hx-code__line) {
+  animation: none;
+}
 .hx-msg[data-kind='turn'],
 .hx-msg[data-kind='answers'] {
   --hx-mi: 1;
