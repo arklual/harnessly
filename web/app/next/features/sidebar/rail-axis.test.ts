@@ -4,10 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 // The tests run without CSS and jsdom lays nothing out, so the rail's one axis is checked in its rules. The geometry
 // itself (every mark, icon, the bell and the avatar centred ±0.5px) is measured on ?dev=shell&rail=1 (HRN-1440).
-const shell = readFileSync(join(__dirname, '../../styles/shell.css'), 'utf8').replace(
-  /\/\*[\s\S]*?\*\//g,
-  '',
-);
+const css = (name: string): string =>
+  readFileSync(join(__dirname, `../../styles/${name}`), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const shell = css('shell.css');
 
 /** The declarations of the rule whose selector is exactly `selector`. */
 const ruleOf = (selector: string): string => {
@@ -25,10 +24,22 @@ describe('the folded sidebar keeps one axis', () => {
   });
 
   it('drops the nested lists’ indent, so a chat of any depth stands in the same column', () => {
-    const kids = ruleOf(".hx-app[data-side='closed'] :is(.hx-nav__kids, .hx-tree__kids) > div");
-    expect(kids).toMatch(/margin-left:\s*0/);
-    expect(kids).toMatch(/padding-left:\s*0/);
-    expect(kids).toMatch(/border-left-width:\s*0/);
+    // The rail sets the indent on the lists, not on their `> div`: a tag at the end of a selector under [data-side]
+    // restyled every div of the page on each fold (HRN-1439). The lists' own rules read it.
+    expect(ruleOf(".hx-app[data-side='closed'] :is(.hx-nav__kids, .hx-tree__kids)")).toMatch(
+      /--hx-kids-indent:\s*0/,
+    );
+    for (const [file, selector] of [
+      ['sidebar.css', '.hx-nav__kids > div'],
+      ['delegation.css', '.hx-tree__kids > div'],
+    ] as const) {
+      const sheet = css(file);
+      const at = sheet.indexOf(`${selector} {`);
+      expect(at, `${file} ${selector}`).toBeGreaterThanOrEqual(0);
+      const rule = sheet.slice(sheet.indexOf('{', at) + 1, sheet.indexOf('}', at));
+      for (const prop of ['margin-left', 'padding-left', 'border-left'])
+        expect(rule, `${file} ${prop}`).toMatch(new RegExp(`${prop}:[^;]*var\\(--hx-kids-indent`));
+    }
     expect(ruleOf(".hx-app[data-side='closed'] .hx-item[data-launch]")).toMatch(/margin-left:\s*0/);
   });
 
