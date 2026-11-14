@@ -155,7 +155,7 @@ func TestReadOnOneDeviceReachesTheOther(t *testing.T) {
 	}
 	defer get.Body.Close()
 	var st State
-	if err := json.NewDecoder(get.Body).Decode(&st); err != nil {
+	if err = json.NewDecoder(get.Body).Decode(&st); err != nil {
 		t.Fatal(err)
 	}
 	if len(st.Items) != 0 || len(st.Reads) != 1 {

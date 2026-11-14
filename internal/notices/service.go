@@ -201,36 +201,43 @@ func (s *Service) Handler(personOf func(*http.Request) (string, bool)) http.Hand
 		jsonOut(w, http.StatusOK, set)
 	}))
 	mux.HandleFunc("/stream", guard(http.MethodGet, func(w http.ResponseWriter, r *http.Request, person string) {
-		fl, ok := w.(http.Flusher)
-		if !ok {
+		if !s.Stream(w, r, person) {
 			jsonOut(w, http.StatusInternalServerError, map[string]string{"error": "no-stream"})
-			return
-		}
-		events, stop := s.Bus.Subscribe(person)
-		defer stop()
-		h := w.Header()
-		h.Set("Content-Type", "text/event-stream")
-		h.Set("Cache-Control", "no-store")
-		h.Set("X-Accel-Buffering", "no")
-		fmt.Fprint(w, "retry: 3000\nevent: hello\ndata: {}\n\n")
-		fl.Flush()
-		beat := time.NewTicker(20 * time.Second)
-		defer beat.Stop()
-		for {
-			select {
-			case <-r.Context().Done():
-				return
-			case <-beat.C:
-				fmt.Fprint(w, ": beat\n\n")
-				fl.Flush()
-			case e, ok := <-events:
-				if !ok {
-					return
-				}
-				fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e.Type, e.json())
-				fl.Flush()
-			}
 		}
 	}))
 	return mux
+}
+
+// Stream holds the response open as a text/event-stream of the person's events until the request ends; false when the
+// response cannot stream.
+func (s *Service) Stream(w http.ResponseWriter, r *http.Request, person string) bool {
+	fl, ok := w.(http.Flusher)
+	if !ok {
+		return false
+	}
+	events, stop := s.Bus.Subscribe(person)
+	defer stop()
+	h := w.Header()
+	h.Set("Content-Type", "text/event-stream")
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Accel-Buffering", "no")
+	fmt.Fprint(w, "retry: 3000\nevent: hello\ndata: {}\n\n")
+	fl.Flush()
+	beat := time.NewTicker(20 * time.Second)
+	defer beat.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return true
+		case <-beat.C:
+			fmt.Fprint(w, ": beat\n\n")
+			fl.Flush()
+		case e, ok := <-events:
+			if !ok {
+				return true
+			}
+			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e.Type, e.json())
+			fl.Flush()
+		}
+	}
 }
