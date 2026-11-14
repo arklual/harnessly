@@ -46,6 +46,7 @@ var SpaceCascade = []SpaceCascadeStep{
 	{"doc_reads", `slug IN ` + docsOfSpace},
 	{"resource_guest_links", bySpace},
 	{"design_derived", bySpace},
+	{"search_docs", bySpace},
 	{"chat_shares", bySpace},
 	{"resource_access_log", bySpace},
 	{"resource_access_requests", bySpace},

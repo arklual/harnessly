@@ -5246,6 +5246,79 @@
         "migration"
       ]
     },
+    "notice_items": {
+      "columns": [
+        {
+          "name": "person",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "item_key",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "chat",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "item_at",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "doc",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "read_at",
+          "type": "BIGINT"
+        }
+      ],
+      "primaryKey": [
+        "person",
+        "item_key"
+      ],
+      "indexes": [
+        {
+          "name": "notice_items_person_at",
+          "columns": [
+            "person",
+            "item_at"
+          ]
+        }
+      ]
+    },
+    "notice_settings": {
+      "columns": [
+        {
+          "name": "person",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "doc",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "rev",
+          "type": "BIGINT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "person"
+      ]
+    },
     "offline_chats": {
       "columns": [
         {
@@ -6644,6 +6717,64 @@
       ],
       "primaryKey": [
         "version"
+      ]
+    },
+    "search_docs": {
+      "columns": [
+        {
+          "name": "space_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "kind",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "doc_id",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "parent",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "title",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "body",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "norm",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "space_id",
+        "kind",
+        "doc_id"
+      ],
+      "indexes": [
+        {
+          "name": "search_docs_parent",
+          "columns": [
+            "space_id",
+            "parent"
+          ]
+        }
       ]
     },
     "sessions": {

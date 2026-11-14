@@ -6646,6 +6646,64 @@
         "version"
       ]
     },
+    "search_docs": {
+      "columns": [
+        {
+          "name": "space_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "kind",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "doc_id",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "parent",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "title",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "norm",
+          "type": "text",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "bigint",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "space_id",
+        "kind",
+        "doc_id"
+      ],
+      "indexes": [
+        {
+          "name": "search_docs_parent",
+          "columns": [
+            "space_id",
+            "parent"
+          ]
+        }
+      ]
+    },
     "sessions": {
       "columns": [
         {
