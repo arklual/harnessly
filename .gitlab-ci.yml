@@ -895,6 +895,9 @@ release-web:
     - !reference [.hl-web, before_script]
   script:
     - pnpm build
+    # HRN-1448: the page's contract (its calls, this tree's routes): a runtime checks a page released apart against it
+    # before it serves one (internal/webrelease).
+    - node ../tools/web-compat.mjs manifest --out dist/web-release.json --version "$(cd .. && tools/ci/next-runtime-version.sh)"
   artifacts:
     paths: [web/dist/]
     expire_in: 1 day
@@ -982,6 +985,7 @@ web-dist:
     - pnpm config set store-dir "$CI_PROJECT_DIR/.cache/pnpm"
     - pnpm install --frozen-lockfile
     - pnpm build
+    - node ../tools/web-compat.mjs manifest --out dist/web-release.json --version "${CI_COMMIT_TAG#v}" # HRN-1448
   artifacts:
     paths: [web/dist/]
     expire_in: 1 day
