@@ -448,6 +448,28 @@ interface IBox {
   h: number;
 }
 
+/**
+ * Where the window is placed: the section's box inside its padding, which is what the window's left and top count from
+ * (it measured from the outer box went past the section's edge by the padding).
+ */
+const placeBox = (el: HTMLElement | null) => {
+  if (!el) return null;
+  const box = el.getBoundingClientRect();
+  const cs = getComputedStyle(el);
+  const pad = (side: string) => parseFloat(cs.getPropertyValue(`padding-${side}`)) || 0;
+  const left = box.left + el.clientLeft + pad('left');
+  const top = box.top + el.clientTop + pad('top');
+  return {
+    left,
+    top,
+    width: el.clientWidth - pad('left') - pad('right'),
+    height: el.clientHeight - pad('top') - pad('bottom'),
+  };
+};
+
+/** A space's chat window before its first message: the head and the field with a context chip. */
+const QUIET_FLOAT_H = 212;
+
 /** The narrowest chat window beside a selection; less than this and it goes over the selection's edge. */
 const NARROW_FLOAT = 320;
 
@@ -639,6 +661,10 @@ export const useSiteStage = ({
     });
   };
 
+  // A space's window with no message yet is only its head and field, over the space rather than across it; the first
+  // message grows it to its size.
+  const quiet = space !== undefined && convId === null && !creating;
+  const shownFloat = quiet && float ? { ...float, h: Math.min(float.h, QUIET_FLOAT_H) } : float;
   const empty = !text.trim() && notes.length === 0;
   const canSend = !empty && !(creating && !convId);
   // The folded field: to the chat's queue as the usual field does, or the design's first message.
@@ -688,7 +714,7 @@ export const useSiteStage = ({
     if (mode !== 'island') return;
     // A window the person placed stays where they put it; otherwise beside the selection, or over the field.
     if (opened === 'float' && !(chosen && float)) {
-      const box = sectionEl.current?.getBoundingClientRect();
+      const box = placeBox(sectionEl.current);
       const size = { width: box?.width ?? window.innerWidth, height: box?.height ?? window.innerHeight };
       const sel = selection.current;
       setFloat(
@@ -725,7 +751,8 @@ export const useSiteStage = ({
     }
     setChosen(true);
     if (zone === 'left' || zone === 'right') setDock(zone);
-    if (zone === 'float' && drop) setFloat(drop);
+    // A quiet window moved keeps the size it grows to with the first message.
+    if (zone === 'float' && drop) setFloat(quiet && float ? { ...drop, h: float.h } : drop);
     leaveTo(zone === 'left' || zone === 'right' ? 'chat' : zone);
     setMin(false);
   };
@@ -846,7 +873,7 @@ export const useSiteStage = ({
     ),
     swapping: swap.leaving,
     mode,
-    float,
+    float: shownFloat,
     onFloat: setFloat,
     dock,
     width: chatW,
@@ -939,7 +966,7 @@ export const useSiteStage = ({
         <NotesBar notes={notes} shown={mode === 'notes' && status?.k !== ISLAND_STATUS.run} onSend={send} />
       </>
     ),
-    float,
+    float: shownFloat,
     dock,
     chatW,
     context: (ctx) =>
