@@ -73,7 +73,7 @@ newer push cancels the older pipeline (`main-supersede`), so a pipeline must cov
   above; `main-checks` still needs `verify` and `gitleaks` (a skipped `verify` is a green one).
 
 `HL_CI_TESTS` (14.11): `off` keeps every test job out of the pipeline (the release waits only for `verify` and
-`gitleaks`), and `web-build` / `release-linux` with them (they only feed `e2e-smoke`). The tests run before the push on
+`gitleaks`, and `web-build` when the page changed: v0.16.314 was cut on a page that did not compile), and `release-linux` with them (it only feeds `e2e-smoke`). The tests run before the push on
 ticksly-build-1: `tools/ci/local-checks.sh` runs the same checks for the same areas (`--all` for everything, `--e2e` for
 the browser smoke, `--base origin/main` for only what is not pushed yet). `on` brings the jobs back with their own
 rules (`!reference [.hl-job, rules]`: a merge request, the nightly, a direct push; never a tag or the queue's merge).

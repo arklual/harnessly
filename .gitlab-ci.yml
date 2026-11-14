@@ -359,17 +359,15 @@ web-cache:
 # runner takes the oldest pending job and the jobs are created in file order, so it queued behind every check (web-build
 # 3.8 minutes in the queue, median of 15 pipelines).
 # Types and the build of the bundles (`pnpm build` starts with tsc -b, so there is no separate typecheck job).
-# HRN-1448: with the switch HL_CI_TESTS off there is no smoke to feed (the release builds its page itself, release-web).
+# HRN-1448: a check of its own while HL_CI_TESTS is off, for a push that changed the page: main-checks waits for it, or a
+# page that does not compile was released (v0.16.314: TS2304 in the page, main-checks green, the tag cut anyway).
 web-build:
   extends: .hl-web
   stage: verify
-  rules:
-    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
-      when: never
-    - !reference [.hl-job, rules]
   needs: [*hl-area-needs]
   before_script:
-    - !reference [.hl-area, code]
+    # The page changed; or the tests are on and Go changed (release-linux takes this page for the smoke).
+    - '[ "${HL_AREA_WEB:-1}" = 1 ] || { [ "$HL_CI_TESTS" != off ] && [ "${HL_AREA_GO:-1}" = 1 ]; } || { echo "HRN-1448: no page change since ${HL_AREA_BASE:-?}: nothing to build"; exit 0; }'
     - !reference [.hl-web, before_script]
   script:
     - pnpm build
@@ -1064,6 +1062,9 @@ main-checks:
   needs:
     - verify
     - gitleaks
+    # HRN-1448: the page compiles (tsc -b and the bundle); a push without a page change passes it at once.
+    - job: web-build
+      optional: true
     - job: test
       optional: true
     - job: adapter-upgrade
