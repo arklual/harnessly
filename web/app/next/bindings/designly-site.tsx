@@ -42,6 +42,7 @@ import {
   awayIsSilent,
   MACHINE_PATIENCE_MS,
   PROJECT_FROM,
+  createProjectReads,
   PROJECT_READ,
   readProject,
   useStorePush,
@@ -339,15 +340,20 @@ const DesignlySiteInner = ({
     setAway(why);
     setMissing(true);
   });
+  const [projectReads] = useState(createProjectReads);
+  useEffect(() => () => projectReads.stop(), [projectReads]);
   useEffect(() => {
-    const abort = new AbortController();
+    // A poll while the slow machine still answers the last read waits for it (HRN-1405).
+    const signal = projectReads.start(`${machine}|${id}|${attempt}|${String(restored)}`);
+    if (signal === null) return;
+    const abort = { signal };
     // The machine is asked first; when it is slow, has failed or has not got the project, the hub's snapshot opens the
     // design for viewing, and the machine's answer still replaces it when it comes (HRN-1046, HRN-1258). A store with
     // no copy never ends the wait for the machine: the project opens from it without the card (HRN-1308).
     void readProject(
       id,
       {
-        machine: () => fetchLibrary(machine, abort.signal),
+        machine: () => projectReads.machine(() => fetchLibrary(machine, abort.signal)),
         store: () => fetchStoreLibrary(machine, abort.signal),
       },
       (state) => {
@@ -379,7 +385,7 @@ const DesignlySiteInner = ({
       },
       { store: SNAPSHOT_WAIT_MS, machine: MACHINE_PATIENCE_MS },
     );
-    return () => abort.abort();
+    // The reads end with another project, machine or attempt (start) or with the page (stop), not with a poll.
     // onMissing is the host's; a new one each render must not load the library again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [machine, id, attempt, restored, fresh]);
