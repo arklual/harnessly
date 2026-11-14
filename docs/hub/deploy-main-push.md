@@ -98,7 +98,13 @@ The goal: a page-only change reaches the machines and the hub without a new runt
   against "the page is newer than the runtime" (link-meta, apps: 404 in the middle of the page).
   `node tools/web-compat.mjs check <page.json> <runtime.json>` does the same check by hand.
 
-Next, each a change of how the machines get their page: publish the page as its own package `web/<version>`; the
+- every runtime tag publishes its page as the generic package `web/<version>` (`publish-web`,
+  `tools/ci/publish-web.sh`): `web.tar.gz` (a deterministic tar of `web/dist`) and `SHA256SUMS`. The package name is
+  protected (maintainer push), so only the pipeline of a protected tag writes it; a reader checks that every file was
+  written by the pipeline of tag `v<version>` and that the archive matches `SHA256SUMS`, as `publish-linux` does.
+
+Next, each behind a flag that is off by default (machines and hub keep working as now), canaried on a test machine and
+a hub stand first: the
 machine's agent fetches the newest one into the data directory and points `RUNTIME_WEB_DIR` at it (the guard decides);
 the hub serves its own and the machines' page from a directory the same way (`HUB_WEB_DIR`); and a page-only push then
 cuts no runtime tag and no hub image.
