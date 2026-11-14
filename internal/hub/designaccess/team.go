@@ -95,6 +95,11 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 			if !ok || !servedSegment(segs[0]) {
 				return fail("not_found", "Файл не найден")
 			}
+			if isStylesheet(segs) && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+				return serveSheet(isolated(w, r), r, segs, func(w http.ResponseWriter, r *http.Request, segs []string) error {
+					return s.view.Serve(w, r, m.SpaceID, project, head, segs, nil, false)
+				})
+			}
 			return s.view.Serve(isolated(w, r), r, m.SpaceID, project, head, segs, nil, false)
 		}
 		return fail("not_found", "Маршрут не найден")
@@ -183,6 +188,9 @@ func (i *isolatedWriter) WriteHeader(code int) {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Content-Security-Policy", "sandbox allow-scripts allow-popups allow-forms allow-modals; frame-ancestors 'self'")
 		h.Set("Cross-Origin-Resource-Policy", i.corp)
+		// The board's own requests leave its opaque origin as cross-site ones: the origin in their Referer is how the hub
+		// tells them from another site's (proxy sandboxStoreFile, HRN-1396).
+		h.Set("Referrer-Policy", "strict-origin")
 		if h.Get("Cache-Control") == "" {
 			h.Set("Cache-Control", "private, no-cache")
 		}
