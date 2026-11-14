@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// HRN-1447: the preview of a design in ⌘K said «Работали: Роман, tab-k1yksasiw, tab-5sxwrqvwh, …» — the ids of the
+// HRN-1447: the preview of a design in ⌘K said «Работали: Тимур, tab-k1yksasiw, tab-5sxwrqvwh, …» — the ids of the
 // chats that edited it were read as people. People are names only, at most three and «и ещё N»; the chats are listed
 // by their titles.
 import { describe, expect, it } from 'vitest';
@@ -33,9 +33,9 @@ const design: DesignArtifact = {
   boards: [],
   convs: [],
   touchedBy: ['tab-k1yksasiw', 'tab-5sxwrqvwh', 'tab-_Rw62b'],
-  owner: { name: 'Роман', me: false },
+  owner: { name: 'Тимур', me: false },
   // What the runtime says: the owner and the people of the chats that edited it (HRN-1447).
-  people: ['Роман', 'Сергей', 'Кирилл', 'Анна'],
+  people: ['Тимур', 'Глеб', 'Вера', 'Анна'],
 };
 
 describe('«Работали» in the preview of a design (HRN-1447)', () => {
@@ -55,15 +55,15 @@ describe('«Работали» in the preview of a design (HRN-1447)', () => {
       subject: { k: SUBJECT.design, design, board: null },
     });
     const people = detail.facts.find((fact) => fact.label === t('next.search.factPeople'));
-    expect(people?.value).toBe(t('next.search.peopleMore', { names: 'Роман, Сергей, Кирилл', n: 1 }));
+    expect(people?.value).toBe(t('next.search.peopleMore', { names: 'Тимур, Глеб, Вера', n: 1 }));
     expect(JSON.stringify(detail.facts)).not.toContain('tab-');
     expect(detail.lists.flatMap((list) => list.items.map((item) => item.title))).toEqual(['Шапка сайта']);
   });
 
   it('shows three names and «и ещё N», each once, never an id', () => {
-    expect(peopleLine(['Роман', 'Сергей', 'Роман', 'tab-x1', 'Кирилл', 'Анна', 'Борис'])).toBe(
-      t('next.search.peopleMore', { names: 'Роман, Сергей, Кирилл', n: 2 }),
+    expect(peopleLine(['Тимур', 'Глеб', 'Тимур', 'tab-x1', 'Вера', 'Анна', 'Борис'])).toBe(
+      t('next.search.peopleMore', { names: 'Тимур, Глеб, Вера', n: 2 }),
     );
-    expect(peopleLine(['Роман', 'roma@team.test'])).toBe('Роман');
+    expect(peopleLine(['Тимур', 'timur@team.test'])).toBe('Тимур');
   });
 });
