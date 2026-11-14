@@ -406,3 +406,7 @@
   min-width: 0;
   min-height: 0;
 }
+/* The place of a kept browser tab: the pane's body is a block, and the tab takes its whole height, as it did in it. */
+.hx-keptslot--browser {
+  height: 100%;
+}

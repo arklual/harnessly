@@ -171,7 +171,7 @@ export const KeptBrowserSlot = ({ place, tab, onChange, onNewTab }: IKeptBrowser
     if (!slot) return;
     return () => keptFrames.hide(place.id, tab.id, slot);
   }, [slot, place.id, tab.id]);
-  return <div ref={setSlot} className="hx-keptslot" />;
+  return <div ref={setSlot} className="hx-keptslot hx-keptslot--browser" />;
 };
 
 interface IBox {
