@@ -135,13 +135,15 @@ describe('what a turn made', () => {
       </OutputsContext>,
     );
     expect(screen.getByText('ZIP · 2 KB')).toBeTruthy();
+    // One line: the card opens it beside, one icon saves it; no buttons of words.
+    expect(screen.queryByText(/Открыть сбоку|Open beside/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Отчёт/ }));
     expect(onOpen).toHaveBeenCalledWith(zip);
-    fireEvent.click(screen.getByRole('button', { name: /next.delivered.open|Открыть сбоку|Open beside/ }));
-    expect(onOpen).toHaveBeenCalledTimes(2);
-    const save = screen.getByRole('link');
+    const save = screen.getByRole('link', { name: /next.delivered.save|Скачать|Download/ });
     expect(save.getAttribute('href')).toBe('/save?path=/w/out/report.zip');
     expect(save.hasAttribute('download')).toBe(true);
+    fireEvent.click(save);
+    expect(onOpen).toHaveBeenCalledTimes(1);
     // The files the turn only wrote make no card of this kind.
     expect(screen.queryByText('turn.tsx')).toBeNull();
   });

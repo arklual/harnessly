@@ -199,6 +199,8 @@ export interface IFeedProps extends THandlers {
   shown?: TShownKinds;
   /** Where a file the agent handed over is saved from. */
   downloadUrl?: (path: string, output?: TurnOutput) => string;
+  /** Where the browser shows a file the agent handed over in a tab of its own. */
+  viewUrl?: (path: string, output?: TurnOutput) => string;
   /** The chat the chips ask where a merge request opens; without it they ask nothing. */
   /** What stands over the bottom of the feed: questions, queue, composer. */
   dock?: ReactNode;
@@ -874,6 +876,7 @@ const Feed = (props: IFeedProps) => {
       onOpen: (output) => latest.current.onOpenOutput?.(output),
       onOpenFile: (path) => latest.current.onOpenFile?.(path),
       downloadUrl: (path, output) => latest.current.downloadUrl?.(path, output) ?? '',
+      viewUrl: (path, output) => latest.current.viewUrl?.(path, output) ?? '',
       onShareFile: canShare ? (path) => latest.current.onShareFile?.(path) : undefined,
       machine: props.machine,
     }),

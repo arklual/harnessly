@@ -47,7 +47,7 @@ import { hub, useConversationChannel } from '@/next/core/realtime/hub';
 import AppBackground from '@/next/features/app-views/background';
 import type { ConvId, MachineId, TurnOutput } from '@/next/protocol/v2';
 import { useFeedKinds } from '@/next/stores/feed-kinds';
-import { downloadUrl } from '@/next/features/pane/delivered';
+import { downloadUrl, viewUrl } from '@/next/features/pane/delivered';
 import { saveFrom } from '@/next/features/pane/download';
 import { useAutoDownload } from '@/next/features/chat/auto-download';
 import { linkReason, useConnection, useLinkRestored } from '@/next/stores/connection';
@@ -449,6 +449,7 @@ const ChatView = ({
                             onShareFile={(path) => setSharing({ path, open: true })}
                             shown={shown}
                             downloadUrl={(path, output) => downloadUrl(machine, path, output)}
+                            viewUrl={(path, output) => viewUrl(machine, path, output)}
                             machine={machine}
                             onOpenRef={
                               onOpenFile || onOpenRef

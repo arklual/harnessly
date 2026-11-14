@@ -1777,67 +1777,9 @@ html[data-theme='dark'] .hx-ref[data-type='link'] {
   text-decoration: none;
 }
 
-/* A file handed over: the card opens it; under its name, «Открыть сбоку» and «Скачать». */
-.hx-file--delivery {
-  flex-basis: 320px;
-  flex-direction: column;
-  align-items: stretch;
-  padding: 0 0 var(--hx-space-2);
-  gap: 0;
-}
-.hx-file__open {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--hx-space-3);
-  padding: var(--hx-space-2) var(--hx-space-2) var(--hx-space-2) var(--hx-space-3);
-  border: 0;
-  border-radius: var(--hx-radius-md);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.hx-file__open:focus-visible,
-.hx-file__act:focus-visible {
-  outline: 2px solid var(--hx-focus);
-  outline-offset: 1px;
-}
-.hx-file--delivery:has(.hx-file__open:hover) {
-  box-shadow:
-    0 0 0 1px var(--hx-border-strong),
-    var(--hx-shadow-sm);
-}
-/* The actions line up with the name: the icon's width and the gap. */
-.hx-file__acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--hx-space-1);
-  padding-left: calc(var(--hx-space-3) + 36px + var(--hx-space-3) - var(--hx-space-2));
-}
-.hx-file__act {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--hx-space-1);
-  height: 28px;
-  padding: 0 var(--hx-space-2);
-  border: 0;
-  border-radius: var(--hx-radius-sm);
-  background: transparent;
-  color: var(--hx-fg-2);
-  font: inherit;
-  font-size: var(--hx-text-xs);
-  text-decoration: none;
-  cursor: pointer;
-  transition:
-    background 160ms ease,
-    color 160ms ease;
-}
-.hx-file__act:hover {
-  background: var(--hx-bg-hover);
-  color: var(--hx-fg-1);
+/* A file handed over: its download icon is the card's one action, so it stays in sight, not only on hover. */
+.hx-file__save {
+  opacity: 1;
 }
 
 /* The turn's end: «Turn interrupted · reason» with Continue / Retry, or «Stopped by you». */

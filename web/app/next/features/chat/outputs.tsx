@@ -2,14 +2,14 @@
 // a design, a document, a merge request, a stand — not «I created a file». Each card is the thing's name and what it
 // is; a tap opens it in the right pane. Which kinds get a card is the person's choice (Settings → General); the plain
 // files the turn wrote are one of them, off by default.
-import { createContext, useContext, useMemo, type MouseEvent } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 import type { FileOp, OutputKind, TurnItem, TurnOutput } from '@/next/features/chat/types';
 import Icon from '@/next/ui/icon';
 import { t } from '@/next/i18n';
 import DeliveryCard from '@/next/features/chat/delivery-card';
 import { LINK_ICON, linkOf, viewOf, type ILinkOutput } from '@/next/features/chat/link-output';
 import { usePortUp } from '@/next/features/chat/port-up';
-import { isOutsideClick } from '@/next/features/chat/ref-chip';
+import OutputRow from '@/next/features/chat/output-row';
 import { useArtifactMetas } from '@/next/features/artifacts/meta-store';
 import type { IArtifactItem } from '@/next/features/artifacts/model';
 import type { MachineId } from '@/next/protocol/v2';
@@ -41,6 +41,8 @@ export interface IOutputsContext {
   onOpenFile?: (path: string) => void;
   /** Where a file the agent handed over is saved from; without it the card has only its viewer. */
   downloadUrl?: (path: string, output?: TurnOutput) => string;
+  /** Where the browser shows a handed-over file in a tab of its own (⌘/Ctrl-click on its card). */
+  viewUrl?: (path: string, output?: TurnOutput) => string;
   /** «Поделиться» of a document of the turn that is a file of the chat's folder (TCK-3202). */
   onShareFile?: (path: string) => void;
   /** The chat's machine: the cards of links read their live title and state from it; without it they show the turn's. */
@@ -198,42 +200,40 @@ const LinkOutputCard = ({
   const up = usePortUp(machine, link.port);
   const read = link.item ? metas.of(link.item) : null;
   const view = viewOf(link, read?.meta ?? null, read?.look ?? 'none', up);
-  const open = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (isOutsideClick(event) && link.newTab) return;
-    event.preventDefault();
-    onOpen?.(output);
-  };
   return (
-    <div className="hx-file hx-file--row hx-file--link" data-j={index} data-open="true">
-      <a className="hx-file__open" href={link.url} target="_blank" rel="noopener noreferrer" onClick={open}>
-        <span className="hx-file__ico" data-tone="accent">
-          <Icon name={LINK_ICON[link.kind]} />
-        </span>
-        <span className="hx-file__text">
-          <span className="hx-file__name">{view.title ?? output.title}</span>
-          <span className="hx-file__meta" data-pending={view.pending || undefined}>
-            {view.tone && <span className="hx-file__dot" data-tone={view.tone} aria-hidden="true" />}
-            {view.meta}
-          </span>
-        </span>
-      </a>
-      {link.newTab && (
-        <a
-          className="hx-head-btn hx-file__share"
-          href={link.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={t('next.outputs.newTab')}
-          title={t('next.outputs.newTab')}
-        >
-          <Icon name="external-link" size="sm" />
-        </a>
-      )}
-    </div>
+    <OutputRow
+      index={index}
+      icon={LINK_ICON[link.kind]}
+      title={view.title ?? output.title}
+      meta={
+        <>
+          {view.tone && <span className="hx-file__dot" data-tone={view.tone} aria-hidden="true" />}
+          {view.meta}
+        </>
+      }
+      pending={view.pending}
+      href={link.url}
+      newTab={link.newTab}
+      onOpen={() => onOpen?.(output)}
+      end={
+        link.newTab && (
+          <a
+            className="hx-head-btn hx-file__share"
+            href={link.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t('next.outputs.newTab')}
+            title={t('next.outputs.newTab')}
+          >
+            <Icon name="external-link" size="sm" />
+          </a>
+        )
+      }
+    />
   );
 };
 
-/** The files the turn handed to the person: each is its own card, with the way to save it. */
+/** The files the turn handed to the person: each is a card of one line, with the way to save it. */
 export const deliveriesOf = (item: TurnItem, context: IOutputsContext): TurnOutput[] =>
   context.shown.delivery ? (item.turn.outputs ?? []).filter((o) => o.kind === 'delivery') : [];
 
@@ -252,6 +252,7 @@ const Outputs = ({ item }: { item: TurnItem }) => {
           index={index}
           onOpen={context.onOpen}
           downloadUrl={context.downloadUrl}
+          viewUrl={context.viewUrl}
         />
       ))}
       {links.map(({ output, link }, index) => (
