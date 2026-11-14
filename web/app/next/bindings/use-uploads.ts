@@ -11,6 +11,7 @@ import {
   type UploadOutcome,
 } from '@/next/commands/uploads';
 import { formatBytes } from '@/next/ui/transfer';
+import { useTakeMarked } from '@/next/features/image-edit/to-composer';
 import { fitPicture, isHeic, isSqueezable, limitFor, megabytes } from '@/next/commands/photo';
 import type { ComposerAttachment } from '@/next/features/composer/types';
 import type { AttachmentRef, MachineId } from '@/next/protocol/v2';
@@ -282,6 +283,13 @@ export function useUploads(machine: MachineId | null, key: DraftKey, draftFiles:
     for (const row of local) contents.delete(row.id);
     setLocal([]);
   }, [key, local]);
+  // A picture marked in the editor (features/image-edit) comes as a file picked with «+»; one marked from an
+  // attachment of this field takes its place.
+  useTakeMarked(key, {
+    onFiles,
+    onRemove,
+    owns: (id) => draftFiles.some((a) => a.id === id) || local.some((r) => r.id === id),
+  });
 
   const files = useMemo(() => distinctRefs(draftFiles, contentsFor(key)), [draftFiles, key]);
   const attachments: ComposerAttachment[] = [

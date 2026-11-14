@@ -588,7 +588,7 @@ const Composer = (props: IComposerProps) => {
               data-big={(file.progress && file.progress.size >= BIG_UPLOAD_BYTES) || undefined}
               title={file.name}
             >
-              <AttachmentThumb item={file} className="hx-attach__thumb" />
+              <AttachmentThumb item={file} className="hx-attach__thumb" inField />
               <span className="hx-attach__text">
                 <span className="hx-attach__name">{file.name}</span>
                 {file.progress && file.progress.size >= BIG_UPLOAD_BYTES && (
