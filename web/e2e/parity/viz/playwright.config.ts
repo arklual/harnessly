@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: AGPL-3.0-only
 import { defineConfig } from '@playwright/test';
 
 // Pixel parity of @viz against the design board's own bundle. Needs no runtime: a Vite server serves both pages.

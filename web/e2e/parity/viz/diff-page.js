@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: AGPL-3.0-only
 // Injected into a blank page by the spec: decodes two PNGs (data URLs) onto canvases and counts the pixels that differ.
 window.__diff = async (aUrl, bUrl, tolerance, region) => {
   const load = (u) =>

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: AGPL-3.0-only
 // The port: the same scene against @viz, mounted into the same host.
 import '@fontsource-variable/inter';
 import './anx.css';

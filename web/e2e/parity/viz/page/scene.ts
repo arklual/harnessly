@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: AGPL-3.0-only
 // The chart of the parity scenes, built from a viz namespace and a createElement: the same code runs against the
 // reference bundle and against the port, so both get identical props, tooltip and effect card.
 import type { createElement, ReactElement } from 'react';

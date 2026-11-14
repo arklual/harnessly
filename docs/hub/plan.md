@@ -189,7 +189,7 @@ pnpm --dir web build:hub` pass, and the end-to-end check passes in a browser at 
 - `SELFHOST_URL` (default `https://github.com/ly-solutions/harnessly/blob/main/docs/hub/deploy.md`): «Поставить у
   себя».
 - Copy: two ways to use it — cloud (sign up, connect your server with one command, agents run on your machine, logins
-  and keys stay there) and self-hosted (open source, Apache-2.0, one binary or `docker compose`, sign-in by email
+  and keys stay there) and self-hosted (open source, AGPL-3.0, one binary or `docker compose`, sign-in by email
   code, passkey, GitHub, Yandex ID or your OIDC). No legal pages. The access-request form stays as «Для команды:
   напишите нам».
 - `service.yaml` / README: the two variables.

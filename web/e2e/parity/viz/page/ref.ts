@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: AGPL-3.0-only
 // The reference: the design board's own bundle, mounted the way the board mounts it (a React 18 root in .anx-viz).
 import type * as ReactNs from 'react';
 import type { Root } from 'react-dom/client';
