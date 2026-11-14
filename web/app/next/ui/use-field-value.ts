@@ -18,6 +18,13 @@ export const useFieldValue = (fieldRef: RefObject<HTMLTextAreaElement | null>, v
     const field = fieldRef.current;
     if (!field || (shown.current.field === field && shown.current.value === value)) return;
     shown.current = { field, value };
-    if (field.value !== value) field.value = value;
+    if (field.value === value) return;
+    // Writing `value` throws the caret to the end: a text from elsewhere into the field the person is in keeps their
+    // caret where it stood (HRN-1427); one that set its own (a dictation, a pick) sets it after this.
+    const focused = typeof document !== 'undefined' && document.activeElement === field;
+    const { selectionStart: start, selectionEnd: end, selectionDirection: direction } = field;
+    field.value = value;
+    if (focused)
+      field.setSelectionRange(Math.min(start, value.length), Math.min(end, value.length), direction);
   });
 };
