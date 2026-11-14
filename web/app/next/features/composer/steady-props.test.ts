@@ -4,9 +4,15 @@ import { SteadyProps } from '@/next/features/composer/steady-props';
 
 describe('the props the window’s field draws', () => {
   it('do not change when a screen only makes its handlers and small objects anew', () => {
-    const steady = new SteadyProps({ value: 'hi', onChange: () => 1, picker: { model: 'k3', onChange: () => 2 } });
+    const steady = new SteadyProps({
+      value: 'hi',
+      onChange: () => 1,
+      picker: { model: 'k3', onChange: () => 2 },
+    });
     const shown = steady.value;
-    expect(steady.update({ value: 'hi', onChange: () => 1, picker: { model: 'k3', onChange: () => 2 } })).toBe(false);
+    expect(
+      steady.update({ value: 'hi', onChange: () => 1, picker: { model: 'k3', onChange: () => 2 } }),
+    ).toBe(false);
     expect(steady.value).toBe(shown);
   });
 
@@ -30,7 +36,9 @@ describe('the props the window’s field draws', () => {
     });
     expect(steady.update({ value: 'a', quotes: [{ id: '1' }, { id: '2' }] })).toBe(true);
     expect(steady.update({ value: 'b', quotes: [{ id: '1' }, { id: '2' }] })).toBe(true);
-    expect(steady.update({ value: 'b', quotes: [{ id: '1' }, { id: '2' }], onMic: () => undefined })).toBe(true);
+    expect(steady.update({ value: 'b', quotes: [{ id: '1' }, { id: '2' }], onMic: () => undefined })).toBe(
+      true,
+    );
   });
 
   it('keep a ref the screen’s own', () => {
@@ -56,9 +64,15 @@ describe('the props the window’s field draws', () => {
 
 describe('a change of one prop', () => {
   it('keeps the other parts the same objects', () => {
-    const steady = new SteadyProps({ value: 'a', picker: { model: 'k3', list: [{ id: 1 }] }, quotes: [{ id: 'q' }] });
+    const steady = new SteadyProps({
+      value: 'a',
+      picker: { model: 'k3', list: [{ id: 1 }] },
+      quotes: [{ id: 'q' }],
+    });
     const was = steady.value;
-    expect(steady.update({ value: 'ab', picker: { model: 'k3', list: [{ id: 1 }] }, quotes: [{ id: 'q' }] })).toBe(true);
+    expect(
+      steady.update({ value: 'ab', picker: { model: 'k3', list: [{ id: 1 }] }, quotes: [{ id: 'q' }] }),
+    ).toBe(true);
     expect(steady.value.value).toBe('ab');
     expect(steady.value.picker).toBe(was.picker);
     expect(steady.value.quotes).toBe(was.quotes);

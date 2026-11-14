@@ -74,11 +74,15 @@ export class SteadyProps<T extends object> {
     if (Array.isArray(value)) return value.map((item, i) => this.steady(item, [...path, i], depth + 1));
     if (isValidElement(value)) {
       const element = value as ReactElement<Record<string, unknown>>;
-      return cloneElement(element, this.steady(element.props, [...path, 'props'], depth + 1) as Record<string, unknown>);
+      return cloneElement(
+        element,
+        this.steady(element.props, [...path, 'props'], depth + 1) as Record<string, unknown>,
+      );
     }
     if (isPlain(value)) {
       const out: Record<string, unknown> = {};
-      for (const [key, item] of Object.entries(value)) out[key] = this.steady(item, [...path, key], depth + 1);
+      for (const [key, item] of Object.entries(value))
+        out[key] = this.steady(item, [...path, key], depth + 1);
       return out;
     }
     return value;
@@ -95,7 +99,10 @@ const same = (a: unknown, b: unknown, depth: number): boolean => {
     return a.type === b.type && a.key === b.key && same(a.props, b.props, depth + 1);
   if (isPlain(a) && isPlain(b)) {
     const keys = Object.keys(b);
-    return keys.length === Object.keys(a).length && keys.every((key) => key in a && same(a[key], b[key], depth + 1));
+    return (
+      keys.length === Object.keys(a).length &&
+      keys.every((key) => key in a && same(a[key], b[key], depth + 1))
+    );
   }
   return false;
 };

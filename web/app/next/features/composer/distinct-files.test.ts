@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { distinctFiles } from '@/next/features/composer/distinct-files';
 
-const png = (bytes: number[], name = 'image.png') => new File([new Uint8Array(bytes)], name, { type: 'image/png' });
+const png = (bytes: number[], name = 'image.png') =>
+  new File([new Uint8Array(bytes)], name, { type: 'image/png' });
 
 describe('the files of one paste', () => {
   it('keep one picture that the clipboard holds twice', async () => {

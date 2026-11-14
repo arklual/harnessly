@@ -30,7 +30,12 @@ interface ILent {
 }
 
 /** Who holds the field: the screens that lend it, the last mounted on top. */
-const lenders: { token: object; lent: ILent; steady: SteadyProps<IComposerProps>; slot: HTMLElement | null }[] = [];
+const lenders: {
+  token: object;
+  lent: ILent;
+  steady: SteadyProps<IComposerProps>;
+  slot: HTMLElement | null;
+}[] = [];
 const listeners = new Set<() => void>();
 let snapshot: ILent | null = null;
 let host: HTMLDivElement | null = null;
@@ -89,7 +94,8 @@ const glide = (node: HTMLElement, from: DOMRect | null) => {
   const sx = from.width / to.width;
   const sy = from.height / to.height;
   if (Math.abs(dx) < 2 && Math.abs(dy) < 2 && Math.abs(sx - 1) < 0.02 && Math.abs(sy - 1) < 0.02) return;
-  const ease = getComputedStyle(document.documentElement).getPropertyValue('--hx-ease-out').trim() || 'ease-out';
+  const ease =
+    getComputedStyle(document.documentElement).getPropertyValue('--hx-ease-out').trim() || 'ease-out';
   field.animate(
     [
       { transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },

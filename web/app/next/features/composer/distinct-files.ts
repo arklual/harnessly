@@ -4,7 +4,8 @@
 /** The bytes of a file, to tell two of the same size apart. */
 const bytesOf = async (file: File): Promise<Uint8Array> => new Uint8Array(await file.arrayBuffer());
 
-const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, i) => byte === b[i]);
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
+  a.length === b.length && a.every((byte, i) => byte === b[i]);
 
 /** The files with duplicates by content left out, in the order they came. */
 export const distinctFiles = async (files: readonly File[]): Promise<File[]> => {
