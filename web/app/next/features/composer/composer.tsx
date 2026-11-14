@@ -186,6 +186,10 @@ export interface IComposerProps {
   tools?: ReactNode;
   /** The host takes words only (the side chat): no «+», and a file dropped or pasted is not taken. */
   plain?: boolean;
+  /** The host has something to send without words (a picture's marks in its editor). */
+  ready?: boolean;
+  /** What the send button says where it is not a message (a review's «Спросить агента»). */
+  sendLabel?: string;
 }
 
 /** The recording bar's exit, as long as hx-recbar-out in composer.css. */
@@ -348,6 +352,7 @@ const Composer = (props: IComposerProps) => {
   const tooLong = value.length > maxText;
   const failedFile = attachments.some((file) => file.status === 'error');
   const hasContent =
+    props.ready === true ||
     value.trim().length > 0 ||
     (props.quotes?.length ?? 0) > 0 ||
     (props.refs?.length ?? 0) > 0 ||
@@ -729,7 +734,7 @@ const Composer = (props: IComposerProps) => {
               <RoundButton
                 icon="arrow-up"
                 variant="accent"
-                label={working ? t('next.composer.queueTip') : t('next.composer.send')}
+                label={working ? t('next.composer.queueTip') : (props.sendLabel ?? t('next.composer.send'))}
                 keys={['↵']}
                 disabled={!canSend}
                 onClick={() => submit('queue')}
