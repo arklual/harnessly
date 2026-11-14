@@ -79,6 +79,12 @@ the browser smoke, `--base origin/main` for only what is not pushed yet). `on` b
 rules (`!reference [.hl-job, rules]`: a merge request, the nightly, a direct push; never a tag or the queue's merge).
 `hub-journey` (×4, 9.5 min each, 57 of 88 runs failed, allow_failure) is no longer automatic on a push: nightly, and a
 button on main and on a merge request.
+The nightly schedule runs every test whatever `HL_CI_TESTS` says (it holds no release); a red night sends one line to
+the team's alert chat (`nightly-alert`, alerter), a green one closes it (`nightly-ok`).
+
+`publish-linux` of a runtime tag runs on the cluster runner, not the release runner: the release runner takes one job
+at a time, and the tag's publish waited behind the next main pipeline's `release-web` + `release-build` (4.7 min for
+0.4 min of work). It still takes only the binaries `release-build` made on the release runner, checked as before.
 
 ## When main is red
 

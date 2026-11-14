@@ -90,6 +90,7 @@ variables:
   # (tools/ci/unreleased-commits.sh, main-supersede, runtime-tag). A project variable of the same name overrides it.
   HL_RELEASE_EVERY: '10'
   # 14.11 (Сергей): the test jobs are off in CI for the release; they run on ticksly-build-1. 'on' brings them back.
+  # HRN-1448: the nightly schedule runs them all the same (it holds no release); a red night alerts (nightly-alert).
   HL_CI_TESTS: 'off'
 
 include:
@@ -363,7 +364,7 @@ web-build:
   extends: .hl-web
   stage: verify
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     - !reference [.hl-job, rules]
   needs: [*hl-area-needs]
@@ -385,7 +386,7 @@ release-linux:
   extends: .hl-go
   stage: verify
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     - !reference [.hl-job, rules]
   needs: [web-build, *hl-area-needs]
@@ -401,7 +402,7 @@ release-linux:
 # what the runtime and the test fixtures call. A failure blocks the merge like any other check.
 e2e-smoke:
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     - !reference [.hl-job, rules]
   extends: .hl-job
@@ -472,7 +473,7 @@ build-cross:
 # unzip: the design import tests unpack real archives with it (they skip without it).
 test:
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     - !reference [.hl-job, rules]
   extends: .hl-go
@@ -499,7 +500,7 @@ test:
 # (build N) to the tree under test (N+1), neither edited in between. Heavy (builds the hub twice), so one job.
 adapter-upgrade:
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     - !reference [.hl-job, rules]
   extends: .hl-go
@@ -519,7 +520,7 @@ acceptance-pack:
   extends: .hl-go
   stage: verify
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
     - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
@@ -538,7 +539,7 @@ acceptance-pack:
 # MinIO release 2025.5.24 on docker.io (minio/minio itself is no longer published there).
 minio-test:
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     - !reference [.hl-job, rules]
   extends: .hl-go
@@ -592,7 +593,7 @@ hub-db:
     HUB_TEST_PGBOUNCER_URL: postgres://postgres:hubtest@localhost:6433/hub?sslmode=disable
     FF_NETWORK_PER_BUILD: "0"
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes: [internal/hub/store/**/*, internal/hub/config/**/*, internal/filestore/**/*, cmd/hub/**/*, .gitlab-ci.yml, go.mod]
@@ -623,7 +624,7 @@ vault-compat:
     VAULTKV_TEST_ROOT_TOKEN: dev-root
     SKIP_SETCAP: "true"
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes: [internal/secrets/**/*, cmd/runtime/safe_backend.go, .gitlab-ci.yml]
@@ -636,7 +637,7 @@ vault-compat:
 # The same linter and version as the public GitHub CI (.github/workflows/lint.yml), so its main stays green.
 golangci:
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     - !reference [.hl-job, rules]
   extends: .hl-go
@@ -691,7 +692,7 @@ render-doctor:
   stage: verify
   cache: [*hl-go-mod]
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     # HRN-912: on a merge request for the kit itself (the pins, the image, the installer): 11 minutes of apt, Chromium
     # and a cold build. A change of the drawing code (internal/design, internal/hlcli) is the unit tests' on the merge
@@ -722,7 +723,7 @@ render-doctor:
 # up to 1.7 minutes in the queue for 25 s of node.
 web-lint:
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     - !reference [.hl-job, rules]
   extends: .hl-web
@@ -741,7 +742,7 @@ web-lint:
 # its 11.7) and four installs of a minute each.
 web-test:
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     - !reference [.hl-job, rules]
   extends: .hl-web
@@ -759,7 +760,7 @@ web-bench:
   stage: verify
   allow_failure: true
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
   script:
@@ -782,7 +783,7 @@ hub-journey:
   # each (median, 88 runs of 20 main pipelines to 14.11) on the runner the blocking checks queue for, and 57 of the 88
   # failed: a job that cannot fail a release only kept the checks waiting.
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -840,7 +841,7 @@ hub-live-readonly:
   stage: verify
   allow_failure: true
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     - if: '$E2E_LIVE_HUBS && $CI_PIPELINE_SOURCE == "schedule"'
     - if: '$E2E_LIVE_HUBS && $CI_PIPELINE_SOURCE == "merge_request_event"'
@@ -941,7 +942,11 @@ release-build:
 publish-linux:
   extends: .hl-go
   stage: build
-  tags: [ticksly-release]
+  # HRN-1448: on the cluster runner (fresh pod per job, no cache, as runtime-tag and the hub's semantic-release), not the
+  # release runner: that one takes one job at a time, and the tag's publish waited for the next main pipeline's
+  # release-web and release-build (21115: 4.7 min in the queue for 0.4 min of work). It takes the binaries release-build
+  # made on the release runner and checks their origin (publish-linux.sh); a rebuild, rare, is cold here too.
+  tags: [ticksly-general-k8s]
   interruptible: false
   needs: []
   # No Go cache: taking the merge request's binaries needs none, and a rebuild (rare) is better cold than late.
@@ -1187,6 +1192,39 @@ runtime-tag:
       curl --max-time 5 --silent --fail --output /dev/null -H 'Content-Type: application/json' --data @/tmp/alert.json \
         http://alerter.observability.svc.cluster.local:8080/grafana && echo "alerter: $state" || echo "alerter did not answer"
 
+# HRN-1448. The nightly runs every check, the tests too while HL_CI_TESTS is off (they hold no release there): a red
+# night puts one line into the team's alert chat (alerter, as .hl-release-alert), a green night closes it.
+.hl-nightly-alert:
+  stage: .post
+  image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.48
+  tags: [ticksly-general-k8s]
+  interruptible: false
+  allow_failure: true
+  # no needs: on_failure / on_success then look at every job before it
+  timeout: 5m
+  script:
+    - |
+      printf '{"alerts":[{"status":"%s","fingerprint":"nightly:%s","labels":{"alertname":"Nightly: %s","severity":"warning"},"annotations":{"summary":"%s nightly checks failed on %s","description":"%s"}}]}' \
+        "$HL_ALERT_STATE" "$CI_PROJECT_PATH" "$CI_PROJECT_PATH" "$CI_PROJECT_PATH" "$CI_COMMIT_SHORT_SHA" "$CI_PIPELINE_URL" > /tmp/alert.json
+      curl --max-time 5 --silent --fail --output /dev/null -H 'Content-Type: application/json' --data @/tmp/alert.json \
+        http://alerter.observability.svc.cluster.local:8080/grafana && echo "alerter: $HL_ALERT_STATE" || echo "alerter did not answer"
+
+nightly-alert:
+  extends: .hl-nightly-alert
+  variables:
+    HL_ALERT_STATE: firing
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: on_failure
+
+nightly-ok:
+  extends: .hl-nightly-alert
+  variables:
+    HL_ALERT_STATE: resolved
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: on_success
+
 # The machines take the new runtime: on a binary tag, once its binaries are published, a pipeline of the fleet deploy
 # project (agent-fleet) on main with HARNESSLY_VERSION=vX.Y.Z and HARNESSLY_PIPELINE_ID (this pipeline): its job harnessly-bump checks
 # the tag and the package with GitLab, pins the version in machine-agent.env through a merge request that merges itself,
@@ -1348,7 +1386,7 @@ harnessly-hub-gitops-stable-test:
 security-sast:
   timeout: 60m
   rules:
-    - if: '$HL_CI_TESTS == "off"'
+    - if: '$HL_CI_TESTS == "off" && $CI_PIPELINE_SOURCE != "schedule"'
       when: never
     - if: '$SAST_DISABLED == "true"'
       when: never
