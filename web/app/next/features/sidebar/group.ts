@@ -29,9 +29,18 @@ export interface IDayGroup {
   chats: readonly ISidebarChat[];
 }
 
+/** The chats an app started for the person (ISidebarChat.from) and the person has not taken yet. */
+export interface IAppGroup {
+  app: string;
+  label: string;
+  chats: readonly ISidebarChat[];
+}
+
 export interface ISidebarSections {
   pinned: readonly ISidebarChat[];
   projects: readonly IProjectGroup[];
+  /** The apps' folders, the one with the newest chat first. */
+  apps: readonly IAppGroup[];
   days: readonly IDayGroup[];
   /** The chats each chat delegated, in the order they were started; they are drawn under it, not in the lists. */
   children: ReadonlyMap<string, readonly ISidebarChat[]>;
@@ -66,7 +75,7 @@ export const byPrompt = (a: ISidebarChat, b: ISidebarChat) =>
 
 /**
  * Where each chat goes: a pinned one to «Закреплённые» only, a delegated one under the chat that delegated it, one in a
- * known project under it, the rest by day. Within
+ * known project under it, one an app started to that app's folder, the rest by day. Within
  * a section the one the person wrote to last is first (an agent's reply does not move a chat); empty day groups are left out, empty projects are kept (they can be filled).
  */
 export const sectionsOf = (
@@ -90,13 +99,22 @@ export const sectionsOf = (
   const pinned = sorted.filter((chat) => chat.pinned);
   const rest = sorted.filter((chat) => !chat.pinned && !nested(chat));
   const inProject = (chat: ISidebarChat) => chat.projectId !== null && known.has(chat.projectId);
-  const loose = rest.filter((chat) => !inProject(chat));
+  const outside = rest.filter((chat) => !inProject(chat));
+  const apps = new Map<string, { app: string; label: string; chats: ISidebarChat[] }>();
+  for (const chat of outside) {
+    if (!chat.from) continue;
+    const folder = apps.get(chat.from.app);
+    if (folder) folder.chats.push(chat);
+    else apps.set(chat.from.app, { app: chat.from.app, label: chat.from.label, chats: [chat] });
+  }
+  const loose = outside.filter((chat) => !chat.from);
   return {
     pinned,
     projects: projects.map((project) => ({
       project,
       chats: rest.filter((chat) => chat.projectId === project.id),
     })),
+    apps: [...apps.values()],
     days: DAY_GROUPS.map((group) => ({
       group,
       chats: loose.filter((chat) => dayGroupOf(chat.lastPromptAt, now) === group),

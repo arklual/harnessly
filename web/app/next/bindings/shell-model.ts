@@ -583,6 +583,7 @@ export function useShellModel(): IShellModel {
         ...(c.parentId ? { parentId: c.parentId } : {}),
         pinned: c.pinned,
         ...(c.test ? { test: true } : {}),
+        ...(c.from ? { from: { app: c.from.app, label: c.from.label } } : {}),
         // The person's projects hold the chats of every machine; a machine's own project (the person's sidebar off)
         // is not one of another machine's, so such a chat stands outside the groups.
         projectId: projectOfChat(c),

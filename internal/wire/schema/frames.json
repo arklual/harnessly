@@ -1622,6 +1622,16 @@
         "titleSource": {"$ref": "#/$defs/TitleSource"},
         "pinned": {"type": "boolean"},
         "test": {"type": "boolean"},
+        "from": {
+          "type": "object",
+          "required": ["app", "label"],
+          "additionalProperties": false,
+          "properties": {
+            "app": {"type": "string", "minLength": 1, "maxLength": 480},
+            "label": {"type": "string", "minLength": 1, "maxLength": 480},
+            "title": {"type": "string", "maxLength": 480}
+          }
+        },
         "createdAt": {"type": "integer", "minimum": 0},
         "lastActivityAt": {"type": "integer", "minimum": 0},
         "lastPromptAt": {"type": "integer", "minimum": 0},

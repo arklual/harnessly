@@ -192,6 +192,7 @@ type Conversation struct {
 	TitleSource    TitleSource  `json:"titleSource"`
 	Pinned         bool         `json:"pinned"`
 	Test           bool         `json:"test,omitempty"` // a chat an agent made to check something (HRN-842): the sidebar leaves it out unless asked
+	From           *ChatFrom    `json:"from,omitempty"` // an app started the chat for the person (HRN-1393): its folder in the sidebar until the person takes it
 	CreatedAt      Ms           `json:"createdAt"`
 	LastActivityAt Ms           `json:"lastActivityAt"`
 	LastPromptAt   Ms           `json:"lastPromptAt"` // the person's last real message (createdAt until then); the sidebar orders by it
@@ -1895,6 +1896,40 @@ type ConversationCreateCmd struct {
 	Title string `json:"title,omitempty"`
 	// Test starts the conversation as a test chat (see Conversation.Test).
 	Test bool `json:"test,omitempty"`
+}
+
+// ChatFrom is the app that started a conversation for the person (an inbox, a trigger): App is its id, Label how the
+// sidebar names its folder, Title the chat's name from the start. The person's move of the chat to a project, to the
+// favorites or to the recent chats takes it, and the mark goes.
+type ChatFrom struct {
+	App   string `json:"app"`
+	Label string `json:"label"`
+	Title string `json:"title,omitempty"`
+}
+
+// ChatFromMax caps each field of a ChatFrom, in runes.
+const ChatFromMax = 120
+
+// Clean is the mark with its fields trimmed and cut to ChatFromMax; nil when it names no app.
+func (f *ChatFrom) Clean() *ChatFrom {
+	if f == nil {
+		return nil
+	}
+	cut := func(s string) string {
+		s = strings.TrimSpace(s)
+		if r := []rune(s); len(r) > ChatFromMax {
+			s = string(r[:ChatFromMax])
+		}
+		return s
+	}
+	out := &ChatFrom{App: cut(f.App), Label: cut(f.Label), Title: cut(f.Title)}
+	if out.App == "" {
+		return nil
+	}
+	if out.Label == "" {
+		out.Label = out.App
+	}
+	return out
 }
 
 // Launch is what the conversations of one prompt started on several models share: the id of the launch and the prompt.

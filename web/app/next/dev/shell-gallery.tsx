@@ -653,6 +653,12 @@ const seedChats = (now: number): ISidebarChat[] => {
       status: CHAT_STATUS.limited,
       waitsFor: 'Ждёт сброса лимита до 18:00',
     }),
+    // Chats an app started for the person: its folder, until the person drags one out.
+    chat('c-app-retry', 'Повторы оплаты падают на таймауте', 20 * MIN, {
+      status: CHAT_STATUS.done,
+      from: { app: 'inbox', label: 'Входящие' },
+    }),
+    chat('c-app-review', 'Ревью: вход по ссылке', 2 * HOUR, { from: { app: 'inbox', label: 'Входящие' } }),
     chat('c-copy', 'Тексты экрана оплаты', 26 * HOUR),
     chat('c-posthog', 'PostHog: дашборд оплаты', 30 * HOUR),
     chat('c-angular', 'Angular 22: линт и API', 3 * DAY),

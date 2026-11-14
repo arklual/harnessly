@@ -1191,6 +1191,21 @@ const SCENES: Record<string, { title: string; build: (now: Ms) => IScene }> = {
     title: 'Фоновые агенты закончили',
     build: (now) => ({ items: [...history(now).slice(0, 1), bgAgentsTurn(now)] }),
   },
+  'app-task': {
+    title: 'Задание от приложения',
+    build: (now) => ({
+      items: [
+        turnOf({
+          prompt:
+            '<app-task app="inbox" label="Входящие">\nКарточка «Повторы оплаты падают на таймауте»: найди причину по логам и предложи исправление. Ничего не отправляй людям и не мержи без моего «ок».\n</app-task>',
+          at: now - 20 * MIN,
+          minutes: 6,
+          answer:
+            'Причина в таймауте клиента банка: 5 с при медленном ответе. Исправление готово в ветке, жду «ок».',
+        }),
+      ],
+    }),
+  },
   peers: {
     title: 'Сообщения сессий',
     build: (now) => ({

@@ -1399,7 +1399,14 @@ export interface Conversation {
   autoContinues?: AutoContinue[]; // the times the runtime went on by itself, oldest first (the last 20); absent when none
   parentId?: ConvId; // the chat whose agent delegated this one; absent for a chat the person started
   test?: boolean; // a chat an agent made to check something: the sidebar leaves it out unless the person shows test chats
+  from?: ChatFrom; // an app started the chat for the person: it sits in the app's folder until the person moves it
   rev: number;
+}
+/** The app that started a chat for the person: `app` is its id, `label` the folder's name, `title` the chat's name. */
+export interface ChatFrom {
+  app: string;
+  label: string;
+  title?: string;
 }
 /**
  * A chat held on its agent's usage limit. `resetsAt` is when the limit resets (null: unknown); `continueAt` is when the
@@ -2914,6 +2921,11 @@ const rewindPlan: Decoder<RewindPlan> = object({
     object({ at: ms, changes: array(object({ path: id, change: oneOf(FILE_CHANGES) })), more: int }),
   ),
 });
+const CHAT_FROM_MAX = 120;
+const fromField: Decoder<string> = (v, p) =>
+  [...str(v, p)].length <= CHAT_FROM_MAX ? (v as string) : fail(p, 'too long');
+const chatFrom: Decoder<ChatFrom> = object({ app: fromField, label: fromField }, { title: fromField });
+
 const origin: Decoder<Origin> = object(
   {
     k: oneOf(ORIGIN_KINDS),
@@ -2992,6 +3004,7 @@ const conversation: Decoder<Conversation> = object(
     autoContinues: array(autoContinue),
     parentId: convId,
     test: bool,
+    from: chatFrom,
   },
 );
 

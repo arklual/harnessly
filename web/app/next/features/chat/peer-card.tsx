@@ -50,7 +50,7 @@ const FOLD_CHARS = 640;
 export const peerLine = (peer: Pick<IPeerMessage, 'person' | 'machine' | 'chat'>): string =>
   [peer.person, peer.machine, peer.chat].filter((part) => part && part.length > 0).join(' · ');
 
-const Body = ({ text }: { text: string }) => {
+export const PeerBody = ({ text }: { text: string }) => {
   const [open, setOpen] = useState(false);
   const long = text.split('\n').length > FOLD_LINES || text.length > FOLD_CHARS;
   return (
@@ -156,7 +156,7 @@ export const PeerCard = memo(({ peer, delivery }: IPeerCardProps) => {
           {where && <span className="hx-peer-msg__where">{where}</span>}
           {peer.byPerson && <span className="hx-peer-msg__by">{t('next.peers.byPerson')}</span>}
         </div>
-        <Body text={peer.text} />
+        <PeerBody text={peer.text} />
         <div className="hx-peer-msg__foot">
           <span className="hx-peer-msg__state" role="status">
             <Icon name={DELIVERY_ICON[delivery]} size="sm" />

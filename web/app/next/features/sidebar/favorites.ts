@@ -189,7 +189,10 @@ const chatPlan = (
       return { op: PLAN.move, id: source, projectId: target.id, unpin: chat.pinned };
     case DROP.recent:
       if (chat.pinned) return { op: PLAN.unpin, id: source };
-      return chat.projectId === null ? null : { op: PLAN.move, id: source, projectId: null, unpin: false };
+      // A chat in an app's folder is taken by the move: it leaves the folder for the recent chats.
+      return chat.projectId === null && !chat.from
+        ? null
+        : { op: PLAN.move, id: source, projectId: null, unpin: false };
   }
 };
 

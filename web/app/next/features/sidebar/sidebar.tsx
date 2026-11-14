@@ -916,6 +916,7 @@ const Sidebar = ({
     sections !== null &&
     sections.pinned.length === 0 &&
     sections.projects.length === 0 &&
+    sections.apps.length === 0 &&
     sections.days.length === 0;
 
   const pinnedCount = (chats ?? []).filter((chat) => chat.pinned).length;
@@ -1085,6 +1086,47 @@ const Sidebar = ({
         )}
 
         {people}
+
+        {sections && sections.apps.length > 0 && (
+          <section aria-label={t('next.sidebar.appChats')}>
+            <div className="hx-group__label hx-group__label--static hx-enter" data-enter="up" data-eb="470">
+              {t('next.sidebar.appSection')}
+            </div>
+            {sections.apps.map(({ app, label, chats: ofApp }, i) => {
+              // An app's folder is open until the person folds it: its chats are there to be glanced at.
+              const open = projectChoice.get(`app:${app}`) ?? true;
+              return (
+                <div
+                  key={app}
+                  className="hx-nav__group hx-enter"
+                  data-enter="up"
+                  data-eb="500"
+                  data-i={Math.min(i, 24)}
+                  aria-expanded={open}
+                >
+                  <div className="hx-item hx-project">
+                    <button
+                      type="button"
+                      className="hx-project__open"
+                      aria-expanded={open}
+                      data-tip={t('next.sidebar.appFolderTip', { app: label })}
+                      onClick={() => toggleProject(`app:${app}`, open)}
+                    >
+                      <span className="hx-project__mark" aria-hidden="true">
+                        <Icon name="app-window" className="hx-project__icon" />
+                      </span>
+                      <span className="hx-item__title">{label}</span>
+                      <Icon name="chevron-right" size="sm" className="hx-nav__chev" />
+                    </button>
+                  </div>
+                  <div className="hx-nav__kids" inert={!open}>
+                    <div>{renderFolder(`app:${app}`, ofApp)}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+        )}
 
         {sections && (sections.projects.length > 0 || actions.onNewProject) && (
           <section aria-label={t('next.sidebar.projects')} data-empty={sections.projects.length === 0}>

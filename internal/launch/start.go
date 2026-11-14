@@ -365,7 +365,7 @@ func (s *Starter) Start(o Options) (Result, error) {
 	if name == "" {
 		name = agents.DisplayName(o.Provider)
 	}
-	tab, err := s.cfg.Store.AddTab(wsID, panes[0].String("id"), state.TabOptions{Name: name, Cwd: cwd, PanelType: panelType, Command: command, ID: tabID})
+	tab, err := s.cfg.Store.AddTab(wsID, panes[0].String("id"), state.TabOptions{Name: name, Cwd: cwd, PanelType: panelType, Command: command, ID: tabID, Meta: o.Meta})
 	var se *state.Error
 	if errors.As(err, &se) || err == nil && tab == nil {
 		return fail(500, msgStartFailed.String()), nil
