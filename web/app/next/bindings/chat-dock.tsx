@@ -13,7 +13,7 @@ import {
   withQuotes,
   editQuote,
 } from '@/next/stores/quotes';
-import { FeedNotesBar, showFeedNote, useFeedNoteChips } from '@/next/features/chat/selbar';
+import { showFeedNote, useFeedNoteChips } from '@/next/features/chat/selbar';
 import type { INoteChipGroup } from '@/next/ui/notes/note-chips';
 import { useContextWindow } from '@/next/bindings/use-context-window';
 import { useAgentLimits } from '@/next/bindings/use-limits';
@@ -567,7 +567,6 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
 
   return (
     <>
-      <FeedNotesBar conv={conv} count={feedChips.length} onSend={() => sendRef.current?.()} />
       <ConnectionBanner
         connection={machineOff ? undefined : connection}
         machineName={machineName}

@@ -19,7 +19,6 @@ import { t } from '@/next/i18n';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import {
   addFeedNote,
-  clearFeedNotes,
   editQuote,
   feedNotesOf,
   nextFeedNoteId,
@@ -30,15 +29,7 @@ import { revealMessage } from '@/next/stores/reveal';
 import { askBeside } from '@/next/stores/side-ask';
 import AnnotatePill from '@/next/ui/notes/pill';
 import type { INoteChip } from '@/next/ui/notes/note-chips';
-import {
-  clipQuote,
-  NOTE_OUT_MS,
-  NOTE_ROW_H,
-  NOTE_ROW_W,
-  NoteBar,
-  NoteBarButton,
-  NoteMark,
-} from '@/next/ui/notes/notes';
+import { clipQuote, NOTE_OUT_MS, NOTE_ROW_H, NOTE_ROW_W, NoteMark } from '@/next/ui/notes/notes';
 import type { IAnnotateSpot } from '@/next/ui/notes/place';
 import { useLeavingList, usePresence } from '@/next/ui/presence';
 import '@/next/styles/feed-notes.css';
@@ -191,28 +182,6 @@ export const useFeedNoteChips = (conv: ConvId): INoteChip[] => {
     [quotes],
   );
 };
-
-/** «Аннотирование · N» over the field: «Очистить» and «Отправить все» (the field's own send). */
-export const FeedNotesBar = ({
-  conv,
-  count,
-  onSend,
-}: {
-  conv: ConvId;
-  count: number;
-  onSend: () => void;
-}) => (
-  <NoteBar
-    className="hx-fnotes__bar"
-    visible={count > 0}
-    count={count}
-    sendLabel={t('next.annotate.sendAll')}
-    onSend={onSend}
-    tools={
-      <NoteBarButton icon="trash-2" label={t('next.annotate.clear')} onClick={() => clearFeedNotes(conv)} />
-    }
-  />
-);
 
 interface ISelBarProps {
   conv: ConvId;

@@ -341,8 +341,6 @@
   "next.annotate.label": "Annotation of the picked text",
   "next.annotate.placeholder": "What is wrong here?",
   "next.annotate.words": "Words",
-  "next.annotate.sendAll": "Send all",
-  "next.annotate.clear": "Clear",
   "next.plus.prompts": "Prompts",
   "next.plus.promptsHint": "↑ or /",
   "next.prompts.badName": "The name is one word of 2–20 letters or digits",

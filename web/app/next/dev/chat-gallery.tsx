@@ -26,7 +26,7 @@ import { MessagePictures, type IMessagePictures } from '@/next/features/chat/pic
 import { RewindActions, type IRewindActions } from '@/next/features/chat/rewind';
 import { DelegatedChats } from '@/next/features/chat/delegation';
 import type { Conversation } from '@/next/protocol/v2';
-import SelBar, { FeedNotesBar, showFeedNote, useFeedNoteChips } from '@/next/features/chat/selbar';
+import SelBar, { showFeedNote, useFeedNoteChips } from '@/next/features/chat/selbar';
 import type { INoteChipGroup } from '@/next/ui/notes/note-chips';
 import { ChatLinks, type IChatLinks } from '@/next/features/chat/handoff';
 import HandoffSheet, { SHEET_MODE, type TSheetMode } from '@/next/features/chat/handoff-sheet';
@@ -2090,7 +2090,6 @@ const SceneView = ({ build }: { build: (now: Ms) => IScene }) => {
 
   const dock = (
     <>
-      <FeedNotesBar conv={CONV} count={feedChips.length} onSend={() => feedSend.current?.()} />
       <QuestionCard
         question={scene.question ?? null}
         device={DEVICE}
