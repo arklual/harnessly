@@ -4,7 +4,7 @@
 // drawn; an agent that reports nothing gets a chip with a dash and says so in the card. The card stays while the
 // pointer travels to it (ui/use-hover-intent.ts) and a click pins it. A machine that pays Claude by the API has no
 // subscription windows: its chip tells what Claude cost today, «$4,27 сегодня», and its card the models it went to.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
 import { usd } from '@/next/features/manage/format';
 import {
@@ -114,7 +114,7 @@ const SpendChip = ({ view }: { view: SpendView }) => {
   useFitInViewport(getFloating, mounted);
 
   const since = dayStartOf(now, view.dayStartHour);
-  const today = spentSince(view.spend, since);
+  const today = useMemo(() => spentSince(view.spend, since), [view.spend, since]);
   const total = usd(today.usd);
   const from = clockOf(since, false);
 
@@ -176,12 +176,14 @@ export interface ILimitsChipProps {
   view: LimitsView;
 }
 
-const LimitsChip = ({ view }: ILimitsChipProps) =>
+// HRN-1402: the chip sits in the field, which renders on each key; its view changes only with the limits.
+const LimitsChip = memo(({ view }: ILimitsChipProps) =>
   view.state === 'ready' && view.spend && showsSpend(view.limits, view.spend.spend) ? (
     <SpendChip view={view.spend} />
   ) : (
     <WindowsChip view={view} />
-  );
+  ),
+);
 
 const WindowsChip = ({ view }: ILimitsChipProps) => {
   const { open, pinned, setTrigger, setFloating, getFloating, triggerProps, floatingProps } =
