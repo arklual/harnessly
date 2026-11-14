@@ -23,6 +23,9 @@ import (
 const (
 	fileKeyInfo = "harnessly-store-file/v1"
 	fileKeyTTL  = 12 * time.Hour
+	// fileKeyStep: the end is rounded up to it, so one person's key of a project stays the same address for hours and
+	// the browser keeps the board's files (?tkv=… immutable) across openings instead of fetching them under a new key.
+	fileKeyStep = 6 * time.Hour
 )
 
 type fileKeyer struct {
@@ -46,7 +49,9 @@ func (k *fileKeyer) mint(userID, project string, now time.Time) string {
 	if k == nil {
 		return ""
 	}
-	end := strconv.FormatInt(now.Add(fileKeyTTL).Unix(), 36)
+	step := int64(fileKeyStep / time.Second)
+	at := now.Add(fileKeyTTL).Unix()
+	end := strconv.FormatInt((at+step-1)/step*step, 36)
 	return end + "." + k.mac(userID, project, end)
 }
 

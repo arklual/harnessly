@@ -18,7 +18,7 @@ func TestFileKeyOpensOnlyItsPersonAndProject(t *testing.T) {
 	for name, ok := range map[string]bool{
 		"another person":  k.check(key, "u2", "shop", now),
 		"another project": k.check(key, "u1", "shop-2", now),
-		"past its end":    k.check(key, "u1", "shop", now.Add(fileKeyTTL+time.Minute)),
+		"past its end":    k.check(key, "u1", "shop", now.Add(fileKeyTTL+fileKeyStep+time.Minute)),
 		"another hub":     newFileKeyer([]byte("other")).check(key, "u1", "shop", now),
 		"no key":          k.check("", "u1", "shop", now),
 		"cut key":         k.check(key[:len(key)-2], "u1", "shop", now),
@@ -26,6 +26,10 @@ func TestFileKeyOpensOnlyItsPersonAndProject(t *testing.T) {
 		if ok {
 			t.Errorf("%s: the key opened", name)
 		}
+	}
+	// One address for hours, so the board's files stay in the browser's cache between openings.
+	if again := k.mint("u1", "shop", now.Add(time.Minute)); again != key && k.mint("u1", "shop", now.Add(-time.Minute)) != key {
+		t.Errorf("the key changed within its step: %q, %q", key, again)
 	}
 	if newFileKeyer(nil).mint("u1", "shop", now) != "" {
 		t.Error("a hub without its secret mints no key")
