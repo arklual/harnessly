@@ -78,6 +78,7 @@ import {
   type IUiEvent,
 } from '@/next/features/smart-notice/metrics';
 import { platformPath } from '@/next/core/net/machine';
+import { goTo, isInAppPath, parseRoute } from '@/next/routes/routes';
 import { postJson, runtimeJson } from '@/next/core/net/runtime-json';
 import { toast } from '@/next/ui/toast';
 import { useFieldCovered } from '@/next/stores/field-cover';
@@ -1005,7 +1006,9 @@ const SmartNoticeHost = ({
       onMain={setMainKey}
       onOpenChat={(item) => {
         setOpen(false);
-        if (item.href) window.location.assign(item.href);
+        // A place of this page (`/apps/harnessly.boards?o=…&th=…`, a mention on a board) opens in it; any other address loads.
+        if (item.href && isInAppPath(item.href)) goTo(parseRoute(item.href));
+        else if (item.href) window.location.assign(item.href);
         else if (item.chatId) onOpenChat(item.chatId);
       }}
       onAnswer={onAnswer}

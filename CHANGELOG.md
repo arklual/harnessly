@@ -16,6 +16,10 @@ All notable changes to this project are documented here. The format follows
   `variants` (rewordings by a cheap model, stored in the scenario), `list`. `RUNTIME_IMAGEGEN_BIN` replaces `codex` for
   pictures, so a stand draws with a fake. Stands are confined by Landlock (`harnessly eval sandbox`): an agent reads and
   writes only its stand.
+- `@Name` in a comment on a board rings that person's bell (HRN-1469): the hub takes `message.mentions` of the boards
+  webhook (`hub:<id>` or a keyed hash of the e-mail, only people who were on the board), tells each once with a link that
+  opens the board on the thread in the page (`/apps/harnessly.boards?o=<slug>&th=<thread>`); `noticehub.RingMention`.
+  The bell opens a link of the page inside it, without loading the page again.
 - A view of the start page can take the whole stage (HRN-1430): `"height": "stage"` on a `home` view puts the greeting and
   the field at the top and fills the rest of the stage with the view, which scrolls inside itself; `hl.slot.greet({title,
   sub})` (`harnessly/slot.greet`) puts its own greeting in place of the host's question.

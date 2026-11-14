@@ -50,6 +50,7 @@ type Gate interface {
 type boardEvent struct {
 	Event  string `json:"event"`
 	Slug   string `json:"slug"`
+	Title  string `json:"title"`
 	Thread struct {
 		ID       string `json:"id"`
 		Resolved bool   `json:"resolved"`
@@ -66,6 +67,9 @@ type boardEvent struct {
 		Author      string  `json:"author"`
 		AuthorEmail *string `json:"authorEmail"`
 		AuthorKind  string  `json:"authorKind"`
+		// AuthorID and Mentions: the people of the board by a stable id (board_mentions.go, HRN-1469).
+		AuthorID string          `json:"authorId"`
+		Mentions json.RawMessage `json:"mentions"`
 	} `json:"message"`
 }
 
@@ -97,6 +101,8 @@ func (s *Service) boardEvents(w http.ResponseWriter, r *http.Request) {
 		writeEventAnswer(w, http.StatusInternalServerError, map[string]string{"error": "not applied"})
 		return
 	}
+	// Whoever drew the board and whatever the switch of the owner, the people a comment calls hear of it.
+	s.ringBoardMentions(r.Context(), ev)
 	writeEventAnswer(w, http.StatusAccepted, map[string]string{"outcome": outcome})
 }
 

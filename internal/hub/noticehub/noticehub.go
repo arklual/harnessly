@@ -47,12 +47,30 @@ func (s *Service) Ring(ctx context.Context, machineID, email, key, title, text, 
 	if !ok || id == "" {
 		return false
 	}
+	return s.put(ctx, id, "key-round", key, title, text, link)
+}
+
+// RingMention is Ring for a person the hub already found, called by @ in a comment on a board (HRN-1469), with an `@`
+// icon. No machine of theirs is named, so it asks the switch for any machine (a row for every machine, `*`).
+func (s *Service) RingMention(ctx context.Context, userID, email, key, title, text, link string) bool {
+	if s == nil || s.Notices == nil || s.OnFor == nil {
+		return false
+	}
+	email = strings.ToLower(strings.TrimSpace(email))
+	if userID == "" || email == "" || key == "" || !s.OnFor(ctx, email, "") {
+		return false
+	}
+	return s.put(ctx, userID, "at-sign", key, title, text, link)
+}
+
+// put adds the notice of kind `access` to the person's hub notices; the same key never twice.
+func (s *Service) put(ctx context.Context, id, icon, key, title, text, link string) bool {
 	now := time.Now()
 	if s.Notices.Now != nil {
 		now = s.Notices.Now()
 	}
 	at := now.UnixMilli()
-	doc, err := json.Marshal(map[string]any{"key": key, "chatId": "", "kind": "access", "icon": "key-round",
+	doc, err := json.Marshal(map[string]any{"key": key, "chatId": "", "kind": "access", "icon": icon,
 		"title": title, "text": text, "at": at, "link": link})
 	if err != nil {
 		return false

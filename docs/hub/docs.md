@@ -175,6 +175,27 @@ address of the webhook move to the hub first and the boards move over one person
 The machine must serve documents to send the binding: always on a machine's own hub link, on an observer link only with
 `AGENT_HUB_DOCS=on`.
 
+## Mentions on a board
+
+A comment on a board that calls a person by `@Name` rings that person's bell in harnessly (HRN-1469), whoever drew the
+board and whatever the owner's `hub-board-events` switch. The boards service names the people a message calls in
+`message.mentions`: `{name, agent: true}` for `@harnessly`, `{name, id}` for a person of the board. It keeps an id only
+for the people who were on the board signed in (opened it, edited it, commented), so a mention never shows a board to
+someone who has not had it; a name typed by hand that is not one of them stays text. The id is:
+
+- `hub:<user id>` for a person signed in from the harnessly app view (`board_signin`): their id in this hub;
+- `mail:<hex>` for a person signed in any other way: HMAC-SHA256 of the lower-case e-mail keyed with the webhook secret
+  (`HUB_BOARD_EVENTS_SECRET`, the same as the boards service's). The hub finds its own user with that e-mail; nobody
+  without the secret can read the id, and no e-mail travels for a mention.
+
+The hub tells each person once per message (`mention:<slug>:<message id>`), never the author (`message.authorId`), not
+the agent, not a person the hub does not know or has switched off, at most ten a message, and only for
+`thread.created` and `thread.replied`. The notice is of kind `access` with an `@` icon, no chat: «Упоминание на доске
+«<title>»», the author and the comment's first 140 characters, and a link inside the page,
+`/apps/harnessly.boards?o=<slug>&th=<thread>`, which opens the board in the boards app with the thread's card open. It
+is put only for a person with the switch `hub-notices` on for every machine (`*`); without it there is nothing to show
+it in yet. An older boards service sent plain names in `mentions`: they name nobody.
+
 ## What it does not do yet
 
 - Editing a block in place (`/source/block`) answers 501 `not_supported`; save the whole source instead.
