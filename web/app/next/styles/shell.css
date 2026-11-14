@@ -213,11 +213,11 @@ html:has(.hx-app) body {
 /* The rail is the open sidebar with its words faded: every row keeps its height and place (nothing is hidden or swapped),
    so folding and opening move nothing up or down and the row under the pointer stays the same row. The nested lists
    lose their indent, so their marks stand in the rail's column. */
-.hx-app[data-side='closed'] :is(.hx-nav__kids, .hx-tree__kids) > div {
-  margin-left: 0;
-  padding-left: 0;
-  /* No line and no room for it: a folder's chats stand in the same column as the rest. */
-  border-left-width: 0;
+/* No line and no room for it: a folder's chats stand in the same column as the rest. The rail says it to the lists
+   (sidebar.css, delegation.css read it), not to their `> div`: a tag at the end of a selector under `[data-side]` made
+   every div of the page restyle on each fold and open (HRN-1439). */
+.hx-app[data-side='closed'] :is(.hx-nav__kids, .hx-tree__kids) {
+  --hx-kids-indent: 0;
 }
 .hx-app[data-side='closed'] .hx-item[data-launch] {
   margin-left: 0;

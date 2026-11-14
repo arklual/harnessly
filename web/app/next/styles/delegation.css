@@ -170,9 +170,10 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  margin-left: 14px;
-  padding-left: 6px;
-  border-left: 1px solid var(--hx-border-strong);
+  /* --hx-kids-indent: 0 in the rail (shell.css) */
+  margin-left: calc(14px * var(--hx-kids-indent, 1));
+  padding-left: calc(6px * var(--hx-kids-indent, 1));
+  border-left: calc(1px * var(--hx-kids-indent, 1)) solid var(--hx-border-strong);
 }
 .hx-tree[aria-expanded='true'] > .hx-tree__kids {
   grid-template-rows: 1fr;
