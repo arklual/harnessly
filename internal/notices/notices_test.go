@@ -137,7 +137,10 @@ func TestReadOnOneDeviceReachesTheOther(t *testing.T) {
 	waitFor("event: hello")
 
 	// Device A reads.
-	post, _ := http.Post(srv.URL+"/read?person=p", "application/json", strings.NewReader(`{"keys":["k1"],"from":"A"}`))
+	post, err := http.Post(srv.URL+"/read?person=p", "application/json", strings.NewReader(`{"keys":["k1"],"from":"A"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
 	post.Body.Close()
 	waitFor("event: read")
 	line := waitFor("data: ")
@@ -146,7 +149,10 @@ func TestReadOnOneDeviceReachesTheOther(t *testing.T) {
 	}
 
 	// Device B opens: nothing unread, and the read is listed.
-	get, _ := http.Get(srv.URL + "/?person=p")
+	get, err := http.Get(srv.URL + "/?person=p")
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer get.Body.Close()
 	var st State
 	if err := json.NewDecoder(get.Body).Decode(&st); err != nil {
