@@ -70,6 +70,10 @@ type Deps struct {
 	// ClosedUnrecorded: a project the hub has no row for gives nobody a role, its files reach no other machine, and the
 	// runtimes are told so; false keeps it open to everyone who may open the machine (HUB_DESIGN_UNRECORDED=closed).
 	ClosedUnrecorded bool
+	// Opens says whether a person may read what a machine holds (machaccess.Checker.Opens). A project's team level
+	// counts only for the people who may open the machine its rows are under: a private machine's projects are open to
+	// their owner, members and granted teams, never to the space by default (HRN-1411). nil opens every machine.
+	Opens func(ctx context.Context, userID string, m store.Machine) bool
 }
 
 type Service struct {
@@ -86,6 +90,7 @@ type Service struct {
 	seal        *sealer
 	notice      Notice
 	shared      bool
+	opens       func(ctx context.Context, userID string, m store.Machine) bool
 	view        Viewer
 	// cover is the count of the recorded projects the store has (coverage.go).
 	cover     coverage
@@ -112,7 +117,7 @@ type dayCount struct {
 func New(d Deps) *Service {
 	s := &Service{
 		db: d.DB, reg: d.Reg, log: d.Log, now: d.Now, hubURL: strings.TrimRight(d.HubURL, "/"), platformAPI: d.PlatformAPI,
-		transport: d.Transport, seal: newSealer(d.LinkKey), notice: d.Notice, shared: d.Shared, view: d.View, kits: d.Kits,
+		transport: d.Transport, seal: newSealer(d.LinkKey), notice: d.Notice, shared: d.Shared, opens: d.Opens, view: d.View, kits: d.Kits,
 		serving: map[string]bool{}, prefixes: map[string]string{}, timers: map[string]*time.Timer{},
 		events: map[string]*dayCount{}, tokens: map[string]cachedToken{}, budget: newBudget(),
 		teamLevel: roleEdit, closed: d.ClosedUnrecorded,
