@@ -226,7 +226,7 @@ const RailSite = (props: Omit<ComponentProps<typeof DesignlySite>, 'maxed'>) => 
   <DesignlySite {...props} maxed={useRail()} />
 );
 
-interface IKeptSitesProps {
+interface IKeptScreensProps {
   machine: MachineId;
   route: TRoute;
   activeId: string;
@@ -237,44 +237,149 @@ interface IKeptSitesProps {
   onOpenDrawer: () => void;
 }
 
-/** The design a tab shows: its address, or the design its chat edits (a tab is moved to the chat's address first). */
-const siteOfPath = (path: string): TRoute => designPlaceOf(parseRoute(path));
-const isSitePath = (path: string) => siteOfPath(path).kind === ROUTE.site;
-/** How many designs this device keeps mounted (features/shell/kept-screens). */
+/** What a tab shows: its address, or the design its chat edits (a tab is moved to the chat's address first). */
+const screenOfPath = (path: string): TRoute => designPlaceOf(parseRoute(path));
+
+/**
+ * The screen a kept tab stands for (features/shell/kept-screens): a design, an app's space (the boards, the documents),
+ * a document, a review, a kit; null for the screens that hold no frame and are drawn anew each time. It names what the
+ * screen's page is drawn anew for (its key in KeptPage): two addresses of one screen (another page of the design) are
+ * one screen.
+ */
+const keptScreenOf = (route: TRoute): string | null => {
+  if (route.kind === ROUTE.site) return `site:${route.id}`;
+  if (route.kind === ROUTE.app) return `app:${route.id}/${route.object ?? ''}/${route.chat ?? ''}`;
+  if (route.kind === ROUTE.appDoc) return `doc:${route.id}`;
+  if (route.kind === ROUTE.review && route.url !== undefined)
+    return `review:${route.url}/${route.chat ?? ''}`;
+  if (route.kind === ROUTE.kit) return `kit:${route.id}/${route.version ?? ''}/${route.theme ?? ''}`;
+  return null;
+};
+const isKeptPath = (path: string) => keptScreenOf(screenOfPath(path)) !== null;
+/** How many screens this device keeps mounted (features/shell/kept-screens). */
 const KEPT_MAX = keptScreensMax(
   typeof navigator === 'undefined'
     ? undefined
     : (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
 );
 
-/**
- * The designs of the last tabs stay mounted (features/shell/kept-screens): the one on screen in the page's flow, the
- * others hidden in the same place by React's Activity: their DOM, frames and state stay, their effects (loops that
- * follow boxes, listeners, polls) are cleaned up until they are shown again, so a hidden design costs no CPU. A tab
- * switched back to shows its design at once, frames and chat as they were. Each stays under this one parent for its
- * life: a frame moved in the document would load again.
- */
-interface IKeptSiteProps {
+interface IKeptScreenProps {
   tabId: string;
   active: boolean;
   machine: MachineId;
-  /** The design's address, as a string: the same one draws nothing anew. */
+  /** The screen's address, as a string: the same one draws nothing anew. */
   path: string;
   /** Only the screen on view has them; a hidden one gets null, so nothing of the shell draws it again. */
-  terminal: IKeptSitesProps['terminal'];
-  onTermSlot: IKeptSitesProps['onTermSlot'] | null;
-  toolPane: IKeptSitesProps['toolPane'];
+  terminal: IKeptScreensProps['terminal'];
+  onTermSlot: IKeptScreensProps['onTermSlot'] | null;
+  toolPane: IKeptScreensProps['toolPane'];
   /** The shell's callbacks, read when called: a new function each shell render would draw every hidden screen again. */
-  shell: { current: Pick<IKeptSitesProps, 'open' | 'onOpenDrawer'> };
+  shell: { current: Pick<IKeptScreensProps, 'open' | 'onOpenDrawer'> };
 }
 
-/** One kept design: drawn again only when its own props change, so a hidden one stays still while the shell renders. */
-const KeptSite = memo(
-  ({ tabId, active, machine, path, terminal, onTermSlot, toolPane, shell }: IKeptSiteProps) => {
+/** The page of one kept screen, by its kind. A hidden one moves no address: only the screen on view does. */
+const KeptPage = ({
+  route,
+  active,
+  machine,
+  toolPane,
+  open,
+  shell,
+}: {
+  route: TRoute;
+  active: boolean;
+  machine: MachineId;
+  toolPane: IKeptScreensProps['toolPane'];
+  open: NonNullable<IKeptScreensProps['open']>;
+  shell: IKeptScreenProps['shell'];
+}) => {
+  const onOpenDrawer = () => shell.current.onOpenDrawer();
+  if (route.kind === ROUTE.site)
+    return (
+      <RailSite
+        key={`${machine}/${route.id}`}
+        machine={machine}
+        id={route.id}
+        chat={route.chat ?? null}
+        access={route.access ?? null}
+        edit={route.edit ?? false}
+        onMode={(edit) => {
+          if (!active) return;
+          goTo({ ...route, ...(edit ? { edit: true } : { edit: undefined }) }, { replace: true });
+        }}
+        toolPane={toolPane}
+        open={open}
+        onToggleMax={null}
+        onOpenDrawer={onOpenDrawer}
+        onMissing={() => {
+          if (active) goTo({ kind: ROUTE.designly }, { replace: true });
+        }}
+      />
+    );
+  if (route.kind === ROUTE.app)
+    return (
+      <AppMainPage
+        key={`${route.id}/${route.object ?? ''}/${route.chat ?? ''}`}
+        machine={machine}
+        id={route.id}
+        object={route.object ?? null}
+        chat={route.chat ?? null}
+        open={open}
+        toolPane={toolPane}
+        onOpenDrawer={onOpenDrawer}
+      />
+    );
+  if (route.kind === ROUTE.review)
+    return (
+      <ReviewAppPage
+        key={`${route.url ?? ''}/${route.chat ?? ''}`}
+        machine={machine}
+        url={route.url ?? null}
+        chat={route.chat ?? null}
+        wt={route.wt ?? null}
+        open={open}
+        toolPane={toolPane}
+        onOpenDrawer={onOpenDrawer}
+      />
+    );
+  if (route.kind === ROUTE.appDoc)
+    return (
+      <AppDocPage
+        key={`${machine}/${route.id}`}
+        machine={machine}
+        id={route.id}
+        chat={route.chat ?? null}
+        edit={route.edit ?? false}
+        onMode={(edit) => {
+          if (!active) return;
+          goTo({ ...route, ...(edit ? { edit: true } : { edit: undefined }) }, { replace: true });
+        }}
+        onOpenDrawer={onOpenDrawer}
+      />
+    );
+  if (route.kind === ROUTE.kit)
+    return (
+      <KitPage
+        key={`${machine}/${route.id}/${route.version ?? ''}/${route.theme ?? ''}`}
+        machine={machine}
+        route={route}
+        onOpenDrawer={onOpenDrawer}
+      />
+    );
+  return null;
+};
+
+/**
+ * One kept screen: drawn again only when its own props change, so a hidden one stays still while the shell renders.
+ * Hidden by React's Activity: its DOM, frames and state stay, its effects (loops that follow boxes, listeners, polls)
+ * are cleaned up until it is shown again, so a hidden screen costs no CPU.
+ */
+const KeptScreen = memo(
+  ({ tabId, active, machine, path, terminal, onTermSlot, toolPane, shell }: IKeptScreenProps) => {
     const tabRoute = parseRoute(path);
     const scope = useMemo(() => ({ tabId, active }), [tabId, active]);
     // The pane's openers, the same object for the screen's life: each one calls the shell's current one.
-    const open = useMemo<NonNullable<IKeptSitesProps['open']>>(
+    const open = useMemo<NonNullable<IKeptScreensProps['open']>>(
       () => ({
         onOpenRef: (...args) => shell.current.open?.onOpenRef?.(...args),
         onOpenFile: (...args) => shell.current.open?.onOpenFile?.(...args),
@@ -282,34 +387,20 @@ const KeptSite = memo(
       }),
       [shell],
     );
-    if (tabRoute.kind !== ROUTE.site) return null;
+    if (keptScreenOf(tabRoute) === null) return null;
     return (
       <div className="hx-kept-screen" data-on={active} inert={!active}>
         <Activity mode={active ? 'visible' : 'hidden'}>
           <TabScopeContext.Provider value={scope}>
             <ChatTerminalContext.Provider value={terminal}>
               <ChatTerminalSlotContext.Provider value={onTermSlot}>
-                <RailSite
-                  key={`${machine}/${tabRoute.id}`}
+                <KeptPage
+                  route={tabRoute}
+                  active={active}
                   machine={machine}
-                  id={tabRoute.id}
-                  chat={tabRoute.chat ?? null}
-                  access={tabRoute.access ?? null}
-                  edit={tabRoute.edit ?? false}
-                  onMode={(edit) => {
-                    if (!active) return;
-                    goTo(
-                      { ...tabRoute, ...(edit ? { edit: true } : { edit: undefined }) },
-                      { replace: true },
-                    );
-                  }}
                   toolPane={toolPane}
                   open={open}
-                  onToggleMax={null}
-                  onOpenDrawer={() => shell.current.onOpenDrawer()}
-                  onMissing={() => {
-                    if (active) goTo({ kind: ROUTE.designly }, { replace: true });
-                  }}
+                  shell={shell}
                 />
               </ChatTerminalSlotContext.Provider>
             </ChatTerminalContext.Provider>
@@ -321,14 +412,12 @@ const KeptSite = memo(
 );
 
 /**
- * The designs of the last tabs stay mounted (features/shell/kept-screens): the one on screen in the page's flow, the
- * others hidden in the same place by React's Activity: their DOM, frames and state stay, their effects (loops that
- * follow boxes, listeners, polls) are cleaned up until they are shown again, and they are not drawn again while the
- * shell renders (KeptSite is memoized on plain props), so a hidden design costs no CPU. A tab switched back to shows its
- * design at once, frames and chat as they were. Each stays under this one parent for its life: a frame moved in the
- * document would load again.
+ * The screens of the last tabs that hold a frame stay mounted (features/shell/kept-screens): a design, an app's space
+ * (the boards, the documents), a document, a review, a kit. The one on screen is in the page's flow, the others hidden
+ * in the same place (KeptScreen). A tab switched back to shows its screen at once, frames and chat as they were. Each
+ * stays under this one parent for its life: a frame moved in the document would load again.
  */
-const KeptSites = ({
+const KeptScreens = ({
   machine,
   route,
   activeId,
@@ -337,30 +426,27 @@ const KeptSites = ({
   toolPane,
   open,
   onOpenDrawer,
-}: IKeptSitesProps) => {
+}: IKeptScreensProps) => {
   const state = useTabs();
   const [kept, setKept] = useState<readonly string[]>([]);
   const shell = useRef({ open, onOpenDrawer });
   useLayoutEffect(() => {
     shell.current = { open, onOpenDrawer };
   });
-  const onSite = route.kind === ROUTE.site;
-  const next = keptScreens(kept, onSite ? activeId : '', state.tabs, isSitePath, KEPT_MAX);
+  const screen = keptScreenOf(route);
+  const next = keptScreens(kept, screen !== null ? activeId : '', state.tabs, isKeptPath, KEPT_MAX);
   if (next !== kept) setKept(next);
   return (
     <>
       {/* In a fixed order, not the recent first: React moving a screen in the document would load its frames again. */}
       {[...next].sort().map((tabId) => {
-        const active = onSite && tabId === activeId;
-        const fromTab = siteOfPath(state.tabs.find((tab) => tab.id === tabId)?.path ?? '/');
-        // The address is the tab's only once it names the same design: right after a switch the tab is active while
-        // the address still names the design left, and a screen given that one would be drawn anew as it.
-        const tabRoute =
-          active && route.kind === ROUTE.site && fromTab.kind === ROUTE.site && route.id === fromTab.id
-            ? route
-            : fromTab;
+        const active = screen !== null && tabId === activeId;
+        const fromTab = screenOfPath(state.tabs.find((tab) => tab.id === tabId)?.path ?? '/');
+        // The address is the tab's only once it names the same screen: right after a switch the tab is active while
+        // the address still names the screen left, and a screen given that one would be drawn anew as it.
+        const tabRoute = active && screen === keptScreenOf(fromTab) ? route : fromTab;
         return (
-          <KeptSite
+          <KeptScreen
             key={tabId}
             tabId={tabId}
             active={active}
@@ -1447,51 +1533,6 @@ const Shell = ({ owner }: IShellProps) => {
           onOpenDrawer={() => setDrawerOpen(true)}
         />
       )}
-      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.app && model.active && (
-        <AppMainPage
-          key={`${route.id}/${route.object ?? ''}/${route.chat ?? ''}/${tabs.activeId}`}
-          machine={model.active}
-          id={route.id}
-          object={route.object ?? null}
-          chat={route.chat ?? null}
-          open={designOpeners}
-          toolPane={pane.header}
-          onOpenDrawer={() => setDrawerOpen(true)}
-        />
-      )}
-      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.review && model.active && (
-        <ReviewAppPage
-          key={`${route.url ?? ''}/${route.chat ?? ''}/${tabs.activeId}`}
-          machine={model.active}
-          url={route.url ?? null}
-          chat={route.chat ?? null}
-          wt={route.wt ?? null}
-          open={designOpeners}
-          toolPane={pane.header}
-          onOpenDrawer={() => setDrawerOpen(true)}
-        />
-      )}
-      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.appDoc && model.active && (
-        <AppDocPage
-          key={`${model.active}/${route.id}`}
-          machine={model.active}
-          id={route.id}
-          chat={route.chat ?? null}
-          edit={route.edit ?? false}
-          onMode={(edit) =>
-            goTo({ ...route, ...(edit ? { edit: true } : { edit: undefined }) }, { replace: true })
-          }
-          onOpenDrawer={() => setDrawerOpen(true)}
-        />
-      )}
-      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.kit && model.active && (
-        <KitPage
-          key={`${model.active}/${route.id}/${route.version ?? ''}/${route.theme ?? ''}`}
-          machine={model.active}
-          route={route}
-          onOpenDrawer={() => setDrawerOpen(true)}
-        />
-      )}
       {model.active && <BrandingHost machine={model.active} />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.settings && model.active && (
         <SettingsScreen
@@ -1510,9 +1551,25 @@ const Shell = ({ owner }: IShellProps) => {
         <LegacyScreen screen={LEGACY_SCREEN.efficiency} onOpen={navigate} />
       )}
       {route.kind === ROUTE.invite && <InviteAccept key={route.token} token={route.token} />}
+      {boot.k !== 'failed' &&
+        !noV2 &&
+        route.kind === ROUTE.review &&
+        route.url === undefined &&
+        model.active && (
+          <ReviewAppPage
+            key={`/${route.chat ?? ''}/${tabs.activeId}`}
+            machine={model.active}
+            url={null}
+            chat={route.chat ?? null}
+            wt={route.wt ?? null}
+            open={designOpeners}
+            toolPane={pane.header}
+            onOpenDrawer={() => setDrawerOpen(true)}
+          />
+        )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && !model.active && <SiteWait />}
       {boot.k !== 'failed' && !noV2 && model.active && (
-        <KeptSites
+        <KeptScreens
           machine={model.active}
           route={route}
           activeId={tabs.activeId}

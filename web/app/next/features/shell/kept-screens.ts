@@ -1,8 +1,9 @@
-// The screens of the last tabs that show a frame (a design in Sinopia, an app's space: the boards, the documents) stay
-// mounted while another tab is in front: switching back finds the page as it was, with no «Загружаем дизайн…». A frame
-// cannot be moved in the document without loading again, so each kept screen stands in one place under the shell for
-// its whole life and is only hidden (KeptScreens in bindings/shell.tsx). More than MAX_KEPT_SCREENS go, the least
-// recent first: what they keep of a tab (its page, its scroll, its view state) is the tab's, so they open where they were.
+// The screens of the last tabs that show a frame (a design in Sinopia, an app's space: the boards, the documents, a
+// document, a review, a kit) stay mounted while another tab is in front: switching back finds the page as it was, with
+// no «Загружаем…». A frame cannot be moved in the document without loading again, so each kept screen stands in one
+// place under the shell for its whole life and is only hidden (KeptScreens in bindings/shell.tsx). More than
+// MAX_KEPT_SCREENS go, the least recent first: what they keep of a tab (its page, its scroll, its view state) is the
+// tab's, so they open where they were.
 
 /** Screens kept mounted, the one on screen included. */
 export const MAX_KEPT_SCREENS = 5;
