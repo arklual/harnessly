@@ -154,6 +154,11 @@ func (s *Service) storeWrite(w http.ResponseWriter, r *http.Request, u store.Use
 // isolated answers a file of the store on the hub's own origin as an inert one: a board's scripts run, if at all, in
 // a sandbox of an opaque origin (no cookies, no storage, no calls with the person's session), and nothing is sniffed
 // into another type.
+// sandboxCORP lets a sandboxed document load its own files: its origin is opaque (null), so to the browser every file it
+// asks for, its support.js and its styles too, is cross-origin, and «same-origin» would block them. Who may read a file
+// is the hub's check before it, not this header.
+const sandboxCORP = "cross-origin"
+
 func isolated(w http.ResponseWriter) http.ResponseWriter { return &isolatedWriter{ResponseWriter: w} }
 
 type isolatedWriter struct {
@@ -168,7 +173,7 @@ func (i *isolatedWriter) WriteHeader(code int) {
 		h.Set("Content-Type", safeType(h.Get("Content-Type")))
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Content-Security-Policy", "sandbox allow-scripts allow-popups allow-forms allow-modals; frame-ancestors 'self'")
-		h.Set("Cross-Origin-Resource-Policy", "same-origin")
+		h.Set("Cross-Origin-Resource-Policy", sandboxCORP)
 		if h.Get("Cache-Control") == "" {
 			h.Set("Cache-Control", "private, no-cache")
 		}

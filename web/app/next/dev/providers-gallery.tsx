@@ -655,7 +655,7 @@ const LimitsScene = ({ low }: { low: boolean }) => {
                 k: 'ready',
                 settings: {
                   ...settingsOf('codex', true),
-                  account: { signedIn: true, method: 'subscription', plan: 'Plus', who: 'Сергей' },
+                  account: { signedIn: true, method: 'subscription', plan: 'Plus', who: 'Анна' },
                 },
               },
             ]}
