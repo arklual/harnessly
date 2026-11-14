@@ -21,14 +21,7 @@ export interface IIslandChange {
   was: string;
   now: string;
   busy: boolean;
-  /** Takes the change back; absent when it cannot be (it is no longer the setting's newest). */
-  onUndo?: () => void;
-}
-
-/** The way on from a card the agent could not finish (pick a model for it). */
-export interface IIslandAction {
-  label: string;
-  onClick: () => void;
+  onUndo: () => void;
 }
 
 export interface IIslandOption {
@@ -48,7 +41,8 @@ interface IAgentIslandProps {
   suggestions: readonly string[];
   onSend: (text: string) => void;
   onDismiss: () => void;
-  action?: IIslandAction;
+  /** Opens the agent's chat; absent while there is none. */
+  onOpenChat?: () => void;
 }
 
 const AgentIsland = ({
@@ -60,7 +54,7 @@ const AgentIsland = ({
   suggestions,
   onSend,
   onDismiss,
-  action,
+  onOpenChat,
 }: IAgentIslandProps) => {
   const [draft, setDraft] = useState('');
   const busy = phase === ISLAND.thinking;
@@ -93,20 +87,18 @@ const AgentIsland = ({
               <s>{change.was}</s>
               <Icon name="arrow-right" size="sm" />
               <b>{change.now}</b>
-              {change.onUndo && (
-                <Button size="sm" variant="ghost" icon="undo-2" busy={change.busy} onClick={change.onUndo}>
-                  {t('next.settingsChanges.undo')}
-                </Button>
-              )}
+              <Button size="sm" variant="ghost" icon="undo-2" busy={change.busy} onClick={change.onUndo}>
+                {t('next.settingsChanges.undo')}
+              </Button>
             </div>
           ))}
           <div className="hx-isle__acts">
             <Button size="sm" variant="ghost" onClick={onDismiss}>
               {t('next.settings.agentIsle.ok')}
             </Button>
-            {phase === ISLAND.failed && action && (
-              <Button size="sm" variant="ghost" onClick={action.onClick}>
-                {action.label}
+            {phase === ISLAND.failed && onOpenChat && (
+              <Button size="sm" variant="ghost" onClick={onOpenChat}>
+                {t('next.settings.agentIsle.openChat')}
               </Button>
             )}
           </div>
@@ -125,10 +117,10 @@ const AgentIsland = ({
               ))}
             </div>
           )}
-          {options.length === 0 && action && (
+          {options.length === 0 && onOpenChat && (
             <div className="hx-isle__acts">
-              <Button size="sm" variant="ghost" onClick={action.onClick}>
-                {action.label}
+              <Button size="sm" variant="ghost" onClick={onOpenChat}>
+                {t('next.settings.agentIsle.openChat')}
               </Button>
             </div>
           )}

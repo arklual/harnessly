@@ -1,61 +1,33 @@
 // The agent of the window (HRN-1381, cmd/runtime/routes_uiagent.go): a request in words answered at once by a quick
-// model, with no chat. The page tells it the places it can open; the machine adds its catalog of settings. The answer
-// is a stream: at most one action first (go to a place, or a change the person confirms), then the words.
+// model, with no chat. The page sends the window's map (features/settings/agent-map, «- <name>: /<path>» lines) and the
+// settings as their pages name them; the machine adds its catalog of settings. The answer is a stream: at most one
+// action first (go to a path of the map, or a change the person confirms), then the words.
 import { deviceId } from '@/next/core/device';
 import { platformPath, runtimePath } from '@/next/core/net/machine';
-import { pageSettings, sectionWords } from '@/next/features/search/page-settings';
+import { pageSettings } from '@/next/features/search/page-settings';
 import { t } from '@/next/i18n';
 import { DEVICE_HEADER, type MachineId } from '@/next/protocol/v2';
-import { ROUTE, SETTINGS_SECTIONS, type SettingsSection, type TRoute } from '@/next/routes/routes';
+import type { SettingsSection } from '@/next/routes/routes';
 
 export interface IUIPlace {
+  /** The place's path in the window (`/settings/general`): an action `go` names it, the page opens it. */
   id: string;
   title: string;
   words?: string;
 }
 
-/** The screens besides Settings, by the place id the agent names. */
-const SCREENS = {
-  home: { kind: ROUTE.home },
-  designly: { kind: ROUTE.designly },
-  apps: { kind: ROUTE.apps },
-  review: { kind: ROUTE.review },
-  stats: { kind: ROUTE.stats },
-  efficiency: { kind: ROUTE.efficiency },
-  manage: { kind: ROUTE.manage },
-  learn: { kind: ROUTE.learn },
-  help: { kind: ROUTE.help, section: null, page: null },
-} as const satisfies Record<string, TRoute>;
-type TScreen = keyof typeof SCREENS;
-
-const isScreen = (id: string): id is TScreen => id in SCREENS;
-const isSection = (id: string): id is SettingsSection =>
-  (SETTINGS_SECTIONS as readonly string[]).includes(id);
-
-/** The places of the window, short: what the model is shown to find where a thing is. */
-export const uiPlaces = (hidden: readonly SettingsSection[] = []): IUIPlace[] => [
-  ...(Object.keys(SCREENS) as TScreen[]).map((id) => ({ id, title: t(`next.uiAgent.place.${id}`) })),
-  ...SETTINGS_SECTIONS.filter((section) => !hidden.includes(section)).map((section) => ({
-    id: `settings/${section}`,
-    title: `${t('next.uiAgent.settings')} → ${t(`next.settings.section.${section}`)}`,
-    words: sectionWords(section),
-  })),
-  ...pageSettings()
+/**
+ * The settings as their pages name them, with the other words they are found by («Enter отправляет», «шрифт»): what the
+ * window's map (agent-map) does not say. Sent beside the map as `places`.
+ */
+export const settingPlaces = (hidden: readonly SettingsSection[] = []): IUIPlace[] =>
+  pageSettings()
     .filter((setting) => !hidden.includes(setting.section))
     .map((setting) => ({
-      id: `settings/${setting.section}#${setting.id}`,
+      id: `/settings/${setting.section}`,
       title: `${t(`next.settings.section.${setting.section}`)} → ${setting.title}`,
       words: setting.words,
-    })),
-];
-
-/** Where a place the agent named leads; null for one the page does not know. */
-export const routeOfPlace = (place: string): TRoute | null => {
-  if (isScreen(place)) return SCREENS[place];
-  const m = /^settings\/([a-z]+)(?:#.*)?$/.exec(place);
-  if (m && isSection(m[1])) return { kind: ROUTE.settings, section: m[1] };
-  return null;
-};
+    }));
 
 export const UI_EVENT = {
   go: 'go',
@@ -127,12 +99,11 @@ export const readUIFrames = (buffer: string): { events: TUIEvent[]; rest: string
 
 const failed = (code: string, message = ''): TUIEvent => ({ type: UI_EVENT.error, code, message });
 
-/** Asks the agent; every outcome but the caller's own abort ends in done or error. */
+/** Asks the agent; every outcome but the caller's own abort ends in done or error. `page` is the path the person is at;
+ *  `go` comes with a path of the map, which the page opens (goTo(parseRoute(path))). */
 export const askUIAgent = async (
   machine: MachineId,
-  query: string,
-  page: string,
-  places: readonly IUIPlace[],
+  ask: { query: string; page: string; map: string; places: readonly IUIPlace[] },
   signal: AbortSignal,
   onEvent: (event: TUIEvent) => void,
 ): Promise<void> => {
@@ -146,7 +117,7 @@ export const askUIAgent = async (
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
       },
-      body: JSON.stringify({ query, page, places }),
+      body: JSON.stringify(ask),
       signal,
     });
   } catch {

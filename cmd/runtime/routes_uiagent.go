@@ -14,11 +14,13 @@ import (
 )
 
 // The agent of the window (HRN-1381): a request in words from the field of Settings, answered at once by a quick model
-// with no chat and no terminal. The page sends the places it can open (sections, screens, settings as their pages name
-// them); the machine adds its catalog of settings. The answer is a stream of server-sent events:
+// with no chat and no terminal. The page sends the window's map (features/settings/agent-map: lines «- <name>: /<path>»)
+// and, if it likes, more places of its own; the machine adds its catalog of settings. The answer is a stream of
+// server-sent events:
 //
-//	POST <platform>/ui-agent   {query, page?, places: [{id, title, words?}]}   Accept: text/event-stream
-//	event: action  data: {"kind": "go", "place": "<id of places>", "label"}             (at most one, first)
+//	POST <platform>/ui-agent   {query, page?, map?: "<the map>", places?: [{id, title, words?}]}
+//	                           Accept: text/event-stream; a place of the map has its path for its id
+//	event: action  data: {"kind": "go", "place": "<id: a path of the map>", "label"}    (at most one, first)
 //	               data: {"kind": "confirm", "key", "value", "label", "title", "was"}  a change the person confirms;
 //	                     the page makes it with PUT <platform>/settings-catalog/{key} {value}
 //	event: delta   data: {"text": "<a piece of the answer>"}
@@ -48,6 +50,7 @@ func uiAgentRoutes(d deps) []gate.Route {
 		var b struct {
 			Query  string            `json:"query"`
 			Page   string            `json:"page"`
+			Map    string            `json:"map"`
 			Places []bgmodel.UIPlace `json:"places"`
 		}
 		raw, err := io.ReadAll(io.LimitReader(r.Body, uiAgentBodyMax))
@@ -55,6 +58,7 @@ func uiAgentRoutes(d deps) []gate.Route {
 			secretJSON(w, http.StatusBadRequest, map[string]string{"error": "bad-request"})
 			return
 		}
+		places := append(bgmodel.PlacesOfMap(b.Map), b.Places...)
 		if !runner.Usable(bgmodel.FeatureUIAgent) {
 			secretJSON(w, http.StatusConflict, map[string]string{"error": "no-model",
 				"message": locale.Pick("No model is picked for the window assistant.", "Для помощника окна не выбрана модель.")})
@@ -91,7 +95,7 @@ func uiAgentRoutes(d deps) []gate.Route {
 			event("action", map[string]string{"kind": "confirm", "key": a.Key, "value": a.Value, "label": a.Label,
 				"title": t[0], "was": t[1]})
 		}
-		text, _, _, err := runner.UIAgentStream(r.Context(), b.Query, b.Page, b.Places, catalog, onAction, func(piece string) {
+		text, _, _, err := runner.UIAgentStream(r.Context(), b.Query, b.Page, places, catalog, onAction, func(piece string) {
 			event("delta", map[string]string{"text": piece})
 		})
 		if err != nil {

@@ -58,6 +58,21 @@ type UIAction struct {
 	Label string
 }
 
+// mapLine is a line of the window's map as the page writes it (features/settings/agent-map): «- <name>: /<path>».
+var mapLine = regexp.MustCompile(`^\s*-\s*(.+?):\s*(/(?:[^/\s]\S*)?)\s*$`)
+
+// PlacesOfMap reads the window's map: each line «- <name>: /<path>» is a place whose id is its path; other lines (the
+// map's heading) are left out.
+func PlacesOfMap(text string) []UIPlace {
+	var out []UIPlace
+	for _, line := range strings.Split(text, "\n") {
+		if m := mapLine.FindStringSubmatch(line); m != nil {
+			out = append(out, UIPlace{ID: m[2], Title: strings.TrimSpace(m[1])})
+		}
+	}
+	return out
+}
+
 // The bounds of one request.
 const (
 	UIPlacesMax   = 160
