@@ -239,6 +239,14 @@ html:has(.hx-app) body {
   right: -4px;
   bottom: -4px;
 }
+/* The rail's list scrolls without a bar. A bar takes its width from the list's rows only, so a long list's chat marks
+   (each in the middle of its row) stood 3px left of the icons, the projects' marks, the bell and the avatar (HRN-1440). */
+.hx-app[data-side='closed'] .hx-sidebar__list {
+  scrollbar-width: none;
+}
+.hx-root.hx-app[data-side='closed'] .hx-sidebar__list::-webkit-scrollbar {
+  display: none;
+}
 /* The folded sidebar's empty space opens it (sidebar.tsx): the cursor says so. */
 @media not all and (max-width: 900px) {
   .hx-app:is([data-side='closed'], [data-peek]) > .hx-sidebar {
