@@ -4,13 +4,18 @@ import { useEffect, useRef, useState } from 'react';
 import { ItemsBuilder } from '@/next/bindings/feed-items';
 import { sendMessage } from '@/next/commands';
 import { chatLines } from '@/next/features/app-views/host-handlers';
-import { VOICE_MODE } from '@/next/features/voice-live/api';
+import { quickEdit, undoQuickEdit, VOICE_MODE } from '@/next/features/voice-live/api';
+import { refusalCode } from '@/next/features/chatgpt/api';
+import { t } from '@/next/i18n';
+import { toast } from '@/next/ui/toast';
 import type { IDockExtra } from '@/next/bindings/chat-dock';
 import VoiceLive, { type IVoiceLiveControls } from '@/next/features/voice-live/voice-live';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { useAgentState } from '@/next/stores/chat-state';
 
 const RESULT_MAX = 1500;
+/** «Верни», «отмени», «откати»: the last quick edit put back. */
+const UNDO_RE = /^(верни|отмени|откати|undo|revert)/i;
 /** How long the agent stays stopped before its turn counts as over. */
 const SETTLE_MS = 2500;
 
@@ -69,12 +74,44 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
       context={() => extra?.voiceContext ?? ''}
       working={tasks.length > 0}
       controlsRef={controls}
-      onTask={(task) => {
+      onTask={(task, { say }) => {
         if (!task.text.trim()) return;
-        setTasks((was) => [...was, task.id]);
-        const text = extra ? extra.wrap(task.text) : task.text;
-        sendMessage(machine, { conversationId: conv, text, attachments: [], mode: 'queue' });
-        extra?.onSent();
+        const toAgent = () => {
+          setTasks((was) => [...was, task.id]);
+          const text = extra ? extra.wrap(task.text) : task.text;
+          sendMessage(machine, { conversationId: conv, text, attachments: [], mode: 'queue' });
+          extra?.onSent();
+        };
+        const edit = extra?.voiceEdit;
+        if (!edit) return toAgent();
+        // A board is open: the small edit goes fast to its file; what a quick edit cannot do goes to the agent.
+        if (UNDO_RE.test(task.text.trim())) {
+          undoQuickEdit(machine, edit.file).then(
+            () => void say(t('next.chatgpt.voice.undone'), task.id),
+            () => toAgent(),
+          );
+          return;
+        }
+        quickEdit(machine, { file: edit.file, selection: edit.selection(), ask: task.text, chat: conv }).then(
+          (res) => {
+            if (!res.changed) return toAgent();
+            void say(res.said || t('next.chatgpt.voice.edited'), task.id);
+            toast(res.said || t('next.chatgpt.voice.edited'), {
+              tone: 'success',
+              action: {
+                label: t('next.chatgpt.voice.undo'),
+                onClick: () => void undoQuickEdit(machine, edit.file).catch(() => undefined),
+              },
+            });
+          },
+          (refused: unknown) => {
+            if (refusalCode(refused) === 'edit_taken') {
+              void say(t('next.chatgpt.voice.taken'), task.id);
+              return;
+            }
+            toAgent();
+          },
+        );
       }}
       onEnd={() => {
         setTasks([]);

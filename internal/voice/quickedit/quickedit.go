@@ -42,7 +42,7 @@ type Result struct {
 
 // Error is a refusal with the code the page shows.
 type Error struct {
-	Code   string `json:"code"`
+	Code   string `json:"error"`
 	Status int    `json:"-"`
 	Detail string `json:"detail,omitempty"`
 }

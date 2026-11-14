@@ -152,6 +152,8 @@ export interface IDockExtra {
   placeholder?: string;
   /** A line for the voice mode about what is open beside the chat (a design and its page). */
   voiceContext?: string;
+  /** The file open beside the chat (a design's board): the voice's small edits go to it fast (quickEdit). */
+  voiceEdit?: { file: string; selection: () => string } | null;
 }
 
 interface IChatDockProps {

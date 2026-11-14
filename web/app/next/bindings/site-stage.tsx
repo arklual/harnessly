@@ -800,6 +800,9 @@ export const useSiteStage = ({
       </span>
     </button>
   ) : null;
+  // The board on screen as a file: the voice's quick edits write it.
+  const boardName = boardFileOf(design, pageUrl);
+  const boardPath = dir && boardName ? `${dir.replace(/\/project\/?$/, '')}/project/${boardName}` : null;
   const extra: IDockExtra = {
     quotes: deckCtx ? [deckContextQuote(deckCtx)] : [],
     notes: {
@@ -830,6 +833,7 @@ export const useSiteStage = ({
     ]
       .filter(Boolean)
       .join('; '),
+    voiceEdit: boardPath ? { file: boardPath, selection: () => wrap('') } : null,
   };
 
   const rowsOf = designChats({ list: everywhere, found, fresh: creating?.conv ?? null });

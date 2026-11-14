@@ -130,7 +130,7 @@ func voiceEditRoutes(d deps) []gate.Route {
 				}
 				var req quickedit.Request
 				if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
-					secretJSON(w, http.StatusBadRequest, map[string]string{"code": quickedit.CodeBadRequest})
+					secretJSON(w, http.StatusBadRequest, map[string]string{"error": quickedit.CodeBadRequest})
 					return
 				}
 				s := voiceEditService(d)

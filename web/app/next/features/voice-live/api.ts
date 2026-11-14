@@ -78,3 +78,22 @@ export const followCall = (m: MachineId, id: string, on: (e: IVoiceEvent) => voi
     });
   return () => source.close();
 };
+
+/** A quick edit's outcome: the model's line on what changed, and how long it took. */
+export interface IQuickEdit {
+  said: string;
+  changed: boolean;
+  ms: number;
+}
+
+const editPath = (tail = ''): `/${string}` => platformPath(`/voice/edit${tail}` as `/${string}`);
+
+/** A small change said over an open file, made in seconds by a fast model on that file only. */
+export const quickEdit = (
+  m: MachineId,
+  body: { file: string; selection?: string; ask: string; chat?: string },
+) => runtimeJson<IQuickEdit>(m, editPath(), postJson(body));
+
+/** «Верни»: the file's last quick edit put back. */
+export const undoQuickEdit = (m: MachineId, file: string) =>
+  runtimeJson<IQuickEdit>(m, editPath('/undo'), postJson({ file }));
