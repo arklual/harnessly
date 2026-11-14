@@ -178,6 +178,13 @@
   color: var(--hx-fg-2);
   font-size: var(--hx-text-sm);
 }
+.hx-voice__note {
+  max-width: 32rem;
+  margin: 0;
+  color: var(--hx-fg-2);
+  font-size: var(--hx-text-sm);
+  text-align: center;
+}
 .hx-voice__work .hx-icon {
   animation: hx-voice-spin 900ms linear infinite;
 }

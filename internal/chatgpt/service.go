@@ -164,17 +164,15 @@ func (s *Service) Chat(id string) (Chat, bool, error) {
 // chatsMax is how many conversations a machine keeps.
 const chatsMax = 2000
 
-// CreateChat starts an empty conversation.
+// CreateChat starts an empty conversation, or gives back the one that stands empty: a new chat is one draft, however
+// many times «New chat» is pressed.
 func (s *Service) CreateChat(model, effort string) (Chat, error) {
 	if s.chats.count() >= chatsMax {
 		return Chat{}, fail(CodeTooMany, http.StatusConflict, "")
 	}
 	now := nowMs(s.now())
 	ch := &Chat{ID: newKey(), Model: strings.TrimSpace(model), Effort: strings.TrimSpace(effort), CreatedAt: now, UpdatedAt: now, Messages: []Message{}}
-	if err := s.chats.create(ch); err != nil {
-		return Chat{}, err
-	}
-	return *ch, nil
+	return s.chats.createOrReuse(ch, func(id string) bool { return s.runOf(id) == nil })
 }
 
 // Rename names a conversation.
@@ -273,6 +271,12 @@ func (s *Service) Send(id string, in SendInput) (Message, error) {
 	model := strings.TrimSpace(in.Model)
 	if model == "" {
 		model = ch.Model
+	}
+	if model == "" {
+		// The page sent before the plan's models came: the plan's first one answers.
+		if list, err := s.listModels(context.Background(), key); err == nil && len(list) > 0 {
+			model = list[0].Slug
+		}
 	}
 	if model == "" {
 		return Message{}, fail(CodeBadRequest, http.StatusBadRequest, "model")

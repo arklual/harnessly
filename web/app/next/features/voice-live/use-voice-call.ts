@@ -32,6 +32,8 @@ export const VOICE_FAIL = {
   mic: 'mic',
   refused: 'refused',
   broken: 'broken',
+  /** The sound did not come through in time. */
+  silent: 'silent',
 } as const;
 export type TVoiceFail = (typeof VOICE_FAIL)[keyof typeof VOICE_FAIL];
 
@@ -71,6 +73,13 @@ const failOf = (error: unknown): TVoiceFail => {
   if (code === 'voice_refused' || code === 'voice_unreached') return VOICE_FAIL.refused;
   return VOICE_FAIL.broken;
 };
+
+/** How long a call may connect before the person is told it did not. */
+const CONNECT_MS = 15_000;
+
+/** What the voice is asked to say first: it proves the sound goes both ways. */
+const GREETING =
+  'Greet the person in one short sentence in Russian and say you are listening. Do not ask anything else.';
 
 const gathered = (pc: RTCPeerConnection) =>
   new Promise<void>((resolve) => {
@@ -120,6 +129,7 @@ interface ILive {
   ctx: AudioContext;
   audio: HTMLAudioElement;
   unfollow: () => void;
+  timer: ReturnType<typeof setTimeout> | undefined;
   frame: number;
 }
 
@@ -127,6 +137,10 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
   const [call, setCall] = useState<TCall>(CALL.idle);
   const [floor, setFloor] = useState<TFloor>(FLOOR.listening);
   const [fail, setFail] = useState<TVoiceFail | null>(null);
+  // What the voice's side said when it refused mid-call.
+  const [failText, setFailText] = useState('');
+  // The browser held the sound back: one click on the page lets it play.
+  const [soundHeld, setSoundHeld] = useState(false);
   const [lines, setLines] = useState<IVoiceLine[]>([]);
   const [muted, setMuted] = useState(false);
   const live = useRef<ILive | null>(null);
@@ -154,6 +168,7 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
       live.current = null;
       if (!l) return;
       cancelAnimationFrame(l.frame);
+      clearTimeout(l.timer);
       l.unfollow();
       l.pc.close();
       for (const track of l.mic.getTracks()) track.stop();
@@ -188,6 +203,7 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
         piece('assistant', e.text ?? '', false);
         break;
       case 'turn':
+        setFailText('');
         if (e.role) piece(e.role, e.text ?? '', true);
         if (e.role === 'user') setFloor(FLOOR.thinking);
         break;
@@ -195,6 +211,11 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
         if (e.id) handlers.current.onTask?.({ id: e.id, text: e.text ?? '' }, say);
         break;
       case 'error':
+        // Not every refusal ends the call: its words stand under the status until the next turn.
+        setFailText(e.message ?? '');
+        break;
+      case 'ready':
+        void say(GREETING, undefined, true);
         break;
       case 'ended':
         if (live.current) {
@@ -212,6 +233,8 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
     async (withModel?: string) => {
       if (live.current) return;
       setFail(null);
+      setFailText('');
+      setSoundHeld(false);
       setMuted(false);
       putLines([]);
       setFloor(FLOOR.listening);
@@ -227,7 +250,16 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
         });
         for (const track of mic.getTracks()) pc.addTrack(track, mic);
         pc.createDataChannel('oai-events', { ordered: true });
-        const l: ILive = { id: null, pc, mic, ctx, audio, unfollow: () => undefined, frame: 0 };
+        const l: ILive = {
+          id: null,
+          pc,
+          mic,
+          ctx,
+          audio,
+          unfollow: () => undefined,
+          frame: 0,
+          timer: undefined,
+        };
         live.current = l;
         const own = meter(ctx, mic);
         let theirs: (() => number) | null = null;
@@ -236,11 +268,18 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
           const [stream] = e.streams;
           if (!stream) return;
           audio.srcObject = stream;
-          void audio.play().catch(() => undefined);
+          audio.play().then(
+            () => setSoundHeld(false),
+            () => setSoundHeld(true),
+          );
           theirs = meter(ctx, stream);
         });
         pc.addEventListener('connectionstatechange', () => {
           if (live.current !== l) return;
+          if (pc.connectionState === 'connected') {
+            clearTimeout(l.timer);
+            setCall(CALL.live);
+          }
           if (pc.connectionState === 'failed') {
             teardown(true);
             setFail(VOICE_FAIL.broken);
@@ -280,7 +319,14 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
         l.id = answer.id;
         await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
         l.unfollow = followCall(machine, answer.id, onEvent);
-        setCall(CALL.live);
+        // Live only when the sound flows; a call that never connects says so instead of listening to nothing.
+        if (pc.connectionState === 'connected') setCall(CALL.live);
+        l.timer = setTimeout(() => {
+          if (live.current !== l || pc.connectionState === 'connected') return;
+          teardown(true);
+          setFail(VOICE_FAIL.silent);
+          setCall(CALL.failed);
+        }, CONNECT_MS);
       } catch (error) {
         if (live.current) teardown(false);
         else {
@@ -314,5 +360,28 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
 
   useEffect(() => () => teardown(false), [teardown]);
 
-  return { call, floor, fail, lines, muted, start, stop, toggleMute, say, orb };
+  const playSound = useCallback(() => {
+    const audio = live.current?.audio;
+    if (audio)
+      audio.play().then(
+        () => setSoundHeld(false),
+        () => undefined,
+      );
+  }, []);
+
+  return {
+    call,
+    floor,
+    fail,
+    failText,
+    soundHeld,
+    playSound,
+    lines,
+    muted,
+    start,
+    stop,
+    toggleMute,
+    say,
+    orb,
+  };
 };

@@ -289,13 +289,14 @@ const ChatScreen = ({ machine, id, onOpenSettings, onOpenDrawer }: IChatScreenPr
   const submit = () => {
     const words = text.trim();
     const uploads = picked.filter((p) => p.status === 'ready' && p.upload).map((p) => p.upload as IGptUpload);
-    if (running || !chosen || (!words && uploads.length === 0)) return;
+    // Before the plan's models come, the machine answers with the plan's first one.
+    if (running || (!words && uploads.length === 0)) return;
     if (picked.some((p) => p.status === 'uploading')) return;
     setFailure((f) => ({ ...f, open: false }));
     const was = { text, picked };
     setText('');
     setPicked([]);
-    sendMessage(machine, id, { text: words, model: chosen.slug, effort, files: uploads }).then(
+    sendMessage(machine, id, { text: words, model: chosen?.slug ?? '', effort, files: uploads }).then(
       (answer) => {
         setLoad((l) =>
           l.k === 'ready'

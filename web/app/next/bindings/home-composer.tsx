@@ -65,8 +65,12 @@ export const startFolder = (
   machine: MachineId,
   defaultCwd: string | null = null,
 ): string | null => {
-  const latest = (convs ?? [])
-    .filter((c) => c.machineId === machine)
+  // A delegated chat works in its own folder (podchaty/<name>): the person's next chat does not follow it there, nor
+  // a chat that once started in such a folder by following it.
+  const own = (convs ?? []).filter((c) => c.machineId === machine);
+  const delegated = new Set(own.filter((c) => c.parentId).map((c) => c.cwd));
+  const latest = own
+    .filter((c) => !c.parentId && !delegated.has(c.cwd))
     .sort((a, b) => b.createdAt - a.createdAt)[0];
   return latest?.cwd ?? defaultCwd;
 };

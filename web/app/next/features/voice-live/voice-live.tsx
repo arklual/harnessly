@@ -82,6 +82,9 @@ const VoiceLive = ({
     call,
     floor,
     fail: callFail,
+    failText,
+    soundHeld,
+    playSound,
     lines: said,
     muted,
     start,
@@ -220,6 +223,12 @@ const VoiceLive = ({
         <p className="hx-voice__status" role="status" aria-live="polite">
           {status}
         </p>
+        {failText && call === CALL.live && <p className="hx-voice__note">{failText}</p>}
+        {soundHeld && call === CALL.live && (
+          <button type="button" className="hx-voice__btn" data-wide="true" onClick={playSound}>
+            {t('next.chatgpt.voice.sound')}
+          </button>
+        )}
         {working && call === CALL.live && (
           <p className="hx-voice__work">
             <Icon name="loader-circle" size="sm" />
