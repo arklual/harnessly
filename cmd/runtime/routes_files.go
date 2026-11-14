@@ -251,7 +251,7 @@ func uploadsRoute(r *http.Request) ([]string, string, bool) {
 // shared projects, the machine's design library and the temp folders, no secrets.
 func workspaceAccess(d deps) *files.Access {
 	roots := []string{d.WorkspaceRoot, sharedProjects, files.NodeTempDir(), "/tmp", imagesDir(d), codexImagesDir(d)}
-	// The design library is the team's (/srv/ticksly-design): its boards and their sources open like the workspace's
+	// The design library is the team's (the machine's design folder): its boards and their sources open like the workspace's
 	// files, never as «only files of the current project» (HRN-1450).
 	if lib := design.RootOf(designConfig(d)); lib != "" {
 		roots = append(roots, lib)
