@@ -34,6 +34,7 @@ var webVitalLimit = webvitals.NewLimiter()
 
 func (s *Service) mountFleet(mux *http.ServeMux) {
 	mux.Handle("GET /api/me/machines", s.auth.Require(s.meMachines))
+	mux.Handle("GET /api/me/projects", s.auth.Require(s.meProjects))
 	mux.Handle("/api/v2/", http.HandlerFunc(s.serveFleet))
 }
 

@@ -137,6 +137,7 @@ var SpaceCascade = []SpaceCascadeStep{
 	{"machine_debug_openings", byMachine},
 	{"machine_budgets", byMachine},
 	{"machine_cards", byMachine},
+	{"machine_projects", byMachine},
 	{"machine_env", byMachine},
 	{"machine_hw", byMachine},
 	{"machine_links", byMachine},
