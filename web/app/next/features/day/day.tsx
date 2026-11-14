@@ -350,7 +350,13 @@ const DayStage = ({ app, feed, onGreet, clockNow = Date.now }: IDayStageProps) =
 
   const openChat = (named: IActResult & { chat?: string }) => {
     const chat = chatOf(named);
-    if (chat !== null) openConversation(chat);
+    if (chat !== null) {
+      openConversation(chat);
+      return;
+    }
+    // A chat this page cannot open (another machine's, another hub's) opens at its address, beside the day.
+    const url = webUrl(named.run?.url ?? named.url);
+    if (url) window.open(url, '_blank', 'noopener');
   };
 
   const onChip = async (chip: IDayChip, say?: string) => {
@@ -447,7 +453,7 @@ const DayStage = ({ app, feed, onGreet, clockNow = Date.now }: IDayStageProps) =
         </div>
       )}
       {day && (
-        <div className="hx-day__scroll" inert={open !== null}>
+        <div className="hx-day__scroll" data-home-scroll="" inert={open !== null}>
           <Digest day={day} clock={clock} now={now} actions={actions} />
           <Timeline day={day} clock={clock} now={now} slotEls={slotEls} onItem={actions.onItem} />
           <Priorities items={day.priorities ?? []} onItem={actions.onItem} />

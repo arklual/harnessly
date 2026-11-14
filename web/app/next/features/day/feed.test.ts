@@ -82,6 +82,9 @@ describe('the feed of the day', () => {
     expect(isLogin(missing, MACHINE_FEED)).toBe(false);
     vi.stubGlobal('fetch', answer(409, '{"error":"secret-refused","secret":"token"}'));
     expect(secretNeed(await loadDay(MACHINE_FEED).catch((e: unknown) => e))).toBe(SECRET_NEED.refused);
+    // The feed's own 409 (the thing is already being done) is not about the secret.
+    vi.stubGlobal('fetch', answer(409, '{"error":"taken"}'));
+    expect(secretNeed(await loadDay(MACHINE_FEED).catch((e: unknown) => e))).toBeNull();
     vi.stubGlobal('fetch', answer(500, '{"error":"secret-missing"}'));
     expect(secretNeed(await loadDay(MACHINE_FEED).catch((e: unknown) => e))).toBeNull();
     // Through the machine a 401 is the host's own session: the feed's sign-in window would not help.

@@ -237,8 +237,10 @@ export const isLogin = (error: unknown, feed: string): boolean =>
 
 /** The machine has no token for the feed, or the feed refused it: the app's card is where it is put. */
 export const secretNeed = (error: unknown): TSecretNeed | null => {
+  // A feed answers 409 of its own too (the thing is already being done): only the machine's codes are about the secret.
   if (!(error instanceof FeedError) || error.status !== FEED_STATUS.secret) return null;
-  return error.code === SECRET_NEED.refused ? SECRET_NEED.refused : SECRET_NEED.missing;
+  if (error.code === SECRET_NEED.refused) return SECRET_NEED.refused;
+  return error.code === SECRET_NEED.missing ? SECRET_NEED.missing : null;
 };
 
 /** An address under the feed: the feed's own may end in a query (the machine a runtime path names), which stays last. */

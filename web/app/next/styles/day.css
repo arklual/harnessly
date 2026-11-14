@@ -1000,7 +1000,6 @@ a.hx-day-mat:hover {
 .hx-day-item {
   position: absolute;
   inset: 0;
-  top: calc(-1 * (var(--hx-home-under, calc(var(--hx-home-top) + var(--hx-dock-rest))) + var(--hx-space-3)));
   z-index: 5;
   overflow-x: hidden;
   overflow-y: auto;
