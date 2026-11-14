@@ -96,3 +96,9 @@ func TestRecordsReachTheIndex(t *testing.T) {
 		t.Fatal("a removed record is still found")
 	}
 }
+
+func TestTeamStateFileIsTheAppsOne(t *testing.T) {
+	if teamStateFile != apps.TeamStateFile {
+		t.Fatalf("teamStateFile = %q, apps says %q", teamStateFile, apps.TeamStateFile)
+	}
+}

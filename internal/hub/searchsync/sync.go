@@ -11,12 +11,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/hub/designaccess"
 	"github.com/ly-solutions/harnessly/internal/hub/storehub"
 	"github.com/ly-solutions/harnessly/internal/hubproto"
 	"github.com/ly-solutions/harnessly/internal/searchindex"
 )
+
+// teamStateFile is apps.TeamStateFile: the hub reads the name, not the apps package, which brings the design code
+// with it (HRN-881) and closes an import cycle with internal/agent's tests.
+const teamStateFile = "team/state.json"
 
 // Library lists projects of a space (designview.View).
 type Library interface {
@@ -77,7 +80,7 @@ func (s *Sync) Hear(spaceID, kind, path string, _ bool) {
 			s.mark(spaceID, id, false)
 		}
 	case "apps":
-		if s.Apps != nil && path == apps.TeamStateFile {
+		if s.Apps != nil && path == teamStateFile {
 			s.mark(spaceID, "", true)
 		}
 	}

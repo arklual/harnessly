@@ -89,11 +89,7 @@ export const useSlotNotices = (machine: MachineId | null): ISlotRead => {
   const [streaming, setStreaming] = useState(false);
   useEffect(() => {
     if (!machine) return;
-    const stop = openSlotStream(
-      machine,
-      () => void look(machine).catch(() => undefined),
-      setStreaming,
-    );
+    const stop = openSlotStream(machine, () => void look(machine).catch(() => undefined), setStreaming);
     return stop;
   }, [machine]);
 
@@ -101,7 +97,8 @@ export const useSlotNotices = (machine: MachineId | null): ISlotRead => {
   useEffect(() => {
     if (!machine) return;
     if (streaming) {
-      void look(machine).catch(() => undefined);
+      // The first look goes after this render, not inside the effect: it ends in setState.
+      queueMicrotask(() => void look(machine).catch(() => undefined));
       return calmPoll({ base: SLOT_LIVE_MS, max: SLOT_LIVE_MS, look: () => look(machine) });
     }
     return calmPoll({ base: SLOT_POLL_MS, max: SLOT_QUIET_MS, look: () => look(machine) });
