@@ -52,6 +52,34 @@ semantic-release log says the candidate was not built for lack of a release type
 A merge through the queue's bot is unchanged: its candidate comes from the merge request pipeline and the push pipeline
 of that merge does not repeat the checks. A newer push cancels the older pipeline (`main-supersede`) and releases for both, unless it is the anchor.
 
+## Only what changed is checked (HRN-1448)
+
+A push to main checks and builds only the areas changed **since the last release**, not since the previous commit: a
+newer push cancels the older pipeline (`main-supersede`), so a pipeline must cover everything not yet released.
+
+- `tools/ci/changed-areas.sh` takes the older of the newest runtime tag `vX.Y.Z` and hub tag `X.Y.Z` reachable from
+  HEAD and sorts the changed files: `web` (web/, except the Go embed files web/*.go), `go` (cmd/, internal/, skills/,
+  web/*.go, go.mod, go.sum, tools/oss-public/), `docs` (docs/, *.md), and anything else (CI, tools/ci, Dockerfile,
+  deploy/, ...) counts as both web and go. No tag reachable or any error: everything.
+- Job `changed-areas` (only on a direct push, on the cluster runner, allow_failure) writes it as a dotenv. The checks
+  take it with an optional `needs`, and their first line (`.hl-area`) ends the job green at once when its area did not
+  change, before any install: a page-only push runs no Go check, a Go-only push no page check, documents nothing heavy.
+  A Go-only push tests only the packages the change reaches (`affected-go.sh` with `HL_AREA_BASE`); a page-only push
+  runs only `./internal/apps/...` (it reads web/ from disk). A merge request and the nightly have no `changed-areas`:
+  the variables are empty and everything runs, as before.
+- `release-web` builds no page when `next-runtime-version.sh` says there is nothing to release (and `release-build`
+  builds nothing, as before). `go-cache` / `web-cache` run on a push only when their lockfiles changed.
+- The anchor and the cancel are untouched: `main-supersede`, `HL_RELEASE_EVERY`, `main-checks`, `runtime-tag` work as
+  above; `main-checks` still needs `verify` and `gitleaks` (a skipped `verify` is a green one).
+
+`HL_CI_TESTS` (14.11): `off` keeps every test job out of the pipeline (the release waits only for `verify` and
+`gitleaks`), and `web-build` / `release-linux` with them (they only feed `e2e-smoke`). The tests run before the push on
+ticksly-build-1: `tools/ci/local-checks.sh` runs the same checks for the same areas (`--all` for everything, `--e2e` for
+the browser smoke, `--base origin/main` for only what is not pushed yet). `on` brings the jobs back with their own
+rules (`!reference [.hl-job, rules]`: a merge request, the nightly, a direct push; never a tag or the queue's merge).
+`hub-journey` (×4, 9.5 min each, 57 of 88 runs failed, allow_failure) is no longer automatic on a push: nightly, and a
+button on main and on a merge request.
+
 ## When main is red
 
 - No release while the newest commit is red. Fix forward with a new commit; revert only the commit that broke it.

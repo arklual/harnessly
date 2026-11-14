@@ -21,6 +21,9 @@
 #                  (its README: the chain and its off switch). `release-cross` adds linux-arm64
 #                  and darwin-arm64 (SHA256SUMS.cross) beside it, off the machines' path (HRN-912)
 #   schedule    -> nightly: every check and every security scan on main (catches what a direct push skipped)
+#   HRN-1448: a direct push checks only the areas changed since the last release (job changed-areas,
+#                  tools/ci/changed-areas.sh): a page-only push runs no Go check, a Go-only push no page check, documents
+#                  nothing heavy; with HL_CI_TESTS off the tests run before the push (tools/ci/local-checks.sh, build-1)
 # All of it runs on the cluster runner (ticksly-general-k8s), as the hub jobs do: the docker runner's queue was the
 # pipeline's length. Image, tags, cache and variables live in the hidden jobs `.hl-job` and `.hl-go`, not in
 # `default:`, so they never reach the jobs of the shared ci-cd components below.
@@ -266,6 +269,45 @@ harnessly-hub-gitops-production:
     - pnpm config set store-dir "$CI_PROJECT_DIR/.cache/pnpm"
     - pnpm install --frozen-lockfile --prefer-offline
 
+# HRN-1448. What a direct push to main changed since the last release (tools/ci/changed-areas.sh: the older of the newest
+# runtime tag vX.Y.Z and hub tag X.Y.Z, not the previous commit: main-supersede cancels pipelines, so a pipeline checks
+# everything not yet released). Its dotenv (HL_AREA_WEB, HL_AREA_GO, HL_AREA_DOCS, HL_AREA_ALL, HL_AREA_BASE) reaches the
+# checks that need it (optional: a merge request or the nightly has no such job, and they run everything). A check whose
+# area did not change ends green at once (`.hl-area`), before its install: a page-only push runs no Go check, a Go-only
+# push no page check, documents nothing heavy. A failure of this job runs everything (allow_failure, empty variables).
+changed-areas:
+  stage: verify
+  image:
+    name: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.48
+    entrypoint: [""]
+  tags: [ticksly-general-k8s]
+  interruptible: true
+  allow_failure: true
+  needs: []
+  timeout: 5m
+  variables:
+    GIT_DEPTH: "0"
+  rules:
+    - if: *hl-direct-push
+  script:
+    - git fetch --tags --force --quiet origin || true
+    - tools/ci/changed-areas.sh | tee areas.env
+  artifacts:
+    reports:
+      dotenv: areas.env
+
+# The first line of a gated job (its before_script when it has an install there). Unset (no changed-areas job): it runs.
+.hl-area:
+  go:
+    - '[ "${HL_AREA_GO:-1}" = 1 ] || { echo "HRN-1448: no Go change since ${HL_AREA_BASE:-?}: nothing to check"; exit 0; }'
+  web:
+    - '[ "${HL_AREA_WEB:-1}" = 1 ] || { echo "HRN-1448: no page change since ${HL_AREA_BASE:-?}: nothing to check"; exit 0; }'
+  code:
+    - '[ "${HL_AREA_WEB:-1}" = 1 ] || [ "${HL_AREA_GO:-1}" = 1 ] || { echo "HRN-1448: documents only since ${HL_AREA_BASE:-?}"; exit 0; }'
+  needs: &hl-area-needs
+    job: changed-areas
+    optional: true
+
 # Refreshes the shared module cache on main and nightly, in the background of the release. Not a check.
 # HRN-912: from an empty cache (policy push), not on top of the last one, so it holds only what this tree needs. Not on a
 # merge request: run there, it rewrote the archive the checks of the same pipeline were reading, and they got
@@ -279,8 +321,10 @@ go-cache:
   resource_group: harnessly-go-cache
   cache:
     - { <<: *hl-go-mod, policy: push }
+  # HRN-1448: on a push only when the modules changed (its 0.7 minutes queued up to 16 behind the checks); nightly always.
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes: [go.mod, go.sum]
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
   script:
     - go mod download
@@ -297,8 +341,10 @@ web-cache:
     key: web-pnpm
     paths: [.cache/pnpm/]
     policy: pull-push
+  # HRN-1448: on a push only when the packages changed; nightly always.
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes: [web/package.json, web/pnpm-lock.yaml, web/pnpm-workspace.yaml]
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       changes: [.gitlab-ci.yml]
@@ -312,9 +358,18 @@ web-cache:
 # runner takes the oldest pending job and the jobs are created in file order, so it queued behind every check (web-build
 # 3.8 minutes in the queue, median of 15 pipelines).
 # Types and the build of the bundles (`pnpm build` starts with tsc -b, so there is no separate typecheck job).
+# HRN-1448: with the switch HL_CI_TESTS off there is no smoke to feed (the release builds its page itself, release-web).
 web-build:
   extends: .hl-web
   stage: verify
+  rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
+    - !reference [.hl-job, rules]
+  needs: [*hl-area-needs]
+  before_script:
+    - !reference [.hl-area, code]
+    - !reference [.hl-web, before_script]
   script:
     - pnpm build
   # The page the smoke runtime (e2e-runtime) compiles in; one build serves both.
@@ -329,8 +384,13 @@ web-build:
 release-linux:
   extends: .hl-go
   stage: verify
-  needs: [web-build]
+  rules:
+    - if: '$HL_CI_TESTS == "off"'
+      when: never
+    - !reference [.hl-job, rules]
+  needs: [web-build, *hl-area-needs]
   script:
+    - !reference [.hl-area, code]
     - go test -tags webui -count=1 -run TestWebUIBuild ./cmd/runtime
     - tools/ci/release-linux.sh dist-linux "0.0.0-mr.$CI_COMMIT_SHORT_SHA"
   artifacts:
@@ -343,10 +403,10 @@ e2e-smoke:
   rules:
     - if: '$HL_CI_TESTS == "off"'
       when: never
-    - when: on_success
+    - !reference [.hl-job, rules]
   extends: .hl-job
   stage: verify
-  needs: [release-linux]
+  needs: [release-linux, *hl-area-needs]
   image: mcr.microsoft.com/playwright:v1.65.0-noble
   timeout: 10m # the run is ~1 min; the rest is the image, apt and pnpm
   cache:
@@ -360,6 +420,7 @@ e2e-smoke:
     HARNESSLY_BIN: $CI_PROJECT_DIR/dist-linux/harnessly-linux-amd64
     DEBIAN_FRONTEND: noninteractive
   before_script:
+    - !reference [.hl-area, code]
     # The image's package mirror is not always reachable from the runners: the next mirror is tried before the job fails.
     - |
       apt_install() { apt-get update -qq && apt-get install -y -qq --no-install-recommends tmux git; }
@@ -384,7 +445,9 @@ e2e-smoke:
 verify:
   extends: .hl-go
   stage: verify
+  needs: [*hl-area-needs]
   script:
+    - !reference [.hl-area, go]
     - go mod download
     - test -z "$(gofmt -l cmd internal)"
     - go vet ./...
@@ -411,15 +474,18 @@ test:
   rules:
     - if: '$HL_CI_TESTS == "off"'
       when: never
-    - when: on_success
+    - !reference [.hl-job, rules]
   extends: .hl-go
   stage: verify
   parallel: 4
+  needs: [*hl-area-needs]
   script:
+    # HRN-1448: a page-only push runs only the tests that read the page from disk (internal/apps); documents, none.
+    - !reference [.hl-area, code]
     - command -v unzip >/dev/null || (apt-get update -qq && apt-get install -y -qq --no-install-recommends unzip >/dev/null) || true
     - go mod download
     - tools/ci/test-package-files.sh
-    - tools/ci/affected-go.sh > /tmp/affected
+    - if [ "${HL_AREA_GO:-1}" = 1 ]; then tools/ci/affected-go.sh > /tmp/affected; else echo ./internal/apps/... > /tmp/affected; fi
     - tools/ci/shard-go.sh "$CI_NODE_INDEX" "$CI_NODE_TOTAL" /tmp/affected > /tmp/pkgs
     # HRN-1028: a test that fails is run once more, alone; the job is red when it failed twice, and a test that passed
     # the second time is printed as FLAKY and kept in flaky-tests.txt (tools/ci/go-test-rerun.sh).
@@ -435,12 +501,14 @@ adapter-upgrade:
   rules:
     - if: '$HL_CI_TESTS == "off"'
       when: never
-    - when: on_success
+    - !reference [.hl-job, rules]
   extends: .hl-go
   stage: verify
+  needs: [*hl-area-needs]
   variables:
     GIT_DEPTH: "0" # build N is the base of the merge request
   script:
+    - !reference [.hl-area, go]
     - go mod download
     - tools/ci/adapter-upgrade.sh
 
@@ -472,9 +540,10 @@ minio-test:
   rules:
     - if: '$HL_CI_TESTS == "off"'
       when: never
-    - when: on_success
+    - !reference [.hl-job, rules]
   extends: .hl-go
   stage: verify
+  needs: [*hl-area-needs]
   services:
     - name: docker.io/bitnamilegacy/minio:2025.5.24
       alias: minio
@@ -485,6 +554,7 @@ minio-test:
     HUB_TEST_S3_ACCESS_KEY: hubtest
     HUB_TEST_S3_SECRET_KEY: hubtest-secret
   script:
+    - !reference [.hl-area, go]
     - go mod download
     - for i in $(seq 1 60); do curl -sf "$HUB_TEST_S3_ENDPOINT/minio/health/live" >/dev/null && break; sleep 1; done
     - curl -sf "$HUB_TEST_S3_ENDPOINT/minio/health/live" >/dev/null || { echo "MinIO did not come up"; exit 1; }
@@ -568,12 +638,14 @@ golangci:
   rules:
     - if: '$HL_CI_TESTS == "off"'
       when: never
-    - when: on_success
+    - !reference [.hl-job, rules]
   extends: .hl-go
   stage: verify
+  needs: [*hl-area-needs]
   variables:
     GOLANGCI_LINT_VERSION: "2.15.0"
   script:
+    - !reference [.hl-area, go]
     - curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 "https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT_VERSION}/golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64.tar.gz" | tar -xz -C /tmp
     - /tmp/golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64/golangci-lint run ./...
 
@@ -652,9 +724,13 @@ web-lint:
   rules:
     - if: '$HL_CI_TESTS == "off"'
       when: never
-    - when: on_success
+    - !reference [.hl-job, rules]
   extends: .hl-web
   stage: verify
+  needs: [*hl-area-needs]
+  before_script:
+    - !reference [.hl-area, web]
+    - !reference [.hl-web, before_script]
   script:
     - (cd .. && node tools/web-routes-check.mjs)
     - pnpm exec eslint .
@@ -667,10 +743,14 @@ web-test:
   rules:
     - if: '$HL_CI_TESTS == "off"'
       when: never
-    - when: on_success
+    - !reference [.hl-job, rules]
   extends: .hl-web
   stage: verify
+  needs: [*hl-area-needs]
   parallel: 2
+  before_script:
+    - !reference [.hl-area, web]
+    - !reference [.hl-web, before_script]
   script:
     - pnpm exec vitest run --shard="$CI_NODE_INDEX/$CI_NODE_TOTAL" --exclude '**/bench.test.tsx'
 
@@ -698,11 +778,15 @@ hub-journey:
   allow_failure: true # until the matrix has run clean on main for a while; then drop this line
   # HRN-912: 21 minutes on every merge request and tag for a job that cannot fail a merge kept each release waiting. It
   # runs after the merge on main and nightly; on a merge request it is a button.
+  # HRN-1448: nightly, and a button on main and on a merge request. On every push to main its four cells took 9.5 minutes
+  # each (median, 88 runs of 20 main pipelines to 14.11) on the runner the blocking checks queue for, and 57 of the 88
+  # failed: a job that cannot fail a release only kept the checks waiting.
   rules:
     - if: '$HL_CI_TESTS == "off"'
       when: never
-    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: manual
   parallel:
@@ -800,6 +884,14 @@ release-web:
   needs: []
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+  # HRN-1448: nothing to release (documents, CI, no runtime path since the last tag): no page, before the install.
+  # release-build sees the same (next-runtime-version.sh) and builds nothing.
+  variables:
+    GIT_DEPTH: "0"
+  before_script:
+    - git fetch --tags --force --quiet origin
+    - '[ -n "$(tools/ci/next-runtime-version.sh)" ] || { echo "HRN-1448: no runtime release for $CI_COMMIT_SHA: no page to build"; exit 0; }'
+    - !reference [.hl-web, before_script]
   script:
     - pnpm build
   artifacts:
