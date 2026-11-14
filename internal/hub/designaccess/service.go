@@ -74,6 +74,10 @@ type Deps struct {
 	// counts only for the people who may open the machine its rows are under: a private machine's projects are open to
 	// their owner, members and granted teams, never to the space by default (HRN-1411). nil opens every machine.
 	Opens func(ctx context.Context, userID string, m store.Machine) bool
+	// HomeOn says whether Sinopia's home in one answer (GET <platform>/design/home, HRN-1410) is on for a person on a
+	// machine: the rollout switch hub-design-home. Off, the hub answers 404 and the page asks part by part, as before;
+	// on, the request goes on to the machine. nil is off.
+	HomeOn func(ctx context.Context, email, machineID string) bool
 }
 
 type Service struct {
@@ -91,6 +95,7 @@ type Service struct {
 	notice      Notice
 	shared      bool
 	opens       func(ctx context.Context, userID string, m store.Machine) bool
+	homeOn      func(ctx context.Context, email, machineID string) bool
 	view        Viewer
 	// cover is the count of the recorded projects the store has (coverage.go).
 	cover     coverage
@@ -117,7 +122,7 @@ type dayCount struct {
 func New(d Deps) *Service {
 	s := &Service{
 		db: d.DB, reg: d.Reg, log: d.Log, now: d.Now, hubURL: strings.TrimRight(d.HubURL, "/"), platformAPI: d.PlatformAPI,
-		transport: d.Transport, seal: newSealer(d.LinkKey), notice: d.Notice, shared: d.Shared, opens: d.Opens, view: d.View, kits: d.Kits,
+		transport: d.Transport, seal: newSealer(d.LinkKey), notice: d.Notice, shared: d.Shared, opens: d.Opens, homeOn: d.HomeOn, view: d.View, kits: d.Kits,
 		serving: map[string]bool{}, prefixes: map[string]string{}, timers: map[string]*time.Timer{},
 		events: map[string]*dayCount{}, tokens: map[string]cachedToken{}, budget: newBudget(),
 		teamLevel: roleEdit, closed: d.ClosedUnrecorded,
@@ -353,6 +358,12 @@ func (s *Service) Run(ctx context.Context) {
 // directory} under a platform prefix /api/<name>.
 var apiPath = regexp.MustCompile(`^(/api/[A-Za-z0-9_-]+)(/design/access(?:/.*)?|/design/store/.+|/design/store-library|/docs/people|/access/(?:design(?:/.*)?|kit(?:/.*)?|me|directory))$`)
 
+// homePath is Sinopia's home in one answer (HRN-1410), which the machine serves behind the switch hub-design-home.
+var homePath = regexp.MustCompile(`^/api/[A-Za-z0-9_-]+/design/home$`)
+
+// HomeSwitch is the rollout switch of Sinopia's home in one answer.
+const HomeSwitch = "hub-design-home"
+
 // ServeMachine answers the design access API of a machine the person may open; anything else goes to the machine.
 func (s *Service) ServeMachine(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine) bool {
 	if s.serveEdit(w, r, u, m) {
@@ -360,6 +371,13 @@ func (s *Service) ServeMachine(w http.ResponseWriter, r *http.Request, u store.U
 	}
 	p := r.URL.EscapedPath()
 	p = strings.TrimPrefix(p, "/m/"+m.ID)
+	if r.Method == http.MethodGet && homePath.MatchString(p) {
+		if s.homeOn == nil || !s.homeOn(r.Context(), normEmail(u.Email), m.ID) {
+			writeJSON(w, http.StatusNotFound, map[string]string{"code": "home_off", "error": "Главная Синопии одним ответом выключена"})
+			return true
+		}
+		return false
+	}
 	match := apiPath.FindStringSubmatch(p)
 	if match == nil {
 		return false

@@ -409,6 +409,9 @@ func New(o Options) (*Hub, error) {
 		TeamLevel: cfg.DesignAccess.TeamLevel, ClosedUnrecorded: cfg.DesignAccess.ClosedUnrecorded,
 		Opens: (&machaccess.Checker{Config: cfg, DB: db, Authz: h.Spaces.Authz, IsAdmin: h.Auth.IsInstanceAdmin, Log: log,
 			Switches: h.Switches, Now: o.Now}).Opens,
+		HomeOn: func(ctx context.Context, email, machineID string) bool {
+			return h.Switches != nil && h.Switches.On(ctx, designaccess.HomeSwitch, email, machineID)
+		},
 	})
 	func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

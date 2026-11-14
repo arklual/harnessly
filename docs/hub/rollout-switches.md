@@ -41,6 +41,7 @@ The instance's own domains and keys never belong in the rows or the code: they c
 - `prompt-launch`: a conversation started from outside with `HUB_LAUNCH_TOKEN`, per person and machine ([automations.md](automations.md)).
 - `hub-board-events`: the hub takes the comment events of the boards this person's machines drew and hands the comments to the conversation ([docs.md](docs.md)); off by default, the events then go on to `HUB_BOARD_EVENTS_FORWARD_URL`.
 - `hub-eval`: the hub's scheduler of the evaluation queues and starts the runs of this person's schedules ([eval.md](eval.md)); off by default.
+- `hub-design-home`: Sinopia's home in one answer, `GET <platform>/design/home` from the machine (HRN-1410), per person and machine. Off (default): the hub answers 404 `home_off` and the page asks part by part; a runtime with no hub always serves it.
 - `client-api`: the person connects their own apps (a launcher, a menu-bar counter) with a personal token and the apps read and write their chats through `/api/client/v1` ([client-api.md](client-api.md)); per person, machine `*`. Off: the consent page refuses and the tokens already given stop working.
 
 ## API

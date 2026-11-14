@@ -28,6 +28,7 @@ import {
 } from '@/next/features/designly/api';
 import { useLibraryOrganizer } from '@/next/bindings/use-library-organizer';
 import type { ILibraryLayout } from '@/next/features/designly/api';
+import { primeHome } from '@/next/features/designly/home';
 import { useLinkRestored } from '@/next/stores/connection';
 import { useConversationList } from '@/next/stores/conversations';
 import { bindDesignConv } from '@/next/bindings/design-conv';
@@ -139,9 +140,11 @@ const useDesignLibrary = (machine: MachineId, withAppDocs = false) => {
   const restored = useLinkRestored(machine);
 
   const load = useCallback(
-    (signal?: AbortSignal) =>
+    (signal?: AbortSignal) => {
+      // The home's parts in one answer of the machine (HRN-1410); each reader below takes its own from it.
+      primeHome(machine);
       // The machine's library when it answers in time, else the hub's copy from its store until it does.
-      readLibrary(
+      return readLibrary(
         machine,
         { machine: () => fetchLibrary(machine, signal), store: () => fetchStoreLibrary(machine, signal) },
         (view) => {
@@ -162,7 +165,8 @@ const useDesignLibrary = (machine: MachineId, withAppDocs = false) => {
           // A failed refresh keeps the cards on screen; only the first load turns into the error.
           if (!loaded.current) setError(failure.message);
         },
-      ),
+      );
+    },
     [machine, withAppDocs],
   );
 

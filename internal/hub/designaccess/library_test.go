@@ -208,3 +208,28 @@ func TestLibraryLeavesOutProjectsOfAClosedMachine(t *testing.T) {
 		t.Fatalf("a project granted by name: role %q", role)
 	}
 }
+
+// HRN-1410: Sinopia's home in one answer goes on to the machine only for whom hub-design-home is on; for the rest the
+// hub answers 404 home_off and the page asks part by part, as before.
+func TestHomeInOneAnswerIsBehindItsSwitch(t *testing.T) {
+	r := newSpaceRig(t, true)
+	ask := func() (bool, *httptest.ResponseRecorder) {
+		req := httptest.NewRequest(http.MethodGet, "/m/"+r.owner.ID+"/api/platform/design/home?machine="+r.owner.ID, nil)
+		w := httptest.NewRecorder()
+		return r.svc.ServeMachine(w, req, r.ownerU, r.owner), w
+	}
+	if served, w := ask(); !served || w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), "home_off") {
+		t.Fatalf("switch off: served %v, %d %s", served, w.Code, w.Body.String())
+	}
+	var asked string
+	r.svc.homeOn = func(_ context.Context, email, machineID string) bool {
+		asked = email + " " + machineID
+		return true
+	}
+	if served, _ := ask(); served {
+		t.Fatal("switch on: the hub kept the home from the machine")
+	}
+	if asked != normEmail(r.ownerU.Email)+" "+r.owner.ID {
+		t.Fatalf("the switch was asked for %q", asked)
+	}
+}
