@@ -45,6 +45,7 @@ import {
   type IFound,
   type TFoundKind,
 } from '@/next/features/search/sources-api';
+import { designsOfHits, mergeDesigns, searchIndex } from '@/next/features/search/index-search';
 import { PERSON_KEY, personPatch } from '@/next/features/search/page-settings';
 import { isQuestion, termsOf, type ITerms } from '@/next/features/search/terms';
 import { putSetting } from '@/next/features/settings/changes-api';
@@ -202,6 +203,22 @@ export const useSmartSearch = ({
 
   const mine = sources !== null && sources.machine === machine ? sources : null;
   const words = query.trim();
+  // The database index (HRN-1420): designs the library of a machine that is off or slow does not list; null = no index.
+  const [indexed, setIndexed] = useState<{ key: string; designs: ReturnType<typeof designsOfHits> } | null>(null);
+  useEffect(() => {
+    if (!open || machine === null || words === '') return;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => {
+      void searchIndex(machine, words, ctl.signal).then((hits) => {
+        if (hits !== null && !ctl.signal.aborted) setIndexed({ key: `${machine}|${words}`, designs: designsOfHits(hits) });
+      });
+    }, 200);
+    return () => {
+      clearTimeout(timer);
+      ctl.abort();
+    };
+  }, [open, machine, words]);
+  const indexedDesigns = indexed !== null && indexed.key === `${machine}|${words}` ? indexed.designs : [];
   const ask = words !== '' && (isQuestion(words) || asked === words);
   const terms = useMemo(() => termsOf(words, ask), [words, ask]);
   const me = useMe();
@@ -285,13 +302,13 @@ export const useSmartSearch = ({
       settingsGroup(mine?.catalog ?? null, terms, true, person),
       ...searchChats(chats, projects, words, terms),
       ...(hits ? messageGroups(hits, chats, now) : []),
-      designsGroup(mine?.designs ?? null, terms, true),
+      designsGroup(mergeDesigns(mine?.designs ?? null, indexedDesigns), terms, true),
       docsGroup(mine?.docs ?? null, terms, true),
       appsGroup ?? null,
       ...tabs.map((tab) => foundGroup(tab, foundNow[tab.id] ?? [])),
     ].filter((group) => group !== null);
     return all;
-  }, [chats, projects, words, terms, hits, now, mine, appsGroup, found, foundKey, tabs, person]);
+  }, [chats, projects, words, terms, hits, now, mine, appsGroup, found, foundKey, tabs, person, indexedDesigns]);
 
   const results = useMemo(() => {
     if (groups === null) return null;
