@@ -508,3 +508,20 @@ func TestTheProxyRunsForTheProvidersWithoutTheSwitch(t *testing.T) {
 		t.Fatal("the proxy runs with neither the switch nor a provider")
 	}
 }
+
+// The key of the proxy never leaves for the provider's address: a proxied profile has no credential to send there.
+func TestAProxiedProfileHasNoCredential(t *testing.T) {
+	g, _ := newGPT(t)
+	g.ExtRelayBase = "http://127.0.0.1:1" + ExtRelayPath
+	g.SetExt([]ExtUpstream{{ID: "ds", Models: []ExtModel{{Name: "m", Alias: "ds--m"}}}})
+	SetCustom([]Preset{{ID: "x-ds", Label: "DS", Via: "claude", BaseURL: "https://api.deepseek.com/v1", Custom: true, Proxied: "ds",
+		Models: []Model{{ID: "ds--m", Label: "M"}}, Small: "ds--m", Test: "ds--m"}})
+	t.Cleanup(func() { SetCustom(nil) })
+	store := &Store{Dir: t.TempDir(), Proxy: g}
+	if !store.Ready("x-ds") {
+		t.Fatal("not ready")
+	}
+	if key, err := store.Credential(context.Background(), "x-ds"); key != "" || !errors.Is(err, ErrNoKey) {
+		t.Fatalf("a credential for the provider's address: %q %v", key, err)
+	}
+}

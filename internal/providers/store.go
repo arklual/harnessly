@@ -310,18 +310,9 @@ func (s *Store) Credential(ctx context.Context, id string) (string, error) {
 		return s.switchKey(id)
 	}
 	if p, ok := Find(id); ok && p.Proxied != "" {
-		if s.Proxy == nil {
-			return "", ErrNoKey
-		}
-		_, file, err := s.Proxy.ExtEndpoint(ctx)
-		if err != nil {
-			return "", err
-		}
-		raw, err := os.ReadFile(file)
-		if err != nil || strings.TrimSpace(string(raw)) == "" {
-			return "", ErrNoKey
-		}
-		return strings.TrimSpace(string(raw)), nil
+		// The proxy's key goes only to the proxy, from its file (the chat's apiKeyHelper); a caller here would send it to
+		// the profile's BaseURL, the provider's own address. The provider is checked by the registry (extproviders).
+		return "", ErrNoKey
 	}
 	key, err := s.Key(id)
 	if err == nil || !errors.Is(err, ErrNoKey) {
