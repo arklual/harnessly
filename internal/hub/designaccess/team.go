@@ -44,6 +44,16 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 		return fail("not_found", "Проект не найден")
 	}
 	section, file, _ := strings.Cut(sub, "/")
+	// A board's address with its key (filekey.go): the files under it are read as those of f/.
+	keyed := false
+	if section == "k" {
+		key, after, _ := strings.Cut(file, "/")
+		inner, rest, _ := strings.Cut(after, "/")
+		if inner != "f" || !s.files.check(key, u.ID, project, s.now()) {
+			return fail("not_found", "Файл не найден")
+		}
+		section, file, keyed = "f", rest, true
+	}
 	ctx := r.Context()
 	t, err := s.read(ctx, m)
 	if err != nil {
@@ -80,7 +90,12 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 		}
 		switch section {
 		case "head":
-			writeJSON(w, http.StatusOK, map[string]any{"version": head, "rev": storerev.ID(head)})
+			out := map[string]any{"version": head, "rev": storerev.ID(head)}
+			// The key of the board addresses, for a page that builds them itself (filekey.go).
+			if key := s.files.mint(u.ID, project, s.now()); key != "" {
+				out["key"] = key
+			}
+			writeJSON(w, http.StatusOK, out)
 			return nil
 		case "events":
 			s.streamRevs(w, r, m.SpaceID, project, head)
@@ -94,6 +109,15 @@ func (s *Service) storeRoute(w http.ResponseWriter, r *http.Request, u store.Use
 			segs, ok := segments(file)
 			if !ok || !servedSegment(segs[0]) {
 				return fail("not_found", "Файл не найден")
+			}
+			// A board opened by its plain address goes to its keyed one, so its own files reach the hub (HRN-1460).
+			if !keyed && s.files != nil && storeNavigation(r) {
+				h := w.Header()
+				h.Set("Location", keyedLocation(segs, s.files.mint(u.ID, project, s.now()), r.URL.RawQuery))
+				h.Set("Cache-Control", "no-store")
+				h.Set("Referrer-Policy", "strict-origin")
+				w.WriteHeader(http.StatusFound)
+				return nil
 			}
 			if isStylesheet(segs) && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 				return serveSheet(isolated(w, r), r, segs, func(w http.ResponseWriter, r *http.Request, segs []string) error {

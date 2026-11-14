@@ -437,6 +437,9 @@ func (p *pageRecorder) Flush() {}
 // storeFilePath is a file of a project in the hub's store (designaccess team.go): <base>/api/<name>/design/store/<id>/f/….
 var storeFilePath = regexp.MustCompile(`^` + workspaceBase + `/api/[A-Za-z0-9_-]+/design/store/[^/]+/f/.`)
 
+// storeKeyedPath is the same file at the board's keyed address (designaccess filekey.go): <id>/k/<key>/f/….
+var storeKeyedPath = regexp.MustCompile(`^` + workspaceBase + `/api/[A-Za-z0-9_-]+/design/store/[^/]+/k/[0-9a-z]+\.[A-Za-z0-9_-]+/f/.`)
+
 // sandboxStoreFile: a board shown from the hub's store loads its own files (support.js, styles, scripts). The board runs
 // sandboxed on an opaque origin, so the browser asks for them as «cross-site», and the cross-site refusal turned every
 // one away with 403: the board drew as raw markup (HRN-1400). Such a request reads a file and changes nothing, and its
@@ -446,7 +449,15 @@ func (s *Service) sandboxStoreFile(r *http.Request) bool {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return false
 	}
-	if r.Header.Get("Sec-Fetch-Site") != "cross-site" || !storeFilePath.MatchString(r.URL.Path) {
+	if r.Header.Get("Sec-Fetch-Site") != "cross-site" {
+		return false
+	}
+	// A sandboxed board sends no Referer at all (its origin is opaque): its files come at its keyed address, whose key
+	// designaccess checks against the signed-in person before anything is read (HRN-1460).
+	if storeKeyedPath.MatchString(r.URL.Path) {
+		return true
+	}
+	if !storeFilePath.MatchString(r.URL.Path) {
 		return false
 	}
 	ref, err := url.Parse(r.Header.Get("Referer"))
