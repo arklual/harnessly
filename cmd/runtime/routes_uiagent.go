@@ -18,7 +18,7 @@ import (
 // and, if it likes, more places of its own; the machine adds its catalog of settings. The answer is a stream of
 // server-sent events:
 //
-//	POST <platform>/ui-agent   {query, page?, map?: "<the map>", places?: [{id, title, words?}]}
+//	POST <platform>/ui-agent   {query, page?, lang?: "en"|"ru", map?: "<the map>", places?: [{id, title, words?}]}
 //	                           Accept: text/event-stream; a place of the map has its path for its id
 //	event: action  data: {"kind": "go", "place": "<id: a path of the map>", "label"}    (at most one, first)
 //	               data: {"kind": "confirm", "key", "value", "label", "title", "was"}  a change the person confirms;
@@ -51,6 +51,7 @@ func uiAgentRoutes(d deps) []gate.Route {
 			Query  string            `json:"query"`
 			Page   string            `json:"page"`
 			Map    string            `json:"map"`
+			Lang   string            `json:"lang"`
 			Places []bgmodel.UIPlace `json:"places"`
 		}
 		raw, err := io.ReadAll(io.LimitReader(r.Body, uiAgentBodyMax))
@@ -95,7 +96,7 @@ func uiAgentRoutes(d deps) []gate.Route {
 			event("action", map[string]string{"kind": "confirm", "key": a.Key, "value": a.Value, "label": a.Label,
 				"title": t[0], "was": t[1]})
 		}
-		text, _, _, err := runner.UIAgentStream(r.Context(), b.Query, b.Page, places, catalog, onAction, func(piece string) {
+		text, _, _, err := runner.UIAgentStream(r.Context(), b.Query, b.Page, b.Lang, places, catalog, onAction, func(piece string) {
 			event("delta", map[string]string{"text": piece})
 		})
 		if err != nil {

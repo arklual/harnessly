@@ -80,21 +80,29 @@ const (
 	UIQuestionMax = 400
 )
 
-// uiHead is the first line of the model's answer: «GO <place>», «SET <key> = <value>» or «-».
-var uiHead = regexp.MustCompile(`^\s*(?:(GO)\s+(\S+)|(SET)\s+(\S+)\s*=\s*(.+?)|(-))\s*$`)
+// pickLang is the words of the interface's language: lang "en" or "ru", else the machine's.
+func pickLang(lang, en, ru string) string {
+	switch lang {
+	case "en":
+		return en
+	case "ru":
+		return ru
+	}
+	return locale.Pick(en, ru)
+}
 
-func uiAgentCall(question, page string, places []UIPlace, settings []UISetting) Call {
+func uiAgentCall(question, page, lang string, places []UIPlace, settings []UISetting) Call {
 	if len(places) > UIPlacesMax {
 		places = places[:UIPlacesMax]
 	}
 	if len(settings) > UISettingsMax {
 		settings = settings[:UISettingsMax]
 	}
-	system := locale.Pick(
-		"You are the assistant of the harnessly window. You see the places of the window and the settings below. Write the first line as one of: «GO <place id>» to take the person to a place; «SET <setting key> = <value>» to change a setting (the window asks the person first; use only a value the setting lists); «-» when there is nothing to do. Then, on the next line, answer in one short sentence, in the language of the request: what you opened, or where to find it; after SET say what you offer to change, never that it is changed (the person has not said yes yet). Never say you cannot open something that is listed. No markdown.",
-		"Ты помощник окна harnessly. Ниже места окна и настройки. Первой строкой напиши одно из: «GO <id места>» — перевести человека туда; «SET <ключ настройки> = <значение>» — поменять настройку (окно сначала спросит человека; бери только значение из списка настройки); «-» — если делать нечего. Затем со следующей строки ответь одним коротким предложением на языке просьбы: что открыл или где это найти; после SET скажи, что предлагаешь поменять, и не пиши, что уже поменял (человек ещё не согласился). Никогда не говори, что не можешь открыть место из списка. Без разметки.")
+	system := pickLang(lang,
+		"You are the assistant of the harnessly window. You see the places of the window and the settings below. Write the first line as one of: «GO <place id>» to take the person to a place; «SET <setting key> = <value>» to change a setting (the window asks the person first; use only a value the setting lists); «-» when there is nothing to do. Then, on the next line, answer in one short sentence, in English: what you opened, or where to find it; after SET say what you offer to change, never that it is changed (the person has not said yes yet). Never say you cannot open something that is listed. No markdown.",
+		"Ты помощник окна harnessly. Ниже места окна и настройки. Первой строкой напиши одно из: «GO <id места>» — перевести человека туда; «SET <ключ настройки> = <значение>» — поменять настройку (окно сначала спросит человека; бери только значение из списка настройки); «-» — если делать нечего. Затем со следующей строки ответь одним коротким предложением по-русски: что открыл или где это найти; после SET скажи, что предлагаешь поменять, и не пиши, что уже поменял (человек ещё не согласился). Никогда не говори, что не можешь открыть место из списка. Без разметки.")
 	var b strings.Builder
-	b.WriteString(locale.Pick("Places (id — name; other words):\n", "Места (id — название; другие слова):\n"))
+	b.WriteString(pickLang(lang, "Places (id — name; other words):\n", "Места (id — название; другие слова):\n"))
 	for _, p := range places {
 		b.WriteString(clipRunes(p.ID, 80) + " — " + clipRunes(p.Title, 80))
 		if w := clipRunes(p.Words, 160); w != "" {
@@ -103,7 +111,7 @@ func uiAgentCall(question, page string, places []UIPlace, settings []UISetting) 
 		b.WriteString("\n")
 	}
 	if len(settings) > 0 {
-		b.WriteString(locale.Pick("\nSettings (key — name [section]: now; values):\n", "\nНастройки (ключ — название [раздел]: сейчас; значения):\n"))
+		b.WriteString(pickLang(lang, "\nSettings (key — name [section]: now; values):\n", "\nНастройки (ключ — название [раздел]: сейчас; значения):\n"))
 		for _, s := range settings {
 			b.WriteString(clipRunes(s.Key, 80) + " — " + clipRunes(s.Title, 100) + " [" + clipRunes(s.Section, 40) + "]: " + clipRunes(s.ValueLabel, 40))
 			if vals := settingValues(s); vals != "" {
@@ -113,9 +121,12 @@ func uiAgentCall(question, page string, places []UIPlace, settings []UISetting) 
 		}
 	}
 	if page = clipRunes(page, 80); page != "" {
-		b.WriteString(locale.Pick("\nThe person is at: ", "\nЧеловек сейчас на: ") + page + "\n")
+		b.WriteString(pickLang(lang, "\nThe person is at: ", "\nЧеловек сейчас на: ") + page + "\n")
 	}
-	b.WriteString(locale.Pick("\nRequest: ", "\nПросьба: ") + clipRunes(question, UIQuestionMax) + "\n")
+	b.WriteString(pickLang(lang, "\nRequest: ", "\nПросьба: ") + clipRunes(question, UIQuestionMax) + "\n")
+	// Said last, after the request: a model answers in the request's language unless told so right before it writes.
+	b.WriteString(pickLang(lang, "\nAnswer in English, whatever the language of the request.\n",
+		"\nОтвечай по-русски, на каком бы языке ни была просьба.\n"))
 	return Call{System: system, Prompt: b.String(), MaxTokens: 200, Timeout: 15 * time.Second, Quick: true}
 }
 
@@ -135,127 +146,201 @@ func settingValues(s UISetting) string {
 	return ""
 }
 
-// uiActionOf reads the head line; nil for «-», for a line that is not a head, or for an action the request does not
-// allow (a place or a setting it did not list, a value the setting does not take).
-func uiActionOf(line string, places []UIPlace, settings []UISetting) (act *UIAction, isHead bool) {
-	m := uiHead.FindStringSubmatch(line)
-	if m == nil {
-		return nil, false
-	}
-	switch {
-	case m[1] != "":
-		id := strings.Trim(m[2], "«»\"'`")
-		k := slices.IndexFunc(places, func(p UIPlace) bool { return p.ID == id })
-		if k < 0 {
-			return nil, true
-		}
-		return &UIAction{Kind: UIActGo, Place: id, Label: places[k].Title}, true
-	case m[3] != "":
-		key, value := strings.Trim(m[4], "«»\"'`"), strings.Trim(strings.TrimSpace(m[5]), "«»\"'`")
-		k := slices.IndexFunc(settings, func(s UISetting) bool { return s.Key == key })
-		if k < 0 {
-			return nil, true
-		}
-		label, ok := settingTakes(settings[k], value)
-		if !ok || value == settings[k].Value {
-			return nil, true
-		}
-		return &UIAction{Kind: UIActSet, Key: key, Value: value, Label: label}, true
-	}
-	return nil, true
-}
-
-// settingTakes says whether the setting takes the value, and its words.
-func settingTakes(s UISetting, value string) (string, bool) {
+// settingTakes says whether the setting takes the value (its own or its label's words): the value itself, and its
+// words.
+func settingTakes(s UISetting, value string) (string, string, bool) {
 	if len(s.Options) > 0 {
 		k := slices.IndexFunc(s.Options, func(o UIOption) bool { return o.Value == value || strings.EqualFold(o.Label, value) })
 		if k < 0 {
-			return "", false
+			return "", "", false
 		}
-		return s.Options[k].Label, true
+		return s.Options[k].Value, s.Options[k].Label, true
 	}
 	switch s.Kind {
 	case "bool":
 		if value == "on" {
-			return locale.Pick("On", "Вкл"), true
+			return value, locale.Pick("On", "Вкл"), true
 		}
 		if value == "off" {
-			return locale.Pick("Off", "Выкл"), true
+			return value, locale.Pick("Off", "Выкл"), true
 		}
-		return "", false
+		return "", "", false
 	case "number":
 		n, err := strconv.Atoi(value)
 		if err != nil || (s.Min != nil && n < *s.Min) || (s.Max != nil && n > *s.Max) {
-			return "", false
+			return "", "", false
 		}
-		return value, true
+		return value, value, true
 	}
-	return "", false
+	return "", "", false
 }
 
-// UIAgentStream answers a request to the window. onAction is called once, as soon as the head line is read and only
-// for an action the request allows; onDelta gets the words of the answer as they come. text is the whole answer
-// without the head. used is false when no model can answer.
-func (r *Runner) UIAgentStream(ctx context.Context, question, page string, places []UIPlace, settings []UISetting,
-	onAction func(UIAction), onDelta func(string)) (text string, act *UIAction, used bool, err error) {
-	call := uiAgentCall(question, page, places, settings)
-	var head strings.Builder
-	read := false
-	var body strings.Builder
-	pass := func(piece string) {
-		if piece == "" {
+// The marks of an action in the model's words. The model is asked for a line of its own, first, but it may put the
+// mark after the words, in the same line, in quotes or bold: wherever it is, a mark is taken and never shown.
+var (
+	uiGo   = regexp.MustCompile("[*`\"«]*\\bGO\\s+[*`\"«]*([^\\s*`\"»]+)[*`\"»]*")
+	uiSet  = regexp.MustCompile("[*`\"«]*\\bSET\\s+[*`\"«]*([A-Za-z0-9_.-]+)[*`\"»]*\\s*=\\s*(.+)$")
+	uiDash = regexp.MustCompile(`^\s*-\s*$`)
+)
+
+// uiFilter takes the action out of the model's words as they come and passes the rest on. A line's words are passed
+// at once up to where an action's mark could start («G», «S», «-», a quote); that tail waits for the line's end.
+type uiFilter struct {
+	places   []UIPlace
+	settings []UISetting
+	onAction func(UIAction)
+	onDelta  func(string)
+	act      *UIAction
+	line     strings.Builder
+	sent     int
+	out      strings.Builder
+	newline  bool
+}
+
+func (f *uiFilter) write(piece string) {
+	for piece != "" {
+		i := strings.IndexByte(piece, '\n')
+		if i < 0 {
+			f.line.WriteString(piece)
+			s := f.line.String()
+			if h := holdFrom(s, f.sent); h > f.sent {
+				f.say(s[f.sent:h])
+				f.sent = h
+			}
 			return
 		}
-		// The answer starts after the head: no blank start in the field.
-		if body.Len() == 0 {
-			piece = strings.TrimLeft(piece, " \t\r\n")
-			if piece == "" {
-				return
+		f.line.WriteString(piece[:i])
+		f.endLine()
+		piece = piece[i+1:]
+	}
+}
+
+func (f *uiFilter) endLine() {
+	s := f.line.String()
+	rest := f.marks(s[f.sent:], f.sent == 0)
+	f.say(rest)
+	if f.out.Len() > 0 {
+		f.newline = true
+	}
+	f.line.Reset()
+	f.sent = 0
+}
+
+// say passes words on: no blank start, and a line break only between lines that said something.
+func (f *uiFilter) say(words string) {
+	if f.out.Len() == 0 {
+		words = strings.TrimLeft(words, " \t\r")
+	}
+	if strings.TrimSpace(words) == "" && (f.out.Len() == 0 || f.newline) {
+		return
+	}
+	if f.newline {
+		f.out.WriteString("\n")
+		f.onDelta("\n")
+		f.newline = false
+	}
+	f.out.WriteString(words)
+	f.onDelta(words)
+}
+
+// holdFrom is where the words of a line stop being surely words: the first place from `from` where a mark could
+// start, with the spaces before it (taken out with the mark); len(s) when there is none.
+func holdFrom(s string, from int) int {
+	at := markFrom(s, from)
+	for at > from && (s[at-1] == ' ' || s[at-1] == '\t') {
+		at--
+	}
+	return at
+}
+
+func markFrom(s string, from int) int {
+	for i := from; i < len(s); i++ {
+		c := s[i]
+		if c != 'G' && c != 'S' && c != '-' && c != '*' && c != '`' && c != '"' && !strings.HasPrefix(s[i:], "«") {
+			continue
+		}
+		if i > 0 && !strings.ContainsAny(s[i-1:i], " \t*`\"") && !strings.HasSuffix(s[:i], "«") {
+			continue
+		}
+		t := strings.TrimLeft(s[i:], "*`\"«")
+		if c == '-' && strings.TrimSpace(s[:i]) == "" {
+			return i
+		}
+		for _, w := range []string{"GO ", "SET "} {
+			if strings.HasPrefix(w, t) || strings.HasPrefix(t, w) || strings.HasPrefix(t, strings.TrimSpace(w)+"\t") {
+				return i
 			}
 		}
-		body.WriteString(piece)
-		onDelta(piece)
 	}
-	take := func(line string) (rest string) {
-		read = true
-		a, isHead := uiActionOf(line, places, settings)
-		if !isHead {
-			return line
-		}
-		if a != nil {
-			act = a
-			onAction(*a)
-		}
+	return len(s)
+}
+
+// marks takes the marks out of the rest of a line, acting on the first one the request allows.
+func (f *uiFilter) marks(text string, whole bool) string {
+	if whole && uiDash.MatchString(text) {
 		return ""
 	}
-	_, used, err = r.RunStream(ctx, FeatureUIAgent, call, func(piece string) {
-		if read {
-			pass(piece)
-			return
+	if m := uiSet.FindStringSubmatchIndex(text); m != nil {
+		key := text[m[2]:m[3]]
+		value := strings.Trim(strings.TrimSpace(text[m[4]:m[5]]), "*`\"«».;,!")
+		if k := slices.IndexFunc(f.settings, func(s UISetting) bool { return s.Key == key }); k >= 0 && f.act == nil {
+			if v, label, ok := settingTakes(f.settings[k], value); ok && v != f.settings[k].Value {
+				f.do(UIAction{Kind: UIActSet, Key: key, Value: v, Label: label})
+			}
 		}
-		head.WriteString(piece)
-		s := head.String()
-		i := strings.IndexByte(s, '\n')
-		if i < 0 {
-			return
+		text = cut(text, m[0], m[1], whole)
+	}
+	for {
+		m := uiGo.FindStringSubmatchIndex(text)
+		if m == nil {
+			break
 		}
-		if line := take(s[:i]); line != "" {
-			pass(line + "\n")
+		place := strings.TrimRight(text[m[2]:m[3]], ".,;:!?)»")
+		if k := slices.IndexFunc(f.places, func(p UIPlace) bool { return p.ID == place }); k >= 0 && f.act == nil {
+			f.do(UIAction{Kind: UIActGo, Place: place, Label: f.places[k].Title})
 		}
-		pass(s[i+1:])
-	})
+		text = cut(text, m[0], m[1], whole)
+	}
+	return text
+}
+
+func (f *uiFilter) do(a UIAction) {
+	f.act = &a
+	f.onAction(a)
+}
+
+// cut takes text[i:j] out, with the spaces before it; a line that was the mark alone (whole: nothing of it was said yet)
+// leaves nothing, not its full stop.
+func cut(text string, i, j int, whole bool) string {
+	before, after := text[:i], text[j:]
+	if strings.HasSuffix(before, " ") && (after == "" || strings.HasPrefix(after, " ") || strings.HasPrefix(after, ".")) {
+		before = strings.TrimRight(before, " ")
+	}
+	if strings.TrimSpace(after) == "." || strings.TrimSpace(after) == "" {
+		after = strings.TrimSpace(after)
+		if whole && strings.TrimSpace(before) == "" {
+			after = ""
+		}
+	}
+	return before + after
+}
+
+// UIAgentStream answers a request to the window. onAction is called once, as soon as an action's mark is read, and
+// only for an action the request allows; onDelta gets the words of the answer as they come, without the mark. lang is
+// the interface's language ("en", "ru"; else the machine's): the answer is in it. used is false when no model can
+// answer.
+func (r *Runner) UIAgentStream(ctx context.Context, question, page, lang string, places []UIPlace, settings []UISetting,
+	onAction func(UIAction), onDelta func(string)) (text string, act *UIAction, used bool, err error) {
+	call := uiAgentCall(question, page, lang, places, settings)
+	f := &uiFilter{places: places, settings: settings, onAction: onAction, onDelta: onDelta}
+	_, used, err = r.RunStream(ctx, FeatureUIAgent, call, f.write)
 	if !used || err != nil {
-		return "", act, used, err
+		return "", f.act, used, err
 	}
-	if !read {
-		// The whole answer was one line: a head alone, or words alone.
-		if line := take(head.String()); line != "" {
-			pass(line)
-		}
-	}
-	text = strings.TrimSpace(body.String())
-	if text == "" && act == nil {
+	f.endLine()
+	text = strings.TrimSpace(f.out.String())
+	if text == "" && f.act == nil {
 		return "", nil, true, &Error{Reason: ReasonEmpty}
 	}
-	return text, act, true, nil
+	return text, f.act, true, nil
 }
