@@ -5,6 +5,7 @@ import {
   cloneElement,
   Fragment,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -41,6 +42,7 @@ import {
   PLAN,
   favoritesOf,
   groupOfChat,
+  favRowCount,
   isFavEmpty,
   neighboursOf,
   resolveDrop,
@@ -110,14 +112,47 @@ const ListSkeleton = () => (
   </div>
 );
 
-/** HRN-1387. «Избранное» while its layout has not come: the label and a row for each pinned chat, at most a few. */
-const FAVORITES_SKELETON_MAX = 6;
-const FavoritesSkeleton = ({ rows }: { rows: number }) => (
-  <div className="hx-sbsk" role="status" aria-label={t('next.sidebar.favorites')} data-favorites-wait="">
-    <div className="hx-sbsk__group">
-      <span className="hx-sk hx-sbsk__label" />
-      {Array.from({ length: Math.min(rows, FAVORITES_SKELETON_MAX) }, (_, i) => (
-        <span key={i} className="hx-sk hx-sbsk__row" />
+// HRN-1387. How many rows «Избранное» took the last time this browser drew it, so the skeleton of the next load is as
+// tall as the list that replaces it and nothing under it moves. 0: the favorites were not shown.
+const FAV_ROWS_KEY = 'hx-next:favorites-rows';
+
+export const readFavRows = (): number | null => {
+  try {
+    const raw = localStorage.getItem(FAV_ROWS_KEY);
+    const rows = raw === null ? Number.NaN : Number(raw);
+    return Number.isInteger(rows) && rows >= 0 ? rows : null;
+  } catch {
+    return null;
+  }
+};
+
+const keepFavRows = (rows: number) => {
+  try {
+    localStorage.setItem(FAV_ROWS_KEY, String(rows));
+  } catch {
+    // No storage: the next load sizes the skeleton by the pinned chats.
+  }
+};
+
+/**
+ * HRN-1387. «Избранное» while its layout has not come: its own label and a row of the list's height for each row it
+ * will have (sidebar rows and skeleton rows are both 30 px).
+ */
+const FavoritesSkeleton = ({ rows, canCreate }: { rows: number; canCreate: boolean }) => (
+  <div role="status" aria-label={t('next.sidebar.favorites')} data-favorites-wait="">
+    <div className="hx-group__label hx-group__label--static">
+      {t('next.sidebar.favorites')}
+      <span className="hx-spacer" />
+      {/* The label's «+» as the list has it, so the label is as tall; it waits with the list. */}
+      {canCreate && (
+        <button type="button" className="hx-nav__add" aria-label={t('next.sidebar.newGroup')} disabled>
+          <Icon name="plus" size="sm" />
+        </button>
+      )}
+    </div>
+    <div className="hx-sbsk">
+      {Array.from({ length: rows }, (_, i) => (
+        <span key={i} className="hx-sk hx-sbsk__row" data-favorites-wait-row="" />
       ))}
     </div>
   </div>
@@ -575,6 +610,8 @@ const Sidebar = ({
   // The first list is the one the favorites' layout came with (HRN-1387): chats of a list that comes in pieces on a
   // load are not fresh and do not slide in one by one.
   const layoutKnown = favorites !== null;
+  // The favorites' rows of the last load in this browser, read once: the skeleton's height until the layout comes.
+  const [favRowsBefore] = useState(readFavRows);
   if (chats !== null && layoutKnown && (known === null || chats.some((chat) => !known.has(chat.id)))) {
     const ids = new Set(chats.map((chat) => chat.id));
     if (known !== null) setFresh(new Set([...ids].filter((id) => !known.has(id))));
@@ -881,11 +918,19 @@ const Sidebar = ({
     sections.projects.length === 0 &&
     sections.days.length === 0;
 
-  const favoritesWait = sections !== null && !layoutKnown && (chats ?? []).some((chat) => chat.pinned);
+  const pinnedCount = (chats ?? []).filter((chat) => chat.pinned).length;
+  const skeletonRows = favRowsBefore ?? pinnedCount;
+  const favoritesWait = sections !== null && !layoutKnown && skeletonRows > 0;
   const showFavorites =
     sections !== null &&
     layoutKnown &&
     (!isFavEmpty(favView) || (actions.onPlaceFavorite !== undefined && chats !== null && chats.length > 0));
+  // What the next load's skeleton is sized by: the rows drawn now, once the layout is known.
+  let favRows: number | null = null;
+  if (sections !== null && layoutKnown) favRows = showFavorites ? favRowCount(favView) : 0;
+  useEffect(() => {
+    if (favRows !== null) keepFavRows(favRows);
+  }, [favRows]);
 
   // Day groups share one cascade, a label and its chats in a row, as the design staggers them.
   let cascade = 0;
@@ -1016,7 +1061,9 @@ const Sidebar = ({
         )}
         {empty && <p className="hx-snote">{t('next.sidebar.empty')}</p>}
 
-        {favoritesWait && <FavoritesSkeleton rows={(chats ?? []).filter((chat) => chat.pinned).length} />}
+        {favoritesWait && (
+          <FavoritesSkeleton rows={skeletonRows} canCreate={actions.onCreateGroup !== undefined} />
+        )}
         {showFavorites && (
           <FavoritesSection
             view={favView}

@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { PortalContext } from '@/next/ui/portal';
 import Sidebar from '@/next/features/sidebar/sidebar';
 import FavoritesSection, { GROUP_STATE } from '@/next/features/sidebar/favorites-section';
-import { favoritesOf } from '@/next/features/sidebar/favorites';
+import { favoritesOf, favRowCount } from '@/next/features/sidebar/favorites';
 import { favoritesLayoutKnown, type IFavoritesSources } from '@/next/bindings/shell-model';
 import {
   CHAT_STATUS,
@@ -36,7 +36,10 @@ beforeAll(() => {
   };
   Element.prototype.animate = animate as unknown as Element['animate'];
 });
-beforeEach(() => animate.mockClear());
+beforeEach(() => {
+  animate.mockClear();
+  localStorage.clear();
+});
 
 const chat = (id: string, pinned: boolean, createdAt: number, activity = createdAt): ISidebarChat => ({
   id,
@@ -196,6 +199,50 @@ describe('favorites on a page load (HRN-1387)', () => {
     expect(
       favoritesLayoutKnown({ unified: false, profile: 'off', centralOn: false, hereSettled: true }),
     ).toBe(true);
+  });
+});
+
+/** The rows the favorites take under their label: group heads, chats, notes of empty groups and the hint. */
+const listRows = (): number =>
+  document.querySelectorAll('.hx-favs .hx-favgroup, .hx-favs [data-chat], .hx-favs .hx-snote').length;
+const skeletonRows = (): number => document.querySelectorAll('[data-favorites-wait-row]').length;
+
+describe('the skeleton of the favorites is as tall as the list that replaces it (HRN-1387)', () => {
+  const FINAL = LOAD[LOAD.length - 1]!;
+
+  it('takes the rows of the last load in this browser', () => {
+    // First load in this browser: nothing kept, a row for each pinned chat it knows.
+    const first = render(draw(LOAD[0]!.chats, null));
+    expect(skeletonRows()).toBe(2);
+    first.rerender(draw(FINAL.chats, PERSON_LAYOUT));
+    const drawn = listRows();
+    expect(drawn).toBe(4);
+    first.unmount();
+
+    // The next load: the skeleton has as many rows as the list then draws, so nothing under it moves.
+    const next = render(draw(LOAD[0]!.chats, null));
+    expect(skeletonRows()).toBe(drawn);
+    next.rerender(draw(FINAL.chats, PERSON_LAYOUT));
+    expect(document.querySelector('[data-favorites-wait]')).toBeNull();
+    expect(listRows()).toBe(drawn);
+  });
+
+  it('no skeleton where the last load showed no favorites, even with a chat pinned since', () => {
+    localStorage.setItem('hx-next:favorites-rows', '0');
+    render(draw([chat('x', false, 1), B], null));
+    expect(document.querySelector('[data-favorites-wait]')).toBeNull();
+  });
+
+  it('counts a group head, its chats or its empty note, and the loose chats', () => {
+    const view = favoritesOf([A, B, C], {
+      groups: [
+        { id: 'g1', name: 'Работа', chats: ['a', 'c'] },
+        { id: 'g2', name: 'Пусто', chats: [] },
+      ],
+      loose: ['b'],
+    });
+    expect(favRowCount(view)).toBe(1 + 2 + 1 + 1 + 1);
+    expect(favRowCount(favoritesOf([], NO_FAVORITES))).toBe(1);
   });
 });
 
