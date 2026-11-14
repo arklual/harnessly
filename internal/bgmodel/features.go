@@ -213,6 +213,58 @@ func (r *Runner) Picked(feature string) bool {
 	return ok
 }
 
+// Lister is what a registry of providers may add to Providers: its accounts, for a feature that has a default.
+type Lister interface {
+	List() ([]extproviders.View, error)
+}
+
+// resolve is the choice a feature runs on: the one picked, or, for the search's answer only (a dead end otherwise),
+// the first provider of the registry that holds a key and names a model: an account marked default first, then the
+// others in the registry's order; the first model it lists.
+func (r *Runner) resolve(feature string) (Choice, bool) {
+	if r == nil || r.Store == nil {
+		return Choice{}, false
+	}
+	if c, ok := r.Store.Get(feature); ok {
+		return c, true
+	}
+	if feature != FeatureSearchAnswer {
+		return Choice{}, false
+	}
+	l, ok := r.Providers.(Lister)
+	if !ok {
+		return Choice{}, false
+	}
+	views, err := l.List()
+	if err != nil {
+		return Choice{}, false
+	}
+	var first *Choice
+	for _, v := range views {
+		if !v.HasKey || len(v.Models) == 0 || v.Models[0].ID == "" {
+			continue
+		}
+		c := Choice{Provider: v.ID, Model: v.Models[0].ID}
+		if v.Default {
+			return c, true
+		}
+		if first == nil {
+			first = &c
+		}
+	}
+	if first == nil {
+		return Choice{}, false
+	}
+	return *first, true
+}
+
+// Usable says whether Run would call a model for the feature: one is picked, or the feature has a default to fall
+// back on.
+func (r *Runner) Usable(feature string) bool {
+	_, ok := r.resolve(feature)
+	return ok
+}
+
 // Last is how each feature's last call went, by feature; a feature that was never called is not there.
 func (r *Runner) Last() map[string]Outcome {
 	r.mu.Lock()
@@ -270,10 +322,7 @@ type Call struct {
 // Run asks the model picked for the feature. used is false when none is picked («as now»): the caller does what it
 // did before, and nothing was called. An error means the same for the caller, and is recorded (Last, Log).
 func (r *Runner) Run(ctx context.Context, feature string, call Call) (text string, used bool, err error) {
-	if r == nil || r.Store == nil {
-		return "", false, nil
-	}
-	choice, ok := r.Store.Get(feature)
+	choice, ok := r.resolve(feature)
 	if !ok {
 		return "", false, nil
 	}
@@ -282,7 +331,23 @@ func (r *Runner) Run(ctx context.Context, feature string, call Call) (text strin
 	return text, true, err
 }
 
+// RunStream is Run with the text handed to onDelta as it comes.
+func (r *Runner) RunStream(ctx context.Context, feature string, call Call, onDelta func(string)) (text string, used bool, err error) {
+	choice, ok := r.resolve(feature)
+	if !ok {
+		return "", false, nil
+	}
+	text, err = r.requestOf(choice, call, func(req Request) (string, error) { return r.Client.Stream(ctx, req, onDelta) })
+	r.record(feature, choice, err)
+	return text, true, err
+}
+
 func (r *Runner) run(ctx context.Context, choice Choice, call Call) (string, error) {
+	return r.requestOf(choice, call, func(req Request) (string, error) { return r.Client.Complete(ctx, req) })
+}
+
+// requestOf makes the request of a call on the choice's provider and sends it with send.
+func (r *Runner) requestOf(choice Choice, call Call, send func(Request) (string, error)) (string, error) {
 	p, err := r.Providers.Get(choice.Provider)
 	if err != nil {
 		return "", &Error{Reason: ReasonNoProvider}
@@ -291,7 +356,7 @@ func (r *Runner) run(ctx context.Context, choice Choice, call Call) (string, err
 	if err != nil {
 		return "", &Error{Reason: ReasonUnauthorized}
 	}
-	return r.Client.Complete(ctx, Request{BaseURL: p.BaseURL, API: p.API, Key: key, Model: choice.Model,
+	return send(Request{BaseURL: p.BaseURL, API: p.API, Key: key, Model: choice.Model,
 		System: call.System, Prompt: call.Prompt, MaxTokens: call.MaxTokens, Timeout: call.Timeout})
 }
 

@@ -2,6 +2,7 @@ import { t } from '@/next/i18n';
 import { matching, termsOf, type ITerms } from '@/next/features/search/terms';
 import type { ISearchGroup, ISearchRow, ISearchScope } from '@/next/features/search/search-dialog';
 import type { MessageHit } from '@/next/protocol/v2';
+import { SUBJECT } from '@/next/features/search/subject';
 import type { ISidebarChat, ISidebarProject } from '@/next/features/sidebar/types';
 
 /** The scopes a source can search: titles and messages are one list, so there is no «where» to choose until files
@@ -9,6 +10,8 @@ import type { ISidebarChat, ISidebarProject } from '@/next/features/sidebar/type
 export const CHAT_SCOPES: readonly ISearchScope[] = [];
 
 const RECENT_COUNT = 6;
+/** The chats' own tab lists this many of the latest before anything is typed. */
+const OWN_COUNT = 40;
 
 const rowOf = (chat: ISidebarChat, projects: readonly ISidebarProject[]): ISearchRow => ({
   id: chat.id,
@@ -16,6 +19,8 @@ const rowOf = (chat: ISidebarChat, projects: readonly ISidebarProject[]): ISearc
   icon: 'message-square',
   title: chat.title,
   meta: projects.find((project) => project.id === chat.projectId)?.name ?? '',
+  preview: { kind: t('next.search.kindChat'), text: '' },
+  subject: { k: SUBJECT.chat, id: chat.id },
 });
 
 /** Chats whose title answers the query (every word of it, or a keyword of a question); the newest first. */
@@ -33,10 +38,11 @@ export const searchChats = (
 export const recentChats = (
   chats: readonly ISidebarChat[],
   projects: readonly ISidebarProject[],
+  own = false,
 ): readonly ISearchRow[] =>
   [...chats]
     .sort((a, b) => b.lastActivityAt - a.lastActivityAt)
-    .slice(0, RECENT_COUNT)
+    .slice(0, own ? OWN_COUNT : RECENT_COUNT)
     .map((chat) => rowOf(chat, projects));
 
 /** The date a message was written, as a short line: the time today, else the day. */
@@ -69,6 +75,8 @@ export const messageGroups = (
       snippet: hit.snippet,
       meta: whenOf(hit.at, now),
       target: { chatId: hit.convId, entryId: hit.entryId, turnId: hit.turnId },
+      preview: { kind: t('next.search.kindMessage'), text: hit.snippet },
+      subject: { k: SUBJECT.chat, id: hit.convId },
     });
     groups.set(chat.id, rows);
   }

@@ -22,6 +22,7 @@ import {
   type HandoffDraft,
   type HandoffDraftRequest,
   type ChatDigest,
+  type ChatGlance,
   type MessageSearch,
   type OutputPage,
   type RewindPlan,
@@ -222,6 +223,14 @@ export const loadChatDigest = (m: MachineId, conv: ConvId): Promise<PageOutcome<
     machineApi(m).http(`/conversations/${enc(conv)}/digest`),
     parsePage.digest,
     limitsOf(m).cmdTimeoutMs * 3,
+  );
+
+/** What a chat said last, for the search's preview; nothing is written on the machine. */
+export const loadChatGlance = (m: MachineId, conv: ConvId): Promise<PageOutcome<ChatGlance>> =>
+  getPage(
+    machineApi(m).http(`/conversations/${enc(conv)}/glance`),
+    parsePage.glance,
+    limitsOf(m).cmdTimeoutMs,
   );
 
 /** Where a chip or a link of the conversation opens in the right pane: the runtime's rules, the agent's open command's. */

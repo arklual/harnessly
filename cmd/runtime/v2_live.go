@@ -276,6 +276,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	if index != nil {
 		v.srv.Search = v.rt.SearchMessages
 		v.srv.Digest = v.rt.ChatDigest
+		v.srv.Glance = v.rt.ChatGlance
 	}
 	v.srv.MachineTool = v2MachineTool{ref: d.MachineKit}
 	v.srv.Apps = v2Apps{d: d}
