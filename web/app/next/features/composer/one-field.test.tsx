@@ -93,4 +93,38 @@ describe('the window’s one field', () => {
     expect(screen.getByTestId('pane').contains(pane)).toBe(true);
     expect(pane).not.toBe(mainField());
   });
+
+  it('shows the words the screen keeps, when it keeps them still', () => {
+    const Still = () => (
+      <MainFieldArea>
+        <ScreenField {...base({ value: 'kept', placeholder: 'chat' })} />
+      </MainFieldArea>
+    );
+    render(
+      <>
+        <Still />
+        <OneFieldRoot />
+      </>,
+    );
+    fireEvent.change(mainField(), { target: { value: 'kept!' } });
+    expect(mainField()).toHaveProperty('value', 'kept');
+  });
+
+  it('draws a key with the new words only, never the old ones in between', () => {
+    render(<Window at="chat" />);
+    const field = mainField() as HTMLTextAreaElement;
+    const shown: string[] = [];
+    const own = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
+    Object.defineProperty(field, 'value', {
+      configurable: true,
+      get: () => own?.get?.call(field) as string,
+      set: (text: string) => {
+        shown.push(text);
+        own?.set?.call(field, text);
+      },
+    });
+    fireEvent.change(field, { target: { value: 'a' } });
+    expect(shown.filter((text) => text === '')).toEqual([]);
+    expect(field.value).toBe('a');
+  });
 });

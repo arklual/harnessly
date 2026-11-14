@@ -6,7 +6,9 @@
 // a card in the feed — are their own, as before.
 import {
   createContext,
+  useCallback,
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -15,6 +17,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import Composer, { type IComposerProps } from '@/next/features/composer/composer';
+import { SteadyProps } from '@/next/features/composer/steady-props';
 import { AttachmentSrc } from '@/next/ui/attachment-thumb';
 
 type TSrcOf = React.ContextType<typeof AttachmentSrc>;
@@ -22,10 +25,12 @@ type TSrcOf = React.ContextType<typeof AttachmentSrc>;
 interface ILent {
   props: IComposerProps;
   srcOf: TSrcOf;
+  /** The screen that lends the field. */
+  of: object;
 }
 
 /** Who holds the field: the screens that lend it, the last mounted on top. */
-const lenders: { token: object; lent: ILent; slot: HTMLElement | null }[] = [];
+const lenders: { token: object; lent: ILent; steady: SteadyProps<IComposerProps>; slot: HTMLElement | null }[] = [];
 const listeners = new Set<() => void>();
 let snapshot: ILent | null = null;
 let host: HTMLDivElement | null = null;
@@ -113,22 +118,18 @@ const holding = (token: object) => {
   return at < 0 || at === lenders.length - 1;
 };
 
-const sameLent = (a: ILent, b: ILent): boolean => {
-  if (a.srcOf !== b.srcOf) return false;
-  const keys = Object.keys(b.props) as (keyof IComposerProps)[];
-  return keys.length === Object.keys(a.props).length && keys.every((key) => a.props[key] === b.props[key]);
-};
-
-const lend = (token: object, lent: ILent, slot: HTMLElement | null) => {
+const lend = (token: object, props: IComposerProps, srcOf: TSrcOf, slot: HTMLElement | null) => {
   const me = lenders.find((l) => l.token === token);
   if (me) {
-    // A screen that drew again with the same field asks nothing new of it: the window's field does not draw again.
-    if (sameLent(me.lent, lent)) return;
-    me.lent = lent;
+    // A screen that drew again with nothing new for the field (its clock, its handlers made anew) leaves it be.
+    const moved = me.steady.update(props);
+    if (!moved && me.lent.srcOf === srcOf) return;
+    me.lent = { props: me.steady.value, srcOf, of: token };
     if (lenders.at(-1) === me) emit();
     return;
   }
-  lenders.push({ token, lent, slot });
+  const steady = new SteadyProps(props);
+  lenders.push({ token, lent: { props: steady.value, srcOf, of: token }, steady, slot });
   emit();
   place();
 };
@@ -153,10 +154,33 @@ const giveBack = (token: object) => {
 /** The window's field; mounted once, by the frame, for as long as the window lives. */
 export const OneFieldRoot = () => {
   const lent = useSyncExternalStore(subscribe, read, () => null);
+  // What the person just typed, shown at once: the screen that owns the words hears of it in the same event, but its
+  // new words reach this field only after the screen has drawn. Without it the field draws the old words in between
+  // (the browser's text is set back and then forward, and the page is measured twice for every key — HRN-1362).
+  const [echo, setEcho] = useState<string | null>(null);
+  const [seen, setSeen] = useState<{ value: string; of: object | null }>({ value: '', of: null });
+  const value = lent?.props.value ?? '';
+  const of = lent?.of ?? null;
+  if (seen.value !== value || seen.of !== of) {
+    setSeen({ value, of });
+    setEcho(null);
+  }
+  // A screen that kept its words as they were (a field it holds still): the field shows them again.
+  useEffect(() => {
+    if (echo !== null) setEcho(null);
+  }, [echo]);
+  const onChange = lent?.props.onChange;
+  const typed = useCallback(
+    (text: string) => {
+      setEcho(text);
+      onChange?.(text);
+    },
+    [onChange],
+  );
   if (typeof document === 'undefined') return null;
   return createPortal(
     <AttachmentSrc.Provider value={lent?.srcOf ?? noSrc}>
-      {lent && <Composer {...lent.props} />}
+      {lent && <Composer {...lent.props} value={echo ?? value} onChange={typed} />}
     </AttachmentSrc.Provider>,
     theHost(),
   );
@@ -184,7 +208,7 @@ const LentField = (props: IComposerProps) => {
   );
 
   // Each render hands the field what this screen wants of it; the first one registers the screen as the top one.
-  useLayoutEffect(() => lend(token, { props, srcOf }, slot.current));
+  useLayoutEffect(() => lend(token, props, srcOf, slot.current));
   useLayoutEffect(() => () => giveBack(token), [token]);
 
   return (
