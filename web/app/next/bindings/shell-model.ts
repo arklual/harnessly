@@ -72,6 +72,7 @@ import {
 } from '@/next/stores/machines';
 import { movedKey, useCentral, type CentralView } from '@/next/stores/central';
 import { useFavorites } from '@/next/stores/favorites';
+import { useHubProjects, withHubProjects } from '@/next/features/manage/hub-projects';
 import { useProjects } from '@/next/stores/projects';
 import {
   editProfileSidebar,
@@ -620,17 +621,23 @@ export function useShellModel(): IShellModel {
   const shownFavorites = shared ? shared.favorites : machineFavorites;
   const favorites = layoutKnown ? shownFavorites : null;
   const listedProjects = useProjects(here);
+  // HRN-1422: with the person's hub-projects switch on, the registry's projects of the machines that sleep join the list.
+  const hubProjects = useHubProjects();
   const projects = useMemo(() => {
     if (!convs || sharedWaits) return null;
     if (shared)
-      return shared.projects
-        .map((p) => ({ id: p.id, name: p.name }))
-        .sort((a, b) => a.name.localeCompare(b.name));
-    return projectsOf(
-      convs.filter((c) => c.machineId === here),
-      listedProjects,
+      return withHubProjects(
+        shared.projects.map((p) => ({ id: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name)),
+        hubProjects,
+      );
+    return withHubProjects(
+      projectsOf(
+        convs.filter((c) => c.machineId === here),
+        listedProjects,
+      ),
+      hubProjects,
     );
-  }, [convs, sharedWaits, shared, here, listedProjects]);
+  }, [convs, sharedWaits, shared, here, listedProjects, hubProjects]);
 
   // The card is the machine the page works with now: the open chat's (the shell makes it the active one), else here.
   const cardOn = active ?? here;
