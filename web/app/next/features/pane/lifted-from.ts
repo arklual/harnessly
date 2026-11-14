@@ -1,6 +1,7 @@
-// Which subchat a tab of the pane came from (HRN-1450): what a delegated chat's pane is asked opens in the pane of the
-// chat that delegated it, and its tab says whose it is. Kept per chat while the page lives; a tab is known by what it
-// shows (a design, a file, an app; a page of the browser is not marked), so the same thing opened again keeps its mark.
+// Which subchat a tab of the pane came from (HRN-1451): what a delegated chat's pane is asked opens in the pane of the
+// chat that delegated it, and its tab says whose it is. The mark lives with the intent on the machine (`from`, kept a
+// day), and is read again off every look at the chat's intents, so it outlives a reload; a tab is known by what it
+// shows (a design, a file, an app, a document, a merge request, a task; a page of the browser is not marked).
 import type { IPaneRequest } from '@/next/features/pane/intents';
 import type { TTab } from '@/next/features/pane/pane-tabs';
 
@@ -13,10 +14,14 @@ const requestKey = (request: IPaneRequest): string | null => {
       return request.target === null ? null : `${request.k}:${request.target}`;
     case 'app':
       return request.target === null ? null : `app:${request.target.split('/')[0]}`;
+    case 'legacy':
+      return request.target === null ? null : legacyKey(request.kind, request.target);
     default:
       return null;
   }
 };
+
+const legacyKey = (kind: string, target: string): string => `legacy:${kind}:${target}`;
 
 const tabKey = (tab: TTab): string | null => {
   switch (tab.kind) {
@@ -46,6 +51,10 @@ export const liftedFrom = (conv: string, tab: TTab): string | null => {
   const key = tabKey(tab);
   return key === null ? null : (marks.get(conv)?.get(key) ?? null);
 };
+
+/** The subchat a tab of Legacy's pane (a document, a merge request, a task) came from; null for the chat's own. */
+export const liftedFromLegacy = (conv: string, kind: string, target: string | null): string | null =>
+  target === null ? null : (marks.get(conv)?.get(legacyKey(kind, target)) ?? null);
 
 /** Forgets every mark (tests). */
 export const resetLifted = (): void => marks.clear();

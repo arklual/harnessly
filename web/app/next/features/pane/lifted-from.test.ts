@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { liftedFrom, markLifted, resetLifted } from '@/next/features/pane/lifted-from';
+import { liftedFrom, liftedFromLegacy, markLifted, resetLifted } from '@/next/features/pane/lifted-from';
 import { liftedTitle, parseIntents } from '@/next/features/pane/intents';
 
 afterEach(resetLifted);
@@ -40,5 +40,24 @@ describe('a tab a subchat opened (HRN-1451)', () => {
     });
     expect(intents.map((x) => x.id)).toEqual(['a']);
     expect(liftedTitle(intents[0]!.command)).toBe('Правка');
+  });
+});
+
+describe('a tab of Legacy’s pane a subchat opened', () => {
+  it('is marked by its kind and target', () => {
+    markLifted(
+      'tab-root',
+      {
+        k: 'legacy',
+        kind: 'gitlab',
+        target: 'https://git.example.com/a/b/-/merge_requests/1',
+        reload: false,
+      },
+      'Kid',
+    );
+    expect(liftedFromLegacy('tab-root', 'gitlab', 'https://git.example.com/a/b/-/merge_requests/1')).toBe(
+      'Kid',
+    );
+    expect(liftedFromLegacy('tab-root', 'task', 'AB-1')).toBeNull();
   });
 });

@@ -4,6 +4,7 @@
 package outputs
 
 import (
+	"github.com/ly-solutions/harnessly/internal/gitpush"
 	"net/url"
 	"os"
 	"path"
@@ -85,6 +86,7 @@ var (
 	// A task of the tracker by its address: /issue/<KEY>.
 	issuePathRe = regexp.MustCompile(`^/issue/([A-Z][A-Z0-9]{1,15}-\d{1,7})(?:/.*)?$`)
 	// A commit on GitLab (…/-/commit/<sha>) or GitHub (…/commit/<sha>).
+	gitPushRe    = regexp.MustCompile(`(?:^|[\s;&|(])git\s+(?:-\S+\s+\S+\s+)*push\b`)
 	commitLinkRe = regexp.MustCompile(`^https?://[^/]+/(.+?)/(?:-/)?commit/([0-9a-f]{7,40})/?$`)
 	// The slug of a document in the reader's path.
 	readerSlugRe = regexp.MustCompile(`^[\w-]+/?$`)
@@ -104,7 +106,10 @@ func IsDeliverTool(tool string) bool {
 var linkRe = regexp.MustCompile("https?://[^\\s\"'<>()\\[\\]{}`]+")
 
 func LinksIn(text string) []string {
-	out := []string{}
+	out := gitpush.CommitLinks(text)
+	if out == nil {
+		out = []string{}
+	}
 	for _, l := range linkRe.FindAllString(text, 16) {
 		out = append(out, strings.TrimRight(l, ".,;:!?*"))
 	}
@@ -141,6 +146,14 @@ func Of(cfg Config, c Call, links []string) []wire.TurnOutput {
 		}
 	}
 	var out []wire.TurnOutput
+	// A push names the commits it put on the server (gitpush, in the result's links): each is a commit of the chat.
+	if gitPushRe.MatchString(cmd) {
+		for _, link := range links {
+			if m := commitLinkRe.FindStringSubmatch(link); m != nil {
+				out = append(out, wire.TurnOutput{Kind: wire.OutputCommit, Op: wire.OutputCreated, Ref: link, Title: path.Base(m[1]) + " " + m[2][:min(len(m[2]), 9)]})
+			}
+		}
+	}
 	ours := func(name string) bool { return name == "harnessly" || (cfg.CLI != "" && name == cfg.CLI) }
 	if m := openCmdRe.FindStringSubmatch(cmd); m != nil && ours(m[1]) {
 		if o, ok := opened(cfg, m[2]); ok {

@@ -48,6 +48,8 @@ export const usePaneIntents = (
   machine: MachineId | null,
   tabId: string | null,
   apply: (intents: IPaneIntent[]) => void,
+  /** Every live intent of the conversation, on each look: what is told by intents already applied (whose a tab is). */
+  onList?: (intents: IPaneIntent[]) => void,
 ): void => {
   const last = useRef<string | null>(null);
   /** One read; true when the machine's list changed. */
@@ -57,7 +59,9 @@ export const usePaneIntents = (
     const said = JSON.stringify(body);
     const changed = said !== last.current;
     last.current = said;
-    const plan = planIntents(parseIntents(body), readSeen(tab), Date.now(), { auto: paneAutoSnapshot() });
+    const intents = parseIntents(body);
+    if (changed) onList?.(intents);
+    const plan = planIntents(intents, readSeen(tab), Date.now(), { auto: paneAutoSnapshot() });
     if (!plan) return changed;
     writeSeen(tab, plan.settled);
     if (plan.apply.length === 0) return changed;

@@ -1251,7 +1251,7 @@
         }
       }
     },
-    "MadeKind": {"enum": ["doc", "board", "design", "task", "mr"]},
+    "MadeKind": {"enum": ["doc", "board", "design", "task", "mr", "stand", "commit", "file"]},
     "MadeFrom": {
       "type": "object",
       "required": ["kind", "id", "title"],

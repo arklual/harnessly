@@ -76,6 +76,9 @@ const MADE_ICON: Readonly<Record<MadeItem['kind'], string>> = {
   design: 'pen-tool',
   task: 'circle-dot',
   mr: 'git-pull-request',
+  stand: 'rocket',
+  commit: 'git-commit-horizontal',
+  file: 'file-down',
 };
 
 const madeGo = (item: MadeItem): TSearchGo => {

@@ -1680,5 +1680,8 @@
   "next.pane.openRefused.unavailable": "The pane browser of this machine is unavailable right now. Try again a bit later",
   "next.pane.openRefused.https": "The pane browser of this machine needs a secure address (https). Open harnessly over https",
   "next.pane.fromSubchat": "from subchat “{title}”",
-  "next.pane.fromSubchatLong": "{name} — from subchat “{title}”"
+  "next.pane.fromSubchatLong": "{name} — from subchat “{title}”",
+  "next.made.stand": "Stand",
+  "next.made.commit": "Commit",
+  "next.made.file": "File"
 }

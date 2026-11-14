@@ -1744,5 +1744,8 @@
   "next.pane.openRefused.unavailable": "Браузер панели на этой машине сейчас недоступен. Попробуйте чуть позже",
   "next.pane.openRefused.https": "Браузеру панели на этой машине нужен защищённый адрес (https). Откройте harnessly по https",
   "next.pane.fromSubchat": "из подчата «{title}»",
-  "next.pane.fromSubchatLong": "{name} — из подчата «{title}»"
+  "next.pane.fromSubchatLong": "{name} — из подчата «{title}»",
+  "next.made.stand": "Стенд",
+  "next.made.commit": "Коммит",
+  "next.made.file": "Файл"
 }

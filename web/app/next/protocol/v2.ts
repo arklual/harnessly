@@ -702,7 +702,7 @@ export const DESIGN_KINDS: readonly DesignKind[] = ['site', 'slides', 'ds', 'vid
 
 /** What a chat made, opened or changed that the tools home lists: a document, a board, a design, a tracker task, a merge
  *  request (the block of merge requests under a finished task reads it). */
-export const MADE_KINDS = ['doc', 'board', 'design', 'task', 'mr'] as const;
+export const MADE_KINDS = ['doc', 'board', 'design', 'task', 'mr', 'stand', 'commit', 'file'] as const;
 export type MadeKind = (typeof MADE_KINDS)[number];
 /** A task named by another: its epic, or a subtask of an epic. */
 export interface MadeTaskRef {
