@@ -48,7 +48,19 @@ const useFlip = (
     const ids = [...el.querySelectorAll<HTMLElement>('[data-flip]')]
       .map((n) => n.dataset.flip ?? '')
       .join('\u0000');
-    if (ids === order.current && !el.querySelector('[data-drag-held]')) {
+    // HRN-1437: with `onlyReorder`, a render that brings other ids (a chat opened in the tab: its tab is another one)
+    // animates nothing, so it measures nothing now either: a measure here laid out the whole page in the middle of the
+    // switch (~110 ms at CPU ×4). The places are taken after the paint, as for a render that keeps the order.
+    const sameSet = (): boolean => {
+      if (order.current === null) return false;
+      const was = order.current.split('\u0000');
+      const now = ids.split('\u0000');
+      const had = new Set(was);
+      return was.length === now.length && now.every((id) => had.has(id));
+    };
+    const deferred = ids === order.current || (onlyReorder && order.current !== null && !sameSet());
+    if (deferred && !el.querySelector('[data-drag-held]')) {
+      order.current = ids;
       const settle = () => {
         later.current = null;
         if (root.current !== el || !el.isConnected) return;
