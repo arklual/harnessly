@@ -4,6 +4,7 @@
 // and the quick ones (prompt-history.tsx), «/» the commands, skills and settings of the agent (slash-palette.tsx). On a phone the dock rides over the keyboard.
 import AttachmentThumb from '@/next/ui/attachment-thumb';
 import { formatProgress, percentOf } from '@/next/ui/transfer';
+import { distinctFiles } from '@/next/features/composer/distinct-files';
 import { useFileDrop } from '@/next/features/composer/use-file-drop';
 import ContextRing, { type IContextRingProps } from '@/next/features/composer/context-ring';
 import {
@@ -198,6 +199,9 @@ const REC_EXIT_MS = 180;
 export { RecordingTime, RecordingWave };
 
 /** The text that left the field fades up and away over this long, while the bubble takes it over. */
+/** The pastes a field has taken. */
+const pasted = new WeakSet<Event>();
+
 const LIFT_MS = 200;
 const LIFT_PX = 10;
 const Composer = (props: IComposerProps) => {
@@ -489,7 +493,10 @@ const Composer = (props: IComposerProps) => {
     const files = [...event.clipboardData.files];
     if (files.length === 0 || plain) return;
     event.preventDefault();
-    onFiles(files);
+    // One paste is taken once, by the field it went to; the same picture twice in the clipboard is one.
+    if (pasted.has(event.nativeEvent)) return;
+    pasted.add(event.nativeEvent);
+    void distinctFiles(files).then(onFiles);
   };
 
   let fullPlaceholder = props.placeholder ?? t(PLACEHOLDER_KEYS[mode]);
