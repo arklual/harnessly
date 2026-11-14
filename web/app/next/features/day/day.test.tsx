@@ -1,0 +1,149 @@
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import DayStage from '@/next/features/day/day';
+
+// The example feed of the repository (examples/ext-day-feed) stands for the feed's site; its dates stand on this day.
+const FEED = 'https://example.com/day';
+const NOW = Date.parse('2026-03-12T10:40:00Z');
+const files = join(__dirname, '..', '..', '..', '..', '..', 'examples', 'ext-day-feed', 'feed');
+const file = (name: string) => readFileSync(join(files, name), 'utf8');
+
+interface ICall {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: string;
+}
+
+const serve = (over: (call: ICall) => Response | undefined = () => undefined) => {
+  const calls: ICall[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit = {}) => {
+      const call: ICall = {
+        url,
+        method: init.method ?? 'GET',
+        headers: (init.headers ?? {}) as Record<string, string>,
+        body: typeof init.body === 'string' ? init.body : '',
+      };
+      calls.push(call);
+      const special = over(call);
+      if (special) return special;
+      if (call.method === 'POST') return new Response('{"chat":"tab-day-example"}');
+      const item = /\/items\/(\d+)$/.exec(url);
+      return new Response(file(item ? `items/${item[1]}.json` : 'day.json'));
+    }),
+  );
+  return calls;
+};
+
+const draw = () => {
+  const greetings: [string, ReactNode][] = [];
+  const onGreet = (title: string, sub: ReactNode) => greetings.push([title, sub]);
+  const view = render(<DayStage feed={FEED} onGreet={onGreet} clockNow={() => NOW} />);
+  return { ...view, greetings };
+};
+
+beforeEach(() => {
+  sessionStorage.clear();
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('the page of the day from a feed (HRN-1457)', () => {
+  it('draws the digest, the calendar and the priorities, and greets by the hour', async () => {
+    serve();
+    const { container, findByText, greetings } = draw();
+    expect(await findByText('Review the export merge request')).toBeTruthy();
+    expect(container.querySelector('.hx-day-sum')?.textContent).toContain('Overnight the agent read');
+    expect([...container.querySelectorAll('.hx-day-e b')].map((el) => el.textContent)).toEqual(
+      expect.arrayContaining(['Standup', 'Planning', 'Focus', 'Venue call', 'Numbers with Lee']),
+    );
+    // Planning and the design sync share a time: one stack.
+    expect(container.querySelectorAll('.hx-day-e[data-stack]')).toHaveLength(1);
+    expect(container.querySelector('.hx-day-e[data-offer]')?.textContent).toContain('Numbers with Lee');
+    expect(container.querySelector('.hx-day-k__now')?.getAttribute('data-t')).toBe('10:40');
+    expect(container.querySelectorAll('.hx-day-pr')).toHaveLength(4);
+    await waitFor(() => expect(greetings.at(-1)?.[0]).toBe('Good morning, Alex'));
+  });
+
+  it('opens a thing into its chat and sends what the person decided', async () => {
+    const calls = serve();
+    const opened: string[] = [];
+    const onOpen = (event: Event) => opened.push((event as CustomEvent<string>).detail);
+    window.addEventListener('hl:open-conversation', onOpen);
+    const { container, findByText, getByText } = draw();
+    fireEvent.click(await findByText('Board numbers for the quarter'));
+    expect(await findByText('Churn, two sources')).toBeTruthy();
+    expect(container.querySelector('.hx-day-item')?.getAttribute('data-state')).toBe('open');
+    expect(container.querySelector('.hx-day-chip[data-main]')?.textContent).toBe('Count paused as churn');
+
+    fireEvent.click(getByText('Count paused as churn'));
+    await waitFor(() => expect(opened).toEqual(['tab-day-example']));
+    const post = calls.find((c) => c.method === 'POST');
+    expect(post?.url).toBe(`${FEED}/items/103/ask`);
+    expect(post?.headers['X-Requested-With']).toBe('harnessly');
+    expect(JSON.parse(post?.body ?? '{}')).toEqual({
+      say: 'Count the paused accounts as churn and redraw the fifth slide.',
+    });
+    window.removeEventListener('hl:open-conversation', onOpen);
+  });
+
+  it('takes the words of the person for an answer of their own', async () => {
+    const calls = serve();
+    const { container, findByText, getByText } = draw();
+    fireEvent.click(await findByText('Answer Dana about the venue'));
+    fireEvent.click(await findByText('Change the answer'));
+    const field = container.querySelector<HTMLInputElement>('.hx-day-w__inp');
+    expect(field).not.toBeNull();
+    if (!field) return;
+    fireEvent.change(field, { target: { value: 'Ask for forty-two seats' } });
+    fireEvent.click(getByText('Send'));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    const post = calls.find((c) => c.method === 'POST');
+    expect(post?.url).toBe(`${FEED}/items/102/ask`);
+    expect(JSON.parse(post?.body ?? '{}')).toEqual({ say: 'Ask for forty-two seats' });
+  });
+
+  it('offers to sign in when the feed does not know the person, and asks again after', async () => {
+    let signedIn = false;
+    serve(() => (signedIn ? undefined : new Response('sign in', { status: 401 })));
+    const popup = { closed: false };
+    const open = vi.fn(() => popup);
+    vi.stubGlobal('open', open);
+    const { findByText, container } = draw();
+    fireEvent.click(await findByText('Sign in'));
+    expect(open).toHaveBeenCalledWith(
+      'https://example.com/auth/login?popup=1',
+      'hl-day-login',
+      expect.any(String),
+    );
+    expect(container.querySelector('.hx-day-pr')).toBeNull();
+    signedIn = true;
+    popup.closed = true;
+    expect(await findByText('Review the export merge request', undefined, { timeout: 3000 })).toBeTruthy();
+  });
+
+  it('says so when the feed does not answer, and tries again on a press', async () => {
+    let broken = true;
+    serve(() => (broken ? new Response('down', { status: 502 }) : undefined));
+    const { findByText } = draw();
+    const retry = await findByText('Retry');
+    expect(await findByText('The day did not load')).toBeTruthy();
+    broken = false;
+    fireEvent.click(retry);
+    expect(await findByText('Review the export merge request')).toBeTruthy();
+  });
+});

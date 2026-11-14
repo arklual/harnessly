@@ -31,6 +31,7 @@ import '@/next/styles/chat.css';
 import '@/next/styles/error-line.css';
 import '@/next/styles/chat-move.css';
 import '@/next/styles/app-views.css';
+import '@/next/styles/day.css';
 import '@/next/styles/sinopia.css';
 import '@/next/styles/delegation.css';
 import '@/next/styles/artifacts.css';

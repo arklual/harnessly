@@ -1,0 +1,403 @@
+// The page of the day on the start page's stage, drawn by the host itself from the feed an app's view names
+// (`view.feed`): the digest, the calendar strip, the priorities, and a thing opened into its chat. The greeting of the
+// day goes to the shell's own greeting over the field (onGreet), not here. The feed's site signs the person in in a
+// window of its own; the page asks for the day again when that window closes.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { openConversation } from '@/next/features/app-views/agents';
+import { chatOf } from '@/next/features/day/chat-link';
+import {
+  ACTION,
+  actOnItem,
+  CHIP,
+  FEED_STATUS,
+  FeedError,
+  isLogin,
+  loadCard,
+  loadDay,
+  loginUrl,
+  sameItem,
+  SLOT,
+  type IActResult,
+  type IDay,
+  type IDayCard,
+  type IDayChip,
+  type IDayRow,
+  type TItemId,
+  type TRichPart,
+  webUrl,
+} from '@/next/features/day/feed';
+import ItemChat from '@/next/features/day/item-chat';
+import Priorities from '@/next/features/day/priorities';
+import { RichLine, type IRichActions } from '@/next/features/day/rich';
+import { slotKey } from '@/next/features/day/strip';
+import Timeline from '@/next/features/day/timeline';
+import { capitalize, dayClock, leftText, PART, type IDayClock } from '@/next/features/day/time';
+import { t } from '@/next/i18n';
+import { usePresence } from '@/next/ui/presence';
+import { Delayed, Skeleton } from '@/next/ui/skeleton';
+import { toast } from '@/next/ui/toast';
+import { useStableFn } from '@/next/ui/use-stable-fn';
+
+/** The day is asked for again this often while the page is in sight and no thing is open. */
+const POLL_MS = 5 * 60 * 1000;
+/** The «now» line and what has passed follow the clock this closely. */
+const TICK_MS = 30_000;
+const ITEM_EXIT_MS = 340;
+const LOGIN_WATCH_MS = 500;
+const FLASH_MS = 1200;
+/** Stands for the meeting's name inside a translated line, so the link goes where the language puts the name. */
+const MEETING_MARK = '\u0001';
+
+const LOAD = { loading: 'loading', ready: 'ready', login: 'login', failed: 'failed' } as const;
+type TLoad =
+  | { k: typeof LOAD.loading }
+  | { k: typeof LOAD.ready; day: IDay }
+  | { k: typeof LOAD.login }
+  | { k: typeof LOAD.failed };
+
+interface IOpenItem {
+  card: IDayCard;
+  origin: DOMRect | null;
+}
+
+export interface IDayStageProps {
+  /** The https address of the day's feed. */
+  feed: string;
+  /** The greeting of the day for the shell's own greeting; an empty title gives the host's question back. */
+  onGreet: (title: string, sub: ReactNode) => void;
+  /** The clock; a test stands it still. */
+  clockNow?: () => number;
+}
+
+const smooth = (): ScrollBehavior =>
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
+const Rows = ({
+  title,
+  rows,
+  onItem,
+}: {
+  title: string;
+  rows: IDayRow[] | undefined;
+  onItem: IRichActions['onItem'];
+}) => {
+  if (!rows || rows.length === 0) return null;
+  return (
+    <div className="hx-day-tm__c">
+      <h4>{title}</h4>
+      {rows.map((row, i) => {
+        const id = row.itemId;
+        const body = (
+          <>
+            <time>{row.time ?? ''}</time>
+            <span>
+              <b>{row.title}</b>
+              {row.sub && <span>{row.sub}</span>}
+            </span>
+          </>
+        );
+        return id === undefined ? (
+          <div key={i} className="hx-day-tm__r">
+            {body}
+          </div>
+        ) : (
+          <button
+            key={i}
+            type="button"
+            className="hx-day-tm__r"
+            onClick={(event) => onItem(id, event.currentTarget)}
+          >
+            {body}
+          </button>
+        );
+      })}
+    </div>
+  );
+};
+
+/** The day in a few words: in the morning, today; in the evening, what tomorrow brings. */
+const Digest = ({
+  day,
+  clock,
+  now,
+  actions,
+}: {
+  day: IDay;
+  clock: IDayClock;
+  now: number;
+  actions: IRichActions;
+}) => {
+  const part = clock.part(now);
+  const tomorrow = day.tomorrow;
+  if (part === PART.pm && tomorrow) {
+    return (
+      <section className="hx-day-sum">
+        <div className="hx-day-sum__h">{tomorrow.title ?? t('next.day.tomorrow')}</div>
+        {tomorrow.rich ? (
+          <p>
+            <RichLine parts={tomorrow.rich} tone="digest" {...actions} />
+          </p>
+        ) : (
+          tomorrow.text && <p>{tomorrow.text}</p>
+        )}
+        <div className="hx-day-tm">
+          <Rows title={t('next.day.meetings')} rows={tomorrow.meetings} onItem={actions.onItem} />
+          <Rows title={t('next.day.promises')} rows={tomorrow.promises} onItem={actions.onItem} />
+        </div>
+      </section>
+    );
+  }
+  const digest = day.digest;
+  if (!digest || (!digest.rich && !digest.text)) return null;
+  return (
+    <section className="hx-day-sum">
+      <div className="hx-day-sum__h">
+        {t(`next.day.digest.${part}`, { weekday: capitalize(clock.weekday(now)) })}
+      </div>
+      <p>{digest.rich ? <RichLine parts={digest.rich} tone="digest" {...actions} /> : digest.text}</p>
+    </section>
+  );
+};
+
+const DayStage = ({ feed, onGreet, clockNow = Date.now }: IDayStageProps) => {
+  const [load, setLoad] = useState<TLoad>({ k: LOAD.loading });
+  const [now, setNow] = useState(clockNow);
+  const [item, setItem] = useState<IOpenItem | null>(null);
+  const [busy, setBusy] = useState(false);
+  const shown = usePresence(item, ITEM_EXIT_MS);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [slotEls] = useState(() => new Map<string, HTMLElement>());
+  const opening = useRef(0);
+  const loading = useRef(false);
+  const loginWatch = useRef<ReturnType<typeof setInterval> | null>(null);
+  const greet = useStableFn(onGreet);
+
+  const reload = useStableFn(async () => {
+    if (loading.current) return;
+    loading.current = true;
+    try {
+      const day = await loadDay(feed);
+      setLoad({ k: LOAD.ready, day });
+    } catch (error) {
+      if (isLogin(error)) setLoad({ k: LOAD.login });
+      // A day already on the page stays: the next ask may well succeed.
+      else setLoad((had) => (had.k === LOAD.ready ? had : { k: LOAD.failed }));
+    } finally {
+      loading.current = false;
+    }
+  });
+
+  const itemOpen = item !== null;
+  useEffect(() => {
+    void reload();
+  }, [feed, reload]);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden && !itemOpen) void reload();
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [itemOpen, reload]);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(clockNow()), TICK_MS);
+    return () => clearInterval(timer);
+  }, [clockNow]);
+  useEffect(
+    () => () => {
+      if (loginWatch.current !== null) clearInterval(loginWatch.current);
+    },
+    [],
+  );
+
+  const day = load.k === LOAD.ready ? load.day : null;
+  const clock = useMemo(() => dayClock(day?.tz), [day?.tz]);
+
+  const openItem = useStableFn(async (id: TItemId, from: HTMLElement) => {
+    const origin = from.isConnected ? from.getBoundingClientRect() : null;
+    opening.current += 1;
+    const turn = opening.current;
+    try {
+      const card = await loadCard(feed, id);
+      if (turn === opening.current) setItem({ card, origin });
+    } catch (error) {
+      if (isLogin(error)) setLoad({ k: LOAD.login });
+      else toast(t('next.day.openFailed'), { tone: 'error' });
+    }
+  });
+
+  const actions = useMemo<IRichActions>(
+    () => ({
+      onItem: (id, from) => void openItem(id, from),
+      onSlot: (key) => {
+        const el = slotEls.get(key);
+        const slots = day ? [day.calendar, ...(day.calendar.days ?? [])].flatMap((c) => c.slots ?? []) : [];
+        const slot = slots.find((s) => slotKey(s) === key);
+        if (slot?.itemId !== undefined && rootRef.current) {
+          void openItem(slot.itemId, el ?? rootRef.current);
+          return;
+        }
+        el?.scrollIntoView({ behavior: smooth(), block: 'nearest', inline: 'center' });
+        el?.focus({ preventScroll: true });
+      },
+      onJump: (to) => {
+        const el = rootRef.current?.querySelector<HTMLElement>(`#hx-day-${to}`);
+        if (!el) return;
+        el.scrollIntoView({ behavior: smooth(), block: 'start' });
+        el.dataset.flash = '';
+        setTimeout(() => delete el.dataset.flash, FLASH_MS);
+      },
+    }),
+    [day, openItem, slotEls],
+  );
+
+  // The greeting of the day: the part of the day and the person's name, under it the feed's headline with its links.
+  const part = day ? clock.part(now) : null;
+  const next = day
+    ? (day.calendar.slots ?? [])
+        .filter((s) => s.kind === SLOT.meet && s.offer !== true && Date.parse(s.start) > now)
+        .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0]
+    : undefined;
+  const nextLeft = next ? leftText(Date.parse(next.start) - now) : '';
+  useEffect(() => {
+    if (!day || part === null) {
+      greet('', '');
+      return;
+    }
+    const title = day.name
+      ? t(`next.day.hello.${part}Name`, { name: day.name })
+      : t(`next.day.hello.${part}`);
+    const headline = day.headline;
+    if (headline?.rich) {
+      greet(title, <RichLine parts={headline.rich} tone="hello" {...actions} />);
+      return;
+    }
+    const quoted = headline?.text ? /^(.*?)«([^»]+)»(.*)$/.exec(headline.text) : null;
+    const words: TRichPart[] = [];
+    if (quoted && headline?.itemId !== undefined)
+      words.push(quoted[1] ?? '', { t: quoted[2] ?? '', item: headline.itemId }, quoted[3] ?? '');
+    else if (headline?.text) words.push(headline.text.replace(/[«»]/g, ''));
+    if (next) {
+      // «25 min until «Standup»»: the words around the meeting's name are the language's own.
+      const [before = '', after = ''] = t('next.day.hello.next', {
+        meeting: MEETING_MARK,
+        left: nextLeft,
+      }).split(MEETING_MARK);
+      if (words.length > 0) words.push(', ');
+      words.push(before, { t: `«${next.title}»`, slot: slotKey(next) }, after);
+    }
+    greet(title, words.length > 0 ? <RichLine parts={words} tone="hello" {...actions} /> : '');
+  }, [day, part, next, nextLeft, actions, greet]);
+  useEffect(() => () => greet('', ''), [greet]);
+
+  const signIn = () => {
+    const popup = window.open(loginUrl(feed), 'hl-day-login', 'width=520,height=680');
+    if (!popup) {
+      toast(t('next.day.login.blocked'), { tone: 'error' });
+      return;
+    }
+    if (loginWatch.current !== null) clearInterval(loginWatch.current);
+    loginWatch.current = setInterval(() => {
+      if (!popup.closed) return;
+      if (loginWatch.current !== null) clearInterval(loginWatch.current);
+      loginWatch.current = null;
+      void reload();
+    }, LOGIN_WATCH_MS);
+  };
+
+  const openChat = (named: IActResult & { chat?: string }) => {
+    const chat = chatOf(named);
+    if (chat !== null) openConversation(chat);
+  };
+
+  const onChip = async (chip: IDayChip, say?: string) => {
+    if (item === null || busy) return;
+    const id = item.card.itemId;
+    if (chip.kind === CHIP.open) {
+      const url = webUrl(chip.url);
+      if (url) window.open(url, '_blank', 'noopener');
+      return;
+    }
+    setBusy(true);
+    try {
+      let result: IActResult = {};
+      let told = t('next.day.told.taken');
+      if (chip.kind === CHIP.send) {
+        result = await actOnItem(feed, id, ACTION.send);
+        told = t('next.day.told.sent');
+      } else if (chip.kind === CHIP.ask || chip.kind === CHIP.say) {
+        result = await actOnItem(feed, id, ACTION.ask, { say: say ?? chip.say ?? chip.label });
+      } else if (chip.kind === CHIP.take) {
+        result = await actOnItem(feed, id, ACTION.take);
+      } else {
+        result = await actOnItem(feed, id, ACTION.feedback, { verdict: chip.kind });
+        told = t(chip.kind === CHIP.done ? 'next.day.told.done' : 'next.day.told.notMine');
+        setItem(null);
+      }
+      toast(told, { tone: 'success' });
+      openChat(result);
+      void reload();
+    } catch (error) {
+      if (isLogin(error)) setLoad({ k: LOAD.login });
+      else if (error instanceof FeedError && error.status === FEED_STATUS.forbidden)
+        toast(t('next.day.told.forbidden'), { tone: 'error' });
+      else toast(t('next.day.told.failed'), { tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const close = useStableFn(() => setItem(null));
+  const open = shown.value;
+
+  return (
+    <div ref={rootRef} className="hx-day" data-item={open ? shown.state : undefined}>
+      {load.k === LOAD.loading && (
+        <Delayed>
+          <div className="hx-day__sk" aria-busy="true">
+            <Skeleton className="hx-day__sk-line" />
+            <Skeleton className="hx-day__sk-strip" />
+            <Skeleton className="hx-day__sk-card" />
+            <Skeleton className="hx-day__sk-card" />
+          </div>
+        </Delayed>
+      )}
+      {load.k === LOAD.login && (
+        <div className="hx-day__note">
+          <p>{t('next.day.login.text')}</p>
+          <button type="button" className="hx-day-chip" data-main="" onClick={signIn}>
+            {t('next.day.login.button')}
+          </button>
+        </div>
+      )}
+      {load.k === LOAD.failed && (
+        <div className="hx-day__note">
+          <p>{t('next.day.failed')}</p>
+          <button type="button" className="hx-day-chip" onClick={() => void reload()}>
+            {t('next.day.retry')}
+          </button>
+        </div>
+      )}
+      {day && (
+        <div className="hx-day__scroll" inert={open !== null}>
+          <Digest day={day} clock={clock} now={now} actions={actions} />
+          <Timeline day={day} clock={clock} now={now} slotEls={slotEls} onItem={actions.onItem} />
+          <Priorities items={day.priorities ?? []} onItem={actions.onItem} />
+        </div>
+      )}
+      {open && (
+        <ItemChat
+          key={String(open.card.itemId)}
+          card={open.card}
+          priority={day?.priorities?.find((p) => sameItem(p.itemId, open.card.itemId))}
+          state={shown.state}
+          origin={open.origin}
+          busy={busy}
+          onClose={close}
+          onChip={(chip, say) => void onChip(chip, say)}
+          onGo={() => open.card.go && openChat(open.card.go)}
+        />
+      )}
+    </div>
+  );
+};
+
+export default DayStage;

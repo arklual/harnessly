@@ -1477,6 +1477,10 @@ html[data-theme='dark'] .hx-dock,
   .hx-stage[data-home='stage'] {
     --hx-home-top: 104px;
   }
+  /* The greeting over the field is taller with a second line: the field stands under all of it (greeting.tsx measures). */
+  .hx-stage[data-phase='home'][data-home='stage'] > .hx-dock {
+    top: max(var(--hx-home-top), calc(var(--hx-home-hello, 0px) + var(--hx-space-8)));
+  }
 }
 
 /* Between the start page and a chat the field travels, as the design's one dock does (720 ms): down to the feed's

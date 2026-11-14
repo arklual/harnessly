@@ -40,6 +40,11 @@ export interface IAppView {
   objects?: string[];
   /** The app's tab in the pane beside a document of its type made of a site (HRN-1152). */
   pinned?: boolean;
+  /**
+   * A stage view of the start page (`"height": "stage"`) may name the https address of the day's feed: the host then
+   * draws the page of the day itself from it, in place of the view's frame (features/day).
+   */
+  feed?: string;
 }
 
 export interface IBranding {

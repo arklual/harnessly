@@ -26,8 +26,8 @@ export interface IGreetingProps {
    * up to the top and the view fills the rest.
    */
   stage?: ReactNode;
-  /** The greeting that view put in place of the question; null keeps the host's. */
-  greeting?: { title: string; sub: string } | null;
+  /** The greeting that view put in place of the question; null keeps the host's. Its second line may carry links. */
+  greeting?: { title: string; sub: ReactNode } | null;
 }
 
 /** The start page (`/`): the question in the middle of the stage, the way to continue a terminal session, the field. */
@@ -49,14 +49,22 @@ const Greeting = ({
     const el = stageRef.current;
     const dock = el?.querySelector<HTMLElement>(':scope > .hx-dock');
     if (!hasStage || !el || !dock) return;
-    const place = () => el.style.setProperty('--hx-home-under', `${dock.offsetTop + dock.offsetHeight}px`);
+    const hello = dock.querySelector<HTMLElement>(':scope > .hx-hello');
+    const place = () => {
+      // On a narrow screen the field goes down as far as the greeting over it needs (a second line, the way back to a
+      // terminal session), so its first line is never cut; then the view starts where the dock ends.
+      if (hello) el.style.setProperty('--hx-home-hello', `${hello.offsetHeight}px`);
+      el.style.setProperty('--hx-home-under', `${dock.offsetTop + dock.offsetHeight}px`);
+    };
     place();
     const watch = new ResizeObserver(place);
     watch.observe(dock);
     watch.observe(el);
+    if (hello) watch.observe(hello);
     return () => {
       watch.disconnect();
       el.style.removeProperty('--hx-home-under');
+      el.style.removeProperty('--hx-home-hello');
     };
   }, [hasStage]);
   const hello = (
