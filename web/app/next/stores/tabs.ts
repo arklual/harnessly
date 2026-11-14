@@ -8,7 +8,7 @@
 // merges it by tab id against the list it last saw there, so a tab opened in one window appears in the other and a tab
 // closed in one goes in the other. What is a window's own (which tab is active, each tab's scroll and view state)
 // is kept per window, in sessionStorage, and survives a reload of that window.
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { parseRoute, placeKeyOf, ROUTE } from '@/next/routes/routes';
 
 export interface ITab {
@@ -494,20 +494,36 @@ export const useTabs = (): ITabsState => useSyncExternalStore(subscribe, tabsSna
  * The value must be JSON. `key` names the place it is of (a design's id), so another place in the same tab starts
  * from `initial`.
  */
+/**
+ * The tab a screen kept alive belongs to (features/shell/kept-screens): its view state is that tab's, whether it is on
+ * screen or waits hidden. Without it a view is the active tab's, as before.
+ */
+export interface ITabScope {
+  tabId: string;
+  active: boolean;
+}
+export const TabScopeContext = createContext<ITabScope | null>(null);
+export const useTabScope = (): ITabScope | null => useContext(TabScopeContext);
+
+const scopedTab = (state: ITabsState, scope: ITabScope | null): ITab =>
+  (scope && state.tabs.find((tab) => tab.id === scope.tabId)) || activeTab(state);
+
 export const useTabState = <T>(key: string, initial: T): [T, (next: T | ((current: T) => T)) => void] => {
   const snapshot = useTabs();
+  const scope = useTabScope();
+  const scopeId = scope?.tabId ?? null;
   // The first value only, as with useState: a new [] each render would be a new value each render.
   const [first] = useState(initial);
-  const tab = activeTab(snapshot);
+  const tab = scopedTab(snapshot, scope);
   const value = (tab.view?.[key] as T | undefined) ?? first;
   const set = useCallback(
     (next: T | ((current: T) => T)) => {
-      const now = activeTab(tabsSnapshot());
+      const now = scopedTab(tabsSnapshot(), scopeId === null ? null : { tabId: scopeId, active: false });
       const current = (now.view?.[key] as T | undefined) ?? first;
       const value = typeof next === 'function' ? (next as (current: T) => T)(current) : next;
       tabs.patch(now.id, { view: { ...now.view, [key]: value } });
     },
-    [key, first],
+    [key, first, scopeId],
   );
   return [value, set];
 };

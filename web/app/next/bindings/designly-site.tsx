@@ -51,7 +51,7 @@ import { LIBRARY_PAGE_SLOT, LIBRARY_PANE_SLOT, slotLeases } from '@/next/feature
 import type { IStageOptions } from '@/next/bindings/site-stage';
 import type { TChatOpeners } from '@/next/bindings/chat-view';
 import { usePaneChatStage, useSiteOnlyStage, type IStageWithChat } from '@/next/bindings/pane-stage';
-import { useTabState, useTabTitle } from '@/next/stores/tabs';
+import { useTabScope, useTabState, useTabTitle } from '@/next/stores/tabs';
 import { useChatPaneView } from '@/next/stores/pane-state';
 import { modeKindOf, modeStateKey, useDesignMode } from '@/next/features/designly/design-mode';
 import { keepChatPlace } from '@/next/features/designly/chat-place';
@@ -305,7 +305,9 @@ const DesignlySiteInner = ({
   // The window's tab is named by the page a design is open on; in a pane the chat names it.
   const route = useRoute();
   /** The design's own address on screen (not in a pane): the page on screen is its `?page=` (HRN-1378). */
-  const own = pane === undefined && route.kind === ROUTE.site && route.id === id ? route : null;
+  // A design kept hidden behind another tab (features/shell/kept-screens) has no address of its own: it moves nothing.
+  const onScreen = useTabScope()?.active !== false;
+  const own = pane === undefined && onScreen && route.kind === ROUTE.site && route.id === id ? route : null;
   useTabTitle(
     own ? routePath(own) : routePath({ kind: ROUTE.site, id }),
     pane ? null : (project?.design.title ?? null),

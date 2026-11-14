@@ -3705,3 +3705,18 @@
   opacity: 0.5;
   cursor: default;
 }
+
+/* A design kept mounted behind another tab (features/shell/kept-screens): the one on screen is in the page's flow as
+   if the box were not there; the others stand out of the flow, unseen, unrendered (their frames are throttled), never
+   moved in the document, so they come back at once without loading again. */
+.hx-kept-screen[data-on='true'] {
+  display: contents;
+}
+.hx-kept-screen[data-on='false'] {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  visibility: hidden;
+  content-visibility: hidden;
+  pointer-events: none;
+}

@@ -102,7 +102,8 @@ import HomeTools, { type IHomeTool } from '@/next/features/shell/home-tools';
 import { PeopleBlock } from '@/next/bindings/asks';
 import { useShellTabs, wantsNewTab } from '@/next/bindings/tabs';
 import { useShellKeys } from '@/next/bindings/shell-keys';
-import { useTopTabs } from '@/next/stores/tabs';
+import { TabScopeContext, useTabs, useTopTabs } from '@/next/stores/tabs';
+import { keptScreens } from '@/next/features/shell/kept-screens';
 import { usePhone } from '@/next/ui/use-media';
 import Sidebar from '@/next/features/sidebar/sidebar';
 import { useSidebarApps } from '@/next/bindings/use-sidebar-apps';
@@ -128,7 +129,7 @@ import { useBeta } from '@/next/stores/beta';
 import LazyView from '@/next/ui/lazy-view';
 import { usePresentFlag } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
-import { goTo, HOME, ROUTE, routePath, useRoute, type TRoute } from '@/next/routes/routes';
+import { goTo, HOME, parseRoute, ROUTE, routePath, useRoute, type TRoute } from '@/next/routes/routes';
 import AppsScreen from '@/next/bindings/apps';
 import SettingsScreen from '@/next/bindings/settings';
 import { BrandingHost, HomeSlots } from '@/next/features/app-views/slot-pages';
@@ -150,7 +151,7 @@ import LearnPage from '@/next/features/learn/learn-page';
 import LearnWelcome from '@/next/features/learn/learn-welcome';
 import TourOverlay from '@/next/features/tour/tour-overlay';
 import WhatsNew from '@/next/features/whats-new/whats-new';
-import { REFS_MAX, type Conversation, type ConvId } from '@/next/protocol/v2';
+import { REFS_MAX, type Conversation, type ConvId, type MachineId } from '@/next/protocol/v2';
 import { chatRef } from '@/next/features/composer/chat-sources';
 import { addDraftRef } from '@/next/stores/drafts';
 import { useConversation, useConvsAnswered } from '@/next/stores/conversations';
@@ -220,6 +221,85 @@ const RailFollowsPane = () => {
 const RailSite = (props: Omit<ComponentProps<typeof DesignlySite>, 'maxed'>) => (
   <DesignlySite {...props} maxed={useRail()} />
 );
+
+interface IKeptSitesProps {
+  machine: MachineId;
+  route: TRoute;
+  activeId: string;
+  terminal: ComponentProps<typeof ChatTerminalContext.Provider>['value'];
+  onTermSlot: (slot: HTMLElement | null) => void;
+  toolPane: ComponentProps<typeof DesignlySite>['toolPane'];
+  open: ComponentProps<typeof DesignlySite>['open'];
+  onOpenDrawer: () => void;
+}
+
+/** The design a tab shows: its address, or the design its chat edits (a tab is moved to the chat's address first). */
+const siteOfPath = (path: string): TRoute => designPlaceOf(parseRoute(path));
+const isSitePath = (path: string) => siteOfPath(path).kind === ROUTE.site;
+
+/**
+ * The designs of the last tabs stay mounted (features/shell/kept-screens): the one on screen in the page's flow, the
+ * others hidden in the same place, not rendered and their frames throttled, so a tab switched back to shows its design
+ * at once, frames and chat as they were. Each stays under this one parent for its life: a frame moved in the document
+ * would load again.
+ */
+const KeptSites = ({
+  machine,
+  route,
+  activeId,
+  terminal,
+  onTermSlot,
+  toolPane,
+  open,
+  onOpenDrawer,
+}: IKeptSitesProps) => {
+  const state = useTabs();
+  const [kept, setKept] = useState<readonly string[]>([]);
+  const onSite = route.kind === ROUTE.site;
+  const next = keptScreens(kept, onSite ? activeId : '', state.tabs, isSitePath);
+  if (next !== kept) setKept(next);
+  return (
+    <>
+      {next.map((tabId) => {
+        const active = onSite && tabId === activeId;
+        const tabRoute = active ? route : siteOfPath(state.tabs.find((tab) => tab.id === tabId)?.path ?? '/');
+        if (tabRoute.kind !== ROUTE.site) return null;
+        return (
+          <div key={tabId} className="hx-kept-screen" data-on={active} inert={!active}>
+            <TabScopeContext.Provider value={{ tabId, active }}>
+              <ChatTerminalContext.Provider value={active ? terminal : null}>
+                <ChatTerminalSlotContext.Provider value={active && terminal ? onTermSlot : null}>
+                  <RailSite
+                    key={`${machine}/${tabRoute.id}`}
+                    machine={machine}
+                    id={tabRoute.id}
+                    chat={tabRoute.chat ?? null}
+                    access={tabRoute.access ?? null}
+                    edit={tabRoute.edit ?? false}
+                    onMode={(edit) => {
+                      if (!active) return;
+                      goTo(
+                        { ...tabRoute, ...(edit ? { edit: true } : { edit: undefined }) },
+                        { replace: true },
+                      );
+                    }}
+                    toolPane={active ? toolPane : null}
+                    open={open}
+                    onToggleMax={null}
+                    onOpenDrawer={onOpenDrawer}
+                    onMissing={() => {
+                      if (active) goTo({ kind: ROUTE.designly }, { replace: true });
+                    }}
+                  />
+                </ChatTerminalSlotContext.Provider>
+              </ChatTerminalContext.Provider>
+            </TabScopeContext.Provider>
+          </div>
+        );
+      })}
+    </>
+  );
+};
 
 /** The cluster's copy of the chats follows the links: asked again when one goes down or comes back. */
 const useCentralList = () => {
@@ -1355,27 +1435,17 @@ const Shell = ({ owner }: IShellProps) => {
       )}
       {route.kind === ROUTE.invite && <InviteAccept key={route.token} token={route.token} />}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && !model.active && <SiteWait />}
-      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.site && model.active && (
-        <ChatTerminalContext.Provider value={term.header}>
-          <ChatTerminalSlotContext.Provider value={term.header ? setTermSlot : null}>
-            <RailSite
-              key={`${model.active}/${route.id}/${tabs.activeId}`}
-              machine={model.active}
-              id={route.id}
-              chat={route.chat ?? null}
-              access={route.access ?? null}
-              edit={route.edit ?? false}
-              onMode={(edit) =>
-                goTo({ ...route, ...(edit ? { edit: true } : { edit: undefined }) }, { replace: true })
-              }
-              toolPane={pane.header}
-              open={designOpeners}
-              onToggleMax={null}
-              onOpenDrawer={() => setDrawerOpen(true)}
-              onMissing={() => goTo({ kind: ROUTE.designly }, { replace: true })}
-            />
-          </ChatTerminalSlotContext.Provider>
-        </ChatTerminalContext.Provider>
+      {boot.k !== 'failed' && !noV2 && model.active && (
+        <KeptSites
+          machine={model.active}
+          route={route}
+          activeId={tabs.activeId}
+          terminal={term.header}
+          onTermSlot={setTermSlot}
+          toolPane={pane.header}
+          open={designOpeners}
+          onOpenDrawer={() => setDrawerOpen(true)}
+        />
       )}
       {boot.k !== 'failed' &&
         !noV2 &&
