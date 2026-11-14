@@ -7,6 +7,7 @@ import { type ISettingChangesHandle } from '@/next/bindings/settings-changes';
 import { useDraftField } from '@/next/bindings/use-draft';
 import { useVoice } from '@/next/bindings/use-voice';
 import DockBar from '@/next/features/composer/dock-bar';
+import FieldFold from '@/next/features/composer/field-fold';
 import ScreenField from '@/next/features/composer/one-field';
 import AgentIsland, {
   ISLAND,
@@ -286,42 +287,53 @@ const SettingsAgent = ({ machine, changes }: ISettingsAgentProps) => {
       onDismiss={onDismiss}
       onGo={go}
       field={
-        <div className="hx-dock" data-screen>
-          <DockBar notice={voiceNotice} />
-          <ScreenField
-            plain
-            enterSends={enterSends}
-            value={typed}
-            onChange={setText}
-            onSubmit={onSubmit}
-            mode={busy ? 'working' : 'new'}
-            placeholder={t('next.settings.agentIsle.placeholder')}
-            onStop={busy ? onStop : noStop}
-            picker={null}
-            tools={
-              <Button
-                size="sm"
-                variant="ghost"
-                icon="layers"
-                onClick={() => goTo({ kind: ROUTE.settings, section: 'smart' })}
-              >
-                {modelLabel ?? t('next.settings.agentIsle.quickModel')}
-              </Button>
-            }
-            inputRef={field}
-            attachments={[]}
-            onFiles={nothing}
-            onRemoveAttachment={nothing}
-            onRetryAttachment={nothing}
-            recording={recording}
-            recognized={recognized}
-            caret={caret}
-            onMic={onMic}
-            onCancelRecording={onCancelRecording}
-            onFinishRecording={onFinishRecording}
-            maxText={limitsOf(machine).maxText}
-          />
-        </div>
+        <FieldFold
+          hint={typed.trim() || t('next.settings.agentIsle.placeholder')}
+          line={busy ? t('next.settings.agentIsle.thinking') : null}
+          model={modelLabel ?? t('next.settings.agentIsle.quickModel')}
+          limit={null}
+          working={busy}
+          onStop={() => void onStop()}
+          onMic={onMic ? () => onMic() : undefined}
+          empty={typed === ''}
+        >
+          <div className="hx-dock" data-screen>
+            <DockBar notice={voiceNotice} />
+            <ScreenField
+              plain
+              enterSends={enterSends}
+              value={typed}
+              onChange={setText}
+              onSubmit={onSubmit}
+              mode={busy ? 'working' : 'new'}
+              placeholder={t('next.settings.agentIsle.placeholder')}
+              onStop={busy ? onStop : noStop}
+              picker={null}
+              tools={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="layers"
+                  onClick={() => goTo({ kind: ROUTE.settings, section: 'smart' })}
+                >
+                  {modelLabel ?? t('next.settings.agentIsle.quickModel')}
+                </Button>
+              }
+              inputRef={field}
+              attachments={[]}
+              onFiles={nothing}
+              onRemoveAttachment={nothing}
+              onRetryAttachment={nothing}
+              recording={recording}
+              recognized={recognized}
+              caret={caret}
+              onMic={onMic}
+              onCancelRecording={onCancelRecording}
+              onFinishRecording={onFinishRecording}
+              maxText={limitsOf(machine).maxText}
+            />
+          </div>
+        </FieldFold>
       }
     />
   );

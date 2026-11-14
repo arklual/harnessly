@@ -2700,3 +2700,164 @@ span.hx-takes__act {
     opacity: 0;
   }
 }
+
+/* The folded field (features/composer/field-fold, HRN-1362, the design «Поле ввода — сжатое», A «По центру»): a pill
+   44px high and 440px wide at the bottom in the middle that opens into the field from the same point. One box changes
+   its size; the pill's words fade out at once, the field fades in a moment later. */
+.hx-fold {
+  position: relative;
+  align-self: center;
+  width: min(440px, 100%);
+  height: 44px;
+  box-sizing: border-box;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: 22px;
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+  overflow: hidden;
+  transition:
+    width 320ms var(--hx-ease-out),
+    height 320ms var(--hx-ease-out),
+    border-color 200ms var(--hx-ease-out),
+    background 200ms var(--hx-ease-out),
+    box-shadow 200ms var(--hx-ease-out);
+}
+/* Open, the field is its own box: the pill's frame lets go of it. */
+.hx-fold[data-open='true'] {
+  width: 100%;
+  height: var(--hx-fold-h, 132px);
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+.hx-fold__pill {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px 0 18px;
+  cursor: text;
+  transition: opacity 160ms var(--hx-ease-out);
+}
+.hx-fold[data-open='true'] .hx-fold__pill {
+  opacity: 0;
+  pointer-events: none;
+}
+.hx-fold__pill:focus-visible {
+  outline: 1.5px solid var(--hx-border-strong);
+  outline-offset: 2px;
+  border-radius: 22px;
+}
+.hx-fold__hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-sm);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hx-fold__hint[data-line] {
+  color: var(--hx-fg-2);
+}
+.hx-fold__model {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: var(--hx-radius-full);
+  color: var(--hx-fg-1);
+  font-size: var(--hx-text-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 160ms var(--hx-ease-out);
+}
+.hx-fold__model:hover {
+  background: var(--hx-bg-hover);
+}
+.hx-fold__limit {
+  flex: none;
+  padding: 0 4px;
+  color: var(--hx-warning);
+  font-size: var(--hx-text-xs);
+  white-space: nowrap;
+}
+.hx-fold__mic,
+.hx-fold__stop {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--hx-fg-2);
+  cursor: pointer;
+  transition:
+    background 160ms var(--hx-ease-out),
+    color 160ms var(--hx-ease-out);
+}
+.hx-fold__mic:hover {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+}
+.hx-fold__stop {
+  background: var(--hx-bg-hover);
+  color: var(--hx-fg-1);
+}
+.hx-fold__stop i {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.hx-fold__spin {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0 4px;
+  box-sizing: border-box;
+  border: 2px solid var(--hx-bg-active);
+  border-top-color: var(--hx-fg-1);
+  border-radius: 50%;
+  animation: hx-fold-spin 900ms linear infinite;
+}
+@keyframes hx-fold-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* The field lies at the bottom of the box: the box grows up to it. */
+.hx-fold__full {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms var(--hx-ease-out);
+}
+.hx-fold[data-open='true'] .hx-fold__full {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 200ms var(--hx-ease-out) 120ms;
+}
+/* A phone's pill is as wide as the screen. */
+@media (max-width: 600px) {
+  .hx-fold {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-fold,
+  .hx-fold__pill,
+  .hx-fold__full,
+  .hx-fold[data-open='true'] .hx-fold__full {
+    transition: none;
+  }
+}

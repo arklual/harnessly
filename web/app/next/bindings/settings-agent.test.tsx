@@ -97,6 +97,9 @@ const ask = (words: string) => {
 describe('the agent of the Settings window', () => {
   it('names the assistant’s model on the field and leads to Smart features', async () => {
     render(<SettingsAgent machine={'m1' as MachineId} changes={handle()} />);
+    // Folded, the field names the model on its pill; open, on its bar.
+    expect(await screen.findByText('K3', { selector: '.hx-fold__model' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Что поменять в настройках?' }));
     const pill = await screen.findByRole('button', { name: 'K3' });
     fireEvent.click(pill);
     expect(goTo).toHaveBeenCalledWith(expect.objectContaining({ section: 'smart' }));
