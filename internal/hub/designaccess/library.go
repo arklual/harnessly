@@ -95,20 +95,30 @@ func layoutKey(email string) string {
 }
 
 func (s *Service) libraryRoute(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine) error {
-	lister, ok := s.view.(Librarian)
-	if !ok || m.SpaceID == "" {
-		return fail("store_off", "Хранилище дизайнов не подключено")
-	}
-	ctx := r.Context()
-	t, err := s.read(ctx, m)
+	out, err := s.storeLibraryOf(r.Context(), u, m)
 	if err != nil {
 		return err
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, out)
+	return nil
+}
+
+// storeLibraryOf is the person's library and shelves as the hub's store has them (the store-library answer).
+func (s *Service) storeLibraryOf(ctx context.Context, u store.User, m store.Machine) (storeLibrary, error) {
+	lister, ok := s.view.(Librarian)
+	if !ok || m.SpaceID == "" {
+		return storeLibrary{}, fail("store_off", "Хранилище дизайнов не подключено")
+	}
+	t, err := s.read(ctx, m)
+	if err != nil {
+		return storeLibrary{}, err
 	}
 	spaceID := m.SpaceID
 	email := normEmail(u.Email)
 	rows, err := t.projects()
 	if err != nil {
-		return err
+		return storeLibrary{}, err
 	}
 	// Only the projects open to the person are read from the store (HRN-1319): a project closed to them is not there
 	// for them, and reading the whole space's library for one person's list is what made a cold hub too slow to answer.
@@ -118,7 +128,7 @@ func (s *Service) libraryRoute(w http.ResponseWriter, r *http.Request, u store.U
 	for _, p := range rows {
 		f, err := t.fold(p, email)
 		if err != nil {
-			return err
+			return storeLibrary{}, err
 		}
 		if f.Role == "" {
 			continue
@@ -129,7 +139,7 @@ func (s *Service) libraryRoute(w http.ResponseWriter, r *http.Request, u store.U
 	}
 	items, err := lister.Library(ctx, spaceID, also)
 	if err != nil {
-		return err
+		return storeLibrary{}, err
 	}
 	out := storeLibrary{Artifacts: []storeArtifact{}, Missing: libraryMissing,
 		Layout: storeLayout{Folders: []storeFolder{}, Placed: map[string]string{}, Systems: map[string]any{}}}
@@ -180,7 +190,5 @@ func (s *Service) libraryRoute(w http.ResponseWriter, r *http.Request, u store.U
 			}
 		}
 	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, out)
-	return nil
+	return out, nil
 }

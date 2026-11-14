@@ -7,7 +7,11 @@ import { deviceId } from '@/next/core/device';
 import { platformPath, runtimePath } from '@/next/core/net/machine';
 import { DEVICE_HEADER, type MachineId } from '@/next/protocol/v2';
 
-export type THomePart = 'library' | 'layout' | 'systems' | 'kits' | 'kinds' | 'kindDocs';
+/**
+ * The machine's parts, and the hub's copy of the library from its store (storeLibrary, HRN-1418): the hub answers with
+ * the copy alone when the machine is slow or off, and the page reads the machine's parts by their own routes.
+ */
+export type THomePart = 'library' | 'layout' | 'systems' | 'kits' | 'kinds' | 'kindDocs' | 'storeLibrary';
 
 interface IHomeAnswer {
   parts: Partial<Record<THomePart, unknown>>;
@@ -84,6 +88,18 @@ const fromHome = async (m: MachineId, part: THomePart): Promise<unknown> => {
   read.taken.add(part);
   const answer = await read.answer;
   return answer?.parts[part];
+};
+
+/**
+ * Whether the home that is being read for this machine carries the part (without taking it): the library reads the
+ * hub's copy at once when the hub answered with it, instead of waiting MACHINE_WAIT_MS for the machine first.
+ */
+export const homeHas = async (m: MachineId, part: THomePart): Promise<boolean> => {
+  const read = reads.get(m);
+  if (!read || read.taken.has(part)) return false;
+  if (read.arrived !== null && Date.now() - read.arrived > HOME_FRESH_MS) return false;
+  const answer = await read.answer;
+  return answer?.parts[part] !== undefined;
 };
 
 /** A part of the home: from its fresh answer when it has one, read by the part's own reader; else from its own route. */

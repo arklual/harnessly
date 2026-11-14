@@ -95,6 +95,17 @@ type Interceptor interface {
 	ServeMachine(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine) bool
 }
 
+// HomeServer answers Sinopia's home itself, asking the machine through ask and its store at once (HRN-1418).
+type HomeServer interface {
+	ServeHome(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine, ask func(ctx context.Context, w http.ResponseWriter)) bool
+}
+
+// serveHome gives Sinopia's home to the design service when it answers it; ask sends r to the machine.
+func (s *Service) serveHome(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine, ask func(ctx context.Context, w http.ResponseWriter)) bool {
+	hs, ok := s.design.(HomeServer)
+	return ok && hs.ServeHome(w, r, u, m, ask)
+}
+
 // Service is the runtime proxy.
 type Service struct {
 	cfg     *config.Config
@@ -403,6 +414,9 @@ func (s *Service) servePath(w http.ResponseWriter, r *http.Request, id string) {
 	if s.serveMachineHub(w, r, p, id) {
 		return
 	}
+	if s.serveHome(w, r, p.User, m, func(ctx context.Context, w http.ResponseWriter) { s.forward(w, r.Clone(ctx), p.User, m) }) {
+		return
+	}
 	if s.design != nil && s.design.ServeMachine(w, r, p.User, m) {
 		return
 	}
@@ -460,6 +474,9 @@ func (s *Service) serveRuntimeHost(w http.ResponseWriter, r *http.Request, id st
 		return
 	}
 	if s.serveMachineHub(w, r, p, id) {
+		return
+	}
+	if s.serveHome(w, r, p.User, m, func(ctx context.Context, w http.ResponseWriter) { s.forward(w, r.Clone(ctx), p.User, m) }) {
 		return
 	}
 	if s.design != nil && s.design.ServeMachine(w, r, p.User, m) {

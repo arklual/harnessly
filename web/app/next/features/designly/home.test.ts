@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { forgetHome, HOME_AGAIN_MS, primeHome, viaHome } from '@/next/features/designly/home';
+import { forgetHome, HOME_AGAIN_MS, homeHas, primeHome, viaHome } from '@/next/features/designly/home';
+import { readLibrary } from '@/next/features/designly/api';
 
 const answer = (status: number, body: unknown) =>
   Promise.resolve(
@@ -70,5 +71,28 @@ describe('the home in one answer (HRN-1410)', () => {
     const own = vi.fn(() => Promise.resolve(1));
     expect(await viaHome('m3', 'kits', (v) => v, own)).toBe(1);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the hub's copy at once when the hub answered the home from its store (HRN-1418)", async () => {
+    fetchMock.mockReturnValueOnce(answer(200, { from: 'store', parts: { storeLibrary: { artifacts: [] } } }));
+    primeHome('m1');
+    expect(await homeHas('m1', 'storeLibrary')).toBe(true);
+    expect(await homeHas('m1', 'library')).toBe(false);
+
+    const shown: string[] = [];
+    let machineDone: (v: { designs: [] }) => void = () => {};
+    const machine = new Promise<{ designs: [] }>((resolve) => (machineDone = resolve));
+    const read = {
+      machine: () => machine.then((l) => ({ port: 1, root: '/', designs: l.designs })),
+      store: () => Promise.resolve({ designs: [], layout: { folders: [], placed: {}, systems: {} } }),
+    };
+    // A wait far longer than the test: only the home's answer can show the copy before the machine.
+    await readLibrary('m1', read, (view) => shown.push(view.from), 60_000);
+    expect(shown).toEqual(['store']);
+    machineDone({ designs: [] });
+    await machine;
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(shown).toEqual(['store', 'machine']);
   });
 });

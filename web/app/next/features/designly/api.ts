@@ -5,7 +5,7 @@ import { platformPath, runtimePath } from '@/next/core/net/machine';
 import { postJson, runtimeJson } from '@/next/core/net/runtime-json';
 import { readCheck, readPageLog } from '@/next/features/designly/server-data';
 import { wordedPage } from '@/next/core/net/worded';
-import { viaHome } from '@/next/features/designly/home';
+import { homeHas, viaHome } from '@/next/features/designly/home';
 import {
   parseDesignlyRefusal,
   parsePage,
@@ -73,10 +73,16 @@ export const storeIsOff = (failure: unknown): boolean => {
 
 /** The hub answers it under any machine of the space, on or off; a runtime with no hub answers 404 (no copy). */
 export const fetchStoreLibrary = async (m: MachineId, signal?: AbortSignal): Promise<IStoreLibrary> => {
-  const raw = await runtimeJson<{ artifacts?: unknown; layout?: Partial<ILibraryLayout> }>(
+  type TRaw = { artifacts?: unknown; layout?: Partial<ILibraryLayout> };
+  // The hub's home gives the copy when the machine was slow (HRN-1418); else its own route.
+  const raw = await viaHome(
     m,
-    platformPath('/design/store-library'),
-    { signal },
+    'storeLibrary',
+    (v) => {
+      if (typeof v !== 'object' || v === null) throw new Error('no copy');
+      return v as TRaw;
+    },
+    () => runtimeJson<TRaw>(m, platformPath('/design/store-library'), { signal }),
   );
   // The projects are the machine's v2 shape: checked by the same reader, with the port and folder the hub has not.
   const { artifacts } = parsePage.designlyLibrary({ port: 0, root: '-', artifacts: raw.artifacts ?? [] });
@@ -137,6 +143,10 @@ export const readLibrary = (
       );
     };
     const timer = setTimeout(askStore, wait);
+    // The hub answered the home with its copy (the machine is slow or off): it is on screen at once (HRN-1418).
+    void homeHas(m, 'storeLibrary').then((has) => {
+      if (has) askStore();
+    });
     read.machine().then(
       (library) => {
         machineDone = true;

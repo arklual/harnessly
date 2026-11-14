@@ -205,6 +205,16 @@ func (s *Service) workspaceAPI(w http.ResponseWriter, r *http.Request, p *auth.P
 		u := url.URL{Path: rest, RawQuery: q.Encode()}
 		asked.URL = &u
 		asked.RequestURI = ""
+		home := func(ctx context.Context, w http.ResponseWriter) {
+			to := r.Clone(ctx)
+			u := url.URL{Path: workspaceBase + rest, RawQuery: q.Encode()}
+			to.URL = &u
+			to.RequestURI = ""
+			s.forward(w, to, p.User, m)
+		}
+		if s.serveHome(w, asked, p.User, m, home) {
+			return
+		}
 		if s.design.ServeMachine(w, asked, p.User, m) {
 			return
 		}
