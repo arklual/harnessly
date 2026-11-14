@@ -1,9 +1,11 @@
-// Settings → «Провайдеры» → «По API» (HRN-1271): the model providers a person connects with a key. One form adds one: a
-// preset asks only for the key, «Свой адрес» also for the name, the address and the kind of API. The form checks the
-// connection before it adds, and says the provider's refusal in words. A row opens the provider: its models with a
-// way to ask for them again, the check, the fields to change and the removal. Every list and line here is what the
-// machine answered; nothing moves before it does.
-import { useState, type FormEvent } from 'react';
+// Settings → «Провайдеры» → «По API» (HRN-1271): the model providers a person connects with a key, drawn as the cards
+// of Codex and Claude Code above (HRN-1385). The connected ones come first, each with its «⋯»; under them a card per
+// provider still to connect, «Подключить» on its right, and the rarer ones folded under «Ещё провайдеры». «Подключить»
+// folds the key out of that very card: the check runs before it adds, and says the provider's refusal in words. A
+// connected card folds out its models, the check, the fields to change and the removal. Every list and line here is
+// what the machine answered; nothing moves before it does.
+import { Menu } from '@base-ui/react/menu';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import EnvEditor, { envDirty, inputsOf, rowsOf, type IEnvRow } from '@/next/features/settings/ext-env-editor';
 import {
   EXT_API,
@@ -22,15 +24,30 @@ import { FormError, SegControl, SetButton } from '@/next/features/settings/rows'
 import { plural, t } from '@/next/i18n';
 import Icon from '@/next/ui/icon';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
-import { usePresence } from '@/next/ui/presence';
+import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
+import { usePresence, usePresentFlag, type TPresenceState } from '@/next/ui/presence';
 import SecretField from '@/next/ui/secret-field';
 import { Skeleton } from '@/next/ui/skeleton';
 
 /** The preset of an address of the person's own (extproviders.PresetCustom). */
 export const CUSTOM_PRESET = 'custom';
 
-/** A card's exit, as long as hx-extp-out in ext-providers.css. */
-const CARD_EXIT_MS = 180;
+/** A fold's exit, as long as hx-extp-fold-out in ext-providers.css. */
+const FOLD_EXIT_MS = 200;
+
+/** How many providers to connect are shown before «Ещё провайдеры»; an address of the person's own is always under it. */
+const SHOWN_OFFERS = 8;
+
+/** The marks of the vendors the interface draws (styles/shell.css, .hx-agent); any other gets its first letter. */
+const MARKS: Readonly<Record<string, string>> = {
+  anthropic: 'claude',
+  'kimi-code': 'kimi',
+  kimi: 'kimi',
+  glm: 'glm',
+  'glm-cn': 'glm',
+  xai: 'grok',
+  [CUSTOM_PRESET]: 'own',
+};
 
 /** Every action resolves null when the machine took it, else the words of why not. */
 type TDone = Promise<string | null>;
@@ -95,6 +112,19 @@ const apiChoices = () => [
 const presetName = (preset: IExtPreset): string =>
   preset.id === CUSTOM_PRESET ? t('next.extProviders.custom') : preset.name;
 
+const Logo = ({ preset, name }: { preset: string; name: string }) => {
+  const mark = MARKS[preset];
+  if (mark) return <i className="hx-agent" data-agent={mark} aria-hidden="true" />;
+  return <span aria-hidden="true">{name.slice(0, 1).toLocaleUpperCase()}</span>;
+};
+
+/** The line under a provider to connect: what it gives. */
+const offerLine = (preset: IExtPreset, launch: boolean): string => {
+  if (preset.id === CUSTOM_PRESET) return t('next.extProviders.offer.custom');
+  if (launch && preset.api === EXT_API.anthropic) return t('next.extProviders.offer.chats');
+  return t('next.extProviders.offer');
+};
+
 /** The line under a provider's name: how many models it has and what it does. */
 const lineOf = (provider: IExtProvider, used: readonly string[] | null): string => {
   const models =
@@ -114,37 +144,48 @@ const hostOf = (address: string): string | null => {
   }
 };
 
-/** The provider a new account is added to: the form opens on it. */
+/** Esc closes a fold, unless the machine is busy with what it asked. */
+const escTo = (onClose: () => void, busy: boolean) => (event: KeyboardEvent) => {
+  if (event.key !== 'Escape' || busy) return;
+  event.stopPropagation();
+  onClose();
+};
+
+/** What folds out of a card: it opens and closes by its height, and keeps its content while it closes. */
+const Fold = ({ state, children }: { state: TPresenceState; children: ReactNode }) => (
+  <div className="hx-extp__fold" data-state={state}>
+    <div className="hx-extp__fold-in">{children}</div>
+  </div>
+);
+
+/** The provider a new account is added to: the form starts with its address and API. */
 interface IAddStart {
-  preset: string;
   baseUrl: string;
   api: TExtApi;
 }
 
 interface IAddFormProps {
-  presets: readonly IExtPreset[];
-  /** The presets the person has an account of: a new one is told apart by its name. */
-  connected: ReadonlySet<string>;
+  preset: IExtPreset;
+  /** One more account of a provider the person has: it may be given a name of its own. */
+  another: boolean;
   start: IAddStart | null;
-  closing: boolean;
   onAdd: (draft: IExtAdd) => TDone;
   onClose: () => void;
 }
 
-const AddForm = ({ presets, connected, start, closing, onAdd, onClose }: IAddFormProps) => {
-  const [presetId, setPresetId] = useState(start?.preset ?? presets[0]?.id ?? CUSTOM_PRESET);
+const AddForm = ({ preset, another, start, onAdd, onClose }: IAddFormProps) => {
   const [name, setName] = useState('');
-  const [baseUrl, setBaseUrl] = useState(start?.preset === CUSTOM_PRESET ? start.baseUrl : '');
+  const [baseUrl, setBaseUrl] = useState(start?.baseUrl ?? '');
   const [api, setApi] = useState<TExtApi>(start?.api ?? EXT_API.openai);
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const preset = presets.find((p) => p.id === presetId) ?? presets[0];
-  if (!preset) return null;
+  const first = useRef<HTMLInputElement>(null);
   const custom = preset.id === CUSTOM_PRESET;
-  // One more account of a provider the person has: it may be given a name of its own (the machine numbers it if not).
-  const another = !custom && connected.has(preset.id);
   const ready = key.trim() !== '' && (!custom || (name.trim() !== '' && baseUrl.trim() !== ''));
+  useEffect(() => {
+    first.current?.focus({ preventScroll: true });
+  }, []);
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
@@ -162,42 +203,38 @@ const AddForm = ({ presets, connected, start, closing, onAdd, onClose }: IAddFor
     setError(refused);
   };
 
+  const keyField = (
+    <SecretField
+      ref={custom || another ? undefined : first}
+      value={key}
+      onChange={setKey}
+      label={t('next.extProviders.key')}
+      placeholder={
+        custom
+          ? t('next.extProviders.key.placeholder')
+          : t('next.extProviders.key.placeholderOf', { name: preset.name })
+      }
+      disabled={busy}
+      invalid={error !== null}
+      onSubmit={() => void submit()}
+    />
+  );
+
   return (
     <form
-      className="hx-extp__card"
-      data-state={closing ? 'closing' : undefined}
+      className="hx-extp__body"
       aria-busy={busy || undefined}
+      aria-label={another ? t('next.extProviders.add.another', { name: preset.name }) : presetName(preset)}
       onSubmit={(event) => void submit(event)}
+      onKeyDown={escTo(onClose, busy)}
     >
-      <h3 className="hx-extp__h">
-        {another
-          ? t('next.extProviders.add.another', { name: preset.name })
-          : t('next.extProviders.add.title')}
-      </h3>
-      <div className="hx-extp__presets" role="radiogroup" aria-label={t('next.extProviders.add.preset')}>
-        {presets.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className="hx-extp__preset"
-            role="radio"
-            aria-checked={p.id === preset.id}
-            disabled={busy}
-            onClick={() => {
-              setPresetId(p.id);
-              setError(null);
-            }}
-          >
-            {presetName(p)}
-          </button>
-        ))}
-      </div>
       {custom && (
         <>
           <div className="hx-extp__two">
             <label className="hx-extp__fld">
               <span className="hx-extp__label">{t('next.extProviders.name')}</span>
               <input
+                ref={first}
                 className="hx-set__input"
                 value={name}
                 disabled={busy}
@@ -236,6 +273,7 @@ const AddForm = ({ presets, connected, start, closing, onAdd, onClose }: IAddFor
         <label className="hx-extp__fld">
           <span className="hx-extp__label">{t('next.extProviders.account')}</span>
           <input
+            ref={first}
             className="hx-set__input"
             value={name}
             disabled={busy}
@@ -247,27 +285,13 @@ const AddForm = ({ presets, connected, start, closing, onAdd, onClose }: IAddFor
         </label>
       )}
       <div className="hx-extp__fld">
-        <span className="hx-extp__label">{t('next.extProviders.key')}</span>
-        <SecretField
-          value={key}
-          onChange={setKey}
-          label={t('next.extProviders.key')}
-          placeholder={
-            custom
-              ? t('next.extProviders.key.placeholder')
-              : t('next.extProviders.key.placeholderOf', { name: preset.name })
-          }
-          disabled={busy}
-          invalid={error !== null}
-          onSubmit={() => void submit()}
-        />
+        {(custom || another) && <span className="hx-extp__label">{t('next.extProviders.key')}</span>}
+        {keyField}
         <small className="hx-extp__hint">
-          {custom
-            ? t('next.extProviders.key.hint')
-            : t('next.extProviders.key.hintOf', { name: preset.name })}
-          {!custom && preset.keyUrl !== '' && (
+          {t('next.extProviders.key.safe')}
+          {preset.keyUrl !== '' && (
             <>
-              {' '}
+              {' · '}
               <a className="hx-extp__link" href={preset.keyUrl} target="_blank" rel="noreferrer">
                 {t('next.extProviders.key.where')}
               </a>
@@ -306,37 +330,38 @@ const EDIT_BUSY = {
 } as const;
 type TEditBusy = (typeof EDIT_BUSY)[keyof typeof EDIT_BUSY];
 
-interface IEditCardProps extends Pick<
+/** How a connected card folds out: as it is, with the key field in focus, or with the removal asked already. */
+const EDIT_MODE = { edit: 'edit', key: 'key', remove: 'remove' } as const;
+type TEditMode = (typeof EDIT_MODE)[keyof typeof EDIT_MODE];
+
+interface IEditFormProps extends Pick<
   IExtProvidersSectionProps,
   'onSave' | 'onRemove' | 'onDefault' | 'onCheck' | 'onRefresh'
 > {
   provider: IExtProvider;
+  mode: TEditMode;
   /** The provider has other accounts: this one may be made the default, and says so when it is. */
   several: boolean;
   /** The features that run on this account, in words; '' when none does. */
   used: string;
-  closing: boolean;
   onClose: () => void;
-  /** Opens the form of one more account of this provider; absent where the machine keeps one. */
-  onAnother?: () => void;
   /** Claude Code chats start on this provider: the variables of the launch are edited here. */
   launch: boolean;
 }
 
-const EditCard = ({
+const EditForm = ({
   provider,
+  mode,
   several,
   used,
-  closing,
   onSave,
   onRemove,
   onDefault,
   onCheck,
   onRefresh,
   onClose,
-  onAnother,
   launch,
-}: IEditCardProps) => {
+}: IEditFormProps) => {
   const custom = provider.preset === '' || provider.preset === CUSTOM_PRESET;
   const managed = provider.managed;
   const [name, setName] = useState(provider.name);
@@ -346,11 +371,15 @@ const EditCard = ({
   const [busy, setBusy] = useState<TEditBusy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checked, setChecked] = useState<{ ok: boolean; text: string } | null>(null);
-  const [sure, setSure] = useState(false);
+  const [sure, setSure] = useState(mode === EDIT_MODE.remove);
   // The variables as they are being edited; null: as the machine keeps them.
   const [edited, setEdited] = useState<IEnvRow[] | null>(null);
+  const keyRef = useRef<HTMLInputElement>(null);
   const env = edited ?? rowsOf(provider.env);
   const envChanged = edited !== null && envDirty(edited, provider.env);
+  useEffect(() => {
+    if (mode === EDIT_MODE.key) keyRef.current?.focus({ preventScroll: true });
+  }, [mode]);
 
   const moved = custom && hostOf(baseUrl) !== provider.host;
   const dirty =
@@ -402,22 +431,12 @@ const EditCard = ({
 
   return (
     <form
-      className="hx-extp__card"
-      data-state={closing ? 'closing' : undefined}
+      className="hx-extp__body"
       aria-busy={busy !== null || undefined}
+      aria-label={provider.name}
       onSubmit={(event) => void save(event)}
+      onKeyDown={escTo(onClose, busy !== null)}
     >
-      <div className="hx-extp__head">
-        <h3 className="hx-extp__h">{provider.name}</h3>
-        <button
-          type="button"
-          className="hx-head-btn"
-          aria-label={t('next.extProviders.close')}
-          onClick={onClose}
-        >
-          <Icon name="x" size="sm" />
-        </button>
-      </div>
       {managed && (
         <small className="hx-extp__hint">{t('next.extProviders.managedHint', { host: provider.host })}</small>
       )}
@@ -463,6 +482,7 @@ const EditCard = ({
           <div className="hx-extp__fld">
             <span className="hx-extp__label">{t('next.extProviders.key')}</span>
             <SecretField
+              ref={keyRef}
               value={key}
               onChange={setKey}
               label={t('next.extProviders.key')}
@@ -543,11 +563,6 @@ const EditCard = ({
             {t('next.extProviders.makeDefault')}
           </SetButton>
         )}
-        {onAnother && (
-          <SetButton tone="ghost" icon="plus" disabled={busy !== null} onClick={onAnother}>
-            {t('next.extProviders.another')}
-          </SetButton>
-        )}
         <span className="hx-extp__gap" />
         {!managed && (
           <SetButton
@@ -570,6 +585,215 @@ const EditCard = ({
   );
 };
 
+/** What is open: a provider to connect (by its preset), a connected one, or one more account of a connected one. */
+type TOpen =
+  { k: 'add'; preset: string } | { k: 'edit'; id: string; mode: TEditMode } | { k: 'another'; id: string };
+
+interface ICardMenuProps {
+  provider: IExtProvider;
+  /** Absent where the machine keeps one account of a provider. */
+  onAnother?: () => void;
+  onOpen: (mode: TEditMode) => void;
+}
+
+/** A connected card's «⋯»: the key, one more account, the removal. */
+const CardMenu = ({ provider, onAnother, onOpen }: ICardMenuProps) => {
+  const actions = useMenuActions();
+  const label = t('next.extProviders.menu', { name: provider.name });
+  return (
+    <Menu.Root actionsRef={actions}>
+      <Menu.Trigger
+        render={
+          <button type="button" className="hx-extp__more" aria-label={label}>
+            <Icon name="ellipsis" size="sm" />
+          </button>
+        }
+      />
+      <MenuPanel actions={actions} className="hx-cmenu" label={label} align="end" sideOffset={6}>
+        {!provider.managed && (
+          <Menu.Item className="hx-cmenu__item" onClick={() => onOpen(EDIT_MODE.key)}>
+            <Icon name="key-round" size="sm" />
+            <span className="hx-cmenu__txt">{t('next.extProviders.changeKey')}</span>
+          </Menu.Item>
+        )}
+        <Menu.Item className="hx-cmenu__item" onClick={() => onOpen(EDIT_MODE.edit)}>
+          <Icon name="settings-2" size="sm" />
+          <span className="hx-cmenu__txt">{t('next.extProviders.settings')}</span>
+        </Menu.Item>
+        {onAnother && (
+          <Menu.Item className="hx-cmenu__item" onClick={onAnother}>
+            <Icon name="plus" size="sm" />
+            <span className="hx-cmenu__txt">{t('next.extProviders.another')}</span>
+          </Menu.Item>
+        )}
+        {!provider.managed && (
+          <>
+            <Menu.Separator className="hx-cmenu__sep" />
+            <Menu.Item className="hx-cmenu__item" data-danger="true" onClick={() => onOpen(EDIT_MODE.remove)}>
+              <Icon name="trash-2" size="sm" />
+              <span className="hx-cmenu__txt">{t('next.extProviders.remove')}</span>
+            </Menu.Item>
+          </>
+        )}
+      </MenuPanel>
+    </Menu.Root>
+  );
+};
+
+interface IConnectedCardProps extends Pick<
+  IExtProvidersSectionProps,
+  'onSave' | 'onRemove' | 'onDefault' | 'onCheck' | 'onRefresh' | 'limits' | 'spend'
+> {
+  provider: IExtProvider;
+  /** What of this card is open; null: closed. */
+  open: TOpen | null;
+  fresh: boolean;
+  several: boolean;
+  used: string;
+  sub: string;
+  launch: boolean;
+  /** The preset of a new account of this provider; null where the machine keeps one. */
+  anotherOf: IExtPreset | null;
+  onOpen: (open: TOpen | null) => void;
+  onAdd: (draft: IExtAdd) => TDone;
+}
+
+const ConnectedCard = ({
+  provider,
+  open,
+  fresh,
+  several,
+  used,
+  sub,
+  launch,
+  anotherOf,
+  limits,
+  spend,
+  onOpen,
+  onAdd,
+  ...actions
+}: IConnectedCardProps) => {
+  const shown = usePresence(open, FOLD_EXIT_MS);
+  const own =
+    limits && provider.preset
+      ? profileLimitsOf(limits, `${API_PROFILE}${provider.preset}`, provider.id)
+      : null;
+  const toggle = () =>
+    onOpen(open?.k === 'edit' ? null : { k: 'edit', id: provider.id, mode: EDIT_MODE.edit });
+  let state: ProviderCardState = PROVIDER_CARD_STATE.on;
+  if (!provider.hasKey) state = PROVIDER_CARD_STATE.off;
+  else if (own?.rejected) state = PROVIDER_CARD_STATE.rejected;
+  const close = () => onOpen(null);
+  const fold = shown.value;
+  return (
+    <ProviderCard
+      fresh={fresh}
+      expanded={open?.k === 'edit'}
+      logo={<Logo preset={provider.preset || CUSTOM_PRESET} name={provider.name} />}
+      name={
+        <>
+          {provider.name}
+          {provider.managed && <span className="hx-extp__tag">{t('next.extProviders.managed')}</span>}
+          {several && provider.isDefault && (
+            <span className="hx-extp__tag">{t('next.extProviders.default')}</span>
+          )}
+        </>
+      }
+      sub={sub}
+      state={state}
+      accounts={[
+        {
+          key: provider.id,
+          name: provider.name,
+          plan: own?.plan ?? null,
+          limits: own,
+          // A provider's chats run in Claude Code and are counted to its name (HRN-1352).
+          spend: spend?.get(spendKey('claude', provider.name)) ?? null,
+        },
+      ]}
+      side={
+        <CardMenu
+          provider={provider}
+          onOpen={(mode) => onOpen({ k: 'edit', id: provider.id, mode })}
+          onAnother={anotherOf ? () => onOpen({ k: 'another', id: provider.id }) : undefined}
+        />
+      }
+      onOpen={toggle}
+      onAction={() => onOpen({ k: 'edit', id: provider.id, mode: EDIT_MODE.key })}
+    >
+      {fold?.k === 'edit' && (
+        <Fold state={shown.state}>
+          <EditForm
+            key={fold.mode}
+            provider={provider}
+            mode={fold.mode}
+            several={several}
+            used={used}
+            launch={launch}
+            onClose={close}
+            {...actions}
+          />
+        </Fold>
+      )}
+      {fold?.k === 'another' && anotherOf && (
+        <Fold state={shown.state}>
+          <AddForm
+            preset={anotherOf}
+            another={anotherOf.id !== CUSTOM_PRESET}
+            start={{ baseUrl: provider.baseUrl, api: provider.api }}
+            onAdd={onAdd}
+            onClose={close}
+          />
+        </Fold>
+      )}
+    </ProviderCard>
+  );
+};
+
+interface IOfferCardProps {
+  preset: IExtPreset;
+  open: boolean;
+  launch: boolean;
+  onOpen: (open: boolean) => void;
+  onAdd: (draft: IExtAdd) => TDone;
+}
+
+/** A provider still to connect: what it gives, and «Подключить» that folds the key out of the card. */
+const OfferCard = ({ preset, open, launch, onOpen, onAdd }: IOfferCardProps) => {
+  const shown = usePresence(open ? preset : null, FOLD_EXIT_MS);
+  const name = presetName(preset);
+  return (
+    <ProviderCard
+      logo={<Logo preset={preset.id} name={name} />}
+      name={name}
+      sub={offerLine(preset, launch)}
+      state={PROVIDER_CARD_STATE.off}
+      accounts={[]}
+      expanded={open}
+      onOpen={() => onOpen(!open)}
+      side={
+        <span className="hx-extp__connect" data-hidden={open || undefined}>
+          <SetButton tone="ghost" icon="plus" onClick={() => onOpen(true)}>
+            <span className="hx-extp__connect-txt">{t('next.limits.card.connect')}</span>
+          </SetButton>
+        </span>
+      }
+    >
+      {shown.value && (
+        <Fold state={shown.state}>
+          <AddForm
+            preset={shown.value}
+            another={false}
+            start={null}
+            onAdd={onAdd}
+            onClose={() => onOpen(false)}
+          />
+        </Fold>
+      )}
+    </ProviderCard>
+  );
+};
+
 const ExtProvidersSection = ({
   state,
   limits,
@@ -582,18 +806,23 @@ const ExtProvidersSection = ({
   onCheck,
   onRefresh,
 }: IExtProvidersSectionProps) => {
-  // What is open under the list: the form of a new provider (or of one more account of one), or a provider by its id.
-  const [open, setOpen] = useState<{ k: 'add'; start: IAddStart | null } | { k: 'edit'; id: string } | null>(
-    null,
-  );
-  // The provider the form has just added: its row comes in marked, once.
+  const [open, setOpen] = useState<TOpen | null>(null);
+  // The provider a form has just added: its card comes in marked, once.
   const [fresh, setFresh] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
   const providers = state.k === 'ready' ? state.providers : [];
-  const edited = open?.k === 'edit' ? (providers.find((p) => p.id === open.id) ?? null) : null;
-  const adding = usePresence(open?.k === 'add' ? open : null, CARD_EXIT_MS);
-  const editing = usePresence(edited, CARD_EXIT_MS);
+  const presets = state.k === 'ready' ? state.presets : [];
+  // A provider connected is reached by its card («⋯» → one more account); an address of the person's own is always
+  // offered.
+  const taken = new Set(providers.map((p) => p.preset));
+  const offers = presets.filter((p) => p.id !== CUSTOM_PRESET && !taken.has(p.id));
+  const shownOffers = offers.slice(0, SHOWN_OFFERS);
+  const rest = [...offers.slice(SHOWN_OFFERS), ...presets.filter((p) => p.id === CUSTOM_PRESET)];
+  // What is under «Ещё провайдеры» is open when the person opened it or one of its cards is open.
+  const restOpen =
+    more || shownOffers.length === 0 || rest.some((p) => open?.k === 'add' && open.preset === p.id);
+  const restShown = usePresentFlag(restOpen, FOLD_EXIT_MS);
 
-  const foot = t('next.extProviders.foot');
   if (state.k === 'loading')
     return (
       <div className="hx-set__group">
@@ -616,125 +845,81 @@ const ExtProvidersSection = ({
       </div>
     );
 
-  // A machine that keeps one account of a provider is not offered a connected preset again; an address of the
-  // person's own always is.
-  const taken = new Set(providers.map((p) => p.preset));
-  const presets = state.accounts
-    ? state.presets
-    : state.presets.filter((p) => p.id === CUSTOM_PRESET || !taken.has(p.id));
   const accountsOf = (group: string) => providers.filter((p) => p.group === group).length;
   const severalOf = (provider: IExtProvider) => state.accounts && accountsOf(provider.group) > 1;
   const usedBy = (provider: IExtProvider) => (usage?.[provider.id] ?? []).join(', ').toLocaleLowerCase();
+  const presetOf = (provider: IExtProvider): IExtPreset | null =>
+    presets.find((p) => p.id === (provider.preset || CUSTOM_PRESET)) ?? null;
+  const added = async (draft: IExtAdd): TDone => {
+    const made = await onAdd(draft);
+    if ('error' in made) return made.error;
+    setFresh(made.id);
+    setOpen(null);
+    return null;
+  };
+  const offer = (preset: IExtPreset) => (
+    <OfferCard
+      key={preset.id}
+      preset={preset}
+      open={open?.k === 'add' && open.preset === preset.id}
+      launch={state.launch}
+      onOpen={(on) => setOpen(on ? { k: 'add', preset: preset.id } : null)}
+      onAdd={added}
+    />
+  );
 
   return (
     <div className="hx-set__group">
       <div className="hx-set__group-title">{t('next.extProviders.title')}</div>
-      {providers.length === 0 ? (
-        <div className="hx-set__card">
-          <div className="hx-set__empty">{t('next.extProviders.empty')}</div>
-        </div>
-      ) : (
-        providers.map((provider) => {
-          const own =
-            limits && provider.preset
-              ? profileLimitsOf(limits, `${API_PROFILE}${provider.preset}`, provider.id)
-              : null;
-          const toggle = () =>
-            setOpen((now) =>
-              now?.k === 'edit' && now.id === provider.id ? null : { k: 'edit', id: provider.id },
-            );
-          let state: ProviderCardState = PROVIDER_CARD_STATE.on;
-          if (!provider.hasKey) state = PROVIDER_CARD_STATE.off;
-          else if (own?.rejected) state = PROVIDER_CARD_STATE.rejected;
-          return (
-            <ProviderCard
-              key={provider.id}
-              fresh={provider.id === fresh}
-              expanded={edited?.id === provider.id}
-              logo={<span aria-hidden="true">{provider.name.slice(0, 1).toLocaleUpperCase()}</span>}
-              name={
-                <>
-                  {provider.name}
-                  {provider.managed && <span className="hx-extp__tag">{t('next.extProviders.managed')}</span>}
-                  {severalOf(provider) && provider.isDefault && (
-                    <span className="hx-extp__tag">{t('next.extProviders.default')}</span>
-                  )}
-                </>
-              }
-              sub={
-                provider.hasKey
-                  ? lineOf(provider, usage === null ? null : (usage[provider.id] ?? []))
-                  : t('next.extProviders.noKey')
-              }
-              state={state}
-              accounts={[
-                {
-                  key: provider.id,
-                  name: provider.name,
-                  plan: own?.plan ?? null,
-                  limits: own,
-                  // A provider's chats run in Claude Code and are counted to its name (HRN-1352).
-                  spend: spend?.get(spendKey('claude', provider.name)) ?? null,
-                },
-              ]}
-              onOpen={toggle}
-              onAction={toggle}
-            />
-          );
-        })
-      )}
-      {editing.value && (
-        <EditCard
-          key={editing.value.id}
-          provider={editing.value}
-          launch={state.launch && editing.value.api === EXT_API.anthropic}
-          several={severalOf(editing.value)}
-          used={usedBy(editing.value)}
-          closing={editing.state === 'closing'}
-          onAnother={
-            state.accounts
-              ? () => {
-                  const from = editing.value;
-                  if (!from) return;
-                  setOpen({
-                    k: 'add',
-                    start: { preset: from.preset || CUSTOM_PRESET, baseUrl: from.baseUrl, api: from.api },
-                  });
-                }
-              : undefined
-          }
-          onDefault={onDefault}
-          onSave={onSave}
-          onCheck={onCheck}
-          onRefresh={onRefresh}
-          onRemove={onRemove}
-          onClose={() => setOpen(null)}
-        />
-      )}
-      {adding.value && (
-        <AddForm
-          presets={presets}
-          connected={state.accounts ? taken : new Set()}
-          start={adding.value.start}
-          closing={adding.state === 'closing'}
-          onAdd={async (draft) => {
-            const made = await onAdd(draft);
-            if ('error' in made) return made.error;
-            setFresh(made.id);
-            setOpen(null);
-            return null;
+      <div className="hx-extp__list">
+        {providers.map((provider) => (
+          <ConnectedCard
+            key={provider.id}
+            provider={provider}
+            open={open !== null && open.k !== 'add' && open.id === provider.id ? open : null}
+            fresh={provider.id === fresh}
+            several={severalOf(provider)}
+            used={usedBy(provider)}
+            sub={
+              provider.hasKey
+                ? lineOf(provider, usage === null ? null : (usage[provider.id] ?? []))
+                : t('next.extProviders.noKey')
+            }
+            launch={state.launch && provider.api === EXT_API.anthropic}
+            anotherOf={state.accounts ? presetOf(provider) : null}
+            limits={limits}
+            spend={spend}
+            onOpen={setOpen}
+            onAdd={added}
+            onSave={onSave}
+            onRemove={onRemove}
+            onDefault={onDefault}
+            onCheck={onCheck}
+            onRefresh={onRefresh}
+          />
+        ))}
+        {shownOffers.map(offer)}
+        {restShown.mounted && rest.length > 0 && (
+          <Fold state={restShown.state}>
+            <div className="hx-extp__list">{rest.map(offer)}</div>
+          </Fold>
+        )}
+      </div>
+      {shownOffers.length > 0 && rest.length > 0 && (
+        <button
+          type="button"
+          className="hx-extp__toggle"
+          aria-expanded={restOpen}
+          onClick={() => {
+            setMore(!restOpen);
+            if (restOpen && open?.k === 'add') setOpen(null);
           }}
-          onClose={() => setOpen(null)}
-        />
+        >
+          {restOpen ? t('next.extProviders.less') : t('next.extProviders.more')}
+          <Icon name="chevron-down" size="sm" />
+        </button>
       )}
-      {open === null && !adding.value && !editing.value && (
-        <div className="hx-extp__add">
-          <SetButton tone="ghost" icon="plus" onClick={() => setOpen({ k: 'add', start: null })}>
-            {t('next.extProviders.add')}
-          </SetButton>
-        </div>
-      )}
-      <div className="hx-set__foot">{foot}</div>
+      <div className="hx-set__foot">{t('next.extProviders.foot')}</div>
     </div>
   );
 };

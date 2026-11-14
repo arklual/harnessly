@@ -1,7 +1,7 @@
 // The extra model vendors on made-up data, for the eye and for screenshots: ?dev=providers. Never a real key: the keys
 // typed here go nowhere and only their last digits are kept. ?scene=settings|accounts|picker|chat picks the page, ?state=empty|kimi|
 // all the keys on the machine, ?scene=limits the provider cards (HRN-1385), ?check=ok|auth|network|limit what the check of a connection finds,
-// ?theme=light|dark&lang=en|ru the look. Never part of a production path.
+// ?scene=api&api=empty|one&add=fail «По API» as cards, ?theme=light|dark&lang=en|ru the look. Never part of a production path.
 import '@/next/styles/tokens.css';
 import '@/next/styles/base.css';
 import '@/next/styles/shell.css';
@@ -701,6 +701,86 @@ const LimitsScene = ({ low }: { low: boolean }) => {
   );
 };
 
+/** All the presets of the machine (internal/extproviders), for «По API» as the cards: ?scene=api&api=empty|one, and
+ *  ?add=fail for a key the provider refuses. */
+const ALL_EXT_PRESETS: readonly IExtPreset[] = [
+  {
+    id: 'deepseek',
+    name: 'DeepSeek',
+    baseUrl: 'https://api.deepseek.com/v1',
+    api: EXT_API.openai,
+    keyUrl: 'https://platform.deepseek.com/api_keys',
+  },
+  {
+    id: 'groq',
+    name: 'Groq',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    api: EXT_API.openai,
+    keyUrl: 'https://console.groq.com/keys',
+  },
+  {
+    id: 'xai',
+    name: 'xAI',
+    baseUrl: 'https://api.x.ai/v1',
+    api: EXT_API.openai,
+    keyUrl: 'https://console.x.ai',
+  },
+  {
+    id: 'openrouter',
+    name: 'OpenRouter',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    api: EXT_API.openai,
+    keyUrl: 'https://openrouter.ai/keys',
+  },
+  ...EXT_PRESETS.filter((p) => p.id === 'anthropic' || p.id === 'kimi-code'),
+  {
+    id: 'kimi',
+    name: 'Kimi · Moonshot',
+    baseUrl: 'https://api.moonshot.ai/anthropic',
+    api: EXT_API.anthropic,
+    keyUrl: 'https://platform.moonshot.ai/console/api-keys',
+  },
+  ...EXT_PRESETS.filter((p) => p.id === 'glm' || p.id === 'glm-cn' || p.id === 'custom'),
+];
+
+const ApiScene = ({ connected, fail }: { connected: boolean; fail: boolean }) => {
+  const portalRef = useRef<HTMLDivElement>(null);
+  const done = () => later<string | null>(null);
+  return (
+    <PortalContext value={portalRef}>
+      <div className="hx-root hx-providers-set">
+        <div className="hx-set__page-in">
+          <ExtProvidersSection
+            state={{
+              k: 'ready',
+              providers: connected
+                ? [{ ...extProvider('ds', 'DeepSeek', 'deepseek', true), api: EXT_API.openai }]
+                : [],
+              presets: ALL_EXT_PRESETS,
+              accounts: true,
+              launch: true,
+            }}
+            usage={{ ds: ['Сводки уведомлений'] }}
+            onAdd={() =>
+              later<{ id: string } | { error: string }>(
+                fail
+                  ? { error: 'Провайдер не принял ключ: проверьте, что он скопирован целиком' }
+                  : { id: 'new' },
+              )
+            }
+            onSave={done}
+            onRemove={done}
+            onDefault={done}
+            onCheck={() => later({ ok: true, text: '' })}
+            onRefresh={done}
+          />
+        </div>
+        <div ref={portalRef} className="hx-portal" />
+      </div>
+    </PortalContext>
+  );
+};
+
 const ProvidersGallery = () => {
   const { query } = useRouter();
   const theme = query.theme === 'dark' ? 'dark' : 'light';
@@ -711,6 +791,7 @@ const ProvidersGallery = () => {
     root.classList.toggle('dark', theme === 'dark');
     root.style.colorScheme = theme;
   }, [theme]);
+  if (query.scene === 'api') return <ApiScene connected={query.api === 'one'} fail={query.add === 'fail'} />;
   if (query.scene === 'limits') return <LimitsScene low={query.low !== '0'} />;
   if (query.scene === 'accounts') return <AccountsScene />;
   if (query.scene === 'continue') return <ContinueScene />;

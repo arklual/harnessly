@@ -50,6 +50,10 @@ interface IProviderCardProps {
   fresh?: boolean;
   /** The head opens a form under the card that is open now. */
   expanded?: boolean;
+  /** Beside the head, on its right: an action of the card's own («Подключить», its «⋯»). */
+  side?: ReactNode;
+  /** Under everything: what folds out of the card (a form of its own). */
+  children?: ReactNode;
 }
 
 /** The bar of a window: what is left, coloured when it runs out, and the pace mark. */
@@ -112,6 +116,15 @@ const Forecast = ({ fc, className }: { fc: CardForecast | null; className: strin
     </span>
   ) : null;
 
+const Head = ({ head, expanded, onOpen }: { head: ReactNode; expanded?: boolean; onOpen?: () => void }) =>
+  onOpen ? (
+    <button type="button" className="hx-pcard__head" aria-expanded={expanded} onClick={onOpen}>
+      {head}
+    </button>
+  ) : (
+    <div className="hx-pcard__head">{head}</div>
+  );
+
 const ProviderCard = ({
   logo,
   name,
@@ -122,6 +135,8 @@ const ProviderCard = ({
   onAction,
   fresh,
   expanded,
+  side,
+  children,
 }: IProviderCardProps) => {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -158,12 +173,13 @@ const ProviderCard = ({
 
   return (
     <div className="hx-pcard" data-state={state} data-fresh={fresh || undefined}>
-      {onOpen ? (
-        <button type="button" className="hx-pcard__head" aria-expanded={expanded} onClick={onOpen}>
-          {head}
-        </button>
+      {side ? (
+        <div className="hx-pcard__top">
+          <Head head={head} expanded={expanded} onOpen={onOpen} />
+          {side}
+        </div>
       ) : (
-        <div className="hx-pcard__head">{head}</div>
+        <Head head={head} expanded={expanded} onOpen={onOpen} />
       )}
       <Forecast fc={forecast} className="hx-pcard__fcm" />
       {balance && paid && (
@@ -211,6 +227,7 @@ const ProviderCard = ({
           </button>
         </div>
       )}
+      {children}
     </div>
   );
 };

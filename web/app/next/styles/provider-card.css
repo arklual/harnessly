@@ -34,6 +34,15 @@
   font: inherit;
   text-align: left;
 }
+.hx-pcard__top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.hx-pcard__top > .hx-pcard__head {
+  flex: 1;
+}
 button.hx-pcard__head {
   cursor: pointer;
   border-radius: var(--hx-radius-md);
