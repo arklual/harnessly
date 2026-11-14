@@ -2,6 +2,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import BrowserView from '@/next/features/pane/browser-view';
 import { fetchPorts, openPreview, slotNonce, type IListeningPort } from '@/next/core/net/preview';
+import { RuntimeError } from '@/next/core/net/runtime-json';
 import { neighboursOf } from '@/next/features/pane/neighbours';
 import { slotLeases } from '@/next/features/pane/slot-lease';
 import { useTheme } from '@/platform/theme';
@@ -60,6 +61,14 @@ const personOf = (me: MeState): string | null => {
   if (me.k === 'ready') return personKey(me.me);
   return me.k === 'signed-out' ? LOCAL_PERSON : null;
 };
+
+/** The runtime refused the slot itself (its own code, before the pane put it in words). */
+const refusedSlot = (failure: unknown) =>
+  failure instanceof RuntimeError &&
+  typeof failure.body === 'object' &&
+  failure.body !== null &&
+  'error' in failure.body &&
+  failure.body.error === 'invalid slot';
 
 /** One browser tab: the page in its slot, asked for again on every address and reload. */
 /** What a login came to, in words. */
@@ -189,7 +198,12 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
             });
         });
       })
-      .catch((failure: Error) => alive && failed(failure.message));
+      .catch((failure: Error) => {
+        if (!alive) return;
+        // A runtime from before sites by path (HRN-1425) refuses a stand's slot: the machine's live browser shows it.
+        if (target.kind === 'url' && refusedSlot(failure)) setLiveForced(target.origin);
+        else failed(failure.message);
+      });
     return () => {
       alive = false;
     };

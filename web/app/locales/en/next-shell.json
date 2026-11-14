@@ -1672,5 +1672,10 @@
   "next.pack.allHere": "Everything in this pack is already here, unchanged. Nothing to upload.",
   "next.pack.importDo": "Upload",
   "next.pack.importing": "Uploading…",
-  "next.pack.open": "Open “{title}”"
+  "next.pack.open": "Open “{title}”",
+  "next.pane.openRefused.slot": "This page could not open in the pane. Reload harnessly and try again",
+  "next.pane.openRefused.target": "The pane does not open such an address",
+  "next.pane.openRefused.path": "The address has an error: check it and try again",
+  "next.pane.openRefused.unavailable": "The pane browser of this machine is unavailable right now. Try again a bit later",
+  "next.pane.openRefused.https": "The pane browser of this machine needs a secure address (https). Open harnessly over https"
 }
