@@ -85,7 +85,7 @@ import { AnchorContext, createAnchorStore, type IAnchorItem } from '@/next/featu
 import { useDomBridge } from '@/next/features/designly/use-dom-bridge';
 import TourAnchor, { TOUR_ANCHOR } from '@/next/features/tour/tour-anchor';
 import { useTourStep } from '@/next/features/tour/use-tour-step';
-import SiteLoader from '@/next/features/designly/site-loader';
+import SiteLoader, { SiteHeld } from '@/next/features/designly/site-loader';
 import { loadStageOf, type ILoadProgress } from '@/next/features/designly/site-load';
 import { useSiteLoad } from '@/next/features/designly/use-site-load';
 import SiteTweaks from '@/next/features/designly/site-tweaks';
@@ -216,6 +216,8 @@ export interface ISiteViewProps {
   tab: string;
   /** The board's address for the frame; null while the slot opens. */
   src: string | null;
+  /** The board's last saved revision, shown under a thin «Открываем правку…» while the editing frame opens. */
+  heldSrc?: string | null;
   /** The same board at an address the slot lets in without a ticket (its cookie is set); the frames of «Обзор» use it. */
   plainSrc?: string | null;
   /** The address of this page for another device (a code to point a phone at); null while there is none to give. */
@@ -398,6 +400,7 @@ const SiteView = ({
   tabs,
   tab,
   src,
+  heldSrc = null,
   plainSrc = null,
   phoneUrl = null,
   error,
@@ -2044,7 +2047,13 @@ const SiteView = ({
                                 mounted={src !== null}
                                 className="hx-site__fswap"
                                 contentClassName="hx-site__held"
-                                skeleton={<SiteLoader stage={loadStage} />}
+                                skeleton={
+                                  heldSrc !== null ? (
+                                    <SiteHeld src={heldSrc} title={page?.name ?? title} />
+                                  ) : (
+                                    <SiteLoader stage={loadStage} />
+                                  )
+                                }
                               >
                                 {src !== null && (
                                   <iframe

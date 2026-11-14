@@ -70,6 +70,7 @@ import { APP_ROW, appSearchGroup } from '@/next/features/search/app-rows';
 import { useInstalledApps } from '@/next/features/app-views/api';
 import { openAppTab } from '@/next/features/app-views/open';
 import { isSpaceApp } from '@/next/features/app-views/service-health';
+import { clearPlain, designPlaceOf } from '@/next/features/designly/chat-place';
 import { setDraftText } from '@/next/stores/drafts';
 import { useSmartSearch } from '@/next/bindings/use-smart-search';
 import {
@@ -127,7 +128,7 @@ import { useBeta } from '@/next/stores/beta';
 import LazyView from '@/next/ui/lazy-view';
 import { usePresentFlag } from '@/next/ui/presence';
 import { t } from '@/next/i18n';
-import { goTo, HOME, ROUTE, useRoute, type TRoute } from '@/next/routes/routes';
+import { goTo, HOME, ROUTE, routePath, useRoute, type TRoute } from '@/next/routes/routes';
 import AppsScreen from '@/next/bindings/apps';
 import SettingsScreen from '@/next/bindings/settings';
 import { BrandingHost, HomeSlots } from '@/next/features/app-views/slot-pages';
@@ -324,7 +325,17 @@ const BootNotice = ({ kind }: { kind: 'failed' | 'no-v2' }) => (
 const Shell = ({ owner }: IShellProps) => {
   const model = useShellModel();
   const boot = useBoot();
-  const route = useRoute();
+  const asked = useRoute();
+  // A chat that edits a design is that design with its chat (chat-place.ts): shown so from the first frame, so no plain
+  // chat with the sidebar flashes, and the address follows.
+  const askedPath = routePath(asked);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the address is what moves it, not the parsed object
+  const route = useMemo(() => designPlaceOf(asked), [askedPath]);
+  useEffect(() => {
+    clearPlain(asked.kind === ROUTE.chat ? asked.id : null);
+    if (route !== asked) goTo(route, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askedPath]);
   const me = useMe();
   // The colour of what pops up, the person's setting: until it comes, the default.
   useNoticeColor(me.k === 'ready' ? me.me.settings.noticeColor : DEFAULT_SETTINGS.noticeColor);

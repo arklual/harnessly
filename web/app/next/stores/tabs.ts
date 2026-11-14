@@ -9,7 +9,7 @@
 // closed in one goes in the other. What is a window's own (which tab is active, each tab's scroll and view state)
 // is kept per window, in sessionStorage, and survives a reload of that window.
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { placeKeyOf } from '@/next/routes/routes';
+import { parseRoute, placeKeyOf, ROUTE } from '@/next/routes/routes';
 
 export interface ITab {
   id: string;
@@ -266,6 +266,21 @@ export const planOpen = (
   };
 };
 
+/**
+ * The active tab showed a design and now edits it with its chat, while another tab shows that chat alone: the design's
+ * tab stays and the chat's goes, so the person stays where they pressed «Редактирование».
+ */
+const absorbs = (from: string, other: string, to: string): boolean => {
+  const before = parseRoute(from);
+  const after = parseRoute(to);
+  return (
+    before.kind === ROUTE.site &&
+    after.kind === ROUTE.site &&
+    before.id === after.id &&
+    parseRoute(other).kind === ROUTE.chat
+  );
+};
+
 /** The active tab goes to `path` (any navigation that is not a new tab); a new place starts at its top. */
 export const navigateTab = (state: ITabsState, path: string): ITabsState => {
   const current = activeTab(state);
@@ -275,6 +290,11 @@ export const navigateTab = (state: ITabsState, path: string): ITabsState => {
   if (placeKeyOf(current.path) === key) return patchTab(state, current.id, { path });
   // A place another tab has: that tab is switched to, the active one stays as it was.
   const other = state.tabs.find((tab) => tab.id !== current.id && placeKeyOf(tab.path) === key);
+  // A design taken into editing with its chat absorbs the chat's own tab: the two are one place now (chat-place.ts).
+  if (other && absorbs(current.path, other.path, path))
+    return patchTab({ ...state, tabs: state.tabs.filter((tab) => tab.id !== other.id) }, current.id, {
+      path,
+    });
   if (other) return activateTab(patchTab(state, other.id, { path }), other.id);
   return patchTab(state, current.id, { path, title: null, scroll: null });
 };

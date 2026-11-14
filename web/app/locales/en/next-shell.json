@@ -603,6 +603,7 @@
   "next.site.stalled": "The mockup did not load",
   "next.site.stalledReason": "The page did not answer within a minute. Another try usually helps.",
   "next.site.loadDesign": "Loading the design…",
+  "next.site.loadEdit": "Opening for editing…",
   "next.site.loadPages": "Preparing the pages…",
   "next.site.loadFiles": "Fetching fonts and images…",
   "next.site.loadSlow": "A heavy mockup, just a little longer…",

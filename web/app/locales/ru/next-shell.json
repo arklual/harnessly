@@ -643,6 +643,7 @@
   "next.site.stalled": "Макет не загрузился",
   "next.site.stalledReason": "Страница не ответила за минуту. Обычно помогает ещё одна попытка.",
   "next.site.loadDesign": "Загружаем дизайн…",
+  "next.site.loadEdit": "Открываем правку…",
   "next.site.loadPages": "Готовим страницы…",
   "next.site.loadFiles": "Подтягиваем шрифты и картинки…",
   "next.site.loadSlow": "Макет тяжёлый, ещё немного…",
