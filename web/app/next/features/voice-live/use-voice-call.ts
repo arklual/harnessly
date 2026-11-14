@@ -97,6 +97,22 @@ const meter = (ctx: AudioContext, stream: MediaStream) => {
   };
 };
 
+/** The lines with a transcript piece added: to the speaker's open line, else as a new one. */
+export const addPiece = (
+  all: readonly IVoiceLine[],
+  role: IVoiceLine['role'],
+  text: string,
+  done: boolean,
+): IVoiceLine[] => {
+  const at = all.findLastIndex((l) => l.role === role && !l.done);
+  if (at >= 0) {
+    const was = all[at];
+    const merged = done ? text || was.text : was.text + text;
+    return [...all.slice(0, at), { role, text: merged, done }, ...all.slice(at + 1)];
+  }
+  return text.trim() ? [...all, { role, text, done }] : [...all];
+};
+
 interface ILive {
   id: string | null;
   pc: RTCPeerConnection;
@@ -126,14 +142,10 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
     setLines(next);
   };
 
-  /** Adds a transcript piece: to the open line of that speaker, or as a new line. */
+  /** Adds a transcript piece: to the open line of that speaker (the voice may start answering before the person's
+   * line is final), or as a new line. */
   const piece = (role: IVoiceLine['role'], text: string, done: boolean) => {
-    const all = linesRef.current;
-    const last = all[all.length - 1];
-    if (last && last.role === role && !last.done) {
-      const merged = done ? text || last.text : last.text + text;
-      putLines([...all.slice(0, -1), { role, text: merged, done }]);
-    } else if (text.trim()) putLines([...all, { role, text, done }]);
+    putLines(addPiece(linesRef.current, role, text, done));
   };
 
   const teardown = useCallback(

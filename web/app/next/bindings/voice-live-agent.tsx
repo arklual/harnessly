@@ -11,6 +11,8 @@ import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { useAgentState } from '@/next/stores/chat-state';
 
 const RESULT_MAX = 1500;
+/** How long the agent stays stopped before its turn counts as over. */
+const SETTLE_MS = 2500;
 
 /** The agent's answer as something to say: no code, no markup, not too long. */
 export const spokenResult = (md: string): string => {
@@ -40,6 +42,8 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
   const started = useRef(false);
 
   // A task is over when the agent has worked since it was sent and stopped.
+  // A task is over when the agent has worked since it was sent and stays stopped for a moment: the turn's last answer
+  // lands in the feed a little after the state, and a turn may pause between steps.
   useEffect(() => {
     if (tasks.length === 0) return;
     if (working) {
@@ -47,12 +51,15 @@ const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) =
       return;
     }
     if (!started.current) return;
-    started.current = false;
-    const last = chatLines(new ItemsBuilder(conv, machine).snapshot(), 1)[0];
-    const text = last?.role === 'assistant' ? spokenResult(last.text) : '';
-    const task = tasks[tasks.length - 1];
-    setTasks([]);
-    void controls.current?.say(text || 'The agent finished without an answer.', task);
+    const timer = window.setTimeout(() => {
+      started.current = false;
+      const last = chatLines(new ItemsBuilder(conv, machine).snapshot(), 1)[0];
+      const text = last?.role === 'assistant' ? spokenResult(last.text) : '';
+      const task = tasks[tasks.length - 1];
+      setTasks([]);
+      void controls.current?.say(text || 'The agent finished without an answer.', task);
+    }, SETTLE_MS);
+    return () => window.clearTimeout(timer);
   }, [working, tasks, conv, machine]);
 
   return (

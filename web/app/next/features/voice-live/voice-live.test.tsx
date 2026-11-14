@@ -13,6 +13,7 @@ vi.mock('@/next/features/voice-live/api', async (orig) => ({
 
 import VoiceLive from '@/next/features/voice-live/voice-live';
 import { spokenResult } from '@/next/bindings/voice-live-agent';
+import { addPiece } from '@/next/features/voice-live/use-voice-call';
 
 const base: IVoiceState = {
   subscription: true,
@@ -56,5 +57,19 @@ describe('spokenResult', () => {
       spokenResult('## Готово\n- поменял **заголовок** в `Главная`\n```js\nx()\n```\n[доска](http://x)'),
     ).toBe('Готово поменял заголовок в Главная доска');
     expect(spokenResult('a'.repeat(2000)).length).toBe(1501);
+  });
+});
+
+describe('addPiece', () => {
+  it('finishes the person’s open line even when the voice already started answering', () => {
+    let lines = addPiece([], 'user', 'Поменяй ', false);
+    lines = addPiece(lines, 'assistant', 'Пон', false);
+    lines = addPiece(lines, 'user', 'Поменяй заголовок', true);
+    lines = addPiece(lines, 'assistant', 'ял.', false);
+    lines = addPiece(lines, 'assistant', 'Понял.', true);
+    expect(lines).toEqual([
+      { role: 'user', text: 'Поменяй заголовок', done: true },
+      { role: 'assistant', text: 'Понял.', done: true },
+    ]);
   });
 });
