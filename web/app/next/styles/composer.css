@@ -2700,19 +2700,3 @@ span.hx-takes__act {
     opacity: 0;
   }
 }
-
-/* The field moving from one screen to the next (ui/field-morph.ts, HRN-1362): its place and size glide, its insides
-   cross-fade; the rest of the screen changes as before, at once. */
-::view-transition-group(hx-field) {
-  animation-duration: 320ms;
-  animation-timing-function: var(--hx-ease-out);
-}
-::view-transition-old(hx-field),
-::view-transition-new(hx-field) {
-  height: 100%;
-  animation-duration: 200ms;
-}
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-}

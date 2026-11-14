@@ -1,8 +1,8 @@
 // One field for the whole window (HRN-1362): a chat, a new chat, Settings, Sinopia's start and its island do not each
 // mount a field of their own — they lend the one the window keeps. A screen still decides everything about it (the
 // words, the files, the model, what sending does) and hands that to the field as props; the field itself stays mounted
-// and its node moves into the screen's place, so it keeps its focus, its caret, an open menu and its size, and a view
-// transition carries one element from one screen to the next. Fields outside the main area — the right pane's chat,
+// and its node moves into the screen's place, so it keeps its focus, its caret, an open menu and its size, and glides
+// from the old place to the new one. Fields outside the main area — the right pane's chat,
 // a card in the feed — are their own, as before.
 import {
   createContext,
@@ -51,8 +51,47 @@ const place = () => {
   if (node.parentElement === top.slot) return;
   const had = focusIn(node) ?? refocus;
   refocus = null;
+  const from = leftAt ?? fieldRect(node);
+  leftAt = null;
   top.slot.appendChild(node);
   had?.focus({ preventScroll: true });
+  glide(node, from);
+};
+
+/** Where the field was when its screen left: the screen's node goes away with it, the next place glides from there. */
+let leftAt: DOMRect | null = null;
+
+const fieldRect = (node: HTMLElement): DOMRect | null => {
+  const field = node.querySelector<HTMLElement>('.hx-composer');
+  const rect = field?.getBoundingClientRect();
+  return rect && rect.width > 0 && rect.height > 0 ? rect : null;
+};
+
+const GLIDE_MS = 320;
+
+/**
+ * The field moves from where it was to its new place (FLIP): only the field's own box moves, on the compositor, and the
+ * screen around it changes at once — no picture of the page is taken and nothing waits for it (HRN-1362: the view
+ * transition this replaces held every route change for a frame and swallowed clicks while it ran).
+ */
+const glide = (node: HTMLElement, from: DOMRect | null) => {
+  const field = node.querySelector<HTMLElement>('.hx-composer');
+  const to = fieldRect(node);
+  if (!field || !from || !to || typeof field.animate !== 'function') return;
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const dx = from.left - to.left;
+  const dy = from.top - to.top;
+  const sx = from.width / to.width;
+  const sy = from.height / to.height;
+  if (Math.abs(dx) < 2 && Math.abs(dy) < 2 && Math.abs(sx - 1) < 0.02 && Math.abs(sy - 1) < 0.02) return;
+  const ease = getComputedStyle(document.documentElement).getPropertyValue('--hx-ease-out').trim() || 'ease-out';
+  field.animate(
+    [
+      { transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` },
+      { transformOrigin: '0 0', transform: 'none' },
+    ],
+    { duration: GLIDE_MS, easing: ease },
+  );
 };
 
 /** What had focus in the field when its screen left: the screen's node goes away with it, the next one gets it back. */
@@ -74,9 +113,17 @@ const holding = (token: object) => {
   return at < 0 || at === lenders.length - 1;
 };
 
+const sameLent = (a: ILent, b: ILent): boolean => {
+  if (a.srcOf !== b.srcOf) return false;
+  const keys = Object.keys(b.props) as (keyof IComposerProps)[];
+  return keys.length === Object.keys(a.props).length && keys.every((key) => a.props[key] === b.props[key]);
+};
+
 const lend = (token: object, lent: ILent, slot: HTMLElement | null) => {
   const me = lenders.find((l) => l.token === token);
   if (me) {
+    // A screen that drew again with the same field asks nothing new of it: the window's field does not draw again.
+    if (sameLent(me.lent, lent)) return;
     me.lent = lent;
     if (lenders.at(-1) === me) emit();
     return;
@@ -91,9 +138,11 @@ const giveBack = (token: object) => {
   if (at < 0) return;
   if (at === lenders.length - 1 && host) {
     refocus = focusIn(host);
+    leftAt = fieldRect(host);
     // Only the screen that comes in the same commit takes it; later the focus is the person's again.
     queueMicrotask(() => {
       refocus = null;
+      leftAt = null;
     });
   }
   lenders.splice(at, 1);
