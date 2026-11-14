@@ -1327,7 +1327,6 @@ const Shell = ({ owner }: IShellProps) => {
           section={route.section}
           connect={route.connect}
           name={name ?? login}
-          onOpenDrawer={() => setDrawerOpen(true)}
         />
       )}
       {!hubFirst && route.kind === ROUTE.manage && <ManageScreen onOpen={navigate} />}

@@ -36,9 +36,6 @@
   margin-bottom: 10px;
   padding-left: 8px;
 }
-.hx-set__menu {
-  display: none;
-}
 .hx-set__h1 {
   font-size: var(--hx-text-xl);
   font-weight: var(--hx-weight-semibold);
@@ -1226,16 +1223,6 @@
     padding-left: 0;
     margin-bottom: 8px;
     height: 48px;
-  }
-  /* The way to the app's menu on a narrow window: a button that reads as one (HRN-1270). */
-  .hx-set__menu {
-    display: grid;
-    width: 40px;
-    height: 40px;
-    flex: none;
-    margin-right: 6px;
-    background: var(--hx-bg-hover);
-    color: var(--hx-fg-1);
   }
   .hx-set__nav-item {
     height: 52px;
