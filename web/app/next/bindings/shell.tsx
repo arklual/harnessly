@@ -24,6 +24,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
 } from 'react';
 import { appConfig } from '@/platform/config';
@@ -107,6 +108,7 @@ import { useShellTabs, wantsNewTab } from '@/next/bindings/tabs';
 import { useShellKeys } from '@/next/bindings/shell-keys';
 import { TabScopeContext, useTabs, useTopTabs } from '@/next/stores/tabs';
 import { keptScreens, keptScreensMax } from '@/next/features/shell/kept-screens';
+import { keptBudget } from '@/next/features/shell/kept-budget';
 import { usePhone } from '@/next/ui/use-media';
 import Sidebar from '@/next/features/sidebar/sidebar';
 import { useSidebarApps } from '@/next/bindings/use-sidebar-apps';
@@ -434,8 +436,29 @@ const KeptScreens = ({
     shell.current = { open, onOpenDrawer };
   });
   const screen = keptScreenOf(route);
-  const next = keptScreens(kept, screen !== null ? activeId : '', state.tabs, isKeptPath, KEPT_MAX);
+  const onView = screen !== null ? activeId : '';
+  // The page's one budget of frames out of sight (features/shell/kept-budget): the pane's views and browsers count too.
+  const over = useSyncExternalStore(keptBudget.subscribe, keptBudget.over, keptBudget.over);
+  const allowed = (id: string) => id === onView || !over.has(`screen:${id}`);
+  const next = keptScreens(
+    kept.every(allowed) ? kept : kept.filter(allowed),
+    onView,
+    state.tabs,
+    isKeptPath,
+    KEPT_MAX,
+  );
   if (next !== kept) setKept(next);
+  // When each was last on screen, told to the budget.
+  const seen = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const now = Date.now();
+    if (onView !== '') seen.current.set(onView, now);
+    for (const id of [...seen.current.keys()]) if (!next.includes(id)) seen.current.delete(id);
+    keptBudget.report(
+      'screens',
+      next.map((id) => ({ key: `screen:${id}`, shown: id === onView, at: seen.current.get(id) ?? now })),
+    );
+  });
   return (
     <>
       {/* In a fixed order, not the recent first: React moving a screen in the document would load its frames again. */}
