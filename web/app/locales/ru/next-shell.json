@@ -991,6 +991,7 @@
   "next.site.stop": "Стоп",
   "next.site.newChat": "Новый чат",
   "next.site.newDesignChat": "Новый чат по дизайну",
+  "next.site.chatUntitled": "Чат",
   "next.site.newSpaceChat": "Новый чат · {name}",
   "next.site.chats": "Чаты этого дизайна",
   "next.site.creatingWait": "Чат макета ещё создаётся, секунду",

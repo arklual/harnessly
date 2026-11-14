@@ -27,7 +27,7 @@ const (
 
 func (c *cli) design(args []string) error {
 	if len(args) == 0 {
-		return usageErr("design needs a subcommand: check, code, page, notes, export, migrate, kit, pack, layouts, engine, timeline, moment, video, list, state, logs, panel, claim, release, who, history, restore")
+		return usageErr("design needs a subcommand: check, code, page, notes, export, migrate, kit, pack, layouts, engine, timeline, moment, video, list, state, logs, panel, claim, release, who, history, restore, delete")
 	}
 	switch args[0] {
 	case "check":
@@ -58,6 +58,8 @@ func (c *cli) design(args []string) error {
 		return c.designVideo(args[1:])
 	case "list", "state", "logs", "panel", "claim", "release", "who", "history", "restore":
 		return c.designOps(args[0], args[1:])
+	case "delete", "remove", "rm":
+		return c.designDelete(args[1:])
 	}
 	return usageErr("unknown design command %q", args[0])
 }

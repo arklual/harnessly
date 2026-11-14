@@ -3,6 +3,7 @@
 // site (a window or an edge) it is the usual chat — the same feed, field, picker, queue and states as anywhere; folded
 // over the site it is the island: the field, and over it the agent's last line with what it does now and «Стоп». A
 // design without a chat gets one with its first message, which is in the column from the moment it is sent.
+import { chatTitleOf } from '@/next/features/designly/chat-title';
 import { useTourFill } from '@/next/features/tour/use-tour-fill';
 import { useTourStep } from '@/next/features/tour/use-tour-step';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -873,18 +874,20 @@ export const useSiteStage = ({
           : []),
       ]
     : [];
-  // The switch names the chat; before it has one, what the new chat is about: the design, or the space.
-  const chatTitle = () => {
-    if (convId) return title;
-    if (space) return t('next.site.newSpaceChat', { name: title });
-    return t('next.site.newDesignChat');
-  };
+  // The switch names the chat (never the design, HRN-1467); before it has one, what the new chat is about.
+  const headTitle = chatTitleOf({
+    convId,
+    convTitle: conv?.title ?? null,
+    rowTitle: rowsOf.find((c) => c.id === convId)?.title ?? null,
+    space: Boolean(space),
+    designTitle: title,
+  });
   const chat: ISiteChatProps = {
-    title,
+    title: headTitle,
     heading: (
       <ChatSwitch
         current={convId}
-        title={conv?.title ?? chatTitle()}
+        title={headTitle}
         rows={rows}
         onPick={pickChat}
         onOpen={() => setAsked((n) => n + 1)}
