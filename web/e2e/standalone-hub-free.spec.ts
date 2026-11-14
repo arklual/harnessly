@@ -26,10 +26,18 @@ const signIn = async (page: Page) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addLocatorHandler(page.getByRole('button', { name: /^(Got it|Понятно)$/ }), (b) => b.click());
   await page.goto(`${rt.url}/`);
+  // The first test sets the password; the tests after it sign in with it.
   const setup = page.getByTestId('setup-form');
-  await setup.locator('input[name=password]').fill(PASSWORD);
-  await setup.locator('input[name=confirm]').fill(PASSWORD);
-  await setup.locator('button[type=submit]').click();
+  const login = page.getByTestId('signin-form');
+  await expect(setup.or(login)).toBeVisible();
+  if (await setup.isVisible()) {
+    await setup.locator('input[name=password]').fill(PASSWORD);
+    await setup.locator('input[name=confirm]').fill(PASSWORD);
+    await setup.locator('button[type=submit]').click();
+  } else {
+    await login.locator('input[name=password]').fill(PASSWORD);
+    await login.locator('button[type=submit]').click();
+  }
   await expect(page.locator('.hx-hello')).toBeVisible();
   base = new URL(page.url()).pathname.replace(/\/$/, '');
 };
