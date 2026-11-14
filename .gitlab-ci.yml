@@ -151,12 +151,12 @@ include:
       toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.40
       promotion_needs_job: harnessly-hub-artifact-promotion-release
 
-  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/gitops-deploy@1.0.0-rc.40'
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/gitops-deploy@1.0.0-rc.48'
     inputs:
       job_prefix: harnessly-hub-gitops
       stage: deploy
       runner_tags: [ticksly-general-k8s]
-      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.37
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.48
       service: harnessly-hub
       image_repository: registry.ticksly.ru/harnessly/harnessly/hub
       k8s_project_path: ticksly/platform/k8s-infra
