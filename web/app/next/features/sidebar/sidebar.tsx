@@ -51,7 +51,16 @@ import {
   type IFavGroupView,
   type TDropPlan,
 } from '@/next/features/sidebar/favorites';
-import { childrenOf, DAY_GROUP, folderRows, sectionsOf, type TDayGroup } from '@/next/features/sidebar/group';
+import {
+  childrenOf,
+  DAY_GROUP,
+  folderRows,
+  holdSections,
+  sectionsOf,
+  sidebarLayout,
+  type TDayGroup,
+} from '@/next/features/sidebar/group';
+import type { TShownLayout } from '@/next/core/steady-order';
 import type { IWorkingDesign } from '@/next/features/designly/working';
 import type { DesignKind } from '@/next/protocol/v2';
 import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
@@ -96,6 +105,15 @@ const DAY_LABEL: Record<TDayGroup, string> = {
 };
 
 /** Rows of the list skeleton under each of its three group labels. */
+/** Focus the keyboard brought (a click's focus does not hold the list). */
+const focusVisible = (target: Element): boolean => {
+  try {
+    return target.matches(':focus-visible');
+  } catch {
+    return false;
+  }
+};
+
 const SKELETON_GROUPS = [2, 3, 5] as const;
 
 /** A switch of the machine is pending under this key, a chat's action under the chat's id. */
@@ -567,11 +585,15 @@ const Sidebar = ({
   const { pending, run: runPending } = usePendingList();
   // HRN-1387. The person asked for a change: the favorites' next move slides (favorites-section.tsx); a failure moves
   // nothing, so it is taken back.
+  // HRN-1446. The layout the list holds while the pointer or the keyboard is in it (holdSections below).
+  const [held, setHeld] = useState<TShownLayout | null>(null);
   const movingRef = useRef(false);
   const run = useCallback(
     (key: string, failure: string, action: () => Promise<unknown>): Promise<boolean> => {
       movingRef.current = true;
       return runPending(key, failure, action).then((ok) => {
+        // The person's own change is shown where it goes: the hold starts again from the list as it is now.
+        setHeld(null);
         if (!ok) movingRef.current = false;
         return ok;
       });
@@ -620,9 +642,19 @@ const Sidebar = ({
     setKnown(new Set([...(known ?? []), ...ids]));
   }
 
-  const sections = useMemo(
+  const natural = useMemo(
     () => (chats === null ? null : sectionsOf(chats, projects ?? [], now)),
     [chats, projects, now],
+  );
+  // HRN-1446. While the pointer or the keyboard is in the list, its rows hold their places (group.ts, holdSections).
+  const [pointerIn, setPointerIn] = useState(false);
+  const [keysIn, setKeysIn] = useState(false);
+  const holding = pointerIn || keysIn;
+  if (holding && held === null && natural !== null) setHeld(sidebarLayout(natural));
+  else if (!holding && held !== null) setHeld(null);
+  const sections = useMemo(
+    () => (natural === null || !holding ? natural : holdSections(natural, held)),
+    [natural, holding, held],
   );
 
   const favView = useMemo(
@@ -1050,7 +1082,17 @@ const Sidebar = ({
 
       <MachineAlert alert={machine?.alert ?? null} onMore={() => onManageMachines?.()} />
 
-      <div className="hx-sidebar__list" ref={listRef}>
+      <div
+        className="hx-sidebar__list"
+        ref={listRef}
+        onPointerEnter={() => setPointerIn(true)}
+        onPointerLeave={() => setPointerIn(false)}
+        onFocus={(event) => setKeysIn(focusVisible(event.target))}
+        onBlur={(event) => {
+          if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)))
+            setKeysIn(false);
+        }}
+      >
         {showSkeleton && <ListSkeleton />}
         {chats === null && loadError !== null && onRetryLoad && (
           <div className="hx-snote">

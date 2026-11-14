@@ -1,5 +1,6 @@
 import { DAY, startOfDay } from '@/next/i18n/format';
 import type { ISidebarChat, ISidebarProject } from '@/next/features/sidebar/types';
+import { layoutOf, type TShownLayout } from '@/next/core/steady-order';
 
 export const DAY_GROUP = { today: 'today', yesterday: 'yesterday', week: 'week', older: 'older' } as const;
 export type TDayGroup = (typeof DAY_GROUP)[keyof typeof DAY_GROUP];
@@ -120,5 +121,55 @@ export const sectionsOf = (
       chats: loose.filter((chat) => dayGroupOf(chat.lastPromptAt, now) === group),
     })).filter((day) => day.chats.length > 0),
     children,
+  };
+};
+
+/** The sidebar's lists by key: the pinned, each project, each app's folder, each day. */
+const listsOf = (sections: ISidebarSections): readonly { id: string; chats: readonly ISidebarChat[] }[] => [
+  { id: 'pinned', chats: sections.pinned },
+  ...sections.projects.map(({ project, chats }) => ({ id: `p:${project.id}`, chats })),
+  ...sections.apps.map(({ app, chats }) => ({ id: `a:${app}`, chats })),
+  ...sections.days.map(({ group, chats }) => ({ id: `d:${group}`, chats })),
+];
+
+/** Where each list shows which chats now. */
+export const sidebarLayout = (sections: ISidebarSections): TShownLayout =>
+  layoutOf(
+    listsOf(sections),
+    (list) => list.chats,
+    (chat) => chat.id,
+  );
+
+/**
+ * The lists held as they were shown while the pointer or the keyboard is in them (HRN-1446): a chat written to from
+ * another device, an agent's update or a chat that came in moves no row under the person. The chats shown stay in
+ * their list and place with their fresh data; a chat that is gone leaves; a chat not shown yet waits for the hold to
+ * end, as it would come in above the row the person is on. The person's own change (a pin, a move) ends the hold.
+ */
+export const holdSections = (sections: ISidebarSections, layout: TShownLayout | null): ISidebarSections => {
+  if (layout === null) return sections;
+  const lists = listsOf(sections);
+  const present = new Set(lists.map((list) => list.id));
+  const byId = new Map(lists.flatMap((list) => list.chats.map((chat) => [chat.id, chat] as const)));
+  const heldIn = new Map<string, string>();
+  for (const [list, ids] of layout) {
+    if (!present.has(list)) continue;
+    for (const id of ids) if (byId.has(id) && !heldIn.has(id)) heldIn.set(id, list);
+  }
+  const hold = (list: string): readonly ISidebarChat[] =>
+    (layout.get(list) ?? []).flatMap((id) => {
+      const chat = byId.get(id);
+      return chat !== undefined && heldIn.get(id) === list ? [chat] : [];
+    });
+  return {
+    pinned: hold('pinned'),
+    projects: sections.projects.map((item) => ({ ...item, chats: hold(`p:${item.project.id}`) })),
+    apps: sections.apps
+      .map((item) => ({ ...item, chats: hold(`a:${item.app}`) }))
+      .filter((item) => item.chats.length > 0),
+    days: sections.days
+      .map((item) => ({ ...item, chats: hold(`d:${item.group}`) }))
+      .filter((item) => item.chats.length > 0),
+    children: sections.children,
   };
 };

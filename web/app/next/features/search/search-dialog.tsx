@@ -21,6 +21,7 @@ import { partsOf } from '@/next/features/search/highlight';
 import SearchSide, { SIDE_ACT, type ISideAction, type TSideAct } from '@/next/features/search/search-side';
 import { SETTING_OFF, SETTING_ON } from '@/next/features/search/sources-api';
 import { SUBJECT, type TSearchSubject } from '@/next/features/search/subject';
+import { layoutKey, layoutOf, steadyLists, type TShownLayout } from '@/next/core/steady-order';
 import type { SettingsSection } from '@/next/routes/routes';
 
 export interface ISearchScope {
@@ -233,6 +234,17 @@ const actionsOf = (
   return acts;
 };
 
+const NO_SELECTION = { key: '', id: null, at: 0 } as const;
+const rowsOf = (group: ISearchGroup) => group.rows;
+const idOfRow = (row: ISearchRow) => row.id;
+const withRows = (group: ISearchGroup, rows: readonly ISearchRow[]): ISearchGroup => ({ ...group, rows });
+
+/** The groups held in the layout the words showed first (HRN-1446); exported for the tests. */
+export const steadyGroups = (
+  groups: readonly ISearchGroup[],
+  layout: TShownLayout | null,
+): readonly ISearchGroup[] => steadyLists(groups, layout, rowsOf, withRows, idOfRow);
+
 const groupsShown = (
   typed: boolean,
   results: readonly ISearchGroup[] | null,
@@ -325,7 +337,13 @@ const SearchDialog = ({
   const container = usePortalContainer();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const [selected, setSelected] = useState(0);
+  /**
+   * The selected row is held by its id (HRN-1446): an answer that comes later moves nothing under the person, and if it
+   * did, the selection would stay on the row they chose, not on its place. `at` is where it stood, for a row that went.
+   */
+  const [selected, setSelected] = useState<{ key: string; id: string | null; at: number }>(NO_SELECTION);
+  /** The rows as this query showed them: a later answer (messages, the index, a source) adds below, moves nothing. */
+  const [held, setHeld] = useState<{ key: string; layout: TShownLayout } | null>(null);
   /** The setting being saved, the one just saved, and the row whose menu of values is open. */
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [savedKey, setSavedKey] = useState<string | null>(null);
@@ -339,10 +357,22 @@ const SearchDialog = ({
   const typed = query.trim() !== '';
   const lit = marks ?? query;
   const stale = typed && results === null && last !== null;
-  const groups = groupsShown(typed, results ?? last, recent, idle);
+  const holdKey = `${scope}\u0000${query.trim()}`;
+  const natural = groupsShown(typed, results ?? last, recent, idle);
+  const heldLayout = held !== null && held.key === holdKey ? held.layout : null;
+  // The rows of the words before are still on screen while these are asked: they are not held for these words.
+  const groups = stale ? natural : steadyGroups(natural, heldLayout);
+  if (!open && held !== null) setHeld(null);
+  else if (open && !stale) {
+    const shown = layoutOf(groups, rowsOf, idOfRow);
+    if (layoutKey(shown) !== layoutKey(heldLayout)) setHeld({ key: holdKey, layout: shown });
+  }
   const starts = groups.map((_, i) => groups.slice(0, i).reduce((sum, group) => sum + group.rows.length, 0));
   const rows = groups.flatMap((group) => group.rows);
-  const at = Math.min(selected, Math.max(0, rows.length - 1));
+  const mark = selected.key === holdKey ? selected : NO_SELECTION;
+  const found = mark.id === null ? -1 : rows.findIndex((row) => row.id === mark.id);
+  const at = found >= 0 ? found : Math.min(mark.at, Math.max(0, rows.length - 1));
+  const selectAt = (index: number) => setSelected({ key: holdKey, id: rows[index]?.id ?? null, at: index });
   const current = rows[at] ?? null;
   const currentGroup = groups.find(
     (group, i) => at >= (starts[i] ?? 0) && at < (starts[i] ?? 0) + group.rows.length,
@@ -372,7 +402,7 @@ const SearchDialog = ({
   const move = (delta: number) => {
     if (rows.length === 0) return;
     const next = (at + delta + rows.length) % rows.length;
-    setSelected(next);
+    selectAt(next);
     listRef.current?.querySelector(`[data-row="${next}"]`)?.scrollIntoView({ block: 'nearest' });
   };
 
@@ -424,7 +454,7 @@ const SearchDialog = ({
     const index = scopes.findIndex((item) => item.id === scope);
     const next = scopes[(index + delta + scopes.length) % scopes.length];
     if (!next) return;
-    setSelected(0);
+    setSelected(NO_SELECTION);
     onScope(next.id);
     listRef.current
       ?.closest('.hx-srch__box')
@@ -470,7 +500,7 @@ const SearchDialog = ({
   const select = (row: ISearchRow) => {
     const index = rows.findIndex((item) => item.id === row.id);
     if (index < 0) return;
-    setSelected(index);
+    selectAt(index);
     listRef.current?.querySelector(`[data-row="${index}"]`)?.scrollIntoView({ block: 'nearest' });
   };
 
@@ -500,7 +530,7 @@ const SearchDialog = ({
                 enterKeyHint="search"
                 value={query}
                 onChange={(event) => {
-                  setSelected(0);
+                  setSelected(NO_SELECTION);
                   onQuery(event.target.value);
                 }}
                 onKeyDown={onKeyDown}
@@ -532,7 +562,7 @@ const SearchDialog = ({
                     aria-selected={item.id === scope}
                     title={item.hint}
                     onClick={() => {
-                      setSelected(0);
+                      setSelected(NO_SELECTION);
                       onScope(item.id);
                     }}
                   >
@@ -645,11 +675,11 @@ const SearchDialog = ({
                           data-kind={row.kind}
                           onClick={() => {
                             // A row with a control is changed by its control; the row itself only takes the selection.
-                            if (widget) setSelected(mine);
+                            if (widget) selectAt(mine);
                             else onPick(row);
                           }}
                           onPointerMove={() => {
-                            if (mine !== at) setSelected(mine);
+                            if (mine !== at) selectAt(mine);
                           }}
                         >
                           <span className="hx-srch__ic">
