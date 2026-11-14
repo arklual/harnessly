@@ -347,11 +347,11 @@ func TestSlotHostsListIsForAdministratorsAndMatchesTheRealHosts(t *testing.T) {
 		t.Fatalf("unknown account: %s", r)
 	}
 	r, hosts := list(f.owner, "Other@Example.com")
-	if r.Code != 200 || len(hosts) != 6 {
+	if r.Code != 200 || len(hosts) != 8 {
 		t.Fatalf("list: %s %v", r, hosts)
 	}
 	bare := func(h string) string { return strings.Split(h, ":")[0] }
-	if !strings.HasSuffix(bare(hosts[0]), "-1."+slotDomain) || !strings.HasSuffix(bare(hosts[5]), "-6."+slotDomain) {
+	if !strings.HasSuffix(bare(hosts[0]), "-1."+slotDomain) || !strings.HasSuffix(bare(hosts[7]), "-8."+slotDomain) {
 		t.Errorf("hosts: %v", hosts)
 	}
 	_, _, host := f.open(t, f.other, f.path("/x"))
