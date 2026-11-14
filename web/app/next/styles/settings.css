@@ -602,7 +602,7 @@
   transition-delay: 80ms;
 }
 .hx-acct__block {
-  padding: 0 16px 16px 64px;
+  padding: 0 16px 16px var(--hx-acct-indent);
 }
 .hx-acct__label {
   display: flex;
@@ -1282,9 +1282,6 @@
     row-gap: 10px;
     align-content: center;
   }
-  .hx-acct__block {
-    padding-left: 16px;
-  }
   .hx-ext__use {
     width: 64px;
   }
@@ -1590,23 +1587,28 @@
     display: none;
   }
 }
+/* What the card holds starts under its name, past the head's mark; on the agent's own page (no head) and in a narrow window,
+   at the card's own padding. One line for all of them: --hx-acct-indent. */
+.hx-acct {
+  --hx-acct-indent: 64px;
+}
+.hx-acct--page {
+  --hx-acct-indent: 16px;
+}
+@media (max-width: 900px) {
+  .hx-acct {
+    --hx-acct-indent: 16px;
+  }
+}
 .hx-acct__inner > .hx-src,
 .hx-acct__inner > .hx-proxy,
 .hx-acct__inner > .hx-seen,
 .hx-acct__inner > .hx-acct__label {
-  margin-left: 64px;
+  margin-left: var(--hx-acct-indent);
   margin-right: 16px;
 }
 .hx-acct__inner > .hx-proxy {
   margin-bottom: 18px;
-}
-@media (max-width: 600px) {
-  .hx-acct__inner > .hx-src,
-  .hx-acct__inner > .hx-proxy,
-  .hx-acct__inner > .hx-seen,
-  .hx-acct__inner > .hx-acct__label {
-    margin-left: 16px;
-  }
 }
 
 /* ── Claude Code: конструктор правил и переменные окружения ── */
@@ -2374,15 +2376,6 @@ html[data-theme='dark'] .hx-nplace__spot[aria-checked='true'] {
 .hx-acct--page .hx-acct__inner {
   padding-top: 16px;
 }
-.hx-acct--page .hx-acct__inner > .hx-src,
-.hx-acct--page .hx-acct__inner > .hx-proxy,
-.hx-acct--page .hx-acct__inner > .hx-seen,
-.hx-acct--page .hx-acct__inner > .hx-acct__label {
-  margin-left: 16px;
-}
-.hx-acct--page .hx-acct__block {
-  padding-left: 16px;
-}
 
 /* The agent of the Settings window: a field at the bottom of the page, over what scrolls, and its answer above it */
 .hx-set__nav {
@@ -2492,28 +2485,6 @@ html[data-theme='dark'] .hx-nplace__spot[aria-checked='true'] {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.hx-isle__sugg {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.hx-isle__sugg button {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid var(--hx-border);
-  border-radius: var(--hx-radius-full);
-  background: var(--hx-bg-raised);
-  color: var(--hx-fg-2);
-  font-size: var(--hx-text-xs);
-  cursor: pointer;
-  transition:
-    background 160ms,
-    color 160ms;
-}
-.hx-isle__sugg button:hover {
-  background: var(--hx-bg-hover);
-  color: var(--hx-fg-1);
 }
 @media (max-width: 900px) {
   .hx-set__nav,

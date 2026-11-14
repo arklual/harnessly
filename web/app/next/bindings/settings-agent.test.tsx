@@ -26,6 +26,16 @@ vi.mock('@/next/features/settings/ui-agent-api', async (real) => ({
 vi.mock('@/next/features/settings/changes-api', () => ({
   putSetting: (...a: unknown[]) => putSetting(...a),
 }));
+vi.mock('@/next/features/settings/smart-api', () => ({
+  loadSmart: () =>
+    Promise.resolve({
+      ok: true,
+      value: {
+        features: [{ id: 'ui-agent', choice: { provider: 'kimi', model: 'k3' } }],
+        providers: [{ id: 'kimi', name: 'Kimi', models: [{ id: 'k3', label: 'K3' }] }],
+      },
+    }),
+}));
 vi.mock('@/next/routes/routes', async (real) => ({
   ...(await real<typeof import('@/next/routes/routes')>()),
   goTo: (...a: unknown[]) => goTo(...a),
@@ -85,6 +95,13 @@ const ask = (words: string) => {
 };
 
 describe('the agent of the Settings window', () => {
+  it('names the assistant’s model on the field and leads to Smart features', async () => {
+    render(<SettingsAgent machine={'m1' as MachineId} changes={handle()} />);
+    const pill = await screen.findByRole('button', { name: 'K3' });
+    fireEvent.click(pill);
+    expect(goTo).toHaveBeenCalledWith(expect.objectContaining({ section: 'smart' }));
+  });
+
   it('asks the window’s agent with the map, goes where it says and shows its words as they come', () => {
     render(<SettingsAgent machine={'m1' as MachineId} changes={handle()} />);
     const call = ask('открой плагины');
