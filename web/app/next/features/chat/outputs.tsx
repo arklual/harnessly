@@ -113,20 +113,35 @@ const fileCard = (file: { path: string; op: FileOp }, onOpenFile: IOutputsContex
 export const linksOf = (
   item: TurnItem,
   context: IOutputsContext,
+): { output: TurnOutput; link: ILinkOutput }[] => linksAmong(item.turn.outputs ?? [], context);
+
+const linksAmong = (
+  outputs: readonly TurnOutput[],
+  context: IOutputsContext,
 ): { output: TurnOutput; link: ILinkOutput }[] =>
-  (item.turn.outputs ?? []).flatMap((output) => {
+  outputs.flatMap((output) => {
     if (!context.shown[output.kind] || output.kind === 'delivery') return [];
     const link = linkOf(output, appConfig());
     return link ? [{ output, link }] : [];
   });
 
 /** The cards of a turn that are no links: its outputs of the kinds shown, then its plain files when they are. */
-export const cardsOf = (item: TurnItem, context: IOutputsContext): ICard[] => {
+export const cardsOf = (item: TurnItem, context: IOutputsContext): ICard[] =>
+  cardsAmong(
+    item.turn.outputs ?? [],
+    context.shown.file ? item.turn.files.filter((f) => f.op !== 'read') : [],
+    context,
+  );
+
+const cardsAmong = (
+  all: readonly TurnOutput[],
+  files: readonly { path: string; op: FileOp }[],
+  context: IOutputsContext,
+): ICard[] => {
   const { shown } = context;
-  const outputs = (item.turn.outputs ?? []).filter(
+  const outputs = all.filter(
     (o) => shown[o.kind] && o.kind !== 'delivery' && linkOf(o, appConfig()) === null,
   );
-  const files = shown.file ? item.turn.files.filter((f) => f.op !== 'read') : [];
   return [
     ...outputs.map((o) => outputCard(o, context)),
     ...files.map((f) => fileCard(f, context.onOpenFile)),
@@ -239,9 +254,41 @@ export const deliveriesOf = (item: TurnItem, context: IOutputsContext): TurnOutp
 
 const Outputs = ({ item }: { item: TurnItem }) => {
   const context = useContext(OutputsContext);
-  const cards = cardsOf(item, context);
-  const links = linksOf(item, context);
-  const deliveries = deliveriesOf(item, context);
+  return (
+    <OutputCards
+      cards={cardsOf(item, context)}
+      links={linksOf(item, context)}
+      deliveries={deliveriesOf(item, context)}
+    />
+  );
+};
+
+/**
+ * Things made elsewhere, as the cards of a turn: what a delegated chat made, under its card «Поручено» (HRN-1450).
+ * The same live cards of links and files, by the person's choice of kinds.
+ */
+export const OutputList = ({ outputs }: { outputs: readonly TurnOutput[] }) => {
+  const context = useContext(OutputsContext);
+  const deliveries = context.shown.delivery ? outputs.filter((o) => o.kind === 'delivery') : [];
+  return (
+    <OutputCards
+      cards={cardsAmong(outputs, [], context)}
+      links={linksAmong(outputs, context)}
+      deliveries={deliveries}
+    />
+  );
+};
+
+const OutputCards = ({
+  cards,
+  links,
+  deliveries,
+}: {
+  cards: ICard[];
+  links: { output: TurnOutput; link: ILinkOutput }[];
+  deliveries: TurnOutput[];
+}) => {
+  const context = useContext(OutputsContext);
   if (cards.length === 0 && deliveries.length === 0 && links.length === 0) return null;
   return (
     <div className="hx-files">

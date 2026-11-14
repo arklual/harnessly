@@ -1742,5 +1742,7 @@
   "next.pane.openRefused.target": "Такой адрес панель не открывает",
   "next.pane.openRefused.path": "В адресе ошибка: проверьте его и попробуйте ещё раз",
   "next.pane.openRefused.unavailable": "Браузер панели на этой машине сейчас недоступен. Попробуйте чуть позже",
-  "next.pane.openRefused.https": "Браузеру панели на этой машине нужен защищённый адрес (https). Откройте harnessly по https"
+  "next.pane.openRefused.https": "Браузеру панели на этой машине нужен защищённый адрес (https). Откройте harnessly по https",
+  "next.pane.fromSubchat": "из подчата «{title}»",
+  "next.pane.fromSubchatLong": "{name} — из подчата «{title}»"
 }

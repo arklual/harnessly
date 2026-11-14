@@ -184,6 +184,7 @@ func newV2Live(d deps, c *core) *v2Live {
 	ses := newV2Sessions(d.Home, func() map[string]string { return v.rt.AttachedSessions() })
 	v.ses = ses
 	publisher := autoOpenPublisher{hub: v.hub, watch: v.newPaneWatcher()}
+	v.liftIntents()
 	if d.BrowserTools != nil {
 		publisher.browser = d.BrowserTools.Access
 	}

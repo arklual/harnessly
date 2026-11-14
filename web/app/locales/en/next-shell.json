@@ -1678,5 +1678,7 @@
   "next.pane.openRefused.target": "The pane does not open such an address",
   "next.pane.openRefused.path": "The address has an error: check it and try again",
   "next.pane.openRefused.unavailable": "The pane browser of this machine is unavailable right now. Try again a bit later",
-  "next.pane.openRefused.https": "The pane browser of this machine needs a secure address (https). Open harnessly over https"
+  "next.pane.openRefused.https": "The pane browser of this machine needs a secure address (https). Open harnessly over https",
+  "next.pane.fromSubchat": "from subchat “{title}”",
+  "next.pane.fromSubchatLong": "{name} — from subchat “{title}”"
 }

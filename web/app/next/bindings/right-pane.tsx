@@ -89,7 +89,14 @@ import { usePresence } from '@/next/ui/presence';
 import { plural, t } from '@/next/i18n';
 import { isLegacyTab, useLegacyPane, type ILegacyPane, type TLegacyHandoff } from '@/next/legacy/pane';
 import { MACHINE, browserAt, placeRequest, type IPaneTabs, type TTab } from '@/next/features/pane/pane-tabs';
-import { requestOf, requestsOf, type IPaneIntent, type IPaneRequest } from '@/next/features/pane/intents';
+import {
+  liftedTitle,
+  requestOf,
+  requestsOf,
+  type IPaneIntent,
+  type IPaneRequest,
+} from '@/next/features/pane/intents';
+import { liftedFrom, markLifted } from '@/next/features/pane/lifted-from';
 import { usePaneIntents } from '@/next/bindings/pane-intents';
 import { usePhone } from '@/next/ui/use-media';
 import { KEY_SCOPE } from '@/next/features/keys/commands';
@@ -989,6 +996,7 @@ const PaneBody = (props: IPaneBodyProps) => {
           ),
           dirty: edits.unsaved.has(x.id),
           unread: props.unread.includes(x.id),
+          from: liftedFrom(conv.id, x) ?? undefined,
         })),
         ...legacy.tabs,
       ]}
@@ -1467,6 +1475,12 @@ export const useRightPane = (
     for (const { command } of intents)
       if (command.kind === 'open' && command.target && command.place)
         requestFilePlace(command.target, command.place);
+    // What a subchat's pane was asked comes here too (HRN-1450): its tab says whose it is.
+    for (const { command } of intents) {
+      const request = requestOf(command);
+      if (conv && request && command.kind === 'open' && !command.reload)
+        markLifted(conv.id, request, liftedTitle(command));
+    }
     const { asked, quiet } = requestsOf(intents);
     applyRequests([...quiet, ...asked], false, new Set(quiet));
   };
