@@ -153,6 +153,9 @@ import { useRelease } from '@/next/bindings/use-release';
 import ReleaseNotice from '@/next/features/update/release-notice';
 import UpdateBanner from '@/next/features/update/update-banner';
 import LearnPage from '@/next/features/learn/learn-page';
+import { createChat as createGptChat } from '@/next/features/chatgpt/api';
+import ChatGptScreen from '@/next/features/chatgpt/chat-screen';
+import { gptChatsChanged, useGptChats, useGptSignedIn } from '@/next/features/chatgpt/store';
 import LearnWelcome from '@/next/features/learn/learn-welcome';
 import TourOverlay from '@/next/features/tour/tour-overlay';
 import WhatsNew from '@/next/features/whats-new/whats-new';
@@ -1028,6 +1031,31 @@ const Shell = ({ owner }: IShellProps) => {
     route.kind === ROUTE.site ? route.id : null,
     route.kind,
   );
+  // ChatGPT's plain chats (HRN-1442) under their own item: it shows once an account is signed in or a chat is kept.
+  const gptChats = useGptChats(noV2 ? null : model.active);
+  const gptMachine = noV2 ? null : model.active;
+  const gptOn = useGptSignedIn(gptMachine);
+  const sidebarGpt =
+    gptMachine && (gptOn || (gptChats !== null && gptChats.length > 0))
+      ? {
+          rows: gptChats ?? [],
+          current: route.kind === ROUTE.chatgpt ? route.id : null,
+          onOpen: (id: string) => {
+            navigate({ kind: ROUTE.chatgpt, id });
+            setDrawerOpen(false);
+          },
+          onNew: () => {
+            setDrawerOpen(false);
+            createGptChat(gptMachine, '', '').then(
+              (chat) => {
+                gptChatsChanged();
+                navigate({ kind: ROUTE.chatgpt, id: chat.id });
+              },
+              () => navigate({ kind: ROUTE.settings, section: 'accounts' }),
+            );
+          },
+        }
+      : null;
   const openAppScreen = useCallback(
     (to: TRoute) => {
       navigate(to);
@@ -1127,6 +1155,7 @@ const Shell = ({ owner }: IShellProps) => {
       onManageMachines={() => openScreen({ kind: ROUTE.settings, section: 'machines' })}
       people={<PeopleBlock machine={noV2 ? null : model.active} />}
       apps={sidebarApps}
+      gpt={sidebarGpt}
       designs={
         workingDesigns && {
           rows: workingDesigns,
@@ -1409,6 +1438,7 @@ const Shell = ({ owner }: IShellProps) => {
         route.kind !== ROUTE.apps &&
         route.kind !== ROUTE.help &&
         route.kind !== ROUTE.learn &&
+        route.kind !== ROUTE.chatgpt &&
         route.kind !== ROUTE.app &&
         route.kind !== ROUTE.review &&
         route.kind !== ROUTE.appAbout &&
@@ -1554,6 +1584,15 @@ const Shell = ({ owner }: IShellProps) => {
         />
       )}
       {route.kind === ROUTE.learn && <LearnPage onOpenDrawer={() => setDrawerOpen(true)} />}
+      {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.chatgpt && (route.machine ?? model.active) && (
+        <ChatGptScreen
+          key={`${route.machine ?? model.active}/${route.id}`}
+          machine={(route.machine ?? model.active) as MachineId}
+          id={route.id}
+          onOpenSettings={() => navigate({ kind: ROUTE.settings, section: 'accounts' })}
+          onOpenDrawer={() => setDrawerOpen(true)}
+        />
+      )}
       {boot.k !== 'failed' && !noV2 && route.kind === ROUTE.appAbout && model.active && (
         <AppAboutPage
           key={`${model.active}/${route.id}`}

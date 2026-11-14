@@ -24,6 +24,7 @@ export const ROUTE = {
   help: 'help',
   learn: 'learn',
   settings: 'settings',
+  chatgpt: 'chatgpt',
 } as const;
 
 /** The sections of the Settings screen, in the order of its list. */
@@ -110,11 +111,14 @@ export type TRoute =
   /** «Обучение»: the lessons, each a film and a hands-on tour (HRN-792). */
   | { kind: typeof ROUTE.learn }
   /** `connect`: Connections opens with this address already found, to sign in to it (`?connect=`). */
-  | { kind: typeof ROUTE.settings; section: SettingsSection | null; connect?: string };
+  | { kind: typeof ROUTE.settings; section: SettingsSection | null; connect?: string }
+  /** A conversation with ChatGPT (internal/chatgpt, HRN-1442): `/chatgpt/:id`, `?m=` the machine it is kept on. */
+  | { kind: typeof ROUTE.chatgpt; id: string; machine?: string };
 
 export const HOME: TRoute = { kind: ROUTE.home };
 
 const CHAT_RE = /^\/c\/([^/]+)\/?$/;
+const CHATGPT_RE = /^\/chatgpt\/([a-f0-9]{18})\/?$/;
 const DESIGNLY_RE = /^\/designly\/?$/;
 const DESIGNLY_NEW_RE = /^\/designly\/new\/slides\/?$/;
 const VIDEO_NEW_RE = /^\/designly\/new\/video\/?$/;
@@ -195,6 +199,11 @@ export const parseRoute = (path: string): TRoute => {
     };
   }
   if (LEARN_RE.test(pathname)) return { kind: ROUTE.learn };
+  const gpt = CHATGPT_RE.exec(pathname);
+  if (gpt?.[1]) {
+    const machine = queryParam(path, 'm');
+    return { kind: ROUTE.chatgpt, id: gpt[1], ...(machine ? { machine } : {}) };
+  }
   const about = APP_ABOUT_RE.exec(pathname);
   if (about?.[1]) return { kind: ROUTE.appAbout, id: about[1] };
   const app = APP_RE.exec(pathname);
@@ -335,6 +344,10 @@ export const routePath = (route: TRoute): string => {
     }
     case ROUTE.learn:
       return '/learn';
+    case ROUTE.chatgpt:
+      return route.machine
+        ? `/chatgpt/${route.id}?${new URLSearchParams({ m: route.machine })}`
+        : `/chatgpt/${route.id}`;
     case ROUTE.settings:
       if (route.section && route.connect)
         return `/settings/${route.section}?${new URLSearchParams({ connect: route.connect })}`.replace(
@@ -382,6 +395,8 @@ export const placeKeyOf = (path: string): string => {
       return route.object ? `app:${route.id}/${route.object}` : `app:${route.id}`;
     case ROUTE.appAbout:
       return `about:${route.id}`;
+    case ROUTE.chatgpt:
+      return `chatgpt:${route.id}`;
     case ROUTE.review:
       return `review:${route.url ?? ''}+${route.chat ?? ''}`;
     case ROUTE.home: {

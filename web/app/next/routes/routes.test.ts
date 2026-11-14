@@ -16,6 +16,20 @@ describe('routes', () => {
     });
   });
 
+  it('reads a ChatGPT chat, on its machine or the open one, and writes it back the same', () => {
+    const id = '0123456789abcdef01';
+    expect(parseRoute(`/chatgpt/${id}`)).toEqual({ kind: ROUTE.chatgpt, id });
+    expect(parseRoute(`/chatgpt/${id}/?m=runner-2`)).toEqual({
+      kind: ROUTE.chatgpt,
+      id,
+      machine: 'runner-2',
+    });
+    expect(routePath({ kind: ROUTE.chatgpt, id, machine: 'runner-2' })).toBe(`/chatgpt/${id}?m=runner-2`);
+    expect(routePath({ kind: ROUTE.chatgpt, id })).toBe(`/chatgpt/${id}`);
+    expect(placeKeyOf(`/chatgpt/${id}?m=runner-2`)).toBe(`chatgpt:${id}`);
+    expect(parseRoute('/chatgpt/not-an-id')).toEqual(HOME);
+  });
+
   it('reads the screens of «More» and writes them back the same', () => {
     expect(parseRoute('/manage/')).toEqual({ kind: ROUTE.manage });
     expect(routePath({ kind: ROUTE.manage })).toBe('/manage');

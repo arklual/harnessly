@@ -230,6 +230,8 @@ export interface ISidebarProps {
   designs?: ISidebarDesigns | null;
   /** The installed apps that are on in the person's chats, under «Приложения»; null shows the item with no rows. */
   apps?: ISidebarApps | null;
+  /** «ChatGPT» (HRN-1442): its plain chats under the item, which starts a new one; null shows no item. */
+  gpt?: ISidebarGpt | null;
   ref?: Ref<HTMLElement>;
 }
 
@@ -255,6 +257,14 @@ export interface ISidebarApps {
   /** The pointer or the focus is on an app: its window can start getting ready before the click. */
   onPrepare?: (id: string, chat?: string) => void;
   onAll: () => void;
+}
+
+export interface ISidebarGpt {
+  rows: readonly { id: string; title: string }[];
+  /** The ChatGPT chat on screen; it is never hidden behind «Дальше». */
+  current: string | null;
+  onOpen: (id: string) => void;
+  onNew: () => void;
 }
 
 export interface ISidebarDesigns {
@@ -447,6 +457,32 @@ const DesignRows = ({
   );
 };
 
+/** The ChatGPT chats under «ChatGPT»: five, then «Дальше» for the rest. */
+const GptRows = ({ gpt, all, onAll }: { gpt: ISidebarGpt; all: boolean; onAll: () => void }) => {
+  const { shown, hidden } = all ? { shown: gpt.rows, hidden: 0 } : folderRows(gpt.rows, gpt.current);
+  return (
+    <>
+      {shown.map((c) => (
+        <button
+          key={c.id}
+          type="button"
+          className="hx-nav__kid"
+          aria-current={c.id === gpt.current ? 'page' : undefined}
+          onClick={() => gpt.onOpen(c.id)}
+        >
+          <Icon name="message-square" size="sm" className="hx-nav__kid-icon" />
+          <span className="hx-item__title">{c.title || t('next.chatgpt.newChat')}</span>
+        </button>
+      ))}
+      {hidden > 0 && (
+        <button type="button" className="hx-folder-more" onClick={onAll}>
+          {t('next.sidebar.folderMore')}
+        </button>
+      )}
+    </>
+  );
+};
+
 /** «Ещё»: the rest of the places, in a menu beside the item — not a list that pushes the chats down (HRN-843). */
 const MoreMenu = ({ items }: { items: readonly IMoreItem[] }) => {
   const menuActions = useMenuActions();
@@ -576,6 +612,7 @@ const Sidebar = ({
   onManageMachines,
   people,
   designs = null,
+  gpt = null,
   ref,
 }: ISidebarProps) => {
   countRender('sidebar');
@@ -605,6 +642,8 @@ const Sidebar = ({
   // Folders whose «Дальше» was pressed: they show all their chats.
   const [longFolders, setLongFolders] = useState<ReadonlySet<string>>(new Set());
   const [allDesigns, setAllDesigns] = useState(false);
+  const [allGpt, setAllGpt] = useState(false);
+  const [gptFolded, setGptFolded] = useState(false);
   const [appsFolded, setAppsFolded] = useState(readAppsFolded);
   const foldApps = () => {
     keepAppsFolded(!appsFolded);
@@ -1075,6 +1114,20 @@ const Sidebar = ({
             onFold={appRowCount > 0 ? foldApps : undefined}
           >
             {appRowCount > 0 && <AppRows apps={apps} />}
+          </NavItem>
+        )}
+        {gpt && (
+          <NavItem
+            icon="message-square"
+            label={t('next.chatgpt.side.title')}
+            current={gpt.current !== null && gpt.rows.every((r) => r.id !== gpt.current)}
+            index={3}
+            onClick={gpt.onNew}
+            expanded={gpt.rows.length > 0 && !gptFolded}
+            list
+            onFold={gpt.rows.length > 0 ? () => setGptFolded(!gptFolded) : undefined}
+          >
+            {gpt.rows.length > 0 && <GptRows gpt={gpt} all={allGpt} onAll={() => setAllGpt(true)} />}
           </NavItem>
         )}
         {more.length > 0 && <MoreMenu items={more} />}

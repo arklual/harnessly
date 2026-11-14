@@ -90,6 +90,11 @@ export interface IModelPickerProps {
     choices: readonly IMachineChoice[];
     onPick: (id: string) => void;
   } | null;
+  /**
+   * Another kind of chat beside the agents' (HRN-1442: «ChatGPT», a plain chat on the person's own plan): a row under
+   * the models; a pick closes the picker and hands over. Absent: no row.
+   */
+  extra?: { label: string; sub: string; onPick: () => void } | null;
 }
 
 /** The stops of a model's slider, in the order of the protocol's efforts. */
@@ -124,6 +129,7 @@ const ModelPicker = ({
   multi,
   handoff = null,
   machine = null,
+  extra = null,
 }: IModelPickerProps) => {
   const [open, setOpen] = useState(false);
   useCoverField(open);
@@ -494,6 +500,22 @@ const ModelPicker = ({
                     </Tooltip>
                   )}
                 </div>
+              )}
+              {extra && (
+                <button
+                  type="button"
+                  className="hx-picker__vm"
+                  onClick={() => {
+                    setOpen(false);
+                    extra.onPick();
+                  }}
+                >
+                  <i className="hx-agent hx-picker__vm-ic" data-agent="codex" aria-hidden="true" />
+                  <span className="hx-picker__vm-name">
+                    {extra.label} · {extra.sub}
+                  </span>
+                  <Icon name="chevron-right" size="sm" className="hx-picker__vm-chev" />
+                </button>
               )}
               {machine && startsOn && (
                 <button type="button" className="hx-picker__vm" onClick={() => setView(VIEW.machines)}>

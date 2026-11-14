@@ -28,6 +28,7 @@ import { ConnectionsPage } from '@/next/bindings/settings-connections';
 import { SafePage } from '@/next/bindings/settings-safe';
 import { useSettingChanges } from '@/next/bindings/settings-changes';
 import { ExtProvidersPage } from '@/next/bindings/settings-ext-providers';
+import ChatGptSettings from '@/next/features/chatgpt/settings-card';
 import { SmartPage } from '@/next/bindings/settings-smart';
 import { smartKey } from '@/next/features/settings/smart-section';
 import SettingsAgent from '@/next/bindings/settings-agent';
@@ -116,6 +117,7 @@ const SettingsScreen = ({ machine, section, connect, name }: ISettingsScreenProp
           pages={pages}
           onOpen={(provider) => goTo({ kind: ROUTE.settings, section: provider })}
         />
+        <ChatGptSettings machine={machine} />
         <ExtProvidersPage machine={machine} />
       </>
     );
