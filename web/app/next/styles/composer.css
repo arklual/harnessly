@@ -5,8 +5,7 @@
 
 /* A field takes its look from its own width, not the window's: a narrow column (a design's chat, the side chat, a chat
    in the right pane, a narrow window) gets the phone's field — see «A narrow field» below. */
-.hx-composer,
-.hx-dl__composer {
+.hx-composer {
   container: hx-field / inline-size;
 }
 /* The corners the dock's one unit shares: the field and the sheet of layers over it (the question, the bars, the queue). */
@@ -17,6 +16,23 @@
    design's narrow column — see «A narrow dock» below. */
 .hx-chat > .hx-dock {
   container: hx-dock / inline-size;
+}
+/* The field stands out from the page wherever it is (HRN-1362): a surface a step over what is under it, a soft shadow
+   and a border a little stronger than the page's lines; the focus ring is the hint of where the typing goes, not of
+   where the field is. */
+.hx-dock {
+  --hx-field-bg: var(--hx-bg-raised);
+  --hx-field-border: color-mix(in srgb, var(--hx-fg-3) 30%, var(--hx-border-strong));
+  --hx-field-shadow: var(--hx-shadow-overlay);
+}
+/* Dark: the pane and the islands are the raised surface already, so the field is the next step over it. */
+html[data-theme='dark'] .hx-dock,
+.hx-look[data-mode='dark'] .hx-dock {
+  --hx-field-bg: var(--hx-bg-bubble);
+}
+/* A card's reply (an agent's question, another agent's message): the same field, lower — a line or two of words. */
+.hx-dock[data-reply] .hx-composer {
+  --hx-composer-h: 92px;
 }
 /* The same field on a screen of its own (Settings, …: bindings/screen-composer): it stands where the screen puts it and
    answers to that place's width. */
@@ -34,9 +50,9 @@
   max-width: none;
   padding: 0;
   border-radius: var(--hx-dock-r);
-  background: var(--hx-bg-raised);
-  border: 1px solid var(--hx-border-strong);
-  box-shadow: var(--hx-shadow-md);
+  background: var(--hx-field-bg);
+  border: 1px solid var(--hx-field-border);
+  box-shadow: var(--hx-field-shadow);
   transition:
     border-radius var(--hx-dur-md) var(--hx-ease-out),
     border-color var(--hx-dur-sm),

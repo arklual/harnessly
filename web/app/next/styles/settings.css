@@ -2478,10 +2478,6 @@ html[data-theme='dark'] .hx-nplace__spot[aria-checked='true'] {
   align-items: center;
   gap: 8px;
 }
-/* The field is the chat's own (bindings/screen-composer); the island gives it its shadow. */
-.hx-isle .hx-composer {
-  box-shadow: var(--hx-shadow-overlay);
-}
 .hx-isle__sugg {
   display: flex;
   flex-wrap: wrap;
