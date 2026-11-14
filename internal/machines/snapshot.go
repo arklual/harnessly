@@ -130,6 +130,18 @@ func effectiveWindow(raw any, period, now float64) (used, resetsAt float64, ok b
 	return 0, rf + math.Ceil((now-rf)/period)*period, true
 }
 
+// gone says the vendor no longer has the window (HRN-1431): it was last measured before its reset, and the provider
+// was measured again after the reset without it, so the file keeps only the copy from before. Rolled over, that copy
+// read as «0 % used» and the chip as «5ч 100%», while Claude (five_hour: null) and Codex Pro Lite (a weekly window
+// alone) had no five hours at all. A window not measured again since its reset still rolls over: the CLI was idle.
+func gone(raw, providerTs any, now float64) bool {
+	r, _ := get(raw, "resets_at")
+	rf, rok := r.(float64)
+	at, aok := getOr(raw, "at").(float64)
+	ts, tok := providerTs.(float64)
+	return rok && aok && tok && rf <= now && at < rf && ts > rf
+}
+
 // passed is a value of the limits file written back as JSON.stringify writes it.
 func passed(v any) json.RawMessage { return json.RawMessage(jsvalue.Stringify(v, "")) }
 
@@ -138,7 +150,7 @@ type samplesFunc func(windowID string) []limits.Sample
 func windowView(raw any, period float64, spec WindowSpec, samples []limits.Sample, providerTs any, hasTs bool, pace any,
 	a *Activity, now float64) *LimitWindow {
 	used, resetsAt, ok := effectiveWindow(raw, period, now)
-	if !ok {
+	if !ok || gone(raw, providerTs, now) {
 		return nil
 	}
 	w := &LimitWindow{UsedPct: Num(used), ResetsAt: Num(resetsAt), Pace: passed(pace), SampledAt: passed(nil), Source: passed(nil)}

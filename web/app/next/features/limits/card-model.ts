@@ -99,7 +99,7 @@ export interface CardWindow {
 }
 
 export const cardWindowsOf = (limits: ProviderLimits | null, nowSec: number): CardWindow[] =>
-  windowsOf(limits).map(({ kind, window }) => {
+  windowsOf(limits, nowSec).map(({ kind, window }) => {
     const left = leftOf(window);
     const runOut = runOutOf(kind, window, nowSec);
     return {

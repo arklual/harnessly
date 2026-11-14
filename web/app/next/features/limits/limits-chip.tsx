@@ -194,7 +194,7 @@ const WindowsChip = ({ view }: ILimitsChipProps) => {
 
   const provider = view.profile ? profileName(view.profile) : t(`next.agent.${view.provider}`);
   const limits = view.state === 'ready' ? view.limits : null;
-  const windows = windowsOf(limits);
+  const windows = windowsOf(limits, now / 1000);
   const balance = limits?.balance ? money(limits.balance) : null;
   const others = view.state === 'ready' ? (view.others ?? []) : [];
   const lefts = windows.map((w) => leftOf(w.window));
