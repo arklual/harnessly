@@ -42,6 +42,10 @@ func FromEnv() Config {
 		CLI:         strings.TrimSpace(os.Getenv("RUNTIME_CLI_NAME")),
 		TrackerURL:  strings.TrimRight(strings.TrimSpace(os.Getenv("RUNTIME_TRACKER_URL")), "/"),
 	}
+	if cfg.TrackerURL == "" {
+		// The organization's tracker (cmd/runtime/hub_links.go): only where a task's key leads.
+		cfg.TrackerURL = strings.TrimRight(strings.TrimSpace(os.Getenv("RUNTIME_LINK_TRACKER_URL")), "/")
+	}
 	if re := strings.TrimSpace(os.Getenv("RUNTIME_TASK_KEY_RE")); re != "" {
 		if compiled, err := regexp.Compile(re); err == nil {
 			cfg.TaskKey = compiled

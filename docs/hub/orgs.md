@@ -110,6 +110,7 @@ type Org = {
   createdAt: string;
   appsConsent: 'ask' | 'auto';                // the rule for apps on the machines; absent on an older hub = 'ask'
   links?: { standDomain?: string; trackerUrl?: string; gitlabHosts?: string[]; artifactsUrl?: string; boardsUrl?: string }; // «Ссылки в чате» (HRN-1426): the whole object replaces the held one, {} clears; the hub normalizes (domain without scheme and «*.», origins without path, lowercase hosts)
+  // The links only say which addresses are stands, tasks, merge requests, commits, documents and boards: a machine never sends its own tracker or GitLab tokens to the tracker or GitLab named here (cmd/runtime/hub_links.go).
 };
 
 type Tenant = { id: string; slug: string; name: string; orgId: string; createdAt: string; memberCount: number };

@@ -5,12 +5,20 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 )
 
 func TestLinkMetaOfAStandAndACommit(t *testing.T) {
+	var mu sync.Mutex
+	asked := map[string]bool{}
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		asked[r.Host] = true
+		mu.Unlock()
 		switch {
+		case r.Host == "hop.preview.example.com":
+			http.Redirect(w, r, "https://tck-2.preview.example.com/login", http.StatusFound)
 		case r.Host == "down.preview.example.com":
 			w.WriteHeader(http.StatusBadGateway)
 		case r.Host == "login.preview.example.com":
@@ -42,6 +50,14 @@ func TestLinkMetaOfAStandAndACommit(t *testing.T) {
 	if m := s.linkMeta(ctx, s.parseLinkTarget("https://login.preview.example.com/")); opt(m, "up") != true {
 		t.Fatalf("a stand that asks to sign in is up: %v", m)
 	}
+	if m := s.linkMeta(ctx, s.parseLinkTarget("https://hop.preview.example.com/")); opt(m, "title") != "Аналитика" {
+		t.Fatalf("a redirect to a stand is followed: %v", m)
+	}
+	mu.Lock()
+	if asked["sso.example.com"] {
+		t.Error("the probe of a stand followed a redirect off the stand domain")
+	}
+	mu.Unlock()
 	for _, not := range []string{"https://preview.example.com/", "https://a.b.preview.example.com/", "https://x.preview.example.com.evil.org/"} {
 		if got := s.parseLinkTarget(not); got != nil && got.kind == "stand" {
 			t.Errorf("%s is no stand", not)

@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"io"
 	"math"
 	"net/http"
 	"regexp"
@@ -439,7 +440,7 @@ func (s *Service) isStandHost(host string) bool {
 // fetchStand says whether a feature stand answers, and its page's title. A redirect (its sign-in) is a stand that is
 // up; no answer, or a 5xx, is one that is down: an answer as well, not a miss.
 func (s *Service) fetchStand(ctx context.Context, target string) (any, error) {
-	resp, _ := s.fetch(ctx, target, http.Header{"Accept": {"text/html"}}, follow, standTimeout, maxHTML)
+	resp := s.standPage(ctx, target)
 	if resp == nil || resp.status >= 500 {
 		return obj("kind", "stand", "up", false, "title", nil), nil
 	}
@@ -450,6 +451,40 @@ func (s *Service) fetchStand(ctx context.Context, target string) (any, error) {
 		}
 	}
 	return obj("kind", "stand", "up", true, "title", title), nil
+}
+
+// standHops is how many redirects a stand's probe follows.
+const standHops = 5
+
+// standPage reads a stand's page following its redirects only while they stay on stands (a sign-in of the same stand,
+// another path): a redirect anywhere else is not followed, the stand answered and that is all the card says. The probe
+// never reaches an address outside the stand domain the organization named. nil when the stand did not answer.
+func (s *Service) standPage(ctx context.Context, target string) *response {
+	ctx, cancel := context.WithTimeout(ctx, standTimeout)
+	defer cancel()
+	for range standHops {
+		req, err := newRequest(ctx, target)
+		if err != nil {
+			return nil
+		}
+		req.Header.Set("Accept", "text/html")
+		resp, err := s.noFollow.Do(req)
+		if err != nil {
+			return nil
+		}
+		if resp.StatusCode < 300 || resp.StatusCode > 399 {
+			body, _ := io.ReadAll(io.LimitReader(resp.Body, maxHTML))
+			_ = resp.Body.Close()
+			return &response{status: resp.StatusCode, header: resp.Header, url: hrefOf(resp.Request.URL), body: body}
+		}
+		_ = resp.Body.Close()
+		loc, err := resp.Request.URL.Parse(resp.Header.Get("Location"))
+		if err != nil || loc.Scheme != "https" || !s.isStandHost(loc.Host) {
+			return &response{status: resp.StatusCode, header: resp.Header}
+		}
+		target = loc.String()
+	}
+	return &response{status: http.StatusFound, header: http.Header{}}
 }
 
 var htmlType = regexp.MustCompile(`text/html`)

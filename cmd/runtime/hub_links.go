@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -17,17 +18,20 @@ import (
 // The organization's links (HRN-1426): which addresses are feature stands, the tracker, GitLab, the documents and the
 // boards. An administrator sets them in the hub; the hub sends them with the environment list (env.set,
 // hubproto.EnvSet.Links), the agent keeps them in environment.json of its link folder, and this runtime puts them over
-// its own environment: every place that reads RUNTIME_STAND_DOMAIN, RUNTIME_TRACKER_URL, RUNTIME_GITLAB_HOSTS,
-// RUNTIME_ARTIFACTS_URL or RUNTIME_BOARDS_URL (the page's config, the feed's cards, the pane's targets, the preview,
-// the link previews) reads the organization's word. A field the organization left empty keeps the machine's own value,
-// and the machine's value comes back when the organization clears it.
+// its own environment. A field the organization left empty keeps the machine's own value, and the machine's value comes
+// back when the organization clears it.
+//
+// The machine's tokens stay with the addresses the machine itself named: the tracker and GitLab of the organization
+// only say which links are tasks, merge requests and commits and where a task's key leads (RUNTIME_LINK_TRACKER_URL,
+// RUNTIME_LINK_GITLAB_HOSTS, read by displayTrackerURL and displayGitLabHosts), never where the runtime sends
+// YOUTRACK_TOKEN or a GitLab token (RUNTIME_TRACKER_URL, RUNTIME_GITLAB_HOSTS stay the machine's).
 
 // hubLinksEvery is how often the links are looked at while the runtime runs.
 const hubLinksEvery = 5 * time.Second
 
 // linkEnvNames are the variables the organization's links stand for.
-var linkEnvNames = []string{"RUNTIME_STAND_DOMAIN", "RUNTIME_TRACKER_URL", "RUNTIME_TRACKER_HOSTS",
-	"RUNTIME_TRACKER_ISSUE_URL", "RUNTIME_GITLAB_HOSTS", "RUNTIME_ARTIFACTS_URL", "RUNTIME_BOARDS_URL", "RUNTIME_DOCS_HOST"}
+var linkEnvNames = []string{"RUNTIME_STAND_DOMAIN", "RUNTIME_LINK_TRACKER_URL", "RUNTIME_TRACKER_ISSUE_URL",
+	"RUNTIME_LINK_GITLAB_HOSTS", "RUNTIME_ARTIFACTS_URL", "RUNTIME_BOARDS_URL", "RUNTIME_DOCS_HOST"}
 
 type hubLinks struct {
 	files []string
@@ -83,13 +87,14 @@ func (h *hubLinks) linkEnv(l *hubproto.LinkSettings) map[string]string {
 	}
 	if l.TrackerURL != "" {
 		base := strings.TrimRight(l.TrackerURL, "/")
-		out["RUNTIME_TRACKER_URL"] = base
-		// The tracker's own issue address and hosts follow its origin: the machine's would name another tracker.
-		out["RUNTIME_TRACKER_ISSUE_URL"] = ""
-		out["RUNTIME_TRACKER_HOSTS"] = hostOfURL(base)
+		out["RUNTIME_LINK_TRACKER_URL"] = base
+		// A machine with a tracker of its own keeps its tasks' address: its previews read that tracker.
+		if os.Getenv("RUNTIME_TRACKER_URL") == "" && h.own["RUNTIME_TRACKER_ISSUE_URL"] == "" {
+			out["RUNTIME_TRACKER_ISSUE_URL"] = base + "/issue/{key}"
+		}
 	}
 	if len(l.GitLabHosts) > 0 {
-		out["RUNTIME_GITLAB_HOSTS"] = strings.Join(l.GitLabHosts, ",")
+		out["RUNTIME_LINK_GITLAB_HOSTS"] = strings.Join(l.GitLabHosts, ",")
 	}
 	if l.ArtifactsURL != "" {
 		out["RUNTIME_ARTIFACTS_URL"] = strings.TrimRight(l.ArtifactsURL, "/")
@@ -99,6 +104,43 @@ func (h *hubLinks) linkEnv(l *hubproto.LinkSettings) map[string]string {
 		out["RUNTIME_BOARDS_URL"] = strings.TrimRight(l.BoardsURL, "/")
 	}
 	return out
+}
+
+// displayTrackerURL is the tracker a task's key leads to: the machine's own, else the organization's.
+func displayTrackerURL() string {
+	if own := strings.TrimRight(strings.TrimSpace(os.Getenv("RUNTIME_TRACKER_URL")), "/"); own != "" {
+		return own
+	}
+	return strings.TrimRight(strings.TrimSpace(os.Getenv("RUNTIME_LINK_TRACKER_URL")), "/")
+}
+
+// displayGitLabHosts are the GitLabs whose links are merge requests and commits: the machine's, then the
+// organization's.
+func displayGitLabHosts() []string {
+	out := splitList(os.Getenv("RUNTIME_GITLAB_HOSTS"))
+	for _, h := range splitList(os.Getenv("RUNTIME_LINK_GITLAB_HOSTS")) {
+		if !slices.Contains(out, h) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// displayTrackerHosts are the hosts whose issue links are tasks: the machine's, then the organization's tracker's.
+func displayTrackerHosts() []string {
+	out := splitList(os.Getenv("RUNTIME_TRACKER_HOSTS"))
+	if h := hostOfURL(os.Getenv("RUNTIME_LINK_TRACKER_URL")); h != "" && !slices.Contains(out, h) {
+		out = append(out, h)
+	}
+	return out
+}
+
+// gitlabHostsOrPublic is displayGitLabHosts, gitlab.com when neither the machine nor the organization names one.
+func gitlabHostsOrPublic() []string {
+	if hosts := displayGitLabHosts(); len(hosts) > 0 {
+		return hosts
+	}
+	return []string{"gitlab.com"}
 }
 
 func hostOfURL(raw string) string {
