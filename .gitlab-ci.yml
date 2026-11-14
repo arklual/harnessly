@@ -988,6 +988,22 @@ web-dist:
     paths: [web/dist/]
     expire_in: 1 day
 
+# HRN-1448. The page of the release apart from the binaries, in the protected package web/X.Y.Z (tools/ci/publish-web.sh):
+# the hub takes it from there when its flag is on. Off the machines' path: llm-platform-machines waits only for
+# publish-linux, and a failure here holds no release back.
+publish-web:
+  stage: build
+  image: docker.io/node:22-bookworm
+  tags: [ticksly-release]
+  interruptible: false
+  allow_failure: true
+  needs: [web-dist]
+  timeout: 5m
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
+  script:
+    - tools/ci/publish-web.sh
+
 # linux-arm64 and darwin-arm64 of the same release, with a list of their own (SHA256SUMS.cross): SHA256SUMS stays the
 # linux-amd64 list the machines take, and nothing waits for this job.
 release-cross:
