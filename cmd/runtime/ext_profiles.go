@@ -68,6 +68,10 @@ func extProfile(p extproviders.Provider) (providers.Preset, bool) {
 	}
 	out.Small, out.Test = out.Models[0].ID, out.Models[0].ID
 	for _, v := range p.Env {
+		if p.Proxied() && slices.Contains(proxiedOwnEnv, v.Name) {
+			// The chat goes to the proxy with the proxy's key: a variable that would send it elsewhere is not taken.
+			continue
+		}
 		// A value that is the sign-in of a Claude subscription makes no profile: the machine has one such sign-in.
 		if !v.Secret && agents.ClaudeSubscriptionToken(v.Value) {
 			return providers.Preset{}, false
@@ -95,6 +99,9 @@ func extProfile(p extproviders.Provider) (providers.Preset, bool) {
 	}
 	return out, true
 }
+
+// proxiedOwnEnv are the variables of a chat through the proxy the runtime sets itself: where it goes and its key.
+var proxiedOwnEnv = []string{"ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"}
 
 // modelLabel is the name the provider's list gives the model, or its id when the list does not have it.
 func modelLabel(models []providers.Model, id string) string {

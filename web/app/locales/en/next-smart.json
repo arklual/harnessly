@@ -87,5 +87,20 @@
   "next.extProviders.env.value": "value",
   "next.extProviders.env.secret": "Secret: keep in the safe",
   "next.extProviders.env.remove": "Remove the variable",
-  "next.extProviders.env.add": "Add a variable"
+  "next.extProviders.env.add": "Add a variable",
+  "next.extProviders.modelsHint": "They come from the provider by themselves. Add a model the list lacks, give it a clear name and mark the levels of reasoning it takes.",
+  "next.extProviders.modelsEmptyHand": "The provider gave no list of models. Press «Refresh models» or add a model yourself.",
+  "next.extProviders.model.label": "Name",
+  "next.extProviders.model.id": "Model id",
+  "next.extProviders.model.idPlaceholder": "model id, e.g. deepseek-chat",
+  "next.extProviders.model.efforts": "Levels of reasoning",
+  "next.extProviders.model.noEfforts": "no level to choose",
+  "next.extProviders.model.add": "Add a model",
+  "next.extProviders.model.remove": "Remove the model",
+  "next.extProviders.effort.low": "Low",
+  "next.extProviders.effort.medium": "Medium",
+  "next.extProviders.effort.high": "High",
+  "next.extProviders.effort.xhigh": "Extra high",
+  "next.extProviders.effort.max": "Max",
+  "next.extProviders.effort.ultra": "Ultra"
 }

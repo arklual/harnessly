@@ -10,6 +10,7 @@ import '@/next/styles/icons.css';
 import '@/next/styles/chat.css';
 import '@/next/styles/settings.css';
 import '@/next/styles/ext-providers.css';
+import '@/next/styles/ext-models.css';
 import '@/next/dev/providers-gallery.css';
 
 import { useEffect, useRef, useState } from 'react';
@@ -754,7 +755,22 @@ const ApiScene = ({ connected, fail }: { connected: boolean; fail: boolean }) =>
             state={{
               k: 'ready',
               providers: connected
-                ? [{ ...extProvider('ds', 'DeepSeek', 'deepseek', true), api: EXT_API.openai }]
+                ? [
+                    {
+                      ...extProvider('ds', 'DeepSeek', 'deepseek', true),
+                      api: EXT_API.openai,
+                      models: [
+                        { id: 'deepseek-chat', label: 'DeepSeek V4', efforts: [], edited: true },
+                        {
+                          id: 'deepseek-reasoner',
+                          label: 'R2',
+                          efforts: ['low', 'medium', 'high'],
+                          edited: true,
+                        },
+                        { id: 'deepseek-v4-exp', label: 'V4 Experimental', efforts: ['high'], manual: true },
+                      ],
+                    },
+                  ]
                 : [],
               presets: ALL_EXT_PRESETS,
               accounts: true,

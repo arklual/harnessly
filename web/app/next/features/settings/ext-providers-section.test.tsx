@@ -67,9 +67,10 @@ const actions = () => ({
 describe('the answer of the registry', () => {
   it('reads the providers without a key in them and names a model by its id when it has no label', () => {
     const read = registry();
+    const plain = { efforts: [], defaultEffort: '', manual: false, edited: false };
     expect(read.providers[0]?.models).toEqual([
-      { id: 'deepseek-chat', label: 'deepseek-chat' },
-      { id: 'deepseek-reasoner', label: 'Reasoner' },
+      { id: 'deepseek-chat', label: 'deepseek-chat', ...plain },
+      { id: 'deepseek-reasoner', label: 'Reasoner', ...plain },
     ]);
     expect(Object.keys(read.providers[0] ?? {})).not.toContain('key');
   });
@@ -211,7 +212,9 @@ describe('an open provider', () => {
     const found = actions();
     render(<ExtProvidersSection state={{ k: 'ready', ...registry() }} usage={{}} {...found} />);
     fireEvent.click(screen.getByRole('button', { name: /DeepSeek.*model/ }));
-    expect(screen.getByText('Reasoner')).toBeTruthy();
+    // The models are in the editor: a name of the person's in a field, the id beside it.
+    expect(screen.getByDisplayValue('Reasoner')).toBeTruthy();
+    expect(screen.getByText('deepseek-chat')).toBeTruthy();
     // A provider of a preset keeps the preset's address and API.
     expect(screen.queryByText('Address')).toBeNull();
 

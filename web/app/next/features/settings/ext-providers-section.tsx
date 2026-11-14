@@ -7,9 +7,16 @@
 import { Menu } from '@base-ui/react/menu';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import EnvEditor, { envDirty, inputsOf, rowsOf, type IEnvRow } from '@/next/features/settings/ext-env-editor';
+import ExtModelsEditor, {
+  modelRowsOf,
+  modelsDirty,
+  modelsOf,
+  type IModelRow,
+} from '@/next/features/settings/ext-models-editor';
 import {
   EXT_API,
   type IExtEnvInput,
+  type IExtModel,
   type IExtPreset,
   type IExtProvider,
   type TExtApi,
@@ -69,6 +76,8 @@ export interface IExtEdit {
   key: string;
   /** The whole list of the launch's variables; absent when they were not touched. */
   env?: readonly IExtEnvInput[];
+  /** The whole list of models; absent when they were not touched. */
+  models?: readonly IExtModel[];
 }
 
 export type TExtProvidersState =
@@ -121,7 +130,7 @@ const Logo = ({ preset, name }: { preset: string; name: string }) => {
 /** The line under a provider to connect: what it gives. */
 const offerLine = (preset: IExtPreset, launch: boolean): string => {
   if (preset.id === CUSTOM_PRESET) return t('next.extProviders.offer.custom');
-  if (launch && preset.api === EXT_API.anthropic) return t('next.extProviders.offer.chats');
+  if (launch) return t('next.extProviders.offer.chats');
   return t('next.extProviders.offer');
 };
 
@@ -377,6 +386,10 @@ const EditForm = ({
   const keyRef = useRef<HTMLInputElement>(null);
   const env = edited ?? rowsOf(provider.env);
   const envChanged = edited !== null && envDirty(edited, provider.env);
+  // The models as they are being edited; null: as the machine keeps them.
+  const [modelRows, setModelRows] = useState<IModelRow[] | null>(null);
+  const models = modelRows ?? modelRowsOf(provider.models);
+  const modelsChanged = modelRows !== null && modelsDirty(modelRows, provider.models);
   useEffect(() => {
     if (mode === EDIT_MODE.key) keyRef.current?.focus({ preventScroll: true });
   }, [mode]);
@@ -384,6 +397,7 @@ const EditForm = ({
   const moved = custom && hostOf(baseUrl) !== provider.host;
   const dirty =
     envChanged ||
+    modelsChanged ||
     name.trim() !== provider.name ||
     key.trim() !== '' ||
     (custom && (baseUrl.trim() !== provider.baseUrl || api !== provider.api));
@@ -407,10 +421,12 @@ const EditForm = ({
         key: key.trim(),
         ...(custom ? { baseUrl: baseUrl.trim(), api } : {}),
         ...(envChanged ? { env: inputsOf(env) } : {}),
+        ...(modelsChanged ? { models: modelsOf(models) } : {}),
       }),
     );
     if (refused === null) {
       setKey('');
+      setModelRows(null);
       // What was typed for a secret goes with the form: the machine has it now.
       setEdited(null);
     }
@@ -498,20 +514,7 @@ const EditForm = ({
           </div>
         </>
       )}
-      <div className="hx-extp__fld">
-        <span className="hx-extp__label">{t('next.extProviders.modelsTitle')}</span>
-        {provider.models.length === 0 ? (
-          <small className="hx-extp__hint">{t('next.extProviders.modelsEmpty')}</small>
-        ) : (
-          <ul className="hx-extp__models">
-            {provider.models.map((model) => (
-              <li key={model.id} className="hx-extp__model">
-                {model.label}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <ExtModelsEditor rows={models} readOnly={managed} disabled={busy !== null} onChange={setModelRows} />
       {launch && !managed && <EnvEditor rows={env} disabled={busy !== null} onChange={setEdited} />}
       {sure && used !== '' && (
         <small className="hx-extp__hint" data-warn>

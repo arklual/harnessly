@@ -377,6 +377,10 @@ func (s *Service) Check(ctx context.Context, id string) (Check, error) {
 	if err == nil && !slices.EqualFunc(before.Models, after.Models, Model.Equal) {
 		s.changed("updated", &before, &after)
 	}
+	if err == nil {
+		// The page shows what is kept: the provider's list with what the person did to it.
+		got.Models = after.Models
+	}
 	return got, nil
 }
 

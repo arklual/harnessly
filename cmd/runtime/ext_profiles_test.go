@@ -38,7 +38,8 @@ func TestExtProfileOfAProvider(t *testing.T) {
 	// An OpenAI-compatible provider runs through the runtime's proxy: its models by their aliases, no key of its own.
 	p.API = extproviders.APIOpenAI
 	op, ok := extProfile(p)
-	if !ok || op.Proxied != "corp" || op.KeyRef != "" || len(op.Models) != 1 || op.Models[0].ID != "corp--corp-large" || op.Env["ANTHROPIC_MODEL"] != "corp--corp-large" {
+	if !ok || op.Proxied != "corp" || op.KeyRef != "" || len(op.Models) != 1 || op.Models[0].ID != "corp--corp-large" || op.Env["ANTHROPIC_MODEL"] != "corp--corp-large" ||
+		len(op.SecretEnv) != 0 {
 		t.Fatalf("an OpenAI-compatible provider: %+v", op)
 	}
 	long := "a-provider-with-a-very-long-id-0123"

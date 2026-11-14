@@ -89,5 +89,20 @@
   "next.extProviders.env.value": "значение",
   "next.extProviders.env.secret": "Секрет: хранить в сейфе",
   "next.extProviders.env.remove": "Убрать переменную",
-  "next.extProviders.env.add": "Добавить переменную"
+  "next.extProviders.env.add": "Добавить переменную",
+  "next.extProviders.modelsHint": "Подтягиваются от провайдера сами. Добавьте модель, которой нет в списке, дайте понятное название и отметьте уровни рассуждения, которые она понимает.",
+  "next.extProviders.modelsEmptyHand": "Провайдер не отдал список моделей. Нажмите «Обновить модели» или добавьте модель сами.",
+  "next.extProviders.model.label": "Название",
+  "next.extProviders.model.id": "Идентификатор модели",
+  "next.extProviders.model.idPlaceholder": "id модели, напр. deepseek-chat",
+  "next.extProviders.model.efforts": "Уровни рассуждения",
+  "next.extProviders.model.noEfforts": "без выбора уровня",
+  "next.extProviders.model.add": "Добавить модель",
+  "next.extProviders.model.remove": "Убрать модель",
+  "next.extProviders.effort.low": "Низкое",
+  "next.extProviders.effort.medium": "Среднее",
+  "next.extProviders.effort.high": "Высокое",
+  "next.extProviders.effort.xhigh": "Очень высокое",
+  "next.extProviders.effort.max": "Максимум",
+  "next.extProviders.effort.ultra": "Ультра"
 }
