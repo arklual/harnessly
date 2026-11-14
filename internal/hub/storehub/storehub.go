@@ -380,6 +380,11 @@ func (s *Store) authorize(r *http.Request, coll string) (filestore.Access, error
 			return filestore.Access{}, err
 		}
 	}
+	if filestore.IsRecordKind(coll) && s.design != nil {
+		if err := s.recordsFilter(r.Context(), m, &acc); err != nil {
+			return filestore.Access{}, err
+		}
+	}
 	if coll == filestore.KindKits && s.kits != nil {
 		if err := s.kitsFilter(r.Context(), m, &acc); err != nil {
 			return filestore.Access{}, err
