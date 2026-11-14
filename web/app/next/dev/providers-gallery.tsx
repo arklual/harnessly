@@ -1,6 +1,6 @@
 // The extra model vendors on made-up data, for the eye and for screenshots: ?dev=providers. Never a real key: the keys
 // typed here go nowhere and only their last digits are kept. ?scene=settings|accounts|picker|chat picks the page, ?state=empty|kimi|
-// all the keys on the machine, ?check=ok|auth|network|limit what the check of a connection finds,
+// all the keys on the machine, ?scene=limits the provider cards (HRN-1385), ?check=ok|auth|network|limit what the check of a connection finds,
 // ?theme=light|dark&lang=en|ru the look. Never part of a production path.
 import '@/next/styles/tokens.css';
 import '@/next/styles/base.css';
@@ -23,6 +23,7 @@ import {
   readLimitsOf,
   type LimitsView,
 } from '@/next/features/limits/model';
+import { readAccountSpend } from '@/next/features/limits/card-model';
 import ContinueSheet from '@/next/features/chat/continue-sheet';
 import { EXT_API, type IExtPreset, type IExtProvider } from '@/next/features/settings/ext-providers-api';
 import ExtProvidersSection from '@/next/features/settings/ext-providers-section';
@@ -563,6 +564,143 @@ const AccountsScene = () => {
   );
 };
 
+/** Settings → «Провайдеры» with the provider cards (HRN-1385): ?scene=limits. Claude on two thirds of a week ahead
+ *  of its pace, Codex with a second sign-in, Kimi's balance, GLM short of its five hours, a refused key and a provider
+ *  without one. ?low=0 gives Claude plenty. */
+const nowSec = (): number => Date.now() / 1000;
+const limitsScene = (low: boolean) =>
+  readLimitsOf({
+    claude: {
+      fiveHour: { usedPct: low ? 94 : 36, resetsAt: inHours(2) },
+      sevenDay: { usedPct: low ? 81 : 29, resetsAt: inHours(98) },
+      plan: 'Max',
+      updatedAt: nowSec(),
+    },
+    codex: { fiveHour: null, sevenDay: { usedPct: 11, resetsAt: inHours(140) }, plan: 'Plus' },
+    profiles: {
+      'cx-ab12': {
+        profile: 'cx-ab12',
+        account: '',
+        fiveHour: { usedPct: 28, resetsAt: inHours(3) },
+        sevenDay: { usedPct: 36, resetsAt: inHours(98) },
+      },
+      'api:kimi/kimi-main': {
+        profile: 'api:kimi',
+        account: 'kimi-main',
+        balance: { amount: 49.58, currency: 'USD' },
+      },
+      'api:glm/glm-main': {
+        profile: 'api:glm',
+        account: 'glm-main',
+        fiveHour: { usedPct: 81, resetsAt: inHours(0.7) },
+        sevenDay: { usedPct: 41, resetsAt: inHours(72) },
+      },
+      'api:deepseek/ds': {
+        profile: 'api:deepseek',
+        account: 'ds',
+        error: 'провайдер не принял ключ',
+        rejected: true,
+      },
+    },
+  });
+
+const dayKey = (back: number): string => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
+const spendRows = (provider: string, account: string, perDay: readonly number[]) =>
+  perDay.map((usd, i) => [dayKey(6 - i), provider, 'model', 'project', 0, 0, 0, 0, usd, 1, account]);
+const SPEND = readAccountSpend(
+  {
+    runtimes: [
+      {
+        machineId: 'gallery',
+        report: {
+          timezone: 'UTC',
+          usage: [
+            ...spendRows('claude', '', [22, 31, 18, 40, 27, 36, 38]),
+            ...spendRows('codex', '', [1, 0, 0.6, 1.2, 0, 1.2, 2]),
+            ...spendRows('codex', 'Рабочий', [3, 4, 2, 5, 6, 4, 3.5]),
+            ...spendRows('claude', 'Kimi', [1.1, 1.4, 0.6, 2.2, 1.8, 1.2, 1.2]),
+            ...spendRows('claude', 'GLM', [0.4, 0.9, 0.3, 0.7, 1.1, 0.6, 0.8]),
+          ],
+        },
+      },
+    ],
+  },
+  'gallery',
+  Date.now(),
+);
+
+const extProvider = (id: string, name: string, preset: string, hasKey: boolean): IExtProvider => ({
+  ...kimiAccount(id, name, true),
+  preset,
+  group: preset,
+  hasKey,
+});
+
+const LimitsScene = ({ low }: { low: boolean }) => {
+  const portalRef = useRef<HTMLDivElement>(null);
+  const done = () => later<string | null>(null);
+  const limits = limitsScene(low);
+  return (
+    <PortalContext value={portalRef}>
+      <div className="hx-root hx-providers-set">
+        <div className="hx-set__page-in">
+          <AccountsSection
+            limits={limits}
+            spend={SPEND}
+            codexLogins={[{ name: 'Рабочий', profile: 'cx-ab12', account: 'work@example.com' }]}
+            cards={[
+              { provider: 'claude', k: 'ready', settings: settingsOf('claude', true) },
+              {
+                provider: 'codex',
+                k: 'ready',
+                settings: {
+                  ...settingsOf('codex', true),
+                  account: { signedIn: true, method: 'subscription', plan: 'Plus', who: 'Сергей' },
+                },
+              },
+            ]}
+            speech={{
+              k: 'ready',
+              keys: {
+                openai: { configured: false, tail: null },
+                yandex: { configured: true, tail: '3456' },
+                'yandex-folder': { configured: true, tail: 'b1g4' },
+              },
+              onSave: async () => null,
+              onRemove: async () => null,
+            }}
+            onOpen={() => undefined}
+          />
+          <ExtProvidersSection
+            state={{
+              k: 'ready',
+              providers: [
+                extProvider('kimi-main', 'Kimi', 'kimi', true),
+                extProvider('glm-main', 'GLM', 'glm', true),
+                extProvider('ds', 'DeepSeek', 'deepseek', true),
+                extProvider('or', 'OpenRouter', 'openrouter', false),
+              ],
+              presets: EXT_PRESETS,
+              accounts: true,
+              launch: true,
+            }}
+            limits={limits}
+            spend={SPEND}
+            usage={{}}
+            onAdd={() => later({ id: 'new' })}
+            onSave={done}
+            onRemove={done}
+            onDefault={done}
+            onCheck={() => later({ ok: true, text: '' })}
+            onRefresh={done}
+          />
+        </div>
+        <div ref={portalRef} className="hx-portal" />
+      </div>
+    </PortalContext>
+  );
+};
+
 const ProvidersGallery = () => {
   const { query } = useRouter();
   const theme = query.theme === 'dark' ? 'dark' : 'light';
@@ -573,6 +711,7 @@ const ProvidersGallery = () => {
     root.classList.toggle('dark', theme === 'dark');
     root.style.colorScheme = theme;
   }, [theme]);
+  if (query.scene === 'limits') return <LimitsScene low={query.low !== '0'} />;
   if (query.scene === 'accounts') return <AccountsScene />;
   if (query.scene === 'continue') return <ContinueScene />;
   if (query.scene === 'picker') return <PickerScene />;

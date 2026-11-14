@@ -12,7 +12,11 @@ import {
   type IExtProvider,
   type TExtApi,
 } from '@/next/features/settings/ext-providers-api';
-import LimitsLine from '@/next/features/limits/limits-line';
+import { spendKey, type AccountSpendMap } from '@/next/features/limits/card-model';
+import ProviderCard, {
+  PROVIDER_CARD_STATE,
+  type ProviderCardState,
+} from '@/next/features/limits/provider-card';
 import { API_PROFILE, profileLimitsOf, type MachineLimits } from '@/next/features/limits/model';
 import { FormError, SegControl, SetButton } from '@/next/features/settings/rows';
 import { plural, t } from '@/next/i18n';
@@ -67,6 +71,8 @@ interface IExtProvidersSectionProps {
   state: TExtProvidersState;
   /** The machine's limits: a provider whose vendor tells the balance of a key shows it in its row. */
   limits?: MachineLimits | null;
+  /** What each account spent (the machine's report), by spendKey; absent or null while unknown. */
+  spend?: AccountSpendMap | null;
   /** What each provider does now, by its id: the titles of the features given to it. null: not known yet. */
   usage: Readonly<Record<string, readonly string[]>> | null;
   /** Checks the connection and adds the provider: its id, or the words of why not. */
@@ -567,6 +573,7 @@ const EditCard = ({
 const ExtProvidersSection = ({
   state,
   limits,
+  spend,
   usage,
   onAdd,
   onSave,
@@ -627,48 +634,54 @@ const ExtProvidersSection = ({
           <div className="hx-set__empty">{t('next.extProviders.empty')}</div>
         </div>
       ) : (
-        <div className="hx-set__card">
-          {providers.map((provider) => (
-            <button
+        providers.map((provider) => {
+          const own =
+            limits && provider.preset
+              ? profileLimitsOf(limits, `${API_PROFILE}${provider.preset}`, provider.id)
+              : null;
+          const toggle = () =>
+            setOpen((now) =>
+              now?.k === 'edit' && now.id === provider.id ? null : { k: 'edit', id: provider.id },
+            );
+          let state: ProviderCardState = PROVIDER_CARD_STATE.on;
+          if (!provider.hasKey) state = PROVIDER_CARD_STATE.off;
+          else if (own?.rejected) state = PROVIDER_CARD_STATE.rejected;
+          return (
+            <ProviderCard
               key={provider.id}
-              type="button"
-              className="hx-set__row hx-extp__row"
-              data-fresh={provider.id === fresh || undefined}
-              aria-expanded={edited?.id === provider.id}
-              onClick={() =>
-                setOpen((now) =>
-                  now?.k === 'edit' && now.id === provider.id ? null : { k: 'edit', id: provider.id },
-                )
-              }
-            >
-              <span className="hx-extp__logo" aria-hidden="true">
-                {provider.name.slice(0, 1).toLocaleUpperCase()}
-              </span>
-              <span className="hx-set__row-text">
-                <span className="hx-set__row-label">
+              fresh={provider.id === fresh}
+              expanded={edited?.id === provider.id}
+              logo={<span aria-hidden="true">{provider.name.slice(0, 1).toLocaleUpperCase()}</span>}
+              name={
+                <>
                   {provider.name}
                   {provider.managed && <span className="hx-extp__tag">{t('next.extProviders.managed')}</span>}
                   {severalOf(provider) && provider.isDefault && (
                     <span className="hx-extp__tag">{t('next.extProviders.default')}</span>
                   )}
-                </span>
-                <span className="hx-set__row-hint">
-                  {provider.hasKey
-                    ? lineOf(provider, usage === null ? null : (usage[provider.id] ?? []))
-                    : t('next.extProviders.noKey')}
-                </span>
-              </span>
-              <LimitsLine
-                limits={
-                  limits && provider.preset
-                    ? profileLimitsOf(limits, `${API_PROFILE}${provider.preset}`, provider.id)
-                    : null
-                }
-              />
-              <Icon name="chevron-right" size="sm" className="hx-extp__go" />
-            </button>
-          ))}
-        </div>
+                </>
+              }
+              sub={
+                provider.hasKey
+                  ? lineOf(provider, usage === null ? null : (usage[provider.id] ?? []))
+                  : t('next.extProviders.noKey')
+              }
+              state={state}
+              accounts={[
+                {
+                  key: provider.id,
+                  name: provider.name,
+                  plan: own?.plan ?? null,
+                  limits: own,
+                  // A provider's chats run in Claude Code and are counted to its name (HRN-1352).
+                  spend: spend?.get(spendKey('claude', provider.name)) ?? null,
+                },
+              ]}
+              onOpen={toggle}
+              onAction={toggle}
+            />
+          );
+        })
       )}
       {editing.value && (
         <EditCard

@@ -518,6 +518,7 @@ describe('Composer limits chip', () => {
       updatedAt: null,
       plan: null,
       error: null,
+      rejected: false,
     },
     spend: null,
   } as const;

@@ -107,6 +107,8 @@ export interface ProviderLimits {
   plan: string | null;
   /** The last failure of the machine's own reading, shown beside the values it did not refresh. */
   error: string | null;
+  /** The vendor refused the key at that reading (HRN-1385). */
+  rejected: boolean;
 }
 
 /** How Claude Code is paid on the machine, as its own files say. */
@@ -198,6 +200,7 @@ const readProvider = (v: unknown): ProviderLimits | null => {
     updatedAt: updated === null ? null : updated * 1000,
     plan: text(p.plan),
     error: text(p.error),
+    rejected: p.rejected === true,
   };
 };
 

@@ -23,8 +23,13 @@ import {
 import GptSwitch from '@/next/features/providers/gpt-switch';
 import SpeechKeyCards, { type SpeechCards } from '@/next/features/providers/speech-cards';
 import VendorCard from '@/next/features/providers/vendor-card';
-import LimitsLine from '@/next/features/limits/limits-line';
-import type { MachineLimits } from '@/next/features/limits/model';
+import { OWN_ACCOUNT, spendKey, type AccountSpendMap } from '@/next/features/limits/card-model';
+import { profileLimitsOf, type MachineLimits } from '@/next/features/limits/model';
+import ProviderCard, {
+  PROVIDER_CARD_STATE,
+  type IProviderCardAccount,
+  type ProviderCardState,
+} from '@/next/features/limits/provider-card';
 import { optionValue } from '@/next/features/settings/options';
 import { FormError, Group, SetButton } from '@/next/features/settings/rows';
 import { t } from '@/next/i18n';
@@ -86,6 +91,10 @@ export interface IAccountsSectionProps {
   onOpen: (provider: Provider) => void;
   /** What is left of each account's subscription, as the machine says it; absent or null while it has not. */
   limits?: MachineLimits | null;
+  /** What each account spent (the machine's report); absent or null while it has not said. */
+  spend?: AccountSpendMap | null;
+  /** The other sign-ins of Codex, whose limits and spend are on Codex's card. */
+  codexLogins?: readonly ICodexLoginCard[];
 }
 
 /** «Подключение» on an agent's own page: how it is signed in and where its requests go. */
@@ -381,35 +390,79 @@ const agentStatus = (card: AccountCard): string => {
   return statusText(card.settings);
 };
 
-/** «Провайдеры», its agents: who is signed in and how; a row leads to the agent's page, where it is signed in. */
-const AccountsSection = ({ cards, speech, limits, onOpen }: IAccountsSectionProps) => (
+/** One more sign-in of Codex on the machine: its launch profile carries its limits, its name its spend. */
+export interface ICodexLoginCard {
+  name: string;
+  profile: string;
+  /** Whose plan it is signed in with; '' when it is not signed in. */
+  account: string;
+}
+
+const agentStateOf = (card: AccountCard): ProviderCardState =>
+  card.k === 'ready' && !card.settings.account.signedIn ? PROVIDER_CARD_STATE.off : PROVIDER_CARD_STATE.on;
+
+/** The accounts of an agent's card: the CLI's own sign-in, and for Codex each other sign-in that is signed in. */
+const agentAccountsOf = (
+  card: AccountCard,
+  limits: MachineLimits | null | undefined,
+  spend: AccountSpendMap | null | undefined,
+  logins: readonly ICodexLoginCard[],
+): IProviderCardAccount[] => {
+  const { provider } = card;
+  const own = card.k === 'ready' ? card.settings.account : null;
+  const main: IProviderCardAccount = {
+    key: 'main',
+    name: own?.who ?? t(`next.settings.section.${provider}`),
+    plan: own?.plan ?? limits?.[provider]?.plan ?? null,
+    limits: limits?.[provider] ?? null,
+    spend: spend?.get(spendKey(provider, OWN_ACCOUNT)) ?? null,
+  };
+  if (provider !== 'codex') return [main];
+  const others = logins
+    .filter((login) => login.account !== '')
+    .map((login): IProviderCardAccount => ({
+      key: login.profile,
+      name: login.name,
+      plan: null,
+      limits: limits ? profileLimitsOf(limits, login.profile) : null,
+      spend: spend?.get(spendKey(provider, login.name)) ?? null,
+    }));
+  return own?.signedIn === false && others.length > 0 ? others : [main, ...others];
+};
+
+/** «Провайдеры», its agents: a card each with what is left of its subscription and what it spent (HRN-1385); the card
+ *  leads to the agent's page, where it is signed in. */
+const AccountsSection = ({
+  cards,
+  speech,
+  limits,
+  spend,
+  codexLogins = [],
+  onOpen,
+}: IAccountsSectionProps) => (
   <>
-    <Group title={t('next.settings.accounts.agents')} foot={t('next.settings.accounts.agentsFoot')}>
+    <Group
+      title={t('next.settings.accounts.agents')}
+      foot={t('next.settings.accounts.agentsFoot')}
+      card="hx-pcards"
+    >
       {cards.map((card) => {
-        const offered = card.k === 'ready' && !card.settings.account.signedIn;
+        const logins = card.provider === 'codex' ? codexLogins : [];
+        // Another sign-in of Codex is signed in: the agent is connected though the CLI's own home is not.
+        const state = logins.some((login) => login.account !== '')
+          ? PROVIDER_CARD_STATE.on
+          : agentStateOf(card);
         return (
-          <button
+          <ProviderCard
             key={card.provider}
-            type="button"
-            className="hx-set__row hx-acct-row"
-            onClick={() => onOpen(card.provider)}
-          >
-            <span className="hx-acct__logo">
-              <i className="hx-agent" data-agent={card.provider} aria-hidden="true" />
-            </span>
-            <span className="hx-set__row-text">
-              <span className="hx-set__row-label">{t(`next.settings.section.${card.provider}`)}</span>
-              <span className="hx-set__row-hint">{agentStatus(card)}</span>
-            </span>
-            <LimitsLine limits={limits?.[card.provider] ?? null} />
-            {offered ? (
-              <span className="hx-set__btn" data-tone="ghost">
-                {t('next.settings.accounts.connect')}
-              </span>
-            ) : (
-              <Icon name="chevron-right" size="sm" className="hx-acct-row__go" />
-            )}
-          </button>
+            logo={<i className="hx-agent" data-agent={card.provider} aria-hidden="true" />}
+            name={t(`next.settings.section.${card.provider}`)}
+            sub={agentStatus(card)}
+            state={state}
+            accounts={agentAccountsOf(card, limits, spend, logins)}
+            onOpen={() => onOpen(card.provider)}
+            onAction={() => onOpen(card.provider)}
+          />
         );
       })}
     </Group>
