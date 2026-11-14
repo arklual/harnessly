@@ -10,7 +10,8 @@ const cut = (file: string) => {
   const source = readFileSync(resolve(process.cwd(), `../internal/design/texts/${file}`), 'utf8');
   const start = source.indexOf('  var HOST_RELOAD_WAIT');
   const end = source.indexOf('  var applied = function');
-  if (start < 0 || end < start) throw new Error(`the reload part of ${file} is not where the test looks for it`);
+  if (start < 0 || end < start)
+    throw new Error(`the reload part of ${file} is not where the test looks for it`);
   return source.slice(start, end);
 };
 
@@ -32,12 +33,9 @@ const run = (part: string, page: IPage) => {
     'sessionStorage',
     `${part}\nreturn hardReload;`,
   );
-  const hardReload = make(
-    { origin: page.origin, reload },
-    self,
-    () => 'k',
-    { setItem: () => undefined },
-  ) as () => void;
+  const hardReload = make({ origin: page.origin, reload }, self, () => 'k', {
+    setItem: () => undefined,
+  }) as () => void;
   return { hardReload, reload, posted };
 };
 
