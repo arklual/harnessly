@@ -90,6 +90,7 @@ import '@/next/styles/ext-providers.css';
 import '@/next/styles/settings-changes.css';
 import '@/next/styles/keys.css';
 import '@/next/styles/providers.css';
+import '@/next/styles/provider-card.css';
 import '@/next/styles/notify-bots.css';
 import '@/next/styles/asks.css';
 import '@/next/styles/safe.css';

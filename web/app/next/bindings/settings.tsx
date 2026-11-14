@@ -172,9 +172,7 @@ const SettingsScreen = ({ machine, section, connect, name, onOpenDrawer }: ISett
       onPick={(next) => goTo({ kind: ROUTE.settings, section: next })}
       onBack={() => goTo({ kind: ROUTE.settings, section: null })}
       onOpenDrawer={onOpenDrawer}
-      island={
-        <SettingsAgent machine={machine} changes={changes} />
-      }
+      island={<SettingsAgent machine={machine} changes={changes} />}
     >
       {body}
     </SettingsShell>
