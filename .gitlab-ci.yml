@@ -119,13 +119,13 @@ include:
       runtime_dockerfile: Dockerfile
       context_path: .
 
-  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/semantic-release@1.0.0-rc.47'
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/semantic-release@1.0.0-rc.48'
     inputs:
       job_prefix: harnessly-hub-semantic-release
       ignore_non_conventional_commits: true
       stage: release
       runner_tags: [ticksly-general-k8s]
-      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.47
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.48
       image_repository: registry.ticksly.ru/harnessly/harnessly/hub
       runtime_paths_regex: '^(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum|Dockerfile|[.]gitlab-ci[.]yml)'
       release_resource_group: harnessly-hub-semantic-release
