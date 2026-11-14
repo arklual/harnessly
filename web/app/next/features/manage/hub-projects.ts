@@ -17,6 +17,7 @@ export interface IHubProject {
 }
 
 const EVERY_MS = 60_000;
+const NONE: readonly IHubProject[] = [];
 
 /** The registry's projects, or [] while the switch is off, the hub has not answered or answers no. */
 export const useHubProjects = (): readonly IHubProject[] => {
@@ -24,10 +25,7 @@ export const useHubProjects = (): readonly IHubProject[] => {
   const on = useHubSwitches()?.projects === true;
   const [rows, setRows] = useState<readonly IHubProject[]>([]);
   useEffect(() => {
-    if (!hubUrl || !on) {
-      setRows([]);
-      return undefined;
-    }
+    if (!hubUrl || !on) return undefined;
     let cancelled = false;
     const load = () => {
       fetch(`${hubUrl}/api/me/projects`, { credentials: 'include' })
@@ -46,7 +44,8 @@ export const useHubProjects = (): readonly IHubProject[] => {
       clearInterval(timer);
     };
   }, [hubUrl, on]);
-  return rows;
+  // Off, the rows kept from before are not shown: no setState in the effect for it (react-hooks/set-state-in-effect).
+  return hubUrl && on ? rows : NONE;
 };
 
 /** The sidebar's projects with the registry's added: a project of a sleeping machine, named with the hub's label. The
