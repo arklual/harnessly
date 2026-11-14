@@ -571,6 +571,7 @@
     0 4px 12px rgba(12, 14, 34, 0.08);
   opacity: 1;
   transform-origin: 70% 0;
+  transition: height 420ms var(--site-ease);
   animation: hx-float-in 420ms var(--site-ease) backwards;
 }
 .hx-site[data-mode='float'] .hx-site__chat-head {
@@ -655,7 +656,7 @@
     width: auto;
     top: auto;
     bottom: 8px;
-    height: 60%;
+    height: min(60%, var(--fh));
   }
   .hx-site[data-mode='float'] .hx-island {
     left: 16px;
