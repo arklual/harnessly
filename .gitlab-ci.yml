@@ -132,7 +132,7 @@ include:
       # HRN-1372: a direct push to main has no merge request; its own push pipeline built the candidate.
       allow_default_branch_push: true
 
-  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/artifact-promotion@1.0.0-rc.37.4'
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/artifact-promotion@1.0.0-rc.47'
     inputs:
       job_prefix: harnessly-hub-artifact-promotion
       # The promotion recomputes the release plan over the same commits as semantic-release: the same exception for
