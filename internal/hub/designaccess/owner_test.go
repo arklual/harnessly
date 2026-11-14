@@ -82,3 +82,32 @@ func TestRecordsCheckNamesWhatNoRecordDescribed(t *testing.T) {
 		t.Fatalf("after the records: %+v %v", rep, err)
 	}
 }
+
+// HRN-1419: with the owner machine off, a machine of an editor takes the working copy; a viewer cannot.
+func TestTakeWorkMovesTheWorkingCopy(t *testing.T) {
+	ctx := context.Background()
+	r := newSpaceRig(t, true)
+	if done, err := r.svc.registerCreated(ctx, r.owner, "deck-one", r.ownerU.Email); err != nil || !done {
+		t.Fatal(done, err)
+	}
+	if err := r.svc.TakeWork(ctx, r.ownerU, r.owner, "deck-one"); err == nil {
+		t.Fatal("the switch is off and the working copy moved")
+	}
+	r.svc.ownerOn = func(context.Context, string, string) bool { return true }
+	if err := r.svc.TakeWork(ctx, r.ownerU, r.owner, "ghost"); err == nil {
+		t.Fatal("a project nobody recorded was taken")
+	}
+	if err := r.svc.TakeWork(ctx, r.ownerU, r.owner, "deck-one"); err != nil {
+		t.Fatal(err)
+	}
+	mr, err := func() (metaRow, error) {
+		tx, err := r.svc.read(ctx, r.owner)
+		if err != nil {
+			return metaRow{}, err
+		}
+		return tx.metaOf("deck-one")
+	}()
+	if err != nil || mr.WorkMachine != r.owner.ID {
+		t.Fatalf("work machine %q %v", mr.WorkMachine, err)
+	}
+}

@@ -416,6 +416,22 @@ func (s *Service) ServeMachine(w http.ResponseWriter, r *http.Request, u store.U
 		s.libraryChanges(w, r, u, m)
 		return true
 	}
+	if rest == takeWorkPath {
+		if r.Method != http.MethodPost {
+			return false
+		}
+		body, err := readBody(r)
+		if err == nil {
+			project, _ := body["project"].(string)
+			err = s.TakeWork(r.Context(), u, m, project)
+		}
+		if err != nil {
+			s.writeError(w, err)
+			return true
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "workMachine": m.ID})
+		return true
+	}
 	if rest == recordsCheckPath {
 		if r.Method != http.MethodGet {
 			return false

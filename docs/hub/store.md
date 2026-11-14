@@ -236,3 +236,11 @@ It does so with a hub and without one, whatever the switch `hub-design-owner` sa
 the hub's library reads the rows the records fill. After the first push the runtime checks that the store has as many
 as the machine and logs the answer (`design records: …`). `GET /api/platform/design/records-check` on the runtime gives the same check
 at any time: `{OK, Counts, Missing, Extra}`, where `OK` means nothing the machine has is missing in the store.
+
+### Editing with the owner machine off (HRN-1419)
+
+`POST /api/platform/design/store-work-machine` `{"project": "<id>"}`, through a live machine of the person, with the switch
+`hub-design-owner` on: the hub records that machine as the project's working-copy machine (`workMachine` in the store
+library). The files are already in the hub's `design` collection, and the machine's library folder sync unfolds them onto its disk;
+the person edits there and every save goes back to the store. Only a person with the edit role (or above) can move the working copy;
+a viewer, an unrecorded project or a hub with the switch off gets an error and nothing changes.

@@ -180,3 +180,41 @@ func (s *Service) RecordsCheck(ctx context.Context, u store.User, m store.Machin
 	rep.OK = len(rep.Missing) == 0
 	return rep, nil
 }
+
+const takeWorkPath = "/design/store-work-machine"
+
+// TakeWork makes the machine the request came through the one that holds a project's working copy (HRN-1419): the owner
+// machine is off, the person opens the project to edit it on a live machine of theirs, and the hub records that machine
+// as the working-copy machine. The files unfold from the store onto it by the library's own folder sync, which every
+// machine of a hub runs; the machine's `design` collection is the project, the folder only a copy. Only a person who may
+// edit the project can move it, and only with the switch hub-design-owner on.
+func (s *Service) TakeWork(ctx context.Context, u store.User, m store.Machine, project string) error {
+	if !s.OwnerOn(ctx, m) {
+		return fail("store_off", "Хаб пока не хранит рабочую копию дизайнов")
+	}
+	if !projectIDRe.MatchString(project) {
+		return fail("bad_project", "Неверный проект")
+	}
+	t, err := s.read(ctx, m)
+	if err != nil {
+		return err
+	}
+	rows, err := t.projects()
+	if err != nil {
+		return err
+	}
+	for _, p := range rows {
+		if p.ID != project {
+			continue
+		}
+		f, err := t.fold(p, normEmail(u.Email))
+		if err != nil {
+			return err
+		}
+		if rankOf[f.Role] < rankOf[roleEdit] || f.Role == "" {
+			return fail("forbidden", "Править этот проект нельзя")
+		}
+		return s.SetWorkMachine(ctx, m, project, m.ID)
+	}
+	return fail("not_found", "Проекта нет")
+}
