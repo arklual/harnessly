@@ -48,7 +48,7 @@ import { DOCS_APP, docsReaderPath } from '@/platform/router';
 import { t } from '@/next/i18n';
 import { useAppsDebug } from '@/next/features/app-views/debug-mode';
 
-interface IAppMainPageProps {
+export interface IAppMainPageProps {
   /** The machine of the screen; the chat's own machine wins when the address names a chat. */
   machine: MachineId;
   id: string;

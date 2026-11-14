@@ -58,7 +58,7 @@ const useClock = () => {
   return now;
 };
 
-interface ISettingsScreenProps {
+export interface ISettingsScreenProps {
   /** The machine whose files and apps the pages are about: the one the person has open. */
   machine: MachineId;
   /** The section in the address; null: the list (a wide window shows the first section beside it). */

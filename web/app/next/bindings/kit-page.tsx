@@ -39,7 +39,7 @@ type TKitRoute = Extract<TRoute, { kind: typeof ROUTE.kit }>;
 /** The design page's slot: the kit and a design show the same library server, so they never fight over it. */
 const PAGE_SLOT = LIBRARY_PAGE_SLOT;
 
-interface IKitPageProps {
+export interface IKitPageProps {
   machine: MachineId;
   route: TKitRoute;
   onOpenDrawer: () => void;

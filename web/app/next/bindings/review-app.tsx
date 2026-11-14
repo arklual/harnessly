@@ -102,7 +102,7 @@ const Home = ({ machine, onOpenDrawer }: { machine: MachineId; onOpenDrawer: () 
 
 // ── the page ──
 
-interface IReviewAppPageProps {
+export interface IReviewAppPageProps {
   machine: MachineId;
   url: string | null;
   chat: string | null;
