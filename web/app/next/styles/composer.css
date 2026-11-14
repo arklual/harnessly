@@ -2706,43 +2706,39 @@ span.hx-takes__act {
    its size; the pill's words fade out at once, the field fades in a moment later. */
 .hx-fold {
   position: relative;
-  align-self: center;
-  width: min(440px, 100%);
-  height: 44px;
-  box-sizing: border-box;
-  border: 1px solid var(--hx-border-strong);
-  border-radius: 22px;
-  background: var(--hx-bg-raised);
-  box-shadow: var(--hx-shadow-overlay);
-  overflow: hidden;
-  transition:
-    width 320ms var(--hx-ease-out),
-    height 320ms var(--hx-ease-out),
-    border-color 200ms var(--hx-ease-out),
-    background 200ms var(--hx-ease-out),
-    box-shadow 200ms var(--hx-ease-out);
-}
-/* Open, the field is its own box: the pill's frame lets go of it. */
-.hx-fold[data-open='true'] {
   width: 100%;
+  height: 44px;
+}
+/* Open, the box is the field's own height at once: only the pill and the field move, by transform and opacity. */
+.hx-fold[data-open='true'] {
   height: var(--hx-fold-h, 132px);
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-  overflow: visible;
 }
 .hx-fold__pill {
   position: absolute;
-  inset: 0;
+  bottom: 0;
+  left: 50%;
+  z-index: 1;
+  width: min(440px, 100%);
+  height: 44px;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 4px;
   padding: 0 6px 0 18px;
+  border: 1px solid var(--hx-border-strong);
+  border-radius: 22px;
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
   cursor: text;
-  transition: opacity 160ms var(--hx-ease-out);
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
+  transition:
+    opacity 160ms var(--hx-ease-out),
+    transform 320ms var(--hx-ease-out);
 }
 .hx-fold[data-open='true'] .hx-fold__pill {
   opacity: 0;
+  transform: translateX(-50%) scale(1.08);
   pointer-events: none;
 }
 .hx-fold__pill:focus-visible {
@@ -2840,16 +2836,23 @@ span.hx-takes__act {
   left: 0;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 160ms var(--hx-ease-out);
+  transform: scale(0.96);
+  transform-origin: 50% 100%;
+  transition:
+    opacity 160ms var(--hx-ease-out),
+    transform 160ms var(--hx-ease-out);
 }
 .hx-fold[data-open='true'] .hx-fold__full {
   opacity: 1;
   pointer-events: auto;
-  transition: opacity 200ms var(--hx-ease-out) 120ms;
+  transform: none;
+  transition:
+    opacity 200ms var(--hx-ease-out) 80ms,
+    transform 320ms var(--hx-ease-out);
 }
 /* A phone's pill is as wide as the screen. */
 @media (max-width: 600px) {
-  .hx-fold {
+  .hx-fold__pill {
     width: 100%;
   }
 }
