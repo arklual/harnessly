@@ -2,7 +2,10 @@
 // «Skills and MCP». They read the CLIs' files through the runtime and write one change at a time; a row shows the old
 // value until the machine has taken the new one.
 import { useMachineLimits } from '@/next/bindings/use-limits';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useAccountSpend } from '@/next/bindings/use-account-spend';
+import { loadCodexLogins } from '@/next/features/settings/codex-logins-api';
+import { isRefused } from '@/next/features/settings/platform-answer';
 import {
   useAgentSettings,
   useCatalog,
@@ -22,6 +25,7 @@ import AccountsSection, {
   VendorKeys,
   gptOf,
   type AccountCard,
+  type ICodexLoginCard,
   type VendorCards,
 } from '@/next/features/settings/accounts-section';
 import AgentSection from '@/next/features/settings/agent-section';
@@ -212,13 +216,32 @@ const speechOf = ({ state, onSave, onRemove, retry }: ReturnType<typeof useSpeec
   return { k: 'loading' };
 };
 
+/** The other sign-ins of Codex, read once for the cards: their limits and spend go on Codex's card. */
+const useCodexLoginCards = (machine: MachineId): readonly ICodexLoginCard[] => {
+  const [logins, setLogins] = useState<readonly ICodexLoginCard[]>([]);
+  useEffect(() => {
+    let live = true;
+    void loadCodexLogins(machine).then((answer) => {
+      if (live && 'ok' in answer && !isRefused(answer.value)) setLogins(answer.value.logins);
+    });
+    return () => {
+      live = false;
+    };
+  }, [machine]);
+  return logins;
+};
+
 export const AccountsPage = ({ machine, pages, onOpen }: IAccountsPageProps) => {
   const limits = useMachineLimits(machine);
+  const spend = useAccountSpend(machine);
+  const codexLogins = useCodexLoginCards(machine);
   const speech = speechOf(useSpeechKeys(machine));
   return (
     <AccountsSection
       cards={PROVIDER_LIST.map((provider) => cardOf(provider, pages[provider].state))}
       limits={limits}
+      spend={spend}
+      codexLogins={codexLogins}
       speech={speech}
       onOpen={onOpen}
     />

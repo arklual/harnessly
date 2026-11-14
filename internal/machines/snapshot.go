@@ -59,6 +59,8 @@ type ProfileLimits struct {
 	Estimate bool `json:"estimate,omitempty"`
 	// Unofficial: the vendor's internal request, not one it documents.
 	Unofficial bool `json:"unofficial,omitempty"`
+	// Rejected: the vendor refused the account's key at the last reading (HRN-1385); the page offers to replace it.
+	Rejected bool `json:"rejected,omitempty"`
 }
 
 // Balance is money left on an account.
@@ -220,6 +222,7 @@ func BuildProfileLimits(raw any, now float64) *ProfileLimits {
 	}
 	if msg, ok := getOr(getOr(raw, "error"), "message").(string); ok {
 		out.Error = &msg
+		out.Rejected = getOr(getOr(raw, "error"), "rejected") == true
 	}
 	out.Estimate = getOr(raw, "estimate") == true
 	out.Unofficial = getOr(raw, "unofficial") == true
