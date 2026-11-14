@@ -411,8 +411,21 @@
       });
     }, Promise.resolve());
   }
+  // A board in a slot by path is a sandbox with an opaque origin, and its own reload is a cross-site navigation: a proxy in
+  // front of the platform (Teleport) does not let it through and answers with its sign-in page, which may not be framed,
+  // and Chrome draws a broken frame instead of the board (HRN-1395). The framing page reloads the frame itself, from its
+  // own origin; until then the board stays as it was. Only when no host answers does the board reload on its own.
+  var HOST_RELOAD_WAIT = 1500;
+  var reloading = false;
   function hardReload() {
     try { sessionStorage.setItem(scrollKey(), String(window.scrollY)); } catch (e) {}
+    if (reloading) return;
+    reloading = true;
+    if (location.origin === 'null' && window.parent !== window) {
+      try { window.parent.postMessage({ type: 'tk:reload' }, '*'); } catch (e) {}
+      setTimeout(function () { location.reload(); }, HOST_RELOAD_WAIT);
+      return;
+    }
     location.reload();
   }
   var applied = function () {};
