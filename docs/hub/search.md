@@ -19,11 +19,11 @@ private machine is not found by those who cannot open it. Apps are open to the m
 
 ## Index
 
-`internal/searchindex` is one package with a storage interface. The hub keeps the table `search_docs` (migration 0069)
+`internal/searchindex` is one package with a storage interface. The hub keeps the table `search_docs` (migration 0070)
 in its own database (Postgres: `pg_trgm` and trigram indexes are made at start when the role may; SQLite: `LIKE`),
 the runtime keeps a file next to its data. The match is on normalized text (lowercase, ё=е, only letters and digits); all
 words of the question must be found, a title match ranks first, newer wins. 10 000 documents answer in well under 400 ms
-(`TestSearch10kUnder400ms`).
+(`TestTenThousandUnder400ms`).
 
 It is updated when the store is written, not when someone searches: `filestore.Server.ObserveRooms` hears every commit,
 `internal/hub/searchsync` marks the project (or the team file of the apps), and two seconds later reads it once with the
