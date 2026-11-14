@@ -78,6 +78,7 @@ import {
   type TSidebarView,
 } from '@/next/features/sidebar/types';
 import { withDelegationWait } from '@/next/features/sidebar/status';
+import { countRender } from '@/next/core/perf-journal';
 
 /** The delegated chats stay folded under their parent; they open by themselves only while one of them waits for the
  *  person (a question, a permission, a plan), unless the person folded them. */
@@ -559,6 +560,7 @@ const Sidebar = ({
   designs = null,
   ref,
 }: ISidebarProps) => {
+  countRender('sidebar');
   // A chat free itself while its delegated chats work shows that it waits for them.
   const chats = useMemo(() => (chatsIn === null ? null : withDelegationWait(chatsIn)), [chatsIn]);
   const railKey = useKeyHint('global.rail');

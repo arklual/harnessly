@@ -69,6 +69,7 @@ import {
 } from '@/next/features/chat/feed-place';
 import '@/next/styles/ui.css';
 import '@/next/styles/chat.css';
+import { countRender } from '@/next/core/perf-journal';
 
 /** Within this many px of the bottom the person reads the bottom. */
 const BOTTOM_SLACK_PX = 32;
@@ -319,6 +320,7 @@ const freshClients = (items: FeedItem[] | null, seen: { current: Set<string> | n
 };
 
 const Feed = (props: IFeedProps) => {
+  countRender('feed');
   const {
     items,
     failed = false,

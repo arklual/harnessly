@@ -116,6 +116,7 @@ import { toast } from '@/next/ui/toast';
 import { useEnterSends } from '@/next/stores/me';
 import { takeBackMessage } from '@/next/bindings/take-back';
 import { useDelayed } from '@/next/ui/skeleton';
+import { countRender } from '@/next/core/perf-journal';
 
 const rowOf = (m: MessageView): QueueRow => ({
   clientId: m.clientId,
@@ -178,6 +179,7 @@ const DockField = ({ draftKey, ...props }: Omit<IComposerProps, 'value'> & { dra
 };
 
 const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProps) => {
+  countRender('dock');
   const enterSends = useEnterSends();
   const record = useConversation(conv);
   const machineView = useMachine(machine);
@@ -187,7 +189,16 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
   const pending = usePendingMessages(conv);
   const fed = useFedClients(conv);
   // HRN-1402: the dock does not re-render on a key; the text is the field's (DockField) and read() at the send.
-  const { empty: fieldEmpty, slash: slashed, files, refs, notes, setText: onChange, read, field } = useDraftParts(conv);
+  const {
+    empty: fieldEmpty,
+    slash: slashed,
+    files,
+    refs,
+    notes,
+    setText: onChange,
+    read,
+    field,
+  } = useDraftParts(conv);
   const uploads = useUploads(machine, conv, files);
   const stash = useFieldStash(conv);
   const quotes = useQuotes(conv);

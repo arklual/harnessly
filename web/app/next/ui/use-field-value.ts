@@ -8,7 +8,10 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 
 export const useFieldValue = (fieldRef: RefObject<HTMLTextAreaElement | null>, value: string) => {
-  const shown = useRef<{ field: HTMLTextAreaElement | null; value: string | null }>({ field: null, value: null });
+  const shown = useRef<{ field: HTMLTextAreaElement | null; value: string | null }>({
+    field: null,
+    value: null,
+  });
   // Before the field is measured. Only a new text (or a new field) is written: a render that still carries the text
   // from before the last key (the lent field renders twice on a key) must not put it back over what was typed.
   useLayoutEffect(() => {

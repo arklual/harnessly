@@ -169,6 +169,7 @@ import { UI_REQUEST, useUiRequest } from '@/next/stores/ui-requests';
 import { ToastHost, toast } from '@/next/ui/toast';
 import { useDeadline } from '@/next/ui/use-deadline';
 import { FLY_FIELD, flyComposer } from '@/next/ui/fly-composer';
+import { countRender } from '@/next/core/perf-journal';
 
 const CHAT_LEAVE_MS = 180;
 const NO_CHATS: readonly ISidebarChat[] = [];
@@ -322,6 +323,7 @@ const BootNotice = ({ kind }: { kind: 'failed' | 'no-v2' }) => (
 );
 
 const Shell = ({ owner }: IShellProps) => {
+  countRender('shell');
   const model = useShellModel();
   const boot = useBoot();
   const route = useRoute();

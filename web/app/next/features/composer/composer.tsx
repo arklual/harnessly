@@ -61,6 +61,7 @@ import { commandsOfChord, isDefault } from '@/next/features/keys/keymap';
 import { keyOverrides, useKeys } from '@/next/features/keys/use-keys';
 import '@/next/styles/ui.css';
 import '@/next/styles/composer.css';
+import { countRender } from '@/next/core/perf-journal';
 
 export type TSendMode = 'queue' | 'now';
 
@@ -202,6 +203,7 @@ export { RecordingTime, RecordingWave };
 const LIFT_MS = 200;
 const LIFT_PX = 10;
 const Composer = (props: IComposerProps) => {
+  countRender('field');
   const { value, onChange, onSubmit, mode, picker, attachments, recording, maxText } = props;
   const rootRef = useRef<HTMLDivElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
