@@ -655,6 +655,7 @@
   "next.term.label": "Agent terminal",
   "next.term.title": "Terminal",
   "next.term.grip": "Drag to change the height",
+  "next.term.down": "Down",
   "next.term.fold": "Fold the terminal",
   "next.term.foldShort": "Fold",
   "next.pane.tabs": "Pane tabs",
