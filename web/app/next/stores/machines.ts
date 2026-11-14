@@ -51,7 +51,9 @@ const FEATURES_KEY = 'hx-machine-features';
 const readKept = (): Record<string, unknown> => {
   try {
     const all: unknown = JSON.parse(localStorage.getItem(FEATURES_KEY) ?? '{}');
-    return typeof all === 'object' && all !== null && !Array.isArray(all) ? (all as Record<string, unknown>) : {};
+    return typeof all === 'object' && all !== null && !Array.isArray(all)
+      ? (all as Record<string, unknown>)
+      : {};
   } catch {
     return {};
   }
@@ -72,7 +74,8 @@ export function keepFeatures(m: MachineId, features: readonly Feature[]): void {
   try {
     const all = readKept();
     const was = all[m];
-    if (Array.isArray(was) && was.length === features.length && was.every((f, i) => f === features[i])) return;
+    if (Array.isArray(was) && was.length === features.length && was.every((f, i) => f === features[i]))
+      return;
     localStorage.setItem(FEATURES_KEY, JSON.stringify({ ...all, [m]: features }));
   } catch {
     // Blocked or full storage: the page waits for the welcome as before.
