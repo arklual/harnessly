@@ -463,6 +463,8 @@
   "next.download.allScenesPdf": "All scenes — PDF",
   "next.download.videoMp4": "Video — MP4",
   "next.download.bundle": "Whole project — ZIP",
+  "next.site.linkMissing": "There is no page «{page}» in this design",
+  "next.site.linkNotShared": "This page is not part of what was shared with you",
   "next.site.linkCopied": "Link copied",
   "next.site.copyFailed": "Could not copy the link",
   "next.site.openFailed": "Could not open the mockup",

@@ -65,10 +65,12 @@ export type TRoute =
   | { kind: typeof ROUTE.videoNew }
   /** A design of the library opened: `/designly/:id`, `?chat=` the chat it was opened from (its column shows it),
       `?m=` the machine it lives on (a reload opens it there, not on whichever machine is active),
-      `?edit=1` the editing mode (without it the design is looked at). */
+      `?edit=1` the editing mode (without it the design is looked at), `?page=` the page on screen (its board's path in
+      the project, HRN-1378). */
   | {
       kind: typeof ROUTE.site;
       id: string;
+      page?: string;
       chat?: string;
       machine?: string;
       access?: TAccessFocus;
@@ -243,9 +245,11 @@ export const parseRoute = (path: string): TRoute => {
     const chat = queryParam(path, 'chat');
     const machine = queryParam(path, 'm');
     const focus = ACCESS_FOCUS.find((x) => x === queryParam(path, 'access'));
+    const page = queryParam(path, 'page');
     return {
       kind: ROUTE.site,
       id: site[1],
+      ...(page ? { page } : {}),
       ...(chat ? { chat } : {}),
       ...(machine ? { machine } : {}),
       ...(focus ? { access: focus } : {}),
@@ -278,6 +282,7 @@ export const routePath = (route: TRoute): string => {
       if (route.machine) query.set('m', route.machine);
       if (route.access) query.set('access', route.access);
       if (route.edit) query.set('edit', '1');
+      if (route.page) query.set('page', route.page);
       return query.size > 0 ? `/designly/${route.id}?${query}` : `/designly/${route.id}`;
     }
     case ROUTE.kit: {

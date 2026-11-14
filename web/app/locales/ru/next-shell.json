@@ -503,6 +503,8 @@
   "next.download.allScenesPdf": "Все сцены — PDF",
   "next.download.videoMp4": "Видео — MP4",
   "next.download.bundle": "Весь проект — ZIP",
+  "next.site.linkMissing": "В макете нет страницы «{page}»",
+  "next.site.linkNotShared": "Эта страница не входит в то, чем с вами поделились",
   "next.site.linkCopied": "Ссылка скопирована",
   "next.site.copyFailed": "Не удалось скопировать ссылку",
   "next.site.openFailed": "Не удалось открыть макет",
