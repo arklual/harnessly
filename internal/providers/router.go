@@ -602,6 +602,7 @@ func stream(w http.ResponseWriter, res *http.Response) {
 			w.Header().Set(h, v)
 		}
 	}
+	noRetry(w, res.StatusCode)
 	w.WriteHeader(res.StatusCode)
 	if !strings.Contains(res.Header.Get("Content-Type"), "event-stream") {
 		_, _ = io.Copy(w, res.Body)
