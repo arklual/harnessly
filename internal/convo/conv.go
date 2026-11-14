@@ -344,9 +344,20 @@ func newConv(d *Deps, rec wire.Conversation) *conv {
 	c.summary = rec.Recap
 	c.box = outbox.New(rec.ID, d.Limits, d.Log)
 	c.box.Transcript = func(offset int64, at wire.Ms, text string) (string, bool) { return c.fd.FindUserText(offset, at, text) }
+	c.box.TranscriptRead = c.transcriptRead
 	c.box.HookConfirms = outbox.ConfirmsByHook(rec.Provider)
 	c.openFeed()
 	return c
+}
+
+// transcriptRead: the conversation's transcript is found and its feed has read the file to its end — a user entry the
+// agent wrote for a typed message would be in it (HRN-1383: a new chat's file is found after the hook).
+func (c *conv) transcriptRead() bool {
+	if c.fd == nil || c.rec.TranscriptPath == "" {
+		return false
+	}
+	st, ok := stampFile(c.rec.TranscriptPath)
+	return ok && st.Size <= c.fd.Size()
 }
 
 func (c *conv) openFeed() {
