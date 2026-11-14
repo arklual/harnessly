@@ -9,6 +9,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/apptoken"
 	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/hub/analytics"
+	"github.com/ly-solutions/harnessly/internal/hub/searchsync"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -116,6 +117,8 @@ type Options struct {
 
 // Hub is the assembled hub.
 type Hub struct {
+	// search keeps the hub's search index up to date from the store's writes (HRN-1420); nil without a store.
+	search  *searchsync.Sync
 	Handler http.Handler
 	// Internal serves what the hub's replicas say to one another (HUB_REPLICAS); nil without them. It gets a listener
 	// of its own (HUB_REPLICA_LISTEN) and is never mounted on Handler.
@@ -520,15 +523,18 @@ func New(o Options) (*Hub, error) {
 			h.Migration.UseSidebars(h.db, func() int64 { return now().UnixMilli() })
 		}
 		// HRN-881: guest links read their projects from the store, put into folders of the hub; no machine takes part.
+		var designV designaccess.Viewer
 		if DesignView != nil {
 			if v := DesignView(h.Store, h.db, cfg.DesignDerived, cfg.DataDir, o.Workspace, log); v != nil {
 				h.Design.UseView(v)
+				designV = v
 			}
 		}
 		// HRN-898: an app's guest link opens from the store, with the machine that made it off.
 		if AppsView != nil && appsView == nil {
 			appsView = AppsView(h.Store, cfg.DataDir, log)
 		}
+		h.newSearch(designV, appsView)
 	}
 
 	var page http.Handler
@@ -820,6 +826,9 @@ func (h *Hub) Run(ctx context.Context) {
 	}
 	safego.Go("live analytics", func() { h.Analytics.RunLive(ctx, h.OrgEvents.Active) })
 	safego.Go("design", func() { h.Design.Run(ctx) })
+	if h.search != nil {
+		safego.Go("search index", func() { h.runSearch(ctx) })
+	}
 	// messages written to a machine that was off, handed over once it is back
 	safego.Go("outbox", func() { h.lead.Lead(ctx, "outbox", h.Proxy.RunOutbox) })
 	// new chats started while no machine answered, made once their machine is back
