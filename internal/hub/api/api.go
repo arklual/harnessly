@@ -456,6 +456,7 @@ func New(o Options) (*Hub, error) {
 		h.Analytics.UseLeader(h.lead.Held)
 	}
 	h.Analytics.UseFeatures(h.Features)
+	h.Analytics.UseSwitches(h.Switches)
 	h.Relay = relay.New(relay.Deps{Auth: h.Auth, DB: db, Machines: h.Machines, Reg: h.Registry, Log: log, Now: o.Now, Timeout: o.AgentTimeout})
 	// The person's notices from the hub's database (HRN-1421), before the design access: behind the switch hub-notices.
 	h.Notices = noticehub.New(db, func(r *http.Request, email, machineID string) bool {

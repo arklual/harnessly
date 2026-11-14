@@ -77,6 +77,8 @@ var SpaceCascade = []SpaceCascadeStep{
 	// Spend and what the agents did.
 	{"agent_session_mrs", `EXISTS (SELECT 1 FROM agent_sessions a WHERE a.org_key = agent_session_mrs.org_key AND a.provider = agent_session_mrs.provider
 		AND a.session_key = agent_session_mrs.session_key AND a.space_id = :id)`},
+	{"session_facts", `EXISTS (SELECT 1 FROM agent_sessions a WHERE a.org_key = session_facts.org_key AND a.provider = session_facts.provider
+		AND a.session_key = session_facts.session_key AND a.space_id = :id)`},
 	{"agent_sessions", bySpace},
 	{"tool_usage_day", bySpace},
 	{"usage_rollup_hour", bySpace},

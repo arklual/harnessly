@@ -6777,6 +6777,45 @@
         }
       ]
     },
+    "session_facts": {
+      "columns": [
+        {
+          "name": "org_key",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "provider",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "session_key",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "project",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "task_keys",
+          "type": "TEXT",
+          "notNull": true
+        },
+        {
+          "name": "updated_at",
+          "type": "BIGINT",
+          "notNull": true
+        }
+      ],
+      "primaryKey": [
+        "org_key",
+        "provider",
+        "session_key"
+      ]
+    },
     "sessions": {
       "columns": [
         {
