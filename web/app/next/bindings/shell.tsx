@@ -621,14 +621,12 @@ const Shell = ({ owner }: IShellProps) => {
   const asked = useRoute();
   // A chat that edits a design is that design with its chat (chat-place.ts): shown so from the first frame, so no plain
   // chat with the sidebar flashes, and the address follows.
-  const askedPath = routePath(asked);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- the address is what moves it, not the parsed object
-  const route = useMemo(() => designPlaceOf(asked), [askedPath]);
+  // useRoute keeps the object while the address is the same: the address is what moves these.
+  const route = useMemo(() => designPlaceOf(asked), [asked]);
   useEffect(() => {
     clearPlain(asked.kind === ROUTE.chat ? asked.id : null);
     if (route !== asked) goTo(route, { replace: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [askedPath]);
+  }, [asked, route]);
   const me = useMe();
   // The colour of what pops up, the person's setting: until it comes, the default.
   useNoticeColor(me.k === 'ready' ? me.me.settings.noticeColor : DEFAULT_SETTINGS.noticeColor);
@@ -1104,6 +1102,12 @@ const Shell = ({ owner }: IShellProps) => {
     () => (newChatName === null ? null : { name: newChatName, onClear: () => newChatProjectStore.set(null) }),
     [newChatName],
   );
+  // The sidebar's actions read the chats when they run, not when they were made (HRN-1449): a frame of any chat made a
+  // new list, the actions anew, and every row of the sidebar drew again.
+  const chatsNow = useRef(model.chats);
+  useLayoutEffect(() => {
+    chatsNow.current = model.chats;
+  });
   const chatActions = {
     ...model.actions,
     onOpenInNewTab: tabs.enabled ? (id: string) => openInNewTab({ kind: ROUTE.chat, id }, true) : undefined,
@@ -1112,7 +1116,7 @@ const Shell = ({ owner }: IShellProps) => {
     onAttachChat:
       currentId !== null && isConvId(currentId)
         ? (id: string) => {
-            const chat = model.chats?.find((item) => item.id === id);
+            const chat = chatsNow.current?.find((item) => item.id === id);
             if (chat && id !== currentId)
               addDraftRef(currentId, chatRef(chat.id as ConvId, chat.title), REFS_MAX);
           }

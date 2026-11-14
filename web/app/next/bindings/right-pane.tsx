@@ -1231,7 +1231,7 @@ export const useRightPane = (
       });
     };
     const later = () => {
-      timer ??= setTimeout(prune, PRUNE_MS);
+      if (timer === null) timer = setTimeout(prune, PRUNE_MS);
     };
     later();
     const offLoaded = convsLoadedStore.subscribeAll(later);
@@ -1371,15 +1371,10 @@ export const useRightPane = (
   // Words of the chat asked about aside (the pill over picked words): the side chat comes forward. Its open window takes
   // them where it is; otherwise it opens as the pane's tab, whose field takes them (the quote waits in the store).
   const asideConv = conv?.provider === 'claude' ? conv.id : null;
-  useEffect(
-    () =>
-      onSideAsk((ask) => {
-        if (ask.conv === asideConv && float !== 'open') dockSide();
-      }),
-    // dockSide is made anew each render; what it does depends on nothing else here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [asideConv, float],
-  );
+  const sideAsked = useEffectEvent((askedConv: string) => {
+    if (askedConv === asideConv && float !== 'open') dockSide();
+  });
+  useEffect(() => onSideAsk((ask) => sideAsked(ask.conv)), []);
   // The pane's shortcuts (features/keys): the pane itself, and the side chat of a Claude chat.
   useKeys(
     KEY_SCOPE.global,
