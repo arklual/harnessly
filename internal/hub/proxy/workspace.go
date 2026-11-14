@@ -485,8 +485,10 @@ func hostOf(raw string) string {
 	return u.Host
 }
 
-// anchorOf is the machine that holds the project a hub route names, "" when the path is not one or no machine of the
-// person's holds the project: the route is then answered as for the home machine (HRN-1464).
+// anchorOf is the machine that holds the project a hub route names and the person may open (admit), "" when the path
+// is not one or no such machine holds it: the route is then answered as for the home machine (HRN-1464). A project
+// held only on a teammate's own machine is closed to the others by the owner's rule (own-work): taking that machine
+// would refuse the person at the door instead of letting the hub answer «ask for access» from the home machine.
 func (s *Service) anchorOf(ctx context.Context, userID, rest string) string {
 	a, ok := s.design.(Anchor)
 	if !ok {
@@ -501,5 +503,10 @@ func (s *Service) anchorOf(ctx context.Context, userID, rest string) string {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	return a.AnchorMachine(ctx, ids, rest)
+	for _, id := range a.AnchorMachines(ctx, ids, rest) {
+		if m, err := s.admit(ctx, userID, id); err == nil && s.trustedOnHub(ctx, m) == nil {
+			return id
+		}
+	}
+	return ""
 }

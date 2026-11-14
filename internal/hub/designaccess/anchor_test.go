@@ -34,13 +34,13 @@ func TestHubRouteNeedsNoMachine(t *testing.T) {
 		t.Fatalf("registerCreated: %v %v", done, err)
 	}
 	spaces := []string{r.owner.SpaceID}
-	if got := r.svc.AnchorMachine(ctx, spaces, "/api/ws/design/store/note-1/head"); got != r.owner.ID {
+	if got := r.svc.AnchorMachines(ctx, spaces, "/api/ws/design/store/note-1/head"); len(got) != 1 || got[0] != r.owner.ID {
 		t.Fatalf("anchor = %q, want the machine holding the project %q", got, r.owner.ID)
 	}
-	if got := r.svc.AnchorMachine(ctx, spaces, "/api/ws/design/store/other-9/head"); got != "" {
+	if got := r.svc.AnchorMachines(ctx, spaces, "/api/ws/design/store/other-9/head"); len(got) != 0 {
 		t.Fatalf("anchor of an unknown project = %q", got)
 	}
-	if got := r.svc.AnchorMachine(ctx, nil, "/api/ws/design/store/note-1/head"); got != "" {
+	if got := r.svc.AnchorMachines(ctx, nil, "/api/ws/design/store/note-1/head"); len(got) != 0 {
 		t.Fatalf("anchor with no spaces = %q", got)
 	}
 }

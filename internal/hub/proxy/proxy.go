@@ -95,9 +95,9 @@ type Interceptor interface {
 	ServeMachine(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine) bool
 }
 
-// Anchor names the machine that holds a hub route's project, so the route needs no ?machine= (HRN-1464).
+// Anchor names the machines that hold a hub route's project, newest first, so the route needs no ?machine= (HRN-1464).
 type Anchor interface {
-	AnchorMachine(ctx context.Context, spaceIDs []string, rest string) string
+	AnchorMachines(ctx context.Context, spaceIDs []string, rest string) []string
 }
 
 // HomeServer answers Sinopia's home itself, asking the machine through ask and its store at once (HRN-1418).
