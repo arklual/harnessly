@@ -126,6 +126,8 @@ func newCoreAgents(c coreAgentsConfig) *coreAgents {
 	profiles.Switches = map[string]providers.Switch{}
 	if gpt != nil {
 		profiles.Switches["gpt"] = gpt
+		// The same proxy takes Claude Code to the OpenAI-compatible providers the person added (HRN-1409).
+		profiles.Proxy = gpt
 	}
 	router := modelRouter(c, profiles)
 	if router != nil {
@@ -290,7 +292,7 @@ func gptProxy(c coreAgentsConfig, store *providers.Store) *providers.GPTProxy {
 		return nil
 	}
 	return &providers.GPTProxy{Dir: filepath.Join(store.Dir, "gpt-proxy"), OnFile: filepath.Join(store.Dir, "gpt.on"),
-		Login: login, RelayBase: relay}
+		Login: login, RelayBase: relay, ExtRelayBase: codex.MCPURL(c.Port, providers.ExtRelayPath)}
 }
 
 // modelRouter is the switch of the auto profile over the store's GLM and Kimi Code keys, mounted on the runtime's port;

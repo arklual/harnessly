@@ -75,6 +75,8 @@ func ValidFeature(id string) bool {
 type Choice struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
+	// Effort is the reasoning effort the model is asked for (extproviders.ModelEfforts); "" is the model's own.
+	Effort string `json:"effort,omitempty"`
 }
 
 // String is the choice as one value: "<provider>/<model>".
@@ -94,6 +96,7 @@ var (
 	ErrUnknownFeature  = errors.New("bgmodel: no such feature")
 	ErrUnknownProvider = errors.New("bgmodel: no such provider")
 	ErrBadModel        = errors.New("bgmodel: no model named")
+	ErrBadEffort       = errors.New("bgmodel: no such effort")
 )
 
 // Store keeps the choices in a file: {"features": {"<id>": {"provider", "model"}}}. A feature that is not there is
@@ -399,7 +402,7 @@ func (r *Runner) requestOf(choice Choice, call Call, send func(Request) (string,
 		return "", &Error{Reason: ReasonUnauthorized}
 	}
 	return send(Request{BaseURL: p.BaseURL, API: p.API, Key: key, Model: choice.Model,
-		System: call.System, Prompt: call.Prompt, MaxTokens: call.MaxTokens, Timeout: call.Timeout, Quick: call.Quick})
+		System: call.System, Prompt: call.Prompt, MaxTokens: call.MaxTokens, Timeout: call.Timeout, Quick: call.Quick, Effort: choice.Effort})
 }
 
 // Pick keeps the choice of a feature after checking it: the provider is one of the registry and a model is named;
@@ -415,6 +418,9 @@ func (r *Runner) Pick(feature string, c *Choice) (before *Choice, err error) {
 		}
 		if _, err := r.Providers.Get(c.Provider); err != nil {
 			return nil, ErrUnknownProvider
+		}
+		if c.Effort != "" && !slices.Contains(extproviders.ModelEfforts, c.Effort) {
+			return nil, ErrBadEffort
 		}
 	}
 	return r.Store.Set(feature, c)

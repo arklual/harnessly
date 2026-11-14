@@ -322,6 +322,11 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 			Match:   func(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, providers.GPTRelayPath+"/") },
 			Handler: gptRelay,
 		})
+		// The relay the same proxy reaches the OpenAI-compatible providers through, with their keys from the safe.
+		routes = append(routes, gate.Route{
+			Match:   func(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, providers.ExtRelayPath+"/") },
+			Handler: extRelay(cfg.DataDir, ref.c.agents.gpt),
+		})
 	}
 	if ref.c.agents != nil && ref.c.agents.router != nil {
 		// The router a Claude Code chat on the auto profile talks to: only that chat, which holds the router's key.

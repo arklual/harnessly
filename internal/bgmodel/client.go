@@ -74,6 +74,36 @@ type Request struct {
 	Timeout   time.Duration
 	// Quick asks the model to answer without thinking first (an Anthropic-form API; the other form has no common way).
 	Quick bool
+	// Effort is the reasoning effort the person gave the model (extproviders.ModelEfforts); "" sends none. A quick call
+	// does not think whatever it is.
+	Effort string
+}
+
+// openAIEffort is the reasoning_effort of an OpenAI-form request: the levels above high are high there, except xhigh
+// that the newer models take.
+func openAIEffort(e string) string {
+	switch e {
+	case "low", "medium", "high", "xhigh":
+		return e
+	case "":
+		return ""
+	}
+	return "high"
+}
+
+// thinkingBudget is the thinking budget of an Anthropic-form request for an effort; 0 for none.
+func thinkingBudget(e string) int {
+	switch e {
+	case "low":
+		return 2048
+	case "medium":
+		return 8192
+	case "high":
+		return 16384
+	case "xhigh", "max", "ultra":
+		return 32000
+	}
+	return 0
 }
 
 // Client makes the calls.
@@ -128,6 +158,10 @@ func (c *Client) open(ctx context.Context, r Request, stream bool) (res *http.Re
 		// A quick call wants the answer, not the model's thinking first: a second or two saved on a reply of a line.
 		if r.Quick {
 			body["thinking"] = map[string]string{"type": "disabled"}
+		} else if budget := thinkingBudget(r.Effort); budget > 0 {
+			// The answer comes after the thinking, within max_tokens.
+			body["thinking"] = map[string]any{"type": "enabled", "budget_tokens": budget}
+			body["max_tokens"] = maxTokens + budget
 		}
 	} else {
 		messages := []map[string]string{}
@@ -136,6 +170,9 @@ func (c *Client) open(ctx context.Context, r Request, stream bool) (res *http.Re
 		}
 		messages = append(messages, map[string]string{"role": "user", "content": prompt})
 		body = map[string]any{"model": r.Model, "max_tokens": maxTokens, "messages": messages}
+		if e := openAIEffort(r.Effort); e != "" && !r.Quick {
+			body["reasoning_effort"] = e
+		}
 	}
 	if stream {
 		body["stream"] = true

@@ -383,3 +383,38 @@ func TestSearchAnswerFallsBackToAProviderWithAKeyAndAModel(t *testing.T) {
 		t.Errorf("used=%v err=%v", used, err)
 	}
 }
+
+// The effort the person gave the model goes up in the words of each API: reasoning_effort for OpenAI's, a thinking
+// budget for Anthropic's; a quick call thinks not at all.
+func TestTheEffortGoesUpInTheAPIsWords(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = map[string]any{}
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		if strings.HasSuffix(r.URL.Path, "/messages") {
+			_, _ = w.Write([]byte(`{"type":"message","content":[{"type":"text","text":"ok"}]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok"}}]}`))
+	}))
+	defer srv.Close()
+	c := &Client{}
+	if _, err := c.Complete(context.Background(), Request{BaseURL: srv.URL + "/v1", API: extproviders.APIOpenAI, Model: "m", Prompt: "p", Effort: "max"}); err != nil {
+		t.Fatal(err)
+	}
+	if got["reasoning_effort"] != "high" {
+		t.Fatalf("openai: %v", got)
+	}
+	if _, err := c.Complete(context.Background(), Request{BaseURL: srv.URL, API: extproviders.APIAnthropic, Model: "m", Prompt: "p", Effort: "low", MaxTokens: 100}); err != nil {
+		t.Fatal(err)
+	}
+	if th, _ := got["thinking"].(map[string]any); th["budget_tokens"] != float64(2048) || got["max_tokens"] != float64(2148) {
+		t.Fatalf("anthropic: %v", got)
+	}
+	if _, err := c.Complete(context.Background(), Request{BaseURL: srv.URL + "/v1", API: extproviders.APIOpenAI, Model: "m", Prompt: "p", Effort: "high", Quick: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["reasoning_effort"]; ok {
+		t.Fatalf("a quick call thinks: %v", got)
+	}
+}
