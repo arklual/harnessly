@@ -365,7 +365,7 @@ func (s *Service) Run(ctx context.Context) {
 
 // apiPath: <prefix>/design/access[/...], <prefix>/design/store/<project>/... (team.go), <prefix>/docs/people or the one access API <prefix>/access/{design/...,me,
 // directory} under a platform prefix /api/<name>.
-var apiPath = regexp.MustCompile(`^(/api/[A-Za-z0-9_-]+)(/design/access(?:/.*)?|/design/store/.+|/design/store-library(?:/changes)?|/docs/people|/access/(?:design(?:/.*)?|kit(?:/.*)?|me|directory))$`)
+var apiPath = regexp.MustCompile(`^(/api/[A-Za-z0-9_-]+)(/design/access(?:/.*)?|/design/store/.+|/design/store-library(?:/changes)?|/design/store-(?:cover|records-check|work-machine)|/docs/people|/access/(?:design(?:/.*)?|kit(?:/.*)?|me|directory))$`)
 
 // homePath is Sinopia's home in one answer (HRN-1410), which the machine serves behind the switch hub-design-home.
 var homePath = regexp.MustCompile(`^/api/[A-Za-z0-9_-]+/design/home$`)
@@ -414,6 +414,15 @@ func (s *Service) ServeMachine(w http.ResponseWriter, r *http.Request, u store.U
 			return false
 		}
 		s.libraryChanges(w, r, u, m)
+		return true
+	}
+	if rest == storeCoverPath {
+		if r.Method != http.MethodGet {
+			return false
+		}
+		if err := s.coverRoute(w, r, u, m); err != nil {
+			s.writeError(w, err)
+		}
 		return true
 	}
 	if rest == takeWorkPath {

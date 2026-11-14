@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sync/atomic"
 	"time"
@@ -55,7 +56,7 @@ var recordsLive atomic.Pointer[recordsSession]
 // startRecords writes all records once the store is there, then again a moment after the library changes (and every five
 // minutes, in case a change went unseen); it returns when ctx ends. The first push is followed by the check, whose result
 // goes to the journal.
-func startRecords(ctx context.Context, l *storelink.Link, source func() []filestore.Record, watch func(func()) func()) {
+func startRecords(ctx context.Context, l *storelink.Link, source func() []filestore.Record, watch func(func()) func(), covers func(context.Context, *designrec.Syncer)) {
 	if err := l.Ready(ctx, 10*time.Minute); err != nil {
 		return
 	}
@@ -63,6 +64,9 @@ func startRecords(ctx context.Context, l *storelink.Link, source func() []filest
 	recordsLive.Store(sess)
 	defer recordsLive.CompareAndSwap(sess, nil)
 	push := func() {
+		if covers != nil {
+			covers(ctx, sess.s)
+		}
 		recs := source()
 		if n, err := sess.s.Push(ctx, recs); err != nil {
 			if ctx.Err() == nil {
@@ -148,4 +152,31 @@ func designRecordsRoutes() []gate.Route {
 		}
 		_ = json.NewEncoder(w).Encode(rep)
 	})}}
+}
+
+// pushCovers puts the cover picture of each project into the store, apart from the design's revisions (HRN-1419).
+func pushCovers(d deps) func(context.Context, *designrec.Syncer) {
+	return func(ctx context.Context, s *designrec.Syncer) {
+		lib := designAPI(d).L
+		for _, a := range lib.ListArtifacts() {
+			if a == nil || ctx.Err() != nil {
+				continue
+			}
+			p := lib.CoverFile(a.ID)
+			if p == "" {
+				continue
+			}
+			if fi, err := os.Stat(p); err != nil || fi.Size() > filestore.MaxCoverBytes {
+				continue
+			}
+			b, err := os.ReadFile(p)
+			if err != nil {
+				continue
+			}
+			if _, err := s.PushCover(ctx, a.ID, b); err != nil {
+				agent.Log("warn", "design records: a cover did not reach the store", agent.F{K: "error", V: err.Error()})
+				return
+			}
+		}
+	}
 }

@@ -21,6 +21,15 @@ type MetaRecorder interface {
 // is the machine's to put (the hub learns the project from its own events); a recorded one takes writes only from a
 // person who may edit it.
 func (s *Store) recordsFilter(ctx context.Context, m store.Machine, acc *filestore.Access) error {
+	return s.entityFilter(ctx, m, acc, filestore.RecordID, true)
+}
+
+// coversFilter is the same for the covers collection: `<id>.jpg` follows the access of the project `<id>`, and no record is taken from it.
+func (s *Store) coversFilter(ctx context.Context, m store.Machine, acc *filestore.Access) error {
+	return s.entityFilter(ctx, m, acc, filestore.CoverID, false)
+}
+
+func (s *Store) entityFilter(ctx context.Context, m store.Machine, acc *filestore.Access, idOf func(string) (string, bool), records bool) error {
 	view, scope, err := s.view(ctx, m)
 	if err != nil {
 		return err
@@ -28,7 +37,7 @@ func (s *Store) recordsFilter(ctx context.Context, m store.Machine, acc *filesto
 	closed := s.design.ClosedUnrecorded()
 	acc.Scope = scope
 	acc.Sees = func(p string) bool {
-		id, ok := filestore.RecordID(p)
+		id, ok := idOf(p)
 		if !ok {
 			return false
 		}
@@ -39,7 +48,7 @@ func (s *Store) recordsFilter(ctx context.Context, m store.Machine, acc *filesto
 		return g.See
 	}
 	acc.Writes = func(p string) bool {
-		id, ok := filestore.RecordID(p)
+		id, ok := idOf(p)
 		if !ok {
 			return false
 		}
@@ -48,8 +57,11 @@ func (s *Store) recordsFilter(ctx context.Context, m store.Machine, acc *filesto
 	}
 	room := acc.Room
 	rec, _ := s.design.(MetaRecorder)
+	if !records {
+		return nil
+	}
 	acc.Committed = func(ctx context.Context, e filestore.Entry) {
-		id, ok := filestore.RecordID(e.Path)
+		id, ok := idOf(e.Path)
 		if rec == nil || !ok || e.Deleted {
 			return
 		}

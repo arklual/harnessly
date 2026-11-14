@@ -244,3 +244,11 @@ at any time: `{OK, Counts, Missing, Extra}`, where `OK` means nothing the machin
 library). The files are already in the hub's `design` collection, and the machine's library folder sync unfolds them onto its disk;
 the person edits there and every save goes back to the store. Only a person with the edit role (or above) can move the working copy;
 a viewer, an unrecorded project or a hub with the switch off gets an error and nothing changes.
+
+### Covers (HRN-1419)
+
+The cover of a project (the first shot of its last check) is kept apart from the design's revisions, in the `covers` collection:
+`<project id>.jpg`, at most 1 MB, with the access of the project (the same filter as the records). A runtime puts it there
+together with the records, under a hub and without one. With the switch `hub-design-owner` the hub's library points the card's
+`cover` at `GET /api/platform/design/store-cover?project=<id>&v=<sha>`, which gives the picture only to a person who may open the
+project (a closed project answers 404 like a missing cover). The previews of boards (`.thumbs/`) are not in the store yet.

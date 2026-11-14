@@ -93,3 +93,32 @@ func ParseRecord(raw []byte, id string) (Record, error) {
 
 // Marshal is the record as it is stored.
 func (r Record) Marshal() ([]byte, error) { return json.Marshal(r) }
+
+// KindCovers holds the cover picture of each project, `<id>.jpg`: the shot of its last check, kept in the store apart from
+// the design's revisions (the machine's check folder is not part of the history). The hub gives it to the library under the
+// access of the project.
+const KindCovers = "covers"
+
+// MaxCoverBytes caps one cover.
+const MaxCoverBytes = 1 << 20
+
+// Covers is the policy of the covers collection: a file `<id>.jpg` and nothing else.
+type Covers struct{}
+
+func (Covers) Synced(rel string) bool {
+	id, ok := strings.CutSuffix(rel, ".jpg")
+	return ok && SafeRel(rel) && recordIDRe.MatchString(id)
+}
+
+func (Covers) SkippedDir(rel string) bool { return rel != "." && rel != "" }
+
+// CoverPath is where the cover of a project is in the covers collection.
+func CoverPath(id string) string { return id + ".jpg" }
+
+// CoverID is the project a path of the covers collection is the cover of.
+func CoverID(rel string) (string, bool) {
+	if !(Covers{}).Synced(rel) {
+		return "", false
+	}
+	return strings.TrimSuffix(rel, ".jpg"), true
+}

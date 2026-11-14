@@ -25,6 +25,7 @@ import (
 	"github.com/ly-solutions/harnessly/internal/apps"
 	"github.com/ly-solutions/harnessly/internal/browser"
 	"github.com/ly-solutions/harnessly/internal/design"
+	"github.com/ly-solutions/harnessly/internal/designrec"
 	"github.com/ly-solutions/harnessly/internal/envsetup"
 	"github.com/ly-solutions/harnessly/internal/extproviders"
 	"github.com/ly-solutions/harnessly/internal/filestore"
@@ -148,6 +149,7 @@ type runtimeGate struct {
 	// records is what the library says of its entities, watch calls fn on each change of it (HRN-1419).
 	records func() []filestore.Record
 	watch   func(func()) func()
+	covers  func(context.Context, *designrec.Syncer)
 	store   *storelink.Link
 }
 
@@ -578,7 +580,7 @@ func build(cfg gate.Config) (*runtimeGate, error) {
 		kits:      func() string { return designAPI(d).L.KitsDir() },
 		revisions: func(r design.Revisions) { designAPI(d).L.UseRevisions(r) },
 		pusher:    func(p design.StorePusher) { designAPI(d).L.UseStorePusher(p) },
-		records:   func() []filestore.Record { return libraryRecords(d) }, watch: watchLibrary(d)}
+		records:   func() []filestore.Record { return libraryRecords(d) }, watch: watchLibrary(d), covers: pushCovers(d)}
 	if checkOn {
 		rg.update = checker
 	}

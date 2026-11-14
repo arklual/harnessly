@@ -36,6 +36,24 @@ type LibraryBoard struct {
 	Path  string `json:"path"`
 }
 
+// Coverer is the part of a Viewer that gives the cover pictures kept in the store (designview.View, HRN-1419).
+type Coverer interface {
+	// CoverVersions are the projects of the space that have a cover, each with the cover's sha.
+	CoverVersions(ctx context.Context, spaceID string) (map[string]string, error)
+	// Cover is a project's cover, at most limit bytes; nil when there is none.
+	Cover(ctx context.Context, spaceID, project string, limit int64) ([]byte, error)
+}
+
+const storeCoverPath = "/design/store-cover"
+
+// maxCover caps a cover the hub serves.
+const maxCover = 1 << 20
+
+// coverURL is where the library points a project's cover: a route of the hub under the same access as the library.
+func coverURL(project, sha string) string {
+	return "/api/platform" + storeCoverPath + "?project=" + project + "&v=" + sha[:12]
+}
+
 // Librarian is the part of a Viewer that lists a space's library (designview.View).
 type Librarian interface {
 	// Library lists the projects named of the space's library that the store has files of, newest first.
@@ -148,6 +166,10 @@ func (s *Service) storeLibraryOf(ctx context.Context, u store.User, m store.Mach
 		Layout: storeLayout{Folders: []storeFolder{}, Placed: map[string]string{}, Systems: map[string]any{}}}
 	seen := map[string]bool{}
 	hubOwns := s.OwnerOn(ctx, m)
+	var covers map[string]string
+	if c, ok := s.view.(Coverer); ok {
+		covers, _ = c.CoverVersions(ctx, spaceID)
+	}
 	for _, it := range items {
 		// Only a project the hub has a row for, as the store's reads through the hub (team.go): an unrecorded one is
 		// still the machines', and its access is theirs to tell.
@@ -181,6 +203,10 @@ func (s *Service) storeLibraryOf(ctx context.Context, u store.User, m store.Mach
 					a.Cover = &p
 				}
 			}
+		}
+		if sha := covers[it.ID]; sha != "" && a.Cover == nil {
+			u := coverURL(it.ID, sha)
+			a.Cover = &u
 		}
 		seen[it.ID] = true
 		out.Artifacts = append(out.Artifacts, a)
@@ -254,4 +280,46 @@ func libraryKind(k string) string {
 		return k
 	}
 	return "site"
+}
+
+// coverRoute is GET <platform>/design/store-cover?project=<id>: the cover of a project the person may open.
+func (s *Service) coverRoute(w http.ResponseWriter, r *http.Request, u store.User, m store.Machine) error {
+	c, ok := s.view.(Coverer)
+	id := r.URL.Query().Get("project")
+	if !ok || m.SpaceID == "" || !projectIDRe.MatchString(id) {
+		return fail("not_found", "Обложки нет")
+	}
+	t, err := s.read(r.Context(), m)
+	if err != nil {
+		return err
+	}
+	rows, err := t.projects()
+	if err != nil {
+		return err
+	}
+	for _, p := range rows {
+		if p.ID != id {
+			continue
+		}
+		f, err := t.fold(p, normEmail(u.Email))
+		if err != nil {
+			return err
+		}
+		if f.Role == "" {
+			break
+		}
+		b, err := c.Cover(r.Context(), m.SpaceID, id, maxCover)
+		if err != nil {
+			return err
+		}
+		if len(b) == 0 {
+			break
+		}
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_, _ = w.Write(b)
+		return nil
+	}
+	return fail("not_found", "Обложки нет")
 }

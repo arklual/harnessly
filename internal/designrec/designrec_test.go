@@ -3,6 +3,7 @@ package designrec
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/ly-solutions/harnessly/internal/filestore"
 	"github.com/ly-solutions/harnessly/internal/filesync"
@@ -53,5 +54,31 @@ func TestRecordsInTheEmbeddedStore(t *testing.T) {
 	recs[0].Title = "Pitch v2"
 	if n, err := s.Push(ctx, recs); err != nil || n != 1 {
 		t.Fatalf("a changed record wrote %d, %v", n, err)
+	}
+}
+
+// HRN-1419: a cover goes into the covers collection once, and again only when the picture changed.
+func TestCoverIsWrittenOnceInTheEmbeddedStore(t *testing.T) {
+	l, err := storelink.Open(storelink.Options{DataDir: t.TempDir(), Name: "box"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	s := &Syncer{Author: "t", Clients: func(k string) Store { return l.Client(k) }}
+	ctx := context.Background()
+	if err := l.Ready(ctx, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.PushCover(ctx, "shop", []byte("\xff\xd8one")); err != nil || !ok {
+		t.Fatalf("first: %v %v", ok, err)
+	}
+	if ok, _ := s.PushCover(ctx, "shop", []byte("\xff\xd8one")); ok {
+		t.Fatal("the same picture was written again")
+	}
+	if ok, err := s.PushCover(ctx, "shop", []byte("\xff\xd8two")); err != nil || !ok {
+		t.Fatalf("changed: %v %v", ok, err)
+	}
+	if ok, _ := s.PushCover(ctx, "Bad Id", []byte("x")); ok {
+		t.Fatal("a cover of a bad id was written")
 	}
 }

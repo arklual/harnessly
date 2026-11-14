@@ -108,7 +108,7 @@ func (f *runtimeGate) startStore(ctx context.Context, cfg gate.Config) func() {
 	go func() {
 		defer close(recDone)
 		if f.records != nil {
-			startRecords(recCtx, f.store, f.records, f.watch)
+			startRecords(recCtx, f.store, f.records, f.watch, f.covers)
 		}
 	}()
 	stopApps := func() {

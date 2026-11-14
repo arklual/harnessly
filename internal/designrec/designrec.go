@@ -179,3 +179,39 @@ func held(ctx context.Context, c Store) (map[string]bool, error) {
 	}
 	return out, nil
 }
+
+// PushCover puts a project's cover picture into the covers collection when it is not there as it is now (HRN-1419). It
+// returns whether it wrote; a picture over the cap is left out.
+func (s *Syncer) PushCover(ctx context.Context, id string, data []byte) (bool, error) {
+	if len(data) == 0 || len(data) > filestore.MaxCoverBytes || !(filestore.Covers{}).Synced(filestore.CoverPath(id)) {
+		return false, nil
+	}
+	sum := sha256.Sum256(data)
+	hexSum := hex.EncodeToString(sum[:])
+	key := filestore.KindCovers + "/" + id
+	s.mu.Lock()
+	if s.sent == nil {
+		s.sent = map[string]string{}
+	}
+	same := s.sent[key] == hexSum
+	s.mu.Unlock()
+	if same {
+		return false, nil
+	}
+	c := s.Clients(filestore.KindCovers)
+	cur, err := c.Current(ctx, filestore.CoverPath(id))
+	if err != nil {
+		return false, err
+	}
+	wrote := false
+	if cur == nil || cur.Deleted || cur.Sha != hexSum {
+		if _, err := c.Put(ctx, filestore.CoverPath(id), data, s.Author); err != nil {
+			return false, fmt.Errorf("cover %s: %w", id, err)
+		}
+		wrote = true
+	}
+	s.mu.Lock()
+	s.sent[key] = hexSum
+	s.mu.Unlock()
+	return wrote, nil
+}
