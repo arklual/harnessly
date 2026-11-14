@@ -6,6 +6,7 @@ package searchsync
 
 import (
 	"context"
+	"github.com/ly-solutions/harnessly/internal/filestore"
 	"log/slog"
 	"sync"
 	"time"
@@ -37,6 +38,9 @@ type Sync struct {
 	Delay time.Duration
 	// Projects lists the projects of a space for the first build (the hub's rows); nil skips it.
 	Projects func(ctx context.Context, spaceID string) ([]string, error)
+	// Record reads the record of a library entity (a system, a video, a deck; HRN-1419): such an entity is listed by its
+	// title even when the store has none of its files. Nil: the records are not read.
+	Record func(ctx context.Context, spaceID, id string) (filestore.Record, bool, error)
 
 	mu    sync.Mutex
 	dirty map[string]*marks
@@ -63,6 +67,13 @@ func (s *Sync) Hear(spaceID, kind, path string, _ bool) {
 			return
 		}
 		if id, ok := storehub.ProjectOf(path); ok {
+			s.mark(spaceID, id, false)
+		}
+	case filestore.KindSystems, filestore.KindVideos, filestore.KindDecks:
+		if s.Library == nil || s.Record == nil {
+			return
+		}
+		if id, ok := filestore.RecordID(path); ok {
 			s.mark(spaceID, id, false)
 		}
 	case "apps":
@@ -180,6 +191,22 @@ func (s *Sync) Designs(ctx context.Context, space string, ids []string) error {
 		}
 	}
 	for _, id := range ids {
+		if !have[id] && s.Record != nil {
+			// A system, a video or a deck the store keeps a record of, with or without its files.
+			if rec, ok, err := s.Record(ctx, space, id); err != nil {
+				return err
+			} else if ok {
+				title := rec.Title
+				if title == "" {
+					title = id
+				}
+				if err := s.Index.Put(ctx, searchindex.Doc{Space: space, Kind: searchindex.KindDesign, ID: id, Parent: id,
+					Title: title, Body: rec.Kind, UpdatedAt: rec.At}); err != nil {
+					return err
+				}
+				continue
+			}
+		}
 		if !have[id] {
 			if err := s.Index.Remove(ctx, space, searchindex.KindDesign, id); err != nil {
 				return err

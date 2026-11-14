@@ -15,11 +15,16 @@ import (
 // is nothing to read the designs and the apps from, and the route answers 404 as it does with the switch off.
 func (h *Hub) newSearch(view designaccess.Viewer, apps storehub.AppsViewer) {
 	ix := &searchindex.SQL{DB: h.db, Postgres: h.db.Driver() == store.Postgres}
+	if k, ok := apps.(designaccess.AppKinder); ok {
+		h.Design.UseAppsCatalog(k, func(ctx context.Context, email, machineID string) bool {
+			return h.Switches != nil && h.Switches.On(ctx, designaccess.AppsCatalogSwitch, email, machineID)
+		})
+	}
 	lib, _ := view.(designaccess.Librarian)
 	if lib == nil && apps == nil {
 		return
 	}
-	s := &searchsync.Sync{Index: ix, Log: h.log, Projects: h.designProjectsOf}
+	s := &searchsync.Sync{Index: ix, Log: h.log, Projects: h.designProjectsOf, Record: h.Store.Record}
 	if lib != nil {
 		s.Library = lib
 	}

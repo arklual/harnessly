@@ -28,3 +28,12 @@ words of the question must be found, a title match ranks first, newer wins. 10 0
 It is updated when the store is written, not when someone searches: `filestore.Server.ObserveRooms` hears every commit,
 `internal/hub/searchsync` marks the project (or the team file of the apps), and two seconds later reads it once with the
 code the library uses. At the start the hub builds the index of a space that has none yet.
+
+## Apps' types and documents, and records (HRN-1420)
+
+- Behind `hub-apps-catalog` the hub answers `GET <platform>/apps/kinds` and `/apps/kinds/docs` from its database
+  (`designaccess/apps_catalog.go`): the types come from the packages of the space's team in the apps collection
+  (`appsview.View.Kinds`), the documents are the recorded projects the person has a role in whose kind is not one of
+  Sinopia's own. Off, the hub leaves both routes to the machine.
+- The records of systems, videos and decks (HRN-1419, collections `systems`, `videos`, `decks`) are indexed as designs by
+  their title and kind even when the design collection holds no files of the entity (`searchsync.Sync.Record`).

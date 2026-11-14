@@ -85,25 +85,27 @@ type Deps struct {
 }
 
 type Service struct {
-	db          *store.DB
-	reg         *link.Registry
-	log         *slog.Logger
-	now         func() time.Time
-	hubURL      string
-	shareURL    string
-	shareHost   string
-	aliasHosts  map[string]bool
-	platformAPI string
-	transport   func(id string) http.RoundTripper
-	seal        *sealer
-	notice      Notice
-	shared      bool
-	opens       func(ctx context.Context, userID string, m store.Machine) bool
-	homeOn      func(ctx context.Context, email, machineID string) bool
-	ownerOn     func(ctx context.Context, email, machineID string) bool
-	search      searchindex.Index
-	searchOn    func(ctx context.Context, email, machineID string) bool
-	view        Viewer
+	db            *store.DB
+	reg           *link.Registry
+	log           *slog.Logger
+	now           func() time.Time
+	hubURL        string
+	shareURL      string
+	shareHost     string
+	aliasHosts    map[string]bool
+	platformAPI   string
+	transport     func(id string) http.RoundTripper
+	seal          *sealer
+	notice        Notice
+	shared        bool
+	opens         func(ctx context.Context, userID string, m store.Machine) bool
+	homeOn        func(ctx context.Context, email, machineID string) bool
+	ownerOn       func(ctx context.Context, email, machineID string) bool
+	search        searchindex.Index
+	searchOn      func(ctx context.Context, email, machineID string) bool
+	appKinds      AppKinder
+	appsCatalogOn func(ctx context.Context, email, machineID string) bool
+	view          Viewer
 	// cover is the count of the recorded projects the store has (coverage.go).
 	cover     coverage
 	warm      warmState
@@ -388,6 +390,9 @@ func (s *Service) ServeMachine(w http.ResponseWriter, r *http.Request, u store.U
 	if r.Method == http.MethodGet && searchPath.MatchString(p) {
 		s.searchRoute(w, r, u, m)
 		return true
+	}
+	if mm := appsKindsPath.FindStringSubmatch(p); mm != nil && r.Method == http.MethodGet {
+		return s.appsCatalogRoute(w, r, u, m, mm[1] != "")
 	}
 	match := apiPath.FindStringSubmatch(p)
 	if match == nil {
