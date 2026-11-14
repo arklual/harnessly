@@ -648,7 +648,20 @@ func (c *Call) Say(text, task string, speak bool) error {
 	if text == "" {
 		return &Error{Code: CodeBadRequest, Status: http.StatusBadRequest, Detail: "empty text"}
 	}
-	frames := c.proto.say(text, task, speak)
+	return c.send(c.proto.say(text, task, speak))
+}
+
+// Type gives the voice words the person typed in place of saying them: it answers them out loud.
+func (c *Call) Type(text string) error {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return &Error{Code: CodeBadRequest, Status: http.StatusBadRequest, Detail: "empty text"}
+	}
+	return c.send(c.proto.typed(text))
+}
+
+// send writes frames on the control socket, or queues them until it joins.
+func (c *Call) send(frames [][]byte) error {
 	c.mu.Lock()
 	if c.done {
 		c.mu.Unlock()

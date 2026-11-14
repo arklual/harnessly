@@ -276,3 +276,83 @@
     height: 136px;
   }
 }
+
+/* «Голос — в поле»: the voice is a state of the field. The wave takes the text line where the placeholder stands (or the
+   next line under typed words); who has the floor shows only in the wave's colour and the field's ring. */
+.hx-composer__voice {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+  pointer-events: none;
+  animation: hx-voice-field-in 360ms var(--hx-ease-out) both;
+}
+.hx-composer[data-live] .hx-composer__field {
+  position: relative;
+}
+@keyframes hx-voice-field-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.hx-composer__voice[data-typed='true'] {
+  left: auto;
+  width: 30%;
+}
+.hx-composer__voice .hx-wave {
+  margin: 0;
+  --hx-info: var(--hx-danger);
+  --hx-accent: var(--hx-danger);
+}
+.hx-composer__voice[data-floor='starting'] .hx-wave,
+.hx-composer__voice[data-floor='thinking'] .hx-wave {
+  --hx-info: var(--hx-fg-3);
+  --hx-accent: var(--hx-fg-3);
+}
+.hx-composer__voice[data-floor='thinking'] .hx-wave {
+  transform: scaleY(0.32);
+}
+.hx-composer__voice[data-floor='speaking'] .hx-wave,
+.hx-composer__voice[data-floor='muted'] .hx-wave {
+  --hx-info: var(--hx-accent);
+  --hx-accent: var(--hx-accent);
+}
+.hx-composer__voice[data-floor='failed'] .hx-wave {
+  opacity: 0.4;
+  transform: scaleY(0.1);
+}
+.hx-composer__heard {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  color: var(--hx-fg-1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hx-dock .hx-composer[data-live='listening'],
+.hx-composer[data-live='listening'] {
+  border-color: color-mix(in srgb, var(--hx-danger) 42%, var(--hx-border-strong));
+}
+.hx-composer[data-live='listening']::after {
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--hx-danger) 18%, transparent);
+  opacity: calc(0.4 + var(--hx-voice, 0) * 0.6);
+}
+.hx-composer[data-live='speaking']::after {
+  opacity: calc(0.4 + var(--hx-voice, 0) * 0.6);
+}
+.hx-composer[data-live] .hx-voice-btn {
+  color: var(--hx-danger);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hx-composer__voice {
+    animation: none;
+  }
+}
+.hx-voice-holder {
+  display: inline-flex;
+}
+.hx-voice-btn[aria-pressed='true'] {
+  color: var(--hx-danger);
+}

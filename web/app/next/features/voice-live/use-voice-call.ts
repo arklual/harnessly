@@ -141,6 +141,8 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
   const [failText, setFailText] = useState('');
   // The browser held the sound back: one click on the page lets it play.
   const [soundHeld, setSoundHeld] = useState(false);
+  // How loud whoever speaks is now, 0…1: the field's wave reads it every frame.
+  const loudness = useRef(0);
   const [lines, setLines] = useState<IVoiceLine[]>([]);
   const [muted, setMuted] = useState(false);
   const live = useRef<ILive | null>(null);
@@ -299,6 +301,7 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
           });
           const level = speaking ? them : me;
           shown += (level - shown) * 0.25;
+          loudness.current = shown;
           orb.current?.style.setProperty('--hx-voice-level', shown.toFixed(3));
           l.frame = requestAnimationFrame(tick);
         };
@@ -360,6 +363,19 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
 
   useEffect(() => () => teardown(false), [teardown]);
 
+  /** Words the person typed in place of saying them: the voice answers out loud. */
+  const type = useCallback(
+    (text: string) => {
+      const id = live.current?.id;
+      if (!id) return;
+      putLines([...linesRef.current, { role: 'user', text, done: true }]);
+      setFloor(FLOOR.thinking);
+      void sayInCall(machine, id, { text, typed: true }).catch(() => undefined);
+    },
+    [machine],
+  );
+  const level = useCallback(() => loudness.current, []);
+
   const playSound = useCallback(() => {
     const audio = live.current?.audio;
     if (audio)
@@ -382,6 +398,8 @@ export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onE
     stop,
     toggleMute,
     say,
+    type,
+    level,
     orb,
   };
 };

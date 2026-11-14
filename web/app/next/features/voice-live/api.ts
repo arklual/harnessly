@@ -58,8 +58,11 @@ export const startCall = (
     40_000,
   );
 
-export const sayInCall = (m: MachineId, id: string, body: { text: string; task?: string; speak?: boolean }) =>
-  runtimeJson<{ ok: boolean }>(m, path(`/calls/${encodeURIComponent(id)}/say`), postJson(body));
+export const sayInCall = (
+  m: MachineId,
+  id: string,
+  body: { text: string; task?: string; speak?: boolean; typed?: boolean },
+) => runtimeJson<{ ok: boolean }>(m, path(`/calls/${encodeURIComponent(id)}/say`), postJson(body));
 
 export const hangCall = (m: MachineId, id: string) =>
   runtimeJson<{ ok: boolean }>(m, path(`/calls/${encodeURIComponent(id)}`), { method: 'DELETE' });

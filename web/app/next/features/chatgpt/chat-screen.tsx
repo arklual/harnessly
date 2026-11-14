@@ -435,9 +435,10 @@ const ChatScreen = ({ machine, id, onOpenSettings, onOpenDrawer }: IChatScreenPr
                   context={() =>
                     load.k === 'ready' && load.chat.title ? `ChatGPT chat «${load.chat.title}»` : ''
                   }
-                  onEnd={(lines) => {
-                    if (lines.length === 0) return;
-                    void appendSpoken(machine, id, lines).then(() => {
+                  onLine={(line) => {
+                    // Each line said goes to the feed as it is over, the person's and ChatGPT's.
+                    if (!line.text.trim()) return;
+                    void appendSpoken(machine, id, [line]).then(() => {
                       gptChatsChanged();
                       return read();
                     });

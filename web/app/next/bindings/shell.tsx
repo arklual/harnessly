@@ -159,6 +159,7 @@ import ReleaseNotice from '@/next/features/update/release-notice';
 import UpdateBanner from '@/next/features/update/update-banner';
 import LearnPage from '@/next/features/learn/learn-page';
 import ChatGptScreen from '@/next/features/chatgpt/chat-screen';
+import { askVoiceStart } from '@/next/features/voice-live/field';
 import { useGptChats, useGptSignedIn } from '@/next/features/chatgpt/store';
 import LearnWelcome from '@/next/features/learn/learn-welcome';
 import TourOverlay from '@/next/features/tour/tour-overlay';
@@ -717,6 +718,25 @@ const Shell = ({ owner }: IShellProps) => {
   const person = personName === null ? null : { name: personName };
 
   const { navigate, openInNewTab } = tabs;
+  // ⌥ Space from anywhere: the voice in the field of the chat on screen, else of the last chat (HRN-1466).
+  const lastChat = useMemo(
+    () =>
+      [...(model.conversations ?? [])]
+        .filter((c) => !c.parentId)
+        .sort((a, b) => b.lastActivityAt - a.lastActivityAt)[0]?.id ?? null,
+    [model.conversations],
+  );
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.code !== 'Space') return;
+      event.preventDefault();
+      const inChat = route.kind === ROUTE.chat || route.kind === ROUTE.chatgpt;
+      if (!inChat && lastChat) navigate({ kind: ROUTE.chat, id: lastChat });
+      askVoiceStart();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [route.kind, navigate, lastChat]);
   const openChat = useCallback(
     (id: string) => {
       navigate({ kind: ROUTE.chat, id });

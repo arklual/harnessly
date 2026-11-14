@@ -18,6 +18,8 @@ type protocol interface {
 	// parse is what the page sees of a frame, and the frames to answer it with at once.
 	parse(raw []byte) ([]Event, [][]byte)
 	say(text, task string, speak bool) [][]byte
+	// typed is what the person typed instead of saying: the voice answers it out loud.
+	typed(text string) [][]byte
 }
 
 // subscriptionWire is ChatGPT's voice route of Codex: the call's id goes into the socket's path, a task is a
@@ -63,6 +65,10 @@ func (w *subscriptionWire) say(text, task string, speak bool) [][]byte {
 		frames = append(frames, raw)
 	}
 	return frames
+}
+
+func (w *subscriptionWire) typed(text string) [][]byte {
+	return w.say("The person typed this instead of saying it; answer it out loud as if they had said it: "+text, "", true)
 }
 
 // handOver is the key route's one tool: what the voice gives the chat's agent to do.
@@ -190,6 +196,15 @@ func (w *keyWire) parse(raw []byte) ([]Event, [][]byte) {
 		return []Event{{Type: "error", Message: short(e.Message)}}, nil
 	}
 	return nil, nil
+}
+
+func (w *keyWire) typed(text string) [][]byte {
+	return [][]byte{
+		frame(map[string]any{"type": "conversation.item.create", "item": map[string]any{
+			"type": "message", "role": "user", "content": []map[string]string{{"type": "input_text", "text": text}},
+		}}),
+		frame(map[string]any{"type": "response.create"}),
+	}
 }
 
 func (w *keyWire) say(text, task string, speak bool) [][]byte {

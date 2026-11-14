@@ -149,3 +149,14 @@ func TestNoRouteSaysWhy(t *testing.T) {
 		t.Fatalf("no login: %v", err)
 	}
 }
+
+func TestTypedWordsAreThePersons(t *testing.T) {
+	k := (&keyWire{}).typed("привет")
+	if len(k) != 2 || !strings.Contains(string(k[0]), `"role":"user"`) || !strings.Contains(string(k[1]), "response.create") {
+		t.Fatalf("key %s", k)
+	}
+	s := (&subscriptionWire{}).typed("привет")
+	if len(s) != 1 || !strings.Contains(string(s[0]), "speakable") || !strings.Contains(string(s[0]), "привет") {
+		t.Fatalf("subscription %s", s)
+	}
+}

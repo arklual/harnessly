@@ -21,7 +21,7 @@ const bodyMax = 64 << 10
 //	PUT    <base>/settings              {subscription, voice, model} -> State
 //	POST   <base>/calls                 {sdp, mode, voice, model, context} -> {id, sdp, route, model}
 //	GET    <base>/calls/<id>/events     text/event-stream of Event, from Last-Event-ID or ?since=
-//	POST   <base>/calls/<id>/say        {text, task?, speak?}
+//	POST   <base>/calls/<id>/say        {text, task?, speak?, typed?}
 //	DELETE <base>/calls/<id>
 func (s *Service) Handler(base string, guard Guard) http.Handler {
 	base = strings.TrimRight(base, "/")
@@ -75,11 +75,17 @@ func (s *Service) Handler(base string, guard Guard) http.Handler {
 				Text  string `json:"text"`
 				Task  string `json:"task"`
 				Speak *bool  `json:"speak"`
+				// Typed: the person's own words, typed in place of said.
+				Typed bool `json:"typed"`
 			}
 			if !readJSON(w, r, &in) {
 				return
 			}
-			if err := c.Say(in.Text, in.Task, in.Speak == nil || *in.Speak); err != nil {
+			say := func() error { return c.Say(in.Text, in.Task, in.Speak == nil || *in.Speak) }
+			if in.Typed {
+				say = func() error { return c.Type(in.Text) }
+			}
+			if err := say(); err != nil {
 				answerErr(w, err)
 				return
 			}

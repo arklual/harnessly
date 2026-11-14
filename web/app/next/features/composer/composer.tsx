@@ -56,6 +56,7 @@ import usePending, { isBusy, PENDING } from '@/next/ui/use-pending';
 import { t } from '@/next/i18n';
 import { usePresence } from '@/next/ui/presence';
 import { DictationMirror, RecordingTime, RecordingWave } from '@/next/features/composer/recording';
+import { FIELD_FLOOR, useVoiceField } from '@/next/features/voice-live/field';
 import { chordOf } from '@/next/features/keys/chord';
 import { KEY_SCOPE } from '@/next/features/keys/commands';
 import { useKeyHint } from '@/next/features/keys/keys-help';
@@ -219,6 +220,7 @@ const Composer = (props: IComposerProps) => {
   countRender('field');
   const { value, onChange, onSubmit, mode, picker, attachments, recording, maxText } = props;
   const rootRef = useRef<HTMLDivElement>(null);
+  const voice = useVoiceField(rootRef);
   const rowRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
   // ⇧Esc (features/keys): the cursor to the end of the latest field on screen.
@@ -404,6 +406,12 @@ const Composer = (props: IComposerProps) => {
   });
   const { remember: rememberPrompt } = history;
   const send = (sendMode: TSendMode) => {
+    // While the voice is on, the typed words are said to it: it answers out loud (and in the feed).
+    if (voice && value.trim()) {
+      voice.typed(value.trim());
+      onChange('');
+      return;
+    }
     rememberPrompt(value);
     const row = rowRef.current;
     // Where the text stands, for the bubble that grows out of it; a send that is refused leaves the text and the place unused.
@@ -522,14 +530,17 @@ const Composer = (props: IComposerProps) => {
   let fullPlaceholder = props.placeholder ?? t(PLACEHOLDER_KEYS[mode]);
   if (bar) fullPlaceholder = t(bar.preparing ? 'next.voice.preparing' : 'next.voice.listening');
   const shortKey = SHORT_PLACEHOLDER_KEYS[mode];
-  const placeholder =
+  let placeholder =
     narrowField && !bar && props.placeholder === undefined && shortKey ? t(shortKey) : fullPlaceholder;
+  // The voice's wave stands where the placeholder would.
+  if (voice) placeholder = '';
 
   return (
     <div
       ref={rootRef}
       className="hx-composer"
       data-rec={bar ? 'true' : undefined}
+      data-live={voice?.floor}
       data-mode={dropping ? 'drop' : undefined}
       data-quiet={props.quiet || undefined}
       data-chat-drop={props.acceptsChats || undefined}
@@ -665,6 +676,19 @@ const Composer = (props: IComposerProps) => {
               onPaste={onPaste}
             />
             {bar && <DictationMirror text={value} ref={mirrorRef} />}
+            {voice && (
+              <div
+                className="hx-composer__voice"
+                data-floor={voice.floor}
+                data-typed={value ? 'true' : undefined}
+              >
+                {voice.heard && !value && <span className="hx-composer__heard">{voice.heard}</span>}
+                <RecordingWave
+                  level={voice.level}
+                  listening={voice.floor !== FIELD_FLOOR.thinking && voice.floor !== FIELD_FLOOR.starting}
+                />
+              </div>
+            )}
           </div>
         </div>
         {tooLong && (

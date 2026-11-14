@@ -1,15 +1,18 @@
-// The voice mode (HRN-1466): a button in the composer and the conversation over the screen — an orb that breathes with
-// whoever speaks, who has the floor, the last lines said, the microphone and the end. Esc or the cross ends it.
-import { useEffect, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+// The voice mode (HRN-1466, «Голос — в поле»): one button in the field turns the voice on and off. While it is on, the
+// field itself is the voice: the wave on its text line and its ring say who has the floor, what the person says is
+// written on the line as it is heard, and what they type goes to the voice, which answers out loud. Nothing grows over
+// the screen; a refusal says its reason in a toast with the way out. Esc or the same button ends it; ⌥ Space starts it
+// from anywhere (the shell opens the last chat and asks its field).
+import { useEffect, useRef, useState } from 'react';
 import { t } from '@/next/i18n';
+import { loadVoiceState, type IVoiceState, type TVoiceMode } from '@/next/features/voice-live/api';
 import {
-  loadVoiceState,
-  saveVoiceSettings,
-  VOICE_ROUTE,
-  type IVoiceState,
-  type TVoiceMode,
-} from '@/next/features/voice-live/api';
+  FIELD_FLOOR,
+  setVoiceField,
+  takeVoiceStart,
+  VOICE_START_EVENT,
+  type TFieldFloor,
+} from '@/next/features/voice-live/field';
 import {
   CALL,
   FLOOR,
@@ -22,21 +25,8 @@ import {
 import type { MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { RoundButton } from '@/next/ui/button';
-import Icon from '@/next/ui/icon';
-import Popover from '@/next/ui/popover';
-import { usePortalContainer } from '@/next/ui/portal';
-import { usePresence } from '@/next/ui/presence';
+import { toast } from '@/next/ui/toast';
 import '@/next/styles/voice-live.css';
-
-const EXIT_MS = 240;
-const SHOWN_LINES = 4;
-
-const MODEL_LABELS: Record<string, string> = {
-  'gpt-live-1.1-codex': 'GPT Live',
-  'gpt-realtime': 'GPT Realtime',
-  'gpt-realtime-mini': 'GPT Realtime mini',
-};
-const modelLabel = (m: string) => MODEL_LABELS[m] ?? m;
 
 const failKey = (fail: TVoiceFail) => `next.chatgpt.voice.fail.${fail}`;
 
@@ -50,19 +40,23 @@ interface IVoiceLiveProps {
   mode: TVoiceMode;
   /** A few lines about where the voice was opened (the chat, the open design). */
   context: () => string;
-  /** Something the agent is doing for the voice now: shown under the orb. */
+  /** Something the agent is doing for the voice now: the wave thinks meanwhile. */
   working?: boolean;
   onTask?: (task: IVoiceTask, controls: IVoiceLiveControls) => void;
+  /** A line said and over (the person's or the voice's): the feed shows it at once. */
+  onLine?: (line: IVoiceLine) => void;
   onEnd?: (lines: IVoiceLine[]) => void;
   /** Lets the owner reach the call (to say results) while it is on. */
   controlsRef?: { current: IVoiceLiveControls | null };
 }
 
-const floorKey = (floor: string, muted: boolean) => {
-  if (muted) return 'next.chatgpt.voice.muted';
-  if (floor === FLOOR.speaking) return 'next.chatgpt.voice.speaking';
-  if (floor === FLOOR.thinking) return 'next.chatgpt.voice.thinking';
-  return 'next.chatgpt.voice.listening';
+const floorOf = (call: string, floor: string, muted: boolean, working: boolean): TFieldFloor => {
+  if (call === CALL.failed) return FIELD_FLOOR.failed;
+  if (call !== CALL.live) return FIELD_FLOOR.starting;
+  if (floor === FLOOR.speaking) return FIELD_FLOOR.speaking;
+  if (muted) return FIELD_FLOOR.muted;
+  if (floor === FLOOR.thinking || working) return FIELD_FLOOR.thinking;
+  return FIELD_FLOOR.listening;
 };
 
 const VoiceLive = ({
@@ -71,51 +65,53 @@ const VoiceLive = ({
   context,
   working = false,
   onTask,
+  onLine,
   onEnd,
   controlsRef,
 }: IVoiceLiveProps) => {
-  const [open, setOpen] = useState(false);
+  const [on, setOn] = useState(false);
   const [state, setState] = useState<IVoiceState | null>(null);
-  const [modelMenu, setModelMenu] = useState(false);
-  const container = usePortalContainer();
-  const {
-    call,
-    floor,
-    fail: callFail,
-    failText,
-    soundHeld,
-    playSound,
-    lines: said,
-    muted,
-    start,
-    stop,
-    toggleMute,
-    say,
-    orb,
-  } = useVoiceCall({
-    machine,
-    mode,
-    voice: state?.voice ?? '',
-    model: state?.model ?? '',
-    context,
-    onTask: (task, say) => onTask?.(task, { say }),
-    onEnd,
-  });
+  const holder = useRef<HTMLSpanElement>(null);
+  const { call, floor, fail, failText, soundHeld, playSound, lines, muted, start, stop, say, type, level } =
+    useVoiceCall({
+      machine,
+      mode,
+      voice: state?.voice ?? '',
+      model: state?.model ?? '',
+      context,
+      onTask: (task, sayIt) => onTask?.(task, { say: sayIt }),
+      onEnd,
+    });
   useEffect(() => {
     if (controlsRef) controlsRef.current = call === CALL.live ? { say } : null;
   }, [controlsRef, call, say]);
-  const shown = usePresence(open ? true : null, EXIT_MS);
 
-  // The state is read when the button is pressed: the switch may have changed in Settings since.
+  // The state is read when the voice is turned on: the switch may have changed in Settings since.
   const begin = async () => {
-    setOpen(true);
+    setOn(true);
     const st = await loadVoiceState(machine).catch(() => null);
     setState(st);
-    if (st?.ready) void start();
+    if (!st) {
+      setOn(false);
+      toast(t('next.chatgpt.voice.fail.broken'), { tone: 'error' });
+      return;
+    }
+    if (!st.ready) {
+      setOn(false);
+      toast(t(failKey(st.subscription ? VOICE_FAIL.noLogin : VOICE_FAIL.off)), {
+        tone: 'warning',
+        action: {
+          label: t('next.chatgpt.voice.settings'),
+          onClick: () => goTo({ kind: ROUTE.settings, section: 'accounts' }),
+        },
+      });
+      return;
+    }
+    void start();
   };
   const end = () => {
     stop();
-    setOpen(false);
+    setOn(false);
   };
 
   // The button stands only where the person turned the voice mode on.
@@ -129,8 +125,21 @@ const VoiceLive = ({
     };
   }, [machine]);
 
+  // ⌥ Space from anywhere: the shell opened this chat and asks its field to start.
   useEffect(() => {
-    if (!open) return;
+    const onStart = () => {
+      if (takeVoiceStart() && !on) void begin();
+    };
+    // A field that comes just after ⌥ Space (the chat was being opened) takes the ask too.
+    onStart();
+    window.addEventListener(VOICE_START_EVENT, onStart);
+    return () => window.removeEventListener(VOICE_START_EVENT, onStart);
+    // begin reads the state of the moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on]);
+
+  useEffect(() => {
+    if (!on) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') end();
     };
@@ -138,176 +147,70 @@ const VoiceLive = ({
     return () => window.removeEventListener('keydown', onKey);
     // end reads the call's own refs only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [on]);
 
-  // A model picked during a call: kept for the next calls, and the call starts again with it.
-  const pickModel = (next: string) => {
-    setModelMenu(false);
-    if (!state || next === state.model) return;
-    const was = state;
-    setState({ ...state, model: next });
-    void saveVoiceSettings(machine, { subscription: was.subscription, voice: was.voice, model: next }).catch(
-      () => undefined,
-    );
-    if (call === CALL.live || call === CALL.connecting) {
-      stop();
-      void start(next);
+  // A refusal says its reason once, with the way out.
+  useEffect(() => {
+    if (!on || call !== CALL.failed || !fail) return;
+    toast(t(failKey(fail)), {
+      tone: 'error',
+      action: { label: t('next.chatgpt.voice.again'), onClick: () => void begin() },
+    });
+    // begin reads the state of the moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, call, fail]);
+
+  useEffect(() => {
+    if (!on || !failText) return;
+    toast(failText, { tone: 'warning' });
+  }, [on, failText]);
+
+  useEffect(() => {
+    if (!on || !soundHeld) return;
+    toast(t('next.chatgpt.voice.sound'), {
+      tone: 'warning',
+      action: { label: t('next.chatgpt.voice.sound'), onClick: playSound },
+    });
+  }, [on, soundHeld, playSound]);
+
+  // Every line said and over goes to the feed once.
+  const told = useRef(0);
+  useEffect(() => {
+    if (!on) {
+      told.current = 0;
+      return;
     }
-  };
+    const done = lines.filter((l) => l.done);
+    for (const line of done.slice(told.current)) onLine?.(line);
+    told.current = done.length;
+  }, [on, lines, onLine]);
 
-  let blocked: TVoiceFail | null = null;
-  if (state && !state.ready) blocked = state.subscription ? VOICE_FAIL.noLogin : VOICE_FAIL.off;
-  const fail = blocked ?? (call === CALL.failed ? callFail : null);
+  // The field is the voice while it is on.
+  const open = lines.findLast((l) => l.role === 'user' && !l.done);
+  const fieldFloor = floorOf(call, floor, muted, working);
+  const heard = open?.text.trim() ?? '';
+  useEffect(() => {
+    const host = holder.current?.closest<HTMLElement>('.hx-composer');
+    if (!on || !host) return;
+    setVoiceField({ host, floor: fieldFloor, level, heard, typed: type });
+  }, [on, fieldFloor, level, heard, type]);
+  useEffect(() => {
+    if (!on) return;
+    return () => setVoiceField(null);
+  }, [on]);
 
-  let status: ReactNode;
-  if (fail) status = t(failKey(fail));
-  else if (call === CALL.ended) status = t('next.chatgpt.voice.ended');
-  else if (call === CALL.live) status = t(floorKey(floor, muted));
-  else status = t('next.chatgpt.voice.connecting');
-
-  const lines = said.slice(-SHOWN_LINES);
-  const overlay = shown.value && (
-    <div
-      className="hx-voice"
-      data-state={shown.state}
-      data-floor={call === CALL.live ? floor : call}
-      role="dialog"
-      aria-modal="true"
-      aria-label={t('next.chatgpt.voice.button')}
-    >
-      {state?.ready && (
-        <div className="hx-voice__top">
-          <Popover
-            open={modelMenu}
-            onOpenChange={setModelMenu}
-            label={t('next.chatgpt.voice.model')}
-            className="hx-voice__models"
-            side="bottom"
-            align="center"
-            trigger={
-              <button type="button" className="hx-voice__chip" aria-label={t('next.chatgpt.voice.model')}>
-                <span>{modelLabel(state.model)}</span>
-                <small>
-                  {t(
-                    state.route === VOICE_ROUTE.key
-                      ? 'next.chatgpt.voice.routeKey'
-                      : 'next.chatgpt.voice.routeSub',
-                  )}
-                </small>
-                <Icon name="chevron-down" size="sm" />
-              </button>
-            }
-          >
-            {state.models.map((m) => (
-              <button
-                key={m}
-                type="button"
-                className="hx-voice__model"
-                aria-pressed={m === state.model}
-                onClick={() => pickModel(m)}
-              >
-                <span>{modelLabel(m)}</span>
-                {m === state.model && <Icon name="check" size="sm" />}
-              </button>
-            ))}
-            {state.models.length === 1 && (
-              <p className="hx-voice__models-note">{t('next.chatgpt.voice.oneModel')}</p>
-            )}
-          </Popover>
-        </div>
-      )}
-      <div className="hx-voice__stage">
-        <span className="hx-voice__orb" ref={orb} aria-hidden="true">
-          <i />
-        </span>
-        <p className="hx-voice__status" role="status" aria-live="polite">
-          {status}
-        </p>
-        {failText && call === CALL.live && <p className="hx-voice__note">{failText}</p>}
-        {soundHeld && call === CALL.live && (
-          <button type="button" className="hx-voice__btn" data-wide="true" onClick={playSound}>
-            {t('next.chatgpt.voice.sound')}
-          </button>
-        )}
-        {working && call === CALL.live && (
-          <p className="hx-voice__work">
-            <Icon name="loader-circle" size="sm" />
-            {t('next.chatgpt.voice.working')}
-          </p>
-        )}
-        <div className="hx-voice__lines">
-          {lines.length === 0 && call === CALL.live && (
-            <p className="hx-voice__line" data-role="assistant">
-              {t('next.chatgpt.voice.hello')}
-            </p>
-          )}
-          {lines.map((line, i) => (
-            <p
-              key={said.length - lines.length + i}
-              className="hx-voice__line"
-              data-role={line.role}
-              data-done={line.done || undefined}
-            >
-              {line.text.trim()}
-            </p>
-          ))}
-        </div>
-      </div>
-      <div className="hx-voice__bar">
-        {fail === VOICE_FAIL.off || fail === VOICE_FAIL.noLogin ? (
-          <button
-            type="button"
-            className="hx-voice__btn"
-            data-wide="true"
-            onClick={() => {
-              end();
-              goTo({ kind: ROUTE.settings, section: 'accounts' });
-            }}
-          >
-            {t('next.chatgpt.voice.settings')}
-          </button>
-        ) : null}
-        {fail !== null && fail !== VOICE_FAIL.off && fail !== VOICE_FAIL.noLogin ? (
-          <button type="button" className="hx-voice__btn" data-wide="true" onClick={() => void begin()}>
-            {t('next.chatgpt.voice.again')}
-          </button>
-        ) : null}
-        {call === CALL.ended && fail === null ? (
-          <button type="button" className="hx-voice__btn" data-wide="true" onClick={() => void begin()}>
-            {t('next.chatgpt.voice.again')}
-          </button>
-        ) : null}
-        {call === CALL.live || call === CALL.connecting ? (
-          <button
-            type="button"
-            className="hx-voice__btn"
-            data-on={muted || undefined}
-            aria-pressed={muted}
-            aria-label={t(muted ? 'next.chatgpt.voice.unmute' : 'next.chatgpt.voice.mute')}
-            onClick={toggleMute}
-          >
-            <Icon name={muted ? 'mic-off' : 'mic'} />
-          </button>
-        ) : null}
-        <button
-          type="button"
-          className="hx-voice__btn"
-          data-tone="end"
-          aria-label={t('next.chatgpt.voice.close')}
-          onClick={end}
-        >
-          <Icon name="x" />
-        </button>
-      </div>
-    </div>
-  );
-
-  if (!state?.ready && !state?.subscription && !open) return null;
+  if (!state?.ready && !state?.subscription && !on) return null;
   return (
-    <>
-      <RoundButton icon="audio-lines" label={t('next.chatgpt.voice.button')} onClick={() => void begin()} />
-      {overlay && (container?.current ? createPortal(overlay, container.current) : overlay)}
-    </>
+    <span ref={holder} className="hx-voice-holder">
+      <RoundButton
+        icon="audio-lines"
+        className="hx-voice-btn"
+        label={t(on ? 'next.chatgpt.voice.close' : 'next.chatgpt.voice.button')}
+        keys={on ? ['Esc'] : ['⌥', 'Space']}
+        aria-pressed={on}
+        onClick={() => (on ? end() : void begin())}
+      />
+    </span>
   );
 };
 

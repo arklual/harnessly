@@ -5,6 +5,13 @@ import type { IVoiceState } from '@/next/features/voice-live/api';
 import type { MachineId } from '@/next/protocol/v2';
 
 vi.mock('@/next/i18n', () => ({ t: (key: string) => key }));
+const toasts = vi.hoisted(() => ({ list: [] as { text: string; action?: string }[] }));
+vi.mock('@/next/ui/toast', () => ({
+  toast: (text: string, o: { action?: { label: string } } = {}) => {
+    toasts.list.push({ text, action: o.action?.label });
+    return () => undefined;
+  },
+}));
 const state = vi.hoisted(() => ({ current: null as IVoiceState | null }));
 vi.mock('@/next/features/voice-live/api', async (orig) => ({
   ...(await orig<typeof import('@/next/features/voice-live/api')>()),
@@ -46,8 +53,12 @@ describe('VoiceLive', () => {
     state.current = { ...base, signedIn: false, route: '', ready: false };
     await mount();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'next.chatgpt.voice.button' })));
-    expect(screen.getByRole('status').textContent).toBe('next.chatgpt.voice.fail.noLogin');
-    expect(screen.getByRole('button', { name: 'next.chatgpt.voice.settings' })).toBeTruthy();
+    // Nothing grows over the screen: the reason and the way out come in a toast, the field stays as it is.
+    expect(toasts.list.at(-1)).toEqual({
+      text: 'next.chatgpt.voice.fail.noLogin',
+      action: 'next.chatgpt.voice.settings',
+    });
+    expect(document.querySelector('.hx-voice')).toBeNull();
   });
 });
 
