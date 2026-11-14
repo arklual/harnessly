@@ -57,8 +57,9 @@ const (
 	CodeNothing    = "edit_nothing_to_undo"
 )
 
-// Runner runs the model once in dir with the prompt; it answers the model's last words.
-type Runner func(ctx context.Context, dir, prompt string) (string, error)
+// Runner runs an agent once on file with the prompt, allowed to read and edit that file only; it answers the agent's
+// last words.
+type Runner func(ctx context.Context, file, prompt string) (string, error)
 
 // Planner asks a model, without tools, for the edit as replacements (PlanPrompt): no CLI to start, so it takes
 // seconds. It answers the model's words.
@@ -66,8 +67,10 @@ type Planner func(ctx context.Context, prompt string) (string, error)
 
 // Config sets a Service up.
 type Config struct {
-	// Roots are the folders an edit may touch (the design library, the person's home).
-	Roots []string
+	// Roots are the folders an edit may touch (the design library, the person's home); a hidden path (a segment that
+	// starts with a dot) and anything under Exclude never are.
+	Roots   []string
+	Exclude []string
 	// Plan is the fast way; Run, an agent with Read and Edit, is taken when Plan is absent or fails to answer.
 	Plan Planner
 	Run  Runner
@@ -121,6 +124,9 @@ func (s *Service) within(path string) (string, error) {
 			continue
 		}
 		if rel, err := filepath.Rel(r, real); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+			if hidden(rel) || s.excluded(real) {
+				return "", &Error{Code: CodeOutside, Status: http.StatusForbidden, Detail: "the voice does not edit this file"}
+			}
 			info, err := os.Stat(real)
 			if err != nil || !info.Mode().IsRegular() || info.Size() > fileMax {
 				return "", &Error{Code: CodeBadRequest, Status: http.StatusBadRequest, Detail: "not a file it edits"}
@@ -129,6 +135,29 @@ func (s *Service) within(path string) (string, error) {
 		}
 	}
 	return "", &Error{Code: CodeOutside, Status: http.StatusForbidden, Detail: "the file is outside the places the voice edits"}
+}
+
+// hidden says a path inside a root goes through a dot-folder or is a dot-file (settings, keys, the runtime's data).
+func hidden(rel string) bool {
+	for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
+		if strings.HasPrefix(part, ".") {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) excluded(real string) bool {
+	for _, x := range s.cfg.Exclude {
+		r, err := filepath.EvalSymlinks(x)
+		if err != nil {
+			r = filepath.Clean(x)
+		}
+		if rel, err := filepath.Rel(r, real); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) lockOf(file string) *sync.Mutex {
@@ -196,7 +225,7 @@ func (s *Service) Edit(ctx context.Context, req Request) (Result, error) {
 	if s.cfg.Run == nil {
 		return Result{}, &Error{Code: CodeFailed, Status: http.StatusBadGateway, Detail: "no model answered"}
 	}
-	said, runErr := s.cfg.Run(ctx, filepath.Dir(file), Prompt(file, before, req.Selection, ask))
+	said, runErr := s.cfg.Run(ctx, file, Prompt(file, before, req.Selection, ask))
 	after, err := os.ReadFile(file)
 	if err != nil {
 		return Result{}, err

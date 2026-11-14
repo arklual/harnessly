@@ -37,16 +37,25 @@ func voiceEditModel() string {
 	return "haiku"
 }
 
-// voiceEditRunner runs Claude Code once with Read and Edit only, no hooks, MCP servers or session kept.
+// voiceEditRunner runs Claude Code once, allowed to read and edit the one file and nothing else (every other use of
+// a tool is refused, not asked), from an empty folder, with no hooks, MCP servers or session kept.
 func voiceEditRunner(d deps) quickedit.Runner {
-	return func(ctx context.Context, dir, prompt string) (string, error) {
+	return func(ctx context.Context, file, prompt string) (string, error) {
+		empty, err := os.MkdirTemp("", "voice-edit-")
+		if err != nil {
+			return "", err
+		}
+		defer os.RemoveAll(empty)
 		rt := sidechat.ReadRuntime(os.Getenv("RUNTIME_SIDE_CHAT_CONFIG"))
+		// A permission rule names an absolute path with a leading «//».
+		only := "/" + filepath.ToSlash(file)
 		cmd := exec.CommandContext(ctx, rt.Binary, "--print", "--model", voiceEditModel(), "--tools", "Read,Edit",
-			"--permission-mode", "acceptEdits", "--strict-mcp-config", "--disable-slash-commands",
-			"--settings", `{"disableAllHooks":true}`, "--no-session-persistence")
+			"--allowedTools", "Read("+only+")", "Edit("+only+")", "--permission-mode", "dontAsk",
+			"--strict-mcp-config", "--disable-slash-commands", "--settings", `{"disableAllHooks":true}`,
+			"--no-session-persistence")
 		cmd.Env = sidechat.Env(withAgentEnv(os.Environ(), agentEnvDir(d.DataDir), agents.Claude), rt)
 		cmd.Stdin = strings.NewReader(prompt)
-		cmd.Dir = dir
+		cmd.Dir = empty
 		out, err := cmd.Output()
 		return string(out), err
 	}
@@ -105,7 +114,8 @@ func voiceEditService(d deps) *quickedit.Service {
 	plan := func(ctx context.Context, prompt string) (string, error) {
 		return gpt.Complete(ctx, strings.TrimSpace(os.Getenv("RUNTIME_VOICE_EDIT_GPT")), "", prompt)
 	}
-	s := quickedit.New(quickedit.Config{Roots: roots, Plan: plan, Run: voiceEditRunner(d), Holder: voiceEditHolder(lib)})
+	s := quickedit.New(quickedit.Config{Roots: roots, Exclude: []string{d.DataDir}, Plan: plan, Run: voiceEditRunner(d),
+		Holder: voiceEditHolder(lib)})
 	voiceEditFor[d.DataDir] = s
 	return s
 }

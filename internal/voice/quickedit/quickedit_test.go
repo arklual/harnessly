@@ -20,9 +20,8 @@ func setup(t *testing.T, run Runner) (*Service, string) {
 
 func TestEditChangesTheFileAndUndoPutsItBack(t *testing.T) {
 	var prompt string
-	s, file := setup(t, func(_ context.Context, dir, p string) (string, error) {
+	s, file := setup(t, func(_ context.Context, target, p string) (string, error) {
 		prompt = p
-		target := filepath.Join(dir, "Главная.dc.html")
 		raw, _ := os.ReadFile(target)
 		return "думаю…\nЗаголовок стал крупнее", os.WriteFile(target, []byte(strings.Replace(string(raw), "24px", "40px", 1)), 0o644)
 	})
@@ -50,6 +49,11 @@ func TestOutsideTakenAndEmpty(t *testing.T) {
 	var e *Error
 	if _, err := s.Edit(context.Background(), Request{File: "/etc/hostname", Ask: "x"}); !errors.As(err, &e) || e.Code != CodeOutside {
 		t.Fatalf("outside %v", err)
+	}
+	dot := filepath.Join(filepath.Dir(file), ".secrets")
+	_ = os.WriteFile(dot, []byte("k"), 0o600)
+	if _, err := s.Edit(context.Background(), Request{File: dot, Ask: "x"}); !errors.As(err, &e) || e.Code != CodeOutside {
+		t.Fatalf("hidden %v", err)
 	}
 	s.cfg.Holder = func(string, string) string { return "чат «Другой»" }
 	if _, err := s.Edit(context.Background(), Request{File: file, Ask: "x"}); !errors.As(err, &e) || e.Code != CodeTaken {
