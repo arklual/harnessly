@@ -187,7 +187,16 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
   const pending = usePendingMessages(conv);
   const fed = useFedClients(conv);
   // HRN-1402: the dock does not re-render on a key; the text is the field's (DockField) and read() at the send.
-  const { empty: fieldEmpty, slash: slashed, files, refs, notes, setText: onChange, read, field } = useDraftParts(conv);
+  const {
+    empty: fieldEmpty,
+    slash: slashed,
+    files,
+    refs,
+    notes,
+    setText: onChange,
+    read,
+    field,
+  } = useDraftParts(conv);
   const uploads = useUploads(machine, conv, files);
   const stash = useFieldStash(conv);
   const quotes = useQuotes(conv);

@@ -54,7 +54,11 @@ export interface IDraftParts {
 }
 
 const sameParts = (a: IDraftParts, b: IDraftParts) =>
-  a.files === b.files && a.refs === b.refs && a.notes === b.notes && a.empty === b.empty && a.slash === b.slash;
+  a.files === b.files &&
+  a.refs === b.refs &&
+  a.notes === b.notes &&
+  a.empty === b.empty &&
+  a.slash === b.slash;
 
 /**
  * HRN-1402. A composer whose host is big: the host re-renders when the files, the places, the marks or the field's
