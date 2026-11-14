@@ -308,7 +308,11 @@ const lastOn = (state: ITabsState, id: string): ITabsState => {
   return { tabs: [...state.tabs.filter((x) => x.id !== id), tab], active: id };
 };
 
-export const navigateTab = (state: ITabsState, path: string, keep: IKeepScreens | null = null): ITabsState => {
+export const navigateTab = (
+  state: ITabsState,
+  path: string,
+  keep: IKeepScreens | null = null,
+): ITabsState => {
   const current = activeTab(state);
   if (current.path === path) return state;
   const key = placeKeyOf(path);
@@ -323,8 +327,7 @@ export const navigateTab = (state: ITabsState, path: string, keep: IKeepScreens 
     });
   if (other && keep) return lastOn(patchTab(state, other.id, { path }), other.id);
   if (other) return activateTab(patchTab(state, other.id, { path }), other.id);
-  if (keep?.keeps(current.path))
-    return trimTabs(openTab(state, path, { at: 'end' }), keep.max);
+  if (keep?.keeps(current.path)) return trimTabs(openTab(state, path, { at: 'end' }), keep.max);
   return patchTab(state, current.id, { path, title: null, scroll: null });
 };
 
