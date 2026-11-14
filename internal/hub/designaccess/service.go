@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/ly-solutions/harnessly/internal/searchindex"
 	"io"
 	"log/slog"
 	"net/http"
@@ -100,6 +101,8 @@ type Service struct {
 	opens       func(ctx context.Context, userID string, m store.Machine) bool
 	homeOn      func(ctx context.Context, email, machineID string) bool
 	ownerOn     func(ctx context.Context, email, machineID string) bool
+	search      searchindex.Index
+	searchOn    func(ctx context.Context, email, machineID string) bool
 	view        Viewer
 	// cover is the count of the recorded projects the store has (coverage.go).
 	cover     coverage
@@ -381,6 +384,10 @@ func (s *Service) ServeMachine(w http.ResponseWriter, r *http.Request, u store.U
 			return true
 		}
 		return false
+	}
+	if r.Method == http.MethodGet && searchPath.MatchString(p) {
+		s.searchRoute(w, r, u, m)
+		return true
 	}
 	match := apiPath.FindStringSubmatch(p)
 	if match == nil {
