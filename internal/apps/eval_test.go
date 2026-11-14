@@ -460,6 +460,15 @@ func TestCheckAppServers(t *testing.T) {
 	if err := run(`{"type":"system","subtype":"init","mcp_servers":[{"name":"plugin:acme-standup:standup","status":"connected"}]}`); err != nil {
 		t.Fatal(err)
 	}
+	// Pending in the first event (HRN-1452): fine when the agent then called it, a failure when it never did.
+	pending := `{"type":"system","subtype":"init","mcp_servers":[{"name":"plugin:acme-standup:standup","status":"pending"}]}` + "\n"
+	call := `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"mcp__plugin_acme-standup_standup__list","input":{}}]}}`
+	if err := run(pending + call); err != nil {
+		t.Fatalf("a pending server that was called: %v", err)
+	}
+	if err := run(pending); err == nil || !strings.Contains(err.Error(), "pending") {
+		t.Fatalf("want a never-called pending server named, got %v", err)
+	}
 	// A stream without the init event says nothing about servers.
 	if err := run(`{"type":"result","result":"x"}`); err != nil {
 		t.Fatal(err)
