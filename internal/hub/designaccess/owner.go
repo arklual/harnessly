@@ -134,3 +134,49 @@ func (t *txn) metaOf(project string) (metaRow, error) {
 	}
 	return r, err
 }
+
+// RecordsReport is the hub's side of the check «the store has as many as the machine»: of the projects the person has a
+// role in, how many carry the facts a record of the machine (or an edit of the hub) gave, and which carry none yet.
+type RecordsReport struct {
+	OK        bool     `json:"ok"`
+	Projects  int      `json:"projects"`
+	Described int      `json:"described"`
+	Missing   []string `json:"missing,omitempty"`
+}
+
+const recordsCheckPath = "/design/store-records-check"
+
+// RecordsCheck lists the recorded projects open to the person and says which of them no record has described.
+func (s *Service) RecordsCheck(ctx context.Context, u store.User, m store.Machine) (RecordsReport, error) {
+	rep := RecordsReport{}
+	t, err := s.read(ctx, m)
+	if err != nil {
+		return rep, err
+	}
+	rows, err := t.projects()
+	if err != nil {
+		return rep, err
+	}
+	email := normEmail(u.Email)
+	for _, p := range rows {
+		f, err := t.fold(p, email)
+		if err != nil {
+			return rep, err
+		}
+		if f.Role == "" {
+			continue
+		}
+		rep.Projects++
+		var by string
+		if err := t.q.QueryRow(t.ctx, `SELECT COALESCE(meta_by, '') FROM design_projects WHERE machine_id = ? AND project_id = ?`, t.key(p.ID), p.ID).Scan(&by); err != nil {
+			return rep, err
+		}
+		if by == "" {
+			rep.Missing = append(rep.Missing, p.ID)
+		} else {
+			rep.Described++
+		}
+	}
+	rep.OK = len(rep.Missing) == 0
+	return rep, nil
+}

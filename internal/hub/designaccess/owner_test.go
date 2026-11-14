@@ -58,3 +58,27 @@ func TestHubKeepsTheProjectsOfAMachineThatIsOff(t *testing.T) {
 		}
 	}
 }
+
+// HRN-1419: the hub's side of the check names the projects no record of a machine has described yet.
+func TestRecordsCheckNamesWhatNoRecordDescribed(t *testing.T) {
+	ctx := context.Background()
+	r := newSpaceRig(t, true)
+	for _, id := range []string{"deck-one", "site-two"} {
+		if done, err := r.svc.registerCreated(ctx, r.owner, id, r.ownerU.Email); err != nil || !done {
+			t.Fatalf("registerCreated %s: %v %v", id, done, err)
+		}
+	}
+	rep, err := r.svc.RecordsCheck(ctx, r.ownerU, r.owner)
+	if err != nil || rep.OK || rep.Projects != 2 || len(rep.Missing) != 2 {
+		t.Fatalf("before any record: %+v %v", rep, err)
+	}
+	for _, id := range []string{"deck-one", "site-two"} {
+		if ok, err := r.svc.RecordMeta(ctx, r.owner, id, Meta{Title: id, At: 5}, MetaByMachine); err != nil || !ok {
+			t.Fatalf("RecordMeta %s: %v %v", id, ok, err)
+		}
+	}
+	rep, err = r.svc.RecordsCheck(ctx, r.ownerU, r.owner)
+	if err != nil || !rep.OK || rep.Described != 2 || len(rep.Missing) != 0 {
+		t.Fatalf("after the records: %+v %v", rep, err)
+	}
+}
