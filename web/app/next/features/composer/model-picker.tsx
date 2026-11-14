@@ -11,7 +11,14 @@
 // segments (plan, ask, ask nothing), and under them one row of chips: the fast mode on the models that run it (HRN-945)
 // and ultracode, each a switch whose hint (on hover, above it) says what it does or that an ask waits for the agent;
 // both show what the agent was last seen running.
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import {
   agentKey,
   choiceAgentKey,
@@ -91,11 +98,32 @@ export interface IModelPickerProps {
     onPick: (id: string) => void;
   } | null;
   /**
-   * Another kind of chat beside the agents' (HRN-1442: «ChatGPT», a plain chat on the person's own plan): a row under
-   * the models; a pick closes the picker and hands over. Absent: no row.
+   * Another kind of chat beside the agents' (HRN-1442: «ChatGPT», a plain chat on the person's own plan): a tab after
+   * the agents' with its plan's models, and a row under the depth that opens it. A model picked closes the picker and
+   * hands over; `signIn` stands in the tab while no account is signed in. Absent: neither shows.
    */
-  extra?: { label: string; sub: string; onPick: () => void } | null;
+  extra?: IPickerExtra | null;
 }
+
+export interface IPickerExtra {
+  label: string;
+  sub: string;
+  /** The plan's models; null while they come or while nobody is signed in. */
+  models: readonly { id: string; label: string }[] | null;
+  /** The sign-in, right in the tab, while no account is signed in; null when one is. */
+  signIn: ReactNode;
+  onPick: (model: string | null) => void;
+}
+
+/** The key of the extra tab among the agents'. */
+const EXTRA_KEY = '~chat';
+
+/** One line under the tabs on what the browsed kind is, in plain words; null for the vendors' own groups. */
+const aboutOf = (a: IPickerAgent): string | null => {
+  if (a.vendor === 'gpt') return t('next.picker.about.gpt');
+  if (a.profile) return null;
+  return a.provider === 'codex' ? t('next.picker.about.codex') : t('next.picker.about.claude');
+};
 
 /** The stops of a model's slider, in the order of the protocol's efforts. */
 const stopsOf = (model: AgentModel | null): Effort[] =>
@@ -153,10 +181,17 @@ const ModelPicker = ({
   const effort = value.effort;
   const stops = stopsOf(model);
   const step = effort ? stops.indexOf(effort) : -1;
-  const browseIndex = Math.max(
-    0,
-    listed.findIndex((a) => agentKey(a) === browse),
-  );
+  const browseIndex =
+    extra && browse === EXTRA_KEY
+      ? listed.length
+      : Math.max(
+          0,
+          listed.findIndex((a) => agentKey(a) === browse),
+        );
+  const browsed = browseIndex < listed.length ? listed[browseIndex] : null;
+  let about: string | null = null;
+  if (browsed) about = aboutOf(browsed);
+  else if (extra) about = t('next.picker.about.chat');
   // The agent strip scrolls when the agents do not fit: the backing is placed by measure and the chosen one is brought in.
   useLayoutEffect(() => {
     const seg = segRef.current;
@@ -506,8 +541,8 @@ const ModelPicker = ({
                   type="button"
                   className="hx-picker__vm"
                   onClick={() => {
-                    setOpen(false);
-                    extra.onPick();
+                    setBrowse(EXTRA_KEY);
+                    setView(VIEW.models);
                   }}
                 >
                   <i className="hx-agent hx-picker__vm-ic" data-agent="codex" aria-hidden="true" />
@@ -555,8 +590,20 @@ const ModelPicker = ({
                       {a.short}
                     </button>
                   ))}
+                  {extra && (
+                    <button
+                      type="button"
+                      className="hx-seg__item"
+                      aria-pressed={browse === EXTRA_KEY}
+                      onClick={() => setBrowse(EXTRA_KEY)}
+                    >
+                      <i className="hx-agent" data-agent="codex" aria-hidden="true" />
+                      {extra.label}
+                    </button>
+                  )}
                 </div>
               )}
+              {segmented && about && <div className="hx-picker__about">{about}</div>}
               <div className="hx-carousel">
                 <div
                   className="hx-carousel__track"
@@ -622,6 +669,35 @@ const ModelPicker = ({
                       </div>
                     );
                   })}
+                  {extra && (
+                    <div className="hx-options" data-active={browse === EXTRA_KEY} role="listbox">
+                      {extra.signIn}
+                      {!extra.signIn && extra.models === null && (
+                        <div className="hx-options__note">{t('next.picker.chatLoading')}</div>
+                      )}
+                      {!extra.signIn &&
+                        extra.models?.map((m) => (
+                          <div key={m.id} className="hx-option-row">
+                            <button
+                              type="button"
+                              role="option"
+                              className="hx-option"
+                              tabIndex={browse === EXTRA_KEY ? 0 : -1}
+                              aria-selected={false}
+                              onClick={() => {
+                                setOpen(false);
+                                extra.onPick(m.id);
+                              }}
+                            >
+                              <span className="hx-option__text">
+                                <span className="hx-option__name">{m.label}</span>
+                              </span>
+                              <Icon name="arrow-right" size="sm" className="hx-option__go" />
+                            </button>
+                          </div>
+                        ))}
+                    </div>
+                  )}
                 </div>
               </div>
               {multi && <div className="hx-picker__hint">{t('next.picker.multiHint')}</div>}

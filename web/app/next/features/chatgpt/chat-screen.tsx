@@ -166,7 +166,10 @@ const ChatScreen = ({ machine, id, onOpenSettings, onOpenDrawer }: IChatScreenPr
   const [models, setModels] = useState<readonly IGptModel[]>([]);
   // The person's pick of model and depth in this screen; null: the chat's own, else the plan's first.
   const [pick, setPick] = useState<{ model: string; effort: string } | null>(null);
-  const [text, setText] = useState(() => takeDraft(id));
+  const [carried] = useState(() => takeDraft(id));
+  const [text, setText] = useState(carried.text);
+  // Words carried with «send» go once the chat has read: the person asked them on the start page.
+  const sendCarried = useRef(carried.send);
   const [picked, setPicked] = useState<readonly IPicked[]>([]);
   const [running, setRunning] = useState(false);
   const [live, setLive] = useState('');
@@ -314,6 +317,14 @@ const ChatScreen = ({ machine, id, onOpenSettings, onOpenDrawer }: IChatScreenPr
       },
     );
   };
+
+  useEffect(() => {
+    if (!sendCarried.current || load.k !== 'ready') return;
+    sendCarried.current = false;
+    submit();
+    // submit reads the field of this render; it runs once, when the chat has read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load.k]);
 
   let mode: ComposerMode = 'idle';
   if (running) mode = 'working';

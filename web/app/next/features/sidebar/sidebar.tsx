@@ -55,6 +55,7 @@ import {
 import {
   childrenOf,
   DAY_GROUP,
+  dayGroupOf,
   folderRows,
   holdSections,
   sectionsOf,
@@ -262,12 +263,12 @@ export interface ISidebarApps {
   onAll: () => void;
 }
 
+/** The plain ChatGPT chats (HRN-1442): they stand among the chats of their day, not in a section of their own. */
 export interface ISidebarGpt {
-  rows: readonly { id: string; title: string }[];
-  /** The ChatGPT chat on screen; it is never hidden behind «Дальше». */
+  rows: readonly { id: string; title: string; updatedAt: number }[];
+  /** The ChatGPT chat on screen. */
   current: string | null;
   onOpen: (id: string) => void;
-  onNew: () => void;
 }
 
 export interface ISidebarDesigns {
@@ -453,29 +454,26 @@ const DesignRows = ({
   );
 };
 
-/** The ChatGPT chats under «ChatGPT»: five, then «Дальше» for the rest. */
-const GptRows = ({ gpt, all, onAll }: { gpt: ISidebarGpt; all: boolean; onAll: () => void }) => {
-  const { shown, hidden } = all ? { shown: gpt.rows, hidden: 0 } : folderRows(gpt.rows, gpt.current);
+/** A ChatGPT chat among the day's chats: the same row, opened by its own screen. */
+const GptRow = ({
+  row,
+  current,
+  onOpen,
+}: {
+  row: ISidebarGpt['rows'][number];
+  current: boolean;
+  onOpen: () => void;
+}) => {
+  const title = row.title || t('next.chatgpt.newChat');
   return (
-    <>
-      {shown.map((c) => (
-        <button
-          key={c.id}
-          type="button"
-          className="hx-nav__kid"
-          aria-current={c.id === gpt.current ? 'page' : undefined}
-          onClick={() => gpt.onOpen(c.id)}
-        >
-          <Icon name="message-square" size="sm" className="hx-nav__kid-icon" />
-          <span className="hx-item__title">{c.title || t('next.chatgpt.newChat')}</span>
-        </button>
-      ))}
-      {hidden > 0 && (
-        <button type="button" className="hx-folder-more" onClick={onAll}>
-          {t('next.sidebar.folderMore')}
-        </button>
-      )}
-    </>
+    <div className="hx-item" aria-current={current ? 'page' : undefined}>
+      <span className="hx-item__mark" aria-hidden="true">
+        <span className="hx-mono">{title.slice(0, 1).toUpperCase()}</span>
+      </span>
+      <button type="button" className="hx-item__open" data-tip={title} onClick={onOpen}>
+        <span className="hx-item__title">{title}</span>
+      </button>
+    </div>
   );
 };
 
@@ -638,8 +636,6 @@ const Sidebar = ({
   // Folders whose «Дальше» was pressed: they show all their chats.
   const [longFolders, setLongFolders] = useState<ReadonlySet<string>>(new Set());
   const [allDesigns, setAllDesigns] = useState(false);
-  const [allGpt, setAllGpt] = useState(false);
-  const [gptFolded, setGptFolded] = useState(false);
   const [appsFolded, setAppsFolded] = useState(readAppsFolded);
   const foldApps = () => {
     keepAppsFolded(!appsFolded);
@@ -691,6 +687,18 @@ const Sidebar = ({
     () => (natural === null || !holding ? natural : holdSections(natural, held)),
     [natural, holding, held],
   );
+
+  // The ChatGPT chats join the chats of their day; a day with only them shows too.
+  const daysWithGpt = useMemo(() => {
+    const rows = gpt?.rows ?? [];
+    return Object.values(DAY_GROUP)
+      .map((group) => ({
+        group,
+        chats: sections?.days.find((d) => d.group === group)?.chats ?? [],
+        gptRows: rows.filter((r) => dayGroupOf(r.updatedAt, now) === group),
+      }))
+      .filter((d) => d.chats.length > 0 || d.gptRows.length > 0);
+  }, [sections, gpt?.rows, now]);
 
   const favView = useMemo(
     () => (chats === null || favorites === null ? EMPTY_VIEW : favoritesOf(chats, favorites)),
@@ -1115,20 +1123,6 @@ const Sidebar = ({
             {appRowCount > 0 && <AppRows apps={apps} />}
           </NavItem>
         )}
-        {gpt && (
-          <NavItem
-            icon="message-square"
-            label={t('next.chatgpt.side.title')}
-            current={gpt.current !== null && gpt.rows.every((r) => r.id !== gpt.current)}
-            index={3}
-            onClick={gpt.onNew}
-            expanded={gpt.rows.length > 0 && !gptFolded}
-            list
-            onFold={gpt.rows.length > 0 ? () => setGptFolded(!gptFolded) : undefined}
-          >
-            {gpt.rows.length > 0 && <GptRows gpt={gpt} all={allGpt} onAll={() => setAllGpt(true)} />}
-          </NavItem>
-        )}
         {more.length > 0 && <MoreMenu items={more} />}
       </nav>
 
@@ -1308,7 +1302,7 @@ const Sidebar = ({
         )}
 
         <div className="hx-recent" data-drop="recent">
-          {sections?.days.map(({ group, chats: ofDay }) => {
+          {daysWithGpt.map(({ group, chats: ofDay, gptRows }) => {
             const open = !foldedDays.has(group);
             const head = cascade;
             cascade += 1 + ofDay.length;
@@ -1329,6 +1323,15 @@ const Sidebar = ({
                 <div className="hx-group__body" inert={!open}>
                   <div>
                     {renderRows(ofDay, ROW_VARIANT.item, (i) => ({ base: '560', index: head + 1 + i }))}
+                    {gpt &&
+                      gptRows.map((row) => (
+                        <GptRow
+                          key={row.id}
+                          row={row}
+                          current={row.id === gpt.current}
+                          onOpen={() => gpt.onOpen(row.id)}
+                        />
+                      ))}
                   </div>
                 </div>
               </section>

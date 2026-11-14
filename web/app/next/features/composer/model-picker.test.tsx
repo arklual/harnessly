@@ -255,3 +255,42 @@ describe('a handoff from the picker', () => {
     expect(view.container.querySelector('.hx-option[data-handoff]')).toBeNull();
   });
 });
+
+describe('ChatGPT beside the agents', () => {
+  const show = (extra: Parameters<typeof ModelPicker>[0]['extra']) => {
+    const view = render(
+      <ModelPicker value={choice()} agents={[agent]} locked={false} onChange={vi.fn()} extra={extra} />,
+    );
+    act(() => view.container.querySelector<HTMLButtonElement>('.hx-model')?.click());
+    act(() => view.container.querySelector<HTMLButtonElement>('.hx-picker__vm')?.click());
+    return view;
+  };
+
+  it('is a tab of its own with the plan models, a line on what it is, and a pick hands the model over', () => {
+    const onPick = vi.fn();
+    const view = show({
+      label: 'ChatGPT',
+      sub: 'просто чат',
+      models: [{ id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' }],
+      signIn: null,
+      onPick,
+    });
+    const tab = [...view.container.querySelectorAll<HTMLButtonElement>('.hx-seg__item')].at(-1);
+    expect(tab?.textContent).toContain('ChatGPT');
+    expect(tab?.getAttribute('aria-pressed')).toBe('true');
+    expect(view.container.querySelector('.hx-picker__about')?.textContent).toBeTruthy();
+    act(() => view.getByText('GPT-6.1 Sol').click());
+    expect(onPick).toHaveBeenCalledWith('gpt-6.1-sol');
+  });
+
+  it('shows the sign-in in place of the models while nobody is signed in', () => {
+    const view = show({
+      label: 'ChatGPT',
+      sub: 'просто чат',
+      models: null,
+      signIn: <button type="button">Войти</button>,
+      onPick: vi.fn(),
+    });
+    expect(view.getByText('Войти')).toBeTruthy();
+  });
+});

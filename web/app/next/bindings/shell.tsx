@@ -158,9 +158,8 @@ import { useRelease } from '@/next/bindings/use-release';
 import ReleaseNotice from '@/next/features/update/release-notice';
 import UpdateBanner from '@/next/features/update/update-banner';
 import LearnPage from '@/next/features/learn/learn-page';
-import { createChat as createGptChat } from '@/next/features/chatgpt/api';
 import ChatGptScreen from '@/next/features/chatgpt/chat-screen';
-import { gptChatsChanged, useGptChats, useGptSignedIn } from '@/next/features/chatgpt/store';
+import { useGptChats, useGptSignedIn } from '@/next/features/chatgpt/store';
 import LearnWelcome from '@/next/features/learn/learn-welcome';
 import TourOverlay from '@/next/features/tour/tour-overlay';
 import WhatsNew from '@/next/features/whats-new/whats-new';
@@ -1143,16 +1142,6 @@ const Shell = ({ owner }: IShellProps) => {
           onOpen: (id: string) => {
             navigate({ kind: ROUTE.chatgpt, id });
             setDrawerOpen(false);
-          },
-          onNew: () => {
-            setDrawerOpen(false);
-            createGptChat(gptMachine, '', '').then(
-              (chat) => {
-                gptChatsChanged();
-                navigate({ kind: ROUTE.chatgpt, id: chat.id });
-              },
-              () => navigate({ kind: ROUTE.settings, section: 'accounts' }),
-            );
           },
         }
       : null;

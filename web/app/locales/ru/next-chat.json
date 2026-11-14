@@ -637,5 +637,10 @@
   "next.outputs.up": "работает",
   "next.outputs.standDown": "недоступен",
   "next.outputs.serverDown": "не запущен",
-  "next.outputs.newTab": "Открыть в новой вкладке"
+  "next.outputs.newTab": "Открыть в новой вкладке",
+  "next.picker.about.claude": "Агент Anthropic: работает в папке машины, со скиллами, подчатами, досками и правой панелью.",
+  "next.picker.about.codex": "Агент OpenAI со своими инструментами — как Codex на компьютере. Вход по логину ChatGPT.",
+  "next.picker.about.gpt": "Модели GPT внутри агента harnessly: те же скиллы, подчаты, доски и правая панель. Вход тот же — по логину ChatGPT.",
+  "next.picker.about.chat": "Просто разговор с ChatGPT по вашей подписке: без агента и без файлов машины.",
+  "next.picker.chatLoading": "Загружаю модели подписки…"
 }
