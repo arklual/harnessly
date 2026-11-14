@@ -67,7 +67,7 @@ import { useVideo } from '@/next/stores/video';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { toast } from '@/next/ui/toast';
 import { t } from '@/next/i18n';
-import { onOpenNotePage, takeNoteBoard } from '@/next/features/designly/open-note';
+import { onBoardAsked, takeNoteBoard } from '@/next/features/designly/open-note';
 import DesignlyDeck from '@/next/bindings/designly-deck';
 import KitBand, { hasKitBand, useProjectKit } from '@/next/features/designly/versions/kit-band';
 import {
@@ -782,7 +782,7 @@ const DesignlySiteInner = ({
       if (board !== null) turnTo(board);
     };
     take();
-    return onOpenNotePage((place) => {
+    return onBoardAsked((place) => {
       if (place.design === id) take();
     });
   }, [id]);

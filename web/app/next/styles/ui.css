@@ -986,6 +986,10 @@ button[data-pic='true']:focus-visible {
   gap: 2px;
   min-width: 0;
 }
+/* A refusal is no failure: the icon is quiet, nothing red (HRN-1450). */
+.hx-lf[data-refused] .hx-lf__icon {
+  color: var(--hx-fg-3);
+}
 .hx-lf__title {
   color: var(--hx-fg-1);
   font-weight: var(--hx-weight-medium);

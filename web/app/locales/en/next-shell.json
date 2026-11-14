@@ -1686,5 +1686,6 @@
   "next.pane.fromSubchatLong": "{name} — from subchat “{title}”",
   "next.made.stand": "Stand",
   "next.made.commit": "Commit",
-  "next.made.file": "File"
+  "next.made.file": "File",
+  "next.files.toChatFolder": "To the chat's folder"
 }

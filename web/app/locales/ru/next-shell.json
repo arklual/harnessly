@@ -1750,5 +1750,6 @@
   "next.pane.fromSubchatLong": "{name} — из подчата «{title}»",
   "next.made.stand": "Стенд",
   "next.made.commit": "Коммит",
-  "next.made.file": "Файл"
+  "next.made.file": "Файл",
+  "next.files.toChatFolder": "К папке чата"
 }
