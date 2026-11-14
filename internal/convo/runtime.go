@@ -1655,6 +1655,9 @@ func (r *Runtime) updateProject(m wire.ProjectUpdateCmd) wire.CmdResult {
 			r.d.Log.Warn("projects not saved", "err", err)
 		}
 	}
+	if r.d.ProjectsChanged != nil {
+		r.d.ProjectsChanged(saved)
+	}
 	return wire.Accepted(wire.ChannelConvs, seq)
 }
 
@@ -1691,6 +1694,9 @@ func (r *Runtime) addProject(want wire.Project) (wire.Project, int64) {
 		if err := r.d.Store.saveProjects(saved); err != nil {
 			r.d.Log.Warn("projects not saved", "err", err)
 		}
+	}
+	if saved != nil && r.d.ProjectsChanged != nil {
+		r.d.ProjectsChanged(saved)
 	}
 	return p, seq
 }
@@ -1977,4 +1983,11 @@ func titleOf(text string) string {
 		rs = append(rs[:79], '…')
 	}
 	return string(rs)
+}
+
+// ProjectList is the machine's projects now.
+func (r *Runtime) ProjectList() []wire.Project {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.projects)
 }

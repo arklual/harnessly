@@ -262,8 +262,11 @@ type Deps struct {
 	startResumes chan struct{}
 	MachineID    string
 	Publisher    Publisher
-	Machine      Machine
-	Launcher     Launcher
+	// ProjectsChanged is told the machine's whole project list after a project was made or changed (HRN-1422); it must
+	// not block. nil: nobody listens.
+	ProjectsChanged func([]wire.Project)
+	Machine         Machine
+	Launcher        Launcher
 	// Input is the structured channel some conversations take their messages through; nil types every message.
 	Input   Input
 	Uploads Uploads
