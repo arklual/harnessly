@@ -44,6 +44,7 @@ import type {
 } from '@/next/features/composer/types';
 import useKeyboardInset from '@/next/features/composer/use-keyboard-inset';
 import { RoundButton } from '@/next/ui/button';
+import { useFieldValue } from '@/next/ui/use-field-value';
 import { useFieldEdges, useFitField } from '@/next/ui/use-fit-field';
 import { boxOf, canAnimate, claimEdit, FLIGHT_EASE, FLIGHT_MS, launchFrom } from '@/next/ui/flight';
 import Icon, { type TIconName } from '@/next/ui/icon';
@@ -230,6 +231,8 @@ const Composer = (props: IComposerProps) => {
   useImperativeHandle(props.inputRef, () => fieldRef.current as HTMLTextAreaElement, []);
 
   const narrowField = useNarrowField(fieldRef);
+  // Before the fitting: it measures the text this puts in (HRN-1402).
+  useFieldValue(fieldRef, value);
   useFitField(fieldRef, value);
   useFieldEdges(fieldRef, value);
 
@@ -601,7 +604,6 @@ const Composer = (props: IComposerProps) => {
               className="hx-composer__input"
               rows={1}
               disabled={props.quiet}
-              value={value}
               placeholder={placeholder}
               title={placeholder === fullPlaceholder ? undefined : fullPlaceholder}
               aria-label={t('next.composer.label')}
