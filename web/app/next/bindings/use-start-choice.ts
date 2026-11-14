@@ -54,15 +54,7 @@ const useCodexMainOf = (machine: MachineId | null, agents: readonly IPickerAgent
   return main ?? null;
 };
 
-export interface IStartChoiceOptions {
-  /**
-   * A screen's own agent (Settings, …: HRN-1362): it starts on the quickest and cheapest model at a low depth unless
-   * the person picks another in the field, and that pick stays the screen's — the next chat's start is not changed.
-   */
-  cheap?: boolean;
-}
-
-export const useStartChoice = (machine: MachineId | null, options: IStartChoiceOptions = {}) => {
+export const useStartChoice = (machine: MachineId | null) => {
   const machineView = useMachine(machine);
   const offered = pickerAgents(machineView?.machine.agents ?? []);
   const main = useCodexMainOf(machine, offered);
@@ -93,10 +85,10 @@ export const useStartChoice = (machine: MachineId | null, options: IStartChoiceO
   useEffect(() => {
     if (known) tourFact('agent:none', none);
   }, [known, none]);
-  const lesson = (cheap || options.cheap === true) && picked === null ? cheapestChoice(ready) : null;
+  const lesson = cheap && picked === null ? cheapestChoice(ready) : null;
   const onPick = (next: IModelChoice) => {
     setPicked(next);
-    if (options.cheap !== true) rememberChoice(next);
+    rememberChoice(next);
   };
   return { choice: lesson ?? choice, agents, onPick, signIn: known && signInNeeded(agents) };
 };

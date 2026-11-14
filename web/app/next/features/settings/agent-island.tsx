@@ -1,6 +1,6 @@
-// The agent of the Settings window (the design's .isle): the chat's own field at the bottom of the page (the host gives
-// it, bindings/screen-composer), and over it what the agent answered — what it changed, from what to what, with the way
-// back. What the agent asks before it changes anything is asked over the field by the field itself, as in a chat.
+// The agent of the Settings window (the design's .isle): the window's one field at the bottom of the page (the host gives
+// it, bindings/settings-agent), and over it what the agent answers as it comes — its words with links to the window's
+// places, a change it offers with «Поменять / Не надо», and a change made, from what to what, with the way back.
 import { answerParts } from '@/next/features/settings/agent-map';
 import type { ReactNode } from 'react';
 import { t } from '@/next/i18n';
@@ -10,6 +10,8 @@ import Icon from '@/next/ui/icon';
 export const ISLAND = {
   idle: 'idle',
   thinking: 'thinking',
+  /** The words are coming. */
+  answering: 'answering',
   done: 'done',
   failed: 'failed',
 } as const;
@@ -24,21 +26,37 @@ export interface IIslandChange {
   onUndo: () => void;
 }
 
+/** A change the agent offers; nothing changes until the person says so. */
+export interface IIslandConfirm {
+  title: string;
+  was: string;
+  now: string;
+  busy: boolean;
+  onApply: () => void;
+  onReject: () => void;
+}
+
+/** What the person can do about an answer that could not be given (no model: choose one). */
+export interface IIslandAction {
+  label: string;
+  onClick: () => void;
+}
+
 interface IAgentIslandProps {
   phase: TIslandPhase;
   /** What the agent said, or why it did not answer. */
   text: string;
   changes: readonly IIslandChange[];
+  confirm: IIslandConfirm | null;
+  action: IIslandAction | null;
   /** The card over the field is leaving. */
   closing: boolean;
   /** What to ask for, offered over an empty field; a press puts the words into the field. */
   suggestions: readonly string[];
   onSuggest: (text: string) => void;
-  /** The field: the chat's composer. */
+  /** The field: the window's one. */
   field: ReactNode;
   onDismiss: () => void;
-  /** Opens the agent's chat; absent while there is none. */
-  onOpenChat?: () => void;
   /** A link of the answer to a place of the window («Настройки → Подключения»): the window goes there. */
   onGo: (path: string) => void;
 }
@@ -63,12 +81,13 @@ const AgentIsland = ({
   phase,
   text,
   changes,
+  confirm,
+  action,
   closing,
   suggestions,
   onSuggest,
   field,
   onDismiss,
-  onOpenChat,
   onGo,
 }: IAgentIslandProps) => {
   return (
@@ -81,7 +100,7 @@ const AgentIsland = ({
           </span>
         </div>
       )}
-      {(phase === ISLAND.done || phase === ISLAND.failed) && (
+      {(phase === ISLAND.answering || phase === ISLAND.done || phase === ISLAND.failed) && (
         <div className="hx-isle__reply" data-state={closing ? 'closing' : undefined} role="status">
           <AnswerText text={text} onGo={onGo} />
           {changes.map((change) => (
@@ -95,16 +114,37 @@ const AgentIsland = ({
               </Button>
             </div>
           ))}
-          <div className="hx-isle__acts">
-            <Button size="sm" variant="ghost" onClick={onDismiss}>
-              {t('next.settings.agentIsle.ok')}
-            </Button>
-            {phase === ISLAND.failed && onOpenChat && (
-              <Button size="sm" variant="ghost" onClick={onOpenChat}>
-                {t('next.settings.agentIsle.openChat')}
-              </Button>
-            )}
-          </div>
+          {confirm && (
+            <div className="hx-isle__diff">
+              <span className="hx-isle__diff-title">{confirm.title}</span>
+              <s>{confirm.was}</s>
+              <Icon name="arrow-right" size="sm" />
+              <b>{confirm.now}</b>
+            </div>
+          )}
+          {phase !== ISLAND.answering && (
+            <div className="hx-isle__acts">
+              {confirm ? (
+                <>
+                  <Button size="sm" variant="primary" busy={confirm.busy} onClick={confirm.onApply}>
+                    {t('next.settings.agentIsle.apply')}
+                  </Button>
+                  <Button size="sm" variant="ghost" disabled={confirm.busy} onClick={confirm.onReject}>
+                    {t('next.settings.agentIsle.reject')}
+                  </Button>
+                </>
+              ) : (
+                <Button size="sm" variant="ghost" onClick={onDismiss}>
+                  {t('next.settings.agentIsle.ok')}
+                </Button>
+              )}
+              {action && (
+                <Button size="sm" variant="ghost" onClick={action.onClick}>
+                  {action.label}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       )}
       {suggestions.length > 0 && (
