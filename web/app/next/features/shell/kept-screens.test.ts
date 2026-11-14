@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keptScreens, MAX_KEPT_SCREENS } from '@/next/features/shell/kept-screens';
+import { keptScreens, keptScreensMax, MAX_KEPT_SCREENS } from '@/next/features/shell/kept-screens';
 
 const tabs = (...paths: string[]) => paths.map((path, i) => ({ id: `t${i + 1}`, path }));
 const isDesign = (path: string) => path.startsWith('/designly/');
@@ -25,5 +25,13 @@ describe('kept screens', () => {
     expect(all).toHaveLength(MAX_KEPT_SCREENS);
     expect(all[0]).toBe(`t${MAX_KEPT_SCREENS + 2}`);
     expect(all).not.toContain('t1');
+  });
+
+  it('keeps fewer on a device with little memory', () => {
+    expect(keptScreensMax(undefined)).toBe(MAX_KEPT_SCREENS);
+    expect(keptScreensMax(8)).toBe(MAX_KEPT_SCREENS);
+    expect(keptScreensMax(4)).toBe(3);
+    expect(keptScreensMax(2)).toBe(2);
+    expect(keptScreensMax(0.5)).toBe(2);
   });
 });

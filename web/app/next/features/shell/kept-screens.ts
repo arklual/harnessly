@@ -8,6 +8,18 @@
 export const MAX_KEPT_SCREENS = 5;
 
 /**
+ * How many screens a device keeps (HRN-1404, measured with CPU x4 on a real project: a kept design costs about 5.5 MB
+ * of JS heap and 10–15 MB of memory, no process of its own, and no CPU while hidden): five, three on a device with
+ * 4 GB or less, two with 2 GB or less. Without `navigator.deviceMemory` (Safari, Firefox) five.
+ */
+export const keptScreensMax = (deviceMemory: number | undefined): number => {
+  if (deviceMemory === undefined || !Number.isFinite(deviceMemory)) return MAX_KEPT_SCREENS;
+  if (deviceMemory <= 2) return 2;
+  if (deviceMemory <= 4) return 3;
+  return MAX_KEPT_SCREENS;
+};
+
+/**
  * The tabs whose screens stay mounted, the most recent first (what goes first when there are too many; they are drawn in
  * a fixed order): the active one (when it shows a kept kind), then the ones
  * kept before that still exist and still show a kept kind, up to `max`.

@@ -106,7 +106,7 @@ import { PeopleBlock } from '@/next/bindings/asks';
 import { useShellTabs, wantsNewTab } from '@/next/bindings/tabs';
 import { useShellKeys } from '@/next/bindings/shell-keys';
 import { TabScopeContext, useTabs, useTopTabs } from '@/next/stores/tabs';
-import { keptScreens } from '@/next/features/shell/kept-screens';
+import { keptScreens, keptScreensMax } from '@/next/features/shell/kept-screens';
 import { usePhone } from '@/next/ui/use-media';
 import Sidebar from '@/next/features/sidebar/sidebar';
 import { useSidebarApps } from '@/next/bindings/use-sidebar-apps';
@@ -240,6 +240,12 @@ interface IKeptSitesProps {
 /** The design a tab shows: its address, or the design its chat edits (a tab is moved to the chat's address first). */
 const siteOfPath = (path: string): TRoute => designPlaceOf(parseRoute(path));
 const isSitePath = (path: string) => siteOfPath(path).kind === ROUTE.site;
+/** How many designs this device keeps mounted (features/shell/kept-screens). */
+const KEPT_MAX = keptScreensMax(
+  typeof navigator === 'undefined'
+    ? undefined
+    : (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+);
 
 /**
  * The designs of the last tabs stay mounted (features/shell/kept-screens): the one on screen in the page's flow, the
@@ -339,7 +345,7 @@ const KeptSites = ({
     shell.current = { open, onOpenDrawer };
   });
   const onSite = route.kind === ROUTE.site;
-  const next = keptScreens(kept, onSite ? activeId : '', state.tabs, isSitePath);
+  const next = keptScreens(kept, onSite ? activeId : '', state.tabs, isSitePath, KEPT_MAX);
   if (next !== kept) setKept(next);
   return (
     <>
