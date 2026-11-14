@@ -102,7 +102,6 @@ func projectDiff(last map[string]hubproto.Project, list []hubproto.Project) []hu
 	var out []hubproto.ProjectsEvent
 	seen := map[string]bool{}
 	for _, p := range list {
-		p := p
 		seen[p.ID] = true
 		old, had := last[p.ID]
 		switch {
