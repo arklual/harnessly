@@ -45,7 +45,7 @@ import {
   useTabChats,
 } from '@/next/bindings/shell-model';
 import { bootNext, shutdownNext, useBoot } from '@/next/boot';
-import { setGoal } from '@/next/commands';
+import { interrupt, resumeConversation, sendMessage, setGoal } from '@/next/commands';
 import { useReadWhileVisible } from '@/next/bindings/read-while-visible';
 import { connectionStore } from '@/next/stores/connection';
 import { useAll } from '@/next/core/store';
@@ -545,17 +545,24 @@ const Shell = ({ owner }: IShellProps) => {
   const [machineReveal, setMachineReveal] = useState(0);
   const unread = notificationItems?.some((item) => item.unread) ?? false;
   // The apps of the search: read once the dialog is open, so a page that never searches does not ask.
-  const searchApps = useInstalledApps(model.active ?? 'local', 0, searchOpen && model.active !== null).list;
+  const searchAppsRead = useInstalledApps(model.active ?? 'local', 0, searchOpen && model.active !== null);
+  const searchApps = searchAppsRead.list;
+  // The apps did not come: their tab says it has none, it does not wait for ever.
+  const searchAppsOff = searchAppsRead.error !== null || model.active === null;
   const searchChat = useConversation(currentId !== null && isConvId(currentId) ? currentId : null);
   const appsGroup = useMemo(
     () =>
-      appSearchGroup(
-        searchApps?.apps ?? [],
-        searchChat && currentId ? { id: currentId, apps: searchChat.apps ?? [] } : null,
-        query,
-      ),
-    [searchApps, searchChat, currentId, query],
+      searchApps === null && !searchAppsOff
+        ? undefined
+        : appSearchGroup(
+            searchApps?.apps ?? [],
+            searchChat && currentId ? { id: currentId, apps: searchChat.apps ?? [] } : null,
+            query,
+            scope === SCOPE.apps,
+          ),
+    [searchApps, searchAppsOff, searchChat, currentId, query, scope],
   );
+  const searchBeside = route.kind === ROUTE.chat && currentId !== null && isConvId(currentId);
   const smartSearch = useSmartSearch({
     machine: model.active,
     open: searchOpen,
@@ -948,11 +955,41 @@ const Shell = ({ owner }: IShellProps) => {
             indexing: smartSearch.indexing,
             recent: NO_ROWS,
             idle: smartSearch.idle,
+            empty: smartSearch.empty,
             marks: smartSearch.marks,
             smart: {
               answer: smartSearch.answer,
               onAsk: smartSearch.onAsk,
               onSetting: smartSearch.onSetting,
+              detail: smartSearch.detail,
+              kept: smartSearch.kept,
+              beside: searchBeside,
+              onAside: (row: ISearchRow) => {
+                const link = row.go?.k === ROW_GO.link || row.go?.k === ROW_GO.review ? row.go.url : null;
+                // A link opens beside the chat on screen; without one (or for a chat, a design) in a new tab.
+                if (link !== null && searchBeside) {
+                  setSearchOpen(false);
+                  pane.openRef(link);
+                  return;
+                }
+                const address =
+                  link ?? smartSearch.kept.get(row.id)?.link ?? smartSearch.detail.now(row).link;
+                if (address) window.open(address, '_blank', 'noopener');
+              },
+              onSend: async (chatId: string, text: string) => {
+                if (model.active === null || !isConvId(chatId)) return false;
+                sendMessage(model.active, { conversationId: chatId, text });
+                return true;
+              },
+              onChatAct: async (chatId: string, what) => {
+                if (model.active === null || !isConvId(chatId)) return false;
+                const done = await (
+                  what === 'stop' ? interrupt(model.active, chatId) : resumeConversation(model.active, chatId)
+                ).done;
+                if (done.k === 'done') return true;
+                toast(t('next.search.chatActFailed'), { tone: 'error' });
+                return false;
+              },
               onAddSource: () => {
                 setSearchOpen(false);
                 openScreen({ kind: ROUTE.settings, section: 'connections' });
@@ -975,6 +1012,7 @@ const Shell = ({ owner }: IShellProps) => {
                   openScreen({ kind: ROUTE.review, url: go.url, ...(currentId ? { chat: currentId } : {}) });
                 else if (go.k === ROW_GO.link) window.open(go.url, '_blank', 'noopener');
                 else if (go.k === ROW_GO.designs) openScreen({ kind: ROUTE.designly });
+                else if (go.k === ROW_GO.chat) openChat(go.id);
                 else {
                   newChatProjectStore.set(null);
                   newChatMachineStore.set(null);
