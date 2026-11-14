@@ -91,7 +91,9 @@ const SITE: Record<string, string> = {
 
 /** The library's folder (where the demo projects are) and a project of three pages made in it. */
 const makeProjects = () => {
-  const found = execFileSync('find', [rt.root, '-path', '*/relay-site/project/support.js'], { encoding: 'utf8' })
+  const found = execFileSync('find', [rt.root, '-path', '*/relay-site/project/support.js'], {
+    encoding: 'utf8',
+  })
     .split('\n')
     .filter(Boolean);
   expect(found.length, 'the demo site on disk').toBeGreaterThan(0);
@@ -161,7 +163,9 @@ test('a link of a board switches the site to its page, with its props, Back and 
 
   // Back from the phone page with its own prop, then the link to a page that is not there.
   await frame.locator('#to-home').click();
-  await expect(frame.getByRole('heading', { name: 'Главная · тема Тёмная' })).toBeVisible({ timeout: 30_000 });
+  await expect(frame.getByRole('heading', { name: 'Главная · тема Тёмная' })).toBeVisible({
+    timeout: 30_000,
+  });
   await frame.locator('#to-missing').click();
   await expect(page.getByText('В макете нет страницы «Нет-такой.dc.html»')).toBeVisible({ timeout: 10_000 });
   expect(pageParam(page)).toBe('Главная.dc.html');
@@ -178,6 +182,8 @@ test('a link of a board switches the site to its page, with its props, Back and 
   await expect(slide.locator('#to-result')).toBeVisible({ timeout: 60_000 });
   await slide.locator('#to-result').click({ modifiers: ['Alt'] });
   await expect(slide.locator('#to-result')).toHaveCount(0, { timeout: 30_000 });
-  await expect(page.locator('.hx-deck__frame[data-on="1"]')).toHaveAttribute('src', /05/, { timeout: 30_000 });
+  await expect(page.locator('.hx-deck__frame[data-on="1"]')).toHaveAttribute('src', /05/, {
+    timeout: 30_000,
+  });
   await page.screenshot({ path: join(shots, 'links-7-deck.png') });
 });
