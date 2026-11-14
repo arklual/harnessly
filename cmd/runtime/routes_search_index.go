@@ -30,6 +30,8 @@ const (
 type runtimeSearch struct {
 	ix  *searchindex.SQL
 	lib *design.Library
+	// person says whose question it is: the index holds every project of the machine, the answer only what they may see.
+	person func(*http.Request) string
 
 	mu      sync.Mutex
 	dirty   map[string]bool
@@ -40,7 +42,12 @@ type runtimeSearch struct {
 }
 
 func indexSearchRoutes(d deps, f http.Handler) []gate.Route {
-	return newRuntimeSearch(d.DataDir, designAPI(d).L).routes(f)
+	api := designAPI(d)
+	s := newRuntimeSearch(d.DataDir, api.L)
+	if s != nil {
+		s.person = api.PersonOf
+	}
+	return s.routes(f)
 }
 
 func newRuntimeSearch(dataDir string, lib *design.Library) *runtimeSearch {
@@ -133,7 +140,7 @@ func (s *runtimeSearch) serve(w http.ResponseWriter, r *http.Request, f http.Han
 	}
 	s.refreshKinds(r, f)
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	hits, err := s.ix.Search(r.Context(), searchindex.Query{Space: searchSpace, Text: r.URL.Query().Get("q"), Limit: limit})
+	hits, err := s.ix.Search(r.Context(), searchindex.Query{Space: searchSpace, Text: r.URL.Query().Get("q"), Limit: limit, Allow: s.allow(r)})
 	if err != nil {
 		hits = nil
 	}
@@ -143,6 +150,25 @@ func (s *runtimeSearch) serve(w http.ResponseWriter, r *http.Request, f http.Han
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(map[string]any{"hits": hits})
+}
+
+// allow keeps the hits the person of r may see, as the library's list does (VisibleToFor): a design project or a
+// document (a project of the library too) by their role in it; the apps' document types are not anyone's.
+func (s *runtimeSearch) allow(r *http.Request) func(searchindex.Hit) bool {
+	if s.lib == nil || !s.lib.Enforcing() {
+		return nil
+	}
+	person := ""
+	if s.person != nil {
+		person = s.person(r)
+	}
+	return func(h searchindex.Hit) bool {
+		switch h.Kind {
+		case searchindex.KindDesign, searchindex.KindDoc:
+			return s.lib.CanFor(h.ID, design.RoleView, person)
+		}
+		return true
+	}
 }
 
 // refreshKinds puts the apps' document types and documents into the index; only a request can read them.

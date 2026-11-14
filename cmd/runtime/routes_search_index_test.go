@@ -49,3 +49,57 @@ func TestSearchWithoutHubUsesTheEmbeddedIndex(t *testing.T) {
 		t.Fatalf("hits: %v", hits)
 	}
 }
+
+// A machine of a hub's space is shared: ⌘K shows another person of it only the projects they may open, as the
+// library's list does, though the index holds every project of the machine.
+func TestSearchShowsAPersonOnlyTheirProjects(t *testing.T) {
+	lib := design.New(design.Config{LibraryDir: t.TempDir(), DataDir: t.TempDir(), Texts: design.Texts{Tag: "test-design", CLI: "acme"}})
+	t.Cleanup(lib.StopWatching)
+	open, err := lib.CreateProject("Лендинг общий")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed, err := lib.CreateProject("Лендинг личный")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lib.SetAccess(design.AccessSnapshot{
+		Enforce:    true,
+		At:         time.Now(),
+		Projects:   map[string]design.Grant{open.ID: {Role: "owner"}, closed.ID: {Role: "owner"}},
+		People:     map[string]design.PersonSnapshot{"guest@example.com": {Projects: map[string]design.Grant{open.ID: {Role: "view"}}}},
+		Unrecorded: design.UnrecordedClosed,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	s := newRuntimeSearch(t.TempDir(), lib)
+	if s == nil {
+		t.Fatal("no index")
+	}
+	s.person = func(r *http.Request) string { return r.Header.Get("X-Test-Person") }
+	routes := s.routes(http.NotFoundHandler())
+	ask := func(person string) []string {
+		req := httptest.NewRequest(http.MethodGet, platformAPI+"/search?q="+url.QueryEscape("лендинг"), nil)
+		req.Header.Set("X-Test-Person", person)
+		rec := httptest.NewRecorder()
+		routes[0].Handler.ServeHTTP(rec, req)
+		var out struct{ Hits []struct{ ID string } }
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatalf("%v: %s", err, rec.Body)
+		}
+		ids := []string{}
+		for _, h := range out.Hits {
+			ids = append(ids, h.ID)
+		}
+		return ids
+	}
+	if got := ask(""); len(got) != 2 {
+		t.Fatalf("the machine's own person: %v", got)
+	}
+	if got := ask("guest@example.com"); len(got) != 1 || got[0] != open.ID {
+		t.Fatalf("the guest: %v, want only %s", got, open.ID)
+	}
+	if got := ask("stranger@example.com"); len(got) != 0 {
+		t.Fatalf("a person with no role: %v", got)
+	}
+}
