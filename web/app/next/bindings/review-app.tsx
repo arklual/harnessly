@@ -154,7 +154,6 @@ const ReviewStagePage = ({
     title,
     pageUrl: '',
     port: null,
-    onOpenDrawer,
     open,
     keep: true,
     app: { address, onCreated: () => undefined },

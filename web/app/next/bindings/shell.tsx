@@ -371,7 +371,6 @@ const KeptPage = ({
         key={`${machine}/${route.id}/${route.version ?? ''}/${route.theme ?? ''}`}
         machine={machine}
         route={route}
-        onOpenDrawer={onOpenDrawer}
       />
     );
   return null;

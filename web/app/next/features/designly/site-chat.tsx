@@ -268,7 +268,6 @@ export interface ISiteChatProps {
   /** The chat was dragged to a place: an edge, a window, the field. */
   onZone: TDropZone;
   onHide: () => void;
-  onOpenDrawer: () => void;
   /** Where the chat stands, picked in its head; `section` is the design's area, a first window's room. */
   onMode: (mode: TSiteMode, section: { width: number; height: number }) => void;
   /** The «⋯» of the chat: going on in another model or on another machine; empty without a chat yet. */
@@ -293,7 +292,6 @@ export const SiteChat = ({
   onWidth,
   onZone,
   onHide,
-  onOpenDrawer,
   onMode,
   more,
   onOpenSite,
@@ -320,14 +318,6 @@ export const SiteChat = ({
     <>
       <aside className="hx-site__chat" aria-hidden={!shown} ref={asideRef}>
         <div className="hx-site__chat-head" onPointerDown={moveBy}>
-          <button
-            type="button"
-            className="hx-head-btn hx-site__menu"
-            aria-label={t('next.header.openMenu')}
-            onClick={onOpenDrawer}
-          >
-            <Icon name="menu" />
-          </button>
           {heading ?? <span className="hx-site__chat-title">{title}</span>}
           <span className="hx-spacer" />
           <button

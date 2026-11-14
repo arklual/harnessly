@@ -120,7 +120,6 @@ const AppStagePage = ({
     title: app.name,
     pageUrl: '',
     port: null,
-    onOpenDrawer,
     open,
     keep: true,
     // The boards and the documents share one place for the chat: going from one to the other it stays put (HRN-1452).

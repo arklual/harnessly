@@ -151,7 +151,6 @@ const AppDocPage = ({
     title: id,
     pageUrl: '',
     port: null,
-    onOpenDrawer,
     keep: true,
     app: { address, onCreated: () => undefined },
   });

@@ -1280,7 +1280,7 @@ const SiteView = ({
     compact
       ? {
           id: 'drawer',
-          icon: 'menu',
+          icon: 'panel-left',
           label: t('next.header.openMenu'),
           pick: () => {
             pop.close();
@@ -1505,16 +1505,6 @@ const SiteView = ({
         <div className="hx-browser">
           {!pane && !compact && (
             <div className="hx-strip">
-              {!guest && (
-                <button
-                  type="button"
-                  className="hx-head-btn hx-site__menu"
-                  aria-label={t('next.header.openMenu')}
-                  onClick={onOpenDrawer}
-                >
-                  <Icon name="menu" />
-                </button>
-              )}
               {stage && !guest && (
                 <button
                   type="button"

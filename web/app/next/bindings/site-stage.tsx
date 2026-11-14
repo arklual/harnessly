@@ -431,7 +431,6 @@ export interface IStageOptions {
   pageUrl: string;
   /** The library server's port; null while the library loads. */
   port: number | null;
-  onOpenDrawer: () => void;
   /** Where a link, a file or a card of the design's chat opens (the pane beside the design); without it they stay put. */
   open?: TChatOpeners;
   /** The design's own page keeps where its chat stands; the right pane's copy has its own choice (pane-chat.ts). */
@@ -542,7 +541,6 @@ export const useSiteStage = ({
   title,
   pageUrl,
   port,
-  onOpenDrawer,
   open,
   keep = false,
   app,
@@ -912,7 +910,6 @@ export const useSiteStage = ({
       leaveTo('island');
       setMin(empty);
     },
-    onOpenDrawer,
     onMode: changeMode,
     more,
     onOpenSite: () => setSview(true),
