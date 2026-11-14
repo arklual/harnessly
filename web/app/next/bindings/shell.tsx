@@ -52,7 +52,7 @@ import {
   useTabChats,
 } from '@/next/bindings/shell-model';
 import { bootNext, shutdownNext, useBoot } from '@/next/boot';
-import { interrupt, resumeConversation, sendMessage, setGoal } from '@/next/commands';
+import { interrupt, resumeConversation, setGoal } from '@/next/commands';
 import { useReadWhileVisible } from '@/next/bindings/read-while-visible';
 import { connectionStore } from '@/next/stores/connection';
 import { useAll } from '@/next/core/store';
@@ -1315,11 +1315,6 @@ const Shell = ({ owner }: IShellProps) => {
                 const address =
                   link ?? smartSearch.kept.get(row.id)?.link ?? smartSearch.detail.now(row).link;
                 if (address) window.open(address, '_blank', 'noopener');
-              },
-              onSend: async (chatId: string, text: string) => {
-                if (model.active === null || !isConvId(chatId)) return false;
-                sendMessage(model.active, { conversationId: chatId, text });
-                return true;
               },
               onChatAct: async (chatId: string, what) => {
                 if (model.active === null || !isConvId(chatId)) return false;

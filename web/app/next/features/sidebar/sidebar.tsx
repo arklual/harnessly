@@ -63,7 +63,7 @@ import {
 } from '@/next/features/sidebar/group';
 import type { TShownLayout } from '@/next/core/steady-order';
 import type { IWorkingDesign } from '@/next/features/designly/working';
-import type { DesignKind } from '@/next/protocol/v2';
+import { designIcon } from '@/next/features/designly/design-icon';
 import MenuPanel, { useMenuActions } from '@/next/ui/menu-panel';
 import ProductSwitcher from '@/next/features/sidebar/product-switcher';
 import useDrag, { afterTouchClick } from '@/next/ui/use-drag';
@@ -277,13 +277,6 @@ export interface ISidebarDesigns {
   onOpen: (id: string) => void;
 }
 
-const DESIGN_ICON: Record<DesignKind, string> = {
-  site: 'app-window',
-  slides: 'presentation',
-  video: 'clapperboard',
-  ds: 'palette',
-};
-
 interface INavItemProps {
   icon: string;
   label: string;
@@ -447,7 +440,7 @@ const DesignRows = ({
           aria-current={d.id === designs.current ? 'page' : undefined}
           onClick={() => designs.onOpen(d.id)}
         >
-          <Icon name={DESIGN_ICON[d.kind]} size="sm" className="hx-nav__kid-icon" />
+          <Icon name={designIcon(d)} size="sm" className="hx-nav__kid-icon" />
           <span className="hx-item__title">{d.title}</span>
         </button>
       ))}
