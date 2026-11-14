@@ -89,6 +89,15 @@ func (s *Store) SettingsFile(id, model, hooksPath string) (string, error) {
 	if p.Switched {
 		sw := s.SwitchOf(id)
 		var ok bool
+		if e, starts := sw.(interface{ Ensure(context.Context) error }); starts {
+			// A switch on by default: its proxy is started by the first chat that needs it.
+			ctx, cancel := context.WithTimeout(context.Background(), proxyLaunchWait)
+			err := e.Ensure(ctx)
+			cancel()
+			if err != nil {
+				return "", err
+			}
+		}
 		if sw != nil {
 			base, keyFile, ok = sw.Endpoint()
 		}

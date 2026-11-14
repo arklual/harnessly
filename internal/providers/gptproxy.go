@@ -38,6 +38,8 @@ type GPTProxy struct {
 	Dir string
 	// OnFile keeps the switch across restarts: it exists while the switch is on.
 	OnFile string
+	// OffFile keeps the person's «off»; with it set, the switch is on until it exists (switchOn, HRN-1434).
+	OffFile string
 	// Login is the Codex CLI's sign-in the requests go up on.
 	Login *CodexLogin
 	// RelayBase is the runtime's GPT relay as the proxy reaches it (http://127.0.0.1:<port>/api/cli/gpt/v1).
@@ -199,25 +201,30 @@ func (g *GPTProxy) pidFile() string    { return filepath.Join(g.Dir, "pid") }
 // LogFile is the proxy's output, both streams.
 func (g *GPTProxy) LogFile() string { return filepath.Join(g.Dir, "proxy.log") }
 
-func (g *GPTProxy) On() bool {
-	_, err := os.Stat(g.OnFile)
-	return err == nil
+func (g *GPTProxy) On() bool { return switchOn(g.OnFile, g.OffFile) }
+
+// signedIn says whether Codex is signed in by the subscription the requests go up on.
+func (g *GPTProxy) signedIn() bool {
+	_, ok := g.Login.Account()
+	return ok
 }
 
-// Ready: the switch is on, Codex is signed in by the subscription, and the proxy answers or its binary is there to
-// start it again.
-func (g *GPTProxy) Ready() bool {
+// Ready: the switch is on and Codex is signed in by the subscription. The proxy is started by the chat that needs it
+// (Ensure), so a machine that never opens a GPT chat never downloads it.
+func (g *GPTProxy) Ready() bool { return g.On() && g.signedIn() }
+
+// Ensure starts the proxy (downloaded the first time) when the switch is on and it does not run: a chat is about to
+// ask Endpoint for it.
+func (g *GPTProxy) Ensure(ctx context.Context) error {
+	if !g.Ready() {
+		return nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
 	if !g.On() {
-		return false
+		return nil
 	}
-	if _, ok := g.Login.Account(); !ok {
-		return false
-	}
-	if g.healthy.Load() {
-		return true
-	}
-	_, err := os.Stat(ProxyBin(g.Dir))
-	return err == nil
+	return g.startLocked(ctx, false)
 }
 
 // Endpoint is the proxy's address and the file of its key, while the switch is on and the proxy has a port.
@@ -248,21 +255,21 @@ func (g *GPTProxy) SetOn(ctx context.Context, on bool) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if !on {
-		if err := os.Remove(g.OnFile); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := writeSwitch(g.OnFile, g.OffFile, false); err != nil {
 			return err
 		}
 		g.offLocked()
 		return nil
 	}
-	if _, ok := g.Login.Account(); !ok {
+	if !g.signedIn() {
 		return &wire.ProfileSwitchError{Reason: wire.SwitchNoLogin, Message: "Codex is not signed in with a ChatGPT subscription"}
 	}
 	// The switch is on before the start: the config written at it has the Codex upstream.
-	if err := writePrivate(g.OnFile, nil); err != nil {
+	if err := writeSwitch(g.OnFile, g.OffFile, true); err != nil {
 		return err
 	}
 	if err := g.startLocked(ctx, false); err != nil {
-		_ = os.Remove(g.OnFile)
+		_ = writeSwitch(g.OnFile, g.OffFile, false)
 		g.offLocked()
 		return err
 	}
@@ -279,10 +286,10 @@ func (g *GPTProxy) offLocked() {
 	g.stopLocked()
 }
 
-// Resume starts the proxy in the background when the switch was left on: at the start of the runtime. A proxy that
-// does not come up is tried again with the pauses of a crash.
+// Resume starts the proxy in the background when the switch is on and Codex is signed in: at the start of the runtime.
+// A proxy that does not come up is tried again with the pauses of a crash.
 func (g *GPTProxy) Resume() {
-	if !g.On() {
+	if !g.Ready() {
 		return
 	}
 	go func() {
