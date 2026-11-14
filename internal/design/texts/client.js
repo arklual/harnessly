@@ -3058,7 +3058,7 @@
       location.href = carryTheme(page);
     });
 
-    var bar = make('div', { class: 'bar', role: 'toolbar', 'aria-label': 'Boards of the Claude Design project' });
+    var bar = make('div', { class: 'bar', role: 'toolbar', 'aria-label': 'Boards of the Sinopia Design project' });
     var pill = make('div', { class: 'pill' });
     var expand = iconButton('boards', 'Show the boards bar');
     pill.appendChild(expand);

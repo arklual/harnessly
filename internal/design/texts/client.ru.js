@@ -3057,7 +3057,7 @@
       location.href = carryTheme(page);
     });
 
-    var bar = make('div', { class: 'bar', role: 'toolbar', 'aria-label': 'Доски макета Claude Design' });
+    var bar = make('div', { class: 'bar', role: 'toolbar', 'aria-label': 'Доски макета Sinopia Design' });
     var pill = make('div', { class: 'pill' });
     var expand = iconButton('boards', 'Показать панель досок');
     pill.appendChild(expand);
