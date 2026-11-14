@@ -137,11 +137,26 @@ const BrowserTab = ({ conv, tab, onChange, onNewTab }: IBrowserTabProps) => {
   const [dev, setDev] = useState(false);
   const [devTab, setDevTab] = useState<TDevTab>(DEV_TAB.console);
 
+  // The slot as last opened, for the effect below: a tab shown again after waiting out of sight (kept-frames, under
+  // Activity) runs it again, and must not load the page it still shows.
+  const opened = useRef(slot);
+  useEffect(() => {
+    opened.current = slot;
+  });
   useEffect(() => {
     if (!at || live) return;
     let alive = true;
     const { target } = at;
     const asked = `${at.text}|${reloadKey}`;
+    const was = opened.current;
+    if (
+      was?.key === asked &&
+      was.src !== null &&
+      was.slot !== null &&
+      slotLeases.slotOf(tab.id) === was.slot &&
+      (was.nonce === null || slotNonce(was.slot) === null || slotNonce(was.slot) === was.nonce)
+    )
+      return;
     const failed = (error: string) =>
       setSlot({ key: asked, src: null, error, slot: null, nonce: null, origin: null });
     // Every tab holds a slot of its own: a second tab on the same one would take the first one's page over.

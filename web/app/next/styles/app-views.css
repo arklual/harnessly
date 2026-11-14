@@ -400,3 +400,9 @@
     animation: none;
   }
 }
+/* A kept browser tab of the pane (kept-frames.tsx): its bar and page fill the place it stands over. */
+.hx-keptframe--browser > * {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}

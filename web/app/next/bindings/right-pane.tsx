@@ -22,6 +22,7 @@ import { ConsentAsks } from '@/next/features/app-consent/consent-ask';
 import { heldTools, quietTools, toolOfRequest } from '@/next/features/pane/tools-order';
 import { useChatMade } from '@/next/bindings/chat-made';
 import BrowserTab from '@/next/bindings/browser-tab';
+import { KeptBrowserSlot } from '@/next/features/app-views/kept-frames';
 import { isChatPlace, type IPlace } from '@/next/features/pane/place';
 import { deliveredViewOf } from '@/next/features/pane/delivered-kind';
 import { crumbsOf } from '@/next/features/pane/crumbs';
@@ -1110,9 +1111,9 @@ const PaneBody = (props: IPaneBodyProps) => {
         />
       )}
       {tab?.kind === 'browser' && (
-        <BrowserTab
+        <PaneBrowser
           key={tab.id}
-          conv={conv}
+          place={conv}
           tab={tab}
           onChange={(next) => setTabs((list) => list.map((x) => (x.id === next.id ? next : x)))}
           onNewTab={() => {
@@ -1125,6 +1126,27 @@ const PaneBody = (props: IPaneBodyProps) => {
     </ToolPane>
   );
 };
+
+/**
+ * A browser tab of the pane. A chat's one stands in the page's layer of kept frames over this place (kept-frames), so
+ * another tab, another chat or another screen in front does not load its page again; the start page's is drawn here.
+ */
+const PaneBrowser = ({
+  place,
+  tab,
+  onChange,
+  onNewTab,
+}: {
+  place: IPlace;
+  tab: Extract<TTab, { kind: 'browser' }>;
+  onChange: (tab: Extract<TTab, { kind: 'browser' }>) => void;
+  onNewTab: () => void;
+}) =>
+  isChatPlace(place) ? (
+    <KeptBrowserSlot place={place} tab={tab} onChange={onChange} onNewTab={onNewTab} />
+  ) : (
+    <BrowserTab conv={place} tab={tab} onChange={onChange} onNewTab={onNewTab} />
+  );
 
 /** How long the kept panes wait after the lists moved before the chats that went are forgotten. */
 const PRUNE_MS = 2000;
