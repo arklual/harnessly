@@ -44,8 +44,8 @@ describe('the page’s minute of performance (HRN-1402)', () => {
     expect(routeOf('GET', '/agents/api/v2/conversations/tab-k3Jx9QmZ/context')).toBe(
       'GET /agents/api/v2/conversations/tab-…/context',
     );
-    expect(routeOf('POST', '/agents/api/ticksly/apps/page-tools')).toBe(
-      'POST /agents/api/ticksly/apps/page-tools',
+    expect(routeOf('POST', '/agents/api/v2/apps/page-tools')).toBe(
+      'POST /agents/api/v2/apps/page-tools',
     );
   });
 });
