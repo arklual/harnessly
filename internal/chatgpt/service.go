@@ -321,6 +321,58 @@ func (s *Service) Send(id string, in SendInput) (Message, error) {
 	return msg, nil
 }
 
+// Spoken is one line of a voice conversation kept in a chat's history.
+type Spoken struct {
+	Role string `json:"role"` // user | assistant
+	Text string `json:"text"`
+}
+
+// AppendSpoken keeps what was said in the voice mode (HRN-1466) in the chat, as its messages; nothing is sent to
+// ChatGPT for it. Empty lines are skipped; a chat with no title takes it from the first thing the person said.
+func (s *Service) AppendSpoken(id string, lines []Spoken) ([]Message, error) {
+	var add []Message
+	now := nowMs(s.now())
+	size := 0
+	for _, l := range lines {
+		text := strings.TrimSpace(l.Text)
+		if text == "" || l.Role != "user" && l.Role != "assistant" {
+			continue
+		}
+		size += utf8.RuneCountInString(text)
+		m := Message{ID: newKey(), Role: l.Role, Text: text, At: now + int64(len(add))}
+		if l.Role == "assistant" {
+			m.Status = "done"
+		}
+		add = append(add, m)
+	}
+	if len(add) == 0 || size > textMax {
+		return nil, fail(CodeBadRequest, http.StatusBadRequest, "")
+	}
+	err := s.chats.change(id, func(c *Chat) error {
+		if len(c.Messages)+len(add) > messageMax {
+			return fail(CodeTooMany, http.StatusConflict, "")
+		}
+		c.Messages = append(c.Messages, add...)
+		c.UpdatedAt = now
+		if c.Title == "" {
+			for _, m := range add {
+				if m.Role == "user" {
+					c.Title = titleOf(m.Text)
+					break
+				}
+			}
+		}
+		return nil
+	})
+	if errors.Is(err, errNoChat) {
+		return nil, fail(CodeNotFound, http.StatusNotFound, "")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return add, nil
+}
+
 // Stop ends the answer being written; what it wrote stays.
 func (s *Service) Stop(id string) bool {
 	r := s.runOf(id)

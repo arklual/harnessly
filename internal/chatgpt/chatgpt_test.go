@@ -574,3 +574,25 @@ func TestStopKeepsWhatWasWritten(t *testing.T) {
 		t.Fatal("stopped a finished answer")
 	}
 }
+
+func TestAppendSpokenKeepsTheVoiceConversation(t *testing.T) {
+	f := newFake(t)
+	s, _ := newTestService(t, f)
+	ch, _ := s.CreateChat("gpt-mini", "")
+	msgs, err := s.AppendSpoken(ch.ID, []Spoken{
+		{Role: "user", Text: " Как дела? "}, {Role: "system", Text: "x"}, {Role: "assistant", Text: "Хорошо."}, {Role: "user", Text: " "},
+	})
+	if err != nil || len(msgs) != 2 {
+		t.Fatalf("append %v %+v", err, msgs)
+	}
+	got, _, _ := s.Chat(ch.ID)
+	if len(got.Messages) != 2 || got.Messages[0].Text != "Как дела?" || got.Messages[1].Status != "done" || got.Title == "" {
+		t.Fatalf("chat %+v", got)
+	}
+	if _, err := s.AppendSpoken(ch.ID, nil); err == nil {
+		t.Fatal("empty append accepted")
+	}
+	if _, err := s.AppendSpoken("nochat", []Spoken{{Role: "user", Text: "a"}}); err == nil {
+		t.Fatal("unknown chat accepted")
+	}
+}
