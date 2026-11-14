@@ -106,7 +106,7 @@ import HomeTools, { type IHomeTool } from '@/next/features/shell/home-tools';
 import { PeopleBlock } from '@/next/bindings/asks';
 import { useShellTabs, wantsNewTab } from '@/next/bindings/tabs';
 import { useShellKeys } from '@/next/bindings/shell-keys';
-import { TabScopeContext, useTabs, useTopTabs } from '@/next/stores/tabs';
+import { keepScreensOnPhone, TabScopeContext, useTabs, useTopTabs } from '@/next/stores/tabs';
 import { keptScreens, keptScreensMax } from '@/next/features/shell/kept-screens';
 import { keptBudget } from '@/next/features/shell/kept-budget';
 import { usePhone } from '@/next/ui/use-media';
@@ -264,6 +264,8 @@ const KEPT_MAX = keptScreensMax(
     ? undefined
     : (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
 );
+// The phone shows no tabs: a screen left for another place waits in a tab of its own, and «Назад» finds it standing.
+keepScreensOnPhone({ keeps: isKeptPath, max: KEPT_MAX + 1 });
 
 interface IKeptScreenProps {
   tabId: string;

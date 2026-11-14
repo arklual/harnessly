@@ -8,6 +8,7 @@
 // merges it by tab id against the list it last saw there, so a tab opened in one window appears in the other and a tab
 // closed in one goes in the other. What is a window's own (which tab is active, each tab's scroll and view state)
 // is kept per window, in sessionStorage, and survives a reload of that window.
+import { PHONE_QUERY } from '@/next/features/shell/gestures';
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { parseRoute, placeKeyOf, ROUTE } from '@/next/routes/routes';
 
@@ -282,7 +283,32 @@ const absorbs = (from: string, other: string, to: string): boolean => {
 };
 
 /** The active tab goes to `path` (any navigation that is not a new tab); a new place starts at its top. */
-export const navigateTab = (state: ITabsState, path: string): ITabsState => {
+/**
+ * Where no tabs are shown (the phone), a screen that holds a frame is not written over by the next place: the next
+ * place opens as a tab of its own behind the scenes, and going back finds the screen still standing (KeptScreens in
+ * bindings/shell.tsx). `keeps` tells such a screen; `max` caps the tabs, the least recent going first.
+ */
+export interface IKeepScreens {
+  keeps: (path: string) => boolean;
+  max: number;
+}
+
+/** The phone's tabs over `max` go, the least recent first (the list is kept in the order they were last on). */
+const trimTabs = (state: ITabsState, max: number): ITabsState => {
+  if (state.tabs.length <= max) return state;
+  const drop = state.tabs.filter((tab) => tab.id !== state.active).slice(0, state.tabs.length - max);
+  const gone = new Set(drop.map((tab) => tab.id));
+  return { ...state, tabs: state.tabs.filter((tab) => !gone.has(tab.id)) };
+};
+
+/** On the phone the tab switched to goes last: the list's order is the order they were last on. */
+const lastOn = (state: ITabsState, id: string): ITabsState => {
+  const tab = state.tabs.find((x) => x.id === id);
+  if (!tab) return state;
+  return { tabs: [...state.tabs.filter((x) => x.id !== id), tab], active: id };
+};
+
+export const navigateTab = (state: ITabsState, path: string, keep: IKeepScreens | null = null): ITabsState => {
   const current = activeTab(state);
   if (current.path === path) return state;
   const key = placeKeyOf(path);
@@ -295,7 +321,10 @@ export const navigateTab = (state: ITabsState, path: string): ITabsState => {
     return patchTab({ ...state, tabs: state.tabs.filter((tab) => tab.id !== other.id) }, current.id, {
       path,
     });
+  if (other && keep) return lastOn(patchTab(state, other.id, { path }), other.id);
   if (other) return activateTab(patchTab(state, other.id, { path }), other.id);
+  if (keep?.keeps(current.path))
+    return trimTabs(openTab(state, path, { at: 'end' }), keep.max);
   return patchTab(state, current.id, { path, title: null, scroll: null });
 };
 
@@ -460,9 +489,17 @@ export const startTabs = (path: string, restore: boolean): string | null => {
   return init.go;
 };
 
+/** How the phone keeps its screens (set by the shell, which knows them); none until then. */
+let phoneKeep: IKeepScreens | null = null;
+export const keepScreensOnPhone = (keep: IKeepScreens) => {
+  phoneKeep = keep;
+};
+const keepNow = (): IKeepScreens | null =>
+  phoneKeep && typeof window !== 'undefined' && window.matchMedia(PHONE_QUERY).matches ? phoneKeep : null;
+
 export const tabs = {
   open: (path: string, options?: IOpenOptions) => commit(openTab(tabsSnapshot(), path, options)),
-  navigate: (path: string) => commit(navigateTab(tabsSnapshot(), path)),
+  navigate: (path: string) => commit(navigateTab(tabsSnapshot(), path, keepNow())),
   activate: (id: string) => commit(activateTab(tabsSnapshot(), id)),
   close: (id: string) => commit(closeTab(tabsSnapshot(), id)),
   closeOthers: (id: string) => commit(closeOtherTabs(tabsSnapshot(), id)),

@@ -482,3 +482,24 @@ describe('tabs: one tab per place', () => {
     expect(activeTab(init.state).path).toBe('/designly/afisha?page=4');
   });
 });
+
+describe('navigateTab on the phone (screens kept, HRN-1404)', () => {
+  const keep = { keeps: (path: string) => path.startsWith('/designly/'), max: 3 };
+  it('a design left for another place waits in a tab of its own; back goes to it', () => {
+    const s0 = { tabs: [createTab('/designly/a', 'a')], active: 'a' };
+    const s1 = navigateTab(s0, '/c/chat', keep);
+    expect(s1.tabs.map((t) => t.path)).toEqual(['/designly/a', '/c/chat']);
+    const s2 = navigateTab(s1, '/designly/a', keep);
+    expect(activeTab(s2).id).toBe('a');
+    expect(s2.tabs.map((t) => t.id).at(-1)).toBe('a');
+  });
+  it('a place that holds no frame is written over, as before', () => {
+    const s0 = { tabs: [createTab('/c/one', 'a')], active: 'a' };
+    expect(navigateTab(s0, '/c/two', keep).tabs.map((t) => t.path)).toEqual(['/c/two']);
+  });
+  it('more tabs than max: the least recent goes', () => {
+    let s: ITabsState = { tabs: [createTab('/designly/a', 'a')], active: 'a' };
+    for (const next of ['/designly/b', '/designly/c', '/designly/d']) s = navigateTab(s, next, keep);
+    expect(s.tabs.map((t) => t.path)).toEqual(['/designly/b', '/designly/c', '/designly/d']);
+  });
+});
