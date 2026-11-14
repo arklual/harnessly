@@ -86,6 +86,7 @@ import { useDomBridge } from '@/next/features/designly/use-dom-bridge';
 import TourAnchor, { TOUR_ANCHOR } from '@/next/features/tour/tour-anchor';
 import { useTourStep } from '@/next/features/tour/use-tour-step';
 import SiteLoader, { SiteHeld } from '@/next/features/designly/site-loader';
+import { frameRetryDelay, isFrameRefusal } from '@/next/features/designly/frame-retry';
 import { loadStageOf, type ILoadProgress } from '@/next/features/designly/site-load';
 import { useSiteLoad } from '@/next/features/designly/use-site-load';
 import SiteTweaks from '@/next/features/designly/site-tweaks';
@@ -1186,6 +1187,31 @@ const SiteView = ({
   };
 
   const frameKey = `${src}#${reloadKey}`;
+  // A refusal page in the frame instead of the board (a break of the link, a sign-in or a key of the board's files
+  // that ran out): the frame opens anew by itself with a fresh address, with growing waits, until the board draws.
+  const refusals = useRef(0);
+  const latestRetry = useRef(onRetry);
+  useEffect(() => {
+    latestRetry.current = onRetry;
+  }, [onRetry]);
+  useEffect(() => {
+    if (libReadyFor === frameKey) refusals.current = 0;
+  }, [libReadyFor, frameKey]);
+  useEffect(() => {
+    let timer: number | undefined;
+    const onMessage = (event: MessageEvent) => {
+      const frame = frameRef.current;
+      if (frame === null || event.source !== frame.contentWindow || !isFrameRefusal(event.data)) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => latestRetry.current(), frameRetryDelay(refusals.current));
+      refusals.current += 1;
+    };
+    window.addEventListener('message', onMessage);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      window.clearTimeout(timer);
+    };
+  }, [frameKey]);
   const tweaks = offer?.key === frameKey ? offer.controls : null;
   const noTweaks = tweaks === null || tweaks.length === 0;
   const tweaksPanel = usePresentFlag(tweaksOpen, TWEAKS_OUT_MS);

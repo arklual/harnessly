@@ -700,7 +700,7 @@ func New(o Options) (*Hub, error) {
 			mux.ServeHTTP(w, r)
 		}
 	})
-	secured := securityHeaders(cfg.Secure, routed)
+	secured := frameSafe(securityHeaders(cfg.Secure, routed))
 	guarded := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if (h.Sites != nil && h.Sites.IsSiteHost(r.Host)) || h.Design.IsShareHost(r.Host) || h.Design.IsShareAlias(r.Host) || isGuestHost(r.Host) || h.Proxy.IsSlotHost(r.Host) {
 			// A published page sets its own headers; the hub's (frame ban, referrer policy) are for the hub's pages.
