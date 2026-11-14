@@ -20,6 +20,7 @@ import { useStartChoice } from '@/next/bindings/use-start-choice';
 import { useUploads } from '@/next/bindings/use-uploads';
 import { useVoice } from '@/next/bindings/use-voice';
 import {
+  designBound,
   settleDesignCreating,
   startDesignConv,
   useDesignConv,
@@ -426,7 +427,37 @@ export interface IStageOptions {
    * to `onCreated` (the app turns itself on in it).
    */
   app?: { address: TRoute; onCreated: (conv: ConvId) => void };
+  /**
+   * A space of the person's own (boards, documents; HRN-1391): the space takes the whole screen with the one field over
+   * it; the first words or `@harnessly` open the chat in a window over the space, rising from the field. No chat comes
+   * back by itself: a chat bound here before this page was opened is let go. Where the person puts the chat is kept
+   * for the whole app (`layoutKey`), not for each board.
+   */
+  space?: { layoutKey: string };
 }
+
+/** `@harnessly` in the field: the person calls the agent over the space. */
+export const MENTION_RE = /(^|\s)@harnessly\b/i;
+/** The mention at the start of the words is the call, not the request: the agent reads the rest. */
+export const withoutMention = (words: string): string => words.replace(/^\s*@harnessly\b[\s,:]*/i, '');
+
+/** The window of a space's chat: over the space, rising from the field at the bottom, at the middle. */
+export const fieldFloat = (section: { width: number; height: number }): IFloat => {
+  const w = Math.min(420, Math.max(280, section.width - 32));
+  const h = Math.max(280, Math.min(520, section.height - 200));
+  return {
+    x: Math.max(16, Math.round((section.width - w) / 2)),
+    y: Math.max(16, section.height - h - 132),
+    w,
+    h,
+  };
+};
+
+/**
+ * The chat each space was bound to when this page first opened it: it is not shown again (HRN-1391). A chat made over
+ * the space in this page is another one, and stays with it.
+ */
+const letGo = new Map<string, string | null>();
 
 /** Everything the site view needs to show the chat beside it and the field over it. */
 export const useSiteStage = ({
@@ -442,9 +473,13 @@ export const useSiteStage = ({
   open,
   keep = false,
   app,
+  space,
 }: IStageOptions): ISiteStage => {
   const key = designKey(machine, design);
-  const current = useDesignConv(machine, design, fromChat, app?.address);
+  // A space opens without the chat bound to it before (HRN-1391): that one was the chat the person happened to be in.
+  if (space && !letGo.has(key)) letGo.set(key, fromChat === null ? designBound(key) : null);
+  const layoutKey = space ? designKey(machine, space.layoutKey) : key;
+  const current = useDesignConv(machine, design, fromChat, app?.address, space ? letGo.get(key) : null);
   const { picked } = current;
   const machines = useMachines();
   const machineNames = useMemo(
@@ -477,10 +512,11 @@ export const useSiteStage = ({
   // Unless the person placed it by hand, the chat of a design being edited stands docked on the left, not over the
   // page (HRN-845): a place kept only because it was the old default does not count.
   const [kept] = useState(() => {
-    const layout = keep ? keptLayout(key) : null;
+    const layout = keep ? keptLayout(layoutKey) : null;
     return layout?.chosen ? layout : null;
   });
-  const [mode, setMode] = useState<TSiteMode>(kept?.mode ?? 'chat');
+  // A space: the one field over it until the person calls the agent.
+  const [mode, setMode] = useState<TSiteMode>(kept?.mode ?? (space ? 'island' : 'chat'));
   const [min, setMin] = useState(kept?.min ?? false);
   const [chosen, setChosen] = useState(kept !== null);
   const [float, setFloat] = useState<IFloat | null>(kept?.float ?? null);
@@ -488,14 +524,14 @@ export const useSiteStage = ({
   const [chatW, setChatW] = useState(kept?.chatW ?? CHAT_WIDTH);
   const [sview, setSview] = useState(false);
   // Where the chat stood open last: the folded one opens there again.
-  const [opened, setOpened] = useState<TSiteMode>(kept?.opened ?? 'chat');
+  const [opened, setOpened] = useState<TSiteMode>(kept?.opened ?? (space ? 'float' : 'chat'));
   // The chat of this screen keeps its place with the chat's view on the machine (stores/chat-view.ts).
   useEffect(() => {
     if (keep && convId) noteLayoutKey(convId, key);
   }, [keep, convId, key]);
   useEffect(() => {
-    if (keep) keepLayout(key, { mode, min, dock, chatW, float, opened, chosen });
-  }, [keep, key, mode, min, dock, chatW, float, opened, chosen]);
+    if (keep) keepLayout(layoutKey, { mode, min, dock, chatW, float, opened, chosen });
+  }, [keep, layoutKey, mode, min, dock, chatW, float, opened, chosen]);
 
   // One draft for the folded field and the open one: the chat's, or the design's own before it has a chat.
   const designDraft: DraftKey = `design:${key}`;
@@ -529,8 +565,8 @@ export const useSiteStage = ({
   const status = statusOf(conv, now, sawRun, creating !== undefined);
 
   /** The typed words with the notes as the agent reads them. */
-  const wrap = (words: string) =>
-    withAnnotations(words, [
+  const wrap = (typed: string) =>
+    withAnnotations(space ? withoutMention(typed) : typed, [
       ...notes.map((note, i) =>
         formatAnnotation({
           n: i + 1,
@@ -608,6 +644,23 @@ export const useSiteStage = ({
     setPicking(false);
     setNoteDraft(null);
   };
+  // A space's chat comes over it where the person last put it; the first time, a window rising from the field.
+  const callOver = () => {
+    if (mode !== 'island') return;
+    if (opened === 'float' && !float)
+      setFloat(fieldFloat({ width: window.innerWidth, height: window.innerHeight }));
+    leaveTo(opened === 'float' ? 'float' : 'chat');
+    setMin(false);
+  };
+  // `@harnessly` typed in the folded field calls the chat over the space, with the words in its field.
+  const called = space !== undefined && mode === 'island' && MENTION_RE.test(text);
+  const callRef = useRef(callOver);
+  useEffect(() => {
+    callRef.current = callOver;
+  });
+  useEffect(() => {
+    if (called) callRef.current();
+  }, [called]);
   // A lesson that edits the design keeps its chat docked beside the page: the field over the page hides what changes.
   const sideChat = useTourStep()?.sideChat === true;
   // Only when the step comes (adjusted while rendering): the person may move the chat back while it is on.
@@ -630,6 +683,10 @@ export const useSiteStage = ({
   };
   // The folded chat opens beside the site, where it was last (an edge by default).
   const expand = () => {
+    if (space) {
+      callOver();
+      return;
+    }
     leaveTo(opened === 'float' && float ? 'float' : 'chat');
     setMin(false);
   };
@@ -667,7 +724,11 @@ export const useSiteStage = ({
       : undefined,
     onRemoveQuote: (id) => (id === DECK_CTX_ID ? setDeckCtx(null) : removeNote(id)),
     wrap,
-    onSent: afterSend,
+    onSent: () => {
+      afterSend();
+      // The first words over a space open its chat: the answer is read where it was asked.
+      if (space) callOver();
+    },
     tools: pickTool,
   };
 
@@ -718,12 +779,18 @@ export const useSiteStage = ({
           : []),
       ]
     : [];
+  // The switch names the chat; before it has one, what the new chat is about: the design, or the space.
+  const chatTitle = () => {
+    if (convId) return title;
+    if (space) return t('next.site.newSpaceChat', { name: title });
+    return t('next.site.newDesignChat');
+  };
   const chat: ISiteChatProps = {
     title,
     heading: (
       <ChatSwitch
         current={convId}
-        title={conv?.title ?? (convId ? title : t('next.site.newDesignChat'))}
+        title={conv?.title ?? chatTitle()}
         rows={rows}
         onPick={pickChat}
         onOpen={() => setAsked((n) => n + 1)}

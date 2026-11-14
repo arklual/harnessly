@@ -962,6 +962,7 @@
   "next.site.stop": "Stop",
   "next.site.newChat": "New chat",
   "next.site.newDesignChat": "New chat on the design",
+  "next.site.newSpaceChat": "New chat · {name}",
   "next.site.chats": "Chats of this design",
   "next.site.creatingWait": "The design's chat is still being created, a moment",
   "next.site.answerInChat": "Answer in the chat",

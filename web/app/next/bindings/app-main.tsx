@@ -8,7 +8,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import AppAsks from '@/next/features/app-views/asks';
 import AppFrame, { fromApp } from '@/next/features/app-views/app-frame';
 import AppUnavailable from '@/next/features/app-views/app-unavailable';
-import { appService, SERVICE_STATE, useAppService } from '@/next/features/app-views/service-health';
+import {
+  appService,
+  isSpaceApp,
+  SERVICE_STATE,
+  useAppService,
+} from '@/next/features/app-views/service-health';
+import { SpacePageWait, SpaceSkeleton } from '@/next/features/app-views/space-skeleton';
 import { ConsentStage } from '@/next/features/app-consent/consent-ask';
 import { useInstalledApps, type IAppView, type IInstalledApp } from '@/next/features/app-views/api';
 import ConsentBlock from '@/next/features/app-consent/consent-block';
@@ -79,6 +85,7 @@ const AppStagePage = ({
   const debugMode = useAppsDebug();
   const [reload, setReload] = useState(0);
   const chats = useConversationList(machine);
+  const space = isSpaceApp(id);
   const defaultCwd = useDefaultCwd(machine);
   const fromChat = chat !== null && isConvId(chat) ? chat : null;
   const record = useConversation(fromChat);
@@ -103,6 +110,7 @@ const AppStagePage = ({
     onOpenDrawer,
     open,
     keep: true,
+    ...(space ? { space: { layoutKey: appStageDesign(id, null) } } : {}),
     app: {
       address,
       onCreated: (made) => void settled(setConversationApps(machine, made, [id])).catch(() => undefined),
@@ -213,13 +221,14 @@ const AppStagePage = ({
   return (
     <>
       <AppStage
-        title={object ?? t('next.appmain.home')}
+        title={object ?? (space ? app.name : t('next.appmain.home'))}
         onBack={object ? () => go(null) : undefined}
         stage={stage}
         menu={menu}
         onShare={share}
         toolPane={toolPane}
         onOpenDrawer={onOpenDrawer}
+        space={space}
         frame={
           service !== null && health.state === SERVICE_STATE.down ? (
             <AppUnavailable
@@ -242,6 +251,7 @@ const AppStagePage = ({
                 data={object ? { object } : undefined}
                 handlers={handlers}
                 onOpenObject={go}
+                skeleton={space ? <SpaceSkeleton object={object !== null} /> : undefined}
               />
             </ConsentStage>
           )
@@ -294,9 +304,14 @@ const AppMainPage = ({
   if (error) return <p className="hx-appview__error">{error}</p>;
   // The chat named by the address is not known yet: the page waits for the list rather than showing the app alone and
   // then pulling a column in.
-  if (list === null || (conv !== null && record === undefined && !answered))
-    return <div className="hx-appview__wait" aria-busy="true" />;
-  if (toReader) return <div className="hx-appview__wait" aria-busy="true" />;
+  // A space shows its own shape from the first frame (HRN-1391); another app its quiet wait.
+  const wait = isSpaceApp(id) ? (
+    <SpacePageWait object={object !== null} />
+  ) : (
+    <div className="hx-appview__wait" aria-busy="true" />
+  );
+  if (list === null || (conv !== null && record === undefined && !answered)) return wait;
+  if (toReader) return wait;
   if (!app) return <p className="hx-appview__error">{t('next.appmain.gone')}</p>;
   // An app with a window that waits for consent shows the bar over it (ConsentStage, HRN-915); one with no window says
   // what it waits for here.

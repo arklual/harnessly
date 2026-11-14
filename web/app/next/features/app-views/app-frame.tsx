@@ -1,6 +1,6 @@
 // An app's view in a sandboxed frame: shown through a preview slot (so it runs on an origin of its own, never the
 // page's, and the preview's DevTools see it), and talked to only through the bridge (bridge.ts).
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { slotLeases } from '@/next/features/pane/slot-lease';
 import { openPreview } from '@/next/core/net/preview';
 import {
@@ -177,6 +177,8 @@ export interface IAppFrameProps {
   notice?: IViewNotice | null;
   /** The view belongs to the chat whatever its apps (an agent's own widget): it gets the chat without being turned on. */
   inChat?: boolean;
+  /** What stands in the view's place while it starts, in place of its icon and name (a space's own shape). */
+  skeleton?: ReactNode;
   /** A Document API call of the view that went through (the host may do more: a comment also goes to the chat). */
   onSinopiaCall?: (method: string, params: Record<string, unknown>) => void;
   /** Where the app is the main thing: `hl.pane.open('object:<slug>')` opens one of its objects, `object:` its home. */
@@ -223,6 +225,7 @@ const AppFrame = ({
   onSinopiaCall,
   onOpenObject,
   inChat = false,
+  skeleton,
 }: IAppFrameProps) => {
   const { resolvedTheme } = useTheme();
   const meState = useMe();
@@ -1005,10 +1008,14 @@ const AppFrame = ({
           aria-hidden={state.k === 'ready'}
           aria-busy={state.k !== 'ready'}
         >
-          <Icon name={app.icon || 'layout-grid'} />
-          <span className="hx-appview__skeleton-name">{skeletonText}</span>
-          <span className="hx-appview__skeleton-bar" />
-          <span className="hx-appview__skeleton-bar" />
+          {skeleton ?? (
+            <>
+              <Icon name={app.icon || 'layout-grid'} />
+              <span className="hx-appview__skeleton-name">{skeletonText}</span>
+              <span className="hx-appview__skeleton-bar" />
+              <span className="hx-appview__skeleton-bar" />
+            </>
+          )}
         </div>
       )}
       {state.k === 'failed' && !retrying && (

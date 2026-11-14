@@ -69,6 +69,7 @@ import { SCOPE } from '@/next/features/search/smart-rows';
 import { APP_ROW, appSearchGroup } from '@/next/features/search/app-rows';
 import { useInstalledApps } from '@/next/features/app-views/api';
 import { openAppTab } from '@/next/features/app-views/open';
+import { isSpaceApp } from '@/next/features/app-views/service-health';
 import { setDraftText } from '@/next/stores/drafts';
 import { useSmartSearch } from '@/next/bindings/use-smart-search';
 import {
@@ -1026,7 +1027,11 @@ const Shell = ({ owner }: IShellProps) => {
                 }
               } else if (row.id.startsWith(APP_ROW.open)) {
                 const id = row.id.slice(APP_ROW.open.length);
-                navigate({ kind: ROUTE.app, id, ...(currentId ? { chat: currentId } : {}) });
+                navigate({
+                  kind: ROUTE.app,
+                  id,
+                  ...(currentId && !isSpaceApp(id) ? { chat: currentId } : {}),
+                });
               } else if (row.id.startsWith(APP_ROW.pane)) openAppTab(row.id.slice(APP_ROW.pane.length));
               else if (row.target && isConvId(row.target.chatId)) {
                 // The chat opens at the message: the feed of that chat takes the ask when it is on screen.
