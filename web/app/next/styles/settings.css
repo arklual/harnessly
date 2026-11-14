@@ -2441,6 +2441,21 @@ html[data-theme='dark'] .hx-nplace__spot[aria-checked='true'] {
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
+.hx-isle__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hx-accent);
+  font: inherit;
+  cursor: pointer;
+}
+.hx-isle__go:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .hx-isle__think {
   display: flex;
   align-items: center;

@@ -1,6 +1,7 @@
 // The agent of the Settings window (the design's .isle): the chat's own field at the bottom of the page (the host gives
 // it, bindings/screen-composer), and over it what the agent answered — what it changed, from what to what, with the way
 // back. What the agent asks before it changes anything is asked over the field by the field itself, as in a chat.
+import { answerParts } from '@/next/features/settings/agent-map';
 import type { ReactNode } from 'react';
 import { t } from '@/next/i18n';
 import { Button } from '@/next/ui/button';
@@ -38,7 +39,25 @@ interface IAgentIslandProps {
   onDismiss: () => void;
   /** Opens the agent's chat; absent while there is none. */
   onOpenChat?: () => void;
+  /** A link of the answer to a place of the window («Настройки → Подключения»): the window goes there. */
+  onGo: (path: string) => void;
 }
+
+/** The answer with its links to the window's places as jumps there. */
+const AnswerText = ({ text, onGo }: { text: string; onGo: (path: string) => void }) => (
+  <div className="hx-isle__text">
+    {answerParts(text).map((part, i) =>
+      part.k === 'link' ? (
+        <button key={i} type="button" className="hx-isle__go" onClick={() => onGo(part.path)}>
+          {part.text}
+          <Icon name="arrow-up-right" size="sm" />
+        </button>
+      ) : (
+        <span key={i}>{part.text}</span>
+      ),
+    )}
+  </div>
+);
 
 const AgentIsland = ({
   phase,
@@ -50,6 +69,7 @@ const AgentIsland = ({
   field,
   onDismiss,
   onOpenChat,
+  onGo,
 }: IAgentIslandProps) => {
   return (
     <div className="hx-isle">
@@ -63,7 +83,7 @@ const AgentIsland = ({
       )}
       {(phase === ISLAND.done || phase === ISLAND.failed) && (
         <div className="hx-isle__reply" data-state={closing ? 'closing' : undefined} role="status">
-          <div className="hx-isle__text">{text}</div>
+          <AnswerText text={text} onGo={onGo} />
           {changes.map((change) => (
             <div key={change.id} className="hx-isle__diff">
               <span className="hx-isle__diff-title">{change.title}</span>

@@ -18,7 +18,6 @@ import { uploadSrc } from '@/next/commands/uploads';
 import type { IModelChoice } from '@/next/features/composer/agents';
 import Composer from '@/next/features/composer/composer';
 import DockBar from '@/next/features/composer/dock-bar';
-import { rememberChoice } from '@/next/features/composer/start-choice';
 import type { DockNotice } from '@/next/features/composer/types';
 import { limitsOwnerOf } from '@/next/features/limits/model';
 import { t } from '@/next/i18n';
@@ -77,7 +76,8 @@ const ScreenStart = ({
   const stash = useFieldStash(draft);
   const { notice: voiceNotice, insert, ...voice } = useVoice(machine, text, setText, read, draft);
   const takes = useTakesMenu(insert);
-  const { choice, agents, onPick, signIn } = useStartChoice(machine);
+  // A screen's agent answers questions of the screen: the quick, cheap model by default, the person may pick another.
+  const { choice, agents, onPick, signIn } = useStartChoice(machine, { cheap: true });
   const limits = useAgentLimits(machine, limitsOwnerOf(choice));
   const [starting, setStarting] = useState(false);
 
@@ -92,7 +92,6 @@ const ScreenStart = ({
     if (signIn) return;
     setStarting(true);
     onStarting();
-    if (choice) rememberChoice(choice);
     const attachments = uploads.ready;
     void start(choice).then((chat) => {
       setStarting(false);

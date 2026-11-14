@@ -20,12 +20,14 @@ import {
   type ISettingChange,
 } from '@/next/features/settings/changes-api';
 import { isRefused } from '@/next/features/settings/platform-answer';
+import { harnesslyMap } from '@/next/features/settings/agent-map';
 import { t } from '@/next/i18n';
 import type { Conversation, ConvId, MachineId } from '@/next/protocol/v2';
-import { goTo, ROUTE } from '@/next/routes/routes';
+import { goTo, parseRoute, ROUTE } from '@/next/routes/routes';
 import { useConversation } from '@/next/stores/conversations';
 import { setDraftText, useDraft, type ScreenDraftKey } from '@/next/stores/drafts';
 import { useDefaultCwd } from '@/next/stores/projects';
+import { addScreenChat, noteScreenChats } from '@/next/stores/screen-chats';
 
 /** How long the card over the field takes to leave (styles/settings.css, .hx-isle__reply[data-state]). */
 const CLOSE_MS = 160;
@@ -74,7 +76,9 @@ const SettingsAgent = ({ machine, changes }: ISettingsAgentProps) => {
   useEffect(() => {
     let live = true;
     void loadSettingsChats(machine).then((res) => {
-      if (live && 'ok' in res && !isRefused(res.value)) setChats({ machine, list: res.value });
+      if (!('ok' in res) || isRefused(res.value)) return;
+      noteScreenChats(machine, res.value);
+      if (live) setChats({ machine, list: res.value });
     });
     return () => {
       live = false;
@@ -109,6 +113,8 @@ const SettingsAgent = ({ machine, changes }: ISettingsAgentProps) => {
       }).conversation;
       if (id === null) return { failure: t('next.settings.agentIsle.noChat') };
       // Named before the first word reaches the agent: a chat the machine does not know asks the person's yes.
+      // The window's own chat: answered over its field, so the sidebar never lists it (HRN-1362).
+      addScreenChat(machine, id);
       const named = await nameSettingsChat(machine, id);
       const refused = refusalOf(named);
       if (refused !== null) return { failure: refused };
@@ -218,6 +224,9 @@ const SettingsAgent = ({ machine, changes }: ISettingsAgentProps) => {
     [phase, typed],
   );
 
+  // What the agent is told first: its job, and the map of the window with each place's address (HRN-1362).
+  const brief = useMemo(() => `${t('next.settings.agentIsle.brief')}\n\n${harnesslyMap()}`, []);
+
   return (
     <AgentIsland
       phase={phase}
@@ -228,13 +237,14 @@ const SettingsAgent = ({ machine, changes }: ISettingsAgentProps) => {
       onSuggest={(words) => setDraftText(field ?? DRAFT, words)}
       onDismiss={onDismiss}
       onOpenChat={conv ? () => goTo({ kind: ROUTE.chat, id: conv }) : undefined}
+      onGo={(path) => goTo(parseRoute(path))}
       field={
         <ScreenComposer
           machine={machine}
           conv={field}
           draft={DRAFT}
           placeholder={t('next.settings.agentIsle.placeholder')}
-          brief={t('next.settings.agentIsle.brief')}
+          brief={brief}
           start={startChat}
           onStarting={onStarting}
           onStarted={onStarted}
