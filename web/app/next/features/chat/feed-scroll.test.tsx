@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The feed and the reader's position (Сергей, 14.11): away from the bottom nothing moves the feed; at the bottom it
+// The feed and the reader's position (the owner, 14.11): away from the bottom nothing moves the feed; at the bottom it
 // follows the turn; a finished answer taller than the screen is read from its start, and the feed stops following.
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
