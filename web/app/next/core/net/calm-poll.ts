@@ -14,6 +14,8 @@ export interface ICalmPoll {
   max: number;
   /** One look: true when the answer changed, or when something in it waits for the person (keep the base step). */
   look: () => Promise<boolean>;
+  /** A window event that asks for a look at once (the page itself changed the list: `browser-logins-changed`). */
+  wakeOn?: string;
 }
 
 /** How much longer each quiet step is than the one before. */
@@ -80,7 +82,7 @@ export const calmPoll = (o: ICalmPoll): (() => void) => {
   const now = () => {
     if (!live) return;
     step = o.base;
-    if (!looking) schedule(0);
+    if (!looking) run();
   };
   const onVisible = () => {
     if (document.visibilityState === 'visible') now();
@@ -92,8 +94,9 @@ export const calmPoll = (o: ICalmPoll): (() => void) => {
   if (typeof window !== 'undefined') {
     window.addEventListener('focus', wake);
     window.addEventListener('online', now);
+    if (o.wakeOn) window.addEventListener(o.wakeOn, now);
   }
-  schedule(0);
+  run();
   return () => {
     live = false;
     clock.clearTimeout(timer);
@@ -106,6 +109,7 @@ export const calmPoll = (o: ICalmPoll): (() => void) => {
     if (typeof window !== 'undefined') {
       window.removeEventListener('focus', wake);
       window.removeEventListener('online', now);
+      if (o.wakeOn) window.removeEventListener(o.wakeOn, now);
     }
   };
 };
