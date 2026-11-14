@@ -40,15 +40,16 @@ const blockAt = (scroller: HTMLElement): IAnchor | null => {
   // The probe fell into a box that holds several (a gap between the parts of a turn): the place is the first of its
   // boxes still on screen, as the browser's own scroll anchoring takes it, so it does not move when the part above it
   // folds.
+  let block: Element = el;
   for (;;) {
-    const child = [...el.children].find((part) => {
+    const child: Element | undefined = [...block.children].find((part: Element) => {
       const r = part.getBoundingClientRect();
       return r.height > 0 && r.bottom > box.top && !getComputedStyle(part).display.startsWith('inline');
     });
     if (!child) break;
-    el = child;
+    block = child;
   }
-  return holdOf(scroller, el);
+  return holdOf(scroller, block);
 };
 
 /** How far the noted block moved from where the reader saw it; 0 when nothing of it is left to measure. */

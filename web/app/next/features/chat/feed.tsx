@@ -820,12 +820,12 @@ const Feed = (props: IFeedProps) => {
     },
     [leaveBottom],
   );
-  const onKeyDown = useCallback(
-    (event: KeyboardEvent) => {
-      if (UP_KEYS.has(event.key) || (event.key === ' ' && event.shiftKey)) leaveBottom();
-    },
-    [leaveBottom],
-  );
+  // One key handler for the feed: the keys up leave the bottom, the menu key opens the feed's menu.
+  const menuKeyDown = feedMenu.handlers.onKeyDown;
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (UP_KEYS.has(event.key) || (event.key === ' ' && event.shiftKey)) leaveBottom();
+    menuKeyDown(event);
+  };
 
   const toNew = () => {
     const scroller = scrollerRef.current;
@@ -910,9 +910,9 @@ const Feed = (props: IFeedProps) => {
         onWheel={onWheel}
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
-        onKeyDown={onKeyDown}
         data-virtual={virtual || undefined}
         {...feedMenu.handlers}
+        onKeyDown={onKeyDown}
       >
         <div ref={innerRef} className="hx-feed__inner">
           {items === null && !failed && <FeedLoading />}
