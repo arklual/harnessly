@@ -386,11 +386,11 @@
    "status": 409,
    "answerHeaders": {
     "content-type": "application/json; charset=utf-8",
-    "etag": "\"vh7vFW10r61jtlu15SQzXqbcB50\"",
+    "etag": "\"dvtiUgX-Lt7A80wKTmzxIlRqIwQ\"",
     "cache-control": "no-store",
     "content-length": "166"
    },
-   "answer": "{\"error\":\"Макет сейчас не открыт в превью: попросите человека открыть доску во вкладке Claude Design\"}"
+   "answer": "{\"error\":\"Макет сейчас не открыт в превью, а команда запущена не из чата: откройте его командой acme-cli open design main-site\"}"
   },
   {
    "server": "api",
