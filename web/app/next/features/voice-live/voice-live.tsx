@@ -3,7 +3,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { t } from '@/next/i18n';
-import { loadVoiceState, type IVoiceState, type TVoiceMode } from '@/next/features/voice-live/api';
+import {
+  loadVoiceState,
+  saveVoiceSettings,
+  VOICE_ROUTE,
+  type IVoiceState,
+  type TVoiceMode,
+} from '@/next/features/voice-live/api';
 import {
   CALL,
   FLOOR,
@@ -17,12 +23,20 @@ import type { MachineId } from '@/next/protocol/v2';
 import { goTo, ROUTE } from '@/next/routes/routes';
 import { RoundButton } from '@/next/ui/button';
 import Icon from '@/next/ui/icon';
+import Popover from '@/next/ui/popover';
 import { usePortalContainer } from '@/next/ui/portal';
 import { usePresence } from '@/next/ui/presence';
 import '@/next/styles/voice-live.css';
 
 const EXIT_MS = 240;
 const SHOWN_LINES = 4;
+
+const MODEL_LABELS: Record<string, string> = {
+  'gpt-live-1.1-codex': 'GPT Live',
+  'gpt-realtime': 'GPT Realtime',
+  'gpt-realtime-mini': 'GPT Realtime mini',
+};
+const modelLabel = (m: string) => MODEL_LABELS[m] ?? m;
 
 const failKey = (fail: TVoiceFail) => `next.chatgpt.voice.fail.${fail}`;
 
@@ -62,6 +76,7 @@ const VoiceLive = ({
 }: IVoiceLiveProps) => {
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<IVoiceState | null>(null);
+  const [modelMenu, setModelMenu] = useState(false);
   const container = usePortalContainer();
   const {
     call,
@@ -78,6 +93,7 @@ const VoiceLive = ({
     machine,
     mode,
     voice: state?.voice ?? '',
+    model: state?.model ?? '',
     context,
     onTask: (task, say) => onTask?.(task, { say }),
     onEnd,
@@ -121,9 +137,23 @@ const VoiceLive = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // A model picked during a call: kept for the next calls, and the call starts again with it.
+  const pickModel = (next: string) => {
+    setModelMenu(false);
+    if (!state || next === state.model) return;
+    const was = state;
+    setState({ ...state, model: next });
+    void saveVoiceSettings(machine, { subscription: was.subscription, voice: was.voice, model: next }).catch(
+      () => undefined,
+    );
+    if (call === CALL.live || call === CALL.connecting) {
+      stop();
+      void start(next);
+    }
+  };
+
   let blocked: TVoiceFail | null = null;
-  if (state && !state.subscription) blocked = VOICE_FAIL.off;
-  else if (state && !state.signedIn) blocked = VOICE_FAIL.noLogin;
+  if (state && !state.ready) blocked = state.subscription ? VOICE_FAIL.noLogin : VOICE_FAIL.off;
   const fail = blocked ?? (call === CALL.failed ? callFail : null);
 
   let status: ReactNode;
@@ -142,6 +172,47 @@ const VoiceLive = ({
       aria-modal="true"
       aria-label={t('next.chatgpt.voice.button')}
     >
+      {state?.ready && (
+        <div className="hx-voice__top">
+          <Popover
+            open={modelMenu}
+            onOpenChange={setModelMenu}
+            label={t('next.chatgpt.voice.model')}
+            className="hx-voice__models"
+            side="bottom"
+            align="center"
+            trigger={
+              <button type="button" className="hx-voice__chip" aria-label={t('next.chatgpt.voice.model')}>
+                <span>{modelLabel(state.model)}</span>
+                <small>
+                  {t(
+                    state.route === VOICE_ROUTE.key
+                      ? 'next.chatgpt.voice.routeKey'
+                      : 'next.chatgpt.voice.routeSub',
+                  )}
+                </small>
+                <Icon name="chevron-down" size="sm" />
+              </button>
+            }
+          >
+            {state.models.map((m) => (
+              <button
+                key={m}
+                type="button"
+                className="hx-voice__model"
+                aria-pressed={m === state.model}
+                onClick={() => pickModel(m)}
+              >
+                <span>{modelLabel(m)}</span>
+                {m === state.model && <Icon name="check" size="sm" />}
+              </button>
+            ))}
+            {state.models.length === 1 && (
+              <p className="hx-voice__models-note">{t('next.chatgpt.voice.oneModel')}</p>
+            )}
+          </Popover>
+        </div>
+      )}
       <div className="hx-voice__stage">
         <span className="hx-voice__orb" ref={orb} aria-hidden="true">
           <i />
@@ -222,7 +293,7 @@ const VoiceLive = ({
     </div>
   );
 
-  if (!state?.subscription && !open) return null;
+  if (!state?.ready && !state?.subscription && !open) return null;
   return (
     <>
       <RoundButton icon="audio-lines" label={t('next.chatgpt.voice.button')} onClick={() => void begin()} />

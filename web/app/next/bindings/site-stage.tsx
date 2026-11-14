@@ -825,6 +825,13 @@ export const useSiteStage = ({
       if (space) callOver();
     },
     tools: pickTool,
+    voiceContext: [
+      `Sinopia Design: «${title}»`,
+      pageUrl ? `open page: ${pageUrl}` : '',
+      notes.length > 0 ? `${notes.length} block(s) picked on the page` : '',
+    ]
+      .filter(Boolean)
+      .join('; '),
   };
 
   const rowsOf = designChats({ list: everywhere, found, fresh: creating?.conv ?? null });

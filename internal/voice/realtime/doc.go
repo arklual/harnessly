@@ -16,7 +16,8 @@
 //     (chatgpt.com/backend-api/codex/realtime/calls), with the token of the machine's Codex sign-in, read and never
 //     refreshed here (Codex refreshes it itself). OpenAI documents no such use for other apps; the person turns it on
 //     in Settings knowing that, and it is off by default.
-//   - API key: the public Realtime API with a key from the machine's safe (planned next).
+//   - API key: the public Realtime API (api.openai.com/v1/realtime/calls) with the machine's OpenAI key, when the
+//     subscription route is off or Codex is not signed in. A task there is a call of the hand_over tool.
 //
 // Nothing of the token is logged or answered to the page.
 package realtime

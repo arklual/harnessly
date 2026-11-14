@@ -50,6 +50,8 @@ interface IOptions {
   machine: MachineId;
   mode: TVoiceMode;
   voice: string;
+  /** The model to call with; '' leaves it to the machine's settings. */
+  model: string;
   /** A few lines about where the voice was opened. */
   context: () => string;
   onTask?: (
@@ -105,7 +107,7 @@ interface ILive {
   frame: number;
 }
 
-export const useVoiceCall = ({ machine, mode, voice, context, onTask, onEnd }: IOptions) => {
+export const useVoiceCall = ({ machine, mode, voice, model, context, onTask, onEnd }: IOptions) => {
   const [call, setCall] = useState<TCall>(CALL.idle);
   const [floor, setFloor] = useState<TFloor>(FLOOR.listening);
   const [fail, setFail] = useState<TVoiceFail | null>(null);
@@ -193,90 +195,95 @@ export const useVoiceCall = ({ machine, mode, voice, context, onTask, onEnd }: I
     }
   };
 
-  const start = useCallback(async () => {
-    if (live.current) return;
-    setFail(null);
-    setMuted(false);
-    putLines([]);
-    setFloor(FLOOR.listening);
-    setCall(CALL.connecting);
-    let mic: MediaStream | null = null;
-    const pc = new RTCPeerConnection();
-    const ctx = new AudioContext();
-    const audio = new Audio();
-    audio.autoplay = true;
-    try {
-      mic = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
-      for (const track of mic.getTracks()) pc.addTrack(track, mic);
-      pc.createDataChannel('oai-events', { ordered: true });
-      const l: ILive = { id: null, pc, mic, ctx, audio, unfollow: () => undefined, frame: 0 };
-      live.current = l;
-      const own = meter(ctx, mic);
-      let theirs: (() => number) | null = null;
-      let loudAt = 0;
-      pc.addEventListener('track', (e) => {
-        const [stream] = e.streams;
-        if (!stream) return;
-        audio.srcObject = stream;
-        void audio.play().catch(() => undefined);
-        theirs = meter(ctx, stream);
-      });
-      pc.addEventListener('connectionstatechange', () => {
-        if (live.current !== l) return;
-        if (pc.connectionState === 'failed') {
-          teardown(true);
-          setFail(VOICE_FAIL.broken);
-          setCall(CALL.failed);
-        }
-      });
-      let shown = 0;
-      const tick = () => {
-        const them = theirs ? theirs() : 0;
-        const me = own();
-        const now = performance.now();
-        if (them > 0.04) loudAt = now;
-        const speaking = now - loudAt < 350;
-        setFloor((f) => {
-          if (speaking) return FLOOR.speaking;
-          return f === FLOOR.speaking ? FLOOR.listening : f;
+  /** Starts a call; `withModel` overrides the model of the options (a model picked a moment ago). */
+  const start = useCallback(
+    async (withModel?: string) => {
+      if (live.current) return;
+      setFail(null);
+      setMuted(false);
+      putLines([]);
+      setFloor(FLOOR.listening);
+      setCall(CALL.connecting);
+      let mic: MediaStream | null = null;
+      const pc = new RTCPeerConnection();
+      const ctx = new AudioContext();
+      const audio = new Audio();
+      audio.autoplay = true;
+      try {
+        mic = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         });
-        const level = speaking ? them : me;
-        shown += (level - shown) * 0.25;
-        orb.current?.style.setProperty('--hx-voice-level', shown.toFixed(3));
+        for (const track of mic.getTracks()) pc.addTrack(track, mic);
+        pc.createDataChannel('oai-events', { ordered: true });
+        const l: ILive = { id: null, pc, mic, ctx, audio, unfollow: () => undefined, frame: 0 };
+        live.current = l;
+        const own = meter(ctx, mic);
+        let theirs: (() => number) | null = null;
+        let loudAt = 0;
+        pc.addEventListener('track', (e) => {
+          const [stream] = e.streams;
+          if (!stream) return;
+          audio.srcObject = stream;
+          void audio.play().catch(() => undefined);
+          theirs = meter(ctx, stream);
+        });
+        pc.addEventListener('connectionstatechange', () => {
+          if (live.current !== l) return;
+          if (pc.connectionState === 'failed') {
+            teardown(true);
+            setFail(VOICE_FAIL.broken);
+            setCall(CALL.failed);
+          }
+        });
+        let shown = 0;
+        const tick = () => {
+          const them = theirs ? theirs() : 0;
+          const me = own();
+          const now = performance.now();
+          if (them > 0.04) loudAt = now;
+          const speaking = now - loudAt < 350;
+          setFloor((f) => {
+            if (speaking) return FLOOR.speaking;
+            return f === FLOOR.speaking ? FLOOR.listening : f;
+          });
+          const level = speaking ? them : me;
+          shown += (level - shown) * 0.25;
+          orb.current?.style.setProperty('--hx-voice-level', shown.toFixed(3));
+          l.frame = requestAnimationFrame(tick);
+        };
         l.frame = requestAnimationFrame(tick);
-      };
-      l.frame = requestAnimationFrame(tick);
-      await pc.setLocalDescription();
-      await gathered(pc);
-      const answer = await startCall(machine, {
-        sdp: pc.localDescription?.sdp ?? '',
-        mode,
-        voice,
-        context: handlers.current.context(),
-      });
-      if (live.current !== l) {
-        void hangCall(machine, answer.id).catch(() => undefined);
-        return;
+        await pc.setLocalDescription();
+        await gathered(pc);
+        const answer = await startCall(machine, {
+          sdp: pc.localDescription?.sdp ?? '',
+          mode,
+          voice,
+          model: withModel ?? model,
+          context: handlers.current.context(),
+        });
+        if (live.current !== l) {
+          void hangCall(machine, answer.id).catch(() => undefined);
+          return;
+        }
+        l.id = answer.id;
+        await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
+        l.unfollow = followCall(machine, answer.id, onEvent);
+        setCall(CALL.live);
+      } catch (error) {
+        if (live.current) teardown(false);
+        else {
+          pc.close();
+          for (const track of mic?.getTracks() ?? []) track.stop();
+          void ctx.close();
+        }
+        setFail(failOf(error));
+        setCall(CALL.failed);
       }
-      l.id = answer.id;
-      await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
-      l.unfollow = followCall(machine, answer.id, onEvent);
-      setCall(CALL.live);
-    } catch (error) {
-      if (live.current) teardown(false);
-      else {
-        pc.close();
-        for (const track of mic?.getTracks() ?? []) track.stop();
-        void ctx.close();
-      }
-      setFail(failOf(error));
-      setCall(CALL.failed);
-    }
-    // onEvent and teardown read refs only; the call is made with the options of the moment it starts.
+    },
+    // onEvent reads refs only; the call is made with the options of the moment it starts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [machine, mode, voice, teardown]);
+    [machine, mode, voice, model, teardown],
+  );
 
   const stop = useCallback(() => {
     if (!live.current) return;

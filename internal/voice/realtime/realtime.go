@@ -1,6 +1,7 @@
 package realtime
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -39,21 +41,32 @@ type TokenFunc func() (Token, bool)
 // Token implements TokenSource.
 func (f TokenFunc) Token() (Token, bool) { return f() }
 
-// Endpoints are where the subscription route's call and control socket go.
+// KeyFunc gives the OpenAI API key of the key route; ok is false when the machine keeps none.
+type KeyFunc func() (string, bool)
+
+// Endpoints are where the calls and their control sockets go.
 type Endpoints struct {
-	Call string // base of the call endpoint, …/backend-api/codex
-	Live string // base of the control socket, wss://…/v1/live
+	Call    string // the subscription route's call base, …/backend-api/codex
+	Live    string // the subscription route's control sockets, wss://…/v1/live
+	KeyCall string // the key route's calls, …/v1/realtime/calls
+	KeyLive string // the key route's control sockets, wss://…/v1/realtime
 }
 
 // DefaultEndpoints are OpenAI's own.
 func DefaultEndpoints() Endpoints {
-	return Endpoints{Call: "https://chatgpt.com/backend-api/codex", Live: "wss://api.openai.com/v1/live"}
+	return Endpoints{
+		Call:    "https://chatgpt.com/backend-api/codex",
+		Live:    "wss://api.openai.com/v1/live",
+		KeyCall: "https://api.openai.com/v1/realtime/calls",
+		KeyLive: "wss://api.openai.com/v1/realtime",
+	}
 }
 
 // Config of a Service.
 type Config struct {
 	Dir       string // where the settings live
 	Tokens    TokenSource
+	Key       KeyFunc
 	Endpoints Endpoints
 	Client    *http.Client
 }
@@ -64,16 +77,31 @@ const (
 	ModeChat  = "chat"  // a plain conversation, answered by the voice itself
 )
 
-// Model of the subscription route.
+// Routes a call can take.
+const (
+	RouteSubscription = "subscription" // ChatGPT's voice route of Codex, with the machine's Codex sign-in (unofficial)
+	RouteKey          = "key"          // the public Realtime API, with the machine's OpenAI key
+)
+
+// Model is the subscription route's own model.
 const Model = "gpt-live-1.1-codex"
 
-// Voices the subscription route speaks with; the first is the default.
-var Voices = []string{"cove", "marin", "cedar", "sage", "verse", "coral", "ash", "ballad", "alloy", "echo", "shimmer"}
+// Models each route offers; the first is the default.
+var Models = map[string][]string{
+	RouteSubscription: {Model},
+	RouteKey:          {"gpt-realtime", "gpt-realtime-mini"},
+}
+
+// Voices each route speaks with; the first is the default.
+var Voices = map[string][]string{
+	RouteSubscription: {"cove", "marin", "cedar", "sage", "verse", "coral", "ash", "ballad", "alloy", "echo", "shimmer"},
+	RouteKey:          {"marin", "cedar", "alloy", "ash", "ballad", "coral", "echo", "sage", "shimmer", "verse"},
+}
 
 // Errors answered to the page by code.
 const (
-	CodeOff        = "voice_off"          // the subscription route is turned off in Settings
-	CodeNoLogin    = "voice_no_login"     // the machine has no Codex sign-in with ChatGPT
+	CodeOff        = "voice_off"          // no route: the subscription route is off and the machine has no OpenAI key
+	CodeNoLogin    = "voice_no_login"     // the subscription route is on, but there is no Codex sign-in and no key
 	CodeRefused    = "voice_refused"      // OpenAI refused the call
 	CodeUnreached  = "voice_unreached"    // OpenAI did not answer
 	CodeNoCall     = "voice_no_call"      // no such call (ended or never made)
@@ -95,16 +123,20 @@ func (e *Error) Error() string { return e.Code + ": " + e.Detail }
 type Settings struct {
 	Subscription bool   `json:"subscription"` // the unofficial subscription route is on
 	Voice        string `json:"voice,omitempty"`
+	Model        string `json:"model,omitempty"`
 }
 
 // State is what Settings and the voice button show.
 type State struct {
 	Subscription bool     `json:"subscription"`
 	SignedIn     bool     `json:"signedIn"` // Codex is signed in with ChatGPT on this machine
+	HasKey       bool     `json:"hasKey"`   // the machine keeps an OpenAI key
+	Route        string   `json:"route"`    // the route a call takes now; "" when none
 	Ready        bool     `json:"ready"`
 	Voice        string   `json:"voice"`
 	Voices       []string `json:"voices"`
 	Model        string   `json:"model"`
+	Models       []string `json:"models"`
 }
 
 // Service makes calls and keeps their control sockets.
@@ -120,31 +152,34 @@ func New(cfg Config) *Service {
 	if cfg.Client == nil {
 		cfg.Client = &http.Client{Timeout: 30 * time.Second}
 	}
-	if cfg.Endpoints.Call == "" || cfg.Endpoints.Live == "" {
-		cfg.Endpoints = DefaultEndpoints()
+	def := DefaultEndpoints()
+	for _, p := range []struct {
+		got *string
+		def string
+	}{
+		{&cfg.Endpoints.Call, def.Call}, {&cfg.Endpoints.Live, def.Live},
+		{&cfg.Endpoints.KeyCall, def.KeyCall}, {&cfg.Endpoints.KeyLive, def.KeyLive},
+	} {
+		if *p.got == "" {
+			*p.got = p.def
+		}
 	}
 	return &Service{cfg: cfg, calls: map[string]*Call{}}
 }
 
 func (s *Service) settingsPath() string { return filepath.Join(s.cfg.Dir, "settings.json") }
 
-// Settings read from the disk; the route is off when nothing was saved.
+// Settings read from the disk; the subscription route is off when nothing was saved.
 func (s *Service) Settings() Settings {
 	var st Settings
 	if raw, err := os.ReadFile(s.settingsPath()); err == nil {
 		_ = json.Unmarshal(raw, &st)
-	}
-	if !knownVoice(st.Voice) {
-		st.Voice = Voices[0]
 	}
 	return st
 }
 
 // SaveSettings writes the settings.
 func (s *Service) SaveSettings(st Settings) error {
-	if !knownVoice(st.Voice) {
-		st.Voice = Voices[0]
-	}
 	raw, _ := json.Marshal(st)
 	if err := os.MkdirAll(s.cfg.Dir, 0o700); err != nil {
 		return &Error{Code: CodeStore, Status: http.StatusInternalServerError, Detail: err.Error()}
@@ -159,26 +194,60 @@ func (s *Service) SaveSettings(st Settings) error {
 	return nil
 }
 
+func (s *Service) token() (Token, bool) {
+	if s.cfg.Tokens == nil {
+		return Token{}, false
+	}
+	return s.cfg.Tokens.Token()
+}
+
+func (s *Service) key() (string, bool) {
+	if s.cfg.Key == nil {
+		return "", false
+	}
+	k, ok := s.cfg.Key()
+	return k, ok && k != ""
+}
+
+// route is the route a call takes now: the subscription one when it is on and Codex is signed in, else the key one
+// when the machine keeps a key.
+func route(st Settings, signed, hasKey bool) string {
+	if st.Subscription && signed {
+		return RouteSubscription
+	}
+	if hasKey {
+		return RouteKey
+	}
+	return ""
+}
+
+func pick(want, saved string, from []string) string {
+	for _, v := range []string{want, saved} {
+		if slices.Contains(from, v) {
+			return v
+		}
+	}
+	if len(from) == 0 {
+		return ""
+	}
+	return from[0]
+}
+
 // State of the voice mode.
 func (s *Service) State() State {
 	st := s.Settings()
-	signed := false
-	if s.cfg.Tokens != nil {
-		_, signed = s.cfg.Tokens.Token()
+	_, signed := s.token()
+	_, hasKey := s.key()
+	r := route(st, signed, hasKey)
+	view := r
+	if view == "" {
+		view = RouteSubscription
 	}
 	return State{
-		Subscription: st.Subscription, SignedIn: signed, Ready: st.Subscription && signed,
-		Voice: st.Voice, Voices: Voices, Model: Model,
+		Subscription: st.Subscription, SignedIn: signed, HasKey: hasKey, Route: r, Ready: r != "",
+		Voice: pick("", st.Voice, Voices[view]), Voices: Voices[view],
+		Model: pick("", st.Model, Models[view]), Models: Models[view],
 	}
-}
-
-func knownVoice(v string) bool {
-	for _, k := range Voices {
-		if v == k {
-			return true
-		}
-	}
-	return false
 }
 
 // CallInput is what the page brings to start a call.
@@ -186,6 +255,7 @@ type CallInput struct {
 	SDP   string `json:"sdp"`
 	Mode  string `json:"mode"`
 	Voice string `json:"voice"`
+	Model string `json:"model"`
 	// Context is a few lines about where the voice was opened (the chat's title, the open design), for the voice to
 	// know what "this" means.
 	Context string `json:"context"`
@@ -193,8 +263,10 @@ type CallInput struct {
 
 // Started is the answer to a call: the page applies the SDP to its peer connection.
 type Started struct {
-	ID  string `json:"id"`
-	SDP string `json:"sdp"`
+	ID    string `json:"id"`
+	SDP   string `json:"sdp"`
+	Route string `json:"route"`
+	Model string `json:"model"`
 }
 
 var callIDRe = regexp.MustCompile(`^(rtc_[A-Za-z0-9_-]+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$`)
@@ -204,44 +276,55 @@ const maxSDP = 48 << 10
 // Start makes the call with the page's offer and joins its control socket.
 func (s *Service) Start(ctx context.Context, in CallInput) (*Started, error) {
 	st := s.Settings()
-	if !st.Subscription {
-		return nil, &Error{Code: CodeOff, Status: http.StatusConflict, Detail: "the subscription route is off"}
-	}
-	tok, ok := Token{}, false
-	if s.cfg.Tokens != nil {
-		tok, ok = s.cfg.Tokens.Token()
-	}
-	if !ok {
-		return nil, &Error{Code: CodeNoLogin, Status: http.StatusConflict, Detail: "no Codex sign-in with ChatGPT"}
+	tok, signed := s.token()
+	key, hasKey := s.key()
+	r := route(st, signed, hasKey)
+	switch {
+	case r == "" && st.Subscription:
+		return nil, &Error{Code: CodeNoLogin, Status: http.StatusConflict, Detail: "no Codex sign-in with ChatGPT and no OpenAI key"}
+	case r == "":
+		return nil, &Error{Code: CodeOff, Status: http.StatusConflict, Detail: "the subscription route is off and there is no OpenAI key"}
 	}
 	if !strings.HasPrefix(in.SDP, "v=0") || len(in.SDP) > maxSDP {
 		return nil, &Error{Code: CodeBadRequest, Status: http.StatusBadRequest, Detail: "bad offer"}
 	}
-	voice := in.Voice
-	if !knownVoice(voice) {
-		voice = st.Voice
-	}
+	voice := pick(in.Voice, st.Voice, Voices[r])
+	model := pick(in.Model, st.Model, Models[r])
 	mode := in.Mode
 	if mode != ModeChat {
 		mode = ModeAgent
 	}
-	body, _ := json.Marshal(map[string]any{
-		"sdp": in.SDP,
-		"session": map[string]any{
-			"instructions": Instructions(mode, in.Context),
-			"audio":        map[string]any{"output": map[string]any{"voice": voice}},
-			"delegation":   map[string]any{"type": "client"},
-			"model":        Model,
-		},
-	})
-	session := newID()
-	u := strings.TrimRight(s.cfg.Endpoints.Call, "/") + "/realtime/calls?intent=quicksilver&architecture=avas"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, strings.NewReader(string(body)))
+	instructions := Instructions(mode, in.Context)
+	var (
+		proto protocol
+		req   *http.Request
+		err   error
+	)
+	if r == RouteSubscription {
+		session := newID()
+		body, _ := json.Marshal(map[string]any{
+			"sdp": in.SDP,
+			"session": map[string]any{
+				"instructions": instructions,
+				"audio":        map[string]any{"output": map[string]any{"voice": voice}},
+				"delegation":   map[string]any{"type": "client"},
+				"model":        model,
+			},
+		})
+		u := strings.TrimRight(s.cfg.Endpoints.Call, "/") + "/realtime/calls?intent=quicksilver&architecture=avas"
+		req, err = http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
+		if err == nil {
+			req.Header.Set("Content-Type", "application/json")
+			setHeaders(req.Header, tok, session)
+		}
+		proto = &subscriptionWire{tok: tok, session: session, live: s.cfg.Endpoints.Live}
+	} else {
+		req, err = keyCallRequest(ctx, s.cfg.Endpoints.KeyCall, key, in.SDP, keySession(model, voice, mode, instructions))
+		proto = &keyWire{key: key, live: s.cfg.Endpoints.KeyLive}
+	}
 	if err != nil {
 		return nil, &Error{Code: CodeUnreached, Status: http.StatusBadGateway, Detail: err.Error()}
 	}
-	req.Header.Set("Content-Type", "application/json")
-	setHeaders(req.Header, tok, session)
 	resp, err := s.cfg.Client.Do(req)
 	if err != nil {
 		return nil, &Error{Code: CodeUnreached, Status: http.StatusBadGateway, Detail: "call: " + scrub(err.Error())}
@@ -256,7 +339,7 @@ func (s *Service) Start(ctx context.Context, in CallInput) (*Started, error) {
 	if id == "" {
 		return nil, &Error{Code: CodeRefused, Status: http.StatusBadGateway, Detail: "call: no call id in Location"}
 	}
-	c := &Call{id: id, mode: mode, started: time.Now(), wake: make(chan struct{})}
+	c := &Call{id: id, mode: mode, route: r, model: model, proto: proto, started: time.Now(), wake: make(chan struct{})}
 	c.ctx, c.cancel = context.WithTimeout(context.Background(), maxCall)
 	s.mu.Lock()
 	for _, old := range s.calls {
@@ -264,8 +347,8 @@ func (s *Service) Start(ctx context.Context, in CallInput) (*Started, error) {
 	}
 	s.calls = map[string]*Call{id: c}
 	s.mu.Unlock()
-	go c.run(s, tok, session)
-	return &Started{ID: id, SDP: string(raw)}, nil
+	go c.run(s)
+	return &Started{ID: id, SDP: string(raw), Route: r, Model: model}, nil
 }
 
 func setHeaders(h http.Header, tok Token, session string) {
@@ -335,6 +418,9 @@ type Event struct {
 type Call struct {
 	id      string
 	mode    string
+	route   string
+	model   string
+	proto   protocol
 	started time.Time
 	ctx     context.Context
 	cancel  context.CancelFunc
@@ -394,7 +480,7 @@ func (c *Call) end(why string) {
 }
 
 // run joins the control socket and relays it until the call ends; it rejoins a dropped socket.
-func (c *Call) run(s *Service, tok Token, session string) {
+func (c *Call) run(s *Service) {
 	defer func() {
 		s.mu.Lock()
 		if s.calls[c.id] == c {
@@ -402,10 +488,10 @@ func (c *Call) run(s *Service, tok Token, session string) {
 		}
 		s.mu.Unlock()
 	}()
-	u := strings.TrimRight(s.cfg.Endpoints.Live, "/") + "/" + c.id
+	u := c.proto.liveURL(c.id)
 	backoff := 200 * time.Millisecond
 	for attempt := 0; c.ctx.Err() == nil; attempt++ {
-		conn, status, err := c.dial(u, tok, session)
+		conn, status, err := c.dial(u)
 		if err != nil {
 			if status == http.StatusGone || status == http.StatusNotFound && attempt >= 3 {
 				c.end("call ended")
@@ -457,9 +543,8 @@ func (c *Call) run(s *Service, tok Token, session string) {
 	c.end("call over")
 }
 
-func (c *Call) dial(u string, tok Token, session string) (*websocket.Conn, int, error) {
-	h := http.Header{}
-	setHeaders(h, tok, session)
+func (c *Call) dial(u string) (*websocket.Conn, int, error) {
+	h := c.proto.headers()
 	ctx, cancel := context.WithTimeout(c.ctx, 15*time.Second)
 	defer cancel()
 	conn, resp, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPHeader: h})
@@ -483,14 +568,20 @@ func (c *Call) read(conn *websocket.Conn) error {
 		if typ != websocket.MessageText {
 			continue
 		}
-		if e, ok := parse(raw); ok {
+		evs, replies := c.proto.parse(raw)
+		for _, e := range evs {
 			c.push(e)
+		}
+		for _, f := range replies {
+			if err := conn.Write(c.ctx, websocket.MessageText, f); err != nil {
+				return err
+			}
 		}
 	}
 }
 
-// parse turns a control-socket frame into what the page sees; audio and unknown frames are dropped.
-func parse(raw []byte) (Event, bool) {
+// parseSubscription turns a control-socket frame into what the page sees; audio and unknown frames are dropped.
+func parseSubscription(raw []byte) (Event, bool) {
 	var f struct {
 		Type    string          `json:"type"`
 		Message string          `json:"message"`
@@ -557,22 +648,7 @@ func (c *Call) Say(text, task string, speak bool) error {
 	if text == "" {
 		return &Error{Code: CodeBadRequest, Status: http.StatusBadRequest, Detail: "empty text"}
 	}
-	channel := "speakable"
-	if !speak {
-		channel = "commentary"
-	}
-	var frames [][]byte
-	for _, part := range chunks(text, chunkBytes) {
-		msg := map[string]any{"channel": channel, "content": []map[string]string{{"type": "input_text", "text": part}}}
-		if task != "" {
-			msg["type"] = "delegation.context.append"
-			msg["delegation_item_id"] = task
-		} else {
-			msg["type"] = "session.context.append"
-		}
-		raw, _ := json.Marshal(msg)
-		frames = append(frames, raw)
-	}
+	frames := c.proto.say(text, task, speak)
 	c.mu.Lock()
 	if c.done {
 		c.mu.Unlock()

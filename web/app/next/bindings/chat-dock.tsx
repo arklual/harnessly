@@ -150,6 +150,8 @@ export interface IDockExtra {
   tools?: ReactNode;
   /** The field's placeholder in place of the usual one (a deck's: what to change on the slide). */
   placeholder?: string;
+  /** A line for the voice mode about what is open beside the chat (a design and its page). */
+  voiceContext?: string;
 }
 
 interface IChatDockProps {
@@ -691,7 +693,7 @@ const ChatDock = ({ conv, machine, extra = null, handoff = null }: IChatDockProp
           <>
             {extra?.tools}
             {appButtons.length > 0 && <AppButtons buttons={appButtons} onField={intoField} />}
-            <VoiceLiveAgent machine={machine} conv={conv} />
+            <VoiceLiveAgent machine={machine} conv={conv} extra={extra} />
           </>
         }
         {...voice}

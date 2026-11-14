@@ -47,6 +47,75 @@
   pointer-events: none;
 }
 
+.hx-voice__top {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.hx-voice__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--hx-space-2);
+  height: 36px;
+  padding: 0 var(--hx-space-3);
+  border: 1px solid var(--hx-border);
+  border-radius: var(--hx-radius-full);
+  background: transparent;
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  font-weight: var(--hx-weight-medium);
+  cursor: pointer;
+  transition: background var(--hx-dur-sm) var(--hx-ease-out);
+}
+.hx-voice__chip:hover {
+  background: var(--hx-bg-hover);
+}
+.hx-voice__chip small {
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  font-weight: normal;
+}
+/* The model menu opens over the conversation, which stands over everything else. */
+.hx-pop-pos:has(> .hx-voice__models) {
+  z-index: 8996;
+}
+.hx-voice__models {
+  width: 240px;
+  padding: var(--hx-space-1);
+  border: 1px solid var(--hx-border-strong);
+  border-radius: var(--hx-radius-lg);
+  background: var(--hx-bg-raised);
+  box-shadow: var(--hx-shadow-overlay);
+  outline: 0;
+  animation: hx-voice-in var(--hx-dur-sm) var(--hx-ease-out);
+}
+.hx-voice__model {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: var(--hx-space-2);
+  border: 0;
+  border-radius: var(--hx-radius-sm);
+  background: transparent;
+  color: var(--hx-fg-1);
+  font: inherit;
+  font-size: var(--hx-text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.hx-voice__model:hover {
+  background: var(--hx-bg-hover);
+}
+.hx-voice__models-note {
+  margin: 0;
+  padding: var(--hx-space-1) var(--hx-space-2) var(--hx-space-2);
+  color: var(--hx-fg-3);
+  font-size: var(--hx-text-xs);
+  line-height: 1.4;
+}
+
 .hx-voice__stage {
   flex: 1;
   display: flex;

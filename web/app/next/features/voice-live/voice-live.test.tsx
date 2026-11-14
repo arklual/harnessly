@@ -17,10 +17,13 @@ import { spokenResult } from '@/next/bindings/voice-live-agent';
 const base: IVoiceState = {
   subscription: true,
   signedIn: true,
+  hasKey: false,
+  route: 'subscription',
   ready: true,
   voice: 'cove',
   voices: ['cove'],
   model: 'gpt-live-1.1-codex',
+  models: ['gpt-live-1.1-codex'],
 };
 const machine = 'm1' as MachineId;
 
@@ -33,13 +36,13 @@ afterEach(cleanup);
 
 describe('VoiceLive', () => {
   it('has no button while the voice mode is off', async () => {
-    state.current = { ...base, subscription: false, ready: false };
+    state.current = { ...base, subscription: false, route: '', ready: false };
     await mount();
     expect(screen.queryByRole('button', { name: 'next.chatgpt.voice.button' })).toBeNull();
   });
 
   it('says a Codex sign-in is needed and leads to Settings', async () => {
-    state.current = { ...base, signedIn: false, ready: false };
+    state.current = { ...base, signedIn: false, route: '', ready: false };
     await mount();
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'next.chatgpt.voice.button' })));
     expect(screen.getByRole('status').textContent).toBe('next.chatgpt.voice.fail.noLogin');

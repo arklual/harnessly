@@ -5,6 +5,7 @@ import { ItemsBuilder } from '@/next/bindings/feed-items';
 import { sendMessage } from '@/next/commands';
 import { chatLines } from '@/next/features/app-views/host-handlers';
 import { VOICE_MODE } from '@/next/features/voice-live/api';
+import type { IDockExtra } from '@/next/bindings/chat-dock';
 import VoiceLive, { type IVoiceLiveControls } from '@/next/features/voice-live/voice-live';
 import type { ConvId, MachineId } from '@/next/protocol/v2';
 import { useAgentState } from '@/next/stores/chat-state';
@@ -24,7 +25,14 @@ export const spokenResult = (md: string): string => {
   return plain.length > RESULT_MAX ? `${plain.slice(0, RESULT_MAX)}…` : plain;
 };
 
-const VoiceLiveAgent = ({ machine, conv }: { machine: MachineId; conv: ConvId }) => {
+interface IVoiceLiveAgentProps {
+  machine: MachineId;
+  conv: ConvId;
+  /** The host's additions (a design's picked blocks and open page): a spoken task carries them as a typed one does. */
+  extra?: IDockExtra | null;
+}
+
+const VoiceLiveAgent = ({ machine, conv, extra = null }: IVoiceLiveAgentProps) => {
   const agent = useAgentState(conv);
   const working = agent?.k === 'working';
   const [tasks, setTasks] = useState<readonly string[]>([]);
@@ -51,13 +59,15 @@ const VoiceLiveAgent = ({ machine, conv }: { machine: MachineId; conv: ConvId })
     <VoiceLive
       machine={machine}
       mode={VOICE_MODE.agent}
-      context={() => ''}
+      context={() => extra?.voiceContext ?? ''}
       working={tasks.length > 0}
       controlsRef={controls}
       onTask={(task) => {
         if (!task.text.trim()) return;
         setTasks((was) => [...was, task.id]);
-        sendMessage(machine, { conversationId: conv, text: task.text, attachments: [], mode: 'queue' });
+        const text = extra ? extra.wrap(task.text) : task.text;
+        sendMessage(machine, { conversationId: conv, text, attachments: [], mode: 'queue' });
+        extra?.onSent();
       }}
       onEnd={() => {
         setTasks([]);

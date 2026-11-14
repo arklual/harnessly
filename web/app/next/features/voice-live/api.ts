@@ -4,13 +4,21 @@ import { platformPath, runtimePath } from '@/next/core/net/machine';
 import { postJson, runtimeJson } from '@/next/core/net/runtime-json';
 import type { MachineId } from '@/next/protocol/v2';
 
+export const VOICE_ROUTE = { subscription: 'subscription', key: 'key' } as const;
+export type TVoiceRoute = (typeof VOICE_ROUTE)[keyof typeof VOICE_ROUTE];
+
 export interface IVoiceState {
   subscription: boolean;
   signedIn: boolean;
+  /** The machine keeps an OpenAI key: the key route works without the subscription. */
+  hasKey: boolean;
+  /** The route a call takes now; '' when there is none. */
+  route: TVoiceRoute | '';
   ready: boolean;
   voice: string;
   voices: string[];
   model: string;
+  models: string[];
 }
 
 export const VOICE_MODE = { agent: 'agent', chat: 'chat' } as const;
@@ -29,7 +37,10 @@ const path = (tail = ''): `/${string}` => platformPath(`/voice/live${tail}` as `
 
 export const loadVoiceState = (m: MachineId) => runtimeJson<IVoiceState>(m, path());
 
-export const saveVoiceSettings = (m: MachineId, body: { subscription: boolean; voice: string }) =>
+export const saveVoiceSettings = (
+  m: MachineId,
+  body: { subscription: boolean; voice: string; model: string },
+) =>
   runtimeJson<IVoiceState>(m, path('/settings'), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -38,8 +49,14 @@ export const saveVoiceSettings = (m: MachineId, body: { subscription: boolean; v
 
 export const startCall = (
   m: MachineId,
-  body: { sdp: string; mode: TVoiceMode; voice: string; context: string },
-) => runtimeJson<{ id: string; sdp: string }>(m, path('/calls'), postJson(body), 40_000);
+  body: { sdp: string; mode: TVoiceMode; voice: string; model: string; context: string },
+) =>
+  runtimeJson<{ id: string; sdp: string; route: TVoiceRoute; model: string }>(
+    m,
+    path('/calls'),
+    postJson(body),
+    40_000,
+  );
 
 export const sayInCall = (m: MachineId, id: string, body: { text: string; task?: string; speak?: boolean }) =>
   runtimeJson<{ ok: boolean }>(m, path(`/calls/${encodeURIComponent(id)}/say`), postJson(body));

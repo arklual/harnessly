@@ -10,17 +10,19 @@ import (
 	"github.com/ly-solutions/harnessly/internal/agent"
 	"github.com/ly-solutions/harnessly/internal/gate"
 	"github.com/ly-solutions/harnessly/internal/limits"
+	"github.com/ly-solutions/harnessly/internal/providers"
 	"github.com/ly-solutions/harnessly/internal/sameorigin"
 	"github.com/ly-solutions/harnessly/internal/voice/realtime"
 )
 
 // The voice mode (internal/voice/realtime, HRN-1461): a spoken conversation in real time. The subscription route is
 // unofficial and off until the person turns it on in Settings → ChatGPT; it is made with this machine's Codex sign-in.
+// Without it, a call takes the public Realtime API with the machine's OpenAI key, when there is one.
 // Like the ChatGPT integration, only the person's own page gets in, never an agent's cli-token.
 //
 //	GET    <platform>/voice/live                     state
-//	PUT    <platform>/voice/live/settings            {subscription, voice}
-//	POST   <platform>/voice/live/calls               {sdp, mode, voice, context} -> {id, sdp}
+//	PUT    <platform>/voice/live/settings            {subscription, voice, model}
+//	POST   <platform>/voice/live/calls               {sdp, mode, voice, model, context} -> {id, sdp, route, model}
 //	GET    <platform>/voice/live/calls/<id>/events   text/event-stream
 //	POST   <platform>/voice/live/calls/<id>/say      {text, task?, speak?}
 //	DELETE <platform>/voice/live/calls/<id>
@@ -39,6 +41,7 @@ func voiceLiveService(d deps) *realtime.Service {
 	s := realtime.New(realtime.Config{
 		Dir:       filepath.Join(d.DataDir, "voice-live"),
 		Tokens:    codexTokens(d.Home),
+		Key:       openAIKey(d.DataDir),
 		Endpoints: voiceLiveEndpoints(os.Getenv),
 	})
 	voiceLiveFor[d.DataDir] = s
@@ -56,6 +59,15 @@ func codexTokens(home string) realtime.TokenSource {
 	})
 }
 
+// openAIKey is the OpenAI key the machine keeps for speech (Settings → Voice input): the key route's, when the
+// subscription route is off or Codex is not signed in.
+func openAIKey(dataDir string) realtime.KeyFunc {
+	return func() (string, bool) {
+		k, err := voiceStore(dataDir).Key(providers.SpeechOpenAI)
+		return k, err == nil && k != ""
+	}
+}
+
 // voiceLiveEndpoints are OpenAI's own, or a test's fake on this machine (RUNTIME_VOICE_CALL_URL and
 // RUNTIME_VOICE_LIVE_URL, loopback only: a token never goes to another host).
 func voiceLiveEndpoints(getenv func(string) string) realtime.Endpoints {
@@ -63,11 +75,13 @@ func voiceLiveEndpoints(getenv func(string) string) realtime.Endpoints {
 	if call == "" && live == "" {
 		return realtime.DefaultEndpoints()
 	}
+	ep := realtime.DefaultEndpoints()
 	if !chatgptEndpointOK(call) || !chatgptEndpointOK(strings.Replace(strings.Replace(live, "ws://", "http://", 1), "wss://", "https://", 1)) {
 		agent.Log("warn", "voice: RUNTIME_VOICE_CALL_URL and RUNTIME_VOICE_LIVE_URL must both be loopback addresses; OpenAI's own are used")
 		return realtime.DefaultEndpoints()
 	}
-	return realtime.Endpoints{Call: call, Live: live}
+	ep.Call, ep.Live = call, live
+	return ep
 }
 
 func voiceLiveRoutes(d deps) []gate.Route {
