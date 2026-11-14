@@ -6,6 +6,7 @@ import Composer from '@/next/features/composer/composer';
 import type { ComposerAttachment, ComposerMode } from '@/next/features/composer/types';
 import CopyButton from '@/next/features/chat/copy-button';
 import {
+  appendSpoken,
   fileUrl,
   followAnswer,
   deleteChat,
@@ -33,6 +34,8 @@ import {
 import { gptChatsChanged, takeDraft } from '@/next/features/chatgpt/store';
 import { t } from '@/next/i18n';
 import { goTo, HOME } from '@/next/routes/routes';
+import { VOICE_MODE } from '@/next/features/voice-live/api';
+import VoiceLive from '@/next/features/voice-live/voice-live';
 import type { MachineId } from '@/next/protocol/v2';
 import Icon from '@/next/ui/icon';
 import LoadFailed, { LOAD_FAILED_SIZE } from '@/next/ui/load-failed';
@@ -404,15 +407,31 @@ const ChatScreen = ({ machine, id, onOpenSettings, onOpenDrawer }: IChatScreenPr
             onStop={() => stopAnswer(machine, id)}
             picker={null}
             tools={
-              <ModelChip
-                models={models}
-                model={chosen}
-                effort={effort}
-                onModel={(m) => setPick({ model: m.slug, effort: m.defaultEffort ?? '' })}
-                onEffort={(e) => {
-                  if (chosen) setPick({ model: chosen.slug, effort: e });
-                }}
-              />
+              <>
+                <ModelChip
+                  models={models}
+                  model={chosen}
+                  effort={effort}
+                  onModel={(m) => setPick({ model: m.slug, effort: m.defaultEffort ?? '' })}
+                  onEffort={(e) => {
+                    if (chosen) setPick({ model: chosen.slug, effort: e });
+                  }}
+                />
+                <VoiceLive
+                  machine={machine}
+                  mode={VOICE_MODE.chat}
+                  context={() =>
+                    load.k === 'ready' && load.chat.title ? `ChatGPT chat «${load.chat.title}»` : ''
+                  }
+                  onEnd={(lines) => {
+                    if (lines.length === 0) return;
+                    void appendSpoken(machine, id, lines).then(() => {
+                      gptChatsChanged();
+                      return read();
+                    });
+                  }}
+                />
+              </>
             }
             attachments={[...picked]}
             onFiles={onFiles}

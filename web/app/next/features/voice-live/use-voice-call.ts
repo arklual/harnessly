@@ -1,0 +1,299 @@
+// One voice call (HRN-1466): the page's WebRTC peer connection with the microphone going out and the voice coming back,
+// the machine's control socket followed for transcripts and tasks, and the loudness of whoever speaks for the orb.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { refusalCode } from '@/next/features/chatgpt/api';
+import {
+  followCall,
+  hangCall,
+  sayInCall,
+  startCall,
+  type IVoiceEvent,
+  type TVoiceMode,
+} from '@/next/features/voice-live/api';
+import type { MachineId } from '@/next/protocol/v2';
+
+export const CALL = {
+  idle: 'idle',
+  connecting: 'connecting',
+  live: 'live',
+  ended: 'ended',
+  failed: 'failed',
+} as const;
+export type TCall = (typeof CALL)[keyof typeof CALL];
+
+/** Who has the floor now. */
+export const FLOOR = { listening: 'listening', thinking: 'thinking', speaking: 'speaking' } as const;
+export type TFloor = (typeof FLOOR)[keyof typeof FLOOR];
+
+/** Why a call did not start or broke. */
+export const VOICE_FAIL = {
+  off: 'off',
+  noLogin: 'noLogin',
+  mic: 'mic',
+  refused: 'refused',
+  broken: 'broken',
+} as const;
+export type TVoiceFail = (typeof VOICE_FAIL)[keyof typeof VOICE_FAIL];
+
+export interface IVoiceLine {
+  role: 'user' | 'assistant';
+  text: string;
+  done: boolean;
+}
+
+export interface IVoiceTask {
+  id: string;
+  text: string;
+}
+
+interface IOptions {
+  machine: MachineId;
+  mode: TVoiceMode;
+  voice: string;
+  /** A few lines about where the voice was opened. */
+  context: () => string;
+  onTask?: (
+    task: IVoiceTask,
+    say: (text: string, task?: string, speak?: boolean) => Promise<boolean>,
+  ) => void;
+  /** The call is over: what was said, in order. */
+  onEnd?: (lines: IVoiceLine[]) => void;
+}
+
+const failOf = (error: unknown): TVoiceFail => {
+  if (error instanceof DOMException && (error.name === 'NotAllowedError' || error.name === 'NotFoundError'))
+    return VOICE_FAIL.mic;
+  const code = refusalCode(error);
+  if (code === 'voice_off') return VOICE_FAIL.off;
+  if (code === 'voice_no_login') return VOICE_FAIL.noLogin;
+  if (code === 'voice_refused' || code === 'voice_unreached') return VOICE_FAIL.refused;
+  return VOICE_FAIL.broken;
+};
+
+const gathered = (pc: RTCPeerConnection) =>
+  new Promise<void>((resolve) => {
+    if (pc.iceGatheringState === 'complete') return resolve();
+    const timer = setTimeout(resolve, 2500);
+    pc.addEventListener('icegatheringstatechange', () => {
+      if (pc.iceGatheringState !== 'complete') return;
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+
+/** The loudness (0…1) of a stream, read on demand. */
+const meter = (ctx: AudioContext, stream: MediaStream) => {
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 1024;
+  ctx.createMediaStreamSource(stream).connect(analyser);
+  const buf = new Float32Array(analyser.fftSize);
+  return () => {
+    analyser.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (const v of buf) sum += v * v;
+    return Math.min(1, Math.sqrt(sum / buf.length) * 4);
+  };
+};
+
+interface ILive {
+  id: string | null;
+  pc: RTCPeerConnection;
+  mic: MediaStream;
+  ctx: AudioContext;
+  audio: HTMLAudioElement;
+  unfollow: () => void;
+  frame: number;
+}
+
+export const useVoiceCall = ({ machine, mode, voice, context, onTask, onEnd }: IOptions) => {
+  const [call, setCall] = useState<TCall>(CALL.idle);
+  const [floor, setFloor] = useState<TFloor>(FLOOR.listening);
+  const [fail, setFail] = useState<TVoiceFail | null>(null);
+  const [lines, setLines] = useState<IVoiceLine[]>([]);
+  const [muted, setMuted] = useState(false);
+  const live = useRef<ILive | null>(null);
+  const linesRef = useRef<IVoiceLine[]>([]);
+  const orb = useRef<HTMLSpanElement | null>(null);
+  const handlers = useRef({ onTask, onEnd, context });
+  useEffect(() => {
+    handlers.current = { onTask, onEnd, context };
+  });
+
+  const putLines = (next: IVoiceLine[]) => {
+    linesRef.current = next;
+    setLines(next);
+  };
+
+  /** Adds a transcript piece: to the open line of that speaker, or as a new line. */
+  const piece = (role: IVoiceLine['role'], text: string, done: boolean) => {
+    const all = linesRef.current;
+    const last = all[all.length - 1];
+    if (last && last.role === role && !last.done) {
+      const merged = done ? text || last.text : last.text + text;
+      putLines([...all.slice(0, -1), { role, text: merged, done }]);
+    } else if (text.trim()) putLines([...all, { role, text, done }]);
+  };
+
+  const teardown = useCallback(
+    (ended: boolean) => {
+      const l = live.current;
+      live.current = null;
+      if (!l) return;
+      cancelAnimationFrame(l.frame);
+      l.unfollow();
+      l.pc.close();
+      for (const track of l.mic.getTracks()) track.stop();
+      l.audio.srcObject = null;
+      void l.ctx.close();
+      if (l.id) void hangCall(machine, l.id).catch(() => undefined);
+      if (ended) handlers.current.onEnd?.(linesRef.current.filter((x) => x.text.trim()));
+    },
+    [machine],
+  );
+
+  /** Gives the voice a task's result or a note; speak false keeps it quiet. */
+  const say = useCallback(
+    (text: string, task?: string, speak = true) => {
+      const id = live.current?.id;
+      if (!id) return Promise.resolve(false);
+      return sayInCall(machine, id, { text, task, speak }).then(
+        () => true,
+        () => false,
+      );
+    },
+    [machine],
+  );
+
+  const onEvent = (e: IVoiceEvent) => {
+    switch (e.type) {
+      case 'user':
+        setFloor(FLOOR.listening);
+        piece('user', e.text ?? '', false);
+        break;
+      case 'assistant':
+        piece('assistant', e.text ?? '', false);
+        break;
+      case 'turn':
+        if (e.role) piece(e.role, e.text ?? '', true);
+        if (e.role === 'user') setFloor(FLOOR.thinking);
+        break;
+      case 'task':
+        if (e.id) handlers.current.onTask?.({ id: e.id, text: e.text ?? '' }, say);
+        break;
+      case 'error':
+        break;
+      case 'ended':
+        if (live.current) {
+          teardown(true);
+          setCall(CALL.ended);
+        }
+        break;
+      default:
+        break;
+    }
+  };
+
+  const start = useCallback(async () => {
+    if (live.current) return;
+    setFail(null);
+    setMuted(false);
+    putLines([]);
+    setFloor(FLOOR.listening);
+    setCall(CALL.connecting);
+    let mic: MediaStream | null = null;
+    const pc = new RTCPeerConnection();
+    const ctx = new AudioContext();
+    const audio = new Audio();
+    audio.autoplay = true;
+    try {
+      mic = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      for (const track of mic.getTracks()) pc.addTrack(track, mic);
+      pc.createDataChannel('oai-events', { ordered: true });
+      const l: ILive = { id: null, pc, mic, ctx, audio, unfollow: () => undefined, frame: 0 };
+      live.current = l;
+      const own = meter(ctx, mic);
+      let theirs: (() => number) | null = null;
+      let loudAt = 0;
+      pc.addEventListener('track', (e) => {
+        const [stream] = e.streams;
+        if (!stream) return;
+        audio.srcObject = stream;
+        void audio.play().catch(() => undefined);
+        theirs = meter(ctx, stream);
+      });
+      pc.addEventListener('connectionstatechange', () => {
+        if (live.current !== l) return;
+        if (pc.connectionState === 'failed') {
+          teardown(true);
+          setFail(VOICE_FAIL.broken);
+          setCall(CALL.failed);
+        }
+      });
+      let shown = 0;
+      const tick = () => {
+        const them = theirs ? theirs() : 0;
+        const me = own();
+        const now = performance.now();
+        if (them > 0.04) loudAt = now;
+        const speaking = now - loudAt < 350;
+        setFloor((f) => {
+          if (speaking) return FLOOR.speaking;
+          return f === FLOOR.speaking ? FLOOR.listening : f;
+        });
+        const level = speaking ? them : me;
+        shown += (level - shown) * 0.25;
+        orb.current?.style.setProperty('--hx-voice-level', shown.toFixed(3));
+        l.frame = requestAnimationFrame(tick);
+      };
+      l.frame = requestAnimationFrame(tick);
+      await pc.setLocalDescription();
+      await gathered(pc);
+      const answer = await startCall(machine, {
+        sdp: pc.localDescription?.sdp ?? '',
+        mode,
+        voice,
+        context: handlers.current.context(),
+      });
+      if (live.current !== l) {
+        void hangCall(machine, answer.id).catch(() => undefined);
+        return;
+      }
+      l.id = answer.id;
+      await pc.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
+      l.unfollow = followCall(machine, answer.id, onEvent);
+      setCall(CALL.live);
+    } catch (error) {
+      if (live.current) teardown(false);
+      else {
+        pc.close();
+        for (const track of mic?.getTracks() ?? []) track.stop();
+        void ctx.close();
+      }
+      setFail(failOf(error));
+      setCall(CALL.failed);
+    }
+    // onEvent and teardown read refs only; the call is made with the options of the moment it starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [machine, mode, voice, teardown]);
+
+  const stop = useCallback(() => {
+    if (!live.current) return;
+    teardown(true);
+    setCall(CALL.ended);
+  }, [teardown]);
+
+  const toggleMute = useCallback(() => {
+    const l = live.current;
+    if (!l) return;
+    setMuted((m) => {
+      for (const track of l.mic.getAudioTracks()) track.enabled = m;
+      return !m;
+    });
+  }, []);
+
+  useEffect(() => () => teardown(false), [teardown]);
+
+  return { call, floor, fail, lines, muted, start, stop, toggleMute, say, orb };
+};

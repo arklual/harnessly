@@ -70,6 +70,7 @@ import '@/next/styles/connection.css';
 import '@/next/styles/design-access.css';
 import '@/next/styles/side-chat.css';
 import '@/next/styles/chatgpt.css';
+import '@/next/styles/voice-live.css';
 import '@/next/styles/editor.css';
 import '@/next/styles/review.css';
 import '@/next/styles/review-picker.css';

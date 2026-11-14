@@ -1,0 +1,60 @@
+// The voice mode's routes on a machine (cmd/runtime/routes_voice_live.go, HRN-1466). The machine makes the call with its
+// Codex sign-in and keeps the control socket; the page holds only the WebRTC media. No token comes here.
+import { platformPath, runtimePath } from '@/next/core/net/machine';
+import { postJson, runtimeJson } from '@/next/core/net/runtime-json';
+import type { MachineId } from '@/next/protocol/v2';
+
+export interface IVoiceState {
+  subscription: boolean;
+  signedIn: boolean;
+  ready: boolean;
+  voice: string;
+  voices: string[];
+  model: string;
+}
+
+export const VOICE_MODE = { agent: 'agent', chat: 'chat' } as const;
+export type TVoiceMode = (typeof VOICE_MODE)[keyof typeof VOICE_MODE];
+
+export interface IVoiceEvent {
+  seq: number;
+  type: 'ready' | 'user' | 'assistant' | 'turn' | 'task' | 'error' | 'ended';
+  role?: 'user' | 'assistant';
+  text?: string;
+  id?: string;
+  message?: string;
+}
+
+const path = (tail = ''): `/${string}` => platformPath(`/voice/live${tail}` as `/${string}`);
+
+export const loadVoiceState = (m: MachineId) => runtimeJson<IVoiceState>(m, path());
+
+export const saveVoiceSettings = (m: MachineId, body: { subscription: boolean; voice: string }) =>
+  runtimeJson<IVoiceState>(m, path('/settings'), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+export const startCall = (
+  m: MachineId,
+  body: { sdp: string; mode: TVoiceMode; voice: string; context: string },
+) => runtimeJson<{ id: string; sdp: string }>(m, path('/calls'), postJson(body), 40_000);
+
+export const sayInCall = (m: MachineId, id: string, body: { text: string; task?: string; speak?: boolean }) =>
+  runtimeJson<{ ok: boolean }>(m, path(`/calls/${encodeURIComponent(id)}/say`), postJson(body));
+
+export const hangCall = (m: MachineId, id: string) =>
+  runtimeJson<{ ok: boolean }>(m, path(`/calls/${encodeURIComponent(id)}`), { method: 'DELETE' });
+
+/** Follows a call's events; the returned function stops following. */
+export const followCall = (m: MachineId, id: string, on: (e: IVoiceEvent) => void): (() => void) => {
+  const source = new EventSource(runtimePath(path(`/calls/${encodeURIComponent(id)}/events`), m));
+  const types: IVoiceEvent['type'][] = ['ready', 'user', 'assistant', 'turn', 'task', 'error', 'ended'];
+  for (const type of types)
+    source.addEventListener(type, (e) => {
+      on(JSON.parse((e as MessageEvent<string>).data) as IVoiceEvent);
+      if (type === 'ended') source.close();
+    });
+  return () => source.close();
+};
