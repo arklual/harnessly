@@ -102,7 +102,7 @@ describe('the agent of the Settings window', () => {
   });
 
   it('changes a setting only when the person says «Поменять», as their own change', async () => {
-    putSetting.mockResolvedValue({ ok: true, value: {} });
+    putSetting.mockResolvedValue({ ok: true, value: { key: 'runtime.idleStop', old: '2h' } });
     const refresh = vi.fn();
     render(<SettingsAgent machine={'m1' as MachineId} changes={handle(refresh)} />);
     const call = ask('не останавливай чаты');
@@ -126,6 +126,14 @@ describe('the agent of the Settings window', () => {
     });
     expect(putSetting).toHaveBeenCalledWith('m1', 'runtime.idleStop', 'never');
     expect(refresh).toHaveBeenCalled();
+
+    // The way back: the value before the change, as the journal wrote it.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Вернуть' }));
+      await Promise.resolve();
+    });
+    expect(putSetting).toHaveBeenLastCalledWith('m1', 'runtime.idleStop', '2h');
+    expect(screen.getByText('Вернул как было.')).toBeTruthy();
   });
 
   it('offers to choose a model when the machine has none for it', () => {

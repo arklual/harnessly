@@ -38,14 +38,16 @@ const CLOSE_MS = 160;
 /** The window's field. */
 const DRAFT: ScreenDraftKey = 'screen:settings';
 
-/** A change the agent offered: waiting for the person, being made, or made (its key's mark in the journal holds the way back). */
+/** A change the agent offered: waiting for the person, being made, made, or being taken back. */
 interface IOffer {
   key: string;
   value: string;
   title: string;
   was: string;
   now: string;
-  state: 'asked' | 'making' | 'made';
+  state: 'asked' | 'making' | 'made' | 'undoing';
+  /** The setting's value before the change, as the journal wrote it: the way back. */
+  old: string | null;
 }
 
 /** One question and what came of it. */
@@ -116,6 +118,7 @@ const SettingsAgent = ({ machine, changes }: ISettingsAgentProps) => {
             was: event.was,
             now: event.label,
             state: 'asked',
+            old: null,
           },
         }));
         return;
@@ -178,17 +181,33 @@ const SettingsAgent = ({ machine, changes }: ISettingsAgentProps) => {
     (offer: IOffer) => {
       setAnswer((was) => (was.offer ? { ...was, offer: { ...was.offer, state: 'making' } } : was));
       void putSetting(machine, offer.key, offer.value).then((res) => {
-        const ok = 'ok' in res && !isRefused(res.value);
+        const change = 'ok' in res && !isRefused(res.value) ? res.value : null;
         setAnswer((was) => {
           if (was.offer?.key !== offer.key) return was;
-          if (!ok)
+          if (change === null)
             return {
               ...was,
               phase: ISLAND.failed,
               text: t('next.settings.agentIsle.notChanged'),
               offer: null,
             };
-          return { ...was, offer: { ...was.offer, state: 'made' } };
+          return { ...was, offer: { ...was.offer, state: 'made', old: change.old } };
+        });
+        if (change !== null) refresh();
+      });
+    },
+    [machine, refresh],
+  );
+
+  const undo = useCallback(
+    (offer: IOffer, old: string) => {
+      setAnswer((was) => (was.offer ? { ...was, offer: { ...was.offer, state: 'undoing' } } : was));
+      void putSetting(machine, offer.key, old).then((res) => {
+        const ok = 'ok' in res && !isRefused(res.value);
+        setAnswer((was) => {
+          if (was.offer?.key !== offer.key) return was;
+          if (!ok) return { ...was, offer: { ...was.offer, state: 'made' } };
+          return { ...was, text: t('next.settings.agentIsle.undone'), offer: null };
         });
         if (ok) refresh();
       });
@@ -199,7 +218,7 @@ const SettingsAgent = ({ machine, changes }: ISettingsAgentProps) => {
   const offer = answer.offer;
   // The change waits for the person's word only when the agent has said all it had.
   const confirm: IIslandConfirm | null =
-    offer && offer.state !== 'made' && answer.phase === ISLAND.done
+    offer && (offer.state === 'asked' || offer.state === 'making') && answer.phase === ISLAND.done
       ? {
           title: offer.title,
           was: offer.was,
@@ -209,17 +228,17 @@ const SettingsAgent = ({ machine, changes }: ISettingsAgentProps) => {
           onReject: () => setAnswer((was) => ({ ...was, offer: null })),
         }
       : null;
-  const mark = offer?.state === 'made' ? changes.marks[offer.key] : undefined;
+  const old = offer?.old ?? null;
   const made: IIslandChange[] =
-    offer && mark
+    offer && old !== null
       ? [
           {
             id: offer.key,
             title: offer.title,
             was: offer.was,
             now: offer.now,
-            busy: mark.busy,
-            onUndo: mark.onUndo,
+            busy: offer.state === 'undoing',
+            onUndo: () => undo(offer, old),
           },
         ]
       : [];
