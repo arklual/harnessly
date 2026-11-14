@@ -4,13 +4,15 @@
 #   MR          -> verify, test (four parts), golangci, gitleaks, web; security scans only for the paths each one reads.
 #                  `release-linux` builds the binaries the machines run (linux-amd64) as a release does, for the smoke
 #                  (HRN-912; never published: a merge request pipeline is not a protected context)
-#   merge main  -> no re-check: merges are fast-forward and need a green MR pipeline, so main's SHA is the one the MR
-#                  pipeline proved. `merge-queue-kick` has the fleet project's merge queue bring the next merge request up to
+#   merge main  -> a merge request merged by the queue's bot: no re-check (fast-forward: main's SHA is the one the MR
+#                  pipeline proved). Any other push to main (a direct push without a merge request, HRN-1372) runs the
+#                  checks of a merge request here; `main-checks` passes when they all did, and a newer push to main cancels
+#                  the checks of the older pipeline, so only the newest commit is checked and released. `merge-queue-kick` has the fleet project's merge queue bring the next merge request up to
 #                  main at once, not on the next tick of its schedule (HRN-912). `release-web` + `release-build` build
 #                  the linux-amd64 binaries of the release runtime-tag is about to cut, on the release runner with the
 #                  protected caches, and runtime-tag names that job in the tag (HRN-912). `runtime-tag` cuts the next patch tag vX.Y.Z when runtime paths changed since the
-#                  last one, and only for a SHA with a successful MR pipeline (a direct push by a maintainer is not
-#                  released). Full security scans for the baseline.
+#                  last one, and only for a SHA whose checks passed: its MR pipeline, or `main-checks` of this
+#                  pipeline (a direct push, HRN-1372). Full security scans for the baseline.
 #   tag vX.Y.Z  -> only the release: `publish-linux` publishes the linux-amd64 agent / harnessly / runtime the main
 #                  pipeline of this commit built (or builds them, when it did not) to this project's
 #                  generic package registry as agent/<version>/<binary>-linux-amd64 with a SHA256SUMS file, and at once
@@ -24,6 +26,7 @@
 #
 # The hub image (jobs `harnessly-hub-*`), whole from the shared ci-cd components like ai-landing and the other services:
 #   MR          -> harnessly-hub-go (only the hub binary fingerprint) + candidate image sha-<SHA> of the Dockerfile target `hub`
+#   direct push -> the same jobs run in the push pipeline of main (HRN-1372), candidate image included
 #   merge main  -> semantic-release cuts a plain semver tag X.Y.Z from the conventional commits
 #   tag X.Y.Z   -> promotion of the same image, then the gitops bridge to production by itself (k8s-infra, service harnessly-hub)
 # The two never meet: a binary tag is `vX.Y.Z` (the build jobs), a plain `X.Y.Z` is the hub's (the components'
@@ -53,6 +56,12 @@ workflow:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       auto_cancel:
         on_new_commit: interruptible
+    # HRN-1372: commits go straight to main. A newer push cancels the interruptible jobs of the older main pipeline (its
+    # checks and release builds): the newer one checks and releases everything since the last tag, and runtime-tag of
+    # an older SHA steps aside for a newer main anyway. The release steps that write (tags, packages) are not interruptible.
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      auto_cancel:
+        on_new_commit: interruptible
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_COMMIT_TAG =~ /^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
     - if: '$CI_COMMIT_TAG =~ /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/'
@@ -75,7 +84,7 @@ variables:
   K8S_INFRA_TARGET_BRANCH: 'main'
 
 include:
-  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/go@1.0.0-rc.37.4'
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/go@1.0.0-rc.47'
     inputs:
       job_prefix: harnessly-hub-go
       # В истории main есть старый коммит с названием не по Conventional Commits (TCK-3156): без этого go-finalize
@@ -84,7 +93,7 @@ include:
       stage: verify
       image: docker.io/golang:1.26.5-bookworm
       runner_tags: [ticksly-general-k8s]
-      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.37.4
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.47
       publish_bundle: false
       # Что попадает в образ hub: код хаба, рантайма и агента, вшитые навыки, установщик и страница.
       # Чарт, документы и GitHub-воркфлоу выпуска не требуют.
@@ -96,32 +105,34 @@ include:
         - mkdir -p .ci/release/files
         - CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o /tmp/hub ./cmd/hub && sha256sum /tmp/hub > .ci/release/files/hub.sha256
 
-  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/candidate-image@1.0.0-rc.37.4'
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/candidate-image@1.0.0-rc.47'
     inputs:
       job_prefix: harnessly-hub-candidate-image
       stage: candidate
       needs_job: harnessly-hub-go-finalize
       runner_tags: [ticksly-general-k8s]
       build_runner_tags: [ticksly-buildkit]
-      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.37.4
-      buildkit_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox-buildkit:1.0.0-rc.37.4
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.47
+      buildkit_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox-buildkit:1.0.0-rc.47
       image_repository: registry.ticksly.ru/harnessly/harnessly/hub
       registry_host: registry.ticksly.ru
       runtime_dockerfile: Dockerfile
       context_path: .
 
-  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/semantic-release@1.0.0-rc.37.4'
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/semantic-release@1.0.0-rc.47'
     inputs:
       job_prefix: harnessly-hub-semantic-release
       ignore_non_conventional_commits: true
       stage: release
       runner_tags: [ticksly-general-k8s]
-      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.37.4
+      toolbox_image: registry.ticksly.ru/ticksly/platform/ci-cd/toolbox:1.0.0-rc.47
       image_repository: registry.ticksly.ru/harnessly/harnessly/hub
       runtime_paths_regex: '^(cmd/|internal/|skills/|web/|deploy/(install|container)/|go[.]mod|go[.]sum|Dockerfile|[.]gitlab-ci[.]yml)'
       release_resource_group: harnessly-hub-semantic-release
+      # HRN-1372: a direct push to main has no merge request; its own push pipeline built the candidate.
+      allow_default_branch_push: true
 
-  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/artifact-promotion@1.0.0-rc.37.4'
+  - component: '$CI_SERVER_FQDN/ticksly/platform/ci-cd/artifact-promotion@1.0.0-rc.47'
     inputs:
       job_prefix: harnessly-hub-artifact-promotion
       # The promotion recomputes the release plan over the same commits as semantic-release: the same exception for
@@ -204,10 +215,12 @@ harnessly-hub-gitops-production:
   variables:
     CACHE_REQUEST_TIMEOUT: '2'
   rules:
-    # The checks: on a merge request and nightly. Not on main (fast-forward: the MR pipeline checked this very SHA),
-    # not on a binary tag (cut from main), not on the hub's plain semver tags (the image is promoted there).
+    # The checks: on a merge request, nightly, and on a push to main that no merge request checked (HRN-1372: a direct
+    # push). Not when the merge queue's bot merged (fast-forward: the MR pipeline checked this very SHA), not on a binary
+    # tag (cut from main), not on the hub's plain semver tags (the image is promoted there).
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_PIPELINE_SOURCE == "schedule"'
+    - if: &hl-direct-push '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $GITLAB_USER_LOGIN !~ /^(project_79_bot_.*|ticksly-bot)$/'
 
 .hl-go:
   extends: .hl-job
@@ -714,8 +727,14 @@ hub-live-readonly:
 
 # The hub's release tag (component semantic-release) takes nothing from this pipeline (dependencies: [], the candidate's
 # record is in the bucket, from the merge request): not after the whole verify stage of main (hub-journey, 21 minutes).
+# HRN-1372: on a direct push to main the candidate is built by the same pipeline, so the tag waits for the candidate image
+# and for the checks (both optional: a merge queue merge has neither, its candidate is in the bucket from the merge request).
 harnessly-hub-semantic-release-tag:
-  needs: []
+  needs:
+    - job: harnessly-hub-candidate-image-finalize
+      optional: true
+    - job: main-checks
+      optional: true
 
 # HRN-912. The release build on main, before the tag: the page, then the linux-amd64 agent, harnessly and runtime with the
 # version runtime-tag is about to cut (tools/ci/next-runtime-version.sh: the same rule), on the release runner (protected
@@ -727,7 +746,8 @@ release-web:
   extends: .hl-web
   stage: build
   tags: [ticksly-release]
-  interruptible: false
+  # HRN-1372: a newer push to main builds its own release; an older build is cancelled with its pipeline.
+  interruptible: true
   allow_failure: true
   needs: []
   rules:
@@ -742,7 +762,8 @@ release-build:
   extends: .hl-go
   stage: build
   tags: [ticksly-release]
-  interruptible: false
+  # HRN-1372: a newer push to main builds its own release; an older build is cancelled with its pipeline.
+  interruptible: true
   allow_failure: true
   needs: [release-web]
   rules:
@@ -861,6 +882,23 @@ release-cross:
 # token on every merge of 28.10. RELEASE_GITLAB_TOKEN, when set, is used instead, as by the hub's semantic-release.
 # Two pipelines never cut the same version: the resource group runs them one by one, and an older main sees the newer
 # one and leaves the release to it.
+# HRN-1372. A direct push to main: the checks of a merge request ran in this pipeline, and this job passes only when all of
+# them did (needs). Its dotenv tells runtime-tag the SHA is checked; the hub's semantic-release waits for it too. A newer
+# push cancels it with the checks (interruptible), and the newer pipeline releases instead.
+main-checks:
+  stage: build
+  image: docker.io/alpine:3.22
+  tags: [ticksly-general-k8s]
+  interruptible: true
+  needs: [verify, test, adapter-upgrade, minio-test, golangci, gitleaks, web-lint, web-test, e2e-smoke]
+  rules:
+    - if: *hl-direct-push
+  script:
+    - echo "MAIN_CHECKS=passed" > main-checks.env
+  artifacts:
+    reports:
+      dotenv: main-checks.env
+
 runtime-tag:
   stage: release
   image: docker.io/golang:1.26.5-bookworm
@@ -868,9 +906,13 @@ runtime-tag:
   resource_group: harnessly-runtime-tag
   # HRN-912: only the release build (its build.env names its job for the tag, Build-Job; allow_failure, so a failed build
   # does not hold the tag), not the whole verify stage of main (hub-journey alone is 21 minutes there). The checks of
-  # this very commit ran on its merge request: main is fast-forward only.
+  # this very commit ran on its merge request, or, on a direct push, in this pipeline (main-checks, HRN-1372).
   needs:
     - job: release-build
+      optional: true
+      artifacts: true
+    # HRN-1372: on a direct push, the checks of this pipeline (MAIN_CHECKS=passed); absent when the queue's bot merged.
+    - job: main-checks
       optional: true
       artifacts: true
   variables:
@@ -910,9 +952,13 @@ runtime-tag:
       if ! printf '%s\n' "$changed" | grep -E "$runtime_paths" >/dev/null; then
         echo "no runtime change since $last: no release"; exit 0
       fi
-      mr="$(curl --fail --silent --show-error --header "$auth" "$api/pipelines?sha=$CI_COMMIT_SHA&source=merge_request_event&status=success&per_page=1")"
-      if [ "$mr" = "[]" ] && [ -z "${DRY_RUN:-}" ]; then
-        echo "no successful merge request pipeline for $CI_COMMIT_SHA (a direct push?): not released"; exit 0
+      if [ "${MAIN_CHECKS:-}" = passed ]; then
+        echo "checked by this pipeline (main-checks): a direct push to main"
+      else
+        mr="$(curl --fail --silent --show-error --header "$auth" "$api/pipelines?sha=$CI_COMMIT_SHA&source=merge_request_event&status=success&per_page=1")"
+        if [ "$mr" = "[]" ] && [ -z "${DRY_RUN:-}" ]; then
+          echo "no successful merge request pipeline for $CI_COMMIT_SHA and no checks in this pipeline: not released"; exit 0
+        fi
       fi
       ver="${last#v}"; major="${ver%%.*}"; rest="${ver#*.}"; minor="${rest%%.*}"; patch="${rest#*.}"
       next="v$major.$minor.$((patch + 1))"
@@ -1034,9 +1080,13 @@ harnessly-hub-public-tree:
       - .ci/public-tree.deleted
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: *hl-direct-push
 
 harnessly-hub-candidate-image-build:
   interruptible: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: *hl-direct-push
   needs:
     - job: harnessly-hub-go-finalize
       artifacts: true
@@ -1058,9 +1108,22 @@ harnessly-hub-candidate-image-build:
 
 # MR-only jobs of the shared components: a newer push to the merge request cancels the older run (TCK-3219). Only the
 # candidate of the SHA that is merged is ever used.
-harnessly-hub-go-verify: {interruptible: true}
-harnessly-hub-go-finalize: {interruptible: true}
-harnessly-hub-candidate-image-finalize: {interruptible: true}
+# HRN-1372: and on a direct push to main (rules replace the component's, so its merge request rule is repeated).
+harnessly-hub-go-verify:
+  interruptible: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: *hl-direct-push
+harnessly-hub-go-finalize:
+  interruptible: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: *hl-direct-push
+harnessly-hub-candidate-image-finalize:
+  interruptible: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: *hl-direct-push
 harnessly-hub-gitops-candidate-image-select: {interruptible: true}
 
 # Тестового контура у хаба нет (см. шапку): мосты на тест отключены, прод — ручной мост на семверном теге.

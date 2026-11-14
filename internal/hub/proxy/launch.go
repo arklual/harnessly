@@ -128,7 +128,13 @@ func (s *Service) launch(w http.ResponseWriter, r *http.Request) error {
 	}
 	value["machineId"] = m.ID
 	value["machineName"] = m.Name
-	if conv, _ := value["conversationId"].(string); conv != "" {
+	// The runtime answers the new conversation as {"id": …}; conversationId is what the hub's callers read.
+	conv, _ := value["conversationId"].(string)
+	if conv == "" {
+		conv, _ = value["id"].(string)
+	}
+	if conv != "" {
+		value["conversationId"] = conv
 		value["url"] = strings.TrimRight(s.cfg.PublicURL, "/") + workspaceBase + "/?c=" + url.QueryEscape("agent:"+m.ID+":"+conv)
 	}
 	httpx.WriteJSON(w, http.StatusCreated, value)
