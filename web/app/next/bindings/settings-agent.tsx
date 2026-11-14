@@ -1,207 +1,173 @@
-// The agent of the Settings window (HRN-1270): the island at the bottom of the screen. What the person writes goes to
-// a chat the window made for it and named to the machine (PUT settings-agent), so its agent changes a setting without
-// a card of consent; the island shows that chat's last answer, the changes the journal got since, and the question the
-// agent asks before it changes anything.
+// The agent of the Settings window (HRN-1381): the island at the bottom of the screen. What the person writes goes to
+// the machine's window agent (POST ui-agent), a quick model with no chat and no terminal: it takes the person where
+// they asked at once and answers in a line, or offers a change of a setting that the person confirms right here.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { refusalOf, type ISettingChangesHandle } from '@/next/bindings/settings-changes';
-import { answerQuestion, createConversation, renameConversation } from '@/next/commands';
-import { sendMessage } from '@/next/commands/messages';
-import { useConversationChannel } from '@/next/core/realtime/hub';
 import AgentIsland, {
   ISLAND,
+  type IIslandAction,
   type IIslandChange,
   type IIslandOption,
   type TIslandPhase,
 } from '@/next/features/settings/agent-island';
+import { putSetting } from '@/next/features/settings/changes-api';
 import {
-  CHANGE_BY,
-  loadSettingsChats,
-  nameSettingsChat,
-  type ISettingChange,
-} from '@/next/features/settings/changes-api';
-import { isRefused } from '@/next/features/settings/platform-answer';
+  askUIAgent,
+  routeOfPlace,
+  uiPlaces,
+  UI_EVENT,
+  UI_NO_MODEL,
+  type TUIEvent,
+} from '@/next/features/settings/ui-agent-api';
 import { t } from '@/next/i18n';
-import type { Conversation, ConvId, MachineId, Provider } from '@/next/protocol/v2';
-import { goTo, ROUTE } from '@/next/routes/routes';
-import { useGates } from '@/next/stores/conversation';
-import { useConversation } from '@/next/stores/conversations';
-import { useDefaultCwd } from '@/next/stores/projects';
+import type { MachineId } from '@/next/protocol/v2';
+import { goTo, ROUTE, type SettingsSection } from '@/next/routes/routes';
 
 /** How long the card over the field takes to leave (styles/settings.css, .hx-isle__reply[data-state]). */
 const CLOSE_MS = 160;
 
-/** The states of a chat whose agent takes the next message as it is. */
-const ALIVE: ReadonlySet<Conversation['state']['k']> = new Set([
-  'starting',
-  'working',
-  'waiting-question',
-  'waiting-permission',
-  'ready',
-  'idle',
-  'unknown',
-]);
+type TConfirm = Extract<TUIEvent, { type: typeof UI_EVENT.confirm }>;
 
-/** What was asked and what there was before it: the answer is the turn that came after, the changes the lines the
- *  journal did not have. */
-interface IAsked {
-  conv: ConvId | null;
-  /** The chat's last turn when the words went; null for a chat that had none. */
-  turnBefore: string | null;
-  /** The journal's lines then; null when it was not read yet (no change is shown as this answer's). */
-  journalBefore: ReadonlySet<string> | null;
-  /** Why the words did not reach an agent; null while they are on their way or answered. */
-  failure: string | null;
+interface IIsle {
+  phase: TIslandPhase;
+  text: string;
+  /** A change the agent offers, waiting for the person's yes. */
+  offer: TConfirm | null;
+  made: IIslandChange | null;
+  /** The way on when the agent could not answer (pick a model). */
+  action: IIslandAction | null;
+  saving: boolean;
 }
+
+const IDLE: IIsle = { phase: ISLAND.idle, text: '', offer: null, made: null, action: null, saving: false };
 
 interface ISettingsAgentProps {
   machine: MachineId;
-  /** The agent the chat starts on; null when the machine has none. */
-  provider: Provider | null;
+  /** The section open now: the agent is told where the person is. */
+  section: SettingsSection | null;
+  /** The sections this window does not show. */
+  hidden: readonly SettingsSection[];
   changes: ISettingChangesHandle;
 }
 
-const SettingsAgent = ({ machine, provider, changes }: ISettingsAgentProps) => {
-  const defaultCwd = useDefaultCwd(machine);
-  // The window's chats of this machine, the newest last; null until read.
-  const [chats, setChats] = useState<{ machine: MachineId; list: readonly string[] } | null>(null);
-  const [asked, setAsked] = useState<IAsked | null>(null);
+const SettingsAgent = ({ machine, section, hidden, changes }: ISettingsAgentProps) => {
+  const [isle, setIsle] = useState<IIsle>(IDLE);
   const [closing, setClosing] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const asking = useRef<AbortController | null>(null);
+  const places = useMemo(() => uiPlaces(hidden), [hidden]);
 
-  useEffect(() => {
-    let live = true;
-    void loadSettingsChats(machine).then((res) => {
-      if (live && 'ok' in res && !isRefused(res.value)) setChats({ machine, list: res.value });
+  useEffect(
+    () => () => {
+      clearTimeout(closeTimer.current ?? undefined);
+      asking.current?.abort();
+    },
+    [],
+  );
+
+  const onEvent = useCallback((event: TUIEvent) => {
+    if (event.type === UI_EVENT.go) {
+      const route = routeOfPlace(event.place);
+      if (route) goTo(route);
+      return;
+    }
+    if (event.type === UI_EVENT.confirm) {
+      setIsle((was) => ({ ...was, offer: event }));
+      return;
+    }
+    if (event.type === UI_EVENT.delta) {
+      // The words are shown as they come; the card turns into the question when the offer is read through.
+      setIsle((was) => ({ ...was, phase: ISLAND.done, text: was.text + event.text }));
+      return;
+    }
+    if (event.type === UI_EVENT.done) {
+      setIsle((was) => ({
+        ...was,
+        phase: was.offer ? ISLAND.ask : ISLAND.done,
+        text: event.text || was.text,
+      }));
+      return;
+    }
+    const noModel = event.code === UI_NO_MODEL;
+    setIsle({
+      ...IDLE,
+      phase: ISLAND.failed,
+      text: event.message || t('next.settings.agentIsle.failed'),
+      action: noModel
+        ? {
+            label: t('next.settings.agentIsle.pickModel'),
+            onClick: () => goTo({ kind: ROUTE.settings, section: 'smart' }),
+          }
+        : null,
     });
-    return () => {
-      live = false;
-    };
-  }, [machine]);
-  useEffect(() => () => clearTimeout(closeTimer.current ?? undefined), []);
-
-  const kept = chats?.machine === machine ? ((chats.list.at(-1) ?? null) as ConvId | null) : null;
-  const conv = asked?.conv ?? kept;
-  const record = useConversation(conv);
-  useConversationChannel(conv ? machine : null, conv);
-  const gates = useGates(conv);
-
-  const journal = changes.journal.k === 'ready' ? changes.journal.changes : null;
-
-  const alive = conv !== null && record !== undefined && ALIVE.has(record.state.k);
-  const lastTurn = record?.lastTurn?.id ?? null;
-
-  /** A new chat of the window, named to the machine; the words of why not when it was not made. */
-  const startChat = useCallback(async (): Promise<{ id: ConvId } | { failure: string }> => {
-    if (provider === null) return { failure: t('next.settings.agentIsle.noAgent') };
-    if (!defaultCwd) return { failure: t('next.newChat.noFolder') };
-    const id = await createConversation(machine, { where: { cwd: defaultCwd }, provider, model: null })
-      .conversation;
-    if (id === null) return { failure: t('next.settings.agentIsle.noChat') };
-    // Named before the first word reaches the agent: a chat the machine does not know asks the person's yes.
-    const named = await nameSettingsChat(machine, id);
-    const refused = refusalOf(named);
-    if (refused !== null) return { failure: refused };
-    setChats((was) => ({ machine, list: [...(was?.machine === machine ? was.list : []), id] }));
-    void renameConversation(machine, id, t('next.settings.agentIsle.chatTitle'));
-    return { id };
-  }, [provider, defaultCwd, machine]);
+  }, []);
 
   const onSend = useCallback(
-    async (words: string) => {
+    (words: string) => {
       clearTimeout(closeTimer.current ?? undefined);
       setClosing(false);
-      const journalBefore = journal === null ? null : new Set(journal.map((change) => change.id));
-      if (alive && conv) {
-        setAsked({ conv, turnBefore: lastTurn, journalBefore, failure: null });
-        sendMessage(machine, { conversationId: conv, text: words });
-        return;
-      }
-      setAsked({ conv: null, turnBefore: null, journalBefore, failure: null });
-      const chat = await startChat();
-      if ('failure' in chat) {
-        setAsked({ conv: null, turnBefore: null, journalBefore, failure: chat.failure });
-        return;
-      }
-      setAsked({ conv: chat.id, turnBefore: null, journalBefore, failure: null });
-      sendMessage(machine, {
-        conversationId: chat.id,
-        text: `${t('next.settings.agentIsle.brief')}\n\n${words}`,
-      });
+      asking.current?.abort();
+      const ask = new AbortController();
+      asking.current = ask;
+      setIsle({ ...IDLE, phase: ISLAND.thinking });
+      void askUIAgent(
+        machine,
+        words,
+        section ? `settings/${section}` : 'settings',
+        places,
+        ask.signal,
+        onEvent,
+      );
     },
-    [alive, conv, lastTurn, journal, machine, startChat],
+    [machine, section, places, onEvent],
   );
 
   const onDismiss = useCallback(() => {
+    asking.current?.abort();
     setClosing(true);
     closeTimer.current = setTimeout(() => {
-      setAsked(null);
+      setIsle(IDLE);
       setClosing(false);
     }, CLOSE_MS);
   }, []);
 
-  // What the journal got since the words went, an agent's and still the setting's newest (not taken back).
-  const made = useMemo((): IIslandChange[] => {
-    const before = asked?.journalBefore;
-    if (!before || journal === null) return [];
-    return journal
-      .filter((change: ISettingChange) => change.by === CHANGE_BY.agent && !before.has(change.id))
-      .flatMap((change) => {
-        const mark = changes.marks[change.key];
-        return mark
-          ? [
-              {
-                id: change.id,
-                title: change.title,
-                was: change.oldLabel,
-                now: change.newLabel,
-                busy: mark.busy,
-                onUndo: mark.onUndo,
-              },
-            ]
-          : [];
+  const confirm = useCallback(
+    async (offer: TConfirm) => {
+      setIsle((was) => ({ ...was, saving: true }));
+      const res = await putSetting(machine, offer.key, offer.value);
+      const refused = refusalOf(res);
+      if (refused !== null) {
+        setIsle({ ...IDLE, phase: ISLAND.failed, text: refused });
+        return;
+      }
+      changes.refresh();
+      setIsle({
+        ...IDLE,
+        phase: ISLAND.done,
+        text: t('next.settings.agentIsle.changed'),
+        made: { id: offer.key, title: offer.title, was: offer.was, now: offer.label, busy: false },
       });
-  }, [asked, journal, changes.marks]);
+    },
+    [machine, changes],
+  );
 
-  let phase: TIslandPhase = ISLAND.idle;
-  let text = '';
-  let options: IIslandOption[] = [];
-  if (asked !== null && asked.failure !== null) {
-    phase = ISLAND.failed;
-    text = asked.failure;
-  } else if (asked !== null && asked.conv === null) {
-    // The chat is being made.
-    phase = ISLAND.thinking;
-  } else if (asked !== null && asked.conv !== null) {
-    const chat = asked.conv;
-    const turn = record?.lastTurn ?? null;
-    const answered = turn !== null && turn.id !== asked.turnBefore && turn.status !== 'live';
-    const state = record?.state.k;
-    phase = ISLAND.thinking;
-    if (state === 'waiting-question') {
-      phase = ISLAND.ask;
-      const question = gates.questions.find((q) => q.state.k === 'open');
-      const item = question?.items.length === 1 ? question.items[0] : undefined;
-      text = item?.question ?? t('next.settings.agentIsle.asks');
-      if (question && item && !item.multi)
-        options = item.options.map((option, i) => ({
-          label: option.label,
-          hint: option.description ?? '',
-          onPick: () => void answerQuestion(machine, chat, question.id, [{ i: 0, choices: [i] }]),
-        }));
-    } else if (state === 'waiting-permission') {
-      phase = ISLAND.ask;
-      text = t('next.settings.agentIsle.asks');
-    } else if (answered && turn.status === 'done') {
-      phase = ISLAND.done;
-      text = turn.snippet;
-    } else if (answered) {
-      phase = ISLAND.failed;
-      text = t('next.settings.agentIsle.failed');
-    } else if (state === 'launch-failed' || state === 'gone' || state === 'stopped') {
-      phase = ISLAND.failed;
-      text = t('next.settings.agentIsle.noChat');
-    }
-  }
+  const offer = isle.offer;
+  const options: IIslandOption[] =
+    isle.phase === ISLAND.ask && offer
+      ? [
+          {
+            label: isle.saving ? t('next.settings.agentIsle.saving') : t('next.settings.agentIsle.confirm'),
+            hint: `${offer.title}: ${offer.was} → ${offer.label}`,
+            onPick: () => void confirm(offer),
+          },
+          { label: t('next.settings.agentIsle.decline'), hint: '', onPick: onDismiss },
+        ]
+      : [];
+
+  // A change made here can be taken back from the island like an agent's, while it is still the setting's newest.
+  const made = isle.made;
+  const mark = made ? changes.marks[made.id] : undefined;
+  const shown: IIslandChange[] = made ? [{ ...made, busy: mark?.busy ?? false, onUndo: mark?.onUndo }] : [];
 
   const suggestions = useMemo(
     () => [t('next.settings.agentIsle.suggest1'), t('next.settings.agentIsle.suggest2')],
@@ -210,15 +176,15 @@ const SettingsAgent = ({ machine, provider, changes }: ISettingsAgentProps) => {
 
   return (
     <AgentIsland
-      phase={phase}
-      text={text}
-      changes={made}
+      phase={isle.phase}
+      text={isle.text}
+      changes={shown}
       options={options}
       closing={closing}
       suggestions={suggestions}
-      onSend={(words) => void onSend(words)}
+      onSend={onSend}
       onDismiss={onDismiss}
-      onOpenChat={conv ? () => goTo({ kind: ROUTE.chat, id: conv }) : undefined}
+      action={isle.action ?? undefined}
     />
   );
 };

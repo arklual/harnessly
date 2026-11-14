@@ -2,7 +2,7 @@
 // works on what is really there — the person's settings record, the CLIs' own files on the machine, the fleet's list,
 // the apps the machine reads — and says plainly what it cannot change from here.
 import { BrowserPage } from '@/next/bindings/settings-browser';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AgentPage,
   AccountsPage,
@@ -75,6 +75,10 @@ const SettingsScreen = ({ machine, section, connect, name, onOpenDrawer }: ISett
   const pending = usePendingList();
   const changes = useSettingChanges(machine, now);
   const hasExtensions = useHasExtensions(machine);
+  const hidden = useMemo(
+    (): readonly SettingsSection[] => (hasExtensions ? [] : ['extensions']),
+    [hasExtensions],
+  );
   const pages = useAgentPages(machine, {
     claude: active === 'claude' || active === 'accounts' || active === 'skills',
     codex: active === 'codex' || active === 'accounts' || active === 'skills',
@@ -167,18 +171,12 @@ const SettingsScreen = ({ machine, section, connect, name, onOpenDrawer }: ISett
       section={active}
       pageOpen={section !== null}
       lead={lead}
-      hidden={hasExtensions ? [] : ['extensions']}
+      hidden={hidden}
       changed={changedSections}
       onPick={(next) => goTo({ kind: ROUTE.settings, section: next })}
       onBack={() => goTo({ kind: ROUTE.settings, section: null })}
       onOpenDrawer={onOpenDrawer}
-      island={
-        <SettingsAgent
-          machine={machine}
-          provider={view?.machine.agents[0]?.provider ?? null}
-          changes={changes}
-        />
-      }
+      island={<SettingsAgent machine={machine} section={active} hidden={hidden} changes={changes} />}
     >
       {body}
     </SettingsShell>

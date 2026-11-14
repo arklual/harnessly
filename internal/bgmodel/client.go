@@ -72,6 +72,8 @@ type Request struct {
 	// MaxTokens caps the answer (DefaultMaxTokens when 0), Timeout the whole call (DefaultTimeout when 0).
 	MaxTokens int
 	Timeout   time.Duration
+	// Quick asks the model to answer without thinking first (an Anthropic-form API; the other form has no common way).
+	Quick bool
 }
 
 // Client makes the calls.
@@ -122,6 +124,10 @@ func (c *Client) open(ctx context.Context, r Request, stream bool) (res *http.Re
 		body = map[string]any{"model": r.Model, "max_tokens": maxTokens, "messages": []map[string]string{{"role": "user", "content": prompt}}}
 		if r.System != "" {
 			body["system"] = r.System
+		}
+		// A quick call wants the answer, not the model's thinking first: a second or two saved on a reply of a line.
+		if r.Quick {
+			body["thinking"] = map[string]string{"type": "disabled"}
 		}
 	} else {
 		messages := []map[string]string{}

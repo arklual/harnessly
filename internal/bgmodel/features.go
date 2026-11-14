@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -27,6 +28,8 @@ const (
 	FeatureMemory = "memory"
 	// FeatureSearchAnswer: the answer the search gives to a question in words.
 	FeatureSearchAnswer = "search-answer"
+	// FeatureUIAgent: the agent of the window, which answers a request in words and takes the person where they asked.
+	FeatureUIAgent = "ui-agent"
 )
 
 // Feature is one background feature as Settings lists it.
@@ -57,6 +60,9 @@ func Features() []Feature {
 		{ID: FeatureSearchAnswer, Live: true,
 			Title:       locale.Pick("Answers in the search", "Ответы в поиске"),
 			Description: locale.Pick("A question typed into the search is answered from what the search found, with links to where the answer comes from.", "На вопрос, набранный в поиске, отвечает модель по найденному, со ссылками на то, откуда ответ.")},
+		{ID: FeatureUIAgent, Live: true,
+			Title:       locale.Pick("Window assistant", "Помощник окна"),
+			Description: locale.Pick("The field of Settings: opens what you name and offers to change a setting, at once and without a chat. A quick, cheap model is enough.", "Поле в Настройках: открывает названное и предлагает поменять настройку — сразу и без чата. Хватает быстрой дешёвой модели.")},
 	}
 }
 
@@ -218,8 +224,8 @@ type Lister interface {
 	List() ([]extproviders.View, error)
 }
 
-// resolve is the choice a feature runs on: the one picked, or, for the search's answer only (a dead end otherwise),
-// the first provider of the registry that holds a key and names a model: an account marked default first, then the
+// resolve is the choice a feature runs on: the one picked, or, for the search's answer and the window's agent only (a
+// dead end otherwise; the agent takes a quick model first), the first provider of the registry that holds a key and names a model: an account marked default first, then the
 // others in the registry's order; the first model it lists.
 func (r *Runner) resolve(feature string) (Choice, bool) {
 	if r == nil || r.Store == nil {
@@ -228,7 +234,7 @@ func (r *Runner) resolve(feature string) (Choice, bool) {
 	if c, ok := r.Store.Get(feature); ok {
 		return c, true
 	}
-	if feature != FeatureSearchAnswer {
+	if feature != FeatureSearchAnswer && feature != FeatureUIAgent {
 		return Choice{}, false
 	}
 	l, ok := r.Providers.(Lister)
@@ -239,12 +245,46 @@ func (r *Runner) resolve(feature string) (Choice, bool) {
 	if err != nil {
 		return Choice{}, false
 	}
+	// The window's agent answers in a line: a quick model of an account is worth more than the first one it lists.
+	if feature == FeatureUIAgent {
+		if c, ok := quickChoice(views); ok {
+			return c, true
+		}
+	}
 	var first *Choice
 	for _, v := range views {
 		if !v.HasKey || len(v.Models) == 0 || v.Models[0].ID == "" {
 			continue
 		}
 		c := Choice{Provider: v.ID, Model: v.Models[0].ID}
+		if v.Default {
+			return c, true
+		}
+		if first == nil {
+			first = &c
+		}
+	}
+	if first == nil {
+		return Choice{}, false
+	}
+	return *first, true
+}
+
+// quickModel names the small fast models of the providers (Claude Haiku, Gemini Flash, GPT mini, GLM Air and the like).
+var quickModel = regexp.MustCompile(`(?i)(haiku|flash|mini|lite|nano|air|small|turbo)`)
+
+// quickChoice is the first quick model of an account that holds a key, the default account's first.
+func quickChoice(views []extproviders.View) (Choice, bool) {
+	var first *Choice
+	for _, v := range views {
+		if !v.HasKey {
+			continue
+		}
+		k := slices.IndexFunc(v.Models, func(m extproviders.Model) bool { return m.ID != "" && quickModel.MatchString(m.ID) })
+		if k < 0 {
+			continue
+		}
+		c := Choice{Provider: v.ID, Model: v.Models[k].ID}
 		if v.Default {
 			return c, true
 		}
@@ -317,6 +357,8 @@ type Call struct {
 	Prompt    string
 	MaxTokens int
 	Timeout   time.Duration
+	// Quick: an answer of a line, wanted at once (Request.Quick).
+	Quick bool
 }
 
 // Run asks the model picked for the feature. used is false when none is picked («as now»): the caller does what it
@@ -357,7 +399,7 @@ func (r *Runner) requestOf(choice Choice, call Call, send func(Request) (string,
 		return "", &Error{Reason: ReasonUnauthorized}
 	}
 	return send(Request{BaseURL: p.BaseURL, API: p.API, Key: key, Model: choice.Model,
-		System: call.System, Prompt: call.Prompt, MaxTokens: call.MaxTokens, Timeout: call.Timeout})
+		System: call.System, Prompt: call.Prompt, MaxTokens: call.MaxTokens, Timeout: call.Timeout, Quick: call.Quick})
 }
 
 // Pick keeps the choice of a feature after checking it: the provider is one of the registry and a model is named;
