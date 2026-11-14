@@ -72,10 +72,18 @@ function read(): ISnapshot {
   return { pathname, asPath: `${inner}${window.location.search}${window.location.hash}`, query };
 }
 
-const refresh = () => {
+const refreshNow = () => {
   snapshot = read();
   for (const fn of subscribers) fn();
 };
+
+/** How a change of the address reaches the screen: at once, or inside the app's transition (a field that morphs). */
+let transition: (update: () => void) => void = (update) => update();
+export const setRouteTransition = (wrap: (update: () => void) => void) => {
+  transition = wrap;
+};
+
+const refresh = () => transition(refreshNow);
 
 if (typeof window !== 'undefined') window.addEventListener('popstate', refresh);
 

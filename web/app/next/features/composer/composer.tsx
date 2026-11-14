@@ -184,6 +184,12 @@ export interface IComposerProps {
   quiet?: boolean;
   /** The host's own buttons on the bar, before the microphone (a design's «pick a block»). */
   tools?: ReactNode;
+  /** The host takes words only (the side chat): no «+», and a file dropped or pasted is not taken. */
+  plain?: boolean;
+  /** The host has something to send without words (a picture's marks in its editor). */
+  ready?: boolean;
+  /** What the send button says where it is not a message (a review's «Спросить агента»). */
+  sendLabel?: string;
 }
 
 /** The recording bar's exit, as long as hx-recbar-out in composer.css. */
@@ -346,6 +352,7 @@ const Composer = (props: IComposerProps) => {
   const tooLong = value.length > maxText;
   const failedFile = attachments.some((file) => file.status === 'error');
   const hasContent =
+    props.ready === true ||
     value.trim().length > 0 ||
     (props.quotes?.length ?? 0) > 0 ||
     (props.refs?.length ?? 0) > 0 ||
@@ -476,11 +483,11 @@ const Composer = (props: IComposerProps) => {
     }
   };
 
-  const { onFiles } = props;
-  const dropping = useFileDrop(onFiles);
+  const { onFiles, plain } = props;
+  const dropping = useFileDrop(onFiles) && !plain;
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     const files = [...event.clipboardData.files];
-    if (files.length === 0) return;
+    if (files.length === 0 || plain) return;
     event.preventDefault();
     onFiles(files);
   };
@@ -684,17 +691,19 @@ const Composer = (props: IComposerProps) => {
           </div>
         ) : (
           <div className="hx-composer__bar" data-back={recorded || undefined}>
-            <PlusMenu
-              ref={plusRef}
-              contexts={props.contexts ?? []}
-              onFiles={props.onFiles}
-              onContext={(id) => props.onContext?.(id)}
-              onPrompts={history.show}
-              attach={props.attach}
-              stash={props.stash}
-              takes={props.takes}
-              apps={props.apps}
-            />
+            {!plain && (
+              <PlusMenu
+                ref={plusRef}
+                contexts={props.contexts ?? []}
+                onFiles={props.onFiles}
+                onContext={(id) => props.onContext?.(id)}
+                onPrompts={history.show}
+                attach={props.attach}
+                stash={props.stash}
+                takes={props.takes}
+                apps={props.apps}
+              />
+            )}
             {picker && <ModelPicker {...picker} />}
             {props.limits && <LimitsChip view={props.limits} />}
             <span className="hx-spacer" />
@@ -725,7 +734,7 @@ const Composer = (props: IComposerProps) => {
               <RoundButton
                 icon="arrow-up"
                 variant="accent"
-                label={working ? t('next.composer.queueTip') : t('next.composer.send')}
+                label={working ? t('next.composer.queueTip') : (props.sendLabel ?? t('next.composer.send'))}
                 keys={['↵']}
                 disabled={!canSend}
                 onClick={() => submit('queue')}

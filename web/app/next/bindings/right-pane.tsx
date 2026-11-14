@@ -1048,6 +1048,7 @@ const PaneBody = (props: IPaneBodyProps) => {
         <SideChat
           messages={side.messages}
           busy={side.busy}
+          field={side.field}
           onAsk={(q) => side.ask(q)}
           onStop={side.stop}
           onRetry={side.retry}
@@ -1712,6 +1713,7 @@ export const useRightPane = (
       closing={float === 'closing'}
       messages={side.messages}
       busy={side.busy}
+      field={side.field}
       onAsk={(q) => side.ask(q)}
       onStop={side.stop}
       onRetry={side.retry}
